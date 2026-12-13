@@ -2516,6 +2516,7 @@ function xaBeWasmLowerInst(ins, bi, ii, fx, mc, acc) {
     "v.f16.widen"(xaBeWasmEmitVf16(ins, true, fx, mc, acc)),
     "v.f16.narrow"(xaBeWasmEmitVf16(ins, null, fx, mc, acc)),
     "v.sdot"(xaBeWasmEmitVsdot(ins, fx, mc, acc)),
+    "v.pack"("v.packh")(xaBeWasmEmitVpack(ins, fx, mc, acc)),
     "v.broadcast"(xaBeWasmEmitVbcast(ins, fx, mc, acc)),
     "v.extract"(xaBeWasmEmitVextract(ins, fx, mc, acc)),
     "v.movemask"(xaBeWasmEmitVmovemask(ins, fx, mc, acc)),

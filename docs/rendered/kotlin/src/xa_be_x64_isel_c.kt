@@ -2034,6 +2034,43 @@ fun xaBeX64LowerInstOpV(ins: Any?, ipos: Any?, airFn: Any?, ctx: Any?, st: Any?,
         fast != null -> {
             return fast
         }
+        (opstr == "v.pack" && xaBeX64WideTyP(d0Ty) != null) -> {
+            val rem = if (pairp(args) && xaAirVOpTag(args.first) == "imm-type") args.second else args
+            val dx = xaBeX64OpXmmId(d0Xloc)
+            val ax = if (pairp(rem)) xaBeX64VOpXid(nth(0L, rem), locMap, vmap, fr) else -1L
+            val bx = if (pairp(rem) && pairp(rem.second)) xaBeX64VOpXid(nth(1L, rem), locMap, vmap, fr) else -1L
+            if (dx >= 0L && ax >= 0L && bx >= 0L) {
+                return xaBeX64Emit(listOf(257L, dx, ax, bx, 1L), st)
+            } else {
+                error("x64 SIMD: 256-bit v.pack requires register-resident vectors: dst " + formatSexp(d0Xloc))
+            }
+        }
+        (opstr == "v.extract" &&
+            (xaBeX64VWideInstP(opstr, args, d0Ty, valtbl)) != null &&
+            pairp(d0Ty) &&
+            d0Ty.first == "vec" &&
+            xaBeX64VBytes(d0Ty) == 16L &&
+            run {
+                val rem = if (pairp(args) && xaAirVOpTag(args.first) == "imm-type") args.second else args
+                val sx = if (pairp(rem)) xaBeX64VOpXid(nth(0L, rem), locMap, vmap, fr) else -1L
+                val k = if (pairp(rem) && pairp(rem.second)) xaAirVOpArg1(nth(1L, rem)) else -1L
+                (sx >= 0L && (k == 0L || k == 1L))
+            }) -> {
+            val rem = if (pairp(args) && xaAirVOpTag(args.first) == "imm-type") args.second else args
+            val sx = xaBeX64VOpXid(nth(0L, rem), locMap, vmap, fr)
+            val k = xaAirVOpArg1(nth(1L, rem))
+            if (k == 0L) {
+                return xaBeX64StoreXmm(d0Xloc, sx, fr, st)
+            } else {
+                val tx = xaBeX64PickXmmTemp(fr, listOf(sx))
+                val tmp0 = xaBeX64FrTmp0(fr)
+                val __th_1 = st
+                val __th_2 = xaBeX64EmitXmmTmpSave(fr, 5L, tmp0, tx, __th_1)
+                val __th_3 = xaBeX64Emit(listOf(112L, tx, sx, 1L), __th_2)
+                val __th_4 = xaBeX64StoreXmm(d0Xloc, tx, fr, __th_3)
+                return xaBeX64EmitXmmTmpRest(fr, tx, 5L, tmp0, __th_4)
+            }
+        }
         (xaBeX64VWideInstP(opstr, args, d0Ty, valtbl)) != null -> {
             error("x64 SIMD: 256-bit " + opstr + " has no lowering for these operands (it needs register-resident vectors and a supported op and lane type): dst " + formatSexp(d0Xloc) + " args " + formatSexp(args))
         }
@@ -2074,6 +2111,23 @@ fun xaBeX64LowerInstOpV(ins: Any?, ipos: Any?, airFn: Any?, ctx: Any?, st: Any?,
             val hasTy = (pairp(args) && xaAirVOpTag(args.first) == "imm-type")
             val srcOp = if (hasTy != null) nth(1L, args) else args.first
             return xaBeX64EmitVMovemask(d0Xloc, srcOp, valtbl, locMap, vmap, fr, dataMap, st)
+        }
+        (opstr == "v.pack" || opstr == "v.packh") -> {
+            val rem = if (pairp(args) && xaAirVOpTag(args.first) == "imm-type") args.second else args
+            return xaBeX64EmitXmmBinopEx(
+                if (opstr == "v.packh") 102L else 101L,
+                d0Xloc,
+                nth(0L, rem),
+                nth(1L, rem),
+                locMap,
+                vmap,
+                fr,
+                dataMap,
+                st,
+                "f64",
+                null,
+                true
+            )
         }
         opstr == "v.broadcast" -> {
             val hasTy = (pairp(args) && xaAirVOpTag(args.first) == "imm-type")
@@ -2119,18 +2173,42 @@ fun xaBeX64LowerInstOpV(ins: Any?, ipos: Any?, airFn: Any?, ctx: Any?, st: Any?,
         opstr == "v.extract" -> {
             val hasTy = (pairp(args) && xaAirVOpTag(args.first) == "imm-type")
             val rem = if (hasTy != null) args.second else args
-            return xaBeX64EmitVExtractMem(
-                nth(0L, rem),
-                xaAirVOpArg1(nth(1L, rem)),
-                d0Xloc,
-                d0Ty,
-                valtbl,
-                locMap,
-                vmap,
-                fr,
-                dataMap,
-                st
-            )
+            val srcOp = nth(0L, rem)
+            val k = xaAirVOpArg1(nth(1L, rem))
+            val sXloc = if (xaAirVOpTag(srcOp) == "var") xaBeX64VregLoc(xaAirVOpArg1(srcOp), locMap, vmap, fr) else null
+            val sx = if (sXloc == null) -1L else xaBeX64OpXmmId(sXloc)
+            val dx = xaBeX64OpXmmId(d0Xloc)
+            val f64P = (d0Ty.toString() == "f64" && (k == 0L || k == 1L))
+            when {
+                (f64P != null && k == 0L && sx >= 0L) -> {
+                    return xaBeX64StoreXmm(d0Xloc, sx, fr, st)
+                }
+                (f64P != null &&
+                    pairp(sXloc) &&
+                    (sXloc.first == "mem" || sXloc.first == "mem-simd") &&
+                    numberp(sXloc.second) &&
+                    dx >= 0L) -> {
+                    return xaBeX64Emit(listOf(95L, dx, 5L, sXloc.second + (k * 8L)), st)
+                }
+                (f64P != null &&
+                    pairp(sXloc) &&
+                    (sXloc.first == "mem" || sXloc.first == "mem-simd") &&
+                    numberp(sXloc.second) &&
+                    (xaBeX64XmmFreeP(fr, 15L)) != null) -> {
+                    val __th_1 = st
+                    val __th_2 = xaBeX64Emit(listOf(95L, 15L, 5L, sXloc.second + (k * 8L)), __th_1)
+                    return xaBeX64StoreXmm(d0Xloc, 15L, fr, __th_2)
+                }
+                (f64P != null && k == 1L && sx >= 0L && dx < 0L && (xaBeX64XmmFreeP(fr, 15L)) != null) -> {
+                    val __th_1 = st
+                    val __th_2 = xaBeX64Emit(listOf(152L, 15L, sx), __th_1)
+                    val __th_3 = xaBeX64Emit(listOf(102L, 15L, 15L), __th_2)
+                    return xaBeX64StoreXmm(d0Xloc, 15L, fr, __th_3)
+                }
+                else -> {
+                    return xaBeX64EmitVExtractMem(srcOp, k, d0Xloc, d0Ty, valtbl, locMap, vmap, fr, dataMap, st)
+                }
+            }
         }
         else -> {
             error("Unsupported AIR-L instruction in xa_be_x64: " + opstr)

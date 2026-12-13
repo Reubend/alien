@@ -648,6 +648,16 @@ export function xavStepFpmCore(ins: readonly unknown[], rsp: bigint, framed: boo
         return xavFpmLoadDst(f0, fpm, d, xavI2(ins), xavI3(ins), w);
       }
     }
+    case 261n:
+    {
+      const d = xavI1(ins);
+      const f0 = xavFpmDelReg(fpm, xavI1(ins));
+      if (((d === 4n) || (d === 5n) || (xavFpmTcProv(fpm, xavI2(ins)) === null))) {
+        return f0;
+      } else {
+        return mapPut(mapPut(f0, d, sym("raw")), al_wrap((d + 16n)), sym("raw"));
+      }
+    }
     case 40n:
     case 42n:
     case 44n:
@@ -1509,6 +1519,7 @@ export function xavInstRwMasks(ins: unknown): unknown {
     case 14n:
     case 38n:
     case 135n:
+    case 261n:
     {
       return [xavBitm(xavI2(ins)), xavBitm(xavI1(ins)), 0n, 0n];
     }
@@ -2142,6 +2153,7 @@ export function xavMemAccessInfo(ins: unknown): unknown {
       return [1n, xavI2(ins), xavI3(ins), 8n];
     }
     case 135n:
+    case 261n:
     {
       return [1n, xavI2(ins), xavI3(ins), 4n];
     }
@@ -2434,6 +2446,7 @@ export function xavUpdateVkind(ins: readonly unknown[], prevIns: unknown, prevVk
     case 246n:
     case 247n:
     case 260n:
+    case 261n:
     {
       const d = xavI1(ins);
       return [xavVkSet(vk, d, 2n), rslots, xavNfxClr(nfx, d)];
@@ -3492,6 +3505,7 @@ function xavSlotEqPureOpP(op: bigint): boolean {
     case 258n:
     case 259n:
     case 260n:
+    case 261n:
     {
       return true;
     }
@@ -3877,6 +3891,7 @@ function xavFxSlotSkipP(ins: readonly unknown[], tr: bigint): boolean {
     case 245n:
     case 246n:
     case 247n:
+    case 261n:
     {
       const d = nth(1n, ins);
       return (numberp(d) && (al_bool((!(d === tr))) && al_bool((!(d === 5n)))));

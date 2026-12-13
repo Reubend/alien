@@ -1180,7 +1180,7 @@
              nil
              (cat fn-name "@" (str idx) ": invalid reg-reg operand in op " (str op))))
           ;; 2,14,38,81,95,97,106,111,114,121,126,127,134,135: (op dst base disp)
-          ((2 14 38 81 95 97 106 111 114 121 126 127 134 135)
+          ((2 14 38 81 95 97 106 111 114 121 126 127 134 135 261)
            (if (and (fx= alen 4)
                     (xav-reg-ok-p (xav-i1 ins))
                     (xav-reg-ok-p (xav-i2 ins))

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 104 fns, 0 structs | 2 effectful]
+// [Alien pure view (js) | 105 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1451,7 +1451,32 @@ function xaBeA64EmitVStore(vty, rem, locMap, vmap, fr, dataMap, st) {
 /**
  * Lower `v.broadcast`: MOVI for a zero literal, DUP from the scalar's V register (float lanes) or GPR (integer
  * lanes, truncated to the lane width), staging other sources in v31 (f32 literals narrowed) or x16.
+ * Lower `v.pack` / `v.packh`: pack low (`hi-p=nil`) or high (`hi-p=t`) `f64` lanes into `(vec f64 2)` via NEON `zip1.2d`.
+ * Stages spilled scalar `f64` operands with 8-byte `ldr d` (never 16-byte over-reading an 8-byte scalar slot!).
  */
+function xaBeA64EmitVPack(d0Xloc, aOp, bOp, hiP, valtbl, locMap, vmap, fr, dataMap, st) {
+  const rd = xaBeA64VDstReg(d0Xloc, 30n);
+  const ax = xaBeA64OpFprReg(aOp, locMap, vmap, fr);
+  const bx = xaBeA64OpFprReg(bOp, locMap, vmap, fr);
+  const vecP = (al_truthy(hiP) ? hiP : xaAirVVecTypeP(xaAirVOpType(aOp, valtbl)));
+  const ra = ((ax >= 0n) ? ax : 30n);
+  const rb = ((bx >= 0n) ? bx : 31n);
+  const s0 = ((ax >= 0n) ? st : (al_truthy(vecP) ? tail(xaBeA64VSrc(aOp, 30n, locMap, vmap, fr, dataMap, st)) : xaBeA64LoadOpFprTyped(aOp, "f64", 30n, locMap, vmap, fr, dataMap, st)));
+  const s1 = ((bx >= 0n) ? s0 : (al_truthy(vecP) ? tail(xaBeA64VSrc(bOp, 31n, locMap, vmap, fr, dataMap, s0)) : xaBeA64LoadOpFprTyped(bOp, "f64", 31n, locMap, vmap, fr, dataMap, s0)));
+  const s2 = (
+    al_truthy(hiP)
+      ? (() => {
+        const __th_1 = s1;
+        const __th_2 = xaBeA64Emit([sym("v-dup-d"), 30n, ra, 1n], __th_1);
+        const __th_3 = xaBeA64Emit([sym("v-dup-d"), 31n, rb, 1n], __th_2);
+        return xaBeA64Emit([sym("v-zip1-d"), rd, 30n, 31n], __th_3);
+      })()
+      : xaBeA64Emit([sym("v-zip1-d"), rd, ra, rb], s1)
+  );
+  return xaBeA64VPut(d0Xloc, rd, fr, s2);
+}
+
+/** Lower `v.broadcast`: splat a scalar (zero, float, or integer) across every lane of `d0-ty`. */
 function xaBeA64EmitVBroadcast(d0Xloc, d0Ty, srcOp, locMap, vmap, fr, dataMap, st) {
   const ety = nth(0n, xaBeA64VecInfo(d0Ty));
   const arr = xaBeA64VArrOf(d0Ty);
@@ -2921,6 +2946,9 @@ function xaBeA64LowerInstPortable(ins, ipos, airFn, ctx, st, opstr, c0) {
       const hasTy = (pairp(args) && al_eq(xaAirVOpTag(head(args)), sym("imm-type")));
       const srcOp = (al_truthy(hasTy) ? nth(1n, args) : head(args));
       return xaBeA64EmitVMovemask(d0Xloc, srcOp, valtbl, locMap, vmap, fr, dataMap, st);
+    } else if ((al_equal(opstr, "v.pack") || al_equal(opstr, "v.packh"))) {
+      const rem = ((pairp(args) && al_eq(xaAirVOpTag(head(args)), sym("imm-type"))) ? tail(args) : args);
+      return xaBeA64EmitVPack(d0Xloc, nth(0n, rem), nth(1n, rem), al_equal(opstr, "v.packh"), valtbl, locMap, vmap, fr, dataMap, st);
     } else if (al_equal(opstr, "v.broadcast")) {
       const hasTy = (pairp(args) && al_eq(xaAirVOpTag(head(args)), sym("imm-type")));
       const srcOp = (al_truthy(hasTy) ? nth(1n, args) : head(args));

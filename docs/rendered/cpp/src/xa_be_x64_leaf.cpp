@@ -1447,7 +1447,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{114},
       int64_t{135},
       int64_t{143},
-      int64_t{245}
+      int64_t{245},
+      int64_t{261}
     )
   ))) {
     return al_equal(al_nth(int64_t{2}, ins), r);
@@ -3816,6 +3817,14 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     return nullptr;
   } else if (!(al_truthy(xa_be_x64_v_wide_inst_p(opstr, args, d0_ty, valtbl)))) {
     return nullptr;
+  } else if (al_equal(opstr, "v.extract") &&
+    al_is_pair(d0_ty) &&
+    al_eq(al_head(d0_ty), al_sym("vec")) &&
+    (xa_be_x64_v_bytes(d0_ty) == int64_t{16})) {
+    const auto k = al_if((al_is_pair(rem) && al_is_pair(al_tail(rem))), [&]() { return xa_air_v_op_arg1(al_nth(int64_t{1}, rem)); }, [&]() { return int64_t{-1}; });
+    return ((!al_is_pair(rem)) ||
+      (xa_be_x64_ra_op_xmm(al_head(rem), vmap, loc_map) < int64_t{0}) ||
+      (!(al_equal(k, int64_t{0}) || al_equal(k, int64_t{1}))));
   } else if (al_is_pair(ds) &&
     (xa_be_x64_ra_op_xmm(
       al_list(al_sym("var"), xa_air_v_dst_name(al_head(ds))),
@@ -3855,6 +3864,12 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       (!(al_equal(al_nth(int64_t{0}, xa_be_x64_vec_info(d0_ty)), "f64") ||
         al_equal(al_nth(int64_t{0}, xa_be_x64_vec_info(d0_ty)), "f32"))));
   } else if (al_equal(opstr, "v.sqrt")) {
+    return ((!al_is_pair(rem)) || (xa_be_x64_ra_op_xmm(al_head(rem), vmap, loc_map) < int64_t{0}));
+  } else if (al_equal(opstr, "v.pack")) {
+    return ((!al_is_pair(al_tail(rem))) ||
+      (xa_be_x64_ra_op_xmm(al_nth(int64_t{0}, rem), vmap, loc_map) < int64_t{0}) ||
+      (xa_be_x64_ra_op_xmm(al_nth(int64_t{1}, rem), vmap, loc_map) < int64_t{0}));
+  } else if (al_equal(opstr, "v.extract")) {
     return ((!al_is_pair(rem)) || (xa_be_x64_ra_op_xmm(al_head(rem), vmap, loc_map) < int64_t{0}));
   } else if (al_equal(opstr, "v.broadcast")) {
     return xa_be_x64_wide_bcast_bad_p(rem, d0_ty, vmap, loc_map);

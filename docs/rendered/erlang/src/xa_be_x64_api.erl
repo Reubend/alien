@@ -113,7 +113,7 @@ xa_be_x64_sh_slot_touch(Ins, Off, Groot) ->
             true -> use;
             false -> nil
         end;
-        AlCase_3 when AlCase_3 =:= 2; AlCase_3 =:= 38; AlCase_3 =:= 135; AlCase_3 =:= 143; AlCase_3 =:= 245; AlCase_3 =:= 95; AlCase_3 =:= 114; AlCase_3 =:= 81; AlCase_3 =:= 97; AlCase_3 =:= 111; AlCase_3 =:= 126; AlCase_3 =:= 134; AlCase_3 =:= 171; AlCase_3 =:= 106; AlCase_3 =:= 121; AlCase_3 =:= 127 -> case ((al_nth(2, Ins) =:= 5) andalso al_truthy(xa_be_x64_sh_overlap_p(al_nth(3, Ins), 32, Off))) of
+        AlCase_3 when AlCase_3 =:= 2; AlCase_3 =:= 38; AlCase_3 =:= 135; AlCase_3 =:= 143; AlCase_3 =:= 245; AlCase_3 =:= 261; AlCase_3 =:= 95; AlCase_3 =:= 114; AlCase_3 =:= 81; AlCase_3 =:= 97; AlCase_3 =:= 111; AlCase_3 =:= 126; AlCase_3 =:= 134; AlCase_3 =:= 171; AlCase_3 =:= 106; AlCase_3 =:= 121; AlCase_3 =:= 127 -> case ((al_nth(2, Ins) =:= 5) andalso al_truthy(xa_be_x64_sh_overlap_p(al_nth(3, Ins), 32, Off))) of
             true -> use;
             false -> nil
         end;
@@ -1307,7 +1307,7 @@ xa_be_x64_gs_grow_p(Ins) ->
         11 -> ((al_nth(1, Ins) =:= 4) andalso (not (is_number(al_nth(2, Ins)) andalso (al_nth(2, Ins) >= 0))));
         AlCase_2 when AlCase_2 =:= 72; AlCase_2 =:= 73 -> (al_nth(3, Ins) =:= 4);
         AlCase_3 when AlCase_3 =:= 76; AlCase_3 =:= 140; AlCase_3 =:= 145 -> (al_nth(2, Ins) =:= 4);
-        AlCase_4 when AlCase_4 =:= 1; AlCase_4 =:= 2; AlCase_4 =:= 4; AlCase_4 =:= 14; AlCase_4 =:= 15; AlCase_4 =:= 16; AlCase_4 =:= 19; AlCase_4 =:= 23; AlCase_4 =:= 24; AlCase_4 =:= 25; AlCase_4 =:= 26; AlCase_4 =:= 27; AlCase_4 =:= 29; AlCase_4 =:= 30; AlCase_4 =:= 31; AlCase_4 =:= 32; AlCase_4 =:= 33; AlCase_4 =:= 34; AlCase_4 =:= 35; AlCase_4 =:= 36; AlCase_4 =:= 37; AlCase_4 =:= 38; AlCase_4 =:= 40; AlCase_4 =:= 42; AlCase_4 =:= 44; AlCase_4 =:= 187; AlCase_4 =:= 245; AlCase_4 =:= 246; AlCase_4 =:= 247; AlCase_4 =:= 56; AlCase_4 =:= 57; AlCase_4 =:= 58; AlCase_4 =:= 61; AlCase_4 =:= 62; AlCase_4 =:= 67; AlCase_4 =:= 69; AlCase_4 =:= 70; AlCase_4 =:= 77; AlCase_4 =:= 78; AlCase_4 =:= 189; AlCase_4 =:= 80; AlCase_4 =:= 84; AlCase_4 =:= 93; AlCase_4 =:= 120; AlCase_4 =:= 132; AlCase_4 =:= 135; AlCase_4 =:= 137; AlCase_4 =:= 183; AlCase_4 =:= 138; AlCase_4 =:= 207; AlCase_4 =:= 139; AlCase_4 =:= 141; AlCase_4 =:= 143; AlCase_4 =:= 148; AlCase_4 =:= 163; AlCase_4 =:= 177 -> (al_nth(1, Ins) =:= 4);
+        AlCase_4 when AlCase_4 =:= 1; AlCase_4 =:= 2; AlCase_4 =:= 4; AlCase_4 =:= 14; AlCase_4 =:= 15; AlCase_4 =:= 16; AlCase_4 =:= 19; AlCase_4 =:= 23; AlCase_4 =:= 24; AlCase_4 =:= 25; AlCase_4 =:= 26; AlCase_4 =:= 27; AlCase_4 =:= 29; AlCase_4 =:= 30; AlCase_4 =:= 31; AlCase_4 =:= 32; AlCase_4 =:= 33; AlCase_4 =:= 34; AlCase_4 =:= 35; AlCase_4 =:= 36; AlCase_4 =:= 37; AlCase_4 =:= 38; AlCase_4 =:= 40; AlCase_4 =:= 42; AlCase_4 =:= 44; AlCase_4 =:= 187; AlCase_4 =:= 245; AlCase_4 =:= 246; AlCase_4 =:= 247; AlCase_4 =:= 56; AlCase_4 =:= 57; AlCase_4 =:= 58; AlCase_4 =:= 61; AlCase_4 =:= 62; AlCase_4 =:= 67; AlCase_4 =:= 69; AlCase_4 =:= 70; AlCase_4 =:= 77; AlCase_4 =:= 78; AlCase_4 =:= 189; AlCase_4 =:= 80; AlCase_4 =:= 84; AlCase_4 =:= 93; AlCase_4 =:= 120; AlCase_4 =:= 132; AlCase_4 =:= 135; AlCase_4 =:= 137; AlCase_4 =:= 183; AlCase_4 =:= 138; AlCase_4 =:= 207; AlCase_4 =:= 139; AlCase_4 =:= 141; AlCase_4 =:= 143; AlCase_4 =:= 148; AlCase_4 =:= 163; AlCase_4 =:= 177; AlCase_4 =:= 261 -> (al_nth(1, Ins) =:= 4);
         _ -> nil
     end.
 

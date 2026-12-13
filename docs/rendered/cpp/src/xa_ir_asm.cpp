@@ -816,6 +816,8 @@ using XaIrStrSet = std::unordered_map<std::string, bool>;
     return int64_t{120};
   } else if (al_equal(op, "mov-rm32")) {
     return int64_t{135};
+  } else if (al_equal(op, "movsxd-rm32")) {
+    return int64_t{261};
   } else if (al_equal(op, "mov-mr32")) {
     return int64_t{136};
   } else if (al_equal(op, "movzx-rb")) {
@@ -3306,6 +3308,7 @@ template <typename A = AlVal>
       case int64_t{245}:
       case int64_t{246}:
       case int64_t{247}:
+      case int64_t{261}:
       {
         return al_nth(int64_t{1}, x);
       }
@@ -3643,6 +3646,7 @@ template <typename A = AlVal>
       case int64_t{163}:
       case int64_t{177}:
       case int64_t{260}:
+      case int64_t{261}:
       {
         return (al_nth(int64_t{1}, ins) == reg);
       }
@@ -3750,6 +3754,7 @@ template <typename A = AlVal>
           case int64_t{136}:
           case int64_t{142}:
           case int64_t{150}:
+          case int64_t{261}:
           {
             return xa_peep_eflags_dead_p(al_tail(xs), al_fx_sub(depth, int64_t{1}));
           }
@@ -4689,6 +4694,7 @@ template <typename A = AlVal>
       case int64_t{143}:
       case int64_t{245}:
       case int64_t{38}:
+      case int64_t{261}:
       {
         return al_list(
           al_nth(int64_t{2}, ins),
@@ -4702,6 +4708,7 @@ template <typename A = AlVal>
                   return int64_t{8};
                 }
                 case int64_t{135}:
+                case int64_t{261}:
                 {
                   return int64_t{4};
                 }
@@ -4989,6 +4996,7 @@ template <typename A = AlVal>
       case int64_t{135}:
       case int64_t{143}:
       case int64_t{245}:
+      case int64_t{261}:
       {
         return sexp(int64_t{1});
       }
@@ -7252,6 +7260,16 @@ template <typename A = AlVal>
           "\n"
         );
       }
+      case int64_t{261}:
+      {
+        return xa_cat5(
+          "  movsxd ",
+          xa_reg_name(al_nth(int64_t{1}, ins)),
+          ", dword ptr ",
+          xa_gas_mem(al_nth(int64_t{2}, ins), al_nth(int64_t{3}, ins)),
+          "\n"
+        );
+      }
       case int64_t{136}:
       {
         return xa_cat5(
@@ -8113,7 +8131,7 @@ template <typename A = AlVal>
     return xa_gas_inst_low(op, ins);
   } else if (op < int64_t{120}) {
     return xa_gas_inst_mid(op, ins);
-  } else if (op >= int64_t{249}) {
+  } else if ((op >= int64_t{249}) && (op <= int64_t{260})) {
     return xa_gas_avx2_int(op, ins);
   } else {
     return xa_gas_inst_high(op, ins);

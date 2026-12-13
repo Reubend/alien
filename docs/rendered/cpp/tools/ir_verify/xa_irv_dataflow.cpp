@@ -1083,6 +1083,16 @@ template <typename C> inline auto al_reverse(const C& xs) {
           return xav_fpm_load_dst(f0, fpm, d, xav_i2(ins), xav_i3(ins), w);
         }
       }
+      case int64_t{261}:
+      {
+        const auto d = xav_i1(ins);
+        const auto f0 = xav_fpm_del_reg(fpm, xav_i1(ins));
+        if ((d == int64_t{4}) || (d == int64_t{5}) || al_is_null(xav_fpm_tc_prov(fpm, xav_i2(ins)))) {
+          return f0;
+        } else {
+          return al_put(al_put(f0, d, al_sym("raw")), al_fx_add(d, int64_t{16}), al_sym("raw"));
+        }
+      }
       case int64_t{40}:
       case int64_t{42}:
       case int64_t{44}:
@@ -1993,6 +2003,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       case int64_t{14}:
       case int64_t{38}:
       case int64_t{135}:
+      case int64_t{261}:
       {
         return std::make_tuple(xav_bitm(xav_i2(ins)), xav_bitm(xav_i1(ins)), int64_t{0}, int64_t{0});
       }
@@ -2634,6 +2645,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         return std::make_tuple(int64_t{1}, xav_i2(ins), xav_i3(ins), int64_t{8});
       }
       case int64_t{135}:
+      case int64_t{261}:
       {
         return std::make_tuple(int64_t{1}, xav_i2(ins), xav_i3(ins), int64_t{4});
       }
@@ -2920,6 +2932,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       case int64_t{246}:
       case int64_t{247}:
       case int64_t{260}:
+      case int64_t{261}:
       {
         const auto d = xav_i1(ins);
         return std::make_tuple(xav_vk_set(vk, d, int64_t{2}), rslots, xav_nfx_clr(nfx, d));
@@ -4212,6 +4225,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     case int64_t{258}:
     case int64_t{259}:
     case int64_t{260}:
+    case int64_t{261}:
     {
       return true;
     }
@@ -4715,6 +4729,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       case int64_t{245}:
       case int64_t{246}:
       case int64_t{247}:
+      case int64_t{261}:
       {
         const auto d = al_nth(int64_t{1}, ins);
         return (al_is_int(d) && (!(d == tr)) && (!(d == int64_t{5})));

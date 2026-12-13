@@ -2066,7 +2066,7 @@ fun xcbStepMem(c: XaiCfgMap, st: Any?, ins: Any?, idx: Long): Any? {
     val op = nth(0L, ins)
     val al = xavListLen(ins)
     when {
-        (op == 2L || op == 38L || op == 135L || op == 143L || op == 245L) -> {
+        (op == 2L || op == 38L || op == 135L || op == 143L || op == 245L || op == 261L) -> {
             if (!(al == 4L)) {
                 return listOf(xctViol(c, xcbWhere(c, idx) + ": malformed GPR load arity (fail closed)"), st, 3L, null)
             } else {
@@ -2078,7 +2078,7 @@ fun xcbStepMem(c: XaiCfgMap, st: Any?, ins: Any?, idx: Long): Any? {
                         op == 38L -> {
                             1L
                         }
-                        op == 135L -> {
+                        (op == 135L || op == 261L) -> {
                             4L
                         }
                         else -> {
@@ -2086,7 +2086,17 @@ fun xcbStepMem(c: XaiCfgMap, st: Any?, ins: Any?, idx: Long): Any? {
                         }
                     }
                 }
-                return xcbLdGpr(c, st, idx, nth(1L, ins), nth(2L, ins), -1L, nth(3L, ins), w, op == 143L)
+                return xcbLdGpr(
+                    c,
+                    st,
+                    idx,
+                    nth(1L, ins),
+                    nth(2L, ins),
+                    -1L,
+                    nth(3L, ins),
+                    w,
+                    (op == 143L || op == 261L)
+                )
             }
         }
         (op == 40L || op == 246L || op == 42L || op == 247L || op == 44L || op == 187L || op == 120L) -> {
@@ -4290,7 +4300,7 @@ fun xcbStep(c: XaiCfgMap, st: Any?, ins: Any?, idx: Long): Any? {
                 2L, 3L, 18L, 19L, 20L, 38L, 39L, 40L, 41L, 42L, 43L, 44L, 187L, 45L, 188L,
                 190L, 196L, 197L, 210L, 211L, 245L, 246L, 247L, 248L, 81L, 95L, 96L, 97L,
                 98L, 106L, 107L, 111L, 114L, 115L, 120L, 121L, 122L, 126L, 127L, 128L, 134L,
-                135L, 136L, 142L, 143L, 144L, 151L, 171L
+                135L, 136L, 142L, 143L, 144L, 151L, 171L, 261L
             )
         )) != null -> {
             return xcbStepMem(c, st, ins, idx)

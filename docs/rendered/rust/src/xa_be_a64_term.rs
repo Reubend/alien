@@ -3826,7 +3826,7 @@ fn xa_be_a64_chk_one_inst_g2(ins: Val, idx: Val, errs: Val, op: Val) -> Val {
         } else {
             cons(concat("invalid NEON 3-reg operand at #", idx.to_string()), errs)
         }
-    } else if __xar_case_k == sym("v-smull-h8") || __xar_case_k == sym("v-smull2-h8") || __xar_case_k == sym("v-smull-s4") || __xar_case_k == sym("v-smull2-s4") || __xar_case_k == sym("v-addp-s4") || __xar_case_k == sym("v-sdot-s4") {
+    } else if __xar_case_k == sym("v-smull-h8") || __xar_case_k == sym("v-smull2-h8") || __xar_case_k == sym("v-smull-s4") || __xar_case_k == sym("v-smull2-s4") || __xar_case_k == sym("v-addp-s4") || __xar_case_k == sym("v-sdot-s4") || __xar_case_k == sym("v-zip1-d") {
         if (al_truthy(&(xa_be_a64_chk_reg31_p(nth(1, ins)))) &&
             al_truthy(&(xa_be_a64_chk_reg31_p(nth(2, ins)))) &&
             al_truthy(&(xa_be_a64_chk_reg31_p(nth(3, ins))))) {

@@ -5600,7 +5600,13 @@ pub fn xa_air_r2v_ro_pure_p(op: Val) -> Val {
                                                     (op == "h.const") ||
                                                     (
                                                         (op == "v.add") ||
-                                                        ((op == "v.sub") || ((op == "v.mul") || ((op == "v.broadcast") || (op == "v.extract"))))
+                                                        (
+                                                            (op == "v.sub") ||
+                                                            (
+                                                                (op == "v.mul") ||
+                                                                ((op == "v.broadcast") || ((op == "v.pack") || ((op == "v.packh") || (op == "v.extract"))))
+                                                            )
+                                                        )
                                                     )
                                                 )
                                             )

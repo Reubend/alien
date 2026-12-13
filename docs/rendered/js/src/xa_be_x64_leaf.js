@@ -824,7 +824,7 @@ function xaBeX64LeafReadsRegP(ins, r) {
     195n
   ]))) {
     return null;
-  } else if (al_truthy(xaBeX64LeafInP(op, [1n, 2n, 14n, 38n, 56n, 77n, 79n, 92n, 95n, 114n, 135n, 143n, 245n]))) {
+  } else if (al_truthy(xaBeX64LeafInP(op, [1n, 2n, 14n, 38n, 56n, 77n, 79n, 92n, 95n, 114n, 135n, 143n, 245n, 261n]))) {
     return al_equal(nth(2n, ins), r);
   } else if (al_truthy(xaBeX64LeafInP(op, [3n, 39n, 136n, 144n]))) {
     return (al_equal(nth(1n, ins), r) || al_equal(nth(3n, ins), r));
@@ -2420,6 +2420,18 @@ function xaBeX64WideInstBadP(ins, valtbl, vmap, locMap) {
     return null;
   } else if ((!(al_truthy(xaBeX64VWideInstP(opstr, args, d0Ty, valtbl))))) {
     return null;
+  } else if ((al_equal(opstr, "v.extract") &&
+    pairp(d0Ty) &&
+    al_eq(head(d0Ty), sym("vec")) &&
+    (xaBeX64VBytes(d0Ty) === 16n))) {
+    const k = ((pairp(rem) && pairp(tail(rem))) ? xaAirVOpArg1(nth(1n, rem)) : -1n);
+    return (
+      al_bool((!pairp(rem))) ||
+      (
+        al_bool((xaBeX64RaOpXmm(head(rem), vmap, locMap) < 0n)) ||
+        al_bool((!(al_equal(k, 0n) || al_equal(k, 1n))))
+      )
+    );
   } else if ((pairp(ds) && (xaBeX64RaOpXmm([sym("var"), xaAirVDstName(head(ds))], vmap, locMap) === -1n))) {
     return true;
   } else if (al_equal(opstr, "v.load")) {
@@ -2466,6 +2478,16 @@ function xaBeX64WideInstBadP(ins, valtbl, vmap, locMap) {
       )
     );
   } else if (al_equal(opstr, "v.sqrt")) {
+    return (al_bool((!pairp(rem))) || al_bool((xaBeX64RaOpXmm(head(rem), vmap, locMap) < 0n)));
+  } else if (al_equal(opstr, "v.pack")) {
+    return (
+      al_bool((!pairp(tail(rem)))) ||
+      (
+        al_bool((xaBeX64RaOpXmm(nth(0n, rem), vmap, locMap) < 0n)) ||
+        al_bool((xaBeX64RaOpXmm(nth(1n, rem), vmap, locMap) < 0n))
+      )
+    );
+  } else if (al_equal(opstr, "v.extract")) {
     return (al_bool((!pairp(rem))) || al_bool((xaBeX64RaOpXmm(head(rem), vmap, locMap) < 0n)));
   } else if (al_equal(opstr, "v.broadcast")) {
     return xaBeX64WideBcastBadP(rem, d0Ty, vmap, locMap);

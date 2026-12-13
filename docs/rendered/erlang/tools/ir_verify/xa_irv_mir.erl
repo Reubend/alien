@@ -884,12 +884,12 @@ xav_amir_check_inst_bounds(Ins, FnName, Idx, LocalLbls, FnEntries, CodeLbls, Str
             Alen = xav_list_len(Ins),
             case ((not is_number(Op)) orelse
                 (Op < 0) orelse
-                (Op > 260) orelse
+                (Op > 261) orelse
                 (Op =:= 146) orelse
                 (Op =:= 147) orelse
                 (Op =:= 149) orelse
                 (Op =:= 182)) of
-                true -> (FnName ++ "@" ++ al_str(Idx) ++ ": MIR opcode out of range 0..260: " ++ al_str(Op));
+                true -> (FnName ++ "@" ++ al_str(Idx) ++ ": MIR opcode out of range 0..261: " ++ al_str(Op));
                 false ->
                     case Op of
                         AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 8; AlCase_1 =:= 9; AlCase_1 =:= 15; AlCase_1 =:= 16; AlCase_1 =:= 17; AlCase_1 =:= 47; AlCase_1 =:= 180 -> xav_amir_check_inst_labels(Ins, FnName, Idx, LocalLbls, FnEntries, CodeLbls, StrictP, Op, Alen);
@@ -995,12 +995,12 @@ xav_amir_check_inst_bounds(Ins, FnName, Idx, LocalLbls, FnEntries, CodeLbls, Str
                             true -> nil;
                             false -> (FnName ++ "@" ++ al_str(Idx) ++ ": invalid mov-mi64 operand in op 142")
                         end;
-                        AlCase_11 when AlCase_11 =:= 143; AlCase_11 =:= 245 -> case ((Alen =:= 4) andalso
+                        AlCase_11 when AlCase_11 =:= 143; AlCase_11 =:= 245; AlCase_11 =:= 261 -> case ((Alen =:= 4) andalso
                             al_truthy(xav_reg_ok_p(xav_i1(Ins))) andalso
                             al_truthy(xav_reg_ok_p(xav_i2(Ins))) andalso
                             al_truthy(xav_i32_ok_p(xav_i3(Ins)))) of
                             true -> nil;
-                            false -> (FnName ++ "@" ++ al_str(Idx) ++ ": invalid movzx-rm16 operand in op " ++ al_str(Op))
+                            false -> (FnName ++ "@" ++ al_str(Idx) ++ ": invalid movsx/movzx-rm operand in op " ++ al_str(Op))
                         end;
                         144 -> case ((Alen =:= 4) andalso
                             al_truthy(xav_reg_ok_p(xav_i1(Ins))) andalso
@@ -1766,7 +1766,7 @@ xav_amir_rw_masks(Ins) ->
         {values, B_1, B_1, 0, 0};
         141 -> B_2 = xav_bitm(xav_i1(Ins)),
         {values, B_2, B_2, 0, 0};
-        AlCase_7 when AlCase_7 =:= 143; AlCase_7 =:= 245 -> {values, xav_bitm(xav_i2(Ins)), xav_bitm(xav_i1(Ins)), 0, 0};
+        AlCase_7 when AlCase_7 =:= 143; AlCase_7 =:= 245; AlCase_7 =:= 261 -> {values, xav_bitm(xav_i2(Ins)), xav_bitm(xav_i1(Ins)), 0, 0};
         144 -> {values, (xav_bitm(xav_i1(Ins)) bor xav_bitm(xav_i3(Ins))), 0, 0, 0};
         145 -> {values, xav_bitm(xav_i3(Ins)), xav_bitm(xav_i2(Ins)), 0, 0};
         148 -> {values, (xav_bitm(xav_i2(Ins)) bor xav_bitm(xav_i3(Ins))), xav_bitm(xav_i1(Ins)), 0, 0};
@@ -2548,7 +2548,7 @@ xav_amir_nhr_scan_insts(Insts, Idx, BlkStart, Imap, L2b, StrictNoalloc, AllowR12
             end,
             case ((not is_number(Op)) orelse
                 (Op < 0) orelse
-                (Op > 260) orelse
+                (Op > 261) orelse
                 (Op =:= 146) orelse
                 (Op =:= 147) orelse
                 (Op =:= 149) orelse
@@ -5103,64 +5103,72 @@ xav_amir_llbl_step(Ins, PrevIns, Fpm, Fpm1, L2b, Rmask, Wmask, CodeLbls) ->
                     true -> (M0 bor B_2);
                     false -> (M0 band ((B_2 bxor 65535) band 65535))
                 end;
-                false -> case ((Op =:= 40) orelse
-                    (Op =:= 42) orelse
-                    (Op =:= 44) orelse
-                    (Op =:= 187) orelse
-                    (Op =:= 120) orelse
-                    (Op =:= 246) orelse
-                    (Op =:= 247)) of
+                false -> case (Op =:= 261) of
                     true -> B_3 = xav_bit(al_nth(1, Ins)),
                     case (al_truthy(xav_amir_llbl_reg_p(Fpm, al_nth(2, Ins))) orelse
-                        al_truthy(xav_amir_llbl_reg_p(Fpm, al_nth(3, Ins))) orelse
-                        (not al_null(xav_fpm_tc_prov(Fpm, al_nth(2, Ins)))) orelse
-                        (not al_null(xav_fpm_tc_prov(Fpm, al_nth(3, Ins))))) of
+                        (not al_null(xav_fpm_tc_prov(Fpm, al_nth(2, Ins))))) of
                         true -> (M0 bor B_3);
                         false -> (M0 band ((B_3 bxor 65535) band 65535))
                     end;
-                    false -> case (Op =:= 53) of
-                        true -> ((M0 band ((2051 bxor 65535) band 65535)) bor 2);
-                        false -> case ((M0 =:= 0) orelse (Wmask =:= 0)) of
-                            true -> M0;
-                            false -> case ((Op =:= 9) orelse (Op =:= 59)) of
+                    false -> case ((Op =:= 40) orelse
+                        (Op =:= 42) orelse
+                        (Op =:= 44) orelse
+                        (Op =:= 187) orelse
+                        (Op =:= 120) orelse
+                        (Op =:= 246) orelse
+                        (Op =:= 247)) of
+                        true -> B_4 = xav_bit(al_nth(1, Ins)),
+                        case (al_truthy(xav_amir_llbl_reg_p(Fpm, al_nth(2, Ins))) orelse
+                            al_truthy(xav_amir_llbl_reg_p(Fpm, al_nth(3, Ins))) orelse
+                            (not al_null(xav_fpm_tc_prov(Fpm, al_nth(2, Ins)))) orelse
+                            (not al_null(xav_fpm_tc_prov(Fpm, al_nth(3, Ins))))) of
+                            true -> (M0 bor B_4);
+                            false -> (M0 band ((B_4 bxor 65535) band 65535))
+                        end;
+                        false -> case (Op =:= 53) of
+                            true -> ((M0 band ((2051 bxor 65535) band 65535)) bor 2);
+                            false -> case ((M0 =:= 0) orelse (Wmask =:= 0)) of
                                 true -> M0;
-                                false -> case ((Op =:= 4) orelse
-                                    (Op =:= 80) orelse
-                                    (Op =:= 93) orelse
-                                    (Op =:= 260) orelse
-                                    al_truthy(xav_amir_setcc_zext_p(Ins, PrevIns)) orelse
-                                    (((Op =:= 24) orelse (Op =:= 27) orelse (Op =:= 163)) andalso
-                                        (al_nth(1, Ins) =:= al_nth(2, Ins)))) of
-                                    true -> (M0 band ((Wmask bxor 65535) band 65535));
-                                    false -> case (((Op =:= 11) andalso
-                                            al_truthy(xav_amir_static_tag_p(PrevIns, al_nth(1, Ins), al_nth(2, Ins), CodeLbls))) orelse
-                                        ((Op =:= 14) andalso
-                                            al_truthy(xav_amir_static_tag_p(PrevIns, al_nth(2, Ins), al_nth(3, Ins), CodeLbls)))) of
+                                false -> case ((Op =:= 9) orelse (Op =:= 59)) of
+                                    true -> M0;
+                                    false -> case ((Op =:= 4) orelse
+                                        (Op =:= 80) orelse
+                                        (Op =:= 93) orelse
+                                        (Op =:= 260) orelse
+                                        al_truthy(xav_amir_setcc_zext_p(Ins, PrevIns)) orelse
+                                        (((Op =:= 24) orelse (Op =:= 27) orelse (Op =:= 163)) andalso
+                                            (al_nth(1, Ins) =:= al_nth(2, Ins)))) of
                                         true -> (M0 band ((Wmask bxor 65535) band 65535));
-                                        false -> case (Op =:= 1) of
-                                            true -> B_4 = xav_bit(al_nth(1, Ins)),
-                                            case ((M0 band xav_bit(al_nth(2, Ins))) =:= 0) of
-                                                true -> (M0 band ((B_4 bxor 65535) band 65535));
-                                                false -> (M0 bor B_4)
-                                            end;
-                                            false -> case al_truthy(xav_amir_bsx_cmove_p(Ins, PrevIns)) of
-                                                true -> B_5 = xav_bit(al_nth(2, Ins)),
-                                                S = al_nth(2, PrevIns),
-                                                Treg = al_nth(3, Ins),
-                                                case ((M0 band (xav_bit(S) bor xav_bit(Treg))) =:= 0) of
+                                        false -> case (((Op =:= 11) andalso
+                                                al_truthy(xav_amir_static_tag_p(PrevIns, al_nth(1, Ins), al_nth(2, Ins), CodeLbls))) orelse
+                                            ((Op =:= 14) andalso
+                                                al_truthy(xav_amir_static_tag_p(PrevIns, al_nth(2, Ins), al_nth(3, Ins), CodeLbls)))) of
+                                            true -> (M0 band ((Wmask bxor 65535) band 65535));
+                                            false -> case (Op =:= 1) of
+                                                true -> B_5 = xav_bit(al_nth(1, Ins)),
+                                                case ((M0 band xav_bit(al_nth(2, Ins))) =:= 0) of
                                                     true -> (M0 band ((B_5 bxor 65535) band 65535));
                                                     false -> (M0 bor B_5)
                                                 end;
-                                                false -> case (Op =:= 76) of
-                                                    true -> D = al_nth(2, Ins),
-                                                    S_1 = al_nth(3, Ins),
-                                                    case ((not ((M0 band xav_bit(D)) =:= 0)) orelse (not ((M0 band xav_bit(S_1)) =:= 0))) of
-                                                        true -> (M0 bor xav_bit(D));
-                                                        false -> M0
+                                                false -> case al_truthy(xav_amir_bsx_cmove_p(Ins, PrevIns)) of
+                                                    true -> B_6 = xav_bit(al_nth(2, Ins)),
+                                                    S = al_nth(2, PrevIns),
+                                                    Treg = al_nth(3, Ins),
+                                                    case ((M0 band (xav_bit(S) bor xav_bit(Treg))) =:= 0) of
+                                                        true -> (M0 band ((B_6 bxor 65535) band 65535));
+                                                        false -> (M0 bor B_6)
                                                     end;
-                                                    false -> case (not ((Rmask band M0) =:= 0)) of
-                                                        true -> (M0 bor Wmask);
-                                                        false -> (M0 band ((Wmask bxor 65535) band 65535))
+                                                    false -> case (Op =:= 76) of
+                                                        true -> D = al_nth(2, Ins),
+                                                        S_1 = al_nth(3, Ins),
+                                                        case ((not ((M0 band xav_bit(D)) =:= 0)) orelse (not ((M0 band xav_bit(S_1)) =:= 0))) of
+                                                            true -> (M0 bor xav_bit(D));
+                                                            false -> M0
+                                                        end;
+                                                        false -> case (not ((Rmask band M0) =:= 0)) of
+                                                            true -> (M0 bor Wmask);
+                                                            false -> (M0 band ((Wmask bxor 65535) band 65535))
+                                                        end
                                                     end
                                                 end
                                             end
@@ -5245,7 +5253,8 @@ xav_amir_addr_read_op_p(Op) ->
         (Op =:= 143) orelse
         (Op =:= 245) orelse
         (Op =:= 246) orelse
-        (Op =:= 247)).
+        (Op =:= 247) orelse
+        (Op =:= 261)).
 
 %% True when `prev-ins` (the synthetic same-block lea-rip of xav-amir-lrip-prev) shows register `r` still holding the
 %% raw address of a static .rodata object that `tag` tags (xav-static-data-tag-p): the only arithmetic AIR code does on

@@ -2400,7 +2400,7 @@ fun <V> xavCheckInstBounds(ins: Any?, fnName: String, idx: Long, localLbls: Map<
                         return fnName + "@" + idx.toString() + ": invalid reg-reg operand in op " + op.toString()
                     }
                 }
-                2L, 14L, 38L, 81L, 95L, 97L, 106L, 111L, 114L, 121L, 126L, 127L, 134L, 135L -> {
+                2L, 14L, 38L, 81L, 95L, 97L, 106L, 111L, 114L, 121L, 126L, 127L, 134L, 135L, 261L -> {
                     if (alen == 4L && xavRegOkP(xavI1(ins)) && xavRegOkP(xavI2(ins)) && xavI32OkP(xavI3(ins))) {
                         return null
                     } else {

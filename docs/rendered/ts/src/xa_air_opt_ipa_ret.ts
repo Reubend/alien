@@ -3285,7 +3285,10 @@ function xaAirOptLlArgFacts(opnd: unknown, valtbl: unknown, blocks: unknown): un
         al_truthy(xaAirLFixnumFits(al_div(xaAirVOpArg1(head(as)), 8n)))) ? (() => {
         const kv = al_div(xaAirVOpArg1(head(as)), 8n);
         return ["range", kv, kv];
-      })() : xaAirOptHDefProvenFact(op, as))));
+      })() : ((al_equal(op, "l.fix.word") &&
+        pairp(as) &&
+        al_eq(xaAirVOpTag(head(as)), sym("var")) &&
+        al_truthy(xaAirOptR16FixwordI32P(xaAirVOpArg1(head(as)), valtbl, blocks))) ? ["range", -2147483648n, 2147483647n] : (al_truthy(xaAirOptR16FixwordTag0P(ins)) ? "fix" : xaAirOptHDefProvenFact(op, as))))));
       const fs1 = ((pf === null) ? fs : xaAirOptFactsAdd(fs, pf));
       if ((pairp(pf) && al_equal(head(pf), "range"))) {
         return xaAirOptFactsAdd(fs1, "fix");
@@ -3524,10 +3527,10 @@ function xaAirOptLlEffOkP(cfn: unknown, ceff: bigint): unknown {
  * Returns `('call b idx callee-fn ninsts)` or `('tc b -1 callee-fn ninsts)` or nil.
  */
 // local
-function xaAirOptLlFindInBlk(b: bigint, callerNm: unknown, callerRets: unknown, ceff: bigint, blocks: readonly unknown[], valtbl: unknown, cands: unknown, budget: bigint, nb: bigint): unknown {
+function xaAirOptLlFindInBlk(b: bigint, callerNm: unknown, callerRets: unknown, ceff: bigint, blocks: readonly unknown[], valtbl: unknown, cands: unknown, budget: bigint, nb: bigint, maxNb: bigint): unknown {
   const blk = al_vec_ref(blocks, b);
   const insts = xaAirBlkInsts(blk);
-  const hit = xaAirOptLlFindInst(insts, 0n, al_len(insts), b, callerNm, ceff, blocks, valtbl, cands, budget, nb);
+  const hit = xaAirOptLlFindInst(insts, 0n, al_len(insts), b, callerNm, ceff, blocks, valtbl, cands, budget, nb, maxNb);
   if ((!(hit === null))) {
     return hit;
   } else {
@@ -3545,7 +3548,7 @@ function xaAirOptLlFindInBlk(b: bigint, callerNm: unknown, callerRets: unknown, 
         if (((!(cent === null)) &&
           (tail(cent) <= budget) &&
           al_truthy(xaAirOptLlEffOkP(head(cent), ceff)) &&
-          (al_wrap((nb + al_len(xaAirFnBlocks(head(cent))))) <= 220n) &&
+          (al_wrap((nb + al_len(xaAirFnBlocks(head(cent))))) <= maxNb) &&
           al_equal(callerRets, xaAirFnRets(head(cent))) &&
           al_truthy(xaAirOptLlArgsOkP(tail(tas), xaAirFnParams(head(cent)), valtbl, blocks)))) {
           return [sym("tc"), b, -1n, head(cent), tail(cent)];
@@ -3561,7 +3564,7 @@ function xaAirOptLlFindInBlk(b: bigint, callerNm: unknown, callerRets: unknown, 
 
 /** Scans `insts[i..n)` of block `b` for an eligible leaf-loop `call`/`call.u`. */
 // local
-function xaAirOptLlFindInst(insts: readonly unknown[], i: bigint, n: bigint, b: bigint, callerNm: unknown, ceff: bigint, blocks: readonly unknown[], valtbl: unknown, cands: unknown, budget: bigint, nb: bigint): unknown {
+function xaAirOptLlFindInst(insts: readonly unknown[], i: bigint, n: bigint, b: bigint, callerNm: unknown, ceff: bigint, blocks: readonly unknown[], valtbl: unknown, cands: unknown, budget: bigint, nb: bigint, maxNb: bigint): unknown {
   if ((i >= n)) {
     return null;
   } else {
@@ -3583,32 +3586,35 @@ function xaAirOptLlFindInst(insts: readonly unknown[], i: bigint, n: bigint, b: 
       if (((!(cfn === null)) &&
         (tail(cent) <= budget) &&
         al_truthy(xaAirOptLlEffOkP(cfn, ceff)) &&
-        (al_wrap((nb + al_wrap((al_len(cblks) + 1n)))) <= 220n) &&
+        (al_wrap((nb + al_wrap((al_len(cblks) + 1n)))) <= maxNb) &&
         al_truthy(xaAirOptHInlineDstsMatchP(ds, xaAirFnRets(cfn))) &&
         al_truthy(xaAirOptLlParamsOkP([[xaAirVDstName(head(ds)), xaAirVDstType(head(ds)), xaAirInstFacts(ins)]])) &&
         al_truthy(xaAirOptLlArgsOkP(tail(as), xaAirFnParams(cfn), valtbl, blocks)) &&
         al_truthy(xaAirOptLlRetsCoverP(cblks, 0n, al_len(cblks), xaAirFnValtbl(cfn), xaAirInstFacts(ins))))) {
         return [sym("call"), b, i, cfn, tail(cent)];
       } else {
-        return xaAirOptLlFindInst(insts, al_wrap((i + 1n)), n, b, callerNm, ceff, blocks, valtbl, cands, budget, nb);
+        return xaAirOptLlFindInst(insts, al_wrap((i + 1n)), n, b, callerNm, ceff, blocks, valtbl, cands, budget, nb, maxNb);
       }
     } else {
-      return xaAirOptLlFindInst(insts, al_wrap((i + 1n)), n, b, callerNm, ceff, blocks, valtbl, cands, budget, nb);
+      return xaAirOptLlFindInst(insts, al_wrap((i + 1n)), n, b, callerNm, ceff, blocks, valtbl, cands, budget, nb, maxNb);
     }
   }
 }
 
-/** Finds the first eligible leaf-loop call site across blocks `b..nb-1`. */
-// local
-function xaAirOptLlFindSite(b: bigint, nb: bigint, callerNm: unknown, callerRets: unknown, ceff: bigint, blocks: readonly unknown[], valtbl: unknown, cands: unknown, budget: bigint): unknown {
+/** Finds the first eligible leaf-loop call site across blocks `b..nb-1` with explicit max-nb cap. */
+export function xaAirOptLlFindSiteEx(b: bigint, nb: bigint, callerNm: unknown, callerRets: unknown, ceff: bigint, blocks: readonly unknown[], valtbl: unknown, cands: unknown, budget: bigint, maxNb: bigint, hotOnlyP: unknown): unknown {
   if ((b >= nb)) {
     return null;
   } else {
-    const hit = xaAirOptLlFindInBlk(b, callerNm, callerRets, ceff, blocks, valtbl, cands, budget, nb);
+    const hit = (
+      (al_truthy(hotOnlyP) && al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(al_vec_ref(blocks, b)), "cold")))
+        ? null
+        : xaAirOptLlFindInBlk(b, callerNm, callerRets, ceff, blocks, valtbl, cands, budget, nb, maxNb)
+    );
     if ((!(hit === null))) {
       return hit;
     } else {
-      return xaAirOptLlFindSite(al_wrap((b + 1n)), nb, callerNm, callerRets, ceff, blocks, valtbl, cands, budget);
+      return xaAirOptLlFindSiteEx(al_wrap((b + 1n)), nb, callerNm, callerRets, ceff, blocks, valtbl, cands, budget, maxNb, hotOnlyP);
     }
   }
 }
@@ -3625,8 +3631,7 @@ export function xaAirOptLlSpliceBlks(blocks: readonly unknown[], i: bigint, nb: 
 }
 
 /** Applies one leaf-loop inline site `hit` to `fn` and returns the rebuilt function. */
-// local
-function xaAirOptLlApply(fn: unknown, hit: unknown): unknown {
+export function xaAirOptLlApplyPub(fn: unknown, hit: unknown): unknown {
   const blocks = xaAirFnBlocks(fn);
   const nb = al_len(blocks);
   const blkidx = xaAirFnBlkidx(fn);
@@ -3705,11 +3710,11 @@ export function xaAirOptLlFnLoop(fn: unknown, cands: unknown, rem: bigint, budge
   if (((rem <= 0n) || (budget <= 0n) || (nb > 190n))) {
     return fn;
   } else {
-    const hit = xaAirOptLlFindSite(0n, nb, xaAirFnName(fn), xaAirFnRets(fn), ceff, blocks, xaAirFnValtbl(fn), cands, budget);
+    const hit = xaAirOptLlFindSiteEx(0n, nb, xaAirFnName(fn), xaAirFnRets(fn), ceff, blocks, xaAirFnValtbl(fn), cands, budget, 220n, null);
     if ((hit === null)) {
       return fn;
     } else {
-      return xaAirOptLlFnLoop(xaAirOptLlApply(fn, hit), cands, al_wrap((rem - 1n)), al_wrap((budget - nth(4n, hit))));
+      return xaAirOptLlFnLoop(xaAirOptLlApplyPub(fn, hit), cands, al_wrap((rem - 1n)), al_wrap((budget - nth(4n, hit))));
     }
   }
 }

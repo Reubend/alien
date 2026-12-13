@@ -5599,6 +5599,8 @@ xa_air_r2v_ro_pure_p(Op) ->
         (Op =:= "v.sub") orelse
         (Op =:= "v.mul") orelse
         (Op =:= "v.broadcast") orelse
+        (Op =:= "v.pack") orelse
+        (Op =:= "v.packh") orelse
         (Op =:= "v.extract")).
 
 %% Alien semantics helpers

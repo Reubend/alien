@@ -142,7 +142,7 @@ fun xaBeX64ShSlotTouch(ins: Any?, off: Any?, groot: Any?): Any? {
                 return null
             }
         }
-        2L, 38L, 135L, 143L, 245L, 95L, 114L, 81L, 97L, 111L, 126L, 134L, 171L, 106L, 121L, 127L -> {
+        2L, 38L, 135L, 143L, 245L, 261L, 95L, 114L, 81L, 97L, 111L, 126L, 134L, 171L, 106L, 121L, 127L -> {
             if (nth(2L, ins) == 5L && (xaBeX64ShOverlapP(nth(3L, ins), 32L, off)) != null) {
                 return "use"
             } else {
@@ -1394,7 +1394,7 @@ fun xaBeX64GsGrowP(ins: Any?): Any? {
         76L, 140L, 145L -> {
             return nth(2L, ins) == 4L
         }
-        1L, 2L, 4L, 14L, 15L, 16L, 19L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 187L, 245L, 246L, 247L, 56L, 57L, 58L, 61L, 62L, 67L, 69L, 70L, 77L, 78L, 189L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 183L, 138L, 207L, 139L, 141L, 143L, 148L, 163L, 177L -> {
+        1L, 2L, 4L, 14L, 15L, 16L, 19L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 187L, 245L, 246L, 247L, 56L, 57L, 58L, 61L, 62L, 67L, 69L, 70L, 77L, 78L, 189L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 183L, 138L, 207L, 139L, 141L, 143L, 148L, 163L, 177L, 261L -> {
             return nth(1L, ins) == 4L
         }
         else -> {

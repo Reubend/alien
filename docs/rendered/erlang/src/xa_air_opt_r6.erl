@@ -1962,13 +1962,18 @@ xa_air_opt_r5_post_mod_data(Fns, ModData) ->
         true -> #{};
         false -> xa_air_ipa2_scan_data(ModData, #{})
     end,
-    PtwM = xa_air_r3_ptw_twins_map(Fns),
-    Bad0 = al_cdr(xa_air_r3lp_scan_c_fns(Fns, #{}, Dref)),
-    LpM = xa_air_r3lp_collect(Fns, PtwM, Bad0, #{}, 6),
-    DeadM = xa_air_r7m_dead_ptw_map_data(Fns, PtwM, ModData),
+    PtwM0 = xa_air_r3_ptw_twins_map(Fns),
+    Fns0 = xa_air_opt_r16_inl_leaf_pwf_fns(Fns, PtwM0),
+    PtwM = case (Fns0 =:= Fns) of
+        true -> PtwM0;
+        false -> xa_air_r3_ptw_twins_map(Fns0)
+    end,
+    Bad0 = al_cdr(xa_air_r3lp_scan_c_fns(Fns0, #{}, Dref)),
+    LpM = xa_air_r3lp_collect(Fns0, PtwM, Bad0, #{}, 6),
+    DeadM = xa_air_r7m_dead_ptw_map_data(Fns0, PtwM, ModData),
     F1 = case (al_len(LpM) =:= 0) of
-        true -> Fns;
-        false -> xa_air_r6m_rounds_data(Fns, PtwM, LpM, DeadM, Dref, 4)
+        true -> Fns0;
+        false -> xa_air_r6m_rounds_data(Fns0, PtwM, LpM, DeadM, Dref, 4)
     end,
     F2 = xa_air_opt_r9_prop_arg_len_fns_data(F1, PtwM, DeadM, ModData),
     xa_air_opt_r10_post_mod_fns(F2, nil).

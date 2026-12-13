@@ -2296,6 +2296,10 @@ func xaAirOpInfoV(op any) any {
 		return []any{"l", "op", 2, 2, 0, 0}
 	} else if alEqual(op, "v.broadcast") {
 		return []any{"l", "op", 1, 2, 0, 0}
+	} else if alEqual(op, "v.pack") {
+		return []any{"l", "op", 3, 3, 0, 0}
+	} else if alEqual(op, "v.packh") {
+		return []any{"l", "op", 3, 3, 0, 0}
 	} else if alEqual(op, "v.cmpeq") {
 		return []any{"l", "op", 2, 2, 0, 0}
 	} else if alEqual(op, "v.cmpgt") {

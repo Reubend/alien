@@ -8455,12 +8455,28 @@ function xavAirNegGroup51(): readonly unknown[] {
       [21n]
     ),
     xavAmirNeg(
-      "air-mir-neg-avx2-op261-oob",
+      "air-mir-neg-avx2-op262-oob",
       "xfn_avx2_6",
       0n,
       true,
       [0n, "xfn_avx2_6"],
-      [261n, 0n, 1n],
+      [262n, 0n, 1n],
+      [21n]
+    ),
+    xavAmirNeg(
+      "air-mir-neg-r16-op261-r12",
+      "xfn_r16_op261",
+      0n,
+      true,
+      [0n, "xfn_r16_op261"],
+      [18n, 5n],
+      [1n, 5n, 4n],
+      [20n, 0n],
+      [12n, 4n, 16n],
+      [261n, 12n, 5n, -16n],
+      [4n, 0n, 7n],
+      [1n, 4n, 5n],
+      [19n, 5n],
       [21n]
     ),
     xavAmirNeg(

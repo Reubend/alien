@@ -5037,6 +5037,8 @@ func xaAirR2vRoPureP(_ op: Any?) -> Any? {
         op == "v.sub" ||
         op == "v.mul" ||
         op == "v.broadcast" ||
+        op == "v.pack" ||
+        op == "v.packh" ||
         op == "v.extract")
 }
 

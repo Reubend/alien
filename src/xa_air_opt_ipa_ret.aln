@@ -1733,6 +1733,10 @@
                               (fx= (fxand (xa-air-v-op-arg1 (car as)) 7) 0)
                               (xa-air-l-fixnum-fits (/ (xa-air-v-op-arg1 (car as)) 8)))
                          (let ((kv (/ (xa-air-v-op-arg1 (car as)) 8))) (list "range" kv kv)))
+                        ((and (equal op "l.fix.word") (pairp as) (eq (xa-air-v-op-tag (car as)) 'var)
+                              (xa-air-opt-r16-fixword-i32-p (xa-air-v-op-arg1 (car as)) valtbl blocks))
+                         (list "range" -2147483648 2147483647))
+                        ((xa-air-opt-r16-fixword-tag0-p ins) "fix")
                         (t (xa-air-opt-h-def-proven-fact op as))))
                   (fs1 (if (null pf) fs (xa-air-opt-facts-add fs pf))))
              (if (and (pairp pf) (equal (car pf) "range")) (xa-air-opt-facts-add fs1 "fix") fs1))
@@ -1839,10 +1843,10 @@
 
 ;; Finds the first eligible leaf-loop call or tailcall in block `b`'s instructions/terminator.
 ;; Returns `('call b idx callee-fn ninsts)` or `('tc b -1 callee-fn ninsts)` or nil.
-(def- xa-air-opt-ll-find-in-blk ((b i64) caller-nm caller-rets (ceff i64) (blocks vec) valtbl cands (budget i64) (nb i64))
+(def- xa-air-opt-ll-find-in-blk ((b i64) caller-nm caller-rets (ceff i64) (blocks vec) valtbl cands (budget i64) (nb i64) (max-nb i64))
   (let* ((blk (vec-ref blocks b))
          (insts (xa-air-blk-insts blk))
-         (hit (xa-air-opt-ll-find-inst insts 0 (vec-len insts) b caller-nm ceff blocks valtbl cands budget nb)))
+         (hit (xa-air-opt-ll-find-inst insts 0 (vec-len insts) b caller-nm ceff blocks valtbl cands budget nb max-nb)))
     (if (not (null hit))
       hit
       (let ((tm (xa-air-blk-term blk)))
@@ -1856,7 +1860,7 @@
                      (cent (if (equal cnm caller-nm) nil (get cands cnm))))
                 (if (and (not (null cent)) (fx<= (cdr cent) budget)
                          (xa-air-opt-ll-eff-ok-p (car cent) ceff)
-                         (fx<= (fx+ nb (vec-len (xa-air-fn-blocks (car cent)))) 220)
+                         (fx<= (fx+ nb (vec-len (xa-air-fn-blocks (car cent)))) max-nb)
                          (equal caller-rets (xa-air-fn-rets (car cent)))
                          (xa-air-opt-ll-args-ok-p (cdr tas) (xa-air-fn-params (car cent)) valtbl blocks))
                   (list 'tc b -1 (car cent) (cdr cent))
@@ -1864,7 +1868,7 @@
               nil)))))))
 
 ;; Scans `insts[i..n)` of block `b` for an eligible leaf-loop `call`/`call.u`.
-(def- xa-air-opt-ll-find-inst ((insts vec) (i i64) (n i64) (b i64) caller-nm (ceff i64) (blocks vec) valtbl cands (budget i64) (nb i64))
+(def- xa-air-opt-ll-find-inst ((insts vec) (i i64) (n i64) (b i64) caller-nm (ceff i64) (blocks vec) valtbl cands (budget i64) (nb i64) (max-nb i64))
   (if (fx>= i n)
     nil
     (let* ((ins (vec-ref insts i))
@@ -1881,21 +1885,21 @@
                (cblks (if (null cfn) nil (xa-air-fn-blocks cfn))))
           (if (and (not (null cfn)) (fx<= (cdr cent) budget)
                    (xa-air-opt-ll-eff-ok-p cfn ceff)
-                   (fx<= (fx+ nb (fx+ (vec-len cblks) 1)) 220)
+                   (fx<= (fx+ nb (fx+ (vec-len cblks) 1)) max-nb)
                    (xa-air-opt-h-inline-dsts-match-p ds (xa-air-fn-rets cfn))
                    (xa-air-opt-ll-params-ok-p (list (list (xa-air-v-dst-name (car ds)) (xa-air-v-dst-type (car ds)) (xa-air-inst-facts ins))))
                    (xa-air-opt-ll-args-ok-p (cdr as) (xa-air-fn-params cfn) valtbl blocks)
                    (xa-air-opt-ll-rets-cover-p cblks 0 (vec-len cblks) (xa-air-fn-valtbl cfn) (xa-air-inst-facts ins)))
             (list 'call b i cfn (cdr cent))
-            (xa-air-opt-ll-find-inst insts (fx+ i 1) n b caller-nm ceff blocks valtbl cands budget nb)))
-        (xa-air-opt-ll-find-inst insts (fx+ i 1) n b caller-nm ceff blocks valtbl cands budget nb)))))
+            (xa-air-opt-ll-find-inst insts (fx+ i 1) n b caller-nm ceff blocks valtbl cands budget nb max-nb)))
+        (xa-air-opt-ll-find-inst insts (fx+ i 1) n b caller-nm ceff blocks valtbl cands budget nb max-nb)))))
 
-;; Finds the first eligible leaf-loop call site across blocks `b..nb-1`.
-(def- xa-air-opt-ll-find-site ((b i64) (nb i64) caller-nm caller-rets (ceff i64) (blocks vec) valtbl cands (budget i64))
-  (if (fx>= b nb)
-    nil
-    (let ((hit (xa-air-opt-ll-find-in-blk b caller-nm caller-rets ceff blocks valtbl cands budget nb)))
-      (if (not (null hit)) hit (xa-air-opt-ll-find-site (fx+ b 1) nb caller-nm caller-rets ceff blocks valtbl cands budget)))))
+;; Finds the first eligible leaf-loop call site across blocks `b..nb-1` with explicit max-nb cap.
+(def xa-air-opt-ll-find-site-ex ((b i64) (nb i64) caller-nm caller-rets (ceff i64) (blocks vec) valtbl cands (budget i64) (max-nb i64) hot-only-p)
+  (if (fx>= b nb) nil
+    (let ((hit (if (and hot-only-p (xa-air-v-has-attr-p (xa-air-blk-attrs (vec-ref blocks b)) "cold")) nil
+                 (xa-air-opt-ll-find-in-blk b caller-nm caller-rets ceff blocks valtbl cands budget nb max-nb))))
+      (if (not (null hit)) hit (xa-air-opt-ll-find-site-ex (fx+ b 1) nb caller-nm caller-rets ceff blocks valtbl cands budget max-nb hot-only-p)))))
 
 ;; Inserts `extra` blocks right after block `b` (replacing `blocks[b]` with `new-b`), preserving hot block layout.
 (def xa-air-opt-ll-splice-blks ((blocks vec) (i i64) (nb i64) (b i64) new-b extra acc)
@@ -1907,7 +1911,7 @@
      (xa-air-opt-ll-splice-blks blocks (fx+ i 1) nb b new-b extra (cons (vec-ref blocks i) acc)))))
 
 ;; Applies one leaf-loop inline site `hit` to `fn` and returns the rebuilt function.
-(def- xa-air-opt-ll-apply (fn hit)
+(def xa-air-opt-ll-apply-pub (fn hit)
   (let* ((blocks (xa-air-fn-blocks fn)) (nb (vec-len blocks))
          (blkidx (xa-air-fn-blkidx fn)) (valtbl (xa-air-fn-valtbl fn))
          (kind (nth 0 hit)) (b (nth 1 hit)) (k (nth 2 hit)) (cfn (nth 3 hit))
@@ -1948,8 +1952,8 @@
   (let* ((blocks (xa-air-fn-blocks fn)) (nb (vec-len blocks))
          (ceff (let ((v (xa-air-fn-effects fn))) (if (numberp v) v 0))))
     (if (or (fx<= rem 0) (fx<= budget 0) (fx> nb 190)) fn
-      (let ((hit (xa-air-opt-ll-find-site 0 nb (xa-air-fn-name fn) (xa-air-fn-rets fn) ceff blocks (xa-air-fn-valtbl fn) cands budget)))
-        (if (null hit) fn (xa-air-opt-ll-fn-loop (xa-air-opt-ll-apply fn hit) cands (fx- rem 1) (fx- budget (nth 4 hit))))))))
+      (let ((hit (xa-air-opt-ll-find-site-ex 0 nb (xa-air-fn-name fn) (xa-air-fn-rets fn) ceff blocks (xa-air-fn-valtbl fn) cands budget 220 nil)))
+        (if (null hit) fn (xa-air-opt-ll-fn-loop (xa-air-opt-ll-apply-pub fn hit) cands (fx- rem 1) (fx- budget (nth 4 hit))))))))
 
 (def xa-air-opt-ll-map-fns (fns cands acc)
   (if (null fns) (reverse acc)

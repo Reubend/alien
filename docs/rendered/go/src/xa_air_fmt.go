@@ -1237,7 +1237,7 @@ func xaAirParseOptWidthOpP(op any) any {
 		alEqual(op, "l.sext") ||
 		alEqual(op, "l.trunc") ||
 		alEqual(op, "l.bitcast") ||
-		alEqual(op, "v.broadcast") ||
+		(alEqual(op, "v.broadcast") || alEqual(op, "v.pack") || alEqual(op, "v.packh")) ||
 		alEqual(op, "v.movemask") ||
 		alEqual(op, "v.widen") ||
 		alEqual(op, "v.extract"))
@@ -4375,6 +4375,8 @@ func xaAirR2mFwdInsts(insts []any, i int64, n int64, vt any, ents any, subM any,
 			alEqual(op, "v.div") ||
 			alEqual(op, "v.sqrt") ||
 			alEqual(op, "v.broadcast") ||
+			alEqual(op, "v.pack") ||
+			alEqual(op, "v.packh") ||
 			alEqual(op, "v.extract") ||
 			alEqual(op, "l.add") ||
 			alEqual(op, "l.sub") ||
@@ -4471,6 +4473,8 @@ func xaAirR2mDseInsts(insts []any, i int64, liveSt any, acc any, chg any) any {
 			alEqual(op, "v.div") ||
 			alEqual(op, "v.sqrt") ||
 			alEqual(op, "v.broadcast") ||
+			alEqual(op, "v.pack") ||
+			alEqual(op, "v.packh") ||
 			alEqual(op, "v.extract") ||
 			alEqual(op, "l.add") ||
 			alEqual(op, "l.sub") ||

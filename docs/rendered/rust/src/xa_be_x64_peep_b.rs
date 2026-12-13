@@ -318,7 +318,8 @@ fn xa_be_x64_ext_indep_ins_p(ins: Val, r: Val) -> Val {
         (op == 38) ||
         (op == 135) ||
         (op == 143) ||
-        (op == 245)) {
+        (op == 245) ||
+        (op == 261)) {
         ((!(head(tail(ins)) == r)) && (!(nth(2, ins) == r)))
     } else if ((op == 4) || (op == 10) || (op == 31) || (op == 141)) {
         (!(head(tail(ins)) == r))
@@ -624,7 +625,7 @@ fn xa_be_x64_ext_def_mask(ins: Val) -> Val {
         17 => {
             2048
         }
-        1 | 2 | 4 | 11 | 12 | 14 | 15 | 16 | 19 | 23 | 24 | 25 | 26 | 27 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 40 | 42 | 44 | 56 | 57 | 58 | 61 | 62 | 67 | 69 | 70 | 77 | 78 | 80 | 84 | 93 | 120 | 132 | 135 | 137 | 138 | 207 | 139 | 141 | 143 | 148 | 163 | 183 | 187 | 189 | 245 | 246 | 247 => {
+        1 | 2 | 4 | 11 | 12 | 14 | 15 | 16 | 19 | 23 | 24 | 25 | 26 | 27 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 40 | 42 | 44 | 56 | 57 | 58 | 61 | 62 | 67 | 69 | 70 | 77 | 78 | 80 | 84 | 93 | 120 | 132 | 135 | 137 | 138 | 207 | 139 | 141 | 143 | 148 | 163 | 183 | 187 | 189 | 245 | 246 | 247 | 261 => {
             al_wrap((1 << (nth(1, ins) & 63)))
         }
         76 | 140 | 145 => {
@@ -1154,6 +1155,7 @@ fn xa_be_x64_sp_mentions_reg_p(ins: Val, r: Val) -> Val {
         (op == 139) ||
         (op == 143) ||
         (op == 245) ||
+        (op == 261) ||
         (op == 163) ||
         (op == 189)) {
         ((nth(1, ins) == r) || (nth(2, ins) == r))
@@ -2268,7 +2270,8 @@ fn xa_be_x64_sp_reg_dead_bfs(v: Val, n: Val, lbl_m: Val, r: Val, save_off_m: Val
                     (op == 38) ||
                     (op == 135) ||
                     (op == 143) ||
-                    (op == 245)) &&
+                    (op == 245) ||
+                    (op == 261)) &&
                 (head(tail(ins)) == r) &&
                 (!(nth(2, ins) == r))) {
                 xa_be_x64_sp_reg_dead_bfs(v, n, lbl_m, r, save_off_m, rest, vis1)
@@ -2749,12 +2752,12 @@ pub fn xa_be_x64_lv_fold_leasib(ins: Val, o0: Val, l0: Val) -> Val {
         (!(nth(1, o0) == 5)) &&
         al_truthy(&(xa_be_x64_i32_fits((dp1 + nth(3, o0)))))) {
         vec![148, nth(1, o0), b, ix, sc, (dp1 + nth(3, o0))]
-    } else if (((op0 == 2) || (op0 == 38) || (op0 == 135) || (op0 == 245)) &&
+    } else if (((op0 == 2) || (op0 == 38) || (op0 == 135) || (op0 == 245) || (op0 == 261)) &&
         (nth(2, o0) == d) &&
         ((nth(1, o0) == d) || al_truthy(&(d_dead))) &&
         al_truthy(&(xa_be_x64_i32_fits((dp1 + nth(3, o0)))))) {
         let sum_2 = (dp1 + nth(3, o0));
-        let nop = (if ((op0 == 2) && (sc == 3)) { 44 } else { (if ((op0 == 2) && (sc == 0)) { 187 } else { (if ((op0 == 38) && (sc == 0)) { 40 } else { (if ((op0 == 245) && (sc == 0)) { 246 } else { (if ((op0 == 135) && (sc == 2)) { 42 } else { (if ((op0 == 135) && (sc == 0)) { 247 } else { 0 }) }) }) }) }) });
+        let nop = (if ((op0 == 2) && (sc == 3)) { 44 } else { (if ((op0 == 2) && (sc == 0)) { 187 } else { (if ((op0 == 38) && (sc == 0)) { 40 } else { (if ((op0 == 245) && (sc == 0)) { 246 } else { (if ((op0 == 135) && (sc == 2)) { 42 } else { (if ((op0 == 135) && (sc == 0)) { 247 } else { (if ((op0 == 261) && (sc == 2)) { 120 } else { 0 }) }) }) }) }) }) });
         if (nop == 0) {
             None
         } else if (sum_2 == 0) {

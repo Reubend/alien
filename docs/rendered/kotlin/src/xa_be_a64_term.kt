@@ -4086,7 +4086,7 @@ private fun xaBeA64ChkOneInstG2(ins: Any?, idx: Any?, errs: Any?, op: Any?): Any
                 return Pair("invalid NEON 3-reg operand at #" + idx.toString(), errs)
             }
         }
-        "v-smull-h8", "v-smull2-h8", "v-smull-s4", "v-smull2-s4", "v-addp-s4", "v-sdot-s4" -> {
+        "v-smull-h8", "v-smull2-h8", "v-smull-s4", "v-smull2-s4", "v-addp-s4", "v-sdot-s4", "v-zip1-d" -> {
             if ((xaBeA64ChkReg31P(nth(1L, ins))) != null &&
                 (xaBeA64ChkReg31P(nth(2L, ins))) != null &&
                 (xaBeA64ChkReg31P(nth(3L, ins))) != null) {

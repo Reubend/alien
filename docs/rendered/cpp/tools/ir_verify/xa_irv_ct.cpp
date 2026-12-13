@@ -2793,7 +2793,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
     (op == int64_t{38}) ||
     (op == int64_t{135}) ||
     (op == int64_t{143}) ||
-    (op == int64_t{245})) {
+    (op == int64_t{245}) ||
+    (op == int64_t{261})) {
     if (!(al == int64_t{4})) {
       return std::make_tuple(xct_viol(c, al_cat(xcb_where(c, idx), ": malformed GPR load arity (fail closed)")), st, int64_t{3}, nullptr);
     } else {
@@ -2802,7 +2803,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
           return int64_t{8};
         } else if (op == int64_t{38}) {
           return int64_t{1};
-        } else if (op == int64_t{135}) {
+        } else if ((op == int64_t{135}) || (op == int64_t{261})) {
           return int64_t{4};
         } else {
           return int64_t{2};
@@ -2817,7 +2818,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
         int64_t{-1},
         al_nth(int64_t{3}, ins),
         w,
-        (op == int64_t{143})
+        ((op == int64_t{143}) || (op == int64_t{261}))
       );
     }
   } else if ((op == int64_t{40}) ||
@@ -5297,7 +5298,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
       int64_t{143},
       int64_t{144},
       int64_t{151},
-      int64_t{171}
+      int64_t{171},
+      int64_t{261}
     )
   ))) {
     return xcb_step_mem(c, st, ins, idx);

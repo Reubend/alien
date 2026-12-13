@@ -1609,6 +1609,7 @@
       ("v.f16.widen" (xa-be-wasm-emit-vf16 ins t fx mc acc))
       ("v.f16.narrow" (xa-be-wasm-emit-vf16 ins nil fx mc acc))
       ("v.sdot" (xa-be-wasm-emit-vsdot ins fx mc acc))
+      (("v.pack" "v.packh") (xa-be-wasm-emit-vpack ins fx mc acc))
       ("v.broadcast" (xa-be-wasm-emit-vbcast ins fx mc acc))
       ("v.extract" (xa-be-wasm-emit-vextract ins fx mc acc))
       ("v.movemask" (xa-be-wasm-emit-vmovemask ins fx mc acc))

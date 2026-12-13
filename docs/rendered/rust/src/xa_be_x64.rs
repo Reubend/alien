@@ -2195,20 +2195,26 @@ pub fn xa_be_x64_inst_may_use_tmp_p(ins: Val) -> Val {
                                                                                                                                                                                                                     (
                                                                                                                                                                                                                         (op == "v.broadcast") ||
                                                                                                                                                                                                                         (
-                                                                                                                                                                                                                            (op == "v.reduce") ||
+                                                                                                                                                                                                                            (op == "v.pack") ||
                                                                                                                                                                                                                             (
-                                                                                                                                                                                                                                (op == "l.eq") ||
+                                                                                                                                                                                                                                (op == "v.packh") ||
                                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                                    (op == "l.ne") ||
+                                                                                                                                                                                                                                    (op == "v.reduce") ||
                                                                                                                                                                                                                                     (
-                                                                                                                                                                                                                                        (op == "l.lt") ||
+                                                                                                                                                                                                                                        (op == "l.eq") ||
                                                                                                                                                                                                                                         (
-                                                                                                                                                                                                                                            (op == "l.le") ||
+                                                                                                                                                                                                                                            (op == "l.ne") ||
                                                                                                                                                                                                                                             (
-                                                                                                                                                                                                                                                (op == "l.gt") ||
+                                                                                                                                                                                                                                                (op == "l.lt") ||
                                                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                                                    (op == "l.ge") ||
-                                                                                                                                                                                                                                                    ((op == "l.ult") || ((op == "l.ule") || ((op == "l.ugt") || (op == "l.uge"))))
+                                                                                                                                                                                                                                                    (op == "l.le") ||
+                                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                                        (op == "l.gt") ||
+                                                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                                                            (op == "l.ge") ||
+                                                                                                                                                                                                                                                            ((op == "l.ult") || ((op == "l.ule") || ((op == "l.ugt") || (op == "l.uge"))))
+                                                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                                                    )
                                                                                                                                                                                                                                                 )
                                                                                                                                                                                                                                             )
                                                                                                                                                                                                                                         )
@@ -3834,7 +3840,11 @@ pub fn xa_be_x64_mir_v_tie_idx(opstr: Val, raw_args: Val, dsts: Val) -> Val {
         } else {
             None
         }
-    } else if ((opstr == "v.extract") || (opstr == "v.widen") || (opstr == "v.sqrt")) {
+    } else if ((opstr == "v.extract") ||
+        (opstr == "v.widen") ||
+        (opstr == "v.sqrt") ||
+        (opstr == "v.pack") ||
+        (opstr == "v.packh")) {
         let src = if (pairp(raw_args) && al_eq(xa_air_v_op_tag(head(raw_args)), sym("imm-type"))) {
             tail(raw_args)
         } else {
@@ -5140,7 +5150,8 @@ fn xa_be_x64_peep_dead_rr_p(d: Val, xs: Val, ref_m: Val, fuel: i64) -> Val {
             (op == 38) ||
             (op == 135) ||
             (op == 143) ||
-            (op == 245)) {
+            (op == 245) ||
+            (op == 261)) {
             if ((head(tail(ins)) == d) && (!(nth(2, ins) == d))) {
                 true
             } else if (nth(2, ins) == d) {

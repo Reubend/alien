@@ -95,7 +95,7 @@ pub fn xa_inst_size(ins: Val, pos: Val) -> Val {
         0 => {
             0
         }
-        2 | 14 => {
+        2 | 14 | 261 => {
             al_wrap((2 + xa_mem_tail_len(nth(2, ins), nth(3, ins))))
         }
         3 | 39 => {
@@ -1032,6 +1032,9 @@ fn xa_enc_inst_raw_high(ins: Val, vaddr: Val, lbls: Val, acc: Val) -> Val {
         135 => {
             xa_enc_memop32_raw(139, nth(1, ins), nth(2, ins), nth(3, ins), acc)
         }
+        261 => {
+            xa_enc_memop_raw(1, 99, nth(1, ins), nth(2, ins), nth(3, ins), acc)
+        }
         136 => {
             xa_enc_memop32_raw(137, nth(3, ins), nth(1, ins), nth(2, ins), acc)
         }
@@ -1408,7 +1411,7 @@ pub fn xa_enc_inst_raw(ins: Val, vaddr: Val, lbls: Val, acc: Val) -> Val {
         xa_enc_inst_raw_low(ins, vaddr, lbls, acc)
     } else if (op < 130) {
         xa_enc_inst_raw_mid(ins, vaddr, lbls, acc)
-    } else if (op >= 249) {
+    } else if ((op >= 249) && (op <= 260)) {
         xa_enc_avx2_int_raw(op, ins, acc)
     } else {
         xa_enc_inst_raw_high(ins, vaddr, lbls, acc)
@@ -4794,7 +4797,7 @@ pub fn xa_obj_x64_unw_pre_ok_p(ins: Val) -> Val {
         19 => {
             None
         }
-        1 | 2 | 4 | 11 | 12 | 14 | 15 | 16 | 23 | 24 | 25 | 26 | 27 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 40 | 42 | 44 | 187 | 245 | 246 | 247 | 52 | 56 | 57 | 58 | 61 | 62 | 63 | 64 | 65 | 66 | 238 | 67 | 69 | 70 | 77 | 78 | 189 | 80 | 84 | 93 | 120 | 132 | 135 | 137 | 138 | 207 | 139 | 141 | 143 | 145 | 148 | 163 | 183 | 260 => {
+        1 | 2 | 4 | 11 | 12 | 14 | 15 | 16 | 23 | 24 | 25 | 26 | 27 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 40 | 42 | 44 | 187 | 245 | 246 | 247 | 52 | 56 | 57 | 58 | 61 | 62 | 63 | 64 | 65 | 66 | 238 | 67 | 69 | 70 | 77 | 78 | 189 | 80 | 84 | 93 | 120 | 132 | 135 | 137 | 138 | 207 | 139 | 141 | 143 | 145 | 148 | 163 | 183 | 260 | 261 => {
             let d = nth(1, ins);
             (!((d == 4) || (d == 5)))
         }

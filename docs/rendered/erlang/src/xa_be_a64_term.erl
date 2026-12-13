@@ -4354,7 +4354,7 @@ xa_be_a64_chk_one_inst_g2(Ins, Idx, Errs, Op) ->
             true -> Errs;
             false -> al_cons(("invalid NEON 3-reg operand at #" ++ al_str(Idx)), Errs)
         end;
-        AlCase_11 when AlCase_11 =:= 'v-smull-h8'; AlCase_11 =:= 'v-smull2-h8'; AlCase_11 =:= 'v-smull-s4'; AlCase_11 =:= 'v-smull2-s4'; AlCase_11 =:= 'v-addp-s4'; AlCase_11 =:= 'v-sdot-s4' -> case (al_truthy(xa_be_a64_chk_reg31_p(al_nth(1, Ins))) andalso
+        AlCase_11 when AlCase_11 =:= 'v-smull-h8'; AlCase_11 =:= 'v-smull2-h8'; AlCase_11 =:= 'v-smull-s4'; AlCase_11 =:= 'v-smull2-s4'; AlCase_11 =:= 'v-addp-s4'; AlCase_11 =:= 'v-sdot-s4'; AlCase_11 =:= 'v-zip1-d' -> case (al_truthy(xa_be_a64_chk_reg31_p(al_nth(1, Ins))) andalso
             al_truthy(xa_be_a64_chk_reg31_p(al_nth(2, Ins))) andalso
             al_truthy(xa_be_a64_chk_reg31_p(al_nth(3, Ins)))) of
             true -> Errs;

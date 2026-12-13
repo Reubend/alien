@@ -2737,6 +2737,8 @@ template <typename Tk = AlVal, typename Tv = AlVal>
     al_equal(op, "v.cmpgt") ||
     al_equal(op, "v.movemask") ||
     al_equal(op, "v.broadcast") ||
+    al_equal(op, "v.pack") ||
+    al_equal(op, "v.packh") ||
     al_equal(op, "v.reduce") ||
     al_equal(op, "l.eq") ||
     al_equal(op, "l.ne") ||
@@ -4649,7 +4651,11 @@ template <typename A = AlVal>
     } else {
       return nullptr;
     }
-  } else if (al_equal(opstr, "v.extract") || al_equal(opstr, "v.widen") || al_equal(opstr, "v.sqrt")) {
+  } else if (al_equal(opstr, "v.extract") ||
+    al_equal(opstr, "v.widen") ||
+    al_equal(opstr, "v.sqrt") ||
+    al_equal(opstr, "v.pack") ||
+    al_equal(opstr, "v.packh")) {
     const auto src = al_if((al_is_pair(raw_args) && al_eq(xa_air_v_op_tag(al_head(raw_args)), al_sym("imm-type"))), [&]() { return al_tail(raw_args); }, [&]() { return raw_args; });
     if (al_is_pair(src) && al_eq(xa_air_v_op_tag(al_head(src)), al_sym("var"))) {
       return int64_t{0};
@@ -6471,7 +6477,8 @@ template <typename A = AlVal>
       (op == int64_t{38}) ||
       (op == int64_t{135}) ||
       (op == int64_t{143}) ||
-      (op == int64_t{245})) {
+      (op == int64_t{245}) ||
+      (op == int64_t{261})) {
       if ((al_head(al_tail(ins)) == d) && (!(al_nth(int64_t{2}, ins) == d))) {
         return true;
       } else if (al_nth(int64_t{2}, ins) == d) {

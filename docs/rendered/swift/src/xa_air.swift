@@ -1935,6 +1935,10 @@ func xaAirOpInfoV(_ op: Any?) -> Any? {
         return ["l", "op", 2, 2, 0, 0]
     } else if op == "v.broadcast" {
         return ["l", "op", 1, 2, 0, 0]
+    } else if op == "v.pack" {
+        return ["l", "op", 3, 3, 0, 0]
+    } else if op == "v.packh" {
+        return ["l", "op", 3, 3, 0, 0]
     } else if op == "v.cmpeq" {
         return ["l", "op", 2, 2, 0, 0]
     } else if op == "v.cmpgt" {

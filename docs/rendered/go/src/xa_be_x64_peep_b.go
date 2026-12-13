@@ -492,7 +492,8 @@ func xaBeX64ExtIndepInsP(ins any, r any) any {
 		(op == 38) ||
 		(op == 135) ||
 		(op == 143) ||
-		(op == 245)) {
+		(op == 245) ||
+		(op == 261)) {
 		return ((!(alHead(alTail(ins)) == r)) && (!(nth(2, ins) == r)))
 	} else if ((op == 4) || (op == 10) || (op == 31) || (op == 141)) {
 		return (!(alHead(alTail(ins)) == r))
@@ -820,7 +821,7 @@ func xaBeX64ExtDefMask(ins any) any {
 		return 0
 	case 17:
 		return 2048
-	case 1, 2, 4, 11, 12, 14, 15, 16, 19, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 56, 57, 58, 61, 62, 67, 69, 70, 77, 78, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 141, 143, 148, 163, 183, 187, 189, 245, 246, 247:
+	case 1, 2, 4, 11, 12, 14, 15, 16, 19, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 56, 57, 58, 61, 62, 67, 69, 70, 77, 78, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 141, 143, 148, 163, 183, 187, 189, 245, 246, 247, 261:
 		return alWrap(alShl(1, nth(1, ins)))
 	case 76, 140, 145:
 		return alWrap(alShl(1, nth(2, ins)))
@@ -1383,6 +1384,7 @@ func xaBeX64SpMentionsRegP(ins any, r any) any {
 		(op == 139) ||
 		(op == 143) ||
 		(op == 245) ||
+		(op == 261) ||
 		(op == 163) ||
 		(op == 189)) {
 		return ((nth(1, ins) == r) || (nth(2, ins) == r))
@@ -2679,7 +2681,8 @@ func xaBeX64SpRegDeadBfs(v any, n any, lblM any, r any, saveOffM any, work any, 
 					(op == 38) ||
 					(op == 135) ||
 					(op == 143) ||
-					(op == 245)) &&
+					(op == 245) ||
+					(op == 261)) &&
 				(alHead(alTail(ins)) == r) &&
 				(!(nth(2, ins) == r))) {
 				return xaBeX64SpRegDeadBfs(v, n, lblM, r, saveOffM, rest, vis1)
@@ -3241,7 +3244,7 @@ func xaBeX64LvFoldLeasib(ins any, o0 any, l0 any) any {
 		(!(nth(1, o0) == 5)) &&
 		alTruthy(xaBeX64I32Fits((dp1 + nth(3, o0))))) {
 		return []any{148, nth(1, o0), b, ix, sc, (dp1 + nth(3, o0))}
-	} else if (((op0 == 2) || (op0 == 38) || (op0 == 135) || (op0 == 245)) &&
+	} else if (((op0 == 2) || (op0 == 38) || (op0 == 135) || (op0 == 245) || (op0 == 261)) &&
 		(nth(2, o0) == d) &&
 		((nth(1, o0) == d) || alTruthy(dDead)) &&
 		alTruthy(xaBeX64I32Fits((dp1 + nth(3, o0))))) {
@@ -3259,6 +3262,8 @@ func xaBeX64LvFoldLeasib(ins any, o0 any, l0 any) any {
 				return 42
 			} else if ((op0 == 135) && (sc == 0)) {
 				return 247
+			} else if ((op0 == 261) && (sc == 2)) {
+				return 120
 			} else {
 				return 0
 			}

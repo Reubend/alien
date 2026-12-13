@@ -931,7 +931,7 @@ func xaBeX64LeafReadsRegP(ins any, r any) any {
 		},
 	)) {
 		return nil
-	} else if alTruthy(xaBeX64LeafInP(op, []any{1, 2, 14, 38, 56, 77, 79, 92, 95, 114, 135, 143, 245})) {
+	} else if alTruthy(xaBeX64LeafInP(op, []any{1, 2, 14, 38, 56, 77, 79, 92, 95, 114, 135, 143, 245, 261})) {
 		return alEqual(nth(2, ins), r)
 	} else if alTruthy(xaBeX64LeafInP(op, []any{3, 39, 136, 144})) {
 		return (alEqual(nth(1, ins), r) || alEqual(nth(3, ins), r))
@@ -2814,6 +2814,14 @@ func xaBeX64WideInstBadP(ins any, valtbl any, vmap any, locMap any) any {
 		return nil
 	} else if (!(alTruthy(xaBeX64VWideInstP(opstr, args, d0Ty, valtbl)))) {
 		return nil
+	} else if (alEqual(opstr, "v.extract") &&
+		pairp(d0Ty) &&
+		alEq(alHead(d0Ty), alSym("vec")) &&
+		(xaBeX64VBytes(d0Ty) == 16)) {
+		k := func() any { if (pairp(rem) && pairp(alTail(rem))) { return xaAirVOpArg1(nth(1, rem)) }; return -1 }()
+		return ((!pairp(rem)) ||
+			(xaBeX64RaOpXmm(alHead(rem), vmap, locMap) < 0) ||
+			(!(alEqual(k, 0) || alEqual(k, 1))))
 	} else if (pairp(ds) &&
 		(xaBeX64RaOpXmm([]any{alSym("var"), xaAirVDstName(alHead(ds))}, vmap, locMap) == -1)) {
 		return true
@@ -2848,6 +2856,12 @@ func xaBeX64WideInstBadP(ins any, valtbl any, vmap any, locMap any) any {
 			(xaBeX64RaOpXmm(nth(2, args), vmap, locMap) < 0) ||
 			(!(alEqual(nth(0, xaBeX64VecInfo(d0Ty)), "f64") || alEqual(nth(0, xaBeX64VecInfo(d0Ty)), "f32"))))
 	} else if alEqual(opstr, "v.sqrt") {
+		return ((!pairp(rem)) || (xaBeX64RaOpXmm(alHead(rem), vmap, locMap) < 0))
+	} else if alEqual(opstr, "v.pack") {
+		return ((!pairp(alTail(rem))) ||
+			(xaBeX64RaOpXmm(nth(0, rem), vmap, locMap) < 0) ||
+			(xaBeX64RaOpXmm(nth(1, rem), vmap, locMap) < 0))
+	} else if alEqual(opstr, "v.extract") {
 		return ((!pairp(rem)) || (xaBeX64RaOpXmm(alHead(rem), vmap, locMap) < 0))
 	} else if alEqual(opstr, "v.broadcast") {
 		return xaBeX64WideBcastBadP(rem, d0Ty, vmap, locMap)

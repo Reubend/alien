@@ -2388,6 +2388,12 @@ fun xaAirOpInfoV(op: Any?): Any? {
         op == "v.broadcast" -> {
             return listOf("l", "op", 1L, 2L, 0L, 0L)
         }
+        op == "v.pack" -> {
+            return listOf("l", "op", 3L, 3L, 0L, 0L)
+        }
+        op == "v.packh" -> {
+            return listOf("l", "op", 3L, 3L, 0L, 0L)
+        }
         op == "v.cmpeq" -> {
             return listOf("l", "op", 2L, 2L, 0L, 0L)
         }

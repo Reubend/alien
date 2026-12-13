@@ -8506,12 +8506,28 @@ private fun xavAirNegGroup51(): List<Any?> {
             listOf(21L)
         ),
         xavAmirNeg(
-            "air-mir-neg-avx2-op261-oob",
+            "air-mir-neg-avx2-op262-oob",
             "xfn_avx2_6",
             0L,
             true,
             listOf(0L, "xfn_avx2_6"),
-            listOf(261L, 0L, 1L),
+            listOf(262L, 0L, 1L),
+            listOf(21L)
+        ),
+        xavAmirNeg(
+            "air-mir-neg-r16-op261-r12",
+            "xfn_r16_op261",
+            0L,
+            true,
+            listOf(0L, "xfn_r16_op261"),
+            listOf(18L, 5L),
+            listOf(1L, 5L, 4L),
+            listOf(20L, 0L),
+            listOf(12L, 4L, 16L),
+            listOf(261L, 12L, 5L, -16L),
+            listOf(4L, 0L, 7L),
+            listOf(1L, 4L, 5L),
+            listOf(19L, 5L),
             listOf(21L)
         ),
         xavAmirNeg(

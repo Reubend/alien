@@ -310,7 +310,8 @@ private fun xaBeX64ExtIndepInsP(ins: Any?, r: Any?): Any? {
             op == 38L ||
             op == 135L ||
             op == 143L ||
-            op == 245L) -> {
+            op == 245L ||
+            op == 261L) -> {
             return (!(cadr(ins) == r) && !(nth(2L, ins) == r))
         }
         (op == 4L || op == 10L || op == 31L || op == 141L) -> {
@@ -641,7 +642,7 @@ private fun xaBeX64ExtDefMask(ins: Any?): Any? {
         17L -> {
             return 2048L
         }
-        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 19L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 56L, 57L, 58L, 61L, 62L, 67L, 69L, 70L, 77L, 78L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 207L, 139L, 141L, 143L, 148L, 163L, 183L, 187L, 189L, 245L, 246L, 247L -> {
+        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 19L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 56L, 57L, 58L, 61L, 62L, 67L, 69L, 70L, 77L, 78L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 207L, 139L, 141L, 143L, 148L, 163L, 183L, 187L, 189L, 245L, 246L, 247L, 261L -> {
             return 1L shl nth(1L, ins)
         }
         76L, 140L, 145L -> {
@@ -1175,6 +1176,7 @@ private fun xaBeX64SpMentionsRegP(ins: Any?, r: Any?): Any? {
             op == 139L ||
             op == 143L ||
             op == 245L ||
+            op == 261L ||
             op == 163L ||
             op == 189L) -> {
             return (nth(1L, ins) == r || nth(2L, ins) == r)
@@ -2407,7 +2409,14 @@ private fun xaBeX64SpRegDeadBfs(v: Any?, n: Any?, lblM: Any?, r: Any?, saveOffM:
                             return null
                         }
                     }
-                    ((op == 1L || op == 2L || op == 14L || op == 38L || op == 135L || op == 143L || op == 245L) &&
+                    ((op == 1L ||
+                            op == 2L ||
+                            op == 14L ||
+                            op == 38L ||
+                            op == 135L ||
+                            op == 143L ||
+                            op == 245L ||
+                            op == 261L) &&
                         cadr(ins) == r &&
                         !(nth(2L, ins) == r)) -> {
                         return xaBeX64SpRegDeadBfs(v, n, lblM, r, saveOffM, rest, vis1)
@@ -2843,7 +2852,7 @@ fun xaBeX64LvFoldLeasib(ins: Any?, o0: Any?, l0: Any?): Any? {
             (xaBeX64I32Fits(dp1 + nth(3L, o0))) != null) -> {
             return listOf(148L, nth(1L, o0), b, ix, sc, dp1 + nth(3L, o0))
         }
-        ((op0 == 2L || op0 == 38L || op0 == 135L || op0 == 245L) &&
+        ((op0 == 2L || op0 == 38L || op0 == 135L || op0 == 245L || op0 == 261L) &&
             nth(2L, o0) == d &&
             (nth(1L, o0) == d || dDead != null) &&
             (xaBeX64I32Fits(dp1 + nth(3L, o0))) != null) -> {
@@ -2867,6 +2876,9 @@ fun xaBeX64LvFoldLeasib(ins: Any?, o0: Any?, l0: Any?): Any? {
                     }
                     (op0 == 135L && sc == 0L) -> {
                         247L
+                    }
+                    (op0 == 261L && sc == 2L) -> {
+                        120L
                     }
                     else -> {
                         0L

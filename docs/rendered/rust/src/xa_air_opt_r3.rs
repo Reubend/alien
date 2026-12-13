@@ -1359,27 +1359,40 @@ pub fn xa_air_r3ip_pwf_name_p(nm: Val) -> Val {
 }
 
 // local
-fn xa_air_r3ip_insts_ok(iv: Vec<Val>, i: i64, n: i64) -> Val {
+fn xa_air_r3ip_insts_ok(iv: Vec<Val>, i: i64, n: i64, top: String) -> Val {
     if (i >= n) {
         true
     } else {
         let ins = al_vec_ref(iv, i);
         let op = xa_air_inst_op(ins).to_string();
         let info = xa_air_op_info(op);
-        if ((!info.is_none()) &&
-            (!al_truthy(&(xa_air_v_any_call_op_p(op)))) &&
-            (!(op == "l.alloc")) &&
-            (!(op == "h.alloc")) &&
-            ((nth(4, info) & 156) == 0)) {
-            xa_air_r3ip_insts_ok(iv, al_wrap((i + 1)), n)
+        let as_ = xa_air_inst_args(ins);
+        if (((op == "call.rt") &&
+                (i == al_wrap((n - 1))) &&
+                (top == "unreachable") &&
+                xa_air_inst_dsts(ins).is_none() &&
+                (xa_list_len(as_) == 1) &&
+                al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) &&
+                al_truthy(&({
+                    let sn = xa_air_v_op_arg1(head(as_)).to_string();
+                    (
+                        (sn == "rt_err_i32_rng") ||
+                        ((sn == "rt_err_u8_rng") || ((sn == "rt_prim_oob") || (sn == "rt_div_zero")))
+                    )
+                }))) ||
+            ((!info.is_none()) &&
+                (!al_truthy(&(xa_air_v_any_call_op_p(op)))) &&
+                (!(op == "l.alloc")) &&
+                (!(op == "h.alloc")) &&
+                ((nth(4, info) & 156) == 0))) {
+            xa_air_r3ip_insts_ok(iv, al_wrap((i + 1)), n, top)
         } else {
             None
         }
     }
 }
 
-// local
-fn xa_air_r3ip_blks_ok(blocks: Vec<Val>, b: i64, nb: i64, vt: Val, blkidx: Val, ni: i64) -> i64 {
+pub fn xa_air_r3ip_blks_ok(blocks: Vec<Val>, b: i64, nb: i64, vt: Val, blkidx: Val, ni: i64) -> i64 {
     if (b >= nb) {
         ni
     } else {
@@ -1400,14 +1413,18 @@ fn xa_air_r3ip_blks_ok(blocks: Vec<Val>, b: i64, nb: i64, vt: Val, blkidx: Val, 
                         if (top == "br") {
                             true
                         } else {
-                            al_or(
-                                xa_air_opt_nonuser_trap_p(top, tas),
-                                || if (top == "ret") {
-                                    (if (xa_list_len(tas) == 1) { xa_air_opt_licm_var_p(head(tas)) } else { None })
-                                } else {
-                                    None
-                                }
-                            )
+                            if (top == "unreachable") {
+                                true
+                            } else {
+                                al_or(
+                                    xa_air_opt_nonuser_trap_p(top, tas),
+                                    || if (top == "ret") {
+                                        (if (xa_list_len(tas) == 1) { xa_air_opt_licm_var_p(head(tas)) } else { None })
+                                    } else {
+                                        None
+                                    }
+                                )
+                            }
                         }
                     }
                 } else {
@@ -1424,7 +1441,7 @@ fn xa_air_r3ip_blks_ok(blocks: Vec<Val>, b: i64, nb: i64, vt: Val, blkidx: Val, 
             (!(al_truthy(&(xa_air_v_has_attr_p(at, "handler"))))) &&
             al_truthy(&(xa_air_opt_h_inline_params_ok_p(xa_air_blk_params(blk), vt))) &&
             al_truthy(&(xa_air_opt_ll_params_ok_p(xa_air_blk_params(blk)))) &&
-            al_truthy(&(xa_air_r3ip_insts_ok(iv, 0, k)))) {
+            al_truthy(&(xa_air_r3ip_insts_ok(iv, 0, k, top)))) {
             xa_air_r3ip_blks_ok(blocks, al_wrap((b + 1)), nb, vt, blkidx, ni1)
         } else {
             -1
@@ -1582,7 +1599,7 @@ pub fn xa_air_opt_r2_post_fn(fn_: Val) -> Val {
         let f1c = xa_air_opt_r3_win_guard_fn((if al_eq(f1b, f0) { f1d } else { xa_air_opt_bw_fn(f1d) }));
         let f2a = xa_air_opt_r3_drop_dup_bce_fn(xa_air_opt_r3_wrap_cse_fn(xa_air_opt_r3_fold_i32_cmp_fn(xa_air_opt_r2_post_dom_fn(f1c))));
         let f2m = xa_air_opt_r3_pred_st_fwd_fn(f2a);
-        let f2 = xa_air_opt_r3_dead_storex_fn(xa_air_opt_r2_memfwd_fn(xa_air_opt_r2_slp2_fn(f2m)));
+        let f2 = xa_air_opt_r16_f64_divsqrt_slp_fn(xa_air_opt_r3_dead_storex_fn(xa_air_opt_r2_memfwd_fn(xa_air_opt_r2_slp2_fn(f2m))));
         let f2u = xa_air_opt_r2_unswitch_leaf_fn(f2);
         let f2u2 = (if al_eq(f2u, f2) { f2u } else { xa_air_r2u_rounds(f2u, 4) });
         let f2j = xa_air_opt_r2_jthread_fn(f2u2);
@@ -2592,6 +2609,8 @@ fn xa_air_r3lp_hdr_safe_op_p(op: Val, as_: Val, vt: Val, nn_m: Val, l1: Val, m8:
         (op == "v.div") ||
         (op == "v.sqrt") ||
         (op == "v.broadcast") ||
+        (op == "v.pack") ||
+        (op == "v.packh") ||
         (op == "v.extract")) {
         true
     } else if ((op == "l.store") &&

@@ -927,12 +927,12 @@ def xav_amir_check_inst_bounds[V](ins, fn_name: str, idx: int, local_lbls: dict[
         alen = xav_list_len(ins)
         if ((not numberp(op)) or
             (op < 0) or
-            (op > 260) or
+            (op > 261) or
             al_num_eq(op, 146) or
             al_num_eq(op, 147) or
             al_num_eq(op, 149) or
             al_num_eq(op, 182)):
-            return (fn_name + "@" + str(idx) + ": MIR opcode out of range 0..260: " + str(op))
+            return (fn_name + "@" + str(idx) + ": MIR opcode out of range 0..261: " + str(op))
         else:
             __xar_case_k = op
             if al_equal(__xar_case_k, 0) or al_equal(__xar_case_k, 5) or al_equal(__xar_case_k, 6) or al_equal(__xar_case_k, 7) or al_equal(__xar_case_k, 8) or al_equal(__xar_case_k, 9) or al_equal(__xar_case_k, 15) or al_equal(__xar_case_k, 16) or al_equal(__xar_case_k, 17) or al_equal(__xar_case_k, 47) or al_equal(__xar_case_k, 180):
@@ -1044,14 +1044,14 @@ def xav_amir_check_inst_bounds[V](ins, fn_name: str, idx: int, local_lbls: dict[
                     return None
                 else:
                     return (fn_name + "@" + str(idx) + ": invalid mov-mi64 operand in op 142")
-            elif al_equal(__xar_case_k, 143) or al_equal(__xar_case_k, 245):
+            elif al_equal(__xar_case_k, 143) or al_equal(__xar_case_k, 245) or al_equal(__xar_case_k, 261):
                 if (al_num_eq(alen, 4) and
                     al_truthy(xav_reg_ok_p(xav_i1(ins))) and
                     al_truthy(xav_reg_ok_p(xav_i2(ins))) and
                     al_truthy(xav_i32_ok_p(xav_i3(ins)))):
                     return None
                 else:
-                    return (fn_name + "@" + str(idx) + ": invalid movzx-rm16 operand in op " + str(op))
+                    return (fn_name + "@" + str(idx) + ": invalid movsx/movzx-rm operand in op " + str(op))
             elif al_equal(__xar_case_k, 144):
                 if (al_num_eq(alen, 4) and
                     al_truthy(xav_reg_ok_p(xav_i1(ins))) and
@@ -1655,7 +1655,7 @@ def xav_amir_rw_masks(ins):
     elif al_equal(__xar_case_k, 141):
         b = xav_bitm(xav_i1(ins))
         return (b, b, 0, 0)
-    elif al_equal(__xar_case_k, 143) or al_equal(__xar_case_k, 245):
+    elif al_equal(__xar_case_k, 143) or al_equal(__xar_case_k, 245) or al_equal(__xar_case_k, 261):
         return (xav_bitm(xav_i2(ins)), xav_bitm(xav_i1(ins)), 0, 0)
     elif al_equal(__xar_case_k, 144):
         return ((xav_bitm(xav_i1(ins)) | xav_bitm(xav_i3(ins))), 0, 0, 0)
@@ -2415,7 +2415,7 @@ def xav_amir_nhr_scan_insts(insts: list[Any], idx: int, blk_start: int, imap, l2
         )
         if ((not numberp(op)) or
             (op < 0) or
-            (op > 260) or
+            (op > 261) or
             al_num_eq(op, 146) or
             al_num_eq(op, 147) or
             al_num_eq(op, 149) or
@@ -4523,6 +4523,14 @@ def xav_amir_llbl_step(ins: list[Any], prev_ins, fpm: XaiFpMap, fpm1: XaiFpMap, 
             (
                 (m0 | b)
                 if (al_truthy(xav_amir_llbl_reg_p(fpm, nth(2, ins))) or
+                    (not (xav_fpm_tc_prov(fpm, nth(2, ins)) is None)))
+                else (m0 & ((b ^ 65535) & 65535))
+            )
+    )(xav_bit(nth(1, ins))) if al_num_eq(op, 261) else ((
+        lambda b:
+            (
+                (m0 | b)
+                if (al_truthy(xav_amir_llbl_reg_p(fpm, nth(2, ins))) or
                     al_truthy(xav_amir_llbl_reg_p(fpm, nth(3, ins))) or
                     (not (xav_fpm_tc_prov(fpm, nth(2, ins)) is None)) or
                     (not (xav_fpm_tc_prov(fpm, nth(3, ins)) is None)))
@@ -4560,7 +4568,7 @@ def xav_amir_llbl_step(ins: list[Any], prev_ins, fpm: XaiFpMap, fpm1: XaiFpMap, 
                 if ((not al_num_eq((m0 & xav_bit(d)), 0)) or (not al_num_eq((m0 & xav_bit(s)), 0)))
                 else m0
             )
-    )(nth(2, ins), nth(3, ins)) if al_num_eq(op, 76) else ((m0 | wmask) if (not al_num_eq((rmask & m0), 0)) else (m0 & ((wmask ^ 65535) & 65535)))))))))))))))
+    )(nth(2, ins), nth(3, ins)) if al_num_eq(op, 76) else ((m0 | wmask) if (not al_num_eq((rmask & m0), 0)) else (m0 & ((wmask ^ 65535) & 65535))))))))))))))))
     e0 = al_map_get_or(fpm, 37, 0)
     e1, pm = xav_amir_elbl_step(ins, prev_ins, e0, rmask, wmask, l2b, code_lbls)
     m2 = (m1 | pm)
@@ -4646,7 +4654,10 @@ def xav_amir_addr_read_op_p(op: int) -> bool:
                                                             al_bool(al_num_eq(op, 135)) or
                                                             (
                                                                 al_bool(al_num_eq(op, 143)) or
-                                                                (al_bool(al_num_eq(op, 245)) or (al_bool(al_num_eq(op, 246)) or al_bool(al_num_eq(op, 247))))
+                                                                (
+                                                                    al_bool(al_num_eq(op, 245)) or
+                                                                    (al_bool(al_num_eq(op, 246)) or (al_bool(al_num_eq(op, 247)) or al_bool(al_num_eq(op, 261))))
+                                                                )
                                                             )
                                                         )
                                                     )

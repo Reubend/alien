@@ -3986,7 +3986,7 @@ fn xav_air_neg_expected_group_06() -> XaiStrPairList {
             "xfn_u64w_674c@6: raw/unboxed value passed in rdi to rt_w1d_val_to_low_u64"
         ),
         cons("air-mir-neg-r16-ror64-count-64", "xfn_r16r_675@2: rotate immediate out of 0..63 in op 183"),
-        cons("air-mir-neg-r16-win64-probe-op182", "xfn_r16r_676@2: MIR opcode out of range 0..260: 182"),
+        cons("air-mir-neg-r16-win64-probe-op182", "xfn_r16r_676@2: MIR opcode out of range 0..261: 182"),
         cons("air-mir-neg-w10-nhr-unsaved-r12", "xfn_w10_677@5: unauthorized write to nursery pointer r12"),
         cons(
             "air-mir-neg-w10-nhr-wrong-slot",
@@ -5407,9 +5407,10 @@ fn xav_air_neg_expected_group_18() -> XaiStrPairList {
             "xfn_avx2_5@9: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"
         ),
         cons(
-            "air-mir-neg-avx2-op261-oob",
-            "xfn_avx2_6@1: malformed IR instruction (expected a proper list headed by an opcode 0..260): (261 0 1)"
+            "air-mir-neg-avx2-op262-oob",
+            "xfn_avx2_6@1: malformed IR instruction (expected a proper list headed by an opcode 0..261): (262 0 1)"
         ),
+        cons("air-mir-neg-r16-op261-r12", "xfn_r16_op261@5: unauthorized write to nursery pointer r12"),
         cons(
             "air-mir-neg-wr-slow-r10-fp",
             "xfn_wr_slow_fp@2: frame pointer passed in r10 to rt_x64_wr_slow"

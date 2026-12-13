@@ -614,7 +614,7 @@ func xaBeX64DssScanEx(_ xs: Any?, _ gcFloor: Any?, _ safeSlotMin: Any?, _ usedM:
         switch op {
         case 20:
             return xaBeX64DssScanEx(xs.1, gcFloor, safeSlotMin, xaBeX64DssNhrMark(nth(1, ins), usedM))
-        case 2, 38, 135, 143, 245:
+        case 2, 38, 135, 143, 245, 261:
             if nth(2, ins) == 5 {
                 let off = nth(3, ins)
                 if off < 0 {
@@ -828,7 +828,7 @@ private func xaBeX64DssIntraRev(_ rxs: Any?, _ gcFloor: Any?, _ safeSlotMin: Any
             } else {
                 return xaBeX64DssIntraRev(rest, gcFloor, safeSlotMin, pinM, deadM, (ins, acc), chg)
             }
-        case 2, 38, 135, 143, 245, 95, 114:
+        case 2, 38, 135, 143, 245, 261, 95, 114:
             let d1 = ((nth(2, ins) == 5 && (deadM.index(forKey: nth(3, ins)) != nil)) ? deadM.filter { $0.key != nth(3, ins) } : deadM)
             return xaBeX64DssIntraRev(rest, gcFloor, safeSlotMin, pinM, d1, (ins, acc), chg)
         case 81, 97, 111, 126, 134, 171:
@@ -899,7 +899,7 @@ private func xaBeX64DssSpanMask(_ off: Any?, _ n: Any?, _ sm: Any?, _ acc: Int64
 private func xaBeX64DssInsReadMask(_ ins: Any?, _ sm: Any?) -> Int64 {
     let op = ins.0
     switch op {
-    case 2, 38, 135, 143, 245, 95, 114:
+    case 2, 38, 135, 143, 245, 261, 95, 114:
         if nth(2, ins) == 5 {
             let b = sm[nth(3, ins)]
             if b == nil {
@@ -1290,7 +1290,7 @@ private func xaBeX64NtsScan(_ xs: Any?, _ gcFloor: Any?, _ safeM: Any?, _ wrM: A
             } else {
                 return xaBeX64NtsScan(r1, gcFloor, safeM, wrM)
             }
-        case 38, 95, 114, 135, 143, 245:
+        case 38, 95, 114, 135, 143, 245, 261:
             if nth(2, ins) == 5 {
                 return xaBeX64NtsScan(r1, gcFloor, xaBeX64NtsKillOv(mapKeys(safeM), nth(3, ins), 8, safeM), wrM)
             } else {
@@ -1365,7 +1365,7 @@ private func xaBeX64NtsMidOkP(_ ins: Any?, _ off: Any?, _ r: Any?) -> Any? {
         return true
     case 96, 115:
         return !(nth(1, ins) == 5)
-    case 1, 4, 11, 12, 14, 15, 16, 23, 24, 25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 56, 61, 62, 69, 70, 77, 78, 120, 135, 137, 138, 139, 141, 143, 148, 163, 183, 187, 189, 207, 245, 246, 247:
+    case 1, 4, 11, 12, 14, 15, 16, 23, 24, 25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 56, 61, 62, 69, 70, 77, 78, 120, 135, 137, 138, 139, 141, 143, 148, 163, 183, 187, 189, 207, 245, 246, 247, 261:
         let d = nth(1, ins)
         return (!(d == r) && !(d == 5))
     case 2:
@@ -1424,7 +1424,7 @@ private func xaBeX64NtsMatch(_ xs: Any?, _ off: Any?, _ r: Any?, _ rem: Any?, _ 
 private func xaBeX64NtsDefBit(_ ins: Any?) -> Any? {
     let op = ins.0
     switch op {
-    case 1, 2, 4, 11, 12, 14, 15, 16, 19, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 56, 57, 58, 61, 62, 67, 69, 70, 77, 78, 80, 84, 93, 120, 132, 135, 137, 138, 139, 141, 143, 148, 163, 183, 187, 189, 207, 245, 246, 247:
+    case 1, 2, 4, 11, 12, 14, 15, 16, 19, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 56, 57, 58, 61, 62, 67, 69, 70, 77, 78, 80, 84, 93, 120, 132, 135, 137, 138, 139, 141, 143, 148, 163, 183, 187, 189, 207, 245, 246, 247, 261:
         let d = nth(1, ins)
         if (numberp(d) && d >= 0 && d <= 15) {
             return 1 << d
@@ -2020,7 +2020,7 @@ private func xaBeX64FcsWriteCsMask(_ ins: Any?) -> Any? {
     switch op {
     case 0, 3, 5, 6, 7, 8, 9, 10, 13, 17, 18, 20, 21, 22, 28, 39, 41, 43, 45, 50, 51, 52, 63, 64, 65, 66, 238, 71, 75, 79, 81, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 94, 95, 96, 97, 98, 99, 100, 101, 102, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 136, 142, 144, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 178, 179, 180, 181, 184, 185, 186, 188, 190, 191, 192, 248, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226:
         return 0
-    case 1, 2, 4, 11, 12, 14, 15, 16, 19, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 56, 57, 58, 61, 62, 67, 69, 70, 77, 78, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 141, 143, 148, 163, 177, 183, 187, 189, 245, 246, 247:
+    case 1, 2, 4, 11, 12, 14, 15, 16, 19, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 56, 57, 58, 61, 62, 67, 69, 70, 77, 78, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 141, 143, 148, 163, 177, 183, 187, 189, 245, 246, 247, 261:
         let r = nth(1, ins)
         if (r == 3 || r == 12 || r == 13 || r == 14 || r == 15) {
             return 1 << r
@@ -2351,7 +2351,7 @@ private func xaBeX64FcsSubstIns(_ ins: Any?, _ dupM: Any?) -> Any? {
         return (true, ins)
     case 1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 78, 139, 189, 163:
         return (true, [op, xaBeX64FcsSubstReg(nth(1, ins), dupM), xaBeX64FcsSubstReg(nth(2, ins), dupM)])
-    case 2, 14, 38, 135, 143, 245:
+    case 2, 14, 38, 135, 143, 245, 261:
         return (true, [op, xaBeX64FcsSubstReg(nth(1, ins), dupM), xaBeX64FcsSubstReg(nth(2, ins), dupM), nth(3, ins)])
     case 3, 39, 136, 144, 72, 73, 74:
         return (true, [op, xaBeX64FcsSubstReg(nth(1, ins), dupM), nth(2, ins), xaBeX64FcsSubstReg(nth(3, ins), dupM)])
@@ -2595,7 +2595,7 @@ private func xaBeX64CrfRw11(_ ins: Any?, _ cs: Any?, _ saveOff: Any?) -> Any? {
             }
         case 4, 15, 16:
             return xaBeX64CrfWk(nth(1, ins), cs)
-        case 1, 2, 14, 38, 56, 69, 77, 135, 143, 245, 189:
+        case 1, 2, 14, 38, 56, 69, 77, 135, 143, 245, 261, 189:
             return xaBeX64CrfWk(nth(1, ins), cs) | xaBeX64CrfRd(nth(2, ins), cs)
         case 78, 139:
             return xaBeX64CrfWr(nth(1, ins), cs) | (xaBeX64CrfRd(nth(1, ins), cs) | xaBeX64CrfRd(nth(2, ins), cs))
@@ -2882,7 +2882,8 @@ func xaBeX64PpFlagsDeadP(_ xs: Any?, _ fuel: Int64) -> Any? {
             op == 245 ||
             op == 246 ||
             op == 247 ||
-            op == 248) {
+            op == 248 ||
+            op == 261) {
             return xaBeX64PpFlagsDeadP(xs.1, fuel - 1)
         } else {
             return nil
@@ -3090,7 +3091,7 @@ private func xaBeX64PpFirstOwP(_ a: Any?, _ xs: Any?, _ fuel: Int64) -> Any? {
             return true
         } else if ((op == 27 || op == 163) && cadr(ins) == a && nth(2, ins) == a) {
             return true
-        } else if ((op == 1 || op == 2 || op == 14 || op == 38 || op == 135 || op == 143 || op == 245) &&
+        } else if ((op == 1 || op == 2 || op == 14 || op == 38 || op == 135 || op == 143 || op == 245 || op == 261) &&
             cadr(ins) == a &&
             !(nth(2, ins) == a)) {
             return true
@@ -3143,7 +3144,7 @@ private func xaBeX64PpOwWork(_ a: Any?, _ work: Any?, _ ltM: Any?, _ singleRetP:
                 }
             } else if ((op == 7 || op == 8) && (ltM.index(forKey: nth(1, ins)) != nil)) {
                 return xaBeX64PpOwWork(a, ((ltM[nth(1, ins)], fuel - 1), restW), ltM, singleRetP)
-            } else if (((op == 1 || op == 2 || op == 14 || op == 38 || op == 135 || op == 143 || op == 245) &&
+            } else if (((op == 1 || op == 2 || op == 14 || op == 38 || op == 135 || op == 143 || op == 245 || op == 261) &&
                     cadr(ins) == a &&
                     !(nth(2, ins) == a)) ||
                 ((op == 40 ||
@@ -3160,7 +3161,7 @@ private func xaBeX64PpOwWork(_ a: Any?, _ work: Any?, _ ltM: Any?, _ singleRetP:
                 (op == 4 && cadr(ins) == a) ||
                 ((op == 27 || op == 163) && cadr(ins) == a && nth(2, ins) == a)) {
                 return xaBeX64PpOwWork(a, restW, ltM, singleRetP)
-            } else if (((op == 1 || op == 2 || op == 14 || op == 38 || op == 135 || op == 143 || op == 245) &&
+            } else if (((op == 1 || op == 2 || op == 14 || op == 38 || op == 135 || op == 143 || op == 245 || op == 261) &&
                     !(cadr(ins) == a) &&
                     !(nth(2, ins) == a)) ||
                 ((op == 40 ||
@@ -3678,7 +3679,7 @@ private func xaBeX64LvLsScan(_ xs: Any?, _ gcLo: Any?, _ safeMin: Any?, _ defdM:
             return nil
         } else if (ins == [18, 5] || ins == [19, 5] || ins == [1, 5, 4] || ins == [1, 4, 5]) {
             return xaBeX64LvLsScan(r1, gcLo, safeMin, defdM, readM, badM)
-        } else if ((op == 38 || op == 135 || op == 143 || op == 245) && nth(2, ins) == 5) {
+        } else if ((op == 38 || op == 135 || op == 143 || op == 245 || op == 261) && nth(2, ins) == 5) {
             return xaBeX64LvLsScan(r1, gcLo, safeMin, defdM, readM, xaBeX64LvMarkBadSpan(nth(3, ins), 8, badM))
         } else if ((op == 39 || op == 136 || op == 142 || op == 144) && nth(1, ins) == 5) {
             let off = nth(2, ins)
@@ -3799,7 +3800,7 @@ private func xaBeX64LvOvwNoReadP(_ ins: Any?, _ r: Any?) -> Any? {
     switch ins.0 {
     case 4, 16:
         return nth(1, ins) == r
-    case 1, 2, 14, 38, 56, 135, 143, 189, 245:
+    case 1, 2, 14, 38, 56, 135, 143, 189, 245, 261:
         return (nth(1, ins) == r && !(nth(2, ins) == r))
     case 40, 42, 44, 120, 148, 187, 246, 247:
         return (nth(1, ins) == r && !(nth(2, ins) == r) && !(nth(3, ins) == r))
@@ -3827,7 +3828,7 @@ private func xaBeX64LvEmgRwMask(_ ins: Any?, _ off: Any?) -> Any? {
         return 1 << nth(2, ins)
     case 145:
         return (1 << nth(2, ins)) | (1 << nth(3, ins))
-    case 2, 38, 135, 143, 245:
+    case 2, 38, 135, 143, 245, 261:
         if (nth(2, ins) == 5 && nth(3, ins) <= (off + 7) && nth(3, ins) >= (off - 7)) {
             return -1
         } else {
@@ -3892,7 +3893,7 @@ private func xaBeX64LvEmgSubIns(_ ins: Any?, _ r: Any?, _ f: Any?) -> Any? {
         } else {
             return ins
         }
-    case 2, 14, 38, 77, 135, 143, 245:
+    case 2, 14, 38, 77, 135, 143, 245, 261:
         let a = nth(1, ins)
         let b = nth(2, ins)
         if (a == r || b == r) {
@@ -4284,7 +4285,7 @@ private func xaBeX64LvShlMidOkP(_ x: Any?, _ r1Bit: Any?) -> Any? {
     let op = x.0
     return (({
             switch op {
-            case 1, 2, 4, 11, 12, 14, 15, 16, 23, 24, 25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 56, 120, 135, 143, 145, 148, 163, 187, 189, 245, 246, 247:
+            case 1, 2, 4, 11, 12, 14, 15, 16, 23, 24, 25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 56, 120, 135, 143, 145, 148, 163, 187, 189, 245, 246, 247, 261:
                 return true
             default:
                 return nil
@@ -4993,7 +4994,7 @@ func xaBeX64LvRwExtra(_ ins: Any?, _ op: Any?, _ rem: Any?, _ o0: Any?, _ o0Op: 
         } else {
             return nil
         }
-    case 38, 40, 42, 120, 135, 245, 246, 247:
+    case 38, 40, 42, 120, 135, 245, 246, 247, 261:
         return xaBeX64LvUnscaleNarrow(ins, rem, out, outLives, lblToBid, liveInM, callArityM, retMask)
     case 34:
         return xaBeX64LvFoldShlDist(ins, rem, out, outLives, lblToBid, liveInM, callArityM, retMask)
@@ -5060,7 +5061,7 @@ func xaBeX64LrFnOk(_ xs: Any?, _ gcLo: Any?, _ safeMin: Any?, _ slotOk: Any?) ->
                 return !((xaBeX64LrGprP(nth(1, ins))) != nil)
             case 17, 71, 79, 81, 92, 95, 97, 106, 111, 114, 121, 126, 127, 134, 140, 171, 259:
                 return !((xaBeX64LrGprP(nth(2, ins))) != nil)
-            case 2, 23, 24, 25, 26, 27, 28, 29, 30, 37, 38, 56, 69, 77, 78, 135, 139, 143, 163, 189, 211, 245:
+            case 2, 23, 24, 25, 26, 27, 28, 29, 30, 37, 38, 56, 69, 77, 78, 135, 139, 143, 163, 189, 211, 245, 261:
                 return !((xaBeX64LrGprP(nth(1, ins))) != nil && (xaBeX64LrGprP(nth(2, ins))) != nil)
             case 3, 39, 72, 73, 74, 136, 144:
                 return !((xaBeX64LrGprP(nth(1, ins))) != nil && (xaBeX64LrGprP(nth(3, ins))) != nil)

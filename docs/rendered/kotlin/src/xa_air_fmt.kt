@@ -1149,7 +1149,7 @@ fun xaAirParseOptWidthOpP(op: Any?): Any? {
         op == "l.sext" ||
         op == "l.trunc" ||
         op == "l.bitcast" ||
-        op == "v.broadcast" ||
+        (op == "v.broadcast" || op == "v.pack" || op == "v.packh") ||
         op == "v.movemask" ||
         op == "v.widen" ||
         op == "v.extract")
@@ -4412,6 +4412,8 @@ private fun xaAirR2mFwdInsts(insts: List<Any?>, i: Long, n: Long, vt: Any?, ents
                 op == "v.div" ||
                 op == "v.sqrt" ||
                 op == "v.broadcast" ||
+                op == "v.pack" ||
+                op == "v.packh" ||
                 op == "v.extract" ||
                 op == "l.add" ||
                 op == "l.sub" ||
@@ -4516,6 +4518,8 @@ private fun xaAirR2mDseInsts(insts: List<Any?>, i: Long, liveSt: Any?, acc: Any?
                 op == "v.div" ||
                 op == "v.sqrt" ||
                 op == "v.broadcast" ||
+                op == "v.pack" ||
+                op == "v.packh" ||
                 op == "v.extract" ||
                 op == "l.add" ||
                 op == "l.sub" ||

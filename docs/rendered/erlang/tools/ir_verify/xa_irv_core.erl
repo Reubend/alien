@@ -2322,7 +2322,7 @@ xav_check_inst_bounds(Ins, FnName, Idx, LocalLbls, FnEntries) ->
                             true -> nil;
                             false -> (FnName ++ "@" ++ al_str(Idx) ++ ": invalid reg-reg operand in op " ++ al_str(Op))
                         end;
-                        AlCase_2 when AlCase_2 =:= 2; AlCase_2 =:= 14; AlCase_2 =:= 38; AlCase_2 =:= 81; AlCase_2 =:= 95; AlCase_2 =:= 97; AlCase_2 =:= 106; AlCase_2 =:= 111; AlCase_2 =:= 114; AlCase_2 =:= 121; AlCase_2 =:= 126; AlCase_2 =:= 127; AlCase_2 =:= 134; AlCase_2 =:= 135 -> case ((Alen =:= 4) andalso
+                        AlCase_2 when AlCase_2 =:= 2; AlCase_2 =:= 14; AlCase_2 =:= 38; AlCase_2 =:= 81; AlCase_2 =:= 95; AlCase_2 =:= 97; AlCase_2 =:= 106; AlCase_2 =:= 111; AlCase_2 =:= 114; AlCase_2 =:= 121; AlCase_2 =:= 126; AlCase_2 =:= 127; AlCase_2 =:= 134; AlCase_2 =:= 135; AlCase_2 =:= 261 -> case ((Alen =:= 4) andalso
                             al_truthy(xav_reg_ok_p(xav_i1(Ins))) andalso
                             al_truthy(xav_reg_ok_p(xav_i2(Ins))) andalso
                             al_truthy(xav_i32_ok_p(xav_i3(Ins)))) of

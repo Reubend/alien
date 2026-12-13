@@ -3030,7 +3030,10 @@ pub fn xa_air_v_typing_vec_a_op_p(opstr: Val) -> bool {
                                                         (opstr == "v.xor") ||
                                                         (
                                                             (opstr == "v.broadcast") ||
-                                                            ((opstr == "v.widen") || ((opstr == "v.div") || (opstr == "v.sqrt")))
+                                                            (
+                                                                (opstr == "v.pack") ||
+                                                                ((opstr == "v.packh") || ((opstr == "v.widen") || ((opstr == "v.div") || (opstr == "v.sqrt"))))
+                                                            )
                                                         )
                                                     )
                                                 )
@@ -3157,6 +3160,8 @@ pub fn xa_air_v_check_inst_typing_vec_a(inst: Val, valtbl: Val, blocks: Val, dat
             )
         };
         xa_air_v_check_all_args_type(args, d0ty, valtbl, fn_name, blk_name, src, opstr, e1)
+    } else if ((opstr == "v.pack") || (opstr == "v.packh")) {
+        xa_air_v_check_pack(opstr, ndsts, d0ty, args, valtbl, fn_name, blk_name, src, errs)
     } else if (opstr == "v.broadcast") {
         let has_ty = (pairp(args) && al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")));
         let src_op = if al_truthy(&(has_ty)) {

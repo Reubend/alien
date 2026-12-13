@@ -983,12 +983,12 @@ pub fn xav_amir_check_inst_bounds<V>(ins: Val, fn_name: String, idx: i64, local_
         let alen = xav_list_len(ins);
         if ((!numberp(op)) ||
             (op < 0) ||
-            (op > 260) ||
+            (op > 261) ||
             (op == 146) ||
             (op == 147) ||
             (op == 149) ||
             (op == 182)) {
-            concat(fn_name, "@", idx.to_string(), ": MIR opcode out of range 0..260: ", op.to_string())
+            concat(fn_name, "@", idx.to_string(), ": MIR opcode out of range 0..261: ", op.to_string())
         } else {
             match op {
                 0 | 5 | 6 | 7 | 8 | 9 | 15 | 16 | 17 | 47 | 180 => {
@@ -1125,14 +1125,14 @@ pub fn xav_amir_check_inst_bounds<V>(ins: Val, fn_name: String, idx: i64, local_
                         concat(fn_name, "@", idx.to_string(), ": invalid mov-mi64 operand in op 142")
                     }
                 }
-                143 | 245 => {
+                143 | 245 | 261 => {
                     if ((alen == 4) &&
                         al_truthy(&(xav_reg_ok_p(xav_i1(ins)))) &&
                         al_truthy(&(xav_reg_ok_p(xav_i2(ins)))) &&
                         al_truthy(&(xav_i32_ok_p(xav_i3(ins))))) {
                         None
                     } else {
-                        concat(fn_name, "@", idx.to_string(), ": invalid movzx-rm16 operand in op ", op.to_string())
+                        concat(fn_name, "@", idx.to_string(), ": invalid movsx/movzx-rm operand in op ", op.to_string())
                     }
                 }
                 144 => {
@@ -1871,7 +1871,7 @@ pub fn xav_amir_rw_masks(ins: Val) -> Val {
             let b = xav_bitm(xav_i1(ins));
             (b, b, 0, 0)
         }
-        143 | 245 => {
+        143 | 245 | 261 => {
             (xav_bitm(xav_i2(ins)), xav_bitm(xav_i1(ins)), 0, 0)
         }
         144 => {
@@ -2671,7 +2671,7 @@ fn xav_amir_nhr_scan_insts(insts: Vec<Val>, idx: i64, blk_start: i64, imap: Val,
         };
         if ((!numberp(op)) ||
             (op < 0) ||
-            (op > 260) ||
+            (op > 261) ||
             (op == 146) ||
             (op == 147) ||
             (op == 149) ||
@@ -5072,6 +5072,14 @@ fn xav_amir_llbl_step(ins: Vec<Val>, prev_ins: Val, fpm: XaiFpMap, fpm1: XaiFpMa
         } else {
             (m0 & ((b ^ 65535) & 65535))
         }
+    } } else { (if (op == 261) { {
+        let b = xav_bit(nth(1, ins));
+        if (al_truthy(&(xav_amir_llbl_reg_p(fpm, nth(2, ins)))) ||
+            (!((xav_fpm_tc_prov(fpm, nth(2, ins))).is_none()))) {
+            (m0 | b)
+        } else {
+            (m0 & ((b ^ 65535) & 65535))
+        }
     } } else { (if ((op == 40) ||
         (op == 42) ||
         (op == 44) ||
@@ -5120,7 +5128,7 @@ fn xav_amir_llbl_step(ins: Vec<Val>, prev_ins: Val, fpm: XaiFpMap, fpm1: XaiFpMa
         } else {
             m0
         }
-    } } else { (if (!((rmask & m0) == 0)) { (m0 | wmask) } else { (m0 & ((wmask ^ 65535) & 65535)) }) }) }) }) }) }) }) }) }) }) }) }) });
+    } } else { (if (!((rmask & m0) == 0)) { (m0 | wmask) } else { (m0 & ((wmask ^ 65535) & 65535)) }) }) }) }) }) }) }) }) }) }) }) }) }) });
     let e0 = al_map_get_or(fpm, 37, 0);
     let (e1, pm) = xav_amir_elbl_step(ins, prev_ins, e0, rmask, wmask, l2b, code_lbls);
     let m2 = (m1 | pm);
@@ -5206,7 +5214,10 @@ fn xav_amir_addr_read_op_p(op: i64) -> bool {
                                                 (op == 72) ||
                                                 (
                                                     (op == 73) ||
-                                                    ((op == 120) || ((op == 135) || ((op == 143) || ((op == 245) || ((op == 246) || (op == 247))))))
+                                                    (
+                                                        (op == 120) ||
+                                                        ((op == 135) || ((op == 143) || ((op == 245) || ((op == 246) || ((op == 247) || (op == 261))))))
+                                                    )
                                                 )
                                             )
                                         )

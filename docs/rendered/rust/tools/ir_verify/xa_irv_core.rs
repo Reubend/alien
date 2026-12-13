@@ -2354,7 +2354,7 @@ pub fn xav_check_inst_bounds<V>(ins: Val, fn_name: String, idx: i64, local_lbls:
                         concat(fn_name, "@", idx.to_string(), ": invalid reg-reg operand in op ", op.to_string())
                     }
                 }
-                2 | 14 | 38 | 81 | 95 | 97 | 106 | 111 | 114 | 121 | 126 | 127 | 134 | 135 => {
+                2 | 14 | 38 | 81 | 95 | 97 | 106 | 111 | 114 | 121 | 126 | 127 | 134 | 135 | 261 => {
                     if ((alen == 4) &&
                         al_truthy(&(xav_reg_ok_p(xav_i1(ins)))) &&
                         al_truthy(&(xav_reg_ok_p(xav_i2(ins)))) &&

@@ -2773,7 +2773,10 @@ def xa_air_opt_ll_arg_facts(opnd, valtbl, blocks):
                 al_eq(xa_air_v_op_tag(head(as_)), sym("imm-i")) and
                 al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(head(as_)))) and
                 al_num_eq((xa_air_v_op_arg1(head(as_)) & 7), 0) and
-                al_truthy(xa_air_l_fixnum_fits(al_div(xa_air_v_op_arg1(head(as_)), 8)))) else xa_air_opt_h_def_proven_fact(op, as_))))
+                al_truthy(xa_air_l_fixnum_fits(al_div(xa_air_v_op_arg1(head(as_)), 8)))) else (["range", -2147483648, 2147483647] if (al_equal(op, "l.fix.word") and
+                pairp(as_) and
+                al_eq(xa_air_v_op_tag(head(as_)), sym("var")) and
+                al_truthy(xa_air_opt_r16_fixword_i32_p(xa_air_v_op_arg1(head(as_)), valtbl, blocks))) else ("fix" if al_truthy(xa_air_opt_r16_fixword_tag0_p(ins)) else xa_air_opt_h_def_proven_fact(op, as_))))))
             fs1 = (fs if (pf is None) else xa_air_opt_facts_add(fs, pf))
             if (pairp(pf) and al_equal(head(pf), "range")):
                 return xa_air_opt_facts_add(fs1, "fix")
@@ -2949,10 +2952,10 @@ def xa_air_opt_ll_eff_ok_p(cfn, ceff: int):
 # Finds the first eligible leaf-loop call or tailcall in block `b`'s instructions/terminator.
 # Returns `('call b idx callee-fn ninsts)` or `('tc b -1 callee-fn ninsts)` or nil.
 # local
-def xa_air_opt_ll_find_in_blk(b: int, caller_nm, caller_rets, ceff: int, blocks: list[Any], valtbl, cands, budget: int, nb: int):
+def xa_air_opt_ll_find_in_blk(b: int, caller_nm, caller_rets, ceff: int, blocks: list[Any], valtbl, cands, budget: int, nb: int, max_nb: int):
     blk = al_vec_ref(blocks, b)
     insts = xa_air_blk_insts(blk)
-    hit = xa_air_opt_ll_find_inst(insts, 0, al_len(insts), b, caller_nm, ceff, blocks, valtbl, cands, budget, nb)
+    hit = xa_air_opt_ll_find_inst(insts, 0, al_len(insts), b, caller_nm, ceff, blocks, valtbl, cands, budget, nb, max_nb)
     if (not (hit is None)):
         return hit
     else:
@@ -2970,7 +2973,7 @@ def xa_air_opt_ll_find_in_blk(b: int, caller_nm, caller_rets, ceff: int, blocks:
                 if ((not (cent is None)) and
                     (tail(cent) <= budget) and
                     al_truthy(xa_air_opt_ll_eff_ok_p(head(cent), ceff)) and
-                    (al_wrap((nb + al_len(xa_air_fn_blocks(head(cent))))) <= 220) and
+                    (al_wrap((nb + al_len(xa_air_fn_blocks(head(cent))))) <= max_nb) and
                     al_equal(caller_rets, xa_air_fn_rets(head(cent))) and
                     al_truthy(xa_air_opt_ll_args_ok_p(tail(tas), xa_air_fn_params(head(cent)), valtbl, blocks))):
                     return [sym("tc"), b, -1, head(cent), tail(cent)]
@@ -2981,7 +2984,7 @@ def xa_air_opt_ll_find_in_blk(b: int, caller_nm, caller_rets, ceff: int, blocks:
 
 # Scans `insts[i..n)` of block `b` for an eligible leaf-loop `call`/`call.u`.
 # local
-def xa_air_opt_ll_find_inst(insts: list[Any], i: int, n: int, b: int, caller_nm, ceff: int, blocks: list[Any], valtbl, cands, budget: int, nb: int):
+def xa_air_opt_ll_find_inst(insts: list[Any], i: int, n: int, b: int, caller_nm, ceff: int, blocks: list[Any], valtbl, cands, budget: int, nb: int, max_nb: int):
     if (i >= n):
         return None
     else:
@@ -3003,28 +3006,32 @@ def xa_air_opt_ll_find_inst(insts: list[Any], i: int, n: int, b: int, caller_nm,
             if ((not (cfn is None)) and
                 (tail(cent) <= budget) and
                 al_truthy(xa_air_opt_ll_eff_ok_p(cfn, ceff)) and
-                (al_wrap((nb + al_wrap((al_len(cblks) + 1)))) <= 220) and
+                (al_wrap((nb + al_wrap((al_len(cblks) + 1)))) <= max_nb) and
                 al_truthy(xa_air_opt_h_inline_dsts_match_p(ds, xa_air_fn_rets(cfn))) and
                 al_truthy(xa_air_opt_ll_params_ok_p([[xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)), xa_air_inst_facts(ins)]])) and
                 al_truthy(xa_air_opt_ll_args_ok_p(tail(as_), xa_air_fn_params(cfn), valtbl, blocks)) and
                 al_truthy(xa_air_opt_ll_rets_cover_p(cblks, 0, al_len(cblks), xa_air_fn_valtbl(cfn), xa_air_inst_facts(ins)))):
                 return [sym("call"), b, i, cfn, tail(cent)]
             else:
-                return xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, ceff, blocks, valtbl, cands, budget, nb)
+                return xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, ceff, blocks, valtbl, cands, budget, nb, max_nb)
         else:
-            return xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, ceff, blocks, valtbl, cands, budget, nb)
+            return xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, ceff, blocks, valtbl, cands, budget, nb, max_nb)
 
-# Finds the first eligible leaf-loop call site across blocks `b..nb-1`.
-# local
-def xa_air_opt_ll_find_site(b: int, nb: int, caller_nm, caller_rets, ceff: int, blocks: list[Any], valtbl, cands, budget: int):
+# Finds the first eligible leaf-loop call site across blocks `b..nb-1` with explicit max-nb cap.
+def xa_air_opt_ll_find_site_ex(b: int, nb: int, caller_nm, caller_rets, ceff: int, blocks: list[Any], valtbl, cands, budget: int, max_nb: int, hot_only_p):
     if (b >= nb):
         return None
     else:
-        hit = xa_air_opt_ll_find_in_blk(b, caller_nm, caller_rets, ceff, blocks, valtbl, cands, budget, nb)
+        hit = (
+            None
+            if (al_truthy(hot_only_p) and
+                al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blocks, b)), "cold")))
+            else xa_air_opt_ll_find_in_blk(b, caller_nm, caller_rets, ceff, blocks, valtbl, cands, budget, nb, max_nb)
+        )
         if (not (hit is None)):
             return hit
         else:
-            return xa_air_opt_ll_find_site(al_wrap((b + 1)), nb, caller_nm, caller_rets, ceff, blocks, valtbl, cands, budget)
+            return xa_air_opt_ll_find_site_ex(al_wrap((b + 1)), nb, caller_nm, caller_rets, ceff, blocks, valtbl, cands, budget, max_nb, hot_only_p)
 
 # Inserts `extra` blocks right after block `b` (replacing `blocks[b]` with `new-b`), preserving hot block layout.
 def xa_air_opt_ll_splice_blks(blocks: list[Any], i: int, nb: int, b: int, new_b, extra, acc):
@@ -3036,8 +3043,7 @@ def xa_air_opt_ll_splice_blks(blocks: list[Any], i: int, nb: int, b: int, new_b,
         return xa_air_opt_ll_splice_blks(blocks, al_wrap((i + 1)), nb, b, new_b, extra, cons(al_vec_ref(blocks, i), acc))
 
 # Applies one leaf-loop inline site `hit` to `fn` and returns the rebuilt function.
-# local
-def xa_air_opt_ll_apply(fn, hit):
+def xa_air_opt_ll_apply_pub(fn, hit):
     blocks = xa_air_fn_blocks(fn)
     nb = al_len(blocks)
     blkidx = xa_air_fn_blkidx(fn)
@@ -3115,11 +3121,11 @@ def xa_air_opt_ll_fn_loop(fn, cands, rem: int, budget: int):
     if ((rem <= 0) or (budget <= 0) or (nb > 190)):
         return fn
     else:
-        hit = xa_air_opt_ll_find_site(0, nb, xa_air_fn_name(fn), xa_air_fn_rets(fn), ceff, blocks, xa_air_fn_valtbl(fn), cands, budget)
+        hit = xa_air_opt_ll_find_site_ex(0, nb, xa_air_fn_name(fn), xa_air_fn_rets(fn), ceff, blocks, xa_air_fn_valtbl(fn), cands, budget, 220, None)
         if (hit is None):
             return fn
         else:
-            return xa_air_opt_ll_fn_loop(xa_air_opt_ll_apply(fn, hit), cands, al_wrap((rem - 1)), al_wrap((budget - nth(4, hit))))
+            return xa_air_opt_ll_fn_loop(xa_air_opt_ll_apply_pub(fn, hit), cands, al_wrap((rem - 1)), al_wrap((budget - nth(4, hit))))
 
 def xa_air_opt_ll_map_fns(fns, cands, acc):
     if (fns is None):

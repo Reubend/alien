@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 223 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 224 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2945,6 +2945,30 @@ func xaBeWasmVconstRep(v any, eb any, n any, acc any) any {
 
 // Lower v.broadcast: an integer immediate on integer lanes becomes v128.const (the low lane bits of the value), any
 // other source a splat (i64 sources wrapped to i32 for i8/i16/i32 lanes, which keeps the low lane bits exactly).
+func xaBeWasmEmitVpack(ins any, fx any, mc any, acc any) any {
+	op := alStr(xaAirInstOp(ins))
+	args := xaAirInstArgs(ins)
+	rem := func() any { if alEq(xaAirVOpTag(alHead(args)), alSym("imm-type")) { return alTail(args) }; return args }()
+	a0 := nth(0, rem)
+	a1 := nth(1, rem)
+	d := alHead(xaAirInstDsts(ins))
+	hiP := alEqual(op, "v.packh")
+	vecP := alOr(hiP, func() any { return xaAirVVecTypeP(xaBeWasmVopTy(a0, fx)) })
+	if alTruthy(vecP) {
+		r0 := xaBeWasmOp(a0, 123, nil, fx, mc, acc)
+		r1 := xaBeWasmOp(a1, 123, nil, fx, alTail(r0), alHead(r0))
+		lanes := func() any { if alTruthy(hiP) { return []any{8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31} }; return []any{0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23} }()
+		s1 := xaObjWasmSimdBytes(13, lanes, alHead(r1))
+		return alCons(xaBeWasmSet(xaAirVDstName(d), 123, fx, s1), alTail(r1))
+	} else {
+		r0 := xaBeWasmOp(a0, 124, nil, fx, mc, acc)
+		s0 := xaObjWasmSimd(20, alHead(r0))
+		r1 := xaBeWasmOp(a1, 124, nil, fx, alTail(r0), s0)
+		s1 := xaObjWasmSimdLane(34, 1, alHead(r1))
+		return alCons(xaBeWasmSet(xaAirVDstName(d), 123, fx, s1), alTail(r1))
+	}
+}
+
 func xaBeWasmEmitVbcast(ins any, fx any, mc any, acc any) any {
 	args := xaAirInstArgs(ins)
 	hasTy := alEq(xaAirVOpTag(alHead(args)), alSym("imm-type"))
@@ -3232,6 +3256,8 @@ func xaBeWasmSimdOpP(op any) any {
 		alEqual(op, "v.fma") ||
 		alEqual(op, "v.sdot") ||
 		alEqual(op, "v.broadcast") ||
+		alEqual(op, "v.pack") ||
+		alEqual(op, "v.packh") ||
 		alEqual(op, "v.extract") ||
 		alEqual(op, "v.movemask") ||
 		alEqual(op, "v.widen") ||

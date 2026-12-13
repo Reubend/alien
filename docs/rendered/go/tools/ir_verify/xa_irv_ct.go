@@ -2044,7 +2044,7 @@ func xcbStepRot(c XaiCfgMap, st any, ins any, idx int64) (any, any, any, any) {
 func xcbStepMem(c XaiCfgMap, st any, ins any, idx int64) any {
 	op := nth(0, ins)
 	al := xavListLen(ins)
-	if ((op == 2) || (op == 38) || (op == 135) || (op == 143) || (op == 245)) {
+	if ((op == 2) || (op == 38) || (op == 135) || (op == 143) || (op == 245) || (op == 261)) {
 		if (!(al == 4)) {
 			return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": malformed GPR load arity (fail closed)")), st, 3, nil)
 		} else {
@@ -2053,13 +2053,13 @@ func xcbStepMem(c XaiCfgMap, st any, ins any, idx int64) any {
 					return 8
 				} else if (op == 38) {
 					return 1
-				} else if (op == 135) {
+				} else if ((op == 135) || (op == 261)) {
 					return 4
 				} else {
 					return 2
 				}
 			}()
-			return xcbLdGpr(c, st, idx, nth(1, ins), nth(2, ins), -1, nth(3, ins), w, (op == 143))
+			return xcbLdGpr(c, st, idx, nth(1, ins), nth(2, ins), -1, nth(3, ins), w, ((op == 143) || (op == 261)))
 		}
 	} else if ((op == 40) ||
 		(op == 246) ||
@@ -4151,6 +4151,7 @@ func xcbStep(c XaiCfgMap, st any, ins any, idx int64) any {
 			144,
 			151,
 			171,
+			261,
 		},
 	)) {
 		return xcbStepMem(c, st, ins, idx)

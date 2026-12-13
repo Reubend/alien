@@ -1604,11 +1604,13 @@ func xaAirR7mDeadPtwMap(_ fns: Any?, _ ptwM: Any?) -> Any? {
 /// Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references.
 func xaAirOptR5PostModData(_ fns: Any?, _ modData: Any?) -> Any? {
     let dref = (modData == nil ? [:] : xaAirIpa2ScanData(modData, [:]))
-    let ptwM = xaAirR3PtwTwinsMap(fns)
-    let bad0 = (xaAirR3lpScanCFns(fns, [:], dref)).1
-    let lpM = xaAirR3lpCollect(fns, ptwM, bad0, [:], 6)
-    let deadM = xaAirR7mDeadPtwMapData(fns, ptwM, modData)
-    let f1 = (Int64(lpM.count) == 0 ? fns : xaAirR6mRoundsData(fns, ptwM, lpM, deadM, dref, 4))
+    let ptwM0 = xaAirR3PtwTwinsMap(fns)
+    let fns0 = xaAirOptR16InlLeafPwfFns(fns, ptwM0)
+    let ptwM = (fns0 == fns ? ptwM0 : xaAirR3PtwTwinsMap(fns0))
+    let bad0 = (xaAirR3lpScanCFns(fns0, [:], dref)).1
+    let lpM = xaAirR3lpCollect(fns0, ptwM, bad0, [:], 6)
+    let deadM = xaAirR7mDeadPtwMapData(fns0, ptwM, modData)
+    let f1 = (Int64(lpM.count) == 0 ? fns0 : xaAirR6mRoundsData(fns0, ptwM, lpM, deadM, dref, 4))
     let f2 = xaAirOptR9PropArgLenFnsData(f1, ptwM, deadM, modData)
     return xaAirOptR10PostModFns(f2, nil)
 }

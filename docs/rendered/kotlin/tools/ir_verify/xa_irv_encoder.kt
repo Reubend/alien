@@ -846,18 +846,19 @@ fun xavBuildEncCodeIr(): List<Any?> {
     val a_62 = xavGenSseMem(121L, xregs, mBases, mDisps, a_61)
     val a_63 = xavGenSseMem(134L, xregs, mBases, mDisps, a_62)
     val a_64 = xavGenSseMem(135L, xregs, mBases, mDisps, a_63)
-    val a_65 = xavGenSseMem(136L, xregs, mBases, mDisps, a_64)
-    val a_66 = xavGenAluriOps(
+    val a_65 = xavGenSseMem(261L, xregs, mBases, mDisps, a_64)
+    val a_66 = xavGenSseMem(136L, xregs, mBases, mDisps, a_65)
+    val a_67 = xavGenAluriOps(
         listOf(137L),
         listOf(0L, 1L, 3L, 8L, 12L, 15L),
         listOf(0L, 1L, 7L, 13L, 16L, 31L),
-        a_65
+        a_66
     )
-    val a_67 = xavGenAluriOps(listOf(183L), xavIntRange(0L, 16L, null), xavIntRange(1L, 64L, null), a_66)
-    val a_68 = xavPushInsts(a_67, 186L(0L), 186L(1L), 186L(2L))
-    val a_69 = xavPushInsts(a_68, 138L(0L), 138L(1L), 138L(3L), 138L(7L), 138L(8L), 138L(12L), 138L(15L))
-    val a_70 = xavPushInsts(
-        a_69,
+    val a_68 = xavGenAluriOps(listOf(183L), xavIntRange(0L, 16L, null), xavIntRange(1L, 64L, null), a_67)
+    val a_69 = xavPushInsts(a_68, 186L(0L), 186L(1L), 186L(2L))
+    val a_70 = xavPushInsts(a_69, 138L(0L), 138L(1L), 138L(3L), 138L(7L), 138L(8L), 138L(12L), 138L(15L))
+    val a_71 = xavPushInsts(
+        a_70,
         207L(0L),
         207L(1L),
         207L(3L),
@@ -869,25 +870,25 @@ fun xavBuildEncCodeIr(): List<Any?> {
         207L(13L),
         207L(15L)
     )
-    val a_71 = xavGenSseMem(122L, xregs, mBases, mDisps, a_70)
-    val a_72 = xavPushInsts(a_71, 123L(0L, 7L, 8L), 123L(8L, 12L, 15L), 123L(15L, 0L, 12L))
-    val a_73 = xavPushInsts(a_72, 124L(0L, 7L, 8L), 124L(12L, 15L, 0L), 124L(8L, 8L, 15L))
-    val a_74 = xavPushInsts(
-        a_73,
+    val a_72 = xavGenSseMem(122L, xregs, mBases, mDisps, a_71)
+    val a_73 = xavPushInsts(a_72, 123L(0L, 7L, 8L), 123L(8L, 12L, 15L), 123L(15L, 0L, 12L))
+    val a_74 = xavPushInsts(a_73, 124L(0L, 7L, 8L), 124L(12L, 15L, 0L), 124L(8L, 8L, 15L))
+    val a_75 = xavPushInsts(
+        a_74,
         125L(0L, 7L, 8L),
         125L(8L, 12L, 15L),
         125L(15L, 8L, 0L),
         125L(0L, 15L, 8L, 0L)
     )
-    val a_75 = xavGenSseMem(126L, xregs, mBases, mDisps, a_74)
-    val a_76 = xavGenSseMem(127L, xregs, mBases, mDisps, a_75)
-    val a_77 = xavGenSseMem(128L, xregs, mBases, mDisps, a_76)
-    val a_78 = xavPushInsts(a_77, 129L(0L, 7L, 8L), 129L(8L, 12L, 15L), 129L(15L, 0L, 12L))
-    val a_79 = xavPushInsts(a_78, 130L(0L, 7L, 8L), 130L(12L, 15L, 0L), 130L(8L, 8L, 15L))
-    val a_80 = xavPushInsts(a_79, 131L(0L, 7L, 8L), 131L(8L, 12L, 15L), 131L(15L, 8L, 0L))
-    val a_81 = xavGenR5Ops(ccs, a_80)
-    val a_82 = xavPushInsts(a_81, 21L(), 0L(".Lfar"))
-    return reverse(a_82)
+    val a_76 = xavGenSseMem(126L, xregs, mBases, mDisps, a_75)
+    val a_77 = xavGenSseMem(127L, xregs, mBases, mDisps, a_76)
+    val a_78 = xavGenSseMem(128L, xregs, mBases, mDisps, a_77)
+    val a_79 = xavPushInsts(a_78, 129L(0L, 7L, 8L), 129L(8L, 12L, 15L), 129L(15L, 0L, 12L))
+    val a_80 = xavPushInsts(a_79, 130L(0L, 7L, 8L), 130L(12L, 15L, 0L), 130L(8L, 8L, 15L))
+    val a_81 = xavPushInsts(a_80, 131L(0L, 7L, 8L), 131L(8L, 12L, 15L), 131L(15L, 8L, 0L))
+    val a_82 = xavGenR5Ops(ccs, a_81)
+    val a_83 = xavPushInsts(a_82, 21L(), 0L(".Lfar"))
+    return reverse(a_83)
 }
 
 // Build IR for xa-check-enc-sizes covering all 177 active opcodes in 0..179 (adds data pseudos 46..50).

@@ -6239,6 +6239,8 @@ func xaAirR2vRoPureP(op any) any {
 		alEqual(op, "v.sub") ||
 		alEqual(op, "v.mul") ||
 		alEqual(op, "v.broadcast") ||
+		alEqual(op, "v.pack") ||
+		alEqual(op, "v.packh") ||
 		alEqual(op, "v.extract"))
 }
 

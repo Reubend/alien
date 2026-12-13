@@ -318,7 +318,8 @@ private func xaBeX64ExtIndepInsP(_ ins: Any?, _ r: Any?) -> Any? {
         op == 38 ||
         op == 135 ||
         op == 143 ||
-        op == 245) {
+        op == 245 ||
+        op == 261) {
         return (!(cadr(ins) == r) && !(nth(2, ins) == r))
     } else if (op == 4 || op == 10 || op == 31 || op == 141) {
         return !(cadr(ins) == r)
@@ -613,7 +614,7 @@ private func xaBeX64ExtDefMask(_ ins: Any?) -> Any? {
         return 0
     case 17:
         return 2048
-    case 1, 2, 4, 11, 12, 14, 15, 16, 19, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 56, 57, 58, 61, 62, 67, 69, 70, 77, 78, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 141, 143, 148, 163, 183, 187, 189, 245, 246, 247:
+    case 1, 2, 4, 11, 12, 14, 15, 16, 19, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 56, 57, 58, 61, 62, 67, 69, 70, 77, 78, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 141, 143, 148, 163, 183, 187, 189, 245, 246, 247, 261:
         return 1 << nth(1, ins)
     case 76, 140, 145:
         return 1 << nth(2, ins)
@@ -1086,6 +1087,7 @@ private func xaBeX64SpMentionsRegP(_ ins: Any?, _ r: Any?) -> Any? {
         op == 139 ||
         op == 143 ||
         op == 245 ||
+        op == 261 ||
         op == 163 ||
         op == 189) {
         return (nth(1, ins) == r || nth(2, ins) == r)
@@ -2137,7 +2139,7 @@ private func xaBeX64SpRegDeadBfs(_ v: Any?, _ n: Any?, _ lblM: Any?, _ r: Any?, 
                 } else {
                     return nil
                 }
-            } else if ((op == 1 || op == 2 || op == 14 || op == 38 || op == 135 || op == 143 || op == 245) &&
+            } else if ((op == 1 || op == 2 || op == 14 || op == 38 || op == 135 || op == 143 || op == 245 || op == 261) &&
                 cadr(ins) == r &&
                 !(nth(2, ins) == r)) {
                 return xaBeX64SpRegDeadBfs(v, n, lblM, r, saveOffM, rest, vis1)
@@ -2513,7 +2515,7 @@ func xaBeX64LvFoldLeasib(_ ins: Any?, _ o0: Any?, _ l0: Any?) -> Any? {
         !(nth(1, o0) == 5) &&
         (xaBeX64I32Fits(dp1 + nth(3, o0))) != nil) {
         return [148, nth(1, o0), b, ix, sc, dp1 + nth(3, o0)]
-    } else if ((op0 == 2 || op0 == 38 || op0 == 135 || op0 == 245) &&
+    } else if ((op0 == 2 || op0 == 38 || op0 == 135 || op0 == 245 || op0 == 261) &&
         nth(2, o0) == d &&
         (nth(1, o0) == d || dDead != nil) &&
         (xaBeX64I32Fits(dp1 + nth(3, o0))) != nil) {
@@ -2531,6 +2533,8 @@ func xaBeX64LvFoldLeasib(_ ins: Any?, _ o0: Any?, _ l0: Any?) -> Any? {
                 return 42
             } else if (op0 == 135 && sc == 0) {
                 return 247
+            } else if (op0 == 261 && sc == 2) {
+                return 120
             } else {
                 return 0
             }

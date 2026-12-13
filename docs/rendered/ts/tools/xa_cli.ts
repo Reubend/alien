@@ -240,6 +240,7 @@ export function xacCompilerModules(): XacStrlist {
     "xa_air_opt_lsr.aln",
     "xa_air_opt_r5.aln",
     "xa_air_opt_r6.aln",
+    "xa_air_opt_r7.aln",
     "xa_comp_o2_noalloc.aln",
     "xa_comp_caps.aln",
     "xa_comp_caps_check.aln",

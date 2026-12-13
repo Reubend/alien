@@ -4147,6 +4147,7 @@ function xaBeA64ChkOneInstG2(ins, idx, errs, op) {
     case sym("v-smull2-s4"):
     case sym("v-addp-s4"):
     case sym("v-sdot-s4"):
+    case sym("v-zip1-d"):
     {
       if ((al_truthy(xaBeA64ChkReg31P(nth(1n, ins))) &&
         al_truthy(xaBeA64ChkReg31P(nth(2n, ins))) &&

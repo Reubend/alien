@@ -4103,7 +4103,7 @@ func xaBeA64ChkOneInstG2(ins any, idx any, errs any, op any) any {
 		} else {
 			return alCons(alCat("invalid NEON 3-reg operand at #", alStr(idx)), errs)
 		}
-	case alSym("v-smull-h8"), alSym("v-smull2-h8"), alSym("v-smull-s4"), alSym("v-smull2-s4"), alSym("v-addp-s4"), alSym("v-sdot-s4"):
+	case alSym("v-smull-h8"), alSym("v-smull2-h8"), alSym("v-smull-s4"), alSym("v-smull2-s4"), alSym("v-addp-s4"), alSym("v-sdot-s4"), alSym("v-zip1-d"):
 		if (alTruthy(xaBeA64ChkReg31P(nth(1, ins))) &&
 			alTruthy(xaBeA64ChkReg31P(nth(2, ins))) &&
 			alTruthy(xaBeA64ChkReg31P(nth(3, ins)))) {

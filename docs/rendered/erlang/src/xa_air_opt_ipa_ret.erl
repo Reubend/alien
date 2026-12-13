@@ -1,6 +1,6 @@
 % [Alien pure view (erlang) | 247 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_ipa_find_def_idx/4, xa_air_ipa_const_sym_of/2, xa_air_ipa_scan_raw_stores/11, xa_air_ipa_slots_list/4, xa_air_ipa_match_raw_ret/5, xa_air_ipa_ops_are_params_p/2, xa_air_ipa_rj_role/3, xa_air_ipa_inc_ops/4, xa_air_ipa_inc_blks/4, xa_air_ipa_inc_insts/3, xa_air_ipa_all_jumps_p/1, xa_air_ipa_rj_cands/6, xa_air_ipa_rj_rooted_p/3, xa_air_ipa_rj_keep/4, xa_air_ipa_ret_sites/6, xa_air_ipa_inc1/4, xa_air_ipa_param_idx/3, xa_air_ipa_def_inst/3, xa_air_ipa_resolve/5, xa_air_ipa_f64_class/2, xa_air_ipa_unboxable_p/1, xa_air_ipa_const_imm/2, xa_air_ipa_site_rec/4, xa_air_ipa_site_recs/5, xa_air_ipa_field_ops/3, xa_air_ipa_all_same_p/2, xa_air_ipa_all_some_p/1, xa_air_ipa_map_const/3, xa_air_ipa_map_f64/3, xa_air_ipa_mix_tags/4, xa_air_ipa_field_cls/6, xa_air_ipa_fields_cls/8, xa_air_ipa_distinct/2, xa_air_ipa_has_mix_p/1, xa_air_ipa_spec_rets/1, xa_air_ipa_mv_rets/2, xa_air_ipa_agg_rets/2, xa_air_ipa_count_lanes/3, xa_air_ipa_lanes_ok_p/1, xa_air_ipa_fix_tags/2, xa_air_ipa_agg_spec/2, xa_air_ipa_mv_cls/5, xa_air_ipa_sites_fresh_p/3, xa_air_ipa_sites_arity_p/2, xa_air_ipa_sites_spec/5, xa_air_ipa_ret_local/2, xa_air_ipa_all_val_p/1, xa_air_ipa_fn_spec/5, xa_air_ipa_fwd_spec/6, xa_air_ipa_called_names/2, xa_air_ipa_called_blks/4, xa_air_ipa_called_insts/4, xa_air_ipa_ret_locals/5, xa_air_ipa_fwd_names/2, xa_air_ipa_spec_round/5, xa_air_ipa_spec_fix/5, xa_air_ipa_spec_settle/2, xa_air_ipa_fresh/3, xa_air_ipa_unbox_lane/5, xa_air_ipa_zero_lane/4, xa_air_ipa_mv_lanes/7, xa_air_ipa_agg_lanes/8, xa_air_ipa_clone_site/7, xa_air_ipa_join_params/5, xa_air_ipa_clone_join/5, xa_air_ipa_by_blk/2, xa_air_ipa_clone_blks/12, xa_air_ipa_ret_clone/6, xa_air_ipa_spec_unbox_p/1, xa_air_ipa_fcls_unbox_p/1, xa_air_ipa_memq_sym/2, xa_air_ipa_drop_inst_idxs/5, xa_air_ipa_clone_closure/5, xa_air_ipa_names_insts/3, xa_air_ipa_alloc_names/4, xa_air_ipa_build_clones/6, xa_air_ipa_get_ret_spec/3, xa_air_ipa_var_escapes_insts_p/4, xa_air_ipa_var_escapes_p/4, xa_air_ipa_fresh_dsts/5, xa_air_ipa_recon_elem/6, xa_air_ipa_recon_elems/8, xa_air_ipa_emit_raw_stores/6, xa_air_ipa_recon_rec/7, xa_air_ipa_mv_dsts/7, xa_air_ipa_site_spec/5, xa_air_ipa_rc_push/2, xa_air_ipa_rc_push_all/2, xa_air_ipa_rc_close/2, xa_air_ipa_fresh_blks/4, xa_air_ipa_rc_arm/9, xa_air_ipa_rc_test/8, xa_air_ipa_rc_chain/12, xa_air_ipa_rc_site/8, xa_air_ipa_take/3, xa_air_ipa_drop/2, xa_air_ipa_agg_site_ok_p/3, xa_air_ipa_rc_insts/11, xa_air_ipa_rc_blks/9, xa_air_ipa_split_ok_p/3, xa_air_ipa_region_insts_p/2, xa_air_ipa_blk_names/4, xa_air_ipa_ret_caller/2, xa_air_ipa_loop_fn_p/3, xa_air_ipa_ret_sroa_loop/5, xa_air_ipa_any_spec_p/2, xa_air_ipa_ret_sroa/2, xa_air_ipa_st_new_fns/2, xa_air_sroa_tt_imm/1, xa_air_sroa_tt_val/3, xa_air_sroa_tt_eq/2, xa_air_sroa_tt_insts/5, xa_air_sroa_tt_args/3, xa_air_sroa_tt_next/2, xa_air_sroa_tt_bind/3, xa_air_sroa_tt_walk/7, xa_air_sroa_tt_defs/3, xa_air_sroa_tt_ops_use_p/2, xa_air_sroa_tt_facts_use_p/2, xa_air_sroa_tt_insts_use_p/4, xa_air_sroa_tt_params_use_p/2, xa_air_sroa_tt_unsafe_p/5, xa_air_sroa_tt_edge/3, xa_air_sroa_tt_term_ops/4, xa_air_sroa_tt_scan/4, xa_air_sroa_tt_loop/6, xa_air_sroa_tt_fn/1, xa_air_sroa_f1_params/5, xa_air_sroa_f1_plan/6, xa_air_sroa_f1_final/3, xa_air_sroa_f1_flatten/3, xa_air_sroa_f1_fn/1, xa_air_sroa_tt_settle/2, xa_air_sroa_tt_clean/1, xa_air_ipa_ret_st_src_a/0, xa_air_ipa_ret_st_src_b/0, xa_air_ipa_ret_st_src_c/0, xa_air_ipa_ret_st_chain_blks/3, xa_air_ipa_ret_st_chain_src/1, xa_air_ipa_ret_st_target/2, xa_air_ipa_ret_st_first_ref/1, xa_air_ipa_ret_st_last_ret/1, xa_air_ipa_ret_selftest_b/1, xa_air_ipa_ret_st_mod/2, xa_air_ipa_ret_st_clone/2, xa_air_ipa_ret_st_rets/2, xa_air_ipa_ret_selftest/0, xa_air_opt_ll_params_ok_p/1, xa_air_opt_ll_insts_ok_p/7, xa_air_opt_ll_cnt_fns/2, xa_air_opt_ll_facts_cover_p/2, xa_air_opt_ll_args_ok_p/4, xa_air_opt_ll_pick_pfx/3, xa_air_opt_ll_ren_maps/6, xa_air_opt_ll_prep_args/7, xa_air_opt_ll_merge_eff/2, xa_air_opt_ll_splice_blks/7, xa_air_opt_ll_fn_loop/4, xa_air_opt_ll_map_fns/3, xa_air_opt_h_inline_leaf_loops_fns/2, xa_air_opt_l_pair_first/4, xa_air_opt_l_str_bypass_fn/1, xa_air_ipa_hrel_mod/2, xa_air_ipa_hrel_apply_one/3]).
+-export([xa_air_ipa_find_def_idx/4, xa_air_ipa_const_sym_of/2, xa_air_ipa_scan_raw_stores/11, xa_air_ipa_slots_list/4, xa_air_ipa_match_raw_ret/5, xa_air_ipa_ops_are_params_p/2, xa_air_ipa_rj_role/3, xa_air_ipa_inc_ops/4, xa_air_ipa_inc_blks/4, xa_air_ipa_inc_insts/3, xa_air_ipa_all_jumps_p/1, xa_air_ipa_rj_cands/6, xa_air_ipa_rj_rooted_p/3, xa_air_ipa_rj_keep/4, xa_air_ipa_ret_sites/6, xa_air_ipa_inc1/4, xa_air_ipa_param_idx/3, xa_air_ipa_def_inst/3, xa_air_ipa_resolve/5, xa_air_ipa_f64_class/2, xa_air_ipa_unboxable_p/1, xa_air_ipa_const_imm/2, xa_air_ipa_site_rec/4, xa_air_ipa_site_recs/5, xa_air_ipa_field_ops/3, xa_air_ipa_all_same_p/2, xa_air_ipa_all_some_p/1, xa_air_ipa_map_const/3, xa_air_ipa_map_f64/3, xa_air_ipa_mix_tags/4, xa_air_ipa_field_cls/6, xa_air_ipa_fields_cls/8, xa_air_ipa_distinct/2, xa_air_ipa_has_mix_p/1, xa_air_ipa_spec_rets/1, xa_air_ipa_mv_rets/2, xa_air_ipa_agg_rets/2, xa_air_ipa_count_lanes/3, xa_air_ipa_lanes_ok_p/1, xa_air_ipa_fix_tags/2, xa_air_ipa_agg_spec/2, xa_air_ipa_mv_cls/5, xa_air_ipa_sites_fresh_p/3, xa_air_ipa_sites_arity_p/2, xa_air_ipa_sites_spec/5, xa_air_ipa_ret_local/2, xa_air_ipa_all_val_p/1, xa_air_ipa_fn_spec/5, xa_air_ipa_fwd_spec/6, xa_air_ipa_called_names/2, xa_air_ipa_called_blks/4, xa_air_ipa_called_insts/4, xa_air_ipa_ret_locals/5, xa_air_ipa_fwd_names/2, xa_air_ipa_spec_round/5, xa_air_ipa_spec_fix/5, xa_air_ipa_spec_settle/2, xa_air_ipa_fresh/3, xa_air_ipa_unbox_lane/5, xa_air_ipa_zero_lane/4, xa_air_ipa_mv_lanes/7, xa_air_ipa_agg_lanes/8, xa_air_ipa_clone_site/7, xa_air_ipa_join_params/5, xa_air_ipa_clone_join/5, xa_air_ipa_by_blk/2, xa_air_ipa_clone_blks/12, xa_air_ipa_ret_clone/6, xa_air_ipa_spec_unbox_p/1, xa_air_ipa_fcls_unbox_p/1, xa_air_ipa_memq_sym/2, xa_air_ipa_drop_inst_idxs/5, xa_air_ipa_clone_closure/5, xa_air_ipa_names_insts/3, xa_air_ipa_alloc_names/4, xa_air_ipa_build_clones/6, xa_air_ipa_get_ret_spec/3, xa_air_ipa_var_escapes_insts_p/4, xa_air_ipa_var_escapes_p/4, xa_air_ipa_fresh_dsts/5, xa_air_ipa_recon_elem/6, xa_air_ipa_recon_elems/8, xa_air_ipa_emit_raw_stores/6, xa_air_ipa_recon_rec/7, xa_air_ipa_mv_dsts/7, xa_air_ipa_site_spec/5, xa_air_ipa_rc_push/2, xa_air_ipa_rc_push_all/2, xa_air_ipa_rc_close/2, xa_air_ipa_fresh_blks/4, xa_air_ipa_rc_arm/9, xa_air_ipa_rc_test/8, xa_air_ipa_rc_chain/12, xa_air_ipa_rc_site/8, xa_air_ipa_take/3, xa_air_ipa_drop/2, xa_air_ipa_agg_site_ok_p/3, xa_air_ipa_rc_insts/11, xa_air_ipa_rc_blks/9, xa_air_ipa_split_ok_p/3, xa_air_ipa_region_insts_p/2, xa_air_ipa_blk_names/4, xa_air_ipa_ret_caller/2, xa_air_ipa_loop_fn_p/3, xa_air_ipa_ret_sroa_loop/5, xa_air_ipa_any_spec_p/2, xa_air_ipa_ret_sroa/2, xa_air_ipa_st_new_fns/2, xa_air_sroa_tt_imm/1, xa_air_sroa_tt_val/3, xa_air_sroa_tt_eq/2, xa_air_sroa_tt_insts/5, xa_air_sroa_tt_args/3, xa_air_sroa_tt_next/2, xa_air_sroa_tt_bind/3, xa_air_sroa_tt_walk/7, xa_air_sroa_tt_defs/3, xa_air_sroa_tt_ops_use_p/2, xa_air_sroa_tt_facts_use_p/2, xa_air_sroa_tt_insts_use_p/4, xa_air_sroa_tt_params_use_p/2, xa_air_sroa_tt_unsafe_p/5, xa_air_sroa_tt_edge/3, xa_air_sroa_tt_term_ops/4, xa_air_sroa_tt_scan/4, xa_air_sroa_tt_loop/6, xa_air_sroa_tt_fn/1, xa_air_sroa_f1_params/5, xa_air_sroa_f1_plan/6, xa_air_sroa_f1_final/3, xa_air_sroa_f1_flatten/3, xa_air_sroa_f1_fn/1, xa_air_sroa_tt_settle/2, xa_air_sroa_tt_clean/1, xa_air_ipa_ret_st_src_a/0, xa_air_ipa_ret_st_src_b/0, xa_air_ipa_ret_st_src_c/0, xa_air_ipa_ret_st_chain_blks/3, xa_air_ipa_ret_st_chain_src/1, xa_air_ipa_ret_st_target/2, xa_air_ipa_ret_st_first_ref/1, xa_air_ipa_ret_st_last_ret/1, xa_air_ipa_ret_selftest_b/1, xa_air_ipa_ret_st_mod/2, xa_air_ipa_ret_st_clone/2, xa_air_ipa_ret_st_rets/2, xa_air_ipa_ret_selftest/0, xa_air_opt_ll_params_ok_p/1, xa_air_opt_ll_insts_ok_p/7, xa_air_opt_ll_cnt_fns/2, xa_air_opt_ll_facts_cover_p/2, xa_air_opt_ll_args_ok_p/4, xa_air_opt_ll_pick_pfx/3, xa_air_opt_ll_ren_maps/6, xa_air_opt_ll_prep_args/7, xa_air_opt_ll_merge_eff/2, xa_air_opt_ll_find_site_ex/11, xa_air_opt_ll_splice_blks/7, xa_air_opt_ll_apply_pub/2, xa_air_opt_ll_fn_loop/4, xa_air_opt_ll_map_fns/3, xa_air_opt_h_inline_leaf_loops_fns/2, xa_air_opt_l_pair_first/4, xa_air_opt_l_str_bypass_fn/1, xa_air_ipa_hrel_mod/2, xa_air_ipa_hrel_apply_one/3]).
 
 %% Finds the instruction index defining SSA variable `nm` in `insts`, or -1.
 % -spec xa_air_ipa_find_def_idx(any(), integer(), integer(), any()) -> any().
@@ -3804,7 +3804,16 @@ xa_air_opt_ll_arg_facts(Opnd, Valtbl, Blocks) ->
                                     al_truthy(xa_air_l_fixnum_fits(al_div(xa_air_v_op_arg1(al_car(As)), 8)))) of
                                     true -> Kv = al_div(xa_air_v_op_arg1(al_car(As)), 8),
                                     ["range", Kv, Kv];
-                                    false -> xa_air_opt_h_def_proven_fact(Op, As)
+                                    false -> case ((Op =:= "l.fix.word") andalso
+                                        (is_list(As) andalso As =/= []) andalso
+                                        (xa_air_v_op_tag(al_car(As)) =:= var) andalso
+                                        al_truthy(xa_air_opt_r16_fixword_i32_p(xa_air_v_op_arg1(al_car(As)), Valtbl, Blocks))) of
+                                        true -> ["range", -2147483648, 2147483647];
+                                        false -> case al_truthy(xa_air_opt_r16_fixword_tag0_p(Ins)) of
+                                            true -> "fix";
+                                            false -> xa_air_opt_h_def_proven_fact(Op, As)
+                                        end
+                                    end
                                 end
                             end
                         end,
@@ -4087,8 +4096,8 @@ xa_air_opt_ll_eff_ok_p(Cfn, Ceff) ->
 %% Finds the first eligible leaf-loop call or tailcall in block `b`'s instructions/terminator.
 %% Returns `('call b idx callee-fn ninsts)` or `('tc b -1 callee-fn ninsts)` or nil.
 % local
-% -spec xa_air_opt_ll_find_in_blk(integer(), any(), any(), integer(), list(), any(), any(), integer(), integer()) -> any().
-xa_air_opt_ll_find_in_blk(B, CallerNm, CallerRets, Ceff, Blocks, Valtbl, Cands, Budget, Nb) ->
+% -spec xa_air_opt_ll_find_in_blk(integer(), any(), any(), integer(), list(), any(), any(), integer(), integer(), integer()) -> any().
+xa_air_opt_ll_find_in_blk(B, CallerNm, CallerRets, Ceff, Blocks, Valtbl, Cands, Budget, Nb, MaxNb) ->
     Blk = al_at(Blocks, B),
     Insts = xa_air_blk_insts(Blk),
     Hit = xa_air_opt_ll_find_inst(
@@ -4102,7 +4111,8 @@ xa_air_opt_ll_find_in_blk(B, CallerNm, CallerRets, Ceff, Blocks, Valtbl, Cands, 
         Valtbl,
         Cands,
         Budget,
-        Nb
+        Nb,
+        MaxNb
     ),
     case (not (Hit =:= nil orelse Hit =:= [])) of
         true -> Hit;
@@ -4125,7 +4135,7 @@ xa_air_opt_ll_find_in_blk(B, CallerNm, CallerRets, Ceff, Blocks, Valtbl, Cands, 
                             case ((not (Cent =:= nil orelse Cent =:= [])) andalso
                                 (al_cdr(Cent) =< Budget) andalso
                                 al_truthy(xa_air_opt_ll_eff_ok_p(al_car(Cent), Ceff)) andalso
-                                (al_wrap((Nb + al_len(xa_air_fn_blocks(al_car(Cent))))) =< 220) andalso
+                                (al_wrap((Nb + al_len(xa_air_fn_blocks(al_car(Cent))))) =< MaxNb) andalso
                                 (CallerRets =:= xa_air_fn_rets(al_car(Cent))) andalso
                                 al_truthy(xa_air_opt_ll_args_ok_p(al_cdr(Tas), xa_air_fn_params(al_car(Cent)), Valtbl, Blocks))) of
                                 true -> [tc, B, -1, al_car(Cent), al_cdr(Cent)];
@@ -4138,8 +4148,8 @@ xa_air_opt_ll_find_in_blk(B, CallerNm, CallerRets, Ceff, Blocks, Valtbl, Cands, 
 
 %% Scans `insts[i..n)` of block `b` for an eligible leaf-loop `call`/`call.u`.
 % local
-% -spec xa_air_opt_ll_find_inst(list(), integer(), integer(), integer(), any(), integer(), list(), any(), any(), integer(), integer()) -> any().
-xa_air_opt_ll_find_inst(Insts, I, N, B, CallerNm, Ceff, Blocks, Valtbl, Cands, Budget, Nb) ->
+% -spec xa_air_opt_ll_find_inst(list(), integer(), integer(), integer(), any(), integer(), list(), any(), any(), integer(), integer(), integer()) -> any().
+xa_air_opt_ll_find_inst(Insts, I, N, B, CallerNm, Ceff, Blocks, Valtbl, Cands, Budget, Nb, MaxNb) ->
     case (I >= N) of
         true -> nil;
         false ->
@@ -4171,7 +4181,7 @@ xa_air_opt_ll_find_inst(Insts, I, N, B, CallerNm, Ceff, Blocks, Valtbl, Cands, B
                     case ((not (Cfn =:= nil orelse Cfn =:= [])) andalso
                         (al_cdr(Cent) =< Budget) andalso
                         al_truthy(xa_air_opt_ll_eff_ok_p(Cfn, Ceff)) andalso
-                        (al_wrap((Nb + al_wrap((al_len(Cblks) + 1)))) =< 220) andalso
+                        (al_wrap((Nb + al_wrap((al_len(Cblks) + 1)))) =< MaxNb) andalso
                         al_truthy(xa_air_opt_h_inline_dsts_match_p(Ds, xa_air_fn_rets(Cfn))) andalso
                         al_truthy(xa_air_opt_ll_params_ok_p([[xa_air_v_dst_name(al_car(Ds)), xa_air_v_dst_type(al_car(Ds)), xa_air_inst_facts(Ins)]])) andalso
                         al_truthy(xa_air_opt_ll_args_ok_p(al_cdr(As), xa_air_fn_params(Cfn), Valtbl, Blocks)) andalso
@@ -4189,7 +4199,8 @@ xa_air_opt_ll_find_inst(Insts, I, N, B, CallerNm, Ceff, Blocks, Valtbl, Cands, B
                                 Valtbl,
                                 Cands,
                                 Budget,
-                                Nb
+                                Nb,
+                                MaxNb
                             )
                     end;
                 false ->
@@ -4204,23 +4215,27 @@ xa_air_opt_ll_find_inst(Insts, I, N, B, CallerNm, Ceff, Blocks, Valtbl, Cands, B
                         Valtbl,
                         Cands,
                         Budget,
-                        Nb
+                        Nb,
+                        MaxNb
                     )
             end
     end.
 
-%% Finds the first eligible leaf-loop call site across blocks `b..nb-1`.
-% local
-% -spec xa_air_opt_ll_find_site(integer(), integer(), any(), any(), integer(), list(), any(), any(), integer()) -> any().
-xa_air_opt_ll_find_site(B, Nb, CallerNm, CallerRets, Ceff, Blocks, Valtbl, Cands, Budget) ->
+%% Finds the first eligible leaf-loop call site across blocks `b..nb-1` with explicit max-nb cap.
+% -spec xa_air_opt_ll_find_site_ex(integer(), integer(), any(), any(), integer(), list(), any(), any(), integer(), integer(), any()) -> any().
+xa_air_opt_ll_find_site_ex(B, Nb, CallerNm, CallerRets, Ceff, Blocks, Valtbl, Cands, Budget, MaxNb, HotOnlyP) ->
     case (B >= Nb) of
         true -> nil;
         false ->
-            Hit = xa_air_opt_ll_find_in_blk(B, CallerNm, CallerRets, Ceff, Blocks, Valtbl, Cands, Budget, Nb),
+            Hit = case (al_truthy(HotOnlyP) andalso
+                al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(al_at(Blocks, B)), "cold"))) of
+                true -> nil;
+                false -> xa_air_opt_ll_find_in_blk(B, CallerNm, CallerRets, Ceff, Blocks, Valtbl, Cands, Budget, Nb, MaxNb)
+            end,
             case (not (Hit =:= nil orelse Hit =:= [])) of
                 true -> Hit;
                 false ->
-                    xa_air_opt_ll_find_site(
+                    xa_air_opt_ll_find_site_ex(
                         al_wrap((B + 1)),
                         Nb,
                         CallerNm,
@@ -4229,7 +4244,9 @@ xa_air_opt_ll_find_site(B, Nb, CallerNm, CallerRets, Ceff, Blocks, Valtbl, Cands
                         Blocks,
                         Valtbl,
                         Cands,
-                        Budget
+                        Budget,
+                        MaxNb,
+                        HotOnlyP
                     )
             end
     end.
@@ -4262,8 +4279,7 @@ xa_air_opt_ll_splice_blks(Blocks, I, Nb, B, NewB, Extra, Acc) ->
     end.
 
 %% Applies one leaf-loop inline site `hit` to `fn` and returns the rebuilt function.
-% local
-xa_air_opt_ll_apply(Fn, Hit) ->
+xa_air_opt_ll_apply_pub(Fn, Hit) ->
     Blocks = xa_air_fn_blocks(Fn),
     Nb = al_len(Blocks),
     Blkidx = xa_air_fn_blkidx(Fn),
@@ -4361,7 +4377,7 @@ xa_air_opt_ll_fn_loop(Fn, Cands, Rem, Budget) ->
     case ((Rem =< 0) orelse (Budget =< 0) orelse (Nb > 190)) of
         true -> Fn;
         false ->
-            Hit = xa_air_opt_ll_find_site(
+            Hit = xa_air_opt_ll_find_site_ex(
                 0,
                 Nb,
                 xa_air_fn_name(Fn),
@@ -4370,13 +4386,15 @@ xa_air_opt_ll_fn_loop(Fn, Cands, Rem, Budget) ->
                 Blocks,
                 xa_air_fn_valtbl(Fn),
                 Cands,
-                Budget
+                Budget,
+                220,
+                nil
             ),
             case (Hit =:= nil orelse Hit =:= []) of
                 true -> Fn;
                 false ->
                     xa_air_opt_ll_fn_loop(
-                        xa_air_opt_ll_apply(Fn, Hit),
+                        xa_air_opt_ll_apply_pub(Fn, Hit),
                         Cands,
                         al_wrap((Rem - 1)),
                         al_wrap((Budget - al_nth(4, Hit)))

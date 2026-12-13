@@ -875,7 +875,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (op == int64_t{38}) ||
     (op == int64_t{135}) ||
     (op == int64_t{143}) ||
-    (op == int64_t{245})) {
+    (op == int64_t{245}) ||
+    (op == int64_t{261})) {
     return ((!(al_head(al_tail(ins)) == r)) && (!(al_nth(int64_t{2}, ins) == r)));
   } else if ((op == int64_t{4}) || (op == int64_t{10}) || (op == int64_t{31}) || (op == int64_t{141})) {
     return (!(al_head(al_tail(ins)) == r));
@@ -1349,6 +1350,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{245}:
       case int64_t{246}:
       case int64_t{247}:
+      case int64_t{261}:
       {
         return al_shl(int64_t{1}, al_nth(int64_t{1}, ins));
       }
@@ -1999,6 +2001,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (op == int64_t{139}) ||
     (op == int64_t{143}) ||
     (op == int64_t{245}) ||
+    (op == int64_t{261}) ||
     (op == int64_t{163}) ||
     (op == int64_t{189})) {
     return ((al_nth(int64_t{1}, ins) == r) || (al_nth(int64_t{2}, ins) == r));
@@ -3564,7 +3567,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           (op == int64_t{38}) ||
           (op == int64_t{135}) ||
           (op == int64_t{143}) ||
-          (op == int64_t{245})) &&
+          (op == int64_t{245}) ||
+          (op == int64_t{261})) &&
         (al_head(al_tail(ins)) == r) &&
         (!(al_nth(int64_t{2}, ins) == r))) {
         return xa_be_x64_sp_reg_dead_bfs(v, n, lbl_m, r, save_off_m, rest, vis1);
@@ -4271,7 +4275,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else if (((op0 == int64_t{2}) ||
       (op0 == int64_t{38}) ||
       (op0 == int64_t{135}) ||
-      (op0 == int64_t{245})) &&
+      (op0 == int64_t{245}) ||
+      (op0 == int64_t{261})) &&
     (al_nth(int64_t{2}, o0) == d) &&
     ((al_nth(int64_t{1}, o0) == d) || al_truthy(d_dead)) &&
     al_truthy(xa_be_x64_i32_fits((dp1 + al_nth(int64_t{3}, o0))))) {
@@ -4289,6 +4294,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return int64_t{42};
       } else if ((op0 == int64_t{135}) && (sc == int64_t{0})) {
         return int64_t{247};
+      } else if ((op0 == int64_t{261}) && (sc == int64_t{2})) {
+        return int64_t{120};
       } else {
         return int64_t{0};
       }

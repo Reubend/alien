@@ -2651,7 +2651,7 @@
               (xa-be-a64-chk-reg31-p (nth 4 ins)))
        errs
        (cons (cat "invalid NEON 3-reg operand at #" (str idx)) errs)))
-    ((v-smull-h8 v-smull2-h8 v-smull-s4 v-smull2-s4 v-addp-s4 v-sdot-s4)
+    ((v-smull-h8 v-smull2-h8 v-smull-s4 v-smull2-s4 v-addp-s4 v-sdot-s4 v-zip1-d)
      (if (and (xa-be-a64-chk-reg31-p (nth 1 ins)) (xa-be-a64-chk-reg31-p (nth 2 ins))
               (xa-be-a64-chk-reg31-p (nth 3 ins)))
        errs

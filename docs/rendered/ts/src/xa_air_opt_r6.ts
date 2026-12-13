@@ -1880,11 +1880,13 @@ export function xaAirR7mDeadPtwMap(fns: unknown, ptwM: unknown): unknown {
 /** Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references. */
 export function xaAirOptR5PostModData(fns: unknown, modData: unknown): unknown {
   const dref = ((modData === null) ? new Map() : xaAirIpa2ScanData(modData, new Map()));
-  const ptwM = xaAirR3PtwTwinsMap(fns);
-  const bad0 = tail(xaAirR3lpScanCFns(fns, new Map(), dref));
-  const lpM = xaAirR3lpCollect(fns, ptwM, bad0, new Map(), 6n);
-  const deadM = xaAirR7mDeadPtwMapData(fns, ptwM, modData);
-  const f1 = ((al_len(lpM) === 0n) ? fns : xaAirR6mRoundsData(fns, ptwM, lpM, deadM, dref, 4n));
+  const ptwM0 = xaAirR3PtwTwinsMap(fns);
+  const fns0 = xaAirOptR16InlLeafPwfFns(fns, ptwM0);
+  const ptwM = (al_eq(fns0, fns) ? ptwM0 : xaAirR3PtwTwinsMap(fns0));
+  const bad0 = tail(xaAirR3lpScanCFns(fns0, new Map(), dref));
+  const lpM = xaAirR3lpCollect(fns0, ptwM, bad0, new Map(), 6n);
+  const deadM = xaAirR7mDeadPtwMapData(fns0, ptwM, modData);
+  const f1 = ((al_len(lpM) === 0n) ? fns0 : xaAirR6mRoundsData(fns0, ptwM, lpM, deadM, dref, 4n));
   const f2 = xaAirOptR9PropArgLenFnsData(f1, ptwM, deadM, modData);
   return xaAirOptR10PostModFns(f2, null);
 }

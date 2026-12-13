@@ -2444,26 +2444,39 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 // local
-[[nodiscard]] AlVal xa_air_r3ip_insts_ok(std::vector<AlVal> iv, int64_t i, int64_t n) {
+[[nodiscard]] AlVal xa_air_r3ip_insts_ok(std::vector<AlVal> iv, int64_t i, int64_t n, std::string top) {
   if (i >= n) {
     return true;
   } else {
     const auto ins = al_vec_ref(iv, i);
     const auto op = al_str(xa_air_inst_op(ins));
     const auto info = xa_air_op_info(op);
-    if ((!al_is_null(info)) &&
-      (!al_truthy(xa_air_v_any_call_op_p(op))) &&
-      (!(al_equal(op, "l.alloc"))) &&
-      (!(al_equal(op, "h.alloc"))) &&
-      ((al_nth(int64_t{4}, info) & int64_t{156}) == int64_t{0})) {
-      return xa_air_r3ip_insts_ok(iv, al_fx_add(i, int64_t{1}), n);
+    const auto as = xa_air_inst_args(ins);
+    if ((al_equal(op, "call.rt") &&
+        (i == al_fx_sub(n, int64_t{1})) &&
+        al_equal(top, "unreachable") &&
+        al_is_null(xa_air_inst_dsts(ins)) &&
+        (xa_list_len(as) == int64_t{1}) &&
+        al_eq(xa_air_v_op_tag(al_head(as)), al_sym("imm-sym")) &&
+        al_truthy([&]() -> AlVal {
+          const auto sn = al_str(xa_air_v_op_arg1(al_head(as)));
+          return (al_equal(sn, "rt_err_i32_rng") ||
+            al_equal(sn, "rt_err_u8_rng") ||
+            al_equal(sn, "rt_prim_oob") ||
+            al_equal(sn, "rt_div_zero"));
+        }())) ||
+      ((!al_is_null(info)) &&
+        (!al_truthy(xa_air_v_any_call_op_p(op))) &&
+        (!(al_equal(op, "l.alloc"))) &&
+        (!(al_equal(op, "h.alloc"))) &&
+        ((al_nth(int64_t{4}, info) & int64_t{156}) == int64_t{0}))) {
+      return xa_air_r3ip_insts_ok(iv, al_fx_add(i, int64_t{1}), n, top);
     } else {
       return nullptr;
     }
   }
 }
 
-// local
 [[nodiscard]] int64_t xa_air_r3ip_blks_ok(std::vector<AlVal> blocks, int64_t b, int64_t nb, auto vt, auto blkidx, int64_t ni) {
   if (b >= nb) {
     return ni;
@@ -2492,15 +2505,20 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                       al_equal(top, "br"),
                       [&]() -> AlVal {
                         return al_or(
-                          xa_air_opt_nonuser_trap_p(top, tas),
+                          al_equal(top, "unreachable"),
                           [&]() -> AlVal {
-                            return al_and(
-                              al_equal(top, "ret"),
+                            return al_or(
+                              xa_air_opt_nonuser_trap_p(top, tas),
                               [&]() -> AlVal {
                                 return al_and(
-                                  (xa_list_len(tas) == int64_t{1}),
+                                  al_equal(top, "ret"),
                                   [&]() -> AlVal {
-                                    return xa_air_opt_licm_var_p(al_head(tas));
+                                    return al_and(
+                                      (xa_list_len(tas) == int64_t{1}),
+                                      [&]() -> AlVal {
+                                        return xa_air_opt_licm_var_p(al_head(tas));
+                                      }
+                                    );
                                   }
                                 );
                               }
@@ -2522,7 +2540,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       (!(al_truthy(xa_air_v_has_attr_p(at, "handler")))) &&
       al_truthy(xa_air_opt_h_inline_params_ok_p(xa_air_blk_params(blk), vt)) &&
       al_truthy(xa_air_opt_ll_params_ok_p(xa_air_blk_params(blk))) &&
-      al_truthy(xa_air_r3ip_insts_ok(iv, int64_t{0}, k))) {
+      al_truthy(xa_air_r3ip_insts_ok(iv, int64_t{0}, k, top))) {
       return xa_air_r3ip_blks_ok(blocks, al_fx_add(b, int64_t{1}), nb, vt, blkidx, ni1);
     } else {
       return int64_t{-1};
@@ -2671,7 +2689,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto f1c = xa_air_opt_r3_win_guard_fn(al_if(al_eq(f1b, f0), [&]() { return f1d; }, [&]() { return xa_air_opt_bw_fn(f1d); }));
     const auto f2a = xa_air_opt_r3_drop_dup_bce_fn(xa_air_opt_r3_wrap_cse_fn(xa_air_opt_r3_fold_i32_cmp_fn(xa_air_opt_r2_post_dom_fn(f1c))));
     const auto f2m = xa_air_opt_r3_pred_st_fwd_fn(f2a);
-    const auto f2 = xa_air_opt_r3_dead_storex_fn(xa_air_opt_r2_memfwd_fn(xa_air_opt_r2_slp2_fn(f2m)));
+    const auto f2 = xa_air_opt_r16_f64_divsqrt_slp_fn(xa_air_opt_r3_dead_storex_fn(xa_air_opt_r2_memfwd_fn(xa_air_opt_r2_slp2_fn(f2m))));
     const auto f2u = xa_air_opt_r2_unswitch_leaf_fn(f2);
     const auto f2u2 = al_if(al_eq(f2u, f2), [&]() { return f2u; }, [&]() { return xa_air_r2u_rounds(f2u, int64_t{4}); });
     const auto f2j = xa_air_opt_r2_jthread_fn(f2u2);
@@ -3781,6 +3799,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(op, "v.div") ||
     al_equal(op, "v.sqrt") ||
     al_equal(op, "v.broadcast") ||
+    al_equal(op, "v.pack") ||
+    al_equal(op, "v.packh") ||
     al_equal(op, "v.extract")) {
     return true;
   } else if (al_equal(op, "l.store") &&

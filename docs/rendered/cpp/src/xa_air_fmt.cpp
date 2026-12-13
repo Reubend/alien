@@ -1614,7 +1614,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(op, "l.sext") ||
     al_equal(op, "l.trunc") ||
     al_equal(op, "l.bitcast") ||
-    al_equal(op, "v.broadcast") ||
+    (al_equal(op, "v.broadcast") || al_equal(op, "v.pack") || al_equal(op, "v.packh")) ||
     al_equal(op, "v.movemask") ||
     al_equal(op, "v.widen") ||
     al_equal(op, "v.extract"));
@@ -5145,6 +5145,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_equal(op, "v.div") ||
       al_equal(op, "v.sqrt") ||
       al_equal(op, "v.broadcast") ||
+      al_equal(op, "v.pack") ||
+      al_equal(op, "v.packh") ||
       al_equal(op, "v.extract") ||
       al_equal(op, "l.add") ||
       al_equal(op, "l.sub") ||
@@ -5259,6 +5261,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_equal(op, "v.div") ||
       al_equal(op, "v.sqrt") ||
       al_equal(op, "v.broadcast") ||
+      al_equal(op, "v.pack") ||
+      al_equal(op, "v.packh") ||
       al_equal(op, "v.extract") ||
       al_equal(op, "l.add") ||
       al_equal(op, "l.sub") ||

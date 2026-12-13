@@ -683,7 +683,7 @@ def xa_be_x64_leaf_reads_reg_p(ins, r):
         195
     ])):
         return None
-    elif al_truthy(xa_be_x64_leaf_in_p(op, [1, 2, 14, 38, 56, 77, 79, 92, 95, 114, 135, 143, 245])):
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [1, 2, 14, 38, 56, 77, 79, 92, 95, 114, 135, 143, 245, 261])):
         return al_equal(nth(2, ins), r)
     elif al_truthy(xa_be_x64_leaf_in_p(op, [3, 39, 136, 144])):
         return (al_equal(nth(1, ins), r) or al_equal(nth(3, ins), r))
@@ -2099,6 +2099,18 @@ def xa_be_x64_wide_inst_bad_p(ins, valtbl, vmap, loc_map):
         return None
     elif (not al_truthy(xa_be_x64_v_wide_inst_p(opstr, args, d0_ty, valtbl))):
         return None
+    elif (al_equal(opstr, "v.extract") and
+        pairp(d0_ty) and
+        al_eq(head(d0_ty), sym("vec")) and
+        al_num_eq(xa_be_x64_v_bytes(d0_ty), 16)):
+        k = (xa_air_v_op_arg1(nth(1, rem)) if (pairp(rem) and pairp(tail(rem))) else -1)
+        return (
+            al_bool((not pairp(rem))) or
+            (
+                al_bool((xa_be_x64_ra_op_xmm(head(rem), vmap, loc_map) < 0)) or
+                al_bool((not (al_equal(k, 0) or al_equal(k, 1))))
+            )
+        )
     elif (pairp(ds) and
         al_num_eq(xa_be_x64_ra_op_xmm([sym("var"), xa_air_v_dst_name(head(ds))], vmap, loc_map), -1)):
         return True
@@ -2146,6 +2158,16 @@ def xa_be_x64_wide_inst_bad_p(ins, valtbl, vmap, loc_map):
             )
         )
     elif al_equal(opstr, "v.sqrt"):
+        return (al_bool((not pairp(rem))) or al_bool((xa_be_x64_ra_op_xmm(head(rem), vmap, loc_map) < 0)))
+    elif al_equal(opstr, "v.pack"):
+        return (
+            al_bool((not pairp(tail(rem)))) or
+            (
+                al_bool((xa_be_x64_ra_op_xmm(nth(0, rem), vmap, loc_map) < 0)) or
+                al_bool((xa_be_x64_ra_op_xmm(nth(1, rem), vmap, loc_map) < 0))
+            )
+        )
+    elif al_equal(opstr, "v.extract"):
         return (al_bool((not pairp(rem))) or al_bool((xa_be_x64_ra_op_xmm(head(rem), vmap, loc_map) < 0)))
     elif al_equal(opstr, "v.broadcast"):
         return xa_be_x64_wide_bcast_bad_p(rem, d0_ty, vmap, loc_map)

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 223 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 224 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2653,6 +2653,34 @@ function xaBeWasmVconstRep(v, eb, n, acc) {
  * Lower v.broadcast: an integer immediate on integer lanes becomes v128.const (the low lane bits of the value), any
  * other source a splat (i64 sources wrapped to i32 for i8/i16/i32 lanes, which keeps the low lane bits exactly).
  */
+function xaBeWasmEmitVpack(ins, fx, mc, acc) {
+  const op = al_str(xaAirInstOp(ins));
+  const args = xaAirInstArgs(ins);
+  const rem = (al_eq(xaAirVOpTag(head(args)), sym("imm-type")) ? tail(args) : args);
+  const a0 = nth(0n, rem);
+  const a1 = nth(1n, rem);
+  const d = head(xaAirInstDsts(ins));
+  const hiP = al_equal(op, "v.packh");
+  const vecP = (al_truthy(hiP) ? hiP : xaAirVVecTypeP(xaBeWasmVopTy(a0, fx)));
+  if (al_truthy(vecP)) {
+    const r0 = xaBeWasmOp(a0, 123n, null, fx, mc, acc);
+    const r1 = xaBeWasmOp(a1, 123n, null, fx, tail(r0), head(r0));
+    const lanes = (
+      al_truthy(hiP)
+        ? [8n, 9n, 10n, 11n, 12n, 13n, 14n, 15n, 24n, 25n, 26n, 27n, 28n, 29n, 30n, 31n]
+        : [0n, 1n, 2n, 3n, 4n, 5n, 6n, 7n, 16n, 17n, 18n, 19n, 20n, 21n, 22n, 23n]
+    );
+    const s1 = xaObjWasmSimdBytes(13n, lanes, head(r1));
+    return cons(xaBeWasmSet(xaAirVDstName(d), 123n, fx, s1), tail(r1));
+  } else {
+    const r0 = xaBeWasmOp(a0, 124n, null, fx, mc, acc);
+    const s0 = xaObjWasmSimd(20n, head(r0));
+    const r1 = xaBeWasmOp(a1, 124n, null, fx, tail(r0), s0);
+    const s1 = xaObjWasmSimdLane(34n, 1n, head(r1));
+    return cons(xaBeWasmSet(xaAirVDstName(d), 123n, fx, s1), tail(r1));
+  }
+}
+
 function xaBeWasmEmitVbcast(ins, fx, mc, acc) {
   const args = xaAirInstArgs(ins);
   const hasTy = al_eq(xaAirVOpTag(head(args)), sym("imm-type"));
@@ -2936,16 +2964,22 @@ function xaBeWasmSimdOpP(op) {
                           (
                             al_equal(op, "v.broadcast") ||
                             (
-                              al_equal(op, "v.extract") ||
+                              al_equal(op, "v.pack") ||
                               (
-                                al_equal(op, "v.movemask") ||
+                                al_equal(op, "v.packh") ||
                                 (
-                                  al_equal(op, "v.widen") ||
+                                  al_equal(op, "v.extract") ||
                                   (
-                                    al_equal(op, "v.reduce") ||
+                                    al_equal(op, "v.movemask") ||
                                     (
-                                      al_equal(op, "v.div") ||
-                                      (al_equal(op, "v.sqrt") || (al_equal(op, "v.f16.widen") || al_equal(op, "v.f16.narrow")))
+                                      al_equal(op, "v.widen") ||
+                                      (
+                                        al_equal(op, "v.reduce") ||
+                                        (
+                                          al_equal(op, "v.div") ||
+                                          (al_equal(op, "v.sqrt") || (al_equal(op, "v.f16.widen") || al_equal(op, "v.f16.narrow")))
+                                        )
+                                      )
                                     )
                                   )
                                 )

@@ -712,7 +712,7 @@ pub fn xa_be_x64_leaf_reads_reg_p(ins: Val, r: Val) -> Val {
         195
     ]))) {
         None
-    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![1, 2, 14, 38, 56, 77, 79, 92, 95, 114, 135, 143, 245]))) {
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![1, 2, 14, 38, 56, 77, 79, 92, 95, 114, 135, 143, 245, 261]))) {
         (nth(2, ins) == r)
     } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![3, 39, 136, 144]))) {
         ((nth(1, ins) == r) || (nth(3, ins) == r))
@@ -2352,6 +2352,15 @@ pub fn xa_be_x64_wide_inst_bad_p(ins: Val, valtbl: Val, vmap: Val, loc_map: Val)
         None
     } else if (!(al_truthy(&(xa_be_x64_v_wide_inst_p(opstr, args, d0_ty, valtbl))))) {
         None
+    } else if ((opstr == "v.extract") &&
+        pairp(d0_ty) &&
+        al_eq(head(d0_ty), sym("vec")) &&
+        (xa_be_x64_v_bytes(d0_ty) == 16)) {
+        let k = (if (pairp(rem) && pairp(tail(rem))) { xa_air_v_op_arg1(nth(1, rem)) } else { -1 });
+        (
+            (!pairp(rem)) ||
+            ((xa_be_x64_ra_op_xmm(head(rem), vmap, loc_map) < 0) || (!((k == 0) || (k == 1))))
+        )
     } else if (pairp(ds) &&
         (xa_be_x64_ra_op_xmm(vec![sym("var"), xa_air_v_dst_name(head(ds))], vmap, loc_map) == -1)) {
         true
@@ -2398,6 +2407,16 @@ pub fn xa_be_x64_wide_inst_bad_p(ins: Val, valtbl: Val, vmap: Val, loc_map: Val)
             )
         )
     } else if (opstr == "v.sqrt") {
+        ((!pairp(rem)) || (xa_be_x64_ra_op_xmm(head(rem), vmap, loc_map) < 0))
+    } else if (opstr == "v.pack") {
+        (
+            (!pairp(tail(rem))) ||
+            (
+                (xa_be_x64_ra_op_xmm(nth(0, rem), vmap, loc_map) < 0) ||
+                (xa_be_x64_ra_op_xmm(nth(1, rem), vmap, loc_map) < 0)
+            )
+        )
+    } else if (opstr == "v.extract") {
         ((!pairp(rem)) || (xa_be_x64_ra_op_xmm(head(rem), vmap, loc_map) < 0))
     } else if (opstr == "v.broadcast") {
         xa_be_x64_wide_bcast_bad_p(rem, d0_ty, vmap, loc_map)

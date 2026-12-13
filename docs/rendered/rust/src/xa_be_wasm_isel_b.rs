@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 223 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 224 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2640,6 +2640,34 @@ pub fn xa_be_wasm_vconst_rep(v: Val, eb: Val, n: Val, acc: Val) -> Val {
 
 /// Lower v.broadcast: an integer immediate on integer lanes becomes v128.const (the low lane bits of the value), any
 /// other source a splat (i64 sources wrapped to i32 for i8/i16/i32 lanes, which keeps the low lane bits exactly).
+pub fn xa_be_wasm_emit_vpack(ins: Val, fx: Val, mc: Val, acc: Val) -> Val {
+    let op = xa_air_inst_op(ins).to_string();
+    let args = xa_air_inst_args(ins);
+    let rem = (if al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")) { tail(args) } else { args });
+    let a0 = nth(0, rem);
+    let a1 = nth(1, rem);
+    let d = head(xa_air_inst_dsts(ins));
+    let hi_p = (op == "v.packh");
+    let vec_p = (if al_truthy(&(hi_p)) { hi_p } else { xa_air_v_vec_type_p(xa_be_wasm_vop_ty(a0, fx)) });
+    if al_truthy(&(vec_p)) {
+        let r0 = xa_be_wasm_op(a0, 123, None, fx, mc, acc);
+        let r1 = xa_be_wasm_op(a1, 123, None, fx, tail(r0), head(r0));
+        let lanes = if al_truthy(&(hi_p)) {
+            vec![8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31]
+        } else {
+            vec![0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23]
+        };
+        let s1 = xa_obj_wasm_simd_bytes(13, lanes, head(r1));
+        cons(xa_be_wasm_set(xa_air_v_dst_name(d), 123, fx, s1), tail(r1))
+    } else {
+        let r0 = xa_be_wasm_op(a0, 124, None, fx, mc, acc);
+        let s0 = xa_obj_wasm_simd(20, head(r0));
+        let r1 = xa_be_wasm_op(a1, 124, None, fx, tail(r0), s0);
+        let s1 = xa_obj_wasm_simd_lane(34, 1, head(r1));
+        cons(xa_be_wasm_set(xa_air_v_dst_name(d), 123, fx, s1), tail(r1))
+    }
+}
+
 pub fn xa_be_wasm_emit_vbcast(ins: Val, fx: Val, mc: Val, acc: Val) -> Val {
     let args = xa_air_inst_args(ins);
     let has_ty = al_eq(xa_air_v_op_tag(head(args)), sym("imm-type"));
@@ -2924,14 +2952,20 @@ pub fn xa_be_wasm_simd_op_p(op: Val) -> Val {
                                                     (
                                                         (op == "v.broadcast") ||
                                                         (
-                                                            (op == "v.extract") ||
+                                                            (op == "v.pack") ||
                                                             (
-                                                                (op == "v.movemask") ||
+                                                                (op == "v.packh") ||
                                                                 (
-                                                                    (op == "v.widen") ||
+                                                                    (op == "v.extract") ||
                                                                     (
-                                                                        (op == "v.reduce") ||
-                                                                        ((op == "v.div") || ((op == "v.sqrt") || ((op == "v.f16.widen") || (op == "v.f16.narrow"))))
+                                                                        (op == "v.movemask") ||
+                                                                        (
+                                                                            (op == "v.widen") ||
+                                                                            (
+                                                                                (op == "v.reduce") ||
+                                                                                ((op == "v.div") || ((op == "v.sqrt") || ((op == "v.f16.widen") || (op == "v.f16.narrow"))))
+                                                                            )
+                                                                        )
                                                                     )
                                                                 )
                                                             )

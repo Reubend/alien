@@ -3558,6 +3558,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(opstr, "v.and") ||
     al_equal(opstr, "v.xor") ||
     al_equal(opstr, "v.broadcast") ||
+    al_equal(opstr, "v.pack") ||
+    al_equal(opstr, "v.packh") ||
     al_equal(opstr, "v.widen") ||
     al_equal(opstr, "v.div") ||
     al_equal(opstr, "v.sqrt"));
@@ -3662,6 +3664,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       }
     }();
     return xa_air_v_check_all_args_type(args, d0ty, valtbl, fn_name, blk_name, src, opstr, e1);
+  } else if (al_equal(opstr, "v.pack") || al_equal(opstr, "v.packh")) {
+    return xa_air_v_check_pack(opstr, ndsts, d0ty, args, valtbl, fn_name, blk_name, src, errs);
   } else if (al_equal(opstr, "v.broadcast")) {
     const auto has_ty = (al_is_pair(args) && al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-type")));
     const auto src_op = [&]() -> AlVal {

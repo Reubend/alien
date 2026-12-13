@@ -1996,6 +1996,41 @@ func xaBeX64LowerInstOpV(_ ins: Any?, _ ipos: Any?, _ airFn: Any?, _ ctx: Any?, 
     let fast = xaBeX64EmitVFast(opstr, args, d0Xloc, d0Ty, valtbl, locMap, vmap, fr, st)
     if fast != nil {
         return fast
+    } else if (opstr == "v.pack" && xaBeX64WideTyP(d0Ty) != nil) {
+        let rem = ((pairp(args) && xaAirVOpTag(args.0) == "imm-type") ? args.1 : args)
+        let dx = xaBeX64OpXmmId(d0Xloc)
+        let ax = (pairp(rem) ? xaBeX64VOpXid(nth(0, rem), locMap, vmap, fr) : -1)
+        let bx = ((pairp(rem) && pairp(rem.1)) ? xaBeX64VOpXid(nth(1, rem), locMap, vmap, fr) : -1)
+        if (dx >= 0 && ax >= 0 && bx >= 0) {
+            return xaBeX64Emit([257, dx, ax, bx, 1], st)
+        } else {
+            fatalError("x64 SIMD: 256-bit v.pack requires register-resident vectors: dst " + formatSexp(d0Xloc))
+        }
+    } else if (opstr == "v.extract" &&
+        (xaBeX64VWideInstP(opstr, args, d0Ty, valtbl)) != nil &&
+        pairp(d0Ty) &&
+        d0Ty.0 == "vec" &&
+        xaBeX64VBytes(d0Ty) == 16 &&
+        ({
+            let rem = ((pairp(args) && xaAirVOpTag(args.0) == "imm-type") ? args.1 : args)
+            let sx = (pairp(rem) ? xaBeX64VOpXid(nth(0, rem), locMap, vmap, fr) : -1)
+            let k = ((pairp(rem) && pairp(rem.1)) ? xaAirVOpArg1(nth(1, rem)) : -1)
+            return (sx >= 0 && (k == 0 || k == 1))
+        }())) {
+        let rem = ((pairp(args) && xaAirVOpTag(args.0) == "imm-type") ? args.1 : args)
+        let sx = xaBeX64VOpXid(nth(0, rem), locMap, vmap, fr)
+        let k = xaAirVOpArg1(nth(1, rem))
+        if k == 0 {
+            return xaBeX64StoreXmm(d0Xloc, sx, fr, st)
+        } else {
+            let tx = xaBeX64PickXmmTemp(fr, [sx])
+            let tmp0 = xaBeX64FrTmp0(fr)
+            let __th_1 = st
+            let __th_2 = xaBeX64EmitXmmTmpSave(fr, 5, tmp0, tx, __th_1)
+            let __th_3 = xaBeX64Emit([112, tx, sx, 1], __th_2)
+            let __th_4 = xaBeX64StoreXmm(d0Xloc, tx, fr, __th_3)
+            return xaBeX64EmitXmmTmpRest(fr, tx, 5, tmp0, __th_4)
+        }
     } else if (xaBeX64VWideInstP(opstr, args, d0Ty, valtbl)) != nil {
         fatalError("x64 SIMD: 256-bit " + opstr + " has no lowering for these operands (it needs register-resident vectors and a supported op and lane type): dst " + formatSexp(d0Xloc) + " args " + formatSexp(args))
     } else if opstr == "v.load" {
@@ -2028,6 +2063,22 @@ func xaBeX64LowerInstOpV(_ ins: Any?, _ ipos: Any?, _ airFn: Any?, _ ctx: Any?, 
         let hasTy = (pairp(args) && xaAirVOpTag(args.0) == "imm-type")
         let srcOp = (hasTy != nil ? nth(1, args) : args.0)
         return xaBeX64EmitVMovemask(d0Xloc, srcOp, valtbl, locMap, vmap, fr, dataMap, st)
+    } else if (opstr == "v.pack" || opstr == "v.packh") {
+        let rem = ((pairp(args) && xaAirVOpTag(args.0) == "imm-type") ? args.1 : args)
+        return xaBeX64EmitXmmBinopEx(
+            (opstr == "v.packh" ? 102 : 101),
+            d0Xloc,
+            nth(0, rem),
+            nth(1, rem),
+            locMap,
+            vmap,
+            fr,
+            dataMap,
+            st,
+            "f64",
+            nil,
+            true
+        )
     } else if opstr == "v.broadcast" {
         let hasTy = (pairp(args) && xaAirVOpTag(args.0) == "imm-type")
         let srcOp = (hasTy != nil ? nth(1, args) : args.0)
@@ -2064,18 +2115,36 @@ func xaBeX64LowerInstOpV(_ ins: Any?, _ ipos: Any?, _ airFn: Any?, _ ctx: Any?, 
     } else if opstr == "v.extract" {
         let hasTy = (pairp(args) && xaAirVOpTag(args.0) == "imm-type")
         let rem = (hasTy != nil ? args.1 : args)
-        return xaBeX64EmitVExtractMem(
-            nth(0, rem),
-            xaAirVOpArg1(nth(1, rem)),
-            d0Xloc,
-            d0Ty,
-            valtbl,
-            locMap,
-            vmap,
-            fr,
-            dataMap,
-            st
-        )
+        let srcOp = nth(0, rem)
+        let k = xaAirVOpArg1(nth(1, rem))
+        let sXloc = (xaAirVOpTag(srcOp) == "var" ? xaBeX64VregLoc(xaAirVOpArg1(srcOp), locMap, vmap, fr) : nil)
+        let sx = (sXloc == nil ? -1 : xaBeX64OpXmmId(sXloc))
+        let dx = xaBeX64OpXmmId(d0Xloc)
+        let f64P = (String(d0Ty) == "f64" && (k == 0 || k == 1))
+        if (f64P != nil && k == 0 && sx >= 0) {
+            return xaBeX64StoreXmm(d0Xloc, sx, fr, st)
+        } else if (f64P != nil &&
+            pairp(sXloc) &&
+            (sXloc.0 == "mem" || sXloc.0 == "mem-simd") &&
+            numberp(sXloc.1) &&
+            dx >= 0) {
+            return xaBeX64Emit([95, dx, 5, sXloc.1 + (k * 8)], st)
+        } else if (f64P != nil &&
+            pairp(sXloc) &&
+            (sXloc.0 == "mem" || sXloc.0 == "mem-simd") &&
+            numberp(sXloc.1) &&
+            (xaBeX64XmmFreeP(fr, 15)) != nil) {
+            let __th_1 = st
+            let __th_2 = xaBeX64Emit([95, 15, 5, sXloc.1 + (k * 8)], __th_1)
+            return xaBeX64StoreXmm(d0Xloc, 15, fr, __th_2)
+        } else if (f64P != nil && k == 1 && sx >= 0 && dx < 0 && (xaBeX64XmmFreeP(fr, 15)) != nil) {
+            let __th_1 = st
+            let __th_2 = xaBeX64Emit([152, 15, sx], __th_1)
+            let __th_3 = xaBeX64Emit([102, 15, 15], __th_2)
+            return xaBeX64StoreXmm(d0Xloc, 15, fr, __th_3)
+        } else {
+            return xaBeX64EmitVExtractMem(srcOp, k, d0Xloc, d0Ty, valtbl, locMap, vmap, fr, dataMap, st)
+        }
     } else {
         fatalError("Unsupported AIR-L instruction in xa_be_x64: " + opstr)
     }

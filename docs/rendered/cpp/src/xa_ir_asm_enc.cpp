@@ -706,6 +706,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       }
       case int64_t{2}:
       case int64_t{14}:
+      case int64_t{261}:
       {
         return al_fx_add(int64_t{2}, xa_mem_tail_len(al_nth(int64_t{2}, ins), al_nth(int64_t{3}, ins)));
       }
@@ -2434,6 +2435,17 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           acc
         );
       }
+      case int64_t{261}:
+      {
+        return xa_enc_memop_raw(
+          int64_t{1},
+          int64_t{99},
+          al_nth(int64_t{1}, ins),
+          al_nth(int64_t{2}, ins),
+          al_nth(int64_t{3}, ins),
+          acc
+        );
+      }
       case int64_t{136}:
       {
         return xa_enc_memop32_raw(
@@ -3312,7 +3324,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return xa_enc_inst_raw_low(ins, vaddr, lbls, acc);
   } else if (op < int64_t{130}) {
     return xa_enc_inst_raw_mid(ins, vaddr, lbls, acc);
-  } else if (op >= int64_t{249}) {
+  } else if ((op >= int64_t{249}) && (op <= int64_t{260})) {
     return xa_enc_avx2_int_raw(op, ins, acc);
   } else {
     return xa_enc_inst_raw_high(ins, vaddr, lbls, acc);
@@ -8333,6 +8345,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       case int64_t{163}:
       case int64_t{183}:
       case int64_t{260}:
+      case int64_t{261}:
       {
         const auto d = al_nth(int64_t{1}, ins);
         return (!(al_equal(d, int64_t{4}) || al_equal(d, int64_t{5})));

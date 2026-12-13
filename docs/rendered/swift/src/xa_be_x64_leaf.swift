@@ -693,7 +693,7 @@ func xaBeX64LeafReadsRegP(_ ins: Any?, _ r: Any?) -> Any? {
         ]
     )) != nil {
         return nil
-    } else if (xaBeX64LeafInP(op, [1, 2, 14, 38, 56, 77, 79, 92, 95, 114, 135, 143, 245])) != nil {
+    } else if (xaBeX64LeafInP(op, [1, 2, 14, 38, 56, 77, 79, 92, 95, 114, 135, 143, 245, 261])) != nil {
         return nth(2, ins) == r
     } else if (xaBeX64LeafInP(op, [3, 39, 136, 144])) != nil {
         return (nth(1, ins) == r || nth(3, ins) == r)
@@ -2271,6 +2271,9 @@ func xaBeX64WideInstBadP(_ ins: Any?, _ valtbl: Any?, _ vmap: Any?, _ locMap: An
         return nil
     } else if !((xaBeX64VWideInstP(opstr, args, d0Ty, valtbl)) != nil) {
         return nil
+    } else if (opstr == "v.extract" && pairp(d0Ty) && d0Ty.0 == "vec" && xaBeX64VBytes(d0Ty) == 16) {
+        let k = ((pairp(rem) && pairp(rem.1)) ? xaAirVOpArg1(nth(1, rem)) : -1)
+        return (!pairp(rem) || xaBeX64RaOpXmm(rem.0, vmap, locMap) < 0 || !(k == 0 || k == 1))
     } else if (pairp(ds) && xaBeX64RaOpXmm(["var", xaAirVDstName(ds.0)], vmap, locMap) == -1) {
         return true
     } else if opstr == "v.load" {
@@ -2296,6 +2299,12 @@ func xaBeX64WideInstBadP(_ ins: Any?, _ valtbl: Any?, _ vmap: Any?, _ locMap: An
             xaBeX64RaOpXmm(nth(2, args), vmap, locMap) < 0 ||
             !(nth(0, xaBeX64VecInfo(d0Ty)) == "f64" || nth(0, xaBeX64VecInfo(d0Ty)) == "f32"))
     } else if opstr == "v.sqrt" {
+        return (!pairp(rem) || xaBeX64RaOpXmm(rem.0, vmap, locMap) < 0)
+    } else if opstr == "v.pack" {
+        return (!pairp(rem.1) ||
+            xaBeX64RaOpXmm(nth(0, rem), vmap, locMap) < 0 ||
+            xaBeX64RaOpXmm(nth(1, rem), vmap, locMap) < 0)
+    } else if opstr == "v.extract" {
         return (!pairp(rem) || xaBeX64RaOpXmm(rem.0, vmap, locMap) < 0)
     } else if opstr == "v.broadcast" {
         return xaBeX64WideBcastBadP(rem, d0Ty, vmap, locMap)

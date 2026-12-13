@@ -2752,6 +2752,10 @@ template <typename A = AlVal, typename B = AlVal>
     return sexp("l", "op", int64_t{2}, int64_t{2}, int64_t{0}, int64_t{0});
   } else if (al_equal(op, "v.broadcast")) {
     return sexp("l", "op", int64_t{1}, int64_t{2}, int64_t{0}, int64_t{0});
+  } else if (al_equal(op, "v.pack")) {
+    return sexp("l", "op", int64_t{3}, int64_t{3}, int64_t{0}, int64_t{0});
+  } else if (al_equal(op, "v.packh")) {
+    return sexp("l", "op", int64_t{3}, int64_t{3}, int64_t{0}, int64_t{0});
   } else if (al_equal(op, "v.cmpeq")) {
     return sexp("l", "op", int64_t{2}, int64_t{2}, int64_t{0}, int64_t{0});
   } else if (al_equal(op, "v.cmpgt")) {

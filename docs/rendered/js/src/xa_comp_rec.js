@@ -5470,7 +5470,13 @@ function xaAirR2vRoPureP(op) {
                             al_equal(op, "v.add") ||
                             (
                               al_equal(op, "v.sub") ||
-                              (al_equal(op, "v.mul") || (al_equal(op, "v.broadcast") || al_equal(op, "v.extract")))
+                              (
+                                al_equal(op, "v.mul") ||
+                                (
+                                  al_equal(op, "v.broadcast") ||
+                                  (al_equal(op, "v.pack") || (al_equal(op, "v.packh") || al_equal(op, "v.extract")))
+                                )
+                              )
                             )
                           )
                         )

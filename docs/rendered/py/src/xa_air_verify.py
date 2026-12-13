@@ -2834,7 +2834,13 @@ def xa_air_v_typing_vec_a_op_p(opstr) -> bool:
                                                         al_equal(opstr, "v.xor") or
                                                         (
                                                             al_equal(opstr, "v.broadcast") or
-                                                            (al_equal(opstr, "v.widen") or (al_equal(opstr, "v.div") or al_equal(opstr, "v.sqrt")))
+                                                            (
+                                                                al_equal(opstr, "v.pack") or
+                                                                (
+                                                                    al_equal(opstr, "v.packh") or
+                                                                    (al_equal(opstr, "v.widen") or (al_equal(opstr, "v.div") or al_equal(opstr, "v.sqrt")))
+                                                                )
+                                                            )
                                                         )
                                                     )
                                                 )
@@ -2954,6 +2960,8 @@ def xa_air_v_check_inst_typing_vec_a(inst, valtbl, blocks, data_map, fn_map, pri
             )
         )
         return xa_air_v_check_all_args_type(args, d0ty, valtbl, fn_name, blk_name, src, opstr, e1)
+    elif (al_equal(opstr, "v.pack") or al_equal(opstr, "v.packh")):
+        return xa_air_v_check_pack(opstr, ndsts, d0ty, args, valtbl, fn_name, blk_name, src, errs)
     elif al_equal(opstr, "v.broadcast"):
         has_ty = (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")))
         src_op = ((nth(1, args) if pairp(tail(args)) else None) if al_truthy(has_ty) else head(args))

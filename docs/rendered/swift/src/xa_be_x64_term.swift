@@ -3559,8 +3559,8 @@ func xaBeX64ChkOneInst(_ ins: Any?, _ idx: Any?, _ errs: Any?) -> Any? {
         let op = ins.0
         if !numberp(op) {
             return ("non-integer opcode at #" + String(idx), errs)
-        } else if (op < 0 || op > 260 || op == 146 || op == 147 || op == 149 || op == 182) {
-            return ("opcode out of range 0..260 at #" + String(idx), errs)
+        } else if (op < 0 || op > 261 || op == 146 || op == 147 || op == 149 || op == 182) {
+            return ("opcode out of range 0..261 at #" + String(idx), errs)
         } else if op == 191 {
             if (ins.1 == nil ||
                 (ins.1.1 == nil &&
@@ -3758,6 +3758,20 @@ func xaBeX64ChkOneInstExt(_ ins: Any?, _ op: Any?, _ idx: Any?, _ errs: Any?) ->
         } else {
             return ("invalid xxi imm8 operand at #" + String(idx), errs)
         }
+    case 261:
+        if (xaProperListP(ins) != nil &&
+            xaListLen(ins) == 4 &&
+            !(f64p(nth(1, ins))) &&
+            (xaBeX64ChkRegP(nth(1, ins))) != nil &&
+            !(f64p(nth(2, ins))) &&
+            (xaBeX64ChkRegP(nth(2, ins))) != nil &&
+            numberp(nth(3, ins)) &&
+            !(f64p(nth(3, ins))) &&
+            (xaBeX64I32Fits(nth(3, ins))) != nil) {
+            return errs
+        } else {
+            return ("invalid movsxd-rm32 operand at #" + String(idx), errs)
+        }
     case 2, 14, 38, 81, 95, 97, 114, 135, 143, 245, 106, 111, 121, 126, 127, 134, 171:
         if ((xaBeX64ChkRegP(nth(1, ins))) != nil &&
             (xaBeX64ChkRegP(nth(2, ins))) != nil &&
@@ -3937,7 +3951,7 @@ func xaBeX64ChkNegRbpP(_ ins: Any?) -> Any? {
         return nil
     } else {
         switch ins.0 {
-        case 2, 14, 38, 81, 95, 97, 106, 111, 114, 121, 126, 127, 134, 135, 143, 245, 171:
+        case 2, 14, 38, 81, 95, 97, 106, 111, 114, 121, 126, 127, 134, 135, 143, 245, 261, 171:
             return (nth(2, ins) == 5 && numberp(nth(3, ins)) && nth(3, ins) < 0)
         case 3, 39, 72, 73, 74, 96, 98, 107, 115, 122, 128, 136, 142, 144, 151:
             return (nth(1, ins) == 5 && numberp(nth(2, ins)) && nth(2, ins) < 0)
@@ -4124,7 +4138,7 @@ private func xaBeX64UpDeadRbpStP(_ off: Any?, _ xs: Any?, _ fuel: Int64) -> Any?
             } else {
                 return xaBeX64UpDeadRbpStP(off, xs.1, fuel - 1)
             }
-        } else if (op == 2 || op == 38 || op == 135 || op == 143 || op == 245) {
+        } else if (op == 2 || op == 38 || op == 135 || op == 143 || op == 245 || op == 261) {
             let rd = nth(1, x)
             let b = nth(2, x)
             let d = nth(3, x)
@@ -4189,7 +4203,7 @@ private func xaBeX64UpSafeDef(_ ins: Any?, _ op: Any?) -> Any? {
     switch op {
     case 5, 6, 10, 13, 22, 28, 50, 51, 191, 150:
         return -1
-    case 1, 2, 4, 11, 12, 15, 16, 23, 24, 25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 38, 56, 61, 62, 69, 70, 77, 78, 135, 137, 138, 139, 141, 143, 163, 183, 189, 207, 245:
+    case 1, 2, 4, 11, 12, 15, 16, 23, 24, 25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 38, 56, 61, 62, 69, 70, 77, 78, 135, 137, 138, 139, 141, 143, 163, 183, 189, 207, 245, 261:
         let d = nth(1, ins)
         if d == 5 {
             return -2
@@ -4467,7 +4481,7 @@ private func xaBeX64OvfDeadP(_ r: Any?, _ xs: Any?, _ ltM: Any?, _ callArityM: A
             return xaBeX64OvfDeadP(r, ltM[nth(1, ins)], ltM, callArityM, retMask, fuel - 1)
         } else if (((op == 4 || op == 15 || op == 16 || op == 70) && nth(1, ins) == r) ||
             ((op == 27 || op == 163) && nth(1, ins) == r && nth(2, ins) == r) ||
-            ((op == 1 || op == 2 || op == 14 || op == 38 || op == 135 || op == 143 || op == 245) &&
+            ((op == 1 || op == 2 || op == 14 || op == 38 || op == 135 || op == 143 || op == 245 || op == 261) &&
                 nth(1, ins) == r &&
                 !(nth(2, ins) == r))) {
             return true

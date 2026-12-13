@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 104 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 105 fns, 0 structs | 2 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1448,6 +1448,34 @@ def xa_be_a64_emit_v_store(vty, rem, loc_map, vmap, fr, data_map, st):
 
 # Lower `v.broadcast`: MOVI for a zero literal, DUP from the scalar's V register (float lanes) or GPR (integer
 # lanes, truncated to the lane width), staging other sources in v31 (f32 literals narrowed) or x16.
+# Lower `v.pack` / `v.packh`: pack low (`hi-p=nil`) or high (`hi-p=t`) `f64` lanes into `(vec f64 2)` via NEON `zip1.2d`.
+# Stages spilled scalar `f64` operands with 8-byte `ldr d` (never 16-byte over-reading an 8-byte scalar slot!).
+def xa_be_a64_emit_v_pack(d0_xloc, a_op, b_op, hi_p, valtbl, loc_map, vmap, fr, data_map, st):
+    rd = xa_be_a64_v_dst_reg(d0_xloc, 30)
+    ax = xa_be_a64_op_fpr_reg(a_op, loc_map, vmap, fr)
+    bx = xa_be_a64_op_fpr_reg(b_op, loc_map, vmap, fr)
+    vec_p = (hi_p if al_truthy(hi_p) else xa_air_v_vec_type_p(xa_air_v_op_type(a_op, valtbl)))
+    ra = (ax if (ax >= 0) else 30)
+    rb = (bx if (bx >= 0) else 31)
+    s0 = (st if (ax >= 0) else (tail(xa_be_a64_v_src(a_op, 30, loc_map, vmap, fr, data_map, st)) if al_truthy(vec_p) else xa_be_a64_load_op_fpr_typed(a_op, "f64", 30, loc_map, vmap, fr, data_map, st)))
+    s1 = (s0 if (bx >= 0) else (tail(xa_be_a64_v_src(b_op, 31, loc_map, vmap, fr, data_map, s0)) if al_truthy(vec_p) else xa_be_a64_load_op_fpr_typed(b_op, "f64", 31, loc_map, vmap, fr, data_map, s0)))
+    s2 = (
+        (
+            lambda __th_1:
+                (
+                    lambda __th_2:
+                        (
+                            lambda __th_3:
+                                xa_be_a64_emit([sym("v-zip1-d"), rd, 30, 31], __th_3)
+                        )(xa_be_a64_emit([sym("v-dup-d"), 31, rb, 1], __th_2))
+                )(xa_be_a64_emit([sym("v-dup-d"), 30, ra, 1], __th_1))
+        )(s1)
+        if al_truthy(hi_p)
+        else xa_be_a64_emit([sym("v-zip1-d"), rd, ra, rb], s1)
+    )
+    return xa_be_a64_v_put(d0_xloc, rd, fr, s2)
+
+# Lower `v.broadcast`: splat a scalar (zero, float, or integer) across every lane of `d0-ty`.
 def xa_be_a64_emit_v_broadcast(d0_xloc, d0_ty, src_op, loc_map, vmap, fr, data_map, st):
     ety = nth(0, xa_be_a64_vec_info(d0_ty))
     arr = xa_be_a64_v_arr_of(d0_ty)
@@ -2916,6 +2944,9 @@ def xa_be_a64_lower_inst_portable(ins, ipos, air_fn, ctx, st, opstr, c0):
             has_ty = (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")))
             src_op = (nth(1, args) if al_truthy(has_ty) else head(args))
             return xa_be_a64_emit_v_movemask(d0_xloc, src_op, valtbl, loc_map, vmap, fr, data_map, st)
+        elif (al_equal(opstr, "v.pack") or al_equal(opstr, "v.packh")):
+            rem = (tail(args) if (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-type"))) else args)
+            return xa_be_a64_emit_v_pack(d0_xloc, nth(0, rem), nth(1, rem), al_equal(opstr, "v.packh"), valtbl, loc_map, vmap, fr, data_map, st)
         elif al_equal(opstr, "v.broadcast"):
             has_ty = (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")))
             src_op = (nth(1, args) if al_truthy(has_ty) else head(args))

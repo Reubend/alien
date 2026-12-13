@@ -1147,12 +1147,12 @@ export function xavAmirCheckInstBounds<V>(ins: unknown, fnName: string, idx: big
     const alen = xavListLen(ins);
     if (((!numberp(op)) ||
       (op < 0n) ||
-      (op > 260n) ||
+      (op > 261n) ||
       (op === 146n) ||
       (op === 147n) ||
       (op === 149n) ||
       (op === 182n))) {
-      return (fnName + "@" + al_str(idx) + ": MIR opcode out of range 0..260: " + al_str(op));
+      return (fnName + "@" + al_str(idx) + ": MIR opcode out of range 0..261: " + al_str(op));
     } else {
       switch (op) {
         case 0n:
@@ -1354,6 +1354,7 @@ export function xavAmirCheckInstBounds<V>(ins: unknown, fnName: string, idx: big
         }
         case 143n:
         case 245n:
+        case 261n:
         {
           if (((alen === 4n) &&
             al_truthy(xavRegOkP(xavI1(ins))) &&
@@ -1361,7 +1362,7 @@ export function xavAmirCheckInstBounds<V>(ins: unknown, fnName: string, idx: big
             al_truthy(xavI32OkP(xavI3(ins))))) {
             return null;
           } else {
-            return (fnName + "@" + al_str(idx) + ": invalid movzx-rm16 operand in op " + al_str(op));
+            return (fnName + "@" + al_str(idx) + ": invalid movsx/movzx-rm operand in op " + al_str(op));
           }
         }
         case 144n:
@@ -2286,6 +2287,7 @@ export function xavAmirRwMasks(ins: unknown): unknown {
     }
     case 143n:
     case 245n:
+    case 261n:
     {
       return [xavBitm(xavI2(ins)), xavBitm(xavI1(ins)), 0n, 0n];
     }
@@ -3216,7 +3218,7 @@ function xavAmirNhrScanInsts(insts: readonly unknown[], idx: bigint, blkStart: b
     );
     if (((!numberp(op)) ||
       (op < 0n) ||
-      (op > 260n) ||
+      (op > 261n) ||
       (op === 146n) ||
       (op === 147n) ||
       (op === 149n) ||
@@ -5827,6 +5829,13 @@ function xavAmirLlblStep(ins: readonly unknown[], prevIns: unknown, fpm: XaiFpMa
     } else {
       return (m0 & ((b ^ 65535n) & 65535n));
     }
+  })() : ((op === 261n) ? (() => {
+    const b = xavBit(nth(1n, ins));
+    if ((al_truthy(xavAmirLlblRegP(fpm, nth(2n, ins))) || (!(xavFpmTcProv(fpm, nth(2n, ins)) === null)))) {
+      return (m0 | b);
+    } else {
+      return (m0 & ((b ^ 65535n) & 65535n));
+    }
   })() : (((op === 40n) ||
     (op === 42n) ||
     (op === 44n) ||
@@ -5873,7 +5882,7 @@ function xavAmirLlblStep(ins: readonly unknown[], prevIns: unknown, fpm: XaiFpMa
     } else {
       return m0;
     }
-  })() : ((!((rmask & m0) === 0n)) ? (m0 | wmask) : (m0 & ((wmask ^ 65535n) & 65535n)))))))))))))));
+  })() : ((!((rmask & m0) === 0n)) ? (m0 | wmask) : (m0 & ((wmask ^ 65535n) & 65535n))))))))))))))));
   const e0 = al_map_get_or(fpm, 37n, 0n);
   const [e1, pm] = xavAmirElblStep(ins, prevIns, e0, rmask, wmask, l2b, codeLbls);
   const m2 = (m1 | pm);
@@ -5970,7 +5979,10 @@ function xavAmirAddrReadOpP(op: bigint): boolean {
                               al_bool((op === 135n)) ||
                               (
                                 al_bool((op === 143n)) ||
-                                (al_bool((op === 245n)) || (al_bool((op === 246n)) || al_bool((op === 247n))))
+                                (
+                                  al_bool((op === 245n)) ||
+                                  (al_bool((op === 246n)) || (al_bool((op === 247n)) || al_bool((op === 261n))))
+                                )
                               )
                             )
                           )

@@ -1848,6 +1848,8 @@ func xaBeX64InstMayUseTmpP(_ ins: Any?) -> Any? {
         op == "v.cmpgt" ||
         op == "v.movemask" ||
         op == "v.broadcast" ||
+        op == "v.pack" ||
+        op == "v.packh" ||
         op == "v.reduce" ||
         op == "l.eq" ||
         op == "l.ne" ||
@@ -3425,7 +3427,11 @@ func xaBeX64MirVTieIdx(_ opstr: Any?, _ rawArgs: Any?, _ dsts: Any?) -> Any? {
         } else {
             return nil
         }
-    } else if (opstr == "v.extract" || opstr == "v.widen" || opstr == "v.sqrt") {
+    } else if (opstr == "v.extract" ||
+        opstr == "v.widen" ||
+        opstr == "v.sqrt" ||
+        opstr == "v.pack" ||
+        opstr == "v.packh") {
         let src = ((pairp(rawArgs) && xaAirVOpTag(rawArgs.0) == "imm-type") ? rawArgs.1 : rawArgs)
         if (pairp(src) && xaAirVOpTag(src.0) == "var") {
             return 0
@@ -4762,7 +4768,7 @@ private func xaBeX64PeepDeadRrP(_ d: Any?, _ xs: Any?, _ refM: Any?, _ fuel: Int
             } else {
                 return xaBeX64PeepDeadRrP(d, xs.1, refM, fuel - 1)
             }
-        } else if (op == 1 || op == 2 || op == 14 || op == 38 || op == 135 || op == 143 || op == 245) {
+        } else if (op == 1 || op == 2 || op == 14 || op == 38 || op == 135 || op == 143 || op == 245 || op == 261) {
             if (cadr(ins) == d && !(nth(2, ins) == d)) {
                 return true
             } else if nth(2, ins) == d {

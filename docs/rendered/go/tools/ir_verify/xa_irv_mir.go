@@ -943,12 +943,12 @@ func xavAmirCheckInstBounds[V any](ins any, fnName string, idx int64, localLbls 
 		alen := xavListLen(ins)
 		if ((!numberp(op)) ||
 			(op < 0) ||
-			(op > 260) ||
+			(op > 261) ||
 			(op == 146) ||
 			(op == 147) ||
 			(op == 149) ||
 			(op == 182)) {
-			return alCat(fnName, "@", alStr(idx), ": MIR opcode out of range 0..260: ", alStr(op))
+			return alCat(fnName, "@", alStr(idx), ": MIR opcode out of range 0..261: ", alStr(op))
 		} else {
 			__xar_case_k := op
 			switch __xar_case_k {
@@ -1068,14 +1068,14 @@ func xavAmirCheckInstBounds[V any](ins any, fnName string, idx int64, localLbls 
 				} else {
 					return alCat(fnName, "@", alStr(idx), ": invalid mov-mi64 operand in op 142")
 				}
-			case 143, 245:
+			case 143, 245, 261:
 				if ((alen == 4) &&
 					alTruthy(xavRegOkP(xavI1(ins))) &&
 					alTruthy(xavRegOkP(xavI2(ins))) &&
 					alTruthy(xavI32OkP(xavI3(ins)))) {
 					return nil
 				} else {
-					return alCat(fnName, "@", alStr(idx), ": invalid movzx-rm16 operand in op ", alStr(op))
+					return alCat(fnName, "@", alStr(idx), ": invalid movsx/movzx-rm operand in op ", alStr(op))
 				}
 			case 144:
 				if ((alen == 4) &&
@@ -1800,7 +1800,7 @@ func xavAmirRwMasks(ins any) any {
 	case 141:
 		b := xavBitm(xavI1(ins))
 		return alValues(b, b, 0, 0)
-	case 143, 245:
+	case 143, 245, 261:
 		return alValues(xavBitm(xavI2(ins)), xavBitm(xavI1(ins)), 0, 0)
 	case 144:
 		return alValues((xavBitm(xavI1(ins)) | xavBitm(xavI3(ins))), 0, 0, 0)
@@ -2510,7 +2510,7 @@ func xavAmirNhrScanInsts(insts []any, idx int64, blkStart int64, imap any, l2b X
 		}()
 		if ((!numberp(op)) ||
 			(op < 0) ||
-			(op > 260) ||
+			(op > 261) ||
 			(op == 146) ||
 			(op == 147) ||
 			(op == 149) ||
@@ -4819,6 +4819,13 @@ func xavAmirLlblStep(ins []any, prevIns any, fpm XaiFpMap, fpm1 XaiFpMap, l2b Xa
 			} else {
 				return (m0 & ((b ^ 65535) & 65535))
 			}
+		} else if (op == 261) {
+			b := xavBit(nth(1, ins))
+			if (alTruthy(xavAmirLlblRegP(fpm, nth(2, ins))) || (!(xavFpmTcProv(fpm, nth(2, ins)) == nil))) {
+				return (m0 | b)
+			} else {
+				return (m0 & ((b ^ 65535) & 65535))
+			}
 		} else if ((op == 40) ||
 			(op == 42) ||
 			(op == 44) ||
@@ -4946,7 +4953,8 @@ func xavAmirAddrReadOpP(op int64) bool {
 		(op == 143) ||
 		(op == 245) ||
 		(op == 246) ||
-		(op == 247))
+		(op == 247) ||
+		(op == 261))
 }
 
 // True when `prev-ins` (the synthetic same-block lea-rip of xav-amir-lrip-prev) shows register `r` still holding the

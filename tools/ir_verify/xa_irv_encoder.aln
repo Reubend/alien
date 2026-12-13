@@ -448,6 +448,7 @@
          (a (xav-gen-sse-mem 134 xregs m-bases m-disps a))
          ;; 135..138: mov r32,[m] / mov [m],r32 / ror r32,imm / bswap r32 (Alien-S SHA-256 ops)
          (a (xav-gen-sse-mem 135 xregs m-bases m-disps a))
+         (a (xav-gen-sse-mem 261 xregs m-bases m-disps a))
          (a (xav-gen-sse-mem 136 xregs m-bases m-disps a))
          (a (xav-gen-aluri-ops (list 137) (list 0 1 3 8 12 15) (list 0 1 7 13 16 31) a))
          ;; 183: ror r64,imm (the 64-bit rotate idiom) for every GPR rax..r15 and every rotate count 1..63

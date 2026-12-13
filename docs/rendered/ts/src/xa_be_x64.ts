@@ -2401,22 +2401,28 @@ export function xaBeX64InstMayUseTmpP(ins: unknown): unknown {
                                                                                                           (
                                                                                                             al_equal(op, "v.broadcast") ||
                                                                                                             (
-                                                                                                              al_equal(op, "v.reduce") ||
+                                                                                                              al_equal(op, "v.pack") ||
                                                                                                               (
-                                                                                                                al_equal(op, "l.eq") ||
+                                                                                                                al_equal(op, "v.packh") ||
                                                                                                                 (
-                                                                                                                  al_equal(op, "l.ne") ||
+                                                                                                                  al_equal(op, "v.reduce") ||
                                                                                                                   (
-                                                                                                                    al_equal(op, "l.lt") ||
+                                                                                                                    al_equal(op, "l.eq") ||
                                                                                                                     (
-                                                                                                                      al_equal(op, "l.le") ||
+                                                                                                                      al_equal(op, "l.ne") ||
                                                                                                                       (
-                                                                                                                        al_equal(op, "l.gt") ||
+                                                                                                                        al_equal(op, "l.lt") ||
                                                                                                                         (
-                                                                                                                          al_equal(op, "l.ge") ||
+                                                                                                                          al_equal(op, "l.le") ||
                                                                                                                           (
-                                                                                                                            al_equal(op, "l.ult") ||
-                                                                                                                            (al_equal(op, "l.ule") || (al_equal(op, "l.ugt") || al_equal(op, "l.uge")))
+                                                                                                                            al_equal(op, "l.gt") ||
+                                                                                                                            (
+                                                                                                                              al_equal(op, "l.ge") ||
+                                                                                                                              (
+                                                                                                                                al_equal(op, "l.ult") ||
+                                                                                                                                (al_equal(op, "l.ule") || (al_equal(op, "l.ugt") || al_equal(op, "l.uge")))
+                                                                                                                              )
+                                                                                                                            )
                                                                                                                           )
                                                                                                                         )
                                                                                                                       )
@@ -4088,7 +4094,11 @@ export function xaBeX64MirVTieIdx(opstr: unknown, rawArgs: unknown, dsts: unknow
     } else {
       return null;
     }
-  } else if ((al_equal(opstr, "v.extract") || al_equal(opstr, "v.widen") || al_equal(opstr, "v.sqrt"))) {
+  } else if ((al_equal(opstr, "v.extract") ||
+    al_equal(opstr, "v.widen") ||
+    al_equal(opstr, "v.sqrt") ||
+    al_equal(opstr, "v.pack") ||
+    al_equal(opstr, "v.packh"))) {
     const src = (
       (pairp(rawArgs) && al_eq(xaAirVOpTag(head(rawArgs)), sym("imm-type")))
         ? tail(rawArgs)
@@ -5365,7 +5375,8 @@ function xaBeX64PeepDeadRrP(d: unknown, xs: unknown, refM: unknown, fuel: bigint
       (op === 38n) ||
       (op === 135n) ||
       (op === 143n) ||
-      (op === 245n))) {
+      (op === 245n) ||
+      (op === 261n))) {
       if (((head(tail(ins)) === d) && (!(nth(2n, ins) === d)))) {
         return true;
       } else if ((nth(2n, ins) === d)) {

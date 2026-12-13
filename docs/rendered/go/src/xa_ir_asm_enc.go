@@ -263,7 +263,7 @@ func xaInstSize(ins any, pos any) any {
 	switch __xar_case_k {
 	case 0:
 		return 0
-	case 2, 14:
+	case 2, 14, 261:
 		return alWrap((2 + xaMemTailLen(nth(2, ins), nth(3, ins))))
 	case 3, 39:
 		return alWrap((2 + xaMemTailLen(nth(1, ins), nth(2, ins))))
@@ -1056,6 +1056,8 @@ func xaEncInstRawHigh(ins any, vaddr any, lbls any, acc any) any {
 	switch __xar_case_k {
 	case 135:
 		return xaEncMemop32Raw(139, nth(1, ins), nth(2, ins), nth(3, ins), acc)
+	case 261:
+		return xaEncMemopRaw(1, 99, nth(1, ins), nth(2, ins), nth(3, ins), acc)
 	case 136:
 		return xaEncMemop32Raw(137, nth(3, ins), nth(1, ins), nth(2, ins), acc)
 	case 137:
@@ -1347,7 +1349,7 @@ func xaEncInstRaw(ins any, vaddr any, lbls any, acc any) any {
 		return xaEncInstRawLow(ins, vaddr, lbls, acc)
 	} else if (op < 130) {
 		return xaEncInstRawMid(ins, vaddr, lbls, acc)
-	} else if (op >= 249) {
+	} else if ((op >= 249) && (op <= 260)) {
 		return xaEncAvx2IntRaw(op, ins, acc)
 	} else {
 		return xaEncInstRawHigh(ins, vaddr, lbls, acc)
@@ -5433,7 +5435,7 @@ func xaObjX64UnwPreOkP(ins any) any {
 	switch __xar_case_k {
 	case 19:
 		return nil
-	case 1, 2, 4, 11, 12, 14, 15, 16, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 187, 245, 246, 247, 52, 56, 57, 58, 61, 62, 63, 64, 65, 66, 238, 67, 69, 70, 77, 78, 189, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 141, 143, 145, 148, 163, 183, 260:
+	case 1, 2, 4, 11, 12, 14, 15, 16, 23, 24, 25, 26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 42, 44, 187, 245, 246, 247, 52, 56, 57, 58, 61, 62, 63, 64, 65, 66, 238, 67, 69, 70, 77, 78, 189, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 141, 143, 145, 148, 163, 183, 260, 261:
 		d := nth(1, ins)
 		return (!(alEqual(d, 4) || alEqual(d, 5)))
 	case 76:

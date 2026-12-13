@@ -2936,6 +2936,8 @@ xa_air_v_typing_vec_a_op_p(Opstr) ->
         (Opstr =:= "v.and") orelse
         (Opstr =:= "v.xor") orelse
         (Opstr =:= "v.broadcast") orelse
+        (Opstr =:= "v.pack") orelse
+        (Opstr =:= "v.packh") orelse
         (Opstr =:= "v.widen") orelse
         (Opstr =:= "v.div") orelse
         (Opstr =:= "v.sqrt")).
@@ -3072,86 +3074,89 @@ xa_air_v_check_inst_typing_vec_a(Inst, Valtbl, Blocks, DataMap, FnMap, PrivP, Fn
                             )
                     end,
                     xa_air_v_check_all_args_type(Args, D0ty, Valtbl, FnName, BlkName, Src, Opstr, E1_3);
-                    false -> case (Opstr =:= "v.broadcast") of
-                        true -> HasTy_2 = ((is_list(Args) andalso Args =/= []) andalso (xa_air_v_op_tag(al_car(Args)) =:= 'imm-type')),
-                        SrcOp = case al_truthy(HasTy_2) of
-                            true ->
-                                case al_pairp(al_cdr(Args)) of
-                                    true -> al_nth(1, Args);
-                                    false -> nil
-                                end;
-                            false -> al_car(Args)
-                        end,
-                        Sty = xa_air_v_op_type(SrcOp, Valtbl),
-                        Ety = case al_truthy(xa_air_v_vec_type_p(D0ty)) of
-                            true -> al_nth(1, D0ty);
-                            false -> nil
-                        end,
-                        E1_4 = case ((Ndsts =:= 1) andalso al_truthy(xa_air_v_vec_type_p(D0ty))) of
-                            true -> Errs;
-                            false -> xa_air_v_push_err(Errs, FnName, BlkName, Src, "v.broadcast must produce vec dst")
-                        end,
-                        case ((not (Ety =:= nil orelse Ety =:= [])) andalso
-                            (not (Sty =:= nil orelse Sty =:= [])) andalso
-                            (al_truthy(xa_air_type_eq_p(Sty, Ety)) orelse
-                                (al_truthy(xa_air_v_type_is_p(Sty, "i64")) andalso
-                                    ((Ety =:= "i8") orelse (Ety =:= "i16") orelse (Ety =:= "i32"))) orelse
-                                ((Ety =:= "f32") andalso (xa_air_v_op_tag(SrcOp) =:= 'imm-f')))) of
-                            true -> E1_4;
-                            false -> xa_air_v_push_err(E1_4, FnName, BlkName, Src, "v.broadcast arg must match vec element type")
-                        end;
-                        false -> case (Opstr =:= "v.widen") of
-                            true -> HasTy_3 = ((is_list(Args) andalso Args =/= []) andalso (xa_air_v_op_tag(al_car(Args)) =:= 'imm-type')),
-                            Mty_2 = case al_truthy(HasTy_3) of
-                                true -> xa_air_v_op_arg1(al_car(Args));
-                                false -> nil
-                            end,
-                            Rem_2 = case al_truthy(HasTy_3) of
-                                true -> al_cdr(Args);
-                                false -> Args
-                            end,
-                            SrcOp_1 = case (is_list(Rem_2) andalso Rem_2 =/= []) of
-                                true -> al_car(Rem_2);
-                                false -> nil
-                            end,
-                            Sty_1 = xa_air_v_op_type(SrcOp_1, Valtbl),
-                            PairOk = case al_truthy(xa_air_v_vec_type_p(Sty_1)) of
+                    false -> case ((Opstr =:= "v.pack") orelse (Opstr =:= "v.packh")) of
+                        true -> xa_air_v_check_pack(Opstr, Ndsts, D0ty, Args, Valtbl, FnName, BlkName, Src, Errs);
+                        false -> case (Opstr =:= "v.broadcast") of
+                            true -> HasTy_2 = ((is_list(Args) andalso Args =/= []) andalso (xa_air_v_op_tag(al_car(Args)) =:= 'imm-type')),
+                            SrcOp = case al_truthy(HasTy_2) of
                                 true ->
-                                    case al_truthy(xa_air_v_vec_type_p(D0ty)) of
-                                        true ->
-                                            ((((al_nth(1, Sty_1) =:= "f32") andalso (al_nth(1, D0ty) =:= "f64")) orelse
-                                                    ((al_nth(1, Sty_1) =:= "i32") andalso (al_nth(1, D0ty) =:= "i64"))) andalso
-                                                (al_nth(2, Sty_1) >= al_nth(2, D0ty)));
+                                    case al_pairp(al_cdr(Args)) of
+                                        true -> al_nth(1, Args);
                                         false -> nil
                                     end;
+                                false -> al_car(Args)
+                            end,
+                            Sty = xa_air_v_op_type(SrcOp, Valtbl),
+                            Ety = case al_truthy(xa_air_v_vec_type_p(D0ty)) of
+                                true -> al_nth(1, D0ty);
                                 false -> nil
                             end,
-                            E0 = case ((is_list(Rem_2) andalso Rem_2 =/= []) andalso al_null(al_cdr(Rem_2))) of
+                            E1_4 = case ((Ndsts =:= 1) andalso al_truthy(xa_air_v_vec_type_p(D0ty))) of
                                 true -> Errs;
-                                false -> xa_air_v_push_err(Errs, FnName, BlkName, Src, "v.widen expects exactly 1 vector operand")
+                                false -> xa_air_v_push_err(Errs, FnName, BlkName, Src, "v.broadcast must produce vec dst")
                             end,
-                            E1_5 = case (Ndsts =:= 1) of
-                                true -> E0;
-                                false -> xa_air_v_push_err(E0, FnName, BlkName, Src, "v.widen must produce one vec dst")
-                            end,
-                            E2_2 = case ((Mty_2 =:= nil orelse Mty_2 =:= []) orelse
-                                (D0ty =:= nil orelse D0ty =:= []) orelse
-                                al_truthy(xa_air_type_eq_p(D0ty, Mty_2))) of
-                                true -> E1_5;
-                                false -> xa_air_v_push_err(E1_5, FnName, BlkName, Src, "v.widen dst mismatches imm-type")
-                            end,
-                            case al_truthy(PairOk) of
-                                true -> E2_2;
-                                false ->
-                                    xa_air_v_push_err(
-                                        E2_2,
-                                        FnName,
-                                        BlkName,
-                                        Src,
-                                        "v.widen needs (vec f32 M)->(vec f64 N) or (vec i32 M)->(vec i64 N), M >= N"
-                                    )
+                            case ((not (Ety =:= nil orelse Ety =:= [])) andalso
+                                (not (Sty =:= nil orelse Sty =:= [])) andalso
+                                (al_truthy(xa_air_type_eq_p(Sty, Ety)) orelse
+                                    (al_truthy(xa_air_v_type_is_p(Sty, "i64")) andalso
+                                        ((Ety =:= "i8") orelse (Ety =:= "i16") orelse (Ety =:= "i32"))) orelse
+                                    ((Ety =:= "f32") andalso (xa_air_v_op_tag(SrcOp) =:= 'imm-f')))) of
+                                true -> E1_4;
+                                false -> xa_air_v_push_err(E1_4, FnName, BlkName, Src, "v.broadcast arg must match vec element type")
                             end;
-                            false -> Errs
+                            false -> case (Opstr =:= "v.widen") of
+                                true -> HasTy_3 = ((is_list(Args) andalso Args =/= []) andalso (xa_air_v_op_tag(al_car(Args)) =:= 'imm-type')),
+                                Mty_2 = case al_truthy(HasTy_3) of
+                                    true -> xa_air_v_op_arg1(al_car(Args));
+                                    false -> nil
+                                end,
+                                Rem_2 = case al_truthy(HasTy_3) of
+                                    true -> al_cdr(Args);
+                                    false -> Args
+                                end,
+                                SrcOp_1 = case (is_list(Rem_2) andalso Rem_2 =/= []) of
+                                    true -> al_car(Rem_2);
+                                    false -> nil
+                                end,
+                                Sty_1 = xa_air_v_op_type(SrcOp_1, Valtbl),
+                                PairOk = case al_truthy(xa_air_v_vec_type_p(Sty_1)) of
+                                    true ->
+                                        case al_truthy(xa_air_v_vec_type_p(D0ty)) of
+                                            true ->
+                                                ((((al_nth(1, Sty_1) =:= "f32") andalso (al_nth(1, D0ty) =:= "f64")) orelse
+                                                        ((al_nth(1, Sty_1) =:= "i32") andalso (al_nth(1, D0ty) =:= "i64"))) andalso
+                                                    (al_nth(2, Sty_1) >= al_nth(2, D0ty)));
+                                            false -> nil
+                                        end;
+                                    false -> nil
+                                end,
+                                E0 = case ((is_list(Rem_2) andalso Rem_2 =/= []) andalso al_null(al_cdr(Rem_2))) of
+                                    true -> Errs;
+                                    false -> xa_air_v_push_err(Errs, FnName, BlkName, Src, "v.widen expects exactly 1 vector operand")
+                                end,
+                                E1_5 = case (Ndsts =:= 1) of
+                                    true -> E0;
+                                    false -> xa_air_v_push_err(E0, FnName, BlkName, Src, "v.widen must produce one vec dst")
+                                end,
+                                E2_2 = case ((Mty_2 =:= nil orelse Mty_2 =:= []) orelse
+                                    (D0ty =:= nil orelse D0ty =:= []) orelse
+                                    al_truthy(xa_air_type_eq_p(D0ty, Mty_2))) of
+                                    true -> E1_5;
+                                    false -> xa_air_v_push_err(E1_5, FnName, BlkName, Src, "v.widen dst mismatches imm-type")
+                                end,
+                                case al_truthy(PairOk) of
+                                    true -> E2_2;
+                                    false ->
+                                        xa_air_v_push_err(
+                                            E2_2,
+                                            FnName,
+                                            BlkName,
+                                            Src,
+                                            "v.widen needs (vec f32 M)->(vec f64 N) or (vec i32 M)->(vec i64 N), M >= N"
+                                        )
+                                end;
+                                false -> Errs
+                            end
                         end
                     end
                 end

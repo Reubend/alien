@@ -3665,7 +3665,7 @@ private func xaBeA64ChkOneInstG2(_ ins: Any?, _ idx: Any?, _ errs: Any?, _ op: A
         } else {
             return ("invalid NEON 3-reg operand at #" + String(idx), errs)
         }
-    case "v-smull-h8", "v-smull2-h8", "v-smull-s4", "v-smull2-s4", "v-addp-s4", "v-sdot-s4":
+    case "v-smull-h8", "v-smull2-h8", "v-smull-s4", "v-smull2-s4", "v-addp-s4", "v-sdot-s4", "v-zip1-d":
         if ((xaBeA64ChkReg31P(nth(1, ins))) != nil &&
             (xaBeA64ChkReg31P(nth(2, ins))) != nil &&
             (xaBeA64ChkReg31P(nth(3, ins))) != nil) {

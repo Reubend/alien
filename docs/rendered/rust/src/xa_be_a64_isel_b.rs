@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 104 fns, 0 structs | 2 effectful]
+// [Alien pure view (rust) | 105 fns, 0 structs | 2 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1437,6 +1437,31 @@ pub fn xa_be_a64_emit_v_store(vty: Val, rem: Val, loc_map: Val, vmap: Val, fr: V
 
 /// Lower `v.broadcast`: MOVI for a zero literal, DUP from the scalar's V register (float lanes) or GPR (integer
 /// lanes, truncated to the lane width), staging other sources in v31 (f32 literals narrowed) or x16.
+/// Lower `v.pack` / `v.packh`: pack low (`hi-p=nil`) or high (`hi-p=t`) `f64` lanes into `(vec f64 2)` via NEON `zip1.2d`.
+/// Stages spilled scalar `f64` operands with 8-byte `ldr d` (never 16-byte over-reading an 8-byte scalar slot!).
+pub fn xa_be_a64_emit_v_pack(d0_xloc: Val, a_op: Val, b_op: Val, hi_p: Val, valtbl: Val, loc_map: Val, vmap: Val, fr: Val, data_map: Val, st: Val) -> Val {
+    let rd = xa_be_a64_v_dst_reg(d0_xloc, 30);
+    let ax = xa_be_a64_op_fpr_reg(a_op, loc_map, vmap, fr);
+    let bx = xa_be_a64_op_fpr_reg(b_op, loc_map, vmap, fr);
+    let vec_p = (if al_truthy(&(hi_p)) { hi_p } else { xa_air_v_vec_type_p(xa_air_v_op_type(a_op, valtbl)) });
+    let ra = (if (ax >= 0) { ax } else { 30 });
+    let rb = (if (bx >= 0) { bx } else { 31 });
+    let s0 = (if (ax >= 0) { st } else { (if al_truthy(&(vec_p)) { tail(xa_be_a64_v_src(a_op, 30, loc_map, vmap, fr, data_map, st)) } else { xa_be_a64_load_op_fpr_typed(a_op, "f64", 30, loc_map, vmap, fr, data_map, st) }) });
+    let s1 = (if (bx >= 0) { s0 } else { (if al_truthy(&(vec_p)) { tail(xa_be_a64_v_src(b_op, 31, loc_map, vmap, fr, data_map, s0)) } else { xa_be_a64_load_op_fpr_typed(b_op, "f64", 31, loc_map, vmap, fr, data_map, s0) }) });
+    let s2 = if al_truthy(&(hi_p)) {
+        {
+            let __th_1 = s1;
+            let __th_2 = xa_be_a64_emit(vec![sym("v-dup-d"), 30, ra, 1], __th_1);
+            let __th_3 = xa_be_a64_emit(vec![sym("v-dup-d"), 31, rb, 1], __th_2);
+            xa_be_a64_emit(vec![sym("v-zip1-d"), rd, 30, 31], __th_3)
+        }
+    } else {
+        xa_be_a64_emit(vec![sym("v-zip1-d"), rd, ra, rb], s1)
+    };
+    xa_be_a64_v_put(d0_xloc, rd, fr, s2)
+}
+
+/// Lower `v.broadcast`: splat a scalar (zero, float, or integer) across every lane of `d0-ty`.
 pub fn xa_be_a64_emit_v_broadcast(d0_xloc: Val, d0_ty: Val, src_op: Val, loc_map: Val, vmap: Val, fr: Val, data_map: Val, st: Val) -> Val {
     let ety = nth(0, xa_be_a64_vec_info(d0_ty));
     let arr = xa_be_a64_v_arr_of(d0_ty);
@@ -2927,6 +2952,13 @@ fn xa_be_a64_lower_inst_portable(ins: Val, ipos: Val, air_fn: Val, ctx: Val, st:
             let has_ty = (pairp(args) && al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")));
             let src_op = (if al_truthy(&(has_ty)) { nth(1, args) } else { head(args) });
             xa_be_a64_emit_v_movemask(d0_xloc, src_op, valtbl, loc_map, vmap, fr, data_map, st)
+        } else if ((opstr == "v.pack") || (opstr == "v.packh")) {
+            let rem = if (pairp(args) && al_eq(xa_air_v_op_tag(head(args)), sym("imm-type"))) {
+                tail(args)
+            } else {
+                args
+            };
+            xa_be_a64_emit_v_pack(d0_xloc, nth(0, rem), nth(1, rem), (opstr == "v.packh"), valtbl, loc_map, vmap, fr, data_map, st)
         } else if (opstr == "v.broadcast") {
             let has_ty = (pairp(args) && al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")));
             let src_op = (if al_truthy(&(has_ty)) { nth(1, args) } else { head(args) });

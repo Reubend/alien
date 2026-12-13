@@ -2573,6 +2573,7 @@ pub fn xa_be_wasm_lower_inst(ins: Val, bi: Val, ii: Val, fx: Val, mc: Val, acc: 
         "v.f16.widen"(xa_be_wasm_emit_vf16(ins, true, fx, mc, acc)),
         "v.f16.narrow"(xa_be_wasm_emit_vf16(ins, None, fx, mc, acc)),
         "v.sdot"(xa_be_wasm_emit_vsdot(ins, fx, mc, acc)),
+        "v.pack"("v.packh")(xa_be_wasm_emit_vpack(ins, fx, mc, acc)),
         "v.broadcast"(xa_be_wasm_emit_vbcast(ins, fx, mc, acc)),
         "v.extract"(xa_be_wasm_emit_vextract(ins, fx, mc, acc)),
         "v.movemask"(xa_be_wasm_emit_vmovemask(ins, fx, mc, acc)),

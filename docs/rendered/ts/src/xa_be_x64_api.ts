@@ -218,6 +218,7 @@ export function xaBeX64ShSlotTouch(ins: unknown, off: unknown, groot: unknown): 
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     case 95n:
     case 114n:
     case 81n:
@@ -1517,6 +1518,7 @@ export function xaBeX64GsGrowP(ins: unknown): unknown {
     case 148n:
     case 163n:
     case 177n:
+    case 261n:
     {
       return al_bool((nth(1n, ins) === 4n));
     }

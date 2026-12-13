@@ -2808,11 +2808,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references.
 [[nodiscard]] AlVal xa_air_opt_r5_post_mod_data(auto fns, auto mod_data) {
   const auto dref = al_if(al_is_null(mod_data), [&]() { return AlMap{}; }, [&]() { return xa_air_ipa2_scan_data(mod_data, AlMap{}); });
-  const auto ptw_m = xa_air_r3_ptw_twins_map(fns);
-  const auto bad0 = al_tail(xa_air_r3lp_scan_c_fns(fns, AlMap{}, dref));
-  const auto lp_m = xa_air_r3lp_collect(fns, ptw_m, bad0, AlMap{}, int64_t{6});
-  const auto dead_m = xa_air_r7m_dead_ptw_map_data(fns, ptw_m, mod_data);
-  const auto f1 = al_if((al_len(lp_m) == int64_t{0}), [&]() { return fns; }, [&]() { return xa_air_r6m_rounds_data(fns, ptw_m, lp_m, dead_m, dref, int64_t{4}); });
+  const auto ptw_m0 = xa_air_r3_ptw_twins_map(fns);
+  const auto fns0 = xa_air_opt_r16_inl_leaf_pwf_fns(fns, ptw_m0);
+  const auto ptw_m = al_if(al_eq(fns0, fns), [&]() { return ptw_m0; }, [&]() { return xa_air_r3_ptw_twins_map(fns0); });
+  const auto bad0 = al_tail(xa_air_r3lp_scan_c_fns(fns0, AlMap{}, dref));
+  const auto lp_m = xa_air_r3lp_collect(fns0, ptw_m, bad0, AlMap{}, int64_t{6});
+  const auto dead_m = xa_air_r7m_dead_ptw_map_data(fns0, ptw_m, mod_data);
+  const auto f1 = al_if((al_len(lp_m) == int64_t{0}), [&]() { return fns0; }, [&]() { return xa_air_r6m_rounds_data(fns0, ptw_m, lp_m, dead_m, dref, int64_t{4}); });
   const auto f2 = xa_air_opt_r9_prop_arg_len_fns_data(f1, ptw_m, dead_m, mod_data);
   return xa_air_opt_r10_post_mod_fns(f2, nullptr);
 }

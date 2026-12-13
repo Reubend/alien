@@ -84,7 +84,7 @@ fun xaInstSize(ins: Any?, pos: Any?): Any? {
         0L -> {
             return 0L
         }
-        2L, 14L -> {
+        2L, 14L, 261L -> {
             return 2L + xaMemTailLen(nth(2L, ins), nth(3L, ins))
         }
         3L, 39L -> {
@@ -1094,6 +1094,9 @@ private fun xaEncInstRawHigh(ins: Any?, vaddr: Any?, lbls: Any?, acc: Any?): Any
         135L -> {
             return xaEncMemop32Raw(139L, nth(1L, ins), nth(2L, ins), nth(3L, ins), acc)
         }
+        261L -> {
+            return xaEncMemopRaw(1L, 99L, nth(1L, ins), nth(2L, ins), nth(3L, ins), acc)
+        }
         136L -> {
             return xaEncMemop32Raw(137L, nth(3L, ins), nth(1L, ins), nth(2L, ins), acc)
         }
@@ -1524,7 +1527,7 @@ fun xaEncInstRaw(ins: Any?, vaddr: Any?, lbls: Any?, acc: Any?): Any? {
         op < 130L -> {
             return xaEncInstRawMid(ins, vaddr, lbls, acc)
         }
-        op >= 249L -> {
+        (op >= 249L && op <= 260L) -> {
             return xaEncAvx2IntRaw(op, ins, acc)
         }
         else -> {
@@ -5603,7 +5606,7 @@ fun xaObjX64UnwPreOkP(ins: Any?): Any? {
         19L -> {
             return null
         }
-        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 187L, 245L, 246L, 247L, 52L, 56L, 57L, 58L, 61L, 62L, 63L, 64L, 65L, 66L, 238L, 67L, 69L, 70L, 77L, 78L, 189L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 207L, 139L, 141L, 143L, 145L, 148L, 163L, 183L, 260L -> {
+        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 187L, 245L, 246L, 247L, 52L, 56L, 57L, 58L, 61L, 62L, 63L, 64L, 65L, 66L, 238L, 67L, 69L, 70L, 77L, 78L, 189L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 207L, 139L, 141L, 143L, 145L, 148L, 163L, 183L, 260L, 261L -> {
             val d = nth(1L, ins)
             return !(d == 4L || d == 5L)
         }

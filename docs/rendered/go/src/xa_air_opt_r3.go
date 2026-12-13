@@ -1734,26 +1734,39 @@ func xaAirR3ipPwfNameP(nm any) any {
 }
 
 // local
-func xaAirR3ipInstsOk(iv []any, i int64, n int64) any {
+func xaAirR3ipInstsOk(iv []any, i int64, n int64, top string) any {
 	if (i >= n) {
 		return true
 	} else {
 		ins := alVecRef(iv, i)
 		op := alStr(xaAirInstOp(ins))
 		info := xaAirOpInfo(op)
-		if ((!(info == nil)) &&
-			(!alTruthy(xaAirVAnyCallOpP(op))) &&
-			(!(alEqual(op, "l.alloc"))) &&
-			(!(alEqual(op, "h.alloc"))) &&
-			((nth(4, info) & 156) == 0)) {
-			return xaAirR3ipInstsOk(iv, alWrap((i + 1)), n)
+		as := xaAirInstArgs(ins)
+		if ((alEqual(op, "call.rt") &&
+				(i == alWrap((n - 1))) &&
+				alEqual(top, "unreachable") &&
+				(xaAirInstDsts(ins) == nil) &&
+				(xaListLen(as) == 1) &&
+				alEq(xaAirVOpTag(alHead(as)), alSym("imm-sym")) &&
+				alTruthy(func() any {
+					sn := alStr(xaAirVOpArg1(alHead(as)))
+					return (alEqual(sn, "rt_err_i32_rng") ||
+						alEqual(sn, "rt_err_u8_rng") ||
+						alEqual(sn, "rt_prim_oob") ||
+						alEqual(sn, "rt_div_zero"))
+				}())) ||
+			((!(info == nil)) &&
+				(!alTruthy(xaAirVAnyCallOpP(op))) &&
+				(!(alEqual(op, "l.alloc"))) &&
+				(!(alEqual(op, "h.alloc"))) &&
+				((nth(4, info) & 156) == 0))) {
+			return xaAirR3ipInstsOk(iv, alWrap((i + 1)), n, top)
 		} else {
 			return nil
 		}
 	}
 }
 
-// local
 func xaAirR3ipBlksOk(blocks []any, b int64, nb int64, vt any, blkidx any, ni int64) int64 {
 	if (b >= nb) {
 		return ni
@@ -1782,12 +1795,17 @@ func xaAirR3ipBlksOk(blocks []any, b int64, nb int64, vt any, blkidx any, ni int
 											alEqual(top, "br"),
 											func() any {
 												return alOr(
-													xaAirOptNonuserTrapP(top, tas),
+													alEqual(top, "unreachable"),
 													func() any {
-														return alAnd(
-															alEqual(top, "ret"),
+														return alOr(
+															xaAirOptNonuserTrapP(top, tas),
 															func() any {
-																return alAnd((xaListLen(tas) == 1), func() any { return xaAirOptLicmVarP(alHead(tas)) })
+																return alAnd(
+																	alEqual(top, "ret"),
+																	func() any {
+																		return alAnd((xaListLen(tas) == 1), func() any { return xaAirOptLicmVarP(alHead(tas)) })
+																	},
+																)
 															},
 														)
 													},
@@ -1807,7 +1825,7 @@ func xaAirR3ipBlksOk(blocks []any, b int64, nb int64, vt any, blkidx any, ni int
 			(!(alTruthy(xaAirVHasAttrP(at, "handler")))) &&
 			alTruthy(xaAirOptHInlineParamsOkP(xaAirBlkParams(blk), vt)) &&
 			alTruthy(xaAirOptLlParamsOkP(xaAirBlkParams(blk))) &&
-			alTruthy(xaAirR3ipInstsOk(iv, 0, k))) {
+			alTruthy(xaAirR3ipInstsOk(iv, 0, k, top))) {
 			return xaAirR3ipBlksOk(blocks, alWrap((b + 1)), nb, vt, blkidx, ni1)
 		} else {
 			return -1
@@ -1938,7 +1956,7 @@ func xaAirOptR2PostFn(fn any) any {
 		f1c := xaAirOptR3WinGuardFn(func() any { if alEq(f1b, f0) { return f1d }; return xaAirOptBwFn(f1d) }())
 		f2a := xaAirOptR3DropDupBceFn(xaAirOptR3WrapCseFn(xaAirOptR3FoldI32CmpFn(xaAirOptR2PostDomFn(f1c))))
 		f2m := xaAirOptR3PredStFwdFn(f2a)
-		f2 := xaAirOptR3DeadStorexFn(xaAirOptR2MemfwdFn(xaAirOptR2Slp2Fn(f2m)))
+		f2 := xaAirOptR16F64DivsqrtSlpFn(xaAirOptR3DeadStorexFn(xaAirOptR2MemfwdFn(xaAirOptR2Slp2Fn(f2m))))
 		f2u := xaAirOptR2UnswitchLeafFn(f2)
 		f2u2 := func() any { if alEq(f2u, f2) { return f2u }; return xaAirR2uRounds(f2u, 4) }()
 		f2j := xaAirOptR2JthreadFn(f2u2)
@@ -2922,6 +2940,8 @@ func xaAirR3lpHdrSafeOpP(op any, as any, vt any, nnM any, l1 any, m8 any) any {
 		alEqual(op, "v.div") ||
 		alEqual(op, "v.sqrt") ||
 		alEqual(op, "v.broadcast") ||
+		alEqual(op, "v.pack") ||
+		alEqual(op, "v.packh") ||
 		alEqual(op, "v.extract")) {
 		return true
 	} else if (alEqual(op, "l.store") &&

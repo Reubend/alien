@@ -391,7 +391,7 @@
       ((not (numberp op)) t)
       ((equal op 21) (xa-be-x64-leaf-in-p r '(0 1 2 8)))
       ((xa-be-x64-leaf-in-p op '(0 4 5 6 7 8 16 51 80 83 86 87 88 89 90 91 94 116 117 152 168 184 185 191 195)) nil)
-      ((xa-be-x64-leaf-in-p op '(1 2 14 38 56 77 79 92 95 114 135 143 245)) (equal (nth 2 ins) r))
+      ((xa-be-x64-leaf-in-p op '(1 2 14 38 56 77 79 92 95 114 135 143 245 261)) (equal (nth 2 ins) r))
       ((xa-be-x64-leaf-in-p op '(3 39 136 144)) (or (equal (nth 1 ins) r) (equal (nth 3 ins) r)))
       ((xa-be-x64-leaf-in-p op '(96 115 142)) (equal (nth 1 ins) r))
       ((xa-be-x64-leaf-in-p op '(40 42 44 120 148 187 196 197 246 247)) (or (equal (nth 2 ins) r) (equal (nth 3 ins) r)))
@@ -1268,6 +1268,11 @@
     (cond
       ((not (and (fx> (len opstr) 2) (fx= (char-code-at opstr 0) 118) (fx= (char-code-at opstr 1) 46))) nil)
       ((not (xa-be-x64-v-wide-inst-p opstr args d0-ty valtbl)) nil)
+      ;; 256-bit -> 128-bit `v.extract` supports spilled 16-byte dsts via `pick-xmm-temp` + save/rest in `xa_be_x64_isel_c`.
+      ((and (equal opstr "v.extract") (pairp d0-ty) (eq (car d0-ty) 'vec) (fx= (xa-be-x64-v-bytes d0-ty) 16))
+       (let ((k (if (and (pairp rem) (pairp (cdr rem))) (xa-air-v-op-arg1 (nth 1 rem)) -1)))
+         (or (not (pairp rem)) (fx< (xa-be-x64-ra-op-xmm (car rem) vmap loc-map) 0)
+             (not (or (equal k 0) (equal k 1))))))
       ((and (pairp ds) (fx= (xa-be-x64-ra-op-xmm (list 'var (xa-air-v-dst-name (car ds))) vmap loc-map) -1)) t)
       ((equal opstr "v.load") (xa-be-x64-wide-mem-bad-p rem (cdr (cdr rem)) vmap loc-map))
       ((equal opstr "v.store")
@@ -1286,6 +1291,11 @@
            (not (or (equal (nth 0 (xa-be-x64-vec-info d0-ty)) "f64")
                     (equal (nth 0 (xa-be-x64-vec-info d0-ty)) "f32")))))
       ((equal opstr "v.sqrt") (or (not (pairp rem)) (fx< (xa-be-x64-ra-op-xmm (car rem) vmap loc-map) 0)))
+      ((equal opstr "v.pack")
+       (or (not (pairp (cdr rem))) (fx< (xa-be-x64-ra-op-xmm (nth 0 rem) vmap loc-map) 0)
+           (fx< (xa-be-x64-ra-op-xmm (nth 1 rem) vmap loc-map) 0)))
+      ((equal opstr "v.extract")
+       (or (not (pairp rem)) (fx< (xa-be-x64-ra-op-xmm (car rem) vmap loc-map) 0)))
       ((equal opstr "v.broadcast") (xa-be-x64-wide-bcast-bad-p rem d0-ty vmap loc-map))
       (t t))))
 

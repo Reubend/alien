@@ -3796,6 +3796,13 @@ func xaAirOptLlArgFacts(opnd any, valtbl any, blocks any) any {
 					alTruthy(xaAirLFixnumFits(alDiv(xaAirVOpArg1(alHead(as)), 8)))) {
 					kv := alDiv(xaAirVOpArg1(alHead(as)), 8)
 					return []any{"range", kv, kv}
+				} else if (alEqual(op, "l.fix.word") &&
+					pairp(as) &&
+					alEq(xaAirVOpTag(alHead(as)), alSym("var")) &&
+					alTruthy(xaAirOptR16FixwordI32P(xaAirVOpArg1(alHead(as)), valtbl, blocks))) {
+					return []any{"range", -2147483648, 2147483647}
+				} else if alTruthy(xaAirOptR16FixwordTag0P(ins)) {
+					return "fix"
 				} else {
 					return xaAirOptHDefProvenFact(op, as)
 				}
@@ -4082,10 +4089,23 @@ func xaAirOptLlEffOkP(cfn any, ceff int64) any {
 // Finds the first eligible leaf-loop call or tailcall in block `b`'s instructions/terminator.
 // Returns `('call b idx callee-fn ninsts)` or `('tc b -1 callee-fn ninsts)` or nil.
 // local
-func xaAirOptLlFindInBlk(b int64, callerNm any, callerRets any, ceff int64, blocks []any, valtbl any, cands any, budget int64, nb int64) any {
+func xaAirOptLlFindInBlk(b int64, callerNm any, callerRets any, ceff int64, blocks []any, valtbl any, cands any, budget int64, nb int64, maxNb int64) any {
 	blk := alVecRef(blocks, b)
 	insts := xaAirBlkInsts(blk)
-	hit := xaAirOptLlFindInst(insts, 0, alLen(insts), b, callerNm, ceff, blocks, valtbl, cands, budget, nb)
+	hit := xaAirOptLlFindInst(
+		insts,
+		0,
+		alLen(insts),
+		b,
+		callerNm,
+		ceff,
+		blocks,
+		valtbl,
+		cands,
+		budget,
+		nb,
+		maxNb,
+	)
 	if (!(hit == nil)) {
 		return hit
 	} else {
@@ -4103,7 +4123,7 @@ func xaAirOptLlFindInBlk(b int64, callerNm any, callerRets any, ceff int64, bloc
 				if ((!(cent == nil)) &&
 					(alTail(cent) <= budget) &&
 					alTruthy(xaAirOptLlEffOkP(alHead(cent), ceff)) &&
-					(alWrap((nb + alLen(xaAirFnBlocks(alHead(cent))))) <= 220) &&
+					(alWrap((nb + alLen(xaAirFnBlocks(alHead(cent))))) <= maxNb) &&
 					alEqual(callerRets, xaAirFnRets(alHead(cent))) &&
 					alTruthy(xaAirOptLlArgsOkP(alTail(tas), xaAirFnParams(alHead(cent)), valtbl, blocks))) {
 					return []any{alSym("tc"), b, -1, alHead(cent), alTail(cent)}
@@ -4119,7 +4139,7 @@ func xaAirOptLlFindInBlk(b int64, callerNm any, callerRets any, ceff int64, bloc
 
 // Scans `insts[i..n)` of block `b` for an eligible leaf-loop `call`/`call.u`.
 // local
-func xaAirOptLlFindInst(insts []any, i int64, n int64, b int64, callerNm any, ceff int64, blocks []any, valtbl any, cands any, budget int64, nb int64) any {
+func xaAirOptLlFindInst(insts []any, i int64, n int64, b int64, callerNm any, ceff int64, blocks []any, valtbl any, cands any, budget int64, nb int64, maxNb int64) any {
 	if (i >= n) {
 		return nil
 	} else {
@@ -4141,7 +4161,7 @@ func xaAirOptLlFindInst(insts []any, i int64, n int64, b int64, callerNm any, ce
 			if ((!(cfn == nil)) &&
 				(alTail(cent) <= budget) &&
 				alTruthy(xaAirOptLlEffOkP(cfn, ceff)) &&
-				(alWrap((nb + alWrap((alLen(cblks) + 1)))) <= 220) &&
+				(alWrap((nb + alWrap((alLen(cblks) + 1)))) <= maxNb) &&
 				alTruthy(xaAirOptHInlineDstsMatchP(ds, xaAirFnRets(cfn))) &&
 				alTruthy(xaAirOptLlParamsOkP([]any{[]any{xaAirVDstName(alHead(ds)), xaAirVDstType(alHead(ds)), xaAirInstFacts(ins)}})) &&
 				alTruthy(xaAirOptLlArgsOkP(alTail(as), xaAirFnParams(cfn), valtbl, blocks)) &&
@@ -4160,6 +4180,7 @@ func xaAirOptLlFindInst(insts []any, i int64, n int64, b int64, callerNm any, ce
 					cands,
 					budget,
 					nb,
+					maxNb,
 				)
 			}
 		} else {
@@ -4175,22 +4196,22 @@ func xaAirOptLlFindInst(insts []any, i int64, n int64, b int64, callerNm any, ce
 				cands,
 				budget,
 				nb,
+				maxNb,
 			)
 		}
 	}
 }
 
-// Finds the first eligible leaf-loop call site across blocks `b..nb-1`.
-// local
-func xaAirOptLlFindSite(b int64, nb int64, callerNm any, callerRets any, ceff int64, blocks []any, valtbl any, cands any, budget int64) any {
+// Finds the first eligible leaf-loop call site across blocks `b..nb-1` with explicit max-nb cap.
+func xaAirOptLlFindSiteEx(b int64, nb int64, callerNm any, callerRets any, ceff int64, blocks []any, valtbl any, cands any, budget int64, maxNb int64, hotOnlyP any) any {
 	if (b >= nb) {
 		return nil
 	} else {
-		hit := xaAirOptLlFindInBlk(b, callerNm, callerRets, ceff, blocks, valtbl, cands, budget, nb)
+		hit := func() any { if (alTruthy(hotOnlyP) && alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(alVecRef(blocks, b)), "cold"))) { return nil }; return xaAirOptLlFindInBlk(b, callerNm, callerRets, ceff, blocks, valtbl, cands, budget, nb, maxNb) }()
 		if (!(hit == nil)) {
 			return hit
 		} else {
-			return xaAirOptLlFindSite(
+			return xaAirOptLlFindSiteEx(
 				alWrap((b + 1)),
 				nb,
 				callerNm,
@@ -4200,6 +4221,8 @@ func xaAirOptLlFindSite(b int64, nb int64, callerNm any, callerRets any, ceff in
 				valtbl,
 				cands,
 				budget,
+				maxNb,
+				hotOnlyP,
 			)
 		}
 	}
@@ -4233,8 +4256,7 @@ func xaAirOptLlSpliceBlks(blocks []any, i int64, nb int64, b int64, newB any, ex
 }
 
 // Applies one leaf-loop inline site `hit` to `fn` and returns the rebuilt function.
-// local
-func xaAirOptLlApply(fn any, hit any) any {
+func xaAirOptLlApplyPub(fn any, hit any) any {
 	blocks := xaAirFnBlocks(fn)
 	nb := alLen(blocks)
 	blkidx := xaAirFnBlkidx(fn)
@@ -4315,7 +4337,7 @@ func xaAirOptLlFnLoop(fn any, cands any, rem int64, budget int64) any {
 	if ((rem <= 0) || (budget <= 0) || (nb > 190)) {
 		return fn
 	} else {
-		hit := xaAirOptLlFindSite(
+		hit := xaAirOptLlFindSiteEx(
 			0,
 			nb,
 			xaAirFnName(fn),
@@ -4325,12 +4347,14 @@ func xaAirOptLlFnLoop(fn any, cands any, rem int64, budget int64) any {
 			xaAirFnValtbl(fn),
 			cands,
 			budget,
+			220,
+			nil,
 		)
 		if (hit == nil) {
 			return fn
 		} else {
 			return xaAirOptLlFnLoop(
-				xaAirOptLlApply(fn, hit),
+				xaAirOptLlApplyPub(fn, hit),
 				cands,
 				alWrap((rem - 1)),
 				alWrap((budget - nth(4, hit))),

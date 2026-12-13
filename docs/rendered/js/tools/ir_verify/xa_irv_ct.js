@@ -1882,12 +1882,17 @@ function xcbStepRot(c, st, ins, idx) {
 function xcbStepMem(c, st, ins, idx) {
   const op = nth(0n, ins);
   const al = xavListLen(ins);
-  if (((op === 2n) || (op === 38n) || (op === 135n) || (op === 143n) || (op === 245n))) {
+  if (((op === 2n) ||
+    (op === 38n) ||
+    (op === 135n) ||
+    (op === 143n) ||
+    (op === 245n) ||
+    (op === 261n))) {
     if ((!(al === 4n))) {
       return [xctViol(c, (xcbWhere(c, idx) + ": malformed GPR load arity (fail closed)")), st, 3n, null];
     } else {
-      const w = ((op === 2n) ? 8n : ((op === 38n) ? 1n : ((op === 135n) ? 4n : 2n)));
-      return xcbLdGpr(c, st, idx, nth(1n, ins), nth(2n, ins), -1n, nth(3n, ins), w, al_bool((op === 143n)));
+      const w = ((op === 2n) ? 8n : ((op === 38n) ? 1n : (((op === 135n) || (op === 261n)) ? 4n : 2n)));
+      return xcbLdGpr(c, st, idx, nth(1n, ins), nth(2n, ins), -1n, nth(3n, ins), w, (al_bool((op === 143n)) || al_bool((op === 261n))));
     }
   } else if (((op === 40n) ||
     (op === 246n) ||
@@ -3944,7 +3949,8 @@ function xcbStep(c, st, ins, idx) {
       143n,
       144n,
       151n,
-      171n
+      171n,
+      261n
     ]
   ))) {
     return xcbStepMem(c, st, ins, idx);

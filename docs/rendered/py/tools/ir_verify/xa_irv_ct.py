@@ -1538,12 +1538,13 @@ def xcb_step_mem(c: XaiCfgMap, st, ins, idx: int):
         al_num_eq(op, 38) or
         al_num_eq(op, 135) or
         al_num_eq(op, 143) or
-        al_num_eq(op, 245)):
+        al_num_eq(op, 245) or
+        al_num_eq(op, 261)):
         if (not al_num_eq(al, 4)):
             return (xct_viol(c, (xcb_where(c, idx) + ": malformed GPR load arity (fail closed)")), st, 3, None)
         else:
-            w = (8 if al_num_eq(op, 2) else (1 if al_num_eq(op, 38) else (4 if al_num_eq(op, 135) else 2)))
-            return xcb_ld_gpr(c, st, idx, nth(1, ins), nth(2, ins), -1, nth(3, ins), w, al_bool(al_num_eq(op, 143)))
+            w = (8 if al_num_eq(op, 2) else (1 if al_num_eq(op, 38) else (4 if (al_num_eq(op, 135) or al_num_eq(op, 261)) else 2)))
+            return xcb_ld_gpr(c, st, idx, nth(1, ins), nth(2, ins), -1, nth(3, ins), w, (al_bool(al_num_eq(op, 143)) or al_bool(al_num_eq(op, 261))))
     elif (al_num_eq(op, 40) or
         al_num_eq(op, 246) or
         al_num_eq(op, 42) or
@@ -3202,7 +3203,8 @@ def xcb_step(c: XaiCfgMap, st, ins, idx: int):
             143,
             144,
             151,
-            171
+            171,
+            261
         ]
     )):
         return xcb_step_mem(c, st, ins, idx)

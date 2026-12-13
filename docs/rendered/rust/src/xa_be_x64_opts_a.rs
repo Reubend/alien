@@ -156,7 +156,7 @@ pub fn xa_be_x64_lv_step(ins: Val, live: Val, lbl_to_bid: Val, live_in_m: Val, c
         1 => {
             ((live & (131071 ^ al_wrap((1 << (head(tail(ins)) & 63))))) | al_wrap((1 << (nth(2, ins) & 63))))
         }
-        2 | 14 | 38 | 135 | 143 | 245 => {
+        2 | 14 | 38 | 135 | 143 | 245 | 261 => {
             ((live & (131071 ^ al_wrap((1 << (head(tail(ins)) & 63))))) | al_wrap((1 << (nth(2, ins) & 63))))
         }
         3 | 39 | 136 | 144 => {
@@ -317,7 +317,7 @@ pub fn xa_be_x64_lv_body_ud(rev_body: Val, u: Val, k: Val, call_arity_m: Val) ->
             59 => {
                 xa_be_x64_lv_body_ud(rem, ((u & 61496) | (63486 | al_wrap((1 << (head(tail(ins)) & 63))))), (k | 69575), call_arity_m)
             }
-            1 | 2 | 14 | 38 | 56 | 77 | 78 | 189 | 135 | 139 | 143 | 245 => {
+            1 | 2 | 14 | 38 | 56 | 77 | 78 | 189 | 135 | 139 | 143 | 245 | 261 => {
                 let db = al_wrap((1 << (head(tail(ins)) & 63)));
                 xa_be_x64_lv_body_ud(rem, ((u & (131071 ^ db)) | al_wrap((1 << (nth(2, ins) & 63)))), (k | db), call_arity_m)
             }
@@ -694,7 +694,7 @@ pub fn xa_be_x64_lv_dead_def_p(ins: Val, live: Val) -> Val {
             let d = nth(2, ins);
             ((!(d == 4)) && ((!(d == 5)) && ((live & al_wrap((1 << (d & 63)))) == 0)))
         }
-        2 | 38 | 135 | 143 | 245 => {
+        2 | 38 | 135 | 143 | 245 | 261 => {
             let d = nth(1, ins);
             (
                 (nth(2, ins) == 5) &&
@@ -743,7 +743,7 @@ pub fn xa_be_x64_lv_retarget_prod(ins: Val, r: Val, dst: Val, flag_free_only_p: 
                 None
             }
         }
-        2 | 14 | 38 | 135 | 143 | 245 => {
+        2 | 14 | 38 | 135 | 143 | 245 | 261 => {
             if ((nth(1, ins) == r) && (!((nth(2, ins) == 5) && numberp(nth(3, ins)) && (nth(3, ins) >= 16)))) {
                 vec![op, dst, nth(2, ins), nth(3, ins)]
             } else {
@@ -837,7 +837,7 @@ pub fn xa_be_x64_lv_retarget_rmw(ins: Val, r: Val, dst: Val) -> Val {
 /// Extract the read GPR bitmask of a flag-free producer instruction (for 1-instruction commute hazard check).
 pub fn xa_be_x64_lv_prod_use_mask(ins: Val) -> Val {
     match head(ins) {
-        1 | 2 | 14 | 38 | 56 | 135 | 143 | 245 => {
+        1 | 2 | 14 | 38 | 56 | 135 | 143 | 245 | 261 => {
             al_wrap((1 << (nth(2, ins) & 63)))
         }
         145 => {
@@ -856,7 +856,7 @@ pub fn xa_be_x64_lv_prod_use_mask(ins: Val) -> Val {
 /// even when `dst != r`), returning the folded memory op or nil.
 pub fn xa_be_x64_lv_fold_lea_mem(r: Val, base: Val, disp: Val, ins1: Val) -> Val {
     let op1 = head(ins1);
-    if (((op1 == 2) || (op1 == 38) || (op1 == 135) || (op1 == 143) || (op1 == 245)) &&
+    if (((op1 == 2) || (op1 == 38) || (op1 == 135) || (op1 == 143) || (op1 == 245) || (op1 == 261)) &&
         (nth(2, ins1) == r)) {
         let sum_2 = (disp + nth(3, ins1));
         if (al_truthy(&(xa_be_x64_i32_fits(sum_2))) && (!((base == 5) && (sum_2 < 0)))) {
@@ -936,7 +936,7 @@ pub fn xa_be_x64_lv_lea_dies_p(r: Val, o0: Val, l0: Val) -> Val {
         if pairp(o0) {
             {
                 match head(o0) {
-                    2 | 38 | 135 | 143 | 245 | 40 | 42 | 44 | 187 | 120 | 148 | 246 | 247 => {
+                    2 | 38 | 135 | 143 | 245 | 261 | 40 | 42 | 44 | 187 | 120 | 148 | 246 | 247 => {
                         (nth(1, o0) == r)
                     }
                     _ => {
@@ -1035,7 +1035,7 @@ pub fn xa_be_x64_lv_transp_touches_p(ins: Val, r: Val) -> Val {
         4 | 15 | 16 => {
             (nth(1, ins) == r)
         }
-        1 | 2 | 14 | 38 | 135 | 143 | 245 => {
+        1 | 2 | 14 | 38 | 135 | 143 | 245 | 261 => {
             ((nth(1, ins) == r) || (nth(2, ins) == r))
         }
         148 => {
@@ -1050,7 +1050,7 @@ pub fn xa_be_x64_lv_transp_touches_p(ins: Val, r: Val) -> Val {
 /// Check whether `ins` is a pure flag-free GPR/load op safe to keep across `setcc+movzx+test+cmovcc` collapse.
 pub fn xa_be_x64_lv_cmov_transp_p(ins: Val) -> Val {
     match head(ins) {
-        1 | 2 | 4 | 14 | 15 | 16 | 38 | 135 | 143 | 245 | 148 => {
+        1 | 2 | 4 | 14 | 15 | 16 | 38 | 135 | 143 | 245 | 261 | 148 => {
             true
         }
         _ => {
@@ -1129,7 +1129,7 @@ pub fn xa_be_x64_lv_sc_rw_mask(ins: Val, off: Val) -> Val {
         150 => {
             0
         }
-        2 | 38 | 135 | 143 | 245 => {
+        2 | 38 | 135 | 143 | 245 | 261 => {
             (al_wrap((1 << (nth(1, ins) & 63))) | al_wrap((1 << (nth(2, ins) & 63))))
         }
         14 => {
@@ -1381,7 +1381,7 @@ pub fn xa_be_x64_lv_try_mov_next(ins: Val, op: Val, rem: Val, o0: Val, l0: Val, 
 fn xa_be_x64_lv_prod_dst(ins: Val) -> Val {
     let op = head(ins);
     match op {
-        1 | 2 | 4 | 14 | 15 | 16 | 38 | 40 | 42 | 44 | 56 | 69 | 70 | 77 | 78 | 80 | 84 | 93 | 120 | 132 | 135 | 139 | 143 | 148 | 187 | 189 | 245 | 246 | 247 => {
+        1 | 2 | 4 | 14 | 15 | 16 | 38 | 40 | 42 | 44 | 56 | 69 | 70 | 77 | 78 | 80 | 84 | 93 | 120 | 132 | 135 | 139 | 143 | 148 | 187 | 189 | 245 | 246 | 247 | 261 => {
             nth(1, ins)
         }
         163 => {
@@ -1489,7 +1489,7 @@ pub fn xa_be_x64_lv_try_mov_next2(ins: Val, op: Val, rem: Val, o0: Val, o1: Val,
 /// Return the 16-bit GPR read/write mask for a straight-line instruction with no implicit GPRs, or -1 otherwise.
 pub fn xa_be_x64_lv_straight_rw_mask(ins: Val) -> Val {
     match head(ins) {
-        1 | 2 | 14 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 37 | 38 | 56 | 69 | 77 | 78 | 189 | 135 | 139 | 143 | 245 | 163 => {
+        1 | 2 | 14 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 37 | 38 | 56 | 69 | 77 | 78 | 189 | 135 | 139 | 143 | 245 | 261 | 163 => {
             (al_wrap((1 << (nth(1, ins) & 63))) | al_wrap((1 << (nth(2, ins) & 63))))
         }
         4 | 10 | 11 | 12 | 13 | 15 | 16 | 31 | 32 | 33 | 34 | 35 | 36 | 61 | 62 | 70 | 80 | 84 | 93 | 96 | 98 | 107 | 115 | 122 | 128 | 132 | 137 | 183 | 138 | 207 | 141 | 142 | 151 => {
@@ -2272,7 +2272,7 @@ pub fn xa_be_x64_lv_rw_setcc(ins: Val, rem: Val, o0: Val, out: Val, out_lives: V
 // local
 fn xa_be_x64_lv_mov_ovw_p(o0: Val, o0_op: Val, r: Val) -> Val {
     match o0_op {
-        2 | 14 | 38 | 135 | 143 | 245 | 40 | 42 | 44 | 120 | 148 | 187 | 246 | 247 | 56 | 69 | 77 | 189 => {
+        2 | 14 | 38 | 135 | 143 | 245 | 261 | 40 | 42 | 44 | 120 | 148 | 187 | 246 | 247 | 56 | 69 | 77 | 189 => {
             (nth(1, o0) == r)
         }
         145 => {
@@ -2437,7 +2437,7 @@ pub fn xa_be_x64_lv_rw_mov_subst(o0: Val, o0_op: Val, r: Val, s: Val, r_dead_p: 
                 None
             }
         }
-        2 | 14 | 38 | 135 | 143 | 245 => {
+        2 | 14 | 38 | 135 | 143 | 245 | 261 => {
             if ((nth(2, o0) == r) && (al_truthy(&(r_dead_p)) || (nth(1, o0) == r))) {
                 vec![o0_op, nth(1, o0), s, nth(3, o0)]
             } else {

@@ -3975,8 +3975,8 @@ fun xaBeX64ChkOneInst(ins: Any?, idx: Any?, errs: Any?): Any? {
             !numberp(op) -> {
                 return Pair("non-integer opcode at #" + idx.toString(), errs)
             }
-            (op < 0L || op > 260L || op == 146L || op == 147L || op == 149L || op == 182L) -> {
-                return Pair("opcode out of range 0..260 at #" + idx.toString(), errs)
+            (op < 0L || op > 261L || op == 146L || op == 147L || op == 149L || op == 182L) -> {
+                return Pair("opcode out of range 0..261 at #" + idx.toString(), errs)
             }
             op == 191L -> {
                 if (ins.second == null ||
@@ -4208,6 +4208,21 @@ fun xaBeX64ChkOneInstExt(ins: Any?, op: Any?, idx: Any?, errs: Any?): Any? {
                 return Pair("invalid xxi imm8 operand at #" + idx.toString(), errs)
             }
         }
+        261L -> {
+            if (xaProperListP(ins) != null &&
+                xaListLen(ins) == 4L &&
+                !(f64p(nth(1L, ins))) &&
+                (xaBeX64ChkRegP(nth(1L, ins))) != null &&
+                !(f64p(nth(2L, ins))) &&
+                (xaBeX64ChkRegP(nth(2L, ins))) != null &&
+                numberp(nth(3L, ins)) &&
+                !(f64p(nth(3L, ins))) &&
+                (xaBeX64I32Fits(nth(3L, ins))) != null) {
+                return errs
+            } else {
+                return Pair("invalid movsxd-rm32 operand at #" + idx.toString(), errs)
+            }
+        }
         2L, 14L, 38L, 81L, 95L, 97L, 114L, 135L, 143L, 245L, 106L, 111L, 121L, 126L, 127L, 134L, 171L -> {
             if ((xaBeX64ChkRegP(nth(1L, ins))) != null &&
                 (xaBeX64ChkRegP(nth(2L, ins))) != null &&
@@ -4426,7 +4441,7 @@ fun xaBeX64ChkNegRbpP(ins: Any?): Any? {
         return null
     } else {
         when (ins.first) {
-            2L, 14L, 38L, 81L, 95L, 97L, 106L, 111L, 114L, 121L, 126L, 127L, 134L, 135L, 143L, 245L, 171L -> {
+            2L, 14L, 38L, 81L, 95L, 97L, 106L, 111L, 114L, 121L, 126L, 127L, 134L, 135L, 143L, 245L, 261L, 171L -> {
                 return (nth(2L, ins) == 5L && numberp(nth(3L, ins)) && nth(3L, ins) < 0L)
             }
             3L, 39L, 72L, 73L, 74L, 96L, 98L, 107L, 115L, 122L, 128L, 136L, 142L, 144L, 151L -> {
@@ -4654,7 +4669,7 @@ private fun xaBeX64UpDeadRbpStP(off: Any?, xs: Any?, fuel: Long): Any? {
                     }
                 }
             }
-            (op == 2L || op == 38L || op == 135L || op == 143L || op == 245L) -> {
+            (op == 2L || op == 38L || op == 135L || op == 143L || op == 245L || op == 261L) -> {
                 val rd = nth(1L, x)
                 val b = nth(2L, x)
                 val d = nth(3L, x)
@@ -4740,7 +4755,7 @@ private fun xaBeX64UpSafeDef(ins: Any?, op: Any?): Any? {
         5L, 6L, 10L, 13L, 22L, 28L, 50L, 51L, 191L, 150L -> {
             return -1L
         }
-        1L, 2L, 4L, 11L, 12L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 56L, 61L, 62L, 69L, 70L, 77L, 78L, 135L, 137L, 138L, 139L, 141L, 143L, 163L, 183L, 189L, 207L, 245L -> {
+        1L, 2L, 4L, 11L, 12L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 56L, 61L, 62L, 69L, 70L, 77L, 78L, 135L, 137L, 138L, 139L, 141L, 143L, 163L, 183L, 189L, 207L, 245L, 261L -> {
             val d = nth(1L, ins)
             if (d == 5L) {
                 return -2L
@@ -5071,7 +5086,14 @@ private fun xaBeX64OvfDeadP(r: Any?, xs: Any?, ltM: Any?, callArityM: Any?, retM
             }
             (((op == 4L || op == 15L || op == 16L || op == 70L) && nth(1L, ins) == r) ||
                 ((op == 27L || op == 163L) && nth(1L, ins) == r && nth(2L, ins) == r) ||
-                ((op == 1L || op == 2L || op == 14L || op == 38L || op == 135L || op == 143L || op == 245L) &&
+                ((op == 1L ||
+                        op == 2L ||
+                        op == 14L ||
+                        op == 38L ||
+                        op == 135L ||
+                        op == 143L ||
+                        op == 245L ||
+                        op == 261L) &&
                     nth(1L, ins) == r &&
                     !(nth(2L, ins) == r))) -> {
                 return true

@@ -4742,7 +4742,13 @@ def xa_air_r2v_ro_pure_p(op):
                                                         al_equal(op, "v.add") or
                                                         (
                                                             al_equal(op, "v.sub") or
-                                                            (al_equal(op, "v.mul") or (al_equal(op, "v.broadcast") or al_equal(op, "v.extract")))
+                                                            (
+                                                                al_equal(op, "v.mul") or
+                                                                (
+                                                                    al_equal(op, "v.broadcast") or
+                                                                    (al_equal(op, "v.pack") or (al_equal(op, "v.packh") or al_equal(op, "v.extract")))
+                                                                )
+                                                            )
                                                         )
                                                     )
                                                 )

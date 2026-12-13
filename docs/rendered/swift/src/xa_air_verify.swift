@@ -2335,6 +2335,8 @@ func xaAirVTypingVecAOpP(_ opstr: Any?) -> Bool {
         opstr == "v.and" ||
         opstr == "v.xor" ||
         opstr == "v.broadcast" ||
+        opstr == "v.pack" ||
+        opstr == "v.packh" ||
         opstr == "v.widen" ||
         opstr == "v.div" ||
         opstr == "v.sqrt")
@@ -2409,6 +2411,8 @@ func xaAirVCheckInstTypingVecA(_ inst: Any?, _ valtbl: Any?, _ blocks: Any?, _ d
             }
         }())
         return xaAirVCheckAllArgsType(args, d0ty, valtbl, fnName, blkName, src, opstr, e1)
+    } else if (opstr == "v.pack" || opstr == "v.packh") {
+        return xaAirVCheckPack(opstr, ndsts, d0ty, args, valtbl, fnName, blkName, src, errs)
     } else if opstr == "v.broadcast" {
         let hasTy = (pairp(args) && xaAirVOpTag(args.0) == "imm-type")
         let srcOp = (hasTy != nil ? (pairp(args.1) ? nth(1, args) : nil) : args.0)

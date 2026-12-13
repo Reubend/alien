@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 104 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 105 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2255,6 +2255,47 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 
 /// Lower `v.broadcast`: MOVI for a zero literal, DUP from the scalar's V register (float lanes) or GPR (integer
 /// lanes, truncated to the lane width), staging other sources in v31 (f32 literals narrowed) or x16.
+/// Lower `v.pack` / `v.packh`: pack low (`hi-p=nil`) or high (`hi-p=t`) `f64` lanes into `(vec f64 2)` via NEON `zip1.2d`.
+/// Stages spilled scalar `f64` operands with 8-byte `ldr d` (never 16-byte over-reading an 8-byte scalar slot!).
+[[nodiscard]] AlVal xa_be_a64_emit_v_pack(auto d0_xloc, auto a_op, auto b_op, auto hi_p, auto valtbl, auto loc_map, auto vmap, auto fr, auto data_map, auto st) {
+  const auto rd = xa_be_a64_v_dst_reg(d0_xloc, int64_t{30});
+  const auto ax = xa_be_a64_op_fpr_reg(a_op, loc_map, vmap, fr);
+  const auto bx = xa_be_a64_op_fpr_reg(b_op, loc_map, vmap, fr);
+  const auto vec_p = al_or(hi_p, [&]() -> AlVal { return xa_air_v_vec_type_p(xa_air_v_op_type(a_op, valtbl)); });
+  const auto ra = al_if((ax >= int64_t{0}), [&]() { return ax; }, [&]() { return int64_t{30}; });
+  const auto rb = al_if((bx >= int64_t{0}), [&]() { return bx; }, [&]() { return int64_t{31}; });
+  const auto s0 = [&]() -> AlVal {
+    if (ax >= int64_t{0}) {
+      return st;
+    } else if (al_truthy(vec_p)) {
+      return al_tail(xa_be_a64_v_src(a_op, int64_t{30}, loc_map, vmap, fr, data_map, st));
+    } else {
+      return xa_be_a64_load_op_fpr_typed(a_op, "f64", int64_t{30}, loc_map, vmap, fr, data_map, st);
+    }
+  }();
+  const auto s1 = [&]() -> AlVal {
+    if (bx >= int64_t{0}) {
+      return s0;
+    } else if (al_truthy(vec_p)) {
+      return al_tail(xa_be_a64_v_src(b_op, int64_t{31}, loc_map, vmap, fr, data_map, s0));
+    } else {
+      return xa_be_a64_load_op_fpr_typed(b_op, "f64", int64_t{31}, loc_map, vmap, fr, data_map, s0);
+    }
+  }();
+  const auto s2 = [&]() -> AlVal {
+    if (al_truthy(hi_p)) {
+      [[maybe_unused]] const auto _x_th_1 = s1;
+      [[maybe_unused]] const auto _x_th_2 = xa_be_a64_emit(al_list(al_sym("v-dup-d"), int64_t{30}, ra, int64_t{1}), _x_th_1);
+      [[maybe_unused]] const auto _x_th_3 = xa_be_a64_emit(al_list(al_sym("v-dup-d"), int64_t{31}, rb, int64_t{1}), _x_th_2);
+      return xa_be_a64_emit(al_list(al_sym("v-zip1-d"), rd, int64_t{30}, int64_t{31}), _x_th_3);
+    } else {
+      return xa_be_a64_emit(al_list(al_sym("v-zip1-d"), rd, ra, rb), s1);
+    }
+  }();
+  return xa_be_a64_v_put(d0_xloc, rd, fr, s2);
+}
+
+/// Lower `v.broadcast`: splat a scalar (zero, float, or integer) across every lane of `d0-ty`.
 [[nodiscard]] AlVal xa_be_a64_emit_v_broadcast(auto d0_xloc, auto d0_ty, auto src_op, auto loc_map, auto vmap, auto fr, auto data_map, auto st) {
   const auto ety = al_nth(int64_t{0}, xa_be_a64_vec_info(d0_ty));
   const auto arr = xa_be_a64_v_arr_of(d0_ty);
@@ -4357,6 +4398,20 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       const auto has_ty = (al_is_pair(args) && al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-type")));
       const auto src_op = al_if(al_truthy(has_ty), [&]() { return al_nth(int64_t{1}, args); }, [&]() { return al_head(args); });
       return xa_be_a64_emit_v_movemask(d0_xloc, src_op, valtbl, loc_map, vmap, fr, data_map, st);
+    } else if (al_equal(opstr, "v.pack") || al_equal(opstr, "v.packh")) {
+      const auto rem = al_if((al_is_pair(args) && al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-type"))), [&]() { return al_tail(args); }, [&]() { return args; });
+      return xa_be_a64_emit_v_pack(
+        d0_xloc,
+        al_nth(int64_t{0}, rem),
+        al_nth(int64_t{1}, rem),
+        al_equal(opstr, "v.packh"),
+        valtbl,
+        loc_map,
+        vmap,
+        fr,
+        data_map,
+        st
+      );
     } else if (al_equal(opstr, "v.broadcast")) {
       const auto has_ty = (al_is_pair(args) && al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-type")));
       const auto src_op = al_if(al_truthy(has_ty), [&]() { return al_nth(int64_t{1}, args); }, [&]() { return al_head(args); });

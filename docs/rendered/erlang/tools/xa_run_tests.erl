@@ -1780,6 +1780,7 @@ xrt_compiler_modules() ->
         "src/xa_air_opt_lsr.aln",
         "src/xa_air_opt_r5.aln",
         "src/xa_air_opt_r6.aln",
+        "src/xa_air_opt_r7.aln",
         "src/xa_comp_o2_noalloc.aln",
         "src/xa_comp_caps.aln",
         "src/xa_comp_caps_check.aln",

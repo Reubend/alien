@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 223 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 224 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2360,6 +2360,32 @@ def xa_be_wasm_vconst_rep(v, eb, n, acc):
 
 # Lower v.broadcast: an integer immediate on integer lanes becomes v128.const (the low lane bits of the value), any
 # other source a splat (i64 sources wrapped to i32 for i8/i16/i32 lanes, which keeps the low lane bits exactly).
+def xa_be_wasm_emit_vpack(ins, fx, mc, acc):
+    op = str(xa_air_inst_op(ins))
+    args = xa_air_inst_args(ins)
+    rem = (tail(args) if al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")) else args)
+    a0 = nth(0, rem)
+    a1 = nth(1, rem)
+    d = head(xa_air_inst_dsts(ins))
+    hi_p = al_equal(op, "v.packh")
+    vec_p = (hi_p if al_truthy(hi_p) else xa_air_v_vec_type_p(xa_be_wasm_vop_ty(a0, fx)))
+    if al_truthy(vec_p):
+        r0 = xa_be_wasm_op(a0, 123, None, fx, mc, acc)
+        r1 = xa_be_wasm_op(a1, 123, None, fx, tail(r0), head(r0))
+        lanes = (
+            [8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31]
+            if al_truthy(hi_p)
+            else [0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23]
+        )
+        s1 = xa_obj_wasm_simd_bytes(13, lanes, head(r1))
+        return cons(xa_be_wasm_set(xa_air_v_dst_name(d), 123, fx, s1), tail(r1))
+    else:
+        r0 = xa_be_wasm_op(a0, 124, None, fx, mc, acc)
+        s0 = xa_obj_wasm_simd(20, head(r0))
+        r1 = xa_be_wasm_op(a1, 124, None, fx, tail(r0), s0)
+        s1 = xa_obj_wasm_simd_lane(34, 1, head(r1))
+        return cons(xa_be_wasm_set(xa_air_v_dst_name(d), 123, fx, s1), tail(r1))
+
 def xa_be_wasm_emit_vbcast(ins, fx, mc, acc):
     args = xa_air_inst_args(ins)
     has_ty = al_eq(xa_air_v_op_tag(head(args)), sym("imm-type"))
@@ -2628,16 +2654,22 @@ def xa_be_wasm_simd_op_p(op):
                                                     (
                                                         al_equal(op, "v.broadcast") or
                                                         (
-                                                            al_equal(op, "v.extract") or
+                                                            al_equal(op, "v.pack") or
                                                             (
-                                                                al_equal(op, "v.movemask") or
+                                                                al_equal(op, "v.packh") or
                                                                 (
-                                                                    al_equal(op, "v.widen") or
+                                                                    al_equal(op, "v.extract") or
                                                                     (
-                                                                        al_equal(op, "v.reduce") or
+                                                                        al_equal(op, "v.movemask") or
                                                                         (
-                                                                            al_equal(op, "v.div") or
-                                                                            (al_equal(op, "v.sqrt") or (al_equal(op, "v.f16.widen") or al_equal(op, "v.f16.narrow")))
+                                                                            al_equal(op, "v.widen") or
+                                                                            (
+                                                                                al_equal(op, "v.reduce") or
+                                                                                (
+                                                                                    al_equal(op, "v.div") or
+                                                                                    (al_equal(op, "v.sqrt") or (al_equal(op, "v.f16.widen") or al_equal(op, "v.f16.narrow")))
+                                                                                )
+                                                                            )
                                                                         )
                                                                     )
                                                                 )

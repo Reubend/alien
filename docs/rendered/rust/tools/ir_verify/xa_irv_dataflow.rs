@@ -541,6 +541,15 @@ pub fn xav_step_fpm_core(ins: Vec<Val>, rsp: i64, framed: bool, fpm: XaiFpMap, r
                 xav_fpm_load_dst(f0, fpm, d, xav_i2(ins), xav_i3(ins), w)
             }
         }
+        261 => {
+            let d = xav_i1(ins);
+            let f0 = xav_fpm_del_reg(fpm, xav_i1(ins));
+            if ((d == 4) || (d == 5) || (xav_fpm_tc_prov(fpm, xav_i2(ins))).is_none()) {
+                f0
+            } else {
+                map_put(map_put(f0, d, sym("raw")), al_wrap((d + 16)), sym("raw"))
+            }
+        }
         40 | 42 | 44 | 187 | 120 | 246 | 247 => {
             let d = xav_i1(ins);
             let f0 = xav_fpm_del_reg(fpm, xav_i1(ins));
@@ -1334,7 +1343,7 @@ pub fn xav_inst_rw_masks(ins: Val) -> Val {
         1 => {
             (xav_bitm(xav_i2(ins)), xav_bitm(xav_i1(ins)), 0, 0)
         }
-        2 | 14 | 38 | 135 => {
+        2 | 14 | 38 | 135 | 261 => {
             (xav_bitm(xav_i2(ins)), xav_bitm(xav_i1(ins)), 0, 0)
         }
         3 | 39 | 136 => {
@@ -1724,7 +1733,7 @@ pub fn xav_mem_access_info(ins: Val) -> Val {
         2 => {
             (1, xav_i2(ins), xav_i3(ins), 8)
         }
-        135 => {
+        135 | 261 => {
             (1, xav_i2(ins), xav_i3(ins), 4)
         }
         136 => {
@@ -1937,7 +1946,7 @@ pub fn xav_rt_nonfx_ret_p(tgt: Val) -> Val {
 pub fn xav_update_vkind(ins: Vec<Val>, prev_ins: Val, prev_vk: i64, prev_nfx: i64, rsp: i64, framed: bool, nslots: i64, vk: i64, rslots: XaiRslotsMap, r10_alloc: bool, nfx: i64, code_lbls: XaiStrSet, fpm: XaiFpMap) -> Val {
     let op = head(ins);
     match op {
-        38 | 40 | 42 | 56 | 69 | 78 | 189 | 80 | 84 | 93 | 120 | 132 | 135 | 137 | 138 | 207 | 139 | 177 | 183 | 235 | 236 | 245 | 246 | 247 | 260 => {
+        38 | 40 | 42 | 56 | 69 | 78 | 189 | 80 | 84 | 93 | 120 | 132 | 135 | 137 | 138 | 207 | 139 | 177 | 183 | 235 | 236 | 245 | 246 | 247 | 260 | 261 => {
             let d = xav_i1(ins);
             (xav_vk_set(vk, d, 2), rslots, xav_nfx_clr(nfx, d))
         }
@@ -2631,7 +2640,7 @@ pub fn xav_impl_idiom_w(imap: XaiInstVec, lo: i64, idx: i64, f: i64) -> i64 {
 // local
 fn xav_slot_eq_pure_op_p(op: i64) -> bool {
     match op {
-        0 | 1 | 2 | 4 | 5 | 6 | 7 | 8 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 31 | 34 | 35 | 36 | 38 | 40 | 42 | 44 | 52 | 56 | 60 | 63 | 69 | 70 | 75 | 76 | 78 | 79 | 80 | 81 | 82 | 83 | 84 | 85 | 86 | 87 | 88 | 89 | 90 | 91 | 92 | 93 | 94 | 95 | 97 | 99 | 100 | 101 | 102 | 114 | 116 | 117 | 118 | 119 | 120 | 135 | 139 | 140 | 141 | 143 | 145 | 148 | 152 | 153 | 154 | 155 | 156 | 157 | 163 | 168 | 169 | 170 | 179 | 180 | 181 | 184 | 185 | 187 | 192 | 193 | 195 | 199 | 200 | 201 | 202 | 203 | 204 | 205 | 206 | 245 | 246 | 247 | 249 | 250 | 251 | 252 | 253 | 254 | 255 | 256 | 257 | 258 | 259 | 260 => {
+        0 | 1 | 2 | 4 | 5 | 6 | 7 | 8 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 31 | 34 | 35 | 36 | 38 | 40 | 42 | 44 | 52 | 56 | 60 | 63 | 69 | 70 | 75 | 76 | 78 | 79 | 80 | 81 | 82 | 83 | 84 | 85 | 86 | 87 | 88 | 89 | 90 | 91 | 92 | 93 | 94 | 95 | 97 | 99 | 100 | 101 | 102 | 114 | 116 | 117 | 118 | 119 | 120 | 135 | 139 | 140 | 141 | 143 | 145 | 148 | 152 | 153 | 154 | 155 | 156 | 157 | 163 | 168 | 169 | 170 | 179 | 180 | 181 | 184 | 185 | 187 | 192 | 193 | 195 | 199 | 200 | 201 | 202 | 203 | 204 | 205 | 206 | 245 | 246 | 247 | 249 | 250 | 251 | 252 | 253 | 254 | 255 | 256 | 257 | 258 | 259 | 260 | 261 => {
             true
         }
         _ => {
@@ -2993,7 +3002,7 @@ pub fn xav_amir_copy_eq(n: i64, nb: i64, bmap: XaiBlkVec, imap: XaiInstVec, llis
 // local
 fn xav_fx_slot_skip_p(ins: Vec<Val>, tr: i64) -> bool {
     match head(ins) {
-        1 | 2 | 4 | 14 | 15 | 16 | 38 | 40 | 42 | 44 | 56 | 120 | 135 | 143 | 148 | 163 | 187 | 245 | 246 | 247 => {
+        1 | 2 | 4 | 14 | 15 | 16 | 38 | 40 | 42 | 44 | 56 | 120 | 135 | 143 | 148 | 163 | 187 | 245 | 246 | 247 | 261 => {
             let d = nth(1, ins);
             (numberp(d) && ((!(d == tr)) && (!(d == 5))))
         }

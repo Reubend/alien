@@ -251,6 +251,12 @@ template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) 
     return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) + static_cast<uint64_t>(static_cast<int64_t>(b)));
   } else { return AlVal(a) + AlVal(b); }
 }
+template <typename A, typename B> inline auto al_fx_mul(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) * static_cast<uint64_t>(static_cast<int64_t>(b)));
+  } else { return AlVal(a) * AlVal(b); }
+}
 template <typename A, typename B> inline bool al_eq(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_same_v<DA, std::nullptr_t> && std::is_same_v<DB, std::nullptr_t>) { (void)a; (void)b; return true; }
@@ -2882,6 +2888,41 @@ inline std::string al_string_downcase(std::string s) {
   const auto fast = xa_be_x64_emit_v_fast(opstr, args, d0_xloc, d0_ty, valtbl, loc_map, vmap, fr, st);
   if (!al_is_null(fast)) {
     return fast;
+  } else if (al_equal(opstr, "v.pack") && al_truthy(xa_be_x64_wide_ty_p(d0_ty))) {
+    const auto rem = al_if((al_is_pair(args) && al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-type"))), [&]() { return al_tail(args); }, [&]() { return args; });
+    const auto dx = xa_be_x64_op_xmm_id(d0_xloc);
+    const auto ax = al_if(al_is_pair(rem), [&]() { return xa_be_x64_v_op_xid(al_nth(int64_t{0}, rem), loc_map, vmap, fr); }, [&]() { return int64_t{-1}; });
+    const auto bx = al_if((al_is_pair(rem) && al_is_pair(al_tail(rem))), [&]() { return xa_be_x64_v_op_xid(al_nth(int64_t{1}, rem), loc_map, vmap, fr); }, [&]() { return int64_t{-1}; });
+    if ((dx >= int64_t{0}) && (ax >= int64_t{0}) && (bx >= int64_t{0})) {
+      return xa_be_x64_emit(al_list(int64_t{257}, dx, ax, bx, int64_t{1}), st);
+    } else {
+      throw std::runtime_error(al_str(al_cat("x64 SIMD: 256-bit v.pack requires register-resident vectors: dst ", al_format_sexp(d0_xloc))));
+    }
+  } else if (al_equal(opstr, "v.extract") &&
+    al_truthy(xa_be_x64_v_wide_inst_p(opstr, args, d0_ty, valtbl)) &&
+    al_is_pair(d0_ty) &&
+    al_eq(al_head(d0_ty), al_sym("vec")) &&
+    (xa_be_x64_v_bytes(d0_ty) == int64_t{16}) &&
+    al_truthy([&]() -> AlVal {
+      const auto rem = al_if((al_is_pair(args) && al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-type"))), [&]() { return al_tail(args); }, [&]() { return args; });
+      const auto sx = al_if(al_is_pair(rem), [&]() { return xa_be_x64_v_op_xid(al_nth(int64_t{0}, rem), loc_map, vmap, fr); }, [&]() { return int64_t{-1}; });
+      const auto k = al_if((al_is_pair(rem) && al_is_pair(al_tail(rem))), [&]() { return xa_air_v_op_arg1(al_nth(int64_t{1}, rem)); }, [&]() { return int64_t{-1}; });
+      return ((sx >= int64_t{0}) && ((k == int64_t{0}) || (k == int64_t{1})));
+    }())) {
+    const auto rem = al_if((al_is_pair(args) && al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-type"))), [&]() { return al_tail(args); }, [&]() { return args; });
+    const auto sx = xa_be_x64_v_op_xid(al_nth(int64_t{0}, rem), loc_map, vmap, fr);
+    const auto k = xa_air_v_op_arg1(al_nth(int64_t{1}, rem));
+    if (k == int64_t{0}) {
+      return xa_be_x64_store_xmm(d0_xloc, sx, fr, st);
+    } else {
+      const auto tx = xa_be_x64_pick_xmm_temp(fr, al_list(sx));
+      const auto tmp0 = xa_be_x64_fr_tmp0(fr);
+      [[maybe_unused]] const auto _x_th_1 = st;
+      [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit_xmm_tmp_save(fr, int64_t{5}, tmp0, tx, _x_th_1);
+      [[maybe_unused]] const auto _x_th_3 = xa_be_x64_emit(al_list(int64_t{112}, tx, sx, int64_t{1}), _x_th_2);
+      [[maybe_unused]] const auto _x_th_4 = xa_be_x64_store_xmm(d0_xloc, tx, fr, _x_th_3);
+      return xa_be_x64_emit_xmm_tmp_rest(fr, tx, int64_t{5}, tmp0, _x_th_4);
+    }
   } else if (al_truthy(xa_be_x64_v_wide_inst_p(opstr, args, d0_ty, valtbl))) {
     throw std::runtime_error(al_str(al_cat("x64 SIMD: 256-bit ", al_cat(opstr, al_cat(" has no lowering for these operands (it needs register-resident vectors and a supported op and lane type): dst ", al_cat(al_format_sexp(d0_xloc), al_cat(" args ", al_format_sexp(args))))))));
   } else if (al_equal(opstr, "v.load")) {
@@ -2914,6 +2955,22 @@ inline std::string al_string_downcase(std::string s) {
     const auto has_ty = (al_is_pair(args) && al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-type")));
     const auto src_op = al_if(al_truthy(has_ty), [&]() { return al_nth(int64_t{1}, args); }, [&]() { return al_head(args); });
     return xa_be_x64_emit_v_movemask(d0_xloc, src_op, valtbl, loc_map, vmap, fr, data_map, st);
+  } else if (al_equal(opstr, "v.pack") || al_equal(opstr, "v.packh")) {
+    const auto rem = al_if((al_is_pair(args) && al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-type"))), [&]() { return al_tail(args); }, [&]() { return args; });
+    return xa_be_x64_emit_xmm_binop_ex(
+      (al_equal(opstr, "v.packh") ? int64_t{102} : int64_t{101}),
+      d0_xloc,
+      al_nth(int64_t{0}, rem),
+      al_nth(int64_t{1}, rem),
+      loc_map,
+      vmap,
+      fr,
+      data_map,
+      st,
+      "f64",
+      nullptr,
+      true
+    );
   } else if (al_equal(opstr, "v.broadcast")) {
     const auto has_ty = (al_is_pair(args) && al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-type")));
     const auto src_op = al_if(al_truthy(has_ty), [&]() { return al_nth(int64_t{1}, args); }, [&]() { return al_head(args); });
@@ -2950,18 +3007,67 @@ inline std::string al_string_downcase(std::string s) {
   } else if (al_equal(opstr, "v.extract")) {
     const auto has_ty = (al_is_pair(args) && al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-type")));
     const auto rem = al_if(al_truthy(has_ty), [&]() { return al_tail(args); }, [&]() { return args; });
-    return xa_be_x64_emit_v_extract_mem(
-      al_nth(int64_t{0}, rem),
-      xa_air_v_op_arg1(al_nth(int64_t{1}, rem)),
-      d0_xloc,
-      d0_ty,
-      valtbl,
-      loc_map,
-      vmap,
-      fr,
-      data_map,
-      st
-    );
+    const auto src_op = al_nth(int64_t{0}, rem);
+    const auto k = xa_air_v_op_arg1(al_nth(int64_t{1}, rem));
+    const auto s_xloc = al_if(al_eq(xa_air_v_op_tag(src_op), al_sym("var")), [&]() { return xa_be_x64_vreg_loc(xa_air_v_op_arg1(src_op), loc_map, vmap, fr); }, [&]() { return nullptr; });
+    const auto sx = al_if(al_is_null(s_xloc), [&]() { return int64_t{-1}; }, [&]() { return xa_be_x64_op_xmm_id(s_xloc); });
+    const auto dx = xa_be_x64_op_xmm_id(d0_xloc);
+    const auto f64_p = (al_equal(al_str(d0_ty), "f64") && ((k == int64_t{0}) || (k == int64_t{1})));
+    if (al_truthy(f64_p) && (k == int64_t{0}) && (sx >= int64_t{0})) {
+      return xa_be_x64_store_xmm(d0_xloc, sx, fr, st);
+    } else if (al_truthy(f64_p) &&
+      al_is_pair(s_xloc) &&
+      (al_eq(al_head(s_xloc), al_sym("mem")) || al_eq(al_head(s_xloc), al_sym("mem-simd"))) &&
+      al_is_int(al_tail(s_xloc)) &&
+      (dx >= int64_t{0})) {
+      return xa_be_x64_emit(
+        al_list(
+          int64_t{95},
+          dx,
+          int64_t{5},
+          al_fx_add(al_tail(s_xloc), al_fx_mul(k, int64_t{8}))
+        ),
+        st
+      );
+    } else if (al_truthy(f64_p) &&
+      al_is_pair(s_xloc) &&
+      (al_eq(al_head(s_xloc), al_sym("mem")) || al_eq(al_head(s_xloc), al_sym("mem-simd"))) &&
+      al_is_int(al_tail(s_xloc)) &&
+      al_truthy(xa_be_x64_xmm_free_p(fr, int64_t{15}))) {
+      [[maybe_unused]] const auto _x_th_1 = st;
+      [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit(
+        al_list(
+          int64_t{95},
+          int64_t{15},
+          int64_t{5},
+          al_fx_add(al_tail(s_xloc), al_fx_mul(k, int64_t{8}))
+        ),
+        _x_th_1
+      );
+      return xa_be_x64_store_xmm(d0_xloc, int64_t{15}, fr, _x_th_2);
+    } else if (al_truthy(f64_p) &&
+      (k == int64_t{1}) &&
+      (sx >= int64_t{0}) &&
+      (dx < int64_t{0}) &&
+      al_truthy(xa_be_x64_xmm_free_p(fr, int64_t{15}))) {
+      [[maybe_unused]] const auto _x_th_1 = st;
+      [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit(al_list(int64_t{152}, int64_t{15}, sx), _x_th_1);
+      [[maybe_unused]] const auto _x_th_3 = xa_be_x64_emit(al_list(int64_t{102}, int64_t{15}, int64_t{15}), _x_th_2);
+      return xa_be_x64_store_xmm(d0_xloc, int64_t{15}, fr, _x_th_3);
+    } else {
+      return xa_be_x64_emit_v_extract_mem(
+        src_op,
+        k,
+        d0_xloc,
+        d0_ty,
+        valtbl,
+        loc_map,
+        vmap,
+        fr,
+        data_map,
+        st
+      );
+    }
   } else {
     throw std::runtime_error(al_str(al_cat("Unsupported AIR-L instruction in xa_be_x64: ", opstr)));
   }

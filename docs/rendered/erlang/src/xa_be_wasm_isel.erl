@@ -2715,6 +2715,7 @@ xa_be_wasm_lower_inst(Ins, Bi, Ii, Fx, Mc, Acc) ->
         ("v.f16.widen")(xa_be_wasm_emit_vf16(Ins, true, Fx, Mc, Acc)),
         ("v.f16.narrow")(xa_be_wasm_emit_vf16(Ins, nil, Fx, Mc, Acc)),
         ("v.sdot")(xa_be_wasm_emit_vsdot(Ins, Fx, Mc, Acc)),
+        (("v.pack")("v.packh"))(xa_be_wasm_emit_vpack(Ins, Fx, Mc, Acc)),
         ("v.broadcast")(xa_be_wasm_emit_vbcast(Ins, Fx, Mc, Acc)),
         ("v.extract")(xa_be_wasm_emit_vextract(Ins, Fx, Mc, Acc)),
         ("v.movemask")(xa_be_wasm_emit_vmovemask(Ins, Fx, Mc, Acc)),

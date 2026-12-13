@@ -1184,6 +1184,7 @@ pub fn xat_compiler_modules() -> Val {
         "xa_air_opt_lsr",
         "xa_air_opt_r5",
         "xa_air_opt_r6",
+        "xa_air_opt_r7",
         "xa_comp_o2_noalloc",
         "xa_comp_caps",
         "xa_comp_caps_check",

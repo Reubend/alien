@@ -1352,12 +1352,12 @@ template <typename V = AlVal>
     const auto alen = xav_list_len(ins);
     if ((!al_is_int(op)) ||
       (op < int64_t{0}) ||
-      (op > int64_t{260}) ||
+      (op > int64_t{261}) ||
       (op == int64_t{146}) ||
       (op == int64_t{147}) ||
       (op == int64_t{149}) ||
       (op == int64_t{182})) {
-      return al_cat(fn_name, "@", al_str(idx), ": MIR opcode out of range 0..260: ", al_str(op));
+      return al_cat(fn_name, "@", al_str(idx), ": MIR opcode out of range 0..261: ", al_str(op));
     } else {
       const auto xar_case_k = op;
       if (al_is_int(xar_case_k)) {
@@ -1575,6 +1575,7 @@ template <typename V = AlVal>
           }
           case int64_t{143}:
           case int64_t{245}:
+          case int64_t{261}:
           {
             if ((alen == int64_t{4}) &&
               al_truthy(xav_reg_ok_p(xav_i1(ins))) &&
@@ -1582,7 +1583,7 @@ template <typename V = AlVal>
               al_truthy(xav_i32_ok_p(xav_i3(ins)))) {
               return nullptr;
             } else {
-              return al_cat(fn_name, "@", al_str(idx), ": invalid movzx-rm16 operand in op ", al_str(op));
+              return al_cat(fn_name, "@", al_str(idx), ": invalid movsx/movzx-rm operand in op ", al_str(op));
             }
           }
           case int64_t{144}:
@@ -2631,6 +2632,7 @@ template <typename V = AlVal>
       }
       case int64_t{143}:
       case int64_t{245}:
+      case int64_t{261}:
       {
         return std::make_tuple(xav_bitm(xav_i2(ins)), xav_bitm(xav_i1(ins)), int64_t{0}, int64_t{0});
       }
@@ -3464,7 +3466,7 @@ template <typename V = AlVal>
     }();
     if ((!al_is_int(op)) ||
       (op < int64_t{0}) ||
-      (op > int64_t{260}) ||
+      (op > int64_t{261}) ||
       (op == int64_t{146}) ||
       (op == int64_t{147}) ||
       (op == int64_t{149}) ||
@@ -6103,6 +6105,14 @@ template <typename V = AlVal>
       } else {
         return (m0 & ((b ^ int64_t{65535}) & int64_t{65535}));
       }
+    } else if (op == int64_t{261}) {
+      const auto b = xav_bit(al_nth(int64_t{1}, ins));
+      if (xav_amir_llbl_reg_p(fpm, al_nth(int64_t{2}, ins)) ||
+        (!(al_is_null(xav_fpm_tc_prov(fpm, al_nth(int64_t{2}, ins)))))) {
+        return (m0 | b);
+      } else {
+        return (m0 & ((b ^ int64_t{65535}) & int64_t{65535}));
+      }
     } else if ((op == int64_t{40}) ||
       (op == int64_t{42}) ||
       (op == int64_t{44}) ||
@@ -6253,7 +6263,8 @@ template <typename V = AlVal>
     (op == int64_t{143}) ||
     (op == int64_t{245}) ||
     (op == int64_t{246}) ||
-    (op == int64_t{247}));
+    (op == int64_t{247}) ||
+    (op == int64_t{261}));
 }
 
 /// True when `prev-ins` (the synthetic same-block lea-rip of xav-amir-lrip-prev) shows register `r` still holding the

@@ -3197,6 +3197,7 @@ template <typename V = AlVal>
           case int64_t{127}:
           case int64_t{134}:
           case int64_t{135}:
+          case int64_t{261}:
           {
             if ((alen == int64_t{4}) &&
               xav_reg_ok_p(xav_i1(ins)) &&

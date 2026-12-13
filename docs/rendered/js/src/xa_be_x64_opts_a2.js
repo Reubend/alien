@@ -675,6 +675,7 @@ function xaBeX64DssScanEx(xs, gcFloor, safeSlotMin, usedM) {
       case 135n:
       case 143n:
       case 245n:
+      case 261n:
       {
         if ((nth(2n, ins) === 5n)) {
           const off = nth(3n, ins);
@@ -933,6 +934,7 @@ function xaBeX64DssIntraRev(rxs, gcFloor, safeSlotMin, pinM, deadM, acc, chg) {
       case 135n:
       case 143n:
       case 245n:
+      case 261n:
       case 95n:
       case 114n:
       {
@@ -1060,6 +1062,7 @@ function xaBeX64DssInsReadMask(ins, sm) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     case 95n:
     case 114n:
     {
@@ -1539,6 +1542,7 @@ function xaBeX64NtsScan(xs, gcFloor, safeM, wrM) {
       case 135n:
       case 143n:
       case 245n:
+      case 261n:
       {
         if ((nth(2n, ins) === 5n)) {
           return xaBeX64NtsScan(r1, gcFloor, xaBeX64NtsKillOv(mapKeys(safeM), nth(3n, ins), 8n, safeM), wrM);
@@ -1734,6 +1738,7 @@ function xaBeX64NtsMidOkP(ins, off, r) {
     case 245n:
     case 246n:
     case 247n:
+    case 261n:
     {
       const d = nth(1n, ins);
       return (al_bool((!(d === r))) && al_bool((!(d === 5n))));
@@ -1874,6 +1879,7 @@ function xaBeX64NtsDefBit(ins) {
     case 245n:
     case 246n:
     case 247n:
+    case 261n:
     {
       const d = nth(1n, ins);
       if ((numberp(d) && (d >= 0n) && (d <= 15n))) {
@@ -2903,6 +2909,7 @@ function xaBeX64FcsWriteCsMask(ins) {
     case 245n:
     case 246n:
     case 247n:
+    case 261n:
     {
       const r = nth(1n, ins);
       if (((r === 3n) || (r === 12n) || (r === 13n) || (r === 14n) || (r === 15n))) {
@@ -3281,6 +3288,7 @@ function xaBeX64FcsSubstIns(ins, dupM) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     {
       return cons(
         true,
@@ -3651,6 +3659,7 @@ function xaBeX64CrfRw11(ins, cs, saveOff) {
       case 135n:
       case 143n:
       case 245n:
+      case 261n:
       case 189n:
       {
         return (xaBeX64CrfWk(nth(1n, ins), cs) | xaBeX64CrfRd(nth(2n, ins), cs));
@@ -4005,7 +4014,8 @@ function xaBeX64PpFlagsDeadP(xs, fuel) {
       (op === 245n) ||
       (op === 246n) ||
       (op === 247n) ||
-      (op === 248n))) {
+      (op === 248n) ||
+      (op === 261n))) {
       return xaBeX64PpFlagsDeadP(tail(xs), al_wrap((fuel - 1n)));
     } else {
       return null;
@@ -4239,7 +4249,8 @@ function xaBeX64PpFirstOwP(a, xs, fuel) {
         (op === 38n) ||
         (op === 135n) ||
         (op === 143n) ||
-        (op === 245n)) &&
+        (op === 245n) ||
+        (op === 261n)) &&
       (head(tail(ins)) === a) &&
       (!(nth(2n, ins) === a)))) {
       return true;
@@ -4303,7 +4314,8 @@ function xaBeX64PpOwWork(a, work, ltM, singleRetP) {
             (op === 38n) ||
             (op === 135n) ||
             (op === 143n) ||
-            (op === 245n)) &&
+            (op === 245n) ||
+            (op === 261n)) &&
           (head(tail(ins)) === a) &&
           (!(nth(2n, ins) === a))) ||
         (((op === 40n) ||
@@ -4326,7 +4338,8 @@ function xaBeX64PpOwWork(a, work, ltM, singleRetP) {
             (op === 38n) ||
             (op === 135n) ||
             (op === 143n) ||
-            (op === 245n)) &&
+            (op === 245n) ||
+            (op === 261n)) &&
           (!(head(tail(ins)) === a)) &&
           (!(nth(2n, ins) === a))) ||
         (((op === 40n) ||
@@ -4859,7 +4872,8 @@ function xaBeX64LvLsScan(xs, gcLo, safeMin, defdM, readM, badM) {
       al_equal(ins, [1n, 5n, 4n]) ||
       al_equal(ins, [1n, 4n, 5n]))) {
       return xaBeX64LvLsScan(r1, gcLo, safeMin, defdM, readM, badM);
-    } else if ((((op === 38n) || (op === 135n) || (op === 143n) || (op === 245n)) && (nth(2n, ins) === 5n))) {
+    } else if ((((op === 38n) || (op === 135n) || (op === 143n) || (op === 245n) || (op === 261n)) &&
+      (nth(2n, ins) === 5n))) {
       return xaBeX64LvLsScan(r1, gcLo, safeMin, defdM, readM, xaBeX64LvMarkBadSpan(nth(3n, ins), 8n, badM));
     } else if ((((op === 39n) || (op === 136n) || (op === 142n) || (op === 144n)) && (nth(1n, ins) === 5n))) {
       const off = nth(2n, ins);
@@ -5014,6 +5028,7 @@ function xaBeX64LvOvwNoReadP(ins, r) {
     case 143n:
     case 189n:
     case 245n:
+    case 261n:
     {
       return (al_bool((nth(1n, ins) === r)) && al_bool((!(nth(2n, ins) === r))));
     }
@@ -5104,6 +5119,7 @@ function xaBeX64LvEmgRwMask(ins, off) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     {
       if (((nth(2n, ins) === 5n) &&
         (nth(3n, ins) <= al_wrap((off + 7n))) &&
@@ -5241,6 +5257,7 @@ function xaBeX64LvEmgSubIns(ins, r, f) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     {
       const a = nth(1n, ins);
       const b = nth(2n, ins);
@@ -5766,6 +5783,7 @@ function xaBeX64LvShlMidOkP(x, r1Bit) {
         case 245n:
         case 246n:
         case 247n:
+        case 261n:
         {
           return true;
         }
@@ -6602,6 +6620,7 @@ function xaBeX64LvRwExtra(ins, op, rem, o0, o0Op, l0, out, outLives, lblToBid, l
     case 245n:
     case 246n:
     case 247n:
+    case 261n:
     {
       return xaBeX64LvUnscaleNarrow(ins, rem, out, outLives, lblToBid, liveInM, callArityM, retMask);
     }
@@ -6931,6 +6950,7 @@ function xaBeX64LrFnOk(xs, gcLo, safeMin, slotOk) {
         case 189n:
         case 211n:
         case 245n:
+        case 261n:
         {
           return al_bool((!(al_truthy(xaBeX64LrGprP(nth(1n, ins))) && al_truthy(xaBeX64LrGprP(nth(2n, ins))))));
         }

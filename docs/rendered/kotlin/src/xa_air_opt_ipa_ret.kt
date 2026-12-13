@@ -3558,6 +3558,15 @@ private fun xaAirOptLlArgFacts(opnd: Any?, valtbl: Any?, blocks: Any?): Any? {
                             val kv = xaAirVOpArg1(`as`.first) / 8L
                             listOf("range", kv, kv)
                         }
+                        (op == "l.fix.word" &&
+                            pairp(`as`) &&
+                            xaAirVOpTag(`as`.first) == "var" &&
+                            (xaAirOptR16FixwordI32P(xaAirVOpArg1(`as`.first), valtbl, blocks)) != null) -> {
+                            listOf("range", -2147483648L, 2147483647L)
+                        }
+                        xaAirOptR16FixwordTag0P(ins) != null -> {
+                            "fix"
+                        }
                         else -> {
                             xaAirOptHDefProvenFact(op, `as`)
                         }
@@ -3830,10 +3839,13 @@ private fun xaAirOptLlEffOkP(cfn: Any?, ceff: Long): Any? {
 
 // Finds the first eligible leaf-loop call or tailcall in block `b`'s instructions/terminator.
 // Returns `('call b idx callee-fn ninsts)` or `('tc b -1 callee-fn ninsts)` or nil.
-private fun xaAirOptLlFindInBlk(b: Long, callerNm: Any?, callerRets: Any?, ceff: Long, blocks: List<Any?>, valtbl: Any?, cands: Any?, budget: Long, nb: Long): Any? {
+private fun xaAirOptLlFindInBlk(b: Long, callerNm: Any?, callerRets: Any?, ceff: Long, blocks: List<Any?>, valtbl: Any?, cands: Any?, budget: Long, nb: Long, maxNb: Long): Any? {
     val blk = blocks[b.toInt()]
     val insts = xaAirBlkInsts(blk)
-    val hit = xaAirOptLlFindInst(insts, 0L, insts.size, b, callerNm, ceff, blocks, valtbl, cands, budget, nb)
+    val hit = xaAirOptLlFindInst(
+        insts, 0L, insts.size, b, callerNm, ceff, blocks, valtbl, cands, budget, nb,
+        maxNb
+    )
     if (hit != null) {
         return hit
     } else {
@@ -3851,7 +3863,7 @@ private fun xaAirOptLlFindInBlk(b: Long, callerNm: Any?, callerRets: Any?, ceff:
                 if (cent != null &&
                     cent.second <= budget &&
                     (xaAirOptLlEffOkP(cent.first, ceff)) != null &&
-                    (nb + xaAirFnBlocks(cent.first).size) <= 220L &&
+                    (nb + xaAirFnBlocks(cent.first).size) <= maxNb &&
                     callerRets == xaAirFnRets(cent.first) &&
                     (xaAirOptLlArgsOkP(tas.second, xaAirFnParams(cent.first), valtbl, blocks)) != null) {
                     return listOf("tc", b, -1L, cent.first, cent.second)
@@ -3866,7 +3878,7 @@ private fun xaAirOptLlFindInBlk(b: Long, callerNm: Any?, callerRets: Any?, ceff:
 }
 
 // Scans `insts[i..n)` of block `b` for an eligible leaf-loop `call`/`call.u`.
-private fun xaAirOptLlFindInst(insts: List<Any?>, i: Long, n: Long, b: Long, callerNm: Any?, ceff: Long, blocks: List<Any?>, valtbl: Any?, cands: Any?, budget: Long, nb: Long): Any? {
+private fun xaAirOptLlFindInst(insts: List<Any?>, i: Long, n: Long, b: Long, callerNm: Any?, ceff: Long, blocks: List<Any?>, valtbl: Any?, cands: Any?, budget: Long, nb: Long, maxNb: Long): Any? {
     if (i >= n) {
         return null
     } else {
@@ -3888,31 +3900,69 @@ private fun xaAirOptLlFindInst(insts: List<Any?>, i: Long, n: Long, b: Long, cal
             if (cfn != null &&
                 cent.second <= budget &&
                 (xaAirOptLlEffOkP(cfn, ceff)) != null &&
-                (nb + (cblks.size + 1L)) <= 220L &&
+                (nb + (cblks.size + 1L)) <= maxNb &&
                 (xaAirOptHInlineDstsMatchP(ds, xaAirFnRets(cfn))) != null &&
                 (xaAirOptLlParamsOkP(listOf(listOf(xaAirVDstName(ds.first), xaAirVDstType(ds.first), xaAirInstFacts(ins))))) != null &&
                 (xaAirOptLlArgsOkP(`as`.second, xaAirFnParams(cfn), valtbl, blocks)) != null &&
                 (xaAirOptLlRetsCoverP(cblks, 0L, cblks.size, xaAirFnValtbl(cfn), xaAirInstFacts(ins))) != null) {
                 return listOf("call", b, i, cfn, cent.second)
             } else {
-                return xaAirOptLlFindInst(insts, i + 1L, n, b, callerNm, ceff, blocks, valtbl, cands, budget, nb)
+                return xaAirOptLlFindInst(
+                    insts,
+                    i + 1L,
+                    n,
+                    b,
+                    callerNm,
+                    ceff,
+                    blocks,
+                    valtbl,
+                    cands,
+                    budget,
+                    nb,
+                    maxNb
+                )
             }
         } else {
-            return xaAirOptLlFindInst(insts, i + 1L, n, b, callerNm, ceff, blocks, valtbl, cands, budget, nb)
+            return xaAirOptLlFindInst(
+                insts,
+                i + 1L,
+                n,
+                b,
+                callerNm,
+                ceff,
+                blocks,
+                valtbl,
+                cands,
+                budget,
+                nb,
+                maxNb
+            )
         }
     }
 }
 
-// Finds the first eligible leaf-loop call site across blocks `b..nb-1`.
-private fun xaAirOptLlFindSite(b: Long, nb: Long, callerNm: Any?, callerRets: Any?, ceff: Long, blocks: List<Any?>, valtbl: Any?, cands: Any?, budget: Long): Any? {
+// Finds the first eligible leaf-loop call site across blocks `b..nb-1` with explicit max-nb cap.
+fun xaAirOptLlFindSiteEx(b: Long, nb: Long, callerNm: Any?, callerRets: Any?, ceff: Long, blocks: List<Any?>, valtbl: Any?, cands: Any?, budget: Long, maxNb: Long, hotOnlyP: Any?): Any? {
     if (b >= nb) {
         return null
     } else {
-        val hit = xaAirOptLlFindInBlk(b, callerNm, callerRets, ceff, blocks, valtbl, cands, budget, nb)
+        val hit = if (hotOnlyP != null && (xaAirVHasAttrP(xaAirBlkAttrs(blocks[b.toInt()]), "cold")) != null) null else xaAirOptLlFindInBlk(b, callerNm, callerRets, ceff, blocks, valtbl, cands, budget, nb, maxNb)
         if (hit != null) {
             return hit
         } else {
-            return xaAirOptLlFindSite(b + 1L, nb, callerNm, callerRets, ceff, blocks, valtbl, cands, budget)
+            return xaAirOptLlFindSiteEx(
+                b + 1L,
+                nb,
+                callerNm,
+                callerRets,
+                ceff,
+                blocks,
+                valtbl,
+                cands,
+                budget,
+                maxNb,
+                hotOnlyP
+            )
         }
     }
 }
@@ -3941,7 +3991,7 @@ fun xaAirOptLlSpliceBlks(blocks: List<Any?>, i: Long, nb: Long, b: Long, newB: A
 }
 
 // Applies one leaf-loop inline site `hit` to `fn` and returns the rebuilt function.
-private fun xaAirOptLlApply(fn: Any?, hit: Any?): Any? {
+fun xaAirOptLlApplyPub(fn: Any?, hit: Any?): Any? {
     val blocks = xaAirFnBlocks(fn)
     val nb = blocks.size
     val blkidx = xaAirFnBlkidx(fn)
@@ -4022,7 +4072,7 @@ fun xaAirOptLlFnLoop(fn: Any?, cands: Any?, rem: Long, budget: Long): Any? {
     if (rem <= 0L || budget <= 0L || nb > 190L) {
         return fn
     } else {
-        val hit = xaAirOptLlFindSite(
+        val hit = xaAirOptLlFindSiteEx(
             0L,
             nb,
             xaAirFnName(fn),
@@ -4031,12 +4081,14 @@ fun xaAirOptLlFnLoop(fn: Any?, cands: Any?, rem: Long, budget: Long): Any? {
             blocks,
             xaAirFnValtbl(fn),
             cands,
-            budget
+            budget,
+            220L,
+            null
         )
         if (hit == null) {
             return fn
         } else {
-            return xaAirOptLlFnLoop(xaAirOptLlApply(fn, hit), cands, rem - 1L, budget - nth(4L, hit))
+            return xaAirOptLlFnLoop(xaAirOptLlApplyPub(fn, hit), cands, rem - 1L, budget - nth(4L, hit))
         }
     }
 }

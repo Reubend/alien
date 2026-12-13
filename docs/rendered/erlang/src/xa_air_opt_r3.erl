@@ -1,6 +1,6 @@
 % [Alien pure view (erlang) | 305 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_r3_unbox_cbound_iv_fn/1, xa_air_r3sd_ops_in_p/2, xa_air_r3sd_raw_blks/4, xa_air_opt_r3_order_latch_fn/1, xa_air_r3_ptw_twins_map/1, xa_air_r3ip_pwf_name_p/1, xa_air_opt_r3_inl_pwf_fns/1, xa_air_opt_r2_post_fn/1, xa_air_opt_r2_post_mod_data/2, xa_air_opt_r2_post_mod/1, xa_air_opt_r3_sink_dom_fn/1, xa_air_opt_r3_split_dom_ule_fn/1, xa_air_r3lp_fn_hdr_safe_p_ex/5, xa_air_opt_r3_prop_len_ret_fns_data/2, xa_air_opt_r3_prop_len_ret_fns/1, xa_air_opt_r3_dead_storex_fn/1, xa_air_opt_r3_fold_i32_cmp_fn/1, xa_air_opt_r3_pred_st_fwd_fn/1, xa_air_opt_r3_dom_sar3_fn/1, xa_air_opt_r3_wrap_cse_fn/1, xa_air_r2v_f64_lim_scan/3, xa_air_r2v_build_ld_maps/7, xa_air_opt_r3_fix_i32_param_fn/1, xa_air_r1_shl_imm_add_p/3, xa_air_opt_r3_ipa_i32_pwf_fns_data/2, xa_air_opt_r3_ipa_i32_pwf_fns/1, xa_air_opt_r3_win_guard_fn/1, xa_air_opt_r3_ml_unbox_iv_fn/1, xa_air_opt_r3_state_split_fn/1, xa_air_opt_r3_ml_bce_fn/1, xa_air_opt_r3_hoist_len_sub_fn/1, xa_air_opt_r3_ml_loop_fn/1, xa_air_opt_r3_drop_dup_bce_fn/1]).
+-export([xa_air_opt_r3_unbox_cbound_iv_fn/1, xa_air_r3sd_ops_in_p/2, xa_air_r3sd_raw_blks/4, xa_air_opt_r3_order_latch_fn/1, xa_air_r3_ptw_twins_map/1, xa_air_r3ip_pwf_name_p/1, xa_air_r3ip_blks_ok/6, xa_air_opt_r3_inl_pwf_fns/1, xa_air_opt_r2_post_fn/1, xa_air_opt_r2_post_mod_data/2, xa_air_opt_r2_post_mod/1, xa_air_opt_r3_sink_dom_fn/1, xa_air_opt_r3_split_dom_ule_fn/1, xa_air_r3lp_fn_hdr_safe_p_ex/5, xa_air_opt_r3_prop_len_ret_fns_data/2, xa_air_opt_r3_prop_len_ret_fns/1, xa_air_opt_r3_dead_storex_fn/1, xa_air_opt_r3_fold_i32_cmp_fn/1, xa_air_opt_r3_pred_st_fwd_fn/1, xa_air_opt_r3_dom_sar3_fn/1, xa_air_opt_r3_wrap_cse_fn/1, xa_air_r2v_f64_lim_scan/3, xa_air_r2v_build_ld_maps/7, xa_air_opt_r3_fix_i32_param_fn/1, xa_air_r1_shl_imm_add_p/3, xa_air_opt_r3_ipa_i32_pwf_fns_data/2, xa_air_opt_r3_ipa_i32_pwf_fns/1, xa_air_opt_r3_win_guard_fn/1, xa_air_opt_r3_ml_unbox_iv_fn/1, xa_air_opt_r3_state_split_fn/1, xa_air_opt_r3_ml_bce_fn/1, xa_air_opt_r3_hoist_len_sub_fn/1, xa_air_opt_r3_ml_loop_fn/1, xa_air_opt_r3_drop_dup_bce_fn/1]).
 
 % local
 xa_air_r3u_const_fix(Op, DefM, Vt) ->
@@ -1591,25 +1591,38 @@ xa_air_r3ip_pwf_name_p(Nm) ->
     case (N >= 5) of true -> string_eq_at(Nm, al_wrap((N - 5)), "__pwf"); false -> nil end.
 
 % local
-% -spec xa_air_r3ip_insts_ok(list(), integer(), integer()) -> any().
-xa_air_r3ip_insts_ok(Iv, I, N) ->
+% -spec xa_air_r3ip_insts_ok(list(), integer(), integer(), string()) -> any().
+xa_air_r3ip_insts_ok(Iv, I, N, Top) ->
     case (I >= N) of
         true -> true;
         false ->
             Ins = al_at(Iv, I),
             Op = al_str(xa_air_inst_op(Ins)),
             Info = xa_air_op_info(Op),
-            case ((not (Info =:= nil orelse Info =:= [])) andalso
-                (not al_truthy(xa_air_v_any_call_op_p(Op))) andalso
-                (not (Op =:= "l.alloc")) andalso
-                (not (Op =:= "h.alloc")) andalso
-                ((al_nth(4, Info) band 156) =:= 0)) of
-                true -> xa_air_r3ip_insts_ok(Iv, al_wrap((I + 1)), N);
+            As = xa_air_inst_args(Ins),
+            case (((Op =:= "call.rt") andalso
+                    (I =:= al_wrap((N - 1))) andalso
+                    (Top =:= "unreachable") andalso
+                    al_null(xa_air_inst_dsts(Ins)) andalso
+                    (xa_list_len(As) =:= 1) andalso
+                    (xa_air_v_op_tag(al_car(As)) =:= 'imm-sym') andalso
+                    al_truthy(begin
+                        Sn = al_str(xa_air_v_op_arg1(al_car(As))),
+                        ((Sn =:= "rt_err_i32_rng") orelse
+                            (Sn =:= "rt_err_u8_rng") orelse
+                            (Sn =:= "rt_prim_oob") orelse
+                            (Sn =:= "rt_div_zero"))
+                    end)) orelse
+                ((not (Info =:= nil orelse Info =:= [])) andalso
+                    (not al_truthy(xa_air_v_any_call_op_p(Op))) andalso
+                    (not (Op =:= "l.alloc")) andalso
+                    (not (Op =:= "h.alloc")) andalso
+                    ((al_nth(4, Info) band 156) =:= 0))) of
+                true -> xa_air_r3ip_insts_ok(Iv, al_wrap((I + 1)), N, Top);
                 false -> nil
             end
     end.
 
-% local
 % -spec xa_air_r3ip_blks_ok(list(), integer(), integer(), any(), any(), integer()) -> integer().
 xa_air_r3ip_blks_ok(Blocks, B, Nb, Vt, Blkidx, Ni) ->
     case (B >= Nb) of
@@ -1641,13 +1654,17 @@ xa_air_r3ip_blks_ok(Blocks, B, Nb, Vt, Blkidx, Ni) ->
                                             case (Top =:= "br") of
                                                 AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                                                 _ ->
-                                                    case xa_air_opt_nonuser_trap_p(Top, Tas) of
+                                                    case (Top =:= "unreachable") of
                                                         AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
                                                         _ ->
-                                                            case (Top =:= "ret") of
-                                                                true ->
-                                                                    case (xa_list_len(Tas) =:= 1) of true -> xa_air_opt_licm_var_p(al_car(Tas)); false -> nil end;
-                                                                false -> nil
+                                                            case xa_air_opt_nonuser_trap_p(Top, Tas) of
+                                                                AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
+                                                                _ ->
+                                                                    case (Top =:= "ret") of
+                                                                        true ->
+                                                                            case (xa_list_len(Tas) =:= 1) of true -> xa_air_opt_licm_var_p(al_car(Tas)); false -> nil end;
+                                                                        false -> nil
+                                                                    end
                                                             end
                                                     end
                                             end
@@ -1663,7 +1680,7 @@ xa_air_r3ip_blks_ok(Blocks, B, Nb, Vt, Blkidx, Ni) ->
                 (not al_truthy(xa_air_v_has_attr_p(At, "handler"))) andalso
                 al_truthy(xa_air_opt_h_inline_params_ok_p(xa_air_blk_params(Blk), Vt)) andalso
                 al_truthy(xa_air_opt_ll_params_ok_p(xa_air_blk_params(Blk))) andalso
-                al_truthy(xa_air_r3ip_insts_ok(Iv, 0, K))) of
+                al_truthy(xa_air_r3ip_insts_ok(Iv, 0, K, Top))) of
                 true -> xa_air_r3ip_blks_ok(Blocks, al_wrap((B + 1)), Nb, Vt, Blkidx, Ni1);
                 false -> -1
             end
@@ -1838,7 +1855,7 @@ xa_air_opt_r2_post_fn(Fn) ->
             ),
             F2a = xa_air_opt_r3_drop_dup_bce_fn(xa_air_opt_r3_wrap_cse_fn(xa_air_opt_r3_fold_i32_cmp_fn(xa_air_opt_r2_post_dom_fn(F1c)))),
             F2m = xa_air_opt_r3_pred_st_fwd_fn(F2a),
-            F2 = xa_air_opt_r3_dead_storex_fn(xa_air_opt_r2_memfwd_fn(xa_air_opt_r2_slp2_fn(F2m))),
+            F2 = xa_air_opt_r16_f64_divsqrt_slp_fn(xa_air_opt_r3_dead_storex_fn(xa_air_opt_r2_memfwd_fn(xa_air_opt_r2_slp2_fn(F2m)))),
             F2u = xa_air_opt_r2_unswitch_leaf_fn(F2),
             F2u2 = case (F2u =:= F2) of
                 true -> F2u;
@@ -2857,6 +2874,8 @@ xa_air_r3lp_hdr_safe_op_p(Op, As, Vt, NnM, L1, M8) ->
         (Op =:= "v.div") orelse
         (Op =:= "v.sqrt") orelse
         (Op =:= "v.broadcast") orelse
+        (Op =:= "v.pack") orelse
+        (Op =:= "v.packh") orelse
         (Op =:= "v.extract")) of
         true -> true;
         false -> case ((Op =:= "l.store") andalso

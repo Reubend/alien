@@ -2168,11 +2168,13 @@ func xaAirR7mDeadPtwMap(fns any, ptwM any) any {
 // Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references.
 func xaAirOptR5PostModData(fns any, modData any) any {
 	dref := func() any { if (modData == nil) { return map[any]any{} }; return xaAirIpa2ScanData(modData, map[any]any{}) }()
-	ptwM := xaAirR3PtwTwinsMap(fns)
-	bad0 := alTail(xaAirR3lpScanCFns(fns, map[any]any{}, dref))
-	lpM := xaAirR3lpCollect(fns, ptwM, bad0, map[any]any{}, 6)
-	deadM := xaAirR7mDeadPtwMapData(fns, ptwM, modData)
-	f1 := func() any { if (alLen(lpM) == 0) { return fns }; return xaAirR6mRoundsData(fns, ptwM, lpM, deadM, dref, 4) }()
+	ptwM0 := xaAirR3PtwTwinsMap(fns)
+	fns0 := xaAirOptR16InlLeafPwfFns(fns, ptwM0)
+	ptwM := func() any { if alEq(fns0, fns) { return ptwM0 }; return xaAirR3PtwTwinsMap(fns0) }()
+	bad0 := alTail(xaAirR3lpScanCFns(fns0, map[any]any{}, dref))
+	lpM := xaAirR3lpCollect(fns0, ptwM, bad0, map[any]any{}, 6)
+	deadM := xaAirR7mDeadPtwMapData(fns0, ptwM, modData)
+	f1 := func() any { if (alLen(lpM) == 0) { return fns0 }; return xaAirR6mRoundsData(fns0, ptwM, lpM, deadM, dref, 4) }()
 	f2 := xaAirOptR9PropArgLenFnsData(f1, ptwM, deadM, modData)
 	return xaAirOptR10PostModFns(f2, nil)
 }

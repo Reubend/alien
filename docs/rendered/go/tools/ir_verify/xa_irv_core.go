@@ -2540,7 +2540,7 @@ func xavCheckInstBounds[V any](ins any, fnName string, idx int64, localLbls map[
 				} else {
 					return alCat(fnName, "@", alStr(idx), ": invalid reg-reg operand in op ", alStr(op))
 				}
-			case 2, 14, 38, 81, 95, 97, 106, 111, 114, 121, 126, 127, 134, 135:
+			case 2, 14, 38, 81, 95, 97, 106, 111, 114, 121, 126, 127, 134, 135, 261:
 				if ((alen == 4) &&
 					alTruthy(xavRegOkP(xavI1(ins))) &&
 					alTruthy(xavRegOkP(xavI2(ins))) &&

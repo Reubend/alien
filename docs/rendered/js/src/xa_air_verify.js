@@ -2933,7 +2933,13 @@ function xaAirVTypingVecAOpP(opstr) {
                             al_equal(opstr, "v.xor") ||
                             (
                               al_equal(opstr, "v.broadcast") ||
-                              (al_equal(opstr, "v.widen") || (al_equal(opstr, "v.div") || al_equal(opstr, "v.sqrt")))
+                              (
+                                al_equal(opstr, "v.pack") ||
+                                (
+                                  al_equal(opstr, "v.packh") ||
+                                  (al_equal(opstr, "v.widen") || (al_equal(opstr, "v.div") || al_equal(opstr, "v.sqrt")))
+                                )
+                              )
                             )
                           )
                         )
@@ -3043,6 +3049,8 @@ function xaAirVCheckInstTypingVecA(inst, valtbl, blocks, dataMap, fnMap, privP, 
         )
     );
     return xaAirVCheckAllArgsType(args, d0ty, valtbl, fnName, blkName, src, opstr, e1);
+  } else if ((al_equal(opstr, "v.pack") || al_equal(opstr, "v.packh"))) {
+    return xaAirVCheckPack(opstr, ndsts, d0ty, args, valtbl, fnName, blkName, src, errs);
   } else if (al_equal(opstr, "v.broadcast")) {
     const hasTy = (pairp(args) && al_eq(xaAirVOpTag(head(args)), sym("imm-type")));
     const srcOp = (al_truthy(hasTy) ? (pairp(tail(args)) ? nth(1n, args) : null) : head(args));

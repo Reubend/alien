@@ -2041,7 +2041,12 @@ xcb_step_rot(C, St, Ins, Idx) ->
 xcb_step_mem(C, St, Ins, Idx) ->
     Op = al_nth(0, Ins),
     Al = xav_list_len(Ins),
-    case ((Op =:= 2) orelse (Op =:= 38) orelse (Op =:= 135) orelse (Op =:= 143) orelse (Op =:= 245)) of
+    case ((Op =:= 2) orelse
+        (Op =:= 38) orelse
+        (Op =:= 135) orelse
+        (Op =:= 143) orelse
+        (Op =:= 245) orelse
+        (Op =:= 261)) of
         true -> case (not (Al =:= 4)) of
             true -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": malformed GPR load arity (fail closed)")), St, 3, nil};
             false ->
@@ -2049,13 +2054,23 @@ xcb_step_mem(C, St, Ins, Idx) ->
                     true -> 8;
                     false -> case (Op =:= 38) of
                         true -> 1;
-                        false -> case (Op =:= 135) of
+                        false -> case ((Op =:= 135) orelse (Op =:= 261)) of
                             true -> 4;
                             false -> 2
                         end
                     end
                 end,
-                xcb_ld_gpr(C, St, Idx, al_nth(1, Ins), al_nth(2, Ins), -1, al_nth(3, Ins), W, (Op =:= 143))
+                xcb_ld_gpr(
+                    C,
+                    St,
+                    Idx,
+                    al_nth(1, Ins),
+                    al_nth(2, Ins),
+                    -1,
+                    al_nth(3, Ins),
+                    W,
+                    ((Op =:= 143) orelse (Op =:= 261))
+                )
         end;
         false -> case ((Op =:= 40) orelse
             (Op =:= 246) orelse
@@ -4222,7 +4237,8 @@ xcb_step(C, St, Ins, Idx) ->
                                                     143,
                                                     144,
                                                     151,
-                                                    171
+                                                    171,
+                                                    261
                                                 ]
                                             )) of
                                                 true -> xcb_step_mem(C, St, Ins, Idx);

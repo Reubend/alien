@@ -2680,8 +2680,10 @@
     (xav-amir-neg "air-mir-neg-avx2-vmovq-raw-root" "xfn_avx2_5" 1 t
       (list 0 "xfn_avx2_5") (list 18 5) (list 1 5 4) (list 20 1) (list 12 4 8) (list 142 5 -16 7)
       (list 4 0 8) (list 260 0 1) (list 3 5 -16 0) (list 9 "rt_b_cons") (list 1 4 5) (list 19 5) (list 21))
-    (xav-amir-neg "air-mir-neg-avx2-op261-oob" "xfn_avx2_6" 0 t
-      (list 0 "xfn_avx2_6") (list 261 0 1) (list 21))
+    (xav-amir-neg "air-mir-neg-avx2-op262-oob" "xfn_avx2_6" 0 t
+      (list 0 "xfn_avx2_6") (list 262 0 1) (list 21))
+    (xav-amir-neg "air-mir-neg-r16-op261-r12" "xfn_r16_op261" 0 t
+      (list 0 "xfn_r16_op261") (list 18 5) (list 1 5 4) (list 20 0) (list 12 4 16) (list 261 12 5 -16) (list 4 0 7) (list 1 4 5) (list 19 5) (list 21))
     (xav-amir-neg "air-mir-neg-wr-slow-r10-fp" "xfn_wr_slow_fp" 0 t
       (list 0 "xfn_wr_slow_fp") (list 1 10 5) (list 9 "rt_x64_wr_slow") (list 4 0 7) (list 21))
     (xav-amir-neg "air-mir-neg-wr-slow-r10-raw-ret" "xfn_wr_slow_raw" 0 t

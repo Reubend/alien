@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 223 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 224 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3702,6 +3702,70 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 
 /// Lower v.broadcast: an integer immediate on integer lanes becomes v128.const (the low lane bits of the value), any
 /// other source a splat (i64 sources wrapped to i32 for i8/i16/i32 lanes, which keeps the low lane bits exactly).
+[[nodiscard]] AlVal xa_be_wasm_emit_vpack(auto ins, auto fx, auto mc, auto acc) {
+  const auto op = al_str(xa_air_inst_op(ins));
+  const auto args = xa_air_inst_args(ins);
+  const auto rem = al_if(al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-type")), [&]() { return al_tail(args); }, [&]() { return args; });
+  const auto a0 = al_nth(int64_t{0}, rem);
+  const auto a1 = al_nth(int64_t{1}, rem);
+  const auto d = al_head(xa_air_inst_dsts(ins));
+  const auto hi_p = al_equal(op, "v.packh");
+  const auto vec_p = al_or(hi_p, [&]() -> AlVal { return xa_air_v_vec_type_p(xa_be_wasm_vop_ty(a0, fx)); });
+  if (al_truthy(vec_p)) {
+    const auto r0 = xa_be_wasm_op(a0, int64_t{123}, nullptr, fx, mc, acc);
+    const auto r1 = xa_be_wasm_op(a1, int64_t{123}, nullptr, fx, al_tail(r0), al_head(r0));
+    const auto lanes = [&]() -> AlVal {
+      if (al_truthy(hi_p)) {
+        return sexp(
+          int64_t{8},
+          int64_t{9},
+          int64_t{10},
+          int64_t{11},
+          int64_t{12},
+          int64_t{13},
+          int64_t{14},
+          int64_t{15},
+          int64_t{24},
+          int64_t{25},
+          int64_t{26},
+          int64_t{27},
+          int64_t{28},
+          int64_t{29},
+          int64_t{30},
+          int64_t{31}
+        );
+      } else {
+        return sexp(
+          int64_t{0},
+          int64_t{1},
+          int64_t{2},
+          int64_t{3},
+          int64_t{4},
+          int64_t{5},
+          int64_t{6},
+          int64_t{7},
+          int64_t{16},
+          int64_t{17},
+          int64_t{18},
+          int64_t{19},
+          int64_t{20},
+          int64_t{21},
+          int64_t{22},
+          int64_t{23}
+        );
+      }
+    }();
+    const auto s1 = xa_obj_wasm_simd_bytes(int64_t{13}, lanes, al_head(r1));
+    return al_cons(xa_be_wasm_set(xa_air_v_dst_name(d), int64_t{123}, fx, s1), al_tail(r1));
+  } else {
+    const auto r0 = xa_be_wasm_op(a0, int64_t{124}, nullptr, fx, mc, acc);
+    const auto s0 = xa_obj_wasm_simd(int64_t{20}, al_head(r0));
+    const auto r1 = xa_be_wasm_op(a1, int64_t{124}, nullptr, fx, al_tail(r0), s0);
+    const auto s1 = xa_obj_wasm_simd_lane(int64_t{34}, int64_t{1}, al_head(r1));
+    return al_cons(xa_be_wasm_set(xa_air_v_dst_name(d), int64_t{123}, fx, s1), al_tail(r1));
+  }
+}
+
 [[nodiscard]] AlVal xa_be_wasm_emit_vbcast(auto ins, auto fx, auto mc, auto acc) {
   const auto args = xa_air_inst_args(ins);
   const auto has_ty = al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-type"));
@@ -4044,6 +4108,8 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     al_equal(op, "v.fma") ||
     al_equal(op, "v.sdot") ||
     al_equal(op, "v.broadcast") ||
+    al_equal(op, "v.pack") ||
+    al_equal(op, "v.packh") ||
     al_equal(op, "v.extract") ||
     al_equal(op, "v.movemask") ||
     al_equal(op, "v.widen") ||

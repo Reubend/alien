@@ -2492,6 +2492,8 @@ fun xaAirVTypingVecAOpP(opstr: Any?): Boolean {
         opstr == "v.and" ||
         opstr == "v.xor" ||
         opstr == "v.broadcast" ||
+        opstr == "v.pack" ||
+        opstr == "v.packh" ||
         opstr == "v.widen" ||
         opstr == "v.div" ||
         opstr == "v.sqrt")
@@ -2578,6 +2580,9 @@ fun xaAirVCheckInstTypingVecA(inst: Any?, valtbl: Any?, blocks: Any?, dataMap: A
                 }
             }
             return xaAirVCheckAllArgsType(args, d0ty, valtbl, fnName, blkName, src, opstr, e1)
+        }
+        (opstr == "v.pack" || opstr == "v.packh") -> {
+            return xaAirVCheckPack(opstr, ndsts, d0ty, args, valtbl, fnName, blkName, src, errs)
         }
         opstr == "v.broadcast" -> {
             val hasTy = (pairp(args) && xaAirVOpTag(args.first) == "imm-type")

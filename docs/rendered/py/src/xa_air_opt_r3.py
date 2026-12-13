@@ -1213,23 +1213,36 @@ def xa_air_r3ip_pwf_name_p(nm):
     return (string_eq_at(nm, al_wrap((n - 5)), "__pwf") if (n >= 5) else None)
 
 # local
-def xa_air_r3ip_insts_ok(iv: list[Any], i: int, n: int):
+def xa_air_r3ip_insts_ok(iv: list[Any], i: int, n: int, top: str):
     if (i >= n):
         return True
     else:
         ins = al_vec_ref(iv, i)
         op = str(xa_air_inst_op(ins))
         info = xa_air_op_info(op)
-        if ((not (info is None)) and
-            (not al_truthy(xa_air_v_any_call_op_p(op))) and
-            (not al_equal(op, "l.alloc")) and
-            (not al_equal(op, "h.alloc")) and
-            al_num_eq((nth(4, info) & 156), 0)):
-            return xa_air_r3ip_insts_ok(iv, al_wrap((i + 1)), n)
+        as_ = xa_air_inst_args(ins)
+        if ((al_equal(op, "call.rt") and
+                al_num_eq(i, al_wrap((n - 1))) and
+                al_equal(top, "unreachable") and
+                (xa_air_inst_dsts(ins) is None) and
+                al_num_eq(xa_list_len(as_), 1) and
+                al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) and
+                al_truthy((
+                    lambda sn:
+                        (
+                            al_equal(sn, "rt_err_i32_rng") or
+                            (al_equal(sn, "rt_err_u8_rng") or (al_equal(sn, "rt_prim_oob") or al_equal(sn, "rt_div_zero")))
+                        )
+                )(str(xa_air_v_op_arg1(head(as_)))))) or
+            ((not (info is None)) and
+                (not al_truthy(xa_air_v_any_call_op_p(op))) and
+                (not al_equal(op, "l.alloc")) and
+                (not al_equal(op, "h.alloc")) and
+                al_num_eq((nth(4, info) & 156), 0))):
+            return xa_air_r3ip_insts_ok(iv, al_wrap((i + 1)), n, top)
         else:
             return None
 
-# local
 def xa_air_r3ip_blks_ok(blocks: list[Any], b: int, nb: int, vt, blkidx, ni: int) -> int:
     if (b >= nb):
         return ni
@@ -1251,12 +1264,16 @@ def xa_air_r3ip_blks_ok(blocks: list[Any], b: int, nb: int, vt, blkidx, ni: int)
                         else (
                             True
                             if al_equal(top, "br")
-                            else al_or(
-                                xa_air_opt_nonuser_trap_p(top, tas),
-                                lambda: (
-                                    (xa_air_opt_licm_var_p(head(tas)) if al_num_eq(xa_list_len(tas), 1) else None)
-                                    if al_equal(top, "ret")
-                                    else None
+                            else (
+                                True
+                                if al_equal(top, "unreachable")
+                                else al_or(
+                                    xa_air_opt_nonuser_trap_p(top, tas),
+                                    lambda: (
+                                        (xa_air_opt_licm_var_p(head(tas)) if al_num_eq(xa_list_len(tas), 1) else None)
+                                        if al_equal(top, "ret")
+                                        else None
+                                    )
                                 )
                             )
                         )
@@ -1275,7 +1292,7 @@ def xa_air_r3ip_blks_ok(blocks: list[Any], b: int, nb: int, vt, blkidx, ni: int)
             (not al_truthy(xa_air_v_has_attr_p(at, "handler"))) and
             al_truthy(xa_air_opt_h_inline_params_ok_p(xa_air_blk_params(blk), vt)) and
             al_truthy(xa_air_opt_ll_params_ok_p(xa_air_blk_params(blk))) and
-            al_truthy(xa_air_r3ip_insts_ok(iv, 0, k))):
+            al_truthy(xa_air_r3ip_insts_ok(iv, 0, k, top))):
             return xa_air_r3ip_blks_ok(blocks, al_wrap((b + 1)), nb, vt, blkidx, ni1)
         else:
             return -1
@@ -1404,7 +1421,7 @@ def xa_air_opt_r2_post_fn(fn):
         f1c = xa_air_opt_r3_win_guard_fn((f1d if al_eq(f1b, f0) else xa_air_opt_bw_fn(f1d)))
         f2a = xa_air_opt_r3_drop_dup_bce_fn(xa_air_opt_r3_wrap_cse_fn(xa_air_opt_r3_fold_i32_cmp_fn(xa_air_opt_r2_post_dom_fn(f1c))))
         f2m = xa_air_opt_r3_pred_st_fwd_fn(f2a)
-        f2 = xa_air_opt_r3_dead_storex_fn(xa_air_opt_r2_memfwd_fn(xa_air_opt_r2_slp2_fn(f2m)))
+        f2 = xa_air_opt_r16_f64_divsqrt_slp_fn(xa_air_opt_r3_dead_storex_fn(xa_air_opt_r2_memfwd_fn(xa_air_opt_r2_slp2_fn(f2m))))
         f2u = xa_air_opt_r2_unswitch_leaf_fn(f2)
         f2u2 = (f2u if al_eq(f2u, f2) else xa_air_r2u_rounds(f2u, 4))
         f2j = xa_air_opt_r2_jthread_fn(f2u2)
@@ -2307,6 +2324,8 @@ def xa_air_r3lp_hdr_safe_op_p(op, as_, vt, nn_m, l1, m8):
         al_equal(op, "v.div") or
         al_equal(op, "v.sqrt") or
         al_equal(op, "v.broadcast") or
+        al_equal(op, "v.pack") or
+        al_equal(op, "v.packh") or
         al_equal(op, "v.extract")):
         return True
     elif (al_equal(op, "l.store") and

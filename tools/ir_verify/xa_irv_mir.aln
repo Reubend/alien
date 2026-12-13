@@ -405,8 +405,8 @@
     (cat fn-name "@" (str idx) ": MIR instruction is not a list")
     (let ((op (car ins))
           (alen (xav-list-len ins)))
-      (if (or (not (numberp op)) (< op 0) (> op 260) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
-        (cat fn-name "@" (str idx) ": MIR opcode out of range 0..260: " (str op))
+      (if (or (not (numberp op)) (< op 0) (> op 261) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
+        (cat fn-name "@" (str idx) ": MIR opcode out of range 0..261: " (str op))
         (case op
           ((0 5 6 7 8 9 15 16 17 47 180)
            (xav-amir-check-inst-labels ins fn-name idx local-lbls fn-entries code-lbls strict-p op alen))
@@ -474,9 +474,9 @@
           (142
            (if (and (fx= alen 4) (xav-reg-ok-p (xav-i1 ins)) (xav-i32-ok-p (xav-i2 ins)) (xav-i32-ok-p (xav-i3 ins)))
              nil (cat fn-name "@" (str idx) ": invalid mov-mi64 operand in op 142")))
-          ((143 245)
+          ((143 245 261)
            (if (and (fx= alen 4) (xav-reg-ok-p (xav-i1 ins)) (xav-reg-ok-p (xav-i2 ins)) (xav-i32-ok-p (xav-i3 ins)))
-             nil (cat fn-name "@" (str idx) ": invalid movzx-rm16 operand in op " (str op))))
+             nil (cat fn-name "@" (str idx) ": invalid movsx/movzx-rm operand in op " (str op))))
           (144
            (if (and (fx= alen 4) (xav-reg-ok-p (xav-i1 ins)) (xav-i32-ok-p (xav-i2 ins)) (xav-reg-ok-p (xav-i3 ins)))
              nil (cat fn-name "@" (str idx) ": invalid mov-mr16 operand in op 144")))
@@ -879,7 +879,7 @@
       ((22 28) (values (fxor (xav-bitm (xav-i1 ins)) (xav-bitm (xav-i2 ins))) 0 0 0))
       (140 (let ((b (xav-bitm (xav-i2 ins)))) (values b b 0 0)))
       (141 (let ((b (xav-bitm (xav-i1 ins)))) (values b b 0 0)))
-      ((143 245) (values (xav-bitm (xav-i2 ins)) (xav-bitm (xav-i1 ins)) 0 0))
+      ((143 245 261) (values (xav-bitm (xav-i2 ins)) (xav-bitm (xav-i1 ins)) 0 0))
       (144 (values (fxor (xav-bitm (xav-i1 ins)) (xav-bitm (xav-i3 ins))) 0 0 0))
       (145 (values (xav-bitm (xav-i3 ins)) (xav-bitm (xav-i2 ins)) 0 0))
       (148 (values (fxor (xav-bitm (xav-i2 ins)) (xav-bitm (xav-i3 ins))) (xav-bitm (xav-i1 ins)) 0 0))
@@ -1324,7 +1324,7 @@
                               (or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 21) (fx= op 60)))
                        (fx+ idx 1)
                        blk-start)))
-       (if (or (not (numberp op)) (< op 0) (> op 260) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
+       (if (or (not (numberp op)) (< op 0) (> op 261) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
          (values nil 0)
          (bind (rmask wmask _xrm _xwm) (xav-amir-rw-masks ins)
            (bind (d1 tk1)
@@ -2633,6 +2633,13 @@
                           (xav-tc-handler-load-p (xav-fpm-tc-prov fpm (nth 2 ins)) (nth 3 ins) w))
                     (fxor m0 b)
                     (fxand m0 (fxand (fxxor b 65535) 65535)))))
+               ;; Signed `op 261` (`movsxd-rm32`): fail closed like `op 120` (never assume unsigned handler offset).
+               ((fx= op 261)
+                (let ((b (xav-bit (nth 1 ins))))
+                  (if (or (xav-amir-llbl-reg-p fpm (nth 2 ins))
+                          (not (null (xav-fpm-tc-prov fpm (nth 2 ins)))))
+                    (fxor m0 b)
+                    (fxand m0 (fxand (fxxor b 65535) 65535)))))
                ((or (fx= op 40) (fx= op 42) (fx= op 44) (fx= op 187) (fx= op 120) (fx= op 246) (fx= op 247))
                 (let ((b (xav-bit (nth 1 ins))))
                   (if (or (xav-amir-llbl-reg-p fpm (nth 2 ins))
@@ -2701,7 +2708,7 @@
 ;; `lock cmpxchg` (74), which keeps rax when the memory word equals it (xav-amir-elbl-step keeps rax's own mark).
 (def- xav-amir-addr-read-op-p ((op i64)) -> bool
   (or (fx= op 2) (fx= op 16) (fx= op 19) (fx= op 38) (fx= op 40) (fx= op 42) (fx= op 44) (fx= op 187) (fx= op 53) (fx= op 70)
-      (fx= op 72) (fx= op 73) (fx= op 120) (fx= op 135) (fx= op 143) (fx= op 245) (fx= op 246) (fx= op 247)))
+      (fx= op 72) (fx= op 73) (fx= op 120) (fx= op 135) (fx= op 143) (fx= op 245) (fx= op 246) (fx= op 247) (fx= op 261)))
 
 ;; True when `prev-ins` (the synthetic same-block lea-rip of xav-amir-lrip-prev) shows register `r` still holding the
 ;; raw address of a static .rodata object that `tag` tags (xav-static-data-tag-p): the only arithmetic AIR code does on

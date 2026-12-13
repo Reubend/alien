@@ -3079,6 +3079,13 @@ private func xaAirOptLlArgFacts(_ opnd: Any?, _ valtbl: Any?, _ blocks: Any?) ->
                     (xaAirLFixnumFits(xaAirVOpArg1(`as`.0) / 8)) != nil) {
                     let kv = xaAirVOpArg1(`as`.0) / 8
                     return ["range", kv, kv]
+                } else if (op == "l.fix.word" &&
+                    pairp(`as`) &&
+                    xaAirVOpTag(`as`.0) == "var" &&
+                    (xaAirOptR16FixwordI32P(xaAirVOpArg1(`as`.0), valtbl, blocks)) != nil) {
+                    return ["range", -2147483648, 2147483647]
+                } else if xaAirOptR16FixwordTag0P(ins) != nil {
+                    return "fix"
                 } else {
                     return xaAirOptHDefProvenFact(op, `as`)
                 }
@@ -3315,7 +3322,7 @@ private func xaAirOptLlEffOkP(_ cfn: Any?, _ ceff: Int64) -> Any? {
 
 /// Finds the first eligible leaf-loop call or tailcall in block `b`'s instructions/terminator.
 /// Returns `('call b idx callee-fn ninsts)` or `('tc b -1 callee-fn ninsts)` or nil.
-private func xaAirOptLlFindInBlk(_ b: Int64, _ callerNm: Any?, _ callerRets: Any?, _ ceff: Int64, _ blocks: [Any], _ valtbl: Any?, _ cands: Any?, _ budget: Int64, _ nb: Int64) -> Any? {
+private func xaAirOptLlFindInBlk(_ b: Int64, _ callerNm: Any?, _ callerRets: Any?, _ ceff: Int64, _ blocks: [Any], _ valtbl: Any?, _ cands: Any?, _ budget: Int64, _ nb: Int64, _ maxNb: Int64) -> Any? {
     let blk = blocks[Int(b)]
     let insts = xaAirBlkInsts(blk)
     let hit = xaAirOptLlFindInst(
@@ -3329,7 +3336,8 @@ private func xaAirOptLlFindInBlk(_ b: Int64, _ callerNm: Any?, _ callerRets: Any
         valtbl,
         cands,
         budget,
-        nb
+        nb,
+        maxNb
     )
     if hit != nil {
         return hit
@@ -3346,7 +3354,7 @@ private func xaAirOptLlFindInBlk(_ b: Int64, _ callerNm: Any?, _ callerRets: Any
                 if (cent != nil &&
                     cent.1 <= budget &&
                     (xaAirOptLlEffOkP(cent.0, ceff)) != nil &&
-                    (nb + Int64(xaAirFnBlocks(cent.0).count)) <= 220 &&
+                    (nb + Int64(xaAirFnBlocks(cent.0).count)) <= maxNb &&
                     callerRets == xaAirFnRets(cent.0) &&
                     (xaAirOptLlArgsOkP(tas.1, xaAirFnParams(cent.0), valtbl, blocks)) != nil) {
                     return ["tc", b, -1, cent.0, cent.1]
@@ -3361,7 +3369,7 @@ private func xaAirOptLlFindInBlk(_ b: Int64, _ callerNm: Any?, _ callerRets: Any
 }
 
 /// Scans `insts[i..n)` of block `b` for an eligible leaf-loop `call`/`call.u`.
-private func xaAirOptLlFindInst(_ insts: [Any], _ i: Int64, _ n: Int64, _ b: Int64, _ callerNm: Any?, _ ceff: Int64, _ blocks: [Any], _ valtbl: Any?, _ cands: Any?, _ budget: Int64, _ nb: Int64) -> Any? {
+private func xaAirOptLlFindInst(_ insts: [Any], _ i: Int64, _ n: Int64, _ b: Int64, _ callerNm: Any?, _ ceff: Int64, _ blocks: [Any], _ valtbl: Any?, _ cands: Any?, _ budget: Int64, _ nb: Int64, _ maxNb: Int64) -> Any? {
     if i >= n {
         return nil
     } else {
@@ -3383,31 +3391,43 @@ private func xaAirOptLlFindInst(_ insts: [Any], _ i: Int64, _ n: Int64, _ b: Int
             if (cfn != nil &&
                 cent.1 <= budget &&
                 (xaAirOptLlEffOkP(cfn, ceff)) != nil &&
-                (nb + (Int64(cblks.count) + 1)) <= 220 &&
+                (nb + (Int64(cblks.count) + 1)) <= maxNb &&
                 (xaAirOptHInlineDstsMatchP(ds, xaAirFnRets(cfn))) != nil &&
                 (xaAirOptLlParamsOkP([[xaAirVDstName(ds.0), xaAirVDstType(ds.0), xaAirInstFacts(ins)]])) != nil &&
                 (xaAirOptLlArgsOkP(`as`.1, xaAirFnParams(cfn), valtbl, blocks)) != nil &&
                 (xaAirOptLlRetsCoverP(cblks, 0, Int64(cblks.count), xaAirFnValtbl(cfn), xaAirInstFacts(ins))) != nil) {
                 return ["call", b, i, cfn, cent.1]
             } else {
-                return xaAirOptLlFindInst(insts, i + 1, n, b, callerNm, ceff, blocks, valtbl, cands, budget, nb)
+                return xaAirOptLlFindInst(insts, i + 1, n, b, callerNm, ceff, blocks, valtbl, cands, budget, nb, maxNb)
             }
         } else {
-            return xaAirOptLlFindInst(insts, i + 1, n, b, callerNm, ceff, blocks, valtbl, cands, budget, nb)
+            return xaAirOptLlFindInst(insts, i + 1, n, b, callerNm, ceff, blocks, valtbl, cands, budget, nb, maxNb)
         }
     }
 }
 
-/// Finds the first eligible leaf-loop call site across blocks `b..nb-1`.
-private func xaAirOptLlFindSite(_ b: Int64, _ nb: Int64, _ callerNm: Any?, _ callerRets: Any?, _ ceff: Int64, _ blocks: [Any], _ valtbl: Any?, _ cands: Any?, _ budget: Int64) -> Any? {
+/// Finds the first eligible leaf-loop call site across blocks `b..nb-1` with explicit max-nb cap.
+func xaAirOptLlFindSiteEx(_ b: Int64, _ nb: Int64, _ callerNm: Any?, _ callerRets: Any?, _ ceff: Int64, _ blocks: [Any], _ valtbl: Any?, _ cands: Any?, _ budget: Int64, _ maxNb: Int64, _ hotOnlyP: Any?) -> Any? {
     if b >= nb {
         return nil
     } else {
-        let hit = xaAirOptLlFindInBlk(b, callerNm, callerRets, ceff, blocks, valtbl, cands, budget, nb)
+        let hit = ((hotOnlyP != nil && (xaAirVHasAttrP(xaAirBlkAttrs(blocks[Int(b)]), "cold")) != nil) ? nil : xaAirOptLlFindInBlk(b, callerNm, callerRets, ceff, blocks, valtbl, cands, budget, nb, maxNb))
         if hit != nil {
             return hit
         } else {
-            return xaAirOptLlFindSite(b + 1, nb, callerNm, callerRets, ceff, blocks, valtbl, cands, budget)
+            return xaAirOptLlFindSiteEx(
+                b + 1,
+                nb,
+                callerNm,
+                callerRets,
+                ceff,
+                blocks,
+                valtbl,
+                cands,
+                budget,
+                maxNb,
+                hotOnlyP
+            )
         }
     }
 }
@@ -3424,7 +3444,7 @@ func xaAirOptLlSpliceBlks(_ blocks: [Any], _ i: Int64, _ nb: Int64, _ b: Int64, 
 }
 
 /// Applies one leaf-loop inline site `hit` to `fn` and returns the rebuilt function.
-private func xaAirOptLlApply(_ fn: Any?, _ hit: Any?) -> Any? {
+func xaAirOptLlApplyPub(_ fn: Any?, _ hit: Any?) -> Any? {
     let blocks = xaAirFnBlocks(fn)
     let nb = Int64(blocks.count)
     let blkidx = xaAirFnBlkidx(fn)
@@ -3505,7 +3525,7 @@ func xaAirOptLlFnLoop(_ fn: Any?, _ cands: Any?, _ rem: Int64, _ budget: Int64) 
     if (rem <= 0 || budget <= 0 || nb > 190) {
         return fn
     } else {
-        let hit = xaAirOptLlFindSite(
+        let hit = xaAirOptLlFindSiteEx(
             0,
             nb,
             xaAirFnName(fn),
@@ -3514,12 +3534,14 @@ func xaAirOptLlFnLoop(_ fn: Any?, _ cands: Any?, _ rem: Int64, _ budget: Int64) 
             blocks,
             xaAirFnValtbl(fn),
             cands,
-            budget
+            budget,
+            220,
+            nil
         )
         if hit == nil {
             return fn
         } else {
-            return xaAirOptLlFnLoop(xaAirOptLlApply(fn, hit), cands, rem - 1, budget - nth(4, hit))
+            return xaAirOptLlFnLoop(xaAirOptLlApplyPub(fn, hit), cands, rem - 1, budget - nth(4, hit))
         }
     }
 }

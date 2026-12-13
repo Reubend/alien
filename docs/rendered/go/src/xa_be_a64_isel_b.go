@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 104 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 105 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1651,6 +1651,47 @@ func xaBeA64EmitVStore(vty any, rem any, locMap any, vmap any, fr any, dataMap a
 
 // Lower `v.broadcast`: MOVI for a zero literal, DUP from the scalar's V register (float lanes) or GPR (integer
 // lanes, truncated to the lane width), staging other sources in v31 (f32 literals narrowed) or x16.
+// Lower `v.pack` / `v.packh`: pack low (`hi-p=nil`) or high (`hi-p=t`) `f64` lanes into `(vec f64 2)` via NEON `zip1.2d`.
+// Stages spilled scalar `f64` operands with 8-byte `ldr d` (never 16-byte over-reading an 8-byte scalar slot!).
+func xaBeA64EmitVPack(d0Xloc any, aOp any, bOp any, hiP any, valtbl any, locMap any, vmap any, fr any, dataMap any, st any) any {
+	rd := xaBeA64VDstReg(d0Xloc, 30)
+	ax := xaBeA64OpFprReg(aOp, locMap, vmap, fr)
+	bx := xaBeA64OpFprReg(bOp, locMap, vmap, fr)
+	vecP := alOr(hiP, func() any { return xaAirVVecTypeP(xaAirVOpType(aOp, valtbl)) })
+	ra := func() any { if (ax >= 0) { return ax }; return 30 }()
+	rb := func() any { if (bx >= 0) { return bx }; return 31 }()
+	s0 := func() any {
+		if (ax >= 0) {
+			return st
+		} else if alTruthy(vecP) {
+			return alTail(xaBeA64VSrc(aOp, 30, locMap, vmap, fr, dataMap, st))
+		} else {
+			return xaBeA64LoadOpFprTyped(aOp, "f64", 30, locMap, vmap, fr, dataMap, st)
+		}
+	}()
+	s1 := func() any {
+		if (bx >= 0) {
+			return s0
+		} else if alTruthy(vecP) {
+			return alTail(xaBeA64VSrc(bOp, 31, locMap, vmap, fr, dataMap, s0))
+		} else {
+			return xaBeA64LoadOpFprTyped(bOp, "f64", 31, locMap, vmap, fr, dataMap, s0)
+		}
+	}()
+	s2 := func() any {
+		if alTruthy(hiP) {
+			__th_1 := s1
+			__th_2 := xaBeA64Emit([]any{alSym("v-dup-d"), 30, ra, 1}, __th_1)
+			__th_3 := xaBeA64Emit([]any{alSym("v-dup-d"), 31, rb, 1}, __th_2)
+			return xaBeA64Emit([]any{alSym("v-zip1-d"), rd, 30, 31}, __th_3)
+		} else {
+			return xaBeA64Emit([]any{alSym("v-zip1-d"), rd, ra, rb}, s1)
+		}
+	}()
+	return xaBeA64VPut(d0Xloc, rd, fr, s2)
+}
+
+// Lower `v.broadcast`: splat a scalar (zero, float, or integer) across every lane of `d0-ty`.
 func xaBeA64EmitVBroadcast(d0Xloc any, d0Ty any, srcOp any, locMap any, vmap any, fr any, dataMap any, st any) any {
 	ety := nth(0, xaBeA64VecInfo(d0Ty))
 	arr := xaBeA64VArrOf(d0Ty)
@@ -3474,6 +3515,20 @@ func xaBeA64LowerInstPortable(ins any, ipos any, airFn any, ctx any, st any, ops
 			hasTy := (pairp(args) && alEq(xaAirVOpTag(alHead(args)), alSym("imm-type")))
 			srcOp := func() any { if alTruthy(hasTy) { return nth(1, args) }; return alHead(args) }()
 			return xaBeA64EmitVMovemask(d0Xloc, srcOp, valtbl, locMap, vmap, fr, dataMap, st)
+		} else if (alEqual(opstr, "v.pack") || alEqual(opstr, "v.packh")) {
+			rem := func() any { if (pairp(args) && alEq(xaAirVOpTag(alHead(args)), alSym("imm-type"))) { return alTail(args) }; return args }()
+			return xaBeA64EmitVPack(
+				d0Xloc,
+				nth(0, rem),
+				nth(1, rem),
+				alEqual(opstr, "v.packh"),
+				valtbl,
+				locMap,
+				vmap,
+				fr,
+				dataMap,
+				st,
+			)
 		} else if alEqual(opstr, "v.broadcast") {
 			hasTy := (pairp(args) && alEq(xaAirVOpTag(alHead(args)), alSym("imm-type")))
 			srcOp := func() any { if alTruthy(hasTy) { return nth(1, args) }; return alHead(args) }()

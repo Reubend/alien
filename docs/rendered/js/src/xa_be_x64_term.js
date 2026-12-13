@@ -3812,8 +3812,8 @@ function xaBeX64ChkOneInst(ins, idx, errs) {
     const op = head(ins);
     if ((!numberp(op))) {
       return cons(("non-integer opcode at #" + al_str(idx)), errs);
-    } else if (((op < 0n) || (op > 260n) || (op === 146n) || (op === 147n) || (op === 149n) || (op === 182n))) {
-      return cons(("opcode out of range 0..260 at #" + al_str(idx)), errs);
+    } else if (((op < 0n) || (op > 261n) || (op === 146n) || (op === 147n) || (op === 149n) || (op === 182n))) {
+      return cons(("opcode out of range 0..261 at #" + al_str(idx)), errs);
     } else if ((op === 191n)) {
       if (((tail(ins) === null) ||
         ((tail(tail(ins)) === null) &&
@@ -4156,6 +4156,22 @@ function xaBeX64ChkOneInstExt(ins, op, idx, errs) {
         return cons(("invalid xxi imm8 operand at #" + al_str(idx)), errs);
       }
     }
+    case 261n:
+    {
+      if ((al_truthy(xaProperListP(ins)) &&
+        (xaListLen(ins) === 4n) &&
+        (!(f64p(nth(1n, ins)))) &&
+        al_truthy(xaBeX64ChkRegP(nth(1n, ins))) &&
+        (!(f64p(nth(2n, ins)))) &&
+        al_truthy(xaBeX64ChkRegP(nth(2n, ins))) &&
+        numberp(nth(3n, ins)) &&
+        (!(f64p(nth(3n, ins)))) &&
+        al_truthy(xaBeX64I32Fits(nth(3n, ins))))) {
+        return errs;
+      } else {
+        return cons(("invalid movsxd-rm32 operand at #" + al_str(idx)), errs);
+      }
+    }
     case 2n:
     case 14n:
     case 38n:
@@ -4461,6 +4477,7 @@ function xaBeX64ChkNegRbpP(ins) {
       case 135n:
       case 143n:
       case 245n:
+      case 261n:
       case 171n:
       {
         return (al_equal(nth(2n, ins), 5n) && (numberp(nth(3n, ins)) && al_bool((nth(3n, ins) < 0n))));
@@ -4760,7 +4777,12 @@ function xaBeX64UpDeadRbpStP(off, xs, fuel) {
       } else {
         return xaBeX64UpDeadRbpStP(off, tail(xs), al_wrap((fuel - 1n)));
       }
-    } else if (((op === 2n) || (op === 38n) || (op === 135n) || (op === 143n) || (op === 245n))) {
+    } else if (((op === 2n) ||
+      (op === 38n) ||
+      (op === 135n) ||
+      (op === 143n) ||
+      (op === 245n) ||
+      (op === 261n))) {
       const rd = nth(1n, x);
       const b = nth(2n, x);
       const d = nth(3n, x);
@@ -4958,6 +4980,7 @@ function xaBeX64UpSafeDef(ins, op) {
     case 189n:
     case 207n:
     case 245n:
+    case 261n:
     {
       const d = nth(1n, ins);
       if ((d === 5n)) {
@@ -5267,7 +5290,8 @@ function xaBeX64OvfDeadP(r, xs, ltM, callArityM, retMask, fuel) {
           (op === 38n) ||
           (op === 135n) ||
           (op === 143n) ||
-          (op === 245n)) &&
+          (op === 245n) ||
+          (op === 261n)) &&
         (nth(1n, ins) === r) &&
         (!(nth(2n, ins) === r))))) {
       return true;

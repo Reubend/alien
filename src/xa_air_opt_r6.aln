@@ -875,11 +875,11 @@
 
 ;; Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references.
 (def xa-air-opt-r5-post-mod-data (fns mod-data)
-  (let* ((dref (if (null mod-data) (map) (xa-air-ipa2-scan-data mod-data (map)))) (ptw-m (xa-air-r3-ptw-twins-map fns))
-         (bad0 (cdr (xa-air-r3lp-scan-c-fns fns (map) dref)))
-         (lp-m (xa-air-r3lp-collect fns ptw-m bad0 (map) 6))
-         (dead-m (xa-air-r7m-dead-ptw-map-data fns ptw-m mod-data))
-         (f1 (if (fx= (map-len lp-m) 0) fns (xa-air-r6m-rounds-data fns ptw-m lp-m dead-m dref 4)))
+  (let* ((dref (if (null mod-data) (map) (xa-air-ipa2-scan-data mod-data (map)))) (ptw-m0 (xa-air-r3-ptw-twins-map fns))
+         (fns0 (xa-air-opt-r16-inl-leaf-pwf-fns fns ptw-m0)) (ptw-m (if (eq fns0 fns) ptw-m0 (xa-air-r3-ptw-twins-map fns0)))
+         (bad0 (cdr (xa-air-r3lp-scan-c-fns fns0 (map) dref))) (lp-m (xa-air-r3lp-collect fns0 ptw-m bad0 (map) 6))
+         (dead-m (xa-air-r7m-dead-ptw-map-data fns0 ptw-m mod-data))
+         (f1 (if (fx= (map-len lp-m) 0) fns0 (xa-air-r6m-rounds-data fns0 ptw-m lp-m dead-m dref 4)))
          (f2 (xa-air-opt-r9-prop-arg-len-fns-data f1 ptw-m dead-m mod-data)))
     (xa-air-opt-r10-post-mod-fns f2 nil)))
 

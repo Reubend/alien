@@ -586,6 +586,15 @@ fun xavStepFpmCore(ins: List<Any?>, rsp: Long, framed: Boolean, fpm: XaiFpMap, r
                 return xavFpmLoadDst(f0, fpm, d, xavI2(ins), xavI3(ins), w)
             }
         }
+        261L -> {
+            val d = xavI1(ins)
+            val f0 = xavFpmDelReg(fpm, xavI1(ins))
+            if (d == 4L || d == 5L || (xavFpmTcProv(fpm, xavI2(ins))) == null) {
+                return f0
+            } else {
+                return ((f0 + (d to "raw")) + (d + 16L to "raw"))
+            }
+        }
         40L, 42L, 44L, 187L, 120L, 246L, 247L -> {
             val d = xavI1(ins)
             val f0 = xavFpmDelReg(fpm, xavI1(ins))
@@ -1548,7 +1557,7 @@ fun xavInstRwMasks(ins: Any?): Any? {
         1L -> {
             return listOf(xavBitm(xavI2(ins)), xavBitm(xavI1(ins)), 0L, 0L)
         }
-        2L, 14L, 38L, 135L -> {
+        2L, 14L, 38L, 135L, 261L -> {
             return listOf(xavBitm(xavI2(ins)), xavBitm(xavI1(ins)), 0L, 0L)
         }
         3L, 39L, 136L -> {
@@ -1973,7 +1982,7 @@ fun xavMemAccessInfo(ins: Any?): Any? {
         2L -> {
             return listOf(1L, xavI2(ins), xavI3(ins), 8L)
         }
-        135L -> {
+        135L, 261L -> {
             return listOf(1L, xavI2(ins), xavI3(ins), 4L)
         }
         136L -> {
@@ -2163,7 +2172,7 @@ fun xavRtNonfxRetP(tgt: Any?): Any? {
 fun xavUpdateVkind(ins: List<Any?>, prevIns: Any?, prevVk: Long, prevNfx: Long, rsp: Long, framed: Boolean, nslots: Long, vk: Long, rslots: XaiRslotsMap, r10Alloc: Boolean, nfx: Long, codeLbls: XaiStrSet, fpm: XaiFpMap): Any? {
     val op = ins.first
     when (op) {
-        38L, 40L, 42L, 56L, 69L, 78L, 189L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 207L, 139L, 177L, 183L, 235L, 236L, 245L, 246L, 247L, 260L -> {
+        38L, 40L, 42L, 56L, 69L, 78L, 189L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 207L, 139L, 177L, 183L, 235L, 236L, 245L, 246L, 247L, 260L, 261L -> {
             val d = xavI1(ins)
             return Triple(xavVkSet(vk, d, 2L), rslots, xavNfxClr(nfx, d))
         }
@@ -3022,7 +3031,7 @@ fun xavImplIdiomW(imap: XaiInstVec, lo: Long, idx: Long, f: Long): Long {
 // True when x86-64 MIR opcode `op` never writes to stack or heap memory (fail-closed allowlist for must frame-slot equality).
 private fun xavSlotEqPureOpP(op: Long): Boolean {
     when (op) {
-        0L, 1L, 2L, 4L, 5L, 6L, 7L, 8L, 10L, 11L, 12L, 13L, 14L, 15L, 16L, 21L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 31L, 34L, 35L, 36L, 38L, 40L, 42L, 44L, 52L, 56L, 60L, 63L, 69L, 70L, 75L, 76L, 78L, 79L, 80L, 81L, 82L, 83L, 84L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 93L, 94L, 95L, 97L, 99L, 100L, 101L, 102L, 114L, 116L, 117L, 118L, 119L, 120L, 135L, 139L, 140L, 141L, 143L, 145L, 148L, 152L, 153L, 154L, 155L, 156L, 157L, 163L, 168L, 169L, 170L, 179L, 180L, 181L, 184L, 185L, 187L, 192L, 193L, 195L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 245L, 246L, 247L, 249L, 250L, 251L, 252L, 253L, 254L, 255L, 256L, 257L, 258L, 259L, 260L -> {
+        0L, 1L, 2L, 4L, 5L, 6L, 7L, 8L, 10L, 11L, 12L, 13L, 14L, 15L, 16L, 21L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 31L, 34L, 35L, 36L, 38L, 40L, 42L, 44L, 52L, 56L, 60L, 63L, 69L, 70L, 75L, 76L, 78L, 79L, 80L, 81L, 82L, 83L, 84L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 93L, 94L, 95L, 97L, 99L, 100L, 101L, 102L, 114L, 116L, 117L, 118L, 119L, 120L, 135L, 139L, 140L, 141L, 143L, 145L, 148L, 152L, 153L, 154L, 155L, 156L, 157L, 163L, 168L, 169L, 170L, 179L, 180L, 181L, 184L, 185L, 187L, 192L, 193L, 195L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 245L, 246L, 247L, 249L, 250L, 251L, 252L, 253L, 254L, 255L, 256L, 257L, 258L, 259L, 260L, 261L -> {
             return true
         }
         else -> {
@@ -3496,7 +3505,7 @@ fun xavAmirCopyEq(n: Long, nb: Long, bmap: XaiBlkVec, imap: XaiInstVec, llist: L
 // scanning backward from `(13 tr 7)` to a matching frame-slot load/spill of `tr` in the same basic block).
 private fun xavFxSlotSkipP(ins: List<Any?>, tr: Long): Boolean {
     when (ins.first) {
-        1L, 2L, 4L, 14L, 15L, 16L, 38L, 40L, 42L, 44L, 56L, 120L, 135L, 143L, 148L, 163L, 187L, 245L, 246L, 247L -> {
+        1L, 2L, 4L, 14L, 15L, 16L, 38L, 40L, 42L, 44L, 56L, 120L, 135L, 143L, 148L, 163L, 187L, 245L, 246L, 247L, 261L -> {
             val d = nth(1L, ins)
             return (numberp(d) && !(d == tr) && !(d == 5L))
         }

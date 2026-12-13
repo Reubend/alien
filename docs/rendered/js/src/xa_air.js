@@ -2227,6 +2227,10 @@ function xaAirOpInfoV(op) {
     return ["l", "op", 2n, 2n, 0n, 0n];
   } else if (al_equal(op, "v.broadcast")) {
     return ["l", "op", 1n, 2n, 0n, 0n];
+  } else if (al_equal(op, "v.pack")) {
+    return ["l", "op", 3n, 3n, 0n, 0n];
+  } else if (al_equal(op, "v.packh")) {
+    return ["l", "op", 3n, 3n, 0n, 0n];
   } else if (al_equal(op, "v.cmpeq")) {
     return ["l", "op", 2n, 2n, 0n, 0n];
   } else if (al_equal(op, "v.cmpgt")) {

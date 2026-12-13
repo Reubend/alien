@@ -2438,8 +2438,8 @@
       (cond
         ((not (numberp op))
          (cons (cat "non-integer opcode at #" (str idx)) errs))
-        ((or (fx< op 0) (fx> op 260) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
-         (cons (cat "opcode out of range 0..260 at #" (str idx)) errs))
+        ((or (fx< op 0) (fx> op 261) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
+         (cons (cat "opcode out of range 0..261 at #" (str idx)) errs))
         ((fx= op 191)
          (if (or (null (cdr ins))
                  (and (null (cdr (cdr ins))) (numberp (nth 1 ins)) (not (f64p (nth 1 ins))) (>= (nth 1 ins) 0)
@@ -2545,6 +2545,7 @@
      (if (and (xa-be-x64-chk-reg-p (nth 1 ins)) (xa-be-x64-chk-reg-p (nth 2 ins))
               (numberp (nth 3 ins)) (not (f64p (nth 3 ins))) (>= (nth 3 ins) 0) (<= (nth 3 ins) 255))
        errs (cons (cat "invalid xxi imm8 operand at #" (str idx)) errs)))
+    (261 (if (and (xa-proper-list-p ins) (fx= (xa-list-len ins) 4) (not (f64p (nth 1 ins))) (xa-be-x64-chk-reg-p (nth 1 ins)) (not (f64p (nth 2 ins))) (xa-be-x64-chk-reg-p (nth 2 ins)) (numberp (nth 3 ins)) (not (f64p (nth 3 ins))) (xa-be-x64-i32-fits (nth 3 ins))) errs (cons (cat "invalid movsxd-rm32 operand at #" (str idx)) errs)))
     ((2 14 38 81 95 97 114 135 143 245 106 111 121 126 127 134 171)
      (if (and (xa-be-x64-chk-reg-p (nth 1 ins)) (xa-be-x64-chk-reg-p (nth 2 ins)) (numberp (nth 3 ins))) errs
        (cons (cat "invalid mem load operand at #" (str idx)) errs)))
@@ -2619,7 +2620,7 @@
   (if (not (pairp ins))
     nil
     (case (car ins)
-      ((2 14 38 81 95 97 106 111 114 121 126 127 134 135 143 245 171)
+      ((2 14 38 81 95 97 106 111 114 121 126 127 134 135 143 245 261 171)
        (and (equal (nth 2 ins) 5) (numberp (nth 3 ins)) (fx< (nth 3 ins) 0)))
       ((3 39 72 73 74 96 98 107 115 122 128 136 142 144 151)
        (and (equal (nth 1 ins) 5) (numberp (nth 2 ins)) (fx< (nth 2 ins) 0)))
@@ -2755,7 +2756,7 @@
          (let ((d (nth 2 x)))
            (cond ((fx= d off) t) ((and (fx>= d (fx- off 7)) (fx<= d (fx+ off 7))) nil)
                  (t (xa-be-x64-up-dead-rbp-st-p off (cdr xs) (fx- fuel 1))))))
-        ((or (fx= op 2) (fx= op 38) (fx= op 135) (fx= op 143) (fx= op 245))
+        ((or (fx= op 2) (fx= op 38) (fx= op 135) (fx= op 143) (fx= op 245) (fx= op 261))
          (let ((rd (nth 1 x)) (b (nth 2 x)) (d (nth 3 x)))
            (if (or (fx= rd 4) (fx= rd 5) (fx= b 4) (and (fx= b 5) (fx>= d (fx- off 7)) (fx<= d (fx+ off 7)))) nil
              (xa-be-x64-up-dead-rbp-st-p off (cdr xs) (fx- fuel 1)))))
@@ -2791,7 +2792,7 @@
 (def- xa-be-x64-up-safe-def (ins op)
   (case op
     ((5 6 10 13 22 28 50 51 191 150) -1)
-    ((1 2 4 11 12 15 16 23 24 25 26 27 31 32 33 34 35 36 37 38 56 61 62 69 70 77 78 135 137 138 139 141 143 163 183 189 207 245)
+    ((1 2 4 11 12 15 16 23 24 25 26 27 31 32 33 34 35 36 37 38 56 61 62 69 70 77 78 135 137 138 139 141 143 163 183 189 207 245 261)
      (let ((d (nth 1 ins))) (if (fx= d 5) -2 d)))
     (14 (let ((d (nth 1 ins))) (if (or (fx= d 5) (fx= (nth 2 ins) 5)) -2 d)))
     ((40 42 44 120 148 187)
@@ -2914,7 +2915,7 @@
          (xa-be-x64-ovf-dead-p r (get lt-m (nth 1 ins)) lt-m call-arity-m ret-mask (fx- fuel 1)))
         ((or (and (or (fx= op 4) (fx= op 15) (fx= op 16) (fx= op 70)) (fx= (nth 1 ins) r))
              (and (or (fx= op 27) (fx= op 163)) (fx= (nth 1 ins) r) (fx= (nth 2 ins) r))
-             (and (or (fx= op 1) (fx= op 2) (fx= op 14) (fx= op 38) (fx= op 135) (fx= op 143) (fx= op 245))
+             (and (or (fx= op 1) (fx= op 2) (fx= op 14) (fx= op 38) (fx= op 135) (fx= op 143) (fx= op 245) (fx= op 261))
                   (fx= (nth 1 ins) r) (not (fx= (nth 2 ins) r)))) t)
         ((or (equal ins '(1 4 5)) (equal ins '(19 5)) (equal ins '(150 224 0))
              (let ((mw (xa-be-x64-lv-straight-rw-mask ins))) (and (fx>= mw 0) (fx= (fxand mw rb) 0))))

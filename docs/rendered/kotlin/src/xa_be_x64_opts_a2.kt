@@ -682,7 +682,7 @@ fun xaBeX64DssScanEx(xs: Any?, gcFloor: Any?, safeSlotMin: Any?, usedM: Any?): A
             20L -> {
                 return xaBeX64DssScanEx(xs.second, gcFloor, safeSlotMin, xaBeX64DssNhrMark(nth(1L, ins), usedM))
             }
-            2L, 38L, 135L, 143L, 245L -> {
+            2L, 38L, 135L, 143L, 245L, 261L -> {
                 if (nth(2L, ins) == 5L) {
                     val off = nth(3L, ins)
                     if (off < 0L) {
@@ -900,7 +900,7 @@ private fun xaBeX64DssIntraRev(rxs: Any?, gcFloor: Any?, safeSlotMin: Any?, pinM
                     return xaBeX64DssIntraRev(rest, gcFloor, safeSlotMin, pinM, deadM, Pair(ins, acc), chg)
                 }
             }
-            2L, 38L, 135L, 143L, 245L, 95L, 114L -> {
+            2L, 38L, 135L, 143L, 245L, 261L, 95L, 114L -> {
                 val d1 = if (nth(2L, ins) == 5L && deadM.containsKey(nth(3L, ins))) (deadM - nth(3L, ins)) else deadM
                 return xaBeX64DssIntraRev(rest, gcFloor, safeSlotMin, pinM, d1, Pair(ins, acc), chg)
             }
@@ -976,7 +976,7 @@ private fun xaBeX64DssSpanMask(off: Any?, n: Any?, sm: Any?, acc: Long): Long {
 private fun xaBeX64DssInsReadMask(ins: Any?, sm: Any?): Long {
     val op = ins.first
     when (op) {
-        2L, 38L, 135L, 143L, 245L, 95L, 114L -> {
+        2L, 38L, 135L, 143L, 245L, 261L, 95L, 114L -> {
             if (nth(2L, ins) == 5L) {
                 val b = sm[nth(3L, ins)]
                 if (b == null) {
@@ -1417,7 +1417,7 @@ private fun xaBeX64NtsScan(xs: Any?, gcFloor: Any?, safeM: Any?, wrM: Any?): Any
                     return xaBeX64NtsScan(r1, gcFloor, safeM, wrM)
                 }
             }
-            38L, 95L, 114L, 135L, 143L, 245L -> {
+            38L, 95L, 114L, 135L, 143L, 245L, 261L -> {
                 if (nth(2L, ins) == 5L) {
                     return xaBeX64NtsScan(r1, gcFloor, xaBeX64NtsKillOv(mapKeys(safeM), nth(3L, ins), 8L, safeM), wrM)
                 } else {
@@ -1506,7 +1506,7 @@ private fun xaBeX64NtsMidOkP(ins: Any?, off: Any?, r: Any?): Any? {
         96L, 115L -> {
             return !(nth(1L, ins) == 5L)
         }
-        1L, 4L, 11L, 12L, 14L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 56L, 61L, 62L, 69L, 70L, 77L, 78L, 120L, 135L, 137L, 138L, 139L, 141L, 143L, 148L, 163L, 183L, 187L, 189L, 207L, 245L, 246L, 247L -> {
+        1L, 4L, 11L, 12L, 14L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 56L, 61L, 62L, 69L, 70L, 77L, 78L, 120L, 135L, 137L, 138L, 139L, 141L, 143L, 148L, 163L, 183L, 187L, 189L, 207L, 245L, 246L, 247L, 261L -> {
             val d = nth(1L, ins)
             return (!(d == r) && !(d == 5L))
         }
@@ -1583,7 +1583,7 @@ private fun xaBeX64NtsMatch(xs: Any?, off: Any?, r: Any?, rem: Any?, revMid: Any
 private fun xaBeX64NtsDefBit(ins: Any?): Any? {
     val op = ins.first
     when (op) {
-        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 19L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 56L, 57L, 58L, 61L, 62L, 67L, 69L, 70L, 77L, 78L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 139L, 141L, 143L, 148L, 163L, 183L, 187L, 189L, 207L, 245L, 246L, 247L -> {
+        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 19L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 56L, 57L, 58L, 61L, 62L, 67L, 69L, 70L, 77L, 78L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 139L, 141L, 143L, 148L, 163L, 183L, 187L, 189L, 207L, 245L, 246L, 247L, 261L -> {
             val d = nth(1L, ins)
             if (numberp(d) && d >= 0L && d <= 15L) {
                 return 1L shl d
@@ -2280,7 +2280,7 @@ private fun xaBeX64FcsWriteCsMask(ins: Any?): Any? {
         0L, 3L, 5L, 6L, 7L, 8L, 9L, 10L, 13L, 17L, 18L, 20L, 21L, 22L, 28L, 39L, 41L, 43L, 45L, 50L, 51L, 52L, 63L, 64L, 65L, 66L, 238L, 71L, 75L, 79L, 81L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 94L, 95L, 96L, 97L, 98L, 99L, 100L, 101L, 102L, 105L, 106L, 107L, 108L, 109L, 110L, 111L, 112L, 113L, 114L, 115L, 116L, 117L, 118L, 119L, 121L, 122L, 123L, 124L, 125L, 126L, 127L, 128L, 129L, 130L, 131L, 133L, 134L, 136L, 142L, 144L, 150L, 151L, 152L, 153L, 154L, 155L, 156L, 157L, 158L, 159L, 160L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 171L, 172L, 173L, 174L, 175L, 176L, 178L, 179L, 180L, 181L, 184L, 185L, 186L, 188L, 190L, 191L, 192L, 248L, 193L, 194L, 195L, 196L, 197L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 210L, 211L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L -> {
             return 0L
         }
-        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 19L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 56L, 57L, 58L, 61L, 62L, 67L, 69L, 70L, 77L, 78L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 207L, 139L, 141L, 143L, 148L, 163L, 177L, 183L, 187L, 189L, 245L, 246L, 247L -> {
+        1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 19L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 56L, 57L, 58L, 61L, 62L, 67L, 69L, 70L, 77L, 78L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 207L, 139L, 141L, 143L, 148L, 163L, 177L, 183L, 187L, 189L, 245L, 246L, 247L, 261L -> {
             val r = nth(1L, ins)
             if (r == 3L || r == 12L || r == 13L || r == 14L || r == 15L) {
                 return 1L shl r
@@ -2660,7 +2660,7 @@ private fun xaBeX64FcsSubstIns(ins: Any?, dupM: Any?): Any? {
         1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 56L, 69L, 78L, 139L, 189L, 163L -> {
             return Pair(true, listOf(op, xaBeX64FcsSubstReg(nth(1L, ins), dupM), xaBeX64FcsSubstReg(nth(2L, ins), dupM)))
         }
-        2L, 14L, 38L, 135L, 143L, 245L -> {
+        2L, 14L, 38L, 135L, 143L, 245L, 261L -> {
             return Pair(true, listOf(
                 op,
                 xaBeX64FcsSubstReg(nth(1L, ins), dupM),
@@ -2994,7 +2994,7 @@ private fun xaBeX64CrfRw11(ins: Any?, cs: Any?, saveOff: Any?): Any? {
                 4L, 15L, 16L -> {
                     return xaBeX64CrfWk(nth(1L, ins), cs)
                 }
-                1L, 2L, 14L, 38L, 56L, 69L, 77L, 135L, 143L, 245L, 189L -> {
+                1L, 2L, 14L, 38L, 56L, 69L, 77L, 135L, 143L, 245L, 261L, 189L -> {
                     return xaBeX64CrfWk(nth(1L, ins), cs) or xaBeX64CrfRd(nth(2L, ins), cs)
                 }
                 78L, 139L -> {
@@ -3349,7 +3349,8 @@ fun xaBeX64PpFlagsDeadP(xs: Any?, fuel: Long): Any? {
                 op == 245L ||
                 op == 246L ||
                 op == 247L ||
-                op == 248L) -> {
+                op == 248L ||
+                op == 261L) -> {
                 return xaBeX64PpFlagsDeadP(xs.second, fuel - 1L)
             }
             else -> {
@@ -3592,7 +3593,14 @@ private fun xaBeX64PpFirstOwP(a: Any?, xs: Any?, fuel: Long): Any? {
             ((op == 27L || op == 163L) && cadr(ins) == a && nth(2L, ins) == a) -> {
                 return true
             }
-            ((op == 1L || op == 2L || op == 14L || op == 38L || op == 135L || op == 143L || op == 245L) &&
+            ((op == 1L ||
+                    op == 2L ||
+                    op == 14L ||
+                    op == 38L ||
+                    op == 135L ||
+                    op == 143L ||
+                    op == 245L ||
+                    op == 261L) &&
                 cadr(ins) == a &&
                 !(nth(2L, ins) == a)) -> {
                 return true
@@ -3653,7 +3661,14 @@ private fun xaBeX64PpOwWork(a: Any?, work: Any?, ltM: Any?, singleRetP: Any?): A
                 ((op == 7L || op == 8L) && ltM.containsKey(nth(1L, ins))) -> {
                     return xaBeX64PpOwWork(a, Pair(Pair(ltM[nth(1L, ins)], fuel - 1L), restW), ltM, singleRetP)
                 }
-                (((op == 1L || op == 2L || op == 14L || op == 38L || op == 135L || op == 143L || op == 245L) &&
+                (((op == 1L ||
+                            op == 2L ||
+                            op == 14L ||
+                            op == 38L ||
+                            op == 135L ||
+                            op == 143L ||
+                            op == 245L ||
+                            op == 261L) &&
                         cadr(ins) == a &&
                         !(nth(2L, ins) == a)) ||
                     ((op == 40L ||
@@ -3671,7 +3686,14 @@ private fun xaBeX64PpOwWork(a: Any?, work: Any?, ltM: Any?, singleRetP: Any?): A
                     ((op == 27L || op == 163L) && cadr(ins) == a && nth(2L, ins) == a)) -> {
                     return xaBeX64PpOwWork(a, restW, ltM, singleRetP)
                 }
-                (((op == 1L || op == 2L || op == 14L || op == 38L || op == 135L || op == 143L || op == 245L) &&
+                (((op == 1L ||
+                            op == 2L ||
+                            op == 14L ||
+                            op == 38L ||
+                            op == 135L ||
+                            op == 143L ||
+                            op == 245L ||
+                            op == 261L) &&
                         !(cadr(ins) == a) &&
                         !(nth(2L, ins) == a)) ||
                     ((op == 40L ||
@@ -4210,7 +4232,7 @@ private fun xaBeX64LvLsScan(xs: Any?, gcLo: Any?, safeMin: Any?, defdM: Any?, re
                 ins == listOf(1L, 4L, 5L)) -> {
                 return xaBeX64LvLsScan(r1, gcLo, safeMin, defdM, readM, badM)
             }
-            ((op == 38L || op == 135L || op == 143L || op == 245L) && nth(2L, ins) == 5L) -> {
+            ((op == 38L || op == 135L || op == 143L || op == 245L || op == 261L) && nth(2L, ins) == 5L) -> {
                 return xaBeX64LvLsScan(r1, gcLo, safeMin, defdM, readM, xaBeX64LvMarkBadSpan(nth(3L, ins), 8L, badM))
             }
             ((op == 39L || op == 136L || op == 142L || op == 144L) && nth(1L, ins) == 5L) -> {
@@ -4345,7 +4367,7 @@ private fun xaBeX64LvOvwNoReadP(ins: Any?, r: Any?): Any? {
         4L, 16L -> {
             return nth(1L, ins) == r
         }
-        1L, 2L, 14L, 38L, 56L, 135L, 143L, 189L, 245L -> {
+        1L, 2L, 14L, 38L, 56L, 135L, 143L, 189L, 245L, 261L -> {
             return (nth(1L, ins) == r && !(nth(2L, ins) == r))
         }
         40L, 42L, 44L, 120L, 148L, 187L, 246L, 247L -> {
@@ -4383,7 +4405,7 @@ private fun xaBeX64LvEmgRwMask(ins: Any?, off: Any?): Any? {
         145L -> {
             return (1L shl nth(2L, ins)) or (1L shl nth(3L, ins))
         }
-        2L, 38L, 135L, 143L, 245L -> {
+        2L, 38L, 135L, 143L, 245L, 261L -> {
             if (nth(2L, ins) == 5L && nth(3L, ins) <= (off + 7L) && nth(3L, ins) >= (off - 7L)) {
                 return -1L
             } else {
@@ -4458,7 +4480,7 @@ private fun xaBeX64LvEmgSubIns(ins: Any?, r: Any?, f: Any?): Any? {
                 return ins
             }
         }
-        2L, 14L, 38L, 77L, 135L, 143L, 245L -> {
+        2L, 14L, 38L, 77L, 135L, 143L, 245L, 261L -> {
             val a = nth(1L, ins)
             val b = nth(2L, ins)
             if (a == r || b == r) {
@@ -4891,7 +4913,7 @@ private fun xaBeX64LvShlMidOkP(x: Any?, r1Bit: Any?): Any? {
     val op = x.first
     return ((run {
             when (op) {
-                1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 56L, 120L, 135L, 143L, 145L, 148L, 163L, 187L, 189L, 245L, 246L, 247L -> {
+                1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 56L, 120L, 135L, 143L, 145L, 148L, 163L, 187L, 189L, 245L, 246L, 247L, 261L -> {
                     true
                 }
                 else -> {
@@ -5699,7 +5721,7 @@ fun xaBeX64LvRwExtra(ins: Any?, op: Any?, rem: Any?, o0: Any?, o0Op: Any?, l0: A
                 return null
             }
         }
-        38L, 40L, 42L, 120L, 135L, 245L, 246L, 247L -> {
+        38L, 40L, 42L, 120L, 135L, 245L, 246L, 247L, 261L -> {
             return xaBeX64LvUnscaleNarrow(ins, rem, out, outLives, lblToBid, liveInM, callArityM, retMask)
         }
         34L -> {
@@ -5786,7 +5808,7 @@ fun xaBeX64LrFnOk(xs: Any?, gcLo: Any?, safeMin: Any?, slotOk: Any?): Any? {
                     17L, 71L, 79L, 81L, 92L, 95L, 97L, 106L, 111L, 114L, 121L, 126L, 127L, 134L, 140L, 171L, 259L -> {
                         !((xaBeX64LrGprP(nth(2L, ins))) != null)
                     }
-                    2L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 38L, 56L, 69L, 77L, 78L, 135L, 139L, 143L, 163L, 189L, 211L, 245L -> {
+                    2L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 38L, 56L, 69L, 77L, 78L, 135L, 139L, 143L, 163L, 189L, 211L, 245L, 261L -> {
                         !((xaBeX64LrGprP(nth(1L, ins))) != null && (xaBeX64LrGprP(nth(2L, ins))) != null)
                     }
                     3L, 39L, 72L, 73L, 74L, 136L, 144L -> {

@@ -2128,6 +2128,8 @@ fun xaBeX64InstMayUseTmpP(ins: Any?): Any? {
         op == "v.cmpgt" ||
         op == "v.movemask" ||
         op == "v.broadcast" ||
+        op == "v.pack" ||
+        op == "v.packh" ||
         op == "v.reduce" ||
         op == "l.eq" ||
         op == "l.ne" ||
@@ -3933,7 +3935,11 @@ fun xaBeX64MirVTieIdx(opstr: Any?, rawArgs: Any?, dsts: Any?): Any? {
                 return null
             }
         }
-        (opstr == "v.extract" || opstr == "v.widen" || opstr == "v.sqrt") -> {
+        (opstr == "v.extract" ||
+            opstr == "v.widen" ||
+            opstr == "v.sqrt" ||
+            opstr == "v.pack" ||
+            opstr == "v.packh") -> {
             val src = if (pairp(rawArgs) && xaAirVOpTag(rawArgs.first) == "imm-type") rawArgs.second else rawArgs
             if (pairp(src) && xaAirVOpTag(src.first) == "var") {
                 return 0L
@@ -5477,7 +5483,14 @@ private fun xaBeX64PeepDeadRrP(d: Any?, xs: Any?, refM: Any?, fuel: Long): Any? 
                     return xaBeX64PeepDeadRrP(d, xs.second, refM, fuel - 1L)
                 }
             }
-            (op == 1L || op == 2L || op == 14L || op == 38L || op == 135L || op == 143L || op == 245L) -> {
+            (op == 1L ||
+                op == 2L ||
+                op == 14L ||
+                op == 38L ||
+                op == 135L ||
+                op == 143L ||
+                op == 245L ||
+                op == 261L) -> {
                 when {
                     (cadr(ins) == d && !(nth(2L, ins) == d)) -> {
                         return true

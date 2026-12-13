@@ -1398,26 +1398,37 @@ fun xaAirR3ipPwfNameP(nm: Any?): Any? {
     return (n >= 5L && (stringEqAt(nm, n - 5L, "__pwf")) != null)
 }
 
-private fun xaAirR3ipInstsOk(iv: List<Any?>, i: Long, n: Long): Any? {
+private fun xaAirR3ipInstsOk(iv: List<Any?>, i: Long, n: Long, top: String): Any? {
     if (i >= n) {
         return true
     } else {
         val ins = iv[i.toInt()]
         val op = xaAirInstOp(ins).toString()
         val info = xaAirOpInfo(op)
-        if (info != null &&
-            !(xaAirVAnyCallOpP(op) != null) &&
-            !(op == "l.alloc") &&
-            !(op == "h.alloc") &&
-            (nth(4L, info) and 156L) == 0L) {
-            return xaAirR3ipInstsOk(iv, i + 1L, n)
+        val `as` = xaAirInstArgs(ins)
+        if ((op == "call.rt" &&
+                i == (n - 1L) &&
+                top == "unreachable" &&
+                xaAirInstDsts(ins) == null &&
+                xaListLen(`as`) == 1L &&
+                xaAirVOpTag(`as`.first) == "imm-sym" &&
+                run {
+                    val sn = xaAirVOpArg1(`as`.first).toString()
+                    (sn == "rt_err_i32_rng" || sn == "rt_err_u8_rng" || sn == "rt_prim_oob" || sn == "rt_div_zero")
+                }) ||
+            (info != null &&
+                !(xaAirVAnyCallOpP(op) != null) &&
+                !(op == "l.alloc") &&
+                !(op == "h.alloc") &&
+                (nth(4L, info) and 156L) == 0L)) {
+            return xaAirR3ipInstsOk(iv, i + 1L, n, top)
         } else {
             return null
         }
     }
 }
 
-private fun xaAirR3ipBlksOk(blocks: List<Any?>, b: Long, nb: Long, vt: Any?, blkidx: Any?, ni: Long): Long {
+fun xaAirR3ipBlksOk(blocks: List<Any?>, b: Long, nb: Long, vt: Any?, blkidx: Any?, ni: Long): Long {
     if (b >= nb) {
         return ni
     } else {
@@ -1434,6 +1445,7 @@ private fun xaAirR3ipBlksOk(blocks: List<Any?>, b: Long, nb: Long, vt: Any?, blk
             (xaAirOptHInlineTermRefsValidP(tas, blkidx)) != null &&
             (top == "jump" ||
                 top == "br" ||
+                top == "unreachable" ||
                 (xaAirOptNonuserTrapP(top, tas)) != null ||
                 (top == "ret" && xaListLen(tas) == 1L && xaAirOptLicmVarP(tas.first) != null)))
         if (ni1 <= 480L &&
@@ -1441,7 +1453,7 @@ private fun xaAirR3ipBlksOk(blocks: List<Any?>, b: Long, nb: Long, vt: Any?, blk
             !((xaAirVHasAttrP(at, "handler")) != null) &&
             (xaAirOptHInlineParamsOkP(xaAirBlkParams(blk), vt)) != null &&
             xaAirOptLlParamsOkP(xaAirBlkParams(blk)) != null &&
-            (xaAirR3ipInstsOk(iv, 0L, k)) != null) {
+            (xaAirR3ipInstsOk(iv, 0L, k, top)) != null) {
             return xaAirR3ipBlksOk(blocks, b + 1L, nb, vt, blkidx, ni1)
         } else {
             return -1L
@@ -1551,7 +1563,7 @@ fun xaAirOptR2PostFn(fn: Any?): Any? {
         val f1c = xaAirOptR3WinGuardFn(if (f1b == f0) f1d else xaAirOptBwFn(f1d))
         val f2a = xaAirOptR3DropDupBceFn(xaAirOptR3WrapCseFn(xaAirOptR3FoldI32CmpFn(xaAirOptR2PostDomFn(f1c))))
         val f2m = xaAirOptR3PredStFwdFn(f2a)
-        val f2 = xaAirOptR3DeadStorexFn(xaAirOptR2MemfwdFn(xaAirOptR2Slp2Fn(f2m)))
+        val f2 = xaAirOptR16F64DivsqrtSlpFn(xaAirOptR3DeadStorexFn(xaAirOptR2MemfwdFn(xaAirOptR2Slp2Fn(f2m))))
         val f2u = xaAirOptR2UnswitchLeafFn(f2)
         val f2u2 = if (f2u == f2) f2u else xaAirR2uRounds(f2u, 4L)
         val f2j = xaAirOptR2JthreadFn(f2u2)
@@ -2444,6 +2456,8 @@ private fun xaAirR3lpHdrSafeOpP(op: Any?, `as`: Any?, vt: Any?, nnM: Any?, l1: A
             op == "v.div" ||
             op == "v.sqrt" ||
             op == "v.broadcast" ||
+            op == "v.pack" ||
+            op == "v.packh" ||
             op == "v.extract") -> {
             return true
         }

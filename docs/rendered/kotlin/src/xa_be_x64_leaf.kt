@@ -704,7 +704,10 @@ fun xaBeX64LeafReadsRegP(ins: Any?, r: Any?): Any? {
         )) != null -> {
             return null
         }
-        (xaBeX64LeafInP(op, listOf(1L, 2L, 14L, 38L, 56L, 77L, 79L, 92L, 95L, 114L, 135L, 143L, 245L))) != null -> {
+        (xaBeX64LeafInP(
+            op,
+            listOf(1L, 2L, 14L, 38L, 56L, 77L, 79L, 92L, 95L, 114L, 135L, 143L, 245L, 261L)
+        )) != null -> {
             return nth(2L, ins) == r
         }
         (xaBeX64LeafInP(op, listOf(3L, 39L, 136L, 144L))) != null -> {
@@ -2761,6 +2764,10 @@ fun xaBeX64WideInstBadP(ins: Any?, valtbl: Any?, vmap: Any?, locMap: Any?): Any?
         !((xaBeX64VWideInstP(opstr, args, d0Ty, valtbl)) != null) -> {
             return null
         }
+        (opstr == "v.extract" && pairp(d0Ty) && d0Ty.first == "vec" && xaBeX64VBytes(d0Ty) == 16L) -> {
+            val k = if (pairp(rem) && pairp(rem.second)) xaAirVOpArg1(nth(1L, rem)) else -1L
+            return (!pairp(rem) || xaBeX64RaOpXmm(rem.first, vmap, locMap) < 0L || !(k == 0L || k == 1L))
+        }
         (pairp(ds) && xaBeX64RaOpXmm(listOf("var", xaAirVDstName(ds.first)), vmap, locMap) == -1L) -> {
             return true
         }
@@ -2791,6 +2798,14 @@ fun xaBeX64WideInstBadP(ins: Any?, valtbl: Any?, vmap: Any?, locMap: Any?): Any?
                 !(nth(0L, xaBeX64VecInfo(d0Ty)) == "f64" || nth(0L, xaBeX64VecInfo(d0Ty)) == "f32"))
         }
         opstr == "v.sqrt" -> {
+            return (!pairp(rem) || xaBeX64RaOpXmm(rem.first, vmap, locMap) < 0L)
+        }
+        opstr == "v.pack" -> {
+            return (!pairp(rem.second) ||
+                xaBeX64RaOpXmm(nth(0L, rem), vmap, locMap) < 0L ||
+                xaBeX64RaOpXmm(nth(1L, rem), vmap, locMap) < 0L)
+        }
+        opstr == "v.extract" -> {
             return (!pairp(rem) || xaBeX64RaOpXmm(rem.first, vmap, locMap) < 0L)
         }
         opstr == "v.broadcast" -> {

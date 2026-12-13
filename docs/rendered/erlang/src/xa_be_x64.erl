@@ -1827,6 +1827,8 @@ xa_be_x64_inst_may_use_tmp_p(Ins) ->
         (Op =:= "v.cmpgt") orelse
         (Op =:= "v.movemask") orelse
         (Op =:= "v.broadcast") orelse
+        (Op =:= "v.pack") orelse
+        (Op =:= "v.packh") orelse
         (Op =:= "v.reduce") orelse
         (Op =:= "l.eq") orelse
         (Op =:= "l.ne") orelse
@@ -3607,7 +3609,11 @@ xa_be_x64_mir_v_tie_idx(Opstr, RawArgs, Dsts) ->
                 true -> 0;
                 false -> nil
             end;
-            false -> case ((Opstr =:= "v.extract") orelse (Opstr =:= "v.widen") orelse (Opstr =:= "v.sqrt")) of
+            false -> case ((Opstr =:= "v.extract") orelse
+                (Opstr =:= "v.widen") orelse
+                (Opstr =:= "v.sqrt") orelse
+                (Opstr =:= "v.pack") orelse
+                (Opstr =:= "v.packh")) of
                 true -> Src = case ((is_list(RawArgs) andalso RawArgs =/= []) andalso
                     (xa_air_v_op_tag(al_car(RawArgs)) =:= 'imm-type')) of
                     true -> al_cdr(RawArgs);
@@ -5248,7 +5254,8 @@ xa_be_x64_peep_dead_rr_p(D, Xs, RefM, Fuel) ->
                                     (Op =:= 38) orelse
                                     (Op =:= 135) orelse
                                     (Op =:= 143) orelse
-                                    (Op =:= 245)) of
+                                    (Op =:= 245) orelse
+                                    (Op =:= 261)) of
                                     true -> case ((al_car(al_cdr(Ins)) =:= D) andalso (not (al_nth(2, Ins) =:= D))) of
                                         true -> true;
                                         false -> case (al_nth(2, Ins) =:= D) of

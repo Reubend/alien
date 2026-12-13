@@ -1258,26 +1258,37 @@ func xaAirR3ipPwfNameP(_ nm: Any?) -> Any? {
     return (n >= 5 && (stringEqAt(nm, n - 5, "__pwf")) != nil)
 }
 
-private func xaAirR3ipInstsOk(_ iv: [Any], _ i: Int64, _ n: Int64) -> Any? {
+private func xaAirR3ipInstsOk(_ iv: [Any], _ i: Int64, _ n: Int64, _ top: String) -> Any? {
     if i >= n {
         return true
     } else {
         let ins = iv[Int(i)]
         let op = String(xaAirInstOp(ins))
         let info = xaAirOpInfo(op)
-        if (info != nil &&
-            !(xaAirVAnyCallOpP(op) != nil) &&
-            !(op == "l.alloc") &&
-            !(op == "h.alloc") &&
-            (nth(4, info) & 156) == 0) {
-            return xaAirR3ipInstsOk(iv, i + 1, n)
+        let `as` = xaAirInstArgs(ins)
+        if ((op == "call.rt" &&
+                i == (n - 1) &&
+                top == "unreachable" &&
+                xaAirInstDsts(ins) == nil &&
+                xaListLen(`as`) == 1 &&
+                xaAirVOpTag(`as`.0) == "imm-sym" &&
+                ({
+                    let sn = String(xaAirVOpArg1(`as`.0))
+                    return (sn == "rt_err_i32_rng" || sn == "rt_err_u8_rng" || sn == "rt_prim_oob" || sn == "rt_div_zero")
+                }())) ||
+            (info != nil &&
+                !(xaAirVAnyCallOpP(op) != nil) &&
+                !(op == "l.alloc") &&
+                !(op == "h.alloc") &&
+                (nth(4, info) & 156) == 0)) {
+            return xaAirR3ipInstsOk(iv, i + 1, n, top)
         } else {
             return nil
         }
     }
 }
 
-private func xaAirR3ipBlksOk(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ vt: Any?, _ blkidx: Any?, _ ni: Int64) -> Int64 {
+func xaAirR3ipBlksOk(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ vt: Any?, _ blkidx: Any?, _ ni: Int64) -> Int64 {
     if b >= nb {
         return ni
     } else {
@@ -1294,6 +1305,7 @@ private func xaAirR3ipBlksOk(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ vt: Any
             (xaAirOptHInlineTermRefsValidP(tas, blkidx)) != nil &&
             (top == "jump" ||
                 top == "br" ||
+                top == "unreachable" ||
                 (xaAirOptNonuserTrapP(top, tas)) != nil ||
                 (top == "ret" && xaListLen(tas) == 1 && xaAirOptLicmVarP(tas.0) != nil)))
         if (ni1 <= 480 &&
@@ -1301,7 +1313,7 @@ private func xaAirR3ipBlksOk(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ vt: Any
             !((xaAirVHasAttrP(at, "handler")) != nil) &&
             (xaAirOptHInlineParamsOkP(xaAirBlkParams(blk), vt)) != nil &&
             xaAirOptLlParamsOkP(xaAirBlkParams(blk)) != nil &&
-            (xaAirR3ipInstsOk(iv, 0, k)) != nil) {
+            (xaAirR3ipInstsOk(iv, 0, k, top)) != nil) {
             return xaAirR3ipBlksOk(blocks, b + 1, nb, vt, blkidx, ni1)
         } else {
             return -1
@@ -1416,7 +1428,7 @@ func xaAirOptR2PostFn(_ fn: Any?) -> Any? {
         let f1c = xaAirOptR3WinGuardFn((f1b == f0 ? f1d : xaAirOptBwFn(f1d)))
         let f2a = xaAirOptR3DropDupBceFn(xaAirOptR3WrapCseFn(xaAirOptR3FoldI32CmpFn(xaAirOptR2PostDomFn(f1c))))
         let f2m = xaAirOptR3PredStFwdFn(f2a)
-        let f2 = xaAirOptR3DeadStorexFn(xaAirOptR2MemfwdFn(xaAirOptR2Slp2Fn(f2m)))
+        let f2 = xaAirOptR16F64DivsqrtSlpFn(xaAirOptR3DeadStorexFn(xaAirOptR2MemfwdFn(xaAirOptR2Slp2Fn(f2m))))
         let f2u = xaAirOptR2UnswitchLeafFn(f2)
         let f2u2 = (f2u == f2 ? f2u : xaAirR2uRounds(f2u, 4))
         let f2j = xaAirOptR2JthreadFn(f2u2)
@@ -2260,6 +2272,8 @@ private func xaAirR3lpHdrSafeOpP(_ op: Any?, _ `as`: Any?, _ vt: Any?, _ nnM: An
         op == "v.div" ||
         op == "v.sqrt" ||
         op == "v.broadcast" ||
+        op == "v.pack" ||
+        op == "v.packh" ||
         op == "v.extract") {
         return true
     } else if (op == "l.store" &&

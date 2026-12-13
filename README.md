@@ -137,8 +137,8 @@ Green actors, gradual-to-strict types, machine-checked proofs, and 9-language re
   - Compiles **#1 overall** (**63.0 ms** `-O1` cold: **1.07x** faster than Go `67.4 ms`, **2.8x** faster than C `-O0`, **13.7x** faster than C `-O2`, **40.5x** faster than Rust `-O`; **175.9 ms** `-O2`: **4.9x** faster than C `-O2` / **14.5x** faster than Rust `-O`)
   - Sweeps **4/4 #1** on [Mini-Alien](docs/benchmarks.md#3-runtime-comparison) steady-state workloads across C `-O2` (**1.42x-2.33x**), Rust `-O` (**2.20x-5.41x**), Go (**1.24x-2.88x**: `parse-audit` `238.0` vs `294.9 ms`, `eval-symbolic` **2.48x**, `parallel-batch` **2.88x**), Node, Erlang, and Python
   - Leads `live-codegen` dynamic JIT execution (**1.13x** Node, **3.49x** Python, **6.72x** Erlang, **15.9x** C `-O2`, **75.8x** Rust `-O`, **159.5x** Go)
-  - **1.23x faster overall geomean** than hand-devirtualized C++ (`clang++ 23.1 -O3`) and **1.48x** faster than Rust (`rustc 1.99 -O`) across all 11 [Are We Fast Yet](bench/awfy/README.md) benchmarks (**1.87x** Go, **2.65x** V8, **2.93x** Bun) with full bounds, overflow, and stack safety
-  - Leads AWFY on `Storage` (**5.21x** C++ / **9.89x** Rust), `Queens` (**1.20x** C++), `Towers` (**1.19x** C++ / **2.40x** Rust), `Sieve` (**1.14x** C++), `Permute` (**1.13x** C++), `List` (**1.07x** C++), and `DeltaBlue` (**1.02x** C++ / **1.35x** Rust); *Active WIP (optimization in progress):* `Richards` vs C++/Go (beats Rust **1.11x**), `NBody` vs Rust (beats C++ **1.20x**), and `Bounce` vs C++ (`0.96x`, beats Rust **1.04x**)
+  - **1.25x faster overall geomean** (`1.254x`) than hand-devirtualized C++ (`clang++ 23.1 -O3`, winning **8/11**) and **1.47x** (`1.471x`) faster than Rust (`rustc 1.99 -O`, winning **9/11**) across all 11 [Are We Fast Yet](bench/awfy/README.md) benchmarks (**1.88x** Go, **2.73x** V8, **2.84x** Bun) with full bounds, overflow, and stack safety
+  - Leads AWFY outright #1 on **7/11** kernels (`Storage` **5.22x** C++ / **9.68x** Rust, **`NBody` `13.07 ms` **1.49x** C++ / **1.01x** Rust via AVX2 4-wide `vsqrtpd`/`vdivpd` SLP**, `Towers` **1.25x** C++ / **2.42x** Rust, `Sieve` **1.11x** C++ / **1.11x** Rust, `List` **1.10x** C++ / **1.71x** Rust, `Permute` **1.07x** C++ / **1.08x** Rust, and `DeltaBlue` **1.03x** C++ / **1.35x** Rust), plus beats C++ on `Queens` (**1.14x**) and Rust on `Mandelbrot` and `Richards` (**1.11x**); *Active WIP (optimization in progress):* `Richards` vs C++/Go (`4.49` vs `3.71`/`4.30 ms`)
 - **Zero Syntax Overhead & Lowest Token Cost:**
   - **1.5x–1.8x fewer LLM tokens** (**12.2k** vs 18.3k–22.5k) than Go, Rust, and C
   - **2.0x–2.5x fewer LOC** than Go, Rust, and C
@@ -152,7 +152,7 @@ Green actors, gradual-to-strict types, machine-checked proofs, and 9-language re
   - **33.2x** smaller than Rust (`10.78 MB`), second only to dynamic C (`65.7 KB`)
 - **Machine-Checked Safety & Self-Hosting:**
   - **0** static hazards (vs **146** Rust, **968** C11) via `--verify-native` and automatic proofs ([bugs caught](docs/verification-and-security.md#empirical-proof-real-bugs-caught-by-verification)).
-  - **242-module** compiler (**222** core + **20** ACR) targeting **[10 platforms](docs/MULTI-TARGET.md#1-supported-targets--default-static-invariant)** at a [Stage-2 == Stage-3 fixed point](docs/language-intro.md#quickstart) (compiles itself twice into byte-identical binaries).
+  - **243-module** compiler (**223** core + **20** ACR) targeting **[10 platforms](docs/MULTI-TARGET.md#1-supported-targets--default-static-invariant)** at a [Stage-2 == Stage-3 fixed point](docs/language-intro.md#quickstart) (compiles itself twice into byte-identical binaries).
 - **Fast, Zero-Dependency Standard Library ([`lib/`](lib/README.md), 2,149 modules across 176 benchmark suites):**
   - **Cryptography ([Guide](docs/CRYPTOGRAPHY.md) · [Benchmarks](bench/crypto/README.md)):**
     - **1.06x-3.51x** faster than OpenSSL `3.5.9` across 15 of 16 PQC, ECC, AEAD, and hash benchmarks (**22.6x** faster `AES-256-GCM-SIV` at `7,743` vs `342 MB/s`) and **1.18x-4.59x** faster than Go `1.27.3` across 14 of 15, covering FIPS 203/204/205 (ML-KEM, ML-DSA, SLH-DSA) and TLS 1.3
@@ -1213,13 +1213,13 @@ make check        # Full gate: test + examples + formal proof verification
 - **[Multi-Target & C-ABI](docs/MULTI-TARGET.md):** All 10 native & Wasm targets (`ELF64`, `Mach-O 64`, `COFF64`, `.wasm`/WASI), FFI v2, C99 headers, XCFrameworks, and AARs.
 - **[Benchmarks & Charts](docs/benchmarks.md):** Auto-updated 7-language, 6-language concurrency, Alien-ML, stack, verification, token, and binary-footprint benchmarks.
 - **[Debug Info (`-g`)](docs/DEBUG-INFO.md):** DWARF 4 line tables, statement lines, CFI unwind tables, formal parameters, and `.symtab` for `gdb`/`perf`.
-- **[Compiler Internals](docs/internals.md):** 242-module compiler (`222` core + `20` ACR), [AIR Spec](docs/AIR.md), `-O1`/`-O2` passes, adaptive GC, Alien-S runtime, and known issues.
+- **[Compiler Internals](docs/internals.md):** 243-module compiler (`223` core + `20` ACR), [AIR Spec](docs/AIR.md), `-O1`/`-O2` passes, adaptive GC, Alien-S runtime, and known issues.
 
 ---
 
 ## Repository Layout
 
-- [`src/`](src/): 242 Stage-0 compiler sources (`222` core + `20` ACR `xa_acr_*.aln`) + assembled [`xa_compiler_all.aln`](src/xa_compiler_all.aln).
+- [`src/`](src/): 243 Stage-0 compiler sources (`223` core + `20` ACR `xa_acr_*.aln`) + assembled [`xa_compiler_all.aln`](src/xa_compiler_all.aln).
   - Frontend, AIR, Alien-S runtime/PAL, object writers, x86-64/AArch64/`wasm32` backends, and stdlib.
 - [`tools/`](tools/): 16 self-hosted native tools (`alien`, `alien-link`, `alien-opt`, `alien-lean`, `alien-verify`, `alien-fmt`, `alien-ir-verify`, `alien-render`).
   - Plus `alien-eval`, `alien-air-eval`, `alien-fuzz`, `alien-test`, `alien-run`, `alien-runner`, `alien-mvc`, `alien-pkg`.

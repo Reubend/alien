@@ -703,6 +703,14 @@ func xavStepFpmCore(ins []any, rsp int64, framed bool, fpm XaiFpMap, rmask int64
 		} else {
 			return xavFpmLoadDst(f0, fpm, d, xavI2(ins), xavI3(ins), w)
 		}
+	case 261:
+		d := xavI1(ins)
+		f0 := xavFpmDelReg(fpm, xavI1(ins))
+		if ((d == 4) || (d == 5) || (xavFpmTcProv(fpm, xavI2(ins)) == nil)) {
+			return f0
+		} else {
+			return alNarrow[XaiFpMap](alPut(alPut(f0, d, alSym("raw")), alWrap((d + 16)), alSym("raw")))
+		}
 	case 40, 42, 44, 187, 120, 246, 247:
 		d := xavI1(ins)
 		f0 := xavFpmDelReg(fpm, xavI1(ins))
@@ -1523,7 +1531,7 @@ func xavInstRwMasks(ins any) any {
 		return alValues(0, 0, 0, 0)
 	case 1:
 		return alValues(xavBitm(xavI2(ins)), xavBitm(xavI1(ins)), 0, 0)
-	case 2, 14, 38, 135:
+	case 2, 14, 38, 135, 261:
 		return alValues(xavBitm(xavI2(ins)), xavBitm(xavI1(ins)), 0, 0)
 	case 3, 39, 136:
 		return alValues((xavBitm(xavI1(ins)) | xavBitm(xavI3(ins))), 0, 0, 0)
@@ -1862,7 +1870,7 @@ func xavMemAccessInfo(ins any) any {
 	switch __xar_case_k {
 	case 2:
 		return alValues(1, xavI2(ins), xavI3(ins), 8)
-	case 135:
+	case 135, 261:
 		return alValues(1, xavI2(ins), xavI3(ins), 4)
 	case 136:
 		return alValues(4, xavI1(ins), xavI2(ins), 4)
@@ -2024,7 +2032,7 @@ func xavUpdateVkind(ins []any, prevIns any, prevVk int64, prevNfx int64, rsp int
 	op := alHead(ins)
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 38, 40, 42, 56, 69, 78, 189, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 177, 183, 235, 236, 245, 246, 247, 260:
+	case 38, 40, 42, 56, 69, 78, 189, 80, 84, 93, 120, 132, 135, 137, 138, 207, 139, 177, 183, 235, 236, 245, 246, 247, 260, 261:
 		d := xavI1(ins)
 		return alValues(xavVkSet(vk, d, 2), rslots, xavNfxClr(nfx, d))
 	case 53:
@@ -2856,7 +2864,7 @@ func xavImplIdiomW(imap XaiInstVec, lo int64, idx int64, f int64) int64 {
 func xavSlotEqPureOpP(op int64) bool {
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 0, 1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 34, 35, 36, 38, 40, 42, 44, 52, 56, 60, 63, 69, 70, 75, 76, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 97, 99, 100, 101, 102, 114, 116, 117, 118, 119, 120, 135, 139, 140, 141, 143, 145, 148, 152, 153, 154, 155, 156, 157, 163, 168, 169, 170, 179, 180, 181, 184, 185, 187, 192, 193, 195, 199, 200, 201, 202, 203, 204, 205, 206, 245, 246, 247, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260:
+	case 0, 1, 2, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 34, 35, 36, 38, 40, 42, 44, 52, 56, 60, 63, 69, 70, 75, 76, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 97, 99, 100, 101, 102, 114, 116, 117, 118, 119, 120, 135, 139, 140, 141, 143, 145, 148, 152, 153, 154, 155, 156, 157, 163, 168, 169, 170, 179, 180, 181, 184, 185, 187, 192, 193, 195, 199, 200, 201, 202, 203, 204, 205, 206, 245, 246, 247, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261:
 		return true
 	default:
 		return nil
@@ -3297,7 +3305,7 @@ func xavAmirCopyEq(n int64, nb int64, bmap XaiBlkVec, imap XaiInstVec, llist []a
 func xavFxSlotSkipP(ins []any, tr int64) bool {
 	__xar_case_k := alHead(ins)
 	switch __xar_case_k {
-	case 1, 2, 4, 14, 15, 16, 38, 40, 42, 44, 56, 120, 135, 143, 148, 163, 187, 245, 246, 247:
+	case 1, 2, 4, 14, 15, 16, 38, 40, 42, 44, 56, 120, 135, 143, 148, 163, 187, 245, 246, 247, 261:
 		d := nth(1, ins)
 		return (numberp(d) && (!(d == tr)) && (!(d == 5)))
 	default:

@@ -2615,6 +2615,7 @@ function xavCheckInstBounds(ins, fnName, idx, localLbls, fnEntries) {
         case 127n:
         case 134n:
         case 135n:
+        case 261n:
         {
           if (((alen === 4n) &&
             al_truthy(xavRegOkP(xavI1(ins))) &&

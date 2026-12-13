@@ -497,7 +497,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_air_opt_ll_sb_selftest(auto acc);
 [[nodiscard]] AlVal xa_air_opt_ll_ren_ps(auto ps, auto pfx, auto vren);
 [[nodiscard]] AlVal xa_air_opt_ll_ren_is(std::vector<AlVal> insts, int64_t i, int64_t n, auto pfx, auto vren);
-[[nodiscard]] AlVal xa_air_opt_ll_find_inst(std::vector<AlVal> insts, int64_t i, int64_t n, int64_t b, auto caller_nm, int64_t ceff, std::vector<AlVal> blocks, auto valtbl, auto cands, int64_t budget, int64_t nb);
+[[nodiscard]] AlVal xa_air_opt_ll_find_inst(std::vector<AlVal> insts, int64_t i, int64_t n, int64_t b, auto caller_nm, int64_t ceff, std::vector<AlVal> blocks, auto valtbl, auto cands, int64_t budget, int64_t nb, int64_t max_nb);
 [[nodiscard]] AlVal xa_air_opt_h_inline_leaf_loops_fns(auto fns, auto data_kinds);
 [[nodiscard]] AlVal xa_air_opt_sb_reads_insts_p(std::vector<AlVal> insts, int64_t i, int64_t n, auto def_set);
 [[nodiscard]] AlVal xa_air_opt_sb_reads_ops_p(auto ops, auto def_set);
@@ -4669,6 +4669,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
           al_truthy(xa_air_l_fixnum_fits(al_div(xa_air_v_op_arg1(al_head(as)), int64_t{8})))) {
           const auto kv = al_div(xa_air_v_op_arg1(al_head(as)), int64_t{8});
           return al_list("range", kv, kv);
+        } else if (al_equal(op, "l.fix.word") &&
+          al_is_pair(as) &&
+          al_eq(xa_air_v_op_tag(al_head(as)), al_sym("var")) &&
+          al_truthy(xa_air_opt_r16_fixword_i32_p(xa_air_v_op_arg1(al_head(as)), valtbl, blocks))) {
+          return al_list("range", int64_t{-2147483648}, int64_t{2147483647});
+        } else if (al_truthy(xa_air_opt_r16_fixword_tag0_p(ins))) {
+          return "fix";
         } else {
           return xa_air_opt_h_def_proven_fact(op, as);
         }
@@ -4978,7 +4985,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// Finds the first eligible leaf-loop call or tailcall in block `b`'s instructions/terminator.
 /// Returns `('call b idx callee-fn ninsts)` or `('tc b -1 callee-fn ninsts)` or nil.
 // local
-[[nodiscard]] AlVal xa_air_opt_ll_find_in_blk(int64_t b, auto caller_nm, auto caller_rets, int64_t ceff, std::vector<AlVal> blocks, auto valtbl, auto cands, int64_t budget, int64_t nb) {
+[[nodiscard]] AlVal xa_air_opt_ll_find_in_blk(int64_t b, auto caller_nm, auto caller_rets, int64_t ceff, std::vector<AlVal> blocks, auto valtbl, auto cands, int64_t budget, int64_t nb, int64_t max_nb) {
   const auto blk = al_vec_ref(blocks, b);
   const auto insts = xa_air_blk_insts(blk);
   const auto hit = xa_air_opt_ll_find_inst(
@@ -4992,7 +4999,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     valtbl,
     cands,
     budget,
-    nb
+    nb,
+    max_nb
   );
   if (!al_is_null(hit)) {
     return hit;
@@ -5011,7 +5019,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         if ((!al_is_null(cent)) &&
           (al_tail(cent) <= budget) &&
           al_truthy(xa_air_opt_ll_eff_ok_p(al_head(cent), ceff)) &&
-          (al_fx_add(nb, al_len(xa_air_fn_blocks(al_head(cent)))) <= int64_t{220}) &&
+          (al_fx_add(nb, al_len(xa_air_fn_blocks(al_head(cent)))) <= max_nb) &&
           al_equal(caller_rets, xa_air_fn_rets(al_head(cent))) &&
           al_truthy(xa_air_opt_ll_args_ok_p(al_tail(tas), xa_air_fn_params(al_head(cent)), valtbl, blocks))) {
           return al_list(al_sym("tc"), b, int64_t{-1}, al_head(cent), al_tail(cent));
@@ -5027,7 +5035,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 
 /// Scans `insts[i..n)` of block `b` for an eligible leaf-loop `call`/`call.u`.
 // local
-[[nodiscard]] AlVal xa_air_opt_ll_find_inst(std::vector<AlVal> insts, int64_t i, int64_t n, int64_t b, auto caller_nm, int64_t ceff, std::vector<AlVal> blocks, auto valtbl, auto cands, int64_t budget, int64_t nb) {
+[[nodiscard]] AlVal xa_air_opt_ll_find_inst(std::vector<AlVal> insts, int64_t i, int64_t n, int64_t b, auto caller_nm, int64_t ceff, std::vector<AlVal> blocks, auto valtbl, auto cands, int64_t budget, int64_t nb, int64_t max_nb) {
   if (i >= n) {
     return nullptr;
   } else {
@@ -5049,7 +5057,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       if ((!al_is_null(cfn)) &&
         (al_tail(cent) <= budget) &&
         al_truthy(xa_air_opt_ll_eff_ok_p(cfn, ceff)) &&
-        (al_fx_add(nb, al_fx_add(al_len(cblks), int64_t{1})) <= int64_t{220}) &&
+        (al_fx_add(nb, al_fx_add(al_len(cblks), int64_t{1})) <= max_nb) &&
         al_truthy(xa_air_opt_h_inline_dsts_match_p(ds, xa_air_fn_rets(cfn))) &&
         al_truthy(xa_air_opt_ll_params_ok_p(
           al_list(
@@ -5081,7 +5089,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
           valtbl,
           cands,
           budget,
-          nb
+          nb,
+          max_nb
         );
       }
     } else {
@@ -5096,33 +5105,41 @@ template <typename C> inline auto al_reverse(const C& xs) {
         valtbl,
         cands,
         budget,
-        nb
+        nb,
+        max_nb
       );
     }
   }
 }
 
-/// Finds the first eligible leaf-loop call site across blocks `b..nb-1`.
-// local
-[[nodiscard]] AlVal xa_air_opt_ll_find_site(int64_t b, int64_t nb, auto caller_nm, auto caller_rets, int64_t ceff, std::vector<AlVal> blocks, auto valtbl, auto cands, int64_t budget) {
+/// Finds the first eligible leaf-loop call site across blocks `b..nb-1` with explicit max-nb cap.
+[[nodiscard]] AlVal xa_air_opt_ll_find_site_ex(int64_t b, int64_t nb, auto caller_nm, auto caller_rets, int64_t ceff, std::vector<AlVal> blocks, auto valtbl, auto cands, int64_t budget, int64_t max_nb, auto hot_only_p) {
   if (b >= nb) {
     return nullptr;
   } else {
-    const auto hit = xa_air_opt_ll_find_in_blk(
-      b,
-      caller_nm,
-      caller_rets,
-      ceff,
-      blocks,
-      valtbl,
-      cands,
-      budget,
-      nb
-    );
+    const auto hit = [&]() -> AlVal {
+      if (al_truthy(hot_only_p) &&
+        al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blocks, b)), "cold"))) {
+        return nullptr;
+      } else {
+        return xa_air_opt_ll_find_in_blk(
+          b,
+          caller_nm,
+          caller_rets,
+          ceff,
+          blocks,
+          valtbl,
+          cands,
+          budget,
+          nb,
+          max_nb
+        );
+      }
+    }();
     if (!al_is_null(hit)) {
       return hit;
     } else {
-      return xa_air_opt_ll_find_site(
+      return xa_air_opt_ll_find_site_ex(
         al_fx_add(b, int64_t{1}),
         nb,
         caller_nm,
@@ -5131,7 +5148,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
         blocks,
         valtbl,
         cands,
-        budget
+        budget,
+        max_nb,
+        hot_only_p
       );
     }
   }
@@ -5165,8 +5184,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Applies one leaf-loop inline site `hit` to `fn` and returns the rebuilt function.
-// local
-[[nodiscard]] AlVal xa_air_opt_ll_apply(auto fn, auto hit) {
+[[nodiscard]] AlVal xa_air_opt_ll_apply_pub(auto fn, auto hit) {
   const auto blocks = xa_air_fn_blocks(fn);
   const auto nb = al_len(blocks);
   const auto blkidx = xa_air_fn_blkidx(fn);
@@ -5291,7 +5309,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if ((rem <= int64_t{0}) || (budget <= int64_t{0}) || (nb > int64_t{190})) {
     return fn;
   } else {
-    const auto hit = xa_air_opt_ll_find_site(
+    const auto hit = xa_air_opt_ll_find_site_ex(
       int64_t{0},
       nb,
       xa_air_fn_name(fn),
@@ -5300,13 +5318,15 @@ template <typename C> inline auto al_reverse(const C& xs) {
       blocks,
       xa_air_fn_valtbl(fn),
       cands,
-      budget
+      budget,
+      int64_t{220},
+      nullptr
     );
     if (al_is_null(hit)) {
       return fn;
     } else {
       return xa_air_opt_ll_fn_loop(
-        xa_air_opt_ll_apply(fn, hit),
+        xa_air_opt_ll_apply_pub(fn, hit),
         cands,
         al_fx_sub(rem, int64_t{1}),
         al_fx_sub(budget, al_nth(int64_t{4}, hit))

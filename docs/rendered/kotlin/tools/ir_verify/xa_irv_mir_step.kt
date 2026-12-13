@@ -4586,9 +4586,9 @@ private fun xavAmirPreInsts(insts: Any?, idx: Long, fname: String, codeLbls: Xai
             val ins = insts.first
             val alen = if (pairp(ins)) xavListLen(ins) else -1L
             when {
-                !(alen > 0L && numberp(ins.first) && ins.first >= 0L && ins.first <= 260L) -> {
+                !(alen > 0L && numberp(ins.first) && ins.first >= 0L && ins.first <= 261L) -> {
                     return listOf(
-                        fname + "@" + idx.toString() + ": malformed IR instruction (expected a proper list headed by an opcode 0..260): " + ins.toString(),
+                        fname + "@" + idx.toString() + ": malformed IR instruction (expected a proper list headed by an opcode 0..261): " + ins.toString(),
                         codeLbls,
                         owners,
                         dupErr,

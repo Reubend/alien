@@ -2719,6 +2719,8 @@ func xaAirVTypingVecAOpP(opstr any) bool {
 		alEqual(opstr, "v.and") ||
 		alEqual(opstr, "v.xor") ||
 		alEqual(opstr, "v.broadcast") ||
+		alEqual(opstr, "v.pack") ||
+		alEqual(opstr, "v.packh") ||
 		alEqual(opstr, "v.widen") ||
 		alEqual(opstr, "v.div") ||
 		alEqual(opstr, "v.sqrt"))
@@ -2815,6 +2817,8 @@ func xaAirVCheckInstTypingVecA(inst any, valtbl any, blocks any, dataMap any, fn
 			}
 		}()
 		return xaAirVCheckAllArgsType(args, d0ty, valtbl, fnName, blkName, src, opstr, e1)
+	} else if (alEqual(opstr, "v.pack") || alEqual(opstr, "v.packh")) {
+		return xaAirVCheckPack(opstr, ndsts, d0ty, args, valtbl, fnName, blkName, src, errs)
 	} else if alEqual(opstr, "v.broadcast") {
 		hasTy := (pairp(args) && alEq(xaAirVOpTag(alHead(args)), alSym("imm-type")))
 		srcOp := func() any { if alTruthy(hasTy) { return func() any { if pairp(alTail(args)) { return nth(1, args) }; return nil }() }; return alHead(args) }()

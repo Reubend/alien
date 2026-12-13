@@ -1777,12 +1777,12 @@ pub fn xcb_step_rot(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
 pub fn xcb_step_mem(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = nth(0, ins);
     let al = xav_list_len(ins);
-    if ((op == 2) || (op == 38) || (op == 135) || (op == 143) || (op == 245)) {
+    if ((op == 2) || (op == 38) || (op == 135) || (op == 143) || (op == 245) || (op == 261)) {
         if (!(al == 4)) {
             (xct_viol(c, concat(xcb_where(c, idx), ": malformed GPR load arity (fail closed)")), st, 3, None)
         } else {
-            let w = (if (op == 2) { 8 } else { (if (op == 38) { 1 } else { (if (op == 135) { 4 } else { 2 }) }) });
-            xcb_ld_gpr(c, st, idx, nth(1, ins), nth(2, ins), -1, nth(3, ins), w, (op == 143))
+            let w = (if (op == 2) { 8 } else { (if (op == 38) { 1 } else { (if ((op == 135) || (op == 261)) { 4 } else { 2 }) }) });
+            xcb_ld_gpr(c, st, idx, nth(1, ins), nth(2, ins), -1, nth(3, ins), w, ((op == 143) || (op == 261)))
         }
     } else if ((op == 40) ||
         (op == 246) ||
@@ -3704,7 +3704,8 @@ pub fn xcb_step(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
             143,
             144,
             151,
-            171
+            171,
+            261
         ]
     ))) {
         xcb_step_mem(c, st, ins, idx)

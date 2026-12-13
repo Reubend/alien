@@ -661,6 +661,7 @@ function xaBeX64InsRbpBelowP(ins, limit) {
       case 135n:
       case 143n:
       case 245n:
+      case 261n:
       case 171n:
       {
         return (al_equal(nth(2n, ins), 5n) && (numberp(nth(3n, ins)) && al_bool((nth(3n, ins) < limit))));
@@ -858,6 +859,7 @@ function xaBeX64RcsCheck(xs, csOffM, hasCall) {
       case 135n:
       case 143n:
       case 245n:
+      case 261n:
       {
         if (((nth(2n, ins) === 5n) && csOffM.has(nth(3n, ins)))) {
           return cons(null, null);
@@ -1167,6 +1169,7 @@ function xaBeX64RcsDefMask(ins, lblToBid) {
     case 143n:
     case 148n:
     case 163n:
+    case 261n:
     {
       return al_wrap((1n << (nth(1n, ins) & 63n)));
     }
@@ -1520,6 +1523,7 @@ function xaBeX64RcsSubstIns(ins, remapM) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     {
       return [op, xaBeX64RcsR(nth(1n, ins), remapM), xaBeX64RcsR(nth(2n, ins), remapM), nth(3n, ins)];
     }
@@ -2065,6 +2069,7 @@ function xaBeX64SwPureInfo(ins, allowGsiP) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     {
       return cons(al_wrap((1n << (nth(2n, ins) & 63n))), al_wrap((1n << (nth(1n, ins) & 63n))));
     }
@@ -4220,6 +4225,7 @@ function xaBeX64CcwInsGprMask(ins) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     {
       return (al_wrap((1n << (nth(1n, ins) & 63n))) | al_wrap((1n << (nth(2n, ins) & 63n))));
     }
@@ -4443,7 +4449,8 @@ function xaBeX64CcwR11DeadP(xs, lvL2b, lvIn, fuel) {
         (op === 38n) ||
         (op === 135n) ||
         (op === 143n) ||
-        (op === 245n)) &&
+        (op === 245n) ||
+        (op === 261n)) &&
       (nth(1n, ins) === 11n) &&
       (!(nth(2n, ins) === 11n)))) {
       return true;
@@ -5197,6 +5204,7 @@ function xaBeX64CrfAnySpbpP(args, op, p) {
             case 135n:
             case 143n:
             case 245n:
+            case 261n:
             {
               return (al_bool((p === 1n)) || al_bool((p === 2n)));
             }
@@ -5380,6 +5388,7 @@ function xaBeX64CrfArgsCsMask(args, op, p, mask) {
         case 135n:
         case 143n:
         case 245n:
+        case 261n:
         {
           if (((p === 1n) || (p === 2n))) {
             return 1n;
@@ -5843,7 +5852,8 @@ function xaBeX64PpSkipIndep(r, xs, ltM, fuel, singleRetP, acc) {
         (op === 38n) ||
         (op === 135n) ||
         (op === 143n) ||
-        (op === 245n)) &&
+        (op === 245n) ||
+        (op === 261n)) &&
       (!(head(tail(ins)) === r)) &&
       (!(nth(2n, ins) === r)))) {
       return xaBeX64PpSkipIndep(r, tail(xs), ltM, al_wrap((fuel - 1n)), singleRetP, cons(ins, acc));

@@ -6111,6 +6111,8 @@ fun xaAirR2vRoPureP(op: Any?): Any? {
         op == "v.sub" ||
         op == "v.mul" ||
         op == "v.broadcast" ||
+        op == "v.pack" ||
+        op == "v.packh" ||
         op == "v.extract")
 }
 

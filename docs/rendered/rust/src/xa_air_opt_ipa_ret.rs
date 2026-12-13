@@ -3199,7 +3199,10 @@ fn xa_air_opt_ll_arg_facts(opnd: Val, valtbl: Val, blocks: Val) -> Val {
                 al_truthy(&(xa_air_l_fixnum_fits(al_div(xa_air_v_op_arg1(head(as_)), 8))))) { {
                 let kv = al_div(xa_air_v_op_arg1(head(as_)), 8);
                 vec!["range", kv, kv]
-            } } else { xa_air_opt_h_def_proven_fact(op, as_) }) }) });
+            } } else { (if ((op == "l.fix.word") &&
+                pairp(as_) &&
+                al_eq(xa_air_v_op_tag(head(as_)), sym("var")) &&
+                al_truthy(&(xa_air_opt_r16_fixword_i32_p(xa_air_v_op_arg1(head(as_)), valtbl, blocks)))) { vec!["range", -2147483648, 2147483647] } else { (if al_truthy(&(xa_air_opt_r16_fixword_tag0_p(ins))) { "fix" } else { xa_air_opt_h_def_proven_fact(op, as_) }) }) }) }) });
             let fs1 = (if pf.is_none() { fs } else { xa_air_opt_facts_add(fs, pf) });
             if (pairp(pf) && (head(pf) == "range")) {
                 xa_air_opt_facts_add(fs1, "fix")
@@ -3442,10 +3445,10 @@ fn xa_air_opt_ll_eff_ok_p(cfn: Val, ceff: i64) -> Val {
 /// Finds the first eligible leaf-loop call or tailcall in block `b`'s instructions/terminator.
 /// Returns `('call b idx callee-fn ninsts)` or `('tc b -1 callee-fn ninsts)` or nil.
 // local
-fn xa_air_opt_ll_find_in_blk(b: i64, caller_nm: Val, caller_rets: Val, ceff: i64, blocks: Vec<Val>, valtbl: Val, cands: Val, budget: i64, nb: i64) -> Val {
+fn xa_air_opt_ll_find_in_blk(b: i64, caller_nm: Val, caller_rets: Val, ceff: i64, blocks: Vec<Val>, valtbl: Val, cands: Val, budget: i64, nb: i64, max_nb: i64) -> Val {
     let blk = al_vec_ref(blocks, b);
     let insts = xa_air_blk_insts(blk);
-    let hit = xa_air_opt_ll_find_inst(insts, 0, insts.len(), b, caller_nm, ceff, blocks, valtbl, cands, budget, nb);
+    let hit = xa_air_opt_ll_find_inst(insts, 0, insts.len(), b, caller_nm, ceff, blocks, valtbl, cands, budget, nb, max_nb);
     if (!hit.is_none()) {
         hit
     } else {
@@ -3463,7 +3466,7 @@ fn xa_air_opt_ll_find_in_blk(b: i64, caller_nm: Val, caller_rets: Val, ceff: i64
                 if ((!cent.is_none()) &&
                     (tail(cent) <= budget) &&
                     al_truthy(&(xa_air_opt_ll_eff_ok_p(head(cent), ceff))) &&
-                    (al_wrap((nb + xa_air_fn_blocks(head(cent)).len())) <= 220) &&
+                    (al_wrap((nb + xa_air_fn_blocks(head(cent)).len())) <= max_nb) &&
                     (caller_rets == xa_air_fn_rets(head(cent))) &&
                     al_truthy(&(xa_air_opt_ll_args_ok_p(tail(tas), xa_air_fn_params(head(cent)), valtbl, blocks)))) {
                     vec![sym("tc"), b, -1, head(cent), tail(cent)]
@@ -3479,7 +3482,7 @@ fn xa_air_opt_ll_find_in_blk(b: i64, caller_nm: Val, caller_rets: Val, ceff: i64
 
 /// Scans `insts[i..n)` of block `b` for an eligible leaf-loop `call`/`call.u`.
 // local
-fn xa_air_opt_ll_find_inst(insts: Vec<Val>, i: i64, n: i64, b: i64, caller_nm: Val, ceff: i64, blocks: Vec<Val>, valtbl: Val, cands: Val, budget: i64, nb: i64) -> Val {
+fn xa_air_opt_ll_find_inst(insts: Vec<Val>, i: i64, n: i64, b: i64, caller_nm: Val, ceff: i64, blocks: Vec<Val>, valtbl: Val, cands: Val, budget: i64, nb: i64, max_nb: i64) -> Val {
     if (i >= n) {
         None
     } else {
@@ -3501,32 +3504,36 @@ fn xa_air_opt_ll_find_inst(insts: Vec<Val>, i: i64, n: i64, b: i64, caller_nm: V
             if ((!cfn.is_none()) &&
                 (tail(cent) <= budget) &&
                 al_truthy(&(xa_air_opt_ll_eff_ok_p(cfn, ceff))) &&
-                (al_wrap((nb + al_wrap((cblks.len() + 1)))) <= 220) &&
+                (al_wrap((nb + al_wrap((cblks.len() + 1)))) <= max_nb) &&
                 al_truthy(&(xa_air_opt_h_inline_dsts_match_p(ds, xa_air_fn_rets(cfn)))) &&
                 al_truthy(&(xa_air_opt_ll_params_ok_p(vec![vec![xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)), xa_air_inst_facts(ins)]]))) &&
                 al_truthy(&(xa_air_opt_ll_args_ok_p(tail(as_), xa_air_fn_params(cfn), valtbl, blocks))) &&
                 al_truthy(&(xa_air_opt_ll_rets_cover_p(cblks, 0, cblks.len(), xa_air_fn_valtbl(cfn), xa_air_inst_facts(ins))))) {
                 vec![sym("call"), b, i, cfn, tail(cent)]
             } else {
-                xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, ceff, blocks, valtbl, cands, budget, nb)
+                xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, ceff, blocks, valtbl, cands, budget, nb, max_nb)
             }
         } else {
-            xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, ceff, blocks, valtbl, cands, budget, nb)
+            xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, ceff, blocks, valtbl, cands, budget, nb, max_nb)
         }
     }
 }
 
-/// Finds the first eligible leaf-loop call site across blocks `b..nb-1`.
-// local
-fn xa_air_opt_ll_find_site(b: i64, nb: i64, caller_nm: Val, caller_rets: Val, ceff: i64, blocks: Vec<Val>, valtbl: Val, cands: Val, budget: i64) -> Val {
+/// Finds the first eligible leaf-loop call site across blocks `b..nb-1` with explicit max-nb cap.
+pub fn xa_air_opt_ll_find_site_ex(b: i64, nb: i64, caller_nm: Val, caller_rets: Val, ceff: i64, blocks: Vec<Val>, valtbl: Val, cands: Val, budget: i64, max_nb: i64, hot_only_p: Val) -> Val {
     if (b >= nb) {
         None
     } else {
-        let hit = xa_air_opt_ll_find_in_blk(b, caller_nm, caller_rets, ceff, blocks, valtbl, cands, budget, nb);
+        let hit = if (al_truthy(&(hot_only_p)) &&
+                al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blocks, b)), "cold")))) {
+            None
+        } else {
+            xa_air_opt_ll_find_in_blk(b, caller_nm, caller_rets, ceff, blocks, valtbl, cands, budget, nb, max_nb)
+        };
         if (!hit.is_none()) {
             hit
         } else {
-            xa_air_opt_ll_find_site(al_wrap((b + 1)), nb, caller_nm, caller_rets, ceff, blocks, valtbl, cands, budget)
+            xa_air_opt_ll_find_site_ex(al_wrap((b + 1)), nb, caller_nm, caller_rets, ceff, blocks, valtbl, cands, budget, max_nb, hot_only_p)
         }
     }
 }
@@ -3543,8 +3550,7 @@ pub fn xa_air_opt_ll_splice_blks(blocks: Vec<Val>, i: i64, nb: i64, b: i64, new_
 }
 
 /// Applies one leaf-loop inline site `hit` to `fn` and returns the rebuilt function.
-// local
-fn xa_air_opt_ll_apply(fn_: Val, hit: Val) -> Val {
+pub fn xa_air_opt_ll_apply_pub(fn_: Val, hit: Val) -> Val {
     let blocks = xa_air_fn_blocks(fn_);
     let nb = blocks.len();
     let blkidx = xa_air_fn_blkidx(fn_);
@@ -3631,11 +3637,11 @@ pub fn xa_air_opt_ll_fn_loop(fn_: Val, cands: Val, rem: i64, budget: i64) -> Val
     if ((rem <= 0) || (budget <= 0) || (nb > 190)) {
         fn_
     } else {
-        let hit = xa_air_opt_ll_find_site(0, nb, xa_air_fn_name(fn_), xa_air_fn_rets(fn_), ceff, blocks, xa_air_fn_valtbl(fn_), cands, budget);
+        let hit = xa_air_opt_ll_find_site_ex(0, nb, xa_air_fn_name(fn_), xa_air_fn_rets(fn_), ceff, blocks, xa_air_fn_valtbl(fn_), cands, budget, 220, None);
         if hit.is_none() {
             fn_
         } else {
-            xa_air_opt_ll_fn_loop(xa_air_opt_ll_apply(fn_, hit), cands, al_wrap((rem - 1)), al_wrap((budget - nth(4, hit))))
+            xa_air_opt_ll_fn_loop(xa_air_opt_ll_apply_pub(fn_, hit), cands, al_wrap((rem - 1)), al_wrap((budget - nth(4, hit))))
         }
     }
 }

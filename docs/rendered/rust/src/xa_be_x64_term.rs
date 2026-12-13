@@ -3767,8 +3767,8 @@ pub fn xa_be_x64_chk_one_inst(ins: Val, idx: Val, errs: Val) -> Val {
         let op = head(ins);
         if (!numberp(op)) {
             cons(concat("non-integer opcode at #", idx.to_string()), errs)
-        } else if ((op < 0) || (op > 260) || (op == 146) || (op == 147) || (op == 149) || (op == 182)) {
-            cons(concat("opcode out of range 0..260 at #", idx.to_string()), errs)
+        } else if ((op < 0) || (op > 261) || (op == 146) || (op == 147) || (op == 149) || (op == 182)) {
+            cons(concat("opcode out of range 0..261 at #", idx.to_string()), errs)
         } else if (op == 191) {
             if (tail(ins).is_none() ||
                 (tail(tail(ins)).is_none() &&
@@ -3985,6 +3985,21 @@ pub fn xa_be_x64_chk_one_inst_ext(ins: Val, op: Val, idx: Val, errs: Val) -> Val
                 cons(concat("invalid xxi imm8 operand at #", idx.to_string()), errs)
             }
         }
+        261 => {
+            if (al_truthy(&(xa_proper_list_p(ins))) &&
+                (xa_list_len(ins) == 4) &&
+                (!(f64p(nth(1, ins)))) &&
+                al_truthy(&(xa_be_x64_chk_reg_p(nth(1, ins)))) &&
+                (!(f64p(nth(2, ins)))) &&
+                al_truthy(&(xa_be_x64_chk_reg_p(nth(2, ins)))) &&
+                numberp(nth(3, ins)) &&
+                (!(f64p(nth(3, ins)))) &&
+                al_truthy(&(xa_be_x64_i32_fits(nth(3, ins))))) {
+                errs
+            } else {
+                cons(concat("invalid movsxd-rm32 operand at #", idx.to_string()), errs)
+            }
+        }
         2 | 14 | 38 | 81 | 95 | 97 | 114 | 135 | 143 | 245 | 106 | 111 | 121 | 126 | 127 | 134 | 171 => {
             if (al_truthy(&(xa_be_x64_chk_reg_p(nth(1, ins)))) &&
                 al_truthy(&(xa_be_x64_chk_reg_p(nth(2, ins)))) &&
@@ -4186,7 +4201,7 @@ pub fn xa_be_x64_chk_neg_rbp_p(ins: Val) -> Val {
         None
     } else {
         match head(ins) {
-            2 | 14 | 38 | 81 | 95 | 97 | 106 | 111 | 114 | 121 | 126 | 127 | 134 | 135 | 143 | 245 | 171 => {
+            2 | 14 | 38 | 81 | 95 | 97 | 106 | 111 | 114 | 121 | 126 | 127 | 134 | 135 | 143 | 245 | 261 | 171 => {
                 ((nth(2, ins) == 5) && (numberp(nth(3, ins)) && (nth(3, ins) < 0)))
             }
             3 | 39 | 72 | 73 | 74 | 96 | 98 | 107 | 115 | 122 | 128 | 136 | 142 | 144 | 151 => {
@@ -4440,7 +4455,7 @@ fn xa_be_x64_up_dead_rbp_st_p(off: Val, xs: Val, fuel: i64) -> Val {
             } else {
                 xa_be_x64_up_dead_rbp_st_p(off, tail(xs), al_wrap((fuel - 1)))
             }
-        } else if ((op == 2) || (op == 38) || (op == 135) || (op == 143) || (op == 245)) {
+        } else if ((op == 2) || (op == 38) || (op == 135) || (op == 143) || (op == 245) || (op == 261)) {
             let rd = nth(1, x);
             let b = nth(2, x);
             let d = nth(3, x);
@@ -4534,7 +4549,7 @@ fn xa_be_x64_up_safe_def(ins: Val, op: Val) -> Val {
         5 | 6 | 10 | 13 | 22 | 28 | 50 | 51 | 191 | 150 => {
             -1
         }
-        1 | 2 | 4 | 11 | 12 | 15 | 16 | 23 | 24 | 25 | 26 | 27 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 56 | 61 | 62 | 69 | 70 | 77 | 78 | 135 | 137 | 138 | 139 | 141 | 143 | 163 | 183 | 189 | 207 | 245 => {
+        1 | 2 | 4 | 11 | 12 | 15 | 16 | 23 | 24 | 25 | 26 | 27 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 56 | 61 | 62 | 69 | 70 | 77 | 78 | 135 | 137 | 138 | 139 | 141 | 143 | 163 | 183 | 189 | 207 | 245 | 261 => {
             let d = nth(1, ins);
             if (d == 5) {
                 -2
@@ -4826,7 +4841,8 @@ fn xa_be_x64_ovf_dead_p(r: Val, xs: Val, lt_m: Val, call_arity_m: Val, ret_mask:
                     (op == 38) ||
                     (op == 135) ||
                     (op == 143) ||
-                    (op == 245)) &&
+                    (op == 245) ||
+                    (op == 261)) &&
                 (nth(1, ins) == r) &&
                 (!(nth(2, ins) == r)))) {
             true

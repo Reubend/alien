@@ -7150,6 +7150,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(op, "v.sub") ||
     al_equal(op, "v.mul") ||
     al_equal(op, "v.broadcast") ||
+    al_equal(op, "v.pack") ||
+    al_equal(op, "v.packh") ||
     al_equal(op, "v.extract"));
 }
 

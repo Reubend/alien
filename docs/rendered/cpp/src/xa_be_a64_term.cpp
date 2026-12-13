@@ -5160,7 +5160,7 @@ inline std::string al_string_downcase(std::string s) {
     } else {
       return al_cons(al_cat("invalid NEON 3-reg operand at #", al_str(idx)), errs);
     }
-  } else if (al_equal(xar_case_k, al_sym("v-smull-h8")) || al_equal(xar_case_k, al_sym("v-smull2-h8")) || al_equal(xar_case_k, al_sym("v-smull-s4")) || al_equal(xar_case_k, al_sym("v-smull2-s4")) || al_equal(xar_case_k, al_sym("v-addp-s4")) || al_equal(xar_case_k, al_sym("v-sdot-s4"))) {
+  } else if (al_equal(xar_case_k, al_sym("v-smull-h8")) || al_equal(xar_case_k, al_sym("v-smull2-h8")) || al_equal(xar_case_k, al_sym("v-smull-s4")) || al_equal(xar_case_k, al_sym("v-smull2-s4")) || al_equal(xar_case_k, al_sym("v-addp-s4")) || al_equal(xar_case_k, al_sym("v-sdot-s4")) || al_equal(xar_case_k, al_sym("v-zip1-d"))) {
     if (al_truthy(xa_be_a64_chk_reg31_p(al_nth(int64_t{1}, ins))) &&
       al_truthy(xa_be_a64_chk_reg31_p(al_nth(int64_t{2}, ins))) &&
       al_truthy(xa_be_a64_chk_reg31_p(al_nth(int64_t{3}, ins)))) {

@@ -2141,7 +2141,7 @@ func xavCheckInstBounds<V>(_ ins: Any?, _ fnName: String, _ idx: Int64, _ localL
                 } else {
                     return fnName + "@" + String(idx) + ": invalid reg-reg operand in op " + String(op)
                 }
-            case 2, 14, 38, 81, 95, 97, 106, 111, 114, 121, 126, 127, 134, 135:
+            case 2, 14, 38, 81, 95, 97, 106, 111, 114, 121, 126, 127, 134, 135, 261:
                 if (alen == 4 && xavRegOkP(xavI1(ins)) && xavRegOkP(xavI2(ins)) && xavI32OkP(xavI3(ins))) {
                     return nil
                 } else {

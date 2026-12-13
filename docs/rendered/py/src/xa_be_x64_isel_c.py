@@ -1791,6 +1791,47 @@ def xa_be_x64_lower_inst_op_v(ins, ipos, air_fn, ctx, st, opstr, c0, c2, args, d
     fast = xa_be_x64_emit_v_fast(opstr, args, d0_xloc, d0_ty, valtbl, loc_map, vmap, fr, st)
     if (not (fast is None)):
         return fast
+    elif (al_equal(opstr, "v.pack") and al_truthy(xa_be_x64_wide_ty_p(d0_ty))):
+        rem = (tail(args) if (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-type"))) else args)
+        dx = xa_be_x64_op_xmm_id(d0_xloc)
+        ax = (xa_be_x64_v_op_xid(nth(0, rem), loc_map, vmap, fr) if pairp(rem) else -1)
+        bx = (
+            xa_be_x64_v_op_xid(nth(1, rem), loc_map, vmap, fr)
+            if (pairp(rem) and pairp(tail(rem)))
+            else -1
+        )
+        if ((dx >= 0) and (ax >= 0) and (bx >= 0)):
+            return xa_be_x64_emit([257, dx, ax, bx, 1], st)
+        else:
+            raise RuntimeError(("x64 SIMD: 256-bit v.pack requires register-resident vectors: dst " + format_sexp(d0_xloc)))
+    elif (al_equal(opstr, "v.extract") and
+        al_truthy(xa_be_x64_v_wide_inst_p(opstr, args, d0_ty, valtbl)) and
+        pairp(d0_ty) and
+        al_eq(head(d0_ty), sym("vec")) and
+        al_num_eq(xa_be_x64_v_bytes(d0_ty), 16) and
+        al_truthy((
+            lambda rem:
+                (
+                    lambda sx:
+                        (
+                            lambda k:
+                                (al_bool((sx >= 0)) and (al_bool(al_num_eq(k, 0)) or al_bool(al_num_eq(k, 1))))
+                        )((xa_air_v_op_arg1(nth(1, rem)) if (pairp(rem) and pairp(tail(rem))) else -1))
+                )((xa_be_x64_v_op_xid(nth(0, rem), loc_map, vmap, fr) if pairp(rem) else -1))
+        )((tail(args) if (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-type"))) else args)))):
+        rem = (tail(args) if (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-type"))) else args)
+        sx = xa_be_x64_v_op_xid(nth(0, rem), loc_map, vmap, fr)
+        k = xa_air_v_op_arg1(nth(1, rem))
+        if al_num_eq(k, 0):
+            return xa_be_x64_store_xmm(d0_xloc, sx, fr, st)
+        else:
+            tx = xa_be_x64_pick_xmm_temp(fr, [sx])
+            tmp0 = xa_be_x64_fr_tmp0(fr)
+            __th_1 = st
+            __th_2 = xa_be_x64_emit_xmm_tmp_save(fr, 5, tmp0, tx, __th_1)
+            __th_3 = xa_be_x64_emit([112, tx, sx, 1], __th_2)
+            __th_4 = xa_be_x64_store_xmm(d0_xloc, tx, fr, __th_3)
+            return xa_be_x64_emit_xmm_tmp_rest(fr, tx, 5, tmp0, __th_4)
     elif al_truthy(xa_be_x64_v_wide_inst_p(opstr, args, d0_ty, valtbl)):
         raise RuntimeError(("x64 SIMD: 256-bit " + (opstr + (" has no lowering for these operands (it needs register-resident vectors and a supported op and lane type): dst " + (format_sexp(d0_xloc) + (" args " + format_sexp(args)))))))
     elif al_equal(opstr, "v.load"):
@@ -1823,6 +1864,22 @@ def xa_be_x64_lower_inst_op_v(ins, ipos, air_fn, ctx, st, opstr, c0, c2, args, d
         has_ty = (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")))
         src_op = (nth(1, args) if al_truthy(has_ty) else head(args))
         return xa_be_x64_emit_v_movemask(d0_xloc, src_op, valtbl, loc_map, vmap, fr, data_map, st)
+    elif (al_equal(opstr, "v.pack") or al_equal(opstr, "v.packh")):
+        rem = (tail(args) if (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-type"))) else args)
+        return xa_be_x64_emit_xmm_binop_ex(
+            (102 if al_equal(opstr, "v.packh") else 101),
+            d0_xloc,
+            nth(0, rem),
+            nth(1, rem),
+            loc_map,
+            vmap,
+            fr,
+            data_map,
+            st,
+            "f64",
+            None,
+            True
+        )
     elif al_equal(opstr, "v.broadcast"):
         has_ty = (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")))
         src_op = (nth(1, args) if al_truthy(has_ty) else head(args))
@@ -1851,18 +1908,43 @@ def xa_be_x64_lower_inst_op_v(ins, ipos, air_fn, ctx, st, opstr, c0, c2, args, d
     elif al_equal(opstr, "v.extract"):
         has_ty = (pairp(args) and al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")))
         rem = (tail(args) if al_truthy(has_ty) else args)
-        return xa_be_x64_emit_v_extract_mem(
-            nth(0, rem),
-            xa_air_v_op_arg1(nth(1, rem)),
-            d0_xloc,
-            d0_ty,
-            valtbl,
-            loc_map,
-            vmap,
-            fr,
-            data_map,
-            st
+        src_op = nth(0, rem)
+        k = xa_air_v_op_arg1(nth(1, rem))
+        s_xloc = (
+            xa_be_x64_vreg_loc(xa_air_v_op_arg1(src_op), loc_map, vmap, fr)
+            if al_eq(xa_air_v_op_tag(src_op), sym("var"))
+            else None
         )
+        sx = (-1 if (s_xloc is None) else xa_be_x64_op_xmm_id(s_xloc))
+        dx = xa_be_x64_op_xmm_id(d0_xloc)
+        f64_p = (al_equal(str(d0_ty), "f64") and (al_bool(al_num_eq(k, 0)) or al_bool(al_num_eq(k, 1))))
+        if (al_truthy(f64_p) and al_num_eq(k, 0) and (sx >= 0)):
+            return xa_be_x64_store_xmm(d0_xloc, sx, fr, st)
+        elif (al_truthy(f64_p) and
+            pairp(s_xloc) and
+            (al_eq(head(s_xloc), sym("mem")) or al_eq(head(s_xloc), sym("mem-simd"))) and
+            numberp(tail(s_xloc)) and
+            (dx >= 0)):
+            return xa_be_x64_emit([95, dx, 5, al_wrap((tail(s_xloc) + al_wrap((k * 8))))], st)
+        elif (al_truthy(f64_p) and
+            pairp(s_xloc) and
+            (al_eq(head(s_xloc), sym("mem")) or al_eq(head(s_xloc), sym("mem-simd"))) and
+            numberp(tail(s_xloc)) and
+            al_truthy(xa_be_x64_xmm_free_p(fr, 15))):
+            __th_1 = st
+            __th_2 = xa_be_x64_emit([95, 15, 5, al_wrap((tail(s_xloc) + al_wrap((k * 8))))], __th_1)
+            return xa_be_x64_store_xmm(d0_xloc, 15, fr, __th_2)
+        elif (al_truthy(f64_p) and
+            al_num_eq(k, 1) and
+            (sx >= 0) and
+            (dx < 0) and
+            al_truthy(xa_be_x64_xmm_free_p(fr, 15))):
+            __th_1 = st
+            __th_2 = xa_be_x64_emit([152, 15, sx], __th_1)
+            __th_3 = xa_be_x64_emit([102, 15, 15], __th_2)
+            return xa_be_x64_store_xmm(d0_xloc, 15, fr, __th_3)
+        else:
+            return xa_be_x64_emit_v_extract_mem(src_op, k, d0_xloc, d0_ty, valtbl, loc_map, vmap, fr, data_map, st)
     else:
         raise RuntimeError(("Unsupported AIR-L instruction in xa_be_x64: " + opstr))
 

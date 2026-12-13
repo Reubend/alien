@@ -1355,27 +1355,40 @@ export function xaAirR3ipPwfNameP(nm: unknown): unknown {
 }
 
 // local
-function xaAirR3ipInstsOk(iv: readonly unknown[], i: bigint, n: bigint): unknown {
+function xaAirR3ipInstsOk(iv: readonly unknown[], i: bigint, n: bigint, top: string): unknown {
   if ((i >= n)) {
     return true;
   } else {
     const ins = al_vec_ref(iv, i);
     const op = al_str(xaAirInstOp(ins));
     const info = xaAirOpInfo(op);
-    if (((!(info === null)) &&
-      (!al_truthy(xaAirVAnyCallOpP(op))) &&
-      (!(al_equal(op, "l.alloc"))) &&
-      (!(al_equal(op, "h.alloc"))) &&
-      ((nth(4n, info) & 156n) === 0n))) {
-      return xaAirR3ipInstsOk(iv, al_wrap((i + 1n)), n);
+    const as = xaAirInstArgs(ins);
+    if (((al_equal(op, "call.rt") &&
+        (i === al_wrap((n - 1n))) &&
+        al_equal(top, "unreachable") &&
+        (xaAirInstDsts(ins) === null) &&
+        (xaListLen(as) === 1n) &&
+        al_eq(xaAirVOpTag(head(as)), sym("imm-sym")) &&
+        al_truthy((() => {
+          const sn = al_str(xaAirVOpArg1(head(as)));
+          return (
+            al_equal(sn, "rt_err_i32_rng") ||
+            (al_equal(sn, "rt_err_u8_rng") || (al_equal(sn, "rt_prim_oob") || al_equal(sn, "rt_div_zero")))
+          );
+        })())) ||
+      ((!(info === null)) &&
+        (!al_truthy(xaAirVAnyCallOpP(op))) &&
+        (!(al_equal(op, "l.alloc"))) &&
+        (!(al_equal(op, "h.alloc"))) &&
+        ((nth(4n, info) & 156n) === 0n)))) {
+      return xaAirR3ipInstsOk(iv, al_wrap((i + 1n)), n, top);
     } else {
       return null;
     }
   }
 }
 
-// local
-function xaAirR3ipBlksOk(blocks: readonly unknown[], b: bigint, nb: bigint, vt: unknown, blkidx: unknown, ni: bigint): bigint {
+export function xaAirR3ipBlksOk(blocks: readonly unknown[], b: bigint, nb: bigint, vt: unknown, blkidx: unknown, ni: bigint): bigint {
   if ((b >= nb)) {
     return ni;
   } else {
@@ -1399,9 +1412,13 @@ function xaAirR3ipBlksOk(blocks: readonly unknown[], b: bigint, nb: bigint, vt: 
                     : (
                       al_equal(top, "br")
                         ? true
-                        : al_or(
-                          xaAirOptNonuserTrapP(top, tas),
-                          () => (al_equal(top, "ret") ? ((xaListLen(tas) === 1n) ? xaAirOptLicmVarP(head(tas)) : null) : null)
+                        : (
+                          al_equal(top, "unreachable")
+                            ? true
+                            : al_or(
+                              xaAirOptNonuserTrapP(top, tas),
+                              () => (al_equal(top, "ret") ? ((xaListLen(tas) === 1n) ? xaAirOptLicmVarP(head(tas)) : null) : null)
+                            )
                         )
                     )
                 )
@@ -1416,7 +1433,7 @@ function xaAirR3ipBlksOk(blocks: readonly unknown[], b: bigint, nb: bigint, vt: 
       (!(al_truthy(xaAirVHasAttrP(at, "handler")))) &&
       al_truthy(xaAirOptHInlineParamsOkP(xaAirBlkParams(blk), vt)) &&
       al_truthy(xaAirOptLlParamsOkP(xaAirBlkParams(blk))) &&
-      al_truthy(xaAirR3ipInstsOk(iv, 0n, k)))) {
+      al_truthy(xaAirR3ipInstsOk(iv, 0n, k, top)))) {
       return xaAirR3ipBlksOk(blocks, al_wrap((b + 1n)), nb, vt, blkidx, ni1);
     } else {
       return -1n;
@@ -1557,7 +1574,7 @@ export function xaAirOptR2PostFn(fn: unknown): unknown {
     const f1c = xaAirOptR3WinGuardFn((al_eq(f1b, f0) ? f1d : xaAirOptBwFn(f1d)));
     const f2a = xaAirOptR3DropDupBceFn(xaAirOptR3WrapCseFn(xaAirOptR3FoldI32CmpFn(xaAirOptR2PostDomFn(f1c))));
     const f2m = xaAirOptR3PredStFwdFn(f2a);
-    const f2 = xaAirOptR3DeadStorexFn(xaAirOptR2MemfwdFn(xaAirOptR2Slp2Fn(f2m)));
+    const f2 = xaAirOptR16F64DivsqrtSlpFn(xaAirOptR3DeadStorexFn(xaAirOptR2MemfwdFn(xaAirOptR2Slp2Fn(f2m))));
     const f2u = xaAirOptR2UnswitchLeafFn(f2);
     const f2u2 = (al_eq(f2u, f2) ? f2u : xaAirR2uRounds(f2u, 4n));
     const f2j = xaAirOptR2JthreadFn(f2u2);
@@ -2528,6 +2545,8 @@ function xaAirR3lpHdrSafeOpP(op: unknown, as: unknown, vt: unknown, nnM: unknown
     al_equal(op, "v.div") ||
     al_equal(op, "v.sqrt") ||
     al_equal(op, "v.broadcast") ||
+    al_equal(op, "v.pack") ||
+    al_equal(op, "v.packh") ||
     al_equal(op, "v.extract"))) {
     return true;
   } else if ((al_equal(op, "l.store") &&

@@ -329,6 +329,8 @@ export function xaOpIdM2(op: string): bigint {
     return 120n;
   } else if (al_equal(op, "mov-rm32")) {
     return 135n;
+  } else if (al_equal(op, "movsxd-rm32")) {
+    return 261n;
   } else if (al_equal(op, "mov-mr32")) {
     return 136n;
   } else if (al_equal(op, "movzx-rb")) {
@@ -2553,6 +2555,7 @@ export function xaPeepFwdDst(x: unknown): unknown {
     case 245n:
     case 246n:
     case 247n:
+    case 261n:
     {
       return nth(1n, x);
     }
@@ -2874,6 +2877,7 @@ export function xaPeepOpModifiesRegP(ins: unknown, reg: unknown): unknown {
     case 163n:
     case 177n:
     case 260n:
+    case 261n:
     {
       return al_bool((nth(1n, ins) === reg));
     }
@@ -2981,6 +2985,7 @@ export function xaPeepEflagsDeadP(xs: unknown, depth: unknown): unknown {
         case 136n:
         case 142n:
         case 150n:
+        case 261n:
         {
           return xaPeepEflagsDeadP(tail(xs), al_wrap((depth - 1n)));
         }
@@ -3830,6 +3835,7 @@ export function xaGcdMemop(ins: unknown): unknown {
     case 143n:
     case 245n:
     case 38n:
+    case 261n:
     {
       return [
         nth(2n, ins),
@@ -3841,6 +3847,7 @@ export function xaGcdMemop(ins: unknown): unknown {
               return 8n;
             }
             case 135n:
+            case 261n:
             {
               return 4n;
             }
@@ -4119,6 +4126,7 @@ export function xaGcdRegpos(op: unknown): unknown {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     {
       return [1n];
     }
@@ -5835,6 +5843,10 @@ function xaGasInstHigh(op: unknown, ins: unknown): unknown {
     {
       return xaCat5("  mov ", xaReg32Name(nth(1n, ins)), ", dword ptr ", xaGasMem(nth(2n, ins), nth(3n, ins)), "\n");
     }
+    case 261n:
+    {
+      return xaCat5("  movsxd ", xaRegName(nth(1n, ins)), ", dword ptr ", xaGasMem(nth(2n, ins), nth(3n, ins)), "\n");
+    }
     case 136n:
     {
       return xaCat5("  mov dword ptr ", xaGasMem(nth(1n, ins), nth(2n, ins)), ", ", xaReg32Name(nth(3n, ins)), "\n");
@@ -6383,7 +6395,7 @@ export function xaGasInst(ins: unknown): unknown {
     return xaGasInstLow(op, ins);
   } else if ((op < 120n)) {
     return xaGasInstMid(op, ins);
-  } else if ((op >= 249n)) {
+  } else if (((op >= 249n) && (op <= 260n))) {
     return xaGasAvx2Int(op, ins);
   } else {
     return xaGasInstHigh(op, ins);

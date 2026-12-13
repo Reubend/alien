@@ -345,6 +345,14 @@
          (if (or (fx= d 4) (fx= d 5))
            f0
            (xav-fpm-load-dst f0 fpm d (xav-i2 ins) (xav-i3 ins) w))))
+      ;; Signed 32->64 load `op 261` (`movsxd-rm32`) fails closed on frame/TC provenance (like `op 120`):
+      ;; never carries zero-extended TCB/handler provenance; marks dst `'raw` when base has TC provenance.
+      (261
+       (let ((d (xav-i1 ins))
+             (f0 (xav-fpm-del-reg fpm (xav-i1 ins))))
+         (if (or (fx= d 4) (fx= d 5) (null (xav-fpm-tc-prov fpm (xav-i2 ins))))
+           f0
+           (put (put f0 d 'raw) (fx+ d 16) 'raw))))
       ((40 42 44 187 120 246 247)
        (let ((d (xav-i1 ins))
              (f0 (xav-fpm-del-reg fpm (xav-i1 ins))))
@@ -820,7 +828,7 @@
       ((0 5 6 7 8 20 21 46 47 48 49 50 51 191 75 105 186)
        (values 0 0 0 0))
       (1 (values (xav-bitm (xav-i2 ins)) (xav-bitm (xav-i1 ins)) 0 0))
-      ((2 14 38 135) (values (xav-bitm (xav-i2 ins)) (xav-bitm (xav-i1 ins)) 0 0))
+      ((2 14 38 135 261) (values (xav-bitm (xav-i2 ins)) (xav-bitm (xav-i1 ins)) 0 0))
       ((3 39 136) (values (fxor (xav-bitm (xav-i1 ins)) (xav-bitm (xav-i3 ins))) 0 0 0))
       (142 (values (xav-bitm (xav-i1 ins)) 0 0 0))
       ((4 15 16 70) (values 0 (xav-bitm (xav-i1 ins)) 0 0))
@@ -1029,7 +1037,7 @@
   (let ((op (car ins)))
     (case op
       (2   (values 1 (xav-i2 ins) (xav-i3 ins) 8))
-      (135 (values 1 (xav-i2 ins) (xav-i3 ins) 4))
+      ((135 261) (values 1 (xav-i2 ins) (xav-i3 ins) 4))
       (136 (values 4 (xav-i1 ins) (xav-i2 ins) 4))
       (38  (values 1 (xav-i2 ins) (xav-i3 ins) 1))
       (81  (values 2 (xav-i2 ins) (xav-i3 ins) 16))
@@ -1120,7 +1128,7 @@
   (let ((op (car ins)))
     (case op
       ;; Unconditional raw producers -> 2 ('raw)
-      ((38 40 42 56 69 78 189 80 84 93 120 132 135 137 138 207 139 177 183 235 236 245 246 247 260)
+      ((38 40 42 56 69 78 189 80 84 93 120 132 135 137 138 207 139 177 183 235 236 245 246 247 260 261)
        (let ((d (xav-i1 ins)))
          (values (xav-vk-set vk d 2) rslots (xav-nfx-clr nfx d))))
       (53
@@ -1638,7 +1646,7 @@
       38 40 42 44 52 56 60 63 69 70 75 76 78 79 80 81 82 83 84 85 86 87 88 89 90
       91 92 93 94 95 97 99 100 101 102 114 116 117 118 119 120 135 139 140 141
       143 145 148 152 153 154 155 156 157 163 168 169 170 179 180 181 184 185
-      187 192 193 195 199 200 201 202 203 204 205 206 245 246 247 249 250 251 252 253 254 255 256 257 258 259 260) t)
+      187 192 193 195 199 200 201 202 203 204 205 206 245 246 247 249 250 251 252 253 254 255 256 257 258 259 260 261) t)
     (else nil)))
 
 ;; Clear GPR bitmask `wm` from every tracked rbp-slot equality in `slots`, resetting to empty if rbp (bit 5) is written.
@@ -1868,7 +1876,7 @@
 ;; scanning backward from `(13 tr 7)` to a matching frame-slot load/spill of `tr` in the same basic block).
 (def- xav-fx-slot-skip-p ((ins list) (tr i64)) -> bool
   (case (car ins)
-    ((1 2 4 14 15 16 38 40 42 44 56 120 135 143 148 163 187 245 246 247)
+    ((1 2 4 14 15 16 38 40 42 44 56 120 135 143 148 163 187 245 246 247 261)
      (let ((d (nth 1 ins)))
        (and (numberp d) (not (fx= d tr)) (not (fx= d 5)))))
     (else nil)))

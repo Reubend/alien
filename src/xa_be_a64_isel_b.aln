@@ -996,6 +996,29 @@
 
 ;; Lower `v.broadcast`: MOVI for a zero literal, DUP from the scalar's V register (float lanes) or GPR (integer
 ;; lanes, truncated to the lane width), staging other sources in v31 (f32 literals narrowed) or x16.
+;; Lower `v.pack` / `v.packh`: pack low (`hi-p=nil`) or high (`hi-p=t`) `f64` lanes into `(vec f64 2)` via NEON `zip1.2d`.
+;; Stages spilled scalar `f64` operands with 8-byte `ldr d` (never 16-byte over-reading an 8-byte scalar slot!).
+(def xa-be-a64-emit-v-pack (d0-xloc a-op b-op hi-p valtbl loc-map vmap fr data-map st)
+  (let* ((rd (xa-be-a64-v-dst-reg d0-xloc 30))
+         (ax (xa-be-a64-op-fpr-reg a-op loc-map vmap fr))
+         (bx (xa-be-a64-op-fpr-reg b-op loc-map vmap fr))
+         (vec-p (or hi-p (xa-air-v-vec-type-p (xa-air-v-op-type a-op valtbl))))
+         (ra (if (fx>= ax 0) ax 30))
+         (rb (if (fx>= bx 0) bx 31))
+         (s0 (cond ((fx>= ax 0) st)
+                   (vec-p (cdr (xa-be-a64-v-src a-op 30 loc-map vmap fr data-map st)))
+                   (t (xa-be-a64-load-op-fpr-typed a-op "f64" 30 loc-map vmap fr data-map st))))
+         (s1 (cond ((fx>= bx 0) s0)
+                   (vec-p (cdr (xa-be-a64-v-src b-op 31 loc-map vmap fr data-map s0)))
+                   (t (xa-be-a64-load-op-fpr-typed b-op "f64" 31 loc-map vmap fr data-map s0))))
+         (s2 (if hi-p
+               (->> s1 (xa-be-a64-emit (list 'v-dup-d 30 ra 1))
+                       (xa-be-a64-emit (list 'v-dup-d 31 rb 1))
+                       (xa-be-a64-emit (list 'v-zip1-d rd 30 31)))
+               (xa-be-a64-emit (list 'v-zip1-d rd ra rb) s1))))
+    (xa-be-a64-v-put d0-xloc rd fr s2)))
+
+;; Lower `v.broadcast`: splat a scalar (zero, float, or integer) across every lane of `d0-ty`.
 (def xa-be-a64-emit-v-broadcast (d0-xloc d0-ty src-op loc-map vmap fr data-map st)
   (let* ((ety (nth 0 (xa-be-a64-vec-info d0-ty)))
          (arr (xa-be-a64-v-arr-of d0-ty))
@@ -1940,6 +1963,9 @@
           (let* ((has-ty (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-type)))
                  (src-op (if has-ty (nth 1 args) (car args))))
             (xa-be-a64-emit-v-movemask d0-xloc src-op valtbl loc-map vmap fr data-map st)))
+         ((or (equal opstr "v.pack") (equal opstr "v.packh"))
+          (let ((rem (if (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-type)) (cdr args) args)))
+            (xa-be-a64-emit-v-pack d0-xloc (nth 0 rem) (nth 1 rem) (equal opstr "v.packh") valtbl loc-map vmap fr data-map st)))
          ((equal opstr "v.broadcast")
           (let* ((has-ty (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-type)))
                  (src-op (if has-ty (nth 1 args) (car args))))

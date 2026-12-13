@@ -146,6 +146,7 @@ function xaInstSize(ins, pos) {
     }
     case 2n:
     case 14n:
+    case 261n:
     {
       return al_wrap((2n + xaMemTailLen(nth(2n, ins), nth(3n, ins))));
     }
@@ -1525,6 +1526,10 @@ function xaEncInstRawHigh(ins, vaddr, lbls, acc) {
     {
       return xaEncMemop32Raw(139n, nth(1n, ins), nth(2n, ins), nth(3n, ins), acc);
     }
+    case 261n:
+    {
+      return xaEncMemopRaw(1n, 99n, nth(1n, ins), nth(2n, ins), nth(3n, ins), acc);
+    }
     case 136n:
     {
       return xaEncMemop32Raw(137n, nth(3n, ins), nth(1n, ins), nth(2n, ins), acc);
@@ -2057,7 +2062,7 @@ function xaEncInstRaw(ins, vaddr, lbls, acc) {
     return xaEncInstRawLow(ins, vaddr, lbls, acc);
   } else if ((op < 130n)) {
     return xaEncInstRawMid(ins, vaddr, lbls, acc);
-  } else if ((op >= 249n)) {
+  } else if (((op >= 249n) && (op <= 260n))) {
     return xaEncAvx2IntRaw(op, ins, acc);
   } else {
     return xaEncInstRawHigh(ins, vaddr, lbls, acc);
@@ -5781,6 +5786,7 @@ function xaObjX64UnwPreOkP(ins) {
     case 163n:
     case 183n:
     case 260n:
+    case 261n:
     {
       const d = nth(1n, ins);
       return al_bool((!(al_equal(d, 4n) || al_equal(d, 5n))));

@@ -222,6 +222,7 @@ function xaBeX64LvStep(ins, live, lblToBid, liveInM, callArityM, retMask) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     {
       return ((live & (131071n ^ al_wrap((1n << (head(tail(ins)) & 63n))))) | al_wrap((1n << (nth(2n, ins) & 63n))));
     }
@@ -696,6 +697,7 @@ function xaBeX64LvBodyUd(revBody, u, k, callArityM) {
       case 139n:
       case 143n:
       case 245n:
+      case 261n:
       {
         const db = al_wrap((1n << (head(tail(ins)) & 63n)));
         return xaBeX64LvBodyUd(rem, ((u & (131071n ^ db)) | al_wrap((1n << (nth(2n, ins) & 63n)))), (k | db), callArityM);
@@ -1239,6 +1241,7 @@ function xaBeX64LvDeadDefP(ins, live) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     {
       const d = nth(1n, ins);
       return (
@@ -1336,6 +1339,7 @@ function xaBeX64LvRetargetProd(ins, r, dst, flagFreeOnlyP) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     {
       if (((nth(1n, ins) === r) &&
         (!((nth(2n, ins) === 5n) && numberp(nth(3n, ins)) && (nth(3n, ins) >= 16n))))) {
@@ -1472,6 +1476,7 @@ function xaBeX64LvProdUseMask(ins) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     {
       return al_wrap((1n << (nth(2n, ins) & 63n)));
     }
@@ -1503,7 +1508,12 @@ function xaBeX64LvProdUseMask(ins) {
  */
 function xaBeX64LvFoldLeaMem(r, base, disp, ins1) {
   const op1 = head(ins1);
-  if ((((op1 === 2n) || (op1 === 38n) || (op1 === 135n) || (op1 === 143n) || (op1 === 245n)) &&
+  if ((((op1 === 2n) ||
+      (op1 === 38n) ||
+      (op1 === 135n) ||
+      (op1 === 143n) ||
+      (op1 === 245n) ||
+      (op1 === 261n)) &&
     (nth(2n, ins1) === r))) {
     const sum_2 = (disp + nth(3n, ins1));
     if ((al_truthy(xaBeX64I32Fits(sum_2)) && (!((base === 5n) && (sum_2 < 0n))))) {
@@ -1591,6 +1601,7 @@ function xaBeX64LvLeaDiesP(r, o0, l0) {
               case 135n:
               case 143n:
               case 245n:
+              case 261n:
               case 40n:
               case 42n:
               case 44n:
@@ -1723,6 +1734,7 @@ function xaBeX64LvTranspTouchesP(ins, r) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     {
       return (al_bool((nth(1n, ins) === r)) || al_bool((nth(2n, ins) === r)));
     }
@@ -1753,6 +1765,7 @@ function xaBeX64LvCmovTranspP(ins) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     case 148n:
     {
       return true;
@@ -1875,6 +1888,7 @@ function xaBeX64LvScRwMask(ins, off) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     {
       return (al_wrap((1n << (nth(1n, ins) & 63n))) | al_wrap((1n << (nth(2n, ins) & 63n))));
     }
@@ -2178,6 +2192,7 @@ function xaBeX64LvProdDst(ins) {
     case 245n:
     case 246n:
     case 247n:
+    case 261n:
     {
       return nth(1n, ins);
     }
@@ -2314,6 +2329,7 @@ function xaBeX64LvStraightRwMask(ins) {
     case 139n:
     case 143n:
     case 245n:
+    case 261n:
     case 163n:
     {
       return (al_wrap((1n << (nth(1n, ins) & 63n))) | al_wrap((1n << (nth(2n, ins) & 63n))));
@@ -3235,6 +3251,7 @@ function xaBeX64LvMovOvwP(o0, o0Op, r) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     case 40n:
     case 42n:
     case 44n:
@@ -3393,6 +3410,7 @@ function xaBeX64LvRwMovSubst(o0, o0Op, r, s, rDeadP) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     {
       if (((nth(2n, o0) === r) && (al_truthy(rDeadP) || (nth(1n, o0) === r)))) {
         return [o0Op, nth(1n, o0), s, nth(3n, o0)];

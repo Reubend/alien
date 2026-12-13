@@ -999,7 +999,7 @@ def xa_air_parse_opt_width_op_p(op):
                 (
                     al_equal(op, "l.bitcast") or
                     (
-                        al_equal(op, "v.broadcast") or
+                        (al_equal(op, "v.broadcast") or (al_equal(op, "v.pack") or al_equal(op, "v.packh"))) or
                         (al_equal(op, "v.movemask") or (al_equal(op, "v.widen") or al_equal(op, "v.extract")))
                     )
                 )
@@ -3675,6 +3675,8 @@ def xa_air_r2m_fwd_insts(insts: list[Any], i: int, n: int, vt, ents, sub_m, acc,
             al_equal(op, "v.div") or
             al_equal(op, "v.sqrt") or
             al_equal(op, "v.broadcast") or
+            al_equal(op, "v.pack") or
+            al_equal(op, "v.packh") or
             al_equal(op, "v.extract") or
             al_equal(op, "l.add") or
             al_equal(op, "l.sub") or
@@ -3755,6 +3757,8 @@ def xa_air_r2m_dse_insts(insts: list[Any], i: int, live_st, acc, chg):
             al_equal(op, "v.div") or
             al_equal(op, "v.sqrt") or
             al_equal(op, "v.broadcast") or
+            al_equal(op, "v.pack") or
+            al_equal(op, "v.packh") or
             al_equal(op, "v.extract") or
             al_equal(op, "l.add") or
             al_equal(op, "l.sub") or

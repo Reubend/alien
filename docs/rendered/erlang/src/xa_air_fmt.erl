@@ -1055,7 +1055,7 @@ xa_air_parse_opt_width_op_p(Op) ->
         (Op =:= "l.sext") orelse
         (Op =:= "l.trunc") orelse
         (Op =:= "l.bitcast") orelse
-        (Op =:= "v.broadcast") orelse
+        ((Op =:= "v.broadcast") orelse (Op =:= "v.pack") orelse (Op =:= "v.packh")) orelse
         (Op =:= "v.movemask") orelse
         (Op =:= "v.widen") orelse
         (Op =:= "v.extract")).
@@ -4384,6 +4384,8 @@ xa_air_r2m_fwd_insts(Insts, I, N, Vt, Ents, SubM, Acc, Chg) ->
                         (Op =:= "v.div") orelse
                         (Op =:= "v.sqrt") orelse
                         (Op =:= "v.broadcast") orelse
+                        (Op =:= "v.pack") orelse
+                        (Op =:= "v.packh") orelse
                         (Op =:= "v.extract") orelse
                         (Op =:= "l.add") orelse
                         (Op =:= "l.sub") orelse
@@ -4488,6 +4490,8 @@ end, Chg);
                         (Op =:= "v.div") orelse
                         (Op =:= "v.sqrt") orelse
                         (Op =:= "v.broadcast") orelse
+                        (Op =:= "v.pack") orelse
+                        (Op =:= "v.packh") orelse
                         (Op =:= "v.extract") orelse
                         (Op =:= "l.add") orelse
                         (Op =:= "l.sub") orelse

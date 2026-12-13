@@ -1122,7 +1122,10 @@ pub fn xa_air_parse_opt_width_op_p(op: Val) -> Val {
                 (op == "l.trunc") ||
                 (
                     (op == "l.bitcast") ||
-                    ((op == "v.broadcast") || ((op == "v.movemask") || ((op == "v.widen") || (op == "v.extract"))))
+                    (
+                        ((op == "v.broadcast") || ((op == "v.pack") || (op == "v.packh"))) ||
+                        ((op == "v.movemask") || ((op == "v.widen") || (op == "v.extract")))
+                    )
                 )
             )
         )
@@ -4188,6 +4191,8 @@ fn xa_air_r2m_fwd_insts(insts: Vec<Val>, i: i64, n: i64, vt: Val, ents: Val, sub
             (op == "v.div") ||
             (op == "v.sqrt") ||
             (op == "v.broadcast") ||
+            (op == "v.pack") ||
+            (op == "v.packh") ||
             (op == "v.extract") ||
             (op == "l.add") ||
             (op == "l.sub") ||
@@ -4272,6 +4277,8 @@ fn xa_air_r2m_dse_insts(insts: Vec<Val>, i: i64, live_st: Val, acc: Val, chg: Va
             (op == "v.div") ||
             (op == "v.sqrt") ||
             (op == "v.broadcast") ||
+            (op == "v.pack") ||
+            (op == "v.packh") ||
             (op == "v.extract") ||
             (op == "l.add") ||
             (op == "l.sub") ||

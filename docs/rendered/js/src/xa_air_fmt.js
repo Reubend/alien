@@ -1156,7 +1156,7 @@ function xaAirParseOptWidthOpP(op) {
         (
           al_equal(op, "l.bitcast") ||
           (
-            al_equal(op, "v.broadcast") ||
+            (al_equal(op, "v.broadcast") || (al_equal(op, "v.pack") || al_equal(op, "v.packh"))) ||
             (al_equal(op, "v.movemask") || (al_equal(op, "v.widen") || al_equal(op, "v.extract")))
           )
         )
@@ -4139,6 +4139,8 @@ function xaAirR2mFwdInsts(insts, i, n, vt, ents, subM, acc, chg) {
       al_equal(op, "v.div") ||
       al_equal(op, "v.sqrt") ||
       al_equal(op, "v.broadcast") ||
+      al_equal(op, "v.pack") ||
+      al_equal(op, "v.packh") ||
       al_equal(op, "v.extract") ||
       al_equal(op, "l.add") ||
       al_equal(op, "l.sub") ||
@@ -4224,6 +4226,8 @@ function xaAirR2mDseInsts(insts, i, liveSt, acc, chg) {
       al_equal(op, "v.div") ||
       al_equal(op, "v.sqrt") ||
       al_equal(op, "v.broadcast") ||
+      al_equal(op, "v.pack") ||
+      al_equal(op, "v.packh") ||
       al_equal(op, "v.extract") ||
       al_equal(op, "l.add") ||
       al_equal(op, "l.sub") ||

@@ -346,7 +346,8 @@ function xaBeX64ExtIndepInsP(ins: unknown, r: unknown): unknown {
     (op === 38n) ||
     (op === 135n) ||
     (op === 143n) ||
-    (op === 245n))) {
+    (op === 245n) ||
+    (op === 261n))) {
     return (al_bool((!(head(tail(ins)) === r))) && al_bool((!(nth(2n, ins) === r))));
   } else if (((op === 4n) || (op === 10n) || (op === 31n) || (op === 141n))) {
     return al_bool((!(head(tail(ins)) === r)));
@@ -744,6 +745,7 @@ function xaBeX64ExtDefMask(ins: unknown): unknown {
     case 245n:
     case 246n:
     case 247n:
+    case 261n:
     {
       return al_wrap((1n << (nth(1n, ins) & 63n)));
     }
@@ -1293,6 +1295,7 @@ function xaBeX64SpMentionsRegP(ins: unknown, r: unknown): unknown {
     (op === 139n) ||
     (op === 143n) ||
     (op === 245n) ||
+    (op === 261n) ||
     (op === 163n) ||
     (op === 189n))) {
     return (al_bool((nth(1n, ins) === r)) || al_bool((nth(2n, ins) === r)));
@@ -2417,7 +2420,8 @@ function xaBeX64SpRegDeadBfs(v: unknown, n: unknown, lblM: unknown, r: unknown, 
           (op === 38n) ||
           (op === 135n) ||
           (op === 143n) ||
-          (op === 245n)) &&
+          (op === 245n) ||
+          (op === 261n)) &&
         (head(tail(ins)) === r) &&
         (!(nth(2n, ins) === r)))) {
         return xaBeX64SpRegDeadBfs(v, n, lblM, r, saveOffM, rest, vis1);
@@ -2900,12 +2904,12 @@ export function xaBeX64LvFoldLeasib(ins: unknown, o0: unknown, l0: unknown): unk
     (!(nth(1n, o0) === 5n)) &&
     al_truthy(xaBeX64I32Fits((dp1 + nth(3n, o0)))))) {
     return [148n, nth(1n, o0), b, ix, sc, (dp1 + nth(3n, o0))];
-  } else if ((((op0 === 2n) || (op0 === 38n) || (op0 === 135n) || (op0 === 245n)) &&
+  } else if ((((op0 === 2n) || (op0 === 38n) || (op0 === 135n) || (op0 === 245n) || (op0 === 261n)) &&
     (nth(2n, o0) === d) &&
     ((nth(1n, o0) === d) || al_truthy(dDead)) &&
     al_truthy(xaBeX64I32Fits((dp1 + nth(3n, o0)))))) {
     const sum_2 = (dp1 + nth(3n, o0));
-    const nop = (((op0 === 2n) && (sc === 3n)) ? 44n : (((op0 === 2n) && (sc === 0n)) ? 187n : (((op0 === 38n) && (sc === 0n)) ? 40n : (((op0 === 245n) && (sc === 0n)) ? 246n : (((op0 === 135n) && (sc === 2n)) ? 42n : (((op0 === 135n) && (sc === 0n)) ? 247n : 0n))))));
+    const nop = (((op0 === 2n) && (sc === 3n)) ? 44n : (((op0 === 2n) && (sc === 0n)) ? 187n : (((op0 === 38n) && (sc === 0n)) ? 40n : (((op0 === 245n) && (sc === 0n)) ? 246n : (((op0 === 135n) && (sc === 2n)) ? 42n : (((op0 === 135n) && (sc === 0n)) ? 247n : (((op0 === 261n) && (sc === 2n)) ? 120n : 0n)))))));
     if ((nop === 0n)) {
       return null;
     } else if ((sum_2 === 0n)) {
