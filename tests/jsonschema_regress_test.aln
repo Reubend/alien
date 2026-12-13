@@ -542,6 +542,12 @@
   (if (fx<= n 0) (strbuf-to-str (strbuf-push-byte! sb 97))
     (jmes-rep-prefix s (fx- n 1) (strbuf-push-str! sb s))))
 
+;; Builds n nested calls pre...pre + "a" + suf...suf for JMESPath O(1)-stack function nesting tests.
+(def- jmes-rep-wrap ((pre str) (suf str) (n i64) (open !strbuf) (close !strbuf)) -> str
+  (if (fx<= n 0)
+    (cat (strbuf-to-str (strbuf-push-byte! open 97)) (strbuf-to-str close))
+    (jmes-rep-wrap pre suf (fx- n 1) (strbuf-push-str! open pre) (strbuf-push-str! close suf))))
+
 ;; Verifies O(1)-stack JMESPath compile & eval up to max-depth 1024 and deep trampoline parity on projections/functions.
 (def case-jmes-deep-o1-stack () -> str
   (let* ((o1024 (jm/jmopts-with-max-depth (jm/default-jm-opts) 1024))
@@ -549,6 +555,7 @@
          (p1020 (jmes-rep-parens 1020 (strbuf-new 1100) (strbuf-new 1100)))
          (d1000 (jmes-rep-prefix "a." 1000 (strbuf-new 2100)))
          (not400 (jmes-rep-prefix "!" 400 (strbuf-new 450)))
+         (fn31 (jmes-rep-wrap "to_string(" ")" 31 (strbuf-new 350) (strbuf-new 40)))
          (deep-fn (cat (jmes-rep-prefix "!" 40 (strbuf-new 50)) " || sort_by(xs, &k)[0].v == `20`")))
     (verdict "jmes-deep-o1-stack"
       (->> nil
@@ -558,6 +565,8 @@
             "depth-1000 dot chain compile+eval returns null in O(1) stack")
         (ck (match (jm/jmes-search-opts not400 doc o1024) ((res/Ok (jp/JBool t)) t) (_ nil))
             "depth-400 unary ! compile+eval returns true in O(1) stack")
+        (ck (match (jm/jmes-search fn31 doc) ((res/Ok (jp/JStr "42")) t) (_ nil))
+            "depth-31 nested to_string() routes through O(1)-stack trampoline on Wasm32")
         (ck (match (jm/jmes-search-opts deep-fn doc o1024) ((res/Ok (jp/JBool t)) t) (_ nil))
             "deep trampoline sort_by+index+cmp matches expected true")))))
 
