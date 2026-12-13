@@ -253,12 +253,12 @@
       (i32-vec-set cnt 0 0)
       (unshift (i32-vec-set cnt i (i32-vec-ref cnt (fx- i 1))) (fx- i 1))))
 
-  ;; Range-checks i64 coordinates against [0, lim), copying them to i32 lanes; returns nil on the first bad one.
+  ;; Range-checks i64 coordinates against [0, lim), copying them to i32 lanes; returns None on out-of-range or BigInt lanes.
   (def- coords-to-i32 ((src i64-vec) (dst !i32-vec) (k i64) (n i64) (lim i64)) -> (res/Option i32-vec)
     (if (fx>= k n)
       (res/Some dst)
       (let ((v (i64-vec-ref src k)))
-        (if (and (fx>= v 0) (fx< v lim))
+        (if (and (fixnump v) (fx>= v 0) (fx< v lim))
           (coords-to-i32 src (i32-vec-set dst k v) (fx+ k 1) n lim)
           (res/None)))))
 
@@ -1199,6 +1199,8 @@
               ((not (fx= (csrmatrix-ncols a) (csrmatrix-nrows b))) (res/Err "sparse: spmm inner dimensions differ"))
               ((fx> work (sparse-max-work)) (res/Err "sparse: spmm work exceeds limit or corrupt index"))
               ((not (minor-in-range (csrmatrix-indices b) 0 nnzb ncb)) (res/Err "sparse: spmm column index of B out of range"))
+              ((not (and (vec-finite-p (csrmatrix-data a)) (vec-finite-p (csrmatrix-data b))))
+               (res/Err "sparse: spmm operand contains non-finite value"))
               (t (spmm-numeric a b (if (fx= (csrmatrix-nrows a) 0)
                                      0
                                      (spmm-count (csrmatrix-indptr a) (csrmatrix-indices a) (csrmatrix-indptr b)

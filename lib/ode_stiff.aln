@@ -25,6 +25,10 @@
   ;; Local unboxed finiteness check (x - x is zero iff x is finite).
   (def- fin? ((x f64)) -> bool (f64= (f64- x x) 0.0))
 
+  ;; Exact finite-difference increment for base v with positive magnitude mag, flipping downward if v + mag overflows.
+  (def- fd-step ((v f64) (mag f64)) -> f64
+    (let ((vp (f64+ v mag))) (if (fin? vp) (f64- vp v) (f64- (f64- v mag) v))))
+
   ;; Local unboxed magnitude.
   (def- absf ((x f64)) -> f64 (if (f64< x 0.0) (f64- 0.0 x) x))
 
@@ -172,7 +176,7 @@
     (let* ((f (at pb 0)) (jf (at pb 1)) (jac-p (at pb 2)) (cfg (at pb 3))
            (atol (f64-vec-ref cfg 3))
            (dt (f64* (sqrt-eps) (maxf 1.0e-5 (absf tc))))
-           (dte (f64- (f64+ tc dt) tc))
+           (dte (fd-step tc dt))
            (y0 (f64-vec-ref y 0)) (y1 (f64-vec-ref y 1))
            (f00 (f64-vec-ref f0 0)) (f01 (f64-vec-ref f0 1)))
       (if jac-p
@@ -196,12 +200,12 @@
                                 0 j00) 1 j01) 2 j10) 3 j11) 4 df0) 5 df1) 6 1.0)
                         (f64-vec-set jbuf 6 -1.0)))))))))
         (let* ((thr (maxf atol 1.0e-12))
-               (d0 (f64- (f64+ y0 (f64* (sqrt-eps) (maxf (absf y0) thr))) y0))
+               (d0 (fd-step y0 (f64* (sqrt-eps) (maxf (absf y0) thr))))
                (fj0 (f tc (f64-vec-set (f64-vec-set (f64-vec-make 2 0.0) 0 (f64+ y0 d0)) 1 y1))))
           (if (not (and (fx= (f64-vec-len fj0) 2) (f64= (f64+ (f64- (f64-vec-ref fj0 0) (f64-vec-ref fj0 0))
                                                              (f64- (f64-vec-ref fj0 1) (f64-vec-ref fj0 1))) 0.0)))
             (f64-vec-set jbuf 6 -1.0)
-            (let* ((d1 (f64- (f64+ y1 (f64* (sqrt-eps) (maxf (absf y1) thr))) y1))
+            (let* ((d1 (fd-step y1 (f64* (sqrt-eps) (maxf (absf y1) thr))))
                    (fj1 (f tc (f64-vec-set (f64-vec-set (f64-vec-make 2 0.0) 0 y0) 1 (f64+ y1 d1)))))
               (if (not (and (fx= (f64-vec-len fj1) 2) (f64= (f64+ (f64- (f64-vec-ref fj1 0) (f64-vec-ref fj1 0))
                                                                  (f64- (f64-vec-ref fj1 1) (f64-vec-ref fj1 1))) 0.0)))
@@ -398,7 +402,7 @@
   (def- fill-jac3 ((pb Pb) (tc f64) (y f64-vec) (f0 f64-vec) (jbuf !f64-vec)) -> !f64-vec
     (let* ((f (at pb 0)) (jf (at pb 1)) (jac-p (at pb 2)) (cfg (at pb 3))
            (dt (f64* (sqrt-eps) (maxf 1.0e-5 (absf tc))))
-           (dte (f64- (f64+ tc dt) tc)))
+           (dte (fd-step tc dt)))
       (if jac-p
         (let ((jv (jf tc y)))
           (if (not (fx= (f64-vec-len jv) 9))
@@ -410,15 +414,15 @@
         (let* ((thr (maxf (f64-vec-ref cfg 3) 1.0e-12))
                (y0 (f64-vec-ref y 0)) (y1 (f64-vec-ref y 1)) (y2 (f64-vec-ref y 2))
                (f00 (f64-vec-ref f0 0)) (f01 (f64-vec-ref f0 1)) (f02 (f64-vec-ref f0 2))
-               (d0 (f64- (f64+ y0 (f64* (sqrt-eps) (maxf (absf y0) thr))) y0))
+               (d0 (fd-step y0 (f64* (sqrt-eps) (maxf (absf y0) thr))))
                (fj0 (f tc (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 3 0.0) 0 (f64+ y0 d0)) 1 y1) 2 y2))))
           (if (not (ok3? fj0))
             (f64-vec-set jbuf 12 -1.0)
-            (let* ((d1 (f64- (f64+ y1 (f64* (sqrt-eps) (maxf (absf y1) thr))) y1))
+            (let* ((d1 (fd-step y1 (f64* (sqrt-eps) (maxf (absf y1) thr))))
                    (fj1 (f tc (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 3 0.0) 0 y0) 1 (f64+ y1 d1)) 2 y2))))
               (if (not (ok3? fj1))
                 (f64-vec-set jbuf 12 -1.0)
-                (let* ((d2 (f64- (f64+ y2 (f64* (sqrt-eps) (maxf (absf y2) thr))) y2))
+                (let* ((d2 (fd-step y2 (f64* (sqrt-eps) (maxf (absf y2) thr))))
                        (fj2 (f tc (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 3 0.0) 0 y0) 1 y1) 2 (f64+ y2 d2)))))
                   (if (not (ok3? fj2))
                     (f64-vec-set jbuf 12 -1.0)
@@ -622,8 +626,7 @@
     (if (fx>= j n)
       (res/Some jm)
       (let* ((yj (f64-vec-ref y j))
-             (d0 (f64* (sqrt-eps) (maxf (absf yj) thr)))
-             (d (f64- (f64+ yj d0) yj))
+             (d (fd-step yj (f64* (sqrt-eps) (maxf (absf yj) thr))))
              (fj (f tc (f64-vec-set (f64-vec-scale y 1.0) j (f64+ yj d)))))
         (if (and (fx= (f64-vec-len fj) n) (vec-fin? fj n))
           (fd-columns f tc y f0 thr (fx+ j 1) n (fd-store fj f0 d jm 0 j n))
@@ -633,7 +636,7 @@
   (def- jacobian ((f oc/OdeFn) (jf oc/JacFn) (jac-p bool) (tc f64) (y f64-vec) (f0 f64-vec) (atol f64) (n i64))
       -> (res/Option (tuple f64-vec f64-vec i64))
     (let* ((dt (f64* (sqrt-eps) (maxf 1.0e-5 (absf tc))))
-           (dte (f64- (f64+ tc dt) tc))
+           (dte (fd-step tc dt))
            (jm (if jac-p
                  (let ((jv (jf tc y)))
                    (if (and (fx= (f64-vec-len jv) (fx* n n)) (vec-fin? jv (fx* n n))) (res/Some jv) (res/None)))
@@ -985,7 +988,7 @@
                 (let* ((__ros_y0 (f64-vec-ref __ros_st 0)) (__ros_y1 (f64-vec-ref __ros_st 1))
                        (__ros_f00 (f64-vec-ref __ros_st 2)) (__ros_f01 (f64-vec-ref __ros_st 3))
                        (__ros_dt (f64* 1.4901161193847656e-08 (if (f64> __ros_atc 1.0e-5) __ros_atc 1.0e-5)))
-                       (__ros_dte (f64- (f64+ __ros_tc __ros_dt) __ros_tc)) (__ros_idte (f64/ 1.0 __ros_dte))
+                       (__ros_dte (let ((__ros_tp (f64+ __ros_tc __ros_dt))) (if (f64= (f64- __ros_tp __ros_tp) 0.0) (f64- __ros_tp __ros_tc) (f64- (f64- __ros_tc __ros_dt) __ros_tc)))) (__ros_idte (f64/ 1.0 __ros_dte))
                        (__ros_j00 (let ((,tv __ros_tc) (,v0 __ros_y0) (,v1 __ros_y1)) ,je00))
                        (__ros_j01 (let ((,tv __ros_tc) (,v0 __ros_y0) (,v1 __ros_y1)) ,je01))
                        (__ros_j10 (let ((,tv __ros_tc) (,v0 __ros_y0) (,v1 __ros_y1)) ,je10))

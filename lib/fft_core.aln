@@ -881,18 +881,27 @@
       (bluestein-unpack (fp/complexvec-re conv-c) (f64-vec-scale (fp/complexvec-im conv-c) -1.0)
         chre chim (f64-vec-make n 0.0) (f64-vec-make n 0.0) 0 n)))
 
-  ;; Executes Bluestein forward FFT, applying exact power-of-two prescaling when max|x| > 1e150 to avoid intermediate overflow.
+  ;; Executes Bluestein forward FFT, applying exact power-of-two prescaling when max|x| > 1e150 (overflow)
+  ;; or 0 < max|x| < 1e-150 (underflow in 1/m-folded bfft on tiny and subnormal signals).
   (def- fft-bluestein-fwd ((re f64-vec) (im f64-vec) (plan fp/FftPlan)) -> fp/ComplexVec
     (let* ((n (fp/fftplan-n plan))
            (amax (cvec-max-abs re im 0 n 0.0)))
-      (if (f64> amax 1.0e150)
-        (let* ((s-dn 7.458340731200207e-155)
-               (s-up 1.3407807929942597e+154)
-               (res (fft-bluestein-core (f64-vec-scale re s-dn) (f64-vec-scale im s-dn) plan)))
-          (fp/make-complexvec
-            (f64-vec-scale (fp/complexvec-re res) s-up)
-            (f64-vec-scale (fp/complexvec-im res) s-up)))
-        (fft-bluestein-core re im plan))))
+      (cond
+        ((f64> amax 1.0e150)
+         (let* ((s-dn 7.458340731200207e-155)
+                (s-up 1.3407807929942597e+154)
+                (res (fft-bluestein-core (f64-vec-scale re s-dn) (f64-vec-scale im s-dn) plan)))
+           (fp/make-complexvec
+             (f64-vec-scale (fp/complexvec-re res) s-up)
+             (f64-vec-scale (fp/complexvec-im res) s-up))))
+        ((and (f64> amax 0.0) (f64< amax 1.0e-150))
+         (let* ((s-up 1.3407807929942597e+154)
+                (s-dn 7.458340731200207e-155)
+                (res (fft-bluestein-core (f64-vec-scale re s-up) (f64-vec-scale im s-up) plan)))
+           (fp/make-complexvec
+             (f64-vec-scale (fp/complexvec-re res) s-dn)
+             (f64-vec-scale (fp/complexvec-im res) s-dn))))
+        (t (fft-bluestein-core re im plan)))))
 
   ;; ---------------------------------------------------------------------------
   ;; Plan Creation & Public Forward / Inverse Execution Entrypoints

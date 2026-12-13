@@ -671,6 +671,35 @@
       (assert-true (fx= (la/lufactor-sign luf) 1) "wasm lu 65x65 sign")
       t)))
 
+;; Verifies SVD preserves exact left/right singular vectors on small nonzero singular values (below 1e-15 * smax).
+(def- test-svd-small-singular-subspace () -> bool
+  (let* ((a-tall (ok-m (la/mat-new 3 2 (f64-vec-from-list (list 1.0 0.0 0.0 0.0 0.0 1.0e-20))) "svd tall"))
+         (sv-tall (match (la/svd a-tall) ((r/Ok x) x) ((r/Err e) (error (cat "svd tall: " e)))))
+         (ut-tall (la/svdresult-u sv-tall))
+         (a-wide (ok-m (la/mat-new 2 3 (f64-vec-from-list (list 1.0 0.0 0.0 0.0 0.0 1.0e-20))) "svd wide"))
+         (sv-wide (match (la/svd a-wide) ((r/Ok x) x) ((r/Err e) (error (cat "svd wide: " e)))))
+         (vt-wide (la/svdresult-vt sv-wide))
+         (a-perm (ok-m (la/mat-new 3 3 (f64-vec-from-list (list 0.0 0.0 1.0e-35 1.0 0.0 0.0 0.0 1.0e-18 0.0))) "svd perm"))
+         (sv-perm (match (la/svd a-perm) ((r/Ok x) x) ((r/Err e) (error (cat "svd perm: " e)))))
+         (up (la/svdresult-u sv-perm))
+         (upt (ok-m (la/mat-transpose up) "up^t"))
+         (uptu (ok-m (la/mat-mul upt up) "up^t*up"))
+         (eye3 (ok-m (la/mat-eye 3) "eye3"))
+         (a-dyn (ok-m (la/mat-new 3 2 (f64-vec-from-list (list 1.0e100 0.0 0.0 0.0 0.0 1.0e-100))) "svd dyn"))
+         (sv-dyn (match (la/svd a-dyn) ((r/Ok x) x) ((r/Err e) (error (cat "svd dyn: " e)))))
+         (ud (la/svdresult-u sv-dyn)))
+    (progn
+      (assert-true (f64> (rm/f64-abs (ok-f (la/mat-get ut-tall 2 1) "u21")) 0.999999999999) "tall small sv U[2,1]")
+      (assert-true (f64< (rm/f64-abs (ok-f (la/mat-get ut-tall 1 1) "u11")) 1.0e-14) "tall small sv U[1,1]==0")
+      (assert-true (f64> (rm/f64-abs (ok-f (la/mat-get vt-wide 1 2) "vt12")) 0.999999999999) "wide small sv Vt[1,2]")
+      (assert-true (f64< (rm/f64-abs (ok-f (la/mat-get vt-wide 1 1) "vt11")) 1.0e-14) "wide small sv Vt[1,1]==0")
+      (assert-true (f64> (rm/f64-abs (ok-f (la/mat-get up 1 0) "up10")) 0.999999999999) "perm sv0 row 1")
+      (assert-true (f64> (rm/f64-abs (ok-f (la/mat-get up 2 1) "up21")) 0.999999999999) "perm sv1 row 2")
+      (assert-true (f64> (rm/f64-abs (ok-f (la/mat-get up 0 2) "up02")) 0.999999999999) "perm sv2 row 0")
+      (assert-true (f64< (rel-fro-err uptu eye3 eye3) 1.0e-14) "perm U orthonormal")
+      (assert-true (f64> (rm/f64-abs (ok-f (la/mat-get ud 2 1) "ud21")) 0.999999999999) "dyn 1e100/1e-100 U[2,1]")
+      t)))
+
 ;; Runs all linalg tests and returns ALL_TESTS_PASSED on success.
 (def main () -> str
   (progn
@@ -691,4 +720,5 @@
     (test-subnormal-lu-and-dynrange-svd)
     (test-svd-extreme-ratio-and-qr-solve-scale)
     (test-wasm-no-tail-call-stack)
+    (test-svd-small-singular-subspace)
     "ALL_TESTS_PASSED"))
