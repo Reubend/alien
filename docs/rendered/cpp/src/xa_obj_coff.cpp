@@ -3990,21 +3990,22 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       const auto cn = xa_air_v_op_arg1(al_nth(int64_t{0}, ta));
       const auto bt = xa_be_leaf_ut_cmp_bound(cn, true, fdef, p_al);
       const auto bf = xa_be_leaf_ut_cmp_bound(cn, nullptr, fdef, p_al);
-      const auto db1 = xa_be_leaf_ut_prop_edge(
+      [[maybe_unused]] const auto _x_th_1 = db;
+      [[maybe_unused]] const auto _x_th_2 = xa_be_leaf_ut_prop_edge(
         al_get(bi, al_nth(int64_t{1}, al_nth(int64_t{1}, ta))),
         bt,
         cur,
         ic,
-        db
+        _x_th_1
       );
-      const auto db2 = xa_be_leaf_ut_prop_edge(
+      [[maybe_unused]] const auto _x_th_3 = xa_be_leaf_ut_prop_edge(
         al_get(bi, al_nth(int64_t{1}, al_nth(int64_t{2}, ta))),
         bf,
         cur,
         ic,
-        db1
+        _x_th_2
       );
-      return xa_be_leaf_ut_dom_bnds(al_tail(ord), blks, bi, ic, fdef, p_al, db2);
+      return xa_be_leaf_ut_dom_bnds(al_tail(ord), blks, bi, ic, fdef, p_al, _x_th_3);
     } else if (al_equal(top, "jump") &&
       (xa_list_len(ta) == int64_t{1}) &&
       al_eq(xa_air_v_op_tag(al_nth(int64_t{0}, ta)), al_sym("blk-ref"))) {
@@ -5136,7 +5137,9 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xa_be_leaf_mc_clamp_hi(auto vn, auto bdef) {
   const auto si = al_get(bdef, vn);
   const auto mc = xa_be_leaf_mc_match_clamp(vn, bdef);
-  if (al_is_null(si) || al_is_null(mc)) {
+  if (al_is_null(si) ||
+    al_is_null(mc) ||
+    (!(al_equal(al_nth(int64_t{1}, xa_air_inst_args(si)), sexp(al_sym("imm-i"), int64_t{0}))))) {
     return nullptr;
   } else {
     const auto sa = xa_air_inst_args(si);
@@ -5316,22 +5319,23 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         return fn;
       } else {
         const auto ra = xa_air_inst_args(ri);
+        const auto cvn = xa_air_v_op_arg1(al_nth(int64_t{0}, ra));
         const auto a = xa_air_v_op_arg1(al_nth(int64_t{1}, ra));
         const auto b = xa_air_v_op_arg1(al_nth(int64_t{2}, ra));
-        const auto ci = al_get(bdef, xa_air_v_op_arg1(al_nth(int64_t{0}, ra)));
+        const auto ci = al_get(bdef, cvn);
         const auto cop = al_if(al_is_null(ci), [&]() { return ""; }, [&]() { return al_str(xa_air_inst_op(ci)); });
         const auto cas = al_if(al_is_null(ci), [&]() { return nullptr; }, [&]() { return xa_air_inst_args(ci); });
-        const auto min_p = (((al_equal(cop, "l.lt") || al_equal(cop, "l.le")) &&
-            al_equal(al_nth(int64_t{0}, cas), al_list(al_sym("var"), a)) &&
-            al_equal(al_nth(int64_t{1}, cas), al_list(al_sym("var"), b))) ||
-          ((al_equal(cop, "l.gt") || al_equal(cop, "l.ge")) &&
-            al_equal(al_nth(int64_t{0}, cas), al_list(al_sym("var"), b)) &&
-            al_equal(al_nth(int64_t{1}, cas), al_list(al_sym("var"), a))));
-        const auto ha = al_if(al_truthy(min_p), [&]() { return xa_be_leaf_mc_clamp_hi(a, bdef); }, [&]() { return nullptr; });
+        const auto min_p = ((!(al_equal(a, b))) &&
+          al_equal(al_get(uc, cvn), int64_t{1}) &&
+          (((al_equal(cop, "l.lt") || al_equal(cop, "l.le")) &&
+              al_equal(al_nth(int64_t{0}, cas), al_list(al_sym("var"), a)) &&
+              al_equal(al_nth(int64_t{1}, cas), al_list(al_sym("var"), b))) ||
+            ((al_equal(cop, "l.gt") || al_equal(cop, "l.ge")) &&
+              al_equal(al_nth(int64_t{0}, cas), al_list(al_sym("var"), b)) &&
+              al_equal(al_nth(int64_t{1}, cas), al_list(al_sym("var"), a)))));
+        const auto ha = al_if((al_truthy(min_p) && al_equal(al_get(uc, b), int64_t{2})), [&]() { return xa_be_leaf_mc_clamp_hi(a, bdef); }, [&]() { return nullptr; });
         const auto mb = al_if((!al_is_null(ha)), [&]() { return xa_be_leaf_mc_match_clamp(b, bdef); }, [&]() { return nullptr; });
-        const auto hb = al_if((al_truthy(min_p) && al_is_null(mb)), [&]() { return xa_be_leaf_mc_clamp_hi(b, bdef); }, [&]() { return nullptr; });
-        const auto ma = al_if((!al_is_null(hb)), [&]() { return xa_be_leaf_mc_match_clamp(a, bdef); }, [&]() { return nullptr; });
-        const auto hit = [&]() -> AlVal {
+        const auto hit_b = [&]() -> AlVal {
           if ((!al_is_null(mb)) &&
             al_equal(al_get(uc, al_nth(int64_t{0}, mb)), int64_t{1}) &&
             (ha <= al_nth(int64_t{1}, mb)) &&
@@ -5343,6 +5347,15 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
               bdef
             ))) {
             return al_cons(al_nth(int64_t{0}, mb), al_nth(int64_t{2}, mb));
+          } else {
+            return nullptr;
+          }
+        }();
+        const auto hb = al_if((al_truthy(min_p) && al_is_null(hit_b) && al_equal(al_get(uc, a), int64_t{2})), [&]() { return xa_be_leaf_mc_clamp_hi(b, bdef); }, [&]() { return nullptr; });
+        const auto ma = al_if((!al_is_null(hb)), [&]() { return xa_be_leaf_mc_match_clamp(a, bdef); }, [&]() { return nullptr; });
+        const auto hit = [&]() -> AlVal {
+          if (!al_is_null(hit_b)) {
+            return hit_b;
           } else if ((!al_is_null(ma)) &&
             al_equal(al_get(uc, al_nth(int64_t{0}, ma)), int64_t{1}) &&
             (hb <= al_nth(int64_t{1}, ma)) &&

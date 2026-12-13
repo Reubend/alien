@@ -2605,9 +2605,10 @@ private func xaBeLeafUtDomBnds(_ ord: Any?, _ blks: Any?, _ bi: Any?, _ ic: Any?
             let cn = xaAirVOpArg1(nth(0, ta))
             let bt = xaBeLeafUtCmpBound(cn, true, fdef, pAl)
             let bf = xaBeLeafUtCmpBound(cn, nil, fdef, pAl)
-            let db1 = xaBeLeafUtPropEdge(bi[nth(1, nth(1, ta))], bt, cur, ic, db)
-            let db2 = xaBeLeafUtPropEdge(bi[nth(1, nth(2, ta))], bf, cur, ic, db1)
-            return xaBeLeafUtDomBnds(ord.1, blks, bi, ic, fdef, pAl, db2)
+            let __th_1 = db
+            let __th_2 = xaBeLeafUtPropEdge(bi[nth(1, nth(1, ta))], bt, cur, ic, __th_1)
+            let __th_3 = xaBeLeafUtPropEdge(bi[nth(1, nth(2, ta))], bf, cur, ic, __th_2)
+            return xaBeLeafUtDomBnds(ord.1, blks, bi, ic, fdef, pAl, __th_3)
         } else if (top == "jump" && xaListLen(ta) == 1 && xaAirVOpTag(nth(0, ta)) == "blk-ref") {
             return xaBeLeafUtDomBnds(
                 ord.1,
@@ -3447,7 +3448,7 @@ private func xaBeLeafMcSarGeP(_ ev: Any?, _ y: Any?, _ m: Any?, _ c: Any?, _ bde
 private func xaBeLeafMcClampHi(_ vn: Any?, _ bdef: Any?) -> Any? {
     let si = bdef[vn]
     let mc = xaBeLeafMcMatchClamp(vn, bdef)
-    if (si == nil || mc == nil) {
+    if (si == nil || mc == nil || !(nth(1, xaAirInstArgs(si)) == ["imm-i", 0])) {
         return nil
     } else {
         let sa = xaAirInstArgs(si)
@@ -3605,23 +3606,33 @@ private func xaBeLeafUntagMinClampAir(_ fn: Any?) -> Any? {
                 return fn
             } else {
                 let ra = xaAirInstArgs(ri)
+                let cvn = xaAirVOpArg1(nth(0, ra))
                 let a = xaAirVOpArg1(nth(1, ra))
                 let b = xaAirVOpArg1(nth(2, ra))
-                let ci = bdef[xaAirVOpArg1(nth(0, ra))]
+                let ci = bdef[cvn]
                 let cop = (ci == nil ? "" : String(xaAirInstOp(ci)))
                 let cas = (ci == nil ? nil : xaAirInstArgs(ci))
-                let minP = (((cop == "l.lt" || cop == "l.le") && nth(0, cas) == ["var", a] && nth(1, cas) == ["var", b]) ||
-                    ((cop == "l.gt" || cop == "l.ge") && nth(0, cas) == ["var", b] && nth(1, cas) == ["var", a]))
-                let ha = (minP != nil ? xaBeLeafMcClampHi(a, bdef) : nil)
+                let minP = (!(a == b) &&
+                    uc[cvn] == 1 &&
+                    (((cop == "l.lt" || cop == "l.le") && nth(0, cas) == ["var", a] && nth(1, cas) == ["var", b]) ||
+                        ((cop == "l.gt" || cop == "l.ge") && nth(0, cas) == ["var", b] && nth(1, cas) == ["var", a])))
+                let ha = ((minP != nil && uc[b] == 2) ? xaBeLeafMcClampHi(a, bdef) : nil)
                 let mb = (ha != nil ? xaBeLeafMcMatchClamp(b, bdef) : nil)
-                let hb = ((minP != nil && mb == nil) ? xaBeLeafMcClampHi(b, bdef) : nil)
-                let ma = (hb != nil ? xaBeLeafMcMatchClamp(a, bdef) : nil)
-                let hit = ({
+                let hitB = ({
                     if (mb != nil &&
                         uc[nth(0, mb)] == 1 &&
                         ha <= nth(1, mb) &&
                         (xaBeLeafMcSarGeP(nth(2, mb), nth(3, mb), nth(4, mb), nth(1, mb), bdef)) != nil) {
                         return (nth(0, mb), nth(2, mb))
+                    } else {
+                        return nil
+                    }
+                }())
+                let hb = ((minP != nil && hitB == nil && uc[a] == 2) ? xaBeLeafMcClampHi(b, bdef) : nil)
+                let ma = (hb != nil ? xaBeLeafMcMatchClamp(a, bdef) : nil)
+                let hit = ({
+                    if hitB != nil {
+                        return hitB
                     } else if (ma != nil &&
                         uc[nth(0, ma)] == 1 &&
                         hb <= nth(1, ma) &&

@@ -2667,9 +2667,10 @@ fn xa_be_leaf_ut_dom_bnds(ord: Val, blks: Val, bi: Val, ic: Val, fdef: Val, p_al
             let cn = xa_air_v_op_arg1(nth(0, ta));
             let bt = xa_be_leaf_ut_cmp_bound(cn, true, fdef, p_al);
             let bf = xa_be_leaf_ut_cmp_bound(cn, None, fdef, p_al);
-            let db1 = xa_be_leaf_ut_prop_edge(bi.get(nth(1, nth(1, ta))), bt, cur, ic, db);
-            let db2 = xa_be_leaf_ut_prop_edge(bi.get(nth(1, nth(2, ta))), bf, cur, ic, db1);
-            xa_be_leaf_ut_dom_bnds(tail(ord), blks, bi, ic, fdef, p_al, db2)
+            let __th_1 = db;
+            let __th_2 = xa_be_leaf_ut_prop_edge(bi.get(nth(1, nth(1, ta))), bt, cur, ic, __th_1);
+            let __th_3 = xa_be_leaf_ut_prop_edge(bi.get(nth(1, nth(2, ta))), bf, cur, ic, __th_2);
+            xa_be_leaf_ut_dom_bnds(tail(ord), blks, bi, ic, fdef, p_al, __th_3)
         } else if ((top == "jump") &&
             (xa_list_len(ta) == 1) &&
             al_eq(xa_air_v_op_tag(nth(0, ta)), sym("blk-ref"))) {
@@ -3503,7 +3504,7 @@ fn xa_be_leaf_mc_sar_ge_p(ev: Val, y: Val, m: Val, c: Val, bdef: Val) -> Val {
 fn xa_be_leaf_mc_clamp_hi(vn: Val, bdef: Val) -> Val {
     let si = bdef.get(vn);
     let mc = xa_be_leaf_mc_match_clamp(vn, bdef);
-    if (si.is_none() || mc.is_none()) {
+    if (si.is_none() || mc.is_none() || (!(nth(1, xa_air_inst_args(si)) == vec![sym("imm-i"), 0]))) {
         None
     } else {
         let sa = xa_air_inst_args(si);
@@ -3650,29 +3651,45 @@ fn xa_be_leaf_untag_min_clamp_air(fn_: Val) -> Val {
                 fn_
             } else {
                 let ra = xa_air_inst_args(ri);
+                let cvn = xa_air_v_op_arg1(nth(0, ra));
                 let a = xa_air_v_op_arg1(nth(1, ra));
                 let b = xa_air_v_op_arg1(nth(2, ra));
-                let ci = bdef.get(xa_air_v_op_arg1(nth(0, ra)));
+                let ci = bdef.get(cvn);
                 let cop = (if ci.is_none() { "" } else { xa_air_inst_op(ci).to_string() });
                 let cas = (if ci.is_none() { None } else { xa_air_inst_args(ci) });
                 let min_p = (
+                    (!(a == b)) &&
                     (
-                        ((cop == "l.lt") || (cop == "l.le")) &&
-                        ((nth(0, cas) == vec![sym("var"), a]) && (nth(1, cas) == vec![sym("var"), b]))
-                    ) ||
-                    (
-                        ((cop == "l.gt") || (cop == "l.ge")) &&
-                        ((nth(0, cas) == vec![sym("var"), b]) && (nth(1, cas) == vec![sym("var"), a]))
+                        (uc.get(cvn) == 1) &&
+                        (
+                            (
+                                ((cop == "l.lt") || (cop == "l.le")) &&
+                                ((nth(0, cas) == vec![sym("var"), a]) && (nth(1, cas) == vec![sym("var"), b]))
+                            ) ||
+                            (
+                                ((cop == "l.gt") || (cop == "l.ge")) &&
+                                ((nth(0, cas) == vec![sym("var"), b]) && (nth(1, cas) == vec![sym("var"), a]))
+                            )
+                        )
                     )
                 );
-                let ha = (if al_truthy(&(min_p)) { xa_be_leaf_mc_clamp_hi(a, bdef) } else { None });
+                let ha = (if (al_truthy(&(min_p)) && (uc.get(b) == 2)) { xa_be_leaf_mc_clamp_hi(a, bdef) } else { None });
                 let mb = (if (!ha.is_none()) { xa_be_leaf_mc_match_clamp(b, bdef) } else { None });
-                let hb = (if (al_truthy(&(min_p)) && mb.is_none()) { xa_be_leaf_mc_clamp_hi(b, bdef) } else { None });
+                let hit_b = if ((!mb.is_none()) &&
+                        (uc.get(nth(0, mb)) == 1) &&
+                        (ha <= nth(1, mb)) &&
+                        al_truthy(&(xa_be_leaf_mc_sar_ge_p(nth(2, mb), nth(3, mb), nth(4, mb), nth(1, mb), bdef)))) {
+                    cons(nth(0, mb), nth(2, mb))
+                } else {
+                    None
+                };
+                let hb = if (al_truthy(&(min_p)) && hit_b.is_none() && (uc.get(a) == 2)) {
+                    xa_be_leaf_mc_clamp_hi(b, bdef)
+                } else {
+                    None
+                };
                 let ma = (if (!hb.is_none()) { xa_be_leaf_mc_match_clamp(a, bdef) } else { None });
-                let hit = (if ((!mb.is_none()) &&
-                    (uc.get(nth(0, mb)) == 1) &&
-                    (ha <= nth(1, mb)) &&
-                    al_truthy(&(xa_be_leaf_mc_sar_ge_p(nth(2, mb), nth(3, mb), nth(4, mb), nth(1, mb), bdef)))) { cons(nth(0, mb), nth(2, mb)) } else { (if ((!ma.is_none()) &&
+                let hit = (if (!hit_b.is_none()) { hit_b } else { (if ((!ma.is_none()) &&
                     (uc.get(nth(0, ma)) == 1) &&
                     (hb <= nth(1, ma)) &&
                     al_truthy(&(xa_be_leaf_mc_sar_ge_p(nth(2, ma), nth(3, ma), nth(4, ma), nth(1, ma), bdef)))) { cons(nth(0, ma), nth(2, ma)) } else { None }) });

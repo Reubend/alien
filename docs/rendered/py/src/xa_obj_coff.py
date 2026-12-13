@@ -2435,9 +2435,10 @@ def xa_be_leaf_ut_dom_bnds(ord, blks, bi, ic, fdef, p_al, db):
             cn = xa_air_v_op_arg1(nth(0, ta))
             bt = xa_be_leaf_ut_cmp_bound(cn, True, fdef, p_al)
             bf = xa_be_leaf_ut_cmp_bound(cn, None, fdef, p_al)
-            db1 = xa_be_leaf_ut_prop_edge(bi.get(nth(1, nth(1, ta))), bt, cur, ic, db)
-            db2 = xa_be_leaf_ut_prop_edge(bi.get(nth(1, nth(2, ta))), bf, cur, ic, db1)
-            return xa_be_leaf_ut_dom_bnds(tail(ord), blks, bi, ic, fdef, p_al, db2)
+            __th_1 = db
+            __th_2 = xa_be_leaf_ut_prop_edge(bi.get(nth(1, nth(1, ta))), bt, cur, ic, __th_1)
+            __th_3 = xa_be_leaf_ut_prop_edge(bi.get(nth(1, nth(2, ta))), bf, cur, ic, __th_2)
+            return xa_be_leaf_ut_dom_bnds(tail(ord), blks, bi, ic, fdef, p_al, __th_3)
         elif (al_equal(top, "jump") and
             al_num_eq(xa_list_len(ta), 1) and
             al_eq(xa_air_v_op_tag(nth(0, ta)), sym("blk-ref"))):
@@ -3188,7 +3189,9 @@ def xa_be_leaf_mc_sar_ge_p(ev, y, m, c, bdef):
 def xa_be_leaf_mc_clamp_hi(vn, bdef):
     si = bdef.get(vn)
     mc = xa_be_leaf_mc_match_clamp(vn, bdef)
-    if ((si is None) or (mc is None)):
+    if ((si is None) or
+        (mc is None) or
+        (not al_equal(nth(1, xa_air_inst_args(si)), [sym("imm-i"), 0]))):
         return None
     else:
         sa = xa_air_inst_args(si)
@@ -3342,29 +3345,45 @@ def xa_be_leaf_untag_min_clamp_air(fn):
                 return fn
             else:
                 ra = xa_air_inst_args(ri)
+                cvn = xa_air_v_op_arg1(nth(0, ra))
                 a = xa_air_v_op_arg1(nth(1, ra))
                 b = xa_air_v_op_arg1(nth(2, ra))
-                ci = bdef.get(xa_air_v_op_arg1(nth(0, ra)))
+                ci = bdef.get(cvn)
                 cop = ("" if (ci is None) else str(xa_air_inst_op(ci)))
                 cas = (None if (ci is None) else xa_air_inst_args(ci))
                 min_p = (
+                    al_bool((not al_equal(a, b))) and
                     (
-                        (al_equal(cop, "l.lt") or al_equal(cop, "l.le")) and
-                        (al_equal(nth(0, cas), [sym("var"), a]) and al_equal(nth(1, cas), [sym("var"), b]))
-                    ) or
-                    (
-                        (al_equal(cop, "l.gt") or al_equal(cop, "l.ge")) and
-                        (al_equal(nth(0, cas), [sym("var"), b]) and al_equal(nth(1, cas), [sym("var"), a]))
+                        al_equal(uc.get(cvn), 1) and
+                        (
+                            (
+                                (al_equal(cop, "l.lt") or al_equal(cop, "l.le")) and
+                                (al_equal(nth(0, cas), [sym("var"), a]) and al_equal(nth(1, cas), [sym("var"), b]))
+                            ) or
+                            (
+                                (al_equal(cop, "l.gt") or al_equal(cop, "l.ge")) and
+                                (al_equal(nth(0, cas), [sym("var"), b]) and al_equal(nth(1, cas), [sym("var"), a]))
+                            )
+                        )
                     )
                 )
-                ha = (xa_be_leaf_mc_clamp_hi(a, bdef) if al_truthy(min_p) else None)
+                ha = (xa_be_leaf_mc_clamp_hi(a, bdef) if (al_truthy(min_p) and al_equal(uc.get(b), 2)) else None)
                 mb = (xa_be_leaf_mc_match_clamp(b, bdef) if (not (ha is None)) else None)
-                hb = (xa_be_leaf_mc_clamp_hi(b, bdef) if (al_truthy(min_p) and (mb is None)) else None)
+                hit_b = (
+                    cons(nth(0, mb), nth(2, mb))
+                    if ((not (mb is None)) and
+                        al_equal(uc.get(nth(0, mb)), 1) and
+                        (ha <= nth(1, mb)) and
+                        al_truthy(xa_be_leaf_mc_sar_ge_p(nth(2, mb), nth(3, mb), nth(4, mb), nth(1, mb), bdef)))
+                    else None
+                )
+                hb = (
+                    xa_be_leaf_mc_clamp_hi(b, bdef)
+                    if (al_truthy(min_p) and (hit_b is None) and al_equal(uc.get(a), 2))
+                    else None
+                )
                 ma = (xa_be_leaf_mc_match_clamp(a, bdef) if (not (hb is None)) else None)
-                hit = (cons(nth(0, mb), nth(2, mb)) if ((not (mb is None)) and
-                    al_equal(uc.get(nth(0, mb)), 1) and
-                    (ha <= nth(1, mb)) and
-                    al_truthy(xa_be_leaf_mc_sar_ge_p(nth(2, mb), nth(3, mb), nth(4, mb), nth(1, mb), bdef))) else (cons(nth(0, ma), nth(2, ma)) if ((not (ma is None)) and
+                hit = (hit_b if (not (hit_b is None)) else (cons(nth(0, ma), nth(2, ma)) if ((not (ma is None)) and
                     al_equal(uc.get(nth(0, ma)), 1) and
                     (hb <= nth(1, ma)) and
                     al_truthy(xa_be_leaf_mc_sar_ge_p(nth(2, ma), nth(3, ma), nth(4, ma), nth(1, ma), bdef))) else None))

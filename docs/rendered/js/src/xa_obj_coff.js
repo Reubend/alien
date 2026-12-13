@@ -2716,9 +2716,10 @@ function xaBeLeafUtDomBnds(ord, blks, bi, ic, fdef, pAl, db) {
       const cn = xaAirVOpArg1(nth(0n, ta));
       const bt = xaBeLeafUtCmpBound(cn, true, fdef, pAl);
       const bf = xaBeLeafUtCmpBound(cn, null, fdef, pAl);
-      const db1 = xaBeLeafUtPropEdge((bi.get(nth(1n, nth(1n, ta))) ?? null), bt, cur, ic, db);
-      const db2 = xaBeLeafUtPropEdge((bi.get(nth(1n, nth(2n, ta))) ?? null), bf, cur, ic, db1);
-      return xaBeLeafUtDomBnds(tail(ord), blks, bi, ic, fdef, pAl, db2);
+      const __th_1 = db;
+      const __th_2 = xaBeLeafUtPropEdge((bi.get(nth(1n, nth(1n, ta))) ?? null), bt, cur, ic, __th_1);
+      const __th_3 = xaBeLeafUtPropEdge((bi.get(nth(1n, nth(2n, ta))) ?? null), bf, cur, ic, __th_2);
+      return xaBeLeafUtDomBnds(tail(ord), blks, bi, ic, fdef, pAl, __th_3);
     } else if ((al_equal(top, "jump") &&
       (xaListLen(ta) === 1n) &&
       al_eq(xaAirVOpTag(nth(0n, ta)), sym("blk-ref")))) {
@@ -3509,7 +3510,9 @@ function xaBeLeafMcSarGeP(ev, y, m, c, bdef) {
 function xaBeLeafMcClampHi(vn, bdef) {
   const si = (bdef.get(vn) ?? null);
   const mc = xaBeLeafMcMatchClamp(vn, bdef);
-  if (((si === null) || (mc === null))) {
+  if (((si === null) ||
+    (mc === null) ||
+    (!(al_equal(nth(1n, xaAirInstArgs(si)), [sym("imm-i"), 0n]))))) {
     return null;
   } else {
     const sa = xaAirInstArgs(si);
@@ -3651,29 +3654,45 @@ function xaBeLeafUntagMinClampAir(fn) {
         return fn;
       } else {
         const ra = xaAirInstArgs(ri);
+        const cvn = xaAirVOpArg1(nth(0n, ra));
         const a = xaAirVOpArg1(nth(1n, ra));
         const b = xaAirVOpArg1(nth(2n, ra));
-        const ci = (bdef.get(xaAirVOpArg1(nth(0n, ra))) ?? null);
+        const ci = (bdef.get(cvn) ?? null);
         const cop = ((ci === null) ? "" : al_str(xaAirInstOp(ci)));
         const cas = ((ci === null) ? null : xaAirInstArgs(ci));
         const minP = (
+          al_bool((!(al_equal(a, b)))) &&
           (
-            (al_equal(cop, "l.lt") || al_equal(cop, "l.le")) &&
-            (al_equal(nth(0n, cas), [sym("var"), a]) && al_equal(nth(1n, cas), [sym("var"), b]))
-          ) ||
-          (
-            (al_equal(cop, "l.gt") || al_equal(cop, "l.ge")) &&
-            (al_equal(nth(0n, cas), [sym("var"), b]) && al_equal(nth(1n, cas), [sym("var"), a]))
+            al_equal((uc.get(cvn) ?? null), 1n) &&
+            (
+              (
+                (al_equal(cop, "l.lt") || al_equal(cop, "l.le")) &&
+                (al_equal(nth(0n, cas), [sym("var"), a]) && al_equal(nth(1n, cas), [sym("var"), b]))
+              ) ||
+              (
+                (al_equal(cop, "l.gt") || al_equal(cop, "l.ge")) &&
+                (al_equal(nth(0n, cas), [sym("var"), b]) && al_equal(nth(1n, cas), [sym("var"), a]))
+              )
+            )
           )
         );
-        const ha = (al_truthy(minP) ? xaBeLeafMcClampHi(a, bdef) : null);
+        const ha = ((al_truthy(minP) && al_equal((uc.get(b) ?? null), 2n)) ? xaBeLeafMcClampHi(a, bdef) : null);
         const mb = ((!(ha === null)) ? xaBeLeafMcMatchClamp(b, bdef) : null);
-        const hb = ((al_truthy(minP) && (mb === null)) ? xaBeLeafMcClampHi(b, bdef) : null);
+        const hitB = (
+          ((!(mb === null)) &&
+            al_equal((uc.get(nth(0n, mb)) ?? null), 1n) &&
+            (ha <= nth(1n, mb)) &&
+            al_truthy(xaBeLeafMcSarGeP(nth(2n, mb), nth(3n, mb), nth(4n, mb), nth(1n, mb), bdef)))
+            ? cons(nth(0n, mb), nth(2n, mb))
+            : null
+        );
+        const hb = (
+          (al_truthy(minP) && (hitB === null) && al_equal((uc.get(a) ?? null), 2n))
+            ? xaBeLeafMcClampHi(b, bdef)
+            : null
+        );
         const ma = ((!(hb === null)) ? xaBeLeafMcMatchClamp(a, bdef) : null);
-        const hit = (((!(mb === null)) &&
-          al_equal((uc.get(nth(0n, mb)) ?? null), 1n) &&
-          (ha <= nth(1n, mb)) &&
-          al_truthy(xaBeLeafMcSarGeP(nth(2n, mb), nth(3n, mb), nth(4n, mb), nth(1n, mb), bdef))) ? cons(nth(0n, mb), nth(2n, mb)) : (((!(ma === null)) &&
+        const hit = ((!(hitB === null)) ? hitB : (((!(ma === null)) &&
           al_equal((uc.get(nth(0n, ma)) ?? null), 1n) &&
           (hb <= nth(1n, ma)) &&
           al_truthy(xaBeLeafMcSarGeP(nth(2n, ma), nth(3n, ma), nth(4n, ma), nth(1n, ma), bdef))) ? cons(nth(0n, ma), nth(2n, ma)) : null));

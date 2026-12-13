@@ -3044,9 +3044,10 @@ xa_be_leaf_ut_dom_bnds(Ord, Blks, Bi, Ic, Fdef, PAl, Db) ->
                 true -> Cn = xa_air_v_op_arg1(al_nth(0, Ta)),
                 Bt = xa_be_leaf_ut_cmp_bound(Cn, true, Fdef, PAl),
                 Bf = xa_be_leaf_ut_cmp_bound(Cn, nil, Fdef, PAl),
-                Db1 = xa_be_leaf_ut_prop_edge(maps:get(al_nth(1, al_nth(1, Ta)), Bi, nil), Bt, Cur, Ic, Db),
-                Db2 = xa_be_leaf_ut_prop_edge(maps:get(al_nth(1, al_nth(2, Ta)), Bi, nil), Bf, Cur, Ic, Db1),
-                xa_be_leaf_ut_dom_bnds(al_cdr(Ord), Blks, Bi, Ic, Fdef, PAl, Db2);
+                _Th1 = Db,
+                _Th2 = xa_be_leaf_ut_prop_edge(maps:get(al_nth(1, al_nth(1, Ta)), Bi, nil), Bt, Cur, Ic, _Th1),
+                _Th3 = xa_be_leaf_ut_prop_edge(maps:get(al_nth(1, al_nth(2, Ta)), Bi, nil), Bf, Cur, Ic, _Th2),
+                xa_be_leaf_ut_dom_bnds(al_cdr(Ord), Blks, Bi, Ic, Fdef, PAl, _Th3);
                 false -> case ((Top =:= "jump") andalso
                     (xa_list_len(Ta) =:= 1) andalso
                     (xa_air_v_op_tag(al_nth(0, Ta)) =:= 'blk-ref')) of
@@ -4001,7 +4002,9 @@ xa_be_leaf_mc_sar_ge_p(Ev, Y, M, C, Bdef) ->
 xa_be_leaf_mc_clamp_hi(Vn, Bdef) ->
     Si = maps:get(Vn, Bdef, nil),
     Mc = xa_be_leaf_mc_match_clamp(Vn, Bdef),
-    case ((Si =:= nil orelse Si =:= []) orelse (Mc =:= nil orelse Mc =:= [])) of
+    case ((Si =:= nil orelse Si =:= []) orelse
+        (Mc =:= nil orelse Mc =:= []) orelse
+        (not (al_nth(1, xa_air_inst_args(Si)) =:= ['imm-i', 0]))) of
         true -> nil;
         false ->
             Sa = xa_air_inst_args(Si),
@@ -4181,9 +4184,10 @@ xa_be_leaf_untag_min_clamp_air(Fn) ->
                         true -> Fn;
                         false ->
                             Ra = xa_air_inst_args(Ri),
+                            Cvn = xa_air_v_op_arg1(al_nth(0, Ra)),
                             A = xa_air_v_op_arg1(al_nth(1, Ra)),
                             B = xa_air_v_op_arg1(al_nth(2, Ra)),
-                            Ci = maps:get(xa_air_v_op_arg1(al_nth(0, Ra)), Bdef, nil),
+                            Ci = maps:get(Cvn, Bdef, nil),
                             Cop = case (Ci =:= nil orelse Ci =:= []) of
                                 true -> "";
                                 false -> al_str(xa_air_inst_op(Ci))
@@ -4192,13 +4196,15 @@ xa_be_leaf_untag_min_clamp_air(Fn) ->
                                 true -> nil;
                                 false -> xa_air_inst_args(Ci)
                             end,
-                            MinP = ((((Cop =:= "l.lt") orelse (Cop =:= "l.le")) andalso
-                                    (al_nth(0, Cas) =:= [var, A]) andalso
-                                    (al_nth(1, Cas) =:= [var, B])) orelse
-                                (((Cop =:= "l.gt") orelse (Cop =:= "l.ge")) andalso
-                                    (al_nth(0, Cas) =:= [var, B]) andalso
-                                    (al_nth(1, Cas) =:= [var, A]))),
-                            Ha = case al_truthy(MinP) of
+                            MinP = ((not (A =:= B)) andalso
+                                (maps:get(Cvn, Uc, nil) =:= 1) andalso
+                                ((((Cop =:= "l.lt") orelse (Cop =:= "l.le")) andalso
+                                        (al_nth(0, Cas) =:= [var, A]) andalso
+                                        (al_nth(1, Cas) =:= [var, B])) orelse
+                                    (((Cop =:= "l.gt") orelse (Cop =:= "l.ge")) andalso
+                                        (al_nth(0, Cas) =:= [var, B]) andalso
+                                        (al_nth(1, Cas) =:= [var, A])))),
+                            Ha = case (al_truthy(MinP) andalso (maps:get(B, Uc, nil) =:= 2)) of
                                 true -> xa_be_leaf_mc_clamp_hi(A, Bdef);
                                 false -> nil
                             end,
@@ -4206,7 +4212,14 @@ xa_be_leaf_untag_min_clamp_air(Fn) ->
                                 true -> xa_be_leaf_mc_match_clamp(B, Bdef);
                                 false -> nil
                             end,
-                            Hb = case (al_truthy(MinP) andalso (Mb =:= nil orelse Mb =:= [])) of
+                            HitB = case ((not (Mb =:= nil orelse Mb =:= [])) andalso
+                                (maps:get(al_nth(0, Mb), Uc, nil) =:= 1) andalso
+                                (Ha =< al_nth(1, Mb)) andalso
+                                al_truthy(xa_be_leaf_mc_sar_ge_p(al_nth(2, Mb), al_nth(3, Mb), al_nth(4, Mb), al_nth(1, Mb), Bdef))) of
+                                true -> al_cons(al_nth(0, Mb), al_nth(2, Mb));
+                                false -> nil
+                            end,
+                            Hb = case (al_truthy(MinP) andalso (HitB =:= nil orelse HitB =:= []) andalso (maps:get(A, Uc, nil) =:= 2)) of
                                 true -> xa_be_leaf_mc_clamp_hi(B, Bdef);
                                 false -> nil
                             end,
@@ -4214,11 +4227,8 @@ xa_be_leaf_untag_min_clamp_air(Fn) ->
                                 true -> xa_be_leaf_mc_match_clamp(A, Bdef);
                                 false -> nil
                             end,
-                            Hit = case ((not (Mb =:= nil orelse Mb =:= [])) andalso
-                                (maps:get(al_nth(0, Mb), Uc, nil) =:= 1) andalso
-                                (Ha =< al_nth(1, Mb)) andalso
-                                al_truthy(xa_be_leaf_mc_sar_ge_p(al_nth(2, Mb), al_nth(3, Mb), al_nth(4, Mb), al_nth(1, Mb), Bdef))) of
-                                true -> al_cons(al_nth(0, Mb), al_nth(2, Mb));
+                            Hit = case (not (HitB =:= nil orelse HitB =:= [])) of
+                                true -> HitB;
                                 false -> case ((not (Ma =:= nil orelse Ma =:= [])) andalso
                                     (maps:get(al_nth(0, Ma), Uc, nil) =:= 1) andalso
                                     (Hb =< al_nth(1, Ma)) andalso

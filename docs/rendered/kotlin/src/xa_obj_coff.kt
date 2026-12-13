@@ -2761,9 +2761,10 @@ private fun xaBeLeafUtDomBnds(ord: Any?, blks: Any?, bi: Any?, ic: Any?, fdef: A
                 val cn = xaAirVOpArg1(nth(0L, ta))
                 val bt = xaBeLeafUtCmpBound(cn, true, fdef, pAl)
                 val bf = xaBeLeafUtCmpBound(cn, null, fdef, pAl)
-                val db1 = xaBeLeafUtPropEdge(bi[nth(1L, nth(1L, ta))], bt, cur, ic, db)
-                val db2 = xaBeLeafUtPropEdge(bi[nth(1L, nth(2L, ta))], bf, cur, ic, db1)
-                return xaBeLeafUtDomBnds(ord.second, blks, bi, ic, fdef, pAl, db2)
+                val __th_1 = db
+                val __th_2 = xaBeLeafUtPropEdge(bi[nth(1L, nth(1L, ta))], bt, cur, ic, __th_1)
+                val __th_3 = xaBeLeafUtPropEdge(bi[nth(1L, nth(2L, ta))], bf, cur, ic, __th_2)
+                return xaBeLeafUtDomBnds(ord.second, blks, bi, ic, fdef, pAl, __th_3)
             }
             (top == "jump" && xaListLen(ta) == 1L && xaAirVOpTag(nth(0L, ta)) == "blk-ref") -> {
                 return xaBeLeafUtDomBnds(
@@ -3732,7 +3733,7 @@ private fun xaBeLeafMcSarGeP(ev: Any?, y: Any?, m: Any?, c: Any?, bdef: Any?): A
 private fun xaBeLeafMcClampHi(vn: Any?, bdef: Any?): Any? {
     val si = bdef[vn]
     val mc = xaBeLeafMcMatchClamp(vn, bdef)
-    if (si == null || mc == null) {
+    if (si == null || mc == null || !(nth(1L, xaAirInstArgs(si)) == listOf("imm-i", 0L))) {
         return null
     } else {
         val sa = xaAirInstArgs(si)
@@ -3910,28 +3911,38 @@ private fun xaBeLeafUntagMinClampAir(fn: Any?): Any? {
                 return fn
             } else {
                 val ra = xaAirInstArgs(ri)
+                val cvn = xaAirVOpArg1(nth(0L, ra))
                 val a = xaAirVOpArg1(nth(1L, ra))
                 val b = xaAirVOpArg1(nth(2L, ra))
-                val ci = bdef[xaAirVOpArg1(nth(0L, ra))]
+                val ci = bdef[cvn]
                 val cop = if (ci == null) "" else xaAirInstOp(ci).toString()
                 val cas = if (ci == null) null else xaAirInstArgs(ci)
-                val minP = (((cop == "l.lt" || cop == "l.le") &&
-                        nth(0L, cas) == listOf("var", a) &&
-                        nth(1L, cas) == listOf("var", b)) ||
-                    ((cop == "l.gt" || cop == "l.ge") &&
-                        nth(0L, cas) == listOf("var", b) &&
-                        nth(1L, cas) == listOf("var", a)))
-                val ha = if (minP != null) xaBeLeafMcClampHi(a, bdef) else null
+                val minP = (!(a == b) &&
+                    uc[cvn] == 1L &&
+                    (((cop == "l.lt" || cop == "l.le") &&
+                            nth(0L, cas) == listOf("var", a) &&
+                            nth(1L, cas) == listOf("var", b)) ||
+                        ((cop == "l.gt" || cop == "l.ge") &&
+                            nth(0L, cas) == listOf("var", b) &&
+                            nth(1L, cas) == listOf("var", a))))
+                val ha = if (minP != null && uc[b] == 2L) xaBeLeafMcClampHi(a, bdef) else null
                 val mb = if (ha != null) xaBeLeafMcMatchClamp(b, bdef) else null
-                val hb = if (minP != null && mb == null) xaBeLeafMcClampHi(b, bdef) else null
+                val hitB = run {
+                    if (mb != null &&
+                        uc[nth(0L, mb)] == 1L &&
+                        ha <= nth(1L, mb) &&
+                        (xaBeLeafMcSarGeP(nth(2L, mb), nth(3L, mb), nth(4L, mb), nth(1L, mb), bdef)) != null) {
+                        Pair(nth(0L, mb), nth(2L, mb))
+                    } else {
+                        null
+                    }
+                }
+                val hb = if (minP != null && hitB == null && uc[a] == 2L) xaBeLeafMcClampHi(b, bdef) else null
                 val ma = if (hb != null) xaBeLeafMcMatchClamp(a, bdef) else null
                 val hit = run {
                     when {
-                        (mb != null &&
-                            uc[nth(0L, mb)] == 1L &&
-                            ha <= nth(1L, mb) &&
-                            (xaBeLeafMcSarGeP(nth(2L, mb), nth(3L, mb), nth(4L, mb), nth(1L, mb), bdef)) != null) -> {
-                            Pair(nth(0L, mb), nth(2L, mb))
+                        hitB != null -> {
+                            hitB
                         }
                         (ma != null &&
                             uc[nth(0L, ma)] == 1L &&

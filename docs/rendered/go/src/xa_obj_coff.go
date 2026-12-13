@@ -2965,9 +2965,10 @@ func xaBeLeafUtDomBnds(ord any, blks any, bi any, ic any, fdef any, pAl any, db 
 			cn := xaAirVOpArg1(nth(0, ta))
 			bt := xaBeLeafUtCmpBound(cn, true, fdef, pAl)
 			bf := xaBeLeafUtCmpBound(cn, nil, fdef, pAl)
-			db1 := xaBeLeafUtPropEdge(alGet(bi, nth(1, nth(1, ta))), bt, cur, ic, db)
-			db2 := xaBeLeafUtPropEdge(alGet(bi, nth(1, nth(2, ta))), bf, cur, ic, db1)
-			return xaBeLeafUtDomBnds(alTail(ord), blks, bi, ic, fdef, pAl, db2)
+			__th_1 := db
+			__th_2 := xaBeLeafUtPropEdge(alGet(bi, nth(1, nth(1, ta))), bt, cur, ic, __th_1)
+			__th_3 := xaBeLeafUtPropEdge(alGet(bi, nth(1, nth(2, ta))), bf, cur, ic, __th_2)
+			return xaBeLeafUtDomBnds(alTail(ord), blks, bi, ic, fdef, pAl, __th_3)
 		} else if (alEqual(top, "jump") &&
 			(xaListLen(ta) == 1) &&
 			alEq(xaAirVOpTag(nth(0, ta)), alSym("blk-ref"))) {
@@ -3928,7 +3929,9 @@ func xaBeLeafMcSarGeP(ev any, y any, m any, c any, bdef any) any {
 func xaBeLeafMcClampHi(vn any, bdef any) any {
 	si := alGet(bdef, vn)
 	mc := xaBeLeafMcMatchClamp(vn, bdef)
-	if ((si == nil) || (mc == nil)) {
+	if ((si == nil) ||
+		(mc == nil) ||
+		(!(alEqual(nth(1, xaAirInstArgs(si)), []any{alSym("imm-i"), 0})))) {
 		return nil
 	} else {
 		sa := xaAirInstArgs(si)
@@ -4095,27 +4098,37 @@ func xaBeLeafUntagMinClampAir(fn any) any {
 				return fn
 			} else {
 				ra := xaAirInstArgs(ri)
+				cvn := xaAirVOpArg1(nth(0, ra))
 				a := xaAirVOpArg1(nth(1, ra))
 				b := xaAirVOpArg1(nth(2, ra))
-				ci := alGet(bdef, xaAirVOpArg1(nth(0, ra)))
+				ci := alGet(bdef, cvn)
 				cop := func() any { if (ci == nil) { return "" }; return alStr(xaAirInstOp(ci)) }()
 				cas := func() any { if (ci == nil) { return nil }; return xaAirInstArgs(ci) }()
-				minP := (((alEqual(cop, "l.lt") || alEqual(cop, "l.le")) &&
-						alEqual(nth(0, cas), []any{alSym("var"), a}) &&
-						alEqual(nth(1, cas), []any{alSym("var"), b})) ||
-					((alEqual(cop, "l.gt") || alEqual(cop, "l.ge")) &&
-						alEqual(nth(0, cas), []any{alSym("var"), b}) &&
-						alEqual(nth(1, cas), []any{alSym("var"), a})))
-				ha := func() any { if alTruthy(minP) { return xaBeLeafMcClampHi(a, bdef) }; return nil }()
+				minP := ((!(alEqual(a, b))) &&
+					alEqual(alGet(uc, cvn), 1) &&
+					(((alEqual(cop, "l.lt") || alEqual(cop, "l.le")) &&
+							alEqual(nth(0, cas), []any{alSym("var"), a}) &&
+							alEqual(nth(1, cas), []any{alSym("var"), b})) ||
+						((alEqual(cop, "l.gt") || alEqual(cop, "l.ge")) &&
+							alEqual(nth(0, cas), []any{alSym("var"), b}) &&
+							alEqual(nth(1, cas), []any{alSym("var"), a}))))
+				ha := func() any { if (alTruthy(minP) && alEqual(alGet(uc, b), 2)) { return xaBeLeafMcClampHi(a, bdef) }; return nil }()
 				mb := func() any { if (!(ha == nil)) { return xaBeLeafMcMatchClamp(b, bdef) }; return nil }()
-				hb := func() any { if (alTruthy(minP) && (mb == nil)) { return xaBeLeafMcClampHi(b, bdef) }; return nil }()
-				ma := func() any { if (!(hb == nil)) { return xaBeLeafMcMatchClamp(a, bdef) }; return nil }()
-				hit := func() any {
+				hitB := func() any {
 					if ((!(mb == nil)) &&
 						alEqual(alGet(uc, nth(0, mb)), 1) &&
 						(ha <= nth(1, mb)) &&
 						alTruthy(xaBeLeafMcSarGeP(nth(2, mb), nth(3, mb), nth(4, mb), nth(1, mb), bdef))) {
 						return alCons(nth(0, mb), nth(2, mb))
+					} else {
+						return nil
+					}
+				}()
+				hb := func() any { if (alTruthy(minP) && (hitB == nil) && alEqual(alGet(uc, a), 2)) { return xaBeLeafMcClampHi(b, bdef) }; return nil }()
+				ma := func() any { if (!(hb == nil)) { return xaBeLeafMcMatchClamp(a, bdef) }; return nil }()
+				hit := func() any {
+					if (!(hitB == nil)) {
+						return hitB
 					} else if ((!(ma == nil)) &&
 						alEqual(alGet(uc, nth(0, ma)), 1) &&
 						(hb <= nth(1, ma)) &&
