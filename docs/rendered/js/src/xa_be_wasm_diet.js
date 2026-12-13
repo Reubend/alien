@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 124 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 126 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -7682,7 +7682,19 @@ function xaBeWasmRefineCapsRaw(caps0, visited, bodyM, td, bcloTbl) {
   const c7 = xaBeWasmCapOrRt(c6, "has-slice", ["rt_b_slice", "rt_w1d_slice_alloc_slow"], visited);
   const c7b = xaBeWasmCapOrRt(c7, "has-pid", ["rt_b_spawn", "rt_b_self", "rt_b_make_pid"], visited);
   const c7c = xaBeWasmCapOrRt(c7b, "has-ext-bytes", ["rt_ext_bytes_from_str", "rt_ext_bytes_slice", "rt_ffi_ext_bytes_wrap"], visited);
-  const c8 = xaBeWasmCapOrRt(c7c, "uses-syms", [
+  const c7d = xaBeWasmCapOrRt(c7c, "has-mut-bytes", [
+    "rt_mut_bytes_wrap",
+    "rt_mut_bytes_len",
+    "rt_mut_bytes_u8_at",
+    "rt_mut_bytes_u16_at",
+    "rt_mut_bytes_u32_at",
+    "rt_mut_bytes_u8_set",
+    "rt_mut_bytes_u16_set",
+    "rt_mut_bytes_u32_set",
+    "rt_mut_bytes_copy_from",
+    "rt_mut_bytes_resolve"
+  ], visited);
+  const c8 = xaBeWasmCapOrRt(c7d, "uses-syms", [
     "rt_intern_buf",
     "rt_intern_buf_ptr",
     "rt_b_string_to_symbol",
@@ -8101,84 +8113,141 @@ function xaBeWasmRtIterRoots(roots, caps, vis) {
   }
 }
 
-/** True when S-expr `x` is a kind-64 / code-22 test `(== sub 64)`, `(== kind 64)`, or `(== code 22)`. */
+/**
+ * True when S-expr `x` is a strippable ext-bytes (`sub`/`kind` 64, `code` 22) or mut-bytes (`sub`/`kind` 96, `code` 23)
+ * atomic equality test under `(strip-eb strip-mb)`.
+ */
 // local
-function xaBeWasmEbTestP(x) {
+function xaBeWasmEbAtomTestP(x, stripEb, stripMb) {
   return (
-    pairp(x) &&
-    (
-      al_eq(head(x), sym("==")) &&
-      (
-        pairp(tail(x)) &&
-        (
-          pairp(tail(tail(x))) &&
-          (
-            al_bool((tail(tail(tail(x))) === null)) &&
-            (
-              ((al_eq(nth(1n, x), sym("sub")) || al_eq(nth(1n, x), sym("kind"))) && al_equal(nth(2n, x), 64n)) ||
-              (al_eq(nth(1n, x), sym("code")) && al_equal(nth(2n, x), 22n))
-            )
+    pairp(x)
+      ? (
+        al_eq(head(x), sym("=="))
+          ? (
+            pairp(tail(x))
+              ? (
+                pairp(tail(tail(x)))
+                  ? (
+                    (tail(tail(tail(x))) === null)
+                      ? al_or(
+                        (
+                          al_truthy(stripEb)
+                            ? (
+                              ((al_eq(nth(1n, x), sym("sub")) || al_eq(nth(1n, x), sym("kind"))) && al_equal(nth(2n, x), 64n)) ||
+                              (al_eq(nth(1n, x), sym("code")) && al_equal(nth(2n, x), 22n))
+                            )
+                            : null
+                        ),
+                        () => (
+                          al_truthy(stripMb)
+                            ? (
+                              ((al_eq(nth(1n, x), sym("sub")) || al_eq(nth(1n, x), sym("kind"))) && al_equal(nth(2n, x), 96n)) ||
+                              (al_eq(nth(1n, x), sym("code")) && al_equal(nth(2n, x), 23n))
+                            )
+                            : null
+                        )
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
           )
-        )
+          : null
       )
+      : null
+  );
+}
+
+/** True when every element of `xs` satisfies `xa-be-wasm-eb-atom-test-p`. */
+// local
+function xaBeWasmEbAllAtomsP(xs, stripEb, stripMb) {
+  if ((xs === null)) {
+    return true;
+  } else if ((!(al_truthy(xaBeWasmEbAtomTestP(head(xs), stripEb, stripMb))))) {
+    return null;
+  } else {
+    return xaBeWasmEbAllAtomsP(tail(xs), stripEb, stripMb);
+  }
+}
+
+/** True when S-expr `x` is a strippable test (single equality or `(or ...)` whose arms are all strippable). */
+// local
+function xaBeWasmEbTestP(x, stripEb, stripMb) {
+  return al_or(
+    xaBeWasmEbAtomTestP(x, stripEb, stripMb),
+    () => (
+      pairp(x)
+        ? (
+          al_eq(head(x), sym("or"))
+            ? (pairp(tail(x)) ? xaBeWasmEbAllAtomsP(tail(x), stripEb, stripMb) : null)
+            : null
+        )
+        : null
     )
   );
 }
 
 /**
- * Strip kind-64 / code-22 arms and revert GC bitmasks in one Alien-S expression when `has-ext-bytes` is false.
+ * Strip unreachable ext-bytes/mut-bytes arms and revert ext-bytes GC bitmasks in one Alien-S expression.
  * Uses explicit continuation stack so Stage-0 compliance holds (zero non-tail direct self-recursion).
  */
 // local
-function xaBeWasmStripEbExpr(expr) {
-  return xaBeWasmStripEbStep(expr, null);
+function xaBeWasmStripEbExpr(expr, stripEb, stripMb) {
+  return xaBeWasmStripEbStep(expr, stripEb, stripMb, null);
 }
 
 /** Continuation trampoline for `xa-be-wasm-strip-eb-expr`. */
 // local
-function xaBeWasmStripEbStep(x, k) {
-  if (al_equal(x, 38306088n)) {
-    return xaBeWasmStripEbCont(38305832n, k);
-  } else if (al_equal(x, 577282360n)) {
-    return xaBeWasmStripEbCont(577282104n, k);
-  } else if (al_equal(x, 577282362n)) {
-    return xaBeWasmStripEbCont(577282106n, k);
+function xaBeWasmStripEbStep(x, stripEb, stripMb, k) {
+  if ((al_truthy(stripEb) && al_equal(x, 38306088n))) {
+    return xaBeWasmStripEbCont(38305832n, stripEb, stripMb, k);
+  } else if ((al_truthy(stripEb) && al_equal(x, 577282360n))) {
+    return xaBeWasmStripEbCont(577282104n, stripEb, stripMb, k);
+  } else if ((al_truthy(stripEb) && al_equal(x, 577282362n))) {
+    return xaBeWasmStripEbCont(577282106n, stripEb, stripMb, k);
   } else if ((!pairp(x))) {
-    return xaBeWasmStripEbCont(x, k);
+    return xaBeWasmStripEbCont(x, stripEb, stripMb, k);
   } else if ((al_eq(head(x), sym("if")) &&
     pairp(tail(x)) &&
-    al_truthy(xaBeWasmEbTestP(nth(1n, x))) &&
+    al_truthy(xaBeWasmEbTestP(nth(1n, x), stripEb, stripMb)) &&
     (tail(tail(tail(x))) === null))) {
-    return xaBeWasmStripEbCont([sym("progn")], k);
+    return xaBeWasmStripEbCont([sym("progn")], stripEb, stripMb, k);
   } else {
-    return xaBeWasmStripEbList(x, null, al_eq(head(x), sym("or")), k);
+    return xaBeWasmStripEbList(x, null, al_eq(head(x), sym("or")), stripEb, stripMb, k);
   }
 }
 
-/** Strip elements of list `xs`, dropping `(== sub 64)` from `(or ...)` forms. */
+/** Strip elements of list `xs`, dropping strippable tests from `(or ...)` forms and unwrapping 1-arm `(or a)`. */
 // local
-function xaBeWasmStripEbList(xs, acc, orP, k) {
+function xaBeWasmStripEbList(xs, acc, orP, stripEb, stripMb, k) {
   if ((xs === null)) {
-    return xaBeWasmStripEbCont(reverse(acc), k);
-  } else if ((al_truthy(orP) && al_truthy(xaBeWasmEbTestP(head(xs))))) {
-    return xaBeWasmStripEbList(tail(xs), acc, orP, k);
+    const res = reverse(acc);
+    const v = (
+      (al_truthy(orP) && pairp(res) && pairp(tail(res)) && (tail(tail(res)) === null))
+        ? head(tail(res))
+        : res
+    );
+    return xaBeWasmStripEbCont(v, stripEb, stripMb, k);
+  } else if ((al_truthy(orP) && al_truthy(xaBeWasmEbTestP(head(xs), stripEb, stripMb)))) {
+    return xaBeWasmStripEbList(tail(xs), acc, orP, stripEb, stripMb, k);
   } else {
-    return xaBeWasmStripEbStep(head(xs), cons([acc, tail(xs), orP], k));
+    return xaBeWasmStripEbStep(head(xs), stripEb, stripMb, cons([acc, tail(xs), orP], k));
   }
 }
 
 /** Apply one continuation frame of `xa-be-wasm-strip-eb-step`. */
 // local
-function xaBeWasmStripEbCont(v, k) {
+function xaBeWasmStripEbCont(v, stripEb, stripMb, k) {
   if ((k === null)) {
     return v;
   } else {
     const fr = head(k);
-    return xaBeWasmStripEbList(nth(1n, fr), cons(v, nth(0n, fr)), nth(2n, fr), tail(k));
+    return xaBeWasmStripEbList(nth(1n, fr), cons(v, nth(0n, fr)), nth(2n, fr), stripEb, stripMb, tail(k));
   }
 }
 
-/** Shared routine names stripped of ext-bytes arms when `has-ext-bytes` is nil. */
+/** Shared routine names stripped of ext-bytes/mut-bytes arms when those types are absent. */
 // local
 function xaBeWasmEbNames() {
   return [
@@ -8215,26 +8284,28 @@ function xaBeWasmEbCollectForms(forms, acc) {
   }
 }
 
-/** Produce stripped Wasm32 overrides for shared routines containing kind-64 / code-22 arms when `has-ext-bytes` is nil. */
+/** Produce stripped Wasm32 overrides for shared routines containing kind-64/96 / code-22/23 arms when absent. */
 // local
 function xaBeWasmEbZeroBloatOverrides(caps, ebFmap, stBase) {
-  if (al_truthy((caps.get("has-ext-bytes") ?? null))) {
+  const stripEb = al_bool((!(al_truthy((caps.get("has-ext-bytes") ?? null)))));
+  const stripMb = al_bool((!(al_truthy((caps.get("has-mut-bytes") ?? null)))));
+  if (((!al_truthy(stripEb)) && (!al_truthy(stripMb)))) {
     return null;
   } else {
-    return xaBeWasmEbZbLoop(xaBeWasmEbNames(), ebFmap, nth(4n, stBase), null);
+    return xaBeWasmEbZbLoop(xaBeWasmEbNames(), ebFmap, nth(4n, stBase), stripEb, stripMb, null);
   }
 }
 
 /** Lookup and strip each named routine in `nms` from `ovrmap` (preferred) or `base-fmap`, prepending to `acc`. */
 // local
-function xaBeWasmEbZbLoop(nms, baseFmap, ovrmap, acc) {
+function xaBeWasmEbZbLoop(nms, baseFmap, ovrmap, stripEb, stripMb, acc) {
   if ((nms === null)) {
     return acc;
   } else {
     const nm = head(nms);
     const f0 = (ovrmap.get(nm) ?? null);
     const f = ((f0 === null) ? (baseFmap.get(nm) ?? null) : f0);
-    return xaBeWasmEbZbLoop(tail(nms), baseFmap, ovrmap, ((f === null) ? acc : cons(xaBeWasmStripEbExpr(f), acc)));
+    return xaBeWasmEbZbLoop(tail(nms), baseFmap, ovrmap, stripEb, stripMb, ((f === null) ? acc : cons(xaBeWasmStripEbExpr(f, stripEb, stripMb), acc)));
   }
 }
 

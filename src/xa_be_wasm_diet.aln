@@ -1436,7 +1436,12 @@
          (c7c (xa-be-wasm-cap-or-rt c7b "has-ext-bytes"
                 '("rt_ext_bytes_from_str" "rt_ext_bytes_slice" "rt_ffi_ext_bytes_wrap")
                 visited))
-         (c8 (xa-be-wasm-cap-or-rt c7c "uses-syms"
+         (c7d (xa-be-wasm-cap-or-rt c7c "has-mut-bytes"
+                '("rt_mut_bytes_wrap" "rt_mut_bytes_len" "rt_mut_bytes_u8_at" "rt_mut_bytes_u16_at"
+                  "rt_mut_bytes_u32_at" "rt_mut_bytes_u8_set" "rt_mut_bytes_u16_set"
+                  "rt_mut_bytes_u32_set" "rt_mut_bytes_copy_from" "rt_mut_bytes_resolve")
+                visited))
+         (c8 (xa-be-wasm-cap-or-rt c7d "uses-syms"
                '("rt_intern_buf" "rt_intern_buf_ptr" "rt_b_string_to_symbol" "rt_str_range_to_sym" "rt_init_syms_wasm")
                visited))
          (c9 (xa-be-wasm-cap-or-rt c8 "uses-arena"
@@ -1654,44 +1659,64 @@
       (cons "rt_err_notfn" (cons "rt_err_not_vec" (cons "rt_prim_oob" w4)))
       w4)))
 
-;; True when S-expr `x` is a kind-64 / code-22 test `(== sub 64)`, `(== kind 64)`, or `(== code 22)`.
-(def- xa-be-wasm-eb-test-p (x)
+;; True when S-expr `x` is a strippable ext-bytes (`sub`/`kind` 64, `code` 22) or mut-bytes (`sub`/`kind` 96, `code` 23)
+;; atomic equality test under `(strip-eb strip-mb)`.
+(def- xa-be-wasm-eb-atom-test-p (x strip-eb strip-mb)
   (and (pairp x) (eq (car x) '==) (pairp (cdr x)) (pairp (cdr (cdr x))) (null (cdr (cdr (cdr x))))
-       (or (and (or (eq (nth 1 x) 'sub) (eq (nth 1 x) 'kind)) (equal (nth 2 x) 64))
-           (and (eq (nth 1 x) 'code) (equal (nth 2 x) 22)))))
+       (or (and strip-eb
+                (or (and (or (eq (nth 1 x) 'sub) (eq (nth 1 x) 'kind)) (equal (nth 2 x) 64))
+                    (and (eq (nth 1 x) 'code) (equal (nth 2 x) 22))))
+           (and strip-mb
+                (or (and (or (eq (nth 1 x) 'sub) (eq (nth 1 x) 'kind)) (equal (nth 2 x) 96))
+                    (and (eq (nth 1 x) 'code) (equal (nth 2 x) 23)))))))
 
-;; Strip kind-64 / code-22 arms and revert GC bitmasks in one Alien-S expression when `has-ext-bytes` is false.
+;; True when every element of `xs` satisfies `xa-be-wasm-eb-atom-test-p`.
+(def- xa-be-wasm-eb-all-atoms-p (xs strip-eb strip-mb)
+  (cond
+    ((null xs) t)
+    ((not (xa-be-wasm-eb-atom-test-p (car xs) strip-eb strip-mb)) nil)
+    (t (xa-be-wasm-eb-all-atoms-p (cdr xs) strip-eb strip-mb))))
+
+;; True when S-expr `x` is a strippable test (single equality or `(or ...)` whose arms are all strippable).
+(def- xa-be-wasm-eb-test-p (x strip-eb strip-mb)
+  (or (xa-be-wasm-eb-atom-test-p x strip-eb strip-mb)
+      (and (pairp x) (eq (car x) 'or) (pairp (cdr x)) (xa-be-wasm-eb-all-atoms-p (cdr x) strip-eb strip-mb))))
+
+;; Strip unreachable ext-bytes/mut-bytes arms and revert ext-bytes GC bitmasks in one Alien-S expression.
 ;; Uses explicit continuation stack so Stage-0 compliance holds (zero non-tail direct self-recursion).
-(def- xa-be-wasm-strip-eb-expr (expr)
-  (xa-be-wasm-strip-eb-step expr nil))
+(def- xa-be-wasm-strip-eb-expr (expr strip-eb strip-mb)
+  (xa-be-wasm-strip-eb-step expr strip-eb strip-mb nil))
 
 ;; Continuation trampoline for `xa-be-wasm-strip-eb-expr`.
-(def- xa-be-wasm-strip-eb-step (x k)
+(def- xa-be-wasm-strip-eb-step (x strip-eb strip-mb k)
   (cond
-    ((equal x 38306088) (xa-be-wasm-strip-eb-cont 38305832 k))
-    ((equal x 577282360) (xa-be-wasm-strip-eb-cont 577282104 k))
-    ((equal x 577282362) (xa-be-wasm-strip-eb-cont 577282106 k))
-    ((not (pairp x)) (xa-be-wasm-strip-eb-cont x k))
-    ((and (eq (car x) 'if) (pairp (cdr x)) (xa-be-wasm-eb-test-p (nth 1 x)) (null (cdr (cdr (cdr x)))))
-     (xa-be-wasm-strip-eb-cont '(progn) k))
-    (t (xa-be-wasm-strip-eb-list x nil (eq (car x) 'or) k))))
+    ((and strip-eb (equal x 38306088)) (xa-be-wasm-strip-eb-cont 38305832 strip-eb strip-mb k))
+    ((and strip-eb (equal x 577282360)) (xa-be-wasm-strip-eb-cont 577282104 strip-eb strip-mb k))
+    ((and strip-eb (equal x 577282362)) (xa-be-wasm-strip-eb-cont 577282106 strip-eb strip-mb k))
+    ((not (pairp x)) (xa-be-wasm-strip-eb-cont x strip-eb strip-mb k))
+    ((and (eq (car x) 'if) (pairp (cdr x)) (xa-be-wasm-eb-test-p (nth 1 x) strip-eb strip-mb) (null (cdr (cdr (cdr x)))))
+     (xa-be-wasm-strip-eb-cont '(progn) strip-eb strip-mb k))
+    (t (xa-be-wasm-strip-eb-list x nil (eq (car x) 'or) strip-eb strip-mb k))))
 
-;; Strip elements of list `xs`, dropping `(== sub 64)` from `(or ...)` forms.
-(def- xa-be-wasm-strip-eb-list (xs acc or-p k)
+;; Strip elements of list `xs`, dropping strippable tests from `(or ...)` forms and unwrapping 1-arm `(or a)`.
+(def- xa-be-wasm-strip-eb-list (xs acc or-p strip-eb strip-mb k)
   (cond
-    ((null xs) (xa-be-wasm-strip-eb-cont (reverse acc) k))
-    ((and or-p (xa-be-wasm-eb-test-p (car xs)))
-     (xa-be-wasm-strip-eb-list (cdr xs) acc or-p k))
-    (t (xa-be-wasm-strip-eb-step (car xs) (cons (list acc (cdr xs) or-p) k)))))
+    ((null xs)
+     (let* ((res (reverse acc))
+            (v (if (and or-p (pairp res) (pairp (cdr res)) (null (cdr (cdr res)))) (cadr res) res)))
+       (xa-be-wasm-strip-eb-cont v strip-eb strip-mb k)))
+    ((and or-p (xa-be-wasm-eb-test-p (car xs) strip-eb strip-mb))
+     (xa-be-wasm-strip-eb-list (cdr xs) acc or-p strip-eb strip-mb k))
+    (t (xa-be-wasm-strip-eb-step (car xs) strip-eb strip-mb (cons (list acc (cdr xs) or-p) k)))))
 
 ;; Apply one continuation frame of `xa-be-wasm-strip-eb-step`.
-(def- xa-be-wasm-strip-eb-cont (v k)
+(def- xa-be-wasm-strip-eb-cont (v strip-eb strip-mb k)
   (if (null k)
     v
     (let ((fr (car k)))
-      (xa-be-wasm-strip-eb-list (nth 1 fr) (cons v (nth 0 fr)) (nth 2 fr) (cdr k)))))
+      (xa-be-wasm-strip-eb-list (nth 1 fr) (cons v (nth 0 fr)) (nth 2 fr) strip-eb strip-mb (cdr k)))))
 
-;; Shared routine names stripped of ext-bytes arms when `has-ext-bytes` is nil.
+;; Shared routine names stripped of ext-bytes/mut-bytes arms when those types are absent.
 (def- xa-be-wasm-eb-names ()
   '("rt_type_name" "rt_w1d_hash_d" "rt_wasm_retguard" "rt_gc_scan_obj" "rt_w1s_gc_scan_major_loop"
     "rt_w1s_gc_scan_minor_loop" "rt_w1s_arena_evac_val" "rt_w1s_evac_slots" "rt_w1s_remset_ptr_obj_p"
@@ -1706,15 +1731,20 @@
                  (xa-be-wasm-has-str-p (xa-be-wasm-eb-names) (nth 1 f)))
           (put acc (nth 1 f) f) acc)))))
 
-;; Produce stripped Wasm32 overrides for shared routines containing kind-64 / code-22 arms when `has-ext-bytes` is nil.
+;; Produce stripped Wasm32 overrides for shared routines containing kind-64/96 / code-22/23 arms when absent.
 (def- xa-be-wasm-eb-zero-bloat-overrides (caps eb-fmap st-base)
-  (if (get caps "has-ext-bytes") nil (xa-be-wasm-eb-zb-loop (xa-be-wasm-eb-names) eb-fmap (nth 4 st-base) nil)))
+  (let ((strip-eb (not (get caps "has-ext-bytes")))
+        (strip-mb (not (get caps "has-mut-bytes"))))
+    (if (and (not strip-eb) (not strip-mb))
+      nil
+      (xa-be-wasm-eb-zb-loop (xa-be-wasm-eb-names) eb-fmap (nth 4 st-base) strip-eb strip-mb nil))))
 
 ;; Lookup and strip each named routine in `nms` from `ovrmap` (preferred) or `base-fmap`, prepending to `acc`.
-(def- xa-be-wasm-eb-zb-loop (nms base-fmap ovrmap acc)
+(def- xa-be-wasm-eb-zb-loop (nms base-fmap ovrmap strip-eb strip-mb acc)
   (if (null nms) acc
     (let* ((nm (car nms)) (f0 (get ovrmap nm)) (f (if (null f0) (get base-fmap nm) f0)))
-      (xa-be-wasm-eb-zb-loop (cdr nms) base-fmap ovrmap (if (null f) acc (cons (xa-be-wasm-strip-eb-expr f) acc))))))
+      (xa-be-wasm-eb-zb-loop (cdr nms) base-fmap ovrmap strip-eb strip-mb
+        (if (null f) acc (cons (xa-be-wasm-strip-eb-expr f strip-eb strip-mb) acc))))))
 
 ;; Run monotonic capability-refinement and raw runtime shaking to a genuine fixpoint (fails closed if `rem` exhausts).
 (def- xa-be-wasm-rt-fixpoint (rem caps vis st0 rt-full-set own-base base-roots td bclo-tbl compact-p eb-fmap ffi-fix-p mcu-p)

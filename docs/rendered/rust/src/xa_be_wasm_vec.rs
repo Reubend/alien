@@ -1192,6 +1192,8 @@ fn xa_be_wasm_caps_alloc_hdr(op_h: Val, m: Val) -> Val {
             map_put(map_put(m, "uses-heap", true), "has-i64v", true)
         } else if (sub == 64) {
             map_put(map_put(m, "uses-heap", true), "has-ext-bytes", true)
+        } else if (sub == 96) {
+            map_put(map_put(m, "uses-heap", true), "has-mut-bytes", true)
         } else if (sub == 152) {
             map_put(map_put(m, "uses-heap", true), "has-i64s", true)
         } else if (sub == 168) {

@@ -1296,6 +1296,9 @@ private fun xaBeWasmCapsAllocHdr(opH: Any?, m: Any?): Any? {
             sub == 64L -> {
                 return ((m + ("uses-heap" to true)) + ("has-ext-bytes" to true))
             }
+            sub == 96L -> {
+                return ((m + ("uses-heap" to true)) + ("has-mut-bytes" to true))
+            }
             sub == 152L -> {
                 return ((m + ("uses-heap" to true)) + ("has-i64s" to true))
             }

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 162 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 164 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2329,7 +2329,7 @@ fn xav_a64_csp_tok_has_p(x: Val, nm: Val) -> bool {
 /// Entry state of a function: registers hold their entry values, x28 the TC base, x29 the frame base, frame unwritten.
 // local
 fn xav_a64_csp_st_entry() -> Vec<Val> {
-    xav_a64_csp_st_fill(0, vec![HashMap::new(), sym("undef")], (|r: i64| -> Val {
+    xav_a64_csp_st_fill(0, vec![HashMap::new(), sym("undef"), HashMap::new()], (|r: i64| -> Val {
         if (r == 29) {
             cons(sym("f"), 0)
         } else if (r == 28) {
@@ -2345,7 +2345,7 @@ fn xav_a64_csp_st_entry() -> Vec<Val> {
 /// State of a block reached only by the unwinder or an address (no CFG predecessor): every token unknown.
 // local
 fn xav_a64_csp_st_unknown() -> Vec<Val> {
-    xav_a64_csp_st_fill(0, vec![HashMap::new(), sym("unk")], (|r: i64| -> Val {
+    xav_a64_csp_st_fill(0, vec![HashMap::new(), sym("unk"), HashMap::new()], (|r: i64| -> Val {
         if (r == 29) {
             cons(sym("f"), 0)
         } else if (r == 28) {
@@ -2356,7 +2356,7 @@ fn xav_a64_csp_st_unknown() -> Vec<Val> {
     }))
 }
 
-/// 66-slot state with register `r < 64` set by `f` and the two frame slots `tail`, built from index `r`.
+/// 67-slot state with register `r < 64` set by `f` and the three trailing slots `tail`, built from index `r`.
 // local
 fn xav_a64_csp_st_fill(r: i64, tail_2: Vec<Val>, f: impl Fn(i64) -> Val) -> Vec<Val> {
     apply(vec, append(xav_a64_csp_st_regs(63, f, None), tail_2))
@@ -2372,13 +2372,15 @@ fn xav_a64_csp_st_regs(r: i64, f: impl Fn(i64) -> Val, acc: Vec<Val>) -> Vec<Val
     }
 }
 
-/// Join of two states (slot by slot; frame words absent on one side read as its absent-word token).
+/// Join of two states (slot by slot; frame words absent on one side read as its absent-word token; `kmap` intersected).
 // local
 fn xav_a64_csp_st_join(a: Vec<Val>, b: Vec<Val>, gcs: HashMap<Val, Val>) -> Vec<Val> {
     let da = al_at(a, 65);
     let db = al_at(b, 65);
     let fa = al_at(a, 64);
     let fb = al_at(b, 64);
+    let ka = al_at(a, 66);
+    let kb = al_at(b, 66);
     let tda = al_map_get_or(fa, 1000000, sym("unk"));
     let tdb = al_map_get_or(fb, 1000000, sym("unk"));
     let fm = (if (al_eq(fa, fb) && (da == db)) { fa } else { al_map_fold((|m: HashMap<Val, Val>, k: i64, t1| -> HashMap<Val, Val> {
@@ -2401,7 +2403,14 @@ fn xav_a64_csp_st_join(a: Vec<Val>, b: Vec<Val>, gcs: HashMap<Val, Val>) -> Vec<
             map_put(m, k, j1)
         }
     }), fa, fb), fa) });
-    map_put(map_put(xav_a64_csp_reg_join(a, b, 0, a, gcs), 64, fm), 65, xav_a64_csp_tjoin(da, db, gcs))
+    let km = (if al_eq(ka, kb) { ka } else { (if ((ka.len() == 0) || (kb.len() == 0)) { HashMap::new() } else { al_map_fold((|m: HashMap<Val, Val>, r: i64, c1| -> HashMap<Val, Val> {
+        if (kb.contains_key(r) && (c1 == kb.get(r))) {
+            map_put(m, r, c1)
+        } else {
+            m
+        }
+    }), HashMap::new(), ka) }) });
+    map_put(map_put(map_put(xav_a64_csp_reg_join(a, b, 0, a, gcs), 64, fm), 65, xav_a64_csp_tjoin(da, db, gcs)), 66, km)
 }
 
 /// `acc` with registers [r, 64) joined from `a` and `b`.
@@ -2422,9 +2431,23 @@ fn xav_a64_csp_st_eq_p(a: Vec<Val>, b: Vec<Val>) -> bool {
     if al_truthy(&(xav_a64_csp_reg_eq_p(a, b, 0))) {
         if (al_at(a, 65) == al_at(b, 65)) {
             if ((al_at(a, 64)).len() == (al_at(b, 64)).len()) {
-                al_map_fold((|ok: bool, k: i64, t1| -> bool {
-                    (if al_truthy(&(ok)) { (t1 == al_map_get_or(al_at(b, 64), k, sym("none"))) } else { None })
-                }), true, al_at(a, 64))
+                if ((al_at(a, 66)).len() == (al_at(b, 66)).len()) {
+                    if al_truthy(&(al_map_fold((|ok: bool, k: i64, t1| -> bool {
+                            (if al_truthy(&(ok)) { (t1 == al_map_get_or(al_at(b, 64), k, sym("none"))) } else { None })
+                        }), true, al_at(a, 64)))) {
+                        al_map_fold((|ok: bool, r: i64, c1| -> bool {
+                            if al_truthy(&(ok)) {
+                                ((al_at(b, 66)).contains_key(r) && (c1 == (al_at(b, 66)).get(r)))
+                            } else {
+                                None
+                            }
+                        }), true, al_at(a, 66))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
             } else {
                 None
             }
@@ -2890,6 +2913,24 @@ fn xav_a64_csp_stale_regs(st: Vec<Val>, vt: HashMap<Val, Val>, r: i64, e: i64, r
     }
 }
 
+/// Step `csinc`/`csinv` in A-CSP using either an explicit `(k . C)` token or exact machine-computed `kmap` entry (slot 66).
+// local
+fn xav_a64_csp_step_csop(op: Symbol, st: Vec<Val>, ins: Vec<Val>, d: Val, j: i64, cx: Vec<Val>) -> Vec<Val> {
+    let a = xav_a64_csp_gtok(st, xav_i2(ins), None);
+    let r2 = xav_i3(ins);
+    let b = xav_a64_csp_gtok(st, r2, None);
+    let kb = (if (pairp(b) && al_eq(head(b), sym("k")) && al_truthy(&(fixnump(tail(b))))) { tail(b) } else { (if (al_truthy(&(fixnump(r2))) && (r2 >= 0) && (r2 < 31) && (al_at(st, 66)).contains_key(r2)) { (al_at(st, 66)).get(r2) } else { None }) });
+    if (al_truthy(&(fixnump(kb))) && (kb >= -140737488355328) && (kb < 140737488355327)) {
+        xav_a64_csp_gset(st, d, xav_a64_csp_csel_tok(
+            a,
+            cons(sym("k"), (if al_eq(op, sym("csinc")) { al_wrap((kb + 1)) } else { (kb ^ -1) })),
+            al_at(cx, 6)
+        ))
+    } else {
+        xav_a64_csp_step_mem(st, ins, j, cx)
+    }
+}
+
 /// State after instruction `ins` at `j` (`cx` = `(vec defs calls vt nn names raw)`: def anchors `j -> ((name . slot)
 /// ...)`, call facts `j -> (g f sp-p)`, fresh-word names of xav-a64-csp-move-names, the raw roots of each safepoint call,
 /// xav-a64-csp-raw-roots), before its def anchors are applied (xav-a64-csp-step).
@@ -3015,21 +3056,7 @@ fn xav_a64_csp_step_raw(st: Vec<Val>, ins: Vec<Val>, j: i64, cx: Vec<Val>) -> Ve
             xav_a64_csp_step_mem(st, ins, j, cx)
         }
     } else if __xar_case_k == sym("csinc") || __xar_case_k == sym("csinv") {
-        let a = xav_a64_csp_gtok(st, xav_i2(ins), None);
-        let b = xav_a64_csp_gtok(st, xav_i3(ins), None);
-        if (pairp(b) &&
-            al_eq(head(b), sym("k")) &&
-            al_truthy(&(fixnump(tail(b)))) &&
-            (tail(b) >= -140737488355328) &&
-            (tail(b) < 140737488355327)) {
-            xav_a64_csp_gset(st, d, xav_a64_csp_csel_tok(
-                a,
-                cons(sym("k"), (if al_eq(op, sym("csinc")) { al_wrap((tail(b) + 1)) } else { (tail(b) ^ -1) })),
-                al_at(cx, 6)
-            ))
-        } else {
-            xav_a64_csp_step_mem(st, ins, j, cx)
-        }
+        xav_a64_csp_step_csop(op, st, ins, d, j, cx)
     } else if __xar_case_k == sym("orr-r-lsl") || __xar_case_k == sym("add-r-lsl") || __xar_case_k == sym("sub-r-lsl") || __xar_case_k == sym("eor-r-lsl") || __xar_case_k == sym("and-r-lsl") {
         let a = xav_a64_csp_gtok(st, xav_i2(ins), None);
         let b = xav_a64_csp_gtok(st, xav_i3(ins), None);
@@ -3216,6 +3243,46 @@ fn xav_a64_csp_apply_lsel(s: Vec<Val>, s0: Vec<Val>, sl: i64, tk: Val, src: Val,
 /// that word takes the value's token (a pass may compute a value into a scratch register and move it to the RA's
 /// register later, keeping a copy); when the source holds another AIR value, the move copies that value and the anchor
 /// claim is dropped (conservative: the claimed value is then just not held there).
+/// Exact machine-computed constant map `kmap` (GPR 0..30 -> 64-bit constant) after `ins` stepped `st` -> `s0`.
+/// Clears every GPR written by `ins` (plus x0..x18/x30 on calls and x16/x17 on labels), then records exact `(k . c)`
+/// constants computed by `xav-a64-csp-step-raw` or copied via `mov-rr`.
+// local
+fn xav_a64_csp_step_kmap(st: Vec<Val>, s0: Vec<Val>, ins: Vec<Val>) -> HashMap<Val, Val> {
+    let km0 = al_at(st, 66);
+    let op = head(ins);
+    let wm = (if al_truthy(&(member(op, vec![sym("bl"), sym("blr")]))) { 1074266111 } else { (if al_eq(op, sym("lbl")) { 196608 } else { xav_a64_gpr_write_mask(ins) }) });
+    let km1 = if ((km0.len() == 0) || (wm == 0)) {
+        km0
+    } else {
+        al_map_fold((|m: HashMap<Val, Val>, r: i64, c| -> HashMap<Val, Val> {
+            if (!((wm & xav_bit(r)) == 0)) {
+                m
+            } else {
+                map_put(m, r, c)
+            }
+        }), HashMap::new(), km0)
+    };
+    let d = xav_i1(ins);
+    if (al_truthy(&(fixnump(d))) &&
+        (d >= 0) &&
+        (d < 31) &&
+        (!(al_truthy(&(member(op, vec![sym("bl"), sym("blr"), sym("lbl")]))))) &&
+        (!((wm & xav_bit(d)) == 0))) {
+        let t0 = al_at(s0, d);
+        if (pairp(t0) && al_eq(head(t0), sym("k")) && al_truthy(&(fixnump(tail(t0))))) {
+            map_put(km1, d, tail(t0))
+        } else if (al_eq(op, sym("mov-rr")) &&
+            al_truthy(&(fixnump(xav_i2(ins)))) &&
+            km0.contains_key(xav_i2(ins))) {
+            map_put(km1, d, km0.get(xav_i2(ins)))
+        } else {
+            km1
+        }
+    } else {
+        km1
+    }
+}
+
 // local
 fn xav_a64_csp_step(st: Vec<Val>, ins: Vec<Val>, j: i64, cx: Vec<Val>) -> Vec<Val> {
     let s0 = xav_a64_csp_step_raw(st, ins, j, cx);
@@ -3231,7 +3298,7 @@ fn xav_a64_csp_step(st: Vec<Val>, ins: Vec<Val>, j: i64, cx: Vec<Val>) -> Vec<Va
             nm
         )
     };
-    xav_list_fold(
+    let s2 = xav_list_fold(
         (|s: Vec<Val>, d| -> Vec<Val> {
             let sl = head(tail(d));
             let src = xav_a64_csp_copy_src(st, ins, sl);
@@ -3262,7 +3329,13 @@ fn xav_a64_csp_step(st: Vec<Val>, ins: Vec<Val>, j: i64, cx: Vec<Val>) -> Vec<Va
         }),
         s1,
         al_map_get_or(al_at(cx, 0), j, None)
-    )
+    );
+    let km = xav_a64_csp_step_kmap(st, s0, ins);
+    if al_eq(km, al_at(s2, 66)) {
+        s2
+    } else {
+        map_put(s2, 66, km)
+    }
 }
 
 /// `st` with the value name `nm` dropped from every word (a def anchor of `nm` redefines it: older copies hold an older

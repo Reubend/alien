@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 124 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 126 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -7483,7 +7483,19 @@ def xa_be_wasm_refine_caps_raw(caps0, visited, body_m, td, bclo_tbl):
     c7 = xa_be_wasm_cap_or_rt(c6, "has-slice", ["rt_b_slice", "rt_w1d_slice_alloc_slow"], visited)
     c7b = xa_be_wasm_cap_or_rt(c7, "has-pid", ["rt_b_spawn", "rt_b_self", "rt_b_make_pid"], visited)
     c7c = xa_be_wasm_cap_or_rt(c7b, "has-ext-bytes", ["rt_ext_bytes_from_str", "rt_ext_bytes_slice", "rt_ffi_ext_bytes_wrap"], visited)
-    c8 = xa_be_wasm_cap_or_rt(c7c, "uses-syms", [
+    c7d = xa_be_wasm_cap_or_rt(c7c, "has-mut-bytes", [
+        "rt_mut_bytes_wrap",
+        "rt_mut_bytes_len",
+        "rt_mut_bytes_u8_at",
+        "rt_mut_bytes_u16_at",
+        "rt_mut_bytes_u32_at",
+        "rt_mut_bytes_u8_set",
+        "rt_mut_bytes_u16_set",
+        "rt_mut_bytes_u32_set",
+        "rt_mut_bytes_copy_from",
+        "rt_mut_bytes_resolve"
+    ], visited)
+    c8 = xa_be_wasm_cap_or_rt(c7d, "uses-syms", [
         "rt_intern_buf",
         "rt_intern_buf_ptr",
         "rt_b_string_to_symbol",
@@ -7853,74 +7865,126 @@ def xa_be_wasm_rt_iter_roots(roots, caps, vis):
     else:
         return w4
 
-# True when S-expr `x` is a kind-64 / code-22 test `(== sub 64)`, `(== kind 64)`, or `(== code 22)`.
+# True when S-expr `x` is a strippable ext-bytes (`sub`/`kind` 64, `code` 22) or mut-bytes (`sub`/`kind` 96, `code` 23)
+# atomic equality test under `(strip-eb strip-mb)`.
 # local
-def xa_be_wasm_eb_test_p(x):
+def xa_be_wasm_eb_atom_test_p(x, strip_eb, strip_mb):
     return (
-        pairp(x) and
         (
-            al_eq(head(x), sym("==")) and
             (
-                pairp(tail(x)) and
                 (
-                    pairp(tail(tail(x))) and
                     (
-                        al_bool((tail(tail(tail(x))) is None)) and
-                        (
-                            ((al_eq(nth(1, x), sym("sub")) or al_eq(nth(1, x), sym("kind"))) and al_equal(nth(2, x), 64)) or
-                            (al_eq(nth(1, x), sym("code")) and al_equal(nth(2, x), 22))
+                        al_or(
+                            (
+                                (
+                                    ((al_eq(nth(1, x), sym("sub")) or al_eq(nth(1, x), sym("kind"))) and al_equal(nth(2, x), 64)) or
+                                    (al_eq(nth(1, x), sym("code")) and al_equal(nth(2, x), 22))
+                                )
+                                if al_truthy(strip_eb)
+                                else None
+                            ),
+                            lambda: (
+                                (
+                                    ((al_eq(nth(1, x), sym("sub")) or al_eq(nth(1, x), sym("kind"))) and al_equal(nth(2, x), 96)) or
+                                    (al_eq(nth(1, x), sym("code")) and al_equal(nth(2, x), 23))
+                                )
+                                if al_truthy(strip_mb)
+                                else None
+                            )
                         )
+                        if (tail(tail(tail(x))) is None)
+                        else None
                     )
+                    if pairp(tail(tail(x)))
+                    else None
                 )
+                if pairp(tail(x))
+                else None
             )
+            if al_eq(head(x), sym("=="))
+            else None
+        )
+        if pairp(x)
+        else None
+    )
+
+# True when every element of `xs` satisfies `xa-be-wasm-eb-atom-test-p`.
+# local
+def xa_be_wasm_eb_all_atoms_p(xs, strip_eb, strip_mb):
+    if (xs is None):
+        return True
+    elif (not al_truthy(xa_be_wasm_eb_atom_test_p(head(xs), strip_eb, strip_mb))):
+        return None
+    else:
+        return xa_be_wasm_eb_all_atoms_p(tail(xs), strip_eb, strip_mb)
+
+# True when S-expr `x` is a strippable test (single equality or `(or ...)` whose arms are all strippable).
+# local
+def xa_be_wasm_eb_test_p(x, strip_eb, strip_mb):
+    return al_or(
+        xa_be_wasm_eb_atom_test_p(x, strip_eb, strip_mb),
+        lambda: (
+            (
+                (xa_be_wasm_eb_all_atoms_p(tail(x), strip_eb, strip_mb) if pairp(tail(x)) else None)
+                if al_eq(head(x), sym("or"))
+                else None
+            )
+            if pairp(x)
+            else None
         )
     )
 
-# Strip kind-64 / code-22 arms and revert GC bitmasks in one Alien-S expression when `has-ext-bytes` is false.
+# Strip unreachable ext-bytes/mut-bytes arms and revert ext-bytes GC bitmasks in one Alien-S expression.
 # Uses explicit continuation stack so Stage-0 compliance holds (zero non-tail direct self-recursion).
 # local
-def xa_be_wasm_strip_eb_expr(expr):
-    return xa_be_wasm_strip_eb_step(expr, None)
+def xa_be_wasm_strip_eb_expr(expr, strip_eb, strip_mb):
+    return xa_be_wasm_strip_eb_step(expr, strip_eb, strip_mb, None)
 
 # Continuation trampoline for `xa-be-wasm-strip-eb-expr`.
 # local
-def xa_be_wasm_strip_eb_step(x, k):
-    if al_equal(x, 38306088):
-        return xa_be_wasm_strip_eb_cont(38305832, k)
-    elif al_equal(x, 577282360):
-        return xa_be_wasm_strip_eb_cont(577282104, k)
-    elif al_equal(x, 577282362):
-        return xa_be_wasm_strip_eb_cont(577282106, k)
+def xa_be_wasm_strip_eb_step(x, strip_eb, strip_mb, k):
+    if (al_truthy(strip_eb) and al_equal(x, 38306088)):
+        return xa_be_wasm_strip_eb_cont(38305832, strip_eb, strip_mb, k)
+    elif (al_truthy(strip_eb) and al_equal(x, 577282360)):
+        return xa_be_wasm_strip_eb_cont(577282104, strip_eb, strip_mb, k)
+    elif (al_truthy(strip_eb) and al_equal(x, 577282362)):
+        return xa_be_wasm_strip_eb_cont(577282106, strip_eb, strip_mb, k)
     elif (not pairp(x)):
-        return xa_be_wasm_strip_eb_cont(x, k)
+        return xa_be_wasm_strip_eb_cont(x, strip_eb, strip_mb, k)
     elif (al_eq(head(x), sym("if")) and
         pairp(tail(x)) and
-        al_truthy(xa_be_wasm_eb_test_p(nth(1, x))) and
+        al_truthy(xa_be_wasm_eb_test_p(nth(1, x), strip_eb, strip_mb)) and
         (tail(tail(tail(x))) is None)):
-        return xa_be_wasm_strip_eb_cont([sym("progn")], k)
+        return xa_be_wasm_strip_eb_cont([sym("progn")], strip_eb, strip_mb, k)
     else:
-        return xa_be_wasm_strip_eb_list(x, None, al_eq(head(x), sym("or")), k)
+        return xa_be_wasm_strip_eb_list(x, None, al_eq(head(x), sym("or")), strip_eb, strip_mb, k)
 
-# Strip elements of list `xs`, dropping `(== sub 64)` from `(or ...)` forms.
+# Strip elements of list `xs`, dropping strippable tests from `(or ...)` forms and unwrapping 1-arm `(or a)`.
 # local
-def xa_be_wasm_strip_eb_list(xs, acc, or_p, k):
+def xa_be_wasm_strip_eb_list(xs, acc, or_p, strip_eb, strip_mb, k):
     if (xs is None):
-        return xa_be_wasm_strip_eb_cont(reverse(acc), k)
-    elif (al_truthy(or_p) and al_truthy(xa_be_wasm_eb_test_p(head(xs)))):
-        return xa_be_wasm_strip_eb_list(tail(xs), acc, or_p, k)
+        res = reverse(acc)
+        v = (
+            head(tail(res))
+            if (al_truthy(or_p) and pairp(res) and pairp(tail(res)) and (tail(tail(res)) is None))
+            else res
+        )
+        return xa_be_wasm_strip_eb_cont(v, strip_eb, strip_mb, k)
+    elif (al_truthy(or_p) and al_truthy(xa_be_wasm_eb_test_p(head(xs), strip_eb, strip_mb))):
+        return xa_be_wasm_strip_eb_list(tail(xs), acc, or_p, strip_eb, strip_mb, k)
     else:
-        return xa_be_wasm_strip_eb_step(head(xs), cons([acc, tail(xs), or_p], k))
+        return xa_be_wasm_strip_eb_step(head(xs), strip_eb, strip_mb, cons([acc, tail(xs), or_p], k))
 
 # Apply one continuation frame of `xa-be-wasm-strip-eb-step`.
 # local
-def xa_be_wasm_strip_eb_cont(v, k):
+def xa_be_wasm_strip_eb_cont(v, strip_eb, strip_mb, k):
     if (k is None):
         return v
     else:
         fr = head(k)
-        return xa_be_wasm_strip_eb_list(nth(1, fr), cons(v, nth(0, fr)), nth(2, fr), tail(k))
+        return xa_be_wasm_strip_eb_list(nth(1, fr), cons(v, nth(0, fr)), nth(2, fr), strip_eb, strip_mb, tail(k))
 
-# Shared routine names stripped of ext-bytes arms when `has-ext-bytes` is nil.
+# Shared routine names stripped of ext-bytes/mut-bytes arms when those types are absent.
 # local
 def xa_be_wasm_eb_names():
     return [
@@ -7954,24 +8018,26 @@ def xa_be_wasm_eb_collect_forms(forms, acc):
             else acc
         ))
 
-# Produce stripped Wasm32 overrides for shared routines containing kind-64 / code-22 arms when `has-ext-bytes` is nil.
+# Produce stripped Wasm32 overrides for shared routines containing kind-64/96 / code-22/23 arms when absent.
 # local
 def xa_be_wasm_eb_zero_bloat_overrides(caps, eb_fmap, st_base):
-    if al_truthy(caps.get("has-ext-bytes")):
+    strip_eb = al_bool((not al_truthy(caps.get("has-ext-bytes"))))
+    strip_mb = al_bool((not al_truthy(caps.get("has-mut-bytes"))))
+    if ((not al_truthy(strip_eb)) and (not al_truthy(strip_mb))):
         return None
     else:
-        return xa_be_wasm_eb_zb_loop(xa_be_wasm_eb_names(), eb_fmap, nth(4, st_base), None)
+        return xa_be_wasm_eb_zb_loop(xa_be_wasm_eb_names(), eb_fmap, nth(4, st_base), strip_eb, strip_mb, None)
 
 # Lookup and strip each named routine in `nms` from `ovrmap` (preferred) or `base-fmap`, prepending to `acc`.
 # local
-def xa_be_wasm_eb_zb_loop(nms, base_fmap, ovrmap, acc):
+def xa_be_wasm_eb_zb_loop(nms, base_fmap, ovrmap, strip_eb, strip_mb, acc):
     if (nms is None):
         return acc
     else:
         nm = head(nms)
         f0 = ovrmap.get(nm)
         f = (base_fmap.get(nm) if (f0 is None) else f0)
-        return xa_be_wasm_eb_zb_loop(tail(nms), base_fmap, ovrmap, (acc if (f is None) else cons(xa_be_wasm_strip_eb_expr(f), acc)))
+        return xa_be_wasm_eb_zb_loop(tail(nms), base_fmap, ovrmap, strip_eb, strip_mb, (acc if (f is None) else cons(xa_be_wasm_strip_eb_expr(f, strip_eb, strip_mb), acc)))
 
 # Run monotonic capability-refinement and raw runtime shaking to a genuine fixpoint (fails closed if `rem` exhausts).
 # local

@@ -1474,6 +1474,8 @@ func xaBeWasmCapsAllocHdr(opH any, m any) any {
 			return alPut(alPut(m, "uses-heap", true), "has-i64v", true)
 		} else if (sub == 64) {
 			return alPut(alPut(m, "uses-heap", true), "has-ext-bytes", true)
+		} else if (sub == 96) {
+			return alPut(alPut(m, "uses-heap", true), "has-mut-bytes", true)
 		} else if (sub == 152) {
 			return alPut(alPut(m, "uses-heap", true), "has-i64s", true)
 		} else if (sub == 168) {

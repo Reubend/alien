@@ -1392,19 +1392,22 @@ xa_be_wasm_caps_alloc_hdr(OpH, M) ->
                                             true -> al_put(al_put(M, "uses-heap", true), "has-i64v", true);
                                             false -> case (Sub =:= 64) of
                                                 true -> al_put(al_put(M, "uses-heap", true), "has-ext-bytes", true);
-                                                false -> case (Sub =:= 152) of
-                                                    true -> al_put(al_put(M, "uses-heap", true), "has-i64s", true);
-                                                    false -> case (Sub =:= 168) of
-                                                        true -> al_put(al_put(M, "uses-heap", true), "has-map", true);
-                                                        false -> case (Sub =:= 184) of
-                                                            true -> al_put(al_put(M, "uses-heap", true), "has-i32v", true);
-                                                            false -> case (Sub =:= 200) of
-                                                                true -> al_put(al_put(M, "uses-heap", true), "has-slice", true);
-                                                                false -> case (Sub =:= 216) of
-                                                                    true -> al_put(al_put(M, "uses-heap", true), "has-f64", true);
-                                                                    false -> case (Sub =:= 248) of
-                                                                        true -> al_put(al_put(M, "uses-heap", true), "has-u8v", true);
-                                                                        false -> al_put(M, "uses-heap", true)
+                                                false -> case (Sub =:= 96) of
+                                                    true -> al_put(al_put(M, "uses-heap", true), "has-mut-bytes", true);
+                                                    false -> case (Sub =:= 152) of
+                                                        true -> al_put(al_put(M, "uses-heap", true), "has-i64s", true);
+                                                        false -> case (Sub =:= 168) of
+                                                            true -> al_put(al_put(M, "uses-heap", true), "has-map", true);
+                                                            false -> case (Sub =:= 184) of
+                                                                true -> al_put(al_put(M, "uses-heap", true), "has-i32v", true);
+                                                                false -> case (Sub =:= 200) of
+                                                                    true -> al_put(al_put(M, "uses-heap", true), "has-slice", true);
+                                                                    false -> case (Sub =:= 216) of
+                                                                        true -> al_put(al_put(M, "uses-heap", true), "has-f64", true);
+                                                                        false -> case (Sub =:= 248) of
+                                                                            true -> al_put(al_put(M, "uses-heap", true), "has-u8v", true);
+                                                                            false -> al_put(M, "uses-heap", true)
+                                                                        end
                                                                     end
                                                                 end
                                                             end

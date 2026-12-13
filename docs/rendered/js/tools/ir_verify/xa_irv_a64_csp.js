@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 162 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 164 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2710,7 +2710,7 @@ function xavA64CspTokHasP(x, nm) {
 // local
 /** @returns {readonly unknown[]} */
 function xavA64CspStEntry() {
-  return xavA64CspStFill(0n, [new Map(), sym("undef")], ((r) => {
+  return xavA64CspStFill(0n, [new Map(), sym("undef"), new Map()], ((r) => {
     if ((r === 29n)) {
       return cons(sym("f"), 0n);
     } else if ((r === 28n)) {
@@ -2727,7 +2727,7 @@ function xavA64CspStEntry() {
 // local
 /** @returns {readonly unknown[]} */
 function xavA64CspStUnknown() {
-  return xavA64CspStFill(0n, [new Map(), sym("unk")], ((r) => {
+  return xavA64CspStFill(0n, [new Map(), sym("unk"), new Map()], ((r) => {
     if ((r === 29n)) {
       return cons(sym("f"), 0n);
     } else if ((r === 28n)) {
@@ -2738,7 +2738,7 @@ function xavA64CspStUnknown() {
   }));
 }
 
-/** 66-slot state with register `r < 64` set by `f` and the two frame slots `tail`, built from index `r`. */
+/** 67-slot state with register `r < 64` set by `f` and the three trailing slots `tail`, built from index `r`. */
 // local
 /** @param {bigint} r @param {readonly unknown[]} tail_2 @param {((a0: bigint) => unknown)} f @returns {readonly unknown[]} */
 function xavA64CspStFill(r, tail_2, f) {
@@ -2756,7 +2756,7 @@ function xavA64CspStRegs(r, f, acc) {
   }
 }
 
-/** Join of two states (slot by slot; frame words absent on one side read as its absent-word token). */
+/** Join of two states (slot by slot; frame words absent on one side read as its absent-word token; `kmap` intersected). */
 // local
 /** @param {readonly unknown[]} a @param {readonly unknown[]} b @param {ReadonlyMap<unknown, unknown>} gcs @returns {readonly unknown[]} */
 function xavA64CspStJoin(a, b, gcs) {
@@ -2764,6 +2764,8 @@ function xavA64CspStJoin(a, b, gcs) {
   const db = al_at(b, 65n);
   const fa = al_at(a, 64n);
   const fb = al_at(b, 64n);
+  const ka = al_at(a, 66n);
+  const kb = al_at(b, 66n);
   const tda = al_map_get_or(fa, 1000000n, sym("unk"));
   const tdb = al_map_get_or(fb, 1000000n, sym("unk"));
   const fm = ((al_eq(fa, fb) && al_equal(da, db)) ? fa : al_map_fold(((m, k, t1) => {
@@ -2786,7 +2788,14 @@ function xavA64CspStJoin(a, b, gcs) {
       return mapPut(m, k, j1);
     }
   }), fa, fb), fa));
-  return mapPut(mapPut(xavA64CspRegJoin(a, b, 0n, a, gcs), 64n, fm), 65n, xavA64CspTjoin(da, db, gcs));
+  const km = (al_eq(ka, kb) ? ka : (((al_len(ka) === 0n) || (al_len(kb) === 0n)) ? new Map() : al_map_fold(((m, r, c1) => {
+    if ((kb.has(r) && (c1 === (kb.get(r) ?? null)))) {
+      return mapPut(m, r, c1);
+    } else {
+      return m;
+    }
+  }), new Map(), ka)));
+  return mapPut(mapPut(mapPut(xavA64CspRegJoin(a, b, 0n, a, gcs), 64n, fm), 65n, xavA64CspTjoin(da, db, gcs)), 66n, km);
 }
 
 /** `acc` with registers [r, 64) joined from `a` and `b`. */
@@ -2812,9 +2821,23 @@ function xavA64CspStEqP(a, b) {
         al_equal(al_at(a, 65n), al_at(b, 65n))
           ? (
             (al_len(al_at(a, 64n)) === al_len(al_at(b, 64n)))
-              ? al_map_fold(((ok, k, t1) => {
-                return (al_truthy(ok) ? al_equal(t1, al_map_get_or(al_at(b, 64n), k, sym("none"))) : null);
-              }), true, al_at(a, 64n))
+              ? (
+                (al_len(al_at(a, 66n)) === al_len(al_at(b, 66n)))
+                  ? (
+                    al_truthy(al_map_fold(((ok, k, t1) => {
+                      return (al_truthy(ok) ? al_equal(t1, al_map_get_or(al_at(b, 64n), k, sym("none"))) : null);
+                    }), true, al_at(a, 64n)))
+                      ? al_map_fold(((ok, r, c1) => {
+                        return (
+                          al_truthy(ok)
+                            ? (al_bool((al_at(b, 66n)).has(r)) && al_bool((c1 === ((al_at(b, 66n)).get(r) ?? null))))
+                            : null
+                        );
+                      }), true, al_at(a, 66n))
+                      : null
+                  )
+                  : null
+              )
               : null
           )
           : null
@@ -3334,6 +3357,25 @@ function xavA64CspStaleRegs(st, vt, r, e, raw) {
   }
 }
 
+/** Step `csinc`/`csinv` in A-CSP using either an explicit `(k . C)` token or exact machine-computed `kmap` entry (slot 66). */
+// local
+/** @param {string} op @param {readonly unknown[]} st @param {readonly unknown[]} ins @param {unknown} d @param {bigint} j @param {readonly unknown[]} cx @returns {readonly unknown[]} */
+function xavA64CspStepCsop(op, st, ins, d, j, cx) {
+  const a = xavA64CspGtok(st, xavI2(ins), null);
+  const r2 = xavI3(ins);
+  const b = xavA64CspGtok(st, r2, null);
+  const kb = ((pairp(b) && al_eq(head(b), sym("k")) && al_truthy(fixnump(tail(b)))) ? tail(b) : ((al_truthy(fixnump(r2)) && (r2 >= 0n) && (r2 < 31n) && (al_at(st, 66n)).has(r2)) ? ((al_at(st, 66n)).get(r2) ?? null) : null));
+  if ((al_truthy(fixnump(kb)) && (kb >= -140737488355328n) && (kb < 140737488355327n))) {
+    return xavA64CspGset(st, d, xavA64CspCselTok(
+      a,
+      cons(sym("k"), (al_eq(op, sym("csinc")) ? al_wrap((kb + 1n)) : (kb ^ -1n))),
+      al_at(cx, 6n)
+    ));
+  } else {
+    return xavA64CspStepMem(st, ins, j, cx);
+  }
+}
+
 /**
  * State after instruction `ins` at `j` (`cx` = `(vec defs calls vt nn names raw)`: def anchors `j -> ((name . slot)
  * ...)`, call facts `j -> (g f sp-p)`, fresh-word names of xav-a64-csp-move-names, the raw roots of each safepoint call,
@@ -3491,21 +3533,7 @@ function xavA64CspStepRaw(st, ins, j, cx) {
     case sym("csinc"):
     case sym("csinv"):
     {
-      const a = xavA64CspGtok(st, xavI2(ins), null);
-      const b = xavA64CspGtok(st, xavI3(ins), null);
-      if ((pairp(b) &&
-        al_eq(head(b), sym("k")) &&
-        al_truthy(fixnump(tail(b))) &&
-        (tail(b) >= -140737488355328n) &&
-        (tail(b) < 140737488355327n))) {
-        return xavA64CspGset(st, d, xavA64CspCselTok(
-          a,
-          cons(sym("k"), (al_eq(op, sym("csinc")) ? al_wrap((tail(b) + 1n)) : (tail(b) ^ -1n))),
-          al_at(cx, 6n)
-        ));
-      } else {
-        return xavA64CspStepMem(st, ins, j, cx);
-      }
+      return xavA64CspStepCsop(op, st, ins, d, j, cx);
     }
     case sym("orr-r-lsl"):
     case sym("add-r-lsl"):
@@ -3748,7 +3776,46 @@ function xavA64CspApplyLsel(s, s0, sl, tk, src, specs, gcs, nm, killP) {
  * that word takes the value's token (a pass may compute a value into a scratch register and move it to the RA's
  * register later, keeping a copy); when the source holds another AIR value, the move copies that value and the anchor
  * claim is dropped (conservative: the claimed value is then just not held there).
+ * Exact machine-computed constant map `kmap` (GPR 0..30 -> 64-bit constant) after `ins` stepped `st` -> `s0`.
+ * Clears every GPR written by `ins` (plus x0..x18/x30 on calls and x16/x17 on labels), then records exact `(k . c)`
+ * constants computed by `xav-a64-csp-step-raw` or copied via `mov-rr`.
  */
+// local
+/** @param {readonly unknown[]} st @param {readonly unknown[]} s0 @param {readonly unknown[]} ins @returns {ReadonlyMap<unknown, unknown>} */
+function xavA64CspStepKmap(st, s0, ins) {
+  const km0 = al_at(st, 66n);
+  const op = head(ins);
+  const wm = (al_truthy(member(op, [sym("bl"), sym("blr")])) ? 1074266111n : (al_eq(op, sym("lbl")) ? 196608n : xavA64GprWriteMask(ins)));
+  const km1 = (
+    ((al_len(km0) === 0n) || (wm === 0n))
+      ? km0
+      : al_map_fold(((m, r, c) => {
+        if ((!((wm & xavBit(r)) === 0n))) {
+          return m;
+        } else {
+          return mapPut(m, r, c);
+        }
+      }), new Map(), km0)
+  );
+  const d = xavI1(ins);
+  if ((al_truthy(fixnump(d)) &&
+    (d >= 0n) &&
+    (d < 31n) &&
+    (!(al_truthy(member(op, [sym("bl"), sym("blr"), sym("lbl")])))) &&
+    (!((wm & xavBit(d)) === 0n)))) {
+    const t0 = al_at(s0, d);
+    if ((pairp(t0) && al_eq(head(t0), sym("k")) && al_truthy(fixnump(tail(t0))))) {
+      return mapPut(km1, d, tail(t0));
+    } else if ((al_eq(op, sym("mov-rr")) && al_truthy(fixnump(xavI2(ins))) && km0.has(xavI2(ins)))) {
+      return mapPut(km1, d, (km0.get(xavI2(ins)) ?? null));
+    } else {
+      return km1;
+    }
+  } else {
+    return km1;
+  }
+}
+
 // local
 /** @param {readonly unknown[]} st @param {readonly unknown[]} ins @param {bigint} j @param {readonly unknown[]} cx @returns {readonly unknown[]} */
 function xavA64CspStep(st, ins, j, cx) {
@@ -3765,7 +3832,7 @@ function xavA64CspStep(st, ins, j, cx) {
         nm
       )
   );
-  return xavListFold(
+  const s2 = xavListFold(
     ((s, d) => {
       const sl = head(tail(d));
       const src = xavA64CspCopySrc(st, ins, sl);
@@ -3796,6 +3863,12 @@ function xavA64CspStep(st, ins, j, cx) {
     s1,
     al_map_get_or(al_at(cx, 0n), j, null)
   );
+  const km = xavA64CspStepKmap(st, s0, ins);
+  if (al_eq(km, al_at(s2, 66n))) {
+    return s2;
+  } else {
+    return mapPut(s2, 66n, km);
+  }
 }
 
 /**

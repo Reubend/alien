@@ -1187,6 +1187,8 @@ private func xaBeWasmCapsAllocHdr(_ opH: Any?, _ m: Any?) -> Any? {
             return (m.merging(["uses-heap": true]) { _, new in new }).merging(["has-i64v": true]) { _, new in new }
         } else if sub == 64 {
             return (m.merging(["uses-heap": true]) { _, new in new }).merging(["has-ext-bytes": true]) { _, new in new }
+        } else if sub == 96 {
+            return (m.merging(["uses-heap": true]) { _, new in new }).merging(["has-mut-bytes": true]) { _, new in new }
         } else if sub == 152 {
             return (m.merging(["uses-heap": true]) { _, new in new }).merging(["has-i64s": true]) { _, new in new }
         } else if sub == 168 {

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 124 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 126 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -449,10 +449,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 [[nodiscard]] AlVal xa_be_wasm_diet_val_params(auto ps, auto acc);
 [[nodiscard]] AlVal xa_be_wasm_diet_vec_stores(auto ps, auto off, auto acc);
-[[nodiscard]] AlVal xa_be_wasm_strip_eb_step(auto x, auto k);
-[[nodiscard]] AlVal xa_be_wasm_strip_eb_list(auto xs, auto acc, auto or_p, auto k);
-[[nodiscard]] AlVal xa_be_wasm_strip_eb_cont(auto v, auto k);
-[[nodiscard]] AlVal xa_be_wasm_eb_zb_loop(auto nms, auto base_fmap, auto ovrmap, auto acc);
+[[nodiscard]] AlVal xa_be_wasm_strip_eb_step(auto x, auto strip_eb, auto strip_mb, auto k);
+[[nodiscard]] AlVal xa_be_wasm_strip_eb_list(auto xs, auto acc, auto or_p, auto strip_eb, auto strip_mb, auto k);
+[[nodiscard]] AlVal xa_be_wasm_strip_eb_cont(auto v, auto strip_eb, auto strip_mb, auto k);
+[[nodiscard]] AlVal xa_be_wasm_eb_zb_loop(auto nms, auto base_fmap, auto ovrmap, auto strip_eb, auto strip_mb, auto acc);
 [[nodiscard]] AlVal xa_be_wasm_has_str_p(auto xs, auto s);
 [[nodiscard]] AlVal xa_be_wasm_find_fn(auto nm, auto fns);
 [[nodiscard]] AlVal xa_be_wasm_build_rt_general(auto td, auto cmod, auto roots, auto own_base, auto bclo_refs0, auto bclo_tbl, auto caps0, auto ffi_fix_p, auto mcu_p);
@@ -11846,8 +11846,25 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     sexp("rt_ext_bytes_from_str", "rt_ext_bytes_slice", "rt_ffi_ext_bytes_wrap"),
     visited
   );
-  const auto c8 = xa_be_wasm_cap_or_rt(
+  const auto c7d = xa_be_wasm_cap_or_rt(
     c7c,
+    "has-mut-bytes",
+    sexp(
+      "rt_mut_bytes_wrap",
+      "rt_mut_bytes_len",
+      "rt_mut_bytes_u8_at",
+      "rt_mut_bytes_u16_at",
+      "rt_mut_bytes_u32_at",
+      "rt_mut_bytes_u8_set",
+      "rt_mut_bytes_u16_set",
+      "rt_mut_bytes_u32_set",
+      "rt_mut_bytes_copy_from",
+      "rt_mut_bytes_resolve"
+    ),
+    visited
+  );
+  const auto c8 = xa_be_wasm_cap_or_rt(
+    c7d,
     "uses-syms",
     sexp(
       "rt_intern_buf",
@@ -12264,64 +12281,165 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// True when S-expr `x` is a kind-64 / code-22 test `(== sub 64)`, `(== kind 64)`, or `(== code 22)`.
+/// True when S-expr `x` is a strippable ext-bytes (`sub`/`kind` 64, `code` 22) or mut-bytes (`sub`/`kind` 96, `code` 23)
+/// atomic equality test under `(strip-eb strip-mb)`.
 // local
-[[nodiscard]] AlVal xa_be_wasm_eb_test_p(auto x) {
-  return (al_is_pair(x) &&
-    al_eq(al_head(x), al_sym("==")) &&
-    al_is_pair(al_tail(x)) &&
-    al_is_pair(al_tail(al_tail(x))) &&
-    al_is_null(al_tail(al_tail(al_tail(x)))) &&
-    (((al_eq(al_nth(int64_t{1}, x), al_sym("sub")) ||
-          al_eq(al_nth(int64_t{1}, x), al_sym("kind"))) &&
-        al_equal(al_nth(int64_t{2}, x), int64_t{64})) ||
-      (al_eq(al_nth(int64_t{1}, x), al_sym("code")) &&
-        al_equal(al_nth(int64_t{2}, x), int64_t{22}))));
+[[nodiscard]] AlVal xa_be_wasm_eb_atom_test_p(auto x, auto strip_eb, auto strip_mb) {
+  return al_and(
+    al_is_pair(x),
+    [&]() -> AlVal {
+      return al_and(
+        al_eq(al_head(x), al_sym("==")),
+        [&]() -> AlVal {
+          return al_and(
+            al_is_pair(al_tail(x)),
+            [&]() -> AlVal {
+              return al_and(
+                al_is_pair(al_tail(al_tail(x))),
+                [&]() -> AlVal {
+                  return al_and(
+                    al_is_null(al_tail(al_tail(al_tail(x)))),
+                    [&]() -> AlVal {
+                      return al_or(
+                        al_and(
+                          strip_eb,
+                          [&]() -> AlVal {
+                            return (((al_eq(al_nth(int64_t{1}, x), al_sym("sub")) ||
+                                  al_eq(al_nth(int64_t{1}, x), al_sym("kind"))) &&
+                                al_equal(al_nth(int64_t{2}, x), int64_t{64})) ||
+                              (al_eq(al_nth(int64_t{1}, x), al_sym("code")) &&
+                                al_equal(al_nth(int64_t{2}, x), int64_t{22})));
+                          }
+                        ),
+                        [&]() -> AlVal {
+                          return al_and(
+                            strip_mb,
+                            [&]() -> AlVal {
+                              return (((al_eq(al_nth(int64_t{1}, x), al_sym("sub")) ||
+                                    al_eq(al_nth(int64_t{1}, x), al_sym("kind"))) &&
+                                  al_equal(al_nth(int64_t{2}, x), int64_t{96})) ||
+                                (al_eq(al_nth(int64_t{1}, x), al_sym("code")) &&
+                                  al_equal(al_nth(int64_t{2}, x), int64_t{23})));
+                            }
+                          );
+                        }
+                      );
+                    }
+                  );
+                }
+              );
+            }
+          );
+        }
+      );
+    }
+  );
 }
 
-/// Strip kind-64 / code-22 arms and revert GC bitmasks in one Alien-S expression when `has-ext-bytes` is false.
+/// True when every element of `xs` satisfies `xa-be-wasm-eb-atom-test-p`.
+// local
+[[nodiscard]] AlVal xa_be_wasm_eb_all_atoms_p(auto xs, auto strip_eb, auto strip_mb) {
+  if (al_is_null(xs)) {
+    return true;
+  } else if (!(al_truthy(xa_be_wasm_eb_atom_test_p(al_head(xs), strip_eb, strip_mb)))) {
+    return nullptr;
+  } else {
+    return xa_be_wasm_eb_all_atoms_p(al_tail(xs), strip_eb, strip_mb);
+  }
+}
+
+/// True when S-expr `x` is a strippable test (single equality or `(or ...)` whose arms are all strippable).
+// local
+[[nodiscard]] AlVal xa_be_wasm_eb_test_p(auto x, auto strip_eb, auto strip_mb) {
+  return al_or(
+    xa_be_wasm_eb_atom_test_p(x, strip_eb, strip_mb),
+    [&]() -> AlVal {
+      return al_and(
+        al_is_pair(x),
+        [&]() -> AlVal {
+          return al_and(
+            al_eq(al_head(x), al_sym("or")),
+            [&]() -> AlVal {
+              return al_and(
+                al_is_pair(al_tail(x)),
+                [&]() -> AlVal {
+                  return xa_be_wasm_eb_all_atoms_p(al_tail(x), strip_eb, strip_mb);
+                }
+              );
+            }
+          );
+        }
+      );
+    }
+  );
+}
+
+/// Strip unreachable ext-bytes/mut-bytes arms and revert ext-bytes GC bitmasks in one Alien-S expression.
 /// Uses explicit continuation stack so Stage-0 compliance holds (zero non-tail direct self-recursion).
 // local
-[[nodiscard]] AlVal xa_be_wasm_strip_eb_expr(auto expr) {
-  return xa_be_wasm_strip_eb_step(expr, nullptr);
+[[nodiscard]] AlVal xa_be_wasm_strip_eb_expr(auto expr, auto strip_eb, auto strip_mb) {
+  return xa_be_wasm_strip_eb_step(expr, strip_eb, strip_mb, nullptr);
 }
 
 /// Continuation trampoline for `xa-be-wasm-strip-eb-expr`.
 // local
-[[nodiscard]] AlVal xa_be_wasm_strip_eb_step(auto x, auto k) {
-  if (al_equal(x, int64_t{38306088})) {
-    return xa_be_wasm_strip_eb_cont(int64_t{38305832}, k);
-  } else if (al_equal(x, int64_t{577282360})) {
-    return xa_be_wasm_strip_eb_cont(int64_t{577282104}, k);
-  } else if (al_equal(x, int64_t{577282362})) {
-    return xa_be_wasm_strip_eb_cont(int64_t{577282106}, k);
+[[nodiscard]] AlVal xa_be_wasm_strip_eb_step(auto x, auto strip_eb, auto strip_mb, auto k) {
+  if (al_truthy(strip_eb) && al_equal(x, int64_t{38306088})) {
+    return xa_be_wasm_strip_eb_cont(int64_t{38305832}, strip_eb, strip_mb, k);
+  } else if (al_truthy(strip_eb) && al_equal(x, int64_t{577282360})) {
+    return xa_be_wasm_strip_eb_cont(int64_t{577282104}, strip_eb, strip_mb, k);
+  } else if (al_truthy(strip_eb) && al_equal(x, int64_t{577282362})) {
+    return xa_be_wasm_strip_eb_cont(int64_t{577282106}, strip_eb, strip_mb, k);
   } else if (!al_is_pair(x)) {
-    return xa_be_wasm_strip_eb_cont(x, k);
+    return xa_be_wasm_strip_eb_cont(x, strip_eb, strip_mb, k);
   } else if (al_eq(al_head(x), al_sym("if")) &&
     al_is_pair(al_tail(x)) &&
-    al_truthy(xa_be_wasm_eb_test_p(al_nth(int64_t{1}, x))) &&
+    al_truthy(xa_be_wasm_eb_test_p(al_nth(int64_t{1}, x), strip_eb, strip_mb)) &&
     al_is_null(al_tail(al_tail(al_tail(x))))) {
-    return xa_be_wasm_strip_eb_cont(sexp(al_sym("progn")), k);
+    return xa_be_wasm_strip_eb_cont(sexp(al_sym("progn")), strip_eb, strip_mb, k);
   } else {
-    return xa_be_wasm_strip_eb_list(x, nullptr, al_eq(al_head(x), al_sym("or")), k);
+    return xa_be_wasm_strip_eb_list(
+      x,
+      nullptr,
+      al_eq(al_head(x), al_sym("or")),
+      strip_eb,
+      strip_mb,
+      k
+    );
   }
 }
 
-/// Strip elements of list `xs`, dropping `(== sub 64)` from `(or ...)` forms.
+/// Strip elements of list `xs`, dropping strippable tests from `(or ...)` forms and unwrapping 1-arm `(or a)`.
 // local
-[[nodiscard]] AlVal xa_be_wasm_strip_eb_list(auto xs, auto acc, auto or_p, auto k) {
+[[nodiscard]] AlVal xa_be_wasm_strip_eb_list(auto xs, auto acc, auto or_p, auto strip_eb, auto strip_mb, auto k) {
   if (al_is_null(xs)) {
-    return xa_be_wasm_strip_eb_cont(al_reverse(acc), k);
-  } else if (al_truthy(or_p) && al_truthy(xa_be_wasm_eb_test_p(al_head(xs)))) {
-    return xa_be_wasm_strip_eb_list(al_tail(xs), acc, or_p, k);
+    const auto res = al_reverse(acc);
+    const auto v = [&]() -> AlVal {
+      if (al_truthy(or_p) &&
+        al_is_pair(res) &&
+        al_is_pair(al_tail(res)) &&
+        al_is_null(al_tail(al_tail(res)))) {
+        return al_head(al_tail(res));
+      } else {
+        return res;
+      }
+    }();
+    return xa_be_wasm_strip_eb_cont(v, strip_eb, strip_mb, k);
+  } else if (al_truthy(or_p) && al_truthy(xa_be_wasm_eb_test_p(al_head(xs), strip_eb, strip_mb))) {
+    return xa_be_wasm_strip_eb_list(al_tail(xs), acc, or_p, strip_eb, strip_mb, k);
   } else {
-    return xa_be_wasm_strip_eb_step(al_head(xs), al_cons(al_list(acc, al_tail(xs), or_p), k));
+    return xa_be_wasm_strip_eb_step(
+      al_head(xs),
+      strip_eb,
+      strip_mb,
+      al_cons(al_list(acc, al_tail(xs), or_p), k)
+    );
   }
 }
 
 /// Apply one continuation frame of `xa-be-wasm-strip-eb-step`.
 // local
-[[nodiscard]] AlVal xa_be_wasm_strip_eb_cont(auto v, auto k) {
+[[nodiscard]] AlVal xa_be_wasm_strip_eb_cont(auto v, auto strip_eb, auto strip_mb, auto k) {
   if (al_is_null(k)) {
     return v;
   } else {
@@ -12330,12 +12448,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_nth(int64_t{1}, fr),
       al_cons(v, al_nth(int64_t{0}, fr)),
       al_nth(int64_t{2}, fr),
+      strip_eb,
+      strip_mb,
       al_tail(k)
     );
   }
 }
 
-/// Shared routine names stripped of ext-bytes arms when `has-ext-bytes` is nil.
+/// Shared routine names stripped of ext-bytes/mut-bytes arms when those types are absent.
 // local
 [[nodiscard]] AlVal xa_be_wasm_eb_names() {
   return sexp(
@@ -12377,16 +12497,20 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Produce stripped Wasm32 overrides for shared routines containing kind-64 / code-22 arms when `has-ext-bytes` is nil.
+/// Produce stripped Wasm32 overrides for shared routines containing kind-64/96 / code-22/23 arms when absent.
 // local
 [[nodiscard]] AlVal xa_be_wasm_eb_zero_bloat_overrides(auto caps, auto eb_fmap, auto st_base) {
-  if (al_truthy(al_get(caps, "has-ext-bytes"))) {
+  const auto strip_eb = (!(al_truthy(al_get(caps, "has-ext-bytes"))));
+  const auto strip_mb = (!(al_truthy(al_get(caps, "has-mut-bytes"))));
+  if ((!al_truthy(strip_eb)) && (!al_truthy(strip_mb))) {
     return nullptr;
   } else {
     return xa_be_wasm_eb_zb_loop(
       xa_be_wasm_eb_names(),
       eb_fmap,
       al_nth(int64_t{4}, st_base),
+      strip_eb,
+      strip_mb,
       nullptr
     );
   }
@@ -12394,7 +12518,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// Lookup and strip each named routine in `nms` from `ovrmap` (preferred) or `base-fmap`, prepending to `acc`.
 // local
-[[nodiscard]] AlVal xa_be_wasm_eb_zb_loop(auto nms, auto base_fmap, auto ovrmap, auto acc) {
+[[nodiscard]] AlVal xa_be_wasm_eb_zb_loop(auto nms, auto base_fmap, auto ovrmap, auto strip_eb, auto strip_mb, auto acc) {
   if (al_is_null(nms)) {
     return acc;
   } else {
@@ -12405,7 +12529,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_tail(nms),
       base_fmap,
       ovrmap,
-      al_if(al_is_null(f), [&]() { return acc; }, [&]() { return al_cons(xa_be_wasm_strip_eb_expr(f), acc); })
+      strip_eb,
+      strip_mb,
+      al_if(al_is_null(f), [&]() { return acc; }, [&]() { return al_cons(xa_be_wasm_strip_eb_expr(f, strip_eb, strip_mb), acc); })
     );
   }
 }

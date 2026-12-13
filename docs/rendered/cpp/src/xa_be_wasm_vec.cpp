@@ -2111,6 +2111,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       return al_put(al_put(m, "uses-heap", true), "has-i64v", true);
     } else if (sub == int64_t{64}) {
       return al_put(al_put(m, "uses-heap", true), "has-ext-bytes", true);
+    } else if (sub == int64_t{96}) {
+      return al_put(al_put(m, "uses-heap", true), "has-mut-bytes", true);
     } else if (sub == int64_t{152}) {
       return al_put(al_put(m, "uses-heap", true), "has-i64s", true);
     } else if (sub == int64_t{168}) {

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 162 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 164 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2443,7 +2443,7 @@ func xavA64CspTokHasP(x any, nm any) bool {
 func xavA64CspStEntry() []any {
 	return xavA64CspStFill(
 		0,
-		[]any{map[any]any{}, alSym("undef")},
+		[]any{map[any]any{}, alSym("undef"), map[any]any{}},
 		func(r int64) any {
 			if (r == 29) {
 				return alCons(alSym("f"), 0)
@@ -2463,7 +2463,7 @@ func xavA64CspStEntry() []any {
 func xavA64CspStUnknown() []any {
 	return xavA64CspStFill(
 		0,
-		[]any{map[any]any{}, alSym("unk")},
+		[]any{map[any]any{}, alSym("unk"), map[any]any{}},
 		func(r int64) any {
 			if (r == 29) {
 				return alCons(alSym("f"), 0)
@@ -2476,7 +2476,7 @@ func xavA64CspStUnknown() []any {
 	)
 }
 
-// 66-slot state with register `r < 64` set by `f` and the two frame slots `tail`, built from index `r`.
+// 67-slot state with register `r < 64` set by `f` and the three trailing slots `tail`, built from index `r`.
 // local
 func xavA64CspStFill(r int64, tail []any, f func(int64) any) []any {
 	return alApply(vec, append(xavA64CspStRegs(63, f, nil), tail))
@@ -2492,13 +2492,15 @@ func xavA64CspStRegs(r int64, f func(int64) any, acc []any) []any {
 	}
 }
 
-// Join of two states (slot by slot; frame words absent on one side read as its absent-word token).
+// Join of two states (slot by slot; frame words absent on one side read as its absent-word token; `kmap` intersected).
 // local
 func xavA64CspStJoin(a []any, b []any, gcs map[any]any) []any {
 	da := alAt(a, 65)
 	db := alAt(b, 65)
 	fa := alAt(a, 64)
 	fb := alAt(b, 64)
+	ka := alAt(a, 66)
+	kb := alAt(b, 66)
 	tda := alMapGetOr(fa, 1000000, alSym("unk"))
 	tdb := alMapGetOr(fb, 1000000, alSym("unk"))
 	fm := func() any {
@@ -2527,7 +2529,22 @@ func xavA64CspStJoin(a []any, b []any, gcs map[any]any) []any {
 			}, fa, fb), fa)
 		}
 	}()
-	return alNarrow[[]any](alPut(alPut(xavA64CspRegJoin(a, b, 0, a, gcs), 64, fm), 65, xavA64CspTjoin(da, db, gcs)))
+	km := func() any {
+		if alEq(ka, kb) {
+			return ka
+		} else if ((alLen(ka) == 0) || (alLen(kb) == 0)) {
+			return map[any]any{}
+		} else {
+			return alMapFold(func(m map[any]any, r int64, c1 any) map[any]any {
+				if (alHas(kb, r) && (c1 == alGet(kb, r))) {
+					return alNarrow[map[any]any](alPut(m, r, c1))
+				} else {
+					return m
+				}
+			}, map[any]any{}, ka)
+		}
+	}()
+	return alNarrow[[]any](alPut(alPut(alPut(xavA64CspRegJoin(a, b, 0, a, gcs), 64, fm), 65, xavA64CspTjoin(da, db, gcs)), 66, km))
 }
 
 // `acc` with registers [r, 64) joined from `a` and `b`.
@@ -2554,9 +2571,13 @@ func xavA64CspStEqP(a []any, b []any) bool {
 	return (alTruthy(xavA64CspRegEqP(a, b, 0)) &&
 		alEqual(alAt(a, 65), alAt(b, 65)) &&
 		(alLen(alAt(a, 64)) == alLen(alAt(b, 64))) &&
+		(alLen(alAt(a, 66)) == alLen(alAt(b, 66))) &&
 		alTruthy(alMapFold(func(ok bool, k int64, t1 any) bool {
 			return (alTruthy(ok) && alEqual(t1, alMapGetOr(alAt(b, 64), k, alSym("none"))))
-		}, true, alAt(a, 64))))
+		}, true, alAt(a, 64))) &&
+		alTruthy(alMapFold(func(ok bool, r int64, c1 any) bool {
+			return (alTruthy(ok) && alHas(alAt(b, 66), r) && (c1 == alGet(alAt(b, 66), r)))
+		}, true, alAt(a, 66))))
 }
 
 // True when the register slots [r, 64) of `a` and `b` are equal.
@@ -3068,6 +3089,36 @@ func xavA64CspStaleRegs(st []any, vt map[any]any, r int64, e int64, raw map[any]
 	}
 }
 
+// Step `csinc`/`csinv` in A-CSP using either an explicit `(k . C)` token or exact machine-computed `kmap` entry (slot 66).
+// local
+func xavA64CspStepCsop(op AlSym, st []any, ins []any, d any, j int64, cx []any) []any {
+	a := xavA64CspGtok(st, xavI2(ins), nil)
+	r2 := xavI3(ins)
+	b := xavA64CspGtok(st, r2, nil)
+	kb := func() any {
+		if (pairp(b) && alEq(alHead(b), alSym("k")) && alTruthy(fixnump(alTail(b)))) {
+			return alTail(b)
+		} else if (alTruthy(fixnump(r2)) && (r2 >= 0) && (r2 < 31) && alHas(alAt(st, 66), r2)) {
+			return alGet(alAt(st, 66), r2)
+		} else {
+			return nil
+		}
+	}()
+	if (alTruthy(fixnump(kb)) && (kb >= -140737488355328) && (kb < 140737488355327)) {
+		return xavA64CspGset(
+			st,
+			d,
+			xavA64CspCselTok(
+				a,
+				alCons(alSym("k"), func() any { if alEq(op, alSym("csinc")) { return alWrap((kb + 1)) }; return (kb ^ -1) }()),
+				alAt(cx, 6),
+			),
+		)
+	} else {
+		return xavA64CspStepMem(st, ins, j, cx)
+	}
+}
+
 // State after instruction `ins` at `j` (`cx` = `(vec defs calls vt nn names raw)`: def anchors `j -> ((name . slot)
 // ...)`, call facts `j -> (g f sp-p)`, fresh-word names of xav-a64-csp-move-names, the raw roots of each safepoint call,
 // xav-a64-csp-raw-roots), before its def anchors are applied (xav-a64-csp-step).
@@ -3207,25 +3258,7 @@ func xavA64CspStepRaw(st []any, ins []any, j int64, cx []any) []any {
 			return xavA64CspStepMem(st, ins, j, cx)
 		}
 	case alSym("csinc"), alSym("csinv"):
-		a := xavA64CspGtok(st, xavI2(ins), nil)
-		b := xavA64CspGtok(st, xavI3(ins), nil)
-		if (pairp(b) &&
-			alEq(alHead(b), alSym("k")) &&
-			alTruthy(fixnump(alTail(b))) &&
-			(alTail(b) >= -140737488355328) &&
-			(alTail(b) < 140737488355327)) {
-			return xavA64CspGset(
-				st,
-				d,
-				xavA64CspCselTok(
-					a,
-					alCons(alSym("k"), func() any { if alEq(op, alSym("csinc")) { return alWrap((alTail(b) + 1)) }; return (alTail(b) ^ -1) }()),
-					alAt(cx, 6),
-				),
-			)
-		} else {
-			return xavA64CspStepMem(st, ins, j, cx)
-		}
+		return xavA64CspStepCsop(op, st, ins, d, j, cx)
 	case alSym("orr-r-lsl"), alSym("add-r-lsl"), alSym("sub-r-lsl"), alSym("eor-r-lsl"), alSym("and-r-lsl"):
 		a := xavA64CspGtok(st, xavI2(ins), nil)
 		b := xavA64CspGtok(st, xavI3(ins), nil)
@@ -3443,6 +3476,54 @@ func xavA64CspApplyLsel(s []any, s0 []any, sl int64, tk any, src any, specs []an
 // that word takes the value's token (a pass may compute a value into a scratch register and move it to the RA's
 // register later, keeping a copy); when the source holds another AIR value, the move copies that value and the anchor
 // claim is dropped (conservative: the claimed value is then just not held there).
+// Exact machine-computed constant map `kmap` (GPR 0..30 -> 64-bit constant) after `ins` stepped `st` -> `s0`.
+// Clears every GPR written by `ins` (plus x0..x18/x30 on calls and x16/x17 on labels), then records exact `(k . c)`
+// constants computed by `xav-a64-csp-step-raw` or copied via `mov-rr`.
+// local
+func xavA64CspStepKmap(st []any, s0 []any, ins []any) map[any]any {
+	km0 := alAt(st, 66)
+	op := alHead(ins)
+	wm := func() any {
+		if alTruthy(member(op, []any{alSym("bl"), alSym("blr")})) {
+			return 1074266111
+		} else if alEq(op, alSym("lbl")) {
+			return 196608
+		} else {
+			return xavA64GprWriteMask(ins)
+		}
+	}()
+	km1 := func() any {
+		if ((alLen(km0) == 0) || (wm == 0)) {
+			return km0
+		} else {
+			return alMapFold(func(m map[any]any, r int64, c any) map[any]any {
+				if (!((wm & xavBit(r)) == 0)) {
+					return m
+				} else {
+					return alNarrow[map[any]any](alPut(m, r, c))
+				}
+			}, map[any]any{}, km0)
+		}
+	}()
+	d := xavI1(ins)
+	if (alTruthy(fixnump(d)) &&
+		(d >= 0) &&
+		(d < 31) &&
+		(!(alTruthy(member(op, []any{alSym("bl"), alSym("blr"), alSym("lbl")})))) &&
+		(!((wm & xavBit(d)) == 0))) {
+		t0 := alAt(s0, d)
+		if (pairp(t0) && alEq(alHead(t0), alSym("k")) && alTruthy(fixnump(alTail(t0)))) {
+			return alNarrow[map[any]any](alPut(km1, d, alTail(t0)))
+		} else if (alEq(op, alSym("mov-rr")) && alTruthy(fixnump(xavI2(ins))) && alHas(km0, xavI2(ins))) {
+			return alNarrow[map[any]any](alPut(km1, d, alGet(km0, xavI2(ins))))
+		} else {
+			return km1
+		}
+	} else {
+		return km1
+	}
+}
+
 // local
 func xavA64CspStep(st []any, ins []any, j int64, cx []any) []any {
 	s0 := xavA64CspStepRaw(st, ins, j, cx)
@@ -3460,7 +3541,7 @@ func xavA64CspStep(st []any, ins []any, j int64, cx []any) []any {
 			)
 		}
 	}()
-	return xavListFold(
+	s2 := xavListFold(
 		func(s []any, d any) []any {
 			sl := alHead(alTail(d))
 			src := xavA64CspCopySrc(st, ins, sl)
@@ -3493,6 +3574,12 @@ func xavA64CspStep(st []any, ins []any, j int64, cx []any) []any {
 		s1,
 		alMapGetOr(alAt(cx, 0), j, nil),
 	)
+	km := xavA64CspStepKmap(st, s0, ins)
+	if alEq(km, alAt(s2, 66)) {
+		return s2
+	} else {
+		return alNarrow[[]any](alPut(s2, 66, km))
+	}
 }
 
 // `st` with the value name `nm` dropped from every word (a def anchor of `nm` redefines it: older copies hold an older

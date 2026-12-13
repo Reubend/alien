@@ -195,7 +195,12 @@
 (def- check-bt-prof-stream ((alien str) (comp str) (dir str)) -> i64 (!io !fs-ro !fs !exec)
   (let* ((bt-p (join-path dir "bt_err.aln"))
          (_wb (write-file bt-p (cat (pad-defs 0 70 nil "") (ptw-kernels t)
-                                    "(def bt-main () -> i64 (sum-i64v (ptw-outer (i64-vec-make 4 0) 8 1) 0 0))\n(bt-main)\n")))
+                                    "(def bt-aux ((v !i64-vec) (n i64) (r i64)) -> !i64-vec\n"
+                                    "  (if (fx<= r 0) v (bt-aux (ptw-mid v 0 n r) n (fx- r 1))))\n"
+                                    "(def bt-main () -> i64\n"
+                                    "  (let ((w (bt-aux (i64-vec-make 8 0) 8 1)))\n"
+                                    "    (fx+ (sum-i64v w 0 0) (sum-i64v (ptw-outer (i64-vec-make 4 0) 8 1) 0 0))))\n"
+                                    "(bt-main)\n")))
          (bb (join-path dir "bt_o2")) (bbg (join-path dir "bt_o2g"))
          (cb (sh/exec-cmd (list alien "--compiler" comp "-O2" "--file" bt-p "--bin" bb) ""))
          (cbg (sh/exec-cmd (list alien "--compiler" comp "-O2" "-g" "--file" bt-p "--bin" bbg) ""))

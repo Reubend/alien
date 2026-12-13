@@ -1105,6 +1105,8 @@ def xa_be_wasm_caps_alloc_hdr(op_h, m):
             return map_put(map_put(m, "uses-heap", True), "has-i64v", True)
         elif al_num_eq(sub, 64):
             return map_put(map_put(m, "uses-heap", True), "has-ext-bytes", True)
+        elif al_num_eq(sub, 96):
+            return map_put(map_put(m, "uses-heap", True), "has-mut-bytes", True)
         elif al_num_eq(sub, 152):
             return map_put(map_put(m, "uses-heap", True), "has-i64s", True)
         elif al_num_eq(sub, 168):

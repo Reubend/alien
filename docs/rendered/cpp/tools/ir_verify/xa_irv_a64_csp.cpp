@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 162 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 164 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2921,7 +2921,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] std::vector<AlVal> xav_a64_csp_st_entry() {
   return xav_a64_csp_st_fill(
     int64_t{0},
-    std::vector<AlVal>{AlMap{}, al_sym("undef")},
+    std::vector<AlVal>{AlMap{}, al_sym("undef"), AlMap{}},
     [=](int64_t r) -> AlVal {
       if (r == int64_t{29}) {
         return al_cons(al_sym("f"), int64_t{0});
@@ -2941,7 +2941,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] std::vector<AlVal> xav_a64_csp_st_unknown() {
   return xav_a64_csp_st_fill(
     int64_t{0},
-    std::vector<AlVal>{AlMap{}, al_sym("unk")},
+    std::vector<AlVal>{AlMap{}, al_sym("unk"), AlMap{}},
     [=](int64_t r) -> AlVal {
       if (r == int64_t{29}) {
         return al_cons(al_sym("f"), int64_t{0});
@@ -2954,7 +2954,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-/// 66-slot state with register `r < 64` set by `f` and the two frame slots `tail`, built from index `r`.
+/// 67-slot state with register `r < 64` set by `f` and the three trailing slots `tail`, built from index `r`.
 // local
 [[nodiscard]] std::vector<AlVal> xav_a64_csp_st_fill([[maybe_unused]] int64_t r, std::vector<AlVal> tail, std::function<AlVal(int64_t)> f) {
   return al_vec_from_list(al_append(xav_a64_csp_st_regs(int64_t{63}, f, {}), tail));
@@ -2970,13 +2970,15 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Join of two states (slot by slot; frame words absent on one side read as its absent-word token).
+/// Join of two states (slot by slot; frame words absent on one side read as its absent-word token; `kmap` intersected).
 // local
 [[nodiscard]] std::vector<AlVal> xav_a64_csp_st_join(std::vector<AlVal> a, std::vector<AlVal> b, AlMap gcs) {
   const auto da = al_at(a, int64_t{65});
   const auto db = al_at(b, int64_t{65});
   const auto fa = al_at_c<64>(a);
   const auto fb = al_at_c<64>(b);
+  const auto ka = al_at(a, int64_t{66});
+  const auto kb = al_at(b, int64_t{66});
   const auto tda = al_map_get_or(fa, int64_t{1000000}, al_sym("unk"));
   const auto tdb = al_map_get_or(fb, int64_t{1000000}, al_sym("unk"));
   const auto fm = [&]() -> AlVal {
@@ -3009,7 +3011,22 @@ template <typename C> inline auto al_reverse(const C& xs) {
       }, fa, fb), fa);
     }
   }();
-  return al_put(al_put(xav_a64_csp_reg_join(a, b, int64_t{0}, a, gcs), int64_t{64}, fm), int64_t{65}, xav_a64_csp_tjoin(da, db, gcs));
+  const auto km = [&]() -> AlVal {
+    if (al_eq(ka, kb)) {
+      return ka;
+    } else if ((al_len(ka) == int64_t{0}) || (al_len(kb) == int64_t{0})) {
+      return AlMap{};
+    } else {
+      return al_map_fold([=](AlMap m, int64_t r, auto c1) -> AlMap {
+        if (al_has(kb, r) && (c1 == al_get(kb, r))) {
+          return al_put(m, r, c1);
+        } else {
+          return m;
+        }
+      }, AlMap{}, ka);
+    }
+  }();
+  return al_put(al_put(al_put(xav_a64_csp_reg_join(a, b, int64_t{0}, a, gcs), int64_t{64}, fm), int64_t{65}, xav_a64_csp_tjoin(da, db, gcs)), int64_t{66}, km);
 }
 
 /// `acc` with registers [r, 64) joined from `a` and `b`.
@@ -3036,9 +3053,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
   return (xav_a64_csp_reg_eq_p(a, b, int64_t{0}) &&
     al_equal(al_at(a, int64_t{65}), al_at(b, int64_t{65})) &&
     (al_len(al_at_c<64>(a)) == al_len(al_at_c<64>(b))) &&
+    (al_len(al_at(a, int64_t{66})) == al_len(al_at(b, int64_t{66}))) &&
     al_truthy(al_map_fold([=](bool ok, int64_t k, auto t1) -> bool {
       return (ok && al_equal(t1, al_map_get_or(al_at_c<64>(b), k, al_sym("none"))));
-    }, true, al_at_c<64>(a))));
+    }, true, al_at_c<64>(a))) &&
+    al_truthy(al_map_fold([=](bool ok, int64_t r, auto c1) -> bool {
+      return (ok && al_has(al_at(b, int64_t{66}), r) && (c1 == al_get(al_at(b, int64_t{66}), r)));
+    }, true, al_at(a, int64_t{66}))));
 }
 
 /// True when the register slots [r, 64) of `a` and `b` are equal.
@@ -3586,6 +3607,41 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// Step `csinc`/`csinv` in A-CSP using either an explicit `(k . C)` token or exact machine-computed `kmap` entry (slot 66).
+// local
+[[nodiscard]] std::vector<AlVal> xav_a64_csp_step_csop(AlSym op, std::vector<AlVal> st, std::vector<AlVal> ins, AlVal d, int64_t j, std::vector<AlVal> cx) {
+  const auto a = xav_a64_csp_gtok(st, xav_i2(ins), false);
+  const auto r2 = xav_i3(ins);
+  const auto b = xav_a64_csp_gtok(st, r2, false);
+  const auto kb = [&]() -> AlVal {
+    if (al_is_pair(b) && al_eq(al_head(b), al_sym("k")) && al_truthy(fixnump(al_tail(b)))) {
+      return al_tail(b);
+    } else if (al_truthy(fixnump(r2)) &&
+      (r2 >= int64_t{0}) &&
+      (r2 < int64_t{31}) &&
+      al_has(al_at(st, int64_t{66}), r2)) {
+      return al_get(al_at(st, int64_t{66}), r2);
+    } else {
+      return nullptr;
+    }
+  }();
+  if (al_truthy(fixnump(kb)) &&
+    (kb >= int64_t{-140737488355328LL}) &&
+    (kb < int64_t{140737488355327LL})) {
+    return xav_a64_csp_gset(
+      st,
+      d,
+      xav_a64_csp_csel_tok(
+        a,
+        al_cons(al_sym("k"), al_if(al_eq(op, al_sym("csinc")), [&]() { return al_fx_add(kb, int64_t{1}); }, [&]() { return (kb ^ int64_t{-1}); })),
+        al_at_c<6>(cx)
+      )
+    );
+  } else {
+    return xav_a64_csp_step_mem(st, ins, j, cx);
+  }
+}
+
 /// State after instruction `ins` at `j` (`cx` = `(vec defs calls vt nn names raw)`: def anchors `j -> ((name . slot)
 /// ...)`, call facts `j -> (g f sp-p)`, fresh-word names of xav-a64-csp-move-names, the raw roots of each safepoint call,
 /// xav-a64-csp-raw-roots), before its def anchors are applied (xav-a64-csp-step).
@@ -3739,25 +3795,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return xav_a64_csp_step_mem(st, ins, j, cx);
     }
   } else if (al_equal(xar_case_k, al_sym("csinc")) || al_equal(xar_case_k, al_sym("csinv"))) {
-    const auto a = xav_a64_csp_gtok(st, xav_i2(ins), false);
-    const auto b = xav_a64_csp_gtok(st, xav_i3(ins), false);
-    if (al_is_pair(b) &&
-      al_eq(al_head(b), al_sym("k")) &&
-      al_truthy(fixnump(al_tail(b))) &&
-      (al_tail(b) >= int64_t{-140737488355328LL}) &&
-      (al_tail(b) < int64_t{140737488355327LL})) {
-      return xav_a64_csp_gset(
-        st,
-        d,
-        xav_a64_csp_csel_tok(
-          a,
-          al_cons(al_sym("k"), al_if(al_eq(op, al_sym("csinc")), [&]() { return al_fx_add(al_tail(b), int64_t{1}); }, [&]() { return (al_tail(b) ^ int64_t{-1}); })),
-          al_at_c<6>(cx)
-        )
-      );
-    } else {
-      return xav_a64_csp_step_mem(st, ins, j, cx);
-    }
+    return xav_a64_csp_step_csop(op, st, ins, d, j, cx);
   } else if (al_equal(xar_case_k, al_sym("orr-r-lsl")) || al_equal(xar_case_k, al_sym("add-r-lsl")) || al_equal(xar_case_k, al_sym("sub-r-lsl")) || al_equal(xar_case_k, al_sym("eor-r-lsl")) || al_equal(xar_case_k, al_sym("and-r-lsl"))) {
     const auto a = xav_a64_csp_gtok(st, xav_i2(ins), false);
     const auto b = xav_a64_csp_gtok(st, xav_i3(ins), false);
@@ -3978,6 +4016,54 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// that word takes the value's token (a pass may compute a value into a scratch register and move it to the RA's
 /// register later, keeping a copy); when the source holds another AIR value, the move copies that value and the anchor
 /// claim is dropped (conservative: the claimed value is then just not held there).
+/// Exact machine-computed constant map `kmap` (GPR 0..30 -> 64-bit constant) after `ins` stepped `st` -> `s0`.
+/// Clears every GPR written by `ins` (plus x0..x18/x30 on calls and x16/x17 on labels), then records exact `(k . c)`
+/// constants computed by `xav-a64-csp-step-raw` or copied via `mov-rr`.
+// local
+[[nodiscard]] AlMap xav_a64_csp_step_kmap(std::vector<AlVal> st, std::vector<AlVal> s0, std::vector<AlVal> ins) {
+  const auto km0 = al_at(st, int64_t{66});
+  const auto op = al_head(ins);
+  const auto wm = [&]() -> AlVal {
+    if (al_truthy(al_member(op, sexp(al_sym("bl"), al_sym("blr"))))) {
+      return int64_t{1074266111};
+    } else if (al_eq(op, al_sym("lbl"))) {
+      return int64_t{196608};
+    } else {
+      return xav_a64_gpr_write_mask(ins);
+    }
+  }();
+  const auto km1 = [&]() -> AlVal {
+    if ((al_len(km0) == int64_t{0}) || (wm == int64_t{0})) {
+      return km0;
+    } else {
+      return al_map_fold([=](AlMap m, int64_t r, auto c) -> AlMap {
+        if (!((wm & xav_bit(r)) == int64_t{0})) {
+          return m;
+        } else {
+          return al_put(m, r, c);
+        }
+      }, AlMap{}, km0);
+    }
+  }();
+  const auto d = xav_i1(ins);
+  if (al_truthy(fixnump(d)) &&
+    (d >= int64_t{0}) &&
+    (d < int64_t{31}) &&
+    (!(al_truthy(al_member(op, sexp(al_sym("bl"), al_sym("blr"), al_sym("lbl")))))) &&
+    (!((wm & xav_bit(d)) == int64_t{0}))) {
+    const auto t0 = al_at(s0, d);
+    if (al_is_pair(t0) && al_eq(al_head(t0), al_sym("k")) && al_truthy(fixnump(al_tail(t0)))) {
+      return al_put(km1, d, al_tail(t0));
+    } else if (al_eq(op, al_sym("mov-rr")) && al_truthy(fixnump(xav_i2(ins))) && al_has(km0, xav_i2(ins))) {
+      return al_put(km1, d, al_get(km0, xav_i2(ins)));
+    } else {
+      return km1;
+    }
+  } else {
+    return km1;
+  }
+}
+
 // local
 [[nodiscard]] std::vector<AlVal> xav_a64_csp_step(std::vector<AlVal> st, std::vector<AlVal> ins, int64_t j, std::vector<AlVal> cx) {
   const auto s0 = xav_a64_csp_step_raw(st, ins, j, cx);
@@ -3999,7 +4085,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       );
     }
   }();
-  return xav_list_fold(
+  const auto s2 = xav_list_fold(
     [=](std::vector<AlVal> s, auto d) -> std::vector<AlVal> {
       const auto sl = al_head(al_tail(d));
       const auto src = xav_a64_csp_copy_src(st, ins, sl);
@@ -4042,6 +4128,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
     s1,
     al_map_get_or(al_at_c<0>(cx), j, nullptr)
   );
+  const auto km = xav_a64_csp_step_kmap(st, s0, ins);
+  if (al_eq(km, al_at(s2, int64_t{66}))) {
+    return s2;
+  } else {
+    return al_put(s2, int64_t{66}, km);
+  }
 }
 
 /// `st` with the value name `nm` dropped from every word (a def anchor of `nm` redefines it: older copies hold an older

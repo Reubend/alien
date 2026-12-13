@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 162 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 164 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xav_a64_csp_noreturn_p/1, xav_a64_csp_pro_p/4, xav_a64_csp_pro_end/5, xav_a64_csp_frame/1, xav_a64_csp_prep/3, xav_a64_csp_prep_form/4, xav_a64_csp_strict_tbls/1, xav_a64_csp_raw_lmod/1, xav_a64_csp_legacy_tbls/1, xav_a64_csp_legacy_p/1, xav_a64_csp_air_fn/1, xav_a64_csp_live_across/4, xav_a64_csp_air_sp/2, xav_a64_csp_eligible_p/4, xav_a64_gc_rt_fix_ret_p/1, xav_a64_gc_mv_call_fix/4, xav_a64_sa_str_len_ld_p/7, xav_a64_sa_str_pay_ld_p/6, xav_a64_sa_bc_str_read_p/5, xav_a64_gc_bm0_fix_p/2, xav_a64_gc_fxv_addr_p/3, xav_a64_gc_fxv_flag_om/3, xav_a64_gc_fxv_bcond/3, xav_a64_nzcv_cc_eval/2]).
 
@@ -2341,7 +2341,7 @@ xav_a64_csp_tok_has_p(X, Nm) ->
 xav_a64_csp_st_entry() ->
     xav_a64_csp_st_fill(
         0,
-        [#{}, undef],
+        [#{}, undef, #{}],
         fun(R) -> case (R =:= 29) of
                 true -> al_cons(f, 0);
                 false -> case (R =:= 28) of
@@ -2360,7 +2360,7 @@ xav_a64_csp_st_entry() ->
 xav_a64_csp_st_unknown() ->
     xav_a64_csp_st_fill(
         0,
-        [#{}, unk],
+        [#{}, unk, #{}],
         fun(R) -> case (R =:= 29) of
                 true -> al_cons(f, 0);
                 false -> case (R =:= 28) of
@@ -2370,7 +2370,7 @@ xav_a64_csp_st_unknown() ->
             end end
     ).
 
-%% 66-slot state with register `r < 64` set by `f` and the two frame slots `tail`, built from index `r`.
+%% 67-slot state with register `r < 64` set by `f` and the three trailing slots `tail`, built from index `r`.
 % local
 % -spec xav_a64_csp_st_fill(integer(), list(), fun((integer()) -> any())) -> list().
 xav_a64_csp_st_fill(R, Tail, F) ->
@@ -2385,7 +2385,7 @@ xav_a64_csp_st_regs(R, F, Acc) ->
         false -> xav_a64_csp_st_regs(al_wrap((R - 1)), F, al_cons(F(R), Acc))
     end.
 
-%% Join of two states (slot by slot; frame words absent on one side read as its absent-word token).
+%% Join of two states (slot by slot; frame words absent on one side read as its absent-word token; `kmap` intersected).
 % local
 % -spec xav_a64_csp_st_join(list(), list(), map()) -> list().
 xav_a64_csp_st_join(A, B, Gcs) ->
@@ -2393,6 +2393,8 @@ xav_a64_csp_st_join(A, B, Gcs) ->
     Db = al_at(B, 65),
     Fa = al_at(A, 64),
     Fb = al_at(B, 64),
+    Ka = al_at(A, 66),
+    Kb = al_at(B, 66),
     Tda = al_map_get_or(Fa, 1000000, unk),
     Tdb = al_map_get_or(Fb, 1000000, unk),
     Fm = case ((Fa =:= Fb) andalso (Da =:= Db)) of
@@ -2422,7 +2424,17 @@ end),
         false -> al_put(M_1, K_1, J1_1)
     end end, Fa, Fb), Fa)
     end,
-    al_put(al_put(xav_a64_csp_reg_join(A, B, 0, A, Gcs), 64, Fm), 65, xav_a64_csp_tjoin(Da, Db, Gcs)).
+    Km = case (Ka =:= Kb) of
+        true -> Ka;
+        false -> case ((al_len(Ka) =:= 0) orelse (al_len(Kb) =:= 0)) of
+            true -> #{};
+            false -> al_map_fold(fun(M_2, R, C1) -> case (maps:is_key(R, Kb) andalso (C1 =:= maps:get(R, Kb, nil))) of
+        true -> al_put(M_2, R, C1);
+        false -> M_2
+    end end, #{}, Ka)
+        end
+    end,
+    al_put(al_put(al_put(xav_a64_csp_reg_join(A, B, 0, A, Gcs), 64, Fm), 65, xav_a64_csp_tjoin(Da, Db, Gcs)), 66, Km).
 
 %% `acc` with registers [r, 64) joined from `a` and `b`.
 % local
@@ -2452,7 +2464,19 @@ xav_a64_csp_st_eq_p(A, B) ->
                 true ->
                     case (al_len(al_at(A, 64)) =:= al_len(al_at(B, 64))) of
                         true ->
-                            al_map_fold(fun(Ok, K, T1) -> case al_truthy(Ok) of true -> (T1 =:= al_map_get_or(al_at(B, 64), K, none)); false -> nil end end, true, al_at(A, 64));
+                            case (al_len(al_at(A, 66)) =:= al_len(al_at(B, 66))) of
+                                true ->
+                                    case al_truthy(al_map_fold(fun(Ok, K, T1) -> case al_truthy(Ok) of true -> (T1 =:= al_map_get_or(al_at(B, 64), K, none)); false -> nil end end, true, al_at(A, 64))) of
+                                        true ->
+                                            al_map_fold(fun(Ok_1, R, C1) -> case al_truthy(Ok_1) of
+        true ->
+            (maps:is_key(R, al_at(B, 66)) andalso (C1 =:= maps:get(R, al_at(B, 66), nil)));
+        false -> nil
+    end end, true, al_at(A, 66));
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
                         false -> nil
                     end;
                 false -> nil
@@ -2982,6 +3006,40 @@ xav_a64_csp_stale_regs(St, Vt, R, E, Raw) ->
         end
     end.
 
+%% Step `csinc`/`csinv` in A-CSP using either an explicit `(k . C)` token or exact machine-computed `kmap` entry (slot 66).
+% local
+% -spec xav_a64_csp_step_csop(atom(), list(), list(), any(), integer(), list()) -> list().
+xav_a64_csp_step_csop(Op, St, Ins, D, J, Cx) ->
+    A = xav_a64_csp_gtok(St, xav_i2(Ins), nil),
+    R2 = xav_i3(Ins),
+    B = xav_a64_csp_gtok(St, R2, nil),
+    Kb = case ((is_list(B) andalso B =/= []) andalso (al_car(B) =:= k) andalso al_truthy(fixnump(al_cdr(B)))) of
+        true -> al_cdr(B);
+        false -> case (al_truthy(fixnump(R2)) andalso
+            (R2 >= 0) andalso
+            (R2 < 31) andalso
+            maps:is_key(R2, al_at(St, 66))) of
+            true -> maps:get(R2, al_at(St, 66), nil);
+            false -> nil
+        end
+    end,
+    case (al_truthy(fixnump(Kb)) andalso (Kb >= -140737488355328) andalso (Kb < 140737488355327)) of
+        true ->
+            xav_a64_csp_gset(
+                St,
+                D,
+                xav_a64_csp_csel_tok(
+                    A,
+                    al_cons(k, case (Op =:= csinc) of
+                        true -> al_wrap((Kb + 1));
+                        false -> (Kb bxor -1)
+                    end),
+                    al_at(Cx, 6)
+                )
+            );
+        false -> xav_a64_csp_step_mem(St, Ins, J, Cx)
+    end.
+
 %% State after instruction `ins` at `j` (`cx` = `(vec defs calls vt nn names raw)`: def anchors `j -> ((name . slot)
 %% ...)`, call facts `j -> (g f sp-p)`, fresh-word names of xav-a64-csp-move-names, the raw roots of each safepoint call,
 %% xav-a64-csp-raw-roots), before its def anchors are applied (xav-a64-csp-step).
@@ -3112,57 +3170,36 @@ xav_a64_csp_step_raw(St, Ins, J, Cx) ->
             true -> xav_a64_csp_gset(St, D, xav_a64_csp_csel_tok(A_2, tag0, al_at(Cx, 6)));
             false -> xav_a64_csp_step_mem(St, Ins, J, Cx)
         end;
-        AlCase_3 when AlCase_3 =:= csinc; AlCase_3 =:= csinv -> A_3 = xav_a64_csp_gtok(St, xav_i2(Ins), nil),
+        AlCase_3 when AlCase_3 =:= csinc; AlCase_3 =:= csinv -> xav_a64_csp_step_csop(Op, St, Ins, D, J, Cx);
+        AlCase_4 when AlCase_4 =:= 'orr-r-lsl'; AlCase_4 =:= 'add-r-lsl'; AlCase_4 =:= 'sub-r-lsl'; AlCase_4 =:= 'eor-r-lsl'; AlCase_4 =:= 'and-r-lsl' -> A_3 = xav_a64_csp_gtok(St, xav_i2(Ins), nil),
         B_3 = xav_a64_csp_gtok(St, xav_i3(Ins), nil),
-        case ((is_list(B_3) andalso B_3 =/= []) andalso
-            (al_car(B_3) =:= k) andalso
-            al_truthy(fixnump(al_cdr(B_3))) andalso
-            (al_cdr(B_3) >= -140737488355328) andalso
-            (al_cdr(B_3) < 140737488355327)) of
-            true ->
-                xav_a64_csp_gset(
-                    St,
-                    D,
-                    xav_a64_csp_csel_tok(
-                        A_3,
-                        al_cons(k, case (Op =:= csinc) of
-                            true -> al_wrap((al_cdr(B_3) + 1));
-                            false -> (al_cdr(B_3) bxor -1)
-                        end),
-                        al_at(Cx, 6)
-                    )
-                );
-            false -> xav_a64_csp_step_mem(St, Ins, J, Cx)
-        end;
-        AlCase_4 when AlCase_4 =:= 'orr-r-lsl'; AlCase_4 =:= 'add-r-lsl'; AlCase_4 =:= 'sub-r-lsl'; AlCase_4 =:= 'eor-r-lsl'; AlCase_4 =:= 'and-r-lsl' -> A_4 = xav_a64_csp_gtok(St, xav_i2(Ins), nil),
-        B_4 = xav_a64_csp_gtok(St, xav_i3(Ins), nil),
         Sh = xav_i4(Ins),
-        case ((not al_truthy(xav_a64_csp_frame_tok_p(A_4))) andalso
-            (not al_truthy(xav_a64_csp_frame_tok_p(B_4))) andalso
-            (not al_truthy(xav_a64_csp_tc_tok_p(A_4))) andalso
-            (not al_truthy(xav_a64_csp_tc_tok_p(B_4))) andalso
-            (not al_truthy(xav_a64_csp_ptr_src_p(A_4, al_at(Cx, 2), al_at(Cx, 6)))) andalso
-            (not al_truthy(xav_a64_csp_ptr_src_p(B_4, al_at(Cx, 2), al_at(Cx, 6)))) andalso
+        case ((not al_truthy(xav_a64_csp_frame_tok_p(A_3))) andalso
+            (not al_truthy(xav_a64_csp_frame_tok_p(B_3))) andalso
+            (not al_truthy(xav_a64_csp_tc_tok_p(A_3))) andalso
+            (not al_truthy(xav_a64_csp_tc_tok_p(B_3))) andalso
+            (not al_truthy(xav_a64_csp_ptr_src_p(A_3, al_at(Cx, 2), al_at(Cx, 6)))) andalso
+            (not al_truthy(xav_a64_csp_ptr_src_p(B_3, al_at(Cx, 2), al_at(Cx, 6)))) andalso
             al_truthy(fixnump(Sh)) andalso
             (Sh >= 0) andalso
             (Sh < 64)) of
             true ->
                 case (((Op =:= 'add-r-lsl') orelse (Op =:= 'sub-r-lsl')) andalso
-                    (is_list(A_4) andalso A_4 =/= []) andalso
-                    (al_car(A_4) =:= k) andalso
-                    (is_list(B_4) andalso B_4 =/= []) andalso
-                    (al_car(B_4) =:= k) andalso
+                    (is_list(A_3) andalso A_3 =/= []) andalso
+                    (al_car(A_3) =:= k) andalso
+                    (is_list(B_3) andalso B_3 =/= []) andalso
+                    (al_car(B_3) =:= k) andalso
                     (Sh < 60)) of
                     true -> xav_a64_csp_gset(
                         St,
                         D,
                         al_cons(k, case (Op =:= 'add-r-lsl') of
-                            true -> al_wrap((al_cdr(A_4) + al_wrap((al_cdr(B_4) bsl (Sh band 63)))));
-                            false -> al_wrap((al_cdr(A_4) - al_wrap((al_cdr(B_4) bsl (Sh band 63)))))
+                            true -> al_wrap((al_cdr(A_3) + al_wrap((al_cdr(B_3) bsl (Sh band 63)))));
+                            false -> al_wrap((al_cdr(A_3) - al_wrap((al_cdr(B_3) bsl (Sh band 63)))))
                         end)
                     );
-                    false -> case (((Sh >= 3) orelse al_truthy(xav_a64_csp_tag0_p(B_4, al_at(Cx, 6)))) andalso
-                        ((Op =:= 'and-r-lsl') orelse al_truthy(xav_a64_csp_tag0_p(A_4, al_at(Cx, 6))))) of
+                    false -> case (((Sh >= 3) orelse al_truthy(xav_a64_csp_tag0_p(B_3, al_at(Cx, 6)))) andalso
+                        ((Op =:= 'and-r-lsl') orelse al_truthy(xav_a64_csp_tag0_p(A_3, al_at(Cx, 6))))) of
                         true -> xav_a64_csp_gset(St, D, tag0);
                         false -> xav_a64_csp_step_mem(St, Ins, J, Cx)
                     end
@@ -3340,6 +3377,51 @@ xav_a64_csp_apply_lsel(S, S0, Sl, Tk, Src, Specs, Gcs, Nm, KillP) ->
 %% that word takes the value's token (a pass may compute a value into a scratch register and move it to the RA's
 %% register later, keeping a copy); when the source holds another AIR value, the move copies that value and the anchor
 %% claim is dropped (conservative: the claimed value is then just not held there).
+%% Exact machine-computed constant map `kmap` (GPR 0..30 -> 64-bit constant) after `ins` stepped `st` -> `s0`.
+%% Clears every GPR written by `ins` (plus x0..x18/x30 on calls and x16/x17 on labels), then records exact `(k . c)`
+%% constants computed by `xav-a64-csp-step-raw` or copied via `mov-rr`.
+% local
+% -spec xav_a64_csp_step_kmap(list(), list(), list()) -> map().
+xav_a64_csp_step_kmap(St, S0, Ins) ->
+    Km0 = al_at(St, 66),
+    Op = al_car(Ins),
+    Wm = case al_truthy(member(Op, [bl, blr])) of
+        true -> 1074266111;
+        false -> case (Op =:= lbl) of
+            true -> 196608;
+            false -> xav_a64_gpr_write_mask(Ins)
+        end
+    end,
+    Km1 = case ((al_len(Km0) =:= 0) orelse (Wm =:= 0)) of
+        true -> Km0;
+        false ->
+            al_map_fold(fun(M, R, C) -> case (not ((Wm band xav_bit(R)) =:= 0)) of
+        true -> M;
+        false -> al_put(M, R, C)
+    end end, #{}, Km0)
+    end,
+    D = xav_i1(Ins),
+    case (al_truthy(fixnump(D)) andalso
+        (D >= 0) andalso
+        (D < 31) andalso
+        (not al_truthy(member(Op, [bl, blr, lbl]))) andalso
+        (not ((Wm band xav_bit(D)) =:= 0))) of
+        true ->
+            T0 = al_at(S0, D),
+            case ((is_list(T0) andalso T0 =/= []) andalso
+                (al_car(T0) =:= k) andalso
+                al_truthy(fixnump(al_cdr(T0)))) of
+                true -> al_put(Km1, D, al_cdr(T0));
+                false -> case ((Op =:= 'mov-rr') andalso
+                    al_truthy(fixnump(xav_i2(Ins))) andalso
+                    maps:is_key(xav_i2(Ins), Km0)) of
+                    true -> al_put(Km1, D, maps:get(xav_i2(Ins), Km0, nil));
+                    false -> Km1
+                end
+            end;
+        false -> Km1
+    end.
+
 % local
 % -spec xav_a64_csp_step(list(), list(), integer(), list()) -> list().
 xav_a64_csp_step(St, Ins, J, Cx) ->
@@ -3354,7 +3436,7 @@ xav_a64_csp_step(St, Ins, J, Cx) ->
                 Nm
             )
     end,
-    xav_list_fold(
+    S2 = xav_list_fold(
         fun(S_1, D) -> Sl = al_car(al_cdr(D)),
             Src = xav_a64_csp_copy_src(St, Ins, Sl),
             Tk = case (al_truthy(xav_a64_csp_tag0_p(al_at(S0, Sl), al_at(Cx, 6))) andalso
@@ -3397,7 +3479,12 @@ xav_a64_csp_step(St, Ins, J, Cx) ->
             end end,
         S1,
         al_map_get_or(al_at(Cx, 0), J, nil)
-    ).
+    ),
+    Km = xav_a64_csp_step_kmap(St, S0, Ins),
+    case (Km =:= al_at(S2, 66)) of
+        true -> S2;
+        false -> al_put(S2, 66, Km)
+    end.
 
 %% `st` with the value name `nm` dropped from every word (a def anchor of `nm` redefines it: older copies hold an older
 %% instance's bits, preserving `fxk`/`gcok` GC-safety when the last name of a GC-safe token is dropped).

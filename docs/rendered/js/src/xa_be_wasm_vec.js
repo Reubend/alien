@@ -1214,6 +1214,8 @@ function xaBeWasmCapsAllocHdr(opH, m) {
       return mapPut(mapPut(m, "uses-heap", true), "has-i64v", true);
     } else if ((sub === 64n)) {
       return mapPut(mapPut(m, "uses-heap", true), "has-ext-bytes", true);
+    } else if ((sub === 96n)) {
+      return mapPut(mapPut(m, "uses-heap", true), "has-mut-bytes", true);
     } else if ((sub === 152n)) {
       return mapPut(mapPut(m, "uses-heap", true), "has-i64s", true);
     } else if ((sub === 168n)) {

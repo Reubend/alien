@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 124 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 126 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -8346,7 +8346,19 @@ fn xa_be_wasm_refine_caps_raw(caps0: Val, visited: Val, body_m: Val, td: Val, bc
     let c7 = xa_be_wasm_cap_or_rt(c6, "has-slice", vec!["rt_b_slice", "rt_w1d_slice_alloc_slow"], visited);
     let c7b = xa_be_wasm_cap_or_rt(c7, "has-pid", vec!["rt_b_spawn", "rt_b_self", "rt_b_make_pid"], visited);
     let c7c = xa_be_wasm_cap_or_rt(c7b, "has-ext-bytes", vec!["rt_ext_bytes_from_str", "rt_ext_bytes_slice", "rt_ffi_ext_bytes_wrap"], visited);
-    let c8 = xa_be_wasm_cap_or_rt(c7c, "uses-syms", vec![
+    let c7d = xa_be_wasm_cap_or_rt(c7c, "has-mut-bytes", vec![
+        "rt_mut_bytes_wrap",
+        "rt_mut_bytes_len",
+        "rt_mut_bytes_u8_at",
+        "rt_mut_bytes_u16_at",
+        "rt_mut_bytes_u32_at",
+        "rt_mut_bytes_u8_set",
+        "rt_mut_bytes_u16_set",
+        "rt_mut_bytes_u32_set",
+        "rt_mut_bytes_copy_from",
+        "rt_mut_bytes_resolve"
+    ], visited);
+    let c8 = xa_be_wasm_cap_or_rt(c7d, "uses-syms", vec![
         "rt_intern_buf",
         "rt_intern_buf_ptr",
         "rt_b_string_to_symbol",
@@ -8756,82 +8768,137 @@ fn xa_be_wasm_rt_iter_roots(roots: Val, caps: Val, vis: Val) -> Val {
     }
 }
 
-/// True when S-expr `x` is a kind-64 / code-22 test `(== sub 64)`, `(== kind 64)`, or `(== code 22)`.
+/// True when S-expr `x` is a strippable ext-bytes (`sub`/`kind` 64, `code` 22) or mut-bytes (`sub`/`kind` 96, `code` 23)
+/// atomic equality test under `(strip-eb strip-mb)`.
 // local
-fn xa_be_wasm_eb_test_p(x: Val) -> Val {
-    (
-        pairp(x) &&
-        (
-            al_eq(head(x), sym("==")) &&
-            (
-                pairp(tail(x)) &&
-                (
-                    pairp(tail(tail(x))) &&
-                    (
-                        tail(tail(tail(x))).is_none() &&
-                        (
-                            ((al_eq(nth(1, x), sym("sub")) || al_eq(nth(1, x), sym("kind"))) && (nth(2, x) == 64)) ||
-                            (al_eq(nth(1, x), sym("code")) && (nth(2, x) == 22))
+fn xa_be_wasm_eb_atom_test_p(x: Val, strip_eb: Val, strip_mb: Val) -> Val {
+    if pairp(x) {
+        if al_eq(head(x), sym("==")) {
+            if pairp(tail(x)) {
+                if pairp(tail(tail(x))) {
+                    if tail(tail(tail(x))).is_none() {
+                        al_or(
+                            if al_truthy(&(strip_eb)) {
+                                (
+                                    ((al_eq(nth(1, x), sym("sub")) || al_eq(nth(1, x), sym("kind"))) && (nth(2, x) == 64)) ||
+                                    (al_eq(nth(1, x), sym("code")) && (nth(2, x) == 22))
+                                )
+                            } else {
+                                None
+                            },
+                            || if al_truthy(&(strip_mb)) {
+                                (
+                                    ((al_eq(nth(1, x), sym("sub")) || al_eq(nth(1, x), sym("kind"))) && (nth(2, x) == 96)) ||
+                                    (al_eq(nth(1, x), sym("code")) && (nth(2, x) == 23))
+                                )
+                            } else {
+                                None
+                            }
                         )
-                    )
-                )
-            )
-        )
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// True when every element of `xs` satisfies `xa-be-wasm-eb-atom-test-p`.
+// local
+fn xa_be_wasm_eb_all_atoms_p(xs: Val, strip_eb: Val, strip_mb: Val) -> Val {
+    if xs.is_none() {
+        true
+    } else if (!(al_truthy(&(xa_be_wasm_eb_atom_test_p(head(xs), strip_eb, strip_mb))))) {
+        None
+    } else {
+        xa_be_wasm_eb_all_atoms_p(tail(xs), strip_eb, strip_mb)
+    }
+}
+
+/// True when S-expr `x` is a strippable test (single equality or `(or ...)` whose arms are all strippable).
+// local
+fn xa_be_wasm_eb_test_p(x: Val, strip_eb: Val, strip_mb: Val) -> Val {
+    al_or(
+        xa_be_wasm_eb_atom_test_p(x, strip_eb, strip_mb),
+        || if pairp(x) {
+            if al_eq(head(x), sym("or")) {
+                (if pairp(tail(x)) { xa_be_wasm_eb_all_atoms_p(tail(x), strip_eb, strip_mb) } else { None })
+            } else {
+                None
+            }
+        } else {
+            None
+        }
     )
 }
 
-/// Strip kind-64 / code-22 arms and revert GC bitmasks in one Alien-S expression when `has-ext-bytes` is false.
+/// Strip unreachable ext-bytes/mut-bytes arms and revert ext-bytes GC bitmasks in one Alien-S expression.
 /// Uses explicit continuation stack so Stage-0 compliance holds (zero non-tail direct self-recursion).
 // local
-fn xa_be_wasm_strip_eb_expr(expr: Val) -> Val {
-    xa_be_wasm_strip_eb_step(expr, None)
+fn xa_be_wasm_strip_eb_expr(expr: Val, strip_eb: Val, strip_mb: Val) -> Val {
+    xa_be_wasm_strip_eb_step(expr, strip_eb, strip_mb, None)
 }
 
 /// Continuation trampoline for `xa-be-wasm-strip-eb-expr`.
 // local
-fn xa_be_wasm_strip_eb_step(x: Val, k: Val) -> Val {
-    if (x == 38306088) {
-        xa_be_wasm_strip_eb_cont(38305832, k)
-    } else if (x == 577282360) {
-        xa_be_wasm_strip_eb_cont(577282104, k)
-    } else if (x == 577282362) {
-        xa_be_wasm_strip_eb_cont(577282106, k)
+fn xa_be_wasm_strip_eb_step(x: Val, strip_eb: Val, strip_mb: Val, k: Val) -> Val {
+    if (al_truthy(&(strip_eb)) && (x == 38306088)) {
+        xa_be_wasm_strip_eb_cont(38305832, strip_eb, strip_mb, k)
+    } else if (al_truthy(&(strip_eb)) && (x == 577282360)) {
+        xa_be_wasm_strip_eb_cont(577282104, strip_eb, strip_mb, k)
+    } else if (al_truthy(&(strip_eb)) && (x == 577282362)) {
+        xa_be_wasm_strip_eb_cont(577282106, strip_eb, strip_mb, k)
     } else if (!pairp(x)) {
-        xa_be_wasm_strip_eb_cont(x, k)
+        xa_be_wasm_strip_eb_cont(x, strip_eb, strip_mb, k)
     } else if (al_eq(head(x), sym("if")) &&
         pairp(tail(x)) &&
-        al_truthy(&(xa_be_wasm_eb_test_p(nth(1, x)))) &&
+        al_truthy(&(xa_be_wasm_eb_test_p(nth(1, x), strip_eb, strip_mb))) &&
         tail(tail(tail(x))).is_none()) {
-        xa_be_wasm_strip_eb_cont(vec![sym("progn")], k)
+        xa_be_wasm_strip_eb_cont(vec![sym("progn")], strip_eb, strip_mb, k)
     } else {
-        xa_be_wasm_strip_eb_list(x, None, al_eq(head(x), sym("or")), k)
+        xa_be_wasm_strip_eb_list(x, None, al_eq(head(x), sym("or")), strip_eb, strip_mb, k)
     }
 }
 
-/// Strip elements of list `xs`, dropping `(== sub 64)` from `(or ...)` forms.
+/// Strip elements of list `xs`, dropping strippable tests from `(or ...)` forms and unwrapping 1-arm `(or a)`.
 // local
-fn xa_be_wasm_strip_eb_list(xs: Val, acc: Val, or_p: Val, k: Val) -> Val {
+fn xa_be_wasm_strip_eb_list(xs: Val, acc: Val, or_p: Val, strip_eb: Val, strip_mb: Val, k: Val) -> Val {
     if xs.is_none() {
-        xa_be_wasm_strip_eb_cont(reverse(acc), k)
-    } else if (al_truthy(&(or_p)) && al_truthy(&(xa_be_wasm_eb_test_p(head(xs))))) {
-        xa_be_wasm_strip_eb_list(tail(xs), acc, or_p, k)
+        let res = reverse(acc);
+        let v = if (al_truthy(&(or_p)) && pairp(res) && pairp(tail(res)) && tail(tail(res)).is_none()) {
+            head(tail(res))
+        } else {
+            res
+        };
+        xa_be_wasm_strip_eb_cont(v, strip_eb, strip_mb, k)
+    } else if (al_truthy(&(or_p)) && al_truthy(&(xa_be_wasm_eb_test_p(head(xs), strip_eb, strip_mb)))) {
+        xa_be_wasm_strip_eb_list(tail(xs), acc, or_p, strip_eb, strip_mb, k)
     } else {
-        xa_be_wasm_strip_eb_step(head(xs), cons(vec![acc, tail(xs), or_p], k))
+        xa_be_wasm_strip_eb_step(head(xs), strip_eb, strip_mb, cons(vec![acc, tail(xs), or_p], k))
     }
 }
 
 /// Apply one continuation frame of `xa-be-wasm-strip-eb-step`.
 // local
-fn xa_be_wasm_strip_eb_cont(v: Val, k: Val) -> Val {
+fn xa_be_wasm_strip_eb_cont(v: Val, strip_eb: Val, strip_mb: Val, k: Val) -> Val {
     if k.is_none() {
         v
     } else {
         let fr = head(k);
-        xa_be_wasm_strip_eb_list(nth(1, fr), cons(v, nth(0, fr)), nth(2, fr), tail(k))
+        xa_be_wasm_strip_eb_list(nth(1, fr), cons(v, nth(0, fr)), nth(2, fr), strip_eb, strip_mb, tail(k))
     }
 }
 
-/// Shared routine names stripped of ext-bytes arms when `has-ext-bytes` is nil.
+/// Shared routine names stripped of ext-bytes/mut-bytes arms when those types are absent.
 // local
 fn xa_be_wasm_eb_names() -> Val {
     vec![
@@ -8868,26 +8935,28 @@ fn xa_be_wasm_eb_collect_forms(forms: Val, acc: Val) -> Val {
     }
 }
 
-/// Produce stripped Wasm32 overrides for shared routines containing kind-64 / code-22 arms when `has-ext-bytes` is nil.
+/// Produce stripped Wasm32 overrides for shared routines containing kind-64/96 / code-22/23 arms when absent.
 // local
 fn xa_be_wasm_eb_zero_bloat_overrides(caps: Val, eb_fmap: Val, st_base: Val) -> Val {
-    if al_truthy(&(caps.get("has-ext-bytes"))) {
+    let strip_eb = (!al_truthy(&(caps.get("has-ext-bytes"))));
+    let strip_mb = (!al_truthy(&(caps.get("has-mut-bytes"))));
+    if ((!al_truthy(&(strip_eb))) && (!al_truthy(&(strip_mb)))) {
         None
     } else {
-        xa_be_wasm_eb_zb_loop(xa_be_wasm_eb_names(), eb_fmap, nth(4, st_base), None)
+        xa_be_wasm_eb_zb_loop(xa_be_wasm_eb_names(), eb_fmap, nth(4, st_base), strip_eb, strip_mb, None)
     }
 }
 
 /// Lookup and strip each named routine in `nms` from `ovrmap` (preferred) or `base-fmap`, prepending to `acc`.
 // local
-fn xa_be_wasm_eb_zb_loop(nms: Val, base_fmap: Val, ovrmap: Val, acc: Val) -> Val {
+fn xa_be_wasm_eb_zb_loop(nms: Val, base_fmap: Val, ovrmap: Val, strip_eb: Val, strip_mb: Val, acc: Val) -> Val {
     if nms.is_none() {
         acc
     } else {
         let nm = head(nms);
         let f0 = ovrmap.get(nm);
         let f = (if f0.is_none() { base_fmap.get(nm) } else { f0 });
-        xa_be_wasm_eb_zb_loop(tail(nms), base_fmap, ovrmap, (if f.is_none() { acc } else { cons(xa_be_wasm_strip_eb_expr(f), acc) }))
+        xa_be_wasm_eb_zb_loop(tail(nms), base_fmap, ovrmap, strip_eb, strip_mb, (if f.is_none() { acc } else { cons(xa_be_wasm_strip_eb_expr(f, strip_eb, strip_mb), acc) }))
     }
 }
 

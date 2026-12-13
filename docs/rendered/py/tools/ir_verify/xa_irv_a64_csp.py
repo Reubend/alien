@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 162 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 164 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1985,14 +1985,14 @@ def xav_a64_csp_tok_has_p(x, nm) -> bool:
 # Entry state of a function: registers hold their entry values, x28 the TC base, x29 the frame base, frame unwritten.
 # local
 def xav_a64_csp_st_entry() -> list[Any]:
-    return xav_a64_csp_st_fill(0, [{}, sym("undef")], (lambda r: (cons(sym("f"), 0) if al_num_eq(r, 29) else (cons(sym("tc"), 0) if al_num_eq(r, 28) else (sym("unk") if al_num_eq(r, 31) else cons(sym("e"), r))))))
+    return xav_a64_csp_st_fill(0, [{}, sym("undef"), {}], (lambda r: (cons(sym("f"), 0) if al_num_eq(r, 29) else (cons(sym("tc"), 0) if al_num_eq(r, 28) else (sym("unk") if al_num_eq(r, 31) else cons(sym("e"), r))))))
 
 # State of a block reached only by the unwinder or an address (no CFG predecessor): every token unknown.
 # local
 def xav_a64_csp_st_unknown() -> list[Any]:
-    return xav_a64_csp_st_fill(0, [{}, sym("unk")], (lambda r: (cons(sym("f"), 0) if al_num_eq(r, 29) else (cons(sym("tc"), 0) if al_num_eq(r, 28) else sym("unk")))))
+    return xav_a64_csp_st_fill(0, [{}, sym("unk"), {}], (lambda r: (cons(sym("f"), 0) if al_num_eq(r, 29) else (cons(sym("tc"), 0) if al_num_eq(r, 28) else sym("unk")))))
 
-# 66-slot state with register `r < 64` set by `f` and the two frame slots `tail`, built from index `r`.
+# 67-slot state with register `r < 64` set by `f` and the three trailing slots `tail`, built from index `r`.
 # local
 def xav_a64_csp_st_fill(r: int, tail_2: list[Any], f: Callable[[int], Any]) -> list[Any]:
     return vec(*(append(xav_a64_csp_st_regs(63, f, None), tail_2)))
@@ -2005,13 +2005,15 @@ def xav_a64_csp_st_regs(r: int, f: Callable[[int], Any], acc: list[Any]) -> list
     else:
         return xav_a64_csp_st_regs(al_wrap((r - 1)), f, cons(f(r), acc))
 
-# Join of two states (slot by slot; frame words absent on one side read as its absent-word token).
+# Join of two states (slot by slot; frame words absent on one side read as its absent-word token; `kmap` intersected).
 # local
 def xav_a64_csp_st_join(a: list[Any], b: list[Any], gcs: dict[Any, Any]) -> list[Any]:
     da = al_at(a, 65)
     db = al_at(b, 65)
     fa = al_at(a, 64)
     fb = al_at(b, 64)
+    ka = al_at(a, 66)
+    kb = al_at(b, 66)
     tda = al_map_get_or(fa, 1000000, sym("unk"))
     tdb = al_map_get_or(fb, 1000000, sym("unk"))
     fm = (fa if (al_eq(fa, fb) and al_equal(da, db)) else al_map_fold((lambda m, k, t1: (
@@ -2028,7 +2030,8 @@ def xav_a64_csp_st_join(a: list[Any], b: list[Any], gcs: dict[Any, Any]) -> list
                     (m if ((k in fa) and al_equal(j1, t1)) else map_put(m, k, j1))
             )(xav_a64_csp_tjoin(t1, t2, gcs))
     )(al_map_get_or(fa, k, (tda if (k >= 1000000) else da)))), fa, fb), fa))
-    return map_put(map_put(xav_a64_csp_reg_join(a, b, 0, a, gcs), 64, fm), 65, xav_a64_csp_tjoin(da, db, gcs))
+    km = (ka if al_eq(ka, kb) else ({} if (al_num_eq(al_len(ka), 0) or al_num_eq(al_len(kb), 0)) else al_map_fold((lambda m, r, c1: (map_put(m, r, c1) if ((r in kb) and al_num_eq(c1, kb.get(r))) else m)), {}, ka)))
+    return map_put(map_put(map_put(xav_a64_csp_reg_join(a, b, 0, a, gcs), 64, fm), 65, xav_a64_csp_tjoin(da, db, gcs)), 66, km)
 
 # `acc` with registers [r, 64) joined from `a` and `b`.
 # local
@@ -2046,7 +2049,19 @@ def xav_a64_csp_st_eq_p(a: list[Any], b: list[Any]) -> bool:
     return (
         (
             (
-                al_map_fold((lambda ok, k, t1: (al_equal(t1, al_map_get_or(al_at(b, 64), k, sym("none"))) if al_truthy(ok) else None)), True, al_at(a, 64))
+                (
+                    (
+                        al_map_fold((lambda ok, r, c1: (
+                            (al_bool((r in al_at(b, 66))) and al_bool(al_num_eq(c1, (al_at(b, 66)).get(r))))
+                            if al_truthy(ok)
+                            else None
+                        )), True, al_at(a, 66))
+                        if al_truthy(al_map_fold((lambda ok, k, t1: (al_equal(t1, al_map_get_or(al_at(b, 64), k, sym("none"))) if al_truthy(ok) else None)), True, al_at(a, 64)))
+                        else None
+                    )
+                    if al_num_eq(al_len(al_at(a, 66)), al_len(al_at(b, 66)))
+                    else None
+                )
                 if al_num_eq(al_len(al_at(a, 64)), al_len(al_at(b, 64)))
                 else None
             )
@@ -2403,6 +2418,22 @@ def xav_a64_csp_stale_regs(st: list[Any], vt: dict[Any, Any], r: int, e: int, ra
     else:
         return xav_a64_csp_stale_regs(st, vt, al_wrap((r + 1)), e, raw)
 
+# Step `csinc`/`csinv` in A-CSP using either an explicit `(k . C)` token or exact machine-computed `kmap` entry (slot 66).
+# local
+def xav_a64_csp_step_csop(op: str, st: list[Any], ins: list[Any], d: Any, j: int, cx: list[Any]) -> list[Any]:
+    a = xav_a64_csp_gtok(st, xav_i2(ins), None)
+    r2 = xav_i3(ins)
+    b = xav_a64_csp_gtok(st, r2, None)
+    kb = (tail(b) if (pairp(b) and al_eq(head(b), sym("k")) and al_truthy(fixnump(tail(b)))) else ((al_at(st, 66)).get(r2) if (al_truthy(fixnump(r2)) and (r2 >= 0) and (r2 < 31) and (r2 in al_at(st, 66))) else None))
+    if (al_truthy(fixnump(kb)) and (kb >= -140737488355328) and (kb < 140737488355327)):
+        return xav_a64_csp_gset(st, d, xav_a64_csp_csel_tok(
+            a,
+            cons(sym("k"), (al_wrap((kb + 1)) if al_eq(op, sym("csinc")) else (kb ^ -1))),
+            al_at(cx, 6)
+        ))
+    else:
+        return xav_a64_csp_step_mem(st, ins, j, cx)
+
 # State after instruction `ins` at `j` (`cx` = `(vec defs calls vt nn names raw)`: def anchors `j -> ((name . slot)
 # ...)`, call facts `j -> (g f sp-p)`, fresh-word names of xav-a64-csp-move-names, the raw roots of each safepoint call,
 # xav-a64-csp-raw-roots), before its def anchors are applied (xav-a64-csp-step).
@@ -2524,20 +2555,7 @@ def xav_a64_csp_step_raw(st: list[Any], ins: list[Any], j: int, cx: list[Any]) -
         else:
             return xav_a64_csp_step_mem(st, ins, j, cx)
     elif al_equal(__xar_case_k, sym("csinc")) or al_equal(__xar_case_k, sym("csinv")):
-        a = xav_a64_csp_gtok(st, xav_i2(ins), None)
-        b = xav_a64_csp_gtok(st, xav_i3(ins), None)
-        if (pairp(b) and
-            al_eq(head(b), sym("k")) and
-            al_truthy(fixnump(tail(b))) and
-            (tail(b) >= -140737488355328) and
-            (tail(b) < 140737488355327)):
-            return xav_a64_csp_gset(st, d, xav_a64_csp_csel_tok(
-                a,
-                cons(sym("k"), (al_wrap((tail(b) + 1)) if al_eq(op, sym("csinc")) else (tail(b) ^ -1))),
-                al_at(cx, 6)
-            ))
-        else:
-            return xav_a64_csp_step_mem(st, ins, j, cx)
+        return xav_a64_csp_step_csop(op, st, ins, d, j, cx)
     elif al_equal(__xar_case_k, sym("orr-r-lsl")) or al_equal(__xar_case_k, sym("add-r-lsl")) or al_equal(__xar_case_k, sym("sub-r-lsl")) or al_equal(__xar_case_k, sym("eor-r-lsl")) or al_equal(__xar_case_k, sym("and-r-lsl")):
         a = xav_a64_csp_gtok(st, xav_i2(ins), None)
         b = xav_a64_csp_gtok(st, xav_i3(ins), None)
@@ -2696,6 +2714,35 @@ def xav_a64_csp_apply_lsel(s: list[Any], s0: list[Any], sl: int, tk, src, specs:
 # that word takes the value's token (a pass may compute a value into a scratch register and move it to the RA's
 # register later, keeping a copy); when the source holds another AIR value, the move copies that value and the anchor
 # claim is dropped (conservative: the claimed value is then just not held there).
+# Exact machine-computed constant map `kmap` (GPR 0..30 -> 64-bit constant) after `ins` stepped `st` -> `s0`.
+# Clears every GPR written by `ins` (plus x0..x18/x30 on calls and x16/x17 on labels), then records exact `(k . c)`
+# constants computed by `xav-a64-csp-step-raw` or copied via `mov-rr`.
+# local
+def xav_a64_csp_step_kmap(st: list[Any], s0: list[Any], ins: list[Any]) -> dict[Any, Any]:
+    km0 = al_at(st, 66)
+    op = head(ins)
+    wm = (1074266111 if al_truthy(member(op, [sym("bl"), sym("blr")])) else (196608 if al_eq(op, sym("lbl")) else xav_a64_gpr_write_mask(ins)))
+    km1 = (
+        km0
+        if (al_num_eq(al_len(km0), 0) or al_num_eq(wm, 0))
+        else al_map_fold((lambda m, r, c: (m if (not al_num_eq((wm & xav_bit(r)), 0)) else map_put(m, r, c))), {}, km0)
+    )
+    d = xav_i1(ins)
+    if (al_truthy(fixnump(d)) and
+        (d >= 0) and
+        (d < 31) and
+        (not al_truthy(member(op, [sym("bl"), sym("blr"), sym("lbl")]))) and
+        (not al_num_eq((wm & xav_bit(d)), 0))):
+        t0 = al_at(s0, d)
+        if (pairp(t0) and al_eq(head(t0), sym("k")) and al_truthy(fixnump(tail(t0)))):
+            return map_put(km1, d, tail(t0))
+        elif (al_eq(op, sym("mov-rr")) and al_truthy(fixnump(xav_i2(ins))) and (xav_i2(ins) in km0)):
+            return map_put(km1, d, km0.get(xav_i2(ins)))
+        else:
+            return km1
+    else:
+        return km1
+
 # local
 def xav_a64_csp_step(st: list[Any], ins: list[Any], j: int, cx: list[Any]) -> list[Any]:
     s0 = xav_a64_csp_step_raw(st, ins, j, cx)
@@ -2709,7 +2756,7 @@ def xav_a64_csp_step(st: list[Any], ins: list[Any], j: int, cx: list[Any]) -> li
             nm
         )
     )
-    return xav_list_fold(
+    s2 = xav_list_fold(
         (lambda s, d: (
             lambda sl:
                 (
@@ -2737,6 +2784,11 @@ def xav_a64_csp_step(st: list[Any], ins: list[Any], j: int, cx: list[Any]) -> li
         s1,
         al_map_get_or(al_at(cx, 0), j, None)
     )
+    km = xav_a64_csp_step_kmap(st, s0, ins)
+    if al_eq(km, al_at(s2, 66)):
+        return s2
+    else:
+        return map_put(s2, 66, km)
 
 # `st` with the value name `nm` dropped from every word (a def anchor of `nm` redefines it: older copies hold an older
 # instance's bits, preserving `fxk`/`gcok` GC-safety when the last name of a GC-safe token is dropped).

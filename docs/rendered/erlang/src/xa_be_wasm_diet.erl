@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 124 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 126 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_be_wasm_find_fn/2, xa_be_wasm_build_rt_mode/11, xa_be_wasm_stub_missing_dep/2, xa_be_wasm_verify_live_stubs/3, xa_be_wasm_spec_print_mod/2, xa_be_wasm_spec_f64_mod/3]).
 
@@ -5090,8 +5090,25 @@ xa_be_wasm_refine_caps_raw(Caps0, Visited, BodyM, Td, BcloTbl) ->
         ["rt_ext_bytes_from_str", "rt_ext_bytes_slice", "rt_ffi_ext_bytes_wrap"],
         Visited
     ),
-    C8 = xa_be_wasm_cap_or_rt(
+    C7d = xa_be_wasm_cap_or_rt(
         C7c,
+        "has-mut-bytes",
+        [
+            "rt_mut_bytes_wrap",
+            "rt_mut_bytes_len",
+            "rt_mut_bytes_u8_at",
+            "rt_mut_bytes_u16_at",
+            "rt_mut_bytes_u32_at",
+            "rt_mut_bytes_u8_set",
+            "rt_mut_bytes_u16_set",
+            "rt_mut_bytes_u32_set",
+            "rt_mut_bytes_copy_from",
+            "rt_mut_bytes_resolve"
+        ],
+        Visited
+    ),
+    C8 = xa_be_wasm_cap_or_rt(
+        C7d,
         "uses-syms",
         [
             "rt_intern_buf",
@@ -5521,68 +5538,144 @@ xa_be_wasm_rt_iter_roots(Roots, Caps, Vis) ->
         false -> W4
     end.
 
-%% True when S-expr `x` is a kind-64 / code-22 test `(== sub 64)`, `(== kind 64)`, or `(== code 22)`.
+%% True when S-expr `x` is a strippable ext-bytes (`sub`/`kind` 64, `code` 22) or mut-bytes (`sub`/`kind` 96, `code` 23)
+%% atomic equality test under `(strip-eb strip-mb)`.
 % local
-xa_be_wasm_eb_test_p(X) ->
-    ((is_list(X) andalso X =/= []) andalso
-        (al_car(X) =:= '==') andalso
-        al_pairp(al_cdr(X)) andalso
-        al_pairp(al_cdr(al_cdr(X))) andalso
-        al_null(al_cdr(al_cdr(al_cdr(X)))) andalso
-        ((((al_nth(1, X) =:= sub) orelse (al_nth(1, X) =:= kind)) andalso (al_nth(2, X) =:= 64)) orelse
-            ((al_nth(1, X) =:= code) andalso (al_nth(2, X) =:= 22)))).
+xa_be_wasm_eb_atom_test_p(X, StripEb, StripMb) ->
+    case (is_list(X) andalso X =/= []) of
+        true ->
+            case (al_car(X) =:= '==') of
+                true ->
+                    case al_pairp(al_cdr(X)) of
+                        true ->
+                            case al_pairp(al_cdr(al_cdr(X))) of
+                                true ->
+                                    case al_null(al_cdr(al_cdr(al_cdr(X)))) of
+                                        true ->
+                                            case case al_truthy(StripEb) of
+                                                true ->
+                                                    ((((al_nth(1, X) =:= sub) orelse (al_nth(1, X) =:= kind)) andalso (al_nth(2, X) =:= 64)) orelse
+                                                        ((al_nth(1, X) =:= code) andalso (al_nth(2, X) =:= 22)));
+                                                false -> nil
+                                            end of
+                                                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                                                _ ->
+                                                    case al_truthy(StripMb) of
+                                                        true ->
+                                                            ((((al_nth(1, X) =:= sub) orelse (al_nth(1, X) =:= kind)) andalso (al_nth(2, X) =:= 96)) orelse
+                                                                ((al_nth(1, X) =:= code) andalso (al_nth(2, X) =:= 23)));
+                                                        false -> nil
+                                                    end
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
 
-%% Strip kind-64 / code-22 arms and revert GC bitmasks in one Alien-S expression when `has-ext-bytes` is false.
+%% True when every element of `xs` satisfies `xa-be-wasm-eb-atom-test-p`.
+% local
+xa_be_wasm_eb_all_atoms_p(Xs, StripEb, StripMb) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> true;
+        false -> case (not al_truthy(xa_be_wasm_eb_atom_test_p(al_car(Xs), StripEb, StripMb))) of
+            true -> nil;
+            false -> xa_be_wasm_eb_all_atoms_p(al_cdr(Xs), StripEb, StripMb)
+        end
+    end.
+
+%% True when S-expr `x` is a strippable test (single equality or `(or ...)` whose arms are all strippable).
+% local
+xa_be_wasm_eb_test_p(X, StripEb, StripMb) ->
+    case xa_be_wasm_eb_atom_test_p(X, StripEb, StripMb) of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            case (is_list(X) andalso X =/= []) of
+                true ->
+                    case (al_car(X) =:= 'or') of
+                        true ->
+                            case al_pairp(al_cdr(X)) of
+                                true ->
+                                    xa_be_wasm_eb_all_atoms_p(al_cdr(X), StripEb, StripMb);
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end
+    end.
+
+%% Strip unreachable ext-bytes/mut-bytes arms and revert ext-bytes GC bitmasks in one Alien-S expression.
 %% Uses explicit continuation stack so Stage-0 compliance holds (zero non-tail direct self-recursion).
 % local
-xa_be_wasm_strip_eb_expr(Expr) ->
-    xa_be_wasm_strip_eb_step(Expr, nil).
+xa_be_wasm_strip_eb_expr(Expr, StripEb, StripMb) ->
+    xa_be_wasm_strip_eb_step(Expr, StripEb, StripMb, nil).
 
 %% Continuation trampoline for `xa-be-wasm-strip-eb-expr`.
 % local
-xa_be_wasm_strip_eb_step(X, K) ->
-    case (X =:= 38306088) of
-        true -> xa_be_wasm_strip_eb_cont(38305832, K);
-        false -> case (X =:= 577282360) of
-            true -> xa_be_wasm_strip_eb_cont(577282104, K);
-            false -> case (X =:= 577282362) of
-                true -> xa_be_wasm_strip_eb_cont(577282106, K);
+xa_be_wasm_strip_eb_step(X, StripEb, StripMb, K) ->
+    case (al_truthy(StripEb) andalso (X =:= 38306088)) of
+        true -> xa_be_wasm_strip_eb_cont(38305832, StripEb, StripMb, K);
+        false -> case (al_truthy(StripEb) andalso (X =:= 577282360)) of
+            true -> xa_be_wasm_strip_eb_cont(577282104, StripEb, StripMb, K);
+            false -> case (al_truthy(StripEb) andalso (X =:= 577282362)) of
+                true -> xa_be_wasm_strip_eb_cont(577282106, StripEb, StripMb, K);
                 false -> case (not (is_list(X) andalso X =/= [])) of
-                    true -> xa_be_wasm_strip_eb_cont(X, K);
+                    true -> xa_be_wasm_strip_eb_cont(X, StripEb, StripMb, K);
                     false -> case ((al_car(X) =:= 'if') andalso
                         al_pairp(al_cdr(X)) andalso
-                        al_truthy(xa_be_wasm_eb_test_p(al_nth(1, X))) andalso
+                        al_truthy(xa_be_wasm_eb_test_p(al_nth(1, X), StripEb, StripMb)) andalso
                         al_null(al_cdr(al_cdr(al_cdr(X))))) of
-                        true -> xa_be_wasm_strip_eb_cont([progn], K);
-                        false -> xa_be_wasm_strip_eb_list(X, nil, (al_car(X) =:= 'or'), K)
+                        true -> xa_be_wasm_strip_eb_cont([progn], StripEb, StripMb, K);
+                        false -> xa_be_wasm_strip_eb_list(X, nil, (al_car(X) =:= 'or'), StripEb, StripMb, K)
                     end
                 end
             end
         end
     end.
 
-%% Strip elements of list `xs`, dropping `(== sub 64)` from `(or ...)` forms.
+%% Strip elements of list `xs`, dropping strippable tests from `(or ...)` forms and unwrapping 1-arm `(or a)`.
 % local
-xa_be_wasm_strip_eb_list(Xs, Acc, OrP, K) ->
+xa_be_wasm_strip_eb_list(Xs, Acc, OrP, StripEb, StripMb, K) ->
     case (Xs =:= nil orelse Xs =:= []) of
-        true -> xa_be_wasm_strip_eb_cont(lists:reverse(Acc), K);
-        false -> case (al_truthy(OrP) andalso al_truthy(xa_be_wasm_eb_test_p(al_car(Xs)))) of
-            true -> xa_be_wasm_strip_eb_list(al_cdr(Xs), Acc, OrP, K);
-            false -> xa_be_wasm_strip_eb_step(al_car(Xs), al_cons([Acc, al_cdr(Xs), OrP], K))
+        true -> Res = lists:reverse(Acc),
+        V = case (al_truthy(OrP) andalso
+            (is_list(Res) andalso Res =/= []) andalso
+            al_pairp(al_cdr(Res)) andalso
+            al_null(al_cdr(al_cdr(Res)))) of
+            true -> al_car(al_cdr(Res));
+            false -> Res
+        end,
+        xa_be_wasm_strip_eb_cont(V, StripEb, StripMb, K);
+        false -> case (al_truthy(OrP) andalso al_truthy(xa_be_wasm_eb_test_p(al_car(Xs), StripEb, StripMb))) of
+            true -> xa_be_wasm_strip_eb_list(al_cdr(Xs), Acc, OrP, StripEb, StripMb, K);
+            false -> xa_be_wasm_strip_eb_step(al_car(Xs), StripEb, StripMb, al_cons([Acc, al_cdr(Xs), OrP], K))
         end
     end.
 
 %% Apply one continuation frame of `xa-be-wasm-strip-eb-step`.
 % local
-xa_be_wasm_strip_eb_cont(V, K) ->
+xa_be_wasm_strip_eb_cont(V, StripEb, StripMb, K) ->
     case (K =:= nil orelse K =:= []) of
         true -> V;
         false ->
             Fr = al_car(K),
-            xa_be_wasm_strip_eb_list(al_nth(1, Fr), al_cons(V, al_nth(0, Fr)), al_nth(2, Fr), al_cdr(K))
+            xa_be_wasm_strip_eb_list(
+                al_nth(1, Fr),
+                al_cons(V, al_nth(0, Fr)),
+                al_nth(2, Fr),
+                StripEb,
+                StripMb,
+                al_cdr(K)
+            )
     end.
 
-%% Shared routine names stripped of ext-bytes arms when `has-ext-bytes` is nil.
+%% Shared routine names stripped of ext-bytes/mut-bytes arms when those types are absent.
 % local
 xa_be_wasm_eb_names() ->
     [
@@ -5619,17 +5712,19 @@ xa_be_wasm_eb_collect_forms(Forms, Acc) ->
             )
     end.
 
-%% Produce stripped Wasm32 overrides for shared routines containing kind-64 / code-22 arms when `has-ext-bytes` is nil.
+%% Produce stripped Wasm32 overrides for shared routines containing kind-64/96 / code-22/23 arms when absent.
 % local
 xa_be_wasm_eb_zero_bloat_overrides(Caps, EbFmap, StBase) ->
-    case al_truthy(maps:get("has-ext-bytes", Caps, nil)) of
+    StripEb = (not al_truthy(maps:get("has-ext-bytes", Caps, nil))),
+    StripMb = (not al_truthy(maps:get("has-mut-bytes", Caps, nil))),
+    case ((not al_truthy(StripEb)) andalso (not al_truthy(StripMb))) of
         true -> nil;
-        false -> xa_be_wasm_eb_zb_loop(xa_be_wasm_eb_names(), EbFmap, al_nth(4, StBase), nil)
+        false -> xa_be_wasm_eb_zb_loop(xa_be_wasm_eb_names(), EbFmap, al_nth(4, StBase), StripEb, StripMb, nil)
     end.
 
 %% Lookup and strip each named routine in `nms` from `ovrmap` (preferred) or `base-fmap`, prepending to `acc`.
 % local
-xa_be_wasm_eb_zb_loop(Nms, BaseFmap, Ovrmap, Acc) ->
+xa_be_wasm_eb_zb_loop(Nms, BaseFmap, Ovrmap, StripEb, StripMb, Acc) ->
     case (Nms =:= nil orelse Nms =:= []) of
         true -> Acc;
         false ->
@@ -5643,9 +5738,11 @@ xa_be_wasm_eb_zb_loop(Nms, BaseFmap, Ovrmap, Acc) ->
                 al_cdr(Nms),
                 BaseFmap,
                 Ovrmap,
+                StripEb,
+                StripMb,
                 case (F =:= nil orelse F =:= []) of
                     true -> Acc;
-                    false -> al_cons(xa_be_wasm_strip_eb_expr(F), Acc)
+                    false -> al_cons(xa_be_wasm_strip_eb_expr(F, StripEb, StripMb), Acc)
                 end
             )
     end.

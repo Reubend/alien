@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 124 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 126 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -9924,8 +9924,25 @@ func xaBeWasmRefineCapsRaw(caps0 any, visited any, bodyM any, td any, bcloTbl an
 		[]any{"rt_ext_bytes_from_str", "rt_ext_bytes_slice", "rt_ffi_ext_bytes_wrap"},
 		visited,
 	)
-	c8 := xaBeWasmCapOrRt(
+	c7d := xaBeWasmCapOrRt(
 		c7c,
+		"has-mut-bytes",
+		[]any{
+			"rt_mut_bytes_wrap",
+			"rt_mut_bytes_len",
+			"rt_mut_bytes_u8_at",
+			"rt_mut_bytes_u16_at",
+			"rt_mut_bytes_u32_at",
+			"rt_mut_bytes_u8_set",
+			"rt_mut_bytes_u16_set",
+			"rt_mut_bytes_u32_set",
+			"rt_mut_bytes_copy_from",
+			"rt_mut_bytes_resolve",
+		},
+		visited,
+	)
+	c8 := xaBeWasmCapOrRt(
+		c7d,
 		"uses-syms",
 		[]any{
 			"rt_intern_buf",
@@ -10317,70 +10334,142 @@ func xaBeWasmRtIterRoots(roots any, caps any, vis any) any {
 	}
 }
 
-// True when S-expr `x` is a kind-64 / code-22 test `(== sub 64)`, `(== kind 64)`, or `(== code 22)`.
+// True when S-expr `x` is a strippable ext-bytes (`sub`/`kind` 64, `code` 22) or mut-bytes (`sub`/`kind` 96, `code` 23)
+// atomic equality test under `(strip-eb strip-mb)`.
 // local
-func xaBeWasmEbTestP(x any) any {
-	return (pairp(x) &&
-		alEq(alHead(x), alSym("==")) &&
-		pairp(alTail(x)) &&
-		pairp(alTail(alTail(x))) &&
-		(alTail(alTail(alTail(x))) == nil) &&
-		(((alEq(nth(1, x), alSym("sub")) || alEq(nth(1, x), alSym("kind"))) && alEqual(nth(2, x), 64)) ||
-			(alEq(nth(1, x), alSym("code")) && alEqual(nth(2, x), 22))))
+func xaBeWasmEbAtomTestP(x any, stripEb any, stripMb any) any {
+	return alAnd(
+		pairp(x),
+		func() any {
+			return alAnd(
+				alEq(alHead(x), alSym("==")),
+				func() any {
+					return alAnd(
+						pairp(alTail(x)),
+						func() any {
+							return alAnd(
+								pairp(alTail(alTail(x))),
+								func() any {
+									return alAnd(
+										(alTail(alTail(alTail(x))) == nil),
+										func() any {
+											return alOr(
+												alAnd(
+													stripEb,
+													func() any {
+														return (((alEq(nth(1, x), alSym("sub")) || alEq(nth(1, x), alSym("kind"))) && alEqual(nth(2, x), 64)) ||
+															(alEq(nth(1, x), alSym("code")) && alEqual(nth(2, x), 22)))
+													},
+												),
+												func() any {
+													return alAnd(
+														stripMb,
+														func() any {
+															return (((alEq(nth(1, x), alSym("sub")) || alEq(nth(1, x), alSym("kind"))) && alEqual(nth(2, x), 96)) ||
+																(alEq(nth(1, x), alSym("code")) && alEqual(nth(2, x), 23)))
+														},
+													)
+												},
+											)
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+		},
+	)
 }
 
-// Strip kind-64 / code-22 arms and revert GC bitmasks in one Alien-S expression when `has-ext-bytes` is false.
+// True when every element of `xs` satisfies `xa-be-wasm-eb-atom-test-p`.
+// local
+func xaBeWasmEbAllAtomsP(xs any, stripEb any, stripMb any) any {
+	if (xs == nil) {
+		return true
+	} else if (!(alTruthy(xaBeWasmEbAtomTestP(alHead(xs), stripEb, stripMb)))) {
+		return nil
+	} else {
+		return xaBeWasmEbAllAtomsP(alTail(xs), stripEb, stripMb)
+	}
+}
+
+// True when S-expr `x` is a strippable test (single equality or `(or ...)` whose arms are all strippable).
+// local
+func xaBeWasmEbTestP(x any, stripEb any, stripMb any) any {
+	return alOr(
+		xaBeWasmEbAtomTestP(x, stripEb, stripMb),
+		func() any {
+			return alAnd(
+				pairp(x),
+				func() any {
+					return alAnd(
+						alEq(alHead(x), alSym("or")),
+						func() any {
+							return alAnd(pairp(alTail(x)), func() any { return xaBeWasmEbAllAtomsP(alTail(x), stripEb, stripMb) })
+						},
+					)
+				},
+			)
+		},
+	)
+}
+
+// Strip unreachable ext-bytes/mut-bytes arms and revert ext-bytes GC bitmasks in one Alien-S expression.
 // Uses explicit continuation stack so Stage-0 compliance holds (zero non-tail direct self-recursion).
 // local
-func xaBeWasmStripEbExpr(expr any) any {
-	return xaBeWasmStripEbStep(expr, nil)
+func xaBeWasmStripEbExpr(expr any, stripEb any, stripMb any) any {
+	return xaBeWasmStripEbStep(expr, stripEb, stripMb, nil)
 }
 
 // Continuation trampoline for `xa-be-wasm-strip-eb-expr`.
 // local
-func xaBeWasmStripEbStep(x any, k any) any {
-	if alEqual(x, 38306088) {
-		return xaBeWasmStripEbCont(38305832, k)
-	} else if alEqual(x, 577282360) {
-		return xaBeWasmStripEbCont(577282104, k)
-	} else if alEqual(x, 577282362) {
-		return xaBeWasmStripEbCont(577282106, k)
+func xaBeWasmStripEbStep(x any, stripEb any, stripMb any, k any) any {
+	if (alTruthy(stripEb) && alEqual(x, 38306088)) {
+		return xaBeWasmStripEbCont(38305832, stripEb, stripMb, k)
+	} else if (alTruthy(stripEb) && alEqual(x, 577282360)) {
+		return xaBeWasmStripEbCont(577282104, stripEb, stripMb, k)
+	} else if (alTruthy(stripEb) && alEqual(x, 577282362)) {
+		return xaBeWasmStripEbCont(577282106, stripEb, stripMb, k)
 	} else if (!pairp(x)) {
-		return xaBeWasmStripEbCont(x, k)
+		return xaBeWasmStripEbCont(x, stripEb, stripMb, k)
 	} else if (alEq(alHead(x), alSym("if")) &&
 		pairp(alTail(x)) &&
-		alTruthy(xaBeWasmEbTestP(nth(1, x))) &&
+		alTruthy(xaBeWasmEbTestP(nth(1, x), stripEb, stripMb)) &&
 		(alTail(alTail(alTail(x))) == nil)) {
-		return xaBeWasmStripEbCont([]any{alSym("progn")}, k)
+		return xaBeWasmStripEbCont([]any{alSym("progn")}, stripEb, stripMb, k)
 	} else {
-		return xaBeWasmStripEbList(x, nil, alEq(alHead(x), alSym("or")), k)
+		return xaBeWasmStripEbList(x, nil, alEq(alHead(x), alSym("or")), stripEb, stripMb, k)
 	}
 }
 
-// Strip elements of list `xs`, dropping `(== sub 64)` from `(or ...)` forms.
+// Strip elements of list `xs`, dropping strippable tests from `(or ...)` forms and unwrapping 1-arm `(or a)`.
 // local
-func xaBeWasmStripEbList(xs any, acc any, orP any, k any) any {
+func xaBeWasmStripEbList(xs any, acc any, orP any, stripEb any, stripMb any, k any) any {
 	if (xs == nil) {
-		return xaBeWasmStripEbCont(reverse(acc), k)
-	} else if (alTruthy(orP) && alTruthy(xaBeWasmEbTestP(alHead(xs)))) {
-		return xaBeWasmStripEbList(alTail(xs), acc, orP, k)
+		res := reverse(acc)
+		v := func() any { if (alTruthy(orP) && pairp(res) && pairp(alTail(res)) && (alTail(alTail(res)) == nil)) { return alHead(alTail(res)) }; return res }()
+		return xaBeWasmStripEbCont(v, stripEb, stripMb, k)
+	} else if (alTruthy(orP) && alTruthy(xaBeWasmEbTestP(alHead(xs), stripEb, stripMb))) {
+		return xaBeWasmStripEbList(alTail(xs), acc, orP, stripEb, stripMb, k)
 	} else {
-		return xaBeWasmStripEbStep(alHead(xs), alCons([]any{acc, alTail(xs), orP}, k))
+		return xaBeWasmStripEbStep(alHead(xs), stripEb, stripMb, alCons([]any{acc, alTail(xs), orP}, k))
 	}
 }
 
 // Apply one continuation frame of `xa-be-wasm-strip-eb-step`.
 // local
-func xaBeWasmStripEbCont(v any, k any) any {
+func xaBeWasmStripEbCont(v any, stripEb any, stripMb any, k any) any {
 	if (k == nil) {
 		return v
 	} else {
 		fr := alHead(k)
-		return xaBeWasmStripEbList(nth(1, fr), alCons(v, nth(0, fr)), nth(2, fr), alTail(k))
+		return xaBeWasmStripEbList(nth(1, fr), alCons(v, nth(0, fr)), nth(2, fr), stripEb, stripMb, alTail(k))
 	}
 }
 
-// Shared routine names stripped of ext-bytes arms when `has-ext-bytes` is nil.
+// Shared routine names stripped of ext-bytes/mut-bytes arms when those types are absent.
 // local
 func xaBeWasmEbNames() any {
 	return []any{
@@ -10422,19 +10511,21 @@ func xaBeWasmEbCollectForms(forms any, acc any) any {
 	}
 }
 
-// Produce stripped Wasm32 overrides for shared routines containing kind-64 / code-22 arms when `has-ext-bytes` is nil.
+// Produce stripped Wasm32 overrides for shared routines containing kind-64/96 / code-22/23 arms when absent.
 // local
 func xaBeWasmEbZeroBloatOverrides(caps any, ebFmap any, stBase any) any {
-	if alTruthy(alGet(caps, "has-ext-bytes")) {
+	stripEb := (!(alTruthy(alGet(caps, "has-ext-bytes"))))
+	stripMb := (!(alTruthy(alGet(caps, "has-mut-bytes"))))
+	if ((!alTruthy(stripEb)) && (!alTruthy(stripMb))) {
 		return nil
 	} else {
-		return xaBeWasmEbZbLoop(xaBeWasmEbNames(), ebFmap, nth(4, stBase), nil)
+		return xaBeWasmEbZbLoop(xaBeWasmEbNames(), ebFmap, nth(4, stBase), stripEb, stripMb, nil)
 	}
 }
 
 // Lookup and strip each named routine in `nms` from `ovrmap` (preferred) or `base-fmap`, prepending to `acc`.
 // local
-func xaBeWasmEbZbLoop(nms any, baseFmap any, ovrmap any, acc any) any {
+func xaBeWasmEbZbLoop(nms any, baseFmap any, ovrmap any, stripEb any, stripMb any, acc any) any {
 	if (nms == nil) {
 		return acc
 	} else {
@@ -10445,7 +10536,9 @@ func xaBeWasmEbZbLoop(nms any, baseFmap any, ovrmap any, acc any) any {
 			alTail(nms),
 			baseFmap,
 			ovrmap,
-			func() any { if (f == nil) { return acc }; return alCons(xaBeWasmStripEbExpr(f), acc) }(),
+			stripEb,
+			stripMb,
+			func() any { if (f == nil) { return acc }; return alCons(xaBeWasmStripEbExpr(f, stripEb, stripMb), acc) }(),
 		)
 	}
 }

@@ -759,6 +759,7 @@
         ((fx= sub 120) (put (put (put m "uses-heap" t) "has-f64s" t) "has-f64" t))
         ((fx= sub 136) (put (put m "uses-heap" t) "has-i64v" t))
         ((fx= sub 64) (put (put m "uses-heap" t) "has-ext-bytes" t))
+        ((fx= sub 96) (put (put m "uses-heap" t) "has-mut-bytes" t))
         ((fx= sub 152) (put (put m "uses-heap" t) "has-i64s" t))
         ((fx= sub 168) (put (put m "uses-heap" t) "has-map" t))
         ((fx= sub 184) (put (put m "uses-heap" t) "has-i32v" t))
