@@ -1180,15 +1180,20 @@
 (def xaf-all-bnds-valid-p ((bitems (list vec))) -> bool
   (xaf-all-p bitems (lambda (it) (xaf-bnd-valid-p (xaf-item-node it)))))
 
-;; Walk parallel `let` bindings checking that no RHS mentions an earlier binder in the same header.
+;; Walk parallel `let` bindings checking that no RHS or typed-binder annotation mentions an earlier binder in the same header.
 (def xaf-par-let-seq-safe-loop (bitems seen bound)
   (if (null bitems)
     t
     (let* ((bnd (xaf-item-node (car bitems)))
            (nm (xaf-bnd-lhs-sym bnd))
+           (lhs (xaf-item-node (car (at bnd 1))))
+           (lhs-tys (if (and (eq (at lhs 0) 'list) (pairp (at lhs 1))) (cdr (at lhs 1)) nil))
            (rhs (xaf-item-node (xaf-bnd-rhs-item bnd))))
       (if (or (xaf-mentions-any rhs seen)
-              (and (fx> (map-len seen) 0) (xaf-has-user-mac-call-p rhs bound)))
+              (xaf-any-p lhs-tys (lambda (it) (xaf-mentions-any (xaf-item-node it) seen)))
+              (and (fx> (map-len seen) 0)
+                   (or (xaf-has-user-mac-call-p rhs bound)
+                       (xaf-items-have-user-mac-call-p lhs-tys bound))))
         nil
         (xaf-par-let-seq-safe-loop (cdr bitems) (if (null nm) seen (put seen nm t)) bound)))))
 
@@ -1589,7 +1594,9 @@
             (bind (mid last-it) (xaf-split-last-loop (cdr items) nil)
               (let ((last-nd (xaf-item-node last-it)))
                 (cond
-                  ((or (xaf-items-mention-sym mid target) (xaf-item-has-cmts-p last-it))
+                  ((or (xaf-items-mention-sym mid target)
+                       (xaf-items-have-user-mac-call-p mid bound)
+                       (xaf-item-has-cmts-p last-it))
                    (values nil nil))
                   ((and (xaf-is-sym-node last-nd) (equal (at last-nd 2) target))
                    (let ((step-nd (if (null mid)
@@ -1659,7 +1666,8 @@
                   (if (or (null ok)
                           ;; prev-var must not be used in any later step unless shadowed by cur-var
                           (and (not (equal prev-var cur-var))
-                               (xaf-items-mention-sym steps-post prev-var)))
+                               (or (xaf-items-mention-sym steps-post prev-var)
+                                   (xaf-items-have-user-mac-call-p steps-post bound))))
                     (values rem-rb (xaf-prepend-triv-to-item b-pre rhs-it) steps-post (fx+ absorbed 1))
                     (let* ((lead (xaf-append b-pre (xaf-strip-blank-triv (xaf-item-triv rhs-it) nil)))
                            (new-its (xaf-pairs-to-step-items st-pairs lead (xaf-item-eol rhs-it) t nil)))
@@ -1755,7 +1763,9 @@
                      nil))
              (btr (xaf-append (xaf-strip-blank-triv (at bnd 2) nil) beol)))
         (cond
-          ((xaf-items-mention-sym steps last-var) (values nil nil nil))
+          ((or (xaf-items-mention-sym steps last-var)
+               (xaf-items-have-user-mac-call-p steps bound))
+           (values nil nil nil))
           ((and (xaf-is-sym-node init-nd) (equal (at init-nd 2) last-var) (pairp steps))
            (let* ((icmts (xaf-append blead (xaf-item-extra-cmts init-it)))
                   (steps2 (cons (xaf-prepend-triv-to-item icmts (car steps)) (cdr steps))))

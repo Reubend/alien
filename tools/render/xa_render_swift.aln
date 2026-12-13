@@ -441,6 +441,13 @@
         ((equal nm "future") "Any /* future */")
         (t (xar-sw-lookup-pascal raw-sym env stbl kw))))))
 
+;; Return true when any rendered Swift union arm is optional (ends with `?`).
+(def- xar-sw-any-opt-p ((ts xar-StrList)) -> bool
+  (cond
+    ((null ts) nil)
+    ((let ((s (car ts))) (and (fx> (len s) 0) (fx= (at s (fx- (len s) 1)) 63))) t)
+    (t (xar-sw-any-opt-p (cdr ts)))))
+
 ;; Translate a compound Alien type form (optional, array, dictionary, tuple, function, union, generic) into Swift.
 (def- xar-sw-render-compound-type (ty kw env stbl tpset eff-tp) -> str
   (bind (_isb hn) (xar-strip-bang (string-downcase (str (car ty))))
@@ -497,7 +504,8 @@
                (cond
                  ((null ts) "Any?")
                  ((null (cdr ts)) (car ts))
-                 (t (cat "Any /* " (xar-sk-sanitize-blk-cmt (string-join ts " | ")) " */")))))))
+                 (t (cat (if (xar-sw-any-opt-p ts) "Any? /* " "Any /* ")
+                         (xar-sk-sanitize-blk-cmt (string-join ts " | ")) " */")))))))
         ((equal hn "struct")
          (if (and (pairp args) (null (cdr args)))
            (xar-sw-render-type-tp (car args) kw env stbl tpset)
