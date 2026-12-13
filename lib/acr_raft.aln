@@ -394,7 +394,8 @@
   (def raft-request-vote ((st RaftNodeState) (candidate i64) (term i64)
                           (last-term i64) (last-index i64)) -> (pair RaftNodeState bool)
     (if (or (fx< term (raftnodestate-term st)) (fx< term 0) (fx>= term 1152921504606846974)
-            (fx< candidate 0) (fx< last-term 0) (fx< last-index 0) (fx>= last-index 1152921504606846974))
+            (fx< candidate 0) (fx< last-term 0) (fx> last-term term) (fx< last-index 0)
+            (fx>= last-index 1152921504606846974))
       (cons st nil)
       (let* ((st1 (step-down-if-higher st term))
              (vf (raftnodestate-voted-for st1))
@@ -407,14 +408,13 @@
             (cons (if (fx= candidate (raftnodestate-id st1)) voted (become-follower voted)) t))
           (cons st1 nil)))))
 
-  ;; Process RequestVoteReply: step down on higher term, else report whether the vote counts now.
+  ;; Process RequestVoteReply: ignore out-of-range terms, step down on higher term, else count vote.
   (def raft-handle-vote-reply ((st RaftNodeState) (reply-term i64)
                                (granted bool)) -> (pair RaftNodeState bool)
-    (if (fx> reply-term (raftnodestate-term st))
-      (cons (step-down-if-higher st reply-term) nil)
-      (cons st (and granted
-                    (eq (raftnodestate-role st) 'candidate)
-                    (fx= reply-term (raftnodestate-term st))))))
+    (cond
+      ((fx>= reply-term 1152921504606846974) (cons st nil))
+      ((fx> reply-term (raftnodestate-term st)) (cons (step-down-if-higher st reply-term) nil))
+      (t (cons st (and granted (eq (raftnodestate-role st) 'candidate) (fx= reply-term (raftnodestate-term st)))))))
 
   ;; Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
   (def raft-client-append ((st RaftNodeState) (cmd RaftCommand)) -> RaftNodeState
@@ -432,9 +432,9 @@
     (become-leader-voters st (rs/voters-init n)))
 
   ;; Single-pass contiguity check + conflict-only merge + entry count; returns (cons merged last-new)
-  ;; or nil if entries are non-contiguous, carry invalid terms, open a gap, or conflict with committed/snapshot state.
+  ;; or nil if entries are non-contiguous, carry non-monotonic or invalid terms, or conflict with committed/snapshot state.
   (def- merge-contiguous ((st RaftNodeState) (entries (list RaftLogEntry))
-                          (expected-index i64) (rpc-term i64)) -> (? (pair RaftNodeState i64))
+                          (expected-index i64) (rpc-term i64) (prev-term i64)) -> (? (pair RaftNodeState i64))
     (if (null entries)
       (cons st (fx- expected-index 1))
       (let* ((e (car entries))
@@ -446,19 +446,19 @@
                 (last (raftnodestate-last-index st))
                 (next-exp (fx+ expected-index 1)))
             (cond
-              ((fx< i snap) (merge-contiguous st (cdr entries) next-exp rpc-term))
-              ((fx> et rpc-term) nil)
+              ((fx< i snap) (merge-contiguous st (cdr entries) next-exp rpc-term prev-term))
+              ((or (fx> et rpc-term) (fx< et prev-term)) nil)
               ((fx= i snap)
                (if (fx= et (raftnodestate-snapshot-term st))
-                 (merge-contiguous st (cdr entries) next-exp rpc-term)
+                 (merge-contiguous st (cdr entries) next-exp rpc-term et)
                  nil))
               ((fx> i (fx+ last 1)) nil)
-              ((fx= i (fx+ last 1)) (merge-contiguous (st-append st e) (cdr entries) next-exp rpc-term))
+              ((fx= i (fx+ last 1)) (merge-contiguous (st-append st e) (cdr entries) next-exp rpc-term et))
               ((fx= (raft-term-at st i) et)
-               (merge-contiguous st (cdr entries) next-exp rpc-term))
+               (merge-contiguous st (cdr entries) next-exp rpc-term et))
               ((fx<= i (raftnodestate-commit-index st)) nil)
               (t (merge-contiguous (st-append (st-truncate-after st (fx- i 1)) e)
-                   (cdr entries) next-exp rpc-term))))))))
+                   (cdr entries) next-exp rpc-term et))))))))
 
   ;; Evaluate AppendEntries: term monotonicity, prev-index/prev-term match, conflict-only
   ;; truncation, and a monotonic commit-index bounded by the last new entry, then apply.
@@ -470,13 +470,13 @@
       (let ((st1 (become-follower (step-down-if-higher st term))))
         (cond
           ((or (fx< prev-index 0) (fx>= prev-index 1152921504606846974)
-               (fx< prev-term 0) (fx> prev-index (raftnodestate-last-index st1)))
+               (fx< prev-term 0) (fx> prev-term term) (fx> prev-index (raftnodestate-last-index st1)))
            (cons st1 nil))
           ((and (fx>= prev-index (raftnodestate-snapshot-index st1))
                 (not (fx= (raft-term-at st1 prev-index) prev-term)))
            (cons st1 nil))
           (t
-           (let ((res (merge-contiguous st1 entries (fx+ prev-index 1) term)))
+           (let ((res (merge-contiguous st1 entries (fx+ prev-index 1) term prev-term)))
              (if (null res)
                (cons st1 nil)
                (let* ((merged (car res))
@@ -509,7 +509,7 @@
                               (snap-kv (map str str))) -> (pair RaftNodeState bool)
     (if (or (fx< term (raftnodestate-term st)) (fx>= term 1152921504606846974)
             (fx<= last-included-index 0) (fx>= last-included-index 1152921504606846974)
-            (fx< last-included-term 0))
+            (fx< last-included-term 0) (fx> last-included-term term))
       (cons st nil)
       (let ((st1 (become-follower (step-down-if-higher st term))))
         (if (or (fx<= last-included-index (raftnodestate-commit-index st1))
@@ -819,6 +819,7 @@
   (def- append-reply-voters ((st RaftNodeState) (peer i64) (reply-term i64)
                              (success bool) (match-idx i64) (vs (list i64))) -> RaftNodeState
     (cond
+      ((fx>= reply-term 1152921504606846974) st)
       ((fx> reply-term (raftnodestate-term st)) (step-down-if-higher st reply-term))
       ((or (not (eq (raftnodestate-role st) 'leader)) (fx< reply-term (raftnodestate-term st))) st)
       (success
@@ -846,6 +847,7 @@
   (def- snapshot-reply-voters ((st RaftNodeState) (peer i64) (reply-term i64)
                                (success bool) (snap-index i64) (vs (list i64))) -> RaftNodeState
     (cond
+      ((fx>= reply-term 1152921504606846974) st)
       ((fx> reply-term (raftnodestate-term st)) (step-down-if-higher st reply-term))
       ((or (not (eq (raftnodestate-role st) 'leader)) (fx< reply-term (raftnodestate-term st)) (not success)) st)
       (t
@@ -968,22 +970,24 @@
 
   ;; Election timeout: increment term, vote for self, persist hard state durably, and request votes.
   (def- start-election ((rt RaftNodeRt)) -> RaftNodeRt !actors
-    (let* ((st (raftnodert-st rt))
-           (id (raftnodestate-id st))
-           (st1 (raftnodestate-with-voted-for
-                  (raftnodestate-with-role
-                    (raftnodestate-with-term st (fx+ (raftnodestate-term st) 1))
-                    'candidate)
-                  id))
-           (pr (persist-meta
-                 (raftnodert-with-leader-hint
-                   (raftnodert-with-votes (raftnodert-with-st rt st1) (put (make-map) id t))
-                   -1))))
-      (if (not (cdr pr))
-        (raftnodert-with-store-seq rt (raftnodert-store-seq (car pr)))
-        (let ((rt1 (car pr)))
-          (broadcast-vote rt1 (raftnodert-voters rt1))
-          (maybe-win rt1)))))
+    (let ((st (raftnodert-st rt)))
+      (if (fx>= (raftnodestate-term st) 1152921504606846973)
+        rt
+        (let* ((id (raftnodestate-id st))
+               (st1 (raftnodestate-with-voted-for
+                      (raftnodestate-with-role
+                        (raftnodestate-with-term st (fx+ (raftnodestate-term st) 1))
+                        'candidate)
+                      id))
+               (pr (persist-meta
+                     (raftnodert-with-leader-hint
+                       (raftnodert-with-votes (raftnodert-with-st rt st1) (put (make-map) id t))
+                       -1))))
+          (if (not (cdr pr))
+            (raftnodert-with-store-seq rt (raftnodert-store-seq (car pr)))
+            (let ((rt1 (car pr)))
+              (broadcast-vote rt1 (raftnodert-voters rt1))
+              (maybe-win rt1)))))))
 
   ;; Record that a peer acknowledged leadership for a heartbeat round and refresh leader-idle on quorum.
   (def- note-ack ((rt RaftNodeRt) (peer i64) (round i64)) -> RaftNodeRt

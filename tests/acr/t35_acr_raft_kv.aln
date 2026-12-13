@@ -604,12 +604,53 @@
     (assert-ok "dead-router: zero stale DOWN notices" (not stale))
     t))
 
+;; Regression: reject future last-term > term in RequestVote/InstallSnapshot, non-monotonic and
+;; below-snapshot future entry terms in AppendEntries, and 2^60-1 reply terms in all reply handlers.
+(def- test-hostile-term-bounds () -> bool
+  (let* ((big 1152921504606846975)
+         (f1 (raft/raft-make-node 1 5 'follower nil (list (put-entry 5 1 "a" "1") (put-entry 5 2 "b" "2")) 0 0 0))
+         (rv-fut (raft/raft-request-vote f1 2 5 999999 1))
+         (f2 (raft/raft-make-node 1 5 'follower nil nil 0 0 0))
+         (snap-fut (raft/raft-install-snapshot f2 5 10 999999 (map "x" "1")))
+         (c1 (raft/raft-make-node 1 5 'candidate 1 nil 0 0 0))
+         (vr-big (raft/raft-handle-vote-reply c1 big nil))
+         (l1 (raft/raft-become-leader (raft/raft-make-node 1 5 'candidate 1 nil 0 0 0) 3))
+         (ar-big (raft/raft-handle-append-reply l1 2 big nil 0 3))
+         (sr-big (raft/raft-handle-snapshot-reply l1 2 big nil 0 3))
+         (ae-mono (raft/raft-append-entries f2 5 0 0 (list (put-entry 5 1 "a" "1") (put-entry 1 2 "b" "2")) 0))
+         (f-t5 (raft/raft-make-node 1 5 'follower nil (list (put-entry 5 1 "a" "1")) 0 0 0))
+         (ae-prev (raft/raft-append-entries f-t5 5 1 5 (list (put-entry 1 2 "b" "2")) 0))
+         (f-snap (car (raft/raft-install-snapshot f2 5 3 2 (map "x" "1"))))
+         (ae-sub (raft/raft-append-entries f-snap 5 0 999999 (list (put-entry 1 1 "a" "1")
+                                                                   (put-entry 1 2 "b" "2")
+                                                                   (put-entry 2 3 "c" "3")) 3))
+         (ae-sub2 (raft/raft-append-entries f-snap 5 0 0 (list (put-entry 1 1 "a" "1")
+                                                               (put-entry 1 2 "b" "2")
+                                                               (put-entry 2 3 "c" "3")
+                                                               (put-entry 1 4 "d" "4")) 4)))
+    (assert-ok "hostile-terms: RequestVote rejects last-term > term" (not (cdr rv-fut)))
+    (assert-ok "hostile-terms: InstallSnapshot rejects last-included-term > term"
+      (and (not (cdr snap-fut)) (fx= (raft/raftnodestate-last-term (car snap-fut)) 0)))
+    (assert-ok "hostile-terms: vote-reply ignores 2^60-1 term without stepping down"
+      (and (not (cdr vr-big)) (fx= (raft/raftnodestate-term (car vr-big)) 5)))
+    (assert-ok "hostile-terms: append-reply ignores 2^60-1 term without stepping down"
+      (fx= (raft/raftnodestate-term ar-big) 5))
+    (assert-ok "hostile-terms: snapshot-reply ignores 2^60-1 term without stepping down"
+      (fx= (raft/raftnodestate-term sr-big) 5))
+    (assert-ok "hostile-terms: AppendEntries rejects non-monotonic entry terms"
+      (and (not (cdr ae-mono)) (fx= (raft/raftnodestate-last-index (car ae-mono)) 0)
+           (not (cdr ae-prev)) (fx= (raft/raftnodestate-last-term (car ae-prev)) 5)))
+    (assert-ok "hostile-terms: AppendEntries rejects prev-term > term and decreasing term past snapshot"
+      (and (not (cdr ae-sub)) (not (cdr ae-sub2))))
+    t))
+
 ;; Run pure Raft unit tests, then every cluster scenario on autonomous replica actors.
 (def xa-cli-main () -> i64 (!io !actors)
   (test-figure8-commit)
   (test-term-and-vote-rules)
   (test-log-truncation-rules)
   (test-append-entries-bounds)
+  (test-hostile-term-bounds)
   (test-snapshot-rules)
   (test-noop-and-read-index)
   (test-log-scaling)
