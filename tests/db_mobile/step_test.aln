@@ -1321,7 +1321,33 @@
              (chk "subsequent growing synced write still enforces EngAdmitCapacityExceeded"
                   (fx= (pr/msg-code (cdr w4)) (sc/status-from-eng (en/EngAdmitCapacityExceeded)))))))))
 
-;; Run all Wave 2A pure step & FFI-slot test groups; returns 0 iff all pass, else failing group 1..15.
+;; Verify handle-ckpt-read-chunk does not wrap 61-bit (off + mlen) near I61-MAX and sets done=true past EOF.
+(def- test-ckpt-read-chunk-i61-wrap () -> bool
+  (let* ((st-init (ss/core-state-new 1 (pr/ADMP-MAX-HEAP-BYTES) 0 0))
+         (vc0 (ss/r2extstate-verified-blocks (ss/corestate-r2 st-init)))
+         (r2-1 (ss/r2-start-ckpt (ss/corestate-r2 st-init) (put (map) "seg-1-1.adms" "HELLO_CKPT") vc0))
+         (st0 (ss/core-state-with-r2 st-init r2-1))
+         (r-max (dec-resp (ss/stepout-resp
+                            (loc/handle-ckpt-read-chunk st0
+                              (pr/MvList (vec (pr/MvStr "seg-1-1.adms") (pr/MvInt 1152921504606846975) (pr/MvInt 1048576)))))))
+         (r-near (dec-resp (ss/stepout-resp
+                             (loc/handle-ckpt-read-chunk st0
+                               (pr/MvList (vec (pr/MvStr "seg-1-1.adms") (pr/MvInt 1152921504606846900) (pr/MvInt 1048576)))))))
+         (r-mid (dec-resp (ss/stepout-resp
+                            (loc/handle-ckpt-read-chunk st0
+                              (pr/MvList (vec (pr/MvStr "seg-1-1.adms") (pr/MvInt 5) (pr/MvInt 1048576)))))))
+         (r-part (dec-resp (ss/stepout-resp
+                             (loc/handle-ckpt-read-chunk st0
+                               (pr/MvList (vec (pr/MvStr "seg-1-1.adms") (pr/MvInt 0) (pr/MvInt 5))))))))
+    (and (chk "ckpt-read-chunk I61-MAX status OK" (fx= (pr/msg-code r-max) (sc/STATUS-OK)))
+         (chk "ckpt-read-chunk I61-MAX empty chunk" (equal (list-bytes r-max 0) ""))
+         (chk "ckpt-read-chunk I61-MAX tot=10" (fx= (list-int r-max 1) 10))
+         (chk "ckpt-read-chunk I61-MAX done=true (no 61-bit wrap)" (list-bool r-max 2))
+         (chk "ckpt-read-chunk near-I61-MAX done=true" (and (equal (list-bytes r-near 0) "") (list-bool r-near 2)))
+         (chk "ckpt-read-chunk mid-to-eof slice & done=true" (and (equal (list-bytes r-mid 0) "_CKPT") (list-bool r-mid 2)))
+         (chk "ckpt-read-chunk partial slice & done=false" (and (equal (list-bytes r-part 0) "HELLO") (not (list-bool r-part 2)))))))
+
+;; Run all Wave 2A pure step & FFI-slot test groups; returns 0 iff all pass, else failing group 1..16.
 (def main () -> i64
   (cond
     ((not (test-ffi-slot)) 1)
@@ -1339,4 +1365,5 @@
     ((not (test-chunk-range-and-iit-parity)) 13)
     ((not (test-write-ok-crc-edge-lengths)) 14)
     ((not (test-sync-heap-clamp-accounting)) 15)
+    ((not (test-ckpt-read-chunk-i61-wrap)) 16)
     (t 0)))

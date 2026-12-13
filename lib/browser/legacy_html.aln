@@ -96,36 +96,56 @@
           ((fx= b0 111) (if (equal t0 "ol") (ast/NK-OL) (ast/NK-BOX)))
           (t (ast/NK-BOX))))))
 
+  ;; Explicit heap frame for O(1)-stack Safe Reader Mode sanitization on Wasm32 --wasm-no-tail-call.
+  (struct SrFrame
+    (kind i64)
+    (text str)
+    (rest (list LegacyNode))
+    (parent-acc (list ast/AmlNode)))
+
   ;; Safe Reader Mode sanitizer: drops script/style/iframe/object/embed/img/form/svg/head, strips all on* attrs,
   ;; validates every <a href> against UrlPolicy (converting unsafe links to inert text), and produces a
-  ;; pure Tier-0 PURE_STATIC AmlDoc with (caps none) and zero automatic subresource fetches!
-  (def- safe-reader-node ((nd LegacyNode) (upol u/UrlPolicy)) -> (? ast/AmlNode)
-    (let ((tg (legacynode-tag nd)))
-      (cond
-        ((or (equal tg "script") (equal tg "style") (equal tg "iframe") (equal tg "object")
-             (equal tg "embed") (equal tg "img") (equal tg "form") (equal tg "svg") (equal tg "head"))
-         nil)
-        ((equal tg "#text")
-         (ast/make-amlnode (ast/NK-TEXT) 0 0 (ast/SENTINEL-ACTION-NONE) (legacynode-text nd) 0 0 nil nil))
-        ((equal tg "a")
-         (let ((href (get-or (legacynode-attrs nd) "href" ""))
-               (chs (safe-reader-children (legacynode-children nd) upol nil)))
-           (match (u/sec-url-parse href upol)
-             ((res/Ok su)
-              (if (= (u/safeurl-scheme-id su) (vs/SCHEME-HTTPS))
-                (ast/make-amlnode (ast/NK-LINK) 0 0 (ast/SENTINEL-ACTION-NONE) (u/safeurl-canonical su) 0 0 nil chs)
-                (ast/make-amlnode (ast/NK-SPAN) 0 0 (ast/SENTINEL-ACTION-NONE) "" 0 0 nil chs)))
-             ((res/Err _)
-              (ast/make-amlnode (ast/NK-SPAN) 0 0 (ast/SENTINEL-ACTION-NONE) "" 0 0 nil chs)))))
-        (t
-         (let ((chs (safe-reader-children (legacynode-children nd) upol nil)))
-           (ast/make-amlnode (html-tag-to-aml-kind tg) 0 0 (ast/SENTINEL-ACTION-NONE) "" 0 0 nil chs))))))
-
-  (def- safe-reader-children ((cs (list LegacyNode)) (upol u/UrlPolicy) (acc (list ast/AmlNode))) -> (list ast/AmlNode)
+  ;; pure Tier-0 PURE_STATIC AmlDoc with (caps none) in O(1) call stack.
+  (def- safe-reader-iter ((cs (list LegacyNode)) (upol u/UrlPolicy) (acc (list ast/AmlNode))
+                          (stk (list SrFrame))) -> (list ast/AmlNode)
     (if (null cs)
-      (reverse acc)
-      (let ((r (safe-reader-node (car cs) upol)))
-        (safe-reader-children (cdr cs) upol (if (null r) acc (cons r acc))))))
+      (if (null stk)
+        (reverse acc)
+        (let* ((fr (car stk))
+               (built (ast/make-amlnode (srframe-kind fr) 0 0 (ast/SENTINEL-ACTION-NONE)
+                        (srframe-text fr) 0 0 nil (reverse acc))))
+          (safe-reader-iter (srframe-rest fr) upol (cons built (srframe-parent-acc fr)) (cdr stk))))
+      (let* ((nd (car cs)) (rst (cdr cs)) (tg (legacynode-tag nd)))
+        (cond
+          ((or (equal tg "script") (equal tg "style") (equal tg "iframe") (equal tg "object")
+               (equal tg "embed") (equal tg "img") (equal tg "form") (equal tg "svg") (equal tg "head"))
+           (safe-reader-iter rst upol acc stk))
+          ((equal tg "#text")
+           (let ((tn (ast/make-amlnode (ast/NK-TEXT) 0 0 (ast/SENTINEL-ACTION-NONE) (legacynode-text nd) 0 0 nil nil)))
+             (safe-reader-iter rst upol (cons tn acc) stk)))
+          ((equal tg "a")
+           (let* ((href (get-or (legacynode-attrs nd) "href" ""))
+                  (pr (match (u/sec-url-parse href upol)
+                        ((res/Ok su)
+                         (if (= (u/safeurl-scheme-id su) (vs/SCHEME-HTTPS))
+                           (cons (ast/NK-LINK) (u/safeurl-canonical su))
+                           (cons (ast/NK-SPAN) "")))
+                        ((res/Err _) (cons (ast/NK-SPAN) ""))))
+                  (kids (legacynode-children nd)))
+             (if (null kids)
+               (let ((leaf (ast/make-amlnode (car pr) 0 0 (ast/SENTINEL-ACTION-NONE) (cdr pr) 0 0 nil nil)))
+                 (safe-reader-iter rst upol (cons leaf acc) stk))
+               (safe-reader-iter kids upol nil (cons (make-srframe (car pr) (cdr pr) rst acc) stk)))))
+          (t
+           (let ((k (html-tag-to-aml-kind tg)) (kids (legacynode-children nd)))
+             (if (null kids)
+               (let ((leaf (ast/make-amlnode k 0 0 (ast/SENTINEL-ACTION-NONE) "" 0 0 nil nil)))
+                 (safe-reader-iter rst upol (cons leaf acc) stk))
+               (safe-reader-iter kids upol nil (cons (make-srframe k "" rst acc) stk)))))))))
+
+  ;; Sanitize a list of LegacyNode children into Tier-0 PURE_STATIC AmlNodes (O(1) stack).
+  (def- safe-reader-children ((cs (list LegacyNode)) (upol u/UrlPolicy) (acc (list ast/AmlNode))) -> (list ast/AmlNode)
+    (safe-reader-iter cs upol acc nil))
 
   ;; Upgrade any legacy HTML string into a sanitized Tier-0 PURE_STATIC AmlDoc (Safe Reader Mode).
   (def legacy-safe-reader ((raw-html str) (upol u/UrlPolicy) (limits lim/BrowserLimits))

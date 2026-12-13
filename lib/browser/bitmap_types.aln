@@ -50,25 +50,41 @@
                (row (build-px-row (strbuf-to-str sb4) w (strbuf-new (fxshl w 2)))))
           (fill-rows-go! buf row (fxshl w 2) 0 h)))))
 
-  ;; Integer square root for rounded-corner inset math.
+  ;; Integer square root for rounded-corner inset math (overflow-free midpoint).
   (def- isqrt-go ((n i64) (lo i64) (hi i64)) -> i64
     (if (fx>= lo hi)
       lo
-      (let ((mid (fxshr (fx+ (fx+ lo hi) 1) 1)))
+      (let ((mid (fx+ lo (fxshr (fx+ (fx- hi lo) 1) 1))))
         (if (fx<= (fx* mid mid) n)
           (isqrt-go n mid hi)
           (isqrt-go n lo (fx- mid 1))))))
 
+  ;; Minimal right shift keeping `(fxshr rad sh) <= 1073741823` so `rad1 * rad1` fits in signed 61-bit fixnum.
+  (def- rrect-shift ((rad i64) (sh i64)) -> i64
+    (if (fx<= (fxshr rad sh) 1073741823) sh (rrect-shift rad (fx+ sh 1))))
+
   ;; Horizontal pixel inset for rounded corner of radius `rad` at vertical offset `row` from corner edge.
+  ;; Uses exact 61-bit integer math for rad <= 1073741823 and pure-integer right-shift scaling for larger radii.
   (def rrect-inset ((rad i64) (row i64)) -> i64
-    (if (or (fx<= rad 0) (fx>= row rad) (fx< row 0))
-      0
-      (let* ((dy (fx- rad row))
-             (sq (fx- (fx* rad rad) (fx* dy dy))))
-        (if (fx<= sq 0)
-          rad
-          (let ((dx (isqrt-go sq 0 rad)))
-            (if (fx> rad dx) (fx- rad dx) 0))))))
+    (cond
+      ((or (fx<= rad 0) (fx>= row rad) (fx< row 0)) 0)
+      ((fx> rad 1073741823)
+       (let* ((sh (rrect-shift rad 1))
+              (rad1 (fxshr rad sh))
+              (row1 (fxshr row sh))
+              (dy1 (fx- rad1 row1))
+              (sq1 (fx- (fx* rad1 rad1) (fx* dy1 dy1))))
+         (if (fx<= sq1 0)
+           rad
+           (let ((dx (fxshl (isqrt-go sq1 0 rad1) sh)))
+             (if (fx> rad dx) (fx- rad dx) 0)))))
+      (t
+       (let* ((dy (fx- rad row))
+              (sq (fx- (fx* rad rad) (fx* dy dy))))
+         (if (fx<= sq 0)
+           rad
+           (let ((dx (isqrt-go sq 0 rad)))
+             (if (fx> rad dx) (fx- rad dx) 0)))))))
 
   ;; Nearest-neighbor RGBA row blit with straight-alpha over opaque destination.
   (def- blit-row-xy! ((buf !u8-vec) (w i64) (dst-y i64) (x i64) (x1 i64) (rx0 i64) (rw i64)
