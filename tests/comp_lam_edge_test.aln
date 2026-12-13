@@ -223,6 +223,20 @@
          (vec4-rel-ok? f-pal f-gen 1.0e-12)
          (f64= (f64-vec-ref f-z 0) 0.0) (f64= (f64-vec-ref f-z 3) 0.0))))
 
+;; Verify high-anisotropy palindrome first-ply factors avoid pre-multiplied Q*strain cancellation.
+(def- aniso-cancel-ok? ((h Fixtures)) -> bool
+  (let* ((lim (fixtures-lim h)) (env (fixtures-env h))
+         (m-an (ok (l/comp-lamina 1.0e25 1.0 1.0 0.0)))
+         (pa0 (ok (l/comp-ply m-an 0.5 0.1 0.0 0.0 0.0 0.0)))
+         (pa1 (ok (l/comp-ply m-an 0.5 0.2 0.0 0.0 0.0 0.0)))
+         ;; cos^2(0.5) and sin^2(0.5) so fiber strain e1 = -s^2*c^2 + c^2*s^2 = 0.0 exactly.
+         (c05 0.8775825618903728) (s05 0.479425538604203)
+         (u-an (f64-vec-from-list (list (f64- 0.0 (f64* s05 s05)) (f64* c05 c05) 0.0 0.0 0.0 0.0)))
+         (s-an (ok (l/comp-strength 10.0 10.0 10.0 10.0 10.0 10.0)))
+         (f-pal (l/comp-first-ply-factors (list pa0 pa1 pa1 pa0) u-an env s-an 0.0 lim))
+         (f-gen (l/comp-first-ply-factors (list pa0 pa1 pa0 pa1) u-an env s-an 0.0 lim)))
+    (and (r/ok-p f-pal) (r/ok-p f-gen) (vec4-rel-ok? (ok f-pal) (ok f-gen) 1.0e-12))))
+
 ;; Completes only after every trial returned without raising or publishing a nonfinite success.
 (def main () -> str
   (let* ((lim (l/comp-default-limits)) (short (ok (l/comp-limits 1 1 1)))
@@ -232,6 +246,6 @@
          (b (ok (p/comp-plate 1.0 1.0 1.0 1.0 0.25 0.375)))
          (fx (make-fixtures lim short m p a s b env (f64-vec-make 1 1.0)))
          (n (campaign 0 fx 0)))
-    (if (and (fx= n 4800) (review-regressions-ok? fx) (fast-path-regressions-ok? fx))
+    (if (and (fx= n 4800) (review-regressions-ok? fx) (fast-path-regressions-ok? fx) (aniso-cancel-ok? fx))
       "COMP_LAM_EDGE_OK trials=51200 finite=4800 rejected=46400 raises=0 nonfinite_ok=0 ALL_TESTS_PASSED"
       (error (cat "unexpected finite control count " (str n))))))
