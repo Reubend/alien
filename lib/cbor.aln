@@ -191,8 +191,8 @@
                     (cbor-node-header? (vec-ref v 4)) (bounded? (vec-ref v 5) 67108865) (bounded? (vec-ref v 6) 67108865)))
             (8 (and (ctape-p raw) (stringp (vec-ref v 2)) (i64-vecp (vec-ref v 3)) (bounded? (vec-ref v 4) 33554432)
                     (bounded? (vec-ref v 5) 67108865) (bounded? (vec-ref v 6) 67108865) (bounded? (vec-ref v 7) 512)
-                    (let (((tl i64) (narrow (vec-ref v 4))) ((tv i64-vec) (narrow (vec-ref v 3))))
-                      (and (fx> tl 0) (fx<= tl (i64-vec-len tv))))))
+                    (not (eq (cbor-tape-root-kind (narrow (vec-ref v 2)) (narrow (vec-ref v 3)) (narrow (vec-ref v 4))
+                                                  (narrow (vec-ref v 5)) (narrow (vec-ref v 6)) (narrow (vec-ref v 7))) 'invalid))))
             (2 (or (cnull-p raw) (cundefined-p raw)))
             (else nil))))))
   ;; Minimum canonical wire length and expanded node count for a shallowly checked value.
@@ -337,11 +337,13 @@
   ;; Retrieves a float including signed zeros, infinities and NaN.
   (def (cbor-float-value a) ((v a)) -> (res/Option f64)
     (if (not (shape? v)) (res/None) (match (unroll-or-self (narrow v)) ((CFloat _ x _) (res/Some x)) (_ (res/None)))))
-  ;; Retrieves both assigned and unassigned simple numbers (never a float).
+  ;; Retrieves both assigned and unassigned simple numbers (never a float); rejects corrupt forged CTapes.
   (def (cbor-simple-value a) ((v a)) -> (res/Option i64)
     (if (not (shape? v)) (res/None)
-      (match (unroll-or-self (narrow v)) ((CBool _ b) (res/Some (if b 21 20))) ((CNull _) (res/Some 22))
-             ((CUndefined _) (res/Some 23)) ((CSimple _ n) (res/Some n)) (_ (res/None)))))
+      (let ((u (if (ctape-p v) (cbor-unroll-checked (narrow v)) (narrow v))))
+        (if (null u) (res/None)
+          (match u ((CBool _ b) (res/Some (if b 21 20))) ((CNull _) (res/Some 22))
+                 ((CUndefined _) (res/Some 23)) ((CSimple _ n) (res/Some n)) (_ (res/None)))))))
   ;; Searches safely without validating unrelated value trees; only inspected keys spend the search budget.
   (def- (map-get-loop a) ((es a) (n i64) (key CborVal) (b i64) (k i64)) -> (res/Option CborVal)
     (cond ((or (fx= n 0) (null es)) (res/None))
@@ -357,8 +359,8 @@
       ((not (shape? m)) (res/None))
       ((ctape-p m)
        (match (narrow m)
-         ((CTape _ src tv tlen _ _ td)
-          (if (and (shape? key) (ctext-p key) (fx<= td 48))
+         ((CTape _ src tv tlen cb ck td)
+          (if (and (shape? key) (ctext-p key) (fx>= td 1) (fx<= td 16) (eq (cbor-tape-root-kind src tv tlen cb ck td) 'map))
             (match (narrow key)
               ((CText _ ks)
                (if (not (scan/valid-utf8-p ks)) (res/None)
@@ -861,7 +863,7 @@
              (if (fx> (strbuf-len s0) lim) (strbuf-clear! s0) (fast-emit x (fx+ depth 1) maxd lim ic s0)))))
         ((CTape _ src tv tlen cb ck td)
          (if (or (fx> (fx+ depth td) maxd) (fx> (fx+ (strbuf-len sb) cb) lim) (fx> ck ic)) (strbuf-clear! sb)
-           (cbor-tape-emit-top src tv tlen (strbuf-len sb) (fx+ (strbuf-len sb) cb) (fx- maxd depth) ck sb)))
+           (cbor-tape-emit-top src tv tlen (strbuf-len sb) (fx+ (strbuf-len sb) cb) td ck sb)))
         ((CNull _) (if (fx>= (strbuf-len sb) lim) (strbuf-clear! sb) (strbuf-push-byte! sb 246)))
         ((CUndefined _) (if (fx>= (strbuf-len sb) lim) (strbuf-clear! sb) (strbuf-push-byte! sb 247)))
         ((CSimple _ sv)
@@ -897,7 +899,7 @@
            (match (narrow v)
              ((CTape _ src tv tlen cb ck td)
               (if (and (fx<= cb cap) (fx<= ck ic) (fx<= td dc))
-                (let (((out !strbuf) (cbor-tape-emit-top src tv tlen 0 cb dc ck (strbuf-new cb))))
+                (let (((out !strbuf) (cbor-tape-emit-top src tv tlen 0 cb td ck (strbuf-new cb))))
                   (if (fx= (strbuf-len out) cb) (res/Ok (strbuf-to-str out)) (encode-general v opts)))
                 (encode-general v opts)))
              (_ (encode-general v opts))))
@@ -1428,13 +1430,13 @@
                     (let ((x (double-from-limbs hi lo))) (values (CFloat 'cbor-record x (nan-fraction x 27 hi lo)) (fx+ i 2) 9 1))
                     (values bad -1 0 0)))))
           (else (values bad -1 0 0))))))
-  ;; Validates and materializes a CTape directly in one pass for depth <= 48, or via O(1)-stack emit+decode past 48.
+  ;; Validates and materializes a CTape directly in one pass for depth <= 16, or via O(1)-stack emit+decode past 16.
   (def- cbor-unroll-checked ((v CborVal)) -> (? CborVal)
     (match v
       ((CTape _ src tv tlen cb ck td)
        (cond
-         ((or (fx<= cb 0) (fx> cb 67108865) (fx<= ck 0) (fx> ck 67108865) (fx< td 0) (fx> td 512)) nil)
-         ((fx<= td 48)
+         ((eq (cbor-tape-root-kind src tv tlen cb ck td) 'invalid) nil)
+         ((fx<= td 16)
           (bind ((u CborVal) (ni i64) (ub i64) (uk i64)) (cbor-unroll-item src (len src) tv 0 tlen 0 td)
             (if (and (fx= ni tlen) (fx= ub cb) (fx= uk ck)) u nil)))
          (t (if (fx> cb 67108864) nil
