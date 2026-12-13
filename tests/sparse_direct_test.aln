@@ -881,6 +881,55 @@
           (r/Ok "multi-bitexact-ok")
           (r/Err "sparse-chol-solve-multi diverged from sparse-chol-solve"))))))
 
+;; Checks max |u_i . u_j - delta_ij| across basis columns [0, k).
+(def- basis-ortho-err ((vs (vec f64-vec)) (k i64) (i i64) (j i64) (mx f64)) -> f64
+  (cond
+    ((fx>= i k) mx)
+    ((fx>= j k) (basis-ortho-err vs k (fx+ i 1) 0 mx))
+    (t (let* ((d (f64- (f64-vec-dot (vec-ref vs i) (vec-ref vs j)) (if (fx= i j) 1.0 0.0)))
+              (ad (if (f64< d 0.0) (f64- 0.0 d) d)))
+         (basis-ortho-err vs k i (fx+ j 1) (if (f64> ad mx) ad mx))))))
+
+;; Returns max lane value in f64-vec v[0..k).
+(def- max-f64-vec ((v f64-vec) (i i64) (k i64) (mx f64)) -> f64
+  (if (fx>= i k) mx (let ((x (f64-vec-ref v i))) (max-f64-vec v (fx+ i 1) k (if (f64> x mx) x mx)))))
+
+;; Verifies supernodal Cholesky (4-col/2-col numeric + multi-RHS bit-exact), explicit-zero symmetry fallback,
+;; and Simon-Zha selective reorthogonalization + 4x4 blocked rotation in sparse-svds.
+(def- test-supernodal-chol-and-gkl () -> (r/Result str str)
+  (let-result ((a20 (sp/csr-poisson-2d 20 20))
+               (fac (sd/sparse-chol-factor a20))
+               (b0 (r/Ok (make-rhs (f64-vec-make 400 0.0) 0 400 71)))
+               (b1 (r/Ok (f64-vec-make 400 0.0)))
+               (b2 (r/Ok (make-rhs (f64-vec-make 400 0.0) 0 400 73)))
+               (b3 (r/Ok (make-rhs (f64-vec-make 400 0.0) 0 400 79)))
+               (xm (sd/sparse-chol-solve-multi fac (vec b0 b1 b2 b3)))
+               (x0 (sd/sparse-chol-solve fac b0))
+               (x1 (sd/sparse-chol-solve fac b1))
+               (x2 (sd/sparse-chol-solve fac b2))
+               (x3 (sd/sparse-chol-solve fac b3))
+               (a-ez (sp/csr-from-coo 3 3 (i64-vec-from-list (list 0 0 1 2))
+                       (i64-vec-from-list (list 0 1 1 2)) (f64-vec-from-list (list 2.0 0.0 3.0 4.0))))
+               (ez-sym (amd/sparse-is-symmetric-p a-ez))
+               (a-as (sp/csr-from-coo 3 3 (i64-vec-from-list (list 0 0 1 1 2))
+                       (i64-vec-from-list (list 0 1 0 1 2)) (f64-vec-from-list (list 2.0 1.0 1.0001 3.0 4.0))))
+               (as-sym (amd/sparse-is-symmetric-p a-as))
+               (rect (make-rect-sparse 400 120 3200 12345))
+               (sv (se/sparse-svds rect 6)))
+    (let* ((r0 (rel-res a20 x0 b0))
+           (uerr (basis-ortho-err (se/sparsesvdresult-u sv) 6 0 0 0.0))
+           (verr (basis-ortho-err (se/sparsesvdresult-v sv) 6 0 0 0.0))
+           (sres (max-f64-vec (se/sparsesvdresult-residuals sv) 0 6 0.0)))
+      (cond
+        ((not (and (vec-bits-eq? (vec-ref xm 0) x0 0 400) (vec-bits-eq? (vec-ref xm 1) x1 0 400)
+                   (vec-bits-eq? (vec-ref xm 2) x2 0 400) (vec-bits-eq? (vec-ref xm 3) x3 0 400)))
+         (r/Err "20x20 supernodal multi-RHS not bit-exact"))
+        ((f64> r0 1.0e-13) (r/Err "20x20 supernodal Cholesky residual >= 1e-13"))
+        ((or (not ez-sym) as-sym) (r/Err "explicit-zero or asymmetric symmetry check failed"))
+        ((or (f64> uerr 1.0e-11) (f64> verr 1.0e-11) (f64> sres 1.0e-10))
+         (r/Err "400x120 GKL selective-reortho orthonormality or residual failed"))
+        (t (r/Ok "supernodal-gkl-ok"))))))
+
 ;; Main test entrypoint: runs all exact oracles and hashes deterministic transcript with SHA-256.
 (def main () -> str
   (match (let-result ((s1 (test-amd-laplacian))
@@ -892,7 +941,8 @@
                       (s7 (test-review-regressions))
                       (_s8 (test-subnormal-spectral))
                       (_s9 (test-reortho-scale-conditioning))
-                      (_s10 (test-chol-multi-bitexact)))
+                      (_s10 (test-chol-multi-bitexact))
+                      (_s11 (test-supernodal-chol-and-gkl)))
            (let* ((transcript (cat s1 "|" (str s2) "|" (str s3) "|" s4 "|" s5 "|" s6 "|" s7))
                   (digest (cr/sha256-hex transcript)))
              (r/Ok (cat "SPARSE_DIRECT_OK ALL_TESTS_PASSED SHA256=" digest))))

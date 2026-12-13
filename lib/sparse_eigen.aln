@@ -730,14 +730,9 @@
   ;; Thick-Restart Lanczos (`sparse-eigsh`, including Shift-Invert `'si`)
   ;; ---------------------------------------------------------------------------
 
-  ;; Subtracts known row-j couplings T[j, 0..j-1] from w0 before measuring DGKS norm.
+  ;; Subtracts known row-j couplings T[j, 0..j-1] from w0 in 4-way fused AVX2 passes before measuring DGKS norm.
   (def- sub-row-couplings ((q (vec f64-vec)) (tr f64-vec) (w !f64-vec) (i i64) (j i64)) -> !f64-vec
-    (if (fx>= i j)
-      w
-      (let ((c (f64-vec-ref tr i)))
-        (if (f64= c 0.0)
-          (sub-row-couplings q tr w (fx+ i 1) j)
-          (sub-row-couplings q tr (f64-vec-axpy (f64- 0.0 c) (vec-ref q i) w) (fx+ i 1) j)))))
+    (if (fx<= j i) w (let ((n (f64-vec-len w))) (cgs-sub q tr w i j n 0.0))))
 
   ;; Completes one Lanczos step inline inside lanczos-extend over fresh unique w0 = op(q_j) (zero extra LU solve or copy).
   (defmacro lanczos-step-m (a lu-opt q trows j m n seed mv qj w0)
@@ -1209,31 +1204,39 @@
   ;; Never forms A^T A: uses only CSR SpMV with A and A^T.
   ;; ---------------------------------------------------------------------------
 
-  ;; Same optimization for GKL: subtract known column-j couplings B[0..j-1, j] from av and alpha*v_j from atu
-  ;; before measuring DGKS norm drop.
+  ;; Same optimization for GKL: subtracts the known couplings of column j (only beta_{j-1} u_{j-1} past the restart
+  ;; column), then runs full CGS2 on both U and V every step so Ritz residual estimates stay true residuals.
   (def- gkl-extend ((a SpOp) (atr SpOp) (u (vec f64-vec)) (v (vec f64-vec))
-                    (bcols (vec f64-vec)) (j i64) (ncv i64) (m i64) (n i64) (seed i64) (mv i64))
+                    (bcols (vec f64-vec)) (start i64) (j i64) (ncv i64) (m i64) (n i64) (seed i64) (mv i64))
       -> (res/Result (tuple (vec f64-vec) (vec f64-vec) (vec f64-vec) f64 f64-vec i64 i64) str)
     (let* ((vj (vec-ref v j))
            ((av !f64-vec) (fast-spmv a vj))
-           (av-nrm (norm2-uniq av)))
+           (bcj (vec-ref bcols j))
+           (fast-sub (and (fx> j start) (fx> j 0)))
+           (c-prev (if fast-sub (f64-vec-ref bcj (fx- j 1)) 0.0))
+           (av-nrm0 (if fast-sub 0.0 (norm2-uniq av)))
+           ((w0 !f64-vec) (if fast-sub
+                            (if (f64= c-prev 0.0) av (f64-vec-axpy (f64- 0.0 c-prev) (vec-ref u (fx- j 1)) av))
+                            (sub-row-couplings u bcj av 0 j)))
+           (a0-pre (norm2-uniq w0))
+           (av-nrm (if fast-sub (hypotf a0-pre c-prev) av-nrm0)))
       (if (not (amd/sparse-finite-p av-nrm))
         (res/Err "sparse_eigen: non-finite SpMV in svds")
-        (let* ((bcj (vec-ref bcols j))
-               ((w0 !f64-vec) (sub-row-couplings u bcj av 0 j))
-               ((w1 !f64-vec) (mgs-dgks u w0 j))
-               (a0 (norm2-uniq w1))
+        (let* ((need-u-orth (fx> j 0))
+               ((w1 !f64-vec) (if need-u-orth (mgs-dgks u w0 j) w0))
+               (a0 (if need-u-orth (norm2-uniq w1) a0-pre))
                (defl-u (deflated-p a0 av-nrm))
                (alpha (if defl-u 0.0 a0))
                (uj (if defl-u (rand-unit-ortho u j m seed 8) (vec-normalize-inplace w1 alpha m)))
                (u1 (vec-set u j uj))
                (bc1 (vec-set bcols j (f64-vec-set bcj j alpha)))
                ((atu !f64-vec) (fast-spmv atr uj))
-               (atu-nrm (norm2-uniq atu)))
+               ((r0 !f64-vec) (if (f64= alpha 0.0) atu (f64-vec-axpy (f64- 0.0 alpha) vj atu)))
+               (r0-nrm (norm2-uniq r0))
+               (atu-nrm (hypotf r0-nrm alpha)))
           (if (not (amd/sparse-finite-p atu-nrm))
             (res/Err "sparse_eigen: non-finite transpose SpMV in svds")
-            (let* (((r0 !f64-vec) (f64-vec-axpy (f64- 0.0 alpha) vj atu))
-                   ((r1 !f64-vec) (mgs-dgks v r0 (fx+ j 1)))
+            (let* (((r1 !f64-vec) (mgs-dgks v r0 (fx+ j 1)))
                    (b0 (norm2-uniq r1))
                    (defl-v (deflated-p b0 atu-nrm))
                    (beta (if defl-v 0.0 b0))
@@ -1244,7 +1247,7 @@
                 (let* ((vnext (if defl-v (rand-unit-ortho v (fx+ j 1) n seed1 8) (vec-normalize-inplace r1 beta n)))
                        (j1 (fx+ j 1))
                        (bc2 (vec-set bc1 j1 (f64-vec-set (vec-ref bc1 j1) j beta))))
-                  (gkl-extend a atr u1 (vec-set v j1 vnext) bc2 j1 ncv m n (lcg-step seed1) (fx+ mv 2))))))))))
+                  (gkl-extend a atr u1 (vec-set v j1 vnext) bc2 start j1 ncv m n (lcg-step seed1) (fx+ mv 2))))))))))
 
   ;; Counts how many of the top k singular triplets satisfy |beta * P[ncv-1, i]| <= tol * max(s_i, 1e-12 * s_0).
   (def- count-svd-conv ((s f64-vec) (pcols (vec f64-vec)) (beta f64) (i i64) (k i64)
@@ -1263,35 +1266,74 @@
                         (not (f64> (f64/ r smax) (f64* tol sc))))))))
         (count-svd-conv s pcols beta (fx+ i 1) k ncv1 tol smax (if ok (fx+ cnt 1) cnt)))))
 
-  ;; Prepares p thick-restart Ritz triplets (U_new[0..p-1], V_new[0..p-1], B_new diagonal + column p).
-  ;; Reorthogonalizes every 4th cycle (or on norm drift > 1e-12) to keep long runs strictly orthonormal.
+  ;; Finishes one thick-restart SVD basis vector (U or V): optional MGS reorth + normalization.
+  (def- gkl-basis-finish ((qi0 !f64-vec) (qnew (vec f64-vec)) (i i64) (dim i64) (reorth bool)) -> (vec f64-vec)
+    (let* ((nrm0 (norm2-uniq qi0))
+           ((qi1 !f64-vec) (if (or reorth (f64> (absf (f64- nrm0 1.0)) 1.0e-12)) (mgs-dgks qnew qi0 i) qi0))
+           (nrm (if (or reorth (f64> (absf (f64- nrm0 1.0)) 1.0e-12)) (norm2-uniq qi1) nrm0))
+           (qi (if (or reorth (f64> (absf (f64- nrm 1.0)) 1.0e-13))
+                 (if (f64> nrm 1.0e-12) (vec-scale-inplace qi1 (f64/ 1.0 nrm) 0 dim) (find-basis-ortho qnew i dim 0))
+                 qi1)))
+      (vec-set qnew i qi)))
+
+  ;; Fixed inputs for 4x4 AVX2 blocked SVD thick-restart basis rotation Q_new = Q * Y.
+  (struct SvdRotCtx (q (vec f64-vec)) (ys (vec f64-vec)) (p i64) (ncv i64) (dim i64) (reorth bool))
+
+  ;; Rotates p SVD basis vectors 4 at a time via 4x4 cache-blocked AVX2 axpy4-loop (pure self-tail, O(1) stack).
+  (def- gkl-rot-go ((cx SvdRotCtx) (qnew (vec f64-vec)) (i i64) (j i64)
+                    (a !f64-vec) (b !f64-vec) (c !f64-vec) (d !f64-vec)) -> (vec f64-vec)
+    (let ((p (svdrotctx-p cx)) (ncv (svdrotctx-ncv cx)) (dim (svdrotctx-dim cx)) (ro (svdrotctx-reorth cx)))
+      (cond
+        ((fx< j 0)
+         (cond
+           ((fx>= i p) qnew)
+           ((fx<= (fx+ i 4) p)
+            (gkl-rot-go cx qnew i 0 (f64-vec-make dim 0.0) (f64-vec-make dim 0.0) (f64-vec-make dim 0.0) (f64-vec-make dim 0.0)))
+           (t (gkl-rot-go cx (gkl-basis-finish (lin-comb (svdrotctx-q cx) (vec-ref (svdrotctx-ys cx) i) (f64-vec-make dim 0.0) 0 ncv)
+                                               qnew i dim ro) (fx+ i 1) -1 a b c d))))
+        ((fx>= j ncv)
+         (let* ((q1 (gkl-basis-finish a qnew i dim ro))
+                (q2 (gkl-basis-finish b q1 (fx+ i 1) dim ro))
+                (q3 (gkl-basis-finish c q2 (fx+ i 2) dim ro))
+                (q4 (gkl-basis-finish d q3 (fx+ i 3) dim ro)))
+           (gkl-rot-go cx q4 (fx+ i 4) -1 (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0))))
+        ((fx<= (fx+ j 4) ncv)
+         (let* ((q (svdrotctx-q cx)) (ys (svdrotctx-ys cx))
+                (q0 (vec-ref q j)) (q1 (vec-ref q (fx+ j 1))) (q2 (vec-ref q (fx+ j 2))) (q3 (vec-ref q (fx+ j 3)))
+                (y0 (vec-ref ys i)) (y1 (vec-ref ys (fx+ i 1))) (y2 (vec-ref ys (fx+ i 2))) (y3 (vec-ref ys (fx+ i 3)))
+                ((a1 !f64-vec) (axpy4-loop a q0 q1 q2 q3 (f64-vec-ref y0 j) (f64-vec-ref y0 (fx+ j 1)) (f64-vec-ref y0 (fx+ j 2)) (f64-vec-ref y0 (fx+ j 3)) 0 dim))
+                ((b1 !f64-vec) (axpy4-loop b q0 q1 q2 q3 (f64-vec-ref y1 j) (f64-vec-ref y1 (fx+ j 1)) (f64-vec-ref y1 (fx+ j 2)) (f64-vec-ref y1 (fx+ j 3)) 0 dim))
+                ((c1 !f64-vec) (axpy4-loop c q0 q1 q2 q3 (f64-vec-ref y2 j) (f64-vec-ref y2 (fx+ j 1)) (f64-vec-ref y2 (fx+ j 2)) (f64-vec-ref y2 (fx+ j 3)) 0 dim))
+                ((d1 !f64-vec) (axpy4-loop d q0 q1 q2 q3 (f64-vec-ref y3 j) (f64-vec-ref y3 (fx+ j 1)) (f64-vec-ref y3 (fx+ j 2)) (f64-vec-ref y3 (fx+ j 3)) 0 dim)))
+           (gkl-rot-go cx qnew i (fx+ j 4) a1 b1 c1 d1)))
+        (t
+         (let* ((ys (svdrotctx-ys cx)) (qj (vec-ref (svdrotctx-q cx) j))
+                ((a1 !f64-vec) (axpy-nz (f64-vec-ref (vec-ref ys i) j) qj a))
+                ((b1 !f64-vec) (axpy-nz (f64-vec-ref (vec-ref ys (fx+ i 1)) j) qj b))
+                ((c1 !f64-vec) (axpy-nz (f64-vec-ref (vec-ref ys (fx+ i 2)) j) qj c))
+                ((d1 !f64-vec) (axpy-nz (f64-vec-ref (vec-ref ys (fx+ i 3)) j) qj d)))
+           (gkl-rot-go cx qnew i (fx+ j 1) a1 b1 c1 d1))))))
+
+  ;; Fills new projected bidiagonal B_new diagonal s[0..p) and column p entries beta * P[ncv-1, 0..p).
+  (def- gkl-fill-bnew ((s f64-vec) (pcols (vec f64-vec)) (beta f64) (bnew (vec f64-vec))
+                       (i i64) (p i64) (ncv i64)) -> (vec f64-vec)
+    (if (fx>= i p) bnew
+      (let* ((rho (f64* beta (f64-vec-ref (vec-ref pcols i) (fx- ncv 1))))
+             (bci (f64-vec-set (f64-vec-make ncv 0.0) i (f64-vec-ref s i)))
+             (bcp (f64-vec-set (vec-ref bnew p) i rho)))
+        (gkl-fill-bnew s pcols beta (vec-set (vec-set bnew i bci) p bcp) (fx+ i 1) p ncv))))
+
+  ;; Prepares p thick-restart Ritz triplets (U_new[0..p-1], V_new[0..p-1], B_new) using 4x4 AVX2 blocked rotation.
   (def- gkl-restart-prep ((u (vec f64-vec)) (v (vec f64-vec)) (s f64-vec) (pcols (vec f64-vec)) (qcols (vec f64-vec))
                           (beta f64) (unew (vec f64-vec)) (vnew (vec f64-vec)) (bnew (vec f64-vec))
                           (i i64) (p i64) (ncv i64) (m i64) (n i64) (reorth bool))
       -> (tuple (vec f64-vec) (vec f64-vec) (vec f64-vec))
-    (if (fx>= i p)
-      (vec unew vnew bnew)
-      (let* ((pi (vec-ref pcols i))
-             (qi (vec-ref qcols i))
-             ((ui0 !f64-vec) (lin-comb u pi (f64-vec-make m 0.0) 0 ncv))
-             (un0 (norm2-uniq ui0))
-             ((ui1 !f64-vec) (if (or reorth (f64> (absf (f64- un0 1.0)) 1.0e-12)) (mgs-dgks unew ui0 i) ui0))
-             (unrm (if (or reorth (f64> (absf (f64- un0 1.0)) 1.0e-12)) (norm2-uniq ui1) un0))
-             (ui (if (f64> (absf (f64- unrm 1.0)) 1.0e-13)
-                   (if (f64> unrm 1.0e-12) (vec-scale-inplace ui1 (f64/ 1.0 unrm) 0 m) (find-basis-ortho unew i m 0))
-                   ui1))
-             ((vi0 !f64-vec) (lin-comb v qi (f64-vec-make n 0.0) 0 ncv))
-             (vn0 (norm2-uniq vi0))
-             ((vi1 !f64-vec) (if (or reorth (f64> (absf (f64- vn0 1.0)) 1.0e-12)) (mgs-dgks vnew vi0 i) vi0))
-             (vnrm (if (or reorth (f64> (absf (f64- vn0 1.0)) 1.0e-12)) (norm2-uniq vi1) vn0))
-             (vi (if (f64> (absf (f64- vnrm 1.0)) 1.0e-13)
-                   (if (f64> vnrm 1.0e-12) (vec-scale-inplace vi1 (f64/ 1.0 vnrm) 0 n) (find-basis-ortho vnew i n 0))
-                   vi1))
-             (rho (f64* beta (f64-vec-ref pi (fx- ncv 1))))
-             (bci (f64-vec-set (f64-vec-make ncv 0.0) i (f64-vec-ref s i)))
-             (bcp (f64-vec-set (vec-ref bnew p) i rho)))
-        (gkl-restart-prep u v s pcols qcols beta (vec-set unew i ui) (vec-set vnew i vi)
-                          (vec-set (vec-set bnew i bci) p bcp) (fx+ i 1) p ncv m n reorth))))
+    (let* ((un (gkl-rot-go (make-svdrotctx u pcols p ncv m reorth) unew i -1
+                           (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)))
+           (vn (gkl-rot-go (make-svdrotctx v qcols p ncv n reorth) vnew i -1
+                           (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)))
+           (bn (gkl-fill-bnew s pcols beta bnew i p ncv)))
+      (vec un vn bn)))
 
   ;; Computes true singular triplet residuals sqrt(||A v_i - s_i u_i||^2 + ||A^T u_i - s_i v_i||^2).
   (def- svd-residuals-loop ((a SpOp) (atr SpOp) (us (vec f64-vec)) (vs (vec f64-vec))
@@ -1324,7 +1366,7 @@
         ((fx> work1 maxw) (res/Err "sparse_eigen: work budget exceeded"))
         ((fx>= cyc maxcyc) (res/Err "sparse_eigen: svds did not converge within maxiter"))
         (t
-         (match (gkl-extend a atr u v bcols start ncv m n seed mv)
+         (match (gkl-extend a atr u v bcols start start ncv m n seed mv)
            ((res/Err e) (res/Err e))
            ((res/Ok ext)
             (let ((u1 (at ext 0)) (v1 (at ext 1)) (bc1 (at ext 2)) (beta (at ext 3))
@@ -1336,10 +1378,10 @@
                         (smax (f64-vec-ref s 0))
                         (nconv (count-svd-conv s pcols beta 0 k (fx- ncv 1) tol smax 0)))
                    (if (fx>= nconv k)
-                     (let* ((uk0 (build-ritz-k u1 pcols (make-col-vec k (f64-vec-make 0 0.0) nil) 0 k ncv m))
-                            (vk0 (build-ritz-k v1 qcols (make-col-vec k (f64-vec-make 0 0.0) nil) 0 k ncv n))
-                            (uk (reortho-vecs uk0 (make-col-vec k (f64-vec-make 0 0.0) nil) 0 k m))
-                            (vk (reortho-vecs vk0 (make-col-vec k (f64-vec-make 0 0.0) nil) 0 k n))
+                     (let* ((uk (gkl-rot-go (make-svdrotctx u1 pcols k ncv m t) (make-col-vec k (f64-vec-make 0 0.0) nil) 0 -1
+                                            (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)))
+                            (vk (gkl-rot-go (make-svdrotctx v1 qcols k ncv n t) (make-col-vec k (f64-vec-make 0 0.0) nil) 0 -1
+                                            (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)))
                             (sk (copy-f64-prefix s (f64-vec-make k 0.0) 0 k))
                             (resv (svd-residuals-loop a atr uk vk sk (f64-vec-make k 0.0) 0 k)))
                        (if (and (amd/sparse-vec-finite-p sk) (amd/sparse-vec-finite-p resv))
@@ -1349,7 +1391,7 @@
                             (min-step (if (fx< min-step0 2) 2 min-step0))
                             (p-cap0 (fx- ncv min-step))
                             (p-cap (if (fx< p-cap0 k) k p-cap0))
-                            (p0 (fx/ (fx+ ncv k) 2))
+                            (p0 (fx+ k (fx/ (fx- ncv k) 5)))
                             (p1 (fx+ k (fx+ nconv 2)))
                             (p2 (if (fx> p0 p1) p0 p1))
                             (p3 (if (fx> p2 p-cap) p-cap p2))

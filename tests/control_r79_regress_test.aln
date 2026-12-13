@@ -527,7 +527,56 @@
          (check (and (fx= (f64-vec-len (car e48)) 48) (f64= (f64-vec-ref (car e48) 0) 1.0))
            "r635 mat-eig-parts 48 O(1) stack"))))
 
-;; Executes all R79/R81/R83/R85/R86/R88/R104/R410/R635 control regression checks across native modes and AArch64.
+;; Compares multi-frequency Laub Hessenberg ctrl-bode output against point-by-point ctrl-bode-point.
+(def- hess-bode-diff ((sys ss/StateSpace) (pts (vec ss/BodePoint)) (omegas f64-vec)
+                      (l ss/ControlLimits) (i i64) (nf i64) (mx f64)) -> f64
+  (if (fx>= i nf)
+    mx
+    (let* ((ref (must (ss/ctrl-bode-point sys (f64-vec-ref omegas i) l)))
+           (pt (at pts i))
+           (er (cn/mat-max-abs (cn/mat-sub (ss/bodepoint-real pt) (ss/bodepoint-real ref))))
+           (ei (cn/mat-max-abs (cn/mat-sub (ss/bodepoint-imag pt) (ss/bodepoint-imag ref)))))
+      (hess-bode-diff sys pts omegas l (fx+ i 1) nf (cn/ctrl-max-f mx (cn/ctrl-max-f er ei))))))
+
+;; Builds 20 linearly-spaced frequencies for Laub Hessenberg sweep regression (>= 16 triggers Hessenberg path).
+(def- fill-freqs20 ((out !f64-vec) (i i64)) -> f64-vec
+  (if (fx>= i 20) out (fill-freqs20 (f64-vec-set out i (f64+ 0.25 (f64* 0.6 (f64 i)))) (fx+ i 1))))
+
+;; Verifies 8-state DARE dot2x4-8 fast path, diagonal PSD guard (rejecting negative diag), and 20-pt Laub Hessenberg Bode parity.
+(def- test-dare8-and-hess-bode () -> bool
+  (let* ((l (ss/ctrl-default-limits))
+         (a8 (f64-vec-from-list
+               (list 0.98 0.12 0.04 0.0 0.0 0.0 0.0 0.0
+                     -0.12 0.98 0.0 0.0 0.0 0.0 0.0 0.0
+                     0.0 0.0 0.92 0.16 0.04 0.0 0.0 0.0
+                     0.0 0.0 -0.16 0.92 0.0 0.0 0.0 0.0
+                     0.0 0.0 0.0 0.0 0.89 0.20 0.04 0.0
+                     0.0 0.0 0.0 0.0 -0.20 0.89 0.0 0.0
+                     0.0 0.0 0.0 0.0 0.0 0.0 0.86 0.24
+                     0.0 0.0 0.0 0.0 0.0 0.0 -0.24 0.86)))
+         (b8 (f64-vec-from-list (list 0.05 0.0 0.0 0.2 0.07 0.0 0.0 0.05 0.0 0.0 0.2 0.07
+                                      0.0 0.0 0.05 0.07 0.0 0.2 0.05 0.0 0.0 0.2 0.07 0.0)))
+         (q8 (f64-vec-from-list (list 1.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0  0.0 1.25 0.0 0.0 0.0 0.0 0.0 0.0
+                                      0.0 0.0 1.5 0.0 0.0 0.0 0.0 0.0  0.0 0.0 0.0 1.75 0.0 0.0 0.0 0.0
+                                      0.0 0.0 0.0 0.0 2.0 0.0 0.0 0.0  0.0 0.0 0.0 0.0 0.0 2.25 0.0 0.0
+                                      0.0 0.0 0.0 0.0 0.0 0.0 2.5 0.0  0.0 0.0 0.0 0.0 0.0 0.0 0.0 2.75)))
+         (r3 (f64-vec-from-list (list 0.2 0.0 0.0 0.0 0.3 0.0 0.0 0.0 0.25)))
+         (bad-q (f64-vec-from-list (list 1.0 0.0 0.0 -0.01)))
+         (dr (must (lqr/ctrl-dare a8 b8 q8 r3 8 3 l)))
+         (ah (f64-vec-from-list (list -1.0 2.0 0.5 0.1  -3.0 -0.5 1.2 0.0  0.4 -0.7 -2.0 1.5  0.2 0.3 -1.1 -0.8)))
+         (bh (f64-vec-from-list (list 1.0 0.2  0.0 1.0  0.5 -0.3  0.2 0.8)))
+         (ch (f64-vec-from-list (list 1.0 0.3 0.0 0.5  0.0 1.0 -0.4 0.2)))
+         (dh (f64-vec-from-list (list 0.05 0.0 0.0 0.05)))
+         (sys (must (ss/ctrl-ss-new ah bh ch dh 4 2 2 l)))
+         (ws (fill-freqs20 (f64-vec-make 20 0.0) 0))
+         (pts (must (ss/ctrl-bode sys ws l)))
+         (berr (hess-bode-diff sys pts ws l 0 20 0.0)))
+    (and (check (not (cn/is-psd? bad-q 2)) "diag-PSD fast path rejects negative diagonal")
+         (check (and (f64< (lqr/dareresult-residual dr) 1.0e-12) (f64< (lqr/dareresult-rho-bound dr) 1.0))
+           "8x3 DARE dot2x4-8 fast path residual and Schur bound")
+         (check (f64< berr 1.0e-12) "20-pt Laub Hessenberg Bode matches ctrl-bode-point"))))
+
+;; Executes all R79/R81/R83/R85/R86/R88/R104/R410/R635 + DARE-8/Hessenberg control regressions across native modes and AArch64.
 (def main () -> str
   (test-psd-and-riccati-indef)
   (test-r84-l1-psd-monotonicity)
@@ -542,4 +591,5 @@
   (test-r104-clustered-eigs)
   (test-r410-nan-overflow-seals)
   (test-r635-wasm-o1-stack)
+  (test-dare8-and-hess-bode)
   "CONTROL_R79_REGRESS_OK")

@@ -268,7 +268,20 @@
     (cd f64-vec)
     (par i32-vec)
     (lp i32-vec)
+    (sn i32-vec)
     (n i64))
+
+  ;; Computes fundamental supernode run widths sn[i]: consecutive columns sharing par[i]==i+1 and cc[i]==cc[i+1]+1
+  ;; have identical lower-triangle row indices below the supernode at every up-looking Cholesky step.
+  (def- chol-snode-widths ((par i32-vec) (cc i32-vec) (sn !i32-vec) (i i64)) -> i32-vec
+    (if (fx< i 0)
+      sn
+      (let* ((i1 (fx+ i 1))
+             (w (if (and (fx= (i32-vec-ref par i) i1)
+                         (fx= (i32-vec-ref cc i) (fx+ (i32-vec-ref cc i1) 1)))
+                  (fx+ (i32-vec-ref sn i1) 1)
+                  1)))
+        (chol-snode-widths par cc (i32-vec-set sn i w) (fx- i 1)))))
 
   ;; Scatter-subtract x[li[p]] -= lx[p] * lki for p in [p, end), in entry order. A single-latch loop with no call keeps
   ;; the factor lanes bounds-check free and hoists the writability probe of x.
@@ -277,7 +290,28 @@
       (let ((r (i32-vec-ref li p)))
         (chol-axpy-k li lx (f64-vec-set x r (f64- (f64-vec-ref x r) (f64* (f64-vec-ref lx p) lki))) (fx+ p 1) end lki))))
 
-  ;; Up-looking Cholesky state machine with precomputed reciprocal diagonals invd[k] = 1/lkk (replaces ~100k divsd with mulsd).
+  ;; Zero-TLS-spill 6-GPR 2-column supernodal scatter-subtract: p1 = p, p0 = p - st (bit-exact!).
+  (def- chol-axpy-k2 ((li &i32-vec) (lx &f64-vec) (x !f64-vec) (p i64) (end i64) (st i64)
+                      (l0 f64) (l1 f64)) -> !f64-vec
+    (if (fx>= p end) x
+      (let* ((r (i32-vec-ref li p))
+             (v0 (f64- (f64-vec-ref x r) (f64* (f64-vec-ref lx (fx- p st)) l0)))
+             (v1 (f64- v0 (f64* (f64-vec-ref lx p) l1))))
+        (chol-axpy-k2 li lx (f64-vec-set x r v1) (fx+ p 1) end st l0 l1))))
+
+  ;; Zero-TLS-spill 6-GPR 4-column supernodal scatter-subtract using exact supernode stride st = cc[i] - 3 (bit-exact!).
+  (def- chol-axpy-k4 ((li &i32-vec) (lx &f64-vec) (x !f64-vec) (p i64) (end i64) (st i64)
+                      (l0 f64) (l1 f64) (l2 f64) (l3 f64)) -> !f64-vec
+    (if (fx>= p end) x
+      (let* ((r (i32-vec-ref li p))
+             (q2 (fx- p st)) (q1 (fx- q2 (fx+ st 1))) (q0 (fx- q1 (fx+ st 2)))
+             (v0 (f64- (f64-vec-ref x r) (f64* (f64-vec-ref lx q0) l0)))
+             (v1 (f64- v0 (f64* (f64-vec-ref lx q1) l1)))
+             (v2 (f64- v1 (f64* (f64-vec-ref lx q2) l2)))
+             (v3 (f64- v2 (f64* (f64-vec-ref lx p) l3))))
+        (chol-axpy-k4 li lx (f64-vec-set x r v3) (fx+ p 1) end st l0 l1 l2 l3))))
+
+  ;; Up-looking supernodal Cholesky state machine with precomputed invd[k] = 1/lkk and 4-col/2-col fused supernode updates.
   (def- chol-loop ((phase i64) (ctx CholCtx) (iscr !i32-vec) (li !i32-vec) (lx !f64-vec) (x !f64-vec)
                    (invd !f64-vec) (k i64) (p i64) (end i64) (d f64) (diag0 f64))
       -> (res/Result (pair i32-vec f64-vec) str)
@@ -285,17 +319,13 @@
       (cond
         ((fx= phase 0)
          (if (fx>= p end)
-           (let ((top (i32-vec-ref iscr 0)))
-             (chol-loop 1 ctx iscr li lx x invd k top 0 d d))
+           (let ((top (i32-vec-ref iscr 0))) (chol-loop 1 ctx iscr li lx x invd k top 0 d d))
            (let ((j (i32-vec-ref (cholctx-ci ctx) p)))
              (cond
-               ((fx> j k)
-                (let ((top (i32-vec-ref iscr 0)))
-                  (chol-loop 1 ctx iscr li lx x invd k top 0 d d)))
+               ((fx> j k) (let ((top (i32-vec-ref iscr 0))) (chol-loop 1 ctx iscr li lx x invd k top 0 d d)))
                ((fx= j k) (chol-loop 0 ctx iscr li lx x invd k (fx+ p 1) end (f64-vec-ref (cholctx-cd ctx) p) diag0))
                (t
-                (let* ((v (f64-vec-ref (cholctx-cd ctx) p))
-                       ((x1 !f64-vec) (f64-vec-set x j v))
+                (let* (((x1 !f64-vec) (f64-vec-set x j (f64-vec-ref (cholctx-cd ctx) p)))
                        ((i1 !i32-vec) (ereach-walk (cholctx-par ctx) iscr j k n 0)))
                   (chol-loop 0 ctx i1 li lx x1 invd k (fx+ p 1) end d diag0)))))))
         ((fx>= p n)
@@ -316,18 +346,72 @@
                          ((i2 !i32-vec) (i32-vec-set (i32-vec-set i1 0 n) (fx+ (fx+ 1 (fx* 2 n)) k1) k1)))
                      (chol-loop 0 ctx i2 li1 lx1 x invd1 k1 (i32-vec-ref cp k1) (i32-vec-ref cp (fx+ k1 1)) 0.0 0.0))))))))
         (t
-         (let* ((i (i32-vec-ref iscr (fx+ (fx+ 1 n) p)))
-                (xi (f64-vec-ref x i))
-                (lpi (i32-vec-ref (cholctx-lp ctx) i))
-                (cii (i32-vec-ref iscr (fx+ 1 i)))
-                (lki (f64* xi (f64-vec-ref invd i))))
-           (if (not (finite-m lki))
-             (res/Err "sparse_direct: numeric overflow in Cholesky")
-             (let* (((x1 !f64-vec) (chol-axpy-k li lx (f64-vec-set x i 0.0) (fx+ lpi 1) cii lki))
-                    ((li1 !i32-vec) (i32-vec-set li cii k))
-                    ((lx1 !f64-vec) (f64-vec-set lx cii lki))
-                    ((i1 !i32-vec) (i32-vec-set iscr (fx+ 1 i) (fx+ cii 1))))
-               (chol-loop 1 ctx i1 li1 lx1 x1 invd k (fx+ p 1) 0 (f64- d (f64* lki lki)) diag0))))))))
+         (let* ((soff (fx+ 1 n))
+                (i (i32-vec-ref iscr (fx+ soff p)))
+                (sn (i32-vec-ref (cholctx-sn ctx) i))
+                (lp (cholctx-lp ctx)))
+           (cond
+             ((and (fx>= sn 4) (fx< (fx+ p 3) n)
+                   (fx= (i32-vec-ref iscr (fx+ soff (fx+ p 1))) (fx+ i 1))
+                   (fx= (i32-vec-ref iscr (fx+ soff (fx+ p 2))) (fx+ i 2))
+                   (fx= (i32-vec-ref iscr (fx+ soff (fx+ p 3))) (fx+ i 3)))
+              (let* ((i1 (fx+ i 1)) (i2 (fx+ i 2)) (i3 (fx+ i 3))
+                     (lp0 (i32-vec-ref lp i)) (lp1 (i32-vec-ref lp i1)) (lp2 (i32-vec-ref lp i2)) (lp3 (i32-vec-ref lp i3))
+                     (c0 (i32-vec-ref iscr (fx+ 1 i))) (c1 (i32-vec-ref iscr (fx+ 1 i1)))
+                     (c2 (i32-vec-ref iscr (fx+ 1 i2))) (c3 (i32-vec-ref iscr (fx+ 1 i3)))
+                     (l0 (f64* (f64-vec-ref x i) (f64-vec-ref invd i)))
+                     (x1a (f64- (f64-vec-ref x i1) (f64* (f64-vec-ref lx (fx+ lp0 1)) l0)))
+                     (x2a (f64- (f64-vec-ref x i2) (f64* (f64-vec-ref lx (fx+ lp0 2)) l0)))
+                     (x3a (f64- (f64-vec-ref x i3) (f64* (f64-vec-ref lx (fx+ lp0 3)) l0)))
+                     (l1 (f64* x1a (f64-vec-ref invd i1)))
+                     (x2b (f64- x2a (f64* (f64-vec-ref lx (fx+ lp1 1)) l1)))
+                     (x3b (f64- x3a (f64* (f64-vec-ref lx (fx+ lp1 2)) l1)))
+                     (l2 (f64* x2b (f64-vec-ref invd i2)))
+                     (l3 (f64* (f64- x3b (f64* (f64-vec-ref lx (fx+ lp2 1)) l2)) (f64-vec-ref invd i3))))
+                (if (not (and (finite-m l0) (finite-m l1) (finite-m l2) (finite-m l3)))
+                  (res/Err "sparse_direct: numeric overflow in Cholesky")
+                  (let* ((p3s (fx+ lp3 1))
+                         ((xz !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set x i 0.0) i1 0.0) i2 0.0) i3 0.0))
+                         ((x1 !f64-vec) (if (fx< p3s c3)
+                                          (chol-axpy-k4 li lx xz p3s c3 (fx- (fx- lp1 lp0) 3) l0 l1 l2 l3)
+                                          xz))
+                         ((li1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set li c0 k) c1 k) c2 k) c3 k))
+                         ((lx1 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set lx c0 l0) c1 l1) c2 l2) c3 l3))
+                         ((is1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set iscr (fx+ 1 i) (fx+ c0 1))
+                                                                                (fx+ 1 i1) (fx+ c1 1)) (fx+ 1 i2) (fx+ c2 1))
+                                                      (fx+ 1 i3) (fx+ c3 1)))
+                         (d4 (f64- (f64- (f64- (f64- d (f64* l0 l0)) (f64* l1 l1)) (f64* l2 l2)) (f64* l3 l3))))
+                    (chol-loop 1 ctx is1 li1 lx1 x1 invd k (fx+ p 4) 0 d4 diag0)))))
+             ((and (fx>= sn 2) (fx< (fx+ p 1) n)
+                   (fx= (i32-vec-ref iscr (fx+ soff (fx+ p 1))) (fx+ i 1)))
+              (let* ((i1 (fx+ i 1))
+                     (lp0 (i32-vec-ref lp i)) (lp1 (i32-vec-ref lp i1))
+                     (c0 (i32-vec-ref iscr (fx+ 1 i))) (c1 (i32-vec-ref iscr (fx+ 1 i1)))
+                     (l0 (f64* (f64-vec-ref x i) (f64-vec-ref invd i)))
+                     (l1 (f64* (f64- (f64-vec-ref x i1) (f64* (f64-vec-ref lx (fx+ lp0 1)) l0)) (f64-vec-ref invd i1))))
+                (if (not (and (finite-m l0) (finite-m l1)))
+                  (res/Err "sparse_direct: numeric overflow in Cholesky")
+                  (let* ((p1s (fx+ lp1 1))
+                         ((xz !f64-vec) (f64-vec-set (f64-vec-set x i 0.0) i1 0.0))
+                         ((x1 !f64-vec) (if (fx< p1s c1) (chol-axpy-k2 li lx xz p1s c1 (fx- (fx- lp1 lp0) 1) l0 l1) xz))
+                         ((li1 !i32-vec) (i32-vec-set (i32-vec-set li c0 k) c1 k))
+                         ((lx1 !f64-vec) (f64-vec-set (f64-vec-set lx c0 l0) c1 l1))
+                         ((is1 !i32-vec) (i32-vec-set (i32-vec-set iscr (fx+ 1 i) (fx+ c0 1)) (fx+ 1 i1) (fx+ c1 1)))
+                         (d2 (f64- (f64- d (f64* l0 l0)) (f64* l1 l1))))
+                    (chol-loop 1 ctx is1 li1 lx1 x1 invd k (fx+ p 2) 0 d2 diag0)))))
+             (t
+              (let* ((xi (f64-vec-ref x i))
+                     (lpi (i32-vec-ref lp i))
+                     (cii (i32-vec-ref iscr (fx+ 1 i)))
+                     (lki (f64* xi (f64-vec-ref invd i))))
+                (if (not (finite-m lki))
+                  (res/Err "sparse_direct: numeric overflow in Cholesky")
+                  (let* (((x0 !f64-vec) (f64-vec-set x i 0.0))
+                         ((x1 !f64-vec) (if (fx< (fx+ lpi 1) cii) (chol-axpy-k li lx x0 (fx+ lpi 1) cii lki) x0))
+                         ((li1 !i32-vec) (i32-vec-set li cii k))
+                         ((lx1 !f64-vec) (f64-vec-set lx cii lki))
+                         ((i1 !i32-vec) (i32-vec-set iscr (fx+ 1 i) (fx+ cii 1))))
+                    (chol-loop 1 ctx i1 li1 lx1 x1 invd k (fx+ p 1) 0 (f64- d (f64* lki lki)) diag0)))))))))))
 
   ;; Entrypoint preserving callers of chol-scatter-row.
   (def- chol-scatter-row ((ctx CholCtx) (iscr !i32-vec) (li !i32-vec) (lx !f64-vec) (x !f64-vec)
@@ -335,14 +419,14 @@
       -> (res/Result (pair i32-vec f64-vec) str)
     (chol-loop 0 ctx iscr li lx x (f64-vec-make (cholctx-n ctx) 0.0) k p end diag diag))
 
-  ;; Runs single-pass symbolic analysis (etree + exact counts + work check) and numeric Cholesky on permuted cmat.
+  ;; Runs single-pass symbolic analysis (etree + exact counts + work check) and supernodal numeric Cholesky on permuted cmat.
   (def- sparse-chol-numeric ((cmat sp/CsrMatrix) (perm i32-vec) (invp i32-vec)
                              (ordering sym) (lim amd/SparseDirectLimits)) -> (res/Result SparseCholFactor str)
     (let ((n (sp/csrmatrix-nrows cmat))
           (mw (amd/sparse-to-i64 (amd/sparsedirectlimits-max-work lim))))
       (if (fx> (fx+ 1 (fx* 3 n)) (hard-max-nnz))
         (res/Err "sparse_direct: Cholesky scratch exceeds vector lane cap")
-        (match (amd/sparse-chol-symbolic-sym cmat lim)
+        (match (amd/sparse-chol-symbolic-valid cmat lim)
           ((res/Err e) (res/Err e))
           ((res/Ok sym-pr)
            (let ((par (car sym-pr)) (cc (cdr sym-pr)))
@@ -351,7 +435,8 @@
                ((res/Ok lp)
                 (let* ((nnz-l (i32-vec-ref lp n))
                        (cp (sp/csrmatrix-indptr cmat))
-                       (ctx (make-cholctx cp (sp/csrmatrix-indices cmat) (sp/csrmatrix-data cmat) par lp n))
+                       (sn (chol-snode-widths par cc (i32-vec-make n 1) (fx- n 2)))
+                       (ctx (make-cholctx cp (sp/csrmatrix-indices cmat) (sp/csrmatrix-data cmat) par lp sn n))
                        ((iscr0 !i32-vec) (init-chol-iscr lp (i32-vec-make (fx+ 1 (fx* 3 n)) 0) 0 n))
                        ((iscr1 !i32-vec) (i32-vec-set (i32-vec-set iscr0 0 n) (fx+ 1 (fx* 2 n)) 0)))
                   (match (chol-scatter-row ctx iscr1 (i32-vec-make nnz-l 0) (f64-vec-make nnz-l 0.0)
@@ -360,6 +445,10 @@
                     ((res/Ok lpair)
                      (let ((lcsc (sc/make-cscmatrix n n lp (car lpair) (cdr lpair))))
                        (res/Ok (make-sparsecholfactor n perm invp lcsc nnz-l ordering))))))))))))))
+
+  ;; Writes inv[perm[i]] = i for an already-validated permutation perm.
+  (def- perm-inv-fast ((perm i32-vec) (inv !i32-vec) (i i64) (n i64)) -> i32-vec
+    (if (fx>= i n) inv (perm-inv-fast perm (i32-vec-set inv (i32-vec-ref perm i) i) (fx+ i 1) n)))
 
   ;; Computes sparse Cholesky factorization P A P^T = L L^T under explicit ordering and limits.
   (def sparse-chol-factor-opts ((a sp/CsrMatrix) (ordering sym) (lim amd/SparseDirectLimits))
@@ -373,22 +462,22 @@
            (if (or (eq ordering 'amd) (eq ordering 'rcm) (eq ordering 'none))
              (res/Ok (make-sparsecholfactor 0 emp-p emp-p emp-c 0 ordering))
              (res/Err "sparse_direct: unknown ordering (use 'amd, 'rcm, or 'none)")))
-         (match (amd/sparse-is-symmetric-p a)
+         (match (amd/sparse-is-symmetric-valid-p a)
            ((res/Err e) (res/Err e))
            ((res/Ok is-sym)
             (if (not is-sym)
               (res/Err "sparse_direct: Cholesky requires a symmetric matrix")
               (let ((az (csr-drop-zeros a)))
-                (match (compute-ordering-opt az ordering lim t)
+                (match (cond
+                         ((eq ordering 'amd) (amd/sparse-amd-sym-valid az))
+                         ((eq ordering 'rcm) (amd/sparse-rcm-limits az lim))
+                         ((eq ordering 'none) (res/Ok (make-iota (i32-vec-make n 0) 0 n)))
+                         (t (res/Err "sparse_direct: unknown ordering (use 'amd, 'rcm, or 'none)")))
                   ((res/Err e) (res/Err e))
                   ((res/Ok perm)
-                   (match (amd/sparse-perm-invert perm)
-                     ((res/Err e) (res/Err e))
-                     ((res/Ok invp)
-                      (match (if (eq ordering 'none) (res/Ok az) (amd/sparse-permute-sym az perm))
-                        ((res/Err e) (res/Err e))
-                        ((res/Ok cmat)
-                         (sparse-chol-numeric cmat perm invp ordering lim)))))))))))))))
+                   (let* ((invp (if (eq ordering 'none) perm (perm-inv-fast perm (i32-vec-make n 0) 0 n)))
+                          (cmat (if (eq ordering 'none) az (amd/sparse-permute-sym-valid az perm invp))))
+                     (sparse-chol-numeric cmat perm invp ordering lim))))))))))))
 
   ;; Computes sparse Cholesky factorization P A P^T = L L^T using AMD ordering and default limits.
   (def sparse-chol-factor ((a sp/CsrMatrix)) -> (res/Result SparseCholFactor str)
@@ -519,13 +608,29 @@
       ((not (amd/sparse-vec-finite-p (vec-ref bs i))) nil)
       (t (multi-rhs-ok bs (fx+ i 1) m n))))
 
+  ;; Gathers 4 RHS columns simultaneously: loads perm[i] ONCE and writes 4 consecutive lanes y[o..o+3] (4x fewer misses!).
+  (def- block-gather4 ((perm i32-vec) (b0 f64-vec) (b1 f64-vec) (b2 f64-vec) (b3 f64-vec)
+                       (y !f64-vec) (i i64) (n i64) (m i64) (o i64)) -> !f64-vec
+    (if (fx>= i n) y
+      (let ((pi (i32-vec-ref perm i)))
+        (block-gather4 perm b0 b1 b2 b3
+          (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set y o (f64-vec-ref b0 pi))
+            (fx+ o 1) (f64-vec-ref b1 pi)) (fx+ o 2) (f64-vec-ref b2 pi)) (fx+ o 3) (f64-vec-ref b3 pi))
+          (fx+ i 1) n m (fx+ o m)))))
+
   ;; Gathers block column r: y[i*m + r] = b[perm[i]], with o tracking i*m + r.
   (def- block-gather ((perm i32-vec) (b f64-vec) (y !f64-vec) (i i64) (n i64) (m i64) (o i64)) -> !f64-vec
     (if (fx>= i n) y (block-gather perm b (put y o (f64-vec-ref b (i32-vec-ref perm i))) (fx+ i 1) n m (fx+ o m))))
 
-  ;; Gathers every RHS r in [r, m) into the interleaved block.
+  ;; Gathers every RHS r in [r, m) into the interleaved block, 4 columns at a time.
   (def- block-gather-all ((perm i32-vec) (bs (vec f64-vec)) (y !f64-vec) (r i64) (n i64) (m i64)) -> !f64-vec
-    (if (fx>= r m) y (block-gather-all perm bs (block-gather perm (vec-ref bs r) y 0 n m r) (fx+ r 1) n m)))
+    (cond
+      ((fx<= (fx+ r 4) m)
+       (block-gather-all perm bs
+         (block-gather4 perm (vec-ref bs r) (vec-ref bs (fx+ r 1)) (vec-ref bs (fx+ r 2)) (vec-ref bs (fx+ r 3)) y 0 n m r)
+         (fx+ r 4) n m))
+      ((fx< r m) (block-gather-all perm bs (block-gather perm (vec-ref bs r) y 0 n m r) (fx+ r 1) n m))
+      (t y)))
 
   ;; Divides block row s..s+m by exact diagonal dv in 256-bit AVX2 (bit-identical to csc-lsolve).
   (def- block-div-row ((y !f64-vec) (s i64) (dv f64) (r i64) (m i64)) -> !f64-vec
@@ -565,15 +670,131 @@
         (block-lcol-vec li lx (if all-nz (block-axpy-vec y row d l 0 m) (block-axpy-skip y row d l 0 m))
           row (fx+ p 1) end m all-nz))))
 
-  ;; Forward solve L Y = Y over columns j..n-1 (bit-identical to sequential csc-lsolve on every lane).
-  (def- block-lsolve ((lp i32-vec) (li i32-vec) (lx f64-vec) (y !f64-vec) (row !f64-vec) (j i64) (n i64) (m i64)) -> !f64-vec
+  ;; 4-column supernodal 256-bit AVX2 forward scatter: y[d+r] -= l0*r0[r] + l1*r1[r] + l2*r2[r] + l3*r3[r] (bit-exact!).
+  (def- block-axpy4-vec ((y !f64-vec) (r0 &f64-vec) (r1 &f64-vec) (r2 &f64-vec) (r3 &f64-vec)
+                         (d i64) (l0 f64) (l1 f64) (l2 f64) (l3 f64) (r i64) (m i64)) -> !f64-vec
+    (if (fx>= r m) y
+      (let* ((k (fx+ d r))
+             (v0 (f64- (f64-vec-ref y k) (f64* l0 (f64-vec-ref r0 r))))
+             (v1 (f64- v0 (f64* l1 (f64-vec-ref r1 r))))
+             (v2 (f64- v1 (f64* l2 (f64-vec-ref r2 r))))
+             (v3 (f64- v2 (f64* l3 (f64-vec-ref r3 r)))))
+        (block-axpy4-vec (f64-vec-set y k v3) r0 r1 r2 r3 d l0 l1 l2 l3 (fx+ r 1) m))))
+
+  ;; Applies shared lower entries q..cnt-1 of 4 supernode columns (p0..p3) in 1 AVX2 call per row (4x fewer calls!).
+  (def- block-lcol4-vec ((li i32-vec) (lx f64-vec) (y !f64-vec)
+                         (r0 &f64-vec) (r1 &f64-vec) (r2 &f64-vec) (r3 &f64-vec)
+                         (p0 i64) (p1 i64) (p2 i64) (p3 i64) (q i64) (cnt i64) (m i64)) -> !f64-vec
+    (if (fx>= q cnt) y
+      (let* ((k0 (fx+ p0 q)) (k1 (fx+ p1 q)) (k2 (fx+ p2 q)) (k3 (fx+ p3 q))
+             (i0 (i32-vec-ref li k0)) (i1 (i32-vec-ref li k1)) (i2 (i32-vec-ref li k2)) (i3 (i32-vec-ref li k3))
+             (l0 (f64-vec-ref lx k0)) (l1 (f64-vec-ref lx k1)) (l2 (f64-vec-ref lx k2)) (l3 (f64-vec-ref lx k3)))
+        (if (and (fx= i0 i1) (fx= i0 i2) (fx= i0 i3))
+          (block-lcol4-vec li lx (block-axpy4-vec y r0 r1 r2 r3 (fx* i0 m) l0 l1 l2 l3 0 m)
+                           r0 r1 r2 r3 p0 p1 p2 p3 (fx+ q 1) cnt m)
+          (let* (((y1 !f64-vec) (block-axpy-vec y r0 (fx* i0 m) l0 0 m))
+                 ((y2 !f64-vec) (block-axpy-vec y1 r1 (fx* i1 m) l1 0 m))
+                 ((y3 !f64-vec) (block-axpy-vec y2 r2 (fx* i2 m) l2 0 m))
+                 ((y4 !f64-vec) (block-axpy-vec y3 r3 (fx* i3 m) l3 0 m)))
+            (block-lcol4-vec li lx y4 r0 r1 r2 r3 p0 p1 p2 p3 (fx+ q 1) cnt m))))))
+
+  ;; 2-column supernodal 256-bit AVX2 forward scatter: y[d+r] -= l0*r0[r] + l1*r1[r] (bit-exact!).
+  (def- block-axpy2-vec ((y !f64-vec) (r0 &f64-vec) (r1 &f64-vec) (d i64) (l0 f64) (l1 f64) (r i64) (m i64)) -> !f64-vec
+    (if (fx>= r m) y
+      (let* ((k (fx+ d r))
+             (v0 (f64- (f64-vec-ref y k) (f64* l0 (f64-vec-ref r0 r)))))
+        (block-axpy2-vec (f64-vec-set y k (f64- v0 (f64* l1 (f64-vec-ref r1 r)))) r0 r1 d l0 l1 (fx+ r 1) m))))
+
+  ;; Applies shared lower entries q..cnt-1 of 2 supernode columns (p0, p1) in 1 AVX2 call per row (2x fewer calls!).
+  (def- block-lcol2-vec ((li i32-vec) (lx f64-vec) (y !f64-vec) (r0 &f64-vec) (r1 &f64-vec)
+                         (p0 i64) (p1 i64) (q i64) (cnt i64) (m i64)) -> !f64-vec
+    (if (fx>= q cnt) y
+      (let* ((k0 (fx+ p0 q)) (k1 (fx+ p1 q)) (i0 (i32-vec-ref li k0)) (i1 (i32-vec-ref li k1))
+             (l0 (f64-vec-ref lx k0)) (l1 (f64-vec-ref lx k1)))
+        (if (fx= i0 i1)
+          (block-lcol2-vec li lx (block-axpy2-vec y r0 r1 (fx* i0 m) l0 l1 0 m) r0 r1 p0 p1 (fx+ q 1) cnt m)
+          (block-lcol2-vec li lx (block-axpy-vec (block-axpy-vec y r0 (fx* i0 m) l0 0 m) r1 (fx* i1 m) l1 0 m)
+                           r0 r1 p0 p1 (fx+ q 1) cnt m)))))
+
+  ;; Forward solve L Y = Y over columns j..n-1 with 4-col and 2-col supernodal AVX2 panel updates (100% bit-exact!).
+  (def- block-lsolve ((lp i32-vec) (li i32-vec) (lx f64-vec) (y !f64-vec)
+                      (row0 !f64-vec) (row1 !f64-vec) (row2 !f64-vec) (row3 !f64-vec)
+                      (j i64) (n i64) (m i64)) -> !f64-vec
     (if (fx>= j n)
       y
-      (let* ((p0 (i32-vec-ref lp j)) (s (fx* j m)) (dv (f64-vec-ref lx p0))
-             ((y1 !f64-vec) (block-div-row y s dv 0 m))
-             ((row1 !f64-vec) (block-copy-to y1 s row 0 m))
-             (all-nz (block-row-all-nz? row1 0 m)))
-        (block-lsolve lp li lx (block-lcol-vec li lx y1 row1 (fx+ p0 1) (i32-vec-ref lp (fx+ j 1)) m all-nz) row1 (fx+ j 1) n m))))
+      (let* ((p0 (i32-vec-ref lp j))
+             (p1 (i32-vec-ref lp (fx+ j 1)))
+             (sn4 (and (fx<= (fx+ j 4) n)
+                       (let ((p2 (i32-vec-ref lp (fx+ j 2))) (p3 (i32-vec-ref lp (fx+ j 3))) (p4 (i32-vec-ref lp (fx+ j 4))))
+                         (and (fx= (fx- p1 p0) (fx+ (fx- p2 p1) 1))
+                              (fx= (fx- p2 p1) (fx+ (fx- p3 p2) 1))
+                              (fx= (fx- p3 p2) (fx+ (fx- p4 p3) 1))
+                              (fx>= (fx- p4 p3) 1)
+                              (fx= (i32-vec-ref li (fx+ p0 1)) (fx+ j 1))
+                              (fx= (i32-vec-ref li (fx+ p0 2)) (fx+ j 2))
+                              (fx= (i32-vec-ref li (fx+ p0 3)) (fx+ j 3))
+                              (fx= (i32-vec-ref li (fx+ p1 1)) (fx+ j 2))
+                              (fx= (i32-vec-ref li (fx+ p1 2)) (fx+ j 3))
+                              (fx= (i32-vec-ref li (fx+ p2 1)) (fx+ j 3)))))))
+        (cond
+          (sn4
+           (let* ((p2 (i32-vec-ref lp (fx+ j 2))) (p3 (i32-vec-ref lp (fx+ j 3))) (p4 (i32-vec-ref lp (fx+ j 4)))
+                  (s0 (fx* j m)) (s1 (fx+ s0 m)) (s2 (fx+ s1 m)) (s3 (fx+ s2 m))
+                  ((y0 !f64-vec) (block-div-row y s0 (f64-vec-ref lx p0) 0 m))
+                  ((r0 !f64-vec) (block-copy-to y0 s0 row0 0 m))
+                  (nz0 (block-row-all-nz? r0 0 m))
+                  ((y1a !f64-vec) (if nz0 (block-axpy-vec y0 r0 s1 (f64-vec-ref lx (fx+ p0 1)) 0 m) (block-axpy-skip y0 r0 s1 (f64-vec-ref lx (fx+ p0 1)) 0 m)))
+                  ((y1b !f64-vec) (if nz0 (block-axpy-vec y1a r0 s2 (f64-vec-ref lx (fx+ p0 2)) 0 m) (block-axpy-skip y1a r0 s2 (f64-vec-ref lx (fx+ p0 2)) 0 m)))
+                  ((y1c !f64-vec) (if nz0 (block-axpy-vec y1b r0 s3 (f64-vec-ref lx (fx+ p0 3)) 0 m) (block-axpy-skip y1b r0 s3 (f64-vec-ref lx (fx+ p0 3)) 0 m)))
+                  ((y1 !f64-vec) (block-div-row y1c s1 (f64-vec-ref lx p1) 0 m))
+                  ((r1 !f64-vec) (block-copy-to y1 s1 row1 0 m))
+                  (nz1 (block-row-all-nz? r1 0 m))
+                  ((y2a !f64-vec) (if nz1 (block-axpy-vec y1 r1 s2 (f64-vec-ref lx (fx+ p1 1)) 0 m) (block-axpy-skip y1 r1 s2 (f64-vec-ref lx (fx+ p1 1)) 0 m)))
+                  ((y2b !f64-vec) (if nz1 (block-axpy-vec y2a r1 s3 (f64-vec-ref lx (fx+ p1 2)) 0 m) (block-axpy-skip y2a r1 s3 (f64-vec-ref lx (fx+ p1 2)) 0 m)))
+                  ((y2 !f64-vec) (block-div-row y2b s2 (f64-vec-ref lx p2) 0 m))
+                  ((r2 !f64-vec) (block-copy-to y2 s2 row2 0 m))
+                  (nz2 (block-row-all-nz? r2 0 m))
+                  ((y3a !f64-vec) (if nz2 (block-axpy-vec y2 r2 s3 (f64-vec-ref lx (fx+ p2 1)) 0 m) (block-axpy-skip y2 r2 s3 (f64-vec-ref lx (fx+ p2 1)) 0 m)))
+                  ((y3 !f64-vec) (block-div-row y3a s3 (f64-vec-ref lx p3) 0 m))
+                  ((r3 !f64-vec) (block-copy-to y3 s3 row3 0 m))
+                  (nz3 (block-row-all-nz? r3 0 m))
+                  (cnt (fx- p4 (fx+ p3 1)))
+                  ((y4 !f64-vec)
+                   (if (and nz0 nz1 nz2 nz3)
+                     (block-lcol4-vec li lx y3 r0 r1 r2 r3 (fx+ p0 4) (fx+ p1 3) (fx+ p2 2) (fx+ p3 1) 0 cnt m)
+                     (block-lcol-vec li lx
+                       (block-lcol-vec li lx
+                         (block-lcol-vec li lx
+                           (block-lcol-vec li lx y3 r0 (fx+ p0 4) p1 m nz0)
+                           r1 (fx+ p1 3) p2 m nz1)
+                         r2 (fx+ p2 2) p3 m nz2)
+                       r3 (fx+ p3 1) p4 m nz3))))
+             (block-lsolve lp li lx y4 r0 r1 r2 r3 (fx+ j 4) n m)))
+          ((and (fx<= (fx+ j 2) n)
+                (let ((p2 (i32-vec-ref lp (fx+ j 2))))
+                  (and (fx= (fx- p1 p0) (fx+ (fx- p2 p1) 1))
+                       (fx>= (fx- p2 p1) 1)
+                       (fx= (i32-vec-ref li (fx+ p0 1)) (fx+ j 1)))))
+           (let* ((p2 (i32-vec-ref lp (fx+ j 2))) (s0 (fx* j m)) (s1 (fx+ s0 m))
+                  ((y0 !f64-vec) (block-div-row y s0 (f64-vec-ref lx p0) 0 m))
+                  ((r0 !f64-vec) (block-copy-to y0 s0 row0 0 m))
+                  (nz0 (block-row-all-nz? r0 0 m))
+                  ((y1a !f64-vec) (if nz0 (block-axpy-vec y0 r0 s1 (f64-vec-ref lx (fx+ p0 1)) 0 m) (block-axpy-skip y0 r0 s1 (f64-vec-ref lx (fx+ p0 1)) 0 m)))
+                  ((y1 !f64-vec) (block-div-row y1a s1 (f64-vec-ref lx p1) 0 m))
+                  ((r1 !f64-vec) (block-copy-to y1 s1 row1 0 m))
+                  (nz1 (block-row-all-nz? r1 0 m))
+                  (cnt (fx- p2 (fx+ p1 1)))
+                  ((y2 !f64-vec)
+                   (if (and nz0 nz1)
+                     (block-lcol2-vec li lx y1 r0 r1 (fx+ p0 2) (fx+ p1 1) 0 cnt m)
+                     (block-lcol-vec li lx (block-lcol-vec li lx y1 r0 (fx+ p0 2) p1 m nz0) r1 (fx+ p1 1) p2 m nz1))))
+             (block-lsolve lp li lx y2 r0 r1 row2 row3 (fx+ j 2) n m)))
+          (t
+           (let* ((s (fx* j m)) (dv (f64-vec-ref lx p0))
+                  ((y1 !f64-vec) (block-div-row y s dv 0 m))
+                  ((r0 !f64-vec) (block-copy-to y1 s row0 0 m))
+                  (all-nz (block-row-all-nz? r0 0 m)))
+             (block-lsolve lp li lx (block-lcol-vec li lx y1 r0 (fx+ p0 1) p1 m all-nz) r0 row1 row2 row3 (fx+ j 1) n m)))))))
 
   ;; 256-bit AVX2 backward accumulation into disjoint acc: acc[r] -= l * y[d + r].
   (def- block-dot-acc ((acc !f64-vec) (y &f64-vec) (d i64) (l f64) (r i64) (m i64)) -> !f64-vec
@@ -613,26 +834,30 @@
              ((y1 !f64-vec) (block-store-div acc2 y s dv 0 m)))
         (block-ltsolve lp li lx y1 acc2 (fx- j 1) m))))
 
-  ;; Scatters block column r back to natural order: x[perm[i]] = y[i*m + r].
-  (def- block-scatter ((perm i32-vec) (y f64-vec) (x !f64-vec) (i i64) (n i64) (m i64) (o i64)) -> f64-vec
-    (if (fx>= i n) x (block-scatter perm y (put x (i32-vec-ref perm i) (f64-vec-ref y o)) (fx+ i 1) n m (fx+ o m))))
+  ;; Scatters block column r sequentially into natural order: x[k] = y[invp[k]*m + r] (sequential stores!).
+  (def- block-scatter-seq ((invp i32-vec) (y f64-vec) (x !f64-vec) (k i64) (n i64) (m i64) (r i64)) -> f64-vec
+    (if (fx>= k n) x
+      (block-scatter-seq invp y (f64-vec-set x k (f64-vec-ref y (fx+ (fx* (i32-vec-ref invp k) m) r))) (fx+ k 1) n m r)))
 
-  ;; Unpermutes every RHS in order, failing on the first non-finite solution like the sequential loop.
-  (def- block-unperm ((perm i32-vec) (y f64-vec) (r i64) (n i64) (m i64) (acc (list f64-vec)))
+  ;; Unpermutes every RHS in order; skips redundant per-RHS finiteness scan when AVX2 self-dot proved all y finite!
+  (def- block-unperm ((invp i32-vec) (y f64-vec) (r i64) (n i64) (m i64) (all-fin bool) (acc (list f64-vec)))
       -> (res/Result (vec f64-vec) str)
     (if (fx>= r m)
       (res/Ok (apply vec (reverse acc)))
-      (let ((x (block-scatter perm y (f64-vec-make n 0.0) 0 n m r)))
-        (if (amd/sparse-vec-finite-p x)
-          (block-unperm perm y (fx+ r 1) n m (cons x acc))
+      (let ((x (block-scatter-seq invp y (f64-vec-make n 0.0) 0 n m r)))
+        (if (or all-fin (amd/sparse-vec-finite-p x))
+          (block-unperm invp y (fx+ r 1) n m all-fin (cons x acc))
           (res/Err "sparse_direct: numeric overflow in Cholesky solve")))))
 
   ;; Solves m >= 2 validated, finite length-n RHS at once using disjoint 256-bit AVX2 scratch rows.
-  (def- chol-multi-block ((perm i32-vec) (lp i32-vec) (li i32-vec) (lx f64-vec) (bs (vec f64-vec)) (m i64) (n i64))
-      -> (res/Result (vec f64-vec) str)
+  (def- chol-multi-block ((perm i32-vec) (invp i32-vec) (lp i32-vec) (li i32-vec) (lx f64-vec)
+                          (bs (vec f64-vec)) (m i64) (n i64)) -> (res/Result (vec f64-vec) str)
     (let* (((y0 !f64-vec) (block-gather-all perm bs (f64-vec-make (fx* n m) 0.0) 0 n m))
-           ((y1 !f64-vec) (block-lsolve lp li lx y0 (f64-vec-make m 0.0) 0 n m)))
-      (block-unperm perm (block-ltsolve lp li lx y1 (f64-vec-make m 0.0) (fx- n 1) m) 0 n m nil)))
+           ((y1 !f64-vec) (block-lsolve lp li lx y0 (f64-vec-make m 0.0) (f64-vec-make m 0.0)
+                                        (f64-vec-make m 0.0) (f64-vec-make m 0.0) 0 n m))
+           (yf (block-ltsolve lp li lx y1 (f64-vec-make m 0.0) (fx- n 1) m))
+           (dy (f64-vec-dot yf yf)))
+      (block-unperm invp yf 0 n m (finite-m dy) nil)))
 
   ;; Solves A X = B for a vector of right-hand sides reusing one SparseCholFactor. Inputs the sequential loop
   ;; would accept in full take the batched block solve; any rejected RHS keeps the sequential error order.
@@ -641,10 +866,11 @@
       ((res/Err e) (res/Err e))
       ((res/Ok n)
        (let* ((lcsc (sparsecholfactor-l fac)) (m (len bs))
-              (perm (sparsecholfactor-perm fac)) (lp (sp/cscmatrix-indptr lcsc))
+              (perm (sparsecholfactor-perm fac)) (invp (perm-inv-fast perm (i32-vec-make n 0) 0 n))
+              (lp (sp/cscmatrix-indptr lcsc))
               (li (sp/cscmatrix-indices lcsc)) (lx (sp/cscmatrix-data lcsc)))
          (if (and (fx> m 1) (fx> n 0) (fx<= (fx* n m) (hard-max-nnz)) (multi-rhs-ok bs 0 m n))
-           (chol-multi-block perm lp li lx bs m n)
+           (chol-multi-block perm invp lp li lx bs m n)
            (chol-multi-loop perm lp li lx bs 0 m n nil))))))
 
   ;; ---------------------------------------------------------------------------

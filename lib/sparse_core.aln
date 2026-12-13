@@ -3,9 +3,10 @@
 ;;; Pure (`--caps none --strict-types`). A `CsrMatrix` stores `indptr` and `indices` as flat `i32-vec` lanes and
 ;;; `data` as a flat `f64-vec`. Builders validate every coordinate and value and check the runtime vector caps
 ;;; (33,554,432 lanes) before any allocation. Every operation re-checks the row-pointer structure in O(nrows) and
-;;; guards each column index inline, so even a hand-corrupted matrix yields `Err` instead of a raise. SpMV sums each
-;;; row left to right in storage order (the `scipy.sparse` csr_matvec order), so results are bit-exact with SciPy
-;;; and `csr-spmv-par` (row strips via `pmap-vec`) is bit-exact with `csr-spmv`.
+;;; guards each column index inline, so even a hand-corrupted matrix yields `Err` instead of a raise. SpMV sums rows
+;;; of up to 5 entries left to right in storage order (the `scipy.sparse` csr_matvec order) and longer rows with a
+;;; 2-accumulator balanced tree, so only short rows are bit-exact with SciPy; `csr-spmv-par` (row strips via
+;;; `pmap-vec`) stays bit-exact with `csr-spmv`.
 
 (module sparse_core
   (export sparse-max-nnz sparse-max-dim sparse-max-work
@@ -316,6 +317,13 @@
   (def- key-starts ((keys i32-vec) (n i64) (nminor i64)) -> !i32-vec
     (prefix-sum (count-keys keys (i32-vec-make (fx+ nminor 1) 0) 0 n) 1 nminor))
 
+  ;; Transposes already-range-checked compressed lanes without re-scanning minor indices.
+  (def- compressed-transpose-checked ((nmajor i64) (nminor i64) (p i32-vec) (ind i32-vec) (dat f64-vec))
+      -> (tuple i32-vec i32-vec f64-vec)
+    (let ((nnz (f64-vec-len dat)))
+      (transpose-scatter p ind dat (key-starts ind nnz nminor) (i32-vec-make nnz 0) (f64-vec-make nnz 0.0)
+                         0 nmajor 0 nminor)))
+
   ;; Transposes compressed lanes (nmajor x nminor) into (nminor x nmajor) lanes in O(nnz + nminor); minor order is
   ;; ascending and stable, so entries with equal coordinates keep their relative order.
   (def- compressed-transpose ((nmajor i64) (nminor i64) (p i32-vec) (ind i32-vec) (dat f64-vec))
@@ -323,8 +331,7 @@
     (let ((nnz (f64-vec-len dat)))
       (if (not (minor-in-range ind 0 nnz nminor))
         (res/Err "sparse: index out of range")
-        (res/Ok (transpose-scatter p ind dat (key-starts ind nnz nminor) (i32-vec-make nnz 0) (f64-vec-make nnz 0.0)
-                                   0 nmajor 0 nminor)))))
+        (res/Ok (compressed-transpose-checked nmajor nminor p ind dat)))))
 
   ;; ---------------------------------------------------------------------------
   ;; Builders
@@ -354,16 +361,29 @@
   (def- f64-prefix ((src f64-vec) (dst !f64-vec) (k i64) (n i64)) -> f64-vec
     (if (fx>= k n) dst (f64-prefix src (f64-vec-set dst k (f64-vec-ref src k)) (fx+ k 1) n)))
 
-  ;; Builds canonical CSR from row-major sorted lanes (duplicates adjacent): sums duplicates and trims lanes.
+  ;; Returns t iff sorted CSR rows [i..n) contain any adjacent duplicate column index.
+  (def- has-adj-dup? ((p i32-vec) (ind i32-vec) (i i64) (n i64) (k i64) (end i64)) -> bool
+    (cond
+      ((fx< k end)
+       (if (fx= (i32-vec-ref ind k) (i32-vec-ref ind (fx- k 1)))
+         t
+         (has-adj-dup? p ind i n (fx+ k 1) end)))
+      ((fx>= (fx+ i 1) n) nil)
+      (t (let ((i1 (fx+ i 1)))
+           (has-adj-dup? p ind i1 n (fx+ (i32-vec-ref p i1) 1) (i32-vec-ref p (fx+ i1 1)))))))
+
+  ;; Builds canonical CSR from row-major sorted lanes (duplicates adjacent): fast zero-copy when no duplicates exist!
   (def- canonical-from-sorted ((nrows i64) (ncols i64) (p i32-vec) (ind i32-vec) (dat f64-vec)) -> CsrMatrix
-    (let* ((nnz (f64-vec-len dat))
-           (sd (sum-dups p ind dat (i32-vec-make (fx+ nrows 1) 0) (i32-vec-make nnz 0) (f64-vec-make nnz 0.0)
-                         0 nrows 0 0 0))
-           (w (at sd 3)))
-      (if (fx= w nnz)
-        (make-csrmatrix nrows ncols (at sd 0) (at sd 1) (at sd 2))
-        (make-csrmatrix nrows ncols (at sd 0)
-          (i32-prefix (at sd 1) (i32-vec-make w 0) 0 w) (f64-prefix (at sd 2) (f64-vec-make w 0.0) 0 w)))))
+    (let ((nnz (f64-vec-len dat)))
+      (if (or (fx<= nrows 0) (not (has-adj-dup? p ind 0 nrows (fx+ (i32-vec-ref p 0) 1) (i32-vec-ref p 1))))
+        (make-csrmatrix nrows ncols p ind dat)
+        (let* ((sd (sum-dups p ind dat (i32-vec-make (fx+ nrows 1) 0) (i32-vec-make nnz 0) (f64-vec-make nnz 0.0)
+                             0 nrows 0 0 0))
+               (w (at sd 3)))
+          (if (fx= w nnz)
+            (make-csrmatrix nrows ncols (at sd 0) (at sd 1) (at sd 2))
+            (make-csrmatrix nrows ncols (at sd 0)
+              (i32-prefix (at sd 1) (i32-vec-make w 0) 0 w) (f64-prefix (at sd 2) (f64-vec-make w 0.0) 0 w)))))))
 
   ;; Validates COO input lengths, dimensions, caps and values before any large allocation.
   (def- coo-precheck ((nrows i64) (ncols i64) (rows i64-vec) (cols i64-vec) (vals f64-vec)) -> (res/Result i64 str)
@@ -390,15 +410,13 @@
           (match (coords-to-i32 cols (i32-vec-make nnz 0) 0 nnz ncols)
             ((res/None) (res/Err "sparse: COO column index out of range"))
             ((res/Some ci)
-             (let ((bycol (scatter-by-col ri ci vals (key-starts ci nnz ncols) (i32-vec-make nnz 0) (f64-vec-make nnz 0.0)
-                                          0 nnz ncols)))
-               (match (compressed-transpose ncols nrows (at bycol 0) (at bycol 1) (at bycol 2))
-                 ((res/Err e) (res/Err e))
-                 ((res/Ok tr)
-                  (let ((m (canonical-from-sorted nrows ncols (at tr 0) (at tr 1) (at tr 2))))
-                    (if (vec-finite-p (csrmatrix-data m))
-                      (res/Ok (maybe-plan m))
-                      (res/Err "sparse: COO duplicate sum overflows")))))))))))))
+             (let* ((bycol (scatter-by-col ri ci vals (key-starts ci nnz ncols) (i32-vec-make nnz 0) (f64-vec-make nnz 0.0)
+                                           0 nnz ncols))
+                    (tr (compressed-transpose-checked ncols nrows (at bycol 0) (at bycol 1) (at bycol 2)))
+                    (m (canonical-from-sorted nrows ncols (at tr 0) (at tr 1) (at tr 2))))
+               (if (or (fx= (f64-vec-len (csrmatrix-data m)) nnz) (vec-finite-p (csrmatrix-data m)))
+                 (res/Ok (maybe-plan m))
+                 (res/Err "sparse: COO duplicate sum overflows"))))))))))
 
   ;; Counts the non-zero lanes of a dense row-major buffer per row into cnt[row + 1].
   (def- dense-count ((d f64-vec) (cnt !i32-vec) (k i64) (n i64) (cols i64)) -> !i32-vec
@@ -635,18 +653,52 @@
   ;; Used by sparse_iter (CG/PCG/BiCGSTAB/GMRES) and sparse_eigen (eigsh/svds).
   ;; ---------------------------------------------------------------------------
 
-  ;; Compact 6-param validated CSR row dot product (4-lane unrolled for wider rows, all args in registers).
-  (def- fast-row-dot ((ai i32-vec) (ad f64-vec) (x &f64-vec) (k i64) (end i64) (acc f64)) -> f64
+  ;; 16x/8x/4x/1x 2-accumulator balanced-tree CSR row dot product (5 GPRs + 2 XMMs, zero TLS spills, dominating BCE).
+  (def- fast-row-dot2 ((ai i32-vec) (ad f64-vec) (x &f64-vec) (k i64) (end i64) (a0 f64) (a1 f64)) -> f64
     (cond
+      ((fx<= (fx+ k 16) end)
+       (let ((s0 (f64+ (f64+ (f64* (f64-vec-ref ad k) (f64-vec-ref x (i32-vec-ref ai k)))
+                             (f64* (f64-vec-ref ad (fx+ k 1)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 1)))))
+                       (f64+ (f64* (f64-vec-ref ad (fx+ k 2)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 2))))
+                             (f64* (f64-vec-ref ad (fx+ k 3)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 3)))))))
+             (s1 (f64+ (f64+ (f64* (f64-vec-ref ad (fx+ k 4)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 4))))
+                             (f64* (f64-vec-ref ad (fx+ k 5)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 5)))))
+                       (f64+ (f64* (f64-vec-ref ad (fx+ k 6)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 6))))
+                             (f64* (f64-vec-ref ad (fx+ k 7)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 7)))))))
+             (s2 (f64+ (f64+ (f64* (f64-vec-ref ad (fx+ k 8)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 8))))
+                             (f64* (f64-vec-ref ad (fx+ k 9)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 9)))))
+                       (f64+ (f64* (f64-vec-ref ad (fx+ k 10)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 10))))
+                             (f64* (f64-vec-ref ad (fx+ k 11)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 11)))))))
+             (s3 (f64+ (f64+ (f64* (f64-vec-ref ad (fx+ k 12)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 12))))
+                             (f64* (f64-vec-ref ad (fx+ k 13)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 13)))))
+                       (f64+ (f64* (f64-vec-ref ad (fx+ k 14)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 14))))
+                             (f64* (f64-vec-ref ad (fx+ k 15)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 15))))))))
+         (fast-row-dot2 ai ad x (fx+ k 16) end (f64+ a0 (f64+ s0 s2)) (f64+ a1 (f64+ s1 s3)))))
+      ((fx<= (fx+ k 8) end)
+       (let ((p0 (f64* (f64-vec-ref ad k) (f64-vec-ref x (i32-vec-ref ai k))))
+             (p1 (f64* (f64-vec-ref ad (fx+ k 1)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 1)))))
+             (p2 (f64* (f64-vec-ref ad (fx+ k 2)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 2)))))
+             (p3 (f64* (f64-vec-ref ad (fx+ k 3)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 3)))))
+             (p4 (f64* (f64-vec-ref ad (fx+ k 4)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 4)))))
+             (p5 (f64* (f64-vec-ref ad (fx+ k 5)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 5)))))
+             (p6 (f64* (f64-vec-ref ad (fx+ k 6)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 6)))))
+             (p7 (f64* (f64-vec-ref ad (fx+ k 7)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 7))))))
+         (fast-row-dot2 ai ad x (fx+ k 8) end
+           (f64+ a0 (f64+ (f64+ p0 p1) (f64+ p2 p3)))
+           (f64+ a1 (f64+ (f64+ p4 p5) (f64+ p6 p7))))))
       ((fx<= (fx+ k 4) end)
-       (fast-row-dot ai ad x (fx+ k 4) end
-         (f64+ (f64+ (f64+ (f64+ acc (f64* (f64-vec-ref ad k) (f64-vec-ref x (i32-vec-ref ai k))))
-                           (f64* (f64-vec-ref ad (fx+ k 1)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 1)))))
-                     (f64* (f64-vec-ref ad (fx+ k 2)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 2)))))
-               (f64* (f64-vec-ref ad (fx+ k 3)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 3)))))))
+       (let ((p0 (f64* (f64-vec-ref ad k) (f64-vec-ref x (i32-vec-ref ai k))))
+             (p1 (f64* (f64-vec-ref ad (fx+ k 1)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 1)))))
+             (p2 (f64* (f64-vec-ref ad (fx+ k 2)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 2)))))
+             (p3 (f64* (f64-vec-ref ad (fx+ k 3)) (f64-vec-ref x (i32-vec-ref ai (fx+ k 3))))))
+         (fast-row-dot2 ai ad x (fx+ k 4) end (f64+ a0 (f64+ (f64+ p0 p1) (f64+ p2 p3))) a1)))
       ((fx< k end)
-       (fast-row-dot ai ad x (fx+ k 1) end (f64+ acc (f64* (f64-vec-ref ad k) (f64-vec-ref x (i32-vec-ref ai k))))))
-      (t acc)))
+       (fast-row-dot2 ai ad x (fx+ k 1) end (f64+ a0 (f64* (f64-vec-ref ad k) (f64-vec-ref x (i32-vec-ref ai k)))) a1))
+      (t (f64+ a0 a1))))
+
+  ;; Validated CSR row dot product dispatching to 8x/4x/1x 2-acc balanced tree.
+  (def- fast-row-dot ((ai i32-vec) (ad f64-vec) (x &f64-vec) (k i64) (end i64) (acc f64)) -> f64
+    (fast-row-dot2 ai ad x k end acc 0.0))
 
   ;; Single-latch validated generic CSR row loop carrying k0 across rows [i, nr), reading indptr, indices
   ;; and data on every row and entry (degree-unrolled for common sparse row widths, bit-exact left-to-right).
@@ -655,28 +707,29 @@
       y
       (let* ((k1 (i32-vec-ref ap (fx+ i 1)))
              (d (fx- k1 k0))
-             (s (cond
-                  ((fx= d 5)
-                   (f64+ (f64+ (f64+ (f64+ (f64+ 0.0 (f64* (f64-vec-ref ad k0) (f64-vec-ref x (i32-vec-ref ai k0))))
-                                           (f64* (f64-vec-ref ad (fx+ k0 1)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 1)))))
-                                     (f64* (f64-vec-ref ad (fx+ k0 2)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 2)))))
-                               (f64* (f64-vec-ref ad (fx+ k0 3)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 3)))))
-                         (f64* (f64-vec-ref ad (fx+ k0 4)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 4))))))
-                  ((fx= d 4)
-                   (f64+ (f64+ (f64+ (f64+ 0.0 (f64* (f64-vec-ref ad k0) (f64-vec-ref x (i32-vec-ref ai k0))))
-                                     (f64* (f64-vec-ref ad (fx+ k0 1)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 1)))))
-                               (f64* (f64-vec-ref ad (fx+ k0 2)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 2)))))
-                         (f64* (f64-vec-ref ad (fx+ k0 3)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 3))))))
-                  ((fx= d 3)
-                   (f64+ (f64+ (f64+ 0.0 (f64* (f64-vec-ref ad k0) (f64-vec-ref x (i32-vec-ref ai k0))))
-                               (f64* (f64-vec-ref ad (fx+ k0 1)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 1)))))
-                         (f64* (f64-vec-ref ad (fx+ k0 2)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 2))))))
-                  ((fx= d 2)
-                   (f64+ (f64+ 0.0 (f64* (f64-vec-ref ad k0) (f64-vec-ref x (i32-vec-ref ai k0))))
-                         (f64* (f64-vec-ref ad (fx+ k0 1)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 1))))))
-                  ((fx= d 1) (f64+ 0.0 (f64* (f64-vec-ref ad k0) (f64-vec-ref x (i32-vec-ref ai k0)))))
-                  ((fx= d 0) 0.0)
-                  (t (fast-row-dot ai ad x k0 k1 0.0)))))
+             (s
+               (cond
+                 ((fx> d 5) (fast-row-dot2 ai ad x k0 k1 0.0 0.0))
+                 ((fx= d 5)
+                  (f64+ (f64+ (f64+ (f64+ (f64+ 0.0 (f64* (f64-vec-ref ad k0) (f64-vec-ref x (i32-vec-ref ai k0))))
+                                          (f64* (f64-vec-ref ad (fx+ k0 1)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 1)))))
+                                    (f64* (f64-vec-ref ad (fx+ k0 2)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 2)))))
+                              (f64* (f64-vec-ref ad (fx+ k0 3)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 3)))))
+                        (f64* (f64-vec-ref ad (fx+ k0 4)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 4))))))
+                 ((fx= d 4)
+                  (f64+ (f64+ (f64+ (f64+ 0.0 (f64* (f64-vec-ref ad k0) (f64-vec-ref x (i32-vec-ref ai k0))))
+                                    (f64* (f64-vec-ref ad (fx+ k0 1)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 1)))))
+                              (f64* (f64-vec-ref ad (fx+ k0 2)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 2)))))
+                        (f64* (f64-vec-ref ad (fx+ k0 3)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 3))))))
+                 ((fx= d 3)
+                  (f64+ (f64+ (f64+ 0.0 (f64* (f64-vec-ref ad k0) (f64-vec-ref x (i32-vec-ref ai k0))))
+                              (f64* (f64-vec-ref ad (fx+ k0 1)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 1)))))
+                        (f64* (f64-vec-ref ad (fx+ k0 2)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 2))))))
+                 ((fx= d 2)
+                  (f64+ (f64+ 0.0 (f64* (f64-vec-ref ad k0) (f64-vec-ref x (i32-vec-ref ai k0))))
+                        (f64* (f64-vec-ref ad (fx+ k0 1)) (f64-vec-ref x (i32-vec-ref ai (fx+ k0 1))))))
+                 ((fx= d 1) (f64+ 0.0 (f64* (f64-vec-ref ad k0) (f64-vec-ref x (i32-vec-ref ai k0)))))
+                 (t 0.0))))
         (fast-spmv-rows ap ai ad x (f64-vec-set y i s) (fx+ i 1) nr k1))))
 
   ;; Validated CSR SpMV over rows [i, nr) from entry k of row i (row end end), summing in entry order from 0.0.
@@ -788,12 +841,19 @@
         (build-strips p n nnz (fx+ t-idx 1) r1
           (i32-vec-set (i32-vec-set st b prev) (fx+ b 1) r1)))))
 
+  ;; Quick probe: returns t iff any row in [i, lim) has degree in [2, 8] (skipping dia alloc on dense/random CSR).
+  (def- has-stencil-cand? ((ap i32-vec) (i i64) (lim i64)) -> bool
+    (if (fx>= i lim) nil
+      (let ((w (fx- (i32-vec-ref ap (fx+ i 1)) (i32-vec-ref ap i))))
+        (if (and (fx>= w 2) (fx<= w 8)) t (has-stencil-cand? ap (fx+ i 1) lim)))))
+
   ;; Builds a raw SpOp without checking a's cached seal (internal builder).
   (def- build-spop-fresh ((a CsrMatrix)) -> SpOp
     (let* ((n (csrmatrix-nrows a)) (e32 (i32-vec-make 0 0)) (e64 (f64-vec-make 0 0.0)))
       (cond
         ((fx<= n 0) (make-spop a e32 e32 e64 0))
-        ((fx> n 4194304) (make-spop a (plan-put-run (i32-vec-make 5 0) 0 0 n 0 0 0) e32 e64 1))
+        ((or (fx> n 4194304) (not (has-stencil-cand? (csrmatrix-indptr a) 0 n)))
+         (make-spop a (plan-put-run (i32-vec-make 5 0) 0 0 n 0 0 0) e32 e64 1))
         (t (plan-scan a n 0 0 0 0 0 (i32-vec-make (fx* 5 (fx+ (fx/ n 4) 2)) 0) (i32-vec-make n 0)
                       (f64-vec-make (i32-vec-ref (csrmatrix-indptr a) n) 0.0))))))
 

@@ -656,6 +656,29 @@
     (assert! (vec-bits-eq? c97s c97p 0 (fx* 128 128)) "digest 97 serial != par")
     (cat "WAVELET_SHA256=" (compute-digest vs c53 (strbuf-new 65536)))))
 
+;; Verifies 4-step Stockham CWT (m=4096/16384 serial==par & peak tracking), 256x256 16-band cdf97_2d_par,
+;; and overflow-safe wavelet-vec-norm-safe? fallback on 1e200 magnitude signals.
+(def- check-4step-and-large-regressions () -> bool
+  (let* ((sig4k (make-sig 4096 777))
+         (sc8 (make-log-scales (f64-vec-make 8 0.0) 0 8 2.0 (f64/ (mp/log 64.0) 7.0)))
+         (cs (ok-cwtc (w2/cwt-morlet sig4k sc8 6.0) "r4s-s"))
+         (cp (ok-cwtc (w2/cwt-morlet-par sig4k sc8 6.0) "r4s-p"))
+         (tot4k (fx* 8 4096))
+         (img256 (make-sig (fx* 256 256) 909))
+         (c97s (ok-fv (w2/lifting-cdf97-2d-fwd img256 256 256 4) "r256-s"))
+         (c97p (ok-fv (w2/lifting-cdf97-2d-par img256 256 256 4) "r256-p"))
+         (c97i (ok-fv (w2/lifting-cdf97-2d-inv-par c97p 256 256 4) "r256-i"))
+         (e256 (max-abs-diff img256 c97i 0 (fx* 256 256) 0.0))
+         (big-x (f64-vec-make 32 1.0e200))
+         (big-d (ok-wdec1 (wd/wavedec-1d big-x 'db4 2 'symmetric) "r-big-d"))
+         (big-r (ok-fv (wd/waverec-1d big-d) "r-big-r")))
+    (assert! (vec-bits-eq? (w2/cwtcomplex-re cs) (w2/cwtcomplex-re cp) 0 tot4k) "4-step CWT re serial != par")
+    (assert! (vec-bits-eq? (w2/cwtcomplex-im cs) (w2/cwtcomplex-im cp) 0 tot4k) "4-step CWT im serial != par")
+    (assert! (vec-bits-eq? c97s c97p 0 (fx* 256 256)) "256x256 16-band cdf97 serial != par")
+    (assert! (f64< e256 1.0e-12) (cat "256x256 cdf97 PR err: " (f64->str e256)))
+    (assert! (f64< (fabs (f64- (f64-vec-ref big-r 0) 1.0e200)) 1.0e188) "1e200 norm-safe fallback failed")
+    t))
+
 ;; Full pure zero-capability test entry point verifying every oracle and printing the deterministic SHA-256 marker.
 (def main () -> str
   (let* ((ws (wf/wavelet-names))
@@ -674,6 +697,7 @@
          (_den (check-denoising))
          (_cwt (check-cwt-oracles))
          (_rev (check-review-regressions))
+         (_r4s (check-4step-and-large-regressions))
          (dig (main-digest))
          (worst (fmax (fmax (fmax e-flt e-pr1) (fmax e-mlev e-pars)) (fmax (fmax e-l1 e-l2) (fmax e-swt e-d2)))))
     (assert! (f64< worst 1.0e-13) (cat "overall worst error >= 1e-13: " (f64->str worst)))
