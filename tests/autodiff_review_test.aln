@@ -594,14 +594,89 @@
          (fx= (f64-vec-len r-sqrt) 6) (f64= (f64-vec-ref r-sqrt 5) 1.0)
          (fx= (f64-vec-len r-err) 6) (f64= (f64-vec-ref r-err 5) 0.0))))
 
+;; Verifies ad-jet4-exp is bit-identical to math/exp (the Dual/HyperDual/tbuf exp) with an exact 4-tangent chain rule
+;; across normal, large, tiny, subnormal, underflow, overflow, +/-Inf, and NaN inputs, plus ad-tbuf-val-sin(-0.0).
+(def- jet4-exp-one ((x f64)) -> bool
+  (let* (((w !f64-vec) (f64-vec-make 10 0.0))
+         ((w !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set w 0 x) 1 0.5) 2 -1.25) 3 2.0) 4 -0.125))
+         ((w !f64-vec) (ad/ad-jet4-exp w 1 0))
+         (v (f64-vec-ref w 5)) (e (math/exp x))
+         (d1 (f64-vec-ref w 6)) (d2 (f64-vec-ref w 7)) (d3 (f64-vec-ref w 8)) (d4 (f64-vec-ref w 9)))
+    (and (fx= (ulp-diff v e) 0)
+         (f64= d1 (f64* v 0.5)) (f64= d2 (f64* v -1.25))
+         (f64= d3 (f64* v 2.0)) (f64= d4 (f64* v -0.125)))))
+
+;; Runs jet4-exp-one over a sample list.
+(def- jet4-exp-loop ((xs (list f64))) -> bool
+  (if (null xs) t (and (jet4-exp-one (car xs)) (jet4-exp-loop (cdr xs)))))
+
+;; Exercises ad-jet4-exp across finite/subnormal/near-max/underflow/overflow/Inf/NaN edges, ad-jet4 ops, and sin(-0.0).
+(def- jet4-exp-check () -> bool
+  (let* ((xs (list -720.0 -708.0 -100.0 -10.5 -1.5 -1.0e-8 0.0 1.0e-8 0.6931471805599453 1.0 83.52423525758711 1.5 10.5 100.0 709.0 709.5))
+         (pinf (f64/ 1.0 0.0)) (ninf (f64/ -1.0 0.0)) (nan (f64/ 0.0 0.0))
+         (nz (f64* -1.0 0.0))
+         (lim (ad/ad-limits))
+         ((sb !f64-vec) (rev/ad-tbuf-val-sin (rev/ad-tbuf-seed-buf (rev/ad-tbuf-new-buf 4 lim) (one nz) 4) 1 4 0))
+         (ok-sin-nz (equal (f64->bits (f64-vec-ref sb 1)) (f64->bits nz)))
+         ((w !f64-vec) (f64-vec-make 25 0.0))
+         ;; Underflow (-750.0 -> 0.0) and overflow (+750.0 -> +Inf)
+         ((w !f64-vec) (ad/ad-jet4-exp (f64-vec-set (f64-vec-set w 0 -750.0) 1 1.0) 1 0))
+         (ok-uf (and (f64= (f64-vec-ref w 5) 0.0) (f64= (f64-vec-ref w 6) 0.0)))
+         ((w !f64-vec) (ad/ad-jet4-exp (f64-vec-set (f64-vec-set w 0 750.0) 1 1.0) 1 0))
+         (ok-of (and (f64= (f64-vec-ref w 5) pinf) (f64= (f64-vec-ref w 6) pinf)))
+         ;; +/-Inf and NaN
+         ((w !f64-vec) (ad/ad-jet4-exp (f64-vec-set (f64-vec-set w 0 ninf) 1 1.0) 1 0))
+         (ok-ni (f64= (f64-vec-ref w 5) 0.0))
+         ((w !f64-vec) (ad/ad-jet4-exp (f64-vec-set (f64-vec-set w 0 pinf) 1 1.0) 1 0))
+         (ok-pi (f64= (f64-vec-ref w 5) pinf))
+         ((w !f64-vec) (ad/ad-jet4-exp (f64-vec-set (f64-vec-set w 0 nan) 1 1.0) 1 0))
+         (ok-nn (not (f64= (f64-vec-ref w 5) (f64-vec-ref w 5))))
+         ;; ad-jet-init-var + ad-jet4-{add,scale,sq,rsub-const}: (10 - (2*(x0 + x1))^2) at x0=1.5, x1=0.5 -> -6.0, d=(-16,-16,0,0)
+         ((w !f64-vec) (ad/ad-jet-init-var w 5 0 1.5 0))
+         ((w !f64-vec) (ad/ad-jet-init-var w 5 1 0.5 1))
+         ((w !f64-vec) (ad/ad-jet4-rsub-const (ad/ad-jet4-sq (ad/ad-jet4-scale (ad/ad-jet4-add w 2 0 1) 3 2.0 2) 4 3) 2 10.0 4))
+         (ok-ops (and (f64= (f64-vec-ref w 10) -6.0) (f64= (f64-vec-ref w 11) -16.0)
+                      (f64= (f64-vec-ref w 12) -16.0) (f64= (f64-vec-ref w 13) 0.0) (f64= (f64-vec-ref w 14) 0.0))))
+    (and (jet4-exp-loop xs) ok-sin-nz ok-uf ok-of ok-ni ok-pi ok-nn ok-ops)))
+
+;; Gradient of input 0 for x0, x1 through n2 = x0 + x1, n3 = n2 op n2 (both operands the previous node), n4 = n3 + n2.
+(def- tbuf-same-prev-grad ((x0 f64) (x1 f64) (div bool)) -> f64
+  (let* ((cap 8) (lim (ad/ad-limits))
+         ((m !i64-vec) (rev/ad-tbuf-meta-put (rev/ad-tbuf-meta-put (rev/ad-tbuf-meta-put
+                         (rev/ad-tbuf-seed-meta (rev/ad-tbuf-new-meta cap lim) 2 cap) 2 0 1) 3 2 2) 4 3 2))
+         ((b !f64-vec) (rev/ad-tbuf-seed-buf (rev/ad-tbuf-new-buf cap lim) (f64-vec-from-list (list x0 x1)) cap))
+         ((b !f64-vec) (rev/ad-tbuf-val-add b 2 cap 0 1))
+         ((b !f64-vec) (if div (rev/ad-tbuf-val-div b 3 cap 2 2) (rev/ad-tbuf-val-mul b 3 cap 2 2)))
+         ((b !f64-vec) (rev/ad-tbuf-val-add b 4 cap 3 2))
+         ((b !f64-vec) (rev/ad-tbuf-sweep b m 4 cap 2)))
+    (rev/ad-tbuf-adj b cap 0)))
+
+;; Gradient of cos(x + x/x): the x/x partials (1/x, -1/x) must cancel exactly before meeting the direct path.
+(def- tbuf-same-prev-cos ((x f64)) -> f64
+  (let* ((cap 8) (lim (ad/ad-limits))
+         ((m !i64-vec) (rev/ad-tbuf-meta-put (rev/ad-tbuf-meta-put (rev/ad-tbuf-meta-put
+                         (rev/ad-tbuf-seed-meta (rev/ad-tbuf-new-meta cap lim) 1 cap) 1 0 0) 2 0 1) 3 2 cap))
+         ((b !f64-vec) (rev/ad-tbuf-seed-buf (rev/ad-tbuf-new-buf cap lim) (f64-vec-from-list (list x)) cap))
+         ((b !f64-vec) (rev/ad-tbuf-val-cos (rev/ad-tbuf-val-add (rev/ad-tbuf-val-div b 1 cap 0 0) 2 cap 0 1) 3 cap 2))
+         ((b !f64-vec) (rev/ad-tbuf-sweep b m 3 cap 1)))
+    (rev/ad-tbuf-adj b cap 0)))
+
+;; Pins the single-rounding carry for mul/div nodes whose two operands are the previous node (x*x, x/x).
+(def- tbuf-same-prev-check () -> bool
+  (and (f64= (tbuf-same-prev-grad 0.05 0.05 nil) 1.2)
+       (f64= (tbuf-same-prev-grad 0.3 0.4 t) 1.0)
+       (f64= (tbuf-same-prev-cos -6.09990438229748e-257) -0.8414709848078965)))
+
 ;; Requires all individual review regressions and their negative controls to pass.
 (def main () -> str
   (let ((r (report)))
     (if (and (equal r "pow=111111111 active-pow=111 leaf=111111111111 active-adj=11 box=1111111 h1=111 m4=1111 m5=1")
              (sincos-check) (helpers-check) (tbuf-check) (fast-ad-check) (tbuf-nonfinite-check)
-             (tbuf-carry-and-fastpath-check) (tbuf-foreign-buffer-check) (tbuf-wrapping-cap-check))
+             (tbuf-carry-and-fastpath-check) (tbuf-foreign-buffer-check) (tbuf-wrapping-cap-check)
+             (jet4-exp-check) (tbuf-same-prev-check))
       "AUTODIFF_REVIEW_OK"
       (error (cat r " sc=" (bit (sincos-check)) " hlp=" (bit (helpers-check))
                   " tb=" (bit (tbuf-check)) " fad=" (bit (fast-ad-check))
                   " tbnf=" (bit (tbuf-nonfinite-check)) " tbc=" (bit (tbuf-carry-and-fastpath-check))
-                  " tbf=" (bit (tbuf-foreign-buffer-check)) " tbw=" (bit (tbuf-wrapping-cap-check)))))))
+                  " tbf=" (bit (tbuf-foreign-buffer-check)) " tbw=" (bit (tbuf-wrapping-cap-check))
+                  " j4e=" (bit (jet4-exp-check)) " tsp=" (bit (tbuf-same-prev-check)))))))

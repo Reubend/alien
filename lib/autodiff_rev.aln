@@ -880,88 +880,88 @@
   ;; Records a constant leaf primal v at slot n of buf (zero partials), validating capacity and finiteness.
   (defmacro ad-tbuf-val-const (buf n cap v)
     `(let* (((_b !f64-vec) ,buf) (_n ,n) (_cap ,cap) (_v ,v))
-       (if (and (fx> _cap 0) (fx= (f64-vec-len _b) (fx+ (fx* 4 _cap) 2))
-                (fx>= _n 0) (fx< _n _cap) (f64= (f64- _v _v) 0.0))
+       (if (and (fx> _cap 0) (fx= (fxand _cap -8388608) 0) (fx= (f64-vec-len _b) (fx+ (fxshl _cap 2) 2))
+                (fx>= _n 0) (fx< _n _cap) (f64< (f64- _v _v) 1.0))
          (f64-vec-set (f64-vec-set _b _n _v) (fx+ _cap _n) 0.0)
          (autodiff_rev/ad-tbuf-err! _b _cap))))
 
-  ;; Records addition primal v = buf[a] + buf[b] and +Inf add-tag in dx (zero dy write, zero BigInt, zero mul in sweep).
+  ;; Records addition primal v = buf[a] + buf[b] and +Inf add-tag in dx (zero divsd, 1-branch finiteness check).
   (defmacro ad-tbuf-val-add (buf n cap a b)
     `(let* (((_b !f64-vec) ,buf) (_n ,n) (_cap ,cap) (_a ,a) (_bb ,b))
-       (if (and (fx= (f64-vec-len _b) (fx+ (fx* 4 _cap) 2))
+       (if (and (fx= (fxand _cap -8388608) 0) (fx= (f64-vec-len _b) (fx+ (fxshl _cap 2) 2))
                 (fx< _n _cap) (fx>= _a 0) (fx< _a _n) (fx>= _bb 0) (fx< _bb _n))
          (let ((_v (f64+ (f64-vec-ref _b _a) (f64-vec-ref _b _bb))))
-           (if (f64= (f64- _v _v) 0.0)
-             (f64-vec-set (f64-vec-set _b _n _v) (fx+ _cap _n) (f64/ 1.0 0.0))
+           (if (f64< (f64- _v _v) 1.0)
+             (f64-vec-set (f64-vec-set _b _n _v) (fx+ _cap _n) (bits->f64 (u64-shl (u64 2047) 52)))
              (autodiff_rev/ad-tbuf-err! _b _cap)))
          (autodiff_rev/ad-tbuf-err! _b _cap))))
 
-  ;; Records subtraction primal v = buf[a] - buf[b] and -Inf sub-tag in dx (zero dy write, zero BigInt, zero mul in sweep).
+  ;; Records subtraction primal v = buf[a] - buf[b] and -Inf sub-tag in dx (zero divsd, 1-branch finiteness check).
   (defmacro ad-tbuf-val-sub (buf n cap a b)
     `(let* (((_b !f64-vec) ,buf) (_n ,n) (_cap ,cap) (_a ,a) (_bb ,b))
-       (if (and (fx= (f64-vec-len _b) (fx+ (fx* 4 _cap) 2))
+       (if (and (fx= (fxand _cap -8388608) 0) (fx= (f64-vec-len _b) (fx+ (fxshl _cap 2) 2))
                 (fx< _n _cap) (fx>= _a 0) (fx< _a _n) (fx>= _bb 0) (fx< _bb _n))
          (let ((_v (f64- (f64-vec-ref _b _a) (f64-vec-ref _b _bb))))
-           (if (f64= (f64- _v _v) 0.0)
-             (f64-vec-set (f64-vec-set _b _n _v) (fx+ _cap _n) (f64/ -1.0 0.0))
+           (if (f64< (f64- _v _v) 1.0)
+             (f64-vec-set (f64-vec-set _b _n _v) (fx+ _cap _n) (bits->f64 (u64-shl (u64 4095) 52)))
              (autodiff_rev/ad-tbuf-err! _b _cap)))
          (autodiff_rev/ad-tbuf-err! _b _cap))))
 
-  ;; Records multiplication primal and partials (v, vb, va) with strict DAG operand validation.
+  ;; Records multiplication primal and partials (v, vb, va) with strict canonical DAG validation.
   (defmacro ad-tbuf-val-mul (buf n cap a b)
     `(let* (((_b !f64-vec) ,buf) (_n ,n) (_cap ,cap) (_a ,a) (_bb ,b))
-       (if (and (fx= (f64-vec-len _b) (fx+ (fx* 4 _cap) 2))
+       (if (and (fx= (fxand _cap -8388608) 0) (fx= (f64-vec-len _b) (fx+ (fxshl _cap 2) 2))
                 (fx< _n _cap) (fx>= _a 0) (fx< _a _n) (fx>= _bb 0) (fx< _bb _n))
          (let* ((_va (f64-vec-ref _b _a))
                 (_vb (if (fx= _a _bb) _va (f64-vec-ref _b _bb)))
                 (_v (f64* _va _vb)))
-           (if (f64= (f64- _v _v) 0.0)
+           (if (f64< (f64- _v _v) 1.0)
              (f64-vec-set (f64-vec-set (f64-vec-set _b _n _v) (fx+ _cap _n) _vb) (fx+ (fx* 3 _cap) _n) _va)
              (autodiff_rev/ad-tbuf-err! _b _cap)))
          (autodiff_rev/ad-tbuf-err! _b _cap))))
 
-  ;; Records unary square v = a^2 with partial dx = 2*a (unary: ri == cap so dy is never read).
+  ;; Records unary square v = a^2 with partial dx = 2*a (zero-subsd 1-branch finiteness check: v >= 0 so v <= DBL_MAX).
   (defmacro ad-tbuf-val-sq (buf n cap a)
     `(let* (((_b !f64-vec) ,buf) (_n ,n) (_cap ,cap) (_a ,a))
-       (if (and (fx= (f64-vec-len _b) (fx+ (fx* 4 _cap) 2))
+       (if (and (fx= (fxand _cap -8388608) 0) (fx= (f64-vec-len _b) (fx+ (fxshl _cap 2) 2))
                 (fx< _n _cap) (fx>= _a 0) (fx< _a _n))
          (let* ((_va (f64-vec-ref _b _a)) (_v (f64* _va _va)))
-           (if (f64= (f64- _v _v) 0.0)
+           (if (f64< _v (bits->f64 (u64-shl (u64 2047) 52)))
              (f64-vec-set (f64-vec-set _b _n _v) (fx+ _cap _n) (f64+ _va _va))
              (autodiff_rev/ad-tbuf-err! _b _cap)))
          (autodiff_rev/ad-tbuf-err! _b _cap))))
 
-  ;; Records unary scalar scaling v = s * a with partial dx = s (nonfinite s always makes v nonfinite).
+  ;; Records unary scalar scaling v = s * a with partial dx = s (1-branch finiteness check).
   (defmacro ad-tbuf-val-scale (buf n cap s a)
     `(let* (((_b !f64-vec) ,buf) (_n ,n) (_cap ,cap) (_s ,s) (_a ,a))
-       (if (and (fx= (f64-vec-len _b) (fx+ (fx* 4 _cap) 2))
+       (if (and (fx= (fxand _cap -8388608) 0) (fx= (f64-vec-len _b) (fx+ (fxshl _cap 2) 2))
                 (fx< _n _cap) (fx>= _a 0) (fx< _a _n))
          (let ((_v (f64* _s (f64-vec-ref _b _a))))
-           (if (f64= (f64- _v _v) 0.0)
+           (if (f64< (f64- _v _v) 1.0)
              (f64-vec-set (f64-vec-set _b _n _v) (fx+ _cap _n) _s)
              (autodiff_rev/ad-tbuf-err! _b _cap)))
          (autodiff_rev/ad-tbuf-err! _b _cap))))
 
-  ;; Records division primal and partials with zero-denominator, nonfinite-partial, and DAG operand guards.
+  ;; Records division primal and partials with zero-denominator, nonfinite-partial, and canonical DAG guards.
   (defmacro ad-tbuf-val-div (buf n cap a b)
     `(let* (((_b !f64-vec) ,buf) (_n ,n) (_cap ,cap) (_a ,a) (_bb ,b))
-       (if (and (fx= (f64-vec-len _b) (fx+ (fx* 4 _cap) 2))
+       (if (and (fx= (fxand _cap -8388608) 0) (fx= (f64-vec-len _b) (fx+ (fxshl _cap 2) 2))
                 (fx< _n _cap) (fx>= _a 0) (fx< _a _n) (fx>= _bb 0) (fx< _bb _n))
          (let* ((_va (f64-vec-ref _b _a)) (_vb (f64-vec-ref _b _bb)))
            (if (f64= _vb 0.0) (autodiff_rev/ad-tbuf-err! _b _cap)
              (let* ((_q (f64/ _va _vb)) (_dx (f64/ 1.0 _vb)) (_dy (f64/ (f64- 0.0 _q) _vb)))
-               (if (f64= (f64+ (f64+ (f64- _q _q) (f64- _dx _dx)) (f64- _dy _dy)) 0.0)
+               (if (f64< (f64+ (f64+ (f64- _q _q) (f64- _dx _dx)) (f64- _dy _dy)) 1.0)
                  (f64-vec-set (f64-vec-set (f64-vec-set _b _n _q) (fx+ _cap _n) _dx) (fx+ (fx* 3 _cap) _n) _dy)
                  (autodiff_rev/ad-tbuf-err! _b _cap)))))
          (autodiff_rev/ad-tbuf-err! _b _cap))))
 
-  ;; Records negation primal and partial (-1.0) with strict DAG operand validation.
+  ;; Records negation primal and partial (-1.0) with strict canonical DAG validation.
   (defmacro ad-tbuf-val-neg (buf n cap a)
     `(let* (((_b !f64-vec) ,buf) (_n ,n) (_cap ,cap) (_a ,a))
-       (if (and (fx= (f64-vec-len _b) (fx+ (fx* 4 _cap) 2))
+       (if (and (fx= (fxand _cap -8388608) 0) (fx= (f64-vec-len _b) (fx+ (fxshl _cap 2) 2))
                 (fx< _n _cap) (fx>= _a 0) (fx< _a _n))
          (let ((_v (f64- 0.0 (f64-vec-ref _b _a))))
-           (if (f64= (f64- _v _v) 0.0)
+           (if (f64< (f64- _v _v) 1.0)
              (f64-vec-set (f64-vec-set _b _n _v) (fx+ _cap _n) -1.0)
              (autodiff_rev/ad-tbuf-err! _b _cap)))
          (autodiff_rev/ad-tbuf-err! _b _cap))))
@@ -969,7 +969,7 @@
   ;; Records sine primal and cosine partial inline using <= 1 ULP minimax polynomial (1-branch range+finite check).
   (defmacro ad-tbuf-val-sin (buf n cap a)
     `(let* (((_b !f64-vec) ,buf) (_n ,n) (_cap ,cap) (_a ,a))
-       (if (and (fx= (f64-vec-len _b) (fx+ (fx* 4 _cap) 2))
+       (if (and (fx= (fxand _cap -8388608) 0) (fx= (f64-vec-len _b) (fx+ (fxshl _cap 2) 2))
                 (fx< _n _cap) (fx>= _a 0) (fx< _a _n))
          (let* ((_x (f64-vec-ref _b _a)) (_z (f64* _x _x)))
            (if (f64< _z 0.616850275068085)
@@ -1044,29 +1044,31 @@
   (def ad-tbuf-value ((buf &f64-vec) (id i64)) -> f64
     (if (and (fx>= id 0) (fx< id (f64-vec-len buf))) (f64-vec-ref buf id) (bits->f64 9221120237041090560)))
 
-  ;; Reads swept input gradient of id in [0..inputs) after ad-tbuf-sweep (intermediate slots omit carried adjoints; NaN if OOB).
+  ;; Reads swept input gradient of id in [0..inputs) after ad-tbuf-sweep (&f64-vec borrow preserves caller uniqueness).
   (def ad-tbuf-adj ((buf &f64-vec) (cap i64) (id i64)) -> f64
-    (if (and (fx> cap 0) (fx= (f64-vec-len buf) (fx+ (fx* 4 cap) 2)) (fx>= id 0) (fx< id cap))
+    (if (and (fx> cap 0) (fx= (fxand cap -8388608) 0) (fx= (f64-vec-len buf) (fx+ (fxshl cap 2) 2))
+             (fx>= id 0) (fx< id cap))
       (f64-vec-ref buf (fx+ (fxshl cap 1) id))
-      (bits->f64 9221120237041090560)))
+      (bits->f64 (u64-shl (u64 4095) 51))))
 
   ;; True when buf has matching length and no recorded fault, DAG error, or nonfinite adjoint.
   (def ad-tbuf-ok? ((buf &f64-vec) (cap i64)) -> bool
-    (and (fx> cap 0) (fx= (f64-vec-len buf) (fx+ (fx* 4 cap) 2))
-         (f64= (f64-vec-ref buf (fx+ (fx* 4 cap) 1)) 0.0)))
+    (and (fx> cap 0) (fx= (fxand cap -8388608) 0) (fx= (f64-vec-len buf) (fx+ (fxshl cap 2) 2))
+         (f64= (f64-vec-ref buf (fx+ (fxshl cap 2) 1)) 0.0)))
 
-  ;; Records unary c - a with partial -1.0 and strict DAG operand validation (nonfinite c makes v nonfinite).
+  ;; Records unary c - a with partial -1.0 and strict canonical DAG validation (1-branch finiteness check).
   (defmacro ad-tbuf-val-rsub-const (buf n cap c a)
     `(let* (((_b !f64-vec) ,buf) (_n ,n) (_cap ,cap) (_c ,c) (_a ,a))
-       (if (and (fx= (f64-vec-len _b) (fx+ (fx* 4 _cap) 2))
+       (if (and (fx= (fxand _cap -8388608) 0) (fx= (f64-vec-len _b) (fx+ (fxshl _cap 2) 2))
                 (fx< _n _cap) (fx>= _a 0) (fx< _a _n))
          (let ((_v (f64- _c (f64-vec-ref _b _a))))
-           (if (f64= (f64- _v _v) 0.0)
+           (if (f64< (f64- _v _v) 1.0)
              (f64-vec-set (f64-vec-set _b _n _v) (fx+ _cap _n) -1.0)
              (autodiff_rev/ad-tbuf-err! _b _cap)))
          (autodiff_rev/ad-tbuf-err! _b _cap))))
 
-  ;; Call-free 6-GPR + 1-XMM reverse sweep forwarding adjoints of i-1 in carry (IEEE nonfinite propagates to inputs or leaves).
+  ;; Compact 6-GPR + 1-XMM zero-COW __pwf reverse sweep (fits L1i, direct fast paths for unary & ri==prev add/sub):
+  ;; out-of-line error exits via ad-tbuf-err! keep site count tiny so __pwf twin eliminates all COW stubs!
   (def- tbuf-sweep-loop ((buf !f64-vec) (meta &i64-vec) (i i64) (cap i64) (inputs i64)
                          (aoff i64) (carry f64)) -> !f64-vec
     (if (fx< i inputs)
@@ -1075,73 +1077,62 @@
       (let* ((d (f64+ carry (f64-vec-ref buf (fx+ aoff i))))
              (prev (fx- i 1))
              (m (i64-vec-ref meta i))
-             (li (fxand m 33554431)) (ri (fxshr m 25)))
+             (li (fxand m 33554431))
+             (ri (fxshr m 25)))
         (cond
-          ((fx= ri cap)
-           (cond
-             ((fx= li prev)
-              (let ((wx (f64-vec-ref buf (fx+ cap i))))
-                (tbuf-sweep-loop buf meta prev cap inputs aoff (f64* wx d))))
-             ((fx< li i)
-              (let* ((wx (f64-vec-ref buf (fx+ cap i))) (l (fx+ aoff li)))
-                (tbuf-sweep-loop (f64-vec-set buf l (f64+ (f64-vec-ref buf l) (f64* wx d)))
-                  meta prev cap inputs aoff 0.0)))
-             ((fx= li cap)
-              (if (fin-p d)
-                (tbuf-sweep-loop buf meta prev cap inputs aoff 0.0)
-                (f64-vec-set buf (fx+ (fx* 4 cap) 1) 1.0)))
-             (t (f64-vec-set buf (fx+ (fx* 4 cap) 1) 1.0))))
-          ((and (fx>= ri 0) (fx< ri i))
+          ((not (fx= ri cap))
+           (if (and (fx>= ri 0) (fx< ri i))
+             (let ((wx (f64-vec-ref buf (fx+ cap i))))
+               (cond
+                 ((fx< li i)
+                  (cond
+                    ((and (fx= ri prev) (not (fx= li prev)))
+                     (let ((l (fx+ aoff li)))
+                       (cond
+                         ((f64> wx 1.7976931348623157e308)
+                          (tbuf-sweep-loop (f64-vec-set buf l (f64+ (f64-vec-ref buf l) d)) meta prev cap inputs aoff d))
+                         ((f64< wx -1.7976931348623157e308)
+                          (tbuf-sweep-loop (f64-vec-set buf l (f64+ (f64-vec-ref buf l) d)) meta prev cap inputs aoff (f64- 0.0 d)))
+                         (t
+                          (let ((wy (f64-vec-ref buf (fx+ (fx* 3 cap) i))))
+                            (tbuf-sweep-loop (f64-vec-set buf l (f64+ (f64-vec-ref buf l) (f64* wx d)))
+                              meta prev cap inputs aoff (f64* wy d)))))))
+                    (t
+                     (bind ((dl f64) (dr f64))
+                       (cond
+                         ((f64> wx 1.7976931348623157e308) (values d d))
+                         ((f64< wx -1.7976931348623157e308) (values d (f64- 0.0 d)))
+                         (t (values (f64* wx d) (f64* (f64-vec-ref buf (fx+ (fx* 3 cap) i)) d))))
+                       (cond
+                         ((fx= ri prev)
+                          (tbuf-sweep-loop buf meta prev cap inputs aoff (f64+ dl dr)))
+                         ((fx= li prev)
+                          (let ((rr (fx+ aoff ri)))
+                            (tbuf-sweep-loop (f64-vec-set buf rr (f64+ (f64-vec-ref buf rr) dr))
+                              meta prev cap inputs aoff dl)))
+                         (t
+                          (let* ((l (fx+ aoff li)) (rr (fx+ aoff ri))
+                                 ((b1 !f64-vec) (f64-vec-set buf l (f64+ (f64-vec-ref buf l) dl))))
+                            (tbuf-sweep-loop (f64-vec-set b1 rr (f64+ (f64-vec-ref b1 rr) dr))
+                              meta prev cap inputs aoff 0.0))))))))
+                 ((fx= li cap)
+                  (let ((rr (fx+ aoff ri)) (wy (f64-vec-ref buf (fx+ (fx* 3 cap) i))))
+                    (tbuf-sweep-loop (f64-vec-set buf rr (f64+ (f64-vec-ref buf rr) (f64* wy d)))
+                      meta prev cap inputs aoff 0.0)))
+                 (t (ad-tbuf-err! buf cap))))
+             (ad-tbuf-err! buf cap)))
+          ((fx= li prev)
            (let ((wx (f64-vec-ref buf (fx+ cap i))))
-             (cond
-               ((fx< li i)
-                (cond
-                  ((f64> wx 1.7976931348623157e308)
-                   (cond
-                     ((fx= ri prev)
-                      (if (fx= li prev)
-                        (tbuf-sweep-loop buf meta prev cap inputs aoff (f64+ d d))
-                        (let ((l (fx+ aoff li)))
-                          (tbuf-sweep-loop (f64-vec-set buf l (f64+ (f64-vec-ref buf l) d))
-                            meta prev cap inputs aoff d))))
-                     ((fx= li prev)
-                      (let ((rr (fx+ aoff ri)))
-                        (tbuf-sweep-loop (f64-vec-set buf rr (f64+ (f64-vec-ref buf rr) d))
-                          meta prev cap inputs aoff d)))
-                     (t
-                      (let* ((l (fx+ aoff li)) (rr (fx+ aoff ri))
-                             ((b1 !f64-vec) (f64-vec-set buf l (f64+ (f64-vec-ref buf l) d))))
-                        (tbuf-sweep-loop (f64-vec-set b1 rr (f64+ (f64-vec-ref b1 rr) d))
-                          meta prev cap inputs aoff 0.0)))))
-                  ((f64< wx -1.7976931348623157e308)
-                   (cond
-                     ((fx= ri prev)
-                      (if (fx= li prev)
-                        (tbuf-sweep-loop buf meta prev cap inputs aoff (f64- d d))
-                        (let ((l (fx+ aoff li)))
-                          (tbuf-sweep-loop (f64-vec-set buf l (f64+ (f64-vec-ref buf l) d))
-                            meta prev cap inputs aoff (f64- 0.0 d)))))
-                     ((fx= li prev)
-                      (let ((rr (fx+ aoff ri)))
-                        (tbuf-sweep-loop (f64-vec-set buf rr (f64- (f64-vec-ref buf rr) d))
-                          meta prev cap inputs aoff d)))
-                     (t
-                      (let* ((l (fx+ aoff li)) (rr (fx+ aoff ri))
-                             ((b1 !f64-vec) (f64-vec-set buf l (f64+ (f64-vec-ref buf l) d))))
-                        (tbuf-sweep-loop (f64-vec-set b1 rr (f64- (f64-vec-ref b1 rr) d))
-                          meta prev cap inputs aoff 0.0)))))
-                  (t
-                   (let* ((l (fx+ aoff li)) (rr (fx+ aoff ri))
-                          (wy (f64-vec-ref buf (fx+ (fx* 3 cap) i)))
-                          ((b1 !f64-vec) (f64-vec-set buf l (f64+ (f64-vec-ref buf l) (f64* wx d)))))
-                     (tbuf-sweep-loop (f64-vec-set b1 rr (f64+ (f64-vec-ref b1 rr) (f64* wy d)))
-                       meta prev cap inputs aoff 0.0)))))
-               ((fx= li cap)
-                (let ((rr (fx+ aoff ri)) (wy (f64-vec-ref buf (fx+ (fx* 3 cap) i))))
-                  (tbuf-sweep-loop (f64-vec-set buf rr (f64+ (f64-vec-ref buf rr) (f64* wy d)))
-                    meta prev cap inputs aoff 0.0)))
-               (t (f64-vec-set buf (fx+ (fx* 4 cap) 1) 1.0)))))
-          (t (f64-vec-set buf (fx+ (fx* 4 cap) 1) 1.0))))))
+             (tbuf-sweep-loop buf meta prev cap inputs aoff (f64* wx d))))
+          ((fx< li i)
+           (let* ((wx (f64-vec-ref buf (fx+ cap i))) (l (fx+ aoff li)))
+             (tbuf-sweep-loop (f64-vec-set buf l (f64+ (f64-vec-ref buf l) (f64* wx d)))
+               meta prev cap inputs aoff 0.0)))
+          ((fx= li cap)
+           (if (fin-p d)
+             (tbuf-sweep-loop buf meta prev cap inputs aoff 0.0)
+             (ad-tbuf-err! buf cap)))
+          (t (ad-tbuf-err! buf cap))))))
 
   ;; Verifies finiteness of all swept input adjoints [0..inputs) using branchless sticky error sum.
   (def- tbuf-check-inputs ((buf &f64-vec) (i i64) (inputs i64) (aoff i64) (eacc f64)) -> bool

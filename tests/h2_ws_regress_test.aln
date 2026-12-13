@@ -1019,6 +1019,71 @@
                (ws-u8-sizes-ok (list 0 7 32 57 127) 2147483648 lim)
                (ws-u8-sizes-ok (list 0 7 32 57) 0 lim))))))
 
+;; Builds a string containing all 256 byte values 0..255 (exercising every common <=14b and rare 15..30b Huffman code).
+(def- all-bytes-str ((i i64) (sb !strbuf)) -> str
+  (if (fx>= i 256) (strbuf-to-str sb) (all-bytes-str (fx+ i 1) (strbuf-push-byte! sb i))))
+
+;; Checks 2-byte huff-encode-full and left-aligned huff-decode-fast32 round-trip on every prefix length 0..lim of s.
+(def- huff-prefix-loop ((tbl i32-vec) (lut i32-vec) (s str) (n i64) (lim i64)) -> bool
+  (if (fx> n lim) t
+    (let* ((p (sub s 0 n))
+           (e1 (strbuf-to-str (hf/huff-encode-full (strbuf-new 0) tbl p)))
+           (e2 (hf/huff-encode p)))
+      (and (equal e1 e2)
+           (bind ((d1 str) (err1 i64)) (hf/huff-decode-fast32 lut e1 0 (len e1))
+             (and (fx= err1 0) (equal d1 p)))
+           (huff-prefix-loop tbl lut s (fx+ n 1) lim)))))
+
+;; Encodes and decodes headers differing at every single byte offset 0..len-1 (verifying full-byte 29-bit hash M2).
+(def- fullbyte-diff-loop ((enc hp/HpackEncoder) (dec hp/HpackDecoder) (base str) (i i64)) -> bool
+  (if (fx>= i (len base)) t
+    (let* ((mut (cat (sub base 0 i) "Z" (sub base (fx+ i 1) (len base))))
+           (flds (list (hp/make-hpackfield "x-custom-probe" mut 1) (hp/make-hpackfield "z-nonstatic-key" base 1))))
+      (bind ((e2 hp/HpackEncoder) (w str)) (hp/hpack-encode enc flds)
+        (match (hp/hpack-decode dec w)
+          ((res/Err _) nil)
+          ((res/Ok pr)
+           (let ((d2 (car pr)) (out (cdr pr)))
+             (and (fx= (len out) 2)
+                  (equal (hp/hpackfield-value (car out)) mut)
+                  (equal (hp/hpackfield-name (cadr out)) "z-nonstatic-key")
+                  (equal (hp/hpackfield-value (cadr out)) base)
+                  (fullbyte-diff-loop e2 d2 base (fx+ i 1))))))))))
+
+;; Runs fullbyte-diff-loop across multiple lengths covering every inline str-hash-inline branch (1..42) and XXH32 (>42).
+(def- fullbyte-lens-ok ((base str) (lens (list i64))) -> bool
+  (if (null lens) t
+    (and (fullbyte-diff-loop (hp/hpack-encoder-new) (hp/hpack-decoder-new) (sub base 0 (car lens)) 0)
+         (fullbyte-lens-ok base (cdr lens)))))
+
+;; Regressions for 2-byte parallel huff-encode-full, left-aligned 12-bit dec32-fast, huff-decode-fast32 bounds guards,
+;; and packed 29-bit ETable / HTable / full-byte hash round-trip.
+(def- t-hpack-fastpath-edge ((tl Tally)) -> Tally
+  (let* ((tbl (hf/huff-enc32-table-new))
+         (lut (hf/huff-lut32-new))
+         (all256 (all-bytes-str 0 (strbuf-new 256)))
+         (e256 (strbuf-to-str (hf/huff-encode-full (strbuf-new 0) tbl all256)))
+         (eos-wire (cat (bytes-byte 255) (bytes-byte 255) (bytes-byte 255) (bytes-byte 255)))
+         (bad-pad (bytes-byte 0))
+         (base45 "abcdefghijklmnopqrstuvwxyz0123456789abcdefghi"))
+    (->> tl
+      (ck "huff-encode-full (771-lane 2-byte parallel) matches huff-encode across all 256 byte codes"
+          (and (equal e256 (hf/huff-encode all256))
+               (bind ((d str) (e i64)) (hf/huff-decode-fast32 lut e256 0 (len e256))
+                 (and (fx= e 0) (equal d all256)))))
+      (ck "huff-encode-full + left-aligned huff-decode-fast32 round-trip all odd/even prefix lengths 0..65"
+          (and (huff-prefix-loop tbl lut all256 0 65)
+               (huff-prefix-loop tbl lut "https://example.com/api/v2/items?token=0123456789abcdef&ok=true!#" 0 65)))
+      (ck "huff-decode-fast32 rejects EOS, invalid padding, and negative/OOB/inverted indices fail-closed"
+          (and (bind ((_ str) (e i64)) (hf/huff-decode-fast32 lut eos-wire 0 4) (fx= e 1))
+               (bind ((_ str) (e i64)) (hf/huff-decode-fast32 lut bad-pad 0 1) (fx= e 3))
+               (bind ((_ str) (e i64)) (hf/huff-decode-fast32 lut "a" -1 1) (fx= e 3))
+               (bind ((_ str) (e i64)) (hf/huff-decode-fast32 lut "a" 0 2) (fx= e 3))
+               (bind ((_ str) (e i64)) (hf/huff-decode-fast32 lut "a" 1 0) (fx= e 3))
+               (bind ((_ str) (e i64)) (hf/huff-decode-fast32 lut "a" 0 268435441) (fx= e 3))))
+      (ck "packed 29-bit ETable/HTable and full-byte hash round-trip across every length branch (1,5,13,21,35,42,45)"
+          (fullbyte-lens-ok base45 (list 1 5 13 21 35 42 45))))))
+
 ;; Runs every group and returns ALL_TESTS_PASSED with the check count, or raises with the failures.
 (def main () -> str
   (let ((tl (->> (make-tally 0 nil)
@@ -1041,7 +1106,8 @@
               (t-cl-overflow-guard)
               (t-h2-span-and-into)
               (t-hpack-huff-and-ws-edge)
-              (t-ws-u8-hardening))))
+              (t-ws-u8-hardening)
+              (t-hpack-fastpath-edge))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED (" (str (tally-n tl)) " checks)")
       (error (cat "h2_ws_regress_test failed (" (str (len (tally-fails tl))) "/" (str (tally-n tl)) "):\n"

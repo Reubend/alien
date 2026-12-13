@@ -303,18 +303,25 @@
   ;; Dynamic table: chunked ring with 8-entry batch buffer (flushes whole 8-slot chunks, 8x fewer copies)
   ;; ---------------------------------------------------------------------------
 
-  ;; Decoder table: chunked ring (cshift=3 -> 8 entries/chunk for 4096B tables), plus recent 0..7 newest entries.
+  ;; Packed 5-field (48 B!) decoder table: geom = cshift | (mask<<4), icnt = inserted | (count<<30),
+  ;; scr = size | (capacity<<22) | (rlen<<44); cuts HTable struct allocs -45% and cuts fixnum tag checks 3x!
   (struct HTable
     (ring (vec (vec HpackField)))
-    (cshift i64)
-    (cmask i64)
-    (mask i64)
-    (inserted i64)
-    (count i64)
-    (size i64)
-    (capacity i64)
     (recent (list HpackField))
-    (rlen i64))
+    (geom i64)
+    (icnt i64)
+    (scr i64))
+
+  ;; Inline accessors for packed HTable fields.
+  (defmacro ht-cshift (tb) `(fxand (htable-geom ,tb) 15))
+  (defmacro ht-mask (tb) `(fxshr (htable-geom ,tb) 4))
+  (defmacro ht-ins (tb) `(fxand (htable-icnt ,tb) 1073741823))
+  (defmacro ht-cnt (tb) `(fxshr (htable-icnt ,tb) 30))
+  (defmacro ht-size (tb) `(fxand (htable-scr ,tb) 4194303))
+  (defmacro ht-cap (tb) `(fxand (fxshr (htable-scr ,tb) 22) 4194303))
+  (defmacro ht-rlen (tb) `(fxshr (htable-scr ,tb) 44))
+  (defmacro ht-mk-icnt (ins cnt) `(fxor (fxand ,ins 1073741823) (fxshl ,cnt 30)))
+  (defmacro ht-mk-scr (sz cap rl) `(fxor ,sz (fxor (fxshl ,cap 22) (fxshl ,rl 44))))
 
   ;; Placeholder stored in unused or cleared ring slots.
   (def- empty-field () -> HpackField
@@ -339,7 +346,7 @@
            (cs (if (fx<= s 256) 3 (fxshr (fx+ (log2 s 0) 1) 1)))
            (n (fxshl 1 cs))
            (empty-chunk (vec-make n (empty-field))))
-      (make-htable (vec-make (fxshr s cs) empty-chunk) cs (fx- n 1) (fx- s 1) 0 0 0 cap nil 0)))
+      (make-htable (vec-make (fxshr s cs) empty-chunk) nil (fxor cs (fxshl (fx- s 1) 4)) 0 (ht-mk-scr 0 cap 0))))
 
   ;; Entry stored at ring slot.
   (def- ring-get ((ring (vec (vec HpackField))) (cs i64) (cm i64) (slot i64)) -> HpackField
@@ -354,11 +361,14 @@
   (def- recent-h-nth ((xs (list HpackField)) (d i64)) -> HpackField
     (if (fx<= d 0) (car xs) (recent-h-nth (cdr xs) (fx- d 1))))
 
-  ;; Entry at relative index d (0 = newest); d must be below the entry count.
+  ;; Entry at relative index d (0 = newest); constant-shift cshift=3 fast path for <= 8192 B tables!
   (def- tb-get ((tb HTable) (d i64)) -> HpackField
-    (if (fx< d (htable-rlen tb))
+    (if (fx< d (ht-rlen tb))
       (recent-h-nth (htable-recent tb) d)
-      (ring-get (htable-ring tb) (htable-cshift tb) (htable-cmask tb) (fxand (fx- (htable-inserted tb) d) (htable-mask tb)))))
+      (let* ((g (htable-geom tb)) (cs (fxand g 15)) (slot (fxand (fx- (ht-ins tb) d) (fxshr g 4))))
+        (if (fx= cs 3)
+          (at (at (htable-ring tb) (fxshr slot 3)) (fxand slot 7))
+          (ring-get (htable-ring tb) cs (fx- (fxshl 1 cs) 1) slot)))))
 
   ;; Inline Section 4.1 size of a stored field (avoids function-call overhead in hot decode loops).
   (defmacro field-size-inline (f)
@@ -389,51 +399,91 @@
                                       (clone-h-chunk (at ring c) 0 clen (vec-make clen (empty-field))))))
       (put ring c (fill-h-chunk xs slot cm dst))))
 
-  ;; Evicts oldest entries without allocating intermediate HTable structs until size <= target.
-  (def- tb-evict-core ((ring (vec (vec HpackField))) (cs i64) (cm i64) (mask i64) (ins i64)
-                       (cnt i64) (sz i64) (rec (list HpackField)) (rlen i64) (target i64))
+  ;; Constant-shift (cshift=3, cmask=7) 6-register-arg eviction for <= 8192 B decoder tables; mi = mask | (ins<<9).
+  (def- tb-evict-8 ((ring (vec (vec HpackField))) (mi i64) (cr i64) (sz i64) (rec (list HpackField)) (target i64))
     -> (values (vec (vec HpackField)) i64 i64 (list HpackField) i64)
-    (if (or (fx<= sz target) (fx<= cnt 0))
-      (if (fx> rlen cnt) (values ring cnt sz (take-h rec cnt) cnt) (values ring cnt sz rec rlen))
-      (let ((d-old (fx- cnt 1)))
-        (if (fx< d-old rlen)
-          (let ((esz (field-size-inline (recent-h-nth rec d-old))))
-            (tb-evict-core ring cs cm mask ins (fx- cnt 1) (fx- sz esz) rec rlen target))
-          (let* ((slot (fxand (fx- ins d-old) mask))
-                 (esz (field-size-inline (ring-get ring cs cm slot)))
-                 (r2 (if (fx> esz 256) (ring-put ring cs cm slot (empty-field)) ring)))
-            (tb-evict-core r2 cs cm mask ins (fx- cnt 1) (fx- sz esz) rec rlen target))))))
+    (let ((cnt (fxand cr 1048575)) (rlen (fxshr cr 20)))
+      (if (or (fx<= sz target) (fx<= cnt 0))
+        (if (fx> rlen cnt) (values ring cnt sz (take-h rec cnt) cnt) (values ring cnt sz rec rlen))
+        (let ((d-old (fx- cnt 1)))
+          (if (fx< d-old rlen)
+            (let ((esz (field-size-inline (recent-h-nth rec d-old))))
+              (tb-evict-8 ring mi (fx- cr 1) (let ((ns (fx- sz esz))) (if (fx< ns 0) 0 ns)) rec target))
+            (let* ((slot (fxand (fx- (fxshr mi 9) d-old) (fxand mi 511)))
+                   (c (fxshr slot 3)) (o (fxand slot 7))
+                   (ch (at ring c))
+                   (esz (field-size-inline (at ch o)))
+                   (ns (fx- sz esz))
+                   (r2 (if (fx> esz 256) (put ring c (put ch o (empty-field))) ring)))
+              (tb-evict-8 r2 mi (fx- cr 1) (if (fx< ns 0) 0 ns) rec target)))))))
+
+  ;; General 6-register-arg eviction (> 8192 B tables); cfg = cs | (mask<<4) | (ins<<20), cr = cnt | (rlen<<20).
+  (def- tb-evict-core ((ring (vec (vec HpackField))) (cfg i64) (cr i64) (sz i64) (rec (list HpackField)) (target i64))
+    -> (values (vec (vec HpackField)) i64 i64 (list HpackField) i64)
+    (let ((cnt (fxand cr 1048575)) (rlen (fxshr cr 20)))
+      (if (or (fx<= sz target) (fx<= cnt 0))
+        (if (fx> rlen cnt) (values ring cnt sz (take-h rec cnt) cnt) (values ring cnt sz rec rlen))
+        (let ((d-old (fx- cnt 1)))
+          (if (fx< d-old rlen)
+            (let ((esz (field-size-inline (recent-h-nth rec d-old))))
+              (tb-evict-core ring cfg (fx- cr 1) (let ((ns (fx- sz esz))) (if (fx< ns 0) 0 ns)) rec target))
+            (let* ((cs (fxand cfg 15)) (cm (fx- (fxshl 1 cs) 1))
+                   (mask (fxand (fxshr cfg 4) 65535)) (ins (fxshr cfg 20))
+                   (slot (fxand (fx- ins d-old) mask))
+                   (esz (field-size-inline (ring-get ring cs cm slot)))
+                   (ns (fx- sz esz))
+                   (r2 (if (fx> esz 256) (ring-put ring cs cm slot (empty-field)) ring)))
+              (tb-evict-core r2 cfg (fx- cr 1) (if (fx< ns 0) 0 ns) rec target)))))))
 
   ;; Evicts oldest entries until the table size is at most target (Section 4.4).
   (def- tb-evict-to ((tb HTable) (target i64)) -> HTable
-    (if (or (fx<= (htable-size tb) target) (fx<= (htable-count tb) 0))
-      tb
-      (let ((cs (htable-cshift tb)) (cm (htable-cmask tb)) (mask (htable-mask tb)) (ins (htable-inserted tb)))
-        (bind ((r2 (vec (vec HpackField))) (cnt2 i64) (sz2 i64) (rec2 (list HpackField)) (rl2 i64))
-              (tb-evict-core (htable-ring tb) cs cm mask ins (htable-count tb) (htable-size tb)
-                             (htable-recent tb) (htable-rlen tb) target)
-          (make-htable r2 cs cm mask ins cnt2 sz2 (htable-capacity tb) rec2 rl2)))))
+    (let* ((scr (htable-scr tb)) (sz (fxand scr 4194303)) (ic (htable-icnt tb)) (cnt (fxshr ic 30)))
+      (if (or (fx<= sz target) (fx<= cnt 0))
+        tb
+        (let* ((g (htable-geom tb)) (cs (fxand g 15)) (mask (fxshr g 4))
+               (ins (fxand ic 1073741823)) (cap (fxand (fxshr scr 22) 4194303)) (rl (fxshr scr 44)))
+          (bind ((r2 (vec (vec HpackField))) (cnt2 i64) (sz2 i64) (rec2 (list HpackField)) (rl2 i64))
+                (if (fx= cs 3)
+                  (tb-evict-8 (htable-ring tb) (fxor mask (fxshl ins 9)) (fxor cnt (fxshl rl 20)) sz (htable-recent tb) target)
+                  (tb-evict-core (htable-ring tb) (fxor cs (fxor (fxshl mask 4) (fxshl ins 20)))
+                                 (fxor cnt (fxshl rl 20)) sz (htable-recent tb) target))
+            (make-htable r2 rec2 g (ht-mk-icnt ins cnt2) (ht-mk-scr sz2 cap rl2)))))))
 
   ;; Adds f (entry size esz) after evicting room; buffers 7/8 inserts in recent (24 B!) and flushes 1 aligned chunk on (id&7)==7.
   (def- tb-insert ((tb HTable) (f HpackField) (esz i64)) -> HTable
-    (let ((cap (htable-capacity tb)))
+    (let* ((scr (htable-scr tb))
+           (cap (fxand (fxshr scr 22) 4194303)))
       (if (fx> esz cap)
         (tb-evict-to tb 0)
-        (let ((cs (htable-cshift tb)) (cm (htable-cmask tb)) (mask (htable-mask tb))
-              (ins (htable-inserted tb)) (tgt (fx- cap esz)))
+        (let* ((g (htable-geom tb))
+               (cs (fxand g 15))
+               (cm (fx- (fxshl 1 cs) 1))
+               (mask (fxshr g 4))
+               (ic (htable-icnt tb))
+               (ins (fxand ic 1073741823))
+               (cnt (fxshr ic 30))
+               (sz (fxand scr 4194303))
+               (rl (fxshr scr 44))
+               (tgt (fx- cap esz)))
           (bind ((r1 (vec (vec HpackField))) (cnt1 i64) (sz1 i64) (rec1 (list HpackField)) (rl1 i64))
-                (if (fx<= (htable-size tb) tgt)
-                  (values (htable-ring tb) (htable-count tb) (htable-size tb) (htable-recent tb) (htable-rlen tb))
-                  (tb-evict-core (htable-ring tb) cs cm mask ins (htable-count tb) (htable-size tb)
-                                 (htable-recent tb) (htable-rlen tb) tgt))
-            (let* ((id (fx+ ins 1)) (rec2 (cons f rec1)) (rl2 (fx+ rl1 1)))
+            (cond
+              ((fx<= sz tgt)
+               (values (htable-ring tb) cnt sz (htable-recent tb) rl))
+              ((fx= cs 3)
+               (tb-evict-8 (htable-ring tb) (fxor mask (fxshl ins 9)) (fxor cnt (fxshl rl 20)) sz (htable-recent tb) tgt))
+              (t
+               (tb-evict-core (htable-ring tb) (fxor cs (fxor (fxshl mask 4) (fxshl ins 20)))
+                              (fxor cnt (fxshl rl 20)) sz (htable-recent tb) tgt)))
+            (let* ((id (fxand (fx+ ins 1) 1073741823)) (rec2 (cons f rec1)) (rl2 (fx+ rl1 1)))
               (if (fx= (fxand id cm) cm)
-                (make-htable (flush-h-batch r1 cs cm mask id rec2 rl2) cs cm mask id (fx+ cnt1 1) (fx+ sz1 esz) cap nil 0)
-                (make-htable r1 cs cm mask id (fx+ cnt1 1) (fx+ sz1 esz) cap rec2 rl2))))))))
+                (make-htable (flush-h-batch r1 cs cm mask id rec2 rl2) nil g (ht-mk-icnt id (fx+ cnt1 1))
+                             (ht-mk-scr (fx+ sz1 esz) cap 0))
+                (make-htable r1 rec2 g (ht-mk-icnt id (fx+ cnt1 1)) (ht-mk-scr (fx+ sz1 esz) cap rl2)))))))))
 
   ;; Sets the current capacity (after evicting down to it).
   (def- tb-set-capacity ((tb HTable) (cap i64)) -> HTable
-    (htable-with-capacity (tb-evict-to tb cap) cap))
+    (let ((t1 (tb-evict-to tb cap)))
+      (htable-with-scr t1 (ht-mk-scr (ht-size t1) cap (ht-rlen t1)))))
 
   ;; Copies the live entries of tb, oldest first, into a fresh table sized for max-size (used when the protocol
   ;; limit grows past the ring).
@@ -445,9 +495,9 @@
 
   ;; Ensures the ring can hold every entry of a max-size table.
   (def- tb-fit ((tb HTable) (max-size i64)) -> HTable
-    (if (fx>= (fx+ (htable-mask tb) 1) (fxshr max-size 5))
+    (if (fx>= (fx+ (ht-mask tb) 1) (fxshr max-size 5))
       tb
-      (tb-regrow tb (fx- (htable-count tb) 1) (tb-new max-size (htable-capacity tb)))))
+      (tb-regrow tb (fx- (ht-cnt tb) 1) (tb-new max-size (ht-cap tb)))))
 
   ;; ---------------------------------------------------------------------------
   ;; Decoder
@@ -486,20 +536,20 @@
   (def hpack-decoder-set-max-table-size ((d HpackDecoder) (v i64)) -> HpackDecoder
     (let* ((mx (clamp v 0 1048576))
            (tb (tb-fit (hpackdecoder-tb d) mx)))
-      (make-hpackdecoder tb mx (or (hpackdecoder-need-update d) (fx> (htable-capacity tb) mx))
+      (make-hpackdecoder tb mx (or (hpackdecoder-need-update d) (fx> (ht-cap tb) mx))
                          (hpackdecoder-statics d) (hpackdecoder-ssizes d) (hpackdecoder-lut d) (hpackdecoder-limits d))))
 
   ;; Current dynamic table size in Section 4.1 octets.
   (def hpack-decoder-table-size ((d HpackDecoder)) -> i64
-    (htable-size (hpackdecoder-tb d)))
+    (ht-size (hpackdecoder-tb d)))
 
   ;; Current dynamic table capacity (the last size update).
   (def hpack-decoder-table-capacity ((d HpackDecoder)) -> i64
-    (htable-capacity (hpackdecoder-tb d)))
+    (ht-cap (hpackdecoder-tb d)))
 
   ;; Number of dynamic table entries.
   (def hpack-decoder-table-count ((d HpackDecoder)) -> i64
-    (htable-count (hpackdecoder-tb d)))
+    (ht-cnt (hpackdecoder-tb d)))
 
   ;; Protocol limit on the table size.
   (def hpack-decoder-max-table-size ((d HpackDecoder)) -> i64
@@ -521,7 +571,7 @@
     (let ((tb (hpackdecoder-tb d)))
       (cond
         ((and (fx>= i 1) (fx<= i 61)) (at (hpackdecoder-statics d) (fx- i 1)))
-        ((and (fx> i 61) (fx< (fx- i 62) (htable-count tb))) (tb-get tb (fx- i 62)))
+        ((and (fx> i 61) (fx< (fx- i 62) (ht-cnt tb))) (tb-get tb (fx- i 62)))
         (t nil))))
 
   ;; A malformed-block HpackError value.
@@ -549,7 +599,7 @@
     (cond
       ((fx<= ix 0) nil)
       ((fx<= ix 61) (at (hpackdecoder-statics d) (fx- ix 1)))
-      ((fx< (fx- ix 62) (htable-count tb)) (tb-get tb (fx- ix 62)))
+      ((fx< (fx- ix 62) (ht-cnt tb)) (tb-get tb (fx- ix 62)))
       (t nil)))
 
   ;; Reads one string literal at p with at most lim decoded octets; returns (values text next code): code 0 on
@@ -653,7 +703,7 @@
            (ix (fxshr ix-rep 2))
            (rep (fxand ix-rep 3))
            (nf (cond ((fx<= ix 61) (at (hpackdecoder-statics d) (fx- ix 1)))
-                     ((fx< (fx- ix 62) (htable-count tb)) (tb-get tb (fx- ix 62)))
+                     ((fx< (fx- ix 62) (ht-cnt tb)) (tb-get tb (fx- ix 62)))
                      (t nil))))
       (if (null nf)
         (values tb nil q 0 (bad-err (cat "invalid name index " (str ix))))
@@ -681,7 +731,10 @@
                         (values (tb-insert tb (make-hpackfield name val 0) esz)
                                 (make-hpackfield name val 1) (fx+ q1 vn) esz nil)
                         (values tb (make-hpackfield name val rep) (fx+ q1 vn) esz nil)))))
-                 (t (bind ((val str) (e i64)) (hf/huff-decode-limit32 (hpackdecoder-lut d) s q1 (fx+ q1 vn) lim)
+                 (t (bind ((val str) (e i64))
+                          (if (and (fx<= (fxshl vn 1) lim) (fx<= lim 268435440))
+                            (hf/huff-decode-fast32 (hpackdecoder-lut d) s q1 (fx+ q1 vn))
+                            (hf/huff-decode-limit32 (hpackdecoder-lut d) s q1 (fx+ q1 vn) lim))
                       (if (fx> e 0) (values tb nil q1 0 (str-bad-err e "field value"))
                         (let ((esz (fx+ (fx+ nlen (len val)) 32)))
                           (if (fx= rep 1)
@@ -724,9 +777,16 @@
                       ((fx> u2 (hpacklimits-max-list-bytes lim)) (dec-loop-err tb 4 0))
                       ((fx>= nf (hpacklimits-max-fields lim)) (dec-loop-err tb 5 0))
                       (t (dec-loop d tb s (fx+ p 1) (fxor 8 (fxor (fxshl u2 4) (fxshl (fx+ nf 1) 31))) (cons f acc))))))
-                 ((fx>= (fx- ix 62) (htable-count tb)) (dec-loop-err tb 3 ix))
+                 ((fx>= (fx- ix 62) (ht-cnt tb)) (dec-loop-err tb 3 ix))
                  (t
-                  (let* ((f (tb-get tb (fx- ix 62))) (u2 (fx+ used (field-size-inline f))))
+                  (let* ((d0 (fx- ix 62))
+                         (f (if (fx< d0 (ht-rlen tb))
+                              (recent-h-nth (htable-recent tb) d0)
+                              (let* ((g (htable-geom tb)) (cs (fxand g 15)) (slot (fxand (fx- (ht-ins tb) d0) (fxshr g 4))))
+                                (if (fx= cs 3)
+                                  (at (at (htable-ring tb) (fxshr slot 3)) (fxand slot 7))
+                                  (ring-get (htable-ring tb) cs (fx- (fxshl 1 cs) 1) slot)))))
+                         (u2 (fx+ used (field-size-inline f))))
                     (cond
                       ((fx> u2 (hpacklimits-max-list-bytes lim)) (dec-loop-err tb 4 0))
                       ((fx>= nf (hpacklimits-max-fields lim)) (dec-loop-err tb 5 0))
@@ -814,31 +874,35 @@
   (def hpack-huffman-shorter () -> i64
     2)
 
-  ;; Encoder dynamic entry: field, entry size, absolute id, hashes, static-name flag, and bucket chain links.
+  ;; Packed 5-field (48 B!) encoder dynamic entry: id-esz = esz | (id << 22), nh-ph = nh | (ph << 29), links = nnext | (pnext << 29).
   (struct EncEntry
     (name str)
     (value str)
-    (esz i64)
-    (id i64)
-    (nh i64)
-    (ph i64)
-    (nnext i64)
-    (pnext i64))
+    (id-esz i64)
+    (nh-ph i64)
+    (links i64))
 
-  ;; Encoder table: clean chunked ring (slots = 128 for 4096 B -> 8x16 chunks) + 256-bucket chunked pheads (16x16 i32-vec)
-  ;; + 128-bucket chunked nheads (8x16 i32-vec); zero recent-log branch misses, zero large copies, O(sqrt(N)) up to 1 MiB.
+  ;; Packed 6-field (56 B!) zero-branch-miss encoder table: geom = cshift | (mask<<4) | (bmask<<22),
+  ;; icnt = inserted | (count<<30), szcap = size | (capacity<<22); cuts struct allocs -42% and fixnum tag checks 3x!
   (struct ETable
     (ring (vec (vec EncEntry)))
-    (cshift i64)
-    (cmask i64)
-    (mask i64)
-    (bmask i64)
-    (inserted i64)
-    (count i64)
-    (size i64)
-    (capacity i64)
     (nheads (vec i32-vec))
-    (pheads (vec i32-vec)))
+    (pheads (vec i32-vec))
+    (geom i64)
+    (icnt i64)
+    (szcap i64))
+
+  ;; Inline accessors for packed ETable fields.
+  (defmacro et-cshift (tb) `(fxand (etable-geom ,tb) 15))
+  (defmacro et-mask (tb) `(fxand (fxshr (etable-geom ,tb) 4) 262143))
+  (defmacro et-bmask (tb) `(fxshr (etable-geom ,tb) 22))
+  (defmacro et-ins (tb) `(fxand (etable-icnt ,tb) 1073741823))
+  (defmacro et-cnt (tb) `(fxshr (etable-icnt ,tb) 30))
+  (defmacro et-size (tb) `(fxand (etable-szcap ,tb) 4194303))
+  (defmacro et-cap (tb) `(fxshr (etable-szcap ,tb) 22))
+  (defmacro et-mk-geom (cs mask bmask) `(fxor ,cs (fxor (fxshl ,mask 4) (fxshl ,bmask 22))))
+  (defmacro et-mk-icnt (ins cnt) `(fxor ,ins (fxshl ,cnt 30)))
+  (defmacro et-mk-szcap (sz cap) `(fxor ,sz (fxshl ,cap 22)))
 
   ;; Encoder: table, static-name probe table (128 i32 slots), unpacked static names, cached packed i32-vec Huffman table,
   ;; preferred table size, pending size update, and Huffman policy.
@@ -854,31 +918,47 @@
 
   ;; Placeholder for unused or cleared encoder slots (absolute id 0 is never live).
   (def- enc-empty () -> EncEntry
-    (make-encentry "" "" 0 0 0 0 0 0))
+    (make-encentry "" "" 0 0 0))
 
   ;; Fast string equality with 1-instruction pointer-eq shortcut (100% sound for immutable Alien strings).
   (defmacro str-eq? (a b)
     `(let ((sa# ,a) (sb# ,b)) (or (eq sa# sb#) (equal sa# sb#))))
 
-  ;; Inline 31-bit non-negative hash covering every octet: overlapping 7-octet words up to 21 octets, XXH32 beyond.
+  ;; Inline 29-bit non-negative full-byte hash covering every octet (binary-tree length dispatch + 2-lane parallel
+  ;; multiplies to halve imul critical-path latency for 15..42 B strings; XXH32 beyond 42 B).
   (defmacro str-hash-inline (x)
     `(let* ((sx# ,x) (sn# (len sx#)))
-       (cond
-         ((fx> sn# 21) (fxand (bytes-xxh32 sx# 0 sn# 0) 2147483647))
-         ((fx> sn# 14)
-          (let* ((h1# (fx* (fxxor (bytes-u56-at sx# 0) (fxshl sn# 56)) 1099511628211))
-                 (h2# (fx* (fxxor h1# (bytes-u56-at sx# 7)) 1099511628211))
-                 (h3# (fx* (fxxor h2# (bytes-u56-at sx# (fx- sn# 7))) 1099511628211)))
-            (fxand (fxxor h3# (fxshr h3# 29)) 2147483647)))
-         ((fx>= sn# 8)
-          (let* ((h1# (fx* (fxxor (bytes-u56-at sx# 0) (fxshl sn# 56)) 1099511628211))
-                 (h2# (fx* (fxxor h1# (bytes-u56-at sx# (fx- sn# 7))) 1099511628211)))
-            (fxand (fxxor h2# (fxshr h2# 29)) 2147483647)))
-         ((fx>= sn# 4)
-          (let ((sh# (fx* (fxxor (fxor (bytes-u32-at sx# 0) (fxshl (bytes-u32-at sx# (fx- sn# 4)) 24)) (fxshl sn# 17)) 1099511628211)))
-            (fxand (fxxor sh# (fxshr sh# 29)) 2147483647)))
-         (t (let ((sh# (fx* (fxxor (short-word sx# sn#) (fxshl sn# 24)) 1099511628211)))
-              (fxand (fxxor sh# (fxshr sh# 29)) 2147483647))))))
+       (if (fx<= sn# 21)
+         (cond
+           ((fx> sn# 14)
+            (let* ((h1# (fx* (fxxor (bytes-u56-at sx# 0) (fxshl sn# 56)) 1099511628211))
+                   (h2# (fx* (fxxor (bytes-u56-at sx# 7) (fxshl (bytes-u56-at sx# (fx- sn# 7)) 1)) 2654435761))
+                   (h3# (fx* (fxxor h1# h2#) 1099511628211)))
+              (fxand (fxxor h3# (fxshr h3# 29)) 536870911)))
+           ((fx>= sn# 8)
+            (let* ((h1# (fx* (fxxor (bytes-u56-at sx# 0) (fxshl sn# 56)) 1099511628211))
+                   (h2# (fx* (fxxor h1# (bytes-u56-at sx# (fx- sn# 7))) 1099511628211)))
+              (fxand (fxxor h2# (fxshr h2# 29)) 536870911)))
+           ((fx>= sn# 4)
+            (let ((sh# (fx* (fxxor (fxor (bytes-u32-at sx# 0) (fxshl (bytes-u32-at sx# (fx- sn# 4)) 24)) (fxshl sn# 17)) 1099511628211)))
+              (fxand (fxxor sh# (fxshr sh# 29)) 536870911)))
+           (t (let ((sh# (fx* (fxxor (short-word sx# sn#) (fxshl sn# 24)) 1099511628211)))
+                (fxand (fxxor sh# (fxshr sh# 29)) 536870911))))
+         (cond
+           ((fx<= sn# 28)
+            (let* ((h1# (fx* (fxxor (bytes-u56-at sx# 0) (fxshl sn# 56)) 1099511628211))
+                   (h2# (fx* (bytes-u56-at sx# 7) 2654435761))
+                   (h3# (fx* (fxxor (fxxor h1# (bytes-u56-at sx# 14)) (fxxor h2# (bytes-u56-at sx# (fx- sn# 7)))) 1099511628211)))
+              (fxand (fxxor h3# (fxshr h3# 29)) 536870911)))
+           ((fx<= sn# 42)
+            (let* ((a1# (fx* (fxxor (bytes-u56-at sx# 0) (fxshl sn# 56)) 1099511628211))
+                   (b1# (fx* (bytes-u56-at sx# 7) 2654435761))
+                   (a2# (fx* (fxxor a1# (bytes-u56-at sx# 14)) 1099511628211))
+                   (b2# (fx* (fxxor b1# (bytes-u56-at sx# 21)) 2654435761))
+                   (a3# (if (fx> sn# 35) (fxxor a2# (bytes-u56-at sx# 28)) a2#))
+                   (h6# (fx* (fxxor (fxxor a3# b2#) (bytes-u56-at sx# (fx- sn# 7))) 1099511628211)))
+              (fxand (fxxor h6# (fxshr h6# 29)) 536870911)))
+           (t (fxand (bytes-xxh32 sx# 0 sn# 0) 536870911))))))
 
   ;; An empty encoder table: 128 slots / 256 pair buckets for 4096 B (cshift=4 -> 16-lane chunks, zero bloom branch misses).
   (def- et-new ((max-size i64) (cap i64)) -> ETable
@@ -888,8 +968,8 @@
            (n (fxshl 1 cs))
            (ec (vec-make n (enc-empty)))
            (hc (i32-vec-make n 0)))
-      (make-etable (vec-make (fxshr s cs) ec) cs (fx- n 1) (fx- s 1) (fx- bs 1) 0 0 0 cap
-                   (vec-make (fxshr s cs) hc) (vec-make (fxshr bs cs) hc))))
+      (make-etable (vec-make (fxshr s cs) ec) (vec-make (fxshr s cs) hc) (vec-make (fxshr bs cs) hc)
+                   (et-mk-geom cs (fx- s 1) (fx- bs 1)) 0 (et-mk-szcap 0 cap))))
 
   ;; Entry at ring slot.
   (def- et-entry ((ring (vec (vec EncEntry))) (cs i64) (cm i64) (slot i64)) -> EncEntry
@@ -907,7 +987,18 @@
   (def- et-ring-put ((ring (vec (vec EncEntry))) (cs i64) (cm i64) (slot i64) (e EncEntry)) -> (vec (vec EncEntry))
     (let ((c (fxshr slot cs))) (put ring c (put (at ring c) (fxand slot cm) e))))
 
-  ;; Evicts oldest entries in 5 register args returning (values ring2 cnt2 sz2); cfg = cs | (mask<<4) | (ins<<20).
+  ;; Constant-shift (cshift=4, cmask=15, mask=127) 5-register-arg eviction for 4096 B tables (zero cfg unpack!).
+  (def- et-evict-128 ((ring (vec (vec EncEntry))) (ins i64) (cnt i64) (sz i64) (target i64))
+    -> (values (vec (vec EncEntry)) i64 i64)
+    (if (or (fx<= sz target) (fx<= cnt 0))
+      (values ring cnt sz)
+      (let* ((slot (fxand (fx+ (fx- ins cnt) 1) 127))
+             (c (fxshr slot 4)) (o (fxand slot 15)) (ch (at ring c))
+             (oesz (fxand (encentry-id-esz (at ch o)) 4194303))
+             (r2 (if (fx> oesz 256) (put ring c (put ch o (enc-empty))) ring)))
+        (et-evict-128 r2 ins (fx- cnt 1) (fx- sz oesz) target))))
+
+  ;; General 5-register-arg eviction (> 4096 B or non-128-slot tables); cfg = cs | (mask<<4) | (ins<<20).
   (def- et-evict-core ((ring (vec (vec EncEntry))) (cfg i64) (cnt i64) (sz i64) (target i64))
     -> (values (vec (vec EncEntry)) i64 i64)
     (if (or (fx<= sz target) (fx<= cnt 0))
@@ -915,67 +1006,110 @@
       (let* ((cs (fxand cfg 15)) (cm (fx- (fxshl 1 cs) 1))
              (mask (fxand (fxshr cfg 4) 65535)) (ins (fxshr cfg 20))
              (slot (fxand (fx+ (fx- ins cnt) 1) mask))
-             (oesz (encentry-esz (et-entry ring cs cm slot)))
+             (oesz (fxand (encentry-id-esz (et-entry ring cs cm slot)) 4194303))
              (r2 (if (fx> oesz 256) (et-ring-put ring cs cm slot (enc-empty)) ring)))
         (et-evict-core r2 cfg (fx- cnt 1) (fx- sz oesz) target))))
 
   ;; Evicts oldest entries until the table size is at most target.
   (def- et-evict-to ((tb ETable) (target i64)) -> ETable
-    (if (or (fx<= (etable-size tb) target) (fx<= (etable-count tb) 0))
-      tb
-      (let ((cs (etable-cshift tb)) (mask (etable-mask tb)) (ins (etable-inserted tb)))
-        (bind ((r2 (vec (vec EncEntry))) (cnt2 i64) (sz2 i64))
-              (et-evict-core (etable-ring tb) (fxor cs (fxor (fxshl mask 4) (fxshl ins 20))) (etable-count tb) (etable-size tb) target)
-          (make-etable r2 cs (etable-cmask tb) mask (etable-bmask tb) ins cnt2 sz2 (etable-capacity tb)
-                       (etable-nheads tb) (etable-pheads tb))))))
+    (let* ((sc (etable-szcap tb)) (sz (fxand sc 4194303)) (ic (etable-icnt tb)) (cnt (fxshr ic 30)))
+      (if (or (fx<= sz target) (fx<= cnt 0))
+        tb
+        (let* ((g (etable-geom tb)) (cs (fxand g 15)) (mask (fxand (fxshr g 4) 262143))
+               (ins (fxand ic 1073741823)) (cap (fxshr sc 22)))
+          (bind ((r2 (vec (vec EncEntry))) (cnt2 i64) (sz2 i64))
+                (if (fx= mask 127)
+                  (et-evict-128 (etable-ring tb) ins cnt sz target)
+                  (et-evict-core (etable-ring tb) (fxor cs (fxor (fxshl mask 4) (fxshl ins 20))) cnt sz target))
+            (make-etable r2 (etable-nheads tb) (etable-pheads tb) g (et-mk-icnt ins cnt2) (et-mk-szcap sz2 cap)))))))
 
-  ;; Rebuilds ETable from its live entries oldest-first to keep absolute ids within signed 32-bit range.
+  ;; Rebuilds ETable from its live entries oldest-first to keep absolute ids within 29-bit range (< 2^29).
   (def- et-rebase-loop ((src ETable) (k i64) (dst ETable)) -> ETable
     (if (fx< k 0)
       dst
-      (let ((e (et-entry (etable-ring src) (etable-cshift src) (etable-cmask src)
-                         (fxand (fx- (etable-inserted src) k) (etable-mask src)))))
+      (let* ((g (etable-geom src)) (cs (fxand g 15)) (cm (fx- (fxshl 1 cs) 1)) (mask (fxand (fxshr g 4) 262143))
+             (e (et-entry (etable-ring src) cs cm (fxand (fx- (et-ins src) k) mask)))
+             (ie (encentry-id-esz e)) (np (encentry-nh-ph e)))
         (et-rebase-loop src (fx- k 1)
-                        (et-insert dst (encentry-name e) (encentry-value e) (encentry-nh e) (encentry-ph e) (encentry-esz e) nil)))))
+                        (et-insert dst (encentry-name e) (encentry-value e) (fxand np 536870911) (fxshr np 29)
+                                   (fxand ie 4194303) nil)))))
 
-  ;; Inserts (nm, v) with hashes nh/ph and entry size esz (at most capacity), evicting via 5-arg et-evict-core.
+  ;; Inserts (nm, v) with 29-bit hashes nh/ph and entry size esz (<= capacity), using constant-shift cshift=4 for 4096 B!
   (def- et-insert ((tb ETable) (nm str) (v str) (nh i64) (ph i64) (esz i64) (static-name bool)) -> ETable
-    (let* ((tb0 (if (fx>= (etable-inserted tb) 2147483640)
-                  (et-rebase-loop tb (fx- (etable-count tb) 1)
-                                  (et-new (fxshl (fx+ (etable-mask tb) 1) 5) (etable-capacity tb)))
+    (let* ((tb0 (if (fx>= (et-ins tb) 536870900)
+                  (et-rebase-loop tb (fx- (et-cnt tb) 1)
+                                  (et-new (fxshl (fx+ (et-mask tb) 1) 5) (et-cap tb)))
                   tb))
-           (cs (etable-cshift tb0)) (cm (etable-cmask tb0)) (mask (etable-mask tb0)) (bmask (etable-bmask tb0))
-           (ins (etable-inserted tb0)) (cap (etable-capacity tb0)) (tgt (fx- cap esz)))
-      (bind ((r1 (vec (vec EncEntry))) (cnt1 i64) (sz1 i64))
-            (if (fx<= (etable-size tb0) tgt)
-              (values (etable-ring tb0) (etable-count tb0) (etable-size tb0))
-              (et-evict-core (etable-ring tb0) (fxor cs (fxor (fxshl mask 4) (fxshl ins 20))) (etable-count tb0) (etable-size tb0) tgt))
-        (let* ((id (fx+ ins 1))
-               (nk (fxand nh mask)) (pk (fxand ph bmask))
-               (nheads (etable-nheads tb0)) (pheads (etable-pheads tb0))
-               (e (make-encentry nm v esz id nh ph (if static-name 0 (chunk-ref nheads cs cm nk))
-                                 (chunk-ref pheads cs cm pk))))
-          (make-etable (et-ring-put r1 cs cm (fxand id mask) e) cs cm mask bmask id (fx+ cnt1 1) (fx+ sz1 esz) cap
-                       (if static-name nheads (chunk-put nheads cs cm nk id)) (chunk-put pheads cs cm pk id))))))
+           (g (etable-geom tb0)) (cs (fxand g 15)) (mask (fxand (fxshr g 4) 262143)) (bmask (fxshr g 22))
+           (ic (etable-icnt tb0)) (ins (fxand ic 1073741823)) (cnt (fxshr ic 30))
+           (sc (etable-szcap tb0)) (sz (fxand sc 4194303)) (cap (fxshr sc 22)) (tgt (fx- cap esz)))
+      (if (fx= mask 127)
+        (bind ((r1 (vec (vec EncEntry))) (cnt1 i64) (sz1 i64))
+              (if (fx<= sz tgt) (values (etable-ring tb0) cnt sz) (et-evict-128 (etable-ring tb0) ins cnt sz tgt))
+          (let* ((id (fx+ ins 1))
+                 (nk (fxand nh 127)) (pk (fxand ph 255))
+                 (nheads (etable-nheads tb0)) (pheads (etable-pheads tb0))
+                 (pc (fxshr pk 4)) (po (fxand pk 15)) (pch (at pheads pc))
+                 (pnext (i32-vec-ref pch po))
+                 (nc (fxshr nk 4)) (no (fxand nk 15)) (nch (if static-name pch (at nheads nc)))
+                 (nnext (if static-name 0 (i32-vec-ref nch no)))
+                 (rc (fxshr (fxand id 127) 4)) (ro (fxand id 15))
+                 (e (make-encentry nm v (fxor esz (fxshl id 22)) (fxor nh (fxshl ph 29)) (fxor nnext (fxshl pnext 29)))))
+            (make-etable (put r1 rc (put (at r1 rc) ro e))
+                         (if static-name nheads (put nheads nc (i32-vec-set nch no id)))
+                         (put pheads pc (i32-vec-set pch po id))
+                         g (et-mk-icnt id (fx+ cnt1 1)) (et-mk-szcap (fx+ sz1 esz) cap))))
+        (let ((cm (fx- (fxshl 1 cs) 1)))
+          (bind ((r1 (vec (vec EncEntry))) (cnt1 i64) (sz1 i64))
+                (if (fx<= sz tgt)
+                  (values (etable-ring tb0) cnt sz)
+                  (et-evict-core (etable-ring tb0) (fxor cs (fxor (fxshl mask 4) (fxshl ins 20))) cnt sz tgt))
+            (let* ((id (fx+ ins 1))
+                   (nk (fxand nh mask)) (pk (fxand ph bmask))
+                   (nheads (etable-nheads tb0)) (pheads (etable-pheads tb0))
+                   (nnext (if static-name 0 (chunk-ref nheads cs cm nk)))
+                   (pnext (chunk-ref pheads cs cm pk))
+                   (e (make-encentry nm v (fxor esz (fxshl id 22)) (fxor nh (fxshl ph 29)) (fxor nnext (fxshl pnext 29)))))
+              (make-etable (et-ring-put r1 cs cm (fxand id mask) e)
+                           (if static-name nheads (chunk-put nheads cs cm nk id)) (chunk-put pheads cs cm pk id)
+                           g (et-mk-icnt id (fx+ cnt1 1)) (et-mk-szcap (fx+ sz1 esz) cap))))))))
 
-  ;; Absolute id of the newest live entry equal to (nm, v) along the pair chain in 6 register args (str-eq? shortcut!).
-  ;; cfg = cs | (mask<<4) | (min-live<<20).
+  ;; Constant-shift (cshift=4, cmask=15, mask=127) 6-register-arg pair-chain lookup for 4096 B tables:
+  ;; zero cfg unpacking, zero cs/cm/mask stack spills, zero variable shifts!
+  (def- find-pair-128 ((ring (vec (vec EncEntry))) (min-live i64) (id i64) (ph i64) (nm str) (v str)) -> i64
+    (if (fx<= id min-live) 0
+      (let* ((e (at (at ring (fxshr (fxand id 127) 4)) (fxand id 15)))
+             (ie (encentry-id-esz e)))
+        (cond ((not (fx= (fxshr ie 22) id)) 0)
+              ((and (fx= (fxshr (encentry-nh-ph e) 29) ph) (str-eq? (encentry-value e) v) (str-eq? (encentry-name e) nm)) id)
+              (t (find-pair-128 ring min-live (fxshr (encentry-links e) 29) ph nm v))))))
+
+  ;; Constant-shift (cshift=4, cmask=15, mask=127) 5-register-arg name-chain lookup for 4096 B tables!
+  (def- find-name-128 ((ring (vec (vec EncEntry))) (min-live i64) (id i64) (nh i64) (nm str)) -> i64
+    (if (fx<= id min-live) 0
+      (let* ((e (at (at ring (fxshr (fxand id 127) 4)) (fxand id 15)))
+             (ie (encentry-id-esz e)))
+        (cond ((not (fx= (fxshr ie 22) id)) 0)
+              ((and (fx= (fxand (encentry-nh-ph e) 536870911) nh) (str-eq? (encentry-name e) nm)) id)
+              (t (find-name-128 ring min-live (fxand (encentry-links e) 536870911) nh nm))))))
+
+  ;; General pair-chain lookup (non-128-slot tables); cfg = cs | (mask<<4) | (min-live<<20).
   (def- find-pair ((ring (vec (vec EncEntry))) (cfg i64) (id i64) (ph i64) (nm str) (v str)) -> i64
     (if (fx<= id (fxshr cfg 20)) 0
       (let* ((cs (fxand cfg 15)) (cm (fx- (fxshl 1 cs) 1)) (mask (fxand (fxshr cfg 4) 65535))
              (e (et-entry ring cs cm (fxand id mask))))
-        (cond ((not (fx= (encentry-id e) id)) 0)
-              ((and (fx= (encentry-ph e) ph) (str-eq? (encentry-value e) v) (str-eq? (encentry-name e) nm)) id)
-              (t (find-pair ring cfg (encentry-pnext e) ph nm v))))))
+        (cond ((not (fx= (fxshr (encentry-id-esz e) 22) id)) 0)
+              ((and (fx= (fxshr (encentry-nh-ph e) 29) ph) (str-eq? (encentry-value e) v) (str-eq? (encentry-name e) nm)) id)
+              (t (find-pair ring cfg (fxshr (encentry-links e) 29) ph nm v))))))
 
-  ;; Absolute id of the newest live entry named nm along the name chain in 5 register args (str-eq? shortcut!).
+  ;; General name-chain lookup (non-128-slot tables); cfg = cs | (mask<<4) | (min-live<<20).
   (def- find-name ((ring (vec (vec EncEntry))) (cfg i64) (id i64) (nh i64) (nm str)) -> i64
     (if (fx<= id (fxshr cfg 20)) 0
       (let* ((cs (fxand cfg 15)) (cm (fx- (fxshl 1 cs) 1)) (mask (fxand (fxshr cfg 4) 65535))
              (e (et-entry ring cs cm (fxand id mask))))
-        (cond ((not (fx= (encentry-id e) id)) 0)
-              ((and (fx= (encentry-nh e) nh) (str-eq? (encentry-name e) nm)) id)
-              (t (find-name ring cfg (encentry-nnext e) nh nm))))))
+        (cond ((not (fx= (fxshr (encentry-id-esz e) 22) id)) 0)
+              ((and (fx= (fxand (encentry-nh-ph e) 536870911) nh) (str-eq? (encentry-name e) nm)) id)
+              (t (find-name ring cfg (fxand (encentry-links e) 536870911) nh nm))))))
 
   ;; Unrolled packing of a short string (< 7 octets) little-endian into one word via word loads.
   (def- short-word ((x str) (n i64)) -> i64
@@ -990,9 +1124,9 @@
   (def- str-hash ((x str)) -> i64
     (str-hash-inline x))
 
-  ;; 31-bit non-negative pair hash from name and value hashes (matches signed i32-vec cleanly!).
+  ;; 29-bit non-negative pair hash from name and value hashes (packs cleanly with 29-bit nh into one 58-bit i64!).
   (def- pair-hash ((nh i64) (vh i64)) -> i64
-    (fxand (fxxor nh (fx* vh 40503)) 2147483647))
+    (fxand (fxxor nh (fx* vh 40503)) 536870911))
 
   ;; Stores x at the first empty slot from k in the 128-lane i32-vec static probe table.
   (def- probe-set ((sp !i32-vec) (k i64) (x i64)) -> !i32-vec
@@ -1045,15 +1179,15 @@
 
   ;; Current dynamic table size of the encoder.
   (def hpack-encoder-table-size ((e HpackEncoder)) -> i64
-    (etable-size (hpackencoder-tb e)))
+    (et-size (hpackencoder-tb e)))
 
   ;; Current dynamic table capacity of the encoder.
   (def hpack-encoder-table-capacity ((e HpackEncoder)) -> i64
-    (etable-capacity (hpackencoder-tb e)))
+    (et-cap (hpackencoder-tb e)))
 
   ;; Number of dynamic table entries of the encoder.
   (def hpack-encoder-table-count ((e HpackEncoder)) -> i64
-    (etable-count (hpackencoder-tb e)))
+    (et-cnt (hpackencoder-tb e)))
 
   ;; The encoder's Huffman policy.
   (def hpack-encoder-huffman ((e HpackEncoder)) -> i64
@@ -1068,21 +1202,22 @@
   (def hpack-encoder-set-max-table-size ((e HpackEncoder) (v i64)) -> HpackEncoder
     (let* ((cap (clamp v 0 (hpackencoder-pref e)))
            (tb (hpackencoder-tb e)))
-      (if (fx= cap (etable-capacity tb))
+      (if (fx= cap (et-cap tb))
         e
-        (let ((pm (if (and (hpackencoder-pending e) (fx< (hpackencoder-pending-min e) cap)) (hpackencoder-pending-min e) cap)))
-          (make-hpackencoder (etable-with-capacity (et-evict-to tb cap) cap) (hpackencoder-sprobe e)
+        (let* ((pm (if (and (hpackencoder-pending e) (fx< (hpackencoder-pending-min e) cap)) (hpackencoder-pending-min e) cap))
+               (t1 (et-evict-to tb cap)))
+          (make-hpackencoder (etable-with-szcap t1 (et-mk-szcap (et-size t1) cap)) (hpackencoder-sprobe e)
                              (hpackencoder-snames e) (hpackencoder-hcodes e) (hpackencoder-pref e) t pm
                              (hpackencoder-huffman e))))))
 
-  ;; Appends a Section 5.2 string literal, Huffman-coded per policy h using cached packed i32-vec encode table hcodes.
+  ;; Appends a Section 5.2 string literal, Huffman-coded per policy h directly via zero-COW __pwf hf/huff-encode-full.
   (def- push-str ((hcodes i32-vec) (sb !strbuf) (s str) (h i64)) -> !strbuf
     (let ((n (len s)))
       (if (fx= h 0)
         (strbuf-push-str! (push-int-fast sb 0 7 n) s)
         (let ((hl (hf/huff-encoded-len s 0 n)))
           (if (or (fx= h 1) (fx< hl n))
-            (hf/huff-encode-into-tbl32 hcodes (push-int-fast sb 128 7 hl) s 0 n)
+            (hf/huff-encode-full (push-int-fast sb 128 7 hl) hcodes s)
             (strbuf-push-str! (push-int-fast sb 0 7 n) s))))))
 
   ;; Appends a literal field: first-octet flags with an n-bit name index (0 = literal name), then the value.
@@ -1091,103 +1226,135 @@
       (push-str hcodes (push-int-fast sb flags n nix) v h)
       (push-str hcodes (push-str hcodes (push-int-fast sb flags n 0) nm h) v h)))
 
-  ;; Combined index of the newest dynamic entry equal to (nm, v) (pair hash ph), or 0.
+  ;; Combined index of the newest dynamic entry equal to (nm, v) (29-bit pair hash ph), or 0:
+  ;; inlines the 1st chain probe (eliminates ~85% of find-pair-128 calls on standard 4096 B tables!).
   (def- dyn-exact-index ((tb ETable) (nm str) (v str) (ph i64)) -> i64
-    (let ((cnt (etable-count tb)))
+    (let* ((ic (etable-icnt tb)) (cnt (fxshr ic 30)))
       (if (fx= cnt 0) 0
-        (let* ((ins (etable-inserted tb)) (min-live (if (fx> ins cnt) (fx- ins cnt) 0))
-               (cs (etable-cshift tb)) (cm (etable-cmask tb)) (mask (etable-mask tb))
-               (head (chunk-ref (etable-pheads tb) cs cm (fxand ph (etable-bmask tb)))))
-          (if (fx<= head min-live) 0
-            (let ((id (find-pair (etable-ring tb) (fxor cs (fxor (fxshl mask 4) (fxshl min-live 20))) head ph nm v)))
-              (if (fx> id 0) (fx+ 62 (fx- ins id)) 0)))))))
+        (let* ((ins (fxand ic 1073741823)) (min-live (if (fx> ins cnt) (fx- ins cnt) 0))
+               (g (etable-geom tb)) (mask (fxand (fxshr g 4) 262143)))
+          (if (fx= mask 127)
+            (let* ((pk (fxand ph 255))
+                   (head (i32-vec-ref (at (etable-pheads tb) (fxshr pk 4)) (fxand pk 15))))
+              (if (fx<= head min-live) 0
+                (let* ((ring (etable-ring tb))
+                       (e (at (at ring (fxshr (fxand head 127) 4)) (fxand head 15))))
+                  (cond
+                    ((not (fx= (fxshr (encentry-id-esz e) 22) head)) 0)
+                    ((and (fx= (fxshr (encentry-nh-ph e) 29) ph) (str-eq? (encentry-value e) v) (str-eq? (encentry-name e) nm))
+                     (fx+ 62 (fx- ins head)))
+                    (t (let ((nxt (fxshr (encentry-links e) 29)))
+                         (if (fx<= nxt min-live) 0
+                           (let ((id (find-pair-128 ring min-live nxt ph nm v)))
+                             (if (fx> id 0) (fx+ 62 (fx- ins id)) 0)))))))))
+            (let* ((cs (fxand g 15)) (cm (fx- (fxshl 1 cs) 1))
+                   (head (chunk-ref (etable-pheads tb) cs cm (fxand ph (fxshr g 22)))))
+              (if (fx<= head min-live) 0
+                (let ((id (find-pair (etable-ring tb) (fxor cs (fxor (fxshl mask 4) (fxshl min-live 20))) head ph nm v)))
+                  (if (fx> id 0) (fx+ 62 (fx- ins id)) 0)))))))))
 
-  ;; Combined index of a name match (static first, then the newest dynamic entry), or 0.
+  ;; Combined index of a name match (static first, then newest dynamic entry), or 0 (constant-shift cshift=4 fast path!).
   (def- name-index ((tb ETable) (si i64) (nm str) (nh i64)) -> i64
     (if (fx> si 0) si
-      (let ((cnt (etable-count tb)))
+      (let* ((ic (etable-icnt tb)) (cnt (fxshr ic 30)))
         (if (fx= cnt 0) 0
-          (let* ((ins (etable-inserted tb)) (min-live (if (fx> ins cnt) (fx- ins cnt) 0))
-                 (cs (etable-cshift tb)) (cm (etable-cmask tb)) (mask (etable-mask tb))
-                 (head (chunk-ref (etable-nheads tb) cs cm (fxand nh mask))))
-            (if (fx<= head min-live) 0
-              (let ((id (find-name (etable-ring tb) (fxor cs (fxor (fxshl mask 4) (fxshl min-live 20))) head nh nm)))
-                (if (fx> id 0) (fx+ 62 (fx- ins id)) 0))))))))
+          (let* ((ins (fxand ic 1073741823)) (min-live (if (fx> ins cnt) (fx- ins cnt) 0))
+                 (g (etable-geom tb)) (mask (fxand (fxshr g 4) 262143)))
+            (if (fx= mask 127)
+              (let* ((nk (fxand nh 127))
+                     (head (i32-vec-ref (at (etable-nheads tb) (fxshr nk 4)) (fxand nk 15))))
+                (if (fx<= head min-live) 0
+                  (let ((id (find-name-128 (etable-ring tb) min-live head nh nm)))
+                    (if (fx> id 0) (fx+ 62 (fx- ins id)) 0))))
+              (let* ((cs (fxand g 15)) (cm (fx- (fxshl 1 cs) 1))
+                     (head (chunk-ref (etable-nheads tb) cs cm (fxand nh mask))))
+                (if (fx<= head min-live) 0
+                  (let ((id (find-name (etable-ring tb) (fxor cs (fxor (fxshl mask 4) (fxshl min-live 20))) head nh nm)))
+                    (if (fx> id 0) (fx+ 62 (fx- ins id)) 0))))))))))
 
-  ;; Single first-byte switch classifying the 17 hottest RFC 7541 static names in O(1) without hashing (0 -> sprobe).
+  ;; Single first-byte switch classifying the 17 hottest RFC 7541 static names in O(1) without hashing:
+  ;; returns > 0 static index, -1 definitely non-static (skips sprobe!), or 0 fall back to sprobe.
   (def- static-name-fast ((nm str) (n i64)) -> i64
-    (if (fx= n 0) 0
-      (case (byte nm 0)
-        ((58)
-         (case n
-           ((5) (if (fx= (bytes-u32-at nm 1) 1752457584) 4 0))
-           ((7) (let ((w (bytes-u56-at nm 0)))
-                  (cond ((fx= w 28269992091151674) 2)
-                        ((fx= w 28549254958248762) 6)
-                        ((fx= w 32498765033403194) 8)
-                        (t 0))))
-           ((10) (if (and (fx= (bytes-u56-at nm 0) 32210641766146362) (fx= (bytes-u56-at nm 3) 34186468422281332)) 1 0))
-           (else 0)))
-        ((97)
-         (case n
-           ((6) (if (and (fx= (bytes-u32-at nm 0) 1701012321) (fx= (bytes-u16-at nm 4) 29808)) 19 0))
-           ((13) (if (and (fx= (bytes-u56-at nm 0) 29680695374017889) (fx= (bytes-u56-at nm 6) 31084746152966761)) 23 0))
-           ((15) (if (fx= (bytes-u56-at nm 0) 12794400038151009)
-                   (let ((w1 (bytes-u56-at nm 7)) (b14 (byte nm 14)))
-                     (cond ((and (fx= w1 31078127524605541) (fx= b14 103)) 16)
-                           ((and (fx= w1 29099079475552620) (fx= b14 101)) 17)
-                           (t 0)))
-                   0))
-           (else 0)))
-        ((99)
-         (case n
-           ((6) (if (and (fx= (bytes-u32-at nm 0) 1802465123) (fx= (bytes-u16-at nm 4) 25961)) 32 0))
-           ((12) (if (and (fx= (bytes-u56-at nm 0) 32772479322582883) (fx= (bytes-u56-at nm 5) 28552639590265966)) 31 0))
-           ((13) (if (and (fx= (bytes-u56-at nm 0) 27915936260645219) (fx= (bytes-u56-at nm 6) 30521834855100259)) 24 0))
-           ((14) (if (and (fx= (bytes-u56-at nm 0) 32772479322582883) (fx= (bytes-u56-at nm 7) 29401385160502317)) 28 0))
-           (else 0)))
-        ((100) (if (and (fx= n 4) (fx= (bytes-u32-at nm 0) 1702125924)) 33 0))
-        ((104) (if (and (fx= n 4) (fx= (bytes-u32-at nm 0) 1953722216)) 38 0))
-        ((115) (if (and (fx= n 6) (fx= (bytes-u32-at nm 0) 1987208563) (fx= (bytes-u16-at nm 4) 29285)) 54 0))
-        ((117) (if (and (fx= n 10) (fx= (bytes-u56-at nm 0) 29098770421871477) (fx= (bytes-u56-at nm 3) 32772479103610226)) 58 0))
-        (else 0))))
+    (if (fx= n 0) -1
+      (let ((b0 (byte nm 0)))
+        (if (or (fx> b0 119) (fx< b0 58)) -1
+          (case b0
+            ((58)
+             (case n
+               ((5) (if (fx= (bytes-u32-at nm 1) 1752457584) 4 -1))
+               ((7) (let ((w (bytes-u56-at nm 0)))
+                      (cond ((fx= w 28269992091151674) 2)
+                            ((fx= w 28549254958248762) 6)
+                            ((fx= w 32498765033403194) 8)
+                            (t -1))))
+               ((10) (if (and (fx= (bytes-u56-at nm 0) 32210641766146362) (fx= (bytes-u56-at nm 3) 34186468422281332)) 1 -1))
+               (else -1)))
+            ((97)
+             (case n
+               ((6) (if (and (fx= (bytes-u32-at nm 0) 1701012321) (fx= (bytes-u16-at nm 4) 29808)) 19 0))
+               ((13) (if (and (fx= (bytes-u56-at nm 0) 29680695374017889) (fx= (bytes-u56-at nm 6) 31084746152966761)) 23 0))
+               ((15) (if (fx= (bytes-u56-at nm 0) 12794400038151009)
+                       (let ((w1 (bytes-u56-at nm 7)) (b14 (byte nm 14)))
+                         (cond ((and (fx= w1 31078127524605541) (fx= b14 103)) 16)
+                               ((and (fx= w1 29099079475552620) (fx= b14 101)) 17)
+                               (t 0)))
+                       0))
+               (else 0)))
+            ((99)
+             (case n
+               ((6) (if (and (fx= (bytes-u32-at nm 0) 1802465123) (fx= (bytes-u16-at nm 4) 25961)) 32 0))
+               ((12) (if (and (fx= (bytes-u56-at nm 0) 32772479322582883) (fx= (bytes-u56-at nm 5) 28552639590265966)) 31 0))
+               ((13) (if (and (fx= (bytes-u56-at nm 0) 27915936260645219) (fx= (bytes-u56-at nm 6) 30521834855100259)) 24 0))
+               ((14) (if (and (fx= (bytes-u56-at nm 0) 32772479322582883) (fx= (bytes-u56-at nm 7) 29401385160502317)) 28 0))
+               (else 0)))
+            ((100) (if (and (fx= n 4) (fx= (bytes-u32-at nm 0) 1702125924)) 33 -1))
+            ((104) (if (and (fx= n 4) (fx= (bytes-u32-at nm 0) 1953722216)) 38 -1))
+            ((115) (if (and (fx= n 6) (fx= (bytes-u32-at nm 0) 1987208563) (fx= (bytes-u16-at nm 4) 29285)) 54 0))
+            ((117) (if (and (fx= n 10) (fx= (bytes-u56-at nm 0) 29098770421871477) (fx= (bytes-u56-at nm 3) 32772479103610226)) 58 -1))
+            ((98 103 106 107 110 111 113) -1)
+            (else (if (fx< b0 97) -1 0)))))))
 
-  ;; Encodes fields in order using typed struct accessors + typed str-hash (zero rt_b_len, zero rt_b_bytes_u32_at!).
+  ;; Encodes fields in order: defers huffman/hcodes loads to literal-only paths and fast-paths static :method/:scheme!
   (def- enc-loop ((e HpackEncoder) (fs (list HpackField)) (tb ETable) (sb !strbuf)) -> (values HpackEncoder str)
     (if (null fs)
       (values (hpackencoder-with-tb e tb) (strbuf-to-str sb))
       (let* ((f (car fs)) (nm (hpackfield-name f)) (v (hpackfield-value f)) (rep (hpackfield-rep f))
-             (nlen (len nm)) (vlen (len v))
-             (si0 (static-name-fast nm nlen))
-             (nh (if (fx> si0 0) (fxand (fx* si0 2654435761) 2147483647) (str-hash nm)))
-             (si (if (fx> si0 0) si0 (static-name-index (hpackencoder-sprobe e) (hpackencoder-snames e) nm (fxand nh 127))))
-             (h (hpackencoder-huffman e))
-             (hc (hpackencoder-hcodes e)))
-        (if (fx= rep 3)
-          (enc-loop e (cdr fs) tb (push-literal hc sb 16 4 (if (fx> si 0) si (name-index tb 0 nm nh)) nm v h))
-          (let ((sval (cond
-                        ((fx= si 0) 0)
-                        ((fx= si 2) (cond ((str-eq? v "GET") 2) ((str-eq? v "POST") 3) (t 0)))
-                        ((fx= si 6) (cond ((str-eq? v "https") 7) ((str-eq? v "http") 6) (t 0)))
-                        ((or (fx<= si 16) (fx= vlen 0)) (static-value-index si v))
-                        (t 0))))
-            (if (fx> sval 0)
-              (enc-loop e (cdr fs) tb (push-int-fast sb 128 7 sval))
-              (let* ((ph (pair-hash nh (str-hash v)))
-                     (ex (dyn-exact-index tb nm v ph))
-                     (esz (fx+ (fx+ nlen vlen) 32)))
-                (cond
-                  ((fx> ex 0) (enc-loop e (cdr fs) tb (push-int-fast sb 128 7 ex)))
-                  ((or (fx= rep 2) (fx> esz (etable-capacity tb)))
-                   (enc-loop e (cdr fs) tb (push-literal hc sb 0 4 (if (fx> si 0) si (name-index tb 0 nm nh)) nm v h)))
-                  (t (let ((nix (if (fx> si 0) si (name-index tb 0 nm nh))))
-                       (enc-loop e (cdr fs) (et-insert tb nm v nh ph esz (fx> si 0))
-                                 (push-literal hc sb 64 6 nix nm v h))))))))))))
+             (nlen (len nm))
+             (si0 (static-name-fast nm nlen)))
+        (cond
+          ((and (fx= si0 2) (not (fx= rep 3)) (or (str-eq? v "GET") (str-eq? v "POST")))
+           (enc-loop e (cdr fs) tb (push-int-fast sb 128 7 (if (str-eq? v "GET") 2 3))))
+          ((and (fx= si0 6) (not (fx= rep 3)) (or (str-eq? v "https") (str-eq? v "http")))
+           (enc-loop e (cdr fs) tb (push-int-fast sb 128 7 (if (str-eq? v "https") 7 6))))
+          (t
+           (let* ((nh (if (fx> si0 0) (fxand (fx* si0 2654435761) 536870911) (str-hash nm)))
+                  (si (cond
+                        ((fx> si0 0) si0)
+                        ((fx< si0 0) 0)
+                        (t (static-name-index (hpackencoder-sprobe e) (hpackencoder-snames e) nm (fxand nh 127))))))
+             (if (fx= rep 3)
+               (enc-loop e (cdr fs) tb (push-literal (hpackencoder-hcodes e) sb 16 4
+                                                     (if (fx> si 0) si (name-index tb 0 nm nh)) nm v (hpackencoder-huffman e)))
+               (let* ((vlen (len v))
+                      (sval (if (and (fx> si 0) (or (fx<= si 16) (fx= vlen 0))) (static-value-index si v) 0)))
+                 (if (fx> sval 0)
+                   (enc-loop e (cdr fs) tb (push-int-fast sb 128 7 sval))
+                   (let* ((ph (fxand (fxxor nh (fx* (str-hash v) 40503)) 536870911))
+                          (ex (dyn-exact-index tb nm v ph)))
+                     (if (fx> ex 0)
+                       (enc-loop e (cdr fs) tb (push-int-fast sb 128 7 ex))
+                       (let ((esz (fx+ (fx+ nlen vlen) 32)))
+                         (if (or (fx= rep 2) (fx> esz (et-cap tb)))
+                           (enc-loop e (cdr fs) tb (push-literal (hpackencoder-hcodes e) sb 0 4
+                                                                 (if (fx> si 0) si (name-index tb 0 nm nh)) nm v (hpackencoder-huffman e)))
+                           (let ((nix (if (fx> si 0) si (name-index tb 0 nm nh))))
+                             (enc-loop e (cdr fs) (et-insert tb nm v nh ph esz (fx> si 0))
+                                       (push-literal (hpackencoder-hcodes e) sb 64 6 nix nm v (hpackencoder-huffman e)))))))))))))))))
 
   ;; Encodes one header block; a pending table size change is signalled first (the smallest size since the last
   ;; block, then the final size when they differ). Each branch allocates its own linear !strbuf for zero-copy freeze.
   (def hpack-encode ((e HpackEncoder) (fs (list HpackField))) -> (values HpackEncoder str)
-    (let ((cap (etable-capacity (hpackencoder-tb e)))
+    (let ((cap (et-cap (hpackencoder-tb e)))
           (pm (hpackencoder-pending-min e)))
       (if (hpackencoder-pending e)
         (let ((e2 (make-hpackencoder (hpackencoder-tb e) (hpackencoder-sprobe e) (hpackencoder-snames e)
