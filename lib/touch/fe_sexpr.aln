@@ -225,85 +225,97 @@
             ((and (fx= n 5) (equal (ascii-lower tok) "false")) (SBool nil))
             (t (SSym (ascii-lower tok))))))))
 
-  ;; Parse list or vector elements until closing ')' while handling One-Reader penultimate bare-dot pairs.
-  (def- parse-list-loop ((s str) (pos i64) (n i64) (acc (list SExpr))
-                         (is-vec bool) (depth i64)) -> FeStep
-    (if (fx> depth 128)
-      (StepErr (p/AM-ERR-INVALID) "expression nesting depth exceeds 128")
-      (let ((p0 (skip-ws s pos n)))
-        (cond
-          ((fx>= p0 n) (StepErr (p/AM-ERR-INVALID) "unterminated list"))
-          ((fx= (byte s p0) 41)
-           (StepOk (make-parseout (if is-vec
-                                    (SVec (reverse acc))
-                                    (if (null acc) (SNil) (SList (reverse acc))))
-                                  (fx+ p0 1))))
-          (t
-           (let* ((b (byte s p0))
-                  (is-bare-dot (and (fx= b 46)
-                                    (or (fx>= (fx+ p0 1) n) (delim-byte? (byte s (fx+ p0 1)))))))
-             (if (and is-bare-dot (pairp acc))
-               (let ((p1 (skip-ws s (fx+ p0 1) n)))
-                 (if (or (fx>= p1 n) (fx= (byte s p1) 41))
-                   (parse-list-loop s (fx+ p0 1) n (cons (SSym ".") acc) is-vec depth)
-                   (match (parse-one s p1 n depth)
-                     ((StepErr code msg) (StepErr code msg))
-                     ((StepOk po)
-                      (let ((p2 (skip-ws s (parseout-next po) n)))
-                        (if (and (fx< p2 n) (fx= (byte s p2) 41))
-                          (if is-vec
-                            (StepErr (p/AM-ERR-INVALID) "dotted pair syntax not allowed inside vector literal")
-                            (let ((dotted-expr
-                                    (match (parseout-expr po)
-                                      ((SNil) (SList (reverse acc)))
-                                      ((SList tail) (SList (append (reverse acc) tail)))
-                                      (_ (SDotted)))))
-                              (StepOk (make-parseout dotted-expr (fx+ p2 1)))))
-                          (parse-list-loop s (parseout-next po) n
-                            (cons (parseout-expr po) (cons (SSym ".") acc)) is-vec depth)))))))
-               (match (parse-one s p0 n depth)
-                 ((StepErr code msg) (StepErr code msg))
-                 ((StepOk po)
-                  (parse-list-loop s (parseout-next po) n (cons (parseout-expr po) acc) is-vec depth))))))))))
+  ;; Explicit continuation frame for O(1)-stack SExpr parsing on Wasm32 --wasm-compact --wasm-no-tail-call.
+  (data ParseFrame
+    (PFList (acc (list SExpr)) (is-vec bool) (depth i64))
+    (PFDot (acc (list SExpr)) (is-vec bool) (depth i64))
+    (PFPref (tag str) (depth i64)))
 
-  ;; Parse a reader-prefix form ('x, `x, ,x, ,@x) into (SList (list (SSym tag) x)).
-  (def- parse-prefixed ((tag str) (s str) (pos i64) (n i64) (depth i64)) -> FeStep
-    (if (fx>= depth 128)
-      (StepErr (p/AM-ERR-INVALID) "expression nesting depth exceeds 128")
-      (let ((p0 (skip-ws s pos n)))
-        (if (or (fx>= p0 n) (fx= (byte s p0) 41))
-          (StepErr (p/AM-ERR-INVALID) "dangling quote prefix")
-          (match (parse-one s p0 n (fx+ depth 1))
-            ((StepErr code msg) (StepErr code msg))
-            ((StepOk po)
-             (StepOk (make-parseout (SList (list (SSym tag) (parseout-expr po))) (parseout-next po)))))))))
+  ;; Self-tail-recursive SExpr parser (mode 0=form, 1=list element, 2=deliver val) keeping O(1) Wasm32 stack up to depth 128.
+  (def- parse-loop ((mode i64) (s str) (pos i64) (n i64) (depth i64) (val SExpr) (stk (list ParseFrame))) -> FeStep
+    (cond
+      ((fx= mode 0)
+       (let ((p0 (skip-ws s pos n)))
+         (cond
+           ((fx> depth 128) (StepErr (p/AM-ERR-INVALID) "expression nesting depth exceeds 128"))
+           ((fx>= p0 n) (StepErr (p/AM-ERR-INVALID) "unexpected end of input"))
+           (t
+            (let ((b (byte s p0)))
+              (cond
+                ((fx= b 40)
+                 (parse-loop 1 s (fx+ p0 1) n (fx+ depth 1) val (cons (PFList nil nil (fx+ depth 1)) stk)))
+                ((fx= b 41) (StepErr (p/AM-ERR-INVALID) "unexpected ')'"))
+                ((and (fx= b 35) (fx< (fx+ p0 1) n) (fx= (byte s (fx+ p0 1)) 40))
+                 (parse-loop 1 s (fx+ p0 2) n (fx+ depth 1) val (cons (PFList nil t (fx+ depth 1)) stk)))
+                ((or (fx= b 39) (fx= b 96) (fx= b 44))
+                 (if (fx>= depth 128)
+                   (StepErr (p/AM-ERR-INVALID) "expression nesting depth exceeds 128")
+                   (let* ((splice? (and (fx= b 44) (fx< (fx+ p0 1) n) (fx= (byte s (fx+ p0 1)) 64)))
+                          (tag (cond ((fx= b 39) "quote") ((fx= b 96) "quasiquote")
+                                     (splice? "unquote-splicing") (t "unquote")))
+                          (p1 (skip-ws s (fx+ p0 (if splice? 2 1)) n)))
+                     (if (or (fx>= p1 n) (fx= (byte s p1) 41))
+                       (StepErr (p/AM-ERR-INVALID) "dangling quote prefix")
+                       (parse-loop 0 s p1 n (fx+ depth 1) val (cons (PFPref tag depth) stk))))))
+                ((fx= b 34)
+                 (match (scan-str-fast s (fx+ p0 1) (fx+ p0 1) n)
+                   ((StepErr code msg) (StepErr code msg))
+                   ((StepOk po) (parse-loop 2 s (parseout-next po) n depth (parseout-expr po) stk))))
+                ((fx= b 124)
+                 (match (scan-pipe-sym s (fx+ p0 1) n nil)
+                   ((StepErr code msg) (StepErr code msg))
+                   ((StepOk po) (parse-loop 2 s (parseout-next po) n depth (parseout-expr po) stk))))
+                (t
+                 (let ((end (scan-atom-end s p0 n)))
+                   (if (fx= end p0)
+                     (StepErr (p/AM-ERR-INVALID) "unexpected character in form")
+                     (parse-loop 2 s end n depth (classify-atom (sub s p0 end)) stk))))))))))
+      ((fx= mode 1)
+       (match (car stk)
+         ((PFList acc is-vec d0)
+          (if (fx> d0 128)
+            (StepErr (p/AM-ERR-INVALID) "expression nesting depth exceeds 128")
+            (let ((p0 (skip-ws s pos n)) (rest (cdr stk)))
+              (cond
+                ((fx>= p0 n) (StepErr (p/AM-ERR-INVALID) "unterminated list"))
+                ((fx= (byte s p0) 41)
+                 (parse-loop 2 s (fx+ p0 1) n (fx- d0 1)
+                   (if is-vec (SVec (reverse acc)) (if (null acc) (SNil) (SList (reverse acc)))) rest))
+                (t
+                 (let* ((b (byte s p0))
+                        (is-bare-dot (and (fx= b 46)
+                                          (or (fx>= (fx+ p0 1) n) (delim-byte? (byte s (fx+ p0 1)))))))
+                   (if (and is-bare-dot (pairp acc))
+                     (let ((p1 (skip-ws s (fx+ p0 1) n)))
+                       (if (or (fx>= p1 n) (fx= (byte s p1) 41))
+                         (parse-loop 1 s (fx+ p0 1) n d0 val (cons (PFList (cons (SSym ".") acc) is-vec d0) rest))
+                         (parse-loop 0 s p1 n d0 val (cons (PFDot acc is-vec d0) rest))))
+                     (parse-loop 0 s p0 n d0 val stk))))))))
+         (_ (StepErr (p/AM-ERR-INVALID) "internal parser frame error"))))
+      ((null stk) (StepOk (make-parseout val pos)))
+      (t
+       (let ((rest (cdr stk)))
+         (match (car stk)
+           ((PFPref tag d0)
+            (parse-loop 2 s pos n d0 (SList (list (SSym tag) val)) rest))
+           ((PFList acc is-vec d0)
+            (parse-loop 1 s pos n d0 val (cons (PFList (cons val acc) is-vec d0) rest)))
+           ((PFDot acc is-vec d0)
+            (let ((p2 (skip-ws s pos n)))
+              (if (and (fx< p2 n) (fx= (byte s p2) 41))
+                (if is-vec
+                  (StepErr (p/AM-ERR-INVALID) "dotted pair syntax not allowed inside vector literal")
+                  (let ((dotted-expr
+                          (match val
+                            ((SNil) (SList (reverse acc)))
+                            ((SList tail) (SList (append (reverse acc) tail)))
+                            (_ (SDotted)))))
+                    (parse-loop 2 s (fx+ p2 1) n (fx- d0 1) dotted-expr rest)))
+                (parse-loop 1 s pos n d0 val (cons (PFList (cons val (cons (SSym ".") acc)) is-vec d0) rest))))))))))
 
-  ;; Parse one SExpr directly from Alien source text at offset pos (depth-bounded, zero f64/BigInt).
+  ;; Parse one SExpr directly from Alien source text at offset pos (depth-bounded, O(1) Wasm32 stack).
   (def- parse-one ((s str) (pos i64) (n i64) (depth i64)) -> FeStep
-    (let ((p0 (skip-ws s pos n)))
-      (cond
-        ((fx> depth 128) (StepErr (p/AM-ERR-INVALID) "expression nesting depth exceeds 128"))
-        ((fx>= p0 n) (StepErr (p/AM-ERR-INVALID) "unexpected end of input"))
-        (t
-         (let ((b (byte s p0)))
-           (cond
-             ((fx= b 40) (parse-list-loop s (fx+ p0 1) n nil nil (fx+ depth 1)))
-             ((fx= b 41) (StepErr (p/AM-ERR-INVALID) "unexpected ')'"))
-             ((and (fx= b 35) (fx< (fx+ p0 1) n) (fx= (byte s (fx+ p0 1)) 40))
-              (parse-list-loop s (fx+ p0 2) n nil t (fx+ depth 1)))
-             ((fx= b 39) (parse-prefixed "quote" s (fx+ p0 1) n depth))
-             ((fx= b 96) (parse-prefixed "quasiquote" s (fx+ p0 1) n depth))
-             ((fx= b 44)
-              (if (and (fx< (fx+ p0 1) n) (fx= (byte s (fx+ p0 1)) 64))
-                (parse-prefixed "unquote-splicing" s (fx+ p0 2) n depth)
-                (parse-prefixed "unquote" s (fx+ p0 1) n depth)))
-             ((fx= b 34) (scan-str-fast s (fx+ p0 1) (fx+ p0 1) n))
-             ((fx= b 124) (scan-pipe-sym s (fx+ p0 1) n nil))
-             (t
-              (let ((end (scan-atom-end s p0 n)))
-                (if (fx= end p0)
-                  (StepErr (p/AM-ERR-INVALID) "unexpected character in form")
-                  (StepOk (make-parseout (classify-atom (sub s p0 end)) end)))))))))))
+    (parse-loop 0 s pos n depth (SNil) nil))
 
   ;; Parse all top-level SExpr forms from s[pos..n) directly without parse-lisp / format-sexp round-tripping.
   (def- parse-top-forms ((s str) (pos i64) (n i64) (acc (list SExpr))) -> (res/Result (list SExpr) str)

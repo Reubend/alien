@@ -805,12 +805,18 @@
        ((res/Err _) nil)
        ((res/Ok raw) (equal (sexprs-dbg xs t "") (lisp-list-dbg raw t "")))))))
 
-;; Direct One-Reader fe_sexpr regression pins (proper-list dotted tails, |t|/|false|/|nil|, depth=128/129, parse-lisp parity).
+;; Direct One-Reader fe_sexpr regression pins (proper-list dotted tails, |t|/|false|/|nil|, depth=128/129 O(1) stack, parse-lisp parity).
 (def- test-sexpr-direct-pins () -> i64 !io
   (let* ((d128 (cat (rep-str "(" 128 "") (rep-str ")" 128 "")))
          (d129 (cat (rep-str "(" 129 "") (rep-str ")" 129 "")))
+         (v128 (cat (rep-str "#(" 128 "") "1" (rep-str ")" 128 "")))
+         (q128 (cat (rep-str "'" 128 "") "x"))
+         (q129 (cat (rep-str "'" 129 "") "x"))
          (r128 (sx/parse-source-forms d128))
          (r129 (sx/parse-source-forms d129))
+         (rv128 (sx/parse-source-forms v128))
+         (rq128 (sx/parse-source-forms q128))
+         (rq129 (sx/parse-source-forms q129))
          (rdot1 (sx/parse-source-forms "(a . nil)"))
          (rdot2 (sx/parse-source-forms "(a . (b c))"))
          (rdot3 (sx/parse-source-forms "(a . b)"))
@@ -818,15 +824,19 @@
          (p-src (cat ";; comment line\n(Foo Bar |Baz| |t| |false| |nil| +5 -5 0 42 \"a\\nb\\t\\\"\\\\\" 'q #(1 2 ()) (x . nil) (x . (y z)))\n")))
     (+ (check "fe-sexpr-depth-128-ok" (match r128 ((res/Ok _) t) (_ nil)))
        (+ (check "fe-sexpr-depth-129-err" (match r129 ((res/Err _) t) (_ nil)))
-          (+ (check "fe-sexpr-dotted-nil-proper"
-               (match rdot1 ((res/Ok (cons (sx/SList (cons (sx/SSym "a") nil)) nil)) t) (_ nil)))
-             (+ (check "fe-sexpr-dotted-list-proper"
-                  (match rdot2 ((res/Ok (cons (sx/SList (cons (sx/SSym "a") (cons (sx/SSym "b") (cons (sx/SSym "c") nil)))) nil)) t) (_ nil)))
-                (+ (check "fe-sexpr-dotted-improper"
-                     (match rdot3 ((res/Ok (cons (sx/SDotted) nil)) t) (_ nil)))
-                   (+ (check "fe-sexpr-pipe-bool-nil"
-                        (match rpipe ((res/Ok (cons (sx/SList (cons (sx/SBool t) (cons (sx/SBool nil) (cons (sx/SSym "nil") nil)))) nil)) t) (_ nil)))
-                      (check "fe-sexpr-parse-lisp-parity" (check-one-reader-parity p-src))))))))))
+          (+ (check "fe-sexpr-vec-and-quote-depth-128-o1-stack"
+               (and (match rv128 ((res/Ok _) t) (_ nil))
+                    (match rq128 ((res/Ok _) t) (_ nil))
+                    (match rq129 ((res/Err _) t) (_ nil))))
+             (+ (check "fe-sexpr-dotted-nil-proper"
+                  (match rdot1 ((res/Ok (cons (sx/SList (cons (sx/SSym "a") nil)) nil)) t) (_ nil)))
+                (+ (check "fe-sexpr-dotted-list-proper"
+                     (match rdot2 ((res/Ok (cons (sx/SList (cons (sx/SSym "a") (cons (sx/SSym "b") (cons (sx/SSym "c") nil)))) nil)) t) (_ nil)))
+                   (+ (check "fe-sexpr-dotted-improper"
+                        (match rdot3 ((res/Ok (cons (sx/SDotted) nil)) t) (_ nil)))
+                      (+ (check "fe-sexpr-pipe-bool-nil"
+                           (match rpipe ((res/Ok (cons (sx/SList (cons (sx/SBool t) (cons (sx/SBool nil) (cons (sx/SSym "nil") nil)))) nil)) t) (_ nil)))
+                         (check "fe-sexpr-parse-lisp-parity" (check-one-reader-parity p-src)))))))))))
 
 ;; Regressions: flat ->> chains, variadic +/str-cat/list, and huge cond clauses fail closed without stack overflow.
 (def- test-fe-depth-hardening () -> i64 !io
