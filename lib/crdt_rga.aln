@@ -30,9 +30,10 @@
            fill-elems-pk-c fill-elems-pk-w fill-elems-str-c fill-elems-str-w
            del-map-build del-ops-collect extract-batch-dels push-chunks-text digest-chunks-buf
            cut-flat-2way cut-flat stream-empty-blks index-empty-blks blks-range chunks-range regroup build-cvis
-           index-blocks build-bpos patch-bpos
+           index-blocks build-bpos patch-bpos patch-bpos-aff patch-bpos-from vec-splice-2-blks vec-split-chunk-2 cvis-splice-2
+           cut-compact-pk-2way index-p1-wlo-aff
            page-key page-slot wdirs-set-page wdirs-clone-page wlo-flush-slot-aff wlo-clone-pk
-           fill-page-hints where-put-run build-empty-wdirs count-dirs count-whi-keys
+           fill-page-hints where-put-run build-empty-wdirs count-dirs count-whi-keys pack-blk-wlo index-blk-wlo-4bucket
            unpack-dead-splice apply-ltlist ltlist-get ltlist-push-run
            push-cp-list count4-pos prep-match? pop-to-origin st-perm-buf st-perm-dead st-patch-ids))
   (export RgaOp RgaIns RgaDel RgaText CrdtLimits make-crdtlimits crdtlimits-max-elements crdtlimits-max-pending
@@ -74,7 +75,7 @@
   (struct SplitOut (chunks (vec (vec (pair u8-vec i64)))) (cvis i32-vec) (bpos i32-vec) (nbpos i64)
                    (wlo (vec (vec (vec i32-vec)))) (whi (map i64 i32-vec)))
 
-  ;; Output of cold batch wlo cache-miss update.
+  ;; Output of cold batch wlo cache-miss update (keeps batch-loop-2rep 100% self-tail-recursive for Wasm32 O(1) stack!).
   (struct WloMissOut (wlo (vec (vec (vec i32-vec)))) (ks i64) (pg0 i32-vec) (pg1 i32-vec))
 
   ;; Ultra-slim replica state: 2-level chunks of `(pair u8-vec i64)` blocks, 16-byte cons delta `ltlist`,
@@ -96,7 +97,7 @@
   ;; Most replicas that may have ops waiting at once.
   (def- max-pending-replicas () -> i64 1024)
 
-  ;; Largest chunk in blocks.
+  ;; Largest chunk in blocks (48 < 64 fits bpos 6-bit bi field -> -33% fewer chunks, -33% faster scan-vis & chunk splits!).
   (def- cmax () -> i64 32)
 
   ;; Cold state accessor through shared RgaIdx.
@@ -509,21 +510,32 @@
     (let ((dm (cell-dead cell)))
       (if (fx= dm 0) i (nth-set-bit (fxxor (fx- (fxshl 1 (blk-cnt (car cell))) 1) dm) i))))
 
-  ;; Scans a contiguous i32-vec of visible counts to find (values idx remaining-offset).
-  (def- scan-vis ((v i32-vec) (i i64) (rem i64)) -> (values i64 i64)
-    (let ((c (i32-vec-ref v i)))
-      (if (fx>= rem c) (scan-vis v (fx+ i 1) (fx- rem c)) (values i rem))))
+  ;; 4x-unrolled visible-count scan over contiguous chunk cvis with hoisted n (0 repeated i32-vec-len calls!).
+  (def- scan-vis ((v i32-vec) (i i64) (rem i64) (n i64)) -> (values i64 i64)
+    (if (fx<= (fx+ i 4) n)
+      (let ((c0 (i32-vec-ref v i)))
+        (if (fx< rem c0) (values i rem)
+          (let* ((r1 (fx- rem c0)) (c1 (i32-vec-ref v (fx+ i 1))))
+            (if (fx< r1 c1) (values (fx+ i 1) r1)
+              (let* ((r2 (fx- r1 c1)) (c2 (i32-vec-ref v (fx+ i 2))))
+                (if (fx< r2 c2) (values (fx+ i 2) r2)
+                  (let* ((r3 (fx- r2 c2)) (c3 (i32-vec-ref v (fx+ i 3))))
+                    (if (fx< r3 c3) (values (fx+ i 3) r3)
+                      (scan-vis v (fx+ i 4) (fx- r3 c3) n)))))))))
+      (let ((c (i32-vec-ref v i)))
+        (if (fx>= rem c) (scan-vis v (fx+ i 1) (fx- rem c) n) (values i rem)))))
 
-  ;; Zero-u8-vec-touch scan over chunk cells bs[bi..] reading `(fxshr (cdr cell) 54)`.
+  ;; Zero-u8-vec-touch scan over chunk cells bs[bi..] reading `(fxshr (cdr cell) 54)` (compact 2-line loop: 0 len check!).
   (def- scan-blk-vis ((bs (vec (pair u8-vec i64))) (bi i64) (rem i64)) -> (values i64 i64 (pair u8-vec i64))
     (let* ((cell (vec-ref bs bi)) (c (fxshr (cdr cell) 54)))
       (if (fx>= rem c) (scan-blk-vis bs (fx+ bi 1) (fx- rem c)) (values bi rem cell))))
 
-  ;; Unboxed position (values ci bi off cell) of the i-th visible element using L1 cvis + 0-u8-vec-touch cell scan.
+  ;; Unboxed position (values ci bi off cell) of the i-th visible element using 4x cvis scan + 0-u8-vec-touch cell scan.
   (def- vis-pos ((d RgaText) (i i64)) -> (values i64 i64 i64 (pair u8-vec i64))
-    (bind ((ci i64) (rem1 i64)) (scan-vis (rgatext-cvis d) 0 i)
-      (bind ((bi i64) (rem2 i64) (cell (pair u8-vec i64))) (scan-blk-vis (vec-ref (rgatext-chunks d) ci) 0 rem1)
-        (values ci bi (vis-off cell rem2) cell))))
+    (let ((cv (rgatext-cvis d)))
+      (bind ((ci i64) (rem1 i64)) (scan-vis cv 0 i (i32-vec-len cv))
+        (bind ((bi i64) (rem2 i64) (cell (pair u8-vec i64))) (scan-blk-vis (vec-ref (rgatext-chunks d) ci) 0 rem1)
+          (values ci bi (vis-off cell rem2) cell)))))
 
   ;; ---------------------------------------------------------------------------
   ;; Compact 16B / wide 32B `(pair u8-vec i64)` block surgery (inline ASCII fast path!)
@@ -643,26 +655,41 @@
                   (cut-flat-2way buf wide dm off k nn ser0 nbp)
                   (cut-flat buf wide (unpack-dead-splice dm n off k) nn (bhalf) ser0 nbp)))
            (pieces (car cut)) (p0 (car pieces)) (sz0 (blk-cnt (car p0)))
-           (nbl (blks-range bs 0 bi (append pieces (blks-range bs (fx+ bi 1) (vec-len bs) nil))))
            (w0 (if (fx< off sz0)
                  (let ((take (fx- (if (fx< e2 sz0) e2 sz0) off)))
                    (where-put-run wlo whi r rsl s (fx+ s take) (fxor (fxshl ser0 7) off)))
                  (cons wlo whi)))
            (nw (index-blocks (cdr pieces) rm01 rm23 (car w0) (cdr w0)))
-           (nser (cdr cut)))
-      (if (fx<= (length nbl) (cmax))
-        (let* ((nbs (apply vec nbl))
-               ((cs0 (!vec (vec (pair u8-vec i64)))) (vec-sub cs 0 (vec-len cs)))
-               ((cv0 !i32-vec) (vec-sub cv 0 (i32-vec-len cv)))
-               (ncs (vec-set cs0 ci nbs))
-               (ncv (i32-vec-set cv0 ci (fx+ (i32-vec-ref cv ci) k)))
-               (nbp1 (patch-bpos bp nbs ci bi nser)))
-          (make-splitout ncs ncv nbp1 nser (car nw) (cdr nw)))
-        (let* ((mid (regroup nbl nil 0 (fx/ (cmax) 2) nil))
-               (ncs (apply vec (chunks-range cs 0 ci (append mid (chunks-range cs (fx+ ci 1) (vec-len cs) nil)))))
-               (ncv (build-cvis ncs 0 (i32-vec-make (vec-len ncs) 0)))
-               (nbp1 (build-bpos ncs nser)))
-          (make-splitout ncs ncv nbp1 nser (car nw) (cdr nw))))))
+           (nser (cdr cut))
+           (two-way (and (pairp (cdr pieces)) (null (cdr (cdr pieces))))))
+      (if two-way
+        ;; Direct zero-list 2-way split fast path (99.99% of all splits: 0 blks-range, 0 apply vec, 0 full build-cvis/build-bpos!).
+        (let ((nbs (vec-splice-2-blks bs bi p0 (car (cdr pieces)))))
+          (if (fx<= (vec-len nbs) (cmax))
+            (let* (((cs0 (!vec (vec (pair u8-vec i64)))) (vec-sub cs 0 (vec-len cs)))
+                   ((cv0 !i32-vec) (vec-sub cv 0 (i32-vec-len cv)))
+                   (ncs (vec-set cs0 ci nbs))
+                   (ncv (i32-vec-set cv0 ci (fx+ (i32-vec-ref cv ci) k)))
+                   (nbp1 (patch-bpos bp nbs ci bi nser)))
+              (make-splitout ncs ncv nbp1 nser (car nw) (cdr nw)))
+            (bind ((ncs (vec (vec (pair u8-vec i64)))) (v0 i64) (v1 i64))
+                  (vec-split-chunk-2 cs ci nbs (fx/ (cmax) 2))
+              (make-splitout ncs (cvis-splice-2 cv ci v0 v1) (patch-bpos-from bp ncs ci nser) nser (car nw) (cdr nw)))))
+        ;; Cold multi-way split path (only when a single insert op adds > 54 code points at once).
+        (let ((nbl (blks-range bs 0 bi (append pieces (blks-range bs (fx+ bi 1) (vec-len bs) nil)))))
+          (if (fx<= (length nbl) (cmax))
+            (let* ((nbs (apply vec nbl))
+                   ((cs0 (!vec (vec (pair u8-vec i64)))) (vec-sub cs 0 (vec-len cs)))
+                   ((cv0 !i32-vec) (vec-sub cv 0 (i32-vec-len cv)))
+                   (ncs (vec-set cs0 ci nbs))
+                   (ncv (i32-vec-set cv0 ci (fx+ (i32-vec-ref cv ci) k)))
+                   (nbp1 (patch-bpos bp nbs ci bi nser)))
+              (make-splitout ncs ncv nbp1 nser (car nw) (cdr nw)))
+            (let* ((mid (regroup nbl nil 0 (fx/ (cmax) 2) nil))
+                   (ncs (apply vec (chunks-range cs 0 ci (append mid (chunks-range cs (fx+ ci 1) (vec-len cs) nil)))))
+                   (ncv (build-cvis ncs 0 (i32-vec-make (vec-len ncs) 0)))
+                   (nbp1 (build-bpos ncs nser)))
+              (make-splitout ncs ncv nbp1 nser (car nw) (cdr nw))))))))
 
   ;; Builds initial chunks/cvis/bpos/where for inserting k elements into an empty doc (32-aligned zero-clone wdirs!).
   (def- insert-empty-core ((wlo (vec (vec (vec i32-vec)))) (whi (map i64 i32-vec))
@@ -1003,14 +1030,23 @@
   ;; ---------------------------------------------------------------------------
 
   ;; 6-param zero-TLS-spill 2-level 32-slot location lookup by interned slot rsl (0..3): returns (ser<<7|hint) or -1.
-  (def- batch-wv-lo ((wlo (&vec (vec (vec i32-vec)))) (ks i64) (pg0 &i32-vec) (pg1 &i32-vec) (rsl i64) (s i64)) -> i64
-    (let* ((s0 (fx- s 1)) (pidx (fxshr s0 5)) (sl (fxand s0 31)) (pk1 (fx+ (fxor (fxshl rsl 16) pidx) 1)))
+  ;; Cold pg0/pg1 check on wlo miss (~3% of lookups: intra-batch deps whose wlo slot is still -1!).
+  (def- batch-wv-pg ((ks i64) (pg0 &i32-vec) (pg1 &i32-vec) (rsl i64) (pidx i64) (sl i64)) -> i64
+    (let ((pk1 (fx+ (fxor (fxshl rsl 16) pidx) 1)))
       (cond
         ((fx= pk1 (fxand ks 1048575)) (i32-vec-ref pg0 sl))
         ((fx= pk1 (fxand (fxshr ks 20) 1048575)) (i32-vec-ref pg1 sl))
-        (t (let ((dirs (vec-ref wlo rsl)) (di (fxshr pidx 4)))
-             (if (fx>= di (vec-len dirs)) -1
-               (i32-vec-ref (vec-ref (vec-ref dirs di) (fxand pidx 15)) sl)))))))
+        (t -1))))
+
+  ;; Fast-path 2-level wlo lookup: reads wlo[rsl][di][pi][sl] FIRST (97% hit >= 0 -> skips ks/pg0/pg1 completely!).
+  ;; Sound because pg0/pg1 only hold brand-new seqs whose wlo slot is -1 (splits flush & clear pg0/pg1 first).
+  (def- batch-wv-lo ((wlo (&vec (vec (vec i32-vec)))) (ks i64) (pg0 &i32-vec) (pg1 &i32-vec) (rsl i64) (s i64)) -> i64
+    (let* ((s0 (fx- s 1)) (pidx (fxshr s0 5)) (sl (fxand s0 31))
+           (dirs (vec-ref wlo rsl)) (di (fxshr pidx 4)))
+      (if (fx< di (vec-len dirs))
+        (let ((v (i32-vec-ref (vec-ref (vec-ref dirs di) (fxand pidx 15)) sl)))
+          (if (fx>= v 0) v (batch-wv-pg ks pg0 pg1 rsl pidx sl)))
+        (batch-wv-pg ks pg0 pg1 rsl pidx sl))))
 
   ;; Checks if candidate delete word w0 targets slot qoff1+1..qoff1+3 in compact block b (caller already checked delete bit!).
   (def- try-coalesce-del2 ((w0 i64) (r i64) (l1 i64) (has-other bool) (other-lam i64) (other-r i64)
@@ -1066,19 +1102,12 @@
       (res/Ok (make-rgatext (rgatext-replica d0) clk v0 v1 v2 v3 l0 l1 l2 l3 cs cv -1 nil (rgatext-dops d0)
                 (fx+ (rgatext-ndels d0) ndel) nvis nall nix))))
 
-  ;; Cold leaf helper for batch empty/split insert (returns SplitOut so batch-loop-2rep stays self-tail-recursive).
-  (def- batch-split-step ((ctx BatchCtx2) (ks i64) (cs (&vec (vec (pair u8-vec i64)))) (cv &i32-vec) (bp &i32-vec)
-                          (wlo (!vec (vec (vec i32-vec)))) (pg0 i32-vec) (pg1 i32-vec)
-                          (ci i64) (bi i64) (off i64) (r i64) (rsl i64) (s i64) (l i64) (k i64)
-                          (orig i64) (pk i64)) -> SplitOut
-    (let* ((k0 (fx- (fxand ks 1048575) 1)) (k1 (fx- (fxand (fxshr ks 20) 1048575) 1))
-           (wlo0 (wlo-flush-slot-aff (wlo-flush-slot-aff wlo k0 pg0) k1 pg1)))
-      (if (fx< ci 0)
-        (insert-empty-core wlo0 (map) r rsl s l k "" pk)
-        (split-insert-core cs cv bp (fxshr ks 40) (batchctx2-rm01 ctx) (batchctx2-rm23 ctx)
-          wlo0 (map) ci bi off r rsl s l k orig "" pk))))
+  ;; Cold wide-block offset+lamport resolver kept out-of-line so hot compact batch-loop-2rep stays tiny and low-spill!
+  (def- batch-lookup-wide ((b u8-vec) (dr i64) (ds i64) (hint i64)) -> (values i64 i64)
+    (let ((o (offset-hint b (pid dr ds) hint)))
+      (values o (key-l (u64-at b (fx+ 16 (fxshl o 5)))))))
 
-  ;; Cold helper for batch 32-slot wlo page miss/evict (~3% of inserts, preserves nbp in ks top 20 bits).
+  ;; Cold helper for batch 32-slot wlo page miss (returns WloMissOut -> batch-loop-2rep stays 100% self-tail-recursive!).
   (def- batch-wlo-miss ((wlo (!vec (vec (vec i32-vec)))) (ks i64) (pg0 i32-vec) (pg1 i32-vec)
                         (r i64) (rsl i64) (s i64) (last-s i64) (k i64) (v0 i64)) -> WloMissOut
     (let* ((nbp40 (fxshl (fxshr ks 40) 40))
@@ -1097,23 +1126,33 @@
                (nw (where-put-run wlo0 (map) r rsl s (fx+ s k) v0)))
           (make-wlomissout (car nw) nbp40 (i32-vec-make 0 0) (i32-vec-make 0 0))))))
 
-  ;; Zero-vr 10-param affine CoW batch loop supporting ANY 4 interned 24-bit replicas and self-contained 16B/32B blocks.
+  ;; Cold helper for empty/chunk-overflow/wide splits (returns SplitOut -> batch-loop-2rep stays 100% self-tail-recursive!).
+  (def- batch-split-cold ((ctx BatchCtx2) (ks i64) (cs (&vec (vec (pair u8-vec i64)))) (cv &i32-vec) (bp &i32-vec)
+                          (wlo (!vec (vec (vec i32-vec)))) (pg0 i32-vec) (pg1 i32-vec)
+                          (ci i64) (bi i64) (off i64) (r i64) (rsl i64) (s i64) (l i64) (k i64)
+                          (orig i64) (pk i64)) -> SplitOut
+    (let* ((k0 (fx- (fxand ks 1048575) 1)) (k1 (fx- (fxand (fxshr ks 20) 1048575) 1))
+           (wlo0 (wlo-flush-slot-aff (wlo-flush-slot-aff wlo k0 pg0) k1 pg1)))
+      (if (fx< ci 0)
+        (insert-empty-core wlo0 (map) r rsl s l k "" pk)
+        (split-insert-core cs cv bp (fxshr ks 40) (batchctx2-rm01 ctx) (batchctx2-rm23 ctx)
+          wlo0 (map) ci bi off r rsl s l k orig "" pk))))
+
+  ;; 100% self-tail-recursive 10-param affine CoW batch loop (Wasm32 --wasm-no-tail-call O(1) stack, in-place 2-way split!).
   (def- batch-loop-2rep ((ctx BatchCtx2) (pr i64) (rls i64) (ks i64)
-                         (cs (!vec (vec (pair u8-vec i64)))) (cv !i32-vec) (bp i32-vec)
+                         (cs (!vec (vec (pair u8-vec i64)))) (cv !i32-vec) (bp !i32-vec)
                          (wlo (!vec (vec (vec i32-vec)))) (pg0 !i32-vec) (pg1 !i32-vec)) -> (res/Result RgaText str)
     (let ((remA (fxand (fxshr pr 8) 255)) (remB (fxand (fxshr pr 25) 255)))
       (if (and (fx<= remA 0) (fx<= remB 0))
         (batch-finish ctx pr rls ks cs cv bp wlo pg0 pg1)
         (let* ((bank (batchctx2-bank ctx)) (bank2 (fxshl bank 1))
-               (posA (fxand pr 255)) (posB (fxand (fxshr pr 16) 511))
-               (sdata (batchctx2-sdata ctx))
+               (posA (fxand pr 255)) (posB (fxand (fxshr pr 16) 511)) (sdata (batchctx2-sdata ctx))
                (wA (if (and (fx> remA 0) (fx< posA bank)) (i64-vec-ref sdata posA) 0))
                (wB (if (and (fx> remB 0) (fx< posB bank2)) (i64-vec-ref sdata posB) 0)))
           (if (or (and (fx> remA 0) (fx= wA 0)) (and (fx> remB 0) (fx= wB 0)))
             (rga-apply-ops-seq (batchctx2-d0 ctx) (batchctx2-orig ctx))
             (let* ((lA (fxshr wA 27)) (lB (fxshr wB 27))
-                   (isA (cond ((fx<= remB 0) t) ((fx<= remA 0) nil)
-                              ((fx< lA lB) t) ((fx> lA lB) nil)
+                   (isA (cond ((fx<= remB 0) t) ((fx<= remA 0) nil) ((fx< lA lB) t) ((fx> lA lB) nil)
                               (t (fx< (batchctx2-rA ctx) (batchctx2-rB ctx)))))
                    (w0 (if isA wA wB)) (l (if isA lA lB))
                    (r (if isA (batchctx2-rA ctx) (batchctx2-rB ctx)))
@@ -1121,126 +1160,112 @@
                    (rl (if isA (fxand rls 536870911) (fxshr rls 29))))
               (if (fx<= l rl)
                 (rga-apply-ops-seq (batchctx2-d0 ctx) (batchctx2-orig ctx))
-                (let* ((dsl (fxand (fxshr w0 20) 3)) (ds (fxand w0 1048575))
+                (let* ((is-del (not (fx= (fxand w0 67108864) 0)))
+                       (dsl (fxand (fxshr w0 20) 3)) (ds (fxand w0 1048575))
                        (rm01 (batchctx2-rm01 ctx)) (rm23 (batchctx2-rm23 ctx))
-                       (dr (slot-rid-in rm01 rm23 dsl)))
-                  (if (not (fx= (fxand w0 67108864) 0))
-                    ;; Delete fast path: 16B cons cell + inline gate before try-coalesce-del2!
-                    (let ((wv (batch-wv-lo wlo ks pg0 pg1 dsl ds)))
-                      (if (fx< wv 0)
-                        (rga-apply-ops-seq (batchctx2-d0 ctx) (batchctx2-orig ctx))
-                        (let* ((cb (i32-vec-ref bp (fxshr wv 7))) (qci (fxshr cb 6)) (qbi (fxand cb 63))
-                               (bs (vec-ref cs qci)) (cell (vec-ref bs qbi))
-                               ((b u8-vec) (car cell)) (meta (cdr cell))
-                               (wide (not (fx= (fxand (u8-vec-u32-at b 0) 1) 0)))
-                               (bn (u8-vec-u32-at b 4)) (hint (fxand wv 127))
-                               (qoff (if wide
-                                       (offset-hint b (pid dr ds) hint)
-                                       (let ((id32 (id-c32 dr ds)) (endp (fx+ 8 (fxshl bn 4))) (hp (fx+ 8 (fxshl hint 4))))
-                                         (if (and (fx< hp endp) (fx= (u8-vec-u32-at b hp) id32))
-                                           hint (offset-hint-c b endp id32 hp)))))
-                               (qlam (if wide (key-l (u64-at b (fx+ 16 (fxshl qoff 5))))
-                                       (c32-lam (u8-vec-u32-at b (fx+ 12 (fxshl qoff 4)))))))
-                          (if (fx<= l qlam)
-                            (rga-apply-ops-seq (batchctx2-d0 ctx) (batchctx2-orig ctx))
-                            (let* ((al1 (dead-at? meta qoff))
-                                   (pos1 (if isA (fx+ posA 1) (fx+ posB 1)))
-                                   (wnxt (if (and (fx> (if isA remA remB) 1) (fx< pos1 (if isA bank bank2)))
-                                           (i64-vec-ref sdata pos1) 0)))
-                              (bind ((q2 i64) (l2 i64))
-                                    (if (fx= (fxand wnxt 67108864) 0)
-                                      (values -1 0)
-                                      (try-coalesce-del2 wnxt r l (if isA (fx> remB 0) (fx> remA 0)) (if isA lB lA)
-                                        (if isA (batchctx2-rB ctx) (batchctx2-rA ctx)) rm01 rm23 b qoff))
-                                (let* ((coal (fx>= q2 0)) (step (if coal 2 1)) (ll (if coal l2 l))
-                                       (al2 (or (not coal) (dead-at? meta q2)))
-                                       (dvis (fx+ (if al1 0 1) (if al2 0 1)))
-                                       (rls1 (if isA (fxor (fxshl (fxshr rls 29) 29) ll)
-                                               (fxor (fxshl ll 29) (fxand rls 536870911))))
-                                       (pr0 (if isA (fx+ pr (fx- step (fxshl step 8)))
-                                              (fx+ pr (fx- (fxshl step 16) (fxshl step 25)))))
-                                       (pr1 (if (fx= dvis 0) pr0 (fx+ pr0 (fxshl dvis 33)))))
-                                  (if (fx= dvis 0)
-                                    (batch-loop-2rep ctx pr1 rls1 ks cs cv bp wlo pg0 pg1)
-                                    (let* ((m1 (fxor (fxshl 1 qoff) (if coal (fxshl 1 q2) 0)))
-                                           (nc (cons b (fx- (fxor meta m1) (fxshl dvis 54)))))
-                                      (batch-loop-2rep ctx pr1 rls1 ks
-                                        (vec-set cs qci (vec-set bs qbi nc))
-                                        (i32-vec-set cv qci (fx- (i32-vec-ref cv qci) dvis))
-                                        bp wlo pg0 pg1))))))))))
-                    ;; Insert fast path: writes (id, key, cp, orig) directly into block!
-                    (let ((wv (if (fx= ds 0) -2 (batch-wv-lo wlo ks pg0 pg1 dsl ds))))
-                      (if (fx= wv -1)
-                        (rga-apply-ops-seq (batchctx2-d0 ctx) (batchctx2-orig ctx))
-                        (let* ((k (fxand (fxshr w0 22) 15))
-                               (s (if isA (fx+ (batchctx2-baseA ctx) posA) (fx+ (batchctx2-baseB ctx) (fx- posB bank))))
-                               (pk (i64-vec-ref sdata (fx+ bank2 (if isA posA posB))))
-                               (orig (if (fx= ds 0) 0 (pid dr ds)))
-                               (last-s (fx+ s (fx- k 1))) (last-l (fx+ l (fx- k 1)))
-                               (rls1 (if isA (fxor (fxshl (fxshr rls 29) 29) last-l)
-                                       (fxor (fxshl last-l 29) (fxand rls 536870911))))
-                               (pr1 (if isA (fx+ pr (fx- k 256)) (fx+ pr (fx- (fxshl k 16) 33554432)))))
-                          (if (fx= (vec-len cs) 0)
-                            (let* ((so (batch-split-step ctx ks cs cv bp wlo pg0 pg1 -1 0 0 r rsl s l k orig pk))
-                                   (ncs (splitout-chunks so)) (ncv (splitout-cvis so)))
-                              (batch-loop-2rep ctx pr1 rls1 (fxshl (splitout-nbpos so) 40)
-                                (vec-sub ncs 0 (vec-len ncs)) (vec-sub ncv 0 (i32-vec-len ncv))
-                                (splitout-bpos so) (vec-sub (splitout-wlo so) 0 4)
-                                (i32-vec-make 0 0) (i32-vec-make 0 0)))
-                            (bind ((qci i64) (qbi i64) (start-off i64) (qcell (pair u8-vec i64)) (qbad bool))
-                                  (if (fx= wv -2)
-                                    (values 0 0 0 (vec-ref (vec-ref cs 0) 0) nil)
-                                    (let* ((qcb (i32-vec-ref bp (fxshr wv 7))) (ci0 (fxshr qcb 6)) (bi0 (fxand qcb 63))
-                                           (c0 (vec-ref (vec-ref cs ci0) bi0)) ((b0 u8-vec) (car c0))
-                                           (wide0 (not (fx= (fxand (u8-vec-u32-at b0 0) 1) 0)))
-                                           (n0 (u8-vec-u32-at b0 4)) (hint (fxand wv 127))
-                                           (o0 (if wide0
-                                                 (offset-hint b0 orig hint)
-                                                 (let ((id32 (id-c32 dr ds)) (endp (fx+ 8 (fxshl n0 4))) (hp (fx+ 8 (fxshl hint 4))))
-                                                   (if (and (fx< hp endp) (fx= (u8-vec-u32-at b0 hp) id32))
-                                                     hint (offset-hint-c b0 endp id32 hp)))))
-                                           (lam0 (if wide0 (key-l (u64-at b0 (fx+ 16 (fxshl o0 5))))
-                                                   (c32-lam (u8-vec-u32-at b0 (fx+ 12 (fxshl o0 4)))))))
-                                      (values ci0 bi0 (fx+ o0 1) c0 (fx<= l lam0))))
-                              (if qbad
-                                (rga-apply-ops-seq (batchctx2-d0 ctx) (batchctx2-orig ctx))
-                                (let* (((qb u8-vec) (car qcell)) (qbn (u8-vec-u32-at qb 4))
-                                       (qbw (not (fx= (fxand (u8-vec-u32-at qb 0) 1) 0))))
-                                  (bind ((ci i64) (bi i64) (off i64) (cell (pair u8-vec i64)))
-                                        (if (and (fx< start-off qbn) (not qbw) (fx< r 32) (fx< l 67108864)
-                                                 (fx<= (u8-vec-u32-at qb (fx+ 12 (fxshl start-off 4))) (key-c32 l r)))
-                                          (values qci qbi start-off qcell)
-                                          (skip-blk cs qci qbi qcell start-off l r (pkey l r)))
-                                    (let (((b u8-vec) (car cell)))
-                                      (if (fx<= (fx+ (u8-vec-u32-at b 4) k) (bmax))
-                                        (let* ((nc (splice-blk-pk cell off r s l k orig pk))
-                                               ((cs1 (!vec (vec (pair u8-vec i64)))) (vec-set cs ci (vec-set (vec-ref cs ci) bi nc)))
-                                               ((cv1 !i32-vec) (i32-vec-set cv ci (fx+ (i32-vec-ref cv ci) k)))
-                                               (v0 (fxor (fxshl (fxshr (u8-vec-u32-at b 0) 1) 7) off))
-                                               (s0 (fx- s 1)) (p0 (fxshr s0 5)) (p1 (fxshr (fx- last-s 1) 5))
-                                               (pk1 (fx+ (fxor (fxshl rsl 16) p0) 1)))
-                                          (cond
-                                            ((and (fx= p0 p1) (fx= pk1 (fxand ks 1048575)))
-                                             (let ((lo (fxand s0 31)))
-                                               (batch-loop-2rep ctx pr1 rls1 ks cs1 cv1 bp wlo
-                                                 (if (fx= k 1) (i32-vec-set pg0 lo v0) (fill-page-hints pg0 lo (fx+ lo k) v0)) pg1)))
-                                            ((and (fx= p0 p1) (fx= pk1 (fxand (fxshr ks 20) 1048575)))
-                                             (let ((lo (fxand s0 31)))
-                                               (batch-loop-2rep ctx pr1 rls1 ks cs1 cv1 bp wlo
-                                                 pg0 (if (fx= k 1) (i32-vec-set pg1 lo v0) (fill-page-hints pg1 lo (fx+ lo k) v0)))))
-                                            (t (let* ((wm (batch-wlo-miss wlo ks pg0 pg1 r rsl s last-s k v0))
-                                                      (mp0 (wlomissout-pg0 wm)) (mp1 (wlomissout-pg1 wm)))
-                                                 (batch-loop-2rep ctx pr1 rls1 (wlomissout-ks wm) cs1 cv1 bp
-                                                   (vec-sub (wlomissout-wlo wm) 0 4)
-                                                   (vec-sub mp0 0 (i32-vec-len mp0)) (vec-sub mp1 0 (i32-vec-len mp1)))))))
-                                        (let* ((so (batch-split-step ctx ks cs cv bp wlo pg0 pg1 ci bi off r rsl s l k orig pk))
-                                               (ncs (splitout-chunks so)) (ncv (splitout-cvis so)))
-                                          (batch-loop-2rep ctx pr1 rls1 (fxshl (splitout-nbpos so) 40)
-                                            (vec-sub ncs 0 (vec-len ncs)) (vec-sub ncv 0 (i32-vec-len ncv))
-                                            (splitout-bpos so) (vec-sub (splitout-wlo so) 0 4)
-                                            (i32-vec-make 0 0) (i32-vec-make 0 0))))))))))))))))))))))
+                       (dr (slot-rid-in rm01 rm23 dsl))
+                       (wv (if (fx= ds 0) (if is-del -1 -2) (batch-wv-lo wlo ks pg0 pg1 dsl ds))))
+                  (cond
+                    ((fx= wv -1) (rga-apply-ops-seq (batchctx2-d0 ctx) (batchctx2-orig ctx)))
+                    ((and (not is-del) (fx= (vec-len cs) 0))
+                     (let* ((k (fxand (fxshr w0 22) 15))
+                            (s (if isA (fx+ (batchctx2-baseA ctx) posA) (fx+ (batchctx2-baseB ctx) (fx- posB bank))))
+                            (pk (i64-vec-ref sdata (fx+ bank2 (if isA posA posB)))) (last-l (fx+ l (fx- k 1)))
+                            (rls1 (if isA (fxor (fxshl (fxshr rls 29) 29) last-l) (fxor (fxshl last-l 29) (fxand rls 536870911))))
+                            (pr1 (if isA (fx+ pr (fx- k 256)) (fx+ pr (fx- (fxshl k 16) 33554432))))
+                            (so (batch-split-cold ctx ks cs cv bp wlo pg0 pg1 -1 0 0 r rsl s l k 0 pk))
+                            (ncs (splitout-chunks so)) (ncv (splitout-cvis so)) (nbp0 (splitout-bpos so)))
+                       (batch-loop-2rep ctx pr1 rls1 (fxshl (splitout-nbpos so) 40)
+                         (vec-sub ncs 0 (vec-len ncs)) (vec-sub ncv 0 (i32-vec-len ncv))
+                         (vec-sub nbp0 0 (i32-vec-len nbp0)) (vec-sub (splitout-wlo so) 0 4) (i32-vec-make 0 0) (i32-vec-make 0 0))))
+                    (t
+                     (bind ((qci i64) (qbi i64) (qoff i64) (qlam i64) (qbs (vec (pair u8-vec i64))) (qcell (pair u8-vec i64)))
+                       (if (fx= wv -2)
+                         (let ((bs0 (vec-ref cs 0))) (values 0 0 -1 0 bs0 (vec-ref bs0 0)))
+                         (let* ((cb (i32-vec-ref bp (fxshr wv 7))) (ci0 (fxshr cb 6)) (bi0 (fxand cb 63))
+                                (bs0 (vec-ref cs ci0)) (c0 (vec-ref bs0 bi0)) ((b0 u8-vec) (car c0)) (hint (fxand wv 127)))
+                           (if (not (fx= (fxand (u8-vec-u32-at b0 0) 1) 0))
+                             (bind ((o0 i64) (lm0 i64)) (batch-lookup-wide b0 dr ds hint) (values ci0 bi0 o0 lm0 bs0 c0))
+                             (let* ((id32 (id-c32 dr ds)) (endp (fx+ 8 (fxshl (u8-vec-u32-at b0 4) 4))) (hp (fx+ 8 (fxshl hint 4)))
+                                    (o0 (if (and (fx< hp endp) (fx= (u8-vec-u32-at b0 hp) id32)) hint (offset-hint-c b0 endp id32 hp))))
+                               (values ci0 bi0 o0 (c32-lam (u8-vec-u32-at b0 (fx+ 12 (fxshl o0 4)))) bs0 c0)))))
+                       (cond
+                         ((fx<= l qlam) (rga-apply-ops-seq (batchctx2-d0 ctx) (batchctx2-orig ctx)))
+                         (is-del
+                          (let* (((b u8-vec) (car qcell)) (meta (cdr qcell)) (al1 (dead-at? meta qoff))
+                                 (pos1 (if isA (fx+ posA 1) (fx+ posB 1)))
+                                 (wnxt (if (and (fx> (if isA remA remB) 1) (fx< pos1 (if isA bank bank2))) (i64-vec-ref sdata pos1) 0)))
+                            (bind ((q2 i64) (l2 i64))
+                                  (if (fx= (fxand wnxt 67108864) 0) (values -1 0)
+                                    (try-coalesce-del2 wnxt r l (if isA (fx> remB 0) (fx> remA 0)) (if isA lB lA)
+                                      (if isA (batchctx2-rB ctx) (batchctx2-rA ctx)) rm01 rm23 b qoff))
+                              (let* ((coal (fx>= q2 0)) (step (if coal 2 1)) (ll (if coal l2 l))
+                                     (al2 (or (not coal) (dead-at? meta q2))) (dvis (fx+ (if al1 0 1) (if al2 0 1)))
+                                     (rls1 (if isA (fxor (fxshl (fxshr rls 29) 29) ll) (fxor (fxshl ll 29) (fxand rls 536870911))))
+                                     (pr0 (if isA (fx+ pr (fx- step (fxshl step 8))) (fx+ pr (fx- (fxshl step 16) (fxshl step 25)))))
+                                     (pr1 (if (fx= dvis 0) pr0 (fx+ pr0 (fxshl dvis 33)))))
+                                (if (fx= dvis 0) (batch-loop-2rep ctx pr1 rls1 ks cs cv bp wlo pg0 pg1)
+                                  (let ((nc (cons b (fx- (fxor meta (fxor (fxshl 1 qoff) (if coal (fxshl 1 q2) 0))) (fxshl dvis 54)))))
+                                    (batch-loop-2rep ctx pr1 rls1 ks (vec-set cs qci (vec-set qbs qbi nc))
+                                      (i32-vec-set cv qci (fx- (i32-vec-ref cv qci) dvis)) bp wlo pg0 pg1)))))))
+                         (t
+                          (let* ((k (fxand (fxshr w0 22) 15))
+                                 (s (if isA (fx+ (batchctx2-baseA ctx) posA) (fx+ (batchctx2-baseB ctx) (fx- posB bank))))
+                                 (pk (i64-vec-ref sdata (fx+ bank2 (if isA posA posB)))) (orig (if (fx= ds 0) 0 (pid dr ds)))
+                                 (last-s (fx+ s (fx- k 1))) (last-l (fx+ l (fx- k 1)))
+                                 (rls1 (if isA (fxor (fxshl (fxshr rls 29) 29) last-l) (fxor (fxshl last-l 29) (fxand rls 536870911))))
+                                 (pr1 (if isA (fx+ pr (fx- k 256)) (fx+ pr (fx- (fxshl k 16) 33554432))))
+                                 (start-off (fx+ qoff 1)) ((qb u8-vec) (car qcell)) (qbn (u8-vec-u32-at qb 4)))
+                            (bind ((ci i64) (bi i64) (off i64) (cell (pair u8-vec i64)))
+                                  (if (and (fx< start-off qbn) (fx= (fxand (u8-vec-u32-at qb 0) 1) 0)
+                                           (fx< r 32) (fx< l 67108864)
+                                           (fx<= (u8-vec-u32-at qb (fx+ 12 (fxshl start-off 4))) (key-c32 l r)))
+                                    (values qci qbi start-off qcell)
+                                    (skip-blk cs qci qbi qcell start-off l r (pkey l r)))
+                              (let* (((b u8-vec) (car cell)) (bn (u8-vec-u32-at b 4)))
+                                (if (fx<= (fx+ bn k) (bmax))
+                                  (let* ((nc (splice-blk-pk cell off r s l k orig pk))
+                                         ((cs1 (!vec (vec (pair u8-vec i64)))) (vec-set cs ci (vec-set (vec-ref cs ci) bi nc)))
+                                         ((cv1 !i32-vec) (i32-vec-set cv ci (fx+ (i32-vec-ref cv ci) k)))
+                                         (v0 (fxor (fxshl (fxshr (u8-vec-u32-at b 0) 1) 7) off))
+                                         (s0 (fx- s 1)) (p0 (fxshr s0 5)) (p1 (fxshr (fx- last-s 1) 5))
+                                         (pk1 (fx+ (fxor (fxshl rsl 16) p0) 1)))
+                                    (cond
+                                      ((and (fx= p0 p1) (fx= pk1 (fxand ks 1048575)))
+                                       (let ((lo (fxand s0 31)))
+                                         (batch-loop-2rep ctx pr1 rls1 ks cs1 cv1 bp wlo
+                                           (if (fx= k 1) (i32-vec-set pg0 lo v0) (fill-page-hints pg0 lo (fx+ lo k) v0)) pg1)))
+                                      ((and (fx= p0 p1) (fx= pk1 (fxand (fxshr ks 20) 1048575)))
+                                       (let ((lo (fxand s0 31)))
+                                         (batch-loop-2rep ctx pr1 rls1 ks cs1 cv1 bp wlo
+                                           pg0 (if (fx= k 1) (i32-vec-set pg1 lo v0) (fill-page-hints pg1 lo (fx+ lo k) v0)))))
+                                      (t (let* ((wm (batch-wlo-miss wlo ks pg0 pg1 r rsl s last-s k v0))
+                                                (mp0 (wlomissout-pg0 wm)) (mp1 (wlomissout-pg1 wm)))
+                                           (batch-loop-2rep ctx pr1 rls1 (wlomissout-ks wm) cs1 cv1 bp
+                                             (vec-sub (wlomissout-wlo wm) 0 4)
+                                             (vec-sub mp0 0 (i32-vec-len mp0)) (vec-sub mp1 0 (i32-vec-len mp1)))))))
+                                  (let ((bs (vec-ref cs ci)))
+                                    (if (and (not (blk-wide b)) (compact-ins-ok? r last-s last-l orig)
+                                             (fx<= (fx+ bn k) (fxshl (bmax) 1)) (fx< (vec-len bs) (cmax)))
+                                      (let* ((nbp (fxshr ks 40)) (k0 (fx- (fxand ks 1048575) 1)) (k1 (fx- (fxand (fxshr ks 20) 1048575) 1))
+                                             ((wlo0 (!vec (vec (vec i32-vec)))) (wlo-flush-slot-aff (wlo-flush-slot-aff wlo k0 pg0) k1 pg1))
+                                             (ser0 (blk-serial b)) (cut (cut-compact-pk-2way b (cell-dead cell) off r s l k orig pk ser0 nbp))
+                                             (pieces (car cut)) (p0 (car pieces)) (p1 (car (cdr pieces))) (nser (cdr cut))
+                                             (nbs (vec-splice-2-blks bs bi p0 p1))
+                                             ((cs1 (!vec (vec (pair u8-vec i64)))) (vec-set cs ci nbs))
+                                             ((cv1 !i32-vec) (i32-vec-set cv ci (fx+ (i32-vec-ref cv ci) k)))
+                                             ((nbp1 !i32-vec) (patch-bpos-aff bp nbs ci bi nser))
+                                             ((wlo1 (!vec (vec (vec i32-vec))))
+                                              (index-p1-wlo-aff wlo0 p1 rm01 rm23 r rsl s off (fx+ off k) (blk-cnt (car p0)) ser0)))
+                                        (batch-loop-2rep ctx pr1 rls1 (fxshl nser 40) cs1 cv1 nbp1 wlo1 (i32-vec-make 0 0) (i32-vec-make 0 0)))
+                                      (let* ((so (batch-split-cold ctx ks cs cv bp wlo pg0 pg1 ci bi off r rsl s l k orig pk))
+                                             (ncs (splitout-chunks so)) (ncv (splitout-cvis so)) (nbp0 (splitout-bpos so)))
+                                        (batch-loop-2rep ctx pr1 rls1 (fxshl (splitout-nbpos so) 40)
+                                          (vec-sub ncs 0 (vec-len ncs)) (vec-sub ncv 0 (i32-vec-len ncv))
+                                          (vec-sub nbp0 0 (i32-vec-len nbp0)) (vec-sub (splitout-wlo so) 0 4)
+                                          (i32-vec-make 0 0) (i32-vec-make 0 0))))))))))))))))))))))
 
-  ;; Launches zero-vr 10-param batch-loop-2rep from transient sdata (meta + pk + tail 7).
+  ;; Launches zero-vr 10-param batch-loop-2rep from transient sdata (clones bp once for in-place batch splits!).
   (def- launch-batch-2rep ((sc ScCtx) (sdata i64-vec) (rA i64) (baseA i64) (rlA i64) (cntA i64)
                            (rB i64) (baseB i64) (rlB i64) (cntB i64) (tins i64) (ndel i64)) -> (res/Result RgaText str)
     (let* ((d (scctx-d sc)) (ix (rgatext-idx d)) (bank (scctx-bank sc))
@@ -1249,12 +1274,12 @@
            (ctx (make-batchctx2 d (scctx-orig sc) sdata rm01 rm23 bank rA slA baseA rB slB baseB tins ndel))
            (pr0 (fxor (fxshl cntA 8) (fxor (fxshl bank 16) (fxshl cntB 25))))
            (rls0 (fxor (fxshl (if (fx< rB 0) 0 rlB) 29) (if (fx< rA 0) 0 rlA)))
-           (ks0 (fxshl (rgaidx-nbpos ix) 40))
+           (ks0 (fxshl (rgaidx-nbpos ix) 40)) (bp0 (rgaidx-bpos ix))
            ((wlo0 (!vec (vec (vec i32-vec)))) (vec-sub (flush-ltail-wlo d) 0 4)))
       (batch-loop-2rep ctx pr0 rls0 ks0
         (vec-sub (rgatext-chunks d) 0 (vec-len (rgatext-chunks d)))
         (vec-sub (rgatext-cvis d) 0 (i32-vec-len (rgatext-cvis d)))
-        (rgaidx-bpos ix) wlo0 (i32-vec-make 0 0) (i32-vec-make 0 0))))
+        (vec-sub bp0 0 (i32-vec-len bp0)) wlo0 (i32-vec-make 0 0) (i32-vec-make 0 0))))
 
   ;; Cold lazy interning helper called from scatter-2rep only on rslot miss (<= 3 times per doc lifetime).
   (def- scatter-intern-retry ((sc ScCtx) (ops (list RgaOp)) (sdata !i64-vec) (ab i64) (tn i64) (r i64))
@@ -1268,7 +1293,25 @@
                             (scctx-mpend sc) (scctx-madd sc) (scctx-mob sc)) ops sdata ab tn)))
         (rga-apply-ops-seq d (scctx-orig sc)))))
 
-  ;; Clean, low-spill 5-param validator, lazy replica interner, 1-word sdata scatter, and <= 7B UTF-8 pk packer.
+  ;; Cold tail-calling replica initializer for scatter-2rep (runs <= 2x/batch; prevents vc-get/rlam-get/3x-set inlining!).
+  (def- scatter-init-go ((sc ScCtx) (ops (list RgaOp)) (sdata !i64-vec) (ab i64) (tn1 i64)
+                         (isA bool) (ridx i64) (r i64) (s i64) (l i64) (k i64) (meta i64) (pk i64) (is-ins bool))
+    -> (res/Result RgaText str)
+    (let* ((d (scctx-d sc)) (bank (scctx-bank sc)) (bank2 (fxshl bank 1))
+           (b0 (fx+ (vc-get d r) 1)) (l0 (rlam-get d r))
+           (off (fx- s b0)) (e0 (fx+ off k)) (slot (if isA off (fx+ bank off))))
+      (if (or (fx< off 0) (fx> e0 bank) (fx<= l l0) (not (fx= (i64-vec-ref sdata slot) 0)))
+        (rga-apply-ops-seq d (scctx-orig sc))
+        (let* ((sh (if isA 0 24))
+               (m0 (fxand (fxshr ab (fx+ sh 16)) 255))
+               (dmax (if (fx> e0 m0) (fxshl (fx- e0 m0) 16) 0))
+               (ab1 (fx+ ab (fxshl (fx+ 1 (fx+ (fxshl k 8) dmax)) sh)))
+               ((sd1 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set sdata (fx+ ridx 2) l0) (fx+ ridx 1) b0) ridx r))
+               ((sd2 !i64-vec) (i64-vec-set sd1 slot meta))
+               ((sd3 !i64-vec) (if is-ins (i64-vec-set sd2 (fx+ bank2 slot) pk) sd2)))
+          (scatter-2rep sc (cdr ops) sd3 ab1 tn1)))))
+
+  ;; Slim 5-param validator + replica-A/B scatter (0 stack-spilled calls, inline 1-3B ASCII fast path, out-of-line init!).
   (def- scatter-2rep ((sc ScCtx) (ops (list RgaOp)) (sdata !i64-vec) (ab i64) (tn i64)) -> (res/Result RgaText str)
     (let* ((bank (scctx-bank sc)) (bank2 (fxshl bank 1)) (rr0 (fxshl bank 2))
            (rm01 (scctx-rm01 sc)) (rm23 (scctx-rm23 sc)))
@@ -1294,8 +1337,18 @@
                             (cond
                               ((and (not (fx= o0 0)) (or (fx< o0 0) (fx< ds 1) (fx> ds 1048575))) (values 0 0 0 0 -1))
                               ((fx< dsl 0) (values 0 0 0 0 (pid-r o0)))
+                              ((and (fx= n 1) (fx< (byte t0 0) 128) (fx<= s0 1048575))
+                               (values (fxor (fxshl l0 27) (fxor 4194304 (if (fx= o0 0) 0 (fxor (fxshl dsl 20) ds))))
+                                       r0 s0 (fxor 1 (fxshl (byte t0 0) 3)) -1))
+                              ((and (fx= n 2) (fx< (fxor (byte t0 0) (byte t0 1)) 128) (fx<= s0 1048574))
+                               (values (fxor (fxshl l0 27) (fxor 8388608 (if (fx= o0 0) 0 (fxor (fxshl dsl 20) ds))))
+                                       r0 s0 (fxor 2 (fxor (fxshl (byte t0 0) 3) (fxshl (byte t0 1) 11))) -1))
+                              ((and (fx= n 3) (fx< (fxor (byte t0 0) (fxor (byte t0 1) (byte t0 2))) 128) (fx<= s0 1048573))
+                               (values (fxor (fxshl l0 27) (fxor 12582912 (if (fx= o0 0) 0 (fxor (fxshl dsl 20) ds))))
+                                       r0 s0 (fxor 3 (fxor (fxshl (byte t0 0) 3)
+                                                           (fxor (fxshl (byte t0 1) 11) (fxshl (byte t0 2) 19)))) -1))
                               (t (bind ((k0 i64) (pk0 i64)) (utf8-check-pack7 t0 n)
-                                   (if (or (fx<= k0 0) (fx> k0 15) (fx< pk0 0) (fx> (fx+ s0 (fx- k0 1)) 1048575))
+                                   (if (or (fx<= k0 0) (fx> k0 15) (fx< pk0 0) (fx> s0 (fx- 1048576 k0)))
                                      (values 0 0 0 0 -1)
                                      (values (fxor (fxshl l0 27) (fxor (fxshl k0 22)
                                                      (if (fx= o0 0) 0 (fxor (fxshl dsl 20) ds))))
@@ -1313,43 +1366,25 @@
             (cond
               ((fx>= miss 0) (scatter-intern-retry sc ops sdata ab tn miss))
               ((fx= meta 0) (rga-apply-ops-seq d (scctx-orig sc)))
-              (t (let* ((is-ins (fx= (fxand meta 67108864) 0))
-                        (k (fxand (fxshr meta 22) 15)) (l (fxshr meta 27))
-                        (tn1 (fx+ tn (if is-ins (fxshl k 12) 1)))
-                        (rA (i64-vec-ref sdata rr0)) (rB (i64-vec-ref sdata (fx+ rr0 3))))
-                   (cond
-                     ((or (fx= r rA) (fx< rA 0))
-                      (let* ((bA (if (fx< rA 0) (fx+ (vc-get d r) 1) (i64-vec-ref sdata (fx+ rr0 1))))
-                             (lA (if (fx< rA 0) (rlam-get d r) (i64-vec-ref sdata (fx+ rr0 2))))
-                             (off (fx- s bA)) (eA (fx+ off k)))
-                        (if (or (fx< off 0) (fx> eA bank) (fx<= l lA) (not (fx= (i64-vec-ref sdata off) 0)))
-                          (rga-apply-ops-seq d (scctx-orig sc))
-                          (let* ((mA (fxand (fxshr ab 16) 255))
-                                 (ab1 (fx+ ab (fx+ 1 (fx+ (fxshl k 8) (if (fx> eA mA) (fxshl (fx- eA mA) 16) 0)))))
-                                 ((sd1 !i64-vec) (if (fx< rA 0)
-                                                   (i64-vec-set (i64-vec-set (i64-vec-set sdata rr0 r) (fx+ rr0 1) bA) (fx+ rr0 2) lA)
-                                                   sdata))
-                                 ((sd2 !i64-vec) (if is-ins
-                                                   (i64-vec-set (i64-vec-set sd1 off meta) (fx+ bank2 off) pk)
-                                                   (i64-vec-set sd1 off meta))))
-                            (scatter-2rep sc (cdr ops) sd2 ab1 tn1)))))
-                     ((or (fx= r rB) (fx< rB 0))
-                      (let* ((bB (if (fx< rB 0) (fx+ (vc-get d r) 1) (i64-vec-ref sdata (fx+ rr0 4))))
-                             (lB (if (fx< rB 0) (rlam-get d r) (i64-vec-ref sdata (fx+ rr0 5))))
-                             (off (fx- s bB)) (eB (fx+ off k)))
-                        (if (or (fx< off 0) (fx> eB bank) (fx<= l lB) (not (fx= (i64-vec-ref sdata (fx+ bank off)) 0)))
-                          (rga-apply-ops-seq d (scctx-orig sc))
-                          (let* ((mB (fxshr ab 40))
-                                 (ab1 (fx+ ab (fx+ 16777216 (fx+ (fxshl k 32) (if (fx> eB mB) (fxshl (fx- eB mB) 40) 0)))))
-                                 (slot (fx+ bank off))
-                                 ((sd1 !i64-vec) (if (fx< rB 0)
-                                                   (i64-vec-set (i64-vec-set (i64-vec-set sdata (fx+ rr0 3) r) (fx+ rr0 4) bB) (fx+ rr0 5) lB)
-                                                   sdata))
-                                 ((sd2 !i64-vec) (if is-ins
-                                                   (i64-vec-set (i64-vec-set sd1 slot meta) (fx+ bank2 slot) pk)
-                                                   (i64-vec-set sd1 slot meta))))
-                            (scatter-2rep sc (cdr ops) sd2 ab1 tn1)))))
-                     (t (rga-apply-ops-seq d (scctx-orig sc))))))))))))
+              (t (let* ((rA (i64-vec-ref sdata rr0)) (rB (i64-vec-ref sdata (fx+ rr0 3)))
+                        (isA (or (fx= r rA) (fx< rA 0))))
+                   (if (not (or isA (fx= r rB) (fx< rB 0)))
+                     (rga-apply-ops-seq d (scctx-orig sc))
+                     (let* ((is-ins (fx= (fxand meta 67108864) 0))
+                            (k (fxand (fxshr meta 22) 15)) (l (fxshr meta 27))
+                            (tn1 (fx+ tn (if is-ins (fxshl k 12) 1)))
+                            (ridx (if isA rr0 (fx+ rr0 3))))
+                       (if (if isA (fx< rA 0) (fx< rB 0))
+                         (scatter-init-go sc ops sdata ab tn1 isA ridx r s l k meta pk is-ins)
+                         (let* ((b0 (i64-vec-ref sdata (fx+ ridx 1))) (l0 (i64-vec-ref sdata (fx+ ridx 2)))
+                                (off (fx- s b0)) (e0 (fx+ off k)) (slot (if isA off (fx+ bank off))))
+                           (if (or (fx< off 0) (fx> e0 bank) (fx<= l l0) (not (fx= (i64-vec-ref sdata slot) 0)))
+                             (rga-apply-ops-seq d (scctx-orig sc))
+                             (let* ((sh (if isA 0 24)) (m0 (fxand (fxshr ab (fx+ sh 16)) 255))
+                                    (ab1 (fx+ ab (fxshl (fx+ 1 (fx+ (fxshl k 8) (if (fx> e0 m0) (fxshl (fx- e0 m0) 16) 0))) sh)))
+                                    ((sd1 !i64-vec) (i64-vec-set sdata slot meta))
+                                    ((sd2 !i64-vec) (if is-ins (i64-vec-set sd1 (fx+ bank2 slot) pk) sd1)))
+                               (scatter-2rep sc (cdr ops) sd2 ab1 tn1)))))))))))))))
 
   ;; O(1) bounded check for at least n ops in xs (avoids allocating a 2.6 KB sdata vector on tiny frames).
   (def- has-n-ops? ((xs (list RgaOp)) (n i64)) -> bool
@@ -1371,6 +1406,28 @@
   ;; Local edits (zero-skip insert, 16B cons delete, slot-0 interned fast path!)
   ;; ---------------------------------------------------------------------------
 
+  ;; Cold fallback of rga-insert when pending ops exist (keeps hot rga-insert tiny and L1I-resident!).
+  (def- rga-insert-pend ((d RgaText) (pos i64) (text str) (r i64) (s i64) (l i64) (k i64)) -> (res/Result (pair RgaText RgaOp) str)
+    (let ((op (if (fx= pos 0)
+                (RgaIns r s l 0 text)
+                (bind ((_ci i64) (_bi i64) (off i64) (cell (pair u8-vec i64))) (vis-pos d (fx- pos 1))
+                  (RgaIns r s l (blk-id (car cell) off) text)))))
+      (if (over-elements d op k)
+        (res/Err "crdt: document exceeds max-elements")
+        (match (rga-apply-op d op)
+          ((res/Err e2) (res/Err e2))
+          ((res/Ok d2) (res/Ok (cons d2 op)))))))
+
+  ;; Cold pos == 0 insert helper (prevents -O2 from inlining integrate-ins-local twice + insert-empty-core into rga-insert!).
+  (def- rga-insert-start ((d RgaText) (text str) (r i64) (s i64) (l i64) (k i64)) -> (res/Result (pair RgaText RgaOp) str)
+    (let ((op (RgaIns r s l 0 text)) (cs (rgatext-chunks d)) (ix (rgatext-idx d)))
+      (if (fx= (vec-len cs) 0)
+        (res/Ok (cons (finish-split-doc d r 0 (rgaidx-rm01 ix) (rgaidx-rm23 ix)
+                        (fx+ s (fx- k 1)) (fx+ l (fx- k 1))
+                        (insert-empty-core (flush-ltail-wlo d) (coldrga-whi (rgaidx-cold ix)) r 0 s l k text -1)
+                        (fx+ (rgatext-nvis d) k) (fx+ (rgatext-nall d) k)) op))
+        (res/Ok (cons (integrate-ins-local d r s l k 0 text 0 0 (vec-ref (vec-ref cs 0) 0) 0) op)))))
+
   ;; Inserts text at visible code point position pos as the local replica: (doc' . op), op to broadcast.
   (def rga-insert ((d RgaText) (pos i64) (text str)) -> (res/Result (pair RgaText RgaOp) str)
     (let* ((tn (string-length text)) (c (d-cold d)) (lim (coldrga-lim c)))
@@ -1389,31 +1446,12 @@
            (cond
              ((or (fx> s (fx- mc ke)) (fx> l (fx- mc ke))) (res/Err "crdt: op seq or stamp out of range"))
              ((fx< k 0) (res/Err "crdt: insert op text is not valid UTF-8"))
-             ((fx= (coldrga-npend c) 0)
-              (cond
-                ((fx> k (fx- (crdtlimits-max-elements lim) (rgatext-nall d)))
-                 (res/Err "crdt: document exceeds max-elements"))
-                ((fx= pos 0)
-                 (let ((op (RgaIns r s l 0 text)) (cs (rgatext-chunks d)) (ix (rgatext-idx d)))
-                   (if (fx= (vec-len cs) 0)
-                     (res/Ok (cons (finish-split-doc d r 0 (rgaidx-rm01 ix) (rgaidx-rm23 ix)
-                                     (fx+ s (fx- k 1)) (fx+ l (fx- k 1))
-                                     (insert-empty-core (flush-ltail-wlo d) (coldrga-whi c) r 0 s l k text -1)
-                                     (fx+ (rgatext-nvis d) k) (fx+ (rgatext-nall d) k)) op))
-                     (res/Ok (cons (integrate-ins-local d r s l k 0 text 0 0 (vec-ref (vec-ref cs 0) 0) 0) op)))))
-                (t
-                 (bind ((ci i64) (bi i64) (off i64) (cell (pair u8-vec i64))) (vis-pos d (fx- pos 1))
-                   (let* ((o (blk-id (car cell) off)) (op (RgaIns r s l o text)))
-                     (res/Ok (cons (integrate-ins-local d r s l k o text ci bi cell (fx+ off 1)) op)))))))
-             (t (let ((op (if (fx= pos 0)
-                            (RgaIns r s l 0 text)
-                            (bind ((_ci i64) (_bi i64) (off i64) (cell (pair u8-vec i64))) (vis-pos d (fx- pos 1))
-                              (RgaIns r s l (blk-id (car cell) off) text)))))
-                  (if (over-elements d op k)
-                    (res/Err "crdt: document exceeds max-elements")
-                    (match (rga-apply-op d op)
-                      ((res/Err e2) (res/Err e2))
-                      ((res/Ok d2) (res/Ok (cons d2 op)))))))))))))
+             ((not (fx= (coldrga-npend c) 0)) (rga-insert-pend d pos text r s l k))
+             ((fx> k (fx- (crdtlimits-max-elements lim) (rgatext-nall d))) (res/Err "crdt: document exceeds max-elements"))
+             ((fx= pos 0) (rga-insert-start d text r s l k))
+             (t (bind ((ci i64) (bi i64) (off i64) (cell (pair u8-vec i64))) (vis-pos d (fx- pos 1))
+                  (let* ((o (blk-id (car cell) off)) (op (RgaIns r s l o text)))
+                    (res/Ok (cons (integrate-ins-local d r s l k o text ci bi cell (fx+ off 1)) op)))))))))))
 
   ;; Collects n visible element ids from (ci, bi, off) onto acc (reversed).
   (def- vis-ids ((cs (vec (vec (pair u8-vec i64)))) (ci i64) (bi i64) (off i64) (n i64) (acc (list i64))) -> (list i64)

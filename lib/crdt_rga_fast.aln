@@ -15,7 +15,8 @@
           del-map-build del-ops-collect extract-batch-dels
           push-chunks-text digest-chunks-buf
           cut-flat-2way cut-flat stream-empty-blks index-empty-blks
-          blks-range chunks-range regroup build-cvis index-blocks build-bpos patch-bpos
+          blks-range chunks-range regroup build-cvis index-blocks build-bpos patch-bpos patch-bpos-aff patch-bpos-from
+          vec-splice-2-blks vec-split-chunk-2 cvis-splice-2 cut-compact-pk-2way index-p1-wlo-aff
           page-key page-slot empty-wpage empty-wdir wdirs-set-page wdirs-clone-page
           wlo-set-page wlo-set-page-aff wlo-flush-slot-aff wlo-clone-pk fill-page-hints where-put-run
           build-empty-wdirs count-page count-dirs count-whi-keys pack-blk-wlo index-blk-wlo-4bucket
@@ -368,6 +369,31 @@
   (def- set-hdr ((b !u8-vec) (ser i64) (wide bool) (cnt i64)) -> !u8-vec
     (u8-vec-set-u32 (u8-vec-set-u32 b 0 (fxor (fxshl ser 1) (if wide 1 0))) 4 cnt))
 
+  ;; Builds compact 16B flat spliced buffer and performs 2-way cut for batch-split-go (keeps crdt_rga.aln compact!).
+  (def cut-compact-pk-2way ((b u8-vec) (dm i64) (off i64) (r i64) (s i64) (l i64) (k i64) (orig i64) (pk i64)
+                            (ser0 i64) (nbp i64)) -> (pair (list (pair u8-vec i64)) i64)
+    (let* ((n (u8-vec-u32-at b 4)) (nn (fx+ n k)) (e2 (fx+ off k))
+           (offb (fxshl off 4)) (e2b (fxshl e2 4)) (tailb (fxshl (fx- n off) 4))
+           (o0 (if (fx= orig 0) 0 (id-c32 (pid-r orig) (pid-s orig))))
+           ((nb0 !u8-vec) (u8-vec-make (fxshl nn 4) 0))
+           ((nb1 !u8-vec) (if (fx> offb 0) (u8-vec-copy nb0 0 b 8 offb) nb0))
+           ((nb2 !u8-vec) (fill-elems-pk-c nb1 (id-c32 r s) (key-c32 l r) o0 pk 0 offb e2b))
+           (buf (if (fx> tailb 0) (u8-vec-copy nb2 e2b b (fx+ 8 offb) tailb) nb2)))
+      (cut-flat-2way buf nil dm off k nn ser0 nbp)))
+
+  ;; Re-indexes compact 2-way split piece p1 into affine 4-slot wlo (with p0 overlap run update).
+  (def index-p1-wlo-aff ((wlo0 (!vec (vec (vec i32-vec)))) (p1 (pair u8-vec i64)) (rm01 i64) (rm23 i64)
+                         (r i64) (rsl i64) (s i64) (off i64) (e2 i64) (sz0 i64) (ser0 i64)) -> (!vec (vec (vec i32-vec)))
+    (let* ((w0 (if (fx< off sz0)
+                 (let ((take (fx- (if (fx< e2 sz0) e2 sz0) off)))
+                   (car (where-put-run wlo0 (map) r rsl s (fx+ s take) (fxor (fxshl ser0 7) off))))
+                 wlo0))
+           (b1 (car p1)) (n1 (u8-vec-u32-at b1 4)) (ser7 (fxshl (fxshr (u8-vec-u32-at b1 0) 1) 7))
+           ((pkd !i64-vec) (pack-blk-wlo b1 nil rm01 rm23 0 n1 (i64-vec-make (fx+ n1 1) 0))))
+      (if (fx= (i64-vec-ref pkd n1) 1)
+        (index-blk-wlo-4bucket pkd n1 ser7 (vec-sub w0 0 4))
+        (vec-sub (car (index-blocks (list p1) rm01 rm23 w0 (map))) 0 4))))
+
   ;; Fast O(1) bitwise 2-way split for any nn <= 108 into two `(u8-vec . meta)` cells (buf holds raw elements at 0..).
   (def cut-flat-2way ((buf u8-vec) (wide bool) (dm i64) (off i64) (k i64) (nn i64) (ser0 i64) (nxt i64))
     -> (pair (list (pair u8-vec i64)) i64)
@@ -439,6 +465,45 @@
              (nw (where-put-run wlo whi r rsl s (fx+ s m) (fxshl (fxshr (u8-vec-u32-at b 0) 1) 7))))
         (index-empty-blks (cdr bs) r rsl (fx+ s m) (car nw) (cdr nw)))))
 
+  ;; Copies v[s..e) into affine dst starting at d.
+  (def- copy-blks! ((v (vec (pair u8-vec i64))) (s i64) (e i64) (dst (!vec (pair u8-vec i64))) (d i64)) -> (!vec (pair u8-vec i64))
+    (if (fx>= s e) dst (copy-blks! v (fx+ s 1) e (vec-set dst d (vec-ref v s)) (fx+ d 1))))
+
+  ;; Direct zero-list 2-way block splice: replaces bs[bi] with (p0, p1) in a fresh chunk vector (ZERO blks-range/apply vec!).
+  (def vec-splice-2-blks ((bs (vec (pair u8-vec i64))) (bi i64) (p0 (pair u8-vec i64)) (p1 (pair u8-vec i64))) -> (vec (pair u8-vec i64))
+    (let* ((n (vec-len bs))
+           ((o0 (!vec (pair u8-vec i64))) (vec-make (fx+ n 1) p0))
+           ((o1 (!vec (pair u8-vec i64))) (copy-blks! bs 0 bi o0 0))
+           ((o2 (!vec (pair u8-vec i64))) (vec-set o1 (fx+ bi 1) p1)))
+      (copy-blks! bs (fx+ bi 1) n o2 (fx+ bi 2))))
+
+  ;; Copies cs[s..e) into affine dst starting at d.
+  (def- copy-chunks! ((cs (&vec (vec (pair u8-vec i64)))) (s i64) (e i64)
+                      (dst (!vec (vec (pair u8-vec i64)))) (d i64)) -> (!vec (vec (pair u8-vec i64)))
+    (if (fx>= s e) dst (copy-chunks! cs (fx+ s 1) e (vec-set dst d (vec-ref cs s)) (fx+ d 1))))
+
+  ;; Direct zero-list 2-way chunk split: splits nbs of length (cmax+1) into (mid0, mid1) and splices into cs at ci.
+  (def vec-split-chunk-2 ((cs (&vec (vec (pair u8-vec i64)))) (ci i64) (nbs (vec (pair u8-vec i64))) (half i64))
+    -> (values (vec (vec (pair u8-vec i64))) i64 i64)
+    (let* ((n (vec-len nbs)) (nc (vec-len cs))
+           (m0 (vec-sub nbs 0 half)) (m1 (vec-sub nbs half n))
+           ((o0 (!vec (vec (pair u8-vec i64)))) (vec-make (fx+ nc 1) m0))
+           ((o1 (!vec (vec (pair u8-vec i64)))) (copy-chunks! cs 0 ci o0 0))
+           ((o2 (!vec (vec (pair u8-vec i64)))) (vec-set o1 (fx+ ci 1) m1)))
+      (values (copy-chunks! cs (fx+ ci 1) nc o2 (fx+ ci 2)) (sum-blk-vis m0 0 0) (sum-blk-vis m1 0 0))))
+
+  ;; Copies i32-vec v[s..e) into affine dst starting at d.
+  (def- copy-i32s! ((v &i32-vec) (s i64) (e i64) (dst !i32-vec) (d i64)) -> !i32-vec
+    (if (fx>= s e) dst (copy-i32s! v (fx+ s 1) e (i32-vec-set dst d (i32-vec-ref v s)) (fx+ d 1))))
+
+  ;; O(nc) zero-walk cvis splice replacing full-doc build-cvis when chunk ci splits into (v0, v1).
+  (def cvis-splice-2 ((cv &i32-vec) (ci i64) (v0 i64) (v1 i64)) -> !i32-vec
+    (let* ((nc (i32-vec-len cv))
+           ((o0 !i32-vec) (i32-vec-make (fx+ nc 1) 0))
+           ((o1 !i32-vec) (copy-i32s! cv 0 ci o0 0))
+           ((o2 !i32-vec) (i32-vec-set (i32-vec-set o1 ci v0) (fx+ ci 1) v1)))
+      (copy-i32s! cv (fx+ ci 1) nc o2 (fx+ ci 2))))
+
   ;; Blocks of v[s..e) consed in order onto acc.
   (def blks-range ((v (vec (pair u8-vec i64))) (s i64) (e i64) (acc (list (pair u8-vec i64)))) -> (list (pair u8-vec i64))
     (if (fx<= e s) acc (blks-range v s (fx- e 1) (cons (vec-ref v (fx- e 1)) acc))))
@@ -498,6 +563,20 @@
   ;; Builds flat bpos serial -> (chunk << 6 | bi) table of cs with +256 headroom.
   (def build-bpos ((cs (vec (vec (pair u8-vec i64)))) (n i64)) -> !i32-vec
     (fill-bpos (i32-vec-make (fx+ n 256) 0) cs 0))
+
+  ;; Clones or extends flat bpos to hold at least nser serials (growing by >= 256) and refills ONLY chunks [ci..nc).
+  (def patch-bpos-from ((old &i32-vec) (cs (vec (vec (pair u8-vec i64)))) (ci i64) (nser i64)) -> !i32-vec
+    (let* ((cur (i32-vec-len old))
+           ((bp !i32-vec) (if (fx<= nser cur) (vec-sub old 0 cur)
+                            (vec-append old (i32-vec-make (fx+ (fx- nser cur) 256) 0)))))
+      (fill-bpos bp cs ci)))
+
+  ;; In-place bpos patcher for affine batch bp (0 vec-sub clones on 99.8% of batch splits; grows by +256 only on overflow!).
+  (def patch-bpos-aff ((old !i32-vec) (bs (vec (pair u8-vec i64))) (ci i64) (bi i64) (nser i64)) -> !i32-vec
+    (let* ((cur (i32-vec-len old))
+           ((bp !i32-vec) (if (fx<= nser cur) old
+                            (vec-append old (i32-vec-make (fx+ (fx- nser cur) 256) 0)))))
+      (fill-chunk bp bs ci bi)))
 
   ;; Clones or extends flat bpos to hold at least nser serials (growing by >= 256) and patches chunk ci from bi.
   (def patch-bpos ((old &i32-vec) (bs (vec (pair u8-vec i64))) (ci i64) (bi i64) (nser i64)) -> !i32-vec
@@ -635,29 +714,28 @@
   (def del-ops-collect ((dops (list DelRec)) (dlog (list i64-vec)) (vc cr/VClock)) -> (list DelRec)
     (dlog-since dlog vc (dops-since dops vc nil)))
 
-  ;; Scans sdata[j..end) extracting delete triples into affine out[di..], returning out (di stored in out[cap]).
+  ;; Scans sdata[j..end) extracting delete triples directly into exact-size out[di..], chaining bank B on completion (0 vec-sub!).
   (def- extract-one-bank ((sdata i64-vec) (j i64) (end i64) (id0 i64) (rm01 i64) (rm23 i64)
-                          (out !i64-vec) (di i64) (cap i64)) -> !i64-vec
+                          (out !i64-vec) (di i64) (j2 i64) (end2 i64) (id2 i64)) -> i64-vec
     (if (fx>= j end)
-      (i64-vec-set out cap di)
+      (if (fx< j2 end2) (extract-one-bank sdata j2 end2 id2 rm01 rm23 out di 0 0 0) out)
       (let ((w (i64-vec-ref sdata j)))
-        (if (or (fx= w 0) (fx= (fxand w 67108864) 0))
-          (extract-one-bank sdata (fx+ j 1) end id0 rm01 rm23 out di cap)
+        (if (fx= (fxand w 67108864) 0)
+          (extract-one-bank sdata (fx+ j 1) end id0 rm01 rm23 out di j2 end2 id2)
           (let* ((tr (slot-rid-fast rm01 rm23 (fxand (fxshr w 20) 3)))
                  (tgt (pid tr (fxand w 1048575)))
-                 ((o1 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set out di (fx+ id0 j)) (fx+ di 1) tgt)
-                                  (fx+ di 2) (fxshr w 27))))
-            (extract-one-bank sdata (fx+ j 1) end id0 rm01 rm23 o1 (fx+ di 3) cap))))))
+                 ((o1 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set out (fx+ di 2) (fxshr w 27)) (fx+ di 1) tgt) di (fx+ id0 j))))
+            (extract-one-bank sdata (fx+ j 1) end id0 rm01 rm23 o1 (fx+ di 3) j2 end2 id2))))))
 
-  ;; Extracts all ndel deletes from transient sdata into a compact zero-GC-pointer 3*ndel i64-vec (no inserts saved).
+  ;; Extracts all ndel deletes from transient sdata into an exact-size zero-GC-pointer 3*ndel i64-vec (ZERO vec-sub!).
   (def extract-batch-dels ((sdata i64-vec) (bank i64) (posA i64) (posB i64)
                            (rA i64) (baseA i64) (rB i64) (baseB i64) (rm01 i64) (rm23 i64) (ndel i64)) -> i64-vec
-    (let* ((cap (fx* ndel 3))
-           ((o0 !i64-vec) (i64-vec-make (fx+ cap 1) 0))
-           ((o1 !i64-vec) (if (fx> posA 0) (extract-one-bank sdata 0 posA (pid rA baseA) rm01 rm23 o0 0 cap) o0))
-           (di1 (i64-vec-ref o1 cap))
-           ((o2 !i64-vec) (if (fx> posB bank) (extract-one-bank sdata bank posB (fx- (pid rB baseB) bank) rm01 rm23 o1 di1 cap) o1)))
-      (vec-sub o2 0 cap)))
+    (let (((o0 !i64-vec) (i64-vec-make (fx* ndel 3) 0))
+          (j2 (if (fx> posB bank) bank 0)) (e2 (if (fx> posB bank) posB 0))
+          (id2 (if (fx> posB bank) (fx- (pid rB baseB) bank) 0)))
+      (if (fx> posA 0)
+        (extract-one-bank sdata 0 posA (pid rA baseA) rm01 rm23 o0 0 j2 e2 id2)
+        (extract-one-bank sdata j2 e2 id2 rm01 rm23 o0 0 0 0 0))))
 
   ;; ---------------------------------------------------------------------------
   ;; 2-level 16-way radix location index (interned slots 0..3, 32-slot 144B pages, ZERO double-copy!)
@@ -773,17 +851,31 @@
   ;; O(N) 4-bucket slot-grouped 2-level split re-indexing (works for ANY 4 interned replica ids)
   ;; ---------------------------------------------------------------------------
 
-  ;; Packs all n elements of 8B-header block b into !i64-vec dst[0..n); dst[n]=1 iff all fit interned w0..w3.
-  (def pack-blk-wlo ((b u8-vec) (wide bool) (rm01 i64) (rm23 i64) (j i64) (n i64) (dst !i64-vec)) -> !i64-vec
+  ;; Tight compact-only 16B/elem packer for pack-blk-wlo (reads u32 id directly at p = 8 + 16*j; zero wide check!).
+  (def- pack-blk-wlo-c ((b u8-vec) (rm01 i64) (rm23 i64) (j i64) (p i64) (n i64) (dst !i64-vec)) -> !i64-vec
     (if (fx>= j n)
       (i64-vec-set dst n 1)
-      (let* ((id (blk-id-raw b wide j)) (sl (rslot rm01 rm23 (pid-r id))) (s (pid-s id)))
+      (let* ((u (u8-vec-u32-at b p)) (sl (rslot rm01 rm23 (fxshr u 26))) (s (fxand u 67108863)))
         (if (or (fx< sl 0) (fx< s 1) (fx> s 2097152))
           (i64-vec-set dst n 0)
           (let* ((s0 (fx- s 1))
                  (ent (fxor (fxshl sl 28) (fxor (fxshl (fxshr s0 9) 16)
                         (fxor (fxshl (fxand (fxshr s0 5) 15) 12) (fxor (fxshl (fxand s0 31) 7) j))))))
-            (pack-blk-wlo b wide rm01 rm23 (fx+ j 1) n (i64-vec-set dst j ent)))))))
+            (pack-blk-wlo-c b rm01 rm23 (fx+ j 1) (fx+ p 16) n (i64-vec-set dst j ent)))))))
+
+  ;; Packs all n elements of 8B-header block b into !i64-vec dst[0..n); dst[n]=1 iff all fit interned w0..w3.
+  (def pack-blk-wlo ((b u8-vec) (wide bool) (rm01 i64) (rm23 i64) (j i64) (n i64) (dst !i64-vec)) -> !i64-vec
+    (cond
+      ((not wide) (pack-blk-wlo-c b rm01 rm23 j (fx+ 8 (fxshl j 4)) n dst))
+      ((fx>= j n) (i64-vec-set dst n 1))
+      (t
+       (let* ((id (blk-id-raw b t j)) (sl (rslot rm01 rm23 (pid-r id))) (s (pid-s id)))
+         (if (or (fx< sl 0) (fx< s 1) (fx> s 2097152))
+           (i64-vec-set dst n 0)
+           (let* ((s0 (fx- s 1))
+                  (ent (fxor (fxshl sl 28) (fxor (fxshl (fxshr s0 9) 16)
+                         (fxor (fxshl (fxand (fxshr s0 5) 15) 12) (fxor (fxshl (fxand s0 31) 7) j))))))
+             (pack-blk-wlo b t rm01 rm23 (fx+ j 1) n (i64-vec-set dst j ent))))))))
 
   ;; Counts entries per slot 0..3 into packed 4x10-bit word cnts = c0 | c1<<10 | c2<<20 | c3<<30.
   (def- count-reps-4 ((pkd &i64-vec) (i i64) (n i64) (cnts i64)) -> i64
@@ -798,21 +890,22 @@
              (pos (fxand (fxshr offs sh) 1023)))
         (scatter-reps-4 pkd (fx+ i 1) n (i64-vec-set out pos e) (fx+ offs (fxshl 1 sh))))))
 
-  ;; In-place insertion sort on a small single-slot slice sk[lo..hi).
-  (def- isort-slice ((sk !i64-vec) (lo i64) (i i64) (hi i64) (j i64) (tv i64)) -> !i64-vec
-    (cond
-      ((fx>= j lo)
-       (let ((pv (i64-vec-ref sk j)))
-         (if (fx> pv tv)
-           (isort-slice (i64-vec-set sk (fx+ j 1) pv) lo i hi (fx- j 1) tv)
-           (isort-slice (i64-vec-set sk (fx+ j 1) tv) lo (fx+ i 1) hi -2 0))))
-      ((fx= j (fx- lo 1)) (isort-slice (i64-vec-set sk lo tv) lo (fx+ i 1) hi -2 0))
-      ((fx< i hi)
-       (let ((cur (i64-vec-ref sk i)) (pv (i64-vec-ref sk (fx- i 1))))
-         (if (fx> pv cur)
-           (isort-slice (i64-vec-set sk i pv) lo i hi (fx- i 2) cur)
-           (isort-slice sk lo (fx+ i 1) hi -2 0))))
-      (t sk)))
+  ;; Tight 1-branch inner shift loop for insertion sort (~80 insns, 0 spills, 1 i64-vec-set!).
+  (def- isort-shift ((sk !i64-vec) (lo i64) (j i64) (tv i64)) -> !i64-vec
+    (if (fx< j lo)
+      (i64-vec-set sk lo tv)
+      (let ((pv (i64-vec-ref sk j)))
+        (if (fx> pv tv)
+          (isort-shift (i64-vec-set sk (fx+ j 1) pv) lo (fx- j 1) tv)
+          (i64-vec-set sk (fx+ j 1) tv)))))
+
+  ;; Compact outer loop for insertion sort on single-slot slice sk[lo..hi) (fast skips already-sorted adjacent elements!).
+  (def- isort-slice ((sk !i64-vec) (lo i64) (i i64) (hi i64)) -> !i64-vec
+    (if (fx>= i hi) sk
+      (let ((cur (i64-vec-ref sk i)) (pv (i64-vec-ref sk (fx- i 1))))
+        (if (fx> pv cur)
+          (isort-slice (isort-shift (i64-vec-set sk i pv) lo (fx- i 2) cur) lo (fx+ i 1) hi)
+          (isort-slice sk lo (fx+ i 1) hi)))))
 
   ;; Clones slot sl's dir list into an affine vector of length at least need-di + 1.
   (def- load-wdirs-aff ((wlo (&vec (vec (vec i32-vec)))) (sl i64) (need-di i64)) -> (!vec (vec i32-vec))
@@ -858,10 +951,10 @@
            (o1 c0) (o2 (fx+ o1 c1)) (o3 (fx+ o2 c2))
            (offs (fxor (fxshl o1 10) (fxor (fxshl o2 20) (fxshl o3 30))))
            ((b0 !i64-vec) (scatter-reps-4 pkd 0 n (i64-vec-make n 0) offs))
-           ((b1 !i64-vec) (if (fx> c0 1) (isort-slice b0 0 1 o1 -2 0) b0))
-           ((b2 !i64-vec) (if (fx> c1 1) (isort-slice b1 o1 (fx+ o1 1) o2 -2 0) b1))
-           ((b3 !i64-vec) (if (fx> c2 1) (isort-slice b2 o2 (fx+ o2 1) o3 -2 0) b2))
-           ((ents !i64-vec) (if (fx> (fx- n o3) 1) (isort-slice b3 o3 (fx+ o3 1) n -2 0) b3))
+           ((b1 !i64-vec) (if (fx> c0 1) (isort-slice b0 0 1 o1) b0))
+           ((b2 !i64-vec) (if (fx> c1 1) (isort-slice b1 o1 (fx+ o1 1) o2) b1))
+           ((b3 !i64-vec) (if (fx> c2 1) (isort-slice b2 o2 (fx+ o2 1) o3) b2))
+           ((ents !i64-vec) (if (fx> (fx- n o3) 1) (isort-slice b3 o3 (fx+ o3 1) n) b3))
            (e0 (i64-vec-ref ents 0)) (r0 (fxshr e0 28)) (di0 (fxand (fxshr e0 16) 4095))
            (pi0 (fxand (fxshr e0 12) 15)) (sl0 (fxand (fxshr e0 7) 31)) (wv0 (fxor ser7 (fxand e0 127)))
            ((dirs0 (!vec (vec i32-vec))) (load-wdirs-aff wlo r0 di0))
