@@ -244,12 +244,29 @@
          (r/err-p (b/specfn-kv 100.0 1.0e-90)) (r/err-p (b/specfn-kve 5.5 1.0e-150))
          (r/err-p (b/specfn-jy -3.5 1.0e-140)) (r/ok-p (b/specfn-kv 2.0 1.0e-150)))))
 
+;; Pins 3-term Cody-Waite reduction in with-sc64 near k*pi/2 (2-term cancellation lost 9 digits / 657M ULP at 29*pi/2).
+(def- check-sc64-axis-accuracy () -> bool
+  (let* ((x29 45.553093477052)
+         (yv (res-f64 (b/specfn-yv 0.5 x29)))
+         (jv (res-f64 (b/specfn-jv -0.5 x29)))
+         (j318 (res-f64 (b/specfn-jv 0.5 999.0264638415544)))
+         (ej0 (e/specfn-ellipj-into x29 0.0 (f64-vec-make 4 0.0)))
+         (cn0 (f64-vec-ref ej0 1))
+         (ej5 (e/specfn-ellipj-into x29 0.5 (f64-vec-make 4 0.0)))
+         (sn5 (f64-vec-ref ej5 0)) (cn5 (f64-vec-ref ej5 1)) (dn5 (f64-vec-ref ej5 2)))
+    (and (close-err? (f64/ yv 7.317423441577109e-20) 1.0 1.0e-14)
+         (close-err? (f64/ jv -7.317423441577109e-20) 1.0 1.0e-14)
+         (close-err? (f64/ j318 2.4248853844161896e-15) 1.0 1.0e-14)
+         (close-err? (f64/ cn0 -6.189806365883577e-19) 1.0 1.0e-14)
+         (close-err? (f64+ (f64* sn5 sn5) (f64* cn5 cn5)) 1.0 1.0e-14)
+         (close-err? (f64+ (f64* dn5 dn5) (f64* 0.5 (f64* sn5 sn5))) 1.0 1.0e-14))))
+
 ;; Deliberately keeps the allocations tiny, checking the guarded caps separately from allocation.
 (def main () -> str
   (let* ((v (f64-vec-make 5 0.5)) (lim (match (b/specfn-limits 8) ((r/Ok p) p) ((r/Err msg) (error msg))))
          (tiny (match (b/specfn-limits 4) ((r/Ok p) p) ((r/Err msg) (error msg))))
          (count (trials 0 32761 v lim tiny)))
     (if (and (fx= count 57600) (check-unboxed 0 9137) (check-rj-extreme) (check-regime-boundaries) (check-overflow-recurrence)
-             (r/ok-p (b/specfn-limits 33554432)) (r/err-p (b/specfn-limits 0)))
+             (check-sc64-axis-accuracy) (r/ok-p (b/specfn-limits 33554432)) (r/err-p (b/specfn-limits 0)))
       "SPECFN_EDGE_OK trials=57600 ok=7200 err=50400 raises=0"
       (error "special-function policy endpoints"))))
