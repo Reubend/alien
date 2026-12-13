@@ -1,0 +1,112 @@
+;;; tests/browser/test_browser_fuzz_wasm.aln -- Deterministic 200,000-trial wasm_plugin v1 & v2 hostile fuzz gate
+;;; Split from test_browser_fuzz.aln (keeping exact 25,000,000 total Gate 5 trials = 24,800,000 + 200,000) so the
+;;; wasm_exec macro graph stays in its own clean compilation unit alongside html5's macro graph.
+
+(import result :as res)
+(import browser.limits :as lim)
+(import browser.net_cache :as nc)
+(import browser.wasm_plugin :as wp)
+
+(def- lcg-next ((st i64)) -> i64
+  (mod (+ (* st 1103515245) 12345) 2147483647))
+
+(def- mutate-str ((base str) (rng i64)) -> str
+  (let* ((n (len base))
+         (mode (mod rng 6)))
+    (cond
+      ((= n 0) "\x00asm\x01\x00")
+      ((= mode 0)
+       (let ((pos (mod (/ rng 7) n)) (mask (+ 1 (mod (/ rng 13) 255))))
+         (cat (sub base 0 pos) (bytes-byte (fxxor (byte base pos) mask)) (sub base (+ pos 1) n))))
+      ((= mode 1) (sub base 0 (mod (/ rng 11) n)))
+      ((= mode 2) (cat base (bytes-byte (mod (/ rng 17) 256))))
+      ((= mode 3)
+       (let ((pos (mod (/ rng 19) n)))
+         (cat (sub base 0 pos) (bytes-byte 0) (sub base (+ pos 1) n))))
+      ((= mode 4)
+       (let ((p1 (mod (/ rng 23) n)) (p2 (mod (/ rng 29) n)))
+         (if (< p1 p2) (cat (sub base 0 p1) (sub base p2 n)) (sub base 0 p1))))
+      (t
+       (let ((pos (mod (/ rng 31) n)))
+         (cat (sub base 0 pos) (bytes-byte 255) (sub base (+ pos 1) n)))))))
+
+(def- pack-bytes ((bs (list i64)) (sb !strbuf)) -> str
+  (if (null bs) (strbuf-to-str sb) (pack-bytes (cdr bs) (strbuf-push-byte! sb (car bs)))))
+
+;; 100,000 wasm_plugin v1 OOB offsets/caps & malformed Wasm byte fuzz trials.
+(def- fuzz-wasm-v1 ((i i64) (n i64) (rng i64) (seed-wasm str) (lims lim/BrowserLimits)) -> (pair i64 i64)
+  (if (fx>= i n)
+    (cons 0 rng)
+    (let* ((r1 (lcg-next rng))
+           (r2 (lcg-next r1))
+           (mode (fxmod r1 4))
+           (ioff (cond ((fx= mode 0) (fx- 0 (fx+ 1 (fxmod r2 1024))))
+                       ((fx= mode 1) (fx+ 65530 (fxmod r2 4096)))
+                       (t 0)))
+           (ooff (if (fx= mode 2) (fx+ 65530 (fxmod r2 4096)) 1024))
+           (ocap (if (fx= mode 3) (fx+ 300000 (fxmod r2 100000)) 16))
+           (wb (if (fx= (fxmod i 25) 0) (mutate-str seed-wasm r2) seed-wasm))
+           (ok (match (wp/wasm-plugin-run-bytes (nc/CAP-WASM) wb "xf" "0123456789" ioff ooff ocap lims)
+                 ((res/Err _) t)
+                 ((res/Ok sr) (fx<= (len (wp/wasmsliceresult-out-bytes sr)) ocap)))))
+      (if ok (fuzz-wasm-v1 (fx+ i 1) n r2 seed-wasm lims) (cons (fx+ i 1) r2)))))
+
+;; 100,000 wasm_plugin v2 hostile headers, oversized sections, imports, OOB slices, fuel exhaustion trials.
+(def- fuzz-wasm-v2 ((i i64) (n i64) (rng i64) (seed-wasm str) (wasm-imp str) (wasm-bigmem str)
+                    (wasm-spin str) (low-lims lim/BrowserLimits) (lims lim/BrowserLimits)) -> (pair i64 i64)
+  (if (fx>= i n)
+    (cons 0 rng)
+    (let* ((r1 (lcg-next rng))
+           (r2 (lcg-next r1))
+           (mode (fxmod r1 5))
+           (ok
+             (cond
+               ((fx= mode 0)
+                (let ((wb (cond ((fx= (fxmod r2 3) 0) "")
+                                ((fx= (fxmod r2 3) 1) "\x00as")
+                                (t (cat "BAD!" (sub seed-wasm 4 (len seed-wasm)))))))
+                  (match (wp/wasm-plugin-run-bytes (nc/CAP-WASM) wb "xf" "ab" 0 64 16 lims)
+                    ((res/Err _) t) ((res/Ok _) nil))))
+               ((fx= mode 1)
+                (let ((wb (if (fx= (fxmod r2 2) 0) wasm-bigmem
+                            (pack-bytes (list 0 97 115 109 1 0 0 0 4 6 1 112 0 128 128 6) (strbuf-new 24)))))
+                  (match (wp/wasm-plugin-run-bytes (nc/CAP-WASM) wb "xf" "ab" 0 64 16 lims)
+                    ((res/Err _) t) ((res/Ok _) nil))))
+               ((fx= mode 2)
+                (match (wp/wasm-plugin-run-bytes (nc/CAP-WASM) wasm-imp "evil" "ab" 0 64 16 lims)
+                  ((res/Err _) t) ((res/Ok _) nil)))
+               ((fx= mode 3)
+                (let ((ioff (if (fx= (fxmod r2 2) 0) -1 1048577))
+                      (ooff (if (fx= (fxmod (fxshr r2 1) 2) 0) -8 65535))
+                      (ocap (if (fx= (fxmod (fxshr r2 2) 2) 0) -1 300000)))
+                  (match (wp/wasm-plugin-run-bytes (nc/CAP-WASM) seed-wasm "xf" "0123456789" ioff ooff ocap lims)
+                    ((res/Err _) t) ((res/Ok _) nil))))
+               (t
+                (if (fx= (fxmod i 20) 0)
+                  (match (wp/wasm-plugin-run-bytes (nc/CAP-WASM) wasm-spin "xf" "ab" 0 64 16 low-lims)
+                    ((res/Err _) t) ((res/Ok _) nil))
+                  (match (wp/wasm-plugin-run-bytes 0 seed-wasm "xf" "ab" 0 64 16 lims)
+                    ((res/Err _) t) ((res/Ok _) nil)))))))
+      (if ok
+        (fuzz-wasm-v2 (fx+ i 1) n r2 seed-wasm wasm-imp wasm-bigmem wasm-spin low-lims lims)
+        (cons (fx+ 100000 (fx+ i 1)) r2)))))
+
+(def main () -> i64 (!io !try)
+  (let* ((seed 13374242)
+         (lims (lim/browser-default-limits))
+         (low-lims (lim/make-browserlimits
+                     4194304 16777216 50 5 64 50000 2048 8 32768 4194304
+                     3686400 8388608 4194304 33554432 524288 4194304 64
+                     4096 8388608 100000 8 500000 1000000 500
+                     16384 8388608 10000 32 256 200000 4 4 67108864))
+         (seed-wasm "\x00asm\x01\x00\x00\x00\x01\x09\x01\x60\x04\x7f\x7f\x7f\x7f\x01\x7f\x03\x02\x01\x00\x05\x03\x01\x00\x01\x07\x06\x01\x02xf\x00\x00\x0a\x05\x01\x03\x00\x41\x00\x0b")
+         (wasm-imp (pack-bytes (list 0 97 115 109 1 0 0 0 1 4 1 96 0 0 2 12 1 3 101 110 118 4 101 118 105 108 0 0) (strbuf-new 64)))
+         (wasm-bigmem (pack-bytes (list 0 97 115 109 1 0 0 0 1 9 1 96 4 127 127 127 127 1 127 3 2 1 0 5 3 1 0 100 7 6 1 2 120 102 0 0 10 5 1 3 0 65 0 11) (strbuf-new 64)))
+         (wasm-spin (pack-bytes (list 0 97 115 109 1 0 0 0 1 9 1 96 4 127 127 127 127 1 127 3 2 1 0 5 3 1 0 1 7 6 1 2 120 102 0 0 10 11 1 9 0 3 64 12 0 11 65 0 11) (strbuf-new 64)))
+         (p1 (fuzz-wasm-v1 0 100000 seed seed-wasm lims))
+         (p2 (if (= (car p1) 0) (fuzz-wasm-v2 0 100000 (cdr p1) seed-wasm wasm-imp wasm-bigmem wasm-spin low-lims lims) p1)))
+    (if (= (car p2) 0)
+      (progn
+        (print (cat "[PASS] test_browser_fuzz_wasm: 200000/200000 wasm_plugin hostile trials clean (seed=" (str seed) ")\n"))
+        0)
+      (error (cat "FAIL: test_browser_fuzz_wasm failed at trial " (str (car p2)))))))

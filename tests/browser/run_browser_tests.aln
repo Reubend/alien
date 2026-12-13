@@ -649,10 +649,13 @@
                     (run-bin-zero (cat tmp "/tr106") "--call main") " && "
                     "./build/alien --acr --lib-dir lib -O2 --file tests/browser/test_browser_net_live.aln --bin " tmp "/tnet && "
                     (run-bin-zero (cat tmp "/tnet") "--call main"))))
-         (r4 (run-cmd "5. Deterministic 25,000,000-trial (25.0M) hostile + differential fuzz gate"
+         (r4 (run-cmd "5. Deterministic 25,000,000-trial (25.0M = 24.8M core + 200k wasm_plugin) hostile + differential fuzz gate"
                (cat "./build/alien --lib-dir lib -O2 --file tests/browser/test_browser_fuzz.aln --bin " tmp "/tfuzz && "
                     (run-bin-zero (cat tmp "/tfuzz") "--gc-size 67108864 --call main") " && "
-                    "printf '%s\\n' \"$out\" | grep -qF '25000000/25000000 hostile + differential trials clean'")))
+                    "printf '%s\\n' \"$out\" | grep -qF '24800000/24800000 hostile + differential trials clean' && "
+                    "./build/alien --lib-dir lib -O2 --file tests/browser/test_browser_fuzz_wasm.aln --bin " tmp "/tfuzz_w && "
+                    (run-bin-zero (cat tmp "/tfuzz_w") "--gc-size 67108864 --call main") " && "
+                    "printf '%s\\n' \"$out\" | grep -qF '200000/200000 wasm_plugin hostile trials clean'")))
          (r5 (if (has-bin? "node")
                (run-cmd "6. Live wasm32-web AlienBrowser 6 stripped profiles (Full + V16 Diet Wave 6 3-tier split: Sub-512 KiB gz9 Lean Web < 1.40 MB + Lazy JS <= 1.70 MB + Lazy Media <= 4.20 MB + Slim <= 1.05 MB + Core <= 490 KB, 0 imports) in Node.js"
                  (cat (gate6-wasm-full-cmd tmp) " && " (gate6-wasm-split-cmd tmp) " && " (gate6-wasm-js-cmd tmp)

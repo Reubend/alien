@@ -1432,23 +1432,16 @@
   (def css-cascade-decls-for-elem ((sheet CssSheet) (tag str) (id-val str) (classes (list str))
                                    (inline-decls (list CssDecl)) (limits lim/BrowserLimits)) -> (list CssDecl)
     (if (null (csssheet-rules sheet))
-      (if (null inline-decls)
-        nil
+      (if (null inline-decls) nil
         (let ((isp (split-imp inline-decls))) (if (null (cdr isp)) (car isp) (append (car isp) (cdr isp)))))
-      (let* ((l (lim/browser-clamp-limits limits))
-             (cands (elem-candidates sheet tag id-val classes))
-             (sorted (match (collect-matched-rules cands tag id-val classes 0
-                                                   (lim/browserlimits-max-selector-work l) nil)
-                       ((res/Ok xs) xs)
-                       ((res/Err _) nil)))
-             (pr (flatten-rule-decls sorted nil nil))
-             (isp (split-imp inline-decls)))
+      (let* ((l (lim/browser-clamp-limits limits)) (cands (elem-candidates sheet tag id-val classes))
+             (sorted (match (collect-matched-rules cands tag id-val classes 0 (lim/browserlimits-max-selector-work l) nil)
+                       ((res/Ok xs) xs) ((res/Err _) nil)))
+             (pr (flatten-rule-decls sorted nil nil)) (isp (split-imp inline-decls)))
         (append (car pr) (append (car isp) (append (cdr pr) (cdr isp)))))))
-
   ;; Expose bucket candidate lookup and rule matcher for non-cold browser.css_parse facade.
   (def css-elem-candidates ((sheet CssSheet) (tag str) (id-val str) (classes (list str))) -> (list CssRule)
     (elem-candidates sheet tag id-val classes))
-
   (def css-collect-matched-rules ((rs (list CssRule)) (tag str) (id-val str) (classes (list str))
                                   (work i64) (max-work i64)) -> (res/Result (list CssRule) str)
     (collect-matched-rules rs tag id-val classes work max-work nil)))

@@ -81,20 +81,15 @@
 (import browser.web_engine :as we)
 (import browser.paint_fx :as pfx)
 (import browser.devtools :as dt)
-(import browser.wasm_plugin :as wp)
 (import browser.touch_bridge :as tb)
 (import browser.web_v14 :as w14)
 (import browser.web_v15 :as w15)
 (import browser.js_regex :as rx)
 (import browser.js_dom_v15 :as jd15)
 (import browser.web_v16 :as w16)
-(import browser.web_v16_sel :as wsel)
 (import browser.web_v16_fx :as w16fx)
 (import browser.web_v17 :as w17)
-(import browser.web_live_v17 :as wl17)
 (import browser.js_dom_v16 :as jd16)
-(import browser.web_canvas2d :as c2d)
-(import browser.web_audio_rt :as audrt)
 (import browser.storage_alienfs :as safs)
 
 ;; Fast deterministic 31-bit fixnum-safe LCG PRNG (zero BigInt promotion).
@@ -614,15 +609,15 @@
 (def- json-nest-bomb ((d i64) (acc str)) -> str
   (if (<= d 0) acc (json-nest-bomb (- d 1) (cat "[" acc "]"))))
 
-;; Phase 10: 500,000 V8 trials across forgiving HTML/entities, forgiving CSS, web-load-page/hover/DevTools,
-;; Wasm byte-slice OOB/malformed fuzzing, and bounded JSON.parse deep-nesting bombs.
-(def fuzz-v8-loop ((i i64) (n i64) (rng i64) (seed-pg we/WebPage) (seed-wasm str) (seed-html str)
+;; Phase 10: 400,000 V8 trials across forgiving HTML/entities, forgiving CSS, web-load-page/hover/DevTools,
+;; and bounded JSON.parse deep-nesting bombs (100k wasm_plugin v1 trials run in test_browser_fuzz_wasm.aln).
+(def fuzz-v8-loop ((i i64) (n i64) (rng i64) (seed-pg we/WebPage) (seed-html str)
                    (seed-css str) (lims lim/BrowserLimits)) -> (pair i64 i64)
   (if (fx>= i n)
     (cons 0 rng)
     (let* ((r1 (lcg-next rng))
            (r2 (lcg-next r1))
-           (arm (fxmod i 5))
+           (arm (fxmod i 4))
            (ok
              (cond
                ;; Arm 0 (100k): legacy-decode-entities + forgiving HTML parser crash-freedom!
@@ -650,19 +645,7 @@
                            (jsn (dt/devtools-summary-json rep)))
                       (and (>= (len jsn) 2) (= (byte jsn 0) 123)))
                     (>= (len (car hv)) 0))))
-               ;; Arm 3 (100k): wasm-plugin-run-bytes OOB offsets/caps & malformed wasm bytes fail closed!
-               ((fx= arm 3)
-                (let* ((mode (fxmod r1 4))
-                       (ioff (cond ((fx= mode 0) (fx- 0 (fx+ 1 (fxmod r2 1024))))
-                                   ((fx= mode 1) (fx+ 65530 (fxmod r2 4096)))
-                                   (t 0)))
-                       (ooff (if (fx= mode 2) (fx+ 65530 (fxmod r2 4096)) 1024))
-                       (ocap (if (fx= mode 3) (fx+ 300000 (fxmod r2 100000)) 16))
-                       (wb (if (fx= (fxmod i 25) 0) (mutate-str seed-wasm r2) seed-wasm)))
-                  (match (wp/wasm-plugin-run-bytes (nc/CAP-WASM) wb "xf" "0123456789" ioff ooff ocap lims)
-                    ((res/Err _) t)
-                    ((res/Ok sr) (fx<= (len (wp/wasmsliceresult-out-bytes sr)) ocap)))))
-               ;; Arm 4 (100k): bounded JSON.parse deep-nesting bombs (>16 MUST fail closed) & mutated JSON!
+               ;; Arm 3 (100k): bounded JSON.parse deep-nesting bombs (>16 MUST fail closed) & mutated JSON!
                (t
                 (if (fx= (fxmod r1 2) 0)
                   (let* ((d (fx+ 1 (fxmod r2 28)))
@@ -674,7 +657,7 @@
                     ((res/Err _) t)
                     ((res/Ok _) t)))))))
       (if ok
-        (fuzz-v8-loop (fx+ i 1) n r2 seed-pg seed-wasm seed-html seed-css lims)
+        (fuzz-v8-loop (fx+ i 1) n r2 seed-pg seed-html seed-css lims)
         (cons (+ i 1) r2)))))
 
 ;; Pack a list of byte values into a string for compact hostile Wasm fixtures.
@@ -794,44 +777,7 @@
          (and jok (car (json/parse j2)) (car (json/parse j3)))))
       (t t))))
 
-;; Arm 3 of Phase 11: wasm_plugin v2 hostile headers, oversized sections, imports, OOB slices, fuel exhaustion.
-(def- fuzz-v81-arm3 ((i i64) (r1 i64) (r2 i64) (seed-wasm str) (wasm-imp str) (wasm-bigmem str)
-                     (wasm-spin str) (low-lims lim/BrowserLimits) (lims lim/BrowserLimits)) -> bool
-  (let ((mode (fxmod r1 5)))
-    (cond
-      ;; Truncated headers & bad magic
-      ((fx= mode 0)
-       (let ((wb (cond ((fx= (fxmod r2 3) 0) "")
-                       ((fx= (fxmod r2 3) 1) "\x00as")
-                       (t (cat "BAD!" (sub seed-wasm 4 (len seed-wasm)))))))
-         (match (wp/wasm-plugin-run-bytes (nc/CAP-WASM) wb "xf" "ab" 0 64 16 lims)
-           ((res/Err _) t) ((res/Ok _) nil))))
-      ;; Oversized memory or table section (> 16 pages / huge table)
-      ((fx= mode 1)
-       (let ((wb (if (fx= (fxmod r2 2) 0) wasm-bigmem
-                   (pack-bytes (list 0 97 115 109 1 0 0 0 4 6 1 112 0 128 128 6) (strbuf-new 24)))))
-         (match (wp/wasm-plugin-run-bytes (nc/CAP-WASM) wb "xf" "ab" 0 64 16 lims)
-           ((res/Err _) t) ((res/Ok _) nil))))
-      ;; Imported function must be rejected under zero-import policy
-      ((fx= mode 2)
-       (match (wp/wasm-plugin-run-bytes (nc/CAP-WASM) wasm-imp "evil" "ab" 0 64 16 lims)
-         ((res/Err _) t) ((res/Ok _) nil)))
-      ;; Out-of-bounds input/output slices
-      ((fx= mode 3)
-       (let ((ioff (if (fx= (fxmod r2 2) 0) -1 1048577))
-             (ooff (if (fx= (fxmod (fxshr r2 1) 2) 0) -8 65535))
-             (ocap (if (fx= (fxmod (fxshr r2 2) 2) 0) -1 300000)))
-         (match (wp/wasm-plugin-run-bytes (nc/CAP-WASM) seed-wasm "xf" "0123456789" ioff ooff ocap lims)
-           ((res/Err _) t) ((res/Ok _) nil))))
-      ;; Fuel exhaustion (periodic to keep 500k fast)
-      (t
-       (if (fx= (fxmod i 20) 0)
-         (match (wp/wasm-plugin-run-bytes (nc/CAP-WASM) wasm-spin "xf" "ab" 0 64 16 low-lims)
-           ((res/Err _) t) ((res/Ok _) nil))
-         (match (wp/wasm-plugin-run-bytes 0 seed-wasm "xf" "ab" 0 64 16 lims)
-           ((res/Err _) t) ((res/Ok _) nil)))))))
-
-;; Arm 4 of Phase 11: touch_bridge v2 deep NK-GRID trees, mismatched VK-STR-ID props, OOB action IDs.
+;; Arm 3 of Phase 11: touch_bridge v2 deep NK-GRID trees, mismatched VK-STR-ID props, OOB action IDs.
 (def- fuzz-v81-arm4 ((r1 i64) (r2 i64) (seed-ts tb/TouchBridgeSession) (lims lim/BrowserLimits)) -> bool
   (let ((mode (fxmod r1 3)))
     (cond
@@ -856,26 +802,23 @@
                     (t (tb/TouchScroll (if (fx= (fxmod r1 2) 0) -9999999 2000000000))))))
          (match (tb/touch-bridge-dispatch seed-ts ev) ((res/Ok _) t) ((res/Err _) t)))))))
 
-;; Phase 11: 500,000 V8.1 deep-hardening trials across forgiving HTML5/grid/coords, paint_fx, devtools,
-;; wasm_plugin v2, and touch_bridge v2.
+;; Phase 11: 400,000 V8.1 deep-hardening trials across forgiving HTML5/grid/coords, paint_fx, devtools,
+;; and touch_bridge v2 (100k wasm_plugin v2 trials run in test_browser_fuzz_wasm.aln).
 (def fuzz-v81-loop ((i i64) (n i64) (rng i64) (seed-pg we/WebPage) (deep-html str) (huge-s str)
-                    (seed-wasm str) (wasm-imp str) (wasm-bigmem str) (wasm-spin str)
-                    (seed-ts tb/TouchBridgeSession) (low-lims lim/BrowserLimits)
-                    (lims lim/BrowserLimits)) -> (pair i64 i64)
+                    (seed-ts tb/TouchBridgeSession) (lims lim/BrowserLimits)) -> (pair i64 i64)
   (if (fx>= i n)
     (cons 0 rng)
     (let* ((r1 (lcg-next rng))
            (r2 (lcg-next r1))
-           (arm (fxmod i 5))
+           (arm (fxmod i 4))
            (ok
              (cond
                ((fx= arm 0) (fuzz-v81-arm0 i r1 r2 seed-pg deep-html lims))
                ((fx= arm 1) (fuzz-v81-arm1 r1 r2))
                ((fx= arm 2) (fuzz-v81-arm2 i r1 r2 huge-s lims))
-               ((fx= arm 3) (fuzz-v81-arm3 i r1 r2 seed-wasm wasm-imp wasm-bigmem wasm-spin low-lims lims))
                (t (fuzz-v81-arm4 r1 r2 seed-ts lims)))))
       (if ok
-        (fuzz-v81-loop (fx+ i 1) n r2 seed-pg deep-html huge-s seed-wasm wasm-imp wasm-bigmem wasm-spin seed-ts low-lims lims)
+        (fuzz-v81-loop (fx+ i 1) n r2 seed-pg deep-html huge-s seed-ts lims)
         (cons (fx+ 3000000 (fx+ i 1)) r2)))))
 
 ;; Helper: find foreground color of the first WebBox whose text equals target, or -1.
@@ -2291,8 +2234,8 @@
          (p7 (if (= (car p6) 0) (fuzz-v5-loop 0 500000 (cdr p6) seed-v2 orig orig-b seed-atree seed-lbox lims) p6))
          (p8 (if (= (car p7) 0) (fuzz-v6-loop 0 500000 (cdr p7) seed-doc seed-env seed-lbox seed-pbin seed-sblob seed-sh0 orig orig-b pol lims) p7))
          (p9 (if (= (car p8) 0) (fuzz-v7-loop 0 500000 (cdr p8) orig orig-b r0 lims) p8))
-         (p10 (if (= (car p9) 0) (fuzz-v8-loop 0 500000 (cdr p9) seed-pg seed-wasm seed-html seed-css lims) p9))
-         (p11 (if (= (car p10) 0) (fuzz-v81-loop 0 500000 (cdr p10) seed-pg deep-html huge-s seed-wasm wasm-imp wasm-bigmem wasm-spin seed-ts low-lims lims) p10))
+         (p10 (if (= (car p9) 0) (fuzz-v8-loop 0 400000 (cdr p9) seed-pg seed-html seed-css lims) p9))
+         (p11 (if (= (car p10) 0) (fuzz-v81-loop 0 400000 (cdr p10) seed-pg deep-html huge-s seed-ts lims) p10))
          (p12 (if (= (car p11) 0) (fuzz-v81-w2-loop 0 1000000 (cdr p11) seed-v2 rw0 lims) p11))
          (p13 (if (= (car p12) 0) (fuzz-v81-w3-loop 0 500000 (cdr p12) lims) p12))
          (p14 (if (= (car p13) 0) (fuzz-v9-loop 0 500000 (cdr p13) su-a pol lims) p13))
@@ -2310,8 +2253,8 @@
          (p24 (if (= (car p23) 0) (fuzz-v19-net-wa-loop 0 5000000 (cdr p23)) p23)))
     (if (= (car p24) 0)
       (progn
-        (print (cat "[PASS] test_browser_fuzz: 25000000/25000000 hostile + differential trials clean "
-                    "(250k hostile + 50k aml<->amlb + 100k amlv1 + 250k url + 250k net/pdf/sse + 100k jbc<->ast + 500k v5 + 500k v6 + 500k v7 + 500k v8 + 500k v8.1 + 1000k v8.1-w2 + 500k v8.1-w3 + 500k v9 + 500k v10 + 500k v11 + 500k v12 + 500k v13 + 500k v14 + 2000k v15 + 2000k v16 + 3000k v17 + 5000k v18 + 5000k v19-net-wa, seed="
+        (print (cat "[PASS] test_browser_fuzz: 24800000/24800000 hostile + differential trials clean "
+                    "(250k hostile + 50k aml<->amlb + 100k amlv1 + 250k url + 250k net/pdf/sse + 100k jbc<->ast + 500k v5 + 500k v6 + 500k v7 + 400k v8 + 400k v8.1 + 1000k v8.1-w2 + 500k v8.1-w3 + 500k v9 + 500k v10 + 500k v11 + 500k v12 + 500k v13 + 500k v14 + 2000k v15 + 2000k v16 + 3000k v17 + 5000k v18 + 5000k v19-net-wa; +200k wasm_plugin in test_browser_fuzz_wasm = 25000000 total, seed="
                     (str seed) ")\n"))
         0)
       (error (cat "FAIL: test_browser_fuzz failed at trial " (str (car p24)) " (seed=" (str seed) ")")))))
