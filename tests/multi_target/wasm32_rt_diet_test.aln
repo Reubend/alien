@@ -1150,7 +1150,101 @@
       (wd-exec-ok "host-neh" (list "./build/alien" "--target" "wasm32-web" "--wasm-no-eh" "-O2" "--file" s-host "--out-obj" (cat dir "/host_neh.wasm")))
       (wd-exec-ok "lib-imp" (list "./build/alien" "--target" "wasm32-web" "--lib" "--wasm-import-memory" "--wasm-compact" "--wasm-strip" "--wasm-min-pages" "16" "--wasm-max-pages" "64" "-O2" "--file" s-lib "--out-obj" (cat dir "/lib_imp.wasm")))
       (wd-run-engines engines runner dir want-u8 want-map want-host)
-      (wd-run-regress-suite dir runner engines))))
+      (wd-run-regress-suite dir runner engines)
+      (wd-run-lhoist-tlim8-checks dir engines))))
+
+;; AIR-L regression fixtures for Wasm32 `nogrow` `$tlim8` refresh and Mode-1 `lhoist` soundness.
+(def- wd-lhoist-tlim8-fixtures () -> (list (list str))
+  (list
+    (list "tlim8_grow" "ok" "48"
+      (cat "(air-module tlim8_grow (attrs privileged)\n"
+           "  (func nogc_grow ((sz i64)) -> (i64) (attrs noguard (effects read write alloc move hp trap div sync))\n"
+           "    (block entry ((sz i64)) (= (p i64) (l.sys (sym mmap) (i 0) sz (i 3) (i 34) (i -1) (i 0))) (ret p)))\n"
+           "  (func main () -> (i64) (attrs noguard (effects read write alloc move hp trap div sync))\n"
+           "    (block entry () (jump hdr (i 0) (i 0)))\n"
+           "    (block hdr ((iv i64) (acc i64)) (= (c b1) (l.lt iv (i 4))) (br c body after))\n"
+           "    (block body () (= (a2 i64) (l.add acc iv)) (= (i2 i64) (l.add iv (i 1))) (jump hdr i2 a2))\n"
+           "    (block after () (= (mp i64) (call (sym nogc_grow) (i 12582912))) (= (pp ptr) (l.i64.to.ptr mp))\n"
+           "      (l.store (type i64) pp (i 12582904) (i 42)) (= (v i64) (l.load (type i64) pp (i 12582904)))\n"
+           "      (= (o i64) (l.add v acc)) (= (ew i64) (l.shl o (i 3))) (ret ew))))\n"))
+    (list "hoist_call_trap" "err" "Division by zero"
+      (cat "(air-module hoist_call_trap (attrs privileged)\n"
+           "  (func nogc_trap ((i i64)) -> (i64) (attrs noguard (effects trap div noreturn))\n"
+           "    (block entry ((i i64)) (= (c b1) (l.eq i (i 0))) (br c boom ok))\n"
+           "    (block boom () (trap (sym div0))) (block ok () (ret i)))\n"
+           "  (func test_hoist ((base ptr) (n i64)) -> (i64) (attrs noguard (effects read trap div noreturn))\n"
+           "    (block entry ((base ptr) (n i64)) (jump hdr (i 0) (i 0)))\n"
+           "    (block hdr ((iv i64) (acc i64)) (= (c b1) (l.lt iv n)) (br c body done))\n"
+           "    (block body () (= (k i64) (call (sym nogc_trap) iv)) (= (v i64) (l.loadx (type i64) base iv (i 8) (i 0)))\n"
+           "      (= (a2 i64) (l.add acc v)) (= (a3 i64) (l.add a2 k)) (= (i2 i64) (l.add iv (i 1))) (jump hdr i2 a3))\n"
+           "    (block done () (ret acc)))\n"
+           "  (func main () -> (i64) (attrs noguard (effects read trap div noreturn))\n"
+           "    (block entry () (= (p ptr) (l.i64.to.ptr (i 4096))) (= (r i64) (call (sym test_hoist) p (i 10000000)))\n"
+           "      (= (ew i64) (l.shl r (i 3))) (ret ew))))\n"))
+    (list "hoist_bigiv_ok" "ok" "11"
+      (cat "(air-module hoist_bigiv_ok (attrs privileged)\n"
+           "  (func walk_bigiv ((base ptr) (start i64) (lim i64)) -> (i64) (attrs noguard (effects read div))\n"
+           "    (block entry ((base ptr) (start i64) (lim i64)) (jump hdr start (i 0)))\n"
+           "    (block hdr ((iv i64) (acc i64)) (= (c b1) (l.lt iv lim)) (br c body done))\n"
+           "    (block body () (= (v i64) (l.loadx (type i64) base iv (i 1) (i 0))) (= (a2 i64) (l.add acc v))\n"
+           "      (= (i2 i64) (l.add iv (i 1))) (jump hdr i2 a2))\n"
+           "    (block done () (ret acc)))\n"
+           "  (func main () -> (i64) (attrs noguard (effects read write trap div))\n"
+           "    (block entry () (= (buf ptr) (l.alloca (i 64))) (l.store (type i64) buf (i 0) (i 11))\n"
+           "      (= (bp i64) (l.ptr.to.i64 buf)) (= (big i64) (l.add (i 40000000000) (i 0)))\n"
+           "      (= (b2 i64) (l.sub bp big)) (= (p2 ptr) (l.i64.to.ptr b2)) (= (lim i64) (l.add big (i 1)))\n"
+           "      (= (r i64) (call (sym walk_bigiv) p2 big lim)) (= (ew i64) (l.shl r (i 3))) (ret ew))))\n"))
+    (list "hoist_wrap_oob" "err" "Memory access out of bounds"
+      (cat "(air-module hoist_wrap_oob (attrs privileged)\n"
+           "  (func walk_wrap ((base ptr) (start i64) (lim i64)) -> (i64) (attrs noguard (effects read div))\n"
+           "    (block entry ((base ptr) (start i64) (lim i64)) (jump hdr start (i 0)))\n"
+           "    (block hdr ((iv i64) (acc i64)) (= (c b1) (l.lt iv lim)) (br c body done))\n"
+           "    (block body () (= (v i64) (l.loadx (type i64) base iv (i 1) (i 0))) (= (a2 i64) (l.add acc v))\n"
+           "      (= (i2 i64) (l.add iv (i 8))) (jump hdr i2 a2))\n"
+           "    (block done () (ret acc)))\n"
+           "  (func main () -> (i64) (attrs noguard (effects read write trap div))\n"
+           "    (block entry () (= (buf ptr) (l.alloca (i 64))) (l.store (type i64) buf (i 0) (i 77))\n"
+           "      (= (bp i64) (l.ptr.to.i64 buf)) (= (st i64) (l.add (i 9223372036854775800) (i 0)))\n"
+           "      (= (lm i64) (l.add (i 9223372036854775807) (i 0))) (= (b2 i64) (l.sub bp st))\n"
+           "      (= (p2 ptr) (l.i64.to.ptr b2)) (= (r i64) (call (sym walk_wrap) p2 st lm))\n"
+           "      (= (ew i64) (l.shl r (i 3))) (ret ew))))\n"))))
+
+;; Build and validate all Wasm32 `nogrow` `$tlim8` and Mode-1 `lhoist` regression fixtures on every JS engine.
+(def- wd-run-lhoist-tlim8-checks ((dir str) (engines (list str))) -> i64 (!io !exec !fs)
+  (wd-run-lhoist-tlim8-loop (wd-lhoist-tlim8-fixtures) dir engines))
+
+;; Compile each AIR-L fixture via `xa-be-wasm-sdot-fixture-cli` and verify return value or error message.
+(def- wd-run-lhoist-tlim8-loop ((fs (list (list str))) (dir str) (engines (list str))) -> i64 (!io !exec !fs)
+  (if (null fs)
+    0
+    (let* ((f (car fs))
+           (nm (nth 0 f))
+           (kind (nth 1 f))
+           (want (nth 2 f))
+           (air (cat dir "/r_" nm ".air"))
+           (wasm (cat dir "/r_" nm ".wasm")))
+      (write-file air (nth 3 f))
+      (wd-exec-ok (cat "w-" nm) (list "./build/alien-compiler" "--call" "xa-be-wasm-sdot-fixture-cli" "--" air wasm "fp16"))
+      (wd-run-lhoist-tlim8-engs engines nm kind want wasm)
+      (wd-run-lhoist-tlim8-loop (cdr fs) dir engines))))
+
+;; Execute one compiled Wasm32 regression fixture on each JS runtime (`node` / `bun`).
+(def- wd-run-lhoist-tlim8-engs ((engines (list str)) (nm str) (kind str) (want str) (wasm str)) -> i64 (!io !exec)
+  (if (null engines)
+    0
+    (let* ((eng (car engines))
+           (js (cat "const fs=require('fs');const b=fs.readFileSync(process.argv[1]);"
+                    "if(!WebAssembly.validate(b))process.exit(2);"
+                    "const i=new WebAssembly.Instance(new WebAssembly.Module(b),{env:{dummy:()=>0n}});"
+                    "const rc=Number(i.exports.main());"
+                    "const mem=new Uint8Array(i.exports.memory.buffer);"
+                    "const lp=Number(i.exports.alien_last_error());let e='';"
+                    "if(lp>0){let q=lp;while(q<mem.length&&mem[q]!==0)q++;e=new TextDecoder().decode(mem.subarray(lp,q));}"
+                    "if(process.argv[2]==='ok'){if(rc!==Number(process.argv[3])||e!==''){console.error('got',rc,e);process.exit(3);}}"
+                    "else{if(rc===0||!e.includes(process.argv[3])){console.error('got',rc,e);process.exit(4);}}")))
+      (wd-exec-ok (cat eng "-" nm) (list eng "-e" js wasm kind want))
+      (print (cat "[PASS] " eng ": regress(" nm ")"))
+      (wd-run-lhoist-tlim8-engs (cdr engines) nm kind want wasm))))
 
 ;; Execute all Wasm parity checks across each discovered JS runtime (`node` / `bun`).
 (def- wd-run-engines ((engines (list str)) (runner str) (dir str) (want-u8 str) (want-map str) (want-host str)) -> i64 (!io !exec)

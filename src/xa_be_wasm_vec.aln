@@ -2176,3 +2176,77 @@
       (cons (xa-be-wasm-build-rt-mode td lmod2 cmod data-map bclo-flbls bclo-refs0 exps exts caps0 lib-p nil) nil)
       (cons r0 ok0))))
 
+;; Return the inter-procedural no-memory-growth set from `mc`, defaulting to empty (conservative) in unit fixtures.
+(def xa-be-wasm-mc-nogrow (mc) (let ((g (get mc "nogrow"))) (if (null g) (map) g)))
+
+;; True for synthetic/external Wasm runtime helpers guaranteed neither to grow linear memory nor to resync `$memlim*`.
+(def- xa-be-wasm-rt-nogrow-p (nm)
+  (or (equal nm "rt_wasm_host_write") (equal nm "rt_wasm_host_read") (equal nm "rt_wasm_host_exit")
+      (equal nm "rt_wasm_clock_ns") (equal nm "rt_wasm_wall_ns") (equal nm "rt_wasm_oob_trap")
+      (equal nm "rt_wasm_stack_trap") (equal nm "rt_w1d_vec_writable")
+      (equal nm "rt_w1d_in_nursery") (equal nm "rt_w1d_hash_seed")))
+
+;; Classify one direct call/tailcall for `xa-be-wasm-nogrow-set`, scanning known runtime bodies instead of trusting `nogc`.
+(def- xa-be-wasm-grow-call (nm rt-p known gr cs)
+  (cond
+    ((not (stringp nm)) (cons t cs))
+    ((not (null (get known nm))) (cons gr (cons nm cs)))
+    ((and rt-p (xa-be-wasm-rt-nogrow-p nm)) (cons gr cs))
+    (t (cons t cs))))
+
+;; Scan instructions `i..n-1` of a block for `xa-be-wasm-nogrow-set` (flagging `l.sys`, `l.store.wb`, `call.ext.raw`, GC).
+(def- xa-be-wasm-grow-scan-insts (insts i n known gr cs)
+  (if (fx>= i n)
+    (cons gr cs)
+    (let* ((ins (xa-air-v-inst-at insts i))
+           (op (str (xa-air-inst-op ins)))
+           (r (cond
+                ((or (equal op "call") (equal op "call.u") (equal op "call.rt"))
+                 (xa-be-wasm-grow-call (xa-air-v-callee-name (xa-air-inst-args ins)) (equal op "call.rt") known gr cs))
+                ((or (equal op "l.sys") (equal op "l.store.wb") (equal op "call.ext.raw")
+                     (xa-be-wasm-safepoint-p ins (map)))
+                 (cons t cs))
+                (t (cons gr cs)))))
+      (xa-be-wasm-grow-scan-insts insts (fx+ i 1) n known (car r) (cdr r)))))
+
+;; Classify a terminator for `xa-be-wasm-nogrow-set`.
+(def- xa-be-wasm-grow-scan-term (tm known gr cs)
+  (let ((op (if (null tm) "" (str (xa-air-term-op tm)))))
+    (cond
+      ((or (equal op "tailcall") (equal op "tailcall.u") (equal op "tailcall.rt"))
+       (let ((r (xa-be-wasm-grow-call (xa-air-v-callee-name (xa-air-term-args tm)) (equal op "tailcall.rt") known gr cs)))
+         (cons (or (car r) (not (null (xa-be-wasm-retguard (xa-air-term-attrs tm))))) (cdr r))))
+      ((or (equal op "jump") (equal op "br") (equal op "br.cond") (equal op "switch") (equal op "trap") (equal op "unreachable"))
+       (cons gr cs))
+      ((or (equal op "ret") (equal op "ret.u"))
+       (cons (or gr (not (null (xa-be-wasm-retguard (xa-air-term-attrs tm))))) cs))
+      (t (cons t cs)))))
+
+;; Scan blocks `i..n-1` of one AIR function for `xa-be-wasm-nogrow-set`.
+(def- xa-be-wasm-grow-scan-blks (blks i n known gr cs)
+  (if (fx>= i n)
+    (cons gr cs)
+    (let* ((b (xa-air-v-blk-at blks i))
+           (insts (xa-air-blk-insts b))
+           (r (xa-be-wasm-grow-scan-insts insts 0 (xa-air-v-ninsts insts) known gr cs))
+           (tr (xa-be-wasm-grow-scan-term (xa-air-blk-term b) known (car r) (cdr r))))
+      (xa-be-wasm-grow-scan-blks blks (fx+ i 1) n known (car tr) (cdr tr)))))
+
+;; Scan every function for `xa-be-wasm-nogrow-set`, returning `(seed-grow-names . callee->callers)`.
+(def- xa-be-wasm-grow-summaries (fns known seeds rev)
+  (if (null fns)
+    (cons seeds rev)
+    (let* ((f (car fns))
+           (nm (xa-air-fn-name f))
+           (blks (xa-air-fn-blocks f))
+           (r (xa-be-wasm-grow-scan-blks blks 0 (xa-air-v-nblks blks) known nil nil)))
+      (xa-be-wasm-grow-summaries (cdr fns) known (if (car r) (cons nm seeds) seeds)
+        (xa-be-wasm-gc-add-callers (cdr r) nm rev)))))
+
+;; Inter-procedural no-memory-growth set (strict subset of `nogc`): excludes functions that can grow linear memory
+;; (via GC, `l.sys`, `l.store.wb`/`rt_rem_slot`, `call.ext.raw`, or `rt_wasm_memory_grow`) so `$tlim8` and loop hoists stay sound.
+(def xa-be-wasm-nogrow-set (fns)
+  (let* ((known (xa-be-wasm-fn-name-set fns (map)))
+         (sm (xa-be-wasm-grow-summaries fns known nil (map))))
+    (xa-be-wasm-gc-complement fns (xa-be-wasm-gc-close (car sm) (cdr sm) (map)) (map))))
+

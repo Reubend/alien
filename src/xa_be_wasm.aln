@@ -2584,7 +2584,8 @@
                  mc0))
          (all-air-fns (xa-append-fast ufns (xa-append-fast rfns own-fns)))
          (nogc0 (xa-be-wasm-nogc-set all-air-fns))
-         (mc0c (put (put (put mc0b "nogc" nogc0) "nat-leaf" (xa-be-wasm-nat-leaf-set all-air-fns nogc0))
+         (mc0c (put (put (put (put mc0b "nogc" nogc0) "nogrow" (xa-be-wasm-nogrow-set all-air-fns))
+                         "nat-leaf" (xa-be-wasm-nat-leaf-set all-air-fns nogc0))
                     "mvn-obs" (xa-be-wasm-mvn-obs-set all-air-fns bclo-flbls cmod1 fn-lbl-map rt-lbl-map)))
          ;; Register stubs first at low function indices (< 128) so hot outlined calls encode as 2 bytes.
          (stub-specs (xa-be-wasm-stub-specs))
