@@ -129,6 +129,100 @@
          (r/err-p (l/comp-first-ply-factors (list p) u0 env bad-str 0.0 lim))
          (r/err-p (l/comp-ply-failure bad-str 1.0 0.0 0.0 0.0)))))
 
+;; Build a polymorphic relay closure forwarding any challenge key to a genuine CompABD seal.
+(def- (make-relay a b c d) ((gs (fn (a b c) d)) (gm b) (gd c)) -> (fn (a b c) d)
+  (lambda ((k a) (_m b) (_d c)) -> d (funcall gs k gm gd)))
+
+;; Compare 4-lane factor vectors [k..4) within relative tolerance tol.
+(def- vec4-rel-loop? ((a f64-vec) (b f64-vec) (tol f64) (k i64)) -> bool
+  (if (fx= k 4)
+    t
+    (let* ((x (f64-vec-ref a k))
+           (y (f64-vec-ref b k))
+           (d (let ((e (f64- x y))) (if (f64< e 0.0) (f64- 0.0 e) e)))
+           (sc
+             (let ((ax (if (f64< x 0.0) (f64- 0.0 x) x))
+                   (ay (if (f64< y 0.0) (f64- 0.0 y) y)))
+               (cond
+                 ((f64> ax ay) (if (f64> ax 1.0) ax 1.0))
+                 ((f64> ay 1.0) ay)
+                 (t 1.0)))))
+      (and (not (f64> d (f64* tol sc))) (vec4-rel-loop? a b tol (fx+ k 1))))))
+
+;; Compare two 4-lane factor vectors within relative tolerance tol.
+(def- vec4-rel-ok? ((a f64-vec) (b f64-vec) (tol f64)) -> bool (vec4-rel-loop? a b tol 0))
+
+;; Verifies SymPack seal forgery/splicing, false-start/odd/multi-mat/auxetic palindromes, and extreme asymmetric strength.
+(def- fast-path-regressions-ok? ((h Fixtures)) -> bool
+  (let* ((lim (fixtures-lim h)) (env (fixtures-env h)) (s (fixtures-s h))
+         (m1 (ok (l/comp-lamina 12.0 3.0 1.1 0.2)))
+         (m2 (ok (l/comp-lamina 9.0 4.0 1.5 0.25)))
+         (m-aux (ok (l/comp-lamina 5.0 5.0 1.2 -0.6)))
+         (p0 (ok (l/comp-ply m1 0.0 0.1 0.0 0.0 0.0 0.0)))
+         (p1 (ok (l/comp-ply m1 0.4 0.1 0.0 0.0 0.0 0.0)))
+         (p2 (ok (l/comp-ply m1 -0.6 0.1 0.0 0.0 0.0 0.0)))
+         (q1 (ok (l/comp-ply m2 0.4 0.1 0.0 0.0 0.0 0.0)))
+         (pa (ok (l/comp-ply m-aux 0.35 0.1 0.0 0.0 0.0 0.0)))
+         (pb (ok (l/comp-ply m-aux -0.35 0.1 0.0 0.0 0.0 0.0)))
+         ;; Two valid symmetric palindromes backed by SymPack, plus forged/spliced CompABD & CompLimits vectors.
+         (sym1 (ok (l/comp-abd (list p0 p1 p1 p0) env lim)))
+         (sym2 (ok (l/comp-abd (list p1 p2 p2 p1) env lim)))
+         (sv1 (let ((z (if (eq 0 1) (vec) sym1))) z))
+         (sv2 (let ((z (if (eq 0 1) (vec) sym2))) z))
+         (bad-sym-splice (vec '__struct_comp_laminate/compabd (at sv1 1) (at sv2 2) (at sv1 3)))
+         (bad-sym-seal (vec '__struct_comp_laminate/compabd (at sv1 1) (at sv1 2) fake-abd-seal))
+         ;; H2 regression: forged SymPack with non-Sym6 slots + relay seal must return Err without raising.
+         (gs (at sv1 3)) (gm (at sv1 1)) (gd (at sv1 2))
+         (relay (make-relay gs gm gd))
+         (bad-sp (vec '__struct_comp_laminate/sympack 4096 "abc" 12345678 env nil))
+         (bad-relay-sp (vec '__struct_comp_laminate/compabd gm bad-sp relay))
+         ;; Relay seal over a spliced SymPack whose A block carries NaN must not publish a nonfinite matrix.
+         (nan-sp (vec '__struct_comp_laminate/sympack (put (at gd 1) 1 (f64/ 0.0 0.0)) (at gd 2) (at gd 3) (at gd 4) (at gd 5)))
+         (nan-relay-sp (vec '__struct_comp_laminate/compabd gm nan-sp relay))
+         (bad-lim (vec '__struct_comp_laminate/complimits 16 16 16))
+         ;; M1 regression: extreme E1=1e200 with u=(1, 1e120, 0) overflows q11*ey in fast path and must fall back cleanly to Ok.
+         (m-hi (ok (l/comp-lamina 1.0e200 1.0 1.0 0.0)))
+         (ph0 (ok (l/comp-ply m-hi 0.0 0.1 0.0 0.0 0.0 0.0)))
+         (ph1 (ok (l/comp-ply m-hi 0.0 0.2 0.0 0.0 0.0 0.0)))
+         (u-ovf (f64-vec-from-list '(1.0 1.0e120 0.0 0.0 0.0 0.0)))
+         (f-ovf-pal (l/comp-first-ply-factors (list ph0 ph1 ph1 ph0) u-ovf env s 0.0 lim))
+         (f-ovf-gen (l/comp-first-ply-factors (list ph0 ph1 ph0 ph1) u-ovf env s 0.0 lim))
+         ;; Low-modulus solve-sym-mem regression: r0=r1=1.25e308 where r0+r1 overflows Inf must still return Ok.
+         (m-lo (ok (l/comp-lamina 1.0e-300 1.0e-300 1.0e-300 0.0)))
+         (pl0 (ok (l/comp-ply m-lo 0.0 0.1 0.0 0.0 0.0 0.0)))
+         (pl1 (ok (l/comp-ply m-lo 0.0 0.1 0.0 0.0 0.0 0.0)))
+         (abd-lo (ok (l/comp-abd (list pl0 pl1 pl1 pl0) env lim)))
+         (u-lo (l/comp-laminate-solve abd-lo (f64-vec-from-list '(5.0e7 5.0e7 0.0 0.0 0.0 0.0))))
+         ;; False-start palindrome [p0, p1, p1, p2], odd palindrome [p0, p1, p0], multi-mat [p0, q1, q1, p0], auxetic [pa, pb, pb, pa].
+         (r-false (l/comp-abd (list p0 p1 p1 p2) env lim))
+         (r-odd (l/comp-abd (list p0 p1 p0) env lim))
+         (r-multi (l/comp-abd (list p0 q1 q1 p0) env lim))
+         (r-aux (l/comp-abd (list pa pb pb pa) env lim))
+         ;; Asymmetric strength (Xt=1000 >> Xc=1) forces wu-h <= -0.25*wu-d exact divsd branch in factors-mem-mono.
+         (s-asym (ok (l/comp-strength 1000.0 1.0 5.0 7.0 3.0 2.0)))
+         (u-mem (f64-vec-from-list '(0.02 -0.005 0.008 0.0 0.0 0.0)))
+         (u-zero (f64-vec-make 6 0.0))
+         (f-pal (ok (l/comp-first-ply-factors (list p0 p1 p1 p0) u-mem env s-asym -0.4 lim)))
+         ;; Same unique plies in non-palindrome order [p0, p1, p0, p1] forces general path for exact parity check.
+         (f-gen (ok (l/comp-first-ply-factors (list p0 p1 p0 p1) u-mem env s-asym -0.4 lim)))
+         (f-z (ok (l/comp-first-ply-factors (list p0 p1 p1 p0) u-zero env s -0.4 lim))))
+    (and (r/err-p (l/comp-laminate-solve bad-sym-splice (f64-vec-from-list '(1.0 0.0 0.0 0.0 0.0 0.0))))
+         (r/err-p (l/comp-abd-matrix bad-sym-splice))
+         (r/err-p (l/comp-abd-matrix bad-sym-seal))
+         (r/err-p (l/comp-abd-matrix bad-relay-sp))
+         (r/err-p (l/comp-laminate-solve bad-relay-sp (f64-vec-from-list '(1.0 0.0 0.0 0.0 0.0 0.0))))
+         (r/err-p (l/comp-engineering-moduli bad-relay-sp 0.3))
+         (r/err-p (l/comp-abd-environment bad-relay-sp))
+         (r/err-p (l/comp-abd-matrix nan-relay-sp))
+         (r/ok-p (l/comp-engineering-moduli sym1 0.3))
+         (r/err-p (l/comp-abd (list p0 p1 p1 p0) env bad-lim))
+         (r/ok-p f-ovf-pal) (r/ok-p f-ovf-gen)
+         (vec4-rel-ok? (ok f-ovf-pal) (ok f-ovf-gen) 1.0e-12)
+         (r/ok-p u-lo)
+         (r/ok-p r-false) (r/ok-p r-odd) (r/ok-p r-multi) (r/ok-p r-aux)
+         (vec4-rel-ok? f-pal f-gen 1.0e-12)
+         (f64= (f64-vec-ref f-z 0) 0.0) (f64= (f64-vec-ref f-z 3) 0.0))))
+
 ;; Completes only after every trial returned without raising or publishing a nonfinite success.
 (def main () -> str
   (let* ((lim (l/comp-default-limits)) (short (ok (l/comp-limits 1 1 1)))
@@ -138,6 +232,6 @@
          (b (ok (p/comp-plate 1.0 1.0 1.0 1.0 0.25 0.375)))
          (fx (make-fixtures lim short m p a s b env (f64-vec-make 1 1.0)))
          (n (campaign 0 fx 0)))
-    (if (and (fx= n 4800) (review-regressions-ok? fx))
+    (if (and (fx= n 4800) (review-regressions-ok? fx) (fast-path-regressions-ok? fx))
       "COMP_LAM_EDGE_OK trials=51200 finite=4800 rejected=46400 raises=0 nonfinite_ok=0 ALL_TESTS_PASSED"
       (error (cat "unexpected finite control count " (str n))))))
