@@ -719,7 +719,7 @@
       ((equal low "pid") "pid")
       ((equal low "slice") "slice")
       ((equal low "strbuf") "strbuf")
-      ((equal low "mut-bytes") "mut-bytes")
+      ((or (equal low "ext-bytes") (equal low "mut-bytes")) low)
       ((or (equal low "closure") (equal low "fn") (equal low "function")) "closure")
       ((or (equal low "f64-vec") (equal low "i64-vec") (equal low "f32-vec")
            (equal low "i32-vec") (equal low "u8-vec") (equal low "bigint")

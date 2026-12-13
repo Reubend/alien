@@ -2238,6 +2238,93 @@
       (progn (print (cat "[PASS] AWFY R13 redteam: sw-arm(r13-1+r13-2b)+vlen-ptr+w32+a64 (" (s/trim (at x2 1)) ")")) 0)
       (progn (print-err (cat "[FAIL] AWFY R13 redteam: r1=" (str (at r1 0)) " r2=" (str (at r2 0)) ":" (at r2 2) " x1=" (at x1 1) " x2=" (at x2 1) " xg=" (at xg 1) " xw32=" (at xw32 1) " xa64=" (at xa64 1) " uptr=" (at uptr 1))) 1))))
 
+
+;; Regression suite for xa-air-r7m-ptw-wrappers, R12-1 tag0 string/truthiness, ret-guard strbuf rejection,
+;; ext-bytes runtime return/tail guards (x64 + Wasm32), and alien-verify !strbuf/ext-bytes/mut-bytes support.
+(def- run-air-verify-and-r7m-regress-tests ((work str)) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((f-eb-ok (cat work "/eb_rg_ok.aln"))
+         (f-eb-t1 (cat work "/eb_rg_t1.aln"))
+         (f-eb-t2 (cat work "/eb_rg_t2.aln"))
+         (f-vn    (cat work "/vn_types.aln"))
+         (b-ok1   (cat work "/eb_rg_ok_o1")) (b-ok2 (cat work "/eb_rg_ok_o2"))
+         (b-t1    (cat work "/eb_rg_t1_o2")) (b-t2  (cat work "/eb_rg_t2_o2"))
+         (w-ok    (cat work "/eb_rg_ok.wasm")) (w-t1 (cat work "/eb_rg_t1.wasm")) (w-t2 (cat work "/eb_rg_t2.wasm"))
+         (f-wjs   (cat work "/run_eb_wasi.mjs"))
+         (_ (write-file f-eb-ok (cat "(def id-any ((x any)) -> any x)\n"
+                                     "(def f-eb ((g (fn (any) any)) (v any)) -> ext-bytes (funcall g v))\n"
+                                     "(def run-eb () -> i64 !io\n"
+                                     "  (let* ((eb (f-eb id-any (ext-bytes-from-str \"ok\")))\n"
+                                     "         (lm (lambda ((x any)) -> ext-bytes x))\n"
+                                     "         (eb2 (funcall lm eb)))\n"
+                                     "    (print (str (ext-bytes-len eb2))) 0))\n(run-eb)\n")))
+         (_ (write-file f-eb-t1 (cat "(def id-any ((x any)) -> any x)\n"
+                                     "(def f-eb ((g (fn (any) any))) -> ext-bytes (funcall g 42))\n"
+                                     "(def run-eb () -> i64 (ext-bytes-len (f-eb id-any)))\n(run-eb)\n")))
+         (_ (write-file f-eb-t2 (cat "(def run-eb () -> i64\n"
+                                     "  (let ((lm (lambda ((x any)) -> ext-bytes x)))\n"
+                                     "    (ext-bytes-len (funcall lm 42))))\n(run-eb)\n")))
+         (_ (write-file f-vn (cat "(def id-sb ((sb !strbuf)) -> !strbuf sb)\n"
+                                  "(def id-eb ((eb ext-bytes)) -> ext-bytes eb)\n"
+                                  "(def id-mb ((mb mut-bytes)) -> mut-bytes mb)\n"
+                                  "(def chk ((x (or strbuf i64))) -> i64 (ensures (= result (if (strbufp x) 1 0))) (if (strbufp x) 1 0))\n")))
+         (_ (write-file f-wjs (cat "import fs from 'node:fs'; import {WASI} from 'node:wasi';\n"
+                                   "const w = new WASI({version:'preview1', returnOnExit:true});\n"
+                                   "const {instance} = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), w.getImportObject());\n"
+                                   "process.exit(w.start(instance));\n")))
+         (r-ok1 (sh/exec-cmd (list "build/alien" "-O1" "--verify-ir" "--file" f-eb-ok "--out-elf" b-ok1) ""))
+         (r-ok2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-eb-ok "--out-elf" b-ok2) ""))
+         (r-t1  (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-eb-t1 "--out-elf" b-t1) ""))
+         (r-t2  (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-eb-t2 "--out-elf" b-t2) ""))
+         (x-ok1 (if (fx= (at r-ok1 0) 0) (sh/exec-cmd (list b-ok1) "") r-ok1))
+         (x-ok2 (if (fx= (at r-ok2 0) 0) (sh/exec-cmd (list b-ok2) "") r-ok2))
+         (x-t1  (if (fx= (at r-t1 0) 0)  (sh/exec-cmd (list b-t1) "")  (list 0 "" "")))
+         (x-t2  (if (fx= (at r-t2 0) 0)  (sh/exec-cmd (list b-t2) "")  (list 0 "" "")))
+         (rw-ok (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "wasm32-wasi" "--file" f-eb-ok "--out-obj" w-ok) ""))
+         (rw-t1 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "wasm32-wasi" "--file" f-eb-t1 "--out-obj" w-t1) ""))
+         (rw-t2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "wasm32-wasi" "--file" f-eb-t2 "--out-obj" w-t2) ""))
+         (node-p (sh/which "node"))
+         (xw-ok (if (and (not (null node-p)) (fx= (at rw-ok 0) 0)) (sh/exec-cmd (list "node" f-wjs w-ok) "") (list 0 "2\n" "")))
+         (xw-t1 (if (and (not (null node-p)) (fx= (at rw-t1 0) 0)) (sh/exec-cmd (list "node" f-wjs w-t1) "") (list 1 "" "")))
+         (xw-t2 (if (and (not (null node-p)) (fx= (at rw-t2 0) 0)) (sh/exec-cmd (list "node" f-wjs w-t2) "") (list 1 "" "")))
+         ;; Direct compiler unit checks:
+         ;; 1. xa-air-verify-str rejects (attr ret-guard "strbuf")
+         (ir-rg-sb "(air-module m (func h ((x val)) -> (val) (block e ((x val)) (ret x))) (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym h) x (attr ret-guard \\\"strbuf\\\")))))")
+         (u-rgsb (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-verify-str" "--args" (cat "(\"" ir-rg-sb "\")")) ""))
+         ;; 2. xa-air-r7m-ptw-wrappers maps boolean ptw-m {"foo__pwf": t} -> {"foo": t} (not {t: t})
+         ;;    and xa-air-r7m-dead-ptw-map-data marks unreferenced mod-local wrapper dead while keeping mod-data ref alive
+         (ir-ptw-dead "(air-module m (func foo ((x val)) -> (val) (block ptw_sb ((x val)) (tailcall (sym foo__pwf) x))) (func foo__pwf ((x val)) -> (val) (block b0 ((x val)) (ret x))))")
+         (ir-ptw-live "(air-module m (data d_clo closure (foo 1)) (func foo ((x val)) -> (val) (block ptw_sb ((x val)) (tailcall (sym foo__pwf) x))) (func foo__pwf ((x val)) -> (val) (block b0 ((x val)) (ret x))))")
+         (u-ptw1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-r7m-dead-ptw-text" "--args" (cat "(\"" ir-ptw-dead "\")")) ""))
+         (u-ptw2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-r7m-dead-ptw-text" "--args" (cat "(\"" ir-ptw-live "\")")) ""))
+         ;; 3. R12-1 refuses forged (attr tag0 nil) and emits string ("tag0" t) on valid (attr tag0 t)
+         (ir-r12-bad "(air-module m (func f ((c b1) (u i64)) -> (val) (attrs loop-opt) (block b0 ((c b1) (u i64)) (= (u32 i32) (l.trunc (type i32) u)) (= (u64 i64) (l.sext (type i64) u32)) (= (sh i64) (l.shl u64 (i 3))) (= (a val) (l.fix.word sh) (attr tag0 nil)) (= (b val) (h.const (i 7))) (= (r val) (l.select c a b)) (ret r))))")
+         (ir-r12-ok "(air-module m (func f ((c b1) (u i64)) -> (val) (attrs loop-opt) (block b0 ((c b1) (u i64)) (= (u32 i32) (l.trunc (type i32) u)) (= (u64 i64) (l.sext (type i64) u32)) (= (sh i64) (l.shl u64 (i 3))) (= (a val) (l.fix.word sh) (attr tag0 t)) (= (b val) (h.const (i 7))) (= (r val) (l.select c a b)) (ret r))))")
+         (u-r12b (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r12-unbox-fix-sel-text" "--args" (cat "(\"" ir-r12-bad "\")")) ""))
+         (u-r12o (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r12-unbox-fix-sel-text" "--args" (cat "(\"" ir-r12-ok "\")")) ""))
+         ;; 4. --verify-native accepts !strbuf / ext-bytes / mut-bytes
+         (r-vn (sh/exec-cmd (list "build/alien" "--lib-dir" "lib" "--verify-native" "--file" f-vn) ""))
+         (ok (and (fx= (at r-ok1 0) 0) (fx= (at r-ok2 0) 0) (fx= (at x-ok1 0) 0) (fx= (at x-ok2 0) 0)
+                  (equal (s/trim (at x-ok1 1)) "2") (equal (s/trim (at x-ok2 1)) "2")
+                  (fx= (at r-t1 0) 0) (not (fx= (at x-t1 0) 0))
+                  (fx= (at r-t2 0) 0) (not (fx= (at x-t2 0) 0))
+                  (fx= (at rw-ok 0) 0) (fx= (at rw-t1 0) 0) (fx= (at rw-t2 0) 0)
+                  (fx= (at xw-ok 0) 0) (equal (s/trim (at xw-ok 1)) "2")
+                  (not (fx= (at xw-t1 0) 0)) (not (fx= (at xw-t2 0) 0))
+                  (fx= (at u-rgsb 0) 0) (s/contains (at u-rgsb 1) "Invalid ret-guard kind on tailcall")
+                  (fx= (at u-ptw1 0) 0) (equal (s/trim (at u-ptw1 1)) "((\"foo\") (\"foo\"))")
+                  (fx= (at u-ptw2 0) 0) (equal (s/trim (at u-ptw2 1)) "((\"foo\") nil)")
+                  (fx= (at u-r12b 0) 0) (s/contains (at u-r12b 1) "(t t ") (not (s/contains (at u-r12b 1) "_r12fs_u_"))
+                  (fx= (at u-r12o 0) 0) (s/contains (at u-r12o 1) "(t t ") (s/contains (at u-r12o 1) "_r12fs_u_")
+                  (fx= (at r-vn 0) 0) (s/contains (at r-vn 1) "[VERIFIED-NATIVE]"))))
+    (if ok
+      (progn (print "[PASS] AIR verify + R7m PTW wrappers + R12-1 tag0 + ext-bytes ret-guard + --verify-native !strbuf/ext-bytes/mut-bytes") 0)
+      (progn (print-err (cat "[FAIL] AIR verify/r7m/ext-bytes regress: ok1=" (str (at x-ok1 0)) " ok2=" (str (at x-ok2 0))
+                             " t1=" (str (at x-t1 0)) " t2=" (str (at x-t2 0))
+                             " wok=" (str (at xw-ok 0)) " wt1=" (str (at xw-t1 0)) " wt2=" (str (at xw-t2 0))
+                             " rgsb=" (s/trim (at u-rgsb 1)) " ptw1=" (s/trim (at u-ptw1 1)) " ptw2=" (s/trim (at u-ptw2 1))
+                             " r12b=" (s/trim (at u-r12b 1)) " r12o=" (s/trim (at u-r12o 1))
+                             " vn=" (str (at r-vn 0)) " " (s/trim (at r-vn 2)))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -2275,7 +2362,8 @@
          (raw20 (run-awfy-r6-it-factrefs-regress-tests work))
          (raw21 (run-awfy-r15-soundness-tests work))
          (raw22 (run-awfy-r13-redteam-tests work))
+         (raw23 (run-air-verify-and-r7m-regress-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 raw22)))))))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 raw23))))))))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))

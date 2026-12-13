@@ -374,6 +374,9 @@
       ((or (equal s "str") (equal s "string")) 'str)
       ((or (equal s "sym") (equal s "symbol")) 'sym)
       ((equal s "slice") 'slice)
+      ((equal s "strbuf") 'strbuf)
+      ((equal s "ext-bytes") 'ext-bytes)
+      ((equal s "mut-bytes") 'mut-bytes)
       ((equal s "pid") 'pid)
       ((equal s "i64-vec") 'i64vec)
       ((equal s "i32-vec") 'i32vec)
@@ -413,6 +416,7 @@
          (cond
            ((equal s "vec") 'vec)
            ((equal s "map") 'map)
+           ((equal s "strbuf") 'strbuf)
            (t (xan-packed-vec-kind s))))))
     (t (xan-type-kind-name expr smap dmap))))
 

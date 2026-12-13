@@ -2950,7 +2950,7 @@
          (a0 (if (pairp args) (car args) nil)))
     (if (and (pairp args) (null (cdr args)) (eq (xa-air-v-op-tag a0) 'var)
              (or (equal op "l.val.bits") (equal op "l.bits.val") (equal op "l.bitcast") (equal op "l.mov") (equal op "h.refine")
-                 (and (equal op "l.fix.word") (xa-air-v-has-attr-p (xa-air-inst-attrs ins) "tag0"))))
+                 (and (equal op "l.fix.word") (xa-air-opt-kd-attr-true-p (xa-air-inst-attrs ins) "tag0"))))
       (xa-air-v-op-arg1 a0)
       nil)))
 

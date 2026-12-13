@@ -1111,7 +1111,8 @@
 (def xan-nonnull-validated-kind-p (k)
   (cond
     ((xan-t12-symset-k-p k) t)
-    ((or (xan-int-k-p k) (eq k 'num) (eq k 'float) (eq k 'str) (eq k 'sym) (eq k 'slice) (eq k 'pid)
+    ((or (xan-int-k-p k) (eq k 'num) (eq k 'float) (eq k 'str) (eq k 'sym) (eq k 'slice) (eq k 'strbuf)
+         (eq k 'ext-bytes) (eq k 'mut-bytes) (eq k 'pid)
          (eq k 'i64vec) (eq k 'i32vec) (eq k 'u8vec) (eq k 'f32vec) (eq k 'f64vec)
          (eq k 'vec) (eq k 'pvec) (eq k 'map) (eq k 'pair) (eq k 'fn))
      t)
@@ -1126,7 +1127,7 @@
 ;; Recognize the 1-argument runtime type-discriminating predicates modeled for union and optional narrowing.
 (def xan-type-pred-op-p (op)
   (case op
-    (stringp t) (numberp t) (f64p t) (symbolp t) (pidp t) (slicep t) (mapp t) (functionp t)
+    (stringp t) (numberp t) (f64p t) (symbolp t) (pidp t) (slicep t) (strbufp t) (ext-bytes-p t) (mut-bytes-p t) (mapp t) (functionp t)
     (vecp t) (pvecp t) (i64-vecp t) (i32-vecp t) (u8-vecp t) (f32-vecp t) (f64-vecp t)
     (else nil)))
 
@@ -1179,6 +1180,9 @@
        (t 'no)))
     ((eq op 'pidp) (if (xan-pid-kind-p k) 'yes 'no))
     ((eq op 'slicep) (if (eq k 'slice) 'yes 'no))
+    ((eq op 'strbufp) (if (eq k 'strbuf) 'yes 'no))
+    ((eq op 'ext-bytes-p) (if (eq k 'ext-bytes) 'yes 'no))
+    ((eq op 'mut-bytes-p) (if (eq k 'mut-bytes) 'yes 'no))
     ((eq op 'mapp)
      (if (or (eq k 'map) (and (pairp k) (eq (car k) 'map)) (xan-t15-rec-kind-p k)) 'yes 'no))
     ((eq op 'functionp)
@@ -1227,15 +1231,16 @@
       nil
       (xan-make-union-kind kept))))
 
-;; Return the unique disjoint runtime type-tag ID (1..16) for a pairwise-exclusive predicate, or nil for pvecp.
+;; Return the unique disjoint runtime type-tag ID (1..19) for a pairwise-exclusive predicate, or nil for pvecp.
 (def xan-pred-disjoint-tag (op)
   (case op
     (numberp 1) (stringp 2) (symbolp 3) (f64p 4) (pidp 5)
     (slicep 6) (mapp 7) (functionp 8) (i64-vecp 9) (i32-vecp 10)
     (u8-vecp 11) (f32-vecp 12) (f64-vecp 13) (null 14) (pairp 15) (vecp 16)
+    (strbufp 17) (ext-bytes-p 18) (mut-bytes-p 19)
     (else nil)))
 
-;; Return the unique disjoint runtime type-tag ID (1..16) guaranteed for every value of validated kind k, or nil.
+;; Return the unique disjoint runtime type-tag ID (1..19) guaranteed for every value of validated kind k, or nil.
 (def xan-kind-disjoint-tag (k)
   (cond
     ((xan-int-k-p k) 1)
@@ -1258,6 +1263,9 @@
           (or (xan-vec-kind-p k) (xan-tuple-kind-p k)
               (eq k 'pvec) (and (pairp k) (eq (car k) 'pvec))
               (and (pairp k) (or (eq (car k) 'struct) (eq (car k) 'data))))) 16)
+    ((eq k 'strbuf) 17)
+    ((eq k 'ext-bytes) 18)
+    ((eq k 'mut-bytes) 19)
     (t nil)))
 
 ;; Record val-tag(root-vid) = tag-num in both LIA and CC tables for kernel-certified predicate disjointness.

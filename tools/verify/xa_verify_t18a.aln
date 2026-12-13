@@ -498,7 +498,7 @@
       ((or (equal s "vec") (equal s "vector")) (cons t 'vec))
       ((equal s "map") (cons t 'map))
       ((not (null pk)) (cons t (list 'pk (sym (cat s "p")) pk)))
-      ((member s '("fn" "function" "slice" "pid" "future" "strbuf" "pvec")) (xan-t18a-unmod ty))
+      ((member s '("fn" "function" "slice" "pid" "future" "strbuf" "ext-bytes" "mut-bytes" "pvec")) (xan-t18a-unmod ty))
       ((and (not (null tps)) (has tps ty)) (xan-t18a-cannot ty))
       (t (xan-t18a-ty-class-named ty genv)))))
 
@@ -727,7 +727,7 @@
 
 ;; Runtime predicates whose kind-level verdicts can decide a union exactly.
 (def- xan-t18a-preds ()
-  '(numberp stringp f64p symbolp null pairp vecp mapp pvecp i64-vecp i32-vecp u8-vecp f32-vecp f64-vecp pidp slicep functionp))
+  '(numberp stringp f64p symbolp null pairp vecp mapp pvecp i64-vecp i32-vecp u8-vecp f32-vecp f64-vecp pidp slicep strbufp ext-bytes-p mut-bytes-p functionp))
 
 ;; Does `(op v)` with polarity `pol` select exactly the `yes` members (no member undecided either way)?
 (def- xan-t18a-exact-p (op (pol bool) ms vs) -> bool

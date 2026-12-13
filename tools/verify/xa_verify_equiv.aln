@@ -1834,7 +1834,18 @@
     "(import t7m :as m7)\n"
     "(def use-m7 ((x m7/NumM)) -> i64\n"
     "  (ensures (= result 2))\n"
-    "  (vec-len (m7/wrap-m x)))\n"))
+    "  (vec-len (m7/wrap-m x)))\n"
+    ;; strbuf, !strbuf, &strbuf, ext-bytes, mut-bytes types, non-null proofs, and disjoint predicates
+    "(def id-sb-uniq ((sb !strbuf)) -> !strbuf sb)\n"
+    "(def id-sb-bor ((sb &strbuf)) -> strbuf sb)\n"
+    "(def id-eb ((eb ext-bytes)) -> ext-bytes eb)\n"
+    "(def id-mb ((mb mut-bytes)) -> mut-bytes mb)\n"
+    "(def sb-nonnull ((sb strbuf)) -> bool (ensures (not result)) (null sb))\n"
+    "(def eb-nonnull ((eb ext-bytes)) -> bool (ensures (not result)) (null eb))\n"
+    "(def mb-nonnull ((mb mut-bytes)) -> bool (ensures (not result)) (null mb))\n"
+    "(def sb-pred-disjoint ((x (or strbuf i64))) -> i64 (ensures (= result (if (strbufp x) 1 0))) (if (strbufp x) 1 0))\n"
+    "(def eb-pred-disjoint ((x (or ext-bytes str))) -> i64 (ensures (= result (if (ext-bytes-p x) 1 0))) (if (ext-bytes-p x) 1 0))\n"
+    "(def mb-pred-disjoint ((x (or mut-bytes i64))) -> i64 (ensures (= result (if (mut-bytes-p x) 1 0))) (if (mut-bytes-p x) 1 0))\n"))
 
 ;; Assemble the ok-src table of xan-st-t7-types from its ordered chunks.
 (def- xan-st-t7-types-ok-src ()
@@ -2024,7 +2035,18 @@
     "(def launder-v1 ((v (vec i64))) -> (values i64) (vec-get-or v 0 0)) (def bad-v1 ((v (vec i64))) -> (i64 (= result 0)) (if (> (launder-v1 v) 1152921504606846975) 1 0))"
     "(def launder-mv ((n i64) (v (vec i64))) -> (values i64 i64) (requires (>= n 0)) (decreases n) (if (= n 0) (values (vec-get-or v 0 0) 0) (launder-mv (- n 1) v))) (def bad-mv ((v (vec i64))) -> (i64 (= result 0)) (bind ((x i64) (y i64)) (launder-mv 0 v) (if (> x 1152921504606846975) 1 0)))"
     "(def bad-lam-unann-param () -> (fn (i64) i64) (lambda (x) -> i64 (if (> x 1152921504606846975) (/ 1 0) 0)))"
-    "(def bad-lam-unann-ret ((v (vec i64))) -> (fn () i64) (lambda () (vec-get-or v 0 0)))"))
+    "(def bad-lam-unann-ret ((v (vec i64))) -> (fn () i64) (lambda () (vec-get-or v 0 0)))"
+    ;; strbuf/ext-bytes/mut-bytes negatives: invalid ! sigil, reserved alias, !strbuf effect var, impure mut-bytes/ffi, unmodelled type pattern
+    "(def bad-bang-eb ((x !ext-bytes)) -> !ext-bytes x)"
+    "(def bad-bang-mb ((x !mut-bytes)) -> !mut-bytes x)"
+    "(type strbuf i64)"
+    "(type ext-bytes i64)"
+    "(type mut-bytes i64)"
+    "(def (bad-eff-sb !strbuf) ((x i64)) -> i64 x)"
+    "(def bad-mb-mut ((m mut-bytes)) -> i64 (mut-bytes-set-u8! m 0 1))"
+    "(def bad-eb-wrap ((h i64)) -> ext-bytes (ffi-ext-bytes-wrap h))"
+    "(def bad-pat-eb ((v any)) -> i64 (match v ((: x ext-bytes) 1) (_ 0)))"
+    "(def bad-pat-mb ((v any)) -> i64 (match v ((: x mut-bytes) 1) (_ 0)))"))
 
 ;; Assemble the bad-srcs table of xan-st-t7-types from its ordered chunks.
 (def- xan-st-t7-types-bad-srcs ()

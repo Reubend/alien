@@ -2031,7 +2031,7 @@
              nil)))
         ((and (not seen-fix) (equal op "l.fix.word") (equal dn inext) (not (null add-v)) (pairp as) (null (cdr as))
               (eq (xa-air-v-op-tag (car as)) 'var) (equal (xa-air-v-op-arg1 (car as)) add-v)
-              (xa-air-v-has-attr-p (xa-air-inst-attrs ins) "tag0"))
+              (xa-air-opt-kd-attr-true-p (xa-air-inst-attrs ins) "tag0"))
          (xa-word-ziv-split-latch insts (fx+ i 1) n ip ib inext rem-v add-v step t oth (cons ins ivs)))
         (t (xa-word-ziv-split-latch insts (fx+ i 1) n ip ib inext rem-v add-v step seen-fix (cons ins oth) ivs))))))
 

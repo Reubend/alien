@@ -875,11 +875,11 @@
 
 ;; Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references.
 (def xa-air-opt-r5-post-mod-data (fns mod-data)
-  (let* ((ptw-m (xa-air-r3-ptw-twins-map fns))
-         (bad0 (cdr (xa-air-r3lp-scan-c-fns fns (map) (map))))
+  (let* ((dref (if (null mod-data) (map) (xa-air-ipa2-scan-data mod-data (map)))) (ptw-m (xa-air-r3-ptw-twins-map fns))
+         (bad0 (cdr (xa-air-r3lp-scan-c-fns fns (map) dref)))
          (lp-m (xa-air-r3lp-collect fns ptw-m bad0 (map) 6))
          (dead-m (xa-air-r7m-dead-ptw-map-data fns ptw-m mod-data))
-         (f1 (if (fx= (map-len lp-m) 0) fns (xa-air-r6m-rounds fns ptw-m lp-m dead-m 4)))
+         (f1 (if (fx= (map-len lp-m) 0) fns (xa-air-r6m-rounds-data fns ptw-m lp-m dead-m dref 4)))
          (f2 (xa-air-opt-r9-prop-arg-len-fns-data f1 ptw-m dead-m mod-data)))
     (xa-air-opt-r10-post-mod-fns f2 nil)))
 
@@ -1729,7 +1729,7 @@
               (fx>= (xa-air-v-op-arg1 (car as)) -2147483648) (fx<= (xa-air-v-op-arg1 (car as)) 2147483647))
          (xa-air-r12fs-scan-iv iv (fx+ i 1) n shl-m (put vm d (list 'imm-i (xa-air-v-op-arg1 (car as))))))
         ((and (not (null d)) (equal op "l.fix.word") (fx= (xa-list-len as) 1)
-              (eq (xa-air-v-op-tag (car as)) 'var) (xa-air-v-has-attr-p (xa-air-inst-attrs ins) "tag0")
+              (eq (xa-air-v-op-tag (car as)) 'var) (xa-air-opt-kd-attr-true-p (xa-air-inst-attrs ins) "tag0")
               (has shl-m (xa-air-v-op-arg1 (car as))))
          (xa-air-r12fs-scan-iv iv (fx+ i 1) n shl-m (put vm d (list 'var (get shl-m (xa-air-v-op-arg1 (car as)))))))
         (t (xa-air-r12fs-scan-iv iv (fx+ i 1) n shl-m vm))))))
@@ -1759,7 +1759,7 @@
                (i-sel (xa-air-mk-inst (list (list du "i64")) "l.select" (list (nth 0 as) u0 u1) nil (xa-air-inst-src ins) nil))
                (i-shl (xa-air-mk-inst (list (list ds "i64")) "l.shl" (list (list 'var du) (list 'imm-i 3)) nil (xa-air-inst-src ins) nil))
                (i-fw  (xa-air-mk-inst (xa-air-inst-dsts ins) "l.fix.word" (list (list 'var ds))
-                        (xa-air-inst-facts ins) (xa-air-inst-src ins) (list (list 'tag0 t)))))
+                        (xa-air-inst-facts ins) (xa-air-inst-src ins) (list (list "tag0" t)))))
           (xa-air-r12fs-rw-iv iv (fx+ i 1) n vm vt tk2 (cons i-fw (cons i-shl (cons i-sel acc))) t))
         (xa-air-r12fs-rw-iv iv (fx+ i 1) n vm vt tk (cons ins acc) chg)))))
 
