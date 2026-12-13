@@ -340,6 +340,70 @@
         (cons (and (f64< err 1e-10) (f64< err-fm 1e-10) lim1-ok lim2-ok steep-ok)
               (cat "fan fast-path parity err=" (str err) " fm=" (str err-fm) "\n"))))))
 
+;; Fills n stride-5 seawater cells spanning all temperature/salinity/depth/pH regimes for tiled batch parity.
+(def- fill-tiled-fixture ((v !f64-vec) (i i64) (n i64) (mode i64)) -> f64-vec
+  (if (fx>= i n)
+    v
+    (let* ((j (fx* i 5))
+           (hz (f64+ 100.0 (f64* 3500.0 (f64 (fxmod i 31)))))
+           (t0 (cond ((fx= mode 0) (f64+ -2.0 (f64* 0.08 (f64 (fxmod i 256)))))
+                     ((fx= mode 1) (f64+ 20.5 (f64* 1.1 (f64 (fxmod i 16)))))
+                     (t (f64+ 15.0 (f64* 0.75 (f64 (fxmod i 16)))))))
+           (s
+             (cond
+               ((fx= i 0) 0.0)
+               ((fx= i 1) 50.0)
+               (t (f64+ 25.0 (f64* 0.5 (f64 (fxmod i 40)))))))
+           (d (f64* 40.0 (f64 (fxmod i 250))))
+           (ph
+             (cond
+               ((fx= i 2) 0.0)
+               ((fx= i 3) 14.0)
+               (t (f64+ 7.2 (f64* 0.1 (f64 (fxmod i 13))))))))
+      (fill-tiled-fixture
+        (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set v j hz)
+          (fx+ j 1) t0) (fx+ j 2) s) (fx+ j 3) d) (fx+ j 4) ph)
+        (fx+ i 1) n mode))))
+
+;; Computes max relative discrepancy between tiled sonar-seawater-batch-into and scalar Mackenzie/FG over n cells.
+(def- tiled-max-err ((cells f64-vec) (out f64-vec) (i i64) (n i64) (err f64)) -> f64
+  (if (fx>= i n) err
+    (let* ((j (fx* i 5)) (o (fxshl i 1))
+           (hz (f64-vec-ref cells j)) (t0 (f64-vec-ref cells (fx+ j 1)))
+           (s (f64-vec-ref cells (fx+ j 2))) (d (f64-vec-ref cells (fx+ j 3)))
+           (ph (f64-vec-ref cells (fx+ j 4))))
+      (match (ssp/sonar-mackenzie t0 s d)
+        ((r/Err _e) 1.0)
+        ((r/Ok c0)
+         (match (ssp/sonar-francois-garrison hz t0 s d ph)
+           ((r/Err _e) 1.0)
+           ((r/Ok a0)
+            (let* ((ec (f64/ (absf (f64- (f64-vec-ref out o) c0)) (maxerr 1.0 (absf c0))))
+                   (ea (f64/ (absf (f64- (f64-vec-ref out (fx+ o 1)) a0)) (maxerr 1e-12 (absf a0)))))
+              (tiled-max-err cells out (fx+ i 1) n (maxerr err (maxerr ec ea)))))))))))
+
+;; Verifies AVX2 tiled batch parity (all T <= 20, all T > 20, mixed T, extreme pH 0/14, multi-tile fail-closed wipe).
+(def- review-seawater-batch-tiled () -> Report
+  (let* ((c-lo (fill-tiled-fixture (f64-vec-make 1350 0.0) 0 270 0))
+         (c-hi (fill-tiled-fixture (f64-vec-make 80 0.0) 0 16 1))
+         (c-mx (fill-tiled-fixture (f64-vec-make 85 0.0) 0 17 2))
+         (o-lo (ssp/sonar-seawater-batch-into c-lo 270 (f64-vec-make 541 -1.0)))
+         (o-hi (ssp/sonar-seawater-batch-into c-hi 16 (f64-vec-make 33 -1.0)))
+         (o-mx (ssp/sonar-seawater-batch-into c-mx 17 (f64-vec-make 35 -1.0)))
+         (e-lo (tiled-max-err c-lo o-lo 0 270 0.0))
+         (e-hi (tiled-max-err c-hi o-hi 0 16 0.0))
+         (e-mx (tiled-max-err c-mx o-mx 0 17 0.0))
+         (bad2 (f64-vec-set (fill-tiled-fixture (f64-vec-make 1350 0.0) 0 270 0) 1301 99.0))
+         (o-bad (ssp/sonar-seawater-batch-into bad2 270 (f64-vec-make 541 7.0)))
+         (wipe-ok (and (f64= (f64-vec-ref o-bad 540) 1.0)
+                       (not (f64= (f64-vec-ref o-bad 0) (f64-vec-ref o-bad 0)))
+                       (not (f64= (f64-vec-ref o-bad 511) (f64-vec-ref o-bad 511)))
+                       (not (f64= (f64-vec-ref o-bad 539) (f64-vec-ref o-bad 539)))))
+         (ok (and (f64= (f64-vec-ref o-lo 540) 0.0) (f64= (f64-vec-ref o-hi 32) 0.0)
+                  (f64= (f64-vec-ref o-mx 34) 0.0)
+                  (f64< e-lo 1e-12) (f64< e-hi 1e-12) (f64< e-mx 1e-12) wipe-ok)))
+    (cons ok (cat "tiled batch parity err-lo=" (str e-lo) " err-hi=" (str e-hi) " err-mx=" (str e-mx) "\n"))))
+
 ;; Tag each numerical review condition independently, including both eigenray subcases.
 (def- review ((b ray/SonarBottom) (l ssp/SonarLimits)) -> Report
   (reports (list (review-case "review/1 Del Grosso cubic" (review-del))
@@ -349,6 +413,7 @@
                  (review-case "review/4 low-density Pekeris" (review-density l))
                  (review-case "review/5 deep bounce stack" (review-bounce-stack b l))
                  (review-case "review/6 seawater batch into" (review-seawater-batch))
+                 (review-case "review/6b seawater batch tiled" (review-seawater-batch-tiled))
                  (review-case "review/7 fan fast-path parity" (review-fan-fastpath b l)))))
 
 ;; Print a deterministic report only after every independent numerical gate passes.
