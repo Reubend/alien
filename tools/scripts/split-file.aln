@@ -39,16 +39,16 @@
 (def- fmt-sexp-str ((s str)) -> str
   (escape-str-loop s 0 (len s) nil))
 
-;; Converts a structured scope datum into its canonical S-expression string form.
+;; Converts a structured scope datum into its canonical S-expression string form (rejecting dotted lists).
 (def- fmt-scope (sc) -> str
   (cond
     ((eq sc 'top) "top")
-    ((and (pairp sc) (eq (car sc) 'mod) (fx= (length sc) 2) (stringp (nth 1 sc)))
+    ((and (pairp sc) (eq (car sc) 'mod) (fx= (proper-list-len sc 0) 2) (stringp (nth 1 sc)))
      (cat "(mod " (fmt-sexp-str (nth 1 sc)) ")"))
-    ((and (pairp sc) (eq (car sc) 'impl) (fx= (length sc) 3)
+    ((and (pairp sc) (eq (car sc) 'impl) (fx= (proper-list-len sc 0) 3)
           (stringp (nth 1 sc)) (stringp (nth 2 sc)))
      (cat "(impl " (fmt-sexp-str (nth 1 sc)) " " (fmt-sexp-str (nth 2 sc)) ")"))
-    ((and (pairp sc) (eq (car sc) 'mod-impl) (fx= (length sc) 4)
+    ((and (pairp sc) (eq (car sc) 'mod-impl) (fx= (proper-list-len sc 0) 4)
           (stringp (nth 1 sc)) (stringp (nth 2 sc)) (stringp (nth 3 sc)))
      (cat "(mod-impl " (fmt-sexp-str (nth 1 sc)) " "
           (fmt-sexp-str (nth 2 sc)) " " (fmt-sexp-str (nth 3 sc)) ")"))
@@ -611,7 +611,7 @@
 (def- rekey-func-entry (ent (old-src str) fn-shards)
   (if (not (and (pairp ent) (equal (car ent) old-src)))
     (cons 'ok ent)
-    (let ((shs (if (and (fx= (length ent) 4) (valid-scope-p (nth 1 ent)) (stringp (nth 2 ent)))
+    (let ((shs (if (and (fx= (proper-list-len ent 0) 4) (valid-scope-p (nth 1 ent)) (stringp (nth 2 ent)))
                  (map-get-or fn-shards (def-key (nth 1 ent) (nth 2 ent)) nil)
                  nil)))
       (cond
@@ -626,12 +626,14 @@
 
 ;; Re-keys all entries in a ratchet (funcs ...) list, returning (ok . sorted formatted lines) or the first error.
 (def- rekey-funcs-loop (xs (old-src str) fn-shards acc)
-  (if (null xs)
-    (cons 'ok (s/sort-strings acc))
-    (let ((r (rekey-func-entry (car xs) old-src fn-shards)))
-      (if (not (eq (car r) 'ok))
-        r
-        (rekey-funcs-loop (cdr xs) old-src fn-shards (cons (cat "    " (fmt-sexp (cdr r))) acc))))))
+  (cond
+    ((null xs) (cons 'ok (s/sort-strings acc)))
+    ((not (pairp xs)) (cons 'err (cat "improper (funcs ...) list in ratchet file: " (fmt-sexp xs))))
+    (t
+     (let ((r (rekey-func-entry (car xs) old-src fn-shards)))
+       (if (not (eq (car r) 'ok))
+         r
+         (rekey-funcs-loop (cdr xs) old-src fn-shards (cons (cat "    " (fmt-sexp (cdr r))) acc)))))))
 
 ;; Formats one top-level section of (size-ratchet ...), re-keying (funcs ...); returns (ok . text) or (err . msg).
 (def- fmt-ratchet-section (sec (old-src str) fn-shards)
@@ -643,24 +645,30 @@
          ((null (cdr lr)) (cons 'ok "  (funcs)"))
          (t (cons 'ok (cat "  (funcs\n" (string-join (cdr lr) "\n") ")"))))))
     ((and (pairp sec) (eq (car sec) 'files))
-     (let ((lines (fmt-ratchet-items (cdr sec) nil)))
-       (cons 'ok (if (null lines) "  (files)" (cat "  (files\n" (string-join lines "\n") ")")))))
+     (let ((ir (fmt-ratchet-items (cdr sec) nil)))
+       (cond
+         ((not (eq (car ir) 'ok)) ir)
+         ((null (cdr ir)) (cons 'ok "  (files)"))
+         (t (cons 'ok (cat "  (files\n" (string-join (cdr ir) "\n") ")"))))))
     (t (cons 'ok (cat "  " (fmt-sexp sec))))))
 
-;; Formats indented one-per-line entries for a ratchet section.
-(def- fmt-ratchet-items (xs acc) -> (list str)
-  (if (null xs)
-    (reverse acc)
-    (fmt-ratchet-items (cdr xs) (cons (cat "    " (fmt-sexp (car xs))) acc))))
+;; Formats indented one-per-line entries for a ratchet section, rejecting improper/dotted lists.
+(def- fmt-ratchet-items (xs acc)
+  (cond
+    ((null xs) (cons 'ok (reverse acc)))
+    ((not (pairp xs)) (cons 'err (cat "improper (files ...) list in ratchet file: " (fmt-sexp xs))))
+    (t (fmt-ratchet-items (cdr xs) (cons (cat "    " (fmt-sexp (car xs))) acc)))))
 
 ;; Maps fmt-ratchet-section over all sections of (size-ratchet ...), returning (ok . texts) or the first error.
 (def- fmt-ratchet-sections (xs (old-src str) fn-shards acc)
-  (if (null xs)
-    (cons 'ok (reverse acc))
-    (let ((r (fmt-ratchet-section (car xs) old-src fn-shards)))
-      (if (not (eq (car r) 'ok))
-        r
-        (fmt-ratchet-sections (cdr xs) old-src fn-shards (cons (cdr r) acc))))))
+  (cond
+    ((null xs) (cons 'ok (reverse acc)))
+    ((not (pairp xs)) (cons 'err (cat "improper (size-ratchet ...) section list: " (fmt-sexp xs))))
+    (t
+     (let ((r (fmt-ratchet-section (car xs) old-src fn-shards)))
+       (if (not (eq (car r) 'ok))
+         r
+         (fmt-ratchet-sections (cdr xs) old-src fn-shards (cons (cdr r) acc)))))))
 
 ;; Parses and re-keys a size_ratchet.sexp string, returning (ok . new-text) or (err . msg).
 (def- rekey-ratchet-text ((raw str) (old-src str) fn-shards) !try
@@ -1381,7 +1389,7 @@
           (leaked "symlink-ancestor: file written outside workspace")
           (t nil))))))
 
-;; Regression: dotted pairs in malformed manifests fail cleanly without Expected-pair crashes.
+;; Regression: dotted pairs in malformed manifests, scopes, and ratchets fail cleanly without crashes or truncation.
 (def- self-test-dotted-manifest () -> (? str) (!io !fs !exec !try)
   (let ((d (sh/mktemp-dir "alien-split-dot")))
     (if (null d)
@@ -1389,12 +1397,20 @@
       (let* ((m1 (sh/path-join d "m1.sexp"))
              (m2 (sh/path-join d "m2.sexp"))
              (m3 (sh/path-join d "m3.sexp"))
+             (m4 (sh/path-join d "m4.sexp"))
              (_w1 (write-file m1 "(split-manifest (bad \"a\" . \"b\"))\n"))
              (_w2 (write-file m2 "(split-manifest (source \"a.aln\" . \"b.aln\"))\n"))
              (_w3 (write-file m3 "(split-manifest (source \"a.aln\") . bad)\n"))
+             (_w4 (write-file m4 "(split-manifest (source \"a.aln\") (rules (assign ((mod \"m\" . \"junk\") \"f\") \"b.aln\")))\n"))
              (r1 (load-manifest d m1))
              (r2 (load-manifest d m2))
-             (r3 (load-manifest d m3)))
+             (r3 (load-manifest d m3))
+             (r4 (load-manifest d m4))
+             (fs (put (map) (def-key 'top "g") (list "b.aln")))
+             (rr1 (rekey-ratchet-text "(size-ratchet (files . bad) (funcs (\"a.aln\" top \"g\" 170)))\n" "a.aln" fs))
+             (rr2 (rekey-ratchet-text "(size-ratchet (funcs (\"a.aln\" top \"g\" 170) . bad))\n" "a.aln" fs))
+             (rr3 (rekey-ratchet-text "(size-ratchet (files) . bad)\n" "a.aln" fs))
+             (rr4 (rekey-ratchet-text "(size-ratchet (files) (funcs (\"a.aln\" top \"g\" 170 . \"junk\")))\n" "a.aln" fs)))
         (sh/rm-rf d)
         (cond
           ((not (and (eq (car r1) 'err) (s/contains (cdr r1) "(bad \"a\" . \"b\")")))
@@ -1403,6 +1419,16 @@
            "dotted-manifest: dotted source clause was accepted")
           ((not (eq (car r3) 'err))
            "dotted-manifest: dotted top-level clause list was accepted")
+          ((not (eq (car r4) 'err))
+           "dotted-manifest: dotted scope (mod \"m\" . \"junk\") was accepted")
+          ((not (eq (car rr1) 'err))
+           "dotted-ratchet: dotted (files . bad) was accepted")
+          ((not (eq (car rr2) 'err))
+           "dotted-ratchet: dotted (funcs ... . bad) was accepted")
+          ((not (eq (car rr3) 'err))
+           "dotted-ratchet: dotted (size-ratchet ... . bad) was accepted")
+          ((not (eq (car rr4) 'err))
+           "dotted-ratchet: dotted func entry was accepted")
           (t nil))))))
 
 ;; Runs every self-test case and prints one PASS or FAIL line, returning the process exit code.

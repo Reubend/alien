@@ -22,15 +22,21 @@
 (def xaf-atomic-script () -> str
   (cat "PATH=/usr/bin:/bin; " (xaf-sh-portable-fns) "if [ -L \"$1\" ] || [ ! -f \"$1\" ]; then echo \"alien-fmt: refusing to overwrite symlink or non-regular file: $1\" >&2; exit 1; fi; if [ \"$(st %h -- \"$1\")\" != 1 ]; then echo \"alien-fmt: refusing to rewrite a file with multiple hard links (rename would break the link): $1\" >&2; exit 1; fi; case \"$(st %A -- \"$1\")\" in ??w*) ;; *) echo \"alien-fmt: refusing to overwrite a read-only file: $1\" >&2; exit 1;; esac; d=$(dirname -- \"$1\"); b=$(basename -- \"$1\"); t=$(mktemp -- \"$d/.${b}.fmt.XXXXXX\") || exit 1; cat > \"$t\" && cp_mode \"$1\" \"$t\" && mv_t \"$t\" \"$1\" || { rm -f -- \"$t\"; exit 1; }"))
 
-;; Atomically replace a regular file in place with formatted output via `xaf-atomic-script`.
-(def xaf-write-atomic ((path str) (out str)) -> bool (!fs !exec)
+;; Print a runtime diagnostic to stderr without a Lisp backtrace and return exit code 1.
+(def- xaf-fail ((msg str)) -> i64 !io
+  (progn
+    (print-err msg)
+    1))
+
+;; Atomically replace a regular file in place with formatted output via `xaf-atomic-script`, returning (values ok err).
+(def xaf-write-atomic ((path str) (out str)) (!fs !exec)
   (let* ((ex (sys-exec
                (list "/bin/sh" "-c" (xaf-atomic-script) "_" path)
                out))
          (rc (nth 0 ex)))
     (if (fx= rc 0)
-      t
-      (error (cat "alien-fmt write error for " path ": " (xaf-trim-right (nth 2 ex)))))))
+      (values t nil)
+      (values nil (cat "alien-fmt write error for " path ": " (xaf-trim-right (nth 2 ex)))))))
 
 ;; Safely read a regular file under `xa-try`, rejecting stat errors, directories, FIFOs, and non-regular files.
 (def xaf-read-source-safe ((path str)) (!fs-ro !try)
@@ -53,21 +59,19 @@
 (def xaf-process-files ((files xaf-StrList) in-place check-only (flags vec) (changed-cnt i64)) -> i64 (!io !fs !exec !try)
   (if (null files)
     (if (and check-only (fx> changed-cnt 0))
-      (error (cat "alien-fmt --check: " (str changed-cnt) " file(s) need formatting"))
+      (xaf-fail (cat "alien-fmt --check: " (str changed-cnt) " file(s) need formatting"))
       0)
     (let ((path (car files)))
       (if (and in-place (xaf-not-regular-p path))
-        (error (cat "alien-fmt: refusing to format symlink or non-regular file in place: " path))
+        (xaf-fail (cat "alien-fmt: refusing to format symlink or non-regular file in place: " path))
         (bind (rok src) (xaf-read-source-safe path)
           (if (null rok)
-            (progn
-              (print-err (cat "alien-fmt: " src))
-              1)
+            (xaf-fail (cat "alien-fmt: " src))
             (bind (ok chg out) (xaf-format-source src flags)
               (cond
-                ((null ok) (error (cat "alien-fmt parse error in " path ": " chg)))
+                ((null ok) (xaf-fail (cat "alien-fmt parse error in " path ": " chg)))
                 ((and (not (eq src out)) (not (xaf-check-comments-preserved src out)))
-                 (error (cat "alien-fmt internal error: comment drift in " path)))
+                 (xaf-fail (cat "alien-fmt internal error: comment drift in " path)))
                 (check-only
                  (if chg
                    (progn
@@ -76,10 +80,12 @@
                    (xaf-process-files (cdr files) in-place check-only flags changed-cnt)))
                 (in-place
                  (if chg
-                   (progn
-                     (xaf-write-atomic path out)
-                     (print (cat "[FMT] " path " (" (str (len src)) " -> " (str (len out)) " B)"))
-                     (xaf-process-files (cdr files) in-place check-only flags (fx+ changed-cnt 1)))
+                   (bind (wok werr) (xaf-write-atomic path out)
+                     (if (null wok)
+                       (xaf-fail werr)
+                       (progn
+                         (print (cat "[FMT] " path " (" (str (len src)) " -> " (str (len out)) " B)"))
+                         (xaf-process-files (cdr files) in-place check-only flags (fx+ changed-cnt 1)))))
                    (xaf-process-files (cdr files) in-place check-only flags changed-cnt)))
                 (t
                  (let ((has-more (not (null (cdr files)))))
@@ -211,8 +217,43 @@
     (equal (xaf-cli-mode-error (at cfg 0) (at cfg 1) (at cfg 2) (at cfg 3) (at cfg 5) (at cfg 4))
            "--self-test cannot be combined with formatting, discovery, or file arguments")))
 
+;; Checks that parse errors, --check diffs, and discovery parse errors exit 1 cleanly without a Lisp backtrace.
+(def- xaf-st-cli-clean-errors ((self str)) -> bool (!io !fs !exec !try)
+  (let* ((mk (sys-exec (list "mktemp" "-d" "/tmp/alien_fmt_ce_XXXXXX") ""))
+         (raw-td (if (fx= (nth 0 mk) 0) (nth 1 mk) ""))
+         (td (let ((n (len raw-td)))
+               (if (and (fx> n 0) (fx= (byte raw-td (fx- n 1)) 10))
+                 (sub raw-td 0 (fx- n 1))
+                 raw-td))))
+    (if (fx= (len td) 0)
+      nil
+      (let* ((bad-f (cat td "/bad.aln"))
+             (dirty-f (cat td "/dirty.aln"))
+             (sym-f (cat td "/sym.aln"))
+             (_w1 (write-file bad-f "(def f (x)\n"))
+             (_w2 (write-file dirty-f "(def f (x) (let ((a 1)) (let ((b 2)) (+ a b))))\n"))
+             (_ln (sys-exec (list "/bin/ln" "-s" dirty-f sym-f) ""))
+             (r-bad (sys-exec (list self bad-f) ""))
+             (r-chk (sys-exec (list self "--check" dirty-f) ""))
+             (r-sym (sys-exec (list self "-i" sym-f) ""))
+             (r-dsc (sys-exec (list self "--discover-macros" bad-f) ""))
+             (_rm (sys-exec (list "rm" "-rf" "--" td) ""))
+             (no-bt (lambda ((r any)) -> bool
+                      (and (fx= (nth 0 r) 1)
+                           (fx< (string-find (nth 2 r) "LispError" 0) 0)
+                           (fx< (string-find (nth 2 r) "Backtrace:" 0) 0))))
+             (ok (and (funcall no-bt r-bad)
+                      (fx>= (string-find (nth 2 r-bad) "parse error" 0) 0)
+                      (funcall no-bt r-chk)
+                      (fx>= (string-find (nth 1 r-chk) "[DIFF]" 0) 0)
+                      (funcall no-bt r-sym)
+                      (fx>= (string-find (nth 2 r-sym) "symlink" 0) 0)
+                      (funcall no-bt r-dsc))))
+        (print (cat (if ok "  [PASS] " "[FAIL] ") "cli-clean-exit-1-no-backtrace"))
+        ok))))
+
 ;; Checks that discovery cannot mask a conflicting check, rewrite, fold, or self-test request.
-(def xaf-st-cli-discovery-modes () (!io !fs-ro !exec)
+(def xaf-st-cli-discovery-modes () (!io !fs !exec !try)
   (let* ((self (sys-readlink "/proc/self/exe"))
          (r-check (sys-exec (list self "--check" "--discover-macros" "unused.aln") ""))
          (r-write (sys-exec (list self "-i" "--discover-higher-order" "unused.aln") ""))
@@ -233,7 +274,7 @@
                   (xaf-st-self-test-conflict-p (list "--discover-min-gain" "25"))
                   (fx= (nth 0 r-empty) 2) (fx>= (string-find (nth 2 r-empty) "at least one input file is required" 0) 0))))
     (print (cat (if ok "  [PASS] " "[FAIL] ") "cli-discovery-modes-and-empty-check"))
-    ok))
+    (and ok (xaf-st-cli-clean-errors self))))
 
 ;; Top-level `alien-fmt` CLI entrypoint dispatching help, self-test, macro discovery, and file formatting.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
