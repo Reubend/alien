@@ -2616,12 +2616,33 @@
         ((eq tag 'sw-arm) (xa-be-x64-fpx-symbol-refs (cons (xa-air-v-op-arg2 o) (cdr a)) rev))
         (t (xa-be-x64-fpx-symbol-refs (cdr a) rev))))))
 
+;; Byte width of an AIR `(vec elem n)` type, or 0 for non-vector types.
+(def- xa-be-x64-fpx-vec-bytes (ty)
+  (if (not (xa-air-v-vec-type-p ty))
+    0
+    (let ((e (str (nth 1 ty))) (n (nth 2 ty)))
+      (fx* n (cond ((or (equal e "f64") (equal e "i64") (equal e "u64")) 8)
+                   ((or (equal e "f32") (equal e "i32") (equal e "u32")) 4)
+                   ((or (equal e "i16") (equal e "u16") (equal e "f16")) 2)
+                   ((or (equal e "i8") (equal e "u8")) 1)
+                   (t 0))))))
+
+;; True when a runtime AIR instruction uses a 256-bit (32-byte) vector type (AVX2 YMM), requiring `avx2-fma`.
+(def- xa-be-x64-fpx-avx2-seed-p (ins)
+  (let ((op (xa-air-inst-op ins)))
+    (and (stringp op) (fx>= (len op) 2) (fx= (char-code-at op 0) 118) (fx= (char-code-at op 1) 46)
+         (let ((ds (xa-air-inst-dsts ins)) (as (xa-air-inst-args ins)))
+           (or (and (pairp ds) (fx= (xa-be-x64-fpx-vec-bytes (xa-air-v-dst-type (car ds))) 32))
+               (and (pairp as) (eq (xa-air-v-op-tag (car as)) 'imm-type)
+                    (fx= (xa-be-x64-fpx-vec-bytes (xa-air-v-op-arg1 (car as))) 32)))))))
+
 ;; Collect seeds, unproven direct calls, and forbidden address references from one program point.
 (def- xa-be-x64-fpx-summary-op (op a ins unproven runtime r)
   (let* ((rt (or (equal op "call.rt") (equal op "tailcall.rt")))
          (direct (or rt (equal op "call") (equal op "call.u") (equal op "tailcall") (equal op "tailcall.u")))
          (target (if direct (xa-air-v-callee-name a) nil))
-         (seed (and unproven ins (fx= (xa-be-x64-fpx-width ins) 32)))
+         (seed (and unproven ins (or (fx= (xa-be-x64-fpx-width ins) 32)
+                                     (and runtime (xa-be-x64-fpx-avx2-seed-p ins)))))
          ;; User calls resolve to user labels, even when their spelling matches a runtime entry.
          (cl (and unproven (or rt runtime) target))
          (refs (xa-be-x64-fpx-symbol-refs (if target (cdr a) a) (at r 2))))

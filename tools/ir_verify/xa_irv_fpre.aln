@@ -103,7 +103,7 @@
     (t (xav-fp-pad-falls-through-p s (fx+ p 1) end))))
 
 ;;; ---------------------------------------------------------------------------
-;;; 14.2 Pinned m4b_detect_cpu_features (527B) and m4b_detect_sse42 (160B)
+;;; 14.2 Pinned m4b_detect_cpu_features (527B) and m4b_detect_sse42 (408B)
 ;;; ---------------------------------------------------------------------------
 
 ;; Canonical 527-byte hex skeleton of `m4b_detect_cpu_features` with zeroed 4-byte open relocation fields.
@@ -122,11 +122,15 @@
 (def- xav-fp-det-open-offs () -> list
   '(1 14 21 28 95 121 162 241 267 303 329 370 423 449 521))
 
-;; Canonical 160-byte hex skeleton of `m4b_detect_sse42` with zeroed 4-byte open fields at offsets 33 and 140.
+;; Canonical 408-byte hex skeleton of `m4b_detect_sse42` with zeroed 4-byte open fields at offsets 33, 180, 197, 374.
 (def- xav-fp-sse42-canon-hex () -> str
-  (cat "53b8010000004831c90fa25bb80200000048f7c1000010000f846b0000004c8b05000000004983f80074594d8b084983f90074504983c0084c8d1552"
-       "00000041bb0f0000004983fb00741b490fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8"
-       "007402ebaeb802000000eb05b80100000048890500000000c3414c49454e5f4e4f5f53534534323d"))
+  (cat "53b8010000004831c90fa25bb80200000048f7c1000010000f84550100004c8b05000000004983f800745c4d8b084983f90074534983c0084c8d153c"
+       "01000041bb0f0000004983fb00741b490fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8"
+       "007402ebaeb802000000e9ec000000b801000000f6c1020f84de000000b8030000004989ca4981e2000000184981fa000000180f85c20000004c8b05"
+       "0000000041f6c0080f85ac0000004c8b05000000004983f80074594d8b084983f90074504983c0084c8d15a700000041bb0e0000004983fb00741b49"
+       "0fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8007402ebaeb803000000eb4b53b80000"
+       "00000fa24883f80772304831c90f01d04883e0064883f8067520b8070000004831c90fa2f6c320741148f7c10004000074085bb807000000eb0d5bb8"
+       "03000000eb05b80b00000048890500000000c3414c49454e5f4e4f5f53534534323d414c49454e5f4e4f5f415658323d"))
 
 ;; True when offset `i` lies inside one of the 4-byte open relocation fields `opens`.
 (def- xav-fp-in-open-p ((i i64) (opens list)) -> bool
@@ -151,21 +155,26 @@
 (def- xav-fp-det-rip ((elf str) (va i64) (foff i64) (off i64)) -> i64
   (fx+ (fx+ va (fx+ off 4)) (xav-fp-i32 elf (fx+ foff off))))
 
-;; Verify pinned 160-byte `m4b_detect_sse42` body and its two open fields (`rt_cli_envp`, `rt_has_sse42`).
+;; Verify pinned 408-byte `m4b_detect_sse42` body and its four open fields (`rt_cli_envp` x2, `rt_has_sse42` x2).
 (def- xav-fp-check-sse42 ((elf str) (vbase i64) (dv i64) (fb-end i64) (sse-it any)
                           (envp-va i64) (g-fma i64) (g-f16 i64) (g-sha i64)) -> str
   (if (or (null sse-it) (not (eq (at sse-it 1) 'stub)))
     "missing canonical m4b_detect_sse42 stub"
     (let* ((va (at sse-it 2)) (en (at sse-it 3)) (foff (fx- va vbase)))
       (cond
-        ((not (fx= (fx- en va) 160)) "m4b_detect_sse42 length differs from canonical 160 bytes")
-        ((not (xav-fp-match-skel elf foff (xav-fp-sse42-canon-hex) '(33 140) 0 160))
+        ((not (fx= (fx- en va) 408)) "m4b_detect_sse42 length differs from canonical 408 bytes")
+        ((not (xav-fp-match-skel elf foff (xav-fp-sse42-canon-hex) '(33 180 197 374) 0 408))
          "m4b_detect_sse42 bytes or internal CFG differ from canonical")
         (t
-         (let ((e-va (xav-fp-det-rip elf va foff 33))
-               (g-sse (xav-fp-det-rip elf va foff 140)))
+         (let ((e1-va (xav-fp-det-rip elf va foff 33))
+               (g-sse-r (xav-fp-det-rip elf va foff 180))
+               (e2-va (xav-fp-det-rip elf va foff 197))
+               (g-sse (xav-fp-det-rip elf va foff 374)))
            (cond
-             ((not (fx= e-va envp-va)) "m4b_detect_sse42 rt_cli_envp target disagrees with detector")
+             ((or (not (fx= e1-va envp-va)) (not (fx= e2-va envp-va)))
+              "m4b_detect_sse42 rt_cli_envp target disagrees with detector")
+             ((not (fx= g-sse-r g-sse))
+              "m4b_detect_sse42 rt_has_sse42 load and store targets disagree")
              ((not (fx= (fxand g-sse 7) 0)) "m4b_detect_sse42 flag word is not 8-byte aligned")
              ((or (fx< g-sse dv) (fx> (fx+ g-sse 8) fb-end))
               "m4b_detect_sse42 flag word is not file-backed in RW data")
@@ -634,8 +643,8 @@
                   (p-end (if (and (fx>= p-imm 0) has-imm) (fx+ p-imm 1) p-imm))
                   (fpx (cond
                          ((and (fx= map-sel 2) (xav-fp-fma3-op-p op)) 'fma)
-                         ((and vex-l (xav-fp-avx2-int-op-p map-sel op)) 'fma)
-                         ((and vex3 (fx= map-sel 1) (or (fx= op 110) (fx= op 126))) 'fma)
+                         ((and vex-l (xav-fp-avx2-int-op-p map-sel op)) 'avx2)
+                         ((and vex3 (fx= map-sel 1) (or (fx= op 110) (fx= op 126))) 'avx2)
                          ((or (and (fx= map-sel 2) (fx= op 19)) (and (fx= map-sel 3) (fx= op 29))) 'f16c)
                          (t nil)))
                   (wr-p (and (fx= map-sel 1) (or (fx= op 17) (fx= op 127) (fx= op 41) (fx= op 214))))
@@ -995,6 +1004,17 @@
       (equal nm "rt_bytes_notstr") (equal nm "rt_f64_xmm0_to_int")
       (and (fx>= (len nm) 12) (equal (sub nm 0 12) "rt_err_i64_r"))))
 
+;; Known trusted HW stubs gated by their own CPUID/XGETBV probe (AES-NI/VAES/VPCLMULQDQ/AVX2/AVX-512),
+;; allowed to execute non-FMA3/non-F16C AVX2 integer instructions (`'avx2`), never `'fma` or `'f16c`.
+(def- xav-fp-hw-avx2-stub-p ((nm str)) -> bool
+  (or (equal nm "rt_aead_aes128_gcm_hw") (equal nm "rt_aead_aes256_gcm_hw")
+      (equal nm "rt_aead_aes256_gcm_siv_hw") (equal nm "rt_aead_chacha20_avx2")
+      (equal nm "rt_aead_chacha20_avx512") (equal nm "rt_argon2_fill_block_avx2")
+      (equal nm "rt_argon2_fill_block_avx512") (equal nm "rt_sha512_blocks_avx512")
+      (equal nm "rt_keccak1x_avx512") (equal nm "rt_keccak1x_absorb_avx512")
+      (equal nm "rt_keccak4x_hw") (equal nm "rt_ntt_avx2") (equal nm "rt_pqmul_avx2")
+      (equal nm "rt_adler32_hw") (equal nm "rt_crc32_ieee_hw")))
+
 ;; Verifier's copy of `xa-be-x64-peep-rt-sv-p` (`RtSv`): rule (d) requires `P'` to be disjoint from `RtSv`.
 (def- xav-fp-rtsv-p ((nm str)) -> bool
   (or (equal nm "rt_str_range_to_sym") (equal nm "rt_b_string_append") (equal nm "rt_b_string_length")
@@ -1073,7 +1093,7 @@
            (ir (xav-fp-check-imms imms nm pc iv niv det-st det-en vbase text-end g-fma g-f16 cedges)))
       (cond
         ((not (equal (car ir) "")) (vec (car ir) nil nil nil))
-        ((and (eq (at it 1) 'stub) (not (null fpx)))
+        ((and (eq (at it 1) 'stub) (not (null fpx)) (not (and (eq fpx 'avx2) (xav-fp-hw-avx2-stub-p nm))))
          (vec (cat "stub " nm " contains forbidden FMA/F16C instruction") nil nil nil))
         ((and (not (null rk)) (or (xav-fp-overlap-flag-p ra 8 g-fma) (xav-fp-overlap-flag-p ra 8 g-f16))
               (or (eq rk 'lea) (and (not det-p) (eq rk 'write))
@@ -1117,7 +1137,8 @@
            (if (null tit)
              (vec (cat nm "@" (str pc) ": RIP-relative code address targets alignment gap") nil nil nil)
              (let ((e1 (cons (list 'addr (at tit 0) pc) edges))
-                   (en1 (if (or (fx= ra (at tit 2)) (and (fx= ist sse-st) (fx= ra (fx+ sse-st 145))))
+                   (en1 (if (or (fx= ra (at tit 2))
+                                (and (fx= ist sse-st) (or (fx= ra (fx+ sse-st 379)) (fx= ra (fx+ sse-st 394)))))
                           entries (cons (cons (at tit 0) ra) entries))))
                (xav-fp-check-item-insts insts o2i (fx+ i 1) n it iv niv det-st det-en sse-st vbase text-end dv rw-end g-fma g-f16 dranges
                  e1 (cdr ir) en1)))))
@@ -1264,7 +1285,7 @@
       (cond
         ((and (eq fpx 'f16c) (fx= (fxand gm 2) 0))
          (vec (cat nm "@" (str (at ins 0)) ": unguarded F16C instruction (never excused by fpre)") nil))
-        ((and (eq fpx 'fma) (fx= (fxand gm 1) 0))
+        ((and (or (eq fpx 'fma) (eq fpx 'avx2)) (fx= (fxand gm 1) 0))
          (xav-fp-check-item-fpx insts states (fx+ i 1) n nm t))
         (t (xav-fp-check-item-fpx insts states (fx+ i 1) n nm u-fma))))))
 
@@ -1621,7 +1642,7 @@
   (if (fx>= i n)
     (vec "" insts-v o2i-v edges-v cedges-v ent-m)
     (let* ((it (at iv i)) (nm (at it 0)) (kd (at it 1)) (st (at it 2)) (en (at it 3))
-           (dec-en (if (fx= st sse-st) (fx+ st 145) en))
+           (dec-en (if (fx= st sse-st) (fx+ st 379) en))
            (dr (xav-fp-decode-item-loop elf (fx- st vbase) (fx- dec-en vbase) vbase 0 (map) nil)))
       (if (not (equal (at dr 0) ""))
         (vec (at dr 0) insts-v o2i-v edges-v cedges-v ent-m)
@@ -1679,11 +1700,12 @@
       (if (not (equal (at r1 0) ""))
         (vec (at r1 0) states-v p0)
         (let* ((sts1 (xav-fp-guard-wl (at r1 2) ins-v ni o2i (at r1 1) g-fma g-f16 call-ok-m))
-               (fr (xav-fp-check-item-fpx ins-v sts1 0 ni nm nil)))
+               (fr (xav-fp-check-item-fpx ins-v sts1 0 ni nm nil))
+               (hw-avx2 (and (eq (at it 1) 'stub) (xav-fp-hw-avx2-stub-p nm))))
           (if (not (equal (at fr 0) ""))
             (vec (at fr 0) states-v p0)
             (xav-fp-run-guards iv (fx+ i 1) n insts-v o2i-v ent-m g-fma g-f16 call-ok-m (vec-set states-v i sts1)
-              (if (at fr 1) (put p0 nm t) p0))))))))
+              (if (and (at fr 1) (not hw-avx2)) (put p0 nm t) p0))))))))
 
 ;; Collect all root names from `(roots (core ...) (err ...) (static ...))` into a map.
 (def- xav-fp-roots-map ((rcl any) (m map)) -> map

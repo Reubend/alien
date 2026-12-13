@@ -1623,12 +1623,13 @@
     ((fn loop-header) sandbox-fuel-framed (add (call "rt_sandbox_fuel_err")) (remove))))
 
 ;; Runtime names the x86-64 selectors only compare and never emit as an edge: the syscall name table, the `nogc` /
-;; `nhr` whitelists, the noreturn-label predicate, the stack-guard matcher, name-prefix tests and the JIT-only init.
+;; `nhr` / `tco-rt-ok` whitelists, the noreturn-label predicate, the stack-guard matcher, name-prefix tests and the JIT-only init.
 (def xav-x64-lower-edge-non-edges () -> list
-  '("rt_sigaction" "rt_err_" "rt_arena_" "rt_fatal_str" "rt_prim_oob_val" "rt_map_get_str_range" "rt_ffi_memset"
+  '("rt_sigaction" "rt_" "rt_err_" "rt_arena_" "rt_fatal_str" "rt_prim_oob_val" "rt_map_get_str_range" "rt_ffi_memset"
     "rt_equal_bool" "rt_b_recv_stash_put" "rt_b_map_has_sym_raw" "rt_b_map_has_raw" "rt_b_map_has"
     "rt_b_map_get_sym_raw" "rt_b_map_get_raw" "rt_b_map_get_id_sub" "rt_b_map_get_str_sub" "rt_b_map_get" "rt_b_fx_sub" "rt_b_fx_mul" "rt_b_fx_mod" "rt_b_fx_div"
-    "rt_b_fx_add" "rt_b_equal" "rt_w1d_strbuf_writable" "rt_w2s_jit_init_freeze" "rt_sha1_blocks_shani"))
+    "rt_b_fx_add" "rt_b_equal" "rt_w1d_strbuf_writable" "rt_w2s_jit_init_freeze" "rt_sha1_blocks_shani"
+    "rt_alloc_slow" "rt_b_cons"))
 
 ;; RW data words the lowering reads RIP-relative (CPU feature flags): data references, never code-item edges.
 (def xav-x64-lower-edge-data-syms () -> list

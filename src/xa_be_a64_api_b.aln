@@ -2099,13 +2099,13 @@
   (xa-be-a64-post-peep-ex ir call-use-m single-ret-p raw-mv-p 0 nil))
 
 ;; Recover the ordered vector inputs of one scalarized fused-subtract lane. None of the erased SSA names may escape.
-(def- xa-be-a64-fmls-lane (is i k ety dst off uses)
+(def- xa-be-a64-fmls-lane (is i k ety dst off base-d uses)
   (let* ((ia (vec-ref is i)) (ib (vec-ref is (fx+ i 1))) (ic (vec-ref is (fx+ i 2)))
          (f (vec-ref is (fx+ i 3))) (st (vec-ref is (fx+ i 4)))
          (a (xa-be-a64-fmls-extract ia k ety uses)) (b (xa-be-a64-fmls-extract ib k ety uses))
          (c (xa-be-a64-fmls-extract ic k ety uses))
          (sd (xa-be-a64-fmls-single-dst f ety uses))
-         (delta (fx* k (if (equal ety "f64") 8 4))))
+         (delta (fx+ base-d (fx* k (if (equal ety "f64") 8 4)))))
     (if (and a b c sd (equal (xa-air-inst-op f) "l.fmsub")
              (equal (xa-air-inst-args f) (list (cdr a) (cdr b) (cdr c)))
              (equal (xa-air-inst-op st) "l.storex") (null (xa-air-inst-attrs st))
@@ -2127,29 +2127,50 @@
                (equal as (list (list 'imm-type ety) v (list 'imm-i k)))) (cons v d) nil)) nil))
 
 ;; Require the same ordered inputs, base and offset for all contiguous lane stores.
-(def- xa-be-a64-fmls-lanes-p (is i k n ety dst off uses args)
+(def- xa-be-a64-fmls-lanes-p (is i k n ety dst off base-d uses args)
   (or (fx= k n)
-      (and (equal (xa-be-a64-fmls-lane is i k ety dst off uses) args)
-           (xa-be-a64-fmls-lanes-p is (fx+ i 5) (fx+ k 1) n ety dst off uses args))))
+      (and (equal (xa-be-a64-fmls-lane is i k ety dst off base-d uses) args)
+           (xa-be-a64-fmls-lanes-p is (fx+ i 5) (fx+ k 1) n ety dst off base-d uses args))))
 
-;; Keep the portable AIR scalarized. AArch64 can combine exactly 16 bytes into FMLS + STR Q on an Alien vector.
-(def- xa-be-a64-fmls-group (is i vt uses)
+;; Keep the portable AIR scalarized. AArch64 can combine exactly 16 bytes into FMLS + STR Q on an Alien vector,
+;; preserving non-zero folded `l.storex` base displacements (e.g. +11 header offset) via an `l.add` offset op.
+(def- xa-be-a64-fmls-group (is i vt uses tid)
   (let* ((f (vec-ref is (fx+ i 3))) (st (vec-ref is (fx+ i 4))) (sa (xa-air-inst-args st))
          (ety (xa-air-v-dst-type (car (xa-air-inst-dsts f))))
          (n (cond ((equal ety "f64") 2) ((equal ety "f32") 4) (t 0)))
-         (ty (list 'vec ety n)) (dst (nth 1 sa)) (off (nth 2 sa))
-         (as (if (and (fx> n 0) (fx<= (fx+ i (fx* n 5)) (vec-len is))
+         (ty (list 'vec ety n))
+         (has-st (and (equal (xa-air-inst-op st) "l.storex") (fx= (xa-list-len sa) 6)
+                      (eq (xa-air-v-op-tag (nth 4 sa)) 'imm-i)))
+         (dst (if has-st (nth 1 sa) nil)) (off (if has-st (nth 2 sa) nil))
+         (base-d (if has-st (xa-air-v-op-arg1 (nth 4 sa)) -1))
+         (as (if (and has-st (numberp base-d) (not (f64p base-d)) (xa-air-l-fixnum-fits base-d)
+                      (fx>= base-d 0) (fx<= base-d 4095)
+                      (fx> n 0) (fx<= (fx+ i (fx* n 5)) (vec-len is))
                       (xa-air-v-type-is-p (xa-air-v-op-type dst vt) "val")
                       (xa-air-v-type-is-p (xa-air-v-op-type off vt) "i64"))
-               (xa-be-a64-fmls-lane is i 0 ety dst off uses) nil)))
+               (xa-be-a64-fmls-lane is i 0 ety dst off base-d uses) nil)))
     (if (and as (xa-air-type-eq-p (xa-air-v-op-type (nth 0 as) vt) ty)
                 (xa-air-type-eq-p (xa-air-v-op-type (nth 1 as) vt) ty)
                 (xa-air-type-eq-p (xa-air-v-op-type (nth 2 as) vt) ty)
-                (xa-be-a64-fmls-lanes-p is (fx+ i 5) 1 n ety dst off uses as))
+                (xa-be-a64-fmls-lanes-p is (fx+ i 5) 1 n ety dst off base-d uses as))
       (let* ((nm (xa-air-v-dst-name (car (xa-air-inst-dsts f))))
-             (op (xa-air-mk-inst (list (list nm ty)) "v.a64.fmls" as nil (xa-air-inst-src f) nil))
-             (ss (xa-air-mk-inst nil "v.store" (list (list 'imm-type ty) dst off (list 'var nm)) nil nil nil)))
-        (list (fx* n 5) op ss)) nil)))
+             (op (xa-air-mk-inst (list (list nm ty)) "v.a64.fmls" as nil (xa-air-inst-src f) nil)))
+        (cond
+          ((fx= base-d 0)
+           (let ((ss (xa-air-mk-inst nil "v.store" (list (list 'imm-type ty) dst off (list 'var nm)) nil nil nil)))
+             (cons tid (list (fx* n 5) op ss))))
+          ((eq (xa-air-v-op-tag off) 'imm-i)
+           (let ((ss (xa-air-mk-inst nil "v.store"
+                       (list (list 'imm-type ty) dst (list 'imm-i (+ (xa-air-v-op-arg1 off) base-d)) (list 'var nm))
+                       nil nil nil)))
+             (cons tid (list (fx* n 5) op ss))))
+          (t
+           (let* ((fr (xa-air-opt-fresh-var "_a64_fmls_off_" tid vt))
+                  (onm (car fr))
+                  (oa (xa-air-mk-inst (list (list onm "i64")) "l.add" (list off (list 'imm-i base-d)) nil nil nil))
+                  (ss (xa-air-mk-inst nil "v.store" (list (list 'imm-type ty) dst (list 'var onm) (list 'var nm)) nil nil nil)))
+             (cons (cdr fr) (list (fx* n 5) oa op ss))))))
+      nil)))
 
 ;; Cheap prefilter for the first lane; exact validation happens before the backend changes any instruction.
 (def- xa-be-a64-fmls-candidate-p (is i)
@@ -2157,31 +2178,32 @@
        (equal (xa-air-inst-op (vec-ref is (fx+ i 3))) "l.fmsub")))
 
 ;; Rebuild only changed blocks, and compute function-wide use counts lazily on the first candidate.
-(def- xa-be-a64-fmls-walk (bs b i vt uses changed)
+(def- xa-be-a64-fmls-walk (bs b i vt uses tid changed)
   (cond
     ((fx= b (vec-len bs)) (if changed bs nil))
     (t
      (let* ((blk (vec-ref bs b)) (is (xa-air-blk-insts blk)))
        (cond
-         ((fx= i (vec-len is)) (xa-be-a64-fmls-walk bs (fx+ b 1) 0 vt uses changed))
-         ((not (xa-be-a64-fmls-candidate-p is i)) (xa-be-a64-fmls-walk bs b (fx+ i 1) vt uses changed))
+         ((fx= i (vec-len is)) (xa-be-a64-fmls-walk bs (fx+ b 1) 0 vt uses tid changed))
+         ((not (xa-be-a64-fmls-candidate-p is i)) (xa-be-a64-fmls-walk bs b (fx+ i 1) vt uses tid changed))
          (t
           (let* ((um (if uses uses (xa-air-opt-count-uses-blks bs 0 (vec-len bs) (map))))
-                 (r (xa-be-a64-fmls-group is i vt um)))
-            (if (null r) (xa-be-a64-fmls-walk bs b (fx+ i 1) vt um changed)
-              (let* ((out (xa-be-a64-fmls-replace is i r))
+                 (gr (xa-be-a64-fmls-group is i vt um tid)))
+            (if (null gr) (xa-be-a64-fmls-walk bs b (fx+ i 1) vt um tid changed)
+              (let* ((r (cdr gr))
+                     (out (xa-be-a64-fmls-replace is i r))
                      (bb (xa-air-mk-blk b (xa-air-blk-name blk) (xa-air-blk-params blk)
                            out (xa-air-blk-term blk) (xa-air-blk-attrs blk))))
-                (xa-be-a64-fmls-walk (vec-set bs b bb) b (fx+ i 2) vt um t))))))))))
+                (xa-be-a64-fmls-walk (vec-set bs b bb) b (fx+ i (xa-list-len (cdr r))) vt um (car gr) t))))))))))
 
 ;; Replace the verified run and retain the surrounding instruction order.
 (def- xa-be-a64-fmls-replace (is i r)
   (xa-air-list-to-vec (xa-rev-prepend (xa-air-opt-vec-to-rev-list is 0 i nil)
-    (cons (nth 1 r) (cons (nth 2 r) (reverse (xa-air-opt-vec-to-rev-list is (fx+ i (car r)) (vec-len is) nil)))))))
+    (xa-append-fast (cdr r) (reverse (xa-air-opt-vec-to-rev-list is (fx+ i (car r)) (vec-len is) nil))))))
 
 ;; Run the combine before allocation so all three packed inputs and any spilled result get correct live ranges.
 (def- xa-be-a64-fmls-combine (fn)
-  (let* ((bs (xa-air-fn-blocks fn)) (out (xa-be-a64-fmls-walk bs 0 0 (xa-air-fn-valtbl fn) nil nil)))
+  (let* ((bs (xa-air-fn-blocks fn)) (out (xa-be-a64-fmls-walk bs 0 0 (xa-air-fn-valtbl fn) nil 0 nil)))
     (if out (xa-air-opt-rebuild-fn-bi fn out (xa-air-fn-blkidx fn)) fn)))
 
 ;; MIR build plus allocation `(air-fn mir-res ra-res)` with optional NHR non-safepoint map and AArch64 IPRA leaf clobbers,

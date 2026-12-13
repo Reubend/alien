@@ -144,27 +144,43 @@
                      "  (if (fx<= n 0) v\n"
                      "    (let (((v1 !i64-vec) (i64-vec-set v 0 n)))\n"
                      "      (evil-loop w v1 (fx- n 1)))))\n"
+                     "(def- evil-loop3 ((v !i64-vec) (w !i64-vec) (u !i64-vec) (n i64)) -> !i64-vec\n"
+                     "  (if (fx<= n 0) v\n"
+                     "    (let (((v1 !i64-vec) (i64-vec-set v 0 n)))\n"
+                     "      (evil-loop3 w u v1 (fx- n 1)))))\n"
                      "(def- good-loop ((v !i64-vec) (n i64)) -> !i64-vec\n"
                      "  (if (fx<= n 0) v\n"
                      "    (let (((v1 !i64-vec) (i64-vec-set v 0 n)))\n"
                      "      (good-loop v1 (fx- n 1)))))\n"
                      "(def main () -> i64\n"
                      "  (let* (((o !i64-vec) (i64-vec-make 4 777))\n"
+                     "         ((o2 !i64-vec) (i64-vec-make 4 666))\n"
+                     "         ((o3 !i64-vec) (i64-vec-make 4 888))\n"
                      "         ((g !i64-vec) (i64-vec-make 4 5))\n"
                      "         ((g1 !i64-vec) (good-loop g 3))\n"
                      "         (r (with-arena\n"
                      "              (let* (((in !i64-vec) (i64-vec-make 4 10))\n"
-                     "                     ((rv !i64-vec) (evil-loop in o 2)))\n"
-                     "                (i64-vec-ref rv 0)))))\n"
+                     "                     ((in2 !i64-vec) (i64-vec-make 4 20))\n"
+                     "                     ((rv !i64-vec) (evil-loop in o 2))\n"
+                     "                     ((rv3 !i64-vec) (evil-loop3 in2 o2 o3 3)))\n"
+                     "                (fx+ (i64-vec-ref rv 0) (i64-vec-ref rv3 0))))))\n"
                      "    (fx+ r (i64-vec-ref g1 0))))\n")))
          (a2 (emit-airl alien "-O2" swap-src swap-air))
+         (ev2 (if (null a2) "" (func-text a2 "evil-loop")))
+         (ev2-ok (and (not (null a2))
+                      (fx> (len (func-text a2 "evil-loop__pwf")) 0)
+                      (s/contains ev2 "(block ptw_tg_1 ")
+                      (s/contains ev2 "(l.xor ptw_vb_1 ptw_vb)")
+                      (s/contains ev2 "(block ptw_ow_1 ")))
          (f0 (report (and (not (null a2))
-                          (fx= (len (func-text a2 "evil-loop__pwf")) 0)
+                          ev2-ok
+                          (fx= (len (func-text a2 "evil-loop3__pwf")) 0)
                           (fx> (len (func-text a2 "good-loop__pwf")) 0))
-               "PTW entry-loop swap rejects unproven back-edge param; valid loop keeps twin"
+               "PTW 2-param swap guards both writable+distinct; 3-param unproven back-edge rejected; valid loop keeps twin"
                (if (null a2) "emit-air-l failed"
-                 (cat "evil__pwf=" (cat (str (len (func-text a2 "evil-loop__pwf")))
-                                     (cat " good__pwf=" (str (len (func-text a2 "good-loop__pwf")))))))))
+                 (cat "evil2_ok=" (cat (str ev2-ok)
+                                   (cat " evil3__pwf=" (cat (str (len (func-text a2 "evil-loop3__pwf")))
+                                                         (cat " good__pwf=" (str (len (func-text a2 "good-loop__pwf")))))))))))
          (i32-src (join-path work "ptw_i32_sw.aln"))
          (win-obj (join-path work "ptw_i32_sw.obj"))
          (_w2 (write-file i32-src
@@ -216,6 +232,10 @@
                     "  (if (fx<= n 0) v\n"
                     "    (let (((v1 !i64-vec) (i64-vec-set v 0 n)))\n"
                     "      (evil-loop w v1 (fx- n 1)))))\n"
+                    "(def- evil-alias-loop ((v i64-vec) (w i64-vec) (n i64)) -> i64-vec\n"
+                    "  (if (fx<= n 0) v\n"
+                    "    (let ((v1 (i64-vec-set v 0 n)))\n"
+                    "      (evil-alias-loop w v1 (fx- n 1)))))\n"
                     "(def- step-i32 ((v !i32-vec) (n i64)) -> i64\n"
                     "  (let (((v1 !i32-vec) (i32-vec-set v 0 n)))\n"
                     "    (if (fx> n 0) (fx+ 1 (step-i32 v1 (fx- n 1))) n)))\n"
@@ -224,13 +244,16 @@
                     "    (if (fx> n 0) (fx+ 1 (step-u8 v1 (fx- n 1))) n)))\n"
                     "(def main () -> i64\n"
                     "  (let* (((o !i64-vec) (i64-vec-make 4 777))\n"
+                    "         (o-ro (i64-vec-make 4 777))\n"
                     "         ((vi !i32-vec) (i32-vec-make 4 10))\n"
                     "         ((vu !u8-vec) (u8-vec-make 4 10))\n"
                     "         (r1 (with-arena\n"
                     "               (let* (((in !i64-vec) (i64-vec-make 4 10))\n"
                     "                      ((rv !i64-vec) (evil-loop in o 2)))\n"
-                    "                 (i64-vec-ref rv 0)))))\n"
-                    "    (fx+ r1 (fx+ (step-i32 vi 5) (step-u8 vu 5)))))\n")))
+                    "                 (i64-vec-ref rv 0))))\n"
+                    "         (ar (evil-alias-loop o-ro o-ro 2))\n"
+                    "         (ok-al (if (and (fx= (i64-vec-ref o-ro 0) 777) (fx= (i64-vec-ref ar 0) 2)) 0 2000)))\n"
+                    "    (fx+ ok-al (fx+ r1 (fx+ (step-i32 vi 5) (step-u8 vu 5))))))\n")))
          (c1 (sh/exec-cmd (list "timeout" "300" alien "-O1" "--file" src "--out-elf" b1) ""))
          (c2 (sh/exec-cmd (list "timeout" "300" alien "-O2" "--file" src "--out-elf" b2) ""))
          (ok-c (and (fx= (at c1 0) 0) (fx= (at c2 0) 0)))

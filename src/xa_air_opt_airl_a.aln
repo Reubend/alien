@@ -814,10 +814,11 @@
          (a0-is-var (eq (xa-air-v-op-tag a0) 'var))
          (d (if a0-is-var (get def-m (xa-air-v-op-arg1 a0)) nil)))
     (cond
-      ;; Round-trip: l.val.bits (l.fix.word w) when w is tag0 -> w
+      ;; Round-trip: l.val.bits (l.fix.word w) when w is tag0 (in tag0-m or via (attr tag0 t)) -> w
       ((and (not (null d)) (eq (car d) 'fix-word))
-       (let ((w-op (nth 1 d)))
-         (if (xa-air-opt-l-op-tag0-p w-op tag0-m)
+       (let ((w-op (nth 1 d))
+             (has-t0-attr (and (pairp (cdr (cdr d))) (nth 2 d))))
+         (if (or (xa-air-opt-l-op-tag0-p w-op tag0-m) has-t0-attr)
            (let* ((cr (xa-air-opt-l-copy-to-op d0 w-op "i64" valtbl tag0-m ci64-m def-m fit61-m subst))
                   (next (list (nth 4 cr) alloc-m fstore1)))
              (xa-air-opt-l-sr-insts insts (fx+ i 1) n valtbl blocks
@@ -914,11 +915,11 @@
        (let* ((has-t0 (xa-air-opt-tags-has-p attrs "tag0"))
               (nattrs (if has-t0 attrs (xa-air-opt-attrs-set attrs "tag0" t)))
               (nins (if has-t0 ins (xa-air-mk-inst dsts op args facts isrc nattrs)))
-              (ndef (put def-m d0 (list 'fix-word a0))))
+              (ndef (put def-m d0 (list 'fix-word a0 t))))
          (xa-air-opt-l-sr-insts insts (fx+ i 1) n valtbl blocks tag0-m ci64-m cb1-m not-b1-m ndef subst ext1 tmp-id
            (xa-air-opt-l-sr-acc insts i nins acc chg (or sub-chg (not has-t0))) (or nchg-keep (not has-t0)))))
       (t
-       (let ((ndef (put def-m d0 (list 'fix-word a0))))
+       (let ((ndef (put def-m d0 (list 'fix-word a0 (xa-air-opt-kd-attr-true-p attrs "tag0")))))
          (xa-air-opt-l-sr-insts insts (fx+ i 1) n valtbl blocks tag0-m ci64-m cb1-m not-b1-m ndef subst ext1 tmp-id acc-keep nchg-keep))))))
 
 ;; Forwards a tracked f64 box store to a matching load when available.
