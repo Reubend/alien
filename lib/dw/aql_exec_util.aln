@@ -6,6 +6,8 @@
   (export
     ;; 1. Shared int-key hash & row/projection helpers
     dw-hash-i64-slot dw-slice-rows dw-simple-col-proj-p
+    dw-cols-in-bounds-p dw-sort-keys-in-bounds-p
+    dw-pvec-find-i64 dw-pvec-add-uniq dw-pvec-add-all-uniq
     dw-match-cs-f64-aggs dw-match-cnt-star-only-p
     ;; 2. Flat open-addressed affine i64 hash set & dense distinct bitset
     I64HashSet make-i64hashset i64hashset-keys i64hashset-used i64hashset-cnt i64hashset-cap
@@ -56,6 +58,34 @@
            ((p/ExprCol ci)
             (if (and (fx>= ci 0) (fx< ci ncols)) (dw-simple-col-proj-p es ncols (fx+ i 1) n) nil))
            (_ nil)))))
+
+  ;; True iff every column index in cs[i..n) is within [0..ncols).
+  (def dw-cols-in-bounds-p ((cs (pvec i64)) (ncols i64) (i i64) (n i64)) -> bool
+    (cond
+      ((fx>= i n) t)
+      ((let ((c (pvec-ref cs i))) (and (fx>= c 0) (fx< c ncols)))
+       (dw-cols-in-bounds-p cs ncols (fx+ i 1) n))
+      (t nil)))
+
+  ;; True iff every sort key column index in keys[i..n) is within [0..ncols).
+  (def dw-sort-keys-in-bounds-p ((keys (pvec p/DwSortKey)) (ncols i64) (i i64) (n i64)) -> bool
+    (cond
+      ((fx>= i n) t)
+      ((let ((c (p/dwsortkey-col (pvec-ref keys i)))) (and (fx>= c 0) (fx< c ncols)))
+       (dw-sort-keys-in-bounds-p keys ncols (fx+ i 1) n))
+      (t nil)))
+
+  ;; Return index of target column c in xs[i..n), or -1 if absent.
+  (def dw-pvec-find-i64 ((xs (pvec i64)) (c i64) (i i64) (n i64)) -> i64
+    (cond ((fx>= i n) -1) ((fx= (pvec-ref xs i) c) i) (t (dw-pvec-find-i64 xs c (fx+ i 1) n))))
+
+  ;; Append column index c to xs if not already present.
+  (def dw-pvec-add-uniq ((xs (pvec i64)) (c i64)) -> (pvec i64)
+    (if (fx>= (dw-pvec-find-i64 xs c 0 (pvec-len xs)) 0) xs (pvec-push xs c)))
+
+  ;; Append all indices from src[i..n) into dst uniquely.
+  (def dw-pvec-add-all-uniq ((src (pvec i64)) (i i64) (n i64) (dst (pvec i64))) -> (pvec i64)
+    (if (fx>= i n) dst (dw-pvec-add-all-uniq src (fx+ i 1) n (dw-pvec-add-uniq dst (pvec-ref src i)))))
 
   ;; Return F64 column ordinal if aggs is exactly [COUNT(*), SUM(f64_col)], else -1.
   (def dw-match-cs-f64-aggs ((sc s/DwSchema) (aggs (pvec p/DwAggSpec))) -> i64
@@ -776,7 +806,7 @@
       (match (p/dwaggspec-op sp)
         (p/AggCountStar (s/DwValI64 (c/dwtable-total-rows tbl)))
         (p/AggCount
-         (if (or (not (null ex)) (fx< ci 0)) nil
+         (if (or (not (null ex)) (fx< ci 0) (fx>= ci (s/dw-schema-col-count sc))) nil
            (let ((ty (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) ci))))
              (match ty
                ((s/DwFixedF32 _) nil) (s/DwListI64 nil)
@@ -787,7 +817,7 @@
                         ((c/FltZone _ _ _ nl _ _) (s/DwValI64 (fx- (c/dwtable-total-rows tbl) nl)))
                         ((c/StrZone _ _ _ _ _ nn _ _) (s/DwValI64 nn))))))))))
         (p/AggMin
-         (if (or (not (null ex)) (fx< ci 0)) nil
+         (if (or (not (null ex)) (fx< ci 0) (fx>= ci (s/dw-schema-col-count sc))) nil
            (let ((ty (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) ci)))
                  (zm (dw-stripe-col-zone-lp sts ci 0 (pvec-len sts) nil)))
              (if (null zm) (if (fx= (c/dwtable-total-rows tbl) 0) (s/DwValNull) nil)
@@ -807,7 +837,7 @@
                       ((c/StrZone _ _ _ _ _ nn _ _)
                        (if (fx= nn 0) (s/DwValNull) nil)))))))))
         (p/AggMax
-          (if (or (not (null ex)) (fx< ci 0))
+          (if (or (not (null ex)) (fx< ci 0) (fx>= ci (s/dw-schema-col-count sc)))
             nil
             (let ((ty (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) ci)))
                   (zm (dw-stripe-col-zone-lp sts ci 0 (pvec-len sts) nil)))

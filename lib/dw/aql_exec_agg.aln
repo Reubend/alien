@@ -126,15 +126,15 @@
   ;; 4. Vectorized Global Aggregation Over Chunk Slices [lo..hi)
   ;; ---------------------------------------------------------------------------
   (def- agg-spec-fast-p ((sc s/DwSchema) (sp p/DwAggSpec)) -> bool
-    (let ((op (p/dwaggspec-op sp)) (ci (p/dwaggspec-col sp)) (ex (p/dwaggspec-expr sp)))
+    (let ((op (p/dwaggspec-op sp)) (ci (p/dwaggspec-col sp)) (ex (p/dwaggspec-expr sp)) (nc (s/dw-schema-col-count sc)))
       (match op
         (p/AggCountStar t)
         (p/AggCount
-         (and (null ex) (fx>= ci 0)
+         (and (null ex) (fx>= ci 0) (fx< ci nc)
               (match (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) ci))
                 ((s/DwFixedF32 _) nil) (s/DwListI64 nil) (_ t))))
         (p/AggCountDistinct
-         (and (null ex) (fx>= ci 0)
+         (and (null ex) (fx>= ci 0) (fx< ci nc)
               (match (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) ci))
                 (s/DwI64 t) (s/DwI32 t) (s/DwDate32 t) (s/DwTsUs t) (s/DwStrDict t) (s/DwStrView t) (_ nil))))
         (p/AggSum
@@ -145,7 +145,7 @@
          (if (null ex)
            (col-numeric-p sc ci)
            (and (fkind-numeric-p sc (dw-match-f64-expr ex)) (expr-is-float-p sc ex))))
-        (_ (and (null ex) (fx>= ci 0)
+        (_ (and (null ex) (fx>= ci 0) (fx< ci nc)
                 (match (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) ci))
                   (s/DwI64 t) (s/DwI32 t) (s/DwDate32 t) (s/DwTsUs t) (s/DwF64 t) (s/DwF32 t) (_ nil)))))))
   (def- aggs-all-fast-p ((sc s/DwSchema) (aggs (pvec p/DwAggSpec)) (i i64) (n i64)) -> bool
@@ -598,22 +598,22 @@
   ;; 0=CountStar/Count, 1=IntSum, 2=IntAvg, 3=FltSum, 4=FltAvg, 5=IntMin, 6=IntMax, 7=FltMin, 8=FltMax, -1=unsupported.
   (def- grp-spec-kind ((tbl c/DwTable) (sc s/DwSchema) (sp p/DwAggSpec)) -> i64
     (let* ((op (p/dwaggspec-op sp)) (ci (p/dwaggspec-col sp)) (ex (p/dwaggspec-expr sp))
-           (ty (if (and (fx>= ci 0) (fx< ci (s/dw-schema-col-count sc)))
-                 (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) ci)) (s/DwF64)))
-           (is-int (and (null ex) (match ty (s/DwI64 t) (s/DwI32 t) (_ nil)))))
+           (in-b (and (fx>= ci 0) (fx< ci (s/dw-schema-col-count sc))))
+           (ty (if in-b (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) ci)) (s/DwF64)))
+           (is-int (and (null ex) in-b (match ty (s/DwI64 t) (s/DwI32 t) (_ nil)))))
       (match op
         (p/AggCountStar 0)
-        (p/AggCount (if (and (null ex) (fx>= ci 0) (match ty ((s/DwFixedF32 _) nil) (s/DwListI64 nil) (_ t))) 0 -1))
+        (p/AggCount (if (and (null ex) in-b (match ty ((s/DwFixedF32 _) nil) (s/DwListI64 nil) (_ t))) 0 -1))
         (p/AggSum (cond ((and is-int (safe-int-sum-col-p tbl ci ty)) 1)
-                        ((and (null ex) (match ty (s/DwF64 t) (s/DwF32 t) (_ nil))) 3)
+                        ((and (null ex) in-b (match ty (s/DwF64 t) (s/DwF32 t) (_ nil))) 3)
                         ((and (not (null ex)) (fkind-numeric-p sc (dw-match-f64-expr ex)) (expr-is-float-p sc ex)) 3) (t -1)))
         (p/AggAvg (cond ((and is-int (safe-int-sum-col-p tbl ci ty)) 2)
-                        ((and (null ex) (match ty (s/DwF64 t) (s/DwF32 t) (_ nil))) 4)
+                        ((and (null ex) in-b (match ty (s/DwF64 t) (s/DwF32 t) (_ nil))) 4)
                         ((and (not (null ex)) (fkind-numeric-p sc (dw-match-f64-expr ex)) (expr-is-float-p sc ex)) 4) (t -1)))
-        (p/AggMin (if (and (null ex) (fx>= ci 0))
+        (p/AggMin (if (and (null ex) in-b)
                     (cond ((match ty (s/DwI64 t) (s/DwI32 t) (s/DwDate32 t) (s/DwTsUs t) (_ nil)) 5)
                           ((match ty (s/DwF64 t) (s/DwF32 t) (_ nil)) 7) (t -1)) -1))
-        (p/AggMax (if (and (null ex) (fx>= ci 0))
+        (p/AggMax (if (and (null ex) in-b)
                     (cond ((match ty (s/DwI64 t) (s/DwI32 t) (s/DwDate32 t) (s/DwTsUs t) (_ nil)) 6)
                           ((match ty (s/DwF64 t) (s/DwF32 t) (_ nil)) 8) (t -1)) -1))
         (_ -1))))
@@ -638,8 +638,8 @@
           (_ nil)))))
 
   (def dw-vec-plan-grp ((tbl c/DwTable) (gcs (pvec i64)) (specs (pvec p/DwAggSpec))) -> (? DwGrpPlan)
-    (let* ((sc (c/dwtable-schema tbl)) (ng (pvec-len gcs)) (na (pvec-len specs)))
-      (if (or (fx= na 0) (and (not (fx= ng 1)) (not (fx= ng 2)))) nil
+    (let* ((sc (c/dwtable-schema tbl)) (nc (s/dw-schema-col-count sc)) (ng (pvec-len gcs)) (na (pvec-len specs)))
+      (if (or (fx= na 0) (and (not (fx= ng 1)) (not (fx= ng 2))) (not (au/dw-cols-in-bounds-p gcs nc 0 ng))) nil
         (let ((meta (build-grp-meta tbl sc specs 0 na (i64-vec-make na 0) (i64-vec-make na -1) (pvec-empty) (pvec-empty))))
           (if (null meta) nil
             (let ((ks (vec-ref meta 0)) (cs (vec-ref meta 1)) (fks (vec-ref meta 2)) (tys (vec-ref meta 3)))

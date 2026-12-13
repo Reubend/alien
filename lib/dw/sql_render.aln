@@ -179,100 +179,18 @@
   ;; Maximum nesting depth for rendered SQL expressions, predicates, and EXPLAIN plans (fits Wasm32 shadow stack).
   (def- sql-max-depth () -> i64 64)
 
-  ;; Entry wrapper rendering a DwExpr from nesting depth 0.
-  (def- render-expr ((d SqlDialect) (cols (pvec ColRef)) (ex p/DwExpr) (idx i64) (ps (list s/DwVal))) -> (res/Result RenderSt s/DwErr)
-    (render-expr-at d cols ex idx ps 0))
-
-  ;; Renders a DwExpr into dialect SQL up to sql-max-depth.
-  (def- render-expr-at ((d SqlDialect) (cols (pvec ColRef)) (ex p/DwExpr) (idx i64) (ps (list s/DwVal)) (depth i64)) -> (res/Result RenderSt s/DwErr)
-    (if (fx> depth (sql-max-depth))
-      (res/Err (s/DwErrCorrupt "SQL expression exceeds max depth"))
-      (let ((d1 (fx+ depth 1)))
-        (match ex
-          ((p/ExprCol ci)
-           (match (col-name-at cols ci)
-             ((res/Err e) (res/Err e))
-             ((res/Ok qn) (res/Ok (make-renderst qn idx ps)))))
-          ((p/ExprLit v)
-           (match v
-             ((s/DwValNull) (res/Ok (make-renderst "NULL" idx ps)))
-             (_ (res/Ok (make-renderst (placeholder d idx) (fx+ idx 1) (cons v ps))))))
-          ((p/ExprNeg inner)
-           (match (render-expr-at d cols inner idx ps d1)
-             ((res/Err e) (res/Err e))
-             ((res/Ok st) (res/Ok (make-renderst (cat "(-" (renderst-sql st) ")") (renderst-next-idx st) (renderst-params st))))))
-          ((p/ExprCastF64 inner)
-           (match (render-expr-at d cols inner idx ps d1)
-             ((res/Err e) (res/Err e))
-             ((res/Ok st) (res/Ok (make-renderst (cat "CAST(" (renderst-sql st) " AS DOUBLE PRECISION)")
-                                                 (renderst-next-idx st) (renderst-params st))))))
-          ((p/ExprBin op l r)
-           (match (render-expr-at d cols l idx ps d1)
-             ((res/Err e) (res/Err e))
-             ((res/Ok s1)
-              (match (render-expr-at d cols r (renderst-next-idx s1) (renderst-params s1) d1)
-                ((res/Err e) (res/Err e))
-                ((res/Ok s2)
-                 (match op
-                   ((p/BinDivSafe)
-                    (res/Ok (make-renderst (cat "(" (renderst-sql s1) " / NULLIF(" (renderst-sql s2) ", 0))")
-                                           (renderst-next-idx s2) (renderst-params s2))))
-                   (_
-                    (let ((os (match op ((p/BinAdd) "+") ((p/BinSub) "-") ((p/BinMul) "*") ((p/BinMod) "%") (_ "/"))))
-                      (res/Ok (make-renderst (cat "(" (renderst-sql s1) " " os " " (renderst-sql s2) ")")
-                                             (renderst-next-idx s2) (renderst-params s2)))))))))))
-          ((p/ExprCase cp te ee)
-           (match (render-pred-at d cols cp idx ps d1)
-             ((res/Err e) (res/Err e))
-             ((res/Ok s0)
-              (match (render-expr-at d cols te (renderst-next-idx s0) (renderst-params s0) d1)
-                ((res/Err e) (res/Err e))
-                ((res/Ok s1)
-                 (match (render-expr-at d cols ee (renderst-next-idx s1) (renderst-params s1) d1)
-                   ((res/Err e) (res/Err e))
-                   ((res/Ok s2)
-                    (res/Ok (make-renderst (cat "CASE WHEN " (renderst-sql s0) " THEN " (renderst-sql s1) " ELSE " (renderst-sql s2) " END")
-                                           (renderst-next-idx s2) (renderst-params s2))))))))))
-          ((p/ExprFunc nm args)
-           (render-func-dialect d cols (string-downcase nm) args idx ps d1))))))
+  ;; Worklist items for strictly self-tail-recursive O(1)-stack SQL expression & predicate rendering.
+  (data RenderWork
+    (RwExpr (e p/DwExpr) (depth i64))
+    (RwPred (pr p/DwPred) (depth i64))
+    (RwEmit (s str))
+    (RwInTail (vals (pvec s/DwVal)) (neg bool)))
 
   ;; Exact allowlist of portable SQL scalar functions (case match prevents delimiter smuggling such as '|').
   (def- sql-std-func-p ((lo str)) -> bool
     (case lo
       (("coalesce" "nullif" "abs" "floor" "ceil" "round" "lower" "upper" "length" "trim" "substr" "concat") t)
       (else nil)))
-
-  ;; Renders a dialect-aware SQL function call at nesting depth.
-  (def- render-func-dialect ((d SqlDialect) (cols (pvec ColRef)) (lo str) (args (pvec p/DwExpr))
-                             (idx i64) (ps (list s/DwVal)) (depth i64)) -> (res/Result RenderSt s/DwErr)
-    (cond
-      ((and (equal lo "ilike") (fx= (pvec-len args) 2))
-       (match (render-expr-at d cols (pvec-ref args 0) idx ps depth)
-         ((res/Err e) (res/Err e))
-         ((res/Ok s1)
-          (match (render-expr-at d cols (pvec-ref args 1) (renderst-next-idx s1) (renderst-params s1) depth)
-            ((res/Err e) (res/Err e))
-            ((res/Ok s2)
-             (match d
-               ((DialectSqlite)
-                (res/Ok (make-renderst (cat "(LOWER(" (renderst-sql s1) ") LIKE LOWER(" (renderst-sql s2) "))")
-                                       (renderst-next-idx s2) (renderst-params s2))))
-               (_ (res/Ok (make-renderst (cat "(" (renderst-sql s1) " ILIKE " (renderst-sql s2) ")")
-                                         (renderst-next-idx s2) (renderst-params s2))))))))))
-      ((sql-std-func-p lo)
-       (render-fn-args d cols lo args 0 (pvec-len args) idx ps nil depth))
-      (t (res/Err (s/DwErrUnsupported (cat "unsupported SQL render function: " lo))))))
-
-  ;; Renders function arguments args[i..n) at nesting depth.
-  (def- render-fn-args ((d SqlDialect) (cols (pvec ColRef)) (nm str) (args (pvec p/DwExpr)) (i i64) (n i64)
-                        (idx i64) (ps (list s/DwVal)) (acc (list str)) (depth i64)) -> (res/Result RenderSt s/DwErr)
-    (if (fx>= i n)
-      (res/Ok (make-renderst (cat nm "(" (bytes-concat (reverse acc)) ")") idx ps))
-      (match (render-expr-at d cols (pvec-ref args i) idx ps depth)
-        ((res/Err e) (res/Err e))
-        ((res/Ok st)
-         (render-fn-args d cols nm args (fx+ i 1) n (renderst-next-idx st) (renderst-params st)
-                         (cons (cat (if (fx> i 0) ", " "") (renderst-sql st)) acc) depth)))))
 
   ;; Escape LIKE wildcards '%', '_' and '!' with '!' so PredPrefix is portable across standard_conforming_strings modes.
   (def- escape-like-prefix-lp ((st str) (i i64) (n i64) (acc (list str))) -> str
@@ -294,106 +212,174 @@
       (render-in-list d vals (fx+ i 1) n (fx+ idx 1) (cons (pvec-ref vals i) ps)
                       (cons (cat (if (fx> i 0) ", " "") (placeholder d idx)) acc))))
 
-  ;; Entry wrapper rendering a DwPred from nesting depth 0.
-  (def- render-pred ((d SqlDialect) (cols (pvec ColRef)) (pr p/DwPred) (idx i64) (ps (list s/DwVal))) -> (res/Result RenderSt s/DwErr)
-    (render-pred-at d cols pr idx ps 0))
+  ;; Push function arguments args[0..n) onto work in left-to-right evaluation order with ", " separators.
+  (def- push-fn-args-work ((args (pvec p/DwExpr)) (i i64) (depth i64) (work (list RenderWork))) -> (list RenderWork)
+    (if (fx< i 0) work
+      (let ((w1 (cons (RwExpr (pvec-ref args i) depth) work)))
+        (push-fn-args-work args (fx- i 1) depth (if (fx> i 0) (cons (RwEmit ", ") w1) w1)))))
 
-  ;; Renders a DwPred into dialect SQL up to sql-max-depth.
-  (def- render-pred-at ((d SqlDialect) (cols (pvec ColRef)) (pr p/DwPred) (idx i64) (ps (list s/DwVal)) (depth i64)) -> (res/Result RenderSt s/DwErr)
+  ;; Map non-safe binary op to its SQL infix operator token.
+  (def- bin-op-sql ((op p/DwBinOp)) -> str
+    (match op ((p/BinAdd) " + ") ((p/BinSub) " - ") ((p/BinMul) " * ") ((p/BinMod) " % ") (_ " / ")))
+
+  ;; Map comparison op to its SQL infix operator token.
+  (def- cmp-op-sql ((op p/DwCmpOp)) -> str
+    (match op ((p/CmpEq) " = ") ((p/CmpNe) " <> ") ((p/CmpLt) " < ") ((p/CmpLe) " <= ") ((p/CmpGt) " > ") ((p/CmpGe) " >= ")))
+
+  ;; Render leaf PredPrefix with dialect-specific GLOB/LIKE escaping.
+  (def- render-prefix-leaf ((d SqlDialect) (cols (pvec ColRef)) (ci i64) (pfx str) (idx i64) (ps (list s/DwVal)))
+                           -> (res/Result RenderSt s/DwErr)
+    (match (col-name-at cols ci)
+      ((res/Err err) (res/Err err))
+      ((res/Ok qn)
+       (match d
+         ((DialectSqlite)
+          (res/Ok (make-renderst (cat "(" qn " GLOB " (placeholder d idx) ")")
+                                 (fx+ idx 1) (cons (s/DwValStr (cat (escape-glob-prefix-lp pfx 0 (len pfx) nil) "*")) ps))))
+         (_
+          (res/Ok (make-renderst (cat "(" qn " LIKE " (placeholder d idx) " ESCAPE '!')")
+                                 (fx+ idx 1) (cons (s/DwValStr (cat (escape-like-prefix-lp pfx 0 (len pfx) nil) "%")) ps))))))))
+
+  ;; Render leaf PredLike with dialect-specific ESCAPE handling.
+  (def- render-like-leaf ((d SqlDialect) (cols (pvec ColRef)) (ci i64) (pat str) (esc i64) (idx i64) (ps (list s/DwVal)))
+                         -> (res/Result RenderSt s/DwErr)
+    (match (col-name-at cols ci)
+      ((res/Err err) (res/Err err))
+      ((res/Ok qn)
+       (cond
+         ((fx> esc 127) (res/Err (s/DwErrInvalidArg "LIKE escape byte must be ASCII (<= 127)")))
+         ((fx> esc 0)
+          (res/Ok (make-renderst (cat "(" qn " LIKE " (placeholder d idx) " ESCAPE " (placeholder d (fx+ idx 1)) ")")
+                                 (fx+ idx 2) (cons (s/DwValStr (bytes-byte esc)) (cons (s/DwValStr pat) ps)))))
+         (t
+          (match d
+            ((DialectPostgres)
+             (res/Ok (make-renderst (cat "(" qn " LIKE " (placeholder d idx) " ESCAPE '')")
+                                    (fx+ idx 1) (cons (s/DwValStr pat) ps))))
+            (_
+             (res/Ok (make-renderst (cat "(" qn " LIKE " (placeholder d idx) ")")
+                                    (fx+ idx 1) (cons (s/DwValStr pat) ps))))))))))
+
+  ;; Expand one DwExpr into worklist steps (leaf or compound), preserving exact depth cap and SQL formatting.
+  (def- expand-expr-work ((d SqlDialect) (cols (pvec ColRef)) (ex p/DwExpr) (depth i64)
+                          (rest (list RenderWork)) (idx i64) (ps (list s/DwVal)) (frags (list str)))
+                         -> (res/Result (tuple (list RenderWork) i64 (list s/DwVal) (list str)) s/DwErr)
+    (if (fx> depth (sql-max-depth))
+      (res/Err (s/DwErrCorrupt "SQL expression exceeds max depth"))
+      (let ((d1 (fx+ depth 1)))
+        (match ex
+          ((p/ExprCol ci)
+           (match (col-name-at cols ci)
+             ((res/Err e) (res/Err e))
+             ((res/Ok qn) (res/Ok (vec rest idx ps (cons qn frags))))))
+          ((p/ExprLit v)
+           (match v
+             ((s/DwValNull) (res/Ok (vec rest idx ps (cons "NULL" frags))))
+             (_ (res/Ok (vec rest (fx+ idx 1) (cons v ps) (cons (placeholder d idx) frags))))))
+          ((p/ExprNeg inner)
+           (res/Ok (vec (cons (RwExpr inner d1) (cons (RwEmit ")") rest)) idx ps (cons "(-" frags))))
+          ((p/ExprCastF64 inner)
+           (res/Ok (vec (cons (RwExpr inner d1) (cons (RwEmit " AS DOUBLE PRECISION)") rest)) idx ps (cons "CAST(" frags))))
+          ((p/ExprBin op l r)
+           (match op
+             ((p/BinDivSafe)
+              (res/Ok (vec (cons (RwExpr l d1) (cons (RwEmit " / NULLIF(") (cons (RwExpr r d1) (cons (RwEmit ", 0))") rest))))
+                           idx ps (cons "(" frags))))
+             (_
+              (res/Ok (vec (cons (RwExpr l d1) (cons (RwEmit (bin-op-sql op)) (cons (RwExpr r d1) (cons (RwEmit ")") rest))))
+                           idx ps (cons "(" frags))))))
+          ((p/ExprCase cp te ee)
+           (res/Ok (vec (cons (RwPred cp d1)
+                              (cons (RwEmit " THEN ")
+                                    (cons (RwExpr te d1)
+                                          (cons (RwEmit " ELSE ") (cons (RwExpr ee d1) (cons (RwEmit " END") rest))))))
+                        idx ps (cons "CASE WHEN " frags))))
+          ((p/ExprFunc nm args)
+           (let ((lo (string-downcase nm)))
+             (cond
+               ((and (equal lo "ilike") (fx= (pvec-len args) 2))
+                (match d
+                  ((DialectSqlite)
+                   (res/Ok (vec (cons (RwExpr (pvec-ref args 0) d1)
+                                      (cons (RwEmit ") LIKE LOWER(") (cons (RwExpr (pvec-ref args 1) d1) (cons (RwEmit "))") rest))))
+                                idx ps (cons "(LOWER(" frags))))
+                  (_
+                   (res/Ok (vec (cons (RwExpr (pvec-ref args 0) d1)
+                                      (cons (RwEmit " ILIKE ") (cons (RwExpr (pvec-ref args 1) d1) (cons (RwEmit ")") rest))))
+                                idx ps (cons "(" frags))))))
+               ((sql-std-func-p lo)
+                (res/Ok (vec (push-fn-args-work args (fx- (pvec-len args) 1) d1 (cons (RwEmit ")") rest))
+                             idx ps (cons (cat lo "(") frags))))
+               (t (res/Err (s/DwErrUnsupported (cat "unsupported SQL render function: " lo)))))))))))
+
+  ;; Expand one DwPred into worklist steps (leaf or compound), preserving exact depth cap and SQL formatting.
+  (def- expand-pred-work ((d SqlDialect) (cols (pvec ColRef)) (pr p/DwPred) (depth i64)
+                          (rest (list RenderWork)) (idx i64) (ps (list s/DwVal)) (frags (list str)))
+                         -> (res/Result (tuple (list RenderWork) i64 (list s/DwVal) (list str)) s/DwErr)
     (if (fx> depth (sql-max-depth))
       (res/Err (s/DwErrCorrupt "SQL predicate exceeds max depth"))
       (let ((d1 (fx+ depth 1)))
         (match pr
-          ((p/PredTrue) (res/Ok (make-renderst "TRUE" idx ps)))
-          ((p/PredFalse) (res/Ok (make-renderst "FALSE" idx ps)))
+          ((p/PredTrue) (res/Ok (vec rest idx ps (cons "TRUE" frags))))
+          ((p/PredFalse) (res/Ok (vec rest idx ps (cons "FALSE" frags))))
           ((p/PredCmp op l r)
-           (match (render-expr-at d cols l idx ps d1)
-             ((res/Err e) (res/Err e))
-             ((res/Ok s1)
-              (match (render-expr-at d cols r (renderst-next-idx s1) (renderst-params s1) d1)
-                ((res/Err e) (res/Err e))
-                ((res/Ok s2)
-                 (let ((os (match op ((p/CmpEq) "=") ((p/CmpNe) "<>") ((p/CmpLt) "<")
-                                     ((p/CmpLe) "<=") ((p/CmpGt) ">") ((p/CmpGe) ">="))))
-                   (res/Ok (make-renderst (cat "(" (renderst-sql s1) " " os " " (renderst-sql s2) ")")
-                                          (renderst-next-idx s2) (renderst-params s2)))))))))
+           (res/Ok (vec (cons (RwExpr l d1) (cons (RwEmit (cmp-op-sql op)) (cons (RwExpr r d1) (cons (RwEmit ")") rest))))
+                        idx ps (cons "(" frags))))
           ((p/PredBetween e lo hi)
-           (match (render-expr-at d cols e idx ps d1)
-             ((res/Err e1) (res/Err e1))
-             ((res/Ok s0)
-              (match (render-expr-at d cols lo (renderst-next-idx s0) (renderst-params s0) d1)
-                ((res/Err e2) (res/Err e2))
-                ((res/Ok s1)
-                 (match (render-expr-at d cols hi (renderst-next-idx s1) (renderst-params s1) d1)
-                   ((res/Err e3) (res/Err e3))
-                   ((res/Ok s2)
-                    (res/Ok (make-renderst (cat "(" (renderst-sql s0) " BETWEEN " (renderst-sql s1) " AND " (renderst-sql s2) ")")
-                                           (renderst-next-idx s2) (renderst-params s2))))))))))
+           (res/Ok (vec (cons (RwExpr e d1)
+                              (cons (RwEmit " BETWEEN ") (cons (RwExpr lo d1) (cons (RwEmit " AND ") (cons (RwExpr hi d1) (cons (RwEmit ")") rest))))))
+                        idx ps (cons "(" frags))))
           ((p/PredIsNull e)
-           (match (render-expr-at d cols e idx ps d1)
-             ((res/Err err) (res/Err err))
-             ((res/Ok s0) (res/Ok (make-renderst (cat "(" (renderst-sql s0) " IS NULL)") (renderst-next-idx s0) (renderst-params s0))))))
+           (res/Ok (vec (cons (RwExpr e d1) (cons (RwEmit " IS NULL)") rest)) idx ps (cons "(" frags))))
           ((p/PredIsNotNull e)
-           (match (render-expr-at d cols e idx ps d1)
-             ((res/Err err) (res/Err err))
-             ((res/Ok s0) (res/Ok (make-renderst (cat "(" (renderst-sql s0) " IS NOT NULL)") (renderst-next-idx s0) (renderst-params s0))))))
+           (res/Ok (vec (cons (RwExpr e d1) (cons (RwEmit " IS NOT NULL)") rest)) idx ps (cons "(" frags))))
           ((p/PredPrefix ci pfx)
-           (match (col-name-at cols ci)
+           (match (render-prefix-leaf d cols ci pfx idx ps)
              ((res/Err err) (res/Err err))
-             ((res/Ok qn)
-              (match d
-                ((DialectSqlite)
-                 (res/Ok (make-renderst (cat "(" qn " GLOB " (placeholder d idx) ")")
-                                        (fx+ idx 1) (cons (s/DwValStr (cat (escape-glob-prefix-lp pfx 0 (len pfx) nil) "*")) ps))))
-                (_
-                 (res/Ok (make-renderst (cat "(" qn " LIKE " (placeholder d idx) " ESCAPE '!')")
-                                        (fx+ idx 1) (cons (s/DwValStr (cat (escape-like-prefix-lp pfx 0 (len pfx) nil) "%")) ps))))))))
+             ((res/Ok st) (res/Ok (vec rest (renderst-next-idx st) (renderst-params st) (cons (renderst-sql st) frags))))))
           ((p/PredLike ci pat esc)
-           (match (col-name-at cols ci)
+           (match (render-like-leaf d cols ci pat esc idx ps)
              ((res/Err err) (res/Err err))
-             ((res/Ok qn)
-              (cond
-                ((fx> esc 127)
-                 (res/Err (s/DwErrInvalidArg "LIKE escape byte must be ASCII (<= 127)")))
-                ((fx> esc 0)
-                 (res/Ok (make-renderst (cat "(" qn " LIKE " (placeholder d idx) " ESCAPE " (placeholder d (fx+ idx 1)) ")")
-                                        (fx+ idx 2) (cons (s/DwValStr (bytes-byte esc)) (cons (s/DwValStr pat) ps)))))
-                (t
-                 (match d
-                   ((DialectPostgres)
-                    (res/Ok (make-renderst (cat "(" qn " LIKE " (placeholder d idx) " ESCAPE '')")
-                                           (fx+ idx 1) (cons (s/DwValStr pat) ps))))
-                   (_
-                    (res/Ok (make-renderst (cat "(" qn " LIKE " (placeholder d idx) ")")
-                                           (fx+ idx 1) (cons (s/DwValStr pat) ps))))))))))
+             ((res/Ok st) (res/Ok (vec rest (renderst-next-idx st) (renderst-params st) (cons (renderst-sql st) frags))))))
           ((p/PredIn e vals neg)
-           (match (render-expr-at d cols e idx ps d1)
-             ((res/Err err) (res/Err err))
-             ((res/Ok s0)
-              (let ((si (render-in-list d vals 0 (pvec-len vals) (renderst-next-idx s0) (renderst-params s0) nil)))
-                (res/Ok (make-renderst (cat "(" (renderst-sql s0) (if neg " NOT IN (" " IN (") (renderst-sql si) "))")
-                                       (renderst-next-idx si) (renderst-params si)))))))
+           (res/Ok (vec (cons (RwExpr e d1) (cons (RwInTail vals neg) rest)) idx ps (cons "(" frags))))
           ((p/PredAnd l r)
-           (match (render-pred-at d cols l idx ps d1)
-             ((res/Err err) (res/Err err))
-             ((res/Ok s1)
-              (match (render-pred-at d cols r (renderst-next-idx s1) (renderst-params s1) d1)
-                ((res/Err err) (res/Err err))
-                ((res/Ok s2) (res/Ok (make-renderst (cat "(" (renderst-sql s1) " AND " (renderst-sql s2) ")")
-                                                    (renderst-next-idx s2) (renderst-params s2))))))))
+           (res/Ok (vec (cons (RwPred l d1) (cons (RwEmit " AND ") (cons (RwPred r d1) (cons (RwEmit ")") rest))))
+                        idx ps (cons "(" frags))))
           ((p/PredOr l r)
-           (match (render-pred-at d cols l idx ps d1)
-             ((res/Err err) (res/Err err))
-             ((res/Ok s1)
-              (match (render-pred-at d cols r (renderst-next-idx s1) (renderst-params s1) d1)
-                ((res/Err err) (res/Err err))
-                ((res/Ok s2) (res/Ok (make-renderst (cat "(" (renderst-sql s1) " OR " (renderst-sql s2) ")")
-                                                    (renderst-next-idx s2) (renderst-params s2))))))))
+           (res/Ok (vec (cons (RwPred l d1) (cons (RwEmit " OR ") (cons (RwPred r d1) (cons (RwEmit ")") rest))))
+                        idx ps (cons "(" frags))))
           ((p/PredNot inner)
-           (match (render-pred-at d cols inner idx ps d1)
+           (res/Ok (vec (cons (RwPred inner d1) (cons (RwEmit ")") rest)) idx ps (cons "(NOT " frags))))))))
+
+  ;; Strictly self-tail-recursive worklist loop rendering SQL expressions & predicates in O(1) Wasm32 stack.
+  (def- render-work-lp ((d SqlDialect) (cols (pvec ColRef)) (work (list RenderWork))
+                        (idx i64) (ps (list s/DwVal)) (frags (list str))) -> (res/Result RenderSt s/DwErr)
+    (if (null work)
+      (res/Ok (make-renderst (bytes-concat (reverse frags)) idx ps))
+      (let ((rest (cdr work)))
+        (match (car work)
+          ((RwEmit s) (render-work-lp d cols rest idx ps (cons s frags)))
+          ((RwInTail vals neg)
+           (let ((si (render-in-list d vals 0 (pvec-len vals) idx ps nil)))
+             (render-work-lp d cols rest (renderst-next-idx si) (renderst-params si)
+                             (cons (cat (if neg " NOT IN (" " IN (") (renderst-sql si) "))") frags))))
+          ((RwExpr ex depth)
+           (match (expand-expr-work d cols ex depth rest idx ps frags)
              ((res/Err err) (res/Err err))
-             ((res/Ok s0) (res/Ok (make-renderst (cat "(NOT " (renderst-sql s0) ")")
-                                                 (renderst-next-idx s0) (renderst-params s0))))))))))
+             ((res/Ok t4) (render-work-lp d cols (vec-ref t4 0) (vec-ref t4 1) (vec-ref t4 2) (vec-ref t4 3)))))
+          ((RwPred pr depth)
+           (match (expand-pred-work d cols pr depth rest idx ps frags)
+             ((res/Err err) (res/Err err))
+             ((res/Ok t4) (render-work-lp d cols (vec-ref t4 0) (vec-ref t4 1) (vec-ref t4 2) (vec-ref t4 3)))))))))
+
+  ;; Entry wrapper rendering a DwExpr from nesting depth 0 in O(1) Wasm32 call stack.
+  (def- render-expr ((d SqlDialect) (cols (pvec ColRef)) (ex p/DwExpr) (idx i64) (ps (list s/DwVal))) -> (res/Result RenderSt s/DwErr)
+    (render-work-lp d cols (list (RwExpr ex 0)) idx ps nil))
+
+  ;; Entry wrapper rendering a DwPred from nesting depth 0 in O(1) Wasm32 call stack.
+  (def- render-pred ((d SqlDialect) (cols (pvec ColRef)) (pr p/DwPred) (idx i64) (ps (list s/DwVal))) -> (res/Result RenderSt s/DwErr)
+    (render-work-lp d cols (list (RwPred pr 0)) idx ps nil))
 
   (def- cols-from-table ((tabs (map str c/DwTable)) (tn str)) -> (pvec str)
     (let ((tbl (map-get tabs tn)))

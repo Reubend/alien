@@ -912,9 +912,16 @@
   (def- q6-val->f64 ((v s/DwVal)) -> (? f64)
     (match v ((s/DwValF64 x) x) ((s/DwValI64 x) (f64 x)) ((s/DwValI32 x) (f64 x)) (_ nil)))
 
+  ;; Flatten nested PredAnd conjuncts into a flat list of predicates in O(1) Wasm32 stack.
+  (def- q6-flat-and-lp ((work (list p/DwPred)) (acc (list p/DwPred))) -> (list p/DwPred)
+    (if (null work) acc
+      (match (car work)
+        ((p/PredAnd l r) (q6-flat-and-lp (cons r (cons l (cdr work))) acc))
+        (pr (q6-flat-and-lp (cdr work) (cons pr acc))))))
+
   ;; Flatten nested PredAnd conjuncts into a flat list of predicates.
   (def- q6-flat-and ((pr p/DwPred) (acc (list p/DwPred))) -> (list p/DwPred)
-    (match pr ((p/PredAnd l r) (q6-flat-and l (q6-flat-and r acc))) (_ (cons pr acc))))
+    (q6-flat-and-lp (list pr) acc))
 
   ;; Match Q6 predicate conjuncts (i32 range on c0, f64 [dlo, dhi] on bc, i32 < hi on c2) into Q6Mul2Plan or nil.
   (def- q6-match-ps ((sc s/DwSchema) (ps (list p/DwPred)) (ac i64) (bc i64)
@@ -930,7 +937,8 @@
              ((not (null fv))
               (if (not (f64= fv fv)) nil
                 (q6-match-ps sc (cdr ps) ac bc c0 lo0 hi0 (if (and hdlo (f64> dlo fv)) dlo fv) dhi t hdhi c2 qhi)))
-             ((and (q6-i32-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) c)))
+             ((and (fx>= c 0) (fx< c (s/dw-schema-col-count sc))
+                   (q6-i32-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) c)))
                    (match v ((s/DwValI32 _) t) ((s/DwValI64 _) t) (_ nil)))
               (let ((x (match v ((s/DwValI32 z) z) ((s/DwValI64 z) z) (_ 0))))
                 (if (or (fx< c0 0) (fx= c0 c))
@@ -942,14 +950,16 @@
              ((not (null fv))
               (if (not (f64= fv fv)) nil
                 (q6-match-ps sc (cdr ps) ac bc c0 lo0 hi0 dlo (if (and hdhi (f64< dhi fv)) dhi fv) hdlo t c2 qhi)))
-             ((and (q6-i32-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) c)))
+             ((and (fx>= c 0) (fx< c (s/dw-schema-col-count sc))
+                   (q6-i32-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) c)))
                    (match v ((s/DwValI32 _) t) ((s/DwValI64 _) t) (_ nil)))
               (let ((x (match v ((s/DwValI32 z) z) ((s/DwValI64 z) z) (_ 0))))
                 (if (or (fx< c0 0) (fx= c0 c))
                   (q6-match-ps sc (cdr ps) ac bc c lo0 (if (fx< x hi0) x hi0) dlo dhi hdlo hdhi c2 qhi) nil)))
              (t nil))))
         ((p/PredCmp p/CmpLt (p/ExprCol c) (p/ExprLit v))
-         (if (and (q6-i32-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) c)))
+         (if (and (fx>= c 0) (fx< c (s/dw-schema-col-count sc))
+                  (q6-i32-ty-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) c)))
                   (match v ((s/DwValI32 _) t) ((s/DwValI64 _) t) (_ nil)))
            (let ((rx (match v ((s/DwValI32 z) z) ((s/DwValI64 z) z) (_ 0))))
              (if (fx<= rx (s/DW-I61-MIN)) nil

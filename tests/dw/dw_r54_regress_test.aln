@@ -14,6 +14,8 @@
 (import dw.exec_join :as ej)
 (import dw.exec_agg :as ea)
 (import dw.ref_eval :as re)
+(import dw.aql_exec_vec :as av)
+(import dw.sql_render :as sr)
 (import dw.codec_iceberg :as ice)
 (import dw.codec_csv :as csv)
 
@@ -517,9 +519,100 @@
     (and c-i-bad c-f-bad ext-ok deep-and-ok deep-or-ok deep-case-ok deep-lin-ok
          in-null-ok asof-oob dec-cd-ok neg-off-ok)))
 
+;; Build a right-nested ExprBin addition chain of depth n (`(+ 1 (+ 1 ... leaf))`).
+(def- build-deep-add ((n i64) (acc p/DwExpr)) -> p/DwExpr
+  (if (fx<= n 0) acc (build-deep-add (fx- n 1) (p/ExprBin (p/BinAdd) (p/ExprLit (s/DwValI64 1)) acc))))
+
+;; Build a nested AQL S-expression addition chain of depth n (`(+ 1 (+ 1 ... leaf))`).
+(def- build-deep-sexp-add ((n i64) (acc str)) -> str
+  (if (fx<= n 0) acc (build-deep-sexp-add (fx- n 1) (cat "(+ 1 " acc ")"))))
+
+;; True iff Result is Err(DwErrInvalidArg _).
+(def- inv-arg-p ((r (res/Result (list (pvec s/DwVal)) s/DwErr))) -> bool
+  (match r ((res/Err (s/DwErrInvalidArg _)) t) (_ nil)))
+
+;; Regression tests for fail-closed OOB column guards across vec/fast/ext/agg/ref_eval and O(1)-stack Wasm32 evaluators.
+(def- r790-dw-oob-wasm-regress () -> bool
+  (let* ((cfg (s/dw-default-config))
+         (tbl (table-t))
+         (sc (c/dwtable-schema tbl))
+         (tabs (map-put (make-map) "t" tbl))
+         (row0 (s/dw-pvec-from-list (list (s/DwValI64 10) (s/DwValI32 1) (s/DwValF64 2.5))))
+         (oob-agg-meta (inv-arg-p (av/dw-vec-eval-plan cfg tabs
+                                    (p/PlanHashAgg (p/PlanScan "t" (pvec-empty) nil) (pvec-empty)
+                                                   (pvec-push (pvec-empty) (p/make-dwaggspec (p/AggMin) 99 nil "m"))))))
+         (oob-agg-fast (inv-arg-p (av/dw-vec-eval-plan cfg tabs
+                                    (p/PlanHashAgg (p/PlanScan "t" (pvec-empty)
+                                                               (p/PredCmp (p/CmpGe) (p/ExprCol 0) (p/ExprLit (s/DwValI64 0))))
+                                                   (pvec-empty)
+                                                   (pvec-push (pvec-empty) (p/make-dwaggspec (p/AggCount) 99 nil "c"))))))
+         (oob-grp-sum (inv-arg-p (av/dw-vec-eval-plan cfg tabs
+                                   (p/PlanHashAgg (p/PlanScan "t" (pvec-empty) nil)
+                                                  (pvec-push (pvec-empty) 0)
+                                                  (pvec-push (pvec-empty) (p/make-dwaggspec (p/AggSum) 99 nil "s"))))))
+         (oob-grp-key (inv-arg-p (av/dw-vec-eval-plan cfg tabs
+                                   (p/PlanHashAgg (p/PlanScan "t" (pvec-empty) nil)
+                                                  (pvec-push (pvec-empty) 99)
+                                                  (pvec-push (pvec-empty) (p/make-dwaggspec (p/AggCountStar) -1 nil "c"))))))
+         (oob-ref-agg (inv-arg-p (re/dw-ref-eval-plan cfg tabs
+                                   (p/PlanHashAgg (p/PlanScan "t" (pvec-empty) nil) (pvec-empty)
+                                                  (pvec-push (pvec-empty) (p/make-dwaggspec (p/AggMin) 99 nil "m"))))))
+         (oob-scan (and (inv-arg-p (re/dw-ref-eval-plan cfg tabs (p/PlanScan "t" (pvec-push (pvec-empty) 99) nil)))
+                        (inv-arg-p (av/dw-vec-eval-plan cfg tabs (p/PlanScan "t" (pvec-push (pvec-empty) 99) nil)))
+                        (inv-arg-p (av/dw-vec-eval-plan cfg tabs (p/PlanLimit (p/PlanScan "t" (pvec-push (pvec-empty) 99) nil) 1 0)))))
+         (oob-sort (let ((k99 (pvec-push (pvec-empty) (p/make-dwsortkey 99 nil nil))))
+                     (and (inv-arg-p (re/dw-ref-eval-plan cfg tabs (p/PlanSort (p/PlanScan "t" (pvec-empty) nil) k99)))
+                          (inv-arg-p (av/dw-vec-eval-plan cfg tabs (p/PlanSort (p/PlanScan "t" (pvec-empty) nil) k99)))
+                          (inv-arg-p (av/dw-vec-eval-plan cfg tabs (p/PlanTopN (p/PlanScan "t" (pvec-empty) nil) k99 2 0))))))
+         (oob-win (let ((wsp (p/make-dwwinspec (p/WinLag) 99 (pvec-empty) (pvec-empty) -1 0 1 (s/DwValNull) "w")))
+                    (inv-arg-p (re/dw-ref-eval-plan cfg tabs (p/PlanWindow (p/PlanScan "t" (pvec-empty) nil)
+                                                                           (pvec-push (pvec-empty) wsp))))))
+         (oob-join (inv-arg-p (av/dw-vec-eval-plan cfg tabs
+                                (p/PlanHashAgg
+                                  (p/PlanHashJoin (p/JoinInner) (p/PlanScan "t" (pvec-empty) nil) (p/PlanScan "t" (pvec-empty) nil)
+                                                  (pvec-push (pvec-empty) 99) (pvec-push (pvec-empty) 0) nil t)
+                                  (pvec-push (pvec-empty) 3)
+                                  (pvec-push (pvec-push (pvec-empty) (p/make-dwaggspec (p/AggCountStar) -1 nil "c"))
+                                             (p/make-dwaggspec (p/AggSum) 2 nil "s"))))))
+         (oob-q6 (and (null (sf/dw-fast-match-q6-mul2 sc (c/dwtable-stripes tbl)
+                                                      (p/PredCmp (p/CmpGe) (p/ExprCol 99) (p/ExprLit (s/DwValI64 1))) 2 2))
+                      (null (sf/dw-fast-match-q6-mul2 sc (c/dwtable-stripes tbl) (build-deep-and 160 (p/PredTrue)) 2 2))))
+         (tie-sc (s/make-dwschema "tie" (s/dw-pvec-from-list (list (s/make-dwcoldef "k" (s/DwI64) nil) (s/make-dwcoldef "x" (s/DwF64) nil))) (pvec-empty) 0))
+         (tie-tbl (c/dw-build-table-from-rows (s/dw-sbbf-make-table) tie-sc
+                    (s/dw-pvec-from-list (list (s/dw-pvec-from-list (list (s/DwValI64 1) (s/DwValF64 1.0)))
+                                               (s/dw-pvec-from-list (list (s/DwValI64 2) (s/DwValF64 1.0))))) 0))
+         (oob-ext-topn (null (ext/dw-ext-table-topn tie-tbl
+                               (s/dw-pvec-from-list (list (p/make-dwsortkey 1 nil nil) (p/make-dwsortkey 99 nil nil))) 2 0)))
+         ;; O(1)-stack Wasm32 --wasm-compact regressions: sql_render depth 60 + depth 65 rejection, exec_scan depth 100, aql depth 55
+         (sr-e60 (match (sr/dw-render-query (sr/DialectPostgres) tabs
+                          (p/PlanProject (p/PlanScan "t" (pvec-empty) nil)
+                                         (pvec-push (pvec-empty) (build-deep-add 60 (p/ExprCol 0)))
+                                         (pvec-push (pvec-empty) "v")))
+                   ((res/Ok o) (fx> (len (sr/renderedsql-sql o)) 200))
+                   ((res/Err _) nil)))
+         (sr-p60 (match (sr/dw-render-query (sr/DialectPostgres) tabs
+                          (p/PlanFilter (p/PlanScan "t" (pvec-empty) nil) (build-deep-and 60 (p/PredTrue))))
+                   ((res/Ok o) (fx> (len (sr/renderedsql-sql o)) 500))
+                   ((res/Err _) nil)))
+         (sr-e65-err (match (sr/dw-render-query (sr/DialectPostgres) tabs
+                              (p/PlanProject (p/PlanScan "t" (pvec-empty) nil)
+                                             (pvec-push (pvec-empty) (build-deep-add 65 (p/ExprCol 0)))
+                                             (pvec-push (pvec-empty) "v")))
+                       ((res/Err (s/DwErrCorrupt _)) t)
+                       (_ nil)))
+         (ev-e100 (match (es/dw-eval-expr-row (build-deep-add 100 (p/ExprCol 0)) row0)
+                    ((res/Ok (s/DwValI64 v)) (fx= v 110))
+                    (_ nil)))
+         (aql-q55 (match (aql/dw-aql-query cfg tabs
+                           (cat "(query :from t :where (= id 1) :select ((as " (build-deep-sexp-add 55 "id") " v)))"))
+                    ((res/Ok qr) (equal (rows-str (aql/dwaqlresult-rows qr) "") "[56]"))
+                    ((res/Err _) nil))))
+    (and oob-agg-meta oob-agg-fast oob-grp-sum oob-grp-key oob-ref-agg oob-scan oob-sort
+         oob-win oob-join oob-q6 oob-ext-topn sr-e60 sr-p60 sr-e65-err ev-e100 aql-q55)))
+
 (def main () -> str
   (if (and (binder) (joins) (numeric-compare) (zones) (arithmetic) (iceberg-schema-id) (csv-parsing-guards)
            (cd-and-agg-fast-paths) (r615-agg-strdict-regress) (r615-ext-semi-join-regress)
-           (r739-db-dw-audit-regress))
+           (r739-db-dw-audit-regress) (r790-dw-oob-wasm-regress))
     "DW_R54_OK ALL_TESTS_PASSED"
     "FAIL dw r54"))

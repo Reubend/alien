@@ -1693,7 +1693,9 @@
                    ((s/DwValBool b) (if b "T" "F"))
                    ((s/DwValDec64 x sc)
                     ;; Normalize to canonical scale=9 integer so equal cross-scale decimals hash identically!
-                    (cat "D" (str (* x (s/dw-dec-scale-pow10 (fx- 9 sc))))))
+                    (if (and (fx>= sc 0) (fx<= sc 9))
+                      (cat "D" (str (* x (s/dw-dec-scale-pow10 (fx- 9 sc)))))
+                      (cat "C" (str sc) ":" (str x))))
                    ((s/DwValStr st) (cat "S" (str (len st)) ":" st))
                    ((s/DwValBytes st) (cat "B" (str (len st)) ":" st)))))
         (row-group-key row gcs (fx+ i 1) n (cons (cat (bytes-u32 (len vs)) vs) acc)))))
@@ -1763,15 +1765,40 @@
           ((res/Err e) (res/Err e))
           ((res/Ok r) (emit-groups-loop (cdr ks) gmap aggs (cons r acc)))))))
 
+  ;; True iff every group-by column index in gcs[i..n) is within [0..ncols).
+  (def- gcs-in-bounds-p ((gcs (pvec i64)) (ncols i64) (i i64) (n i64)) -> bool
+    (cond
+      ((fx>= i n) t)
+      ((let ((c (pvec-ref gcs i))) (and (fx>= c 0) (fx< c ncols))) (gcs-in-bounds-p gcs ncols (fx+ i 1) n))
+      (t nil)))
+
+  ;; True iff every direct aggregate column reference in aggs[i..n) is within [0..ncols).
+  (def- aggs-in-bounds-p ((aggs (pvec p/DwAggSpec)) (ncols i64) (i i64) (n i64)) -> bool
+    (cond
+      ((fx>= i n) t)
+      (t
+       (let* ((sp (pvec-ref aggs i))
+              (ok (or (match (p/dwaggspec-op sp) (p/AggCountStar t) (_ nil))
+                      (not (null (p/dwaggspec-expr sp)))
+                      (let ((c (p/dwaggspec-col sp))) (and (fx>= c 0) (fx< c ncols))))))
+         (if ok (aggs-in-bounds-p aggs ncols (fx+ i 1) n) nil)))))
+
   ;; Execute general multi-key 3VL/bag HashAgg (GlobalAgg emits 1 row on Empty; grouped emits 0 rows!).
   (def dw-exec-agg-general ((rows (list (pvec s/DwVal))) (gcs (pvec i64)) (aggs (pvec p/DwAggSpec)))
                            -> (res/Result (list (pvec s/DwVal)) s/DwErr)
-    (if (and (null rows) (fx= (pvec-len gcs) 0))
-      ;; SQL GlobalAgg over Empty emits 1 row (COUNT=0, SUM/AVG/MIN/MAX=NULL)!
-      (let ((st0 (init-gen-aggs aggs 0 (pvec-len aggs) (pvec-empty))))
-        (match (finalize-group-row (pvec-empty) aggs st0 0 (pvec-len aggs) (pvec-empty))
-          ((res/Err e) (res/Err e))
-          ((res/Ok r) (res/Ok (list r)))))
-      (match (agg-rows-loop rows gcs aggs (make-map))
-        ((res/Err e) (res/Err e))
-        ((res/Ok gmap) (emit-groups-loop (map-keys gmap) gmap aggs nil))))))
+    (cond
+      ((and (null rows) (fx= (pvec-len gcs) 0))
+       ;; SQL GlobalAgg over Empty emits 1 row (COUNT=0, SUM/AVG/MIN/MAX=NULL)!
+       (let ((st0 (init-gen-aggs aggs 0 (pvec-len aggs) (pvec-empty))))
+         (match (finalize-group-row (pvec-empty) aggs st0 0 (pvec-len aggs) (pvec-empty))
+           ((res/Err e) (res/Err e))
+           ((res/Ok r) (res/Ok (list r))))))
+      ((and (not (null rows))
+            (let ((nc (pvec-len (car rows))))
+              (or (not (gcs-in-bounds-p gcs nc 0 (pvec-len gcs)))
+                  (not (aggs-in-bounds-p aggs nc 0 (pvec-len aggs))))))
+       (res/Err (s/DwErrInvalidArg "aggregate or group column index out of bounds")))
+      (t
+       (match (agg-rows-loop rows gcs aggs (make-map))
+         ((res/Err e) (res/Err e))
+         ((res/Ok gmap) (emit-groups-loop (map-keys gmap) gmap aggs nil)))))))
