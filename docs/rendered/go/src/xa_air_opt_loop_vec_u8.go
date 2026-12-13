@@ -5115,7 +5115,7 @@ func xaWordZivSplitLatch(insts []any, i int64, n int64, ip any, ib any, inext an
 			(alTail(as) == nil) &&
 			alEq(xaAirVOpTag(alHead(as)), alSym("var")) &&
 			alEqual(xaAirVOpArg1(alHead(as)), addV) &&
-			alTruthy(xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0"))) {
+			alTruthy(xaAirOptKdAttrTrueP(xaAirInstAttrs(ins), "tag0"))) {
 			return xaWordZivSplitLatch(
 				insts,
 				alWrap((i + 1)),

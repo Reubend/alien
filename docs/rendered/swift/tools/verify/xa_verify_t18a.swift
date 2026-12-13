@@ -777,7 +777,10 @@ private func xanT18aTyClassSym(_ ty: Any?, _ genv: Any?) -> Any? {
         return (true, "map")
     } else if pk != nil {
         return (true, ["pk", sym(s + "p"), pk])
-    } else if (member(s, ["fn", "function", "slice", "pid", "future", "strbuf", "pvec"])) != nil {
+    } else if (member(
+        s,
+        ["fn", "function", "slice", "pid", "future", "strbuf", "ext-bytes", "mut-bytes", "pvec"]
+    )) != nil {
         return xanT18aUnmod(ty)
     } else if (tps != nil && (tps.index(forKey: ty) != nil)) {
         return xanT18aCannot(ty)
@@ -1289,6 +1292,9 @@ private func xanT18aPreds() -> Any? {
         "f64-vecp",
         "pidp",
         "slicep",
+        "strbufp",
+        "ext-bytes-p",
+        "mut-bytes-p",
         "functionp"
     ]
 }

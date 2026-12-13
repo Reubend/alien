@@ -2167,11 +2167,12 @@ func xaAirR7mDeadPtwMap(fns any, ptwM any) any {
 
 // Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references.
 func xaAirOptR5PostModData(fns any, modData any) any {
+	dref := func() any { if (modData == nil) { return map[any]any{} }; return xaAirIpa2ScanData(modData, map[any]any{}) }()
 	ptwM := xaAirR3PtwTwinsMap(fns)
-	bad0 := alTail(xaAirR3lpScanCFns(fns, map[any]any{}, map[any]any{}))
+	bad0 := alTail(xaAirR3lpScanCFns(fns, map[any]any{}, dref))
 	lpM := xaAirR3lpCollect(fns, ptwM, bad0, map[any]any{}, 6)
 	deadM := xaAirR7mDeadPtwMapData(fns, ptwM, modData)
-	f1 := func() any { if (alLen(lpM) == 0) { return fns }; return xaAirR6mRounds(fns, ptwM, lpM, deadM, 4) }()
+	f1 := func() any { if (alLen(lpM) == 0) { return fns }; return xaAirR6mRoundsData(fns, ptwM, lpM, deadM, dref, 4) }()
 	f2 := xaAirOptR9PropArgLenFnsData(f1, ptwM, deadM, modData)
 	return xaAirOptR10PostModFns(f2, nil)
 }
@@ -4114,7 +4115,7 @@ func xaAirR12fsScanIv(iv []any, i int64, n int64, shlM any, vm any) any {
 			alEqual(op, "l.fix.word") &&
 			(xaListLen(as) == 1) &&
 			alEq(xaAirVOpTag(alHead(as)), alSym("var")) &&
-			alTruthy(xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0")) &&
+			alTruthy(xaAirOptKdAttrTrueP(xaAirInstAttrs(ins), "tag0")) &&
 			alHas(shlM, xaAirVOpArg1(alHead(as)))) {
 			return xaAirR12fsScanIv(
 				iv,
@@ -4200,7 +4201,7 @@ func xaAirR12fsRwIv(iv []any, i int64, n int64, vm any, vt any, tk any, acc any,
 				[]any{[]any{alSym("var"), ds}},
 				xaAirInstFacts(ins),
 				xaAirInstSrc(ins),
-				[]any{[]any{alSym("tag0"), true}},
+				[]any{[]any{"tag0", true}},
 			)
 			return xaAirR12fsRwIv(
 				iv,

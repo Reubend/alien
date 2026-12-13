@@ -6256,7 +6256,7 @@ func xaBeA64EvCopySrc(ins any) any {
 			alEqual(op, "l.bitcast") ||
 			alEqual(op, "l.mov") ||
 			alEqual(op, "h.refine") ||
-			(alEqual(op, "l.fix.word") && alTruthy(xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0"))))) {
+			(alEqual(op, "l.fix.word") && alTruthy(xaAirOptKdAttrTrueP(xaAirInstAttrs(ins), "tag0"))))) {
 		return xaAirVOpArg1(a0)
 	} else {
 		return nil

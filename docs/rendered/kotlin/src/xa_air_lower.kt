@@ -1752,8 +1752,8 @@ fun xaAirLGuardKindSym(s: Any?): Any? {
         low == "strbuf" -> {
             return "strbuf"
         }
-        low == "mut-bytes" -> {
-            return "mut-bytes"
+        (low == "ext-bytes" || low == "mut-bytes") -> {
+            return low
         }
         (low == "closure" || low == "fn" || low == "function") -> {
             return "closure"

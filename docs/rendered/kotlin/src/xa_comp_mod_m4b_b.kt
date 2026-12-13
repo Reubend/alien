@@ -5385,7 +5385,10 @@ private fun xaAirM4bOptHmodParSmall(hmod: Any?, noInlineP: Any?, o2P: Any?, chk:
                 f3
             }
             xaListLen(f3) >= 24L -> {
-                val f3a = xaAirOptR3PropLenRetFns(xaAirOptR3IpaI32PwfFns(xaAirOptR3InlPwfFns(f3)))
+                val f3a = xaAirOptR3PropLenRetFnsData(
+                    xaAirOptR3IpaI32PwfFnsData(xaAirOptR3InlPwfFns(f3), modData),
+                    modData
+                )
                 xaAirOptR4PostModData(xaAirM4bParMapOrd(f3a, "r2post", null, kLim), modData)
             }
             else -> {

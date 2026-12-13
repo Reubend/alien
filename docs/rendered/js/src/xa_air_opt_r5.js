@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 224 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 225 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -33,6 +33,10 @@ function al_idx(i) { // integer index (BigInt) -> JS Number for array/string acc
 function al_len(v) { // len: nil -> 0n, strings are byte strings (UTF-8 byte count), vectors by element count (BigInt)
   if (v === null) return 0n;
   return BigInt(typeof v === "string" ? al_bytes(v).length : (v instanceof Map ? v.size : v.length));
+}
+function al_sub(s, i, j) { // sub: byte-string slice. APPROXIMATE: a cut inside a multi-byte character decodes to U+FFFD (JS strings cannot hold raw bytes)
+  if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
+  return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
 }
 function al_vec_ref(v, i) { // negative i counts from the end; out of range is an error
   const k = i < 0 ? v.length + al_idx(i) : al_idx(i);
@@ -6356,7 +6360,10 @@ function xaAirR7mPtwWrappers(ks, ptwM, m) {
   if ((ks === null)) {
     return m;
   } else {
-    return xaAirR7mPtwWrappers(tail(ks), ptwM, mapPut(m, (ptwM.get(head(ks)) ?? null), true));
+    const k = head(ks);
+    const v = (ptwM.get(k) ?? null);
+    const wn = (stringp(v) ? v : ((stringp(k) && (al_len(k) > 5n) && al_truthy(stringEqAt(k, al_wrap((al_len(k) - 5n)), "__pwf"))) ? al_sub(k, 0n, al_wrap((al_len(k) - 5n))) : null));
+    return xaAirR7mPtwWrappers(tail(ks), ptwM, ((wn === null) ? m : mapPut(m, wn, true)));
   }
 }
 
@@ -6372,13 +6379,26 @@ function xaAirR7mDeadWrappers(fns, wrM, refM, acc) {
         ? (
           (!refM.has(nm))
             ? (
-              al_truthy(al_or(xaAirVHasAttrP(at, "mod-local"), () => xaAirVHasAttrP(at, "closed-world")))
+              (!(al_equal(nm, "main")))
                 ? (
-                  al_bool((!(al_truthy(xaAirVHasAttrP(at, "entry"))))) &&
-                  (
-                    al_bool((!(al_truthy(xaAirVHasAttrP(at, "ffi-export"))))) &&
-                    al_bool((!(al_truthy(xaAirVHasAttrP(at, "wproof-body")))))
-                  )
+                  al_truthy(al_or(xaAirVHasAttrP(at, "mod-local"), () => xaAirVHasAttrP(at, "closed-world")))
+                    ? (
+                      al_bool((!(al_truthy(xaAirVHasAttrP(at, "entry"))))) &&
+                      (
+                        al_bool((!(al_truthy(xaAirVHasAttrP(at, "ffi-export"))))) &&
+                        (
+                          al_bool((!(al_truthy(xaAirVHasAttrP(at, "wproof-body"))))) &&
+                          (
+                            al_bool((!(al_truthy(xaAirVHasAttrP(at, "isr"))))) &&
+                            (
+                              al_bool((!(al_truthy(xaAirVHasAttrP(at, "no-tc"))))) &&
+                              al_bool((!(al_truthy(xaAirVHasAttrP(at, "noguard")))))
+                            )
+                          )
+                        )
+                      )
+                    )
+                    : null
                 )
                 : null
             )
@@ -6411,20 +6431,25 @@ function xaAirR7mScanLiveFns(fns, deadM, csM, badM) {
 }
 
 /** @param {bigint} rem */
-function xaAirR6mRounds(fns, ptwM, lpM, deadM, rem) {
+function xaAirR6mRoundsData(fns, ptwM, lpM, deadM, dref, rem) {
   if ((rem <= 0n)) {
     return fns;
   } else {
-    const sc = xaAirR7mScanLiveFns(fns, deadM, new Map(), new Map());
+    const sc = xaAirR7mScanLiveFns(fns, deadM, new Map(), dref);
     const r1 = xaAirR3lpAddP0Fns(fns, ptwM, head(sc), tail(sc), lpM, null, null);
     const f1 = (al_truthy(tail(r1)) ? head(r1) : fns);
     const r2 = xaAirR6mMapFns(f1, lpM, null, null);
     if (((!al_truthy(tail(r1))) && (!al_truthy(tail(r2))))) {
       return f1;
     } else {
-      return xaAirR6mRounds((al_truthy(tail(r2)) ? head(r2) : f1), ptwM, lpM, deadM, al_wrap((rem - 1n)));
+      return xaAirR6mRoundsData((al_truthy(tail(r2)) ? head(r2) : f1), ptwM, lpM, deadM, dref, al_wrap((rem - 1n)));
     }
   }
+}
+
+/** @param {bigint} rem */
+function xaAirR6mRounds(fns, ptwM, lpM, deadM, rem) {
+  return xaAirR6mRoundsData(fns, ptwM, lpM, deadM, new Map(), rem);
 }
 
 /** True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site). */

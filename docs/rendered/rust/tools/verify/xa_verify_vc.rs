@@ -1854,6 +1854,9 @@ pub fn xan_nonnull_validated_kind_p(k: Val) -> Val {
         al_eq(k, sym("str")) ||
         al_eq(k, sym("sym")) ||
         al_eq(k, sym("slice")) ||
+        al_eq(k, sym("strbuf")) ||
+        al_eq(k, sym("ext-bytes")) ||
+        al_eq(k, sym("mut-bytes")) ||
         al_eq(k, sym("pid")) ||
         al_eq(k, sym("i64vec")) ||
         al_eq(k, sym("i32vec")) ||
@@ -1928,6 +1931,12 @@ pub fn xan_type_pred_op_p(op: Val) -> Val {
     } else if __xar_case_k == sym("pidp") {
         true
     } else if __xar_case_k == sym("slicep") {
+        true
+    } else if __xar_case_k == sym("strbufp") {
+        true
+    } else if __xar_case_k == sym("ext-bytes-p") {
+        true
+    } else if __xar_case_k == sym("mut-bytes-p") {
         true
     } else if __xar_case_k == sym("mapp") {
         true
@@ -2056,6 +2065,24 @@ pub fn xan_pred_kind_match(op: Val, k: Val) -> Val {
         } else {
             sym("no")
         }
+    } else if al_eq(op, sym("strbufp")) {
+        if al_eq(k, sym("strbuf")) {
+            sym("yes")
+        } else {
+            sym("no")
+        }
+    } else if al_eq(op, sym("ext-bytes-p")) {
+        if al_eq(k, sym("ext-bytes")) {
+            sym("yes")
+        } else {
+            sym("no")
+        }
+    } else if al_eq(op, sym("mut-bytes-p")) {
+        if al_eq(k, sym("mut-bytes")) {
+            sym("yes")
+        } else {
+            sym("no")
+        }
     } else if al_eq(op, sym("mapp")) {
         if (al_eq(k, sym("map")) ||
             (pairp(k) && al_eq(head(k), sym("map"))) ||
@@ -2158,7 +2185,7 @@ pub fn xan_narrow_kind_by_pred(op: Val, polarity: Val, k: Val) -> Val {
     }
 }
 
-/// Return the unique disjoint runtime type-tag ID (1..16) for a pairwise-exclusive predicate, or nil for pvecp.
+/// Return the unique disjoint runtime type-tag ID (1..19) for a pairwise-exclusive predicate, or nil for pvecp.
 pub fn xan_pred_disjoint_tag(op: Val) -> Val {
     let __xar_case_k = op;
     if __xar_case_k == sym("numberp") {
@@ -2193,12 +2220,18 @@ pub fn xan_pred_disjoint_tag(op: Val) -> Val {
         15
     } else if __xar_case_k == sym("vecp") {
         16
+    } else if __xar_case_k == sym("strbufp") {
+        17
+    } else if __xar_case_k == sym("ext-bytes-p") {
+        18
+    } else if __xar_case_k == sym("mut-bytes-p") {
+        19
     } else {
         None
     }
 }
 
-/// Return the unique disjoint runtime type-tag ID (1..16) guaranteed for every value of validated kind k, or nil.
+/// Return the unique disjoint runtime type-tag ID (1..19) guaranteed for every value of validated kind k, or nil.
 pub fn xan_kind_disjoint_tag(k: Val) -> Val {
     if al_truthy(&(xan_int_k_p(k))) {
         1
@@ -2242,6 +2275,12 @@ pub fn xan_kind_disjoint_tag(k: Val) -> Val {
             (pairp(k) && al_eq(head(k), sym("pvec"))) ||
             (pairp(k) && (al_eq(head(k), sym("struct")) || al_eq(head(k), sym("data")))))) {
         16
+    } else if al_eq(k, sym("strbuf")) {
+        17
+    } else if al_eq(k, sym("ext-bytes")) {
+        18
+    } else if al_eq(k, sym("mut-bytes")) {
+        19
     } else {
         None
     }

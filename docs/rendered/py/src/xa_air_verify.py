@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 122 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 126 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -34,6 +34,7 @@ def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vector
 def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 are kept as surrogate escapes
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
+def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # Validates every refinement fact in a list against xa-air-fact-valid-p, recording verifier errors.
@@ -4364,29 +4365,26 @@ def xa_air_v_ret_guard_kind_valid_p(k):
                                                 (
                                                     al_equal(k, "slice") or
                                                     (
-                                                        al_equal(k, "strbuf") or
+                                                        al_equal(k, "pid") or
                                                         (
-                                                            al_equal(k, "pid") or
+                                                            al_equal(k, "i64-vec") or
                                                             (
-                                                                al_equal(k, "i64-vec") or
+                                                                al_equal(k, "f64-vec") or
                                                                 (
-                                                                    al_equal(k, "f64-vec") or
+                                                                    al_equal(k, "f32-vec") or
                                                                     (
-                                                                        al_equal(k, "f32-vec") or
+                                                                        al_equal(k, "i32-vec") or
                                                                         (
-                                                                            al_equal(k, "i32-vec") or
+                                                                            al_equal(k, "u8-vec") or
                                                                             (
-                                                                                al_equal(k, "u8-vec") or
+                                                                                al_equal(k, "number") or
                                                                                 (
-                                                                                    al_equal(k, "number") or
+                                                                                    al_equal(k, "bigint") or
                                                                                     (
-                                                                                        al_equal(k, "bigint") or
+                                                                                        al_equal(k, "future") or
                                                                                         (
-                                                                                            al_equal(k, "future") or
-                                                                                            (
-                                                                                                al_equal(k, "raw-f64-struct") or
-                                                                                                (al_equal(k, "raw-i64-struct") or (al_equal(k, "ext-bytes") or al_equal(k, "mut-bytes")))
-                                                                                            )
+                                                                                            al_equal(k, "raw-f64-struct") or
+                                                                                            (al_equal(k, "raw-i64-struct") or (al_equal(k, "ext-bytes") or al_equal(k, "mut-bytes")))
                                                                                         )
                                                                                     )
                                                                                 )
@@ -5505,4 +5503,72 @@ def xa_air_verify_str_priv(src):
         return [None, [tail(pr)]]
     else:
         return xa_air_verify_mod_opts(tail(pr), True)
+
+# True when every `tag0` attr key on instructions in `iv[i..n)` is a string (never a symbol).
+# local
+def xa_air_r12fs_tag0_str_iv(iv: list[Any], i: int, n: int) -> bool:
+    if (i >= n):
+        return True
+    else:
+        at = xa_air_inst_attrs(al_vec_ref(iv, i))
+        bad = (
+            (pairp(head(at)) and al_bool((not stringp(head(head(at))))))
+            if al_truthy(xa_air_v_has_attr_p(at, "tag0"))
+            else None
+        )
+        if al_truthy(bad):
+            return None
+        else:
+            return xa_air_r12fs_tag0_str_iv(iv, al_wrap((i + 1)), n)
+
+# Direct AIR-L text harness for R12-1 `tag0` string-key and falsy-`tag0` soundness unit tests.
+def xa_air_opt_r12_unbox_fix_sel_text(src: str):
+    pr = xa_air_parse_str(src)
+    if (head(pr) is None):
+        raise RuntimeError(tail(pr))
+    else:
+        m = tail(pr)
+        f = head(xa_air_mod_funcs(m))
+        f1 = xa_air_opt_r12_unbox_fix_sel_fn(f)
+        m1 = xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), [f1], xa_air_mod_attrs(m))
+        vr = xa_air_verify_mod(m1)
+        b0 = xa_air_fn_blocks(f1)[0]
+        iv = xa_air_blk_insts(b0)
+        return [head(vr), xa_air_r12fs_tag0_str_iv(iv, 0, al_len(iv)), xa_air_print_mod(m1)]
+
+# Tags each function in `fns` with `mod-local` for `xa-air-r7m-dead-ptw-text`.
+# local
+def xa_air_r7m_tag_ml(fns, acc):
+    if (fns is None):
+        return reverse(acc)
+    else:
+        f = head(fns)
+        return xa_air_r7m_tag_ml(tail(fns), cons(
+            xa_air_mk_fn(
+                xa_air_fn_name(f),
+                xa_air_fn_params(f),
+                xa_air_fn_rets(f),
+                xa_air_fn_effects(f),
+                xa_air_fn_caps(f),
+                xa_air_fn_blocks(f),
+                xa_air_fn_valtbl(f),
+                xa_air_fn_valord(f),
+                xa_air_fn_blkidx(f),
+                cons("mod-local", xa_air_fn_attrs(f))
+            ),
+            acc
+        ))
+
+# Direct AIR-L text harness verifying `xa-air-r7m-ptw-wrappers` and `xa-air-r7m-dead-ptw-map-data`.
+def xa_air_r7m_dead_ptw_text(src: str):
+    pr = xa_air_parse_str(src)
+    if (head(pr) is None):
+        raise RuntimeError(tail(pr))
+    else:
+        m = tail(pr)
+        fns = xa_air_r7m_tag_ml(xa_air_mod_funcs(m), None)
+        ptw_m = xa_air_r3_ptw_twins_map(fns)
+        wr_m = xa_air_r7m_ptw_wrappers(map_keys(ptw_m), ptw_m, {})
+        dm = xa_air_r7m_dead_ptw_map_data(fns, ptw_m, xa_air_mod_data(m))
+        return [map_keys(wr_m), map_keys(dm)]
 

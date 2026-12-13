@@ -5872,7 +5872,7 @@ fun xaBeA64EvCopySrc(ins: Any?): Any? {
             op == "l.bitcast" ||
             op == "l.mov" ||
             op == "h.refine" ||
-            (op == "l.fix.word" && (xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0")) != null))) {
+            (op == "l.fix.word" && (xaAirOptKdAttrTrueP(xaAirInstAttrs(ins), "tag0")) != null))) {
         return xaAirVOpArg1(a0)
     } else {
         return null

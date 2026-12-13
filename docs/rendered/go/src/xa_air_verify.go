@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 122 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 126 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -59,6 +59,34 @@ func alEqual(a, b any) bool { // structural equality
 }
 func alMod(a, b int64) int64 { m := a % b; if m != 0 && (m < 0) != (b < 0) { return m + b }; return m } // floored
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
+func alAt(v any, i int64) any {
+	switch x := v.(type) {
+	case string:
+		if i < 0 { i += int64(len(x)) }
+		return int64(x[i])
+	case []any:
+		if i < 0 { i += int64(len(x)) }
+		return x[i]
+	case []float64:
+		if i < 0 { i += int64(len(x)) }
+		return x[i]
+	case []int64:
+		if i < 0 { i += int64(len(x)) }
+		return x[i]
+	case []float32:
+		if i < 0 { i += int64(len(x)) }
+		return float64(x[i])
+	case []int32:
+		if i < 0 { i += int64(len(x)) }
+		return int64(x[i])
+	case []uint8:
+		if i < 0 { i += int64(len(x)) }
+		return int64(x[i])
+	default:
+		return nil
+	}
+}
+func alVecRef(v any, i int64) any { return alAt(v, i) }
 func alLen(v any) int64 {
 	switch x := v.(type) {
 	case string:
@@ -4135,7 +4163,6 @@ func xaAirVRetGuardKindValidP(k any) any {
 			alEqual(k, "map") ||
 			alEqual(k, "closure") ||
 			alEqual(k, "slice") ||
-			alEqual(k, "strbuf") ||
 			alEqual(k, "pid") ||
 			alEqual(k, "i64-vec") ||
 			alEqual(k, "f64-vec") ||
@@ -5464,6 +5491,84 @@ func xaAirVerifyStrPriv(src any) any {
 		return []any{nil, []any{alTail(pr)}}
 	} else {
 		return xaAirVerifyModOpts(alTail(pr), true)
+	}
+}
+
+// True when every `tag0` attr key on instructions in `iv[i..n)` is a string (never a symbol).
+// local
+func xaAirR12fsTag0StrIv(iv []any, i int64, n int64) bool {
+	if (i >= n) {
+		return true
+	} else {
+		at := xaAirInstAttrs(alVecRef(iv, i))
+		bad := alAnd(
+			xaAirVHasAttrP(at, "tag0"),
+			func() any {
+				return (pairp(alHead(at)) && (!stringp(alHead(alHead(at)))))
+			},
+		)
+		if alTruthy(bad) {
+			return nil
+		} else {
+			return xaAirR12fsTag0StrIv(iv, alWrap((i + 1)), n)
+		}
+	}
+}
+
+// Direct AIR-L text harness for R12-1 `tag0` string-key and falsy-`tag0` soundness unit tests.
+func xaAirOptR12UnboxFixSelText(src string) any {
+	pr := xaAirParseStr(src)
+	if (alHead(pr) == nil) {
+		panic(alTail(pr))
+	} else {
+		m := alTail(pr)
+		f := alHead(xaAirModFuncs(m))
+		f1 := xaAirOptR12UnboxFixSelFn(f)
+		m1 := xaAirMkMod(xaAirModName(m), xaAirModData(m), []any{f1}, xaAirModAttrs(m))
+		vr := xaAirVerifyMod(m1)
+		b0 := alVecRef(xaAirFnBlocks(f1), 0)
+		iv := xaAirBlkInsts(b0)
+		return []any{alHead(vr), xaAirR12fsTag0StrIv(iv, 0, alLen(iv)), xaAirPrintMod(m1)}
+	}
+}
+
+// Tags each function in `fns` with `mod-local` for `xa-air-r7m-dead-ptw-text`.
+// local
+func xaAirR7mTagMl(fns any, acc any) any {
+	if (fns == nil) {
+		return reverse(acc)
+	} else {
+		f := alHead(fns)
+		return xaAirR7mTagMl(
+			alTail(fns),
+			alCons(xaAirMkFn(
+				xaAirFnName(f),
+				xaAirFnParams(f),
+				xaAirFnRets(f),
+				xaAirFnEffects(f),
+				xaAirFnCaps(f),
+				xaAirFnBlocks(f),
+				xaAirFnValtbl(f),
+				xaAirFnValord(f),
+				xaAirFnBlkidx(f),
+				alCons("mod-local", xaAirFnAttrs(f)),
+			), acc),
+		)
+	}
+}
+
+// Direct AIR-L text harness verifying `xa-air-r7m-ptw-wrappers` and `xa-air-r7m-dead-ptw-map-data`.
+func xaAirR7mDeadPtwText(src string) any {
+	pr := xaAirParseStr(src)
+	if (alHead(pr) == nil) {
+		panic(alTail(pr))
+	} else {
+		m := alTail(pr)
+		fns := xaAirR7mTagMl(xaAirModFuncs(m), nil)
+		ptwM := xaAirR3PtwTwinsMap(fns)
+		wrM := xaAirR7mPtwWrappers(mapKeys(ptwM), ptwM, map[any]any{})
+		dm := xaAirR7mDeadPtwMapData(fns, ptwM, xaAirModData(m))
+		return []any{mapKeys(wrM), mapKeys(dm)}
 	}
 }
 

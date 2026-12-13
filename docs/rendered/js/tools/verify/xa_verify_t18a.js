@@ -998,7 +998,7 @@ function xanT18aTyClassSym(ty, genv) {
     return cons(true, sym("map"));
   } else if ((!(pk === null))) {
     return cons(true, [sym("pk"), stringToSymbol((s + "p")), pk]);
-  } else if (al_truthy(member(s, ["fn", "function", "slice", "pid", "future", "strbuf", "pvec"]))) {
+  } else if (al_truthy(member(s, ["fn", "function", "slice", "pid", "future", "strbuf", "ext-bytes", "mut-bytes", "pvec"]))) {
     return xanT18aUnmod(ty);
   } else if (((!(tps === null)) && tps.has(ty))) {
     return xanT18aCannot(ty);
@@ -1667,6 +1667,9 @@ function xanT18aPreds() {
     sym("f64-vecp"),
     sym("pidp"),
     sym("slicep"),
+    sym("strbufp"),
+    sym("ext-bytes-p"),
+    sym("mut-bytes-p"),
     sym("functionp")
   ];
 }

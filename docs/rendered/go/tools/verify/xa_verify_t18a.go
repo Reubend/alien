@@ -1136,7 +1136,10 @@ func xanT18aTyClassSym(ty any, genv any) any {
 		return alCons(true, alSym("map"))
 	} else if (!(pk == nil)) {
 		return alCons(true, []any{alSym("pk"), alSym(alCat(s, "p")), pk})
-	} else if alTruthy(member(s, []any{"fn", "function", "slice", "pid", "future", "strbuf", "pvec"})) {
+	} else if alTruthy(member(
+		s,
+		[]any{"fn", "function", "slice", "pid", "future", "strbuf", "ext-bytes", "mut-bytes", "pvec"},
+	)) {
 		return xanT18aUnmod(ty)
 	} else if ((!(tps == nil)) && alHas(tps, ty)) {
 		return xanT18aCannot(ty)
@@ -1732,6 +1735,9 @@ func xanT18aPreds() any {
 		alSym("f64-vecp"),
 		alSym("pidp"),
 		alSym("slicep"),
+		alSym("strbufp"),
+		alSym("ext-bytes-p"),
+		alSym("mut-bytes-p"),
 		alSym("functionp"),
 	}
 }

@@ -4065,6 +4065,9 @@ func xanUntypedSafetyExpr(expr any, bvars any, env any, tsigs any, vmap any, sop
 				alEq(hd, alSym("pidp")) ||
 				alEq(hd, alSym("f64p")) ||
 				alEq(hd, alSym("slicep")) ||
+				alEq(hd, alSym("strbufp")) ||
+				alEq(hd, alSym("ext-bytes-p")) ||
+				alEq(hd, alSym("mut-bytes-p")) ||
 				alEq(hd, alSym("functionp")) ||
 				alEq(hd, alSym("i64-vecp")) ||
 				alEq(hd, alSym("f64-vecp")) ||

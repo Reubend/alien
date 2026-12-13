@@ -3848,7 +3848,7 @@ def xa_word_ziv_split_latch(insts: list[Any], i: int, n: int, ip, ib, inext, rem
             (tail(as_) is None) and
             al_eq(xa_air_v_op_tag(head(as_)), sym("var")) and
             al_equal(xa_air_v_op_arg1(head(as_)), add_v) and
-            al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(ins), "tag0"))):
+            al_truthy(xa_air_opt_kd_attr_true_p(xa_air_inst_attrs(ins), "tag0"))):
             return xa_word_ziv_split_latch(insts, al_wrap((i + 1)), n, ip, ib, inext, rem_v, add_v, step, True, oth, cons(ins, ivs))
         else:
             return xa_word_ziv_split_latch(insts, al_wrap((i + 1)), n, ip, ib, inext, rem_v, add_v, step, seen_fix, cons(ins, oth), ivs)

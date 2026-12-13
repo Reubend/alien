@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 303 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 305 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1620,7 +1620,7 @@ function xaAirOptR2PostFn(fn) {
 /** Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking. */
 function xaAirOptR2PostModData(fns, modData) {
   const f1 = xaAirOptR3InlPwfFns(fns);
-  const f2 = xaAirOptR3PropLenRetFns(xaAirOptR3IpaI32PwfFns(f1));
+  const f2 = xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(f1, modData), modData);
   return xaAirOptR4PostModData(xaAirOptR2PostModLoop(f2, null), modData);
 }
 
@@ -3527,26 +3527,31 @@ function xaAirR3lpAddP0Fns(fns, ptwM, csM, badM, lpM, acc, chg) {
 
 // local
 /** @param {bigint} rem */
-function xaAirR3lpRounds(fns, ptwM, lpM, rem) {
+function xaAirR3lpRounds(fns, ptwM, lpM, dref, rem) {
   if ((rem <= 0n)) {
     return fns;
   } else {
-    const sc = xaAirR3lpScanCFns(fns, new Map(), new Map());
+    const sc = xaAirR3lpScanCFns(fns, new Map(), dref);
     const r1 = xaAirR3lpAddP0Fns(fns, ptwM, head(sc), tail(sc), lpM, null, null);
     const f1 = (al_truthy(tail(r1)) ? head(r1) : fns);
     const r2 = ((al_len(lpM) === 0n) ? cons(f1, null) : xaAirR3lpMapFns(f1, lpM, null, null));
     if (((!al_truthy(tail(r1))) && (!al_truthy(tail(r2))))) {
       return f1;
     } else {
-      return xaAirR3lpRounds((al_truthy(tail(r2)) ? head(r2) : f1), ptwM, lpM, al_wrap((rem - 1n)));
+      return xaAirR3lpRounds((al_truthy(tail(r2)) ? head(r2) : f1), ptwM, lpM, dref, al_wrap((rem - 1n)));
     }
   }
 }
 
-function xaAirOptR3PropLenRetFns(fns) {
+function xaAirOptR3PropLenRetFnsData(fns, modData) {
+  const dref = ((modData === null) ? new Map() : xaAirIpa2ScanData(modData, new Map()));
   const ptwM = xaAirR3PtwTwinsMap(fns);
-  const bad0 = tail(xaAirR3lpScanCFns(fns, new Map(), new Map()));
-  return xaAirR3lpRounds(fns, ptwM, xaAirR3lpCollect(fns, ptwM, bad0, new Map(), 6n), 6n);
+  const bad0 = tail(xaAirR3lpScanCFns(fns, new Map(), dref));
+  return xaAirR3lpRounds(fns, ptwM, xaAirR3lpCollect(fns, ptwM, bad0, new Map(), 6n), dref, 6n);
+}
+
+function xaAirOptR3PropLenRetFns(fns) {
+  return xaAirOptR3PropLenRetFnsData(fns, null);
 }
 
 // local
@@ -5664,10 +5669,14 @@ function xaAirR3ip32Rounds(fns, ptwM, deadM, rem) {
   }
 }
 
-function xaAirOptR3IpaI32PwfFns(fns) {
+function xaAirOptR3IpaI32PwfFnsData(fns, modData) {
   const ptwM = xaAirR3PtwTwinsMap(fns);
-  const deadM = xaAirR7mDeadPtwMap(fns, ptwM);
+  const deadM = xaAirR7mDeadPtwMapData(fns, ptwM, modData);
   return xaAirR3ip32Rounds(fns, ptwM, deadM, 4n);
+}
+
+function xaAirOptR3IpaI32PwfFns(fns) {
+  return xaAirOptR3IpaI32PwfFnsData(fns, null);
 }
 
 /** R3-W4D: Struct-in-Array Bounds-Check Window Fast-Path Guarding (`(base+k_min) <u (L-span)` ==> `(base+k) <u L` in Z/2^64Z). */

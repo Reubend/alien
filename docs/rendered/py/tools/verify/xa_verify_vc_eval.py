@@ -3332,6 +3332,9 @@ def xan_untyped_safety_expr(expr, bvars, env, tsigs, vmap, sopmap, fnmap, ctx):
                 al_eq(hd, sym("pidp")) or
                 al_eq(hd, sym("f64p")) or
                 al_eq(hd, sym("slicep")) or
+                al_eq(hd, sym("strbufp")) or
+                al_eq(hd, sym("ext-bytes-p")) or
+                al_eq(hd, sym("mut-bytes-p")) or
                 al_eq(hd, sym("functionp")) or
                 al_eq(hd, sym("i64-vecp")) or
                 al_eq(hd, sym("f64-vecp")) or

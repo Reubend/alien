@@ -4307,7 +4307,7 @@ fn xa_word_ziv_split_latch(insts: Vec<Val>, i: i64, n: i64, ip: Val, ib: Val, in
             tail(as_).is_none() &&
             al_eq(xa_air_v_op_tag(head(as_)), sym("var")) &&
             (xa_air_v_op_arg1(head(as_)) == add_v) &&
-            al_truthy(&(xa_air_v_has_attr_p(xa_air_inst_attrs(ins), "tag0")))) {
+            al_truthy(&(xa_air_opt_kd_attr_true_p(xa_air_inst_attrs(ins), "tag0")))) {
             xa_word_ziv_split_latch(insts, al_wrap((i + 1)), n, ip, ib, inext, rem_v, add_v, step, true, oth, cons(ins, ivs))
         } else {
             xa_word_ziv_split_latch(insts, al_wrap((i + 1)), n, ip, ib, inext, rem_v, add_v, step, seen_fix, cons(ins, oth), ivs)

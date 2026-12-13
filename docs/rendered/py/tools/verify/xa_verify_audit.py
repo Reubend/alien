@@ -593,6 +593,12 @@ def xan_type_kind_name(expr, smap, dmap):
         return sym("sym")
     elif al_equal(s, "slice"):
         return sym("slice")
+    elif al_equal(s, "strbuf"):
+        return sym("strbuf")
+    elif al_equal(s, "ext-bytes"):
+        return sym("ext-bytes")
+    elif al_equal(s, "mut-bytes"):
+        return sym("mut-bytes")
     elif al_equal(s, "pid"):
         return sym("pid")
     elif al_equal(s, "i64-vec"):
@@ -657,6 +663,8 @@ def xan_type_kind_sym(expr, smap, dmap, tp_bind, intarg):
                 return sym("vec")
             elif al_equal(s, "map"):
                 return sym("map")
+            elif al_equal(s, "strbuf"):
+                return sym("strbuf")
             else:
                 return xan_packed_vec_kind(s)
     else:

@@ -541,6 +541,12 @@ private func xanTypeKindName(_ expr: Any?, _ smap: Any?, _ dmap: Any?) -> Any? {
         return "sym"
     } else if s == "slice" {
         return "slice"
+    } else if s == "strbuf" {
+        return "strbuf"
+    } else if s == "ext-bytes" {
+        return "ext-bytes"
+    } else if s == "mut-bytes" {
+        return "mut-bytes"
     } else if s == "pid" {
         return "pid"
     } else if s == "i64-vec" {
@@ -604,6 +610,8 @@ private func xanTypeKindSym(_ expr: Any?, _ smap: Any?, _ dmap: Any?, _ tpBind: 
                 return "vec"
             } else if s == "map" {
                 return "map"
+            } else if s == "strbuf" {
+                return "strbuf"
             } else {
                 return xanPackedVecKind(s)
             }
@@ -2495,7 +2503,7 @@ func xanParseDefun(_ f: Any?, _ tmap: Any?, _ normAmap: Any?) -> Any? {
 func xanStructMakeSymsLoop(_ nstr: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if (i + 1) >= n {
         return acc
-    } else if (nstr[i] == 95 && nstr[i + 1] == 95) {
+    } else if (nstr[Int(i)] == 95 && nstr[Int(i + 1)] == 95) {
         let cand = sym(sub(nstr, 0, i) + "__make-" + sub(nstr, i + 2, n))
         return xanStructMakeSymsLoop(nstr, i + 1, n, (cand, acc))
     } else {

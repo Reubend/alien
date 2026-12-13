@@ -677,6 +677,15 @@ private fun xanTypeKindName(expr: Any?, smap: Any?, dmap: Any?): Any? {
         s == "slice" -> {
             return "slice"
         }
+        s == "strbuf" -> {
+            return "strbuf"
+        }
+        s == "ext-bytes" -> {
+            return "ext-bytes"
+        }
+        s == "mut-bytes" -> {
+            return "mut-bytes"
+        }
         s == "pid" -> {
             return "pid"
         }
@@ -765,6 +774,9 @@ private fun xanTypeKindSym(expr: Any?, smap: Any?, dmap: Any?, tpBind: Any?, int
                     }
                     s == "map" -> {
                         return "map"
+                    }
+                    s == "strbuf" -> {
+                        return "strbuf"
                     }
                     else -> {
                         return xanPackedVecKind(s)

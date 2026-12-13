@@ -656,6 +656,12 @@ function xanTypeKindName(expr: unknown, smap: unknown, dmap: unknown): unknown {
     return sym("sym");
   } else if (al_equal(s, "slice")) {
     return sym("slice");
+  } else if (al_equal(s, "strbuf")) {
+    return sym("strbuf");
+  } else if (al_equal(s, "ext-bytes")) {
+    return sym("ext-bytes");
+  } else if (al_equal(s, "mut-bytes")) {
+    return sym("mut-bytes");
   } else if (al_equal(s, "pid")) {
     return sym("pid");
   } else if (al_equal(s, "i64-vec")) {
@@ -726,6 +732,8 @@ function xanTypeKindSym(expr: unknown, smap: unknown, dmap: unknown, tpBind: unk
         return sym("vec");
       } else if (al_equal(s, "map")) {
         return sym("map");
+      } else if (al_equal(s, "strbuf")) {
+        return sym("strbuf");
       } else {
         return xanPackedVecKind(s);
       }

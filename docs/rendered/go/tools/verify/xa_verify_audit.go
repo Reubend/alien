@@ -874,6 +874,12 @@ func xanTypeKindName(expr any, smap any, dmap any) any {
 		return alSym("sym")
 	} else if alEqual(s, "slice") {
 		return alSym("slice")
+	} else if alEqual(s, "strbuf") {
+		return alSym("strbuf")
+	} else if alEqual(s, "ext-bytes") {
+		return alSym("ext-bytes")
+	} else if alEqual(s, "mut-bytes") {
+		return alSym("mut-bytes")
 	} else if alEqual(s, "pid") {
 		return alSym("pid")
 	} else if alEqual(s, "i64-vec") {
@@ -938,6 +944,8 @@ func xanTypeKindSym(expr any, smap any, dmap any, tpBind any, intarg any) any {
 				return alSym("vec")
 			} else if alEqual(s, "map") {
 				return alSym("map")
+			} else if alEqual(s, "strbuf") {
+				return alSym("strbuf")
 			} else {
 				return xanPackedVecKind(s)
 			}

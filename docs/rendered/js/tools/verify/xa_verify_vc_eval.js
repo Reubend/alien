@@ -3605,6 +3605,9 @@ function xanUntypedSafetyExpr(expr, bvars, env, tsigs, vmap, sopmap, fnmap, ctx)
         al_eq(hd, sym("pidp")) ||
         al_eq(hd, sym("f64p")) ||
         al_eq(hd, sym("slicep")) ||
+        al_eq(hd, sym("strbufp")) ||
+        al_eq(hd, sym("ext-bytes-p")) ||
+        al_eq(hd, sym("mut-bytes-p")) ||
         al_eq(hd, sym("functionp")) ||
         al_eq(hd, sym("i64-vecp")) ||
         al_eq(hd, sym("f64-vecp")) ||

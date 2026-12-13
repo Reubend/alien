@@ -1538,7 +1538,17 @@ inline std::string al_string_downcase(std::string s) {
     return al_cons(true, al_sym("map"));
   } else if (!al_is_null(pk)) {
     return al_cons(true, al_list(al_sym("pk"), al_sym(al_cat(s, "p")), pk));
-  } else if (al_truthy(al_member(s, sexp("fn", "function", "slice", "pid", "future", "strbuf", "pvec")))) {
+  } else if (al_truthy(al_member(s, sexp(
+    "fn",
+    "function",
+    "slice",
+    "pid",
+    "future",
+    "strbuf",
+    "ext-bytes",
+    "mut-bytes",
+    "pvec"
+  )))) {
     return xan_t18a_unmod(ty);
   } else if ((!al_is_null(tps)) && al_has(tps, ty)) {
     return xan_t18a_cannot(ty);
@@ -2151,6 +2161,9 @@ inline std::string al_string_downcase(std::string s) {
     al_sym("f64-vecp"),
     al_sym("pidp"),
     al_sym("slicep"),
+    al_sym("strbufp"),
+    al_sym("ext-bytes-p"),
+    al_sym("mut-bytes-p"),
     al_sym("functionp")
   );
 }

@@ -1879,11 +1879,12 @@ export function xaAirR7mDeadPtwMap(fns: unknown, ptwM: unknown): unknown {
 
 /** Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references. */
 export function xaAirOptR5PostModData(fns: unknown, modData: unknown): unknown {
+  const dref = ((modData === null) ? new Map() : xaAirIpa2ScanData(modData, new Map()));
   const ptwM = xaAirR3PtwTwinsMap(fns);
-  const bad0 = tail(xaAirR3lpScanCFns(fns, new Map(), new Map()));
+  const bad0 = tail(xaAirR3lpScanCFns(fns, new Map(), dref));
   const lpM = xaAirR3lpCollect(fns, ptwM, bad0, new Map(), 6n);
   const deadM = xaAirR7mDeadPtwMapData(fns, ptwM, modData);
-  const f1 = ((al_len(lpM) === 0n) ? fns : xaAirR6mRounds(fns, ptwM, lpM, deadM, 4n));
+  const f1 = ((al_len(lpM) === 0n) ? fns : xaAirR6mRoundsData(fns, ptwM, lpM, deadM, dref, 4n));
   const f2 = xaAirOptR9PropArgLenFnsData(f1, ptwM, deadM, modData);
   return xaAirOptR10PostModFns(f2, null);
 }
@@ -3532,7 +3533,7 @@ function xaAirR12fsScanIv(iv: readonly unknown[], i: bigint, n: bigint, shlM: un
       al_equal(op, "l.fix.word") &&
       (xaListLen(as) === 1n) &&
       al_eq(xaAirVOpTag(head(as)), sym("var")) &&
-      al_truthy(xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0")) &&
+      al_truthy(xaAirOptKdAttrTrueP(xaAirInstAttrs(ins), "tag0")) &&
       shlM.has(xaAirVOpArg1(head(as))))) {
       return xaAirR12fsScanIv(iv, al_wrap((i + 1n)), n, shlM, mapPut(vm, d, [sym("var"), (shlM.get(xaAirVOpArg1(head(as))) ?? null)]));
     } else {
@@ -3598,7 +3599,7 @@ function xaAirR12fsRwIv(iv: readonly unknown[], i: bigint, n: bigint, vm: unknow
         [[sym("var"), ds]],
         xaAirInstFacts(ins),
         xaAirInstSrc(ins),
-        [[sym("tag0"), true]]
+        [["tag0", true]]
       );
       return xaAirR12fsRwIv(iv, al_wrap((i + 1n)), n, vm, vt, tk2, cons(iFw, cons(iShl, cons(iSel, acc))), true);
     } else {

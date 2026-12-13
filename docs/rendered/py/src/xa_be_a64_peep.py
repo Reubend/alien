@@ -4711,7 +4711,8 @@ def xa_be_a64_ev_copy_src(ins):
             al_equal(op, "l.bitcast") or
             al_equal(op, "l.mov") or
             al_equal(op, "h.refine") or
-            (al_equal(op, "l.fix.word") and al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(ins), "tag0"))))):
+            (al_equal(op, "l.fix.word") and
+                al_truthy(xa_air_opt_kd_attr_true_p(xa_air_inst_attrs(ins), "tag0"))))):
         return xa_air_v_op_arg1(a0)
     else:
         return None

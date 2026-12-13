@@ -4226,7 +4226,7 @@ function xaWordZivSplitLatch(insts: readonly unknown[], i: bigint, n: bigint, ip
       (tail(as) === null) &&
       al_eq(xaAirVOpTag(head(as)), sym("var")) &&
       al_equal(xaAirVOpArg1(head(as)), addV) &&
-      al_truthy(xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0")))) {
+      al_truthy(xaAirOptKdAttrTrueP(xaAirInstAttrs(ins), "tag0")))) {
       return xaWordZivSplitLatch(insts, al_wrap((i + 1n)), n, ip, ib, inext, remV, addV, step, true, oth, cons(ins, ivs));
     } else {
       return xaWordZivSplitLatch(insts, al_wrap((i + 1n)), n, ip, ib, inext, remV, addV, step, seenFix, cons(ins, oth), ivs);

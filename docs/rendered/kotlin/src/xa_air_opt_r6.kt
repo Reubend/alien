@@ -1775,11 +1775,12 @@ fun xaAirR7mDeadPtwMap(fns: Any?, ptwM: Any?): Any? {
 
 // Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references.
 fun xaAirOptR5PostModData(fns: Any?, modData: Any?): Any? {
+    val dref = if (modData == null) emptyMap() else xaAirIpa2ScanData(modData, emptyMap())
     val ptwM = xaAirR3PtwTwinsMap(fns)
-    val bad0 = (xaAirR3lpScanCFns(fns, emptyMap(), emptyMap())).second
+    val bad0 = (xaAirR3lpScanCFns(fns, emptyMap(), dref)).second
     val lpM = xaAirR3lpCollect(fns, ptwM, bad0, emptyMap(), 6L)
     val deadM = xaAirR7mDeadPtwMapData(fns, ptwM, modData)
-    val f1 = if (lpM.size == 0L) fns else xaAirR6mRounds(fns, ptwM, lpM, deadM, 4L)
+    val f1 = if (lpM.size == 0L) fns else xaAirR6mRoundsData(fns, ptwM, lpM, deadM, dref, 4L)
     val f2 = xaAirOptR9PropArgLenFnsData(f1, ptwM, deadM, modData)
     return xaAirOptR10PostModFns(f2, null)
 }
@@ -3609,7 +3610,7 @@ private fun xaAirR12fsScanIv(iv: List<Any?>, i: Long, n: Long, shlM: Any?, vm: A
                 op == "l.fix.word" &&
                 xaListLen(`as`) == 1L &&
                 xaAirVOpTag(`as`.first) == "var" &&
-                (xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0")) != null &&
+                (xaAirOptKdAttrTrueP(xaAirInstAttrs(ins), "tag0")) != null &&
                 shlM.containsKey(xaAirVOpArg1(`as`.first))) -> {
                 return xaAirR12fsScanIv(
                     iv,

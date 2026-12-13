@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 303 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 305 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -542,7 +542,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_r3lp_rw_blks(std::vector<AlVal> blks, int64_t b, int64_t nb, auto lmap, auto acc, auto chg);
 [[nodiscard]] AlVal xa_air_r3lp_scan_c_fns(auto fns, auto cs_m, auto bad_m);
 [[nodiscard]] AlVal xa_air_r3lp_eds_in_eqm_p(auto eds, auto eqm);
-[[nodiscard]] AlVal xa_air_opt_r3_prop_len_ret_fns(auto fns);
+[[nodiscard]] AlVal xa_air_opt_r3_prop_len_ret_fns_data(auto fns, auto mod_data);
 [[nodiscard]] AlVal xa_air_r3lp_map_fns(auto fns, auto lp_m, auto acc, auto chg);
 [[nodiscard]] AlVal xa_air_r3ds_kill_k(auto ks, auto lm, auto base, auto idx, int64_t off, auto acc);
 [[nodiscard]] AlVal xa_air_r3ds_pure_op_p(auto op);
@@ -556,7 +556,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_opt_r3_dom_sar3_fn(auto fn);
 [[nodiscard]] AlVal xa_air_opt_r3_wrap_cse_fn(auto fn);
 [[nodiscard]] AlVal xa_air_opt_r3_fix_i32_param_fn(auto fn);
-[[nodiscard]] AlVal xa_air_opt_r3_ipa_i32_pwf_fns(auto fns);
+[[nodiscard]] AlVal xa_air_opt_r3_ipa_i32_pwf_fns_data(auto fns, auto mod_data);
 [[nodiscard]] AlVal xa_air_r3wg_scan_is(std::vector<AlVal> iv, int64_t i, int64_t n, auto base, auto lk, auto def_m, auto len_m, int64_t cnt, int64_t kmin, int64_t kmax);
 [[nodiscard]] AlVal xa_air_opt_r3_win_guard_fn(auto fn);
 [[nodiscard]] AlVal xa_air_r3us_b54_p(auto v, auto def_m, auto vt);
@@ -2696,7 +2696,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
 [[nodiscard]] AlVal xa_air_opt_r2_post_mod_data(auto fns, auto mod_data) {
   const auto f1 = xa_air_opt_r3_inl_pwf_fns(fns);
-  const auto f2 = xa_air_opt_r3_prop_len_ret_fns(xa_air_opt_r3_ipa_i32_pwf_fns(f1));
+  const auto f2 = xa_air_opt_r3_prop_len_ret_fns_data(
+    xa_air_opt_r3_ipa_i32_pwf_fns_data(f1, mod_data),
+    mod_data
+  );
   return xa_air_opt_r4_post_mod_data(xa_air_opt_r2_post_mod_loop(f2, nullptr), mod_data);
 }
 
@@ -4955,11 +4958,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 // local
-[[nodiscard]] AlVal xa_air_r3lp_rounds(auto fns, auto ptw_m, auto lp_m, int64_t rem) {
+[[nodiscard]] AlVal xa_air_r3lp_rounds(auto fns, auto ptw_m, auto lp_m, auto dref, int64_t rem) {
   if (rem <= int64_t{0}) {
     return fns;
   } else {
-    const auto sc = xa_air_r3lp_scan_c_fns(fns, AlMap{}, AlMap{});
+    const auto sc = xa_air_r3lp_scan_c_fns(fns, AlMap{}, dref);
     const auto r1 = xa_air_r3lp_add_p0_fns(fns, ptw_m, al_head(sc), al_tail(sc), lp_m, nullptr, nullptr);
     const auto f1 = al_if(al_truthy(al_tail(r1)), [&]() { return al_head(r1); }, [&]() { return fns; });
     const auto r2 = al_if((al_len(lp_m) == int64_t{0}), [&]() { return al_cons(f1, nullptr); }, [&]() { return xa_air_r3lp_map_fns(f1, lp_m, nullptr, nullptr); });
@@ -4970,21 +4973,28 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_if(al_truthy(al_tail(r2)), [&]() { return al_head(r2); }, [&]() { return f1; }),
         ptw_m,
         lp_m,
+        dref,
         al_fx_sub(rem, int64_t{1})
       );
     }
   }
 }
 
-[[nodiscard]] AlVal xa_air_opt_r3_prop_len_ret_fns(auto fns) {
+[[nodiscard]] AlVal xa_air_opt_r3_prop_len_ret_fns_data(auto fns, auto mod_data) {
+  const auto dref = al_if(al_is_null(mod_data), [&]() { return AlMap{}; }, [&]() { return xa_air_ipa2_scan_data(mod_data, AlMap{}); });
   const auto ptw_m = xa_air_r3_ptw_twins_map(fns);
-  const auto bad0 = al_tail(xa_air_r3lp_scan_c_fns(fns, AlMap{}, AlMap{}));
+  const auto bad0 = al_tail(xa_air_r3lp_scan_c_fns(fns, AlMap{}, dref));
   return xa_air_r3lp_rounds(
     fns,
     ptw_m,
     xa_air_r3lp_collect(fns, ptw_m, bad0, AlMap{}, int64_t{6}),
+    dref,
     int64_t{6}
   );
+}
+
+[[nodiscard]] AlVal xa_air_opt_r3_prop_len_ret_fns(auto fns) {
+  return xa_air_opt_r3_prop_len_ret_fns_data(fns, nullptr);
 }
 
 // local
@@ -7686,10 +7696,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-[[nodiscard]] AlVal xa_air_opt_r3_ipa_i32_pwf_fns(auto fns) {
+[[nodiscard]] AlVal xa_air_opt_r3_ipa_i32_pwf_fns_data(auto fns, auto mod_data) {
   const auto ptw_m = xa_air_r3_ptw_twins_map(fns);
-  const auto dead_m = xa_air_r7m_dead_ptw_map(fns, ptw_m);
+  const auto dead_m = xa_air_r7m_dead_ptw_map_data(fns, ptw_m, mod_data);
   return xa_air_r3ip32_rounds(fns, ptw_m, dead_m, int64_t{4});
+}
+
+[[nodiscard]] AlVal xa_air_opt_r3_ipa_i32_pwf_fns(auto fns) {
+  return xa_air_opt_r3_ipa_i32_pwf_fns_data(fns, nullptr);
 }
 
 /// R3-W4D: Struct-in-Array Bounds-Check Window Fast-Path Guarding (`(base+k_min) <u (L-span)` ==> `(base+k) <u L` in Z/2^64Z).

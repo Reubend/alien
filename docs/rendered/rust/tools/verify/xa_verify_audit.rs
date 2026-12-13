@@ -648,6 +648,12 @@ fn xan_type_kind_name(expr: Val, smap: Val, dmap: Val) -> Val {
         sym("sym")
     } else if (s == "slice") {
         sym("slice")
+    } else if (s == "strbuf") {
+        sym("strbuf")
+    } else if (s == "ext-bytes") {
+        sym("ext-bytes")
+    } else if (s == "mut-bytes") {
+        sym("mut-bytes")
     } else if (s == "pid") {
         sym("pid")
     } else if (s == "i64-vec") {
@@ -716,6 +722,8 @@ fn xan_type_kind_sym(expr: Val, smap: Val, dmap: Val, tp_bind: Val, intarg: Val)
                 sym("vec")
             } else if (s == "map") {
                 sym("map")
+            } else if (s == "strbuf") {
+                sym("strbuf")
             } else {
                 xan_packed_vec_kind(s)
             }

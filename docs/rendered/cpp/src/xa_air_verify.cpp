@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 122 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 126 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -375,7 +375,15 @@ template <typename C, typename I> inline auto al_at(const C& c, const I& idx) {
     return c[static_cast<std::size_t>(k)];
   } else { (void)c; (void)raw; return AlVal{}; }
 }
+template <std::size_t I, typename C> inline auto al_at_c(const C& c) {
+  using D = std::decay_t<C>;
+  if constexpr (requires { std::tuple_size<D>::value; }) {
+    if constexpr (I < std::tuple_size_v<D>) return std::get<I>(c);
+    else return AlVal{};
+  } else { return al_at(c, static_cast<int64_t>(I)); }
+}
 template <typename C, typename I> inline auto al_nth(const C& c, const I& i) { return al_at(c, i); }
+template <typename C, typename I> inline auto al_vec_ref(const C& c, const I& i) { return al_at(c, i); }
 template <typename C> inline int64_t al_len(const C& c) {
   using D = std::decay_t<C>;
   if constexpr (requires { c.size(); }) return static_cast<int64_t>(c.size());
@@ -423,6 +431,14 @@ template <typename M, typename K, typename V> inline auto al_put(const M& m, con
     if (idx >= 0 && idx < static_cast<int64_t>(r.size())) r[static_cast<std::size_t>(idx)] = static_cast<typename DM::value_type>(v);
     return r;
   } else { (void)m; (void)k; (void)v; return AlMap{}; }
+}
+template <typename M> inline auto al_map_keys(const M& m) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; }) {
+    std::vector<typename DM::key_type> out; out.reserve(m.size());
+    for (const auto& kv : m) out.push_back(kv.first);
+    return out;
+  } else { (void)m; return std::vector<AlVal>{}; }
 }
 template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
@@ -5503,7 +5519,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_equal(k, "map") ||
       al_equal(k, "closure") ||
       al_equal(k, "slice") ||
-      al_equal(k, "strbuf") ||
       al_equal(k, "pid") ||
       al_equal(k, "i64-vec") ||
       al_equal(k, "f64-vec") ||
@@ -7244,6 +7259,88 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return al_list(nullptr, al_list(al_tail(pr)));
   } else {
     return xa_air_verify_mod_opts(al_tail(pr), true);
+  }
+}
+
+/// True when every `tag0` attr key on instructions in `iv[i..n)` is a string (never a symbol).
+// local
+[[nodiscard]] bool xa_air_r12fs_tag0_str_iv(std::vector<AlVal> iv, int64_t i, int64_t n) {
+  if (i >= n) {
+    return true;
+  } else {
+    const auto at = xa_air_inst_attrs(al_vec_ref(iv, i));
+    const auto bad = al_and(
+      xa_air_v_has_attr_p(at, "tag0"),
+      [&]() -> AlVal {
+        return (al_is_pair(al_head(at)) && (!al_is_str(al_head(al_head(at)))));
+      }
+    );
+    if (al_truthy(bad)) {
+      return false;
+    } else {
+      return xa_air_r12fs_tag0_str_iv(iv, al_fx_add(i, int64_t{1}), n);
+    }
+  }
+}
+
+/// Direct AIR-L text harness for R12-1 `tag0` string-key and falsy-`tag0` soundness unit tests.
+[[nodiscard]] AlVal xa_air_opt_r12_unbox_fix_sel_text(std::string src) {
+  const auto pr = xa_air_parse_str(src);
+  if (al_is_null(al_head(pr))) {
+    throw std::runtime_error(al_str(al_tail(pr)));
+  } else {
+    const auto m = al_tail(pr);
+    const auto f = al_head(xa_air_mod_funcs(m));
+    const auto f1 = xa_air_opt_r12_unbox_fix_sel_fn(f);
+    const auto m1 = xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), al_list(f1), xa_air_mod_attrs(m));
+    const auto vr = xa_air_verify_mod(m1);
+    const auto b0 = al_at_c<0>(xa_air_fn_blocks(f1));
+    const auto iv = xa_air_blk_insts(b0);
+    return al_list(
+      al_head(vr),
+      xa_air_r12fs_tag0_str_iv(iv, int64_t{0}, al_len(iv)),
+      xa_air_print_mod(m1)
+    );
+  }
+}
+
+/// Tags each function in `fns` with `mod-local` for `xa-air-r7m-dead-ptw-text`.
+// local
+[[nodiscard]] AlVal xa_air_r7m_tag_ml(auto fns, auto acc) {
+  if (al_is_null(fns)) {
+    return al_reverse(acc);
+  } else {
+    const auto f = al_head(fns);
+    return xa_air_r7m_tag_ml(
+      al_tail(fns),
+      al_cons(xa_air_mk_fn(
+        xa_air_fn_name(f),
+        xa_air_fn_params(f),
+        xa_air_fn_rets(f),
+        xa_air_fn_effects(f),
+        xa_air_fn_caps(f),
+        xa_air_fn_blocks(f),
+        xa_air_fn_valtbl(f),
+        xa_air_fn_valord(f),
+        xa_air_fn_blkidx(f),
+        al_cons("mod-local", xa_air_fn_attrs(f))
+      ), acc)
+    );
+  }
+}
+
+/// Direct AIR-L text harness verifying `xa-air-r7m-ptw-wrappers` and `xa-air-r7m-dead-ptw-map-data`.
+[[nodiscard]] AlVal xa_air_r7m_dead_ptw_text(std::string src) {
+  const auto pr = xa_air_parse_str(src);
+  if (al_is_null(al_head(pr))) {
+    throw std::runtime_error(al_str(al_tail(pr)));
+  } else {
+    const auto m = al_tail(pr);
+    const auto fns = xa_air_r7m_tag_ml(xa_air_mod_funcs(m), nullptr);
+    const auto ptw_m = xa_air_r3_ptw_twins_map(fns);
+    const auto wr_m = xa_air_r7m_ptw_wrappers(al_map_keys(ptw_m), ptw_m, AlMap{});
+    const auto dm = xa_air_r7m_dead_ptw_map_data(fns, ptw_m, xa_air_mod_data(m));
+    return al_list(al_map_keys(wr_m), al_map_keys(dm));
   }
 }
 

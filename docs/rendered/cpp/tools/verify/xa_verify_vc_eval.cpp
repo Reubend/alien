@@ -5000,6 +5000,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_eq(hd, al_sym("pidp")) ||
         al_eq(hd, al_sym("f64p")) ||
         al_eq(hd, al_sym("slicep")) ||
+        al_eq(hd, al_sym("strbufp")) ||
+        al_eq(hd, al_sym("ext-bytes-p")) ||
+        al_eq(hd, al_sym("mut-bytes-p")) ||
         al_eq(hd, al_sym("functionp")) ||
         al_eq(hd, al_sym("i64-vecp")) ||
         al_eq(hd, al_sym("f64-vecp")) ||

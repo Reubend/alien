@@ -956,7 +956,10 @@ fn xan_t18a_ty_class_sym(ty: Val, genv: Val) -> Val {
         cons(true, sym("map"))
     } else if (!pk.is_none()) {
         cons(true, vec![sym("pk"), string_to_symbol(concat(s, "p")), pk])
-    } else if al_truthy(&(member(s, vec!["fn", "function", "slice", "pid", "future", "strbuf", "pvec"]))) {
+    } else if al_truthy(&(member(
+        s,
+        vec!["fn", "function", "slice", "pid", "future", "strbuf", "ext-bytes", "mut-bytes", "pvec"]
+    ))) {
         xan_t18a_unmod(ty)
     } else if ((!tps.is_none()) && tps.contains_key(ty)) {
         xan_t18a_cannot(ty)
@@ -1541,6 +1544,9 @@ fn xan_t18a_preds() -> Val {
         sym("f64-vecp"),
         sym("pidp"),
         sym("slicep"),
+        sym("strbufp"),
+        sym("ext-bytes-p"),
+        sym("mut-bytes-p"),
         sym("functionp")
     ]
 }

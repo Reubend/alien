@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 303 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 305 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1963,7 +1963,7 @@ func xaAirOptR2PostFn(fn any) any {
 // Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
 func xaAirOptR2PostModData(fns any, modData any) any {
 	f1 := xaAirOptR3InlPwfFns(fns)
-	f2 := xaAirOptR3PropLenRetFns(xaAirOptR3IpaI32PwfFns(f1))
+	f2 := xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(f1, modData), modData)
 	return xaAirOptR4PostModData(xaAirOptR2PostModLoop(f2, nil), modData)
 }
 
@@ -3919,11 +3919,11 @@ func xaAirR3lpAddP0Fns(fns any, ptwM any, csM any, badM any, lpM any, acc any, c
 }
 
 // local
-func xaAirR3lpRounds(fns any, ptwM any, lpM any, rem int64) any {
+func xaAirR3lpRounds(fns any, ptwM any, lpM any, dref any, rem int64) any {
 	if (rem <= 0) {
 		return fns
 	} else {
-		sc := xaAirR3lpScanCFns(fns, map[any]any{}, map[any]any{})
+		sc := xaAirR3lpScanCFns(fns, map[any]any{}, dref)
 		r1 := xaAirR3lpAddP0Fns(fns, ptwM, alHead(sc), alTail(sc), lpM, nil, nil)
 		f1 := func() any { if alTruthy(alTail(r1)) { return alHead(r1) }; return fns }()
 		r2 := func() any { if (alLen(lpM) == 0) { return alCons(f1, nil) }; return xaAirR3lpMapFns(f1, lpM, nil, nil) }()
@@ -3934,16 +3934,22 @@ func xaAirR3lpRounds(fns any, ptwM any, lpM any, rem int64) any {
 				func() any { if alTruthy(alTail(r2)) { return alHead(r2) }; return f1 }(),
 				ptwM,
 				lpM,
+				dref,
 				alWrap((rem - 1)),
 			)
 		}
 	}
 }
 
-func xaAirOptR3PropLenRetFns(fns any) any {
+func xaAirOptR3PropLenRetFnsData(fns any, modData any) any {
+	dref := func() any { if (modData == nil) { return map[any]any{} }; return xaAirIpa2ScanData(modData, map[any]any{}) }()
 	ptwM := xaAirR3PtwTwinsMap(fns)
-	bad0 := alTail(xaAirR3lpScanCFns(fns, map[any]any{}, map[any]any{}))
-	return xaAirR3lpRounds(fns, ptwM, xaAirR3lpCollect(fns, ptwM, bad0, map[any]any{}, 6), 6)
+	bad0 := alTail(xaAirR3lpScanCFns(fns, map[any]any{}, dref))
+	return xaAirR3lpRounds(fns, ptwM, xaAirR3lpCollect(fns, ptwM, bad0, map[any]any{}, 6), dref, 6)
+}
+
+func xaAirOptR3PropLenRetFns(fns any) any {
+	return xaAirOptR3PropLenRetFnsData(fns, nil)
 }
 
 // local
@@ -6330,10 +6336,14 @@ func xaAirR3ip32Rounds(fns any, ptwM any, deadM any, rem int64) any {
 	}
 }
 
-func xaAirOptR3IpaI32PwfFns(fns any) any {
+func xaAirOptR3IpaI32PwfFnsData(fns any, modData any) any {
 	ptwM := xaAirR3PtwTwinsMap(fns)
-	deadM := xaAirR7mDeadPtwMap(fns, ptwM)
+	deadM := xaAirR7mDeadPtwMapData(fns, ptwM, modData)
 	return xaAirR3ip32Rounds(fns, ptwM, deadM, 4)
+}
+
+func xaAirOptR3IpaI32PwfFns(fns any) any {
+	return xaAirOptR3IpaI32PwfFnsData(fns, nil)
 }
 
 // R3-W4D: Struct-in-Array Bounds-Check Window Fast-Path Guarding (`(base+k_min) <u (L-span)` ==> `(base+k) <u L` in Z/2^64Z).

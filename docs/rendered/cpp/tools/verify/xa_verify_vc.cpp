@@ -2675,6 +2675,9 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     al_eq(k, al_sym("str")) ||
     al_eq(k, al_sym("sym")) ||
     al_eq(k, al_sym("slice")) ||
+    al_eq(k, al_sym("strbuf")) ||
+    al_eq(k, al_sym("ext-bytes")) ||
+    al_eq(k, al_sym("mut-bytes")) ||
     al_eq(k, al_sym("pid")) ||
     al_eq(k, al_sym("i64vec")) ||
     al_eq(k, al_sym("i32vec")) ||
@@ -2764,6 +2767,12 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   } else if (al_equal(xar_case_k, al_sym("pidp"))) {
     return true;
   } else if (al_equal(xar_case_k, al_sym("slicep"))) {
+    return true;
+  } else if (al_equal(xar_case_k, al_sym("strbufp"))) {
+    return true;
+  } else if (al_equal(xar_case_k, al_sym("ext-bytes-p"))) {
+    return true;
+  } else if (al_equal(xar_case_k, al_sym("mut-bytes-p"))) {
     return true;
   } else if (al_equal(xar_case_k, al_sym("mapp"))) {
     return true;
@@ -2894,6 +2903,24 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     } else {
       return al_sym("no");
     }
+  } else if (al_eq(op, al_sym("strbufp"))) {
+    if (al_eq(k, al_sym("strbuf"))) {
+      return al_sym("yes");
+    } else {
+      return al_sym("no");
+    }
+  } else if (al_eq(op, al_sym("ext-bytes-p"))) {
+    if (al_eq(k, al_sym("ext-bytes"))) {
+      return al_sym("yes");
+    } else {
+      return al_sym("no");
+    }
+  } else if (al_eq(op, al_sym("mut-bytes-p"))) {
+    if (al_eq(k, al_sym("mut-bytes"))) {
+      return al_sym("yes");
+    } else {
+      return al_sym("no");
+    }
   } else if (al_eq(op, al_sym("mapp"))) {
     if (al_eq(k, al_sym("map")) ||
       (al_is_pair(k) && al_eq(al_head(k), al_sym("map"))) ||
@@ -3002,7 +3029,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Return the unique disjoint runtime type-tag ID (1..16) for a pairwise-exclusive predicate, or nil for pvecp.
+/// Return the unique disjoint runtime type-tag ID (1..19) for a pairwise-exclusive predicate, or nil for pvecp.
 [[nodiscard]] AlVal xan_pred_disjoint_tag(auto op) {
   const auto xar_case_k = op;
   if (al_equal(xar_case_k, al_sym("numberp"))) {
@@ -3037,12 +3064,18 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     return int64_t{15};
   } else if (al_equal(xar_case_k, al_sym("vecp"))) {
     return int64_t{16};
+  } else if (al_equal(xar_case_k, al_sym("strbufp"))) {
+    return int64_t{17};
+  } else if (al_equal(xar_case_k, al_sym("ext-bytes-p"))) {
+    return int64_t{18};
+  } else if (al_equal(xar_case_k, al_sym("mut-bytes-p"))) {
+    return int64_t{19};
   } else {
     return nullptr;
   }
 }
 
-/// Return the unique disjoint runtime type-tag ID (1..16) guaranteed for every value of validated kind k, or nil.
+/// Return the unique disjoint runtime type-tag ID (1..19) guaranteed for every value of validated kind k, or nil.
 [[nodiscard]] AlVal xan_kind_disjoint_tag(auto k) {
   if (al_truthy(xan_int_k_p(k))) {
     return int64_t{1};
@@ -3087,6 +3120,12 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
       (al_is_pair(k) &&
         (al_eq(al_head(k), al_sym("struct")) || al_eq(al_head(k), al_sym("data")))))) {
     return int64_t{16};
+  } else if (al_eq(k, al_sym("strbuf"))) {
+    return int64_t{17};
+  } else if (al_eq(k, al_sym("ext-bytes"))) {
+    return int64_t{18};
+  } else if (al_eq(k, al_sym("mut-bytes"))) {
+    return int64_t{19};
   } else {
     return nullptr;
   }

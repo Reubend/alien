@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 122 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 126 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -37,6 +37,11 @@ function al_len(v: any): any { // len: nil -> 0n, strings are byte strings (UTF-
 function al_sub(s: any, i: any, j: any): any { // sub: byte-string slice. APPROXIMATE: a cut inside a multi-byte character decodes to U+FFFD (JS strings cannot hold raw bytes)
   if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
   return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
+}
+function al_vec_ref(v: any, i: any): any { // negative i counts from the end; out of range is an error
+  const k = i < 0 ? v.length + al_idx(i) : al_idx(i);
+  if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
+  return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
 function al_mod(a: any, b: any): any { // integer floored modulo: result has the sign of b
   if (typeof a !== "bigint" || typeof b !== "bigint") throw new TypeError("mod expects integer operands");
@@ -4452,29 +4457,26 @@ export function xaAirVRetGuardKindValidP(k: unknown): unknown {
                         (
                           al_equal(k, "slice") ||
                           (
-                            al_equal(k, "strbuf") ||
+                            al_equal(k, "pid") ||
                             (
-                              al_equal(k, "pid") ||
+                              al_equal(k, "i64-vec") ||
                               (
-                                al_equal(k, "i64-vec") ||
+                                al_equal(k, "f64-vec") ||
                                 (
-                                  al_equal(k, "f64-vec") ||
+                                  al_equal(k, "f32-vec") ||
                                   (
-                                    al_equal(k, "f32-vec") ||
+                                    al_equal(k, "i32-vec") ||
                                     (
-                                      al_equal(k, "i32-vec") ||
+                                      al_equal(k, "u8-vec") ||
                                       (
-                                        al_equal(k, "u8-vec") ||
+                                        al_equal(k, "number") ||
                                         (
-                                          al_equal(k, "number") ||
+                                          al_equal(k, "bigint") ||
                                           (
-                                            al_equal(k, "bigint") ||
+                                            al_equal(k, "future") ||
                                             (
-                                              al_equal(k, "future") ||
-                                              (
-                                                al_equal(k, "raw-f64-struct") ||
-                                                (al_equal(k, "raw-i64-struct") || (al_equal(k, "ext-bytes") || al_equal(k, "mut-bytes")))
-                                              )
+                                              al_equal(k, "raw-f64-struct") ||
+                                              (al_equal(k, "raw-i64-struct") || (al_equal(k, "ext-bytes") || al_equal(k, "mut-bytes")))
                                             )
                                           )
                                         )
@@ -5615,6 +5617,83 @@ export function xaAirVerifyStrPriv(src: unknown): unknown {
     return [null, [tail(pr)]];
   } else {
     return xaAirVerifyModOpts(tail(pr), true);
+  }
+}
+
+/** True when every `tag0` attr key on instructions in `iv[i..n)` is a string (never a symbol). */
+// local
+function xaAirR12fsTag0StrIv(iv: readonly unknown[], i: bigint, n: bigint): boolean {
+  if ((i >= n)) {
+    return true;
+  } else {
+    const at = xaAirInstAttrs(al_vec_ref(iv, i));
+    const bad = (
+      al_truthy(xaAirVHasAttrP(at, "tag0"))
+        ? (pairp(head(at)) && al_bool((!stringp(head(head(at))))))
+        : null
+    );
+    if (al_truthy(bad)) {
+      return null;
+    } else {
+      return xaAirR12fsTag0StrIv(iv, al_wrap((i + 1n)), n);
+    }
+  }
+}
+
+/** Direct AIR-L text harness for R12-1 `tag0` string-key and falsy-`tag0` soundness unit tests. */
+export function xaAirOptR12UnboxFixSelText(src: string): unknown {
+  const pr = xaAirParseStr(src);
+  if ((head(pr) === null)) {
+    throw new Error(tail(pr));
+  } else {
+    const m = tail(pr);
+    const f = head(xaAirModFuncs(m));
+    const f1 = xaAirOptR12UnboxFixSelFn(f);
+    const m1 = xaAirMkMod(xaAirModName(m), xaAirModData(m), [f1], xaAirModAttrs(m));
+    const vr = xaAirVerifyMod(m1);
+    const b0 = al_vec_ref(xaAirFnBlocks(f1), 0n);
+    const iv = xaAirBlkInsts(b0);
+    return [head(vr), xaAirR12fsTag0StrIv(iv, 0n, al_len(iv)), xaAirPrintMod(m1)];
+  }
+}
+
+/** Tags each function in `fns` with `mod-local` for `xa-air-r7m-dead-ptw-text`. */
+// local
+function xaAirR7mTagMl(fns: unknown, acc: unknown): unknown {
+  if ((fns === null)) {
+    return reverse(acc);
+  } else {
+    const f = head(fns);
+    return xaAirR7mTagMl(tail(fns), cons(
+      xaAirMkFn(
+        xaAirFnName(f),
+        xaAirFnParams(f),
+        xaAirFnRets(f),
+        xaAirFnEffects(f),
+        xaAirFnCaps(f),
+        xaAirFnBlocks(f),
+        xaAirFnValtbl(f),
+        xaAirFnValord(f),
+        xaAirFnBlkidx(f),
+        cons("mod-local", xaAirFnAttrs(f))
+      ),
+      acc
+    ));
+  }
+}
+
+/** Direct AIR-L text harness verifying `xa-air-r7m-ptw-wrappers` and `xa-air-r7m-dead-ptw-map-data`. */
+export function xaAirR7mDeadPtwText(src: string): unknown {
+  const pr = xaAirParseStr(src);
+  if ((head(pr) === null)) {
+    throw new Error(tail(pr));
+  } else {
+    const m = tail(pr);
+    const fns = xaAirR7mTagMl(xaAirModFuncs(m), null);
+    const ptwM = xaAirR3PtwTwinsMap(fns);
+    const wrM = xaAirR7mPtwWrappers(mapKeys(ptwM), ptwM, new Map());
+    const dm = xaAirR7mDeadPtwMapData(fns, ptwM, xaAirModData(m));
+    return [mapKeys(wrM), mapKeys(dm)];
   }
 }
 

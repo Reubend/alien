@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 303 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 305 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1426,7 +1426,7 @@ def xa_air_opt_r2_post_fn(fn):
 # Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
 def xa_air_opt_r2_post_mod_data(fns, mod_data):
     f1 = xa_air_opt_r3_inl_pwf_fns(fns)
-    f2 = xa_air_opt_r3_prop_len_ret_fns(xa_air_opt_r3_ipa_i32_pwf_fns(f1))
+    f2 = xa_air_opt_r3_prop_len_ret_fns_data(xa_air_opt_r3_ipa_i32_pwf_fns_data(f1, mod_data), mod_data)
     return xa_air_opt_r4_post_mod_data(xa_air_opt_r2_post_mod_loop(f2, None), mod_data)
 
 # Legacy 1-arg wrapper forwarding `nil` `mod-data`.
@@ -3149,23 +3149,27 @@ def xa_air_r3lp_add_p0_fns(fns, ptw_m, cs_m, bad_m, lp_m, acc, chg):
             return xa_air_r3lp_add_p0_fns(tail(fns), ptw_m, cs_m, bad_m, lp_m, cons(nfn, acc), True)
 
 # local
-def xa_air_r3lp_rounds(fns, ptw_m, lp_m, rem: int):
+def xa_air_r3lp_rounds(fns, ptw_m, lp_m, dref, rem: int):
     if (rem <= 0):
         return fns
     else:
-        sc = xa_air_r3lp_scan_c_fns(fns, {}, {})
+        sc = xa_air_r3lp_scan_c_fns(fns, {}, dref)
         r1 = xa_air_r3lp_add_p0_fns(fns, ptw_m, head(sc), tail(sc), lp_m, None, None)
         f1 = (head(r1) if al_truthy(tail(r1)) else fns)
         r2 = (cons(f1, None) if al_num_eq(al_len(lp_m), 0) else xa_air_r3lp_map_fns(f1, lp_m, None, None))
         if ((not al_truthy(tail(r1))) and (not al_truthy(tail(r2)))):
             return f1
         else:
-            return xa_air_r3lp_rounds((head(r2) if al_truthy(tail(r2)) else f1), ptw_m, lp_m, al_wrap((rem - 1)))
+            return xa_air_r3lp_rounds((head(r2) if al_truthy(tail(r2)) else f1), ptw_m, lp_m, dref, al_wrap((rem - 1)))
+
+def xa_air_opt_r3_prop_len_ret_fns_data(fns, mod_data):
+    dref = ({} if (mod_data is None) else xa_air_ipa2_scan_data(mod_data, {}))
+    ptw_m = xa_air_r3_ptw_twins_map(fns)
+    bad0 = tail(xa_air_r3lp_scan_c_fns(fns, {}, dref))
+    return xa_air_r3lp_rounds(fns, ptw_m, xa_air_r3lp_collect(fns, ptw_m, bad0, {}, 6), dref, 6)
 
 def xa_air_opt_r3_prop_len_ret_fns(fns):
-    ptw_m = xa_air_r3_ptw_twins_map(fns)
-    bad0 = tail(xa_air_r3lp_scan_c_fns(fns, {}, {}))
-    return xa_air_r3lp_rounds(fns, ptw_m, xa_air_r3lp_collect(fns, ptw_m, bad0, {}, 6), 6)
+    return xa_air_opt_r3_prop_len_ret_fns_data(fns, None)
 
 # local
 def xa_air_r3lp_map_fns(fns, lp_m, acc, chg):
@@ -5127,10 +5131,13 @@ def xa_air_r3ip32_rounds(fns, ptw_m, dead_m, rem: int):
             else:
                 return xa_air_r3ip32_rounds(head(r), ptw_m, dead_m, al_wrap((rem - 1)))
 
-def xa_air_opt_r3_ipa_i32_pwf_fns(fns):
+def xa_air_opt_r3_ipa_i32_pwf_fns_data(fns, mod_data):
     ptw_m = xa_air_r3_ptw_twins_map(fns)
-    dead_m = xa_air_r7m_dead_ptw_map(fns, ptw_m)
+    dead_m = xa_air_r7m_dead_ptw_map_data(fns, ptw_m, mod_data)
     return xa_air_r3ip32_rounds(fns, ptw_m, dead_m, 4)
+
+def xa_air_opt_r3_ipa_i32_pwf_fns(fns):
+    return xa_air_opt_r3_ipa_i32_pwf_fns_data(fns, None)
 
 # R3-W4D: Struct-in-Array Bounds-Check Window Fast-Path Guarding (`(base+k_min) <u (L-span)` ==> `(base+k) <u L` in Z/2^64Z).
 # local

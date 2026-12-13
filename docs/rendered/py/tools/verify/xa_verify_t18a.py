@@ -792,7 +792,7 @@ def xan_t18a_ty_class_sym(ty, genv):
         return cons(True, sym("map"))
     elif (not (pk is None)):
         return cons(True, [sym("pk"), string_to_symbol((s + "p")), pk])
-    elif al_truthy(member(s, ["fn", "function", "slice", "pid", "future", "strbuf", "pvec"])):
+    elif al_truthy(member(s, ["fn", "function", "slice", "pid", "future", "strbuf", "ext-bytes", "mut-bytes", "pvec"])):
         return xan_t18a_unmod(ty)
     elif ((not (tps is None)) and (ty in tps)):
         return xan_t18a_cannot(ty)
@@ -1298,6 +1298,9 @@ def xan_t18a_preds():
         sym("f64-vecp"),
         sym("pidp"),
         sym("slicep"),
+        sym("strbufp"),
+        sym("ext-bytes-p"),
+        sym("mut-bytes-p"),
         sym("functionp")
     ]
 

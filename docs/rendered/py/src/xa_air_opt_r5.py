@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 224 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 225 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -39,6 +39,9 @@ def al_div(a, b):  # integers: floored division; floats: IEEE 754 division; mixi
     raise TypeError("Cannot mix integer and float operands")
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
+def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 are kept as surrogate escapes
+    if not isinstance(s, str): return s[i:j]
+    return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
@@ -5637,7 +5640,12 @@ def xa_air_r7m_ptw_wrappers(ks, ptw_m, m):
     if (ks is None):
         return m
     else:
-        return xa_air_r7m_ptw_wrappers(tail(ks), ptw_m, map_put(m, ptw_m.get(head(ks)), True))
+        k = head(ks)
+        v = ptw_m.get(k)
+        wn = (v if stringp(v) else (al_sub(k, 0, al_wrap((al_len(k) - 5))) if (stringp(k) and
+            (al_len(k) > 5) and
+            al_truthy(string_eq_at(k, al_wrap((al_len(k) - 5)), "__pwf"))) else None))
+        return xa_air_r7m_ptw_wrappers(tail(ks), ptw_m, (m if (wn is None) else map_put(m, wn, True)))
 
 def xa_air_r7m_dead_wrappers(fns, wr_m, ref_m, acc):
     if (fns is None):
@@ -5650,13 +5658,26 @@ def xa_air_r7m_dead_wrappers(fns, wr_m, ref_m, acc):
             (
                 (
                     (
-                        al_bool((not al_truthy(xa_air_v_has_attr_p(at, "entry")))) and
                         (
-                            al_bool((not al_truthy(xa_air_v_has_attr_p(at, "ffi-export")))) and
-                            al_bool((not al_truthy(xa_air_v_has_attr_p(at, "wproof-body"))))
+                            al_bool((not al_truthy(xa_air_v_has_attr_p(at, "entry")))) and
+                            (
+                                al_bool((not al_truthy(xa_air_v_has_attr_p(at, "ffi-export")))) and
+                                (
+                                    al_bool((not al_truthy(xa_air_v_has_attr_p(at, "wproof-body")))) and
+                                    (
+                                        al_bool((not al_truthy(xa_air_v_has_attr_p(at, "isr")))) and
+                                        (
+                                            al_bool((not al_truthy(xa_air_v_has_attr_p(at, "no-tc")))) and
+                                            al_bool((not al_truthy(xa_air_v_has_attr_p(at, "noguard"))))
+                                        )
+                                    )
+                                )
+                            )
                         )
+                        if al_truthy(al_or(xa_air_v_has_attr_p(at, "mod-local"), lambda: xa_air_v_has_attr_p(at, "closed-world")))
+                        else None
                     )
-                    if al_truthy(al_or(xa_air_v_has_attr_p(at, "mod-local"), lambda: xa_air_v_has_attr_p(at, "closed-world")))
+                    if (not al_equal(nm, "main"))
                     else None
                 )
                 if (not (nm in ref_m))
@@ -5684,18 +5705,21 @@ def xa_air_r7m_scan_live_fns(fns, dead_m, cs_m, bad_m):
             r = xa_air_r3lp_scan_c_blks(blks, 0, nb, nm, p0nm, xa_air_fn_valtbl(fn), cs_m, bad_m)
             return xa_air_r7m_scan_live_fns(tail(fns), dead_m, head(r), tail(r))
 
-def xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, rem: int):
+def xa_air_r6m_rounds_data(fns, ptw_m, lp_m, dead_m, dref, rem: int):
     if (rem <= 0):
         return fns
     else:
-        sc = xa_air_r7m_scan_live_fns(fns, dead_m, {}, {})
+        sc = xa_air_r7m_scan_live_fns(fns, dead_m, {}, dref)
         r1 = xa_air_r3lp_add_p0_fns(fns, ptw_m, head(sc), tail(sc), lp_m, None, None)
         f1 = (head(r1) if al_truthy(tail(r1)) else fns)
         r2 = xa_air_r6m_map_fns(f1, lp_m, None, None)
         if ((not al_truthy(tail(r1))) and (not al_truthy(tail(r2)))):
             return f1
         else:
-            return xa_air_r6m_rounds((head(r2) if al_truthy(tail(r2)) else f1), ptw_m, lp_m, dead_m, al_wrap((rem - 1)))
+            return xa_air_r6m_rounds_data((head(r2) if al_truthy(tail(r2)) else f1), ptw_m, lp_m, dead_m, dref, al_wrap((rem - 1)))
+
+def xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, rem: int):
+    return xa_air_r6m_rounds_data(fns, ptw_m, lp_m, dead_m, {}, rem)
 
 # True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
 def xa_air_opt_nonuser_trap_p(top, tas):

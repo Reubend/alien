@@ -5790,7 +5790,10 @@ func xaAirM4bOptHmodParSmall(hmod any, noInlineP any, o2P any, chk any) any {
 		if (!alTruthy(o2P)) {
 			return f3
 		} else if (xaListLen(f3) >= 24) {
-			f3a := xaAirOptR3PropLenRetFns(xaAirOptR3IpaI32PwfFns(xaAirOptR3InlPwfFns(f3)))
+			f3a := xaAirOptR3PropLenRetFnsData(
+				xaAirOptR3IpaI32PwfFnsData(xaAirOptR3InlPwfFns(f3), modData),
+				modData,
+			)
 			return xaAirOptR4PostModData(xaAirM4bParMapOrd(f3a, alSym("r2post"), nil, kLim), modData)
 		} else {
 			return xaAirOptR2PostModData(f3, modData)

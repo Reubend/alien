@@ -3457,6 +3457,9 @@ func xanUntypedSafetyExpr(_ expr: Any?, _ bvars: Any?, _ env: Any?, _ tsigs: Any
                 hd == "pidp" ||
                 hd == "f64p" ||
                 hd == "slicep" ||
+                hd == "strbufp" ||
+                hd == "ext-bytes-p" ||
+                hd == "mut-bytes-p" ||
                 hd == "functionp" ||
                 hd == "i64-vecp" ||
                 hd == "f64-vecp" ||

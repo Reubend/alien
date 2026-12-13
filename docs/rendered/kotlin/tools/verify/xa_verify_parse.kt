@@ -464,7 +464,8 @@ fun xanParseLisp(src: String): XanResPair {
 
 // Recognize mutable/linear container base types that permit a leading '!' uniqueness sigil.
 fun xanBangBaseP(s: Any?): Any? {
-    return (s == "vec" ||
+    return (s == "strbuf" ||
+        s == "vec" ||
         s == "map" ||
         s == "i64-vec" ||
         s == "f64-vec" ||
@@ -542,6 +543,9 @@ fun xanBuiltinTypeNameP(s: Any?): Any? {
         s == "sym" ||
         s == "symbol" ||
         s == "slice" ||
+        s == "strbuf" ||
+        s == "ext-bytes" ||
+        s == "mut-bytes" ||
         s == "f64-vec" ||
         s == "i64-vec" ||
         s == "f32-vec" ||
@@ -601,6 +605,9 @@ fun xanKnownPrimTypeP(sym: Any?): Any? {
             s == "sym" ||
             s == "symbol" ||
             s == "slice" ||
+            s == "strbuf" ||
+            s == "ext-bytes" ||
+            s == "mut-bytes" ||
             s == "f64-vec" ||
             s == "i64-vec" ||
             s == "f32-vec" ||
@@ -1180,6 +1187,17 @@ fun xanImpureOpP(sym: Any?): Any? {
             s == "ffi-state-set" ||
             s == "ffi-secret-alloc" ||
             s == "ffi-zeroize!" ||
+            s == "ffi-ext-bytes-wrap" ||
+            s == "mut-bytes-set-u8!" ||
+            s == "mut-bytes-set-u16!" ||
+            s == "mut-bytes-set-u32!" ||
+            s == "mut-bytes-set-i64!" ||
+            s == "mut-bytes-fill!" ||
+            s == "mut-bytes-copy-from!" ||
+            s == "mut-bytes-swizzle4!" ||
+            s == "mut-bytes-color-conv!" ||
+            s == "mut-bytes-png-unfilter-row!" ||
+            s == "mut-bytes-yuv420-to-rgba!" ||
             s == "sys-fd-read-ptr" ||
             s == "sys-fd-read-exact-ptr" ||
             s == "sys-fd-write-ptr" ||
@@ -1351,6 +1369,15 @@ fun xanPureBuiltinP(op: Any?): Any? {
             return true
         }
         "slicep" -> {
+            return true
+        }
+        "strbufp" -> {
+            return true
+        }
+        "ext-bytes-p" -> {
+            return true
+        }
+        "mut-bytes-p" -> {
             return true
         }
         "functionp" -> {

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 303 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 305 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1607,7 +1607,7 @@ pub fn xa_air_opt_r2_post_fn(fn_: Val) -> Val {
 /// Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
 pub fn xa_air_opt_r2_post_mod_data(fns: Val, mod_data: Val) -> Val {
     let f1 = xa_air_opt_r3_inl_pwf_fns(fns);
-    let f2 = xa_air_opt_r3_prop_len_ret_fns(xa_air_opt_r3_ipa_i32_pwf_fns(f1));
+    let f2 = xa_air_opt_r3_prop_len_ret_fns_data(xa_air_opt_r3_ipa_i32_pwf_fns_data(f1, mod_data), mod_data);
     xa_air_opt_r4_post_mod_data(xa_air_opt_r2_post_mod_loop(f2, None), mod_data)
 }
 
@@ -3539,26 +3539,35 @@ fn xa_air_r3lp_add_p0_fns(fns: Val, ptw_m: Val, cs_m: Val, bad_m: Val, lp_m: Val
 }
 
 // local
-fn xa_air_r3lp_rounds(fns: Val, ptw_m: Val, lp_m: Val, rem: i64) -> Val {
+fn xa_air_r3lp_rounds(fns: Val, ptw_m: Val, lp_m: Val, dref: Val, rem: i64) -> Val {
     if (rem <= 0) {
         fns
     } else {
-        let sc = xa_air_r3lp_scan_c_fns(fns, HashMap::new(), HashMap::new());
+        let sc = xa_air_r3lp_scan_c_fns(fns, HashMap::new(), dref);
         let r1 = xa_air_r3lp_add_p0_fns(fns, ptw_m, head(sc), tail(sc), lp_m, None, None);
         let f1 = (if al_truthy(&(tail(r1))) { head(r1) } else { fns });
         let r2 = (if (lp_m.len() == 0) { cons(f1, None) } else { xa_air_r3lp_map_fns(f1, lp_m, None, None) });
         if ((!al_truthy(&(tail(r1)))) && (!al_truthy(&(tail(r2))))) {
             f1
         } else {
-            xa_air_r3lp_rounds((if al_truthy(&(tail(r2))) { head(r2) } else { f1 }), ptw_m, lp_m, al_wrap((rem - 1)))
+            xa_air_r3lp_rounds((if al_truthy(&(tail(r2))) { head(r2) } else { f1 }), ptw_m, lp_m, dref, al_wrap((rem - 1)))
         }
     }
 }
 
-pub fn xa_air_opt_r3_prop_len_ret_fns(fns: Val) -> Val {
+pub fn xa_air_opt_r3_prop_len_ret_fns_data(fns: Val, mod_data: Val) -> Val {
+    let dref = if mod_data.is_none() {
+        HashMap::new()
+    } else {
+        xa_air_ipa2_scan_data(mod_data, HashMap::new())
+    };
     let ptw_m = xa_air_r3_ptw_twins_map(fns);
-    let bad0 = tail(xa_air_r3lp_scan_c_fns(fns, HashMap::new(), HashMap::new()));
-    xa_air_r3lp_rounds(fns, ptw_m, xa_air_r3lp_collect(fns, ptw_m, bad0, HashMap::new(), 6), 6)
+    let bad0 = tail(xa_air_r3lp_scan_c_fns(fns, HashMap::new(), dref));
+    xa_air_r3lp_rounds(fns, ptw_m, xa_air_r3lp_collect(fns, ptw_m, bad0, HashMap::new(), 6), dref, 6)
+}
+
+pub fn xa_air_opt_r3_prop_len_ret_fns(fns: Val) -> Val {
+    xa_air_opt_r3_prop_len_ret_fns_data(fns, None)
 }
 
 // local
@@ -5722,10 +5731,14 @@ fn xa_air_r3ip32_rounds(fns: Val, ptw_m: Val, dead_m: Val, rem: i64) -> Val {
     }
 }
 
-pub fn xa_air_opt_r3_ipa_i32_pwf_fns(fns: Val) -> Val {
+pub fn xa_air_opt_r3_ipa_i32_pwf_fns_data(fns: Val, mod_data: Val) -> Val {
     let ptw_m = xa_air_r3_ptw_twins_map(fns);
-    let dead_m = xa_air_r7m_dead_ptw_map(fns, ptw_m);
+    let dead_m = xa_air_r7m_dead_ptw_map_data(fns, ptw_m, mod_data);
     xa_air_r3ip32_rounds(fns, ptw_m, dead_m, 4)
+}
+
+pub fn xa_air_opt_r3_ipa_i32_pwf_fns(fns: Val) -> Val {
+    xa_air_opt_r3_ipa_i32_pwf_fns_data(fns, None)
 }
 
 /// R3-W4D: Struct-in-Array Bounds-Check Window Fast-Path Guarding (`(base+k_min) <u (L-span)` ==> `(base+k) <u L` in Z/2^64Z).

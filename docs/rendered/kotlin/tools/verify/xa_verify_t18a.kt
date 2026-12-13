@@ -953,7 +953,10 @@ private fun xanT18aTyClassSym(ty: Any?, genv: Any?): Any? {
         pk != null -> {
             return Pair(true, listOf("pk", sym(s + "p"), pk))
         }
-        (member(s, listOf("fn", "function", "slice", "pid", "future", "strbuf", "pvec"))) != null -> {
+        (member(
+            s,
+            listOf("fn", "function", "slice", "pid", "future", "strbuf", "ext-bytes", "mut-bytes", "pvec")
+        )) != null -> {
             return xanT18aUnmod(ty)
         }
         (tps != null && tps.containsKey(ty)) -> {
@@ -1616,7 +1619,7 @@ private fun xanT18aPreds(): Any? {
     return listOf(
         "numberp", "stringp", "f64p", "symbolp", "null", "pairp", "vecp", "mapp",
         "pvecp", "i64-vecp", "i32-vecp", "u8-vecp", "f32-vecp", "f64-vecp", "pidp",
-        "slicep", "functionp"
+        "slicep", "strbufp", "ext-bytes-p", "mut-bytes-p", "functionp"
     )
 }
 

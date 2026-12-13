@@ -608,7 +608,8 @@ func xanParseLisp(src string) XanResPair {
 
 // Recognize mutable/linear container base types that permit a leading '!' uniqueness sigil.
 func xanBangBaseP(s any) any {
-	return (alEqual(s, "vec") ||
+	return (alEqual(s, "strbuf") ||
+		alEqual(s, "vec") ||
 		alEqual(s, "map") ||
 		alEqual(s, "i64-vec") ||
 		alEqual(s, "f64-vec") ||
@@ -684,6 +685,9 @@ func xanBuiltinTypeNameP(s any) any {
 		alEqual(s, "sym") ||
 		alEqual(s, "symbol") ||
 		alEqual(s, "slice") ||
+		alEqual(s, "strbuf") ||
+		alEqual(s, "ext-bytes") ||
+		alEqual(s, "mut-bytes") ||
 		alEqual(s, "f64-vec") ||
 		alEqual(s, "i64-vec") ||
 		alEqual(s, "f32-vec") ||
@@ -743,6 +747,9 @@ func xanKnownPrimTypeP(sym any) any {
 			alEqual(s, "sym") ||
 			alEqual(s, "symbol") ||
 			alEqual(s, "slice") ||
+			alEqual(s, "strbuf") ||
+			alEqual(s, "ext-bytes") ||
+			alEqual(s, "mut-bytes") ||
 			alEqual(s, "f64-vec") ||
 			alEqual(s, "i64-vec") ||
 			alEqual(s, "f32-vec") ||
@@ -1286,6 +1293,17 @@ func xanImpureOpP(sym any) any {
 			alEqual(s, "ffi-state-set") ||
 			alEqual(s, "ffi-secret-alloc") ||
 			alEqual(s, "ffi-zeroize!") ||
+			alEqual(s, "ffi-ext-bytes-wrap") ||
+			alEqual(s, "mut-bytes-set-u8!") ||
+			alEqual(s, "mut-bytes-set-u16!") ||
+			alEqual(s, "mut-bytes-set-u32!") ||
+			alEqual(s, "mut-bytes-set-i64!") ||
+			alEqual(s, "mut-bytes-fill!") ||
+			alEqual(s, "mut-bytes-copy-from!") ||
+			alEqual(s, "mut-bytes-swizzle4!") ||
+			alEqual(s, "mut-bytes-color-conv!") ||
+			alEqual(s, "mut-bytes-png-unfilter-row!") ||
+			alEqual(s, "mut-bytes-yuv420-to-rgba!") ||
 			alEqual(s, "sys-fd-read-ptr") ||
 			alEqual(s, "sys-fd-read-exact-ptr") ||
 			alEqual(s, "sys-fd-write-ptr") ||
@@ -1405,6 +1423,12 @@ func xanPureBuiltinP(op any) any {
 	case alSym("f64p"):
 		return true
 	case alSym("slicep"):
+		return true
+	case alSym("strbufp"):
+		return true
+	case alSym("ext-bytes-p"):
+		return true
+	case alSym("mut-bytes-p"):
 		return true
 	case alSym("functionp"):
 		return true

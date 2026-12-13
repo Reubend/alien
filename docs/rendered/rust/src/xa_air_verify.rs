@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 122 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 126 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -14,6 +14,7 @@ macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t {
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
+fn al_vec_ref<T: Clone>(v: impl AsRef<[T]>, i: i64) -> T { let s = v.as_ref(); let k = if i < 0 { (s.len() as i64) + i } else { i }; s[k as usize].clone() }
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
@@ -4713,29 +4714,26 @@ pub fn xa_air_v_ret_guard_kind_valid_p(k: Val) -> Val {
                                                 (
                                                     (k == "slice") ||
                                                     (
-                                                        (k == "strbuf") ||
+                                                        (k == "pid") ||
                                                         (
-                                                            (k == "pid") ||
+                                                            (k == "i64-vec") ||
                                                             (
-                                                                (k == "i64-vec") ||
+                                                                (k == "f64-vec") ||
                                                                 (
-                                                                    (k == "f64-vec") ||
+                                                                    (k == "f32-vec") ||
                                                                     (
-                                                                        (k == "f32-vec") ||
+                                                                        (k == "i32-vec") ||
                                                                         (
-                                                                            (k == "i32-vec") ||
+                                                                            (k == "u8-vec") ||
                                                                             (
-                                                                                (k == "u8-vec") ||
+                                                                                (k == "number") ||
                                                                                 (
-                                                                                    (k == "number") ||
+                                                                                    (k == "bigint") ||
                                                                                     (
-                                                                                        (k == "bigint") ||
+                                                                                        (k == "future") ||
                                                                                         (
-                                                                                            (k == "future") ||
-                                                                                            (
-                                                                                                (k == "raw-f64-struct") ||
-                                                                                                ((k == "raw-i64-struct") || ((k == "ext-bytes") || (k == "mut-bytes")))
-                                                                                            )
+                                                                                            (k == "raw-f64-struct") ||
+                                                                                            ((k == "raw-i64-struct") || ((k == "ext-bytes") || (k == "mut-bytes")))
                                                                                         )
                                                                                     )
                                                                                 )
@@ -5942,6 +5940,83 @@ pub fn xa_air_verify_str_priv(src: Val) -> Val {
         vec![None, vec![tail(pr)]]
     } else {
         xa_air_verify_mod_opts(tail(pr), true)
+    }
+}
+
+/// True when every `tag0` attr key on instructions in `iv[i..n)` is a string (never a symbol).
+// local
+fn xa_air_r12fs_tag0_str_iv(iv: Vec<Val>, i: i64, n: i64) -> bool {
+    if (i >= n) {
+        true
+    } else {
+        let at = xa_air_inst_attrs(al_vec_ref(iv, i));
+        let bad = if al_truthy(&(xa_air_v_has_attr_p(at, "tag0"))) {
+            (pairp(head(at)) && (!stringp(head(head(at)))))
+        } else {
+            None
+        };
+        if al_truthy(&(bad)) {
+            None
+        } else {
+            xa_air_r12fs_tag0_str_iv(iv, al_wrap((i + 1)), n)
+        }
+    }
+}
+
+/// Direct AIR-L text harness for R12-1 `tag0` string-key and falsy-`tag0` soundness unit tests.
+pub fn xa_air_opt_r12_unbox_fix_sel_text(src: String) -> Val {
+    let pr = xa_air_parse_str(src);
+    if head(pr).is_none() {
+        panic!("{}", tail(pr));
+    } else {
+        let m = tail(pr);
+        let f = head(xa_air_mod_funcs(m));
+        let f1 = xa_air_opt_r12_unbox_fix_sel_fn(f);
+        let m1 = xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), vec![f1], xa_air_mod_attrs(m));
+        let vr = xa_air_verify_mod(m1);
+        let b0 = xa_air_fn_blocks(f1)[0];
+        let iv = xa_air_blk_insts(b0);
+        vec![head(vr), xa_air_r12fs_tag0_str_iv(iv, 0, iv.len()), xa_air_print_mod(m1)]
+    }
+}
+
+/// Tags each function in `fns` with `mod-local` for `xa-air-r7m-dead-ptw-text`.
+// local
+fn xa_air_r7m_tag_ml(fns: Val, acc: Val) -> Val {
+    if fns.is_none() {
+        reverse(acc)
+    } else {
+        let f = head(fns);
+        xa_air_r7m_tag_ml(tail(fns), cons(
+            xa_air_mk_fn(
+                xa_air_fn_name(f),
+                xa_air_fn_params(f),
+                xa_air_fn_rets(f),
+                xa_air_fn_effects(f),
+                xa_air_fn_caps(f),
+                xa_air_fn_blocks(f),
+                xa_air_fn_valtbl(f),
+                xa_air_fn_valord(f),
+                xa_air_fn_blkidx(f),
+                cons("mod-local", xa_air_fn_attrs(f))
+            ),
+            acc
+        ))
+    }
+}
+
+/// Direct AIR-L text harness verifying `xa-air-r7m-ptw-wrappers` and `xa-air-r7m-dead-ptw-map-data`.
+pub fn xa_air_r7m_dead_ptw_text(src: String) -> Val {
+    let pr = xa_air_parse_str(src);
+    if head(pr).is_none() {
+        panic!("{}", tail(pr));
+    } else {
+        let m = tail(pr);
+        let fns = xa_air_r7m_tag_ml(xa_air_mod_funcs(m), None);
+        let ptw_m = xa_air_r3_ptw_twins_map(fns);
+        let wr_m = xa_air_r7m_ptw_wrappers(map_keys(ptw_m), ptw_m, HashMap::new());
+        let dm = xa_air_r7m_dead_ptw_map_data(fns, ptw_m, xa_air_mod_data(m));
+        vec![map_keys(wr_m), map_keys(dm)]
     }
 }
 

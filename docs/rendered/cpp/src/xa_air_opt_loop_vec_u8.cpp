@@ -6421,7 +6421,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_is_null(al_tail(as)) &&
       al_eq(xa_air_v_op_tag(al_head(as)), al_sym("var")) &&
       al_equal(xa_air_v_op_arg1(al_head(as)), add_v) &&
-      al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(ins), "tag0"))) {
+      al_truthy(xa_air_opt_kd_attr_true_p(xa_air_inst_attrs(ins), "tag0"))) {
       return xa_word_ziv_split_latch(
         insts,
         al_fx_add(i, int64_t{1}),

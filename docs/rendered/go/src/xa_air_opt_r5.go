@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 224 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 225 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -119,6 +119,16 @@ func alLen(v any) int64 {
 		return n
 	default:
 		return 0
+	}
+}
+func alSub(s any, i, j int64) any {
+	switch x := s.(type) {
+	case string:
+		return x[i:j]
+	case []any:
+		return x[i:j]
+	default:
+		return nil
 	}
 }
 func alStr(x any) string {
@@ -7818,7 +7828,22 @@ func xaAirR7mPtwWrappers(ks any, ptwM any, m any) any {
 	if (ks == nil) {
 		return m
 	} else {
-		return xaAirR7mPtwWrappers(alTail(ks), ptwM, alPut(m, alGet(ptwM, alHead(ks)), true))
+		k := alHead(ks)
+		v := alGet(ptwM, k)
+		wn := func() any {
+			if stringp(v) {
+				return v
+			} else if (stringp(k) && (alLen(k) > 5) && alTruthy(stringEqAt(k, alWrap((alLen(k) - 5)), "__pwf"))) {
+				return alSub(k, 0, alWrap((alLen(k) - 5)))
+			} else {
+				return nil
+			}
+		}()
+		return xaAirR7mPtwWrappers(
+			alTail(ks),
+			ptwM,
+			func() any { if (wn == nil) { return m }; return alPut(m, wn, true) }(),
+		)
 	}
 }
 
@@ -7836,11 +7861,19 @@ func xaAirR7mDeadWrappers(fns any, wrM any, refM any, acc any) any {
 					(!(alHas(refM, nm))),
 					func() any {
 						return alAnd(
-							alOr(xaAirVHasAttrP(at, "mod-local"), func() any { return xaAirVHasAttrP(at, "closed-world") }),
+							(!(alEqual(nm, "main"))),
 							func() any {
-								return ((!(alTruthy(xaAirVHasAttrP(at, "entry")))) &&
-									(!(alTruthy(xaAirVHasAttrP(at, "ffi-export")))) &&
-									(!(alTruthy(xaAirVHasAttrP(at, "wproof-body")))))
+								return alAnd(
+									alOr(xaAirVHasAttrP(at, "mod-local"), func() any { return xaAirVHasAttrP(at, "closed-world") }),
+									func() any {
+										return ((!(alTruthy(xaAirVHasAttrP(at, "entry")))) &&
+											(!(alTruthy(xaAirVHasAttrP(at, "ffi-export")))) &&
+											(!(alTruthy(xaAirVHasAttrP(at, "wproof-body")))) &&
+											(!(alTruthy(xaAirVHasAttrP(at, "isr")))) &&
+											(!(alTruthy(xaAirVHasAttrP(at, "no-tc")))) &&
+											(!(alTruthy(xaAirVHasAttrP(at, "noguard")))))
+									},
+								)
 							},
 						)
 					},
@@ -7876,26 +7909,31 @@ func xaAirR7mScanLiveFns(fns any, deadM any, csM any, badM any) any {
 	}
 }
 
-func xaAirR6mRounds(fns any, ptwM any, lpM any, deadM any, rem int64) any {
+func xaAirR6mRoundsData(fns any, ptwM any, lpM any, deadM any, dref any, rem int64) any {
 	if (rem <= 0) {
 		return fns
 	} else {
-		sc := xaAirR7mScanLiveFns(fns, deadM, map[any]any{}, map[any]any{})
+		sc := xaAirR7mScanLiveFns(fns, deadM, map[any]any{}, dref)
 		r1 := xaAirR3lpAddP0Fns(fns, ptwM, alHead(sc), alTail(sc), lpM, nil, nil)
 		f1 := func() any { if alTruthy(alTail(r1)) { return alHead(r1) }; return fns }()
 		r2 := xaAirR6mMapFns(f1, lpM, nil, nil)
 		if ((!alTruthy(alTail(r1))) && (!alTruthy(alTail(r2)))) {
 			return f1
 		} else {
-			return xaAirR6mRounds(
+			return xaAirR6mRoundsData(
 				func() any { if alTruthy(alTail(r2)) { return alHead(r2) }; return f1 }(),
 				ptwM,
 				lpM,
 				deadM,
+				dref,
 				alWrap((rem - 1)),
 			)
 		}
 	}
+}
+
+func xaAirR6mRounds(fns any, ptwM any, lpM any, deadM any, rem int64) any {
+	return xaAirR6mRoundsData(fns, ptwM, lpM, deadM, map[any]any{}, rem)
 }
 
 // True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

@@ -1136,7 +1136,7 @@ func xaAirLSmallVecPush(_ v: Any?, _ i: Any?, _ n: Any?, _ stk: Any?) -> Any? {
     if i >= n {
         return stk
     } else {
-        return xaAirLSmallVecPush(v, i + 1, n, (v[i], stk))
+        return xaAirLSmallVecPush(v, i + 1, n, (v[Int(i)], stk))
     }
 }
 
@@ -1321,7 +1321,7 @@ func xaAirLMlVecRev(_ v: Any?, _ i: Int64, _ acc: Any?) -> Any? {
     if i >= Int64(v.count) {
         return acc
     } else {
-        return xaAirLMlVecRev(v, i + 1, (v[i], acc))
+        return xaAirLMlVecRev(v, i + 1, (v[Int(i)], acc))
     }
 }
 
@@ -1511,8 +1511,8 @@ func xaAirLGuardKindSym(_ s: Any?) -> Any? {
         return "slice"
     } else if low == "strbuf" {
         return "strbuf"
-    } else if low == "mut-bytes" {
-        return "mut-bytes"
+    } else if (low == "ext-bytes" || low == "mut-bytes") {
+        return low
     } else if (low == "closure" || low == "fn" || low == "function") {
         return "closure"
     } else if (low == "f64-vec" ||

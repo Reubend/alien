@@ -7202,7 +7202,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     if (!al_truthy(o2_p)) {
       return f3;
     } else if (xa_list_len(f3) >= int64_t{24}) {
-      const auto f3a = xa_air_opt_r3_prop_len_ret_fns(xa_air_opt_r3_ipa_i32_pwf_fns(xa_air_opt_r3_inl_pwf_fns(f3)));
+      const auto f3a = xa_air_opt_r3_prop_len_ret_fns_data(
+        xa_air_opt_r3_ipa_i32_pwf_fns_data(xa_air_opt_r3_inl_pwf_fns(f3), mod_data),
+        mod_data
+      );
       return xa_air_opt_r4_post_mod_data(
         xa_air_m4b_par_map_ord(f3a, al_sym("r2post"), nullptr, k_lim),
         mod_data

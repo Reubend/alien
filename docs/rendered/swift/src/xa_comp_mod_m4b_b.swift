@@ -18,7 +18,7 @@ func xaAirM4bUnpackFusedLoop(_ rawVec: Any?, _ idx: Any?, _ n: Any?, _ chunksRev
     if idx >= n {
         return [xaAirListToVec(reverse(chunksRev)), jitP, reverse(bacc), racc, qsCells]
     } else {
-        let it = rawVec[idx]
+        let it = rawVec[Int(idx)]
         let pch = nth(0, it)
         let cjit = nth(1, it)
         let cbclos = nth(2, it)
@@ -818,7 +818,7 @@ func xaAirM4bOpsJitP(_ ops: Any?) -> Any? {
 func xaAirM4bInstsJitP(_ insts: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return nil
-    } else if xaAirM4bOpsJitP(xaAirInstArgs(insts[i])) != nil {
+    } else if xaAirM4bOpsJitP(xaAirInstArgs(insts[Int(i)])) != nil {
         return true
     } else {
         return xaAirM4bInstsJitP(insts, i + 1, n)
@@ -830,7 +830,7 @@ func xaAirM4bBlksJitP(_ blks: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return nil
     } else {
-        let b = blks[i]
+        let b = blks[Int(i)]
         let ins = xaAirBlkInsts(b)
         if ((xaAirM4bInstsJitP(ins, 0, Int64(ins.count))) != nil ||
             xaAirM4bOpsJitP(xaAirTermArgs(xaAirBlkTerm(b))) != nil) {
@@ -1219,7 +1219,7 @@ func xaAirVecFromLoop(_ v: Any?, _ i: Any?, _ k: Any?, _ acc: Any?) -> Any? {
     if k <= i {
         return xaAirListToVec(acc)
     } else {
-        return xaAirVecFromLoop(v, i, k - 1, (v[k - 1], acc))
+        return xaAirVecFromLoop(v, i, k - 1, (v[Int(k - 1)], acc))
     }
 }
 
@@ -1263,7 +1263,7 @@ func xaAirM4bTagTasksLoop(_ tasks: Any?, _ tag: Any?, _ i: Any?, _ acc: Any?) ->
     if i < 0 {
         return acc
     } else {
-        return xaAirM4bTagTasksLoop(tasks, tag, i - 1, ((tag, tasks[i]), acc))
+        return xaAirM4bTagTasksLoop(tasks, tag, i - 1, ((tag, tasks[Int(i)]), acc))
     }
 }
 
@@ -1314,7 +1314,7 @@ func xaAirM4bFinishUnifiedJit(_ cmodp: Any?, _ topFn: Any?, _ userTasks: Any?, _
     )
     let cmod0d = rpr.0
     let sst2 = rpr.1
-    let rtJitCands = nth(11, resVec[rtOff])
+    let rtJitCands = nth(11, resVec[Int(rtOff)])
     let bcloRefs = mapKeys(xaAirRtBcloTable())
     let rtData0 = xaAirM4bRtDataOpts(bcloRefs, nil)
     let defLbls = xaAirM4bCollectDataLbls(rtData0, xaLblPut("xa_bss_base", true, nth(1, sst2)))
@@ -1341,7 +1341,7 @@ func xaAirM4bFinishUnifiedJit(_ cmodp: Any?, _ topFn: Any?, _ userTasks: Any?, _
         xaCmodXcmdata(cmod0d),
         true
     )
-    let topCres = (hasTop != nil ? resVec[kUser] : nil)
+    let topCres = (hasTop != nil ? resVec[Int(kUser)] : nil)
     let cmod1a = xaCmodUpd(fpr.0, _code, nil)
     let cmod1b = (topCres == nil ? cmod1a : xaAirMergeChunkCmod(topCres, cmod1a))
     let cmod1 = xaCmodUpd(cmod1b, _id, idBase + ((rtOff + 5) * 10000000))
@@ -1435,7 +1435,7 @@ func xaAirM4bFinishHmodPar(_ cmod0: Any?, _ topFn: Any?, _ prof: Any?, _ hfuncs:
         let wr = xaAirM4bPmapHfnSpec(allTasks, chk, (specHrelP != nil ? (wcr.0, modData) : nil), kdCtx)
         let rawVec = nth(0, wr)
         let bcloTbl = nth(1, wr)
-        let topRaw = (hasTop != nil ? rawVec[kUser] : nil)
+        let topRaw = (hasTop != nil ? rawVec[Int(kUser)] : nil)
         let unp0 = xaAirM4bUnpackFusedLoop(rawVec, 0, kUser, nil, preJitP, [:], nil, [:], nil, 0)
         let unp = ({
             if topRaw == nil {
@@ -1563,7 +1563,7 @@ private func xaAirM4bInlineShakeable(_ names: Any?, _ plan: Any?, _ acc: Any?) -
 private func xaAirM4bBlksLoopP(_ bs: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return nil
-    } else if (xaAirVHasAttrP(xaAirBlkAttrs(bs[i]), "loop-header")) != nil {
+    } else if (xaAirVHasAttrP(xaAirBlkAttrs(bs[Int(i)]), "loop-header")) != nil {
         return true
     } else {
         return xaAirM4bBlksLoopP(bs, i + 1, n)
@@ -1698,7 +1698,7 @@ private func xaAirM4bInlCollectEdits(_ rv: Any?, _ i: Int64, _ n: Int64, _ emap:
     if i >= n {
         return emap
     } else {
-        return xaAirM4bInlCollectEdits(rv, i + 1, n, xaAirM4bInlPutEdits(rv[i], emap))
+        return xaAirM4bInlCollectEdits(rv, i + 1, n, xaAirM4bInlPutEdits(rv[Int(i)], emap))
     }
 }
 
@@ -1779,7 +1779,7 @@ private func xaAirM4bInlMergeCands(_ rv: Any?, _ i: Int64, _ n: Int64, _ acc: [A
     if i >= n {
         return acc
     } else {
-        return xaAirM4bInlMergeCands(rv, i + 1, n, xaAirM4bInlPutEdits(rv[i], acc))
+        return xaAirM4bInlMergeCands(rv, i + 1, n, xaAirM4bInlPutEdits(rv[Int(i)], acc))
     }
 }
 
@@ -2221,7 +2221,7 @@ func xaCompileAirM4bCmodElfPlan(_ cmod0: Any?, _ prof: Any?, _ chk: Any?) -> Any
                 let wave = xaAirM4bPmapDefBclo(allTasks, chk)
                 let rawVec = wave.0
                 let bcloTbl = wave.1
-                let topRaw = (hasTop != nil ? rawVec[kUser] : nil)
+                let topRaw = (hasTop != nil ? rawVec[Int(kUser)] : nil)
                 let unp0 = xaAirM4bUnpackFusedLoop(rawVec, 0, kUser, nil, preJitP, [:], nil, [:], nil, 0)
                 let unp = ({
                     if topRaw == nil {
@@ -2951,9 +2951,9 @@ private func xaAirOptLoopB0Pidx(_ ps: Any?, _ pnm: Any?, _ idx: Int64) -> Any? {
 
 /// Resolve constant tagged fixnum word `(* k 8)` from the loop preheader's edge argument for a tagged IV, else nil.
 func xaAirOptLoopPreB0Imm(_ lp: Any?, _ iv: Any?, _ fx_2: Any?) -> Any? {
-    let hblk = fx_2[0][lp[0]]
+    let hblk = fx_2[0][Int(lp[0])]
     let pidx = xaAirOptLoopB0Pidx(xaAirBlkParams(hblk), iv[1], 0)
-    let pblk = fx_2[0][lp[4]]
+    let pblk = fx_2[0][Int(lp[4])]
     let term = xaAirBlkTerm(pblk)
     let targs = (term == nil ? nil : xaAirTermArgs(term))
     let hnm = lp[5]
@@ -3028,7 +3028,7 @@ private func xaAirPtwLeafBlksOkP(_ blocks: Any?, _ b: Any?, _ nb: Any?) -> Any? 
     if b >= nb {
         return true
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let term = xaAirBlkTerm(blk)
         let top = (term == nil ? "" : String(xaAirTermOp(term)))
@@ -3170,7 +3170,7 @@ private func xaAirPwfPtwCaBlks(_ blks: Any?, _ b: Any?, _ nb: Any?, _ caller: An
     if b >= nb {
         return (esc, cam)
     } else {
-        let blk = blks[b]
+        let blk = blks[Int(b)]
         let ins = xaAirBlkInsts(blk)
         let r = xaAirPwfPtwCaInsts(ins, 0, xaAirVNinsts(ins), caller, cfix, esc, cam)
         let term = xaAirBlkTerm(blk)
@@ -3216,7 +3216,7 @@ private func xaAirPwfPtwCfixBlks(_ blks: Any?, _ b: Any?, _ nb: Any?, _ cfix: An
     if b >= nb {
         return cfix
     } else {
-        let ins = xaAirBlkInsts(blks[b])
+        let ins = xaAirBlkInsts(blks[Int(b)])
         return xaAirPwfPtwCfixBlks(blks, b + 1, nb, xaAirPwfPtwCfixInsts(ins, 0, xaAirVNinsts(ins), cfix))
     }
 }
@@ -3252,7 +3252,7 @@ private func xaAirPwfPtwNoSelfCallP(_ blks: Any?, _ b: Any?, _ nb: Any?, _ nm: A
     if b >= nb {
         return true
     } else {
-        let blk = blks[b]
+        let blk = blks[Int(b)]
         let ins = xaAirBlkInsts(blk)
         let term = xaAirBlkTerm(blk)
         let targs = (term == nil ? nil : xaAirTermArgs(term))
@@ -3271,7 +3271,7 @@ private func xaAirPwfPtwB0ReenteredP(_ blks: Any?, _ b: Any?, _ nb: Any?, _ b0n:
     if b >= nb {
         return nil
     } else {
-        let term = xaAirBlkTerm(blks[b])
+        let term = xaAirBlkTerm(blks[Int(b)])
         let targs = (term == nil ? nil : xaAirTermArgs(term))
         if (xaAirPwfPtwOpsHitBlkP(targs, b0n)) != nil {
             return true
@@ -3327,7 +3327,7 @@ private func xaAirPwfPtwShift1(_ blks: Any?, _ i: Any?, _ nb: Any?, _ acc: Any?)
     if i >= nb {
         return reverse(acc)
     } else {
-        let b = blks[i]
+        let b = blks[Int(i)]
         return xaAirPwfPtwShift1(
             blks,
             i + 1,
@@ -3387,7 +3387,7 @@ private func xaAirPwfPtwEscPushVec(_ v: Any?, _ i: Int64, _ n: Int64, _ wl: Any?
     if i >= n {
         return wl
     } else {
-        return xaAirPwfPtwEscPushVec(v, i + 1, n, (v[i], wl))
+        return xaAirPwfPtwEscPushVec(v, i + 1, n, (v[Int(i)], wl))
     }
 }
 
@@ -3558,7 +3558,7 @@ private func xaAirPwfPtwHCsBlks(_ blks: Any?, _ b: Any?, _ nb: Any?, _ acc: Any?
     if b >= nb {
         return acc
     } else {
-        let blk = blks[b]
+        let blk = blks[Int(b)]
         let ins = xaAirBlkInsts(blk)
         let a1 = xaAirPwfPtwHCsInsts(ins, 0, xaAirVNinsts(ins), acc)
         let term = xaAirBlkTerm(blk)
@@ -3597,7 +3597,7 @@ private func xaAirPwfPtwHRoBlksP(_ blks: Any?, _ b: Any?, _ nb: Any?) -> Any? {
     if b >= nb {
         return true
     } else {
-        let blk = blks[b]
+        let blk = blks[Int(b)]
         let ins = xaAirBlkInsts(blk)
         if ((xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) != nil ||
             !((xaAirPwfPtwHRoInstsP(ins, 0, xaAirVNinsts(ins))) != nil)) {
@@ -3742,7 +3742,7 @@ private func xaAirOptLCksAddInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ am: 
     if i >= n {
         return am
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = xaAirOptLicmOpstr(xaAirInstOp(ins))
         let ds = xaAirInstDsts(ins)
         let `as` = xaAirInstArgs(ins)
@@ -3831,7 +3831,7 @@ private func xaAirOptLCksBndsInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ ckS
     if i >= n {
         return bm
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = xaAirOptLicmOpstr(xaAirInstOp(ins))
         let ds = xaAirInstDsts(ins)
         let `as` = xaAirInstArgs(ins)
@@ -3882,7 +3882,7 @@ private func xaAirOptLCksRwInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ bnds:
     if i >= n {
         return [(chg != nil ? xaAirListToVec(reverse(acc)) : insts), baseM, chg]
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = xaAirOptLicmOpstr(xaAirInstOp(ins))
         let ds = xaAirInstDsts(ins)
         let `as` = xaAirInstArgs(ins)
@@ -3966,7 +3966,7 @@ private func xaAirOptLCksBidx(_ cvec: [Any], _ i: Int64, _ n: Int64, _ m: Any?) 
     if i >= n {
         return m
     } else {
-        return xaAirOptLCksBidx(cvec, i + 1, n, m.merging([xaAirBlkName(cvec[i]): i]) { _, new in new })
+        return xaAirOptLCksBidx(cvec, i + 1, n, m.merging([xaAirBlkName(cvec[Int(i)]): i]) { _, new in new })
     }
 }
 
@@ -3977,7 +3977,7 @@ private func xaAirOptLCksRpo(_ rpo: Any?, _ cvec: [Any], _ idom: Any?, _ cg: Int
         return rwm
     } else {
         let b = rpo.0
-        let blk = cvec[b]
+        let blk = cvec[Int(b)]
         let bn = xaAirBlkName(blk)
         let ins = xaAirBlkInsts(blk)
         let par = (b == 0 ? nil : xaSbGetVal(b, idom))
@@ -4293,7 +4293,7 @@ func xaAirOptLSinkCmpSel(_ insts: [Any], _ i: Int64, _ n: Int64, _ acc: Any?, _ 
     if i >= n {
         return ((chg != nil ? xaAirListToVec(reverse(acc)) : insts), chg)
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = xaAirOptLicmOpstr(xaAirInstOp(ins))
         let dsts = xaAirInstDsts(ins)
         let canSwap = ((i + 2) < n &&
@@ -4303,10 +4303,10 @@ func xaAirOptLSinkCmpSel(_ insts: [Any], _ i: Int64, _ n: Int64, _ acc: Any?, _ 
             xaAirVDstType(dsts.0) == "b1" &&
             ({
                 let cnm = xaAirVDstName(dsts.0)
-                let i1 = insts[i + 1]
+                let i1 = insts[Int(i + 1)]
                 let op1 = xaAirOptLicmOpstr(xaAirInstOp(i1))
                 let d1 = xaAirInstDsts(i1)
-                let i2 = insts[i + 2]
+                let i2 = insts[Int(i + 2)]
                 return (xaAirOptLPureAluP(op1) != nil &&
                     pairp(d1) &&
                     d1.1 == nil &&
@@ -4317,7 +4317,7 @@ func xaAirOptLSinkCmpSel(_ insts: [Any], _ i: Int64, _ n: Int64, _ acc: Any?, _ 
         if !(canSwap != nil) {
             return xaAirOptLSinkCmpSel(insts, i + 1, n, (chg != nil ? (ins, acc) : acc), chg)
         } else {
-            let i1 = insts[i + 1]
+            let i1 = insts[Int(i + 1)]
             let t1 = xaAirVDstName(xaAirInstDsts(i1).0)
             let prevAcc = (chg != nil ? acc : xaAirOptGvnPrefix(insts, 0, i, nil))
             let pullAnd = (pairp(prevAcc) &&
@@ -4420,7 +4420,7 @@ private func xaAirM4bKdsConsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ cm: Any
     if i >= n {
         return cm
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let dsts = xaAirInstDsts(ins)
         let dn = ((pairp(dsts) && dsts.1 == nil) ? xaAirVDstName(dsts.0) : nil)
         let dty = (dn == nil ? "" : String(xaAirVDstType(dsts.0)))
@@ -4539,7 +4539,7 @@ private func xaAirM4bKdsInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ cm: Any?
     if i >= n {
         return (escM, seedM)
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let args = xaAirInstArgs(ins)
         if (op == "call" && pairp(args) && xaAirVOpTag(args.0) == "imm-sym") {
@@ -4562,7 +4562,7 @@ private func xaAirM4bKdsBlks(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ cm: Any
     if b >= nb {
         return (escM, seedM)
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let cm1 = xaAirM4bKdsConsts(insts, 0, Int64(insts.count), cm)
         let ir = xaAirM4bKdsInsts(insts, 0, Int64(insts.count), cm1, escM, seedM)
@@ -4622,7 +4622,7 @@ private func xaAirM4bPmapDefBclo(_ tasks: Any?, _ chk: Any?) -> Any? {
     let n = Int64(tasks.count)
     let tail = (("bclotbl", nil), (chk == nil ? nil : [("tychk", chk)]))
     let rv = pmapVec(xaAirM4bChkWaveWorker, xaAirListToVec(xaAirM4bTagTasksLoop(tasks, "def", n - 1, tail)))
-    return (xaAirVecFromLoop(rv, 0, n, nil), rv[n])
+    return (xaAirVecFromLoop(rv, 0, n, nil), rv[Int(n)])
 }
 
 /// True when `hrel = (prng . rel-m)` would stamp any function in chunk metadata list `meta` (exact `hrel-apply-one` test).
@@ -4648,7 +4648,7 @@ private func xaAirM4bFindHrelHits(_ rv: Any?, _ i: Int64, _ n: Int64, _ prng: An
     if i >= n {
         return reverse(acc)
     } else {
-        let res = rv[i]
+        let res = rv[Int(i)]
         let meta = nth(4, res)
         return xaAirM4bFindHrelHits(
             rv,
@@ -4685,7 +4685,7 @@ private func xaAirM4bMkRecompTasks(_ hits: Any?, _ tasks: Any?, _ kdFull: Any?, 
             hits.1,
             tasks,
             kdFull,
-            (xaAirM4bHfnTaskWithKd(tasks[hits.0], kdFull), acc)
+            (xaAirM4bHfnTaskWithKd(tasks[Int(hits.0)], kdFull), acc)
         )
     }
 }
@@ -4695,7 +4695,7 @@ private func xaAirM4bSpliceHits(_ hits: Any?, _ rvec: Any?, _ j: Int64, _ outV: 
     if hits == nil {
         return outV
     } else {
-        return xaAirM4bSpliceHits(hits.1, rvec, j + 1, vecSet(outV, hits.0, rvec[j]))
+        return xaAirM4bSpliceHits(hits.1, rvec, j + 1, vecSet(outV, hits.0, rvec[Int(j)]))
     }
 }
 
@@ -4708,8 +4708,8 @@ private func xaAirM4bPmapHfnSpec(_ tasks: Any?, _ chk: Any?, _ hrelArg: Any?, _ 
     let tail = (("bclotbl", nil), t1)
     let rv = pmapVec(xaAirM4bChkWaveWorker, xaAirListToVec(xaAirM4bTagTasksLoop(tasks, "hfn", n - 1, tail)))
     let raw0 = xaAirVecFromLoop(rv, 0, n, nil)
-    let bcloTbl = rv[n]
-    let hrel = (hrelArg == nil ? nil : rv[n + 1])
+    let bcloTbl = rv[Int(n)]
+    let hrel = (hrelArg == nil ? nil : rv[Int(n + 1)])
     if hrel == nil {
         return [raw0, bcloTbl]
     } else {
@@ -4718,7 +4718,7 @@ private func xaAirM4bPmapHfnSpec(_ tasks: Any?, _ chk: Any?, _ hrelArg: Any?, _ 
             return [raw0, bcloTbl]
         } else {
             let kdFull = (kdBase.0.merging(["__hrel_ipa__": hrel]) { _, new in new }, kdBase.1)
-            let rvec = (hits.1 == nil ? [xaAirM4bParFusedHfuncChunk(xaAirM4bHfnTaskWithKd(tasks[hits.0], kdFull))] : pmapVec(xaAirM4bParFusedHfuncChunk, xaAirM4bMkRecompTasks(hits, tasks, kdFull, nil)))
+            let rvec = (hits.1 == nil ? [xaAirM4bParFusedHfuncChunk(xaAirM4bHfnTaskWithKd(tasks[Int(hits.0)], kdFull))] : pmapVec(xaAirM4bParFusedHfuncChunk, xaAirM4bMkRecompTasks(hits, tasks, kdFull, nil)))
             return [xaAirM4bSpliceHits(hits, rvec, 0, raw0), bcloTbl]
         }
     }
@@ -4867,14 +4867,14 @@ private func xaAirM4bOptHmodParSmall(_ hmod: Any?, _ noInlineP: Any?, _ o2P: Any
             let nt = Int64(ts.count)
             let tail = (("bclotbl", nil), t0)
             let rv = pmapVec(xaAirM4bChkWaveWorker, xaAirListToVec(xaAirM4bTagTasksLoop(ts, "hl1", nt - 1, tail)))
-            return (xaAirOptParStripIdx((xaAirOptParMergeRes(xaAirVecFromLoop(rv, 0, nt, nil))).1, nil), rv[nt])
+            return (xaAirOptParStripIdx((xaAirOptParMergeRes(xaAirVecFromLoop(rv, 0, nt, nil))).1, nil), rv[Int(nt)])
         } else {
             let ts = xaAirOptParMkTasks(bks, dk, nil)
             let nt = Int64(ts.count)
             let tail = (("kdseeds", (hfns, modData)), (("bclotbl", nil), t0))
             let rv = pmapVec(xaAirM4bChkWaveWorker, xaAirListToVec(xaAirM4bTagTasksLoop(ts, "h2l", nt - 1, tail)))
             let h2lFns = xaAirOptParStripIdx((xaAirOptParMergeRes(xaAirVecFromLoop(rv, 0, nt, nil))).1, nil)
-            return (xaAirM4bParMapOrd(h2lFns, "lpre", rv[nt], kLim), rv[nt + 1])
+            return (xaAirM4bParMapOrd(h2lFns, "lpre", rv[Int(nt)], kLim), rv[Int(nt + 1)])
         }
     }())
     let pre = prePr.0
@@ -4891,7 +4891,10 @@ private func xaAirM4bOptHmodParSmall(_ hmod: Any?, _ noInlineP: Any?, _ o2P: Any
         if !(o2P != nil) {
             return f3
         } else if xaListLen(f3) >= 24 {
-            let f3a = xaAirOptR3PropLenRetFns(xaAirOptR3IpaI32PwfFns(xaAirOptR3InlPwfFns(f3)))
+            let f3a = xaAirOptR3PropLenRetFnsData(
+                xaAirOptR3IpaI32PwfFnsData(xaAirOptR3InlPwfFns(f3), modData),
+                modData
+            )
             return xaAirOptR4PostModData(xaAirM4bParMapOrd(f3a, "r2post", nil, kLim), modData)
         } else {
             return xaAirOptR2PostModData(f3, modData)

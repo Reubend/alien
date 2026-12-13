@@ -5206,7 +5206,7 @@ function xaAirM4bOptHmodParSmall(hmod: unknown, noInlineP: unknown, o2P: unknown
   );
   const f3 = xaAirOptLInlineStraightMod(f2p);
   const f4 = ((!al_truthy(o2P)) ? f3 : ((xaListLen(f3) >= 24n) ? (() => {
-    const f3a = xaAirOptR3PropLenRetFns(xaAirOptR3IpaI32PwfFns(xaAirOptR3InlPwfFns(f3)));
+    const f3a = xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(xaAirOptR3InlPwfFns(f3), modData), modData);
     return xaAirOptR4PostModData(xaAirM4bParMapOrd(f3a, sym("r2post"), null, kLim), modData);
   })() : xaAirOptR2PostModData(f3, modData)));
   const f5 = xaAirM4bWproofPreIpa(f4, null);

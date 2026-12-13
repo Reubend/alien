@@ -4631,7 +4631,7 @@ private fun xaWordZivSplitLatch(insts: List<Any?>, i: Long, n: Long, ip: Any?, i
                 `as`.second == null &&
                 xaAirVOpTag(`as`.first) == "var" &&
                 xaAirVOpArg1(`as`.first) == addV &&
-                (xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0")) != null) -> {
+                (xaAirOptKdAttrTrueP(xaAirInstAttrs(ins), "tag0")) != null) -> {
                 return xaWordZivSplitLatch(
                     insts,
                     i + 1L,

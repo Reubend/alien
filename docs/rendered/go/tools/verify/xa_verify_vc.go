@@ -2113,6 +2113,9 @@ func xanNonnullValidatedKindP(k any) any {
 		alEq(k, alSym("str")) ||
 		alEq(k, alSym("sym")) ||
 		alEq(k, alSym("slice")) ||
+		alEq(k, alSym("strbuf")) ||
+		alEq(k, alSym("ext-bytes")) ||
+		alEq(k, alSym("mut-bytes")) ||
 		alEq(k, alSym("pid")) ||
 		alEq(k, alSym("i64vec")) ||
 		alEq(k, alSym("i32vec")) ||
@@ -2198,6 +2201,12 @@ func xanTypePredOpP(op any) any {
 	case alSym("pidp"):
 		return true
 	case alSym("slicep"):
+		return true
+	case alSym("strbufp"):
+		return true
+	case alSym("ext-bytes-p"):
+		return true
+	case alSym("mut-bytes-p"):
 		return true
 	case alSym("mapp"):
 		return true
@@ -2328,6 +2337,24 @@ func xanPredKindMatch(op any, k any) any {
 		} else {
 			return alSym("no")
 		}
+	} else if alEq(op, alSym("strbufp")) {
+		if alEq(k, alSym("strbuf")) {
+			return alSym("yes")
+		} else {
+			return alSym("no")
+		}
+	} else if alEq(op, alSym("ext-bytes-p")) {
+		if alEq(k, alSym("ext-bytes")) {
+			return alSym("yes")
+		} else {
+			return alSym("no")
+		}
+	} else if alEq(op, alSym("mut-bytes-p")) {
+		if alEq(k, alSym("mut-bytes")) {
+			return alSym("yes")
+		} else {
+			return alSym("no")
+		}
 	} else if alEq(op, alSym("mapp")) {
 		if (alEq(k, alSym("map")) ||
 			(pairp(k) && alEq(alHead(k), alSym("map"))) ||
@@ -2435,7 +2462,7 @@ func xanNarrowKindByPred(op any, polarity any, k any) any {
 	}
 }
 
-// Return the unique disjoint runtime type-tag ID (1..16) for a pairwise-exclusive predicate, or nil for pvecp.
+// Return the unique disjoint runtime type-tag ID (1..19) for a pairwise-exclusive predicate, or nil for pvecp.
 func xanPredDisjointTag(op any) any {
 	__xar_case_k := op
 	switch __xar_case_k {
@@ -2471,12 +2498,18 @@ func xanPredDisjointTag(op any) any {
 		return 15
 	case alSym("vecp"):
 		return 16
+	case alSym("strbufp"):
+		return 17
+	case alSym("ext-bytes-p"):
+		return 18
+	case alSym("mut-bytes-p"):
+		return 19
 	default:
 		return nil
 	}
 }
 
-// Return the unique disjoint runtime type-tag ID (1..16) guaranteed for every value of validated kind k, or nil.
+// Return the unique disjoint runtime type-tag ID (1..19) guaranteed for every value of validated kind k, or nil.
 func xanKindDisjointTag(k any) any {
 	if alTruthy(xanIntKP(k)) {
 		return 1
@@ -2520,6 +2553,12 @@ func xanKindDisjointTag(k any) any {
 			(pairp(k) && alEq(alHead(k), alSym("pvec"))) ||
 			(pairp(k) && (alEq(alHead(k), alSym("struct")) || alEq(alHead(k), alSym("data")))))) {
 		return 16
+	} else if alEq(k, alSym("strbuf")) {
+		return 17
+	} else if alEq(k, alSym("ext-bytes")) {
+		return 18
+	} else if alEq(k, alSym("mut-bytes")) {
+		return 19
 	} else {
 		return nil
 	}

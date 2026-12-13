@@ -996,7 +996,8 @@ template <typename A = AlVal>
 
 /// Recognize mutable/linear container base types that permit a leading '!' uniqueness sigil.
 [[nodiscard]] AlVal xan_bang_base_p(auto s) {
-  return (al_equal(s, "vec") ||
+  return (al_equal(s, "strbuf") ||
+    al_equal(s, "vec") ||
     al_equal(s, "map") ||
     al_equal(s, "i64-vec") ||
     al_equal(s, "f64-vec") ||
@@ -1072,6 +1073,9 @@ template <typename A = AlVal>
     al_equal(s, "sym") ||
     al_equal(s, "symbol") ||
     al_equal(s, "slice") ||
+    al_equal(s, "strbuf") ||
+    al_equal(s, "ext-bytes") ||
+    al_equal(s, "mut-bytes") ||
     al_equal(s, "f64-vec") ||
     al_equal(s, "i64-vec") ||
     al_equal(s, "f32-vec") ||
@@ -1133,6 +1137,9 @@ template <typename A = AlVal>
       al_equal(s, "sym") ||
       al_equal(s, "symbol") ||
       al_equal(s, "slice") ||
+      al_equal(s, "strbuf") ||
+      al_equal(s, "ext-bytes") ||
+      al_equal(s, "mut-bytes") ||
       al_equal(s, "f64-vec") ||
       al_equal(s, "i64-vec") ||
       al_equal(s, "f32-vec") ||
@@ -1690,6 +1697,17 @@ template <typename A = AlVal>
       al_equal(s, "ffi-state-set") ||
       al_equal(s, "ffi-secret-alloc") ||
       al_equal(s, "ffi-zeroize!") ||
+      al_equal(s, "ffi-ext-bytes-wrap") ||
+      al_equal(s, "mut-bytes-set-u8!") ||
+      al_equal(s, "mut-bytes-set-u16!") ||
+      al_equal(s, "mut-bytes-set-u32!") ||
+      al_equal(s, "mut-bytes-set-i64!") ||
+      al_equal(s, "mut-bytes-fill!") ||
+      al_equal(s, "mut-bytes-copy-from!") ||
+      al_equal(s, "mut-bytes-swizzle4!") ||
+      al_equal(s, "mut-bytes-color-conv!") ||
+      al_equal(s, "mut-bytes-png-unfilter-row!") ||
+      al_equal(s, "mut-bytes-yuv420-to-rgba!") ||
       al_equal(s, "sys-fd-read-ptr") ||
       al_equal(s, "sys-fd-read-exact-ptr") ||
       al_equal(s, "sys-fd-write-ptr") ||
@@ -1808,6 +1826,12 @@ template <typename A = AlVal>
   } else if (al_equal(xar_case_k, al_sym("f64p"))) {
     return true;
   } else if (al_equal(xar_case_k, al_sym("slicep"))) {
+    return true;
+  } else if (al_equal(xar_case_k, al_sym("strbufp"))) {
+    return true;
+  } else if (al_equal(xar_case_k, al_sym("ext-bytes-p"))) {
+    return true;
+  } else if (al_equal(xar_case_k, al_sym("mut-bytes-p"))) {
     return true;
   } else if (al_equal(xar_case_k, al_sym("functionp"))) {
     return true;

@@ -4100,6 +4100,9 @@ fun xanUntypedSafetyExpr(expr: Any?, bvars: Any?, env: Any?, tsigs: Any?, vmap: 
                         hd == "pidp" ||
                         hd == "f64p" ||
                         hd == "slicep" ||
+                        hd == "strbufp" ||
+                        hd == "ext-bytes-p" ||
+                        hd == "mut-bytes-p" ||
                         hd == "functionp" ||
                         hd == "i64-vecp" ||
                         hd == "f64-vecp" ||

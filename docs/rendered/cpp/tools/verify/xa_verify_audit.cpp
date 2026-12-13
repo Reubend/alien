@@ -1275,6 +1275,12 @@ inline std::string al_string_downcase(std::string s) {
     return al_sym("sym");
   } else if (al_equal(s, "slice")) {
     return al_sym("slice");
+  } else if (al_equal(s, "strbuf")) {
+    return al_sym("strbuf");
+  } else if (al_equal(s, "ext-bytes")) {
+    return al_sym("ext-bytes");
+  } else if (al_equal(s, "mut-bytes")) {
+    return al_sym("mut-bytes");
   } else if (al_equal(s, "pid")) {
     return al_sym("pid");
   } else if (al_equal(s, "i64-vec")) {
@@ -1343,6 +1349,8 @@ inline std::string al_string_downcase(std::string s) {
         return al_sym("vec");
       } else if (al_equal(s, "map")) {
         return al_sym("map");
+      } else if (al_equal(s, "strbuf")) {
+        return al_sym("strbuf");
       } else {
         return xan_packed_vec_kind(s);
       }

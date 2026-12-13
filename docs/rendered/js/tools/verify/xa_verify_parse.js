@@ -493,14 +493,17 @@ function xanParseLisp(src) {
 /** Recognize mutable/linear container base types that permit a leading '!' uniqueness sigil. */
 function xanBangBaseP(s) {
   return (
-    al_equal(s, "vec") ||
+    al_equal(s, "strbuf") ||
     (
-      al_equal(s, "map") ||
+      al_equal(s, "vec") ||
       (
-        al_equal(s, "i64-vec") ||
+        al_equal(s, "map") ||
         (
-          al_equal(s, "f64-vec") ||
-          (al_equal(s, "f32-vec") || (al_equal(s, "i32-vec") || al_equal(s, "u8-vec")))
+          al_equal(s, "i64-vec") ||
+          (
+            al_equal(s, "f64-vec") ||
+            (al_equal(s, "f32-vec") || (al_equal(s, "i32-vec") || al_equal(s, "u8-vec")))
+          )
         )
       )
     )
@@ -599,56 +602,65 @@ function xanBuiltinTypeNameP(s) {
                                         (
                                           al_equal(s, "slice") ||
                                           (
-                                            al_equal(s, "f64-vec") ||
+                                            al_equal(s, "strbuf") ||
                                             (
-                                              al_equal(s, "i64-vec") ||
+                                              al_equal(s, "ext-bytes") ||
                                               (
-                                                al_equal(s, "f32-vec") ||
+                                                al_equal(s, "mut-bytes") ||
                                                 (
-                                                  al_equal(s, "i32-vec") ||
+                                                  al_equal(s, "f64-vec") ||
                                                   (
-                                                    al_equal(s, "u8-vec") ||
+                                                    al_equal(s, "i64-vec") ||
                                                     (
-                                                      al_equal(s, "vec") ||
+                                                      al_equal(s, "f32-vec") ||
                                                       (
-                                                        al_equal(s, "vector") ||
+                                                        al_equal(s, "i32-vec") ||
                                                         (
-                                                          al_equal(s, "pvec") ||
+                                                          al_equal(s, "u8-vec") ||
                                                           (
-                                                            al_equal(s, "map") ||
+                                                            al_equal(s, "vec") ||
                                                             (
-                                                              al_equal(s, "pid") ||
+                                                              al_equal(s, "vector") ||
                                                               (
-                                                                al_equal(s, "pair") ||
+                                                                al_equal(s, "pvec") ||
                                                                 (
-                                                                  al_equal(s, "list") ||
+                                                                  al_equal(s, "map") ||
                                                                   (
-                                                                    al_equal(s, "fn") ||
+                                                                    al_equal(s, "pid") ||
                                                                     (
-                                                                      al_equal(s, "function") ||
+                                                                      al_equal(s, "pair") ||
                                                                       (
-                                                                        al_equal(s, "?") ||
+                                                                        al_equal(s, "list") ||
                                                                         (
-                                                                          al_equal(s, "or") ||
+                                                                          al_equal(s, "fn") ||
                                                                           (
-                                                                            al_equal(s, "&rest") ||
+                                                                            al_equal(s, "function") ||
                                                                             (
-                                                                              al_equal(s, "tuple") ||
+                                                                              al_equal(s, "?") ||
                                                                               (
-                                                                                al_equal(s, "future") ||
+                                                                                al_equal(s, "or") ||
                                                                                 (
-                                                                                  al_equal(s, "values") ||
+                                                                                  al_equal(s, "&rest") ||
                                                                                   (
-                                                                                    al_equal(s, "struct") ||
+                                                                                    al_equal(s, "tuple") ||
                                                                                     (
-                                                                                      al_equal(s, "defstruct") ||
+                                                                                      al_equal(s, "future") ||
                                                                                       (
-                                                                                        al_equal(s, "data") ||
+                                                                                        al_equal(s, "values") ||
                                                                                         (
-                                                                                          al_equal(s, "type") ||
+                                                                                          al_equal(s, "struct") ||
                                                                                           (
-                                                                                            al_equal(s, "module") ||
-                                                                                            (al_equal(s, "import") || (al_equal(s, "export") || al_equal(s, "__xan_nom")))
+                                                                                            al_equal(s, "defstruct") ||
+                                                                                            (
+                                                                                              al_equal(s, "data") ||
+                                                                                              (
+                                                                                                al_equal(s, "type") ||
+                                                                                                (
+                                                                                                  al_equal(s, "module") ||
+                                                                                                  (al_equal(s, "import") || (al_equal(s, "export") || al_equal(s, "__xan_nom")))
+                                                                                                )
+                                                                                              )
+                                                                                            )
                                                                                           )
                                                                                         )
                                                                                       )
@@ -748,34 +760,43 @@ function xanKnownPrimTypeP(sym_2) {
                                 (
                                   al_equal(s, "slice") ||
                                   (
-                                    al_equal(s, "f64-vec") ||
+                                    al_equal(s, "strbuf") ||
                                     (
-                                      al_equal(s, "i64-vec") ||
+                                      al_equal(s, "ext-bytes") ||
                                       (
-                                        al_equal(s, "f32-vec") ||
+                                        al_equal(s, "mut-bytes") ||
                                         (
-                                          al_equal(s, "i32-vec") ||
+                                          al_equal(s, "f64-vec") ||
                                           (
-                                            al_equal(s, "u8-vec") ||
+                                            al_equal(s, "i64-vec") ||
                                             (
-                                              al_equal(s, "vec") ||
+                                              al_equal(s, "f32-vec") ||
                                               (
-                                                al_equal(s, "vector") ||
+                                                al_equal(s, "i32-vec") ||
                                                 (
-                                                  al_equal(s, "pvec") ||
+                                                  al_equal(s, "u8-vec") ||
                                                   (
-                                                    al_equal(s, "map") ||
+                                                    al_equal(s, "vec") ||
                                                     (
-                                                      al_equal(s, "pid") ||
+                                                      al_equal(s, "vector") ||
                                                       (
-                                                        al_equal(s, "any") ||
+                                                        al_equal(s, "pvec") ||
                                                         (
-                                                          al_equal(s, "val") ||
+                                                          al_equal(s, "map") ||
                                                           (
-                                                            al_equal(s, "list") ||
+                                                            al_equal(s, "pid") ||
                                                             (
-                                                              al_equal(s, "pair") ||
-                                                              (al_equal(s, "fn") || (al_equal(s, "function") || al_equal(s, "future")))
+                                                              al_equal(s, "any") ||
+                                                              (
+                                                                al_equal(s, "val") ||
+                                                                (
+                                                                  al_equal(s, "list") ||
+                                                                  (
+                                                                    al_equal(s, "pair") ||
+                                                                    (al_equal(s, "fn") || (al_equal(s, "function") || al_equal(s, "future")))
+                                                                  )
+                                                                )
+                                                              )
                                                             )
                                                           )
                                                         )
@@ -1553,12 +1574,45 @@ function xanImpureOpP(sym_2) {
                                                                                                                                                                                                                                                                                               (
                                                                                                                                                                                                                                                                                                 al_equal(s, "ffi-zeroize!") ||
                                                                                                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                                                                                                  al_equal(s, "sys-fd-read-ptr") ||
+                                                                                                                                                                                                                                                                                                  al_equal(s, "ffi-ext-bytes-wrap") ||
                                                                                                                                                                                                                                                                                                   (
-                                                                                                                                                                                                                                                                                                    al_equal(s, "sys-fd-read-exact-ptr") ||
+                                                                                                                                                                                                                                                                                                    al_equal(s, "mut-bytes-set-u8!") ||
                                                                                                                                                                                                                                                                                                     (
-                                                                                                                                                                                                                                                                                                      al_equal(s, "sys-fd-write-ptr") ||
-                                                                                                                                                                                                                                                                                                      (al_equal(s, "sys-fd-read-bytes") || al_equal(s, "sys-fd-write-bytes"))
+                                                                                                                                                                                                                                                                                                      al_equal(s, "mut-bytes-set-u16!") ||
+                                                                                                                                                                                                                                                                                                      (
+                                                                                                                                                                                                                                                                                                        al_equal(s, "mut-bytes-set-u32!") ||
+                                                                                                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                                                                                                          al_equal(s, "mut-bytes-set-i64!") ||
+                                                                                                                                                                                                                                                                                                          (
+                                                                                                                                                                                                                                                                                                            al_equal(s, "mut-bytes-fill!") ||
+                                                                                                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                                                                                              al_equal(s, "mut-bytes-copy-from!") ||
+                                                                                                                                                                                                                                                                                                              (
+                                                                                                                                                                                                                                                                                                                al_equal(s, "mut-bytes-swizzle4!") ||
+                                                                                                                                                                                                                                                                                                                (
+                                                                                                                                                                                                                                                                                                                  al_equal(s, "mut-bytes-color-conv!") ||
+                                                                                                                                                                                                                                                                                                                  (
+                                                                                                                                                                                                                                                                                                                    al_equal(s, "mut-bytes-png-unfilter-row!") ||
+                                                                                                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                                                                                                      al_equal(s, "mut-bytes-yuv420-to-rgba!") ||
+                                                                                                                                                                                                                                                                                                                      (
+                                                                                                                                                                                                                                                                                                                        al_equal(s, "sys-fd-read-ptr") ||
+                                                                                                                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                                                                                                                          al_equal(s, "sys-fd-read-exact-ptr") ||
+                                                                                                                                                                                                                                                                                                                          (
+                                                                                                                                                                                                                                                                                                                            al_equal(s, "sys-fd-write-ptr") ||
+                                                                                                                                                                                                                                                                                                                            (al_equal(s, "sys-fd-read-bytes") || al_equal(s, "sys-fd-write-bytes"))
+                                                                                                                                                                                                                                                                                                                          )
+                                                                                                                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                                                                                                                      )
+                                                                                                                                                                                                                                                                                                                    )
+                                                                                                                                                                                                                                                                                                                  )
+                                                                                                                                                                                                                                                                                                                )
+                                                                                                                                                                                                                                                                                                              )
+                                                                                                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                                                                                                          )
+                                                                                                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                                                                                                      )
                                                                                                                                                                                                                                                                                                     )
                                                                                                                                                                                                                                                                                                   )
                                                                                                                                                                                                                                                                                                 )
@@ -1923,6 +1977,18 @@ function xanPureBuiltinP(op) {
       return true;
     }
     case sym("slicep"):
+    {
+      return true;
+    }
+    case sym("strbufp"):
+    {
+      return true;
+    }
+    case sym("ext-bytes-p"):
+    {
+      return true;
+    }
+    case sym("mut-bytes-p"):
     {
       return true;
     }

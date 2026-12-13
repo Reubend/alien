@@ -1890,6 +1890,9 @@ function xanNonnullValidatedKindP(k) {
     al_eq(k, sym("str")) ||
     al_eq(k, sym("sym")) ||
     al_eq(k, sym("slice")) ||
+    al_eq(k, sym("strbuf")) ||
+    al_eq(k, sym("ext-bytes")) ||
+    al_eq(k, sym("mut-bytes")) ||
     al_eq(k, sym("pid")) ||
     al_eq(k, sym("i64vec")) ||
     al_eq(k, sym("i32vec")) ||
@@ -1974,6 +1977,18 @@ function xanTypePredOpP(op) {
       return true;
     }
     case sym("slicep"):
+    {
+      return true;
+    }
+    case sym("strbufp"):
+    {
+      return true;
+    }
+    case sym("ext-bytes-p"):
+    {
+      return true;
+    }
+    case sym("mut-bytes-p"):
     {
       return true;
     }
@@ -2125,6 +2140,24 @@ function xanPredKindMatch(op, k) {
     } else {
       return sym("no");
     }
+  } else if (al_eq(op, sym("strbufp"))) {
+    if (al_eq(k, sym("strbuf"))) {
+      return sym("yes");
+    } else {
+      return sym("no");
+    }
+  } else if (al_eq(op, sym("ext-bytes-p"))) {
+    if (al_eq(k, sym("ext-bytes"))) {
+      return sym("yes");
+    } else {
+      return sym("no");
+    }
+  } else if (al_eq(op, sym("mut-bytes-p"))) {
+    if (al_eq(k, sym("mut-bytes"))) {
+      return sym("yes");
+    } else {
+      return sym("no");
+    }
   } else if (al_eq(op, sym("mapp"))) {
     if ((al_eq(k, sym("map")) ||
       (pairp(k) && al_eq(head(k), sym("map"))) ||
@@ -2227,7 +2260,7 @@ function xanNarrowKindByPred(op, polarity, k) {
   }
 }
 
-/** Return the unique disjoint runtime type-tag ID (1..16) for a pairwise-exclusive predicate, or nil for pvecp. */
+/** Return the unique disjoint runtime type-tag ID (1..19) for a pairwise-exclusive predicate, or nil for pvecp. */
 function xanPredDisjointTag(op) {
   switch (op) {
     case sym("numberp"):
@@ -2294,6 +2327,18 @@ function xanPredDisjointTag(op) {
     {
       return 16n;
     }
+    case sym("strbufp"):
+    {
+      return 17n;
+    }
+    case sym("ext-bytes-p"):
+    {
+      return 18n;
+    }
+    case sym("mut-bytes-p"):
+    {
+      return 19n;
+    }
     default:
     {
       return null;
@@ -2301,7 +2346,7 @@ function xanPredDisjointTag(op) {
   }
 }
 
-/** Return the unique disjoint runtime type-tag ID (1..16) guaranteed for every value of validated kind k, or nil. */
+/** Return the unique disjoint runtime type-tag ID (1..19) guaranteed for every value of validated kind k, or nil. */
 function xanKindDisjointTag(k) {
   if (al_truthy(xanIntKP(k))) {
     return 1n;
@@ -2345,6 +2390,12 @@ function xanKindDisjointTag(k) {
       (pairp(k) && al_eq(head(k), sym("pvec"))) ||
       (pairp(k) && (al_eq(head(k), sym("struct")) || al_eq(head(k), sym("data"))))))) {
     return 16n;
+  } else if (al_eq(k, sym("strbuf"))) {
+    return 17n;
+  } else if (al_eq(k, sym("ext-bytes"))) {
+    return 18n;
+  } else if (al_eq(k, sym("mut-bytes"))) {
+    return 19n;
   } else {
     return null;
   }

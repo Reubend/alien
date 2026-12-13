@@ -1966,11 +1966,20 @@ pub fn xa_air_r7m_dead_ptw_map(fns: Val, ptw_m: Val) -> Val {
 
 /// Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references.
 pub fn xa_air_opt_r5_post_mod_data(fns: Val, mod_data: Val) -> Val {
+    let dref = if mod_data.is_none() {
+        HashMap::new()
+    } else {
+        xa_air_ipa2_scan_data(mod_data, HashMap::new())
+    };
     let ptw_m = xa_air_r3_ptw_twins_map(fns);
-    let bad0 = tail(xa_air_r3lp_scan_c_fns(fns, HashMap::new(), HashMap::new()));
+    let bad0 = tail(xa_air_r3lp_scan_c_fns(fns, HashMap::new(), dref));
     let lp_m = xa_air_r3lp_collect(fns, ptw_m, bad0, HashMap::new(), 6);
     let dead_m = xa_air_r7m_dead_ptw_map_data(fns, ptw_m, mod_data);
-    let f1 = (if (lp_m.len() == 0) { fns } else { xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, 4) });
+    let f1 = if (lp_m.len() == 0) {
+        fns
+    } else {
+        xa_air_r6m_rounds_data(fns, ptw_m, lp_m, dead_m, dref, 4)
+    };
     let f2 = xa_air_opt_r9_prop_arg_len_fns_data(f1, ptw_m, dead_m, mod_data);
     xa_air_opt_r10_post_mod_fns(f2, None)
 }
@@ -3675,7 +3684,7 @@ fn xa_air_r12fs_scan_iv(iv: Vec<Val>, i: i64, n: i64, shl_m: Val, vm: Val) -> Va
             (op == "l.fix.word") &&
             (xa_list_len(as_) == 1) &&
             al_eq(xa_air_v_op_tag(head(as_)), sym("var")) &&
-            al_truthy(&(xa_air_v_has_attr_p(xa_air_inst_attrs(ins), "tag0"))) &&
+            al_truthy(&(xa_air_opt_kd_attr_true_p(xa_air_inst_attrs(ins), "tag0"))) &&
             shl_m.contains_key(xa_air_v_op_arg1(head(as_)))) {
             xa_air_r12fs_scan_iv(iv, al_wrap((i + 1)), n, shl_m, map_put(vm, d, vec![sym("var"), shl_m.get(xa_air_v_op_arg1(head(as_)))]))
         } else {
@@ -3745,7 +3754,7 @@ fn xa_air_r12fs_rw_iv(iv: Vec<Val>, i: i64, n: i64, vm: Val, vt: Val, tk: Val, a
                 vec![vec![sym("var"), ds]],
                 xa_air_inst_facts(ins),
                 xa_air_inst_src(ins),
-                vec![vec![sym("tag0"), true]]
+                vec![vec!["tag0", true]]
             );
             xa_air_r12fs_rw_iv(iv, al_wrap((i + 1)), n, vm, vt, tk2, cons(i_fw, cons(i_shl, cons(i_sel, acc))), true)
         } else {

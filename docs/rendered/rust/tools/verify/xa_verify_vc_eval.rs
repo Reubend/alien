@@ -3664,6 +3664,9 @@ pub fn xan_untyped_safety_expr(expr: Val, bvars: Val, env: Val, tsigs: Val, vmap
                 al_eq(hd, sym("pidp")) ||
                 al_eq(hd, sym("f64p")) ||
                 al_eq(hd, sym("slicep")) ||
+                al_eq(hd, sym("strbufp")) ||
+                al_eq(hd, sym("ext-bytes-p")) ||
+                al_eq(hd, sym("mut-bytes-p")) ||
                 al_eq(hd, sym("functionp")) ||
                 al_eq(hd, sym("i64-vecp")) ||
                 al_eq(hd, sym("f64-vecp")) ||

@@ -265,7 +265,7 @@ func xanJsonEscLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: XanStrList) -> S
     if i >= n {
         return bytesConcat(reverse(acc))
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         return xanJsonEscLoop(
             s,
             i + 1,
@@ -301,7 +301,7 @@ func xanVecToListLoop<A>(_ v: [A], _ i: Int64, _ acc: [A]) -> [A] {
     if i < 0 {
         return acc
     } else {
-        return xanVecToListLoop(v, i - 1, (v[i], acc))
+        return xanVecToListLoop(v, i - 1, (v[Int(i)], acc))
     }
 }
 
@@ -415,7 +415,8 @@ func xanParseLisp(_ src: String) -> XanResPair {
 
 /// Recognize mutable/linear container base types that permit a leading '!' uniqueness sigil.
 func xanBangBaseP(_ s: Any?) -> Any? {
-    return (s == "vec" ||
+    return (s == "strbuf" ||
+        s == "vec" ||
         s == "map" ||
         s == "i64-vec" ||
         s == "f64-vec" ||
@@ -487,6 +488,9 @@ func xanBuiltinTypeNameP(_ s: Any?) -> Any? {
         s == "sym" ||
         s == "symbol" ||
         s == "slice" ||
+        s == "strbuf" ||
+        s == "ext-bytes" ||
+        s == "mut-bytes" ||
         s == "f64-vec" ||
         s == "i64-vec" ||
         s == "f32-vec" ||
@@ -546,6 +550,9 @@ func xanKnownPrimTypeP(_ sym: Any?) -> Any? {
             s == "sym" ||
             s == "symbol" ||
             s == "slice" ||
+            s == "strbuf" ||
+            s == "ext-bytes" ||
+            s == "mut-bytes" ||
             s == "f64-vec" ||
             s == "i64-vec" ||
             s == "f32-vec" ||
@@ -742,9 +749,9 @@ func xanStrLtLoop(_ a: Any?, _ b: Any?, _ i: Any?, _ na: Any?, _ nb: Any?) -> An
         return true
     } else if i >= nb {
         return nil
-    } else if a[i] < b[i] {
+    } else if a[Int(i)] < b[Int(i)] {
         return true
-    } else if a[i] > b[i] {
+    } else if a[Int(i)] > b[Int(i)] {
         return nil
     } else {
         return xanStrLtLoop(a, b, i + 1, na, nb)
@@ -1048,6 +1055,17 @@ func xanImpureOpP(_ sym: Any?) -> Any? {
             s == "ffi-state-set" ||
             s == "ffi-secret-alloc" ||
             s == "ffi-zeroize!" ||
+            s == "ffi-ext-bytes-wrap" ||
+            s == "mut-bytes-set-u8!" ||
+            s == "mut-bytes-set-u16!" ||
+            s == "mut-bytes-set-u32!" ||
+            s == "mut-bytes-set-i64!" ||
+            s == "mut-bytes-fill!" ||
+            s == "mut-bytes-copy-from!" ||
+            s == "mut-bytes-swizzle4!" ||
+            s == "mut-bytes-color-conv!" ||
+            s == "mut-bytes-png-unfilter-row!" ||
+            s == "mut-bytes-yuv420-to-rgba!" ||
             s == "sys-fd-read-ptr" ||
             s == "sys-fd-read-exact-ptr" ||
             s == "sys-fd-write-ptr" ||
@@ -1166,6 +1184,12 @@ func xanPureBuiltinP(_ op: Any?) -> Any? {
     case "f64p":
         return true
     case "slicep":
+        return true
+    case "strbufp":
+        return true
+    case "ext-bytes-p":
+        return true
+    case "mut-bytes-p":
         return true
     case "functionp":
         return true
@@ -1373,7 +1397,7 @@ func xanModValidNameLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ segLen: Any?, _ segC
     if i >= n {
         return (segLen > 0 && segCnt <= 8)
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 46 {
             if (segLen == 0 || segCnt >= 8) {
                 return nil
@@ -1407,7 +1431,7 @@ func xanLastSlashLoop(_ s: Any?, _ i: Any?, _ last: Any?) -> Any? {
     if i >= Int64(s.count) {
         return last
     } else {
-        return xanLastSlashLoop(s, i + 1, (s[i] == 47 ? i : last))
+        return xanLastSlashLoop(s, i + 1, (s[Int(i)] == 47 ? i : last))
     }
 }
 
@@ -2607,7 +2631,7 @@ func xanModRwPat(_ pat: Any?, _ curMod: Any?, _ ldefs: Any?, _ ltyps: Any?, _ im
 func xanFindLastDunderLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ last: Any?) -> Any? {
     if (i + 1) >= n {
         return last
-    } else if (s[i] == 95 && s[i + 1] == 95) {
+    } else if (s[Int(i)] == 95 && s[Int(i + 1)] == 95) {
         return xanFindLastDunderLoop(s, i + 2, n, i)
     } else {
         return xanFindLastDunderLoop(s, i + 1, n, last)

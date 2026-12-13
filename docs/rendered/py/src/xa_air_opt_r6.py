@@ -1736,11 +1736,16 @@ def xa_air_r7m_dead_ptw_map(fns, ptw_m):
 
 # Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references.
 def xa_air_opt_r5_post_mod_data(fns, mod_data):
+    dref = ({} if (mod_data is None) else xa_air_ipa2_scan_data(mod_data, {}))
     ptw_m = xa_air_r3_ptw_twins_map(fns)
-    bad0 = tail(xa_air_r3lp_scan_c_fns(fns, {}, {}))
+    bad0 = tail(xa_air_r3lp_scan_c_fns(fns, {}, dref))
     lp_m = xa_air_r3lp_collect(fns, ptw_m, bad0, {}, 6)
     dead_m = xa_air_r7m_dead_ptw_map_data(fns, ptw_m, mod_data)
-    f1 = (fns if al_num_eq(al_len(lp_m), 0) else xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, 4))
+    f1 = (
+        fns
+        if al_num_eq(al_len(lp_m), 0)
+        else xa_air_r6m_rounds_data(fns, ptw_m, lp_m, dead_m, dref, 4)
+    )
     f2 = xa_air_opt_r9_prop_arg_len_fns_data(f1, ptw_m, dead_m, mod_data)
     return xa_air_opt_r10_post_mod_fns(f2, None)
 
@@ -3190,7 +3195,7 @@ def xa_air_r12fs_scan_iv(iv: list[Any], i: int, n: int, shl_m, vm):
             al_equal(op, "l.fix.word") and
             al_num_eq(xa_list_len(as_), 1) and
             al_eq(xa_air_v_op_tag(head(as_)), sym("var")) and
-            al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(ins), "tag0")) and
+            al_truthy(xa_air_opt_kd_attr_true_p(xa_air_inst_attrs(ins), "tag0")) and
             (xa_air_v_op_arg1(head(as_)) in shl_m)):
             return xa_air_r12fs_scan_iv(iv, al_wrap((i + 1)), n, shl_m, map_put(vm, d, [sym("var"), shl_m.get(xa_air_v_op_arg1(head(as_)))]))
         else:
@@ -3250,7 +3255,7 @@ def xa_air_r12fs_rw_iv(iv: list[Any], i: int, n: int, vm, vt, tk, acc, chg):
                 [[sym("var"), ds]],
                 xa_air_inst_facts(ins),
                 xa_air_inst_src(ins),
-                [[sym("tag0"), True]]
+                [["tag0", True]]
             )
             return xa_air_r12fs_rw_iv(iv, al_wrap((i + 1)), n, vm, vt, tk2, cons(i_fw, cons(i_shl, cons(i_sel, acc))), True)
         else:

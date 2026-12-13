@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 224 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 225 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -392,6 +392,21 @@ template <typename C> inline int64_t al_len(const C& c) {
   else if constexpr (std::is_same_v<D, const char*> || std::is_same_v<D, char*>) return c ? static_cast<int64_t>(std::string_view(c).size()) : 0;
   else { (void)c; return 0; }
 }
+template <typename C, typename I1, typename I2> inline auto al_sub(const C& c, const I1& a, const I2& b) {
+  using D = std::decay_t<C>;
+  const int64_t lo0 = al_int(a), hi0 = al_int(b);
+  if constexpr (std::is_same_v<D, std::string>) {
+    const int64_t n = static_cast<int64_t>(c.size());
+    const int64_t lo = lo0 < 0 ? 0 : (lo0 > n ? n : lo0);
+    const int64_t hi = hi0 < lo ? lo : (hi0 > n ? n : hi0);
+    return c.substr(static_cast<std::size_t>(lo), static_cast<std::size_t>(hi - lo));
+  } else if constexpr (requires { c.begin(); c.size(); }) {
+    const int64_t n = static_cast<int64_t>(c.size());
+    const int64_t lo = lo0 < 0 ? 0 : (lo0 > n ? n : lo0);
+    const int64_t hi = hi0 < lo ? lo : (hi0 > n ? n : hi0);
+    return D(c.begin() + lo, c.begin() + hi);
+  } else { (void)c; (void)lo0; (void)hi0; return AlVal{}; }
+}
 template <typename... Args> inline std::string al_cat(const Args&... args) {
   std::string out;
   (out.append(al_str(args)), ...);
@@ -441,6 +456,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
   else return AlVal(xs);
+}
+inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string& pat) {
+  if (pos < 0 || static_cast<std::size_t>(pos) + pat.size() > s.size()) return false;
+  return s.compare(static_cast<std::size_t>(pos), pat.size(), pat) == 0;
 }
 
 [[nodiscard]] AlVal xa_air_r5_uc_iv(std::vector<AlVal> iv, int64_t i, int64_t n, auto m);
@@ -9729,7 +9748,24 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if (al_is_null(ks)) {
     return m;
   } else {
-    return xa_air_r7m_ptw_wrappers(al_tail(ks), ptw_m, al_put(m, al_get(ptw_m, al_head(ks)), true));
+    const auto k = al_head(ks);
+    const auto v = al_get(ptw_m, k);
+    const auto wn = [&]() -> AlVal {
+      if (al_is_str(v)) {
+        return v;
+      } else if (al_is_str(k) &&
+        (al_len(k) > int64_t{5}) &&
+        al_string_eq_at(k, al_fx_sub(al_len(k), int64_t{5}), "__pwf")) {
+        return al_sub(k, int64_t{0}, al_fx_sub(al_len(k), int64_t{5}));
+      } else {
+        return nullptr;
+      }
+    }();
+    return xa_air_r7m_ptw_wrappers(
+      al_tail(ks),
+      ptw_m,
+      al_if(al_is_null(wn), [&]() { return m; }, [&]() { return al_put(m, wn, true); })
+    );
   }
 }
 
@@ -9747,16 +9783,24 @@ template <typename C> inline auto al_reverse(const C& xs) {
           (!(al_has(ref_m, nm))),
           [&]() -> AlVal {
             return al_and(
-              al_or(
-                xa_air_v_has_attr_p(at, "mod-local"),
-                [&]() -> AlVal {
-                  return xa_air_v_has_attr_p(at, "closed-world");
-                }
-              ),
+              (!(al_equal(nm, "main"))),
               [&]() -> AlVal {
-                return ((!(al_truthy(xa_air_v_has_attr_p(at, "entry")))) &&
-                  (!(al_truthy(xa_air_v_has_attr_p(at, "ffi-export")))) &&
-                  (!(al_truthy(xa_air_v_has_attr_p(at, "wproof-body")))));
+                return al_and(
+                  al_or(
+                    xa_air_v_has_attr_p(at, "mod-local"),
+                    [&]() -> AlVal {
+                      return xa_air_v_has_attr_p(at, "closed-world");
+                    }
+                  ),
+                  [&]() -> AlVal {
+                    return ((!(al_truthy(xa_air_v_has_attr_p(at, "entry")))) &&
+                      (!(al_truthy(xa_air_v_has_attr_p(at, "ffi-export")))) &&
+                      (!(al_truthy(xa_air_v_has_attr_p(at, "wproof-body")))) &&
+                      (!(al_truthy(xa_air_v_has_attr_p(at, "isr")))) &&
+                      (!(al_truthy(xa_air_v_has_attr_p(at, "no-tc")))) &&
+                      (!(al_truthy(xa_air_v_has_attr_p(at, "noguard")))));
+                  }
+                );
               }
             );
           }
@@ -9801,26 +9845,31 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-[[nodiscard]] AlVal xa_air_r6m_rounds(auto fns, auto ptw_m, auto lp_m, auto dead_m, int64_t rem) {
+[[nodiscard]] AlVal xa_air_r6m_rounds_data(auto fns, auto ptw_m, auto lp_m, auto dead_m, auto dref, int64_t rem) {
   if (rem <= int64_t{0}) {
     return fns;
   } else {
-    const auto sc = xa_air_r7m_scan_live_fns(fns, dead_m, AlMap{}, AlMap{});
+    const auto sc = xa_air_r7m_scan_live_fns(fns, dead_m, AlMap{}, dref);
     const auto r1 = xa_air_r3lp_add_p0_fns(fns, ptw_m, al_head(sc), al_tail(sc), lp_m, nullptr, nullptr);
     const auto f1 = al_if(al_truthy(al_tail(r1)), [&]() { return al_head(r1); }, [&]() { return fns; });
     const auto r2 = xa_air_r6m_map_fns(f1, lp_m, nullptr, nullptr);
     if ((!al_truthy(al_tail(r1))) && (!al_truthy(al_tail(r2)))) {
       return f1;
     } else {
-      return xa_air_r6m_rounds(
+      return xa_air_r6m_rounds_data(
         al_if(al_truthy(al_tail(r2)), [&]() { return al_head(r2); }, [&]() { return f1; }),
         ptw_m,
         lp_m,
         dead_m,
+        dref,
         al_fx_sub(rem, int64_t{1})
       );
     }
   }
+}
+
+[[nodiscard]] AlVal xa_air_r6m_rounds(auto fns, auto ptw_m, auto lp_m, auto dead_m, int64_t rem) {
+  return xa_air_r6m_rounds_data(fns, ptw_m, lp_m, dead_m, AlMap{}, rem);
 }
 
 /// True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

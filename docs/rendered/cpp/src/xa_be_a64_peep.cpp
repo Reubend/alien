@@ -7446,7 +7446,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_equal(op, "l.mov") ||
       al_equal(op, "h.refine") ||
       (al_equal(op, "l.fix.word") &&
-        al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(ins), "tag0"))))) {
+        al_truthy(xa_air_opt_kd_attr_true_p(xa_air_inst_attrs(ins), "tag0"))))) {
     return xa_air_v_op_arg1(a0);
   } else {
     return nullptr;

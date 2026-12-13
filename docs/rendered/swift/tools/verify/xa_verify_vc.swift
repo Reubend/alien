@@ -1622,6 +1622,9 @@ func xanNonnullValidatedKindP(_ k: Any?) -> Any? {
         k == "str" ||
         k == "sym" ||
         k == "slice" ||
+        k == "strbuf" ||
+        k == "ext-bytes" ||
+        k == "mut-bytes" ||
         k == "pid" ||
         k == "i64vec" ||
         k == "i32vec" ||
@@ -1666,6 +1669,12 @@ func xanTypePredOpP(_ op: Any?) -> Any? {
     case "pidp":
         return true
     case "slicep":
+        return true
+    case "strbufp":
+        return true
+    case "ext-bytes-p":
+        return true
+    case "mut-bytes-p":
         return true
     case "mapp":
         return true
@@ -1786,6 +1795,24 @@ func xanPredKindMatch(_ op: Any?, _ k: Any?) -> Any? {
         } else {
             return "no"
         }
+    } else if op == "strbufp" {
+        if k == "strbuf" {
+            return "yes"
+        } else {
+            return "no"
+        }
+    } else if op == "ext-bytes-p" {
+        if k == "ext-bytes" {
+            return "yes"
+        } else {
+            return "no"
+        }
+    } else if op == "mut-bytes-p" {
+        if k == "mut-bytes" {
+            return "yes"
+        } else {
+            return "no"
+        }
     } else if op == "mapp" {
         if (k == "map" || (pairp(k) && k.0 == "map") || xanT15RecKindP(k)) {
             return "yes"
@@ -1885,7 +1912,7 @@ func xanNarrowKindByPred(_ op: Any?, _ polarity: Any?, _ k: Any?) -> Any? {
     }
 }
 
-/// Return the unique disjoint runtime type-tag ID (1..16) for a pairwise-exclusive predicate, or nil for pvecp.
+/// Return the unique disjoint runtime type-tag ID (1..19) for a pairwise-exclusive predicate, or nil for pvecp.
 func xanPredDisjointTag(_ op: Any?) -> Any? {
     switch op {
     case "numberp":
@@ -1920,12 +1947,18 @@ func xanPredDisjointTag(_ op: Any?) -> Any? {
         return 15
     case "vecp":
         return 16
+    case "strbufp":
+        return 17
+    case "ext-bytes-p":
+        return 18
+    case "mut-bytes-p":
+        return 19
     default:
         return nil
     }
 }
 
-/// Return the unique disjoint runtime type-tag ID (1..16) guaranteed for every value of validated kind k, or nil.
+/// Return the unique disjoint runtime type-tag ID (1..19) guaranteed for every value of validated kind k, or nil.
 func xanKindDisjointTag(_ k: Any?) -> Any? {
     if xanIntKP(k) != nil {
         return 1
@@ -1966,6 +1999,12 @@ func xanKindDisjointTag(_ k: Any?) -> Any? {
             (pairp(k) && k.0 == "pvec") ||
             (pairp(k) && (k.0 == "struct" || k.0 == "data")))) {
         return 16
+    } else if k == "strbuf" {
+        return 17
+    } else if k == "ext-bytes" {
+        return 18
+    } else if k == "mut-bytes" {
+        return 19
     } else {
         return nil
     }

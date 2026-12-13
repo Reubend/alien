@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 224 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 225 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -6389,7 +6389,10 @@ pub fn xa_air_r7m_ptw_wrappers(ks: Val, ptw_m: Val, m: Val) -> Val {
     if ks.is_none() {
         m
     } else {
-        xa_air_r7m_ptw_wrappers(tail(ks), ptw_m, map_put(m, ptw_m.get(head(ks)), true))
+        let k = head(ks);
+        let v = ptw_m.get(k);
+        let wn = (if stringp(v) { v } else { (if (stringp(k) && (k.len() > 5) && al_truthy(&(string_eq_at(k, al_wrap((k.len() - 5)), "__pwf")))) { (&k[0..al_wrap((k.len() - 5))] /* approximate: byte-string sub, panics off a UTF-8 boundary */) } else { None }) });
+        xa_air_r7m_ptw_wrappers(tail(ks), ptw_m, (if wn.is_none() { m } else { map_put(m, wn, true) }))
     }
 }
 
@@ -6402,14 +6405,27 @@ pub fn xa_air_r7m_dead_wrappers(fns: Val, wr_m: Val, ref_m: Val, acc: Val) -> Va
         let at = xa_air_fn_attrs(fn_);
         let is_dead = if wr_m.contains_key(nm) {
             if (!ref_m.contains_key(nm)) {
-                if al_truthy(&(al_or(xa_air_v_has_attr_p(at, "mod-local"), || xa_air_v_has_attr_p(at, "closed-world")))) {
-                    (
-                        (!(al_truthy(&(xa_air_v_has_attr_p(at, "entry"))))) &&
+                if (!(nm == "main")) {
+                    if al_truthy(&(al_or(xa_air_v_has_attr_p(at, "mod-local"), || xa_air_v_has_attr_p(at, "closed-world")))) {
                         (
-                            (!(al_truthy(&(xa_air_v_has_attr_p(at, "ffi-export"))))) &&
-                            (!(al_truthy(&(xa_air_v_has_attr_p(at, "wproof-body")))))
+                            (!(al_truthy(&(xa_air_v_has_attr_p(at, "entry"))))) &&
+                            (
+                                (!(al_truthy(&(xa_air_v_has_attr_p(at, "ffi-export"))))) &&
+                                (
+                                    (!(al_truthy(&(xa_air_v_has_attr_p(at, "wproof-body"))))) &&
+                                    (
+                                        (!(al_truthy(&(xa_air_v_has_attr_p(at, "isr"))))) &&
+                                        (
+                                            (!(al_truthy(&(xa_air_v_has_attr_p(at, "no-tc"))))) &&
+                                            (!(al_truthy(&(xa_air_v_has_attr_p(at, "noguard")))))
+                                        )
+                                    )
+                                )
+                            )
                         )
-                    )
+                    } else {
+                        None
+                    }
                 } else {
                     None
                 }
@@ -6443,20 +6459,24 @@ fn xa_air_r7m_scan_live_fns(fns: Val, dead_m: Val, cs_m: Val, bad_m: Val) -> Val
     }
 }
 
-pub fn xa_air_r6m_rounds(fns: Val, ptw_m: Val, lp_m: Val, dead_m: Val, rem: i64) -> Val {
+pub fn xa_air_r6m_rounds_data(fns: Val, ptw_m: Val, lp_m: Val, dead_m: Val, dref: Val, rem: i64) -> Val {
     if (rem <= 0) {
         fns
     } else {
-        let sc = xa_air_r7m_scan_live_fns(fns, dead_m, HashMap::new(), HashMap::new());
+        let sc = xa_air_r7m_scan_live_fns(fns, dead_m, HashMap::new(), dref);
         let r1 = xa_air_r3lp_add_p0_fns(fns, ptw_m, head(sc), tail(sc), lp_m, None, None);
         let f1 = (if al_truthy(&(tail(r1))) { head(r1) } else { fns });
         let r2 = xa_air_r6m_map_fns(f1, lp_m, None, None);
         if ((!al_truthy(&(tail(r1)))) && (!al_truthy(&(tail(r2))))) {
             f1
         } else {
-            xa_air_r6m_rounds((if al_truthy(&(tail(r2))) { head(r2) } else { f1 }), ptw_m, lp_m, dead_m, al_wrap((rem - 1)))
+            xa_air_r6m_rounds_data((if al_truthy(&(tail(r2))) { head(r2) } else { f1 }), ptw_m, lp_m, dead_m, dref, al_wrap((rem - 1)))
         }
     }
+}
+
+pub fn xa_air_r6m_rounds(fns: Val, ptw_m: Val, lp_m: Val, dead_m: Val, rem: i64) -> Val {
+    xa_air_r6m_rounds_data(fns, ptw_m, lp_m, dead_m, HashMap::new(), rem)
 }
 
 /// True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

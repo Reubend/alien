@@ -5898,7 +5898,7 @@ export function xaBeA64EvCopySrc(ins: unknown): unknown {
       al_equal(op, "l.bitcast") ||
       al_equal(op, "l.mov") ||
       al_equal(op, "h.refine") ||
-      (al_equal(op, "l.fix.word") && al_truthy(xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0")))))) {
+      (al_equal(op, "l.fix.word") && al_truthy(xaAirOptKdAttrTrueP(xaAirInstAttrs(ins), "tag0")))))) {
     return xaAirVOpArg1(a0);
   } else {
     return null;
