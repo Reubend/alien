@@ -20,36 +20,42 @@
   ;; Numeric aggregation accumulator: sum, count, min, max, error-or-nil, remaining cell visits.
   (struct NumAgg (sum f64) (cnt i64) (mn f64) (mx f64) (err (? str)) (vrem i64))
 
-  ;; Update NumAgg with one finite f64 value, rejecting overflow to +-Inf / NaN as #NUM!.
-  (def- fold-f64-into-agg ((x f64) (a NumAgg)) -> NumAgg
+  ;; Update NumAgg with one finite f64 value, rejecting sum overflow to +-Inf / NaN as #NUM! only when need-sum is true.
+  (def- fold-f64-into-agg ((x f64) (need-sum bool) (a NumAgg)) -> NumAgg
     (if (not (t/xlsx-f64-finite? x))
       (make-numagg 0.0 0 0.0 0.0 "#NUM!" (numagg-vrem a))
       (let ((c (numagg-cnt a)))
-        (if (fx= c 0)
-          (make-numagg x 1 x x nil (numagg-vrem a))
-          (let ((ns (f64+ (numagg-sum a) x)))
-            (if (not (t/xlsx-f64-finite? ns))
-              (make-numagg 0.0 0 0.0 0.0 "#NUM!" (numagg-vrem a))
-              (make-numagg ns (fx+ c 1)
-                           (if (f64< x (numagg-mn a)) x (numagg-mn a))
-                           (if (f64> x (numagg-mx a)) x (numagg-mx a)) nil (numagg-vrem a))))))))
+        (cond
+          ((fx= c 0)
+           (make-numagg (if need-sum x 0.0) 1 x x nil (numagg-vrem a)))
+          (need-sum
+           (let ((ns (f64+ (numagg-sum a) x)))
+             (if (not (t/xlsx-f64-finite? ns))
+               (make-numagg 0.0 0 0.0 0.0 "#NUM!" (numagg-vrem a))
+               (make-numagg ns (fx+ c 1)
+                            (if (f64< x (numagg-mn a)) x (numagg-mn a))
+                            (if (f64> x (numagg-mx a)) x (numagg-mx a)) nil (numagg-vrem a)))))
+          (t
+           (make-numagg 0.0 (fx+ c 1)
+                        (if (f64< x (numagg-mn a)) x (numagg-mn a))
+                        (if (f64> x (numagg-mx a)) x (numagg-mx a)) nil (numagg-vrem a)))))))
 
   ;; Fold a direct scalar argument into numeric aggregation (coerces bools/numeric strings per Excel; skips empty).
-  (def- fold-scalar-num ((v t/XlsxCellVal) (a NumAgg)) -> NumAgg
+  (def- fold-scalar-num ((v t/XlsxCellVal) (need-sum bool) (a NumAgg)) -> NumAgg
     (match v
       ((t/XEmpty) a)
       ((t/XErr ec) (make-numagg 0.0 0 0.0 0.0 ec (numagg-vrem a)))
-      ((t/XNum x) (fold-f64-into-agg x a))
-      ((t/XDate x) (fold-f64-into-agg x a))
-      ((t/XBool b) (fold-f64-into-agg (if b 1.0 0.0) a))
+      ((t/XNum x) (fold-f64-into-agg x need-sum a))
+      ((t/XDate x) (fold-f64-into-agg x need-sum a))
+      ((t/XBool b) (fold-f64-into-agg (if b 1.0 0.0) need-sum a))
       ((t/XStr s)
        (bind (x ok) (t/xlsx-parse-f64-slice s 0 (len s))
-         (if ok (fold-f64-into-agg x a)
+         (if ok (fold-f64-into-agg x need-sum a)
            (make-numagg 0.0 0 0.0 0.0 "#VALUE!" (numagg-vrem a)))))))
 
   ;; Zero-allocation sparse column-major range scan folding numeric values directly in scalar registers.
   (def- scan-col-num ((ctx lk/EvalCtx) (sidx i64) (ccells (vec t/XlsxCell)) (i i64) (n i64)
-                      (r1 i64) (r2 i64) (c2 i64) (sum f64) (cnt i64) (mn f64) (mx f64) (vrem i64)) -> NumAgg
+                      (r1 i64) (r2 i64) (c2 i64) (need-sum bool) (sum f64) (cnt i64) (mn f64) (mx f64) (vrem i64)) -> NumAgg
     (cond
       ((fx<= vrem 0) (make-numagg 0.0 0 0.0 0.0 "#NUM!" -1))
       ((fx>= i n) (make-numagg sum cnt mn mx nil vrem))
@@ -60,9 +66,9 @@
          (cond
            ((fx> cc c2) (make-numagg sum cnt mn mx nil vrem))
            ((fx< rr r1)
-            (scan-col-num ctx sidx ccells (t/xlsx-col-lower-bound ccells cc r1) n r1 r2 c2 sum cnt mn mx vrem))
+            (scan-col-num ctx sidx ccells (t/xlsx-col-lower-bound ccells cc r1) n r1 r2 c2 need-sum sum cnt mn mx vrem))
            ((fx> rr r2)
-            (scan-col-num ctx sidx ccells (t/xlsx-col-lower-bound ccells (fx+ cc 1) r1) n r1 r2 c2 sum cnt mn mx vrem))
+            (scan-col-num ctx sidx ccells (t/xlsx-col-lower-bound ccells (fx+ cc 1) r1) n r1 r2 c2 need-sum sum cnt mn mx vrem))
            (t
             (let ((v (lk/cell-live-val ctx sidx cell))
                   (nv (fx- vrem 1)))
@@ -72,31 +78,37 @@
                     ((not (t/xlsx-f64-finite? x))
                      (make-numagg 0.0 0 0.0 0.0 "#NUM!" nv))
                     ((fx= cnt 0)
-                     (scan-col-num ctx sidx ccells (fx+ i 1) n r1 r2 c2 x 1 x x nv))
-                    (t
+                     (scan-col-num ctx sidx ccells (fx+ i 1) n r1 r2 c2 need-sum (if need-sum x 0.0) 1 x x nv))
+                    (need-sum
                      (let ((ns (f64+ sum x)))
                        (if (not (t/xlsx-f64-finite? ns))
                          (make-numagg 0.0 0 0.0 0.0 "#NUM!" nv)
-                         (scan-col-num ctx sidx ccells (fx+ i 1) n r1 r2 c2 ns (fx+ cnt 1)
-                                       (if (f64< x mn) x mn) (if (f64> x mx) x mx) nv))))))
+                         (scan-col-num ctx sidx ccells (fx+ i 1) n r1 r2 c2 need-sum ns (fx+ cnt 1)
+                                       (if (f64< x mn) x mn) (if (f64> x mx) x mx) nv))))
+                    (t
+                     (scan-col-num ctx sidx ccells (fx+ i 1) n r1 r2 c2 need-sum 0.0 (fx+ cnt 1)
+                                   (if (f64< x mn) x mn) (if (f64> x mx) x mx) nv))))
                 ((t/XDate x)
                   (cond
                     ((not (t/xlsx-f64-finite? x))
                      (make-numagg 0.0 0 0.0 0.0 "#NUM!" nv))
                     ((fx= cnt 0)
-                     (scan-col-num ctx sidx ccells (fx+ i 1) n r1 r2 c2 x 1 x x nv))
-                    (t
+                     (scan-col-num ctx sidx ccells (fx+ i 1) n r1 r2 c2 need-sum (if need-sum x 0.0) 1 x x nv))
+                    (need-sum
                      (let ((ns (f64+ sum x)))
                        (if (not (t/xlsx-f64-finite? ns))
                          (make-numagg 0.0 0 0.0 0.0 "#NUM!" nv)
-                         (scan-col-num ctx sidx ccells (fx+ i 1) n r1 r2 c2 ns (fx+ cnt 1)
-                                       (if (f64< x mn) x mn) (if (f64> x mx) x mx) nv))))))
+                         (scan-col-num ctx sidx ccells (fx+ i 1) n r1 r2 c2 need-sum ns (fx+ cnt 1)
+                                       (if (f64< x mn) x mn) (if (f64> x mx) x mx) nv))))
+                    (t
+                     (scan-col-num ctx sidx ccells (fx+ i 1) n r1 r2 c2 need-sum 0.0 (fx+ cnt 1)
+                                   (if (f64< x mn) x mn) (if (f64> x mx) x mx) nv))))
                 ((t/XErr ec) (make-numagg 0.0 0 0.0 0.0 ec nv))
-                (_ (scan-col-num ctx sidx ccells (fx+ i 1) n r1 r2 c2 sum cnt mn mx nv))))))))))
+                (_ (scan-col-num ctx sidx ccells (fx+ i 1) n r1 r2 c2 need-sum sum cnt mn mx nv))))))))))
 
   ;; Zero-allocation sparse row-major range scan (used for wide horizontal ranges where width > height).
   (def- scan-row-num ((ctx lk/EvalCtx) (sidx i64) (sh t/XlsxSheet) (cells (vec t/XlsxCell)) (i i64) (n i64)
-                      (r2 i64) (c1 i64) (c2 i64) (sum f64) (cnt i64) (mn f64) (mx f64) (vrem i64)) -> NumAgg
+                      (r2 i64) (c1 i64) (c2 i64) (need-sum bool) (sum f64) (cnt i64) (mn f64) (mx f64) (vrem i64)) -> NumAgg
     (cond
       ((fx<= vrem 0) (make-numagg 0.0 0 0.0 0.0 "#NUM!" -1))
       ((fx>= i n) (make-numagg sum cnt mn mx nil vrem))
@@ -107,9 +119,9 @@
          (cond
            ((fx> rr r2) (make-numagg sum cnt mn mx nil vrem))
            ((fx< cc c1)
-            (scan-row-num ctx sidx sh cells (t/xlsx-sheet-lower-bound sh rr c1) n r2 c1 c2 sum cnt mn mx vrem))
+            (scan-row-num ctx sidx sh cells (t/xlsx-sheet-lower-bound sh rr c1) n r2 c1 c2 need-sum sum cnt mn mx vrem))
            ((fx> cc c2)
-            (scan-row-num ctx sidx sh cells (t/xlsx-sheet-lower-bound sh (fx+ rr 1) c1) n r2 c1 c2 sum cnt mn mx vrem))
+            (scan-row-num ctx sidx sh cells (t/xlsx-sheet-lower-bound sh (fx+ rr 1) c1) n r2 c1 c2 need-sum sum cnt mn mx vrem))
            (t
             (let ((v (lk/cell-live-val ctx sidx cell))
                   (nv (fx- vrem 1)))
@@ -119,27 +131,33 @@
                     ((not (t/xlsx-f64-finite? x))
                      (make-numagg 0.0 0 0.0 0.0 "#NUM!" nv))
                     ((fx= cnt 0)
-                     (scan-row-num ctx sidx sh cells (fx+ i 1) n r2 c1 c2 x 1 x x nv))
-                    (t
+                     (scan-row-num ctx sidx sh cells (fx+ i 1) n r2 c1 c2 need-sum (if need-sum x 0.0) 1 x x nv))
+                    (need-sum
                      (let ((ns (f64+ sum x)))
                        (if (not (t/xlsx-f64-finite? ns))
                          (make-numagg 0.0 0 0.0 0.0 "#NUM!" nv)
-                         (scan-row-num ctx sidx sh cells (fx+ i 1) n r2 c1 c2 ns (fx+ cnt 1)
-                                       (if (f64< x mn) x mn) (if (f64> x mx) x mx) nv))))))
+                         (scan-row-num ctx sidx sh cells (fx+ i 1) n r2 c1 c2 need-sum ns (fx+ cnt 1)
+                                       (if (f64< x mn) x mn) (if (f64> x mx) x mx) nv))))
+                    (t
+                     (scan-row-num ctx sidx sh cells (fx+ i 1) n r2 c1 c2 need-sum 0.0 (fx+ cnt 1)
+                                   (if (f64< x mn) x mn) (if (f64> x mx) x mx) nv))))
                 ((t/XDate x)
                   (cond
                     ((not (t/xlsx-f64-finite? x))
                      (make-numagg 0.0 0 0.0 0.0 "#NUM!" nv))
                     ((fx= cnt 0)
-                     (scan-row-num ctx sidx sh cells (fx+ i 1) n r2 c1 c2 x 1 x x nv))
-                    (t
+                     (scan-row-num ctx sidx sh cells (fx+ i 1) n r2 c1 c2 need-sum (if need-sum x 0.0) 1 x x nv))
+                    (need-sum
                      (let ((ns (f64+ sum x)))
                        (if (not (t/xlsx-f64-finite? ns))
                          (make-numagg 0.0 0 0.0 0.0 "#NUM!" nv)
-                         (scan-row-num ctx sidx sh cells (fx+ i 1) n r2 c1 c2 ns (fx+ cnt 1)
-                                       (if (f64< x mn) x mn) (if (f64> x mx) x mx) nv))))))
+                         (scan-row-num ctx sidx sh cells (fx+ i 1) n r2 c1 c2 need-sum ns (fx+ cnt 1)
+                                       (if (f64< x mn) x mn) (if (f64> x mx) x mx) nv))))
+                    (t
+                     (scan-row-num ctx sidx sh cells (fx+ i 1) n r2 c1 c2 need-sum 0.0 (fx+ cnt 1)
+                                   (if (f64< x mn) x mn) (if (f64> x mx) x mx) nv))))
                 ((t/XErr ec) (make-numagg 0.0 0 0.0 0.0 ec nv))
-                (_ (scan-row-num ctx sidx sh cells (fx+ i 1) n r2 c1 c2 sum cnt mn mx nv))))))))))
+                (_ (scan-row-num ctx sidx sh cells (fx+ i 1) n r2 c1 c2 need-sum sum cnt mn mx nv))))))))))
 
   ;; A single-cell reference as the 1x1 range Excel treats it as in SUM/AVERAGE/MIN/MAX/COUNT/COUNTA/AND/OR arguments:
   ;; like any reference, its text, logical and numeric-text values are skipped instead of coerced.
@@ -147,7 +165,7 @@
     (p/FRangeExpr (p/fref-sheet rf) (p/fref-row rf) (p/fref-col rf) (p/fref-row rf) (p/fref-col rf)))
 
   ;; Fold all arguments (scalars, references and ranges) into one NumAgg for SUM/AVERAGE/MIN/MAX.
-  (def- fold-num-args ((ctx lk/EvalCtx) (args (list p/FExpr)) (a NumAgg) (srem i64)) -> (pair NumAgg i64)
+  (def- fold-num-args ((ctx lk/EvalCtx) (args (list p/FExpr)) (need-sum bool) (a NumAgg) (srem i64)) -> (pair NumAgg i64)
     (cond
       ((or (not (null (numagg-err a))) (fx< srem 0) (fx< (numagg-vrem a) 0) (null args)) (cons a srem))
       (t (match (car args)
@@ -160,23 +178,23 @@
                 ((fx<= (fx- c2 c1) (fx- r2 r1))
                  (let* ((ccells (at (lk/evalctx-col-sheets ctx) sidx))
                         (st (t/xlsx-col-lower-bound ccells c1 r1)))
-                   (fold-num-args ctx (cdr args)
-                     (scan-col-num ctx sidx ccells st (len ccells) r1 r2 c2
+                   (fold-num-args ctx (cdr args) need-sum
+                     (scan-col-num ctx sidx ccells st (len ccells) r1 r2 c2 need-sum
                                    (numagg-sum a) (numagg-cnt a) (numagg-mn a) (numagg-mx a) (numagg-vrem a)) srem)))
                 (t (let* ((sheet (at (t/xlsxworkbook-sheets (lk/evalctx-wb ctx)) sidx))
                           (cells (t/xlsxsheet-cells sheet))
                           (st (t/xlsx-sheet-lower-bound sheet r1 c1)))
-                     (fold-num-args ctx (cdr args)
-                       (scan-row-num ctx sidx sheet cells st (len cells) r2 c1 c2
+                     (fold-num-args ctx (cdr args) need-sum
+                       (scan-row-num ctx sidx sheet cells st (len cells) r2 c1 c2 need-sum
                                      (numagg-sum a) (numagg-cnt a) (numagg-mn a) (numagg-mx a) (numagg-vrem a)) srem))))))
-           ((p/FRefExpr rf) (fold-num-args ctx (cons (ref-as-range rf) (cdr args)) a srem))
-           ((p/FEmptyArg) (fold-num-args ctx (cdr args) a srem))
+           ((p/FRefExpr rf) (fold-num-args ctx (cons (ref-as-range rf) (cdr args)) need-sum a srem))
+           ((p/FEmptyArg) (fold-num-args ctx (cdr args) need-sum a srem))
            (expr
             (bind (v sr1 vr1) (xlsx-eval-ast ctx expr srem (numagg-vrem a))
               (if (or (fx< sr1 0) (fx< vr1 0))
                 (cons (make-numagg 0.0 0 0.0 0.0 "#NUM!" vr1) sr1)
                 (let ((a1 (make-numagg (numagg-sum a) (numagg-cnt a) (numagg-mn a) (numagg-mx a) nil vr1)))
-                  (fold-num-args ctx (cdr args) (fold-scalar-num v a1) sr1)))))))))
+                  (fold-num-args ctx (cdr args) need-sum (fold-scalar-num v need-sum a1) sr1)))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Excel-accurate COUNT (skips text and errors) and COUNTA (sparse + budgeted)
@@ -710,7 +728,8 @@
   (def- eval-call ((ctx lk/EvalCtx) (name str) (args (list p/FExpr)) (srem i64) (vrem i64)) -> (values t/XlsxCellVal i64 i64)
     (cond
       ((or (equal name "SUM") (equal name "AVERAGE") (equal name "MIN") (equal name "MAX"))
-       (let* ((res (fold-num-args ctx args (make-numagg 0.0 0 0.0 0.0 nil vrem) srem))
+       (let* ((need-sum (or (equal name "SUM") (equal name "AVERAGE")))
+              (res (fold-num-args ctx args need-sum (make-numagg 0.0 0 0.0 0.0 nil vrem) srem))
               (a (car res)))
          (values (finish-num-agg name a) (cdr res) (numagg-vrem a))))
       ((equal name "COUNT") (eval-count-fn ctx args nil 0 srem vrem))
