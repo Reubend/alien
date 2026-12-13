@@ -631,7 +631,8 @@
             (t (copy-match-wrap rpos f1 k rlen ring)))))))
 
   ;; Loop-invariant context for dec-fast-std so the hot loop stays at 12 params without spilling outer metadata.
-  (struct FastCtx (seg Segment) (end i64) (end28 i64) (flim i64) (pcfg i64) (start-rpos i64) (olen0 i64) (rlen i64))
+  ;; Mutable burst start (start-rpos, olen0) live in unused scratch lanes v[12..13] so ring wraps stay self-tail-recursive.
+  (struct FastCtx (seg Segment) (end i64) (end28 i64) (flim i64) (pcfg i64) (rlen i64))
 
   ;; Fast-path unmatched literal tail (no end param, 100% nogc PTW).
   (def- lit-plain-bits-f ((s str) (p i64) (range i64) (code i64) (base i64) (q i64) (v !i32-vec)) -> !i32-vec
@@ -763,12 +764,12 @@
                     (dec-dist-f s p7 r7 c7 (fx+ 18 (fx- q8 256)) nst v7))))))
           (dec-rep-f s p0 r0 c0 st ps v0)))))
 
-  ;; Cold exit from dec-fast-std: flushes ring[start-rpos..rpos) to dst once per ~256 KiB and resumes dec-loop or errors.
+  ;; Cold exit from dec-fast-std: flushes ring[v[12]..rpos) to dst and resumes dec-loop or reports errors.
   (def- dec-fast-exit ((ctx FastCtx) (s str) (p i64) (range i64) (code i64) (dp i64) (rpos i64) (state i64)
                        (err i64) (v !i32-vec) (ring !u8-vec) (dst !strbuf)) -> out/Emit
-    (let* ((sr (fastctx-start-rpos ctx))
+    (let* ((sr (i32-vec-ref v 12))
            ((dst1 !strbuf) (if (fx> rpos sr) (flush-ring-u56 ring sr rpos dst) dst))
-           (olen1 (fx+ (fastctx-olen0 ctx) (fx- rpos sr)))
+           (olen1 (fx+ (i32-vec-ref v 13) (fx- rpos sr)))
            (seg (fastctx-seg ctx)) (end (fastctx-end ctx)) (pcfg (fastctx-pcfg ctx)))
       (cond
         ((fx= err 0)
@@ -782,11 +783,64 @@
         (t (out/Invalid "lzma: invalid or truncated range payload")))))
 
   ;; Fast-path inner LZMA loop for standard props (lc=3, lp=0, pb=2): writes directly into L2-hot ring with zero
-  ;; strbuf calls, zero per-bit end checks (p <= end - 28; max 26 B/sym proven), and 2-frame nogc PTW match/lit decoders.
+  ;; strbuf calls, handles full-window ring wraps self-tail-recursively (O(1) stack on Wasm32 --wasm-compact!), and
+  ;; skips per-bit end checks (p <= end - 28; max 26 B/sym proven).
   (def- dec-fast-std ((ctx FastCtx) (s str) (p i64) (range i64) (code i64) (dp i64) (rpos i64) (rlim i64)
                       (state i64) (v !i32-vec) (ring !u8-vec) (dst !strbuf)) -> out/Emit
-    (if (or (fx>= rpos rlim) (fx> p (fastctx-end28 ctx)))
-      (dec-fast-exit ctx s p range code dp rpos state 0 v ring dst)
+    (cond
+      ((fx> p (fastctx-end28 ctx))
+       (dec-fast-exit ctx s p range code dp rpos state 0 v ring dst))
+      ((fx>= rpos rlim)
+       (let* ((sr (i32-vec-ref v 12)) (rlen (fastctx-rlen ctx)) (flim (fastctx-flim ctx))
+              ((dst1 !strbuf) (if (fx> rpos sr) (flush-ring-u56 ring sr rpos dst) dst))
+              (olen1 (fx+ (i32-vec-ref v 13) (fx- rpos sr)))
+              ((v0 !i32-vec) (i32-vec-set (i32-vec-set v 12 rpos) 13 olen1)))
+         (if (or (fx< rlen (segment-window (fastctx-seg ctx))) (fx> (fx+ olen1 512) flim))
+           (dec-fast-exit ctx s p range code dp rpos state 0 v0 ring dst1)
+           (let* ((ps (fxand dp 3)) (sp (fx+ (fxshl state 4) ps)))
+             (dec-bit-if-f s p range code v0 (fx+ 16 sp) p1 r1 c1 v1
+               (let* ((prev (if (fx= dp 0) 0 (u8-vec-ref ring (if (fx= rpos 0) (fx- rlen 1) (fx- rpos 1)))))
+                      (lbase (fx+ 1862 (fx* 768 (fxshr prev 5)))) (nstate (lit-st state)))
+                 (if (fx< state 7)
+                   (let* (((v2 !i32-vec) (lit-plain-bits-f s p1 r1 c1 lbase 1 v1))
+                          (p2 (i32-vec-ref v2 0)) (r2 (as-u32 (i32-vec-ref v2 1)))
+                          (c2 (as-u32 (i32-vec-ref v2 2))) (val (i32-vec-ref v2 3))
+                          (rp1 (let ((x (fx+ rpos 1))) (if (fx= x rlen) 0 x)))
+                          (ol2 (fx+ olen1 1))
+                          (rl1 (let ((a (fx- rlen 273)) (b (fx+ rp1 (fx- (fx- flim ol2) 273)))) (if (fx< a b) a b))))
+                     (dec-fast-std ctx s p2 r2 c2 (fx+ dp 1) rp1 rl1 nstate
+                                   (i32-vec-set (i32-vec-set v2 12 rp1) 13 ol2)
+                                   (u8-vec-set ring rpos val) (strbuf-push-byte! dst1 val)))
+                   (let ((rep (fx+ 1 (as-u32 (i32-vec-ref v1 5)))) (span (if (fx< dp rlen) dp rlen)))
+                     (if (fx> rep span)
+                       (dec-fast-exit ctx s p1 r1 c1 dp rpos state 3 v1 ring dst1)
+                       (let* ((f0 (fx- rpos rep))
+                              ((v2 !i32-vec) (lit-match-bits-f s p1 r1 c1 lbase 1
+                                                               (u8-vec-ref ring (if (fx< f0 0) (fx+ f0 rlen) f0)) v1))
+                              (p2 (i32-vec-ref v2 0)) (r2 (as-u32 (i32-vec-ref v2 1)))
+                              (c2 (as-u32 (i32-vec-ref v2 2))) (val (i32-vec-ref v2 3))
+                              (rp1 (let ((x (fx+ rpos 1))) (if (fx= x rlen) 0 x)))
+                              (ol2 (fx+ olen1 1))
+                              (rl1 (let ((a (fx- rlen 273)) (b (fx+ rp1 (fx- (fx- flim ol2) 273)))) (if (fx< a b) a b))))
+                         (dec-fast-std ctx s p2 r2 c2 (fx+ dp 1) rp1 rl1 nstate
+                                       (i32-vec-set (i32-vec-set v2 12 rp1) 13 ol2)
+                                       (u8-vec-set ring rpos val) (strbuf-push-byte! dst1 val)))))))
+               (let* (((v2 !i32-vec) (dec-match-f s p1 r1 c1 state ps v1))
+                      (p2 (i32-vec-ref v2 0)) (r2 (as-u32 (i32-vec-ref v2 1)))
+                      (c2 (as-u32 (i32-vec-ref v2 2))) (k (i32-vec-ref v2 3))
+                      (nstate (i32-vec-ref v2 4)) (dist0 (as-u32 (i32-vec-ref v2 10))))
+                 (cond
+                   ((fx< p2 0) (dec-fast-exit ctx s p2 r2 c2 dp rpos state 3 v2 ring dst1))
+                   ((fx= dist0 4294967295) (dec-fast-exit ctx s p2 r2 c2 dp rpos state 1 v2 ring dst1))
+                   ((fx> (fx+ dist0 1) (if (fx< dp rlen) dp rlen))
+                    (dec-fast-exit ctx s p2 r2 c2 dp rpos state 2 v2 ring dst1))
+                   (t (let* ((d (fx+ dist0 1)) (x (fx+ rpos k)) (rp1 (if (fx>= x rlen) (fx- x rlen) x))
+                             (ol2 (fx+ olen1 k))
+                             (rl1 (let ((a (fx- rlen 273)) (b (fx+ rp1 (fx- (fx- flim ol2) 273)))) (if (fx< a b) a b))))
+                        (dec-fast-std ctx s p2 r2 c2 (fx+ dp k) rp1 rl1 nstate
+                                      (i32-vec-set (i32-vec-set v2 12 rp1) 13 ol2)
+                                      (copy-match-ring rpos k d rlen ring) (strbuf-push-backref! dst1 d k)))))))))))
+      (t
       (let* ((ps (fxand dp 3)) (sp (fx+ (fxshl state 4) ps)))
         (dec-bit-if-f s p range code v (fx+ 16 sp) p1 r1 c1 v1
           (let* ((rlen (fastctx-rlen ctx))
@@ -827,12 +881,12 @@
                            ((and (fx>= from 0) (fx= k 7) (fx>= d 7))
                             (u8-vec-set-u56 ring rpos (u8-vec-u56-at ring from)))
                            (t (copy-match-nowrap rpos k d rlen ring)))))
-                   (dec-fast-std ctx s p2 r2 c2 (fx+ dp k) (fx+ rpos k) rlim nstate v2 rg1 dst)))))))))
+                   (dec-fast-std ctx s p2 r2 c2 (fx+ dp k) (fx+ rpos k) rlim nstate v2 rg1 dst))))))))))
 
   ;; Main direct self-tail-recursive LZMA1/LZMA2 decoder with L2-resident ring and zero-copy pre-sized !strbuf.
   ;; Invariant: flim = 0 whenever range = 0, so a single (fx< olen flim) fast check gates the entire hot symbol path.
-  ;; pcfg bits 12+ count fast-path re-entries: dec-loop -> dec-fast-std -> dec-fast-exit -> dec-loop is a cross-function
-  ;; tail cycle, so a 16-entry budget bounds host stack growth under --wasm-no-tail-call (the slow path finishes the rest).
+  ;; pcfg bits 12+ count fast-path re-entries across chunks/resizes (full-window wraps stay self-tail-recursive inside
+  ;; dec-fast-std): a 3-entry budget bounds cross-function stack growth under --wasm-no-tail-call --wasm-compact.
   (def- dec-loop ((seg Segment) (s str) (end i64) (flim i64) (pcfg i64)
                   (p i64) (range i64) (code i64) (dp i64) (rpos i64) (rlen i64) (olen i64) (state i64)
                   (v !i32-vec) (ring !u8-vec) (dst !strbuf)) -> out/Emit
@@ -888,12 +942,12 @@
                       (if (and (fx>= p2 0) (fx= dist0 4294967295) (fx= p2 end) (fx= c2 0))
                         (finish-decoded dst end)
                         (out/Invalid "lzma: invalid end marker")))))))))))
-      ((and (fx= (fxand pcfg 2047) 387) (fx< (fxshr pcfg 12) 16) (fx>= p 0) (fx<= (fx+ p 28) end)
+      ((and (fx= (fxand pcfg 2047) 387) (fx< (fxshr pcfg 12) 3) (fx>= p 0) (fx<= (fx+ p 28) end)
             (fx>= (i32-vec-len v) 8006) (fx<= (fx+ rpos 512) rlen) (fx<= (fx+ olen 512) flim))
        (let* ((a (fx- rlen 273)) (b (fx+ rpos (fx- (fx- flim olen) 273)))
               (rlim (if (fx< a b) a b)))
-         (dec-fast-std (make-fastctx seg end (fx- end 28) flim pcfg rpos olen rlen)
-                       s p range code dp rpos rlim state v ring dst)))
+         (dec-fast-std (make-fastctx seg end (fx- end 28) flim pcfg rlen)
+                       s p range code dp rpos rlim state (i32-vec-set (i32-vec-set v 12 rpos) 13 olen) ring dst)))
       (t
        (let* ((ps (fxand dp (fxand (fxshr pcfg 7) 15))) (sp (fx+ (fxshl state 4) ps)))
        (dec-bit-if s end p range code v (fx+ 16 sp) p1 r1 c1 v1
