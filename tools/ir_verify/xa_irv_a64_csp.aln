@@ -950,8 +950,19 @@
     ((equal a b) a)
     ((and (pairp (xav-a64-csp-tnames a)) (pairp (xav-a64-csp-tnames b))
           (pairp (xav-a64-csp-tinter (xav-a64-csp-tnames a) (xav-a64-csp-tnames b))))
-     (xav-a64-csp-tmk (cond ((and (eq (car a) 'f0) (eq (car b) 'f0)) 'f0) ((and (eq (car a) 'v) (eq (car b) 'v)) 'v) (t 'w))
-       (xav-a64-csp-tinter (xav-a64-csp-tnames a) (xav-a64-csp-tnames b))))
+     (let* ((inter (xav-a64-csp-tinter (xav-a64-csp-tnames a) (xav-a64-csp-tnames b)))
+            (res (xav-a64-csp-tmk
+                   (cond
+                     ((and (xav-a64-csp-tag0-p a gcs) (xav-a64-csp-tag0-p b gcs)
+                           (or (eq (car a) 'f0) (eq (car b) 'f0) (not (xav-a64-csp-tag0-p (xav-a64-csp-tmk 'w inter) gcs))))
+                      'f0)
+                     ((and (eq (car a) 'v) (eq (car b) 'v)) 'v)
+                     (t 'w))
+                   inter)))
+       (if (and (or (xav-a64-csp-dp-join-p a gcs) (xav-a64-csp-dp-join-p b gcs))
+                (not (xav-a64-csp-dp-join-p res gcs)))
+         (if (and (xav-a64-csp-gc-safe-p a gcs) (xav-a64-csp-gc-safe-p b gcs)) 'gcok 'dp)
+         res)))
     ((or (eq a 'clob) (eq b 'clob)) 'clob)
     ((or (eq a 'stale) (eq b 'stale)) 'stale)
     ((or (eq a 'undef) (eq b 'undef)) 'undef)
@@ -975,9 +986,10 @@
     ((eq (car x) 'csel) (and (xav-a64-csp-fxk-p (nth 1 x) gcs) (xav-a64-csp-fxk-p (nth 2 x) gcs)))
     ((eq (car x) 'k) (or (fx= (cdr x) 7) (fx= (cdr x) 15) (fx= (fxand (cdr x) 7) 0)))
     ((member (car x) '(v w))
-     (and (pairp (xav-a64-csp-tnames x))
-          (xav-list-fold (lambda ((acc bool) nm) -> bool (and acc (not (null (member (get-or gcs nm nil) '(b1 tag0)))))) t
-            (xav-a64-csp-tnames x))))
+     (let ((ns (xav-a64-csp-tnames x)))
+       (and (pairp ns)
+            (xav-list-fold (lambda ((acc bool) nm) -> bool (or acc (not (null (member (get-or gcs nm nil) '(b1 tag0)))))) nil ns)
+            (xav-list-fold (lambda ((acc bool) nm) -> bool (and acc (not (eq (get-or gcs nm nil) t)))) t ns))))
     (t nil)))
 
 ;; True for a token a GC slot may hold: nil or a fixnum constant, `gcok`, `fxk`, `tag0`, or a value whose name is in `gcs`
@@ -1119,6 +1131,8 @@
                                        (put m (car pr) (funcall tn pr)))
                                       ((and (pairp fr) (eq (car fr) 'k) (equal x fr)) (put m (car pr) (funcall tn pr)))
                                       ((and (pairp fr) (eq (car fr) 'c) (xav-a64-csp-gc-safe-p x (cdr fr))) (put m (car pr) (funcall tn pr)))
+                                      ((and (pairp fr) (eq (car fr) 'c0) (xav-a64-csp-tag0-p x (cdr fr))) (put m (car pr) (funcall tn pr)))
+                                      ((and (pairp fr) (eq (car fr) 'cf) (xav-a64-csp-fxk-p x (cdr fr))) (put m (car pr) (funcall tn pr)))
                                       ((and (pairp fr) (eq (car fr) 'sel) (xav-a64-csp-sel-match-p x (cdr fr) gcs))
                                        (put m (car pr) (funcall tn pr)))
                                       (t m))))
@@ -1158,7 +1172,11 @@
       ((null ns) x)
       (t (let ((r (xav-a64-csp-tmk (car x)
                     (xav-list-fold (lambda ((acc list) nm) -> list (append (get-or gm nm nil) (if (has tos nm) acc (cons nm acc)))) nil ns))))
-           (cond ((not (eq r 'unk)) r) ((xav-a64-csp-gc-safe-p x gcs) 'gcok) (t 'unk)))))))
+           (cond ((and (not (eq r 'unk)) (or (not (xav-a64-csp-dp-join-p x gcs)) (xav-a64-csp-dp-join-p r gcs))) r)
+                 ((xav-a64-csp-tag0-p x gcs) 'tag0)
+                 ((xav-a64-csp-fxk-p x gcs) 'fxk)
+                 ((xav-a64-csp-gc-safe-p x gcs) 'gcok)
+                 (t 'unk)))))))
 
 ;; Token `x` with the name `nm` added (a weak token of `nm` when `x` names no value).
 (def- xav-a64-csp-tok-add (x nm) -> any
@@ -1290,8 +1308,9 @@
 ;; which all its names share, stay a raw word).
 (def- xav-a64-csp-val-tok-p (x (vt map) (raw map)) -> bool
   (and (not (and (pairp x) (eq (car x) 'f0)))
-       (xav-list-fold (lambda ((acc bool) nm) -> bool (or acc (equal (get-or vt nm "val") "val"))) nil (xav-a64-csp-tnames x))
-       (not (xav-list-fold (lambda ((acc bool) nm) -> bool (or acc (has raw nm))) nil (xav-a64-csp-tnames x)))))
+       (xav-list-fold
+         (lambda ((acc bool) nm) -> bool (or acc (and (equal (get-or vt nm "val") "val") (not (has raw nm)))))
+         nil (xav-a64-csp-tnames x))))
 
 ;; Safepoint invalidation: `val` tokens and GC-safe words of unknown value (`gcok`, a `val` a join lost the name of) in
 ;; `x23..x25`, FP registers and frame words outside the GC footprint become `stale` (the collector moves the object and
@@ -1552,7 +1571,11 @@
   (let* ((rn (lambda (x) -> any
                (if (xav-a64-csp-tok-has-p x nm)
                  (let ((r (xav-a64-csp-tmk (car x) (xav-list-fold (lambda ((a list) n) -> list (if (equal n nm) a (cons n a))) nil (xav-a64-csp-tnames x)))))
-                   (cond ((not (eq r 'unk)) r) ((xav-a64-csp-gc-safe-p x gcs) 'gcok) (t 'unk)))
+                   (cond ((and (not (eq r 'unk)) (or (not (xav-a64-csp-dp-join-p x gcs)) (xav-a64-csp-dp-join-p r gcs))) r)
+                         ((xav-a64-csp-tag0-p x gcs) 'tag0)
+                         ((xav-a64-csp-fxk-p x gcs) 'fxk)
+                         ((xav-a64-csp-gc-safe-p x gcs) 'gcok)
+                         (t 'unk)))
                  x)))
          (s1 (xav-a64-csp-st-map-regs st 0 rn))
          (m0 (at s1 64))

@@ -293,7 +293,100 @@
       (xav-a64-r703-fxv-dump "xfn_r703p6"
         '((ldur-x 2 0 3) (movz 16 0 0) (cmp-r-lsl 16 2 3) (bcond "cs" ".Lskip")
           (add-r 16 0 16) (ldur-x 0 16 11) (add-i 19 0 8) (bl "rt_b_cons"))))
-    (list "a64-r703-pos-rawmv-gfp-x23" nil (xav-a64-r703-rawmv-dump "xfn_r703p7" nil))))
+    (list "a64-r703-pos-rawmv-gfp-x23" nil (xav-a64-r703-rawmv-dump "xfn_r703p7" nil))
+    (list "a64-csp-pos-r5ub-fix-step8" nil (xav-a64-csp-r5ub-dump "xfn_r5ub_p1" t 8 nil))
+    (list "a64-csp-pos-r5ub-fix-step1" nil (xav-a64-csp-r5ub-dump "xfn_r5ub_p2" t 1 nil))))
+
+;; Build an AIR-bound `-v2` bottom-test loop dump exercising an R5-unboxed `l.val.bits` param (`fix-p`) carried in `x24`
+;; across a safepoint call with step `step` and optional GC-slot store (`spill-gc-p`).
+(def- xav-a64-csp-r5ub-dump ((fname str) (fix-p bool) (step i64) (spill-gc-p bool)) -> list
+  (let* ((pp (if fix-p '(p val ((range 0 1000) fix)) '(p val)))
+         (sp-ins (if spill-gc-p '((stur-x 24 29 -24)) nil))
+         (ci (if spill-gc-p 16 15))
+         (sub-i (fx+ ci 2))
+         (hdr-i (fx+ sub-i 1))
+         (done-i (fx+ hdr-i 2))
+         (end-i (fx+ done-i 7))
+         (insts
+           (append
+             (list (list 'lbl fname) '(stp-pre 29 30 31 -2) '(mov-rr 29 31) '(sub-i 31 31 48)
+               '(movz 16 2 0) '(stp-off 19 16 29 -2) '(movz 16 7 0) '(stur-x 16 29 -24)
+               '(stur-x 24 29 -40) '(mov-rr 19 0) '(mov-rr 24 1) '(b ".Lhdr")
+               '(lbl ".Lbody") '(mov-rr 0 19) '(mov-rr 1 19))
+             sp-ins
+             (list '(bl "rt_b_cons") '(mov-rr 19 0) (list 'sub-i 24 24 step)
+               '(lbl ".Lhdr") '(tbz 24 63 ".Lbody")
+               '(lbl ".Ldone") '(mov-rr 0 19) '(ldur-x 19 29 -16) '(ldur-x 24 29 -40)
+               '(mov-rr 31 29) '(ldp-post 29 30 31 2) '(ret)))))
+    (list 'xa-air-a64-mir-dump-v2 "a64-r5ub" nil
+      (list 'air-module 'm
+        (list 'func (string-to-symbol fname) (list '(a val) pp) '-> '(val) '(attrs)
+          (list 'block 'pre (list '(a val) pp)
+            '(= (_r5ub_0 i64) (l.val.bits p))
+            '(jump entry a _r5ub_0))
+          '(block entry ((a1 val) (l_0 i64))
+            (= (c b1) (l.ge l_0 (i 0)))
+            (br c body done))
+          (list 'block 'body '()
+            '(= (r val) (call.rt (sym rt_b_cons) a1 a1))
+            (list '= '(l_next i64) (list 'l.sub 'l_0 (list 'i step)))
+            '(jump entry r l_next))
+          '(block done () (ret a1))))
+      (list (list fname 2 64 t insts nil
+              (list 'ev 1
+                (list 'csp-v1 2 7
+                  (list 'imap (list 'fn fname)
+                    '(0 0 main 10 11) '(0 1 main 11 11)
+                    '(1 0 main 11 11) '(1 1 main 11 12)
+                    (list 2 0 'main 12 (fx+ ci 2)) (list 2 1 'main (fx+ ci 2) done-i) (list 2 2 'main done-i done-i)
+                    (list 3 0 'main done-i end-i))
+                  (list 'def '("a" ((main -2 0)) "x19") '("p" ((main -2 0)) "x1")
+                    '("a1" ((main -2 0)) "x19") '("l_0" ((main -2 0)) "x24")
+                    '("_r5ub_0" ((main 10 0)) "x24")
+                    (list "r" (list (list 'main ci 0)) "x0")
+                    (list "l_next" (list (list 'main sub-i 0)) "x24"))
+                  '(use)
+                  (list 'calls (list ci '(air 2 0 main) 1)))
+                (list 'air-fn fname)
+                '(tier2-v1 (sig (params val val) (rets val) legacy)
+                  (layout (0 val gpr 0) (1 val gpr 1)) 0 0 (entry-copy 0 0) (calls))))))))
+
+;; Build an AIR-bound `-v2` dump passing a `gcok`-joined heap pointer in `x24` into a `(fix)` block parameter `tp` across
+;; a safepoint call, verifying `c0` never upgrades `gcok` to `tag0`.
+(def- xav-a64-csp-c0-gcok-dump ((fname str)) -> list
+  (let ((insts
+          (list (list 'lbl fname) '(stp-pre 29 30 31 -2) '(mov-rr 29 31) '(sub-i 31 31 48)
+            '(movz 16 2 0) '(stp-off 19 16 29 -2) '(movz 16 7 0) '(stur-x 16 29 -24)
+            '(stur-x 24 29 -40) '(mov-rr 19 0)
+            '(cbnz 2 ".Lb1") '(mov-rr 24 1) '(b ".Lj1")
+            '(lbl ".Lb1") '(mov-rr 24 0)
+            '(lbl ".Lj1") '(b ".Lj2")
+            '(lbl ".Lj2") '(mov-rr 0 19) '(mov-rr 1 19) '(bl "rt_b_cons")
+            '(mov-rr 0 24) '(ldur-x 19 29 -16) '(ldur-x 24 29 -40)
+            '(mov-rr 31 29) '(ldp-post 29 30 31 2) '(ret))))
+    (list 'xa-air-a64-mir-dump-v2 "a64-c0neg" nil
+      (list 'air-module 'm
+        (list 'func (string-to-symbol fname) '((a val) (b val) (c b1)) '-> '(val) '(attrs)
+          '(block entry ((a val) (b val) (c b1)) (br c b1 b2))
+          '(block b1 () (jump j1 a))
+          '(block b2 () (jump j1 b))
+          '(block j1 ((m val)) (jump j2 m))
+          '(block j2 ((tp val (fix)))
+            (= (r val) (call.rt (sym rt_b_cons) a a))
+            (ret tp))))
+      (list (list fname 2 64 t insts nil
+              (list 'ev 1
+                (list 'csp-v1 2 7
+                  (list 'imap (list 'fn fname)
+                    '(0 0 main 10 11) '(2 0 main 11 13) '(1 0 main 13 15)
+                    '(3 0 main 15 17) '(4 0 main 17 21) '(4 1 main 21 27))
+                  '(def ("a" ((main -2 0)) "x19") ("b" ((main -2 0)) "x1") ("c" ((main -2 0)) "x2")
+                        ("m" ((main -2 0)) "x24") ("tp" ((main -2 0)) "x24") ("r" ((main 20 0)) "x0"))
+                  '(use)
+                  '(calls (20 (air 4 0 main) 1)))
+                (list 'air-fn fname)
+                '(tier2-v1 (sig (params val val b1) (rets val) legacy)
+                  (layout (0 val gpr 0) (1 val gpr 1) (2 b1 gpr 2)) 0 0 (entry-copy 0 0) (calls))))))))
 
 ;; Build an AIR-bound AArch64 MIR dump testing two-predecessor `(jump join b)` vs `(jump join (i 40))` with optional reload.
 (def- xav-a64-csp-lit-i64-dump ((fname str) (w i64) (reload-p bool)) -> list
@@ -1132,7 +1225,16 @@
       "R1 violation: raw unboxed value in callee-saved GC root reg x19")
     (list "a64-r703-neg-rawmv-nonfix-x23" nil
       (xav-a64-r703-rawmv-dump "xfn_r703n11" t)
-      "x23 read after a safepoint left it stale")))
+      "x23 read after a safepoint left it stale")
+    (list "a64-csp-neg-r5ub-nonfix-stale" nil
+      (xav-a64-csp-r5ub-dump "xfn_r5ub_n1" nil 8 nil)
+      "x24 read after a safepoint left it stale")
+    (list "a64-csp-neg-r5ub-step1-gcslot" nil
+      (xav-a64-csp-r5ub-dump "xfn_r5ub_n2" t 1 t)
+      "stores a word of unproven type")
+    (list "a64-csp-neg-c0-gcok-tag0-param" nil
+      (xav-a64-csp-c0-gcok-dump "xfn_r5ub_n3")
+      "x24 read after a safepoint left it stale")))
 
 ;; All machine-only csp-v1, P9-2 R1-R4 GC-root, and L2-Opus AIR-bound negative fixtures.
 (def- xav-a64-neg-csp-cases () -> list
@@ -1402,15 +1504,30 @@
        "    (fx+ (i32-vec-ref a 0) (u8-vec-u16-at u 0))))\n"
        "(main)\n"))
 
+;; Kernel exercising -O2 R5-unboxed `(fix)` loop IV (`_r5ub_0` in `x24`) across a cold `rt_fbip_i32_vec_set` safepoint.
+(def- xav-a64-csp-r5ub-shift-src () -> str
+  (cat "(def- shift-loop ((a !i32-vec) (ub i64) (j i64) (key i64) (ks i64)) -> !i32-vec\n"
+       "  (if (and (fx>= j 0) (fx> (i32-vec-ref a (fx+ ub j)) ks))\n"
+       "    (let ((uj (i32-vec-ref a (fx+ ub j))))\n"
+       "      (shift-loop (i32-vec-set a (fx+ ub (fx+ j 1)) uj) ub (fx- j 1) key ks))\n"
+       "    (i32-vec-set a (fx+ ub (fx+ j 1)) key)))\n"
+       "(def main () -> i64\n"
+       "  (let* (((a !i32-vec) (i32-vec-make 16 5))\n"
+       "         ((b !i32-vec) (shift-loop a 0 10 1 2)))\n"
+       "    (i32-vec-ref b 0)))\n"
+       "(main)\n"))
+
 ;; Real-dump csp fixtures: `(pos negs strict-negs)` built from compiled `-v2` dumps, or a diagnostic string.
 (def xav-a64-csp-real-cases ((comp str) (td str)) -> any (!fs !exec !try)
   (let ((fa (xav-a64-csp-real-dump comp td "a64_csp_real" (xav-a64-csp-real-src) nil))
         (fb (xav-a64-csp-real-dump comp td "a64_csp_far" (xav-a64-csp-far-src) nil))
-        (fc (xav-a64-csp-real-dump comp td "a64_csp_ptw_rng" (xav-a64-csp-ptw-rng-src) t)))
+        (fc (xav-a64-csp-real-dump comp td "a64_csp_ptw_rng" (xav-a64-csp-ptw-rng-src) t))
+        (fd (xav-a64-csp-real-dump comp td "a64_csp_r5ub_shift" (xav-a64-csp-r5ub-shift-src) t)))
     (cond
       ((stringp fa) fa)
       ((stringp fb) fb)
       ((stringp fc) fc)
+      ((stringp fd) fd)
       (t
        (let ((pick (xav-a64-csp-pick-site (nth 4 fa) 0))
              (pfar (xav-a64-csp-pick-far (nth 4 fb) 0)))
@@ -1420,7 +1537,9 @@
            (t
             (let ((far (xav-a64-csp-far-muts fb pfar)))
               (list
-                (cons (list "a64-csp-real-pos" nil fa) (cons (list "a64-csp-real-ptw-rng-o2" nil fc) (nth 0 far)))
+                (cons (list "a64-csp-real-pos" nil fa)
+                  (cons (list "a64-csp-real-ptw-rng-o2" nil fc)
+                    (cons (list "a64-csp-real-r5ub-shift-o2" nil fd) (nth 0 far))))
                 (append (xav-a64-csp-site-muts fa pick)
                   (append (xav-a64-csp-capture-mut fa pick) (append (xav-a64-csp-bind-muts fa (nth 0 pick)) (nth 1 far))))
                 (list (list "a64-csp-real-neg-v1-root"
