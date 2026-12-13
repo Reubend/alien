@@ -3557,6 +3557,8 @@ func xaBeX64PeepArm1(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any, c
 		(alHead(alHead(r1)) == 2) &&
 		(alHead(alTail(alHead(r1))) == 11) &&
 		(nth(2, alHead(r1)) == 5) &&
+		numberp(nth(3, alHead(r1))) &&
+		(nth(3, alHead(r1)) < 0) &&
 		pairp(alTail(r1)) &&
 		alTruthy(func() any {
 			i2 := alHead(alTail(r1))
@@ -4494,6 +4496,7 @@ func xaBeX64PpTryR2Ex(ins any, r1 any, ltM any, refM any, noMvRetP any) any {
 		return alCons([]any{[]any{90, nth(1, ins), nth(2, ins)}}, alTail(r1))
 	} else if (((op == 97) || (op == 95)) &&
 		(!(nth(1, ins) == 15)) &&
+		(!((nth(2, ins) == 5) && numberp(nth(3, ins)) && (nth(3, ins) >= 16))) &&
 		pairp(r1) &&
 		(alHead(alHead(r1)) == 152) &&
 		(nth(1, alHead(r1)) == 15) &&
@@ -4582,6 +4585,7 @@ func xaBeX64PpTryR2Ex(ins any, r1 any, ltM any, refM any, noMvRetP any) any {
 			}
 		}
 	} else if ((op == 135) &&
+		(!((nth(2, ins) == 5) && (nth(3, ins) >= 16))) &&
 		pairp(r1) &&
 		alEqual(alHead(r1), []any{145, 32, nth(1, ins), nth(1, ins)}) &&
 		pairp(alTail(r1))) {

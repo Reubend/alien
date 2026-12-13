@@ -1733,9 +1733,9 @@ func xaBeX64LeafPureDefP(ins any, r any) any {
 		return nil
 	} else if alTruthy(xaBeX64LeafInP(op, []any{4, 16, 80})) {
 		return true
-	} else if alTruthy(xaBeX64LeafInP(op, []any{1, 14, 56, 77})) {
+	} else if alTruthy(xaBeX64LeafInP(op, []any{1, 2, 14, 38, 56, 77, 135, 143, 245})) {
 		return (!(alEqual(nth(2, ins), r)))
-	} else if alEqual(op, 148) {
+	} else if alTruthy(xaBeX64LeafInP(op, []any{40, 42, 44, 120, 148, 187, 246, 247})) {
 		return ((!(alEqual(nth(2, ins), r))) && (!(alEqual(nth(3, ins), r))))
 	} else if alTruthy(xaBeX64LeafInP(op, []any{27, 163})) {
 		return alEqual(nth(2, ins), r)
@@ -1756,7 +1756,11 @@ func xaBeX64LeafR11DeadWl(wl any, r any, tails any, seen any) any {
 		} else if (!pairp(alHead(xs))) {
 			return nil
 		} else if alEqual(alHead(alHead(xs)), 21) {
-			return xaBeX64LeafR11DeadWl(rest, r, tails, seen)
+			if alTruthy(xaBeX64LeafInP(r, []any{0, 1, 2, 8})) {
+				return nil
+			} else {
+				return xaBeX64LeafR11DeadWl(rest, r, tails, seen)
+			}
 		} else if alEqual(alHead(alHead(xs)), 0) {
 			l := nth(1, alHead(xs))
 			if alHas(seen, l) {
@@ -1764,7 +1768,7 @@ func xaBeX64LeafR11DeadWl(wl any, r any, tails any, seen any) any {
 			} else {
 				return xaBeX64LeafR11DeadWl(alCons(alTail(xs), rest), r, tails, alPut(seen, l, true))
 			}
-		} else if alEqual(alHead(alHead(xs)), 7) {
+		} else if alTruthy(xaBeX64LeafInP(alHead(alHead(xs)), []any{7, 8})) {
 			tgt := nth(1, alHead(xs))
 			if alHas(seen, tgt) {
 				return xaBeX64LeafR11DeadWl(rest, r, tails, seen)
@@ -1773,7 +1777,7 @@ func xaBeX64LeafR11DeadWl(wl any, r any, tails any, seen any) any {
 			} else {
 				return nil
 			}
-		} else if alEqual(alHead(alHead(xs)), 5) {
+		} else if alTruthy(xaBeX64LeafInP(alHead(alHead(xs)), []any{5, 6})) {
 			tgt := nth(2, alHead(xs))
 			if alHas(seen, tgt) {
 				return xaBeX64LeafR11DeadWl(alCons(alTail(xs), rest), r, tails, seen)

@@ -307,42 +307,99 @@
           (if (nth 1 c) (null (nth 2 c)) (stringp (nth 2 c))))
         (p7-extent-neg-loop (cdr cs)))))
 
+;; Format byte offset as 2-digit uppercase hex (for llvm-readobj unwind code offsets like `0x08`).
+(def- p7-hex2 ((n i64)) -> str
+  (let ((ds "0123456789ABCDEF"))
+    (cat "0x" (sub ds (fxand (fxshr n 4) 15) (fx+ (fxand (fxshr n 4) 15) 1))
+         (sub ds (fxand n 15) (fx+ (fxand n 15) 1)))))
+
+;; Wave 4A-3 Win64 framed-leaf audit for `leaf_f64_sum8` (Section 3.8, Test #15a): verifies metadata extents, exact
+;; tiling, fill-only gaps, `push %rbp; mov %rsp, %rbp; sub $N, %rsp` / `add $N, %rsp; pop %rbp; ret` (`N > 0, N % 16 == 0`),
+;; exact four caller-stack loads `[rbp+48/+56/+64/+72]`, private `[-N, -8]` slots only, zero `xmm6..xmm15`, and returns
+;; `(list N sub-end)` for the Win64 SEH check.
+(def- p7-audit-win64-sum8 ((od str) (obj str) (recs any)) -> (list i64) (!io !fs-ro !exec)
+  (let* ((sym "leaf_f64_sum8")
+         (r (if (stringp recs) nil (px/p7x-rec recs sym)))
+         (_m (p7-check "Win64 coff framed leaf leaf_f64_sum8: one metadata record, tier 1, c_off at export symbol"
+               (and (not (null r)) (fx= (nth 1 r) 1) (fx= (nth 2 r) (p7-nm-addr od obj sym)))))
+         (_n (p7-check "Win64 coff framed leaf leaf_f64_sum8: fast_off / slow_off at xa_lf_fast_ / xa_lf_slow_"
+               (and (fx= (nth 4 r) (p7-nm-addr od obj (cat "xa_lf_fast_" sym)))
+                    (fx= (nth 6 r) (p7-nm-addr od obj (cat "xa_lf_slow_" sym))))))
+         (g (px/p7x-range od obj (nth 2 r) (fx+ (nth 2 r) (nth 3 r))))
+         (f (px/p7x-range od obj (nth 4 r) (fx+ (nth 4 r) (nth 5 r))))
+         (_t (p7-check "Win64 coff framed leaf leaf_f64_sum8: G and F tile exactly" (and (pairp g) (pairp f))))
+         (_g (p7-check "Win64 coff framed leaf leaf_f64_sum8: gaps to fast_off and slow_off are alignment fill"
+               (and (px/p7x-gap-fill-p od obj (fx+ (nth 2 r) (nth 3 r)) (nth 4 r))
+                    (px/p7x-gap-fill-p od obj (fx+ (nth 4 r) (nth 5 r)) (nth 6 r)))))
+         (res (px/p7x-audit-w64-sum8 g f)))
+    (p7-check (cat "Win64 coff framed leaf leaf_f64_sum8: N>0 frame, 4 exact [rbp+48/+56/+64/+72] loads, private [-N,-8] only, zero xmm6..15"
+                   (if (stringp res) (cat " (" res ")") (cat " (N=" (str (nth 1 res)) ", prolog=" (str (nth 2 res)) ")")))
+      (pairp res))
+    (if (pairp res) (list (nth 1 res) (nth 2 res)) (list 0 0))))
+
+;; Verify Win64 SEH for framed Tier-1 `leaf_f64_sum8`: no `RUNTIME_FUNCTION` on `leaf_f64_sum8`, exact `PUSH_NONVOL RBP`
+;; + `ALLOC N` (`FrameRegister: -`, zero `SET_FPREG` / `SAVE_XMM128`) on `xa_lf_fast_leaf_f64_sum8`, and full prolog on
+;; `xa_lf_slow_leaf_f64_sum8`.
+(def- p7-audit-win64-seh-sum8 ((rfm (map str str)) (n i64) (pro i64)) -> bool !io
+  (let* ((no-g (not (has rfm "leaf_f64_sum8")))
+         (fblk (if (has rfm "xa_lf_fast_leaf_f64_sum8") (get rfm "xa_lf_fast_leaf_f64_sum8") ""))
+         (sblk (if (has rfm "xa_lf_slow_leaf_f64_sum8") (get rfm "xa_lf_slow_leaf_f64_sum8") ""))
+         (alloc-tok (cat (p7-hex2 pro) ": " (if (fx<= n 128) "ALLOC_SMALL" "ALLOC_LARGE") " size=" (str n)))
+         (cnt-tok (cat "UnwindCodeCount: " (if (fx<= n 128) "2" "3")))
+         (fast-ok (and (fx> n 0) (fx> pro 0)
+                       (s/contains fblk (cat "PrologSize: " (str pro)))
+                       (s/contains fblk "FrameRegister: -")
+                       (s/contains fblk "FrameOffset: -")
+                       (s/contains fblk cnt-tok)
+                       (s/contains fblk "0x01: PUSH_NONVOL reg=RBP")
+                       (s/contains fblk alloc-tok)
+                       (not (s/contains fblk "SET_FPREG"))
+                       (not (s/contains fblk "SAVE_XMM128"))))
+         (slow-ok (p7-win64-rf-full-p sblk)))
+    (p7-check (cat "Win64 SEH framed leaf_f64_sum8: no G entry, xa_lf_fast_ PUSH_NONVOL RBP + ALLOC " (str n)
+                   " (FrameRegister 0, no SET_FPREG/SAVE_XMM128), xa_lf_slow_ full prolog")
+      (and no-g fast-ok slow-ok))))
+
 ;; Audit Linux x86-64, Android x86-64, and Win64 COFF objects, returning `(lin-obj and-obj win-obj)`.
 (def- p7-audit-x64-targets ((alien str) (od (? str)) (ro (? str)) (dir str) (src str)) -> (list str) (!io !exec !fs-ro)
   (let ((lin (cat dir "/x86-64-linux.o"))
         (and-o (cat dir "/x86-64-linux-android.o"))
-        (win (cat dir "/x86-64-pc-windows-msvc.obj")))
+        (win (cat dir "/x86-64-pc-windows-msvc.obj"))
+        (sum8-meta (list 0 0)))
     (p7-run (list alien "-O2" "--target" "x86-64-linux" "--lib" "--out-obj" lin "--file" src))
     (p7-run (list alien "-O2" "--target" "x86-64-linux-android" "--lib" "--out-obj" and-o "--file" src))
     (p7-run (list alien "-O2" "--target" "x86-64-pc-windows-msvc" "--lib" "--out-obj" win "--file" src))
-    (if (null od)
-      (print "[SKIP] x86-64 disassembly audits: llvm-objdump not found")
-      (let ((lrows (s/split-lines (p7-run (list od "-d" "--no-show-raw-insn" lin))))
-            (arows (s/split-lines (p7-run (list od "-d" "--no-show-raw-insn" and-o))))
-            (wrows (s/split-lines (p7-run (list od "-d" "--no-show-raw-insn" win)))))
-        (print "=== x86-64-linux --lib ===")
-        (p7-audit-extents od lin "elf" "x86-64" (cons "leaf_f64_sum8" (p7-common-leaves)) nil (px/p7x-records od lin "elf"))
-        (p7-audit-x64-syms (p7-common-slows) lrows nil nil)
-        (print "=== x86-64-linux-android --lib ===")
-        (p7-check "Android x64 whole object has zero %gs:" (not (p7-any-token-p arows '("%gs:"))))
-        (p7-audit-extents od and-o "elf" "x86-64" (cons "leaf_f64_sum8" (p7-common-leaves)) nil (px/p7x-records od and-o "elf"))
-        (p7-audit-x64-syms (p7-common-slows) arows nil nil)
-        (print "=== x86-64-pc-windows-msvc --lib ===")
-        (p7-audit-extents od win "coff" "x86-64" (p7-common-leaves) t (px/p7x-records od win "coff"))
-        (p7-audit-x64-syms (cons "leaf_f64_sum8" (p7-common-slows)) wrows nil t)
-        (let* ((wrecs (px/p7x-records od win "coff"))
-               (mix-fi (p7-audit-extent od win "coff" "x86-64" "leaf_mix_fi" t wrecs))
-               (mix-if (p7-audit-extent od win "coff" "x86-64" "leaf_mix_if" t wrecs)))
-          (p7-check "Win64 positional leaf_mix_fi uses rdx + xmm0"
-            (and (p7-any-token-p mix-fi '("%rdx")) (p7-any-token-p mix-fi '("%xmm0"))))
-          (p7-check "Win64 positional leaf_mix_if uses rcx + xmm1"
-            (and (p7-any-token-p mix-if '("%rcx")) (p7-any-token-p mix-if '("%xmm1")))))))
-    (if (null ro)
-      (print "[SKIP] Win64 COFF per-symbol SEH audit: llvm-readobj not found")
-      (let* ((raw (p7-run (list ro "--unwind" win)))
-             (rfm (p7-parse-win64-unwind (cdr (s/split-str raw "RuntimeFunction {")) (map))))
-        (p7-audit-win64-seh-leaves (p7-common-leaves) rfm)
-        (p7-audit-win64-seh-slows (cons "leaf_f64_sum8" (p7-common-slows)) rfm)))
+    (let ((s8 (if (null od)
+                (progn (print "[SKIP] x86-64 disassembly audits: llvm-objdump not found") sum8-meta)
+                (let ((lrows (s/split-lines (p7-run (list od "-d" "--no-show-raw-insn" lin))))
+                      (arows (s/split-lines (p7-run (list od "-d" "--no-show-raw-insn" and-o))))
+                      (wrows (s/split-lines (p7-run (list od "-d" "--no-show-raw-insn" win)))))
+                  (print "=== x86-64-linux --lib ===")
+                  (p7-audit-extents od lin "elf" "x86-64" (cons "leaf_f64_sum8" (p7-common-leaves)) nil (px/p7x-records od lin "elf"))
+                  (p7-audit-x64-syms (p7-common-slows) lrows nil nil)
+                  (print "=== x86-64-linux-android --lib ===")
+                  (p7-check "Android x64 whole object has zero %gs:" (not (p7-any-token-p arows '("%gs:"))))
+                  (p7-audit-extents od and-o "elf" "x86-64" (cons "leaf_f64_sum8" (p7-common-leaves)) nil (px/p7x-records od and-o "elf"))
+                  (p7-audit-x64-syms (p7-common-slows) arows nil nil)
+                  (print "=== x86-64-pc-windows-msvc --lib ===")
+                  (let* ((wrecs (px/p7x-records od win "coff"))
+                         (_c (p7-audit-extents od win "coff" "x86-64" (p7-common-leaves) t wrecs))
+                         (sm (p7-audit-win64-sum8 od win wrecs))
+                         (_s (p7-audit-x64-syms (p7-common-slows) wrows nil t))
+                         (mix-fi (p7-audit-extent od win "coff" "x86-64" "leaf_mix_fi" t wrecs))
+                         (mix-if (p7-audit-extent od win "coff" "x86-64" "leaf_mix_if" t wrecs)))
+                    (p7-check "Win64 positional leaf_mix_fi uses rdx + xmm0"
+                      (and (p7-any-token-p mix-fi '("%rdx")) (p7-any-token-p mix-fi '("%xmm0"))))
+                    (p7-check "Win64 positional leaf_mix_if uses rcx + xmm1"
+                      (and (p7-any-token-p mix-if '("%rcx")) (p7-any-token-p mix-if '("%xmm1"))))
+                    sm)))))
+      (if (null ro)
+        (print "[SKIP] Win64 COFF per-symbol SEH audit: llvm-readobj not found")
+        (let* ((raw (p7-run (list ro "--unwind" win)))
+               (rfm (p7-parse-win64-unwind (cdr (s/split-str raw "RuntimeFunction {")) (map))))
+          (p7-audit-win64-seh-leaves (p7-common-leaves) rfm)
+          (p7-audit-win64-seh-sum8 rfm (nth 0 s8) (nth 1 s8))
+          (p7-audit-win64-seh-slows (p7-common-slows) rfm))))
     (list lin and-o win)))
 
 ;; Audit all 5 ARM64 --lib targets, returning `(linux-obj darwin-obj)`.

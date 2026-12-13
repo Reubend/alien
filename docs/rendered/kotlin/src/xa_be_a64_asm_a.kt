@@ -1402,6 +1402,10 @@ fun xaBeA64PeepTryRetarget(ins: Any?, r1: Any?): Any? {
             rd2 < 31L &&
             !(rd2 == 29L) &&
             !(rd2 == rd) &&
+            !((xaBeA64InListP(ins.first, listOf("ldr-x", "ldr-w", "ldrsw-x", "ldr-b"))) != null &&
+                nth(2L, ins) == 29L &&
+                numberp(nth(3L, ins)) &&
+                nth(3L, ins) >= 16L) &&
             (xaBeA64PeepKillsGprP(r1.second.first, rd)) != null) {
             return Pair(ins.first, Pair(rd2, ins.second.second))
         } else {

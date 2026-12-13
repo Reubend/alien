@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 59 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 60 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1067,6 +1067,35 @@ template <typename C> inline auto al_reverse(const C& xs) {
       const auto st1 = xa_be_x64_emit_parcopy_movs(movs, fr, st);
       return xa_be_x64_load_extra_params(has_extra_p, extras, fr, st1);
     }
+  }
+}
+
+/// Dispatch entry parameter emission, honoring Wave 4A-3 `"leaf-c-abi"` classifier plans in `data-map`.
+[[nodiscard]] AlVal xa_be_x64_emit_entry_params_dm(auto air_fn, auto ra_res, auto loc_map, auto vmap, auto fr, auto target, auto clo_self_vids, auto data_map, auto st) {
+  const auto plan = xa_be_leaf_c_abi_plan(data_map);
+  if (!al_is_null(plan)) {
+    return xa_be_x64_emit_entry_params_leaf_c_abi(
+      air_fn,
+      ra_res,
+      loc_map,
+      vmap,
+      fr,
+      target,
+      clo_self_vids,
+      plan,
+      st
+    );
+  } else {
+    return xa_be_x64_emit_entry_params(
+      air_fn,
+      ra_res,
+      loc_map,
+      vmap,
+      fr,
+      target,
+      clo_self_vids,
+      st
+    );
   }
 }
 

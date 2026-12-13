@@ -2319,7 +2319,17 @@ pub fn xa_be_x64_emit_fn_body_sv_td(air_l_fn: Val, ra_res: Val, loc_map: Val, vm
     let ctx = vec_set(ctx0, 15, xa_be_x64_rmw_map(air_l_fn, ctx0));
     let st0 = vec![None, None, xa_dws_x64_reset(cmod2)];
     let st1 = xa_be_x64_emit_prologue_opts(fn_lbl, entry_aliases, noguard_p, fr, st0);
-    let st2 = xa_be_x64_emit_entry_params(air_l_fn, ra_res, loc_map, vmap, fr, target, clo_self_vids, st1);
+    let st2 = xa_be_x64_emit_entry_params_dm(
+        air_l_fn,
+        ra_res,
+        loc_map,
+        vmap,
+        fr,
+        target,
+        clo_self_vids,
+        data_map,
+        st1
+    );
     let st3 = xa_be_x64_lower_blks_loop(head(layout), air_l_fn, ctx, st2);
     let dbg_m = xa_dws_x64_map(st3);
     let cold_ir = reverse(nth(1, st3));
@@ -2337,6 +2347,7 @@ pub fn xa_be_x64_emit_fn_body_sv_td(air_l_fn: Val, ra_res: Val, loc_map: Val, vm
         xa_be_x64_collect_fn_arities(blks, 0, xa_air_v_nblks(blks), fn_lbl_map, HashMap::new())
     };
     let isr_p = xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "isr");
+    let leaf_cabi_p = (!xa_be_leaf_c_abi_plan(data_map).is_none());
     let mv_ret_p = (xa_be_x64_ret_gpr_count(xa_air_fn_rets(air_l_fn), 0) >= 2);
     let ir_peep = if al_truthy(&(isr_p)) {
         ir_raw
@@ -2354,7 +2365,7 @@ pub fn xa_be_x64_emit_fn_body_sv_td(air_l_fn: Val, ra_res: Val, loc_map: Val, vm
             mv_ret_p
         )
     };
-    let ir_rcs = if al_truthy(&(isr_p)) {
+    let ir_rcs = if (al_truthy(&(isr_p)) || al_truthy(&(leaf_cabi_p))) {
         ir_peep
     } else {
         xa_be_x64_remap_callee_saved_ex(ir_peep, fr, clo_self_vids, has_fp_get, call_ar_m, mv_ret_p)
@@ -2364,7 +2375,7 @@ pub fn xa_be_x64_emit_fn_body_sv_td(air_l_fn: Val, ra_res: Val, loc_map: Val, vm
     } else {
         xa_be_x64_gcd(xa_be_x64_trim_frame(ir_rcs, fr), fr, cmod1, nth(2, st3), gcd_cold_m)
     };
-    let ccw_res = if al_truthy(&(isr_p)) {
+    let ccw_res = if (al_truthy(&(isr_p)) || al_truthy(&(leaf_cabi_p))) {
         cons(ir_gcd, nth(2, st3))
     } else {
         xa_be_x64_cold_call_wrap(
@@ -2379,7 +2390,7 @@ pub fn xa_be_x64_emit_fn_body_sv_td(air_l_fn: Val, ra_res: Val, loc_map: Val, vm
             nth(2, st3)
         )
     };
-    let sw_res = if al_truthy(&(isr_p)) {
+    let sw_res = if (al_truthy(&(isr_p)) || al_truthy(&(leaf_cabi_p))) {
         ccw_res
     } else {
         xa_be_x64_shrink_wrap_ex(
@@ -2395,7 +2406,7 @@ pub fn xa_be_x64_emit_fn_body_sv_td(air_l_fn: Val, ra_res: Val, loc_map: Val, vm
     };
     let fx_res = xa_be_x64_fix_ext_jcc(head(sw_res), fr, tail(sw_res), (!(al_eq(ir_rcs, ir_peep))));
     let ir_dead = xa_be_x64_drop_dead_blks(head(fx_res), None);
-    let ir_clean0 = if al_truthy(&(isr_p)) {
+    let ir_clean0 = if (al_truthy(&(isr_p)) || al_truthy(&(leaf_cabi_p))) {
         ir_dead
     } else {
         xa_be_x64_compact_raw_frame(ir_dead, air_l_fn, fr, noguard_p, has_fp_get)

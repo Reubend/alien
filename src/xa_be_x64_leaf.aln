@@ -382,19 +382,30 @@
      (xa-be-x64-leaf-flags-dead-p (cdr xs) (xa-be-x64-leaf-minus live (xa-be-x64-leaf-flags-def (car xs)) nil) tails seen))
     (t nil)))
 
-;; Report whether clone instruction ins may read register r: sources of moves, lea and movsx; every register operand
-;; of read-modify-write ALU ops, cmov and setcc; rcx for shifts by cl. Unmodelled ops count as reading every operand.
+;; Report whether clone instruction ins may read register r: sources of moves, loads, stores, lea, movsx, mul/div;
+;; every register operand of read-modify-write ALU ops, cmov and setcc; rcx for shifts by cl; implicit return regs
+;; (rax/rcx/rdx/r8) on ret (op 21). Unknown opcodes fail closed (return t).
 (def xa-be-x64-leaf-reads-reg-p (ins r)
-  (let ((op (car ins)))
+  (let ((op (if (pairp ins) (car ins) nil)))
     (cond
-      ((xa-be-x64-leaf-in-p op '(0 4 5 6 7 8 16 21 51 80 83 86 87 88 89 90 91 94 152 168 184 185 191 195)) nil)
-      ((xa-be-x64-leaf-in-p op '(1 14 56 77 79 92)) (equal (nth 2 ins) r))
+      ((not (numberp op)) t)
+      ((equal op 21) (xa-be-x64-leaf-in-p r '(0 1 2 8)))
+      ((xa-be-x64-leaf-in-p op '(0 4 5 6 7 8 16 51 80 83 86 87 88 89 90 91 94 116 117 152 168 184 185 191 195)) nil)
+      ((xa-be-x64-leaf-in-p op '(1 2 14 38 56 77 79 92 95 114 135 143 245)) (equal (nth 2 ins) r))
+      ((xa-be-x64-leaf-in-p op '(3 39 136 144)) (or (equal (nth 1 ins) r) (equal (nth 3 ins) r)))
+      ((xa-be-x64-leaf-in-p op '(96 115 142)) (equal (nth 1 ins) r))
+      ((xa-be-x64-leaf-in-p op '(40 42 44 120 148 187 196 197 246 247)) (or (equal (nth 2 ins) r) (equal (nth 3 ins) r)))
+      ((xa-be-x64-leaf-in-p op '(41 43 45 188 248)) (or (equal (nth 1 ins) r) (equal (nth 2 ins) r) (equal (nth 3 ins) r)))
+      ((equal op 52) (equal r 0))
+      ((xa-be-x64-leaf-in-p op '(63 64)) (or (equal (nth 1 ins) r) (equal r 0)))
+      ((xa-be-x64-leaf-in-p op '(65 66)) (or (equal (nth 1 ins) r) (equal r 0) (equal r 2)))
       ((equal op 145) (equal (nth 3 ins) r))
-      ((equal op 148) (or (equal (nth 2 ins) r) (equal (nth 3 ins) r)))
       ((xa-be-x64-leaf-in-p op '(76 140)) (xa-be-x64-leaf-in-p r (cdr (cdr ins))))
       ((xa-be-x64-leaf-in-p op '(57 58 67)) (or (equal (nth 1 ins) r) (equal r 1)))
       ((xa-be-x64-leaf-in-p op '(10 11 12 13 31 32 33 34 35 36 61 62 137 183 138 207 141)) (equal (nth 1 ins) r))
-      (t (xa-be-x64-leaf-in-p r (cdr ins))))))
+      ((xa-be-x64-leaf-in-p op '(22 23 24 25 26 27 28 29 30 37 69 78 139 163 189))
+       (or (equal (nth 1 ins) r) (equal (nth 2 ins) r)))
+      (t t))))
 
 ;; Report whether any instruction of xs may read register r.
 (def xa-be-x64-leaf-any-reads-p (xs r)

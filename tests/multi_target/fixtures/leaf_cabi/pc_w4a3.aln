@@ -1,0 +1,101 @@
+;;; tests/multi_target/fixtures/leaf_cabi/pc_w4a3.aln -- Wave 4A-3 classifier-driven C-stack extra arguments (7..10)
+;;; multi-target kernels for tests/multi_target/leaf_cabi_test.aln (docs/ALIEN-LEAF-CABI-DESIGN.md Section 3.8,
+;;; Tests #10, #11, #15a).
+;;; Build: alien -O2 --lib --strict-c-abi --strict-types --caps ffi --target <tgt> --out-obj <out> --file pc_w4a3.aln
+
+;; 10 signed i64 args (`tagged-61-signed` stack guards + Tier-2 pre-effect overflow bailout on SysV/Android/AArch64; Win64 declines).
+(def stk-i64-10 ((a int) (b int) (c int) (d int) (e int) (f int) (g int) (h int) (i int) (j int)) -> int
+  (+ (+ (+ a b) (+ c d)) (+ (+ (+ e f) (+ g h)) (+ i j))))
+(export-c "stk_i64_10" stk-i64-10
+  ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (i i64) (j i64)) -> i64)
+
+;; 7th C arg is signed i32 (x86-64 mov-rm32 + movsx-rr pair; AArch64 ldrsw; Tier 1 on all 8 targets).
+(def stk-i32-7 ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64)) -> i64
+  (fx+ (fx+ (fx+ a b) (fx+ c d)) (fx+ (fx+ e f) g)))
+(export-c "stk_i32_7" stk-i32-7
+  ((a i32) (b i32) (c i32) (d i32) (e i32) (f i32) (g i32)) -> i64)
+
+;; Tier-2 variant of 7th signed i32 with pre-effect bailout on NULL c-ptr (Tier 2 SysV/Android/AArch64; Win64 declines).
+(def stk-i32-7-t2 ((p int) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64)) -> i64 (!ffi)
+  (fx+ (ffi-read-u8 p 0) (fx+ (fx+ b c) (fx+ (fx+ d e) (fx+ f g)))))
+(export-c "stk_i32_7_t2" stk-i32-7-t2
+  ((p c-ptr) (b i32) (c i32) (d i32) (e i32) (f i32) (g i32)) -> i64 :on-error -77)
+
+;; 7th C arg is non-unboxed u64 (`tagged-60-unsigned` stack arm: 2^60 - 1 fast, 2^60 slow).
+(def stk-u64-tag7 ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g int)) -> int
+  (if (and (>= g 0) (<= g 1000))
+    (+ (+ (+ a b) (+ c d)) (+ (+ e f) g))
+    g))
+(export-c "stk_u64_tag7" stk-u64-tag7
+  ((a i32) (b i32) (c i32) (d i32) (e i32) (f i32) (g u64)) -> i64)
+
+;; 7th C arg is unboxed u64 (`raw-u64-mod` stack arm: full 64-bit range on fast path).
+(def stk-u64-raw7 ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g int)) -> int
+  (u64+ (u64* (u64-rotl g 7) 31) (fx+ (fx+ a b) (fx+ (fx+ c d) (fx+ e f)))))
+(export-c "stk_u64_raw7" stk-u64-raw7
+  ((a i32) (b i32) (c i32) (d i32) (e i32) (f i32) (g u64)) -> u64)
+
+;; 8 f64 args (Win64 framed spilling Tier-1 stack-arg leaf with 4 stack f64s; reg-only on SysV/AArch64).
+(def stk-f64-sum8 ((a f64) (b f64) (c f64) (d f64) (e f64) (f f64) (g f64) (h f64)) -> f64
+  (f64+ (f64+ (f64+ a b) (f64+ c d)) (f64+ (f64+ e f) (f64+ g h))))
+(export-c "stk_f64_sum8" stk-f64-sum8
+  ((a f64) (b f64) (c f64) (d f64) (e f64) (f f64) (g f64) (h f64)) -> f64)
+
+;; 10 f64 args (overflows FPRs onto the stack on ALL 8 targets: 2 on SysV/AArch64, 6 on Win64).
+(def stk-f64-10 ((a f64) (b f64) (c f64) (d f64) (e f64) (f f64) (g f64) (h f64) (i f64) (j f64)) -> f64
+  (f64+ (f64+ (f64+ a b) (f64+ c d)) (f64+ (f64+ (f64+ e f) (f64+ g h)) (f64+ i j))))
+(export-c "stk_f64_10" stk-f64-10
+  ((a f64) (b f64) (c f64) (d f64) (e f64) (f f64) (g f64) (h f64) (i f64) (j f64)) -> f64)
+
+;; Apple ARM64 packed bool (1 B) + i32 (4 B) at stack slots 0 and 4 ([x29+16] and [x29+20]) vs Linux [x29+16]/[x29+24].
+(def stk-apple-pack ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (fl bool) (k i64)) -> i64
+  (if fl (fx+ (fx+ (fx+ a b) (fx+ c d)) (fx+ (fx+ e f) (fx+ g (fx+ h k)))) (fx- k h)))
+(export-c "stk_apple_pack" stk-apple-pack
+  ((a i32) (b i32) (c i32) (d i32) (e i32) (f i32) (g i32) (h i32) (fl bool) (k i32)) -> i64)
+
+;; Mixed GPR + FPR + stack u32 + bool + f64 across all 8 targets (10 params, zero .rodata constants).
+(def stk-mixed-10 ((p int) (a i64) (x f64) (b i64) (y f64) (c i64) (d i64) (u i64) (fl bool) (z f64)) -> f64 (!ffi)
+  (if (> p 0)
+    (let ((v (ffi-read-u8 p 0)))
+      (if fl
+        (f64+ (f64+ x y) (f64+ z (f64 (fx+ v (fx+ (fx+ a b) (fx+ (fx+ c d) u))))))
+        (f64- z (f64 u))))
+    (f64- x y)))
+(export-c "stk_mixed_10" stk-mixed-10
+  ((p c-ptr) (a i32) (x f64) (b i32) (y f64) (c i32) (d i32) (u u32) (fl bool) (z f64)) -> f64)
+
+;; Tier-2 10-arg bailout stress (NULL c-ptr bails preserving all reg + stack args including bool/u32/i32).
+(def stk-t2-bail10 ((p int) (a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (u i64) (fl bool) (k i64)) -> i64 (!ffi)
+  (let ((v (ffi-read-u8 p 0)))
+    (if fl (fx+ v (fx+ (fx+ a b) (fx+ (fx+ c d) (fx+ (fx+ e f) (fx+ u k))))) (fx- v k))))
+(export-c "stk_t2_bail10" stk-t2-bail10
+  ((p c-ptr) (a i32) (b i32) (c i32) (d i32) (e i32) (f i32) (u u32) (fl bool) (k i32)) -> i64 :on-error -88)
+
+;; High-pressure 10-arg Tier-1 stack leaf exercising callee-saved <cs> save/restore on ALL 8 targets (SysV/Android/Win64/AArch64).
+(def stk-press-10 ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (i i64) (j i64)) -> i64
+  (let* ((s1 (fx+ (fx* a b) (fx* c d))) (s2 (fx+ (fx* e f) (fx* g h))) (s3 (fx+ (fx* i j) (fx* a c)))
+         (s4 (fx+ (fx* b d) (fx* e g))) (s5 (fx+ (fx* f h) (fx* i a))) (s6 (fx+ (fx* j b) (fx* c e)))
+         (s7 (fx- (fx* d f) (fx* g i))) (s8 (fx- (fx* h j) (fx* a e))))
+    (fx+ (fx+ (fx+ s1 s2) (fx+ s3 s4))
+         (fx+ (fx+ (fx+ s5 s6) (fx+ s7 s8))
+              (fx+ (fx+ (fx+ a b) (fx+ c d)) (fx+ (fx+ (fx+ e f) (fx+ g h)) (fx+ i j)))))))
+(export-c "stk_press_10" stk-press-10
+  ((a i32) (b i32) (c i32) (d i32) (e i32) (f i32) (g i32) (h i32) (i i32) (j i32)) -> i64)
+
+;; High-pressure 10-arg Tier-2 stack leaf exercising <cs> save/restore + arg_save + NULL c-ptr bailout (SysV/Android/AArch64; Win64 declines).
+(def stk-press-10-t2 ((p int) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (i i64) (j i64)) -> i64 (!ffi)
+  (let* ((a (ffi-read-u8 p 0))
+         (s1 (fx+ (fx* a b) (fx* c d))) (s2 (fx+ (fx* e f) (fx* g h))) (s3 (fx+ (fx* i j) (fx* a c)))
+         (s4 (fx+ (fx* b d) (fx* e g))) (s5 (fx+ (fx* f h) (fx* i a))) (s6 (fx+ (fx* j b) (fx* c e)))
+         (s7 (fx- (fx* d f) (fx* g i))) (s8 (fx- (fx* h j) (fx* a e))))
+    (fx+ (fx+ (fx+ s1 s2) (fx+ s3 s4))
+         (fx+ (fx+ (fx+ s5 s6) (fx+ s7 s8))
+              (fx+ (fx+ (fx+ a b) (fx+ c d)) (fx+ (fx+ (fx+ e f) (fx+ g h)) (fx+ i j)))))))
+(export-c "stk_press_10_t2" stk-press-10-t2
+  ((p c-ptr) (b i32) (c i32) (d i32) (e i32) (f i32) (g i32) (h i32) (i i32) (j i32)) -> i64 :on-error -99)
+
+;; Negative control: 11 parameters MUST decline (tier 0) on every target.
+(def stk-neg-11 ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (i i64) (j i64) (k i64)) -> i64
+  (fx+ (fx+ (fx+ a b) (fx+ c d)) (fx+ (fx+ (fx+ e f) (fx+ g h)) (fx+ (fx+ i j) k))))
+(export-c "stk_neg_11" stk-neg-11
+  ((a i32) (b i32) (c i32) (d i32) (e i32) (f i32) (g i32) (h i32) (i i32) (j i32) (k i32)) -> i64)

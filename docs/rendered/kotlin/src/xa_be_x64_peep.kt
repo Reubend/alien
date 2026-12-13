@@ -3323,6 +3323,8 @@ fun xaBeX64PeepArm1(ins: Any?, r1: Any?, refM: Any?, safeSlotMin: Any?, hasJtblP
             r1.first.first == 2L &&
             cadr(r1.first) == 11L &&
             nth(2L, r1.first) == 5L &&
+            numberp(nth(3L, r1.first)) &&
+            nth(3L, r1.first) < 0L &&
             pairp(r1.second) &&
             (run {
                 val i2 = cadr(r1)
@@ -4056,6 +4058,7 @@ fun xaBeX64PpTryR2Ex(ins: Any?, r1: Any?, ltM: Any?, refM: Any?, noMvRetP: Any?)
         }
         ((op == 97L || op == 95L) &&
             !(nth(1L, ins) == 15L) &&
+            !(nth(2L, ins) == 5L && numberp(nth(3L, ins)) && nth(3L, ins) >= 16L) &&
             pairp(r1) &&
             r1.first.first == 152L &&
             nth(1L, r1.first) == 15L &&
@@ -4149,6 +4152,7 @@ fun xaBeX64PpTryR2Ex(ins: Any?, r1: Any?, ltM: Any?, refM: Any?, noMvRetP: Any?)
             }
         }
         (op == 135L &&
+            !(nth(2L, ins) == 5L && nth(3L, ins) >= 16L) &&
             pairp(r1) &&
             r1.first == listOf(145L, 32L, nth(1L, ins), nth(1L, ins)) &&
             pairp(r1.second)) -> {

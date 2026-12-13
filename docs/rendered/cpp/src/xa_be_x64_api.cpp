@@ -3593,7 +3593,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto ctx = al_vec_set(ctx0, int64_t{15}, xa_be_x64_rmw_map(air_l_fn, ctx0));
   const auto st0 = al_list(nullptr, nullptr, xa_dws_x64_reset(cmod2));
   const auto st1 = xa_be_x64_emit_prologue_opts(fn_lbl, entry_aliases, noguard_p, fr, st0);
-  const auto st2 = xa_be_x64_emit_entry_params(
+  const auto st2 = xa_be_x64_emit_entry_params_dm(
     air_l_fn,
     ra_res,
     loc_map,
@@ -3601,6 +3601,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     fr,
     target,
     clo_self_vids,
+    data_map,
     st1
   );
   const auto st3 = xa_be_x64_lower_blks_loop(al_head(layout), air_l_fn, ctx, st2);
@@ -3624,6 +3625,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }
   }();
   const auto isr_p = xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "isr");
+  const auto leaf_cabi_p = (!al_is_null(xa_be_leaf_c_abi_plan(data_map)));
   const auto mv_ret_p = (xa_be_x64_ret_gpr_count(xa_air_fn_rets(air_l_fn), int64_t{0}) >= int64_t{2});
   const auto ir_peep = [&]() -> AlVal {
     if (al_truthy(isr_p)) {
@@ -3644,7 +3646,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }
   }();
   const auto ir_rcs = [&]() -> AlVal {
-    if (al_truthy(isr_p)) {
+    if (al_truthy(isr_p) || al_truthy(leaf_cabi_p)) {
       return ir_peep;
     } else {
       return xa_be_x64_remap_callee_saved_ex(
@@ -3671,7 +3673,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }
   }();
   const auto ccw_res = [&]() -> AlVal {
-    if (al_truthy(isr_p)) {
+    if (al_truthy(isr_p) || al_truthy(leaf_cabi_p)) {
       return al_cons(ir_gcd, al_nth(int64_t{2}, st3));
     } else {
       return xa_be_x64_cold_call_wrap(
@@ -3688,7 +3690,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }
   }();
   const auto sw_res = [&]() -> AlVal {
-    if (al_truthy(isr_p)) {
+    if (al_truthy(isr_p) || al_truthy(leaf_cabi_p)) {
       return ccw_res;
     } else {
       return xa_be_x64_shrink_wrap_ex(
@@ -3705,7 +3707,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }();
   const auto fx_res = xa_be_x64_fix_ext_jcc(al_head(sw_res), fr, al_tail(sw_res), (!(al_eq(ir_rcs, ir_peep))));
   const auto ir_dead = xa_be_x64_drop_dead_blks(al_head(fx_res), nullptr);
-  const auto ir_clean0 = al_if(al_truthy(isr_p), [&]() { return ir_dead; }, [&]() { return xa_be_x64_compact_raw_frame(ir_dead, air_l_fn, fr, noguard_p, has_fp_get); });
+  const auto ir_clean0 = al_if((al_truthy(isr_p) || al_truthy(leaf_cabi_p)), [&]() { return ir_dead; }, [&]() { return xa_be_x64_compact_raw_frame(ir_dead, air_l_fn, fr, noguard_p, has_fp_get); });
   const auto ir_clean = [&]() -> AlVal {
     if (al_truthy(isr_p) ||
       al_truthy(xa_cmod_sandbox_p(al_tail(fx_res))) ||

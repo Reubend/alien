@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 59 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 60 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -495,6 +495,24 @@ def xa_be_x64_emit_entry_params(air_fn, ra_res, loc_map, vmap, fr, target, clo_s
         else:
             st1 = xa_be_x64_emit_parcopy_movs(movs, fr, st)
             return xa_be_x64_load_extra_params(has_extra_p, extras, fr, st1)
+
+# Dispatch entry parameter emission, honoring Wave 4A-3 `"leaf-c-abi"` classifier plans in `data-map`.
+def xa_be_x64_emit_entry_params_dm(air_fn, ra_res, loc_map, vmap, fr, target, clo_self_vids, data_map, st):
+    plan = xa_be_leaf_c_abi_plan(data_map)
+    if (not (plan is None)):
+        return xa_be_x64_emit_entry_params_leaf_c_abi(
+            air_fn,
+            ra_res,
+            loc_map,
+            vmap,
+            fr,
+            target,
+            clo_self_vids,
+            plan,
+            st
+        )
+    else:
+        return xa_be_x64_emit_entry_params(air_fn, ra_res, loc_map, vmap, fr, target, clo_self_vids, st)
 
 # Map immediate multipliers 3, 5, and 9 to LEA SIB scale shifts (1, 2, 3) for single-cycle multiply.
 def xa_be_x64_mul_lea_sc(imm):

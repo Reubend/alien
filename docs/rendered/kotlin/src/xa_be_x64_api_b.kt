@@ -2561,9 +2561,11 @@ fun xaBeX64CompileFnLegalized(airLFn0: Any?, fnLblMap: Any?, dataMap: Any?, cmod
                 val bjoinM = xaBeX64MapOrNil(xaBeX64BuildBoolJoins(blks, 0L, nblks, useCntM, emptyMap()))
                 val emitOrd0 = xaBeX64PartitionColdOrderEx(xaAirRaResOrder(raRes), blks, bjoinM, null, null)
                 val emitOrd = xaBeX64R3LatchFallthrough(emitOrd0, blks, airLFn)
+                val leafPlan = xaBeLeafCAbiPlan(dataMap)
                 val xcands = if (td != null && xaTgtWin64AbiP(td) != null && xaBeLeafCtxOf(dataMap) != null) listOf(5L, 4L, 3L, 2L, 1L, 0L) else null
+                val fmode0 = if (leafPlan != null) "force-frame" else "try-frameless"
                 val fr0 = xaBeX64FrWithXmmCands(
-                    xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, "try-frameless"), target),
+                    xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, fmode0), target),
                     xcands
                 )
                 val res0 = xaBeX64EmitFnBodySvTd(
@@ -2614,7 +2616,8 @@ fun xaBeX64CompileFnLegalized(airLFn0: Any?, fnLblMap: Any?, dataMap: Any?, cmod
                                 nGcSlots,
                                 totBytes,
                                 xaAirRaResMode(raRes),
-                                if (checkP != null) listOf(xaBeX64FrCountedP(fr), nGcMin, noguardP, minGuard) else null
+                                if (checkP != null) listOf(xaBeX64FrCountedP(fr), nGcMin, noguardP, minGuard) else null,
+                                if (leafPlan != null) xaBeX64LeafParamHomes(airLFn, leafPlan, locMap, vmap, fr) else null
                             )
                         )
                     )

@@ -274,7 +274,28 @@ func xaBeLeafMdDesc(insts any, cSym any, isa any, abi any) any {
 		return []any{xaBeLeafFramelessDesc(isa, abi), tier}
 	} else {
 		saves := func() any { if (tier == 2) { return func() any { if alTruthy(x64P) { return xaBeX64LeafMdRestores(stub, nil) }; return xaBeA64LeafMdRestores(stub, nil) }() }; return nil }()
-		cs := func() any { if alTruthy(x64P) { return xaBeX64LeafMdPushes(alTail(alTail(insts)), nil) }; return xaBeA64LeafMdPairs(alTail(alTail(alTail(insts))), nil) }()
+		a64SubP := alAnd(
+			(!alTruthy(x64P)),
+			func() any {
+				return func() any {
+					si := xaBeLeafMdNth(insts, 2)
+					return (pairp(si) &&
+						alEq(alHead(si), alSym("sub-i")) &&
+						alEqual(nth(1, si), 31) &&
+						alEqual(nth(2, si), 31))
+				}()
+			},
+		)
+		cs := func() any {
+			if alTruthy(x64P) {
+				return xaBeX64LeafMdPushes(alTail(alTail(insts)), nil)
+			} else {
+				return xaBeA64LeafMdPairs(
+					func() any { if alTruthy(a64SubP) { return alTail(alTail(alTail(insts))) }; return alTail(alTail(insts)) }(),
+					nil,
+				)
+			}
+		}()
 		k := xaListLen(cs)
 		subIns := func() any { if alTruthy(x64P) { return xaBeLeafMdNth(insts, alWrap((2 + k))) }; return xaBeLeafMdNth(insts, 2) }()
 		n := func() any {
@@ -282,10 +303,10 @@ func xaBeLeafMdDesc(insts any, cSym any, isa any, abi any) any {
 				return nth(2, subIns)
 			} else if alTruthy(x64P) {
 				return 0
-			} else if (pairp(subIns) && alEq(alHead(subIns), alSym("sub-i"))) {
+			} else if alTruthy(a64SubP) {
 				return nth(3, subIns)
 			} else {
-				return -1
+				return 0
 			}
 		}()
 		d := xaBeLeafMkDesc(isa, abi, true, (tier == 2), cs, n, saves)
@@ -351,15 +372,16 @@ func xaBeLeafMdEnds(xs any, isa any, base any, pos any, acc any) any {
 }
 
 // Number of prologue instructions that change the CFA or save a nonvolatile: x86-64 `push rbp`, `mov rbp, rsp`,
-// the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, `sub sp`, and the pair stores.
+// the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, optional `sub sp`, and pairs.
 func xaBeLeafMdNpro(d any) any {
 	k := xaListLen(xaBeLeafDescCs(d))
+	allocP := (xaBeLeafDescN(d) > 0)
 	if (!alTruthy(xaBeLeafDescFramedP(d))) {
 		return 0
 	} else if alEqual(xaBeLeafDescIsa(d), "x86-64") {
-		return alWrap((2 + alWrap((k + func() any { if (xaBeLeafDescN(d) > 0) { return 1 }; return 0 }()))))
+		return alWrap((2 + alWrap((k + func() any { if alTruthy(allocP) { return 1 }; return 0 }()))))
 	} else {
-		return alWrap((3 + alShr(alWrap((k + 1)), 1)))
+		return alWrap((2 + alWrap((func() any { if alTruthy(allocP) { return 1 }; return 0 }() + alShr(alWrap((k + 1)), 1)))))
 	}
 }
 
@@ -1044,7 +1066,13 @@ func xaBeLeafCfiA64(r any) any {
 	a1 := xaBeLeafCfiOff(30, 1, xaBeLeafCfiOff(29, 2, xaBeLeafCfiUleb(16, alCons(14, alTail(s1)))))
 	s2 := xaBeLeafCfiAdv(alHead(s1), nth(1, pro), 4, a1)
 	a2 := xaBeLeafCfiUleb(29, alCons(13, alTail(s2)))
-	s3 := xaBeLeafCfiA64Pairs(cs, xaBeLeafMdDrop(pro, 3), 4, alHead(s2), a2)
+	s3 := xaBeLeafCfiA64Pairs(
+		cs,
+		xaBeLeafMdDrop(pro, func() any { if (alVecRef(r, 9) > 0) { return 3 }; return 2 }()),
+		4,
+		alHead(s2),
+		a2,
+	)
 	return alTail(xaBeLeafCfiA64Epis(alVecRef(r, 13), cs, alHead(s3), alTail(s3)))
 }
 

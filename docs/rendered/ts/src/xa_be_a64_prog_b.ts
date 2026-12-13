@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 158 fns, 0 structs | 9 effectful]
+// [Alien pure view (ts) | 159 fns, 0 structs | 9 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3556,9 +3556,14 @@ export function xaBeA64LeafCloneTry(d: unknown, flbl: unknown, idx: unknown): un
   }
 }
 
-/** Keep the ordinary trampoline unless both independent proofs pass. */
+/** Keep the ordinary trampoline unless both independent proofs pass (target-aware entry for Wave 4A-3). */
+export function xaBeA64LeafTrampTd(d: unknown, flbl: unknown, idx: unknown, general: unknown, td: unknown): unknown {
+  return xaBeA64LeafTramp3TryTd(d, flbl, idx, general, td);
+}
+
+/** Legacy 4-arg entry defaulting target descriptor to aarch64-linux. */
 export function xaBeA64LeafTramp(d: unknown, flbl: unknown, idx: unknown, general: unknown): unknown {
-  return xaBeA64LeafTramp3Try(d, flbl, idx, general);
+  return xaBeA64LeafTrampTd(d, flbl, idx, general, null);
 }
 
 /** Common entry shape for MIR mutation cases, with a genuinely dead failure block. */

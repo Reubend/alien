@@ -711,7 +711,7 @@ pub fn xa_obj_a64_emit_tramps_indexed_loop(exps: Val, lib_pfx: Val, tgt_desc: Va
         let d = head(exps);
         let flbl = xa_obj_resolve_fn_lbl(xa_ffi_exp_alien_fn(d), fn_lbl_map);
         let tir = xa_be_a64_emit_export_c_tramp_lbl_opts_lse_out(d, lib_pfx, tgt_desc, flbl, lib_p, lse_p, out_p);
-        xa_obj_a64_emit_tramps_indexed_loop(tail(exps), lib_pfx, tgt_desc, fn_lbl_map, lib_p, idx, lse_p, out_p, cons(xa_be_a64_leaf_tramp(d, flbl, idx, tir), acc))
+        xa_obj_a64_emit_tramps_indexed_loop(tail(exps), lib_pfx, tgt_desc, fn_lbl_map, lib_p, idx, lse_p, out_p, cons(xa_be_a64_leaf_tramp_td(d, flbl, idx, tir, tgt_desc), acc))
     }
 }
 

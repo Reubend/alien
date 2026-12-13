@@ -1446,9 +1446,9 @@ func xaBeX64LeafPureDefP(_ ins: Any?, _ r: Any?) -> Any? {
         return nil
     } else if (xaBeX64LeafInP(op, [4, 16, 80])) != nil {
         return true
-    } else if (xaBeX64LeafInP(op, [1, 14, 56, 77])) != nil {
+    } else if (xaBeX64LeafInP(op, [1, 2, 14, 38, 56, 77, 135, 143, 245])) != nil {
         return !(nth(2, ins) == r)
-    } else if op == 148 {
+    } else if (xaBeX64LeafInP(op, [40, 42, 44, 120, 148, 187, 246, 247])) != nil {
         return (!(nth(2, ins) == r) && !(nth(3, ins) == r))
     } else if (xaBeX64LeafInP(op, [27, 163])) != nil {
         return nth(2, ins) == r
@@ -1469,7 +1469,11 @@ func xaBeX64LeafR11DeadWl(_ wl: Any?, _ r: Any?, _ tails: Any?, _ seen: Any?) ->
         } else if !pairp(xs.0) {
             return nil
         } else if xs.0.0 == 21 {
-            return xaBeX64LeafR11DeadWl(rest, r, tails, seen)
+            if (xaBeX64LeafInP(r, [0, 1, 2, 8])) != nil {
+                return nil
+            } else {
+                return xaBeX64LeafR11DeadWl(rest, r, tails, seen)
+            }
         } else if xs.0.0 == 0 {
             let l = nth(1, xs.0)
             if (seen.index(forKey: l) != nil) {
@@ -1477,7 +1481,7 @@ func xaBeX64LeafR11DeadWl(_ wl: Any?, _ r: Any?, _ tails: Any?, _ seen: Any?) ->
             } else {
                 return xaBeX64LeafR11DeadWl((xs.1, rest), r, tails, seen.merging([l: true]) { _, new in new })
             }
-        } else if xs.0.0 == 7 {
+        } else if (xaBeX64LeafInP(xs.0.0, [7, 8])) != nil {
             let tgt = nth(1, xs.0)
             if (seen.index(forKey: tgt) != nil) {
                 return xaBeX64LeafR11DeadWl(rest, r, tails, seen)
@@ -1486,7 +1490,7 @@ func xaBeX64LeafR11DeadWl(_ wl: Any?, _ r: Any?, _ tails: Any?, _ seen: Any?) ->
             } else {
                 return nil
             }
-        } else if xs.0.0 == 5 {
+        } else if (xaBeX64LeafInP(xs.0.0, [5, 6])) != nil {
             let tgt = nth(2, xs.0)
             if (seen.index(forKey: tgt) != nil) {
                 return xaBeX64LeafR11DeadWl((xs.1, rest), r, tails, seen)

@@ -1603,7 +1603,17 @@ def xa_be_a64_emit_fn_body_ex(air_l_fn, ra_res, loc_map, vmap, fr, target, clo_s
     ]
     st0 = [None, None, xa_dws_x64_reset(tail(epi_r))]
     st1 = xa_be_a64_emit_prologue_opts(fn_lbl, entry_aliases, noguard_p, fr, st0)
-    st2 = xa_be_a64_emit_entry_params(air_l_fn, ra_res, loc_map, vmap, fr, target, clo_self_vids, st1)
+    st2 = xa_be_a64_emit_entry_params_dm(
+        air_l_fn,
+        ra_res,
+        loc_map,
+        vmap,
+        fr,
+        target,
+        clo_self_vids,
+        data_map,
+        st1
+    )
     st3 = xa_be_a64_lower_blks_loop(emit_ord, air_l_fn, ctx, st2)
     cold = reverse(nth(1, st3))
     ir_list = xa_rev_prepend(
@@ -3558,7 +3568,9 @@ def xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0, fn_lbl_map, data_map, cmod, fast
         bjoin_m = (None if al_num_eq(al_len(bjoin_m0), 0) else bjoin_m0)
         emit_ord0 = xa_be_a64_partition_cold_order_ex(xa_air_ra_res_order(ra_res), blks, bjoin_m, None, None)
         emit_ord = head(xa_air_opt_loop_layout(emit_ord0, blks, bmap, None, None))
-        fr0 = xa_be_a64_build_frame_with_scan(air_l_fn, mfn, ra_res, nth(2, mir_res), fscan, None)
+        leaf_plan = xa_be_leaf_c_abi_plan(data_map)
+        leaf_cabi_p = al_bool((not (leaf_plan is None)))
+        fr0 = xa_be_a64_build_frame_with_scan(air_l_fn, mfn, ra_res, nth(2, mir_res), fscan, leaf_cabi_p)
         em0r = xa_be_a64_emit_fn_body_ex(air_l_fn, ra_res, loc_map, vmap, fr0, target, clo_self_vids, fn_lbl_map, data_map, blk_lbl_map, bmap, use_cnt_m, bjoin_m, emit_ord, has_sw, cmod1, ev_p)
         em0 = xa_be_a64_ev_strip_em(ev_p, em0r)
         need_retry = (xa_be_a64_ir_uses_neg_fp_p(head(em0)) if al_truthy(xa_be_a64_fr_frameless_p(fr0)) else None)
@@ -3585,24 +3597,25 @@ def xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0, fn_lbl_map, data_map, cmod, fast
         )
         ir_tco = (
             ir_peep
-            if (al_truthy(isr_p) or al_truthy(raw_mv_p))
+            if (al_truthy(isr_p) or al_truthy(raw_mv_p) or al_truthy(leaf_cabi_p))
             else xa_be_a64_peep_sibling_tco(ir_peep, fr, has_fp, sv_m)
         )
         ir_rcs = (
             ir_tco
-            if al_truthy(isr_p)
+            if (al_truthy(isr_p) or al_truthy(leaf_cabi_p))
             else xa_be_a64_remap_callee_saved_ex(ir_tco, fr, clo_self_vids, has_fp, call_use_m, raw_mv_p)
         )
         ir_dss = (ir_rcs if al_truthy(isr_p) else xa_be_a64_dead_slot_stores(ir_rcs, fr, safe_slot_min, has_fp))
         ir_trim = xa_be_a64_trim_frame(ir_dss, fr)
         ir_ccsw = (
             ir_trim
-            if al_truthy(isr_p)
+            if (al_truthy(isr_p) or al_truthy(leaf_cabi_p))
             else xa_be_a64_cold_call_sw_ex(ir_trim, fr, clo_self_vids, has_fp, call_use_m, raw_mv_p, tail(em))
         )
         sw_res = (
             cons(ir_ccsw, tail(em))
             if (al_truthy(isr_p) or
+                al_truthy(leaf_cabi_p) or
                 (al_truthy(raw_mv_p) and
                     al_truthy(xa_be_a64_ir_has_exact_op_p(ir_ccsw, [sym("str-x"), 31, 28, 224]))))
             else xa_be_a64_shrink_wrap(ir_ccsw, fr, noguard_p, has_fp, tail(em))
@@ -3611,7 +3624,11 @@ def xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0, fn_lbl_map, data_map, cmod, fast
         ir_thr = xa_be_a64_peep_thread_jmps_late(ir_scm, bp_lbls)
         has_vol = xa_be_a64_fn_has_vol_p(blks, 0, nblks)
         ir_post = (ir_thr if al_truthy(isr_p) else xa_be_a64_peep_post(ir_thr))
-        ir_pair = xa_be_a64_peep_pair_ldst_bp(ir_post, (has_vol if al_truthy(has_vol) else isr_p), bp_lbls)
+        ir_pair = (
+            ir_post
+            if al_truthy(leaf_cabi_p)
+            else xa_be_a64_peep_pair_ldst_bp(ir_post, (has_vol if al_truthy(has_vol) else isr_p), bp_lbls)
+        )
         ir_relo = (ir_pair if al_truthy(isr_p) else xa_be_a64_peep_final_reloads(ir_pair, safe_slot_min, None))
         no_tc_p = xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "no-tc")
         single_ret_p = (
@@ -3629,7 +3646,7 @@ def xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0, fn_lbl_map, data_map, cmod, fast
         )
         ir_pp = (
             ir_relo
-            if al_truthy(isr_p)
+            if (al_truthy(isr_p) or al_truthy(leaf_cabi_p))
             else xa_be_a64_strip_sv_nomv(
                 xa_be_a64_post_peep_ex(ir_relo, call_use_m, single_ret_p, raw_mv_p, safe_slot_min, (has_vol if al_truthy(has_vol) else isr_p)),
                 air_l_fn
@@ -3640,7 +3657,7 @@ def xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0, fn_lbl_map, data_map, cmod, fast
         tot_bytes = xa_be_a64_fr_tot_below(fr)
         ir_list = (
             ir_pp
-            if al_truthy(isr_p)
+            if (al_truthy(isr_p) or al_truthy(leaf_cabi_p))
             else xa_be_a64_compact_raw_frame(ir_pp, no_tc_p, noguard_p, xa_be_a64_fr_counted_p(fr), has_fp, ipra_lbl_m)
         )
         min_guard = (0 if al_truthy(xa_be_a64_fr_frameless_p(fr)) else al_wrap((tot_bytes + 16)))
@@ -3670,7 +3687,17 @@ def xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0, fn_lbl_map, data_map, cmod, fast
                     ev_p,
                     head(dfin),
                     tail(dfin),
-                    [n_vregs, n_gc_slots, tot_bytes, xa_air_ra_res_mode(ra_res)],
+                    [
+                        n_vregs,
+                        n_gc_slots,
+                        tot_bytes,
+                        xa_air_ra_res_mode(ra_res),
+                        (
+                            xa_be_a64_leaf_param_homes(air_l_fn, leaf_plan, loc_map, vmap, fr)
+                            if al_truthy(leaf_cabi_p)
+                            else None
+                        )
+                    ],
                     [
                         air_l_fn,
                         mfn,

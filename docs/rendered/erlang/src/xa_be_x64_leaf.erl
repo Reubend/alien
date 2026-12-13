@@ -768,28 +768,85 @@ xa_be_x64_leaf_flags_dead_p(Xs, Live, Tails, Seen) ->
         end
     end.
 
-%% Report whether clone instruction ins may read register r: sources of moves, lea and movsx; every register operand
-%% of read-modify-write ALU ops, cmov and setcc; rcx for shifts by cl. Unmodelled ops count as reading every operand.
+%% Report whether clone instruction ins may read register r: sources of moves, loads, stores, lea, movsx, mul/div;
+%% every register operand of read-modify-write ALU ops, cmov and setcc; rcx for shifts by cl; implicit return regs
+%% (rax/rcx/rdx/r8) on ret (op 21). Unknown opcodes fail closed (return t).
 xa_be_x64_leaf_reads_reg_p(Ins, R) ->
-    Op = al_car(Ins),
-    case al_truthy(xa_be_x64_leaf_in_p(
-        Op,
-        [0, 4, 5, 6, 7, 8, 16, 21, 51, 80, 83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 191, 195]
-    )) of
-        true -> nil;
-        false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [1, 14, 56, 77, 79, 92])) of
-            true -> (al_nth(2, Ins) =:= R);
-            false -> case (Op =:= 145) of
-                true -> (al_nth(3, Ins) =:= R);
-                false -> case (Op =:= 148) of
-                    true -> ((al_nth(2, Ins) =:= R) orelse (al_nth(3, Ins) =:= R));
-                    false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [76, 140])) of
-                        true -> xa_be_x64_leaf_in_p(R, al_cdr(al_cdr(Ins)));
-                        false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [57, 58, 67])) of
-                            true -> ((al_nth(1, Ins) =:= R) orelse (R =:= 1));
-                            false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 61, 62, 137, 183, 138, 207, 141])) of
-                                true -> (al_nth(1, Ins) =:= R);
-                                false -> xa_be_x64_leaf_in_p(R, al_cdr(Ins))
+    Op = case (is_list(Ins) andalso Ins =/= []) of
+        true -> al_car(Ins);
+        false -> nil
+    end,
+    case (not is_number(Op)) of
+        true -> true;
+        false -> case (Op =:= 21) of
+            true -> xa_be_x64_leaf_in_p(R, [0, 1, 2, 8]);
+            false -> case al_truthy(xa_be_x64_leaf_in_p(
+                Op,
+                [
+                    0,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8,
+                    16,
+                    51,
+                    80,
+                    83,
+                    86,
+                    87,
+                    88,
+                    89,
+                    90,
+                    91,
+                    94,
+                    116,
+                    117,
+                    152,
+                    168,
+                    184,
+                    185,
+                    191,
+                    195
+                ]
+            )) of
+                true -> nil;
+                false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [1, 2, 14, 38, 56, 77, 79, 92, 95, 114, 135, 143, 245])) of
+                    true -> (al_nth(2, Ins) =:= R);
+                    false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [3, 39, 136, 144])) of
+                        true -> ((al_nth(1, Ins) =:= R) orelse (al_nth(3, Ins) =:= R));
+                        false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [96, 115, 142])) of
+                            true -> (al_nth(1, Ins) =:= R);
+                            false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [40, 42, 44, 120, 148, 187, 196, 197, 246, 247])) of
+                                true -> ((al_nth(2, Ins) =:= R) orelse (al_nth(3, Ins) =:= R));
+                                false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [41, 43, 45, 188, 248])) of
+                                    true -> ((al_nth(1, Ins) =:= R) orelse (al_nth(2, Ins) =:= R) orelse (al_nth(3, Ins) =:= R));
+                                    false -> case (Op =:= 52) of
+                                        true -> (R =:= 0);
+                                        false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [63, 64])) of
+                                            true -> ((al_nth(1, Ins) =:= R) orelse (R =:= 0));
+                                            false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [65, 66])) of
+                                                true -> ((al_nth(1, Ins) =:= R) orelse (R =:= 0) orelse (R =:= 2));
+                                                false -> case (Op =:= 145) of
+                                                    true -> (al_nth(3, Ins) =:= R);
+                                                    false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [76, 140])) of
+                                                        true -> xa_be_x64_leaf_in_p(R, al_cdr(al_cdr(Ins)));
+                                                        false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [57, 58, 67])) of
+                                                            true -> ((al_nth(1, Ins) =:= R) orelse (R =:= 1));
+                                                            false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 61, 62, 137, 183, 138, 207, 141])) of
+                                                                true -> (al_nth(1, Ins) =:= R);
+                                                                false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 69, 78, 139, 163, 189])) of
+                                                                    true -> ((al_nth(1, Ins) =:= R) orelse (al_nth(2, Ins) =:= R));
+                                                                    false -> true
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
                             end
                         end
                     end

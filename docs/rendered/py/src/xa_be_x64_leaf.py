@@ -646,26 +646,71 @@ def xa_be_x64_leaf_flags_dead_p(xs, live, tails, seen):
     else:
         return None
 
-# Report whether clone instruction ins may read register r: sources of moves, lea and movsx; every register operand
-# of read-modify-write ALU ops, cmov and setcc; rcx for shifts by cl. Unmodelled ops count as reading every operand.
+# Report whether clone instruction ins may read register r: sources of moves, loads, stores, lea, movsx, mul/div;
+# every register operand of read-modify-write ALU ops, cmov and setcc; rcx for shifts by cl; implicit return regs
+# (rax/rcx/rdx/r8) on ret (op 21). Unknown opcodes fail closed (return t).
 def xa_be_x64_leaf_reads_reg_p(ins, r):
-    op = head(ins)
-    if al_truthy(xa_be_x64_leaf_in_p(op, [0, 4, 5, 6, 7, 8, 16, 21, 51, 80, 83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 191, 195])):
+    op = (head(ins) if pairp(ins) else None)
+    if (not numberp(op)):
+        return True
+    elif al_equal(op, 21):
+        return xa_be_x64_leaf_in_p(r, [0, 1, 2, 8])
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [
+        0,
+        4,
+        5,
+        6,
+        7,
+        8,
+        16,
+        51,
+        80,
+        83,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        94,
+        116,
+        117,
+        152,
+        168,
+        184,
+        185,
+        191,
+        195
+    ])):
         return None
-    elif al_truthy(xa_be_x64_leaf_in_p(op, [1, 14, 56, 77, 79, 92])):
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [1, 2, 14, 38, 56, 77, 79, 92, 95, 114, 135, 143, 245])):
         return al_equal(nth(2, ins), r)
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [3, 39, 136, 144])):
+        return (al_equal(nth(1, ins), r) or al_equal(nth(3, ins), r))
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [96, 115, 142])):
+        return al_equal(nth(1, ins), r)
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [40, 42, 44, 120, 148, 187, 196, 197, 246, 247])):
+        return (al_equal(nth(2, ins), r) or al_equal(nth(3, ins), r))
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [41, 43, 45, 188, 248])):
+        return (al_equal(nth(1, ins), r) or (al_equal(nth(2, ins), r) or al_equal(nth(3, ins), r)))
+    elif al_equal(op, 52):
+        return al_equal(r, 0)
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [63, 64])):
+        return (al_equal(nth(1, ins), r) or al_equal(r, 0))
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [65, 66])):
+        return (al_equal(nth(1, ins), r) or (al_equal(r, 0) or al_equal(r, 2)))
     elif al_equal(op, 145):
         return al_equal(nth(3, ins), r)
-    elif al_equal(op, 148):
-        return (al_equal(nth(2, ins), r) or al_equal(nth(3, ins), r))
     elif al_truthy(xa_be_x64_leaf_in_p(op, [76, 140])):
         return xa_be_x64_leaf_in_p(r, tail(tail(ins)))
     elif al_truthy(xa_be_x64_leaf_in_p(op, [57, 58, 67])):
         return (al_equal(nth(1, ins), r) or al_equal(r, 1))
     elif al_truthy(xa_be_x64_leaf_in_p(op, [10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 61, 62, 137, 183, 138, 207, 141])):
         return al_equal(nth(1, ins), r)
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 69, 78, 139, 163, 189])):
+        return (al_equal(nth(1, ins), r) or al_equal(nth(2, ins), r))
     else:
-        return xa_be_x64_leaf_in_p(r, tail(ins))
+        return True
 
 # Report whether any instruction of xs may read register r.
 def xa_be_x64_leaf_any_reads_p(xs, r):

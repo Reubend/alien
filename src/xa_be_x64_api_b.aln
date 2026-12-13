@@ -1398,8 +1398,10 @@
              (bjoin-m (xa-be-x64-map-or-nil (xa-be-x64-build-bool-joins blks 0 nblks use-cnt-m (map))))
              (emit-ord0 (xa-be-x64-partition-cold-order-ex (xa-air-ra-res-order ra-res) blks bjoin-m nil nil))
              (emit-ord (xa-be-x64-r3-latch-fallthrough emit-ord0 blks air-l-fn))
+             (leaf-plan (xa-be-leaf-c-abi-plan data-map))
              (xcands (if (and (not (null td)) (xa-tgt-win64-abi-p td) (not (null (xa-be-leaf-ctx-of data-map)))) '(5 4 3 2 1 0) nil))
-             (fr0 (xa-be-x64-fr-with-xmm-cands (xa-be-x64-fr-with-scratch (xa-be-x64-build-frame-opts air-l-fn mfn ra-res vrep-m 'try-frameless) target) xcands))
+             (fmode0 (if (not (null leaf-plan)) 'force-frame 'try-frameless))
+             (fr0 (xa-be-x64-fr-with-xmm-cands (xa-be-x64-fr-with-scratch (xa-be-x64-build-frame-opts air-l-fn mfn ra-res vrep-m fmode0) target) xcands))
              (res0 (xa-be-x64-emit-fn-body-sv-td air-l-fn ra-res loc-map vmap fr0 fn-lbl-map data-map fn-lbl entry-aliases noguard-p blk-lbl-map bmap use-cnt-m bjoin-m emit-ord target clo-self-vids cmod1 sv-m td))
              (need-retry (and (xa-be-x64-fr-frameless-p fr0)
                               (xa-be-x64-ir-uses-neg-rbp-p (car res0))))
@@ -1430,7 +1432,8 @@
                   new-cmod
                   (list n-vregs n-gc-slots tot-bytes (xa-air-ra-res-mode ra-res)
                         ;; The post-emission check's frame facts, so a checked caller can re-check its peepholed IR.
-                        (if check-p (list (xa-be-x64-fr-counted-p fr) n-gc-min noguard-p min-guard) nil)))))))))))
+                        (if check-p (list (xa-be-x64-fr-counted-p fr) n-gc-min noguard-p min-guard) nil)
+                        (if (not (null leaf-plan)) (xa-be-x64-leaf-param-homes air-l-fn leaf-plan loc-map vmap fr) nil)))))))))))
 
 ;; Re-run the post-emission check on a checked function's peepholed IR, the instructions the assembler encodes, with
 ;; the frame facts its compile meta carries; nil when it passes, else the diagnostic (also when the facts are absent).

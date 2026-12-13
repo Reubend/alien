@@ -634,7 +634,7 @@ def xa_obj_a64_emit_tramps_indexed_loop(exps, lib_pfx, tgt_desc, fn_lbl_map, lib
         d = head(exps)
         flbl = xa_obj_resolve_fn_lbl(xa_ffi_exp_alien_fn(d), fn_lbl_map)
         tir = xa_be_a64_emit_export_c_tramp_lbl_opts_lse_out(d, lib_pfx, tgt_desc, flbl, lib_p, lse_p, out_p)
-        return xa_obj_a64_emit_tramps_indexed_loop(tail(exps), lib_pfx, tgt_desc, fn_lbl_map, lib_p, idx, lse_p, out_p, cons(xa_be_a64_leaf_tramp(d, flbl, idx, tir), acc))
+        return xa_obj_a64_emit_tramps_indexed_loop(tail(exps), lib_pfx, tgt_desc, fn_lbl_map, lib_p, idx, lse_p, out_p, cons(xa_be_a64_leaf_tramp_td(d, flbl, idx, tir, tgt_desc), acc))
 
 # Emit AArch64 export-c trampolines, optionally replacing the entry with a verified leaf and outlining shared TC helpers.
 def xa_obj_a64_emit_tramps_indexed(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, idx, lse_p, acc):

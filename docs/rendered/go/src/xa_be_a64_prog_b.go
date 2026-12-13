@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 158 fns, 0 structs | 9 effectful]
+// [Alien pure view (go) | 159 fns, 0 structs | 9 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3923,9 +3923,14 @@ func xaBeA64LeafCloneTry(d any, flbl any, idx any) any {
 	}
 }
 
-// Keep the ordinary trampoline unless both independent proofs pass.
+// Keep the ordinary trampoline unless both independent proofs pass (target-aware entry for Wave 4A-3).
+func xaBeA64LeafTrampTd(d any, flbl any, idx any, general any, td any) any {
+	return xaBeA64LeafTramp3TryTd(d, flbl, idx, general, td)
+}
+
+// Legacy 4-arg entry defaulting target descriptor to aarch64-linux.
 func xaBeA64LeafTramp(d any, flbl any, idx any, general any) any {
-	return xaBeA64LeafTramp3Try(d, flbl, idx, general)
+	return xaBeA64LeafTrampTd(d, flbl, idx, general, nil)
 }
 
 // Common entry shape for MIR mutation cases, with a genuinely dead failure block.

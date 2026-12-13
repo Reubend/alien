@@ -2072,6 +2072,10 @@ export function xaBeA64PeepTryRetarget(ins: unknown, r1: unknown): unknown {
       (rd2 < 31n) &&
       (!(rd2 === 29n)) &&
       (!(rd2 === rd)) &&
+      (!(al_truthy(xaBeA64InListP(head(ins), [sym("ldr-x"), sym("ldr-w"), sym("ldrsw-x"), sym("ldr-b")])) &&
+        al_equal(nth(2n, ins), 29n) &&
+        numberp(nth(3n, ins)) &&
+        (nth(3n, ins) >= 16n))) &&
       al_truthy(xaBeA64PeepKillsGprP(head(tail(r1)), rd)))) {
       return cons(head(ins), cons(rd2, tail(tail(ins))));
     } else {

@@ -2105,6 +2105,7 @@ def xa_be_x64_compile_fn_legalized(air_l_fn0, fn_lbl_map, data_map, cmod, fast_r
             bjoin_m = xa_be_x64_map_or_nil(xa_be_x64_build_bool_joins(blks, 0, nblks, use_cnt_m, {}))
             emit_ord0 = xa_be_x64_partition_cold_order_ex(xa_air_ra_res_order(ra_res), blks, bjoin_m, None, None)
             emit_ord = xa_be_x64_r3_latch_fallthrough(emit_ord0, blks, air_l_fn)
+            leaf_plan = xa_be_leaf_c_abi_plan(data_map)
             xcands = (
                 [5, 4, 3, 2, 1, 0]
                 if ((not (td is None)) and
@@ -2112,11 +2113,9 @@ def xa_be_x64_compile_fn_legalized(air_l_fn0, fn_lbl_map, data_map, cmod, fast_r
                     (not (xa_be_leaf_ctx_of(data_map) is None)))
                 else None
             )
+            fmode0 = (sym("force-frame") if (not (leaf_plan is None)) else sym("try-frameless"))
             fr0 = xa_be_x64_fr_with_xmm_cands(
-                xa_be_x64_fr_with_scratch(
-                    xa_be_x64_build_frame_opts(air_l_fn, mfn, ra_res, vrep_m, sym("try-frameless")),
-                    target
-                ),
+                xa_be_x64_fr_with_scratch(xa_be_x64_build_frame_opts(air_l_fn, mfn, ra_res, vrep_m, fmode0), target),
                 xcands
             )
             res0 = xa_be_x64_emit_fn_body_sv_td(
@@ -2208,7 +2207,12 @@ def xa_be_x64_compile_fn_legalized(air_l_fn0, fn_lbl_map, data_map, cmod, fast_r
                             n_gc_slots,
                             tot_bytes,
                             xa_air_ra_res_mode(ra_res),
-                            ([xa_be_x64_fr_counted_p(fr), n_gc_min, noguard_p, min_guard] if al_truthy(check_p) else None)
+                            ([xa_be_x64_fr_counted_p(fr), n_gc_min, noguard_p, min_guard] if al_truthy(check_p) else None),
+                            (
+                                xa_be_x64_leaf_param_homes(air_l_fn, leaf_plan, loc_map, vmap, fr)
+                                if (not (leaf_plan is None))
+                                else None
+                            )
                         ]
                     ]
                 )

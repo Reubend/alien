@@ -653,29 +653,74 @@ func xaBeX64LeafFlagsDeadP(_ xs: Any?, _ live: Any?, _ tails: Any?, _ seen: Any?
     }
 }
 
-/// Report whether clone instruction ins may read register r: sources of moves, lea and movsx; every register operand
-/// of read-modify-write ALU ops, cmov and setcc; rcx for shifts by cl. Unmodelled ops count as reading every operand.
+/// Report whether clone instruction ins may read register r: sources of moves, loads, stores, lea, movsx, mul/div;
+/// every register operand of read-modify-write ALU ops, cmov and setcc; rcx for shifts by cl; implicit return regs
+/// (rax/rcx/rdx/r8) on ret (op 21). Unknown opcodes fail closed (return t).
 func xaBeX64LeafReadsRegP(_ ins: Any?, _ r: Any?) -> Any? {
-    let op = ins.0
-    if (xaBeX64LeafInP(
+    let op = (pairp(ins) ? ins.0 : nil)
+    if !numberp(op) {
+        return true
+    } else if op == 21 {
+        return xaBeX64LeafInP(r, [0, 1, 2, 8])
+    } else if (xaBeX64LeafInP(
         op,
-        [0, 4, 5, 6, 7, 8, 16, 21, 51, 80, 83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 191, 195]
+        [
+            0,
+            4,
+            5,
+            6,
+            7,
+            8,
+            16,
+            51,
+            80,
+            83,
+            86,
+            87,
+            88,
+            89,
+            90,
+            91,
+            94,
+            116,
+            117,
+            152,
+            168,
+            184,
+            185,
+            191,
+            195
+        ]
     )) != nil {
         return nil
-    } else if (xaBeX64LeafInP(op, [1, 14, 56, 77, 79, 92])) != nil {
+    } else if (xaBeX64LeafInP(op, [1, 2, 14, 38, 56, 77, 79, 92, 95, 114, 135, 143, 245])) != nil {
         return nth(2, ins) == r
+    } else if (xaBeX64LeafInP(op, [3, 39, 136, 144])) != nil {
+        return (nth(1, ins) == r || nth(3, ins) == r)
+    } else if (xaBeX64LeafInP(op, [96, 115, 142])) != nil {
+        return nth(1, ins) == r
+    } else if (xaBeX64LeafInP(op, [40, 42, 44, 120, 148, 187, 196, 197, 246, 247])) != nil {
+        return (nth(2, ins) == r || nth(3, ins) == r)
+    } else if (xaBeX64LeafInP(op, [41, 43, 45, 188, 248])) != nil {
+        return (nth(1, ins) == r || nth(2, ins) == r || nth(3, ins) == r)
+    } else if op == 52 {
+        return r == 0
+    } else if (xaBeX64LeafInP(op, [63, 64])) != nil {
+        return (nth(1, ins) == r || r == 0)
+    } else if (xaBeX64LeafInP(op, [65, 66])) != nil {
+        return (nth(1, ins) == r || r == 0 || r == 2)
     } else if op == 145 {
         return nth(3, ins) == r
-    } else if op == 148 {
-        return (nth(2, ins) == r || nth(3, ins) == r)
     } else if (xaBeX64LeafInP(op, [76, 140])) != nil {
         return xaBeX64LeafInP(r, ins.1.1)
     } else if (xaBeX64LeafInP(op, [57, 58, 67])) != nil {
         return (nth(1, ins) == r || r == 1)
     } else if (xaBeX64LeafInP(op, [10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 61, 62, 137, 183, 138, 207, 141])) != nil {
         return nth(1, ins) == r
+    } else if (xaBeX64LeafInP(op, [22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 69, 78, 139, 163, 189])) != nil {
+        return (nth(1, ins) == r || nth(2, ins) == r)
     } else {
-        return xaBeX64LeafInP(r, ins.1)
+        return true
     }
 }
 

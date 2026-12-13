@@ -153,9 +153,27 @@ xa_be_leaf_md_desc(Insts, CSym, Isa, Abi) ->
                     end;
                 false -> nil
             end,
+            A64SubP = case (not al_truthy(X64P)) of
+                true ->
+                    begin
+                        Si = xa_be_leaf_md_nth(Insts, 2),
+                        ((is_list(Si) andalso Si =/= []) andalso
+                            (al_car(Si) =:= 'sub-i') andalso
+                            (al_nth(1, Si) =:= 31) andalso
+                            (al_nth(2, Si) =:= 31))
+                    end;
+                false -> nil
+            end,
             Cs = case al_truthy(X64P) of
                 true -> xa_be_x64_leaf_md_pushes(al_cdr(al_cdr(Insts)), nil);
-                false -> xa_be_a64_leaf_md_pairs(al_cdr(al_cdr(al_cdr(Insts))), nil)
+                false ->
+                    xa_be_a64_leaf_md_pairs(
+                        case al_truthy(A64SubP) of
+                            true -> al_cdr(al_cdr(al_cdr(Insts)));
+                            false -> al_cdr(al_cdr(Insts))
+                        end,
+                        nil
+                    )
             end,
             K = xa_list_len(Cs),
             SubIns = case al_truthy(X64P) of
@@ -169,9 +187,9 @@ xa_be_leaf_md_desc(Insts, CSym, Isa, Abi) ->
                 true -> al_nth(2, SubIns);
                 false -> case al_truthy(X64P) of
                     true -> 0;
-                    false -> case ((is_list(SubIns) andalso SubIns =/= []) andalso (al_car(SubIns) =:= 'sub-i')) of
+                    false -> case al_truthy(A64SubP) of
                         true -> al_nth(3, SubIns);
-                        false -> -1
+                        false -> 0
                     end
                 end
             end,
@@ -236,17 +254,21 @@ xa_be_leaf_md_ends(Xs, Isa, Base, Pos, Acc) ->
     end.
 
 %% Number of prologue instructions that change the CFA or save a nonvolatile: x86-64 `push rbp`, `mov rbp, rsp`,
-%% the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, `sub sp`, and the pair stores.
+%% the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, optional `sub sp`, and pairs.
 xa_be_leaf_md_npro(D) ->
     K = xa_list_len(xa_be_leaf_desc_cs(D)),
+    AllocP = (xa_be_leaf_desc_n(D) > 0),
     case (not al_truthy(xa_be_leaf_desc_framed_p(D))) of
         true -> 0;
         false -> case (xa_be_leaf_desc_isa(D) =:= "x86-64") of
-            true -> al_wrap((2 + al_wrap((K + case (xa_be_leaf_desc_n(D) > 0) of
+            true -> al_wrap((2 + al_wrap((K + case al_truthy(AllocP) of
     true -> 1;
     false -> 0
 end))));
-            false -> al_wrap((3 + (al_wrap((K + 1)) bsr 1)))
+            false -> al_wrap((2 + al_wrap((case al_truthy(AllocP) of
+    true -> 1;
+    false -> 0
+end + (al_wrap((K + 1)) bsr 1)))))
         end
     end.
 
@@ -949,7 +971,19 @@ xa_be_leaf_cfi_a64(R) ->
     ),
     S2 = xa_be_leaf_cfi_adv(al_car(S1), al_nth(1, Pro), 4, A1),
     A2 = xa_be_leaf_cfi_uleb(29, al_cons(13, al_cdr(S2))),
-    S3 = xa_be_leaf_cfi_a64_pairs(Cs, xa_be_leaf_md_drop(Pro, 3), 4, al_car(S2), A2),
+    S3 = xa_be_leaf_cfi_a64_pairs(
+        Cs,
+        xa_be_leaf_md_drop(
+            Pro,
+            case (al_at(R, 9) > 0) of
+                true -> 3;
+                false -> 2
+            end
+        ),
+        4,
+        al_car(S2),
+        A2
+    ),
     al_cdr(xa_be_leaf_cfi_a64_epis(al_at(R, 13), Cs, al_car(S3), al_cdr(S3))).
 
 xa_be_leaf_cfi_a64_pairs(Cs, Pro, F, Loc, Acc) ->

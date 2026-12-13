@@ -96,14 +96,17 @@
        (vec (xa-be-leaf-frameless-desc isa abi) tier))
       (t
        (let* ((saves (if (fx= tier 2) (if x64-p (xa-be-x64-leaf-md-restores stub nil) (xa-be-a64-leaf-md-restores stub nil)) nil))
-              (cs (if x64-p (xa-be-x64-leaf-md-pushes (cdr (cdr insts)) nil) (xa-be-a64-leaf-md-pairs (cdr (cdr (cdr insts))) nil)))
+              (a64-sub-p (and (not x64-p) (let ((si (xa-be-leaf-md-nth insts 2)))
+                                            (and (pairp si) (eq (car si) 'sub-i) (equal (nth 1 si) 31) (equal (nth 2 si) 31)))))
+              (cs (if x64-p (xa-be-x64-leaf-md-pushes (cdr (cdr insts)) nil)
+                    (xa-be-a64-leaf-md-pairs (if a64-sub-p (cdr (cdr (cdr insts))) (cdr (cdr insts))) nil)))
               (k (xa-list-len cs))
               (sub-ins (if x64-p (xa-be-leaf-md-nth insts (fx+ 2 k)) (xa-be-leaf-md-nth insts 2)))
               (n (cond
                    ((and x64-p (pairp sub-ins) (equal (car sub-ins) 12) (equal (nth 1 sub-ins) 4)) (nth 2 sub-ins))
                    (x64-p 0)
-                   ((and (pairp sub-ins) (eq (car sub-ins) 'sub-i)) (nth 3 sub-ins))
-                   (t -1)))
+                   (a64-sub-p (nth 3 sub-ins))
+                   (t 0)))
               (d (xa-be-leaf-mk-desc isa abi t (fx= tier 2) cs n saves))
               (pro (if x64-p (xa-be-x64-leaf-prologue d) (xa-be-a64-leaf-prologue d))))
          (if (and (fx>= n 0) (xa-be-leaf-md-starts-p insts pro) (xa-be-leaf-desc-ok-p d tier)) (vec d tier) nil))))))
@@ -135,13 +138,14 @@
       (xa-be-leaf-md-ends (cdr xs) isa base np (cons (fx- np base) acc)))))
 
 ;; Number of prologue instructions that change the CFA or save a nonvolatile: x86-64 `push rbp`, `mov rbp, rsp`,
-;; the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, `sub sp`, and the pair stores.
+;; the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, optional `sub sp`, and pairs.
 (def xa-be-leaf-md-npro (d)
-  (let ((k (xa-list-len (xa-be-leaf-desc-cs d))))
+  (let ((k (xa-list-len (xa-be-leaf-desc-cs d)))
+        (alloc-p (fx> (xa-be-leaf-desc-n d) 0)))
     (cond
       ((not (xa-be-leaf-desc-framed-p d)) 0)
-      ((equal (xa-be-leaf-desc-isa d) "x86-64") (fx+ 2 (fx+ k (if (fx> (xa-be-leaf-desc-n d) 0) 1 0))))
-      (t (fx+ 3 (fxshr (fx+ k 1) 1))))))
+      ((equal (xa-be-leaf-desc-isa d) "x86-64") (fx+ 2 (fx+ k (if alloc-p 1 0))))
+      (t (fx+ 2 (fx+ (if alloc-p 1 0) (fxshr (fx+ k 1) 1)))))))
 
 ;; Epilogue instruction count before the tail (x86-64 `[add] pops pop-rbp`; AArch64 `ldp pairs, mov sp, ldp-post`).
 (def xa-be-leaf-md-epi-n (d)
@@ -454,7 +458,7 @@
          (a1 (xa-be-leaf-cfi-off 30 1 (xa-be-leaf-cfi-off 29 2 (xa-be-leaf-cfi-uleb 16 (cons 14 (cdr s1))))))
          (s2 (xa-be-leaf-cfi-adv (car s1) (nth 1 pro) 4 a1))
          (a2 (xa-be-leaf-cfi-uleb 29 (cons 13 (cdr s2))))
-         (s3 (xa-be-leaf-cfi-a64-pairs cs (xa-be-leaf-md-drop pro 3) 4 (car s2) a2)))
+         (s3 (xa-be-leaf-cfi-a64-pairs cs (xa-be-leaf-md-drop pro (if (fx> (vec-ref r 9) 0) 3 2)) 4 (car s2) a2)))
     (cdr (xa-be-leaf-cfi-a64-epis (vec-ref r 13) cs (car s3) (cdr s3)))))
 (def xa-be-leaf-cfi-a64-pairs (cs pro f loc acc)
   (if (or (null cs) (null pro))

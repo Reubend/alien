@@ -2271,7 +2271,9 @@
         ldr-b ldur-b ldrsb-x ldursb-x
         ldr-rx ldr-rw ldrsw-rx ldr-rh ldrsh-rx ldr-rb ldrsb-rx)
        (let ((d (nth 1 ins)))
-         (and (fx>= d 0) (fx<= d 25))))
+         (and (fx>= d 0) (fx<= d 25)
+              (not (and (xa-be-a64-in-list-p op '(ldr-x ldr-w ldrsw-x ldr-b)) (equal (nth 2 ins) 29)
+                        (numberp (nth 3 ins)) (fx>= (nth 3 ins) 16))))))
       (else nil))))
 
 ;; Partition `ir` into basic blocks `(bid rev-insns buse bdef succ-lbls exit-live fallthrough-p)`,

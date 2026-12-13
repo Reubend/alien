@@ -2794,12 +2794,11 @@ func xaBeX64CompileFnLegalized(airLFn0 any, fnLblMap any, dataMap any, cmod any,
 			bjoinM := xaBeX64MapOrNil(xaBeX64BuildBoolJoins(blks, 0, nblks, useCntM, map[any]any{}))
 			emitOrd0 := xaBeX64PartitionColdOrderEx(xaAirRaResOrder(raRes), blks, bjoinM, nil, nil)
 			emitOrd := xaBeX64R3LatchFallthrough(emitOrd0, blks, airLFn)
+			leafPlan := xaBeLeafCAbiPlan(dataMap)
 			xcands := func() any { if ((!(td == nil)) && alTruthy(xaTgtWin64AbiP(td)) && (!(xaBeLeafCtxOf(dataMap) == nil))) { return []any{5, 4, 3, 2, 1, 0} }; return nil }()
+			fmode0 := func() any { if (!(leafPlan == nil)) { return alSym("force-frame") }; return alSym("try-frameless") }()
 			fr0 := xaBeX64FrWithXmmCands(
-				xaBeX64FrWithScratch(
-					xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, alSym("try-frameless")),
-					target,
-				),
+				xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, fmode0), target),
 				xcands,
 			)
 			res0 := xaBeX64EmitFnBodySvTd(
@@ -2888,6 +2887,7 @@ func xaBeX64CompileFnLegalized(airLFn0 any, fnLblMap any, dataMap any, cmod any,
 							totBytes,
 							xaAirRaResMode(raRes),
 							func() any { if alTruthy(checkP) { return []any{xaBeX64FrCountedP(fr), nGcMin, noguardP, minGuard} }; return nil }(),
+							func() any { if (!(leafPlan == nil)) { return xaBeX64LeafParamHomes(airLFn, leafPlan, locMap, vmap, fr) }; return nil }(),
 						},
 					},
 				)

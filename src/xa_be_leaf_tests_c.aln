@@ -987,6 +987,470 @@
       (list "w4a2-csh-inc-wrap-smax-widens" (nth 1 (xa-be-leaf-st-av an-w2 "hd" "i")) (xa-be-leaf-iv-smax))
       (list "w4a2-csh-dec-wrap-smin-widens" (nth 0 (xa-be-leaf-st-av an-w3 "hd" "i")) (xa-be-leaf-iv-smin)))))
 
+;; Wave 4A-3 classifier, signature-gate, and `xa-be-x64-load-tier2-params` emitted `r11`-pair self-tests (Section 3.5, 3.8, Test #10).
+(def xa-be-leaf-stc-w4a3-cls-cases ()
+  (let* ((td-lin (xa-tgt-lookup "x86-64-linux"))
+         (td-w64 (xa-tgt-lookup "x86-64-pc-windows-msvc"))
+         (td-a64 (xa-tgt-lookup "aarch64-linux"))
+         (td-mac (xa-tgt-lookup "aarch64-apple-darwin"))
+         (p8f '(("a" . "f64") ("b" . "f64") ("c" . "f64") ("d" . "f64") ("e" . "f64") ("f" . "f64") ("g" . "f64") ("h" . "f64")))
+         (p10i '(("a" . "i64") ("b" . "i64") ("c" . "i64") ("d" . "i64") ("e" . "i64") ("f" . "i64") ("g" . "i64") ("h" . "i64") ("i" . "bool") ("j" . "i32")))
+         (p11i (cons '("k" . "i64") p10i))
+         (cw64 (xa-ffi-classify-args p8f td-w64 0))
+         (ca64 (xa-be-a64-classify-args p10i td-a64 0))
+         (cmac (xa-be-a64-classify-args p10i td-mac 0))
+         ;; Produce the spilled `raw-f64` `r11` pair by calling `xa-be-x64-load-tier2-params` itself (Test #10).
+         (fr-t2 (let ((f (xa-air-list-to-vec (xa-be-leaf-st-rep nil 29 nil))))
+                  (put f 9 (put (map) 0 -24))))
+         (t2-st (xa-be-x64-load-tier2-params (list (cons 4 (list 'raw-slot 0))) fr-t2 (list nil nil nil)))
+         (t2-ins (reverse (car t2-st)))
+         (t2-body (xa-air-list-to-vec (xa-append-fast (list '(0 ".L0")) (xa-append-fast t2-ins (list '(28 7 7) '(5 "e" ".Lb") '(21))))))
+         (t2-desc (list (list 48 "raw-f64" 8 (cons 'mem -24)))))
+    (list
+      (list "w4a3-sig-10-sysv-ok" (xa-be-x64-leaf-u-sig-p p10i "i64" nil) t)
+      (list "w4a3-sig-10-win64-ok" (xa-be-x64-leaf-u-sig-p p10i "i64" t) t)
+      (list "w4a3-sig-10-a64-ok" (xa-be-a64-leaf-u-sig-p p10i "i64") t)
+      (list "w4a3-sig-11-sysv-reject" (xa-be-x64-leaf-u-sig-p p11i "i64" nil) nil)
+      (list "w4a3-sig-11-win64-reject" (xa-be-x64-leaf-u-sig-p p11i "i64" t) nil)
+      (list "w4a3-sig-11-a64-reject" (xa-be-a64-leaf-u-sig-p p11i "i64") nil)
+      (list "w4a3-win64-sum8-slots" (list (nth 2 (nth 4 cw64)) (nth 2 (nth 5 cw64)) (nth 2 (nth 6 cw64)) (nth 2 (nth 7 cw64))) '(32 40 48 56))
+      (list "w4a3-win64-sum8-arg-regs-only4" (xa-be-x64-leaf-arg-regs-cls cw64 t nil) '((f . 0) (f . 1) (f . 2) (f . 3)))
+      (list "w4a3-linux-a64-stack-slots" (list (nth 2 (nth 8 ca64)) (nth 2 (nth 9 ca64))) '(0 8))
+      (list "w4a3-apple-a64-packed-slots" (list (nth 2 (nth 8 cmac)) (nth 3 (nth 8 cmac)) (nth 2 (nth 9 cmac)) (nth 3 (nth 9 cmac))) '(0 1 4 4))
+      (list "w4a3-load-tier2-params-emits-r11-pair" t2-ins '((2 11 5 48) (3 5 -24 11)))
+      (list "w4a3-load-tier2-params-pair-passes-mir-prefix" (xa-be-leaf-prefix-ok-ex-p t2-body "x86-64" ".Lb" t2-desc -32 -16 nil) t)
+      (list "w4a3-frameless-desc-with-stack-rejected" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "sysv" nil t nil 0 nil) 2) nil))))
+
+;; Helper: run `xa-be-leaf-prefix-ok-ex-p` on instruction list xs with explicit caller-stack descriptor and bounds.
+(def xa-be-leaf-stc-stk-ok (xs isa bail desc flo fhi w64)
+  (xa-be-leaf-prefix-ok-ex-p (xa-air-list-to-vec xs) isa bail desc flo fhi w64))
+
+;; Wave 4A-3 Section 3.5 caller-stack MIR prefix exception positives & adversarial negatives (Test #10).
+(def xa-be-leaf-stc-w4a3-mir-cases ()
+  (let* ((d-all (list (list 16 "tagged-61-signed" 8 (cons 'gpr 0)) (list 24 "tagged-60-unsigned" 8 (cons 'gpr 10))
+                      (list 32 "raw-i32" 4 (cons 'gpr 8)) (list 40 "raw-u32" 4 (cons 'gpr 9))
+                      (list 48 "raw-bool" 1 (cons 'gpr 7)) (list 56 "raw-f64" 8 (cons 'fpr 4))))
+         ;; SysV k = 2, N = 96 frame: <cs> at [-16, 0), private allocation [-112, -16).
+         (d-k2 (list (list 64 "raw-f64" 8 (cons 'mem -104)) (list 72 "raw-f64" 8 (cons 'mem -112))))
+         (d-i32 (list (list 16 "raw-i32" 4 (cons 'gpr 0))))
+         (d-a64 (list (list 16 "raw-bool" 1 (cons 'gpr 8)) (list 17 "raw-bool" 1 (cons 'gpr 9))
+                      (list 20 "raw-i32" 4 (cons 'gpr 10)) (list 24 "tagged-60-unsigned" 8 (cons 'gpr 11))
+                      (list 32 "raw-f64" 8 (cons 'fpr 4)) (list 40 "raw-f64" 8 (cons 'mem -48)))))
+    (list
+      ;; Positives
+      (list "w4a3-x64-all-tags-t2-prefix-ok"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 0 5 16) (34 0 3) (2 10 5 24) (34 10 3) (135 11 5 32) (145 32 8 11) (34 8 3)
+                                 (135 9 5 40) (34 9 3) (38 7 5 48) (95 4 5 56) (28 7 7) (5 "e" ".Lb") (86 0 4) (21))
+          "x86-64" ".Lb" d-all -64 0 nil) t)
+      (list "w4a3-x64-k2-n96-two-spilled-f64-r11-pairs-ok"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 11 5 64) (3 5 -104 11) (2 11 5 72) (3 5 -112 11) (28 7 7) (5 "e" ".Lb") (95 0 5 -112) (21))
+          "x86-64" ".Lb" d-k2 -112 -16 nil) t)
+      (list "w4a3-a64-apple-packed-t2-prefix-ok"
+        (xa-be-leaf-stc-stk-ok '((lbl ".L0") (ldr-b 8 29 16) (ldr-b 9 29 17) (ldrsw-x 10 29 20) (ldr-x 11 29 24)
+                                 (ldr-d 4 29 32) (ldr-x 16 29 40) (stur-x 16 29 -48) (cbz 0 ".Lb") (fadd-d 0 0 4) (ret))
+          "aarch64" ".Lb" d-a64 -64 -16 nil) t)
+      ;; Caller-stack writes rejected
+      (list "w4a3-neg-x64-write-caller-stack-gpr" (xa-be-leaf-stc-stk-ok '((0 ".L0") (3 5 16 0) (21)) "x86-64" nil d-all -64 0 nil) nil)
+      (list "w4a3-neg-x64-write-caller-stack-xmm" (xa-be-leaf-stc-stk-ok '((0 ".L0") (96 5 56 4) (21)) "x86-64" nil d-all -64 0 nil) nil)
+      (list "w4a3-neg-a64-write-caller-stack" (xa-be-leaf-stc-stk-ok '((lbl ".L0") (str-x 0 29 24) (ret)) "aarch64" nil d-a64 -64 -16 nil) nil)
+      ;; Out-of-bounds / undeclared / unaligned offsets rejected
+      (list "w4a3-neg-x64-load-retaddr-rbp8" (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 0 5 8) (21)) "x86-64" nil d-all -64 0 nil) nil)
+      (list "w4a3-neg-x64-load-saved-rbp0" (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 0 5 0) (21)) "x86-64" nil d-all -64 0 nil) nil)
+      (list "w4a3-neg-x64-load-undeclared-rbp80" (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 0 5 80) (21)) "x86-64" nil d-all -64 0 nil) nil)
+      (list "w4a3-neg-a64-load-saved-lr-x29-8" (xa-be-leaf-stc-stk-ok '((lbl ".L0") (ldr-x 0 29 8) (ret)) "aarch64" nil d-a64 -64 -16 nil) nil)
+      (list "w4a3-neg-a64-unaligned-desc-4b"
+        (xa-be-leaf-stc-stk-ok '((lbl ".L0") (ldrsw-x 10 29 18) (ret)) "aarch64" nil (list (list 18 "raw-i32" 4 (cons 'gpr 10))) -64 -16 nil) nil)
+      ;; Wrong width rejected
+      (list "w4a3-neg-x64-wrong-width-8b-on-u32" (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 9 5 40) (21)) "x86-64" nil d-all -64 0 nil) nil)
+      (list "w4a3-neg-x64-wrong-width-8b-on-bool" (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 7 5 48) (21)) "x86-64" nil d-all -64 0 nil) nil)
+      (list "w4a3-neg-x64-wrong-width-4b-on-i64" (xa-be-leaf-stc-stk-ok '((0 ".L0") (135 0 5 16) (21)) "x86-64" nil d-all -64 0 nil) nil)
+      (list "w4a3-neg-a64-wrong-width-ldrx-on-bool" (xa-be-leaf-stc-stk-ok '((lbl ".L0") (ldr-x 8 29 16) (ret)) "aarch64" nil d-a64 -64 -16 nil) nil)
+      ;; Mid-body / post-effect caller-stack loads rejected
+      (list "w4a3-neg-x64-load-after-store" (xa-be-leaf-stc-stk-ok '((0 ".L0") (3 7 0 6) (2 0 5 16) (21)) "x86-64" ".Lb" d-all -64 0 nil) nil)
+      (list "w4a3-neg-x64-load-after-fp" (xa-be-leaf-stc-stk-ok '((0 ".L0") (86 0 1) (2 0 5 16) (21)) "x86-64" nil d-all -64 0 nil) nil)
+      (list "w4a3-neg-x64-load-after-branch-label" (xa-be-leaf-stc-stk-ok '((0 ".L0") (28 7 7) (5 "e" ".L1") (0 ".L1") (2 0 5 16) (21)) "x86-64" nil d-all -64 0 nil) nil)
+      (list "w4a3-neg-a64-load-after-store" (xa-be-leaf-stc-stk-ok '((lbl ".L0") (str-x 0 1 0) (ldr-x 11 29 24) (ret)) "aarch64" ".Lb" d-a64 -64 -16 nil) nil)
+      ;; raw-i32 pair negatives (Sol R5-3, Opus R5-3)
+      (list "w4a3-neg-i32-lone-mov-rm32" (xa-be-leaf-stc-stk-ok '((0 ".L0") (135 0 5 16) (34 0 3) (21)) "x86-64" nil d-i32 -64 0 nil) nil)
+      (list "w4a3-neg-i32-movsx-wrong-src" (xa-be-leaf-stc-stk-ok '((0 ".L0") (135 11 5 16) (145 32 0 6) (21)) "x86-64" nil d-i32 -64 0 nil) nil)
+      (list "w4a3-neg-i32-movsx-width-16" (xa-be-leaf-stc-stk-ok '((0 ".L0") (135 11 5 16) (145 16 0 11) (21)) "x86-64" nil d-i32 -64 0 nil) nil)
+      (list "w4a3-neg-i32-separated-pair" (xa-be-leaf-stc-stk-ok '((0 ".L0") (135 11 5 16) (1 10 6) (145 32 0 11) (21)) "x86-64" nil d-i32 -64 0 nil) nil)
+      (list "w4a3-neg-i32-label-between-pair" (xa-be-leaf-stc-stk-ok '((0 ".L0") (135 11 5 16) (0 ".Lm") (145 32 0 11) (21)) "x86-64" nil d-i32 -64 0 nil) nil)
+      (list "w4a3-neg-i32-indexed-120" (xa-be-leaf-stc-stk-ok '((0 ".L0") (120 0 5 11 16) (21)) "x86-64" nil d-i32 -64 0 nil) nil)
+      (list "w4a3-neg-i32-scratch-read-after-pair" (xa-be-leaf-stc-stk-ok '((0 ".L0") (135 11 5 16) (145 32 0 11) (23 0 11) (21)) "x86-64" nil d-i32 -64 0 nil) nil)
+      ;; Spilled raw-f64 r11 pair negatives (Sol R10-2, Neon R11-1, Opus R11-1)
+      (list "w4a3-neg-f64-store-wrong-arg-slot" (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 11 5 64) (3 5 -112 11) (21)) "x86-64" ".Lb" d-k2 -112 -16 nil) nil)
+      (list "w4a3-neg-f64-store-temp-slot" (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 11 5 64) (3 5 -24 11) (21)) "x86-64" ".Lb" d-k2 -112 -16 nil) nil)
+      (list "w4a3-neg-f64-store-cs-slot-8"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 11 5 64) (3 5 -8 11) (21)) "x86-64" ".Lb" (list (list 64 "raw-f64" 8 (cons 'mem -8))) -112 -16 nil) nil)
+      (list "w4a3-neg-f64-store-cs-slot-16"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 11 5 64) (3 5 -16 11) (21)) "x86-64" ".Lb" (list (list 64 "raw-f64" 8 (cons 'mem -16))) -112 -16 nil) nil)
+      (list "w4a3-neg-f64-store-below-alloc-120"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 11 5 72) (3 5 -120 11) (21)) "x86-64" ".Lb" (list (list 72 "raw-f64" 8 (cons 'mem -120))) -112 -16 nil) nil)
+      (list "w4a3-neg-f64-store-wrong-width-mr32" (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 11 5 64) (136 5 -104 11) (21)) "x86-64" ".Lb" d-k2 -112 -16 nil) nil)
+      (list "w4a3-neg-f64-wrong-scratch-r10" (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 10 5 64) (3 5 -104 10) (21)) "x86-64" ".Lb" d-k2 -112 -16 nil) nil)
+      (list "w4a3-neg-f64-separated-pair" (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 11 5 64) (1 10 7) (3 5 -104 11) (21)) "x86-64" ".Lb" d-k2 -112 -16 nil) nil)
+      (list "w4a3-neg-f64-jump-lands-on-store" (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 11 5 64) (0 ".Ls") (3 5 -104 11) (21)) "x86-64" ".Lb" d-k2 -112 -16 nil) nil)
+      (list "w4a3-neg-f64-r11-read-after-store" (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 11 5 64) (3 5 -104 11) (1 0 11) (21)) "x86-64" ".Lb" d-k2 -112 -16 nil) nil)
+      ;; Win64 xmm6 in stack load rejected
+      (list "w4a3-neg-win64-xmm6-stack-load"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (95 6 5 48) (21)) "x86-64" nil (list (list 48 "raw-f64" 8 (cons 'fpr 6))) -64 0 t) nil))))
+
+;; Round-2 Wave 4A-3 adversarial MIR & descriptor regressions (Sol-H1, Opus-L1, Sol-M1, Opus-L2, Opus-L4).
+(def xa-be-leaf-stc-w4a3-r2-cases ()
+  (let* ((d-i32-0 (list (list 16 "raw-i32" 4 (cons 'gpr 0))))
+         (d-i32-1 (list (list 16 "raw-i32" 4 (cons 'gpr 1))))
+         (d-i64-0 (list (list 16 "tagged-61-signed" 8 (cons 'gpr 0))))
+         (d-two (list (list 16 "tagged-61-signed" 8 (cons 'gpr 0)) (list 24 "tagged-61-signed" 8 (cons 'gpr 10))))
+         (d-f64-4 (list (list 48 "raw-f64" 8 (cons 'fpr 4))))
+         (d-i32-m (list (list 24 "raw-i32" 4 (cons 'mem -16))))
+         (da-i64 (list (list 16 "tagged-61-signed" 8 (cons 'gpr 8))))
+         (da-f64 (list (list 32 "raw-f64" 8 (cons 'fpr 4))))
+         (da-f64m (list (list 16 "raw-f64" 8 (cons 'mem -16))))
+         ;; Real production descriptor check on x86-64 (7 i32 args: 7th param on caller stack [rbp+16]).
+         (p7 '((a . "i32") (b . "i32") (c . "i32") (d . "i32") (e . "i32") (f . "i32") (g . "i32")))
+         (s7 (cat "(air-module m (func f7 ((a val) (b val) (c val) (d val) (e val) (f val) (g val)) -> (val)"
+                  " (block entry ((a val) (b val) (c val) (d val) (e val) (f val) (g val))"
+                  "  (= (wa i64) (l.val.bits a)) (= (wg i64) (l.val.bits g)) (= (s i64) (l.add wa wg))"
+                  "  (= (r val) (l.fix.word s)) (ret r))))"))
+         (u7 (xa-be-leaf-st-unify s7 '(("a" . "i32") ("b" . "i32") ("c" . "i32") ("d" . "i32") ("e" . "i32") ("f" . "i32") ("g" . "i32")) "i64"))
+         (tdx (xa-tgt-lookup "x86-64-linux"))
+         (cls7 (xa-ffi-classify-args p7 tdx 0))
+         (tags7 (if (null u7) nil (xa-be-leaf-ub-tag-list (xa-air-fn-params (nth 0 u7)) (nth 3 u7))))
+         (plan7 (if (null u7) nil (vec 'leaf-c-abi cls7 tags7 tdx)))
+         (c7 (if (null u7) nil (xa-be-x64-leaf-u-compile-plan (nth 0 u7) "f7" "f7" (xa-be-x64-leaf-ra-tgt-sysv) tdx plan7)))
+         (h7 (if (pairp c7) (cdr c7) nil))
+         (g7-home (if (pairp h7) (nth 3 (car h7)) nil))
+         (g7-wrong
+           (if (and (pairp g7-home)
+                 (eq (car g7-home) 'gpr)
+                 (fx= (cdr g7-home) 0))
+             10
+             0))
+         ;; Real production descriptor check on AArch64 (9 i32 args: 9th param on caller stack [x29,#16]).
+         (p9 '((a . "i32") (b . "i32") (c . "i32") (d . "i32") (e . "i32") (f . "i32") (g . "i32") (h . "i32") (i . "i32")))
+         (s9 (cat "(air-module m (func f9 ((a val) (b val) (c val) (d val) (e val) (f val) (g val) (h val) (i val)) -> (val)"
+                  " (block entry ((a val) (b val) (c val) (d val) (e val) (f val) (g val) (h val) (i val))"
+                  "  (= (wa i64) (l.val.bits a)) (= (wi i64) (l.val.bits i)) (= (s i64) (l.add wa wi))"
+                  "  (= (r val) (l.fix.word s)) (ret r))))"))
+         (u9 (xa-be-leaf-st-unify s9 '(("a" . "i32") ("b" . "i32") ("c" . "i32") ("d" . "i32") ("e" . "i32") ("f" . "i32") ("g" . "i32") ("h" . "i32") ("i" . "i32")) "i64"))
+         (tda (xa-tgt-lookup "aarch64-linux"))
+         (cls9 (xa-be-a64-classify-args p9 tda 0))
+         (tags9 (if (null u9) nil (xa-be-leaf-ub-tag-list (xa-air-fn-params (nth 0 u9)) (nth 3 u9))))
+         (plan9 (if (null u9) nil (vec 'leaf-c-abi cls9 tags9 tda)))
+         (c9 (if (null u9) nil (xa-be-a64-leaf-u-compile-plan (nth 0 u9) "f9" "f9" (xa-be-a64-leaf-ra-tgt) plan9)))
+         (h9 (if (pairp c9) (cdr c9) nil))
+         (i9-home (if (pairp h9) (nth 3 (car h9)) nil))
+         (i9-wrong (if (and (pairp i9-home) (eq (car i9-home) 'gpr)) (if (fx= (cdr i9-home) 8) 9 8) 9))
+         ;; Opus-L4: AArch64 framed N == 0 prologue and unwind metadata roundtrip.
+         (da-n0 (xa-be-a64-leaf-mk-desc-ex nil nil nil 0 t))
+         (pa-n0 (xa-be-a64-leaf-prologue da-n0))
+         (mda-n0 (xa-be-leaf-md-desc (xa-append-fast pa-n0 '((ldr-x 0 29 16) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret))) "k" "aarch64" "aapcs64")))
+    (list
+      ;; Sol-H1 + Opus-L1: exact homes, 1-to-1 bijection, encoding limits, production descriptors
+      (list "w4a3-r2-neg-reg-wildcard-rejected"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (135 11 5 16) (145 32 0 11) (21)) "x86-64" nil '((16 "raw-i32" 4 reg)) -16 0 nil) nil)
+      (list "w4a3-r2-neg-x64-i32-wrong-dst-reg"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (135 11 5 16) (145 32 1 11) (21)) "x86-64" nil d-i32-0 -16 0 nil) nil)
+      (list "w4a3-r2-neg-x64-f64-wrong-dst-xmm"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (95 3 5 48) (21)) "x86-64" nil d-f64-4 -16 0 nil) nil)
+      (list "w4a3-r2-neg-x64-i64-wrong-dst-reg"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 10 5 16) (21)) "x86-64" nil d-i64-0 -16 0 nil) nil)
+      (list "w4a3-r2-neg-x64-missing-load"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (4 0 0) (21)) "x86-64" nil d-i32-0 -16 0 nil) nil)
+      (list "w4a3-r2-neg-x64-missing-one-of-two"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 0 5 16) (21)) "x86-64" nil d-two -16 0 nil) nil)
+      (list "w4a3-r2-neg-x64-duplicate-load"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 0 5 16) (2 0 5 16) (21)) "x86-64" nil d-i64-0 -16 0 nil) nil)
+      (list "w4a3-r2-neg-x64-disp-exceeds-i32"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 0 5 4294967312) (21)) "x86-64" nil (list (list 4294967312 "tagged-61-signed" 8 (cons 'gpr 0))) -16 0 nil) nil)
+      (list "w4a3-r2-neg-x64-loop-to-entry-lbl0"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 0 5 16) (7 ".L0")) "x86-64" nil d-i64-0 -16 0 nil) nil)
+      (list "w4a3-r2-neg-x64-spilled-int-wrong-slot"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (135 11 5 24) (145 32 11 11) (34 11 3) (3 5 -24 11) (21)) "x86-64" nil d-i32-m -32 0 nil) nil)
+      (list "w4a3-r2-pos-x64-spilled-int-exact-slot"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (135 11 5 24) (145 32 11 11) (34 11 3) (3 5 -16 11) (21)) "x86-64" nil d-i32-m -32 0 nil) t)
+      (list "w4a3-r2-neg-a64-wrong-dst-gpr"
+        (xa-be-leaf-stc-stk-ok '((lbl ".L0") (ldr-x 9 29 16) (ret)) "aarch64" nil da-i64 -16 0 nil) nil)
+      (list "w4a3-r2-neg-a64-wrong-dst-fpr"
+        (xa-be-leaf-stc-stk-ok '((lbl ".L0") (ldr-d 5 29 32) (ret)) "aarch64" nil da-f64 -16 0 nil) nil)
+      (list "w4a3-r2-neg-a64-missing-load"
+        (xa-be-leaf-stc-stk-ok '((lbl ".L0") (movz 0 0 0) (ret)) "aarch64" nil da-i64 -16 0 nil) nil)
+      (list "w4a3-r2-neg-a64-duplicate-load"
+        (xa-be-leaf-stc-stk-ok '((lbl ".L0") (ldr-x 8 29 16) (ldr-x 8 29 16) (ret)) "aarch64" nil da-i64 -16 0 nil) nil)
+      (list "w4a3-r2-neg-a64-overlapping-desc"
+        (xa-be-leaf-stc-stk-ok '((lbl ".L0") (ldr-x 8 29 16) (ldrsw-x 9 29 20) (ret)) "aarch64" nil
+          (list (list 16 "tagged-61-signed" 8 (cons 'gpr 8)) (list 20 "raw-i32" 4 (cons 'gpr 9))) -16 0 nil) nil)
+      (list "w4a3-r2-prod-x64-home-exact-gpr" (and (pairp g7-home) (eq (car g7-home) 'gpr)) t)
+      (list "w4a3-r2-prod-x64-mut-wrong-reg-rejected"
+        (xa-be-leaf-stc-stk-ok (list '(0 ".L0") '(135 11 5 16) (list 145 32 g7-wrong 11) '(21)) "x86-64" nil h7 -16 0 nil) nil)
+      (list "w4a3-r2-prod-x64-mut-missing-rejected"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (4 0 0) (21)) "x86-64" nil h7 -16 0 nil) nil)
+      (list "w4a3-r2-prod-x64-mut-dup-rejected"
+        (xa-be-leaf-stc-stk-ok (list '(0 ".L0") '(135 11 5 16) (list 145 32 (cdr g7-home) 11) '(135 11 5 16) (list 145 32 (cdr g7-home) 11) '(21))
+          "x86-64" nil h7 -16 0 nil) nil)
+      (list "w4a3-r2-prod-a64-home-exact-gpr" (and (pairp i9-home) (eq (car i9-home) 'gpr)) t)
+      (list "w4a3-r2-prod-a64-mut-wrong-reg-rejected"
+        (xa-be-leaf-stc-stk-ok (list '(lbl ".L0") (list 'ldrsw-x i9-wrong 29 16) '(ret)) "aarch64" nil h9 -16 0 nil) nil)
+      ;; Sol-M1: implicit RAX/return-reg read on x86-64 ret, and x16 read after AArch64 spilled f64 copy
+      (list "w4a3-r2-neg-x64-i32-scratch-rax-escapes-ret"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (135 0 5 16) (145 32 1 0) (21)) "x86-64" nil d-i32-1 -16 0 nil) nil)
+      (list "w4a3-r2-pos-x64-i32-scratch-rax-killed-before-ret"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (135 0 5 16) (145 32 1 0) (4 0 7) (21)) "x86-64" nil d-i32-1 -16 0 nil) t)
+      (list "w4a3-r2-neg-x64-i32-scratch-rdx-escapes-ret"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (135 2 5 16) (145 32 1 2) (21)) "x86-64" nil d-i32-1 -16 0 nil) nil)
+      (list "w4a3-r2-neg-a64-f64-x16-read-mov"
+        (xa-be-leaf-stc-stk-ok '((lbl ".L0") (ldr-x 16 29 16) (stur-x 16 29 -16) (mov-rr 0 16) (ret)) "aarch64" nil da-f64m -16 0 nil) nil)
+      (list "w4a3-r2-neg-a64-f64-x16-read-cbz"
+        (xa-be-leaf-stc-stk-ok '((lbl ".L0") (ldr-x 16 29 16) (stur-x 16 29 -16) (cbz 16 ".Lb") (ret)) "aarch64" ".Lb" da-f64m -16 0 nil) nil)
+      (list "w4a3-r2-neg-a64-f64-x16-read-tbz"
+        (xa-be-leaf-stc-stk-ok '((lbl ".L0") (ldr-x 16 29 16) (stur-x 16 29 -16) (tbz 16 0 ".Lb") (ret)) "aarch64" ".Lb" da-f64m -16 0 nil) nil)
+      (list "w4a3-r2-neg-a64-f64-x16-read-after-branch"
+        (xa-be-leaf-stc-stk-ok '((lbl ".L0") (ldr-x 16 29 16) (stur-x 16 29 -16) (b ".L1") (lbl ".L1") (add-r 0 0 16) (ret)) "aarch64" nil da-f64m -16 0 nil) nil)
+      (list "w4a3-r2-pos-a64-f64-x16-killed-before-read"
+        (xa-be-leaf-stc-stk-ok '((lbl ".L0") (ldr-x 16 29 16) (stur-x 16 29 -16) (movz 16 0 0) (mov-rr 0 16) (ret)) "aarch64" nil da-f64m -16 0 nil) t)
+      ;; Opus-L2: standalone xa-be-leaf-prefix-ok-ex-p rejects RMW, SIMD store, VSIB, base-mod, writeback targeting rbp/x29/rsp/sp
+      (list "w4a3-r2-neg-x64-lock-xadd-rbp"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 0 5 16) (72 5 16 0) (21)) "x86-64" nil d-i64-0 -16 0 nil) nil)
+      (list "w4a3-r2-neg-x64-movdqu-store-rbp"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 0 5 16) (151 5 16 0) (21)) "x86-64" nil d-i64-0 -16 0 nil) nil)
+      (list "w4a3-r2-neg-x64-vsib-rbp"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (2 0 5 16) (210 0 5 1 0 16) (21)) "x86-64" nil d-i64-0 -16 0 nil) nil)
+      (list "w4a3-r2-neg-x64-add-rbp"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (11 5 8) (2 0 5 16) (21)) "x86-64" nil d-i64-0 -16 0 nil) nil)
+      (list "w4a3-r2-neg-x64-mov-rbp"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (1 5 0) (2 0 5 16) (21)) "x86-64" nil d-i64-0 -16 0 nil) nil)
+      (list "w4a3-r2-neg-x64-sub-rsp"
+        (xa-be-leaf-stc-stk-ok '((0 ".L0") (12 4 16) (2 0 5 16) (21)) "x86-64" nil d-i64-0 -16 0 nil) nil)
+      (list "w4a3-r2-neg-a64-add-x29"
+        (xa-be-leaf-stc-stk-ok '((lbl ".L0") (add-i 29 29 8) (ldr-x 8 29 16) (ret)) "aarch64" nil da-i64 -16 0 nil) nil)
+      (list "w4a3-r2-neg-a64-stp-pre-x29"
+        (xa-be-leaf-stc-stk-ok '((lbl ".L0") (ldr-x 8 29 16) (stp-pre 0 1 29 2) (ret)) "aarch64" nil da-i64 -16 0 nil) nil)
+      (list "w4a3-r2-neg-a64-str-pre-x29"
+        (xa-be-leaf-stc-stk-ok '((lbl ".L0") (ldr-x 8 29 16) (str-pre 0 29 16) (ret)) "aarch64" nil da-i64 -16 0 nil) nil)
+      (list "w4a3-r2-neg-a64-sub-sp"
+        (xa-be-leaf-stc-stk-ok '((lbl ".L0") (sub-i 31 31 16) (ldr-x 8 29 16) (ret)) "aarch64" nil da-i64 -16 0 nil) nil)
+      ;; Opus-L4: AArch64 N == 0 framed prologue omits sub sp, #0 and unwind descriptor recovers npro = 2
+      (list "w4a3-r2-a64-n0-prologue-no-sub-sp0" pa-n0 '((stp-pre 29 30 31 -2) (mov-rr 29 31)))
+      (list "w4a3-r2-a64-n0-md-desc-roundtrip"
+        (and (not (null mda-n0)) (fx= (xa-be-leaf-desc-n (vec-ref mda-n0 0)) 0)
+             (xa-be-leaf-desc-framed-p (vec-ref mda-n0 0)) (fx= (xa-be-leaf-md-npro (vec-ref mda-n0 0)) 2))
+        t))))
+
+;; Round-3 Wave 4A-3 Sol-R2-H1 assembler regressions (misdirected/copy-misdirected/omitted/double-promoted non-f64 spills).
+(def xa-be-leaf-stc-w4a3-r3-asm-cases ()
+  (let* ((tdx (xa-tgt-lookup "x86-64-linux"))
+         (tda (xa-tgt-lookup "aarch64-linux"))
+         (p7u '(("a" . "u64") ("b" . "u64") ("c" . "u64") ("d" . "u64") ("e" . "u64") ("f" . "u64") ("g" . "u64")))
+         (p8u (xa-append-fast p7u '(("h" . "u64"))))
+         (t7u '("raw-u64-mod" "raw-u64-mod" "raw-u64-mod" "raw-u64-mod" "raw-u64-mod" "raw-u64-mod" "raw-u64-mod"))
+         (t8u (cons "raw-u64-mod" t7u))
+         (c7x (xa-ffi-classify-args p7u tdx 0))
+         (c8x (xa-ffi-classify-args p8u tdx 0))
+         (hx1 (list (list 16 "raw-u64-mod" 8 (cons 'mem -24))))
+         (hx2 (list (list 16 "raw-u64-mod" 8 (cons 'mem -24)) (list 24 "raw-u64-mod" 8 (cons 'mem -32))))
+         (p9u (xa-append-fast p8u '(("i" . "u64"))))
+         (p10u (xa-append-fast p9u '(("j" . "u64"))))
+         (t9u (cons "raw-u64-mod" t8u))
+         (t10u (cons "raw-u64-mod" t9u))
+         (c9a (xa-be-a64-classify-args p9u tda 0))
+         (c10a (xa-be-a64-classify-args p10u tda 0))
+         (x-ok (xa-be-x64-leaf-u-assemble "f" p7u
+                 (vec '((0 ".Lleaf_f") (3 5 -16 7) (2 11 5 16) (3 5 -24 11) (2 0 5 -16) (2 11 5 -24) (23 0 11) (21)) 1 nil 16 8 hx1) tdx t7u c7x))
+         (x-fwd (xa-be-x64-leaf-u-assemble "f" p7u
+                  (vec '((0 ".Lleaf_f") (3 5 -16 7) (2 11 5 16) (2 0 5 -16) (23 0 11) (21)) 1 nil 16 8 hx1) tdx t7u c7x))
+         (x-mis (xa-be-x64-leaf-u-assemble "f" p7u
+                  (vec '((0 ".Lleaf_f") (3 5 -16 7) (2 11 5 16) (3 5 -16 11) (2 0 5 -16) (23 0 11) (21)) 1 nil 16 8 hx1) tdx t7u c7x))
+         (x-cmis (xa-be-x64-leaf-u-assemble "f" p7u
+                   (vec '((0 ".Lleaf_f") (3 5 -16 7) (2 11 5 16) (1 10 11) (3 5 -16 10) (2 0 5 -16) (23 0 11) (21)) 1 nil 16 8 hx1) tdx t7u c7x))
+         (x-omit (xa-be-x64-leaf-u-assemble "f" p7u
+                   (vec '((0 ".Lleaf_f") (3 5 -16 7) (2 11 5 16) (2 0 5 -16) (21)) 1 nil 16 8 hx1) tdx t7u c7x))
+         (x-dbl (xa-be-x64-leaf-u-assemble "f" p8u
+                  (vec '((0 ".Lleaf_f") (2 11 5 16) (2 11 5 24) (1 0 11) (21)) 1 nil 24 8 hx2) tdx t8u c8x))
+         (a-ok (xa-be-a64-leaf-u-assemble "f" p9u
+                 (vec '((lbl ".Lleaf_f") (stur-x 0 29 -16) (ldr-x 16 29 16) (stur-x 16 29 -24) (ldur-x 0 29 -16) (ldur-x 16 29 -24) (add-r 0 0 16) (ret)) 1 nil 16 8 hx1) t9u c9a))
+         (a-fwd (xa-be-a64-leaf-u-assemble "f" p9u
+                  (vec '((lbl ".Lleaf_f") (stur-x 0 29 -16) (ldr-x 16 29 16) (ldur-x 0 29 -16) (add-r 0 0 16) (ret)) 1 nil 16 8 hx1) t9u c9a))
+         (a-mis (xa-be-a64-leaf-u-assemble "f" p9u
+                  (vec '((lbl ".Lleaf_f") (stur-x 0 29 -16) (ldr-x 16 29 16) (stur-x 16 29 -16) (ldur-x 0 29 -16) (add-r 0 0 16) (ret)) 1 nil 16 8 hx1) t9u c9a))
+         (a-cmis (xa-be-a64-leaf-u-assemble "f" p9u
+                   (vec '((lbl ".Lleaf_f") (stur-x 0 29 -16) (ldr-x 16 29 16) (mov-rr 9 16) (stur-x 9 29 -16) (ldur-x 0 29 -16) (add-r 0 0 16) (ret)) 1 nil 16 8 hx1) t9u c9a))
+         (a-omit (xa-be-a64-leaf-u-assemble "f" p9u
+                   (vec '((lbl ".Lleaf_f") (stur-x 0 29 -16) (ldr-x 16 29 16) (ldur-x 0 29 -16) (ret)) 1 nil 16 8 hx1) t9u c9a))
+         (a-dbl (xa-be-a64-leaf-u-assemble "f" p10u
+                  (vec '((lbl ".Lleaf_f") (ldr-x 16 29 16) (ldr-x 16 29 24) (mov-rr 0 16) (ret)) 1 nil 24 8 hx2) t10u c10a)))
+    (list
+      (list "w4a3-r3-pos-x64-asm-exact-spill" (and (not (null x-ok)) (eq (vec-ref x-ok 0) 'leaf-clone)) t)
+      (list "w4a3-r3-pos-x64-asm-genuine-forwarded-r11" (and (not (null x-fwd)) (eq (vec-ref x-fwd 0) 'leaf-clone)) t)
+      (list "w4a3-r3-neg-x64-asm-sol-r2-h1-misdirected-store" x-mis nil)
+      (list "w4a3-r3-neg-x64-asm-copy-misdirected-store" x-cmis nil)
+      (list "w4a3-r3-neg-x64-asm-omitted-dead-store" x-omit nil)
+      (list "w4a3-r3-neg-x64-asm-double-promoted-r11" x-dbl nil)
+      (list "w4a3-r3-pos-a64-asm-exact-spill" (and (not (null a-ok)) (eq (vec-ref a-ok 0) 'leaf-clone)) t)
+      (list "w4a3-r3-pos-a64-asm-genuine-forwarded-x16" (and (not (null a-fwd)) (eq (vec-ref a-fwd 0) 'leaf-clone)) t)
+      (list "w4a3-r3-neg-a64-asm-sol-r2-h1-misdirected-store" a-mis nil)
+      (list "w4a3-r3-neg-a64-asm-copy-misdirected-store" a-cmis nil)
+      (list "w4a3-r3-neg-a64-asm-omitted-dead-store" a-omit nil)
+      (list "w4a3-r3-neg-a64-asm-double-promoted-x16" a-dbl nil))))
+
+;; Round-3 Wave 4A-3 Opus-R2-M1 & Sol/Opus-R2-L1 MIR verifier regressions (XP1..XP4, AP1..AP3, XN6G, AN1F, AE1..AE4,
+;; duplicate GPR/FPR homes, and standalone implicit SP/LR writers push/pop/push-i/call/call-r/bl/blr).
+(def xa-be-leaf-stc-w4a3-r3-mir-cases ()
+  (let* ((dx-pm (list (list 16 "tagged-61-signed" 8 (cons 'gpr 11)) (list 24 "tagged-61-signed" 8 (cons 'mem -16))))
+         (dx-mp (list (list 16 "tagged-61-signed" 8 (cons 'mem -16)) (list 24 "tagged-61-signed" 8 (cons 'gpr 11))))
+         (dx-pp (list (list 16 "tagged-61-signed" 8 (cons 'gpr 11)) (list 24 "tagged-61-signed" 8 (cons 'gpr 11))))
+         (dx-pf (list (list 16 "tagged-61-signed" 8 (cons 'gpr 11)) (list 24 "raw-f64" 8 (cons 'mem -16))))
+         (dx-pi (list (list 16 "tagged-61-signed" 8 (cons 'gpr 11)) (list 24 "raw-i32" 4 (cons 'gpr 1))))
+         (dx-tm (list (list 16 "tagged-61-signed" 8 (cons 'mem -16))))
+         (dx-im (list (list 24 "raw-i32" 4 (cons 'mem -16))))
+         (dx-i64 (list (list 16 "tagged-61-signed" 8 (cons 'gpr 0))))
+         (da-pm (list (list 16 "tagged-61-signed" 8 (cons 'gpr 16)) (list 24 "tagged-61-signed" 8 (cons 'mem -16))))
+         (da-mp (list (list 16 "tagged-61-signed" 8 (cons 'mem -16)) (list 24 "tagged-61-signed" 8 (cons 'gpr 16))))
+         (da-pp (list (list 16 "tagged-61-signed" 8 (cons 'gpr 16)) (list 24 "tagged-61-signed" 8 (cons 'gpr 16))))
+         (da-pf (list (list 16 "tagged-61-signed" 8 (cons 'gpr 16)) (list 24 "raw-f64" 8 (cons 'mem -16))))
+         (da-tm (list (list 16 "tagged-61-signed" 8 (cons 'mem -16))))
+         (da-bm (list (list 16 "raw-bool" 1 (cons 'mem -16))))
+         (da-i64 (list (list 16 "tagged-61-signed" 8 (cons 'gpr 8)))))
+    (list
+      ;; Opus-R2-M1: promoted scratch clobber, double promotion, duplicate GPR/FPR homes, non-f64 spilled post-reads
+      (list "w4a3-r3-neg-xp1-promoted-r11-clobbered-by-mem-pair"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (2 11 5 16) (2 11 5 24) (3 5 -16 11) (1 0 11) (21)) "x86-64" nil dx-pm -16 0 nil) nil)
+      (list "w4a3-r3-neg-xp1b-promoted-r11-clobbered-no-postread"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (2 11 5 16) (2 11 5 24) (3 5 -16 11) (21)) "x86-64" nil dx-pm -16 0 nil) nil)
+      (list "w4a3-r3-neg-xp2-double-promoted-r11"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (2 11 5 16) (2 11 5 24) (1 0 11) (21)) "x86-64" nil dx-pp -16 0 nil) nil)
+      (list "w4a3-r3-neg-xp3-promoted-r11-clobbered-by-f64-pair"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (2 11 5 16) (2 11 5 24) (3 5 -16 11) (1 0 11) (21)) "x86-64" nil dx-pf -16 0 nil) nil)
+      (list "w4a3-r3-neg-xp4-promoted-r11-clobbered-by-i32-pair"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (2 11 5 16) (135 11 5 24) (145 32 1 11) (1 0 11) (21)) "x86-64" nil dx-pi -16 0 nil) nil)
+      (list "w4a3-r3-neg-ap1-promoted-x16-clobbered-by-mem-pair"
+        (xa-be-leaf-stc-stk-ok '((lbl "f") (ldr-x 16 29 16) (ldr-x 16 29 24) (stur-x 16 29 -16) (mov-rr 0 16) (ret)) "aarch64" nil da-pm -16 0 nil) nil)
+      (list "w4a3-r3-neg-ap1b-promoted-x16-clobbered-no-postread"
+        (xa-be-leaf-stc-stk-ok '((lbl "f") (ldr-x 16 29 16) (ldr-x 16 29 24) (stur-x 16 29 -16) (ret)) "aarch64" nil da-pm -16 0 nil) nil)
+      (list "w4a3-r3-neg-ap2-double-promoted-x16"
+        (xa-be-leaf-stc-stk-ok '((lbl "f") (ldr-x 16 29 16) (ldr-x 16 29 24) (mov-rr 0 16) (ret)) "aarch64" nil da-pp -16 0 nil) nil)
+      (list "w4a3-r3-neg-ap3-promoted-x16-clobbered-by-f64-pair"
+        (xa-be-leaf-stc-stk-ok '((lbl "f") (ldr-x 16 29 16) (ldr-x 16 29 24) (stur-x 16 29 -16) (mov-rr 0 16) (ret)) "aarch64" nil da-pf -16 0 nil) nil)
+      (list "w4a3-r3-neg-xn6g-tag-mem-clobber-r11"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (1 11 7) (2 11 5 16) (3 5 -16 11) (1 0 11) (21)) "x86-64" nil dx-tm -16 0 nil) nil)
+      (list "w4a3-r3-neg-an1f-tag-mem-clobber-x16"
+        (xa-be-leaf-stc-stk-ok '((lbl "f") (mov-rr 16 0) (ldr-x 16 29 16) (stur-x 16 29 -16) (mov-rr 0 16) (ret)) "aarch64" nil da-tm -16 0 nil) nil)
+      (list "w4a3-r3-neg-ae1-a64-tag-mem-postread"
+        (xa-be-leaf-stc-stk-ok '((lbl "f") (ldr-x 16 29 16) (stur-x 16 29 -16) (mov-rr 0 16) (ret)) "aarch64" nil da-tm -16 0 nil) nil)
+      (list "w4a3-r3-neg-ae2-x64-tag-mem-postread"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (2 11 5 16) (3 5 -16 11) (1 0 11) (21)) "x86-64" nil dx-tm -16 0 nil) nil)
+      (list "w4a3-r3-neg-ae3-x64-i32-mem-postread"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (135 11 5 24) (145 32 11 11) (3 5 -16 11) (1 0 11) (21)) "x86-64" nil dx-im -16 0 nil) nil)
+      (list "w4a3-r3-neg-ae4-a64-bool-mem-postread"
+        (xa-be-leaf-stc-stk-ok '((lbl "f") (ldr-b 16 29 16) (stur-x 16 29 -16) (add-r 0 0 16) (ret)) "aarch64" nil da-bm -16 0 nil) nil)
+      (list "w4a3-r3-neg-x64-dup-gpr-home"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (2 0 5 16) (2 0 5 24) (21)) "x86-64" nil
+          (list (list 16 "tagged-61-signed" 8 (cons 'gpr 0)) (list 24 "tagged-61-signed" 8 (cons 'gpr 0))) -16 0 nil) nil)
+      (list "w4a3-r3-neg-x64-dup-fpr-home"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (95 0 5 16) (95 0 5 24) (21)) "x86-64" nil
+          (list (list 16 "raw-f64" 8 (cons 'fpr 0)) (list 24 "raw-f64" 8 (cons 'fpr 0))) -16 0 nil) nil)
+      (list "w4a3-r3-neg-a64-dup-gpr-home"
+        (xa-be-leaf-stc-stk-ok '((lbl "f") (ldr-x 0 29 16) (ldr-x 0 29 24) (ret)) "aarch64" nil
+          (list (list 16 "tagged-61-signed" 8 (cons 'gpr 0)) (list 24 "tagged-61-signed" 8 (cons 'gpr 0))) -16 0 nil) nil)
+      (list "w4a3-r3-neg-a64-dup-fpr-home"
+        (xa-be-leaf-stc-stk-ok '((lbl "f") (ldr-d 0 29 16) (ldr-d 0 29 24) (ret)) "aarch64" nil
+          (list (list 16 "raw-f64" 8 (cons 'fpr 0)) (list 24 "raw-f64" 8 (cons 'fpr 0))) -16 0 nil) nil)
+      ;; Positive controls: spilled pair BEFORE promoted scratch (scratch dead after store, promoted never clobbered)
+      (list "w4a3-r3-pos-x64-mem-pair-then-promoted-r11"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (2 11 5 16) (3 5 -16 11) (2 11 5 24) (1 0 11) (21)) "x86-64" nil dx-mp -16 0 nil) t)
+      (list "w4a3-r3-pos-a64-mem-pair-then-promoted-x16"
+        (xa-be-leaf-stc-stk-ok '((lbl "f") (ldr-x 16 29 16) (stur-x 16 29 -16) (ldr-x 16 29 24) (mov-rr 0 16) (ret)) "aarch64" nil da-mp -16 0 nil) t)
+      ;; Sol-R2-L1 + Opus-R2-L1: standalone implicit SP/LR writers rejected regardless of operands
+      (list "w4a3-r3-neg-x64-implicit-push-rax"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (2 0 5 16) (18 0) (21)) "x86-64" nil dx-i64 -16 0 nil) nil)
+      (list "w4a3-r3-neg-x64-implicit-push-pop-rcx"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (2 0 5 16) (18 1) (19 1) (21)) "x86-64" nil dx-i64 -16 0 nil) nil)
+      (list "w4a3-r3-neg-x64-implicit-pop-rcx"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (2 0 5 16) (19 1) (21)) "x86-64" nil dx-i64 -16 0 nil) nil)
+      (list "w4a3-r3-neg-x64-implicit-push-imm"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (2 0 5 16) (20 7) (21)) "x86-64" nil dx-i64 -16 0 nil) nil)
+      (list "w4a3-r3-neg-x64-implicit-call"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (2 0 5 16) (9 "g") (21)) "x86-64" nil dx-i64 -16 0 nil) nil)
+      (list "w4a3-r3-neg-x64-implicit-call-r"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (2 0 5 16) (59 0) (21)) "x86-64" nil dx-i64 -16 0 nil) nil)
+      (list "w4a3-r3-neg-x64-implicit-win64-probe"
+        (xa-be-leaf-stc-stk-ok '((0 "f") (2 0 5 16) (182 4096) (21)) "x86-64" nil dx-i64 -16 0 nil) nil)
+      (list "w4a3-r3-neg-a64-implicit-bl"
+        (xa-be-leaf-stc-stk-ok '((lbl "f") (ldr-x 8 29 16) (bl "g") (ret)) "aarch64" nil da-i64 -16 0 nil) nil)
+      (list "w4a3-r3-neg-a64-implicit-blr"
+        (xa-be-leaf-stc-stk-ok '((lbl "f") (ldr-x 8 29 16) (blr 9) (ret)) "aarch64" nil da-i64 -16 0 nil) nil))))
+
+;; Round-4 Wave 4A-3 Sol-R3-H1 / Opus-R3-L1 sound scratch-promotion assembler regressions: non-`mov` copies (`lea`,
+;; `add #0`, `orr xzr`, `cmov`/`csel`, 32-bit `mov`), in-place identities (`lea r11,[r11]`, `add x16,x16,#0`),
+;; GPR-to-FPR copies + `movsd`/`stur d`, private stores after scratch kill, and `rsp`/`sp` stores MUST all be rejected
+;; through BOTH real `xa-be-x64-leaf-u-assemble` and `xa-be-a64-leaf-u-assemble` entry points, while genuine
+;; Tier-2 forwarded positives (zero reachable private stores after promoted load) still promote cleanly.
+(def xa-be-leaf-stc-w4a3-r4-asm-cases ()
+  (let* ((tdx (xa-tgt-lookup "x86-64-linux"))
+         (tda (xa-tgt-lookup "aarch64-linux"))
+         (p7u '(("a" . "u64") ("b" . "u64") ("c" . "u64") ("d" . "u64") ("e" . "u64") ("f" . "u64") ("g" . "u64")))
+         (t7u '("raw-u64-mod" "raw-u64-mod" "raw-u64-mod" "raw-u64-mod" "raw-u64-mod" "raw-u64-mod" "raw-u64-mod"))
+         (c7x (xa-ffi-classify-args p7u tdx 0))
+         (hx1 (list (list 16 "raw-u64-mod" 8 (cons 'mem -24))))
+         (p9u (xa-append-fast p7u '(("h" . "u64") ("i" . "u64"))))
+         (t9u (cons "raw-u64-mod" (cons "raw-u64-mod" t7u)))
+         (c9a (xa-be-a64-classify-args p9u tda 0))
+         (x-lea (xa-be-x64-leaf-u-assemble "f" p7u
+                  (vec '((0 ".Lleaf_f") (3 5 -16 7) (2 11 5 16) (14 10 11 0) (3 5 -16 10) (2 0 5 -16) (23 0 11) (21)) 1 nil 16 8 hx1) tdx t7u c7x))
+         (x-id (xa-be-x64-leaf-u-assemble "f" p7u
+                 (vec '((0 ".Lleaf_f") (3 5 -16 7) (2 11 5 16) (14 11 11 0) (3 5 -16 11) (2 0 5 -16) (23 0 11) (21)) 1 nil 16 8 hx1) tdx t7u c7x))
+         (x-fpr (xa-be-x64-leaf-u-assemble "f" p7u
+                  (vec '((0 ".Lleaf_f") (3 5 -16 7) (2 11 5 16) (79 0 11) (96 5 -16 0) (2 0 5 -16) (23 0 11) (21)) 1 nil 16 8 hx1) tdx t7u c7x))
+         (x-cmov (xa-be-x64-leaf-u-assemble "f" p7u
+                   (vec '((0 ".Lleaf_f") (3 5 -16 7) (2 11 5 16) (28 0 0) (76 "ne" 10 11) (3 5 -16 10) (2 0 5 -16) (23 0 11) (21)) 1 nil 16 8 hx1) tdx t7u c7x))
+         (x-m32 (xa-be-x64-leaf-u-assemble "f" p7u
+                  (vec '((0 ".Lleaf_f") (3 5 -16 7) (2 11 5 16) (56 10 11) (3 5 -16 10) (2 0 5 -16) (23 0 11) (21)) 1 nil 16 8 hx1) tdx t7u c7x))
+         (x-kill (xa-be-x64-leaf-u-assemble "f" p7u
+                   (vec '((0 ".Lleaf_f") (3 5 -16 7) (2 11 5 16) (2 0 5 -16) (23 0 11) (4 11 0) (3 5 -16 0) (21)) 1 nil 16 8 hx1) tdx t7u c7x))
+         (x-rsp (xa-be-x64-leaf-u-assemble "f" p7u
+                  (vec '((0 ".Lleaf_f") (3 5 -16 7) (2 11 5 16) (3 4 0 11) (2 0 5 -16) (23 0 11) (21)) 1 nil 16 8 hx1) tdx t7u c7x))
+         (x-t2-ok (xa-be-x64-leaf-u-assemble "f" p7u
+                    (vec '((0 ".Lleaf_f") (3 5 -16 7) (2 11 5 16) (2 0 5 -16) (28 0 0) (5 "e" ".Lleaf_bail_f") (23 0 11) (21)) 2 nil 16 8 hx1) tdx t7u c7x))
+         (x-t2-bad (xa-be-x64-leaf-u-assemble "f" p7u
+                     (vec '((0 ".Lleaf_f") (3 5 -16 7) (2 11 5 16) (2 0 5 -16) (28 0 0) (5 "e" ".Lleaf_bail_f") (79 0 11) (96 5 -16 0) (23 0 11) (21)) 2 nil 16 8 hx1) tdx t7u c7x))
+         (a-add0 (xa-be-a64-leaf-u-assemble "f" p9u
+                   (vec '((lbl ".Lleaf_f") (stur-x 0 29 -16) (ldr-x 16 29 16) (add-i 9 16 0) (stur-x 9 29 -16) (ldur-x 0 29 -16) (add-r 0 0 16) (ret)) 1 nil 16 8 hx1) t9u c9a))
+         (a-id (xa-be-a64-leaf-u-assemble "f" p9u
+                 (vec '((lbl ".Lleaf_f") (stur-x 0 29 -16) (ldr-x 16 29 16) (add-i 16 16 0) (stur-x 16 29 -16) (ldur-x 0 29 -16) (add-r 0 0 16) (ret)) 1 nil 16 8 hx1) t9u c9a))
+         (a-fpr (xa-be-a64-leaf-u-assemble "f" p9u
+                  (vec '((lbl ".Lleaf_f") (stur-x 0 29 -16) (ldr-x 16 29 16) (fmov-dx 0 16) (stur-d 0 29 -16) (ldur-x 0 29 -16) (add-r 0 0 16) (ret)) 1 nil 16 8 hx1) t9u c9a))
+         (a-orr (xa-be-a64-leaf-u-assemble "f" p9u
+                  (vec '((lbl ".Lleaf_f") (stur-x 0 29 -16) (ldr-x 16 29 16) (orr-r 9 31 16) (stur-x 9 29 -16) (ldur-x 0 29 -16) (add-r 0 0 16) (ret)) 1 nil 16 8 hx1) t9u c9a))
+         (a-csel (xa-be-a64-leaf-u-assemble "f" p9u
+                   (vec '((lbl ".Lleaf_f") (stur-x 0 29 -16) (ldr-x 16 29 16) (cmp-i 0 0) (csel 9 16 16 "eq") (stur-x 9 29 -16) (ldur-x 0 29 -16) (add-r 0 0 16) (ret)) 1 nil 16 8 hx1) t9u c9a))
+         (a-kill (xa-be-a64-leaf-u-assemble "f" p9u
+                   (vec '((lbl ".Lleaf_f") (stur-x 0 29 -16) (ldr-x 16 29 16) (ldur-x 0 29 -16) (add-r 0 0 16) (movz 16 0 0) (stur-x 0 29 -16) (ret)) 1 nil 16 8 hx1) t9u c9a))
+         (a-sp (xa-be-a64-leaf-u-assemble "f" p9u
+                 (vec '((lbl ".Lleaf_f") (stur-x 0 29 -16) (ldr-x 16 29 16) (str-x 16 31 0) (ldur-x 0 29 -16) (add-r 0 0 16) (ret)) 1 nil 16 8 hx1) t9u c9a))
+         (a-t2-ok (xa-be-a64-leaf-u-assemble "f" p9u
+                    (vec '((lbl ".Lleaf_f") (stur-x 0 29 -16) (ldr-x 16 29 16) (ldur-x 0 29 -16) (cbz 0 ".Lleaf_bail_f") (add-r 0 0 16) (ret)) 2 nil 16 8 hx1) t9u c9a))
+         (a-t2-bad (xa-be-a64-leaf-u-assemble "f" p9u
+                     (vec '((lbl ".Lleaf_f") (stur-x 0 29 -16) (ldr-x 16 29 16) (ldur-x 0 29 -16) (cbz 0 ".Lleaf_bail_f") (fmov-dx 0 16) (stur-d 0 29 -16) (add-r 0 0 16) (ret)) 2 nil 16 8 hx1) t9u c9a)))
+    (list
+      (list "w4a3-r4-neg-x64-asm-lea-copy-priv-store" x-lea nil)
+      (list "w4a3-r4-neg-x64-asm-inplace-lea-id-priv-store" x-id nil)
+      (list "w4a3-r4-neg-x64-asm-gpr-fpr-movsd-priv-store" x-fpr nil)
+      (list "w4a3-r4-neg-x64-asm-cmov-copy-priv-store" x-cmov nil)
+      (list "w4a3-r4-neg-x64-asm-mov32-copy-priv-store" x-m32 nil)
+      (list "w4a3-r4-neg-x64-asm-kill-then-priv-store" x-kill nil)
+      (list "w4a3-r4-neg-x64-asm-rsp-priv-store" x-rsp nil)
+      (list "w4a3-r4-pos-x64-asm-t2-genuine-forwarded-r11" (and (not (null x-t2-ok)) (eq (vec-ref x-t2-ok 0) 'leaf-clone)) t)
+      (list "w4a3-r4-neg-x64-asm-t2-priv-store-after-bail" x-t2-bad nil)
+      (list "w4a3-r4-neg-a64-asm-add0-copy-priv-store" a-add0 nil)
+      (list "w4a3-r4-neg-a64-asm-inplace-add0-id-priv-store" a-id nil)
+      (list "w4a3-r4-neg-a64-asm-gpr-fpr-sturd-priv-store" a-fpr nil)
+      (list "w4a3-r4-neg-a64-asm-orr-xzr-copy-priv-store" a-orr nil)
+      (list "w4a3-r4-neg-a64-asm-csel-copy-priv-store" a-csel nil)
+      (list "w4a3-r4-neg-a64-asm-kill-then-priv-store" a-kill nil)
+      (list "w4a3-r4-neg-a64-asm-sp-priv-store" a-sp nil)
+      (list "w4a3-r4-pos-a64-asm-t2-genuine-forwarded-x16" (and (not (null a-t2-ok)) (eq (vec-ref a-t2-ok 0) 'leaf-clone)) t)
+      (list "w4a3-r4-neg-a64-asm-t2-priv-store-after-bail" a-t2-bad nil))))
+
 ;; Part C self-test entry: "OK <n>" or raises.
 (def xa-be-leaf-partc-selftest ()
   (cat "OK " (str (xa-be-leaf-st-loop "xa-be-leaf-partc-selftest"
@@ -997,5 +1461,11 @@
                             (xa-append-fast (xa-be-leaf-stc-t15b-cases)
                               (xa-append-fast (xa-be-leaf-stc-w4a2-b0-cases)
                                 (xa-append-fast (xa-be-leaf-stc-w4a2-sp-cases)
-                                  (xa-append-fast (xa-be-leaf-stc-w4a2-r2-cases) (xa-be-leaf-stc-csh-cases)))))))))
+                                  (xa-append-fast (xa-be-leaf-stc-w4a2-r2-cases)
+                                    (xa-append-fast (xa-be-leaf-stc-csh-cases)
+                                      (xa-append-fast (xa-be-leaf-stc-w4a3-cls-cases)
+                                        (xa-append-fast (xa-be-leaf-stc-w4a3-mir-cases)
+                                          (xa-append-fast (xa-be-leaf-stc-w4a3-r2-cases)
+                                            (xa-append-fast (xa-be-leaf-stc-w4a3-r3-asm-cases)
+                                              (xa-append-fast (xa-be-leaf-stc-w4a3-r3-mir-cases) (xa-be-leaf-stc-w4a3-r4-asm-cases)))))))))))))))
                     0))))

@@ -4557,6 +4557,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     (al_head(al_head(r1)) == int64_t{2}) &&
     (al_head(al_tail(al_head(r1))) == int64_t{11}) &&
     (al_nth(int64_t{2}, al_head(r1)) == int64_t{5}) &&
+    al_is_int(al_nth(int64_t{3}, al_head(r1))) &&
+    (al_nth(int64_t{3}, al_head(r1)) < int64_t{0}) &&
     al_is_pair(al_tail(r1)) &&
     al_truthy([&]() -> AlVal {
       const auto i2 = al_head(al_tail(r1));
@@ -5523,6 +5525,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return al_cons(al_list(al_list(int64_t{90}, al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins))), al_tail(r1));
   } else if (((op == int64_t{97}) || (op == int64_t{95})) &&
     (!(al_nth(int64_t{1}, ins) == int64_t{15})) &&
+    (!((al_nth(int64_t{2}, ins) == int64_t{5}) &&
+      al_is_int(al_nth(int64_t{3}, ins)) &&
+      (al_nth(int64_t{3}, ins) >= int64_t{16}))) &&
     al_is_pair(r1) &&
     (al_head(al_head(r1)) == int64_t{152}) &&
     (al_nth(int64_t{1}, al_head(r1)) == int64_t{15}) &&
@@ -5616,6 +5621,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       }
     }
   } else if ((op == int64_t{135}) &&
+    (!((al_nth(int64_t{2}, ins) == int64_t{5}) && (al_nth(int64_t{3}, ins) >= int64_t{16}))) &&
     al_is_pair(r1) &&
     al_equal(al_head(r1), al_list(int64_t{145}, int64_t{32}, al_nth(int64_t{1}, ins), al_nth(int64_t{1}, ins))) &&
     al_is_pair(al_tail(r1))) {

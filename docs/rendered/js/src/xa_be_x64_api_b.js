@@ -2476,13 +2476,15 @@ function xaBeX64CompileFnLegalized(airLFn0, fnLblMap, dataMap, cmod, fastRaP, ch
       const bjoinM = xaBeX64MapOrNil(xaBeX64BuildBoolJoins(blks, 0n, nblks, useCntM, new Map()));
       const emitOrd0 = xaBeX64PartitionColdOrderEx(xaAirRaResOrder(raRes), blks, bjoinM, null, null);
       const emitOrd = xaBeX64R3LatchFallthrough(emitOrd0, blks, airLFn);
+      const leafPlan = xaBeLeafCAbiPlan(dataMap);
       const xcands = (
         ((!(td === null)) && al_truthy(xaTgtWin64AbiP(td)) && (!(xaBeLeafCtxOf(dataMap) === null)))
           ? [5n, 4n, 3n, 2n, 1n, 0n]
           : null
       );
+      const fmode0 = ((!(leafPlan === null)) ? sym("force-frame") : sym("try-frameless"));
       const fr0 = xaBeX64FrWithXmmCands(
-        xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, sym("try-frameless")), target),
+        xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, fmode0), target),
         xcands
       );
       const res0 = xaBeX64EmitFnBodySvTd(
@@ -2571,7 +2573,8 @@ function xaBeX64CompileFnLegalized(airLFn0, fnLblMap, dataMap, cmod, fastRaP, ch
               nGcSlots,
               totBytes,
               xaAirRaResMode(raRes),
-              (al_truthy(checkP) ? [xaBeX64FrCountedP(fr), nGcMin, noguardP, minGuard] : null)
+              (al_truthy(checkP) ? [xaBeX64FrCountedP(fr), nGcMin, noguardP, minGuard] : null),
+              ((!(leafPlan === null)) ? xaBeX64LeafParamHomes(airLFn, leafPlan, locMap, vmap, fr) : null)
             ]
           ]
         );

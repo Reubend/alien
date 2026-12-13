@@ -2,10 +2,11 @@
 ;;; bench/leaf_cabi/qualify.aln -- Section 6.3 positive qualification gate of docs/ALIEN-LEAF-CABI-DESIGN.md.
 ;;;
 ;;; Usage:
-;;;   alien-run bench/leaf_cabi/qualify.aln               every target, every Section 6.1 kernel, then the self-tests
+;;;   alien-run bench/leaf_cabi/qualify.aln               every target, Section 6.1 & Wave 4A-3 kernels, then self-tests
 ;;;   alien-run bench/leaf_cabi/qualify.aln --self-test   only the per-format gate self-tests (Test #12)
 ;;;   alien-run bench/leaf_cabi/qualify.aln --records <obj>   print the decoded metadata records of one object
-;;   alien-run bench/leaf_cabi/qualify.aln --obj <obj> <name=tier,...>   gate one ELF or COFF object
+;;;   alien-run bench/leaf_cabi/qualify.aln --obj <obj> <name=tier,...> [<twin.o> <manifest>]   gate one ELF/COFF/Mach-O object
+;;;   alien-run bench/leaf_cabi/qualify.aln --target-src <src> <target> <name=tier,...>   gate one source file & target (-O2/-O2 -g + Apple twin/manifest)
 ;;;
 ;;; The gate trusts no metadata field. It reads the leaf metadata section by name (ELF `.note.alien.leaf`, COFF
 ;;; `.alienlf`, Mach-O `__ALIEN,__leaf`), checks the payload shape (magic, version, exact size, names, sorted disjoint
@@ -188,20 +189,68 @@
     (cond
       ((and (pairp args) (equal (car args) "--records") (pairp (cdr args))) (q-print-records (nth 1 args)))
       ((and (pairp args) (equal (car args) "--obj") (fx>= (len args) 3) (not (null od)) (not (null dd)))
-       (let ((st (q-gate-obj (list 0 0) (nth 1 args) od dd (nth 1 args) (q-parse-want (nth 2 args)) nil nil)))
+       (let* ((tw (if (fx>= (len args) 5) (q-read (nth 3 args)) nil))
+              (mf (if (fx>= (len args) 5) (q-manifest (nth 4 args)) nil))
+              (st (q-gate-obj (list 0 0) (nth 1 args) od dd (nth 1 args) (q-parse-want (nth 2 args)) tw mf)))
          (progn (print (cat "=== qualify --obj: PASS=" (str (nth 0 st)) " FAIL=" (str (nth 1 st)) " ===")) (if (fx= (nth 1 st) 0) 0 1))))
+      ((and (pairp args) (equal (car args) "--target-src") (fx>= (len args) 4) (not (null od)) (not (null dd)) (sh/file-p comp))
+       (let* ((dir (sh/mktemp-dir "leaf-qualify-ts"))
+              (st (q-gate-target (list 0 0) comp od dd dir (sh/abs-path (nth 1 args)) (nth 2 args) (q-parse-want (nth 3 args)))))
+         (sh/rm-rf dir)
+         (print (cat "=== qualify --target-src " (nth 2 args) ": PASS=" (str (nth 0 st)) " FAIL=" (str (nth 1 st)) " ==="))
+         (if (fx= (nth 1 st) 0) 0 1)))
       ((or (null od) (null dd) (not (sh/file-p comp)))
        (progn (print "[FAIL] qualify.aln needs build/alien-compiler, llvm-objdump, and llvm-dwarfdump") 1))
       (t
        (let* ((self-only (and (pairp args) (equal (car args) "--self-test")))
               (dir (sh/mktemp-dir "leaf-qualify"))
-              (src (sh/abs-path (cat (sh/dirname (q-script-path)) "/kernels.aln")))
+              (dir-w4a3 (sh/mktemp-dir "leaf-qualify-w4a3"))
+              (src (q-kernels-from-script (q-script-path)))
+              (w4a3-src (q-w4a3-src-path))
               (st0 (list 0 0))
               (st1 (if self-only st0 (q-matrix st0 comp od dd dir src (q-targets))))
-              (st2 (q-self-tests st1 comp od dd dir src)))
+              (st1b (if self-only st1 (q-w4a3-matrix st1 comp od dd dir-w4a3 w4a3-src (q-targets))))
+              (st2 (q-self-tests st1b comp od dd dir src)))
          (sh/rm-rf dir)
+         (sh/rm-rf dir-w4a3)
          (print (cat "=== qualify: PASS=" (str (nth 0 st2)) " FAIL=" (str (nth 1 st2)) " ==="))
          (if (fx= (nth 1 st2) 0) 0 1))))))
+
+;; Resolve the Section 6.1 kernels path relative to script anchor sp.
+(def- q-kernels-from-script (sp) (!fs-ro !exec)
+  (sh/abs-path (cat (sh/dirname sp) "/kernels.aln")))
+
+;; Resolve the Wave 4A-3 stack-arg fixture path relative to script anchor sp (repository root = dirname(dirname(qdir))).
+(def- q-w4a3-from-script (sp) (!fs-ro !exec)
+  (let* ((qdir (sh/abs-path (sh/dirname sp)))
+         (root (sh/dirname (sh/dirname qdir))))
+    (cat root "/tests/multi_target/fixtures/leaf_cabi/pc_w4a3.aln")))
+
+;; Resolve the Wave 4A-3 stack-arg fixture path relative to the script's repository root (independent of CWD).
+(def- q-w4a3-src-path () (!fs-ro !exec)
+  (let ((ov (sh/getenv "LEAF_W4A3_SRC")))
+    (if (and (stringp ov) (fx> (len ov) 0)) ov (q-w4a3-from-script (q-script-path)))))
+
+;; Expected tiers of Wave 4A-3 stack-arg fixture `pc_w4a3.aln` across all 8 targets (including Android x2 & Apple Mach-O x3).
+(def- q-w4a3-want (target)
+  (let ((w64 (equal target "x86-64-pc-windows-msvc")))
+    (list (list "stk_i64_10" (if w64 0 2)) (list "stk_i32_7" 1) (list "stk_i32_7_t2" (if w64 0 2)) (list "stk_u64_tag7" 1)
+          (list "stk_u64_raw7" 1) (list "stk_f64_sum8" 1) (list "stk_f64_10" 1) (list "stk_apple_pack" 1)
+          (list "stk_mixed_10" 1) (list "stk_t2_bail10" (if w64 0 2)) (list "stk_press_10" 1)
+          (list "stk_press_10_t2" (if w64 0 2)) (list "stk_neg_11" 0))))
+
+;; Qualify Wave 4A-3 stack-arg leaves across all 8 targets (ELF, Android ELF, COFF, and Apple Mach-O with twin/manifest).
+;; Fails closed with `[FAIL]` if the fixture path cannot be resolved (Sol-R2-L2; never silently skips).
+(def- q-w4a3-matrix (st comp od dd dir src ts) (!io !fs !fs-ro !exec)
+  (if (or (not (stringp src)) (not (sh/file-p src)))
+    (q-chk st (cat "W4A3 fixture missing (fail-closed): " (if (stringp src) src "<nil>")) nil)
+    (q-w4a3-matrix-loop st comp od dd dir (sh/abs-path src) ts)))
+(def- q-w4a3-matrix-loop (st comp od dd dir src ts) (!io !fs !fs-ro !exec)
+  (if (null ts)
+    st
+    (progn
+      (print (cat "=== W4A3 " (car ts) " ==="))
+      (q-w4a3-matrix-loop (q-gate-target st comp od dd dir src (car ts) (q-w4a3-want (car ts))) comp od dd dir src (cdr ts)))))
 
 ;; Parse `name=tier,name=tier` into `((name tier) ...)`.
 (def- q-parse-want (w) (q-parse-want-loop (s/split-char w ",") nil))
@@ -211,10 +260,17 @@
     (let ((e (string-find (car xs) "=" 0)))
       (q-parse-want-loop (cdr xs) (if (fx< e 0) acc (cons (list (sub (car xs) 0 e) (string-to-number (sub (car xs) (fx+ e 1) (len (car xs))))) acc))))))
 
-;; Path of this script (alien-run passes it as argv[0] of the script or via ALIEN_SCRIPT); falls back to the repo path.
+;; Pure anchor resolution: prefers explicit `LEAF_QUALIFY_DIR`, else `ALIEN_SCRIPT_PATH`, else repo-relative fallback.
+(def- q-script-path-resolve (dir-ov sp)
+  (cond
+    ((and (stringp dir-ov) (fx> (len dir-ov) 0)) (cat dir-ov "/qualify.aln"))
+    ((and (stringp sp) (fx> (len sp) 0)) sp)
+    (t "bench/leaf_cabi/qualify.aln")))
+
+;; Path of this script: prefers `LEAF_QUALIFY_DIR` when overridden, else `ALIEN_SCRIPT_PATH` supplied by `alien-run`
+;; (default anchor for both `kernels.aln` and `pc_w4a3.aln`), falling back to the repo path only when both are unset.
 (def- q-script-path () (!fs-ro !exec)
-  (let ((e (sh/getenv "LEAF_QUALIFY_DIR")))
-    (if (and (stringp e) (fx> (len e) 0)) (cat e "/qualify.aln") "bench/leaf_cabi/qualify.aln")))
+  (q-script-path-resolve (sh/getenv "LEAF_QUALIFY_DIR") (sh/getenv "ALIEN_SCRIPT_PATH")))
 
 (def- q-matrix (st comp od dd dir src ts) (!io !fs !fs-ro !exec)
   (if (null ts)
@@ -483,8 +539,41 @@
              (s15 (q-hb-tests s14 comp dd dir))
              (s16 (q-coff-g-positive s15 comp dd dir src))
              (s17 (q-apple-short-catch s16 comp od dd dir))
-             (s18 (q-fill-tests s17 comp oe de od dd dir wl)))
-        (q-frames-positives s18 comp od dd dir src)))))
+             (s18 (q-fill-tests s17 comp oe de od dd dir wl))
+             (s19 (q-w4a3-path-tests s18 comp od dd dir)))
+        (q-frames-positives s19 comp od dd dir src)))))
+
+;; Self-test regressions for Sol-R2-L2 and Sol-R3-L1: default script-relative anchoring via `ALIEN_SCRIPT_PATH`
+;; (for both `kernels.aln` and `pc_w4a3.aln`), fail-closed behavior on an unresolved path, and a live out-of-root
+;; (`/tmp`) `--self-test` run with `BUILD` set and NO `LEAF_QUALIFY_DIR` override.
+(def- q-w4a3-path-tests (st comp od dd dir) (!io !fs !fs-ro !exec)
+  (let* ((abs-sp "/repo/bench/leaf_cabi/qualify.aln")
+         (s0 (q-chk st "self-test w4a3: q-script-path-resolve uses ALIEN_SCRIPT_PATH when LEAF_QUALIFY_DIR is unset"
+               (and (equal (q-script-path-resolve nil abs-sp) abs-sp)
+                    (equal (q-script-path-resolve "" abs-sp) abs-sp)
+                    (equal (q-script-path-resolve "/ov/dir" abs-sp) "/ov/dir/qualify.aln")
+                    (equal (q-script-path-resolve nil nil) "bench/leaf_cabi/qualify.aln"))))
+         (s0b (q-chk s0 "self-test w4a3: both kernels.aln and pc_w4a3.aln anchor from ALIEN_SCRIPT_PATH"
+                (and (equal (q-kernels-from-script abs-sp) "/repo/bench/leaf_cabi/kernels.aln")
+                     (equal (q-w4a3-from-script abs-sp) "/repo/tests/multi_target/fixtures/leaf_cabi/pc_w4a3.aln"))))
+         (wp (q-w4a3-src-path))
+         (s1 (q-chk s0b "self-test w4a3: pc_w4a3.aln resolves relative to script root" (and (stringp wp) (sh/file-p wp))))
+         (bad (q-w4a3-matrix (list 0 0 'quiet) comp od dd dir (cat dir "/missing_pc_w4a3.aln") (q-targets)))
+         (s2 (q-chk s1 "self-test w4a3: q-w4a3-matrix fails closed on unresolved fixture path (never silently skips)"
+               (and (fx= (nth 0 bad) 0) (fx= (nth 1 bad) 1)))))
+    (if (equal (sh/getenv "LEAF_QUALIFY_IN_OOR_TEST") "1")
+      s2
+      (let* ((bdir (sh/dirname comp))
+             (arun0 (cat bdir "/alien-run"))
+             (arun (if (sh/file-p arun0) arun0 (q-tool "ALIEN_RUN" '("alien-run") nil)))
+             (abs-q (sh/abs-path (q-script-path)))
+             (r (if (and (stringp arun) (sh/file-p arun) (sh/file-p abs-q))
+                  (q-run (list "/bin/sh" "-c"
+                           "cd /tmp && env -u LEAF_QUALIFY_DIR -u LEAF_W4A3_SRC -u ALIEN_SCRIPT_PATH LEAF_QUALIFY_IN_OOR_TEST=1 BUILD=\"$1\" \"$2\" \"$3\" --self-test"
+                           "_" bdir arun abs-q))
+                  (vec 1 "" ""))))
+        (q-chk s2 "self-test w4a3: out-of-root (/tmp) --self-test with BUILD and no LEAF_QUALIFY_DIR passes via ALIEN_SCRIPT_PATH"
+          (and (fx= (at r 0) 0) (s/contains (at r 1) "FAIL=0")))))))
 
 ;; ---- Interior NOP-fill allowance positives and negatives (Sol-M2, Opus-L1; x86-64 and AArch64) ----
 

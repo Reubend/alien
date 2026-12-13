@@ -143,10 +143,18 @@ pub fn xa_be_leaf_md_desc(insts: Val, c_sym: Val, isa: Val, abi: Val) -> Val {
         } else {
             None
         };
+        let a64_sub_p = if (!al_truthy(&(x64_p))) {
+            {
+                let si = xa_be_leaf_md_nth(insts, 2);
+                (pairp(si) && (al_eq(head(si), sym("sub-i")) && ((nth(1, si) == 31) && (nth(2, si) == 31))))
+            }
+        } else {
+            None
+        };
         let cs = if al_truthy(&(x64_p)) {
             xa_be_x64_leaf_md_pushes(tail(tail(insts)), None)
         } else {
-            xa_be_a64_leaf_md_pairs(tail(tail(tail(insts))), None)
+            xa_be_a64_leaf_md_pairs((if al_truthy(&(a64_sub_p)) { tail(tail(tail(insts))) } else { tail(tail(insts)) }), None)
         };
         let k = xa_list_len(cs);
         let sub_ins = if al_truthy(&(x64_p)) {
@@ -154,7 +162,7 @@ pub fn xa_be_leaf_md_desc(insts: Val, c_sym: Val, isa: Val, abi: Val) -> Val {
         } else {
             xa_be_leaf_md_nth(insts, 2)
         };
-        let n = (if (al_truthy(&(x64_p)) && pairp(sub_ins) && (head(sub_ins) == 12) && (nth(1, sub_ins) == 4)) { nth(2, sub_ins) } else { (if al_truthy(&(x64_p)) { 0 } else { (if (pairp(sub_ins) && al_eq(head(sub_ins), sym("sub-i"))) { nth(3, sub_ins) } else { -1 }) }) });
+        let n = (if (al_truthy(&(x64_p)) && pairp(sub_ins) && (head(sub_ins) == 12) && (nth(1, sub_ins) == 4)) { nth(2, sub_ins) } else { (if al_truthy(&(x64_p)) { 0 } else { (if al_truthy(&(a64_sub_p)) { nth(3, sub_ins) } else { 0 }) }) });
         let d = xa_be_leaf_mk_desc(isa, abi, true, (tier == 2), cs, n, saves);
         let pro = (if al_truthy(&(x64_p)) { xa_be_x64_leaf_prologue(d) } else { xa_be_a64_leaf_prologue(d) });
         if ((n >= 0) &&
@@ -220,15 +228,16 @@ pub fn xa_be_leaf_md_ends(xs: Val, isa: Val, base: Val, pos: Val, acc: Val) -> V
 }
 
 /// Number of prologue instructions that change the CFA or save a nonvolatile: x86-64 `push rbp`, `mov rbp, rsp`,
-/// the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, `sub sp`, and the pair stores.
+/// the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, optional `sub sp`, and pairs.
 pub fn xa_be_leaf_md_npro(d: Val) -> Val {
     let k = xa_list_len(xa_be_leaf_desc_cs(d));
+    let alloc_p = (xa_be_leaf_desc_n(d) > 0);
     if (!al_truthy(&(xa_be_leaf_desc_framed_p(d)))) {
         0
     } else if (xa_be_leaf_desc_isa(d) == "x86-64") {
-        al_wrap((2 + al_wrap((k + (if (xa_be_leaf_desc_n(d) > 0) { 1 } else { 0 })))))
+        al_wrap((2 + al_wrap((k + (if al_truthy(&(alloc_p)) { 1 } else { 0 })))))
     } else {
-        al_wrap((3 + (al_wrap((k + 1)) >> 1)))
+        al_wrap((2 + al_wrap(((if al_truthy(&(alloc_p)) { 1 } else { 0 }) + (al_wrap((k + 1)) >> 1)))))
     }
 }
 
@@ -833,7 +842,7 @@ pub fn xa_be_leaf_cfi_a64(r: Val) -> Val {
     let a1 = xa_be_leaf_cfi_off(30, 1, xa_be_leaf_cfi_off(29, 2, xa_be_leaf_cfi_uleb(16, cons(14, tail(s1)))));
     let s2 = xa_be_leaf_cfi_adv(head(s1), nth(1, pro), 4, a1);
     let a2 = xa_be_leaf_cfi_uleb(29, cons(13, tail(s2)));
-    let s3 = xa_be_leaf_cfi_a64_pairs(cs, xa_be_leaf_md_drop(pro, 3), 4, head(s2), a2);
+    let s3 = xa_be_leaf_cfi_a64_pairs(cs, xa_be_leaf_md_drop(pro, (if (r[9] > 0) { 3 } else { 2 })), 4, head(s2), a2);
     tail(xa_be_leaf_cfi_a64_epis(r[13], cs, head(s3), tail(s3)))
 }
 

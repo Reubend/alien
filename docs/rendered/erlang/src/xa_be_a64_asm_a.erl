@@ -1199,6 +1199,10 @@ xa_be_a64_peep_try_retarget(Ins, R1) ->
                 (Rd2 < 31) andalso
                 (not (Rd2 =:= 29)) andalso
                 (not (Rd2 =:= Rd)) andalso
+                (not (al_truthy(xa_be_a64_in_list_p(al_car(Ins), ['ldr-x', 'ldr-w', 'ldrsw-x', 'ldr-b'])) andalso
+                    (al_nth(2, Ins) =:= 29) andalso
+                    is_number(al_nth(3, Ins)) andalso
+                    (al_nth(3, Ins) >= 16))) andalso
                 al_truthy(xa_be_a64_peep_kills_gpr_p(al_car(al_cdr(R1)), Rd))) of
                 true -> [al_car(Ins) | al_cons(Rd2, al_cdr(al_cdr(Ins)))];
                 false -> nil

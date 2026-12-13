@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 56 fns, 0 structs | 6 effectful]
+// [Alien pure view (rust) | 63 fns, 0 structs | 6 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1526,6 +1526,1894 @@ pub fn xa_be_leaf_stc_csh_cases() -> Val {
     ]
 }
 
+/// Wave 4A-3 classifier, signature-gate, and `xa-be-x64-load-tier2-params` emitted `r11`-pair self-tests (Section 3.5, 3.8, Test #10).
+pub fn xa_be_leaf_stc_w4a3_cls_cases() -> Val {
+    let td_lin = xa_tgt_lookup("x86-64-linux");
+    let td_w64 = xa_tgt_lookup("x86-64-pc-windows-msvc");
+    let td_a64 = xa_tgt_lookup("aarch64-linux");
+    let td_mac = xa_tgt_lookup("aarch64-apple-darwin");
+    let p8f = vec![
+        cons("a", "f64"),
+        cons("b", "f64"),
+        cons("c", "f64"),
+        cons("d", "f64"),
+        cons("e", "f64"),
+        cons("f", "f64"),
+        cons("g", "f64"),
+        cons("h", "f64")
+    ];
+    let p10i = vec![
+        cons("a", "i64"),
+        cons("b", "i64"),
+        cons("c", "i64"),
+        cons("d", "i64"),
+        cons("e", "i64"),
+        cons("f", "i64"),
+        cons("g", "i64"),
+        cons("h", "i64"),
+        cons("i", "bool"),
+        cons("j", "i32")
+    ];
+    let p11i = cons(cons("k", "i64"), p10i);
+    let cw64 = xa_ffi_classify_args(p8f, td_w64, 0);
+    let ca64 = xa_be_a64_classify_args(p10i, td_a64, 0);
+    let cmac = xa_be_a64_classify_args(p10i, td_mac, 0);
+    let fr_t2 = {
+        let f = xa_air_list_to_vec(xa_be_leaf_st_rep(None, 29, None));
+        map_put(f, 9, map_put(HashMap::new(), 0, -24))
+    };
+    let t2_st = xa_be_x64_load_tier2_params(vec![cons(4, vec![sym("raw-slot"), 0])], fr_t2, vec![None, None, None]);
+    let t2_ins = reverse(head(t2_st));
+    let t2_body = xa_air_list_to_vec(
+        xa_append_fast(
+            vec![vec![0, ".L0"]],
+            xa_append_fast(t2_ins, vec![vec![28, 7, 7], vec![5, "e", ".Lb"], vec![21]])
+        )
+    );
+    let t2_desc = vec![vec![48, "raw-f64", 8, cons(sym("mem"), -24)]];
+    vec![
+        vec!["w4a3-sig-10-sysv-ok", xa_be_x64_leaf_u_sig_p(p10i, "i64", None), true],
+        vec!["w4a3-sig-10-win64-ok", xa_be_x64_leaf_u_sig_p(p10i, "i64", true), true],
+        vec!["w4a3-sig-10-a64-ok", xa_be_a64_leaf_u_sig_p(p10i, "i64"), true],
+        vec!["w4a3-sig-11-sysv-reject", xa_be_x64_leaf_u_sig_p(p11i, "i64", None), None],
+        vec!["w4a3-sig-11-win64-reject", xa_be_x64_leaf_u_sig_p(p11i, "i64", true), None],
+        vec!["w4a3-sig-11-a64-reject", xa_be_a64_leaf_u_sig_p(p11i, "i64"), None],
+        vec![
+            "w4a3-win64-sum8-slots",
+            vec![nth(2, nth(4, cw64)), nth(2, nth(5, cw64)), nth(2, nth(6, cw64)), nth(2, nth(7, cw64))],
+            vec![32, 40, 48, 56]
+        ],
+        vec![
+            "w4a3-win64-sum8-arg-regs-only4",
+            xa_be_x64_leaf_arg_regs_cls(cw64, true, None),
+            vec![cons(sym("f"), 0), cons(sym("f"), 1), cons(sym("f"), 2), cons(sym("f"), 3)]
+        ],
+        vec!["w4a3-linux-a64-stack-slots", vec![nth(2, nth(8, ca64)), nth(2, nth(9, ca64))], vec![0, 8]],
+        vec![
+            "w4a3-apple-a64-packed-slots",
+            vec![nth(2, nth(8, cmac)), nth(3, nth(8, cmac)), nth(2, nth(9, cmac)), nth(3, nth(9, cmac))],
+            vec![0, 1, 4, 4]
+        ],
+        vec!["w4a3-load-tier2-params-emits-r11-pair", t2_ins, vec![vec![2, 11, 5, 48], vec![3, 5, -24, 11]]],
+        vec![
+            "w4a3-load-tier2-params-pair-passes-mir-prefix",
+            xa_be_leaf_prefix_ok_ex_p(t2_body, "x86-64", ".Lb", t2_desc, -32, -16, None),
+            true
+        ],
+        vec![
+            "w4a3-frameless-desc-with-stack-rejected",
+            xa_be_leaf_desc_ok_p(xa_be_leaf_mk_desc("x86-64", "sysv", None, true, None, 0, None), 2),
+            None
+        ]
+    ]
+}
+
+/// Helper: run `xa-be-leaf-prefix-ok-ex-p` on instruction list xs with explicit caller-stack descriptor and bounds.
+pub fn xa_be_leaf_stc_stk_ok(xs: Val, isa: Val, bail: Val, desc: Val, flo: Val, fhi: Val, w64: Val) -> Val {
+    xa_be_leaf_prefix_ok_ex_p(xa_air_list_to_vec(xs), isa, bail, desc, flo, fhi, w64)
+}
+
+/// Wave 4A-3 Section 3.5 caller-stack MIR prefix exception positives & adversarial negatives (Test #10).
+pub fn xa_be_leaf_stc_w4a3_mir_cases() -> Val {
+    let d_all = vec![
+        vec![16, "tagged-61-signed", 8, cons(sym("gpr"), 0)],
+        vec![24, "tagged-60-unsigned", 8, cons(sym("gpr"), 10)],
+        vec![32, "raw-i32", 4, cons(sym("gpr"), 8)],
+        vec![40, "raw-u32", 4, cons(sym("gpr"), 9)],
+        vec![48, "raw-bool", 1, cons(sym("gpr"), 7)],
+        vec![56, "raw-f64", 8, cons(sym("fpr"), 4)]
+    ];
+    let d_k2 = vec![vec![64, "raw-f64", 8, cons(sym("mem"), -104)], vec![72, "raw-f64", 8, cons(sym("mem"), -112)]];
+    let d_i32 = vec![vec![16, "raw-i32", 4, cons(sym("gpr"), 0)]];
+    let d_a64 = vec![
+        vec![16, "raw-bool", 1, cons(sym("gpr"), 8)],
+        vec![17, "raw-bool", 1, cons(sym("gpr"), 9)],
+        vec![20, "raw-i32", 4, cons(sym("gpr"), 10)],
+        vec![24, "tagged-60-unsigned", 8, cons(sym("gpr"), 11)],
+        vec![32, "raw-f64", 8, cons(sym("fpr"), 4)],
+        vec![40, "raw-f64", 8, cons(sym("mem"), -48)]
+    ];
+    vec![
+        vec![
+            "w4a3-x64-all-tags-t2-prefix-ok",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![0, ".L0"],
+                vec![2, 0, 5, 16],
+                vec![34, 0, 3],
+                vec![2, 10, 5, 24],
+                vec![34, 10, 3],
+                vec![135, 11, 5, 32],
+                vec![145, 32, 8, 11],
+                vec![34, 8, 3],
+                vec![135, 9, 5, 40],
+                vec![34, 9, 3],
+                vec![38, 7, 5, 48],
+                vec![95, 4, 5, 56],
+                vec![28, 7, 7],
+                vec![5, "e", ".Lb"],
+                vec![86, 0, 4],
+                vec![21]
+            ], "x86-64", ".Lb", d_all, -64, 0, None),
+            true
+        ],
+        vec![
+            "w4a3-x64-k2-n96-two-spilled-f64-r11-pairs-ok",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![0, ".L0"],
+                vec![2, 11, 5, 64],
+                vec![3, 5, -104, 11],
+                vec![2, 11, 5, 72],
+                vec![3, 5, -112, 11],
+                vec![28, 7, 7],
+                vec![5, "e", ".Lb"],
+                vec![95, 0, 5, -112],
+                vec![21]
+            ], "x86-64", ".Lb", d_k2, -112, -16, None),
+            true
+        ],
+        vec![
+            "w4a3-a64-apple-packed-t2-prefix-ok",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), ".L0"],
+                vec![sym("ldr-b"), 8, 29, 16],
+                vec![sym("ldr-b"), 9, 29, 17],
+                vec![sym("ldrsw-x"), 10, 29, 20],
+                vec![sym("ldr-x"), 11, 29, 24],
+                vec![sym("ldr-d"), 4, 29, 32],
+                vec![sym("ldr-x"), 16, 29, 40],
+                vec![sym("stur-x"), 16, 29, -48],
+                vec![sym("cbz"), 0, ".Lb"],
+                vec![sym("fadd-d"), 0, 0, 4],
+                vec![sym("ret")]
+            ], "aarch64", ".Lb", d_a64, -64, -16, None),
+            true
+        ],
+        vec![
+            "w4a3-neg-x64-write-caller-stack-gpr",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![3, 5, 16, 0], vec![21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-x64-write-caller-stack-xmm",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![96, 5, 56, 4], vec![21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-a64-write-caller-stack",
+            xa_be_leaf_stc_stk_ok(vec![vec![sym("lbl"), ".L0"], vec![sym("str-x"), 0, 29, 24], vec![sym("ret")]], "aarch64", None, d_a64, -64, -16, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-x64-load-retaddr-rbp8",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 0, 5, 8], vec![21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-x64-load-saved-rbp0",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 0, 5, 0], vec![21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-x64-load-undeclared-rbp80",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 0, 5, 80], vec![21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-a64-load-saved-lr-x29-8",
+            xa_be_leaf_stc_stk_ok(vec![vec![sym("lbl"), ".L0"], vec![sym("ldr-x"), 0, 29, 8], vec![sym("ret")]], "aarch64", None, d_a64, -64, -16, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-a64-unaligned-desc-4b",
+            xa_be_leaf_stc_stk_ok(vec![vec![sym("lbl"), ".L0"], vec![sym("ldrsw-x"), 10, 29, 18], vec![sym("ret")]], "aarch64", None, vec![vec![18, "raw-i32", 4, cons(sym("gpr"), 10)]], -64, -16, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-x64-wrong-width-8b-on-u32",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 9, 5, 40], vec![21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-x64-wrong-width-8b-on-bool",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 7, 5, 48], vec![21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-x64-wrong-width-4b-on-i64",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![135, 0, 5, 16], vec![21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-a64-wrong-width-ldrx-on-bool",
+            xa_be_leaf_stc_stk_ok(vec![vec![sym("lbl"), ".L0"], vec![sym("ldr-x"), 8, 29, 16], vec![sym("ret")]], "aarch64", None, d_a64, -64, -16, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-x64-load-after-store",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![3, 7, 0, 6], vec![2, 0, 5, 16], vec![21]], "x86-64", ".Lb", d_all, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-x64-load-after-fp",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![86, 0, 1], vec![2, 0, 5, 16], vec![21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-x64-load-after-branch-label",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![0, ".L0"],
+                vec![28, 7, 7],
+                vec![5, "e", ".L1"],
+                vec![0, ".L1"],
+                vec![2, 0, 5, 16],
+                vec![21]
+            ], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-a64-load-after-store",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), ".L0"],
+                vec![sym("str-x"), 0, 1, 0],
+                vec![sym("ldr-x"), 11, 29, 24],
+                vec![sym("ret")]
+            ], "aarch64", ".Lb", d_a64, -64, -16, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-i32-lone-mov-rm32",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![135, 0, 5, 16], vec![34, 0, 3], vec![21]], "x86-64", None, d_i32, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-i32-movsx-wrong-src",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![135, 11, 5, 16], vec![145, 32, 0, 6], vec![21]], "x86-64", None, d_i32, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-i32-movsx-width-16",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![135, 11, 5, 16], vec![145, 16, 0, 11], vec![21]], "x86-64", None, d_i32, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-i32-separated-pair",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![135, 11, 5, 16], vec![1, 10, 6], vec![145, 32, 0, 11], vec![21]], "x86-64", None, d_i32, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-i32-label-between-pair",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![135, 11, 5, 16], vec![0, ".Lm"], vec![145, 32, 0, 11], vec![21]], "x86-64", None, d_i32, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-i32-indexed-120",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![120, 0, 5, 11, 16], vec![21]], "x86-64", None, d_i32, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-i32-scratch-read-after-pair",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![135, 11, 5, 16], vec![145, 32, 0, 11], vec![23, 0, 11], vec![21]], "x86-64", None, d_i32, -64, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-f64-store-wrong-arg-slot",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 11, 5, 64], vec![3, 5, -112, 11], vec![21]], "x86-64", ".Lb", d_k2, -112, -16, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-f64-store-temp-slot",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 11, 5, 64], vec![3, 5, -24, 11], vec![21]], "x86-64", ".Lb", d_k2, -112, -16, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-f64-store-cs-slot-8",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 11, 5, 64], vec![3, 5, -8, 11], vec![21]], "x86-64", ".Lb", vec![vec![64, "raw-f64", 8, cons(sym("mem"), -8)]], -112, -16, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-f64-store-cs-slot-16",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 11, 5, 64], vec![3, 5, -16, 11], vec![21]], "x86-64", ".Lb", vec![vec![64, "raw-f64", 8, cons(sym("mem"), -16)]], -112, -16, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-f64-store-below-alloc-120",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 11, 5, 72], vec![3, 5, -120, 11], vec![21]], "x86-64", ".Lb", vec![vec![72, "raw-f64", 8, cons(sym("mem"), -120)]], -112, -16, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-f64-store-wrong-width-mr32",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 11, 5, 64], vec![136, 5, -104, 11], vec![21]], "x86-64", ".Lb", d_k2, -112, -16, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-f64-wrong-scratch-r10",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 10, 5, 64], vec![3, 5, -104, 10], vec![21]], "x86-64", ".Lb", d_k2, -112, -16, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-f64-separated-pair",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 11, 5, 64], vec![1, 10, 7], vec![3, 5, -104, 11], vec![21]], "x86-64", ".Lb", d_k2, -112, -16, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-f64-jump-lands-on-store",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 11, 5, 64], vec![0, ".Ls"], vec![3, 5, -104, 11], vec![21]], "x86-64", ".Lb", d_k2, -112, -16, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-f64-r11-read-after-store",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 11, 5, 64], vec![3, 5, -104, 11], vec![1, 0, 11], vec![21]], "x86-64", ".Lb", d_k2, -112, -16, None),
+            None
+        ],
+        vec![
+            "w4a3-neg-win64-xmm6-stack-load",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![95, 6, 5, 48], vec![21]], "x86-64", None, vec![vec![48, "raw-f64", 8, cons(sym("fpr"), 6)]], -64, 0, true),
+            None
+        ]
+    ]
+}
+
+/// Round-2 Wave 4A-3 adversarial MIR & descriptor regressions (Sol-H1, Opus-L1, Sol-M1, Opus-L2, Opus-L4).
+pub fn xa_be_leaf_stc_w4a3_r2_cases() -> Val {
+    let d_i32_0 = vec![vec![16, "raw-i32", 4, cons(sym("gpr"), 0)]];
+    let d_i32_1 = vec![vec![16, "raw-i32", 4, cons(sym("gpr"), 1)]];
+    let d_i64_0 = vec![vec![16, "tagged-61-signed", 8, cons(sym("gpr"), 0)]];
+    let d_two = vec![
+        vec![16, "tagged-61-signed", 8, cons(sym("gpr"), 0)],
+        vec![24, "tagged-61-signed", 8, cons(sym("gpr"), 10)]
+    ];
+    let d_f64_4 = vec![vec![48, "raw-f64", 8, cons(sym("fpr"), 4)]];
+    let d_i32_m = vec![vec![24, "raw-i32", 4, cons(sym("mem"), -16)]];
+    let da_i64 = vec![vec![16, "tagged-61-signed", 8, cons(sym("gpr"), 8)]];
+    let da_f64 = vec![vec![32, "raw-f64", 8, cons(sym("fpr"), 4)]];
+    let da_f64m = vec![vec![16, "raw-f64", 8, cons(sym("mem"), -16)]];
+    let p7 = vec![
+        cons(sym("a"), "i32"),
+        cons(sym("b"), "i32"),
+        cons(sym("c"), "i32"),
+        cons(sym("d"), "i32"),
+        cons(sym("e"), "i32"),
+        cons(sym("f"), "i32"),
+        cons(sym("g"), "i32")
+    ];
+    let s7 = concat("(air-module m (func f7 ((a val) (b val) (c val) (d val) (e val) (f val) (g val)) -> (val)", " (block entry ((a val) (b val) (c val) (d val) (e val) (f val) (g val))", "  (= (wa i64) (l.val.bits a)) (= (wg i64) (l.val.bits g)) (= (s i64) (l.add wa wg))", "  (= (r val) (l.fix.word s)) (ret r))))");
+    let u7 = xa_be_leaf_st_unify(
+        s7,
+        vec![
+            cons("a", "i32"),
+            cons("b", "i32"),
+            cons("c", "i32"),
+            cons("d", "i32"),
+            cons("e", "i32"),
+            cons("f", "i32"),
+            cons("g", "i32")
+        ],
+        "i64"
+    );
+    let tdx = xa_tgt_lookup("x86-64-linux");
+    let cls7 = xa_ffi_classify_args(p7, tdx, 0);
+    let tags7 = if u7.is_none() {
+        None
+    } else {
+        xa_be_leaf_ub_tag_list(xa_air_fn_params(nth(0, u7)), nth(3, u7))
+    };
+    let plan7 = (if u7.is_none() { None } else { vec![sym("leaf-c-abi"), cls7, tags7, tdx] });
+    let c7 = if u7.is_none() {
+        None
+    } else {
+        xa_be_x64_leaf_u_compile_plan(nth(0, u7), "f7", "f7", xa_be_x64_leaf_ra_tgt_sysv(), tdx, plan7)
+    };
+    let h7 = (if pairp(c7) { tail(c7) } else { None });
+    let g7_home = (if pairp(h7) { nth(3, head(h7)) } else { None });
+    let g7_wrong = if (pairp(g7_home) && al_eq(head(g7_home), sym("gpr")) && (tail(g7_home) == 0)) {
+        10
+    } else {
+        0
+    };
+    let p9 = vec![
+        cons(sym("a"), "i32"),
+        cons(sym("b"), "i32"),
+        cons(sym("c"), "i32"),
+        cons(sym("d"), "i32"),
+        cons(sym("e"), "i32"),
+        cons(sym("f"), "i32"),
+        cons(sym("g"), "i32"),
+        cons(sym("h"), "i32"),
+        cons(sym("i"), "i32")
+    ];
+    let s9 = concat("(air-module m (func f9 ((a val) (b val) (c val) (d val) (e val) (f val) (g val) (h val) (i val)) -> (val)", " (block entry ((a val) (b val) (c val) (d val) (e val) (f val) (g val) (h val) (i val))", "  (= (wa i64) (l.val.bits a)) (= (wi i64) (l.val.bits i)) (= (s i64) (l.add wa wi))", "  (= (r val) (l.fix.word s)) (ret r))))");
+    let u9 = xa_be_leaf_st_unify(
+        s9,
+        vec![
+            cons("a", "i32"),
+            cons("b", "i32"),
+            cons("c", "i32"),
+            cons("d", "i32"),
+            cons("e", "i32"),
+            cons("f", "i32"),
+            cons("g", "i32"),
+            cons("h", "i32"),
+            cons("i", "i32")
+        ],
+        "i64"
+    );
+    let tda = xa_tgt_lookup("aarch64-linux");
+    let cls9 = xa_be_a64_classify_args(p9, tda, 0);
+    let tags9 = if u9.is_none() {
+        None
+    } else {
+        xa_be_leaf_ub_tag_list(xa_air_fn_params(nth(0, u9)), nth(3, u9))
+    };
+    let plan9 = (if u9.is_none() { None } else { vec![sym("leaf-c-abi"), cls9, tags9, tda] });
+    let c9 = if u9.is_none() {
+        None
+    } else {
+        xa_be_a64_leaf_u_compile_plan(nth(0, u9), "f9", "f9", xa_be_a64_leaf_ra_tgt(), plan9)
+    };
+    let h9 = (if pairp(c9) { tail(c9) } else { None });
+    let i9_home = (if pairp(h9) { nth(3, head(h9)) } else { None });
+    let i9_wrong = if (pairp(i9_home) && al_eq(head(i9_home), sym("gpr"))) {
+        (if (tail(i9_home) == 8) { 9 } else { 8 })
+    } else {
+        9
+    };
+    let da_n0 = xa_be_a64_leaf_mk_desc_ex(None, None, None, 0, true);
+    let pa_n0 = xa_be_a64_leaf_prologue(da_n0);
+    let mda_n0 = xa_be_leaf_md_desc(
+        xa_append_fast(
+            pa_n0,
+            vec![
+                vec![sym("ldr-x"), 0, 29, 16],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ]
+        ),
+        "k",
+        "aarch64",
+        "aapcs64"
+    );
+    vec![
+        vec![
+            "w4a3-r2-neg-reg-wildcard-rejected",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![135, 11, 5, 16], vec![145, 32, 0, 11], vec![21]], "x86-64", None, vec![vec![16, "raw-i32", 4, sym("reg")]], -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-x64-i32-wrong-dst-reg",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![135, 11, 5, 16], vec![145, 32, 1, 11], vec![21]], "x86-64", None, d_i32_0, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-x64-f64-wrong-dst-xmm",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![95, 3, 5, 48], vec![21]], "x86-64", None, d_f64_4, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-x64-i64-wrong-dst-reg",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 10, 5, 16], vec![21]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-x64-missing-load",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![4, 0, 0], vec![21]], "x86-64", None, d_i32_0, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-x64-missing-one-of-two",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 0, 5, 16], vec![21]], "x86-64", None, d_two, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-x64-duplicate-load",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 0, 5, 16], vec![2, 0, 5, 16], vec![21]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-x64-disp-exceeds-i32",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 0, 5, 4294967312], vec![21]], "x86-64", None, vec![vec![4294967312, "tagged-61-signed", 8, cons(sym("gpr"), 0)]], -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-x64-loop-to-entry-lbl0",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 0, 5, 16], vec![7, ".L0"]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-x64-spilled-int-wrong-slot",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![0, ".L0"],
+                vec![135, 11, 5, 24],
+                vec![145, 32, 11, 11],
+                vec![34, 11, 3],
+                vec![3, 5, -24, 11],
+                vec![21]
+            ], "x86-64", None, d_i32_m, -32, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-pos-x64-spilled-int-exact-slot",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![0, ".L0"],
+                vec![135, 11, 5, 24],
+                vec![145, 32, 11, 11],
+                vec![34, 11, 3],
+                vec![3, 5, -16, 11],
+                vec![21]
+            ], "x86-64", None, d_i32_m, -32, 0, None),
+            true
+        ],
+        vec![
+            "w4a3-r2-neg-a64-wrong-dst-gpr",
+            xa_be_leaf_stc_stk_ok(vec![vec![sym("lbl"), ".L0"], vec![sym("ldr-x"), 9, 29, 16], vec![sym("ret")]], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-a64-wrong-dst-fpr",
+            xa_be_leaf_stc_stk_ok(vec![vec![sym("lbl"), ".L0"], vec![sym("ldr-d"), 5, 29, 32], vec![sym("ret")]], "aarch64", None, da_f64, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-a64-missing-load",
+            xa_be_leaf_stc_stk_ok(vec![vec![sym("lbl"), ".L0"], vec![sym("movz"), 0, 0, 0], vec![sym("ret")]], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-a64-duplicate-load",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), ".L0"],
+                vec![sym("ldr-x"), 8, 29, 16],
+                vec![sym("ldr-x"), 8, 29, 16],
+                vec![sym("ret")]
+            ], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-a64-overlapping-desc",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), ".L0"],
+                vec![sym("ldr-x"), 8, 29, 16],
+                vec![sym("ldrsw-x"), 9, 29, 20],
+                vec![sym("ret")]
+            ], "aarch64", None, vec![
+                vec![16, "tagged-61-signed", 8, cons(sym("gpr"), 8)],
+                vec![20, "raw-i32", 4, cons(sym("gpr"), 9)]
+            ], -16, 0, None),
+            None
+        ],
+        vec!["w4a3-r2-prod-x64-home-exact-gpr", (pairp(g7_home) && al_eq(head(g7_home), sym("gpr"))), true],
+        vec![
+            "w4a3-r2-prod-x64-mut-wrong-reg-rejected",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![135, 11, 5, 16], vec![145, 32, g7_wrong, 11], vec![21]], "x86-64", None, h7, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-prod-x64-mut-missing-rejected",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![4, 0, 0], vec![21]], "x86-64", None, h7, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-prod-x64-mut-dup-rejected",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![0, ".L0"],
+                vec![135, 11, 5, 16],
+                vec![145, 32, tail(g7_home), 11],
+                vec![135, 11, 5, 16],
+                vec![145, 32, tail(g7_home), 11],
+                vec![21]
+            ], "x86-64", None, h7, -16, 0, None),
+            None
+        ],
+        vec!["w4a3-r2-prod-a64-home-exact-gpr", (pairp(i9_home) && al_eq(head(i9_home), sym("gpr"))), true],
+        vec![
+            "w4a3-r2-prod-a64-mut-wrong-reg-rejected",
+            xa_be_leaf_stc_stk_ok(vec![vec![sym("lbl"), ".L0"], vec![sym("ldrsw-x"), i9_wrong, 29, 16], vec![sym("ret")]], "aarch64", None, h9, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-x64-i32-scratch-rax-escapes-ret",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![135, 0, 5, 16], vec![145, 32, 1, 0], vec![21]], "x86-64", None, d_i32_1, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-pos-x64-i32-scratch-rax-killed-before-ret",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![135, 0, 5, 16], vec![145, 32, 1, 0], vec![4, 0, 7], vec![21]], "x86-64", None, d_i32_1, -16, 0, None),
+            true
+        ],
+        vec![
+            "w4a3-r2-neg-x64-i32-scratch-rdx-escapes-ret",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![135, 2, 5, 16], vec![145, 32, 1, 2], vec![21]], "x86-64", None, d_i32_1, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-a64-f64-x16-read-mov",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), ".L0"],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("stur-x"), 16, 29, -16],
+                vec![sym("mov-rr"), 0, 16],
+                vec![sym("ret")]
+            ], "aarch64", None, da_f64m, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-a64-f64-x16-read-cbz",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), ".L0"],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("stur-x"), 16, 29, -16],
+                vec![sym("cbz"), 16, ".Lb"],
+                vec![sym("ret")]
+            ], "aarch64", ".Lb", da_f64m, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-a64-f64-x16-read-tbz",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), ".L0"],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("stur-x"), 16, 29, -16],
+                vec![sym("tbz"), 16, 0, ".Lb"],
+                vec![sym("ret")]
+            ], "aarch64", ".Lb", da_f64m, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-a64-f64-x16-read-after-branch",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), ".L0"],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("stur-x"), 16, 29, -16],
+                vec![sym("b"), ".L1"],
+                vec![sym("lbl"), ".L1"],
+                vec![sym("add-r"), 0, 0, 16],
+                vec![sym("ret")]
+            ], "aarch64", None, da_f64m, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-pos-a64-f64-x16-killed-before-read",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), ".L0"],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("stur-x"), 16, 29, -16],
+                vec![sym("movz"), 16, 0, 0],
+                vec![sym("mov-rr"), 0, 16],
+                vec![sym("ret")]
+            ], "aarch64", None, da_f64m, -16, 0, None),
+            true
+        ],
+        vec![
+            "w4a3-r2-neg-x64-lock-xadd-rbp",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 0, 5, 16], vec![72, 5, 16, 0], vec![21]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-x64-movdqu-store-rbp",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 0, 5, 16], vec![151, 5, 16, 0], vec![21]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-x64-vsib-rbp",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![2, 0, 5, 16], vec![210, 0, 5, 1, 0, 16], vec![21]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-x64-add-rbp",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![11, 5, 8], vec![2, 0, 5, 16], vec![21]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-x64-mov-rbp",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![1, 5, 0], vec![2, 0, 5, 16], vec![21]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-x64-sub-rsp",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, ".L0"], vec![12, 4, 16], vec![2, 0, 5, 16], vec![21]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-a64-add-x29",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), ".L0"],
+                vec![sym("add-i"), 29, 29, 8],
+                vec![sym("ldr-x"), 8, 29, 16],
+                vec![sym("ret")]
+            ], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-a64-stp-pre-x29",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), ".L0"],
+                vec![sym("ldr-x"), 8, 29, 16],
+                vec![sym("stp-pre"), 0, 1, 29, 2],
+                vec![sym("ret")]
+            ], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-a64-str-pre-x29",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), ".L0"],
+                vec![sym("ldr-x"), 8, 29, 16],
+                vec![sym("str-pre"), 0, 29, 16],
+                vec![sym("ret")]
+            ], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-neg-a64-sub-sp",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), ".L0"],
+                vec![sym("sub-i"), 31, 31, 16],
+                vec![sym("ldr-x"), 8, 29, 16],
+                vec![sym("ret")]
+            ], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r2-a64-n0-prologue-no-sub-sp0",
+            pa_n0,
+            vec![vec![sym("stp-pre"), 29, 30, 31, -2], vec![sym("mov-rr"), 29, 31]]
+        ],
+        vec![
+            "w4a3-r2-a64-n0-md-desc-roundtrip",
+            if (!mda_n0.is_none()) {
+                if (xa_be_leaf_desc_n(mda_n0[0]) == 0) {
+                    if al_truthy(&(xa_be_leaf_desc_framed_p(mda_n0[0]))) {
+                        (xa_be_leaf_md_npro(mda_n0[0]) == 2)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            },
+            true
+        ]
+    ]
+}
+
+/// Round-3 Wave 4A-3 Sol-R2-H1 assembler regressions (misdirected/copy-misdirected/omitted/double-promoted non-f64 spills).
+pub fn xa_be_leaf_stc_w4a3_r3_asm_cases() -> Val {
+    let tdx = xa_tgt_lookup("x86-64-linux");
+    let tda = xa_tgt_lookup("aarch64-linux");
+    let p7u = vec![
+        cons("a", "u64"),
+        cons("b", "u64"),
+        cons("c", "u64"),
+        cons("d", "u64"),
+        cons("e", "u64"),
+        cons("f", "u64"),
+        cons("g", "u64")
+    ];
+    let p8u = xa_append_fast(p7u, vec![cons("h", "u64")]);
+    let t7u = vec![
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod"
+    ];
+    let t8u = cons("raw-u64-mod", t7u);
+    let c7x = xa_ffi_classify_args(p7u, tdx, 0);
+    let c8x = xa_ffi_classify_args(p8u, tdx, 0);
+    let hx1 = vec![vec![16, "raw-u64-mod", 8, cons(sym("mem"), -24)]];
+    let hx2 = vec![
+        vec![16, "raw-u64-mod", 8, cons(sym("mem"), -24)],
+        vec![24, "raw-u64-mod", 8, cons(sym("mem"), -32)]
+    ];
+    let p9u = xa_append_fast(p8u, vec![cons("i", "u64")]);
+    let p10u = xa_append_fast(p9u, vec![cons("j", "u64")]);
+    let t9u = cons("raw-u64-mod", t8u);
+    let t10u = cons("raw-u64-mod", t9u);
+    let c9a = xa_be_a64_classify_args(p9u, tda, 0);
+    let c10a = xa_be_a64_classify_args(p10u, tda, 0);
+    let x_ok = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        vec![
+            vec![
+                vec![0, ".Lleaf_f"],
+                vec![3, 5, -16, 7],
+                vec![2, 11, 5, 16],
+                vec![3, 5, -24, 11],
+                vec![2, 0, 5, -16],
+                vec![2, 11, 5, -24],
+                vec![23, 0, 11],
+                vec![21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    );
+    let x_fwd = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        vec![
+            vec![
+                vec![0, ".Lleaf_f"],
+                vec![3, 5, -16, 7],
+                vec![2, 11, 5, 16],
+                vec![2, 0, 5, -16],
+                vec![23, 0, 11],
+                vec![21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    );
+    let x_mis = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        vec![
+            vec![
+                vec![0, ".Lleaf_f"],
+                vec![3, 5, -16, 7],
+                vec![2, 11, 5, 16],
+                vec![3, 5, -16, 11],
+                vec![2, 0, 5, -16],
+                vec![23, 0, 11],
+                vec![21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    );
+    let x_cmis = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        vec![
+            vec![
+                vec![0, ".Lleaf_f"],
+                vec![3, 5, -16, 7],
+                vec![2, 11, 5, 16],
+                vec![1, 10, 11],
+                vec![3, 5, -16, 10],
+                vec![2, 0, 5, -16],
+                vec![23, 0, 11],
+                vec![21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    );
+    let x_omit = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        vec![
+            vec![vec![0, ".Lleaf_f"], vec![3, 5, -16, 7], vec![2, 11, 5, 16], vec![2, 0, 5, -16], vec![21]],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    );
+    let x_dbl = xa_be_x64_leaf_u_assemble(
+        "f",
+        p8u,
+        vec![
+            vec![vec![0, ".Lleaf_f"], vec![2, 11, 5, 16], vec![2, 11, 5, 24], vec![1, 0, 11], vec![21]],
+            1,
+            None,
+            24,
+            8,
+            hx2
+        ],
+        tdx,
+        t8u,
+        c8x
+    );
+    let a_ok = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        vec![
+            vec![
+                vec![sym("lbl"), ".Lleaf_f"],
+                vec![sym("stur-x"), 0, 29, -16],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("ldur-x"), 0, 29, -16],
+                vec![sym("ldur-x"), 16, 29, -24],
+                vec![sym("add-r"), 0, 0, 16],
+                vec![sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    );
+    let a_fwd = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        vec![
+            vec![
+                vec![sym("lbl"), ".Lleaf_f"],
+                vec![sym("stur-x"), 0, 29, -16],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("ldur-x"), 0, 29, -16],
+                vec![sym("add-r"), 0, 0, 16],
+                vec![sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    );
+    let a_mis = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        vec![
+            vec![
+                vec![sym("lbl"), ".Lleaf_f"],
+                vec![sym("stur-x"), 0, 29, -16],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("stur-x"), 16, 29, -16],
+                vec![sym("ldur-x"), 0, 29, -16],
+                vec![sym("add-r"), 0, 0, 16],
+                vec![sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    );
+    let a_cmis = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        vec![
+            vec![
+                vec![sym("lbl"), ".Lleaf_f"],
+                vec![sym("stur-x"), 0, 29, -16],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("mov-rr"), 9, 16],
+                vec![sym("stur-x"), 9, 29, -16],
+                vec![sym("ldur-x"), 0, 29, -16],
+                vec![sym("add-r"), 0, 0, 16],
+                vec![sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    );
+    let a_omit = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        vec![
+            vec![
+                vec![sym("lbl"), ".Lleaf_f"],
+                vec![sym("stur-x"), 0, 29, -16],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("ldur-x"), 0, 29, -16],
+                vec![sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    );
+    let a_dbl = xa_be_a64_leaf_u_assemble(
+        "f",
+        p10u,
+        vec![
+            vec![
+                vec![sym("lbl"), ".Lleaf_f"],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("ldr-x"), 16, 29, 24],
+                vec![sym("mov-rr"), 0, 16],
+                vec![sym("ret")]
+            ],
+            1,
+            None,
+            24,
+            8,
+            hx2
+        ],
+        t10u,
+        c10a
+    );
+    vec![
+        vec![
+            "w4a3-r3-pos-x64-asm-exact-spill",
+            ((!x_ok.is_none()) && al_eq(x_ok[0], sym("leaf-clone"))),
+            true
+        ],
+        vec![
+            "w4a3-r3-pos-x64-asm-genuine-forwarded-r11",
+            ((!x_fwd.is_none()) && al_eq(x_fwd[0], sym("leaf-clone"))),
+            true
+        ],
+        vec!["w4a3-r3-neg-x64-asm-sol-r2-h1-misdirected-store", x_mis, None],
+        vec!["w4a3-r3-neg-x64-asm-copy-misdirected-store", x_cmis, None],
+        vec!["w4a3-r3-neg-x64-asm-omitted-dead-store", x_omit, None],
+        vec!["w4a3-r3-neg-x64-asm-double-promoted-r11", x_dbl, None],
+        vec![
+            "w4a3-r3-pos-a64-asm-exact-spill",
+            ((!a_ok.is_none()) && al_eq(a_ok[0], sym("leaf-clone"))),
+            true
+        ],
+        vec![
+            "w4a3-r3-pos-a64-asm-genuine-forwarded-x16",
+            ((!a_fwd.is_none()) && al_eq(a_fwd[0], sym("leaf-clone"))),
+            true
+        ],
+        vec!["w4a3-r3-neg-a64-asm-sol-r2-h1-misdirected-store", a_mis, None],
+        vec!["w4a3-r3-neg-a64-asm-copy-misdirected-store", a_cmis, None],
+        vec!["w4a3-r3-neg-a64-asm-omitted-dead-store", a_omit, None],
+        vec!["w4a3-r3-neg-a64-asm-double-promoted-x16", a_dbl, None]
+    ]
+}
+
+/// Round-3 Wave 4A-3 Opus-R2-M1 & Sol/Opus-R2-L1 MIR verifier regressions (XP1..XP4, AP1..AP3, XN6G, AN1F, AE1..AE4,
+/// duplicate GPR/FPR homes, and standalone implicit SP/LR writers push/pop/push-i/call/call-r/bl/blr).
+pub fn xa_be_leaf_stc_w4a3_r3_mir_cases() -> Val {
+    let dx_pm = vec![
+        vec![16, "tagged-61-signed", 8, cons(sym("gpr"), 11)],
+        vec![24, "tagged-61-signed", 8, cons(sym("mem"), -16)]
+    ];
+    let dx_mp = vec![
+        vec![16, "tagged-61-signed", 8, cons(sym("mem"), -16)],
+        vec![24, "tagged-61-signed", 8, cons(sym("gpr"), 11)]
+    ];
+    let dx_pp = vec![
+        vec![16, "tagged-61-signed", 8, cons(sym("gpr"), 11)],
+        vec![24, "tagged-61-signed", 8, cons(sym("gpr"), 11)]
+    ];
+    let dx_pf = vec![
+        vec![16, "tagged-61-signed", 8, cons(sym("gpr"), 11)],
+        vec![24, "raw-f64", 8, cons(sym("mem"), -16)]
+    ];
+    let dx_pi = vec![
+        vec![16, "tagged-61-signed", 8, cons(sym("gpr"), 11)],
+        vec![24, "raw-i32", 4, cons(sym("gpr"), 1)]
+    ];
+    let dx_tm = vec![vec![16, "tagged-61-signed", 8, cons(sym("mem"), -16)]];
+    let dx_im = vec![vec![24, "raw-i32", 4, cons(sym("mem"), -16)]];
+    let dx_i64 = vec![vec![16, "tagged-61-signed", 8, cons(sym("gpr"), 0)]];
+    let da_pm = vec![
+        vec![16, "tagged-61-signed", 8, cons(sym("gpr"), 16)],
+        vec![24, "tagged-61-signed", 8, cons(sym("mem"), -16)]
+    ];
+    let da_mp = vec![
+        vec![16, "tagged-61-signed", 8, cons(sym("mem"), -16)],
+        vec![24, "tagged-61-signed", 8, cons(sym("gpr"), 16)]
+    ];
+    let da_pp = vec![
+        vec![16, "tagged-61-signed", 8, cons(sym("gpr"), 16)],
+        vec![24, "tagged-61-signed", 8, cons(sym("gpr"), 16)]
+    ];
+    let da_pf = vec![
+        vec![16, "tagged-61-signed", 8, cons(sym("gpr"), 16)],
+        vec![24, "raw-f64", 8, cons(sym("mem"), -16)]
+    ];
+    let da_tm = vec![vec![16, "tagged-61-signed", 8, cons(sym("mem"), -16)]];
+    let da_bm = vec![vec![16, "raw-bool", 1, cons(sym("mem"), -16)]];
+    let da_i64 = vec![vec![16, "tagged-61-signed", 8, cons(sym("gpr"), 8)]];
+    vec![
+        vec![
+            "w4a3-r3-neg-xp1-promoted-r11-clobbered-by-mem-pair",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![0, "f"],
+                vec![2, 11, 5, 16],
+                vec![2, 11, 5, 24],
+                vec![3, 5, -16, 11],
+                vec![1, 0, 11],
+                vec![21]
+            ], "x86-64", None, dx_pm, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-xp1b-promoted-r11-clobbered-no-postread",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, "f"], vec![2, 11, 5, 16], vec![2, 11, 5, 24], vec![3, 5, -16, 11], vec![21]], "x86-64", None, dx_pm, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-xp2-double-promoted-r11",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, "f"], vec![2, 11, 5, 16], vec![2, 11, 5, 24], vec![1, 0, 11], vec![21]], "x86-64", None, dx_pp, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-xp3-promoted-r11-clobbered-by-f64-pair",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![0, "f"],
+                vec![2, 11, 5, 16],
+                vec![2, 11, 5, 24],
+                vec![3, 5, -16, 11],
+                vec![1, 0, 11],
+                vec![21]
+            ], "x86-64", None, dx_pf, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-xp4-promoted-r11-clobbered-by-i32-pair",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![0, "f"],
+                vec![2, 11, 5, 16],
+                vec![135, 11, 5, 24],
+                vec![145, 32, 1, 11],
+                vec![1, 0, 11],
+                vec![21]
+            ], "x86-64", None, dx_pi, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-ap1-promoted-x16-clobbered-by-mem-pair",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), "f"],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("ldr-x"), 16, 29, 24],
+                vec![sym("stur-x"), 16, 29, -16],
+                vec![sym("mov-rr"), 0, 16],
+                vec![sym("ret")]
+            ], "aarch64", None, da_pm, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-ap1b-promoted-x16-clobbered-no-postread",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), "f"],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("ldr-x"), 16, 29, 24],
+                vec![sym("stur-x"), 16, 29, -16],
+                vec![sym("ret")]
+            ], "aarch64", None, da_pm, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-ap2-double-promoted-x16",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), "f"],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("ldr-x"), 16, 29, 24],
+                vec![sym("mov-rr"), 0, 16],
+                vec![sym("ret")]
+            ], "aarch64", None, da_pp, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-ap3-promoted-x16-clobbered-by-f64-pair",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), "f"],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("ldr-x"), 16, 29, 24],
+                vec![sym("stur-x"), 16, 29, -16],
+                vec![sym("mov-rr"), 0, 16],
+                vec![sym("ret")]
+            ], "aarch64", None, da_pf, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-xn6g-tag-mem-clobber-r11",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![0, "f"],
+                vec![1, 11, 7],
+                vec![2, 11, 5, 16],
+                vec![3, 5, -16, 11],
+                vec![1, 0, 11],
+                vec![21]
+            ], "x86-64", None, dx_tm, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-an1f-tag-mem-clobber-x16",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), "f"],
+                vec![sym("mov-rr"), 16, 0],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("stur-x"), 16, 29, -16],
+                vec![sym("mov-rr"), 0, 16],
+                vec![sym("ret")]
+            ], "aarch64", None, da_tm, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-ae1-a64-tag-mem-postread",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), "f"],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("stur-x"), 16, 29, -16],
+                vec![sym("mov-rr"), 0, 16],
+                vec![sym("ret")]
+            ], "aarch64", None, da_tm, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-ae2-x64-tag-mem-postread",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, "f"], vec![2, 11, 5, 16], vec![3, 5, -16, 11], vec![1, 0, 11], vec![21]], "x86-64", None, dx_tm, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-ae3-x64-i32-mem-postread",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![0, "f"],
+                vec![135, 11, 5, 24],
+                vec![145, 32, 11, 11],
+                vec![3, 5, -16, 11],
+                vec![1, 0, 11],
+                vec![21]
+            ], "x86-64", None, dx_im, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-ae4-a64-bool-mem-postread",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), "f"],
+                vec![sym("ldr-b"), 16, 29, 16],
+                vec![sym("stur-x"), 16, 29, -16],
+                vec![sym("add-r"), 0, 0, 16],
+                vec![sym("ret")]
+            ], "aarch64", None, da_bm, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-x64-dup-gpr-home",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, "f"], vec![2, 0, 5, 16], vec![2, 0, 5, 24], vec![21]], "x86-64", None, vec![
+                vec![16, "tagged-61-signed", 8, cons(sym("gpr"), 0)],
+                vec![24, "tagged-61-signed", 8, cons(sym("gpr"), 0)]
+            ], -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-x64-dup-fpr-home",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, "f"], vec![95, 0, 5, 16], vec![95, 0, 5, 24], vec![21]], "x86-64", None, vec![vec![16, "raw-f64", 8, cons(sym("fpr"), 0)], vec![24, "raw-f64", 8, cons(sym("fpr"), 0)]], -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-a64-dup-gpr-home",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), "f"],
+                vec![sym("ldr-x"), 0, 29, 16],
+                vec![sym("ldr-x"), 0, 29, 24],
+                vec![sym("ret")]
+            ], "aarch64", None, vec![
+                vec![16, "tagged-61-signed", 8, cons(sym("gpr"), 0)],
+                vec![24, "tagged-61-signed", 8, cons(sym("gpr"), 0)]
+            ], -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-a64-dup-fpr-home",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), "f"],
+                vec![sym("ldr-d"), 0, 29, 16],
+                vec![sym("ldr-d"), 0, 29, 24],
+                vec![sym("ret")]
+            ], "aarch64", None, vec![vec![16, "raw-f64", 8, cons(sym("fpr"), 0)], vec![24, "raw-f64", 8, cons(sym("fpr"), 0)]], -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-pos-x64-mem-pair-then-promoted-r11",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![0, "f"],
+                vec![2, 11, 5, 16],
+                vec![3, 5, -16, 11],
+                vec![2, 11, 5, 24],
+                vec![1, 0, 11],
+                vec![21]
+            ], "x86-64", None, dx_mp, -16, 0, None),
+            true
+        ],
+        vec![
+            "w4a3-r3-pos-a64-mem-pair-then-promoted-x16",
+            xa_be_leaf_stc_stk_ok(vec![
+                vec![sym("lbl"), "f"],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("stur-x"), 16, 29, -16],
+                vec![sym("ldr-x"), 16, 29, 24],
+                vec![sym("mov-rr"), 0, 16],
+                vec![sym("ret")]
+            ], "aarch64", None, da_mp, -16, 0, None),
+            true
+        ],
+        vec![
+            "w4a3-r3-neg-x64-implicit-push-rax",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, "f"], vec![2, 0, 5, 16], vec![18, 0], vec![21]], "x86-64", None, dx_i64, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-x64-implicit-push-pop-rcx",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, "f"], vec![2, 0, 5, 16], vec![18, 1], vec![19, 1], vec![21]], "x86-64", None, dx_i64, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-x64-implicit-pop-rcx",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, "f"], vec![2, 0, 5, 16], vec![19, 1], vec![21]], "x86-64", None, dx_i64, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-x64-implicit-push-imm",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, "f"], vec![2, 0, 5, 16], vec![20, 7], vec![21]], "x86-64", None, dx_i64, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-x64-implicit-call",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, "f"], vec![2, 0, 5, 16], vec![9, "g"], vec![21]], "x86-64", None, dx_i64, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-x64-implicit-call-r",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, "f"], vec![2, 0, 5, 16], vec![59, 0], vec![21]], "x86-64", None, dx_i64, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-x64-implicit-win64-probe",
+            xa_be_leaf_stc_stk_ok(vec![vec![0, "f"], vec![2, 0, 5, 16], vec![182, 4096], vec![21]], "x86-64", None, dx_i64, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-a64-implicit-bl",
+            xa_be_leaf_stc_stk_ok(vec![vec![sym("lbl"), "f"], vec![sym("ldr-x"), 8, 29, 16], vec![sym("bl"), "g"], vec![sym("ret")]], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ],
+        vec![
+            "w4a3-r3-neg-a64-implicit-blr",
+            xa_be_leaf_stc_stk_ok(vec![vec![sym("lbl"), "f"], vec![sym("ldr-x"), 8, 29, 16], vec![sym("blr"), 9], vec![sym("ret")]], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ]
+    ]
+}
+
+/// Round-4 Wave 4A-3 Sol-R3-H1 / Opus-R3-L1 sound scratch-promotion assembler regressions: non-`mov` copies (`lea`,
+/// `add #0`, `orr xzr`, `cmov`/`csel`, 32-bit `mov`), in-place identities (`lea r11,[r11]`, `add x16,x16,#0`),
+/// GPR-to-FPR copies + `movsd`/`stur d`, private stores after scratch kill, and `rsp`/`sp` stores MUST all be rejected
+/// through BOTH real `xa-be-x64-leaf-u-assemble` and `xa-be-a64-leaf-u-assemble` entry points, while genuine
+/// Tier-2 forwarded positives (zero reachable private stores after promoted load) still promote cleanly.
+pub fn xa_be_leaf_stc_w4a3_r4_asm_cases() -> Val {
+    let tdx = xa_tgt_lookup("x86-64-linux");
+    let tda = xa_tgt_lookup("aarch64-linux");
+    let p7u = vec![
+        cons("a", "u64"),
+        cons("b", "u64"),
+        cons("c", "u64"),
+        cons("d", "u64"),
+        cons("e", "u64"),
+        cons("f", "u64"),
+        cons("g", "u64")
+    ];
+    let t7u = vec![
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod"
+    ];
+    let c7x = xa_ffi_classify_args(p7u, tdx, 0);
+    let hx1 = vec![vec![16, "raw-u64-mod", 8, cons(sym("mem"), -24)]];
+    let p9u = xa_append_fast(p7u, vec![cons("h", "u64"), cons("i", "u64")]);
+    let t9u = cons("raw-u64-mod", cons("raw-u64-mod", t7u));
+    let c9a = xa_be_a64_classify_args(p9u, tda, 0);
+    let x_lea = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        vec![
+            vec![
+                vec![0, ".Lleaf_f"],
+                vec![3, 5, -16, 7],
+                vec![2, 11, 5, 16],
+                vec![14, 10, 11, 0],
+                vec![3, 5, -16, 10],
+                vec![2, 0, 5, -16],
+                vec![23, 0, 11],
+                vec![21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    );
+    let x_id = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        vec![
+            vec![
+                vec![0, ".Lleaf_f"],
+                vec![3, 5, -16, 7],
+                vec![2, 11, 5, 16],
+                vec![14, 11, 11, 0],
+                vec![3, 5, -16, 11],
+                vec![2, 0, 5, -16],
+                vec![23, 0, 11],
+                vec![21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    );
+    let x_fpr = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        vec![
+            vec![
+                vec![0, ".Lleaf_f"],
+                vec![3, 5, -16, 7],
+                vec![2, 11, 5, 16],
+                vec![79, 0, 11],
+                vec![96, 5, -16, 0],
+                vec![2, 0, 5, -16],
+                vec![23, 0, 11],
+                vec![21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    );
+    let x_cmov = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        vec![
+            vec![
+                vec![0, ".Lleaf_f"],
+                vec![3, 5, -16, 7],
+                vec![2, 11, 5, 16],
+                vec![28, 0, 0],
+                vec![76, "ne", 10, 11],
+                vec![3, 5, -16, 10],
+                vec![2, 0, 5, -16],
+                vec![23, 0, 11],
+                vec![21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    );
+    let x_m32 = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        vec![
+            vec![
+                vec![0, ".Lleaf_f"],
+                vec![3, 5, -16, 7],
+                vec![2, 11, 5, 16],
+                vec![56, 10, 11],
+                vec![3, 5, -16, 10],
+                vec![2, 0, 5, -16],
+                vec![23, 0, 11],
+                vec![21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    );
+    let x_kill = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        vec![
+            vec![
+                vec![0, ".Lleaf_f"],
+                vec![3, 5, -16, 7],
+                vec![2, 11, 5, 16],
+                vec![2, 0, 5, -16],
+                vec![23, 0, 11],
+                vec![4, 11, 0],
+                vec![3, 5, -16, 0],
+                vec![21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    );
+    let x_rsp = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        vec![
+            vec![
+                vec![0, ".Lleaf_f"],
+                vec![3, 5, -16, 7],
+                vec![2, 11, 5, 16],
+                vec![3, 4, 0, 11],
+                vec![2, 0, 5, -16],
+                vec![23, 0, 11],
+                vec![21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    );
+    let x_t2_ok = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        vec![
+            vec![
+                vec![0, ".Lleaf_f"],
+                vec![3, 5, -16, 7],
+                vec![2, 11, 5, 16],
+                vec![2, 0, 5, -16],
+                vec![28, 0, 0],
+                vec![5, "e", ".Lleaf_bail_f"],
+                vec![23, 0, 11],
+                vec![21]
+            ],
+            2,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    );
+    let x_t2_bad = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        vec![
+            vec![
+                vec![0, ".Lleaf_f"],
+                vec![3, 5, -16, 7],
+                vec![2, 11, 5, 16],
+                vec![2, 0, 5, -16],
+                vec![28, 0, 0],
+                vec![5, "e", ".Lleaf_bail_f"],
+                vec![79, 0, 11],
+                vec![96, 5, -16, 0],
+                vec![23, 0, 11],
+                vec![21]
+            ],
+            2,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    );
+    let a_add0 = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        vec![
+            vec![
+                vec![sym("lbl"), ".Lleaf_f"],
+                vec![sym("stur-x"), 0, 29, -16],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("add-i"), 9, 16, 0],
+                vec![sym("stur-x"), 9, 29, -16],
+                vec![sym("ldur-x"), 0, 29, -16],
+                vec![sym("add-r"), 0, 0, 16],
+                vec![sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    );
+    let a_id = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        vec![
+            vec![
+                vec![sym("lbl"), ".Lleaf_f"],
+                vec![sym("stur-x"), 0, 29, -16],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("add-i"), 16, 16, 0],
+                vec![sym("stur-x"), 16, 29, -16],
+                vec![sym("ldur-x"), 0, 29, -16],
+                vec![sym("add-r"), 0, 0, 16],
+                vec![sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    );
+    let a_fpr = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        vec![
+            vec![
+                vec![sym("lbl"), ".Lleaf_f"],
+                vec![sym("stur-x"), 0, 29, -16],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("fmov-dx"), 0, 16],
+                vec![sym("stur-d"), 0, 29, -16],
+                vec![sym("ldur-x"), 0, 29, -16],
+                vec![sym("add-r"), 0, 0, 16],
+                vec![sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    );
+    let a_orr = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        vec![
+            vec![
+                vec![sym("lbl"), ".Lleaf_f"],
+                vec![sym("stur-x"), 0, 29, -16],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("orr-r"), 9, 31, 16],
+                vec![sym("stur-x"), 9, 29, -16],
+                vec![sym("ldur-x"), 0, 29, -16],
+                vec![sym("add-r"), 0, 0, 16],
+                vec![sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    );
+    let a_csel = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        vec![
+            vec![
+                vec![sym("lbl"), ".Lleaf_f"],
+                vec![sym("stur-x"), 0, 29, -16],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("cmp-i"), 0, 0],
+                vec![sym("csel"), 9, 16, 16, "eq"],
+                vec![sym("stur-x"), 9, 29, -16],
+                vec![sym("ldur-x"), 0, 29, -16],
+                vec![sym("add-r"), 0, 0, 16],
+                vec![sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    );
+    let a_kill = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        vec![
+            vec![
+                vec![sym("lbl"), ".Lleaf_f"],
+                vec![sym("stur-x"), 0, 29, -16],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("ldur-x"), 0, 29, -16],
+                vec![sym("add-r"), 0, 0, 16],
+                vec![sym("movz"), 16, 0, 0],
+                vec![sym("stur-x"), 0, 29, -16],
+                vec![sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    );
+    let a_sp = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        vec![
+            vec![
+                vec![sym("lbl"), ".Lleaf_f"],
+                vec![sym("stur-x"), 0, 29, -16],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("str-x"), 16, 31, 0],
+                vec![sym("ldur-x"), 0, 29, -16],
+                vec![sym("add-r"), 0, 0, 16],
+                vec![sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    );
+    let a_t2_ok = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        vec![
+            vec![
+                vec![sym("lbl"), ".Lleaf_f"],
+                vec![sym("stur-x"), 0, 29, -16],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("ldur-x"), 0, 29, -16],
+                vec![sym("cbz"), 0, ".Lleaf_bail_f"],
+                vec![sym("add-r"), 0, 0, 16],
+                vec![sym("ret")]
+            ],
+            2,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    );
+    let a_t2_bad = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        vec![
+            vec![
+                vec![sym("lbl"), ".Lleaf_f"],
+                vec![sym("stur-x"), 0, 29, -16],
+                vec![sym("ldr-x"), 16, 29, 16],
+                vec![sym("ldur-x"), 0, 29, -16],
+                vec![sym("cbz"), 0, ".Lleaf_bail_f"],
+                vec![sym("fmov-dx"), 0, 16],
+                vec![sym("stur-d"), 0, 29, -16],
+                vec![sym("add-r"), 0, 0, 16],
+                vec![sym("ret")]
+            ],
+            2,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    );
+    vec![
+        vec!["w4a3-r4-neg-x64-asm-lea-copy-priv-store", x_lea, None],
+        vec!["w4a3-r4-neg-x64-asm-inplace-lea-id-priv-store", x_id, None],
+        vec!["w4a3-r4-neg-x64-asm-gpr-fpr-movsd-priv-store", x_fpr, None],
+        vec!["w4a3-r4-neg-x64-asm-cmov-copy-priv-store", x_cmov, None],
+        vec!["w4a3-r4-neg-x64-asm-mov32-copy-priv-store", x_m32, None],
+        vec!["w4a3-r4-neg-x64-asm-kill-then-priv-store", x_kill, None],
+        vec!["w4a3-r4-neg-x64-asm-rsp-priv-store", x_rsp, None],
+        vec![
+            "w4a3-r4-pos-x64-asm-t2-genuine-forwarded-r11",
+            ((!x_t2_ok.is_none()) && al_eq(x_t2_ok[0], sym("leaf-clone"))),
+            true
+        ],
+        vec!["w4a3-r4-neg-x64-asm-t2-priv-store-after-bail", x_t2_bad, None],
+        vec!["w4a3-r4-neg-a64-asm-add0-copy-priv-store", a_add0, None],
+        vec!["w4a3-r4-neg-a64-asm-inplace-add0-id-priv-store", a_id, None],
+        vec!["w4a3-r4-neg-a64-asm-gpr-fpr-sturd-priv-store", a_fpr, None],
+        vec!["w4a3-r4-neg-a64-asm-orr-xzr-copy-priv-store", a_orr, None],
+        vec!["w4a3-r4-neg-a64-asm-csel-copy-priv-store", a_csel, None],
+        vec!["w4a3-r4-neg-a64-asm-kill-then-priv-store", a_kill, None],
+        vec!["w4a3-r4-neg-a64-asm-sp-priv-store", a_sp, None],
+        vec![
+            "w4a3-r4-pos-a64-asm-t2-genuine-forwarded-x16",
+            ((!a_t2_ok.is_none()) && al_eq(a_t2_ok[0], sym("leaf-clone"))),
+            true
+        ],
+        vec!["w4a3-r4-neg-a64-asm-t2-priv-store-after-bail", a_t2_bad, None]
+    ]
+}
+
 /// Part C self-test entry: "OK <n>" or raises.
 pub fn xa_be_leaf_partc_selftest() -> Val {
     concat("OK ", (xa_be_leaf_st_loop(
@@ -1544,7 +3432,25 @@ pub fn xa_be_leaf_partc_selftest() -> Val {
                                 xa_be_leaf_stc_w4a2_b0_cases(),
                                 xa_append_fast(
                                     xa_be_leaf_stc_w4a2_sp_cases(),
-                                    xa_append_fast(xa_be_leaf_stc_w4a2_r2_cases(), xa_be_leaf_stc_csh_cases())
+                                    xa_append_fast(
+                                        xa_be_leaf_stc_w4a2_r2_cases(),
+                                        xa_append_fast(
+                                            xa_be_leaf_stc_csh_cases(),
+                                            xa_append_fast(
+                                                xa_be_leaf_stc_w4a3_cls_cases(),
+                                                xa_append_fast(
+                                                    xa_be_leaf_stc_w4a3_mir_cases(),
+                                                    xa_append_fast(
+                                                        xa_be_leaf_stc_w4a3_r2_cases(),
+                                                        xa_append_fast(
+                                                            xa_be_leaf_stc_w4a3_r3_asm_cases(),
+                                                            xa_append_fast(xa_be_leaf_stc_w4a3_r3_mir_cases(), xa_be_leaf_stc_w4a3_r4_asm_cases())
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
                                 )
                             )
                         )

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 169 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1244,8 +1244,14 @@ function xaBeX64LvDeadDefP(ins, live) {
       return (
         al_bool((nth(2n, ins) === 5n)) &&
         (
-          al_bool((!(d === 4n))) &&
-          (al_bool((!(d === 5n))) && al_bool(((live & al_wrap((1n << (d & 63n)))) === 0n)))
+          numberp(nth(3n, ins)) &&
+          (
+            al_bool((nth(3n, ins) < 0n)) &&
+            (
+              al_bool((!(d === 4n))) &&
+              (al_bool((!(d === 5n))) && al_bool(((live & al_wrap((1n << (d & 63n)))) === 0n)))
+            )
+          )
         )
       );
     }
@@ -1331,7 +1337,8 @@ function xaBeX64LvRetargetProd(ins, r, dst, flagFreeOnlyP) {
     case 143n:
     case 245n:
     {
-      if ((nth(1n, ins) === r)) {
+      if (((nth(1n, ins) === r) &&
+        (!((nth(2n, ins) === 5n) && numberp(nth(3n, ins)) && (nth(3n, ins) >= 16n))))) {
         return [op, dst, nth(2n, ins), nth(3n, ins)];
       } else {
         return null;
@@ -2024,8 +2031,41 @@ function xaBeX64LvScFind(xs, ls, off, steps, busyM, midRev) {
 
 /**
  * Try Rule 5/5b/5c/6 when the next emitted instruction `o0` is a register move `(1 dst r)` with `r` dead in `l0`,
- * returning `(list next-rem nlive new-out new-lives)` or nil.
+ * True when `ins` is the `movsxd dst, r11d` second half of a Wave 4A-3 caller-stack `raw-i32` load pair.
  */
+// local
+function xaBeX64LvStkI32P(ins, rem) {
+  return (
+    pairp(ins) &&
+    (
+      al_bool((head(ins) === 145n)) &&
+      (
+        al_bool((nth(1n, ins) === 32n)) &&
+        (
+          al_bool((nth(3n, ins) === 11n)) &&
+          (
+            pairp(rem) &&
+            (
+              pairp(head(rem)) &&
+              (
+                al_bool((head(head(rem)) === 135n)) &&
+                (
+                  al_bool((nth(1n, head(rem)) === 11n)) &&
+                  (
+                    al_bool((nth(2n, head(rem)) === 5n)) &&
+                    (numberp(nth(3n, head(rem))) && al_bool((nth(3n, head(rem)) >= 16n)))
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
+/** returning `(list next-rem nlive new-out new-lives)` or nil. */
 function xaBeX64LvTryMovNext(ins, op, rem, o0, l0, out, outLives, lblToBid, liveInM, callArityM, retMask) {
   const dst = nth(1n, o0);
   const r = nth(2n, o0);
@@ -2037,7 +2077,7 @@ function xaBeX64LvTryMovNext(ins, op, rem, o0, l0, out, outLives, lblToBid, live
     (!((l0 & al_wrap((1n << (r & 63n)))) === 0n)))) {
     return null;
   } else {
-    const rw1 = xaBeX64LvRetargetProd(ins, r, dst, null);
+    const rw1 = (al_truthy(xaBeX64LvStkI32P(ins, rem)) ? null : xaBeX64LvRetargetProd(ins, r, dst, null));
     if ((!(rw1 === null))) {
       if (al_eq(rw1, sym("drop"))) {
         return [rem, l0, tail(out), tail(outLives)];
@@ -2082,7 +2122,7 @@ function xaBeX64LvTryMovNext(ins, op, rem, o0, l0, out, outLives, lblToBid, live
       return xaBeX64LvFoldConstSwap(ins, op, rem, o0, out, outLives, lblToBid, liveInM, callArityM, retMask);
     } else if (pairp(rem)) {
       const aluRw = xaBeX64LvRetargetRmw(ins, r, dst);
-      if ((aluRw === null)) {
+      if (((aluRw === null) || al_truthy(xaBeX64LvStkI32P(head(rem), tail(rem))))) {
         return null;
       } else {
         const prodRw = xaBeX64LvRetargetProd(head(rem), r, dst, null);
@@ -2242,7 +2282,7 @@ function xaBeX64LvTryMovNext2(ins, op, rem, o0, o1, l1, out, outLives, lblToBid,
     return [nlive, cons(o0, cons(nins, tail(tail(out)))), cons(lMid, cons(l1, tail(tail(outLives))))];
   } else {
     const pr = xaBeX64LvProdDst(ins);
-    if (((pr < 0n) || (pr === 4n) || (pr === 5n))) {
+    if (((pr < 0n) || (pr === 4n) || (pr === 5n) || al_truthy(xaBeX64LvStkI32P(ins, rem)))) {
       return null;
     } else {
       return xaBeX64LvRetargetScan(ins, pr, out, outLives, 0n, 3n, null, lblToBid, liveInM, callArityM, retMask);
@@ -3006,7 +3046,7 @@ function xaBeX64LvRewriteBlk(revInsts, live, out, outLives, lblToBid, liveInM, c
         );
       })())) ? [148n, nth(1n, ins0), nth(2n, ins0), nth(2n, ins0), xaBeX64MulLeaSc(nth(3n, ins0)), 0n] : ins0))));
     const op = head(ins);
-    if ((al_truthy(xaBeX64LvDeadDefP(ins, live)) ||
+    if (((al_truthy(xaBeX64LvDeadDefP(ins, live)) && (!(al_truthy(xaBeX64LvStkI32P(ins, rem))))) ||
       ((op === 3n) &&
         (!(localSlotM === null)) &&
         (nth(1n, ins) === 5n) &&
@@ -3038,6 +3078,7 @@ function xaBeX64LvRewriteBlk(revInsts, live, out, outLives, lblToBid, liveInM, c
           (nth(2n, o0) < 0n) &&
           (nth(2n, o0) >= safeSlotMin) &&
           ((l0 & 2048n) === 0n) &&
+          (!((op === 2n) && (nth(2n, ins) === 5n) && (nth(3n, ins) >= 16n))) &&
           (!(xaBeX64LvRetargetProd(ins, 11n, 10n, true) === null)))
           ? xaBeX64LvScFind(tail(out), tail(outLives), nth(2n, o0), 6n, l0, null)
           : null
@@ -4203,7 +4244,7 @@ function xaBeX64XsPureDefP(ins) {
     case 95n:
     case 114n:
     {
-      return al_bool((nth(2n, ins) === 5n));
+      return (al_bool((nth(2n, ins) === 5n)) && (numberp(nth(3n, ins)) && al_bool((nth(3n, ins) < 0n))));
     }
     case 168n:
     {
@@ -4235,7 +4276,11 @@ function xaBeX64XsRetarget(ins, b) {
     case 95n:
     case 114n:
     {
-      return [head(ins), b, nth(2n, ins), nth(3n, ins)];
+      if (((nth(2n, ins) === 5n) && numberp(nth(3n, ins)) && (nth(3n, ins) >= 16n))) {
+        return null;
+      } else {
+        return [head(ins), b, nth(2n, ins), nth(3n, ins)];
+      }
     }
     case 196n:
     case 197n:

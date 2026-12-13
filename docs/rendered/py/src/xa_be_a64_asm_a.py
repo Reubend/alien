@@ -1092,6 +1092,10 @@ def xa_be_a64_peep_try_retarget(ins, r1):
             (rd2 < 31) and
             (not al_num_eq(rd2, 29)) and
             (not al_num_eq(rd2, rd)) and
+            (not (al_truthy(xa_be_a64_in_list_p(head(ins), [sym("ldr-x"), sym("ldr-w"), sym("ldrsw-x"), sym("ldr-b")])) and
+                al_equal(nth(2, ins), 29) and
+                numberp(nth(3, ins)) and
+                (nth(3, ins) >= 16))) and
             al_truthy(xa_be_a64_peep_kills_gpr_p(head(tail(r1)), rd))):
             return cons(head(ins), cons(rd2, tail(tail(ins))))
         else:

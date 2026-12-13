@@ -675,26 +675,71 @@ pub fn xa_be_x64_leaf_flags_dead_p(xs: Val, live: Val, tails: Val, seen: Val) ->
     }
 }
 
-/// Report whether clone instruction ins may read register r: sources of moves, lea and movsx; every register operand
-/// of read-modify-write ALU ops, cmov and setcc; rcx for shifts by cl. Unmodelled ops count as reading every operand.
+/// Report whether clone instruction ins may read register r: sources of moves, loads, stores, lea, movsx, mul/div;
+/// every register operand of read-modify-write ALU ops, cmov and setcc; rcx for shifts by cl; implicit return regs
+/// (rax/rcx/rdx/r8) on ret (op 21). Unknown opcodes fail closed (return t).
 pub fn xa_be_x64_leaf_reads_reg_p(ins: Val, r: Val) -> Val {
-    let op = head(ins);
-    if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![0, 4, 5, 6, 7, 8, 16, 21, 51, 80, 83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 191, 195]))) {
+    let op = (if pairp(ins) { head(ins) } else { None });
+    if (!numberp(op)) {
+        true
+    } else if (op == 21) {
+        xa_be_x64_leaf_in_p(r, vec![0, 1, 2, 8])
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![
+        0,
+        4,
+        5,
+        6,
+        7,
+        8,
+        16,
+        51,
+        80,
+        83,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        94,
+        116,
+        117,
+        152,
+        168,
+        184,
+        185,
+        191,
+        195
+    ]))) {
         None
-    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![1, 14, 56, 77, 79, 92]))) {
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![1, 2, 14, 38, 56, 77, 79, 92, 95, 114, 135, 143, 245]))) {
         (nth(2, ins) == r)
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![3, 39, 136, 144]))) {
+        ((nth(1, ins) == r) || (nth(3, ins) == r))
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![96, 115, 142]))) {
+        (nth(1, ins) == r)
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![40, 42, 44, 120, 148, 187, 196, 197, 246, 247]))) {
+        ((nth(2, ins) == r) || (nth(3, ins) == r))
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![41, 43, 45, 188, 248]))) {
+        ((nth(1, ins) == r) || ((nth(2, ins) == r) || (nth(3, ins) == r)))
+    } else if (op == 52) {
+        (r == 0)
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![63, 64]))) {
+        ((nth(1, ins) == r) || (r == 0))
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![65, 66]))) {
+        ((nth(1, ins) == r) || ((r == 0) || (r == 2)))
     } else if (op == 145) {
         (nth(3, ins) == r)
-    } else if (op == 148) {
-        ((nth(2, ins) == r) || (nth(3, ins) == r))
     } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![76, 140]))) {
         xa_be_x64_leaf_in_p(r, tail(tail(ins)))
     } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![57, 58, 67]))) {
         ((nth(1, ins) == r) || (r == 1))
     } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 61, 62, 137, 183, 138, 207, 141]))) {
         (nth(1, ins) == r)
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 69, 78, 139, 163, 189]))) {
+        ((nth(1, ins) == r) || (nth(2, ins) == r))
     } else {
-        xa_be_x64_leaf_in_p(r, tail(ins))
+        true
     }
 }
 

@@ -447,7 +447,7 @@
            (flbl (xa-obj-resolve-fn-lbl (xa-ffi-exp-alien-fn d) fn-lbl-map))
            (tir (xa-be-a64-emit-export-c-tramp-lbl-opts-lse-out d lib-pfx tgt-desc flbl lib-p lse-p out-p)))
       (xa-obj-a64-emit-tramps-indexed-loop (cdr exps) lib-pfx tgt-desc fn-lbl-map lib-p idx lse-p out-p
-        (cons (xa-be-a64-leaf-tramp d flbl idx tir) acc)))))
+        (cons (xa-be-a64-leaf-tramp-td d flbl idx tir tgt-desc) acc)))))
 
 ;; Emit AArch64 export-c trampolines, optionally replacing the entry with a verified leaf and outlining shared TC helpers.
 (def xa-obj-a64-emit-tramps-indexed (exps lib-pfx tgt-desc fn-lbl-map lib-p idx lse-p acc)

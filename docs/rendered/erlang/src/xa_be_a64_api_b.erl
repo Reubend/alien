@@ -2044,7 +2044,7 @@ xa_be_a64_emit_fn_body_ex(AirLFn, RaRes, LocMap, Vmap, Fr, Target, CloSelfVids, 
     ]),
     St0 = [nil, nil, xa_dws_x64_reset(al_cdr(EpiR))],
     St1 = xa_be_a64_emit_prologue_opts(FnLbl, EntryAliases, NoguardP, Fr, St0),
-    St2 = xa_be_a64_emit_entry_params(AirLFn, RaRes, LocMap, Vmap, Fr, Target, CloSelfVids, St1),
+    St2 = xa_be_a64_emit_entry_params_dm(AirLFn, RaRes, LocMap, Vmap, Fr, Target, CloSelfVids, DataMap, St1),
     St3 = xa_be_a64_lower_blks_loop(EmitOrd, AirLFn, Ctx, St2),
     Cold = lists:reverse(al_nth(1, St3)),
     IrList = xa_rev_prepend(
@@ -4527,7 +4527,9 @@ xa_be_a64_compile_air_fn_sv_ipra(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, Chec
             end,
             EmitOrd0 = xa_be_a64_partition_cold_order_ex(xa_air_ra_res_order(RaRes), Blks, BjoinM, nil, nil),
             EmitOrd = al_car(xa_air_opt_loop_layout(EmitOrd0, Blks, Bmap, nil, nil)),
-            Fr0 = xa_be_a64_build_frame_with_scan(AirLFn, Mfn, RaRes, al_nth(2, MirRes), Fscan, nil),
+            LeafPlan = xa_be_leaf_c_abi_plan(DataMap),
+            LeafCabiP = (not (LeafPlan =:= nil orelse LeafPlan =:= [])),
+            Fr0 = xa_be_a64_build_frame_with_scan(AirLFn, Mfn, RaRes, al_nth(2, MirRes), Fscan, LeafCabiP),
             Em0r = xa_be_a64_emit_fn_body_ex(
                 AirLFn,
                 RaRes,
@@ -4602,11 +4604,11 @@ xa_be_a64_compile_air_fn_sv_ipra(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, Chec
                 true -> IrPre;
                 false -> xa_be_a64_peephole_core_sv_bp(IrPre, SafeSlotMin, HasSw, CallUseM, SvM, RawMvP, BpLbls)
             end,
-            IrTco = case (al_truthy(IsrP) orelse al_truthy(RawMvP)) of
+            IrTco = case (al_truthy(IsrP) orelse al_truthy(RawMvP) orelse al_truthy(LeafCabiP)) of
                 true -> IrPeep;
                 false -> xa_be_a64_peep_sibling_tco(IrPeep, Fr, HasFp, SvM)
             end,
-            IrRcs = case al_truthy(IsrP) of
+            IrRcs = case (al_truthy(IsrP) orelse al_truthy(LeafCabiP)) of
                 true -> IrTco;
                 false -> xa_be_a64_remap_callee_saved_ex(IrTco, Fr, CloSelfVids, HasFp, CallUseM, RawMvP)
             end,
@@ -4615,11 +4617,12 @@ xa_be_a64_compile_air_fn_sv_ipra(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, Chec
                 false -> xa_be_a64_dead_slot_stores(IrRcs, Fr, SafeSlotMin, HasFp)
             end,
             IrTrim = xa_be_a64_trim_frame(IrDss, Fr),
-            IrCcsw = case al_truthy(IsrP) of
+            IrCcsw = case (al_truthy(IsrP) orelse al_truthy(LeafCabiP)) of
                 true -> IrTrim;
                 false -> xa_be_a64_cold_call_sw_ex(IrTrim, Fr, CloSelfVids, HasFp, CallUseM, RawMvP, al_cdr(Em))
             end,
             SwRes = case (al_truthy(IsrP) orelse
+                al_truthy(LeafCabiP) orelse
                 (al_truthy(RawMvP) andalso
                     al_truthy(xa_be_a64_ir_has_exact_op_p(IrCcsw, ['str-x', 31, 28, 224])))) of
                 true -> al_cons(IrCcsw, al_cdr(Em));
@@ -4635,11 +4638,15 @@ xa_be_a64_compile_air_fn_sv_ipra(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, Chec
                 true -> IrThr;
                 false -> xa_be_a64_peep_post(IrThr)
             end,
-            IrPair = xa_be_a64_peep_pair_ldst_bp(
-                IrPost,
-                case HasVol of AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2; _ -> IsrP end,
-                BpLbls
-            ),
+            IrPair = case al_truthy(LeafCabiP) of
+                true -> IrPost;
+                false ->
+                    xa_be_a64_peep_pair_ldst_bp(
+                        IrPost,
+                        case HasVol of AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2; _ -> IsrP end,
+                        BpLbls
+                    )
+            end,
             IrRelo = case al_truthy(IsrP) of
                 true -> IrPair;
                 false -> xa_be_a64_peep_final_reloads(IrPair, SafeSlotMin, nil)
@@ -4658,7 +4665,7 @@ xa_be_a64_compile_air_fn_sv_ipra(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, Chec
                     end;
                 false -> nil
             end,
-            IrPp = case al_truthy(IsrP) of
+            IrPp = case (al_truthy(IsrP) orelse al_truthy(LeafCabiP)) of
                 true -> IrRelo;
                 false ->
                     xa_be_a64_strip_sv_nomv(
@@ -4676,7 +4683,7 @@ xa_be_a64_compile_air_fn_sv_ipra(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, Chec
             NewCmod = al_cdr(SwRes),
             NGcSlots = xa_be_a64_fr_n_tot(Fr),
             TotBytes = xa_be_a64_fr_tot_below(Fr),
-            IrList = case al_truthy(IsrP) of
+            IrList = case (al_truthy(IsrP) orelse al_truthy(LeafCabiP)) of
                 true -> IrPp;
                 false -> xa_be_a64_compact_raw_frame(IrPp, NoTcP, NoguardP, xa_be_a64_fr_counted_p(Fr), HasFp, IpraLblM)
             end,
@@ -4709,7 +4716,16 @@ xa_be_a64_compile_air_fn_sv_ipra(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, Chec
                             EvP,
                             al_car(Dfin),
                             al_cdr(Dfin),
-                            [NVregs, NGcSlots, TotBytes, xa_air_ra_res_mode(RaRes)],
+                            [
+                                NVregs,
+                                NGcSlots,
+                                TotBytes,
+                                xa_air_ra_res_mode(RaRes),
+                                case al_truthy(LeafCabiP) of
+                                    true -> xa_be_a64_leaf_param_homes(AirLFn, LeafPlan, LocMap, Vmap, Fr);
+                                    false -> nil
+                                end
+                            ],
                             al_vec([
                                 AirLFn,
                                 Mfn,

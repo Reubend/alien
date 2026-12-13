@@ -180,17 +180,28 @@ function xaBeLeafMdDesc(insts, cSym, isa, abi) {
         ? (al_truthy(x64P) ? xaBeX64LeafMdRestores(stub, null) : xaBeA64LeafMdRestores(stub, null))
         : null
     );
+    const a64SubP = (
+      (!al_truthy(x64P))
+        ? (() => {
+          const si = xaBeLeafMdNth(insts, 2n);
+          return (
+            pairp(si) &&
+            (al_eq(head(si), sym("sub-i")) && (al_equal(nth(1n, si), 31n) && al_equal(nth(2n, si), 31n)))
+          );
+        })()
+        : null
+    );
     const cs = (
       al_truthy(x64P)
         ? xaBeX64LeafMdPushes(tail(tail(insts)), null)
-        : xaBeA64LeafMdPairs(tail(tail(tail(insts))), null)
+        : xaBeA64LeafMdPairs((al_truthy(a64SubP) ? tail(tail(tail(insts))) : tail(tail(insts))), null)
     );
     const k = xaListLen(cs);
     const subIns = (al_truthy(x64P) ? xaBeLeafMdNth(insts, al_wrap((2n + k))) : xaBeLeafMdNth(insts, 2n));
     const n = ((al_truthy(x64P) &&
       pairp(subIns) &&
       al_equal(head(subIns), 12n) &&
-      al_equal(nth(1n, subIns), 4n)) ? nth(2n, subIns) : (al_truthy(x64P) ? 0n : ((pairp(subIns) && al_eq(head(subIns), sym("sub-i"))) ? nth(3n, subIns) : -1n)));
+      al_equal(nth(1n, subIns), 4n)) ? nth(2n, subIns) : (al_truthy(x64P) ? 0n : (al_truthy(a64SubP) ? nth(3n, subIns) : 0n)));
     const d = xaBeLeafMkDesc(isa, abi, true, al_bool((tier === 2n)), cs, n, saves);
     const pro = (al_truthy(x64P) ? xaBeX64LeafPrologue(d) : xaBeA64LeafPrologue(d));
     if (((n >= 0n) && al_truthy(xaBeLeafMdStartsP(insts, pro)) && al_truthy(xaBeLeafDescOkP(d, tier)))) {
@@ -255,16 +266,17 @@ function xaBeLeafMdEnds(xs, isa, base, pos, acc) {
 
 /**
  * Number of prologue instructions that change the CFA or save a nonvolatile: x86-64 `push rbp`, `mov rbp, rsp`,
- * the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, `sub sp`, and the pair stores.
+ * the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, optional `sub sp`, and pairs.
  */
 function xaBeLeafMdNpro(d) {
   const k = xaListLen(xaBeLeafDescCs(d));
+  const allocP = al_bool((xaBeLeafDescN(d) > 0n));
   if ((!al_truthy(xaBeLeafDescFramedP(d)))) {
     return 0n;
   } else if (al_equal(xaBeLeafDescIsa(d), "x86-64")) {
-    return al_wrap((2n + al_wrap((k + ((xaBeLeafDescN(d) > 0n) ? 1n : 0n)))));
+    return al_wrap((2n + al_wrap((k + (al_truthy(allocP) ? 1n : 0n)))));
   } else {
-    return al_wrap((3n + (al_wrap((k + 1n)) >> 1n)));
+    return al_wrap((2n + al_wrap(((al_truthy(allocP) ? 1n : 0n) + (al_wrap((k + 1n)) >> 1n)))));
   }
 }
 
@@ -882,7 +894,7 @@ function xaBeLeafCfiA64(r) {
   const a1 = xaBeLeafCfiOff(30n, 1n, xaBeLeafCfiOff(29n, 2n, xaBeLeafCfiUleb(16n, cons(14n, tail(s1)))));
   const s2 = xaBeLeafCfiAdv(head(s1), nth(1n, pro), 4n, a1);
   const a2 = xaBeLeafCfiUleb(29n, cons(13n, tail(s2)));
-  const s3 = xaBeLeafCfiA64Pairs(cs, xaBeLeafMdDrop(pro, 3n), 4n, head(s2), a2);
+  const s3 = xaBeLeafCfiA64Pairs(cs, xaBeLeafMdDrop(pro, ((al_vec_ref(r, 9n) > 0n) ? 3n : 2n)), 4n, head(s2), a2);
   return tail(xaBeLeafCfiA64Epis(al_vec_ref(r, 13n), cs, head(s3), tail(s3)));
 }
 

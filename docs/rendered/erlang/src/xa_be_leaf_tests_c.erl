@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 56 fns, 0 structs | 6 effectful]
+% [Alien pure view (erlang) | 63 fns, 0 structs | 6 effectful]
 -module(alien_mod).
--export([xa_be_leaf_fx_f64wide/0, xa_be_leaf_stc_w64_mir/2, xa_be_leaf_stc_ffff/0, xa_be_leaf_stc_max_xmm/1, xa_be_leaf_stc_max/2, xa_be_leaf_stc_w64_tier/2, xa_be_leaf_stc_xmm_cases/0, xa_be_leaf_stc_recs/0, xa_be_leaf_stc_poke/3, xa_be_leaf_stc_meta_cases/0, xa_be_leaf_stc_a64_words/1, xa_be_leaf_stc_words_rev/2, xa_be_leaf_stc_bundle/1, xa_be_leaf_stc_macho_shape/1, xa_be_leaf_stc_macho_payload/0, xa_be_leaf_st_replay_file/4, xa_be_leaf_fx_f64addraw/0, xa_be_leaf_stc_addraw/0, xa_be_leaf_stc_replay_cases/0, xa_be_leaf_stc_hb/4, xa_be_leaf_stc_ir/3, xa_be_leaf_stc_hb_kind/1, xa_be_leaf_st_write_bundle/2, xa_be_leaf_fx_sdivu/1, xa_be_leaf_stc_t9_cases/0, xa_be_leaf_st_write_t9/2, xa_be_leaf_stc_t9_fast/3, xa_be_leaf_fx_u64inc/1, xa_be_leaf_stc_t15b_cases/0, xa_be_leaf_st_obj_cli_short_catch/0, xa_be_leaf_stc_mod_unify/4, xa_be_leaf_stc_fm/2, xa_be_leaf_stc_mod_splice/2, xa_be_leaf_fx_r2z/2, xa_be_leaf_fx_gm/1, xa_be_leaf_fx_vsh/1, xa_be_leaf_fx_r7b_join/0, xa_be_leaf_fx_r7b_eq/0, xa_be_leaf_fx_r11bj/0, xa_be_leaf_fx_r3w/4, xa_be_leaf_fx_r3w_u64be/0, xa_be_leaf_stc_w4a2_b0_cases/0, xa_be_leaf_fx_diamond_dag/2, xa_be_leaf_stc_w4a2_sp_cases/0, xa_be_leaf_fx_fixw/3, xa_be_leaf_fx_fixw_var/2, xa_be_leaf_stc_ret_imm/1, xa_be_leaf_stc_ret_imm_b/4, xa_be_leaf_fx_dead_calls/1, xa_be_leaf_fx_dead_calls_loop/3, xa_be_leaf_stc_w4a2_r2_cases/0, xa_be_leaf_st_write_fixw/2, xa_be_leaf_stc_fixw_fast/3, xa_be_leaf_st_write_fill/2, xa_be_leaf_stc_csh_cases/0, xa_be_leaf_partc_selftest/0]).
+-export([xa_be_leaf_fx_f64wide/0, xa_be_leaf_stc_w64_mir/2, xa_be_leaf_stc_ffff/0, xa_be_leaf_stc_max_xmm/1, xa_be_leaf_stc_max/2, xa_be_leaf_stc_w64_tier/2, xa_be_leaf_stc_xmm_cases/0, xa_be_leaf_stc_recs/0, xa_be_leaf_stc_poke/3, xa_be_leaf_stc_meta_cases/0, xa_be_leaf_stc_a64_words/1, xa_be_leaf_stc_words_rev/2, xa_be_leaf_stc_bundle/1, xa_be_leaf_stc_macho_shape/1, xa_be_leaf_stc_macho_payload/0, xa_be_leaf_st_replay_file/4, xa_be_leaf_fx_f64addraw/0, xa_be_leaf_stc_addraw/0, xa_be_leaf_stc_replay_cases/0, xa_be_leaf_stc_hb/4, xa_be_leaf_stc_ir/3, xa_be_leaf_stc_hb_kind/1, xa_be_leaf_st_write_bundle/2, xa_be_leaf_fx_sdivu/1, xa_be_leaf_stc_t9_cases/0, xa_be_leaf_st_write_t9/2, xa_be_leaf_stc_t9_fast/3, xa_be_leaf_fx_u64inc/1, xa_be_leaf_stc_t15b_cases/0, xa_be_leaf_st_obj_cli_short_catch/0, xa_be_leaf_stc_mod_unify/4, xa_be_leaf_stc_fm/2, xa_be_leaf_stc_mod_splice/2, xa_be_leaf_fx_r2z/2, xa_be_leaf_fx_gm/1, xa_be_leaf_fx_vsh/1, xa_be_leaf_fx_r7b_join/0, xa_be_leaf_fx_r7b_eq/0, xa_be_leaf_fx_r11bj/0, xa_be_leaf_fx_r3w/4, xa_be_leaf_fx_r3w_u64be/0, xa_be_leaf_stc_w4a2_b0_cases/0, xa_be_leaf_fx_diamond_dag/2, xa_be_leaf_stc_w4a2_sp_cases/0, xa_be_leaf_fx_fixw/3, xa_be_leaf_fx_fixw_var/2, xa_be_leaf_stc_ret_imm/1, xa_be_leaf_stc_ret_imm_b/4, xa_be_leaf_fx_dead_calls/1, xa_be_leaf_fx_dead_calls_loop/3, xa_be_leaf_stc_w4a2_r2_cases/0, xa_be_leaf_st_write_fixw/2, xa_be_leaf_stc_fixw_fast/3, xa_be_leaf_st_write_fill/2, xa_be_leaf_stc_csh_cases/0, xa_be_leaf_stc_w4a3_cls_cases/0, xa_be_leaf_stc_stk_ok/7, xa_be_leaf_stc_w4a3_mir_cases/0, xa_be_leaf_stc_w4a3_r2_cases/0, xa_be_leaf_stc_w4a3_r3_asm_cases/0, xa_be_leaf_stc_w4a3_r3_mir_cases/0, xa_be_leaf_stc_w4a3_r4_asm_cases/0, xa_be_leaf_partc_selftest/0]).
 
 %% `-O2` AIR-L of the spilling four-argument `f64` kernel `f64-wide` (bench/leaf_cabi/frames.aln).
 xa_be_leaf_fx_f64wide() ->
@@ -1489,6 +1489,2344 @@ xa_be_leaf_stc_csh_cases() ->
         ]
     ].
 
+%% Wave 4A-3 classifier, signature-gate, and `xa-be-x64-load-tier2-params` emitted `r11`-pair self-tests (Section 3.5, 3.8, Test #10).
+xa_be_leaf_stc_w4a3_cls_cases() ->
+    TdLin = xa_tgt_lookup("x86-64-linux"),
+    TdW64 = xa_tgt_lookup("x86-64-pc-windows-msvc"),
+    TdA64 = xa_tgt_lookup("aarch64-linux"),
+    TdMac = xa_tgt_lookup("aarch64-apple-darwin"),
+    P8f = [
+        ["a" | "f64"],
+        ["b" | "f64"],
+        ["c" | "f64"],
+        ["d" | "f64"],
+        ["e" | "f64"],
+        ["f" | "f64"],
+        ["g" | "f64"],
+        ["h" | "f64"]
+    ],
+    P10i = [
+        ["a" | "i64"],
+        ["b" | "i64"],
+        ["c" | "i64"],
+        ["d" | "i64"],
+        ["e" | "i64"],
+        ["f" | "i64"],
+        ["g" | "i64"],
+        ["h" | "i64"],
+        ["i" | "bool"],
+        ["j" | "i32"]
+    ],
+    P11i = al_cons(["k" | "i64"], P10i),
+    Cw64 = xa_ffi_classify_args(P8f, TdW64, 0),
+    Ca64 = xa_be_a64_classify_args(P10i, TdA64, 0),
+    Cmac = xa_be_a64_classify_args(P10i, TdMac, 0),
+    FrT2 = begin
+        F = xa_air_list_to_vec(xa_be_leaf_st_rep(nil, 29, nil)),
+        al_put(F, 9, al_put(#{}, 0, -24))
+    end,
+    T2St = xa_be_x64_load_tier2_params([[4 | ['raw-slot', 0]]], FrT2, [nil, nil, nil]),
+    T2Ins = lists:reverse(al_car(T2St)),
+    T2Body = xa_air_list_to_vec(xa_append_fast([[0, ".L0"]], xa_append_fast(T2Ins, [[28, 7, 7], [5, "e", ".Lb"], [21]]))),
+    T2Desc = [[48, "raw-f64", 8, al_cons(mem, -24)]],
+    [
+        ["w4a3-sig-10-sysv-ok", xa_be_x64_leaf_u_sig_p(P10i, "i64", nil), true],
+        ["w4a3-sig-10-win64-ok", xa_be_x64_leaf_u_sig_p(P10i, "i64", true), true],
+        ["w4a3-sig-10-a64-ok", xa_be_a64_leaf_u_sig_p(P10i, "i64"), true],
+        ["w4a3-sig-11-sysv-reject", xa_be_x64_leaf_u_sig_p(P11i, "i64", nil), nil],
+        ["w4a3-sig-11-win64-reject", xa_be_x64_leaf_u_sig_p(P11i, "i64", true), nil],
+        ["w4a3-sig-11-a64-reject", xa_be_a64_leaf_u_sig_p(P11i, "i64"), nil],
+        [
+            "w4a3-win64-sum8-slots",
+            [
+                al_nth(2, al_nth(4, Cw64)),
+                al_nth(2, al_nth(5, Cw64)),
+                al_nth(2, al_nth(6, Cw64)),
+                al_nth(2, al_nth(7, Cw64))
+            ],
+            [32, 40, 48, 56]
+        ],
+        [
+            "w4a3-win64-sum8-arg-regs-only4",
+            xa_be_x64_leaf_arg_regs_cls(Cw64, true, nil),
+            [[f | 0], [f | 1], [f | 2], [f | 3]]
+        ],
+        ["w4a3-linux-a64-stack-slots", [al_nth(2, al_nth(8, Ca64)), al_nth(2, al_nth(9, Ca64))], [0, 8]],
+        [
+            "w4a3-apple-a64-packed-slots",
+            [
+                al_nth(2, al_nth(8, Cmac)),
+                al_nth(3, al_nth(8, Cmac)),
+                al_nth(2, al_nth(9, Cmac)),
+                al_nth(3, al_nth(9, Cmac))
+            ],
+            [0, 1, 4, 4]
+        ],
+        ["w4a3-load-tier2-params-emits-r11-pair", T2Ins, [[2, 11, 5, 48], [3, 5, -24, 11]]],
+        [
+            "w4a3-load-tier2-params-pair-passes-mir-prefix",
+            xa_be_leaf_prefix_ok_ex_p(T2Body, "x86-64", ".Lb", T2Desc, -32, -16, nil),
+            true
+        ],
+        [
+            "w4a3-frameless-desc-with-stack-rejected",
+            xa_be_leaf_desc_ok_p(xa_be_leaf_mk_desc("x86-64", "sysv", nil, true, nil, 0, nil), 2),
+            nil
+        ]
+    ].
+
+%% Helper: run `xa-be-leaf-prefix-ok-ex-p` on instruction list xs with explicit caller-stack descriptor and bounds.
+xa_be_leaf_stc_stk_ok(Xs, Isa, Bail, Desc, Flo, Fhi, W64) ->
+    xa_be_leaf_prefix_ok_ex_p(xa_air_list_to_vec(Xs), Isa, Bail, Desc, Flo, Fhi, W64).
+
+%% Wave 4A-3 Section 3.5 caller-stack MIR prefix exception positives & adversarial negatives (Test #10).
+xa_be_leaf_stc_w4a3_mir_cases() ->
+    DAll = [
+        [16, "tagged-61-signed", 8, al_cons(gpr, 0)],
+        [24, "tagged-60-unsigned", 8, al_cons(gpr, 10)],
+        [32, "raw-i32", 4, al_cons(gpr, 8)],
+        [40, "raw-u32", 4, al_cons(gpr, 9)],
+        [48, "raw-bool", 1, al_cons(gpr, 7)],
+        [56, "raw-f64", 8, al_cons(fpr, 4)]
+    ],
+    DK2 = [[64, "raw-f64", 8, al_cons(mem, -104)], [72, "raw-f64", 8, al_cons(mem, -112)]],
+    DI32 = [[16, "raw-i32", 4, al_cons(gpr, 0)]],
+    DA64 = [
+        [16, "raw-bool", 1, al_cons(gpr, 8)],
+        [17, "raw-bool", 1, al_cons(gpr, 9)],
+        [20, "raw-i32", 4, al_cons(gpr, 10)],
+        [24, "tagged-60-unsigned", 8, al_cons(gpr, 11)],
+        [32, "raw-f64", 8, al_cons(fpr, 4)],
+        [40, "raw-f64", 8, al_cons(mem, -48)]
+    ],
+    [
+        [
+            "w4a3-x64-all-tags-t2-prefix-ok",
+            xa_be_leaf_stc_stk_ok(
+                [
+                    [0, ".L0"],
+                    [2, 0, 5, 16],
+                    [34, 0, 3],
+                    [2, 10, 5, 24],
+                    [34, 10, 3],
+                    [135, 11, 5, 32],
+                    [145, 32, 8, 11],
+                    [34, 8, 3],
+                    [135, 9, 5, 40],
+                    [34, 9, 3],
+                    [38, 7, 5, 48],
+                    [95, 4, 5, 56],
+                    [28, 7, 7],
+                    [5, "e", ".Lb"],
+                    [86, 0, 4],
+                    [21]
+                ],
+                "x86-64",
+                ".Lb",
+                DAll,
+                -64,
+                0,
+                nil
+            ),
+            true
+        ],
+        [
+            "w4a3-x64-k2-n96-two-spilled-f64-r11-pairs-ok",
+            xa_be_leaf_stc_stk_ok(
+                [
+                    [0, ".L0"],
+                    [2, 11, 5, 64],
+                    [3, 5, -104, 11],
+                    [2, 11, 5, 72],
+                    [3, 5, -112, 11],
+                    [28, 7, 7],
+                    [5, "e", ".Lb"],
+                    [95, 0, 5, -112],
+                    [21]
+                ],
+                "x86-64",
+                ".Lb",
+                DK2,
+                -112,
+                -16,
+                nil
+            ),
+            true
+        ],
+        [
+            "w4a3-a64-apple-packed-t2-prefix-ok",
+            xa_be_leaf_stc_stk_ok(
+                [
+                    [lbl, ".L0"],
+                    ['ldr-b', 8, 29, 16],
+                    ['ldr-b', 9, 29, 17],
+                    ['ldrsw-x', 10, 29, 20],
+                    ['ldr-x', 11, 29, 24],
+                    ['ldr-d', 4, 29, 32],
+                    ['ldr-x', 16, 29, 40],
+                    ['stur-x', 16, 29, -48],
+                    [cbz, 0, ".Lb"],
+                    ['fadd-d', 0, 0, 4],
+                    [ret]
+                ],
+                "aarch64",
+                ".Lb",
+                DA64,
+                -64,
+                -16,
+                nil
+            ),
+            true
+        ],
+        [
+            "w4a3-neg-x64-write-caller-stack-gpr",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [3, 5, 16, 0], [21]], "x86-64", nil, DAll, -64, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-neg-x64-write-caller-stack-xmm",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [96, 5, 56, 4], [21]], "x86-64", nil, DAll, -64, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-neg-a64-write-caller-stack",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, ".L0"], ['str-x', 0, 29, 24], [ret]],
+                "aarch64",
+                nil,
+                DA64,
+                -64,
+                -16,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-x64-load-retaddr-rbp8",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 0, 5, 8], [21]], "x86-64", nil, DAll, -64, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-neg-x64-load-saved-rbp0",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 0, 5, 0], [21]], "x86-64", nil, DAll, -64, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-neg-x64-load-undeclared-rbp80",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 0, 5, 80], [21]], "x86-64", nil, DAll, -64, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-neg-a64-load-saved-lr-x29-8",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, ".L0"], ['ldr-x', 0, 29, 8], [ret]],
+                "aarch64",
+                nil,
+                DA64,
+                -64,
+                -16,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-a64-unaligned-desc-4b",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, ".L0"], ['ldrsw-x', 10, 29, 18], [ret]],
+                "aarch64",
+                nil,
+                [[18, "raw-i32", 4, al_cons(gpr, 10)]],
+                -64,
+                -16,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-x64-wrong-width-8b-on-u32",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 9, 5, 40], [21]], "x86-64", nil, DAll, -64, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-neg-x64-wrong-width-8b-on-bool",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 7, 5, 48], [21]], "x86-64", nil, DAll, -64, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-neg-x64-wrong-width-4b-on-i64",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [135, 0, 5, 16], [21]], "x86-64", nil, DAll, -64, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-neg-a64-wrong-width-ldrx-on-bool",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, ".L0"], ['ldr-x', 8, 29, 16], [ret]],
+                "aarch64",
+                nil,
+                DA64,
+                -64,
+                -16,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-x64-load-after-store",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [3, 7, 0, 6], [2, 0, 5, 16], [21]],
+                "x86-64",
+                ".Lb",
+                DAll,
+                -64,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-x64-load-after-fp",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [86, 0, 1], [2, 0, 5, 16], [21]],
+                "x86-64",
+                nil,
+                DAll,
+                -64,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-x64-load-after-branch-label",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [28, 7, 7], [5, "e", ".L1"], [0, ".L1"], [2, 0, 5, 16], [21]],
+                "x86-64",
+                nil,
+                DAll,
+                -64,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-a64-load-after-store",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, ".L0"], ['str-x', 0, 1, 0], ['ldr-x', 11, 29, 24], [ret]],
+                "aarch64",
+                ".Lb",
+                DA64,
+                -64,
+                -16,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-i32-lone-mov-rm32",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [135, 0, 5, 16], [34, 0, 3], [21]],
+                "x86-64",
+                nil,
+                DI32,
+                -64,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-i32-movsx-wrong-src",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [135, 11, 5, 16], [145, 32, 0, 6], [21]],
+                "x86-64",
+                nil,
+                DI32,
+                -64,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-i32-movsx-width-16",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [135, 11, 5, 16], [145, 16, 0, 11], [21]],
+                "x86-64",
+                nil,
+                DI32,
+                -64,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-i32-separated-pair",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [135, 11, 5, 16], [1, 10, 6], [145, 32, 0, 11], [21]],
+                "x86-64",
+                nil,
+                DI32,
+                -64,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-i32-label-between-pair",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [135, 11, 5, 16], [0, ".Lm"], [145, 32, 0, 11], [21]],
+                "x86-64",
+                nil,
+                DI32,
+                -64,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-i32-indexed-120",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [120, 0, 5, 11, 16], [21]], "x86-64", nil, DI32, -64, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-neg-i32-scratch-read-after-pair",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [135, 11, 5, 16], [145, 32, 0, 11], [23, 0, 11], [21]],
+                "x86-64",
+                nil,
+                DI32,
+                -64,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-f64-store-wrong-arg-slot",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [2, 11, 5, 64], [3, 5, -112, 11], [21]],
+                "x86-64",
+                ".Lb",
+                DK2,
+                -112,
+                -16,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-f64-store-temp-slot",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [2, 11, 5, 64], [3, 5, -24, 11], [21]],
+                "x86-64",
+                ".Lb",
+                DK2,
+                -112,
+                -16,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-f64-store-cs-slot-8",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [2, 11, 5, 64], [3, 5, -8, 11], [21]],
+                "x86-64",
+                ".Lb",
+                [[64, "raw-f64", 8, al_cons(mem, -8)]],
+                -112,
+                -16,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-f64-store-cs-slot-16",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [2, 11, 5, 64], [3, 5, -16, 11], [21]],
+                "x86-64",
+                ".Lb",
+                [[64, "raw-f64", 8, al_cons(mem, -16)]],
+                -112,
+                -16,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-f64-store-below-alloc-120",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [2, 11, 5, 72], [3, 5, -120, 11], [21]],
+                "x86-64",
+                ".Lb",
+                [[72, "raw-f64", 8, al_cons(mem, -120)]],
+                -112,
+                -16,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-f64-store-wrong-width-mr32",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [2, 11, 5, 64], [136, 5, -104, 11], [21]],
+                "x86-64",
+                ".Lb",
+                DK2,
+                -112,
+                -16,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-f64-wrong-scratch-r10",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [2, 10, 5, 64], [3, 5, -104, 10], [21]],
+                "x86-64",
+                ".Lb",
+                DK2,
+                -112,
+                -16,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-f64-separated-pair",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [2, 11, 5, 64], [1, 10, 7], [3, 5, -104, 11], [21]],
+                "x86-64",
+                ".Lb",
+                DK2,
+                -112,
+                -16,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-f64-jump-lands-on-store",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [2, 11, 5, 64], [0, ".Ls"], [3, 5, -104, 11], [21]],
+                "x86-64",
+                ".Lb",
+                DK2,
+                -112,
+                -16,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-f64-r11-read-after-store",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [2, 11, 5, 64], [3, 5, -104, 11], [1, 0, 11], [21]],
+                "x86-64",
+                ".Lb",
+                DK2,
+                -112,
+                -16,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-neg-win64-xmm6-stack-load",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [95, 6, 5, 48], [21]],
+                "x86-64",
+                nil,
+                [[48, "raw-f64", 8, al_cons(fpr, 6)]],
+                -64,
+                0,
+                true
+            ),
+            nil
+        ]
+    ].
+
+%% Round-2 Wave 4A-3 adversarial MIR & descriptor regressions (Sol-H1, Opus-L1, Sol-M1, Opus-L2, Opus-L4).
+xa_be_leaf_stc_w4a3_r2_cases() ->
+    DI320 = [[16, "raw-i32", 4, al_cons(gpr, 0)]],
+    DI321 = [[16, "raw-i32", 4, al_cons(gpr, 1)]],
+    DI640 = [[16, "tagged-61-signed", 8, al_cons(gpr, 0)]],
+    DTwo = [[16, "tagged-61-signed", 8, al_cons(gpr, 0)], [24, "tagged-61-signed", 8, al_cons(gpr, 10)]],
+    DF644 = [[48, "raw-f64", 8, al_cons(fpr, 4)]],
+    DI32M = [[24, "raw-i32", 4, al_cons(mem, -16)]],
+    DaI64 = [[16, "tagged-61-signed", 8, al_cons(gpr, 8)]],
+    DaF64 = [[32, "raw-f64", 8, al_cons(fpr, 4)]],
+    DaF64m = [[16, "raw-f64", 8, al_cons(mem, -16)]],
+    P7 = [[a | "i32"], [b | "i32"], [c | "i32"], [d | "i32"], [e | "i32"], [f | "i32"], [g | "i32"]],
+    S7 = ("(air-module m (func f7 ((a val) (b val) (c val) (d val) (e val) (f val) (g val)) -> (val)" ++ " (block entry ((a val) (b val) (c val) (d val) (e val) (f val) (g val))" ++ "  (= (wa i64) (l.val.bits a)) (= (wg i64) (l.val.bits g)) (= (s i64) (l.add wa wg))" ++ "  (= (r val) (l.fix.word s)) (ret r))))"),
+    U7 = xa_be_leaf_st_unify(
+        S7,
+        [
+            ["a" | "i32"],
+            ["b" | "i32"],
+            ["c" | "i32"],
+            ["d" | "i32"],
+            ["e" | "i32"],
+            ["f" | "i32"],
+            ["g" | "i32"]
+        ],
+        "i64"
+    ),
+    Tdx = xa_tgt_lookup("x86-64-linux"),
+    Cls7 = xa_ffi_classify_args(P7, Tdx, 0),
+    Tags7 = case (U7 =:= nil orelse U7 =:= []) of
+        true -> nil;
+        false -> xa_be_leaf_ub_tag_list(xa_air_fn_params(al_nth(0, U7)), al_nth(3, U7))
+    end,
+    Plan7 = case (U7 =:= nil orelse U7 =:= []) of
+        true -> nil;
+        false -> al_vec(['leaf-c-abi', Cls7, Tags7, Tdx])
+    end,
+    C7 = case (U7 =:= nil orelse U7 =:= []) of
+        true -> nil;
+        false -> xa_be_x64_leaf_u_compile_plan(al_nth(0, U7), "f7", "f7", xa_be_x64_leaf_ra_tgt_sysv(), Tdx, Plan7)
+    end,
+    H7 = case (is_list(C7) andalso C7 =/= []) of
+        true -> al_cdr(C7);
+        false -> nil
+    end,
+    G7Home = case (is_list(H7) andalso H7 =/= []) of
+        true -> al_nth(3, al_car(H7));
+        false -> nil
+    end,
+    G7Wrong = case ((is_list(G7Home) andalso G7Home =/= []) andalso
+        (al_car(G7Home) =:= gpr) andalso
+        (al_cdr(G7Home) =:= 0)) of
+        true -> 10;
+        false -> 0
+    end,
+    P9 = [
+        [a | "i32"],
+        [b | "i32"],
+        [c | "i32"],
+        [d | "i32"],
+        [e | "i32"],
+        [f | "i32"],
+        [g | "i32"],
+        [h | "i32"],
+        [i | "i32"]
+    ],
+    S9 = ("(air-module m (func f9 ((a val) (b val) (c val) (d val) (e val) (f val) (g val) (h val) (i val)) -> (val)" ++ " (block entry ((a val) (b val) (c val) (d val) (e val) (f val) (g val) (h val) (i val))" ++ "  (= (wa i64) (l.val.bits a)) (= (wi i64) (l.val.bits i)) (= (s i64) (l.add wa wi))" ++ "  (= (r val) (l.fix.word s)) (ret r))))"),
+    U9 = xa_be_leaf_st_unify(
+        S9,
+        [
+            ["a" | "i32"],
+            ["b" | "i32"],
+            ["c" | "i32"],
+            ["d" | "i32"],
+            ["e" | "i32"],
+            ["f" | "i32"],
+            ["g" | "i32"],
+            ["h" | "i32"],
+            ["i" | "i32"]
+        ],
+        "i64"
+    ),
+    Tda = xa_tgt_lookup("aarch64-linux"),
+    Cls9 = xa_be_a64_classify_args(P9, Tda, 0),
+    Tags9 = case (U9 =:= nil orelse U9 =:= []) of
+        true -> nil;
+        false -> xa_be_leaf_ub_tag_list(xa_air_fn_params(al_nth(0, U9)), al_nth(3, U9))
+    end,
+    Plan9 = case (U9 =:= nil orelse U9 =:= []) of
+        true -> nil;
+        false -> al_vec(['leaf-c-abi', Cls9, Tags9, Tda])
+    end,
+    C9 = case (U9 =:= nil orelse U9 =:= []) of
+        true -> nil;
+        false -> xa_be_a64_leaf_u_compile_plan(al_nth(0, U9), "f9", "f9", xa_be_a64_leaf_ra_tgt(), Plan9)
+    end,
+    H9 = case (is_list(C9) andalso C9 =/= []) of
+        true -> al_cdr(C9);
+        false -> nil
+    end,
+    I9Home = case (is_list(H9) andalso H9 =/= []) of
+        true -> al_nth(3, al_car(H9));
+        false -> nil
+    end,
+    I9Wrong = case ((is_list(I9Home) andalso I9Home =/= []) andalso (al_car(I9Home) =:= gpr)) of
+        true ->
+            case (al_cdr(I9Home) =:= 8) of
+                true -> 9;
+                false -> 8
+            end;
+        false -> 9
+    end,
+    DaN0 = xa_be_a64_leaf_mk_desc_ex(nil, nil, nil, 0, true),
+    PaN0 = xa_be_a64_leaf_prologue(DaN0),
+    MdaN0 = xa_be_leaf_md_desc(
+        xa_append_fast(PaN0, [['ldr-x', 0, 29, 16], ['mov-rr', 31, 29], ['ldp-post', 29, 30, 31, 2], [ret]]),
+        "k",
+        "aarch64",
+        "aapcs64"
+    ),
+    [
+        [
+            "w4a3-r2-neg-reg-wildcard-rejected",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [135, 11, 5, 16], [145, 32, 0, 11], [21]],
+                "x86-64",
+                nil,
+                [[16, "raw-i32", 4, reg]],
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-x64-i32-wrong-dst-reg",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [135, 11, 5, 16], [145, 32, 1, 11], [21]],
+                "x86-64",
+                nil,
+                DI320,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-x64-f64-wrong-dst-xmm",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [95, 3, 5, 48], [21]], "x86-64", nil, DF644, -16, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-x64-i64-wrong-dst-reg",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 10, 5, 16], [21]], "x86-64", nil, DI640, -16, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-x64-missing-load",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [4, 0, 0], [21]], "x86-64", nil, DI320, -16, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-x64-missing-one-of-two",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 0, 5, 16], [21]], "x86-64", nil, DTwo, -16, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-x64-duplicate-load",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [2, 0, 5, 16], [2, 0, 5, 16], [21]],
+                "x86-64",
+                nil,
+                DI640,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-x64-disp-exceeds-i32",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [2, 0, 5, 4294967312], [21]],
+                "x86-64",
+                nil,
+                [[4294967312, "tagged-61-signed", 8, al_cons(gpr, 0)]],
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-x64-loop-to-entry-lbl0",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 0, 5, 16], [7, ".L0"]], "x86-64", nil, DI640, -16, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-x64-spilled-int-wrong-slot",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [135, 11, 5, 24], [145, 32, 11, 11], [34, 11, 3], [3, 5, -24, 11], [21]],
+                "x86-64",
+                nil,
+                DI32M,
+                -32,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-pos-x64-spilled-int-exact-slot",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [135, 11, 5, 24], [145, 32, 11, 11], [34, 11, 3], [3, 5, -16, 11], [21]],
+                "x86-64",
+                nil,
+                DI32M,
+                -32,
+                0,
+                nil
+            ),
+            true
+        ],
+        [
+            "w4a3-r2-neg-a64-wrong-dst-gpr",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, ".L0"], ['ldr-x', 9, 29, 16], [ret]],
+                "aarch64",
+                nil,
+                DaI64,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-a64-wrong-dst-fpr",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, ".L0"], ['ldr-d', 5, 29, 32], [ret]],
+                "aarch64",
+                nil,
+                DaF64,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-a64-missing-load",
+            xa_be_leaf_stc_stk_ok([[lbl, ".L0"], [movz, 0, 0, 0], [ret]], "aarch64", nil, DaI64, -16, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-a64-duplicate-load",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, ".L0"], ['ldr-x', 8, 29, 16], ['ldr-x', 8, 29, 16], [ret]],
+                "aarch64",
+                nil,
+                DaI64,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-a64-overlapping-desc",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, ".L0"], ['ldr-x', 8, 29, 16], ['ldrsw-x', 9, 29, 20], [ret]],
+                "aarch64",
+                nil,
+                [[16, "tagged-61-signed", 8, al_cons(gpr, 8)], [20, "raw-i32", 4, al_cons(gpr, 9)]],
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-prod-x64-home-exact-gpr",
+            ((is_list(G7Home) andalso G7Home =/= []) andalso (al_car(G7Home) =:= gpr)),
+            true
+        ],
+        [
+            "w4a3-r2-prod-x64-mut-wrong-reg-rejected",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [135, 11, 5, 16], [145, 32, G7Wrong, 11], [21]],
+                "x86-64",
+                nil,
+                H7,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-prod-x64-mut-missing-rejected",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [4, 0, 0], [21]], "x86-64", nil, H7, -16, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-r2-prod-x64-mut-dup-rejected",
+            xa_be_leaf_stc_stk_ok(
+                [
+                    [0, ".L0"],
+                    [135, 11, 5, 16],
+                    [145, 32, al_cdr(G7Home), 11],
+                    [135, 11, 5, 16],
+                    [145, 32, al_cdr(G7Home), 11],
+                    [21]
+                ],
+                "x86-64",
+                nil,
+                H7,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-prod-a64-home-exact-gpr",
+            ((is_list(I9Home) andalso I9Home =/= []) andalso (al_car(I9Home) =:= gpr)),
+            true
+        ],
+        [
+            "w4a3-r2-prod-a64-mut-wrong-reg-rejected",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, ".L0"], ['ldrsw-x', I9Wrong, 29, 16], [ret]],
+                "aarch64",
+                nil,
+                H9,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-x64-i32-scratch-rax-escapes-ret",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [135, 0, 5, 16], [145, 32, 1, 0], [21]],
+                "x86-64",
+                nil,
+                DI321,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-pos-x64-i32-scratch-rax-killed-before-ret",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [135, 0, 5, 16], [145, 32, 1, 0], [4, 0, 7], [21]],
+                "x86-64",
+                nil,
+                DI321,
+                -16,
+                0,
+                nil
+            ),
+            true
+        ],
+        [
+            "w4a3-r2-neg-x64-i32-scratch-rdx-escapes-ret",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [135, 2, 5, 16], [145, 32, 1, 2], [21]],
+                "x86-64",
+                nil,
+                DI321,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-a64-f64-x16-read-mov",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, ".L0"], ['ldr-x', 16, 29, 16], ['stur-x', 16, 29, -16], ['mov-rr', 0, 16], [ret]],
+                "aarch64",
+                nil,
+                DaF64m,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-a64-f64-x16-read-cbz",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, ".L0"], ['ldr-x', 16, 29, 16], ['stur-x', 16, 29, -16], [cbz, 16, ".Lb"], [ret]],
+                "aarch64",
+                ".Lb",
+                DaF64m,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-a64-f64-x16-read-tbz",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, ".L0"], ['ldr-x', 16, 29, 16], ['stur-x', 16, 29, -16], [tbz, 16, 0, ".Lb"], [ret]],
+                "aarch64",
+                ".Lb",
+                DaF64m,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-a64-f64-x16-read-after-branch",
+            xa_be_leaf_stc_stk_ok(
+                [
+                    [lbl, ".L0"],
+                    ['ldr-x', 16, 29, 16],
+                    ['stur-x', 16, 29, -16],
+                    [b, ".L1"],
+                    [lbl, ".L1"],
+                    ['add-r', 0, 0, 16],
+                    [ret]
+                ],
+                "aarch64",
+                nil,
+                DaF64m,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-pos-a64-f64-x16-killed-before-read",
+            xa_be_leaf_stc_stk_ok(
+                [
+                    [lbl, ".L0"],
+                    ['ldr-x', 16, 29, 16],
+                    ['stur-x', 16, 29, -16],
+                    [movz, 16, 0, 0],
+                    ['mov-rr', 0, 16],
+                    [ret]
+                ],
+                "aarch64",
+                nil,
+                DaF64m,
+                -16,
+                0,
+                nil
+            ),
+            true
+        ],
+        [
+            "w4a3-r2-neg-x64-lock-xadd-rbp",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [2, 0, 5, 16], [72, 5, 16, 0], [21]],
+                "x86-64",
+                nil,
+                DI640,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-x64-movdqu-store-rbp",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [2, 0, 5, 16], [151, 5, 16, 0], [21]],
+                "x86-64",
+                nil,
+                DI640,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-x64-vsib-rbp",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [2, 0, 5, 16], [210, 0, 5, 1, 0, 16], [21]],
+                "x86-64",
+                nil,
+                DI640,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-x64-add-rbp",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [11, 5, 8], [2, 0, 5, 16], [21]],
+                "x86-64",
+                nil,
+                DI640,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-x64-mov-rbp",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [1, 5, 0], [2, 0, 5, 16], [21]],
+                "x86-64",
+                nil,
+                DI640,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-x64-sub-rsp",
+            xa_be_leaf_stc_stk_ok(
+                [[0, ".L0"], [12, 4, 16], [2, 0, 5, 16], [21]],
+                "x86-64",
+                nil,
+                DI640,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-a64-add-x29",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, ".L0"], ['add-i', 29, 29, 8], ['ldr-x', 8, 29, 16], [ret]],
+                "aarch64",
+                nil,
+                DaI64,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-a64-stp-pre-x29",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, ".L0"], ['ldr-x', 8, 29, 16], ['stp-pre', 0, 1, 29, 2], [ret]],
+                "aarch64",
+                nil,
+                DaI64,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-a64-str-pre-x29",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, ".L0"], ['ldr-x', 8, 29, 16], ['str-pre', 0, 29, 16], [ret]],
+                "aarch64",
+                nil,
+                DaI64,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r2-neg-a64-sub-sp",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, ".L0"], ['sub-i', 31, 31, 16], ['ldr-x', 8, 29, 16], [ret]],
+                "aarch64",
+                nil,
+                DaI64,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        ["w4a3-r2-a64-n0-prologue-no-sub-sp0", PaN0, [['stp-pre', 29, 30, 31, -2], ['mov-rr', 29, 31]]],
+        [
+            "w4a3-r2-a64-n0-md-desc-roundtrip",
+            case (not (MdaN0 =:= nil orelse MdaN0 =:= [])) of
+                true ->
+                    case (xa_be_leaf_desc_n(al_at(MdaN0, 0)) =:= 0) of
+                        true ->
+                            case al_truthy(xa_be_leaf_desc_framed_p(al_at(MdaN0, 0))) of
+                                true ->
+                                    (xa_be_leaf_md_npro(al_at(MdaN0, 0)) =:= 2);
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end,
+            true
+        ]
+    ].
+
+%% Round-3 Wave 4A-3 Sol-R2-H1 assembler regressions (misdirected/copy-misdirected/omitted/double-promoted non-f64 spills).
+xa_be_leaf_stc_w4a3_r3_asm_cases() ->
+    Tdx = xa_tgt_lookup("x86-64-linux"),
+    Tda = xa_tgt_lookup("aarch64-linux"),
+    P7u = [
+        ["a" | "u64"],
+        ["b" | "u64"],
+        ["c" | "u64"],
+        ["d" | "u64"],
+        ["e" | "u64"],
+        ["f" | "u64"],
+        ["g" | "u64"]
+    ],
+    P8u = xa_append_fast(P7u, [["h" | "u64"]]),
+    T7u = [
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod"
+    ],
+    T8u = al_cons("raw-u64-mod", T7u),
+    C7x = xa_ffi_classify_args(P7u, Tdx, 0),
+    C8x = xa_ffi_classify_args(P8u, Tdx, 0),
+    Hx1 = [[16, "raw-u64-mod", 8, al_cons(mem, -24)]],
+    Hx2 = [[16, "raw-u64-mod", 8, al_cons(mem, -24)], [24, "raw-u64-mod", 8, al_cons(mem, -32)]],
+    P9u = xa_append_fast(P8u, [["i" | "u64"]]),
+    P10u = xa_append_fast(P9u, [["j" | "u64"]]),
+    T9u = al_cons("raw-u64-mod", T8u),
+    T10u = al_cons("raw-u64-mod", T9u),
+    C9a = xa_be_a64_classify_args(P9u, Tda, 0),
+    C10a = xa_be_a64_classify_args(P10u, Tda, 0),
+    XOk = xa_be_x64_leaf_u_assemble(
+        "f",
+        P7u,
+        al_vec([
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [3, 5, -24, 11],
+                [2, 0, 5, -16],
+                [2, 11, 5, -24],
+                [23, 0, 11],
+                [21]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        Tdx,
+        T7u,
+        C7x
+    ),
+    XFwd = xa_be_x64_leaf_u_assemble(
+        "f",
+        P7u,
+        al_vec([
+            [[0, ".Lleaf_f"], [3, 5, -16, 7], [2, 11, 5, 16], [2, 0, 5, -16], [23, 0, 11], [21]],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        Tdx,
+        T7u,
+        C7x
+    ),
+    XMis = xa_be_x64_leaf_u_assemble(
+        "f",
+        P7u,
+        al_vec([
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [3, 5, -16, 11],
+                [2, 0, 5, -16],
+                [23, 0, 11],
+                [21]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        Tdx,
+        T7u,
+        C7x
+    ),
+    XCmis = xa_be_x64_leaf_u_assemble(
+        "f",
+        P7u,
+        al_vec([
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [1, 10, 11],
+                [3, 5, -16, 10],
+                [2, 0, 5, -16],
+                [23, 0, 11],
+                [21]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        Tdx,
+        T7u,
+        C7x
+    ),
+    XOmit = xa_be_x64_leaf_u_assemble(
+        "f",
+        P7u,
+        al_vec([
+            [[0, ".Lleaf_f"], [3, 5, -16, 7], [2, 11, 5, 16], [2, 0, 5, -16], [21]],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        Tdx,
+        T7u,
+        C7x
+    ),
+    XDbl = xa_be_x64_leaf_u_assemble(
+        "f",
+        P8u,
+        al_vec([[[0, ".Lleaf_f"], [2, 11, 5, 16], [2, 11, 5, 24], [1, 0, 11], [21]], 1, nil, 24, 8, Hx2]),
+        Tdx,
+        T8u,
+        C8x
+    ),
+    AOk = xa_be_a64_leaf_u_assemble(
+        "f",
+        P9u,
+        al_vec([
+            [
+                [lbl, ".Lleaf_f"],
+                ['stur-x', 0, 29, -16],
+                ['ldr-x', 16, 29, 16],
+                ['stur-x', 16, 29, -24],
+                ['ldur-x', 0, 29, -16],
+                ['ldur-x', 16, 29, -24],
+                ['add-r', 0, 0, 16],
+                [ret]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        T9u,
+        C9a
+    ),
+    AFwd = xa_be_a64_leaf_u_assemble(
+        "f",
+        P9u,
+        al_vec([
+            [
+                [lbl, ".Lleaf_f"],
+                ['stur-x', 0, 29, -16],
+                ['ldr-x', 16, 29, 16],
+                ['ldur-x', 0, 29, -16],
+                ['add-r', 0, 0, 16],
+                [ret]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        T9u,
+        C9a
+    ),
+    AMis = xa_be_a64_leaf_u_assemble(
+        "f",
+        P9u,
+        al_vec([
+            [
+                [lbl, ".Lleaf_f"],
+                ['stur-x', 0, 29, -16],
+                ['ldr-x', 16, 29, 16],
+                ['stur-x', 16, 29, -16],
+                ['ldur-x', 0, 29, -16],
+                ['add-r', 0, 0, 16],
+                [ret]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        T9u,
+        C9a
+    ),
+    ACmis = xa_be_a64_leaf_u_assemble(
+        "f",
+        P9u,
+        al_vec([
+            [
+                [lbl, ".Lleaf_f"],
+                ['stur-x', 0, 29, -16],
+                ['ldr-x', 16, 29, 16],
+                ['mov-rr', 9, 16],
+                ['stur-x', 9, 29, -16],
+                ['ldur-x', 0, 29, -16],
+                ['add-r', 0, 0, 16],
+                [ret]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        T9u,
+        C9a
+    ),
+    AOmit = xa_be_a64_leaf_u_assemble(
+        "f",
+        P9u,
+        al_vec([
+            [[lbl, ".Lleaf_f"], ['stur-x', 0, 29, -16], ['ldr-x', 16, 29, 16], ['ldur-x', 0, 29, -16], [ret]],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        T9u,
+        C9a
+    ),
+    ADbl = xa_be_a64_leaf_u_assemble(
+        "f",
+        P10u,
+        al_vec([
+            [[lbl, ".Lleaf_f"], ['ldr-x', 16, 29, 16], ['ldr-x', 16, 29, 24], ['mov-rr', 0, 16], [ret]],
+            1,
+            nil,
+            24,
+            8,
+            Hx2
+        ]),
+        T10u,
+        C10a
+    ),
+    [
+        [
+            "w4a3-r3-pos-x64-asm-exact-spill",
+            ((not (XOk =:= nil orelse XOk =:= [])) andalso (al_at(XOk, 0) =:= 'leaf-clone')),
+            true
+        ],
+        [
+            "w4a3-r3-pos-x64-asm-genuine-forwarded-r11",
+            ((not (XFwd =:= nil orelse XFwd =:= [])) andalso (al_at(XFwd, 0) =:= 'leaf-clone')),
+            true
+        ],
+        ["w4a3-r3-neg-x64-asm-sol-r2-h1-misdirected-store", XMis, nil],
+        ["w4a3-r3-neg-x64-asm-copy-misdirected-store", XCmis, nil],
+        ["w4a3-r3-neg-x64-asm-omitted-dead-store", XOmit, nil],
+        ["w4a3-r3-neg-x64-asm-double-promoted-r11", XDbl, nil],
+        [
+            "w4a3-r3-pos-a64-asm-exact-spill",
+            ((not (AOk =:= nil orelse AOk =:= [])) andalso (al_at(AOk, 0) =:= 'leaf-clone')),
+            true
+        ],
+        [
+            "w4a3-r3-pos-a64-asm-genuine-forwarded-x16",
+            ((not (AFwd =:= nil orelse AFwd =:= [])) andalso (al_at(AFwd, 0) =:= 'leaf-clone')),
+            true
+        ],
+        ["w4a3-r3-neg-a64-asm-sol-r2-h1-misdirected-store", AMis, nil],
+        ["w4a3-r3-neg-a64-asm-copy-misdirected-store", ACmis, nil],
+        ["w4a3-r3-neg-a64-asm-omitted-dead-store", AOmit, nil],
+        ["w4a3-r3-neg-a64-asm-double-promoted-x16", ADbl, nil]
+    ].
+
+%% Round-3 Wave 4A-3 Opus-R2-M1 & Sol/Opus-R2-L1 MIR verifier regressions (XP1..XP4, AP1..AP3, XN6G, AN1F, AE1..AE4,
+%% duplicate GPR/FPR homes, and standalone implicit SP/LR writers push/pop/push-i/call/call-r/bl/blr).
+xa_be_leaf_stc_w4a3_r3_mir_cases() ->
+    DxPm = [[16, "tagged-61-signed", 8, al_cons(gpr, 11)], [24, "tagged-61-signed", 8, al_cons(mem, -16)]],
+    DxMp = [[16, "tagged-61-signed", 8, al_cons(mem, -16)], [24, "tagged-61-signed", 8, al_cons(gpr, 11)]],
+    DxPp = [[16, "tagged-61-signed", 8, al_cons(gpr, 11)], [24, "tagged-61-signed", 8, al_cons(gpr, 11)]],
+    DxPf = [[16, "tagged-61-signed", 8, al_cons(gpr, 11)], [24, "raw-f64", 8, al_cons(mem, -16)]],
+    DxPi = [[16, "tagged-61-signed", 8, al_cons(gpr, 11)], [24, "raw-i32", 4, al_cons(gpr, 1)]],
+    DxTm = [[16, "tagged-61-signed", 8, al_cons(mem, -16)]],
+    DxIm = [[24, "raw-i32", 4, al_cons(mem, -16)]],
+    DxI64 = [[16, "tagged-61-signed", 8, al_cons(gpr, 0)]],
+    DaPm = [[16, "tagged-61-signed", 8, al_cons(gpr, 16)], [24, "tagged-61-signed", 8, al_cons(mem, -16)]],
+    DaMp = [[16, "tagged-61-signed", 8, al_cons(mem, -16)], [24, "tagged-61-signed", 8, al_cons(gpr, 16)]],
+    DaPp = [[16, "tagged-61-signed", 8, al_cons(gpr, 16)], [24, "tagged-61-signed", 8, al_cons(gpr, 16)]],
+    DaPf = [[16, "tagged-61-signed", 8, al_cons(gpr, 16)], [24, "raw-f64", 8, al_cons(mem, -16)]],
+    DaTm = [[16, "tagged-61-signed", 8, al_cons(mem, -16)]],
+    DaBm = [[16, "raw-bool", 1, al_cons(mem, -16)]],
+    DaI64 = [[16, "tagged-61-signed", 8, al_cons(gpr, 8)]],
+    [
+        [
+            "w4a3-r3-neg-xp1-promoted-r11-clobbered-by-mem-pair",
+            xa_be_leaf_stc_stk_ok(
+                [[0, "f"], [2, 11, 5, 16], [2, 11, 5, 24], [3, 5, -16, 11], [1, 0, 11], [21]],
+                "x86-64",
+                nil,
+                DxPm,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-xp1b-promoted-r11-clobbered-no-postread",
+            xa_be_leaf_stc_stk_ok(
+                [[0, "f"], [2, 11, 5, 16], [2, 11, 5, 24], [3, 5, -16, 11], [21]],
+                "x86-64",
+                nil,
+                DxPm,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-xp2-double-promoted-r11",
+            xa_be_leaf_stc_stk_ok(
+                [[0, "f"], [2, 11, 5, 16], [2, 11, 5, 24], [1, 0, 11], [21]],
+                "x86-64",
+                nil,
+                DxPp,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-xp3-promoted-r11-clobbered-by-f64-pair",
+            xa_be_leaf_stc_stk_ok(
+                [[0, "f"], [2, 11, 5, 16], [2, 11, 5, 24], [3, 5, -16, 11], [1, 0, 11], [21]],
+                "x86-64",
+                nil,
+                DxPf,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-xp4-promoted-r11-clobbered-by-i32-pair",
+            xa_be_leaf_stc_stk_ok(
+                [[0, "f"], [2, 11, 5, 16], [135, 11, 5, 24], [145, 32, 1, 11], [1, 0, 11], [21]],
+                "x86-64",
+                nil,
+                DxPi,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-ap1-promoted-x16-clobbered-by-mem-pair",
+            xa_be_leaf_stc_stk_ok(
+                [
+                    [lbl, "f"],
+                    ['ldr-x', 16, 29, 16],
+                    ['ldr-x', 16, 29, 24],
+                    ['stur-x', 16, 29, -16],
+                    ['mov-rr', 0, 16],
+                    [ret]
+                ],
+                "aarch64",
+                nil,
+                DaPm,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-ap1b-promoted-x16-clobbered-no-postread",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, "f"], ['ldr-x', 16, 29, 16], ['ldr-x', 16, 29, 24], ['stur-x', 16, 29, -16], [ret]],
+                "aarch64",
+                nil,
+                DaPm,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-ap2-double-promoted-x16",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, "f"], ['ldr-x', 16, 29, 16], ['ldr-x', 16, 29, 24], ['mov-rr', 0, 16], [ret]],
+                "aarch64",
+                nil,
+                DaPp,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-ap3-promoted-x16-clobbered-by-f64-pair",
+            xa_be_leaf_stc_stk_ok(
+                [
+                    [lbl, "f"],
+                    ['ldr-x', 16, 29, 16],
+                    ['ldr-x', 16, 29, 24],
+                    ['stur-x', 16, 29, -16],
+                    ['mov-rr', 0, 16],
+                    [ret]
+                ],
+                "aarch64",
+                nil,
+                DaPf,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-xn6g-tag-mem-clobber-r11",
+            xa_be_leaf_stc_stk_ok(
+                [[0, "f"], [1, 11, 7], [2, 11, 5, 16], [3, 5, -16, 11], [1, 0, 11], [21]],
+                "x86-64",
+                nil,
+                DxTm,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-an1f-tag-mem-clobber-x16",
+            xa_be_leaf_stc_stk_ok(
+                [
+                    [lbl, "f"],
+                    ['mov-rr', 16, 0],
+                    ['ldr-x', 16, 29, 16],
+                    ['stur-x', 16, 29, -16],
+                    ['mov-rr', 0, 16],
+                    [ret]
+                ],
+                "aarch64",
+                nil,
+                DaTm,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-ae1-a64-tag-mem-postread",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, "f"], ['ldr-x', 16, 29, 16], ['stur-x', 16, 29, -16], ['mov-rr', 0, 16], [ret]],
+                "aarch64",
+                nil,
+                DaTm,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-ae2-x64-tag-mem-postread",
+            xa_be_leaf_stc_stk_ok(
+                [[0, "f"], [2, 11, 5, 16], [3, 5, -16, 11], [1, 0, 11], [21]],
+                "x86-64",
+                nil,
+                DxTm,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-ae3-x64-i32-mem-postread",
+            xa_be_leaf_stc_stk_ok(
+                [[0, "f"], [135, 11, 5, 24], [145, 32, 11, 11], [3, 5, -16, 11], [1, 0, 11], [21]],
+                "x86-64",
+                nil,
+                DxIm,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-ae4-a64-bool-mem-postread",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, "f"], ['ldr-b', 16, 29, 16], ['stur-x', 16, 29, -16], ['add-r', 0, 0, 16], [ret]],
+                "aarch64",
+                nil,
+                DaBm,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-x64-dup-gpr-home",
+            xa_be_leaf_stc_stk_ok(
+                [[0, "f"], [2, 0, 5, 16], [2, 0, 5, 24], [21]],
+                "x86-64",
+                nil,
+                [[16, "tagged-61-signed", 8, al_cons(gpr, 0)], [24, "tagged-61-signed", 8, al_cons(gpr, 0)]],
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-x64-dup-fpr-home",
+            xa_be_leaf_stc_stk_ok(
+                [[0, "f"], [95, 0, 5, 16], [95, 0, 5, 24], [21]],
+                "x86-64",
+                nil,
+                [[16, "raw-f64", 8, al_cons(fpr, 0)], [24, "raw-f64", 8, al_cons(fpr, 0)]],
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-a64-dup-gpr-home",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, "f"], ['ldr-x', 0, 29, 16], ['ldr-x', 0, 29, 24], [ret]],
+                "aarch64",
+                nil,
+                [[16, "tagged-61-signed", 8, al_cons(gpr, 0)], [24, "tagged-61-signed", 8, al_cons(gpr, 0)]],
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-a64-dup-fpr-home",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, "f"], ['ldr-d', 0, 29, 16], ['ldr-d', 0, 29, 24], [ret]],
+                "aarch64",
+                nil,
+                [[16, "raw-f64", 8, al_cons(fpr, 0)], [24, "raw-f64", 8, al_cons(fpr, 0)]],
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-pos-x64-mem-pair-then-promoted-r11",
+            xa_be_leaf_stc_stk_ok(
+                [[0, "f"], [2, 11, 5, 16], [3, 5, -16, 11], [2, 11, 5, 24], [1, 0, 11], [21]],
+                "x86-64",
+                nil,
+                DxMp,
+                -16,
+                0,
+                nil
+            ),
+            true
+        ],
+        [
+            "w4a3-r3-pos-a64-mem-pair-then-promoted-x16",
+            xa_be_leaf_stc_stk_ok(
+                [
+                    [lbl, "f"],
+                    ['ldr-x', 16, 29, 16],
+                    ['stur-x', 16, 29, -16],
+                    ['ldr-x', 16, 29, 24],
+                    ['mov-rr', 0, 16],
+                    [ret]
+                ],
+                "aarch64",
+                nil,
+                DaMp,
+                -16,
+                0,
+                nil
+            ),
+            true
+        ],
+        [
+            "w4a3-r3-neg-x64-implicit-push-rax",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 0, 5, 16], [18, 0], [21]], "x86-64", nil, DxI64, -16, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-x64-implicit-push-pop-rcx",
+            xa_be_leaf_stc_stk_ok(
+                [[0, "f"], [2, 0, 5, 16], [18, 1], [19, 1], [21]],
+                "x86-64",
+                nil,
+                DxI64,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-x64-implicit-pop-rcx",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 0, 5, 16], [19, 1], [21]], "x86-64", nil, DxI64, -16, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-x64-implicit-push-imm",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 0, 5, 16], [20, 7], [21]], "x86-64", nil, DxI64, -16, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-x64-implicit-call",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 0, 5, 16], [9, "g"], [21]], "x86-64", nil, DxI64, -16, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-x64-implicit-call-r",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 0, 5, 16], [59, 0], [21]], "x86-64", nil, DxI64, -16, 0, nil),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-x64-implicit-win64-probe",
+            xa_be_leaf_stc_stk_ok(
+                [[0, "f"], [2, 0, 5, 16], [182, 4096], [21]],
+                "x86-64",
+                nil,
+                DxI64,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-a64-implicit-bl",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, "f"], ['ldr-x', 8, 29, 16], [bl, "g"], [ret]],
+                "aarch64",
+                nil,
+                DaI64,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ],
+        [
+            "w4a3-r3-neg-a64-implicit-blr",
+            xa_be_leaf_stc_stk_ok(
+                [[lbl, "f"], ['ldr-x', 8, 29, 16], [blr, 9], [ret]],
+                "aarch64",
+                nil,
+                DaI64,
+                -16,
+                0,
+                nil
+            ),
+            nil
+        ]
+    ].
+
+%% Round-4 Wave 4A-3 Sol-R3-H1 / Opus-R3-L1 sound scratch-promotion assembler regressions: non-`mov` copies (`lea`,
+%% `add #0`, `orr xzr`, `cmov`/`csel`, 32-bit `mov`), in-place identities (`lea r11,[r11]`, `add x16,x16,#0`),
+%% GPR-to-FPR copies + `movsd`/`stur d`, private stores after scratch kill, and `rsp`/`sp` stores MUST all be rejected
+%% through BOTH real `xa-be-x64-leaf-u-assemble` and `xa-be-a64-leaf-u-assemble` entry points, while genuine
+%% Tier-2 forwarded positives (zero reachable private stores after promoted load) still promote cleanly.
+xa_be_leaf_stc_w4a3_r4_asm_cases() ->
+    Tdx = xa_tgt_lookup("x86-64-linux"),
+    Tda = xa_tgt_lookup("aarch64-linux"),
+    P7u = [
+        ["a" | "u64"],
+        ["b" | "u64"],
+        ["c" | "u64"],
+        ["d" | "u64"],
+        ["e" | "u64"],
+        ["f" | "u64"],
+        ["g" | "u64"]
+    ],
+    T7u = [
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod"
+    ],
+    C7x = xa_ffi_classify_args(P7u, Tdx, 0),
+    Hx1 = [[16, "raw-u64-mod", 8, al_cons(mem, -24)]],
+    P9u = xa_append_fast(P7u, [["h" | "u64"], ["i" | "u64"]]),
+    T9u = ["raw-u64-mod" | al_cons("raw-u64-mod", T7u)],
+    C9a = xa_be_a64_classify_args(P9u, Tda, 0),
+    XLea = xa_be_x64_leaf_u_assemble(
+        "f",
+        P7u,
+        al_vec([
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [14, 10, 11, 0],
+                [3, 5, -16, 10],
+                [2, 0, 5, -16],
+                [23, 0, 11],
+                [21]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        Tdx,
+        T7u,
+        C7x
+    ),
+    XId = xa_be_x64_leaf_u_assemble(
+        "f",
+        P7u,
+        al_vec([
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [14, 11, 11, 0],
+                [3, 5, -16, 11],
+                [2, 0, 5, -16],
+                [23, 0, 11],
+                [21]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        Tdx,
+        T7u,
+        C7x
+    ),
+    XFpr = xa_be_x64_leaf_u_assemble(
+        "f",
+        P7u,
+        al_vec([
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [79, 0, 11],
+                [96, 5, -16, 0],
+                [2, 0, 5, -16],
+                [23, 0, 11],
+                [21]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        Tdx,
+        T7u,
+        C7x
+    ),
+    XCmov = xa_be_x64_leaf_u_assemble(
+        "f",
+        P7u,
+        al_vec([
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [28, 0, 0],
+                [76, "ne", 10, 11],
+                [3, 5, -16, 10],
+                [2, 0, 5, -16],
+                [23, 0, 11],
+                [21]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        Tdx,
+        T7u,
+        C7x
+    ),
+    XM32 = xa_be_x64_leaf_u_assemble(
+        "f",
+        P7u,
+        al_vec([
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [56, 10, 11],
+                [3, 5, -16, 10],
+                [2, 0, 5, -16],
+                [23, 0, 11],
+                [21]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        Tdx,
+        T7u,
+        C7x
+    ),
+    XKill = xa_be_x64_leaf_u_assemble(
+        "f",
+        P7u,
+        al_vec([
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [2, 0, 5, -16],
+                [23, 0, 11],
+                [4, 11, 0],
+                [3, 5, -16, 0],
+                [21]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        Tdx,
+        T7u,
+        C7x
+    ),
+    XRsp = xa_be_x64_leaf_u_assemble(
+        "f",
+        P7u,
+        al_vec([
+            [[0, ".Lleaf_f"], [3, 5, -16, 7], [2, 11, 5, 16], [3, 4, 0, 11], [2, 0, 5, -16], [23, 0, 11], [21]],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        Tdx,
+        T7u,
+        C7x
+    ),
+    XT2Ok = xa_be_x64_leaf_u_assemble(
+        "f",
+        P7u,
+        al_vec([
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [2, 0, 5, -16],
+                [28, 0, 0],
+                [5, "e", ".Lleaf_bail_f"],
+                [23, 0, 11],
+                [21]
+            ],
+            2,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        Tdx,
+        T7u,
+        C7x
+    ),
+    XT2Bad = xa_be_x64_leaf_u_assemble(
+        "f",
+        P7u,
+        al_vec([
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [2, 0, 5, -16],
+                [28, 0, 0],
+                [5, "e", ".Lleaf_bail_f"],
+                [79, 0, 11],
+                [96, 5, -16, 0],
+                [23, 0, 11],
+                [21]
+            ],
+            2,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        Tdx,
+        T7u,
+        C7x
+    ),
+    AAdd0 = xa_be_a64_leaf_u_assemble(
+        "f",
+        P9u,
+        al_vec([
+            [
+                [lbl, ".Lleaf_f"],
+                ['stur-x', 0, 29, -16],
+                ['ldr-x', 16, 29, 16],
+                ['add-i', 9, 16, 0],
+                ['stur-x', 9, 29, -16],
+                ['ldur-x', 0, 29, -16],
+                ['add-r', 0, 0, 16],
+                [ret]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        T9u,
+        C9a
+    ),
+    AId = xa_be_a64_leaf_u_assemble(
+        "f",
+        P9u,
+        al_vec([
+            [
+                [lbl, ".Lleaf_f"],
+                ['stur-x', 0, 29, -16],
+                ['ldr-x', 16, 29, 16],
+                ['add-i', 16, 16, 0],
+                ['stur-x', 16, 29, -16],
+                ['ldur-x', 0, 29, -16],
+                ['add-r', 0, 0, 16],
+                [ret]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        T9u,
+        C9a
+    ),
+    AFpr = xa_be_a64_leaf_u_assemble(
+        "f",
+        P9u,
+        al_vec([
+            [
+                [lbl, ".Lleaf_f"],
+                ['stur-x', 0, 29, -16],
+                ['ldr-x', 16, 29, 16],
+                ['fmov-dx', 0, 16],
+                ['stur-d', 0, 29, -16],
+                ['ldur-x', 0, 29, -16],
+                ['add-r', 0, 0, 16],
+                [ret]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        T9u,
+        C9a
+    ),
+    AOrr = xa_be_a64_leaf_u_assemble(
+        "f",
+        P9u,
+        al_vec([
+            [
+                [lbl, ".Lleaf_f"],
+                ['stur-x', 0, 29, -16],
+                ['ldr-x', 16, 29, 16],
+                ['orr-r', 9, 31, 16],
+                ['stur-x', 9, 29, -16],
+                ['ldur-x', 0, 29, -16],
+                ['add-r', 0, 0, 16],
+                [ret]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        T9u,
+        C9a
+    ),
+    ACsel = xa_be_a64_leaf_u_assemble(
+        "f",
+        P9u,
+        al_vec([
+            [
+                [lbl, ".Lleaf_f"],
+                ['stur-x', 0, 29, -16],
+                ['ldr-x', 16, 29, 16],
+                ['cmp-i', 0, 0],
+                [csel, 9, 16, 16, "eq"],
+                ['stur-x', 9, 29, -16],
+                ['ldur-x', 0, 29, -16],
+                ['add-r', 0, 0, 16],
+                [ret]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        T9u,
+        C9a
+    ),
+    AKill = xa_be_a64_leaf_u_assemble(
+        "f",
+        P9u,
+        al_vec([
+            [
+                [lbl, ".Lleaf_f"],
+                ['stur-x', 0, 29, -16],
+                ['ldr-x', 16, 29, 16],
+                ['ldur-x', 0, 29, -16],
+                ['add-r', 0, 0, 16],
+                [movz, 16, 0, 0],
+                ['stur-x', 0, 29, -16],
+                [ret]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        T9u,
+        C9a
+    ),
+    ASp = xa_be_a64_leaf_u_assemble(
+        "f",
+        P9u,
+        al_vec([
+            [
+                [lbl, ".Lleaf_f"],
+                ['stur-x', 0, 29, -16],
+                ['ldr-x', 16, 29, 16],
+                ['str-x', 16, 31, 0],
+                ['ldur-x', 0, 29, -16],
+                ['add-r', 0, 0, 16],
+                [ret]
+            ],
+            1,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        T9u,
+        C9a
+    ),
+    AT2Ok = xa_be_a64_leaf_u_assemble(
+        "f",
+        P9u,
+        al_vec([
+            [
+                [lbl, ".Lleaf_f"],
+                ['stur-x', 0, 29, -16],
+                ['ldr-x', 16, 29, 16],
+                ['ldur-x', 0, 29, -16],
+                [cbz, 0, ".Lleaf_bail_f"],
+                ['add-r', 0, 0, 16],
+                [ret]
+            ],
+            2,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        T9u,
+        C9a
+    ),
+    AT2Bad = xa_be_a64_leaf_u_assemble(
+        "f",
+        P9u,
+        al_vec([
+            [
+                [lbl, ".Lleaf_f"],
+                ['stur-x', 0, 29, -16],
+                ['ldr-x', 16, 29, 16],
+                ['ldur-x', 0, 29, -16],
+                [cbz, 0, ".Lleaf_bail_f"],
+                ['fmov-dx', 0, 16],
+                ['stur-d', 0, 29, -16],
+                ['add-r', 0, 0, 16],
+                [ret]
+            ],
+            2,
+            nil,
+            16,
+            8,
+            Hx1
+        ]),
+        T9u,
+        C9a
+    ),
+    [
+        ["w4a3-r4-neg-x64-asm-lea-copy-priv-store", XLea, nil],
+        ["w4a3-r4-neg-x64-asm-inplace-lea-id-priv-store", XId, nil],
+        ["w4a3-r4-neg-x64-asm-gpr-fpr-movsd-priv-store", XFpr, nil],
+        ["w4a3-r4-neg-x64-asm-cmov-copy-priv-store", XCmov, nil],
+        ["w4a3-r4-neg-x64-asm-mov32-copy-priv-store", XM32, nil],
+        ["w4a3-r4-neg-x64-asm-kill-then-priv-store", XKill, nil],
+        ["w4a3-r4-neg-x64-asm-rsp-priv-store", XRsp, nil],
+        [
+            "w4a3-r4-pos-x64-asm-t2-genuine-forwarded-r11",
+            ((not (XT2Ok =:= nil orelse XT2Ok =:= [])) andalso (al_at(XT2Ok, 0) =:= 'leaf-clone')),
+            true
+        ],
+        ["w4a3-r4-neg-x64-asm-t2-priv-store-after-bail", XT2Bad, nil],
+        ["w4a3-r4-neg-a64-asm-add0-copy-priv-store", AAdd0, nil],
+        ["w4a3-r4-neg-a64-asm-inplace-add0-id-priv-store", AId, nil],
+        ["w4a3-r4-neg-a64-asm-gpr-fpr-sturd-priv-store", AFpr, nil],
+        ["w4a3-r4-neg-a64-asm-orr-xzr-copy-priv-store", AOrr, nil],
+        ["w4a3-r4-neg-a64-asm-csel-copy-priv-store", ACsel, nil],
+        ["w4a3-r4-neg-a64-asm-kill-then-priv-store", AKill, nil],
+        ["w4a3-r4-neg-a64-asm-sp-priv-store", ASp, nil],
+        [
+            "w4a3-r4-pos-a64-asm-t2-genuine-forwarded-x16",
+            ((not (AT2Ok =:= nil orelse AT2Ok =:= [])) andalso (al_at(AT2Ok, 0) =:= 'leaf-clone')),
+            true
+        ],
+        ["w4a3-r4-neg-a64-asm-t2-priv-store-after-bail", AT2Bad, nil]
+    ].
+
 %% Part C self-test entry: "OK <n>" or raises.
 xa_be_leaf_partc_selftest() ->
     ("OK " ++ al_str(xa_be_leaf_st_loop(
@@ -1507,7 +3845,25 @@ xa_be_leaf_partc_selftest() ->
                             xa_be_leaf_stc_w4a2_b0_cases(),
                             xa_append_fast(
                                 xa_be_leaf_stc_w4a2_sp_cases(),
-                                xa_append_fast(xa_be_leaf_stc_w4a2_r2_cases(), xa_be_leaf_stc_csh_cases())
+                                xa_append_fast(
+                                    xa_be_leaf_stc_w4a2_r2_cases(),
+                                    xa_append_fast(
+                                        xa_be_leaf_stc_csh_cases(),
+                                        xa_append_fast(
+                                            xa_be_leaf_stc_w4a3_cls_cases(),
+                                            xa_append_fast(
+                                                xa_be_leaf_stc_w4a3_mir_cases(),
+                                                xa_append_fast(
+                                                    xa_be_leaf_stc_w4a3_r2_cases(),
+                                                    xa_append_fast(
+                                                        xa_be_leaf_stc_w4a3_r3_asm_cases(),
+                                                        xa_append_fast(xa_be_leaf_stc_w4a3_r3_mir_cases(), xa_be_leaf_stc_w4a3_r4_asm_cases())
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
                             )
                         )
                     )
@@ -1561,6 +3917,9 @@ al_nth(I, L) when is_list(L), I >= 0 ->
         false -> nil
     end;
 al_nth(_, _) -> nil.
+
+al_cons(H, nil) -> [H];
+al_cons(H, T) -> [H | T].
 
 al_car([H | _]) -> H;
 al_car(_) -> nil.

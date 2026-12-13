@@ -1822,6 +1822,13 @@ template <typename V = AlVal>
       (rd2 < int64_t{31}) &&
       (!(rd2 == int64_t{29})) &&
       (!(rd2 == rd)) &&
+      (!(al_truthy(xa_be_a64_in_list_p(
+          al_head(ins),
+          sexp(al_sym("ldr-x"), al_sym("ldr-w"), al_sym("ldrsw-x"), al_sym("ldr-b"))
+        )) &&
+        al_equal(al_nth(int64_t{2}, ins), int64_t{29}) &&
+        al_is_int(al_nth(int64_t{3}, ins)) &&
+        (al_nth(int64_t{3}, ins) >= int64_t{16}))) &&
       al_truthy(xa_be_a64_peep_kills_gpr_p(al_head(al_tail(r1)), rd))) {
       return al_cons(al_head(ins), al_cons(rd2, al_tail(al_tail(ins))));
     } else {

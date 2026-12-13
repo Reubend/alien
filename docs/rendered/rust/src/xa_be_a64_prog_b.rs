@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 158 fns, 0 structs | 9 effectful]
+// [Alien pure view (rust) | 159 fns, 0 structs | 9 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -3411,9 +3411,14 @@ pub fn xa_be_a64_leaf_clone_try(d: Val, flbl: Val, idx: Val) -> Val {
     }
 }
 
-/// Keep the ordinary trampoline unless both independent proofs pass.
+/// Keep the ordinary trampoline unless both independent proofs pass (target-aware entry for Wave 4A-3).
+pub fn xa_be_a64_leaf_tramp_td(d: Val, flbl: Val, idx: Val, general: Val, td: Val) -> Val {
+    xa_be_a64_leaf_tramp3_try_td(d, flbl, idx, general, td)
+}
+
+/// Legacy 4-arg entry defaulting target descriptor to aarch64-linux.
 pub fn xa_be_a64_leaf_tramp(d: Val, flbl: Val, idx: Val, general: Val) -> Val {
-    xa_be_a64_leaf_tramp3_try(d, flbl, idx, general)
+    xa_be_a64_leaf_tramp_td(d, flbl, idx, general, None)
 }
 
 /// Common entry shape for MIR mutation cases, with a genuinely dead failure block.

@@ -717,7 +717,7 @@ export function xaObjA64EmitTrampsIndexedLoop(exps: unknown, libPfx: unknown, tg
     const d = head(exps);
     const flbl = xaObjResolveFnLbl(xaFfiExpAlienFn(d), fnLblMap);
     const tir = xaBeA64EmitExportCTrampLblOptsLseOut(d, libPfx, tgtDesc, flbl, libP, lseP, outP);
-    return xaObjA64EmitTrampsIndexedLoop(tail(exps), libPfx, tgtDesc, fnLblMap, libP, idx, lseP, outP, cons(xaBeA64LeafTramp(d, flbl, idx, tir), acc));
+    return xaObjA64EmitTrampsIndexedLoop(tail(exps), libPfx, tgtDesc, fnLblMap, libP, idx, lseP, outP, cons(xaBeA64LeafTrampTd(d, flbl, idx, tir, tgtDesc), acc));
   }
 }
 

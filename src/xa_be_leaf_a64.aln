@@ -71,46 +71,92 @@
 ;; ---------------------------------------------------------------------------------------------------------------
 
 ;; Transfer of ins under the leaf allowlist (register-only integer / scalar FP forms of `xa-be-a64-leaf-mins`, plus
-;; sdiv/udiv, plus with mem-p the Section 3.3 foreign load/store catalogue); 'fail closes.
-(def xa-be-a64-leaf-u-mins (ins s amask mem-p)
-  (case (car ins)
-    ((lbl) s)
-    ((nop ret) (xa-be-a64-leaf-xfer ins s 1 nil nil nil nil nil 0 amask))
-    ((b) (xa-be-a64-leaf-xfer ins s 2 nil nil nil nil nil 0 amask))
-    ((bcond bcond-far) (xa-be-a64-leaf-xfer ins s 3 nil nil nil nil 1 0 amask))
-    ((cbz cbnz cbz-far cbnz-far) (xa-be-a64-leaf-xfer ins s 3 '(1) nil nil nil nil 0 amask))
-    ((tbz tbnz tbz-far tbnz-far) (xa-be-a64-leaf-xfer ins s 4 '(1) nil nil nil nil 0 amask))
-    ((movz movn) (xa-be-a64-leaf-xfer ins s 4 nil nil nil 'g nil 0 amask))
-    ((movk) (xa-be-a64-leaf-xfer ins s 4 '(1) nil nil 'g nil 0 amask))
-    ((mov-rr neg-r mvn-r clz rbit rev rev32) (xa-be-a64-leaf-xfer ins s 3 '(2) nil nil 'g nil 0 amask))
-    ((add-i sub-i add-i12 sub-i12 ror-i32 ror-i64) (xa-be-a64-leaf-xfer ins s 4 '(2) nil nil 'g nil 0 amask))
-    ((ubfm sbfm) (xa-be-a64-leaf-xfer ins s 5 '(2) nil nil 'g nil 0 amask))
-    ((and-bm orr-bm eor-bm and-bm0 orr-bm0 eor-bm0) (xa-be-a64-leaf-xfer ins s 5 '(2) nil t 'g nil 0 amask))
-    ((add-r sub-r and-r bic-r orr-r orn-r eor-r mul smulh umulh lslv lsrv asrv rorv rorv32)
-     (xa-be-a64-leaf-xfer ins s 4 '(2 3) nil t 'g nil 0 amask))
-    ((sdiv udiv) (xa-be-a64-leaf-xfer ins s (if (xa-be-leaf-div-tag-p (nth 4 ins)) 5 4) '(2 3) nil t 'g nil 0 amask))
-    ((madd msub) (xa-be-a64-leaf-xfer ins s 5 '(2 3 4) nil t 'g nil 0 amask))
-    ((add-r-lsl add-r-lsr add-r-asr sub-r-lsl sub-r-lsr sub-r-asr and-r-lsl and-r-lsr and-r-asr
-       orr-r-lsl orr-r-lsr orr-r-asr eor-r-lsl eor-r-lsr eor-r-asr)
-     (xa-be-a64-leaf-xfer ins s 5 '(2 3) nil t 'g nil 0 amask))
-    ((adds-r subs-r) (xa-be-a64-leaf-xfer ins s 4 '(2 3) nil t 'g nil 15 amask))
-    ((adds-i subs-i adds-i12 subs-i12) (xa-be-a64-leaf-xfer ins s 4 '(2) nil nil 'g nil 15 amask))
-    ((cmp-i cmn-i cmp-i12 cmn-i12) (xa-be-a64-leaf-xfer ins s 3 '(1) nil nil nil nil 15 amask))
-    ((tst-bm tst-bm0) (xa-be-a64-leaf-xfer ins s 4 '(1) nil nil nil nil 15 amask))
-    ((cmp-r cmp-r-asr63 tst-r) (xa-be-a64-leaf-xfer ins s 3 '(1 2) nil t nil nil 15 amask))
-    ((cmp-r-lsl cmp-r-lsr cmp-r-asr tst-r-lsl tst-r-lsr tst-r-asr) (xa-be-a64-leaf-xfer ins s 4 '(1 2) nil t nil nil 15 amask))
-    ((ccmp-i) (xa-be-a64-leaf-xfer ins s 5 '(1) nil t nil 4 15 amask))
-    ((csel csinc csinv csneg) (xa-be-a64-leaf-xfer ins s 5 '(2 3) nil t 'g 4 0 amask))
-    ((cset) (xa-be-a64-leaf-xfer ins s 3 nil nil nil 'g 2 0 amask))
-    ((adr-ldr-x) (if (equal (nth 2 ins) "rt_val_t") (xa-be-a64-leaf-xfer ins s 3 nil nil nil 'g nil 0 amask) 'fail))
-    ((fadd-d fsub-d fmul-d fdiv-d) (xa-be-a64-leaf-xfer ins s 4 nil '(2 3) nil 'f nil 0 amask))
-    ((fsqrt-d fmov-dd fcvt-ds fcvt-sd) (xa-be-a64-leaf-xfer ins s 3 nil '(2) nil 'f nil 0 amask))
-    ((fmadd-d fmsub-d) (xa-be-a64-leaf-xfer ins s 5 nil '(2 3 4) nil 'f nil 0 amask))
-    ((fmov-dx scvtf-dx) (xa-be-a64-leaf-xfer ins s 3 '(2) nil t 'f nil 0 amask))
-    ((fmov-xd) (xa-be-a64-leaf-xfer ins s 3 nil '(2) nil 'g nil 0 amask))
-    ((fcmp-d) (xa-be-a64-leaf-xfer ins s 3 nil '(1 2) nil nil nil 15 amask))
-    ((fcsel-d) (xa-be-a64-leaf-xfer ins s 5 nil '(2 3) nil 'f 4 0 amask))
-    (else (if mem-p (xa-be-a64-leaf-u-mem ins s amask) 'fail))))
+;; sdiv/udiv, plus private negative `[x29, #off]` RA spills and Wave 4A-3 read-only `[x29, #16+slot]` caller-stack
+;; loads when carried in mode mo `#(mem-p spill-lo spill-hi stk-desc)`, plus foreign memory when mem-p); 'fail closes.
+(def xa-be-a64-leaf-u-mins (ins s amask mo)
+  (let ((mem-p (if (vecp mo) (vec-ref mo 0) mo)))
+    (case (car ins)
+      ((lbl) s)
+      ((nop ret) (xa-be-a64-leaf-xfer ins s 1 nil nil nil nil nil 0 amask))
+      ((b) (xa-be-a64-leaf-xfer ins s 2 nil nil nil nil nil 0 amask))
+      ((bcond bcond-far) (xa-be-a64-leaf-xfer ins s 3 nil nil nil nil 1 0 amask))
+      ((cbz cbnz cbz-far cbnz-far) (xa-be-a64-leaf-xfer ins s 3 '(1) nil nil nil nil 0 amask))
+      ((tbz tbnz tbz-far tbnz-far) (xa-be-a64-leaf-xfer ins s 4 '(1) nil nil nil nil 0 amask))
+      ((movz movn) (xa-be-a64-leaf-xfer ins s 4 nil nil nil 'g nil 0 amask))
+      ((movk) (xa-be-a64-leaf-xfer ins s 4 '(1) nil nil 'g nil 0 amask))
+      ((mov-rr neg-r mvn-r clz rbit rev rev32) (xa-be-a64-leaf-xfer ins s 3 '(2) nil nil 'g nil 0 amask))
+      ((add-i sub-i add-i12 sub-i12 ror-i32 ror-i64) (xa-be-a64-leaf-xfer ins s 4 '(2) nil nil 'g nil 0 amask))
+      ((ubfm sbfm) (xa-be-a64-leaf-xfer ins s 5 '(2) nil nil 'g nil 0 amask))
+      ((and-bm orr-bm eor-bm and-bm0 orr-bm0 eor-bm0) (xa-be-a64-leaf-xfer ins s 5 '(2) nil t 'g nil 0 amask))
+      ((add-r sub-r and-r bic-r orr-r orn-r eor-r mul smulh umulh lslv lsrv asrv rorv rorv32)
+       (xa-be-a64-leaf-xfer ins s 4 '(2 3) nil t 'g nil 0 amask))
+      ((sdiv udiv) (xa-be-a64-leaf-xfer ins s (if (xa-be-leaf-div-tag-p (nth 4 ins)) 5 4) '(2 3) nil t 'g nil 0 amask))
+      ((madd msub) (xa-be-a64-leaf-xfer ins s 5 '(2 3 4) nil t 'g nil 0 amask))
+      ((add-r-lsl add-r-lsr add-r-asr sub-r-lsl sub-r-lsr sub-r-asr and-r-lsl and-r-lsr and-r-asr
+         orr-r-lsl orr-r-lsr orr-r-asr eor-r-lsl eor-r-lsr eor-r-asr)
+       (xa-be-a64-leaf-xfer ins s 5 '(2 3) nil t 'g nil 0 amask))
+      ((adds-r subs-r) (xa-be-a64-leaf-xfer ins s 4 '(2 3) nil t 'g nil 15 amask))
+      ((adds-i subs-i adds-i12 subs-i12) (xa-be-a64-leaf-xfer ins s 4 '(2) nil nil 'g nil 15 amask))
+      ((cmp-i cmn-i cmp-i12 cmn-i12) (xa-be-a64-leaf-xfer ins s 3 '(1) nil nil nil nil 15 amask))
+      ((tst-bm tst-bm0) (xa-be-a64-leaf-xfer ins s 4 '(1) nil nil nil nil 15 amask))
+      ((cmp-r cmp-r-asr63 tst-r) (xa-be-a64-leaf-xfer ins s 3 '(1 2) nil t nil nil 15 amask))
+      ((cmp-r-lsl cmp-r-lsr cmp-r-asr tst-r-lsl tst-r-lsr tst-r-asr) (xa-be-a64-leaf-xfer ins s 4 '(1 2) nil t nil nil 15 amask))
+      ((ccmp-i) (xa-be-a64-leaf-xfer ins s 5 '(1) nil t nil 4 15 amask))
+      ((csel csinc csinv csneg) (xa-be-a64-leaf-xfer ins s 5 '(2 3) nil t 'g 4 0 amask))
+      ((cset) (xa-be-a64-leaf-xfer ins s 3 nil nil nil 'g 2 0 amask))
+      ((adr-ldr-x) (if (equal (nth 2 ins) "rt_val_t") (xa-be-a64-leaf-xfer ins s 3 nil nil nil 'g nil 0 amask) 'fail))
+      ((fadd-d fsub-d fmul-d fdiv-d) (xa-be-a64-leaf-xfer ins s 4 nil '(2 3) nil 'f nil 0 amask))
+      ((fsqrt-d fmov-dd fcvt-ds fcvt-sd) (xa-be-a64-leaf-xfer ins s 3 nil '(2) nil 'f nil 0 amask))
+      ((fmadd-d fmsub-d) (xa-be-a64-leaf-xfer ins s 5 nil '(2 3 4) nil 'f nil 0 amask))
+      ((fmov-dx scvtf-dx) (xa-be-a64-leaf-xfer ins s 3 '(2) nil t 'f nil 0 amask))
+      ((fmov-xd) (xa-be-a64-leaf-xfer ins s 3 nil '(2) nil 'g nil 0 amask))
+      ((fcmp-d) (xa-be-a64-leaf-xfer ins s 3 nil '(1 2) nil nil nil 15 amask))
+      ((fcsel-d) (xa-be-a64-leaf-xfer ins s 5 nil '(2 3) nil 'f 4 0 amask))
+      (else
+       (let ((fpx (xa-be-a64-leaf-fp-xfer ins s amask mo)))
+         (cond
+           ((not (eq fpx 'none)) fpx)
+           (mem-p (xa-be-a64-leaf-u-mem ins s amask))
+           (t 'fail)))))))
+
+;; Handle `[x29, #off]` private RA spill slots (negative, inside `[lo, hi)`) and Wave 4A-3 read-only caller-stack loads
+;; `[x29, #16 + slot]` (positive, declared in `stk-desc`); returns `'none` when ins does not use base x29.
+(def xa-be-a64-leaf-fp-xfer (ins s amask mo)
+  (let ((op (car ins)))
+    (if (not (and (vecp mo) (fx= (xa-list-len ins) 4) (equal (nth 2 ins) 29) (numberp (nth 3 ins))))
+      'none
+      (let ((off (nth 3 ins)))
+        (cond
+          ((fx< off 0)
+           (if (and (fx= (fxand off 7) 0) (fx>= off (vec-ref mo 1)) (fx<= (fx+ off 8) (vec-ref mo 2)))
+             (case op
+               ((ldur-x) (xa-be-a64-leaf-xfer ins s 4 nil nil nil 'g nil 0 amask))
+               ((stur-x) (xa-be-a64-leaf-xfer ins s 4 '(1) nil t nil nil 0 amask))
+               ((ldur-d) (xa-be-a64-leaf-xfer ins s 4 nil nil nil 'f nil 0 amask))
+               ((stur-d) (xa-be-a64-leaf-xfer ins s 4 nil '(1) nil nil nil 0 amask))
+               (else 'fail))
+             'fail))
+          ((and (fx>= off 16) (fx> (vec-len mo) 3) (pairp (vec-ref mo 3)))
+           (let ((e (xa-be-leaf-stk-entry (vec-ref mo 3) off)))
+             (if (or (null e) (eq (nth 3 e) 'dead) (not (xa-be-a64-leaf-scaled-ok-p off (nth 2 e))))
+               'fail
+               (let ((tg (nth 1 e))
+                     (h (nth 3 e)))
+                 (cond
+                   ((equal tg "raw-f64")
+                    (cond
+                      ((and (pairp h) (eq (car h) 'mem))
+                       (if (and (eq op 'ldr-x) (equal (nth 1 ins) 16)) (xa-be-a64-leaf-xfer ins s 4 nil nil nil 'g nil 0 amask) 'fail))
+                      ((eq op 'ldr-d)
+                       (xa-be-a64-leaf-xfer ins s 4 nil nil nil 'f nil 0 amask))
+                      (t 'fail)))
+                   ((and (equal tg "raw-i32") (eq op 'ldrsw-x)) (xa-be-a64-leaf-xfer ins s 4 nil nil nil 'g nil 0 amask))
+                   ((and (equal tg "raw-u32") (eq op 'ldr-w)) (xa-be-a64-leaf-xfer ins s 4 nil nil nil 'g nil 0 amask))
+                   ((and (equal tg "raw-bool") (eq op 'ldr-b)) (xa-be-a64-leaf-xfer ins s 4 nil nil nil 'g nil 0 amask))
+                   ((and (member tg '("raw-u64-mod" "tagged-61-signed" "tagged-60-unsigned" "tagged-56-ptr")) (eq op 'ldr-x))
+                    (xa-be-a64-leaf-xfer ins s 4 nil nil nil 'g nil 0 amask))
+                   (t 'fail))))))
+          (t 'fail))))))
 
 ;; Byte width of a scaled / unscaled load or store opcode, or 0.
 (def xa-be-a64-leaf-ldst-size (op)
@@ -261,27 +307,110 @@
 (def xa-be-a64-leaf-or-regs (rs acc)
   (if (null rs) acc (xa-be-a64-leaf-or-regs (cdr rs) (if (numberp (car rs)) (fxor acc (fxshl 1 (car rs))) acc))))
 
-;; AArch64 MIR clone of a unified leaf body: strip the canonical stack guard, the single-value bookkeeping and the
-;; entry tag checks of packed registers fixr, check the swept stream (bailout jumps are exits), and take the tier from
-;; it. Returns `#(body tier used-cs)` (body starts at `.Lleaf_a64_<c-sym>`) or nil.
-(def xa-be-a64-leaf-clone-u (ir flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p)
+;; Strip the RA-emitted frame of a framed AArch64 clone body: `stp-pre 29 30 31 -2; mov-rr 29 31; [sub-i 31 31 S];
+;; [stur-x 31 29 -8]` at entry and `mov-rr 31 29; ldp-post 29 30 31 2; ret` -> `ret` at every exit. Scans actual
+;; negative `[x29, #off]` spill accesses to compute `#(body h spill-bytes)` (`h = 8`, `spill-bytes = -8 - min-neg`
+;; when negative slots exist, else `h = 0, spill-bytes = 0`), or `'fail`.
+(def xa-be-a64-leaf-ra-unframe (xs)
+  (cond
+    ((not (and (pairp xs) (equal (car xs) (list 'stp-pre 29 30 31 -2)))) (vec xs 0 0))
+    ((not (and (pairp (cdr xs)) (equal (nth 1 xs) (list 'mov-rr 29 31)))) 'fail)
+    (t
+     (let* ((r1 (cdr (cdr xs)))
+            (s (if (and (pairp r1) (pairp (car r1)) (eq (car (car r1)) 'sub-i)
+                        (equal (nth 1 (car r1)) 31) (equal (nth 2 (car r1)) 31) (numberp (nth 3 (car r1))))
+                 (nth 3 (car r1)) 0))
+            (r2 (if (fx> s 0) (cdr r1) r1))
+            (r3 (if (and (pairp r2) (equal (car r2) (list 'stur-x 31 29 -8))) (cdr r2) r2))
+            (body (xa-be-a64-leaf-unframe-exits r3 nil))
+            (mneg (xa-be-a64-leaf-min-neg-fp body 0)))
+       (cond
+         ((or (not (fx= (fxand s 15) 0)) (fx> s 2048) (eq mneg 'bad)) 'fail)
+         ((fx< mneg 0) (vec body 8 (fx- -8 mneg)))
+         (t (vec body 0 0)))))))
+
+;; Replace every `mov-rr 31 29; ldp-post 29 30 31 2; ret` exit with plain `(ret)`.
+(def xa-be-a64-leaf-unframe-exits (xs acc)
+  (cond
+    ((null xs) (reverse acc))
+    ((and (equal (car xs) (list 'mov-rr 31 29)) (pairp (cdr xs)) (equal (nth 1 xs) (list 'ldp-post 29 30 31 2))
+          (pairp (cdr (cdr xs))) (equal (nth 2 xs) (list 'ret)))
+     (xa-be-a64-leaf-unframe-exits (cdr (cdr (cdr xs))) (cons (list 'ret) acc)))
+    (t (xa-be-a64-leaf-unframe-exits (cdr xs) (cons (car xs) acc)))))
+
+;; Minimum negative `[x29, #off]` offset used in xs (0 if none, `'bad` on misaligned or header slot `-8`).
+(def xa-be-a64-leaf-min-neg-fp (xs mn)
+  (if (null xs)
+    mn
+    (let* ((ins (car xs)) (op (if (pairp ins) (car ins) nil)))
+      (if (and (xa-be-x64-leaf-in-p op '(ldur-x stur-x ldur-d stur-d)) (equal (nth 2 ins) 29) (numberp (nth 3 ins)) (fx< (nth 3 ins) 0))
+        (let ((off (nth 3 ins)))
+          (if (or (not (fx= (fxand off 7) 0)) (fx> off -16) (fx< off -256))
+            'bad
+            (xa-be-a64-leaf-min-neg-fp (cdr xs) (if (fx< off mn) off mn))))
+        (xa-be-a64-leaf-min-neg-fp (cdr xs) mn)))))
+
+;; Remap ONLY negative private `[x29, #off]` RA spill slots by `delta`; positive `[x29, #16+slot]` loads stay intact.
+(def xa-be-a64-leaf-remap-spills (xs delta acc)
+  (if (null xs)
+    (reverse acc)
+    (let* ((ins (car xs)) (op (if (pairp ins) (car ins) nil)))
+      (xa-be-a64-leaf-remap-spills (cdr xs) delta
+        (cons (if (and (xa-be-x64-leaf-in-p op '(ldur-x stur-x ldur-d stur-d)) (equal (nth 2 ins) 29) (numberp (nth 3 ins)) (fx< (nth 3 ins) 0))
+                (list op (nth 1 ins) 29 (fx+ (nth 3 ins) delta))
+                ins)
+              acc)))))
+
+;; True when AArch64 MIR list xs references private slot `[x29, #off]`.
+(def xa-be-a64-leaf-uses-fp-off-p (xs off)
+  (cond
+    ((null xs) nil)
+    ((let* ((ins (car xs)) (op (if (pairp ins) (car ins) nil)))
+       (and (xa-be-x64-leaf-in-p op '(ldur-x stur-x ldur-d stur-d)) (equal (nth 2 ins) 29) (equal (nth 3 ins) off)))
+     t)
+    (t (xa-be-a64-leaf-uses-fp-off-p (cdr xs) off))))
+
+;; AArch64 MIR clone of a unified leaf body with optional RA spill unframing and Wave 4A-3 `stk-desc`:
+;; returns `#(body tier used-cs spill h)` or nil.
+(def xa-be-a64-leaf-clone-u-ex (ir flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p spill-p stk-desc)
   (let* ((bail (xa-be-leaf-bail-lbl c-sym))
-         (rest (if (and (pairp ir) (equal (car ir) (list 'lbl flbl))) (xa-be-a64-leaf-strip-dbg (cdr ir) nil) 'fail)))
-    (if (or (eq rest 'fail) (fx> (xa-list-len rest) 2048))
+         (stk-p (pairp stk-desc))
+         (rest0 (if (and (pairp ir) (equal (car ir) (list 'lbl flbl))) (xa-be-a64-leaf-strip-dbg (cdr ir) nil) 'fail))
+         (body-raw (if (or (eq rest0 'fail) (fx> (xa-list-len rest0) 2048)) 'fail
+                     (xa-be-a64-leaf-strip-mv (xa-be-a64-leaf-stack-tail rest0) nil)))
+         (uf (cond
+               ((eq body-raw 'fail) 'fail)
+               ((or spill-p stk-p) (xa-be-a64-leaf-ra-unframe body-raw))
+               (t (vec body-raw 0 0))))
+         (rest (if (eq uf 'fail) 'fail (vec-ref uf 0))))
+    (if (eq rest 'fail)
       nil
-      (let* ((body (xa-be-a64-leaf-strip-head (xa-be-a64-leaf-strip-mv (xa-be-a64-leaf-stack-tail rest) nil) fixr nil))
+      (let* ((body (xa-be-a64-leaf-strip-head rest fixr nil))
              (labels (xa-be-a64-leaf-labels body 0 (map) (put (put (map) (str flbl) t) bail t)))
              (code (xa-air-list-to-vec body))
              (amask (xa-be-a64-leaf-gmask cs-p))
+             (mo (if (or (fx> (vec-ref uf 2) 0) stk-p)
+                   (vec mem-p (fx- 0 (fx+ (vec-ref uf 1) (vec-ref uf 2))) (fx- 0 (vec-ref uf 1)) stk-desc)
+                   mem-p))
              (init (vec (fx- (fxshl 1 ngpr) 1) (fx- (fxshl 1 nfpr) 1) 0))
              (seen (if (eq labels 'fail) 'fail
-                     (xa-be-a64-leaf-u-walk code labels (list (cons 0 init)) (map) ret-ty bail amask mem-p))))
+                     (xa-be-a64-leaf-u-walk code labels (list (cons 0 init)) (map) ret-ty bail amask mo))))
         (if (eq seen 'fail)
           nil
-          (let ((out (xa-be-a64-leaf-u-emit code 0 labels seen (cat ".Llf_a64_" (str (len c-sym)) "_" c-sym "_") bail
-                       (list (list 'lbl (cat ".Lleaf_a64_" c-sym))))))
-            (vec out (if (fx> (xa-be-a64-leaf-bail-refs out bail 0) 0) 2 1)
-              (xa-be-leaf-used-cs '(19 20 21 22 23 24 25 26 27) (xa-be-a64-leaf-gw-mask out 0) nil))))))))
+          (let* ((out (xa-be-a64-leaf-u-emit code 0 labels seen (cat ".Llf_a64_" (str (len c-sym)) "_" c-sym "_") bail
+                        (list (list 'lbl (cat ".Lleaf_a64_" c-sym)))))
+                 (mneg (if stk-p (xa-be-a64-leaf-min-neg-fp out 0) 0))
+                 (spill1 (cond ((not stk-p) (vec-ref uf 2)) ((and (numberp mneg) (fx< mneg 0)) (fx- -8 mneg)) (t 0)))
+                 (h1 (cond ((not stk-p) (vec-ref uf 1)) ((and (numberp mneg) (fx< mneg 0)) 8) (t 0))))
+            (if (or (eq mneg 'bad) (and (not spill-p) (fx> spill1 0)))
+              nil
+              (vec out (if (fx> (xa-be-a64-leaf-bail-refs out bail 0) 0) 2 1)
+                (xa-be-leaf-used-cs '(19 20 21 22 23 24 25 26 27) (xa-be-a64-leaf-gw-mask out 0) nil)
+                spill1 h1))))))))
+
+;; Legacy 9-arg wrapper without spills or caller-stack descriptor.
+(def xa-be-a64-leaf-clone-u (ir flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p)
+  (xa-be-a64-leaf-clone-u-ex ir flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p nil nil))
 
 ;; Number of branches to the bailout label left in an AArch64 swept stream.
 (def xa-be-a64-leaf-bail-refs (xs bail n)
@@ -545,12 +674,16 @@
       (xa-be-a64-leaf-slot-moves (cdr saves) store-p
         (cons (list (cond ((and store-p g-p) 'stur-x) (store-p 'stur-d) (g-p 'ldur-x) (t 'ldur-d)) (nth 1 s) 29 (nth 2 s)) acc)))))
 
-;; Framed prologue: allocate first, then save every callee-saved pair and the Tier-2 raw arguments above the new sp.
+;; Framed prologue: allocate first when N > 0 (omit redundant `sub sp, sp, #0`), then save every callee-saved pair
+;; and the Tier-2 raw arguments above the new sp.
 (def xa-be-a64-leaf-prologue (d)
-  (xa-append-fast
-    (list (list 'stp-pre 29 30 31 -2) (list 'mov-rr 29 31) (list 'sub-i 31 31 (xa-be-leaf-desc-n d)))
-    (xa-append-fast (xa-be-a64-leaf-cs-pairs (xa-be-leaf-desc-cs d) t 0 nil)
-      (if (xa-be-leaf-desc-raw-p d) (xa-be-a64-leaf-slot-moves (xa-be-leaf-desc-saves d) t nil) nil))))
+  (let ((n (xa-be-leaf-desc-n d)))
+    (xa-append-fast
+      (if (fx> n 0)
+        (list (list 'stp-pre 29 30 31 -2) (list 'mov-rr 29 31) (list 'sub-i 31 31 n))
+        (list (list 'stp-pre 29 30 31 -2) (list 'mov-rr 29 31)))
+      (xa-append-fast (xa-be-a64-leaf-cs-pairs (xa-be-leaf-desc-cs d) t 0 nil)
+        (if (xa-be-leaf-desc-raw-p d) (xa-be-a64-leaf-slot-moves (xa-be-leaf-desc-saves d) t nil) nil)))))
 
 ;; Framed epilogue ending in tail: `ldp <cs>` pairs, `mov sp, x29; ldp x29, x30, [sp], #16; tail`.
 (def xa-be-a64-leaf-epilogue (d tail)
@@ -602,8 +735,155 @@
            (xa-be-a64-leaf-final-scan code (fx+ i 1) lbls d epi-n slow)))))
 
 ;; ---------------------------------------------------------------------------------------------------------------
-;; 6. AArch64 unified clone driver and three-symbol trampoline
+;; 6. AArch64 Wave 4A-3 `"leaf-c-abi"` entry loading, unified clone driver, and three-symbol trampoline
 ;; ---------------------------------------------------------------------------------------------------------------
+
+;; Wave 4A-3 `"leaf-c-abi"` entry parameter split on AArch64 driven by `xa-be-a64-classify-args`:
+;; returns `(list reg-pairs stk-loads)` where each `stk-loads` item is `(list slot sz tag loc)`.
+(def xa-be-a64-leaf-cabi-split (params cls-list tags loc-map vmap live-m reg-pairs stk-loads)
+  (if (or (null params) (null cls-list) (null tags))
+    (list (reverse reg-pairs) (reverse stk-loads))
+    (let* ((p (car params)) (e (car cls-list)) (tg (car tags))
+           (cls (nth 1 e)) (slot (nth 2 e)) (sz (nth 3 e))
+           (vh (xa-air-ra-vmap-get vmap (xa-air-v-param-name p)))
+           (vid (if (null vh) -1 vh))
+           (loc (if (and (fx>= vid 0) (has live-m vid)) (xa-be-a64-ra-loc loc-map vid) nil)))
+      (cond
+        ((equal cls "gpr")
+         (xa-be-a64-leaf-cabi-split (cdr params) (cdr cls-list) (cdr tags) loc-map vmap live-m
+           (if (null loc) reg-pairs (cons (cons loc (nth slot '("x0" "x1" "x2" "x3" "x4" "x5" "x6" "x7"))) reg-pairs)) stk-loads))
+        ((equal cls "fpr")
+         (xa-be-a64-leaf-cabi-split (cdr params) (cdr cls-list) (cdr tags) loc-map vmap live-m
+           (if (null loc) reg-pairs (cons (cons loc (nth slot '("d0" "d1" "d2" "d3" "d4" "d5" "d6" "d7"))) reg-pairs)) stk-loads))
+        ((equal cls "stack")
+         (xa-be-a64-leaf-cabi-split (cdr params) (cdr cls-list) (cdr tags) loc-map vmap live-m
+           reg-pairs (if (null loc) stk-loads (cons (list slot sz tg loc) stk-loads))))
+        (t (error (cat "A64 leaf-c-abi: unexpected arg class: " (str cls))))))))
+
+;; Emit read-only per-tag caller-stack loads `[x29, #16 + slot]` for Wave 4A-3 `"leaf-c-abi"` (Sections 3.4, 3.8).
+(def xa-be-a64-leaf-cabi-load-stk (stk-loads fr st)
+  (if (null stk-loads)
+    st
+    (let* ((it (car stk-loads)) (slot (nth 0 it)) (tg (nth 2 it))
+           (xloc (xa-be-a64-resolve-loc (nth 3 it) fr))
+           (disp (fx+ 16 slot))
+           (gpr-p (eq (car xloc) 'gpr)) (fpr-p (eq (car xloc) 'fpr))
+           (r (if gpr-p (cdr xloc) 16))
+           (st1 (cond
+                  ((equal tg "raw-f64")
+                   (if fpr-p
+                     (xa-be-a64-emit (list 'ldr-d (cdr xloc) 29 disp) st)
+                     (->> st (xa-be-a64-emit (list 'ldr-x 16 29 disp)) (xa-be-a64-store-gpr xloc 16))))
+                  ((equal tg "raw-i32")
+                   (let ((s0 (->> st (xa-be-a64-emit (list 'ldrsw-x r 29 disp)) (xa-be-a64-emit (list 'ubfm r r 61 60)))))
+                     (if gpr-p s0 (xa-be-a64-store-gpr xloc 16 s0))))
+                  ((equal tg "raw-u32")
+                   (let ((s0 (->> st (xa-be-a64-emit (list 'ldr-w r 29 disp)) (xa-be-a64-emit (list 'ubfm r r 61 60)))))
+                     (if gpr-p s0 (xa-be-a64-store-gpr xloc 16 s0))))
+                  ((equal tg "raw-bool")
+                   (let ((s0 (->> st (xa-be-a64-emit (list 'ldr-b r 29 disp)) (xa-be-a64-emit (list 'tst-bm r 0 7)) (xa-be-a64-emit (list 'cset r "ne")))))
+                     (if gpr-p s0 (xa-be-a64-store-gpr xloc 16 s0))))
+                  ((equal tg "raw-u64-mod")
+                   (let ((s0 (xa-be-a64-emit (list 'ldr-x r 29 disp) st))) (if gpr-p s0 (xa-be-a64-store-gpr xloc 16 s0))))
+                  (t
+                   (let ((s0 (->> st (xa-be-a64-emit (list 'ldr-x r 29 disp)) (xa-be-a64-emit (list 'ubfm r r 61 60)))))
+                     (if gpr-p s0 (xa-be-a64-store-gpr xloc 16 s0)))))))
+      (xa-be-a64-leaf-cabi-load-stk (cdr stk-loads) fr st1))))
+
+;; Emit AArch64 `"leaf-c-abi"` entry parameter copies: register parcopy first, then read-only `[x29, #16 + slot]` loads.
+(def xa-be-a64-emit-entry-params-leaf-c-abi (air-fn ra-res loc-map vmap fr target clo-self-vids plan st)
+  (let* ((params (xa-air-fn-params air-fn))
+         (live-m (xa-be-a64-fr-live-m fr))
+         (sp (xa-be-a64-leaf-cabi-split params (vec-ref plan 1) (vec-ref plan 2) loc-map vmap live-m nil nil))
+         (reg-pairs (xa-append-fast (nth 0 sp) (xa-be-a64-clo-self-pairs clo-self-vids loc-map live-m nil)))
+         (movs (xa-be-a64-resolve-parcopy-fast reg-pairs)))
+    (if (and (pairp movs) (eq (car movs) 'err))
+      (error (cat "A64 leaf-c-abi parcopy error: " (nth 1 movs)))
+      (->> st
+        (xa-be-a64-emit-parcopy-movs movs fr)
+        (xa-be-a64-leaf-cabi-load-stk (nth 1 sp) fr)))))
+
+;; Build the initial AArch64 caller-stack descriptor `(disp tag sz home)` from exact RA locations
+;; (`'dead`, `(gpr . id)`, `(fpr . id)`, or `(mem . ra-off)`; never erased to `'reg`).
+(def xa-be-a64-leaf-param-homes (air-fn plan loc-map vmap fr)
+  (xa-be-a64-leaf-param-homes-loop (xa-air-fn-params air-fn) (vec-ref plan 1) (vec-ref plan 2) loc-map vmap (xa-be-a64-fr-live-m fr) fr nil))
+(def xa-be-a64-leaf-param-homes-loop (params cls-list tags loc-map vmap live-m fr acc)
+  (if (or (null params) (null cls-list) (null tags))
+    (reverse acc)
+    (let* ((e (car cls-list)) (tg (car tags)))
+      (if (not (equal (nth 1 e) "stack"))
+        (xa-be-a64-leaf-param-homes-loop (cdr params) (cdr cls-list) (cdr tags) loc-map vmap live-m fr acc)
+        (let* ((vh (xa-air-ra-vmap-get vmap (xa-air-v-param-name (car params))))
+               (vid (if (null vh) -1 vh))
+               (loc (if (and (fx>= vid 0) (has live-m vid)) (xa-be-a64-ra-loc loc-map vid) nil))
+               (xloc (if (null loc) nil (xa-be-a64-resolve-loc loc fr)))
+               (home (cond
+                       ((null xloc) 'dead)
+                       ((eq (car xloc) 'mem) (cons 'mem (cdr xloc)))
+                       ((eq (car xloc) 'gpr) (cons 'gpr (cdr xloc)))
+                       ((eq (car xloc) 'fpr) (cons 'fpr (cdr xloc)))
+                       (t 'bad))))
+          (xa-be-a64-leaf-param-homes-loop (cdr params) (cdr cls-list) (cdr tags) loc-map vmap live-m fr
+            (cons (list (fx+ 16 (nth 2 e)) tg (nth 3 e) home) acc)))))))
+
+;; Raw-argument register list `(kind . reg)` for AArch64 Tier-2 `arg_save`, driven by `cls-list` (skips `"stack"`).
+(def xa-be-a64-leaf-arg-regs-cls (cls-list acc)
+  (if (null cls-list)
+    (reverse acc)
+    (let* ((e (car cls-list)) (cls (nth 1 e)) (slot (nth 2 e)))
+      (xa-be-a64-leaf-arg-regs-cls (cdr cls-list)
+        (cond ((equal cls "gpr") (cons (cons 'g slot) acc)) ((equal cls "fpr") (cons (cons 'f slot) acc)) (t acc))))))
+
+;; Register-passed tagged fixnum GPRs from `cls-list` and `tags` on AArch64 (skips `"fpr"` and `"stack"`).
+(def xa-be-a64-leaf-fix-regs-cls (cls-list tags acc)
+  (if (or (null cls-list) (null tags))
+    acc
+    (let ((e (car cls-list)) (tg (car tags)))
+      (xa-be-a64-leaf-fix-regs-cls (cdr cls-list) (cdr tags)
+        (if (and (equal (nth 1 e) "gpr") (member tg '("tagged-61-signed" "tagged-60-unsigned" "tagged-56-ptr" "raw-i32" "raw-u32")))
+          (cons (nth 2 e) acc) acc)))))
+
+;; Classifier-driven AArch64 `c-sym` entry checks (register GPRs and read-only `[sp, #slot]` stack args) onto
+;; reversed `acc`, branching to `slow` before touching any C argument register or `sp`.
+(def xa-be-a64-leaf-check-cls (cls-list tags slow acc)
+  (if (or (null cls-list) (null tags))
+    acc
+    (let* ((e (car cls-list)) (cls (nth 1 e)) (slot (nth 2 e)) (tg (car tags))
+           (a1 (cond
+                 ((equal cls "gpr")
+                  (cond
+                    ((equal tg "tagged-61-signed")
+                     (->> acc (cons (list 'sbfm 9 slot 0 60)) (cons (list 'cmp-r slot 9)) (cons (list 'bcond "ne" slow))))
+                    ((or (equal tg "tagged-60-unsigned") (equal tg "tagged-56-ptr"))
+                     (->> acc (cons (list 'ubfm 9 slot (if (equal tg "tagged-56-ptr") 56 60) 63)) (cons (list 'cbnz 9 slow))))
+                    (t acc)))
+                 ((equal cls "stack")
+                  (cond
+                    ((equal tg "tagged-61-signed")
+                     (->> acc (cons (list 'ldr-x 9 31 slot)) (cons (list 'sbfm 10 9 0 60)) (cons (list 'cmp-r 9 10)) (cons (list 'bcond "ne" slow))))
+                    ((or (equal tg "tagged-60-unsigned") (equal tg "tagged-56-ptr"))
+                     (->> acc (cons (list 'ldr-x 9 31 slot)) (cons (list 'ubfm 9 9 (if (equal tg "tagged-56-ptr") 56 60) 63)) (cons (list 'cbnz 9 slow))))
+                    (t acc)))
+                 (t acc))))
+      (xa-be-a64-leaf-check-cls (cdr cls-list) (cdr tags) slow a1))))
+
+;; Classifier-driven in-place register tagging on AArch64 (tags `"gpr"` regs in place; `"fpr"` and `"stack"` untouched).
+(def xa-be-a64-leaf-tag-cls (cls-list tags acc)
+  (if (or (null cls-list) (null tags))
+    acc
+    (let* ((e (car cls-list)) (tg (car tags))
+           (a1 (if (not (equal (nth 1 e) "gpr"))
+                 acc
+                 (let ((i (nth 2 e)))
+                   (cond
+                     ((or (equal tg "tagged-61-signed") (equal tg "tagged-60-unsigned") (equal tg "tagged-56-ptr"))
+                      (cons (list 'ubfm i i 61 60) acc))
+                     ((equal tg "raw-u64-mod") acc)
+                     ((equal tg "raw-i32") (->> acc (cons (list 'sbfm i i 0 31)) (cons (list 'ubfm i i 61 60))))
+                     ((equal tg "raw-u32") (cons (list 'ubfm i i 61 31) acc))
+                     ((equal tg "raw-bool") (->> acc (cons (list 'tst-bm i 0 7)) (cons (list 'cset i "ne"))))
+                     (t acc))))))
+      (xa-be-a64-leaf-tag-cls (cdr cls-list) (cdr tags) a1))))
 
 ;; Framed AArch64 RA target: x0..x15 first, then x19..x27 as allocatable scratch (the template saves the ones used).
 (def xa-be-a64-leaf-ra-tgt-cs ()
@@ -619,58 +899,112 @@
     (list "x0" "x1" "x2" "x3" "x4" "x5" "x6" "x7")
     (list "x0" "x1" "x2" "x3" "x4" "x5" "x6" "x7")))
 
-;; Compile lfn for AArch64 under the explicit clone context of c-sym; the MIR list or nil.
-(def xa-be-a64-leaf-u-compile (lfn flbl c-sym ra-tgt)
+;; Compile lfn for AArch64 under the explicit clone context of c-sym with optional `"leaf-c-abi"` plan: `(cons ir homes)` or nil.
+(def xa-be-a64-leaf-u-compile-plan (lfn flbl c-sym ra-tgt plan)
   (let* ((fm (put (map) (xa-air-fn-name lfn) (list flbl "")))
-         (cr (xa-be-a64-compile-fn-with-tgt-sv-nhr lfn fm (xa-be-leaf-ctx-data-map c-sym nil) (xa-cmod-new) nil t ra-tgt (map) nil)))
-    (if (or (xa-air-err-p cr) (not (null (xa-cmod-xcmdata (nth 1 (cdr cr)))))) nil (nth 0 (cdr cr)))))
+         (cr (xa-be-a64-compile-fn-with-tgt-sv-nhr lfn fm (xa-be-leaf-ctx-data-map c-sym plan) (xa-cmod-new) nil t ra-tgt (map) nil)))
+    (if (or (xa-air-err-p cr) (not (null (xa-cmod-xcmdata (nth 1 (cdr cr))))))
+      nil
+      (let* ((meta (nth 2 (cdr cr))) (homes (if (and (pairp meta) (fx> (xa-list-len meta) 4)) (nth 4 meta) nil)))
+        (cons (nth 0 (cdr cr)) homes)))))
+
+;; Legacy 4-arg compile entry without `"leaf-c-abi"` plan: returns the MIR list or nil.
+(def xa-be-a64-leaf-u-compile (lfn flbl c-sym ra-tgt)
+  (let ((r (xa-be-a64-leaf-u-compile-plan lfn flbl c-sym ra-tgt nil))) (if (null r) nil (car r))))
 
 ;; Clone + independent MIR checks (prefix classification for Tier 2, each division matched by its identity tag to the
 ;; validator's per-division witness record in wits, with the tagged entry registers fixr seeding the low3-zero proof):
-;; `#(body tier used-cs)` with every division identity tag stripped for encoding.
-(def xa-be-a64-leaf-u-clone-checked (ir flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p wits)
-  (let ((r (if (null ir) nil (xa-be-a64-leaf-clone-u ir flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p))))
+;; `#(body tier used-cs spill h stk-desc)` with every division identity tag stripped for encoding, or nil.
+(def xa-be-a64-leaf-u-clone-checked-ex (ir-h flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p spill-p wits)
+  (let* ((ir (if (pairp ir-h) (car ir-h) nil)) (homes (if (pairp ir-h) (cdr ir-h) nil))
+         (r (if (null ir) nil (xa-be-a64-leaf-clone-u-ex ir flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p spill-p homes))))
     (if (and (not (null r))
-             (or (fx= (vec-ref r 1) 1) (xa-be-leaf-prefix-ok-p (xa-air-list-to-vec (vec-ref r 0)) "aarch64" (xa-be-leaf-bail-lbl c-sym)))
+             (or (pairp homes) (fx= (vec-ref r 1) 1)
+                 (xa-be-leaf-prefix-ok-p (xa-air-list-to-vec (vec-ref r 0)) "aarch64" (xa-be-leaf-bail-lbl c-sym)))
              (xa-be-a64-leaf-div-ok-p (vec-ref r 0) wits fixr))
-      (vec (xa-be-leaf-strip-div-tags (vec-ref r 0) nil) (vec-ref r 1) (vec-ref r 2))
+      (vec (xa-be-leaf-strip-div-tags (vec-ref r 0) nil) (vec-ref r 1) (vec-ref r 2) (vec-ref r 3) (vec-ref r 4) homes)
       nil)))
 
-;; Unified AArch64 leaf of export d: `#(leaf-clone fast desc tier tags)` or nil.
-(def xa-be-a64-leaf-u-try (d flbl idx)
+;; Legacy 10-arg wrapper without spills or caller-stack homes.
+(def xa-be-a64-leaf-u-clone-checked (ir flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p wits)
+  (if (null ir) nil (xa-be-a64-leaf-u-clone-checked-ex (cons ir nil) flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p nil wits)))
+
+;; Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND Wave 4A-3 stack-arg
+;; signatures up to 10 total parameters via `xa-be-a64-classify-args`.
+(def xa-be-a64-leaf-u-sig-p (ps rt)
+  (and (xa-be-x64-leaf-in-p rt '("i64" "int" "u64" "i32" "u32" "bool" "void" "f64"))
+       (xa-be-leaf-c-params-ok-p ps)
+       (or (xa-be-a64-leaf-sig-ok-2 ps "i64" 0 0) (fx<= (xa-list-len ps) 10))))
+
+;; Unified AArch64 leaf of export d for target td (Linux, Android, Apple Darwin/iOS): `#(leaf-clone fast desc tier tags cls-list)` or nil.
+(def xa-be-a64-leaf-u-try-td (d flbl idx td)
   (let* ((hit (if (null idx) nil (get idx flbl)))
          (c-sym (xa-ffi-exp-c-sym d)) (ps (xa-ffi-exp-params d)) (rt (str (xa-ffi-exp-ret d)))
-         (ok (and (pairp hit) (xa-be-x64-leaf-in-p rt '("i64" "int" "u64" "i32" "u32" "bool" "void" "f64"))
-                  (xa-be-a64-leaf-sig-ok-2 ps "i64" 0 0)
+         (ok (and (pairp hit) (xa-be-a64-leaf-u-sig-p ps rt)
                   (equal (string-downcase (str (xa-air-fn-name (car hit)))) (string-downcase (str (xa-ffi-exp-alien-fn d))))))
-         (u (if ok (xa-be-leaf-unbox-air-wits-mod (car hit) (if (xa-be-leaf-fn-has-calls-p (car hit)) (xa-be-leaf-idx-fn-map idx) nil) ps rt) nil)))
+         (cls-list (if ok (xa-be-a64-classify-args ps td 0) nil))
+         (has-stk-p (and ok (xa-be-leaf-cls-has-stack-p cls-list)))
+         (u (if (and ok (or (not has-stk-p) (fx<= (xa-list-len ps) 10)))
+              (xa-be-leaf-unbox-air-wits-mod (car hit) (if (xa-be-leaf-fn-has-calls-p (car hit)) (xa-be-leaf-idx-fn-map idx) nil) ps rt)
+              nil)))
     (if (null u)
       nil
-      (let* ((lfn (nth 0 u)) (tags (nth 1 u)) (wits (nth 2 u)) (eps (xa-be-leaf-entry-params ps tags))
-             (fixr (xa-be-a64-leaf-fix-regs eps 0 nil)) (rc (xa-be-leaf-count-regs ps 0 0))
+      (let* ((lfn (nth 0 u)) (tags (nth 1 u)) (wits (nth 2 u))
+             (plan (if has-stk-p (vec 'leaf-c-abi cls-list tags (if (null td) (xa-tgt-lookup "aarch64-linux") td)) nil))
+             (eps (xa-be-leaf-entry-params ps tags))
+             (fixr (if has-stk-p (xa-be-a64-leaf-fix-regs-cls cls-list tags nil) (xa-be-a64-leaf-fix-regs eps 0 nil)))
+             (rc (if has-stk-p (xa-be-leaf-cls-reg-counts cls-list 0 0) (xa-be-leaf-count-regs ps 0 0)))
              (rty (xa-be-leaf-clone-ret-ty lfn)) (mem-p (xa-be-leaf-mem-ok-p lfn tags))
-             (r0 (xa-be-a64-leaf-u-clone-checked (xa-be-a64-leaf-u-compile lfn flbl c-sym (xa-be-a64-leaf-ra-tgt))
-                   flbl c-sym fixr (car rc) (cdr rc) rty nil mem-p wits))
-             (r (if (null r0)
-                  (xa-be-a64-leaf-u-clone-checked (xa-be-a64-leaf-u-compile lfn flbl c-sym (xa-be-a64-leaf-ra-tgt-cs))
-                    flbl c-sym fixr (car rc) (cdr rc) rty t mem-p wits)
-                  r0)))
-        (if (null r)
-          nil
-          (let* ((tier (vec-ref r 1)) (raw-p (fx= tier 2))
-                 (desc (xa-be-a64-leaf-mk-desc (vec-ref r 2) raw-p (xa-be-a64-leaf-arg-regs ps 0 0 nil)))
-                 (pack (if raw-p (reverse (xa-be-a64-leaf-tag-args eps 0 nil)) nil))
-                 (fast (xa-be-a64-leaf-fast-body c-sym (vec-ref r 0) desc tier pack)))
-            (if (and (xa-be-leaf-desc-ok-p desc tier) (xa-be-a64-leaf-final-ok-p fast desc tier c-sym)
-                     (fx>= (fx- 0 (xa-be-leaf-desc-n desc)) -256))
-              (vec 'leaf-clone fast desc tier tags)
-              nil)))))))
+             (r0 (xa-be-a64-leaf-u-clone-checked-ex (xa-be-a64-leaf-u-compile-plan lfn flbl c-sym (xa-be-a64-leaf-ra-tgt) plan)
+                   flbl c-sym fixr (car rc) (cdr rc) rty nil mem-p nil wits))
+             (r1 (if (null r0)
+                   (xa-be-a64-leaf-u-clone-checked-ex (xa-be-a64-leaf-u-compile-plan lfn flbl c-sym (xa-be-a64-leaf-ra-tgt-cs) plan)
+                     flbl c-sym fixr (car rc) (cdr rc) rty t mem-p t wits)
+                   r0))
+             (r (if (and (null r1) has-stk-p)
+                  (xa-be-a64-leaf-u-clone-checked-ex (xa-be-a64-leaf-u-compile-plan lfn flbl c-sym (xa-be-a64-leaf-ra-tgt) plan)
+                    flbl c-sym fixr (car rc) (cdr rc) rty nil mem-p t wits)
+                  r1)))
+        (if (null r) nil (xa-be-a64-leaf-u-assemble c-sym ps r tags (if has-stk-p cls-list nil)))))))
+
+;; Build the AArch64 descriptor, remap negative spills, verify caller-stack prefix rules, and check the final stream.
+(def xa-be-a64-leaf-u-assemble (c-sym ps r tags stk-cls)
+  (let* ((tier (vec-ref r 1)) (raw-p (fx= tier 2)) (has-stk-p (not (null stk-cls)))
+         (eps (xa-be-leaf-entry-params ps tags))
+         (args (if has-stk-p (xa-be-a64-leaf-arg-regs-cls stk-cls nil) (xa-be-a64-leaf-arg-regs ps 0 0 nil)))
+         (cs (vec-ref r 2)) (spill (vec-ref r 3)) (h (vec-ref r 4))
+         (desc (xa-be-a64-leaf-mk-desc-ex cs raw-p args spill has-stk-p))
+         (cs-bytes (fx* 16 (fxshr (fx+ (xa-list-len cs) 1) 1)))
+         (ns (xa-list-len (xa-be-leaf-desc-saves desc)))
+         (delta (fx- h (fx+ cs-bytes (fx* 8 ns))))
+         (body0 (vec-ref r 0))
+         (body1 (if (fx> spill 0) (xa-be-a64-leaf-remap-spills body0 delta nil) body0))
+         (stk-desc (if has-stk-p (xa-be-leaf-remap-stk-desc-body-ex (vec-ref r 5) delta body0 "aarch64" 16 (if raw-p (xa-be-leaf-bail-lbl c-sym) nil)) nil))
+         (flo (fx- 0 (xa-be-leaf-desc-n desc)))
+         (fhi (fx- 0 (fx+ cs-bytes (fx* 8 ns))))
+         (stk-ok (or (not has-stk-p)
+                     (and (xa-be-leaf-desc-framed-p desc)
+                          (xa-be-leaf-stk-desc-matches-cls-p stk-desc stk-cls tags)
+                          (xa-be-leaf-prefix-ok-ex-p (xa-air-list-to-vec body1) "aarch64"
+                            (if raw-p (xa-be-leaf-bail-lbl c-sym) nil) stk-desc flo fhi nil))))
+         (pack (cond ((not raw-p) nil)
+                     (has-stk-p (reverse (xa-be-a64-leaf-tag-cls stk-cls tags nil)))
+                     (t (reverse (xa-be-a64-leaf-tag-args eps 0 nil)))))
+         (fast (xa-be-a64-leaf-fast-body c-sym body1 desc tier pack)))
+    (if (and stk-ok (xa-be-leaf-desc-ok-p desc tier) (xa-be-a64-leaf-final-ok-p fast desc tier c-sym)
+             (fx>= (fx- 0 (xa-be-leaf-desc-n desc)) -256))
+      (vec 'leaf-clone fast desc tier tags stk-cls)
+      nil)))
+
+;; Legacy 3-arg entry defaulting target descriptor to aarch64-linux.
+(def xa-be-a64-leaf-u-try (d flbl idx) (xa-be-a64-leaf-u-try-td d flbl idx nil))
 
 ;; Three-symbol AArch64 leaf (Section 3.6): `c-sym` (acquire loads of the lifecycle globals and the per-tag entry
 ;; checks branching to `xa_lf_slow_<c-sym>` before touching any argument register; Tier 1 then packs), the fast body,
 ;; and the general trampoline relabelled `xa_lf_slow_<c-sym>`.
 (def xa-be-a64-leaf-emit-tramp3 (c-sym params0 cl general)
   (let* ((tags (vec-ref cl 4))
+         (stk-cls (if (fx> (vec-len cl) 5) (vec-ref cl 5) nil))
          (params (xa-be-leaf-entry-params params0 tags))
          (slow (xa-be-leaf-slow-lbl c-sym))
          (guards (->> (list (list 'lbl c-sym))
@@ -684,13 +1018,20 @@
                    (cons '(adr-lbl 9 "rt_lib_init_errbuf"))
                    (cons '(ldar-b 9 9))
                    (cons (list 'cbnz 9 slow))))
-         (chk (xa-be-a64-leaf-check-args params 0 slow guards))
-         (entry (if (xa-be-leaf-desc-raw-p (vec-ref cl 2)) chk (xa-be-a64-leaf-tag-args params 0 chk))))
+         (chk (if (not (null stk-cls))
+                (xa-be-a64-leaf-check-cls stk-cls tags slow guards)
+                (xa-be-a64-leaf-check-args params 0 slow guards)))
+         (entry (cond
+                  ((xa-be-leaf-desc-raw-p (vec-ref cl 2)) chk)
+                  ((not (null stk-cls)) (xa-be-a64-leaf-tag-cls stk-cls tags chk))
+                  (t (xa-be-a64-leaf-tag-args params 0 chk)))))
     (xa-rev-prepend entry (xa-append-fast (vec-ref cl 1) (cons (list 'lbl slow) (cdr general))))))
 
-;; AArch64 leaf dispatcher for export d with general trampoline `general` (which must start at `c-sym`): every eligible
-;; export goes through the unified pipeline and the three-symbol layout (no separate int-only path); a decline keeps
-;; the unchanged general trampoline.
-(def xa-be-a64-leaf-tramp3-try (d flbl idx general)
-  (let ((u (if (and (pairp general) (equal (car general) (list 'lbl (xa-ffi-exp-c-sym d)))) (xa-be-a64-leaf-u-try d flbl idx) nil)))
+;; Target-aware AArch64 leaf dispatcher (Wave 4A-3: passes td to `xa-be-a64-classify-args` for Apple packed slots).
+(def xa-be-a64-leaf-tramp3-try-td (d flbl idx general td)
+  (let ((u (if (and (pairp general) (equal (car general) (list 'lbl (xa-ffi-exp-c-sym d)))) (xa-be-a64-leaf-u-try-td d flbl idx td) nil)))
     (if (null u) general (xa-be-a64-leaf-emit-tramp3 (xa-ffi-exp-c-sym d) (xa-ffi-exp-params d) u general))))
+
+;; Legacy 4-arg dispatcher defaulting target descriptor to aarch64-linux.
+(def xa-be-a64-leaf-tramp3-try (d flbl idx general)
+  (xa-be-a64-leaf-tramp3-try-td d flbl idx general nil))

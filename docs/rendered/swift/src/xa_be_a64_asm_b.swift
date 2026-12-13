@@ -5485,7 +5485,12 @@ func xaBeA64PeepRetargetableP(_ ins: Any?) -> Any? {
     switch op {
     case "mov-rr", "movz", "movn", "add-i", "sub-i", "add-i12", "sub-i12", "adds-i", "subs-i", "adds-i12", "subs-i12", "add-r", "sub-r", "adds-r", "subs-r", "add-r-lsl", "add-r-lsr", "add-r-asr", "sub-r-lsl", "sub-r-lsr", "sub-r-asr", "and-r", "bic-r", "orr-r", "eor-r", "orn-r", "and-r-lsl", "and-r-lsr", "and-r-asr", "orr-r-lsl", "orr-r-lsr", "orr-r-asr", "eor-r-lsl", "eor-r-lsr", "eor-r-asr", "and-bm", "and-bm0", "orr-bm", "orr-bm0", "eor-bm", "eor-bm0", "mul", "smulh", "umulh", "sdiv", "udiv", "udiv32", "madd", "msub", "lslv", "lsrv", "asrv", "rorv", "rorv32", "ror-i32", "ror-i64", "ubfm", "sbfm", "rbit", "clz", "rev", "rev32", "neg-r", "mvn-r", "cset", "csel", "csinc", "csinv", "csneg", "adr-lbl", "adr-lbl-add", "adr-ldr-x", "fmov-xd", "fmov-xs", "fcvtzs-xd", "v-umov-b", "v-umov-h", "v-umov-s", "v-umov-d", "v-smov-b", "v-smov-h", "v-smov-s", "ldr-x", "ldur-x", "ldr-w", "ldur-w", "ldrsw-x", "ldursw-x", "ldr-h", "ldur-h", "ldrsh-x", "ldursh-x", "ldr-b", "ldur-b", "ldrsb-x", "ldursb-x", "ldr-rx", "ldr-rw", "ldrsw-rx", "ldr-rh", "ldrsh-rx", "ldr-rb", "ldrsb-rx":
         let d = nth(1, ins)
-        return (d >= 0 && d <= 25)
+        return (d >= 0 &&
+            d <= 25 &&
+            !((xaBeA64InListP(op, ["ldr-x", "ldr-w", "ldrsw-x", "ldr-b"])) != nil &&
+                nth(2, ins) == 29 &&
+                numberp(nth(3, ins)) &&
+                nth(3, ins) >= 16))
     default:
         return nil
     }

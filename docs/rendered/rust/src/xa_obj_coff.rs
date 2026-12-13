@@ -1527,9 +1527,9 @@ pub fn xa_be_x64_leaf_pure_def_p(ins: Val, r: Val) -> Val {
         None
     } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![4, 16, 80]))) {
         true
-    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![1, 14, 56, 77]))) {
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![1, 2, 14, 38, 56, 77, 135, 143, 245]))) {
         (!(nth(2, ins) == r))
-    } else if (op == 148) {
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![40, 42, 44, 120, 148, 187, 246, 247]))) {
         ((!(nth(2, ins) == r)) && (!(nth(3, ins) == r)))
     } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![27, 163]))) {
         (nth(2, ins) == r)
@@ -1550,7 +1550,11 @@ pub fn xa_be_x64_leaf_r11_dead_wl(wl: Val, r: Val, tails: Val, seen: Val) -> Val
         } else if (!pairp(head(xs))) {
             None
         } else if (head(head(xs)) == 21) {
-            xa_be_x64_leaf_r11_dead_wl(rest, r, tails, seen)
+            if al_truthy(&(xa_be_x64_leaf_in_p(r, vec![0, 1, 2, 8]))) {
+                None
+            } else {
+                xa_be_x64_leaf_r11_dead_wl(rest, r, tails, seen)
+            }
         } else if (head(head(xs)) == 0) {
             let l = nth(1, head(xs));
             if seen.contains_key(l) {
@@ -1558,7 +1562,7 @@ pub fn xa_be_x64_leaf_r11_dead_wl(wl: Val, r: Val, tails: Val, seen: Val) -> Val
             } else {
                 xa_be_x64_leaf_r11_dead_wl(cons(tail(xs), rest), r, tails, map_put(seen, l, true))
             }
-        } else if (head(head(xs)) == 7) {
+        } else if al_truthy(&(xa_be_x64_leaf_in_p(head(head(xs)), vec![7, 8]))) {
             let tgt = nth(1, head(xs));
             if seen.contains_key(tgt) {
                 xa_be_x64_leaf_r11_dead_wl(rest, r, tails, seen)
@@ -1567,7 +1571,7 @@ pub fn xa_be_x64_leaf_r11_dead_wl(wl: Val, r: Val, tails: Val, seen: Val) -> Val
             } else {
                 None
             }
-        } else if (head(head(xs)) == 5) {
+        } else if al_truthy(&(xa_be_x64_leaf_in_p(head(head(xs)), vec![5, 6]))) {
             let tgt = nth(2, head(xs));
             if seen.contains_key(tgt) {
                 xa_be_x64_leaf_r11_dead_wl(cons(tail(xs), rest), r, tails, seen)

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 56 fns, 0 structs | 6 effectful]
+// [Alien pure view (ts) | 63 fns, 0 structs | 6 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1452,6 +1452,1768 @@ export function xaBeLeafStcCshCases(): unknown {
   ];
 }
 
+/** Wave 4A-3 classifier, signature-gate, and `xa-be-x64-load-tier2-params` emitted `r11`-pair self-tests (Section 3.5, 3.8, Test #10). */
+export function xaBeLeafStcW4a3ClsCases(): unknown {
+  const tdLin = xaTgtLookup("x86-64-linux");
+  const tdW64 = xaTgtLookup("x86-64-pc-windows-msvc");
+  const tdA64 = xaTgtLookup("aarch64-linux");
+  const tdMac = xaTgtLookup("aarch64-apple-darwin");
+  const p8f = [
+    cons("a", "f64"),
+    cons("b", "f64"),
+    cons("c", "f64"),
+    cons("d", "f64"),
+    cons("e", "f64"),
+    cons("f", "f64"),
+    cons("g", "f64"),
+    cons("h", "f64")
+  ];
+  const p10i = [
+    cons("a", "i64"),
+    cons("b", "i64"),
+    cons("c", "i64"),
+    cons("d", "i64"),
+    cons("e", "i64"),
+    cons("f", "i64"),
+    cons("g", "i64"),
+    cons("h", "i64"),
+    cons("i", "bool"),
+    cons("j", "i32")
+  ];
+  const p11i = cons(cons("k", "i64"), p10i);
+  const cw64 = xaFfiClassifyArgs(p8f, tdW64, 0n);
+  const ca64 = xaBeA64ClassifyArgs(p10i, tdA64, 0n);
+  const cmac = xaBeA64ClassifyArgs(p10i, tdMac, 0n);
+  const frT2 = (() => {
+    const f = xaAirListToVec(xaBeLeafStRep(null, 29n, null));
+    return mapPut(f, 9n, mapPut(new Map(), 0n, -24n));
+  })();
+  const t2St = xaBeX64LoadTier2Params([cons(4n, [sym("raw-slot"), 0n])], frT2, [null, null, null]);
+  const t2Ins = reverse(head(t2St));
+  const t2Body = xaAirListToVec(xaAppendFast([[0n, ".L0"]], xaAppendFast(t2Ins, [[28n, 7n, 7n], [5n, "e", ".Lb"], [21n]])));
+  const t2Desc = [[48n, "raw-f64", 8n, cons(sym("mem"), -24n)]];
+  return [
+    ["w4a3-sig-10-sysv-ok", xaBeX64LeafUSigP(p10i, "i64", null), true],
+    ["w4a3-sig-10-win64-ok", xaBeX64LeafUSigP(p10i, "i64", true), true],
+    ["w4a3-sig-10-a64-ok", xaBeA64LeafUSigP(p10i, "i64"), true],
+    ["w4a3-sig-11-sysv-reject", xaBeX64LeafUSigP(p11i, "i64", null), null],
+    ["w4a3-sig-11-win64-reject", xaBeX64LeafUSigP(p11i, "i64", true), null],
+    ["w4a3-sig-11-a64-reject", xaBeA64LeafUSigP(p11i, "i64"), null],
+    [
+      "w4a3-win64-sum8-slots",
+      [nth(2n, nth(4n, cw64)), nth(2n, nth(5n, cw64)), nth(2n, nth(6n, cw64)), nth(2n, nth(7n, cw64))],
+      [32n, 40n, 48n, 56n]
+    ],
+    [
+      "w4a3-win64-sum8-arg-regs-only4",
+      xaBeX64LeafArgRegsCls(cw64, true, null),
+      [cons(sym("f"), 0n), cons(sym("f"), 1n), cons(sym("f"), 2n), cons(sym("f"), 3n)]
+    ],
+    ["w4a3-linux-a64-stack-slots", [nth(2n, nth(8n, ca64)), nth(2n, nth(9n, ca64))], [0n, 8n]],
+    [
+      "w4a3-apple-a64-packed-slots",
+      [nth(2n, nth(8n, cmac)), nth(3n, nth(8n, cmac)), nth(2n, nth(9n, cmac)), nth(3n, nth(9n, cmac))],
+      [0n, 1n, 4n, 4n]
+    ],
+    ["w4a3-load-tier2-params-emits-r11-pair", t2Ins, [[2n, 11n, 5n, 48n], [3n, 5n, -24n, 11n]]],
+    [
+      "w4a3-load-tier2-params-pair-passes-mir-prefix",
+      xaBeLeafPrefixOkExP(t2Body, "x86-64", ".Lb", t2Desc, -32n, -16n, null),
+      true
+    ],
+    [
+      "w4a3-frameless-desc-with-stack-rejected",
+      xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "sysv", null, true, null, 0n, null), 2n),
+      null
+    ]
+  ];
+}
+
+/** Helper: run `xa-be-leaf-prefix-ok-ex-p` on instruction list xs with explicit caller-stack descriptor and bounds. */
+export function xaBeLeafStcStkOk(xs: unknown, isa: unknown, bail: unknown, desc: unknown, flo: unknown, fhi: unknown, w64: unknown): unknown {
+  return xaBeLeafPrefixOkExP(xaAirListToVec(xs), isa, bail, desc, flo, fhi, w64);
+}
+
+/** Wave 4A-3 Section 3.5 caller-stack MIR prefix exception positives & adversarial negatives (Test #10). */
+export function xaBeLeafStcW4a3MirCases(): unknown {
+  const dAll = [
+    [16n, "tagged-61-signed", 8n, cons(sym("gpr"), 0n)],
+    [24n, "tagged-60-unsigned", 8n, cons(sym("gpr"), 10n)],
+    [32n, "raw-i32", 4n, cons(sym("gpr"), 8n)],
+    [40n, "raw-u32", 4n, cons(sym("gpr"), 9n)],
+    [48n, "raw-bool", 1n, cons(sym("gpr"), 7n)],
+    [56n, "raw-f64", 8n, cons(sym("fpr"), 4n)]
+  ];
+  const dK2 = [[64n, "raw-f64", 8n, cons(sym("mem"), -104n)], [72n, "raw-f64", 8n, cons(sym("mem"), -112n)]];
+  const dI32 = [[16n, "raw-i32", 4n, cons(sym("gpr"), 0n)]];
+  const dA64 = [
+    [16n, "raw-bool", 1n, cons(sym("gpr"), 8n)],
+    [17n, "raw-bool", 1n, cons(sym("gpr"), 9n)],
+    [20n, "raw-i32", 4n, cons(sym("gpr"), 10n)],
+    [24n, "tagged-60-unsigned", 8n, cons(sym("gpr"), 11n)],
+    [32n, "raw-f64", 8n, cons(sym("fpr"), 4n)],
+    [40n, "raw-f64", 8n, cons(sym("mem"), -48n)]
+  ];
+  return [
+    [
+      "w4a3-x64-all-tags-t2-prefix-ok",
+      xaBeLeafStcStkOk([
+        [0n, ".L0"],
+        [2n, 0n, 5n, 16n],
+        [34n, 0n, 3n],
+        [2n, 10n, 5n, 24n],
+        [34n, 10n, 3n],
+        [135n, 11n, 5n, 32n],
+        [145n, 32n, 8n, 11n],
+        [34n, 8n, 3n],
+        [135n, 9n, 5n, 40n],
+        [34n, 9n, 3n],
+        [38n, 7n, 5n, 48n],
+        [95n, 4n, 5n, 56n],
+        [28n, 7n, 7n],
+        [5n, "e", ".Lb"],
+        [86n, 0n, 4n],
+        [21n]
+      ], "x86-64", ".Lb", dAll, -64n, 0n, null),
+      true
+    ],
+    [
+      "w4a3-x64-k2-n96-two-spilled-f64-r11-pairs-ok",
+      xaBeLeafStcStkOk([
+        [0n, ".L0"],
+        [2n, 11n, 5n, 64n],
+        [3n, 5n, -104n, 11n],
+        [2n, 11n, 5n, 72n],
+        [3n, 5n, -112n, 11n],
+        [28n, 7n, 7n],
+        [5n, "e", ".Lb"],
+        [95n, 0n, 5n, -112n],
+        [21n]
+      ], "x86-64", ".Lb", dK2, -112n, -16n, null),
+      true
+    ],
+    [
+      "w4a3-a64-apple-packed-t2-prefix-ok",
+      xaBeLeafStcStkOk([
+        [sym("lbl"), ".L0"],
+        [sym("ldr-b"), 8n, 29n, 16n],
+        [sym("ldr-b"), 9n, 29n, 17n],
+        [sym("ldrsw-x"), 10n, 29n, 20n],
+        [sym("ldr-x"), 11n, 29n, 24n],
+        [sym("ldr-d"), 4n, 29n, 32n],
+        [sym("ldr-x"), 16n, 29n, 40n],
+        [sym("stur-x"), 16n, 29n, -48n],
+        [sym("cbz"), 0n, ".Lb"],
+        [sym("fadd-d"), 0n, 0n, 4n],
+        [sym("ret")]
+      ], "aarch64", ".Lb", dA64, -64n, -16n, null),
+      true
+    ],
+    [
+      "w4a3-neg-x64-write-caller-stack-gpr",
+      xaBeLeafStcStkOk([[0n, ".L0"], [3n, 5n, 16n, 0n], [21n]], "x86-64", null, dAll, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-x64-write-caller-stack-xmm",
+      xaBeLeafStcStkOk([[0n, ".L0"], [96n, 5n, 56n, 4n], [21n]], "x86-64", null, dAll, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-a64-write-caller-stack",
+      xaBeLeafStcStkOk([[sym("lbl"), ".L0"], [sym("str-x"), 0n, 29n, 24n], [sym("ret")]], "aarch64", null, dA64, -64n, -16n, null),
+      null
+    ],
+    [
+      "w4a3-neg-x64-load-retaddr-rbp8",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 0n, 5n, 8n], [21n]], "x86-64", null, dAll, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-x64-load-saved-rbp0",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 0n, 5n, 0n], [21n]], "x86-64", null, dAll, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-x64-load-undeclared-rbp80",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 0n, 5n, 80n], [21n]], "x86-64", null, dAll, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-a64-load-saved-lr-x29-8",
+      xaBeLeafStcStkOk([[sym("lbl"), ".L0"], [sym("ldr-x"), 0n, 29n, 8n], [sym("ret")]], "aarch64", null, dA64, -64n, -16n, null),
+      null
+    ],
+    [
+      "w4a3-neg-a64-unaligned-desc-4b",
+      xaBeLeafStcStkOk([[sym("lbl"), ".L0"], [sym("ldrsw-x"), 10n, 29n, 18n], [sym("ret")]], "aarch64", null, [[18n, "raw-i32", 4n, cons(sym("gpr"), 10n)]], -64n, -16n, null),
+      null
+    ],
+    [
+      "w4a3-neg-x64-wrong-width-8b-on-u32",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 9n, 5n, 40n], [21n]], "x86-64", null, dAll, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-x64-wrong-width-8b-on-bool",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 7n, 5n, 48n], [21n]], "x86-64", null, dAll, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-x64-wrong-width-4b-on-i64",
+      xaBeLeafStcStkOk([[0n, ".L0"], [135n, 0n, 5n, 16n], [21n]], "x86-64", null, dAll, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-a64-wrong-width-ldrx-on-bool",
+      xaBeLeafStcStkOk([[sym("lbl"), ".L0"], [sym("ldr-x"), 8n, 29n, 16n], [sym("ret")]], "aarch64", null, dA64, -64n, -16n, null),
+      null
+    ],
+    [
+      "w4a3-neg-x64-load-after-store",
+      xaBeLeafStcStkOk([[0n, ".L0"], [3n, 7n, 0n, 6n], [2n, 0n, 5n, 16n], [21n]], "x86-64", ".Lb", dAll, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-x64-load-after-fp",
+      xaBeLeafStcStkOk([[0n, ".L0"], [86n, 0n, 1n], [2n, 0n, 5n, 16n], [21n]], "x86-64", null, dAll, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-x64-load-after-branch-label",
+      xaBeLeafStcStkOk([[0n, ".L0"], [28n, 7n, 7n], [5n, "e", ".L1"], [0n, ".L1"], [2n, 0n, 5n, 16n], [21n]], "x86-64", null, dAll, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-a64-load-after-store",
+      xaBeLeafStcStkOk([[sym("lbl"), ".L0"], [sym("str-x"), 0n, 1n, 0n], [sym("ldr-x"), 11n, 29n, 24n], [sym("ret")]], "aarch64", ".Lb", dA64, -64n, -16n, null),
+      null
+    ],
+    [
+      "w4a3-neg-i32-lone-mov-rm32",
+      xaBeLeafStcStkOk([[0n, ".L0"], [135n, 0n, 5n, 16n], [34n, 0n, 3n], [21n]], "x86-64", null, dI32, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-i32-movsx-wrong-src",
+      xaBeLeafStcStkOk([[0n, ".L0"], [135n, 11n, 5n, 16n], [145n, 32n, 0n, 6n], [21n]], "x86-64", null, dI32, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-i32-movsx-width-16",
+      xaBeLeafStcStkOk([[0n, ".L0"], [135n, 11n, 5n, 16n], [145n, 16n, 0n, 11n], [21n]], "x86-64", null, dI32, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-i32-separated-pair",
+      xaBeLeafStcStkOk([[0n, ".L0"], [135n, 11n, 5n, 16n], [1n, 10n, 6n], [145n, 32n, 0n, 11n], [21n]], "x86-64", null, dI32, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-i32-label-between-pair",
+      xaBeLeafStcStkOk([[0n, ".L0"], [135n, 11n, 5n, 16n], [0n, ".Lm"], [145n, 32n, 0n, 11n], [21n]], "x86-64", null, dI32, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-i32-indexed-120",
+      xaBeLeafStcStkOk([[0n, ".L0"], [120n, 0n, 5n, 11n, 16n], [21n]], "x86-64", null, dI32, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-i32-scratch-read-after-pair",
+      xaBeLeafStcStkOk([[0n, ".L0"], [135n, 11n, 5n, 16n], [145n, 32n, 0n, 11n], [23n, 0n, 11n], [21n]], "x86-64", null, dI32, -64n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-neg-f64-store-wrong-arg-slot",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 11n, 5n, 64n], [3n, 5n, -112n, 11n], [21n]], "x86-64", ".Lb", dK2, -112n, -16n, null),
+      null
+    ],
+    [
+      "w4a3-neg-f64-store-temp-slot",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 11n, 5n, 64n], [3n, 5n, -24n, 11n], [21n]], "x86-64", ".Lb", dK2, -112n, -16n, null),
+      null
+    ],
+    [
+      "w4a3-neg-f64-store-cs-slot-8",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 11n, 5n, 64n], [3n, 5n, -8n, 11n], [21n]], "x86-64", ".Lb", [[64n, "raw-f64", 8n, cons(sym("mem"), -8n)]], -112n, -16n, null),
+      null
+    ],
+    [
+      "w4a3-neg-f64-store-cs-slot-16",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 11n, 5n, 64n], [3n, 5n, -16n, 11n], [21n]], "x86-64", ".Lb", [[64n, "raw-f64", 8n, cons(sym("mem"), -16n)]], -112n, -16n, null),
+      null
+    ],
+    [
+      "w4a3-neg-f64-store-below-alloc-120",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 11n, 5n, 72n], [3n, 5n, -120n, 11n], [21n]], "x86-64", ".Lb", [[72n, "raw-f64", 8n, cons(sym("mem"), -120n)]], -112n, -16n, null),
+      null
+    ],
+    [
+      "w4a3-neg-f64-store-wrong-width-mr32",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 11n, 5n, 64n], [136n, 5n, -104n, 11n], [21n]], "x86-64", ".Lb", dK2, -112n, -16n, null),
+      null
+    ],
+    [
+      "w4a3-neg-f64-wrong-scratch-r10",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 10n, 5n, 64n], [3n, 5n, -104n, 10n], [21n]], "x86-64", ".Lb", dK2, -112n, -16n, null),
+      null
+    ],
+    [
+      "w4a3-neg-f64-separated-pair",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 11n, 5n, 64n], [1n, 10n, 7n], [3n, 5n, -104n, 11n], [21n]], "x86-64", ".Lb", dK2, -112n, -16n, null),
+      null
+    ],
+    [
+      "w4a3-neg-f64-jump-lands-on-store",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 11n, 5n, 64n], [0n, ".Ls"], [3n, 5n, -104n, 11n], [21n]], "x86-64", ".Lb", dK2, -112n, -16n, null),
+      null
+    ],
+    [
+      "w4a3-neg-f64-r11-read-after-store",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 11n, 5n, 64n], [3n, 5n, -104n, 11n], [1n, 0n, 11n], [21n]], "x86-64", ".Lb", dK2, -112n, -16n, null),
+      null
+    ],
+    [
+      "w4a3-neg-win64-xmm6-stack-load",
+      xaBeLeafStcStkOk([[0n, ".L0"], [95n, 6n, 5n, 48n], [21n]], "x86-64", null, [[48n, "raw-f64", 8n, cons(sym("fpr"), 6n)]], -64n, 0n, true),
+      null
+    ]
+  ];
+}
+
+/** Round-2 Wave 4A-3 adversarial MIR & descriptor regressions (Sol-H1, Opus-L1, Sol-M1, Opus-L2, Opus-L4). */
+export function xaBeLeafStcW4a3R2Cases(): unknown {
+  const dI320 = [[16n, "raw-i32", 4n, cons(sym("gpr"), 0n)]];
+  const dI321 = [[16n, "raw-i32", 4n, cons(sym("gpr"), 1n)]];
+  const dI640 = [[16n, "tagged-61-signed", 8n, cons(sym("gpr"), 0n)]];
+  const dTwo = [
+    [16n, "tagged-61-signed", 8n, cons(sym("gpr"), 0n)],
+    [24n, "tagged-61-signed", 8n, cons(sym("gpr"), 10n)]
+  ];
+  const dF644 = [[48n, "raw-f64", 8n, cons(sym("fpr"), 4n)]];
+  const dI32M = [[24n, "raw-i32", 4n, cons(sym("mem"), -16n)]];
+  const daI64 = [[16n, "tagged-61-signed", 8n, cons(sym("gpr"), 8n)]];
+  const daF64 = [[32n, "raw-f64", 8n, cons(sym("fpr"), 4n)]];
+  const daF64m = [[16n, "raw-f64", 8n, cons(sym("mem"), -16n)]];
+  const p7 = [
+    cons(sym("a"), "i32"),
+    cons(sym("b"), "i32"),
+    cons(sym("c"), "i32"),
+    cons(sym("d"), "i32"),
+    cons(sym("e"), "i32"),
+    cons(sym("f"), "i32"),
+    cons(sym("g"), "i32")
+  ];
+  const s7 = ("(air-module m (func f7 ((a val) (b val) (c val) (d val) (e val) (f val) (g val)) -> (val)" + " (block entry ((a val) (b val) (c val) (d val) (e val) (f val) (g val))" + "  (= (wa i64) (l.val.bits a)) (= (wg i64) (l.val.bits g)) (= (s i64) (l.add wa wg))" + "  (= (r val) (l.fix.word s)) (ret r))))");
+  const u7 = xaBeLeafStUnify(
+    s7,
+    [
+      cons("a", "i32"),
+      cons("b", "i32"),
+      cons("c", "i32"),
+      cons("d", "i32"),
+      cons("e", "i32"),
+      cons("f", "i32"),
+      cons("g", "i32")
+    ],
+    "i64"
+  );
+  const tdx = xaTgtLookup("x86-64-linux");
+  const cls7 = xaFfiClassifyArgs(p7, tdx, 0n);
+  const tags7 = ((u7 === null) ? null : xaBeLeafUbTagList(xaAirFnParams(nth(0n, u7)), nth(3n, u7)));
+  const plan7 = ((u7 === null) ? null : [sym("leaf-c-abi"), cls7, tags7, tdx]);
+  const c7 = (
+    (u7 === null)
+      ? null
+      : xaBeX64LeafUCompilePlan(nth(0n, u7), "f7", "f7", xaBeX64LeafRaTgtSysv(), tdx, plan7)
+  );
+  const h7 = (pairp(c7) ? tail(c7) : null);
+  const g7Home = (pairp(h7) ? nth(3n, head(h7)) : null);
+  const g7Wrong = ((pairp(g7Home) && al_eq(head(g7Home), sym("gpr")) && (tail(g7Home) === 0n)) ? 10n : 0n);
+  const p9 = [
+    cons(sym("a"), "i32"),
+    cons(sym("b"), "i32"),
+    cons(sym("c"), "i32"),
+    cons(sym("d"), "i32"),
+    cons(sym("e"), "i32"),
+    cons(sym("f"), "i32"),
+    cons(sym("g"), "i32"),
+    cons(sym("h"), "i32"),
+    cons(sym("i"), "i32")
+  ];
+  const s9 = ("(air-module m (func f9 ((a val) (b val) (c val) (d val) (e val) (f val) (g val) (h val) (i val)) -> (val)" + " (block entry ((a val) (b val) (c val) (d val) (e val) (f val) (g val) (h val) (i val))" + "  (= (wa i64) (l.val.bits a)) (= (wi i64) (l.val.bits i)) (= (s i64) (l.add wa wi))" + "  (= (r val) (l.fix.word s)) (ret r))))");
+  const u9 = xaBeLeafStUnify(
+    s9,
+    [
+      cons("a", "i32"),
+      cons("b", "i32"),
+      cons("c", "i32"),
+      cons("d", "i32"),
+      cons("e", "i32"),
+      cons("f", "i32"),
+      cons("g", "i32"),
+      cons("h", "i32"),
+      cons("i", "i32")
+    ],
+    "i64"
+  );
+  const tda = xaTgtLookup("aarch64-linux");
+  const cls9 = xaBeA64ClassifyArgs(p9, tda, 0n);
+  const tags9 = ((u9 === null) ? null : xaBeLeafUbTagList(xaAirFnParams(nth(0n, u9)), nth(3n, u9)));
+  const plan9 = ((u9 === null) ? null : [sym("leaf-c-abi"), cls9, tags9, tda]);
+  const c9 = (
+    (u9 === null)
+      ? null
+      : xaBeA64LeafUCompilePlan(nth(0n, u9), "f9", "f9", xaBeA64LeafRaTgt(), plan9)
+  );
+  const h9 = (pairp(c9) ? tail(c9) : null);
+  const i9Home = (pairp(h9) ? nth(3n, head(h9)) : null);
+  const i9Wrong = ((pairp(i9Home) && al_eq(head(i9Home), sym("gpr"))) ? ((tail(i9Home) === 8n) ? 9n : 8n) : 9n);
+  const daN0 = xaBeA64LeafMkDescEx(null, null, null, 0n, true);
+  const paN0 = xaBeA64LeafPrologue(daN0);
+  const mdaN0 = xaBeLeafMdDesc(
+    xaAppendFast(
+      paN0,
+      [
+        [sym("ldr-x"), 0n, 29n, 16n],
+        [sym("mov-rr"), 31n, 29n],
+        [sym("ldp-post"), 29n, 30n, 31n, 2n],
+        [sym("ret")]
+      ]
+    ),
+    "k",
+    "aarch64",
+    "aapcs64"
+  );
+  return [
+    [
+      "w4a3-r2-neg-reg-wildcard-rejected",
+      xaBeLeafStcStkOk([[0n, ".L0"], [135n, 11n, 5n, 16n], [145n, 32n, 0n, 11n], [21n]], "x86-64", null, [[16n, "raw-i32", 4n, sym("reg")]], -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-x64-i32-wrong-dst-reg",
+      xaBeLeafStcStkOk([[0n, ".L0"], [135n, 11n, 5n, 16n], [145n, 32n, 1n, 11n], [21n]], "x86-64", null, dI320, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-x64-f64-wrong-dst-xmm",
+      xaBeLeafStcStkOk([[0n, ".L0"], [95n, 3n, 5n, 48n], [21n]], "x86-64", null, dF644, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-x64-i64-wrong-dst-reg",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 10n, 5n, 16n], [21n]], "x86-64", null, dI640, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-x64-missing-load",
+      xaBeLeafStcStkOk([[0n, ".L0"], [4n, 0n, 0n], [21n]], "x86-64", null, dI320, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-x64-missing-one-of-two",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 0n, 5n, 16n], [21n]], "x86-64", null, dTwo, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-x64-duplicate-load",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 0n, 5n, 16n], [2n, 0n, 5n, 16n], [21n]], "x86-64", null, dI640, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-x64-disp-exceeds-i32",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 0n, 5n, 4294967312n], [21n]], "x86-64", null, [[4294967312n, "tagged-61-signed", 8n, cons(sym("gpr"), 0n)]], -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-x64-loop-to-entry-lbl0",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 0n, 5n, 16n], [7n, ".L0"]], "x86-64", null, dI640, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-x64-spilled-int-wrong-slot",
+      xaBeLeafStcStkOk([
+        [0n, ".L0"],
+        [135n, 11n, 5n, 24n],
+        [145n, 32n, 11n, 11n],
+        [34n, 11n, 3n],
+        [3n, 5n, -24n, 11n],
+        [21n]
+      ], "x86-64", null, dI32M, -32n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-pos-x64-spilled-int-exact-slot",
+      xaBeLeafStcStkOk([
+        [0n, ".L0"],
+        [135n, 11n, 5n, 24n],
+        [145n, 32n, 11n, 11n],
+        [34n, 11n, 3n],
+        [3n, 5n, -16n, 11n],
+        [21n]
+      ], "x86-64", null, dI32M, -32n, 0n, null),
+      true
+    ],
+    [
+      "w4a3-r2-neg-a64-wrong-dst-gpr",
+      xaBeLeafStcStkOk([[sym("lbl"), ".L0"], [sym("ldr-x"), 9n, 29n, 16n], [sym("ret")]], "aarch64", null, daI64, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-a64-wrong-dst-fpr",
+      xaBeLeafStcStkOk([[sym("lbl"), ".L0"], [sym("ldr-d"), 5n, 29n, 32n], [sym("ret")]], "aarch64", null, daF64, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-a64-missing-load",
+      xaBeLeafStcStkOk([[sym("lbl"), ".L0"], [sym("movz"), 0n, 0n, 0n], [sym("ret")]], "aarch64", null, daI64, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-a64-duplicate-load",
+      xaBeLeafStcStkOk([[sym("lbl"), ".L0"], [sym("ldr-x"), 8n, 29n, 16n], [sym("ldr-x"), 8n, 29n, 16n], [sym("ret")]], "aarch64", null, daI64, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-a64-overlapping-desc",
+      xaBeLeafStcStkOk([[sym("lbl"), ".L0"], [sym("ldr-x"), 8n, 29n, 16n], [sym("ldrsw-x"), 9n, 29n, 20n], [sym("ret")]], "aarch64", null, [[16n, "tagged-61-signed", 8n, cons(sym("gpr"), 8n)], [20n, "raw-i32", 4n, cons(sym("gpr"), 9n)]], -16n, 0n, null),
+      null
+    ],
+    ["w4a3-r2-prod-x64-home-exact-gpr", (pairp(g7Home) && al_eq(head(g7Home), sym("gpr"))), true],
+    [
+      "w4a3-r2-prod-x64-mut-wrong-reg-rejected",
+      xaBeLeafStcStkOk([[0n, ".L0"], [135n, 11n, 5n, 16n], [145n, 32n, g7Wrong, 11n], [21n]], "x86-64", null, h7, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-prod-x64-mut-missing-rejected",
+      xaBeLeafStcStkOk([[0n, ".L0"], [4n, 0n, 0n], [21n]], "x86-64", null, h7, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-prod-x64-mut-dup-rejected",
+      xaBeLeafStcStkOk([
+        [0n, ".L0"],
+        [135n, 11n, 5n, 16n],
+        [145n, 32n, tail(g7Home), 11n],
+        [135n, 11n, 5n, 16n],
+        [145n, 32n, tail(g7Home), 11n],
+        [21n]
+      ], "x86-64", null, h7, -16n, 0n, null),
+      null
+    ],
+    ["w4a3-r2-prod-a64-home-exact-gpr", (pairp(i9Home) && al_eq(head(i9Home), sym("gpr"))), true],
+    [
+      "w4a3-r2-prod-a64-mut-wrong-reg-rejected",
+      xaBeLeafStcStkOk([[sym("lbl"), ".L0"], [sym("ldrsw-x"), i9Wrong, 29n, 16n], [sym("ret")]], "aarch64", null, h9, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-x64-i32-scratch-rax-escapes-ret",
+      xaBeLeafStcStkOk([[0n, ".L0"], [135n, 0n, 5n, 16n], [145n, 32n, 1n, 0n], [21n]], "x86-64", null, dI321, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-pos-x64-i32-scratch-rax-killed-before-ret",
+      xaBeLeafStcStkOk([[0n, ".L0"], [135n, 0n, 5n, 16n], [145n, 32n, 1n, 0n], [4n, 0n, 7n], [21n]], "x86-64", null, dI321, -16n, 0n, null),
+      true
+    ],
+    [
+      "w4a3-r2-neg-x64-i32-scratch-rdx-escapes-ret",
+      xaBeLeafStcStkOk([[0n, ".L0"], [135n, 2n, 5n, 16n], [145n, 32n, 1n, 2n], [21n]], "x86-64", null, dI321, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-a64-f64-x16-read-mov",
+      xaBeLeafStcStkOk([
+        [sym("lbl"), ".L0"],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("stur-x"), 16n, 29n, -16n],
+        [sym("mov-rr"), 0n, 16n],
+        [sym("ret")]
+      ], "aarch64", null, daF64m, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-a64-f64-x16-read-cbz",
+      xaBeLeafStcStkOk([
+        [sym("lbl"), ".L0"],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("stur-x"), 16n, 29n, -16n],
+        [sym("cbz"), 16n, ".Lb"],
+        [sym("ret")]
+      ], "aarch64", ".Lb", daF64m, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-a64-f64-x16-read-tbz",
+      xaBeLeafStcStkOk([
+        [sym("lbl"), ".L0"],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("stur-x"), 16n, 29n, -16n],
+        [sym("tbz"), 16n, 0n, ".Lb"],
+        [sym("ret")]
+      ], "aarch64", ".Lb", daF64m, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-a64-f64-x16-read-after-branch",
+      xaBeLeafStcStkOk([
+        [sym("lbl"), ".L0"],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("stur-x"), 16n, 29n, -16n],
+        [sym("b"), ".L1"],
+        [sym("lbl"), ".L1"],
+        [sym("add-r"), 0n, 0n, 16n],
+        [sym("ret")]
+      ], "aarch64", null, daF64m, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-pos-a64-f64-x16-killed-before-read",
+      xaBeLeafStcStkOk([
+        [sym("lbl"), ".L0"],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("stur-x"), 16n, 29n, -16n],
+        [sym("movz"), 16n, 0n, 0n],
+        [sym("mov-rr"), 0n, 16n],
+        [sym("ret")]
+      ], "aarch64", null, daF64m, -16n, 0n, null),
+      true
+    ],
+    [
+      "w4a3-r2-neg-x64-lock-xadd-rbp",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 0n, 5n, 16n], [72n, 5n, 16n, 0n], [21n]], "x86-64", null, dI640, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-x64-movdqu-store-rbp",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 0n, 5n, 16n], [151n, 5n, 16n, 0n], [21n]], "x86-64", null, dI640, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-x64-vsib-rbp",
+      xaBeLeafStcStkOk([[0n, ".L0"], [2n, 0n, 5n, 16n], [210n, 0n, 5n, 1n, 0n, 16n], [21n]], "x86-64", null, dI640, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-x64-add-rbp",
+      xaBeLeafStcStkOk([[0n, ".L0"], [11n, 5n, 8n], [2n, 0n, 5n, 16n], [21n]], "x86-64", null, dI640, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-x64-mov-rbp",
+      xaBeLeafStcStkOk([[0n, ".L0"], [1n, 5n, 0n], [2n, 0n, 5n, 16n], [21n]], "x86-64", null, dI640, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-x64-sub-rsp",
+      xaBeLeafStcStkOk([[0n, ".L0"], [12n, 4n, 16n], [2n, 0n, 5n, 16n], [21n]], "x86-64", null, dI640, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-a64-add-x29",
+      xaBeLeafStcStkOk([[sym("lbl"), ".L0"], [sym("add-i"), 29n, 29n, 8n], [sym("ldr-x"), 8n, 29n, 16n], [sym("ret")]], "aarch64", null, daI64, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-a64-stp-pre-x29",
+      xaBeLeafStcStkOk([[sym("lbl"), ".L0"], [sym("ldr-x"), 8n, 29n, 16n], [sym("stp-pre"), 0n, 1n, 29n, 2n], [sym("ret")]], "aarch64", null, daI64, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-a64-str-pre-x29",
+      xaBeLeafStcStkOk([[sym("lbl"), ".L0"], [sym("ldr-x"), 8n, 29n, 16n], [sym("str-pre"), 0n, 29n, 16n], [sym("ret")]], "aarch64", null, daI64, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-neg-a64-sub-sp",
+      xaBeLeafStcStkOk([[sym("lbl"), ".L0"], [sym("sub-i"), 31n, 31n, 16n], [sym("ldr-x"), 8n, 29n, 16n], [sym("ret")]], "aarch64", null, daI64, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r2-a64-n0-prologue-no-sub-sp0",
+      paN0,
+      [[sym("stp-pre"), 29n, 30n, 31n, -2n], [sym("mov-rr"), 29n, 31n]]
+    ],
+    [
+      "w4a3-r2-a64-n0-md-desc-roundtrip",
+      (
+        (!(mdaN0 === null))
+          ? (
+            (xaBeLeafDescN(al_vec_ref(mdaN0, 0n)) === 0n)
+              ? (
+                al_truthy(xaBeLeafDescFramedP(al_vec_ref(mdaN0, 0n)))
+                  ? al_bool((xaBeLeafMdNpro(al_vec_ref(mdaN0, 0n)) === 2n))
+                  : null
+              )
+              : null
+          )
+          : null
+      ),
+      true
+    ]
+  ];
+}
+
+/** Round-3 Wave 4A-3 Sol-R2-H1 assembler regressions (misdirected/copy-misdirected/omitted/double-promoted non-f64 spills). */
+export function xaBeLeafStcW4a3R3AsmCases(): unknown {
+  const tdx = xaTgtLookup("x86-64-linux");
+  const tda = xaTgtLookup("aarch64-linux");
+  const p7u = [
+    cons("a", "u64"),
+    cons("b", "u64"),
+    cons("c", "u64"),
+    cons("d", "u64"),
+    cons("e", "u64"),
+    cons("f", "u64"),
+    cons("g", "u64")
+  ];
+  const p8u = xaAppendFast(p7u, [cons("h", "u64")]);
+  const t7u = [
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod"
+  ];
+  const t8u = cons("raw-u64-mod", t7u);
+  const c7x = xaFfiClassifyArgs(p7u, tdx, 0n);
+  const c8x = xaFfiClassifyArgs(p8u, tdx, 0n);
+  const hx1 = [[16n, "raw-u64-mod", 8n, cons(sym("mem"), -24n)]];
+  const hx2 = [[16n, "raw-u64-mod", 8n, cons(sym("mem"), -24n)], [24n, "raw-u64-mod", 8n, cons(sym("mem"), -32n)]];
+  const p9u = xaAppendFast(p8u, [cons("i", "u64")]);
+  const p10u = xaAppendFast(p9u, [cons("j", "u64")]);
+  const t9u = cons("raw-u64-mod", t8u);
+  const t10u = cons("raw-u64-mod", t9u);
+  const c9a = xaBeA64ClassifyArgs(p9u, tda, 0n);
+  const c10a = xaBeA64ClassifyArgs(p10u, tda, 0n);
+  const xOk = xaBeX64LeafUAssemble(
+    "f",
+    p7u,
+    [
+      [
+        [0n, ".Lleaf_f"],
+        [3n, 5n, -16n, 7n],
+        [2n, 11n, 5n, 16n],
+        [3n, 5n, -24n, 11n],
+        [2n, 0n, 5n, -16n],
+        [2n, 11n, 5n, -24n],
+        [23n, 0n, 11n],
+        [21n]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    tdx,
+    t7u,
+    c7x
+  );
+  const xFwd = xaBeX64LeafUAssemble(
+    "f",
+    p7u,
+    [
+      [
+        [0n, ".Lleaf_f"],
+        [3n, 5n, -16n, 7n],
+        [2n, 11n, 5n, 16n],
+        [2n, 0n, 5n, -16n],
+        [23n, 0n, 11n],
+        [21n]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    tdx,
+    t7u,
+    c7x
+  );
+  const xMis = xaBeX64LeafUAssemble(
+    "f",
+    p7u,
+    [
+      [
+        [0n, ".Lleaf_f"],
+        [3n, 5n, -16n, 7n],
+        [2n, 11n, 5n, 16n],
+        [3n, 5n, -16n, 11n],
+        [2n, 0n, 5n, -16n],
+        [23n, 0n, 11n],
+        [21n]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    tdx,
+    t7u,
+    c7x
+  );
+  const xCmis = xaBeX64LeafUAssemble(
+    "f",
+    p7u,
+    [
+      [
+        [0n, ".Lleaf_f"],
+        [3n, 5n, -16n, 7n],
+        [2n, 11n, 5n, 16n],
+        [1n, 10n, 11n],
+        [3n, 5n, -16n, 10n],
+        [2n, 0n, 5n, -16n],
+        [23n, 0n, 11n],
+        [21n]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    tdx,
+    t7u,
+    c7x
+  );
+  const xOmit = xaBeX64LeafUAssemble(
+    "f",
+    p7u,
+    [
+      [[0n, ".Lleaf_f"], [3n, 5n, -16n, 7n], [2n, 11n, 5n, 16n], [2n, 0n, 5n, -16n], [21n]],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    tdx,
+    t7u,
+    c7x
+  );
+  const xDbl = xaBeX64LeafUAssemble(
+    "f",
+    p8u,
+    [
+      [[0n, ".Lleaf_f"], [2n, 11n, 5n, 16n], [2n, 11n, 5n, 24n], [1n, 0n, 11n], [21n]],
+      1n,
+      null,
+      24n,
+      8n,
+      hx2
+    ],
+    tdx,
+    t8u,
+    c8x
+  );
+  const aOk = xaBeA64LeafUAssemble(
+    "f",
+    p9u,
+    [
+      [
+        [sym("lbl"), ".Lleaf_f"],
+        [sym("stur-x"), 0n, 29n, -16n],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("stur-x"), 16n, 29n, -24n],
+        [sym("ldur-x"), 0n, 29n, -16n],
+        [sym("ldur-x"), 16n, 29n, -24n],
+        [sym("add-r"), 0n, 0n, 16n],
+        [sym("ret")]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    t9u,
+    c9a
+  );
+  const aFwd = xaBeA64LeafUAssemble(
+    "f",
+    p9u,
+    [
+      [
+        [sym("lbl"), ".Lleaf_f"],
+        [sym("stur-x"), 0n, 29n, -16n],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("ldur-x"), 0n, 29n, -16n],
+        [sym("add-r"), 0n, 0n, 16n],
+        [sym("ret")]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    t9u,
+    c9a
+  );
+  const aMis = xaBeA64LeafUAssemble(
+    "f",
+    p9u,
+    [
+      [
+        [sym("lbl"), ".Lleaf_f"],
+        [sym("stur-x"), 0n, 29n, -16n],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("stur-x"), 16n, 29n, -16n],
+        [sym("ldur-x"), 0n, 29n, -16n],
+        [sym("add-r"), 0n, 0n, 16n],
+        [sym("ret")]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    t9u,
+    c9a
+  );
+  const aCmis = xaBeA64LeafUAssemble(
+    "f",
+    p9u,
+    [
+      [
+        [sym("lbl"), ".Lleaf_f"],
+        [sym("stur-x"), 0n, 29n, -16n],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("mov-rr"), 9n, 16n],
+        [sym("stur-x"), 9n, 29n, -16n],
+        [sym("ldur-x"), 0n, 29n, -16n],
+        [sym("add-r"), 0n, 0n, 16n],
+        [sym("ret")]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    t9u,
+    c9a
+  );
+  const aOmit = xaBeA64LeafUAssemble(
+    "f",
+    p9u,
+    [
+      [
+        [sym("lbl"), ".Lleaf_f"],
+        [sym("stur-x"), 0n, 29n, -16n],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("ldur-x"), 0n, 29n, -16n],
+        [sym("ret")]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    t9u,
+    c9a
+  );
+  const aDbl = xaBeA64LeafUAssemble(
+    "f",
+    p10u,
+    [
+      [
+        [sym("lbl"), ".Lleaf_f"],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("ldr-x"), 16n, 29n, 24n],
+        [sym("mov-rr"), 0n, 16n],
+        [sym("ret")]
+      ],
+      1n,
+      null,
+      24n,
+      8n,
+      hx2
+    ],
+    t10u,
+    c10a
+  );
+  return [
+    [
+      "w4a3-r3-pos-x64-asm-exact-spill",
+      (al_bool((!(xOk === null))) && al_eq(al_vec_ref(xOk, 0n), sym("leaf-clone"))),
+      true
+    ],
+    [
+      "w4a3-r3-pos-x64-asm-genuine-forwarded-r11",
+      (al_bool((!(xFwd === null))) && al_eq(al_vec_ref(xFwd, 0n), sym("leaf-clone"))),
+      true
+    ],
+    ["w4a3-r3-neg-x64-asm-sol-r2-h1-misdirected-store", xMis, null],
+    ["w4a3-r3-neg-x64-asm-copy-misdirected-store", xCmis, null],
+    ["w4a3-r3-neg-x64-asm-omitted-dead-store", xOmit, null],
+    ["w4a3-r3-neg-x64-asm-double-promoted-r11", xDbl, null],
+    [
+      "w4a3-r3-pos-a64-asm-exact-spill",
+      (al_bool((!(aOk === null))) && al_eq(al_vec_ref(aOk, 0n), sym("leaf-clone"))),
+      true
+    ],
+    [
+      "w4a3-r3-pos-a64-asm-genuine-forwarded-x16",
+      (al_bool((!(aFwd === null))) && al_eq(al_vec_ref(aFwd, 0n), sym("leaf-clone"))),
+      true
+    ],
+    ["w4a3-r3-neg-a64-asm-sol-r2-h1-misdirected-store", aMis, null],
+    ["w4a3-r3-neg-a64-asm-copy-misdirected-store", aCmis, null],
+    ["w4a3-r3-neg-a64-asm-omitted-dead-store", aOmit, null],
+    ["w4a3-r3-neg-a64-asm-double-promoted-x16", aDbl, null]
+  ];
+}
+
+/**
+ * Round-3 Wave 4A-3 Opus-R2-M1 & Sol/Opus-R2-L1 MIR verifier regressions (XP1..XP4, AP1..AP3, XN6G, AN1F, AE1..AE4,
+ * duplicate GPR/FPR homes, and standalone implicit SP/LR writers push/pop/push-i/call/call-r/bl/blr).
+ */
+export function xaBeLeafStcW4a3R3MirCases(): unknown {
+  const dxPm = [
+    [16n, "tagged-61-signed", 8n, cons(sym("gpr"), 11n)],
+    [24n, "tagged-61-signed", 8n, cons(sym("mem"), -16n)]
+  ];
+  const dxMp = [
+    [16n, "tagged-61-signed", 8n, cons(sym("mem"), -16n)],
+    [24n, "tagged-61-signed", 8n, cons(sym("gpr"), 11n)]
+  ];
+  const dxPp = [
+    [16n, "tagged-61-signed", 8n, cons(sym("gpr"), 11n)],
+    [24n, "tagged-61-signed", 8n, cons(sym("gpr"), 11n)]
+  ];
+  const dxPf = [[16n, "tagged-61-signed", 8n, cons(sym("gpr"), 11n)], [24n, "raw-f64", 8n, cons(sym("mem"), -16n)]];
+  const dxPi = [[16n, "tagged-61-signed", 8n, cons(sym("gpr"), 11n)], [24n, "raw-i32", 4n, cons(sym("gpr"), 1n)]];
+  const dxTm = [[16n, "tagged-61-signed", 8n, cons(sym("mem"), -16n)]];
+  const dxIm = [[24n, "raw-i32", 4n, cons(sym("mem"), -16n)]];
+  const dxI64 = [[16n, "tagged-61-signed", 8n, cons(sym("gpr"), 0n)]];
+  const daPm = [
+    [16n, "tagged-61-signed", 8n, cons(sym("gpr"), 16n)],
+    [24n, "tagged-61-signed", 8n, cons(sym("mem"), -16n)]
+  ];
+  const daMp = [
+    [16n, "tagged-61-signed", 8n, cons(sym("mem"), -16n)],
+    [24n, "tagged-61-signed", 8n, cons(sym("gpr"), 16n)]
+  ];
+  const daPp = [
+    [16n, "tagged-61-signed", 8n, cons(sym("gpr"), 16n)],
+    [24n, "tagged-61-signed", 8n, cons(sym("gpr"), 16n)]
+  ];
+  const daPf = [[16n, "tagged-61-signed", 8n, cons(sym("gpr"), 16n)], [24n, "raw-f64", 8n, cons(sym("mem"), -16n)]];
+  const daTm = [[16n, "tagged-61-signed", 8n, cons(sym("mem"), -16n)]];
+  const daBm = [[16n, "raw-bool", 1n, cons(sym("mem"), -16n)]];
+  const daI64 = [[16n, "tagged-61-signed", 8n, cons(sym("gpr"), 8n)]];
+  return [
+    [
+      "w4a3-r3-neg-xp1-promoted-r11-clobbered-by-mem-pair",
+      xaBeLeafStcStkOk([[0n, "f"], [2n, 11n, 5n, 16n], [2n, 11n, 5n, 24n], [3n, 5n, -16n, 11n], [1n, 0n, 11n], [21n]], "x86-64", null, dxPm, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-xp1b-promoted-r11-clobbered-no-postread",
+      xaBeLeafStcStkOk([[0n, "f"], [2n, 11n, 5n, 16n], [2n, 11n, 5n, 24n], [3n, 5n, -16n, 11n], [21n]], "x86-64", null, dxPm, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-xp2-double-promoted-r11",
+      xaBeLeafStcStkOk([[0n, "f"], [2n, 11n, 5n, 16n], [2n, 11n, 5n, 24n], [1n, 0n, 11n], [21n]], "x86-64", null, dxPp, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-xp3-promoted-r11-clobbered-by-f64-pair",
+      xaBeLeafStcStkOk([[0n, "f"], [2n, 11n, 5n, 16n], [2n, 11n, 5n, 24n], [3n, 5n, -16n, 11n], [1n, 0n, 11n], [21n]], "x86-64", null, dxPf, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-xp4-promoted-r11-clobbered-by-i32-pair",
+      xaBeLeafStcStkOk([[0n, "f"], [2n, 11n, 5n, 16n], [135n, 11n, 5n, 24n], [145n, 32n, 1n, 11n], [1n, 0n, 11n], [21n]], "x86-64", null, dxPi, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-ap1-promoted-x16-clobbered-by-mem-pair",
+      xaBeLeafStcStkOk([
+        [sym("lbl"), "f"],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("ldr-x"), 16n, 29n, 24n],
+        [sym("stur-x"), 16n, 29n, -16n],
+        [sym("mov-rr"), 0n, 16n],
+        [sym("ret")]
+      ], "aarch64", null, daPm, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-ap1b-promoted-x16-clobbered-no-postread",
+      xaBeLeafStcStkOk([
+        [sym("lbl"), "f"],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("ldr-x"), 16n, 29n, 24n],
+        [sym("stur-x"), 16n, 29n, -16n],
+        [sym("ret")]
+      ], "aarch64", null, daPm, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-ap2-double-promoted-x16",
+      xaBeLeafStcStkOk([
+        [sym("lbl"), "f"],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("ldr-x"), 16n, 29n, 24n],
+        [sym("mov-rr"), 0n, 16n],
+        [sym("ret")]
+      ], "aarch64", null, daPp, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-ap3-promoted-x16-clobbered-by-f64-pair",
+      xaBeLeafStcStkOk([
+        [sym("lbl"), "f"],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("ldr-x"), 16n, 29n, 24n],
+        [sym("stur-x"), 16n, 29n, -16n],
+        [sym("mov-rr"), 0n, 16n],
+        [sym("ret")]
+      ], "aarch64", null, daPf, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-xn6g-tag-mem-clobber-r11",
+      xaBeLeafStcStkOk([[0n, "f"], [1n, 11n, 7n], [2n, 11n, 5n, 16n], [3n, 5n, -16n, 11n], [1n, 0n, 11n], [21n]], "x86-64", null, dxTm, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-an1f-tag-mem-clobber-x16",
+      xaBeLeafStcStkOk([
+        [sym("lbl"), "f"],
+        [sym("mov-rr"), 16n, 0n],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("stur-x"), 16n, 29n, -16n],
+        [sym("mov-rr"), 0n, 16n],
+        [sym("ret")]
+      ], "aarch64", null, daTm, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-ae1-a64-tag-mem-postread",
+      xaBeLeafStcStkOk([
+        [sym("lbl"), "f"],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("stur-x"), 16n, 29n, -16n],
+        [sym("mov-rr"), 0n, 16n],
+        [sym("ret")]
+      ], "aarch64", null, daTm, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-ae2-x64-tag-mem-postread",
+      xaBeLeafStcStkOk([[0n, "f"], [2n, 11n, 5n, 16n], [3n, 5n, -16n, 11n], [1n, 0n, 11n], [21n]], "x86-64", null, dxTm, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-ae3-x64-i32-mem-postread",
+      xaBeLeafStcStkOk([[0n, "f"], [135n, 11n, 5n, 24n], [145n, 32n, 11n, 11n], [3n, 5n, -16n, 11n], [1n, 0n, 11n], [21n]], "x86-64", null, dxIm, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-ae4-a64-bool-mem-postread",
+      xaBeLeafStcStkOk([
+        [sym("lbl"), "f"],
+        [sym("ldr-b"), 16n, 29n, 16n],
+        [sym("stur-x"), 16n, 29n, -16n],
+        [sym("add-r"), 0n, 0n, 16n],
+        [sym("ret")]
+      ], "aarch64", null, daBm, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-x64-dup-gpr-home",
+      xaBeLeafStcStkOk([[0n, "f"], [2n, 0n, 5n, 16n], [2n, 0n, 5n, 24n], [21n]], "x86-64", null, [
+        [16n, "tagged-61-signed", 8n, cons(sym("gpr"), 0n)],
+        [24n, "tagged-61-signed", 8n, cons(sym("gpr"), 0n)]
+      ], -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-x64-dup-fpr-home",
+      xaBeLeafStcStkOk([[0n, "f"], [95n, 0n, 5n, 16n], [95n, 0n, 5n, 24n], [21n]], "x86-64", null, [[16n, "raw-f64", 8n, cons(sym("fpr"), 0n)], [24n, "raw-f64", 8n, cons(sym("fpr"), 0n)]], -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-a64-dup-gpr-home",
+      xaBeLeafStcStkOk([[sym("lbl"), "f"], [sym("ldr-x"), 0n, 29n, 16n], [sym("ldr-x"), 0n, 29n, 24n], [sym("ret")]], "aarch64", null, [
+        [16n, "tagged-61-signed", 8n, cons(sym("gpr"), 0n)],
+        [24n, "tagged-61-signed", 8n, cons(sym("gpr"), 0n)]
+      ], -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-a64-dup-fpr-home",
+      xaBeLeafStcStkOk([[sym("lbl"), "f"], [sym("ldr-d"), 0n, 29n, 16n], [sym("ldr-d"), 0n, 29n, 24n], [sym("ret")]], "aarch64", null, [[16n, "raw-f64", 8n, cons(sym("fpr"), 0n)], [24n, "raw-f64", 8n, cons(sym("fpr"), 0n)]], -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-pos-x64-mem-pair-then-promoted-r11",
+      xaBeLeafStcStkOk([[0n, "f"], [2n, 11n, 5n, 16n], [3n, 5n, -16n, 11n], [2n, 11n, 5n, 24n], [1n, 0n, 11n], [21n]], "x86-64", null, dxMp, -16n, 0n, null),
+      true
+    ],
+    [
+      "w4a3-r3-pos-a64-mem-pair-then-promoted-x16",
+      xaBeLeafStcStkOk([
+        [sym("lbl"), "f"],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("stur-x"), 16n, 29n, -16n],
+        [sym("ldr-x"), 16n, 29n, 24n],
+        [sym("mov-rr"), 0n, 16n],
+        [sym("ret")]
+      ], "aarch64", null, daMp, -16n, 0n, null),
+      true
+    ],
+    [
+      "w4a3-r3-neg-x64-implicit-push-rax",
+      xaBeLeafStcStkOk([[0n, "f"], [2n, 0n, 5n, 16n], [18n, 0n], [21n]], "x86-64", null, dxI64, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-x64-implicit-push-pop-rcx",
+      xaBeLeafStcStkOk([[0n, "f"], [2n, 0n, 5n, 16n], [18n, 1n], [19n, 1n], [21n]], "x86-64", null, dxI64, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-x64-implicit-pop-rcx",
+      xaBeLeafStcStkOk([[0n, "f"], [2n, 0n, 5n, 16n], [19n, 1n], [21n]], "x86-64", null, dxI64, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-x64-implicit-push-imm",
+      xaBeLeafStcStkOk([[0n, "f"], [2n, 0n, 5n, 16n], [20n, 7n], [21n]], "x86-64", null, dxI64, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-x64-implicit-call",
+      xaBeLeafStcStkOk([[0n, "f"], [2n, 0n, 5n, 16n], [9n, "g"], [21n]], "x86-64", null, dxI64, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-x64-implicit-call-r",
+      xaBeLeafStcStkOk([[0n, "f"], [2n, 0n, 5n, 16n], [59n, 0n], [21n]], "x86-64", null, dxI64, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-x64-implicit-win64-probe",
+      xaBeLeafStcStkOk([[0n, "f"], [2n, 0n, 5n, 16n], [182n, 4096n], [21n]], "x86-64", null, dxI64, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-a64-implicit-bl",
+      xaBeLeafStcStkOk([[sym("lbl"), "f"], [sym("ldr-x"), 8n, 29n, 16n], [sym("bl"), "g"], [sym("ret")]], "aarch64", null, daI64, -16n, 0n, null),
+      null
+    ],
+    [
+      "w4a3-r3-neg-a64-implicit-blr",
+      xaBeLeafStcStkOk([[sym("lbl"), "f"], [sym("ldr-x"), 8n, 29n, 16n], [sym("blr"), 9n], [sym("ret")]], "aarch64", null, daI64, -16n, 0n, null),
+      null
+    ]
+  ];
+}
+
+/**
+ * Round-4 Wave 4A-3 Sol-R3-H1 / Opus-R3-L1 sound scratch-promotion assembler regressions: non-`mov` copies (`lea`,
+ * `add #0`, `orr xzr`, `cmov`/`csel`, 32-bit `mov`), in-place identities (`lea r11,[r11]`, `add x16,x16,#0`),
+ * GPR-to-FPR copies + `movsd`/`stur d`, private stores after scratch kill, and `rsp`/`sp` stores MUST all be rejected
+ * through BOTH real `xa-be-x64-leaf-u-assemble` and `xa-be-a64-leaf-u-assemble` entry points, while genuine
+ * Tier-2 forwarded positives (zero reachable private stores after promoted load) still promote cleanly.
+ */
+export function xaBeLeafStcW4a3R4AsmCases(): unknown {
+  const tdx = xaTgtLookup("x86-64-linux");
+  const tda = xaTgtLookup("aarch64-linux");
+  const p7u = [
+    cons("a", "u64"),
+    cons("b", "u64"),
+    cons("c", "u64"),
+    cons("d", "u64"),
+    cons("e", "u64"),
+    cons("f", "u64"),
+    cons("g", "u64")
+  ];
+  const t7u = [
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod"
+  ];
+  const c7x = xaFfiClassifyArgs(p7u, tdx, 0n);
+  const hx1 = [[16n, "raw-u64-mod", 8n, cons(sym("mem"), -24n)]];
+  const p9u = xaAppendFast(p7u, [cons("h", "u64"), cons("i", "u64")]);
+  const t9u = cons("raw-u64-mod", cons("raw-u64-mod", t7u));
+  const c9a = xaBeA64ClassifyArgs(p9u, tda, 0n);
+  const xLea = xaBeX64LeafUAssemble(
+    "f",
+    p7u,
+    [
+      [
+        [0n, ".Lleaf_f"],
+        [3n, 5n, -16n, 7n],
+        [2n, 11n, 5n, 16n],
+        [14n, 10n, 11n, 0n],
+        [3n, 5n, -16n, 10n],
+        [2n, 0n, 5n, -16n],
+        [23n, 0n, 11n],
+        [21n]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    tdx,
+    t7u,
+    c7x
+  );
+  const xId = xaBeX64LeafUAssemble(
+    "f",
+    p7u,
+    [
+      [
+        [0n, ".Lleaf_f"],
+        [3n, 5n, -16n, 7n],
+        [2n, 11n, 5n, 16n],
+        [14n, 11n, 11n, 0n],
+        [3n, 5n, -16n, 11n],
+        [2n, 0n, 5n, -16n],
+        [23n, 0n, 11n],
+        [21n]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    tdx,
+    t7u,
+    c7x
+  );
+  const xFpr = xaBeX64LeafUAssemble(
+    "f",
+    p7u,
+    [
+      [
+        [0n, ".Lleaf_f"],
+        [3n, 5n, -16n, 7n],
+        [2n, 11n, 5n, 16n],
+        [79n, 0n, 11n],
+        [96n, 5n, -16n, 0n],
+        [2n, 0n, 5n, -16n],
+        [23n, 0n, 11n],
+        [21n]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    tdx,
+    t7u,
+    c7x
+  );
+  const xCmov = xaBeX64LeafUAssemble(
+    "f",
+    p7u,
+    [
+      [
+        [0n, ".Lleaf_f"],
+        [3n, 5n, -16n, 7n],
+        [2n, 11n, 5n, 16n],
+        [28n, 0n, 0n],
+        [76n, "ne", 10n, 11n],
+        [3n, 5n, -16n, 10n],
+        [2n, 0n, 5n, -16n],
+        [23n, 0n, 11n],
+        [21n]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    tdx,
+    t7u,
+    c7x
+  );
+  const xM32 = xaBeX64LeafUAssemble(
+    "f",
+    p7u,
+    [
+      [
+        [0n, ".Lleaf_f"],
+        [3n, 5n, -16n, 7n],
+        [2n, 11n, 5n, 16n],
+        [56n, 10n, 11n],
+        [3n, 5n, -16n, 10n],
+        [2n, 0n, 5n, -16n],
+        [23n, 0n, 11n],
+        [21n]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    tdx,
+    t7u,
+    c7x
+  );
+  const xKill = xaBeX64LeafUAssemble(
+    "f",
+    p7u,
+    [
+      [
+        [0n, ".Lleaf_f"],
+        [3n, 5n, -16n, 7n],
+        [2n, 11n, 5n, 16n],
+        [2n, 0n, 5n, -16n],
+        [23n, 0n, 11n],
+        [4n, 11n, 0n],
+        [3n, 5n, -16n, 0n],
+        [21n]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    tdx,
+    t7u,
+    c7x
+  );
+  const xRsp = xaBeX64LeafUAssemble(
+    "f",
+    p7u,
+    [
+      [
+        [0n, ".Lleaf_f"],
+        [3n, 5n, -16n, 7n],
+        [2n, 11n, 5n, 16n],
+        [3n, 4n, 0n, 11n],
+        [2n, 0n, 5n, -16n],
+        [23n, 0n, 11n],
+        [21n]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    tdx,
+    t7u,
+    c7x
+  );
+  const xT2Ok = xaBeX64LeafUAssemble(
+    "f",
+    p7u,
+    [
+      [
+        [0n, ".Lleaf_f"],
+        [3n, 5n, -16n, 7n],
+        [2n, 11n, 5n, 16n],
+        [2n, 0n, 5n, -16n],
+        [28n, 0n, 0n],
+        [5n, "e", ".Lleaf_bail_f"],
+        [23n, 0n, 11n],
+        [21n]
+      ],
+      2n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    tdx,
+    t7u,
+    c7x
+  );
+  const xT2Bad = xaBeX64LeafUAssemble(
+    "f",
+    p7u,
+    [
+      [
+        [0n, ".Lleaf_f"],
+        [3n, 5n, -16n, 7n],
+        [2n, 11n, 5n, 16n],
+        [2n, 0n, 5n, -16n],
+        [28n, 0n, 0n],
+        [5n, "e", ".Lleaf_bail_f"],
+        [79n, 0n, 11n],
+        [96n, 5n, -16n, 0n],
+        [23n, 0n, 11n],
+        [21n]
+      ],
+      2n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    tdx,
+    t7u,
+    c7x
+  );
+  const aAdd0 = xaBeA64LeafUAssemble(
+    "f",
+    p9u,
+    [
+      [
+        [sym("lbl"), ".Lleaf_f"],
+        [sym("stur-x"), 0n, 29n, -16n],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("add-i"), 9n, 16n, 0n],
+        [sym("stur-x"), 9n, 29n, -16n],
+        [sym("ldur-x"), 0n, 29n, -16n],
+        [sym("add-r"), 0n, 0n, 16n],
+        [sym("ret")]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    t9u,
+    c9a
+  );
+  const aId = xaBeA64LeafUAssemble(
+    "f",
+    p9u,
+    [
+      [
+        [sym("lbl"), ".Lleaf_f"],
+        [sym("stur-x"), 0n, 29n, -16n],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("add-i"), 16n, 16n, 0n],
+        [sym("stur-x"), 16n, 29n, -16n],
+        [sym("ldur-x"), 0n, 29n, -16n],
+        [sym("add-r"), 0n, 0n, 16n],
+        [sym("ret")]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    t9u,
+    c9a
+  );
+  const aFpr = xaBeA64LeafUAssemble(
+    "f",
+    p9u,
+    [
+      [
+        [sym("lbl"), ".Lleaf_f"],
+        [sym("stur-x"), 0n, 29n, -16n],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("fmov-dx"), 0n, 16n],
+        [sym("stur-d"), 0n, 29n, -16n],
+        [sym("ldur-x"), 0n, 29n, -16n],
+        [sym("add-r"), 0n, 0n, 16n],
+        [sym("ret")]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    t9u,
+    c9a
+  );
+  const aOrr = xaBeA64LeafUAssemble(
+    "f",
+    p9u,
+    [
+      [
+        [sym("lbl"), ".Lleaf_f"],
+        [sym("stur-x"), 0n, 29n, -16n],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("orr-r"), 9n, 31n, 16n],
+        [sym("stur-x"), 9n, 29n, -16n],
+        [sym("ldur-x"), 0n, 29n, -16n],
+        [sym("add-r"), 0n, 0n, 16n],
+        [sym("ret")]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    t9u,
+    c9a
+  );
+  const aCsel = xaBeA64LeafUAssemble(
+    "f",
+    p9u,
+    [
+      [
+        [sym("lbl"), ".Lleaf_f"],
+        [sym("stur-x"), 0n, 29n, -16n],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("cmp-i"), 0n, 0n],
+        [sym("csel"), 9n, 16n, 16n, "eq"],
+        [sym("stur-x"), 9n, 29n, -16n],
+        [sym("ldur-x"), 0n, 29n, -16n],
+        [sym("add-r"), 0n, 0n, 16n],
+        [sym("ret")]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    t9u,
+    c9a
+  );
+  const aKill = xaBeA64LeafUAssemble(
+    "f",
+    p9u,
+    [
+      [
+        [sym("lbl"), ".Lleaf_f"],
+        [sym("stur-x"), 0n, 29n, -16n],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("ldur-x"), 0n, 29n, -16n],
+        [sym("add-r"), 0n, 0n, 16n],
+        [sym("movz"), 16n, 0n, 0n],
+        [sym("stur-x"), 0n, 29n, -16n],
+        [sym("ret")]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    t9u,
+    c9a
+  );
+  const aSp = xaBeA64LeafUAssemble(
+    "f",
+    p9u,
+    [
+      [
+        [sym("lbl"), ".Lleaf_f"],
+        [sym("stur-x"), 0n, 29n, -16n],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("str-x"), 16n, 31n, 0n],
+        [sym("ldur-x"), 0n, 29n, -16n],
+        [sym("add-r"), 0n, 0n, 16n],
+        [sym("ret")]
+      ],
+      1n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    t9u,
+    c9a
+  );
+  const aT2Ok = xaBeA64LeafUAssemble(
+    "f",
+    p9u,
+    [
+      [
+        [sym("lbl"), ".Lleaf_f"],
+        [sym("stur-x"), 0n, 29n, -16n],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("ldur-x"), 0n, 29n, -16n],
+        [sym("cbz"), 0n, ".Lleaf_bail_f"],
+        [sym("add-r"), 0n, 0n, 16n],
+        [sym("ret")]
+      ],
+      2n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    t9u,
+    c9a
+  );
+  const aT2Bad = xaBeA64LeafUAssemble(
+    "f",
+    p9u,
+    [
+      [
+        [sym("lbl"), ".Lleaf_f"],
+        [sym("stur-x"), 0n, 29n, -16n],
+        [sym("ldr-x"), 16n, 29n, 16n],
+        [sym("ldur-x"), 0n, 29n, -16n],
+        [sym("cbz"), 0n, ".Lleaf_bail_f"],
+        [sym("fmov-dx"), 0n, 16n],
+        [sym("stur-d"), 0n, 29n, -16n],
+        [sym("add-r"), 0n, 0n, 16n],
+        [sym("ret")]
+      ],
+      2n,
+      null,
+      16n,
+      8n,
+      hx1
+    ],
+    t9u,
+    c9a
+  );
+  return [
+    ["w4a3-r4-neg-x64-asm-lea-copy-priv-store", xLea, null],
+    ["w4a3-r4-neg-x64-asm-inplace-lea-id-priv-store", xId, null],
+    ["w4a3-r4-neg-x64-asm-gpr-fpr-movsd-priv-store", xFpr, null],
+    ["w4a3-r4-neg-x64-asm-cmov-copy-priv-store", xCmov, null],
+    ["w4a3-r4-neg-x64-asm-mov32-copy-priv-store", xM32, null],
+    ["w4a3-r4-neg-x64-asm-kill-then-priv-store", xKill, null],
+    ["w4a3-r4-neg-x64-asm-rsp-priv-store", xRsp, null],
+    [
+      "w4a3-r4-pos-x64-asm-t2-genuine-forwarded-r11",
+      (al_bool((!(xT2Ok === null))) && al_eq(al_vec_ref(xT2Ok, 0n), sym("leaf-clone"))),
+      true
+    ],
+    ["w4a3-r4-neg-x64-asm-t2-priv-store-after-bail", xT2Bad, null],
+    ["w4a3-r4-neg-a64-asm-add0-copy-priv-store", aAdd0, null],
+    ["w4a3-r4-neg-a64-asm-inplace-add0-id-priv-store", aId, null],
+    ["w4a3-r4-neg-a64-asm-gpr-fpr-sturd-priv-store", aFpr, null],
+    ["w4a3-r4-neg-a64-asm-orr-xzr-copy-priv-store", aOrr, null],
+    ["w4a3-r4-neg-a64-asm-csel-copy-priv-store", aCsel, null],
+    ["w4a3-r4-neg-a64-asm-kill-then-priv-store", aKill, null],
+    ["w4a3-r4-neg-a64-asm-sp-priv-store", aSp, null],
+    [
+      "w4a3-r4-pos-a64-asm-t2-genuine-forwarded-x16",
+      (al_bool((!(aT2Ok === null))) && al_eq(al_vec_ref(aT2Ok, 0n), sym("leaf-clone"))),
+      true
+    ],
+    ["w4a3-r4-neg-a64-asm-t2-priv-store-after-bail", aT2Bad, null]
+  ];
+}
+
 /** Part C self-test entry: "OK <n>" or raises. */
 export function xaBeLeafPartcSelftest(): unknown {
   return ("OK " + al_str(xaBeLeafStLoop(
@@ -1470,7 +3232,25 @@ export function xaBeLeafPartcSelftest(): unknown {
                 xaBeLeafStcW4a2B0Cases(),
                 xaAppendFast(
                   xaBeLeafStcW4a2SpCases(),
-                  xaAppendFast(xaBeLeafStcW4a2R2Cases(), xaBeLeafStcCshCases())
+                  xaAppendFast(
+                    xaBeLeafStcW4a2R2Cases(),
+                    xaAppendFast(
+                      xaBeLeafStcCshCases(),
+                      xaAppendFast(
+                        xaBeLeafStcW4a3ClsCases(),
+                        xaAppendFast(
+                          xaBeLeafStcW4a3MirCases(),
+                          xaAppendFast(
+                            xaBeLeafStcW4a3R2Cases(),
+                            xaAppendFast(
+                              xaBeLeafStcW4a3R3AsmCases(),
+                              xaAppendFast(xaBeLeafStcW4a3R3MirCases(), xaBeLeafStcW4a3R4AsmCases())
+                            )
+                          )
+                        )
+                      )
+                    )
+                  )
                 )
               )
             )

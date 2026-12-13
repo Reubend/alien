@@ -786,12 +786,17 @@ function xaBeX64LeafFlagsDeadP(xs, live, tails, seen) {
 }
 
 /**
- * Report whether clone instruction ins may read register r: sources of moves, lea and movsx; every register operand
- * of read-modify-write ALU ops, cmov and setcc; rcx for shifts by cl. Unmodelled ops count as reading every operand.
+ * Report whether clone instruction ins may read register r: sources of moves, loads, stores, lea, movsx, mul/div;
+ * every register operand of read-modify-write ALU ops, cmov and setcc; rcx for shifts by cl; implicit return regs
+ * (rax/rcx/rdx/r8) on ret (op 21). Unknown opcodes fail closed (return t).
  */
 function xaBeX64LeafReadsRegP(ins, r) {
-  const op = head(ins);
-  if (al_truthy(xaBeX64LeafInP(op, [
+  const op = (pairp(ins) ? head(ins) : null);
+  if ((!numberp(op))) {
+    return true;
+  } else if (al_equal(op, 21n)) {
+    return xaBeX64LeafInP(r, [0n, 1n, 2n, 8n]);
+  } else if (al_truthy(xaBeX64LeafInP(op, [
     0n,
     4n,
     5n,
@@ -799,7 +804,6 @@ function xaBeX64LeafReadsRegP(ins, r) {
     7n,
     8n,
     16n,
-    21n,
     51n,
     80n,
     83n,
@@ -810,6 +814,8 @@ function xaBeX64LeafReadsRegP(ins, r) {
     90n,
     91n,
     94n,
+    116n,
+    117n,
     152n,
     168n,
     184n,
@@ -818,20 +824,34 @@ function xaBeX64LeafReadsRegP(ins, r) {
     195n
   ]))) {
     return null;
-  } else if (al_truthy(xaBeX64LeafInP(op, [1n, 14n, 56n, 77n, 79n, 92n]))) {
+  } else if (al_truthy(xaBeX64LeafInP(op, [1n, 2n, 14n, 38n, 56n, 77n, 79n, 92n, 95n, 114n, 135n, 143n, 245n]))) {
     return al_equal(nth(2n, ins), r);
+  } else if (al_truthy(xaBeX64LeafInP(op, [3n, 39n, 136n, 144n]))) {
+    return (al_equal(nth(1n, ins), r) || al_equal(nth(3n, ins), r));
+  } else if (al_truthy(xaBeX64LeafInP(op, [96n, 115n, 142n]))) {
+    return al_equal(nth(1n, ins), r);
+  } else if (al_truthy(xaBeX64LeafInP(op, [40n, 42n, 44n, 120n, 148n, 187n, 196n, 197n, 246n, 247n]))) {
+    return (al_equal(nth(2n, ins), r) || al_equal(nth(3n, ins), r));
+  } else if (al_truthy(xaBeX64LeafInP(op, [41n, 43n, 45n, 188n, 248n]))) {
+    return (al_equal(nth(1n, ins), r) || (al_equal(nth(2n, ins), r) || al_equal(nth(3n, ins), r)));
+  } else if (al_equal(op, 52n)) {
+    return al_equal(r, 0n);
+  } else if (al_truthy(xaBeX64LeafInP(op, [63n, 64n]))) {
+    return (al_equal(nth(1n, ins), r) || al_equal(r, 0n));
+  } else if (al_truthy(xaBeX64LeafInP(op, [65n, 66n]))) {
+    return (al_equal(nth(1n, ins), r) || (al_equal(r, 0n) || al_equal(r, 2n)));
   } else if (al_equal(op, 145n)) {
     return al_equal(nth(3n, ins), r);
-  } else if (al_equal(op, 148n)) {
-    return (al_equal(nth(2n, ins), r) || al_equal(nth(3n, ins), r));
   } else if (al_truthy(xaBeX64LeafInP(op, [76n, 140n]))) {
     return xaBeX64LeafInP(r, tail(tail(ins)));
   } else if (al_truthy(xaBeX64LeafInP(op, [57n, 58n, 67n]))) {
     return (al_equal(nth(1n, ins), r) || al_equal(r, 1n));
   } else if (al_truthy(xaBeX64LeafInP(op, [10n, 11n, 12n, 13n, 31n, 32n, 33n, 34n, 35n, 36n, 61n, 62n, 137n, 183n, 138n, 207n, 141n]))) {
     return al_equal(nth(1n, ins), r);
+  } else if (al_truthy(xaBeX64LeafInP(op, [22n, 23n, 24n, 25n, 26n, 27n, 28n, 29n, 30n, 37n, 69n, 78n, 139n, 163n, 189n]))) {
+    return (al_equal(nth(1n, ins), r) || al_equal(nth(2n, ins), r));
   } else {
-    return xaBeX64LeafInP(r, tail(ins));
+    return true;
   }
 }
 

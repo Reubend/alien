@@ -920,7 +920,7 @@ func xaObjA64EmitTrampsIndexedLoop(exps any, libPfx any, tgtDesc any, fnLblMap a
 			idx,
 			lseP,
 			outP,
-			alCons(xaBeA64LeafTramp(d, flbl, idx, tir), acc),
+			alCons(xaBeA64LeafTrampTd(d, flbl, idx, tir, tgtDesc), acc),
 		)
 	}
 }

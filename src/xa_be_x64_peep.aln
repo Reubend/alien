@@ -1333,6 +1333,7 @@
        (xa-be-x64-peep-run-ex (cons cs (cdr (cdr r1))) ref-m safe-slot-min has-jtbl-p copy-m and-m slot-m const-m last-flags back-m edge-cm acc))
       ((and (not (fx= d 4)) (not (fx= d 5)) (not (fx= d 11)) (not (fx= s 4)) (not (fx= s 5)) (not (fx= s 11))
             (not (fx= d s)) (pairp r1) (fx= (car (car r1)) 2) (fx= (cadr (car r1)) 11) (fx= (nth 2 (car r1)) 5)
+            (numberp (nth 3 (car r1))) (fx< (nth 3 (car r1)) 0)
             (pairp (cdr r1))
             (let ((i2 (cadr r1)))
               (and (or (fx= (car i2) 23) (fx= (car i2) 25) (fx= (car i2) 26) (fx= (car i2) 27) (fx= (car i2) 37))
@@ -1615,6 +1616,7 @@
       ;;      Because `(152 d x)` is full 128-bit `movdqa` overwriting all 128 bits of `d`, and `(95 15 base off)` zeroes
       ;;      `xmm15[127:64]` identically to `(95 d base off) + (152 15 d)`, ALL 128 bits of `d` and `xmm15` are identical!
       ((and (or (fx= op 97) (fx= op 95)) (not (fx= (nth 1 ins) 15))
+            (not (and (fx= (nth 2 ins) 5) (numberp (nth 3 ins)) (fx>= (nth 3 ins) 16)))
             (pairp r1) (fx= (car (car r1)) 152)
             (fx= (nth 1 (car r1)) 15) (fx= (nth 2 (car r1)) (nth 1 ins))
             (pairp (cdr r1)) (fx= (car (cadr r1)) 152)
@@ -1663,7 +1665,8 @@
              (if (fx= d2 d)
                (cons (list st ins) r3)
                (cons (list (list 1 d2 d) st ins) r3))))))
-      ((and (fx= op 135) (pairp r1) (equal (car r1) (list 145 32 (nth 1 ins) (nth 1 ins)))
+      ((and (fx= op 135) (not (and (fx= (nth 2 ins) 5) (fx>= (nth 3 ins) 16)))
+            (pairp r1) (equal (car r1) (list 145 32 (nth 1 ins) (nth 1 ins)))
             (pairp (cdr r1)))
        (xa-be-x64-pp-try-drop-sext32 ins (cdr r1) lt-m no-mv-ret-p))
       ;; (19) Exact 64-bit `abs(x)` fusion (bit-identical for all 2^64 signed i64 including 0 & INT64_MIN!):

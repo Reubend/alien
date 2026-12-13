@@ -4798,7 +4798,16 @@ function xaBeA64PeepRetargetableP(ins) {
     case sym("ldrsb-rx"):
     {
       const d = nth(1n, ins);
-      return (al_bool((d >= 0n)) && al_bool((d <= 25n)));
+      return (
+        al_bool((d >= 0n)) &&
+        (
+          al_bool((d <= 25n)) &&
+          al_bool((!(al_truthy(xaBeA64InListP(op, [sym("ldr-x"), sym("ldr-w"), sym("ldrsw-x"), sym("ldr-b")])) &&
+            al_equal(nth(2n, ins), 29n) &&
+            numberp(nth(3n, ins)) &&
+            (nth(3n, ins) >= 16n))))
+        )
+      );
     }
     default:
     {

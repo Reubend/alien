@@ -2913,7 +2913,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   };
   const auto st0 = al_list(nullptr, nullptr, xa_dws_x64_reset(al_tail(epi_r)));
   const auto st1 = xa_be_a64_emit_prologue_opts(fn_lbl, entry_aliases, noguard_p, fr, st0);
-  const auto st2 = xa_be_a64_emit_entry_params(
+  const auto st2 = xa_be_a64_emit_entry_params_dm(
     air_l_fn,
     ra_res,
     loc_map,
@@ -2921,6 +2921,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     fr,
     target,
     clo_self_vids,
+    data_map,
     st1
   );
   const auto st3 = xa_be_a64_lower_blks_loop(emit_ord, air_l_fn, ctx, st2);
@@ -5972,13 +5973,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       nullptr
     );
     const auto emit_ord = al_head(xa_air_opt_loop_layout(emit_ord0, blks, bmap, nullptr, nullptr));
+    const auto leaf_plan = xa_be_leaf_c_abi_plan(data_map);
+    const auto leaf_cabi_p = (!al_is_null(leaf_plan));
     const auto fr0 = xa_be_a64_build_frame_with_scan(
       air_l_fn,
       mfn,
       ra_res,
       al_nth(int64_t{2}, mir_res),
       fscan,
-      nullptr
+      leaf_cabi_p
     );
     const auto em0r = xa_be_a64_emit_fn_body_ex(
       air_l_fn,
@@ -6074,12 +6077,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         );
       }
     }();
-    const auto ir_tco = al_if((al_truthy(isr_p) || al_truthy(raw_mv_p)), [&]() { return ir_peep; }, [&]() { return xa_be_a64_peep_sibling_tco(ir_peep, fr, has_fp, sv_m); });
-    const auto ir_rcs = al_if(al_truthy(isr_p), [&]() { return ir_tco; }, [&]() { return xa_be_a64_remap_callee_saved_ex(ir_tco, fr, clo_self_vids, has_fp, call_use_m, raw_mv_p); });
+    const auto ir_tco = al_if((al_truthy(isr_p) || al_truthy(raw_mv_p) || al_truthy(leaf_cabi_p)), [&]() { return ir_peep; }, [&]() { return xa_be_a64_peep_sibling_tco(ir_peep, fr, has_fp, sv_m); });
+    const auto ir_rcs = al_if((al_truthy(isr_p) || al_truthy(leaf_cabi_p)), [&]() { return ir_tco; }, [&]() { return xa_be_a64_remap_callee_saved_ex(ir_tco, fr, clo_self_vids, has_fp, call_use_m, raw_mv_p); });
     const auto ir_dss = al_if(al_truthy(isr_p), [&]() { return ir_rcs; }, [&]() { return xa_be_a64_dead_slot_stores(ir_rcs, fr, safe_slot_min, has_fp); });
     const auto ir_trim = xa_be_a64_trim_frame(ir_dss, fr);
     const auto ir_ccsw = [&]() -> AlVal {
-      if (al_truthy(isr_p)) {
+      if (al_truthy(isr_p) || al_truthy(leaf_cabi_p)) {
         return ir_trim;
       } else {
         return xa_be_a64_cold_call_sw_ex(
@@ -6095,6 +6098,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }();
     const auto sw_res = [&]() -> AlVal {
       if (al_truthy(isr_p) ||
+        al_truthy(leaf_cabi_p) ||
         (al_truthy(raw_mv_p) &&
           al_truthy(xa_be_a64_ir_has_exact_op_p(
             ir_ccsw,
@@ -6109,11 +6113,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto ir_thr = xa_be_a64_peep_thread_jmps_late(ir_scm, bp_lbls);
     const auto has_vol = xa_be_a64_fn_has_vol_p(blks, int64_t{0}, nblks);
     const auto ir_post = al_if(al_truthy(isr_p), [&]() { return ir_thr; }, [&]() { return xa_be_a64_peep_post(ir_thr); });
-    const auto ir_pair = xa_be_a64_peep_pair_ldst_bp(
-      ir_post,
-      al_or(has_vol, [&]() -> AlVal { return isr_p; }),
-      bp_lbls
-    );
+    const auto ir_pair = [&]() -> AlVal {
+      if (al_truthy(leaf_cabi_p)) {
+        return ir_post;
+      } else {
+        return xa_be_a64_peep_pair_ldst_bp(
+          ir_post,
+          al_or(has_vol, [&]() -> AlVal { return isr_p; }),
+          bp_lbls
+        );
+      }
+    }();
     const auto ir_relo = al_if(al_truthy(isr_p), [&]() { return ir_pair; }, [&]() { return xa_be_a64_peep_final_reloads(ir_pair, safe_slot_min, nullptr); });
     const auto no_tc_p = xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "no-tc");
     const auto single_ret_p = al_and(
@@ -6133,7 +6143,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       }
     );
     const auto ir_pp = [&]() -> AlVal {
-      if (al_truthy(isr_p)) {
+      if (al_truthy(isr_p) || al_truthy(leaf_cabi_p)) {
         return ir_relo;
       } else {
         return xa_be_a64_strip_sv_nomv(
@@ -6153,7 +6163,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto n_gc_slots = xa_be_a64_fr_n_tot(fr);
     const auto tot_bytes = xa_be_a64_fr_tot_below(fr);
     const auto ir_list = [&]() -> AlVal {
-      if (al_truthy(isr_p)) {
+      if (al_truthy(isr_p) || al_truthy(leaf_cabi_p)) {
         return ir_pp;
       } else {
         return xa_be_a64_compact_raw_frame(
@@ -6201,7 +6211,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           ev_p,
           al_head(dfin),
           al_tail(dfin),
-          al_list(n_vregs, n_gc_slots, tot_bytes, xa_air_ra_res_mode(ra_res)),
+          al_list(
+            n_vregs,
+            n_gc_slots,
+            tot_bytes,
+            xa_air_ra_res_mode(ra_res),
+            al_if(al_truthy(leaf_cabi_p), [&]() { return xa_be_a64_leaf_param_homes(air_l_fn, leaf_plan, loc_map, vmap, fr); }, [&]() { return nullptr; })
+          ),
           std::vector<AlVal>{
             air_l_fn,
             mfn,

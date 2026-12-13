@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 169 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -951,7 +951,12 @@ func xaBeX64LvDeadDefP(ins any, live any) any {
 		return ((!(d == 4)) && (!(d == 5)) && ((live & alWrap(alShl(1, d))) == 0))
 	case 2, 38, 135, 143, 245:
 		d := nth(1, ins)
-		return ((nth(2, ins) == 5) && (!(d == 4)) && (!(d == 5)) && ((live & alWrap(alShl(1, d))) == 0))
+		return ((nth(2, ins) == 5) &&
+			numberp(nth(3, ins)) &&
+			(nth(3, ins) < 0) &&
+			(!(d == 4)) &&
+			(!(d == 5)) &&
+			((live & alWrap(alShl(1, d))) == 0))
 	case 11, 12, 23, 24, 25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 61, 62, 69, 77, 137, 183, 138, 207, 163:
 		d := nth(1, ins)
 		return ((!(d == 4)) && (!(d == 5)) && ((live & alWrap(alShl(1, d))) == 0) && ((live & 65536) == 0))
@@ -983,7 +988,7 @@ func xaBeX64LvRetargetProd(ins any, r any, dst any, flagFreeOnlyP any) any {
 			return nil
 		}
 	case 2, 14, 38, 135, 143, 245:
-		if (nth(1, ins) == r) {
+		if ((nth(1, ins) == r) && (!((nth(2, ins) == 5) && numberp(nth(3, ins)) && (nth(3, ins) >= 16)))) {
 			return []any{op, dst, nth(2, ins), nth(3, ins)}
 		} else {
 			return nil
@@ -1467,6 +1472,22 @@ func xaBeX64LvScFind(xs any, ls any, off any, steps any, busyM any, midRev any) 
 }
 
 // Try Rule 5/5b/5c/6 when the next emitted instruction `o0` is a register move `(1 dst r)` with `r` dead in `l0`,
+// True when `ins` is the `movsxd dst, r11d` second half of a Wave 4A-3 caller-stack `raw-i32` load pair.
+// local
+func xaBeX64LvStkI32P(ins any, rem any) any {
+	return (pairp(ins) &&
+		(alHead(ins) == 145) &&
+		(nth(1, ins) == 32) &&
+		(nth(3, ins) == 11) &&
+		pairp(rem) &&
+		pairp(alHead(rem)) &&
+		(alHead(alHead(rem)) == 135) &&
+		(nth(1, alHead(rem)) == 11) &&
+		(nth(2, alHead(rem)) == 5) &&
+		numberp(nth(3, alHead(rem))) &&
+		(nth(3, alHead(rem)) >= 16))
+}
+
 // returning `(list next-rem nlive new-out new-lives)` or nil.
 func xaBeX64LvTryMovNext(ins any, op any, rem any, o0 any, l0 any, out any, outLives any, lblToBid any, liveInM any, callArityM any, retMask any) any {
 	dst := nth(1, o0)
@@ -1479,7 +1500,7 @@ func xaBeX64LvTryMovNext(ins any, op any, rem any, o0 any, l0 any, out any, outL
 		(!((l0 & alWrap(alShl(1, r))) == 0))) {
 		return nil
 	} else {
-		rw1 := xaBeX64LvRetargetProd(ins, r, dst, nil)
+		rw1 := func() any { if alTruthy(xaBeX64LvStkI32P(ins, rem)) { return nil }; return xaBeX64LvRetargetProd(ins, r, dst, nil) }()
 		if (!(rw1 == nil)) {
 			if alEq(rw1, alSym("drop")) {
 				return []any{rem, l0, alTail(out), alTail(outLives)}
@@ -1528,7 +1549,7 @@ func xaBeX64LvTryMovNext(ins any, op any, rem any, o0 any, l0 any, out any, outL
 			return xaBeX64LvFoldConstSwap(ins, op, rem, o0, out, outLives, lblToBid, liveInM, callArityM, retMask)
 		} else if pairp(rem) {
 			aluRw := xaBeX64LvRetargetRmw(ins, r, dst)
-			if (aluRw == nil) {
+			if ((aluRw == nil) || alTruthy(xaBeX64LvStkI32P(alHead(rem), alTail(rem)))) {
 				return nil
 			} else {
 				prodRw := xaBeX64LvRetargetProd(alHead(rem), r, dst, nil)
@@ -1671,7 +1692,7 @@ func xaBeX64LvTryMovNext2(ins any, op any, rem any, o0 any, o1 any, l1 any, out 
 		}
 	} else {
 		pr := xaBeX64LvProdDst(ins)
-		if ((pr < 0) || (pr == 4) || (pr == 5)) {
+		if ((pr < 0) || (pr == 4) || (pr == 5) || alTruthy(xaBeX64LvStkI32P(ins, rem))) {
 			return nil
 		} else {
 			return xaBeX64LvRetargetScan(ins, pr, out, outLives, 0, 3, nil, lblToBid, liveInM, callArityM, retMask)
@@ -2296,7 +2317,7 @@ func xaBeX64LvRewriteBlk(revInsts any, live any, out any, outLives any, lblToBid
 			}
 		}()
 		op := alHead(ins)
-		if (alTruthy(xaBeX64LvDeadDefP(ins, live)) ||
+		if ((alTruthy(xaBeX64LvDeadDefP(ins, live)) && (!(alTruthy(xaBeX64LvStkI32P(ins, rem))))) ||
 			((op == 3) &&
 				(!(localSlotM == nil)) &&
 				(nth(1, ins) == 5) &&
@@ -2353,6 +2374,7 @@ func xaBeX64LvRewriteBlk(revInsts any, live any, out any, outLives any, lblToBid
 					(nth(2, o0) < 0) &&
 					(nth(2, o0) >= safeSlotMin) &&
 					((l0 & 2048) == 0) &&
+					(!((op == 2) && (nth(2, ins) == 5) && (nth(3, ins) >= 16))) &&
 					(!(xaBeX64LvRetargetProd(ins, 11, 10, true) == nil))) {
 					return xaBeX64LvScFind(alTail(out), alTail(outLives), nth(2, o0), 6, l0, nil)
 				} else {
@@ -3418,7 +3440,7 @@ func xaBeX64XsPureDefP(ins any) any {
 	case 79, 94, 152, 180:
 		return true
 	case 95, 114:
-		return (nth(2, ins) == 5)
+		return ((nth(2, ins) == 5) && numberp(nth(3, ins)) && (nth(3, ins) < 0))
 	case 168:
 		return (nth(1, ins) == nth(2, ins))
 	default:
@@ -3434,7 +3456,11 @@ func xaBeX64XsRetarget(ins any, b any) any {
 	case 79, 92, 90, 94, 116, 152, 180:
 		return []any{alHead(ins), b, nth(2, ins)}
 	case 95, 114:
-		return []any{alHead(ins), b, nth(2, ins), nth(3, ins)}
+		if ((nth(2, ins) == 5) && numberp(nth(3, ins)) && (nth(3, ins) >= 16)) {
+			return nil
+		} else {
+			return []any{alHead(ins), b, nth(2, ins), nth(3, ins)}
+		}
 	case 196, 197:
 		return []any{alHead(ins), b, nth(2, ins), nth(3, ins), nth(4, ins), nth(5, ins)}
 	default:

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 133 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 134 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -597,6 +597,26 @@ pub fn xa_be_a64_emit_entry_params(air_fn: Val, ra_res: Val, loc_map: Val, vmap:
             let st1 = xa_be_a64_emit_parcopy_movs(movs, fr, st);
             xa_be_a64_load_extra_params(has_extra_p, extras, fr, st1)
         }
+    }
+}
+
+/// Dispatch AArch64 entry parameter emission, honoring Wave 4A-3 `"leaf-c-abi"` classifier plans in `data-map`.
+pub fn xa_be_a64_emit_entry_params_dm(air_fn: Val, ra_res: Val, loc_map: Val, vmap: Val, fr: Val, target: Val, clo_self_vids: Val, data_map: Val, st: Val) -> Val {
+    let plan = xa_be_leaf_c_abi_plan(data_map);
+    if (!plan.is_none()) {
+        xa_be_a64_emit_entry_params_leaf_c_abi(
+            air_fn,
+            ra_res,
+            loc_map,
+            vmap,
+            fr,
+            target,
+            clo_self_vids,
+            plan,
+            st
+        )
+    } else {
+        xa_be_a64_emit_entry_params(air_fn, ra_res, loc_map, vmap, fr, target, clo_self_vids, st)
     }
 }
 

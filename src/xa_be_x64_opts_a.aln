@@ -438,7 +438,7 @@
          (and (not (fx= d 4)) (not (fx= d 5)) (fx= (fxand live (fxshl 1 d)) 0))))
       ((2 38 135 143 245)
        (let ((d (nth 1 ins)))
-         (and (fx= (nth 2 ins) 5) (not (fx= d 4)) (not (fx= d 5)) (fx= (fxand live (fxshl 1 d)) 0))))
+         (and (fx= (nth 2 ins) 5) (numberp (nth 3 ins)) (fx< (nth 3 ins) 0) (not (fx= d 4)) (not (fx= d 5)) (fx= (fxand live (fxshl 1 d)) 0))))
       ((11 12 23 24 25 26 27 31 32 33 34 35 36 37 61 62 69 77 137 183 138 207 163)
        (let ((d (nth 1 ins)))
          (and (not (fx= d 4)) (not (fx= d 5))
@@ -455,7 +455,8 @@
       ((4 15 16 56 70 80 84 93 132)
        (if (fx= (nth 1 ins) r) (list op dst (nth 2 ins)) nil))
       ((2 14 38 135 143 245)
-       (if (fx= (nth 1 ins) r) (list op dst (nth 2 ins) (nth 3 ins)) nil))
+       (if (and (fx= (nth 1 ins) r) (not (and (fx= (nth 2 ins) 5) (numberp (nth 3 ins)) (fx>= (nth 3 ins) 16))))
+         (list op dst (nth 2 ins) (nth 3 ins)) nil))
       (145
        (if (fx= (nth 2 ins) r) (list 145 (nth 1 ins) dst (nth 3 ins)) nil))
       (148
@@ -712,6 +713,12 @@
               (fxor busy-m (fxor lx rw)) (cons x mid-rev))))))))
 
 ;; Try Rule 5/5b/5c/6 when the next emitted instruction `o0` is a register move `(1 dst r)` with `r` dead in `l0`,
+;; True when `ins` is the `movsxd dst, r11d` second half of a Wave 4A-3 caller-stack `raw-i32` load pair.
+(def- xa-be-x64-lv-stk-i32-p (ins rem)
+  (and (pairp ins) (fx= (car ins) 145) (fx= (nth 1 ins) 32) (fx= (nth 3 ins) 11)
+       (pairp rem) (pairp (car rem)) (fx= (car (car rem)) 135) (fx= (nth 1 (car rem)) 11)
+       (fx= (nth 2 (car rem)) 5) (numberp (nth 3 (car rem))) (fx>= (nth 3 (car rem)) 16)))
+
 ;; returning `(list next-rem nlive new-out new-lives)` or nil.
 (def xa-be-x64-lv-try-mov-next (ins op rem o0 l0 out out-lives lbl-to-bid live-in-m call-arity-m ret-mask)
   (let ((dst (nth 1 o0))
@@ -719,7 +726,7 @@
     (if (or (fx= dst r) (fx= dst 4) (fx= dst 5) (fx= r 4) (fx= r 5)
             (not (fx= (fxand l0 (fxshl 1 r)) 0)))
       nil
-      (let ((rw1 (xa-be-x64-lv-retarget-prod ins r dst nil)))
+      (let ((rw1 (if (xa-be-x64-lv-stk-i32-p ins rem) nil (xa-be-x64-lv-retarget-prod ins r dst nil))))
         (cond
           ((not (null rw1))
            (if (eq rw1 'drop)
@@ -754,7 +761,7 @@
            (xa-be-x64-lv-fold-const-swap ins op rem o0 out out-lives lbl-to-bid live-in-m call-arity-m ret-mask))
           ((pairp rem)
            (let ((alu-rw (xa-be-x64-lv-retarget-rmw ins r dst)))
-             (if (null alu-rw) nil
+             (if (or (null alu-rw) (xa-be-x64-lv-stk-i32-p (car rem) (cdr rem))) nil
                (let ((prod-rw (xa-be-x64-lv-retarget-prod (car rem) r dst nil)))
                  (if (null prod-rw) nil
                    (let ((l-mid (xa-be-x64-lv-step alu-rw l0 lbl-to-bid live-in-m call-arity-m ret-mask)))
@@ -823,7 +830,7 @@
          (list nlive (cons o0 (cons nins (cdr (cdr out)))) (cons l-mid (cons l1 (cdr (cdr out-lives)))))))
       (t
        (let ((pr (xa-be-x64-lv-prod-dst ins)))
-         (if (or (fx< pr 0) (fx= pr 4) (fx= pr 5))
+         (if (or (fx< pr 0) (fx= pr 4) (fx= pr 5) (xa-be-x64-lv-stk-i32-p ins rem))
            nil
            (xa-be-x64-lv-retarget-scan ins pr out out-lives 0 3 nil lbl-to-bid live-in-m call-arity-m ret-mask)))))))
 
@@ -1134,7 +1141,7 @@
       (cond
         ;; Rule 1: Drop dead pure GPR definition (including dead stores to block-local raw scratch slots whose reload
         ;; was eliminated, and in-place movs{b,w,l}q before an equal/narrower store whose value dies).
-        ((or (xa-be-x64-lv-dead-def-p ins live)
+        ((or (and (xa-be-x64-lv-dead-def-p ins live) (not (xa-be-x64-lv-stk-i32-p ins rem)))
              (and (fx= op 3) (not (null local-slot-m)) (fx= (nth 1 ins) 5)
                   (has local-slot-m (nth 2 ins))
                   (xa-be-x64-lv-local-slot-dead-p out (nth 2 ins)))
@@ -1155,6 +1162,7 @@
                            (fx= (nth 1 o0) 5) (fx= (nth 3 o0) 11)
                            (fx< (nth 2 o0) 0) (fx>= (nth 2 o0) safe-slot-min)
                            (fx= (fxand l0 2048) 0)
+                           (not (and (fx= op 2) (fx= (nth 2 ins) 5) (fx>= (nth 3 ins) 16)))
                            (not (null (xa-be-x64-lv-retarget-prod ins 11 10 t))))
                     (xa-be-x64-lv-sc-find (cdr out) (cdr out-lives) (nth 2 o0) 6 l0 nil)
                     nil)))
@@ -1633,7 +1641,7 @@
 (def xa-be-x64-xs-pure-def-p (ins)
   (case (car ins)
     ((79 94 152 180) t)
-    ((95 114) (fx= (nth 2 ins) 5))
+    ((95 114) (and (fx= (nth 2 ins) 5) (numberp (nth 3 ins)) (fx< (nth 3 ins) 0)))
     (168 (fx= (nth 1 ins) (nth 2 ins)))
     (else nil)))
 
@@ -1642,7 +1650,7 @@
 (def xa-be-x64-xs-retarget (ins b)
   (case (car ins)
     ((79 92 90 94 116 152 180) (list (car ins) b (nth 2 ins)))
-    ((95 114) (list (car ins) b (nth 2 ins) (nth 3 ins)))
+    ((95 114) (if (and (fx= (nth 2 ins) 5) (numberp (nth 3 ins)) (fx>= (nth 3 ins) 16)) nil (list (car ins) b (nth 2 ins) (nth 3 ins))))
     ((196 197) (list (car ins) b (nth 2 ins) (nth 3 ins) (nth 4 ins) (nth 5 ins)))
     (else nil)))
 

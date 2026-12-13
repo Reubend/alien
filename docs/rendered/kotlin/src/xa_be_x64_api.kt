@@ -2526,7 +2526,7 @@ fun xaBeX64EmitFnBodySvTd(airLFn: Any?, raRes: Any?, locMap: Any?, vmap: Any?, f
     val ctx = vecSet(ctx0, 15L, xaBeX64RmwMap(airLFn, ctx0))
     val st0 = listOf(null, null, xaDwsX64Reset(cmod2))
     val st1 = xaBeX64EmitPrologueOpts(fnLbl, entryAliases, noguardP, fr, st0)
-    val st2 = xaBeX64EmitEntryParams(airLFn, raRes, locMap, vmap, fr, target, cloSelfVids, st1)
+    val st2 = xaBeX64EmitEntryParamsDm(airLFn, raRes, locMap, vmap, fr, target, cloSelfVids, dataMap, st1)
     val st3 = xaBeX64LowerBlksLoop(layout.first, airLFn, ctx, st2)
     val dbgM = xaDwsX64Map(st3)
     val coldIr = reverse(nth(1L, st3))
@@ -2536,6 +2536,7 @@ fun xaBeX64EmitFnBodySvTd(airLFn: Any?, raRes: Any?, locMap: Any?, vmap: Any?, f
     val gcdColdM = if (pairp(coldFirst) && coldFirst.first == 0L) ((if (coldSet0 == null) emptyMap() else coldSet0) + (nth(1L, coldFirst) to true)) else coldSet0
     val callArM = if (((if (fscanFl == null) 17L else fscanFl) and 17L) == 0L) null else xaBeX64CollectFnArities(blks, 0L, xaAirVNblks(blks), fnLblMap, emptyMap())
     val isrP = xaAirVHasAttrP(xaAirFnAttrs(airLFn), "isr")
+    val leafCabiP = xaBeLeafCAbiPlan(dataMap) != null
     val mvRetP = xaBeX64RetGprCount(xaAirFnRets(airLFn), 0L) >= 2L
     val irPeep = run {
         if (isrP != null) {
@@ -2555,10 +2556,10 @@ fun xaBeX64EmitFnBodySvTd(airLFn: Any?, raRes: Any?, locMap: Any?, vmap: Any?, f
             )
         }
     }
-    val irRcs = if (isrP != null) irPeep else xaBeX64RemapCalleeSavedEx(irPeep, fr, cloSelfVids, hasFpGet, callArM, mvRetP)
+    val irRcs = if (isrP != null || leafCabiP != null) irPeep else xaBeX64RemapCalleeSavedEx(irPeep, fr, cloSelfVids, hasFpGet, callArM, mvRetP)
     val irGcd = if (isrP != null) xaBeX64TrimFrame(irRcs, fr) else xaBeX64Gcd(xaBeX64TrimFrame(irRcs, fr), fr, cmod1, nth(2L, st3), gcdColdM)
     val ccwRes = run {
-        if (isrP != null) {
+        if (isrP != null || leafCabiP != null) {
             Pair(irGcd, nth(2L, st3))
         } else {
             xaBeX64ColdCallWrap(
@@ -2574,10 +2575,10 @@ fun xaBeX64EmitFnBodySvTd(airLFn: Any?, raRes: Any?, locMap: Any?, vmap: Any?, f
             )
         }
     }
-    val swRes = if (isrP != null) ccwRes else xaBeX64ShrinkWrapEx(ccwRes.first, airLFn, fr, fnLbl, noguardP, svM, useCntM, ccwRes.second)
+    val swRes = if (isrP != null || leafCabiP != null) ccwRes else xaBeX64ShrinkWrapEx(ccwRes.first, airLFn, fr, fnLbl, noguardP, svM, useCntM, ccwRes.second)
     val fxRes = xaBeX64FixExtJcc(swRes.first, fr, swRes.second, !(irRcs == irPeep))
     val irDead = xaBeX64DropDeadBlks(fxRes.first, null)
-    val irClean0 = if (isrP != null) irDead else xaBeX64CompactRawFrame(irDead, airLFn, fr, noguardP, hasFpGet)
+    val irClean0 = if (isrP != null || leafCabiP != null) irDead else xaBeX64CompactRawFrame(irDead, airLFn, fr, noguardP, hasFpGet)
     val irClean = run {
         if (isrP != null ||
             xaCmodSandboxP(fxRes.second) != null ||

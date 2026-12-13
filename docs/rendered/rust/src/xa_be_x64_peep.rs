@@ -2358,6 +2358,8 @@ pub fn xa_be_x64_peep_arm_1(ins: Val, r1: Val, ref_m: Val, safe_slot_min: Val, h
         (head(head(r1)) == 2) &&
         (head(tail(head(r1))) == 11) &&
         (nth(2, head(r1)) == 5) &&
+        numberp(nth(3, head(r1))) &&
+        (nth(3, head(r1)) < 0) &&
         pairp(tail(r1)) &&
         al_truthy(&({
             let i2 = head(tail(r1));
@@ -2902,6 +2904,7 @@ pub fn xa_be_x64_pp_try_r2_ex(ins: Val, r1: Val, lt_m: Val, ref_m: Val, no_mv_re
         cons(vec![vec![90, nth(1, ins), nth(2, ins)]], tail(r1))
     } else if (((op == 97) || (op == 95)) &&
         (!(nth(1, ins) == 15)) &&
+        (!((nth(2, ins) == 5) && numberp(nth(3, ins)) && (nth(3, ins) >= 16))) &&
         pairp(r1) &&
         (head(head(r1)) == 152) &&
         (nth(1, head(r1)) == 15) &&
@@ -2996,6 +2999,7 @@ pub fn xa_be_x64_pp_try_r2_ex(ins: Val, r1: Val, lt_m: Val, ref_m: Val, no_mv_re
             }
         }
     } else if ((op == 135) &&
+        (!((nth(2, ins) == 5) && (nth(3, ins) >= 16))) &&
         pairp(r1) &&
         (head(r1) == vec![145, 32, nth(1, ins), nth(1, ins)]) &&
         pairp(tail(r1))) {

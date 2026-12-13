@@ -729,7 +729,7 @@ fun xaObjA64EmitTrampsIndexedLoop(exps: Any?, libPfx: Any?, tgtDesc: Any?, fnLbl
             idx,
             lseP,
             outP,
-            Pair(xaBeA64LeafTramp(d, flbl, idx, tir), acc)
+            Pair(xaBeA64LeafTrampTd(d, flbl, idx, tir, tgtDesc), acc)
         )
     }
 }

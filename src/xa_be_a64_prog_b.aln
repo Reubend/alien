@@ -2405,9 +2405,13 @@
   (let ((r (xa-be-a64-leaf-clone-try-tags d flbl idx)))
     (if (and (pairp r) (xa-be-leaf-legacy-tags-p (cdr r))) (car r) nil)))
 
-;; Keep the ordinary trampoline unless both independent proofs pass.
+;; Keep the ordinary trampoline unless both independent proofs pass (target-aware entry for Wave 4A-3).
+(def xa-be-a64-leaf-tramp-td (d flbl idx general td)
+  (xa-be-a64-leaf-tramp3-try-td d flbl idx general td))
+
+;; Legacy 4-arg entry defaulting target descriptor to aarch64-linux.
 (def xa-be-a64-leaf-tramp (d flbl idx general)
-  (xa-be-a64-leaf-tramp3-try d flbl idx general))
+  (xa-be-a64-leaf-tramp-td d flbl idx general nil))
 
 ;; Common entry shape for MIR mutation cases, with a genuinely dead failure block.
 (def xa-be-a64-leaf-st-ir (mid)

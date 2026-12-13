@@ -1437,6 +1437,13 @@ func xaBeA64PeepTryRetarget(ins any, r1 any) any {
 			(rd2 < 31) &&
 			(!(rd2 == 29)) &&
 			(!(rd2 == rd)) &&
+			(!(alTruthy(xaBeA64InListP(
+					alHead(ins),
+					[]any{alSym("ldr-x"), alSym("ldr-w"), alSym("ldrsw-x"), alSym("ldr-b")},
+				)) &&
+				alEqual(nth(2, ins), 29) &&
+				numberp(nth(3, ins)) &&
+				(nth(3, ins) >= 16))) &&
 			alTruthy(xaBeA64PeepKillsGprP(alHead(alTail(r1)), rd))) {
 			return alCons(alHead(ins), alCons(rd2, alTail(alTail(ins))))
 		} else {

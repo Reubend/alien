@@ -1731,7 +1731,7 @@ func xaBeA64EmitFnBodyEx(_ airLFn: Any?, _ raRes: Any?, _ locMap: Any?, _ vmap: 
     ]
     let st0 = [nil, nil, xaDwsX64Reset(epiR.1)]
     let st1 = xaBeA64EmitPrologueOpts(fnLbl, entryAliases, noguardP, fr, st0)
-    let st2 = xaBeA64EmitEntryParams(airLFn, raRes, locMap, vmap, fr, target, cloSelfVids, st1)
+    let st2 = xaBeA64EmitEntryParamsDm(airLFn, raRes, locMap, vmap, fr, target, cloSelfVids, dataMap, st1)
     let st3 = xaBeA64LowerBlksLoop(emitOrd, airLFn, ctx, st2)
     let cold = reverse(nth(1, st3))
     let irList = xaRevPrepend(nth(0, st3), (evP != nil ? (["air-mark", "cold"], cold) : cold))
@@ -3823,7 +3823,9 @@ private func xaBeA64CompileAirFnSvIpra(_ airLFn0: Any?, _ fnLblMap: Any?, _ data
         let bjoinM = (Int64(bjoinM0.count) == 0 ? nil : bjoinM0)
         let emitOrd0 = xaBeA64PartitionColdOrderEx(xaAirRaResOrder(raRes), blks, bjoinM, nil, nil)
         let emitOrd = (xaAirOptLoopLayout(emitOrd0, blks, bmap, nil, nil)).0
-        let fr0 = xaBeA64BuildFrameWithScan(airLFn, mfn, raRes, nth(2, mirRes), fscan, nil)
+        let leafPlan = xaBeLeafCAbiPlan(dataMap)
+        let leafCabiP = leafPlan != nil
+        let fr0 = xaBeA64BuildFrameWithScan(airLFn, mfn, raRes, nth(2, mirRes), fscan, leafCabiP)
         let em0r = xaBeA64EmitFnBodyEx(
             airLFn,
             raRes,
@@ -3886,13 +3888,14 @@ private func xaBeA64CompileAirFnSvIpra(_ airLFn0: Any?, _ fnLblMap: Any?, _ data
         let bpLbls = xaBeA64BpLblMap(blks, 0, nblks, blkLblMap, [:])
         let irPre = (isrP != nil ? em.0 : xaBeA64PeepPre(em.0))
         let irPeep = (isrP != nil ? irPre : xaBeA64PeepholeCoreSvBp(irPre, safeSlotMin, hasSw, callUseM, svM, rawMvP, bpLbls))
-        let irTco = ((isrP != nil || rawMvP != nil) ? irPeep : xaBeA64PeepSiblingTco(irPeep, fr, hasFp, svM))
-        let irRcs = (isrP != nil ? irTco : xaBeA64RemapCalleeSavedEx(irTco, fr, cloSelfVids, hasFp, callUseM, rawMvP))
+        let irTco = ((isrP != nil || rawMvP != nil || leafCabiP != nil) ? irPeep : xaBeA64PeepSiblingTco(irPeep, fr, hasFp, svM))
+        let irRcs = ((isrP != nil || leafCabiP != nil) ? irTco : xaBeA64RemapCalleeSavedEx(irTco, fr, cloSelfVids, hasFp, callUseM, rawMvP))
         let irDss = (isrP != nil ? irRcs : xaBeA64DeadSlotStores(irRcs, fr, safeSlotMin, hasFp))
         let irTrim = xaBeA64TrimFrame(irDss, fr)
-        let irCcsw = (isrP != nil ? irTrim : xaBeA64ColdCallSwEx(irTrim, fr, cloSelfVids, hasFp, callUseM, rawMvP, em.1))
+        let irCcsw = ((isrP != nil || leafCabiP != nil) ? irTrim : xaBeA64ColdCallSwEx(irTrim, fr, cloSelfVids, hasFp, callUseM, rawMvP, em.1))
         let swRes = ({
             if (isrP != nil ||
+                leafCabiP != nil ||
                 (rawMvP != nil && (xaBeA64IrHasExactOpP(irCcsw, ["str-x", 31, 28, 224])) != nil)) {
                 return (irCcsw, em.1)
             } else {
@@ -3903,7 +3906,7 @@ private func xaBeA64CompileAirFnSvIpra(_ airLFn0: Any?, _ fnLblMap: Any?, _ data
         let irThr = xaBeA64PeepThreadJmpsLate(irScm, bpLbls)
         let hasVol = xaBeA64FnHasVolP(blks, 0, nblks)
         let irPost = (isrP != nil ? irThr : xaBeA64PeepPost(irThr))
-        let irPair = xaBeA64PeepPairLdstBp(irPost, (hasVol != nil || isrP != nil), bpLbls)
+        let irPair = (leafCabiP != nil ? irPost : xaBeA64PeepPairLdstBp(irPost, (hasVol != nil || isrP != nil), bpLbls))
         let irRelo = (isrP != nil ? irPair : xaBeA64PeepFinalReloads(irPair, safeSlotMin, nil))
         let noTcP = xaAirVHasAttrP(xaAirFnAttrs(airLFn), "no-tc")
         let singleRetP = (noTcP != nil &&
@@ -3911,7 +3914,7 @@ private func xaBeA64CompileAirFnSvIpra(_ airLFn0: Any?, _ fnLblMap: Any?, _ data
             xaListLen(xaAirFnRets(airLFn)) <= 1 &&
             (xaBeA64NoMvFwdBlksP(blks, 0, nblks)) != nil)
         let irPp = ({
-            if isrP != nil {
+            if (isrP != nil || leafCabiP != nil) {
                 return irRelo
             } else {
                 return xaBeA64StripSvNomv(
@@ -3930,7 +3933,7 @@ private func xaBeA64CompileAirFnSvIpra(_ airLFn0: Any?, _ fnLblMap: Any?, _ data
         let newCmod = swRes.1
         let nGcSlots = xaBeA64FrNTot(fr)
         let totBytes = xaBeA64FrTotBelow(fr)
-        let irList = (isrP != nil ? irPp : xaBeA64CompactRawFrame(irPp, noTcP, noguardP, xaBeA64FrCountedP(fr), hasFp, ipraLblM))
+        let irList = ((isrP != nil || leafCabiP != nil) ? irPp : xaBeA64CompactRawFrame(irPp, noTcP, noguardP, xaBeA64FrCountedP(fr), hasFp, ipraLblM))
         let minGuard = (xaBeA64FrFramelessP(fr) != nil ? 0 : totBytes + 16)
         let chk = (checkP != nil ? xaBeA64CheckIrFull(irList, xaBeA64FrCountedP(fr), nGcSlots, noguardP, minGuard) : (true, nil))
         let dfin = xaDwsA64FinishFn(
@@ -3954,7 +3957,13 @@ private func xaBeA64CompileAirFnSvIpra(_ airLFn0: Any?, _ fnLblMap: Any?, _ data
                     evP,
                     dfin.0,
                     dfin.1,
-                    [nVregs, nGcSlots, totBytes, xaAirRaResMode(raRes)],
+                    [
+                        nVregs,
+                        nGcSlots,
+                        totBytes,
+                        xaAirRaResMode(raRes),
+                        (leafCabiP != nil ? xaBeA64LeafParamHomes(airLFn, leafPlan, locMap, vmap, fr) : nil)
+                    ],
                     [
                         airLFn,
                         mfn,

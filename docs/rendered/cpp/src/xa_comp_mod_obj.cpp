@@ -1370,7 +1370,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       idx,
       lse_p,
       out_p,
-      al_cons(xa_be_a64_leaf_tramp(d, flbl, idx, tir), acc)
+      al_cons(xa_be_a64_leaf_tramp_td(d, flbl, idx, tir, tgt_desc), acc)
     );
   }
 }

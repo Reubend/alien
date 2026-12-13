@@ -459,6 +459,13 @@
         (let ((st1 (xa-be-a64-emit-parcopy-movs movs fr st)))
           (xa-be-a64-load-extra-params has-extra-p extras fr st1))))))
 
+;; Dispatch AArch64 entry parameter emission, honoring Wave 4A-3 `"leaf-c-abi"` classifier plans in `data-map`.
+(def xa-be-a64-emit-entry-params-dm (air-fn ra-res loc-map vmap fr target clo-self-vids data-map st)
+  (let ((plan (xa-be-leaf-c-abi-plan data-map)))
+    (if (not (null plan))
+      (xa-be-a64-emit-entry-params-leaf-c-abi air-fn ra-res loc-map vmap fr target clo-self-vids plan st)
+      (xa-be-a64-emit-entry-params air-fn ra-res loc-map vmap fr target clo-self-vids st))))
+
 ;; Width wrapping on GPR
 ;; Narrow and sign- or zero-extend a GPR via `sbfm`/`ubfm`/`and-bm` for i8, i16, i32, and b1 widths.
 (def xa-be-a64-wrap-reg-width (reg wty signed-p st)

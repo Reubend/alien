@@ -2105,6 +2105,8 @@ def xa_be_x64_peep_arm_1(ins, r1, ref_m, safe_slot_min, has_jtbl_p, copy_m, and_
         al_num_eq(head(head(r1)), 2) and
         al_num_eq(head(tail(head(r1))), 11) and
         al_num_eq(nth(2, head(r1)), 5) and
+        numberp(nth(3, head(r1))) and
+        (nth(3, head(r1)) < 0) and
         pairp(tail(r1)) and
         al_truthy((
             lambda i2:
@@ -2655,6 +2657,7 @@ def xa_be_x64_pp_try_r2_ex(ins, r1, lt_m, ref_m, no_mv_ret_p):
         return cons([[90, nth(1, ins), nth(2, ins)]], tail(r1))
     elif ((al_num_eq(op, 97) or al_num_eq(op, 95)) and
         (not al_num_eq(nth(1, ins), 15)) and
+        (not (al_num_eq(nth(2, ins), 5) and numberp(nth(3, ins)) and (nth(3, ins) >= 16))) and
         pairp(r1) and
         al_num_eq(head(head(r1)), 152) and
         al_num_eq(nth(1, head(r1)), 15) and
@@ -2765,6 +2768,7 @@ def xa_be_x64_pp_try_r2_ex(ins, r1, lt_m, ref_m, no_mv_ret_p):
             else:
                 return cons([[1, d2, d], st, ins], r3)
     elif (al_num_eq(op, 135) and
+        (not (al_num_eq(nth(2, ins), 5) and (nth(3, ins) >= 16))) and
         pairp(r1) and
         al_equal(head(r1), [145, 32, nth(1, ins), nth(1, ins)]) and
         pairp(tail(r1))):

@@ -2369,9 +2369,11 @@ func xaBeX64CompileFnLegalized(_ airLFn0: Any?, _ fnLblMap: Any?, _ dataMap: Any
             let bjoinM = xaBeX64MapOrNil(xaBeX64BuildBoolJoins(blks, 0, nblks, useCntM, [:]))
             let emitOrd0 = xaBeX64PartitionColdOrderEx(xaAirRaResOrder(raRes), blks, bjoinM, nil, nil)
             let emitOrd = xaBeX64R3LatchFallthrough(emitOrd0, blks, airLFn)
+            let leafPlan = xaBeLeafCAbiPlan(dataMap)
             let xcands = ((td != nil && xaTgtWin64AbiP(td) != nil && xaBeLeafCtxOf(dataMap) != nil) ? [5, 4, 3, 2, 1, 0] : nil)
+            let fmode0 = (leafPlan != nil ? "force-frame" : "try-frameless")
             let fr0 = xaBeX64FrWithXmmCands(
-                xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, "try-frameless"), target),
+                xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, fmode0), target),
                 xcands
             )
             let res0 = xaBeX64EmitFnBodySvTd(
@@ -2456,7 +2458,8 @@ func xaBeX64CompileFnLegalized(_ airLFn0: Any?, _ fnLblMap: Any?, _ dataMap: Any
                             nGcSlots,
                             totBytes,
                             xaAirRaResMode(raRes),
-                            (checkP != nil ? [xaBeX64FrCountedP(fr), nGcMin, noguardP, minGuard] : nil)
+                            (checkP != nil ? [xaBeX64FrCountedP(fr), nGcMin, noguardP, minGuard] : nil),
+                            (leafPlan != nil ? xaBeX64LeafParamHomes(airLFn, leafPlan, locMap, vmap, fr) : nil)
                         ]
                     ]
                 )

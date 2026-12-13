@@ -163,6 +163,22 @@
     ((alf-slow-start (car rows)) (alf-prefix-n (cdr rows) (fx- fuel 1) (fx- k 1) (cons (car rows) acc)))
     (t (alf-prefix-n (cdr rows) (fx- fuel 1) k (cons (car rows) acc)))))
 
+;; Wave 4A-3 Tier-1 framed stack-arg leaf (`gen_nine`: 9 i64 args, 9th arg read-only from `[x29, #0x10]`): frameless
+;; guard (2 ldar + 1 ldarb + `[sp]` range check), then canonical N==0 fp-first frame `stp x29, x30; mov x29, sp`
+;; (zero redundant `sub sp, sp, #0x0`), `[x29, #0x10]` load, and `ret` before the general trampoline's `sub sp, sp`;
+;; no call, svc, brk, or TC register.
+(def- alf-stk-symbol ((sym str) (table (list str)) (rows (list str)) (apple bool)) -> bool !io
+  (let* ((addr (alf-sym-address table (if apple (cat "_" sym) sym)))
+         (body (if (null addr) nil (alf-symbol-body rows addr)))
+         (pre (alf-prefix body 300 nil)))
+    (alf-check (cat "w4a3-stack " sym)
+      (and (pairp pre) (equal (car (alf-inst (car pre))) "adrp")
+           (fx= (alf-op-count pre "ldar" 0) 2) (fx= (alf-op-count pre "ldarb" 0) 1)
+           (fx= (alf-op-count pre "stp" 0) 1) (fx> (alf-op-count pre "ret" 0) 0)
+           (fx> (alf-count pre "[x29, #0x10]" 0) 0)
+           (fx= (alf-count pre "sp, sp, #0x0" 0) 0)
+           (alf-clean pre '("svc" "brk" "bl" "blr" "br" "mrs" "msr") '("x18" "w18" "x28"))))))
+
 ;; Audit each Tier-2 symbol.
 (def- alf-t2-symbols ((syms (list str)) (table (list str)) (rows (list str)) (apple bool)) -> bool !io
   (or (null syms) (and (alf-t2-symbol (car syms) table rows apple) (alf-t2-symbols (cdr syms) table rows apple))))
@@ -185,8 +201,9 @@
         (if apple (alf-check "whole Mach-O has zero svc and x18/w18" (alf-clean rows '("svc") '("x18" "w18")))
           nil)
         (alf-symbols '("leaf_add1" "leaf_id" "leaf_ptr" "leaf_si" "leaf_ui" "leaf_not" "leaf_pick8" "leaf_abs") table rows apple leaf)
-        (alf-symbols (if leaf '("gen_nil" "gen_nine" "gen_fail" "gen_nested") '("gen_big" "gen_nil" "gen_div" "gen_nine" "gen_fail" "gen_nested")) table rows apple nil)
-        (if leaf (alf-t2-symbols '("gen_big" "gen_div") table rows apple) nil)))
+        (alf-symbols (if leaf '("gen_nil" "gen_fail" "gen_nested") '("gen_big" "gen_nil" "gen_div" "gen_nine" "gen_fail" "gen_nested")) table rows apple nil)
+        (if leaf (alf-t2-symbols '("gen_big" "gen_div") table rows apple) nil)
+        (if leaf (alf-stk-symbol "gen_nine" table rows apple) nil)))
     obj))
 
 ;; Freestanding Linux test stubs. Only the pthread operations used during a

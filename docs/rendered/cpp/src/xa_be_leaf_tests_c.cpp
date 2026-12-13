@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 56 fns, 0 structs | 6 effectful]
+// [Alien pure view (cpp) | 63 fns, 0 structs | 6 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2528,6 +2528,3290 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   );
 }
 
+/// Wave 4A-3 classifier, signature-gate, and `xa-be-x64-load-tier2-params` emitted `r11`-pair self-tests (Section 3.5, 3.8, Test #10).
+[[nodiscard]] AlVal xa_be_leaf_stc_w4a3_cls_cases() {
+  const auto td_lin = xa_tgt_lookup("x86-64-linux");
+  const auto td_w64 = xa_tgt_lookup("x86-64-pc-windows-msvc");
+  const auto td_a64 = xa_tgt_lookup("aarch64-linux");
+  const auto td_mac = xa_tgt_lookup("aarch64-apple-darwin");
+  const auto p8f = sexp(
+    al_cons("a", "f64"),
+    al_cons("b", "f64"),
+    al_cons("c", "f64"),
+    al_cons("d", "f64"),
+    al_cons("e", "f64"),
+    al_cons("f", "f64"),
+    al_cons("g", "f64"),
+    al_cons("h", "f64")
+  );
+  const auto p10i = sexp(
+    al_cons("a", "i64"),
+    al_cons("b", "i64"),
+    al_cons("c", "i64"),
+    al_cons("d", "i64"),
+    al_cons("e", "i64"),
+    al_cons("f", "i64"),
+    al_cons("g", "i64"),
+    al_cons("h", "i64"),
+    al_cons("i", "bool"),
+    al_cons("j", "i32")
+  );
+  const auto p11i = al_cons(al_cons("k", "i64"), p10i);
+  const auto cw64 = xa_ffi_classify_args(p8f, td_w64, int64_t{0});
+  const auto ca64 = xa_be_a64_classify_args(p10i, td_a64, int64_t{0});
+  const auto cmac = xa_be_a64_classify_args(p10i, td_mac, int64_t{0});
+  const auto fr_t2 = [&]() -> AlVal {
+    const auto f = xa_air_list_to_vec(xa_be_leaf_st_rep(nullptr, int64_t{29}, nullptr));
+    return al_put(f, int64_t{9}, al_put(AlMap{}, int64_t{0}, int64_t{-24}));
+  }();
+  const auto t2_st = xa_be_x64_load_tier2_params(
+    al_list(al_cons(int64_t{4}, al_list(al_sym("raw-slot"), int64_t{0}))),
+    fr_t2,
+    al_list(nullptr, nullptr, nullptr)
+  );
+  const auto t2_ins = al_reverse(al_head(t2_st));
+  const auto t2_body = xa_air_list_to_vec(
+    xa_append_fast(
+      al_list(sexp(int64_t{0}, ".L0")),
+      xa_append_fast(
+        t2_ins,
+        al_list(
+          sexp(int64_t{28}, int64_t{7}, int64_t{7}),
+          sexp(int64_t{5}, "e", ".Lb"),
+          sexp(int64_t{21})
+        )
+      )
+    )
+  );
+  const auto t2_desc = al_list(al_list(int64_t{48}, "raw-f64", int64_t{8}, al_cons(al_sym("mem"), int64_t{-24})));
+  return al_list(
+    al_list("w4a3-sig-10-sysv-ok", xa_be_x64_leaf_u_sig_p(p10i, "i64", nullptr), true),
+    al_list("w4a3-sig-10-win64-ok", xa_be_x64_leaf_u_sig_p(p10i, "i64", true), true),
+    al_list("w4a3-sig-10-a64-ok", xa_be_a64_leaf_u_sig_p(p10i, "i64"), true),
+    al_list(
+      "w4a3-sig-11-sysv-reject",
+      xa_be_x64_leaf_u_sig_p(p11i, "i64", nullptr),
+      nullptr
+    ),
+    al_list("w4a3-sig-11-win64-reject", xa_be_x64_leaf_u_sig_p(p11i, "i64", true), nullptr),
+    al_list("w4a3-sig-11-a64-reject", xa_be_a64_leaf_u_sig_p(p11i, "i64"), nullptr),
+    al_list(
+      "w4a3-win64-sum8-slots",
+      al_list(
+        al_nth(int64_t{2}, al_nth(int64_t{4}, cw64)),
+        al_nth(int64_t{2}, al_nth(int64_t{5}, cw64)),
+        al_nth(int64_t{2}, al_nth(int64_t{6}, cw64)),
+        al_nth(int64_t{2}, al_nth(int64_t{7}, cw64))
+      ),
+      sexp(int64_t{32}, int64_t{40}, int64_t{48}, int64_t{56})
+    ),
+    al_list(
+      "w4a3-win64-sum8-arg-regs-only4",
+      xa_be_x64_leaf_arg_regs_cls(cw64, true, nullptr),
+      sexp(
+        al_cons(al_sym("f"), int64_t{0}),
+        al_cons(al_sym("f"), int64_t{1}),
+        al_cons(al_sym("f"), int64_t{2}),
+        al_cons(al_sym("f"), int64_t{3})
+      )
+    ),
+    al_list(
+      "w4a3-linux-a64-stack-slots",
+      al_list(
+        al_nth(int64_t{2}, al_nth(int64_t{8}, ca64)),
+        al_nth(int64_t{2}, al_nth(int64_t{9}, ca64))
+      ),
+      sexp(int64_t{0}, int64_t{8})
+    ),
+    al_list(
+      "w4a3-apple-a64-packed-slots",
+      al_list(
+        al_nth(int64_t{2}, al_nth(int64_t{8}, cmac)),
+        al_nth(int64_t{3}, al_nth(int64_t{8}, cmac)),
+        al_nth(int64_t{2}, al_nth(int64_t{9}, cmac)),
+        al_nth(int64_t{3}, al_nth(int64_t{9}, cmac))
+      ),
+      sexp(int64_t{0}, int64_t{1}, int64_t{4}, int64_t{4})
+    ),
+    al_list(
+      "w4a3-load-tier2-params-emits-r11-pair",
+      t2_ins,
+      sexp(
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{48}),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{11})
+      )
+    ),
+    al_list(
+      "w4a3-load-tier2-params-pair-passes-mir-prefix",
+      xa_be_leaf_prefix_ok_ex_p(
+        t2_body,
+        "x86-64",
+        ".Lb",
+        t2_desc,
+        int64_t{-32},
+        int64_t{-16},
+        nullptr
+      ),
+      true
+    ),
+    al_list(
+      "w4a3-frameless-desc-with-stack-rejected",
+      xa_be_leaf_desc_ok_p(
+        xa_be_leaf_mk_desc("x86-64", "sysv", nullptr, true, nullptr, int64_t{0}, nullptr),
+        int64_t{2}
+      ),
+      nullptr
+    )
+  );
+}
+
+/// Helper: run `xa-be-leaf-prefix-ok-ex-p` on instruction list xs with explicit caller-stack descriptor and bounds.
+[[nodiscard]] AlVal xa_be_leaf_stc_stk_ok(auto xs, auto isa, auto bail, auto desc, auto flo, auto fhi, auto w64) {
+  return xa_be_leaf_prefix_ok_ex_p(xa_air_list_to_vec(xs), isa, bail, desc, flo, fhi, w64);
+}
+
+/// Wave 4A-3 Section 3.5 caller-stack MIR prefix exception positives & adversarial negatives (Test #10).
+[[nodiscard]] AlVal xa_be_leaf_stc_w4a3_mir_cases() {
+  const auto d_all = al_list(
+    al_list(int64_t{16}, "tagged-61-signed", int64_t{8}, al_cons(al_sym("gpr"), int64_t{0})),
+    al_list(
+      int64_t{24},
+      "tagged-60-unsigned",
+      int64_t{8},
+      al_cons(al_sym("gpr"), int64_t{10})
+    ),
+    al_list(int64_t{32}, "raw-i32", int64_t{4}, al_cons(al_sym("gpr"), int64_t{8})),
+    al_list(int64_t{40}, "raw-u32", int64_t{4}, al_cons(al_sym("gpr"), int64_t{9})),
+    al_list(int64_t{48}, "raw-bool", int64_t{1}, al_cons(al_sym("gpr"), int64_t{7})),
+    al_list(int64_t{56}, "raw-f64", int64_t{8}, al_cons(al_sym("fpr"), int64_t{4}))
+  );
+  const auto d_k2 = al_list(
+    al_list(int64_t{64}, "raw-f64", int64_t{8}, al_cons(al_sym("mem"), int64_t{-104})),
+    al_list(int64_t{72}, "raw-f64", int64_t{8}, al_cons(al_sym("mem"), int64_t{-112}))
+  );
+  const auto d_i32 = al_list(al_list(int64_t{16}, "raw-i32", int64_t{4}, al_cons(al_sym("gpr"), int64_t{0})));
+  const auto d_a64 = al_list(
+    al_list(int64_t{16}, "raw-bool", int64_t{1}, al_cons(al_sym("gpr"), int64_t{8})),
+    al_list(int64_t{17}, "raw-bool", int64_t{1}, al_cons(al_sym("gpr"), int64_t{9})),
+    al_list(int64_t{20}, "raw-i32", int64_t{4}, al_cons(al_sym("gpr"), int64_t{10})),
+    al_list(
+      int64_t{24},
+      "tagged-60-unsigned",
+      int64_t{8},
+      al_cons(al_sym("gpr"), int64_t{11})
+    ),
+    al_list(int64_t{32}, "raw-f64", int64_t{8}, al_cons(al_sym("fpr"), int64_t{4})),
+    al_list(int64_t{40}, "raw-f64", int64_t{8}, al_cons(al_sym("mem"), int64_t{-48}))
+  );
+  return al_list(
+    al_list(
+      "w4a3-x64-all-tags-t2-prefix-ok",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{34}, int64_t{0}, int64_t{3}),
+          sexp(int64_t{2}, int64_t{10}, int64_t{5}, int64_t{24}),
+          sexp(int64_t{34}, int64_t{10}, int64_t{3}),
+          sexp(int64_t{135}, int64_t{11}, int64_t{5}, int64_t{32}),
+          sexp(int64_t{145}, int64_t{32}, int64_t{8}, int64_t{11}),
+          sexp(int64_t{34}, int64_t{8}, int64_t{3}),
+          sexp(int64_t{135}, int64_t{9}, int64_t{5}, int64_t{40}),
+          sexp(int64_t{34}, int64_t{9}, int64_t{3}),
+          sexp(int64_t{38}, int64_t{7}, int64_t{5}, int64_t{48}),
+          sexp(int64_t{95}, int64_t{4}, int64_t{5}, int64_t{56}),
+          sexp(int64_t{28}, int64_t{7}, int64_t{7}),
+          sexp(int64_t{5}, "e", ".Lb"),
+          sexp(int64_t{86}, int64_t{0}, int64_t{4}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        ".Lb",
+        d_all,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      true
+    ),
+    al_list(
+      "w4a3-x64-k2-n96-two-spilled-f64-r11-pairs-ok",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{64}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-104}, int64_t{11}),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{72}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-112}, int64_t{11}),
+          sexp(int64_t{28}, int64_t{7}, int64_t{7}),
+          sexp(int64_t{5}, "e", ".Lb"),
+          sexp(int64_t{95}, int64_t{0}, int64_t{5}, int64_t{-112}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        ".Lb",
+        d_k2,
+        int64_t{-112},
+        int64_t{-16},
+        nullptr
+      ),
+      true
+    ),
+    al_list(
+      "w4a3-a64-apple-packed-t2-prefix-ok",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("ldr-b"), int64_t{8}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("ldr-b"), int64_t{9}, int64_t{29}, int64_t{17}),
+          sexp(al_sym("ldrsw-x"), int64_t{10}, int64_t{29}, int64_t{20}),
+          sexp(al_sym("ldr-x"), int64_t{11}, int64_t{29}, int64_t{24}),
+          sexp(al_sym("ldr-d"), int64_t{4}, int64_t{29}, int64_t{32}),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{40}),
+          sexp(al_sym("stur-x"), int64_t{16}, int64_t{29}, int64_t{-48}),
+          sexp(al_sym("cbz"), int64_t{0}, ".Lb"),
+          sexp(al_sym("fadd-d"), int64_t{0}, int64_t{0}, int64_t{4}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        ".Lb",
+        d_a64,
+        int64_t{-64},
+        int64_t{-16},
+        nullptr
+      ),
+      true
+    ),
+    al_list(
+      "w4a3-neg-x64-write-caller-stack-gpr",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{3}, int64_t{5}, int64_t{16}, int64_t{0}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_all,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-x64-write-caller-stack-xmm",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{96}, int64_t{5}, int64_t{56}, int64_t{4}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_all,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-a64-write-caller-stack",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("str-x"), int64_t{0}, int64_t{29}, int64_t{24}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        d_a64,
+        int64_t{-64},
+        int64_t{-16},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-x64-load-retaddr-rbp8",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{8}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_all,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-x64-load-saved-rbp0",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{0}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_all,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-x64-load-undeclared-rbp80",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{80}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_all,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-a64-load-saved-lr-x29-8",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("ldr-x"), int64_t{0}, int64_t{29}, int64_t{8}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        d_a64,
+        int64_t{-64},
+        int64_t{-16},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-a64-unaligned-desc-4b",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("ldrsw-x"), int64_t{10}, int64_t{29}, int64_t{18}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        al_list(al_list(int64_t{18}, "raw-i32", int64_t{4}, al_cons(al_sym("gpr"), int64_t{10}))),
+        int64_t{-64},
+        int64_t{-16},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-x64-wrong-width-8b-on-u32",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{9}, int64_t{5}, int64_t{40}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_all,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-x64-wrong-width-8b-on-bool",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{7}, int64_t{5}, int64_t{48}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_all,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-x64-wrong-width-4b-on-i64",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{135}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_all,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-a64-wrong-width-ldrx-on-bool",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("ldr-x"), int64_t{8}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        d_a64,
+        int64_t{-64},
+        int64_t{-16},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-x64-load-after-store",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{3}, int64_t{7}, int64_t{0}, int64_t{6}),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        ".Lb",
+        d_all,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-x64-load-after-fp",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{86}, int64_t{0}, int64_t{1}),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_all,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-x64-load-after-branch-label",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{28}, int64_t{7}, int64_t{7}),
+          sexp(int64_t{5}, "e", ".L1"),
+          sexp(int64_t{0}, ".L1"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_all,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-a64-load-after-store",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("str-x"), int64_t{0}, int64_t{1}, int64_t{0}),
+          sexp(al_sym("ldr-x"), int64_t{11}, int64_t{29}, int64_t{24}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        ".Lb",
+        d_a64,
+        int64_t{-64},
+        int64_t{-16},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-i32-lone-mov-rm32",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{135}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{34}, int64_t{0}, int64_t{3}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i32,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-i32-movsx-wrong-src",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{135}, int64_t{11}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{145}, int64_t{32}, int64_t{0}, int64_t{6}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i32,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-i32-movsx-width-16",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{135}, int64_t{11}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{145}, int64_t{16}, int64_t{0}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i32,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-i32-separated-pair",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{135}, int64_t{11}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{1}, int64_t{10}, int64_t{6}),
+          sexp(int64_t{145}, int64_t{32}, int64_t{0}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i32,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-i32-label-between-pair",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{135}, int64_t{11}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{0}, ".Lm"),
+          sexp(int64_t{145}, int64_t{32}, int64_t{0}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i32,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-i32-indexed-120",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{120}, int64_t{0}, int64_t{5}, int64_t{11}, int64_t{16}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i32,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-i32-scratch-read-after-pair",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{135}, int64_t{11}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{145}, int64_t{32}, int64_t{0}, int64_t{11}),
+          sexp(int64_t{23}, int64_t{0}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i32,
+        int64_t{-64},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-f64-store-wrong-arg-slot",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{64}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-112}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        ".Lb",
+        d_k2,
+        int64_t{-112},
+        int64_t{-16},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-f64-store-temp-slot",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{64}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        ".Lb",
+        d_k2,
+        int64_t{-112},
+        int64_t{-16},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-f64-store-cs-slot-8",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{64}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-8}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        ".Lb",
+        al_list(al_list(int64_t{64}, "raw-f64", int64_t{8}, al_cons(al_sym("mem"), int64_t{-8}))),
+        int64_t{-112},
+        int64_t{-16},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-f64-store-cs-slot-16",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{64}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        ".Lb",
+        al_list(al_list(int64_t{64}, "raw-f64", int64_t{8}, al_cons(al_sym("mem"), int64_t{-16}))),
+        int64_t{-112},
+        int64_t{-16},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-f64-store-below-alloc-120",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{72}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-120}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        ".Lb",
+        al_list(al_list(int64_t{72}, "raw-f64", int64_t{8}, al_cons(al_sym("mem"), int64_t{-120}))),
+        int64_t{-112},
+        int64_t{-16},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-f64-store-wrong-width-mr32",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{64}),
+          sexp(int64_t{136}, int64_t{5}, int64_t{-104}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        ".Lb",
+        d_k2,
+        int64_t{-112},
+        int64_t{-16},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-f64-wrong-scratch-r10",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{10}, int64_t{5}, int64_t{64}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-104}, int64_t{10}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        ".Lb",
+        d_k2,
+        int64_t{-112},
+        int64_t{-16},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-f64-separated-pair",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{64}),
+          sexp(int64_t{1}, int64_t{10}, int64_t{7}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-104}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        ".Lb",
+        d_k2,
+        int64_t{-112},
+        int64_t{-16},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-f64-jump-lands-on-store",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{64}),
+          sexp(int64_t{0}, ".Ls"),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-104}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        ".Lb",
+        d_k2,
+        int64_t{-112},
+        int64_t{-16},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-f64-r11-read-after-store",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{64}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-104}, int64_t{11}),
+          sexp(int64_t{1}, int64_t{0}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        ".Lb",
+        d_k2,
+        int64_t{-112},
+        int64_t{-16},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-neg-win64-xmm6-stack-load",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{95}, int64_t{6}, int64_t{5}, int64_t{48}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        al_list(al_list(int64_t{48}, "raw-f64", int64_t{8}, al_cons(al_sym("fpr"), int64_t{6}))),
+        int64_t{-64},
+        int64_t{0},
+        true
+      ),
+      nullptr
+    )
+  );
+}
+
+/// Round-2 Wave 4A-3 adversarial MIR & descriptor regressions (Sol-H1, Opus-L1, Sol-M1, Opus-L2, Opus-L4).
+[[nodiscard]] AlVal xa_be_leaf_stc_w4a3_r2_cases() {
+  const auto d_i32_0 = al_list(al_list(int64_t{16}, "raw-i32", int64_t{4}, al_cons(al_sym("gpr"), int64_t{0})));
+  const auto d_i32_1 = al_list(al_list(int64_t{16}, "raw-i32", int64_t{4}, al_cons(al_sym("gpr"), int64_t{1})));
+  const auto d_i64_0 = al_list(al_list(int64_t{16}, "tagged-61-signed", int64_t{8}, al_cons(al_sym("gpr"), int64_t{0})));
+  const auto d_two = al_list(
+    al_list(int64_t{16}, "tagged-61-signed", int64_t{8}, al_cons(al_sym("gpr"), int64_t{0})),
+    al_list(
+      int64_t{24},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("gpr"), int64_t{10})
+    )
+  );
+  const auto d_f64_4 = al_list(al_list(int64_t{48}, "raw-f64", int64_t{8}, al_cons(al_sym("fpr"), int64_t{4})));
+  const auto d_i32_m = al_list(al_list(int64_t{24}, "raw-i32", int64_t{4}, al_cons(al_sym("mem"), int64_t{-16})));
+  const auto da_i64 = al_list(al_list(int64_t{16}, "tagged-61-signed", int64_t{8}, al_cons(al_sym("gpr"), int64_t{8})));
+  const auto da_f64 = al_list(al_list(int64_t{32}, "raw-f64", int64_t{8}, al_cons(al_sym("fpr"), int64_t{4})));
+  const auto da_f64m = al_list(al_list(int64_t{16}, "raw-f64", int64_t{8}, al_cons(al_sym("mem"), int64_t{-16})));
+  const auto p7 = sexp(
+    al_cons(al_sym("a"), "i32"),
+    al_cons(al_sym("b"), "i32"),
+    al_cons(al_sym("c"), "i32"),
+    al_cons(al_sym("d"), "i32"),
+    al_cons(al_sym("e"), "i32"),
+    al_cons(al_sym("f"), "i32"),
+    al_cons(al_sym("g"), "i32")
+  );
+  const auto s7 = al_cat("(air-module m (func f7 ((a val) (b val) (c val) (d val) (e val) (f val) (g val)) -> (val)", " (block entry ((a val) (b val) (c val) (d val) (e val) (f val) (g val))", "  (= (wa i64) (l.val.bits a)) (= (wg i64) (l.val.bits g)) (= (s i64) (l.add wa wg))", "  (= (r val) (l.fix.word s)) (ret r))))");
+  const auto u7 = xa_be_leaf_st_unify(
+    s7,
+    sexp(
+      al_cons("a", "i32"),
+      al_cons("b", "i32"),
+      al_cons("c", "i32"),
+      al_cons("d", "i32"),
+      al_cons("e", "i32"),
+      al_cons("f", "i32"),
+      al_cons("g", "i32")
+    ),
+    "i64"
+  );
+  const auto tdx = xa_tgt_lookup("x86-64-linux");
+  const auto cls7 = xa_ffi_classify_args(p7, tdx, int64_t{0});
+  const auto tags7 = al_if(al_is_null(u7), [&]() { return nullptr; }, [&]() { return xa_be_leaf_ub_tag_list(xa_air_fn_params(al_nth(int64_t{0}, u7)), al_nth(int64_t{3}, u7)); });
+  const auto plan7 = al_if(al_is_null(u7), [&]() { return nullptr; }, [&]() { return std::vector<AlVal>{al_sym("leaf-c-abi"), cls7, tags7, tdx}; });
+  const auto c7 = [&]() -> AlVal {
+    if (al_is_null(u7)) {
+      return nullptr;
+    } else {
+      return xa_be_x64_leaf_u_compile_plan(
+        al_nth(int64_t{0}, u7),
+        "f7",
+        "f7",
+        xa_be_x64_leaf_ra_tgt_sysv(),
+        tdx,
+        plan7
+      );
+    }
+  }();
+  const auto h7 = al_if(al_is_pair(c7), [&]() { return al_tail(c7); }, [&]() { return nullptr; });
+  const auto g7_home = al_if(al_is_pair(h7), [&]() { return al_nth(int64_t{3}, al_head(h7)); }, [&]() { return nullptr; });
+  const auto g7_wrong = [&]() -> AlVal {
+    if (al_is_pair(g7_home) &&
+      al_eq(al_head(g7_home), al_sym("gpr")) &&
+      (al_tail(g7_home) == int64_t{0})) {
+      return int64_t{10};
+    } else {
+      return int64_t{0};
+    }
+  }();
+  const auto p9 = sexp(
+    al_cons(al_sym("a"), "i32"),
+    al_cons(al_sym("b"), "i32"),
+    al_cons(al_sym("c"), "i32"),
+    al_cons(al_sym("d"), "i32"),
+    al_cons(al_sym("e"), "i32"),
+    al_cons(al_sym("f"), "i32"),
+    al_cons(al_sym("g"), "i32"),
+    al_cons(al_sym("h"), "i32"),
+    al_cons(al_sym("i"), "i32")
+  );
+  const auto s9 = al_cat("(air-module m (func f9 ((a val) (b val) (c val) (d val) (e val) (f val) (g val) (h val) (i val)) -> (val)", " (block entry ((a val) (b val) (c val) (d val) (e val) (f val) (g val) (h val) (i val))", "  (= (wa i64) (l.val.bits a)) (= (wi i64) (l.val.bits i)) (= (s i64) (l.add wa wi))", "  (= (r val) (l.fix.word s)) (ret r))))");
+  const auto u9 = xa_be_leaf_st_unify(
+    s9,
+    sexp(
+      al_cons("a", "i32"),
+      al_cons("b", "i32"),
+      al_cons("c", "i32"),
+      al_cons("d", "i32"),
+      al_cons("e", "i32"),
+      al_cons("f", "i32"),
+      al_cons("g", "i32"),
+      al_cons("h", "i32"),
+      al_cons("i", "i32")
+    ),
+    "i64"
+  );
+  const auto tda = xa_tgt_lookup("aarch64-linux");
+  const auto cls9 = xa_be_a64_classify_args(p9, tda, int64_t{0});
+  const auto tags9 = al_if(al_is_null(u9), [&]() { return nullptr; }, [&]() { return xa_be_leaf_ub_tag_list(xa_air_fn_params(al_nth(int64_t{0}, u9)), al_nth(int64_t{3}, u9)); });
+  const auto plan9 = al_if(al_is_null(u9), [&]() { return nullptr; }, [&]() { return std::vector<AlVal>{al_sym("leaf-c-abi"), cls9, tags9, tda}; });
+  const auto c9 = [&]() -> AlVal {
+    if (al_is_null(u9)) {
+      return nullptr;
+    } else {
+      return xa_be_a64_leaf_u_compile_plan(
+        al_nth(int64_t{0}, u9),
+        "f9",
+        "f9",
+        xa_be_a64_leaf_ra_tgt(),
+        plan9
+      );
+    }
+  }();
+  const auto h9 = al_if(al_is_pair(c9), [&]() { return al_tail(c9); }, [&]() { return nullptr; });
+  const auto i9_home = al_if(al_is_pair(h9), [&]() { return al_nth(int64_t{3}, al_head(h9)); }, [&]() { return nullptr; });
+  const auto i9_wrong = [&]() -> AlVal {
+    if (al_is_pair(i9_home) && al_eq(al_head(i9_home), al_sym("gpr"))) {
+      if (al_tail(i9_home) == int64_t{8}) {
+        return int64_t{9};
+      } else {
+        return int64_t{8};
+      }
+    } else {
+      return int64_t{9};
+    }
+  }();
+  const auto da_n0 = xa_be_a64_leaf_mk_desc_ex(nullptr, nullptr, nullptr, int64_t{0}, true);
+  const auto pa_n0 = xa_be_a64_leaf_prologue(da_n0);
+  const auto mda_n0 = xa_be_leaf_md_desc(
+    xa_append_fast(
+      pa_n0,
+      sexp(
+        sexp(al_sym("ldr-x"), int64_t{0}, int64_t{29}, int64_t{16}),
+        sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
+        sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
+        sexp(al_sym("ret"))
+      )
+    ),
+    "k",
+    "aarch64",
+    "aapcs64"
+  );
+  return al_list(
+    al_list(
+      "w4a3-r2-neg-reg-wildcard-rejected",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{135}, int64_t{11}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{145}, int64_t{32}, int64_t{0}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        sexp(sexp(int64_t{16}, "raw-i32", int64_t{4}, al_sym("reg"))),
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-x64-i32-wrong-dst-reg",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{135}, int64_t{11}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{145}, int64_t{32}, int64_t{1}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i32_0,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-x64-f64-wrong-dst-xmm",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{95}, int64_t{3}, int64_t{5}, int64_t{48}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_f64_4,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-x64-i64-wrong-dst-reg",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{10}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i64_0,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-x64-missing-load",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{4}, int64_t{0}, int64_t{0}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i32_0,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-x64-missing-one-of-two",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_two,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-x64-duplicate-load",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i64_0,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-x64-disp-exceeds-i32",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{4294967312LL}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        al_list(
+          al_list(
+            int64_t{4294967312LL},
+            "tagged-61-signed",
+            int64_t{8},
+            al_cons(al_sym("gpr"), int64_t{0})
+          )
+        ),
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-x64-loop-to-entry-lbl0",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{7}, ".L0")
+        ),
+        "x86-64",
+        nullptr,
+        d_i64_0,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-x64-spilled-int-wrong-slot",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{135}, int64_t{11}, int64_t{5}, int64_t{24}),
+          sexp(int64_t{145}, int64_t{32}, int64_t{11}, int64_t{11}),
+          sexp(int64_t{34}, int64_t{11}, int64_t{3}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i32_m,
+        int64_t{-32},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-pos-x64-spilled-int-exact-slot",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{135}, int64_t{11}, int64_t{5}, int64_t{24}),
+          sexp(int64_t{145}, int64_t{32}, int64_t{11}, int64_t{11}),
+          sexp(int64_t{34}, int64_t{11}, int64_t{3}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i32_m,
+        int64_t{-32},
+        int64_t{0},
+        nullptr
+      ),
+      true
+    ),
+    al_list(
+      "w4a3-r2-neg-a64-wrong-dst-gpr",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("ldr-x"), int64_t{9}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_i64,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-a64-wrong-dst-fpr",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("ldr-d"), int64_t{5}, int64_t{29}, int64_t{32}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_f64,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-a64-missing-load",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("movz"), int64_t{0}, int64_t{0}, int64_t{0}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_i64,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-a64-duplicate-load",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("ldr-x"), int64_t{8}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("ldr-x"), int64_t{8}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_i64,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-a64-overlapping-desc",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("ldr-x"), int64_t{8}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("ldrsw-x"), int64_t{9}, int64_t{29}, int64_t{20}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        al_list(
+          al_list(int64_t{16}, "tagged-61-signed", int64_t{8}, al_cons(al_sym("gpr"), int64_t{8})),
+          al_list(int64_t{20}, "raw-i32", int64_t{4}, al_cons(al_sym("gpr"), int64_t{9}))
+        ),
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-prod-x64-home-exact-gpr",
+      (al_is_pair(g7_home) && al_eq(al_head(g7_home), al_sym("gpr"))),
+      true
+    ),
+    al_list(
+      "w4a3-r2-prod-x64-mut-wrong-reg-rejected",
+      xa_be_leaf_stc_stk_ok(
+        al_list(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{135}, int64_t{11}, int64_t{5}, int64_t{16}),
+          al_list(int64_t{145}, int64_t{32}, g7_wrong, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        h7,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-prod-x64-mut-missing-rejected",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{4}, int64_t{0}, int64_t{0}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        h7,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-prod-x64-mut-dup-rejected",
+      xa_be_leaf_stc_stk_ok(
+        al_list(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{135}, int64_t{11}, int64_t{5}, int64_t{16}),
+          al_list(int64_t{145}, int64_t{32}, al_tail(g7_home), int64_t{11}),
+          sexp(int64_t{135}, int64_t{11}, int64_t{5}, int64_t{16}),
+          al_list(int64_t{145}, int64_t{32}, al_tail(g7_home), int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        h7,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-prod-a64-home-exact-gpr",
+      (al_is_pair(i9_home) && al_eq(al_head(i9_home), al_sym("gpr"))),
+      true
+    ),
+    al_list(
+      "w4a3-r2-prod-a64-mut-wrong-reg-rejected",
+      xa_be_leaf_stc_stk_ok(
+        al_list(
+          sexp(al_sym("lbl"), ".L0"),
+          al_list(al_sym("ldrsw-x"), i9_wrong, int64_t{29}, int64_t{16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        h9,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-x64-i32-scratch-rax-escapes-ret",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{135}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{145}, int64_t{32}, int64_t{1}, int64_t{0}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i32_1,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-pos-x64-i32-scratch-rax-killed-before-ret",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{135}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{145}, int64_t{32}, int64_t{1}, int64_t{0}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i32_1,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      true
+    ),
+    al_list(
+      "w4a3-r2-neg-x64-i32-scratch-rdx-escapes-ret",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{135}, int64_t{2}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{145}, int64_t{32}, int64_t{1}, int64_t{2}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i32_1,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-a64-f64-x16-read-mov",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("stur-x"), int64_t{16}, int64_t{29}, int64_t{-16}),
+          sexp(al_sym("mov-rr"), int64_t{0}, int64_t{16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_f64m,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-a64-f64-x16-read-cbz",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("stur-x"), int64_t{16}, int64_t{29}, int64_t{-16}),
+          sexp(al_sym("cbz"), int64_t{16}, ".Lb"),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        ".Lb",
+        da_f64m,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-a64-f64-x16-read-tbz",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("stur-x"), int64_t{16}, int64_t{29}, int64_t{-16}),
+          sexp(al_sym("tbz"), int64_t{16}, int64_t{0}, ".Lb"),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        ".Lb",
+        da_f64m,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-a64-f64-x16-read-after-branch",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("stur-x"), int64_t{16}, int64_t{29}, int64_t{-16}),
+          sexp(al_sym("b"), ".L1"),
+          sexp(al_sym("lbl"), ".L1"),
+          sexp(al_sym("add-r"), int64_t{0}, int64_t{0}, int64_t{16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_f64m,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-pos-a64-f64-x16-killed-before-read",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("stur-x"), int64_t{16}, int64_t{29}, int64_t{-16}),
+          sexp(al_sym("movz"), int64_t{16}, int64_t{0}, int64_t{0}),
+          sexp(al_sym("mov-rr"), int64_t{0}, int64_t{16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_f64m,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      true
+    ),
+    al_list(
+      "w4a3-r2-neg-x64-lock-xadd-rbp",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{72}, int64_t{5}, int64_t{16}, int64_t{0}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i64_0,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-x64-movdqu-store-rbp",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{151}, int64_t{5}, int64_t{16}, int64_t{0}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i64_0,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-x64-vsib-rbp",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{210}, int64_t{0}, int64_t{5}, int64_t{1}, int64_t{0}, int64_t{16}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i64_0,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-x64-add-rbp",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{11}, int64_t{5}, int64_t{8}),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i64_0,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-x64-mov-rbp",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{1}, int64_t{5}, int64_t{0}),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i64_0,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-x64-sub-rsp",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, ".L0"),
+          sexp(int64_t{12}, int64_t{4}, int64_t{16}),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        d_i64_0,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-a64-add-x29",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("add-i"), int64_t{29}, int64_t{29}, int64_t{8}),
+          sexp(al_sym("ldr-x"), int64_t{8}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_i64,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-a64-stp-pre-x29",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("ldr-x"), int64_t{8}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("stp-pre"), int64_t{0}, int64_t{1}, int64_t{29}, int64_t{2}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_i64,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-a64-str-pre-x29",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("ldr-x"), int64_t{8}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("str-pre"), int64_t{0}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_i64,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-neg-a64-sub-sp",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), ".L0"),
+          sexp(al_sym("sub-i"), int64_t{31}, int64_t{31}, int64_t{16}),
+          sexp(al_sym("ldr-x"), int64_t{8}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_i64,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r2-a64-n0-prologue-no-sub-sp0",
+      pa_n0,
+      sexp(
+        sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
+        sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31})
+      )
+    ),
+    al_list(
+      "w4a3-r2-a64-n0-md-desc-roundtrip",
+      al_and(
+        (!al_is_null(mda_n0)),
+        [&]() -> AlVal {
+          return al_and(
+            (xa_be_leaf_desc_n(al_at_c<0>(mda_n0)) == int64_t{0}),
+            [&]() -> AlVal {
+              return al_and(
+                xa_be_leaf_desc_framed_p(al_at_c<0>(mda_n0)),
+                [&]() -> AlVal {
+                  return (xa_be_leaf_md_npro(al_at_c<0>(mda_n0)) == int64_t{2});
+                }
+              );
+            }
+          );
+        }
+      ),
+      true
+    )
+  );
+}
+
+/// Round-3 Wave 4A-3 Sol-R2-H1 assembler regressions (misdirected/copy-misdirected/omitted/double-promoted non-f64 spills).
+[[nodiscard]] AlVal xa_be_leaf_stc_w4a3_r3_asm_cases() {
+  const auto tdx = xa_tgt_lookup("x86-64-linux");
+  const auto tda = xa_tgt_lookup("aarch64-linux");
+  const auto p7u = sexp(
+    al_cons("a", "u64"),
+    al_cons("b", "u64"),
+    al_cons("c", "u64"),
+    al_cons("d", "u64"),
+    al_cons("e", "u64"),
+    al_cons("f", "u64"),
+    al_cons("g", "u64")
+  );
+  const auto p8u = xa_append_fast(p7u, sexp(al_cons("h", "u64")));
+  const auto t7u = sexp(
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod"
+  );
+  const auto t8u = al_cons("raw-u64-mod", t7u);
+  const auto c7x = xa_ffi_classify_args(p7u, tdx, int64_t{0});
+  const auto c8x = xa_ffi_classify_args(p8u, tdx, int64_t{0});
+  const auto hx1 = al_list(al_list(int64_t{16}, "raw-u64-mod", int64_t{8}, al_cons(al_sym("mem"), int64_t{-24})));
+  const auto hx2 = al_list(
+    al_list(int64_t{16}, "raw-u64-mod", int64_t{8}, al_cons(al_sym("mem"), int64_t{-24})),
+    al_list(int64_t{24}, "raw-u64-mod", int64_t{8}, al_cons(al_sym("mem"), int64_t{-32}))
+  );
+  const auto p9u = xa_append_fast(p8u, sexp(al_cons("i", "u64")));
+  const auto p10u = xa_append_fast(p9u, sexp(al_cons("j", "u64")));
+  const auto t9u = al_cons("raw-u64-mod", t8u);
+  const auto t10u = al_cons("raw-u64-mod", t9u);
+  const auto c9a = xa_be_a64_classify_args(p9u, tda, int64_t{0});
+  const auto c10a = xa_be_a64_classify_args(p10u, tda, int64_t{0});
+  const auto x_ok = xa_be_x64_leaf_u_assemble(
+    "f",
+    p7u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(int64_t{0}, ".Lleaf_f"),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{7}),
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{11}),
+        sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-16}),
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{-24}),
+        sexp(int64_t{23}, int64_t{0}, int64_t{11}),
+        sexp(int64_t{21})
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    tdx,
+    t7u,
+    c7x
+  );
+  const auto x_fwd = xa_be_x64_leaf_u_assemble(
+    "f",
+    p7u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(int64_t{0}, ".Lleaf_f"),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{7}),
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+        sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-16}),
+        sexp(int64_t{23}, int64_t{0}, int64_t{11}),
+        sexp(int64_t{21})
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    tdx,
+    t7u,
+    c7x
+  );
+  const auto x_mis = xa_be_x64_leaf_u_assemble(
+    "f",
+    p7u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(int64_t{0}, ".Lleaf_f"),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{7}),
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{11}),
+        sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-16}),
+        sexp(int64_t{23}, int64_t{0}, int64_t{11}),
+        sexp(int64_t{21})
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    tdx,
+    t7u,
+    c7x
+  );
+  const auto x_cmis = xa_be_x64_leaf_u_assemble(
+    "f",
+    p7u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(int64_t{0}, ".Lleaf_f"),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{7}),
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+        sexp(int64_t{1}, int64_t{10}, int64_t{11}),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{10}),
+        sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-16}),
+        sexp(int64_t{23}, int64_t{0}, int64_t{11}),
+        sexp(int64_t{21})
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    tdx,
+    t7u,
+    c7x
+  );
+  const auto x_omit = xa_be_x64_leaf_u_assemble(
+    "f",
+    p7u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(int64_t{0}, ".Lleaf_f"),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{7}),
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+        sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-16}),
+        sexp(int64_t{21})
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    tdx,
+    t7u,
+    c7x
+  );
+  const auto x_dbl = xa_be_x64_leaf_u_assemble(
+    "f",
+    p8u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(int64_t{0}, ".Lleaf_f"),
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{24}),
+        sexp(int64_t{1}, int64_t{0}, int64_t{11}),
+        sexp(int64_t{21})
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{24},
+      int64_t{8},
+      hx2,
+    },
+    tdx,
+    t8u,
+    c8x
+  );
+  const auto a_ok = xa_be_a64_leaf_u_assemble(
+    "f",
+    p9u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(al_sym("lbl"), ".Lleaf_f"),
+        sexp(al_sym("stur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+        sexp(al_sym("stur-x"), int64_t{16}, int64_t{29}, int64_t{-24}),
+        sexp(al_sym("ldur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldur-x"), int64_t{16}, int64_t{29}, int64_t{-24}),
+        sexp(al_sym("add-r"), int64_t{0}, int64_t{0}, int64_t{16}),
+        sexp(al_sym("ret"))
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    t9u,
+    c9a
+  );
+  const auto a_fwd = xa_be_a64_leaf_u_assemble(
+    "f",
+    p9u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(al_sym("lbl"), ".Lleaf_f"),
+        sexp(al_sym("stur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+        sexp(al_sym("ldur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("add-r"), int64_t{0}, int64_t{0}, int64_t{16}),
+        sexp(al_sym("ret"))
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    t9u,
+    c9a
+  );
+  const auto a_mis = xa_be_a64_leaf_u_assemble(
+    "f",
+    p9u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(al_sym("lbl"), ".Lleaf_f"),
+        sexp(al_sym("stur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+        sexp(al_sym("stur-x"), int64_t{16}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("add-r"), int64_t{0}, int64_t{0}, int64_t{16}),
+        sexp(al_sym("ret"))
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    t9u,
+    c9a
+  );
+  const auto a_cmis = xa_be_a64_leaf_u_assemble(
+    "f",
+    p9u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(al_sym("lbl"), ".Lleaf_f"),
+        sexp(al_sym("stur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+        sexp(al_sym("mov-rr"), int64_t{9}, int64_t{16}),
+        sexp(al_sym("stur-x"), int64_t{9}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("add-r"), int64_t{0}, int64_t{0}, int64_t{16}),
+        sexp(al_sym("ret"))
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    t9u,
+    c9a
+  );
+  const auto a_omit = xa_be_a64_leaf_u_assemble(
+    "f",
+    p9u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(al_sym("lbl"), ".Lleaf_f"),
+        sexp(al_sym("stur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+        sexp(al_sym("ldur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ret"))
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    t9u,
+    c9a
+  );
+  const auto a_dbl = xa_be_a64_leaf_u_assemble(
+    "f",
+    p10u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(al_sym("lbl"), ".Lleaf_f"),
+        sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+        sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{24}),
+        sexp(al_sym("mov-rr"), int64_t{0}, int64_t{16}),
+        sexp(al_sym("ret"))
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{24},
+      int64_t{8},
+      hx2,
+    },
+    t10u,
+    c10a
+  );
+  return al_list(
+    al_list(
+      "w4a3-r3-pos-x64-asm-exact-spill",
+      ((!al_is_null(x_ok)) && al_eq(al_at_c<0>(x_ok), al_sym("leaf-clone"))),
+      true
+    ),
+    al_list(
+      "w4a3-r3-pos-x64-asm-genuine-forwarded-r11",
+      ((!al_is_null(x_fwd)) && al_eq(al_at_c<0>(x_fwd), al_sym("leaf-clone"))),
+      true
+    ),
+    al_list("w4a3-r3-neg-x64-asm-sol-r2-h1-misdirected-store", x_mis, nullptr),
+    al_list("w4a3-r3-neg-x64-asm-copy-misdirected-store", x_cmis, nullptr),
+    al_list("w4a3-r3-neg-x64-asm-omitted-dead-store", x_omit, nullptr),
+    al_list("w4a3-r3-neg-x64-asm-double-promoted-r11", x_dbl, nullptr),
+    al_list(
+      "w4a3-r3-pos-a64-asm-exact-spill",
+      ((!al_is_null(a_ok)) && al_eq(al_at_c<0>(a_ok), al_sym("leaf-clone"))),
+      true
+    ),
+    al_list(
+      "w4a3-r3-pos-a64-asm-genuine-forwarded-x16",
+      ((!al_is_null(a_fwd)) && al_eq(al_at_c<0>(a_fwd), al_sym("leaf-clone"))),
+      true
+    ),
+    al_list("w4a3-r3-neg-a64-asm-sol-r2-h1-misdirected-store", a_mis, nullptr),
+    al_list("w4a3-r3-neg-a64-asm-copy-misdirected-store", a_cmis, nullptr),
+    al_list("w4a3-r3-neg-a64-asm-omitted-dead-store", a_omit, nullptr),
+    al_list("w4a3-r3-neg-a64-asm-double-promoted-x16", a_dbl, nullptr)
+  );
+}
+
+/// Round-3 Wave 4A-3 Opus-R2-M1 & Sol/Opus-R2-L1 MIR verifier regressions (XP1..XP4, AP1..AP3, XN6G, AN1F, AE1..AE4,
+/// duplicate GPR/FPR homes, and standalone implicit SP/LR writers push/pop/push-i/call/call-r/bl/blr).
+[[nodiscard]] AlVal xa_be_leaf_stc_w4a3_r3_mir_cases() {
+  const auto dx_pm = al_list(
+    al_list(
+      int64_t{16},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("gpr"), int64_t{11})
+    ),
+    al_list(
+      int64_t{24},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("mem"), int64_t{-16})
+    )
+  );
+  const auto dx_mp = al_list(
+    al_list(
+      int64_t{16},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("mem"), int64_t{-16})
+    ),
+    al_list(
+      int64_t{24},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("gpr"), int64_t{11})
+    )
+  );
+  const auto dx_pp = al_list(
+    al_list(
+      int64_t{16},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("gpr"), int64_t{11})
+    ),
+    al_list(
+      int64_t{24},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("gpr"), int64_t{11})
+    )
+  );
+  const auto dx_pf = al_list(
+    al_list(
+      int64_t{16},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("gpr"), int64_t{11})
+    ),
+    al_list(int64_t{24}, "raw-f64", int64_t{8}, al_cons(al_sym("mem"), int64_t{-16}))
+  );
+  const auto dx_pi = al_list(
+    al_list(
+      int64_t{16},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("gpr"), int64_t{11})
+    ),
+    al_list(int64_t{24}, "raw-i32", int64_t{4}, al_cons(al_sym("gpr"), int64_t{1}))
+  );
+  const auto dx_tm = al_list(
+    al_list(
+      int64_t{16},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("mem"), int64_t{-16})
+    )
+  );
+  const auto dx_im = al_list(al_list(int64_t{24}, "raw-i32", int64_t{4}, al_cons(al_sym("mem"), int64_t{-16})));
+  const auto dx_i64 = al_list(al_list(int64_t{16}, "tagged-61-signed", int64_t{8}, al_cons(al_sym("gpr"), int64_t{0})));
+  const auto da_pm = al_list(
+    al_list(
+      int64_t{16},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("gpr"), int64_t{16})
+    ),
+    al_list(
+      int64_t{24},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("mem"), int64_t{-16})
+    )
+  );
+  const auto da_mp = al_list(
+    al_list(
+      int64_t{16},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("mem"), int64_t{-16})
+    ),
+    al_list(
+      int64_t{24},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("gpr"), int64_t{16})
+    )
+  );
+  const auto da_pp = al_list(
+    al_list(
+      int64_t{16},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("gpr"), int64_t{16})
+    ),
+    al_list(
+      int64_t{24},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("gpr"), int64_t{16})
+    )
+  );
+  const auto da_pf = al_list(
+    al_list(
+      int64_t{16},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("gpr"), int64_t{16})
+    ),
+    al_list(int64_t{24}, "raw-f64", int64_t{8}, al_cons(al_sym("mem"), int64_t{-16}))
+  );
+  const auto da_tm = al_list(
+    al_list(
+      int64_t{16},
+      "tagged-61-signed",
+      int64_t{8},
+      al_cons(al_sym("mem"), int64_t{-16})
+    )
+  );
+  const auto da_bm = al_list(al_list(int64_t{16}, "raw-bool", int64_t{1}, al_cons(al_sym("mem"), int64_t{-16})));
+  const auto da_i64 = al_list(al_list(int64_t{16}, "tagged-61-signed", int64_t{8}, al_cons(al_sym("gpr"), int64_t{8})));
+  return al_list(
+    al_list(
+      "w4a3-r3-neg-xp1-promoted-r11-clobbered-by-mem-pair",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{24}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{11}),
+          sexp(int64_t{1}, int64_t{0}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        dx_pm,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-xp1b-promoted-r11-clobbered-no-postread",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{24}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        dx_pm,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-xp2-double-promoted-r11",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{24}),
+          sexp(int64_t{1}, int64_t{0}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        dx_pp,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-xp3-promoted-r11-clobbered-by-f64-pair",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{24}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{11}),
+          sexp(int64_t{1}, int64_t{0}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        dx_pf,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-xp4-promoted-r11-clobbered-by-i32-pair",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{135}, int64_t{11}, int64_t{5}, int64_t{24}),
+          sexp(int64_t{145}, int64_t{32}, int64_t{1}, int64_t{11}),
+          sexp(int64_t{1}, int64_t{0}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        dx_pi,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-ap1-promoted-x16-clobbered-by-mem-pair",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), "f"),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{24}),
+          sexp(al_sym("stur-x"), int64_t{16}, int64_t{29}, int64_t{-16}),
+          sexp(al_sym("mov-rr"), int64_t{0}, int64_t{16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_pm,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-ap1b-promoted-x16-clobbered-no-postread",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), "f"),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{24}),
+          sexp(al_sym("stur-x"), int64_t{16}, int64_t{29}, int64_t{-16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_pm,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-ap2-double-promoted-x16",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), "f"),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{24}),
+          sexp(al_sym("mov-rr"), int64_t{0}, int64_t{16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_pp,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-ap3-promoted-x16-clobbered-by-f64-pair",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), "f"),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{24}),
+          sexp(al_sym("stur-x"), int64_t{16}, int64_t{29}, int64_t{-16}),
+          sexp(al_sym("mov-rr"), int64_t{0}, int64_t{16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_pf,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-xn6g-tag-mem-clobber-r11",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{1}, int64_t{11}, int64_t{7}),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{11}),
+          sexp(int64_t{1}, int64_t{0}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        dx_tm,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-an1f-tag-mem-clobber-x16",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), "f"),
+          sexp(al_sym("mov-rr"), int64_t{16}, int64_t{0}),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("stur-x"), int64_t{16}, int64_t{29}, int64_t{-16}),
+          sexp(al_sym("mov-rr"), int64_t{0}, int64_t{16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_tm,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-ae1-a64-tag-mem-postread",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), "f"),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("stur-x"), int64_t{16}, int64_t{29}, int64_t{-16}),
+          sexp(al_sym("mov-rr"), int64_t{0}, int64_t{16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_tm,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-ae2-x64-tag-mem-postread",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{11}),
+          sexp(int64_t{1}, int64_t{0}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        dx_tm,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-ae3-x64-i32-mem-postread",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{135}, int64_t{11}, int64_t{5}, int64_t{24}),
+          sexp(int64_t{145}, int64_t{32}, int64_t{11}, int64_t{11}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{11}),
+          sexp(int64_t{1}, int64_t{0}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        dx_im,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-ae4-a64-bool-mem-postread",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), "f"),
+          sexp(al_sym("ldr-b"), int64_t{16}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("stur-x"), int64_t{16}, int64_t{29}, int64_t{-16}),
+          sexp(al_sym("add-r"), int64_t{0}, int64_t{0}, int64_t{16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_bm,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-x64-dup-gpr-home",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{24}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        al_list(
+          al_list(int64_t{16}, "tagged-61-signed", int64_t{8}, al_cons(al_sym("gpr"), int64_t{0})),
+          al_list(int64_t{24}, "tagged-61-signed", int64_t{8}, al_cons(al_sym("gpr"), int64_t{0}))
+        ),
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-x64-dup-fpr-home",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{95}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{95}, int64_t{0}, int64_t{5}, int64_t{24}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        al_list(
+          al_list(int64_t{16}, "raw-f64", int64_t{8}, al_cons(al_sym("fpr"), int64_t{0})),
+          al_list(int64_t{24}, "raw-f64", int64_t{8}, al_cons(al_sym("fpr"), int64_t{0}))
+        ),
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-a64-dup-gpr-home",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), "f"),
+          sexp(al_sym("ldr-x"), int64_t{0}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("ldr-x"), int64_t{0}, int64_t{29}, int64_t{24}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        al_list(
+          al_list(int64_t{16}, "tagged-61-signed", int64_t{8}, al_cons(al_sym("gpr"), int64_t{0})),
+          al_list(int64_t{24}, "tagged-61-signed", int64_t{8}, al_cons(al_sym("gpr"), int64_t{0}))
+        ),
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-a64-dup-fpr-home",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), "f"),
+          sexp(al_sym("ldr-d"), int64_t{0}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("ldr-d"), int64_t{0}, int64_t{29}, int64_t{24}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        al_list(
+          al_list(int64_t{16}, "raw-f64", int64_t{8}, al_cons(al_sym("fpr"), int64_t{0})),
+          al_list(int64_t{24}, "raw-f64", int64_t{8}, al_cons(al_sym("fpr"), int64_t{0}))
+        ),
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-pos-x64-mem-pair-then-promoted-r11",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{11}),
+          sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{24}),
+          sexp(int64_t{1}, int64_t{0}, int64_t{11}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        dx_mp,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      true
+    ),
+    al_list(
+      "w4a3-r3-pos-a64-mem-pair-then-promoted-x16",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), "f"),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("stur-x"), int64_t{16}, int64_t{29}, int64_t{-16}),
+          sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{24}),
+          sexp(al_sym("mov-rr"), int64_t{0}, int64_t{16}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_mp,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      true
+    ),
+    al_list(
+      "w4a3-r3-neg-x64-implicit-push-rax",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{18}, int64_t{0}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        dx_i64,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-x64-implicit-push-pop-rcx",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{18}, int64_t{1}),
+          sexp(int64_t{19}, int64_t{1}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        dx_i64,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-x64-implicit-pop-rcx",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{19}, int64_t{1}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        dx_i64,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-x64-implicit-push-imm",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{20}, int64_t{7}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        dx_i64,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-x64-implicit-call",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{9}, "g"),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        dx_i64,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-x64-implicit-call-r",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{59}, int64_t{0}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        dx_i64,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-x64-implicit-win64-probe",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(int64_t{0}, "f"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{16}),
+          sexp(int64_t{182}, int64_t{4096}),
+          sexp(int64_t{21})
+        ),
+        "x86-64",
+        nullptr,
+        dx_i64,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-a64-implicit-bl",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), "f"),
+          sexp(al_sym("ldr-x"), int64_t{8}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("bl"), "g"),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_i64,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a3-r3-neg-a64-implicit-blr",
+      xa_be_leaf_stc_stk_ok(
+        sexp(
+          sexp(al_sym("lbl"), "f"),
+          sexp(al_sym("ldr-x"), int64_t{8}, int64_t{29}, int64_t{16}),
+          sexp(al_sym("blr"), int64_t{9}),
+          sexp(al_sym("ret"))
+        ),
+        "aarch64",
+        nullptr,
+        da_i64,
+        int64_t{-16},
+        int64_t{0},
+        nullptr
+      ),
+      nullptr
+    )
+  );
+}
+
+/// Round-4 Wave 4A-3 Sol-R3-H1 / Opus-R3-L1 sound scratch-promotion assembler regressions: non-`mov` copies (`lea`,
+/// `add #0`, `orr xzr`, `cmov`/`csel`, 32-bit `mov`), in-place identities (`lea r11,[r11]`, `add x16,x16,#0`),
+/// GPR-to-FPR copies + `movsd`/`stur d`, private stores after scratch kill, and `rsp`/`sp` stores MUST all be rejected
+/// through BOTH real `xa-be-x64-leaf-u-assemble` and `xa-be-a64-leaf-u-assemble` entry points, while genuine
+/// Tier-2 forwarded positives (zero reachable private stores after promoted load) still promote cleanly.
+[[nodiscard]] AlVal xa_be_leaf_stc_w4a3_r4_asm_cases() {
+  const auto tdx = xa_tgt_lookup("x86-64-linux");
+  const auto tda = xa_tgt_lookup("aarch64-linux");
+  const auto p7u = sexp(
+    al_cons("a", "u64"),
+    al_cons("b", "u64"),
+    al_cons("c", "u64"),
+    al_cons("d", "u64"),
+    al_cons("e", "u64"),
+    al_cons("f", "u64"),
+    al_cons("g", "u64")
+  );
+  const auto t7u = sexp(
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod",
+    "raw-u64-mod"
+  );
+  const auto c7x = xa_ffi_classify_args(p7u, tdx, int64_t{0});
+  const auto hx1 = al_list(al_list(int64_t{16}, "raw-u64-mod", int64_t{8}, al_cons(al_sym("mem"), int64_t{-24})));
+  const auto p9u = xa_append_fast(p7u, sexp(al_cons("h", "u64"), al_cons("i", "u64")));
+  const auto t9u = al_cons("raw-u64-mod", al_cons("raw-u64-mod", t7u));
+  const auto c9a = xa_be_a64_classify_args(p9u, tda, int64_t{0});
+  const auto x_lea = xa_be_x64_leaf_u_assemble(
+    "f",
+    p7u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(int64_t{0}, ".Lleaf_f"),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{7}),
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+        sexp(int64_t{14}, int64_t{10}, int64_t{11}, int64_t{0}),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{10}),
+        sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-16}),
+        sexp(int64_t{23}, int64_t{0}, int64_t{11}),
+        sexp(int64_t{21})
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    tdx,
+    t7u,
+    c7x
+  );
+  const auto x_id = xa_be_x64_leaf_u_assemble(
+    "f",
+    p7u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(int64_t{0}, ".Lleaf_f"),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{7}),
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+        sexp(int64_t{14}, int64_t{11}, int64_t{11}, int64_t{0}),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{11}),
+        sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-16}),
+        sexp(int64_t{23}, int64_t{0}, int64_t{11}),
+        sexp(int64_t{21})
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    tdx,
+    t7u,
+    c7x
+  );
+  const auto x_fpr = xa_be_x64_leaf_u_assemble(
+    "f",
+    p7u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(int64_t{0}, ".Lleaf_f"),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{7}),
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+        sexp(int64_t{79}, int64_t{0}, int64_t{11}),
+        sexp(int64_t{96}, int64_t{5}, int64_t{-16}, int64_t{0}),
+        sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-16}),
+        sexp(int64_t{23}, int64_t{0}, int64_t{11}),
+        sexp(int64_t{21})
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    tdx,
+    t7u,
+    c7x
+  );
+  const auto x_cmov = xa_be_x64_leaf_u_assemble(
+    "f",
+    p7u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(int64_t{0}, ".Lleaf_f"),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{7}),
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+        sexp(int64_t{28}, int64_t{0}, int64_t{0}),
+        sexp(int64_t{76}, "ne", int64_t{10}, int64_t{11}),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{10}),
+        sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-16}),
+        sexp(int64_t{23}, int64_t{0}, int64_t{11}),
+        sexp(int64_t{21})
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    tdx,
+    t7u,
+    c7x
+  );
+  const auto x_m32 = xa_be_x64_leaf_u_assemble(
+    "f",
+    p7u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(int64_t{0}, ".Lleaf_f"),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{7}),
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+        sexp(int64_t{56}, int64_t{10}, int64_t{11}),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{10}),
+        sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-16}),
+        sexp(int64_t{23}, int64_t{0}, int64_t{11}),
+        sexp(int64_t{21})
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    tdx,
+    t7u,
+    c7x
+  );
+  const auto x_kill = xa_be_x64_leaf_u_assemble(
+    "f",
+    p7u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(int64_t{0}, ".Lleaf_f"),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{7}),
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+        sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-16}),
+        sexp(int64_t{23}, int64_t{0}, int64_t{11}),
+        sexp(int64_t{4}, int64_t{11}, int64_t{0}),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{0}),
+        sexp(int64_t{21})
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    tdx,
+    t7u,
+    c7x
+  );
+  const auto x_rsp = xa_be_x64_leaf_u_assemble(
+    "f",
+    p7u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(int64_t{0}, ".Lleaf_f"),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{7}),
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+        sexp(int64_t{3}, int64_t{4}, int64_t{0}, int64_t{11}),
+        sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-16}),
+        sexp(int64_t{23}, int64_t{0}, int64_t{11}),
+        sexp(int64_t{21})
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    tdx,
+    t7u,
+    c7x
+  );
+  const auto x_t2_ok = xa_be_x64_leaf_u_assemble(
+    "f",
+    p7u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(int64_t{0}, ".Lleaf_f"),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{7}),
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+        sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-16}),
+        sexp(int64_t{28}, int64_t{0}, int64_t{0}),
+        sexp(int64_t{5}, "e", ".Lleaf_bail_f"),
+        sexp(int64_t{23}, int64_t{0}, int64_t{11}),
+        sexp(int64_t{21})
+      ),
+      int64_t{2},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    tdx,
+    t7u,
+    c7x
+  );
+  const auto x_t2_bad = xa_be_x64_leaf_u_assemble(
+    "f",
+    p7u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(int64_t{0}, ".Lleaf_f"),
+        sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{7}),
+        sexp(int64_t{2}, int64_t{11}, int64_t{5}, int64_t{16}),
+        sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-16}),
+        sexp(int64_t{28}, int64_t{0}, int64_t{0}),
+        sexp(int64_t{5}, "e", ".Lleaf_bail_f"),
+        sexp(int64_t{79}, int64_t{0}, int64_t{11}),
+        sexp(int64_t{96}, int64_t{5}, int64_t{-16}, int64_t{0}),
+        sexp(int64_t{23}, int64_t{0}, int64_t{11}),
+        sexp(int64_t{21})
+      ),
+      int64_t{2},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    tdx,
+    t7u,
+    c7x
+  );
+  const auto a_add0 = xa_be_a64_leaf_u_assemble(
+    "f",
+    p9u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(al_sym("lbl"), ".Lleaf_f"),
+        sexp(al_sym("stur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+        sexp(al_sym("add-i"), int64_t{9}, int64_t{16}, int64_t{0}),
+        sexp(al_sym("stur-x"), int64_t{9}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("add-r"), int64_t{0}, int64_t{0}, int64_t{16}),
+        sexp(al_sym("ret"))
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    t9u,
+    c9a
+  );
+  const auto a_id = xa_be_a64_leaf_u_assemble(
+    "f",
+    p9u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(al_sym("lbl"), ".Lleaf_f"),
+        sexp(al_sym("stur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+        sexp(al_sym("add-i"), int64_t{16}, int64_t{16}, int64_t{0}),
+        sexp(al_sym("stur-x"), int64_t{16}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("add-r"), int64_t{0}, int64_t{0}, int64_t{16}),
+        sexp(al_sym("ret"))
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    t9u,
+    c9a
+  );
+  const auto a_fpr = xa_be_a64_leaf_u_assemble(
+    "f",
+    p9u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(al_sym("lbl"), ".Lleaf_f"),
+        sexp(al_sym("stur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+        sexp(al_sym("fmov-dx"), int64_t{0}, int64_t{16}),
+        sexp(al_sym("stur-d"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("add-r"), int64_t{0}, int64_t{0}, int64_t{16}),
+        sexp(al_sym("ret"))
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    t9u,
+    c9a
+  );
+  const auto a_orr = xa_be_a64_leaf_u_assemble(
+    "f",
+    p9u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(al_sym("lbl"), ".Lleaf_f"),
+        sexp(al_sym("stur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+        sexp(al_sym("orr-r"), int64_t{9}, int64_t{31}, int64_t{16}),
+        sexp(al_sym("stur-x"), int64_t{9}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("add-r"), int64_t{0}, int64_t{0}, int64_t{16}),
+        sexp(al_sym("ret"))
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    t9u,
+    c9a
+  );
+  const auto a_csel = xa_be_a64_leaf_u_assemble(
+    "f",
+    p9u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(al_sym("lbl"), ".Lleaf_f"),
+        sexp(al_sym("stur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+        sexp(al_sym("cmp-i"), int64_t{0}, int64_t{0}),
+        sexp(al_sym("csel"), int64_t{9}, int64_t{16}, int64_t{16}, "eq"),
+        sexp(al_sym("stur-x"), int64_t{9}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("add-r"), int64_t{0}, int64_t{0}, int64_t{16}),
+        sexp(al_sym("ret"))
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    t9u,
+    c9a
+  );
+  const auto a_kill = xa_be_a64_leaf_u_assemble(
+    "f",
+    p9u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(al_sym("lbl"), ".Lleaf_f"),
+        sexp(al_sym("stur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+        sexp(al_sym("ldur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("add-r"), int64_t{0}, int64_t{0}, int64_t{16}),
+        sexp(al_sym("movz"), int64_t{16}, int64_t{0}, int64_t{0}),
+        sexp(al_sym("stur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ret"))
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    t9u,
+    c9a
+  );
+  const auto a_sp = xa_be_a64_leaf_u_assemble(
+    "f",
+    p9u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(al_sym("lbl"), ".Lleaf_f"),
+        sexp(al_sym("stur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+        sexp(al_sym("str-x"), int64_t{16}, int64_t{31}, int64_t{0}),
+        sexp(al_sym("ldur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("add-r"), int64_t{0}, int64_t{0}, int64_t{16}),
+        sexp(al_sym("ret"))
+      ),
+      int64_t{1},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    t9u,
+    c9a
+  );
+  const auto a_t2_ok = xa_be_a64_leaf_u_assemble(
+    "f",
+    p9u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(al_sym("lbl"), ".Lleaf_f"),
+        sexp(al_sym("stur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+        sexp(al_sym("ldur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("cbz"), int64_t{0}, ".Lleaf_bail_f"),
+        sexp(al_sym("add-r"), int64_t{0}, int64_t{0}, int64_t{16}),
+        sexp(al_sym("ret"))
+      ),
+      int64_t{2},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    t9u,
+    c9a
+  );
+  const auto a_t2_bad = xa_be_a64_leaf_u_assemble(
+    "f",
+    p9u,
+    std::vector<AlVal>{
+      sexp(
+        sexp(al_sym("lbl"), ".Lleaf_f"),
+        sexp(al_sym("stur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{16}),
+        sexp(al_sym("ldur-x"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("cbz"), int64_t{0}, ".Lleaf_bail_f"),
+        sexp(al_sym("fmov-dx"), int64_t{0}, int64_t{16}),
+        sexp(al_sym("stur-d"), int64_t{0}, int64_t{29}, int64_t{-16}),
+        sexp(al_sym("add-r"), int64_t{0}, int64_t{0}, int64_t{16}),
+        sexp(al_sym("ret"))
+      ),
+      int64_t{2},
+      nullptr,
+      int64_t{16},
+      int64_t{8},
+      hx1,
+    },
+    t9u,
+    c9a
+  );
+  return al_list(
+    al_list("w4a3-r4-neg-x64-asm-lea-copy-priv-store", x_lea, nullptr),
+    al_list("w4a3-r4-neg-x64-asm-inplace-lea-id-priv-store", x_id, nullptr),
+    al_list("w4a3-r4-neg-x64-asm-gpr-fpr-movsd-priv-store", x_fpr, nullptr),
+    al_list("w4a3-r4-neg-x64-asm-cmov-copy-priv-store", x_cmov, nullptr),
+    al_list("w4a3-r4-neg-x64-asm-mov32-copy-priv-store", x_m32, nullptr),
+    al_list("w4a3-r4-neg-x64-asm-kill-then-priv-store", x_kill, nullptr),
+    al_list("w4a3-r4-neg-x64-asm-rsp-priv-store", x_rsp, nullptr),
+    al_list(
+      "w4a3-r4-pos-x64-asm-t2-genuine-forwarded-r11",
+      ((!al_is_null(x_t2_ok)) && al_eq(al_at_c<0>(x_t2_ok), al_sym("leaf-clone"))),
+      true
+    ),
+    al_list("w4a3-r4-neg-x64-asm-t2-priv-store-after-bail", x_t2_bad, nullptr),
+    al_list("w4a3-r4-neg-a64-asm-add0-copy-priv-store", a_add0, nullptr),
+    al_list("w4a3-r4-neg-a64-asm-inplace-add0-id-priv-store", a_id, nullptr),
+    al_list("w4a3-r4-neg-a64-asm-gpr-fpr-sturd-priv-store", a_fpr, nullptr),
+    al_list("w4a3-r4-neg-a64-asm-orr-xzr-copy-priv-store", a_orr, nullptr),
+    al_list("w4a3-r4-neg-a64-asm-csel-copy-priv-store", a_csel, nullptr),
+    al_list("w4a3-r4-neg-a64-asm-kill-then-priv-store", a_kill, nullptr),
+    al_list("w4a3-r4-neg-a64-asm-sp-priv-store", a_sp, nullptr),
+    al_list(
+      "w4a3-r4-pos-a64-asm-t2-genuine-forwarded-x16",
+      ((!al_is_null(a_t2_ok)) && al_eq(al_at_c<0>(a_t2_ok), al_sym("leaf-clone"))),
+      true
+    ),
+    al_list("w4a3-r4-neg-a64-asm-t2-priv-store-after-bail", a_t2_bad, nullptr)
+  );
+}
+
 /// Part C self-test entry: "OK <n>" or raises.
 [[nodiscard]] AlVal xa_be_leaf_partc_selftest() {
   return al_cat("OK ", al_str(xa_be_leaf_st_loop(
@@ -2546,7 +5830,25 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
                 xa_be_leaf_stc_w4a2_b0_cases(),
                 xa_append_fast(
                   xa_be_leaf_stc_w4a2_sp_cases(),
-                  xa_append_fast(xa_be_leaf_stc_w4a2_r2_cases(), xa_be_leaf_stc_csh_cases())
+                  xa_append_fast(
+                    xa_be_leaf_stc_w4a2_r2_cases(),
+                    xa_append_fast(
+                      xa_be_leaf_stc_csh_cases(),
+                      xa_append_fast(
+                        xa_be_leaf_stc_w4a3_cls_cases(),
+                        xa_append_fast(
+                          xa_be_leaf_stc_w4a3_mir_cases(),
+                          xa_append_fast(
+                            xa_be_leaf_stc_w4a3_r2_cases(),
+                            xa_append_fast(
+                              xa_be_leaf_stc_w4a3_r3_asm_cases(),
+                              xa_append_fast(xa_be_leaf_stc_w4a3_r3_mir_cases(), xa_be_leaf_stc_w4a3_r4_asm_cases())
+                            )
+                          )
+                        )
+                      )
+                    )
+                  )
                 )
               )
             )

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 158 fns, 0 structs | 9 effectful]
+# [Alien pure view (python) | 159 fns, 0 structs | 9 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3409,9 +3409,13 @@ def xa_be_a64_leaf_clone_try(d, flbl, idx):
     else:
         return None
 
-# Keep the ordinary trampoline unless both independent proofs pass.
+# Keep the ordinary trampoline unless both independent proofs pass (target-aware entry for Wave 4A-3).
+def xa_be_a64_leaf_tramp_td(d, flbl, idx, general, td):
+    return xa_be_a64_leaf_tramp3_try_td(d, flbl, idx, general, td)
+
+# Legacy 4-arg entry defaulting target descriptor to aarch64-linux.
 def xa_be_a64_leaf_tramp(d, flbl, idx, general):
-    return xa_be_a64_leaf_tramp3_try(d, flbl, idx, general)
+    return xa_be_a64_leaf_tramp_td(d, flbl, idx, general, None)
 
 # Common entry shape for MIR mutation cases, with a genuinely dead failure block.
 def xa_be_a64_leaf_st_ir(mid):

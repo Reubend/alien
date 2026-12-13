@@ -1188,6 +1188,10 @@ func xaBeA64PeepTryRetarget(_ ins: Any?, _ r1: Any?) -> Any? {
             rd2 < 31 &&
             !(rd2 == 29) &&
             !(rd2 == rd) &&
+            !((xaBeA64InListP(ins.0, ["ldr-x", "ldr-w", "ldrsw-x", "ldr-b"])) != nil &&
+                nth(2, ins) == 29 &&
+                numberp(nth(3, ins)) &&
+                nth(3, ins) >= 16) &&
             (xaBeA64PeepKillsGprP(r1.1.0, rd)) != nil) {
             return (ins.0, (rd2, ins.1.1))
         } else {

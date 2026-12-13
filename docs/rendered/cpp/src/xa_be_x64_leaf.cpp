@@ -1392,11 +1392,16 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Report whether clone instruction ins may read register r: sources of moves, lea and movsx; every register operand
-/// of read-modify-write ALU ops, cmov and setcc; rcx for shifts by cl. Unmodelled ops count as reading every operand.
+/// Report whether clone instruction ins may read register r: sources of moves, loads, stores, lea, movsx, mul/div;
+/// every register operand of read-modify-write ALU ops, cmov and setcc; rcx for shifts by cl; implicit return regs
+/// (rax/rcx/rdx/r8) on ret (op 21). Unknown opcodes fail closed (return t).
 [[nodiscard]] AlVal xa_be_x64_leaf_reads_reg_p(auto ins, auto r) {
-  const auto op = al_head(ins);
-  if (al_truthy(xa_be_x64_leaf_in_p(
+  const auto op = al_if(al_is_pair(ins), [&]() { return al_head(ins); }, [&]() { return nullptr; });
+  if (!al_is_int(op)) {
+    return true;
+  } else if (al_equal(op, int64_t{21})) {
+    return xa_be_x64_leaf_in_p(r, sexp(int64_t{0}, int64_t{1}, int64_t{2}, int64_t{8}));
+  } else if (al_truthy(xa_be_x64_leaf_in_p(
     op,
     sexp(
       int64_t{0},
@@ -1406,7 +1411,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{7},
       int64_t{8},
       int64_t{16},
-      int64_t{21},
       int64_t{51},
       int64_t{80},
       int64_t{83},
@@ -1417,6 +1421,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{90},
       int64_t{91},
       int64_t{94},
+      int64_t{116},
+      int64_t{117},
       int64_t{152},
       int64_t{168},
       int64_t{184},
@@ -1428,13 +1434,58 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     return nullptr;
   } else if (al_truthy(xa_be_x64_leaf_in_p(
     op,
-    sexp(int64_t{1}, int64_t{14}, int64_t{56}, int64_t{77}, int64_t{79}, int64_t{92})
+    sexp(
+      int64_t{1},
+      int64_t{2},
+      int64_t{14},
+      int64_t{38},
+      int64_t{56},
+      int64_t{77},
+      int64_t{79},
+      int64_t{92},
+      int64_t{95},
+      int64_t{114},
+      int64_t{135},
+      int64_t{143},
+      int64_t{245}
+    )
   ))) {
     return al_equal(al_nth(int64_t{2}, ins), r);
+  } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{3}, int64_t{39}, int64_t{136}, int64_t{144})))) {
+    return (al_equal(al_nth(int64_t{1}, ins), r) || al_equal(al_nth(int64_t{3}, ins), r));
+  } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{96}, int64_t{115}, int64_t{142})))) {
+    return al_equal(al_nth(int64_t{1}, ins), r);
+  } else if (al_truthy(xa_be_x64_leaf_in_p(
+    op,
+    sexp(
+      int64_t{40},
+      int64_t{42},
+      int64_t{44},
+      int64_t{120},
+      int64_t{148},
+      int64_t{187},
+      int64_t{196},
+      int64_t{197},
+      int64_t{246},
+      int64_t{247}
+    )
+  ))) {
+    return (al_equal(al_nth(int64_t{2}, ins), r) || al_equal(al_nth(int64_t{3}, ins), r));
+  } else if (al_truthy(xa_be_x64_leaf_in_p(
+    op,
+    sexp(int64_t{41}, int64_t{43}, int64_t{45}, int64_t{188}, int64_t{248})
+  ))) {
+    return (al_equal(al_nth(int64_t{1}, ins), r) ||
+      al_equal(al_nth(int64_t{2}, ins), r) ||
+      al_equal(al_nth(int64_t{3}, ins), r));
+  } else if (al_equal(op, int64_t{52})) {
+    return al_equal(r, int64_t{0});
+  } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{63}, int64_t{64})))) {
+    return (al_equal(al_nth(int64_t{1}, ins), r) || al_equal(r, int64_t{0}));
+  } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{65}, int64_t{66})))) {
+    return (al_equal(al_nth(int64_t{1}, ins), r) || al_equal(r, int64_t{0}) || al_equal(r, int64_t{2}));
   } else if (al_equal(op, int64_t{145})) {
     return al_equal(al_nth(int64_t{3}, ins), r);
-  } else if (al_equal(op, int64_t{148})) {
-    return (al_equal(al_nth(int64_t{2}, ins), r) || al_equal(al_nth(int64_t{3}, ins), r));
   } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{76}, int64_t{140})))) {
     return xa_be_x64_leaf_in_p(r, al_tail(al_tail(ins)));
   } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{57}, int64_t{58}, int64_t{67})))) {
@@ -1462,8 +1513,29 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     )
   ))) {
     return al_equal(al_nth(int64_t{1}, ins), r);
+  } else if (al_truthy(xa_be_x64_leaf_in_p(
+    op,
+    sexp(
+      int64_t{22},
+      int64_t{23},
+      int64_t{24},
+      int64_t{25},
+      int64_t{26},
+      int64_t{27},
+      int64_t{28},
+      int64_t{29},
+      int64_t{30},
+      int64_t{37},
+      int64_t{69},
+      int64_t{78},
+      int64_t{139},
+      int64_t{163},
+      int64_t{189}
+    )
+  ))) {
+    return (al_equal(al_nth(int64_t{1}, ins), r) || al_equal(al_nth(int64_t{2}, ins), r));
   } else {
-    return xa_be_x64_leaf_in_p(r, al_tail(ins));
+    return true;
   }
 }
 

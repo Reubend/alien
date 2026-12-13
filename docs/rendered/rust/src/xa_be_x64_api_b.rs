@@ -2338,6 +2338,7 @@ pub fn xa_be_x64_compile_fn_legalized(air_l_fn0: Val, fn_lbl_map: Val, data_map:
             let bjoin_m = xa_be_x64_map_or_nil(xa_be_x64_build_bool_joins(blks, 0, nblks, use_cnt_m, HashMap::new()));
             let emit_ord0 = xa_be_x64_partition_cold_order_ex(xa_air_ra_res_order(ra_res), blks, bjoin_m, None, None);
             let emit_ord = xa_be_x64_r3_latch_fallthrough(emit_ord0, blks, air_l_fn);
+            let leaf_plan = xa_be_leaf_c_abi_plan(data_map);
             let xcands = if ((!td.is_none()) &&
                     al_truthy(&(xa_tgt_win64_abi_p(td))) &&
                     (!xa_be_leaf_ctx_of(data_map).is_none())) {
@@ -2345,11 +2346,9 @@ pub fn xa_be_x64_compile_fn_legalized(air_l_fn0: Val, fn_lbl_map: Val, data_map:
             } else {
                 None
             };
+            let fmode0 = (if (!leaf_plan.is_none()) { sym("force-frame") } else { sym("try-frameless") });
             let fr0 = xa_be_x64_fr_with_xmm_cands(
-                xa_be_x64_fr_with_scratch(
-                    xa_be_x64_build_frame_opts(air_l_fn, mfn, ra_res, vrep_m, sym("try-frameless")),
-                    target
-                ),
+                xa_be_x64_fr_with_scratch(xa_be_x64_build_frame_opts(air_l_fn, mfn, ra_res, vrep_m, fmode0), target),
                 xcands
             );
             let res0 = xa_be_x64_emit_fn_body_sv_td(
@@ -2447,6 +2446,11 @@ pub fn xa_be_x64_compile_fn_legalized(air_l_fn0: Val, fn_lbl_map: Val, data_map:
                             xa_air_ra_res_mode(ra_res),
                             if al_truthy(&(check_p)) {
                                 vec![xa_be_x64_fr_counted_p(fr), n_gc_min, noguard_p, min_guard]
+                            } else {
+                                None
+                            },
+                            if (!leaf_plan.is_none()) {
+                                xa_be_x64_leaf_param_homes(air_l_fn, leaf_plan, loc_map, vmap, fr)
                             } else {
                                 None
                             }

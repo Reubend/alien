@@ -1960,7 +1960,7 @@ fun xaBeA64EmitFnBodyEx(airLFn: Any?, raRes: Any?, locMap: Any?, vmap: Any?, fr:
     )
     val st0 = listOf(null, null, xaDwsX64Reset(epiR.second))
     val st1 = xaBeA64EmitPrologueOpts(fnLbl, entryAliases, noguardP, fr, st0)
-    val st2 = xaBeA64EmitEntryParams(airLFn, raRes, locMap, vmap, fr, target, cloSelfVids, st1)
+    val st2 = xaBeA64EmitEntryParamsDm(airLFn, raRes, locMap, vmap, fr, target, cloSelfVids, dataMap, st1)
     val st3 = xaBeA64LowerBlksLoop(emitOrd, airLFn, ctx, st2)
     val cold = reverse(nth(1L, st3))
     val irList = xaRevPrepend(nth(0L, st3), if (evP != null) Pair(listOf("air-mark", "cold"), cold) else cold)
@@ -4337,7 +4337,9 @@ private fun xaBeA64CompileAirFnSvIpra(airLFn0: Any?, fnLblMap: Any?, dataMap: An
         val bjoinM = if (bjoinM0.size == 0L) null else bjoinM0
         val emitOrd0 = xaBeA64PartitionColdOrderEx(xaAirRaResOrder(raRes), blks, bjoinM, null, null)
         val emitOrd = (xaAirOptLoopLayout(emitOrd0, blks, bmap, null, null)).first
-        val fr0 = xaBeA64BuildFrameWithScan(airLFn, mfn, raRes, nth(2L, mirRes), fscan, null)
+        val leafPlan = xaBeLeafCAbiPlan(dataMap)
+        val leafCabiP = leafPlan != null
+        val fr0 = xaBeA64BuildFrameWithScan(airLFn, mfn, raRes, nth(2L, mirRes), fscan, leafCabiP)
         val em0r = xaBeA64EmitFnBodyEx(
             airLFn, raRes, locMap, vmap, fr0, target, cloSelfVids, fnLblMap, dataMap,
             blkLblMap, bmap, useCntM, bjoinM, emitOrd, hasSw, cmod1, evP
@@ -4374,13 +4376,14 @@ private fun xaBeA64CompileAirFnSvIpra(airLFn0: Any?, fnLblMap: Any?, dataMap: An
         val bpLbls = xaBeA64BpLblMap(blks, 0L, nblks, blkLblMap, emptyMap())
         val irPre = if (isrP != null) em.first else xaBeA64PeepPre(em.first)
         val irPeep = if (isrP != null) irPre else xaBeA64PeepholeCoreSvBp(irPre, safeSlotMin, hasSw, callUseM, svM, rawMvP, bpLbls)
-        val irTco = if (isrP != null || rawMvP != null) irPeep else xaBeA64PeepSiblingTco(irPeep, fr, hasFp, svM)
-        val irRcs = if (isrP != null) irTco else xaBeA64RemapCalleeSavedEx(irTco, fr, cloSelfVids, hasFp, callUseM, rawMvP)
+        val irTco = if (isrP != null || rawMvP != null || leafCabiP != null) irPeep else xaBeA64PeepSiblingTco(irPeep, fr, hasFp, svM)
+        val irRcs = if (isrP != null || leafCabiP != null) irTco else xaBeA64RemapCalleeSavedEx(irTco, fr, cloSelfVids, hasFp, callUseM, rawMvP)
         val irDss = if (isrP != null) irRcs else xaBeA64DeadSlotStores(irRcs, fr, safeSlotMin, hasFp)
         val irTrim = xaBeA64TrimFrame(irDss, fr)
-        val irCcsw = if (isrP != null) irTrim else xaBeA64ColdCallSwEx(irTrim, fr, cloSelfVids, hasFp, callUseM, rawMvP, em.second)
+        val irCcsw = if (isrP != null || leafCabiP != null) irTrim else xaBeA64ColdCallSwEx(irTrim, fr, cloSelfVids, hasFp, callUseM, rawMvP, em.second)
         val swRes = run {
             if (isrP != null ||
+                leafCabiP != null ||
                 (rawMvP != null && (xaBeA64IrHasExactOpP(irCcsw, listOf("str-x", 31L, 28L, 224L))) != null)) {
                 Pair(irCcsw, em.second)
             } else {
@@ -4391,7 +4394,7 @@ private fun xaBeA64CompileAirFnSvIpra(airLFn0: Any?, fnLblMap: Any?, dataMap: An
         val irThr = xaBeA64PeepThreadJmpsLate(irScm, bpLbls)
         val hasVol = xaBeA64FnHasVolP(blks, 0L, nblks)
         val irPost = if (isrP != null) irThr else xaBeA64PeepPost(irThr)
-        val irPair = xaBeA64PeepPairLdstBp(irPost, (hasVol != null || isrP != null), bpLbls)
+        val irPair = if (leafCabiP != null) irPost else xaBeA64PeepPairLdstBp(irPost, (hasVol != null || isrP != null), bpLbls)
         val irRelo = if (isrP != null) irPair else xaBeA64PeepFinalReloads(irPair, safeSlotMin, null)
         val noTcP = xaAirVHasAttrP(xaAirFnAttrs(airLFn), "no-tc")
         val singleRetP = (noTcP != null &&
@@ -4399,7 +4402,7 @@ private fun xaBeA64CompileAirFnSvIpra(airLFn0: Any?, fnLblMap: Any?, dataMap: An
             xaListLen(xaAirFnRets(airLFn)) <= 1L &&
             (xaBeA64NoMvFwdBlksP(blks, 0L, nblks)) != null)
         val irPp = run {
-            if (isrP != null) {
+            if (isrP != null || leafCabiP != null) {
                 irRelo
             } else {
                 xaBeA64StripSvNomv(
@@ -4418,7 +4421,7 @@ private fun xaBeA64CompileAirFnSvIpra(airLFn0: Any?, fnLblMap: Any?, dataMap: An
         val newCmod = swRes.second
         val nGcSlots = xaBeA64FrNTot(fr)
         val totBytes = xaBeA64FrTotBelow(fr)
-        val irList = if (isrP != null) irPp else xaBeA64CompactRawFrame(irPp, noTcP, noguardP, xaBeA64FrCountedP(fr), hasFp, ipraLblM)
+        val irList = if (isrP != null || leafCabiP != null) irPp else xaBeA64CompactRawFrame(irPp, noTcP, noguardP, xaBeA64FrCountedP(fr), hasFp, ipraLblM)
         val minGuard = if (xaBeA64FrFramelessP(fr) != null) 0L else totBytes + 16L
         val chk = if (checkP != null) xaBeA64CheckIrFull(irList, xaBeA64FrCountedP(fr), nGcSlots, noguardP, minGuard) else Pair(true, null)
         val dfin = xaDwsA64FinishFn(
@@ -4442,7 +4445,13 @@ private fun xaBeA64CompileAirFnSvIpra(airLFn0: Any?, fnLblMap: Any?, dataMap: An
                     evP,
                     dfin.first,
                     dfin.second,
-                    listOf(nVregs, nGcSlots, totBytes, xaAirRaResMode(raRes)),
+                    listOf(
+                        nVregs,
+                        nGcSlots,
+                        totBytes,
+                        xaAirRaResMode(raRes),
+                        if (leafCabiP != null) xaBeA64LeafParamHomes(airLFn, leafPlan, locMap, vmap, fr) else null
+                    ),
                     listOf(
                         airLFn,
                         mfn,

@@ -820,6 +820,8 @@
            (ms (nth 2 mv)))
       (if (and (fx< rd 31) (not (fx= rd 29)) (equal ms rd)
                (fx< rd2 31) (not (fx= rd2 29)) (not (fx= rd2 rd))
+               (not (and (xa-be-a64-in-list-p (car ins) '(ldr-x ldr-w ldrsw-x ldr-b)) (equal (nth 2 ins) 29)
+                         (numberp (nth 3 ins)) (fx>= (nth 3 ins) 16)))
                (xa-be-a64-peep-kills-gpr-p (car (cdr r1)) rd))
         (cons (car ins) (cons rd2 (cdr (cdr ins))))
         nil))))

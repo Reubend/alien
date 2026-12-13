@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 59 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 60 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -708,6 +708,16 @@ func xaBeX64EmitEntryParams(airFn any, raRes any, locMap any, vmap any, fr any, 
 			st1 := xaBeX64EmitParcopyMovs(movs, fr, st)
 			return xaBeX64LoadExtraParams(hasExtraP, extras, fr, st1)
 		}
+	}
+}
+
+// Dispatch entry parameter emission, honoring Wave 4A-3 `"leaf-c-abi"` classifier plans in `data-map`.
+func xaBeX64EmitEntryParamsDm(airFn any, raRes any, locMap any, vmap any, fr any, target any, cloSelfVids any, dataMap any, st any) any {
+	plan := xaBeLeafCAbiPlan(dataMap)
+	if (!(plan == nil)) {
+		return xaBeX64EmitEntryParamsLeafCAbi(airFn, raRes, locMap, vmap, fr, target, cloSelfVids, plan, st)
+	} else {
+		return xaBeX64EmitEntryParams(airFn, raRes, locMap, vmap, fr, target, cloSelfVids, st)
 	}
 }
 

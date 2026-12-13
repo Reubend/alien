@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 59 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 60 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -569,6 +569,16 @@ export function xaBeX64EmitEntryParams(airFn: unknown, raRes: unknown, locMap: u
       const st1 = xaBeX64EmitParcopyMovs(movs, fr, st);
       return xaBeX64LoadExtraParams(hasExtraP, extras, fr, st1);
     }
+  }
+}
+
+/** Dispatch entry parameter emission, honoring Wave 4A-3 `"leaf-c-abi"` classifier plans in `data-map`. */
+export function xaBeX64EmitEntryParamsDm(airFn: unknown, raRes: unknown, locMap: unknown, vmap: unknown, fr: unknown, target: unknown, cloSelfVids: unknown, dataMap: unknown, st: unknown): unknown {
+  const plan = xaBeLeafCAbiPlan(dataMap);
+  if ((!(plan === null))) {
+    return xaBeX64EmitEntryParamsLeafCAbi(airFn, raRes, locMap, vmap, fr, target, cloSelfVids, plan, st);
+  } else {
+    return xaBeX64EmitEntryParams(airFn, raRes, locMap, vmap, fr, target, cloSelfVids, st);
   }
 }
 

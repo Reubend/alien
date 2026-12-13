@@ -146,10 +146,21 @@ def xa_be_leaf_md_desc(insts, c_sym, isa, abi):
             if al_num_eq(tier, 2)
             else None
         )
+        a64_sub_p = (
+            (
+                lambda si:
+                    (
+                        pairp(si) and
+                        (al_eq(head(si), sym("sub-i")) and (al_equal(nth(1, si), 31) and al_equal(nth(2, si), 31)))
+                    )
+            )(xa_be_leaf_md_nth(insts, 2))
+            if (not al_truthy(x64_p))
+            else None
+        )
         cs = (
             xa_be_x64_leaf_md_pushes(tail(tail(insts)), None)
             if al_truthy(x64_p)
-            else xa_be_a64_leaf_md_pairs(tail(tail(tail(insts))), None)
+            else xa_be_a64_leaf_md_pairs((tail(tail(tail(insts))) if al_truthy(a64_sub_p) else tail(tail(insts))), None)
         )
         k = xa_list_len(cs)
         sub_ins = (
@@ -160,7 +171,7 @@ def xa_be_leaf_md_desc(insts, c_sym, isa, abi):
         n = (nth(2, sub_ins) if (al_truthy(x64_p) and
             pairp(sub_ins) and
             al_equal(head(sub_ins), 12) and
-            al_equal(nth(1, sub_ins), 4)) else (0 if al_truthy(x64_p) else (nth(3, sub_ins) if (pairp(sub_ins) and al_eq(head(sub_ins), sym("sub-i"))) else -1)))
+            al_equal(nth(1, sub_ins), 4)) else (0 if al_truthy(x64_p) else (nth(3, sub_ins) if al_truthy(a64_sub_p) else 0)))
         d = xa_be_leaf_mk_desc(isa, abi, True, al_bool(al_num_eq(tier, 2)), cs, n, saves)
         pro = (xa_be_x64_leaf_prologue(d) if al_truthy(x64_p) else xa_be_a64_leaf_prologue(d))
         if ((n >= 0) and
@@ -213,15 +224,16 @@ def xa_be_leaf_md_ends(xs, isa, base, pos, acc):
         return xa_be_leaf_md_ends(tail(xs), isa, base, np, cons(al_wrap((np - base)), acc))
 
 # Number of prologue instructions that change the CFA or save a nonvolatile: x86-64 `push rbp`, `mov rbp, rsp`,
-# the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, `sub sp`, and the pair stores.
+# the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, optional `sub sp`, and pairs.
 def xa_be_leaf_md_npro(d):
     k = xa_list_len(xa_be_leaf_desc_cs(d))
+    alloc_p = al_bool((xa_be_leaf_desc_n(d) > 0))
     if (not al_truthy(xa_be_leaf_desc_framed_p(d))):
         return 0
     elif al_equal(xa_be_leaf_desc_isa(d), "x86-64"):
-        return al_wrap((2 + al_wrap((k + (1 if (xa_be_leaf_desc_n(d) > 0) else 0)))))
+        return al_wrap((2 + al_wrap((k + (1 if al_truthy(alloc_p) else 0)))))
     else:
-        return al_wrap((3 + (al_wrap((k + 1)) >> 1)))
+        return al_wrap((2 + al_wrap(((1 if al_truthy(alloc_p) else 0) + (al_wrap((k + 1)) >> 1)))))
 
 # Epilogue instruction count before the tail (x86-64 `[add] pops pop-rbp`; AArch64 `ldp pairs, mov sp, ldp-post`).
 def xa_be_leaf_md_epi_n(d):
@@ -754,7 +766,7 @@ def xa_be_leaf_cfi_a64(r):
     a1 = xa_be_leaf_cfi_off(30, 1, xa_be_leaf_cfi_off(29, 2, xa_be_leaf_cfi_uleb(16, cons(14, tail(s1)))))
     s2 = xa_be_leaf_cfi_adv(head(s1), nth(1, pro), 4, a1)
     a2 = xa_be_leaf_cfi_uleb(29, cons(13, tail(s2)))
-    s3 = xa_be_leaf_cfi_a64_pairs(cs, xa_be_leaf_md_drop(pro, 3), 4, head(s2), a2)
+    s3 = xa_be_leaf_cfi_a64_pairs(cs, xa_be_leaf_md_drop(pro, (3 if (r[9] > 0) else 2)), 4, head(s2), a2)
     return tail(xa_be_leaf_cfi_a64_epis(r[13], cs, head(s3), tail(s3)))
 
 def xa_be_leaf_cfi_a64_pairs(cs, pro, f, loc, acc):

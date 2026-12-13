@@ -2834,6 +2834,8 @@ function xaBeX64PeepArm1(ins, r1, refM, safeSlotMin, hasJtblP, copyM, andM, slot
     (head(head(r1)) === 2n) &&
     (head(tail(head(r1))) === 11n) &&
     (nth(2n, head(r1)) === 5n) &&
+    numberp(nth(3n, head(r1))) &&
+    (nth(3n, head(r1)) < 0n) &&
     pairp(tail(r1)) &&
     al_truthy((() => {
       const i2 = head(tail(r1));
@@ -3379,6 +3381,7 @@ function xaBeX64PpTryR2Ex(ins, r1, ltM, refM, noMvRetP) {
     return cons([[90n, nth(1n, ins), nth(2n, ins)]], tail(r1));
   } else if ((((op === 97n) || (op === 95n)) &&
     (!(nth(1n, ins) === 15n)) &&
+    (!((nth(2n, ins) === 5n) && numberp(nth(3n, ins)) && (nth(3n, ins) >= 16n))) &&
     pairp(r1) &&
     (head(head(r1)) === 152n) &&
     (nth(1n, head(r1)) === 15n) &&
@@ -3488,6 +3491,7 @@ function xaBeX64PpTryR2Ex(ins, r1, ltM, refM, noMvRetP) {
       }
     }
   } else if (((op === 135n) &&
+    (!((nth(2n, ins) === 5n) && (nth(3n, ins) >= 16n))) &&
     pairp(r1) &&
     al_equal(head(r1), [145n, 32n, nth(1n, ins), nth(1n, ins)]) &&
     pairp(tail(r1)))) {

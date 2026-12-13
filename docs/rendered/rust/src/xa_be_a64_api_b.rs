@@ -1817,7 +1817,17 @@ pub fn xa_be_a64_emit_fn_body_ex(air_l_fn: Val, ra_res: Val, loc_map: Val, vmap:
     ];
     let st0 = vec![None, None, xa_dws_x64_reset(tail(epi_r))];
     let st1 = xa_be_a64_emit_prologue_opts(fn_lbl, entry_aliases, noguard_p, fr, st0);
-    let st2 = xa_be_a64_emit_entry_params(air_l_fn, ra_res, loc_map, vmap, fr, target, clo_self_vids, st1);
+    let st2 = xa_be_a64_emit_entry_params_dm(
+        air_l_fn,
+        ra_res,
+        loc_map,
+        vmap,
+        fr,
+        target,
+        clo_self_vids,
+        data_map,
+        st1
+    );
     let st3 = xa_be_a64_lower_blks_loop(emit_ord, air_l_fn, ctx, st2);
     let cold = reverse(nth(1, st3));
     let ir_list = xa_rev_prepend(
@@ -4047,7 +4057,9 @@ fn xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0: Val, fn_lbl_map: Val, data_map: V
         let bjoin_m = (if (bjoin_m0.len() == 0) { None } else { bjoin_m0 });
         let emit_ord0 = xa_be_a64_partition_cold_order_ex(xa_air_ra_res_order(ra_res), blks, bjoin_m, None, None);
         let emit_ord = head(xa_air_opt_loop_layout(emit_ord0, blks, bmap, None, None));
-        let fr0 = xa_be_a64_build_frame_with_scan(air_l_fn, mfn, ra_res, nth(2, mir_res), fscan, None);
+        let leaf_plan = xa_be_leaf_c_abi_plan(data_map);
+        let leaf_cabi_p = (!leaf_plan.is_none());
+        let fr0 = xa_be_a64_build_frame_with_scan(air_l_fn, mfn, ra_res, nth(2, mir_res), fscan, leaf_cabi_p);
         let em0r = xa_be_a64_emit_fn_body_ex(air_l_fn, ra_res, loc_map, vmap, fr0, target, clo_self_vids, fn_lbl_map, data_map, blk_lbl_map, bmap, use_cnt_m, bjoin_m, emit_ord, has_sw, cmod1, ev_p);
         let em0 = xa_be_a64_ev_strip_em(ev_p, em0r);
         let need_retry = if al_truthy(&(xa_be_a64_fr_frameless_p(fr0))) {
@@ -4076,12 +4088,12 @@ fn xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0: Val, fn_lbl_map: Val, data_map: V
         } else {
             xa_be_a64_peephole_core_sv_bp(ir_pre, safe_slot_min, has_sw, call_use_m, sv_m, raw_mv_p, bp_lbls)
         };
-        let ir_tco = if (al_truthy(&(isr_p)) || al_truthy(&(raw_mv_p))) {
+        let ir_tco = if (al_truthy(&(isr_p)) || al_truthy(&(raw_mv_p)) || al_truthy(&(leaf_cabi_p))) {
             ir_peep
         } else {
             xa_be_a64_peep_sibling_tco(ir_peep, fr, has_fp, sv_m)
         };
-        let ir_rcs = if al_truthy(&(isr_p)) {
+        let ir_rcs = if (al_truthy(&(isr_p)) || al_truthy(&(leaf_cabi_p))) {
             ir_tco
         } else {
             xa_be_a64_remap_callee_saved_ex(ir_tco, fr, clo_self_vids, has_fp, call_use_m, raw_mv_p)
@@ -4092,12 +4104,13 @@ fn xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0: Val, fn_lbl_map: Val, data_map: V
             xa_be_a64_dead_slot_stores(ir_rcs, fr, safe_slot_min, has_fp)
         };
         let ir_trim = xa_be_a64_trim_frame(ir_dss, fr);
-        let ir_ccsw = if al_truthy(&(isr_p)) {
+        let ir_ccsw = if (al_truthy(&(isr_p)) || al_truthy(&(leaf_cabi_p))) {
             ir_trim
         } else {
             xa_be_a64_cold_call_sw_ex(ir_trim, fr, clo_self_vids, has_fp, call_use_m, raw_mv_p, tail(em))
         };
         let sw_res = if (al_truthy(&(isr_p)) ||
+                al_truthy(&(leaf_cabi_p)) ||
                 (al_truthy(&(raw_mv_p)) &&
                     al_truthy(&(xa_be_a64_ir_has_exact_op_p(ir_ccsw, vec![sym("str-x"), 31, 28, 224]))))) {
             cons(ir_ccsw, tail(em))
@@ -4108,7 +4121,11 @@ fn xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0: Val, fn_lbl_map: Val, data_map: V
         let ir_thr = xa_be_a64_peep_thread_jmps_late(ir_scm, bp_lbls);
         let has_vol = xa_be_a64_fn_has_vol_p(blks, 0, nblks);
         let ir_post = (if al_truthy(&(isr_p)) { ir_thr } else { xa_be_a64_peep_post(ir_thr) });
-        let ir_pair = xa_be_a64_peep_pair_ldst_bp(ir_post, (if al_truthy(&(has_vol)) { has_vol } else { isr_p }), bp_lbls);
+        let ir_pair = if al_truthy(&(leaf_cabi_p)) {
+            ir_post
+        } else {
+            xa_be_a64_peep_pair_ldst_bp(ir_post, (if al_truthy(&(has_vol)) { has_vol } else { isr_p }), bp_lbls)
+        };
         let ir_relo = if al_truthy(&(isr_p)) {
             ir_pair
         } else {
@@ -4128,7 +4145,7 @@ fn xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0: Val, fn_lbl_map: Val, data_map: V
         } else {
             None
         };
-        let ir_pp = if al_truthy(&(isr_p)) {
+        let ir_pp = if (al_truthy(&(isr_p)) || al_truthy(&(leaf_cabi_p))) {
             ir_relo
         } else {
             xa_be_a64_strip_sv_nomv(
@@ -4139,7 +4156,7 @@ fn xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0: Val, fn_lbl_map: Val, data_map: V
         let new_cmod = tail(sw_res);
         let n_gc_slots = xa_be_a64_fr_n_tot(fr);
         let tot_bytes = xa_be_a64_fr_tot_below(fr);
-        let ir_list = if al_truthy(&(isr_p)) {
+        let ir_list = if (al_truthy(&(isr_p)) || al_truthy(&(leaf_cabi_p))) {
             ir_pp
         } else {
             xa_be_a64_compact_raw_frame(ir_pp, no_tc_p, noguard_p, xa_be_a64_fr_counted_p(fr), has_fp, ipra_lbl_m)
@@ -4171,7 +4188,17 @@ fn xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0: Val, fn_lbl_map: Val, data_map: V
                     ev_p,
                     head(dfin),
                     tail(dfin),
-                    vec![n_vregs, n_gc_slots, tot_bytes, xa_air_ra_res_mode(ra_res)],
+                    vec![
+                        n_vregs,
+                        n_gc_slots,
+                        tot_bytes,
+                        xa_air_ra_res_mode(ra_res),
+                        if al_truthy(&(leaf_cabi_p)) {
+                            xa_be_a64_leaf_param_homes(air_l_fn, leaf_plan, loc_map, vmap, fr)
+                        } else {
+                            None
+                        }
+                    ],
                     vec![
                         air_l_fn,
                         mfn,

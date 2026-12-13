@@ -1571,9 +1571,9 @@ export function xaBeX64LeafPureDefP(ins: unknown, r: unknown): unknown {
     return null;
   } else if (al_truthy(xaBeX64LeafInP(op, [4n, 16n, 80n]))) {
     return true;
-  } else if (al_truthy(xaBeX64LeafInP(op, [1n, 14n, 56n, 77n]))) {
+  } else if (al_truthy(xaBeX64LeafInP(op, [1n, 2n, 14n, 38n, 56n, 77n, 135n, 143n, 245n]))) {
     return al_bool((!(al_equal(nth(2n, ins), r))));
-  } else if (al_equal(op, 148n)) {
+  } else if (al_truthy(xaBeX64LeafInP(op, [40n, 42n, 44n, 120n, 148n, 187n, 246n, 247n]))) {
     return (al_bool((!(al_equal(nth(2n, ins), r)))) && al_bool((!(al_equal(nth(3n, ins), r)))));
   } else if (al_truthy(xaBeX64LeafInP(op, [27n, 163n]))) {
     return al_equal(nth(2n, ins), r);
@@ -1594,7 +1594,11 @@ export function xaBeX64LeafR11DeadWl(wl: unknown, r: unknown, tails: unknown, se
     } else if ((!pairp(head(xs)))) {
       return null;
     } else if (al_equal(head(head(xs)), 21n)) {
-      return xaBeX64LeafR11DeadWl(rest, r, tails, seen);
+      if (al_truthy(xaBeX64LeafInP(r, [0n, 1n, 2n, 8n]))) {
+        return null;
+      } else {
+        return xaBeX64LeafR11DeadWl(rest, r, tails, seen);
+      }
     } else if (al_equal(head(head(xs)), 0n)) {
       const l = nth(1n, head(xs));
       if (seen.has(l)) {
@@ -1602,7 +1606,7 @@ export function xaBeX64LeafR11DeadWl(wl: unknown, r: unknown, tails: unknown, se
       } else {
         return xaBeX64LeafR11DeadWl(cons(tail(xs), rest), r, tails, mapPut(seen, l, true));
       }
-    } else if (al_equal(head(head(xs)), 7n)) {
+    } else if (al_truthy(xaBeX64LeafInP(head(head(xs)), [7n, 8n]))) {
       const tgt = nth(1n, head(xs));
       if (seen.has(tgt)) {
         return xaBeX64LeafR11DeadWl(rest, r, tails, seen);
@@ -1611,7 +1615,7 @@ export function xaBeX64LeafR11DeadWl(wl: unknown, r: unknown, tails: unknown, se
       } else {
         return null;
       }
-    } else if (al_equal(head(head(xs)), 5n)) {
+    } else if (al_truthy(xaBeX64LeafInP(head(head(xs)), [5n, 6n]))) {
       const tgt = nth(2n, head(xs));
       if (seen.has(tgt)) {
         return xaBeX64LeafR11DeadWl(cons(tail(xs), rest), r, tails, seen);

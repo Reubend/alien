@@ -776,7 +776,7 @@ xa_obj_a64_emit_tramps_indexed_loop(Exps, LibPfx, TgtDesc, FnLblMap, LibP, Idx, 
                 Idx,
                 LseP,
                 OutP,
-                al_cons(xa_be_a64_leaf_tramp(D, Flbl, Idx, Tir), Acc)
+                al_cons(xa_be_a64_leaf_tramp_td(D, Flbl, Idx, Tir, TgtDesc), Acc)
             )
     end.
 

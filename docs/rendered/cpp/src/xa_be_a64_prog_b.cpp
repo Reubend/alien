@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 158 fns, 0 structs | 9 effectful]
+// [Alien pure view (cpp) | 159 fns, 0 structs | 9 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5715,9 +5715,14 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Keep the ordinary trampoline unless both independent proofs pass.
+/// Keep the ordinary trampoline unless both independent proofs pass (target-aware entry for Wave 4A-3).
+[[nodiscard]] AlVal xa_be_a64_leaf_tramp_td(auto d, auto flbl, auto idx, auto general, auto td) {
+  return xa_be_a64_leaf_tramp3_try_td(d, flbl, idx, general, td);
+}
+
+/// Legacy 4-arg entry defaulting target descriptor to aarch64-linux.
 [[nodiscard]] AlVal xa_be_a64_leaf_tramp(auto d, auto flbl, auto idx, auto general) {
-  return xa_be_a64_leaf_tramp3_try(d, flbl, idx, general);
+  return xa_be_a64_leaf_tramp_td(d, flbl, idx, general, nullptr);
 }
 
 /// Common entry shape for MIR mutation cases, with a genuinely dead failure block.

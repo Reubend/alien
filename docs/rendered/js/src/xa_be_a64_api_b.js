@@ -1924,7 +1924,7 @@ function xaBeA64EmitFnBodyEx(airLFn, raRes, locMap, vmap, fr, target, cloSelfVid
   ];
   const st0 = [null, null, xaDwsX64Reset(tail(epiR))];
   const st1 = xaBeA64EmitPrologueOpts(fnLbl, entryAliases, noguardP, fr, st0);
-  const st2 = xaBeA64EmitEntryParams(airLFn, raRes, locMap, vmap, fr, target, cloSelfVids, st1);
+  const st2 = xaBeA64EmitEntryParamsDm(airLFn, raRes, locMap, vmap, fr, target, cloSelfVids, dataMap, st1);
   const st3 = xaBeA64LowerBlksLoop(emitOrd, airLFn, ctx, st2);
   const cold = reverse(nth(1n, st3));
   const irList = xaRevPrepend(nth(0n, st3), (al_truthy(evP) ? cons([sym("air-mark"), sym("cold")], cold) : cold));
@@ -4567,7 +4567,9 @@ function xaBeA64CompileAirFnSvIpra(airLFn0, fnLblMap, dataMap, cmod, fastRaP, ch
     const bjoinM = ((al_len(bjoinM0) === 0n) ? null : bjoinM0);
     const emitOrd0 = xaBeA64PartitionColdOrderEx(xaAirRaResOrder(raRes), blks, bjoinM, null, null);
     const emitOrd = head(xaAirOptLoopLayout(emitOrd0, blks, bmap, null, null));
-    const fr0 = xaBeA64BuildFrameWithScan(airLFn, mfn, raRes, nth(2n, mirRes), fscan, null);
+    const leafPlan = xaBeLeafCAbiPlan(dataMap);
+    const leafCabiP = al_bool((!(leafPlan === null)));
+    const fr0 = xaBeA64BuildFrameWithScan(airLFn, mfn, raRes, nth(2n, mirRes), fscan, leafCabiP);
     const em0r = xaBeA64EmitFnBodyEx(airLFn, raRes, locMap, vmap, fr0, target, cloSelfVids, fnLblMap, dataMap, blkLblMap, bmap, useCntM, bjoinM, emitOrd, hasSw, cmod1, evP);
     const em0 = xaBeA64EvStripEm(evP, em0r);
     const needRetry = (al_truthy(xaBeA64FrFramelessP(fr0)) ? xaBeA64IrUsesNegFpP(head(em0)) : null);
@@ -4593,24 +4595,25 @@ function xaBeA64CompileAirFnSvIpra(airLFn0, fnLblMap, dataMap, cmod, fastRaP, ch
         : xaBeA64PeepholeCoreSvBp(irPre, safeSlotMin, hasSw, callUseM, svM, rawMvP, bpLbls)
     );
     const irTco = (
-      (al_truthy(isrP) || al_truthy(rawMvP))
+      (al_truthy(isrP) || al_truthy(rawMvP) || al_truthy(leafCabiP))
         ? irPeep
         : xaBeA64PeepSiblingTco(irPeep, fr, hasFp, svM)
     );
     const irRcs = (
-      al_truthy(isrP)
+      (al_truthy(isrP) || al_truthy(leafCabiP))
         ? irTco
         : xaBeA64RemapCalleeSavedEx(irTco, fr, cloSelfVids, hasFp, callUseM, rawMvP)
     );
     const irDss = (al_truthy(isrP) ? irRcs : xaBeA64DeadSlotStores(irRcs, fr, safeSlotMin, hasFp));
     const irTrim = xaBeA64TrimFrame(irDss, fr);
     const irCcsw = (
-      al_truthy(isrP)
+      (al_truthy(isrP) || al_truthy(leafCabiP))
         ? irTrim
         : xaBeA64ColdCallSwEx(irTrim, fr, cloSelfVids, hasFp, callUseM, rawMvP, tail(em))
     );
     const swRes = (
       (al_truthy(isrP) ||
+        al_truthy(leafCabiP) ||
         (al_truthy(rawMvP) && al_truthy(xaBeA64IrHasExactOpP(irCcsw, [sym("str-x"), 31n, 28n, 224n]))))
         ? cons(irCcsw, tail(em))
         : xaBeA64ShrinkWrap(irCcsw, fr, noguardP, hasFp, tail(em))
@@ -4619,7 +4622,11 @@ function xaBeA64CompileAirFnSvIpra(airLFn0, fnLblMap, dataMap, cmod, fastRaP, ch
     const irThr = xaBeA64PeepThreadJmpsLate(irScm, bpLbls);
     const hasVol = xaBeA64FnHasVolP(blks, 0n, nblks);
     const irPost = (al_truthy(isrP) ? irThr : xaBeA64PeepPost(irThr));
-    const irPair = xaBeA64PeepPairLdstBp(irPost, (al_truthy(hasVol) ? hasVol : isrP), bpLbls);
+    const irPair = (
+      al_truthy(leafCabiP)
+        ? irPost
+        : xaBeA64PeepPairLdstBp(irPost, (al_truthy(hasVol) ? hasVol : isrP), bpLbls)
+    );
     const irRelo = (al_truthy(isrP) ? irPair : xaBeA64PeepFinalReloads(irPair, safeSlotMin, null));
     const noTcP = xaAirVHasAttrP(xaAirFnAttrs(airLFn), "no-tc");
     const singleRetP = (
@@ -4632,7 +4639,7 @@ function xaBeA64CompileAirFnSvIpra(airLFn0, fnLblMap, dataMap, cmod, fastRaP, ch
         : null
     );
     const irPp = (
-      al_truthy(isrP)
+      (al_truthy(isrP) || al_truthy(leafCabiP))
         ? irRelo
         : xaBeA64StripSvNomv(
           xaBeA64PostPeepEx(irRelo, callUseM, singleRetP, rawMvP, safeSlotMin, (al_truthy(hasVol) ? hasVol : isrP)),
@@ -4643,7 +4650,7 @@ function xaBeA64CompileAirFnSvIpra(airLFn0, fnLblMap, dataMap, cmod, fastRaP, ch
     const nGcSlots = xaBeA64FrNTot(fr);
     const totBytes = xaBeA64FrTotBelow(fr);
     const irList = (
-      al_truthy(isrP)
+      (al_truthy(isrP) || al_truthy(leafCabiP))
         ? irPp
         : xaBeA64CompactRawFrame(irPp, noTcP, noguardP, xaBeA64FrCountedP(fr), hasFp, ipraLblM)
     );
@@ -4674,7 +4681,13 @@ function xaBeA64CompileAirFnSvIpra(airLFn0, fnLblMap, dataMap, cmod, fastRaP, ch
           evP,
           head(dfin),
           tail(dfin),
-          [nVregs, nGcSlots, totBytes, xaAirRaResMode(raRes)],
+          [
+            nVregs,
+            nGcSlots,
+            totBytes,
+            xaAirRaResMode(raRes),
+            (al_truthy(leafCabiP) ? xaBeA64LeafParamHomes(airLFn, leafPlan, locMap, vmap, fr) : null)
+          ],
           [
             airLFn,
             mfn,

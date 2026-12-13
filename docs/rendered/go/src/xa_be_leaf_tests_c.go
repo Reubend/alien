@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 56 fns, 0 structs | 6 effectful]
+// [Alien pure view (go) | 63 fns, 0 structs | 6 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1678,6 +1678,2775 @@ func xaBeLeafStcCshCases() any {
 	}
 }
 
+// Wave 4A-3 classifier, signature-gate, and `xa-be-x64-load-tier2-params` emitted `r11`-pair self-tests (Section 3.5, 3.8, Test #10).
+func xaBeLeafStcW4a3ClsCases() any {
+	tdLin := xaTgtLookup("x86-64-linux")
+	tdW64 := xaTgtLookup("x86-64-pc-windows-msvc")
+	tdA64 := xaTgtLookup("aarch64-linux")
+	tdMac := xaTgtLookup("aarch64-apple-darwin")
+	p8f := []any{
+		alCons("a", "f64"),
+		alCons("b", "f64"),
+		alCons("c", "f64"),
+		alCons("d", "f64"),
+		alCons("e", "f64"),
+		alCons("f", "f64"),
+		alCons("g", "f64"),
+		alCons("h", "f64"),
+	}
+	p10i := []any{
+		alCons("a", "i64"),
+		alCons("b", "i64"),
+		alCons("c", "i64"),
+		alCons("d", "i64"),
+		alCons("e", "i64"),
+		alCons("f", "i64"),
+		alCons("g", "i64"),
+		alCons("h", "i64"),
+		alCons("i", "bool"),
+		alCons("j", "i32"),
+	}
+	p11i := alCons(alCons("k", "i64"), p10i)
+	cw64 := xaFfiClassifyArgs(p8f, tdW64, 0)
+	ca64 := xaBeA64ClassifyArgs(p10i, tdA64, 0)
+	cmac := xaBeA64ClassifyArgs(p10i, tdMac, 0)
+	frT2 := func() any {
+		f := xaAirListToVec(xaBeLeafStRep(nil, 29, nil))
+		return alPut(f, 9, alPut(map[any]any{}, 0, -24))
+	}()
+	t2St := xaBeX64LoadTier2Params(
+		[]any{alCons(4, []any{alSym("raw-slot"), 0})},
+		frT2,
+		[]any{nil, nil, nil},
+	)
+	t2Ins := reverse(alHead(t2St))
+	t2Body := xaAirListToVec(
+		xaAppendFast(
+			[]any{[]any{0, ".L0"}},
+			xaAppendFast(t2Ins, []any{[]any{28, 7, 7}, []any{5, "e", ".Lb"}, []any{21}}),
+		),
+	)
+	t2Desc := []any{[]any{48, "raw-f64", 8, alCons(alSym("mem"), -24)}}
+	return []any{
+		[]any{"w4a3-sig-10-sysv-ok", xaBeX64LeafUSigP(p10i, "i64", nil), true},
+		[]any{"w4a3-sig-10-win64-ok", xaBeX64LeafUSigP(p10i, "i64", true), true},
+		[]any{"w4a3-sig-10-a64-ok", xaBeA64LeafUSigP(p10i, "i64"), true},
+		[]any{"w4a3-sig-11-sysv-reject", xaBeX64LeafUSigP(p11i, "i64", nil), nil},
+		[]any{"w4a3-sig-11-win64-reject", xaBeX64LeafUSigP(p11i, "i64", true), nil},
+		[]any{"w4a3-sig-11-a64-reject", xaBeA64LeafUSigP(p11i, "i64"), nil},
+		[]any{
+			"w4a3-win64-sum8-slots",
+			[]any{nth(2, nth(4, cw64)), nth(2, nth(5, cw64)), nth(2, nth(6, cw64)), nth(2, nth(7, cw64))},
+			[]any{32, 40, 48, 56},
+		},
+		[]any{
+			"w4a3-win64-sum8-arg-regs-only4",
+			xaBeX64LeafArgRegsCls(cw64, true, nil),
+			[]any{
+				alCons(alSym("f"), 0),
+				alCons(alSym("f"), 1),
+				alCons(alSym("f"), 2),
+				alCons(alSym("f"), 3),
+			},
+		},
+		[]any{
+			"w4a3-linux-a64-stack-slots",
+			[]any{nth(2, nth(8, ca64)), nth(2, nth(9, ca64))},
+			[]any{0, 8},
+		},
+		[]any{
+			"w4a3-apple-a64-packed-slots",
+			[]any{nth(2, nth(8, cmac)), nth(3, nth(8, cmac)), nth(2, nth(9, cmac)), nth(3, nth(9, cmac))},
+			[]any{0, 1, 4, 4},
+		},
+		[]any{
+			"w4a3-load-tier2-params-emits-r11-pair",
+			t2Ins,
+			[]any{[]any{2, 11, 5, 48}, []any{3, 5, -24, 11}},
+		},
+		[]any{
+			"w4a3-load-tier2-params-pair-passes-mir-prefix",
+			xaBeLeafPrefixOkExP(t2Body, "x86-64", ".Lb", t2Desc, -32, -16, nil),
+			true,
+		},
+		[]any{
+			"w4a3-frameless-desc-with-stack-rejected",
+			xaBeLeafDescOkP(xaBeLeafMkDesc("x86-64", "sysv", nil, true, nil, 0, nil), 2),
+			nil,
+		},
+	}
+}
+
+// Helper: run `xa-be-leaf-prefix-ok-ex-p` on instruction list xs with explicit caller-stack descriptor and bounds.
+func xaBeLeafStcStkOk(xs any, isa any, bail any, desc any, flo any, fhi any, w64 any) any {
+	return xaBeLeafPrefixOkExP(xaAirListToVec(xs), isa, bail, desc, flo, fhi, w64)
+}
+
+// Wave 4A-3 Section 3.5 caller-stack MIR prefix exception positives & adversarial negatives (Test #10).
+func xaBeLeafStcW4a3MirCases() any {
+	dAll := []any{
+		[]any{16, "tagged-61-signed", 8, alCons(alSym("gpr"), 0)},
+		[]any{24, "tagged-60-unsigned", 8, alCons(alSym("gpr"), 10)},
+		[]any{32, "raw-i32", 4, alCons(alSym("gpr"), 8)},
+		[]any{40, "raw-u32", 4, alCons(alSym("gpr"), 9)},
+		[]any{48, "raw-bool", 1, alCons(alSym("gpr"), 7)},
+		[]any{56, "raw-f64", 8, alCons(alSym("fpr"), 4)},
+	}
+	dK2 := []any{
+		[]any{64, "raw-f64", 8, alCons(alSym("mem"), -104)},
+		[]any{72, "raw-f64", 8, alCons(alSym("mem"), -112)},
+	}
+	dI32 := []any{[]any{16, "raw-i32", 4, alCons(alSym("gpr"), 0)}}
+	dA64 := []any{
+		[]any{16, "raw-bool", 1, alCons(alSym("gpr"), 8)},
+		[]any{17, "raw-bool", 1, alCons(alSym("gpr"), 9)},
+		[]any{20, "raw-i32", 4, alCons(alSym("gpr"), 10)},
+		[]any{24, "tagged-60-unsigned", 8, alCons(alSym("gpr"), 11)},
+		[]any{32, "raw-f64", 8, alCons(alSym("fpr"), 4)},
+		[]any{40, "raw-f64", 8, alCons(alSym("mem"), -48)},
+	}
+	return []any{
+		[]any{
+			"w4a3-x64-all-tags-t2-prefix-ok",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{0, ".L0"},
+					[]any{2, 0, 5, 16},
+					[]any{34, 0, 3},
+					[]any{2, 10, 5, 24},
+					[]any{34, 10, 3},
+					[]any{135, 11, 5, 32},
+					[]any{145, 32, 8, 11},
+					[]any{34, 8, 3},
+					[]any{135, 9, 5, 40},
+					[]any{34, 9, 3},
+					[]any{38, 7, 5, 48},
+					[]any{95, 4, 5, 56},
+					[]any{28, 7, 7},
+					[]any{5, "e", ".Lb"},
+					[]any{86, 0, 4},
+					[]any{21},
+				},
+				"x86-64",
+				".Lb",
+				dAll,
+				-64,
+				0,
+				nil,
+			),
+			true,
+		},
+		[]any{
+			"w4a3-x64-k2-n96-two-spilled-f64-r11-pairs-ok",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{0, ".L0"},
+					[]any{2, 11, 5, 64},
+					[]any{3, 5, -104, 11},
+					[]any{2, 11, 5, 72},
+					[]any{3, 5, -112, 11},
+					[]any{28, 7, 7},
+					[]any{5, "e", ".Lb"},
+					[]any{95, 0, 5, -112},
+					[]any{21},
+				},
+				"x86-64",
+				".Lb",
+				dK2,
+				-112,
+				-16,
+				nil,
+			),
+			true,
+		},
+		[]any{
+			"w4a3-a64-apple-packed-t2-prefix-ok",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), ".L0"},
+					[]any{alSym("ldr-b"), 8, 29, 16},
+					[]any{alSym("ldr-b"), 9, 29, 17},
+					[]any{alSym("ldrsw-x"), 10, 29, 20},
+					[]any{alSym("ldr-x"), 11, 29, 24},
+					[]any{alSym("ldr-d"), 4, 29, 32},
+					[]any{alSym("ldr-x"), 16, 29, 40},
+					[]any{alSym("stur-x"), 16, 29, -48},
+					[]any{alSym("cbz"), 0, ".Lb"},
+					[]any{alSym("fadd-d"), 0, 0, 4},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				".Lb",
+				dA64,
+				-64,
+				-16,
+				nil,
+			),
+			true,
+		},
+		[]any{
+			"w4a3-neg-x64-write-caller-stack-gpr",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{3, 5, 16, 0}, []any{21}},
+				"x86-64",
+				nil,
+				dAll,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-x64-write-caller-stack-xmm",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{96, 5, 56, 4}, []any{21}},
+				"x86-64",
+				nil,
+				dAll,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-a64-write-caller-stack",
+			xaBeLeafStcStkOk(
+				[]any{[]any{alSym("lbl"), ".L0"}, []any{alSym("str-x"), 0, 29, 24}, []any{alSym("ret")}},
+				"aarch64",
+				nil,
+				dA64,
+				-64,
+				-16,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-x64-load-retaddr-rbp8",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 0, 5, 8}, []any{21}},
+				"x86-64",
+				nil,
+				dAll,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-x64-load-saved-rbp0",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 0, 5, 0}, []any{21}},
+				"x86-64",
+				nil,
+				dAll,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-x64-load-undeclared-rbp80",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 0, 5, 80}, []any{21}},
+				"x86-64",
+				nil,
+				dAll,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-a64-load-saved-lr-x29-8",
+			xaBeLeafStcStkOk(
+				[]any{[]any{alSym("lbl"), ".L0"}, []any{alSym("ldr-x"), 0, 29, 8}, []any{alSym("ret")}},
+				"aarch64",
+				nil,
+				dA64,
+				-64,
+				-16,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-a64-unaligned-desc-4b",
+			xaBeLeafStcStkOk(
+				[]any{[]any{alSym("lbl"), ".L0"}, []any{alSym("ldrsw-x"), 10, 29, 18}, []any{alSym("ret")}},
+				"aarch64",
+				nil,
+				[]any{[]any{18, "raw-i32", 4, alCons(alSym("gpr"), 10)}},
+				-64,
+				-16,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-x64-wrong-width-8b-on-u32",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 9, 5, 40}, []any{21}},
+				"x86-64",
+				nil,
+				dAll,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-x64-wrong-width-8b-on-bool",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 7, 5, 48}, []any{21}},
+				"x86-64",
+				nil,
+				dAll,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-x64-wrong-width-4b-on-i64",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{135, 0, 5, 16}, []any{21}},
+				"x86-64",
+				nil,
+				dAll,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-a64-wrong-width-ldrx-on-bool",
+			xaBeLeafStcStkOk(
+				[]any{[]any{alSym("lbl"), ".L0"}, []any{alSym("ldr-x"), 8, 29, 16}, []any{alSym("ret")}},
+				"aarch64",
+				nil,
+				dA64,
+				-64,
+				-16,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-x64-load-after-store",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{3, 7, 0, 6}, []any{2, 0, 5, 16}, []any{21}},
+				"x86-64",
+				".Lb",
+				dAll,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-x64-load-after-fp",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{86, 0, 1}, []any{2, 0, 5, 16}, []any{21}},
+				"x86-64",
+				nil,
+				dAll,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-x64-load-after-branch-label",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{0, ".L0"},
+					[]any{28, 7, 7},
+					[]any{5, "e", ".L1"},
+					[]any{0, ".L1"},
+					[]any{2, 0, 5, 16},
+					[]any{21},
+				},
+				"x86-64",
+				nil,
+				dAll,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-a64-load-after-store",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), ".L0"},
+					[]any{alSym("str-x"), 0, 1, 0},
+					[]any{alSym("ldr-x"), 11, 29, 24},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				".Lb",
+				dA64,
+				-64,
+				-16,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-i32-lone-mov-rm32",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{135, 0, 5, 16}, []any{34, 0, 3}, []any{21}},
+				"x86-64",
+				nil,
+				dI32,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-i32-movsx-wrong-src",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{135, 11, 5, 16}, []any{145, 32, 0, 6}, []any{21}},
+				"x86-64",
+				nil,
+				dI32,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-i32-movsx-width-16",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{135, 11, 5, 16}, []any{145, 16, 0, 11}, []any{21}},
+				"x86-64",
+				nil,
+				dI32,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-i32-separated-pair",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{135, 11, 5, 16}, []any{1, 10, 6}, []any{145, 32, 0, 11}, []any{21}},
+				"x86-64",
+				nil,
+				dI32,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-i32-label-between-pair",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{135, 11, 5, 16}, []any{0, ".Lm"}, []any{145, 32, 0, 11}, []any{21}},
+				"x86-64",
+				nil,
+				dI32,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-i32-indexed-120",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{120, 0, 5, 11, 16}, []any{21}},
+				"x86-64",
+				nil,
+				dI32,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-i32-scratch-read-after-pair",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{0, ".L0"},
+					[]any{135, 11, 5, 16},
+					[]any{145, 32, 0, 11},
+					[]any{23, 0, 11},
+					[]any{21},
+				},
+				"x86-64",
+				nil,
+				dI32,
+				-64,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-f64-store-wrong-arg-slot",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 11, 5, 64}, []any{3, 5, -112, 11}, []any{21}},
+				"x86-64",
+				".Lb",
+				dK2,
+				-112,
+				-16,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-f64-store-temp-slot",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 11, 5, 64}, []any{3, 5, -24, 11}, []any{21}},
+				"x86-64",
+				".Lb",
+				dK2,
+				-112,
+				-16,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-f64-store-cs-slot-8",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 11, 5, 64}, []any{3, 5, -8, 11}, []any{21}},
+				"x86-64",
+				".Lb",
+				[]any{[]any{64, "raw-f64", 8, alCons(alSym("mem"), -8)}},
+				-112,
+				-16,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-f64-store-cs-slot-16",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 11, 5, 64}, []any{3, 5, -16, 11}, []any{21}},
+				"x86-64",
+				".Lb",
+				[]any{[]any{64, "raw-f64", 8, alCons(alSym("mem"), -16)}},
+				-112,
+				-16,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-f64-store-below-alloc-120",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 11, 5, 72}, []any{3, 5, -120, 11}, []any{21}},
+				"x86-64",
+				".Lb",
+				[]any{[]any{72, "raw-f64", 8, alCons(alSym("mem"), -120)}},
+				-112,
+				-16,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-f64-store-wrong-width-mr32",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 11, 5, 64}, []any{136, 5, -104, 11}, []any{21}},
+				"x86-64",
+				".Lb",
+				dK2,
+				-112,
+				-16,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-f64-wrong-scratch-r10",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 10, 5, 64}, []any{3, 5, -104, 10}, []any{21}},
+				"x86-64",
+				".Lb",
+				dK2,
+				-112,
+				-16,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-f64-separated-pair",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 11, 5, 64}, []any{1, 10, 7}, []any{3, 5, -104, 11}, []any{21}},
+				"x86-64",
+				".Lb",
+				dK2,
+				-112,
+				-16,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-f64-jump-lands-on-store",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 11, 5, 64}, []any{0, ".Ls"}, []any{3, 5, -104, 11}, []any{21}},
+				"x86-64",
+				".Lb",
+				dK2,
+				-112,
+				-16,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-f64-r11-read-after-store",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 11, 5, 64}, []any{3, 5, -104, 11}, []any{1, 0, 11}, []any{21}},
+				"x86-64",
+				".Lb",
+				dK2,
+				-112,
+				-16,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-neg-win64-xmm6-stack-load",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{95, 6, 5, 48}, []any{21}},
+				"x86-64",
+				nil,
+				[]any{[]any{48, "raw-f64", 8, alCons(alSym("fpr"), 6)}},
+				-64,
+				0,
+				true,
+			),
+			nil,
+		},
+	}
+}
+
+// Round-2 Wave 4A-3 adversarial MIR & descriptor regressions (Sol-H1, Opus-L1, Sol-M1, Opus-L2, Opus-L4).
+func xaBeLeafStcW4a3R2Cases() any {
+	dI320 := []any{[]any{16, "raw-i32", 4, alCons(alSym("gpr"), 0)}}
+	dI321 := []any{[]any{16, "raw-i32", 4, alCons(alSym("gpr"), 1)}}
+	dI640 := []any{[]any{16, "tagged-61-signed", 8, alCons(alSym("gpr"), 0)}}
+	dTwo := []any{
+		[]any{16, "tagged-61-signed", 8, alCons(alSym("gpr"), 0)},
+		[]any{24, "tagged-61-signed", 8, alCons(alSym("gpr"), 10)},
+	}
+	dF644 := []any{[]any{48, "raw-f64", 8, alCons(alSym("fpr"), 4)}}
+	dI32M := []any{[]any{24, "raw-i32", 4, alCons(alSym("mem"), -16)}}
+	daI64 := []any{[]any{16, "tagged-61-signed", 8, alCons(alSym("gpr"), 8)}}
+	daF64 := []any{[]any{32, "raw-f64", 8, alCons(alSym("fpr"), 4)}}
+	daF64m := []any{[]any{16, "raw-f64", 8, alCons(alSym("mem"), -16)}}
+	p7 := []any{
+		alCons(alSym("a"), "i32"),
+		alCons(alSym("b"), "i32"),
+		alCons(alSym("c"), "i32"),
+		alCons(alSym("d"), "i32"),
+		alCons(alSym("e"), "i32"),
+		alCons(alSym("f"), "i32"),
+		alCons(alSym("g"), "i32"),
+	}
+	s7 := alCat("(air-module m (func f7 ((a val) (b val) (c val) (d val) (e val) (f val) (g val)) -> (val)", " (block entry ((a val) (b val) (c val) (d val) (e val) (f val) (g val))", "  (= (wa i64) (l.val.bits a)) (= (wg i64) (l.val.bits g)) (= (s i64) (l.add wa wg))", "  (= (r val) (l.fix.word s)) (ret r))))")
+	u7 := xaBeLeafStUnify(
+		s7,
+		[]any{
+			alCons("a", "i32"),
+			alCons("b", "i32"),
+			alCons("c", "i32"),
+			alCons("d", "i32"),
+			alCons("e", "i32"),
+			alCons("f", "i32"),
+			alCons("g", "i32"),
+		},
+		"i64",
+	)
+	tdx := xaTgtLookup("x86-64-linux")
+	cls7 := xaFfiClassifyArgs(p7, tdx, 0)
+	tags7 := func() any { if (u7 == nil) { return nil }; return xaBeLeafUbTagList(xaAirFnParams(nth(0, u7)), nth(3, u7)) }()
+	plan7 := func() any { if (u7 == nil) { return nil }; return []any{alSym("leaf-c-abi"), cls7, tags7, tdx} }()
+	c7 := func() any { if (u7 == nil) { return nil }; return xaBeX64LeafUCompilePlan(nth(0, u7), "f7", "f7", xaBeX64LeafRaTgtSysv(), tdx, plan7) }()
+	h7 := func() any { if pairp(c7) { return alTail(c7) }; return nil }()
+	g7Home := func() any { if pairp(h7) { return nth(3, alHead(h7)) }; return nil }()
+	g7Wrong := func() any { if (pairp(g7Home) && alEq(alHead(g7Home), alSym("gpr")) && (alTail(g7Home) == 0)) { return 10 }; return 0 }()
+	p9 := []any{
+		alCons(alSym("a"), "i32"),
+		alCons(alSym("b"), "i32"),
+		alCons(alSym("c"), "i32"),
+		alCons(alSym("d"), "i32"),
+		alCons(alSym("e"), "i32"),
+		alCons(alSym("f"), "i32"),
+		alCons(alSym("g"), "i32"),
+		alCons(alSym("h"), "i32"),
+		alCons(alSym("i"), "i32"),
+	}
+	s9 := alCat("(air-module m (func f9 ((a val) (b val) (c val) (d val) (e val) (f val) (g val) (h val) (i val)) -> (val)", " (block entry ((a val) (b val) (c val) (d val) (e val) (f val) (g val) (h val) (i val))", "  (= (wa i64) (l.val.bits a)) (= (wi i64) (l.val.bits i)) (= (s i64) (l.add wa wi))", "  (= (r val) (l.fix.word s)) (ret r))))")
+	u9 := xaBeLeafStUnify(
+		s9,
+		[]any{
+			alCons("a", "i32"),
+			alCons("b", "i32"),
+			alCons("c", "i32"),
+			alCons("d", "i32"),
+			alCons("e", "i32"),
+			alCons("f", "i32"),
+			alCons("g", "i32"),
+			alCons("h", "i32"),
+			alCons("i", "i32"),
+		},
+		"i64",
+	)
+	tda := xaTgtLookup("aarch64-linux")
+	cls9 := xaBeA64ClassifyArgs(p9, tda, 0)
+	tags9 := func() any { if (u9 == nil) { return nil }; return xaBeLeafUbTagList(xaAirFnParams(nth(0, u9)), nth(3, u9)) }()
+	plan9 := func() any { if (u9 == nil) { return nil }; return []any{alSym("leaf-c-abi"), cls9, tags9, tda} }()
+	c9 := func() any { if (u9 == nil) { return nil }; return xaBeA64LeafUCompilePlan(nth(0, u9), "f9", "f9", xaBeA64LeafRaTgt(), plan9) }()
+	h9 := func() any { if pairp(c9) { return alTail(c9) }; return nil }()
+	i9Home := func() any { if pairp(h9) { return nth(3, alHead(h9)) }; return nil }()
+	i9Wrong := func() any { if (pairp(i9Home) && alEq(alHead(i9Home), alSym("gpr"))) { return func() any { if (alTail(i9Home) == 8) { return 9 }; return 8 }() }; return 9 }()
+	daN0 := xaBeA64LeafMkDescEx(nil, nil, nil, 0, true)
+	paN0 := xaBeA64LeafPrologue(daN0)
+	mdaN0 := xaBeLeafMdDesc(
+		xaAppendFast(
+			paN0,
+			[]any{
+				[]any{alSym("ldr-x"), 0, 29, 16},
+				[]any{alSym("mov-rr"), 31, 29},
+				[]any{alSym("ldp-post"), 29, 30, 31, 2},
+				[]any{alSym("ret")},
+			},
+		),
+		"k",
+		"aarch64",
+		"aapcs64",
+	)
+	return []any{
+		[]any{
+			"w4a3-r2-neg-reg-wildcard-rejected",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{135, 11, 5, 16}, []any{145, 32, 0, 11}, []any{21}},
+				"x86-64",
+				nil,
+				[]any{[]any{16, "raw-i32", 4, alSym("reg")}},
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-x64-i32-wrong-dst-reg",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{135, 11, 5, 16}, []any{145, 32, 1, 11}, []any{21}},
+				"x86-64",
+				nil,
+				dI320,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-x64-f64-wrong-dst-xmm",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{95, 3, 5, 48}, []any{21}},
+				"x86-64",
+				nil,
+				dF644,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-x64-i64-wrong-dst-reg",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 10, 5, 16}, []any{21}},
+				"x86-64",
+				nil,
+				dI640,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-x64-missing-load",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{4, 0, 0}, []any{21}},
+				"x86-64",
+				nil,
+				dI320,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-x64-missing-one-of-two",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 0, 5, 16}, []any{21}},
+				"x86-64",
+				nil,
+				dTwo,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-x64-duplicate-load",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 0, 5, 16}, []any{2, 0, 5, 16}, []any{21}},
+				"x86-64",
+				nil,
+				dI640,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-x64-disp-exceeds-i32",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 0, 5, 4294967312}, []any{21}},
+				"x86-64",
+				nil,
+				[]any{[]any{4294967312, "tagged-61-signed", 8, alCons(alSym("gpr"), 0)}},
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-x64-loop-to-entry-lbl0",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 0, 5, 16}, []any{7, ".L0"}},
+				"x86-64",
+				nil,
+				dI640,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-x64-spilled-int-wrong-slot",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{0, ".L0"},
+					[]any{135, 11, 5, 24},
+					[]any{145, 32, 11, 11},
+					[]any{34, 11, 3},
+					[]any{3, 5, -24, 11},
+					[]any{21},
+				},
+				"x86-64",
+				nil,
+				dI32M,
+				-32,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-pos-x64-spilled-int-exact-slot",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{0, ".L0"},
+					[]any{135, 11, 5, 24},
+					[]any{145, 32, 11, 11},
+					[]any{34, 11, 3},
+					[]any{3, 5, -16, 11},
+					[]any{21},
+				},
+				"x86-64",
+				nil,
+				dI32M,
+				-32,
+				0,
+				nil,
+			),
+			true,
+		},
+		[]any{
+			"w4a3-r2-neg-a64-wrong-dst-gpr",
+			xaBeLeafStcStkOk(
+				[]any{[]any{alSym("lbl"), ".L0"}, []any{alSym("ldr-x"), 9, 29, 16}, []any{alSym("ret")}},
+				"aarch64",
+				nil,
+				daI64,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-a64-wrong-dst-fpr",
+			xaBeLeafStcStkOk(
+				[]any{[]any{alSym("lbl"), ".L0"}, []any{alSym("ldr-d"), 5, 29, 32}, []any{alSym("ret")}},
+				"aarch64",
+				nil,
+				daF64,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-a64-missing-load",
+			xaBeLeafStcStkOk(
+				[]any{[]any{alSym("lbl"), ".L0"}, []any{alSym("movz"), 0, 0, 0}, []any{alSym("ret")}},
+				"aarch64",
+				nil,
+				daI64,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-a64-duplicate-load",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), ".L0"},
+					[]any{alSym("ldr-x"), 8, 29, 16},
+					[]any{alSym("ldr-x"), 8, 29, 16},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daI64,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-a64-overlapping-desc",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), ".L0"},
+					[]any{alSym("ldr-x"), 8, 29, 16},
+					[]any{alSym("ldrsw-x"), 9, 29, 20},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				[]any{
+					[]any{16, "tagged-61-signed", 8, alCons(alSym("gpr"), 8)},
+					[]any{20, "raw-i32", 4, alCons(alSym("gpr"), 9)},
+				},
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-prod-x64-home-exact-gpr",
+			(pairp(g7Home) && alEq(alHead(g7Home), alSym("gpr"))),
+			true,
+		},
+		[]any{
+			"w4a3-r2-prod-x64-mut-wrong-reg-rejected",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{135, 11, 5, 16}, []any{145, 32, g7Wrong, 11}, []any{21}},
+				"x86-64",
+				nil,
+				h7,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-prod-x64-mut-missing-rejected",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{4, 0, 0}, []any{21}},
+				"x86-64",
+				nil,
+				h7,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-prod-x64-mut-dup-rejected",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{0, ".L0"},
+					[]any{135, 11, 5, 16},
+					[]any{145, 32, alTail(g7Home), 11},
+					[]any{135, 11, 5, 16},
+					[]any{145, 32, alTail(g7Home), 11},
+					[]any{21},
+				},
+				"x86-64",
+				nil,
+				h7,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-prod-a64-home-exact-gpr",
+			(pairp(i9Home) && alEq(alHead(i9Home), alSym("gpr"))),
+			true,
+		},
+		[]any{
+			"w4a3-r2-prod-a64-mut-wrong-reg-rejected",
+			xaBeLeafStcStkOk(
+				[]any{[]any{alSym("lbl"), ".L0"}, []any{alSym("ldrsw-x"), i9Wrong, 29, 16}, []any{alSym("ret")}},
+				"aarch64",
+				nil,
+				h9,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-x64-i32-scratch-rax-escapes-ret",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{135, 0, 5, 16}, []any{145, 32, 1, 0}, []any{21}},
+				"x86-64",
+				nil,
+				dI321,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-pos-x64-i32-scratch-rax-killed-before-ret",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{135, 0, 5, 16}, []any{145, 32, 1, 0}, []any{4, 0, 7}, []any{21}},
+				"x86-64",
+				nil,
+				dI321,
+				-16,
+				0,
+				nil,
+			),
+			true,
+		},
+		[]any{
+			"w4a3-r2-neg-x64-i32-scratch-rdx-escapes-ret",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{135, 2, 5, 16}, []any{145, 32, 1, 2}, []any{21}},
+				"x86-64",
+				nil,
+				dI321,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-a64-f64-x16-read-mov",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), ".L0"},
+					[]any{alSym("ldr-x"), 16, 29, 16},
+					[]any{alSym("stur-x"), 16, 29, -16},
+					[]any{alSym("mov-rr"), 0, 16},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daF64m,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-a64-f64-x16-read-cbz",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), ".L0"},
+					[]any{alSym("ldr-x"), 16, 29, 16},
+					[]any{alSym("stur-x"), 16, 29, -16},
+					[]any{alSym("cbz"), 16, ".Lb"},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				".Lb",
+				daF64m,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-a64-f64-x16-read-tbz",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), ".L0"},
+					[]any{alSym("ldr-x"), 16, 29, 16},
+					[]any{alSym("stur-x"), 16, 29, -16},
+					[]any{alSym("tbz"), 16, 0, ".Lb"},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				".Lb",
+				daF64m,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-a64-f64-x16-read-after-branch",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), ".L0"},
+					[]any{alSym("ldr-x"), 16, 29, 16},
+					[]any{alSym("stur-x"), 16, 29, -16},
+					[]any{alSym("b"), ".L1"},
+					[]any{alSym("lbl"), ".L1"},
+					[]any{alSym("add-r"), 0, 0, 16},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daF64m,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-pos-a64-f64-x16-killed-before-read",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), ".L0"},
+					[]any{alSym("ldr-x"), 16, 29, 16},
+					[]any{alSym("stur-x"), 16, 29, -16},
+					[]any{alSym("movz"), 16, 0, 0},
+					[]any{alSym("mov-rr"), 0, 16},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daF64m,
+				-16,
+				0,
+				nil,
+			),
+			true,
+		},
+		[]any{
+			"w4a3-r2-neg-x64-lock-xadd-rbp",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 0, 5, 16}, []any{72, 5, 16, 0}, []any{21}},
+				"x86-64",
+				nil,
+				dI640,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-x64-movdqu-store-rbp",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 0, 5, 16}, []any{151, 5, 16, 0}, []any{21}},
+				"x86-64",
+				nil,
+				dI640,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-x64-vsib-rbp",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{2, 0, 5, 16}, []any{210, 0, 5, 1, 0, 16}, []any{21}},
+				"x86-64",
+				nil,
+				dI640,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-x64-add-rbp",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{11, 5, 8}, []any{2, 0, 5, 16}, []any{21}},
+				"x86-64",
+				nil,
+				dI640,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-x64-mov-rbp",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{1, 5, 0}, []any{2, 0, 5, 16}, []any{21}},
+				"x86-64",
+				nil,
+				dI640,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-x64-sub-rsp",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, ".L0"}, []any{12, 4, 16}, []any{2, 0, 5, 16}, []any{21}},
+				"x86-64",
+				nil,
+				dI640,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-a64-add-x29",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), ".L0"},
+					[]any{alSym("add-i"), 29, 29, 8},
+					[]any{alSym("ldr-x"), 8, 29, 16},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daI64,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-a64-stp-pre-x29",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), ".L0"},
+					[]any{alSym("ldr-x"), 8, 29, 16},
+					[]any{alSym("stp-pre"), 0, 1, 29, 2},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daI64,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-a64-str-pre-x29",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), ".L0"},
+					[]any{alSym("ldr-x"), 8, 29, 16},
+					[]any{alSym("str-pre"), 0, 29, 16},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daI64,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-neg-a64-sub-sp",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), ".L0"},
+					[]any{alSym("sub-i"), 31, 31, 16},
+					[]any{alSym("ldr-x"), 8, 29, 16},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daI64,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r2-a64-n0-prologue-no-sub-sp0",
+			paN0,
+			[]any{[]any{alSym("stp-pre"), 29, 30, 31, -2}, []any{alSym("mov-rr"), 29, 31}},
+		},
+		[]any{
+			"w4a3-r2-a64-n0-md-desc-roundtrip",
+			alAnd(
+				(!(mdaN0 == nil)),
+				func() any {
+					return alAnd(
+						(xaBeLeafDescN(alVecRef(mdaN0, 0)) == 0),
+						func() any {
+							return alAnd(
+								xaBeLeafDescFramedP(alVecRef(mdaN0, 0)),
+								func() any {
+									return (xaBeLeafMdNpro(alVecRef(mdaN0, 0)) == 2)
+								},
+							)
+						},
+					)
+				},
+			),
+			true,
+		},
+	}
+}
+
+// Round-3 Wave 4A-3 Sol-R2-H1 assembler regressions (misdirected/copy-misdirected/omitted/double-promoted non-f64 spills).
+func xaBeLeafStcW4a3R3AsmCases() any {
+	tdx := xaTgtLookup("x86-64-linux")
+	tda := xaTgtLookup("aarch64-linux")
+	p7u := []any{
+		alCons("a", "u64"),
+		alCons("b", "u64"),
+		alCons("c", "u64"),
+		alCons("d", "u64"),
+		alCons("e", "u64"),
+		alCons("f", "u64"),
+		alCons("g", "u64"),
+	}
+	p8u := xaAppendFast(p7u, []any{alCons("h", "u64")})
+	t7u := []any{
+		"raw-u64-mod",
+		"raw-u64-mod",
+		"raw-u64-mod",
+		"raw-u64-mod",
+		"raw-u64-mod",
+		"raw-u64-mod",
+		"raw-u64-mod",
+	}
+	t8u := alCons("raw-u64-mod", t7u)
+	c7x := xaFfiClassifyArgs(p7u, tdx, 0)
+	c8x := xaFfiClassifyArgs(p8u, tdx, 0)
+	hx1 := []any{[]any{16, "raw-u64-mod", 8, alCons(alSym("mem"), -24)}}
+	hx2 := []any{
+		[]any{16, "raw-u64-mod", 8, alCons(alSym("mem"), -24)},
+		[]any{24, "raw-u64-mod", 8, alCons(alSym("mem"), -32)},
+	}
+	p9u := xaAppendFast(p8u, []any{alCons("i", "u64")})
+	p10u := xaAppendFast(p9u, []any{alCons("j", "u64")})
+	t9u := alCons("raw-u64-mod", t8u)
+	t10u := alCons("raw-u64-mod", t9u)
+	c9a := xaBeA64ClassifyArgs(p9u, tda, 0)
+	c10a := xaBeA64ClassifyArgs(p10u, tda, 0)
+	xOk := xaBeX64LeafUAssemble(
+		"f",
+		p7u,
+		[]any{
+			[]any{
+				[]any{0, ".Lleaf_f"},
+				[]any{3, 5, -16, 7},
+				[]any{2, 11, 5, 16},
+				[]any{3, 5, -24, 11},
+				[]any{2, 0, 5, -16},
+				[]any{2, 11, 5, -24},
+				[]any{23, 0, 11},
+				[]any{21},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		tdx,
+		t7u,
+		c7x,
+	)
+	xFwd := xaBeX64LeafUAssemble(
+		"f",
+		p7u,
+		[]any{
+			[]any{
+				[]any{0, ".Lleaf_f"},
+				[]any{3, 5, -16, 7},
+				[]any{2, 11, 5, 16},
+				[]any{2, 0, 5, -16},
+				[]any{23, 0, 11},
+				[]any{21},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		tdx,
+		t7u,
+		c7x,
+	)
+	xMis := xaBeX64LeafUAssemble(
+		"f",
+		p7u,
+		[]any{
+			[]any{
+				[]any{0, ".Lleaf_f"},
+				[]any{3, 5, -16, 7},
+				[]any{2, 11, 5, 16},
+				[]any{3, 5, -16, 11},
+				[]any{2, 0, 5, -16},
+				[]any{23, 0, 11},
+				[]any{21},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		tdx,
+		t7u,
+		c7x,
+	)
+	xCmis := xaBeX64LeafUAssemble(
+		"f",
+		p7u,
+		[]any{
+			[]any{
+				[]any{0, ".Lleaf_f"},
+				[]any{3, 5, -16, 7},
+				[]any{2, 11, 5, 16},
+				[]any{1, 10, 11},
+				[]any{3, 5, -16, 10},
+				[]any{2, 0, 5, -16},
+				[]any{23, 0, 11},
+				[]any{21},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		tdx,
+		t7u,
+		c7x,
+	)
+	xOmit := xaBeX64LeafUAssemble(
+		"f",
+		p7u,
+		[]any{
+			[]any{
+				[]any{0, ".Lleaf_f"},
+				[]any{3, 5, -16, 7},
+				[]any{2, 11, 5, 16},
+				[]any{2, 0, 5, -16},
+				[]any{21},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		tdx,
+		t7u,
+		c7x,
+	)
+	xDbl := xaBeX64LeafUAssemble(
+		"f",
+		p8u,
+		[]any{
+			[]any{
+				[]any{0, ".Lleaf_f"},
+				[]any{2, 11, 5, 16},
+				[]any{2, 11, 5, 24},
+				[]any{1, 0, 11},
+				[]any{21},
+			},
+			1,
+			nil,
+			24,
+			8,
+			hx2,
+		},
+		tdx,
+		t8u,
+		c8x,
+	)
+	aOk := xaBeA64LeafUAssemble(
+		"f",
+		p9u,
+		[]any{
+			[]any{
+				[]any{alSym("lbl"), ".Lleaf_f"},
+				[]any{alSym("stur-x"), 0, 29, -16},
+				[]any{alSym("ldr-x"), 16, 29, 16},
+				[]any{alSym("stur-x"), 16, 29, -24},
+				[]any{alSym("ldur-x"), 0, 29, -16},
+				[]any{alSym("ldur-x"), 16, 29, -24},
+				[]any{alSym("add-r"), 0, 0, 16},
+				[]any{alSym("ret")},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		t9u,
+		c9a,
+	)
+	aFwd := xaBeA64LeafUAssemble(
+		"f",
+		p9u,
+		[]any{
+			[]any{
+				[]any{alSym("lbl"), ".Lleaf_f"},
+				[]any{alSym("stur-x"), 0, 29, -16},
+				[]any{alSym("ldr-x"), 16, 29, 16},
+				[]any{alSym("ldur-x"), 0, 29, -16},
+				[]any{alSym("add-r"), 0, 0, 16},
+				[]any{alSym("ret")},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		t9u,
+		c9a,
+	)
+	aMis := xaBeA64LeafUAssemble(
+		"f",
+		p9u,
+		[]any{
+			[]any{
+				[]any{alSym("lbl"), ".Lleaf_f"},
+				[]any{alSym("stur-x"), 0, 29, -16},
+				[]any{alSym("ldr-x"), 16, 29, 16},
+				[]any{alSym("stur-x"), 16, 29, -16},
+				[]any{alSym("ldur-x"), 0, 29, -16},
+				[]any{alSym("add-r"), 0, 0, 16},
+				[]any{alSym("ret")},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		t9u,
+		c9a,
+	)
+	aCmis := xaBeA64LeafUAssemble(
+		"f",
+		p9u,
+		[]any{
+			[]any{
+				[]any{alSym("lbl"), ".Lleaf_f"},
+				[]any{alSym("stur-x"), 0, 29, -16},
+				[]any{alSym("ldr-x"), 16, 29, 16},
+				[]any{alSym("mov-rr"), 9, 16},
+				[]any{alSym("stur-x"), 9, 29, -16},
+				[]any{alSym("ldur-x"), 0, 29, -16},
+				[]any{alSym("add-r"), 0, 0, 16},
+				[]any{alSym("ret")},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		t9u,
+		c9a,
+	)
+	aOmit := xaBeA64LeafUAssemble(
+		"f",
+		p9u,
+		[]any{
+			[]any{
+				[]any{alSym("lbl"), ".Lleaf_f"},
+				[]any{alSym("stur-x"), 0, 29, -16},
+				[]any{alSym("ldr-x"), 16, 29, 16},
+				[]any{alSym("ldur-x"), 0, 29, -16},
+				[]any{alSym("ret")},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		t9u,
+		c9a,
+	)
+	aDbl := xaBeA64LeafUAssemble(
+		"f",
+		p10u,
+		[]any{
+			[]any{
+				[]any{alSym("lbl"), ".Lleaf_f"},
+				[]any{alSym("ldr-x"), 16, 29, 16},
+				[]any{alSym("ldr-x"), 16, 29, 24},
+				[]any{alSym("mov-rr"), 0, 16},
+				[]any{alSym("ret")},
+			},
+			1,
+			nil,
+			24,
+			8,
+			hx2,
+		},
+		t10u,
+		c10a,
+	)
+	return []any{
+		[]any{
+			"w4a3-r3-pos-x64-asm-exact-spill",
+			((!(xOk == nil)) && alEq(alVecRef(xOk, 0), alSym("leaf-clone"))),
+			true,
+		},
+		[]any{
+			"w4a3-r3-pos-x64-asm-genuine-forwarded-r11",
+			((!(xFwd == nil)) && alEq(alVecRef(xFwd, 0), alSym("leaf-clone"))),
+			true,
+		},
+		[]any{"w4a3-r3-neg-x64-asm-sol-r2-h1-misdirected-store", xMis, nil},
+		[]any{"w4a3-r3-neg-x64-asm-copy-misdirected-store", xCmis, nil},
+		[]any{"w4a3-r3-neg-x64-asm-omitted-dead-store", xOmit, nil},
+		[]any{"w4a3-r3-neg-x64-asm-double-promoted-r11", xDbl, nil},
+		[]any{
+			"w4a3-r3-pos-a64-asm-exact-spill",
+			((!(aOk == nil)) && alEq(alVecRef(aOk, 0), alSym("leaf-clone"))),
+			true,
+		},
+		[]any{
+			"w4a3-r3-pos-a64-asm-genuine-forwarded-x16",
+			((!(aFwd == nil)) && alEq(alVecRef(aFwd, 0), alSym("leaf-clone"))),
+			true,
+		},
+		[]any{"w4a3-r3-neg-a64-asm-sol-r2-h1-misdirected-store", aMis, nil},
+		[]any{"w4a3-r3-neg-a64-asm-copy-misdirected-store", aCmis, nil},
+		[]any{"w4a3-r3-neg-a64-asm-omitted-dead-store", aOmit, nil},
+		[]any{"w4a3-r3-neg-a64-asm-double-promoted-x16", aDbl, nil},
+	}
+}
+
+// Round-3 Wave 4A-3 Opus-R2-M1 & Sol/Opus-R2-L1 MIR verifier regressions (XP1..XP4, AP1..AP3, XN6G, AN1F, AE1..AE4,
+// duplicate GPR/FPR homes, and standalone implicit SP/LR writers push/pop/push-i/call/call-r/bl/blr).
+func xaBeLeafStcW4a3R3MirCases() any {
+	dxPm := []any{
+		[]any{16, "tagged-61-signed", 8, alCons(alSym("gpr"), 11)},
+		[]any{24, "tagged-61-signed", 8, alCons(alSym("mem"), -16)},
+	}
+	dxMp := []any{
+		[]any{16, "tagged-61-signed", 8, alCons(alSym("mem"), -16)},
+		[]any{24, "tagged-61-signed", 8, alCons(alSym("gpr"), 11)},
+	}
+	dxPp := []any{
+		[]any{16, "tagged-61-signed", 8, alCons(alSym("gpr"), 11)},
+		[]any{24, "tagged-61-signed", 8, alCons(alSym("gpr"), 11)},
+	}
+	dxPf := []any{
+		[]any{16, "tagged-61-signed", 8, alCons(alSym("gpr"), 11)},
+		[]any{24, "raw-f64", 8, alCons(alSym("mem"), -16)},
+	}
+	dxPi := []any{
+		[]any{16, "tagged-61-signed", 8, alCons(alSym("gpr"), 11)},
+		[]any{24, "raw-i32", 4, alCons(alSym("gpr"), 1)},
+	}
+	dxTm := []any{[]any{16, "tagged-61-signed", 8, alCons(alSym("mem"), -16)}}
+	dxIm := []any{[]any{24, "raw-i32", 4, alCons(alSym("mem"), -16)}}
+	dxI64 := []any{[]any{16, "tagged-61-signed", 8, alCons(alSym("gpr"), 0)}}
+	daPm := []any{
+		[]any{16, "tagged-61-signed", 8, alCons(alSym("gpr"), 16)},
+		[]any{24, "tagged-61-signed", 8, alCons(alSym("mem"), -16)},
+	}
+	daMp := []any{
+		[]any{16, "tagged-61-signed", 8, alCons(alSym("mem"), -16)},
+		[]any{24, "tagged-61-signed", 8, alCons(alSym("gpr"), 16)},
+	}
+	daPp := []any{
+		[]any{16, "tagged-61-signed", 8, alCons(alSym("gpr"), 16)},
+		[]any{24, "tagged-61-signed", 8, alCons(alSym("gpr"), 16)},
+	}
+	daPf := []any{
+		[]any{16, "tagged-61-signed", 8, alCons(alSym("gpr"), 16)},
+		[]any{24, "raw-f64", 8, alCons(alSym("mem"), -16)},
+	}
+	daTm := []any{[]any{16, "tagged-61-signed", 8, alCons(alSym("mem"), -16)}}
+	daBm := []any{[]any{16, "raw-bool", 1, alCons(alSym("mem"), -16)}}
+	daI64 := []any{[]any{16, "tagged-61-signed", 8, alCons(alSym("gpr"), 8)}}
+	return []any{
+		[]any{
+			"w4a3-r3-neg-xp1-promoted-r11-clobbered-by-mem-pair",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{0, "f"},
+					[]any{2, 11, 5, 16},
+					[]any{2, 11, 5, 24},
+					[]any{3, 5, -16, 11},
+					[]any{1, 0, 11},
+					[]any{21},
+				},
+				"x86-64",
+				nil,
+				dxPm,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-xp1b-promoted-r11-clobbered-no-postread",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, "f"}, []any{2, 11, 5, 16}, []any{2, 11, 5, 24}, []any{3, 5, -16, 11}, []any{21}},
+				"x86-64",
+				nil,
+				dxPm,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-xp2-double-promoted-r11",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, "f"}, []any{2, 11, 5, 16}, []any{2, 11, 5, 24}, []any{1, 0, 11}, []any{21}},
+				"x86-64",
+				nil,
+				dxPp,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-xp3-promoted-r11-clobbered-by-f64-pair",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{0, "f"},
+					[]any{2, 11, 5, 16},
+					[]any{2, 11, 5, 24},
+					[]any{3, 5, -16, 11},
+					[]any{1, 0, 11},
+					[]any{21},
+				},
+				"x86-64",
+				nil,
+				dxPf,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-xp4-promoted-r11-clobbered-by-i32-pair",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{0, "f"},
+					[]any{2, 11, 5, 16},
+					[]any{135, 11, 5, 24},
+					[]any{145, 32, 1, 11},
+					[]any{1, 0, 11},
+					[]any{21},
+				},
+				"x86-64",
+				nil,
+				dxPi,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-ap1-promoted-x16-clobbered-by-mem-pair",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), "f"},
+					[]any{alSym("ldr-x"), 16, 29, 16},
+					[]any{alSym("ldr-x"), 16, 29, 24},
+					[]any{alSym("stur-x"), 16, 29, -16},
+					[]any{alSym("mov-rr"), 0, 16},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daPm,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-ap1b-promoted-x16-clobbered-no-postread",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), "f"},
+					[]any{alSym("ldr-x"), 16, 29, 16},
+					[]any{alSym("ldr-x"), 16, 29, 24},
+					[]any{alSym("stur-x"), 16, 29, -16},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daPm,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-ap2-double-promoted-x16",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), "f"},
+					[]any{alSym("ldr-x"), 16, 29, 16},
+					[]any{alSym("ldr-x"), 16, 29, 24},
+					[]any{alSym("mov-rr"), 0, 16},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daPp,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-ap3-promoted-x16-clobbered-by-f64-pair",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), "f"},
+					[]any{alSym("ldr-x"), 16, 29, 16},
+					[]any{alSym("ldr-x"), 16, 29, 24},
+					[]any{alSym("stur-x"), 16, 29, -16},
+					[]any{alSym("mov-rr"), 0, 16},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daPf,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-xn6g-tag-mem-clobber-r11",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{0, "f"},
+					[]any{1, 11, 7},
+					[]any{2, 11, 5, 16},
+					[]any{3, 5, -16, 11},
+					[]any{1, 0, 11},
+					[]any{21},
+				},
+				"x86-64",
+				nil,
+				dxTm,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-an1f-tag-mem-clobber-x16",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), "f"},
+					[]any{alSym("mov-rr"), 16, 0},
+					[]any{alSym("ldr-x"), 16, 29, 16},
+					[]any{alSym("stur-x"), 16, 29, -16},
+					[]any{alSym("mov-rr"), 0, 16},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daTm,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-ae1-a64-tag-mem-postread",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), "f"},
+					[]any{alSym("ldr-x"), 16, 29, 16},
+					[]any{alSym("stur-x"), 16, 29, -16},
+					[]any{alSym("mov-rr"), 0, 16},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daTm,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-ae2-x64-tag-mem-postread",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, "f"}, []any{2, 11, 5, 16}, []any{3, 5, -16, 11}, []any{1, 0, 11}, []any{21}},
+				"x86-64",
+				nil,
+				dxTm,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-ae3-x64-i32-mem-postread",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{0, "f"},
+					[]any{135, 11, 5, 24},
+					[]any{145, 32, 11, 11},
+					[]any{3, 5, -16, 11},
+					[]any{1, 0, 11},
+					[]any{21},
+				},
+				"x86-64",
+				nil,
+				dxIm,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-ae4-a64-bool-mem-postread",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), "f"},
+					[]any{alSym("ldr-b"), 16, 29, 16},
+					[]any{alSym("stur-x"), 16, 29, -16},
+					[]any{alSym("add-r"), 0, 0, 16},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daBm,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-x64-dup-gpr-home",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, "f"}, []any{2, 0, 5, 16}, []any{2, 0, 5, 24}, []any{21}},
+				"x86-64",
+				nil,
+				[]any{
+					[]any{16, "tagged-61-signed", 8, alCons(alSym("gpr"), 0)},
+					[]any{24, "tagged-61-signed", 8, alCons(alSym("gpr"), 0)},
+				},
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-x64-dup-fpr-home",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, "f"}, []any{95, 0, 5, 16}, []any{95, 0, 5, 24}, []any{21}},
+				"x86-64",
+				nil,
+				[]any{
+					[]any{16, "raw-f64", 8, alCons(alSym("fpr"), 0)},
+					[]any{24, "raw-f64", 8, alCons(alSym("fpr"), 0)},
+				},
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-a64-dup-gpr-home",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), "f"},
+					[]any{alSym("ldr-x"), 0, 29, 16},
+					[]any{alSym("ldr-x"), 0, 29, 24},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				[]any{
+					[]any{16, "tagged-61-signed", 8, alCons(alSym("gpr"), 0)},
+					[]any{24, "tagged-61-signed", 8, alCons(alSym("gpr"), 0)},
+				},
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-a64-dup-fpr-home",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), "f"},
+					[]any{alSym("ldr-d"), 0, 29, 16},
+					[]any{alSym("ldr-d"), 0, 29, 24},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				[]any{
+					[]any{16, "raw-f64", 8, alCons(alSym("fpr"), 0)},
+					[]any{24, "raw-f64", 8, alCons(alSym("fpr"), 0)},
+				},
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-pos-x64-mem-pair-then-promoted-r11",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{0, "f"},
+					[]any{2, 11, 5, 16},
+					[]any{3, 5, -16, 11},
+					[]any{2, 11, 5, 24},
+					[]any{1, 0, 11},
+					[]any{21},
+				},
+				"x86-64",
+				nil,
+				dxMp,
+				-16,
+				0,
+				nil,
+			),
+			true,
+		},
+		[]any{
+			"w4a3-r3-pos-a64-mem-pair-then-promoted-x16",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), "f"},
+					[]any{alSym("ldr-x"), 16, 29, 16},
+					[]any{alSym("stur-x"), 16, 29, -16},
+					[]any{alSym("ldr-x"), 16, 29, 24},
+					[]any{alSym("mov-rr"), 0, 16},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daMp,
+				-16,
+				0,
+				nil,
+			),
+			true,
+		},
+		[]any{
+			"w4a3-r3-neg-x64-implicit-push-rax",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, "f"}, []any{2, 0, 5, 16}, []any{18, 0}, []any{21}},
+				"x86-64",
+				nil,
+				dxI64,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-x64-implicit-push-pop-rcx",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, "f"}, []any{2, 0, 5, 16}, []any{18, 1}, []any{19, 1}, []any{21}},
+				"x86-64",
+				nil,
+				dxI64,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-x64-implicit-pop-rcx",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, "f"}, []any{2, 0, 5, 16}, []any{19, 1}, []any{21}},
+				"x86-64",
+				nil,
+				dxI64,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-x64-implicit-push-imm",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, "f"}, []any{2, 0, 5, 16}, []any{20, 7}, []any{21}},
+				"x86-64",
+				nil,
+				dxI64,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-x64-implicit-call",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, "f"}, []any{2, 0, 5, 16}, []any{9, "g"}, []any{21}},
+				"x86-64",
+				nil,
+				dxI64,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-x64-implicit-call-r",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, "f"}, []any{2, 0, 5, 16}, []any{59, 0}, []any{21}},
+				"x86-64",
+				nil,
+				dxI64,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-x64-implicit-win64-probe",
+			xaBeLeafStcStkOk(
+				[]any{[]any{0, "f"}, []any{2, 0, 5, 16}, []any{182, 4096}, []any{21}},
+				"x86-64",
+				nil,
+				dxI64,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-a64-implicit-bl",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), "f"},
+					[]any{alSym("ldr-x"), 8, 29, 16},
+					[]any{alSym("bl"), "g"},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daI64,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4a3-r3-neg-a64-implicit-blr",
+			xaBeLeafStcStkOk(
+				[]any{
+					[]any{alSym("lbl"), "f"},
+					[]any{alSym("ldr-x"), 8, 29, 16},
+					[]any{alSym("blr"), 9},
+					[]any{alSym("ret")},
+				},
+				"aarch64",
+				nil,
+				daI64,
+				-16,
+				0,
+				nil,
+			),
+			nil,
+		},
+	}
+}
+
+// Round-4 Wave 4A-3 Sol-R3-H1 / Opus-R3-L1 sound scratch-promotion assembler regressions: non-`mov` copies (`lea`,
+// `add #0`, `orr xzr`, `cmov`/`csel`, 32-bit `mov`), in-place identities (`lea r11,[r11]`, `add x16,x16,#0`),
+// GPR-to-FPR copies + `movsd`/`stur d`, private stores after scratch kill, and `rsp`/`sp` stores MUST all be rejected
+// through BOTH real `xa-be-x64-leaf-u-assemble` and `xa-be-a64-leaf-u-assemble` entry points, while genuine
+// Tier-2 forwarded positives (zero reachable private stores after promoted load) still promote cleanly.
+func xaBeLeafStcW4a3R4AsmCases() any {
+	tdx := xaTgtLookup("x86-64-linux")
+	tda := xaTgtLookup("aarch64-linux")
+	p7u := []any{
+		alCons("a", "u64"),
+		alCons("b", "u64"),
+		alCons("c", "u64"),
+		alCons("d", "u64"),
+		alCons("e", "u64"),
+		alCons("f", "u64"),
+		alCons("g", "u64"),
+	}
+	t7u := []any{
+		"raw-u64-mod",
+		"raw-u64-mod",
+		"raw-u64-mod",
+		"raw-u64-mod",
+		"raw-u64-mod",
+		"raw-u64-mod",
+		"raw-u64-mod",
+	}
+	c7x := xaFfiClassifyArgs(p7u, tdx, 0)
+	hx1 := []any{[]any{16, "raw-u64-mod", 8, alCons(alSym("mem"), -24)}}
+	p9u := xaAppendFast(p7u, []any{alCons("h", "u64"), alCons("i", "u64")})
+	t9u := alCons("raw-u64-mod", alCons("raw-u64-mod", t7u))
+	c9a := xaBeA64ClassifyArgs(p9u, tda, 0)
+	xLea := xaBeX64LeafUAssemble(
+		"f",
+		p7u,
+		[]any{
+			[]any{
+				[]any{0, ".Lleaf_f"},
+				[]any{3, 5, -16, 7},
+				[]any{2, 11, 5, 16},
+				[]any{14, 10, 11, 0},
+				[]any{3, 5, -16, 10},
+				[]any{2, 0, 5, -16},
+				[]any{23, 0, 11},
+				[]any{21},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		tdx,
+		t7u,
+		c7x,
+	)
+	xId := xaBeX64LeafUAssemble(
+		"f",
+		p7u,
+		[]any{
+			[]any{
+				[]any{0, ".Lleaf_f"},
+				[]any{3, 5, -16, 7},
+				[]any{2, 11, 5, 16},
+				[]any{14, 11, 11, 0},
+				[]any{3, 5, -16, 11},
+				[]any{2, 0, 5, -16},
+				[]any{23, 0, 11},
+				[]any{21},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		tdx,
+		t7u,
+		c7x,
+	)
+	xFpr := xaBeX64LeafUAssemble(
+		"f",
+		p7u,
+		[]any{
+			[]any{
+				[]any{0, ".Lleaf_f"},
+				[]any{3, 5, -16, 7},
+				[]any{2, 11, 5, 16},
+				[]any{79, 0, 11},
+				[]any{96, 5, -16, 0},
+				[]any{2, 0, 5, -16},
+				[]any{23, 0, 11},
+				[]any{21},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		tdx,
+		t7u,
+		c7x,
+	)
+	xCmov := xaBeX64LeafUAssemble(
+		"f",
+		p7u,
+		[]any{
+			[]any{
+				[]any{0, ".Lleaf_f"},
+				[]any{3, 5, -16, 7},
+				[]any{2, 11, 5, 16},
+				[]any{28, 0, 0},
+				[]any{76, "ne", 10, 11},
+				[]any{3, 5, -16, 10},
+				[]any{2, 0, 5, -16},
+				[]any{23, 0, 11},
+				[]any{21},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		tdx,
+		t7u,
+		c7x,
+	)
+	xM32 := xaBeX64LeafUAssemble(
+		"f",
+		p7u,
+		[]any{
+			[]any{
+				[]any{0, ".Lleaf_f"},
+				[]any{3, 5, -16, 7},
+				[]any{2, 11, 5, 16},
+				[]any{56, 10, 11},
+				[]any{3, 5, -16, 10},
+				[]any{2, 0, 5, -16},
+				[]any{23, 0, 11},
+				[]any{21},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		tdx,
+		t7u,
+		c7x,
+	)
+	xKill := xaBeX64LeafUAssemble(
+		"f",
+		p7u,
+		[]any{
+			[]any{
+				[]any{0, ".Lleaf_f"},
+				[]any{3, 5, -16, 7},
+				[]any{2, 11, 5, 16},
+				[]any{2, 0, 5, -16},
+				[]any{23, 0, 11},
+				[]any{4, 11, 0},
+				[]any{3, 5, -16, 0},
+				[]any{21},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		tdx,
+		t7u,
+		c7x,
+	)
+	xRsp := xaBeX64LeafUAssemble(
+		"f",
+		p7u,
+		[]any{
+			[]any{
+				[]any{0, ".Lleaf_f"},
+				[]any{3, 5, -16, 7},
+				[]any{2, 11, 5, 16},
+				[]any{3, 4, 0, 11},
+				[]any{2, 0, 5, -16},
+				[]any{23, 0, 11},
+				[]any{21},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		tdx,
+		t7u,
+		c7x,
+	)
+	xT2Ok := xaBeX64LeafUAssemble(
+		"f",
+		p7u,
+		[]any{
+			[]any{
+				[]any{0, ".Lleaf_f"},
+				[]any{3, 5, -16, 7},
+				[]any{2, 11, 5, 16},
+				[]any{2, 0, 5, -16},
+				[]any{28, 0, 0},
+				[]any{5, "e", ".Lleaf_bail_f"},
+				[]any{23, 0, 11},
+				[]any{21},
+			},
+			2,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		tdx,
+		t7u,
+		c7x,
+	)
+	xT2Bad := xaBeX64LeafUAssemble(
+		"f",
+		p7u,
+		[]any{
+			[]any{
+				[]any{0, ".Lleaf_f"},
+				[]any{3, 5, -16, 7},
+				[]any{2, 11, 5, 16},
+				[]any{2, 0, 5, -16},
+				[]any{28, 0, 0},
+				[]any{5, "e", ".Lleaf_bail_f"},
+				[]any{79, 0, 11},
+				[]any{96, 5, -16, 0},
+				[]any{23, 0, 11},
+				[]any{21},
+			},
+			2,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		tdx,
+		t7u,
+		c7x,
+	)
+	aAdd0 := xaBeA64LeafUAssemble(
+		"f",
+		p9u,
+		[]any{
+			[]any{
+				[]any{alSym("lbl"), ".Lleaf_f"},
+				[]any{alSym("stur-x"), 0, 29, -16},
+				[]any{alSym("ldr-x"), 16, 29, 16},
+				[]any{alSym("add-i"), 9, 16, 0},
+				[]any{alSym("stur-x"), 9, 29, -16},
+				[]any{alSym("ldur-x"), 0, 29, -16},
+				[]any{alSym("add-r"), 0, 0, 16},
+				[]any{alSym("ret")},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		t9u,
+		c9a,
+	)
+	aId := xaBeA64LeafUAssemble(
+		"f",
+		p9u,
+		[]any{
+			[]any{
+				[]any{alSym("lbl"), ".Lleaf_f"},
+				[]any{alSym("stur-x"), 0, 29, -16},
+				[]any{alSym("ldr-x"), 16, 29, 16},
+				[]any{alSym("add-i"), 16, 16, 0},
+				[]any{alSym("stur-x"), 16, 29, -16},
+				[]any{alSym("ldur-x"), 0, 29, -16},
+				[]any{alSym("add-r"), 0, 0, 16},
+				[]any{alSym("ret")},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		t9u,
+		c9a,
+	)
+	aFpr := xaBeA64LeafUAssemble(
+		"f",
+		p9u,
+		[]any{
+			[]any{
+				[]any{alSym("lbl"), ".Lleaf_f"},
+				[]any{alSym("stur-x"), 0, 29, -16},
+				[]any{alSym("ldr-x"), 16, 29, 16},
+				[]any{alSym("fmov-dx"), 0, 16},
+				[]any{alSym("stur-d"), 0, 29, -16},
+				[]any{alSym("ldur-x"), 0, 29, -16},
+				[]any{alSym("add-r"), 0, 0, 16},
+				[]any{alSym("ret")},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		t9u,
+		c9a,
+	)
+	aOrr := xaBeA64LeafUAssemble(
+		"f",
+		p9u,
+		[]any{
+			[]any{
+				[]any{alSym("lbl"), ".Lleaf_f"},
+				[]any{alSym("stur-x"), 0, 29, -16},
+				[]any{alSym("ldr-x"), 16, 29, 16},
+				[]any{alSym("orr-r"), 9, 31, 16},
+				[]any{alSym("stur-x"), 9, 29, -16},
+				[]any{alSym("ldur-x"), 0, 29, -16},
+				[]any{alSym("add-r"), 0, 0, 16},
+				[]any{alSym("ret")},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		t9u,
+		c9a,
+	)
+	aCsel := xaBeA64LeafUAssemble(
+		"f",
+		p9u,
+		[]any{
+			[]any{
+				[]any{alSym("lbl"), ".Lleaf_f"},
+				[]any{alSym("stur-x"), 0, 29, -16},
+				[]any{alSym("ldr-x"), 16, 29, 16},
+				[]any{alSym("cmp-i"), 0, 0},
+				[]any{alSym("csel"), 9, 16, 16, "eq"},
+				[]any{alSym("stur-x"), 9, 29, -16},
+				[]any{alSym("ldur-x"), 0, 29, -16},
+				[]any{alSym("add-r"), 0, 0, 16},
+				[]any{alSym("ret")},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		t9u,
+		c9a,
+	)
+	aKill := xaBeA64LeafUAssemble(
+		"f",
+		p9u,
+		[]any{
+			[]any{
+				[]any{alSym("lbl"), ".Lleaf_f"},
+				[]any{alSym("stur-x"), 0, 29, -16},
+				[]any{alSym("ldr-x"), 16, 29, 16},
+				[]any{alSym("ldur-x"), 0, 29, -16},
+				[]any{alSym("add-r"), 0, 0, 16},
+				[]any{alSym("movz"), 16, 0, 0},
+				[]any{alSym("stur-x"), 0, 29, -16},
+				[]any{alSym("ret")},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		t9u,
+		c9a,
+	)
+	aSp := xaBeA64LeafUAssemble(
+		"f",
+		p9u,
+		[]any{
+			[]any{
+				[]any{alSym("lbl"), ".Lleaf_f"},
+				[]any{alSym("stur-x"), 0, 29, -16},
+				[]any{alSym("ldr-x"), 16, 29, 16},
+				[]any{alSym("str-x"), 16, 31, 0},
+				[]any{alSym("ldur-x"), 0, 29, -16},
+				[]any{alSym("add-r"), 0, 0, 16},
+				[]any{alSym("ret")},
+			},
+			1,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		t9u,
+		c9a,
+	)
+	aT2Ok := xaBeA64LeafUAssemble(
+		"f",
+		p9u,
+		[]any{
+			[]any{
+				[]any{alSym("lbl"), ".Lleaf_f"},
+				[]any{alSym("stur-x"), 0, 29, -16},
+				[]any{alSym("ldr-x"), 16, 29, 16},
+				[]any{alSym("ldur-x"), 0, 29, -16},
+				[]any{alSym("cbz"), 0, ".Lleaf_bail_f"},
+				[]any{alSym("add-r"), 0, 0, 16},
+				[]any{alSym("ret")},
+			},
+			2,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		t9u,
+		c9a,
+	)
+	aT2Bad := xaBeA64LeafUAssemble(
+		"f",
+		p9u,
+		[]any{
+			[]any{
+				[]any{alSym("lbl"), ".Lleaf_f"},
+				[]any{alSym("stur-x"), 0, 29, -16},
+				[]any{alSym("ldr-x"), 16, 29, 16},
+				[]any{alSym("ldur-x"), 0, 29, -16},
+				[]any{alSym("cbz"), 0, ".Lleaf_bail_f"},
+				[]any{alSym("fmov-dx"), 0, 16},
+				[]any{alSym("stur-d"), 0, 29, -16},
+				[]any{alSym("add-r"), 0, 0, 16},
+				[]any{alSym("ret")},
+			},
+			2,
+			nil,
+			16,
+			8,
+			hx1,
+		},
+		t9u,
+		c9a,
+	)
+	return []any{
+		[]any{"w4a3-r4-neg-x64-asm-lea-copy-priv-store", xLea, nil},
+		[]any{"w4a3-r4-neg-x64-asm-inplace-lea-id-priv-store", xId, nil},
+		[]any{"w4a3-r4-neg-x64-asm-gpr-fpr-movsd-priv-store", xFpr, nil},
+		[]any{"w4a3-r4-neg-x64-asm-cmov-copy-priv-store", xCmov, nil},
+		[]any{"w4a3-r4-neg-x64-asm-mov32-copy-priv-store", xM32, nil},
+		[]any{"w4a3-r4-neg-x64-asm-kill-then-priv-store", xKill, nil},
+		[]any{"w4a3-r4-neg-x64-asm-rsp-priv-store", xRsp, nil},
+		[]any{
+			"w4a3-r4-pos-x64-asm-t2-genuine-forwarded-r11",
+			((!(xT2Ok == nil)) && alEq(alVecRef(xT2Ok, 0), alSym("leaf-clone"))),
+			true,
+		},
+		[]any{"w4a3-r4-neg-x64-asm-t2-priv-store-after-bail", xT2Bad, nil},
+		[]any{"w4a3-r4-neg-a64-asm-add0-copy-priv-store", aAdd0, nil},
+		[]any{"w4a3-r4-neg-a64-asm-inplace-add0-id-priv-store", aId, nil},
+		[]any{"w4a3-r4-neg-a64-asm-gpr-fpr-sturd-priv-store", aFpr, nil},
+		[]any{"w4a3-r4-neg-a64-asm-orr-xzr-copy-priv-store", aOrr, nil},
+		[]any{"w4a3-r4-neg-a64-asm-csel-copy-priv-store", aCsel, nil},
+		[]any{"w4a3-r4-neg-a64-asm-kill-then-priv-store", aKill, nil},
+		[]any{"w4a3-r4-neg-a64-asm-sp-priv-store", aSp, nil},
+		[]any{
+			"w4a3-r4-pos-a64-asm-t2-genuine-forwarded-x16",
+			((!(aT2Ok == nil)) && alEq(alVecRef(aT2Ok, 0), alSym("leaf-clone"))),
+			true,
+		},
+		[]any{"w4a3-r4-neg-a64-asm-t2-priv-store-after-bail", aT2Bad, nil},
+	}
+}
+
 // Part C self-test entry: "OK <n>" or raises.
 func xaBeLeafPartcSelftest() any {
 	return alCat("OK ", alStr(xaBeLeafStLoop(
@@ -1696,7 +4465,25 @@ func xaBeLeafPartcSelftest() any {
 								xaBeLeafStcW4a2B0Cases(),
 								xaAppendFast(
 									xaBeLeafStcW4a2SpCases(),
-									xaAppendFast(xaBeLeafStcW4a2R2Cases(), xaBeLeafStcCshCases()),
+									xaAppendFast(
+										xaBeLeafStcW4a2R2Cases(),
+										xaAppendFast(
+											xaBeLeafStcCshCases(),
+											xaAppendFast(
+												xaBeLeafStcW4a3ClsCases(),
+												xaAppendFast(
+													xaBeLeafStcW4a3MirCases(),
+													xaAppendFast(
+														xaBeLeafStcW4a3R2Cases(),
+														xaAppendFast(
+															xaBeLeafStcW4a3R3AsmCases(),
+															xaAppendFast(xaBeLeafStcW4a3R3MirCases(), xaBeLeafStcW4a3R4AsmCases()),
+														),
+													),
+												),
+											),
+										),
+									),
 								),
 							),
 						),

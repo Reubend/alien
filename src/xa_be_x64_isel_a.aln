@@ -407,6 +407,13 @@
         (let ((st1 (xa-be-x64-emit-parcopy-movs movs fr st)))
           (xa-be-x64-load-extra-params has-extra-p extras fr st1))))))
 
+;; Dispatch entry parameter emission, honoring Wave 4A-3 `"leaf-c-abi"` classifier plans in `data-map`.
+(def xa-be-x64-emit-entry-params-dm (air-fn ra-res loc-map vmap fr target clo-self-vids data-map st)
+  (let ((plan (xa-be-leaf-c-abi-plan data-map)))
+    (if (not (null plan))
+      (xa-be-x64-emit-entry-params-leaf-c-abi air-fn ra-res loc-map vmap fr target clo-self-vids plan st)
+      (xa-be-x64-emit-entry-params air-fn ra-res loc-map vmap fr target clo-self-vids st))))
+
 ;; Map immediate multipliers 3, 5, and 9 to LEA SIB scale shifts (1, 2, 3) for single-cycle multiply.
 (def xa-be-x64-mul-lea-sc (imm)
   (cond

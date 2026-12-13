@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 168 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 169 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -568,8 +568,14 @@ def xa_be_x64_lv_dead_def_p(ins, live):
         return (
             al_bool(al_num_eq(nth(2, ins), 5)) and
             (
-                al_bool((not al_num_eq(d, 4))) and
-                (al_bool((not al_num_eq(d, 5))) and al_bool(al_num_eq((live & al_wrap((1 << (d & 63)))), 0)))
+                numberp(nth(3, ins)) and
+                (
+                    al_bool((nth(3, ins) < 0)) and
+                    (
+                        al_bool((not al_num_eq(d, 4))) and
+                        (al_bool((not al_num_eq(d, 5))) and al_bool(al_num_eq((live & al_wrap((1 << (d & 63)))), 0)))
+                    )
+                )
             )
         )
     elif al_equal(__xar_case_k, 11) or al_equal(__xar_case_k, 12) or al_equal(__xar_case_k, 23) or al_equal(__xar_case_k, 24) or al_equal(__xar_case_k, 25) or al_equal(__xar_case_k, 26) or al_equal(__xar_case_k, 27) or al_equal(__xar_case_k, 31) or al_equal(__xar_case_k, 32) or al_equal(__xar_case_k, 33) or al_equal(__xar_case_k, 34) or al_equal(__xar_case_k, 35) or al_equal(__xar_case_k, 36) or al_equal(__xar_case_k, 37) or al_equal(__xar_case_k, 61) or al_equal(__xar_case_k, 62) or al_equal(__xar_case_k, 69) or al_equal(__xar_case_k, 77) or al_equal(__xar_case_k, 137) or al_equal(__xar_case_k, 183) or al_equal(__xar_case_k, 138) or al_equal(__xar_case_k, 207) or al_equal(__xar_case_k, 163):
@@ -606,7 +612,8 @@ def xa_be_x64_lv_retarget_prod(ins, r, dst, flag_free_only_p):
         else:
             return None
     elif al_equal(__xar_case_k, 2) or al_equal(__xar_case_k, 14) or al_equal(__xar_case_k, 38) or al_equal(__xar_case_k, 135) or al_equal(__xar_case_k, 143) or al_equal(__xar_case_k, 245):
-        if al_num_eq(nth(1, ins), r):
+        if (al_num_eq(nth(1, ins), r) and
+            (not (al_num_eq(nth(2, ins), 5) and numberp(nth(3, ins)) and (nth(3, ins) >= 16)))):
             return [op, dst, nth(2, ins), nth(3, ins)]
         else:
             return None
@@ -1026,6 +1033,38 @@ def xa_be_x64_lv_sc_find(xs, ls, off, steps, busy_m, mid_rev):
                 return xa_be_x64_lv_sc_find(tail(xs), tail(ls), off, al_wrap((steps - 1)), (busy_m | (lx | rw)), cons(x, mid_rev))
 
 # Try Rule 5/5b/5c/6 when the next emitted instruction `o0` is a register move `(1 dst r)` with `r` dead in `l0`,
+# True when `ins` is the `movsxd dst, r11d` second half of a Wave 4A-3 caller-stack `raw-i32` load pair.
+# local
+def xa_be_x64_lv_stk_i32_p(ins, rem):
+    return (
+        pairp(ins) and
+        (
+            al_bool(al_num_eq(head(ins), 145)) and
+            (
+                al_bool(al_num_eq(nth(1, ins), 32)) and
+                (
+                    al_bool(al_num_eq(nth(3, ins), 11)) and
+                    (
+                        pairp(rem) and
+                        (
+                            pairp(head(rem)) and
+                            (
+                                al_bool(al_num_eq(head(head(rem)), 135)) and
+                                (
+                                    al_bool(al_num_eq(nth(1, head(rem)), 11)) and
+                                    (
+                                        al_bool(al_num_eq(nth(2, head(rem)), 5)) and
+                                        (numberp(nth(3, head(rem))) and al_bool((nth(3, head(rem)) >= 16)))
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+
 # returning `(list next-rem nlive new-out new-lives)` or nil.
 def xa_be_x64_lv_try_mov_next(ins, op, rem, o0, l0, out, out_lives, lbl_to_bid, live_in_m, call_arity_m, ret_mask):
     dst = nth(1, o0)
@@ -1038,7 +1077,11 @@ def xa_be_x64_lv_try_mov_next(ins, op, rem, o0, l0, out, out_lives, lbl_to_bid, 
         (not al_num_eq((l0 & al_wrap((1 << (r & 63)))), 0))):
         return None
     else:
-        rw1 = xa_be_x64_lv_retarget_prod(ins, r, dst, None)
+        rw1 = (
+            None
+            if al_truthy(xa_be_x64_lv_stk_i32_p(ins, rem))
+            else xa_be_x64_lv_retarget_prod(ins, r, dst, None)
+        )
         if (not (rw1 is None)):
             if al_eq(rw1, sym("drop")):
                 return [rem, l0, tail(out), tail(out_lives)]
@@ -1089,7 +1132,7 @@ def xa_be_x64_lv_try_mov_next(ins, op, rem, o0, l0, out, out_lives, lbl_to_bid, 
             return xa_be_x64_lv_fold_const_swap(ins, op, rem, o0, out, out_lives, lbl_to_bid, live_in_m, call_arity_m, ret_mask)
         elif pairp(rem):
             alu_rw = xa_be_x64_lv_retarget_rmw(ins, r, dst)
-            if (alu_rw is None):
+            if ((alu_rw is None) or al_truthy(xa_be_x64_lv_stk_i32_p(head(rem), tail(rem)))):
                 return None
             else:
                 prod_rw = xa_be_x64_lv_retarget_prod(head(rem), r, dst, None)
@@ -1195,7 +1238,10 @@ def xa_be_x64_lv_try_mov_next2(ins, op, rem, o0, o1, l1, out, out_lives, lbl_to_
         return [nlive, cons(o0, cons(nins, tail(tail(out)))), cons(l_mid, cons(l1, tail(tail(out_lives))))]
     else:
         pr = xa_be_x64_lv_prod_dst(ins)
-        if ((pr < 0) or al_num_eq(pr, 4) or al_num_eq(pr, 5)):
+        if ((pr < 0) or
+            al_num_eq(pr, 4) or
+            al_num_eq(pr, 5) or
+            al_truthy(xa_be_x64_lv_stk_i32_p(ins, rem))):
             return None
         else:
             return xa_be_x64_lv_retarget_scan(ins, pr, out, out_lives, 0, 3, None, lbl_to_bid, live_in_m, call_arity_m, ret_mask)
@@ -1721,7 +1767,8 @@ def xa_be_x64_lv_rewrite_blk(rev_insts, live, out, out_lives, lbl_to_bid, live_i
                     )
             )(nth(1, ins0), nth(2, ins0)))) else ins0))))
         op = head(ins)
-        if (al_truthy(xa_be_x64_lv_dead_def_p(ins, live)) or
+        if ((al_truthy(xa_be_x64_lv_dead_def_p(ins, live)) and
+                (not al_truthy(xa_be_x64_lv_stk_i32_p(ins, rem)))) or
             (al_num_eq(op, 3) and
                 (not (local_slot_m is None)) and
                 al_num_eq(nth(1, ins), 5) and
@@ -1754,6 +1801,7 @@ def xa_be_x64_lv_rewrite_blk(rev_insts, live, out, out_lives, lbl_to_bid, live_i
                     (nth(2, o0) < 0) and
                     (nth(2, o0) >= safe_slot_min) and
                     al_num_eq((l0 & 2048), 0) and
+                    (not (al_num_eq(op, 2) and al_num_eq(nth(2, ins), 5) and (nth(3, ins) >= 16))) and
                     (not (xa_be_x64_lv_retarget_prod(ins, 11, 10, True) is None)))
                 else None
             )
@@ -2583,7 +2631,7 @@ def xa_be_x64_xs_pure_def_p(ins):
     if al_equal(__xar_case_k, 79) or al_equal(__xar_case_k, 94) or al_equal(__xar_case_k, 152) or al_equal(__xar_case_k, 180):
         return True
     elif al_equal(__xar_case_k, 95) or al_equal(__xar_case_k, 114):
-        return al_bool(al_num_eq(nth(2, ins), 5))
+        return (al_bool(al_num_eq(nth(2, ins), 5)) and (numberp(nth(3, ins)) and al_bool((nth(3, ins) < 0))))
     elif al_equal(__xar_case_k, 168):
         return al_bool(al_num_eq(nth(1, ins), nth(2, ins)))
     else:
@@ -2596,7 +2644,10 @@ def xa_be_x64_xs_retarget(ins, b):
     if al_equal(__xar_case_k, 79) or al_equal(__xar_case_k, 92) or al_equal(__xar_case_k, 90) or al_equal(__xar_case_k, 94) or al_equal(__xar_case_k, 116) or al_equal(__xar_case_k, 152) or al_equal(__xar_case_k, 180):
         return [head(ins), b, nth(2, ins)]
     elif al_equal(__xar_case_k, 95) or al_equal(__xar_case_k, 114):
-        return [head(ins), b, nth(2, ins), nth(3, ins)]
+        if (al_num_eq(nth(2, ins), 5) and numberp(nth(3, ins)) and (nth(3, ins) >= 16)):
+            return None
+        else:
+            return [head(ins), b, nth(2, ins), nth(3, ins)]
     elif al_equal(__xar_case_k, 196) or al_equal(__xar_case_k, 197):
         return [head(ins), b, nth(2, ins), nth(3, ins), nth(4, ins), nth(5, ins)]
     else:

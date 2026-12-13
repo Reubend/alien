@@ -137,7 +137,21 @@ fun xaBeLeafMdDesc(insts: Any?, cSym: Any?, isa: Any?, abi: Any?): Any? {
         }
         else -> {
             val saves = if (tier == 2L) if (x64P != null) xaBeX64LeafMdRestores(stub, null) else xaBeA64LeafMdRestores(stub, null) else null
-            val cs = if (x64P != null) xaBeX64LeafMdPushes(insts.second.second, null) else xaBeA64LeafMdPairs(insts.second.second.second, null)
+            val a64SubP = (!(x64P != null) &&
+                run {
+                    val si = xaBeLeafMdNth(insts, 2L)
+                    (pairp(si) && si.first == "sub-i" && nth(1L, si) == 31L && nth(2L, si) == 31L)
+                })
+            val cs = run {
+                if (x64P != null) {
+                    xaBeX64LeafMdPushes(insts.second.second, null)
+                } else {
+                    xaBeA64LeafMdPairs(
+                        if (a64SubP != null) insts.second.second.second else insts.second.second,
+                        null
+                    )
+                }
+            }
             val k = xaListLen(cs)
             val subIns = if (x64P != null) xaBeLeafMdNth(insts, 2L + k) else xaBeLeafMdNth(insts, 2L)
             val n = run {
@@ -148,11 +162,11 @@ fun xaBeLeafMdDesc(insts: Any?, cSym: Any?, isa: Any?, abi: Any?): Any? {
                     x64P != null -> {
                         0L
                     }
-                    (pairp(subIns) && subIns.first == "sub-i") -> {
+                    a64SubP != null -> {
                         nth(3L, subIns)
                     }
                     else -> {
-                        -1L
+                        0L
                     }
                 }
             }
@@ -229,18 +243,19 @@ fun xaBeLeafMdEnds(xs: Any?, isa: Any?, base: Any?, pos: Any?, acc: Any?): Any? 
 }
 
 // Number of prologue instructions that change the CFA or save a nonvolatile: x86-64 `push rbp`, `mov rbp, rsp`,
-// the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, `sub sp`, and the pair stores.
+// the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, optional `sub sp`, and pairs.
 fun xaBeLeafMdNpro(d: Any?): Any? {
     val k = xaListLen(xaBeLeafDescCs(d))
+    val allocP = xaBeLeafDescN(d) > 0L
     when {
         !(xaBeLeafDescFramedP(d) != null) -> {
             return 0L
         }
         xaBeLeafDescIsa(d) == "x86-64" -> {
-            return 2L + (k + (if (xaBeLeafDescN(d) > 0L) 1L else 0L))
+            return 2L + (k + (if (allocP != null) 1L else 0L))
         }
         else -> {
-            return 3L + ((k + 1L) shr 1L)
+            return 2L + ((if (allocP != null) 1L else 0L) + ((k + 1L) shr 1L))
         }
     }
 }
@@ -924,7 +939,7 @@ fun xaBeLeafCfiA64(r: Any?): Any? {
     val a1 = xaBeLeafCfiOff(30L, 1L, xaBeLeafCfiOff(29L, 2L, xaBeLeafCfiUleb(16L, Pair(14L, s1.second))))
     val s2 = xaBeLeafCfiAdv(s1.first, nth(1L, pro), 4L, a1)
     val a2 = xaBeLeafCfiUleb(29L, Pair(13L, s2.second))
-    val s3 = xaBeLeafCfiA64Pairs(cs, xaBeLeafMdDrop(pro, 3L), 4L, s2.first, a2)
+    val s3 = xaBeLeafCfiA64Pairs(cs, xaBeLeafMdDrop(pro, if (r[9] > 0L) 3L else 2L), 4L, s2.first, a2)
     return (xaBeLeafCfiA64Epis(r[13], cs, s3.first, s3.second)).second
 }
 

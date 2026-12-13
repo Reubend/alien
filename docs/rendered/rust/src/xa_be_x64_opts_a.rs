@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 169 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -698,7 +698,13 @@ pub fn xa_be_x64_lv_dead_def_p(ins: Val, live: Val) -> Val {
             let d = nth(1, ins);
             (
                 (nth(2, ins) == 5) &&
-                ((!(d == 4)) && ((!(d == 5)) && ((live & al_wrap((1 << (d & 63)))) == 0)))
+                (
+                    numberp(nth(3, ins)) &&
+                    (
+                        (nth(3, ins) < 0) &&
+                        ((!(d == 4)) && ((!(d == 5)) && ((live & al_wrap((1 << (d & 63)))) == 0)))
+                    )
+                )
             )
         }
         11 | 12 | 23 | 24 | 25 | 26 | 27 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 61 | 62 | 69 | 77 | 137 | 183 | 138 | 207 | 163 => {
@@ -738,7 +744,7 @@ pub fn xa_be_x64_lv_retarget_prod(ins: Val, r: Val, dst: Val, flag_free_only_p: 
             }
         }
         2 | 14 | 38 | 135 | 143 | 245 => {
-            if (nth(1, ins) == r) {
+            if ((nth(1, ins) == r) && (!((nth(2, ins) == 5) && numberp(nth(3, ins)) && (nth(3, ins) >= 16)))) {
                 vec![op, dst, nth(2, ins), nth(3, ins)]
             } else {
                 None
@@ -1248,6 +1254,36 @@ pub fn xa_be_x64_lv_sc_find(xs: Val, ls: Val, off: Val, steps: Val, busy_m: Val,
 }
 
 /// Try Rule 5/5b/5c/6 when the next emitted instruction `o0` is a register move `(1 dst r)` with `r` dead in `l0`,
+/// True when `ins` is the `movsxd dst, r11d` second half of a Wave 4A-3 caller-stack `raw-i32` load pair.
+// local
+fn xa_be_x64_lv_stk_i32_p(ins: Val, rem: Val) -> Val {
+    (
+        pairp(ins) &&
+        (
+            (head(ins) == 145) &&
+            (
+                (nth(1, ins) == 32) &&
+                (
+                    (nth(3, ins) == 11) &&
+                    (
+                        pairp(rem) &&
+                        (
+                            pairp(head(rem)) &&
+                            (
+                                (head(head(rem)) == 135) &&
+                                (
+                                    (nth(1, head(rem)) == 11) &&
+                                    ((nth(2, head(rem)) == 5) && (numberp(nth(3, head(rem))) && (nth(3, head(rem)) >= 16)))
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+}
+
 /// returning `(list next-rem nlive new-out new-lives)` or nil.
 pub fn xa_be_x64_lv_try_mov_next(ins: Val, op: Val, rem: Val, o0: Val, l0: Val, out: Val, out_lives: Val, lbl_to_bid: Val, live_in_m: Val, call_arity_m: Val, ret_mask: Val) -> Val {
     let dst = nth(1, o0);
@@ -1260,7 +1296,11 @@ pub fn xa_be_x64_lv_try_mov_next(ins: Val, op: Val, rem: Val, o0: Val, l0: Val, 
         (!((l0 & al_wrap((1 << (r & 63)))) == 0))) {
         None
     } else {
-        let rw1 = xa_be_x64_lv_retarget_prod(ins, r, dst, None);
+        let rw1 = if al_truthy(&(xa_be_x64_lv_stk_i32_p(ins, rem))) {
+            None
+        } else {
+            xa_be_x64_lv_retarget_prod(ins, r, dst, None)
+        };
         if (!rw1.is_none()) {
             if al_eq(rw1, sym("drop")) {
                 vec![rem, l0, tail(out), tail(out_lives)]
@@ -1309,7 +1349,7 @@ pub fn xa_be_x64_lv_try_mov_next(ins: Val, op: Val, rem: Val, o0: Val, l0: Val, 
             xa_be_x64_lv_fold_const_swap(ins, op, rem, o0, out, out_lives, lbl_to_bid, live_in_m, call_arity_m, ret_mask)
         } else if pairp(rem) {
             let alu_rw = xa_be_x64_lv_retarget_rmw(ins, r, dst);
-            if alu_rw.is_none() {
+            if (alu_rw.is_none() || al_truthy(&(xa_be_x64_lv_stk_i32_p(head(rem), tail(rem))))) {
                 None
             } else {
                 let prod_rw = xa_be_x64_lv_retarget_prod(head(rem), r, dst, None);
@@ -1438,7 +1478,7 @@ pub fn xa_be_x64_lv_try_mov_next2(ins: Val, op: Val, rem: Val, o0: Val, o1: Val,
         vec![nlive, cons(o0, cons(nins, tail(tail(out)))), cons(l_mid, cons(l1, tail(tail(out_lives))))]
     } else {
         let pr = xa_be_x64_lv_prod_dst(ins);
-        if ((pr < 0) || (pr == 4) || (pr == 5)) {
+        if ((pr < 0) || (pr == 4) || (pr == 5) || al_truthy(&(xa_be_x64_lv_stk_i32_p(ins, rem)))) {
             None
         } else {
             xa_be_x64_lv_retarget_scan(ins, pr, out, out_lives, 0, 3, None, lbl_to_bid, live_in_m, call_arity_m, ret_mask)
@@ -2036,7 +2076,8 @@ pub fn xa_be_x64_lv_rewrite_blk(rev_insts: Val, live: Val, out: Val, out_lives: 
                 )
             }))) { vec![148, nth(1, ins0), nth(2, ins0), nth(2, ins0), xa_be_x64_mul_lea_sc(nth(3, ins0)), 0] } else { ins0 }) }) }) });
         let op = head(ins);
-        if (al_truthy(&(xa_be_x64_lv_dead_def_p(ins, live))) ||
+        if ((al_truthy(&(xa_be_x64_lv_dead_def_p(ins, live))) &&
+                (!(al_truthy(&(xa_be_x64_lv_stk_i32_p(ins, rem)))))) ||
             ((op == 3) &&
                 (!local_slot_m.is_none()) &&
                 (nth(1, ins) == 5) &&
@@ -2067,6 +2108,7 @@ pub fn xa_be_x64_lv_rewrite_blk(rev_insts: Val, live: Val, out: Val, out_lives: 
                     (nth(2, o0) < 0) &&
                     (nth(2, o0) >= safe_slot_min) &&
                     ((l0 & 2048) == 0) &&
+                    (!((op == 2) && (nth(2, ins) == 5) && (nth(3, ins) >= 16))) &&
                     (!((xa_be_x64_lv_retarget_prod(ins, 11, 10, true)).is_none()))) {
                 xa_be_x64_lv_sc_find(tail(out), tail(out_lives), nth(2, o0), 6, l0, None)
             } else {
@@ -3027,7 +3069,7 @@ pub fn xa_be_x64_xs_pure_def_p(ins: Val) -> Val {
             true
         }
         95 | 114 => {
-            (nth(2, ins) == 5)
+            ((nth(2, ins) == 5) && (numberp(nth(3, ins)) && (nth(3, ins) < 0)))
         }
         168 => {
             (nth(1, ins) == nth(2, ins))
@@ -3046,7 +3088,11 @@ pub fn xa_be_x64_xs_retarget(ins: Val, b: Val) -> Val {
             vec![head(ins), b, nth(2, ins)]
         }
         95 | 114 => {
-            vec![head(ins), b, nth(2, ins), nth(3, ins)]
+            if ((nth(2, ins) == 5) && numberp(nth(3, ins)) && (nth(3, ins) >= 16)) {
+                None
+            } else {
+                vec![head(ins), b, nth(2, ins), nth(3, ins)]
+            }
         }
         196 | 197 => {
             vec![head(ins), b, nth(2, ins), nth(3, ins), nth(4, ins), nth(5, ins)]

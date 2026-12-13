@@ -2624,7 +2624,7 @@ export function xaBeX64EmitFnBodySvTd(airLFn: unknown, raRes: unknown, locMap: u
   const ctx = vecSet(ctx0, 15n, xaBeX64RmwMap(airLFn, ctx0));
   const st0 = [null, null, xaDwsX64Reset(cmod2)];
   const st1 = xaBeX64EmitPrologueOpts(fnLbl, entryAliases, noguardP, fr, st0);
-  const st2 = xaBeX64EmitEntryParams(airLFn, raRes, locMap, vmap, fr, target, cloSelfVids, st1);
+  const st2 = xaBeX64EmitEntryParamsDm(airLFn, raRes, locMap, vmap, fr, target, cloSelfVids, dataMap, st1);
   const st3 = xaBeX64LowerBlksLoop(head(layout), airLFn, ctx, st2);
   const dbgM = xaDwsX64Map(st3);
   const coldIr = reverse(nth(1n, st3));
@@ -2642,6 +2642,7 @@ export function xaBeX64EmitFnBodySvTd(airLFn: unknown, raRes: unknown, locMap: u
       : xaBeX64CollectFnArities(blks, 0n, xaAirVNblks(blks), fnLblMap, new Map())
   );
   const isrP = xaAirVHasAttrP(xaAirFnAttrs(airLFn), "isr");
+  const leafCabiP = al_bool((!(xaBeLeafCAbiPlan(dataMap) === null)));
   const mvRetP = al_bool((xaBeX64RetGprCount(xaAirFnRets(airLFn), 0n) >= 2n));
   const irPeep = (
     al_truthy(isrP)
@@ -2660,7 +2661,7 @@ export function xaBeX64EmitFnBodySvTd(airLFn: unknown, raRes: unknown, locMap: u
       )
   );
   const irRcs = (
-    al_truthy(isrP)
+    (al_truthy(isrP) || al_truthy(leafCabiP))
       ? irPeep
       : xaBeX64RemapCalleeSavedEx(irPeep, fr, cloSelfVids, hasFpGet, callArM, mvRetP)
   );
@@ -2670,7 +2671,7 @@ export function xaBeX64EmitFnBodySvTd(airLFn: unknown, raRes: unknown, locMap: u
       : xaBeX64Gcd(xaBeX64TrimFrame(irRcs, fr), fr, cmod1, nth(2n, st3), gcdColdM)
   );
   const ccwRes = (
-    al_truthy(isrP)
+    (al_truthy(isrP) || al_truthy(leafCabiP))
       ? cons(irGcd, nth(2n, st3))
       : xaBeX64ColdCallWrap(
         irGcd,
@@ -2685,13 +2686,17 @@ export function xaBeX64EmitFnBodySvTd(airLFn: unknown, raRes: unknown, locMap: u
       )
   );
   const swRes = (
-    al_truthy(isrP)
+    (al_truthy(isrP) || al_truthy(leafCabiP))
       ? ccwRes
       : xaBeX64ShrinkWrapEx(head(ccwRes), airLFn, fr, fnLbl, noguardP, svM, useCntM, tail(ccwRes))
   );
   const fxRes = xaBeX64FixExtJcc(head(swRes), fr, tail(swRes), al_bool((!(al_eq(irRcs, irPeep)))));
   const irDead = xaBeX64DropDeadBlks(head(fxRes), null);
-  const irClean0 = (al_truthy(isrP) ? irDead : xaBeX64CompactRawFrame(irDead, airLFn, fr, noguardP, hasFpGet));
+  const irClean0 = (
+    (al_truthy(isrP) || al_truthy(leafCabiP))
+      ? irDead
+      : xaBeX64CompactRawFrame(irDead, airLFn, fr, noguardP, hasFpGet)
+  );
   const irClean = (
     (al_truthy(isrP) ||
       al_truthy(xaCmodSandboxP(tail(fxRes))) ||

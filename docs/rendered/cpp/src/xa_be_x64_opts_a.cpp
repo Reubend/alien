@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 169 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2016,6 +2016,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       {
         const auto d = al_nth(int64_t{1}, ins);
         return ((al_nth(int64_t{2}, ins) == int64_t{5}) &&
+          al_is_int(al_nth(int64_t{3}, ins)) &&
+          (al_nth(int64_t{3}, ins) < int64_t{0}) &&
           (!(d == int64_t{4})) &&
           (!(d == int64_t{5})) &&
           ((live & al_shl(int64_t{1}, d)) == int64_t{0}));
@@ -2098,7 +2100,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{143}:
       case int64_t{245}:
       {
-        if (al_nth(int64_t{1}, ins) == r) {
+        if ((al_nth(int64_t{1}, ins) == r) &&
+          (!((al_nth(int64_t{2}, ins) == int64_t{5}) &&
+            al_is_int(al_nth(int64_t{3}, ins)) &&
+            (al_nth(int64_t{3}, ins) >= int64_t{16})))) {
           return al_list(op, dst, al_nth(int64_t{2}, ins), al_nth(int64_t{3}, ins));
         } else {
           return nullptr;
@@ -2875,6 +2880,22 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Try Rule 5/5b/5c/6 when the next emitted instruction `o0` is a register move `(1 dst r)` with `r` dead in `l0`,
+/// True when `ins` is the `movsxd dst, r11d` second half of a Wave 4A-3 caller-stack `raw-i32` load pair.
+// local
+[[nodiscard]] AlVal xa_be_x64_lv_stk_i32_p(auto ins, auto rem) {
+  return (al_is_pair(ins) &&
+    (al_head(ins) == int64_t{145}) &&
+    (al_nth(int64_t{1}, ins) == int64_t{32}) &&
+    (al_nth(int64_t{3}, ins) == int64_t{11}) &&
+    al_is_pair(rem) &&
+    al_is_pair(al_head(rem)) &&
+    (al_head(al_head(rem)) == int64_t{135}) &&
+    (al_nth(int64_t{1}, al_head(rem)) == int64_t{11}) &&
+    (al_nth(int64_t{2}, al_head(rem)) == int64_t{5}) &&
+    al_is_int(al_nth(int64_t{3}, al_head(rem))) &&
+    (al_nth(int64_t{3}, al_head(rem)) >= int64_t{16}));
+}
+
 /// returning `(list next-rem nlive new-out new-lives)` or nil.
 [[nodiscard]] AlVal xa_be_x64_lv_try_mov_next(auto ins, auto op, auto rem, auto o0, auto l0, auto out, auto out_lives, auto lbl_to_bid, auto live_in_m, auto call_arity_m, auto ret_mask) {
   const auto dst = al_nth(int64_t{1}, o0);
@@ -2887,7 +2908,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (!((l0 & al_shl(int64_t{1}, r)) == int64_t{0}))) {
     return nullptr;
   } else {
-    const auto rw1 = xa_be_x64_lv_retarget_prod(ins, r, dst, nullptr);
+    const auto rw1 = al_if(al_truthy(xa_be_x64_lv_stk_i32_p(ins, rem)), [&]() { return nullptr; }, [&]() { return xa_be_x64_lv_retarget_prod(ins, r, dst, nullptr); });
     if (!al_is_null(rw1)) {
       if (al_eq(rw1, al_sym("drop"))) {
         return al_list(rem, l0, al_tail(out), al_tail(out_lives));
@@ -2955,7 +2976,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       );
     } else if (al_is_pair(rem)) {
       const auto alu_rw = xa_be_x64_lv_retarget_rmw(ins, r, dst);
-      if (al_is_null(alu_rw)) {
+      if (al_is_null(alu_rw) || al_truthy(xa_be_x64_lv_stk_i32_p(al_head(rem), al_tail(rem)))) {
         return nullptr;
       } else {
         const auto prod_rw = xa_be_x64_lv_retarget_prod(al_head(rem), r, dst, nullptr);
@@ -3141,7 +3162,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     );
   } else {
     const auto pr = xa_be_x64_lv_prod_dst(ins);
-    if ((pr < int64_t{0}) || (pr == int64_t{4}) || (pr == int64_t{5})) {
+    if ((pr < int64_t{0}) ||
+      (pr == int64_t{4}) ||
+      (pr == int64_t{5}) ||
+      al_truthy(xa_be_x64_lv_stk_i32_p(ins, rem))) {
       return nullptr;
     } else {
       return xa_be_x64_lv_retarget_scan(
@@ -4038,7 +4062,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       }
     }();
     const auto op = al_head(ins);
-    if (al_truthy(xa_be_x64_lv_dead_def_p(ins, live)) ||
+    if ((al_truthy(xa_be_x64_lv_dead_def_p(ins, live)) &&
+        (!(al_truthy(xa_be_x64_lv_stk_i32_p(ins, rem))))) ||
       ((op == int64_t{3}) &&
         (!al_is_null(local_slot_m)) &&
         (al_nth(int64_t{1}, ins) == int64_t{5}) &&
@@ -4095,6 +4120,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           (al_nth(int64_t{2}, o0) < int64_t{0}) &&
           (al_nth(int64_t{2}, o0) >= safe_slot_min) &&
           ((l0 & int64_t{2048}) == int64_t{0}) &&
+          (!((op == int64_t{2}) &&
+            (al_nth(int64_t{2}, ins) == int64_t{5}) &&
+            (al_nth(int64_t{3}, ins) >= int64_t{16}))) &&
           (!(al_is_null(xa_be_x64_lv_retarget_prod(ins, int64_t{11}, int64_t{10}, true))))) {
           return xa_be_x64_lv_sc_find(
             al_tail(out),
@@ -5642,7 +5670,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{95}:
       case int64_t{114}:
       {
-        return (al_nth(int64_t{2}, ins) == int64_t{5});
+        return ((al_nth(int64_t{2}, ins) == int64_t{5}) &&
+          al_is_int(al_nth(int64_t{3}, ins)) &&
+          (al_nth(int64_t{3}, ins) < int64_t{0}));
       }
       case int64_t{168}:
       {
@@ -5673,7 +5703,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{95}:
       case int64_t{114}:
       {
-        return al_list(al_head(ins), b, al_nth(int64_t{2}, ins), al_nth(int64_t{3}, ins));
+        if ((al_nth(int64_t{2}, ins) == int64_t{5}) &&
+          al_is_int(al_nth(int64_t{3}, ins)) &&
+          (al_nth(int64_t{3}, ins) >= int64_t{16})) {
+          return nullptr;
+        } else {
+          return al_list(al_head(ins), b, al_nth(int64_t{2}, ins), al_nth(int64_t{3}, ins));
+        }
       }
       case int64_t{196}:
       case int64_t{197}:

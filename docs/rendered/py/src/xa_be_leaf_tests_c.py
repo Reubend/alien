@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 56 fns, 0 structs | 6 effectful]
+# [Alien pure view (python) | 63 fns, 0 structs | 6 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1395,6 +1395,1711 @@ def xa_be_leaf_stc_csh_cases():
         ["w4a2-csh-dec-wrap-smin-widens", nth(0, xa_be_leaf_st_av(an_w3, "hd", "i")), xa_be_leaf_iv_smin()]
     ]
 
+# Wave 4A-3 classifier, signature-gate, and `xa-be-x64-load-tier2-params` emitted `r11`-pair self-tests (Section 3.5, 3.8, Test #10).
+def xa_be_leaf_stc_w4a3_cls_cases():
+    td_lin = xa_tgt_lookup("x86-64-linux")
+    td_w64 = xa_tgt_lookup("x86-64-pc-windows-msvc")
+    td_a64 = xa_tgt_lookup("aarch64-linux")
+    td_mac = xa_tgt_lookup("aarch64-apple-darwin")
+    p8f = [
+        cons("a", "f64"),
+        cons("b", "f64"),
+        cons("c", "f64"),
+        cons("d", "f64"),
+        cons("e", "f64"),
+        cons("f", "f64"),
+        cons("g", "f64"),
+        cons("h", "f64")
+    ]
+    p10i = [
+        cons("a", "i64"),
+        cons("b", "i64"),
+        cons("c", "i64"),
+        cons("d", "i64"),
+        cons("e", "i64"),
+        cons("f", "i64"),
+        cons("g", "i64"),
+        cons("h", "i64"),
+        cons("i", "bool"),
+        cons("j", "i32")
+    ]
+    p11i = cons(cons("k", "i64"), p10i)
+    cw64 = xa_ffi_classify_args(p8f, td_w64, 0)
+    ca64 = xa_be_a64_classify_args(p10i, td_a64, 0)
+    cmac = xa_be_a64_classify_args(p10i, td_mac, 0)
+    fr_t2 = (
+        lambda f:
+            map_put(f, 9, map_put({}, 0, -24))
+    )(xa_air_list_to_vec(xa_be_leaf_st_rep(None, 29, None)))
+    t2_st = xa_be_x64_load_tier2_params([cons(4, [sym("raw-slot"), 0])], fr_t2, [None, None, None])
+    t2_ins = reverse(head(t2_st))
+    t2_body = xa_air_list_to_vec(xa_append_fast([[0, ".L0"]], xa_append_fast(t2_ins, [[28, 7, 7], [5, "e", ".Lb"], [21]])))
+    t2_desc = [[48, "raw-f64", 8, cons(sym("mem"), -24)]]
+    return [
+        ["w4a3-sig-10-sysv-ok", xa_be_x64_leaf_u_sig_p(p10i, "i64", None), True],
+        ["w4a3-sig-10-win64-ok", xa_be_x64_leaf_u_sig_p(p10i, "i64", True), True],
+        ["w4a3-sig-10-a64-ok", xa_be_a64_leaf_u_sig_p(p10i, "i64"), True],
+        ["w4a3-sig-11-sysv-reject", xa_be_x64_leaf_u_sig_p(p11i, "i64", None), None],
+        ["w4a3-sig-11-win64-reject", xa_be_x64_leaf_u_sig_p(p11i, "i64", True), None],
+        ["w4a3-sig-11-a64-reject", xa_be_a64_leaf_u_sig_p(p11i, "i64"), None],
+        [
+            "w4a3-win64-sum8-slots",
+            [nth(2, nth(4, cw64)), nth(2, nth(5, cw64)), nth(2, nth(6, cw64)), nth(2, nth(7, cw64))],
+            [32, 40, 48, 56]
+        ],
+        [
+            "w4a3-win64-sum8-arg-regs-only4",
+            xa_be_x64_leaf_arg_regs_cls(cw64, True, None),
+            [cons(sym("f"), 0), cons(sym("f"), 1), cons(sym("f"), 2), cons(sym("f"), 3)]
+        ],
+        ["w4a3-linux-a64-stack-slots", [nth(2, nth(8, ca64)), nth(2, nth(9, ca64))], [0, 8]],
+        [
+            "w4a3-apple-a64-packed-slots",
+            [nth(2, nth(8, cmac)), nth(3, nth(8, cmac)), nth(2, nth(9, cmac)), nth(3, nth(9, cmac))],
+            [0, 1, 4, 4]
+        ],
+        ["w4a3-load-tier2-params-emits-r11-pair", t2_ins, [[2, 11, 5, 48], [3, 5, -24, 11]]],
+        [
+            "w4a3-load-tier2-params-pair-passes-mir-prefix",
+            xa_be_leaf_prefix_ok_ex_p(t2_body, "x86-64", ".Lb", t2_desc, -32, -16, None),
+            True
+        ],
+        [
+            "w4a3-frameless-desc-with-stack-rejected",
+            xa_be_leaf_desc_ok_p(xa_be_leaf_mk_desc("x86-64", "sysv", None, True, None, 0, None), 2),
+            None
+        ]
+    ]
+
+# Helper: run `xa-be-leaf-prefix-ok-ex-p` on instruction list xs with explicit caller-stack descriptor and bounds.
+def xa_be_leaf_stc_stk_ok(xs, isa, bail, desc, flo, fhi, w64):
+    return xa_be_leaf_prefix_ok_ex_p(xa_air_list_to_vec(xs), isa, bail, desc, flo, fhi, w64)
+
+# Wave 4A-3 Section 3.5 caller-stack MIR prefix exception positives & adversarial negatives (Test #10).
+def xa_be_leaf_stc_w4a3_mir_cases():
+    d_all = [
+        [16, "tagged-61-signed", 8, cons(sym("gpr"), 0)],
+        [24, "tagged-60-unsigned", 8, cons(sym("gpr"), 10)],
+        [32, "raw-i32", 4, cons(sym("gpr"), 8)],
+        [40, "raw-u32", 4, cons(sym("gpr"), 9)],
+        [48, "raw-bool", 1, cons(sym("gpr"), 7)],
+        [56, "raw-f64", 8, cons(sym("fpr"), 4)]
+    ]
+    d_k2 = [[64, "raw-f64", 8, cons(sym("mem"), -104)], [72, "raw-f64", 8, cons(sym("mem"), -112)]]
+    d_i32 = [[16, "raw-i32", 4, cons(sym("gpr"), 0)]]
+    d_a64 = [
+        [16, "raw-bool", 1, cons(sym("gpr"), 8)],
+        [17, "raw-bool", 1, cons(sym("gpr"), 9)],
+        [20, "raw-i32", 4, cons(sym("gpr"), 10)],
+        [24, "tagged-60-unsigned", 8, cons(sym("gpr"), 11)],
+        [32, "raw-f64", 8, cons(sym("fpr"), 4)],
+        [40, "raw-f64", 8, cons(sym("mem"), -48)]
+    ]
+    return [
+        [
+            "w4a3-x64-all-tags-t2-prefix-ok",
+            xa_be_leaf_stc_stk_ok([
+                [0, ".L0"],
+                [2, 0, 5, 16],
+                [34, 0, 3],
+                [2, 10, 5, 24],
+                [34, 10, 3],
+                [135, 11, 5, 32],
+                [145, 32, 8, 11],
+                [34, 8, 3],
+                [135, 9, 5, 40],
+                [34, 9, 3],
+                [38, 7, 5, 48],
+                [95, 4, 5, 56],
+                [28, 7, 7],
+                [5, "e", ".Lb"],
+                [86, 0, 4],
+                [21]
+            ], "x86-64", ".Lb", d_all, -64, 0, None),
+            True
+        ],
+        [
+            "w4a3-x64-k2-n96-two-spilled-f64-r11-pairs-ok",
+            xa_be_leaf_stc_stk_ok([
+                [0, ".L0"],
+                [2, 11, 5, 64],
+                [3, 5, -104, 11],
+                [2, 11, 5, 72],
+                [3, 5, -112, 11],
+                [28, 7, 7],
+                [5, "e", ".Lb"],
+                [95, 0, 5, -112],
+                [21]
+            ], "x86-64", ".Lb", d_k2, -112, -16, None),
+            True
+        ],
+        [
+            "w4a3-a64-apple-packed-t2-prefix-ok",
+            xa_be_leaf_stc_stk_ok([
+                [sym("lbl"), ".L0"],
+                [sym("ldr-b"), 8, 29, 16],
+                [sym("ldr-b"), 9, 29, 17],
+                [sym("ldrsw-x"), 10, 29, 20],
+                [sym("ldr-x"), 11, 29, 24],
+                [sym("ldr-d"), 4, 29, 32],
+                [sym("ldr-x"), 16, 29, 40],
+                [sym("stur-x"), 16, 29, -48],
+                [sym("cbz"), 0, ".Lb"],
+                [sym("fadd-d"), 0, 0, 4],
+                [sym("ret")]
+            ], "aarch64", ".Lb", d_a64, -64, -16, None),
+            True
+        ],
+        [
+            "w4a3-neg-x64-write-caller-stack-gpr",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [3, 5, 16, 0], [21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-x64-write-caller-stack-xmm",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [96, 5, 56, 4], [21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-a64-write-caller-stack",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), ".L0"], [sym("str-x"), 0, 29, 24], [sym("ret")]], "aarch64", None, d_a64, -64, -16, None),
+            None
+        ],
+        [
+            "w4a3-neg-x64-load-retaddr-rbp8",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 0, 5, 8], [21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-x64-load-saved-rbp0",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 0, 5, 0], [21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-x64-load-undeclared-rbp80",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 0, 5, 80], [21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-a64-load-saved-lr-x29-8",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), ".L0"], [sym("ldr-x"), 0, 29, 8], [sym("ret")]], "aarch64", None, d_a64, -64, -16, None),
+            None
+        ],
+        [
+            "w4a3-neg-a64-unaligned-desc-4b",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), ".L0"], [sym("ldrsw-x"), 10, 29, 18], [sym("ret")]], "aarch64", None, [[18, "raw-i32", 4, cons(sym("gpr"), 10)]], -64, -16, None),
+            None
+        ],
+        [
+            "w4a3-neg-x64-wrong-width-8b-on-u32",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 9, 5, 40], [21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-x64-wrong-width-8b-on-bool",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 7, 5, 48], [21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-x64-wrong-width-4b-on-i64",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [135, 0, 5, 16], [21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-a64-wrong-width-ldrx-on-bool",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), ".L0"], [sym("ldr-x"), 8, 29, 16], [sym("ret")]], "aarch64", None, d_a64, -64, -16, None),
+            None
+        ],
+        [
+            "w4a3-neg-x64-load-after-store",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [3, 7, 0, 6], [2, 0, 5, 16], [21]], "x86-64", ".Lb", d_all, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-x64-load-after-fp",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [86, 0, 1], [2, 0, 5, 16], [21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-x64-load-after-branch-label",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [28, 7, 7], [5, "e", ".L1"], [0, ".L1"], [2, 0, 5, 16], [21]], "x86-64", None, d_all, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-a64-load-after-store",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), ".L0"], [sym("str-x"), 0, 1, 0], [sym("ldr-x"), 11, 29, 24], [sym("ret")]], "aarch64", ".Lb", d_a64, -64, -16, None),
+            None
+        ],
+        [
+            "w4a3-neg-i32-lone-mov-rm32",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [135, 0, 5, 16], [34, 0, 3], [21]], "x86-64", None, d_i32, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-i32-movsx-wrong-src",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [135, 11, 5, 16], [145, 32, 0, 6], [21]], "x86-64", None, d_i32, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-i32-movsx-width-16",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [135, 11, 5, 16], [145, 16, 0, 11], [21]], "x86-64", None, d_i32, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-i32-separated-pair",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [135, 11, 5, 16], [1, 10, 6], [145, 32, 0, 11], [21]], "x86-64", None, d_i32, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-i32-label-between-pair",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [135, 11, 5, 16], [0, ".Lm"], [145, 32, 0, 11], [21]], "x86-64", None, d_i32, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-i32-indexed-120",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [120, 0, 5, 11, 16], [21]], "x86-64", None, d_i32, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-i32-scratch-read-after-pair",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [135, 11, 5, 16], [145, 32, 0, 11], [23, 0, 11], [21]], "x86-64", None, d_i32, -64, 0, None),
+            None
+        ],
+        [
+            "w4a3-neg-f64-store-wrong-arg-slot",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 11, 5, 64], [3, 5, -112, 11], [21]], "x86-64", ".Lb", d_k2, -112, -16, None),
+            None
+        ],
+        [
+            "w4a3-neg-f64-store-temp-slot",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 11, 5, 64], [3, 5, -24, 11], [21]], "x86-64", ".Lb", d_k2, -112, -16, None),
+            None
+        ],
+        [
+            "w4a3-neg-f64-store-cs-slot-8",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 11, 5, 64], [3, 5, -8, 11], [21]], "x86-64", ".Lb", [[64, "raw-f64", 8, cons(sym("mem"), -8)]], -112, -16, None),
+            None
+        ],
+        [
+            "w4a3-neg-f64-store-cs-slot-16",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 11, 5, 64], [3, 5, -16, 11], [21]], "x86-64", ".Lb", [[64, "raw-f64", 8, cons(sym("mem"), -16)]], -112, -16, None),
+            None
+        ],
+        [
+            "w4a3-neg-f64-store-below-alloc-120",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 11, 5, 72], [3, 5, -120, 11], [21]], "x86-64", ".Lb", [[72, "raw-f64", 8, cons(sym("mem"), -120)]], -112, -16, None),
+            None
+        ],
+        [
+            "w4a3-neg-f64-store-wrong-width-mr32",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 11, 5, 64], [136, 5, -104, 11], [21]], "x86-64", ".Lb", d_k2, -112, -16, None),
+            None
+        ],
+        [
+            "w4a3-neg-f64-wrong-scratch-r10",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 10, 5, 64], [3, 5, -104, 10], [21]], "x86-64", ".Lb", d_k2, -112, -16, None),
+            None
+        ],
+        [
+            "w4a3-neg-f64-separated-pair",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 11, 5, 64], [1, 10, 7], [3, 5, -104, 11], [21]], "x86-64", ".Lb", d_k2, -112, -16, None),
+            None
+        ],
+        [
+            "w4a3-neg-f64-jump-lands-on-store",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 11, 5, 64], [0, ".Ls"], [3, 5, -104, 11], [21]], "x86-64", ".Lb", d_k2, -112, -16, None),
+            None
+        ],
+        [
+            "w4a3-neg-f64-r11-read-after-store",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 11, 5, 64], [3, 5, -104, 11], [1, 0, 11], [21]], "x86-64", ".Lb", d_k2, -112, -16, None),
+            None
+        ],
+        [
+            "w4a3-neg-win64-xmm6-stack-load",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [95, 6, 5, 48], [21]], "x86-64", None, [[48, "raw-f64", 8, cons(sym("fpr"), 6)]], -64, 0, True),
+            None
+        ]
+    ]
+
+# Round-2 Wave 4A-3 adversarial MIR & descriptor regressions (Sol-H1, Opus-L1, Sol-M1, Opus-L2, Opus-L4).
+def xa_be_leaf_stc_w4a3_r2_cases():
+    d_i32_0 = [[16, "raw-i32", 4, cons(sym("gpr"), 0)]]
+    d_i32_1 = [[16, "raw-i32", 4, cons(sym("gpr"), 1)]]
+    d_i64_0 = [[16, "tagged-61-signed", 8, cons(sym("gpr"), 0)]]
+    d_two = [
+        [16, "tagged-61-signed", 8, cons(sym("gpr"), 0)],
+        [24, "tagged-61-signed", 8, cons(sym("gpr"), 10)]
+    ]
+    d_f64_4 = [[48, "raw-f64", 8, cons(sym("fpr"), 4)]]
+    d_i32_m = [[24, "raw-i32", 4, cons(sym("mem"), -16)]]
+    da_i64 = [[16, "tagged-61-signed", 8, cons(sym("gpr"), 8)]]
+    da_f64 = [[32, "raw-f64", 8, cons(sym("fpr"), 4)]]
+    da_f64m = [[16, "raw-f64", 8, cons(sym("mem"), -16)]]
+    p7 = [
+        cons(sym("a"), "i32"),
+        cons(sym("b"), "i32"),
+        cons(sym("c"), "i32"),
+        cons(sym("d"), "i32"),
+        cons(sym("e"), "i32"),
+        cons(sym("f"), "i32"),
+        cons(sym("g"), "i32")
+    ]
+    s7 = ("(air-module m (func f7 ((a val) (b val) (c val) (d val) (e val) (f val) (g val)) -> (val)" + " (block entry ((a val) (b val) (c val) (d val) (e val) (f val) (g val))" + "  (= (wa i64) (l.val.bits a)) (= (wg i64) (l.val.bits g)) (= (s i64) (l.add wa wg))" + "  (= (r val) (l.fix.word s)) (ret r))))")
+    u7 = xa_be_leaf_st_unify(
+        s7,
+        [
+            cons("a", "i32"),
+            cons("b", "i32"),
+            cons("c", "i32"),
+            cons("d", "i32"),
+            cons("e", "i32"),
+            cons("f", "i32"),
+            cons("g", "i32")
+        ],
+        "i64"
+    )
+    tdx = xa_tgt_lookup("x86-64-linux")
+    cls7 = xa_ffi_classify_args(p7, tdx, 0)
+    tags7 = (None if (u7 is None) else xa_be_leaf_ub_tag_list(xa_air_fn_params(nth(0, u7)), nth(3, u7)))
+    plan7 = (None if (u7 is None) else [sym("leaf-c-abi"), cls7, tags7, tdx])
+    c7 = (
+        None
+        if (u7 is None)
+        else xa_be_x64_leaf_u_compile_plan(nth(0, u7), "f7", "f7", xa_be_x64_leaf_ra_tgt_sysv(), tdx, plan7)
+    )
+    h7 = (tail(c7) if pairp(c7) else None)
+    g7_home = (nth(3, head(h7)) if pairp(h7) else None)
+    g7_wrong = (
+        10
+        if (pairp(g7_home) and al_eq(head(g7_home), sym("gpr")) and al_num_eq(tail(g7_home), 0))
+        else 0
+    )
+    p9 = [
+        cons(sym("a"), "i32"),
+        cons(sym("b"), "i32"),
+        cons(sym("c"), "i32"),
+        cons(sym("d"), "i32"),
+        cons(sym("e"), "i32"),
+        cons(sym("f"), "i32"),
+        cons(sym("g"), "i32"),
+        cons(sym("h"), "i32"),
+        cons(sym("i"), "i32")
+    ]
+    s9 = ("(air-module m (func f9 ((a val) (b val) (c val) (d val) (e val) (f val) (g val) (h val) (i val)) -> (val)" + " (block entry ((a val) (b val) (c val) (d val) (e val) (f val) (g val) (h val) (i val))" + "  (= (wa i64) (l.val.bits a)) (= (wi i64) (l.val.bits i)) (= (s i64) (l.add wa wi))" + "  (= (r val) (l.fix.word s)) (ret r))))")
+    u9 = xa_be_leaf_st_unify(
+        s9,
+        [
+            cons("a", "i32"),
+            cons("b", "i32"),
+            cons("c", "i32"),
+            cons("d", "i32"),
+            cons("e", "i32"),
+            cons("f", "i32"),
+            cons("g", "i32"),
+            cons("h", "i32"),
+            cons("i", "i32")
+        ],
+        "i64"
+    )
+    tda = xa_tgt_lookup("aarch64-linux")
+    cls9 = xa_be_a64_classify_args(p9, tda, 0)
+    tags9 = (None if (u9 is None) else xa_be_leaf_ub_tag_list(xa_air_fn_params(nth(0, u9)), nth(3, u9)))
+    plan9 = (None if (u9 is None) else [sym("leaf-c-abi"), cls9, tags9, tda])
+    c9 = (
+        None
+        if (u9 is None)
+        else xa_be_a64_leaf_u_compile_plan(nth(0, u9), "f9", "f9", xa_be_a64_leaf_ra_tgt(), plan9)
+    )
+    h9 = (tail(c9) if pairp(c9) else None)
+    i9_home = (nth(3, head(h9)) if pairp(h9) else None)
+    i9_wrong = (
+        (9 if al_num_eq(tail(i9_home), 8) else 8)
+        if (pairp(i9_home) and al_eq(head(i9_home), sym("gpr")))
+        else 9
+    )
+    da_n0 = xa_be_a64_leaf_mk_desc_ex(None, None, None, 0, True)
+    pa_n0 = xa_be_a64_leaf_prologue(da_n0)
+    mda_n0 = xa_be_leaf_md_desc(
+        xa_append_fast(
+            pa_n0,
+            [[sym("ldr-x"), 0, 29, 16], [sym("mov-rr"), 31, 29], [sym("ldp-post"), 29, 30, 31, 2], [sym("ret")]]
+        ),
+        "k",
+        "aarch64",
+        "aapcs64"
+    )
+    return [
+        [
+            "w4a3-r2-neg-reg-wildcard-rejected",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [135, 11, 5, 16], [145, 32, 0, 11], [21]], "x86-64", None, [[16, "raw-i32", 4, sym("reg")]], -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-x64-i32-wrong-dst-reg",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [135, 11, 5, 16], [145, 32, 1, 11], [21]], "x86-64", None, d_i32_0, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-x64-f64-wrong-dst-xmm",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [95, 3, 5, 48], [21]], "x86-64", None, d_f64_4, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-x64-i64-wrong-dst-reg",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 10, 5, 16], [21]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-x64-missing-load",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [4, 0, 0], [21]], "x86-64", None, d_i32_0, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-x64-missing-one-of-two",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 0, 5, 16], [21]], "x86-64", None, d_two, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-x64-duplicate-load",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 0, 5, 16], [2, 0, 5, 16], [21]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-x64-disp-exceeds-i32",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 0, 5, 4294967312], [21]], "x86-64", None, [[4294967312, "tagged-61-signed", 8, cons(sym("gpr"), 0)]], -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-x64-loop-to-entry-lbl0",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 0, 5, 16], [7, ".L0"]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-x64-spilled-int-wrong-slot",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [135, 11, 5, 24], [145, 32, 11, 11], [34, 11, 3], [3, 5, -24, 11], [21]], "x86-64", None, d_i32_m, -32, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-pos-x64-spilled-int-exact-slot",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [135, 11, 5, 24], [145, 32, 11, 11], [34, 11, 3], [3, 5, -16, 11], [21]], "x86-64", None, d_i32_m, -32, 0, None),
+            True
+        ],
+        [
+            "w4a3-r2-neg-a64-wrong-dst-gpr",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), ".L0"], [sym("ldr-x"), 9, 29, 16], [sym("ret")]], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-a64-wrong-dst-fpr",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), ".L0"], [sym("ldr-d"), 5, 29, 32], [sym("ret")]], "aarch64", None, da_f64, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-a64-missing-load",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), ".L0"], [sym("movz"), 0, 0, 0], [sym("ret")]], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-a64-duplicate-load",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), ".L0"], [sym("ldr-x"), 8, 29, 16], [sym("ldr-x"), 8, 29, 16], [sym("ret")]], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-a64-overlapping-desc",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), ".L0"], [sym("ldr-x"), 8, 29, 16], [sym("ldrsw-x"), 9, 29, 20], [sym("ret")]], "aarch64", None, [[16, "tagged-61-signed", 8, cons(sym("gpr"), 8)], [20, "raw-i32", 4, cons(sym("gpr"), 9)]], -16, 0, None),
+            None
+        ],
+        ["w4a3-r2-prod-x64-home-exact-gpr", (pairp(g7_home) and al_eq(head(g7_home), sym("gpr"))), True],
+        [
+            "w4a3-r2-prod-x64-mut-wrong-reg-rejected",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [135, 11, 5, 16], [145, 32, g7_wrong, 11], [21]], "x86-64", None, h7, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-prod-x64-mut-missing-rejected",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [4, 0, 0], [21]], "x86-64", None, h7, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-prod-x64-mut-dup-rejected",
+            xa_be_leaf_stc_stk_ok([
+                [0, ".L0"],
+                [135, 11, 5, 16],
+                [145, 32, tail(g7_home), 11],
+                [135, 11, 5, 16],
+                [145, 32, tail(g7_home), 11],
+                [21]
+            ], "x86-64", None, h7, -16, 0, None),
+            None
+        ],
+        ["w4a3-r2-prod-a64-home-exact-gpr", (pairp(i9_home) and al_eq(head(i9_home), sym("gpr"))), True],
+        [
+            "w4a3-r2-prod-a64-mut-wrong-reg-rejected",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), ".L0"], [sym("ldrsw-x"), i9_wrong, 29, 16], [sym("ret")]], "aarch64", None, h9, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-x64-i32-scratch-rax-escapes-ret",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [135, 0, 5, 16], [145, 32, 1, 0], [21]], "x86-64", None, d_i32_1, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-pos-x64-i32-scratch-rax-killed-before-ret",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [135, 0, 5, 16], [145, 32, 1, 0], [4, 0, 7], [21]], "x86-64", None, d_i32_1, -16, 0, None),
+            True
+        ],
+        [
+            "w4a3-r2-neg-x64-i32-scratch-rdx-escapes-ret",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [135, 2, 5, 16], [145, 32, 1, 2], [21]], "x86-64", None, d_i32_1, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-a64-f64-x16-read-mov",
+            xa_be_leaf_stc_stk_ok([
+                [sym("lbl"), ".L0"],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("stur-x"), 16, 29, -16],
+                [sym("mov-rr"), 0, 16],
+                [sym("ret")]
+            ], "aarch64", None, da_f64m, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-a64-f64-x16-read-cbz",
+            xa_be_leaf_stc_stk_ok([
+                [sym("lbl"), ".L0"],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("stur-x"), 16, 29, -16],
+                [sym("cbz"), 16, ".Lb"],
+                [sym("ret")]
+            ], "aarch64", ".Lb", da_f64m, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-a64-f64-x16-read-tbz",
+            xa_be_leaf_stc_stk_ok([
+                [sym("lbl"), ".L0"],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("stur-x"), 16, 29, -16],
+                [sym("tbz"), 16, 0, ".Lb"],
+                [sym("ret")]
+            ], "aarch64", ".Lb", da_f64m, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-a64-f64-x16-read-after-branch",
+            xa_be_leaf_stc_stk_ok([
+                [sym("lbl"), ".L0"],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("stur-x"), 16, 29, -16],
+                [sym("b"), ".L1"],
+                [sym("lbl"), ".L1"],
+                [sym("add-r"), 0, 0, 16],
+                [sym("ret")]
+            ], "aarch64", None, da_f64m, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-pos-a64-f64-x16-killed-before-read",
+            xa_be_leaf_stc_stk_ok([
+                [sym("lbl"), ".L0"],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("stur-x"), 16, 29, -16],
+                [sym("movz"), 16, 0, 0],
+                [sym("mov-rr"), 0, 16],
+                [sym("ret")]
+            ], "aarch64", None, da_f64m, -16, 0, None),
+            True
+        ],
+        [
+            "w4a3-r2-neg-x64-lock-xadd-rbp",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 0, 5, 16], [72, 5, 16, 0], [21]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-x64-movdqu-store-rbp",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 0, 5, 16], [151, 5, 16, 0], [21]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-x64-vsib-rbp",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [2, 0, 5, 16], [210, 0, 5, 1, 0, 16], [21]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-x64-add-rbp",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [11, 5, 8], [2, 0, 5, 16], [21]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-x64-mov-rbp",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [1, 5, 0], [2, 0, 5, 16], [21]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-x64-sub-rsp",
+            xa_be_leaf_stc_stk_ok([[0, ".L0"], [12, 4, 16], [2, 0, 5, 16], [21]], "x86-64", None, d_i64_0, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-a64-add-x29",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), ".L0"], [sym("add-i"), 29, 29, 8], [sym("ldr-x"), 8, 29, 16], [sym("ret")]], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-a64-stp-pre-x29",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), ".L0"], [sym("ldr-x"), 8, 29, 16], [sym("stp-pre"), 0, 1, 29, 2], [sym("ret")]], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-a64-str-pre-x29",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), ".L0"], [sym("ldr-x"), 8, 29, 16], [sym("str-pre"), 0, 29, 16], [sym("ret")]], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-neg-a64-sub-sp",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), ".L0"], [sym("sub-i"), 31, 31, 16], [sym("ldr-x"), 8, 29, 16], [sym("ret")]], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r2-a64-n0-prologue-no-sub-sp0",
+            pa_n0,
+            [[sym("stp-pre"), 29, 30, 31, -2], [sym("mov-rr"), 29, 31]]
+        ],
+        [
+            "w4a3-r2-a64-n0-md-desc-roundtrip",
+            (
+                (
+                    (
+                        al_bool(al_num_eq(xa_be_leaf_md_npro(mda_n0[0]), 2))
+                        if al_truthy(xa_be_leaf_desc_framed_p(mda_n0[0]))
+                        else None
+                    )
+                    if al_num_eq(xa_be_leaf_desc_n(mda_n0[0]), 0)
+                    else None
+                )
+                if (not (mda_n0 is None))
+                else None
+            ),
+            True
+        ]
+    ]
+
+# Round-3 Wave 4A-3 Sol-R2-H1 assembler regressions (misdirected/copy-misdirected/omitted/double-promoted non-f64 spills).
+def xa_be_leaf_stc_w4a3_r3_asm_cases():
+    tdx = xa_tgt_lookup("x86-64-linux")
+    tda = xa_tgt_lookup("aarch64-linux")
+    p7u = [
+        cons("a", "u64"),
+        cons("b", "u64"),
+        cons("c", "u64"),
+        cons("d", "u64"),
+        cons("e", "u64"),
+        cons("f", "u64"),
+        cons("g", "u64")
+    ]
+    p8u = xa_append_fast(p7u, [cons("h", "u64")])
+    t7u = [
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod"
+    ]
+    t8u = cons("raw-u64-mod", t7u)
+    c7x = xa_ffi_classify_args(p7u, tdx, 0)
+    c8x = xa_ffi_classify_args(p8u, tdx, 0)
+    hx1 = [[16, "raw-u64-mod", 8, cons(sym("mem"), -24)]]
+    hx2 = [[16, "raw-u64-mod", 8, cons(sym("mem"), -24)], [24, "raw-u64-mod", 8, cons(sym("mem"), -32)]]
+    p9u = xa_append_fast(p8u, [cons("i", "u64")])
+    p10u = xa_append_fast(p9u, [cons("j", "u64")])
+    t9u = cons("raw-u64-mod", t8u)
+    t10u = cons("raw-u64-mod", t9u)
+    c9a = xa_be_a64_classify_args(p9u, tda, 0)
+    c10a = xa_be_a64_classify_args(p10u, tda, 0)
+    x_ok = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        [
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [3, 5, -24, 11],
+                [2, 0, 5, -16],
+                [2, 11, 5, -24],
+                [23, 0, 11],
+                [21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    )
+    x_fwd = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        [
+            [[0, ".Lleaf_f"], [3, 5, -16, 7], [2, 11, 5, 16], [2, 0, 5, -16], [23, 0, 11], [21]],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    )
+    x_mis = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        [
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [3, 5, -16, 11],
+                [2, 0, 5, -16],
+                [23, 0, 11],
+                [21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    )
+    x_cmis = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        [
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [1, 10, 11],
+                [3, 5, -16, 10],
+                [2, 0, 5, -16],
+                [23, 0, 11],
+                [21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    )
+    x_omit = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        [[[0, ".Lleaf_f"], [3, 5, -16, 7], [2, 11, 5, 16], [2, 0, 5, -16], [21]], 1, None, 16, 8, hx1],
+        tdx,
+        t7u,
+        c7x
+    )
+    x_dbl = xa_be_x64_leaf_u_assemble(
+        "f",
+        p8u,
+        [[[0, ".Lleaf_f"], [2, 11, 5, 16], [2, 11, 5, 24], [1, 0, 11], [21]], 1, None, 24, 8, hx2],
+        tdx,
+        t8u,
+        c8x
+    )
+    a_ok = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        [
+            [
+                [sym("lbl"), ".Lleaf_f"],
+                [sym("stur-x"), 0, 29, -16],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("ldur-x"), 0, 29, -16],
+                [sym("ldur-x"), 16, 29, -24],
+                [sym("add-r"), 0, 0, 16],
+                [sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    )
+    a_fwd = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        [
+            [
+                [sym("lbl"), ".Lleaf_f"],
+                [sym("stur-x"), 0, 29, -16],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("ldur-x"), 0, 29, -16],
+                [sym("add-r"), 0, 0, 16],
+                [sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    )
+    a_mis = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        [
+            [
+                [sym("lbl"), ".Lleaf_f"],
+                [sym("stur-x"), 0, 29, -16],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("stur-x"), 16, 29, -16],
+                [sym("ldur-x"), 0, 29, -16],
+                [sym("add-r"), 0, 0, 16],
+                [sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    )
+    a_cmis = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        [
+            [
+                [sym("lbl"), ".Lleaf_f"],
+                [sym("stur-x"), 0, 29, -16],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("mov-rr"), 9, 16],
+                [sym("stur-x"), 9, 29, -16],
+                [sym("ldur-x"), 0, 29, -16],
+                [sym("add-r"), 0, 0, 16],
+                [sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    )
+    a_omit = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        [
+            [
+                [sym("lbl"), ".Lleaf_f"],
+                [sym("stur-x"), 0, 29, -16],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("ldur-x"), 0, 29, -16],
+                [sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    )
+    a_dbl = xa_be_a64_leaf_u_assemble(
+        "f",
+        p10u,
+        [
+            [
+                [sym("lbl"), ".Lleaf_f"],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("ldr-x"), 16, 29, 24],
+                [sym("mov-rr"), 0, 16],
+                [sym("ret")]
+            ],
+            1,
+            None,
+            24,
+            8,
+            hx2
+        ],
+        t10u,
+        c10a
+    )
+    return [
+        [
+            "w4a3-r3-pos-x64-asm-exact-spill",
+            (al_bool((not (x_ok is None))) and al_eq(x_ok[0], sym("leaf-clone"))),
+            True
+        ],
+        [
+            "w4a3-r3-pos-x64-asm-genuine-forwarded-r11",
+            (al_bool((not (x_fwd is None))) and al_eq(x_fwd[0], sym("leaf-clone"))),
+            True
+        ],
+        ["w4a3-r3-neg-x64-asm-sol-r2-h1-misdirected-store", x_mis, None],
+        ["w4a3-r3-neg-x64-asm-copy-misdirected-store", x_cmis, None],
+        ["w4a3-r3-neg-x64-asm-omitted-dead-store", x_omit, None],
+        ["w4a3-r3-neg-x64-asm-double-promoted-r11", x_dbl, None],
+        [
+            "w4a3-r3-pos-a64-asm-exact-spill",
+            (al_bool((not (a_ok is None))) and al_eq(a_ok[0], sym("leaf-clone"))),
+            True
+        ],
+        [
+            "w4a3-r3-pos-a64-asm-genuine-forwarded-x16",
+            (al_bool((not (a_fwd is None))) and al_eq(a_fwd[0], sym("leaf-clone"))),
+            True
+        ],
+        ["w4a3-r3-neg-a64-asm-sol-r2-h1-misdirected-store", a_mis, None],
+        ["w4a3-r3-neg-a64-asm-copy-misdirected-store", a_cmis, None],
+        ["w4a3-r3-neg-a64-asm-omitted-dead-store", a_omit, None],
+        ["w4a3-r3-neg-a64-asm-double-promoted-x16", a_dbl, None]
+    ]
+
+# Round-3 Wave 4A-3 Opus-R2-M1 & Sol/Opus-R2-L1 MIR verifier regressions (XP1..XP4, AP1..AP3, XN6G, AN1F, AE1..AE4,
+# duplicate GPR/FPR homes, and standalone implicit SP/LR writers push/pop/push-i/call/call-r/bl/blr).
+def xa_be_leaf_stc_w4a3_r3_mir_cases():
+    dx_pm = [
+        [16, "tagged-61-signed", 8, cons(sym("gpr"), 11)],
+        [24, "tagged-61-signed", 8, cons(sym("mem"), -16)]
+    ]
+    dx_mp = [
+        [16, "tagged-61-signed", 8, cons(sym("mem"), -16)],
+        [24, "tagged-61-signed", 8, cons(sym("gpr"), 11)]
+    ]
+    dx_pp = [
+        [16, "tagged-61-signed", 8, cons(sym("gpr"), 11)],
+        [24, "tagged-61-signed", 8, cons(sym("gpr"), 11)]
+    ]
+    dx_pf = [[16, "tagged-61-signed", 8, cons(sym("gpr"), 11)], [24, "raw-f64", 8, cons(sym("mem"), -16)]]
+    dx_pi = [[16, "tagged-61-signed", 8, cons(sym("gpr"), 11)], [24, "raw-i32", 4, cons(sym("gpr"), 1)]]
+    dx_tm = [[16, "tagged-61-signed", 8, cons(sym("mem"), -16)]]
+    dx_im = [[24, "raw-i32", 4, cons(sym("mem"), -16)]]
+    dx_i64 = [[16, "tagged-61-signed", 8, cons(sym("gpr"), 0)]]
+    da_pm = [
+        [16, "tagged-61-signed", 8, cons(sym("gpr"), 16)],
+        [24, "tagged-61-signed", 8, cons(sym("mem"), -16)]
+    ]
+    da_mp = [
+        [16, "tagged-61-signed", 8, cons(sym("mem"), -16)],
+        [24, "tagged-61-signed", 8, cons(sym("gpr"), 16)]
+    ]
+    da_pp = [
+        [16, "tagged-61-signed", 8, cons(sym("gpr"), 16)],
+        [24, "tagged-61-signed", 8, cons(sym("gpr"), 16)]
+    ]
+    da_pf = [[16, "tagged-61-signed", 8, cons(sym("gpr"), 16)], [24, "raw-f64", 8, cons(sym("mem"), -16)]]
+    da_tm = [[16, "tagged-61-signed", 8, cons(sym("mem"), -16)]]
+    da_bm = [[16, "raw-bool", 1, cons(sym("mem"), -16)]]
+    da_i64 = [[16, "tagged-61-signed", 8, cons(sym("gpr"), 8)]]
+    return [
+        [
+            "w4a3-r3-neg-xp1-promoted-r11-clobbered-by-mem-pair",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 11, 5, 16], [2, 11, 5, 24], [3, 5, -16, 11], [1, 0, 11], [21]], "x86-64", None, dx_pm, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-xp1b-promoted-r11-clobbered-no-postread",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 11, 5, 16], [2, 11, 5, 24], [3, 5, -16, 11], [21]], "x86-64", None, dx_pm, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-xp2-double-promoted-r11",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 11, 5, 16], [2, 11, 5, 24], [1, 0, 11], [21]], "x86-64", None, dx_pp, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-xp3-promoted-r11-clobbered-by-f64-pair",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 11, 5, 16], [2, 11, 5, 24], [3, 5, -16, 11], [1, 0, 11], [21]], "x86-64", None, dx_pf, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-xp4-promoted-r11-clobbered-by-i32-pair",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 11, 5, 16], [135, 11, 5, 24], [145, 32, 1, 11], [1, 0, 11], [21]], "x86-64", None, dx_pi, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-ap1-promoted-x16-clobbered-by-mem-pair",
+            xa_be_leaf_stc_stk_ok([
+                [sym("lbl"), "f"],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("ldr-x"), 16, 29, 24],
+                [sym("stur-x"), 16, 29, -16],
+                [sym("mov-rr"), 0, 16],
+                [sym("ret")]
+            ], "aarch64", None, da_pm, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-ap1b-promoted-x16-clobbered-no-postread",
+            xa_be_leaf_stc_stk_ok([
+                [sym("lbl"), "f"],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("ldr-x"), 16, 29, 24],
+                [sym("stur-x"), 16, 29, -16],
+                [sym("ret")]
+            ], "aarch64", None, da_pm, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-ap2-double-promoted-x16",
+            xa_be_leaf_stc_stk_ok([
+                [sym("lbl"), "f"],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("ldr-x"), 16, 29, 24],
+                [sym("mov-rr"), 0, 16],
+                [sym("ret")]
+            ], "aarch64", None, da_pp, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-ap3-promoted-x16-clobbered-by-f64-pair",
+            xa_be_leaf_stc_stk_ok([
+                [sym("lbl"), "f"],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("ldr-x"), 16, 29, 24],
+                [sym("stur-x"), 16, 29, -16],
+                [sym("mov-rr"), 0, 16],
+                [sym("ret")]
+            ], "aarch64", None, da_pf, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-xn6g-tag-mem-clobber-r11",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [1, 11, 7], [2, 11, 5, 16], [3, 5, -16, 11], [1, 0, 11], [21]], "x86-64", None, dx_tm, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-an1f-tag-mem-clobber-x16",
+            xa_be_leaf_stc_stk_ok([
+                [sym("lbl"), "f"],
+                [sym("mov-rr"), 16, 0],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("stur-x"), 16, 29, -16],
+                [sym("mov-rr"), 0, 16],
+                [sym("ret")]
+            ], "aarch64", None, da_tm, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-ae1-a64-tag-mem-postread",
+            xa_be_leaf_stc_stk_ok([
+                [sym("lbl"), "f"],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("stur-x"), 16, 29, -16],
+                [sym("mov-rr"), 0, 16],
+                [sym("ret")]
+            ], "aarch64", None, da_tm, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-ae2-x64-tag-mem-postread",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 11, 5, 16], [3, 5, -16, 11], [1, 0, 11], [21]], "x86-64", None, dx_tm, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-ae3-x64-i32-mem-postread",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [135, 11, 5, 24], [145, 32, 11, 11], [3, 5, -16, 11], [1, 0, 11], [21]], "x86-64", None, dx_im, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-ae4-a64-bool-mem-postread",
+            xa_be_leaf_stc_stk_ok([
+                [sym("lbl"), "f"],
+                [sym("ldr-b"), 16, 29, 16],
+                [sym("stur-x"), 16, 29, -16],
+                [sym("add-r"), 0, 0, 16],
+                [sym("ret")]
+            ], "aarch64", None, da_bm, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-x64-dup-gpr-home",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 0, 5, 16], [2, 0, 5, 24], [21]], "x86-64", None, [[16, "tagged-61-signed", 8, cons(sym("gpr"), 0)], [24, "tagged-61-signed", 8, cons(sym("gpr"), 0)]], -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-x64-dup-fpr-home",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [95, 0, 5, 16], [95, 0, 5, 24], [21]], "x86-64", None, [[16, "raw-f64", 8, cons(sym("fpr"), 0)], [24, "raw-f64", 8, cons(sym("fpr"), 0)]], -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-a64-dup-gpr-home",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), "f"], [sym("ldr-x"), 0, 29, 16], [sym("ldr-x"), 0, 29, 24], [sym("ret")]], "aarch64", None, [[16, "tagged-61-signed", 8, cons(sym("gpr"), 0)], [24, "tagged-61-signed", 8, cons(sym("gpr"), 0)]], -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-a64-dup-fpr-home",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), "f"], [sym("ldr-d"), 0, 29, 16], [sym("ldr-d"), 0, 29, 24], [sym("ret")]], "aarch64", None, [[16, "raw-f64", 8, cons(sym("fpr"), 0)], [24, "raw-f64", 8, cons(sym("fpr"), 0)]], -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-pos-x64-mem-pair-then-promoted-r11",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 11, 5, 16], [3, 5, -16, 11], [2, 11, 5, 24], [1, 0, 11], [21]], "x86-64", None, dx_mp, -16, 0, None),
+            True
+        ],
+        [
+            "w4a3-r3-pos-a64-mem-pair-then-promoted-x16",
+            xa_be_leaf_stc_stk_ok([
+                [sym("lbl"), "f"],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("stur-x"), 16, 29, -16],
+                [sym("ldr-x"), 16, 29, 24],
+                [sym("mov-rr"), 0, 16],
+                [sym("ret")]
+            ], "aarch64", None, da_mp, -16, 0, None),
+            True
+        ],
+        [
+            "w4a3-r3-neg-x64-implicit-push-rax",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 0, 5, 16], [18, 0], [21]], "x86-64", None, dx_i64, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-x64-implicit-push-pop-rcx",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 0, 5, 16], [18, 1], [19, 1], [21]], "x86-64", None, dx_i64, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-x64-implicit-pop-rcx",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 0, 5, 16], [19, 1], [21]], "x86-64", None, dx_i64, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-x64-implicit-push-imm",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 0, 5, 16], [20, 7], [21]], "x86-64", None, dx_i64, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-x64-implicit-call",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 0, 5, 16], [9, "g"], [21]], "x86-64", None, dx_i64, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-x64-implicit-call-r",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 0, 5, 16], [59, 0], [21]], "x86-64", None, dx_i64, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-x64-implicit-win64-probe",
+            xa_be_leaf_stc_stk_ok([[0, "f"], [2, 0, 5, 16], [182, 4096], [21]], "x86-64", None, dx_i64, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-a64-implicit-bl",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), "f"], [sym("ldr-x"), 8, 29, 16], [sym("bl"), "g"], [sym("ret")]], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ],
+        [
+            "w4a3-r3-neg-a64-implicit-blr",
+            xa_be_leaf_stc_stk_ok([[sym("lbl"), "f"], [sym("ldr-x"), 8, 29, 16], [sym("blr"), 9], [sym("ret")]], "aarch64", None, da_i64, -16, 0, None),
+            None
+        ]
+    ]
+
+# Round-4 Wave 4A-3 Sol-R3-H1 / Opus-R3-L1 sound scratch-promotion assembler regressions: non-`mov` copies (`lea`,
+# `add #0`, `orr xzr`, `cmov`/`csel`, 32-bit `mov`), in-place identities (`lea r11,[r11]`, `add x16,x16,#0`),
+# GPR-to-FPR copies + `movsd`/`stur d`, private stores after scratch kill, and `rsp`/`sp` stores MUST all be rejected
+# through BOTH real `xa-be-x64-leaf-u-assemble` and `xa-be-a64-leaf-u-assemble` entry points, while genuine
+# Tier-2 forwarded positives (zero reachable private stores after promoted load) still promote cleanly.
+def xa_be_leaf_stc_w4a3_r4_asm_cases():
+    tdx = xa_tgt_lookup("x86-64-linux")
+    tda = xa_tgt_lookup("aarch64-linux")
+    p7u = [
+        cons("a", "u64"),
+        cons("b", "u64"),
+        cons("c", "u64"),
+        cons("d", "u64"),
+        cons("e", "u64"),
+        cons("f", "u64"),
+        cons("g", "u64")
+    ]
+    t7u = [
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod",
+        "raw-u64-mod"
+    ]
+    c7x = xa_ffi_classify_args(p7u, tdx, 0)
+    hx1 = [[16, "raw-u64-mod", 8, cons(sym("mem"), -24)]]
+    p9u = xa_append_fast(p7u, [cons("h", "u64"), cons("i", "u64")])
+    t9u = cons("raw-u64-mod", cons("raw-u64-mod", t7u))
+    c9a = xa_be_a64_classify_args(p9u, tda, 0)
+    x_lea = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        [
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [14, 10, 11, 0],
+                [3, 5, -16, 10],
+                [2, 0, 5, -16],
+                [23, 0, 11],
+                [21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    )
+    x_id = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        [
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [14, 11, 11, 0],
+                [3, 5, -16, 11],
+                [2, 0, 5, -16],
+                [23, 0, 11],
+                [21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    )
+    x_fpr = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        [
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [79, 0, 11],
+                [96, 5, -16, 0],
+                [2, 0, 5, -16],
+                [23, 0, 11],
+                [21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    )
+    x_cmov = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        [
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [28, 0, 0],
+                [76, "ne", 10, 11],
+                [3, 5, -16, 10],
+                [2, 0, 5, -16],
+                [23, 0, 11],
+                [21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    )
+    x_m32 = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        [
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [56, 10, 11],
+                [3, 5, -16, 10],
+                [2, 0, 5, -16],
+                [23, 0, 11],
+                [21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    )
+    x_kill = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        [
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [2, 0, 5, -16],
+                [23, 0, 11],
+                [4, 11, 0],
+                [3, 5, -16, 0],
+                [21]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    )
+    x_rsp = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        [
+            [[0, ".Lleaf_f"], [3, 5, -16, 7], [2, 11, 5, 16], [3, 4, 0, 11], [2, 0, 5, -16], [23, 0, 11], [21]],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    )
+    x_t2_ok = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        [
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [2, 0, 5, -16],
+                [28, 0, 0],
+                [5, "e", ".Lleaf_bail_f"],
+                [23, 0, 11],
+                [21]
+            ],
+            2,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    )
+    x_t2_bad = xa_be_x64_leaf_u_assemble(
+        "f",
+        p7u,
+        [
+            [
+                [0, ".Lleaf_f"],
+                [3, 5, -16, 7],
+                [2, 11, 5, 16],
+                [2, 0, 5, -16],
+                [28, 0, 0],
+                [5, "e", ".Lleaf_bail_f"],
+                [79, 0, 11],
+                [96, 5, -16, 0],
+                [23, 0, 11],
+                [21]
+            ],
+            2,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        tdx,
+        t7u,
+        c7x
+    )
+    a_add0 = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        [
+            [
+                [sym("lbl"), ".Lleaf_f"],
+                [sym("stur-x"), 0, 29, -16],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("add-i"), 9, 16, 0],
+                [sym("stur-x"), 9, 29, -16],
+                [sym("ldur-x"), 0, 29, -16],
+                [sym("add-r"), 0, 0, 16],
+                [sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    )
+    a_id = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        [
+            [
+                [sym("lbl"), ".Lleaf_f"],
+                [sym("stur-x"), 0, 29, -16],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("add-i"), 16, 16, 0],
+                [sym("stur-x"), 16, 29, -16],
+                [sym("ldur-x"), 0, 29, -16],
+                [sym("add-r"), 0, 0, 16],
+                [sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    )
+    a_fpr = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        [
+            [
+                [sym("lbl"), ".Lleaf_f"],
+                [sym("stur-x"), 0, 29, -16],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("fmov-dx"), 0, 16],
+                [sym("stur-d"), 0, 29, -16],
+                [sym("ldur-x"), 0, 29, -16],
+                [sym("add-r"), 0, 0, 16],
+                [sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    )
+    a_orr = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        [
+            [
+                [sym("lbl"), ".Lleaf_f"],
+                [sym("stur-x"), 0, 29, -16],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("orr-r"), 9, 31, 16],
+                [sym("stur-x"), 9, 29, -16],
+                [sym("ldur-x"), 0, 29, -16],
+                [sym("add-r"), 0, 0, 16],
+                [sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    )
+    a_csel = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        [
+            [
+                [sym("lbl"), ".Lleaf_f"],
+                [sym("stur-x"), 0, 29, -16],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("cmp-i"), 0, 0],
+                [sym("csel"), 9, 16, 16, "eq"],
+                [sym("stur-x"), 9, 29, -16],
+                [sym("ldur-x"), 0, 29, -16],
+                [sym("add-r"), 0, 0, 16],
+                [sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    )
+    a_kill = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        [
+            [
+                [sym("lbl"), ".Lleaf_f"],
+                [sym("stur-x"), 0, 29, -16],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("ldur-x"), 0, 29, -16],
+                [sym("add-r"), 0, 0, 16],
+                [sym("movz"), 16, 0, 0],
+                [sym("stur-x"), 0, 29, -16],
+                [sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    )
+    a_sp = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        [
+            [
+                [sym("lbl"), ".Lleaf_f"],
+                [sym("stur-x"), 0, 29, -16],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("str-x"), 16, 31, 0],
+                [sym("ldur-x"), 0, 29, -16],
+                [sym("add-r"), 0, 0, 16],
+                [sym("ret")]
+            ],
+            1,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    )
+    a_t2_ok = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        [
+            [
+                [sym("lbl"), ".Lleaf_f"],
+                [sym("stur-x"), 0, 29, -16],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("ldur-x"), 0, 29, -16],
+                [sym("cbz"), 0, ".Lleaf_bail_f"],
+                [sym("add-r"), 0, 0, 16],
+                [sym("ret")]
+            ],
+            2,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    )
+    a_t2_bad = xa_be_a64_leaf_u_assemble(
+        "f",
+        p9u,
+        [
+            [
+                [sym("lbl"), ".Lleaf_f"],
+                [sym("stur-x"), 0, 29, -16],
+                [sym("ldr-x"), 16, 29, 16],
+                [sym("ldur-x"), 0, 29, -16],
+                [sym("cbz"), 0, ".Lleaf_bail_f"],
+                [sym("fmov-dx"), 0, 16],
+                [sym("stur-d"), 0, 29, -16],
+                [sym("add-r"), 0, 0, 16],
+                [sym("ret")]
+            ],
+            2,
+            None,
+            16,
+            8,
+            hx1
+        ],
+        t9u,
+        c9a
+    )
+    return [
+        ["w4a3-r4-neg-x64-asm-lea-copy-priv-store", x_lea, None],
+        ["w4a3-r4-neg-x64-asm-inplace-lea-id-priv-store", x_id, None],
+        ["w4a3-r4-neg-x64-asm-gpr-fpr-movsd-priv-store", x_fpr, None],
+        ["w4a3-r4-neg-x64-asm-cmov-copy-priv-store", x_cmov, None],
+        ["w4a3-r4-neg-x64-asm-mov32-copy-priv-store", x_m32, None],
+        ["w4a3-r4-neg-x64-asm-kill-then-priv-store", x_kill, None],
+        ["w4a3-r4-neg-x64-asm-rsp-priv-store", x_rsp, None],
+        [
+            "w4a3-r4-pos-x64-asm-t2-genuine-forwarded-r11",
+            (al_bool((not (x_t2_ok is None))) and al_eq(x_t2_ok[0], sym("leaf-clone"))),
+            True
+        ],
+        ["w4a3-r4-neg-x64-asm-t2-priv-store-after-bail", x_t2_bad, None],
+        ["w4a3-r4-neg-a64-asm-add0-copy-priv-store", a_add0, None],
+        ["w4a3-r4-neg-a64-asm-inplace-add0-id-priv-store", a_id, None],
+        ["w4a3-r4-neg-a64-asm-gpr-fpr-sturd-priv-store", a_fpr, None],
+        ["w4a3-r4-neg-a64-asm-orr-xzr-copy-priv-store", a_orr, None],
+        ["w4a3-r4-neg-a64-asm-csel-copy-priv-store", a_csel, None],
+        ["w4a3-r4-neg-a64-asm-kill-then-priv-store", a_kill, None],
+        ["w4a3-r4-neg-a64-asm-sp-priv-store", a_sp, None],
+        [
+            "w4a3-r4-pos-a64-asm-t2-genuine-forwarded-x16",
+            (al_bool((not (a_t2_ok is None))) and al_eq(a_t2_ok[0], sym("leaf-clone"))),
+            True
+        ],
+        ["w4a3-r4-neg-a64-asm-t2-priv-store-after-bail", a_t2_bad, None]
+    ]
+
 # Part C self-test entry: "OK <n>" or raises.
 def xa_be_leaf_partc_selftest():
     return ("OK " + str(xa_be_leaf_st_loop(
@@ -1413,7 +3118,25 @@ def xa_be_leaf_partc_selftest():
                                 xa_be_leaf_stc_w4a2_b0_cases(),
                                 xa_append_fast(
                                     xa_be_leaf_stc_w4a2_sp_cases(),
-                                    xa_append_fast(xa_be_leaf_stc_w4a2_r2_cases(), xa_be_leaf_stc_csh_cases())
+                                    xa_append_fast(
+                                        xa_be_leaf_stc_w4a2_r2_cases(),
+                                        xa_append_fast(
+                                            xa_be_leaf_stc_csh_cases(),
+                                            xa_append_fast(
+                                                xa_be_leaf_stc_w4a3_cls_cases(),
+                                                xa_append_fast(
+                                                    xa_be_leaf_stc_w4a3_mir_cases(),
+                                                    xa_append_fast(
+                                                        xa_be_leaf_stc_w4a3_r2_cases(),
+                                                        xa_append_fast(
+                                                            xa_be_leaf_stc_w4a3_r3_asm_cases(),
+                                                            xa_append_fast(xa_be_leaf_stc_w4a3_r3_mir_cases(), xa_be_leaf_stc_w4a3_r4_asm_cases())
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
                                 )
                             )
                         )

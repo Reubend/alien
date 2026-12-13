@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 133 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 134 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -570,6 +570,24 @@ def xa_be_a64_emit_entry_params(air_fn, ra_res, loc_map, vmap, fr, target, clo_s
         else:
             st1 = xa_be_a64_emit_parcopy_movs(movs, fr, st)
             return xa_be_a64_load_extra_params(has_extra_p, extras, fr, st1)
+
+# Dispatch AArch64 entry parameter emission, honoring Wave 4A-3 `"leaf-c-abi"` classifier plans in `data-map`.
+def xa_be_a64_emit_entry_params_dm(air_fn, ra_res, loc_map, vmap, fr, target, clo_self_vids, data_map, st):
+    plan = xa_be_leaf_c_abi_plan(data_map)
+    if (not (plan is None)):
+        return xa_be_a64_emit_entry_params_leaf_c_abi(
+            air_fn,
+            ra_res,
+            loc_map,
+            vmap,
+            fr,
+            target,
+            clo_self_vids,
+            plan,
+            st
+        )
+    else:
+        return xa_be_a64_emit_entry_params(air_fn, ra_res, loc_map, vmap, fr, target, clo_self_vids, st)
 
 # Width wrapping on GPR
 # Narrow and sign- or zero-extend a GPR via `sbfm`/`ubfm`/`and-bm` for i8, i16, i32, and b1 widths.

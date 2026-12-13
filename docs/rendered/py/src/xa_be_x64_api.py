@@ -2030,7 +2030,17 @@ def xa_be_x64_emit_fn_body_sv_td(air_l_fn, ra_res, loc_map, vmap, fr, fn_lbl_map
     ctx = vec_set(ctx0, 15, xa_be_x64_rmw_map(air_l_fn, ctx0))
     st0 = [None, None, xa_dws_x64_reset(cmod2)]
     st1 = xa_be_x64_emit_prologue_opts(fn_lbl, entry_aliases, noguard_p, fr, st0)
-    st2 = xa_be_x64_emit_entry_params(air_l_fn, ra_res, loc_map, vmap, fr, target, clo_self_vids, st1)
+    st2 = xa_be_x64_emit_entry_params_dm(
+        air_l_fn,
+        ra_res,
+        loc_map,
+        vmap,
+        fr,
+        target,
+        clo_self_vids,
+        data_map,
+        st1
+    )
     st3 = xa_be_x64_lower_blks_loop(head(layout), air_l_fn, ctx, st2)
     dbg_m = xa_dws_x64_map(st3)
     cold_ir = reverse(nth(1, st3))
@@ -2048,6 +2058,7 @@ def xa_be_x64_emit_fn_body_sv_td(air_l_fn, ra_res, loc_map, vmap, fr, fn_lbl_map
         else xa_be_x64_collect_fn_arities(blks, 0, xa_air_v_nblks(blks), fn_lbl_map, {})
     )
     isr_p = xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "isr")
+    leaf_cabi_p = al_bool((not (xa_be_leaf_c_abi_plan(data_map) is None)))
     mv_ret_p = al_bool((xa_be_x64_ret_gpr_count(xa_air_fn_rets(air_l_fn), 0) >= 2))
     ir_peep = (
         ir_raw
@@ -2067,7 +2078,7 @@ def xa_be_x64_emit_fn_body_sv_td(air_l_fn, ra_res, loc_map, vmap, fr, fn_lbl_map
     )
     ir_rcs = (
         ir_peep
-        if al_truthy(isr_p)
+        if (al_truthy(isr_p) or al_truthy(leaf_cabi_p))
         else xa_be_x64_remap_callee_saved_ex(ir_peep, fr, clo_self_vids, has_fp_get, call_ar_m, mv_ret_p)
     )
     ir_gcd = (
@@ -2077,7 +2088,7 @@ def xa_be_x64_emit_fn_body_sv_td(air_l_fn, ra_res, loc_map, vmap, fr, fn_lbl_map
     )
     ccw_res = (
         cons(ir_gcd, nth(2, st3))
-        if al_truthy(isr_p)
+        if (al_truthy(isr_p) or al_truthy(leaf_cabi_p))
         else xa_be_x64_cold_call_wrap(
             ir_gcd,
             air_l_fn,
@@ -2092,7 +2103,7 @@ def xa_be_x64_emit_fn_body_sv_td(air_l_fn, ra_res, loc_map, vmap, fr, fn_lbl_map
     )
     sw_res = (
         ccw_res
-        if al_truthy(isr_p)
+        if (al_truthy(isr_p) or al_truthy(leaf_cabi_p))
         else xa_be_x64_shrink_wrap_ex(
             head(ccw_res),
             air_l_fn,
@@ -2108,7 +2119,7 @@ def xa_be_x64_emit_fn_body_sv_td(air_l_fn, ra_res, loc_map, vmap, fr, fn_lbl_map
     ir_dead = xa_be_x64_drop_dead_blks(head(fx_res), None)
     ir_clean0 = (
         ir_dead
-        if al_truthy(isr_p)
+        if (al_truthy(isr_p) or al_truthy(leaf_cabi_p))
         else xa_be_x64_compact_raw_frame(ir_dead, air_l_fn, fr, noguard_p, has_fp_get)
     )
     ir_clean = (

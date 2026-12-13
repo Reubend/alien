@@ -15,7 +15,7 @@
 (module p7_extent_audit
   (import sh :as sh)
   (import str :as s)
-  (export p7x-hex p7x-records p7x-rec p7x-range p7x-gap-fill-p p7x-audit-x64 p7x-audit-a64 p7x-parse-rows p7x-tile p7x-regs-text p7x-negatives)
+  (export p7x-hex p7x-records p7x-rec p7x-range p7x-gap-fill-p p7x-audit-x64 p7x-audit-a64 p7x-audit-w64-sum8 p7x-parse-rows p7x-tile p7x-regs-text p7x-negatives)
 
   ;; ===========================================================================================================
   ;; Metadata section
@@ -282,6 +282,128 @@
       (t (let ((g1 (p7x-forbidden "aarch64" g (p7x-a64-bad) nil)))
            (if (null g1) (p7x-forbidden "aarch64" f (p7x-a64-bad) t) (cat "G: " g1))))))
 
+  ;; Wave 4A-3 Win64 framed-leaf audit for `leaf_f64_sum8` (Section 3.8, Test #15a): returns `(list nil N sub-end)`
+  ;; when G and F satisfy every framed-leaf invariant, or a failure reason string.
+  (def p7x-audit-w64-sum8 (g f)
+    (let ((gw (p7x-w64-guard-why g)))
+      (cond
+        ((not (null gw)) gw)
+        ((fx< (len f) 6) "F too short for framed prologue + epilogue")
+        (t
+         (let* ((p0 (nth 0 f)) (p1 (nth 1 f)) (p2 (nth 2 f))
+                (nf (len f)) (e0 (nth (fx- nf 3) f)) (e1 (nth (fx- nf 2) f)) (e2 (nth (fx- nf 1) f))
+                (ns (p7x-w64-rsp-imm p2 '("sub" "subq"))) (na (p7x-w64-rsp-imm e0 '("add" "addq")))
+                (sub-end (fx- (fx+ (nth 0 p2) (nth 1 p2)) (nth 0 p0))))
+           (cond
+             ((not (and (p7x-in (nth 2 p0) '("push" "pushq")) (equal (nth 3 p0) "%rbp") (fx= (nth 1 p0) 1))) "F prologue missing 1-byte push %rbp")
+             ((not (and (p7x-in (nth 2 p1) '("mov" "movq")) (equal (nth 3 p1) "%rsp, %rbp"))) "F prologue missing mov %rsp, %rbp")
+             ((or (fx<= ns 0) (not (fx= (fxand ns 15) 0))) "F prologue sub $N, %rsp requires N > 0, N % 16 == 0")
+             ((not (fx= na ns)) "F epilogue add $N, %rsp does not match prologue N")
+             ((not (and (p7x-in (nth 2 e1) '("pop" "popq")) (equal (nth 3 e1) "%rbp"))) "F epilogue missing pop %rbp")
+             ((not (and (p7x-in (nth 2 e2) '("ret" "retq")) (fx= (len (nth 3 e2)) 0))) "F epilogue missing plain ret")
+             (t (let ((mw (p7x-w64-sum8-mid (p7x-take (p7x-drop f 3) (fx- nf 6) nil) ns nil)))
+                  (if (stringp mw) mw (list nil ns sub-end))))))))))
+
+  ;; Win64 guard audit for G (identical to `p7x-audit-x64` G half).
+  (def p7x-w64-guard-why (g)
+    (cond
+      ((null g) "empty G")
+      ((not (s/contains (nth 3 (car g)) "(%rip)")) "G does not start with the lifecycle load")
+      ((fx> (p7x-count g '("ret" "retq") 0) 0) "ret in G")
+      ((fx> (p7x-count g '("call" "callq" "push" "pushq" "pop" "popq") 0) 0) "call / push / pop in G")
+      (t (let ((g1 (p7x-forbidden "x86-64" g (p7x-x64-bad t) nil))) (if (null g1) nil (cat "G: " g1))))))
+
+  ;; Parse `$imm, %rsp` immediate of a `sub`/`add` instruction, or -1.
+  (def p7x-w64-rsp-imm (ins mns)
+    (let ((mn (nth 2 ins)) (ops (nth 3 ins)))
+      (if (and (p7x-in mn mns) (s/starts-with ops "$") (s/ends-with ops ", %rsp"))
+        (p7x-snum (sub ops 1 (string-find ops "," 0)))
+        -1)))
+
+  ;; Parse signed decimal or hex immediate (`-0x38`, `0x30`, `-8`, `48`), or 'bad.
+  (def p7x-snum (t0)
+    (let ((t1 (s/trim t0)))
+      (cond
+        ((fx= (len t1) 0) 0)
+        ((s/starts-with t1 "-") (let ((v (p7x-snum (sub t1 1 (len t1))))) (if (eq v 'bad) 'bad (fx- 0 v))))
+        ((s/starts-with t1 "0x") (let ((v (p7x-hex (sub t1 2 (len t1))))) (if (fx< v 0) 'bad v)))
+        (t (let ((v (p7x-num t1 0))) (if (and (fx>= v 0) (fx= (p7x-tok-end t1 0) (len t1))) v 'bad))))))
+
+  ;; Split AT&T two-operand string into `(src . dst)` at top-level comma (ignoring commas inside `(...)`), or nil.
+  (def p7x-split2 (ops) (p7x-split2-loop ops 0 0))
+  (def p7x-split2-loop (ops i d)
+    (if (fx>= i (len ops))
+      nil
+      (let ((c (byte ops i)))
+        (cond
+          ((fx= c 40) (p7x-split2-loop ops (fx+ i 1) (fx+ d 1)))
+          ((fx= c 41) (p7x-split2-loop ops (fx+ i 1) (fx- d 1)))
+          ((and (fx= c 44) (fx= d 0)) (cons (s/trim (sub ops 0 i)) (s/trim (sub ops (fx+ i 1) (len ops)))))
+          (t (p7x-split2-loop ops (fx+ i 1) d))))))
+
+  ;; Parse `<disp>(%rbp)` operand, returning integer disp or 'bad.
+  (def p7x-rbp-disp (op)
+    (if (and (s/ends-with op "(%rbp)") (not (s/contains op ",")))
+      (p7x-snum (sub op 0 (fx- (len op) 6)))
+      'bad))
+
+  ;; True when op is one of `%xmm0`..`%xmm5`.
+  (def p7x-w64-vol-xmm-p (op) (p7x-in op '("%xmm0" "%xmm1" "%xmm2" "%xmm3" "%xmm4" "%xmm5")))
+
+  ;; True when disp is an 8-byte aligned private slot in `[-N, -8]`.
+  (def p7x-w64-priv-p (disp n) (and (numberp disp) (fx>= disp (fx- 0 n)) (fx<= disp -8) (fx= (fxand disp 7) 0)))
+
+  ;; Audit middle instructions of Win64 `leaf_f64_sum8`: zero forbidden regs (`rsp`, `rbx`, `rdi`, `rsi`, `r12..r15`,
+  ;; `xmm6..15`, `gs`, `fs`), zero push/pop/call/ret, exact 4 caller-stack loads at 48/56/64/72 (movsd into xmm0..5 or
+  ;; spilled r11 pair into `[-N, -8]`), and every other memory operand an 8-byte private `[-N, -8](%rbp)` slot.
+  (def p7x-w64-sum8-mid (xs n seen)
+    (if (null xs)
+      (if (and (fx= (len seen) 4) (p7x-in 48 seen) (p7x-in 56 seen) (p7x-in 64 seen) (p7x-in 72 seen))
+        nil
+        (cat "expected exact 4 stack loads at 48/56/64/72, saw " (str (reverse seen))))
+      (let* ((ins (car xs)) (mn (nth 2 ins)) (ops (nth 3 ins))
+             (bad (p7x-forbidden "x86-64" (list ins)
+                    '("rsp" "rbx" "rdi" "rsi" "r12" "r13" "r14" "r15" "gs" "fs"
+                      "xmm6" "xmm7" "xmm8" "xmm9" "xmm10" "xmm11" "xmm12" "xmm13" "xmm14" "xmm15") nil)))
+        (cond
+          ((not (null bad)) bad)
+          ((p7x-in mn '("push" "pushq" "pop" "popq" "call" "callq" "ret" "retq" "enter" "leave")) (cat "disallowed op in F: " mn))
+          ((not (s/contains ops "("))
+           (if (p7x-any-in (p7x-x64-tokens ops 0 nil) '("rbp")) (cat "non-memory rbp use in F: " mn " " ops)
+             (p7x-w64-sum8-mid (cdr xs) n seen)))
+          (t
+           (let ((sp (p7x-split2 ops)))
+             (if (null sp)
+               (cat "unexpected memory operand in F: " mn " " ops)
+               (let* ((src (car sp)) (dst (cdr sp)) (sm (s/contains src "(")) (dm (s/contains dst "(")))
+                 (cond
+                   ((and sm dm) (cat "two memory operands in F: " mn " " ops))
+                   (dm
+                    (let ((d (p7x-rbp-disp dst)))
+                      (cond
+                        ((or (eq d 'bad) (not (p7x-w64-priv-p d n))) (cat "illegal store target in F: " mn " " ops))
+                        ((not (p7x-in mn '("movsd" "movq" "mov"))) (cat "non-8B store in F: " mn " " ops))
+                        (t (p7x-w64-sum8-mid (cdr xs) n seen)))))
+                   (t
+                    (let ((d (p7x-rbp-disp src)))
+                      (cond
+                        ((eq d 'bad) (cat "non-rbp memory load in F: " mn " " ops))
+                        ((fx< d 0)
+                         (if (and (p7x-w64-priv-p d n)
+                                  (p7x-in mn '("movsd" "movq" "mov" "addsd" "subsd" "mulsd" "divsd" "minsd" "maxsd" "ucomisd" "comisd")))
+                           (p7x-w64-sum8-mid (cdr xs) n seen)
+                           (cat "bad private slot load in F: " mn " " ops)))
+                        ((or (not (p7x-in d '(48 56 64 72))) (p7x-in d seen)) (cat "unexpected or duplicate caller-stack load in F: " mn " " ops))
+                        ((and (equal mn "movsd") (p7x-w64-vol-xmm-p dst)) (p7x-w64-sum8-mid (cdr xs) n (cons d seen)))
+                        ((and (p7x-in mn '("movq" "mov")) (equal dst "%r11") (pairp (cdr xs)))
+                         (let* ((nx (car (cdr xs))) (nsp (p7x-split2 (nth 3 nx)))
+                                (sd (if (and (pairp nsp) (equal (car nsp) "%r11") (p7x-in (nth 2 nx) '("movq" "mov")))
+                                      (p7x-rbp-disp (cdr nsp)) 'bad)))
+                           (if (and (not (eq sd 'bad)) (p7x-w64-priv-p sd n))
+                             (p7x-w64-sum8-mid (cdr (cdr xs)) n (cons d seen))
+                             (cat "spilled r11 stack load not followed by private-slot store: " (nth 2 nx) " " (nth 3 nx)))))
+                        (t (cat "invalid caller-stack load in F: " mn " " ops))))))))))))))
+
   ;; ===========================================================================================================
   ;; Extent-audit negatives on synthetic rows (Test #15a fixture)
   ;; ===========================================================================================================
@@ -306,11 +428,39 @@
     (let ((g (p7x-tile (p7x-parse-rows (p7x-ag) nil) 0 20 4096)) (f (p7x-tile (p7x-parse-rows frows nil) 32 48 4096)))
       (cond ((stringp g) g) ((stringp f) f) (t (p7x-audit-a64 g f)))))
 
+  ;; Synthetic Win64 framed `leaf_f64_sum8` body helper for Test #15a Wave 4A-3 control & negative checks.
+  (def p7x-w64-sum8-synth (mid)
+    (let* ((pro (list (p7x-xrow 32 1 "pushq" "%rbp") (p7x-xrow 33 3 "movq" "%rsp, %rbp") (p7x-xrow 36 4 "subq" "$0x20, %rsp")))
+           (epi (list (p7x-xrow 80 4 "addq" "$0x20, %rsp") (p7x-xrow 84 1 "popq" "%rbp") (p7x-xrow 85 1 "retq" "")))
+           (g (p7x-tile (p7x-parse-rows (p7x-xg) nil) 16 29 4096))
+           (f (p7x-tile (p7x-parse-rows (append pro (append mid epi)) nil) 32 86 4096)))
+      (cond ((stringp g) g) ((stringp f) f) (t (let ((r (p7x-audit-w64-sum8 g f))) (if (stringp r) r nil))))))
+  (def p7x-w64-sum8-mid-ok ()
+    (list (p7x-xrow 40 5 "movsd" "0x30(%rbp), %xmm4") (p7x-xrow 45 5 "movsd" "0x38(%rbp), %xmm5")
+          (p7x-xrow 50 4 "movq" "0x40(%rbp), %r11") (p7x-xrow 54 4 "movq" "%r11, -0x8(%rbp)")
+          (p7x-xrow 58 4 "movq" "0x48(%rbp), %r11") (p7x-xrow 62 4 "movq" "%r11, -0x10(%rbp)")
+          (p7x-xrow 66 5 "movsd" "-0x8(%rbp), %xmm1") (p7x-xrow 71 5 "addsd" "-0x10(%rbp), %xmm1")
+          (p7x-xrow 76 4 "addsd" "%xmm1, %xmm0")))
+
   ;; `(name expect-pass result)` for every synthetic control and negative.
   (def p7x-negatives ()
     (list
       (list "clean x86-64 two-exit control" t (p7x-x-synth (p7x-xf (p7x-xarm "movq" "%rdi, %rax")) nil))
       (list "clean AArch64 two-exit control" t (p7x-a-synth (p7x-af (list (p7x-arow 40 "mov" "x0, x1")))))
+      (list "clean Win64 framed leaf_f64_sum8 control" t (p7x-w64-sum8-synth (p7x-w64-sum8-mid-ok)))
+      (list "Win64 sum8 negative: store to caller stack +0x30(%rbp)" nil
+        (p7x-w64-sum8-synth (append (p7x-butlast (p7x-w64-sum8-mid-ok)) (list (p7x-xrow 76 4 "movsd" "%xmm0, 0x30(%rbp)")))))
+      (list "Win64 sum8 negative: xmm6 use in framed body" nil
+        (p7x-w64-sum8-synth (append (p7x-butlast (p7x-w64-sum8-mid-ok)) (list (p7x-xrow 76 4 "addsd" "%xmm6, %xmm0")))))
+      (list "Win64 sum8 negative: %rsp-relative memory operand" nil
+        (p7x-w64-sum8-synth (append (p7x-butlast (p7x-w64-sum8-mid-ok)) (list (p7x-xrow 76 4 "movsd" "0x10(%rsp), %xmm1")))))
+      (list "Win64 sum8 negative: private slot -0x28(%rbp) below -N" nil
+        (p7x-w64-sum8-synth (append (p7x-butlast (p7x-w64-sum8-mid-ok)) (list (p7x-xrow 76 4 "movsd" "%xmm0, -0x28(%rbp)")))))
+      (list "Win64 sum8 negative: separated r11 spilled load pair" nil
+        (p7x-w64-sum8-synth (list (p7x-xrow 40 5 "movsd" "0x30(%rbp), %xmm4") (p7x-xrow 45 5 "movsd" "0x38(%rbp), %xmm5")
+                                  (p7x-xrow 50 4 "movq" "0x40(%rbp), %r11") (p7x-xrow 54 4 "addsd" "%xmm1, %xmm0")
+                                  (p7x-xrow 58 4 "movq" "%r11, -0x8(%rbp)") (p7x-xrow 62 4 "movq" "0x48(%rbp), %r11")
+                                  (p7x-xrow 66 4 "movq" "%r11, -0x10(%rbp)") (p7x-xrow 70 10 "addsd" "%xmm4, %xmm0"))))
       (list "x86-64 early ret then push %rbx" nil (p7x-x-synth (p7x-xf (list (p7x-xrow 35 1 "pushq" "%rbx") (p7x-xrow 36 3 "movq" "%rbx, %rax"))) nil))
       (list "AArch64 early ret then sub sp" nil (p7x-a-synth (p7x-af (list (p7x-arow 40 "sub" "sp, sp, #0x10")))))
       (list "x86-64 blank line and symbol header before L" nil

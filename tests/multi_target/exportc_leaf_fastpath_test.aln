@@ -56,10 +56,13 @@
   (list "leaf_add1" "leaf_fma" "leaf_bitops" "leaf_id" "leaf_u64_id" "leaf_i32" "leaf_u32" "leaf_bool" "leaf_not"
     "leaf_lt" "leaf_pick" "leaf_abs" "leaf_loop" "leaf_six" "leaf_shl" "leaf_void"))
 
-;; Exports that must keep the general trampoline (non-fixnum return, f32, error, allocation, extern-c call, 7
-;; parameters).
+;; Exports that must keep the general trampoline (non-fixnum return, f32, error, allocation, extern-c call).
 (def lfp-gen-syms () -> (list str)
-  (list "gen_nil" "gen_fadd" "gen_f32" "gen_err" "gen_alloc" "gen_reent" "gen_seven"))
+  (list "gen_nil" "gen_fadd" "gen_f32" "gen_err" "gen_alloc" "gen_reent"))
+
+;; Wave 4A-3 framed Tier-1 stack-arg leaf (`gen_seven`: 7 i64 args, 7th arg read-only from `0x10(%rbp)`).
+(def lfp-stk-syms () -> (list str)
+  (list "gen_seven"))
 
 ;; Wave 4A-1 Tier-2 framed leaves: BigInt promotion (`(+ x 1)`, the pre-effect overflow bails) and a witnessed
 ;; division (the surviving zero test bails) keep exact slow-path semantics through `xa_lf_slow_<c-sym>`.
@@ -146,10 +149,28 @@
     ((s/ends-with (s/trim (car lines)) (cat "<" sym ">:")) (lfp-sym-lines-only (cdr lines) sym t acc))
     (t (lfp-sym-lines-only (cdr lines) sym nil acc))))
 
+;; Wave 4A-3 framed Tier-1 stack-arg leaf (`gen_seven`): frameless `c-sym` guard reading `0x8(%rsp)` + framed
+;; `xa_lf_fast_<sym>` reading `0x10(%rbp)` and returning cleanly with zero calls, syscalls, or `%gs` accesses.
+(def lfp-stk-dis-ok-p ((lines (list str)) (sym str)) -> bool
+  (let* ((g (lfp-sym-lines-only lines sym nil nil))
+         (f (lfp-sym-lines-only lines (cat "xa_lf_fast_" sym) nil nil)))
+    (and (pairp g) (pairp f) (s/contains (car g) "(%rip),%r11")
+         (lfp-any-contains-p g (list "0x8(%rsp)"))
+         (lfp-mnemonic-in-p (car f) (list "push" "pushq")) (s/contains (car f) "%rbp")
+         (lfp-any-contains-p f (list "0x10(%rbp)"))
+         (lfp-any-mnemonic-p f (list "ret" "retq"))
+         (not (lfp-any-mnemonic-p (append g f) (list "call" "callq" "syscall" "int3")))
+         (not (lfp-any-contains-p (append g f) (list "%gs"))))))
+
 ;; Fold one Tier-2 framed-leaf check per symbol into the counters.
 (def lfp-t2-checks ((st (pair i64 i64)) (lines (list str)) (syms (list str))) -> (pair i64 i64) !io
   (if (null syms) st
     (lfp-t2-checks (lfp-check st (cat "D1-tier2-framed-leaf-" (car syms)) (lfp-t2-dis-ok-p lines (car syms))) lines (cdr syms))))
+
+;; Fold one Wave 4A-3 framed stack-arg leaf check per symbol into the counters.
+(def lfp-stk-checks ((st (pair i64 i64)) (lines (list str)) (syms (list str))) -> (pair i64 i64) !io
+  (if (null syms) st
+    (lfp-stk-checks (lfp-check st (cat "D1-w4a3-framed-stack-leaf-" (car syms)) (lfp-stk-dis-ok-p lines (car syms))) lines (cdr syms))))
 
 ;; Fold one disassembly check per symbol into the counters.
 (def lfp-dis-checks ((st (pair i64 i64)) (lines (list str)) (syms (list str)) (leaf-p bool) (tag str))
@@ -210,8 +231,8 @@
                 (lfp-skip st0 "D1-disassembly" "objdump")
                 (let* ((d (lfp-run "objdump" (list objdump "-d" "--no-show-raw-insn" obj)))
                        (ls (s/split-lines (nth 1 d))))
-                  (lfp-t2-checks (lfp-dis-checks (lfp-dis-checks st0 ls (lfp-leaf-syms) t "D1-leaf-entry-") ls (lfp-gen-syms) nil
-                    "D1-general-trampoline-") ls (lfp-t2-syms)))))
+                  (lfp-stk-checks (lfp-t2-checks (lfp-dis-checks (lfp-dis-checks st0 ls (lfp-leaf-syms) t "D1-leaf-entry-") ls (lfp-gen-syms) nil
+                    "D1-general-trampoline-") ls (lfp-t2-syms)) ls (lfp-stk-syms)))))
          (st2 (if (null gcc)
                 (lfp-skip st1 "L1/L2-live-c-host" "gcc")
                 (let* ((host-c (cat tmp "/lfp_host.c"))

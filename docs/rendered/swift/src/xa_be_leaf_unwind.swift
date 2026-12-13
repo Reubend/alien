@@ -118,7 +118,12 @@ func xaBeLeafMdDesc(_ insts: Any?, _ cSym: Any?, _ isa: Any?, _ abi: Any?) -> An
         return [xaBeLeafFramelessDesc(isa, abi), tier]
     } else {
         let saves = (tier == 2 ? (x64P != nil ? xaBeX64LeafMdRestores(stub, nil) : xaBeA64LeafMdRestores(stub, nil)) : nil)
-        let cs = (x64P != nil ? xaBeX64LeafMdPushes(insts.1.1, nil) : xaBeA64LeafMdPairs(insts.1.1.1, nil))
+        let a64SubP = (!(x64P != nil) &&
+            ({
+                let si = xaBeLeafMdNth(insts, 2)
+                return (pairp(si) && si.0 == "sub-i" && nth(1, si) == 31 && nth(2, si) == 31)
+            }()))
+        let cs = (x64P != nil ? xaBeX64LeafMdPushes(insts.1.1, nil) : xaBeA64LeafMdPairs((a64SubP != nil ? insts.1.1.1 : insts.1.1), nil))
         let k = xaListLen(cs)
         let subIns = (x64P != nil ? xaBeLeafMdNth(insts, 2 + k) : xaBeLeafMdNth(insts, 2))
         let n = ({
@@ -126,10 +131,10 @@ func xaBeLeafMdDesc(_ insts: Any?, _ cSym: Any?, _ isa: Any?, _ abi: Any?) -> An
                 return nth(2, subIns)
             } else if x64P != nil {
                 return 0
-            } else if (pairp(subIns) && subIns.0 == "sub-i") {
+            } else if a64SubP != nil {
                 return nth(3, subIns)
             } else {
-                return -1
+                return 0
             }
         }())
         let d = xaBeLeafMkDesc(isa, abi, true, tier == 2, cs, n, saves)
@@ -195,15 +200,16 @@ func xaBeLeafMdEnds(_ xs: Any?, _ isa: Any?, _ base: Any?, _ pos: Any?, _ acc: A
 }
 
 /// Number of prologue instructions that change the CFA or save a nonvolatile: x86-64 `push rbp`, `mov rbp, rsp`,
-/// the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, `sub sp`, and the pair stores.
+/// the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, optional `sub sp`, and pairs.
 func xaBeLeafMdNpro(_ d: Any?) -> Any? {
     let k = xaListLen(xaBeLeafDescCs(d))
+    let allocP = xaBeLeafDescN(d) > 0
     if !(xaBeLeafDescFramedP(d) != nil) {
         return 0
     } else if xaBeLeafDescIsa(d) == "x86-64" {
-        return 2 + (k + ((xaBeLeafDescN(d) > 0 ? 1 : 0)))
+        return 2 + (k + ((allocP != nil ? 1 : 0)))
     } else {
-        return 3 + ((k + 1) >> 1)
+        return 2 + (((allocP != nil ? 1 : 0)) + ((k + 1) >> 1))
     }
 }
 
@@ -822,7 +828,7 @@ func xaBeLeafCfiA64(_ r: Any?) -> Any? {
     let a1 = xaBeLeafCfiOff(30, 1, xaBeLeafCfiOff(29, 2, xaBeLeafCfiUleb(16, (14, s1.1))))
     let s2 = xaBeLeafCfiAdv(s1.0, nth(1, pro), 4, a1)
     let a2 = xaBeLeafCfiUleb(29, (13, s2.1))
-    let s3 = xaBeLeafCfiA64Pairs(cs, xaBeLeafMdDrop(pro, 3), 4, s2.0, a2)
+    let s3 = xaBeLeafCfiA64Pairs(cs, xaBeLeafMdDrop(pro, (r[9] > 0 ? 3 : 2)), 4, s2.0, a2)
     return (xaBeLeafCfiA64Epis(r[13], cs, s3.0, s3.1)).1
 }
 

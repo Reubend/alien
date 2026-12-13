@@ -3186,6 +3186,8 @@ func xaBeX64PeepArm1(_ ins: Any?, _ r1: Any?, _ refM: Any?, _ safeSlotMin: Any?,
         r1.0.0 == 2 &&
         cadr(r1.0) == 11 &&
         nth(2, r1.0) == 5 &&
+        numberp(nth(3, r1.0)) &&
+        nth(3, r1.0) < 0 &&
         pairp(r1.1) &&
         ({
             let i2 = cadr(r1)
@@ -3930,6 +3932,7 @@ func xaBeX64PpTryR2Ex(_ ins: Any?, _ r1: Any?, _ ltM: Any?, _ refM: Any?, _ noMv
         return ([[90, nth(1, ins), nth(2, ins)]], r1.1)
     } else if ((op == 97 || op == 95) &&
         !(nth(1, ins) == 15) &&
+        !(nth(2, ins) == 5 && numberp(nth(3, ins)) && nth(3, ins) >= 16) &&
         pairp(r1) &&
         r1.0.0 == 152 &&
         nth(1, r1.0) == 15 &&
@@ -4014,7 +4017,11 @@ func xaBeX64PpTryR2Ex(_ ins: Any?, _ r1: Any?, _ ltM: Any?, _ refM: Any?, _ noMv
                 return ([[1, d2, d], st, ins], r3)
             }
         }
-    } else if (op == 135 && pairp(r1) && r1.0 == [145, 32, nth(1, ins), nth(1, ins)] && pairp(r1.1)) {
+    } else if (op == 135 &&
+        !(nth(2, ins) == 5 && nth(3, ins) >= 16) &&
+        pairp(r1) &&
+        r1.0 == [145, 32, nth(1, ins), nth(1, ins)] &&
+        pairp(r1.1)) {
         return xaBeX64PpTryDropSext32(ins, r1.1, ltM, noMvRetP)
     } else if (op == 1 &&
         !(nth(1, ins) == nth(2, ins)) &&

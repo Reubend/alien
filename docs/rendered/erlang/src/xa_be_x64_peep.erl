@@ -3685,6 +3685,8 @@ xa_be_x64_peep_arm_1(Ins, R1, RefM, SafeSlotMin, HasJtblP, CopyM, AndM, SlotM, C
                     (al_car(al_car(R1)) =:= 2) andalso
                     (al_car(al_cdr(al_car(R1))) =:= 11) andalso
                     (al_nth(2, al_car(R1)) =:= 5) andalso
+                    is_number(al_nth(3, al_car(R1))) andalso
+                    (al_nth(3, al_car(R1)) < 0) andalso
                     al_pairp(al_cdr(R1)) andalso
                     al_truthy(begin
                         I2 = al_car(al_cdr(R1)),
@@ -4726,6 +4728,7 @@ xa_be_x64_pp_try_r2_ex(Ins, R1, LtM, RefM, NoMvRetP) ->
                 true -> al_cons([[90, al_nth(1, Ins), al_nth(2, Ins)]], al_cdr(R1));
                 false -> case (((Op =:= 97) orelse (Op =:= 95)) andalso
                     (not (al_nth(1, Ins) =:= 15)) andalso
+                    (not ((al_nth(2, Ins) =:= 5) andalso is_number(al_nth(3, Ins)) andalso (al_nth(3, Ins) >= 16))) andalso
                     (is_list(R1) andalso R1 =/= []) andalso
                     (al_car(al_car(R1)) =:= 152) andalso
                     (al_nth(1, al_car(R1)) =:= 15) andalso
@@ -4821,6 +4824,7 @@ xa_be_x64_pp_try_r2_ex(Ins, R1, LtM, RefM, NoMvRetP) ->
                                             end
                                     end;
                                     false -> case ((Op =:= 135) andalso
+                                        (not ((al_nth(2, Ins) =:= 5) andalso (al_nth(3, Ins) >= 16))) andalso
                                         (is_list(R1) andalso R1 =/= []) andalso
                                         (al_car(R1) =:= [145, 32, al_nth(1, Ins), al_nth(1, Ins)]) andalso
                                         al_pairp(al_cdr(R1))) of

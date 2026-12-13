@@ -1701,9 +1701,9 @@ xa_be_x64_leaf_pure_def_p(Ins, R) ->
             true -> nil;
             false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [4, 16, 80])) of
                 true -> true;
-                false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [1, 14, 56, 77])) of
+                false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [1, 2, 14, 38, 56, 77, 135, 143, 245])) of
                     true -> (not (al_nth(2, Ins) =:= R));
-                    false -> case (Op =:= 148) of
+                    false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [40, 42, 44, 120, 148, 187, 246, 247])) of
                         true -> ((not (al_nth(2, Ins) =:= R)) andalso (not (al_nth(3, Ins) =:= R)));
                         false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [27, 163])) of
                             true -> (al_nth(2, Ins) =:= R);
@@ -1727,14 +1727,17 @@ xa_be_x64_leaf_r11_dead_wl(Wl, R, Tails, Seen) ->
                 false -> case (not al_pairp(al_car(Xs))) of
                     true -> nil;
                     false -> case (al_car(al_car(Xs)) =:= 21) of
-                        true -> xa_be_x64_leaf_r11_dead_wl(Rest, R, Tails, Seen);
+                        true -> case al_truthy(xa_be_x64_leaf_in_p(R, [0, 1, 2, 8])) of
+                            true -> nil;
+                            false -> xa_be_x64_leaf_r11_dead_wl(Rest, R, Tails, Seen)
+                        end;
                         false -> case (al_car(al_car(Xs)) =:= 0) of
                             true -> L = al_nth(1, al_car(Xs)),
                             case maps:is_key(L, Seen) of
                                 true -> xa_be_x64_leaf_r11_dead_wl(Rest, R, Tails, Seen);
                                 false -> xa_be_x64_leaf_r11_dead_wl(al_cons(al_cdr(Xs), Rest), R, Tails, al_put(Seen, L, true))
                             end;
-                            false -> case (al_car(al_car(Xs)) =:= 7) of
+                            false -> case al_truthy(xa_be_x64_leaf_in_p(al_car(al_car(Xs)), [7, 8])) of
                                 true -> Tgt = al_nth(1, al_car(Xs)),
                                 case maps:is_key(Tgt, Seen) of
                                     true -> xa_be_x64_leaf_r11_dead_wl(Rest, R, Tails, Seen);
@@ -1748,7 +1751,7 @@ xa_be_x64_leaf_r11_dead_wl(Wl, R, Tails, Seen) ->
                                         false -> nil
                                     end
                                 end;
-                                false -> case (al_car(al_car(Xs)) =:= 5) of
+                                false -> case al_truthy(xa_be_x64_leaf_in_p(al_car(al_car(Xs)), [5, 6])) of
                                     true -> Tgt_1 = al_nth(2, al_car(Xs)),
                                     case maps:is_key(Tgt_1, Seen) of
                                         true -> xa_be_x64_leaf_r11_dead_wl(al_cons(al_cdr(Xs), Rest), R, Tails, Seen);

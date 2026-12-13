@@ -189,6 +189,7 @@ template <typename T> inline bool al_is_null(const T& x) {
   else { (void)x; return false; }
 }
 template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
+template <typename A, typename F> inline AlVal al_and(const A& a, F&& b) { return al_truthy(a) ? AlVal(b()) : AlVal(nullptr); }
 template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   using R1 = std::decay_t<std::invoke_result_t<F1>>;
   using R2 = std::decay_t<std::invoke_result_t<F2>>;
@@ -612,7 +613,28 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
         return nullptr;
       }
     }();
-    const auto cs = al_if(al_truthy(x64_p), [&]() { return xa_be_x64_leaf_md_pushes(al_tail(al_tail(insts)), nullptr); }, [&]() { return xa_be_a64_leaf_md_pairs(al_tail(al_tail(al_tail(insts))), nullptr); });
+    const auto a64_sub_p = al_and(
+      (!al_truthy(x64_p)),
+      [&]() -> AlVal {
+        return [&]() -> AlVal {
+          const auto si = xa_be_leaf_md_nth(insts, int64_t{2});
+          return (al_is_pair(si) &&
+            al_eq(al_head(si), al_sym("sub-i")) &&
+            al_equal(al_nth(int64_t{1}, si), int64_t{31}) &&
+            al_equal(al_nth(int64_t{2}, si), int64_t{31}));
+        }();
+      }
+    );
+    const auto cs = [&]() -> AlVal {
+      if (al_truthy(x64_p)) {
+        return xa_be_x64_leaf_md_pushes(al_tail(al_tail(insts)), nullptr);
+      } else {
+        return xa_be_a64_leaf_md_pairs(
+          al_if(al_truthy(a64_sub_p), [&]() { return al_tail(al_tail(al_tail(insts))); }, [&]() { return al_tail(al_tail(insts)); }),
+          nullptr
+        );
+      }
+    }();
     const auto k = xa_list_len(cs);
     const auto sub_ins = al_if(al_truthy(x64_p), [&]() { return xa_be_leaf_md_nth(insts, al_fx_add(int64_t{2}, k)); }, [&]() { return xa_be_leaf_md_nth(insts, int64_t{2}); });
     const auto n = [&]() -> AlVal {
@@ -623,10 +645,10 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
         return al_nth(int64_t{2}, sub_ins);
       } else if (al_truthy(x64_p)) {
         return int64_t{0};
-      } else if (al_is_pair(sub_ins) && al_eq(al_head(sub_ins), al_sym("sub-i"))) {
+      } else if (al_truthy(a64_sub_p)) {
         return al_nth(int64_t{3}, sub_ins);
       } else {
-        return int64_t{-1};
+        return int64_t{0};
       }
     }();
     const auto d = xa_be_leaf_mk_desc(isa, abi, true, (tier == int64_t{2}), cs, n, saves);
@@ -694,15 +716,16 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 }
 
 /// Number of prologue instructions that change the CFA or save a nonvolatile: x86-64 `push rbp`, `mov rbp, rsp`,
-/// the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, `sub sp`, and the pair stores.
+/// the k pushes and the allocation when n > 0; AArch64 `stp x29, x30`, `mov x29, sp`, optional `sub sp`, and pairs.
 [[nodiscard]] AlVal xa_be_leaf_md_npro(auto d) {
   const auto k = xa_list_len(xa_be_leaf_desc_cs(d));
+  const auto alloc_p = (xa_be_leaf_desc_n(d) > int64_t{0});
   if (!al_truthy(xa_be_leaf_desc_framed_p(d))) {
     return int64_t{0};
   } else if (al_equal(xa_be_leaf_desc_isa(d), "x86-64")) {
-    return al_fx_add(int64_t{2}, al_fx_add(k, ((xa_be_leaf_desc_n(d) > int64_t{0}) ? int64_t{1} : int64_t{0})));
+    return al_fx_add(int64_t{2}, al_fx_add(k, (al_truthy(alloc_p) ? int64_t{1} : int64_t{0})));
   } else {
-    return al_fx_add(int64_t{3}, al_shr(al_fx_add(k, int64_t{1}), int64_t{1}));
+    return al_fx_add(int64_t{2}, al_fx_add((al_truthy(alloc_p) ? int64_t{1} : int64_t{0}), al_shr(al_fx_add(k, int64_t{1}), int64_t{1})));
   }
 }
 
@@ -1474,7 +1497,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   const auto a2 = xa_be_leaf_cfi_uleb(int64_t{29}, al_cons(int64_t{13}, al_tail(s2)));
   const auto s3 = xa_be_leaf_cfi_a64_pairs(
     cs,
-    xa_be_leaf_md_drop(pro, int64_t{3}),
+    xa_be_leaf_md_drop(pro, ((al_at_c<9>(r) > int64_t{0}) ? int64_t{3} : int64_t{2})),
     int64_t{4},
     al_head(s2),
     a2

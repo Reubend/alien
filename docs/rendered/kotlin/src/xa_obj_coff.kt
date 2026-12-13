@@ -1588,10 +1588,10 @@ fun xaBeX64LeafPureDefP(ins: Any?, r: Any?): Any? {
         (xaBeX64LeafInP(op, listOf(4L, 16L, 80L))) != null -> {
             return true
         }
-        (xaBeX64LeafInP(op, listOf(1L, 14L, 56L, 77L))) != null -> {
+        (xaBeX64LeafInP(op, listOf(1L, 2L, 14L, 38L, 56L, 77L, 135L, 143L, 245L))) != null -> {
             return !(nth(2L, ins) == r)
         }
-        op == 148L -> {
+        (xaBeX64LeafInP(op, listOf(40L, 42L, 44L, 120L, 148L, 187L, 246L, 247L))) != null -> {
             return (!(nth(2L, ins) == r) && !(nth(3L, ins) == r))
         }
         (xaBeX64LeafInP(op, listOf(27L, 163L))) != null -> {
@@ -1618,7 +1618,11 @@ fun xaBeX64LeafR11DeadWl(wl: Any?, r: Any?, tails: Any?, seen: Any?): Any? {
                 return null
             }
             xs.first.first == 21L -> {
-                return xaBeX64LeafR11DeadWl(rest, r, tails, seen)
+                if ((xaBeX64LeafInP(r, listOf(0L, 1L, 2L, 8L))) != null) {
+                    return null
+                } else {
+                    return xaBeX64LeafR11DeadWl(rest, r, tails, seen)
+                }
             }
             xs.first.first == 0L -> {
                 val l = nth(1L, xs.first)
@@ -1628,7 +1632,7 @@ fun xaBeX64LeafR11DeadWl(wl: Any?, r: Any?, tails: Any?, seen: Any?): Any? {
                     return xaBeX64LeafR11DeadWl(Pair(xs.second, rest), r, tails, (seen + (l to true)))
                 }
             }
-            xs.first.first == 7L -> {
+            (xaBeX64LeafInP(xs.first.first, listOf(7L, 8L))) != null -> {
                 val tgt = nth(1L, xs.first)
                 when {
                     seen.containsKey(tgt) -> {
@@ -1642,7 +1646,7 @@ fun xaBeX64LeafR11DeadWl(wl: Any?, r: Any?, tails: Any?, seen: Any?): Any? {
                     }
                 }
             }
-            xs.first.first == 5L -> {
+            (xaBeX64LeafInP(xs.first.first, listOf(5L, 6L))) != null -> {
                 val tgt = nth(2L, xs.first)
                 when {
                     seen.containsKey(tgt) -> {

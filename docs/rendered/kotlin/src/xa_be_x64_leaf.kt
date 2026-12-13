@@ -683,28 +683,53 @@ fun xaBeX64LeafFlagsDeadP(xs: Any?, live: Any?, tails: Any?, seen: Any?): Any? {
     }
 }
 
-// Report whether clone instruction ins may read register r: sources of moves, lea and movsx; every register operand
-// of read-modify-write ALU ops, cmov and setcc; rcx for shifts by cl. Unmodelled ops count as reading every operand.
+// Report whether clone instruction ins may read register r: sources of moves, loads, stores, lea, movsx, mul/div;
+// every register operand of read-modify-write ALU ops, cmov and setcc; rcx for shifts by cl; implicit return regs
+// (rax/rcx/rdx/r8) on ret (op 21). Unknown opcodes fail closed (return t).
 fun xaBeX64LeafReadsRegP(ins: Any?, r: Any?): Any? {
-    val op = ins.first
+    val op = if (pairp(ins)) ins.first else null
     when {
+        !numberp(op) -> {
+            return true
+        }
+        op == 21L -> {
+            return xaBeX64LeafInP(r, listOf(0L, 1L, 2L, 8L))
+        }
         (xaBeX64LeafInP(
             op,
             listOf(
-                0L, 4L, 5L, 6L, 7L, 8L, 16L, 21L, 51L, 80L, 83L, 86L, 87L, 88L, 89L, 90L,
-                91L, 94L, 152L, 168L, 184L, 185L, 191L, 195L
+                0L, 4L, 5L, 6L, 7L, 8L, 16L, 51L, 80L, 83L, 86L, 87L, 88L, 89L, 90L, 91L,
+                94L, 116L, 117L, 152L, 168L, 184L, 185L, 191L, 195L
             )
         )) != null -> {
             return null
         }
-        (xaBeX64LeafInP(op, listOf(1L, 14L, 56L, 77L, 79L, 92L))) != null -> {
+        (xaBeX64LeafInP(op, listOf(1L, 2L, 14L, 38L, 56L, 77L, 79L, 92L, 95L, 114L, 135L, 143L, 245L))) != null -> {
             return nth(2L, ins) == r
+        }
+        (xaBeX64LeafInP(op, listOf(3L, 39L, 136L, 144L))) != null -> {
+            return (nth(1L, ins) == r || nth(3L, ins) == r)
+        }
+        (xaBeX64LeafInP(op, listOf(96L, 115L, 142L))) != null -> {
+            return nth(1L, ins) == r
+        }
+        (xaBeX64LeafInP(op, listOf(40L, 42L, 44L, 120L, 148L, 187L, 196L, 197L, 246L, 247L))) != null -> {
+            return (nth(2L, ins) == r || nth(3L, ins) == r)
+        }
+        (xaBeX64LeafInP(op, listOf(41L, 43L, 45L, 188L, 248L))) != null -> {
+            return (nth(1L, ins) == r || nth(2L, ins) == r || nth(3L, ins) == r)
+        }
+        op == 52L -> {
+            return r == 0L
+        }
+        (xaBeX64LeafInP(op, listOf(63L, 64L))) != null -> {
+            return (nth(1L, ins) == r || r == 0L)
+        }
+        (xaBeX64LeafInP(op, listOf(65L, 66L))) != null -> {
+            return (nth(1L, ins) == r || r == 0L || r == 2L)
         }
         op == 145L -> {
             return nth(3L, ins) == r
-        }
-        op == 148L -> {
-            return (nth(2L, ins) == r || nth(3L, ins) == r)
         }
         (xaBeX64LeafInP(op, listOf(76L, 140L))) != null -> {
             return xaBeX64LeafInP(r, ins.second.second)
@@ -718,8 +743,14 @@ fun xaBeX64LeafReadsRegP(ins: Any?, r: Any?): Any? {
         )) != null -> {
             return nth(1L, ins) == r
         }
+        (xaBeX64LeafInP(
+            op,
+            listOf(22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 69L, 78L, 139L, 163L, 189L)
+        )) != null -> {
+            return (nth(1L, ins) == r || nth(2L, ins) == r)
+        }
         else -> {
-            return xaBeX64LeafInP(r, ins.second)
+            return true
         }
     }
 }

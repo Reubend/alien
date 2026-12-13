@@ -2545,7 +2545,7 @@ xa_be_x64_emit_fn_body_sv_td(AirLFn, RaRes, LocMap, Vmap, Fr, FnLblMap, DataMap,
     Ctx = vec_set(Ctx0, 15, xa_be_x64_rmw_map(AirLFn, Ctx0)),
     St0 = [nil, nil, xa_dws_x64_reset(Cmod2)],
     St1 = xa_be_x64_emit_prologue_opts(FnLbl, EntryAliases, NoguardP, Fr, St0),
-    St2 = xa_be_x64_emit_entry_params(AirLFn, RaRes, LocMap, Vmap, Fr, Target, CloSelfVids, St1),
+    St2 = xa_be_x64_emit_entry_params_dm(AirLFn, RaRes, LocMap, Vmap, Fr, Target, CloSelfVids, DataMap, St1),
     St3 = xa_be_x64_lower_blks_loop(al_car(Layout), AirLFn, Ctx, St2),
     DbgM = xa_dws_x64_map(St3),
     ColdIr = lists:reverse(al_nth(1, St3)),
@@ -2571,6 +2571,7 @@ end, al_nth(1, ColdFirst), true);
         false -> xa_be_x64_collect_fn_arities(Blks, 0, xa_air_v_nblks(Blks), FnLblMap, #{})
     end,
     IsrP = xa_air_v_has_attr_p(xa_air_fn_attrs(AirLFn), "isr"),
+    LeafCabiP = (not al_null(xa_be_leaf_c_abi_plan(DataMap))),
     MvRetP = (xa_be_x64_ret_gpr_count(xa_air_fn_rets(AirLFn), 0) >= 2),
     IrPeep = case al_truthy(IsrP) of
         true -> IrRaw;
@@ -2588,7 +2589,7 @@ end, al_nth(1, ColdFirst), true);
                 MvRetP
             )
     end,
-    IrRcs = case al_truthy(IsrP) of
+    IrRcs = case (al_truthy(IsrP) orelse al_truthy(LeafCabiP)) of
         true -> IrPeep;
         false -> xa_be_x64_remap_callee_saved_ex(IrPeep, Fr, CloSelfVids, HasFpGet, CallArM, MvRetP)
     end,
@@ -2596,7 +2597,7 @@ end, al_nth(1, ColdFirst), true);
         true -> xa_be_x64_trim_frame(IrRcs, Fr);
         false -> xa_be_x64_gcd(xa_be_x64_trim_frame(IrRcs, Fr), Fr, Cmod1, al_nth(2, St3), GcdColdM)
     end,
-    CcwRes = case al_truthy(IsrP) of
+    CcwRes = case (al_truthy(IsrP) orelse al_truthy(LeafCabiP)) of
         true -> al_cons(IrGcd, al_nth(2, St3));
         false ->
             xa_be_x64_cold_call_wrap(
@@ -2611,13 +2612,13 @@ end, al_nth(1, ColdFirst), true);
                 al_nth(2, St3)
             )
     end,
-    SwRes = case al_truthy(IsrP) of
+    SwRes = case (al_truthy(IsrP) orelse al_truthy(LeafCabiP)) of
         true -> CcwRes;
         false -> xa_be_x64_shrink_wrap_ex(al_car(CcwRes), AirLFn, Fr, FnLbl, NoguardP, SvM, UseCntM, al_cdr(CcwRes))
     end,
     FxRes = xa_be_x64_fix_ext_jcc(al_car(SwRes), Fr, al_cdr(SwRes), (not (IrRcs =:= IrPeep))),
     IrDead = xa_be_x64_drop_dead_blks(al_car(FxRes), nil),
-    IrClean0 = case al_truthy(IsrP) of
+    IrClean0 = case (al_truthy(IsrP) orelse al_truthy(LeafCabiP)) of
         true -> IrDead;
         false -> xa_be_x64_compact_raw_frame(IrDead, AirLFn, Fr, NoguardP, HasFpGet)
     end,

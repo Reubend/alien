@@ -2469,9 +2469,34 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     return nullptr;
   } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{4}, int64_t{16}, int64_t{80})))) {
     return true;
-  } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{1}, int64_t{14}, int64_t{56}, int64_t{77})))) {
+  } else if (al_truthy(xa_be_x64_leaf_in_p(
+    op,
+    sexp(
+      int64_t{1},
+      int64_t{2},
+      int64_t{14},
+      int64_t{38},
+      int64_t{56},
+      int64_t{77},
+      int64_t{135},
+      int64_t{143},
+      int64_t{245}
+    )
+  ))) {
     return (!(al_equal(al_nth(int64_t{2}, ins), r)));
-  } else if (al_equal(op, int64_t{148})) {
+  } else if (al_truthy(xa_be_x64_leaf_in_p(
+    op,
+    sexp(
+      int64_t{40},
+      int64_t{42},
+      int64_t{44},
+      int64_t{120},
+      int64_t{148},
+      int64_t{187},
+      int64_t{246},
+      int64_t{247}
+    )
+  ))) {
     return ((!(al_equal(al_nth(int64_t{2}, ins), r))) && (!(al_equal(al_nth(int64_t{3}, ins), r))));
   } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{27}, int64_t{163})))) {
     return al_equal(al_nth(int64_t{2}, ins), r);
@@ -2492,7 +2517,11 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     } else if (!al_is_pair(al_head(xs))) {
       return nullptr;
     } else if (al_equal(al_head(al_head(xs)), int64_t{21})) {
-      return xa_be_x64_leaf_r11_dead_wl(rest, r, tails, seen);
+      if (al_truthy(xa_be_x64_leaf_in_p(r, sexp(int64_t{0}, int64_t{1}, int64_t{2}, int64_t{8})))) {
+        return nullptr;
+      } else {
+        return xa_be_x64_leaf_r11_dead_wl(rest, r, tails, seen);
+      }
     } else if (al_equal(al_head(al_head(xs)), int64_t{0})) {
       const auto l = al_nth(int64_t{1}, al_head(xs));
       if (al_has(seen, l)) {
@@ -2500,7 +2529,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       } else {
         return xa_be_x64_leaf_r11_dead_wl(al_cons(al_tail(xs), rest), r, tails, al_put(seen, l, true));
       }
-    } else if (al_equal(al_head(al_head(xs)), int64_t{7})) {
+    } else if (al_truthy(xa_be_x64_leaf_in_p(al_head(al_head(xs)), sexp(int64_t{7}, int64_t{8})))) {
       const auto tgt = al_nth(int64_t{1}, al_head(xs));
       if (al_has(seen, tgt)) {
         return xa_be_x64_leaf_r11_dead_wl(rest, r, tails, seen);
@@ -2514,7 +2543,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       } else {
         return nullptr;
       }
-    } else if (al_equal(al_head(al_head(xs)), int64_t{5})) {
+    } else if (al_truthy(xa_be_x64_leaf_in_p(al_head(al_head(xs)), sexp(int64_t{5}, int64_t{6})))) {
       const auto tgt = al_nth(int64_t{2}, al_head(xs));
       if (al_has(seen, tgt)) {
         return xa_be_x64_leaf_r11_dead_wl(al_cons(al_tail(xs), rest), r, tails, seen);

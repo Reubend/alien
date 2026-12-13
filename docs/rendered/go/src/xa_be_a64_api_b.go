@@ -2157,7 +2157,7 @@ func xaBeA64EmitFnBodyEx(airLFn any, raRes any, locMap any, vmap any, fr any, ta
 	}
 	st0 := []any{nil, nil, xaDwsX64Reset(alTail(epiR))}
 	st1 := xaBeA64EmitPrologueOpts(fnLbl, entryAliases, noguardP, fr, st0)
-	st2 := xaBeA64EmitEntryParams(airLFn, raRes, locMap, vmap, fr, target, cloSelfVids, st1)
+	st2 := xaBeA64EmitEntryParamsDm(airLFn, raRes, locMap, vmap, fr, target, cloSelfVids, dataMap, st1)
 	st3 := xaBeA64LowerBlksLoop(emitOrd, airLFn, ctx, st2)
 	cold := reverse(nth(1, st3))
 	irList := xaRevPrepend(
@@ -4757,7 +4757,9 @@ func xaBeA64CompileAirFnSvIpra(airLFn0 any, fnLblMap any, dataMap any, cmod any,
 		bjoinM := func() any { if (alLen(bjoinM0) == 0) { return nil }; return bjoinM0 }()
 		emitOrd0 := xaBeA64PartitionColdOrderEx(xaAirRaResOrder(raRes), blks, bjoinM, nil, nil)
 		emitOrd := alHead(xaAirOptLoopLayout(emitOrd0, blks, bmap, nil, nil))
-		fr0 := xaBeA64BuildFrameWithScan(airLFn, mfn, raRes, nth(2, mirRes), fscan, nil)
+		leafPlan := xaBeLeafCAbiPlan(dataMap)
+		leafCabiP := (!(leafPlan == nil))
+		fr0 := xaBeA64BuildFrameWithScan(airLFn, mfn, raRes, nth(2, mirRes), fscan, leafCabiP)
 		em0r := xaBeA64EmitFnBodyEx(
 			airLFn,
 			raRes,
@@ -4820,13 +4822,14 @@ func xaBeA64CompileAirFnSvIpra(airLFn0 any, fnLblMap any, dataMap any, cmod any,
 		bpLbls := xaBeA64BpLblMap(blks, 0, nblks, blkLblMap, map[any]any{})
 		irPre := func() any { if alTruthy(isrP) { return alHead(em) }; return xaBeA64PeepPre(alHead(em)) }()
 		irPeep := func() any { if alTruthy(isrP) { return irPre }; return xaBeA64PeepholeCoreSvBp(irPre, safeSlotMin, hasSw, callUseM, svM, rawMvP, bpLbls) }()
-		irTco := func() any { if (alTruthy(isrP) || alTruthy(rawMvP)) { return irPeep }; return xaBeA64PeepSiblingTco(irPeep, fr, hasFp, svM) }()
-		irRcs := func() any { if alTruthy(isrP) { return irTco }; return xaBeA64RemapCalleeSavedEx(irTco, fr, cloSelfVids, hasFp, callUseM, rawMvP) }()
+		irTco := func() any { if (alTruthy(isrP) || alTruthy(rawMvP) || alTruthy(leafCabiP)) { return irPeep }; return xaBeA64PeepSiblingTco(irPeep, fr, hasFp, svM) }()
+		irRcs := func() any { if (alTruthy(isrP) || alTruthy(leafCabiP)) { return irTco }; return xaBeA64RemapCalleeSavedEx(irTco, fr, cloSelfVids, hasFp, callUseM, rawMvP) }()
 		irDss := func() any { if alTruthy(isrP) { return irRcs }; return xaBeA64DeadSlotStores(irRcs, fr, safeSlotMin, hasFp) }()
 		irTrim := xaBeA64TrimFrame(irDss, fr)
-		irCcsw := func() any { if alTruthy(isrP) { return irTrim }; return xaBeA64ColdCallSwEx(irTrim, fr, cloSelfVids, hasFp, callUseM, rawMvP, alTail(em)) }()
+		irCcsw := func() any { if (alTruthy(isrP) || alTruthy(leafCabiP)) { return irTrim }; return xaBeA64ColdCallSwEx(irTrim, fr, cloSelfVids, hasFp, callUseM, rawMvP, alTail(em)) }()
 		swRes := func() any {
 			if (alTruthy(isrP) ||
+				alTruthy(leafCabiP) ||
 				(alTruthy(rawMvP) && alTruthy(xaBeA64IrHasExactOpP(irCcsw, []any{alSym("str-x"), 31, 28, 224})))) {
 				return alCons(irCcsw, alTail(em))
 			} else {
@@ -4837,7 +4840,7 @@ func xaBeA64CompileAirFnSvIpra(airLFn0 any, fnLblMap any, dataMap any, cmod any,
 		irThr := xaBeA64PeepThreadJmpsLate(irScm, bpLbls)
 		hasVol := xaBeA64FnHasVolP(blks, 0, nblks)
 		irPost := func() any { if alTruthy(isrP) { return irThr }; return xaBeA64PeepPost(irThr) }()
-		irPair := xaBeA64PeepPairLdstBp(irPost, alOr(hasVol, func() any { return isrP }), bpLbls)
+		irPair := func() any { if alTruthy(leafCabiP) { return irPost }; return xaBeA64PeepPairLdstBp(irPost, alOr(hasVol, func() any { return isrP }), bpLbls) }()
 		irRelo := func() any { if alTruthy(isrP) { return irPair }; return xaBeA64PeepFinalReloads(irPair, safeSlotMin, nil) }()
 		noTcP := xaAirVHasAttrP(xaAirFnAttrs(airLFn), "no-tc")
 		singleRetP := alAnd(
@@ -4857,7 +4860,7 @@ func xaBeA64CompileAirFnSvIpra(airLFn0 any, fnLblMap any, dataMap any, cmod any,
 			},
 		)
 		irPp := func() any {
-			if alTruthy(isrP) {
+			if (alTruthy(isrP) || alTruthy(leafCabiP)) {
 				return irRelo
 			} else {
 				return xaBeA64StripSvNomv(
@@ -4876,7 +4879,7 @@ func xaBeA64CompileAirFnSvIpra(airLFn0 any, fnLblMap any, dataMap any, cmod any,
 		newCmod := alTail(swRes)
 		nGcSlots := xaBeA64FrNTot(fr)
 		totBytes := xaBeA64FrTotBelow(fr)
-		irList := func() any { if alTruthy(isrP) { return irPp }; return xaBeA64CompactRawFrame(irPp, noTcP, noguardP, xaBeA64FrCountedP(fr), hasFp, ipraLblM) }()
+		irList := func() any { if (alTruthy(isrP) || alTruthy(leafCabiP)) { return irPp }; return xaBeA64CompactRawFrame(irPp, noTcP, noguardP, xaBeA64FrCountedP(fr), hasFp, ipraLblM) }()
 		minGuard := func() any { if alTruthy(xaBeA64FrFramelessP(fr)) { return 0 }; return alWrap((totBytes + 16)) }()
 		chk := func() any { if alTruthy(checkP) { return xaBeA64CheckIrFull(irList, xaBeA64FrCountedP(fr), nGcSlots, noguardP, minGuard) }; return alCons(true, nil) }()
 		dfin := xaDwsA64FinishFn(
@@ -4900,7 +4903,13 @@ func xaBeA64CompileAirFnSvIpra(airLFn0 any, fnLblMap any, dataMap any, cmod any,
 					evP,
 					alHead(dfin),
 					alTail(dfin),
-					[]any{nVregs, nGcSlots, totBytes, xaAirRaResMode(raRes)},
+					[]any{
+						nVregs,
+						nGcSlots,
+						totBytes,
+						xaAirRaResMode(raRes),
+						func() any { if alTruthy(leafCabiP) { return xaBeA64LeafParamHomes(airLFn, leafPlan, locMap, vmap, fr) }; return nil }(),
+					},
 					[]any{
 						airLFn,
 						mfn,

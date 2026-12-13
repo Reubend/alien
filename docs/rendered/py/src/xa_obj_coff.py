@@ -1446,9 +1446,9 @@ def xa_be_x64_leaf_pure_def_p(ins, r):
         return None
     elif al_truthy(xa_be_x64_leaf_in_p(op, [4, 16, 80])):
         return True
-    elif al_truthy(xa_be_x64_leaf_in_p(op, [1, 14, 56, 77])):
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [1, 2, 14, 38, 56, 77, 135, 143, 245])):
         return al_bool((not al_equal(nth(2, ins), r)))
-    elif al_equal(op, 148):
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [40, 42, 44, 120, 148, 187, 246, 247])):
         return (al_bool((not al_equal(nth(2, ins), r))) and al_bool((not al_equal(nth(3, ins), r))))
     elif al_truthy(xa_be_x64_leaf_in_p(op, [27, 163])):
         return al_equal(nth(2, ins), r)
@@ -1467,14 +1467,17 @@ def xa_be_x64_leaf_r11_dead_wl(wl, r, tails, seen):
         elif (not pairp(head(xs))):
             return None
         elif al_equal(head(head(xs)), 21):
-            return xa_be_x64_leaf_r11_dead_wl(rest, r, tails, seen)
+            if al_truthy(xa_be_x64_leaf_in_p(r, [0, 1, 2, 8])):
+                return None
+            else:
+                return xa_be_x64_leaf_r11_dead_wl(rest, r, tails, seen)
         elif al_equal(head(head(xs)), 0):
             l = nth(1, head(xs))
             if (l in seen):
                 return xa_be_x64_leaf_r11_dead_wl(rest, r, tails, seen)
             else:
                 return xa_be_x64_leaf_r11_dead_wl(cons(tail(xs), rest), r, tails, map_put(seen, l, True))
-        elif al_equal(head(head(xs)), 7):
+        elif al_truthy(xa_be_x64_leaf_in_p(head(head(xs)), [7, 8])):
             tgt = nth(1, head(xs))
             if (tgt in seen):
                 return xa_be_x64_leaf_r11_dead_wl(rest, r, tails, seen)
@@ -1482,7 +1485,7 @@ def xa_be_x64_leaf_r11_dead_wl(wl, r, tails, seen):
                 return xa_be_x64_leaf_r11_dead_wl(cons(tails.get(tgt), rest), r, tails, map_put(seen, tgt, True))
             else:
                 return None
-        elif al_equal(head(head(xs)), 5):
+        elif al_truthy(xa_be_x64_leaf_in_p(head(head(xs)), [5, 6])):
             tgt = nth(2, head(xs))
             if (tgt in seen):
                 return xa_be_x64_leaf_r11_dead_wl(cons(tail(xs), rest), r, tails, seen)

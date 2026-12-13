@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 168 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 169 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_be_x64_lv_arity_use_mask/1, xa_be_x64_lv_call_use_mask/2, xa_be_x64_lv_get/2, xa_be_x64_lv_step/6, xa_be_x64_lv_body_ud/4, xa_be_x64_lv_split/10, xa_be_x64_lv_prep_blks/5, xa_be_x64_lv_solve/2, xa_be_x64_lv_dead_def_p/2, xa_be_x64_lv_retarget_prod/4, xa_be_x64_lv_retarget_rmw/3, xa_be_x64_lv_prod_use_mask/1, xa_be_x64_lv_fold_lea_mem/4, xa_be_x64_lv_lea_dies_p/3, xa_be_x64_lv_transp_touches_p/2, xa_be_x64_lv_cmov_transp_p/1, xa_be_x64_lv_find_cmov_post/4, xa_be_x64_lv_find_cmov_pre/5, xa_be_x64_lv_prepend_rewritten/8, xa_be_x64_lv_sc_rw_mask/2, xa_be_x64_lv_pick_free_sc/3, xa_be_x64_lv_sc_find/6, xa_be_x64_lv_try_mov_next/11, xa_be_x64_lv_try_mov_next2/12, xa_be_x64_lv_straight_rw_mask/1, xa_be_x64_lv_tgt_in/3, xa_be_x64_lv_tgt_fl_dead_p/3, xa_be_x64_lv_rewrite_blk/11, xa_be_x64_lv_rw_setcc/9, xa_be_x64_lv_rw_mov/11, xa_be_x64_lv_rw_mov_subst/5, xa_be_x64_liveness_opt_r3/6, xa_be_x64_liveness_opt_r2/5, xa_be_x64_liveness_opt_ex/4, xa_be_x64_liveness_opt/1, xa_be_x64_stub_scan/5, xa_be_x64_post_peep_raw_opts/3, xa_be_x64_post_peep_raw/1, xa_be_x64_compact_raw_frame/5, xa_be_x64_xs_class/1, xa_be_x64_xs_scalar_ir_p/2, xa_be_x64_xs_ud/1, xa_be_x64_xs_live_before/2, xa_be_x64_xs_dst/1, xa_be_x64_xs_pure_def_p/1, xa_be_x64_xs_retarget/2, xa_be_x64_xs_pair_rw/3, xa_be_x64_xs_bwd_pair/5, xa_be_x64_xs_bwd/4, xa_be_x64_xs_kill_reg/3, xa_be_x64_xs_kill_eq/3, xa_be_x64_xs_kill_slot/4, xa_be_x64_xs_slot_get/2, xa_be_x64_xs_eq_p/3, xa_be_x64_lv_fold_const_swap/10, xa_be_x64_lv_rw_lea/11, xa_be_x64_xs_frame_write/1, xa_be_x64_xs_fwd_step/4, xa_be_x64_xs_fwd/5, xa_be_x64_xs_peep/4, xa_be_x64_avx_free_list/2, xa_be_x64_avx_emit_consts/6, xa_be_x64_avx_emit_v256_masks/2, xa_be_x64_avx_emit_v256_loop/12, xa_be_x64_avx_interleave/4, xa_be_x64_avx_retarget_sc/2, xa_be_x64_avx_alloc_lbls/3, xa_be_x64_avx_exit_live/7, xa_be_x64_avx_retarget_y/3, xa_be_x64_avx2_vec_wrap/3]).
 
@@ -736,6 +736,8 @@ xa_be_x64_lv_dead_def_p(Ins, Live) ->
             ((Live band al_wrap((1 bsl (D_1 band 63)))) =:= 0));
         AlCase_3 when AlCase_3 =:= 2; AlCase_3 =:= 38; AlCase_3 =:= 135; AlCase_3 =:= 143; AlCase_3 =:= 245 -> D_2 = al_nth(1, Ins),
         ((al_nth(2, Ins) =:= 5) andalso
+            is_number(al_nth(3, Ins)) andalso
+            (al_nth(3, Ins) < 0) andalso
             (not (D_2 =:= 4)) andalso
             (not (D_2 =:= 5)) andalso
             ((Live band al_wrap((1 bsl (D_2 band 63)))) =:= 0));
@@ -764,7 +766,8 @@ xa_be_x64_lv_retarget_prod(Ins, R, Dst, FlagFreeOnlyP) ->
             true -> [Op, Dst, al_nth(2, Ins)];
             false -> nil
         end;
-        AlCase_2 when AlCase_2 =:= 2; AlCase_2 =:= 14; AlCase_2 =:= 38; AlCase_2 =:= 135; AlCase_2 =:= 143; AlCase_2 =:= 245 -> case (al_nth(1, Ins) =:= R) of
+        AlCase_2 when AlCase_2 =:= 2; AlCase_2 =:= 14; AlCase_2 =:= 38; AlCase_2 =:= 135; AlCase_2 =:= 143; AlCase_2 =:= 245 -> case ((al_nth(1, Ins) =:= R) andalso
+            (not ((al_nth(2, Ins) =:= 5) andalso is_number(al_nth(3, Ins)) andalso (al_nth(3, Ins) >= 16)))) of
             true -> [Op, Dst, al_nth(2, Ins), al_nth(3, Ins)];
             false -> nil
         end;
@@ -1193,6 +1196,21 @@ xa_be_x64_lv_sc_find(Xs, Ls, Off, Steps, BusyM, MidRev) ->
     end.
 
 %% Try Rule 5/5b/5c/6 when the next emitted instruction `o0` is a register move `(1 dst r)` with `r` dead in `l0`,
+%% True when `ins` is the `movsxd dst, r11d` second half of a Wave 4A-3 caller-stack `raw-i32` load pair.
+% local
+xa_be_x64_lv_stk_i32_p(Ins, Rem) ->
+    ((is_list(Ins) andalso Ins =/= []) andalso
+        (al_car(Ins) =:= 145) andalso
+        (al_nth(1, Ins) =:= 32) andalso
+        (al_nth(3, Ins) =:= 11) andalso
+        (is_list(Rem) andalso Rem =/= []) andalso
+        al_pairp(al_car(Rem)) andalso
+        (al_car(al_car(Rem)) =:= 135) andalso
+        (al_nth(1, al_car(Rem)) =:= 11) andalso
+        (al_nth(2, al_car(Rem)) =:= 5) andalso
+        is_number(al_nth(3, al_car(Rem))) andalso
+        (al_nth(3, al_car(Rem)) >= 16)).
+
 %% returning `(list next-rem nlive new-out new-lives)` or nil.
 xa_be_x64_lv_try_mov_next(Ins, Op, Rem, O0, L0, Out, OutLives, LblToBid, LiveInM, CallArityM, RetMask) ->
     Dst = al_nth(1, O0),
@@ -1205,7 +1223,10 @@ xa_be_x64_lv_try_mov_next(Ins, Op, Rem, O0, L0, Out, OutLives, LblToBid, LiveInM
         (not ((L0 band al_wrap((1 bsl (R band 63)))) =:= 0))) of
         true -> nil;
         false ->
-            Rw1 = xa_be_x64_lv_retarget_prod(Ins, R, Dst, nil),
+            Rw1 = case al_truthy(xa_be_x64_lv_stk_i32_p(Ins, Rem)) of
+                true -> nil;
+                false -> xa_be_x64_lv_retarget_prod(Ins, R, Dst, nil)
+            end,
             case (not (Rw1 =:= nil orelse Rw1 =:= [])) of
                 true -> case (Rw1 =:= drop) of
                     true -> [Rem, L0, al_cdr(Out), al_cdr(OutLives)];
@@ -1284,7 +1305,8 @@ xa_be_x64_lv_try_mov_next(Ins, Op, Rem, O0, L0, Out, OutLives, LblToBid, LiveInM
                                 );
                                 false -> case (is_list(Rem) andalso Rem =/= []) of
                                     true -> AluRw = xa_be_x64_lv_retarget_rmw(Ins, R, Dst),
-                                    case (AluRw =:= nil orelse AluRw =:= []) of
+                                    case ((AluRw =:= nil orelse AluRw =:= []) orelse
+                                        al_truthy(xa_be_x64_lv_stk_i32_p(al_car(Rem), al_cdr(Rem)))) of
                                         true -> nil;
                                         false ->
                                             ProdRw = xa_be_x64_lv_retarget_prod(al_car(Rem), R, Dst, nil),
@@ -1434,7 +1456,10 @@ xa_be_x64_lv_try_mov_next2(Ins, Op, Rem, O0, O1, L1, Out, OutLives, LblToBid, Li
         Nlive = xa_be_x64_lv_step(O0, LMid, LblToBid, LiveInM, CallArityM, RetMask),
         [Nlive, [O0 | al_cons(Nins, al_cdr(al_cdr(Out)))], [LMid | al_cons(L1, al_cdr(al_cdr(OutLives)))]];
         false -> Pr = xa_be_x64_lv_prod_dst(Ins),
-        case ((Pr < 0) orelse (Pr =:= 4) orelse (Pr =:= 5)) of
+        case ((Pr < 0) orelse
+            (Pr =:= 4) orelse
+            (Pr =:= 5) orelse
+            al_truthy(xa_be_x64_lv_stk_i32_p(Ins, Rem))) of
             true -> nil;
             false ->
                 xa_be_x64_lv_retarget_scan(
@@ -2012,7 +2037,8 @@ xa_be_x64_lv_rewrite_blk(RevInsts, Live, Out, OutLives, LblToBid, LiveInM, CallA
                 end
             end,
             Op = al_car(Ins),
-            case (al_truthy(xa_be_x64_lv_dead_def_p(Ins, Live)) orelse
+            case ((al_truthy(xa_be_x64_lv_dead_def_p(Ins, Live)) andalso
+                    (not al_truthy(xa_be_x64_lv_stk_i32_p(Ins, Rem)))) orelse
                 ((Op =:= 3) andalso
                     (not (LocalSlotM =:= nil orelse LocalSlotM =:= [])) andalso
                     (al_nth(1, Ins) =:= 5) andalso
@@ -2066,6 +2092,7 @@ xa_be_x64_lv_rewrite_blk(RevInsts, Live, Out, OutLives, LblToBid, LiveInM, CallA
                         (al_nth(2, O0) < 0) andalso
                         (al_nth(2, O0) >= SafeSlotMin) andalso
                         ((L0 band 2048) =:= 0) andalso
+                        (not ((Op =:= 2) andalso (al_nth(2, Ins) =:= 5) andalso (al_nth(3, Ins) >= 16))) andalso
                         (not al_null(xa_be_x64_lv_retarget_prod(Ins, 11, 10, true)))) of
                         true -> xa_be_x64_lv_sc_find(al_cdr(Out), al_cdr(OutLives), al_nth(2, O0), 6, L0, nil);
                         false -> nil
@@ -3109,7 +3136,7 @@ xa_be_x64_xs_dst(Ins) ->
 xa_be_x64_xs_pure_def_p(Ins) ->
     case al_car(Ins) of
         AlCase_1 when AlCase_1 =:= 79; AlCase_1 =:= 94; AlCase_1 =:= 152; AlCase_1 =:= 180 -> true;
-        AlCase_2 when AlCase_2 =:= 95; AlCase_2 =:= 114 -> (al_nth(2, Ins) =:= 5);
+        AlCase_2 when AlCase_2 =:= 95; AlCase_2 =:= 114 -> ((al_nth(2, Ins) =:= 5) andalso is_number(al_nth(3, Ins)) andalso (al_nth(3, Ins) < 0));
         168 -> (al_nth(1, Ins) =:= al_nth(2, Ins));
         _ -> nil
     end.
@@ -3119,7 +3146,10 @@ xa_be_x64_xs_pure_def_p(Ins) ->
 xa_be_x64_xs_retarget(Ins, B) ->
     case al_car(Ins) of
         AlCase_1 when AlCase_1 =:= 79; AlCase_1 =:= 92; AlCase_1 =:= 90; AlCase_1 =:= 94; AlCase_1 =:= 116; AlCase_1 =:= 152; AlCase_1 =:= 180 -> [al_car(Ins), B, al_nth(2, Ins)];
-        AlCase_2 when AlCase_2 =:= 95; AlCase_2 =:= 114 -> [al_car(Ins), B, al_nth(2, Ins), al_nth(3, Ins)];
+        AlCase_2 when AlCase_2 =:= 95; AlCase_2 =:= 114 -> case ((al_nth(2, Ins) =:= 5) andalso is_number(al_nth(3, Ins)) andalso (al_nth(3, Ins) >= 16)) of
+            true -> nil;
+            false -> [al_car(Ins), B, al_nth(2, Ins), al_nth(3, Ins)]
+        end;
         AlCase_3 when AlCase_3 =:= 196; AlCase_3 =:= 197 -> [al_car(Ins), B, al_nth(2, Ins), al_nth(3, Ins), al_nth(4, Ins), al_nth(5, Ins)];
         _ -> nil
     end.

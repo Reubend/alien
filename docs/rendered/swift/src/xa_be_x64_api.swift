@@ -2234,7 +2234,7 @@ func xaBeX64EmitFnBodySvTd(_ airLFn: Any?, _ raRes: Any?, _ locMap: Any?, _ vmap
     let ctx = vecSet(ctx0, 15, xaBeX64RmwMap(airLFn, ctx0))
     let st0 = [nil, nil, xaDwsX64Reset(cmod2)]
     let st1 = xaBeX64EmitPrologueOpts(fnLbl, entryAliases, noguardP, fr, st0)
-    let st2 = xaBeX64EmitEntryParams(airLFn, raRes, locMap, vmap, fr, target, cloSelfVids, st1)
+    let st2 = xaBeX64EmitEntryParamsDm(airLFn, raRes, locMap, vmap, fr, target, cloSelfVids, dataMap, st1)
     let st3 = xaBeX64LowerBlksLoop(layout.0, airLFn, ctx, st2)
     let dbgM = xaDwsX64Map(st3)
     let coldIr = reverse(nth(1, st3))
@@ -2244,6 +2244,7 @@ func xaBeX64EmitFnBodySvTd(_ airLFn: Any?, _ raRes: Any?, _ locMap: Any?, _ vmap
     let gcdColdM = ((pairp(coldFirst) && coldFirst.0 == 0) ? (coldSet0 == nil ? [:] : coldSet0).merging([nth(1, coldFirst): true]) { _, new in new } : coldSet0)
     let callArM = ((((fscanFl == nil ? 17 : fscanFl)) & 17) == 0 ? nil : xaBeX64CollectFnArities(blks, 0, xaAirVNblks(blks), fnLblMap, [:]))
     let isrP = xaAirVHasAttrP(xaAirFnAttrs(airLFn), "isr")
+    let leafCabiP = xaBeLeafCAbiPlan(dataMap) != nil
     let mvRetP = xaBeX64RetGprCount(xaAirFnRets(airLFn), 0) >= 2
     let irPeep = ({
         if isrP != nil {
@@ -2263,10 +2264,10 @@ func xaBeX64EmitFnBodySvTd(_ airLFn: Any?, _ raRes: Any?, _ locMap: Any?, _ vmap
             )
         }
     }())
-    let irRcs = (isrP != nil ? irPeep : xaBeX64RemapCalleeSavedEx(irPeep, fr, cloSelfVids, hasFpGet, callArM, mvRetP))
+    let irRcs = ((isrP != nil || leafCabiP != nil) ? irPeep : xaBeX64RemapCalleeSavedEx(irPeep, fr, cloSelfVids, hasFpGet, callArM, mvRetP))
     let irGcd = (isrP != nil ? xaBeX64TrimFrame(irRcs, fr) : xaBeX64Gcd(xaBeX64TrimFrame(irRcs, fr), fr, cmod1, nth(2, st3), gcdColdM))
     let ccwRes = ({
-        if isrP != nil {
+        if (isrP != nil || leafCabiP != nil) {
             return (irGcd, nth(2, st3))
         } else {
             return xaBeX64ColdCallWrap(
@@ -2282,10 +2283,10 @@ func xaBeX64EmitFnBodySvTd(_ airLFn: Any?, _ raRes: Any?, _ locMap: Any?, _ vmap
             )
         }
     }())
-    let swRes = (isrP != nil ? ccwRes : xaBeX64ShrinkWrapEx(ccwRes.0, airLFn, fr, fnLbl, noguardP, svM, useCntM, ccwRes.1))
+    let swRes = ((isrP != nil || leafCabiP != nil) ? ccwRes : xaBeX64ShrinkWrapEx(ccwRes.0, airLFn, fr, fnLbl, noguardP, svM, useCntM, ccwRes.1))
     let fxRes = xaBeX64FixExtJcc(swRes.0, fr, swRes.1, !(irRcs == irPeep))
     let irDead = xaBeX64DropDeadBlks(fxRes.0, nil)
-    let irClean0 = (isrP != nil ? irDead : xaBeX64CompactRawFrame(irDead, airLFn, fr, noguardP, hasFpGet))
+    let irClean0 = ((isrP != nil || leafCabiP != nil) ? irDead : xaBeX64CompactRawFrame(irDead, airLFn, fr, noguardP, hasFpGet))
     let irClean = ({
         if (isrP != nil ||
             xaCmodSandboxP(fxRes.1) != nil ||
