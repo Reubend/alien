@@ -3196,29 +3196,31 @@ fn xa_air_r5ai_ss_iv(iv: Vec<Val>, i: i64, n: i64, add_m: Val, uc_m: Val, sars: 
 
 /// Verify EVERY edge into `H` is either: (a) a backedge (dominated by `H`) passing a var in `inc-m` (with `uc == 1`),
 /// OR (b) the single non-backedge preheader `pre` passing a `var` `init-vb` (proven ranged-fix `l.val.bits`)!
+/// Also collects `be-incs` (the exact subset of `inc-m` consumed by backedges) so callers verify EVERY `(l.add iv 8)`
+/// in `inc-m` is exclusively a backedge increment and never escapes to an early exit or side computation!
 // local
-fn xa_air_r5ai_check_edges(blks: Vec<Val>, b: i64, nb: i64, hbid: i64, hnm: Val, k: i64, idom: Val, inc_m: Val, uc_m: Val, pre_acc: Val) -> Val {
+fn xa_air_r5ai_check_edges(blks: Vec<Val>, b: i64, nb: i64, hbid: i64, hnm: Val, k: i64, idom: Val, inc_m: Val, uc_m: Val, pre_acc: Val, be_incs: Val) -> Val {
     if (b >= nb) {
-        pre_acc
+        cons(pre_acc, be_incs)
     } else {
         let tm = xa_air_blk_term(al_vec_ref(blks, b));
         if tm.is_none() {
-            xa_air_r5ai_check_edges(blks, al_wrap((b + 1)), nb, hbid, hnm, k, idom, inc_m, uc_m, pre_acc)
+            xa_air_r5ai_check_edges(blks, al_wrap((b + 1)), nb, hbid, hnm, k, idom, inc_m, uc_m, pre_acc, be_incs)
         } else {
-            let r = xa_air_r5ai_ce_ops(xa_air_term_args(tm), b, hbid, hnm, k, idom, nb, inc_m, uc_m, pre_acc);
+            let r = xa_air_r5ai_ce_ops(xa_air_term_args(tm), b, hbid, hnm, k, idom, nb, inc_m, uc_m, pre_acc, be_incs);
             if al_eq(r, sym("bad")) {
                 sym("bad")
             } else {
-                xa_air_r5ai_check_edges(blks, al_wrap((b + 1)), nb, hbid, hnm, k, idom, inc_m, uc_m, r)
+                xa_air_r5ai_check_edges(blks, al_wrap((b + 1)), nb, hbid, hnm, k, idom, inc_m, uc_m, head(r), tail(r))
             }
         }
     }
 }
 
 // local
-fn xa_air_r5ai_ce_ops(ops: Val, b: i64, hbid: i64, hnm: Val, k: i64, idom: Val, nb: i64, inc_m: Val, uc_m: Val, pre_acc: Val) -> Val {
+fn xa_air_r5ai_ce_ops(ops: Val, b: i64, hbid: i64, hnm: Val, k: i64, idom: Val, nb: i64, inc_m: Val, uc_m: Val, pre_acc: Val, be_incs: Val) -> Val {
     if ops.is_none() {
-        pre_acc
+        cons(pre_acc, be_incs)
     } else {
         let a = head(ops);
         let tg = xa_air_v_op_tag(a);
@@ -3233,7 +3235,7 @@ fn xa_air_r5ai_ce_ops(ops: Val, b: i64, hbid: i64, hnm: Val, k: i64, idom: Val, 
                     if (al_eq(otg, sym("var")) &&
                         inc_m.contains_key(xa_air_v_op_arg1(op)) &&
                         (uc_m.get(xa_air_v_op_arg1(op)) == 1)) {
-                        xa_air_r5ai_ce_ops(tail(ops), b, hbid, hnm, k, idom, nb, inc_m, uc_m, pre_acc)
+                        xa_air_r5ai_ce_ops(tail(ops), b, hbid, hnm, k, idom, nb, inc_m, uc_m, pre_acc, map_put(be_incs, xa_air_v_op_arg1(op), true))
                     } else {
                         sym("bad")
                     }
@@ -3246,13 +3248,13 @@ fn xa_air_r5ai_ce_ops(ops: Val, b: i64, hbid: i64, hnm: Val, k: i64, idom: Val, 
                             ((xa_air_v_op_arg1(op) & 7) == 0))))) {
                     sym("bad")
                 } else {
-                    xa_air_r5ai_ce_ops(tail(ops), b, hbid, hnm, k, idom, nb, inc_m, uc_m, cons(b, op))
+                    xa_air_r5ai_ce_ops(tail(ops), b, hbid, hnm, k, idom, nb, inc_m, uc_m, cons(b, op), be_incs)
                 }
             }
         } else if al_eq(tg, sym("sw-arm")) {
             sym("bad")
         } else {
-            xa_air_r5ai_ce_ops(tail(ops), b, hbid, hnm, k, idom, nb, inc_m, uc_m, pre_acc)
+            xa_air_r5ai_ce_ops(tail(ops), b, hbid, hnm, k, idom, nb, inc_m, uc_m, pre_acc, be_incs)
         }
     }
 }
@@ -3707,12 +3709,17 @@ fn xa_air_r5ai_try_ps(fn_: Val, blks: Vec<Val>, b: i64, nb: i64, bnm: Val, ps: V
             };
             let r_ok = ((!lim_vb.is_none()) && (rfv_m.contains_key(base_vb) && rfv_m.contains_key(lim_vb)));
             let f_ok = ((!lim_vb.is_none()) && (fixv_m.contains_key(base_vb) && fixv_m.contains_key(lim_vb)));
-            let pre = if ((!lim_vb.is_none()) &&
+            let cer = if ((!lim_vb.is_none()) &&
                     (sars.len() == add_m.len()) &&
                     (al_truthy(&(r_ok)) || al_truthy(&(f_ok)))) {
-                xa_air_r5ai_check_edges(blks, 0, nb, b, bnm, k, idom, inc_m, uc_m, None)
+                xa_air_r5ai_check_edges(blks, 0, nb, b, bnm, k, idom, inc_m, uc_m, None, HashMap::new())
             } else {
                 sym("bad")
+            };
+            let pre = if (al_eq(cer, sym("bad")) || (!(tail(cer).len() == inc_m.len()))) {
+                sym("bad")
+            } else {
+                head(cer)
             };
             if ((!pre.is_none()) &&
                 (!(al_eq(pre, sym("bad")))) &&

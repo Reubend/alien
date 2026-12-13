@@ -2812,25 +2812,27 @@ def xa_air_r5ai_ss_iv(iv: list[Any], i: int, n: int, add_m, uc_m, sars):
 
 # Verify EVERY edge into `H` is either: (a) a backedge (dominated by `H`) passing a var in `inc-m` (with `uc == 1`),
 # OR (b) the single non-backedge preheader `pre` passing a `var` `init-vb` (proven ranged-fix `l.val.bits`)!
+# Also collects `be-incs` (the exact subset of `inc-m` consumed by backedges) so callers verify EVERY `(l.add iv 8)`
+# in `inc-m` is exclusively a backedge increment and never escapes to an early exit or side computation!
 # local
-def xa_air_r5ai_check_edges(blks: list[Any], b: int, nb: int, hbid: int, hnm, k: int, idom, inc_m, uc_m, pre_acc):
+def xa_air_r5ai_check_edges(blks: list[Any], b: int, nb: int, hbid: int, hnm, k: int, idom, inc_m, uc_m, pre_acc, be_incs):
     if (b >= nb):
-        return pre_acc
+        return cons(pre_acc, be_incs)
     else:
         tm = xa_air_blk_term(al_vec_ref(blks, b))
         if (tm is None):
-            return xa_air_r5ai_check_edges(blks, al_wrap((b + 1)), nb, hbid, hnm, k, idom, inc_m, uc_m, pre_acc)
+            return xa_air_r5ai_check_edges(blks, al_wrap((b + 1)), nb, hbid, hnm, k, idom, inc_m, uc_m, pre_acc, be_incs)
         else:
-            r = xa_air_r5ai_ce_ops(xa_air_term_args(tm), b, hbid, hnm, k, idom, nb, inc_m, uc_m, pre_acc)
+            r = xa_air_r5ai_ce_ops(xa_air_term_args(tm), b, hbid, hnm, k, idom, nb, inc_m, uc_m, pre_acc, be_incs)
             if al_eq(r, sym("bad")):
                 return sym("bad")
             else:
-                return xa_air_r5ai_check_edges(blks, al_wrap((b + 1)), nb, hbid, hnm, k, idom, inc_m, uc_m, r)
+                return xa_air_r5ai_check_edges(blks, al_wrap((b + 1)), nb, hbid, hnm, k, idom, inc_m, uc_m, head(r), tail(r))
 
 # local
-def xa_air_r5ai_ce_ops(ops, b: int, hbid: int, hnm, k: int, idom, nb: int, inc_m, uc_m, pre_acc):
+def xa_air_r5ai_ce_ops(ops, b: int, hbid: int, hnm, k: int, idom, nb: int, inc_m, uc_m, pre_acc, be_incs):
     if (ops is None):
-        return pre_acc
+        return cons(pre_acc, be_incs)
     else:
         a = head(ops)
         tg = xa_air_v_op_tag(a)
@@ -2845,7 +2847,7 @@ def xa_air_r5ai_ce_ops(ops, b: int, hbid: int, hnm, k: int, idom, nb: int, inc_m
                     if (al_eq(otg, sym("var")) and
                         (xa_air_v_op_arg1(op) in inc_m) and
                         al_equal(uc_m.get(xa_air_v_op_arg1(op)), 1)):
-                        return xa_air_r5ai_ce_ops(tail(ops), b, hbid, hnm, k, idom, nb, inc_m, uc_m, pre_acc)
+                        return xa_air_r5ai_ce_ops(tail(ops), b, hbid, hnm, k, idom, nb, inc_m, uc_m, pre_acc, map_put(be_incs, xa_air_v_op_arg1(op), True))
                     else:
                         return sym("bad")
                 elif ((not (pre_acc is None)) or
@@ -2857,11 +2859,11 @@ def xa_air_r5ai_ce_ops(ops, b: int, hbid: int, hnm, k: int, idom, nb: int, inc_m
                             al_num_eq((xa_air_v_op_arg1(op) & 7), 0))))):
                     return sym("bad")
                 else:
-                    return xa_air_r5ai_ce_ops(tail(ops), b, hbid, hnm, k, idom, nb, inc_m, uc_m, cons(b, op))
+                    return xa_air_r5ai_ce_ops(tail(ops), b, hbid, hnm, k, idom, nb, inc_m, uc_m, cons(b, op), be_incs)
         elif al_eq(tg, sym("sw-arm")):
             return sym("bad")
         else:
-            return xa_air_r5ai_ce_ops(tail(ops), b, hbid, hnm, k, idom, nb, inc_m, uc_m, pre_acc)
+            return xa_air_r5ai_ce_ops(tail(ops), b, hbid, hnm, k, idom, nb, inc_m, uc_m, pre_acc, be_incs)
 
 # Map `vb -> t` for every `vb = (l.val.bits p)` where `p` is a ranged-fix `[-2^31, 2^31-1]` param (in `i32f-m`)!
 # Collect `i64` vars proven to be multiples of 8 (`low3 == 0`) strictly within `[-2^48, 2^48]` (so `base + lim`
@@ -3294,12 +3296,17 @@ def xa_air_r5ai_try_ps(fn, blks: list[Any], b: int, nb: int, bnm, ps, k: int, bi
                 al_bool((not (lim_vb is None))) and
                 (al_bool((base_vb in fixv_m)) and al_bool((lim_vb in fixv_m)))
             )
-            pre = (
-                xa_air_r5ai_check_edges(blks, 0, nb, b, bnm, k, idom, inc_m, uc_m, None)
+            cer = (
+                xa_air_r5ai_check_edges(blks, 0, nb, b, bnm, k, idom, inc_m, uc_m, None, {})
                 if ((not (lim_vb is None)) and
                     al_num_eq(al_len(sars), al_len(add_m)) and
                     (al_truthy(r_ok) or al_truthy(f_ok)))
                 else sym("bad")
+            )
+            pre = (
+                sym("bad")
+                if (al_eq(cer, sym("bad")) or (not al_num_eq(al_len(tail(cer)), al_len(inc_m))))
+                else head(cer)
             )
             if ((not (pre is None)) and
                 (not al_eq(pre, sym("bad"))) and

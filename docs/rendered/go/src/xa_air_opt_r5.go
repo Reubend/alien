@@ -4027,29 +4027,43 @@ func xaAirR5aiSsIv(iv []any, i int64, n int64, addM any, ucM any, sars any) any 
 
 // Verify EVERY edge into `H` is either: (a) a backedge (dominated by `H`) passing a var in `inc-m` (with `uc == 1`),
 // OR (b) the single non-backedge preheader `pre` passing a `var` `init-vb` (proven ranged-fix `l.val.bits`)!
+// Also collects `be-incs` (the exact subset of `inc-m` consumed by backedges) so callers verify EVERY `(l.add iv 8)`
+// in `inc-m` is exclusively a backedge increment and never escapes to an early exit or side computation!
 // local
-func xaAirR5aiCheckEdges(blks []any, b int64, nb int64, hbid int64, hnm any, k int64, idom any, incM any, ucM any, preAcc any) any {
+func xaAirR5aiCheckEdges(blks []any, b int64, nb int64, hbid int64, hnm any, k int64, idom any, incM any, ucM any, preAcc any, beIncs any) any {
 	if (b >= nb) {
-		return preAcc
+		return alCons(preAcc, beIncs)
 	} else {
 		tm := xaAirBlkTerm(alVecRef(blks, b))
 		if (tm == nil) {
-			return xaAirR5aiCheckEdges(blks, alWrap((b + 1)), nb, hbid, hnm, k, idom, incM, ucM, preAcc)
+			return xaAirR5aiCheckEdges(blks, alWrap((b + 1)), nb, hbid, hnm, k, idom, incM, ucM, preAcc, beIncs)
 		} else {
-			r := xaAirR5aiCeOps(xaAirTermArgs(tm), b, hbid, hnm, k, idom, nb, incM, ucM, preAcc)
+			r := xaAirR5aiCeOps(xaAirTermArgs(tm), b, hbid, hnm, k, idom, nb, incM, ucM, preAcc, beIncs)
 			if alEq(r, alSym("bad")) {
 				return alSym("bad")
 			} else {
-				return xaAirR5aiCheckEdges(blks, alWrap((b + 1)), nb, hbid, hnm, k, idom, incM, ucM, r)
+				return xaAirR5aiCheckEdges(
+					blks,
+					alWrap((b + 1)),
+					nb,
+					hbid,
+					hnm,
+					k,
+					idom,
+					incM,
+					ucM,
+					alHead(r),
+					alTail(r),
+				)
 			}
 		}
 	}
 }
 
 // local
-func xaAirR5aiCeOps(ops any, b int64, hbid int64, hnm any, k int64, idom any, nb int64, incM any, ucM any, preAcc any) any {
+func xaAirR5aiCeOps(ops any, b int64, hbid int64, hnm any, k int64, idom any, nb int64, incM any, ucM any, preAcc any, beIncs any) any {
 	if (ops == nil) {
-		return preAcc
+		return alCons(preAcc, beIncs)
 	} else {
 		a := alHead(ops)
 		tg := xaAirVOpTag(a)
@@ -4064,7 +4078,19 @@ func xaAirR5aiCeOps(ops any, b int64, hbid int64, hnm any, k int64, idom any, nb
 					if (alEq(otg, alSym("var")) &&
 						alHas(incM, xaAirVOpArg1(op)) &&
 						alEqual(alGet(ucM, xaAirVOpArg1(op)), 1)) {
-						return xaAirR5aiCeOps(alTail(ops), b, hbid, hnm, k, idom, nb, incM, ucM, preAcc)
+						return xaAirR5aiCeOps(
+							alTail(ops),
+							b,
+							hbid,
+							hnm,
+							k,
+							idom,
+							nb,
+							incM,
+							ucM,
+							preAcc,
+							alPut(beIncs, xaAirVOpArg1(op), true),
+						)
 					} else {
 						return alSym("bad")
 					}
@@ -4077,13 +4103,13 @@ func xaAirR5aiCeOps(ops any, b int64, hbid int64, hnm any, k int64, idom any, nb
 							((xaAirVOpArg1(op) & 7) == 0))))) {
 					return alSym("bad")
 				} else {
-					return xaAirR5aiCeOps(alTail(ops), b, hbid, hnm, k, idom, nb, incM, ucM, alCons(b, op))
+					return xaAirR5aiCeOps(alTail(ops), b, hbid, hnm, k, idom, nb, incM, ucM, alCons(b, op), beIncs)
 				}
 			}
 		} else if alEq(tg, alSym("sw-arm")) {
 			return alSym("bad")
 		} else {
-			return xaAirR5aiCeOps(alTail(ops), b, hbid, hnm, k, idom, nb, incM, ucM, preAcc)
+			return xaAirR5aiCeOps(alTail(ops), b, hbid, hnm, k, idom, nb, incM, ucM, preAcc, beIncs)
 		}
 	}
 }
@@ -4589,7 +4615,8 @@ func xaAirR5aiTryPs(fn any, blks []any, b int64, nb int64, bnm any, ps any, k in
 			sars := func() any { if (limVb == nil) { return map[any]any{} }; return xaAirR5aiScanSars(blks, 0, nb, addM, ucM, map[any]any{}) }()
 			rOk := ((!(limVb == nil)) && alHas(rfvM, baseVb) && alHas(rfvM, limVb))
 			fOk := ((!(limVb == nil)) && alHas(fixvM, baseVb) && alHas(fixvM, limVb))
-			pre := func() any { if ((!(limVb == nil)) && (alLen(sars) == alLen(addM)) && (alTruthy(rOk) || alTruthy(fOk))) { return xaAirR5aiCheckEdges(blks, 0, nb, b, bnm, k, idom, incM, ucM, nil) }; return alSym("bad") }()
+			cer := func() any { if ((!(limVb == nil)) && (alLen(sars) == alLen(addM)) && (alTruthy(rOk) || alTruthy(fOk))) { return xaAirR5aiCheckEdges(blks, 0, nb, b, bnm, k, idom, incM, ucM, nil, map[any]any{}) }; return alSym("bad") }()
+			pre := func() any { if (alEq(cer, alSym("bad")) || (!(alLen(alTail(cer)) == alLen(incM)))) { return alSym("bad") }; return alHead(cer) }()
 			if ((!(pre == nil)) &&
 				(!(alEq(pre, alSym("bad")))) &&
 				alTruthy(func() any {

@@ -476,7 +476,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_air_r5ub_drop_idx(std::vector<AlVal> iv, int64_t i, int64_t n, int64_t drop_i, auto acc);
 [[nodiscard]] AlVal xa_air_r5ai_iv_uses(std::vector<AlVal> iv, int64_t i, int64_t n, auto ivnm, auto add_m, auto cmp_m, auto inc_m);
 [[nodiscard]] AlVal xa_air_r5ai_ss_iv(std::vector<AlVal> iv, int64_t i, int64_t n, auto add_m, auto uc_m, auto sars);
-[[nodiscard]] AlVal xa_air_r5ai_ce_ops(auto ops, int64_t b, int64_t hbid, auto hnm, int64_t k, auto idom, int64_t nb, auto inc_m, auto uc_m, auto pre_acc);
+[[nodiscard]] AlVal xa_air_r5ai_ce_ops(auto ops, int64_t b, int64_t hbid, auto hnm, int64_t k, auto idom, int64_t nb, auto inc_m, auto uc_m, auto pre_acc, auto be_incs);
 [[nodiscard]] AlVal xa_air_r5ai_rfv_iv(std::vector<AlVal> iv, int64_t i, int64_t n, auto vt, auto i32f_m, auto s32_m, auto sx8_m, auto fw_m, auto m);
 [[nodiscard]] AlVal xa_air_r5ai_pre_scan(std::vector<AlVal> iv, int64_t i, int64_t n, auto bvb, auto lvb, auto dm, auto lc, auto lm1, auto rm, auto xh, auto ovf_z, auto c_gt, auto c_ge, auto c_nov);
 [[nodiscard]] AlVal xa_air_r5ai_pre_conj_ok(auto cond_v, auto st);
@@ -5018,10 +5018,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
 
 /// Verify EVERY edge into `H` is either: (a) a backedge (dominated by `H`) passing a var in `inc-m` (with `uc == 1`),
 /// OR (b) the single non-backedge preheader `pre` passing a `var` `init-vb` (proven ranged-fix `l.val.bits`)!
+/// Also collects `be-incs` (the exact subset of `inc-m` consumed by backedges) so callers verify EVERY `(l.add iv 8)`
+/// in `inc-m` is exclusively a backedge increment and never escapes to an early exit or side computation!
 // local
-[[nodiscard]] AlVal xa_air_r5ai_check_edges(std::vector<AlVal> blks, int64_t b, int64_t nb, int64_t hbid, auto hnm, int64_t k, auto idom, auto inc_m, auto uc_m, auto pre_acc) {
+[[nodiscard]] AlVal xa_air_r5ai_check_edges(std::vector<AlVal> blks, int64_t b, int64_t nb, int64_t hbid, auto hnm, int64_t k, auto idom, auto inc_m, auto uc_m, auto pre_acc, auto be_incs) {
   if (b >= nb) {
-    return pre_acc;
+    return al_cons(pre_acc, be_incs);
   } else {
     const auto tm = xa_air_blk_term(al_vec_ref(blks, b));
     if (al_is_null(tm)) {
@@ -5035,7 +5037,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
         idom,
         inc_m,
         uc_m,
-        pre_acc
+        pre_acc,
+        be_incs
       );
     } else {
       const auto r = xa_air_r5ai_ce_ops(
@@ -5048,7 +5051,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
         nb,
         inc_m,
         uc_m,
-        pre_acc
+        pre_acc,
+        be_incs
       );
       if (al_eq(r, al_sym("bad"))) {
         return al_sym("bad");
@@ -5063,7 +5067,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
           idom,
           inc_m,
           uc_m,
-          r
+          al_head(r),
+          al_tail(r)
         );
       }
     }
@@ -5071,9 +5076,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 // local
-[[nodiscard]] AlVal xa_air_r5ai_ce_ops(auto ops, int64_t b, int64_t hbid, auto hnm, int64_t k, auto idom, int64_t nb, auto inc_m, auto uc_m, auto pre_acc) {
+[[nodiscard]] AlVal xa_air_r5ai_ce_ops(auto ops, int64_t b, int64_t hbid, auto hnm, int64_t k, auto idom, int64_t nb, auto inc_m, auto uc_m, auto pre_acc, auto be_incs) {
   if (al_is_null(ops)) {
-    return pre_acc;
+    return al_cons(pre_acc, be_incs);
   } else {
     const auto a = al_head(ops);
     const auto tg = xa_air_v_op_tag(a);
@@ -5088,7 +5093,19 @@ template <typename C> inline auto al_reverse(const C& xs) {
           if (al_eq(otg, al_sym("var")) &&
             al_has(inc_m, xa_air_v_op_arg1(op)) &&
             al_equal(al_get(uc_m, xa_air_v_op_arg1(op)), int64_t{1})) {
-            return xa_air_r5ai_ce_ops(al_tail(ops), b, hbid, hnm, k, idom, nb, inc_m, uc_m, pre_acc);
+            return xa_air_r5ai_ce_ops(
+              al_tail(ops),
+              b,
+              hbid,
+              hnm,
+              k,
+              idom,
+              nb,
+              inc_m,
+              uc_m,
+              pre_acc,
+              al_put(be_incs, xa_air_v_op_arg1(op), true)
+            );
           } else {
             return al_sym("bad");
           }
@@ -5101,13 +5118,37 @@ template <typename C> inline auto al_reverse(const C& xs) {
               ((xa_air_v_op_arg1(op) & int64_t{7}) == int64_t{0}))))) {
           return al_sym("bad");
         } else {
-          return xa_air_r5ai_ce_ops(al_tail(ops), b, hbid, hnm, k, idom, nb, inc_m, uc_m, al_cons(b, op));
+          return xa_air_r5ai_ce_ops(
+            al_tail(ops),
+            b,
+            hbid,
+            hnm,
+            k,
+            idom,
+            nb,
+            inc_m,
+            uc_m,
+            al_cons(b, op),
+            be_incs
+          );
         }
       }
     } else if (al_eq(tg, al_sym("sw-arm"))) {
       return al_sym("bad");
     } else {
-      return xa_air_r5ai_ce_ops(al_tail(ops), b, hbid, hnm, k, idom, nb, inc_m, uc_m, pre_acc);
+      return xa_air_r5ai_ce_ops(
+        al_tail(ops),
+        b,
+        hbid,
+        hnm,
+        k,
+        idom,
+        nb,
+        inc_m,
+        uc_m,
+        pre_acc,
+        be_incs
+      );
     }
   }
 }
@@ -5849,15 +5890,28 @@ template <typename C> inline auto al_reverse(const C& xs) {
       const auto sars = al_if(al_is_null(lim_vb), [&]() { return AlMap{}; }, [&]() { return xa_air_r5ai_scan_sars(blks, int64_t{0}, nb, add_m, uc_m, AlMap{}); });
       const auto r_ok = ((!al_is_null(lim_vb)) && al_has(rfv_m, base_vb) && al_has(rfv_m, lim_vb));
       const auto f_ok = ((!al_is_null(lim_vb)) && al_has(fixv_m, base_vb) && al_has(fixv_m, lim_vb));
-      const auto pre = [&]() -> AlVal {
+      const auto cer = [&]() -> AlVal {
         if ((!al_is_null(lim_vb)) &&
           (al_len(sars) == al_len(add_m)) &&
           (al_truthy(r_ok) || al_truthy(f_ok))) {
-          return xa_air_r5ai_check_edges(blks, int64_t{0}, nb, b, bnm, k, idom, inc_m, uc_m, nullptr);
+          return xa_air_r5ai_check_edges(
+            blks,
+            int64_t{0},
+            nb,
+            b,
+            bnm,
+            k,
+            idom,
+            inc_m,
+            uc_m,
+            nullptr,
+            AlMap{}
+          );
         } else {
           return al_sym("bad");
         }
       }();
+      const auto pre = al_if((al_eq(cer, al_sym("bad")) || (!(al_len(al_tail(cer)) == al_len(inc_m)))), [&]() { return al_sym("bad"); }, [&]() { return al_head(cer); });
       if ((!al_is_null(pre)) &&
         (!(al_eq(pre, al_sym("bad")))) &&
         al_truthy([&]() -> AlVal {

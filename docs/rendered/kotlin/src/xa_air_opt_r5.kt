@@ -3493,27 +3493,29 @@ private fun xaAirR5aiSsIv(iv: List<Any?>, i: Long, n: Long, addM: Any?, ucM: Any
 
 // Verify EVERY edge into `H` is either: (a) a backedge (dominated by `H`) passing a var in `inc-m` (with `uc == 1`),
 // OR (b) the single non-backedge preheader `pre` passing a `var` `init-vb` (proven ranged-fix `l.val.bits`)!
-private fun xaAirR5aiCheckEdges(blks: List<Any?>, b: Long, nb: Long, hbid: Long, hnm: Any?, k: Long, idom: Any?, incM: Any?, ucM: Any?, preAcc: Any?): Any? {
+// Also collects `be-incs` (the exact subset of `inc-m` consumed by backedges) so callers verify EVERY `(l.add iv 8)`
+// in `inc-m` is exclusively a backedge increment and never escapes to an early exit or side computation!
+private fun xaAirR5aiCheckEdges(blks: List<Any?>, b: Long, nb: Long, hbid: Long, hnm: Any?, k: Long, idom: Any?, incM: Any?, ucM: Any?, preAcc: Any?, beIncs: Any?): Any? {
     if (b >= nb) {
-        return preAcc
+        return Pair(preAcc, beIncs)
     } else {
         val tm = xaAirBlkTerm(blks[b.toInt()])
         if (tm == null) {
-            return xaAirR5aiCheckEdges(blks, b + 1L, nb, hbid, hnm, k, idom, incM, ucM, preAcc)
+            return xaAirR5aiCheckEdges(blks, b + 1L, nb, hbid, hnm, k, idom, incM, ucM, preAcc, beIncs)
         } else {
-            val r = xaAirR5aiCeOps(xaAirTermArgs(tm), b, hbid, hnm, k, idom, nb, incM, ucM, preAcc)
+            val r = xaAirR5aiCeOps(xaAirTermArgs(tm), b, hbid, hnm, k, idom, nb, incM, ucM, preAcc, beIncs)
             if (r == "bad") {
                 return "bad"
             } else {
-                return xaAirR5aiCheckEdges(blks, b + 1L, nb, hbid, hnm, k, idom, incM, ucM, r)
+                return xaAirR5aiCheckEdges(blks, b + 1L, nb, hbid, hnm, k, idom, incM, ucM, r.first, r.second)
             }
         }
     }
 }
 
-private fun xaAirR5aiCeOps(ops: Any?, b: Long, hbid: Long, hnm: Any?, k: Long, idom: Any?, nb: Long, incM: Any?, ucM: Any?, preAcc: Any?): Any? {
+private fun xaAirR5aiCeOps(ops: Any?, b: Long, hbid: Long, hnm: Any?, k: Long, idom: Any?, nb: Long, incM: Any?, ucM: Any?, preAcc: Any?, beIncs: Any?): Any? {
     if (ops == null) {
-        return preAcc
+        return Pair(preAcc, beIncs)
     } else {
         val a = ops.first
         val tg = xaAirVOpTag(a)
@@ -3528,7 +3530,19 @@ private fun xaAirR5aiCeOps(ops: Any?, b: Long, hbid: Long, hnm: Any?, k: Long, i
                     when {
                         (xaAirR1DomP(hbid, b, idom, nb)) != null -> {
                             if (otg == "var" && incM.containsKey(xaAirVOpArg1(op)) && ucM[xaAirVOpArg1(op)] == 1L) {
-                                return xaAirR5aiCeOps(ops.second, b, hbid, hnm, k, idom, nb, incM, ucM, preAcc)
+                                return xaAirR5aiCeOps(
+                                    ops.second,
+                                    b,
+                                    hbid,
+                                    hnm,
+                                    k,
+                                    idom,
+                                    nb,
+                                    incM,
+                                    ucM,
+                                    preAcc,
+                                    (beIncs + (xaAirVOpArg1(op) to true))
+                                )
                             } else {
                                 return "bad"
                             }
@@ -3543,7 +3557,7 @@ private fun xaAirR5aiCeOps(ops: Any?, b: Long, hbid: Long, hnm: Any?, k: Long, i
                             return "bad"
                         }
                         else -> {
-                            return xaAirR5aiCeOps(ops.second, b, hbid, hnm, k, idom, nb, incM, ucM, Pair(b, op))
+                            return xaAirR5aiCeOps(ops.second, b, hbid, hnm, k, idom, nb, incM, ucM, Pair(b, op), beIncs)
                         }
                     }
                 }
@@ -3552,7 +3566,7 @@ private fun xaAirR5aiCeOps(ops: Any?, b: Long, hbid: Long, hnm: Any?, k: Long, i
                 return "bad"
             }
             else -> {
-                return xaAirR5aiCeOps(ops.second, b, hbid, hnm, k, idom, nb, incM, ucM, preAcc)
+                return xaAirR5aiCeOps(ops.second, b, hbid, hnm, k, idom, nb, incM, ucM, preAcc, beIncs)
             }
         }
     }
@@ -3989,7 +4003,8 @@ private fun xaAirR5aiTryPs(fn: Any?, blks: List<Any?>, b: Long, nb: Long, bnm: A
             val sars = if (limVb == null) emptyMap() else xaAirR5aiScanSars(blks, 0L, nb, addM, ucM, emptyMap())
             val rOk = (limVb != null && rfvM.containsKey(baseVb) && rfvM.containsKey(limVb))
             val fOk = (limVb != null && fixvM.containsKey(baseVb) && fixvM.containsKey(limVb))
-            val pre = if (limVb != null && sars.size == addM.size && (rOk != null || fOk != null)) xaAirR5aiCheckEdges(blks, 0L, nb, b, bnm, k, idom, incM, ucM, null) else "bad"
+            val cer = if (limVb != null && sars.size == addM.size && (rOk != null || fOk != null)) xaAirR5aiCheckEdges(blks, 0L, nb, b, bnm, k, idom, incM, ucM, null, emptyMap()) else "bad"
+            val pre = if (cer == "bad" || !(cer.second.size == incM.size)) "bad" else cer.first
             if (pre != null &&
                 !(pre == "bad") &&
                 (run {

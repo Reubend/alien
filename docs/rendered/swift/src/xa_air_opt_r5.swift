@@ -3233,27 +3233,29 @@ private func xaAirR5aiSsIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ addM: Any?, _ 
 
 /// Verify EVERY edge into `H` is either: (a) a backedge (dominated by `H`) passing a var in `inc-m` (with `uc == 1`),
 /// OR (b) the single non-backedge preheader `pre` passing a `var` `init-vb` (proven ranged-fix `l.val.bits`)!
-private func xaAirR5aiCheckEdges(_ blks: [Any], _ b: Int64, _ nb: Int64, _ hbid: Int64, _ hnm: Any?, _ k: Int64, _ idom: Any?, _ incM: Any?, _ ucM: Any?, _ preAcc: Any?) -> Any? {
+/// Also collects `be-incs` (the exact subset of `inc-m` consumed by backedges) so callers verify EVERY `(l.add iv 8)`
+/// in `inc-m` is exclusively a backedge increment and never escapes to an early exit or side computation!
+private func xaAirR5aiCheckEdges(_ blks: [Any], _ b: Int64, _ nb: Int64, _ hbid: Int64, _ hnm: Any?, _ k: Int64, _ idom: Any?, _ incM: Any?, _ ucM: Any?, _ preAcc: Any?, _ beIncs: Any?) -> Any? {
     if b >= nb {
-        return preAcc
+        return (preAcc, beIncs)
     } else {
         let tm = xaAirBlkTerm(blks[b])
         if tm == nil {
-            return xaAirR5aiCheckEdges(blks, b + 1, nb, hbid, hnm, k, idom, incM, ucM, preAcc)
+            return xaAirR5aiCheckEdges(blks, b + 1, nb, hbid, hnm, k, idom, incM, ucM, preAcc, beIncs)
         } else {
-            let r = xaAirR5aiCeOps(xaAirTermArgs(tm), b, hbid, hnm, k, idom, nb, incM, ucM, preAcc)
+            let r = xaAirR5aiCeOps(xaAirTermArgs(tm), b, hbid, hnm, k, idom, nb, incM, ucM, preAcc, beIncs)
             if r == "bad" {
                 return "bad"
             } else {
-                return xaAirR5aiCheckEdges(blks, b + 1, nb, hbid, hnm, k, idom, incM, ucM, r)
+                return xaAirR5aiCheckEdges(blks, b + 1, nb, hbid, hnm, k, idom, incM, ucM, r.0, r.1)
             }
         }
     }
 }
 
-private func xaAirR5aiCeOps(_ ops: Any?, _ b: Int64, _ hbid: Int64, _ hnm: Any?, _ k: Int64, _ idom: Any?, _ nb: Int64, _ incM: Any?, _ ucM: Any?, _ preAcc: Any?) -> Any? {
+private func xaAirR5aiCeOps(_ ops: Any?, _ b: Int64, _ hbid: Int64, _ hnm: Any?, _ k: Int64, _ idom: Any?, _ nb: Int64, _ incM: Any?, _ ucM: Any?, _ preAcc: Any?, _ beIncs: Any?) -> Any? {
     if ops == nil {
-        return preAcc
+        return (preAcc, beIncs)
     } else {
         let a = ops.0
         let tg = xaAirVOpTag(a)
@@ -3266,7 +3268,19 @@ private func xaAirR5aiCeOps(_ ops: Any?, _ b: Int64, _ hbid: Int64, _ hnm: Any?,
                 let otg = xaAirVOpTag(op)
                 if (xaAirR1DomP(hbid, b, idom, nb)) != nil {
                     if (otg == "var" && (incM.index(forKey: xaAirVOpArg1(op)) != nil) && ucM[xaAirVOpArg1(op)] == 1) {
-                        return xaAirR5aiCeOps(ops.1, b, hbid, hnm, k, idom, nb, incM, ucM, preAcc)
+                        return xaAirR5aiCeOps(
+                            ops.1,
+                            b,
+                            hbid,
+                            hnm,
+                            k,
+                            idom,
+                            nb,
+                            incM,
+                            ucM,
+                            preAcc,
+                            beIncs.merging([xaAirVOpArg1(op): true]) { _, new in new }
+                        )
                     } else {
                         return "bad"
                     }
@@ -3279,13 +3293,13 @@ private func xaAirR5aiCeOps(_ ops: Any?, _ b: Int64, _ hbid: Int64, _ hnm: Any?,
                             (xaAirVOpArg1(op) & 7) == 0))) {
                     return "bad"
                 } else {
-                    return xaAirR5aiCeOps(ops.1, b, hbid, hnm, k, idom, nb, incM, ucM, (b, op))
+                    return xaAirR5aiCeOps(ops.1, b, hbid, hnm, k, idom, nb, incM, ucM, (b, op), beIncs)
                 }
             }
         } else if tg == "sw-arm" {
             return "bad"
         } else {
-            return xaAirR5aiCeOps(ops.1, b, hbid, hnm, k, idom, nb, incM, ucM, preAcc)
+            return xaAirR5aiCeOps(ops.1, b, hbid, hnm, k, idom, nb, incM, ucM, preAcc, beIncs)
         }
     }
 }
@@ -3704,7 +3718,8 @@ private func xaAirR5aiTryPs(_ fn: Any?, _ blks: [Any], _ b: Int64, _ nb: Int64, 
             let sars = (limVb == nil ? [:] : xaAirR5aiScanSars(blks, 0, nb, addM, ucM, [:]))
             let rOk = (limVb != nil && (rfvM.index(forKey: baseVb) != nil) && (rfvM.index(forKey: limVb) != nil))
             let fOk = (limVb != nil && (fixvM.index(forKey: baseVb) != nil) && (fixvM.index(forKey: limVb) != nil))
-            let pre = ((limVb != nil && Int64(sars.count) == Int64(addM.count) && (rOk != nil || fOk != nil)) ? xaAirR5aiCheckEdges(blks, 0, nb, b, bnm, k, idom, incM, ucM, nil) : "bad")
+            let cer = ((limVb != nil && Int64(sars.count) == Int64(addM.count) && (rOk != nil || fOk != nil)) ? xaAirR5aiCheckEdges(blks, 0, nb, b, bnm, k, idom, incM, ucM, nil, [:]) : "bad")
+            let pre = ((cer == "bad" || !(Int64(cer.1.count) == Int64(incM.count))) ? "bad" : cer.0)
             if (pre != nil &&
                 !(pre == "bad") &&
                 ({

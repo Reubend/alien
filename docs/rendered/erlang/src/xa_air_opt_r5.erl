@@ -3886,29 +3886,44 @@ xa_air_r5ai_ss_iv(Iv, I, N, AddM, UcM, Sars) ->
 
 %% Verify EVERY edge into `H` is either: (a) a backedge (dominated by `H`) passing a var in `inc-m` (with `uc == 1`),
 %% OR (b) the single non-backedge preheader `pre` passing a `var` `init-vb` (proven ranged-fix `l.val.bits`)!
+%% Also collects `be-incs` (the exact subset of `inc-m` consumed by backedges) so callers verify EVERY `(l.add iv 8)`
+%% in `inc-m` is exclusively a backedge increment and never escapes to an early exit or side computation!
 % local
-% -spec xa_air_r5ai_check_edges(list(), integer(), integer(), integer(), any(), integer(), any(), any(), any(), any()) -> any().
-xa_air_r5ai_check_edges(Blks, B, Nb, Hbid, Hnm, K, Idom, IncM, UcM, PreAcc) ->
+% -spec xa_air_r5ai_check_edges(list(), integer(), integer(), integer(), any(), integer(), any(), any(), any(), any(), any()) -> any().
+xa_air_r5ai_check_edges(Blks, B, Nb, Hbid, Hnm, K, Idom, IncM, UcM, PreAcc, BeIncs) ->
     case (B >= Nb) of
-        true -> PreAcc;
+        true -> al_cons(PreAcc, BeIncs);
         false ->
             Tm = xa_air_blk_term(al_at(Blks, B)),
             case (Tm =:= nil orelse Tm =:= []) of
-                true -> xa_air_r5ai_check_edges(Blks, al_wrap((B + 1)), Nb, Hbid, Hnm, K, Idom, IncM, UcM, PreAcc);
+                true -> xa_air_r5ai_check_edges(Blks, al_wrap((B + 1)), Nb, Hbid, Hnm, K, Idom, IncM, UcM, PreAcc, BeIncs);
                 false ->
-                    R = xa_air_r5ai_ce_ops(xa_air_term_args(Tm), B, Hbid, Hnm, K, Idom, Nb, IncM, UcM, PreAcc),
+                    R = xa_air_r5ai_ce_ops(xa_air_term_args(Tm), B, Hbid, Hnm, K, Idom, Nb, IncM, UcM, PreAcc, BeIncs),
                     case (R =:= bad) of
                         true -> bad;
-                        false -> xa_air_r5ai_check_edges(Blks, al_wrap((B + 1)), Nb, Hbid, Hnm, K, Idom, IncM, UcM, R)
+                        false ->
+                            xa_air_r5ai_check_edges(
+                                Blks,
+                                al_wrap((B + 1)),
+                                Nb,
+                                Hbid,
+                                Hnm,
+                                K,
+                                Idom,
+                                IncM,
+                                UcM,
+                                al_car(R),
+                                al_cdr(R)
+                            )
                     end
             end
     end.
 
 % local
-% -spec xa_air_r5ai_ce_ops(any(), integer(), integer(), any(), integer(), any(), integer(), any(), any(), any()) -> any().
-xa_air_r5ai_ce_ops(Ops, B, Hbid, Hnm, K, Idom, Nb, IncM, UcM, PreAcc) ->
+% -spec xa_air_r5ai_ce_ops(any(), integer(), integer(), any(), integer(), any(), integer(), any(), any(), any(), any()) -> any().
+xa_air_r5ai_ce_ops(Ops, B, Hbid, Hnm, K, Idom, Nb, IncM, UcM, PreAcc, BeIncs) ->
     case (Ops =:= nil orelse Ops =:= []) of
-        true -> PreAcc;
+        true -> al_cons(PreAcc, BeIncs);
         false ->
             A = al_car(Ops),
             Tg = xa_air_v_op_tag(A),
@@ -3923,7 +3938,20 @@ xa_air_r5ai_ce_ops(Ops, B, Hbid, Hnm, K, Idom, Nb, IncM, UcM, PreAcc) ->
                             true -> case ((Otg =:= var) andalso
                                 maps:is_key(xa_air_v_op_arg1(Op), IncM) andalso
                                 (maps:get(xa_air_v_op_arg1(Op), UcM, nil) =:= 1)) of
-                                true -> xa_air_r5ai_ce_ops(al_cdr(Ops), B, Hbid, Hnm, K, Idom, Nb, IncM, UcM, PreAcc);
+                                true ->
+                                    xa_air_r5ai_ce_ops(
+                                        al_cdr(Ops),
+                                        B,
+                                        Hbid,
+                                        Hnm,
+                                        K,
+                                        Idom,
+                                        Nb,
+                                        IncM,
+                                        UcM,
+                                        PreAcc,
+                                        al_put(BeIncs, xa_air_v_op_arg1(Op), true)
+                                    );
                                 false -> bad
                             end;
                             false -> case ((not (PreAcc =:= nil orelse PreAcc =:= [])) orelse
@@ -3934,13 +3962,13 @@ xa_air_r5ai_ce_ops(Ops, B, Hbid, Hnm, K, Idom, Nb, IncM, UcM, PreAcc) ->
                                         (xa_air_v_op_arg1(Op) =< 17179869184) andalso
                                         ((xa_air_v_op_arg1(Op) band 7) =:= 0))))) of
                                 true -> bad;
-                                false -> xa_air_r5ai_ce_ops(al_cdr(Ops), B, Hbid, Hnm, K, Idom, Nb, IncM, UcM, al_cons(B, Op))
+                                false -> xa_air_r5ai_ce_ops(al_cdr(Ops), B, Hbid, Hnm, K, Idom, Nb, IncM, UcM, al_cons(B, Op), BeIncs)
                             end
                         end
                 end;
                 false -> case (Tg =:= 'sw-arm') of
                     true -> bad;
-                    false -> xa_air_r5ai_ce_ops(al_cdr(Ops), B, Hbid, Hnm, K, Idom, Nb, IncM, UcM, PreAcc)
+                    false -> xa_air_r5ai_ce_ops(al_cdr(Ops), B, Hbid, Hnm, K, Idom, Nb, IncM, UcM, PreAcc, BeIncs)
                 end
             end
     end.
@@ -4464,11 +4492,15 @@ xa_air_r5ai_try_ps(Fn, Blks, B, Nb, Bnm, Ps, K, Bi, Pc, Idom, It, UcM, DbM, RfvM
                     FOk = ((not (LimVb =:= nil orelse LimVb =:= [])) andalso
                         maps:is_key(BaseVb, FixvM) andalso
                         maps:is_key(LimVb, FixvM)),
-                    Pre = case ((not (LimVb =:= nil orelse LimVb =:= [])) andalso
+                    Cer = case ((not (LimVb =:= nil orelse LimVb =:= [])) andalso
                         (al_len(Sars) =:= al_len(AddM)) andalso
                         (al_truthy(ROk) orelse al_truthy(FOk))) of
-                        true -> xa_air_r5ai_check_edges(Blks, 0, Nb, B, Bnm, K, Idom, IncM, UcM, nil);
+                        true -> xa_air_r5ai_check_edges(Blks, 0, Nb, B, Bnm, K, Idom, IncM, UcM, nil, #{});
                         false -> bad
+                    end,
+                    Pre = case ((Cer =:= bad) orelse (not (al_len(al_cdr(Cer)) =:= al_len(IncM)))) of
+                        true -> bad;
+                        false -> al_car(Cer)
                     end,
                     case ((not (Pre =:= nil orelse Pre =:= [])) andalso
                         (not (Pre =:= bad)) andalso

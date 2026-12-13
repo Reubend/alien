@@ -3206,22 +3206,24 @@ function xaAirR5aiSsIv(iv, i, n, addM, ucM, sars) {
 /**
  * Verify EVERY edge into `H` is either: (a) a backedge (dominated by `H`) passing a var in `inc-m` (with `uc == 1`),
  * OR (b) the single non-backedge preheader `pre` passing a `var` `init-vb` (proven ranged-fix `l.val.bits`)!
+ * Also collects `be-incs` (the exact subset of `inc-m` consumed by backedges) so callers verify EVERY `(l.add iv 8)`
+ * in `inc-m` is exclusively a backedge increment and never escapes to an early exit or side computation!
  */
 // local
 /** @param {readonly unknown[]} blks @param {bigint} b @param {bigint} nb @param {bigint} hbid @param {bigint} k */
-function xaAirR5aiCheckEdges(blks, b, nb, hbid, hnm, k, idom, incM, ucM, preAcc) {
+function xaAirR5aiCheckEdges(blks, b, nb, hbid, hnm, k, idom, incM, ucM, preAcc, beIncs) {
   if ((b >= nb)) {
-    return preAcc;
+    return cons(preAcc, beIncs);
   } else {
     const tm = xaAirBlkTerm(al_vec_ref(blks, b));
     if ((tm === null)) {
-      return xaAirR5aiCheckEdges(blks, al_wrap((b + 1n)), nb, hbid, hnm, k, idom, incM, ucM, preAcc);
+      return xaAirR5aiCheckEdges(blks, al_wrap((b + 1n)), nb, hbid, hnm, k, idom, incM, ucM, preAcc, beIncs);
     } else {
-      const r = xaAirR5aiCeOps(xaAirTermArgs(tm), b, hbid, hnm, k, idom, nb, incM, ucM, preAcc);
+      const r = xaAirR5aiCeOps(xaAirTermArgs(tm), b, hbid, hnm, k, idom, nb, incM, ucM, preAcc, beIncs);
       if (al_eq(r, sym("bad"))) {
         return sym("bad");
       } else {
-        return xaAirR5aiCheckEdges(blks, al_wrap((b + 1n)), nb, hbid, hnm, k, idom, incM, ucM, r);
+        return xaAirR5aiCheckEdges(blks, al_wrap((b + 1n)), nb, hbid, hnm, k, idom, incM, ucM, head(r), tail(r));
       }
     }
   }
@@ -3229,9 +3231,9 @@ function xaAirR5aiCheckEdges(blks, b, nb, hbid, hnm, k, idom, incM, ucM, preAcc)
 
 // local
 /** @param {bigint} b @param {bigint} hbid @param {bigint} k @param {bigint} nb */
-function xaAirR5aiCeOps(ops, b, hbid, hnm, k, idom, nb, incM, ucM, preAcc) {
+function xaAirR5aiCeOps(ops, b, hbid, hnm, k, idom, nb, incM, ucM, preAcc, beIncs) {
   if ((ops === null)) {
-    return preAcc;
+    return cons(preAcc, beIncs);
   } else {
     const a = head(ops);
     const tg = xaAirVOpTag(a);
@@ -3246,7 +3248,7 @@ function xaAirR5aiCeOps(ops, b, hbid, hnm, k, idom, nb, incM, ucM, preAcc) {
           if ((al_eq(otg, sym("var")) &&
             incM.has(xaAirVOpArg1(op)) &&
             al_equal((ucM.get(xaAirVOpArg1(op)) ?? null), 1n))) {
-            return xaAirR5aiCeOps(tail(ops), b, hbid, hnm, k, idom, nb, incM, ucM, preAcc);
+            return xaAirR5aiCeOps(tail(ops), b, hbid, hnm, k, idom, nb, incM, ucM, preAcc, mapPut(beIncs, xaAirVOpArg1(op), true));
           } else {
             return sym("bad");
           }
@@ -3259,13 +3261,13 @@ function xaAirR5aiCeOps(ops, b, hbid, hnm, k, idom, nb, incM, ucM, preAcc) {
               ((xaAirVOpArg1(op) & 7n) === 0n)))))) {
           return sym("bad");
         } else {
-          return xaAirR5aiCeOps(tail(ops), b, hbid, hnm, k, idom, nb, incM, ucM, cons(b, op));
+          return xaAirR5aiCeOps(tail(ops), b, hbid, hnm, k, idom, nb, incM, ucM, cons(b, op), beIncs);
         }
       }
     } else if (al_eq(tg, sym("sw-arm"))) {
       return sym("bad");
     } else {
-      return xaAirR5aiCeOps(tail(ops), b, hbid, hnm, k, idom, nb, incM, ucM, preAcc);
+      return xaAirR5aiCeOps(tail(ops), b, hbid, hnm, k, idom, nb, incM, ucM, preAcc, beIncs);
     }
   }
 }
@@ -3733,11 +3735,12 @@ function xaAirR5aiTryPs(fn, blks, b, nb, bnm, ps, k, bi, pc, idom, it, ucM, dbM,
       const sars = ((limVb === null) ? new Map() : xaAirR5aiScanSars(blks, 0n, nb, addM, ucM, new Map()));
       const rOk = (al_bool((!(limVb === null))) && (al_bool(rfvM.has(baseVb)) && al_bool(rfvM.has(limVb))));
       const fOk = (al_bool((!(limVb === null))) && (al_bool(fixvM.has(baseVb)) && al_bool(fixvM.has(limVb))));
-      const pre = (
+      const cer = (
         ((!(limVb === null)) && (al_len(sars) === al_len(addM)) && (al_truthy(rOk) || al_truthy(fOk)))
-          ? xaAirR5aiCheckEdges(blks, 0n, nb, b, bnm, k, idom, incM, ucM, null)
+          ? xaAirR5aiCheckEdges(blks, 0n, nb, b, bnm, k, idom, incM, ucM, null, new Map())
           : sym("bad")
       );
+      const pre = ((al_eq(cer, sym("bad")) || (!(al_len(tail(cer)) === al_len(incM)))) ? sym("bad") : head(cer));
       if (((!(pre === null)) &&
         (!(al_eq(pre, sym("bad")))) &&
         al_truthy((() => {
