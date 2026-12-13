@@ -3844,6 +3844,7 @@ def xa_air_r2j_bind_params(ps, args, sm):
     else:
         return xa_air_r2j_bind_params(tail(ps), tail(args), map_put(sm, xa_air_v_param_name(head(ps)), head(args)))
 
+# Find a single-pred jump target `tid` safe to merge into `b`, preserving target block attributes (`lv-avx2`, `cold`, etc.).
 # local
 def xa_air_r2j_find(blocks: list[Any], b: int, nb: int, blkidx, pred_cnt, inst_tgts, frefs, max_bi: int):
     if (b >= nb):
@@ -3874,8 +3875,7 @@ def xa_air_r2j_find(blocks: list[Any], b: int, nb: int, blkidx, pred_cnt, inst_t
                 tblk = al_vec_ref(blocks, tid)
                 tat = xa_air_blk_attrs(tblk)
                 tps = xa_air_blk_params(tblk)
-                if (al_truthy(xa_air_v_has_attr_p(tat, "handler")) or
-                    al_truthy(xa_air_v_has_attr_p(tat, "loop-header")) or
+                if ((not al_truthy(xa_air_opt_l_sc_merge_attrs_ok_p(tat, xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "cold")))) or
                     al_truthy(xa_air_opt_l_sc_starts_pinned_p(xa_air_blk_insts(tblk))) or
                     ((max_bi >= 0) and (al_len(xa_air_blk_insts(tblk)) > max_bi)) or
                     (not al_num_eq(xa_list_len(tps), xa_list_len(nth(2, bref)))) or

@@ -21377,6 +21377,7 @@
   (if (or (null ps) (null args)) sm
     (xa-air-r2j-bind-params (cdr ps) (cdr args) (put sm (xa-air-v-param-name (car ps)) (car args)))))
 
+;; Find a single-pred jump target `tid` safe to merge into `b`, preserving target block attributes (`lv-avx2`, `cold`, etc.).
 (def- xa-air-r2j-find ((blocks vec) (b i64) (nb i64) blkidx pred-cnt inst-tgts frefs (max-bi i64))
   (if (fx>= b nb) nil
     (let* ((blk (vec-ref blocks b)) (tm (xa-air-blk-term blk)))
@@ -21389,7 +21390,7 @@
           (if (or (null tid) (fx= tid 0) (fx= tid b) (not (equal (get pred-cnt tid) 1)) (has inst-tgts tnm))
             (xa-air-r2j-find blocks (fx+ b 1) nb blkidx pred-cnt inst-tgts frefs max-bi)
             (let* ((tblk (vec-ref blocks tid)) (tat (xa-air-blk-attrs tblk)) (tps (xa-air-blk-params tblk)))
-              (if (or (xa-air-v-has-attr-p tat "handler") (xa-air-v-has-attr-p tat "loop-header")
+              (if (or (not (xa-air-opt-l-sc-merge-attrs-ok-p tat (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "cold")))
                       (xa-air-opt-l-sc-starts-pinned-p (xa-air-blk-insts tblk))
                       (and (fx>= max-bi 0) (fx> (vec-len (xa-air-blk-insts tblk)) max-bi))
                       (not (fx= (xa-list-len tps) (xa-list-len (nth 2 bref))))

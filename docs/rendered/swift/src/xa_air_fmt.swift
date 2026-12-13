@@ -4090,6 +4090,7 @@ func xaAirR2jBindParams(_ ps: Any?, _ args: Any?, _ sm: Any?) -> Any? {
     }
 }
 
+/// Find a single-pred jump target `tid` safe to merge into `b`, preserving target block attributes (`lv-avx2`, `cold`, etc.).
 private func xaAirR2jFind(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ blkidx: Any?, _ predCnt: Any?, _ instTgts: Any?, _ frefs: Any?, _ maxBi: Int64) -> Any? {
     if b >= nb {
         return nil
@@ -4113,8 +4114,7 @@ private func xaAirR2jFind(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ blkidx: An
                 let tblk = blocks[tid]
                 let tat = xaAirBlkAttrs(tblk)
                 let tps = xaAirBlkParams(tblk)
-                if ((xaAirVHasAttrP(tat, "handler")) != nil ||
-                    (xaAirVHasAttrP(tat, "loop-header")) != nil ||
+                if (!((xaAirOptLScMergeAttrsOkP(tat, xaAirVHasAttrP(xaAirBlkAttrs(blk), "cold"))) != nil) ||
                     xaAirOptLScStartsPinnedP(xaAirBlkInsts(tblk)) != nil ||
                     (maxBi >= 0 && Int64(xaAirBlkInsts(tblk).count) > maxBi) ||
                     !(xaListLen(tps) == xaListLen(nth(2, bref))) ||

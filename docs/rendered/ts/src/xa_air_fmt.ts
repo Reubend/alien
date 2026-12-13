@@ -4296,6 +4296,7 @@ export function xaAirR2jBindParams(ps: unknown, args: unknown, sm: unknown): unk
   }
 }
 
+/** Find a single-pred jump target `tid` safe to merge into `b`, preserving target block attributes (`lv-avx2`, `cold`, etc.). */
 // local
 function xaAirR2jFind(blocks: readonly unknown[], b: bigint, nb: bigint, blkidx: unknown, predCnt: unknown, instTgts: unknown, frefs: unknown, maxBi: bigint): unknown {
   if ((b >= nb)) {
@@ -4326,8 +4327,7 @@ function xaAirR2jFind(blocks: readonly unknown[], b: bigint, nb: bigint, blkidx:
         const tblk = al_vec_ref(blocks, tid);
         const tat = xaAirBlkAttrs(tblk);
         const tps = xaAirBlkParams(tblk);
-        if ((al_truthy(xaAirVHasAttrP(tat, "handler")) ||
-          al_truthy(xaAirVHasAttrP(tat, "loop-header")) ||
+        if (((!(al_truthy(xaAirOptLScMergeAttrsOkP(tat, xaAirVHasAttrP(xaAirBlkAttrs(blk), "cold"))))) ||
           al_truthy(xaAirOptLScStartsPinnedP(xaAirBlkInsts(tblk))) ||
           ((maxBi >= 0n) && (al_len(xaAirBlkInsts(tblk)) > maxBi)) ||
           (!(xaListLen(tps) === xaListLen(nth(2n, bref)))) ||

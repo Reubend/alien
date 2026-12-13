@@ -4607,6 +4607,7 @@ xa_air_r2j_bind_params(Ps, Args, Sm) ->
             )
     end.
 
+%% Find a single-pred jump target `tid` safe to merge into `b`, preserving target block attributes (`lv-avx2`, `cold`, etc.).
 % local
 % -spec xa_air_r2j_find(list(), integer(), integer(), any(), any(), any(), any(), integer()) -> any().
 xa_air_r2j_find(Blocks, B, Nb, Blkidx, PredCnt, InstTgts, Frefs, MaxBi) ->
@@ -4645,8 +4646,7 @@ xa_air_r2j_find(Blocks, B, Nb, Blkidx, PredCnt, InstTgts, Frefs, MaxBi) ->
                             Tblk = al_at(Blocks, Tid),
                             Tat = xa_air_blk_attrs(Tblk),
                             Tps = xa_air_blk_params(Tblk),
-                            case (al_truthy(xa_air_v_has_attr_p(Tat, "handler")) orelse
-                                al_truthy(xa_air_v_has_attr_p(Tat, "loop-header")) orelse
+                            case ((not al_truthy(xa_air_opt_l_sc_merge_attrs_ok_p(Tat, xa_air_v_has_attr_p(xa_air_blk_attrs(Blk), "cold")))) orelse
                                 al_truthy(xa_air_opt_l_sc_starts_pinned_p(xa_air_blk_insts(Tblk))) orelse
                                 ((MaxBi >= 0) andalso (al_len(xa_air_blk_insts(Tblk)) > MaxBi)) orelse
                                 (not (xa_list_len(Tps) =:= xa_list_len(al_nth(2, Bref)))) orelse

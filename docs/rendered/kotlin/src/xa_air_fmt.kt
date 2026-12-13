@@ -4616,6 +4616,7 @@ fun xaAirR2jBindParams(ps: Any?, args: Any?, sm: Any?): Any? {
     }
 }
 
+// Find a single-pred jump target `tid` safe to merge into `b`, preserving target block attributes (`lv-avx2`, `cold`, etc.).
 private fun xaAirR2jFind(blocks: List<Any?>, b: Long, nb: Long, blkidx: Any?, predCnt: Any?, instTgts: Any?, frefs: Any?, maxBi: Long): Any? {
     if (b >= nb) {
         return null
@@ -4635,8 +4636,7 @@ private fun xaAirR2jFind(blocks: List<Any?>, b: Long, nb: Long, blkidx: Any?, pr
                 val tblk = blocks[tid.toInt()]
                 val tat = xaAirBlkAttrs(tblk)
                 val tps = xaAirBlkParams(tblk)
-                if ((xaAirVHasAttrP(tat, "handler")) != null ||
-                    (xaAirVHasAttrP(tat, "loop-header")) != null ||
+                if (!((xaAirOptLScMergeAttrsOkP(tat, xaAirVHasAttrP(xaAirBlkAttrs(blk), "cold"))) != null) ||
                     xaAirOptLScStartsPinnedP(xaAirBlkInsts(tblk)) != null ||
                     (maxBi >= 0L && xaAirBlkInsts(tblk).size > maxBi) ||
                     !(xaListLen(tps) == xaListLen(nth(2L, bref))) ||

@@ -4378,6 +4378,7 @@ pub fn xa_air_r2j_bind_params(ps: Val, args: Val, sm: Val) -> Val {
     }
 }
 
+/// Find a single-pred jump target `tid` safe to merge into `b`, preserving target block attributes (`lv-avx2`, `cold`, etc.).
 // local
 fn xa_air_r2j_find(blocks: Vec<Val>, b: i64, nb: i64, blkidx: Val, pred_cnt: Val, inst_tgts: Val, frefs: Val, max_bi: i64) -> Val {
     if (b >= nb) {
@@ -4408,8 +4409,7 @@ fn xa_air_r2j_find(blocks: Vec<Val>, b: i64, nb: i64, blkidx: Val, pred_cnt: Val
                 let tblk = al_vec_ref(blocks, tid);
                 let tat = xa_air_blk_attrs(tblk);
                 let tps = xa_air_blk_params(tblk);
-                if (al_truthy(&(xa_air_v_has_attr_p(tat, "handler"))) ||
-                    al_truthy(&(xa_air_v_has_attr_p(tat, "loop-header"))) ||
+                if ((!(al_truthy(&(xa_air_opt_l_sc_merge_attrs_ok_p(tat, xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "cold")))))) ||
                     al_truthy(&(xa_air_opt_l_sc_starts_pinned_p(xa_air_blk_insts(tblk)))) ||
                     ((max_bi >= 0) && (xa_air_blk_insts(tblk).len() > max_bi)) ||
                     (!(xa_list_len(tps) == xa_list_len(nth(2, bref)))) ||

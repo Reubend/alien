@@ -5381,6 +5381,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+/// Find a single-pred jump target `tid` safe to merge into `b`, preserving target block attributes (`lv-avx2`, `cold`, etc.).
 // local
 [[nodiscard]] AlVal xa_air_r2j_find(std::vector<AlVal> blocks, int64_t b, int64_t nb, auto blkidx, auto pred_cnt, auto inst_tgts, auto frefs, int64_t max_bi) {
   if (b >= nb) {
@@ -5433,8 +5434,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         const auto tblk = al_vec_ref(blocks, tid);
         const auto tat = xa_air_blk_attrs(tblk);
         const auto tps = xa_air_blk_params(tblk);
-        if (al_truthy(xa_air_v_has_attr_p(tat, "handler")) ||
-          al_truthy(xa_air_v_has_attr_p(tat, "loop-header")) ||
+        if ((!(al_truthy(xa_air_opt_l_sc_merge_attrs_ok_p(
+            tat,
+            xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "cold")
+          )))) ||
           al_truthy(xa_air_opt_l_sc_starts_pinned_p(xa_air_blk_insts(tblk))) ||
           ((max_bi >= int64_t{0}) && (al_len(xa_air_blk_insts(tblk)) > max_bi)) ||
           (!(xa_list_len(tps) == xa_list_len(al_nth(int64_t{2}, bref)))) ||
