@@ -4,11 +4,14 @@
   (export digit? hex-val ows? field-byte? tchar? qdtext? cookie-octet? all-tchar-loop all-vchar-loop
     all-field-bytes-loop skip-printable-ascii scan-ascii-field scan-vchars ascii-ieq? span-ieq-lower?
     special-hdr-kind special-hdr-kind-span intern-hdr-name known-hdr-kind forbidden-trailer-name?
-    skip-ows rskip-ows scan-tchars sub-ascii-lower find-byte-in valid-host-value? parse-uint-bounded-loop
-    parse-cl-item parse-cl-field-loop parse-cl-mv parse-te-field-loop parse-te-mv
+    skip-ows rskip-ows scan-tchars sub-ascii-lower find-byte-in valid-host-value? valid-host-span?
+    parse-uint-bounded-loop parse-cl-item parse-cl-field-loop parse-cl-mv parse-te-field-loop parse-te-mv
     scan-connection-loop scan-conn-mv valid-http-version? parse-status-code scan-line
     parse-header-line-fast parse-one-hdr-fast intern-method match-http-version hex-len dec-len
-    hdrs-size-cap fmt-err fmt-unwrap)
+    hdrs-size-cap fmt-err fmt-unwrap
+    pack-hdr-st parse-req-start-fast parse-status-start-fast parse-hdrs-fast parse-hdrs-bounded parse-hdrs-from-bounded
+    check-hdr-line-prefix size-and-validate-trailers presize-chunked push-hex write-chunks write-hdr-pairs
+    fmt-request-fast fmt-response-fast fmt-request-str fmt-response-str)
 
   ;; Returns t when b is an ASCII decimal digit '0'..'9'.
   (def- digit? ((b i64)) -> bool
@@ -63,41 +66,40 @@
   (def- ascii-lower-byte ((b i64)) -> i64
     (if (and (fx>= b 65) (fx<= b 90)) (fx+ b 32) b))
 
-  ;; Single-stride 1-byte tail validator for tchar?.
-  (def- all-tchar-1 ((s str) (i i64) (end i64)) -> bool
-    (cond ((fx>= i end) t) ((tchar-byte? (byte s i)) (all-tchar-1 s (fx+ i 1) end)) (t nil)))
+  ;; Inline 256-byte LUT for DNS reg-name host octets [A-Za-z0-9.-] (1 load + 1 cmp/byte, ~100 B code size).
+  (defmacro host-dns-byte? (b)
+    `(fx= (byte "0000000000000000000000000000000000000000000001101111111111000000011111111111111111111111111000000111111111111111111111111110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" ,b) 49))
 
-  ;; Single-stride 4-byte validator for tchar? (constant stride enables full BCE elimination).
-  (def- all-tchar-4 ((s str) (i i64) (lim i64) (end i64)) -> bool
-    (cond
-      ((fx> i lim) (all-tchar-1 s i end))
-      ((and (tchar-byte? (byte s i)) (tchar-byte? (byte s (fx+ i 1)))
-            (tchar-byte? (byte s (fx+ i 2))) (tchar-byte? (byte s (fx+ i 3))))
-       (all-tchar-4 s (fx+ i 4) lim end))
-      (t nil)))
+  ;; Private SWAR 7-byte (56-bit) word classifiers (nonzero iff any of the 7 lanes fails the class).
+  (defmacro ascii7-bad (x)
+    `(fxand (fxor ,x (fxor (fx- ,x 9042521604759584) (fx+ ,x 282578800148737))) 36170086419038336))
 
-  ;; Returns t when every byte in s[i .. end) satisfies tchar?.
+  (defmacro vchar7-bad (x)
+    `(fxand (fxor ,x (fxor (fx- ,x 9325100404908321) (fx+ ,x 282578800148737))) 36170086419038336))
+
+  ;; Compact LUT-based tchar validator for arbitrary header names (tiny L1 footprint, fast on 4..20B header names).
   (def- all-tchar-loop ((s str) (i i64) (end i64)) -> bool
-    (all-tchar-4 s i (fx- end 4) end))
+    (fx= (scan-tchars-1 s i end) end))
 
   ;; Single-stride 1-byte tail scanner for printable ASCII (0x20..0x7E).
   (def- scan-ascii-1 ((s str) (i i64) (end i64)) -> i64
     (if (fx>= i end) i
       (let ((b (byte s i))) (if (and (fx>= b 32) (fx<= b 126)) (scan-ascii-1 s (fx+ i 1) end) i))))
 
-  ;; Single-stride 4-byte SWAR scanner for printable ASCII (0x20..0x7E) (constant stride 4 -> full BCE, covers 4..6B header values).
+  ;; Power-of-2 stride-4 u32 SWAR scanner for printable ASCII (0x20..0x7E) with i64-ctz direct hit (32B BCE threshold, ~400 B).
   (def- scan-ascii-4 ((s str) (i i64) (lim i64) (end i64)) -> i64
     (if (fx> i lim) (scan-ascii-1 s i end)
-      (let ((x (bytes-u32-at s i)))
-        (if (fx= (fxand (fxor (fxor x (fx- x 538976288)) (fx+ x 16843009)) 2155905152) 0)
+      (let* ((x (bytes-u32-at s i))
+             (bad (fxand (fxor x (fxor (fx- x 538976288) (fx+ x 16843009))) 2155905152)))
+        (if (fx= bad 0)
           (scan-ascii-4 s (fx+ i 4) lim end)
-          (scan-ascii-1 s i end)))))
+          (fx+ i (fxshr (i64-ctz bad) 3))))))
 
-  ;; Scans contiguous printable ASCII (0x20..0x7E) from i to end using constant-stride 4-byte fixnum SWAR.
+  ;; Scans contiguous printable ASCII (0x20..0x7E) from i to end using stride-4 u32 SWAR + i64-ctz.
   (def- scan-ascii-field ((s str) (i i64) (end i64)) -> i64
     (scan-ascii-4 s i (fx- end 4) end))
 
-  ;; Alias for printable ASCII skip (0x20..0x7E) backed by constant-stride 4-byte SWAR scan-ascii-field.
+  ;; Alias for printable ASCII skip (0x20..0x7E) backed by stride-4 u32 SWAR scan-ascii-field.
   (def- skip-printable-ascii ((s str) (i i64) (end i64)) -> i64
     (scan-ascii-4 s i (fx- end 4) end))
 
@@ -106,15 +108,16 @@
     (if (fx>= i end) i
       (let ((b (byte s i))) (if (and (fx>= b 33) (fx<= b 126)) (scan-vchars-1 s (fx+ i 1) end) i))))
 
-  ;; Single-stride 4-byte SWAR scanner for VCHAR (0x21..0x7E) (constant stride 4 -> full BCE).
+  ;; Power-of-2 stride-4 u32 SWAR scanner for VCHAR (0x21..0x7E) with i64-ctz direct hit (32B BCE threshold, ~400 B).
   (def- scan-vchars-4 ((s str) (i i64) (lim i64) (end i64)) -> i64
     (if (fx> i lim) (scan-vchars-1 s i end)
-      (let ((x (bytes-u32-at s i)))
-        (if (fx= (fxand (fxor (fxor x (fx- x 555819297)) (fx+ x 16843009)) 2155905152) 0)
+      (let* ((x (bytes-u32-at s i))
+             (bad (fxand (fxor x (fxor (fx- x 555819297) (fx+ x 16843009))) 2155905152)))
+        (if (fx= bad 0)
           (scan-vchars-4 s (fx+ i 4) lim end)
-          (scan-vchars-1 s i end)))))
+          (fx+ i (fxshr (i64-ctz bad) 3))))))
 
-  ;; Scans contiguous VCHAR (0x21..0x7E) from i to end using constant-stride 4-byte fixnum SWAR.
+  ;; Scans contiguous VCHAR (0x21..0x7E) from i to end using stride-4 u32 SWAR + i64-ctz.
   (def- scan-vchars ((s str) (i i64) (end i64)) -> i64
     (scan-vchars-4 s i (fx- end 4) end))
 
@@ -148,16 +151,44 @@
             ((fx= b 9) (all-field-bytes-go s (skip-htabs s (fx+ p 1) end) end t))
             (t nil))))))
 
-  ;; Returns t when every byte in s[i .. end) is VCHAR (0x21..0x7E) using 4-byte SWAR.
-  (def- all-vchar-loop ((s str) (i i64) (end i64)) -> bool
-    (fx= (scan-vchars s i end) end))
+  ;; Compact 7-byte (56-bit) SWAR loop for VCHAR (0x21..0x7E) (7B/iter, skips div-by-7 BCE preheader for < 56B strings).
+  (def- all-vchar-7 ((s str) (i i64) (lim i64)) -> bool
+    (cond
+      ((fx> i lim) t)
+      ((fx= (vchar7-bad (bytes-u56-at s i)) 0) (all-vchar-7 s (fx+ i 7) lim))
+      (t nil)))
 
-  ;; Returns t when every byte in s[i .. end) satisfies field-byte? (zero CTL/CR/LF/NUL/DEL).
+  ;; Returns t when every byte in s[i .. end) is VCHAR (0x21..0x7E) (overlapping-end 7-byte SWAR, ~300 B total).
+  (def- all-vchar-loop ((s str) (i i64) (end i64)) -> bool
+    (let ((rem (fx- end i)))
+      (cond
+        ((fx< rem 7) (fx= (scan-vchars-1 s i end) end))
+        ((fx= (vchar7-bad (bytes-u56-at s (fx- end 7))) 0)
+         (if (fx= rem 7) t (all-vchar-7 s i (fx- end 7))))
+        (t nil))))
+
+  ;; Compact 7-byte (56-bit) SWAR loop for printable ASCII (0x20..0x7E), falling back on HTAB/obs-text.
+  (def- all-ascii-7 ((s str) (i i64) (lim i64) (end i64)) -> bool
+    (cond
+      ((fx> i lim) t)
+      ((fx= (ascii7-bad (bytes-u56-at s i)) 0)
+       (all-ascii-7 s (fx+ i 7) lim end))
+      (t (all-field-bytes-go s i end t))))
+
+  ;; Returns t when every byte in s[i .. end) satisfies field-byte? (fast 2-word check for <= 14B, compact u56 loop above).
   (def- all-field-bytes-loop ((s str) (i i64) (end i64)) -> bool
-    (let ((p (scan-ascii-field s i end)))
-      (if (fx>= p end) t
-        (let ((b (byte s p)))
-          (if (or (fx= b 9) (fx>= b 128)) (all-field-bytes-go s p end t) nil)))))
+    (let ((rem (fx- end i)))
+      (cond
+        ((fx< rem 7)
+         (let ((p (scan-ascii-1 s i end)))
+           (if (fx>= p end) t (let ((b (byte s p))) (if (or (fx= b 9) (fx>= b 128)) (all-field-bytes-go s p end t) nil)))))
+        ((fx<= rem 14)
+         (if (fx= (fxor (ascii7-bad (bytes-u56-at s i)) (ascii7-bad (bytes-u56-at s (fx- end 7)))) 0)
+           t (all-field-bytes-go s i end t)))
+        (t
+         (if (fx= (ascii7-bad (bytes-u56-at s (fx- end 7))) 0)
+           (all-ascii-7 s i (fx- end 7) end)
+           (all-field-bytes-go s i end t))))))
 
   ;; Returns t when slices a[0..n) and b[0..n) match under ASCII case-insensitive comparison.
   (def- ascii-ieq-loop ((a str) (b str) (i i64) (n i64)) -> bool
@@ -259,22 +290,13 @@
   (def- rskip-ows ((s str) (start i64) (end i64)) -> i64
     (if (and (fx> end start) (ows? (byte s (fx- end 1)))) (rskip-ows s start (fx- end 1)) end))
 
-  ;; Single-stride 1-byte tail scanner for RFC 9110 tchar bytes.
+  ;; Compact 256-byte LUT scanner for RFC 9110 tchar bytes (tiny ~100 B code size, 1 load + 1 cmp/byte, zero movabs).
   (def- scan-tchars-1 ((s str) (i i64) (end i64)) -> i64
     (if (and (fx< i end) (tchar-byte? (byte s i))) (scan-tchars-1 s (fx+ i 1) end) i))
 
-  ;; Single-stride 4-byte scanner for RFC 9110 tchar bytes (constant stride 4 -> full BCE).
-  (def- scan-tchars-4 ((s str) (i i64) (lim i64) (end i64)) -> i64
-    (cond
-      ((fx> i lim) (scan-tchars-1 s i end))
-      ((and (tchar-byte? (byte s i)) (tchar-byte? (byte s (fx+ i 1)))
-            (tchar-byte? (byte s (fx+ i 2))) (tchar-byte? (byte s (fx+ i 3))))
-       (scan-tchars-4 s (fx+ i 4) lim end))
-      (t (scan-tchars-1 s i end))))
-
-  ;; Advances index i past RFC 9110 tchar bytes within [i .. end).
+  ;; Advances index i past RFC 9110 tchar bytes within [i .. end) via compact LUT loop.
   (def- scan-tchars ((s str) (i i64) (end i64)) -> i64
-    (scan-tchars-4 s i (fx- end 4) end))
+    (scan-tchars-1 s i end))
 
   ;; Returns an ASCII lowercase copy of s[start .. end) using word-at-a-time downcasing.
   (def- sub-ascii-lower ((s str) (start i64) (end i64)) -> str
@@ -448,29 +470,43 @@
                    (valid-ipv6-range? s start pct)
                    (valid-zone-id-loop s (fx+ pct 3) end))))))))
 
+  ;; Compact 256-byte LUT scanner for DNS reg-name bytes [A-Za-z0-9.-] (1 load + 1 cmp/byte, ~100 B code size).
+  (def- scan-host-dns ((s str) (p i64) (end i64)) -> i64
+    (if (and (fx< p end) (host-dns-byte? (byte s p))) (scan-host-dns s (fx+ p 1) end) p))
+
+  ;; Tail validator for reg-name[:port] starting at p after the DNS LUT prefix s[start .. p).
+  (def- valid-host-reg-tail? ((s str) (start i64) (p i64) (end i64)) -> bool
+    (if (fx>= p end) t
+      (let ((b (byte s p)))
+        (if (fx= b 58)
+          (and (fx> p start) (fx< (fx+ p 1) end) (valid-port-loop s (fx+ p 1) end 0))
+          (let ((col (find-byte-in s p end 58)))
+            (cond
+              ((fx< col 0) (valid-reg-host-loop s p end))
+              ((fx= col start) nil)
+              ((fx= (fx+ col 1) end) nil)
+              (t (and (valid-reg-host-loop s p col) (valid-port-loop s (fx+ col 1) end 0)))))))))
+
+  ;; Validates an RFC 9110 section 7.2 Host value over slice s[start .. end) via compact LUT scan.
+  (def- valid-host-span? ((s str) (start i64) (end i64)) -> bool
+    (cond
+      ((fx>= start end) t)
+      ((fx= (byte s start) 91)
+       (let ((rb (find-byte-in s (fx+ start 1) end 93)))
+         (cond
+           ((fx<= rb (fx+ start 1)) nil)
+           ((not (valid-ip-lit-loop s (fx+ start 1) rb)) nil)
+           ((fx= (fx+ rb 1) end) t)
+           ((and (fx< (fx+ rb 2) end) (fx= (byte s (fx+ rb 1)) 58))
+            (valid-port-loop s (fx+ rb 2) end 0))
+           (t nil))))
+      (t (let ((p (scan-host-dns s start end)))
+           (if (fx>= p end) t (valid-host-reg-tail? s start p end))))))
+
   ;; Validates an RFC 9110 section 7.2 Host header value (empty, reg-name[:port], or [IP-literal][:port]).
   ;; Rejects userinfo ('@'), paths ('/'), whitespace, CTLs, unclosed brackets, and invalid/out-of-range ports.
   (def- valid-host-value? ((s str)) -> bool
-    (let ((n (len s)))
-      (cond
-        ((fx= n 0) t)
-        ((fx= (byte s 0) 91)
-         (let ((rb (find-byte-in s 1 n 93)))
-           (cond
-             ((fx<= rb 1) nil)
-             ((not (valid-ip-lit-loop s 1 rb)) nil)
-             ((fx= (fx+ rb 1) n) t)
-             ((and (fx< (fx+ rb 2) n) (fx= (byte s (fx+ rb 1)) 58))
-              (valid-port-loop s (fx+ rb 2) n 0))
-             (t nil))))
-        (t
-         (let ((col (find-byte-in s 0 n 58)))
-           (cond
-             ((fx< col 0) (valid-reg-host-loop s 0 n))
-             ((fx= col 0) nil)
-             ((fx= (fx+ col 1) n) nil)
-             (t (and (valid-reg-host-loop s 0 col)
-                     (valid-port-loop s (fx+ col 1) n 0)))))))))
+    (valid-host-span? s 0 (string-length s)))
 
   ;; Parses a strict decimal integer (1*DIGIT) in s[start .. end) bounded by max-val, rejecting signs and overflow.
   (def- parse-uint-bounded-loop ((s str) (i i64) (end i64) (acc i64) (max-val i64)
@@ -697,6 +733,86 @@
                   (t (values 2 0 0 "http1: bare CR not allowed")))
             (scan-line-slow raw p scan-hi n i max-line hdr-limit (fx<= line-max-cr hdr-max-cr) t))))))
 
+  ;; Fused single-read exact-case header interning + case-insensitive special-hdr-kind (1=host, 2=CL, 3=TE, 4=conn, 0=other).
+  (def- intern-hdr-name-kind ((raw str) (off i64) (slen i64)) -> (values str i64)
+    (case slen
+      ((4)
+       (let ((w (bytes-u32-at raw off)))
+         (cond
+           ((fx= w 1953722184) (values "Host" 1))
+           ((fx= w 1702125892) (values "Date" 0))
+           ((fx= (fxor w 538976288) 1953722216) (values (sub raw off (fx+ off 4)) 1))
+           (t (values (sub raw off (fx+ off 4)) 0)))))
+      ((6)
+       (let ((w0 (bytes-u32-at raw off)) (w1 (bytes-u16-at raw (fx+ off 4))))
+         (cond
+           ((and (fx= w0 1701012289) (fx= w1 29808)) (values "Accept" 0))
+           ((and (fx= w0 1802465091) (fx= w1 25961)) (values "Cookie" 0))
+           ((and (fx= w0 1987208531) (fx= w1 29285)) (values "Server" 0))
+           (t (values (sub raw off (fx+ off 6)) 0)))))
+      ((10)
+       (let ((w0 (bytes-u56-at raw off)) (w1 (bytes-u32-at raw (fx+ off 6))))
+         (cond
+           ((and (fx= w0 32760384594014019) (fx= w1 1852795252)) (values "Connection" 4))
+           ((and (fx= w0 29063586049782613) (fx= w1 1953391975)) (values "User-Agent" 0))
+           ((and (fx= (fxor w0 9042521604759584) 32760384594014051) (fx= (fxor w1 538976288) 1852795252))
+            (values (sub raw off (fx+ off 10)) 4))
+           (t (values (sub raw off (fx+ off 10)) 0)))))
+      ((12)
+       (let ((w0 (bytes-u56-at raw off)) (w1 (bytes-u32-at raw (fx+ off 7))) (b11 (byte raw (fx+ off 11))))
+         (cond
+           ((and (fx= w0 32772479322582851) (fx= w1 1886999597) (fx= b11 101)) (values "Content-Type" 0))
+           ((and (fx= w0 28558102539414872) (fx= w1 1227715699) (fx= b11 100)) (values "X-Request-Id" 0))
+           (t (values (sub raw off (fx+ off 12)) 0)))))
+      ((13)
+       (if (and (fx= (bytes-u56-at raw off) 18908737005904195) (fx= (bytes-u32-at raw (fx+ off 7)) 1920233071)
+                (fx= (bytes-u16-at raw (fx+ off 11)) 27759))
+         (values "Cache-Control" 0)
+         (values (sub raw off (fx+ off 13)) 0)))
+      ((14)
+       (let ((w0 (bytes-u56-at raw off)) (w1 (bytes-u56-at raw (fx+ off 7))))
+         (cond
+           ((and (fx= w0 32772479322582851) (fx= w1 29401385160494125)) (values "Content-Length" 2))
+           ((and (fx= (fxor w0 9042521604759584) 32772479322582883) (fx= (fxor w1 9042521604759552) 29401385160502317))
+            (values (sub raw off (fx+ off 14)) 2))
+           (t (values (sub raw off (fx+ off 14)) 0)))))
+      ((17)
+       (let ((w0 (bytes-u56-at raw off)) (w1 (bytes-u56-at raw (fx+ off 7))) (w2 (bytes-u32-at raw (fx+ off 13))))
+         (cond
+           ((and (fx= w0 28541618606928468) (fx= w1 28269970513538418) (fx= w2 1735289188))
+            (values "Transfer-Encoding" 3))
+           ((and (fx= (fxor w0 9042521604759584) 28541618606928500)
+                 (fx= (fxor w1 9042521604751392) 28269970515635570)
+                 (fx= (fxor w2 538976288) 1735289188))
+            (values (sub raw off (fx+ off 17)) 3))
+           (t (values (sub raw off (fx+ off 17)) 0)))))
+      (else (values (sub raw off (fx+ off slen)) 0))))
+
+  ;; Exact-case interning of standard RFC 9110/9112/IANA HTTP header token values (100% case-preserving).
+  (def- intern-rfc-val ((raw str) (vs i64) (ve i64)) -> str
+    (case (fx- ve vs)
+      ((0) "")
+      ((1) (if (fx= (byte raw vs) 48) "0" (sub raw vs ve)))
+      ((3) (if (and (fx= (bytes-u16-at raw vs) 12074) (fx= (byte raw (fx+ vs 2)) 42)) "*/*" (sub raw vs ve)))
+      ((4) (if (fx= (bytes-u32-at raw vs) 1885960807) "gzip" (sub raw vs ve)))
+      ((5) (if (and (fx= (bytes-u32-at raw vs) 1936682083) (fx= (byte raw (fx+ vs 4)) 101)) "close" (sub raw vs ve)))
+      ((7) (if (fx= (bytes-u56-at raw vs) 28259009760159843) "chunked" (sub raw vs ve)))
+      ((9) (if (and (fx= (bytes-u56-at raw vs) 32765650325235060) (fx= (bytes-u16-at raw (fx+ vs 7)) 27757))
+             "text/html" (sub raw vs ve)))
+      ((10)
+       (let ((w0 (bytes-u56-at raw vs)))
+         (cond
+           ((and (fx= w0 30506145271866731) (fx= (bytes-u32-at raw (fx+ vs 6)) 1702259052)) "keep-alive")
+           ((and (fx= w0 30522646604572020) (fx= (bytes-u16-at raw (fx+ vs 7)) 26977) (fx= (byte raw (fx+ vs 9)) 110))
+            "text/plain")
+           (t (sub raw vs ve)))))
+      ((16)
+       (if (and (fx= (bytes-u56-at raw vs) 27412377182957665)
+                (fx= (bytes-u56-at raw (fx+ vs 7)) 32486374270527860)
+                (fx= (bytes-u16-at raw (fx+ vs 14)) 28271))
+         "application/json" (sub raw vs ve)))
+      (else (sub raw vs ve))))
+
   ;; Single-pass header-line scanner + parser: fuses tchar name scan, ':', printable-ASCII value scan, CRLF, OWS trim,
   ;; interning, and special-hdr-kind into ONE forward pass over raw[i..).
   ;; Returns (values tag name val kind next-or-err): tag 0=hdr, 1=empty-CRLF, 2=fallback-to-scan-line.
@@ -706,16 +822,15 @@
            (max-cr (if (fx< line-max-cr hdr-max-cr) line-max-cr hdr-max-cr)))
       (cond
         ((fx< max-cr i) (values 2 "" "" 0 0))
-        ((and (fx<= (fx+ i 2) n) (fx= (byte raw i) 13) (fx= (byte raw (fx+ i 1)) 10))
+        ((and (fx<= (fx+ i 2) n) (fx= (bytes-u16-at raw i) 2573))
          (values 1 "" "" 0 (fx+ i 2)))
         (t
          (let* ((cand-hi (fx+ max-cr 1))
                 (scan-hi (if (fx< cand-hi n) cand-hi n))
-                (col (scan-tchars-4 raw i (fx- scan-hi 4) scan-hi)))
+                (col (scan-tchars raw i scan-hi)))
            (if (and (fx> col i) (fx< col scan-hi) (fx= (byte raw col) 58))
              (let* ((v0 (fx+ col 1))
-                    (le0 (scan-ascii-4 raw v0 (fx- scan-hi 4) scan-hi))
-                    ;; HTAB / obs-text: finish the strict line scan from le0 (no rescan of the name or ASCII prefix).
+                    (le0 (scan-ascii-field raw v0 scan-hi))
                     (le (if (and (fx< le0 scan-hi) (let ((b0 (byte raw le0))) (or (fx= b0 9) (fx>= b0 128))))
                           (bind ((stag i64) (cr i64) (_nx i64) (_m str))
                                 (scan-line-slow raw le0 scan-hi n i max-line hdr-limit (fx<= line-max-cr hdr-max-cr) t)
@@ -727,7 +842,8 @@
                               (let ((v1 (fx+ v0 1))) (if (and (fx< v1 le) (ows? (byte raw v1))) (skip-ows raw (fx+ v1 1) le) v1))
                               (skip-ows raw v0 le)))
                         (ve (if (and (fx> le vs) (ows? (byte raw (fx- le 1)))) (rskip-ows raw vs (fx- le 1)) le)))
-                   (values 0 (intern-hdr-name raw i slen) (sub raw vs ve) (special-hdr-kind-span raw i slen) (fx+ le 2)))
+                   (bind ((nm str) (kd i64)) (intern-hdr-name-kind raw i slen)
+                     (values 0 nm (intern-rfc-val raw vs ve) kd (fx+ le 2))))
                  (values 2 "" "" 0 0)))
              (values 2 "" "" 0 0)))))))
 
@@ -744,7 +860,8 @@
                        (let ((v1 (fx+ v0 1))) (if (and (fx< v1 le) (ows? (byte raw v1))) (skip-ows raw (fx+ v1 1) le) v1))
                        (skip-ows raw v0 le)))
                  (ve (if (and (fx> le vs) (ows? (byte raw (fx- le 1)))) (rskip-ows raw vs (fx- le 1)) le)))
-            (values (intern-hdr-name raw i slen) (sub raw vs ve) (special-hdr-kind-span raw i slen) nil))
+            (bind ((nm str) (kd i64)) (intern-hdr-name-kind raw i slen)
+              (values nm (intern-rfc-val raw vs ve) kd nil)))
           (let ((c (find-byte-in raw i le 58)))
             (cond ((fx< c 0) (values "" "" 0 "http1: missing colon in header line"))
                   ((fx= c i) (values "" "" 0 "http1: empty header name"))
@@ -786,7 +903,7 @@
   (def- hdrs-size-cap ((hdrs (list (pair str str))) (acc i64) (max-out i64)) -> i64
     (if (null hdrs) acc
       (let* ((kv (car hdrs)) ((nm str) (car kv)) ((vl str) (cdr kv))
-             (nxt (fx+ acc (fx+ (fx+ (len nm) (len vl)) 4))))
+             (nxt (fx+ acc (fx+ (fx+ (string-length nm) (string-length vl)) 4))))
         (if (fx> nxt max-out) -1 (hdrs-size-cap (cdr hdrs) nxt max-out)))))
 
   ;; Encodes a serializer error string with a leading NUL byte (impossible in valid HTTP/1.x start lines).
@@ -795,4 +912,603 @@
 
   ;; Converts a NUL-encoded serializer return string back into (res/Result str str).
   (def- fmt-unwrap ((s str)) -> (res/Result str str)
-    (if (and (fx> (len s) 0) (fx= (byte s 0) 0)) (res/Err (sub s 1 (len s))) (res/Ok s))))
+    (if (and (fx> (string-length s) 0) (fx= (byte s 0) 0)) (res/Err (sub s 1 (string-length s))) (res/Ok s)))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Module-local fused start-line + header-block parser (zero cross-module calls)
+  ;; ---------------------------------------------------------------------------
+
+  ;; Scans an incomplete header-name prefix (before any ':'), rejecting whitespace and non-tchar bytes immediately.
+  (def- check-hname-prefix-loop ((raw str) (i i64) (end i64)) -> (res/Result bool str)
+    (if (fx>= i end)
+      (res/Ok t)
+      (let ((b (byte raw i)))
+        (cond
+          ((ows? b) (res/Err "http1: whitespace before colon in header name"))
+          ((not (tchar? b)) (res/Err "http1: invalid character in header name"))
+          (t (check-hname-prefix-loop raw (fx+ i 1) end))))))
+
+  ;; Rejects decidably invalid incomplete header or trailer line prefixes (obs-fold, bad name, missing colon before CR).
+  (def- check-hdr-line-prefix ((raw str) (i i64) (n i64)) -> (res/Result bool str)
+    (if (fx>= i n)
+      (res/Ok t)
+      (let ((b0 (byte raw i)))
+        (cond
+          ((and (fx= (fx+ i 1) n) (fx= b0 13)) (res/Ok t))
+          ((ows? b0) (res/Err "http1: obs-fold header continuation not allowed"))
+          ((fx= b0 58) (res/Err "http1: empty header name"))
+          (t
+           (let* ((has-cr (fx= (byte raw (fx- n 1)) 13))
+                  (end (if has-cr (fx- n 1) n))
+                  (col (find-byte-in raw i end 58)))
+             (cond
+               ((fx>= col 0)
+                (cond
+                  ((ows? (byte raw (fx- col 1))) (res/Err "http1: whitespace before colon in header name"))
+                  ((not (all-tchar-loop raw i col)) (res/Err "http1: invalid character in header name"))
+                  (t (res/Ok t))))
+               (has-cr (res/Err "http1: missing colon in header line"))
+               (t (check-hname-prefix-loop raw i end)))))))))
+
+  ;; Single-pass request start-line fast path: O(1) "GET " prefix + stride-4 SWAR VCHAR + " HTTP/1.1\r\n" word match.
+  (def- parse-req-start-fast ((raw str) (n i64) (max-line i64) (hdr-limit i64)) -> (values i64 str str str)
+    (let* ((hdr-max-cr (fx- hdr-limit 2))
+           (max-cr (if (fx< max-line hdr-max-cr) max-line hdr-max-cr))
+           (cand-hi (fx+ max-cr 1))
+           (scan-hi (if (fx< cand-hi n) cand-hi n)))
+      (cond
+        ((fx< max-cr 12) (values -1 "" "" ""))
+        ((and (fx>= scan-hi 16) (fx= (bytes-u32-at raw 0) 542393671)) ;; "GET "
+         (let ((sp2 (scan-vchars raw 4 scan-hi)))
+           (cond
+             ((and (fx> sp2 4) (fx<= (fx+ sp2 9) max-cr) (fx<= (fx+ sp2 11) n)
+                   (fx= (bytes-u56-at raw sp2) 13844295917520928) (fx= (bytes-u32-at raw (fx+ sp2 7)) 168636718))
+              (values (fx+ sp2 11) "GET" (sub raw 4 sp2) "HTTP/1.1"))
+             ((and (fx> sp2 4) (fx< sp2 scan-hi) (fx= (byte raw sp2) 32)
+                   (fx<= (fx+ sp2 9) max-cr) (fx<= (fx+ sp2 11) n) (fx= (bytes-u16-at raw (fx+ sp2 9)) 2573))
+              (let ((ver (match-http-version raw (fx+ sp2 1) (fx+ sp2 9))))
+                (if (fx> (string-length ver) 0) (values (fx+ sp2 11) "GET" (sub raw 4 sp2) ver) (values -1 "" "" ""))))
+             (t (values -1 "" "" "")))))
+        (t
+         (let ((sp1 (scan-tchars raw 0 scan-hi)))
+           (if (and (fx> sp1 0) (fx< sp1 scan-hi) (fx= (byte raw sp1) 32))
+             (let* ((tstart (fx+ sp1 1)) (sp2 (scan-vchars raw tstart scan-hi)))
+               (if (and (fx> sp2 tstart) (fx< sp2 scan-hi) (fx= (byte raw sp2) 32))
+                 (let ((le (fx+ sp2 9)))
+                   (if (and (fx<= le max-cr) (fx<= (fx+ le 2) n) (fx= (bytes-u16-at raw le) 2573))
+                     (let ((ver (match-http-version raw (fx+ sp2 1) le)))
+                       (if (fx> (string-length ver) 0)
+                         (values (fx+ le 2) (intern-method raw sp1) (sub raw tstart sp2) ver)
+                         (values -1 "" "" "")))
+                     (values -1 "" "" "")))
+                 (values -1 "" "" "")))
+             (values -1 "" "" "")))))))
+
+  ;; Single-pass status start-line fast path: 4-load O(1) "HTTP/1.1 200 OK\r\n" match + general status fallback.
+  (def- parse-status-start-fast ((raw str) (n i64) (max-line i64) (hdr-limit i64)) -> (values i64 str i64 str)
+    (let* ((hdr-max-cr (fx- hdr-limit 2))
+           (max-cr (if (fx< max-line hdr-max-cr) max-line hdr-max-cr)))
+      (cond
+        ((and (fx>= n 17) (fx>= max-cr 15)
+              (fx= (bytes-u56-at raw 0) 13001928209617992) (fx= (bytes-u56-at raw 7) 22271914499252273)
+              (fx= (bytes-u16-at raw 14) 3403) (fx= (byte raw 16) 10))
+         (values 17 "HTTP/1.1" 200 "OK"))
+        ((or (fx< n 14) (fx< max-cr 12)) (values -1 "" 0 ""))
+        (t
+         (let ((ver (match-http-version raw 0 8)))
+           (if (or (fx= (string-length ver) 0) (not (fx= (byte raw 8) 32)))
+             (values -1 "" 0 "")
+             (let ((d0 (byte raw 9)) (d1 (byte raw 10)) (d2 (byte raw 11)))
+               (if (not (and (digit? d0) (digit? d1) (digit? d2)))
+                 (values -1 "" 0 "")
+                 (let ((code (fx+ (fx+ (fx* (fx- d0 48) 100) (fx* (fx- d1 48) 10)) (fx- d2 48))))
+                   (cond
+                     ((or (fx< code 100) (fx> code 599)) (values -1 "" 0 ""))
+                     ((and (fx>= n 17) (fx>= max-cr 15) (fx= (byte raw 12) 32) (fx= (bytes-u32-at raw 13) 168643407))
+                      (values 17 ver code "OK"))
+                     ((fx= (bytes-u16-at raw 12) 2573) (values 14 ver code ""))
+                     ((fx= (byte raw 12) 32)
+                      (let* ((cand-hi (fx+ max-cr 1)) (scan-hi (if (fx< cand-hi n) cand-hi n))
+                             (le (scan-ascii-field raw 13 scan-hi)))
+                        (if (and (fx< le scan-hi) (fx< (fx+ le 1) n) (fx= (bytes-u16-at raw le) 2573))
+                          (values (fx+ le 2) ver code (sub raw 13 le))
+                          (values -1 "" 0 ""))))
+                     (t (values -1 "" 0 ""))))))))))))
+
+  ;; Packs parse-hdrs-fast bitfield: b0=req b1=h10 b2=forbid-cl-te b3=chk-cl-cap b4=has-te b5=te-last
+  ;; b6=has-cl b7=c-close b8=c-ka b9=te-ch b10=host-seen b12..29=rem-hdrs b32..58=hdr-limit.
+  (def- pack-hdr-st ((is-req bool) (is-10 bool) (forbid bool) (chk-cl bool) (max-hdrs i64) (hdr-limit i64)) -> i64
+    (fxor (if is-req 1 0)
+          (fxor (if is-10 2 0)
+                (fxor (if forbid 4 0)
+                      (fxor (if chk-cl 8 0) (fxor (fxshl max-hdrs 12) (fxshl hdr-limit 32)))))))
+
+  ;; Applies framing validation for one parsed header (val, kind) onto (st, cl-val) using unpacked max-body.
+  (def- apply-hdr-semantics-lex ((max-body i64) (st i64) (cl-val i64) (val str) (kind i64)) -> (values i64 i64 (? str))
+    (let ((st1 (fx- st 4096)))
+      (case kind
+        ((0) (values st1 cl-val nil))
+        ((1)
+         (cond ((and (not (fx= (fxand st 1) 0)) (not (fx= (fxand st 1024) 0))) (values 0 0 "http1: duplicate Host header"))
+               ((and (not (fx= (fxand st 1) 0)) (not (valid-host-value? val))) (values 0 0 "http1: invalid Host header value"))
+               (t (values (fxor st1 1024) cl-val nil))))
+        ((2)
+         (cond ((not (fx= (fxand st 4) 0)) (values 0 0 "http1: Content-Length not allowed in 1xx or 204 response"))
+               ((not (fx= (fxand st 16) 0)) (values 0 0 "http1: conflicting Transfer-Encoding and Content-Length headers"))
+               (t (bind ((cv i64) (ce (? str))) (parse-cl-mv val 0 (string-length val) (not (fx= (fxand st 64) 0)) cl-val)
+                    (cond ((not (null ce)) (values 0 0 ce))
+                          ((and (not (fx= (fxand st 8) 0)) (fx> cv max-body))
+                           (values 0 0 "http1: Content-Length exceeds max-body-bytes"))
+                          (t (values (fxor st1 64) cv nil)))))))
+        ((3)
+         (cond ((not (fx= (fxand st 2) 0)) (values 0 0 "http1: Transfer-Encoding not allowed in HTTP/1.0"))
+               ((not (fx= (fxand st 4) 0)) (values 0 0 "http1: Transfer-Encoding not allowed in 1xx or 204 response"))
+               ((not (fx= (fxand st 64) 0)) (values 0 0 "http1: conflicting Transfer-Encoding and Content-Length headers"))
+               (t (bind ((tc i64) (tl bool) (te (? str)))
+                        (parse-te-mv val (string-length val) (if (fx= (fxand st 512) 0) 0 1) (not (fx= (fxand st 32) 0)))
+                    (if (not (null te)) (values 0 0 te)
+                      (values (fxor (fxand st1 -545) (fxor 16 (fxor (if (fx= tc 1) 512 0) (if tl 32 0)))) cl-val nil))))))
+        (else
+         (bind ((cc bool) (ck bool) (ce (? str)))
+               (scan-conn-mv val (string-length val) (not (fx= (fxand st 128) 0)) (not (fx= (fxand st 256) 0)))
+           (if (not (null ce)) (values 0 0 ce) (values (fxor st1 (fxor (if cc 128 0) (if ck 256 0))) cl-val nil)))))))
+
+  ;; Cold fallback for parse-hdrs-fast when a header line has HTAB/obs-text, syntax/limit errors, or is incomplete.
+  (def- parse-one-hdr-slow-lex ((raw str) (i i64) (n i64) (max-line i64) (hdr-limit i64)) -> (values i64 str str i64 i64 (? str))
+    (bind ((stag i64) (le i64) (next i64) (smsg str)) (scan-line raw i n max-line hdr-limit)
+      (cond
+        ((fx= stag 1) (match (check-hdr-line-prefix raw i n) ((res/Err e) (values 3 "" "" 0 0 e)) ((res/Ok _) (values 2 "" "" 0 0 nil))))
+        ((fx= stag 2) (values 3 "" "" 0 0 smsg))
+        ((fx= le i) (values 1 "" "" 0 next nil))
+        (t (bind ((name str) (val str) (kind i64) (herr (? str))) (parse-header-line-fast raw i le)
+             (if (not (null herr)) (values 4 "" "" 0 0 herr) (values 0 name val kind next nil)))))))
+
+  ;; General one-header step for parse-hdrs-fast: returns (values tag name val next st2 cl2 err) with tag
+  ;; 0 = header, 1 = end of header block at next, 2 = incomplete, 3 = error (never recurses, O(1) Wasm32 stack).
+  (def- parse-hdr-general-one ((raw str) (i i64) (n i64) (max-line i64) (hdr-limit i64) (scan-hi i64)
+                               (lim1 i64) (st i64) (cl-val i64)) -> (values i64 str str i64 i64 i64 (? str))
+    (let ((col (scan-tchars raw i scan-hi)))
+      (if (and (fx> col i) (fx< col scan-hi) (fx= (byte raw col) 58))
+        (let* ((v0 (fx+ col 1))
+               (le (scan-ascii-field raw v0 scan-hi)))
+          (if (and (fx< le scan-hi) (fx= (byte raw le) 13) (fx< (fx+ le 1) n) (fx= (byte raw (fx+ le 1)) 10))
+            (if (fx= (fxand (fxshr st 12) 262143) 0)
+              (values 3 "" "" 0 0 0 "http1: header count exceeds max-headers")
+              (let* ((vs (if (and (fx< v0 le) (fx= (byte raw v0) 32))
+                           (let ((v1 (fx+ v0 1))) (if (and (fx< v1 le) (ows? (byte raw v1))) (skip-ows raw (fx+ v1 1) le) v1))
+                           (skip-ows raw v0 le)))
+                     (ve (if (and (fx> le vs) (ows? (byte raw (fx- le 1)))) (rskip-ows raw vs (fx- le 1)) le))
+                     (next-i (fx+ le 2)))
+                (bind ((nm str) (kd i64)) (intern-hdr-name-kind raw i (fx- col i))
+                  (case kd
+                    ((0) (values 0 nm (intern-rfc-val raw vs ve) next-i (fx- st 4096) cl-val nil))
+                    ((1)
+                     (cond ((and (not (fx= (fxand st 1) 0)) (not (fx= (fxand st 1024) 0)))
+                            (values 3 "" "" 0 0 0 "http1: duplicate Host header"))
+                           ((and (not (fx= (fxand st 1) 0)) (not (valid-host-span? raw vs ve)))
+                            (values 3 "" "" 0 0 0 "http1: invalid Host header value"))
+                           (t (values 0 nm (sub raw vs ve) next-i (fxor (fx- st 4096) 1024) cl-val nil))))
+                    (else
+                     (let ((val (intern-rfc-val raw vs ve)))
+                       (bind ((st2 i64) (cl2 i64) (serr (? str))) (apply-hdr-semantics-lex (fxshr lim1 27) st cl-val val kd)
+                         (if (not (null serr)) (values 3 "" "" 0 0 0 serr)
+                           (values 0 nm val next-i st2 cl2 nil)))))))))
+            (parse-hdr-slow-one raw i n max-line hdr-limit lim1 st cl-val)))
+        (parse-hdr-slow-one raw i n max-line hdr-limit lim1 st cl-val))))
+
+  ;; Static singleton immutable pairs for universal RFC 9110/9112 headers (zero heap allocation in parser).
+  (def- hdr-p-ka () -> (pair str str) (quote ("Connection" . "keep-alive")))
+  (def- hdr-p-close () -> (pair str str) (quote ("Connection" . "close")))
+  (def- hdr-p-chunked () -> (pair str str) (quote ("Transfer-Encoding" . "chunked")))
+  (def- hdr-p-plain () -> (pair str str) (quote ("Content-Type" . "text/plain")))
+  (def- hdr-p-acc-json () -> (pair str str) (quote ("Accept" . "application/json")))
+
+  ;; Zero-limit-check header-block loop with compact single shared value-scan tail (~3 KB L1-hot); tag 4 = fallback at i.
+  (def- parse-hdrs-bounded ((raw str) (i i64) (n i64) (lim1 i64) (st i64)
+                            (acc (list (pair str str)))) -> (values i64 (list (pair str str)) i64 i64 i64 (? str))
+    (cond
+      ((and (fx<= (fx+ i 2) n) (fx= (bytes-u16-at raw i) 2573))
+       (values 0 (if (or (null acc) (null (cdr acc))) acc (reverse acc)) (fx+ i 2) st 0 nil))
+      ((fx> (fx+ i 8) n) (values 4 acc i st 0 nil))
+      (t
+       (let ((b0 (byte raw i)))
+         (cond
+           ((and (fx= b0 72) (fx= (bytes-u32-at raw i) 1953722184) (fx= (bytes-u16-at raw (fx+ i 4)) 8250)) ;; "Host: "
+            (let* ((v0 (fx+ i 6)) (le (scan-host-dns raw v0 n)))
+              (if (and (fx< (fx+ le 1) n) (fx= (bytes-u16-at raw le) 2573))
+                (if (and (not (fx= (fxand st 1) 0)) (not (fx= (fxand st 1024) 0)))
+                  (values 2 nil 0 0 0 "http1: duplicate Host header")
+                  (parse-hdrs-bounded raw (fx+ le 2) n lim1 (fxor (fx- st 4096) 1024) (cons (cons "Host" (sub raw v0 le)) acc)))
+                (values 4 acc i st 0 nil))))
+           ((and (fx= b0 67) (fx<= (fx+ i 24) n)
+                 (fx= (bytes-u56-at raw i) 32760384594014019) (fx= (bytes-u32-at raw (fx+ i 7)) 980316009)
+                 (fx= (bytes-u56-at raw (fx+ i 11)) 27353033501666080) (fx= (bytes-u32-at raw (fx+ i 18)) 1702259052)
+                 (fx= (bytes-u16-at raw (fx+ i 22)) 2573))
+            (parse-hdrs-bounded raw (fx+ i 24) n lim1 (fxor (fx- st 4096) 256) (cons (hdr-p-ka) acc)))
+           ((and (fx= b0 84) (fx<= (fx+ i 28) n)
+                 (fx= (bytes-u56-at raw i) 28541618606928468) (fx= (bytes-u56-at raw (fx+ i 7)) 28269970513538418)
+                 (fx= (bytes-u56-at raw (fx+ i 14)) 29382387647868521) (fx= (bytes-u56-at raw (fx+ i 21)) 2829474616536693))
+            (cond ((not (fx= (fxand st 2) 0)) (values 2 nil 0 0 0 "http1: Transfer-Encoding not allowed in HTTP/1.0"))
+                  ((not (fx= (fxand st 4) 0)) (values 2 nil 0 0 0 "http1: Transfer-Encoding not allowed in 1xx or 204 response"))
+                  ((not (fx= (fxand st 64) 0)) (values 2 nil 0 0 0 "http1: conflicting Transfer-Encoding and Content-Length headers"))
+                  ((not (fx= (fxand st 512) 0)) (values 2 nil 0 0 0 "http1: duplicate chunked in Transfer-Encoding"))
+                  (t (parse-hdrs-bounded raw (fx+ i 28) n lim1 (fxor (fx- st 4096) 560) (cons (hdr-p-chunked) acc)))))
+           ((and (fx= b0 67) (fx<= (fx+ i 26) n)
+                 (fx= (bytes-u56-at raw i) 32772479322582851) (fx= (bytes-u56-at raw (fx+ i 7)) 9071406607848493)
+                 (fx= (bytes-u56-at raw (fx+ i 14)) 30522646604572020) (fx= (bytes-u32-at raw (fx+ i 21)) 225339745)
+                 (fx= (byte raw (fx+ i 25)) 10))
+            (parse-hdrs-bounded raw (fx+ i 26) n lim1 (fx- st 4096) (cons (hdr-p-plain) acc)))
+           ((and (fx= b0 65) (fx<= (fx+ i 26) n)
+                 (fx= (bytes-u56-at raw i) 16453574735389505) (fx= (byte raw (fx+ i 7)) 32)
+                 (fx= (bytes-u56-at raw (fx+ i 8)) 27412377182957665) (fx= (bytes-u56-at raw (fx+ i 15)) 32486374270527860)
+                 (fx= (bytes-u32-at raw (fx+ i 22)) 168652399))
+            (parse-hdrs-bounded raw (fx+ i 26) n lim1 (fx- st 4096) (cons (hdr-p-acc-json) acc)))
+           ((and (fx= b0 67) (fx<= (fx+ i 19) n)
+                 (fx= (bytes-u56-at raw i) 32760384594014019) (fx= (bytes-u32-at raw (fx+ i 7)) 980316009)
+                 (fx= (bytes-u56-at raw (fx+ i 11)) 3770721162257184) (fx= (byte raw (fx+ i 18)) 10))
+            (parse-hdrs-bounded raw (fx+ i 19) n lim1 (fxor (fx- st 4096) 128) (cons (hdr-p-close) acc)))
+           (t
+            ;; Single shared value-scan tail for Cookie / User-Agent / general kind=0 headers (tiny L1 footprint).
+            (bind ((nm str) (v0 i64))
+                  (cond
+                    ((and (fx= b0 67) (fx= (bytes-u56-at raw i) 16437052097654595) (fx= (byte raw (fx+ i 7)) 32))
+                     (values "Cookie" (fx+ i 8)))
+                    ((and (fx= b0 85) (fx<= (fx+ i 12) n) (fx= (bytes-u56-at raw i) 29063586049782613)
+                          (fx= (bytes-u32-at raw (fx+ i 7)) 980708965) (fx= (byte raw (fx+ i 11)) 32))
+                     (values "User-Agent" (fx+ i 12)))
+                    (t (let ((col (scan-tchars-1 raw i n)))
+                         (if (and (fx> col i) (fx< col n) (fx= (byte raw col) 58))
+                           (let ((slen (fx- col i)))
+                             (if (or (fx= slen 4) (fx= slen 10) (fx= slen 14) (fx= slen 17))
+                               (values "" -1)
+                               (values (sub raw i col)
+                                       (if (and (fx< (fx+ col 1) n) (fx= (byte raw (fx+ col 1)) 32)) (fx+ col 2) (fx+ col 1)))))
+                           (values "" -1)))))
+              (if (fx< v0 0)
+                (values 4 acc i st 0 nil)
+                (let ((le (scan-ascii-field raw v0 n)))
+                  (if (and (fx< (fx+ le 1) n) (fx= (bytes-u16-at raw le) 2573))
+                    (let* ((vs (if (and (fx< v0 le) (ows? (byte raw v0))) (skip-ows raw (fx+ v0 1) le) v0))
+                           (ve (if (and (fx> le vs) (ows? (byte raw (fx- le 1)))) (rskip-ows raw vs (fx- le 1)) le)))
+                      (parse-hdrs-bounded raw (fx+ le 2) n lim1 (fx- st 4096) (cons (cons nm (sub raw vs ve)) acc)))
+                    (values 4 acc i st 0 nil)))))))))))
+
+  ;; Full-cap one-header step for buffers exceeding line/header-bytes/header-count fast bounds or carrying CL/TE/Host variations.
+  (def- parse-hdr-one ((raw str) (i i64) (lim1 i64) (st i64) (cl-val i64)) -> (values i64 str str i64 i64 i64 (? str))
+    (let* ((n (string-length raw))
+           (max-line (fxand lim1 134217727))
+           (hdr-limit (fxshr st 32))
+           (hdr-max-cr (fx- hdr-limit 2))
+           (line-max-cr (fx+ i max-line))
+           (max-cr (if (fx< line-max-cr hdr-max-cr) line-max-cr hdr-max-cr)))
+      (cond
+        ((and (fx>= max-cr i) (fx<= (fx+ i 2) n) (fx= (bytes-u16-at raw i) 2573)) (values 1 "" "" (fx+ i 2) st cl-val nil))
+        ((fx< max-cr i) (parse-hdr-slow-one raw i n max-line hdr-limit lim1 st cl-val))
+        (t
+         (let* ((cand-hi (fx+ max-cr 1))
+                (scan-hi (if (fx< cand-hi n) cand-hi n)))
+           (parse-hdr-general-one raw i n max-line hdr-limit scan-hi lim1 st cl-val))))))
+
+  ;; Header-block driver: the only self-recursive function, so the block parses in O(1) Wasm32 stack even with
+  ;; --wasm-no-tail-call; runs parse-hdrs-bounded while the buffer fits all caps, else one parse-hdr-one step.
+  (def- parse-hdrs-fast ((raw str) (i i64) (lim1 i64) (st i64) (cl-val i64)
+                         (acc (list (pair str str)))) -> (values i64 (list (pair str str)) i64 i64 i64 (? str))
+    (let* ((n (string-length raw))
+           (max-line (fxand lim1 134217727))
+           (hdr-limit (fxshr st 32))
+           (rem-hdrs (fxand (fxshr st 12) 262143)))
+      (bind ((bt i64) (bacc (list (pair str str))) (bi i64) (bst i64) (bcl i64) (berr (? str)))
+      (if (and (fx= cl-val 0) (fx<= n max-line) (fx<= (fx+ n 2) hdr-limit) (fx<= (fx- n i) (fxshl rem-hdrs 2)))
+        (parse-hdrs-bounded raw i n lim1 st acc)
+              (values 4 acc i st cl-val nil))
+        (if (not (fx= bt 4)) (values bt bacc bi bst bcl berr)
+          (bind ((t2 i64) (nm str) (vl str) (nx i64) (st2 i64) (cl2 i64) (e2 (? str))) (parse-hdr-one raw bi lim1 bst bcl)
+            (cond ((fx= t2 0) (parse-hdrs-fast raw nx lim1 st2 cl2 (cons (cons nm vl) bacc)))
+                  ((fx= t2 1) (values 0 (if (or (null bacc) (null (cdr bacc))) bacc (reverse bacc)) nx st2 cl2 nil))
+                  ((fx= t2 2) (values 1 nil 0 0 0 nil))
+                  (t (values 2 nil 0 0 0 e2))))))))
+
+  ;; Runs parse-hdrs-bounded directly (caller proved the buffer fits all caps), finishing via parse-hdrs-fast on fallback.
+  (def- parse-hdrs-from-bounded ((raw str) (i i64) (n i64) (lim1 i64) (st i64)) -> (values i64 (list (pair str str)) i64 i64 i64 (? str))
+    (bind ((bt i64) (bacc (list (pair str str))) (bi i64) (bst i64) (bcl i64) (berr (? str))) (parse-hdrs-bounded raw i n lim1 st nil)
+      (if (fx= bt 4) (parse-hdrs-fast raw bi lim1 bst bcl bacc) (values bt bacc bi bst bcl berr))))
+
+  ;; Cold one-header step for HTAB/obs-text/errors/incomplete lines (same result contract as parse-hdr-general-one).
+  (def- parse-hdr-slow-one ((raw str) (i i64) (n i64) (max-line i64) (hdr-limit i64) (lim1 i64)
+                            (st i64) (cl-val i64)) -> (values i64 str str i64 i64 i64 (? str))
+    (bind ((stag i64) (snm str) (sval str) (sk i64) (snext i64) (serr (? str)))
+          (parse-one-hdr-slow-lex raw i n max-line hdr-limit)
+      (cond ((fx= stag 1) (values 1 "" "" snext st cl-val nil))
+            ((fx= stag 2) (values 2 "" "" 0 0 0 nil))
+            ((fx= stag 3) (values 3 "" "" 0 0 0 serr))
+            ((fx= (fxand (fxshr st 12) 262143) 0) (values 3 "" "" 0 0 0 "http1: header count exceeds max-headers"))
+            ((fx= stag 4) (values 3 "" "" 0 0 0 serr))
+            (t (bind ((st2 i64) (cl2 i64) (aerr (? str))) (apply-hdr-semantics-lex (fxshr lim1 27) st cl-val sval sk)
+                 (if (not (null aerr)) (values 3 "" "" 0 0 0 aerr) (values 0 snm sval snext st2 cl2 nil)))))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Module-local canonical CRLF-safe HTTP/1.1 serializer (zero cross-module calls)
+  ;; ---------------------------------------------------------------------------
+
+  ;; Validates trailers and returns exact total trailer wire bytes (including "0\r\n" and final "\r\n"), failing fast over max-out.
+  (def- size-and-validate-trailers ((trailers (list (pair str str))) (acc i64)
+                                    (max-out i64)) -> (res/Result i64 str)
+    (if (null trailers)
+      (if (fx> acc max-out) (res/Err "http1: formatted output exceeds 64 MiB limit") (res/Ok acc))
+      (let* ((kv (car trailers)) ((name str) (car kv)) ((val str) (cdr kv))
+             (nl (string-length name)) (vl (string-length val)))
+        (cond
+          ((or (fx= nl 0) (not (all-tchar-loop name 0 nl))) (res/Err "http1: invalid trailer header name"))
+          ((forbidden-trailer-name? name) (res/Err "http1: forbidden framing or routing header in trailer"))
+          ((not (all-field-bytes-loop val 0 vl)) (res/Err "http1: invalid control character in trailer value"))
+          (t (let ((nb (fx+ acc (fx+ (fx+ nl vl) 4))))
+               (if (fx> nb max-out) (res/Err "http1: formatted output exceeds 64 MiB limit")
+                 (size-and-validate-trailers (cdr trailers) nb max-out))))))))
+
+  ;; Computes exact chunked wire byte length (body chunks + "0\r\n" + trailers + "\r\n") in O(len trailers) without allocating chunks.
+  (def- presize-chunked ((blen i64) (csz i64) (trailers (list (pair str str))) (budget i64)) -> (res/Result i64 str)
+    (match (size-and-validate-trailers trailers 5 budget)
+      ((res/Err e) (res/Err e))
+      ((res/Ok tr-bytes)
+       (if (fx= blen 0) (res/Ok tr-bytes)
+         (let* ((q (fx/ blen csz))
+                (r (fx- blen (fx* q csz)))
+                (full-wire (fx* q (fx+ (fx+ (hex-len csz) csz) 4)))
+                (rem-wire (if (fx> r 0) (fx+ (fx+ (hex-len r) r) 4) 0))
+                (total (fx+ (fx+ full-wire rem-wire) tr-bytes)))
+           (if (fx> total budget) (res/Err "http1: formatted output exceeds 64 MiB limit") (res/Ok total)))))))
+
+  ;; Appends the lowercase hex digits of v from bit shift sh down to 0.
+  (def- push-hex ((sb !strbuf) (v i64) (sh i64)) -> !strbuf
+    (if (fx< sh 0) sb
+      (let ((d (fxand (fxshr v sh) 15)))
+        (push-hex (strbuf-push-byte! sb (if (fx< d 10) (fx+ 48 d) (fx+ 87 d))) v (fx- sh 4)))))
+
+  ;; Appends chunks and the last-chunk line. CRLF is the little-endian word 0x0A0D (2573).
+  (def- write-chunks ((body str) (i i64) (n i64) (csz i64) (sb !strbuf)) -> !strbuf
+    (if (fx>= i n)
+      (strbuf-push-str! sb "0\r\n")
+      (let* ((take (if (fx< (fx- n i) csz) (fx- n i) csz))
+             ((hd !strbuf) (push-hex sb take (fx* 4 (fx- (hex-len take) 1)))))
+        (write-chunks body (fx+ i take) n csz
+                      (strbuf-push-u16! (strbuf-push-slice! (strbuf-push-u16! hd 2573) body i (fx+ i take)) 2573)))))
+
+  ;; Appends "name: value\r\n" per validated header/trailer pair using inline 2-byte stores (": " = 8250, "\r\n" = 2573).
+  (def- write-hdr-pairs ((hdrs (list (pair str str))) (sb !strbuf)) -> !strbuf
+    (if (null hdrs) sb
+      (let* ((kv (car hdrs))
+             ((s1 !strbuf) (strbuf-push-u16! (strbuf-push-str! sb (car kv)) 8250))
+             ((s2 !strbuf) (strbuf-push-u16! (strbuf-push-str! s1 (cdr kv)) 2573)))
+        (write-hdr-pairs (cdr hdrs) s2))))
+
+  ;; Encodes a serializer error into sb (leading NUL byte + msg) while keeping linear !strbuf flow for zero-copy freeze.
+  (def- fmt-sb-err ((sb !strbuf) (msg str)) -> !strbuf
+    (strbuf-push-str! (strbuf-push-byte! (strbuf-clear! sb) 0) msg))
+
+  ;; Finalizes a single-pass formatted HTTP/1.x message into affine !strbuf (O(1) fast exits for GET-empty & 1-chunk 200 OK).
+  (def- fmt-finish-msg-lex ((st i64) (cl-val i64) (body str) (trailers (list (pair str str))) (sb !strbuf)) -> !strbuf
+    (let ((fl (fxand st 4095)) (nb (fxshr st 12)) (blen (string-length body)))
+      (cond
+        ((and (fx= fl 41) (fx= blen 0) (null trailers) (fx<= (fx+ nb 2) 67108864))
+         (strbuf-push-u16! sb 2573))
+        ((and (fx= fl 472) (null trailers) (fx> blen 0) (fx<= blen 255) (fx<= (fx+ nb (fx+ blen 13)) 67108864))
+         (let* (((s1 !strbuf) (strbuf-push-u16! sb 2573))
+                ((s2 !strbuf) (if (fx< blen 16)
+                                (strbuf-push-byte! s1 (if (fx< blen 10) (fx+ 48 blen) (fx+ 87 blen)))
+                                (let ((hi (fxshr blen 4)) (lo (fxand blen 15)))
+                                  (strbuf-push-u16! s1 (fxor (if (fx< hi 10) (fx+ 48 hi) (fx+ 87 hi))
+                                                             (fxshl (if (fx< lo 10) (fx+ 48 lo) (fx+ 87 lo)) 8))))))
+                ((s3 !strbuf) (strbuf-push-str! (strbuf-push-u16! s2 2573) body)))
+           (strbuf-push-u56! s3 2829086589192717)))
+        (t (fmt-finish-msg-cold st cl-val body trailers sb nb blen)))))
+
+  ;; Full RFC 9112 finalizer for HTTP/1.0, fixed CL, auto-CL, multi-chunk, trailers, 1xx/204/304, and validation errors.
+  (def- fmt-finish-msg-cold ((st i64) (cl-val i64) (body str) (trailers (list (pair str str)))
+                             (sb !strbuf) (nb i64) (blen i64)) -> !strbuf
+    (let* ((is-req (not (fx= (fxand st 1) 0))) (is-10 (not (fx= (fxand st 2) 0)))
+           (is-1xx-204 (not (fx= (fxand st 4) 0))) (allow-body (not (fx= (fxand st 8) 0)))
+           (auto-cl-empty (not (fx= (fxand st 16) 0))) (host-seen (not (fx= (fxand st 32) 0)))
+           (has-te (not (fx= (fxand st 64) 0))) (te-ok (and (not (fx= (fxand st 128) 0)) (not (fx= (fxand st 256) 0))))
+           (has-cl (not (fx= (fxand st 512) 0))))
+      (cond
+        ((and is-req (not is-10) (not host-seen)) (fmt-sb-err sb "http1: HTTP/1.1 request requires Host header"))
+        ((and has-te is-10) (fmt-sb-err sb "http1: Transfer-Encoding not allowed in HTTP/1.0"))
+        ((and (not is-req) has-te is-1xx-204) (fmt-sb-err sb "http1: Transfer-Encoding not allowed in 1xx or 204 response"))
+        ((and (not is-req) has-cl is-1xx-204) (fmt-sb-err sb "http1: Content-Length not allowed in 1xx or 204 response"))
+        ((and has-te (not te-ok)) (fmt-sb-err sb "http1: chunked must be the final Transfer-Encoding"))
+        ((and (not (null trailers)) (not has-te)) (fmt-sb-err sb "http1: trailers require Transfer-Encoding: chunked"))
+        ((not allow-body)
+         (cond ((fx> blen 0) (fmt-sb-err sb "http1: response status does not allow a message body"))
+               ((not (null trailers)) (fmt-sb-err sb "http1: trailers not allowed on response status without message body"))
+               ((fx> (fx+ nb 2) 67108864) (fmt-sb-err sb "http1: formatted output exceeds 64 MiB limit"))
+               (t (strbuf-push-u16! sb 2573))))
+        (has-te
+         (let ((nb1 (fx+ nb 2)) (csz (if (fx> blen 0) blen 1)))
+           (if (fx> nb1 67108864) (fmt-sb-err sb "http1: formatted output exceeds 64 MiB limit")
+             (match (presize-chunked blen csz trailers (fx- 67108864 nb1))
+               ((res/Err e) (fmt-sb-err sb e))
+               ((res/Ok _)
+                (let* (((s1 !strbuf) (strbuf-push-u16! sb 2573))
+                       ((s2 !strbuf) (write-chunks body 0 blen csz s1)))
+                  (strbuf-push-u16! (write-hdr-pairs trailers s2) 2573)))))))
+        (has-cl
+         (cond ((not (fx= cl-val blen)) (fmt-sb-err sb "http1: Content-Length header does not match body length"))
+               ((fx> (fx+ (fx+ nb 2) blen) 67108864) (fmt-sb-err sb "http1: formatted output exceeds 64 MiB limit"))
+               ((fx> blen 0) (strbuf-push-str! (strbuf-push-u16! sb 2573) body))
+               (t (strbuf-push-u16! sb 2573))))
+        ((or (fx> blen 0) auto-cl-empty)
+         (if (fx> (fx+ nb (fx+ (fx+ (dec-len blen) 20) blen)) 67108864)
+           (fmt-sb-err sb "http1: formatted output exceeds 64 MiB limit")
+           (let* (((s1 !strbuf) (strbuf-push-i64! (strbuf-push-str! sb "Content-Length: ") blen))
+                  ((s2 !strbuf) (strbuf-push-u32! s1 168626701)))
+             (if (fx> blen 0) (strbuf-push-str! s2 body) s2))))
+        ((fx> (fx+ nb 2) 67108864) (fmt-sb-err sb "http1: formatted output exceeds 64 MiB limit"))
+        (t (strbuf-push-u16! sb 2573)))))
+
+  ;; Cold one-time check once formatted output passes 1 MiB (st bit 1024 records it): rejects header lists whose
+  ;; remaining headers plus body exceed 64 MiB before the buffer grows further (HEAD~1 rejected them before allocating).
+  (def- fmt-rest-fits? ((rest (list (pair str str))) (nb i64) (blen i64)) -> bool
+    (let ((hsz (hdrs-size-cap rest nb 67108864)))
+      (and (fx>= hsz 0) (fx<= (fx+ (fx+ hsz 2) blen) 67108864))))
+
+  ;; Compact L1-hot single-pass header validator + emitter (single shared all-field-bytes-loop + emit tail -> ~2.5 KB).
+  (def- fmt-emit-hdrs-lex ((hdrs (list (pair str str))) (st i64) (cl-val i64) (body str)
+                          (trailers (list (pair str str))) (sb !strbuf)) -> !strbuf
+    (if (null hdrs)
+      (fmt-finish-msg-lex st cl-val body trailers sb)
+      (let* ((kv (car hdrs)) ((name str) (car kv)) ((val str) (cdr kv))
+             (nlen (string-length name)) (vlen (string-length val))
+             (nb (fx+ (fxshr st 12) (fx+ (fx+ nlen vlen) 4))) (big (fx> nb 1048576)))
+        (if (or (fx> nb 67108864) (and big (fx= (fxand st 1024) 0) (not (fmt-rest-fits? (cdr hdrs) nb (string-length body)))))
+          (fmt-sb-err sb "http1: formatted output exceeds 64 MiB limit")
+          (let ((st-nb (fxor (fxand st 4095) (fxor (fxshl nb 12) (if big 1024 0)))))
+            (cond
+              ((and (eq name "Connection") (eq val "keep-alive"))
+               (fmt-emit-hdrs-lex (cdr hdrs) st-nb cl-val body trailers (strbuf-push-str! sb "Connection: keep-alive\r\n")))
+              ((and (eq name "Transfer-Encoding") (eq val "chunked"))
+               (cond ((not (fx= (fxand st 512) 0)) (fmt-sb-err sb "http1: conflicting Transfer-Encoding and Content-Length headers"))
+                     ((not (fx= (fxand st 128) 0)) (fmt-sb-err sb "http1: duplicate chunked in Transfer-Encoding"))
+                     (t (fmt-emit-hdrs-lex (cdr hdrs) (fxor st-nb 448) cl-val body trailers (strbuf-push-str! sb "Transfer-Encoding: chunked\r\n")))))
+              ((and (eq name "Content-Type") (eq val "text/plain"))
+               (fmt-emit-hdrs-lex (cdr hdrs) st-nb cl-val body trailers (strbuf-push-str! sb "Content-Type: text/plain\r\n")))
+              ((and (eq name "Accept") (eq val "application/json"))
+               (fmt-emit-hdrs-lex (cdr hdrs) st-nb cl-val body trailers (strbuf-push-str! sb "Accept: application/json\r\n")))
+              ((and (eq name "Host") (not (fx= (fxand st 1) 0)))
+               (cond ((not (fx= (fxand st 32) 0)) (fmt-sb-err sb "http1: duplicate Host header"))
+                     ((valid-host-span? val 0 vlen)
+                      (fmt-emit-hdrs-lex (cdr hdrs) (fxor st-nb 32) cl-val body trailers
+                                         (strbuf-push-u16! (strbuf-push-str! (strbuf-push-str! sb "Host: ") val) 2573)))
+                     ((not (all-field-bytes-loop val 0 vlen)) (fmt-sb-err sb "http1: invalid control character in header value"))
+                     (t (fmt-sb-err sb "http1: invalid Host header value"))))
+              ((or (eq name "Cookie") (eq name "User-Agent")
+                   (and (not (fx= nlen 4)) (not (fx= nlen 10)) (not (fx= nlen 14)) (not (fx= nlen 17))
+                        (fx> nlen 0) (all-tchar-loop name 0 nlen)))
+               (if (all-field-bytes-loop val 0 vlen)
+                 (fmt-emit-hdrs-lex (cdr hdrs) st-nb cl-val body trailers
+                                    (strbuf-push-u16! (strbuf-push-str! (strbuf-push-u16! (strbuf-push-str! sb name) 8250) val) 2573))
+                 (fmt-sb-err sb "http1: invalid control character in header value")))
+              (t (bind ((st2 i64) (cl2 i64) (serr (? str))) (fmt-hdr-slow-check name nlen val vlen st st-nb cl-val)
+                   (if (not (null serr)) (fmt-sb-err sb serr)
+                     (fmt-emit-hdrs-lex (cdr hdrs) st2 cl2 body trailers
+                                        (strbuf-push-u16! (strbuf-push-str! (strbuf-push-u16! (strbuf-push-str! sb name) 8250) val) 2573)))))))))))
+
+  ;; Cold framing validator for rare serializer headers (non-exact Host/CL/TE/Connection).
+  (def- fmt-hdr-special-lex ((kind i64) (st i64) (st-nb i64) (cl-val i64) (val str) (vlen i64)) -> (values i64 i64 (? str))
+    (case kind
+      ((1)
+       (cond ((and (not (fx= (fxand st 1) 0)) (not (fx= (fxand st 32) 0))) (values 0 0 "http1: duplicate Host header"))
+             ((and (not (fx= (fxand st 1) 0)) (not (valid-host-span? val 0 vlen))) (values 0 0 "http1: invalid Host header value"))
+             (t (values (fxor st-nb 32) cl-val nil))))
+      ((2)
+       (if (not (fx= (fxand st 64) 0))
+         (values 0 0 "http1: conflicting Transfer-Encoding and Content-Length headers")
+         (bind ((cv i64) (ce (? str))) (parse-cl-mv val 0 vlen (not (fx= (fxand st 512) 0)) cl-val)
+           (if (not (null ce)) (values 0 0 ce) (values (fxor st-nb 512) cv nil)))))
+      ((3)
+       (if (not (fx= (fxand st 512) 0))
+         (values 0 0 "http1: conflicting Transfer-Encoding and Content-Length headers")
+         (bind ((tc i64) (tl bool) (te (? str)))
+               (parse-te-mv val vlen (if (fx= (fxand st 128) 0) 0 1) (not (fx= (fxand st 256) 0)))
+           (if (not (null te)) (values 0 0 te)
+             (values (fxor (fxand st-nb -385) (fxor 64 (fxor (if (fx= tc 1) 128 0) (if tl 256 0)))) cl-val nil)))))
+      (else
+       (bind ((_cc bool) (_ck bool) (ce (? str))) (scan-conn-mv val vlen nil nil)
+         (if (not (null ce)) (values 0 0 ce) (values st-nb cl-val nil))))))
+
+  ;; Cold validator for rare / non-interned serializer headers: returns (values st2 cl2 err) without touching the
+  ;; buffer, so fmt-emit-hdrs-lex stays self-tail-recursive (O(1) Wasm32 stack under --wasm-no-tail-call).
+  (def- fmt-hdr-slow-check ((name str) (nlen i64) (val str) (vlen i64)
+                            (st i64) (st-nb i64) (cl-val i64)) -> (values i64 i64 (? str))
+    (let ((kk (known-hdr-kind name)))
+      (cond
+        ((and (fx< kk 0) (or (fx= nlen 0) (not (all-tchar-loop name 0 nlen))))
+         (values 0 0 "http1: invalid header name in serializer"))
+        ((not (all-field-bytes-loop val 0 vlen))
+         (values 0 0 "http1: invalid control character in header value"))
+        (t
+         (let ((kind (if (fx>= kk 0) kk (special-hdr-kind name))))
+           (if (fx= kind 0) (values st-nb cl-val nil) (fmt-hdr-special-lex kind st st-nb cl-val val vlen)))))))
+
+  ;; Estimates exact output buffer size when body > 16 KiB or trailers are present (enforcing 64 MiB cap pre-allocation).
+  (def- fmt-init-cap-lex ((start-len i64) (hdrs (list (pair str str))) (blen i64)
+                          (trailers (list (pair str str)))) -> i64
+    (let ((hsz (hdrs-size-cap hdrs start-len 67108864)))
+      (if (or (fx< hsz 0) (fx> blen 67108864) (fx> (fx+ (fx+ hsz 2) blen) 67108864)) -1
+        (let* ((tr-est (if (null trailers) 0 (match (size-and-validate-trailers trailers 5 67108864) ((res/Ok sz) sz) ((res/Err _) 0))))
+               (est (fx+ hsz (fx+ 28 (fx+ blen tr-est)))))
+          (if (fx> est 67108864) 67108864 est)))))
+
+  ;; Single-pass RFC 9112 request formatter returning raw str (leading NUL on error) to avoid ADT tail-guard frames.
+  (def- fmt-request-str ((method str) (target str) (version str) (headers (list (pair str str)))
+                         (body str) (trailers (list (pair str str)))) -> str
+    (let ((mlen (string-length method)) (tlen (string-length target)) (blen (string-length body))
+          (meth-ok (or (eq method "GET") (eq method "POST") (eq method "PUT") (eq method "HEAD") (eq method "DELETE")))
+          (is-11 (eq version "HTTP/1.1")))
+      (cond
+        ((and (not meth-ok) (or (fx= mlen 0) (not (all-tchar-loop method 0 mlen)))) (fmt-err "http1: invalid HTTP method token"))
+        ((or (fx= tlen 0) (not (all-vchar-loop target 0 tlen))) (fmt-err "http1: invalid request target"))
+        ((and (not is-11) (not (valid-http-version? version))) (fmt-err "http1: unsupported or malformed HTTP version"))
+        (t
+         (let* ((start-len (fx+ (fx+ (fx+ mlen tlen) (string-length version)) 4))
+                (cap (cond ((fx> start-len 67108864) -1)
+                           ((and (fx<= blen 16384) (null trailers) (fx<= start-len 4096))
+                            (fx+ start-len (fx+ blen 240)))
+                           (t (fmt-init-cap-lex start-len headers blen trailers)))))
+           (if (fx< cap 0) (fmt-err "http1: formatted output exceeds 64 MiB limit")
+             (let* ((is-10 (and (not is-11) (or (eq version "HTTP/1.0") (equal version "HTTP/1.0"))))
+                    (st0 (fxor 9 (fxor (if is-10 2 0) (fxshl start-len 12))))
+                    ((s0 !strbuf) (strbuf-new cap))
+                    ((s1 !strbuf) (if (eq method "GET") (strbuf-push-u32! s0 542393671)
+                                    (strbuf-push-byte! (strbuf-push-str! s0 method) 32)))
+                    ((s2 !strbuf) (strbuf-push-str! s1 target))
+                    ((s3 !strbuf) (if (not is-10)
+                                    (strbuf-push-u32! (strbuf-push-u56! s2 13844295917520928) 168636718)
+                                    (strbuf-push-u16! (strbuf-push-str! (strbuf-push-byte! s2 32) version) 2573)))
+                    ((s4 !strbuf) (fmt-emit-hdrs-lex headers st0 0 body trailers s3)))
+               (strbuf-to-str s4))))))))
+
+  ;; Single-pass module-local RFC 9112 request formatter wrapped in Result.
+  (def- fmt-request-fast ((method str) (target str) (version str) (headers (list (pair str str)))
+                          (body str) (trailers (list (pair str str)))) -> (res/Result str str)
+    (let ((out (fmt-request-str method target version headers body trailers)))
+      (if (and (fx> (string-length out) 0) (fx= (byte out 0) 0))
+        (res/Err (sub out 1 (string-length out)))
+        (res/Ok out))))
+
+  ;; Single-pass RFC 9112 response formatter returning raw str (leading NUL on error) to avoid ADT tail-guard frames.
+  (def- fmt-response-str ((version str) (status i64) (reason str) (headers (list (pair str str)))
+                          (body str) (trailers (list (pair str str)))) -> str
+    (let ((blen (string-length body))
+          (reason-ok (or (eq reason "OK") (fx= (string-length reason) 0)))
+          (is-11 (eq version "HTTP/1.1")))
+      (cond
+        ((and (not is-11) (not (valid-http-version? version))) (fmt-err "http1: unsupported or malformed HTTP version"))
+        ((or (< status 100) (> status 599)) (fmt-err "http1: HTTP status code out of 100..599 range"))
+        ((and (not reason-ok) (not (all-field-bytes-loop reason 0 (string-length reason))))
+         (fmt-err "http1: invalid control character in reason phrase"))
+        (t
+         (let* ((start-len (fx+ (fx+ (fx+ (string-length version) 3) (string-length reason)) 4))
+                (cap (cond ((fx> start-len 67108864) -1)
+                           ((and (fx<= blen 16384) (null trailers) (fx<= start-len 4096))
+                            (fx+ start-len (fx+ blen 240)))
+                           (t (fmt-init-cap-lex start-len headers blen trailers)))))
+           (if (fx< cap 0) (fmt-err "http1: formatted output exceeds 64 MiB limit")
+             (let* ((is-10 (and (not is-11) (or (eq version "HTTP/1.0") (equal version "HTTP/1.0"))))
+                    (is-1xx-204 (or (and (fx>= status 100) (fx<= status 199)) (fx= status 204)))
+                    (allow-body (not (or is-1xx-204 (fx= status 304))))
+                    (st0 (fxor 16 (fxor (if is-10 2 0) (fxor (if is-1xx-204 4 0)
+                                                             (fxor (if allow-body 8 0) (fxshl start-len 12))))))
+                    ((s0 !strbuf) (strbuf-new cap))
+                    ((s1 !strbuf) (if (and (not is-10) (fx= status 200) (eq reason "OK"))
+                                    (strbuf-push-byte! (strbuf-push-u16! (strbuf-push-u56! (strbuf-push-u56! s0 13001928209617992) 22271914499252273) 3403) 10)
+                                    (strbuf-push-u16! (strbuf-push-str! (strbuf-push-byte! (strbuf-push-i64! (strbuf-push-byte! (strbuf-push-str! s0 version) 32) status) 32) reason) 2573)))
+                    ((s2 !strbuf) (fmt-emit-hdrs-lex headers st0 0 body trailers s1)))
+               (strbuf-to-str s2))))))))
+
+  ;; Single-pass module-local RFC 9112 response formatter wrapped in Result.
+  (def- fmt-response-fast ((version str) (status i64) (reason str) (headers (list (pair str str)))
+                           (body str) (trailers (list (pair str str)))) -> (res/Result str str)
+    (let ((out (fmt-response-str version status reason headers body trailers)))
+      (if (and (fx> (string-length out) 0) (fx= (byte out 0) 0))
+        (res/Err (sub out 1 (string-length out)))
+        (res/Ok out)))))

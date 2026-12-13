@@ -1154,6 +1154,120 @@
       (ck "fmt-unwrap: rejects CL + TE conflict in response serializer" (res/err-p fmt-cl-te))
       (ck "fmt-unwrap: control valid HTTP/1.1 200 OK response succeeds" (res/ok-p fmt-ok)))))
 
+;; Erases a static type for forged-struct copy regressions without allocating.
+(def- (as-any a b) ((x a)) -> b (let ((y (if (eq 0 1) 0 x))) y))
+
+;; Copies struct vector v with slot i replaced by x to test forged/mutated struct rejection.
+(def- (vput a b) ((v a) (i i64) (x b)) -> a
+  (let (((w (vec b)) (as-any v))) (as-any (put w i x))))
+
+;; Targeted regressions for SWAR/word-scanned HTTP/1.1 lexer & fused formatter fast paths: 7/8/16-byte CTL/non-ASCII
+;; boundaries, mixed-case TE/CL smuggling, chunk framing boundaries, exact multi-header roundtrips, and forged structs.
+(def- t-fastpath-lex-and-format-regressions ((tl Tally)) -> Tally
+  (let* ((req-err (lambda ((raw str)) -> bool (res/err-p (http/http-parse-request raw))))
+         (rsp-err (lambda ((raw str)) -> bool (res/err-p (http/http-parse-response raw))))
+         ;; 7/8/16-byte word-scan boundaries with embedded CTL (0x00, 0x07, 0x1F, 0x7F) and obs-text/bare CR.
+         (v-ctl7 (cat "GET / HTTP/1.1\r\nHost: a\r\nX-A: 123456" (bytes-byte 7) "z\r\n\r\n"))
+         (v-ctl8 (cat "GET / HTTP/1.1\r\nHost: a\r\nX-A: 1234567" (bytes-byte 31) "z\r\n\r\n"))
+         (v-del16 (cat "GET / HTTP/1.1\r\nHost: a\r\nX-A: 0123456789abcde" (bytes-byte 127) "\r\n\r\n"))
+         (v-nul16 (cat "GET / HTTP/1.1\r\nHost: a\r\nX-A: 0123456789abcdef" (bytes-byte 0) "\r\n\r\n"))
+         (nm-bad8 "GET / HTTP/1.1\r\nHost: a\r\nABCDEFG(H: ok\r\n\r\n")
+         (tgt-ctl8 (cat "GET /1234567" (bytes-byte 127) " HTTP/1.1\r\nHost: a\r\n\r\n"))
+         (cl-plus "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: +4\r\n\r\n1234")
+         (cl-neg "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: -4\r\n\r\n")
+         (cl-hex "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 0x4\r\n\r\n1234")
+         (cl-sp "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 1 2\r\n\r\n12")
+         (te-mixed-cl "POST / HTTP/1.1\r\nHost: a\r\nTrAnSfEr-EnCoDiNg: ChUnKeD\r\nCoNtEnT-LeNgTh: 0\r\n\r\n0\r\n\r\n")
+         (te-mixed-ok "POST /p HTTP/1.1\r\nHost: a\r\nTrAnSfEr-EnCoDiNg: ChUnKeD\r\n\r\n4\r\nBody\r\n0\r\n\r\n")
+         (chk-bad-crlf "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nBodyXX0\r\n\r\n")
+         (chk-bad-hex "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4g\r\nBody\r\n0\r\n\r\n")
+         (rsp-ctl-rsn (cat "HTTP/1.1 200 OK" (bytes-byte 127) "\r\nContent-Length: 0\r\n\r\n"))
+         (ok-req (match (http/http-parse-request "POST /v1/items?a=1 HTTP/1.1\r\nHost: api.example.test\r\nUser-Agent: bench/1\r\nAccept: */*\r\nContent-Type: application/json\r\nContent-Length: 11\r\n\r\n{\"ok\":true}")
+                   ((res/Ok (http/Complete r)) r)
+                   (_ (error "fastpath control request failed"))))
+         (ok-rsp (match (http/http-parse-response "HTTP/1.1 200 OK\r\nServer: edge\r\nContent-Type: text/plain\r\nX-Req-Id: abcdef0123456789\r\nTransfer-Encoding: chunked\r\n\r\n5;ext=1\r\nHello\r\n6\r\n World\r\n0\r\nX-Check: done\r\n\r\n")
+                   ((res/Ok (http/Complete r)) r)
+                   (_ (error "fastpath control response failed"))))
+         ;; Forged/mutated HttpRequest and HttpResponse structs rejected by format-*-obj fast paths.
+         (bad-req-m (vput ok-req 1 "GET\r\n"))
+         (bad-req-h (vput ok-req 4 (list (cons "Host" "a") (cons "X-Bad\r\n" "v"))))
+         (bad-rsp-s (vput ok-rsp 2 9999))
+         (bad-rsp-r (vput ok-rsp 3 "OK\r\nInject: 1")))
+    (->> tl
+      (ck "lex-fast: rejects CTL 0x07 at header-value byte 6" (funcall req-err v-ctl7))
+      (ck "lex-fast: rejects CTL 0x1F at header-value byte 7 (u56 boundary)" (funcall req-err v-ctl8))
+      (ck "lex-fast: rejects DEL 0x7F at header-value byte 15" (funcall req-err v-del16))
+      (ck "lex-fast: rejects NUL 0x00 at header-value byte 16" (funcall req-err v-nul16))
+      (ck "lex-fast: rejects non-tchar '(' at header-name byte 7" (funcall req-err nm-bad8))
+      (ck "lex-fast: rejects DEL 0x7F in request-target at byte 8" (funcall req-err tgt-ctl8))
+      (ck "lex-fast: rejects signed '+4' Content-Length" (funcall req-err cl-plus))
+      (ck "lex-fast: rejects negative '-4' Content-Length" (funcall req-err cl-neg))
+      (ck "lex-fast: rejects hex '0x4' Content-Length" (funcall req-err cl-hex))
+      (ck "lex-fast: rejects space-split '1 2' Content-Length" (funcall req-err cl-sp))
+      (ck "lex-fast: rejects mixed-case TrAnSfEr-EnCoDiNg + CoNtEnT-LeNgTh smuggling" (funcall req-err te-mixed-cl))
+      (ck "lex-fast: accepts mixed-case TrAnSfEr-EnCoDiNg: ChUnKeD body"
+          (match (http/http-parse-request te-mixed-ok)
+            ((res/Ok (http/Complete r)) (equal (http/httprequest-body r) "Body"))
+            (_ nil)))
+      (ck "lex-fast: rejects missing CRLF after chunk body" (funcall rsp-err chk-bad-crlf))
+      (ck "lex-fast: rejects invalid hex digit in chunk size" (funcall rsp-err chk-bad-hex))
+      (ck "lex-fast: rejects DEL 0x7F in response reason phrase" (funcall rsp-err rsp-ctl-rsn))
+      (ck "fmt-fast: exact roundtrip parity for multi-header POST request"
+          (match (http/http-format-request-obj ok-req)
+            ((res/Ok wire)
+             (match (http/http-parse-request wire)
+               ((res/Ok (http/Complete r2))
+                (and (equal (http/httprequest-method r2) "POST")
+                     (equal (http/httprequest-target r2) "/v1/items?a=1")
+                     (equal (http/httprequest-body r2) "{\"ok\":true}")))
+               (_ nil)))
+            (_ nil)))
+      (ck "fmt-fast: exact roundtrip parity for chunked response with extensions and trailers"
+          (match (http/http-format-response-obj ok-rsp)
+            ((res/Ok wire)
+             (match (http/http-parse-response wire)
+               ((res/Ok (http/Complete r2))
+                (and (fx= (http/httpresponse-status r2) 200)
+                     (equal (http/httpresponse-body r2) "Hello World")))
+               (_ nil)))
+            (_ nil)))
+      (ck "fmt-fast: rejects forged HttpRequest method containing CRLF" (res/err-p (http/http-format-request-obj bad-req-m)))
+      (ck "fmt-fast: rejects forged HttpRequest header name containing CRLF" (res/err-p (http/http-format-request-obj bad-req-h)))
+      (ck "fmt-fast: rejects forged HttpResponse out-of-range status 9999" (res/err-p (http/http-format-response-obj bad-rsp-s)))
+      (ck "fmt-fast: rejects forged HttpResponse reason containing CRLF" (res/err-p (http/http-format-response-obj bad-rsp-r))))))
+
+;; Regressions: O(1) Wasm32 stack (--wasm-no-tail-call) for long header blocks and slow-path serializer headers,
+;; the fail-before-allocate 64 MiB format cap, and max-line-bytes on the 1- and 2-chunk decode fast path.
+(def- t-stack-and-cap-regressions ((tl Tally)) -> Tally
+  (let* ((many (http/http-opts-with-max-headers (http/default-http-opts) 3000))
+         (tab-req (cat "GET / HTTP/1.1\r\nHost: a\r\n" (rep "X-Abcde: v\tw\r\n" 2500) "\r\n"))
+         (len4-req (cat "GET / HTTP/1.1\r\nHost: a\r\n" (rep "X-Ab: v\r\n" 2500) "\r\n"))
+         (slow-hdrs (cons (cons "Host" "a") (rep-hdr 3000 "X-Ab" "v" nil)))
+         (ml0 (http/http-opts-with-max-line-bytes (http/default-http-opts) 0))
+         (ml1 (http/http-opts-with-max-line-bytes (http/default-http-opts) 1)))
+    (->> tl
+      (ck "2500 HTAB-valued headers parse without a header-step tail cycle"
+        (match (http/http-parse-request-opts tab-req many)
+          ((res/Ok (http/Complete r)) (fx= (len (http/httprequest-headers r)) 2501))
+          (_ nil)))
+      (ck "2500 four-byte-name headers parse without a header-step tail cycle"
+        (match (http/http-parse-request-opts len4-req many)
+          ((res/Ok (http/Complete r)) (fx= (len (http/httprequest-headers r)) 2501))
+          (_ nil)))
+      (ck "3000 slow-path headers format without a serializer tail cycle"
+        (match (http/http-format-request "GET" "/" "HTTP/1.1" slow-hdrs "")
+          ((res/Ok s) (fx= (len s) 27027))
+          (_ nil)))
+      (ck "max-line-bytes 0 rejects the 1-chunk decode fast path"
+        (match (http/http-decode-chunked-opts "5\r\nhello\r\n0\r\n\r\n" ml0) ((res/Err _) t) (_ nil)))
+      (ck "max-line-bytes 1 rejects a 2-hex-digit chunk-size line"
+        (match (http/http-decode-chunked-opts (cat "10\r\n" (rep "a" 16) "\r\n0\r\n\r\n") ml1) ((res/Err _) t) (_ nil)))
+      (ck "max-line-bytes 2 accepts a 2-hex-digit chunk-size line"
+        (match (http/http-decode-chunked-opts (cat "10\r\n" (rep "a" 16) "\r\n0\r\n\r\n")
+                 (http/http-opts-with-max-line-bytes (http/default-http-opts) 2))
+          ((res/Ok (http/Complete _)) t)
+          (_ nil))))))
+
 ;; Runs the complete pure HTTP/1.1 test suite and returns ALL_TESTS_PASSED or raises with failure details.
 (def main () -> str
   (let ((tl (->> (make-tally 0 nil)
@@ -1167,7 +1281,9 @@
               (t-r59-regressions)
               (t-stack-safety)
               (t-ip-literal-host)
-              (t-smuggle-cl-overflow-and-fmt))))
+              (t-smuggle-cl-overflow-and-fmt)
+              (t-fastpath-lex-and-format-regressions)
+              (t-stack-and-cap-regressions))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED (" (str (tally-n tl)) " checks)")
       (error (cat "http1_test failed (" (str (len (tally-fails tl))) "/" (str (tally-n tl)) "):\n"

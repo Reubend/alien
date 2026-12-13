@@ -696,6 +696,118 @@
                  ((res/Err _) (cons "mutated: dns-message failed" f2))
                  ((res/Ok m) (chk-mutated-copies m rr f2))))))))))))
 
+;; Unwraps an expected Ok Result in regression setup or fails with its error string.
+(def- (unwrap-ok a) ((r (res/Result a str))) -> a
+  (match r ((res/Ok x) x) ((res/Err e) (error e))))
+
+;; Builds a valid 6-label (> 4 labels, exercising scan-uncomp-loop and valid-wire-labels-loop) uncompressed name.
+(def- wire-6lbl () -> str
+  (cat (bytes-byte 1) "a" (bytes-byte 1) "b" (bytes-byte 1) "c"
+       (bytes-byte 1) "d" (bytes-byte 1) "e" (bytes-byte 1) "f" (bytes-byte 0)))
+
+;; Targeted regressions for dec-default/dec-rrs-fast/dec-name-nb-safe, bitwise fxshr-or range bounds, counts[19..50] w2
+;; transitions, forged nil-owner when qd=0, >4-label loops, and OPT/SOA fast-path & cap-boundary checks.
+(def- test-fastpath-boundaries-and-forged ((fails (list str))) -> (list str)
+  (let* ((u64-big (+ (* 4294967296 4294967296) 1))
+         (q-ok (unwrap-ok (dns/dns-make-query 4660 "edge.example.invalid" 1 1)))
+         (hdr0 (unwrap-ok (dns/dns-header 1 t 0 t nil t t nil nil nil 0)))
+         (q0 (car (dns/dnsmessage-questions q-ok)))
+         (nm-q0 (dns/dnsquestion-name q0))
+         (nm-6 (unwrap-ok (dns/dns-name-parse "a.b.c.d.e.f.")))
+         (rr-a (unwrap-ok (dns/dns-rr nm-q0 1 1 4294967295 (unwrap-ok (dns/dns-rdata-a "192.0.2.1")))))
+         (rr-aaaa (unwrap-ok (dns/dns-rr nm-q0 28 1 60 (unwrap-ok (dns/dns-rdata-aaaa "2001:db8::1")))))
+         (rr-mx (unwrap-ok (dns/dns-rr nm-q0 15 1 60 (unwrap-ok (dns/dns-rdata-mx 65535 "mail.edge.example.invalid.")))))
+         (rr-srv (unwrap-ok (dns/dns-rr nm-q0 33 1 60 (unwrap-ok (dns/dns-rdata-srv 65535 65535 65535 nm-6)))))
+         (rr-txt3 (unwrap-ok (dns/dns-rr nm-q0 16 1 60 (unwrap-ok (dns/dns-rdata-txt (list "one" "two" "three"))))))
+         (rr-soa (unwrap-ok (dns/dns-rr nm-q0 6 1 60
+                              (unwrap-ok (dns/dns-rdata-soa "origin.edge.example.invalid." "admin.edge.example.invalid."
+                                           4294967295 4294967295 4294967295 4294967295 4294967295)))))
+         (opt-0 (unwrap-ok (dns/dns-opt-rr 4096 0 0 t nil)))
+         (opt-4 (unwrap-ok (dns/dns-opt-rr 1232 255 0 t (list (unwrap-ok (dns/dns-opt-option 65535 "abcd"))))))
+         (opt-2tlv (unwrap-ok (dns/dns-opt-rr 1232 0 0 nil
+                                (list (unwrap-ok (dns/dns-opt-option 10 "12345678"))
+                                      (unwrap-ok (dns/dns-opt-option 11 "xy"))))))
+         (m-full (unwrap-ok (dns/dns-message hdr0 (list q0) (list rr-a rr-aaaa rr-mx rr-srv rr-txt3) (list rr-soa) (list opt-4))))
+         (m-opt0 (unwrap-ok (dns/dns-message hdr0 (list q0) nil nil (list opt-0))))
+         (m-opt2 (unwrap-ok (dns/dns-message hdr0 (list q0) nil (list rr-soa) (list opt-2tlv))))
+         (m-qd0 (unwrap-ok (dns/dns-message hdr0 nil (list rr-a) nil nil)))
+         ;; Forged/mutated boundary structs testing fxshr-or u32/u16/u8/u15 bounds & BigInts & nil owner when qd=0.
+         (m-nil-nm (vput m-qd0 3 (list (vput rr-a 1 nil))))
+         (m-neg-ttl (vput m-full 3 (list (vput rr-a 3 -1) rr-aaaa rr-mx rr-srv rr-txt3)))
+         (m-ovf-ttl (vput m-full 3 (list (vput rr-a 3 4294967296) rr-aaaa rr-mx rr-srv rr-txt3)))
+         (m-big-ttl (vput m-full 3 (list (vput rr-a 3 u64-big) rr-aaaa rr-mx rr-srv rr-txt3)))
+         (m-ovf-mx (vput m-full 3 (list rr-a rr-aaaa (vput rr-mx 4 (vput (dns/dnsrr-rdata rr-mx) 1 65536)) rr-srv rr-txt3)))
+         (m-neg-srv (vput m-full 3 (list rr-a rr-aaaa rr-mx (vput rr-srv 4 (vput (dns/dnsrr-rdata rr-srv) 2 -1)) rr-txt3)))
+         (m-ovf-soa (vput m-full 4 (list (vput rr-soa 4 (vput (dns/dnsrr-rdata rr-soa) 7 4294967296)))))
+         (m-neg-soa (vput m-full 4 (list (vput rr-soa 4 (vput (dns/dnsrr-rdata rr-soa) 3 -1)))))
+         (m-ovf-opt-cd (vput m-full 5 (list (vput opt-4 4 (vput (dns/dnsrr-rdata opt-4) 6
+                                             (list (vput (unwrap-ok (dns/dns-opt-option 1 "abcd")) 1 65536)))))))
+         (m-opt-in-an (vput m-opt0 3 (list opt-0)))
+         (m-opt-nonroot (vput m-opt0 5 (list (vput opt-0 1 nm-q0))))
+         ;; Compressed full response exercising dec-rrs-fast (u56 plen=7, slice plen=5/6, >4-label SRV, 3-str TXT, OPT).
+         (w-full-c (unwrap-ok (dns/dns-encode-compressed m-full)))
+         (w-full-u (unwrap-ok (dns/dns-encode m-full)))
+         (w-opt0 (unwrap-ok (dns/dns-encode-compressed m-opt0)))
+         (w-opt2 (unwrap-ok (dns/dns-encode-compressed m-opt2)))
+         ;; Overlong compressed RDATA name (256 wire bytes: 63-byte label + 0xC00C to 192-byte QNAME) must fail decode.
+         (q192 (cat (bytes-byte 63) (rep "a" 63) (bytes-byte 63) (rep "b" 63) (bytes-byte 63) (rep "c" 63) (bytes-byte 0)))
+         (w-256 (cat (octets (list 0 1 128 0 0 1 0 1 0 0 0 0) "") q192 (octets (list 0 5 0 1) "")
+                     (octets (list 192 12 0 5 0 1 0 0 0 60 0 66) "") (bytes-byte 63) (rep "z" 63) (octets (list 192 12) "")))
+         ;; 6-label (>4 labels) QNAME + CNAME uncompressed roundtrip.
+         (w-6lbl (cat (octets (list 0 2 128 0 0 1 0 1 0 0 0 0) "") (wire-6lbl) (octets (list 0 5 0 1) "")
+                      (octets (list 192 12 0 5 0 1 0 0 0 60 0 13) "") (wire-6lbl)))
+         ;; Exact max-bytes cap checks on SOA & OPT boundaries.
+         (cap-exact (dns/dnsopts-with-max-bytes (dns/dns-default-opts) (len w-full-u)))
+         (cap-short1 (dns/dnsopts-with-max-bytes (dns/dns-default-opts) (fx- (len w-full-u) 1)))
+         (cap-short25 (dns/dnsopts-with-max-bytes (dns/dns-default-opts) (fx- (len w-full-u) 25))))
+    (->> fails
+      (chk "fastpath: full compressed roundtrip (u32/u16 max, 6-label SRV, 3-str TXT, SOA, 4B OPT) matches exact wire"
+           (match (dns/dns-decode w-full-c)
+             ((res/Ok dm) (match (dns/dns-encode dm) ((res/Ok w2) (equal w2 w-full-u)) (_ nil)))
+             (_ nil)))
+      (chk "fastpath: ar=1 0-byte OPT roundtrip matches exact wire"
+           (match (dns/dns-decode w-opt0)
+             ((res/Ok dm) (dns/dns-message-exact-equal? dm m-opt0))
+             (_ nil)))
+      (chk "fastpath: ar=1 2-TLV OPT fallback roundtrip matches exact wire"
+           (match (dns/dns-decode w-opt2)
+             ((res/Ok dm) (dns/dns-message-exact-equal? dm m-opt2))
+             (_ nil)))
+      (chk "fastpath: 6-label (>4 labels) QNAME and CNAME decode + re-encode cleanly"
+           (match (dns/dns-decode w-6lbl)
+             ((res/Ok dm) (is-ok? (dns/dns-encode dm)))
+             (_ nil)))
+      (chk "fastpath: compressed RDATA name reaching 256 wire bytes rejected"
+           (not (is-ok? (dns/dns-decode w-256))))
+      (chk "fastpath: trailing byte after ar=1 OPT rejected"
+           (not (is-ok? (dns/dns-decode (cat w-opt0 "X")))))
+      (chk "fastpath: forged nil owner when qd=0 (q0-nm=nil) rejected by dns-encode"
+           (not (is-ok? (dns/dns-encode m-nil-nm))))
+      (chk "fastpath: fxshr-or rejects negative TTL (-1)"
+           (not (is-ok? (dns/dns-encode m-neg-ttl))))
+      (chk "fastpath: fxshr-or rejects TTL=2^32 (4294967296)"
+           (not (is-ok? (dns/dns-encode m-ovf-ttl))))
+      (chk "fastpath: fxshr-or rejects BigInt TTL"
+           (not (is-ok? (dns/dns-encode m-big-ttl))))
+      (chk "fastpath: fxshr-or rejects MX pref=65536"
+           (not (is-ok? (dns/dns-encode m-ovf-mx))))
+      (chk "fastpath: fxshr-or rejects SRV weight=-1"
+           (not (is-ok? (dns/dns-encode m-neg-srv))))
+      (chk "fastpath: fxshr-or rejects SOA minimum=2^32"
+           (not (is-ok? (dns/dns-encode m-ovf-soa))))
+      (chk "fastpath: fxshr-or rejects SOA serial=-1"
+           (not (is-ok? (dns/dns-encode m-neg-soa))))
+      (chk "fastpath: fxshr-or rejects OPT option code=65536"
+           (not (is-ok? (dns/dns-encode m-ovf-opt-cd))))
+      (chk "fastpath: forged OPT in Answer section rejected"
+           (not (is-ok? (dns/dns-encode (vput m-opt-in-an 1 (unwrap-ok (dns/dns-header 1 t 0 t nil t t nil nil nil 0)))))))
+      (chk "fastpath: forged non-root OPT owner rejected"
+           (not (is-ok? (dns/dns-encode m-opt-nonroot))))
+      (chk "fastpath: exact max-bytes cap succeeds while -1 and -25 (OPT/SOA boundary) fail with max-bytes"
+           (and (is-ok? (dns/dns-encode-opts m-full cap-exact))
+                (err-has? (dns/dns-encode-opts m-full cap-short1) "max-bytes")
+                (err-has? (dns/dns-encode-opts m-full cap-short25) "max-bytes"))))))
+
 ;; Runs all pure DNS conformance, security, RFC 3597, EDNS0, TCP, DoH, and M2/M3 regression tests.
 (def main () -> str
   (let ((fails (->> nil
@@ -708,7 +820,8 @@
                  (test-tcp-and-doh)
                  (test-m2-raw-and-m3-forged)
                  (test-ptr-loops-maxname-and-seal)
-                 (test-mutated-messages-and-limits))))
+                 (test-mutated-messages-and-limits)
+                 (test-fastpath-boundaries-and-forged))))
     (if (null fails)
       "ALL_TESTS_PASSED"
       (error (cat "dns_test failed: " (car fails))))))
