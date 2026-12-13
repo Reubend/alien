@@ -169,7 +169,8 @@
       (list "elim-car" uk (cat h sig "(take-p (if (= k 2) c (car (if (= k 0) (cons a 1) b))))" m) sc)
       (list "elim-cdr" uk (cat h sig "(take-p (if (= k 2) c (cdr (if (= k 0) (cons 1 a) b))))" m)
         "argument to cdr expected pair/list, got (or (pair i64 (pair (fn (i64) i64) userid)) f64)")
-      (list "elim-cadr" uk (cat h sig "(take-p (if (= k 2) c (cadr (if (= k 0) (list 1 a) b))))" m))
+      (list "elim-cadr" uk (cat h sig "(take-p (if (= k 2) c (cadr (if (= k 0) (list 1 a) b))))" m)
+        "argument to cadr expected pair/list, got (or (list (or i64 (pair (fn (i64) i64) userid))) f64)")
       (list "elim-nth" uk (cat h sig "(take-p (if (= k 2) c (nth 0 (if (= k 0) (list a) b))))" m)
         "argument to nth expected (list ?), got (or (list (pair (fn (i64) i64) userid)) f64)")
       (list "elim-vecref" uk (cat h sig "(take-p (if (= k 2) c (vec-ref (if (= k 0) (vec a a) b) 0)))" m)
@@ -180,7 +181,7 @@
       (list "elim-funcall" uk (cat h sig "(take-p (if (= k 2) c (funcall (if (= k 0) (lambda () a) b))))" m)
         "cannot call non-function funcall of type (or (fn () (pair (fn (i64) i64) userid)) f64)")
       (list "elim-fn-arity" uk (cat h sig "(take-p (if (= k 2) c (funcall (if (= k 0) (lambda () a) (lambda ((z i64)) b)))))" m)
-        "cannot call non-function funcall of type (or (fn () (pair (fn (i64) i64) userid)) (fn (i64) f64))")
+        "Strict type error: branches join function types (fn () (pair (fn (i64) i64) userid)) and (fn (i64) f64) with different arities")
       (list "elim-nonexh-car" uk (cat h sig "(take-p (if (= k 2) c (car (cond ((= k 0) (cons a 1)) ((= k 1) b)))))" m))
       (list "elim-mvlet" uk (cat h sig "(mv-let (x y) (if (= k 0) (values a 1) b) (take-p (if (= k 2) c x)))" m))
       (list "elim-match" uk (cat h sig "(take-p (match (if (= k 0) (cons a 1) b) ((cons x _) (if (= k 2) c x)) (_ c)))" m) sf)
@@ -207,7 +208,7 @@
       (list "cont-hetvec2" uc (cat h sig "(take-p (if (= k 2) c (vec-ref (vec a b) k)))" m))
       (list "cont-hetvec-slot" "got (or (pair (fn ((fn (i64) i64)) i64) orderid) (pair (fn (i64) i64) userid) f64 i64)"
         (cat h sig "(take-p (if (= k 2) c (vec-ref (if (= k 0) (vec a 1) (vec b 2)) k)))" m))
-      (list "cont-hetlist2" uk (cat h sig "(take-p (if (= k 2) c (nth k (list a b))))" m))
+      (list "cont-hetlist2" uk (cat h sig "(take-p (if (= k 2) c (nth k (list a b))))" m) uc)
       (list "cont-hetmap" uk (cat h sig "(let ((mp (put (put (map) \"a\" a) \"b\" b))) (take-p (if (= k 2) c (get mp \"a\"))))" m))
       (list "narrow-pairp-ja" "got (or (pair (fn ((fn (i64) i64)) i64) orderid) (pair (fn (i64) i64) userid))"
         (cat h sig "(let ((x (if (= k 0) a b))) (take-p (if (pairp x) (if (= k 2) c x) c)))" m) sf)
