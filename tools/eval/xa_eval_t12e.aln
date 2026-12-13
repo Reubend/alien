@@ -795,6 +795,19 @@
               (values nil ng2)
               (xae-t12e-all-map-d m (cdr ks) kf vf ng2 d))))))))
 
+;; Tail-recursive `(key . val)` pair refinement loop for wrapped nan-map entries.
+(def- xae-t12e-all-pairs-d (ps kf vf genv (d i64)) (!io !fs !net !exec !actors !jit !try)
+  (if (not (pairp ps))
+    (values t genv)
+    (let ((p (car ps)))
+      (bind (kok ng1) (if (null kf) (values t genv) (xae-apply-tail-d kf (list (car p)) genv d))
+        (if (not (xae-single kok))
+          (values nil ng1)
+          (bind (vok ng2) (if (null vf) (values t ng1) (xae-apply-tail-d vf (list (cdr p)) ng1 d))
+            (if (not (xae-single vok))
+              (values nil ng2)
+              (xae-t12e-all-pairs-d (cdr ps) kf vf ng2 d))))))))
+
 ;; Evaluates internal `(__xae_b_ref_all kind container key-fn val-fn)` shadow-proof element checks.
 (def xae-t12e-eval-ref-all-d (args lenv genv (d i64)) (!io !fs !net !exec !actors !jit !try)
   (bind (vals ng) (xae-eval-args-d args lenv genv d)
@@ -804,9 +817,22 @@
           (vf (nth 3 vals)))
       (cond
         ((eq kind 'list) (xae-t12e-all-list-d ctr vf ng d))
-        ((eq kind 'vec) (if (xae-vecp ctr) (xae-t12e-all-vec-d ctr vf 0 (len ctr) ng d) (values t ng)))
+        ((eq kind 'vec)
+         (if (xae-vecp ctr)
+           (let ((u (xae-vec-unwrap ctr)))
+             (xae-t12e-all-vec-d u vf 0 (len u) ng d))
+           (values t ng)))
         ((eq kind 'pvec) (if (xa-pvec-ok-p ctr) (xae-t12e-all-pvec-d ctr vf 0 (xa-pvec-len ctr) ng d) (values t ng)))
-        ((eq kind 'map) (if (xae-mapp ctr) (xae-t12e-all-map-d ctr (map-keys ctr) kf vf ng d) (values t ng)))
+        ((eq kind 'map)
+         (cond
+           ((xae-nan-map-p ctr)
+            (let ((bm (xae-nan-map-base ctr)))
+              (bind (bok ng1) (xae-t12e-all-map-d bm (map-keys bm) kf vf ng d)
+                (if bok
+                  (xae-t12e-all-pairs-d (xae-nan-map-entries ctr) kf vf ng1 d)
+                  (values nil ng1)))))
+           ((xae-mapp ctr) (xae-t12e-all-map-d ctr (map-keys ctr) kf vf ng d))
+           (t (values t ng))))
         (t (values t ng))))))
 
 ;; Resolves a declared binder type (peeling `?` and following container-alias chains) to `#(kind kt vt)` or nil.

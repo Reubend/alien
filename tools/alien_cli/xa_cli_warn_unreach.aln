@@ -502,6 +502,15 @@
           (xac-wu-push-letstar (cdr bnds) body env2 (cons (vec (nth 1 (at b 1)) env 0) stk)))
         (xac-wu-push-letstar (cdr bnds) body env stk)))))
 
+;; Push executable bodies of `(case scrut ((d1 ...) body...) (else body...))` without walking datum lists.
+(def- xac-wu-push-case ((cls (list vec)) (env xac-StrSet) (stk (list vec))) -> (list vec)
+  (if (null cls)
+    stk
+    (let ((cl (car cls)))
+      (if (and (eq (at cl 0) 'list) (pairp (at cl 1)))
+        (xac-wu-push-case (cdr cls) env (xac-wu-push-nodes (cdr (at cl 1)) env 0 stk))
+        (xac-wu-push-case (cdr cls) env stk)))))
+
 ;; Dispatch one live (`qq == 0`) spanned `'list` node for unreachable-branch analysis.
 (def- xac-wu-step-list ((nd vec) (src str) (env xac-StrSet) (info vec) (rest (list vec)) (ws (list vec))) -> vec
   (let* ((elems (at nd 1))
@@ -511,10 +520,13 @@
          (unqual (at info 1))
          (macs (at info 2)))
     (cond
-      ((or (equal h "quote") (equal h "type") (equal h "struct") (equal h "data")
-           (equal h "import") (equal h "export") (equal h "trait") (has macs h))
+      ((or (equal h "quote") (equal h "type") (equal h "struct") (equal h "defstruct") (equal h "data")
+           (equal h "newtype") (equal h "import") (equal h "export") (equal h "trait")
+           (equal h "extern-c") (equal h "export-c") (has macs h))
        (vec rest ws))
       ((equal h "quasiquote") (vec (xac-wu-push-nodes args env 1 rest) ws))
+      ((and (equal h "case") (pairp args))
+       (vec (xac-wu-push-case (cdr args) env (cons (vec (car args) env 0) rest)) ws))
       ((equal h "cond") (xac-wu-check-cond args nil src env rest ws))
       ((and (equal h "match") (pairp args))
        (xac-wu-check-match (cdr args) nil src env dvars unqual (cons (vec (car args) env 0) rest) ws))
@@ -761,6 +773,11 @@
              (t (xac-wne-scan-pats (cdr pats) c2a guarded wild refs seen rows-m)))))
         (t (xac-wne-scan-pats (cdr pats) c2a guarded wild refs seen rows-m))))))
 
+;; True when spanned top-level arm pattern `pat` is bare `t` (an ADT match catch-all wildcard in Alien).
+(def- xac-wne-top-t-p ((pat vec)) -> bool
+  (and (or (eq (at pat 0) 'sym) (eq (at pat 0) 'bsym))
+       (equal (string-downcase (at pat 1)) "t")))
+
 ;; Scan match arms `(pat [:when g] body...)` returning `(vec has-catchall refs seen rows-m)`.
 (def- xac-wne-scan-arms ((arms (list vec)) (c2a map) (wild bool) (refs map) (seen map) (rows-m map)) -> vec
   (if (or (null arms) wild)
@@ -769,8 +786,12 @@
       (if (or (not (eq (at arm 0) 'list)) (null (at arm 1)))
         (xac-wne-scan-arms (cdr arms) c2a wild refs seen rows-m)
         (let* ((elems (at arm 1))
-               (st (xac-wne-scan-pats (list (car elems)) c2a (xac-wne-guarded-p elems) wild refs seen rows-m)))
-          (xac-wne-scan-arms (cdr arms) c2a (at st 0) (at st 1) (at st 2) (at st 3)))))))
+               (guarded (xac-wne-guarded-p elems))
+               (pat0 (car elems)))
+          (if (and (not guarded) (xac-wne-top-t-p pat0))
+            (vec t refs seen rows-m)
+            (let ((st (xac-wne-scan-pats (list pat0) c2a guarded wild refs seen rows-m)))
+              (xac-wne-scan-arms (cdr arms) c2a (at st 0) (at st 1) (at st 2) (at st 3)))))))))
 
 ;; Return element at 0-based index `idx` of pattern row `row`, or nil.
 (def- xac-wne-row-at ((row (list vec)) (idx i64)) -> any
@@ -995,7 +1016,16 @@
                       (and (pairp rs) (xac-wne-rows-exhaust-p rs (at cd 3) adt-m c2a 8))))))
       (xac-wne-missing (cdr ctors) seen rows-m adt-m c2a (if cov acc (cons orig acc))))))
 
-;; Walk spanned AST stack checking `(match ...)` forms for non-exhaustive ADT coverage (skipping quoted/macro bodies).
+;; Push executable bodies of `(case scrut ((d1 ...) body...) ...)` onto the non-exhaustive walk stack without datum lists.
+(def- xac-wne-push-case ((cls (list vec)) (stk (list vec))) -> (list vec)
+  (if (null cls)
+    stk
+    (let ((cl (car cls)))
+      (if (and (eq (at cl 0) 'list) (pairp (at cl 1)))
+        (xac-wne-push-case (cdr cls) (append (cdr (at cl 1)) stk))
+        (xac-wne-push-case (cdr cls) stk)))))
+
+;; Walk spanned AST stack checking `(match ...)` forms for non-exhaustive ADT coverage (skipping quoted/decl/case datum bodies).
 (def- xac-wne-walk ((stk (list vec)) (adt-m map) (c2a map) (ws (list vec))) -> (list vec)
   (if (null stk)
     (reverse ws)
@@ -1006,21 +1036,28 @@
         (xac-wne-walk rest adt-m c2a ws)
         (let* ((elems (at nd 1))
                (h (xac-wu-head nd)))
-          (if (or (equal h "quote") (equal h "quasiquote") (equal h "defmacro"))
-            (xac-wne-walk rest adt-m c2a ws)
-            (let ((ws1 (if (and (equal h "match") (pairp (cdr elems)) (pairp (cdr (cdr elems))))
-                         (let* ((sr (xac-wne-scan-arms (cdr (cdr elems)) c2a nil (map) (map) (map)))
-                                (tlow (if (at sr 0) "" (xac-wne-match-adt (map-keys (at sr 1)) c2a "")))
-                                (rec (if (equal tlow "") nil (get-or adt-m tlow nil)))
-                                (miss (if (null rec) nil (xac-wne-missing (at rec 1) (at sr 2) (at sr 3) adt-m c2a nil))))
-                           (if (pairp miss)
-                             (cons (vec "non-exhaustive" (at rec 0)
-                                        (cat "non-exhaustive match on " (at rec 0) ": missing " (string-join miss ", "))
-                                        (at nd 2) (at nd 3))
-                                   ws)
-                             ws))
-                         ws)))
-              (xac-wne-walk (append elems rest) adt-m c2a ws1))))))))
+          (cond
+            ((or (equal h "quote") (equal h "quasiquote") (equal h "defmacro")
+                 (equal h "type") (equal h "struct") (equal h "defstruct") (equal h "data")
+                 (equal h "newtype") (equal h "trait") (equal h "import") (equal h "export")
+                 (equal h "extern-c") (equal h "export-c"))
+             (xac-wne-walk rest adt-m c2a ws))
+            ((and (equal h "case") (pairp (cdr elems)))
+             (xac-wne-walk (cons (cadr elems) (xac-wne-push-case (cddr elems) rest)) adt-m c2a ws))
+            (t
+             (let ((ws1 (if (and (equal h "match") (pairp (cdr elems)) (pairp (cdr (cdr elems))))
+                          (let* ((sr (xac-wne-scan-arms (cdr (cdr elems)) c2a nil (map) (map) (map)))
+                                 (tlow (if (at sr 0) "" (xac-wne-match-adt (map-keys (at sr 1)) c2a "")))
+                                 (rec (if (equal tlow "") nil (get-or adt-m tlow nil)))
+                                 (miss (if (null rec) nil (xac-wne-missing (at rec 1) (at sr 2) (at sr 3) adt-m c2a nil))))
+                            (if (pairp miss)
+                              (cons (vec "non-exhaustive" (at rec 0)
+                                         (cat "non-exhaustive match on " (at rec 0) ": missing " (string-join miss ", "))
+                                         (at nd 2) (at nd 3))
+                                    ws)
+                              ws))
+                          ws)))
+               (xac-wne-walk (append elems rest) adt-m c2a ws1)))))))))
 
 ;; Run `--warn=non-exhaustive` static ADT match exhaustiveness check on user source `src`.
 (def xac-warn-analyze-non-exhaustive ((src str)) -> (list vec) !try

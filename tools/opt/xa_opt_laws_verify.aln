@@ -830,7 +830,8 @@
             (cond
               ((xao-total-pred1-op-p op)
                (and (fx= alen 1) (xao-total-expr-list-ctx-p args shadow int-vars tctx)))
-              ((or (eq op 'eq) (eq op 'equal) (eq op 'cons) (eq op 'append))
+              ;; Note: `equal` is omitted because structural comparison traps at nesting depth >= 512.
+              ((or (eq op 'eq) (eq op 'cons) (eq op 'append))
                (and (fx= alen 2) (xao-total-expr-list-ctx-p args shadow int-vars tctx)))
               ((eq op 'reverse)
                (and (fx= alen 1) (xao-total-expr-list-ctx-p args shadow int-vars tctx)))

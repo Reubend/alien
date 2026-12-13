@@ -97,7 +97,9 @@
                     "(def- ok1 ((c Col)) -> i64 (match c ((Red) 1) ((OR (green) (BLUE)) 2)))"
                     "(def- ok2 ((b Box)) -> i64 (match b ((Wrap (Red)) 1) ((Wrap (green)) 2) ((Wrap (BLUE)) 3)))"
                     "(def- ok3 ((c Col)) -> i64 (match c ((Red) 1) (ELSE 2)))"
-                    "(def xa-cli-main () -> i64 !io (print (str (fx+ (ok1 (Red)) (fx+ (ok2 (Wrap (Green))) (ok3 (Blue)))))) 0)")
+                    "(def- ok4 ((c Col)) -> i64 (match c ((Red) 1) (t 2)))"
+                    "(def- ok5 ((x sym)) -> i64 (case x ((match x ((Red) 1)) 10) (else 20)))"
+                    "(def xa-cli-main () -> i64 !io (print (str (fx+ (ok1 (Red)) (fx+ (ok2 (Wrap (Green))) (fx+ (ok3 (Blue)) (fx+ (ok4 (Green)) (ok5 'match))))))) 0)")
                   "\n")))
          (rwmix (sh/exec-cmd (list alien "--warn=non-exhaustive,implicit-any" "-Werror" "--file" wmix "--bin" (sh/path-join tdir "wmix_bin")) ""))
          (f11 (report (and (not (fx= (vec-ref rwref 0) 0))

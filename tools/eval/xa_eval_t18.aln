@@ -238,9 +238,10 @@
       ((xae-t15-record-head-p hs)
        (if (not (xae-mapp val))
          nil
-         (let ((rec (xae-t15-parse-record ty)))
-           (bind (ok pcnt) (xae-t18-rectype-fields-test (at rec 1) val smap tpset 0)
-             (and ok (or (not (at rec 0)) (fx= (map-len val) pcnt)))))))
+         (let ((rec (xae-t15-parse-record ty))
+               (bv (if (xae-nan-map-p val) (xae-nan-map-base val) val)))
+           (bind (ok pcnt) (xae-t18-rectype-fields-test (at rec 1) bv smap tpset 0)
+             (and ok (or (not (at rec 0)) (fx= (xae-map-len-val val) pcnt)))))))
       ((and (equal hs "struct") (fx= n 1) (symbolp (car args)))
        (xae-t18-type-test-p (car args) val smap tpset))
       ((and (equal hs "list") (fx= n 1)) (or (null val) (pairp val)))
@@ -410,10 +411,10 @@
 ;;; T18.3 Runtime Pattern Matching (Phase 1 Structural & Phase 2 Defaults)
 ;;; ============================================================================
 
-;; Matches parsed record fields left-to-right in Phase 1, deferring absent defaults into `lenv`.
-(def- xae-t18-match-rec-fields (fields val lenv genv (pcnt i64) (closed bool))
+;; Matches parsed record fields left-to-right in Phase 1 against host map `bv` (total key count `mlen`), deferring absent defaults into `lenv`.
+(def- xae-t18-match-rec-fields (fields bv (mlen i64) lenv genv (pcnt i64) (closed bool))
   (if (null fields)
-    (if (and closed (not (fx= (map-len val) pcnt)))
+    (if (and closed (not (fx= mlen pcnt)))
       nil
       (cons t lenv))
     (let* ((f (car fields))
@@ -421,33 +422,33 @@
            (mode (at f 2))
            (sub (at f 3))
            (dflt (at f 4))
-           (rv (get val ksym))
-           (pres (if rv t (has val ksym)))
+           (rv (get bv ksym))
+           (pres (if rv t (has bv ksym)))
            (np (if pres (fx+ pcnt 1) pcnt)))
       (cond
         ((eq mode 'pun)
          (if (not pres)
            nil
            (let ((nl (if (eq sub '_) lenv (cons (cons sub rv) lenv))))
-             (xae-t18-match-rec-fields (cdr fields) val nl genv np closed))))
+             (xae-t18-match-rec-fields (cdr fields) bv mlen nl genv np closed))))
         ((eq mode 'req)
          (if (not pres)
            nil
            (let ((r1 (xae-match-pat sub rv lenv genv)))
              (if (null r1)
                nil
-               (xae-t18-match-rec-fields (cdr fields) val (cdr r1) genv np closed)))))
+               (xae-t18-match-rec-fields (cdr fields) bv mlen (cdr r1) genv np closed)))))
         ((eq mode 'opt)
          (let ((r1 (xae-match-pat sub (if pres rv nil) lenv genv)))
            (if (null r1)
              nil
-             (xae-t18-match-rec-fields (cdr fields) val (cdr r1) genv np closed))))
+             (xae-t18-match-rec-fields (cdr fields) bv mlen (cdr r1) genv np closed))))
         (t
          (if pres
            (let ((nl (if (eq sub '_) lenv (cons (cons sub rv) lenv))))
-             (xae-t18-match-rec-fields (cdr fields) val nl genv np closed))
+             (xae-t18-match-rec-fields (cdr fields) bv mlen nl genv np closed))
            (let ((nl (cons (cons xae-t18-dflt-tag (cons sub dflt)) lenv)))
-             (xae-t18-match-rec-fields (cdr fields) val nl genv np closed))))))))
+             (xae-t18-match-rec-fields (cdr fields) bv mlen nl genv np closed))))))))
 
 ;; Phase 1 match handler for `(record fpat ... [&open])`.
 (def xae-t18-match-record (pat val lenv genv)
@@ -455,7 +456,8 @@
          (rec (xae-t18-parse-rec-pat pat nil t (lambda (low) (not (null (xae-dvar-lookup (sym low) smap)))))))
     (if (not (xae-mapp val))
       nil
-      (xae-t18-match-rec-fields (at rec 1) val lenv genv 0 (at rec 0)))))
+      (let ((bv (if (xae-nan-map-p val) (xae-nan-map-base val) val)))
+        (xae-t18-match-rec-fields (at rec 1) bv (xae-map-len-val val) lenv genv 0 (at rec 0))))))
 
 ;; Phase 1 match handler for `(: p T)`.
 (def xae-t18-match-type (pat val lenv genv)

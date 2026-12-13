@@ -2139,6 +2139,59 @@
       (xaire-st-check "68a.vreduce_nan_minmax" m68a "xa_main" nil 10000 nil 'done "2")
       (xaire-st-check "68b.vreduce_f32_single_round" m68b "xa_main" nil 10000 nil 'done "16777218"))))
 
+;; Runs self-test cases `69a.u64_word_and_conv` to `69d.u8_vec_2d_and_sha256_slice` (4 checks), prepending each result to `acc`.
+(def- xaire-tests-24-word-rt ((acc xaae-st-list)) -> xaae-st-list (!io !try)
+  (let* ((m69a "(air-module m69a
+                  (func xa_main () -> (val val val val val)
+                    (block entry ()
+                      (= c10 (h.const 10))
+                      (= c32 (h.const 32))
+                      (= u10 (call.rt (sym rt_b_u64) c10))
+                      (= u32 (call.rt (sym rt_b_u64) c32))
+                      (= sum (call.rt (sym rt_b_u64_add) u10 u32))
+                      (= cadd (h.clo.new u64+))
+                      (= fsum (call.clo cadd u10 u32))
+                      (= (raw i64) (call.rt (sym rt_w1d_val_to_low_u64) sum))
+                      (= si (call.rt (sym rt_w1d_i64_to_val) raw))
+                      (= (neg1 i64) (l.sub (i 0) (i 1)))
+                      (= su (call.rt (sym rt_w1d_u64_to_val) neg1))
+                      (= lt (call.rt (sym rt_b_u64_lt) u10 su))
+                      (ret sum fsum si su lt)))
+                  (func div0 () -> (val)
+                    (block entry ()
+                      (= a (h.const 10))
+                      (= z (h.const 0))
+                      (= q (call.rt (sym rt_b_u64_div) a z))
+                      (ret q))))")
+         (m69b "(air-module m69b
+                  (func xa_main () -> (val val val val)
+                    (block entry ()
+                      (= n6 (h.const 6))
+                      (= z0 (h.const 0))
+                      (= i0 (h.const 0))
+                      (= i3 (h.const 3))
+                      (= i2 (h.const 2))
+                      (= i4 (h.const 4))
+                      (= i5 (h.const 5))
+                      (= s1 (h.const \"hello\"))
+                      (= s2 (h.const \"abc\"))
+                      (= v0 (call.rt (sym rt_b_u8_vec_make) n6 z0))
+                      (= v1 (call.rt (sym rt_fbip_u8_vec_copy_str) v0 i0 s1))
+                      (= b4 (call.rt (sym rt_b_u8_vec_ref) v1 i4))
+                      (= v2 (call.rt (sym rt_b_u8_vec_copy_str_2d) v0 i0 i3 i2 s2))
+                      (= v3 (call.rt (sym rt_fbip_u8_vec_blit_2d) v0 i0 i3 v2 i0 i3 i3 i2))
+                      (= b5 (call.rt (sym rt_b_u8_vec_ref) v3 i5))
+                      (= h (call.rt (sym rt_b_bytes_sha256_slice) s1 s2 i0 i3))
+                      (= hl (call.rt (sym rt_b_len) h))
+                      (= bad (call.rt (sym rt_b_u8_vec_ref) v2 i2))
+                      (ret b4 b5 hl bad))))"))
+    (->> acc
+      (xaire-st-check "69a.u64_word_and_conv" m69a "xa_main" nil 10000 nil 'done
+        "(values 42 42 42 18446744073709551615 t)")
+      (xaire-st-check "69b.u64_div_zero_trap" m69a "div0" nil 10000 nil 'trap "div0")
+      (xaire-st-check "69c.u8_vec_2d_and_sha256_slice" m69b "xa_main" nil 10000 nil 'done
+        "(values 111 99 32 99)"))))
+
 ;; Runs the built-in AIR-H, AIR-L, TCO, arena, catch-ret, IEEE-754/FMA, SIMD, atomic,
 ;; fact-check, and privileged-op regression suite.
 (def xaire-run-all-self-tests () -> xaae-st-list (!io !try)
@@ -2166,6 +2219,7 @@
     (xaire-tests-21-html)
     (xaire-tests-22-audit)
     (xaire-tests-23-vred)
+    (xaire-tests-24-word-rt)
     reverse))
 
 ;; Wraps `inner` in `n` nested parenthesis pairs for deep-reification self-test expectations.
