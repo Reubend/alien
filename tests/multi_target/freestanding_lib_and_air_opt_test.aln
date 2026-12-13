@@ -1370,6 +1370,56 @@
       (progn (print (cat "[PASS] AWFY R10 soundness: unbox-fix-mparam+fold-ge0-k0+thread-hot-ult+sink-edge-alu+rule22-movl+oob-trap (" (s/trim (at x2 1)) ")")) 0)
       (progn (print-err (cat "[FAIL] AWFY R10 soundness: r1=" (str (at r1 0)) " e1=" (at r1 2) " r2=" (str (at r2 0)) " x1=" (at x1 1) " x2=" (at x2 1) " xt1=" (str (at xt1 0)) " u22a=" (at u22a 1) " u22b=" (at u22b 1) " u22c=" (at u22c 1))) 1))))
 
+;; AWFY R11 soundness suite: R11-1 (tagged-shift comparison untagging with INT32 & INT61 extremes),
+;; R11-2 (multi-pred <=36 loop-latch tail duplication), and R11-3 (proven-i32 `sext(trunc i32 x) -> x`
+;; + mod-8 `(l.shl (l.sar y 3) 3) -> y`, including non-i32 33-bit truncation negative test).
+(def run-awfy-r11-soundness-tests (work) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((f-aln (cat work "/awfy_r11_snd.aln")) (f-o1 (cat work "/awfy_r11_snd_o1")) (f-o2 (cat work "/awfy_r11_snd_o2"))
+         (src (cat
+                ;; R11-1: compare i32-vec elements against invariant 61-bit fixnum `mark` (including INT61_MIN/INT61_MAX!) & against each other
+                "(def- cmp-scan ((a i32-vec) (i i64) (n i64) (mark i64) (acc i64)) -> i64\n"
+                "  (if (fx>= i n) acc\n"
+                "    (let* ((x (i32-vec-ref a i)) (y (i32-vec-ref a (fx+ i 1)))\n"
+                "           (c0 (if (fx= x mark) 100 0)) (c1 (if (fx< x mark) 10 0))\n"
+                "           (c2 (if (fx> x y) 3 0)) (c3 (if (fx= x y) 1 0)))\n"
+                "      (cmp-scan a (fx+ i 1) n mark (fx+ acc (fx+ (fx+ c0 c1) (fx+ c2 c3)))))))\n"
+                ;; R11-2 + R11-3: 10-arm task-dispatch loop storing next-task into `st[0]` and reloading across merge latch
+                "(def- dispatch10 ((st !i32-vec) (cur i64) (steps i64) (acc i64)) -> i64\n"
+                "  (if (or (fx= cur -1) (fx<= steps 0)) acc\n"
+                "    (let* ((k (i32-vec-ref st (fx+ 2 cur)))\n"
+                "           (nxt (cond ((fx= k 0) cur) ((fx= k 1) 1) ((fx= k 2) 2) ((fx= k 3) 3)\n"
+                "                      ((fx= k 4) (if (fx> acc 5) 4 cur)) ((fx= k 5) 5)\n"
+                "                      ((fx= k 6) 0) ((fx= k 7) -1) ((fx= k 8) cur) (t 0)))\n"
+                "           ((st1 !i32-vec) (i32-vec-set st 0 nxt))\n"
+                "           (nx2 (i32-vec-ref st1 0)))\n"
+                "      (dispatch10 st1 nx2 (fx- steps 1) (fx+ acc (fx+ k 1))))))\n"
+                ;; Negative guard for R11-3: non-i32 value (`2147483647 + 1`) MUST still trap on `i32-vec-set` / not drop truncation!
+                "(def- non-i32-check ((x i64)) -> i64\n"
+                "  (let ((w (fxand (fx+ x 1) 4294967295)))\n"
+                "    (if (fx>= w 2147483648) (fx- w 4294967296) w)))\n"
+                "(let* (((a0 !i32-vec) (i32-vec-make 12 0))\n"
+                "       ((a1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set a0 0 -2147483648) 1 -1) 2 0) 3 42))\n"
+                "       (a2 (i32-vec-set (i32-vec-set a1 4 2147483647) 5 42))\n"
+                "       (r0 (cmp-scan a2 0 5 42 0))\n"
+                "       (r1 (cmp-scan a2 0 5 1152921504606846975 0))\n"
+                "       (r2 (cmp-scan a2 0 5 -1152921504606846976 0))\n"
+                "       ((s0 !i32-vec) (i32-vec-make 16 0))\n"
+                "       ((s1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set s0 2 1) 3 2) 4 4) 5 6))\n"
+                "       ((s2 !i32-vec) (i32-vec-set (i32-vec-set s1 6 5) 7 7))\n"
+                "       (d0 (dispatch10 s2 0 12 0))\n"
+                "       (ni (non-i32-check 2147483647)))\n"
+                "  (print (cat (str r0) \",\" (str r1) \",\" (str r2) \",\" (str d0) \",\" (str ni))))\n"))
+         (_ (write-file f-aln src))
+         (r1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-aln "--out-elf" f-o1) ""))
+         (r2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-o2) ""))
+         (x1 (if (fx= (at r1 0) 0) (sh/exec-cmd (list f-o1) "") r1))
+         (x2 (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2) "") r2))
+         (ok (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at x1 0) 0) (fx= (at x2 0) 0)
+                  (equal (at x1 1) (at x2 1)))))
+    (if ok
+      (progn (print (cat "[PASS] AWFY R11 soundness: untag-cmp+tail-dup-36+i32-sext-shl (" (s/trim (at x2 1)) ")")) 0)
+      (progn (print-err (cat "[FAIL] AWFY R11 soundness: r1=" (str (at r1 0)) " e1=" (at r1 2) " r2=" (str (at r2 0)) " x1=" (at x1 1) " x2=" (at x2 1))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -1398,7 +1448,8 @@
          (raw11 (run-awfy-r8-soundness-tests work))
          (raw12 (run-awfy-r9-soundness-tests work))
          (raw13 (run-awfy-r10-soundness-tests work))
+         (raw14 (run-awfy-r11-soundness-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 raw13))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 raw14)))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))
