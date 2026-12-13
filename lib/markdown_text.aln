@@ -784,6 +784,7 @@
   (def- safe-simple-url-range? ((s str) (lo i64) (hi i64)) -> bool
     (let ((n (fx- hi lo)))
       (cond
+        ((fx> n (max-url-bytes)) nil)
         ((and (fx> n 8) (fx= (bytes-u32-at s lo) 1886680168) (fx= (bytes-u32-at s (fx+ lo 4)) 791624307)
               (not (fx= (byte s (fx+ lo 8)) 47)))
          t)

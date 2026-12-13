@@ -4,6 +4,7 @@
 ;;; heading slugification / TOC extraction, plain text extraction, and HTML well-formedness.
 
 (import markdown :as md)
+(import markdown_text :as mdt)
 (import result :as r)
 
 ;; Asserts a boolean condition and halts with a clear label on failure.
@@ -776,6 +777,22 @@
       (check-html (cat "<" em-256-d ">") (cat "<p><a href=\"mailto:" em-256-d "\">" em-256-d "</a></p>\n") "exact 256-offset digit email")
       (check-html (cat "<" em-257 ">") (cat "<p>&lt;" em-257 "&gt;</p>\n") "257-offset email exceeds cap"))))
 
+;; Regression: safe-simple-url-range? enforces the 64 KiB max-url-bytes ceiling on http:// and https:// ranges.
+(def- t-safe-simple-url-cap () -> bool
+  (let* ((pad-ok-s (rep-md-s "a" 65516 (strbuf-new 65536)))
+         (pad-over-s (rep-md-s "a" 65517 (strbuf-new 65536)))
+         (https-ok (cat "https://example.com/" pad-ok-s))
+         (https-over (cat "https://example.com/" pad-over-s))
+         (http-ok (cat "http://example.com/x" pad-ok-s))
+         (http-over (cat "http://example.com/x" pad-over-s)))
+    (and
+      (check (mdt/safe-simple-url-range? https-ok 0 (len https-ok)) "safe-simple-url-range? accepts 65536B https")
+      (check (not (mdt/safe-simple-url-range? https-over 0 (len https-over))) "safe-simple-url-range? rejects 65537B https")
+      (check (mdt/safe-simple-url-range? http-ok 0 (len http-ok)) "safe-simple-url-range? accepts 65536B http")
+      (check (not (mdt/safe-simple-url-range? http-over 0 (len http-over))) "safe-simple-url-range? rejects 65537B http")
+      (check (not (mdt/safe-simple-url-range? "https:///evil" 0 13)) "safe-simple-url-range? rejects https:///")
+      (check (not (mdt/safe-simple-url-range? "http:///evil" 0 12)) "safe-simple-url-range? rejects http:///"))))
+
 ;; Entry point: runs all CommonMark + GFM regression checks.
 (def main () -> str
   (if (and (test-autolink-nesting)
@@ -797,6 +814,7 @@
            (t-wasm-stack)
            (t-direct-stream-regressions)
            (t-stream-review-regressions)
-           (t-autolink-fast-path-regressions))
+           (t-autolink-fast-path-regressions)
+           (t-safe-simple-url-cap))
     "ALL_TESTS_PASSED"
     (error "markdown_test failed")))

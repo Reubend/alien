@@ -158,14 +158,14 @@
   ;; Compact unboxed preorder tape for a cleanly decoded canonical message (or sub-slice message).
   (struct PbTape (src str) (tv i64-vec) (tstart i64) (tlen i64) (plan PbFastPlan) (mid i64) (maxd i64))
 
-  ;; Packs schema field metadata into one unboxed i64 for O(1) tape dispatch.
+  ;; Packs schema field metadata into one unboxed i64 for O(1) tape dispatch (sub-mid >= 65535 uses 65535 bail sentinel).
   (def pack-field-meta ((kind i64) (lab i64) (ewt i64) (packed bool) (oneof i64) (sub-mid i64)) -> i64
     (fxor kind
       (fxor (fxshl lab 5)
         (fxor (fxshl ewt 7)
           (fxor (if packed 1024 0)
             (fxor (if (fx>= oneof 0) 2048 0)
-              (fxshl (if (fx< sub-mid 0) 65535 sub-mid) 12)))))))
+              (fxshl (if (or (fx< sub-mid 0) (fx>= sub-mid 65535)) 65535 sub-mid) 12)))))))
 
   ;; Copies src[i..n) into a fresh unique !i64-vec when growing the protobuf tape.
   (def- pb-copy-i64 ((src i64-vec) (dst !i64-vec) (i i64) (n i64)) -> !i64-vec

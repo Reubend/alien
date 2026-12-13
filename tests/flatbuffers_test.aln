@@ -208,6 +208,34 @@
        (_ nil)))
     (_ nil)))
 
+;; Builds a k-level binary shared DAG of FlatBuffers tables (2^k virtual leaves) to verify O(1) error short-circuiting.
+(def- fb-dag ((k i64) (leaf fb/Fb)) -> fb/Fb
+  (if (fx<= k 0)
+    leaf
+    (fb-dag (fx- k 1) (fb/table-obj (list (fb/ref-slot 0 leaf) (fb/ref-slot 1 leaf))))))
+
+;; Repeats string s by doubling k times (len(s) * 2^k bytes).
+(def- dup-str ((s str) (k i64)) -> str
+  (if (fx<= k 0) s (dup-str (cat s s) (fx- k 1))))
+
+;; Verifies builder short-circuits immediately on size-cap/slot errors across 2^40 shared DAGs and get-union guards id < 0 / FX_MAX.
+(def- adversarial-regressions? () -> bool
+  (let* ((s64k (dup-str "x" 16))
+         (leaf (fb/table-obj (list (fb/ref-slot 0 (fb/string-obj s64k)))))
+         (dag40 (fb-dag 40 leaf))
+         (inner (fb/table-obj (list (fb/i32-slot 0 99)))))
+    (and (match (fb/finish-limit dag40 4096) ((r/Err e) (equal e "fb: buffer exceeds the size limit")) (_ nil))
+         (match (fb/finish-limit dag40 -1) ((r/Err e) (equal e "fb: buffer exceeds the size limit")) (_ nil))
+         (match (fb/finish dag40) ((r/Err e) (equal e "fb: buffer exceeds the 64 MiB string limit")) (_ nil))
+         (match (fb/finish (fb/table-obj (list (fb/ref-slot 0 inner))))
+           ((r/Ok b)
+            (match (fb/root b 0 (len b))
+              ((r/Ok t0)
+               (and (match (fb/get-union t0 -1) ((r/Ok u) (and (fx= (car u) 0) (null (cdr u)))) (_ nil))
+                    (match (fb/get-union t0 1152921504606846975) ((r/Ok u) (and (fx= (car u) 0) (null (cdr u)))) (_ nil))))
+              (_ nil)))
+           (_ nil)))))
+
 ;; Runs every check.
 (def main () -> str
   (cond
@@ -221,4 +249,5 @@
     ((not (cyclic?)) "FAIL: cyclic reference")
     ((not (builder-errors?)) "FAIL: builder refusals")
     ((not (wasm-stack-refs?)) "FAIL: Wasm32 O(1)-stack refs builder")
+    ((not (adversarial-regressions?)) "FAIL: DAG short-circuit and union bounds")
     (t "ALL_TESTS_PASSED")))
