@@ -264,10 +264,22 @@
                     (fxor (fxshl d3 12) (fxor (fxshl d4 16) (fxshl d5 20))))))))
         (fxor (fxshl 6 31) (fxshl acc 34)))))
 
-  ;; Writes one completed 5-mer run [rlo..rlo+rcnt) into the enriched 8B i64-vec seeds5 table.
-  (def- flush-s5 ((text str) (c8 u8-vec) (rkey i64) (rlo i64) (rcnt i64) (rp0 i64) (rpmask i64) (out !i64-vec)) -> !i64-vec
+  ;; Packs 13-bit (1<<12) | prev3(pos) when pos >= 3, or 0 when fewer than 3 bytes precede pos (for inline cnt==2 s5).
+  (def- pack-prev3-text ((text str) (c8 u8-vec) (pos i64)) -> i64
+    (if (fx< pos 3) 0
+      (let* ((d0 (u8-vec-ref c8 (byte text (fx- pos 1))))
+             (d1 (u8-vec-ref c8 (byte text (fx- pos 2))))
+             (d2 (u8-vec-ref c8 (byte text (fx- pos 3)))))
+        (fxor 4096 (fxor d0 (fxor (fxshl d1 4) (fxshl d2 8)))))))
+
+  ;; Writes one completed 5-mer run [rlo..rlo+rcnt) into the enriched 8B i64-vec seeds5 table (inlines cnt==1 and cnt==2).
+  (def- flush-s5 ((text str) (order i32-vec) (c8 u8-vec) (rkey i64) (rlo i64) (rcnt i64) (rp0 i64) (rpmask i64) (out !i64-vec)) -> !i64-vec
     (if (fx< rkey 0) out
       (let ((entry (cond ((fx= rcnt 1) (fxor (fxor (fxshl rlo 10) 1) (pack-prev-text text c8 rp0)))
+                         ((fx= rcnt 2)
+                          (let ((q0 (pack-prev3-text text c8 rp0))
+                                (q1 (pack-prev3-text text c8 (i32-vec-ref order (fx+ rlo 1)))))
+                            (fxor (fxor (fxshl rlo 10) 2) (fxor (fxshl q0 31) (fxshl q1 44)))))
                          ((fx< rcnt 1023) (fxor (fxor (fxshl rlo 10) rcnt) (fxshl rpmask 31)))
                          (t (fxor (fxshl rlo 10) 1023)))))
         (i64-vec-set out rkey entry))))
@@ -277,10 +289,10 @@
   (def- scan-seeds5-sa ((text str) (order i32-vec) (c8 u8-vec) (w i64) (n i64) (r i64)
                         (rkey i64) (rlo i64) (rcnt i64) (rp0 i64) (rpmask i64) (out !i64-vec)) -> i64-vec
     (if (fx> r n)
-      (flush-s5 text c8 rkey rlo rcnt rp0 rpmask out)
+      (flush-s5 text order c8 rkey rlo rcnt rp0 rpmask out)
       (let ((p (i32-vec-ref order r)))
         (if (fx> (fx+ p 5) n)
-          (let (((o1 !i64-vec) (if (fx< rkey 0) out (flush-s5 text c8 rkey rlo rcnt rp0 rpmask out))))
+          (let (((o1 !i64-vec) (if (fx< rkey 0) out (flush-s5 text order c8 rkey rlo rcnt rp0 rpmask out))))
             (scan-seeds5-sa text order c8 w n (fx+ r 1) -1 0 0 0 0 o1))
           (let* ((w4 (bytes-u32-at text p))
                  (a (u8-vec-ref c8 (fxand w4 255)))
@@ -294,7 +306,7 @@
                  (pbit (if (fx= p 0) 0 (fxshl 1 (u8-vec-ref c8 (byte text (fx- p 1)))))))
             (if (fx= k rkey)
               (scan-seeds5-sa text order c8 w n (fx+ r 1) rkey rlo (fx+ rcnt 1) rp0 (fxor rpmask pbit) out)
-              (let (((o1 !i64-vec) (if (fx< rkey 0) out (flush-s5 text c8 rkey rlo rcnt rp0 rpmask out))))
+              (let (((o1 !i64-vec) (if (fx< rkey 0) out (flush-s5 text order c8 rkey rlo rcnt rp0 rpmask out))))
                 (scan-seeds5-sa text order c8 w n (fx+ r 1) k r 1 p pbit o1))))))))
 
   ;; Strided 64-byte cache-line read pass (~0.15 ms) pulling freshly written s5 into L3 after streaming sequential writes.
@@ -499,7 +511,7 @@
                 ((fx< cnt 1023)
                  (let ((lo (fxand (fxshr v 10) 2097151)) (rem (fx- (fx- i 4) start)))
                    (cond ((fx= rem 0) (fxor (fxshl (fx+ lo cnt) 26) lo))
-                         ((and (fx> cnt 1)
+                         ((and (fx> cnt 2)
                                (let ((cp (u8-vec-ref c8 (byte pat (fx- i 5)))))
                                  (or (fx>= cp 16) (fx= (fxand (fxshr v 31) (fxshl 1 cp)) 0))))
                           0)
@@ -551,6 +563,10 @@
                  (let ((plen (fxand (fxshr v 31) 7))
                        (pcs (fxor c2 (fxor (fxshl c1 4) (fxshl c0 8)))))
                    (if (and (fx>= plen 3) (fx= (fxand (fxshr v 34) 4095) pcs)) 1 0)))
+                ((fx= cnt 2)
+                 (let ((pcs (fxor 4096 (fxor c2 (fxor (fxshl c1 4) (fxshl c0 8))))))
+                   (fx+ (if (fx= (fxand (fxshr v 31) 8191) pcs) 1 0)
+                        (if (fx= (fxand (fxshr v 44) 8191) pcs) 1 0))))
                 ((fx< cnt 1023)
                  (if (fx= (fxand (fxshr v 31) (fxshl 1 c2)) 0) 0
                    (let ((lo (fxand (fxshr v 10) 2097151))

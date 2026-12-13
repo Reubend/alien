@@ -357,6 +357,35 @@
               (err? (h/bem-hmatrix-matvec forged (f64-vec-make n 1.0)))
               (err? (h/bem-hmatrix-matvec-batch forged (f64-vec-make 0 0.0)))))))))
 
+;; Verifies exact sqrt admissibility on tiny subnormal-product scales where (eta*eta)*dist would underflow/round up.
+(def- subnormal-admiss-check ((lim p/BemLimits)) -> bool
+  (let* ((wa 2.2227587494850775e-162) (gap 5.477225575051661e-63) (eta 3.1622776601683795e-100)
+         (spts (f64-vec-from-list (list
+                 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 wa 0.0 wa 0.0 wa 0.0 wa
+                 gap 0.0 gap 0.0 gap 0.0 gap 0.0 gap wa gap wa gap wa gap wa)))
+         (k (lambda ((i i64) (j i64)) -> f64
+              (if (eq (fx< i 8) (fx< j 8)) (if (fx= i j) 1.0 0.0) 1.0))))
+    (match (h/bem-hmatrix-build-aca spts 2 k 4 4 eta 1e-8 lim)
+      ((r/Err _e) nil)
+      ((r/Ok hm) (match (h/bem-hmatrix-words hm) ((r/Err _e) nil) ((r/Ok w) (= w 250)))))))
+
+;; Inverse-square line kernel whose rank-6 ACA fails on wide far blocks (exact dense fallback leaves).
+(def- inv-sq ((i i64) (j i64)) -> f64 (let ((d (f64 (fx- i j)))) (f64/ 1.0 (f64+ 1.0 (f64* d d)))))
+
+;; Builds large dense leaves (a 256x256 root leaf and 1024-point rank-6 dense fallbacks) that must stay off
+;; with-arena: in-arena vectors above a 64 KiB nursery (GC64K, --wasm-compact) are copied on every store.
+(def- arena-scale-check ((lim p/BemLimits)) -> bool
+  (let* ((x (test-vec 0 256 13 (f64-vec-make 256 0.0)))
+         (one (match (h/bem-hmatrix-build-aca (line 0 256 (f64-vec-make 512 0.0)) 2 inv-sq 256 6 1.0 1e-8 lim)
+                ((r/Err _e) nil)
+                ((r/Ok a) (match (h/bem-hmatrix-matvec a x)
+                            ((r/Err _e) nil)
+                            ((r/Ok y) (f64< (max-rel-err y (ref-mv inv-sq x 0 256 (f64-vec-make 256 0.0)) 0 256 0.0 0.0) 1e-12))))))
+         (wide (match (h/bem-hmatrix-build-aca (line 0 1024 (f64-vec-make 2048 0.0)) 2 inv-sq 16 6 1.0 1e-8 lim)
+                 ((r/Err _e) nil)
+                 ((r/Ok a) (match (h/bem-hmatrix-words a) ((r/Err _e) nil) ((r/Ok w) (> w 0)))))))
+    (and one wide)))
+
 ;; Verifies tight-budget words enforcement (non-repacked vs repacked bit-exact parity) and HSeal relay-forgery rejection.
 (def- seal-budget-and-relay () -> bool
   (let* ((n 64) (pts (line 0 n (f64-vec-make (fx* 2 n) 0.0))) (x1 (test-vec 0 n 13 (f64-vec-make n 0.0)))
@@ -382,7 +411,7 @@
                      ((r/Err _e) nil)
                      ((r/Ok y-tight)
                       (and (vec-bits-eq? y-hi y-tight 0 n) (relay-check a-hi x1 y-hi n)
-                           (empty-batch-nan-reject lim-hi))))))))))))))))
+                           (empty-batch-nan-reject lim-hi) (subnormal-admiss-check lim-hi))))))))))))))))
 
 ;; Encodes all outcomes so the parent revision can demonstrate each original failure in one run.
 (def- status ((which str) (pass bool)) -> str (cat which (if pass "=ok" "=FAIL")))
@@ -395,10 +424,11 @@
          (e (wave-domain lim)) (f (circle-pole lim)) (g (star-pole lim)) (s (gmres-subnorm lim))
          (xs (extreme-scale-cert lim)) (rp (rect-perm-cert lim))
          (db (dense-and-batch-parity lim)) (nf (nonfinite-offpivot lim))
-         (sr (seal-budget-and-relay)))
+         (sr (seal-budget-and-relay)) (ar (arena-scale-check lim)))
     (list (status "rank-zero" z) (status "unused-row" a) (status "panel-gradient" b)
           (status "polygon-domain" c) (status "smooth-domain" d) (status "wave-domain" e)
           (status "circle-pole" f) (status "star-pole" g) (status "gmres-subnorm" s)
           (status "extreme-scale" xs) (status "rect-perm" rp)
           (status "dense-batch" db) (status "nonfinite-offpivot" nf) (status "seal-relay" sr)
-          (if (and z a b c d e f g s xs rp db nf sr) "ALL_TESTS_PASSED" "BEM_REVIEW_FAILED"))))
+          (status "arena-gc64k-scale" ar)
+          (if (and z a b c d e f g s xs rp db nf sr ar) "ALL_TESTS_PASSED" "BEM_REVIEW_FAILED"))))

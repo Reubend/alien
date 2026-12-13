@@ -374,15 +374,45 @@
       (or (paxmeta-has-mtime over) (paxmeta-has-mtime base))
       (if (paxmeta-has-mtime over) (paxmeta-mtime over) (paxmeta-mtime base))))
 
-  ;; Sums the ASCII byte values of w zero-padded octal digits for non-negative v without allocating.
-  (def- sum-octal-digits ((v i64) (w i64) (acc i64)) -> i64
-    (if (fx<= w 0) acc (sum-octal-digits (fxshr v 3) (fx- w 1) (fx+ acc (fx+ 48 (fxand v 7))))))
+  ;; Sums ASCII byte values of 11 zero-padded octal digits for non-negative v in O(1) without recursion.
+  (def- sum-octal11 ((v i64)) -> i64
+    (fx+ 528
+         (fx+ (fx+ (fx+ (fxand v 7) (fxand (fxshr v 3) 7))
+                   (fx+ (fxand (fxshr v 6) 7) (fxand (fxshr v 9) 7)))
+              (fx+ (fx+ (fx+ (fxand (fxshr v 12) 7) (fxand (fxshr v 15) 7))
+                        (fx+ (fxand (fxshr v 18) 7) (fxand (fxshr v 21) 7)))
+                   (fx+ (fxand (fxshr v 24) 7) (fx+ (fxand (fxshr v 27) 7) (fxand (fxshr v 30) 7)))))))
 
-  ;; Appends zero-padded ASCII octal digits of v directly onto sb from bit position shift down to 0 by 3.
-  (def- push-octal! ((sb !strbuf) (v i64) (shift i64)) -> !strbuf
-    (if (fx< shift 0)
-      sb
-      (push-octal! (strbuf-push-byte! sb (fx+ 48 (fxand (fxshr v shift) 7))) v (fx- shift 3))))
+  ;; Packs four 3-bit octal digits (d0..d3, MSB first) into one little-endian ASCII u32 word.
+  (defmacro pack-oct4 (v s0 s1 s2 s3)
+    `(fxor 808464432
+           (fxor (fxand (fxshr ,v ,s0) 7)
+                 (fxor (fxshl (fxand (fxshr ,v ,s1) 7) 8)
+                       (fxor (fxshl (fxand (fxshr ,v ,s2) 7) 16)
+                             (fxshl (fxand (fxshr ,v ,s3) 7) 24))))))
+
+  ;; Appends 7 zero-padded ASCII octal digits + NUL (8 B) in 2 strbuf-push-u32! writes.
+  (def- push-octal7-nul! ((sb !strbuf) (v i64)) -> !strbuf
+    (let ((w0 (pack-oct4 v 18 15 12 9))
+          (w1 (fxor 3158064 (fxor (fxand (fxshr v 6) 7)
+                                  (fxor (fxshl (fxand (fxshr v 3) 7) 8)
+                                        (fxshl (fxand v 7) 16))))))
+      (strbuf-push-u32! (strbuf-push-u32! sb w0) w1)))
+
+  ;; Appends 11 zero-padded ASCII octal digits + NUL (12 B) in 3 strbuf-push-u32! writes.
+  (def- push-octal11-nul! ((sb !strbuf) (v i64)) -> !strbuf
+    (let ((w0 (pack-oct4 v 30 27 24 21))
+          (w1 (pack-oct4 v 18 15 12 9))
+          (w2 (fxor 3158064 (fxor (fxand (fxshr v 6) 7)
+                                  (fxor (fxshl (fxand (fxshr v 3) 7) 8)
+                                        (fxshl (fxand v 7) 16))))))
+      (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32! sb w0) w1) w2)))
+
+  ;; Appends 6 zero-padded ASCII octal digits + NUL + space (8 B) in 2 strbuf-push-u32! writes.
+  (def- push-octal6-nul-sp! ((sb !strbuf) (v i64)) -> !strbuf
+    (let ((w0 (pack-oct4 v 15 12 9 6))
+          (w1 (fxor 536883248 (fxor (fxand (fxshr v 3) 7) (fxshl (fxand v 7) 8)))))
+      (strbuf-push-u32! (strbuf-push-u32! sb w0) w1)))
 
   ;; Appends s truncated to width w, then pads with NUL bytes to exact byte width w.
   (def- push-padded-nul! ((sb !strbuf) (s str) (w i64)) -> !strbuf
@@ -391,24 +421,29 @@
         (strbuf-push-slice! sb s 0 w)
         (push-zeros! (if (fx= n 0) sb (strbuf-push-str! sb s)) (fx- w n)))))
 
-  ;; Unsigned byte sum over s[i .. n) for TAR header checksum computation, 32 bytes per step via u64 SWAR.
+  ;; Unsigned byte sum over s[i .. n) for TAR header checksum computation, 32 bytes/step SWAR with all-zero fast skip.
   (def- sum-u8-loop ((s str) (i i64) (n i64) (acc i64)) -> i64
     (cond
       ((fx<= (fx+ i 32) n)
-       (let* ((m (u64 71777214294589695))
-              (w0 (bytes-u64-at s i)) (w1 (bytes-u64-at s (fx+ i 8)))
-              (w2 (bytes-u64-at s (fx+ i 16))) (w3 (bytes-u64-at s (fx+ i 24)))
-              (ev (u64+ (u64+ (u64-and w0 m) (u64-and w1 m)) (u64+ (u64-and w2 m) (u64-and w3 m))))
-              (od (u64+ (u64+ (u64-and (u64-shr w0 8) m) (u64-and (u64-shr w1 8) m))
-                        (u64+ (u64-and (u64-shr w2 8) m) (u64-and (u64-shr w3 8) m))))
-              (p (u64+ ev od))
-              (q (u64+ p (u64-shr p 32))))
-         (sum-u8-loop s (fx+ i 32) n (fx+ acc (u64->fx (u64-and (u64+ q (u64-shr q 16)) 65535))))))
+       (let ((w0 (bytes-u64-at s i)) (w1 (bytes-u64-at s (fx+ i 8)))
+             (w2 (bytes-u64-at s (fx+ i 16))) (w3 (bytes-u64-at s (fx+ i 24))))
+         (if (u64= (u64-or (u64-or w0 w1) (u64-or w2 w3)) 0)
+           (sum-u8-loop s (fx+ i 32) n acc)
+           (let* ((m (u64 71777214294589695))
+                  (ev (u64+ (u64+ (u64-and w0 m) (u64-and w1 m)) (u64+ (u64-and w2 m) (u64-and w3 m))))
+                  (od (u64+ (u64+ (u64-and (u64-shr w0 8) m) (u64-and (u64-shr w1 8) m))
+                            (u64+ (u64-and (u64-shr w2 8) m) (u64-and (u64-shr w3 8) m))))
+                  (p (u64+ ev od))
+                  (q (u64+ p (u64-shr p 32))))
+             (sum-u8-loop s (fx+ i 32) n (fx+ acc (u64->fx (u64-and (u64+ q (u64-shr q 16)) 65535))))))))
       ((fx<= (fx+ i 8) n)
-       (let* ((m (u64 71777214294589695)) (w0 (bytes-u64-at s i))
-              (p (u64+ (u64-and w0 m) (u64-and (u64-shr w0 8) m)))
-              (q (u64+ p (u64-shr p 32))))
-         (sum-u8-loop s (fx+ i 8) n (fx+ acc (u64->fx (u64-and (u64+ q (u64-shr q 16)) 65535))))))
+       (let ((w0 (bytes-u64-at s i)))
+         (if (u64= w0 0)
+           (sum-u8-loop s (fx+ i 8) n acc)
+           (let* ((m (u64 71777214294589695))
+                  (p (u64+ (u64-and w0 m) (u64-and (u64-shr w0 8) m)))
+                  (q (u64+ p (u64-shr p 32))))
+             (sum-u8-loop s (fx+ i 8) n (fx+ acc (u64->fx (u64-and (u64+ q (u64-shr q 16)) 65535))))))))
       ((fx>= i n) acc)
       (else (sum-u8-loop s (fx+ i 1) n (fx+ acc (byte s i))))))
 
@@ -420,22 +455,25 @@
         (sum-i8-loop s (fx+ i 1) n (fx+ acc (if (fx>= b 128) (fx- b 256) b))))))
 
   ;; Appends a 512-byte POSIX USTAR header block with computed octal checksum directly onto sb.
-  ;; Fixed bytes sum to 2255: four "0000000\0" (1344) + eight checksum spaces (256) + "ustar\000" (655).
+  ;; Fixed bytes sum to 2591: 2255 fixed header bytes + 336 ('0' * 7 for 12-bit mode).
   (def- tar-push-header! ((sb !strbuf) (name str) (prefix str) (mode i64) (size i64) (mtime i64) (typeflag i64))
     -> !strbuf
     (let* ((m (fxand mode 4095))
-           (chk (fx+ (fx+ 2255 typeflag)
+           (msum (fx+ (fx+ (fxand (fxshr m 9) 7) (fxand (fxshr m 6) 7))
+                      (fx+ (fxand (fxshr m 3) 7) (fxand m 7))))
+           (chk (fx+ (fx+ 2591 (fx+ typeflag msum))
                      (fx+ (fx+ (sum-u8-loop name 0 (imin (len name) 100) 0)
-                               (sum-u8-loop prefix 0 (imin (len prefix) 155) 0))
-                          (fx+ (sum-octal-digits m 7 0)
-                               (fx+ (sum-octal-digits size 11 0) (sum-octal-digits mtime 11 0))))))
+                               (if (fx= (len prefix) 0) 0 (sum-u8-loop prefix 0 (imin (len prefix) 155) 0)))
+                          (fx+ (sum-octal11 size) (sum-octal11 mtime)))))
            ((s1 !strbuf) (push-padded-nul! sb name 100))
-           ((s2 !strbuf) (strbuf-push-str! (strbuf-push-byte! (push-octal! s1 m 18) 0) (tar-uid-gid)))
-           ((s3 !strbuf) (strbuf-push-byte! (push-octal! s2 size 30) 0))
-           ((s4 !strbuf) (strbuf-push-byte! (push-octal! s3 mtime 30) 0))
-           ((s5 !strbuf) (strbuf-push-byte! (strbuf-push-byte! (push-octal! s4 chk 15) 0) 32))
+           ((s2 !strbuf) (strbuf-push-str! (push-octal7-nul! s1 m) (tar-uid-gid)))
+           ((s3 !strbuf) (push-octal11-nul! s2 size))
+           ((s4 !strbuf) (push-octal11-nul! s3 mtime))
+           ((s5 !strbuf) (push-octal6-nul-sp! s4 chk))
            ((s6 !strbuf) (strbuf-push-str! (strbuf-push-byte! s5 typeflag) (tar-mid-block))))
-      (push-zeros! (push-padded-nul! s6 prefix 155) 12)))
+      (if (fx= (len prefix) 0)
+        (push-zeros! s6 167)
+        (push-zeros! (push-padded-nul! s6 prefix 155) 12))))
 
   ;; Searches for a '/' split index k in wire-path so prefix = [0..k) (1..155 B) and name = [k+1..n) (1..100 B).
   (def- tar-find-split ((p str) (k i64) (lo i64)) -> i64
@@ -827,25 +865,18 @@
                                   is-global)))))
                           (t (parse-pax-records raw rec-end end pm is-global)))))))))))))))
 
-  ;; Classifies TAR header magic at pos: 1 = POSIX USTAR, 2 = GNU old-tar, 0 = unsupported.
+  ;; Classifies TAR header magic at pos via one 8-byte u64 load: 1 = POSIX USTAR, 2 = GNU old-tar, 0 = unsupported.
   (def- tar-magic-kind ((raw str) (pos i64)) -> i64
-    (cond
-      ((and (string-eq-at raw (fx+ pos 257) "ustar")
-            (fx= (byte raw (fx+ pos 262)) 0)
-            (string-eq-at raw (fx+ pos 263) "00"))
-       1)
-      ((and (string-eq-at raw (fx+ pos 257) "ustar ")
-            (fx= (byte raw (fx+ pos 263)) 32)
-            (fx= (byte raw (fx+ pos 264)) 0))
-       2)
-      (t 0)))
+    (let ((w (bytes-u64-at raw (fx+ pos 257))))
+      (cond ((u64= w (u64 3472275803963945845)) 1)
+            ((u64= w (u64 9042874888123253)) 2)
+            (t 0))))
 
-  ;; Reads raw USTAR/GNU path from header block at pos (combining prefix/name only for POSIX USTAR).
+  ;; Reads raw USTAR/GNU path from header block at pos (skips empty prefix allocation on 99% of entries).
   (def- tar-header-path ((raw str) (pos i64) (is-ustar bool)) -> str
     (let ((nm (read-cstr raw pos (fx+ pos 100))))
-      (if is-ustar
-        (let ((pfx (read-cstr raw (fx+ pos 345) (fx+ pos 500))))
-          (if (fx> (len pfx) 0) (cat pfx "/" nm) nm))
+      (if (and is-ustar (not (fx= (byte raw (fx+ pos 345)) 0)))
+        (cat (read-cstr raw (fx+ pos 345) (fx+ pos 500)) "/" nm)
         nm)))
 
   ;; Immutable unpack limits bundled into one pointer to keep tar-decode-loop compact.
@@ -869,7 +900,7 @@
       (cond
         ((fx= pos n) (res/Err "archive: tar missing EOF zero blocks"))
         ((fx> (fx+ pos 512) n) (res/Err "archive: tar truncated header"))
-        ((all-zero-loop raw pos (fx+ pos 512))
+        ((and (fx= (byte raw pos) 0) (all-zero-loop raw pos (fx+ pos 512)))
          (cond
            (has-npax (res/Err "archive: tar dangling PAX extended header"))
            (has-gnu (res/Err "archive: tar dangling GNU longname header"))
