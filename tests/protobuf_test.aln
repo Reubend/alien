@@ -1299,6 +1299,60 @@ message Outer { message Mid { message In { int32 x = 1; } In in = 1; } Mid mid =
                (_ nil)))
             (_ nil))))))
 
+;; Helper verifying both pb-encode-msg and pb-encode-deterministic preserve unknown fields + outer sibling on re-decode.
+(def- check-unk-roundtrip ((sc pb/PbSchema) (tn str) (wire str) (want-after i64) (want-unk-n i64)) -> bool
+  (match (pb/pb-decode-msg sc tn wire)
+    ((res/Ok m)
+     (match (pb/pb-encode-msg sc m)
+       ((res/Ok b1)
+        (match (pb/pb-encode-deterministic sc m)
+          ((res/Ok b2)
+           (and (fx= (len b1) (pb/pb-msg-size m))
+                (fx= (len b2) (pb/pb-msg-size m))
+                (match (pb/pb-decode-msg sc tn b1)
+                  ((res/Ok m1)
+                   (match (pb/pb-decode-msg sc tn b2)
+                     ((res/Ok m2)
+                      (and (equal (pb/pb-get sc m1 "after") (res/Ok (pb/PbInt want-after)))
+                           (equal (pb/pb-get sc m2 "after") (res/Ok (pb/PbInt want-after)))
+                           (match (pb/pb-get sc m1 "in")
+                             ((res/Ok (pb/PbMsgV in1))
+                              (match (pb/pb-get sc m2 "in")
+                                ((res/Ok (pb/PbMsgV in2))
+                                 (and (fx= (len (pb/pb-msg-unknown in1)) want-unk-n)
+                                      (fx= (len (pb/pb-msg-unknown in2)) want-unk-n)))
+                                (_ nil)))
+                             (_ nil))))
+                     (_ nil)))
+                  (_ nil))))
+          (_ nil)))
+       (_ nil)))
+    (_ nil)))
+
+;; Regression for preserved unknown fields when the last known field is a submsg, repeated submsg, or map.
+(def- t-trailing-unknown ((tl Tally)) -> Tally
+  (match (pb/pb-schema-parse
+           "syntax = \"proto3\";
+            message Leaf { string s = 1; }
+            message Inner { int32 a = 1; Leaf sub = 9; repeated Leaf rsub = 10; map<string, int32> ms = 11; map<string, Leaf> ml = 12; }
+            message Outer { Inner in = 1; int32 after = 2; }")
+    ((res/Err _) (ck "trailing-unk schema parses" nil tl))
+    ((res/Ok sc)
+     ;; Field 15 = 42 is unknown in Inner (bytes: 78 2a). Outer.after = 7 (bytes: 10 07).
+     (let ((w-sub (unhex "0a 09 08 01 78 2a 4a 03 0a 01 41 10 07"))
+           (w-rep (unhex "0a 0e 08 01 78 2a 52 03 0a 01 41 52 03 0a 01 42 10 07"))
+           (w-map-s (unhex "0a 0b 08 01 78 2a 5a 05 0a 01 6b 10 03 10 07"))
+           (w-map-m (unhex "0a 0e 08 01 78 2a 62 08 0a 01 6b 12 03 0a 01 41 10 07")))
+       (->> tl
+         (ck "trailing submsg + unknown preserves sibling (msg & det)"
+             (check-unk-roundtrip sc "Outer" w-sub 7 1))
+         (ck "trailing repeated submsg + unknown preserves sibling (msg & det)"
+             (check-unk-roundtrip sc "Outer" w-rep 7 1))
+         (ck "trailing scalar map + unknown preserves sibling (msg & det)"
+             (check-unk-roundtrip sc "Outer" w-map-s 7 1))
+         (ck "trailing msg map + unknown preserves sibling (msg & det)"
+             (check-unk-roundtrip sc "Outer" w-map-m 7 1)))))))
+
 ;; ---------------------------------------------------------------------------
 ;; Entry point
 ;; ---------------------------------------------------------------------------
@@ -1333,7 +1387,8 @@ message Outer { message Mid { message In { int32 x = 1; } In in = 1; } Mid mid =
                        (t-text s)
                        (t-review s all leaf)
                        (t-size-walk s all)
-                       (t-wasm-o1-stack))))
+                       (t-wasm-o1-stack)
+                       (t-trailing-unknown))))
              (if (null (tally-fails tl))
                (cat "ALL_TESTS_PASSED (" (str (tally-n tl)) " checks)")
                (error (cat "protobuf_test failed (" (str (length (tally-fails tl))) "/" (str (tally-n tl)) "):\n"

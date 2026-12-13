@@ -14,34 +14,59 @@
 ;; HPACK: 50,000 realistic API request header blocks, encode + decode with one dynamic table pair
 ;; ---------------------------------------------------------------------------
 
-;; Lowercase 8-digit hex of a 32-bit value.
-(def- hex8 ((v i64)) -> str
-  (let ((d "0123456789abcdef"))
-    (strbuf-to-str (hex-digits d v 28 (strbuf-new 8)))))
+;; Pushes the 8 lowercase hex nibbles of a 32-bit value directly into !strbuf sb (zero intermediate strbuf/cat).
+(def- hex8-into ((d str) (v i64) (sh i64) (sb !strbuf)) -> !strbuf
+  (if (fx< sh 0) sb (hex8-into d v (fx- sh 4) (strbuf-push-byte! sb (byte d (fxand (fxshr v sh) 15))))))
 
-;; Pushes the nibbles of v from bit sh down.
-(def- hex-digits ((d str) (v i64) (sh i64) (sb !strbuf)) -> !strbuf
-  (if (fx< sh 0) sb (hex-digits d v (fx- sh 4) (strbuf-push-byte! sb (byte d (fxand (fxshr v sh) 15))))))
+;; Builds "Bearer <hex8(a)><hex8(b)>" in a single strbuf.
+(def- make-auth ((i i64)) -> str
+  (let ((q (fx/ i 100)) (d "0123456789abcdef"))
+    (strbuf-to-str (hex8-into d (mul32 q 40503) 28
+                     (hex8-into d (mul32 q 2654435761) 28 (strbuf-push-str! (strbuf-new 23) "Bearer "))))))
+
+;; Builds "<hex8(a)><hex8(b)>" in a single strbuf.
+(def- make-rid ((i i64)) -> str
+  (let ((d "0123456789abcdef"))
+    (strbuf-to-str (hex8-into d (mul32 i 3266489917) 28 (hex8-into d (mul32 i 2246822519) 28 (strbuf-new 16))))))
+
+;; Builds "session=<hex8(a)>; theme=dark" in a single strbuf.
+(def- make-cookie ((i i64)) -> str
+  (strbuf-to-str (strbuf-push-str!
+                   (hex8-into "0123456789abcdef" (mul32 (fx/ i 1000) 668265263) 28
+                     (strbuf-push-str! (strbuf-new 28) "session="))
+                   "; theme=dark")))
+
+;; Builds "/v1/users/<i%1000>/orders?page=<i%7>" in a single strbuf.
+(def- make-path ((i i64)) -> str
+  (strbuf-to-str (strbuf-push-i64!
+                   (strbuf-push-str!
+                     (strbuf-push-i64! (strbuf-push-str! (strbuf-new 32) "/v1/users/") (fxmod i 1000))
+                     "/orders?page=")
+                   (fxmod i 7))))
 
 ;; (a * b) mod 2^32.
 (def- mul32 ((a i64) (b i64)) -> i64
   (fxand (fx* a b) 4294967295))
 
-;; The header list of request i (see README.md).
-(def- request ((i i64)) -> (list hp/HpackField)
+;; The header list of request i (see README.md), zero append copies and pre-shared static field records.
+(def- request ((i i64) (f-get hp/HpackField) (f-post hp/HpackField) (f-sch hp/HpackField)
+               (f-auth-h hp/HpackField) (f-ua hp/HpackField) (f-acc hp/HpackField)
+               (f-ae hp/HpackField) (f-al hp/HpackField) (f-ct hp/HpackField)) -> (list hp/HpackField)
   (let* ((post (fx= (fxand i 3) 0))
-         (base (list (hp/hpack-field ":method" (if post "POST" "GET")) (hp/hpack-field ":scheme" "https")
-                     (hp/hpack-field ":authority" "api.example.com")
-                     (hp/hpack-field ":path" (cat "/v1/users/" (str (fxmod i 1000)) "/orders?page=" (str (fxmod i 7))))
-                     (hp/hpack-field "user-agent" "example-client/2.4.1 (linux; x86_64)")
-                     (hp/hpack-field "accept" "application/json") (hp/hpack-field "accept-encoding" "gzip, deflate, br")
-                     (hp/hpack-field "accept-language" "en-US,en;q=0.9")
-                     (hp/hpack-field-never "authorization" (cat "Bearer " (hex8 (mul32 (fx/ i 100) 2654435761)) (hex8 (mul32 (fx/ i 100) 40503))))
-                     (hp/hpack-field "x-request-id" (cat (hex8 (mul32 i 2246822519)) (hex8 (mul32 i 3266489917))))
-                     (hp/hpack-field "cookie" (cat "session=" (hex8 (mul32 (fx/ i 1000) 668265263)) "; theme=dark")))))
-    (if post
-      (append base (list (hp/hpack-field "content-type" "application/json") (hp/hpack-field "content-length" (str (fx+ 100 (fxmod i 900))))))
-      base)))
+         (tail (if post
+                 (list f-ct (hp/hpack-field "content-length" (str (fx+ 100 (fxmod i 900)))))
+                 nil)))
+    (cons (if post f-post f-get)
+      (cons f-sch
+        (cons f-auth-h
+          (cons (hp/hpack-field ":path" (make-path i))
+            (cons f-ua
+              (cons f-acc
+                (cons f-ae
+                  (cons f-al
+                    (cons (hp/hpack-field-never "authorization" (make-auth i))
+                      (cons (hp/hpack-field "x-request-id" (make-rid i))
+                        (cons (hp/hpack-field "cookie" (make-cookie i)) tail)))))))))))))
 
 ;; Sums name and value octets of decoded fields.
 (def- field-bytes ((fs (list hp/HpackField)) (acc i64)) -> i64
@@ -51,18 +76,23 @@
 (struct HpStats (enc i64) (fields i64) (bytes i64))
 
 ;; Runs cycles i..n-1, keeping every block in out when keep is set.
-(def- hp-loop ((i i64) (n i64) (e hp/HpackEncoder) (d hp/HpackDecoder) (st HpStats) (keep bool) (out (list str)))
+(def- hp-loop ((i i64) (n i64) (e hp/HpackEncoder) (d hp/HpackDecoder) (st HpStats) (keep bool) (out (list str))
+               (f-get hp/HpackField) (f-post hp/HpackField) (f-sch hp/HpackField)
+               (f-auth-h hp/HpackField) (f-ua hp/HpackField) (f-acc hp/HpackField)
+               (f-ae hp/HpackField) (f-al hp/HpackField) (f-ct hp/HpackField))
   -> (values HpStats (list str))
   (if (fx>= i n)
     (values st out)
-    (bind ((e2 hp/HpackEncoder) (blk str)) (hp/hpack-encode e (request i))
+    (bind ((e2 hp/HpackEncoder) (blk str))
+        (hp/hpack-encode e (request i f-get f-post f-sch f-auth-h f-ua f-acc f-ae f-al f-ct))
       (match (hp/hpack-decode d blk)
         ((r/Err x) (error (hp/hpackerror-msg x)))
         ((r/Ok res)
          (let ((fs (cdr res)))
            (hp-loop (fx+ i 1) n e2 (car res)
                     (make-hpstats (fx+ (hpstats-enc st) (len blk)) (fx+ (hpstats-fields st) (len fs)) (field-bytes fs (hpstats-bytes st)))
-                    keep (if keep (cons blk out) out))))))))
+                    keep (if keep (cons blk out) out)
+                    f-get f-post f-sch f-auth-h f-ua f-acc f-ae f-al f-ct)))))))
 
 ;; ---------------------------------------------------------------------------
 ;; HTTP/2: parse 100,000 frames, apply RFC 9113 frame rules and flow control, emit replies
@@ -72,123 +102,119 @@
 (def- resp-block () -> str
   (cat (bytes-byte 136) (bytes-byte 15) (bytes-byte 13) (bytes-byte 1) "0"))
 
-;; Tail-called cold emitter for DATA WINDOW_UPDATE replies (~4% of frames) so h2-loop stays 6-GPR zero-strbuf leaf!
-;; Interleaved per-stream layout: st[2*k] = recv[k], st[2*k+1] = pend[k] (same 8-byte cache line + Window BCE!).
+;; Tail-called cold emitter for DATA WINDOW_UPDATE replies (~4% of frames) so h2-loop stays 6-GPR zero-call leaf.
+;; Compact 512-i32 state table st (2 KB L1d-hot): st[0..255] = pend[k] (invariant: recv[k] = 65535 - pend[k]),
+;; st[256] = csend, st[257..511] = send[1..255]; cnts packs frames<<43 | emitted<<26 | data.
 (def- h2-emit-wu ((buf str) (next i64) (st !i32-vec) (out !strbuf)
-                  (sid i64) (q i64) (cwin i64) (sr i64) (sp i64) (cnts i64))
+                  (sid i64) (k i64) (cp i64) (sp i64) (cnts i64))
     -> (values i64 i64 i64 str)
-  (let* ((cp (fxand cwin 1048575))
-         (ec (fx>= cp 32768))
+  (let* ((ec (fx>= cp 32768))
          (es (fx>= sp 32768))
          ((o1 !strbuf) (if ec (fr/h2-push-window-update-into out 0 cp) out))
          ((o2 !strbuf) (if es (fr/h2-push-window-update-into o1 sid sp) o1))
-         (em1 (fx+ (i32-vec-ref st 769) (fx+ (if ec 1 0) (if es 1 0))))
-         (cwin2 (if ec (fx+ (fx- cwin cp) (fxshl cp 20)) cwin))
-         ((s1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set st q (if es (fx+ sr sp) sr))
-                                       (fx+ q 1) (if es 0 sp)) 769 em1)))
-    (h2-loop buf next s1 o2 cwin2 cnts)))
+         (em (fx+ (if ec 67108864 0) (if es 67108864 0)))
+         ((s1 !i32-vec) (i32-vec-set st k (if es 0 sp))))
+    (h2-loop buf next s1 o2 (if ec 0 cp) (fx+ cnts em))))
 
-;; Tail-called emitter for HEADERS response frames (14 bytes: 9-byte header + 5-byte fixed HPACK response block).
-(def- h2-emit-headers ((buf str) (next i64) (st !i32-vec) (out !strbuf)
-                       (sid i64) (cwin i64) (cnts i64)) -> (values i64 i64 i64 str)
-  (let* (((o1 !strbuf) (strbuf-push-byte! (strbuf-push-u32! (fr/h2-push-header-into out 5 1 4 sid) 17633160) 48))
-         ((s1 !i32-vec) (i32-vec-set st 769 (fx+ (i32-vec-ref st 769) 1))))
-    (h2-loop buf next s1 o1 cwin cnts)))
-
-;; Tail-called emitter for PING ACK frames (17 bytes: inline 9-byte header + 8-byte zero-copy slice).
-(def- h2-emit-ping ((buf str) (next i64) (st !i32-vec) (out !strbuf)
-                    (ps i64) (cwin i64) (cnts i64)) -> (values i64 i64 i64 str)
-  (let* (((o1 !strbuf) (strbuf-push-slice! (fr/h2-push-header-into out 8 6 1 0) buf ps (fx+ ps 8)))
-         ((s1 !i32-vec) (i32-vec-set st 769 (fx+ (i32-vec-ref st 769) 1))))
-    (h2-loop buf next s1 o1 cwin cnts)))
-
-;; Cold tail-called handler for validated SETTINGS (4), PUSH_PROMISE (5), and GOAWAY (7) (~2% of frames).
-(def- h2-loop-other ((buf str) (ty i64) (fl i64) (next i64)
-                     (st !i32-vec) (out !strbuf) (cwin i64) (cnts i64))
+;; Cold tail-called validator+handler for rare frames: SETTINGS (4), PUSH_PROMISE (5), and GOAWAY (7) (~2% of frames).
+(def- h2-loop-other ((buf str) (p i64) (n i64) (ty i64) (fl i64) (sid i64) (next i64)
+                     (st !i32-vec) (out !strbuf) (cpend i64) (cnts i64))
     -> (values i64 i64 i64 str)
-  (let ((c1 (fx+ cnts 274877906944)))
-    (if (and (fx= ty 4) (fx= (fxand fl 1) 0))
-      (h2-loop buf next (i32-vec-set st 769 (fx+ (i32-vec-ref st 769) 1))
-               (fr/h2-push-header-into out 0 4 1 0) cwin c1)
-      (h2-loop buf next st out cwin c1))))
+  (bind ((tag i64) (_rsid i64) (_ps i64) (_pl i64) (_aux i64) (_rn i64))
+      (fr/h2-parse-span-other buf p n ty fl sid next)
+    (if (fx< tag 0)
+      (error "http2 frame error")
+      (let ((c1 (fx+ cnts 8796093022208)))
+        (if (and (fx= ty 4) (fx= (fxand fl 1) 0))
+          (h2-loop buf next st (fr/h2-push-header-into out 0 4 1 0) cpend (fx+ c1 67108864))
+          (h2-loop buf next st out cpend c1))))))
 
-;; 6-GPR zero-call leaf single-pass HTTP/2 frame engine (ALL 6 params fit in rdi..r9 -> ZERO %gs spills!).
-;; State table st (772 i32s = 3 KB L1d-resident, zero imul-8!):
-;;   st[0..511] = interleaved (recv[k], pend[k]) at (2*k, 2*k+1) -> 1 cache line + Window BCE!
-;;   st[512..767]=send, st[768]=csend, st[769]=emitted.
-(def- h2-loop ((buf str) (off i64) (st !i32-vec) (out !strbuf) (cwin i64) (cnts i64))
+;; 6-GPR 100%-CALL-FREE LEAF self-tail-recursive HTTP/2 frame engine!
+;; 94% of frames (DATA, HEADERS, WINDOW_UPDATE, PING, PRIORITY, RST_STREAM, CONTINUATION, unknown) execute with
+;; ZERO non-tail calls, ZERO stack spills of live loop state, and inline word-width !strbuf writes!
+;; Invariant: recv[k] = 65535 - pend[k] and crecv = 65535 - cpend (exact RFC 9113 flow-control equivalence).
+;; cnts packs: frames (bits 43..59, step 8796093022208) | emitted (bits 26..42, step 67108864) | data (bits 0..25).
+(def- h2-loop ((buf str) (off i64) (st !i32-vec) (out !strbuf) (cpend i64) (cnts i64))
     -> (values i64 i64 i64 str)
-  (fr/with-h2-frame-span buf off (len buf) 16384 ty sid fl ps pl aux next
-    (values (fxshr cnts 38) (i32-vec-ref st 769) (fxand cnts 274877906943) (strbuf-to-str out))
+  (fr/with-h2-frame-leaf buf off (len buf) 16384 ty sid fl ps pl aux next
+    (values (fxshr cnts 43) (fxand (fxshr cnts 26) 131071) (fxand cnts 67108863) (strbuf-to-str out))
     (error "truncated frame stream")
     (error "http2 frame error")
-    ;; DATA (type 0): adjacent st[q] and st[q+1] where q = (sid & ~1) = 2 * (sid >> 1)!
-    (let* ((q (fxand sid -2))
-           (cw1 (fx+ cwin (fx- aux (fxshl aux 20))))
-           (sr (fx- (i32-vec-ref st q) aux))
-           (sp (fx+ (i32-vec-ref st (fx+ q 1)) aux))
-           (cnt1 (fx+ (fx+ cnts 274877906944) pl)))
-      (if (or (fx< cw1 0) (fx< sr 0)) (error "flow-control window exceeded") nil)
-      (if (and (fx< (fxand cw1 1048575) 32768) (fx< sp 32768))
-        (h2-loop buf next (i32-vec-set (i32-vec-set st q sr) (fx+ q 1) sp) out cw1 cnt1)
-        (h2-emit-wu buf next st out sid q cw1 sr sp cnt1)))
-    ;; HEADERS (type 1)
-    (h2-emit-headers buf next st out sid cwin (fx+ cnts 274877906944))
-    ;; WINDOW_UPDATE (type 8): branchless index (sid=0 -> 512, odd sid=2k+1 -> 513+k)!
-    (let* ((idx (fx+ 512 (fxshr (fx+ sid 1) 1)))
+    ;; DATA (type 0): single i32 load + single i32 store on st[k] (k = sid >> 1)!
+    (let* ((k (fxshr sid 1))
+           (cp1 (fx+ cpend aux))
+           (sp1 (fx+ (i32-vec-ref st k) aux))
+           (cnt1 (fx+ (fx+ cnts 8796093022208) pl)))
+      (if (or (fx> cp1 65535) (fx> sp1 65535)) (error "flow-control window exceeded") nil)
+      (if (and (fx< cp1 32768) (fx< sp1 32768))
+        (h2-loop buf next (i32-vec-set st k sp1) out cp1 cnt1)
+        (h2-emit-wu buf next st out sid k cp1 sp1 cnt1)))
+    ;; HEADERS (type 1): 14-byte reply (9-byte header + [136,15,13,1,48]) in TWO strbuf-push-u56! stores (0 calls!)
+    (let* ((w0 (fxor 17196974080
+                     (fxor (fxshl (fxand (fxshr sid 24) 127) 40) (fxshl (fxand (fxshr sid 16) 255) 48))))
+           (w1 (fxor (fxor (fxand (fxshr sid 8) 255) (fxshl (fxand sid 255) 8))
+                     13511954488885248)))
+      (h2-loop buf next st (strbuf-push-u56! (strbuf-push-u56! out w0) w1) cpend (fx+ cnts 8796160131072)))
+    ;; WINDOW_UPDATE (type 8): branchless index (sid=0 -> 256, odd sid=2k+1 -> 257+k)!
+    (let* ((idx (fx+ 256 (fxshr (fx+ sid 1) 1)))
            (nw (fx+ (i32-vec-ref st idx) aux)))
       (if (fx> nw 2147483647) (error "window overflow")
-        (h2-loop buf next (i32-vec-set st idx nw) out cwin (fx+ cnts 274877906944))))
-    ;; PING non-ACK (type 6)
-    (h2-emit-ping buf next st out ps cwin (fx+ cnts 274877906944))
+        (h2-loop buf next (i32-vec-set st idx nw) out cpend (fx+ cnts 8796093022208))))
+    ;; PING non-ACK (type 6): 17-byte reply (constant 9-byte header + 8-byte payload) in 4 inline word stores (0 calls!)
+    (h2-loop buf next st
+             (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u16! (strbuf-push-u56! out 4396154880) 0)
+                                                 (bytes-u32-at buf ps)) (bytes-u32-at buf (fx+ ps 4)))
+             cpend (fx+ cnts 8796160131072))
     ;; Validated no-op frames (PRIORITY, RST_STREAM, PING ACK, CONTINUATION, unknown)
-    (h2-loop buf next st out cwin (fx+ cnts 274877906944))
-    ;; Validated rare frames (SETTINGS, PUSH_PROMISE, GOAWAY)
-    (h2-loop-other buf ty fl next st out cwin cnts)))
+    (h2-loop buf next st out cpend (fx+ cnts 8796093022208))
+    ;; Rare frames (SETTINGS, PUSH_PROMISE, GOAWAY): validated by h2-parse-span-other in cold tail-callee
+    (h2-loop-other buf ps pl ty fl sid next st out cpend cnts)))
 
-;; Initializes interleaved (recv[k]=65535, pend[k]=0), csend (st[512]=65535), and send[1..256]=65535 in 3 KB i32-vec.
+;; Initializes st[0..255]=0 (pend[k]=0), st[256]=65535 (csend), and st[257..511]=65535 (send[1..255]) in 2 KB i32-vec.
 (def- h2-init-st ((st !i32-vec) (i i64)) -> !i32-vec
-  (if (fx>= i 256) (i32-vec-set st 512 65535)
-    (h2-init-st (i32-vec-set (i32-vec-set st (fxshl i 1) 65535) (fx+ 513 i) 65535) (fx+ i 1))))
+  (if (fx>= i 256) st
+    (h2-init-st (i32-vec-set st (fx+ 256 i) 65535) (fx+ i 1))))
 
 ;; ---------------------------------------------------------------------------
 ;; WebSocket: mask 64 MiB as 64 x 1 MiB binary frames, then parse and unmask every frame
 ;; ---------------------------------------------------------------------------
 
-;; The 4-octet masking key of frame k.
-(def- ws-key ((k i64)) -> str
-  (bytes-u32 (fxand (fx+ (fx* k 2654435761) 12345) 4294967295)))
+;; The 32-bit LE masking key word of frame k.
+(def- ws-key-u32 ((k i64)) -> i64
+  (fxand (fx+ (fx* k 2654435761) 12345) 4294967295))
 
-;; Encodes the frames of the 1 MiB chunks of input from chunk k (masking straight from the input span).
-(def- ws-encode ((input str) (k i64) (n i64) (acc (list str))) -> (list str)
+;; Encodes all 64 x 1 MiB frames directly into contiguous wire !u8-vec (zero strbuf copies, matching C/Rust/Go/Node).
+(def- ws-encode-u8 ((inp u8-vec) (k i64) (n i64) (wire !u8-vec)) -> !u8-vec
   (if (fx>= k n)
-    (reverse acc)
-    (ws-encode input (fx+ k 1) n (cons (ws/ws-frame-encode-span t 0 2 input (fxshl k 20) (fxshl (fx+ k 1) 20) (ws-key k)) acc))))
+    wire
+    (ws-encode-u8 inp (fx+ k 1) n
+      (ws/ws-frame-write-u8 wire (fx* k 1048590) t 0 2 inp (fxshl k 20) (fxshl (fx+ k 1) 20) (ws-key-u32 k)))))
 
 ;; Server limits: masked input required, 1 MiB frames.
 (def- ws-lim () -> ws/WsLimits
   (ws/ws-limits 1048576 67108864 64 t nil 0))
 
-;; Parses and unmasks every frame, comparing each payload with its input span in place; returns (values octets ok).
-(def- ws-decode ((wire (list str)) (lim ws/WsLimits) (input str) (off i64) (ok bool)) -> (values i64 bool)
-  (if (null wire)
-    (values off ok)
-    (match (ws/ws-frame-decode (car wire) 0 lim)
-      ((ws/WsGot f next)
-       (let ((p (ws/wsframe-payload f)))
-         (if (fx= next (len (car wire)))
-           (ws-decode (cdr wire) lim input (fx+ off (len p)) (and ok (string-eq-at input off p)))
-           (error "trailing bytes"))))
-      ((ws/WsNeedMore _) (error "truncated frame"))
-      ((ws/WsFail _ m) (error m)))))
+;; Parses and unmasks all 64 frames from contiguous wire u8-vec directly into plain !u8-vec (zero strbuf copies).
+(def- ws-decode-u8 ((wire u8-vec) (woff i64) (k i64) (nframes i64) (lim ws/WsLimits) (plain !u8-vec) (poff i64))
+    -> (values i64 u8-vec)
+  (if (fx>= k nframes)
+    (values poff plain)
+    (bind ((st i64) (p i64) (plen i64) (next i64)) (ws/ws-frame-parse-header-u8 wire woff lim)
+      (cond
+        ((fx= st -1) (error "truncated frame"))
+        ((fx< st -1) (error "websocket frame error"))
+        (t (ws-decode-u8 wire next (fx+ k 1) nframes lim
+             (ws/ws-mask-u8 plain poff wire p plen (u8-vec-u32-at wire (fx- p 4))) (fx+ poff plen)))))))
 
 ;; Total length of strings.
 (def- total ((xs (list str)) (acc i64)) -> i64
   (if (null xs) acc (total (cdr xs) (fx+ acc (len (car xs))))))
 
-;; Appends every frame to path.
-(def- write-all ((path str) (xs (list str))) -> bool !fs
-  (if (null xs) t (progn (append-file path (car xs)) (write-all path (cdr xs)))))
+;; Appends 64 frames from contiguous u8-vec wire to path for SHA-256 verification.
+(def- write-all-u8 ((path str) (wire u8-vec) (k i64)) -> bool !fs
+  (if (fx>= k 64) t
+    (progn (append-file path (bytes-from-tvec wire (fx* k 1048590) 1048590))
+           (write-all-u8 path wire (fx+ k 1)))))
 
 ;; ---------------------------------------------------------------------------
 ;; Entry point
@@ -203,26 +229,39 @@
     (cond
       ((equal wk "hpack")
        (let ((t0 (sys-time-ns)))
-         (bind ((st HpStats) (blocks (list str))) (hp-loop 0 50000 (hp/hpack-encoder-new) (hp/hpack-decoder-new) (make-hpstats 0 0 0) keep nil)
+         (bind ((st HpStats) (blocks (list str)))
+             (hp-loop 0 50000 (hp/hpack-encoder-new) (hp/hpack-decoder-new) (make-hpstats 0 0 0) keep nil
+                      (hp/hpack-field ":method" "GET") (hp/hpack-field ":method" "POST")
+                      (hp/hpack-field ":scheme" "https") (hp/hpack-field ":authority" "api.example.com")
+                      (hp/hpack-field "user-agent" "example-client/2.4.1 (linux; x86_64)")
+                      (hp/hpack-field "accept" "application/json")
+                      (hp/hpack-field "accept-encoding" "gzip, deflate, br")
+                      (hp/hpack-field "accept-language" "en-US,en;q=0.9")
+                      (hp/hpack-field "content-type" "application/json"))
            (let ((dt (fx- (sys-time-ns) t0)))
              (if keep (write-file out (bytes-concat (reverse blocks)))
                (print (cat "hpack 50000 " (str (hpstats-enc st)) " " (str (hpstats-fields st)) " " (str (hpstats-bytes st)) " ns=" (str dt))))
              0))))
       ((equal wk "h2frames")
        (let* ((buf (read-file (cadr args)))
-              ((st0 !i32-vec) (h2-init-st (i32-vec-make 772 0) 0))
+              ((st0 !i32-vec) (h2-init-st (i32-vec-make 513 0) 0))
               (t0 (sys-time-ns)))
          (bind ((frames i64) (emitted i64) (data i64) (wire str))
-             (h2-loop buf 0 st0 (strbuf-new (fx+ 65536 (fxshr (len buf) 4))) (fxshl 65535 20) 0)
+             (h2-loop buf 0 st0 (strbuf-new (fx+ 65536 (fxshr (len buf) 4))) 0 0)
            (let ((dt (fx- (sys-time-ns) t0)))
              (if keep (write-file out wire)
                (print (cat "h2 " (str frames) " " (str emitted) " " (str (len wire)) " " (str data) " ns=" (str dt))))
              0))))
       (t
-       (let* ((input (read-file (cadr args)))
+       (let* ((raw (read-file (cadr args)))
+              (n (len raw))
+              (inp (u8-vec-copy-str (u8-vec-make n 0) 0 raw))
+              ((wire0 !u8-vec) (u8-vec-make 67109760 0))
+              ((plain0 !u8-vec) (u8-vec-make n 0))
               (t0 (sys-time-ns))
-              (wire (ws-encode input 0 64 nil)))
-         (bind ((plain i64) (ok bool)) (ws-decode wire (ws-lim) input 0 t)
-           (let ((dt (fx- (sys-time-ns) t0)))
-             (if keep (progn (write-file out "") (write-all out wire) 0)
-               (progn (print (cat "ws 64 " (str (total wire 0)) " " (str plain) " " (if (and ok (fx= plain (len input))) "1" "0") " ns=" (str dt))) 0)))))))))
+              (wire (ws-encode-u8 inp 0 64 wire0)))
+         (bind ((poff i64) (plain u8-vec)) (ws-decode-u8 wire 0 0 64 (ws-lim) plain0 0)
+           (let* ((ok (and (fx= poff n) (u8-vec-eq-range plain 0 inp 0 n)))
+                  (dt (fx- (sys-time-ns) t0)))
+             (if keep (progn (write-file out "") (write-all-u8 out wire 0) 0)
+               (progn (print (cat "ws 64 " (str (u8-vec-len wire)) " " (str poff) " " (if ok "1" "0") " ns=" (str dt))) 0)))))))))

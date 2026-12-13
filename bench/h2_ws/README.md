@@ -14,15 +14,16 @@ The runner checks the C comparator under ASan and UBSan on every workload, verif
 - **`h2frames`:** Parse and serialize HTTP/2 binary frame streams (HEADERS, DATA, SETTINGS, WINDOW_UPDATE, PING, RST_STREAM).
 - **`ws`:** Mask, frame, unframe, and unmask WebSocket payload streams including large frames.
 
-## Current Results and Open Compiler Optimization Opportunities
+## Current Results and Open Compiler Optimization Opportunities (Active WIP)
 
-Latest CPU-16 GCC 15.2.1 medians (`results.json`, 7 interleaved rounds, `clang 21.1.0` C ASan+UBSan pass, exact SHA-256 parity across all 6 languages):
+Latest CPU-160 GCC 15.2.1 medians ([`results.json`](results.json), 7 interleaved rounds, `clang 21.1.0` C ASan+UBSan pass, exact SHA-256 parity across all 6 languages):
 
-- **`h2frames` (Active WIP vs C/Rust):** Alien **5.44 ms codec / 14.74 ms wall** (down from 8.19 ms codec / 18.75 ms wall; beats Go 6.29 / 16.15 ms, Node 48.17 / 93.17 ms, Python 63.87 / 91.20 ms; trails C 4.55 / 14.14 ms and Rust 4.86 / 14.44 ms). Zero-copy inline `with-h2-frame-span`, branchless DATA/HEADERS padding and WINDOW_UPDATE indexing, 6-GPR leaf `h2-loop` with interleaved `(recv, pend)` slots, and streaming `!strbuf` encoders (`lib/http2_frame.aln`) cut `h2frames` codec time by `1.50x` and brought total wall time within `4.2%` of C.
-- **`hpack` (Active WIP vs C/Rust/Go):** Alien **119.49 ms** (down from 136.31 ms; beats Node 368.11 ms, Python 1,507.76 ms; vs C 66.98 ms, Rust 78.21 ms, Go 114.26 ms)
-- **`ws` (Active WIP vs Rust/C/Go/Node):** Alien **99.16 ms** (beats Python 456.43 ms; vs Rust 51.68 ms, C 52.93 ms, Go 69.37 ms, Node 82.37 ms)
+- **`ws`:** Alien **44.89 ms codec (`#1` overall)** (down from 99.16 ms, `2.21x` speedup; beats Rust 48.69 ms, C `-O3 -march=native` 51.27 ms, Go 63.82 ms, Node 77.86 ms, Python 431.83 ms). Direct contiguous `!u8-vec` framing and unmasking (`ws-frame-write-u8`, `ws-frame-parse-header-u8`, `ws-mask-u8` 8x56-byte SWAR in `lib/websocket.aln`) plus AVX2 `u8-vec-eq-range` verification eliminated 128 MiB of intermediate `strbuf-to-str` copies.
+- **`h2frames` (Active WIP vs C/Rust):** Alien **5.65 ms codec / 13.88 ms wall** (beats Rust 14.09 ms wall and Go 6.65 / 15.43 ms; within 0.10 ms of C 13.78 ms wall and 1.06x of C 5.32 ms codec / Rust 5.42 ms codec). Call-free leaf `with-h2-frame-leaf` (`lib/http2_frame.aln`), single-slot `pend[k]` flow-control state (`recv[k] = 65535 - pend[k]`), and 2-store `u56` HEADERS / 4-store PING emission match C instruction counts (`30.2M vs 29.5M`) with fewer total branches (`5.38M vs 5.65M`).
+- **`hpack` (Active WIP vs C/Rust/Go):** Alien **114.65 ms** (down from 119.49 ms; beats Node 361.37 ms, Python 1,499.27 ms; within 1.8% of Go 112.62 ms; trails C 66.76 ms, Rust 77.22 ms).
 
 Open compiler optimization opportunities on trailing rows:
 
-- **256-bit AVX2 `bytes-xor` intrinsic and large-object (`>= 1 MiB`) slab reuse (`ws`):** Profiling shows ~47.5% of `ws` in scalar `websocket/mask-28` XOR loops and ~42.6% in `rt_w1s_los_try_promote` plus kernel `mmap`/page-fault churn for large frame buffers. A SIMD `bytes-xor-mask4` builtin and a reusable LOS slab cache would cut both costs sharply.
-- **Zero-copy `str` slices, jump-table lowering, and compact lookup-table dispatch (`hpack`, `h2frames`):** Header-name/value slicing allocates fresh heap strings per header field, HPACK Huffman decode still checks bounds per byte, and `h2frames` retains ~0.89 ms of codec overhead from `case`-chain branch mispredictions and `i32-vec-set` range checks.
+- **Jump-table lowering for dense integer `case`/`cond` dispatch (`h2frames`):** Hardware counter profiling (`perf stat`) shows `h2frames` executes essentially identical instructions (`30.2M vs 29.5M`) and fewer branches (`5.38M vs 5.65M`) than C `-O3`, with the remaining ~0.33 ms codec gap coming from ~28k extra branch mispredictions on binary-tree frame-type dispatch vs C's 10-entry jump table.
+- **Zero-copy `str` slices and compact Huffman lookup-table dispatch (`hpack`):** Header-name/value slicing still allocates fresh heap strings per header field, and HPACK Huffman decode checks bounds per byte.
+- **256-bit AVX2 `bytes-xor-mask4` intrinsic and zero-copy `read-file-u8` (`ws` wall time):** Codec time already ranks `#1` (`44.89 ms`); eliminating the pre-timer `read-file` `str -> u8-vec` copy and adding AVX2 4-byte XOR masking will lower process wall time and peak RSS further.

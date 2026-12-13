@@ -26,7 +26,8 @@
           WsDecode WsNeedMore WsGot WsFail wsdecode-p wsneedmore-p wsgot-p wsfail-p wsneedmore-needed wsgot-frame
           wsgot-next wsfail-code wsfail-msg
           ws-op-continuation ws-op-text ws-op-binary ws-op-close ws-op-ping ws-op-pong
-          ws-frame-encode ws-frame-encode-span ws-frame-decode ws-mask ws-mask-span ws-utf8-valid ws-utf8-step ws-close-code-valid
+          ws-frame-encode ws-frame-encode-span ws-frame-push-span ws-frame-write-u8 ws-frame-decode ws-frame-parse-header
+          ws-frame-parse-header-u8 ws-mask-into ws-mask-u8 ws-mask ws-mask-span ws-utf8-valid ws-utf8-step ws-close-code-valid
           ws-close-payload ws-parse-close
           WsEvent WsText WsBinary WsPing WsPong WsClose WsError wsevent-p wstext-p wsbinary-p wsping-p wspong-p
           wsclose-p wserror-p wstext-data wsbinary-data wsping-data wspong-data wsclose-code wsclose-reason
@@ -450,32 +451,134 @@
                   (strbuf-push-byte! sb (fxxor (byte s p) (fxand (fxshr k (fxshl ph 3)) 255)))))
       (t sb)))
 
-  ;; SWAR body: 28 octets (four 7-octet words, phases 0,3,2,1) per step with 5 register args (compact Wasm32 & zero spills).
-  (def- mask-28 ((s str) (p i64) (lim i64) (m0 i64) (sb !strbuf)) -> !strbuf
+  ;; 64-bit SWAR body: 32 octets (four aligned 8-octet words, zero phase rotation) per step with 1 constant u64 key.
+  ;; Local u64 intermediates (bytes-u64-at -> u64-xor -> strbuf-push-u64!) lower to unboxed 64-bit GPR ops.
+  (def- mask-32 ((s str) (p i64) (lim i64) (k i64) (sb !strbuf)) -> !strbuf
     (if (fx> p lim)
-      (mask-tail s p (fx+ lim 28) 0 (fxand m0 4294967295) sb)
-      (let* ((t0 (fxshr m0 24))
-             (m3 (fxor t0 (fxshl (fxand t0 16777215) 32)))
-             (m2 (fxor (fxshr m0 16) (fxshl (fxand t0 65535) 40)))
-             (m1 (fxor (fxshr m0 8) (fxshl (fxand t0 255) 48)))
-             ((s1 !strbuf) (strbuf-push-u56! sb (fxxor (bytes-u56-at s p) m0)))
-             ((s2 !strbuf) (strbuf-push-u56! s1 (fxxor (bytes-u56-at s (fx+ p 7)) m3)))
-             ((s3 !strbuf) (strbuf-push-u56! s2 (fxxor (bytes-u56-at s (fx+ p 14)) m2))))
-        (mask-28 s (fx+ p 28) lim m0 (strbuf-push-u56! s3 (fxxor (bytes-u56-at s (fx+ p 21)) m1))))))
+      (mask-tail s p (fx+ lim 32) 0 k sb)
+      (let* ((k64 (u64-or (u64 k) (u64-shl (u64 k) 32)))
+             ((s1 !strbuf) (strbuf-push-u64! sb (u64-xor (bytes-u64-at s p) k64)))
+             ((s2 !strbuf) (strbuf-push-u64! s1 (u64-xor (bytes-u64-at s (fx+ p 8)) k64)))
+             ((s3 !strbuf) (strbuf-push-u64! s2 (u64-xor (bytes-u64-at s (fx+ p 16)) k64))))
+        (mask-32 s (fx+ p 32) lim k (strbuf-push-u64! s3 (u64-xor (bytes-u64-at s (fx+ p 24)) k64))))))
 
   ;; Appends s[base..base+n) XORed with 32-bit little-endian key k into sb.
   (def- push-masked ((sb !strbuf) (s str) (base i64) (n i64) (k i64)) -> !strbuf
     (cond
       ((fx= n 0) sb)
       ((fx= k 0) (strbuf-push-slice! sb s base (fx+ base n)))
-      (t (mask-28 s base (fx- (fx+ base n) 28) (mask-word k 0) sb))))
+      (t (mask-32 s base (fx- (fx+ base n) 32) k sb))))
 
   ;; XORs s[base..base+n) with the 4-octet key (as a little-endian word k), key phase 0 at base.
   (def- mask-run ((s str) (base i64) (n i64) (k i64)) -> str
     (cond
       ((fx= n 0) "")
       ((fx= k 0) (if (and (fx= base 0) (fx= n (len s))) s (sub s base (fx+ base n))))
-      (t (strbuf-to-str (mask-28 s base (fx- (fx+ base n) 28) (mask-word k 0) (strbuf-new (fx+ n 8)))))))
+      (t (strbuf-to-str (mask-32 s base (fx- (fx+ base n) 32) k (strbuf-new (fx+ n 8)))))))
+
+  ;; Tail XOR masking from u8-vec src[p..end) into dst[dp..) starting at key phase ph (0..3).
+  (def- mask-u8-tail ((dst !u8-vec) (dp i64) (src u8-vec) (p i64) (end i64) (ph i64) (k i64)) -> !u8-vec
+    (cond
+      ((fx< (fx+ p 7) end)
+       (mask-u8-tail (u8-vec-set-u56 dst dp (fxxor (u8-vec-u56-at src p) (mask-word k ph)))
+                     (fx+ dp 7) src (fx+ p 7) end (fxand (fx+ ph 3) 3) k))
+      ((fx<= (fx+ p 4) end)
+       (mask-u8-tail (u8-vec-set-u32 dst dp (fxxor (u8-vec-u32-at src p) (fxand (mask-word k ph) 4294967295)))
+                     (fx+ dp 4) src (fx+ p 4) end ph k))
+      ((fx< p end)
+       (mask-u8-tail (u8-vec-set dst dp (fxxor (u8-vec-ref src p) (fxand (fxshr k (fxshl ph 3)) 255)))
+                     (fx+ dp 1) src (fx+ p 1) end (fxand (fx+ ph 1) 3) k))
+      (t dst)))
+
+  ;; 6-GPR zero-spill SWAR body: XORs 56 octets/iter (8 x u56, amortizing mask rotation 2x) directly into dst !u8-vec!
+  (def- mask-u8-56 ((dst !u8-vec) (dp i64) (src u8-vec) (p i64) (lim i64) (m0 i64)) -> !u8-vec
+    (if (fx> p lim)
+      (mask-u8-tail dst dp src p (fx+ lim 57) 0 (fxand m0 4294967295))
+      (let* ((t0 (fxshr m0 24))
+             (m3 (fxor t0 (fxshl (fxand t0 16777215) 32)))
+             (m2 (fxor (fxshr m0 16) (fxshl (fxand t0 65535) 40)))
+             (m1 (fxor (fxshr m0 8) (fxshl (fxand t0 255) 48)))
+             ((d1 !u8-vec) (u8-vec-set-u56 dst dp (fxxor (u8-vec-u56-at src p) m0)))
+             ((d2 !u8-vec) (u8-vec-set-u56 d1 (fx+ dp 7) (fxxor (u8-vec-u56-at src (fx+ p 7)) m3)))
+             ((d3 !u8-vec) (u8-vec-set-u56 d2 (fx+ dp 14) (fxxor (u8-vec-u56-at src (fx+ p 14)) m2)))
+             ((d4 !u8-vec) (u8-vec-set-u56 d3 (fx+ dp 21) (fxxor (u8-vec-u56-at src (fx+ p 21)) m1)))
+             ((d5 !u8-vec) (u8-vec-set-u56 d4 (fx+ dp 28) (fxxor (u8-vec-u56-at src (fx+ p 28)) m0)))
+             ((d6 !u8-vec) (u8-vec-set-u56 d5 (fx+ dp 35) (fxxor (u8-vec-u56-at src (fx+ p 35)) m3)))
+             ((d7 !u8-vec) (u8-vec-set-u56 d6 (fx+ dp 42) (fxxor (u8-vec-u56-at src (fx+ p 42)) m2))))
+        (mask-u8-56 (u8-vec-set-u56 d7 (fx+ dp 49) (fxxor (u8-vec-u56-at src (fx+ p 49)) m1))
+                    (fx+ dp 56) src (fx+ p 56) lim m0))))
+
+  ;; Zero-copy XOR masks src[soff..soff+n) with 32-bit LE key k directly into dst[doff..doff+n).
+  (def ws-mask-u8 ((dst !u8-vec) (doff i64) (src u8-vec) (soff i64) (n i64) (k i64)) -> !u8-vec
+    (cond
+      ((or (fx<= n 0) (fx< doff 0) (fx< soff 0) (fx> n (fx- (u8-vec-len dst) doff)) (fx> n (fx- (u8-vec-len src) soff))) dst)
+      ((fx= (fxand k 4294967295) 0) (u8-vec-copy dst doff src soff n))
+      (t (mask-u8-56 dst doff src soff (fx- (fx+ soff n) 57) (mask-word (fxand k 4294967295) 0)))))
+
+  ;; Writes one minimal RFC 6455 masked frame carrying src[start..end) with 32-bit LE key k directly into dst[doff..).
+  (def ws-frame-write-u8 ((dst !u8-vec) (doff i64) (fin bool) (rsv i64) (op i64) (src u8-vec) (start i64) (end i64) (k i64)) -> !u8-vec
+    (let* ((n (fx- end start))
+           (hl (fx+ 6 (cond ((fx< n 126) 0) ((fx< n 65536) 2) (t 8)))))
+      (if (or (fx< start 0) (fx< n 0) (fx> end (u8-vec-len src)) (fx< doff 0) (fx> (fx+ hl n) (fx- (u8-vec-len dst) doff)))
+        dst
+        (let* ((b0 (fxor (fxor (if fin 128 0) (fxshl (fxand rsv 7) 4)) (fxand op 15)))
+               (ku (fxand k 4294967295))
+               ((d1 !u8-vec)
+                (cond
+                  ((fx< n 126) (u8-vec-set-u16 dst doff (fxor b0 (fxshl (fxor 128 n) 8))))
+                  ((fx< n 65536)
+                   (u8-vec-set-u32 dst doff (fxor (fxor b0 (fxshl 254 8))
+                                                  (fxor (fxshl (fxshr n 8) 16) (fxshl (fxand n 255) 24)))))
+                  (t (u8-vec-set-u32
+                       (u8-vec-set-u32 (u8-vec-set-u16 dst doff (fxor b0 (fxshl 255 8))) (fx+ doff 2) 0)
+                       (fx+ doff 6)
+                       (fxor (fxor (fxshl (fxand n 255) 24) (fxshl (fxand (fxshr n 8) 255) 16))
+                             (fxor (fxshl (fxand (fxshr n 16) 255) 8) (fxand (fxshr n 24) 255)))))))
+               ((d2 !u8-vec) (u8-vec-set-u32 d1 (fx+ doff (fx- hl 4)) ku)))
+          (ws-mask-u8 d2 (fx+ doff hl) src start n ku)))))
+
+  ;; Validates the RFC 6455 header at off of u8-vec buf under lim with zero allocations. Returns (values status p n next):
+  ;; status >= 0 is packed header (fin<<8 | rsv<<4 | op | masked<<9), payload at buf[p..p+n), next = p+n;
+  ;; status = -1 NeedMore (next = needed); status < -1 Fail (close code = -status).
+  (def ws-frame-parse-header-u8 ((buf u8-vec) (off i64) (lim WsLimits)) -> (values i64 i64 i64 i64)
+    (let ((avail (fx- (u8-vec-len buf) off)))
+      (cond
+        ((or (fx< off 0) (fx< avail 0)) (values -1011 0 0 0))
+        ((fx< avail 2) (values -1 0 0 2))
+        (t (let* ((b0 (u8-vec-ref buf off))
+                  (b1 (u8-vec-ref buf (fx+ off 1)))
+                  (err (header-error b0 b1 lim))
+                  (l7 (fxand b1 127))
+                  (masked (fx>= b1 128))
+                  (hl (fx+ (fx+ 2 (cond ((fx= l7 126) 2) ((fx= l7 127) 8) (t 0))) (if masked 4 0))))
+             (cond
+               ((not (equal err "")) (values -1002 0 0 0))
+               ((fx< avail hl) (values -1 0 0 hl))
+               (t (let ((n (cond
+                             ((fx< l7 126) l7)
+                             ((fx= l7 126)
+                              (let ((v (fxor (fxshl (u8-vec-ref buf (fx+ off 2)) 8) (u8-vec-ref buf (fx+ off 3)))))
+                                (if (fx< v 126) -1 v)))
+                             (t (let ((hi (fxor (fxor (fxshl (u8-vec-ref buf (fx+ off 2)) 24) (fxshl (u8-vec-ref buf (fx+ off 3)) 16))
+                                                (fxor (fxshl (u8-vec-ref buf (fx+ off 4)) 8) (u8-vec-ref buf (fx+ off 5)))))
+                                      (lo (fxor (fxor (fxshl (u8-vec-ref buf (fx+ off 6)) 24) (fxshl (u8-vec-ref buf (fx+ off 7)) 16))
+                                                (fxor (fxshl (u8-vec-ref buf (fx+ off 8)) 8) (u8-vec-ref buf (fx+ off 9))))))
+                                  (cond ((fx>= hi 2147483648) -2) ((fx> hi 0) -3) ((fx< lo 65536) -1) (t lo)))))))
+                    (cond
+                      ((or (fx= n -1) (fx= n -2)) (values -1002 0 0 0))
+                      ((or (fx= n -3) (fx> n (wslimits-max-frame-bytes lim))) (values -1009 0 0 0))
+                      ((fx< avail (fx+ hl n)) (values -1 0 0 (fx+ hl n)))
+                      (t (let ((p (fx+ off hl))
+                               (tag (fxor (fxor (fxand b0 15) (fxand b0 112))
+                                          (fxor (if (fx>= b0 128) 256 0) (if masked 512 0)))))
+                           (values tag p n (fx+ p n)))))))))))))
+
+  ;; Appends s[start..start+n) XORed with 32-bit little-endian key k directly into caller's !strbuf sb.
+  ;; Out-of-range spans return sb unchanged.
+  (def ws-mask-into ((sb !strbuf) (s str) (start i64) (n i64) (k i64)) -> !strbuf
+    (if (or (fx< start 0) (fx< n 0) (fx> start (len s)) (fx> n (fx- (len s) start)))
+      sb
+      (push-masked sb s start n (fxand k 4294967295))))
 
   ;; Masks (or unmasks) s[start..start+n) with a 4-octet key; out-of-range spans or keys yield "".
   (def ws-mask-span ((s str) (start i64) (n i64) (key str)) -> str
@@ -510,6 +613,13 @@
           (push-masked s2 s start n k))
         (let (((s1 !strbuf) (push-header sb fin rsv op n 0)))
           (if (fx= n 0) s1 (strbuf-push-slice! s1 s start end))))))
+
+  ;; Appends one RFC 6455 frame carrying s[start..end) directly into caller's !strbuf sb (zero intermediate strbuf).
+  ;; Out-of-range spans return sb unchanged; key is "" for an unmasked frame or 4 octets to mask while copying.
+  (def ws-frame-push-span ((sb !strbuf) (fin bool) (rsv i64) (op i64) (s str) (start i64) (end i64) (key str)) -> !strbuf
+    (if (or (fx< start 0) (fx< end start) (fx> end (len s)))
+      sb
+      (push-frame-span sb fin rsv op s start end key)))
 
   ;; Encodes one frame carrying s[start..end) without copying the span first; key is "" for an unmasked frame or 4
   ;; octets to mask it while copying. The length always uses the minimal form; an out-of-range span yields "".
@@ -550,6 +660,33 @@
         ((and (wslimits-require-mask lim) (not masked)) "unmasked frame from a client")
         ((and (wslimits-reject-mask lim) masked) "masked frame from a server")
         (t ""))))
+
+  ;; Validates the RFC 6455 header at off of buf under lim with zero allocations. Returns (values status p n next):
+  ;; status >= 0 is packed header (fin<<8 | rsv<<4 | op | masked<<9) with payload at buf[p..p+n) and next = p+n;
+  ;; status = -1 NeedMore (next = needed); status < -1 Fail (close code = -status).
+  (def ws-frame-parse-header ((buf str) (off i64) (lim WsLimits)) -> (values i64 i64 i64 i64)
+    (let ((avail (fx- (len buf) off)))
+      (cond
+        ((or (fx< off 0) (fx< avail 0)) (values -1011 0 0 0))
+        ((fx< avail 2) (values -1 0 0 2))
+        (t (let* ((b0 (byte buf off))
+                  (b1 (byte buf (fx+ off 1)))
+                  (err (header-error b0 b1 lim))
+                  (l7 (fxand b1 127))
+                  (masked (fx>= b1 128))
+                  (hl (fx+ (fx+ 2 (cond ((fx= l7 126) 2) ((fx= l7 127) 8) (t 0))) (if masked 4 0))))
+             (cond
+               ((not (equal err "")) (values -1002 0 0 0))
+               ((fx< avail hl) (values -1 0 0 hl))
+               (t (let ((n (ext-len buf off l7)))
+                    (cond
+                      ((or (fx= n -1) (fx= n -2)) (values -1002 0 0 0))
+                      ((or (fx= n -3) (fx> n (wslimits-max-frame-bytes lim))) (values -1009 0 0 0))
+                      ((fx< avail (fx+ hl n)) (values -1 0 0 (fx+ hl n)))
+                      (t (let ((p (fx+ off hl))
+                               (tag (fxor (fxor (fxand b0 15) (fxand b0 112))
+                                          (fxor (if (fx>= b0 128) 256 0) (if masked 512 0)))))
+                           (values tag p n (fx+ p n)))))))))))))
 
   ;; Decodes the frame at off of buf under lim. Lengths and policy are checked from the header alone, so an
   ;; oversized or malformed frame fails before its payload is buffered.

@@ -20,9 +20,11 @@
   (match result ((r/Ok x) x) ((r/Err why) (error why))))
 
 ;; Decodes and re-encodes through the public, pure codecs with their default checks.
-(def roundtrip ((codec str) (input str) (schema pb/PbSchema)) -> str
+(def roundtrip ((codec str) (input str) (schema (? pb/PbSchema))) -> str
   (cond
-    ((equal codec "protobuf") (need (pb/pb-encode-deterministic schema (need (pb/pb-decode-msg schema "Batch" input)))))
+    ((equal codec "protobuf")
+     (let ((sc (if (null schema) (wire-schema) schema)))
+       (need (pb/pb-encode-deterministic sc (need (pb/pb-decode-msg sc "Batch" input))))))
     ((equal codec "msgpack") (need (mp/mp-encode (need (mp/mp-decode input)))))
     ((equal codec "cbor-det") (need (cb/cbor-encode (need (cb/cbor-decode-deterministic input)))))
     ((equal codec "cbor") (need (cb/cbor-encode (need (cb/cbor-decode input)))))
@@ -37,9 +39,10 @@
 ;; Keep file I/O around the pure workload. Write full output only during verification.
 (def xa-cli-main () -> i64 (!fs-ro !fs !io)
   (let* ((args (cdr (sys-argv)))
+         (codec (car args))
          (verify (cddr args))
          (input (read-file (cadr args)))
-         (out (roundtrip (car args) input (wire-schema))))
+         (out (roundtrip codec input (if (equal codec "protobuf") (wire-schema) nil))))
     (if (null verify)
       (print (cat (str (len out)) " " (str (signature out 0 0))))
       (write-file (car verify) out))

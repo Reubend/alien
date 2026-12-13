@@ -29,7 +29,7 @@
           H2Parse H2NeedMore H2Got H2StreamErr H2ConnErr h2parse-p h2needmore-p h2got-p h2streamerr-p h2connerr-p
           h2needmore-needed h2got-frame h2got-next h2streamerr-stream h2streamerr-code h2streamerr-msg h2streamerr-next
           h2connerr-code h2connerr-msg
-          h2-frame-parse h2-frame-parse-span h2-parse-span-other with-h2-frame-span
+          h2-frame-parse h2-frame-parse-span h2-parse-span-other with-h2-frame-span with-h2-frame-leaf
           h2-frame-encode h2-frame-header h2-frame-type h2-frame-stream
           h2-encode-header-into h2-encode-window-update-into h2-encode-headers-into h2-encode-settings-ack-into
           h2-encode-ping-span-into h2-push-header-into h2-push-window-update-into
@@ -615,12 +615,12 @@
            (if (fx= sid 0) (values -3 0 0 0 1 0) (values tag sid p n 0 next)))
           (else (values tag sid p n 0 next))))))
 
-  ;; Zero-call inline RFC 9113 frame parser macro for single-pass connection engines: validates ALL RFC 9113 Sections
-  ;; 4-6 frame rules (DATA, HEADERS, PRIORITY, RST_STREAM, SETTINGS, PUSH_PROMISE, PING, GOAWAY, WINDOW_UPDATE,
-  ;; CONTINUATION, and unknown types >9). On error, aux-v is > 0 for connection errors (exact RFC 9113 code) and < 0
-  ;; for stream-level errors (-code, with sid-v and next-v bound).
-  (defmacro with-h2-frame-span (buf off blen mfs ty-v sid-v fl-v ps-v pl-v aux-v next-v
-                                on-eof on-need-more on-err on-data on-headers on-window on-ping on-noop on-other)
+  ;; Call-free leaf RFC 9113 frame dispatcher for zero-spill 6-GPR loops: validates DATA, HEADERS, PRIORITY,
+  ;; RST_STREAM, PING, WINDOW_UPDATE, CONTINUATION, and unknown (>9) inline with ZERO non-tail calls; dispatches
+  ;; rare frames (SETTINGS 4, PUSH_PROMISE 5, GOAWAY 7) to on-rare with raw (ps=p, pl=n) so a cold tail-called
+  ;; handler can invoke h2-parse-span-other without spilling caller registers on the 98% hot path.
+  (defmacro with-h2-frame-leaf (buf off blen mfs ty-v sid-v fl-v ps-v pl-v aux-v next-v
+                                on-eof on-need-more on-err on-data on-headers on-window on-ping on-noop on-rare)
     `(let* ((b# ,buf) (o# ,off) (bl# ,blen) (al# (len b#)) (mf# ,mfs) (avail# (fx- bl# o#)))
        (if (or (fx< (fxor (fxor o# bl#) (fx- al# bl#)) 0) (fx< avail# 9))
          (cond
@@ -692,11 +692,22 @@
                      (if (fx= ,sid-v 0)
                        (let ((,ps-v 0) (,pl-v 0) (,aux-v 1)) ,on-err)
                        (let ((,ps-v p#) (,pl-v n#) (,aux-v 0)) ,on-noop)))
-                    (t (bind ((tag# i64) (_rsid# i64) (,ps-v i64) (,pl-v i64) (,aux-v i64) (_rn# i64))
-                           (h2-parse-span-other b# p# n# ,ty-v ,fl-v ,sid-v ,next-v)
-                         (if (fx< tag# 0)
-                           (let ((,aux-v (if (fx= tag# -2) (fx- 0 ,aux-v) ,aux-v))) ,on-err)
-                           ,on-other)))))))))))
+                    (t (let ((,ps-v p#) (,pl-v n#) (,aux-v 0)) ,on-rare))))))))))
+
+  ;; Zero-call inline RFC 9113 frame parser macro for single-pass connection engines: validates ALL RFC 9113 Sections
+  ;; 4-6 frame rules (DATA, HEADERS, PRIORITY, RST_STREAM, SETTINGS, PUSH_PROMISE, PING, GOAWAY, WINDOW_UPDATE,
+  ;; CONTINUATION, and unknown types >9). On error, aux-v is > 0 for connection errors (exact RFC 9113 code) and < 0
+  ;; for stream-level errors (-code, with sid-v and next-v bound).
+  (defmacro with-h2-frame-span (buf off blen mfs ty-v sid-v fl-v ps-v pl-v aux-v next-v
+                                on-eof on-need-more on-err on-data on-headers on-window on-ping on-noop on-other)
+    `(let ((sb# ,buf))
+       (with-h2-frame-leaf sb# ,off ,blen ,mfs ,ty-v ,sid-v ,fl-v ,ps-v ,pl-v ,aux-v ,next-v
+         ,on-eof ,on-need-more ,on-err ,on-data ,on-headers ,on-window ,on-ping ,on-noop
+         (bind ((tag# i64) (_rsid# i64) (,ps-v i64) (,pl-v i64) (,aux-v i64) (_rn# i64))
+             (h2-parse-span-other sb# ,ps-v ,pl-v ,ty-v ,fl-v ,sid-v ,next-v)
+           (if (fx< tag# 0)
+             (let ((,aux-v (if (fx= tag# -2) (fx- 0 ,aux-v) ,aux-v))) ,on-err)
+             ,on-other)))))
 
   ;; Zero-alloc register-returning RFC 9113 frame parser: returns (values tag sid ps pl aux next).
   ;; tag >= 0 means Got frame (ty = tag & 255, fl = tag >> 8); tag == -1 NeedMore (aux = needed);
