@@ -94,6 +94,24 @@
          (equal (cx/surv-concordance-index ts e ts l) (r/Ok 0.0))
          (equal (cx/surv-concordance-index ts e (f64-vec-make 6 3.0) l) (r/Ok 0.5)))))
 
+;; Populates strictly increasing times 1..n for the 512-group O(1)-stack log-rank regression.
+(def- fill-lr-t ((v !f64-vec) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) v (fill-lr-t (f64-vec-set v i (f64 (fx+ i 1))) (fx+ i 1) n)))
+
+;; Populates cyclic group codes 0..k-1 for the 512-group O(1)-stack log-rank regression.
+(def- fill-lr-g ((v !i64-vec) (i i64) (n i64) (k i64)) -> i64-vec
+  (if (fx>= i n) v (fill-lr-g (i64-vec-set v i (fxmod i k)) (fx+ i 1) n k)))
+
+;; Verifies 512-group surv-logrank Schur elimination stays O(1) stack on Wasm32 --wasm-no-tail-call.
+(def- logrank-o1-stack? ((l c/SurvivalLimits)) -> bool
+  (let* ((k 512) (n 1024)
+         (ts (fill-lr-t (f64-vec-make n 0.0) 0 n))
+         (ev (i64-vec-make n 1))
+         (gr (fill-lr-g (i64-vec-make n 0) 0 n k)))
+    (match (km/surv-logrank ts ev gr k 'logrank 0.0 0.0 l)
+      ((r/Ok v) (and (fx= (f64-vec-len v) 3) (f64> (f64-vec-ref v 0) 0.0) (f64= (f64-vec-ref v 2) 511.0)))
+      ((r/Err _) nil))))
+
 ;; Runs all fixed regressions plus a seeded 51,200-trial corpus.
 (def main () -> str
   (let* ((ts (f64-vec-from-list '(1.0 2.0 3.0 4.0 5.0 6.0))) (x (f64-vec-from-list '(6.0 5.0 4.0 3.0 2.0 1.0)))
@@ -106,6 +124,7 @@
       ((not (forged ts e x l)) "SURVIVAL_EDGE_FAILED forged structs")
       ((not (concordance-ends ts x l)) "SURVIVAL_EDGE_FAILED concordance endpoints")
       ((not (degeneracy ts e x l)) "SURVIVAL_EDGE_FAILED degenerate fits")
+      ((not (logrank-o1-stack? l)) "SURVIVAL_EDGE_FAILED logrank 512-group O(1) stack")
       (t (let ((got (trials 0 41837 ts e x l)))
            (if (fx= got 51200) "SURVIVAL_EDGE_OK TRIALS=51200 ALL_TESTS_PASSED"
              (cat "SURVIVAL_EDGE_FAILED case " (str (fx- -1 got)))))))))

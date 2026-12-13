@@ -749,11 +749,12 @@
                                (is-key (or (fx= idx 0)
                                            (and is-full (or (fx= blend 1) (not f-has-alpha)))
                                            (and (fx= prev-disp 1) (or prev-full prev-key))))
+                               ((c0 !u8-vec) (if (fx= (u8-vec-len canvas) 0) (u8-vec-make cbytes 0) canvas))
                                ((c1 !u8-vec)
                                 (cond
-                                  (is-key (if is-full canvas (u8-vec-fill canvas 0 cbytes 0)))
-                                  ((fx= prev-disp 1) (clear-rect! canvas cw prev-fx prev-fy prev-fw prev-fh 0))
-                                  (t canvas)))
+                                  (is-key (if (or is-full (fx= idx 0)) c0 (u8-vec-fill c0 0 cbytes 0)))
+                                  ((fx= prev-disp 1) (clear-rect! c0 cw prev-fx prev-fy prev-fw prev-fh 0))
+                                  (t c0)))
                                (has-cleared (and (not is-key) (fx= blend 0) (fx= prev-disp 1)))
                                ((c2 !u8-vec) (comp-rect! c1 rgba cw fx fy fw fh (or is-key (fx= blend 1))
                                                          has-cleared prev-fx prev-fy prev-fw prev-fh 0))
@@ -792,7 +793,7 @@
              ((res/Ok _)
               (match (anim-loop s ly (rifflayout-anmf-spans ly) alim fancy 1 0 0 0
                                 (fx- 1073741824 (rifflayout-hdr-work ly)) (rifflayout-rem-blocks ly)
-                                (u8-vec-make cbytes 0) 0 0 0 0 0 nil empty
+                                (u8-vec-make 0 0) 0 0 0 0 0 nil empty
                                 (lambda ((acc (list WebpFrame)) (fr WebpFrame)) (cons fr acc)))
                 ((res/Err e) (res/Err e))
                 ((res/Ok p)
@@ -873,11 +874,10 @@
                                           (rifflayout-rem-blocks ly) 0 0 0 (rifflayout-hdr-work ly))
                 ((res/Err e) (res/Err e))
                 ((res/Ok _)
-                 (let ((cbytes (fxshl (fx* cw ch) 2)))
-                   (anim-loop s ly (rifflayout-anmf-spans ly) alim t 0 0 0 0
-                              (fx- (webpanimlimits-max-work alim) (rifflayout-hdr-work ly))
-                              (rifflayout-rem-blocks ly)
-                              (u8-vec-make cbytes 0) 0 0 0 0 0 nil init fold)))))))))))
+                 (anim-loop s ly (rifflayout-anmf-spans ly) alim t 0 0 0 0
+                            (fx- (webpanimlimits-max-work alim) (rifflayout-hdr-work ly))
+                            (rifflayout-rem-blocks ly)
+                            (u8-vec-make 0 0) 0 0 0 0 0 nil init fold))))))))))
 
   ;; Decodes an entire animation while cumulative retained bytes fit max-retained-bytes.
   (def webp-decode-anim ((s str) (alim WebpAnimLimits)) -> (res/Result WebpAnimation str)
@@ -905,7 +905,7 @@
                    (match (anim-loop s ly (rifflayout-anmf-spans ly) alim t 0 0 0 0
                                      (fx- (webpanimlimits-max-work alim) (rifflayout-hdr-work ly))
                                      (rifflayout-rem-blocks ly)
-                                     (u8-vec-make cbytes 0) 0 0 0 0 0 nil empty
+                                     (u8-vec-make 0 0) 0 0 0 0 0 nil empty
                                      (lambda ((acc (list WebpFrame)) (fr WebpFrame)) (cons fr acc)))
                      ((res/Err e) (res/Err e))
                      ((res/Ok p)

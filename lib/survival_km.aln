@@ -302,21 +302,24 @@
              (r/Ok (f64-vec-from-list (list acc (n/max-f 0.0 (n/min-f 1.0 pr)) (f64 df))))
              (r/Err "survival: invalid rank test statistic"))))))
 
-  ;; Selects the maximum remaining diagonal, so a small pivot means the entire suffix is unsupported.
-  (def- lr-pivot ((v !f64-vec) (p i64) (i i64) (j i64) (best i64) (den f64) (acc f64)) -> (r/Result f64-vec str)
+  ;; Scans remaining diagonals [j, p) for the largest pivot while borrowing v, returning (values best den).
+  (def- lr-find-pivot ((v &f64-vec) (p i64) (j i64) (best i64) (den f64)) -> (values i64 f64)
     (if (fx= j p)
-      (if (not (f64> den 1.0e-12)) (lr-result i acc)
-        (let* ((ui (f64-vec-ref v best)) (next (fx+ i 1))
-               ((w !f64-vec) (swap-contrast v p i best))
-               ((x !f64-vec) (reduce-rows w p i next den)))
-          (lr-stat x p next (f64+ acc (f64/ (n/square ui) den)))))
+      (values best den)
       (let ((a (f64-vec-ref v (cv-index p j j))))
-        (if (f64> a den) (lr-pivot v p i (fx+ j 1) j a acc)
-          (lr-pivot v p i (fx+ j 1) best den acc)))))
+        (if (f64> a den) (lr-find-pivot v p (fx+ j 1) j a) (lr-find-pivot v p (fx+ j 1) best den)))))
 
-  ;; Computes the quadratic form by diagonally pivoted Schur elimination in equilibrated units.
+  ;; Computes the quadratic form by diagonally pivoted Schur elimination in equilibrated units (O(1) stack).
   (def- lr-stat ((v !f64-vec) (p i64) (i i64) (acc f64)) -> (r/Result f64-vec str)
-    (if (fx= i p) (lr-result i acc) (lr-pivot v p i i i 0.0 acc)))
+    (if (fx= i p)
+      (lr-result i acc)
+      (bind ((best i64) (den f64)) (lr-find-pivot v p i i 0.0)
+        (if (not (f64> den 1.0e-12))
+          (lr-result i acc)
+          (let* ((ui (f64-vec-ref v best)) (next (fx+ i 1))
+                 ((w !f64-vec) (swap-contrast v p i best))
+                 ((x !f64-vec) (reduce-rows w p i next den)))
+            (lr-stat x p next (f64+ acc (f64/ (n/square ui) den))))))))
 
   ;; Drops the strongest raw contrast before equilibration to avoid cancellation for rare groups.
   (def- lr-finish ((v f64-vec) (k i64)) -> (r/Result f64-vec str)

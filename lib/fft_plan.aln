@@ -126,9 +126,12 @@
   (def is-pow2-p ((n i64)) -> bool
     (and (fx> n 0) (fx= (fxand n (fx- n 1)) 0)))
 
-  ;; Returns the smallest power of two >= n (returns 1 for n <= 1; requires n <= 2^59) using hardware i64-clz.
+  ;; Returns the smallest power of two >= n (1 for n <= 1), saturating at 2^59 to prevent 61-bit fixnum wraparound.
   (def next-pow2 ((n i64)) -> i64
-    (if (fx<= n 1) 1 (fxshl 1 (fx- 64 (i64-clz (fx- n 1))))))
+    (cond
+      ((fx<= n 1) 1)
+      ((fx>= n 576460752303423488) 576460752303423488)
+      (t (fxshl 1 (fx- 64 (i64-clz (fx- n 1)))))))
 
   ;; Returns exact floor(log2(n)) for positive n (0 for n <= 1) using hardware i64-clz.
   (def log2-exact ((n i64)) -> i64

@@ -488,26 +488,36 @@
          (let ((c# (if (f64< ,e 0.0) ag# a#)))
            (f64+ (f64+ om# (if (f64= c# 0.0) 0.0 (f64* c# ,v))) (f64* b# ,h))))))
 
-  ;; Observation t0 of a one-lag model by the general formulas of log-density, for a variance or Student argument
-  ;; outside the inline range; the run then resumes in the loop of its family.
-  (def- one-edge ((y f64-vec) (kv f64-vec) (t0 i64) (gauss bool) (norm f64) (h f64) (s f64) (sc f64)) -> f64
-    (if (not (and (lanes-ok? kv) (f64> h 0.0) (f64= (f64- h h) 0.0))) (f64/ 0.0 0.0)
-      (let* ((e (f64-vec-ref y t0)) (v (f64* e e)) (hn (one-lag-next kv e v h))
-             (x (f64/ e (f64sqrt h))) (q (f64* x x)) (half (lane kv half)) (lh (c/ctrl-fast-log h))
-             (dens (if gauss q (let ((n1 (lane kv n1)) (lp (student-log1p-term e h (lane kv df)))) (f64* n1 lp))))
-             (d (f64- norm (f64* half (f64+ lh dens)))) (z (f64- d sc)) (sn (f64+ s z)) (next (f64- (f64- sn s) z)))
-        (if gauss (gauss-start y kv (fx+ t0 1) norm hn sn next) (student-start y kv (fx+ t0 1) norm hn sn next)))))
-
-  ;; Enters the Student loop at observation t0 once its variance and log1p argument are in the inline range, which
-  ;; the loop then checks one observation ahead.
-  (def- student-start ((y f64-vec) (kv f64-vec) (t0 i64) (norm f64) (h f64) (s f64) (sc f64)) -> f64
+  ;; Advances one-lag observations outside the inline range self-tail-recursively (O(1) stack on Wasm32) until
+  ;; either the series ends (next-t0 = -1, result in next-s) or an observation enters the inline range.
+  (def- edge-advance ((y f64-vec) (kv f64-vec) (t0 i64) (gauss bool) (norm f64) (h f64) (s f64) (sc f64))
+      -> (values i64 f64 f64 f64 f64 f64)
     (cond
-      ((fx>= t0 (len y)) s)
-      ((not (and (lanes-ok? kv) (near? h kv))) (one-edge y kv t0 nil norm h s sc))
+      ((fx>= t0 (len y)) (values -1 0.0 s sc 0.0 0.0))
+      ((not (and (lanes-ok? kv) (f64> h 0.0) (f64= (f64- h h) 0.0))) (values -1 0.0 (f64/ 0.0 0.0) 0.0 0.0 0.0))
+      ((near? h kv)
+       (let* ((e (f64-vec-ref y t0)) (r (f64sqrt h)) (x (f64/ e r)) (q (f64* x x)))
+         (if gauss
+           (values t0 h s sc q 0.0)
+           (let* ((df (lane kv df)) (w (f64/ q df)) (one (lane kv one)) (u (f64+ one w)) (hi (lane kv hi)))
+             (if (f64< u hi)
+               (values t0 h s sc w u)
+               (let* ((v (f64* e e)) (hn (one-lag-next kv e v h)) (half (lane kv half)) (lh (c/ctrl-fast-log h))
+                      (dens (f64* (lane kv n1) (student-log1p-term e h df)))
+                      (d (f64- norm (f64* half (f64+ lh dens)))) (z (f64- d sc)) (sn (f64+ s z))
+                      (next (f64- (f64- sn s) z)))
+                 (edge-advance y kv (fx+ t0 1) nil norm hn sn next)))))))
       (t
-       (let* ((e (f64-vec-ref y t0)) (r (f64sqrt h)) (x (f64/ e r)) (q (f64* x x)) (df (lane kv df)) (w (f64/ q df))
-              (one (lane kv one)) (u (f64+ one w)) (hi (lane kv hi)))
-         (if (f64< u hi) (student-run y kv t0 norm h (log-near h kv nil) w u s sc) (one-edge y kv t0 nil norm h s sc))))))
+       (let* ((e (f64-vec-ref y t0)) (v (f64* e e)) (hn (one-lag-next kv e v h))
+              (x (f64/ e (f64sqrt h))) (q (f64* x x)) (half (lane kv half)) (lh (c/ctrl-fast-log h))
+              (dens (if gauss q (let ((n1 (lane kv n1)) (lp (student-log1p-term e h (lane kv df)))) (f64* n1 lp))))
+              (d (f64- norm (f64* half (f64+ lh dens)))) (z (f64- d sc)) (sn (f64+ s z)) (next (f64- (f64- sn s) z)))
+         (edge-advance y kv (fx+ t0 1) gauss norm hn sn next)))))
+
+  ;; Enters the Student loop at observation t0 once its variance and log1p argument are in the inline range.
+  (def- student-start ((y f64-vec) (kv f64-vec) (t0 i64) (norm f64) (h f64) (s f64) (sc f64)) -> f64
+    (bind ((nt i64) (nh f64) (ns f64) (nsc f64) (nw f64) (nu f64)) (edge-advance y kv t0 nil norm h s sc)
+      (if (fx< nt 0) ns (student-run y kv nt norm nh (log-near nh kv nil) nw nu ns nsc))))
 
   ;; Binds sn and cn to the compensated sum after the Student density of an observation with log variance lh and
   ;; log1p argument u = 1 + w, given the log of u.
@@ -517,10 +527,11 @@
             (z# (f64- d# ,sc)) (,sn (f64+ ,s z#)) (,cn (f64- (f64- ,sn ,s) z#)))
        ,body))
 
-  ;; Continues the Student loop at observation t1 when its log1p argument u1 is in the inline range.
+  ;; Continues the Student loop at observation t1 when u1 is in range, else advances cold edge steps and self-tail-calls.
   (defmacro student-next (y kv t1 norm hn lh1 w1 u1 sn cn)
     `(if (f64< ,u1 (lane ,kv hi)) (student-run ,y ,kv ,t1 ,norm ,hn ,lh1 ,w1 ,u1 ,sn ,cn)
-       (one-edge ,y ,kv ,t1 nil ,norm ,hn ,sn ,cn)))
+       (bind ((nt# i64) (nh# f64) (ns# f64) (nsc# f64) (nw# f64) (nu# f64)) (edge-advance ,y ,kv ,t1 nil ,norm ,hn ,sn ,cn)
+         (if (fx< nt# 0) ns# (student-run ,y ,kv nt# ,norm nh# (log-near nh# ,kv nil) nw# nu# ns# nsc#)))))
 
   ;; Student one-lag log likelihood, software-pipelined: observation t0 arrives with log h, w = x*x/(nu-2) and u = 1+w
   ;; already formed. Its log1p series runs interleaved with the series of the next log variance while the next
@@ -545,7 +556,9 @@
                 (log-series2 vu u vh hn kv
                   (student-sum sn cn vu kv norm lh w u s sc (student-next y kv t1 norm hn vh w1 u1 sn cn)))))
              ((not (near? hn kv))
-              (student-sum sn cn (log-near u kv t) kv norm lh w u s sc (one-edge y kv t1 nil norm hn sn cn)))
+              (student-sum sn cn (log-near u kv t) kv norm lh w u s sc
+                (bind ((nt i64) (nh f64) (ns f64) (nsc f64) (nw f64) (nu f64)) (edge-advance y kv t1 nil norm hn sn cn)
+                  (if (fx< nt 0) ns (student-run y kv nt norm nh (log-near nh kv nil) nw nu ns nsc)))))
              (t
               (let* ((e1 (f64-vec-ref y t1)) (r (f64sqrt hn)) (x (f64/ e1 r)) (q (f64* x x)) (df (lane kv df))
                      (w1 (f64/ q df)) (one (lane kv one)) (u1 (f64+ one w1))
@@ -557,11 +570,8 @@
 
   ;; Enters the Gaussian loop at observation t0 once its variance is in the inline range.
   (def- gauss-start ((y f64-vec) (kv f64-vec) (t0 i64) (norm f64) (h f64) (s f64) (sc f64)) -> f64
-    (cond
-      ((fx>= t0 (len y)) s)
-      ((not (and (lanes-ok? kv) (near? h kv))) (one-edge y kv t0 t norm h s sc))
-      (t (let* ((e (f64-vec-ref y t0)) (r (f64sqrt h)) (x (f64/ e r)) (q (f64* x x)))
-           (gauss-run y kv t0 norm h (log-near h kv nil) q s sc)))))
+    (bind ((nt i64) (nh f64) (ns f64) (nsc f64) (nq f64) (_u f64)) (edge-advance y kv t0 t norm h s sc)
+      (if (fx< nt 0) ns (gauss-run y kv nt norm nh (log-near nh kv nil) nq ns nsc))))
 
   ;; Gaussian one-lag log likelihood, pipelined like student-run: observation t0 arrives with log h and x*x.
   (def- gauss-run ((y f64-vec) (kv f64-vec) (t0 i64) (norm f64) (h f64) (lh f64) (q f64) (s f64) (sc f64)) -> f64
@@ -570,7 +580,9 @@
              (z (f64- d sc)) (sn (f64+ s z)) (cn (f64- (f64- sn s) z)) (t1 (fx+ t0 1)))
         (if (fx>= t1 (len y)) sn
           (let* ((e (f64-vec-ref y t0)) (v (f64* e e)) (hn (one-lag-next kv e v h)))
-            (if (not (near? hn kv)) (one-edge y kv t1 t norm hn sn cn)
+            (if (not (near? hn kv))
+              (bind ((nt i64) (nh f64) (ns f64) (nsc f64) (nq f64) (_u f64)) (edge-advance y kv t1 t norm hn sn cn)
+                (if (fx< nt 0) ns (gauss-run y kv nt norm nh (log-near nh kv nil) nq ns nsc)))
               (let* ((e1 (f64-vec-ref y t1)) (r (f64sqrt hn)) (x (f64/ e1 r)) (q1 (f64* x x)))
                 (gauss-run y kv t1 norm hn (log-near hn kv nil) q1 sn cn))))))))
 
