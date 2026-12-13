@@ -939,7 +939,7 @@
     ("l.zext" 1 2 nil) ("v.load" 3 3 nil) ("v.store" 4 4 nil) ("v.add" 2 2 nil) ("v.sub" 2 2 nil) ("v.mul" 2 2 nil) ("v.min" 2 2 nil) ("v.max" 2 2 nil)
     ("v.div" 2 2 nil) ("v.sqrt" 1 1 nil) ("v.sdot" 3 3 nil)
     ("v.f16.widen" 2 2 nil) ("v.f16.narrow" 2 2 nil) ("l.f16.widen" 1 1 nil) ("l.f16.narrow" 1 1 nil)
-    ("v.or" 2 2 nil) ("v.and" 2 2 nil) ("v.xor" 2 2 nil) ("v.fma" 3 3 nil) ("v.broadcast" 1 2 nil) ("v.cmpeq" 2 2 nil) ("v.cmpgt" 2 2 nil) ("v.movemask" 1 2 nil)
+    ("v.or" 2 2 nil) ("v.and" 2 2 nil) ("v.xor" 2 2 nil) ("v.fma" 3 3 nil) ("v.broadcast" 1 2 nil) ("v.pack" 3 3 nil) ("v.packh" 3 3 nil) ("v.cmpeq" 2 2 nil) ("v.cmpgt" 2 2 nil) ("v.movemask" 1 2 nil)
     ("v.reduce" 1 3 nil) ("v.widen" 1 2 nil) ("v.extract" 3 3 nil) ("v.zeroupper" 0 0 nil) ("call" 1 -1 nil)
     ("call.u" 1 -1 nil) ("call.clo" 1 -1 nil) ("call.rt" 1 -1 nil) ("call.ext" 2 -1 nil) ("call.ext.raw" 2 -1 nil)
     ("jump" 1 -1 nil) ("br" 3 3 nil)
@@ -1645,6 +1645,22 @@
        (or (xav-air-dst1-err dsts "vec" op) (xav-air-opnds-in-err args "vec" val-ty op 0)))
       ((equal op "v.broadcast")
        (or (xav-air-dst1-err dsts "vec" op) (xav-air-opnd-in-err (xav-air-nth-opnd rem 0) "scalar" val-ty "v.broadcast lane")))
+      ((or (equal op "v.pack") (equal op "v.packh"))
+       (let* ((t0 (xav-air-opnd-ty (xav-air-nth-opnd rem 0) val-ty))
+              (t1 (xav-air-opnd-ty (xav-air-nth-opnd rem 1) val-ty)))
+         (cond
+           ((not (and (stringp mty) (or (equal mty "vec:f64:2") (and (equal op "v.pack") (equal mty "vec:f64:4")))))
+            (cat op " needs a leading (type (vec f64 2|4))"))
+           ((not (and (pairp dsts) (null (cdr dsts)) (equal d0 mty)))
+            (cat op " needs one destination matching its (type T)"))
+           ((or (equal op "v.packh") (equal mty "vec:f64:4"))
+            (if (and (equal t0 "vec:f64:2") (equal t1 "vec:f64:2")) nil
+              (cat op " requires two (vec f64 2) operands")))
+           (t
+            (if (or (and (equal t0 "f64") (equal t1 "f64"))
+                    (and (equal t0 "vec:f64:2") (equal t1 "vec:f64:2")))
+              nil
+              "v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands")))))
       ((equal op "v.widen")
        (or (xav-air-dst1-err dsts "vec" op) (xav-air-opnd-in-err (xav-air-nth-opnd rem 0) "vec" val-ty "v.widen operand")))
       ((equal op "v.movemask")

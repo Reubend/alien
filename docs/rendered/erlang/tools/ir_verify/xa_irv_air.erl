@@ -1576,6 +1576,8 @@ xav_air_op_rows() ->
         ["v.xor", 2, 2, nil],
         ["v.fma", 3, 3, nil],
         ["v.broadcast", 1, 2, nil],
+        ["v.pack", 3, 3, nil],
+        ["v.packh", 3, 3, nil],
         ["v.cmpeq", 2, 2, nil],
         ["v.cmpgt", 2, 2, nil],
         ["v.movemask", 1, 2, nil],
@@ -3660,48 +3662,70 @@ xav_air_v_typing_err(Dsts, Op, Args, ValTy) ->
                 _ ->
                     xav_air_opnd_in_err(xav_air_nth_opnd(Rem, 0), "scalar", ValTy, "v.broadcast lane")
             end;
-            false -> case (Op =:= "v.widen") of
-                true -> case xav_air_dst1_err(Dsts, "vec", Op) of
-                    AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
-                    _ ->
-                        xav_air_opnd_in_err(xav_air_nth_opnd(Rem, 0), "vec", ValTy, "v.widen operand")
-                end;
-                false -> case (Op =:= "v.movemask") of
-                    true -> case xav_air_dst1_err(Dsts, "i64", Op) of
-                        AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
-                        _ ->
-                            xav_air_opnd_in_err(xav_air_nth_opnd(Rem, 0), "vec", ValTy, "v.movemask operand")
-                    end;
-                    false -> case (Op =:= "v.extract") of
-                        true -> case (not (is_list(Mty) andalso
-                            (al_truthy(xav_air_vec_ty_p(Mty)) orelse al_truthy(xav_air_ty_in_p(Mty, "scalar"))))) of
-                            true -> "v.extract needs a leading lane or vector (type T)";
-                            false -> case (not ((is_list(Dsts) andalso Dsts =/= []) andalso al_null(al_cdr(Dsts)) andalso (D0 =:= Mty))) of
-                                true -> "v.extract needs one destination of its (type T)";
-                                false -> case (not (al_truthy(xav_air_int_imm_p(xav_air_nth_opnd(Rem, 1))) andalso
-                                    (al_nth(1, xav_air_nth_opnd(Rem, 1)) >= 0))) of
-                                    true -> "v.extract expects a vector and an immediate index";
-                                    false -> xav_air_opnd_in_err(xav_air_nth_opnd(Rem, 0), "vec", ValTy, "v.extract operand")
-                                end
-                            end
-                        end;
-                        false -> case (Op =:= "v.reduce") of
-                            true -> R1 = case al_truthy(xav_air_sym_opnd_p(al_car(Args))) of
-                                true -> al_cdr(Args);
-                                false -> Args
-                            end,
-                            R2 = xav_air_after_ty(R1),
-                            case xav_air_dst1_err(Dsts, "scalar", Op) of
-                                AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
-                                _ ->
-                                    xav_air_opnd_in_err(xav_air_nth_opnd(R2, 0), "vec", ValTy, "v.reduce operand")
+            false -> case ((Op =:= "v.pack") orelse (Op =:= "v.packh")) of
+                true -> T0 = xav_air_opnd_ty(xav_air_nth_opnd(Rem, 0), ValTy),
+                T1 = xav_air_opnd_ty(xav_air_nth_opnd(Rem, 1), ValTy),
+                case (not (is_list(Mty) andalso
+                    ((Mty =:= "vec:f64:2") orelse ((Op =:= "v.pack") andalso (Mty =:= "vec:f64:4"))))) of
+                    true -> (Op ++ " needs a leading (type (vec f64 2|4))");
+                    false -> case (not ((is_list(Dsts) andalso Dsts =/= []) andalso al_null(al_cdr(Dsts)) andalso (D0 =:= Mty))) of
+                        true -> (Op ++ " needs one destination matching its (type T)");
+                        false -> case ((Op =:= "v.packh") orelse (Mty =:= "vec:f64:4")) of
+                            true -> case ((T0 =:= "vec:f64:2") andalso (T1 =:= "vec:f64:2")) of
+                                true -> nil;
+                                false -> (Op ++ " requires two (vec f64 2) operands")
                             end;
-                            false -> case (Op =:= "v.zeroupper") of
-                                true -> case ((Dsts =:= nil orelse Dsts =:= []) andalso (Args =:= nil orelse Args =:= [])) of
-                                    true -> nil;
-                                    false -> "v.zeroupper takes no operands and no destinations"
+                            false -> case (((T0 =:= "f64") andalso (T1 =:= "f64")) orelse
+                                ((T0 =:= "vec:f64:2") andalso (T1 =:= "vec:f64:2"))) of
+                                true -> nil;
+                                false -> "v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands"
+                            end
+                        end
+                    end
+                end;
+                false -> case (Op =:= "v.widen") of
+                    true -> case xav_air_dst1_err(Dsts, "vec", Op) of
+                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                        _ ->
+                            xav_air_opnd_in_err(xav_air_nth_opnd(Rem, 0), "vec", ValTy, "v.widen operand")
+                    end;
+                    false -> case (Op =:= "v.movemask") of
+                        true -> case xav_air_dst1_err(Dsts, "i64", Op) of
+                            AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
+                            _ ->
+                                xav_air_opnd_in_err(xav_air_nth_opnd(Rem, 0), "vec", ValTy, "v.movemask operand")
+                        end;
+                        false -> case (Op =:= "v.extract") of
+                            true -> case (not (is_list(Mty) andalso
+                                (al_truthy(xav_air_vec_ty_p(Mty)) orelse al_truthy(xav_air_ty_in_p(Mty, "scalar"))))) of
+                                true -> "v.extract needs a leading lane or vector (type T)";
+                                false -> case (not ((is_list(Dsts) andalso Dsts =/= []) andalso al_null(al_cdr(Dsts)) andalso (D0 =:= Mty))) of
+                                    true -> "v.extract needs one destination of its (type T)";
+                                    false -> case (not (al_truthy(xav_air_int_imm_p(xav_air_nth_opnd(Rem, 1))) andalso
+                                        (al_nth(1, xav_air_nth_opnd(Rem, 1)) >= 0))) of
+                                        true -> "v.extract expects a vector and an immediate index";
+                                        false -> xav_air_opnd_in_err(xav_air_nth_opnd(Rem, 0), "vec", ValTy, "v.extract operand")
+                                    end
+                                end
+                            end;
+                            false -> case (Op =:= "v.reduce") of
+                                true -> R1 = case al_truthy(xav_air_sym_opnd_p(al_car(Args))) of
+                                    true -> al_cdr(Args);
+                                    false -> Args
+                                end,
+                                R2 = xav_air_after_ty(R1),
+                                case xav_air_dst1_err(Dsts, "scalar", Op) of
+                                    AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
+                                    _ ->
+                                        xav_air_opnd_in_err(xav_air_nth_opnd(R2, 0), "vec", ValTy, "v.reduce operand")
                                 end;
-                                false -> nil
+                                false -> case (Op =:= "v.zeroupper") of
+                                    true -> case ((Dsts =:= nil orelse Dsts =:= []) andalso (Args =:= nil orelse Args =:= [])) of
+                                        true -> nil;
+                                        false -> "v.zeroupper takes no operands and no destinations"
+                                    end;
+                                    false -> nil
+                                end
                             end
                         end
                     end

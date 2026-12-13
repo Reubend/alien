@@ -4756,7 +4756,9 @@ private fun xavAirNegExpectedGroup18(): XaiStrPairList {
         Pair("air-mir-neg-wr-slow-r10-fp", "xfn_wr_slow_fp@2: frame pointer passed in r10 to rt_x64_wr_slow"),
         Pair("air-mir-neg-wr-slow-r10-raw-ret", "xfn_wr_slow_raw@9: R1 violation"),
         Pair("air-mir-neg-wr-slow-r11-dead", "xfn_wr_slow_r11@10: R1 violation"),
-        Pair("air-mir-neg-wr-slow-r10-uninit", "xfn_wr_slow_u: root entrypoint reads r10 as its closure environment on entry")
+        Pair("air-mir-neg-wr-slow-r10-uninit", "xfn_wr_slow_u: root entrypoint reads r10 as its closure environment on entry"),
+        Pair("air-neg-vpack-bad-ty", "f/entry: v.pack needs a leading (type (vec f64 2|4))"),
+        Pair("air-neg-vpackh-scalar", "f/entry: v.packh requires two (vec f64 2) operands")
     )
 }
 

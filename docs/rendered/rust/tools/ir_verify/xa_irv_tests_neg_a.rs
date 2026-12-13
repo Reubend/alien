@@ -8624,6 +8624,56 @@ fn xav_air_neg_group_51() -> Vec<Val> {
             vec![9, "rt_x64_wr_slow"],
             vec![4, 0, 7],
             vec![21]
+        ),
+        cons(
+            "air-neg-vpack-bad-ty",
+            vec![
+                sym("air-module"),
+                sym("m"),
+                vec![
+                    sym("func"),
+                    sym("f"),
+                    vec![vec![sym("a"), sym("f64")], vec![sym("b"), sym("f64")]],
+                    sym("->"),
+                    vec![sym("val")],
+                    vec![
+                        sym("block"),
+                        sym("entry"),
+                        vec![vec![sym("a"), sym("f64")], vec![sym("b"), sym("f64")]],
+                        vec![
+                            sym("="),
+                            vec![sym("v"), vec![sym("v"), sym("i64"), 2]],
+                            vec![sym("v.pack"), vec![sym("type"), vec![sym("v"), sym("i64"), 2]], sym("a"), sym("b")]
+                        ],
+                        vec![sym("ret"), vec![sym("i"), 7]]
+                    ]
+                ]
+            ]
+        ),
+        cons(
+            "air-neg-vpackh-scalar",
+            vec![
+                sym("air-module"),
+                sym("m"),
+                vec![
+                    sym("func"),
+                    sym("f"),
+                    vec![vec![sym("a"), sym("f64")], vec![sym("b"), sym("f64")]],
+                    sym("->"),
+                    vec![sym("val")],
+                    vec![
+                        sym("block"),
+                        sym("entry"),
+                        vec![vec![sym("a"), sym("f64")], vec![sym("b"), sym("f64")]],
+                        vec![
+                            sym("="),
+                            vec![sym("v"), vec![sym("v"), sym("f64"), 2]],
+                            vec![sym("v.packh"), vec![sym("type"), vec![sym("v"), sym("f64"), 2]], sym("a"), sym("b")]
+                        ],
+                        vec![sym("ret"), vec![sym("i"), 7]]
+                    ]
+                ]
+            ]
         )
     ]
 }

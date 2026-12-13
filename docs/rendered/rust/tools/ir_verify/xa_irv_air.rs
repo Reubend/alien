@@ -1519,6 +1519,8 @@ pub fn xav_air_op_rows() -> Vec<Val> {
         vec!["v.xor", 2, 2, None],
         vec!["v.fma", 3, 3, None],
         vec!["v.broadcast", 1, 2, None],
+        vec!["v.pack", 3, 3, None],
+        vec!["v.packh", 3, 3, None],
         vec!["v.cmpeq", 2, 2, None],
         vec!["v.cmpgt", 2, 2, None],
         vec!["v.movemask", 1, 2, None],
@@ -3511,6 +3513,26 @@ pub fn xav_air_v_typing_err(dsts: XaiStrPairList, op: String, args: Val, val_ty:
             xav_air_dst1_err(dsts, "vec", op),
             || xav_air_opnd_in_err(xav_air_nth_opnd(rem, 0), "scalar", val_ty, "v.broadcast lane")
         )
+    } else if ((op == "v.pack") || (op == "v.packh")) {
+        let t0 = xav_air_opnd_ty(xav_air_nth_opnd(rem, 0), val_ty);
+        let t1 = xav_air_opnd_ty(xav_air_nth_opnd(rem, 1), val_ty);
+        if (!(stringp(mty) && ((mty == "vec:f64:2") || ((op == "v.pack") && (mty == "vec:f64:4"))))) {
+            concat(op, " needs a leading (type (vec f64 2|4))")
+        } else if (!(pairp(dsts) && tail(dsts).is_none() && (d0 == mty))) {
+            concat(op, " needs one destination matching its (type T)")
+        } else if ((op == "v.packh") || (mty == "vec:f64:4")) {
+            if ((t0 == "vec:f64:2") && (t1 == "vec:f64:2")) {
+                None
+            } else {
+                concat(op, " requires two (vec f64 2) operands")
+            }
+        } else {
+            if (((t0 == "f64") && (t1 == "f64")) || ((t0 == "vec:f64:2") && (t1 == "vec:f64:2"))) {
+                None
+            } else {
+                "v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands"
+            }
+        }
     } else if (op == "v.widen") {
         al_or(
             xav_air_dst1_err(dsts, "vec", op),

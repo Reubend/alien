@@ -7810,7 +7810,43 @@ xav_air_neg_group_51() ->
             [9, "rt_x64_wr_slow"],
             [4, 0, 7],
             [21]
-        )
+        ),
+        al_cons("air-neg-vpack-bad-ty", [
+            'air-module',
+            m,
+            [
+                func,
+                f,
+                [[a, f64], [b, f64]],
+                '->',
+                [val],
+                [
+                    block,
+                    entry,
+                    [[a, f64], [b, f64]],
+                    ['=', [v, [v, i64, 2]], ['v.pack', [type, [v, i64, 2]], a, b]],
+                    [ret, [i, 7]]
+                ]
+            ]
+        ]),
+        al_cons("air-neg-vpackh-scalar", [
+            'air-module',
+            m,
+            [
+                func,
+                f,
+                [[a, f64], [b, f64]],
+                '->',
+                [val],
+                [
+                    block,
+                    entry,
+                    [[a, f64], [b, f64]],
+                    ['=', [v, [v, f64, 2]], ['v.packh', [type, [v, f64, 2]], a, b]],
+                    [ret, [i, 7]]
+                ]
+            ]
+        ])
     ].
 
 %% A two-function AArch64 MIR dump of the function entries of single-function dumps `d1` and `d2` (xav-a64-dump,

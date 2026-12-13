@@ -8573,6 +8573,56 @@ function xavAirNegGroup51() {
       [9n, "rt_x64_wr_slow"],
       [4n, 0n, 7n],
       [21n]
+    ),
+    cons(
+      "air-neg-vpack-bad-ty",
+      [
+        sym("air-module"),
+        sym("m"),
+        [
+          sym("func"),
+          sym("f"),
+          [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
+          sym("->"),
+          [sym("val")],
+          [
+            sym("block"),
+            sym("entry"),
+            [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
+            [
+              sym("="),
+              [sym("v"), [sym("v"), sym("i64"), 2n]],
+              [sym("v.pack"), [sym("type"), [sym("v"), sym("i64"), 2n]], sym("a"), sym("b")]
+            ],
+            [sym("ret"), [sym("i"), 7n]]
+          ]
+        ]
+      ]
+    ),
+    cons(
+      "air-neg-vpackh-scalar",
+      [
+        sym("air-module"),
+        sym("m"),
+        [
+          sym("func"),
+          sym("f"),
+          [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
+          sym("->"),
+          [sym("val")],
+          [
+            sym("block"),
+            sym("entry"),
+            [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
+            [
+              sym("="),
+              [sym("v"), [sym("v"), sym("f64"), 2n]],
+              [sym("v.packh"), [sym("type"), [sym("v"), sym("f64"), 2n]], sym("a"), sym("b")]
+            ],
+            [sym("ret"), [sym("i"), 7n]]
+          ]
+        ]
+      ]
     )
   ];
 }

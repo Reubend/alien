@@ -1729,6 +1729,8 @@ func xavAirOpRows() []any {
 		[]any{"v.xor", 2, 2, nil},
 		[]any{"v.fma", 3, 3, nil},
 		[]any{"v.broadcast", 1, 2, nil},
+		[]any{"v.pack", 3, 3, nil},
+		[]any{"v.packh", 3, 3, nil},
 		[]any{"v.cmpeq", 2, 2, nil},
 		[]any{"v.cmpgt", 2, 2, nil},
 		[]any{"v.movemask", 1, 2, nil},
@@ -3663,6 +3665,28 @@ func xavAirVTypingErr(dsts XaiStrPairList, op string, args any, valTy XaiStrStrM
 				return xavAirOpndInErr(xavAirNthOpnd(rem, 0), "scalar", valTy, "v.broadcast lane")
 			},
 		)
+	} else if (alEqual(op, "v.pack") || alEqual(op, "v.packh")) {
+		t0 := xavAirOpndTy(xavAirNthOpnd(rem, 0), valTy)
+		t1 := xavAirOpndTy(xavAirNthOpnd(rem, 1), valTy)
+		if (!(stringp(mty) &&
+			(alEqual(mty, "vec:f64:2") || (alEqual(op, "v.pack") && alEqual(mty, "vec:f64:4"))))) {
+			return alCat(op, " needs a leading (type (vec f64 2|4))")
+		} else if (!(pairp(dsts) && (alTail(dsts) == nil) && alEqual(d0, mty))) {
+			return alCat(op, " needs one destination matching its (type T)")
+		} else if (alEqual(op, "v.packh") || alEqual(mty, "vec:f64:4")) {
+			if (alEqual(t0, "vec:f64:2") && alEqual(t1, "vec:f64:2")) {
+				return nil
+			} else {
+				return alCat(op, " requires two (vec f64 2) operands")
+			}
+		} else {
+			if ((alEqual(t0, "f64") && alEqual(t1, "f64")) ||
+				(alEqual(t0, "vec:f64:2") && alEqual(t1, "vec:f64:2"))) {
+				return nil
+			} else {
+				return "v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands"
+			}
+		}
 	} else if alEqual(op, "v.widen") {
 		return alOr(
 			xavAirDst1Err(dsts, "vec", op),

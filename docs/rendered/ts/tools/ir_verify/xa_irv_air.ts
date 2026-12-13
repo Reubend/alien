@@ -1583,6 +1583,8 @@ export function xavAirOpRows(): readonly unknown[] {
     ["v.xor", 2n, 2n, null],
     ["v.fma", 3n, 3n, null],
     ["v.broadcast", 1n, 2n, null],
+    ["v.pack", 3n, 3n, null],
+    ["v.packh", 3n, 3n, null],
     ["v.cmpeq", 2n, 2n, null],
     ["v.cmpgt", 2n, 2n, null],
     ["v.movemask", 1n, 2n, null],
@@ -3611,6 +3613,28 @@ export function xavAirVTypingErr(dsts: XaiStrPairList, op: string, args: unknown
       xavAirDst1Err(dsts, "vec", op),
       () => xavAirOpndInErr(xavAirNthOpnd(rem, 0n), "scalar", valTy, "v.broadcast lane")
     );
+  } else if ((al_equal(op, "v.pack") || al_equal(op, "v.packh"))) {
+    const t0 = xavAirOpndTy(xavAirNthOpnd(rem, 0n), valTy);
+    const t1 = xavAirOpndTy(xavAirNthOpnd(rem, 1n), valTy);
+    if ((!(stringp(mty) &&
+      (al_equal(mty, "vec:f64:2") || (al_equal(op, "v.pack") && al_equal(mty, "vec:f64:4")))))) {
+      return (op + " needs a leading (type (vec f64 2|4))");
+    } else if ((!(pairp(dsts) && (tail(dsts) === null) && al_equal(d0, mty)))) {
+      return (op + " needs one destination matching its (type T)");
+    } else if ((al_equal(op, "v.packh") || al_equal(mty, "vec:f64:4"))) {
+      if ((al_equal(t0, "vec:f64:2") && al_equal(t1, "vec:f64:2"))) {
+        return null;
+      } else {
+        return (op + " requires two (vec f64 2) operands");
+      }
+    } else {
+      if (((al_equal(t0, "f64") && al_equal(t1, "f64")) ||
+        (al_equal(t0, "vec:f64:2") && al_equal(t1, "vec:f64:2")))) {
+        return null;
+      } else {
+        return "v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands";
+      }
+    }
   } else if (al_equal(op, "v.widen")) {
     return al_or(
       xavAirDst1Err(dsts, "vec", op),

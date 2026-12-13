@@ -2695,7 +2695,19 @@
       (list 1 11 7) (list 1 10 7) (list 9 "rt_x64_wr_slow") (list 3 5 -24 11) (list 4 7 16) (list 9 "rt_alloc")
       (list 4 0 7) (list 1 4 5) (list 19 5) (list 21))
     (xav-amir-neg "air-mir-neg-wr-slow-r10-uninit" "xfn_wr_slow_u" 0 t
-      (list 0 "xfn_wr_slow_u") (list 9 "rt_x64_wr_slow") (list 4 0 7) (list 21))))
+      (list 0 "xfn_wr_slow_u") (list 9 "rt_x64_wr_slow") (list 4 0 7) (list 21))
+    (cons "air-neg-vpack-bad-ty"
+      '(air-module m
+         (func f ((a f64) (b f64)) -> (val)
+           (block entry ((a f64) (b f64))
+             (= (v (v i64 2)) (v.pack (type (v i64 2)) a b))
+             (ret (i 7))))))
+    (cons "air-neg-vpackh-scalar"
+      '(air-module m
+         (func f ((a f64) (b f64)) -> (val)
+           (block entry ((a f64) (b f64))
+             (= (v (v f64 2)) (v.packh (type (v f64 2)) a b))
+             (ret (i 7))))))))
 
 ;;; ---- AArch64 R159b: dead scratch at catch handlers and after calls, handler frame resets, forged closure constants ----
 ;;; (AArch64 MIR fixtures run by xav-run-a64-selftest in xa_irv_tests_a64.aln, kept here for the file size cap.)
