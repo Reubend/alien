@@ -153,19 +153,44 @@
         ((not (empty-boundaries-p (layout-empty layout) (cdr r))) (err "safetensors: invalid empty tensor offset"))
         (t (cons 'ok (make-ptcheckpoint (layout-tensors layout) meta size))))))
 
+  ;; O(1)-stack linear pre-scan capping JSON container nesting depth before recursive decode.
+  (def- json-depth-ok-p ((s str) (i i64) (n i64) (depth i64) (max-d i64) (in-str bool) (esc bool)) -> bool
+    (cond
+      ((fx>= i n) t)
+      (esc (json-depth-ok-p s (fx+ i 1) n depth max-d in-str nil))
+      (in-str
+       (let ((c (byte s i)))
+         (cond ((fx= c 92) (json-depth-ok-p s (fx+ i 1) n depth max-d t t))
+               ((fx= c 34) (json-depth-ok-p s (fx+ i 1) n depth max-d nil nil))
+               (t (json-depth-ok-p s (fx+ i 1) n depth max-d t nil)))))
+      (t
+       (let ((c (byte s i)))
+         (cond
+           ((fx= c 34) (json-depth-ok-p s (fx+ i 1) n depth max-d t nil))
+           ((or (fx= c 123) (fx= c 91))
+            (let ((d1 (fx+ depth 1)))
+              (if (fx> d1 max-d) nil (json-depth-ok-p s (fx+ i 1) n d1 max-d nil nil))))
+           ((or (fx= c 125) (fx= c 93))
+            (json-depth-ok-p s (fx+ i 1) n (if (fx> depth 0) (fx- depth 1) 0) max-d nil nil))
+           (t (json-depth-ok-p s (fx+ i 1) n depth max-d nil nil)))))))
+
   ;; Parses an already bounded JSON header and validates the complete payload layout.
   (def- parse-header ((raw str) (base i64)) -> (pair sym any)
-    (if (or (not (fx= (byte raw 8) 123)) (not (header-end-p raw (fx- base 1))))
-      (err "safetensors: expected an object followed by optional space padding")
-      (let ((r (json/decode (sub raw 8 base))))
-        (if (eq (car r) 'err)
-          r
-          (let* ((hdr (cdr r)) (meta (map-get-or hdr "__metadata__" (map)))
-                 (desc (del hdr "__metadata__")))
-            (if (or (not (mapp meta)) (not (strings-p (map-keys meta) meta)))
-              (err "safetensors: __metadata__ must map strings to strings")
-              (let ((layout (descriptors (map-keys desc) desc raw base (make-layout (map) (map) nil))))
-                (if (eq (car layout) 'err) layout (finish-layout (cdr layout) meta base (len raw))))))))))
+    (cond
+      ((or (not (fx= (byte raw 8) 123)) (not (header-end-p raw (fx- base 1))))
+       (err "safetensors: expected an object followed by optional space padding"))
+      ((not (json-depth-ok-p raw 8 base 0 8 nil nil))
+       (err "safetensors: header JSON nesting depth exceeds limit"))
+      (t
+       (let ((r (json/decode (sub raw 8 base))))
+         (if (eq (car r) 'err)
+           r
+           (let* ((hdr (cdr r)) (meta (map-get-or hdr "__metadata__" (map)))
+                  (desc (del hdr "__metadata__")))
+             (if (or (not (mapp meta)) (not (strings-p (map-keys meta) meta)))
+               (err "safetensors: __metadata__ must map strings to strings")
+               (let ((layout (descriptors (map-keys desc) desc raw base (make-layout (map) (map) nil))))
+                 (if (eq (car layout) 'err) layout (finish-layout (cdr layout) meta base (len raw)))))))))))
 
   ;; Reads an 8-byte unsigned length without signed conversion or overflow, with a 100 MB header limit.
   (def parse-safetensors ((raw str)) -> (pair sym any)

@@ -523,6 +523,35 @@
     (assert-throws! "nn causal-mha-fwd rejects +Inf rope-base"
                     (lambda () (nn/causal-mha-fwd w4 w4 w4 w4 2 (num/f64-inf) t3))))
 
+  ;; 6c2. f16 autocast-causal-sdpa masks overflowing future scores without (+Inf)+(-Inf)=NaN poisoning,
+  ;; safetensors-encode handles 64-bit i64 BigInt tensors, and CSR/HSTU ops reject BigInt offsets cleanly.
+  (let* ((q-f16 (ten/ml-eval-pure (ops/t-cast (ten/tensor-from-f32-list '(1 1 2 2) '(2.0 0.0 1.0 0.0)) 'f16)))
+         (k-f16 (ten/ml-eval-pure (ops/t-cast (ten/tensor-from-f32-list '(1 1 2 2) '(1.0 0.0 60000.0 0.0)) 'f16)))
+         (v-f16 (ten/ml-eval-pure (ops/t-cast (ten/tensor-from-f32-list '(1 1 2 2) '(3.0 4.0 5.0 6.0)) 'f16)))
+         (ac-out (ten/tensor-to-list (ten/ml-eval-pure (mp/autocast-causal-sdpa (mp/make-f16-policy) q-f16 k-f16 v-f16))))
+         (ref-out (ten/tensor-to-list (ten/ml-eval-pure (ops/t-causal-sdpa q-f16 k-f16 v-f16))))
+         (i64-a (ten/tensor-from-i64-list '(2) '(1000000000000000000 -1000000000000000000)))
+         (i64-b (ten/ml-eval-pure (ops/t-add i64-a i64-a)))
+         (st-raw (assert-ok "safetensors-encode 64-bit i64 BigInt" (ckpt/safetensors-encode (put (map) "x" i64-b) (map))))
+         (st-hlen (bytes-u32-at st-raw 0))
+         (st-doff (fx+ 8 st-hlen))
+         (off0 (ten/tensor-from-i64-list '(2) '(0 1000000000000000000)))
+         (big-offs (ten/ml-eval-pure (ops/t-add off0 off0))))
+    (assert-eq "autocast-causal-sdpa f16 matches ops/t-causal-sdpa (no NaN)" ref-out ac-out)
+    (assert-eq "safetensors-encode i64 BigInt elem0 lo32" 1321730048 (bytes-u32-at st-raw st-doff))
+    (assert-eq "safetensors-encode i64 BigInt elem0 hi32" 465661287 (bytes-u32-at st-raw (fx+ st-doff 4)))
+    (assert-eq "safetensors-encode i64 BigInt elem1 lo32" 2973237248 (bytes-u32-at st-raw (fx+ st-doff 8)))
+    (assert-eq "safetensors-encode i64 BigInt elem1 hi32" 3829306008 (bytes-u32-at st-raw (fx+ st-doff 12)))
+    (assert-throws! "embedding-bag rejects BigInt i64 offset cleanly"
+                    (lambda () (ten/ml-eval-pure (ops/t-embedding-bag (ten/tensor-ones '(2 2) 'f32) (ten/tensor-from-i64-list '(1) '(0)) big-offs nil 'sum))))
+    (assert-throws! "jagged-to-padded rejects BigInt i64 offset cleanly"
+                    (lambda () (ten/ml-eval-pure (ops/t-jagged-to-padded (ten/tensor-ones '(1 2) 'f32) big-offs 2 0.0))))
+    (assert-throws! "padded-to-jagged rejects BigInt i64 offset cleanly"
+                    (lambda () (ten/ml-eval-pure (ops/t-padded-to-jagged (ten/tensor-ones '(1 2 2) 'f32) big-offs 2))))
+    (assert-throws! "hstu-attn rejects BigInt i64 offset cleanly"
+                    (lambda () (ten/ml-eval-pure (ops/t-hstu-attn (ten/tensor-ones '(2 1 2) 'f32) (ten/tensor-ones '(2 1 2) 'f32)
+                                                                  (ten/tensor-ones '(2 1 2) 'f32) big-offs nil 1.0 0 t 2)))))
+
   ;; 6d. shape.aln matmul/reduce negative & overflow guards.
   (assert-err "shape-matmul rejects negative dim" (shx/shape-matmul '(-2 3) '(3 4)))
   (assert-err "shape-matmul rejects >2^50 output overflow" (shx/shape-matmul '(1000000000 1) '(1 1000000000)))

@@ -1960,7 +1960,7 @@
           (let* ((st (get rc 'state))
                  (jp (sd-jump-at idx st))
                  (rem (fx- max-new (length (get rc 'out))))
-                 (jtoks (if (and (not (null jp)) (fx<= (length (car jp)) rem)) (car jp) nil))
+                 (jtoks (if (and (not (null jp)) (fx< (length (car jp)) rem)) (car jp) nil))
                  (st2 (if (null jtoks) st (cdr jp)))
                  (pend (append (get rc 'pending) jtoks))
                  (out2 (rev-onto jtoks (get rc 'out)))

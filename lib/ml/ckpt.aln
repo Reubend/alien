@@ -537,7 +537,18 @@
       ((numberp v) (f64 v))
       (t 0.0)))
 
-  ;; Converts an Alien scalar value to i64 for integer/bool encoding.
+  ;; Encodes a signed 64-bit integer (61-bit fixnum or in-range BigInt) as 8 little-endian bytes.
+  (def- pack-i64-le ((v any)) -> str
+    (let ((iv (cond ((f64p v) (f64->int v)) ((numberp v) v) ((eq v t) 1) (t 0))))
+      (if (fixnump iv)
+        (bytes-u64 iv)
+        (let* ((m 18446744073709551616)
+               (u (mod (+ (mod iv m) m) m))
+               (lo (int (mod u 4294967296)))
+               (hi (int (/ u 4294967296))))
+          (cat (bytes-u32 lo) (bytes-u32 hi))))))
+
+  ;; Converts an Alien scalar value to i64 for narrow integer/bool encoding.
   (def- val-to-i64 ((v any)) -> i64
     (cond
       ((f64p v) (f64->int v))
@@ -562,7 +573,7 @@
                       ((eq dt 'f16) (pack-u16-le (bc/f16-to-bits (val-to-f64 v))))
                       ((eq dt 'bf16) (pack-u16-le (bc/bf16-to-bits (val-to-f64 v))))
                       ((eq dt 'i32) (bytes-u32 (num/i32-to-u32 (val-to-i64 v))))
-                      ((eq dt 'i64) (bytes-u64 (val-to-i64 v)))
+                      ((eq dt 'i64) (pack-i64-le v))
                       ((eq dt 'u8) (bytes-byte (fxand (val-to-i64 v) 255)))
                       (t (bytes-byte (val-to-bool-byte v))))))
         (pack-elems-loop dt (cdr xs) (cons chunk acc)))))
@@ -624,7 +635,7 @@
     (cond
       ((fx< i start) (blocks-done acc blocks))
       ((fx>= count 256) (pack-i64-pvec pv i start 0 nil (cons (bytes-concat acc) blocks)))
-      (t (pack-i64-pvec pv (fx- i 1) start (fx+ count 1) (cons (bytes-u64 (val-to-i64 (pvec-ref pv i))) acc) blocks))))
+      (t (pack-i64-pvec pv (fx- i 1) start (fx+ count 1) (cons (pack-i64-le (pvec-ref pv i)) acc) blocks))))
 
   ;; Emits the range byte packer (blocked every 256 chunks), specializing conversion while retaining the four-byte
   ;; fast path.

@@ -275,7 +275,10 @@
                       (eq (car (rm/st-decode (cat (bytes-u32 (len lws-hdr)) (bytes-u32 0) lws-hdr "0123"))) 'err)))
          (ext-hdr "{\"a\":{\"dtype\":\"F32\",\"shape\":[1],\"data_offsets\":[0,4],\"extra\":1}}")
          (_f15 (check "reject extra unknown field in tensor entry"
-                      (eq (car (rm/st-decode (cat (bytes-u32 (len ext-hdr)) (bytes-u32 0) ext-hdr "0123"))) 'err))))
+                      (eq (car (rm/st-decode (cat (bytes-u32 (len ext-hdr)) (bytes-u32 0) ext-hdr "0123"))) 'err)))
+         (deep-hdr (cat "{\"__metadata__\":" (s/repeat "{\"a\":" 120) "1" (s/repeat "}" 120) "}"))
+         (_f16 (check "reject deeply nested header JSON without stack overflow"
+                      (eq (car (rm/st-decode (cat (bytes-u32 (len deep-hdr)) (bytes-u32 0) deep-hdr))) 'err))))
     (print "  [OK] Pure .safetensors v1 codec (F32/BF16/F16/I64/I32 round-trip + zero-element + corruption fail-closed)")
     t))
 

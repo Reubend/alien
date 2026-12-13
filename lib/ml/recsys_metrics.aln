@@ -767,6 +767,27 @@
                                                     (cons (cons o0 o1) ivs)
                                                     (cons k tkeys))))))))))))))))))
 
+  ;; O(1)-stack linear pre-scan capping JSON container nesting depth before recursive decode (Wasm32 safe).
+  (def- st-json-depth-ok-p ((s str) (i i64) (n i64) (depth i64) (max-d i64) (in-str bool) (esc bool)) -> bool
+    (cond
+      ((fx>= i n) t)
+      (esc (st-json-depth-ok-p s (fx+ i 1) n depth max-d in-str nil))
+      (in-str
+       (let ((c (byte s i)))
+         (cond ((fx= c 92) (st-json-depth-ok-p s (fx+ i 1) n depth max-d t t))
+               ((fx= c 34) (st-json-depth-ok-p s (fx+ i 1) n depth max-d nil nil))
+               (t (st-json-depth-ok-p s (fx+ i 1) n depth max-d t nil)))))
+      (t
+       (let ((c (byte s i)))
+         (cond
+           ((fx= c 34) (st-json-depth-ok-p s (fx+ i 1) n depth max-d t nil))
+           ((or (fx= c 123) (fx= c 91))
+            (let ((d1 (fx+ depth 1)))
+              (if (fx> d1 max-d) nil (st-json-depth-ok-p s (fx+ i 1) n d1 max-d nil nil))))
+           ((or (fx= c 125) (fx= c 93))
+            (st-json-depth-ok-p s (fx+ i 1) n (if (fx> depth 0) (fx- depth 1) 0) max-d nil nil))
+           (t (st-json-depth-ok-p s (fx+ i 1) n depth max-d nil nil)))))))
+
   ;; Decodes and strictly validates a .safetensors v1 binary image with zero-copy slice views.
   (def st-decode ((img str)) -> (pair sym any)
     (let ((n (len img)))
@@ -783,6 +804,8 @@
                   (cons 'err "st-decode: header must start with '{' at byte 0"))
                  ((not (js/valid-utf8-p hstr))
                   (cons 'err "st-decode: header is not valid UTF-8"))
+                 ((not (st-json-depth-ok-p hstr 0 (len hstr) 0 8 nil nil))
+                  (cons 'err "st-decode: header JSON nesting depth exceeds limit"))
                  (t
                   (let ((jr (sj/decode hstr)))
                     (if (eq (car jr) 'err)

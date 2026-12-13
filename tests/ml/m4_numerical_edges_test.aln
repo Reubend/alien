@@ -185,6 +185,48 @@
       (check (cat "unchanged tensor op ID: " (str op)) (equal (ten/hash-op-id op nil nil) expected))
       (test-op-hash-prefixes (cdr ops)))))
 
+;; Builds a depth-d single-key nested map around leaf in O(1) call stack.
+(def- nest-map ((d i64) (leaf any)) -> any
+  (if (fx<= d 0) leaf (nest-map (fx- d 1) (put (map) "a" leaf))))
+
+;; Verifies signed 64-bit i64 tensors beyond 61-bit fixnum range work in fill, argsort, and bucketize.
+(def- test-i64-bigint-ops () -> bool
+  (let* ((filled (ten/ml-eval-pure (ten/tensor-full '(2) 'i64 2000000000000000000)))
+         (fvals (ten/tensor-to-list filled))
+         (a (ten/tensor-from-i64-list '(2) '(1000000000000000000 500000000000000000)))
+         (sum (ten/ml-eval-pure (ops/t-add a a)))
+         (ord-asc (ten/tensor-to-list (ten/ml-eval-pure (ops/t-argsort sum -1 nil))))
+         (ord-desc (ten/tensor-to-list (ten/ml-eval-pure (ops/t-argsort sum -1 t))))
+         (bds (ten/tensor-from-i64-list '(2) '(0 1000000000000000000)))
+         (b-left (ten/tensor-to-list (ten/ml-eval-pure (ops/t-bucketize sum bds nil))))
+         (b-right (ten/tensor-to-list (ten/ml-eval-pure (ops/t-bucketize sum bds t)))))
+    (check "tensor-full i64 BigInt" (equal fvals '(2000000000000000000 2000000000000000000)))
+    (check "t-argsort i64 BigInt asc" (equal ord-asc '(1 0)))
+    (check "t-argsort i64 BigInt desc" (equal ord-desc '(0 1)))
+    (check "t-bucketize i64 BigInt left" (equal b-left '(2 1)))
+    (check "t-bucketize i64 BigInt right" (equal b-right '(2 2)))))
+
+;; Verifies autograd and optimizer PyTree walkers stay O(1)-stack on deep trees (Wasm32 safe).
+(def- test-deep-pytree-o1-stack () -> bool
+  (let* ((x (ten/tensor-from-f32-list '(2) '(1.0 2.0)))
+         (g (ten/tensor-from-f32-list '(2) '(0.1 0.2)))
+         (p500 (nest-map 500 x))
+         (g500 (nest-map 500 g))
+         (lwp (ag/tree-leaves-with-paths p500))
+         (m1 (ag/tree-map (lambda ((t ten/Tensor)) -> ten/Tensor (ops/t-add t t)) p500))
+         (mp1 (ag/tree-map-with-path (lambda ((_ str) (t ten/Tensor)) -> ten/Tensor t) p500))
+         (m2 (ag/tree-map2 (lambda ((u ten/Tensor) (v ten/Tensor)) -> ten/Tensor (ops/t-add u v)) p500 g500))
+         (vg (ag/value-and-grad (lambda (p) (ops/t-sum (car (ag/tree-leaves p)) nil nil)) p500))
+         (sgd-res (opt/sgd-step p500 g500 (opt/sgd-init p500) 0.1 0.9 0.0))
+         (adam-res (opt/adamw-step p500 g500 (opt/adamw-init p500) 0.01 0.9 0.999 1e-8 0.01)))
+    (check "deep tree-leaves-with-paths" (fx= (length lwp) 1))
+    (check "deep tree-map" (equal (ten/tensor-to-list (ten/ml-eval-pure (car (ag/tree-leaves m1)))) '(2.0 4.0)))
+    (check "deep tree-map-with-path" (fx= (length (ag/tree-leaves mp1)) 1))
+    (check "deep tree-map2" (close-p (car (ten/tensor-to-list (ten/ml-eval-pure (car (ag/tree-leaves m2))))) 1.1 1e-5))
+    (check "deep value-and-grad" (equal (ten/tensor-to-list (ten/ml-eval-pure (car (ag/tree-leaves (cdr vg))))) '(1.0 1.0)))
+    (check "deep sgd-step" (close-p (car (ten/tensor-to-list (ten/ml-eval-pure (car (ag/tree-leaves (car sgd-res)))))) 0.99 1e-5))
+    (check "deep adamw-step" (fx= (length (ag/tree-leaves (car adam-res))) 1))))
+
 ;; Runs the pure numerical contracts under the same backends as the other ML tests.
 (def main () -> str
   (test-op-hash-prefixes '(mul add expand fill cast sub sum div reshape transpose contiguous matmul slice
@@ -195,4 +237,6 @@
   (test-step-and-model)
   (test-narrow-normalization)
   (test-half-adamw)
+  (test-i64-bigint-ops)
+  (test-deep-pytree-o1-stack)
   "ML_NUMERICAL_EDGES_OK")

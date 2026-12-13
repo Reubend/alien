@@ -75,60 +75,77 @@
   ;; Canonical PyTree combinators
   ;; ---------------------------------------------------------------------------
 
-  ;; Collects (path . tensor) pairs from a PyTree in canonical order into reversed acc.
-  (def- leaves-with-paths-loop ((x any) (path str) (acc (list (pair str ten/Tensor)))) -> (list (pair str ten/Tensor))
-    (cond
-      ((ten/tensor-p x)
-       (cons (cons path x) acc))
-      ((null x)
-       acc)
-      ((mapp x)
-       (let ((ks (map-keys x)))
-         (if (all-strings-p ks)
-           (leaves-str-map-loop x ks path acc)
-           (leaves-map-loop x (keys/pytree-map-entries x) path acc))))
-      ((vecp x)
-       (leaves-vec-loop x 0 (len x) path acc))
-      ((pairp x)
-       (if (proper-list-p x)
-         (leaves-list-loop x 0 path acc)
-         (let ((acc1 (leaves-with-paths-loop (car x) (join-path path "p0") acc)))
-           (leaves-with-paths-loop (cdr x) (join-path path "p1") acc1))))
-      (t acc)))
+  ;; Pops n values from vals into left-to-right order, returning (elems . rest-vals).
+  (def- pop-n-vals ((vals (list any)) (n i64) (acc (list any))) -> (pair (list any) (list any))
+    (if (fx<= n 0) (cons acc vals) (pop-n-vals (cdr vals) (fx- n 1) (cons (car vals) acc))))
 
-  ;; Collects leaves with paths from an all-string-key map in canonical sorted order.
-  (def- leaves-str-map-loop ((m any) (ks (list any)) (path str) (acc (list (pair str ten/Tensor)))) -> (list (pair str ten/Tensor))
-    (if (null ks)
-      acc
-      (let* ((k (car ks))
-             (acc1 (leaves-with-paths-loop (get m k) (join-str-key-path path k) acc)))
-        (leaves-str-map-loop m (cdr ks) path acc1))))
+  ;; Pops map values corresponding to reversed keys rks into affine !map acc, returning (map . rest-vals).
+  (def- pop-map-vals ((rks (list any)) (vals (list any)) (acc (!map any any))) -> (pair any (list any))
+    (if (null rks)
+      (cons acc vals)
+      (pop-map-vals (cdr rks) (cdr vals) (put acc (car rks) (car vals)))))
 
-  ;; Collects leaves with paths from a general map using pytree-map-entries order.
-  (def- leaves-map-loop ((m any) (entries (list (pair str any))) (path str) (acc (list (pair str ten/Tensor)))) -> (list (pair str ten/Tensor))
-    (if (null entries)
-      acc
-      (let* ((entry (car entries))
-             (acc1 (leaves-with-paths-loop (get m (cdr entry)) (join-path path (car entry)) acc)))
-        (leaves-map-loop m (cdr entries) path acc1))))
+  ;; Collects original keys from pytree-map-entries in reverse order.
+  (def- entries-rev-keys ((entries (list (pair str any))) (acc (list any))) -> (list any)
+    (if (null entries) acc (entries-rev-keys (cdr entries) (cons (cdr (car entries)) acc))))
 
-  ;; Collects leaves with paths from a vector in index order.
-  (def- leaves-vec-loop ((v any) (i i64) (n i64) (path str) (acc (list (pair str ten/Tensor)))) -> (list (pair str ten/Tensor))
-    (if (fx>= i n)
-      acc
-      (let ((acc1 (leaves-with-paths-loop (at v i) (join-idx-path path "v" i) acc)))
-        (leaves-vec-loop v (fx+ i 1) n path acc1))))
+  ;; Pushes (tag . (path . val)) frames for reversed string keys so canonical order pops first.
+  (def- push-path-str-map ((tag sym) (m any) (rks (list any)) (path str) (stk (list any))) -> (list any)
+    (if (null rks)
+      stk
+      (let ((k (car rks)))
+        (push-path-str-map tag m (cdr rks) path
+                           (cons (cons tag (cons (join-str-key-path path k) (get m k))) stk)))))
 
-  ;; Collects leaves with paths from a proper list in index order.
-  (def- leaves-list-loop ((xs (list any)) (i i64) (path str) (acc (list (pair str ten/Tensor)))) -> (list (pair str ten/Tensor))
-    (if (null xs)
+  ;; Pushes (tag . (path . val)) frames for reversed general map entries so canonical order pops first.
+  (def- push-path-entries ((tag sym) (m any) (rents (list (pair str any))) (path str) (stk (list any))) -> (list any)
+    (if (null rents)
+      stk
+      (let ((e (car rents)))
+        (push-path-entries tag m (cdr rents) path
+                           (cons (cons tag (cons (join-path path (car e)) (get m (cdr e)))) stk)))))
+
+  ;; Pushes (tag . (path . val)) frames for vector elements v[0..i] so index 0 pops first.
+  (def- push-path-vec ((tag sym) (v any) (i i64) (path str) (stk (list any))) -> (list any)
+    (if (fx< i 0)
+      stk
+      (push-path-vec tag v (fx- i 1) path
+                     (cons (cons tag (cons (join-idx-path path "v" i) (at v i))) stk))))
+
+  ;; Pushes (tag . (path . val)) frames for reversed proper list elements with index i down to 0.
+  (def- push-path-list-rev ((tag sym) (rxs (list any)) (i i64) (path str) (stk (list any))) -> (list any)
+    (if (null rxs)
+      stk
+      (push-path-list-rev tag (cdr rxs) (fx- i 1) path
+                          (cons (cons tag (cons (join-idx-path path "l" i) (car rxs))) stk))))
+
+  ;; Explicit-worklist (path . tensor) leaf collector (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- leaves-with-paths-work ((stk (list any)) (acc (list (pair str ten/Tensor)))) -> (list (pair str ten/Tensor))
+    (if (null stk)
       acc
-      (let ((acc1 (leaves-with-paths-loop (car xs) (join-idx-path path "l" i) acc)))
-        (leaves-list-loop (cdr xs) (fx+ i 1) path acc1))))
+      (let* ((fr (car stk)) (rest (cdr stk)) (path (car (cdr fr))) (x (cdr (cdr fr))))
+        (cond
+          ((ten/tensor-p x) (leaves-with-paths-work rest (cons (cons path x) acc)))
+          ((null x) (leaves-with-paths-work rest acc))
+          ((mapp x)
+           (let ((ks (map-keys x)))
+             (if (all-strings-p ks)
+               (leaves-with-paths-work (push-path-str-map 'v x (reverse ks) path rest) acc)
+               (leaves-with-paths-work (push-path-entries 'v x (reverse (keys/pytree-map-entries x)) path rest) acc))))
+          ((vecp x) (leaves-with-paths-work (push-path-vec 'v x (fx- (len x) 1) path rest) acc))
+          ((pairp x)
+           (if (proper-list-p x)
+             (let ((n (length x)))
+               (leaves-with-paths-work (push-path-list-rev 'v (reverse x) (fx- n 1) path rest) acc))
+             (leaves-with-paths-work
+               (cons (cons 'v (cons (join-path path "p0") (car x)))
+                     (cons (cons 'v (cons (join-path path "p1") (cdr x))) rest))
+               acc)))
+          (t (leaves-with-paths-work rest acc))))))
 
   ;; Returns all leaf Tensors paired with their canonical slash-delimited paths.
   (def tree-leaves-with-paths ((tree any)) -> (list (pair str ten/Tensor))
-    (reverse (leaves-with-paths-loop tree "" '())))
+    (reverse (leaves-with-paths-work (list (cons 'v (cons "" tree))) '())))
 
   ;; Prepends elements of reversed list rev onto tail (tail-recursive, O(1) stack).
   (def- rev-onto-any ((rev (list any)) (tail (list any))) -> (list any)
@@ -175,194 +192,161 @@
   (def tree-leaves ((tree any)) -> (list ten/Tensor)
     (reverse (leaves-only-work (list tree) '())))
 
-  ;; Maps f over a PyTree passing (path leaf-tensor) to f, propagating effects.
-  (def- (tree-map-with-path-loop !e) ((f (fn (str ten/Tensor) any !e)) (x any) (path str)) -> any !e
+  ;; Finishes one container frame ('fm/'fv/'fl/'fp) onto vals, returning updated vals stack.
+  (def- finish-tree-frame ((tag sym) (arg any) (vals (list any))) -> (list any)
     (cond
-      ((ten/tensor-p x)
-       (f path x))
-      ((null x)
-       nil)
-      ((mapp x)
-       (let ((ks (map-keys x))
-             ((acc (!map any any)) (make-map)))
-         (if (all-strings-p ks)
-           (map-str-map-loop f x ks path acc)
-           (map-map-loop f x (keys/pytree-map-entries x) path acc))))
-      ((vecp x)
-       (apply vec (reverse (map-vec-loop f x 0 (len x) path '()))))
-      ((pairp x)
-       (if (proper-list-p x)
-         (reverse (map-list-loop f x 0 path '()))
-         (cons (tree-map-with-path-loop f (car x) (join-path path "p0"))
-               (tree-map-with-path-loop f (cdr x) (join-path path "p1")))))
-      (t x)))
+      ((eq tag 'fm)
+       (let* (((acc (!map any any)) (make-map))
+              (res (pop-map-vals arg vals acc)))
+         (cons (car res) (cdr res))))
+      ((eq tag 'fv)
+       (let ((res (pop-n-vals vals arg nil))) (cons (apply vec (car res)) (cdr res))))
+      ((eq tag 'fl)
+       (let ((res (pop-n-vals vals arg nil))) (cons (car res) (cdr res))))
+      (t (cons (cons (cadr vals) (car vals)) (cddr vals)))))
 
-  ;; Maps f with paths over an all-string-key map into an affine !map accumulator.
-  (def- (map-str-map-loop !e) ((f (fn (str ten/Tensor) any !e)) (m any) (ks (list any)) (path str)
-                               (acc (!map any any))) -> (!map any any) !e
-    (if (null ks)
-      acc
-      (let* ((k (car ks))
-             (nv (tree-map-with-path-loop f (get m k) (join-str-key-path path k))))
-        (map-str-map-loop f m (cdr ks) path (put acc k nv)))))
-
-  ;; Maps f with paths over general map entries into an affine !map accumulator.
-  (def- (map-map-loop !e) ((f (fn (str ten/Tensor) any !e)) (m any) (entries (list (pair str any))) (path str)
-                           (acc (!map any any))) -> (!map any any) !e
-    (if (null entries)
-      acc
-      (let* ((entry (car entries))
-             (orig-k (cdr entry))
-             (nv (tree-map-with-path-loop f (get m orig-k) (join-path path (car entry)))))
-        (map-map-loop f m (cdr entries) path (put acc orig-k nv)))))
-
-  ;; Maps f with paths over vector elements in index order, collecting reversed results.
-  (def- (map-vec-loop !e) ((f (fn (str ten/Tensor) any !e)) (v any) (i i64) (n i64) (path str)
-                           (acc (list any))) -> (list any) !e
-    (if (fx>= i n)
-      acc
-      (map-vec-loop f v (fx+ i 1) n path
-                    (cons (tree-map-with-path-loop f (at v i) (join-idx-path path "v" i)) acc))))
-
-  ;; Maps f with paths over proper list elements in index order, collecting reversed results.
-  (def- (map-list-loop !e) ((f (fn (str ten/Tensor) any !e)) (xs (list any)) (i i64) (path str)
-                            (acc (list any))) -> (list any) !e
-    (if (null xs)
-      acc
-      (map-list-loop f (cdr xs) (fx+ i 1) path
-                     (cons (tree-map-with-path-loop f (car xs) (join-idx-path path "l" i)) acc))))
+  ;; Explicit-worklist PyTree mapper with paths (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- (tree-map-path-work !e) ((f (fn (str ten/Tensor) any !e)) (stk (list any)) (vals (list any))) -> any !e
+    (if (null stk)
+      (car vals)
+      (let* ((fr (car stk)) (rest (cdr stk)) (tag (car fr)))
+        (if (not (eq tag 'v))
+          (tree-map-path-work f rest (finish-tree-frame tag (cdr fr) vals))
+          (let ((path (car (cdr fr))) (x (cdr (cdr fr))))
+            (cond
+              ((ten/tensor-p x) (tree-map-path-work f rest (cons (f path x) vals)))
+              ((null x) (tree-map-path-work f rest (cons nil vals)))
+              ((mapp x)
+               (let ((ks (map-keys x)))
+                 (if (all-strings-p ks)
+                   (let ((rks (reverse ks)))
+                     (tree-map-path-work f (push-path-str-map 'v x rks path (cons (cons 'fm rks) rest)) vals))
+                   (let* ((entries (keys/pytree-map-entries x))
+                          (rks (entries-rev-keys entries nil)))
+                     (tree-map-path-work f (push-path-entries 'v x (reverse entries) path (cons (cons 'fm rks) rest)) vals)))))
+              ((vecp x)
+               (let ((n (len x)))
+                 (tree-map-path-work f (push-path-vec 'v x (fx- n 1) path (cons (cons 'fv n) rest)) vals)))
+              ((pairp x)
+               (if (proper-list-p x)
+                 (let ((n (length x)))
+                   (tree-map-path-work f (push-path-list-rev 'v (reverse x) (fx- n 1) path (cons (cons 'fl n) rest)) vals))
+                 (tree-map-path-work f
+                   (cons (cons 'v (cons (join-path path "p0") (car x)))
+                         (cons (cons 'v (cons (join-path path "p1") (cdr x))) (cons (cons 'fp nil) rest)))
+                   vals)))
+              (t (tree-map-path-work f rest (cons x vals)))))))))
 
   ;; Applies f(path, leaf) to every Tensor leaf in tree, preserving structure and propagating effects.
   (def (tree-map-with-path !e) ((f (fn (str ten/Tensor) any !e)) (tree any)) -> any !e
-    (tree-map-with-path-loop f tree ""))
+    (tree-map-path-work f (list (cons 'v (cons "" tree))) nil))
 
-  ;; Maps f over an all-string-key map into an affine !map without building path strings.
-  (def- (map-only-str-map-loop !e) ((f (fn (ten/Tensor) any !e)) (m any) (ks (list any))
-                                    (acc (!map any any))) -> (!map any any) !e
-    (if (null ks)
-      acc
-      (let* ((k (car ks))
-             (nv (tree-map f (get m k))))
-        (map-only-str-map-loop f m (cdr ks) (put acc k nv)))))
+  ;; Pushes ('v . val) frames for reversed keys rks onto stk.
+  (def- push-map-v-rev ((m any) (rks (list any)) (stk (list any))) -> (list any)
+    (if (null rks) stk (push-map-v-rev m (cdr rks) (cons (cons 'v (get m (car rks))) stk))))
 
-  ;; Maps f over general map entries into an affine !map without building path strings.
-  (def- (map-only-entries-loop !e) ((f (fn (ten/Tensor) any !e)) (m any) (entries (list (pair str any)))
-                                    (acc (!map any any))) -> (!map any any) !e
-    (if (null entries)
-      acc
-      (let* ((orig-k (cdr (car entries)))
-             (nv (tree-map f (get m orig-k))))
-        (map-only-entries-loop f m (cdr entries) (put acc orig-k nv)))))
+  ;; Pushes ('v . val) frames for vector v[0..i] onto stk.
+  (def- push-vec-v-rev ((v any) (i i64) (stk (list any))) -> (list any)
+    (if (fx< i 0) stk (push-vec-v-rev v (fx- i 1) (cons (cons 'v (at v i)) stk))))
 
-  ;; Maps f over vector elements in index order without building path strings.
-  (def- (map-only-vec-loop !e) ((f (fn (ten/Tensor) any !e)) (v any) (i i64) (n i64) (acc (list any))) -> (list any) !e
-    (if (fx>= i n)
-      acc
-      (map-only-vec-loop f v (fx+ i 1) n (cons (tree-map f (at v i)) acc))))
+  ;; Pushes ('v . elem) frames for reversed proper list rxs onto stk.
+  (def- push-list-v-rev ((rxs (list any)) (stk (list any))) -> (list any)
+    (if (null rxs) stk (push-list-v-rev (cdr rxs) (cons (cons 'v (car rxs)) stk))))
 
-  ;; Maps f over proper list elements in index order without building path strings.
-  (def- (map-only-list-loop !e) ((f (fn (ten/Tensor) any !e)) (xs (list any)) (acc (list any))) -> (list any) !e
-    (if (null xs)
-      acc
-      (map-only-list-loop f (cdr xs) (cons (tree-map f (car xs)) acc))))
+  ;; Explicit-worklist PyTree mapper without path strings (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- (tree-map-work !e) ((f (fn (ten/Tensor) any !e)) (stk (list any)) (vals (list any))) -> any !e
+    (if (null stk)
+      (car vals)
+      (let* ((fr (car stk)) (rest (cdr stk)) (tag (car fr)))
+        (if (not (eq tag 'v))
+          (tree-map-work f rest (finish-tree-frame tag (cdr fr) vals))
+          (let ((x (cdr fr)))
+            (cond
+              ((ten/tensor-p x) (tree-map-work f rest (cons (f x) vals)))
+              ((null x) (tree-map-work f rest (cons nil vals)))
+              ((mapp x)
+               (let* ((ks (map-keys x))
+                      (rks (if (all-strings-p ks) (reverse ks) (entries-rev-keys (keys/pytree-map-entries x) nil))))
+                 (tree-map-work f (push-map-v-rev x rks (cons (cons 'fm rks) rest)) vals)))
+              ((vecp x)
+               (let ((n (len x)))
+                 (tree-map-work f (push-vec-v-rev x (fx- n 1) (cons (cons 'fv n) rest)) vals)))
+              ((pairp x)
+               (if (proper-list-p x)
+                 (let ((n (length x)))
+                   (tree-map-work f (push-list-v-rev (reverse x) (cons (cons 'fl n) rest)) vals))
+                 (tree-map-work f (cons (cons 'v (car x)) (cons (cons 'v (cdr x)) (cons (cons 'fp nil) rest))) vals)))
+              (t (tree-map-work f rest (cons x vals)))))))))
 
   ;; Applies f(leaf) to every Tensor leaf in tree, preserving structure and propagating effects.
   (def (tree-map !e) ((f (fn (ten/Tensor) any !e)) (tree any)) -> any !e
-    (cond
-      ((ten/tensor-p tree)
-       (f tree))
-      ((null tree)
-       nil)
-      ((mapp tree)
-       (let ((ks (map-keys tree))
-             ((acc (!map any any)) (make-map)))
-         (if (all-strings-p ks)
-           (map-only-str-map-loop f tree ks acc)
-           (map-only-entries-loop f tree (keys/pytree-map-entries tree) acc))))
-      ((vecp tree)
-       (apply vec (reverse (map-only-vec-loop f tree 0 (len tree) '()))))
-      ((pairp tree)
-       (if (proper-list-p tree)
-         (reverse (map-only-list-loop f tree '()))
-         (cons (tree-map f (car tree)) (tree-map f (cdr tree)))))
-      (t tree)))
+    (tree-map-work f (list (cons 'v tree)) nil))
 
-  ;; Zips two all-string-key maps in canonical key order into an affine !map accumulator.
-  (def- (map2-str-map-loop !e) ((f (fn (ten/Tensor ten/Tensor) any !e)) (a any) (b any) (ks (list any))
-                                (acc (!map any any))) -> (!map any any) !e
-    (if (null ks)
-      acc
-      (let* ((k (car ks))
-             (bv (get b k)))
+  ;; Validates keys in rks exist in map b and pushes ('v . (a[k] . b[k])) frames onto stk.
+  (def- push-map2-rev ((a any) (b any) (rks (list any)) (stk (list any))) -> (list any)
+    (if (null rks)
+      stk
+      (let* ((k (car rks)) (bv (get b k)))
         (if (and (null bv) (not (has b k)))
           (error "tree-map2: map key mismatch")
-          (let ((nv (tree-map2 f (get a k) bv)))
-            (map2-str-map-loop f a b (cdr ks) (put acc k nv)))))))
+          (push-map2-rev a b (cdr rks) (cons (cons 'v (cons (get a k) bv)) stk))))))
 
-  ;; Zips two structurally identical general maps in canonical key order into an affine !map.
-  (def- (map2-map-loop !e) ((f (fn (ten/Tensor ten/Tensor) any !e)) (a any) (b any) (entries (list (pair str any)))
-                            (acc (!map any any))) -> (!map any any) !e
-    (if (null entries)
-      acc
-      (let* ((orig-k (cdr (car entries)))
-             (bv (get b orig-k)))
-        (if (and (null bv) (not (has b orig-k)))
-          (error "tree-map2: map key mismatch")
-          (let ((nv (tree-map2 f (get a orig-k) bv)))
-            (map2-map-loop f a b (cdr entries) (put acc orig-k nv)))))))
+  ;; Pushes ('v . (a[i] . b[i])) frames for vectors a, b over [0..i].
+  (def- push-vec2-rev ((a any) (b any) (i i64) (stk (list any))) -> (list any)
+    (if (fx< i 0) stk (push-vec2-rev a b (fx- i 1) (cons (cons 'v (cons (at a i) (at b i))) stk))))
 
-  ;; Zips two equal-length vectors elementwise with f, collecting reversed results.
-  (def- (map2-vec-loop !e) ((f (fn (ten/Tensor ten/Tensor) any !e)) (a any) (b any) (i i64) (n i64)
-                            (acc (list any))) -> (list any) !e
-    (if (fx>= i n)
-      acc
-      (map2-vec-loop f a b (fx+ i 1) n (cons (tree-map2 f (at a i) (at b i)) acc))))
-
-  ;; Zips two equal-length proper lists elementwise with f, collecting reversed results.
-  (def- (map2-list-loop !e) ((f (fn (ten/Tensor ten/Tensor) any !e)) (a (list any)) (b (list any))
-                             (acc (list any))) -> (list any) !e
+  ;; Validates equal length and pushes reversed paired list frames onto stk, returning (count . stk).
+  (def- push-list2-rev ((ra (list any)) (rb (list any)) (n i64) (stk (list any))) -> (pair i64 (list any))
     (cond
-      ((and (null a) (null b)) acc)
-      ((or (null a) (null b)) (error "tree-map2: list length mismatch"))
-      (t (map2-list-loop f (cdr a) (cdr b) (cons (tree-map2 f (car a) (car b)) acc)))))
+      ((and (null ra) (null rb)) (cons n stk))
+      ((or (null ra) (null rb)) (error "tree-map2: list length mismatch"))
+      (t (push-list2-rev (cdr ra) (cdr rb) (fx+ n 1) (cons (cons 'v (cons (car ra) (car rb))) stk)))))
+
+  ;; Explicit-worklist 2-way PyTree zipper (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- (tree-map2-work !e) ((f (fn (ten/Tensor ten/Tensor) any !e)) (stk (list any)) (vals (list any))) -> any !e
+    (if (null stk)
+      (car vals)
+      (let* ((fr (car stk)) (rest (cdr stk)) (tag (car fr)))
+        (if (not (eq tag 'v))
+          (tree-map2-work f rest (finish-tree-frame tag (cdr fr) vals))
+          (let ((a (car (cdr fr))) (b (cdr (cdr fr))))
+            (cond
+              ((and (ten/tensor-p a) (ten/tensor-p b)) (tree-map2-work f rest (cons (f a b) vals)))
+              ((and (null a) (null b)) (tree-map2-work f rest (cons nil vals)))
+              ((and (mapp a) (mapp b))
+               (if (not (fx= (map-len a) (map-len b)))
+                 (error "tree-map2: map size mismatch")
+                 (let* ((ks (map-keys a))
+                        (rks (if (all-strings-p ks) (reverse ks) (entries-rev-keys (keys/pytree-map-entries a) nil))))
+                   (tree-map2-work f (push-map2-rev a b rks (cons (cons 'fm rks) rest)) vals))))
+              ((and (vecp a) (vecp b))
+               (let ((na (len a)) (nb (len b)))
+                 (if (not (fx= na nb))
+                   (error "tree-map2: vector length mismatch")
+                   (tree-map2-work f (push-vec2-rev a b (fx- na 1) (cons (cons 'fv na) rest)) vals))))
+              ((and (pairp a) (pairp b))
+               (let ((pa (proper-list-p a)) (pb (proper-list-p b)))
+                 (cond
+                   ((and pa pb)
+                    (let* ((na (length a)) (nb (length b)))
+                      (if (not (fx= na nb))
+                        (error "tree-map2: list length mismatch")
+                        (let ((pr (push-list2-rev (reverse a) (reverse b) 0 (cons (cons 'fl na) rest))))
+                          (tree-map2-work f (cdr pr) vals)))))
+                   ((and (not pa) (not pb))
+                    (tree-map2-work f
+                      (cons (cons 'v (cons (car a) (car b)))
+                            (cons (cons 'v (cons (cdr a) (cdr b))) (cons (cons 'fp nil) rest)))
+                      vals))
+                   (t (error "tree-map2: list vs pair mismatch")))))
+              ((or (ten/tensor-p a) (ten/tensor-p b) (mapp a) (mapp b) (vecp a) (vecp b) (pairp a) (pairp b))
+               (error "tree-map2: structural mismatch"))
+              ((not (equal a b)) (error "tree-map2: non-tensor leaf mismatch"))
+              (t (tree-map2-work f rest (cons a vals)))))))))
 
   ;; Zips two structurally identical PyTrees by applying f(leaf-a, leaf-b) at each leaf.
   (def (tree-map2 !e) ((f (fn (ten/Tensor ten/Tensor) any !e)) (a any) (b any)) -> any !e
-    (cond
-      ((and (ten/tensor-p a) (ten/tensor-p b))
-       (f a b))
-      ((and (null a) (null b))
-       nil)
-      ((and (mapp a) (mapp b))
-       (if (not (fx= (map-len a) (map-len b)))
-         (error "tree-map2: map size mismatch")
-         (let ((ks (map-keys a))
-               ((acc (!map any any)) (make-map)))
-           (if (all-strings-p ks)
-             (map2-str-map-loop f a b ks acc)
-             (map2-map-loop f a b (keys/pytree-map-entries a) acc)))))
-      ((and (vecp a) (vecp b))
-       (let* ((na (len a))
-              (nb (len b)))
-         (if (not (fx= na nb))
-           (error "tree-map2: vector length mismatch")
-           (apply vec (reverse (map2-vec-loop f a b 0 na '()))))))
-      ((and (pairp a) (pairp b))
-       (let* ((pa (proper-list-p a))
-              (pb (proper-list-p b)))
-         (cond
-           ((and pa pb) (reverse (map2-list-loop f a b '())))
-           ((and (not pa) (not pb))
-            (cons (tree-map2 f (car a) (car b)) (tree-map2 f (cdr a) (cdr b))))
-           (t (error "tree-map2: list vs pair mismatch")))))
-      ((or (ten/tensor-p a) (ten/tensor-p b)
-           (mapp a) (mapp b)
-           (vecp a) (vecp b)
-           (pairp a) (pairp b))
-       (error "tree-map2: structural mismatch"))
-      ((not (equal a b))
-       (error "tree-map2: non-tensor leaf mismatch"))
-      (t a)))
+    (tree-map2-work f (list (cons 'v (cons a b))) nil))
 
   ;; Explicit-worklist PyTree fold (strictly O(1) stack on Wasm32 --wasm-no-tail-call).
   (def- (tree-fold-work a !e) ((f (fn (a ten/Tensor) a !e)) (acc a) (stk (list any))) -> a !e
@@ -1665,158 +1649,172 @@
              (g (lookup-leaf-grad (cdr entry) grad-map active coll-p)))
         (flat-map-grads-loop (cdr k-sl) grad-map active coll-p (put acc (car entry) g)))))
 
+  ;; Pops n plan values from vals paired with reversed keys rks into (entries . rest-vals).
+  (def- pop-plan-map ((rks (list any)) (vals (list any)) (acc (list (pair any any)))) -> (pair (list (pair any any)) (list any))
+    (if (null rks) (cons acc vals) (pop-plan-map (cdr rks) (cdr vals) (cons (cons (car rks) (car vals)) acc))))
+
+  ;; Explicit-worklist PyTree planner and 120-bit hasher (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- plan-hash-work ((stk (list any)) (vals (list any)) (h Id120)) -> (pair Id120 any)
+    (if (null stk)
+      (cons h (car vals))
+      (let* ((fr (car stk)) (rest (cdr stk)) (tag (car fr)))
+        (cond
+          ((eq tag 'fm)
+           (let ((res (pop-plan-map (cdr fr) vals nil)))
+             (plan-hash-work rest (cons (cons 'm (car res)) (cdr res)) h)))
+          ((eq tag 'fv)
+           (let ((res (pop-n-vals vals (cdr fr) nil)))
+             (plan-hash-work rest (cons (cons 'v (car res)) (cdr res)) h)))
+          ((eq tag 'fl)
+           (let ((res (pop-n-vals vals (cdr fr) nil)))
+             (plan-hash-work rest (cons (cons 'l (car res)) (cdr res)) h)))
+          ((eq tag 'fp)
+           (plan-hash-work rest (cons (cons 'p (cons (cadr vals) (car vals))) (cddr vals)) h))
+          (t
+           (let ((path (car (cdr fr))) (x (cdr (cdr fr))))
+             (cond
+               ((ten/tensor-p x)
+                (let* ((h1 (ten/h120-mix-str-pair h path))
+                       (h2 (ten/h120-mix-id-pair h1 (ten/tensor-id-lo x) (ten/tensor-id-hi x))))
+                  (plan-hash-work rest (cons (cons 't (cons path x)) vals) h2)))
+               ((null x) (plan-hash-work rest (cons nil vals) h))
+               ((mapp x)
+                (let ((ks (map-keys x)))
+                  (if (all-strings-p ks)
+                    (let ((rks (reverse ks)))
+                      (plan-hash-work (push-path-str-map 'v x rks path (cons (cons 'fm rks) rest)) vals h))
+                    (let* ((entries (keys/pytree-map-entries x))
+                           (rks (entries-rev-keys entries nil)))
+                      (plan-hash-work (push-path-entries 'v x (reverse entries) path (cons (cons 'fm rks) rest)) vals h)))))
+               ((vecp x)
+                (let ((n (len x)))
+                  (plan-hash-work (push-path-vec 'v x (fx- n 1) path (cons (cons 'fv n) rest)) vals h)))
+               ((pairp x)
+                (if (proper-list-p x)
+                  (let ((n (length x)))
+                    (plan-hash-work (push-path-list-rev 'v (reverse x) (fx- n 1) path (cons (cons 'fl n) rest)) vals h))
+                  (plan-hash-work
+                    (cons (cons 'v (cons (join-path path "p0") (car x)))
+                          (cons (cons 'v (cons (join-path path "p1") (cdr x))) (cons (cons 'fp nil) rest)))
+                    vals h)))
+               (t (plan-hash-work rest (cons (cons 'c x) vals) h)))))))))
+
   ;; Plans and hashes a general PyTree in one pass, returning (hash . plan).
   (def- plan-and-hash-tree ((x any) (path str) (h Id120)) -> (pair Id120 any)
-    (cond
-      ((ten/tensor-p x)
-       (let* ((h1 (ten/h120-mix-str-pair h path))
-              (h2 (ten/h120-mix-id-pair h1 (ten/tensor-id-lo x) (ten/tensor-id-hi x))))
-         (cons h2 (cons 't (cons path x)))))
-      ((null x)
-       (cons h nil))
-      ((mapp x)
-       (let ((ks (map-keys x)))
-         (if (all-strings-p ks)
-           (plan-str-map-loop x ks path h nil)
-           (plan-entries-loop x (keys/pytree-map-entries x) path h nil))))
-      ((vecp x)
-       (plan-vec-loop x 0 (len x) path h nil))
-      ((pairp x)
-       (if (proper-list-p x)
-         (plan-list-loop x 0 path h nil)
-         (let* ((r0 (plan-and-hash-tree (car x) (join-path path "p0") h))
-                (r1 (plan-and-hash-tree (cdr x) (join-path path "p1") (car r0))))
-           (cons (car r1) (cons 'p (cons (cdr r0) (cdr r1)))))))
-      (t
-       (cons h (cons 'c x)))))
+    (plan-hash-work (list (cons 'v (cons path x))) nil h))
 
-  ;; Plans and hashes an all-string-key map into (hash . ('m . entries)).
-  (def- plan-str-map-loop ((m any) (ks (list any)) (path str) (h Id120) (acc (list (pair any any)))) -> (pair Id120 any)
-    (if (null ks)
-      (cons h (cons 'm (reverse acc)))
-      (let* ((k (car ks))
-             (r (plan-and-hash-tree (get m k) (join-str-key-path path k) h)))
-        (plan-str-map-loop m (cdr ks) path (car r) (cons (cons k (cdr r)) acc)))))
+  ;; Collects reversed keys from (key . subplan) entries.
+  (def- plan-entries-rev-keys ((entries (list (pair any any))) (acc (list any))) -> (list any)
+    (if (null entries) acc (plan-entries-rev-keys (cdr entries) (cons (car (car entries)) acc))))
 
-  ;; Plans and hashes a general map via pytree-map-entries into (hash . ('m . entries)).
-  (def- plan-entries-loop ((m any) (entries (list (pair str any))) (path str) (h Id120)
-                           (acc (list (pair any any)))) -> (pair Id120 any)
-    (if (null entries)
-      (cons h (cons 'm (reverse acc)))
-      (let* ((entry (car entries))
-             (orig-k (cdr entry))
-             (r (plan-and-hash-tree (get m orig-k) (join-path path (car entry)) h)))
-        (plan-entries-loop m (cdr entries) path (car r) (cons (cons orig-k (cdr r)) acc)))))
+  ;; Pushes reversed map plan entries onto stk and returns (rev-keys . stk).
+  (def- push-plan-entries-rev ((rents (list (pair any any))) (rks (list any)) (stk (list any))) -> (pair (list any) (list any))
+    (if (null rents)
+      (cons (reverse rks) stk)
+      (let ((e (car rents)))
+        (push-plan-entries-rev (cdr rents) (cons (car e) rks) (cons (cons 'v (cdr e)) stk)))))
 
-  ;; Plans and hashes a vector into (hash . ('v . elem-plans)).
-  (def- plan-vec-loop ((v any) (i i64) (n i64) (path str) (h Id120) (acc (list any))) -> (pair Id120 any)
-    (if (fx>= i n)
-      (cons h (cons 'v (reverse acc)))
-      (let ((r (plan-and-hash-tree (at v i) (join-idx-path path "v" i) h)))
-        (plan-vec-loop v (fx+ i 1) n path (car r) (cons (cdr r) acc)))))
+  ;; Pops n (tree-val . splan-val) pairs for reversed keys rks into (list map splan-entries rest-tvals rest-svals).
+  (def- pop-stamp-map ((rks (list any)) (tvals (list any)) (svals (list any))
+                       (acc (!map any any)) (sp (list (pair any any)))) -> (list any)
+    (if (null rks)
+      (list acc sp tvals svals)
+      (let ((k (car rks)))
+        (pop-stamp-map (cdr rks) (cdr tvals) (cdr svals) (put acc k (car tvals)) (cons (cons k (car svals)) sp)))))
 
-  ;; Plans and hashes a proper list into (hash . ('l . elem-plans)).
-  (def- plan-list-loop ((xs (list any)) (i i64) (path str) (h Id120) (acc (list any))) -> (pair Id120 any)
-    (if (null xs)
-      (cons h (cons 'l (reverse acc)))
-      (let ((r (plan-and-hash-tree (car xs) (join-idx-path path "l" i) h)))
-        (plan-list-loop (cdr xs) (fx+ i 1) path (car r) (cons (cdr r) acc)))))
+  ;; Explicit-worklist PyTree plan stamper (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- stamp-plan-work ((stk (list any)) (tvals (list any)) (svals (list any))
+                         (leaf-base-h Id120) (trace-tag Id120) (leaves (list ten/Tensor))) -> vec
+    (if (null stk)
+      (vec (car tvals) (car svals) leaves)
+      (let* ((fr (car stk)) (rest (cdr stk)) (tag (car fr)))
+        (cond
+          ((eq tag 'fm)
+           (let* (((acc (!map any any)) (make-map))
+                  (res (pop-stamp-map (cdr fr) tvals svals acc nil)))
+             (stamp-plan-work rest (cons (nth 0 res) (nth 2 res)) (cons (cons 'm (nth 1 res)) (nth 3 res))
+                              leaf-base-h trace-tag leaves)))
+          ((eq tag 'fv)
+           (let* ((n (cdr fr))
+                  (rt (pop-n-vals tvals n nil))
+                  (rs (pop-n-vals svals n nil)))
+             (stamp-plan-work rest (cons (apply vec (car rt)) (cdr rt)) (cons (cons 'v (car rs)) (cdr rs))
+                              leaf-base-h trace-tag leaves)))
+          ((eq tag 'fl)
+           (let* ((n (cdr fr))
+                  (rt (pop-n-vals tvals n nil))
+                  (rs (pop-n-vals svals n nil)))
+             (stamp-plan-work rest (cons (car rt) (cdr rt)) (cons (cons 'l (car rs)) (cdr rs))
+                              leaf-base-h trace-tag leaves)))
+          ((eq tag 'fp)
+           (stamp-plan-work rest (cons (cons (cadr tvals) (car tvals)) (cddr tvals))
+                            (cons (cons 'p (cons (cadr svals) (car svals))) (cddr svals))
+                            leaf-base-h trace-tag leaves))
+          (t
+           (let ((plan (cdr fr)))
+             (if (null plan)
+               (stamp-plan-work rest (cons nil tvals) (cons nil svals) leaf-base-h trace-tag leaves)
+               (let ((ptag (car plan)) (body (cdr plan)))
+                 (cond
+                   ((eq ptag 't)
+                    (let ((sl (make-tag-leaf-with-base (cdr body) (car body) leaf-base-h trace-tag)))
+                      (stamp-plan-work rest (cons sl tvals) (cons (cons 't sl) svals)
+                                       leaf-base-h trace-tag (cons sl leaves))))
+                   ((eq ptag 'm)
+                    (let* ((rents (reverse body))
+                           (rks (plan-entries-rev-keys body nil))
+                           (stk1 (push-plan-entries-rev rents nil (cons (cons 'fm rks) rest))))
+                      (stamp-plan-work (cdr stk1) tvals svals leaf-base-h trace-tag leaves)))
+                   ((eq ptag 'v)
+                    (let ((n (length body)))
+                      (stamp-plan-work (push-list-v-rev (reverse body) (cons (cons 'fv n) rest))
+                                       tvals svals leaf-base-h trace-tag leaves)))
+                   ((eq ptag 'l)
+                    (let ((n (length body)))
+                      (stamp-plan-work (push-list-v-rev (reverse body) (cons (cons 'fl n) rest))
+                                       tvals svals leaf-base-h trace-tag leaves)))
+                   ((eq ptag 'p)
+                    (stamp-plan-work (cons (cons 'v (car body)) (cons (cons 'v (cdr body)) (cons (cons 'fp nil) rest)))
+                                     tvals svals leaf-base-h trace-tag leaves))
+                   (t (stamp-plan-work rest (cons body tvals) (cons plan svals) leaf-base-h trace-tag leaves)))))))))))
 
   ;; Stamps a precomputed PyTree plan in one pass, returning #(stamped-tree stamped-plan leaves-acc).
   (def- stamp-from-plan ((plan any) (leaf-base-h Id120) (trace-tag Id120) (leaves (list ten/Tensor))) -> vec
-    (if (null plan)
-      (vec nil nil leaves)
-      (let ((tag (car plan))
-            (body (cdr plan)))
-        (cond
-          ((eq tag 't)
-           (let ((sl (make-tag-leaf-with-base (cdr body) (car body) leaf-base-h trace-tag)))
-             (vec sl (cons 't sl) (cons sl leaves))))
-          ((eq tag 'm)
-           (let (((acc (!map any any)) (make-map)))
-             (stamp-map-plan-loop body leaf-base-h trace-tag acc nil leaves)))
-          ((eq tag 'v)
-           (stamp-vec-plan-loop body leaf-base-h trace-tag nil nil leaves))
-          ((eq tag 'l)
-           (stamp-list-plan-loop body leaf-base-h trace-tag nil nil leaves))
-          ((eq tag 'p)
-           (let* ((r0 (stamp-from-plan (car body) leaf-base-h trace-tag leaves))
-                  (r1 (stamp-from-plan (cdr body) leaf-base-h trace-tag (at r0 2))))
-             (vec (cons (at r0 0) (at r1 0))
-                  (cons 'p (cons (at r0 1) (at r1 1)))
-                  (at r1 2))))
-          (t
-           (vec body plan leaves))))))
+    (stamp-plan-work (list (cons 'v plan)) nil nil leaf-base-h trace-tag leaves))
 
-  ;; Stamps map plan entries into an affine !map, preserving entry list for grad extraction.
-  (def- stamp-map-plan-loop ((entries (list (pair any any))) (leaf-base-h Id120) (trace-tag Id120)
-                             (acc (!map any any)) (splan (list (pair any any)))
-                             (leaves (list ten/Tensor))) -> vec
-    (if (null entries)
-      (vec acc (cons 'm splan) leaves)
-      (let* ((entry (car entries))
-             (k (car entry))
-             (r (stamp-from-plan (cdr entry) leaf-base-h trace-tag leaves)))
-        (stamp-map-plan-loop (cdr entries) leaf-base-h trace-tag
-                             (put acc k (at r 0))
-                             (cons (cons k (at r 1)) splan)
-                             (at r 2)))))
-
-  ;; Stamps vector plan elements into a vector and matching stamped plan.
-  (def- stamp-vec-plan-loop ((elems (list any)) (leaf-base-h Id120) (trace-tag Id120)
-                             (acc (list any)) (splan (list any)) (leaves (list ten/Tensor))) -> vec
-    (if (null elems)
-      (vec (apply vec (reverse acc)) (cons 'v (reverse splan)) leaves)
-      (let ((r (stamp-from-plan (car elems) leaf-base-h trace-tag leaves)))
-        (stamp-vec-plan-loop (cdr elems) leaf-base-h trace-tag
-                             (cons (at r 0) acc) (cons (at r 1) splan) (at r 2)))))
-
-  ;; Stamps list plan elements into a list and matching stamped plan.
-  (def- stamp-list-plan-loop ((elems (list any)) (leaf-base-h Id120) (trace-tag Id120)
-                              (acc (list any)) (splan (list any)) (leaves (list ten/Tensor))) -> vec
-    (if (null elems)
-      (vec (reverse acc) (cons 'l (reverse splan)) leaves)
-      (let ((r (stamp-from-plan (car elems) leaf-base-h trace-tag leaves)))
-        (stamp-list-plan-loop (cdr elems) leaf-base-h trace-tag
-                              (cons (at r 0) acc) (cons (at r 1) splan) (at r 2)))))
+  ;; Explicit-worklist gradient extractor from a stamped PyTree plan (O(1) stack on Wasm32).
+  (def- extract-grads-work ((stk (list any)) (vals (list any)) (grad-map any) (active any) (coll-p bool)) -> any
+    (if (null stk)
+      (car vals)
+      (let* ((fr (car stk)) (rest (cdr stk)) (tag (car fr)))
+        (if (not (eq tag 'v))
+          (extract-grads-work rest (finish-tree-frame tag (cdr fr) vals) grad-map active coll-p)
+          (let ((splan (cdr fr)))
+            (if (null splan)
+              (extract-grads-work rest (cons nil vals) grad-map active coll-p)
+              (let ((ptag (car splan)) (body (cdr splan)))
+                (cond
+                  ((eq ptag 't)
+                   (extract-grads-work rest (cons (lookup-leaf-grad body grad-map active coll-p) vals) grad-map active coll-p))
+                  ((eq ptag 'm)
+                   (let* ((rents (reverse body))
+                          (rks (plan-entries-rev-keys body nil))
+                          (stk1 (push-plan-entries-rev rents nil (cons (cons 'fm rks) rest))))
+                     (extract-grads-work (cdr stk1) vals grad-map active coll-p)))
+                  ((eq ptag 'v)
+                   (let ((n (length body)))
+                     (extract-grads-work (push-list-v-rev (reverse body) (cons (cons 'fv n) rest)) vals grad-map active coll-p)))
+                  ((eq ptag 'l)
+                   (let ((n (length body)))
+                     (extract-grads-work (push-list-v-rev (reverse body) (cons (cons 'fl n) rest)) vals grad-map active coll-p)))
+                  ((eq ptag 'p)
+                   (extract-grads-work (cons (cons 'v (car body)) (cons (cons 'v (cdr body)) (cons (cons 'fp nil) rest)))
+                                       vals grad-map active coll-p))
+                  (t (extract-grads-work rest (cons body vals) grad-map active coll-p))))))))))
 
   ;; Extracts gradients from a stamped PyTree plan without re-sorting map keys or checking list structure.
   (def- extract-grads-from-plan ((splan any) (grad-map any) (active any) (coll-p bool)) -> any
-    (if (null splan)
-      nil
-      (let ((tag (car splan))
-            (body (cdr splan)))
-        (cond
-          ((eq tag 't)
-           (lookup-leaf-grad body grad-map active coll-p))
-          ((eq tag 'm)
-           (let (((acc (!map any any)) (make-map)))
-             (extract-grads-map-loop body grad-map active coll-p acc)))
-          ((eq tag 'v)
-           (apply vec (reverse (extract-grads-list-loop body grad-map active coll-p nil))))
-          ((eq tag 'l)
-           (reverse (extract-grads-list-loop body grad-map active coll-p nil)))
-          ((eq tag 'p)
-           (cons (extract-grads-from-plan (car body) grad-map active coll-p)
-                 (extract-grads-from-plan (cdr body) grad-map active coll-p)))
-          (t body)))))
-
-  ;; Extracts gradients for map plan entries directly into an affine !map.
-  (def- extract-grads-map-loop ((entries (list (pair any any))) (grad-map any) (active any) (coll-p bool)
-                                (acc (!map any any))) -> (!map any any)
-    (if (null entries)
-      acc
-      (let* ((entry (car entries))
-             (g (extract-grads-from-plan (cdr entry) grad-map active coll-p)))
-        (extract-grads-map-loop (cdr entries) grad-map active coll-p (put acc (car entry) g)))))
-
-  ;; Extracts gradients for vector or list plan elements into a reversed list.
-  (def- extract-grads-list-loop ((elems (list any)) (grad-map any) (active any) (coll-p bool)
-                                 (acc (list any))) -> (list any)
-    (if (null elems)
-      acc
-      (extract-grads-list-loop (cdr elems) grad-map active coll-p
-                               (cons (extract-grads-from-plan (car elems) grad-map active coll-p) acc))))
+    (extract-grads-work (list (cons 'v splan)) nil grad-map active coll-p))
 
   ;; Validates loss and seed, then returns the output cotangent tensor for backward.
   (def- validate-loss-and-seed ((loss any) (seed (? ten/Tensor))) -> ten/Tensor
@@ -1884,10 +1882,7 @@
                     (bw (backward loss trace-tag (at sr 1) (validate-loss-and-seed loss seed)))
                     ((gm0 (!map any any)) (make-map)))
                (cons loss (flat-map-grads-loop (at sr 2) (at bw 0) (at bw 1) (at bw 2) gm0)))
-             (reverse-via-plan loss-fn (if (all-strings-p ks)
-                                         (plan-str-map-loop params ks "" h-vag nil)
-                                         (plan-entries-loop params (keys/pytree-map-entries params) "" h-vag nil))
-                               h-leaf-pfx seed))))
+             (reverse-via-plan loss-fn (plan-and-hash-tree params "" h-vag) h-leaf-pfx seed))))
         ;; General path: arbitrary nested PyTree using single-sort plan.
         (t (reverse-via-plan loss-fn (plan-and-hash-tree params "" h-vag) h-leaf-pfx seed)))))
 

@@ -82,7 +82,8 @@
     (rejects "overflow product" (st "{\"x\":{\"dtype\":\"F32\",\"shape\":[4294967296,4294967296],\"data_offsets\":[0,0]}}" ""))
     (rejects "overflow offset" (st "{\"x\":{\"dtype\":\"F32\",\"shape\":[1],\"data_offsets\":[0,18446744073709551616]}}" "abcd"))
     (rejects "float dimension" (st "{\"x\":{\"dtype\":\"U8\",\"shape\":[1.0],\"data_offsets\":[0,1]}}" "a"))
-    (rejects "unsupported dtype" (st "{\"x\":{\"dtype\":\"F64\",\"shape\":[0],\"data_offsets\":[0,0]}}" ""))))
+    (rejects "unsupported dtype" (st "{\"x\":{\"dtype\":\"F64\",\"shape\":[0],\"data_offsets\":[0,0]}}" ""))
+    (rejects "deeply nested header JSON" (st (cat "{\"__metadata__\":" (sx/repeat "{\"a\":" 120) "1" (sx/repeat "}" 120) "}") ""))))
 
 ;; Encodes an unsharded five-tensor DLRM, with interchangeable two-element embedding payloads.
 (def- native-dlrm ((dtype str) (embedding str)) -> str
