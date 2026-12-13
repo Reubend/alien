@@ -3181,7 +3181,7 @@
       (list "--strict-types" "--caps" "none") "AUTODIFF_REVIEW_OK" (all-modes))
     (run-pure-a64-marker repo-dir alien tmp-dir "autodiff_review" "tests/autodiff_review_test.aln" "AUTODIFF_REVIEW_OK")
     (run-modes repo-dir alien "autodiff subnormal hypot, tiny pow and huge pow-const partials" "tests/autodiff_subnormal_test.aln"
-      (list "--strict-types" "--caps" "none") "AUTODIFF_SUBNORMAL_OK checks=24" (all-modes))
+      (list "--strict-types" "--caps" "none") "AUTODIFF_SUBNORMAL_OK checks=26" (all-modes))
     (run-pure-a64-marker repo-dir alien tmp-dir "autodiff_subnormal" "tests/autodiff_subnormal_test.aln" "AUTODIFF_SUBNORMAL_OK")))
 
 ;; Compile each module through the AIR-L verifier, independently of the package smoke build.
@@ -5987,7 +5987,7 @@
 ;; Section fem: pins bit-identical solution hashes and validates malformed inputs under both heaps.
 (def- run-fem ((repo-dir str) (alien str) (tmp-dir str) (tally (pair i64 i64))) -> (pair i64 i64) (!io !fs-ro !exec)
   (let* ((args (list "--strict-types" "--caps" "none")) (suite "tests/fem_test.aln")
-         (marker "FEM_OK 343f4445163433bede4393a4c6c91ac9fafc39a188268d4639f8475230dbb075"))
+         (marker "FEM_OK 665ecefa36a576496a9f51caf0e84ce13e400b8e9fc1aec10d79d9fd63f3046b"))
     (->> tally
       (scicomp-compiles repo-dir alien tmp-dir (list "fem_mesh" "fem" "fem_elastic"))
       (run-modes repo-dir alien "fem MMS and patches" suite args marker (all-modes))

@@ -1952,3 +1952,30 @@
          (recv (xar-kt-render-expr (cadr args) env stbl))
          (vals (xar-kt-render-expr-list (cddr args) env stbl nil)))
     (cat recv "." (xar-kt-sanitize-ident mraw kw) "(" (string-join vals ", ") ")")))
+
+;; Render each method of a Kotlin dyn-used T15 witness object/class without `override`.
+(def- xar-t18b-kt-dyn-impl-methods (ds (lvl i64) env stbl acc) -> str
+  (if (not (pairp ds))
+    (xar-t15-sk-trim-trail-nl (bytes-concat (reverse acc)))
+    (xar-t18b-kt-dyn-impl-methods (cdr ds) lvl env stbl
+      (cons (xar-kt-render-defun-env (car ds) "pub" lvl env stbl) acc))))
+
+;; Render a T15 `(impl ...)` for a dyn-used trait (such as `Seq` with `(:type Elem)`) as a plain Kotlin witness
+;; `object`/`class` so it does not clash with the receiver-less `interface Seq<Elem>` dyn surface.
+(def xar-t18b-kt-dyn-t15-impl (f (lvl i64) env stbl) -> str
+  (let* ((kw (xar-env-kw env))
+         (pad (xar-kt-indent lvl))
+         (trait-sym (xar-t15-impl-trait f))
+         (impl-tys (xar-t15-impl-types f))
+         (cons-list (xar-impl-cons f))
+         (is-param (pairp cons-list))
+         (wname (xar-t15-kt-witness-name trait-sym impl-tys t nil env stbl))
+         (raw-tps (if is-param (xar-tparam-strs (xar-map-list cons-list xar-t15-sk-cons-sym) nil) nil)))
+    (bind (tvars impl-tp) (xar-disambig-tparams raw-tps kw t)
+      (let* ((stbl-im (xar-stbl-with-tpset stbl impl-tp))
+             (tdecl (if (null tvars) "" (cat "<" (string-join tvars ", ") ">")))
+             (rcmt (if is-param (xar-t15-sk-requires-cmt cons-list (if (null impl-tp) (map) impl-tp) pad) ""))
+             (kw-decl (if is-param "class " "object ")))
+        (cat rcmt pad kw-decl wname tdecl " {\n"
+          (xar-t18b-kt-dyn-impl-methods (xar-impl-members f) (fx+ lvl 1) env stbl-im nil)
+          pad "}\n\n")))))

@@ -1,5 +1,6 @@
 crypto_hash
 dns
+dns_fast
 os_access
 os_access_profiles
 os_dev_access

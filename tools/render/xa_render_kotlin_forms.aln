@@ -1005,21 +1005,203 @@
           (xar-kt-trait-methods (xar-trait-methods f) (fx+ lvl 1) env stbl-tp kw tpset nil)
           pad "}\n\n"))))))
 
+;; Extract bare type-parameter symbols from a parameterized impl's constraint list (`((s Store))` -> `(s)`).
+(def- xar-kt-impl-tp-syms (cs acc)
+  (if (not (pairp cs))
+    (reverse acc)
+    (let* ((c (car cs))
+           (s (if (pairp c) (car c) c)))
+      (xar-kt-impl-tp-syms (cdr cs) (if (symbolp s) (cons s acc) acc)))))
+
+;; Attach enclosing impl type-parameter symbols onto an impl member's `def` header when non-empty.
+(def- xar-kt-impl-add-tparams (d tps)
+  (if (null tps)
+    d
+    (let ((hdr (cadr d)))
+      (cond
+        ((symbolp hdr) (cons (car d) (cons (cons hdr tps) (cddr d))))
+        ((pairp hdr) (cons (car d) (cons (cons (car hdr) (xar-append-fast tps (cdr hdr))) (cddr d))))
+        (t d)))))
+
+;; Check whether raw Alien type expression `ty` mentions lowercased trait type variable `tyvar`.
+(def- xar-kt-mentions-tyvar-p (ty (tyvar str)) -> bool
+  (cond
+    ((symbolp ty) (equal (string-downcase (str ty)) tyvar))
+    ((pairp ty) (or (xar-kt-mentions-tyvar-p (car ty) tyvar) (xar-kt-mentions-tyvar-p (cdr ty) tyvar)))
+    (t nil)))
+
+;; Return the 0-based index of the first parameter whose raw type equals `tyvar`, or -1 if absent.
+(def- xar-kt-find-tyvar-param (ps (tyvar str) (idx i64)) -> i64
+  (if (not (pairp ps))
+    -1
+    (bind (_psym has-ty ty) (xar-split-typed-item (car ps))
+      (if (and has-ty (symbolp ty) (equal (string-downcase (str ty)) tyvar))
+        idx
+        (xar-kt-find-tyvar-param (cdr ps) tyvar (fx+ idx 1))))))
+
+;; Count top-level commas at nesting depth 1 inside `<...>` of a Kotlin type string, or -1 if unbalanced.
+(def- xar-kt-count-targs-loop ((s str) (i i64) (end i64) (depth i64) (commas i64)) -> i64
+  (if (fx>= i end)
+    (if (fx= depth 1) commas -1)
+    (let ((c (at s i)))
+      (cond
+        ((fx= c 60) (xar-kt-count-targs-loop s (fx+ i 1) end (fx+ depth 1) commas))
+        ((fx= c 62) (if (fx<= depth 1) -1 (xar-kt-count-targs-loop s (fx+ i 1) end (fx- depth 1) commas)))
+        ((and (fx= c 44) (fx= depth 1)) (xar-kt-count-targs-loop s (fx+ i 1) end depth (fx+ commas 1)))
+        (t (xar-kt-count-targs-loop s (fx+ i 1) end depth commas))))))
+
+;; Build `n` star-projection tokens joined by `", "` (`1` -> `"*"`, `2` -> `"*, *"`).
+(def- xar-kt-stars ((n i64) acc) -> str
+  (if (fx<= n 0) (string-join acc ", ") (xar-kt-stars (fx- n 1) (cons "*" acc))))
+
+;; Erase top-level Kotlin generic type arguments to star projections (`Wrap<S>` -> `Wrap<*>`); nil if invalid in `is`.
+(def- xar-kt-erased-ty ((raw str))
+  (let* ((s (xar-trim (xar-strip-blk-cmts raw)))
+         (n (len s)))
+    (cond
+      ((fx= n 0) nil)
+      ((or (equal s "Any") (equal s "Any?")) "Any?")
+      ((or (fx= (at s 0) 40) (fx= (at s (fx- n 1)) 63)) nil)
+      (t
+       (let ((lt (bytes-find-byte s 0 60)))
+         (cond
+           ((fx< lt 0) s)
+           ((not (fx= (at s (fx- n 1)) 62)) nil)
+           (t
+            (let ((commas (xar-kt-count-targs-loop s (fx+ lt 1) (fx- n 1) 1 0)))
+              (if (fx< commas 0)
+                nil
+                (cat (sub s 0 (fx+ lt 1)) (xar-kt-stars (fx+ commas 1) nil) ">"))))))))))
+
+;; Check whether an impl form defines a member whose lowercased name equals `mlow`.
+(def- xar-kt-impl-has-method-p (ifrm (mlow str)) -> bool
+  (not (null (car (xar-filter (xar-impl-members ifrm)
+                    (lambda (d) (equal (string-downcase (xar-impl-member-name d)) mlow)))))))
+
+;; Build argument expressions for one `when` branch of a Kotlin unary-trait fallback dispatcher.
+(def- xar-kt-fwd-call-args (pnames raw-ps (ridx i64) (tyvar str) (full-ty str) (erased str) (is-param bool) (idx i64) acc)
+  (if (or (not (pairp pnames)) (not (pairp raw-ps)))
+    (reverse acc)
+    (let ((pnm (car pnames)))
+      (bind (_ps has-ty pty) (xar-split-typed-item (car raw-ps))
+        (let ((arg
+                (cond
+                  ((fx= idx ridx)
+                   (if (and (not is-param) (not (equal erased full-ty))) (cat "(" pnm " as " full-ty ")") pnm))
+                  ((and has-ty (symbolp pty) (equal (string-downcase (str pty)) tyvar))
+                   (cat "(" pnm " as " (if is-param erased full-ty) ")"))
+                  (t pnm))))
+          (xar-kt-fwd-call-args (cdr pnames) (cdr raw-ps) ridx tyvar full-ty erased is-param (fx+ idx 1) (cons arg acc)))))))
+
+;; Build `is T -> method(...)` branches across all impl records for one unary trait method, or `'skip`.
+(def- xar-kt-fwd-branches (recs (mlow str) (mname str) (ridx i64) (tyvar str) pnames raw-ps cm (pad1 str) env stbl kw seen acc)
+  (if (not (pairp recs))
+    (reverse acc)
+    (let* ((r (car recs))
+           (ifrm (xar-impl-rec-form r))
+           (imod (xar-impl-rec-mod r)))
+      (if (not (xar-kt-impl-has-method-p ifrm mlow))
+        (xar-kt-fwd-branches (cdr recs) mlow mname ridx tyvar pnames raw-ps cm pad1 env stbl kw seen acc)
+        (bind (_tr ity) (xar-impl-hdr ifrm)
+          (let* ((cs (xar-impl-cons ifrm))
+                 (is-param (pairp cs))
+                 (raw-tps (if is-param (xar-tparam-strs (xar-kt-impl-tp-syms cs nil) nil) nil)))
+            (bind (_tvs tpset) (xar-disambig-tparams raw-tps kw t)
+              (let* ((stbl-i (if (null tpset) stbl (xar-stbl-with-tpset stbl tpset)))
+                     (full-ty (xar-trim (xar-strip-blk-cmts (xar-kt-render-type-tp ity kw env stbl-i tpset))))
+                     (erased (xar-kt-erased-ty full-ty)))
+                (cond
+                  ((or (null erased) (equal erased "Any?")) 'skip)
+                  ((has seen erased)
+                   (xar-kt-fwd-branches (cdr recs) mlow mname ridx tyvar pnames raw-ps cm pad1 env stbl kw seen acc))
+                  (t
+                   (let* ((cpfx (if (or (null imod) (equal imod cm)) "" (cat (xar-kt-mod-ns imod kw) ".")))
+                          (cargs (xar-kt-fwd-call-args pnames raw-ps ridx tyvar full-ty erased is-param 0 nil))
+                          (line (cat pad1 "is " erased " -> " cpfx mname "(" (string-join cargs ", ") ")\n")))
+                     (xar-kt-fwd-branches (cdr recs) mlow mname ridx tyvar pnames raw-ps cm pad1 env stbl kw
+                       (put seen erased t) (cons line acc)))))))))))))
+
+;; Build parameter type strings for a Kotlin unary-trait fallback dispatcher (`Any?` wherever `tyvar` appears).
+(def- xar-kt-fwd-param-tys (raw-ps (tyvar str) kw env stbl acc)
+  (if (not (pairp raw-ps))
+    (reverse acc)
+    (bind (_ps has-ty pty) (xar-split-typed-item (car raw-ps))
+      (let ((tstr (cond
+                    ((not has-ty) "Any?")
+                    ((xar-kt-mentions-tyvar-p pty tyvar) "Any?")
+                    (t (xar-kt-render-type-tp pty kw env stbl nil)))))
+        (xar-kt-fwd-param-tys (cdr raw-ps) tyvar kw env stbl (cons tstr acc))))))
+
+;; Find the trait method declaration matching lowercased name `mlow` inside `ms`, or `nil`.
+(def- xar-kt-find-trait-method (ms (mlow str))
+  (cond
+    ((not (pairp ms)) nil)
+    ((equal (string-downcase (str (car (car ms)))) mlow) (car ms))
+    (t (xar-kt-find-trait-method (cdr ms) mlow))))
+
+;; Emit `when`-based `Any?` fallback dispatchers for a unary trait's methods so generic callers resolve in Kotlin.
+(def- xar-kt-trait-forwarders (mlows tf recs (lvl i64) env stbl kw acc) -> str
+  (if (or (not (pairp mlows)) (null tf))
+    (bytes-concat (reverse acc))
+    (let* ((mlow (car mlows))
+           (md (xar-kt-find-trait-method (xar-trait-methods tf) mlow)))
+      (if (null md)
+        (xar-kt-trait-forwarders (cdr mlows) tf recs lvl env stbl kw acc)
+        (bind (_tr tyvar) (xar-trait-hdr tf)
+          (bind (mraw params has-ret ret) (xar-trait-method-parts md)
+            (let ((ridx (if (equal tyvar "") -1 (xar-kt-find-tyvar-param params tyvar 0))))
+              (if (fx< ridx 0)
+                (xar-kt-trait-forwarders (cdr mlows) tf recs lvl env stbl kw acc)
+                (bind (pn _pt _hr _pr _uq _e2) (xar-kt-bind-params params nil env stbl)
+                  (let* ((mname (xar-kt-sanitize-ident mraw kw))
+                         (ptys (xar-kt-fwd-param-tys params tyvar kw env stbl nil))
+                         (rty (cond
+                                ((not has-ret) "Any?")
+                                ((xar-kt-mentions-tyvar-p ret tyvar) "Any?")
+                                (t (xar-kt-render-type-tp ret kw env stbl nil))))
+                         (pad (xar-kt-indent lvl))
+                         (pad1 (xar-kt-indent (fx+ lvl 1)))
+                         (cm (xar-env-curmod env))
+                         (rnm (nth ridx pn))
+                         (brs (xar-kt-fwd-branches recs mlow mname ridx tyvar pn params cm pad1 env stbl kw (map) nil)))
+                    (if (or (eq brs 'skip) (null brs))
+                      (xar-kt-trait-forwarders (cdr mlows) tf recs lvl env stbl kw acc)
+                      (let ((fn-s (cat pad "fun " mname "(" (xar-kt-fmt-fn-params pn ptys nil nil) "): " rty " = when (" rnm ") {\n"
+                                    (bytes-concat brs)
+                                    pad1 "else -> error(\"no impl for " mname "\")\n"
+                                    pad "}\n\n")))
+                        (xar-kt-trait-forwarders (cdr mlows) tf recs lvl env stbl kw (cons fn-s acc))))))))))))))
+
 ;; Render an `(impl ...)` block in Kotlin (dispatching Wave-T15 impls to witness `object` or generic `class` declarations).
 (def- xar-kt-render-impl-env (f (lvl i64) env stbl) -> str
   (if (xar-t15-impl-p f env stbl)
-    (xar-t15-kt-render-impl f lvl env stbl)
+    (let* ((tkey (xar-resolve-trait-key-env (str (xar-t15-impl-trait f)) env stbl))
+           (tf (xar-trait-form-of tkey stbl)))
+      (if (and (not (null tf)) (xar-t18b-trait-is-dyn-p tf))
+        (xar-t18b-kt-dyn-t15-impl f lvl env stbl)
+        (xar-t15-kt-render-impl f lvl env stbl)))
     (bind (traw ty) (xar-impl-hdr f)
-      (let* ((pad (xar-kt-indent lvl))
-             (hdr (cat pad "// impl (" (xar-sanitize-comment (cat traw " " (xar-ty-expr-label ty)) nil) ")\n")))
-        (cat hdr (xar-kt-render-impl-bodies (xar-impl-members f) lvl env stbl nil))))))
+      (let* ((kw (xar-env-kw env))
+             (cm (xar-env-curmod env))
+             (pad (xar-kt-indent lvl))
+             (tkey (xar-resolve-trait-key-env traw env stbl))
+             (tf (xar-trait-form-of tkey stbl))
+             (recs (xar-trait-impl-recs tkey stbl))
+             (tps (xar-kt-impl-tp-syms (xar-impl-cons f) nil))
+             (hdr (cat pad "// impl (" (xar-sanitize-comment (cat traw " " (xar-ty-expr-label ty)) nil) ")\n"))
+             (bodies (xar-kt-render-impl-bodies (xar-impl-members f) tps lvl env stbl nil))
+             (fwd (if (and (not (null tf)) (xar-impl-is-last-rec-p f cm recs))
+                    (xar-kt-trait-forwarders (xar-trait-method-lows tf (xar-trait-impls tkey stbl))
+                      tf recs lvl env stbl kw nil)
+                    "")))
+        (cat hdr bodies fwd)))))
 
-;; Render each method of an `(impl ...)` block as a Kotlin `fun`.
-(def- xar-kt-render-impl-bodies (ds (lvl i64) env stbl acc) -> str
+;; Render each method of an `(impl ...)` block as a Kotlin `fun`, carrying enclosing impl type parameters.
+(def- xar-kt-render-impl-bodies (ds tps (lvl i64) env stbl acc) -> str
   (if (null ds)
     (bytes-concat (reverse acc))
-    (xar-kt-render-impl-bodies (cdr ds) lvl env stbl
-      (cons (xar-kt-render-defun-env (car ds) "pub" lvl env stbl) acc))))
+    (xar-kt-render-impl-bodies (cdr ds) tps lvl env stbl
+      (cons (xar-kt-render-defun-env (xar-kt-impl-add-tparams (car ds) tps) "pub" lvl env stbl) acc))))
 
 ;; Render an external `(import ...)` form as a Kotlin comment while eliding inline module imports.
 (def- xar-kt-render-import (args (lvl i64) stbl) -> str
