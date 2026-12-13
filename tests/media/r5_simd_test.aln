@@ -1088,14 +1088,26 @@
 
 ;; Checks Wave 45 flt=10 bpp=15 no_fancy=1 (bit 18, dmode=3) bit-exact against scalar VP8YuvToRgb_C for width w (2 rows).
 (def- chk-vp8-near-w ((w i64) (seed i64)) -> i64
-  (let* ((yst 48) (uvst 24)
-         (yp (make-rand-u8 96 seed))
-         (uv (make-rand-u8 480 (fx+ seed 13)))
+  (let* ((yst (if (fx> w 48) w 48)) (uvst (if (fx> w 48) (fxshr (fx+ w 1) 1) 24))
+         (yp (make-rand-u8 (fx* 2 yst) seed))
+         (uv (make-rand-u8 (fx* 20 uvst) (fx+ seed 13)))
          (meta (fxor (fxshl 2 8) (fxor 262144 (fxshl yst 24))))
          (got (u8-vec-png-unfilter-row 10 15 (u8-vec-make (fxshl (fx* 2 w) 2) 0) 0 yp meta uv uvst w))
          ((ref0 !u8-vec) (ref-vp8-near-row yp uv yst uvst w 0 0 (u8-vec-make (fxshl (fx* 2 w) 2) 0)))
          (ref (ref-vp8-near-row yp uv yst uvst w 1 0 ref0)))
     (chk (equal (u8->str got) (u8->str ref)) "flt10 bpp15 no_fancy exact RGB+A parity")))
+
+;; Checks Wave 45 flt=10 bpp=15 tight-stride unaligned-doff canary preservation for odd widths.
+(def- chk-vp8-near-edge ((w i64) (seed i64)) -> i64
+  (let* ((uvst (fxshr (fx+ w 1) 1))
+         (yp (make-rand-u8 (fx* 19 w) seed))
+         (uv (make-rand-u8 (fx* 20 uvst) (fx+ seed 29)))
+         (meta (fxor 1 (fxor (fxshl 3 8) (fxor 262144 (fxshl w 24)))))
+         (dlen (fx+ 3 (fx+ (fxshl (fx* 3 w) 2) 5)))
+         (got (u8-vec-png-unfilter-row 10 15 (u8-vec-make dlen 165) 3 yp meta uv uvst w))
+         (ok-pre (and (fx= (u8-vec-ref got 0) 165) (fx= (u8-vec-ref got 2) 165)))
+         (ok-post (and (fx= (u8-vec-ref got (fx- dlen 5)) 165) (fx= (u8-vec-ref got (fx- dlen 1)) 165))))
+    (chk (and ok-pre ok-post (fx= (u8-vec-ref got 6) 255)) "flt10 bpp15 tight-stride canary")))
 
 ;; Verifies Wave 21/43/45 audit fixes (flt=19 m3 11b DC, flt=20 m3 sat, m7 blim>=256, flt=10 no_fancy, flt=12 bpp4).
 (def- test-w21-audit-fixes () -> i64 (!try)
@@ -1141,6 +1153,9 @@
          ;;    (w=48 exercises 2 AVX2 + 2 NEON iters/row) + concrete SIMD-width chroma vector (U[0]=128, U[1]=200 -> B(x=2)==255)!
          (_nf19 (chk-vp8-near-w 19 101)) (_nf20 (chk-vp8-near-w 20 102)) (_nf21 (chk-vp8-near-w 21 103))
          (_nf30 (chk-vp8-near-w 30 104)) (_nf36 (chk-vp8-near-w 36 105)) (_nf48 (chk-vp8-near-w 48 106))
+         (_nf1 (chk-vp8-near-w 1 107)) (_nf3 (chk-vp8-near-w 3 108)) (_nf17 (chk-vp8-near-w 17 109))
+         (_nf31 (chk-vp8-near-w 31 110)) (_nf33 (chk-vp8-near-w 33 111)) (_nf49 (chk-vp8-near-w 49 112))
+         (_ne1 (chk-vp8-near-edge 1 121)) (_ne21 (chk-vp8-near-edge 21 122)) (_ne33 (chk-vp8-near-edge 33 123))
          (cy-y (u8-vec-make 48 128))
          (cy-uv (u8-vec-set (u8-vec-make 480 128) 25 200))
          (cy-out (u8-vec-png-unfilter-row 10 15 (u8-vec-make 192 0) 0 cy-y (fxor (fxshl 1 8) (fxor 262144 (fxshl 48 24))) cy-uv 24 48))
@@ -1149,8 +1164,11 @@
          ;; Nonzero offsets (doff=8, roff=5, rb=20) + self-overlap (dw==rw) + short dst/src OOB + rejected i32-vec source!
          (al-off (u8-vec-png-unfilter-row 12 4 al-dst0 8 al-src 5 al-src 0 20))
          (al-ov (u8-vec-png-unfilter-row 12 4 al-dst0 0 al-dst0 0 al-dst0 0 16))
+         (al-z (u8-vec-png-unfilter-row 12 4 al-dst0 0 al-src 0 al-src 0 0))
          (_al-oob1 (chk-err (lambda () (u8-vec-png-unfilter-row 12 4 (u8-vec-make 16 0) 0 al-src 0 al-src 0 5)) "flt12 bpp4 dst OOB"))
          (_al-oob2 (chk-err (lambda () (u8-vec-png-unfilter-row 12 4 (u8-vec-make 64 0) 0 (u8-vec-make 4 0) 0 al-src 0 5)) "flt12 bpp4 src OOB"))
+         (_al-oob3 (chk-err (lambda () (u8-vec-png-unfilter-row 12 5 (u8-vec-make 64 0) 0 al-src 0 al-src 0 4)) "flt12 bpp5 OOB"))
+         (_al-oob4 (chk-err (lambda () (u8-vec-png-unfilter-row 12 4 (u8-vec-make 64 0) 0 al-src 0 al-src 0 576460752303423488)) "flt12 rb 2^59 OOB"))
          (_al-ty (chk-err (lambda () (u8-vec-png-unfilter-row 12 4 (u8-vec-make 64 0) 0 (i32-vec-make 16 0) 0 al-src 0 4)) "flt12 bpp4 i32-vec reject")))
     (if (not (fx= dc-st 0))
       (chk (and (fx= dc-st 1) (fx= (u8-vec-u16-at dcb 0) 400) (fx= (u8-vec-u32-at dcb 24) 18)) "flt19 m3 11b slow DC")
@@ -1166,7 +1184,8 @@
               (fx= (u8-vec-ref al-off 7) (u8-vec-ref al-dst0 7))
               (fx= (u8-vec-ref al-off 88) (u8-vec-ref al-dst0 88))
               (fx= (u8-vec-ref al-ov 3) (u8-vec-ref al-dst0 0))
-              (fx= (u8-vec-ref al-ov 63) (u8-vec-ref al-dst0 15))) "flt10 bpp15 no_fancy chroma-idx + flt12 bpp4 alpha splice")
+              (fx= (u8-vec-ref al-ov 63) (u8-vec-ref al-dst0 15))
+              (equal (u8->str al-z) (u8->str al-dst0))) "flt10 bpp15 no_fancy chroma-idx + flt12 bpp4 alpha splice")
     (chk (equal (u8->str c-m7) (u8->str c-ref)) "flt20 m7 whole-plane LPF parity")))
 
 ;; Test 6: Wave 18 extended R5 ops (flt 7/8 pal8 bulk+str+low/high alpha, flt 9/10/11 scalar-verified, flt 12, fdct OOB).
