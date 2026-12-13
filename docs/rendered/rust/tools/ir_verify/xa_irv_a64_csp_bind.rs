@@ -1008,14 +1008,29 @@ fn xav_a64_csp_tag0_p(x: Val, gcs: HashMap<Val, Val>) -> bool {
             None
         }
     } else if al_truthy(&(member(head(x), vec![sym("v"), sym("w")]))) {
-        if pairp(xav_a64_csp_tnames(x)) {
-            xav_list_fold(
-                (|acc: bool, nm| -> bool {
-                    (if al_truthy(&(acc)) { al_eq(al_map_get_or(gcs, nm, None), sym("tag0")) } else { None })
-                }),
-                true,
-                xav_a64_csp_tnames(x)
-            )
+        let ns = xav_a64_csp_tnames(x);
+        if pairp(ns) {
+            if al_truthy(&(xav_list_fold(
+                    (|acc: bool, nm| -> bool {
+                        (if al_truthy(&(acc)) { acc } else { al_eq(al_map_get_or(gcs, nm, None), sym("tag0")) })
+                    }),
+                    None,
+                    ns
+                ))) {
+                xav_list_fold(
+                    (|acc: bool, nm| -> bool {
+                        if al_truthy(&(acc)) {
+                            (!(al_truthy(&(member(al_map_get_or(gcs, nm, None), vec![true, sym("b1")])))))
+                        } else {
+                            None
+                        }
+                    }),
+                    true,
+                    ns
+                )
+            } else {
+                None
+            }
         } else {
             None
         }
@@ -2436,17 +2451,28 @@ fn xav_a64_csp_ptr_src_p(x: Val, vt: Val, gcs: HashMap<Val, Val>) -> bool {
         true
     } else if (pairp(x) && al_eq(head(x), sym("csel"))) {
         al_or(xav_a64_csp_ptr_src_p(nth(1, x), vt, gcs), || xav_a64_csp_ptr_src_p(nth(2, x), vt, gcs))
-    } else if (pairp(xav_a64_csp_tnames(x)) && (!(al_truthy(&(xav_a64_csp_fxk_p(x, gcs)))))) {
+    } else if (pairp(xav_a64_csp_tnames(x)) && (!(al_eq(head(x), sym("f0"))))) {
         if mapp(vt) {
             xav_list_fold(
                 (|acc: bool, nm| -> bool {
-                    (if al_truthy(&(acc)) { acc } else { (al_map_get_or(vt, nm, "val") == "val") })
+                    let g = al_map_get_or(gcs, nm, None);
+                    if al_truthy(&(acc)) {
+                        acc
+                    } else {
+                        (
+                            al_eq(g, true) ||
+                            (
+                                (al_map_get_or(vt, nm, "val") == "val") &&
+                                (!(al_truthy(&(member(g, vec![sym("b1"), sym("tag0")])))))
+                            )
+                        )
+                    }
                 }),
                 None,
                 xav_a64_csp_tnames(x)
             )
         } else {
-            true
+            (!(al_truthy(&(xav_a64_csp_fxk_p(x, gcs)))))
         }
     } else {
         None
@@ -2463,8 +2489,14 @@ fn xav_a64_csp_dp_join_p(x: Val, gcs: HashMap<Val, Val>) -> bool {
     } else if (pairp(x) && al_eq(head(x), sym("csel"))) {
         al_or(xav_a64_csp_dp_join_p(nth(1, x), gcs), || xav_a64_csp_dp_join_p(nth(2, x), gcs))
     } else if pairp(xav_a64_csp_tnames(x)) {
-        if (!(al_truthy(&(xav_a64_csp_fxk_p(x, gcs))))) {
-            xav_a64_csp_gc_safe_p(x, gcs)
+        if (!(al_eq(head(x), sym("f0")))) {
+            xav_list_fold(
+                (|acc: bool, nm| -> bool {
+                    (if al_truthy(&(acc)) { acc } else { al_eq(al_map_get_or(gcs, nm, None), true) })
+                }),
+                None,
+                xav_a64_csp_tnames(x)
+            )
         } else {
             None
         }

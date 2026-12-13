@@ -1175,13 +1175,30 @@ xav_a64_csp_tag0_p(X, Gcs) ->
                             false -> nil
                         end;
                         false -> case al_truthy(member(al_car(X), [v, w])) of
-                            true -> case al_pairp(xav_a64_csp_tnames(X)) of
+                            true -> Ns = xav_a64_csp_tnames(X),
+                            case (is_list(Ns) andalso Ns =/= []) of
                                 true ->
-                                    xav_list_fold(
-                                        fun(Acc, Nm) -> case al_truthy(Acc) of true -> (al_map_get_or(Gcs, Nm, nil) =:= tag0); false -> nil end end,
-                                        true,
-                                        xav_a64_csp_tnames(X)
-                                    );
+                                    case al_truthy(xav_list_fold(
+                                        fun(Acc, Nm) -> case Acc of
+                                                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                                                _ ->
+                                                    (al_map_get_or(Gcs, Nm, nil) =:= tag0)
+                                            end end,
+                                        nil,
+                                        Ns
+                                    )) of
+                                        true ->
+                                            xav_list_fold(
+                                                fun(Acc_1, Nm_1) -> case al_truthy(Acc_1) of
+                                                        true ->
+                                                            (not al_truthy(member(al_map_get_or(Gcs, Nm_1, nil), [true, b1])));
+                                                        false -> nil
+                                                    end end,
+                                                true,
+                                                Ns
+                                            );
+                                        false -> nil
+                                    end;
                                 false -> nil
                             end;
                             false -> nil
@@ -2628,19 +2645,21 @@ xav_a64_csp_ptr_src_p(X, Vt, Gcs) ->
                     _ ->
                         xav_a64_csp_ptr_src_p(al_nth(2, X), Vt, Gcs)
                 end;
-                false -> case (al_pairp(xav_a64_csp_tnames(X)) andalso (not al_truthy(xav_a64_csp_fxk_p(X, Gcs)))) of
+                false -> case (al_pairp(xav_a64_csp_tnames(X)) andalso (not (al_car(X) =:= f0))) of
                     true -> case is_map(Vt) of
                         true ->
                             xav_list_fold(
-                                fun(Acc, Nm) -> case Acc of
+                                fun(Acc, Nm) -> G = al_map_get_or(Gcs, Nm, nil),
+                                    case Acc of
                                         AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                                         _ ->
-                                            (al_map_get_or(Vt, Nm, "val") =:= "val")
+                                            ((G =:= true) orelse
+                                                ((al_map_get_or(Vt, Nm, "val") =:= "val") andalso (not al_truthy(member(G, [b1, tag0])))))
                                     end end,
                                 nil,
                                 xav_a64_csp_tnames(X)
                             );
-                        false -> true
+                        false -> (not al_truthy(xav_a64_csp_fxk_p(X, Gcs)))
                     end;
                     false -> nil
                 end
@@ -2666,9 +2685,17 @@ xav_a64_csp_dp_join_p(X, Gcs) ->
                         xav_a64_csp_dp_join_p(al_nth(2, X), Gcs)
                 end;
                 false -> case al_pairp(xav_a64_csp_tnames(X)) of
-                    true -> case (not al_truthy(xav_a64_csp_fxk_p(X, Gcs))) of
+                    true -> case (not (al_car(X) =:= f0)) of
                         true ->
-                            xav_a64_csp_gc_safe_p(X, Gcs);
+                            xav_list_fold(
+                                fun(Acc, Nm) -> case Acc of
+                                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                        _ ->
+                                            (al_map_get_or(Gcs, Nm, nil) =:= true)
+                                    end end,
+                                nil,
+                                xav_a64_csp_tnames(X)
+                            );
                         false -> nil
                     end;
                     false -> nil

@@ -405,7 +405,21 @@ private fun xavA64CspArgRen(`as`: Any?, ps: List<Any?>, acc: List<Any?>, ax: Lis
                         val acc0 = if (fixnump(kw) != null) Pair(Pair(Pair("k", kw), Pair("w", tp)), acc) else acc
                         when {
                             (!(sl == -1L) && ax[8].containsKey(tp)) -> {
-                                val a1 = Pair(Pair(sl, Pair(Pair("c", ax[8]), Pair("w", tp))), Pair(Pair(sl, Pair(Pair("v", fa), Pair("v", tp))), Pair(Pair(sl, Pair(Pair("w", fa), Pair("w", tp))), acc0)))
+                                val gt = ax[8][tp]
+                                val ck = run {
+                                    when {
+                                        gt == "tag0" -> {
+                                            "c0"
+                                        }
+                                        gt == "b1" -> {
+                                            "cf"
+                                        }
+                                        else -> {
+                                            "c"
+                                        }
+                                    }
+                                }
+                                val a1 = Pair(Pair(sl, Pair(Pair(ck, ax[8]), Pair("w", tp))), Pair(Pair(sl, Pair(Pair("v", fa), Pair("v", tp))), Pair(Pair(sl, Pair(Pair("w", fa), Pair("w", tp))), acc0)))
                                 if (uniq) {
                                     Pair(Pair(Pair("v", fa), Pair("v", tp)), Pair(Pair(Pair("w", fa), Pair("w", tp)), a1))
                                 } else {

@@ -2257,9 +2257,14 @@ func xavA64CspTjoin(a any, b any, gcs map[any]any) any {
 	} else if (pairp(xavA64CspTnames(a)) &&
 		pairp(xavA64CspTnames(b)) &&
 		pairp(xavA64CspTinter(xavA64CspTnames(a), xavA64CspTnames(b)))) {
-		return xavA64CspTmk(
+		inter := xavA64CspTinter(xavA64CspTnames(a), xavA64CspTnames(b))
+		res := xavA64CspTmk(
 			func() any {
-				if (alEq(alHead(a), alSym("f0")) && alEq(alHead(b), alSym("f0"))) {
+				if (alTruthy(xavA64CspTag0P(a, gcs)) &&
+					alTruthy(xavA64CspTag0P(b, gcs)) &&
+					(alEq(alHead(a), alSym("f0")) ||
+						alEq(alHead(b), alSym("f0")) ||
+						(!(alTruthy(xavA64CspTag0P(xavA64CspTmk(alSym("w"), inter), gcs)))))) {
 					return alSym("f0")
 				} else if (alEq(alHead(a), alSym("v")) && alEq(alHead(b), alSym("v"))) {
 					return alSym("v")
@@ -2267,8 +2272,18 @@ func xavA64CspTjoin(a any, b any, gcs map[any]any) any {
 					return alSym("w")
 				}
 			}(),
-			xavA64CspTinter(xavA64CspTnames(a), xavA64CspTnames(b)),
+			inter,
 		)
+		if ((alTruthy(xavA64CspDpJoinP(a, gcs)) || alTruthy(xavA64CspDpJoinP(b, gcs))) &&
+			(!(alTruthy(xavA64CspDpJoinP(res, gcs))))) {
+			if (alTruthy(xavA64CspGcSafeP(a, gcs)) && alTruthy(xavA64CspGcSafeP(b, gcs))) {
+				return alSym("gcok")
+			} else {
+				return alSym("dp")
+			}
+		} else {
+			return res
+		}
 	} else if (alEq(a, alSym("clob")) || alEq(b, alSym("clob"))) {
 		return alSym("clob")
 	} else if (alEq(a, alSym("stale")) || alEq(b, alSym("stale"))) {
@@ -2314,14 +2329,22 @@ func xavA64CspFxkP(x any, gcs map[any]any) bool {
 	} else if alEq(alHead(x), alSym("k")) {
 		return ((alTail(x) == 7) || (alTail(x) == 15) || ((alTail(x) & 7) == 0))
 	} else if alTruthy(member(alHead(x), []any{alSym("v"), alSym("w")})) {
-		return (pairp(xavA64CspTnames(x)) &&
+		ns := xavA64CspTnames(x)
+		return (pairp(ns) &&
 			alTruthy(xavListFold(
 				func(acc bool, nm any) bool {
-					return (alTruthy(acc) &&
+					return (alTruthy(acc) ||
 						(!(member(alMapGetOr(gcs, nm, nil), []any{alSym("b1"), alSym("tag0")}) == nil)))
 				},
+				nil,
+				ns,
+			)) &&
+			alTruthy(xavListFold(
+				func(acc bool, nm any) bool {
+					return (alTruthy(acc) && (!(alEq(alMapGetOr(gcs, nm, nil), true))))
+				},
 				true,
-				xavA64CspTnames(x),
+				ns,
 			)))
 	} else {
 		return nil
@@ -2634,6 +2657,10 @@ func xavA64CspRename(st []any, pairs []any, gcs map[any]any) []any {
 					return alNarrow[map[any]any](alPut(m, alHead(pr), tn(pr)))
 				} else if (pairp(fr) && alEq(alHead(fr), alSym("c")) && alTruthy(xavA64CspGcSafeP(x, alTail(fr)))) {
 					return alNarrow[map[any]any](alPut(m, alHead(pr), tn(pr)))
+				} else if (pairp(fr) && alEq(alHead(fr), alSym("c0")) && alTruthy(xavA64CspTag0P(x, alTail(fr)))) {
+					return alNarrow[map[any]any](alPut(m, alHead(pr), tn(pr)))
+				} else if (pairp(fr) && alEq(alHead(fr), alSym("cf")) && alTruthy(xavA64CspFxkP(x, alTail(fr)))) {
+					return alNarrow[map[any]any](alPut(m, alHead(pr), tn(pr)))
 				} else if (pairp(fr) &&
 					alEq(alHead(fr), alSym("sel")) &&
 					alTruthy(xavA64CspSelMatchP(x, alTail(fr), gcs))) {
@@ -2718,8 +2745,13 @@ func xavA64CspRenTok(x any, gm map[any]any, tm map[any]any, tos map[any]any, gcs
 				ns,
 			),
 		)
-		if (!(alEq(r, alSym("unk")))) {
+		if ((!(alEq(r, alSym("unk")))) &&
+			((!(alTruthy(xavA64CspDpJoinP(x, gcs)))) || alTruthy(xavA64CspDpJoinP(r, gcs)))) {
 			return r
+		} else if alTruthy(xavA64CspTag0P(x, gcs)) {
+			return alSym("tag0")
+		} else if alTruthy(xavA64CspFxkP(x, gcs)) {
+			return alSym("fxk")
 		} else if alTruthy(xavA64CspGcSafeP(x, gcs)) {
 			return alSym("gcok")
 		} else {
@@ -3046,18 +3078,11 @@ func xavA64CspValTokP(x any, vt map[any]any, raw map[any]any) bool {
 	return ((!(pairp(x) && alEq(alHead(x), alSym("f0")))) &&
 		alTruthy(xavListFold(
 			func(acc bool, nm any) bool {
-				return (alTruthy(acc) || alEqual(alMapGetOr(vt, nm, "val"), "val"))
+				return (alTruthy(acc) || (alEqual(alMapGetOr(vt, nm, "val"), "val") && (!(alHas(raw, nm)))))
 			},
 			nil,
 			xavA64CspTnames(x),
-		)) &&
-		(!(alTruthy(xavListFold(
-			func(acc bool, nm any) bool {
-				return (alTruthy(acc) || alHas(raw, nm))
-			},
-			nil,
-			xavA64CspTnames(x),
-		)))))
+		)))
 }
 
 // Safepoint invalidation: `val` tokens and GC-safe words of unknown value (`gcok`, a `val` a join lost the name of) in
@@ -3605,8 +3630,13 @@ func xavA64CspKill(st []any, nm any, gcs map[any]any) []any {
 					xavA64CspTnames(x),
 				),
 			)
-			if (!(alEq(r, alSym("unk")))) {
+			if ((!(alEq(r, alSym("unk")))) &&
+				((!(alTruthy(xavA64CspDpJoinP(x, gcs)))) || alTruthy(xavA64CspDpJoinP(r, gcs)))) {
 				return r
+			} else if alTruthy(xavA64CspTag0P(x, gcs)) {
+				return alSym("tag0")
+			} else if alTruthy(xavA64CspFxkP(x, gcs)) {
+				return alSym("fxk")
 			} else if alTruthy(xavA64CspGcSafeP(x, gcs)) {
 				return alSym("gcok")
 			} else {

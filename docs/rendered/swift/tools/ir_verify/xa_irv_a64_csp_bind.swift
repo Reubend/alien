@@ -950,11 +950,19 @@ private func xavA64CspTag0P(_ x: Any?, _ gcs: [AnyHashable: Any]) -> Bool {
     } else if x.0 == "csel" {
         return (xavA64CspTag0P(nth(1, x), gcs) && xavA64CspTag0P(nth(2, x), gcs))
     } else if (member(x.0, ["v", "w"])) != nil {
-        return (pairp(xavA64CspTnames(x)) &&
+        let ns = xavA64CspTnames(x)
+        return (pairp(ns) &&
             (xavListFold(
-                { (acc: Bool, nm) -> Bool in (acc != nil && gcs[nm, default: nil] == "tag0") },
+                { (acc: Bool, nm) -> Bool in (acc != nil || gcs[nm, default: nil] == "tag0") },
+                nil,
+                ns
+            )) != nil &&
+            (xavListFold(
+                { (acc: Bool, nm) -> Bool in
+                    return (acc != nil && !((member(gcs[nm, default: nil], [true, "b1"])) != nil))
+                },
                 true,
-                xavA64CspTnames(x)
+                ns
             )) != nil)
     } else {
         return nil
@@ -2283,15 +2291,20 @@ private func xavA64CspPtrSrcP(_ x: Any?, _ vt: Any?, _ gcs: [AnyHashable: Any]) 
         return true
     } else if (pairp(x) && x.0 == "csel") {
         return (xavA64CspPtrSrcP(nth(1, x), vt, gcs) || xavA64CspPtrSrcP(nth(2, x), vt, gcs))
-    } else if (pairp(xavA64CspTnames(x)) && !((xavA64CspFxkP(x, gcs)) != nil)) {
+    } else if (pairp(xavA64CspTnames(x)) && !(x.0 == "f0")) {
         if mapp(vt) {
             return xavListFold(
-                { (acc: Bool, nm) -> Bool in (acc != nil || vt[nm, default: "val"] == "val") },
+                { (acc: Bool, nm) -> Bool in
+                    let g = gcs[nm, default: nil]
+                    return (acc != nil ||
+                        g == true ||
+                        (vt[nm, default: "val"] == "val" && !((member(g, ["b1", "tag0"])) != nil)))
+                },
                 nil,
                 xavA64CspTnames(x)
             )
         } else {
-            return true
+            return !((xavA64CspFxkP(x, gcs)) != nil)
         }
     } else {
         return nil
@@ -2307,7 +2320,12 @@ private func xavA64CspDpJoinP(_ x: Any?, _ gcs: [AnyHashable: Any]) -> Bool {
     } else if (pairp(x) && x.0 == "csel") {
         return (xavA64CspDpJoinP(nth(1, x), gcs) || xavA64CspDpJoinP(nth(2, x), gcs))
     } else if pairp(xavA64CspTnames(x)) {
-        return (!((xavA64CspFxkP(x, gcs)) != nil) && (xavA64CspGcSafeP(x, gcs)) != nil)
+        return (!(x.0 == "f0") &&
+            (xavListFold(
+                { (acc: Bool, nm) -> Bool in (acc != nil || gcs[nm, default: nil] == true) },
+                nil,
+                xavA64CspTnames(x)
+            )) != nil)
     } else {
         return nil
     }

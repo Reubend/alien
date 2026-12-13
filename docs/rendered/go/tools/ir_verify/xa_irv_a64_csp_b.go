@@ -643,7 +643,17 @@ func xavA64CspArgRen(as any, ps []any, acc []any, ax []any, uniq bool) []any {
 					kw := alMapGetOr(alAt(ax, 9), fa, nil)
 					acc0 := func() any { if alTruthy(fixnump(kw)) { return alCons(alCons(alCons(alSym("k"), kw), alCons(alSym("w"), tp)), acc) }; return acc }()
 					if ((!(sl == -1)) && alHas(alAt(ax, 8), tp)) {
-						a1 := alCons(alCons(sl, alCons(alCons(alSym("c"), alAt(ax, 8)), alCons(alSym("w"), tp))), alCons(alCons(sl, alCons(alCons(alSym("v"), fa), alCons(alSym("v"), tp))), alCons(alCons(sl, alCons(alCons(alSym("w"), fa), alCons(alSym("w"), tp))), acc0)))
+						gt := alGet(alAt(ax, 8), tp)
+						ck := func() any {
+							if alEq(gt, alSym("tag0")) {
+								return alSym("c0")
+							} else if alEq(gt, alSym("b1")) {
+								return alSym("cf")
+							} else {
+								return alSym("c")
+							}
+						}()
+						a1 := alCons(alCons(sl, alCons(alCons(ck, alAt(ax, 8)), alCons(alSym("w"), tp))), alCons(alCons(sl, alCons(alCons(alSym("v"), fa), alCons(alSym("v"), tp))), alCons(alCons(sl, alCons(alCons(alSym("w"), fa), alCons(alSym("w"), tp))), acc0)))
 						if alTruthy(uniq) {
 							return alCons(alCons(alCons(alSym("v"), fa), alCons(alSym("v"), tp)), alCons(alCons(alCons(alSym("w"), fa), alCons(alSym("w"), tp)), a1))
 						} else {

@@ -1856,9 +1856,12 @@ private func xavA64CspTjoin(_ a: Any?, _ b: Any?, _ gcs: [AnyHashable: Any]) -> 
     } else if (pairp(xavA64CspTnames(a)) &&
         pairp(xavA64CspTnames(b)) &&
         pairp(xavA64CspTinter(xavA64CspTnames(a), xavA64CspTnames(b)))) {
-        return xavA64CspTmk(
+        let inter = xavA64CspTinter(xavA64CspTnames(a), xavA64CspTnames(b))
+        let res = xavA64CspTmk(
             ({
-                if (a.0 == "f0" && b.0 == "f0") {
+                if ((xavA64CspTag0P(a, gcs)) != nil &&
+                    (xavA64CspTag0P(b, gcs)) != nil &&
+                    (a.0 == "f0" || b.0 == "f0" || !((xavA64CspTag0P(xavA64CspTmk("w", inter), gcs)) != nil))) {
                     return "f0"
                 } else if (a.0 == "v" && b.0 == "v") {
                     return "v"
@@ -1866,8 +1869,18 @@ private func xavA64CspTjoin(_ a: Any?, _ b: Any?, _ gcs: [AnyHashable: Any]) -> 
                     return "w"
                 }
             }()),
-            xavA64CspTinter(xavA64CspTnames(a), xavA64CspTnames(b))
+            inter
         )
+        if (((xavA64CspDpJoinP(a, gcs)) != nil || (xavA64CspDpJoinP(b, gcs)) != nil) &&
+            !((xavA64CspDpJoinP(res, gcs)) != nil)) {
+            if (xavA64CspGcSafeP(a, gcs) && xavA64CspGcSafeP(b, gcs)) {
+                return "gcok"
+            } else {
+                return "dp"
+            }
+        } else {
+            return res
+        }
     } else if (a == "clob" || b == "clob") {
         return "clob"
     } else if (a == "stale" || b == "stale") {
@@ -1908,13 +1921,19 @@ private func xavA64CspFxkP(_ x: Any?, _ gcs: [AnyHashable: Any]) -> Bool {
     } else if x.0 == "k" {
         return (x.1 == 7 || x.1 == 15 || (x.1 & 7) == 0)
     } else if (member(x.0, ["v", "w"])) != nil {
-        return (pairp(xavA64CspTnames(x)) &&
+        let ns = xavA64CspTnames(x)
+        return (pairp(ns) &&
             (xavListFold(
                 { (acc: Bool, nm) -> Bool in
-                    return (acc != nil && (member(gcs[nm, default: nil], ["b1", "tag0"])) != nil)
+                    return (acc != nil || (member(gcs[nm, default: nil], ["b1", "tag0"])) != nil)
                 },
+                nil,
+                ns
+            )) != nil &&
+            (xavListFold(
+                { (acc: Bool, nm) -> Bool in (acc != nil && !(gcs[nm, default: nil] == true)) },
                 true,
-                xavA64CspTnames(x)
+                ns
             )) != nil)
     } else {
         return nil
@@ -2200,6 +2219,10 @@ private func xavA64CspRename(_ st: [Any], _ pairs: [Any], _ gcs: [AnyHashable: A
                     return m.merging([pr.0: tn(pr)]) { _, new in new }
                 } else if (pairp(fr) && fr.0 == "c" && xavA64CspGcSafeP(x, fr.1)) {
                     return m.merging([pr.0: tn(pr)]) { _, new in new }
+                } else if (pairp(fr) && fr.0 == "c0" && (xavA64CspTag0P(x, fr.1)) != nil) {
+                    return m.merging([pr.0: tn(pr)]) { _, new in new }
+                } else if (pairp(fr) && fr.0 == "cf" && xavA64CspFxkP(x, fr.1)) {
+                    return m.merging([pr.0: tn(pr)]) { _, new in new }
                 } else if (pairp(fr) && fr.0 == "sel" && (xavA64CspSelMatchP(x, fr.1, gcs)) != nil) {
                     return m.merging([pr.0: tn(pr)]) { _, new in new }
                 } else {
@@ -2270,8 +2293,12 @@ private func xavA64CspRenTok(_ x: Any?, _ gm: [AnyHashable: Any], _ tm: [AnyHash
                 ns
             )
         )
-        if !(r == "unk") {
+        if (!(r == "unk") && (!((xavA64CspDpJoinP(x, gcs)) != nil) || (xavA64CspDpJoinP(r, gcs)) != nil)) {
             return r
+        } else if (xavA64CspTag0P(x, gcs)) != nil {
+            return "tag0"
+        } else if xavA64CspFxkP(x, gcs) {
+            return "fxk"
         } else if xavA64CspGcSafeP(x, gcs) {
             return "gcok"
         } else {
@@ -2552,15 +2579,12 @@ private func xavA64CspClobRange(_ st: [Any], _ r: Int64, _ e: Int64, _ keep: Int
 private func xavA64CspValTokP(_ x: Any?, _ vt: [AnyHashable: Any], _ raw: [AnyHashable: Any]) -> Bool {
     return (!(pairp(x) && x.0 == "f0") &&
         (xavListFold(
-            { (acc: Bool, nm) -> Bool in (acc != nil || vt[nm, default: "val"] == "val") },
+            { (acc: Bool, nm) -> Bool in
+                return (acc != nil || (vt[nm, default: "val"] == "val" && !(raw.index(forKey: nm) != nil)))
+            },
             nil,
             xavA64CspTnames(x)
-        )) != nil &&
-        !((xavListFold(
-            { (acc: Bool, nm) -> Bool in (acc != nil || (raw.index(forKey: nm) != nil)) },
-            nil,
-            xavA64CspTnames(x)
-        )) != nil))
+        )) != nil)
 }
 
 /// Safepoint invalidation: `val` tokens and GC-safe words of unknown value (`gcok`, a `val` a join lost the name of) in
@@ -3052,8 +3076,12 @@ private func xavA64CspKill(_ st: [Any], _ nm: Any?, _ gcs: [AnyHashable: Any]) -
                     xavA64CspTnames(x)
                 )
             )
-            if !(r == "unk") {
+            if (!(r == "unk") && (!((xavA64CspDpJoinP(x, gcs)) != nil) || (xavA64CspDpJoinP(r, gcs)) != nil)) {
                 return r
+            } else if (xavA64CspTag0P(x, gcs)) != nil {
+                return "tag0"
+            } else if xavA64CspFxkP(x, gcs) {
+                return "fxk"
             } else if xavA64CspGcSafeP(x, gcs) {
                 return "gcok"
             } else {

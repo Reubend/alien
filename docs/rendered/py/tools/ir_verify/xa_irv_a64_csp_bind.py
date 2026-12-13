@@ -908,13 +908,26 @@ def xav_a64_csp_tag0_p(x, gcs: dict[Any, Any]) -> bool:
     elif al_eq(head(x), sym("csel")):
         return (xav_a64_csp_tag0_p(nth(2, x), gcs) if al_truthy(xav_a64_csp_tag0_p(nth(1, x), gcs)) else None)
     elif al_truthy(member(head(x), [sym("v"), sym("w")])):
+        ns = xav_a64_csp_tnames(x)
         return (
-            xav_list_fold(
-                (lambda acc, nm: (al_eq(al_map_get_or(gcs, nm, None), sym("tag0")) if al_truthy(acc) else None)),
-                True,
-                xav_a64_csp_tnames(x)
+            (
+                xav_list_fold(
+                    (lambda acc, nm: (
+                        al_bool((not al_truthy(member(al_map_get_or(gcs, nm, None), [True, sym("b1")]))))
+                        if al_truthy(acc)
+                        else None
+                    )),
+                    True,
+                    ns
+                )
+                if al_truthy(xav_list_fold(
+                    (lambda acc, nm: (acc if al_truthy(acc) else al_eq(al_map_get_or(gcs, nm, None), sym("tag0")))),
+                    None,
+                    ns
+                ))
+                else None
             )
-            if pairp(xav_a64_csp_tnames(x))
+            if pairp(ns)
             else None
         )
     else:
@@ -2196,15 +2209,28 @@ def xav_a64_csp_ptr_src_p(x, vt, gcs: dict[Any, Any]) -> bool:
             xav_a64_csp_ptr_src_p(nth(1, x), vt, gcs),
             lambda: xav_a64_csp_ptr_src_p(nth(2, x), vt, gcs)
         )
-    elif (pairp(xav_a64_csp_tnames(x)) and (not al_truthy(xav_a64_csp_fxk_p(x, gcs)))):
+    elif (pairp(xav_a64_csp_tnames(x)) and (not al_eq(head(x), sym("f0")))):
         if mapp(vt):
             return xav_list_fold(
-                (lambda acc, nm: (acc if al_truthy(acc) else al_equal(al_map_get_or(vt, nm, "val"), "val"))),
+                (lambda acc, nm: (
+                    lambda g:
+                        (
+                            acc
+                            if al_truthy(acc)
+                            else (
+                                al_eq(g, True) or
+                                (
+                                    al_equal(al_map_get_or(vt, nm, "val"), "val") and
+                                    al_bool((not al_truthy(member(g, [sym("b1"), sym("tag0")]))))
+                                )
+                            )
+                        )
+                )(al_map_get_or(gcs, nm, None))),
                 None,
                 xav_a64_csp_tnames(x)
             )
         else:
-            return True
+            return al_bool((not al_truthy(xav_a64_csp_fxk_p(x, gcs))))
     else:
         return None
 
@@ -2218,7 +2244,15 @@ def xav_a64_csp_dp_join_p(x, gcs: dict[Any, Any]) -> bool:
     elif (pairp(x) and al_eq(head(x), sym("csel"))):
         return al_or(xav_a64_csp_dp_join_p(nth(1, x), gcs), lambda: xav_a64_csp_dp_join_p(nth(2, x), gcs))
     elif pairp(xav_a64_csp_tnames(x)):
-        return (xav_a64_csp_gc_safe_p(x, gcs) if (not al_truthy(xav_a64_csp_fxk_p(x, gcs))) else None)
+        return (
+            xav_list_fold(
+                (lambda acc, nm: (acc if al_truthy(acc) else al_eq(al_map_get_or(gcs, nm, None), True))),
+                None,
+                xav_a64_csp_tnames(x)
+            )
+            if (not al_eq(head(x), sym("f0")))
+            else None
+        )
     else:
         return None
 

@@ -473,8 +473,10 @@ function xavA64CspArgRen(as, ps, acc, ax, uniq) {
       const kw = al_map_get_or(al_at(ax, 9n), fa, null);
       const acc0 = (al_truthy(fixnump(kw)) ? cons(cons(cons(sym("k"), kw), cons(sym("w"), tp)), acc) : acc);
       if (((!(sl === -1n)) && (al_at(ax, 8n)).has(tp))) {
+        const gt = ((al_at(ax, 8n)).get(tp) ?? null);
+        const ck = (al_eq(gt, sym("tag0")) ? sym("c0") : (al_eq(gt, sym("b1")) ? sym("cf") : sym("c")));
         const a1 = cons(
-          cons(sl, cons(cons(sym("c"), al_at(ax, 8n)), cons(sym("w"), tp))),
+          cons(sl, cons(cons(ck, al_at(ax, 8n)), cons(sym("w"), tp))),
           cons(
             cons(sl, cons(cons(sym("v"), fa), cons(sym("v"), tp))),
             cons(cons(sl, cons(cons(sym("w"), fa), cons(sym("w"), tp))), acc0)

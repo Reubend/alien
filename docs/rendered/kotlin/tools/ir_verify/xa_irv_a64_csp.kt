@@ -2009,10 +2009,15 @@ private fun xavA64CspTjoin(a: Any?, b: Any?, gcs: Map<Any?, Any?>): Any? {
         (pairp(xavA64CspTnames(a)) &&
             pairp(xavA64CspTnames(b)) &&
             pairp(xavA64CspTinter(xavA64CspTnames(a), xavA64CspTnames(b)))) -> {
-            return xavA64CspTmk(
+            val inter = xavA64CspTinter(xavA64CspTnames(a), xavA64CspTnames(b))
+            val res = xavA64CspTmk(
                 run {
                     when {
-                        (a.first == "f0" && b.first == "f0") -> {
+                        ((xavA64CspTag0P(a, gcs)) != null &&
+                            (xavA64CspTag0P(b, gcs)) != null &&
+                            (a.first == "f0" ||
+                                b.first == "f0" ||
+                                !((xavA64CspTag0P(xavA64CspTmk("w", inter), gcs)) != null))) -> {
                             "f0"
                         }
                         (a.first == "v" && b.first == "v") -> {
@@ -2023,8 +2028,18 @@ private fun xavA64CspTjoin(a: Any?, b: Any?, gcs: Map<Any?, Any?>): Any? {
                         }
                     }
                 },
-                xavA64CspTinter(xavA64CspTnames(a), xavA64CspTnames(b))
+                inter
             )
+            if (((xavA64CspDpJoinP(a, gcs)) != null || (xavA64CspDpJoinP(b, gcs)) != null) &&
+                !((xavA64CspDpJoinP(res, gcs)) != null)) {
+                if (xavA64CspGcSafeP(a, gcs) && xavA64CspGcSafeP(b, gcs)) {
+                    return "gcok"
+                } else {
+                    return "dp"
+                }
+            } else {
+                return res
+            }
         }
         (a == "clob" || b == "clob") -> {
             return "clob"
@@ -2087,14 +2102,16 @@ private fun xavA64CspFxkP(x: Any?, gcs: Map<Any?, Any?>): Boolean {
             return (x.second == 7L || x.second == 15L || (x.second and 7L) == 0L)
         }
         (member(x.first, listOf("v", "w"))) != null -> {
-            return (pairp(xavA64CspTnames(x)) &&
+            val ns = xavA64CspTnames(x)
+            return (pairp(ns) &&
                 (xavListFold(
                     { acc: Boolean, nm ->
-                        (acc && (member(gcs.getOrDefault(nm, null), listOf("b1", "tag0"))) != null)
+                        (acc || (member(gcs.getOrDefault(nm, null), listOf("b1", "tag0"))) != null)
                     },
-                    true,
-                    xavA64CspTnames(x)
-                )) != null)
+                    null,
+                    ns
+                )) != null &&
+                (xavListFold({ acc: Boolean, nm -> (acc && !(gcs.getOrDefault(nm, null) == true)) }, true, ns)) != null)
         }
         else -> {
             return null
@@ -2435,6 +2452,12 @@ private fun xavA64CspRename(st: List<Any?>, pairs: List<Any?>, gcs: Map<Any?, An
                     (pairp(fr) && fr.first == "c" && xavA64CspGcSafeP(x, fr.second)) -> {
                         (m + (pr.first to tn(pr)))
                     }
+                    (pairp(fr) && fr.first == "c0" && (xavA64CspTag0P(x, fr.second)) != null) -> {
+                        (m + (pr.first to tn(pr)))
+                    }
+                    (pairp(fr) && fr.first == "cf" && xavA64CspFxkP(x, fr.second)) -> {
+                        (m + (pr.first to tn(pr)))
+                    }
                     (pairp(fr) && fr.first == "sel" && (xavA64CspSelMatchP(x, fr.second, gcs)) != null) -> {
                         (m + (pr.first to tn(pr)))
                     }
@@ -2512,8 +2535,14 @@ private fun xavA64CspRenTok(x: Any?, gm: Map<Any?, Any?>, tm: Map<Any?, Any?>, t
                 )
             )
             when {
-                !(r == "unk") -> {
+                (!(r == "unk") && (!((xavA64CspDpJoinP(x, gcs)) != null) || (xavA64CspDpJoinP(r, gcs)) != null)) -> {
                     return r
+                }
+                (xavA64CspTag0P(x, gcs)) != null -> {
+                    return "tag0"
+                }
+                xavA64CspFxkP(x, gcs) -> {
+                    return "fxk"
                 }
                 xavA64CspGcSafeP(x, gcs) -> {
                     return "gcok"
@@ -2838,11 +2867,12 @@ private fun xavA64CspClobRange(st: List<Any?>, r: Long, e: Long, keep: Long, j: 
 private fun xavA64CspValTokP(x: Any?, vt: Map<Any?, Any?>, raw: Map<Any?, Any?>): Boolean {
     return (!(pairp(x) && x.first == "f0") &&
         (xavListFold(
-            { acc: Boolean, nm -> (acc || vt.getOrDefault(nm, "val") == "val") },
+            { acc: Boolean, nm ->
+                (acc || (vt.getOrDefault(nm, "val") == "val" && !raw.containsKey(nm)))
+            },
             null,
             xavA64CspTnames(x)
-        )) != null &&
-        !((xavListFold({ acc: Boolean, nm -> (acc || raw.containsKey(nm)) }, null, xavA64CspTnames(x))) != null))
+        )) != null)
 }
 
 // Safepoint invalidation: `val` tokens and GC-safe words of unknown value (`gcok`, a `val` a join lost the name of) in
@@ -3456,8 +3486,14 @@ private fun xavA64CspKill(st: List<Any?>, nm: Any?, gcs: Map<Any?, Any?>): List<
                 )
             )
             when {
-                !(r == "unk") -> {
+                (!(r == "unk") && (!((xavA64CspDpJoinP(x, gcs)) != null) || (xavA64CspDpJoinP(r, gcs)) != null)) -> {
                     r
+                }
+                (xavA64CspTag0P(x, gcs)) != null -> {
+                    "tag0"
+                }
+                xavA64CspFxkP(x, gcs) -> {
+                    "fxk"
                 }
                 xavA64CspGcSafeP(x, gcs) -> {
                     "gcok"

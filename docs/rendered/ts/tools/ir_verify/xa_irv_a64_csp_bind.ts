@@ -1088,14 +1088,29 @@ function xavA64CspTag0P(x: unknown, gcs: ReadonlyMap<unknown, unknown>): boolean
   } else if (al_eq(head(x), sym("csel"))) {
     return (al_truthy(xavA64CspTag0P(nth(1n, x), gcs)) ? xavA64CspTag0P(nth(2n, x), gcs) : null);
   } else if (al_truthy(member(head(x), [sym("v"), sym("w")]))) {
+    const ns = xavA64CspTnames(x);
     return (
-      pairp(xavA64CspTnames(x))
-        ? xavListFold(
-          ((acc: boolean, nm: any): boolean => {
-            return (al_truthy(acc) ? al_eq(al_map_get_or(gcs, nm, null), sym("tag0")) : null);
-          }),
-          true,
-          xavA64CspTnames(x)
+      pairp(ns)
+        ? (
+          al_truthy(xavListFold(
+            ((acc: boolean, nm: any): boolean => {
+              return (al_truthy(acc) ? acc : al_eq(al_map_get_or(gcs, nm, null), sym("tag0")));
+            }),
+            null,
+            ns
+          ))
+            ? xavListFold(
+              ((acc: boolean, nm: any): boolean => {
+                return (
+                  al_truthy(acc)
+                    ? al_bool((!(al_truthy(member(al_map_get_or(gcs, nm, null), [true, sym("b1")])))))
+                    : null
+                );
+              }),
+              true,
+              ns
+            )
+            : null
         )
         : null
     );
@@ -2527,17 +2542,28 @@ function xavA64CspPtrSrcP(x: unknown, vt: unknown, gcs: ReadonlyMap<unknown, unk
     return true;
   } else if ((pairp(x) && al_eq(head(x), sym("csel")))) {
     return al_or(xavA64CspPtrSrcP(nth(1n, x), vt, gcs), () => xavA64CspPtrSrcP(nth(2n, x), vt, gcs));
-  } else if ((pairp(xavA64CspTnames(x)) && (!(al_truthy(xavA64CspFxkP(x, gcs)))))) {
+  } else if ((pairp(xavA64CspTnames(x)) && (!(al_eq(head(x), sym("f0")))))) {
     if (mapp(vt)) {
       return xavListFold(
         ((acc: boolean, nm: any): boolean => {
-          return (al_truthy(acc) ? acc : al_equal(al_map_get_or(vt, nm, "val"), "val"));
+          const g = al_map_get_or(gcs, nm, null);
+          return (
+            al_truthy(acc)
+              ? acc
+              : (
+                al_eq(g, true) ||
+                (
+                  al_equal(al_map_get_or(vt, nm, "val"), "val") &&
+                  al_bool((!(al_truthy(member(g, [sym("b1"), sym("tag0")])))))
+                )
+              )
+          );
         }),
         null,
         xavA64CspTnames(x)
       );
     } else {
-      return true;
+      return al_bool((!(al_truthy(xavA64CspFxkP(x, gcs)))));
     }
   } else {
     return null;
@@ -2554,7 +2580,17 @@ function xavA64CspDpJoinP(x: unknown, gcs: ReadonlyMap<unknown, unknown>): boole
   } else if ((pairp(x) && al_eq(head(x), sym("csel")))) {
     return al_or(xavA64CspDpJoinP(nth(1n, x), gcs), () => xavA64CspDpJoinP(nth(2n, x), gcs));
   } else if (pairp(xavA64CspTnames(x))) {
-    return ((!(al_truthy(xavA64CspFxkP(x, gcs)))) ? xavA64CspGcSafeP(x, gcs) : null);
+    return (
+      (!(al_eq(head(x), sym("f0"))))
+        ? xavListFold(
+          ((acc: boolean, nm: any): boolean => {
+            return (al_truthy(acc) ? acc : al_eq(al_map_get_or(gcs, nm, null), true));
+          }),
+          null,
+          xavA64CspTnames(x)
+        )
+        : null
+    );
   } else {
     return null;
   }

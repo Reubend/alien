@@ -1308,13 +1308,21 @@ func xavA64CspTag0P(x any, gcs map[any]any) bool {
 	} else if alEq(alHead(x), alSym("csel")) {
 		return (alTruthy(xavA64CspTag0P(nth(1, x), gcs)) && alTruthy(xavA64CspTag0P(nth(2, x), gcs)))
 	} else if alTruthy(member(alHead(x), []any{alSym("v"), alSym("w")})) {
-		return (pairp(xavA64CspTnames(x)) &&
+		ns := xavA64CspTnames(x)
+		return (pairp(ns) &&
 			alTruthy(xavListFold(
 				func(acc bool, nm any) bool {
-					return (alTruthy(acc) && alEq(alMapGetOr(gcs, nm, nil), alSym("tag0")))
+					return (alTruthy(acc) || alEq(alMapGetOr(gcs, nm, nil), alSym("tag0")))
+				},
+				nil,
+				ns,
+			)) &&
+			alTruthy(xavListFold(
+				func(acc bool, nm any) bool {
+					return (alTruthy(acc) && (!(alTruthy(member(alMapGetOr(gcs, nm, nil), []any{true, alSym("b1")})))))
 				},
 				true,
-				xavA64CspTnames(x),
+				ns,
 			)))
 	} else {
 		return nil
@@ -2730,17 +2738,21 @@ func xavA64CspPtrSrcP(x any, vt any, gcs map[any]any) bool {
 	} else if (pairp(x) && alEq(alHead(x), alSym("csel"))) {
 		return (alTruthy(xavA64CspPtrSrcP(nth(1, x), vt, gcs)) ||
 			alTruthy(xavA64CspPtrSrcP(nth(2, x), vt, gcs)))
-	} else if (pairp(xavA64CspTnames(x)) && (!(alTruthy(xavA64CspFxkP(x, gcs))))) {
+	} else if (pairp(xavA64CspTnames(x)) && (!(alEq(alHead(x), alSym("f0"))))) {
 		if mapp(vt) {
 			return xavListFold(
 				func(acc bool, nm any) bool {
-					return (alTruthy(acc) || alEqual(alMapGetOr(vt, nm, "val"), "val"))
+					g := alMapGetOr(gcs, nm, nil)
+					return (alTruthy(acc) ||
+						alEq(g, true) ||
+						(alEqual(alMapGetOr(vt, nm, "val"), "val") &&
+							(!(alTruthy(member(g, []any{alSym("b1"), alSym("tag0")}))))))
 				},
 				nil,
 				xavA64CspTnames(x),
 			)
 		} else {
-			return true
+			return (!(alTruthy(xavA64CspFxkP(x, gcs))))
 		}
 	} else {
 		return nil
@@ -2757,7 +2769,14 @@ func xavA64CspDpJoinP(x any, gcs map[any]any) bool {
 	} else if (pairp(x) && alEq(alHead(x), alSym("csel"))) {
 		return (alTruthy(xavA64CspDpJoinP(nth(1, x), gcs)) || alTruthy(xavA64CspDpJoinP(nth(2, x), gcs)))
 	} else if pairp(xavA64CspTnames(x)) {
-		return ((!(alTruthy(xavA64CspFxkP(x, gcs)))) && alTruthy(xavA64CspGcSafeP(x, gcs)))
+		return ((!(alEq(alHead(x), alSym("f0")))) &&
+			alTruthy(xavListFold(
+				func(acc bool, nm any) bool {
+					return (alTruthy(acc) || alEq(alMapGetOr(gcs, nm, nil), true))
+				},
+				nil,
+				xavA64CspTnames(x),
+			)))
 	} else {
 		return nil
 	}

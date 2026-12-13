@@ -2721,9 +2721,14 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else if (al_is_pair(xav_a64_csp_tnames(a)) &&
     al_is_pair(xav_a64_csp_tnames(b)) &&
     al_is_pair(xav_a64_csp_tinter(xav_a64_csp_tnames(a), xav_a64_csp_tnames(b)))) {
-    return xav_a64_csp_tmk(
+    const auto inter = xav_a64_csp_tinter(xav_a64_csp_tnames(a), xav_a64_csp_tnames(b));
+    const auto res = xav_a64_csp_tmk(
       [&]() -> AlVal {
-        if (al_eq(al_head(a), al_sym("f0")) && al_eq(al_head(b), al_sym("f0"))) {
+        if (al_truthy(xav_a64_csp_tag0_p(a, gcs)) &&
+          al_truthy(xav_a64_csp_tag0_p(b, gcs)) &&
+          (al_eq(al_head(a), al_sym("f0")) ||
+            al_eq(al_head(b), al_sym("f0")) ||
+            (!(al_truthy(xav_a64_csp_tag0_p(xav_a64_csp_tmk(al_sym("w"), inter), gcs)))))) {
           return al_sym("f0");
         } else if (al_eq(al_head(a), al_sym("v")) && al_eq(al_head(b), al_sym("v"))) {
           return al_sym("v");
@@ -2731,8 +2736,18 @@ template <typename C> inline auto al_reverse(const C& xs) {
           return al_sym("w");
         }
       }(),
-      xav_a64_csp_tinter(xav_a64_csp_tnames(a), xav_a64_csp_tnames(b))
+      inter
     );
+    if ((al_truthy(xav_a64_csp_dp_join_p(a, gcs)) || al_truthy(xav_a64_csp_dp_join_p(b, gcs))) &&
+      (!(al_truthy(xav_a64_csp_dp_join_p(res, gcs))))) {
+      if (xav_a64_csp_gc_safe_p(a, gcs) && xav_a64_csp_gc_safe_p(b, gcs)) {
+        return al_sym("gcok");
+      } else {
+        return al_sym("dp");
+      }
+    } else {
+      return res;
+    }
   } else if (al_eq(a, al_sym("clob")) || al_eq(b, al_sym("clob"))) {
     return al_sym("clob");
   } else if (al_eq(a, al_sym("stale")) || al_eq(b, al_sym("stale"))) {
@@ -2787,14 +2802,22 @@ template <typename C> inline auto al_reverse(const C& xs) {
       (al_tail(x) == int64_t{15}) ||
       ((al_tail(x) & int64_t{7}) == int64_t{0}));
   } else if (al_truthy(al_member(al_head(x), sexp(al_sym("v"), al_sym("w"))))) {
-    return (al_is_pair(xav_a64_csp_tnames(x)) &&
+    const auto ns = xav_a64_csp_tnames(x);
+    return (al_is_pair(ns) &&
       al_truthy(xav_list_fold(
         [=](bool acc, auto nm) -> bool {
-          return (acc &&
+          return (acc ||
             (!(al_is_null(al_member(al_map_get_or(gcs, nm, nullptr), sexp(al_sym("b1"), al_sym("tag0")))))));
         },
+        nullptr,
+        ns
+      )) &&
+      al_truthy(xav_list_fold(
+        [=](bool acc, auto nm) -> bool {
+          return (acc && (!(al_eq(al_map_get_or(gcs, nm, nullptr), true))));
+        },
         true,
-        xav_a64_csp_tnames(x)
+        ns
       )));
   } else {
     return false;
@@ -3118,6 +3141,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
         } else if (al_is_pair(fr) && al_eq(al_head(fr), al_sym("c")) && xav_a64_csp_gc_safe_p(x, al_tail(fr))) {
           return al_put(m, al_head(pr), tn(pr));
         } else if (al_is_pair(fr) &&
+          al_eq(al_head(fr), al_sym("c0")) &&
+          al_truthy(xav_a64_csp_tag0_p(x, al_tail(fr)))) {
+          return al_put(m, al_head(pr), tn(pr));
+        } else if (al_is_pair(fr) && al_eq(al_head(fr), al_sym("cf")) && xav_a64_csp_fxk_p(x, al_tail(fr))) {
+          return al_put(m, al_head(pr), tn(pr));
+        } else if (al_is_pair(fr) &&
           al_eq(al_head(fr), al_sym("sel")) &&
           al_truthy(xav_a64_csp_sel_match_p(x, al_tail(fr), gcs))) {
           return al_put(m, al_head(pr), tn(pr));
@@ -3205,8 +3234,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
         ns
       )
     );
-    if (!(al_eq(r, al_sym("unk")))) {
+    if ((!(al_eq(r, al_sym("unk")))) &&
+      ((!(al_truthy(xav_a64_csp_dp_join_p(x, gcs)))) || al_truthy(xav_a64_csp_dp_join_p(r, gcs)))) {
       return r;
+    } else if (al_truthy(xav_a64_csp_tag0_p(x, gcs))) {
+      return al_sym("tag0");
+    } else if (xav_a64_csp_fxk_p(x, gcs)) {
+      return al_sym("fxk");
     } else if (xav_a64_csp_gc_safe_p(x, gcs)) {
       return al_sym("gcok");
     } else {
@@ -3554,18 +3588,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
   return ((!(al_is_pair(x) && al_eq(al_head(x), al_sym("f0")))) &&
     al_truthy(xav_list_fold(
       [=](bool acc, auto nm) -> bool {
-        return (acc || al_equal(al_map_get_or(vt, nm, "val"), "val"));
+        return (acc || (al_equal(al_map_get_or(vt, nm, "val"), "val") && (!(al_has(raw, nm)))));
       },
       nullptr,
       xav_a64_csp_tnames(x)
-    )) &&
-    (!(al_truthy(xav_list_fold(
-      [=](bool acc, auto nm) -> bool {
-        return (acc || al_has(raw, nm));
-      },
-      nullptr,
-      xav_a64_csp_tnames(x)
-    )))));
+    )));
 }
 
 /// Safepoint invalidation: `val` tokens and GC-safe words of unknown value (`gcok`, a `val` a join lost the name of) in
@@ -4159,8 +4186,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
           xav_a64_csp_tnames(x)
         )
       );
-      if (!(al_eq(r, al_sym("unk")))) {
+      if ((!(al_eq(r, al_sym("unk")))) &&
+        ((!(al_truthy(xav_a64_csp_dp_join_p(x, gcs)))) || al_truthy(xav_a64_csp_dp_join_p(r, gcs)))) {
         return r;
+      } else if (al_truthy(xav_a64_csp_tag0_p(x, gcs))) {
+        return al_sym("tag0");
+      } else if (xav_a64_csp_fxk_p(x, gcs)) {
+        return al_sym("fxk");
       } else if (xav_a64_csp_gc_safe_p(x, gcs)) {
         return al_sym("gcok");
       } else {

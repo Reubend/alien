@@ -1036,7 +1036,17 @@ template <typename C> inline auto al_reverse(const C& xs) {
           const auto kw = al_map_get_or(al_at_c<9>(ax), fa, nullptr);
           const auto acc0 = al_if(al_truthy(fixnump(kw)), [&]() { return al_cons(al_cons(al_cons(al_sym("k"), kw), al_cons(al_sym("w"), tp)), acc); }, [&]() { return acc; });
           if ((!(sl == int64_t{-1})) && al_has(al_at_c<8>(ax), tp)) {
-            const auto a1 = al_cons(al_cons(sl, al_cons(al_cons(al_sym("c"), al_at_c<8>(ax)), al_cons(al_sym("w"), tp))), al_cons(al_cons(sl, al_cons(al_cons(al_sym("v"), fa), al_cons(al_sym("v"), tp))), al_cons(al_cons(sl, al_cons(al_cons(al_sym("w"), fa), al_cons(al_sym("w"), tp))), acc0)));
+            const auto gt = al_get(al_at_c<8>(ax), tp);
+            const auto ck = [&]() -> AlVal {
+              if (al_eq(gt, al_sym("tag0"))) {
+                return al_sym("c0");
+              } else if (al_eq(gt, al_sym("b1"))) {
+                return al_sym("cf");
+              } else {
+                return al_sym("c");
+              }
+            }();
+            const auto a1 = al_cons(al_cons(sl, al_cons(al_cons(ck, al_at_c<8>(ax)), al_cons(al_sym("w"), tp))), al_cons(al_cons(sl, al_cons(al_cons(al_sym("v"), fa), al_cons(al_sym("v"), tp))), al_cons(al_cons(sl, al_cons(al_cons(al_sym("w"), fa), al_cons(al_sym("w"), tp))), acc0)));
             if (uniq) {
               return al_cons(al_cons(al_cons(al_sym("v"), fa), al_cons(al_sym("v"), tp)), al_cons(al_cons(al_cons(al_sym("w"), fa), al_cons(al_sym("w"), tp)), a1));
             } else {

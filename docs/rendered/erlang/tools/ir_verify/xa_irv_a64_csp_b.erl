@@ -413,7 +413,15 @@ xav_a64_csp_arg_ren(As, Ps, Acc, Ax, Uniq) ->
                         false -> Acc
                     end,
                     case ((not (Sl =:= -1)) andalso maps:is_key(Tp, al_at(Ax, 8))) of
-                        true -> A1 = [[Sl | [al_cons(c, al_at(Ax, 8)) | al_cons(w, Tp)]] | [[Sl | [al_cons(v, Fa) | al_cons(v, Tp)]] | al_cons([Sl | [al_cons(w, Fa) | al_cons(w, Tp)]], Acc0)]],
+                        true -> Gt = maps:get(Tp, al_at(Ax, 8), nil),
+                        Ck = case (Gt =:= tag0) of
+                            true -> c0;
+                            false -> case (Gt =:= b1) of
+                                true -> cf;
+                                false -> c
+                            end
+                        end,
+                        A1 = [[Sl | [al_cons(Ck, al_at(Ax, 8)) | al_cons(w, Tp)]] | [[Sl | [al_cons(v, Fa) | al_cons(v, Tp)]] | al_cons([Sl | [al_cons(w, Fa) | al_cons(w, Tp)]], Acc0)]],
                         case al_truthy(Uniq) of
                             true -> [[al_cons(v, Fa) | al_cons(v, Tp)] | al_cons([al_cons(w, Fa) | al_cons(w, Tp)], A1)];
                             false -> A1

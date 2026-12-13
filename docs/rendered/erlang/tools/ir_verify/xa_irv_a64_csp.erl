@@ -2125,16 +2125,30 @@ xav_a64_csp_tjoin(A, B, Gcs) ->
         false -> case (al_pairp(xav_a64_csp_tnames(A)) andalso
             al_pairp(xav_a64_csp_tnames(B)) andalso
             al_pairp(xav_a64_csp_tinter(xav_a64_csp_tnames(A), xav_a64_csp_tnames(B)))) of
-            true -> xav_a64_csp_tmk(
-                case ((al_car(A) =:= f0) andalso (al_car(B) =:= f0)) of
+            true -> Inter = xav_a64_csp_tinter(xav_a64_csp_tnames(A), xav_a64_csp_tnames(B)),
+            Res = xav_a64_csp_tmk(
+                case (al_truthy(xav_a64_csp_tag0_p(A, Gcs)) andalso
+                    al_truthy(xav_a64_csp_tag0_p(B, Gcs)) andalso
+                    ((al_car(A) =:= f0) orelse
+                        (al_car(B) =:= f0) orelse
+                        (not al_truthy(xav_a64_csp_tag0_p(xav_a64_csp_tmk(w, Inter), Gcs))))) of
                     true -> f0;
                     false -> case ((al_car(A) =:= v) andalso (al_car(B) =:= v)) of
                         true -> v;
                         false -> w
                     end
                 end,
-                xav_a64_csp_tinter(xav_a64_csp_tnames(A), xav_a64_csp_tnames(B))
-            );
+                Inter
+            ),
+            case ((al_truthy(xav_a64_csp_dp_join_p(A, Gcs)) orelse al_truthy(xav_a64_csp_dp_join_p(B, Gcs))) andalso
+                (not al_truthy(xav_a64_csp_dp_join_p(Res, Gcs)))) of
+                true ->
+                    case (al_truthy(xav_a64_csp_gc_safe_p(A, Gcs)) andalso al_truthy(xav_a64_csp_gc_safe_p(B, Gcs))) of
+                        true -> gcok;
+                        false -> dp
+                    end;
+                false -> Res
+            end;
             false -> case ((A =:= clob) orelse (B =:= clob)) of
                 true -> clob;
                 false -> case ((A =:= stale) orelse (B =:= stale)) of
@@ -2200,17 +2214,30 @@ xav_a64_csp_fxk_p(X, Gcs) ->
                     false -> case (al_car(X) =:= k) of
                         true -> ((al_cdr(X) =:= 7) orelse (al_cdr(X) =:= 15) orelse ((al_cdr(X) band 7) =:= 0));
                         false -> case al_truthy(member(al_car(X), [v, w])) of
-                            true -> case al_pairp(xav_a64_csp_tnames(X)) of
+                            true -> Ns = xav_a64_csp_tnames(X),
+                            case (is_list(Ns) andalso Ns =/= []) of
                                 true ->
-                                    xav_list_fold(
-                                        fun(Acc, Nm) -> case al_truthy(Acc) of
-                                                true ->
-                                                    (not al_null(member(al_map_get_or(Gcs, Nm, nil), [b1, tag0])));
-                                                false -> nil
+                                    case al_truthy(xav_list_fold(
+                                        fun(Acc, Nm) -> case Acc of
+                                                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                                                _ ->
+                                                    (not al_null(member(al_map_get_or(Gcs, Nm, nil), [b1, tag0])))
                                             end end,
-                                        true,
-                                        xav_a64_csp_tnames(X)
-                                    );
+                                        nil,
+                                        Ns
+                                    )) of
+                                        true ->
+                                            xav_list_fold(
+                                                fun(Acc_1, Nm_1) -> case al_truthy(Acc_1) of
+                                                        true ->
+                                                            (not (al_map_get_or(Gcs, Nm_1, nil) =:= true));
+                                                        false -> nil
+                                                    end end,
+                                                true,
+                                                Ns
+                                            );
+                                        false -> nil
+                                    end;
                                 false -> nil
                             end;
                             false -> nil
@@ -2540,10 +2567,20 @@ xav_a64_csp_rename(St, Pairs, Gcs) ->
                                     al_truthy(xav_a64_csp_gc_safe_p(X, al_cdr(Fr)))) of
                                     true -> al_put(M, al_car(Pr_1), Tn(Pr_1));
                                     false -> case ((is_list(Fr) andalso Fr =/= []) andalso
-                                        (al_car(Fr) =:= sel) andalso
-                                        al_truthy(xav_a64_csp_sel_match_p(X, al_cdr(Fr), Gcs))) of
+                                        (al_car(Fr) =:= c0) andalso
+                                        al_truthy(xav_a64_csp_tag0_p(X, al_cdr(Fr)))) of
                                         true -> al_put(M, al_car(Pr_1), Tn(Pr_1));
-                                        false -> M
+                                        false -> case ((is_list(Fr) andalso Fr =/= []) andalso
+                                            (al_car(Fr) =:= cf) andalso
+                                            al_truthy(xav_a64_csp_fxk_p(X, al_cdr(Fr)))) of
+                                            true -> al_put(M, al_car(Pr_1), Tn(Pr_1));
+                                            false -> case ((is_list(Fr) andalso Fr =/= []) andalso
+                                                (al_car(Fr) =:= sel) andalso
+                                                al_truthy(xav_a64_csp_sel_match_p(X, al_cdr(Fr), Gcs))) of
+                                                true -> al_put(M, al_car(Pr_1), Tn(Pr_1));
+                                                false -> M
+                                            end
+                                        end
                                     end
                                 end
                             end
@@ -2624,11 +2661,18 @@ xav_a64_csp_ren_tok(X, Gm, Tm, Tos, Gcs) ->
                     Ns
                 )
             ),
-            case (not (R =:= unk)) of
+            case ((not (R =:= unk)) andalso
+                ((not al_truthy(xav_a64_csp_dp_join_p(X, Gcs))) orelse al_truthy(xav_a64_csp_dp_join_p(R, Gcs)))) of
                 true -> R;
-                false -> case al_truthy(xav_a64_csp_gc_safe_p(X, Gcs)) of
-                    true -> gcok;
-                    false -> unk
+                false -> case al_truthy(xav_a64_csp_tag0_p(X, Gcs)) of
+                    true -> tag0;
+                    false -> case al_truthy(xav_a64_csp_fxk_p(X, Gcs)) of
+                        true -> fxk;
+                        false -> case al_truthy(xav_a64_csp_gc_safe_p(X, Gcs)) of
+                            true -> gcok;
+                            false -> unk
+                        end
+                    end
                 end
             end
         end
@@ -2958,27 +3002,15 @@ xav_a64_csp_clob_range(St, R, E, Keep, J) ->
 xav_a64_csp_val_tok_p(X, Vt, Raw) ->
     case (not ((is_list(X) andalso X =/= []) andalso (al_car(X) =:= f0))) of
         true ->
-            case al_truthy(xav_list_fold(
+            xav_list_fold(
                 fun(Acc, Nm) -> case Acc of
                         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                         _ ->
-                            (al_map_get_or(Vt, Nm, "val") =:= "val")
+                            ((al_map_get_or(Vt, Nm, "val") =:= "val") andalso (not maps:is_key(Nm, Raw)))
                     end end,
                 nil,
                 xav_a64_csp_tnames(X)
-            )) of
-                true ->
-                    (not al_truthy(xav_list_fold(
-    fun(Acc_1, Nm_1) -> case Acc_1 of
-            AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
-            _ ->
-                maps:is_key(Nm_1, Raw)
-        end end,
-    nil,
-    xav_a64_csp_tnames(X)
-)));
-                false -> nil
-            end;
+            );
         false -> nil
     end.
 
@@ -3507,11 +3539,18 @@ xav_a64_csp_kill(St, Nm, Gcs) ->
                         xav_a64_csp_tnames(X)
                     )
                 ),
-                case (not (R =:= unk)) of
+                case ((not (R =:= unk)) andalso
+                    ((not al_truthy(xav_a64_csp_dp_join_p(X, Gcs))) orelse al_truthy(xav_a64_csp_dp_join_p(R, Gcs)))) of
                     true -> R;
-                    false -> case al_truthy(xav_a64_csp_gc_safe_p(X, Gcs)) of
-                        true -> gcok;
-                        false -> unk
+                    false -> case al_truthy(xav_a64_csp_tag0_p(X, Gcs)) of
+                        true -> tag0;
+                        false -> case al_truthy(xav_a64_csp_fxk_p(X, Gcs)) of
+                            true -> fxk;
+                            false -> case al_truthy(xav_a64_csp_gc_safe_p(X, Gcs)) of
+                                true -> gcok;
+                                false -> unk
+                            end
+                        end
                     end
                 end;
             false -> X

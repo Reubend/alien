@@ -373,22 +373,28 @@ def xav_a64_csp_arg_ren(as_: Any, ps: list[Any], acc: list[Any], ax: list[Any], 
                                                 (
                                                     lambda acc0:
                                                         ((
-                                                            lambda a1:
+                                                            lambda gt:
                                                                 (
-                                                                    cons(
-                                                                        cons(cons(sym("v"), fa), cons(sym("v"), tp)),
-                                                                        cons(cons(cons(sym("w"), fa), cons(sym("w"), tp)), a1)
-                                                                    )
-                                                                    if al_truthy(uniq)
-                                                                    else a1
-                                                                )
-                                                        )(cons(
-                                                                cons(sl, cons(cons(sym("c"), al_at(ax, 8)), cons(sym("w"), tp))),
-                                                                cons(
-                                                                    cons(sl, cons(cons(sym("v"), fa), cons(sym("v"), tp))),
-                                                                    cons(cons(sl, cons(cons(sym("w"), fa), cons(sym("w"), tp))), acc0)
-                                                                )
-                                                            )) if ((not al_num_eq(sl, -1)) and (tp in al_at(ax, 8))) else ((
+                                                                    lambda ck:
+                                                                        (
+                                                                            lambda a1:
+                                                                                (
+                                                                                    cons(
+                                                                                        cons(cons(sym("v"), fa), cons(sym("v"), tp)),
+                                                                                        cons(cons(cons(sym("w"), fa), cons(sym("w"), tp)), a1)
+                                                                                    )
+                                                                                    if al_truthy(uniq)
+                                                                                    else a1
+                                                                                )
+                                                                        )(cons(
+                                                                                cons(sl, cons(cons(ck, al_at(ax, 8)), cons(sym("w"), tp))),
+                                                                                cons(
+                                                                                    cons(sl, cons(cons(sym("v"), fa), cons(sym("v"), tp))),
+                                                                                    cons(cons(sl, cons(cons(sym("w"), fa), cons(sym("w"), tp))), acc0)
+                                                                                )
+                                                                            ))
+                                                                )((sym("c0") if al_eq(gt, sym("tag0")) else (sym("cf") if al_eq(gt, sym("b1")) else sym("c"))))
+                                                        )((al_at(ax, 8)).get(tp)) if ((not al_num_eq(sl, -1)) and (tp in al_at(ax, 8))) else ((
                                                             lambda a1:
                                                                 (
                                                                     cons(

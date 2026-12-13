@@ -400,8 +400,10 @@ fn xav_a64_csp_arg_ren(as_: Val, ps: Vec<Val>, acc: Vec<Val>, ax: Vec<Val>, uniq
                 acc
             };
             if ((!(sl == -1)) && (al_at(ax, 8)).contains_key(tp)) {
+                let gt = (al_at(ax, 8)).get(tp);
+                let ck = (if al_eq(gt, sym("tag0")) { sym("c0") } else { (if al_eq(gt, sym("b1")) { sym("cf") } else { sym("c") }) });
                 let a1 = cons(
-                    cons(sl, cons(cons(sym("c"), al_at(ax, 8)), cons(sym("w"), tp))),
+                    cons(sl, cons(cons(ck, al_at(ax, 8)), cons(sym("w"), tp))),
                     cons(
                         cons(sl, cons(cons(sym("v"), fa), cons(sym("v"), tp))),
                         cons(cons(sl, cons(cons(sym("w"), fa), cons(sym("w"), tp))), acc0)

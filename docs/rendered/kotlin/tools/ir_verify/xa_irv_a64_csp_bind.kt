@@ -1131,11 +1131,15 @@ private fun xavA64CspTag0P(x: Any?, gcs: Map<Any?, Any?>): Boolean {
             return (xavA64CspTag0P(nth(1L, x), gcs) && xavA64CspTag0P(nth(2L, x), gcs))
         }
         (member(x.first, listOf("v", "w"))) != null -> {
-            return (pairp(xavA64CspTnames(x)) &&
+            val ns = xavA64CspTnames(x)
+            return (pairp(ns) &&
+                (xavListFold({ acc: Boolean, nm -> (acc || gcs.getOrDefault(nm, null) == "tag0") }, null, ns)) != null &&
                 (xavListFold(
-                    { acc: Boolean, nm -> (acc && gcs.getOrDefault(nm, null) == "tag0") },
+                    { acc: Boolean, nm ->
+                        (acc && !((member(gcs.getOrDefault(nm, null), listOf(true, "b1"))) != null))
+                    },
                     true,
-                    xavA64CspTnames(x)
+                    ns
                 )) != null)
         }
         else -> {
@@ -2554,15 +2558,20 @@ private fun xavA64CspPtrSrcP(x: Any?, vt: Any?, gcs: Map<Any?, Any?>): Boolean {
         (pairp(x) && x.first == "csel") -> {
             return (xavA64CspPtrSrcP(nth(1L, x), vt, gcs) || xavA64CspPtrSrcP(nth(2L, x), vt, gcs))
         }
-        (pairp(xavA64CspTnames(x)) && !((xavA64CspFxkP(x, gcs)) != null)) -> {
+        (pairp(xavA64CspTnames(x)) && !(x.first == "f0")) -> {
             if (mapp(vt)) {
                 return xavListFold(
-                    { acc: Boolean, nm -> (acc || vt.getOrDefault(nm, "val") == "val") },
+                    { acc: Boolean, nm ->
+                        val g = gcs.getOrDefault(nm, null)
+                        (acc ||
+                            g == true ||
+                            (vt.getOrDefault(nm, "val") == "val" && !((member(g, listOf("b1", "tag0"))) != null)))
+                    },
                     null,
                     xavA64CspTnames(x)
                 )
             } else {
-                return true
+                return !((xavA64CspFxkP(x, gcs)) != null)
             }
         }
         else -> {
@@ -2584,7 +2593,12 @@ private fun xavA64CspDpJoinP(x: Any?, gcs: Map<Any?, Any?>): Boolean {
             return (xavA64CspDpJoinP(nth(1L, x), gcs) || xavA64CspDpJoinP(nth(2L, x), gcs))
         }
         pairp(xavA64CspTnames(x)) -> {
-            return (!((xavA64CspFxkP(x, gcs)) != null) && (xavA64CspGcSafeP(x, gcs)) != null)
+            return (!(x.first == "f0") &&
+                (xavListFold(
+                    { acc: Boolean, nm -> (acc || gcs.getOrDefault(nm, null) == true) },
+                    null,
+                    xavA64CspTnames(x)
+                )) != null)
         }
         else -> {
             return null

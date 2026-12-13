@@ -347,7 +347,17 @@ private func xavA64CspArgRen(_ `as`: Any, _ ps: [Any], _ acc: [Any], _ ax: [Any]
                     let kw = ax[9][fa, default: nil]
                     let acc0 = (fixnump(kw) != nil ? ((("k", kw), ("w", tp)), acc) : acc)
                     if (!(sl == -1) && (ax[8].index(forKey: tp) != nil)) {
-                        let a1 = ((sl, (("c", ax[8]), ("w", tp))), ((sl, (("v", fa), ("v", tp))), ((sl, (("w", fa), ("w", tp))), acc0)))
+                        let gt = ax[8][tp]
+                        let ck = ({
+                            if gt == "tag0" {
+                                return "c0"
+                            } else if gt == "b1" {
+                                return "cf"
+                            } else {
+                                return "c"
+                            }
+                        }())
+                        let a1 = ((sl, ((ck, ax[8]), ("w", tp))), ((sl, (("v", fa), ("v", tp))), ((sl, (("w", fa), ("w", tp))), acc0)))
                         if uniq {
                             return ((("v", fa), ("v", tp)), ((("w", fa), ("w", tp)), a1))
                         } else {

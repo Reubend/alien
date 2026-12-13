@@ -2142,7 +2142,22 @@ fn xav_a64_csp_tjoin(a: Val, b: Val, gcs: HashMap<Val, Val>) -> Val {
     } else if (pairp(xav_a64_csp_tnames(a)) &&
         pairp(xav_a64_csp_tnames(b)) &&
         pairp(xav_a64_csp_tinter(xav_a64_csp_tnames(a), xav_a64_csp_tnames(b)))) {
-        xav_a64_csp_tmk((if (al_eq(head(a), sym("f0")) && al_eq(head(b), sym("f0"))) { sym("f0") } else { (if (al_eq(head(a), sym("v")) && al_eq(head(b), sym("v"))) { sym("v") } else { sym("w") }) }), xav_a64_csp_tinter(xav_a64_csp_tnames(a), xav_a64_csp_tnames(b)))
+        let inter = xav_a64_csp_tinter(xav_a64_csp_tnames(a), xav_a64_csp_tnames(b));
+        let res = xav_a64_csp_tmk((if (al_truthy(&(xav_a64_csp_tag0_p(a, gcs))) &&
+            al_truthy(&(xav_a64_csp_tag0_p(b, gcs))) &&
+            (al_eq(head(a), sym("f0")) ||
+                al_eq(head(b), sym("f0")) ||
+                (!(al_truthy(&(xav_a64_csp_tag0_p(xav_a64_csp_tmk(sym("w"), inter), gcs))))))) { sym("f0") } else { (if (al_eq(head(a), sym("v")) && al_eq(head(b), sym("v"))) { sym("v") } else { sym("w") }) }), inter);
+        if ((al_truthy(&(xav_a64_csp_dp_join_p(a, gcs))) || al_truthy(&(xav_a64_csp_dp_join_p(b, gcs)))) &&
+            (!(al_truthy(&(xav_a64_csp_dp_join_p(res, gcs)))))) {
+            if (al_truthy(&(xav_a64_csp_gc_safe_p(a, gcs))) && al_truthy(&(xav_a64_csp_gc_safe_p(b, gcs)))) {
+                sym("gcok")
+            } else {
+                sym("dp")
+            }
+        } else {
+            res
+        }
     } else if (al_eq(a, sym("clob")) || al_eq(b, sym("clob"))) {
         sym("clob")
     } else if (al_eq(a, sym("stale")) || al_eq(b, sym("stale"))) {
@@ -2192,18 +2207,29 @@ fn xav_a64_csp_fxk_p(x: Val, gcs: HashMap<Val, Val>) -> bool {
     } else if al_eq(head(x), sym("k")) {
         ((tail(x) == 7) || ((tail(x) == 15) || ((tail(x) & 7) == 0)))
     } else if al_truthy(&(member(head(x), vec![sym("v"), sym("w")]))) {
-        if pairp(xav_a64_csp_tnames(x)) {
-            xav_list_fold(
-                (|acc: bool, nm| -> bool {
-                    if al_truthy(&(acc)) {
-                        (!((member(al_map_get_or(gcs, nm, None), vec![sym("b1"), sym("tag0")])).is_none()))
-                    } else {
-                        None
-                    }
-                }),
-                true,
-                xav_a64_csp_tnames(x)
-            )
+        let ns = xav_a64_csp_tnames(x);
+        if pairp(ns) {
+            if al_truthy(&(xav_list_fold(
+                    (|acc: bool, nm| -> bool {
+                        if al_truthy(&(acc)) {
+                            acc
+                        } else {
+                            (!((member(al_map_get_or(gcs, nm, None), vec![sym("b1"), sym("tag0")])).is_none()))
+                        }
+                    }),
+                    None,
+                    ns
+                ))) {
+                xav_list_fold(
+                    (|acc: bool, nm| -> bool {
+                        (if al_truthy(&(acc)) { (!(al_eq(al_map_get_or(gcs, nm, None), true))) } else { None })
+                    }),
+                    true,
+                    ns
+                )
+            } else {
+                None
+            }
         } else {
             None
         }
@@ -2506,6 +2532,10 @@ fn xav_a64_csp_rename(st: Vec<Val>, pairs: Vec<Val>, gcs: HashMap<Val, Val>) -> 
                     map_put(m, head(pr), tn(pr))
                 } else if (pairp(fr) && al_eq(head(fr), sym("c")) && al_truthy(&(xav_a64_csp_gc_safe_p(x, tail(fr))))) {
                     map_put(m, head(pr), tn(pr))
+                } else if (pairp(fr) && al_eq(head(fr), sym("c0")) && al_truthy(&(xav_a64_csp_tag0_p(x, tail(fr))))) {
+                    map_put(m, head(pr), tn(pr))
+                } else if (pairp(fr) && al_eq(head(fr), sym("cf")) && al_truthy(&(xav_a64_csp_fxk_p(x, tail(fr))))) {
+                    map_put(m, head(pr), tn(pr))
                 } else if (pairp(fr) &&
                     al_eq(head(fr), sym("sel")) &&
                     al_truthy(&(xav_a64_csp_sel_match_p(x, tail(fr), gcs)))) {
@@ -2588,8 +2618,14 @@ fn xav_a64_csp_ren_tok(x: Val, gm: HashMap<Val, Val>, tm: HashMap<Val, Val>, tos
             None,
             ns
         ));
-        if (!(al_eq(r, sym("unk")))) {
+        if ((!(al_eq(r, sym("unk")))) &&
+            ((!(al_truthy(&(xav_a64_csp_dp_join_p(x, gcs))))) ||
+                al_truthy(&(xav_a64_csp_dp_join_p(r, gcs))))) {
             r
+        } else if al_truthy(&(xav_a64_csp_tag0_p(x, gcs))) {
+            sym("tag0")
+        } else if al_truthy(&(xav_a64_csp_fxk_p(x, gcs))) {
+            sym("fxk")
         } else if al_truthy(&(xav_a64_csp_gc_safe_p(x, gcs))) {
             sym("gcok")
         } else {
@@ -2864,23 +2900,17 @@ fn xav_a64_csp_clob_range(st: Vec<Val>, r: i64, e: i64, keep: i64, j: i64) -> Ve
 // local
 fn xav_a64_csp_val_tok_p(x: Val, vt: HashMap<Val, Val>, raw: HashMap<Val, Val>) -> bool {
     if (!(pairp(x) && al_eq(head(x), sym("f0")))) {
-        if al_truthy(&(xav_list_fold(
-                (|acc: bool, nm| -> bool {
-                    (if al_truthy(&(acc)) { acc } else { (al_map_get_or(vt, nm, "val") == "val") })
-                }),
-                None,
-                xav_a64_csp_tnames(x)
-            ))) {
-            (!(al_truthy(&(xav_list_fold(
-                (|acc: bool, nm| -> bool {
-                    (if al_truthy(&(acc)) { acc } else { raw.contains_key(nm) })
-                }),
-                None,
-                xav_a64_csp_tnames(x)
-            )))))
-        } else {
-            None
-        }
+        xav_list_fold(
+            (|acc: bool, nm| -> bool {
+                if al_truthy(&(acc)) {
+                    acc
+                } else {
+                    ((al_map_get_or(vt, nm, "val") == "val") && (!raw.contains_key(nm)))
+                }
+            }),
+            None,
+            xav_a64_csp_tnames(x)
+        )
     } else {
         None
     }
@@ -3358,8 +3388,14 @@ fn xav_a64_csp_kill(st: Vec<Val>, nm: Val, gcs: HashMap<Val, Val>) -> Vec<Val> {
                 None,
                 xav_a64_csp_tnames(x)
             ));
-            if (!(al_eq(r, sym("unk")))) {
+            if ((!(al_eq(r, sym("unk")))) &&
+                ((!(al_truthy(&(xav_a64_csp_dp_join_p(x, gcs))))) ||
+                    al_truthy(&(xav_a64_csp_dp_join_p(r, gcs))))) {
                 r
+            } else if al_truthy(&(xav_a64_csp_tag0_p(x, gcs))) {
+                sym("tag0")
+            } else if al_truthy(&(xav_a64_csp_fxk_p(x, gcs))) {
+                sym("fxk")
             } else if al_truthy(&(xav_a64_csp_gc_safe_p(x, gcs))) {
                 sym("gcok")
             } else {
