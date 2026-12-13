@@ -1093,7 +1093,13 @@
            (and (not (lu/clen-at-p "Content-Length: 0" mx))
                 (not (lu/ctype-at-p "Content-Type: utf-8" mx))))
          (check-eq "lsp_util splice-bounded invalid/wrapped bounds"
-           "hello" (lu/splice-bounded "hello" mx (fx- 0 mx) "x")))))
+           "hello" (lu/splice-bounded "hello" mx (fx- 0 mx) "x"))
+         (check "lsp_util hex4 61-bit wraparound & bounds guard"
+           (and (fx= (lu/hex4 "1234" 1152921504606846974 4) -1)
+                (fx= (lu/hex4 "1234" -1 4) -1)
+                (fx= (lu/hex4 "1234" 0 -1152921504606846976) -1)
+                (fx= (lu/hex4 "1234" 1 100) -1)
+                (fx= (lu/hex4 "12ab" 0 4) 4779))))))
 
 (def main () -> str
   (if (and (test-json) (test-framing) (test-positions) (test-uris) (test-reader) (test-index) (test-protocol) (test-features)

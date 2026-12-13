@@ -109,11 +109,12 @@
                (t (values lo2 (fxor hi2 (fx- 4294967296 (fxshl 1 (fx- tot 32)))) (fx+ p 1))))))
           (t (rd-s64-loop s (fx+ p 1) end (fx+ shift 7) lo2 hi2))))))
 
-  ;; Little-endian u32 of 4 bytes at p via single-load bytes-u32-at.
+  ;; Little-endian u32 of 4 bytes at p via single-load bytes-u32-at (subtraction bound prevents 61-bit wrap).
   (def rd-u32le ((s str) (p i64) (end i64)) -> (values i64 i64)
-    (if (fx> (fx+ p 4) end)
-      (values 0 -1)
-      (values (bytes-u32-at s p) (fx+ p 4))))
+    (let ((lim (if (fx< end (len s)) end (len s))))
+      (if (or (fx< p 0) (fx< lim 4) (fx> p (fx- lim 4)))
+        (values 0 -1)
+        (values (bytes-u32-at s p) (fx+ p 4)))))
 
   ;; True when a continuation byte at i lies within [lo, hi].
   (def- utf8-cont ((s str) (i i64) (n i64) (lo i64) (hi i64)) -> bool

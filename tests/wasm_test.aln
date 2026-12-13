@@ -8,6 +8,7 @@
 ;;; cases so their expectations can be replayed against another engine.
 
 (import wasm :as w)
+(import wasm_bin :as wb)
 (import result :as r)
 
 ;; ---------------------------------------------------------------------------
@@ -1425,7 +1426,12 @@
         (let ((e (inst-err (w/make-wasmconfig nil 256 1024 1048576 1000 67108864 1000 1000 100 100 100 100 100 100 4 100 100) cm (map))))
           (if (>= (string-find e "function body too large" 0) 0) "function body too large" e)))
       (ck "module size limit" "wasm: malformed: module larger than max-bytes"
-        (inst-err (w/make-wasmconfig nil 256 1024 1048576 1000 8 1000 1000 100 100 100 100 100 100 100 100 100) cm (map))))))
+        (inst-err (w/make-wasmconfig nil 256 1024 1048576 1000 8 1000 1000 100 100 100 100 100 100 100 100 100) cm (map)))
+      (ckb "rd-u32le 61-bit wraparound & bounds guard"
+        (and (bind ((v0 i64) (p0 i64)) (wb/rd-u32le "abcd" 1152921504606846974 4) (and (fx= v0 0) (fx= p0 -1)))
+             (bind ((v1 i64) (p1 i64)) (wb/rd-u32le "abcd" -1 4) (and (fx= v1 0) (fx= p1 -1)))
+             (bind ((v2 i64) (p2 i64)) (wb/rd-u32le "abcd" 0 -1152921504606846976) (and (fx= v2 0) (fx= p2 -1)))
+             (bind ((v3 i64) (p3 i64)) (wb/rd-u32le "abcd" 1 100) (and (fx= v3 0) (fx= p3 -1))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Fixture dump (for replaying the expectations against another engine) and entry points

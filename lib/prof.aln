@@ -150,9 +150,9 @@
   ;; JSON decoder (RFC 8259, depth-limited, never raises)
   ;; ---------------------------------------------------------------------------
 
-  ;; Parses exactly four hex digits at s[i..i+4), or -1.
+  ;; Parses four hex digits at s[i..i+4) within n bytes, or -1 (subtraction bound prevents 61-bit wrap).
   (def- hex4 ((s str) (i i64) (n i64)) -> i64
-    (if (fx> (fx+ i 4) n) -1 (hex-loop s i (fx+ i 4) 0)))
+    (if (or (fx< i 0) (fx< n 4) (fx> i (fx- n 4))) -1 (hex-loop s i (fx+ i 4) 0)))
 
   ;; Scans a JSON string body from i (just past the opening quote) up to its first escape; a string without escapes
   ;; is one substring from seg.
@@ -276,67 +276,81 @@
       ((JStr x) x)
       (_ "")))
 
-  ;; Parses the elements of a JSON array after its first element position i.
-  (def- jp-array-items ((s str) (i i64) (n i64) (depth i64) (acc (list JVal))) -> JP
-    (match (jp-value s i n (fx+ depth 1))
-      ((JPErr m) (JPErr m))
-      ((JPOk v j0)
-       (let ((j (skip-ws s j0 n)))
+  ;; Explicit container frame for O(1)-stack iterative JSON decoding on Wasm32 --wasm-no-tail-call.
+  (data JpFrame
+    (JpArrF (acc (list JVal)))
+    (JpObjF (key str) (acc (list (pair str JVal)))))
+
+  ;; Single self-tail-recursive JSON parser (phase 0 value, 1 return value to parent, 2 object key).
+  (def- jp-loop ((phase i64) (s str) (i i64) (n i64) (depth i64) (val JVal) (stk (list JpFrame))) -> JP
+    (cond
+      ((fx= phase 1)
+       (if (null stk)
+         (JPOk val i)
+         (let ((e (skip-ws s i n)) (rest (cdr stk)) (pd (fx- depth 1)))
+           (match (car stk)
+             ((JpArrF acc)
+              (let ((acc2 (cons val acc)))
+                (cond
+                  ((fx>= e n) (JPErr "unterminated JSON array"))
+                  ((fx= (byte s e) 44) (jp-loop 0 s (fx+ e 1) n depth val (cons (JpArrF acc2) rest)))
+                  ((fx= (byte s e) 93) (jp-loop 1 s (fx+ e 1) n pd (JArr (reverse acc2)) rest))
+                  (t (JPErr (cat "expected ',' or ']' at byte " (str e)))))))
+             ((JpObjF key acc)
+              (let ((acc2 (cons (cons key val) acc)))
+                (cond
+                  ((fx>= e n) (JPErr "unterminated JSON object"))
+                  ((fx= (byte s e) 44) (jp-loop 2 s (fx+ e 1) n pd val (cons (JpObjF "" acc2) rest)))
+                  ((fx= (byte s e) 125) (jp-loop 1 s (fx+ e 1) n pd (JObj (reverse acc2)) rest))
+                  (t (JPErr (cat "expected ',' or '}' at byte " (str e)))))))))))
+      ((fx= phase 2)
+       (let ((j (skip-ws s i n)))
+         (if (or (fx>= j n) (not (fx= (byte s j) 34)))
+           (JPErr (cat "expected a JSON object key at byte " (str j)))
+           (match (jp-str-loop s (fx+ j 1) n (fx+ j 1))
+             ((JPErr m) (JPErr m))
+             ((JPOk kv k1)
+              (let ((c (skip-ws s k1 n)))
+                (if (or (fx>= c n) (not (fx= (byte s c) 58)))
+                  (JPErr (cat "expected ':' at byte " (str c)))
+                  (match (car stk)
+                    ((JpObjF _ acc)
+                     (jp-loop 0 s (fx+ c 1) n (fx+ depth 1) val (cons (JpObjF (jval-str kv) acc) (cdr stk))))
+                    (_ (JPErr "internal JSON object frame error"))))))))))
+      (t
+       (let ((j (skip-ws s i n)))
          (cond
-           ((fx>= j n) (JPErr "unterminated JSON array"))
-           ((fx= (byte s j) 44) (jp-array-items s (fx+ j 1) n depth (cons v acc)))
-           ((fx= (byte s j) 93) (JPOk (JArr (reverse (cons v acc))) (fx+ j 1)))
-           (t (JPErr (cat "expected ',' or ']' at byte " (str j)))))))))
+           ((fx>= j n) (JPErr "unexpected end of JSON input"))
+           ((fx> depth 64) (JPErr "JSON nesting deeper than 64 levels"))
+           (t
+            (let ((b (byte s j)))
+              (cond
+                ((fx= b 123)
+                 (let ((k (skip-ws s (fx+ j 1) n)))
+                   (if (and (fx< k n) (fx= (byte s k) 125))
+                     (jp-loop 1 s (fx+ k 1) n depth (JObj nil) stk)
+                     (jp-loop 2 s k n depth val (cons (JpObjF "" nil) stk)))))
+                ((fx= b 91)
+                 (let ((k (skip-ws s (fx+ j 1) n)))
+                   (if (and (fx< k n) (fx= (byte s k) 93))
+                     (jp-loop 1 s (fx+ k 1) n depth (JArr nil) stk)
+                     (jp-loop 0 s k n (fx+ depth 1) val (cons (JpArrF nil) stk)))))
+                ((fx= b 34)
+                 (match (jp-str-loop s (fx+ j 1) n (fx+ j 1))
+                   ((JPErr m) (JPErr m))
+                   ((JPOk v nx) (jp-loop 1 s nx n depth v stk))))
+                ((or (fx= b 45) (digit-p b))
+                 (match (jp-number s j n)
+                   ((JPErr m) (JPErr m))
+                   ((JPOk v nx) (jp-loop 1 s nx n depth v stk))))
+                ((string-eq-at s j "true") (jp-loop 1 s (fx+ j 4) n depth (JBool t) stk))
+                ((string-eq-at s j "false") (jp-loop 1 s (fx+ j 5) n depth (JBool nil) stk))
+                ((string-eq-at s j "null") (jp-loop 1 s (fx+ j 4) n depth (JNull) stk))
+                (t (JPErr (cat "unexpected character in JSON at byte " (str j))))))))))))
 
-  ;; Parses a JSON array whose '[' precedes i.
-  (def- jp-array ((s str) (i i64) (n i64) (depth i64)) -> JP
-    (let ((j (skip-ws s i n)))
-      (if (and (fx< j n) (fx= (byte s j) 93)) (JPOk (JArr nil) (fx+ j 1)) (jp-array-items s j n depth nil))))
-
-  ;; Parses object members starting at the key expected at i; self-tail-recursive so flat objects stay O(1) stack.
-  (def- jp-object-items ((s str) (i i64) (n i64) (depth i64) (acc (list (pair str JVal)))) -> JP
-    (let ((j (skip-ws s i n)))
-      (if (or (fx>= j n) (not (fx= (byte s j) 34)))
-        (JPErr (cat "expected a JSON object key at byte " (str j)))
-        (match (jp-str-loop s (fx+ j 1) n (fx+ j 1))
-          ((JPErr m) (JPErr m))
-          ((JPOk kv k1)
-           (let ((c (skip-ws s k1 n)))
-             (if (or (fx>= c n) (not (fx= (byte s c) 58)))
-               (JPErr (cat "expected ':' at byte " (str c)))
-               (match (jp-value s (fx+ c 1) n (fx+ depth 1))
-                 ((JPErr m) (JPErr m))
-                 ((JPOk v e0)
-                  (let ((e (skip-ws s e0 n))
-                        (acc2 (cons (cons (jval-str kv) v) acc)))
-                    (cond
-                      ((fx>= e n) (JPErr "unterminated JSON object"))
-                      ((fx= (byte s e) 44) (jp-object-items s (fx+ e 1) n depth acc2))
-                      ((fx= (byte s e) 125) (JPOk (JObj (reverse acc2)) (fx+ e 1)))
-                      (t (JPErr (cat "expected ',' or '}' at byte " (str e)))))))))))))))
-
-  ;; Parses a JSON object whose '{' precedes i.
-  (def- jp-object ((s str) (i i64) (n i64) (depth i64)) -> JP
-    (let ((j (skip-ws s i n)))
-      (if (and (fx< j n) (fx= (byte s j) 125)) (JPOk (JObj nil) (fx+ j 1)) (jp-object-items s j n depth nil))))
-
-  ;; Parses any JSON value at i, refusing nesting deeper than 64 levels instead of exhausting the stack.
+  ;; Parses any JSON value at i, refusing nesting deeper than 64 levels with O(1) call stack.
   (def- jp-value ((s str) (i i64) (n i64) (depth i64)) -> JP
-    (let ((j (skip-ws s i n)))
-      (cond
-        ((fx>= j n) (JPErr "unexpected end of JSON input"))
-        ((fx> depth 64) (JPErr "JSON nesting deeper than 64 levels"))
-        (t
-         (let ((b (byte s j)))
-           (cond
-             ((fx= b 123) (jp-object s (fx+ j 1) n depth))
-             ((fx= b 91) (jp-array s (fx+ j 1) n depth))
-             ((fx= b 34) (jp-str-loop s (fx+ j 1) n (fx+ j 1)))
-             ((or (fx= b 45) (digit-p b)) (jp-number s j n))
-             ((string-eq-at s j "true") (JPOk (JBool t) (fx+ j 4)))
-             ((string-eq-at s j "false") (JPOk (JBool nil) (fx+ j 5)))
-             ((string-eq-at s j "null") (JPOk (JNull) (fx+ j 4)))
-             (t (JPErr (cat "unexpected character in JSON at byte " (str j))))))))))
+    (jp-loop 0 s i n depth (JNull) nil))
 
   ;; Decodes one complete JSON document, rejecting empty input and trailing non-whitespace.
   (def json-decode ((s str)) -> (r/Result JVal str)

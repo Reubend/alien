@@ -171,17 +171,18 @@
       ((equal (car xs) name) t)
       (t (str-member name (cdr xs)))))
 
-  ;; Value of exactly four hex digits at s[i..i+4), or -1.
+  ;; Four hexadecimal digits at s[i..i+4) within n bytes, or -1 (subtraction bound prevents 61-bit wrap).
   (def hex4 ((s str) (i i64) (n i64)) -> i64
-    (if (fx> (fx+ i 4) n)
-      -1
-      (let ((a (hex-val (byte s i)))
-            (b (hex-val (byte s (fx+ i 1))))
-            (c (hex-val (byte s (fx+ i 2))))
-            (d (hex-val (byte s (fx+ i 3)))))
-        (if (or (fx< a 0) (fx< b 0) (fx< c 0) (fx< d 0))
-          -1
-          (fx+ (fxshl a 12) (fx+ (fxshl b 8) (fx+ (fxshl c 4) d)))))))
+    (let ((lim (if (fx< n (len s)) n (len s))))
+      (if (or (fx< i 0) (fx< lim 4) (fx> i (fx- lim 4)))
+        -1
+        (let ((a (hex-val (byte s i)))
+              (b (hex-val (byte s (fx+ i 1))))
+              (c (hex-val (byte s (fx+ i 2))))
+              (d (hex-val (byte s (fx+ i 3)))))
+          (if (or (fx< a 0) (fx< b 0) (fx< c 0) (fx< d 0))
+            -1
+            (fx+ (fxshl a 12) (fx+ (fxshl b 8) (fx+ (fxshl c 4) d))))))))
 
   ;; Index of the first non-digit byte at or after i.
   (def scan-digits ((s str) (i i64) (n i64)) -> i64

@@ -159,10 +159,35 @@
            ((r/Err e) (equal e "geom3d: topology work limit"))
            ((r/Ok _) nil)))))
 
+;; Wraps an SDF in d nested Translate/Scale layers to test O(1)-stack prepare and eval-xyz on Wasm32.
+(def- wrap-sdf-depth ((d i64) (cur s/Sdf)) -> s/Sdf
+  (if (fx<= d 0) cur
+    (wrap-sdf-depth (fx- d 1)
+      (if (fx= (fxand d 1) 0)
+        (s/SdfTranslate (g/make-point3 0.1 0.0 0.0) cur)
+        (s/SdfScale 1.0 cur)))))
+
+;; Verify O(1)-stack SDF preparation and evaluation at full allowed depth 32 (and clean rejection at 33).
+(def- sdf-stack-safety ((f Fixtures)) -> bool
+  (let* ((d31 (wrap-sdf-depth 31 (s/SdfSphere 1.0)))
+         (d32 (wrap-sdf-depth 32 (s/SdfSphere 1.0)))
+         (org (g/make-point3 0.0 0.0 0.0))
+         (lo (g/make-point3 -2.0 -2.0 -2.0))
+         (hi (g/make-point3 4.0 2.0 2.0))
+         (ok31 (match (s/geom3d-sdf-distance d31 org)
+                 ((r/Ok v) (and (f64> v 0.4) (f64< v 0.6)))
+                 ((r/Err _) nil)))
+         (err32 (match (s/geom3d-sdf-distance d32 org)
+                  ((r/Err e) (equal e "geom3d: SDF depth or expansion limit"))
+                  ((r/Ok _) nil)))
+         (mc31 (r/ok-p (s/geom3d-marching-cubes d31 lo hi 7 7 7 (fixtures-lim f)))))
+    (and ok31 err32 mc31)))
+
 ;; Compiled test entry, not a shell script.
 (def main () -> str
   (let ((f (fixtures)))
     (if (and (sentinels (list 1152921504606846976 4611686018427387904 -9223372036854775808) f)
-             (zero-area f) (bs-tiny-underflow f) (mc-scale-and-workcap f) (mesh-stack-safety) (fuzz 51200 799983 f))
+             (zero-area f) (bs-tiny-underflow f) (mc-scale-and-workcap f) (mesh-stack-safety)
+             (sdf-stack-safety f) (fuzz 51200 799983 f))
       "geom3d: 51,200 malformed inputs, zero raises ALL_TESTS_PASSED"
       (error "geom3d incomplete edge run"))))
