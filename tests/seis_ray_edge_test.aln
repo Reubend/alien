@@ -232,6 +232,24 @@
          (match hl ((r/Ok v) (f64< (f64-vec-ref v 4) 1.0e-4)) ((r/Err _) nil))
          (match hn ((r/Ok v) (f64< (f64-vec-ref v 4) 0.02)) ((r/Err _) nil)))))
 
+;; Near-vertical rays keep base p accuracy, and exact interfaces skip layers absorbed by rounding.
+(def- certified-exit-regressions-ok? ((l ray/SeisLimits)) -> bool
+  (let* ((m (f64-vec-from-list '(10.0 6.0 3.5 2.7 0.5 8.0 4.6 3.3 100000.0 0.06 0.03 2.0 1.0 9.0 5.0 3.4)))
+         (zs 150000000.0)
+         (mz (f64-vec-from-list (list zs 6.0 3.5 2.7 1.0000000000000002e-08 7.0 4.0 2.9 1.0 8.0 4.6 3.3)))
+         (obs (f64-vec-from-list
+                (list 30.0 2.0 zs 3.625 0.0 -20.0 5.0 zs 2.6516504294495533 0.0 1.0 40.0 zs 4.75 0.0
+                      1.0 -35.0 zs 4.625 0.0 25.0 25.0 zs 4.155192534648665 0.0
+                      10.0 10.0 149999980.0 3.8908725099762504 0.0 -10.0 15.0 149999970.0 5.749396103553447 0.0
+                      5.0 -20.0 149999975.0 5.5901699437494745 0.0))))
+    (and (match (ray/seis-ray-traveltime m nil 0.000758 100010.5 0.0 'direct 0 l)
+           ((r/Ok v) (let ((e (f64- (f64-vec-ref v 1) 1.249999999999996e-07)))
+                       (and (f64> e -1.0e-21) (f64< e 1.0e-21))))
+           ((r/Err _) nil))
+         (match (loc/seis-hypocenter mz obs (f64-vec-from-list (list 1.0 2.0 zs 0.0)) 64 l)
+           ((r/Ok v) (and (f64= (f64-vec-ref v 2) zs) (f64< (f64-vec-ref v 4) 1.0e-9)))
+           ((r/Err _) nil)))))
+
 ;; Use an intentionally small policy, making oversize tests independent of large allocations.
 (def main () -> str
   (match (ray/seis-limits 4 256 96 16)
@@ -240,6 +258,6 @@
      (match (ray/seis-limits 16 256 128 32)
        ((r/Err _w) "SEIS_EDGE_INVALID_TEST_POLICY")
        ((r/Ok l2)
-        (if (fast-path-regressions-ok? l2)
+        (if (and (fast-path-regressions-ok? l2) (certified-exit-regressions-ok? l2))
           (loop 0 2027 l (model) (f64-vec-make 4 0.0) (f64-vec-make 25 0.0))
           "SEIS_EDGE_FAST_PATH_REGRESSION_FAILURE"))))))

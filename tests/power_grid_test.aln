@@ -432,6 +432,11 @@
 (def- (fake-tok-fn a) ((k a) (a0 f64-vec) (b0 f64-vec) (c0 f64-vec) (m i64)) -> (vec i64)
   (launder (vec '__struct_power_fault/seqtok 918273645)))
 
+;; Hostile relay seal forwarding the genuine vectors to the genuine seal, whatever vectors the record carries.
+(def- (relay-seal k s) ((seal (fn (k f64-vec f64-vec f64-vec i64) s)) (g0 f64-vec) (g1 f64-vec) (g2 f64-vec))
+  -> (fn (k f64-vec f64-vec f64-vec i64) s)
+  (lambda ((key k) (a f64-vec) (b f64-vec) (cc f64-vec) (m i64)) -> s (funcall seal key g0 g1 g2 m)))
+
 ;; Verifies power-fault-solve-seq parity across all 4 modes and rejects every PowerSequence forgery attempt.
 (def- fault-seq-and-ffv ((lim c/PowerLimits)) -> str
   (let* ((y (grounded)) (y0 (f64-vec-scale y 0.5)) (y2 (f64-vec-scale y 1.2))
@@ -465,13 +470,18 @@
          (f2 (launder (vec '__struct_power_fault/powersequence nanv nanv nanv 2 seal-old)))
          (f3 (launder (vec '__struct_power_fault/powersequence (sc/powersequence-zero z3) (sc/powersequence-pos z3) (sc/powersequence-neg z3) 2 seal-old)))
          (f4 (launder (vec '__struct_power_fault/powersequence tiny tiny tiny smeta fake-tok-fn)))
-         (f5 (launder (vec '__struct_power_fault/powersequence tiny tiny tiny smeta sseal))))
+         (f5 (launder (vec '__struct_power_fault/powersequence tiny tiny tiny smeta sseal)))
+         ;; Relay closure: forwards the genuine vectors to the genuine seal while the record carries short ones.
+         (relay (relay-seal sseal (at zraw 1) (at zraw 2) (at zraw 3)))
+         (f6 (launder (vec '__struct_power_fault/powersequence tiny tiny tiny smeta relay))))
     (if (and (check-ffv-lens 0)
              (must-err (sc/power-fault-solve-seq 'three-phase 1 f1 p 0.0 0.0 lim) "forge tiny")
              (must-err (sc/power-fault-solve-seq 'slg 1 f2 p 0.0 0.0 lim) "forge nan")
              (must-err (sc/power-fault-solve-seq 'slg 1 f3 p 0.0 0.0 lim) "forge n-mismatch")
              (must-err (sc/power-fault-solve-seq 'three-phase 1 f4 p 0.0 0.0 lim) "forge raw seqtok")
              (must-err (sc/power-fault-solve-seq 'three-phase 1 f5 p 0.0 0.0 lim) "forge transplant")
+             (must-err (sc/power-fault-solve-seq 'three-phase 1 f6 p 0.0 0.0 lim) "forge relay short")
+             (must-err (sc/power-fault-solve-seq 'slg 1 f6 p 0.0 0.0 lim) "forge relay short slg")
              (must-err (sc/power-fault-solve-seq 'slg 1 42 p 0.0 0.0 lim) "non-vec seq"))
       (cat "seq=" (str (num/max-f (num/max-f e3p eslg) (num/max-f ell edlg))) ",ffv=ok")
       (error "fault-seq-and-ffv failed"))))
