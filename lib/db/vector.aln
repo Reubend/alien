@@ -1543,6 +1543,7 @@
            (metric (cond ((fx= mt 0) (VecDistL2)) ((fx= mt 1) (VecDistCosine)) (t (VecDistIP)))))
       (cond
         ((fx> mt 2) (res/Err (dbt/DbErrCorruptCkpt "avec: bad metric")))
+        ((fx< dim 1) (res/Err (dbt/DbErrCorruptCkpt "avec: dim must be positive")))
         ((fx> (flat-width dim) (avec-max-lanes)) (res/Err (dbt/DbErrCorruptCkpt "avec: dim exceeds the vector size limit")))
         ((fx= ver 1)
          (cond ((not (fx= (len data) 24)) (res/Err (dbt/DbErrCorruptCkpt "avec: bad v1 length")))
@@ -1558,12 +1559,22 @@
       (cond
         ((fx> n (fx/ (avec-max-lanes) fw)) (res/Err (dbt/DbErrCorruptCkpt "avec: index exceeds the vector size limit")))
         ((not (fx= (len data) (fx+ io (fx+ (fx* 8 n) 4)))) (res/Err (dbt/DbErrCorruptCkpt "avec: bad length")))
-        (t (let ((fl (bytes-to-f32-vec data 20 (fx* n fw))))
-             (if (not (avec-pad-zero fl dim fw 0 (fx* n fw))) (res/Err (dbt/DbErrCorruptCkpt "avec: nonzero slab padding"))
-               (match (avec-read-ids data io 0 n (i64-vec-make n 0))
-                 ((res/Err e) (res/Err e))
-                 ((res/Ok ids) (res/Ok (make-flatvecindex metric dim mc (metric-ns mc) (metric-ds mc) n n fl
-                                         (bytes-to-f64-vec data no n) ids))))))))))
+        (t (let ((fl (bytes-to-f32-vec data 20 (fx* n fw)))
+                 (norms (bytes-to-f64-vec data no n)))
+             (cond
+               ((not (avec-pad-zero fl dim fw 0 (fx* n fw))) (res/Err (dbt/DbErrCorruptCkpt "avec: nonzero slab padding")))
+               ((or (not (vec-finite fl (fx* n fw))) (not (avec-norms-finite norms 0 n)))
+                (res/Err (dbt/DbErrCorruptCkpt "avec: non-finite float")))
+               (t (match (avec-read-ids data io 0 n (i64-vec-make n 0))
+                    ((res/Err e) (res/Err e))
+                    ((res/Ok ids) (res/Ok (make-flatvecindex metric dim mc (metric-ns mc) (metric-ds mc) n n fl norms ids)))))))))))
+
+  ;; True when every cached f64 norm lane i..n-1 is finite (rejects NaN and +/-Inf in forged AVEC blobs).
+  (def- avec-norms-finite ((norms f64-vec) (i i64) (n i64)) -> bool
+    (if (fx>= i n)
+      t
+      (let ((x (f64-vec-ref norms i)))
+        (and (f64= (f64- x x) 0.0) (avec-norms-finite norms (fx+ i 1) n)))))
 
   ;; True when every padding lane (past the dim vector lanes and the norm lane of each row) of lanes i..n-1 is zero.
   (def- avec-pad-zero ((fl f32-vec) (dim i64) (fw i64) (i i64) (n i64)) -> bool

@@ -27,6 +27,17 @@
   ;; Smaller of two i64 values.
   (def- imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
 
+  ;; Clamp header-stored multiplier x into [lo, 2^31 - 1] so AVQ1 encode/decode always roundtrips.
+  (def- clamp-u31 ((lo i64) (x i64)) -> i64 (imax lo (imin 2147483647 x)))
+
+  ;; Overflow-safe candidate count min(n, max(kk, kk * factor)) without 61-bit fixnum wraparound.
+  (def- safe-mul-cap ((n i64) (kk i64) (factor i64)) -> i64
+    (cond
+      ((or (fx<= n 0) (fx<= kk 0)) 0)
+      ((fx<= factor 1) (imin n kk))
+      ((fx> factor (fx/ n kk)) n)
+      (t (fx* kk factor))))
+
   ;; Rows scored per native kernel call (2048 f64 lanes = 16 KiB, fits in L1d cache).
   (def- block-rows () -> i64 2048)
 
@@ -359,7 +370,7 @@
            (asg (if (fx= nl 1) (u8-vec-make n 0) (km-codes cents vs km)))
            (offs (prefix-offs (count-lists asg 0 (i64-vec-make nl 0)) 0 0 (i64-vec-make (fx+ nl 1) 0)))
            (perm (place asg 0 (copy-i64 offs 0 (i64-vec-make (fx+ nl 1) 0)) (i64-vec-make n 0))))
-      (make-bq1index metric mc dim nb n (imax 1 oversample) nl (imax 1 (imin nprobe nl)) cents offs
+      (make-bq1index metric mc dim nb n (clamp-u31 1 oversample) nl (imax 1 (imin nprobe nl)) cents offs
         (permute-ids (ids-or-range ids n) perm 0 (i64-vec-make n 0))
         (bq-codes vs perm asg cents rw dim nb 0 (u8-vec-make (fx* n nb) 0)) rw
         (slab-of mc (permute vs perm (fx- n 1) nil) dim rw))))
@@ -409,7 +420,7 @@
              (rw (bq1index-rw ix))
              (q (prep mc query))
              (kk (imin k (bq1index-n ix)))
-             (r (imin (bq1index-n ix) (imax kk (fx* kk (bq1index-oversample ix)))))
+             (r (safe-mul-cap (bq1index-n ix) kk (bq1index-oversample ix)))
              (bb (fx+ (fx+ (beam-off) 4) (fx* 2 r)))
              (pb (fx+ bb (fx+ 4 (fx* 2 kk))))
              (np (bq1index-nprobe ix))
@@ -476,7 +487,7 @@
            (n (bq1index-n ix)))
       (if (or (fx= kk0 0) (fx= nq 0) (fx= n 0)) (i64-vec-make (batch-lanes nq kk0) -1)
         (let* ((kk (imin kk0 n))
-               (r (if raw kk (imin n (imax kk (fx* kk (bq1index-oversample ix))))))
+               (r (if raw kk (safe-mul-cap n kk (bq1index-oversample ix))))
                (bb (fx+ (fx+ (beam-off) 4) (fx* 2 r)))
                (pb (fx+ bb (fx+ 4 (fx* 2 kk))))
                (np (bq1index-nprobe ix)))
@@ -515,7 +526,7 @@
            (srw (row-width ds))
            (km (make-km mm ds srw 256))
            (cents (km-train (if (fx= n 0) (vec (f32-vec-make dim 0.0)) vs) km iters)))
-      (make-pq8index metric mc dim mm ds srw n (imax 0 rerank) cents
+      (make-pq8index metric mc dim mm ds srw n (clamp-u31 0 rerank) cents
         (km-codes cents vs km) (ids-or-range ids n) (row-width dim)
         (if (fx> rerank 0) (slab-of mc vs dim (row-width dim)) (f32-vec-make 0 0.0)))))
 
@@ -558,7 +569,7 @@
              (q (prep mc query))
              (m (pq8index-m ix))
              (kk (imin k (pq8index-n ix)))
-             (r (if (fx> (pq8index-rerank ix) 0) (imin (pq8index-n ix) (imax kk (fx* kk (pq8index-rerank ix)))) kk))
+             (r (if (fx> (pq8index-rerank ix) 0) (safe-mul-cap (pq8index-n ix) kk (pq8index-rerank ix)) kk))
              (bo (beam-off))
              (bb (fx+ (fx+ bo 4) (fx* 2 r)))
              (ei (i32-vec-make 0 0))
@@ -617,7 +628,7 @@
            (n (pq8index-n ix)))
       (if (or (fx= kk0 0) (fx= nq 0) (fx= n 0)) (i64-vec-make (batch-lanes nq kk0) -1)
         (let* ((kk (imin kk0 n))
-               (r (if (fx> (pq8index-rerank ix) 0) (imin n (imax kk (fx* kk (pq8index-rerank ix)))) kk))
+               (r (if (fx> (pq8index-rerank ix) 0) (safe-mul-cap n kk (pq8index-rerank ix)) kk))
                (bb (fx+ (fx+ (beam-off) 4) (fx* 2 r))))
           (pq8-batch-loop ix qs (f32-vec-make 0 0.0) kk0 kk r bb 0 -1
             (f64-zeros (fx+ bb (fx+ 4 (fx* 2 kk)))) (f64-zeros 0)

@@ -257,23 +257,42 @@
 ;; 8. Test AVEC binary encode/decode round-trip
 ;; ---------------------------------------------------------------------------
 
-;; Checks AVEC encode/decode round trip and fail-closed rejection of corrupt input.
+;; Build n zero bytes as a string.
+(def- zero-bytes ((n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (zero-bytes (fx- n 1) (strbuf-push-byte! sb 0))))
+
+;; Seal an AVEC payload body with its trailing Castagnoli CRC32C.
+(def- avec-seal ((body str)) -> str
+  (cat body (dbt/enc-u32 (dbt/crc32c body))))
+
+;; Checks AVEC encode/decode round trip and fail-closed rejection of corrupt or forged input.
 (def- test-avec-codec () -> bool
   (let* ((idx (vec/flat-vec-new (vec/VecDistL2) 4))
          (idx2 (vec/flat-vec-insert idx 0 (f32-vec-make 4 1.0)))
          (encoded (vec/vec-index-encode idx2))
          (decoded (vec/vec-index-decode encoded))
          (ok-decode (match decoded ((res/Ok _) t) ((res/Err _) nil)))
-         ;; Corrupt data should fail
          (bad (cat "XXXX" (sub encoded 4 (- (len encoded) 4))))
-         (bad-r (vec/vec-index-decode bad))
-         (ok-corrupt (match bad-r ((res/Err _) t) ((res/Ok _) nil)))
-         ;; Too short
-         (short-r (vec/vec-index-decode "ABC"))
-         (ok-short (match short-r ((res/Err _) t) ((res/Ok _) nil))))
+         (ok-corrupt (match (vec/vec-index-decode bad) ((res/Err _) t) ((res/Ok _) nil)))
+         (ok-short (match (vec/vec-index-decode "ABC") ((res/Err _) t) ((res/Ok _) nil)))
+         ;; Forged valid-CRC AVEC v2 blobs with dim=0, NaN slab lane, and Inf norm lane must fail closed.
+         (dim0-blob (avec-seal (bytes-concat (list "AVEC" (dbt/enc-u32 2) (dbt/enc-u32 0) (dbt/enc-u32 0) (dbt/enc-u32 1)
+                                                   (zero-bytes 32 (strbuf-new 32)) (zero-bytes 16 (strbuf-new 16))))))
+         (ok-dim0 (match (vec/vec-index-decode dim0-blob) ((res/Err _) t) ((res/Ok _) nil)))
+         (nan-f32 (bytes-from-tvec (f32-vec-make 1 (f64/ 0.0 0.0)) 0 1))
+         (nan-blob (avec-seal (bytes-concat (list "AVEC" (dbt/enc-u32 2) (dbt/enc-u32 0) (dbt/enc-u32 4) (dbt/enc-u32 1)
+                                                  nan-f32 (zero-bytes 28 (strbuf-new 28)) (zero-bytes 16 (strbuf-new 16))))))
+         (ok-nan (match (vec/vec-index-decode nan-blob) ((res/Err _) t) ((res/Ok _) nil)))
+         (inf-f64 (bytes-from-tvec (f64-vec-make 1 (f64/ 1.0 0.0)) 0 1))
+         (inf-blob (avec-seal (bytes-concat (list "AVEC" (dbt/enc-u32 2) (dbt/enc-u32 0) (dbt/enc-u32 4) (dbt/enc-u32 1)
+                                                  (zero-bytes 32 (strbuf-new 32)) inf-f64 (zero-bytes 8 (strbuf-new 8))))))
+         (ok-inf (match (vec/vec-index-decode inf-blob) ((res/Err _) t) ((res/Ok _) nil))))
     (and (chk "AVEC encode/decode round-trip" ok-decode)
          (chk "AVEC rejects corrupt magic" ok-corrupt)
-         (chk "AVEC rejects too short" ok-short))))
+         (chk "AVEC rejects too short" ok-short)
+         (chk "AVEC rejects dim=0" ok-dim0)
+         (chk "AVEC rejects NaN slab lane" ok-nan)
+         (chk "AVEC rejects Inf norm" ok-inf))))
 
 ;; ---------------------------------------------------------------------------
 ;; 9. Test determinism

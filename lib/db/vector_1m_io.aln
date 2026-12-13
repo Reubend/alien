@@ -71,13 +71,24 @@
       (if (fx< (u8-vec-len buf) nb) (res/Err (io-err "short f32 vector read"))
         (res/Ok (bytes-to-f32-vec buf 0 dim)))))
 
-  ;; Read strided sample vectors from raw .f32 fd for coarse centroid + SQ8/SQ2 training.
+  ;; True when every lane of v is finite.
+  (def- f32-finite-p ((v f32-vec)) -> bool
+    (let* ((d (f32-vec-dot v v))) (f64= (f64- d d) 0.0)))
+
+  ;; Read strided sample vectors from raw .f32 fd for coarse centroid + SQ8/SQ2 training, failing closed on non-finite input.
   (def- sample-from-fd ((fd i64) (mc i64) (dim i64) (n i64) (step i64) (i i64) (acc (list f32-vec)))
       -> (res/Result (vec f32-vec) dbt/DbErr) !fs-ro
     (if (fx>= i n) (res/Ok (apply vec (reverse acc)))
       (match (read-f32-one fd i dim)
         ((res/Err e) (res/Err e))
-        ((res/Ok v) (sample-from-fd fd mc dim n step (fx+ i step) (cons (v1m/compact-prep mc v) acc))))))
+        ((res/Ok v)
+         (if (not (f32-finite-p v))
+           (res/Err (range-err "non-finite f32 lane in sample vector"))
+           (let* ((vp (v1m/compact-prep mc v))
+                  (n2 (f32-vec-dot vp vp)))
+             (if (or (not (f64= (f64- n2 n2) 0.0)) (f64> n2 3.4028234663852886e38))
+               (res/Err (range-err "sample vector norm overflows f32 centroid lane"))
+               (sample-from-fd fd mc dim n step (fx+ i step) (cons vp acc)))))))))
 
   ;; Strictly self-tail-recursive Pass 1 over raw .f32 fd in 512-vector chunks (O(1) Wasm32 stack, stays inside nursery).
   (def- stream-pass1 ((fd i64) (slab f32-vec) (mc i64) (cents f32-vec) (nl i64) (dim i64) (rw i64)
@@ -117,8 +128,10 @@
             (match (read-f32-chunk fd nr0 ncnt dim)
               ((res/Err e) (res/Err e))
               ((res/Ok nslab)
-               (stream-pass2 fd nslab mc mode-c asg cents sq-lo sq-step dim cb rw nr0 0 ncnt n
-                 cur out-ids out-rows codes))))))
+               (if (not (f32-finite-p nslab))
+                 (res/Err (range-err "non-finite f32 lane in f32 file"))
+                 (stream-pass2 fd nslab mc mode-c asg cents sq-lo sq-step dim cb rw nr0 0 ncnt n
+                   cur out-ids out-rows codes)))))))
       (let* ((row (fx+ r0 j))
              (c (i32-vec-ref asg row))
              (p (i64-vec-ref cur c))
@@ -141,7 +154,8 @@
   (def- build-from-fd-body ((fd i64) (metric vec/VecDist) (mode v1m/CompactMode) (dim i64) (n i64)
                             (nlist i64) (nprobe i64) (rerank-k i64))
       -> (res/Result v1m/CompactVecIndex dbt/DbErr) !fs-ro
-    (if (or (fx< dim 1) (fx> dim 65536) (fx< n 0) (fx> n 16777216) (fx< nlist 1) (fx< nprobe 1) (fx< rerank-k 1))
+    (if (or (fx< dim 1) (fx> dim 65536) (fx< n 0) (fx> n 16777216) (fx< nlist 1) (fx< nprobe 1)
+            (fx< rerank-k 1) (fx> rerank-k 1000000))
       (res/Err (range-err "invalid build parameters"))
       (let* ((sz (fd-size fd))
              (need (fx* n (fx* dim 4))))

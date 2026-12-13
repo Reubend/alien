@@ -225,7 +225,9 @@
          (q7 (f32-vec-make 7 0.5))
          (bad (apply vec (list (f32-vec-make 3 1.0) (f32-vec-make 7 inf) (f32-vec-make 7 1.0))))
          (bb (vq/bq1-build (vec/VecDistL2) 7 none bad 1 1 3))
-         (pb (vq/pq8-build (vec/VecDistL2) 7 3 none bad 2 2)))
+         (pb (vq/pq8-build (vec/VecDistL2) 7 3 none bad 2 2))
+         (b-hi (vq/bq1-build (vec/VecDistL2) 7 none (gen-vecs 4 7 11 nil) 1 1 (dbt/DB-I61-MAX)))
+         (p-hi (vq/pq8-build (vec/VecDistL2) 7 3 none (gen-vecs 4 7 13 nil) 2 (dbt/DB-I61-MAX))))
     (and (assert! (null (vq/bq1-search b0 q7 3)) "VQ1: bq1 n = 0")
          (assert! (fx= (length (vq/bq1-search b1 (f32-vec-make 1 1.0) 3)) 1) "VQ1: bq1 n = 1, dim 1, k > n")
          (assert! (fx= (length (vq/bq1-search b3 q7 5)) 3) "VQ1: bq1 n < nlist, dim 7")
@@ -242,7 +244,13 @@
          (assert! (null (vq/pq8-search p4 (f32-vec-make 7 nan) 3)) "VQ1: pq8 NaN query")
          (assert! (all-neg (vq/pq8-search-batch p4 (copies (f32-vec-make 20 1.0) 2 nil) 3) 0) "VQ1: pq8 batch long queries")
          (assert! (fx= (i64-vec-len (vq/pq8-search-batch p4 (copies q7 2 nil) 0)) 0) "VQ1: pq8 batch k = 0")
-         (assert! (fx= (length (vq/pq8-search pb q7 3)) 3) "VQ1: pq8 malformed build vectors fitted, all found"))))
+         (assert! (fx= (length (vq/pq8-search pb q7 3)) 3) "VQ1: pq8 malformed build vectors fitted, all found")
+         (assert! (fx= (length (vq/bq1-search b-hi q7 3)) 3) "VQ1: bq1 DB-I61-MAX oversample no wrap")
+         (assert! (fx= (i64-vec-len (vq/bq1-search-batch b-hi (copies q7 2 nil) 3)) 6) "VQ1: bq1 batch DB-I61-MAX oversample")
+         (assert! (res/ok-p (vq/bq1-decode (vq/bq1-encode b-hi))) "VQ1: bq1 DB-I61-MAX oversample roundtrips AVQ1")
+         (assert! (fx= (length (vq/pq8-search p-hi q7 3)) 3) "VQ1: pq8 DB-I61-MAX rerank no wrap")
+         (assert! (fx= (i64-vec-len (vq/pq8-search-batch p-hi (copies q7 2 nil) 3)) 6) "VQ1: pq8 batch DB-I61-MAX rerank")
+         (assert! (res/ok-p (vq/pq8-decode (vq/pq8-encode p-hi))) "VQ1: pq8 DB-I61-MAX rerank roundtrips AVQ1"))))
 
 ;; Re-seal an AVQ1 body (all but the trailing 4 CRC bytes of a mutated blob, or the whole blob when sealed is nil).
 (def- avq1-reseal ((s str)) -> str
