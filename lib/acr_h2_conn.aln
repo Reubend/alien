@@ -75,7 +75,7 @@
     (H2WSendResp (sid i64) (status i64) (headers (map str str)) (body str))
     (H2WSendInfo (sid i64) (headers (map str str)))
     (H2WWindowUpdate (sid i64) (inc i64))
-    (H2WPeerSettings (max-frame i64) (init-win i64) (hdr-tbl i64))
+    (H2WPeerSettings (max-frame i64) (init-win i64) (hdr-tbl i64) (min-hdr-tbl i64) (peak-init-win i64))
     (H2WCancelStream (sid i64))
     (H2WCancelAndReset (sid i64) (err-code i64))
     (H2WResetIfOpen (sid i64) (err-code i64))
@@ -792,9 +792,10 @@
 
   ;; Handle a non-ACK SETTINGS frame from the client.
   (def srv-on-settings ((ss H2SrvState) (payload str)) -> (? H2SrvState) (!io !actors)
-    (let ((sv (parse-settings-loop payload 0 (len payload)
-                (make-h2settingsvals t 0 (h2srvstate-peer-hdr-tbl ss) (h2srvstate-peer-init-win ss)
-                  (h2srvstate-peer-max-frame ss) 0))))
+    (let* ((ht0 (h2srvstate-peer-hdr-tbl ss))
+           (iw0 (h2srvstate-peer-init-win ss))
+           (sv (parse-settings-for-role payload 0 (len payload)
+                 (make-h2settingsvals t 0 ht0 iw0 (h2srvstate-peer-max-frame ss) 0 ht0 iw0) nil)))
       (if (not (h2settingsvals-ok sv))
         (srv-goaway ss (h2settingsvals-err-code sv) "invalid SETTINGS")
         (let ((acked (srv-ctl-reserve ss)))
@@ -804,7 +805,8 @@
               ;; RFC 9113 Section 6.5: the ACK states these settings are in force, so hand them to the
               ;; writer first. A window overflow then answers GOAWAY(FLOW_CONTROL_ERROR) with no ACK.
               (send writer (H2WPeerSettings (h2settingsvals-max-frame sv) (h2settingsvals-init-win sv)
-                             (h2settingsvals-hdr-tbl sv)))
+                             (h2settingsvals-hdr-tbl sv) (h2settingsvals-min-hdr-tbl sv)
+                             (h2settingsvals-peak-init-win sv)))
               (srv-ctl-emit acked (acr-h2-frame-settings-ack))
               (h2srvstate-with-got-settings
                 (h2srvstate-with-peer-hdr-tbl

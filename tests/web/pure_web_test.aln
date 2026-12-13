@@ -753,6 +753,44 @@
          (chk "cors-crlf-headers-reject" (res/err-p crlf-hdr))
          (chk "cors-nul-origin-reject" (res/err-p nul-orig)))))
 
+;; Verify RFC 9113 Section 5.3.1 self-dependency rejection, fail-closed padding/envelope stripping,
+;; server SETTINGS_ENABLE_PUSH=1 rejection, and duplicate SETTINGS min/peak tracking in acr_h2_hpack.
+(def- test-h2-hpack-frame-settings-hardening () -> bool
+  (let* ((dep1 (cat (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 1) (bytes-byte 16)))
+         (dep1-e (cat (bytes-byte 128) (bytes-byte 0) (bytes-byte 0) (bytes-byte 1) (bytes-byte 16)))
+         (dep3 (cat (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 3) (bytes-byte 16)))
+         (e-prio (h2hp/validate-h2-frame (h2hp/make-h2frame 2 0 1 dep1)))
+         (e-prio-e (h2hp/validate-h2-frame (h2hp/make-h2frame 2 0 1 dep1-e)))
+         (ok-prio (h2hp/validate-h2-frame (h2hp/make-h2frame 2 0 1 dep3)))
+         (e-hdr (h2hp/validate-h2-frame (h2hp/make-h2frame 1 36 1 (cat dep1-e (bytes-byte 130)))))
+         (e-hdr-p (h2hp/validate-h2-frame (h2hp/make-h2frame 1 44 1 (cat (bytes-byte 0) dep1 (bytes-byte 130)))))
+         (pay-ep (cat (bytes-byte 0) (bytes-byte 2) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 1)))
+         (sv-ep-srv (h2hp/parse-settings-for-role pay-ep 0 6
+                      (h2hp/make-h2settingsvals t 0 4096 65535 16384 100 4096 65535) t))
+         (sv-ep-cli (h2hp/parse-settings-for-role pay-ep 0 6
+                      (h2hp/make-h2settingsvals t 0 4096 65535 16384 100 4096 65535) nil))
+         (pay-dup (cat (bytes-byte 0) (bytes-byte 1) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0)
+                       (bytes-byte 0) (bytes-byte 1) (bytes-byte 0) (bytes-byte 0) (bytes-byte 16) (bytes-byte 0)
+                       (bytes-byte 0) (bytes-byte 4) (bytes-byte 127) (bytes-byte 255) (bytes-byte 255) (bytes-byte 255)
+                       (bytes-byte 0) (bytes-byte 4) (bytes-byte 0) (bytes-byte 0) (bytes-byte 255) (bytes-byte 255)))
+         (sv-dup (h2hp/parse-settings-for-role pay-dup 0 24
+                   (h2hp/make-h2settingsvals t 0 4096 65535 16384 100 4096 65535) t)))
+    (and (chk "h2hp-prio-self-dep" (and (not (null e-prio)) (fx= (car e-prio) 1)))
+         (chk "h2hp-prio-excl-self-dep" (and (not (null e-prio-e)) (fx= (car e-prio-e) 1)))
+         (chk "h2hp-prio-other-dep-ok" (null ok-prio))
+         (chk "h2hp-hdr-self-dep" (and (not (null e-hdr)) (fx= (car e-hdr) 1)))
+         (chk "h2hp-hdr-pad-self-dep" (and (not (null e-hdr-p)) (fx= (car e-hdr-p) 1)))
+         (chk "h2hp-strip-data-empty" (equal (h2hp/strip-data-padding 8 "") ""))
+         (chk "h2hp-strip-data-badpad" (equal (h2hp/strip-data-padding 8 (cat (bytes-byte 9) "ab")) ""))
+         (chk "h2hp-strip-hdr-empty" (equal (h2hp/strip-headers-envelope 8 "") ""))
+         (chk "h2hp-strip-hdr-shortprio" (equal (h2hp/strip-headers-envelope 32 "abc") ""))
+         (chk "h2hp-srv-enable-push-1-reject" (and (not (h2hp/h2settingsvals-ok sv-ep-srv)) (fx= (h2hp/h2settingsvals-err-code sv-ep-srv) 1)))
+         (chk "h2hp-cli-enable-push-1-ok" (h2hp/h2settingsvals-ok sv-ep-cli))
+         (chk "h2hp-dup-settings-min-ht" (fx= (h2hp/h2settingsvals-min-hdr-tbl sv-dup) 0))
+         (chk "h2hp-dup-settings-final-ht" (fx= (h2hp/h2settingsvals-hdr-tbl sv-dup) 4096))
+         (chk "h2hp-dup-settings-peak-iw" (fx= (h2hp/h2settingsvals-peak-init-win sv-dup) 2147483647))
+         (chk "h2hp-dup-settings-final-iw" (fx= (h2hp/h2settingsvals-init-win sv-dup) 65535)))))
+
 ;; Run pure web primitives and immutable batch transaction regressions.
 (def main () -> i64
   (if (and (test-batch-overwrites nil)
@@ -769,6 +807,7 @@
            (test-early-hints-o1-stack)
            (test-middleware)
            (test-rpc-and-alnr)
-           (test-alnr-and-cors-hardening))
+           (test-alnr-and-cors-hardening)
+           (test-h2-hpack-frame-settings-hardening))
     42
     1))

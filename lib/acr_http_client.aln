@@ -476,20 +476,29 @@
   ;; Each origin has a bounded list of truly idle sockets with monotonic expiries.
   (type HttpPoolIdle (map str (list (pair i64 i64))))
 
-  ;; Closes expired entries without probing TCP or waiting for network activity.
-  (def pool-expire-entries ((entries (list (pair i64 i64))) (now i64) (stop bool)) -> (list (pair i64 i64)) !io
+  ;; Tail-recursive helper closing expired idle entries in O(1) stack while preserving live entry order.
+  (def- pool-expire-entries-loop ((entries (list (pair i64 i64))) (now i64) (stop bool)
+                                  (acc (list (pair i64 i64)))) -> (list (pair i64 i64)) !io
     (cond
-      ((null entries) nil)
+      ((null entries) (reverse acc))
       ((or stop (fx<= (cdr (car entries)) now))
        (progn
          (net/acr-tcp-close (car (car entries)))
-         (pool-expire-entries (cdr entries) now stop)))
-      (t (cons (car entries) (pool-expire-entries (cdr entries) now stop)))))
+         (pool-expire-entries-loop (cdr entries) now stop acc)))
+      (t (pool-expire-entries-loop (cdr entries) now stop (cons (car entries) acc)))))
+
+  ;; Closes expired entries without probing TCP or waiting for network activity.
+  (def pool-expire-entries ((entries (list (pair i64 i64))) (now i64) (stop bool)) -> (list (pair i64 i64)) !io
+    (pool-expire-entries-loop entries now stop nil))
+
+  ;; Tail-recursive helper summing idle socket counts across origin keys in O(1) stack.
+  (def- pool-idle-count-loop ((idle HttpPoolIdle) (keys (list str)) (acc i64)) -> i64
+    (if (null keys) acc
+      (pool-idle-count-loop idle (cdr keys) (fx+ acc (len (get idle (car keys)))))))
 
   ;; Counts sockets rather than origins for the public idle statistic.
   (def pool-idle-count ((idle HttpPoolIdle) (keys (list str))) -> i64
-    (if (null keys) 0
-      (fx+ (len (get idle (car keys))) (pool-idle-count idle (cdr keys)))))
+    (pool-idle-count-loop idle keys 0))
 
   ;; Releases expired sockets during a sweep, or all sockets on graceful stop.
   (def pool-expire-idle ((idle HttpPoolIdle) (keys (list str)) (now-ns i64) (stop bool)) -> HttpPoolIdle !io

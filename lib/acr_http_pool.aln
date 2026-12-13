@@ -161,13 +161,22 @@
       ((fx> (byte a i) (byte b i)) nil)
       (t (str-lt-loop a b (fx+ i 1) na nb))))
 
+  ;; Reverse-prepend a prefix of (key-str . sym) pairs onto tail in O(1) stack.
+  (def- rev-sym-onto ((pre (list (pair str sym))) (tail (list (pair str sym)))) -> (list (pair str sym))
+    (if (null pre) tail (rev-sym-onto (cdr pre) (cons (car pre) tail))))
+
+  ;; Tail-recursive insertion of (cons key-str sym) into a sorted list ascending by key-str (O(1) stack).
+  (def- insert-sym-key-loop ((item (pair str sym)) (xs (list (pair str sym)))
+                             (pre (list (pair str sym)))) -> (list (pair str sym))
+    (cond
+      ((null xs) (rev-sym-onto pre (list item)))
+      ((str-lt-loop (car item) (car (car xs)) 0 (len (car item)) (len (car (car xs))))
+       (rev-sym-onto pre (cons item xs)))
+      (t (insert-sym-key-loop item (cdr xs) (cons (car xs) pre)))))
+
   ;; Insert (cons key-str sym) into a sorted list ascending by key-str.
   (def- insert-sym-key ((item (pair str sym)) (xs (list (pair str sym)))) -> (list (pair str sym))
-    (cond
-      ((null xs) (list item))
-      ((str-lt-loop (car item) (car (car xs)) 0 (len (car item)) (len (car (car xs))))
-       (cons item xs))
-      (t (cons (car xs) (insert-sym-key item (cdr xs))))))
+    (insert-sym-key-loop item xs nil))
 
   ;; Sort symbol keys deterministically by their string names.
   (def- sort-sym-keys ((ks (list sym)) (acc (list (pair str sym)))) -> (list (pair str sym))
