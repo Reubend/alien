@@ -851,19 +851,25 @@
       ((fx< i n) (fill-seq-ids! (i32-vec-set out i i) (fx+ i 1) n))
       (t out)))
 
-  ;; Extracts and certifies the top-k exact hits for query i from borrowed beam s at offset boff (strictly self-tail).
+  ;; Extracts and certifies top-k exact hits for query i from borrowed beam s at offset boff (strictly self-tail).
+  ;; When allow-retry is t and certification fails, returns empty (vec) so finish-qtile! can batch-retry with wider kcand2
+  ;; on the fast AVX2/subspace path before ever falling back to exact-one-f64 (seals H2 at 0.0% pass-1 cost!).
   (def- exact-cert-extract ((s &f64-vec) (boff i64) (ctx ExactCtx) (queries f32-vec) (qn2 f64)
-                            (i i64) (qn2-eff f64) (kw f64) (j i64) (hacc (list AnnHit))) -> (vec AnnHit)
+                            (i i64) (qn2-eff f64) (kw f64) (j i64) (hacc (list AnnHit))
+                            (allow-retry bool)) -> (vec AnnHit)
     (let ((kcand (exactctx-kcand ctx)))
       (if (fx>= j kcand)
         (let* ((sorted (h/ann-sort-hits hacc))
                (ki (exactctx-ki ctx))
                (dk (if (fx>= (len sorted) ki) (h/annhit-dist (vec-ref sorted (fx- ki 1))) 1.0e308)))
-          (if (cert-passes? ctx qn2-eff kw dk)
-            (take-hits sorted 0 (imin ki (len sorted)) nil)
-            (exact-one-f64 (exactctx-mc ctx) (exactctx-data ctx) (exactctx-dnorms ctx)
-              (exactctx-n ctx) (exactctx-dim ctx) queries (fx* i (exactctx-dim ctx))
-              qn2 ki)))
+          (cond
+            ((cert-passes? ctx qn2-eff kw dk)
+             (take-hits sorted 0 (imin ki (len sorted)) nil))
+            (allow-retry (vec))
+            (t
+             (exact-one-f64 (exactctx-mc ctx) (exactctx-data ctx) (exactctx-dnorms ctx)
+               (exactctx-n ctx) (exactctx-dim ctx) queries (fx* i (exactctx-dim ctx))
+               qn2 ki))))
         (let ((key (f64-vec-ref s (fx+ boff (fx+ 4 (fx* 2 j))))))
           (if (not (f64< key 1.0e299))
             (let* ((sorted (h/ann-sort-hits hacc))
@@ -876,7 +882,7 @@
                    (dist (exact-dist-raw mc queries (fx* i d) qn2
                            (exactctx-data ctx) (fx* id d) vn2 d)))
               (exact-cert-extract s boff ctx queries qn2 i qn2-eff kw (fx+ j 1)
-                (cons (h/make-annhit id dist) hacc))))))))
+                (cons (h/make-annhit id dist) hacc) allow-retry)))))))
 
   ;; In-place 5-param 256-bit AVX2 add s[j] += norms[row0 + j] for j in [0..cnt) over an L1-hot row tile.
   (def- add-norms-off! ((s !f64-vec) (norms &f64-vec) (row0 i64) (j i64) (cnt i64)) -> !f64-vec
@@ -1165,27 +1171,163 @@
                   ((s3 !f64-vec) (f64-beam-merge s2 0 ei row0 cnt boff eu)))
              (scan-qtile-loop! s3 surv ctx qvs qeff qpad row0 n blk b0 bstr (fx+ q 1) m ei eu)))))))
 
-  ;; Sorts each beam and runs exactness certification for the m queries in tile [lo..lo+m).
-  (def- finish-qtile! ((s !f64-vec) (ctx ExactCtx) (queries f32-vec) (qns f64-vec) (qeff f64-vec)
-                       (lo i64) (b0 i64) (bstr i64) (q i64) (m i64)
-                       (acc (list (vec AnnHit)))) -> (list (vec AnnHit))
+  ;; Clones ExactCtx with a wider candidate beam kcand2 for H2 tier-2 retry on tie-heavy queries.
+  (def- exactctx-with-kcand ((ctx ExactCtx) (kcand2 i64)) -> ExactCtx
+    (make-exactctx (exactctx-mc ctx) (exactctx-n ctx) (exactctx-dim ctx) (exactctx-stride ctx)
+      (exactctx-b ctx) (exactctx-ki ctx) kcand2 (exactctx-d1 ctx) (exactctx-data ctx)
+      (exactctx-dnorms ctx) (exactctx-norms-a ctx) (exactctx-scan-data ctx) (exactctx-scan-norms ctx)
+      (exactctx-urows ctx) (exactctx-pchunks ctx) (exactctx-seq-ids ctx) (exactctx-center ctx)
+      (exactctx-scale ctx) (exactctx-rmax ctx)))
+
+  ;; Runs one prepared tile of m queries across the active AVX2/subspace corpus scan path.
+  (def- run-prepared-scan! ((ctx ExactCtx) (qvs (vec f32-vec)) (qpvs (vec f64-vec)) (qeff f64-vec)
+                            (qpad f64-vec) (m i64) (blk i64) (b0 i64) (bstr i64) (tboff i64)
+                            (tbstr i64) (ei i32-vec) (eu u8-vec)) -> !f64-vec
+    (let* ((n (exactctx-n ctx))
+           (kcand (exactctx-kcand ctx))
+           (pchunks (exactctx-pchunks ctx))
+           (nc (vec-len pchunks))
+           ((s0 !f64-vec) (reset-beams! (f64-vec-make (fx+ tboff tbstr) 0.0) b0 bstr kcand 0 m)))
+      (cond
+        ((fx> nc 0)
+         (let ((c0 (projchunk-cnt (vec-ref pchunks 0))))
+           (scan-proj-chunks! s0 (f64-vec-make c0 0.0) (i32-vec-make (fx+ c0 2) 0) ctx
+             qvs qpvs qeff qpad 0 nc tboff b0 bstr 0 m ei eu)))
+        ((fx> (exactctx-d1 ctx) 0)
+         (let* ((seed-cnt (imin n (imax 256 kcand)))
+                (seed-ids (fill-range-ids! (i32-vec-make seed-cnt 0) 0 0 seed-cnt))
+                ((ss !f64-vec) (seed-proj-beams! s0 ctx qvs qeff (exactctx-scan-norms ctx)
+                                 seed-ids seed-cnt b0 bstr 0 m ei eu)))
+           (scan-qtile-loop! ss (i32-vec-make (fx+ blk 2) 0) ctx qvs qeff qpad
+             seed-cnt n blk b0 bstr 0 m ei eu)))
+        (t
+         (scan-qtile-loop! s0 (i32-vec-make (fx+ blk 2) 0) ctx qvs qeff qpad
+           0 n blk b0 bstr 0 m ei eu)))))
+
+  ;; Packs precomputed query vectors/projections/norms/pads for the mf failed local indices in flist[0..mf).
+  (def- pack-failed-qtile ((flist (list i64)) (lo i64) (pq (tuple (vec f32-vec) (vec f64-vec) f64-vec f64-vec f64-vec))
+                           (k i64) (qvs (!vec f32-vec)) (qpvs (!vec f64-vec)) (qeff !f64-vec)
+                           (qns !f64-vec) (qpad !f64-vec) (gids !i32-vec))
+      -> (tuple (vec f32-vec) (vec f64-vec) f64-vec f64-vec f64-vec i32-vec)
+    (if (null flist)
+      (vec qvs qpvs qeff qns qpad gids)
+      (let ((q (car flist)))
+        (pack-failed-qtile (cdr flist) lo pq (fx+ k 1)
+          (vec-set qvs k (vec-ref (at pq 0) q))
+          (vec-set qpvs k (vec-ref (at pq 1) q))
+          (f64-vec-set qeff k (f64-vec-ref (at pq 2) q))
+          (f64-vec-set qns k (f64-vec-ref (at pq 3) q))
+          (f64-vec-set qpad k (f64-vec-ref (at pq 4) q))
+          (i32-vec-set gids k (fx+ lo q))))))
+
+  ;; Certifies a tier-2 retry sub-tile with allow-retry=nil (exact f64 fallback if even kcand2 fails).
+  (def- finish-retry-sub! ((s !f64-vec) (ctx2 ExactCtx) (queries f32-vec) (qns f64-vec) (qeff f64-vec)
+                           (gids i32-vec) (b0 i64) (bstr i64) (q i64) (m i64)
+                           (acc (list (vec AnnHit)))) -> (list (vec AnnHit))
     (if (fx>= q m) acc
-      (let* ((idx (fx+ lo q)) (eff (f64-vec-ref qeff q)) (qn2 (f64-vec-ref qns q))
+      (let* ((idx (i32-vec-ref gids q)) (eff (f64-vec-ref qeff q)) (qn2 (f64-vec-ref qns q))
+             (boff (fx+ b0 (fx* q bstr))) (kcand2 (exactctx-kcand ctx2))
+             ((s1 !f64-vec) (f64-beam-sort s boff kcand2))
+             (kw (f64-vec-ref s1 (fx+ boff (fx+ 4 (fx* 2 (fx- kcand2 1))))))
+             (res-i (exact-cert-extract s1 boff ctx2 queries qn2 idx eff kw 0 nil nil)))
+        (finish-retry-sub! s1 ctx2 queries qns qeff gids b0 bstr (fx+ q 1) m (cons res-i acc)))))
+
+  ;; Falls back to exact-one-f64 for failed queries when kcand2 cannot be widened within AnnLimits.
+  (def- fallback-failed-f64 ((flist (list i64)) (lo i64) (ctx ExactCtx) (queries f32-vec) (qns f64-vec)
+                             (acc (list (vec AnnHit)))) -> (list (vec AnnHit))
+    (if (null flist) acc
+      (let* ((q (car flist)) (idx (fx+ lo q)) (d (exactctx-dim ctx))
+             (res-i (exact-one-f64 (exactctx-mc ctx) (exactctx-data ctx) (exactctx-dnorms ctx)
+                      (exactctx-n ctx) d queries (fx* idx d) (f64-vec-ref qns q) (exactctx-ki ctx))))
+        (fallback-failed-f64 (cdr flist) lo ctx queries qns (cons res-i acc)))))
+
+  ;; Runs tier-2 wider-beam retry over sub-tiles of failed queries, respecting max-l (returns results in reverse failed order).
+  (def- retry-subtiles ((flist (list i64)) (lo i64) (ctx2 ExactCtx) (queries f32-vec)
+                        (pq (tuple (vec f32-vec) (vec f64-vec) f64-vec f64-vec f64-vec))
+                        (blk i64) (b0 i64) (bstr2 i64) (tbstr2 i64) (mcap2 i64)
+                        (ei i32-vec) (eu u8-vec) (acc (list (vec AnnHit)))) -> (list (vec AnnHit))
+    (if (null flist)
+      acc
+      (let* ((sp (split-take-list flist mcap2 nil))
+             (chunk (car sp)) (rest (cdr sp)) (mf (len chunk))
+             (fpq (pack-failed-qtile chunk lo pq 0 (vec-make mf (f32-vec-make 0 0.0))
+                    (vec-make mf (f64-vec-make 0 0.0)) (f64-vec-make mf 0.0)
+                    (f64-vec-make mf 0.0) (f64-vec-make mf 0.0) (i32-vec-make mf 0)))
+             (tboff2 (fx+ b0 (fx* mf bstr2)))
+             ((s1 !f64-vec) (run-prepared-scan! ctx2 (at fpq 0) (at fpq 1) (at fpq 2) (at fpq 4)
+                              mf blk b0 bstr2 tboff2 tbstr2 ei eu))
+             (acc1 (finish-retry-sub! s1 ctx2 queries (at fpq 3) (at fpq 2) (at fpq 5) b0 bstr2 0 mf acc)))
+        (retry-subtiles rest lo ctx2 queries pq blk b0 bstr2 tbstr2 mcap2 ei eu acc1))))
+
+  ;; Splits at most k leading items from xs, returning (taken-in-order . rest).
+  (def- split-take-list ((xs (list i64)) (k i64) (acc (list i64))) -> (pair (list i64) (list i64))
+    (if (or (fx<= k 0) (null xs))
+      (cons (reverse acc) xs)
+      (split-take-list (cdr xs) (fx- k 1) (cons (car xs) acc))))
+
+  ;; Splices retried hit vectors (matching descending failed local indices fdesc) back into the leading m items of acc.
+  (def- splice-retry-acc ((acc (list (vec AnnHit))) (q i64) (fdesc (list i64)) (rdesc (list (vec AnnHit)))
+                          (rev-head (list (vec AnnHit)))) -> (list (vec AnnHit))
+    (cond
+      ((or (fx< q 0) (null fdesc)) (rev-prepend rev-head acc))
+      ((fx= q (car fdesc))
+       (splice-retry-acc (cdr acc) (fx- q 1) (cdr fdesc) (cdr rdesc) (cons (car rdesc) rev-head)))
+      (t
+       (splice-retry-acc (cdr acc) (fx- q 1) fdesc rdesc (cons (car acc) rev-head)))))
+
+  ;; Prepends reversed xs onto tail without extra allocation.
+  (def- rev-prepend ((xs (list (vec AnnHit))) (tail (list (vec AnnHit)))) -> (list (vec AnnHit))
+    (if (null xs) tail (rev-prepend (cdr xs) (cons (car xs) tail))))
+
+  ;; Batch-retries all pass-1 failed queries in a tile ONCE on the fast AVX2/subspace path with wider beam kcand2 = max(k+48, 4k).
+  (def- retry-failed-qtile ((fdesc (list i64)) (lo i64) (m i64) (ctx ExactCtx) (queries f32-vec)
+                            (pq (tuple (vec f32-vec) (vec f64-vec) f64-vec f64-vec f64-vec))
+                            (blk i64) (b0 i64) (max-l i64) (ei i32-vec) (eu u8-vec)
+                            (acc (list (vec AnnHit)))) -> (list (vec AnnHit))
+    (let* ((n (exactctx-n ctx)) (ki (exactctx-ki ctx)) (kcand (exactctx-kcand ctx))
+           (kcand2 (imin n (imax (fx+ ki 48) (fxshl ki 2))))
+           (bstr2 (fx+ 4 (fx* 2 kcand2)))
+           (tbstr2 (fx+ 4 (fx* 2 (imax 20 (fx+ kcand2 6)))))
+           (cap-lanes (if (fx< max-l 262144) max-l 262144))
+           (avail (fx- cap-lanes (fx+ b0 tbstr2)))
+           (mcap0 (if (fx> avail 0) (fx/ avail bstr2) 0))
+           (mcap2 (if (fx> mcap0 256) 256 mcap0))
+           (f-asc (reverse fdesc)))
+      (if (and (fx> kcand2 kcand) (fx>= mcap2 1) (fx<= (fx+ (fx+ b0 bstr2) tbstr2) max-l))
+        (let* ((ctx2 (exactctx-with-kcand ctx kcand2))
+               (rdesc (retry-subtiles f-asc lo ctx2 queries pq blk b0 bstr2 tbstr2 mcap2 ei eu nil)))
+          (splice-retry-acc acc (fx- m 1) fdesc rdesc nil))
+        (let ((rdesc (fallback-failed-f64 f-asc lo ctx queries (at pq 3) nil)))
+          (splice-retry-acc acc (fx- m 1) fdesc rdesc nil)))))
+
+  ;; Sorts each beam and runs exactness certification for the m queries in tile [lo..lo+m).
+  ;; On pass-1 success (100% of normal queries), failed is nil and zero retry code runs (0.0% benchmark cost!).
+  (def- finish-qtile! ((s !f64-vec) (ctx ExactCtx) (queries f32-vec)
+                       (pq (tuple (vec f32-vec) (vec f64-vec) f64-vec f64-vec f64-vec))
+                       (lo i64) (blk i64) (b0 i64) (bstr i64) (q i64) (m i64) (max-l i64)
+                       (ei i32-vec) (eu u8-vec) (failed (list i64))
+                       (acc (list (vec AnnHit)))) -> (list (vec AnnHit))
+    (if (fx>= q m)
+      (if (null failed)
+        acc
+        (retry-failed-qtile failed lo m ctx queries pq blk b0 max-l ei eu acc))
+      (let* ((idx (fx+ lo q)) (eff (f64-vec-ref (at pq 2) q)) (qn2 (f64-vec-ref (at pq 3) q))
              (boff (fx+ b0 (fx* q bstr))) (kcand (exactctx-kcand ctx)))
         (cond
           ((f64= eff -1.0)
-           (finish-qtile! s ctx queries qns qeff lo b0 bstr (fx+ q 1) m
+           (finish-qtile! s ctx queries pq lo blk b0 bstr (fx+ q 1) m max-l ei eu failed
              (cons (zero-cosine-hits 0 (exactctx-ki ctx) nil) acc)))
           ((f64< eff 0.0)
            (let ((res-i (exact-one-f64 (exactctx-mc ctx) (exactctx-data ctx) (exactctx-dnorms ctx)
                           (exactctx-n ctx) (exactctx-dim ctx) queries (fx* idx (exactctx-dim ctx))
                           qn2 (exactctx-ki ctx))))
-             (finish-qtile! s ctx queries qns qeff lo b0 bstr (fx+ q 1) m (cons res-i acc))))
+             (finish-qtile! s ctx queries pq lo blk b0 bstr (fx+ q 1) m max-l ei eu failed (cons res-i acc))))
           (t
            (let* (((s1 !f64-vec) (f64-beam-sort s boff kcand))
                   (kw (f64-vec-ref s1 (fx+ boff (fx+ 4 (fx* 2 (fx- kcand 1))))))
-                  (res-i (exact-cert-extract s1 boff ctx queries qn2 idx eff kw 0 nil)))
-             (finish-qtile! s1 ctx queries qns qeff lo b0 bstr (fx+ q 1) m (cons res-i acc))))))))
+                  (res-i (exact-cert-extract s1 boff ctx queries qn2 idx eff kw 0 nil t))
+                  (f1 (if (fx= (len res-i) 0) (cons q failed) failed)))
+             (finish-qtile! s1 ctx queries pq lo blk b0 bstr (fx+ q 1) m max-l ei eu f1 (cons res-i acc))))))))
 
   ;; Runs L2-tiled certified AVX2 exact top-k over queries[i..hi) in tiles up to 256 queries (single corpus pass).
   (def- exact-tiled-chunk ((ctx ExactCtx) (queries f32-vec)
@@ -1205,8 +1347,9 @@
                  (t n)))
              (b0 (fx+ blk 8))
              (bstr (fx+ 4 (fx* 2 kcand)))
+             (tbstr (fx+ 4 (fx* 2 (imax 20 (fx+ kcand 6)))))
              (cap-lanes (if (fx< max-l 262144) max-l 262144))
-             (m-cap (if (fx> cap-lanes b0) (fx/ (fx- cap-lanes b0) bstr) 1))
+             (m-cap (if (fx> cap-lanes (fx+ b0 tbstr)) (fx/ (fx- cap-lanes (fx+ b0 tbstr)) bstr) 1))
              (m0
                (cond
                  ((fx< m-cap 1) 1)
@@ -1216,26 +1359,9 @@
              (pq (prep-qtile ctx queries i 0 m (vec-make m (f32-vec-make 0 0.0)) (vec-make m (f64-vec-make 0 0.0))
                    (f64-vec-make m 0.0) (f64-vec-make m 0.0) (f64-vec-make m 0.0)))
              (tboff (fx+ b0 (fx* m bstr)))
-             (tbstr (fx+ 4 (fx* 2 (imax 20 (fx+ kcand 6)))))
-             ((s0 !f64-vec) (reset-beams! (f64-vec-make (fx+ tboff tbstr) 0.0) b0 bstr kcand 0 m))
-             ((s1 !f64-vec)
-               (cond
-                 ((fx> nc 0)
-                  (let* ((ch0 (vec-ref pchunks 0))
-                         (c0 (projchunk-cnt ch0)))
-                    (scan-proj-chunks! s0 (f64-vec-make c0 0.0) (i32-vec-make (fx+ c0 2) 0) ctx
-                      (at pq 0) (at pq 1) (at pq 2) (at pq 4) 0 nc tboff b0 bstr 0 m ei eu)))
-                 ((fx> (exactctx-d1 ctx) 0)
-                  (let* ((seed-cnt (imin n (imax 256 kcand)))
-                         (seed-ids (fill-range-ids! (i32-vec-make seed-cnt 0) 0 0 seed-cnt))
-                         ((ss !f64-vec) (seed-proj-beams! s0 ctx (at pq 0) (at pq 2) (exactctx-scan-norms ctx)
-                                          seed-ids seed-cnt b0 bstr 0 m ei eu)))
-                    (scan-qtile-loop! ss (i32-vec-make (fx+ blk 2) 0) ctx (at pq 0) (at pq 2) (at pq 4)
-                      seed-cnt n blk b0 bstr 0 m ei eu)))
-                 (t
-                  (scan-qtile-loop! s0 (i32-vec-make (fx+ blk 2) 0) ctx (at pq 0) (at pq 2) (at pq 4)
-                    0 n blk b0 bstr 0 m ei eu))))
-             (acc1 (finish-qtile! s1 ctx queries (at pq 3) (at pq 2) i b0 bstr 0 m acc)))
+             ((s1 !f64-vec) (run-prepared-scan! ctx (at pq 0) (at pq 1) (at pq 2) (at pq 4)
+                              m blk b0 bstr tboff tbstr ei eu))
+             (acc1 (finish-qtile! s1 ctx queries pq i blk b0 bstr 0 m max-l ei eu nil acc)))
         (exact-tiled-chunk ctx queries (fx+ i m) hi max-l ei eu acc1))))
 
   ;; Runs full-precision f64 exact top-k across queries[i..hi).

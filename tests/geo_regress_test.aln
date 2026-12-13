@@ -610,6 +610,46 @@
   (let ((a (rt-degen-case 2049 1.0 0.0)) (b (rt-degen-case 4097 -122.4 0.0)) (c (rt-degen-case 4097 1.0 5.0e-324)))
     (cat a (if (equal b "") "" (cat " " b)) (if (equal c "") "" (cat " " c)))))
 
+;; Fills n-2 tightly clustered boxes in [0, 1e-4]^2 plus 2 far outliers at +-1e9, +-1e5 (exercises adaptive re-bucketing).
+(def- mk-outlier-boxes ((i i64) (n i64) (out !f64-vec) (s i64)) -> f64-vec
+  (if (fx>= i n) out
+    (let ((o (fxshl i 2)))
+      (cond
+        ((fx= i (fx- n 2))
+         (mk-outlier-boxes (fx+ i 1) n
+           (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out o 1.0e9) (fx+ o 1) 1.0e5)
+                          (fx+ o 2) (f64+ 1.0e9 1.0)) (fx+ o 3) (f64+ 1.0e5 1.0)) s))
+        ((fx= i (fx- n 1))
+         (mk-outlier-boxes (fx+ i 1) n
+           (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out o -1.0e9) (fx+ o 1) -1.0e5)
+                          (fx+ o 2) (f64+ -1.0e9 1.0)) (fx+ o 3) (f64+ -1.0e5 1.0)) s))
+        (t
+         (let* ((s1 (lcg s)) (s2 (lcg s1))
+                (x (f64* 1.0e-4 (u01 s1))) (y (f64* 1.0e-4 (u01 s2))))
+           (mk-outlier-boxes (fx+ i 1) n
+             (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out o x) (fx+ o 1) y)
+                            (fx+ o 2) (f64+ x 1.0e-7)) (fx+ o 3) (f64+ y 1.0e-7)) s2)))))))
+
+;; Regression: clustered points + far outliers build fast via adaptive re-bucketing with exact bbox & k-NN parity.
+(def- check-rtree-outlier-cluster () -> str
+  (let* ((n 4098)
+         (bs (mk-outlier-boxes 0 n (f64-vec-make (fxshl n 2) 0.0) 9001))
+         (lim (rt/rtree-default-limits))
+         (t16 (match (rt/rtree-build-opts bs 16 lim) ((r/Ok x) x) ((r/Err e) (error e))))
+         (t4 (match (rt/rtree-build-opts bs 4 lim) ((r/Ok x) x) ((r/Err e) (error e))))
+         (c-all (rt/rtree-count-bbox t16 -2.0e9 -2.0e5 2.0e9 2.0e5))
+         (c-clu (rt/rtree-count-bbox t16 -1.0 -1.0 1.0 1.0))
+         (c-sub (rt/rtree-count-bbox t16 2.0e-5 2.0e-5 7.0e-5 7.0e-5))
+         (c-ref (brute-box-count bs 0 n 2.0e-5 2.0e-5 7.0e-5 7.0e-5 0))
+         (k16 (rt/rtree-knn t16 5.0e-5 5.0e-5 16))
+         (k4 (rt/rtree-knn t4 5.0e-5 5.0e-5 16))
+         (k-far (rt/rtree-knn t16 1.0e9 1.0e5 1)))
+    (all-of (list (want (fx= c-all n) "outlier total count mismatch")
+                  (want (fx= c-clu (fx- n 2)) "outlier cluster count mismatch")
+                  (want (fx= c-sub c-ref) "outlier sub-window count mismatch vs brute")
+                  (want (and (fx= (len k16) 16) (equal k16 k4)) "outlier knn fanout=16 vs fanout=4 mismatch")
+                  (want (and (fx= (len k-far) 1) (fx= (i32-vec-ref k-far 0) (fx- n 2))) "outlier far knn mismatch")))))
+
 ;; Runs one named check under xa-try ("" on success).
 (def- run-check ((name str)) -> str (!io !fs-ro !try)
   (let ((res (xa-try (lambda () (cond ((equal name "c1") (check-c1)) ((equal name "c2") (check-c2)) ((equal name "c3") (check-c3))
@@ -624,13 +664,16 @@
                                       ((equal name "codec-depth-stack") (check-codec-depth-stack))
                                       ((equal name "cross-and-centroid") (check-cross-and-centroid))
                                       ((equal name "rtree-delaunay-opt") (check-rtree-delaunay-opt))
-                                      ((equal name "rtree-degenerate-ysort") (check-rtree-degenerate-ysort)) (t "unknown check"))))))
+                                      ((equal name "rtree-degenerate-ysort") (check-rtree-degenerate-ysort))
+                                      ((equal name "rtree-outlier-cluster") (check-rtree-outlier-cluster))
+                                      (t "unknown check"))))))
     (if (eq (at res 0) 'ok) (at res 1) (cat "raised: " (str (at res 1))))))
 
 ;; Every check name.
 (def- names () -> (list str)
   (list "c1" "c2" "c3" "h1" "h2" "h3" "h4" "h5" "h6" "m1" "m2" "m3" "l2" "l3" "rtree-hard" "rtree-str-stack" "wasm-stack"
-        "extreme-scale" "codec-depth-stack" "cross-and-centroid" "rtree-delaunay-opt" "rtree-degenerate-ysort"))
+        "extreme-scale" "codec-depth-stack" "cross-and-centroid" "rtree-delaunay-opt" "rtree-degenerate-ysort"
+        "rtree-outlier-cluster"))
 
 ;; Runs the checks, printing one line each; returns the failing names.
 (def- run-all ((ns (list str)) (bad (list str))) -> (list str) (!io !fs-ro !try)

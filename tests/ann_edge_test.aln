@@ -637,7 +637,57 @@
       (f64< lsub -740.0)
       (f64> lsub -750.0))))
 
-;; Executes all crafted wide-int, binary-attack, H2/M5 regression, domain-error, and 60,000 randomized fuzz checks.
+
+;; Fills an n x d matrix with group-size gs exact duplicate copies per low-rank cluster prototype (triggers H2 beam retry).
+(def- fill-dup-subspace ((v !f32-vec) (i i64) (n i64) (d i64) (gs i64)) -> f32-vec
+  (if (fx>= i n) v
+    (fill-dup-subspace (fill-dup-sub-row v (fx* i d) 0 d (fx/ i gs)) (fx+ i 1) n d gs)))
+
+;; Fills one row of a low-rank duplicate-group matrix (strong signal on dims 0..11, small jitter on 12..d-1).
+(def- fill-dup-sub-row ((v !f32-vec) (base i64) (j i64) (d i64) (grp i64)) -> !f32-vec
+  (if (fx>= j d) v
+    (let* ((h (fxand (fx+ (fx* (fx+ grp 1) 2654435761) (fx* (fx+ j 1) 40503)) 65535))
+           (val (if (fx< j 12) (f64 (fx- (fxmod h 7) 3)) (f64* 0.05 (f64 (fx- (fxmod h 5) 2))))))
+      (fill-dup-sub-row (f32-vec-set v (fx+ base j) val) base (fx+ j 1) d grp))))
+
+;; Fills an n x d tie-heavy integer grid on dims 0..7 in {-2,-1,0,1,2} (zeros on 8..d-1) for H2 subspace tie retry.
+(def- fill-int-grid64 ((v !f32-vec) (i i64) (n i64) (d i64)) -> f32-vec
+  (if (fx>= i n) v
+    (fill-int-grid64 (fill-int-grid-row v (fx* i d) 0 d (fx+ (fx* i 1315423911) 17)) (fx+ i 1) n d)))
+
+;; Fills one row of the tie-heavy integer grid.
+(def- fill-int-grid-row ((v !f32-vec) (base i64) (j i64) (d i64) (st i64)) -> !f32-vec
+  (if (fx>= j d) v
+    (let* ((nx (fxand (fx+ (fx* st 1103515245) 12345) 2147483647))
+           (val (if (fx< j 8) (f64 (fx- (fxmod nx 5) 2)) 0.0)))
+      (fill-int-grid-row (f32-vec-set v (fx+ base j) val) base (fx+ j 1) d nx))))
+
+;; Regression: exercises the actual MGS subspace path (n=2048, d=64, 32 queries) plus two-tier H2 wider-beam retry
+;; on 25-way duplicates, tie-heavy integer grids, and 64-way overflow duplicates (falling back to exact f64), across L2/cosine/dot.
+(def- test-subspace-m3-h2-retry () -> bool
+  (let* ((n 2048) (d 64) (nq 32) (k 10) (lim (ann/default-ann-limits))
+         (dup25 (fill-dup-subspace (f32-vec-make (fx* n d) 0.0) 0 n d 25))
+         (q25 (vec-sub dup25 0 (fx* nq d)))
+         (b-l2 (must-ok "m3-l2" (ann/ann-exact-topk-batch dup25 d q25 k 'l2 lim)))
+         (b-l2p (must-ok "m3-l2p" (ann/ann-exact-topk-batch-par dup25 d q25 k 'l2 lim 4)))
+         (b-cos (must-ok "m3-cos" (ann/ann-exact-topk-batch dup25 d q25 k 'cosine lim)))
+         (b-dot (must-ok "m3-dot" (ann/ann-exact-topk-batch dup25 d q25 k 'dot lim)))
+         (grid (fill-int-grid64 (f32-vec-make (fx* n d) 0.0) 0 n d))
+         (qgrid (vec-sub grid 0 (fx* nq d)))
+         (g-1c (must-ok "m3-g1" (ann/ann-exact-topk-batch grid d qgrid k 'l2 lim)))
+         (g-4c (must-ok "m3-g4" (ann/ann-exact-topk-batch-par grid d qgrid k 'l2 lim 4)))
+         (dup64 (fill-dup-subspace (f32-vec-make (fx* n d) 0.0) 0 n d 64))
+         (q64 (vec-sub dup64 0 (fx* nq d)))
+         (o-1c (must-ok "m3-o1" (ann/ann-exact-topk-batch dup64 d q64 k 'l2 lim))))
+    (and (verify-batch-vs-single dup25 d q25 b-l2 k 'l2 0 nq)
+         (batch-same? b-l2 b-l2p 0 nq)
+         (verify-batch-vs-single dup25 d q25 b-cos k 'cosine 0 nq)
+         (verify-batch-vs-single dup25 d q25 b-dot k 'dot 0 nq)
+         (verify-batch-vs-single grid d qgrid g-1c k 'l2 0 nq)
+         (batch-same? g-1c g-4c 0 nq)
+         (verify-batch-vs-single dup64 d q64 o-1c k 'l2 0 nq))))
+
+;; Executes all crafted wide-int, binary-attack, H2/M3/M5 regression, domain-error, and 60,000 randomized fuzz checks.
 (def main () -> str
   (let* ((lim (ann/default-ann-limits))
          (data (make-fixture-data))
@@ -655,5 +705,6 @@
          (_3e (check! (test-subspace-exact-parity) "MGS subspace pruning & tie exact parity"))
          (_3f (check! (test-proj-partial-beam) "ProjChunk pruning with a partial beam (threads 64/256)"))
          (_3g (check! (test-ann-ln-domain) "ann-ln IEEE-754 edge domains terminate cleanly"))
+         (_3h (check! (test-subspace-m3-h2-retry) "MGS subspace n=2048 d=64 32q & H2 two-tier beam retry"))
          (_4 (check! (fuzz-loop 60000 20261206 idx pqi ivf data q8 blob lim) "60000 fuzz trials")))
     "ANN_EDGE_OK 60000_FUZZ_TRIALS 0_RAISES ALL_TESTS_PASSED"))
