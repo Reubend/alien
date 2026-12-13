@@ -2914,10 +2914,10 @@
     (let ((blks (xa-air-fn-blocks (car fns))))
       (xa-air-r7m-ref-fns (cdr fns) (xa-air-r7m-ref-blks blks 0 (vec-len blks) m)))))
 
-(def- xa-air-r7m-ptw-wrappers (ks ptw-m m)
+(def xa-air-r7m-ptw-wrappers (ks ptw-m m)
   (if (null ks) m (xa-air-r7m-ptw-wrappers (cdr ks) ptw-m (put m (get ptw-m (car ks)) t))))
 
-(def- xa-air-r7m-dead-wrappers (fns wr-m ref-m acc)
+(def xa-air-r7m-dead-wrappers (fns wr-m ref-m acc)
   (if (null fns) acc
     (let* ((fn (car fns)) (nm (xa-air-fn-name fn)) (at (xa-air-fn-attrs fn))
            (is-dead (and (has wr-m nm) (not (has ref-m nm))
@@ -2937,7 +2937,7 @@
                (r (xa-air-r3lp-scan-c-blks blks 0 nb nm p0nm (xa-air-fn-valtbl fn) cs-m bad-m)))
           (xa-air-r7m-scan-live-fns (cdr fns) dead-m (car r) (cdr r)))))))
 
-(def- xa-air-r6m-rounds (fns ptw-m lp-m dead-m (rem i64))
+(def xa-air-r6m-rounds (fns ptw-m lp-m dead-m (rem i64))
   (if (fx<= rem 0) fns
     (let* ((sc (xa-air-r7m-scan-live-fns fns dead-m (map) (map)))
            (r1 (xa-air-r3lp-add-p0-fns fns ptw-m (car sc) (cdr sc) lp-m nil nil))
@@ -2945,21 +2945,6 @@
            (r2 (xa-air-r6m-map-fns f1 lp-m nil nil)))
       (if (and (not (cdr r1)) (not (cdr r2))) f1
         (xa-air-r6m-rounds (if (cdr r2) (car r2) f1) ptw-m lp-m dead-m (fx- rem 1))))))
-
-(def xa-air-r7m-dead-ptw-map (fns ptw-m)
-  (if (fx= (map-len ptw-m) 0) (map)
-    (let* ((wr-m (xa-air-r7m-ptw-wrappers (map-keys ptw-m) ptw-m (map)))
-           (ref-m (xa-air-r7m-ref-fns fns (map))))
-      (xa-air-r7m-dead-wrappers fns wr-m ref-m (map)))))
-
-(def xa-air-opt-r5-post-mod (fns)
-  (let* ((ptw-m (xa-air-r3-ptw-twins-map fns))
-         (bad0 (cdr (xa-air-r3lp-scan-c-fns fns (map) (map))))
-         (lp-m (xa-air-r3lp-collect fns ptw-m bad0 (map) 6))
-         (dead-m (xa-air-r7m-dead-ptw-map fns ptw-m))
-         (f1 (if (fx= (map-len lp-m) 0) fns (xa-air-r6m-rounds fns ptw-m lp-m dead-m 4)))
-         (f2 (xa-air-opt-r9-prop-arg-len-fns f1 ptw-m dead-m)))
-    (xa-air-opt-r10-post-mod-fns f2 nil)))
 
 ;; True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
 (def xa-air-opt-nonuser-trap-p (top tas)

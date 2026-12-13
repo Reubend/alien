@@ -2650,7 +2650,7 @@
          (fns1b (xa-air-opt-l-inline-ro-loop-fns fns1))
          (fns2 (xa-air-ipa-svnm-promote-x64 fns1b))
          (ro-fns (xa-air-pwf-ro-fns fns2 (map))))
-    (xa-air-wproof-l-check-pre-ipa (xa-air-opt-r2-post-mod (xa-air-opt-l-inline-straight-mod (xa-air-ptw-post-fns-ro fns2 ro-fns nil))) nil)))
+    (xa-air-wproof-l-check-pre-ipa (xa-air-opt-r2-post-mod-data (xa-air-opt-l-inline-straight-mod (xa-air-ptw-post-fns-ro fns2 ro-fns nil)) mod-data) nil)))
 
 (def xa-air-ptw-post-fns-ro (fns ro-fns acc)
   (if (null fns) (reverse acc)

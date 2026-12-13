@@ -671,10 +671,13 @@
            (f5b (xa-air-opt-r4-post-fn f5))
            (f6 (xa-air-opt-r3-order-latch-fn f5b)))
       (if (eq f6 fn) fn (xa-air-opt-l-cse-imm64-fn (xa-air-opt-l-hoist-imm64-fn f6))))))
-(def xa-air-opt-r2-post-mod (fns)
+;; Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
+(def xa-air-opt-r2-post-mod-data (fns mod-data)
   (let* ((f1 (xa-air-opt-r3-inl-pwf-fns fns))
          (f2 (xa-air-opt-r3-prop-len-ret-fns (xa-air-opt-r3-ipa-i32-pwf-fns f1))))
-    (xa-air-opt-r4-post-mod (xa-air-opt-r2-post-mod-loop f2 nil))))
+    (xa-air-opt-r4-post-mod-data (xa-air-opt-r2-post-mod-loop f2 nil) mod-data)))
+;; Legacy 1-arg wrapper forwarding `nil` `mod-data`.
+(def xa-air-opt-r2-post-mod (fns) (xa-air-opt-r2-post-mod-data fns nil))
 (def- xa-air-opt-r2-post-mod-loop (fns acc)
   (if (null fns) (reverse acc)
     (xa-air-opt-r2-post-mod-loop (cdr fns) (cons (xa-air-opt-r2-post-fn (car fns)) acc))))

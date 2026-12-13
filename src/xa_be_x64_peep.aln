@@ -1750,7 +1750,7 @@
               (and (fx= op 135) (fx= (nth 1 ins) r) (not (fx= (nth 2 ins) r)))
               (and (or (fx= op 40) (fx= op 42) (fx= op 44) (fx= op 120) (fx= op 148))
                    (fx= (nth 1 ins) r) (not (fx= (nth 2 ins) r)) (not (fx= (nth 3 ins) r)))
-              (and (fx= op 19) (fx= (nth 1 ins) r))
+              (and (fx= op 19) (fx= (nth 1 ins) r) (not (fx= r 4)))
               (and (or (fx= op 27) (fx= op 163)) (fx= (nth 1 ins) r) (fx= (nth 2 ins) r))
               (and (fx= op 140) (fx= (nth 2 ins) r) (pairp (cdr xs)) (equal (cadr xs) (list 141 r))))
           (if (null wl) t (xa-be-x64-pp-r2-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1))))
@@ -1998,19 +1998,22 @@
       (t nil))))
 
 (def- xa-be-x64-pp-try-lea-sib (ins r1)
-  (if (null r1) nil
-    (let* ((idx (nth 1 ins)) (base (nth 2 ins)) (k (nth 3 ins))
+  (if (null r1)
+    nil
+    (let* ((idx (nth 1 ins))
+           (base (nth 2 ins))
+           (k (nth 3 ins))
            (rw0 (xa-be-x64-pp-lea-sib-rw idx base k (car r1))))
-      (if (not (null rw0))
-        (cons (list rw0 ins) (cdr r1))
-        (if (and (let ((c0 (car (car r1)))) (or (fx= c0 10) (fx= c0 22) (fx= c0 13) (fx= c0 28)))
-                 (pairp (cdr r1))
-                 (let ((b0 (car (cadr r1)))) (or (fx= b0 5) (fx= b0 6)))
-                 (pairp (cddr r1)))
-          (let ((rw2 (xa-be-x64-pp-lea-sib-rw idx base k (car (cddr r1)))))
-            (if (not (null rw2))
-              (cons (list rw2 (cadr r1) (car r1) ins) (cdr (cddr r1))) nil))
-          nil)))))
+      (cond
+        ((not (null rw0)) (cons (list rw0 ins) (cdr r1)))
+        ((and (let ((c0 (car (car r1)))) (or (fx= c0 10) (fx= c0 22) (fx= c0 13) (fx= c0 28)))
+              (pairp (cdr r1))
+              (let ((b0 (car (cadr r1)))) (or (fx= b0 5) (fx= b0 6)))
+              (pairp (cddr r1)))
+         (let ((rw2 (xa-be-x64-pp-lea-sib-rw idx base k (car (cddr r1)))))
+           (if (not (null rw2))
+             (cons (list rw2 (cadr r1) (car r1) ins) (cdr (cddr r1))) nil)))
+        (t nil)))))
 
 ;; Rule (22) worklist proof: returns `t` iff register `r` has ZERO reachable uses sensitive to bits 63..32
 ;; (i.e. `zext32(v)` is 100% observationally indistinguishable from `sext32(v)` on every reachable path).
@@ -2029,7 +2032,7 @@
               (and (fx= op 135) (fx= (nth 1 ins) r) (not (fx= (nth 2 ins) r)))
               (and (or (fx= op 40) (fx= op 42) (fx= op 44) (fx= op 120) (fx= op 148))
                    (fx= (nth 1 ins) r) (not (fx= (nth 2 ins) r)) (not (fx= (nth 3 ins) r)))
-              (and (fx= op 19) (fx= (nth 1 ins) r))
+              (and (fx= op 19) (fx= (nth 1 ins) r) (not (fx= r 4)))
               (and (or (fx= op 27) (fx= op 163)) (fx= (nth 1 ins) r) (fx= (nth 2 ins) r)))
           (if (null wl) t (xa-be-x64-pp-hi32-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1))))
          ;; `and r, mask` (`0 <= mask <= 2^31-1`) zeroes bits 63..31 -> identical 64-bit value AND RFLAGS!
