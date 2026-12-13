@@ -417,7 +417,7 @@
                  (xa-be-x64-op-gpr-id (xa-be-x64-vreg-loc (xa-air-v-op-arg1 op-scrut) loc-map vmap fr))
                  -1))
            (movs (xa-be-x64-bref-edge-movs bref air-fn ctx))
-           (has-ec (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 bref)) (pairp movs)))
+           (has-ec (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 bref)) (pairp movs) (pairp (xa-be-x64-backedge-scrub-locs bref air-fn ctx))))
            (st-cmp
              (cond
                ((and (fx>= sg 0) (numberp key)
@@ -529,7 +529,7 @@
                       (get (at ctx 12) dst-bid)
                       nil))
                (movs (xa-be-x64-bref-edge-movs bref air-fn ctx))
-               (has-ec (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 bref)) (pairp movs))))
+               (has-ec (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 bref)) (pairp movs) (pairp (xa-be-x64-backedge-scrub-locs bref air-fn ctx)))))
           (if (and (not has-ec) (not (null jbl)))
             (xa-be-x64-jtbl-prep-arms src-bid (cdr arms) (put kmap key jbl) tramps air-fn ctx st)
             (let* ((lp (xa-be-x64-new-data-lbl "xjta_" st))
