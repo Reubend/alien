@@ -586,6 +586,26 @@
                (err-has? (y/yaml-parse-opts "true: &an v\nk6: *an\ntrue: {a: 1, a: 2}\nk1: n\n" o-en)
                          "maximum expanded node count exceeded")))))))
 
+;; Builds n block-map alias entries "c0: *x\nc1: *x\n..." for max-bytes accounting regression checks.
+(def- mk-alias-entries ((i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx>= i n)
+    (strbuf-to-str sb)
+    (mk-alias-entries (fx+ i 1) n (strbuf-push-str! (strbuf-push-str! (strbuf-push-str! sb "c") (str i)) ": *x\n"))))
+
+;; Verifies >= 32 MiB block-map keys do not wrap 61-bit fixnum bit-packing and bypass max-bytes.
+(def- check-32m-key-cap ((big-half str) (o64 y/YamlOpts)) -> bool
+  (let* ((o36 (y/yamlopts-with-max-bytes (y/yaml-default-opts) 36000000))
+         (v1m (repeat-str "b" 1000000))
+         (bomb (cat big-half ": 1\nb: &x\n  v: " v1m "\n" (mk-alias-entries 0 40 (strbuf-new 512))))
+         (ok-doc (cat big-half ": 42\n")))
+    (and (err-has? (y/yaml-parse-opts bomb o36) "max-bytes")
+         (match (y/yaml-parse-opts ok-doc o64)
+           ((res/Ok mv)
+            (match (y/yaml-get mv big-half)
+              ((res/Some (y/YInt 42)) t)
+              (_ nil)))
+           ((res/Err _) nil)))))
+
 ;; Exercises real 64 MiB parse, emit, and H2 error-truncation ceilings without raising LispError.
 (def main-caps () -> str
   (let* ((o64 (y/yamlopts-with-max-bytes (y/yaml-default-opts) 4611686018427387904))
@@ -599,6 +619,7 @@
          (big-dup-key (repeat-str "a" 67108850))
          (big-dup-map (y/YMap (list (cons big-dup-key (y/YInt 1)) (cons big-dup-key (y/YInt 2))))))
     (cond
+      ((not (check-32m-key-cap big-half o64)) "FAIL: parse-32m-key-cap")
       ((not (err-has? (y/yaml-emit (y/YStr big-over)) "max-bytes")) "FAIL: emit-64m-over")
       ((not (err-has? (y/yaml-emit (y/YStr big-quotes)) "max-bytes")) "FAIL: emit-64m-quote-expand")
       ((not (err-has? (y/yaml-to-json-str (y/YStr big-quotes)) "max-bytes")) "FAIL: json-64m-quote-expand")

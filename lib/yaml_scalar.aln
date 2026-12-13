@@ -1219,7 +1219,7 @@
   ;; Fused single-call block-mapping line scanner: indent match + first-write-wins key intern + value classify + cont check.
   ;; Returns (values kind kstr a b c fv kc1):
   ;;   kind=-3: map done (a=next-ls); kind=-1: bail; kind=10: complex val (a=p1, b=ksl, c=kb);
-  ;;   kind=0..4: plain scalar (a=p1|(ksl<<27)|(kb<<35), b=te_or_iv, c=nxt, fv=float).
+  ;;   kind=0..4: plain scalar (a=p1|((ksl+1)<<27), b=te_or_iv, c=nxt, fv=float; key len is (len kstr)).
   (def- fast-scan-kv-line ((s str) (ls i64) (n i64) (mi i64) (kc (vec str)))
     -> (values i64 str i64 i64 i64 f64 (vec str))
     (let ((fp (fast-line-at-indent s ls n mi)))
@@ -1243,7 +1243,7 @@
                        (bind (k te nxt iv fv) (scan-and-classify-plain s p1 n)
                          (if (or (fx< k 0) (fast-next-cont? s nxt n mi))
                            (values -1 "" 0 0 0 0.0 kc1)
-                           (values k kstr (fxor p1 (fxor (fxshl (fx+ ksl 1) 27) (fxshl kb 35))) (if (fx= k 0) te iv) nxt fv kc1)))
+                           (values k kstr (fxor p1 (fxshl (fx+ ksl 1) 27)) (if (fx= k 0) te iv) nxt fv kc1)))
                        (values 10 kstr p1 ksl kb 0.0 kc1))))))))))))
 
   ;; Verifies only optional spaces and `#` comment follow p before '\n'/EOF; returns next line start or -1.
