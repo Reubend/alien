@@ -648,6 +648,101 @@
         "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
         "    (block trp () (trap type))))") "\n"))))
 
+;; Additional post-RA R1 soundness regressions: BigInt `h.const` (`nfx=1` `xbig_*`), `val`-typed `l.select` taint
+;; propagation (nil/BigInt/self-tailcall arms), and `h.refine` taint + guarded positive control.
+(def- r1w-mir-cases-extra () -> (list (vec any))
+  (list
+    (vec "r1_bigint_hconst_phi_strips" nil
+      (string-join (list
+        "(air-module r1_big_phi"
+        "  (func f_big_phi ((p0 val) (p1 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val))"
+        "      (= (c0 val) (call.rt (sym rt_b_cons) p0 p1))"
+        "      (= (bg val) (h.const (i 4611686018427387904)))"
+        "      (= (b0 i64) (l.val.bits p0)) (= (cz b1) (l.eq b0 (i 0))) (br cz (join p0) (join bg)))"
+        "    (block join ((sv val))"
+        "      (= (sb i64) (l.val.bits sv)) (= (w i64) (l.add sb (i 8)))"
+        "      (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c1 val) (call.rt (sym rt_b_cons) v c0)) (ret c1))))") "\n") t)
+    (vec "r1_neg_bigint_hconst_phi_strips" nil
+      (string-join (list
+        "(air-module r1_nbig_phi"
+        "  (func f_nbig_phi ((p0 val) (p1 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val))"
+        "      (= (c0 val) (call.rt (sym rt_b_cons) p0 p1))"
+        "      (= (bg val) (h.const (i -4611686018427387904)))"
+        "      (= (b0 i64) (l.val.bits p0)) (= (cz b1) (l.eq b0 (i 0))) (br cz (join p0) (join bg)))"
+        "    (block join ((sv val))"
+        "      (= (sb i64) (l.val.bits sv)) (= (w i64) (l.add sb (i 8)))"
+        "      (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c1 val) (call.rt (sym rt_b_cons) v c0)) (ret c1))))") "\n") t)
+    (vec "r1_val_select_nil_taint_strips" nil
+      (string-join (list
+        "(air-module r1_sel_nil"
+        "  (func f_sel_nil ((p0 val) (p1 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val))"
+        "      (= (c0 val) (call.rt (sym rt_b_cons) p0 p1))"
+        "      (= (nl val) (h.const nil)) (= (b0 i64) (l.val.bits p0)) (= (cz b1) (l.eq b0 (i 0)))"
+        "      (= (sv val) (l.select cz p0 nl)) (= (sb i64) (l.val.bits sv)) (= (w i64) (l.add sb (i 8)))"
+        "      (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c1 val) (call.rt (sym rt_b_cons) v c0)) (ret c1))))") "\n") t)
+    (vec "r1_val_select_bigint_taint_strips" nil
+      (string-join (list
+        "(air-module r1_sel_big"
+        "  (func f_sel_big ((p0 val) (p1 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val))"
+        "      (= (c0 val) (call.rt (sym rt_b_cons) p0 p1))"
+        "      (= (bg val) (h.const (i 4611686018427387904)))"
+        "      (= (b0 i64) (l.val.bits p0)) (= (cz b1) (l.eq b0 (i 0)))"
+        "      (= (sv val) (l.select cz p0 bg)) (= (sb i64) (l.val.bits sv)) (= (w i64) (l.add sb (i 8)))"
+        "      (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c1 val) (call.rt (sym rt_b_cons) v c0)) (ret c1))))") "\n") t)
+    (vec "r1_val_select_self_tc_nil_strips" nil
+      (string-join (list
+        "(air-module r1_sel_tc"
+        "  (func f_sel_tc ((p0 val) (p1 val) (p2 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val))"
+        "      (= (c0 val) (call.rt (sym rt_b_cons) p0 p1))"
+        "      (= (b0 i64) (l.val.bits p0)) (= (cz b1) (l.eq b0 (i 0)))"
+        "      (= (sv val) (l.select cz p0 p2)) (= (xb i64) (l.val.bits sv)) (= (w i64) (l.add xb (i 8)))"
+        "      (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c1 val) (call.rt (sym rt_b_cons) v c0))"
+        "      (= (bq i64) (l.val.bits p1)) (= (cq b1) (l.eq bq (i 0))) (br cq done again))"
+        "    (block again () (= (nl val) (h.const nil)) (tailcall (sym f_sel_tc) p0 c1 nl))"
+        "    (block done () (ret c1))))") "\n") t)
+    (vec "r1_hrefine_self_tc_nil_strips" nil
+      (string-join (list
+        "(air-module r1_href_tc"
+        "  (func f_href_tc ((p0 val) (p1 val) (p2 val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val))"
+        "      (= (rp val) (h.refine p2 (fact (tag 0))))"
+        "      (= (c0 val) (call.rt (sym rt_b_cons) p0 p1))"
+        "      (= (xb i64) (l.val.bits rp)) (= (w i64) (l.add xb (i 8)))"
+        "      (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c1 val) (call.rt (sym rt_b_cons) v c0))"
+        "      (= (bq i64) (l.val.bits p1)) (= (cq b1) (l.eq bq (i 0))) (br cq done again))"
+        "    (block again () (= (nl val) (h.const nil)) (tailcall (sym f_href_tc) p0 c1 nl))"
+        "    (block done () (ret c1))))") "\n") t)
+    (vec "r1_pos_hrefine_guarded_no_mask" t
+      (string-join (list
+        "(air-module r1_pos_href"
+        "  (func f_pos_href ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val)) -> (val)"
+        "    (attrs (effects 511))"
+        "    (block entry ((p0 val) (p1 val) (p2 val) (p3 val) (p4 val) (p5 val) (q val))"
+        "      (= (qb i64) (l.val.bits q)) (= (mq i64) (l.and qb (i 7))) (= (gq b1) (l.eq mq (i 0))) (br gq body trp))"
+        "    (block body ()"
+        "      (= (rq val) (h.refine q (fact (tag 0))))"
+        "      (= (rb i64) (l.val.bits rq)) (= (w i64) (l.add rb (i 8)))"
+        "      (= (v val) (l.fix.word w) (attr tag0 t))"
+        "      (= (c val) (call.rt (sym rt_b_cons) p0 p1)) (= (r val) (call.rt (sym rt_b_cons) v c)) (ret r))"
+        "    (block trp () (trap type))))") "\n"))))
+
 ;; Privileged 1-fn AIR-L fixture with `(entry xfn_tc0_alias)` targeted by `(sym tc0_alias)` via `tc-op`
 ;; (`tailcall` or `tailcall.u`), containing only the single `tag0` `l.fix.word` so MIR mask count is 0 pre-fix and >= 1 post-fix.
 (def- r1w-alias-mir-src ((tc-op str)) -> str
@@ -898,7 +993,8 @@
                    (fx+ (ck (fx= (at ivx 0) 0) "C3 alien-ir-verify x86-64 (register loop + spilled-param R1)" (cat (at ivx 1) (at ivx 2)))
                         (ck (fx= (at iva 0) 0) "C3 alien-ir-verify aarch64" (cat (at iva 1) (at iva 2)))))
                  0))
-           (f3 (test-r1w-mir-loop (r1w-mir-cases) comp irv dir 0))
+           (f3 (fx+ (test-r1w-mir-loop (r1w-mir-cases) comp irv dir 0)
+                    (test-r1w-mir-loop (r1w-mir-cases-extra) comp irv dir 0)))
            (f4 (fx+ (test-r1w-alias-one "tailcall" "r1_self_tailcall_xfn_alias" comp dir)
                     (test-r1w-alias-one "tailcall.u" "r1_self_tailcall_u_xfn_alias" comp dir))))
       (fx+ f0 (fx+ f1 (fx+ f2 (fx+ f3 f4)))))))

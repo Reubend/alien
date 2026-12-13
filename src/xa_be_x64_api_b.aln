@@ -926,14 +926,15 @@
        (let ((a0 (nth 0 as)) (a1 (nth 1 as)))
          (or (and (xa-be-x64-r1w-vk1-arg-p a0 ok-i64 gb) (xa-be-x64-r1w-vk1-arg-p a1 ok-i64 gb))
              (and (xa-be-x64-r1w-vk1-arg-p a0 ok-i64 gb) (xa-be-x64-r1w-imm32-p a1))
-             (and (xa-be-x64-r1w-vk1-arg-p a1 ok-i64 gb) (xa-be-x64-r1w-imm32-p a0))
+             (and (equal op "l.mul") (xa-be-x64-r1w-vk1-arg-p a1 ok-i64 gb) (xa-be-x64-r1w-imm32-p a0))
              (and (xa-be-x64-r1w-vk1-arg-p a0 ok-i64 gb) (eq (xa-air-v-op-tag a1) 'var) (has dec-m (xa-air-v-op-arg1 a1)))
              (and (xa-be-x64-r1w-vk1-arg-p a1 ok-i64 gb) (eq (xa-air-v-op-tag a0) 'var) (has dec-m (xa-air-v-op-arg1 a0))))))
       ((and (equal op "l.select") (fx>= (xa-list-len as) 3))
        (and (xa-be-x64-r1w-vk1-arg-p (nth 1 as) ok-i64 gb) (xa-be-x64-r1w-vk1-arg-p (nth 2 as) ok-i64 gb)))
       (t nil))))
 
-;; Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s).
+;; Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s
+;; and BigInt `h.const` immediates outside 61-bit fixnum range, which lower to static `xbig_*` loads with `nfx = 1`).
 (def- xa-be-x64-r1w-vk1-seed-insts (insts j n vmap loc-map ok-val ok-i64)
   (if (fx>= j n)
     (cons ok-val ok-i64)
@@ -944,9 +945,13 @@
            (dt (if (pairp ds) (str (xa-air-v-dst-type (car ds))) ""))
            (ov1 (if (and (not (null d0)) (equal dt "val")
                          (or (and (equal op "h.const") (pairp (xa-air-inst-args ins))
-                                  (eq (xa-air-v-op-tag (car (xa-air-inst-args ins))) 'imm-i))
+                                  (eq (xa-air-v-op-tag (car (xa-air-inst-args ins))) 'imm-i)
+                                  (let ((k (xa-air-v-op-arg1 (car (xa-air-inst-args ins)))))
+                                    (and (numberp k) (not (f64p k)) (xa-be-x64-fixnum-fits k))))
                              (equal op "l.fix.word")
-                             (equal op "l.select")))
+                             (equal op "l.select")
+                             (equal op "h.refine")
+                             (equal op "l.copy")))
                   (put ok-val d0 t)
                   ok-val))
            (oi1 (if (and (not (null d0)) (equal dt "i64")
@@ -1005,6 +1010,11 @@
                               (let ((v2 (xa-air-v-op-arg1 a2))) (or (has ok-val v2) (has gb v2))))
                        ok-val
                        (del ok-val d0))))
+                  ((or (equal op "h.refine") (equal op "l.copy"))
+                   (if (and (pairp as) (eq (xa-air-v-op-tag (car as)) 'var)
+                            (let ((v0 (xa-air-v-op-arg1 (car as)))) (or (has ok-val v0) (has gb v0))))
+                     ok-val
+                     (del ok-val d0)))
                   (t (del ok-val d0))))
            (oi1 (if (and (not (null d0)) (equal dt "i64") (has ok-i64 d0)
                          (not (xa-be-x64-r1w-preserves-vk1-p ins ov1 ok-i64 gb dec-m)))
@@ -1166,26 +1176,38 @@
           acc)
         (or chg (not (null ni)))))))
 
-;; Propagate `val`-param taint through `l.val.bits` and `i64` ops in `insts[j..n)` into `tm`.
-;; Skips memory loads (`l.load`/`l.loadx`, which never propagate index low-bits) and `aux.fx`-proving ops.
+;; Propagate `val`-param taint through `val` select/refine/copy/tag0-fixword and `i64` ops in `insts[j..n)` into
+;; `(vtm . tm)`. Skips memory loads (`l.load`/`l.loadx`, which never propagate index low-bits) and `aux.fx`-proving ops.
 (def xa-be-x64-r1w-pt-insts (insts j n vtm tm)
   (if (fx>= j n)
-    tm
+    (cons vtm tm)
     (let* ((ins (vec-ref insts j))
            (ds (xa-air-inst-dsts ins))
            (op (str (xa-air-inst-op ins)))
            (as (xa-air-inst-args ins))
+           (d0 (if (pairp ds) (xa-air-v-dst-name (car ds)) nil))
+           (dty (if (pairp ds) (str (xa-air-v-dst-type (car ds))) ""))
+           (vtaint-p
+             (and (not (null d0)) (equal dty "val")
+                  (cond
+                    ((and (equal op "l.select") (fx>= (xa-list-len as) 3))
+                     (or (xa-air-l-r1w-tainted-op-p (nth 1 as) vtm) (xa-air-l-r1w-tainted-op-p (nth 2 as) vtm)))
+                    ((or (equal op "h.refine") (equal op "l.copy"))
+                     (and (pairp as) (xa-air-l-r1w-tainted-op-p (car as) vtm)))
+                    ((and (equal op "l.fix.word") (xa-air-v-has-attr-p (xa-air-inst-attrs ins) "tag0"))
+                     (and (pairp as) (xa-air-l-r1w-tainted-op-p (car as) tm)))
+                    (t nil))))
+           (vtm1 (if vtaint-p (put vtm d0 t) vtm))
            (taint-p
-             (and (pairp ds) (equal (str (xa-air-v-dst-type (car ds))) "i64")
+             (and (not (null d0)) (equal dty "i64")
                   (cond
                     ((equal op "l.val.bits")
-                     (and (pairp as) (eq (xa-air-v-op-tag (car as)) 'var) (has vtm (xa-air-v-op-arg1 (car as)))))
+                     (and (pairp as) (eq (xa-air-v-op-tag (car as)) 'var) (has vtm1 (xa-air-v-op-arg1 (car as)))))
                     ((xa-be-x64-r1w-clears-x64-p ins) nil)
                     ((or (equal op "l.load") (equal op "l.loadx")) nil)
                     ((string-eq-at op 0 "l.") (xa-air-l-r1w-any-tainted-p as tm))
                     (t nil)))))
-      (xa-be-x64-r1w-pt-insts insts (fx+ j 1) n vtm
-        (if taint-p (put tm (xa-air-v-dst-name (car ds)) t) tm)))))
+      (xa-be-x64-r1w-pt-insts insts (fx+ j 1) n vtm1 (if taint-p (put tm d0 t) tm)))))
 
 ;; Propagate `val` and `i64` param taint along one edge `(params, vals)`.
 (def xa-be-x64-r1w-pt-params (params vals vtm tm)
@@ -1217,12 +1239,14 @@
     (cons vtm tm)
     (let* ((blk (vec-ref blocks b))
            (insts (xa-air-blk-insts blk))
-           (tm1 (xa-be-x64-r1w-pt-insts insts 0 (vec-len insts) vtm tm))
+           (ri (xa-be-x64-r1w-pt-insts insts 0 (vec-len insts) vtm tm))
+           (vtm1 (car ri))
+           (tm1 (cdr ri))
            (term (xa-air-blk-term blk)))
       (if (not (null term))
-        (let ((r (xa-be-x64-r1w-pt-edges (xa-air-term-args term) fn vtm tm1)))
+        (let ((r (xa-be-x64-r1w-pt-edges (xa-air-term-args term) fn vtm1 tm1)))
           (xa-be-x64-r1w-pt-blks blocks (fx+ b 1) nb fn (car r) (cdr r)))
-        (xa-be-x64-r1w-pt-blks blocks (fx+ b 1) nb fn vtm tm1)))))
+        (xa-be-x64-r1w-pt-blks blocks (fx+ b 1) nb fn vtm1 tm1)))))
 
 ;; Fixpoint of `val`-param taint returning the candidate tainted `i64` map.
 (def xa-be-x64-r1w-pt-fix (blocks nb fn vtm tm)
