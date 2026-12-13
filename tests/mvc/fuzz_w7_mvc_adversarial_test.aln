@@ -974,9 +974,18 @@
          (_rm (cleanup-scratch dir)))
     c7))
 
+;; Verify mvc-decimal fails closed on 61-bit boundary overflow and negative max without wrapping.
+(def- test-mvc-decimal-bounds ((c0 i64)) -> i64
+  (let* ((mx 1152921504606846975)
+         (c1 (acc-chk c0 "mvc-decimal: exact i61-max accepted" (fx= (ext/mvc-decimal "1152921504606846975" mx) mx)))
+         (c2 (acc-chk c1 "mvc-decimal: 2^60 rejected without 61-bit wrap" (fx= (ext/mvc-decimal "1152921504606846976" mx) -1)))
+         (c3 (acc-chk c2 "mvc-decimal: 2^60+2 rejected without 61-bit wrap" (fx= (ext/mvc-decimal "1152921504606846978" mx) -1)))
+         (c4 (acc-chk c3 "mvc-decimal: negative max rejected" (fx= (ext/mvc-decimal "0" -1) -1))))
+    c4))
+
 ;; Run Section 5: Wave 7.5 storage-download-range! & HEAD adversarial fuzzing.
 (def- run-section-5 () -> i64 (!io !fs !fs-ro !try !actors !exec)
-  (test-w75-storage-live (test-w75-storage-pure 0)))
+  (test-mvc-decimal-bounds (test-w75-storage-live (test-w75-storage-pure 0))))
 
 ;; Run all 5 Wave 7 + Wave 7.5 AlienMVC adversarial fuzzing & chaos batteries and print exact check count.
 (def main () -> i64 (!io !actors !fs !fs-ro !exec !try)

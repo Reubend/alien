@@ -725,6 +725,34 @@
          (chk "early-hints-2000-first-order" (equal (car eh) "</h0.css>; rel=preload; as=style"))
          (chk "early-hints-2000-last-order" (equal (car (reverse eh)) "</h1999.css>; rel=preload; as=style")))))
 
+;; Verify ABV1 DecodeBudget bounds, S->C credit 61-bit wraparound, negative max-frame, and CORS header injection checks.
+(def- test-alnr-and-cors-hardening () -> bool
+  (let* ((bad-oob (alnr/make-decodebudget 0 100 64 100 1000))
+         (bad-neg (alnr/make-decodebudget -1 2 64 100 1000))
+         (bad-min (alnr/make-decodebudget -1152921504606846976 1 64 100 1000))
+         (st-neg (alnr/alnr-stream-new 1 nil 10 1000 10 -100))
+         (srv-wrap (alnr/alnr-stream-on-server-frame st-neg 4 0 1152921504606846975))
+         (grant-neg (alnr/alnr-stream-grant-credit st-neg t 0 10))
+         (bad-decom (alnr/abv-decompress-bounded "" -1))
+         (crlf-orig (mw/cors-cfg-build (list "https://a.com\r\nX-Injected: 1") "GET" "content-type" nil 60))
+         (empty-orig (mw/cors-cfg-build (list "") "GET" "content-type" nil 60))
+         (crlf-meth (mw/cors-cfg-build (list "https://a.com") "GET\r\nX-M: 1" "content-type" nil 60))
+         (crlf-hdr (mw/cors-cfg-build (list "https://a.com") "GET" "content-type\r\nX-H: 1" nil 60))
+         (nul-orig (mw/cors-cfg-build (list (cat "https://a.com" (bytes-byte 0))) "GET" "content-type" nil 60)))
+    (and (chk "abv-dec-u16-oob-reject" (res/err-p (alnr/abv-dec-u16 "a" bad-oob)))
+         (chk "abv-dec-u32-neg-off-reject" (res/err-p (alnr/abv-dec-u32 "abcd" bad-neg)))
+         (chk "abv-dec-u60-i61min-off-reject" (res/err-p (alnr/abv-dec-u60 "abcdefgh" bad-min)))
+         (chk "abv-dec-i61-oob-reject" (res/err-p (alnr/abv-dec-i61 "abcd" bad-oob)))
+         (chk "abv-dec-bool-oob-reject" (res/err-p (alnr/abv-dec-bool "" bad-oob)))
+         (chk "alnr-srv-credit-i61-wrap-reject" (res/err-p srv-wrap))
+         (chk "alnr-grant-neg-credit-reject" (res/err-p grant-neg))
+         (chk "abv-decompress-neg-limit-reject" (res/err-p bad-decom))
+         (chk "cors-crlf-origin-reject" (res/err-p crlf-orig))
+         (chk "cors-empty-origin-reject" (res/err-p empty-orig))
+         (chk "cors-crlf-methods-reject" (res/err-p crlf-meth))
+         (chk "cors-crlf-headers-reject" (res/err-p crlf-hdr))
+         (chk "cors-nul-origin-reject" (res/err-p nul-orig)))))
+
 ;; Run pure web primitives and immutable batch transaction regressions.
 (def main () -> i64
   (if (and (test-batch-overwrites nil)
@@ -740,6 +768,7 @@
            (test-html-depth-128-o1-stack)
            (test-early-hints-o1-stack)
            (test-middleware)
-           (test-rpc-and-alnr))
+           (test-rpc-and-alnr)
+           (test-alnr-and-cors-hardening))
     42
     1))

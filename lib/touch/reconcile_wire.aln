@@ -203,9 +203,10 @@
             (plan-moves-rtl (cdr rev-target) cur2 u lis-ids
                             (cons (cons u tidx) acc)))))))
 
-  ;; Next power of two >= min-cap (always >= 4) for 50%-load open-addressed i64-vec tables.
+  ;; Next power of two >= min-cap (always >= 4) for 50%-load open-addressed i64-vec tables (bounded at 2^59, no 61-bit shift wrap).
   (def ht-pow2 ((cap i64) (min-cap i64)) -> i64
-    (if (>= cap min-cap) cap (ht-pow2 (fxshl cap 1) min-cap)))
+    (let ((c (if (fx<= cap 0) 4 cap)))
+      (if (or (fx>= c min-cap) (fx>= c 576460752303423488)) c (ht-pow2 (fxshl c 1) min-cap))))
 
   ;; Probe open-addressed i64-vec table [k0, v0, ..., status] (v=0 means empty; supports all i64 keys).
   ;; Inserts (key -> val) where val > 0; sets ht[status-slot] = 1 on duplicate key.

@@ -17,24 +17,40 @@
       ((= (fe/mirtypedef-type-idx (car types)) idx) (res/Some (car types)))
       (t (find-typedef-idx (cdr types) idx))))
 
-  ;; Render a MirType back into normalized Alien type syntax.
+  ;; Worklist item for O(1)-stack MirType string emission.
+  (data TyTask
+    (TtLit (s str))
+    (TtTy (ty fe/MirType)))
+
+  ;; Strictly self-tail-recursive MirType emitter (O(1) stack on Wasm32).
+  (def- emit-type-loop ((stk (list TyTask)) (acc (list str))) -> str
+    (if (null stk)
+      (bytes-concat (reverse acc))
+      (let ((rest (cdr stk)))
+        (match (car stk)
+          ((TtLit s) (emit-type-loop rest (cons s acc)))
+          ((TtTy ty)
+           (match ty
+             ((fe/MTNil) (emit-type-loop rest (cons "nil" acc)))
+             ((fe/MTBool) (emit-type-loop rest (cons "bool" acc)))
+             ((fe/MTI59) (emit-type-loop rest (cons "i64" acc)))
+             ((fe/MTStr) (emit-type-loop rest (cons "str" acc)))
+             ((fe/MTList et) (emit-type-loop (cons (TtTy et) (cons (TtLit ")") rest)) (cons "(list " acc)))
+             ((fe/MTVec et) (emit-type-loop (cons (TtTy et) (cons (TtLit ")") rest)) (cons "(vec " acc)))
+             ((fe/MTPair a b)
+              (emit-type-loop (cons (TtTy a) (cons (TtLit " ") (cons (TtTy b) (cons (TtLit ")") rest)))) (cons "(pair " acc)))
+             ((fe/MTRef _ nm) (emit-type-loop rest (cons nm acc)))
+             ((fe/MTVNode) (emit-type-loop rest (cons "VNode" acc)))
+             ((fe/MTStyle) (emit-type-loop rest (cons "Style" acc)))
+             ((fe/MTEffect) (emit-type-loop rest (cons "Effect" acc)))
+             ((fe/MTEvent) (emit-type-loop rest (cons "Event" acc)))
+             ((fe/MTAmstVal) (emit-type-loop rest (cons "AmstVal" acc)))
+             ((fe/MTViewTree) (emit-type-loop rest (cons "ViewTree" acc)))
+             ((fe/MTAny) (emit-type-loop rest (cons "i64" acc)))))))))
+
+  ;; Render a MirType back into normalized Alien type syntax (O(1) stack).
   (def- emit-type ((ty fe/MirType)) -> str
-    (match ty
-      ((fe/MTNil) "nil")
-      ((fe/MTBool) "bool")
-      ((fe/MTI59) "i64")
-      ((fe/MTStr) "str")
-      ((fe/MTList et) (cat "(list " (emit-type et) ")"))
-      ((fe/MTVec et) (cat "(vec " (emit-type et) ")"))
-      ((fe/MTPair a b) (cat "(pair " (emit-type a) " " (emit-type b) ")"))
-      ((fe/MTRef _ nm) nm)
-      ((fe/MTVNode) "VNode")
-      ((fe/MTStyle) "Style")
-      ((fe/MTEffect) "Effect")
-      ((fe/MTEvent) "Event")
-      ((fe/MTAmstVal) "AmstVal")
-      ((fe/MTViewTree) "ViewTree")
-      ((fe/MTAny) "i64")))
+    (emit-type-loop (list (TtTy ty)) nil))
 
   ;; Return the first k elements of xs.
   (def- take-binds ((xs (list fe/MirBind)) (k i64) (acc (list fe/MirBind))) -> (list fe/MirBind)
@@ -122,31 +138,6 @@
                (par-let-tail? (cdr ts) (cdr vs))))
          (_ nil)))))
 
-  ;; Render `(let ((v e) ...) body)` from the temporaries and variable binds of a
-  ;; lowered parallel let, so the output stays valid user syntax.
-  (def- emit-par-binds ((ts (list fe/MirBind)) (vs (list fe/MirBind)) (types (list fe/MirTypeDef))
-                        (acc (list str))) -> str
-    (if (or (null ts) (null vs))
-      (sx/join-strs (reverse acc) " " nil)
-      (emit-par-binds (cdr ts) (cdr vs) types
-                      (cons (cat "(" (fe/mirbind-name (car vs)) " "
-                                 (emit-expr (fe/mirbind-val (car ts)) types) ")")
-                            acc))))
-
-  ;; Render a list of MirExpr values separated by spaces.
-  (def- emit-expr-list ((es (list fe/MirExpr)) (types (list fe/MirTypeDef)) (acc (list str))) -> str
-    (if (null es)
-      (sx/join-strs (reverse acc) " " nil)
-      (emit-expr-list (cdr es) types (cons (emit-expr (car es) types) acc))))
-
-  ;; Render MirBind list for normalized let* emission.
-  (def- emit-binds ((bs (list fe/MirBind)) (types (list fe/MirTypeDef)) (acc (list str))) -> str
-    (if (null bs)
-      (sx/join-strs (reverse acc) " " nil)
-      (let ((b (car bs)))
-        (emit-binds (cdr bs) types
-                    (cons (cat "(" (fe/mirbind-name b) " " (emit-expr (fe/mirbind-val b) types) ")") acc)))))
-
   ;; True iff every byte in s[i..n) is an ASCII decimal digit.
   (def- plf-digits? ((s str) (i i64) (n i64)) -> bool
     (cond
@@ -200,142 +191,77 @@
               (_ nil))))
       (_ nil)))
 
-  ;; True iff any MirExpr in es has a free reference to non-empty nm1 or nm2.
-  (def- exprs-free-var2? ((es (list fe/MirExpr)) (nm1 str) (nm2 str)) -> bool
-    (cond
-      ((null es) nil)
-      ((expr-free-var2? (car es) nm1 nm2) t)
-      (t (exprs-free-var2? (cdr es) nm1 nm2))))
+  ;; Worklist item for O(1)-stack free-variable scan across MirExpr trees.
+  (data FvTask
+    (FvExpr (e fe/MirExpr) (n1 str) (n2 str))
+    (FvLet (bs (list fe/MirBind)) (body fe/MirExpr) (n1 str) (n2 str)))
 
-  ;; True iff any case arm body has a free reference to non-empty nm1 or nm2.
-  (def- case-arms-free-var2? ((arms (list fe/MirCaseArm)) (nm1 str) (nm2 str)) -> bool
-    (cond
-      ((null arms) nil)
-      ((expr-free-var2? (fe/mircasearm-body (car arms)) nm1 nm2) t)
-      (t (case-arms-free-var2? (cdr arms) nm1 nm2))))
+  ;; Push all MirExprs in es onto free-var worklist stk.
+  (def- fv-push-exprs ((es (list fe/MirExpr)) (n1 str) (n2 str) (stk (list FvTask))) -> (list FvTask)
+    (if (null es) stk (fv-push-exprs (cdr es) n1 n2 (cons (FvExpr (car es) n1 n2) stk))))
 
-  ;; True iff any match arm body has a free reference to non-empty nm1 or nm2 (respecting arm shadowing).
-  (def- match-arms-free-var2? ((arms (list fe/MirMatchArm)) (nm1 str) (nm2 str)) -> bool
+  ;; Push all case arm bodies onto free-var worklist stk.
+  (def- fv-push-case ((arms (list fe/MirCaseArm)) (n1 str) (n2 str) (stk (list FvTask))) -> (list FvTask)
+    (if (null arms) stk (fv-push-case (cdr arms) n1 n2 (cons (FvExpr (fe/mircasearm-body (car arms)) n1 n2) stk))))
+
+  ;; Push all match arm bodies onto free-var worklist stk respecting pattern shadowing.
+  (def- fv-push-match ((arms (list fe/MirMatchArm)) (n1 str) (n2 str) (stk (list FvTask))) -> (list FvTask)
     (if (null arms)
-      nil
+      stk
       (let* ((arm (car arms))
              (bvs (fe/mirmatcharm-bind-vars arm))
-             (a1 (if (or (equal nm1 "") (sx/str-in-list? nm1 bvs)) "" nm1))
-             (a2 (if (or (equal nm2 "") (sx/str-in-list? nm2 bvs)) "" nm2)))
-        (if (and (or (not (equal a1 "")) (not (equal a2 "")))
-                 (expr-free-var2? (fe/mirmatcharm-body arm) a1 a2))
-          t
-          (match-arms-free-var2? (cdr arms) nm1 nm2)))))
+             (a1 (if (or (equal n1 "") (sx/str-in-list? n1 bvs)) "" n1))
+             (a2 (if (or (equal n2 "") (sx/str-in-list? n2 bvs)) "" n2))
+             (stk1 (if (and (equal a1 "") (equal a2 "")) stk (cons (FvExpr (fe/mirmatcharm-body arm) a1 a2) stk))))
+        (fv-push-match (cdr arms) n1 n2 stk1))))
 
-  ;; True iff sequential let* `(MELet bs body)` has a free reference to non-empty nm1 or nm2.
-  (def- let-free-var2? ((bs (list fe/MirBind)) (body fe/MirExpr) (nm1 str) (nm2 str)) -> bool
-    (cond
-      ((and (equal nm1 "") (equal nm2 "")) nil)
-      ((null bs) (expr-free-var2? body nm1 nm2))
-      ((expr-free-var2? (fe/mirbind-val (car bs)) nm1 nm2) t)
-      (t (let* ((bnm (fe/mirbind-name (car bs)))
-                (n1 (if (equal bnm nm1) "" nm1))
-                (n2 (if (equal bnm nm2) "" nm2)))
-           (let-free-var2? (cdr bs) body n1 n2)))))
+  ;; Strictly self-tail-recursive free-variable check over MirExpr trees (O(1) stack).
+  (def- fv-loop ((stk (list FvTask))) -> bool
+    (if (null stk)
+      nil
+      (let ((rest (cdr stk)))
+        (match (car stk)
+          ((FvLet bs body n1 n2)
+           (cond
+             ((and (equal n1 "") (equal n2 "")) (fv-loop rest))
+             ((null bs) (fv-loop (cons (FvExpr body n1 n2) rest)))
+             (t (let* ((b (car bs))
+                       (bnm (fe/mirbind-name b))
+                       (m1 (if (equal bnm n1) "" n1))
+                       (m2 (if (equal bnm n2) "" n2)))
+                  (fv-loop (cons (FvExpr (fe/mirbind-val b) n1 n2) (cons (FvLet (cdr bs) body m1 m2) rest)))))))
+          ((FvExpr e n1 n2)
+           (if (and (equal n1 "") (equal n2 ""))
+             (fv-loop rest)
+             (match e
+               ((fe/MEVar v)
+                (if (or (and (not (equal n1 "")) (equal v n1)) (and (not (equal n2 "")) (equal v n2))) t (fv-loop rest)))
+               ((fe/MELet bs body) (fv-loop (cons (FvLet bs body n1 n2) rest)))
+               ((fe/MEIf c te ee)
+                (fv-loop (cons (FvExpr c n1 n2) (cons (FvExpr te n1 n2) (cons (FvExpr ee n1 n2) rest)))))
+               ((fe/MECase sc arms de)
+                (fv-loop (cons (FvExpr sc n1 n2) (cons (FvExpr de n1 n2) (fv-push-case arms n1 n2 rest)))))
+               ((fe/MEMatch sc arms)
+                (fv-loop (cons (FvExpr sc n1 n2) (fv-push-match arms n1 n2 rest))))
+               ((fe/MEAnd es) (fv-loop (fv-push-exprs es n1 n2 rest)))
+               ((fe/MEOr es) (fv-loop (fv-push-exprs es n1 n2 rest)))
+               ((fe/MENot a) (fv-loop (cons (FvExpr a n1 n2) rest)))
+               ((fe/MEProgn es) (fv-loop (fv-push-exprs es n1 n2 rest)))
+               ((fe/MEBinOp _ l r) (fv-loop (cons (FvExpr l n1 n2) (cons (FvExpr r n1 n2) rest))))
+               ((fe/MEStrOp _ es) (fv-loop (fv-push-exprs es n1 n2 rest)))
+               ((fe/MEPrim _ es) (fv-loop (fv-push-exprs es n1 n2 rest)))
+               ((fe/MEMkStruct _ _ es) (fv-loop (fv-push-exprs es n1 n2 rest)))
+               ((fe/MEStructGet a _ _) (fv-loop (cons (FvExpr a n1 n2) rest)))
+               ((fe/MEStructPred a _ _) (fv-loop (cons (FvExpr a n1 n2) rest)))
+               ((fe/MEMkVNode _ k pr bd ch st ex)
+                (fv-loop (cons (FvExpr k n1 n2) (cons (FvExpr pr n1 n2) (cons (FvExpr bd n1 n2)
+                          (cons (FvExpr ch n1 n2) (cons (FvExpr st n1 n2) (cons (FvExpr ex n1 n2) rest))))))))
+               ((fe/MECall _ _ es _ _) (fv-loop (fv-push-exprs es n1 n2 rest)))
+               (_ (fv-loop rest)))))))))
 
-  ;; True iff MirExpr e has a free reference to non-empty nm1 or nm2.
+  ;; True iff MirExpr e has a free reference to non-empty nm1 or nm2 (O(1) stack).
   (def- expr-free-var2? ((e fe/MirExpr) (nm1 str) (nm2 str)) -> bool
-    (if (and (equal nm1 "") (equal nm2 ""))
-      nil
-      (match e
-        ((fe/MEVar v) (or (and (not (equal nm1 "")) (equal v nm1)) (and (not (equal nm2 "")) (equal v nm2))))
-        ((fe/MELet bs body) (let-free-var2? bs body nm1 nm2))
-        ((fe/MEIf c te ee)
-         (or (expr-free-var2? c nm1 nm2) (expr-free-var2? te nm1 nm2) (expr-free-var2? ee nm1 nm2)))
-        ((fe/MECase sc arms de)
-         (or (expr-free-var2? sc nm1 nm2) (case-arms-free-var2? arms nm1 nm2) (expr-free-var2? de nm1 nm2)))
-        ((fe/MEMatch sc arms)
-         (or (expr-free-var2? sc nm1 nm2) (match-arms-free-var2? arms nm1 nm2)))
-        ((fe/MEAnd es) (exprs-free-var2? es nm1 nm2))
-        ((fe/MEOr es) (exprs-free-var2? es nm1 nm2))
-        ((fe/MENot a) (expr-free-var2? a nm1 nm2))
-        ((fe/MEProgn es) (exprs-free-var2? es nm1 nm2))
-        ((fe/MEBinOp _ l r) (or (expr-free-var2? l nm1 nm2) (expr-free-var2? r nm1 nm2)))
-        ((fe/MEStrOp _ es) (exprs-free-var2? es nm1 nm2))
-        ((fe/MEPrim _ es) (exprs-free-var2? es nm1 nm2))
-        ((fe/MEMkStruct _ _ es) (exprs-free-var2? es nm1 nm2))
-        ((fe/MEStructGet a _ _) (expr-free-var2? a nm1 nm2))
-        ((fe/MEStructPred a _ _) (expr-free-var2? a nm1 nm2))
-        ((fe/MEMkVNode _ k pr bd ch st ex)
-         (or (expr-free-var2? k nm1 nm2) (expr-free-var2? pr nm1 nm2) (expr-free-var2? bd nm1 nm2)
-             (expr-free-var2? ch nm1 nm2) (expr-free-var2? st nm1 nm2) (expr-free-var2? ex nm1 nm2)))
-        ((fe/MECall _ _ es _ _) (exprs-free-var2? es nm1 nm2))
-        (_ nil))))
-
-  ;; Emit a 3-binding MELet whose names and body match pack-layout-flags, guarding against sequential capture.
-  (def- emit-plf-or-let ((b0 fe/MirBind) (b1 fe/MirBind) (b2 fe/MirBind) (body fe/MirExpr)
-                         (types (list fe/MirTypeDef))) -> str
-    (let* ((wn (fe/mirbind-name b0)) (acn (fe/mirbind-name b1)) (rn (fe/mirbind-name b2))
-           (e1 (fe/mirbind-val b1)) (e2 (fe/mirbind-val b2))
-           (s0 (emit-expr (fe/mirbind-val b0) types))
-           (s1 (emit-expr e1 types))
-           (s2 (emit-expr e2 types))
-           (cap1 (and (fx>= (string-find s1 wn 0) 0) (expr-free-var2? e1 wn "")))
-           (cap2 (and (or (fx>= (string-find s2 wn 0) 0) (fx>= (string-find s2 acn 0) 0))
-                      (expr-free-var2? e2 wn acn))))
-      (if (or cap1 cap2)
-        (cat "(let* ((" wn " " s0 ") (" acn " " s1 ") (" rn " " s2 ")) " (emit-expr body types) ")")
-        (cat "(pack-layout-flags " s0 " " s1 " " s2 ")"))))
-
-  ;; Render MELet as the parallel `let` or `pack-layout-flags` it was lowered from, or as `let*`.
-  (def- emit-let ((bs (list fe/MirBind)) (body fe/MirExpr) (types (list fe/MirTypeDef))) -> str
-    (if (and (fx= (len bs) 3)
-             (let ((wn (fe/mirbind-name (nth 0 bs)))
-                   (acn (fe/mirbind-name (nth 1 bs)))
-                   (rn (fe/mirbind-name (nth 2 bs))))
-               (and (plf-names-match? wn acn rn) (plf-body-matches? body wn acn rn))))
-      (emit-plf-or-let (nth 0 bs) (nth 1 bs) (nth 2 bs) body types)
-      (let ((k (count-let-tmps bs 0)))
-        (if (and (> k 0) (= (len bs) (fx* 2 k))
-                 (par-let-tail? (take-binds bs k nil) (drop-binds bs k)))
-          (cat "(let (" (emit-par-binds (take-binds bs k nil) (drop-binds bs k) types nil) ") "
-               (emit-expr body types) ")")
-          (cat "(let* (" (emit-binds bs types nil) ") " (emit-expr body types) ")")))))
-
-  ;; Render every reachable MECase arm in order as `(k body)` / `((k ...) body)`.
-  (def- emit-case-arms ((arms (list fe/MirCaseArm)) (types (list fe/MirTypeDef)) (seen (list i64))
-                        (acc (list str))) -> (list str)
-    (if (null arms)
-      (reverse acc)
-      (let* ((arm (car arms))
-             (ks (sx/fresh-case-keys (fe/mircasearm-keys arm) seen nil))
-             (seen1 (append ks seen)))
-        (if (null ks)
-          (emit-case-arms (cdr arms) types seen1 acc)
-          (let ((key-src (if (null (cdr ks))
-                           (str (car ks))
-                           (cat "(" (sx/join-strs (sx/ints-to-strs ks nil) " " nil) ")"))))
-            (emit-case-arms (cdr arms) types seen1
-                            (cons (cat "(" key-src " " (emit-expr (fe/mircasearm-body arm) types) ")")
-                                  acc)))))))
-
-  ;; Render every reachable MEMatch arm in order. Arms after a catch-all and
-  ;; repeated constructor arms never run in any engine, and native Alien
-  ;; rejects them as unreachable, so they are omitted.
-  (def- emit-match-arms ((arms (list fe/MirMatchArm)) (types (list fe/MirTypeDef))
-                         (seen (list (pair i64 i64))) (acc (list str))) -> (list str)
-    (if (null arms)
-      (reverse acc)
-      (let* ((arm (car arms))
-             (tidx (fe/mirmatcharm-type-idx arm))
-             (cid (fe/mirmatcharm-ctor-id arm))
-             (bvs (fe/mirmatcharm-bind-vars arm))
-             (body (emit-expr (fe/mirmatcharm-body arm) types)))
-        (cond
-          ((< tidx 0)
-           (reverse (cons (cat "(" (if (null bvs) "_" (car bvs)) " " body ")") acc)))
-          ((sx/pat-seen? tidx cid seen)
-           (emit-match-arms (cdr arms) types seen acc))
-          (t
-           (let ((pat (cat "(" (emit-pattern-head types tidx cid)
-                           (if (null bvs) "" (cat " " (sx/join-strs bvs " " nil))) ")")))
-             (emit-match-arms (cdr arms) types (cons (cons tidx cid) seen)
-                              (cons (cat "(" pat " " body ")") acc))))))))
+    (if (and (equal nm1 "") (equal nm2 "")) nil (fv-loop (list (FvExpr e nm1 nm2)))))
 
   ;; True iff e is `(bit-and (struct-get x 255) 65535)`, the lowering of ev-kind.
   (def- ev-kind-form? ((l fe/MirExpr) (r fe/MirExpr)) -> bool
@@ -353,61 +279,167 @@
       ((fe/MEStructGet obj _ _) obj)
       (_ l)))
 
-  ;; Render MirExpr into normalized checked Alien source syntax: every case and
-  ;; match arm, real struct/ADT constructor, accessor and predicate names, and
-  ;; the source spelling of every primitive, so fe-compile accepts the output
-  ;; and lowers it back to the same program.
-  (def- emit-expr ((e fe/MirExpr) (types (list fe/MirTypeDef))) -> str
+  ;; Worklist item for O(1)-stack MirExpr emission on Wasm32 --wasm-no-tail-call.
+  (data EtTask
+    (EtLit (s str))
+    (EtExpr (e fe/MirExpr))
+    (EtExprs (es (list fe/MirExpr)) (first bool))
+    (EtBinds (bs (list fe/MirBind)) (first bool))
+    (EtParBinds (ts (list fe/MirBind)) (vs (list fe/MirBind)) (first bool))
+    (EtCaseArms (arms (list fe/MirCaseArm)) (seen (list i64)))
+    (EtMatchArms (arms (list fe/MirMatchArm)) (seen (list (pair i64 i64)))))
+
+  ;; Expand MELet into O(1)-stack EtTask entries preserving let / pack-layout-flags / let* forms.
+  (def- push-let-tasks ((bs (list fe/MirBind)) (body fe/MirExpr) (rest (list EtTask))) -> (list EtTask)
+    (if (and (fx= (len bs) 3)
+             (let ((wn (fe/mirbind-name (nth 0 bs)))
+                   (acn (fe/mirbind-name (nth 1 bs)))
+                   (rn (fe/mirbind-name (nth 2 bs))))
+               (and (plf-names-match? wn acn rn) (plf-body-matches? body wn acn rn))))
+      (let* ((b0 (nth 0 bs)) (b1 (nth 1 bs)) (b2 (nth 2 bs))
+             (wn (fe/mirbind-name b0)) (acn (fe/mirbind-name b1)) (rn (fe/mirbind-name b2))
+             (e0 (fe/mirbind-val b0)) (e1 (fe/mirbind-val b1)) (e2 (fe/mirbind-val b2)))
+        (if (or (expr-free-var2? e1 wn "") (expr-free-var2? e2 wn acn))
+          (cons (EtLit (cat "(let* ((" wn " "))
+                (cons (EtExpr e0)
+                      (cons (EtLit (cat ") (" acn " "))
+                            (cons (EtExpr e1)
+                                  (cons (EtLit (cat ") (" rn " "))
+                                        (cons (EtExpr e2)
+                                              (cons (EtLit ")) ") (cons (EtExpr body) (cons (EtLit ")") rest)))))))))
+          (cons (EtLit "(pack-layout-flags ")
+                (cons (EtExpr e0)
+                      (cons (EtLit " ") (cons (EtExpr e1) (cons (EtLit " ") (cons (EtExpr e2) (cons (EtLit ")") rest)))))))))
+      (let ((k (count-let-tmps bs 0)))
+        (if (and (> k 0) (= (len bs) (fx* 2 k))
+                 (par-let-tail? (take-binds bs k nil) (drop-binds bs k)))
+          (cons (EtLit "(let (")
+                (cons (EtParBinds (take-binds bs k nil) (drop-binds bs k) t)
+                      (cons (EtLit ") ") (cons (EtExpr body) (cons (EtLit ")") rest)))))
+          (cons (EtLit "(let* (")
+                (cons (EtBinds bs t)
+                      (cons (EtLit ") ") (cons (EtExpr body) (cons (EtLit ")") rest)))))))))
+
+  ;; Push a call-style `(head arg1 arg2 ...)` onto the emission worklist.
+  (def- push-call-tasks ((head str) (args (list fe/MirExpr)) (rest (list EtTask))) -> (list EtTask)
+    (if (null args)
+      (cons (EtLit (cat "(" head ")")) rest)
+      (cons (EtLit (cat "(" head " ")) (cons (EtExprs args t) (cons (EtLit ")") rest)))))
+
+  ;; Expand one MirExpr node onto the EtTask worklist (non-recursive).
+  (def- expand-emit-expr ((e fe/MirExpr) (types (list fe/MirTypeDef)) (rest (list EtTask))) -> (list EtTask)
     (match e
-      ((fe/MENil) "nil")
-      ((fe/MEBool v) (if v "t" "(not t)"))
-      ((fe/MEInt v) (str v))
-      ((fe/MEStr s) (sx/escape-str-loop s 0 (len s) nil))
-      ((fe/MEVar nm) nm)
-      ((fe/MELet bs body) (emit-let bs body types))
+      ((fe/MENil) (cons (EtLit "nil") rest))
+      ((fe/MEBool v) (cons (EtLit (if v "t" "(not t)")) rest))
+      ((fe/MEInt v) (cons (EtLit (str v)) rest))
+      ((fe/MEStr s) (cons (EtLit (sx/escape-str-loop s 0 (len s) nil)) rest))
+      ((fe/MEVar nm) (cons (EtLit nm) rest))
+      ((fe/MELet bs body) (push-let-tasks bs body rest))
       ((fe/MEIf ce te ee)
-       (cat "(if " (emit-expr ce types) " " (emit-expr te types) " " (emit-expr ee types) ")"))
+       (cons (EtLit "(if ") (cons (EtExpr ce) (cons (EtLit " ")
+         (cons (EtExpr te) (cons (EtLit " ") (cons (EtExpr ee) (cons (EtLit ")") rest))))))))
       ((fe/MECase sc arms def-e)
-       (let ((arm-srcs (emit-case-arms arms types nil nil)))
-         (cat "(case " (emit-expr sc types)
-              (if (null arm-srcs) "" (cat " " (sx/join-strs arm-srcs " " nil)))
-              " (else " (emit-expr def-e types) "))")))
+       (cons (EtLit "(case ") (cons (EtExpr sc) (cons (EtCaseArms arms nil)
+         (cons (EtLit " (else ") (cons (EtExpr def-e) (cons (EtLit "))") rest)))))))
       ((fe/MEMatch sc arms)
-       (let ((arm-srcs (emit-match-arms arms types nil nil)))
-         (cat "(match " (emit-expr sc types)
-              (if (null arm-srcs) "" (cat " " (sx/join-strs arm-srcs " " nil))) ")")))
-      ((fe/MEAnd es) (cat "(and" (if (null es) "" (cat " " (emit-expr-list es types nil))) ")"))
-      ((fe/MEOr es) (cat "(or" (if (null es) "" (cat " " (emit-expr-list es types nil))) ")"))
-      ((fe/MENot a) (cat "(not " (emit-expr a types) ")"))
-      ((fe/MEProgn es) (cat "(progn " (emit-expr-list es types nil) ")"))
+       (cons (EtLit "(match ") (cons (EtExpr sc) (cons (EtMatchArms arms nil) (cons (EtLit ")") rest)))))
+      ((fe/MEAnd es) (push-call-tasks "and" es rest))
+      ((fe/MEOr es) (push-call-tasks "or" es rest))
+      ((fe/MENot a) (cons (EtLit "(not ") (cons (EtExpr a) (cons (EtLit ")") rest))))
+      ((fe/MEProgn es) (cons (EtLit "(progn ") (cons (EtExprs es t) (cons (EtLit ")") rest))))
       ((fe/MEBinOp op l r)
        (if (and (equal op "bit-and") (ev-kind-form? l r))
-         (cat "(ev-kind " (emit-expr (ev-kind-arg l) types) ")")
-         (cat "(" (bi/emit-binop-name op) " " (emit-expr l types) " " (emit-expr r types) ")")))
-      ((fe/MEStrOp op args)
-       (cat "(" (bi/emit-strop-name op) (if (null args) "" (cat " " (emit-expr-list args types nil))) ")"))
-      ((fe/MEPrim op args) (cat "(" op (if (null args) "" (cat " " (emit-expr-list args types nil))) ")"))
+         (cons (EtLit "(ev-kind ") (cons (EtExpr (ev-kind-arg l)) (cons (EtLit ")") rest)))
+         (cons (EtLit (cat "(" (bi/emit-binop-name op) " "))
+               (cons (EtExpr l) (cons (EtLit " ") (cons (EtExpr r) (cons (EtLit ")") rest)))))))
+      ((fe/MEStrOp op args) (push-call-tasks (bi/emit-strop-name op) args rest))
+      ((fe/MEPrim op args) (push-call-tasks op args rest))
       ((fe/MEMkStruct tidx cid args)
-       (let ((cnm (emit-ctor-name types tidx cid)))
-         (cat "(" (if (equal cnm "") (cat "make-struct-" (str tidx) "-" (str cid)) cnm)
-              (if (null args) "" (cat " " (emit-expr-list args types nil))) ")")))
+       (let* ((cnm (emit-ctor-name types tidx cid))
+              (hd (if (equal cnm "") (cat "make-struct-" (str tidx) "-" (str cid)) cnm)))
+         (push-call-tasks hd args rest)))
       ((fe/MEStructGet obj fidx tidx)
        (let ((anm (emit-accessor-name types tidx fidx)))
          (if (equal anm "")
-           (cat "(struct-get " (emit-expr obj types) " " (str fidx) ")")
-           (cat "(" anm " " (emit-expr obj types) ")"))))
+           (cons (EtLit "(struct-get ") (cons (EtExpr obj) (cons (EtLit (cat " " (str fidx) ")")) rest)))
+           (cons (EtLit (cat "(" anm " ")) (cons (EtExpr obj) (cons (EtLit ")") rest))))))
       ((fe/MEStructPred obj tidx cid)
        (let ((pnm (emit-pred-name types tidx cid)))
          (if (equal pnm "")
-           (cat "(struct-pred " (emit-expr obj types) " " (str tidx) " " (str cid) ")")
-           (cat "(" pnm " " (emit-expr obj types) ")"))))
+           (cons (EtLit "(struct-pred ") (cons (EtExpr obj) (cons (EtLit (cat " " (str tidx) " " (str cid) ")")) rest)))
+           (cons (EtLit (cat "(" pnm " ")) (cons (EtExpr obj) (cons (EtLit ")") rest))))))
       ((fe/MEMkVNode kind key props binds children style extra)
-       (cat "(v-node " (str kind) " " (emit-expr key types) " " (emit-expr props types) " "
-            (emit-expr binds types) " " (emit-expr children types) " " (emit-expr style types) " "
-            (emit-expr extra types) ")"))
-      ((fe/MECall nm _ args _ _)
-       (cat "(" nm (if (null args) "" (cat " " (emit-expr-list args types nil))) ")"))
-      ((fe/METrap code) (cat "(trap " (str code) ")"))))
+       (cons (EtLit (cat "(v-node " (str kind) " "))
+             (cons (EtExprs (list key props binds children style extra) t) (cons (EtLit ")") rest))))
+      ((fe/MECall nm _ args _ _) (push-call-tasks nm args rest))
+      ((fe/METrap code) (cons (EtLit (cat "(trap " (str code) ")")) rest))))
+
+  ;; Strictly self-tail-recursive MirExpr string emitter (O(1) stack on Wasm32).
+  (def- emit-expr-loop ((stk (list EtTask)) (types (list fe/MirTypeDef)) (acc (list str))) -> str
+    (if (null stk)
+      (bytes-concat (reverse acc))
+      (let ((rest (cdr stk)))
+        (match (car stk)
+          ((EtLit s) (emit-expr-loop rest types (cons s acc)))
+          ((EtExpr e) (emit-expr-loop (expand-emit-expr e types rest) types acc))
+          ((EtExprs es first)
+           (if (null es)
+             (emit-expr-loop rest types acc)
+             (let ((stk1 (cons (EtExpr (car es)) (cons (EtExprs (cdr es) nil) rest))))
+               (emit-expr-loop stk1 types (if first acc (cons " " acc))))))
+          ((EtBinds bs first)
+           (if (null bs)
+             (emit-expr-loop rest types acc)
+             (let* ((b (car bs))
+                    (pfx (cat (if first "(" " (") (fe/mirbind-name b) " ")))
+               (emit-expr-loop (cons (EtExpr (fe/mirbind-val b))
+                                     (cons (EtLit ")") (cons (EtBinds (cdr bs) nil) rest)))
+                               types (cons pfx acc)))))
+          ((EtParBinds ts vs first)
+           (if (or (null ts) (null vs))
+             (emit-expr-loop rest types acc)
+             (let ((pfx (cat (if first "(" " (") (fe/mirbind-name (car vs)) " ")))
+               (emit-expr-loop (cons (EtExpr (fe/mirbind-val (car ts)))
+                                     (cons (EtLit ")") (cons (EtParBinds (cdr ts) (cdr vs) nil) rest)))
+                               types (cons pfx acc)))))
+          ((EtCaseArms arms seen)
+           (if (null arms)
+             (emit-expr-loop rest types acc)
+             (let* ((arm (car arms))
+                    (ks (sx/fresh-case-keys (fe/mircasearm-keys arm) seen nil))
+                    (seen1 (append ks seen)))
+               (if (null ks)
+                 (emit-expr-loop (cons (EtCaseArms (cdr arms) seen1) rest) types acc)
+                 (let ((key-src (if (null (cdr ks))
+                                  (str (car ks))
+                                  (cat "(" (sx/join-strs (sx/ints-to-strs ks nil) " " nil) ")"))))
+                   (emit-expr-loop (cons (EtExpr (fe/mircasearm-body arm))
+                                         (cons (EtLit ")") (cons (EtCaseArms (cdr arms) seen1) rest)))
+                                   types (cons (cat " (" key-src " ") acc)))))))
+          ((EtMatchArms arms seen)
+           (if (null arms)
+             (emit-expr-loop rest types acc)
+             (let* ((arm (car arms))
+                    (tidx (fe/mirmatcharm-type-idx arm))
+                    (cid (fe/mirmatcharm-ctor-id arm))
+                    (bvs (fe/mirmatcharm-bind-vars arm)))
+               (cond
+                 ((< tidx 0)
+                  (let ((pfx (cat " (" (if (null bvs) "_" (car bvs)) " ")))
+                    (emit-expr-loop (cons (EtExpr (fe/mirmatcharm-body arm)) (cons (EtLit ")") rest))
+                                    types (cons pfx acc))))
+                 ((sx/pat-seen? tidx cid seen)
+                  (emit-expr-loop (cons (EtMatchArms (cdr arms) seen) rest) types acc))
+                 (t
+                  (let ((pat (cat " ((" (emit-pattern-head types tidx cid)
+                                  (if (null bvs) "" (cat " " (sx/join-strs bvs " " nil))) ") ")))
+                    (emit-expr-loop (cons (EtExpr (fe/mirmatcharm-body arm))
+                                          (cons (EtLit ")") (cons (EtMatchArms (cdr arms) (cons (cons tidx cid) seen)) rest)))
+                                    types (cons pat acc))))))))))))
+
+  ;; Render MirExpr into normalized checked Alien source syntax in O(1) stack.
+  (def- emit-expr ((e fe/MirExpr) (types (list fe/MirTypeDef))) -> str
+    (emit-expr-loop (list (EtExpr e)) types nil))
 
   ;; Render struct fields for normalized Alien emission.
   (def- emit-fields ((fs (list fe/MirField)) (acc (list str))) -> str

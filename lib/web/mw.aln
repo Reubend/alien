@@ -172,13 +172,23 @@
       ((equal (car xs) s) t)
       (t (str-member-p s (cdr xs)))))
 
-  ;; Construct a checked CorsCfg, failing closed if credentials=t is paired with wildcard "*".
+  ;; True iff every origin in xs is a non-empty valid HTTP header value (anti-CRLF/NUL/CTL).
+  (def- origins-valid-p ((xs (list str))) -> bool
+    (cond
+      ((null xs) t)
+      ((or (fx= (len (car xs)) 0) (not (wt/valid-header-val-p (car xs)))) nil)
+      (t (origins-valid-p (cdr xs)))))
+
+  ;; Construct a checked CorsCfg, failing closed on wildcard+credentials, negative max-age, or header injection.
   (def cors-cfg-build ((origins (list str)) (methods str) (headers str) (credentials bool) (max-age i64))
     -> (res/Result CorsCfg str)
     (cond
       ((and credentials (str-member-p "*" origins))
        (res/Err "cors: allow-credentials cannot be combined with wildcard '*' origin"))
       ((fx< max-age 0) (res/Err "cors: negative max-age"))
+      ((not (origins-valid-p origins)) (res/Err "cors: invalid origin header value"))
+      ((not (wt/valid-header-val-p methods)) (res/Err "cors: invalid methods header value"))
+      ((not (wt/valid-header-val-p headers)) (res/Err "cors: invalid headers header value"))
       (t (res/Ok (make-corscfg origins methods headers credentials max-age)))))
 
   ;; Strip any downstream Access-Control-Allow-* headers so denied origins never inherit CORS permissions.
@@ -226,7 +236,8 @@
                (wild (str-member-p "*" origins))
                (cred (corscfg-credentials cfg))
                (unsafe-cfg (and wild cred))
-               (allowed (and (not unsafe-cfg) has-orig (or wild (str-member-p origin-s origins)))))
+               (allowed (and (not unsafe-cfg) has-orig (wt/valid-header-val-p origin-s)
+                             (or wild (str-member-p origin-s origins)))))
           (if (and (equal (wt/webreq-method req) "OPTIONS")
                    (not (null (wt/req-header-get req "access-control-request-method"))))
             (if (not allowed)
