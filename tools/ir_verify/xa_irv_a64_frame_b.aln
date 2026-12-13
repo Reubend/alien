@@ -2350,6 +2350,8 @@
   (if (null ks) om
     (let* ((k (car ks)) (v (get om k))
            (hit (cond
+                  ((and (fx>= k 700) (fx< k 731))
+                   (or (not (fx= (fxand wm (xav-bit (fx- k 700))) 0)) (not (fx= (fxand wm v) 0))))
                   ((and (fx>= k 600) (fx< k 631))
                    (or (not (fx= (fxand wm (xav-bit (fx- k 600))) 0))
                        (and (fx>= v 10) (fx<= v 40) (not (fx= (fxand wm (xav-bit (fx- v 10))) 0)))
@@ -2611,10 +2613,11 @@
       ((eq op 'csel)
        (let ((rd (xav-i1 ins)) (r1 (xav-i2 ins)) (r2 (xav-i3 ins)) (cc (xav-i4 ins)))
          (if (not (and (fixnump rd) (fixnump r1) (fixnump r2))) st0
-           (let* ((mv-keep (and (equal cc "gt") (fx= rd r1) (fx>= rd 1) (fx<= rd 7)
-                                (fx= (get-or om 131 -1) rd)
-                                (not (fx= (fxand (get-or om 129 0) (xav-bit rd)) 0))
-                                (xav-a64-gc-reg-pfix-p r1 pfix)))
+           (let* ((mv-keep (and (equal cc "gt") (fx>= r1 1) (fx<= r1 7)
+                                (fx= (get-or om 131 -1) r1)
+                                (not (fx= (fxand (get-or om 129 0) (xav-bit r1)) 0))
+                                (xav-a64-gc-reg-pfix-p r1 pfix)
+                                (xav-a64-gc-reg-tag-p r2 rr)))
                   (fxm (if (and (fx= (at st0 13) -1) (not (fx= (at st0 12) 0)))
                          (fxand (xav-a64-gc-expand-copies (map-keys om) om (at st0 12) (at st0 12))
                            (fxxor (fxor am 2080374784) -1))
@@ -2646,8 +2649,11 @@
            (let* ((is-t7 (and (eq op 'and-bm) (fx= ir 0) (fx= is 2)))
                   (is-fx (or (if (eq op 'and-bm0) (xav-a64-gc-bm0-fix-p ir is) (xav-a64-gc-andbm-fix-p ir is))
                              (and (eq op 'and-bm0) (xav-a64-gc-reg-pfix-p rn pfix))))
-                  (fm (if (and is-t7 (fx>= rn 0) (fx< rn 31) (not (fx= rd rn))) (fxor (xav-bit rn) (get-or om rn 0)) 0)))
-             (xav-a64-gc-upd-gpr st0 rd is-fx nil is-fx nil nil fm (if (not (fx= fm 0)) rd -2))))))
+                  (fm (if (and is-t7 (fx>= rn 0) (fx< rn 31) (not (fx= rd rn))) (fxor (xav-bit rn) (get-or om rn 0)) 0))
+                  (s1 (xav-a64-gc-upd-gpr st0 rd is-fx nil is-fx nil nil fm (if (not (fx= fm 0)) rd -2))))
+             (if (and (not (fx= fm 0)) (fx>= rd 0) (fx< rd 31))
+               (put s1 15 (put (at s1 15) (fx+ 700 rd) fm))
+               s1)))))
       ((eq op 'ubfm)
        (let ((rd (xav-i1 ins)) (rn (xav-i2 ins)) (ir (xav-i3 ins)) (is (xav-i4 ins)))
          (if (not (and (fixnump rd) (fixnump rn) (fixnump ir) (fixnump is))) st0
@@ -2745,9 +2751,19 @@
               (fm (if (and (fx>= rn 0) (fx< rn 31)) (fxor (xav-bit rn) (get-or om rn 0)) 0))
               (om1 (del (del om 131) 640)))
          (values t (xav-a64-gc-mk (at st0 0) (at st0 1) (at st0 2) (at st0 3) rr nfx am vn (at st0 8) cs (at st0 10) (at st0 11) fm -1 pf om1) "")))
-      ((and (eq op 'cmp-i) (fixnump (xav-i1 ins)) (equal (xav-i2 ins) 0) (not (fx= (at st0 12) 0)) (fx= (xav-i1 ins) (at st0 13)))
-       (let ((om1 (del (del om 131) 640)))
-         (values t (xav-a64-gc-mk (at st0 0) (at st0 1) (at st0 2) (at st0 3) rr nfx am vn (at st0 8) cs (at st0 10) (at st0 11) (at st0 12) -1 pf om1) "")))
+      ((and (eq op 'cmp-i) (fixnump (xav-i1 ins)) (equal (xav-i2 ins) 0)
+            (let ((r (xav-i1 ins)))
+              (or (and (not (fx= (at st0 12) 0)) (fx= r (at st0 13)))
+                  (and (fx>= r 0) (fx< r 31) (has om (fx+ 700 r))))))
+       (let* ((r (xav-i1 ins))
+              (fm (if (and (not (fx= (at st0 12) 0)) (fx= r (at st0 13))) (at st0 12) (get om (fx+ 700 r))))
+              (om1 (del (del om 131) 640)))
+         (values t (xav-a64-gc-mk (at st0 0) (at st0 1) (at st0 2) (at st0 3) rr nfx am vn (at st0 8) cs (at st0 10) (at st0 11) fm -1 pf om1) "")))
+      ((and (or (eq op 'cmp-i) (eq op 'cmn-i)) (fixnump (xav-i1 ins)) (fixnump (xav-i2 ins))
+            (fx>= (xav-i1 ins) 0) (fx< (xav-i1 ins) 26) (fx= (fxand (xav-i2 ins) 7) 0))
+       (let ((om1 (xav-a64-gc-fxv-flag-om ins (xav-a64-gc-mv-flag-om ins om) pf)))
+         (values t (xav-a64-gc-mk (at st0 0) (at st0 1) (at st0 2) (at st0 3) rr nfx am vn (at st0 8) cs (at st0 10) (at st0 11)
+                     (xav-bit (xav-i1 ins)) -1 pf om1) "")))
       ((and (eq op 'ccmp-i) (not (fx= (at st0 12) 0))
             (fixnump (xav-i3 ins)) (fx>= (xav-i3 ins) 0) (fx<= (xav-i3 ins) 15) (stringp (xav-i4 ins))
             (let ((ci (at st0 13)) (cc (xav-i4 ins)))
@@ -2842,7 +2858,8 @@
     (if (fx= okm 0) st
       (xav-a64-gc-mk (at st 0) (at st 1) (at st 2) (at st 3)
         (fxand (at st 4) (fxxor okm -1)) (fxand (at st 5) (fxxor okm -1)) (at st 6)
-        (at st 7) (xav-a64-gc-refine-fx-slots ks om okm (at st 8)) (at st 9) (at st 10) (at st 11) 0 -2
+        (at st 7) (xav-a64-gc-refine-fx-slots ks om okm (at st 8)) (at st 9) (at st 10) (at st 11)
+        (if (fx>= (at st 13) 0) (at st 12) 0) (if (fx>= (at st 13) 0) (at st 13) -2)
         (fxor (at st 14) okm) om))))
 
 ;; Enqueue successor edge `(tgt-blk . edge-st)` into worklist `(wl . in-map)`.
@@ -2876,6 +2893,15 @@
         (bind (w1 m1) (xav-a64-gc-push bi st wl in-m)
           (xav-a64-gc-push-lbls (cdr lbls) st l2b w1 m1))
         (xav-a64-gc-push-lbls (cdr lbls) st l2b wl in-m)))))
+
+;; Refine `st1` on a `cbz`-taken / `cbnz`-fallthrough edge for register `br` (zero + GPR tag-test).
+(def- xav-a64-gc-refine-cbz ((st1 vec) br (cfxm i64) (cinv i64)) -> vec
+  (if (not (fixnump br)) st1
+    (let* ((s0 (xav-a64-gc-refine-zero st1 br))
+           (tfm (cond ((and (fx>= cinv 0) (fx= br cinv) (not (fx= cfxm 0))) cfxm)
+                      ((and (fx>= br 0) (fx< br 31)) (get-or (at st1 15) (fx+ 700 br) 0))
+                      (t 0))))
+      (if (not (fx= tfm 0)) (xav-a64-gc-refine-fx s0 tfm) s0))))
 
 ;; Worklist CFG fixpoint for AArch64 GC-root value-kind R1-R4 verification on one function.
 (def- xav-a64-gc-wl ((wl list) (in-m map) (bmap vec) (imap vec) (l2b xai-str-int-map) (jtbls list)
@@ -2929,19 +2955,13 @@
                    (st-t (xav-a64-gc-fxv-bcond
                            (cond ((and (eq top 'bcond) eq-p (fx= cinv -1) (not (fx= cfxm 0))) (xav-a64-gc-refine-fx st1 cfxm))
                                  ((fx= cc-ev 0) (xav-a64-gc-refine-fx st1 cfxm))
-                                 ((eq top 'cbz)
-                                  (let* ((br (xav-i1 last-ins))
-                                         (s0 (if (fixnump br) (xav-a64-gc-refine-zero st1 br) st1)))
-                                    (if (and (fixnump br) (fx>= cinv 0) (fx= br cinv) (not (fx= cfxm 0))) (xav-a64-gc-refine-fx s0 cfxm) s0)))
+                                 ((eq top 'cbz) (xav-a64-gc-refine-cbz st1 (xav-i1 last-ins) cfxm cinv))
                                  (t st1))
                            cc t))
                    (st-f (xav-a64-gc-fxv-bcond
                            (cond ((and (eq top 'bcond) ne-p (fx= cinv -1) (not (fx= cfxm 0))) (xav-a64-gc-refine-fx st1 cfxm))
                                  ((fx= cc-ev 1) (xav-a64-gc-refine-fx st1 cfxm))
-                                 ((eq top 'cbnz)
-                                  (let* ((br (xav-i1 last-ins))
-                                         (s0 (if (fixnump br) (xav-a64-gc-refine-zero st1 br) st1)))
-                                    (if (and (fixnump br) (fx>= cinv 0) (fx= br cinv) (not (fx= cfxm 0))) (xav-a64-gc-refine-fx s0 cfxm) s0)))
+                                 ((eq top 'cbnz) (xav-a64-gc-refine-cbz st1 (xav-i1 last-ins) cfxm cinv))
                                  (t st1))
                            cc nil)))
               (bind (w1 m1) (if (fx>= ti 0) (xav-a64-gc-push ti st-t rest in-m) (values rest in-m))
