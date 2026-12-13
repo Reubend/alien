@@ -191,10 +191,10 @@
                          "(cbz 4 1) (lbl 1) (ret)"))
           "xfn_t:0" "cbz on secret register x4")
     (list "Level B AArch64 unaligned x28 load straddling a value slot"
-          (irvr-a64 "(ubfm 1 0 61 60) (str-x 1 28 512) (ldur-x 4 28 516) (cbz 4 1) (lbl 1) (ret)")
+          (irvr-a64 "(ubfm 1 0 61 60) (str-x 1 28 512) (str-x 31 28 520) (add-i 5 28 512) (ldur-x 4 5 4) (cbz 4 1) (lbl 1) (ret)")
           "xfn_t:0" "cbz on secret register x4")
     (list "Level B AArch64 upper-half x28 load of a value slot"
-          (irvr-a64 "(ubfm 1 0 61 60) (str-x 1 28 512) (ldur-w 4 28 516) (cbz 4 1) (lbl 1) (ret)")
+          (irvr-a64 "(ubfm 1 0 61 60) (str-x 1 28 512) (add-i 5 28 512) (ldur-w 4 5 4) (cbz 4 1) (lbl 1) (ret)")
           "xfn_t:0" "cbz on secret register x4")
     (list "Level B AArch64 public value slot low-half reload"
           (irvr-a64 "(movz 1 8 0) (str-x 1 28 520) (ldr-w 4 28 520) (cbz 4 1) (lbl 1) (ret)")
@@ -235,7 +235,7 @@
                          "(orr-r-lsl 0 1 2 32) (bl \"rt_b_i64_vec_from_list\") (add-i 31 31 16) (movz 0 0 0) (ret)"))
           "xfn_t:0s" "secret list content passed to rt_b_i64_vec_from_list")
     (list "Level B AArch64 TCB value slot reassembled from sign-extended halves"
-          (irvr-a64 (cat "(str-x 0 28 512) (ldrsw-x 1 28 512) (ldursw-x 2 28 516) (ubfm 1 1 0 31) (orr-r-lsl 0 1 2 32) "
+          (irvr-a64 (cat "(str-x 0 28 512) (ldrsw-x 1 28 512) (add-i 5 28 512) (ldursw-x 2 5 4) (ubfm 1 1 0 31) (orr-r-lsl 0 1 2 32) "
                          "(bl \"rt_b_i64_vec_from_list\") (movz 0 0 0) (ret)"))
           "xfn_t:0s" "secret list content passed to rt_b_i64_vec_from_list")
     (list "Level B x86-64 pointer to secret data negated twice"
@@ -258,7 +258,7 @@
           (irvr-x64 "(4 1 4294967296) (71 292 1) (70 2 296) (31 2 1) (10 2 0) (5 \"e\" 1) (28 7 7) (5 \"e\" 2) (0 2) (0 1) (4 0 0) (21)")
           "xfn_t:0" "jcc e on secret RFLAGS")
     (list "Level B AArch64 unaligned x28 store leaves no stale known bits in the next word"
-          (irvr-a64 "(movz 1 1 2) (stur-x 1 28 292) (ldr-x 2 28 296) (and-bm 2 2 0 0) (cbz 2 1) (cbz 0 2) (lbl 2) (lbl 1) (ret)")
+          (irvr-a64 "(movz 1 1 2) (add-i 5 28 288) (stur-x 1 5 4) (ldr-x 2 28 296) (and-bm 2 2 0 0) (cbz 2 1) (cbz 0 2) (lbl 2) (lbl 1) (ret)")
           "xfn_t:0" "cbz on secret register x0")
     (list "Level B x86-64 aligned store to a path-tracked gs word still prunes an unreachable secret branch"
           (irvr-x64 "(4 1 4294967296) (71 216 1) (70 2 216) (31 2 1) (10 2 0) (5 \"e\" 1) (28 7 7) (5 \"e\" 2) (0 2) (0 1) (4 0 0) (21)")
