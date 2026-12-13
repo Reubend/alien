@@ -5611,6 +5611,7 @@ def xa_air_rt_w1r5_jpeg_enc_row_ext_routine():
                                                 [
                                                     sym("while"),
                                                     [sym("<"), sym("ry"), sym("nrows")],
+                                                    [sym("store"), sym("i32"), [sym("i64->ptr"), sym("dp")], 56, [sym("trunc"), sym("i32"), 0]],
                                                     [
                                                         sym("let"),
                                                         [
@@ -5635,7 +5636,6 @@ def xa_air_rt_w1r5_jpeg_enc_row_ext_routine():
                                                             [sym("break")]
                                                         ]
                                                     ],
-                                                    [sym("store"), sym("i32"), [sym("i64->ptr"), sym("dp")], 56, [sym("trunc"), sym("i32"), 0]],
                                                     [
                                                         sym("call-void"),
                                                         "rt_r5_jenc_hw",
@@ -5689,6 +5689,7 @@ def xa_air_rt_w1r5_jpeg_enc_row_ext_routine():
                                                     [
                                                         sym("while"),
                                                         [sym("<"), sym("ry"), sym("nrows")],
+                                                        [sym("store"), sym("i32"), [sym("i64->ptr"), sym("dp")], 56, [sym("trunc"), sym("i32"), 0]],
                                                         [
                                                             sym("let"),
                                                             [
@@ -5713,7 +5714,6 @@ def xa_air_rt_w1r5_jpeg_enc_row_ext_routine():
                                                                 [sym("break")]
                                                             ]
                                                         ],
-                                                        [sym("store"), sym("i32"), [sym("i64->ptr"), sym("dp")], 56, [sym("trunc"), sym("i32"), 0]],
                                                         [
                                                             sym("call-void"),
                                                             "rt_r5_png_unfilter_hw",

@@ -3942,6 +3942,7 @@ private func xaAirRtW1r5JpegEncRowExtRoutine() -> Any? {
                                                 [
                                                     "while",
                                                     ["<", "ry", "nrows"],
+                                                    ["store", "i32", ["i64->ptr", "dp"], 56, ["trunc", "i32", 0]],
                                                     [
                                                         "let",
                                                         [
@@ -3950,7 +3951,6 @@ private func xaAirRtW1r5JpegEncRowExtRoutine() -> Any? {
                                                         ],
                                                         ["if", ["or", ["!=", "ce", 0], ["<", ["-", "cap", "cp"], "min_rsv"]], ["break"]]
                                                     ],
-                                                    ["store", "i32", ["i64->ptr", "dp"], 56, ["trunc", "i32", 0]],
                                                     ["call-void", "rt_r5_jenc_hw", "fbm", "dp", ["+", "rp", ["*", "ry", "row_step"]], "pp", "nmcu"],
                                                     [
                                                         "if",
@@ -3984,6 +3984,7 @@ private func xaAirRtW1r5JpegEncRowExtRoutine() -> Any? {
                                                     [
                                                         "while",
                                                         ["<", "ry", "nrows"],
+                                                        ["store", "i32", ["i64->ptr", "dp"], 56, ["trunc", "i32", 0]],
                                                         [
                                                             "let",
                                                             [
@@ -3992,7 +3993,6 @@ private func xaAirRtW1r5JpegEncRowExtRoutine() -> Any? {
                                                             ],
                                                             ["if", ["or", ["!=", "ce", 0], ["<", ["-", "cap", "cp"], "min_rsv"]], ["break"]]
                                                         ],
-                                                        ["store", "i32", ["i64->ptr", "dp"], 56, ["trunc", "i32", 0]],
                                                         [
                                                             "call-void",
                                                             "rt_r5_png_unfilter_hw",

@@ -8576,6 +8576,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
                           al_sym("while"),
                           sexp(al_sym("<"), al_sym("ry"), al_sym("nrows")),
                           sexp(
+                            al_sym("store"),
+                            al_sym("i32"),
+                            sexp(al_sym("i64->ptr"), al_sym("dp")),
+                            int64_t{56},
+                            sexp(al_sym("trunc"), al_sym("i32"), int64_t{0})
+                          ),
+                          sexp(
                             al_sym("let"),
                             sexp(
                               sexp(
@@ -8606,13 +8613,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
                               ),
                               sexp(al_sym("break"))
                             )
-                          ),
-                          sexp(
-                            al_sym("store"),
-                            al_sym("i32"),
-                            sexp(al_sym("i64->ptr"), al_sym("dp")),
-                            int64_t{56},
-                            sexp(al_sym("trunc"), al_sym("i32"), int64_t{0})
                           ),
                           sexp(
                             al_sym("call-void"),
@@ -8690,6 +8690,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
                             al_sym("while"),
                             sexp(al_sym("<"), al_sym("ry"), al_sym("nrows")),
                             sexp(
+                              al_sym("store"),
+                              al_sym("i32"),
+                              sexp(al_sym("i64->ptr"), al_sym("dp")),
+                              int64_t{56},
+                              sexp(al_sym("trunc"), al_sym("i32"), int64_t{0})
+                            ),
+                            sexp(
                               al_sym("let"),
                               sexp(
                                 sexp(
@@ -8720,13 +8727,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
                                 ),
                                 sexp(al_sym("break"))
                               )
-                            ),
-                            sexp(
-                              al_sym("store"),
-                              al_sym("i32"),
-                              sexp(al_sym("i64->ptr"), al_sym("dp")),
-                              int64_t{56},
-                              sexp(al_sym("trunc"), al_sym("i32"), int64_t{0})
                             ),
                             sexp(
                               al_sym("call-void"),

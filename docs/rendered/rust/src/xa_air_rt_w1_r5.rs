@@ -6338,6 +6338,13 @@ fn xa_air_rt_w1r5_jpeg_enc_row_ext_routine() -> Val {
                                                     sym("while"),
                                                     vec![sym("<"), sym("ry"), sym("nrows")],
                                                     vec![
+                                                        sym("store"),
+                                                        sym("i32"),
+                                                        vec![sym("i64->ptr"), sym("dp")],
+                                                        56,
+                                                        vec![sym("trunc"), sym("i32"), 0]
+                                                    ],
+                                                    vec![
                                                         sym("let"),
                                                         vec![
                                                             vec![
@@ -6360,13 +6367,6 @@ fn xa_air_rt_w1r5_jpeg_enc_row_ext_routine() -> Val {
                                                             ],
                                                             vec![sym("break")]
                                                         ]
-                                                    ],
-                                                    vec![
-                                                        sym("store"),
-                                                        sym("i32"),
-                                                        vec![sym("i64->ptr"), sym("dp")],
-                                                        56,
-                                                        vec![sym("trunc"), sym("i32"), 0]
                                                     ],
                                                     vec![
                                                         sym("call-void"),
@@ -6432,6 +6432,13 @@ fn xa_air_rt_w1r5_jpeg_enc_row_ext_routine() -> Val {
                                                         sym("while"),
                                                         vec![sym("<"), sym("ry"), sym("nrows")],
                                                         vec![
+                                                            sym("store"),
+                                                            sym("i32"),
+                                                            vec![sym("i64->ptr"), sym("dp")],
+                                                            56,
+                                                            vec![sym("trunc"), sym("i32"), 0]
+                                                        ],
+                                                        vec![
                                                             sym("let"),
                                                             vec![
                                                                 vec![
@@ -6454,13 +6461,6 @@ fn xa_air_rt_w1r5_jpeg_enc_row_ext_routine() -> Val {
                                                                 ],
                                                                 vec![sym("break")]
                                                             ]
-                                                        ],
-                                                        vec![
-                                                            sym("store"),
-                                                            sym("i32"),
-                                                            vec![sym("i64->ptr"), sym("dp")],
-                                                            56,
-                                                            vec![sym("trunc"), sym("i32"), 0]
                                                         ],
                                                         vec![
                                                             sym("call-void"),

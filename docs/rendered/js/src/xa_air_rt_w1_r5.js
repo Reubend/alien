@@ -5710,6 +5710,7 @@ function xaAirRtW1r5JpegEncRowExtRoutine() {
                         [
                           sym("while"),
                           [sym("<"), sym("ry"), sym("nrows")],
+                          [sym("store"), sym("i32"), [sym("i64->ptr"), sym("dp")], 56n, [sym("trunc"), sym("i32"), 0n]],
                           [
                             sym("let"),
                             [
@@ -5734,7 +5735,6 @@ function xaAirRtW1r5JpegEncRowExtRoutine() {
                               [sym("break")]
                             ]
                           ],
-                          [sym("store"), sym("i32"), [sym("i64->ptr"), sym("dp")], 56n, [sym("trunc"), sym("i32"), 0n]],
                           [
                             sym("call-void"),
                             "rt_r5_jenc_hw",
@@ -5788,6 +5788,7 @@ function xaAirRtW1r5JpegEncRowExtRoutine() {
                           [
                             sym("while"),
                             [sym("<"), sym("ry"), sym("nrows")],
+                            [sym("store"), sym("i32"), [sym("i64->ptr"), sym("dp")], 56n, [sym("trunc"), sym("i32"), 0n]],
                             [
                               sym("let"),
                               [
@@ -5812,7 +5813,6 @@ function xaAirRtW1r5JpegEncRowExtRoutine() {
                                 [sym("break")]
                               ]
                             ],
-                            [sym("store"), sym("i32"), [sym("i64->ptr"), sym("dp")], 56n, [sym("trunc"), sym("i32"), 0n]],
                             [
                               sym("call-void"),
                               "rt_r5_png_unfilter_hw",

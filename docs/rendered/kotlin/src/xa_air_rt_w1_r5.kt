@@ -5167,6 +5167,7 @@ private fun xaAirRtW1r5JpegEncRowExtRoutine(): Any? {
                                                 listOf(
                                                     "while",
                                                     listOf("<", "ry", "nrows"),
+                                                    listOf("store", "i32", listOf("i64->ptr", "dp"), 56L, listOf("trunc", "i32", 0L)),
                                                     listOf(
                                                         "let",
                                                         listOf(
@@ -5179,7 +5180,6 @@ private fun xaAirRtW1r5JpegEncRowExtRoutine(): Any? {
                                                             listOf("break")
                                                         )
                                                     ),
-                                                    listOf("store", "i32", listOf("i64->ptr", "dp"), 56L, listOf("trunc", "i32", 0L)),
                                                     listOf(
                                                         "call-void",
                                                         "rt_r5_jenc_hw",
@@ -5225,6 +5225,7 @@ private fun xaAirRtW1r5JpegEncRowExtRoutine(): Any? {
                                                     listOf(
                                                         "while",
                                                         listOf("<", "ry", "nrows"),
+                                                        listOf("store", "i32", listOf("i64->ptr", "dp"), 56L, listOf("trunc", "i32", 0L)),
                                                         listOf(
                                                             "let",
                                                             listOf(
@@ -5237,7 +5238,6 @@ private fun xaAirRtW1r5JpegEncRowExtRoutine(): Any? {
                                                                 listOf("break")
                                                             )
                                                         ),
-                                                        listOf("store", "i32", listOf("i64->ptr", "dp"), 56L, listOf("trunc", "i32", 0L)),
                                                         listOf(
                                                             "call-void",
                                                             "rt_r5_png_unfilter_hw",

@@ -7513,6 +7513,13 @@ func xaAirRtW1r5JpegEncRowExtRoutine() any {
 													alSym("while"),
 													[]any{alSym("<"), alSym("ry"), alSym("nrows")},
 													[]any{
+														alSym("store"),
+														alSym("i32"),
+														[]any{alSym("i64->ptr"), alSym("dp")},
+														56,
+														[]any{alSym("trunc"), alSym("i32"), 0},
+													},
+													[]any{
 														alSym("let"),
 														[]any{
 															[]any{
@@ -7543,13 +7550,6 @@ func xaAirRtW1r5JpegEncRowExtRoutine() any {
 															},
 															[]any{alSym("break")},
 														},
-													},
-													[]any{
-														alSym("store"),
-														alSym("i32"),
-														[]any{alSym("i64->ptr"), alSym("dp")},
-														56,
-														[]any{alSym("trunc"), alSym("i32"), 0},
 													},
 													[]any{
 														alSym("call-void"),
@@ -7627,6 +7627,13 @@ func xaAirRtW1r5JpegEncRowExtRoutine() any {
 														alSym("while"),
 														[]any{alSym("<"), alSym("ry"), alSym("nrows")},
 														[]any{
+															alSym("store"),
+															alSym("i32"),
+															[]any{alSym("i64->ptr"), alSym("dp")},
+															56,
+															[]any{alSym("trunc"), alSym("i32"), 0},
+														},
+														[]any{
 															alSym("let"),
 															[]any{
 																[]any{
@@ -7657,13 +7664,6 @@ func xaAirRtW1r5JpegEncRowExtRoutine() any {
 																},
 																[]any{alSym("break")},
 															},
-														},
-														[]any{
-															alSym("store"),
-															alSym("i32"),
-															[]any{alSym("i64->ptr"), alSym("dp")},
-															56,
-															[]any{alSym("trunc"), alSym("i32"), 0},
 														},
 														[]any{
 															alSym("call-void"),

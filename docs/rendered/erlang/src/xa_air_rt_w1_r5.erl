@@ -3166,6 +3166,7 @@ xa_air_rt_w1r5_jpeg_enc_row_ext_routine() ->
                                                 [
                                                     while,
                                                     ['<', ry, nrows],
+                                                    [store, i32, ['i64->ptr', dp], 56, [trunc, i32, 0]],
                                                     [
                                                         'let',
                                                         [
@@ -3174,7 +3175,6 @@ xa_air_rt_w1r5_jpeg_enc_row_ext_routine() ->
                                                         ],
                                                         ['if', ['or', ['!=', ce, 0], ['<', ['-', cap, cp], min_rsv]], [break]]
                                                     ],
-                                                    [store, i32, ['i64->ptr', dp], 56, [trunc, i32, 0]],
                                                     ['call-void', "rt_r5_jenc_hw", fbm, dp, ['+', rp, ['*', ry, row_step]], pp, nmcu],
                                                     [
                                                         'if',
@@ -3205,6 +3205,7 @@ xa_air_rt_w1r5_jpeg_enc_row_ext_routine() ->
                                                     [
                                                         while,
                                                         ['<', ry, nrows],
+                                                        [store, i32, ['i64->ptr', dp], 56, [trunc, i32, 0]],
                                                         [
                                                             'let',
                                                             [
@@ -3213,7 +3214,6 @@ xa_air_rt_w1r5_jpeg_enc_row_ext_routine() ->
                                                             ],
                                                             ['if', ['or', ['!=', ce, 0], ['<', ['-', cap, cp], min_rsv]], [break]]
                                                         ],
-                                                        [store, i32, ['i64->ptr', dp], 56, [trunc, i32, 0]],
                                                         ['call-void', "rt_r5_png_unfilter_hw", fbm, dp, ['+', rp, ['*', ry, row_step]], pp, nmcu],
                                                         [
                                                             'if',
