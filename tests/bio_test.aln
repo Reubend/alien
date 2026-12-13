@@ -304,12 +304,91 @@
           (t (cat "ALIGN=200 EDIT=200 MINIMIZER=855 CHAIN=200 CODONS=64 SHA256="
                (hex (sha256 (cat d (str c) ":" (str chain))) 0 (strbuf-new 64)) " ALL_TESTS_PASSED")))))
 
+;; Repeats a character pattern to exact length n for SWAR and 64-bit word-boundary regression cases.
+(def- rep-str ((pat str) (n i64) (i i64) (out !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str out)
+    (rep-str pat n (fx+ i 1) (strbuf-push-byte! out (byte pat (fxmod i (len pat)))))))
+
+;; Builds one single-read FASTQ record with configurable line-3 comment and line terminator.
+(def- mk-fq ((seq str) (qual str) (c3 str) (eol str)) -> str
+  (cat "@r1" eol seq eol "+" c3 eol qual eol))
+
+;; Replaces byte at index idx in s with ch to test SWAR boundary rejection at exact offsets.
+(def- patch-byte ((s str) (idx i64) (ch i64)) -> str
+  (cat (sub s 0 idx) (strbuf-to-str (strbuf-push-byte! (strbuf-new 1) ch)) (sub s (fx+ idx 1) (len s))))
+
+;; Verifies 32-byte SWAR FASTQ acceptance and single-byte boundary rejection across lengths 31..65.
+(def- swar-fq-ok? ((l b/BioLimits) (lens (list i64))) -> bool
+  (if (null lens) t
+    (let* ((n (car lens)) (sq (rep-str "ACGTNacgt" n 0 (strbuf-new n))) (ql (rep-str "I!~#?" n 0 (strbuf-new n)))
+           (ok1 (r/ok-p (b/fastq-parse (mk-fq sq ql "" "\n") l)))
+           (ok2 (r/ok-p (b/fastq-parse (mk-fq sq ql "r1" "\r\n") l)))
+           (bad-s0 (r/err-p (b/fastq-parse (mk-fq (patch-byte sq 0 33) ql "" "\n") l)))
+           (bad-sl (r/err-p (b/fastq-parse (mk-fq (patch-byte sq (fx- n 1) 33) ql "" "\n") l)))
+           (bad-q0 (r/err-p (b/fastq-parse (mk-fq sq (patch-byte ql 0 32) "" "\n") l)))
+           (bad-ql (r/err-p (b/fastq-parse (mk-fq sq (patch-byte ql (fx- n 1) 127) "" "\n") l))))
+      (and ok1 ok2 bad-s0 bad-sl bad-q0 bad-ql (swar-fq-ok? l (cdr lens))))))
+
+;; Verifies 64-bit Myers multi-word carry chains across exact word boundaries (63..384) against exact DP oracle.
+(def- myers-word-ok? ((l b/BioLimits) (ms (list i64))) -> bool
+  (if (null ms) t
+    (let* ((m (car ms))
+           (q (rep-str "ACGTACGTACGTTTGCA" m 0 (strbuf-new m)))
+           (t1 (cat (sub q 0 (fxshr m 1)) "GGG" (sub q (fx+ (fxshr m 1) 2) m)))
+           (t2 (cat "TT" (sub q 1 (fx- m 2)) "A")))
+      (and (r/ok-p (distance-ok q t1 nil l))
+           (r/ok-p (distance-ok q t1 t l))
+           (r/ok-p (distance-ok q t2 nil l))
+           (r/ok-p (distance-ok q t2 t l))
+           (r/ok-p (distance-ok q q nil l))
+           (myers-word-ok? l (cdr ms))))))
+
+;; Verifies 8-byte SWAR minimizer boundary delimiters (k<=15, w<=64 fast path and k=16 fallback) vs naive oracle.
+(def- swar-min-ok? ((l b/BioLimits)) -> bool
+  (let* ((s1 (cat (rep-str "ACGT" 31 0 (strbuf-new 31)) "N" (rep-str "TGCA" 80 0 (strbuf-new 80))))
+         (s2 (cat "AAAAAAAAN" (rep-str "ACGTTGCA" 64 0 (strbuf-new 64)) "N" (rep-str "CGTAA" 25 0 (strbuf-new 25))))
+         (chk (lambda ((s str) (w i64) (k i64)) -> bool
+                (match (x/bio-minimizers s w k l)
+                  ((r/Err _) nil)
+                  ((r/Ok got) (fx>= (check-windows s 0 (fx- (fx- (fx+ (len s) 2) k) w) w k -1 got 0) 0))))))
+    (and (chk s1 64 15) (chk s1 10 15) (chk s1 10 16) (chk s2 8 7) (chk s2 32 15))))
+
+;; A byte >= 0x80 right before a valid run must split segments exactly (SWAR carry flagged the next base).
+(def- swar-min-nonascii-ok? ((l b/BioLimits)) -> bool
+  (let* ((hb (lambda ((c i64)) -> str (strbuf-to-str (strbuf-push-byte! (strbuf-new 1) c))))
+         (s1 (cat "AC" (hb 255) "AAAAACGTGTGTCCCC"))
+         (s2 (cat "ACGTA" (hb 195) (rep-str "AAAACGTTGCA" 40 0 (strbuf-new 40)) (hb 128) "CCGGA" (hb 233)
+                  (rep-str "TTGCA" 30 0 (strbuf-new 30))))
+         (chk (lambda ((s str) (w i64) (k i64)) -> bool
+                (match (x/bio-minimizers s w k l)
+                  ((r/Err _) nil)
+                  ((r/Ok got) (fx>= (check-windows s 0 (fx- (fx- (fx+ (len s) 2) k) w) w k -1 got 0) 0))))))
+    (and (chk s1 4 5) (chk s2 4 5) (chk s2 10 15) (chk s2 8 7) (chk s2 2 7))))
+
+;; Texts longer than one 2048-byte tile take the multi-chunk word loop (pv/mv carried across tiles).
+(def- myers-chunk-ok? ((l b/BioLimits)) -> bool
+  (let* ((q1 (rep-str "ACGTTGCAAC" 100 0 (strbuf-new 100)))
+         (t1 (cat (rep-str "TTGACGTACG" 2600 0 (strbuf-new 2600)) q1 (rep-str "GATTACA" 900 0 (strbuf-new 900))))
+         (q2 (rep-str "ACGTACGTACGTTTGCA" 300 0 (strbuf-new 300))))
+    (and (r/ok-p (distance-ok q1 t1 nil l)) (r/ok-p (distance-ok q1 t1 t l))
+         (r/ok-p (distance-ok q2 t1 nil l)) (r/ok-p (distance-ok q2 t1 t l)))))
+
+;; Runs targeted regressions for SWAR FASTQ, SWAR minimizer segments, and 64-bit Myers word boundaries.
+(def- opt-regressions ((l b/BioLimits)) -> str
+  (cond ((not (swar-fq-ok? l '(31 32 33 63 64 65))) "FAIL swar-fq")
+        ((not (myers-word-ok? l '(63 64 65 127 128 129 192 255 256 257 320 384))) "FAIL myers-word")
+        ((not (swar-min-ok? l)) "FAIL swar-min")
+        ((not (swar-min-nonascii-ok? l)) "FAIL swar-min non-ASCII separator")
+        ((not (myers-chunk-ok? l)) "FAIL myers multi-chunk")
+        (t "")))
+
 ;; Pure entry point; a failure emits its case label with no success marker.
 (def main () -> str
-  (let ((l (b/bio-limits)))
+  (let* ((l (b/bio-limits)) (opt-err (opt-regressions l)))
     (cond ((not (codecs l)) "FAIL FASTA/FASTQ/BED codecs")
           ((not (dna-known l)) "FAIL genetic code or IUPAC")
           ((not (pack-cases l 0)) "FAIL 2-bit DNA round-trip")
+          ((not (equal opt-err "")) opt-err)
           (t (match (align-cases l 0 23593 (strbuf-new 65536))
                ((r/Err e) (cat "FAIL " e))
                ((r/Ok align)

@@ -430,6 +430,66 @@
     (and (same q1 q1r 16.5) (same q2 q2r 1.7724538509055159)
          (same q3 q3r (f64+ (f64/ 1.0 3.0) 2.5)) (same q4 q4r (f64+ 0.75 (f64/ 1.0 3.0))))))
 
+;; Specialized QAGS macro exercising exact power-singularity substitution on [0, hi] and [lo, 0].
+(qk/define-qags qags-sing-reg ((p f64)) x
+  (f64* (m/pow x p) (m/exp (f64- 0.0 x))))
+
+;; Specialized QAGI macro exercising even-parity folding with bounded trig zero short-circuit.
+(qk/define-qagi-both qagi-even-reg ((w f64)) x
+  (f64* (m/exp (f64- 0.0 (f64* x x))) (m/cos (f64* w x))))
+
+;; Specialized QAGI macro with asymmetric integrand (must NOT fold as even).
+(qk/define-qagi-both qagi-asym-reg ((w f64)) x
+  (f64* (m/exp (f64- 0.0 (f64* x x))) (f64+ 1.0 (m/sin (f64+ x w)))))
+
+;; Specialized QAGI macro that rebinds x (shifted Gaussian): must NOT fold as even (exact sqrt(pi)).
+(qk/define-qagi-both qagi-shadow-reg ((c f64)) x
+  (let ((x (f64- x c))) (m/exp (f64- 0.0 (f64* x x)))))
+
+;; Specialized QAGI macro with a typed let of a shifted coordinate: must NOT fold as even (exact sqrt(pi)).
+(qk/define-qagi-both qagi-typed-reg ((c f64)) x
+  (let (((y f64) (f64- x c))) (m/exp (f64- 0.0 (f64* y y)))))
+
+;; Specialized QAGI macro whose sqrt of an odd argument is NaN for x < 0: must report a non-finite integrand.
+(qk/define-qagi-both qagi-sqrt-reg ((a f64)) x
+  (f64* (f64sqrt (f64* a x)) (m/exp (f64- 0.0 (f64* x x)))))
+
+;; Verifies QAGS singularity substitution (incl. reversed & non-zero bounds), QAGI even/asym parity, and QAWO 3-pt reuse.
+(def- check-opt-regressions ((lim qk/QuadLimits)) -> bool
+  (let* ((inf (f64/ 1.0 0.0))
+         (near (lambda ((res (r/Result qk/QuadResult str)) (ref f64) (tol f64)) -> bool
+                 (match res ((r/Err _) nil) ((r/Ok qr) (and (qk/quad-result-converged? qr) (f64< (ab (f64- (qk/quad-result-value qr) ref)) tol))))))
+         (s0 (qk/quad-qags (lambda ((x f64)) -> f64 (f64* (m/pow x -0.5) (m/exp (f64- 0.0 x)))) 0.0 1.0 1.0e-12 1.0e-12 200 lim))
+         (s0v (match s0 ((r/Ok qr) (qk/quad-result-value qr)) ((r/Err _) 0.0)))
+         (s1 (qk/quad-qags (lambda ((x f64)) -> f64 (f64* (m/pow x -0.5) (m/exp (f64- 0.0 x)))) 0.25 1.0 1.0e-12 1.0e-12 200 lim))
+         (s1v (match s1 ((r/Ok qr) (qk/quad-result-value qr)) ((r/Err _) 0.0)))
+         (s2 (qk/quad-qags (lambda ((x f64)) -> f64 (f64* (m/pow x -0.85) (m/exp (f64- 0.0 x)))) 0.0 1.0 1.0e-11 1.0e-11 200 lim))
+         (s2v (match s2 ((r/Ok qr) (qk/quad-result-value qr)) ((r/Err _) 0.0)))
+         (qi-e (qk/quad-qagi (lambda ((x f64)) -> f64 (f64* (m/exp (f64- 0.0 (f64* x x))) (m/cos (f64* 3.0 x)))) (f64- 0.0 inf) inf 1.0e-11 1.0e-11 200 lim))
+         (qi-ev (match qi-e ((r/Ok qr) (qk/quad-result-value qr)) ((r/Err _) 0.0)))
+         (qi-a (qk/quad-qagi (lambda ((x f64)) -> f64 (f64* (m/exp (f64- 0.0 (f64* x x))) (f64+ 1.0 (m/sin (f64+ x 0.7))))) (f64- 0.0 inf) inf 1.0e-11 1.0e-11 200 lim))
+         (qi-av (match qi-a ((r/Ok qr) (qk/quad-result-value qr)) ((r/Err _) 0.0)))
+         ;; Peaked function at x=0.37 with omega=12.0 starts CC24 (ap=6>4) and bisects into GK15 (ap<=4), testing 3-pt reuse + NaN guard.
+         (pk (lambda ((x f64)) -> f64 (f64/ 1.0 (f64+ 0.01 (f64* (f64- x 0.37) (f64- x 0.37))))))
+         (qw-ref-c (qk/quad-qags (lambda ((x f64)) -> f64 (f64* (pk x) (m/cos (f64* 12.0 x)))) 0.0 1.0 1.0e-11 1.0e-11 400 lim))
+         (qw-ref-s (qk/quad-qags (lambda ((x f64)) -> f64 (f64* (pk x) (m/sin (f64* 12.0 x)))) 0.0 1.0 1.0e-11 1.0e-11 400 lim))
+         (qcv (match qw-ref-c ((r/Ok qr) (qk/quad-result-value qr)) ((r/Err _) 0.0)))
+         (qsv (match qw-ref-s ((r/Ok qr) (qk/quad-result-value qr)) ((r/Err _) 0.0)))
+         (qw-hi (qk/quad-qags (lambda ((x f64)) -> f64 (f64* (m/exp (f64- 0.0 x)) (m/cos (f64* 200.0 x)))) 0.0 1.0 1.0e-10 1.0e-10 800 lim))
+         (qhv (match qw-hi ((r/Ok qr) (qk/quad-result-value qr)) ((r/Err _) 0.0))))
+    (and (near (qags-sing-reg -0.5 0.0 1.0 1.0e-12 1.0e-12 200 lim) s0v 1.0e-11)
+         (near (qags-sing-reg -0.5 1.0 0.0 1.0e-12 1.0e-12 200 lim) (f64- 0.0 s0v) 1.0e-11)
+         (near (qags-sing-reg -0.5 0.25 1.0 1.0e-12 1.0e-12 200 lim) s1v 1.0e-11)
+         (near (qags-sing-reg -0.85 0.0 1.0 1.0e-11 1.0e-11 200 lim) s2v 1.0e-10)
+         (near (qagi-even-reg 3.0 1.0e-11 1.0e-11 200 lim) qi-ev 1.0e-11)
+         (near (qagi-asym-reg 0.7 1.0e-11 1.0e-11 200 lim) qi-av 1.0e-11)
+         (near (qagi-shadow-reg 1.0 1.0e-11 1.0e-11 200 lim) 1.7724538509055159 1.0e-10)
+         (near (qagi-typed-reg 1.0 1.0e-11 1.0e-11 200 lim) 1.7724538509055159 1.0e-10)
+         (r/err-p (qagi-sqrt-reg 1.0 1.0e-11 1.0e-11 200 lim))
+         (near (qo/quad-qawo pk 0.0 1.0 12.0 'cos 1.0e-10 1.0e-10 200 lim) qcv 1.0e-9)
+         (near (qo/quad-qawo pk 0.0 1.0 12.0 'sin 1.0e-10 1.0e-10 200 lim) qsv 1.0e-9)
+         (near (qo/quad-qawo (lambda ((x f64)) -> f64 (m/exp (f64- 0.0 x))) 0.0 1.0 200.0 'cos 1.0e-10 1.0e-10 200 lim) qhv 1.0e-9))))
+
 ;; Entry point returning pass count and raw IEEE-754 SHA-256 parity digest for cross-target verification.
 (def main () -> str
   (let* ((lim (qk/quad-default-limits))
@@ -445,4 +505,5 @@
       ((not (equal (acc-fail a6) "")) (cat "QUAD_ORACLE_FAILED: " (acc-fail a6)))
       ((not (check-hcub3d-deep lim)) "QUAD_ORACLE_FAILED: hcub3d deep Wasm32 stack check")
       ((not (check-macro-hygiene-parity lim)) "QUAD_ORACLE_FAILED: macro hygiene/parity check")
+      ((not (check-opt-regressions lim)) "QUAD_ORACLE_FAILED: opt regression check")
       (t (cat "ALL_TESTS_PASSED checks=" (str (acc-passed a6)) " QUAD_SHA256=" dig)))))

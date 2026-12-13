@@ -291,10 +291,70 @@
       (and (distortion-roundtrip? monotone p -1.2 -0.66) (distortion-roundtrip? monotone p -1.6 -1.4))
       (and (r/err-p (pn/mvg-undistort fold 580.0 435.0)) (r/err-p (pn/mvg-undistort fold 510.0 375.0))))))
 
+;; Duplicates the first k observations to exercise the dense-BA duplicate (camera, point) additive Wt fallback.
+(def- dup-obs-idx ((src i64-vec) (k i64) (i i64) (n i64) (out !i64-vec)) -> i64-vec
+  (if (fx>= i (fx+ n k)) out
+    (let ((si (if (fx< i n) i (fx- i n))))
+      (dup-obs-idx src k (fx+ i 1) n (i64-vec-set out i (i64-vec-ref src si))))))
+
+;; Duplicates the first k pixel measurements matching dup-obs-idx.
+(def- dup-obs-xy ((src f64-vec) (k i64) (i i64) (n i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= i (fx+ n k)) out
+    (let ((si (if (fx< i n) i (fx- i n))))
+      (dup-obs-xy src k (fx+ i 1) n (f64-vec-set out i (v src si))))))
+
+;; Near-degenerate frame (11 points within 1e-3 of a line plus one off-line point, 0.5 px noise): the Gram N=1
+;; nullspace is not clean (s11 ~ s10), so EPnP must take the N=2..4 search instead of the 1D shortcut.
+(def- degenerate-pnp-ok? ((l ep/MvgLimits)) -> bool
+  (let* ((k (ok (pn/mvg-camera 1261.4126329758433 1262.3350525740782 552.7131595684336 202.20754078693363 0.0 0.0 0.0 0.0 0.0)))
+         (x (packed 7.615866687744092 -5.720781769567953 4.603112552705302 6.466810919602286 -4.914839779097569 4.524835951586103
+                    4.3326162735403075 -3.4223601838562328 4.379983065495474 3.9333667552678975 -3.142345940231869 4.353425654758212
+                    0.09348722111328672 -0.4543269364727748 4.090434997101154 -1.5226576867639021 0.6775369899967087 3.9802312889290286
+                    7.686538003863721 -5.769587428699722 4.607502381137735 1.2274485399379056 -1.2478232356864647 4.168812767711489
+                    -2.0208192421912594 1.0256808592407647 3.9458713489337263 -2.6476222414479316 1.4661485042388065 3.903375232066437
+                    5.414022002075753 -4.178305756451135 4.453409318642633 0.0003515874892363602 -0.6956440297638458 2.552304156663829))
+         (xy (packed -238.78536061866842 468.1035702087852 -145.91102525086492 446.95626887239865 90.85527150065671 395.6948902755433
+                     149.17989666723238 384.5854798807746 1171.447177857535 160.29955290865593 2311.0291433277434 -88.54124168739504
+                     -244.3317434261717 469.62575595678146 734.5110488763522 255.85613584669454 2927.385945651119 -222.74662987079043
+                     4102.463496243947 -480.5071124625163 -40.00713986357285 425.380199560617 1019.320254720312 178.53236555309854))
+         (rt (packed -0.7322974759256674 0.3826184424444825 0.5633325254716391 -0.38637806812640807 -0.9146369881147451
+                     0.11895868376580367 0.5607605507021706 -0.13054618904336476 0.8176217324059171))
+         (tr (packed -0.3549464359469954 -0.981226318465916 0.027972006042696007)))
+    (f64< (pose-error (ok (pn/mvg-pnp-epnp k x xy l)) rt tr) 0.05)))
+
+;; Exercises duplicate (cam, pt) dense-BA fallback, non-32-aligned 3*npt padding, and 6-pt/planar EPnP paths.
+(def- opt-mvg-regressions ((l ep/MvgLimits)) -> bool
+  (let* ((k (camera)) (ps (rig 0 4 (vec-make 4 (ok (pn/mvg-pose (eye) (packed 0.0 0.0 0.0))))))
+         (ks (vec-make 4 k)) (x11 (world 11 nil 0 1207 (f64-vec-make 33 0.0)))
+         (xp11 (perturb-points x11 0 (f64-vec-make 33 0.0)))
+         (pp (perturb-rig ps 1 (vec-make 4 (at ps 0)))) (m 44)
+         (obs (observations ps x11 m nil 0 (i64-vec-make 88 0) (f64-vec-make 88 0.0)))
+         (idx (car obs)) (xy (cdr obs))
+         (idx-dup (dup-obs-idx idx 12 0 88 (i64-vec-make 100 0)))
+         (xy-dup (dup-obs-xy xy 12 0 88 (f64-vec-make 100 0.0)))
+         (op (ok (ba/mvg-ba-options 50 1.0e-4 'l2 1.0 t 2)))
+         (r-nodup (ok (ba/mvg-ba-data (ok (ba/mvg-bundle-adjust ks pp xp11 idx xy op l)))))
+         (r-dup (ok (ba/mvg-ba-data (ok (ba/mvg-bundle-adjust ks pp xp11 idx-dup xy-dup op l)))))
+         ;; 6-point minimal spatial EPnP (n=12, k=4) exercising Gram + shifted Cholesky inverse iteration.
+         (x6 (world 6 nil 0 2111 (f64-vec-make 18 0.0))) (rt (rotation)) (tr (translation))
+         (xy6 (view rt tr x6 t 0 (f64-vec-make 12 0.0)))
+         (ep6 (ok (pn/mvg-pnp-epnp k x6 xy6 l)))
+         ;; Planar 10-point EPnP (nc=3) exercising exact SVD fallback path.
+         (xpl (world 10 t 0 3307 (f64-vec-make 30 0.0)))
+         (xypl (view rt tr xpl t 0 (f64-vec-make 20 0.0)))
+         (eppl (ok (pn/mvg-pnp-epnp k xpl xypl l))))
+    (and (f64< (at r-nodup 3) 1.0e-12)
+         (f64< (at r-dup 3) 1.0e-12)
+         (f64< (pose-error ep6 rt tr) 1.0e-11)
+         (f64< (pose-error eppl rt tr) 1.0e-11)
+         (degenerate-pnp-ok? l))))
+
 ;; The test checks raw estimation output and the review regressions across optimizers, heaps and ISAs.
 (def main () -> (pair (list f64) str)
   (let ((review (mvg-review)))
     (if (not (equal review '(t t t t t))) (error (cat "MVG_REVIEW_FAIL " (str review)))
       (let* ((l (ep/mvg-default-limits)) (e (epipolar-test l)) (p (pnp-test l)) (b (ba-test l))
+             (opt-ok (opt-mvg-regressions l))
              (digest (crypto/sha256-hex (cat (cdr e) (cdr p) (cdr b)))))
-        (cons (append (car e) (append (car p) (car b))) (cat "MVG_REVIEW_OK 5/5 MVG_ORACLE_OK SHA256=" digest " ALL_TESTS_PASSED"))))))
+        (if (not opt-ok) (error "MVG_OPT_REGRESS_FAIL")
+          (cons (append (car e) (append (car p) (car b))) (cat "MVG_REVIEW_OK 5/5 MVG_ORACLE_OK SHA256=" digest " ALL_TESTS_PASSED")))))))

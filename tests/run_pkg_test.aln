@@ -3482,7 +3482,7 @@
 
 ;; Pinned raw IEEE-754 SHA-256 digest marker for tests/quad_cubature_test.aln across all modes, cores, and ISAs.
 (def- quad-nd-digest-marker () -> str
-  "ALL_TESTS_PASSED checks=99 QUAD_SHA256=c9f9c6cacca6def35ef4141ffa284da4c157919c9216cc713119a897af470b68")
+  "ALL_TESTS_PASSED checks=99 QUAD_SHA256=c2f8a810567278d3f33f6c697990fd8e4dc54a425fc2cad5147f212b63643030")
 
 ;; Verifies 1-core vs 8-core deterministic SHA-256 parity for parallel HCubature ([SKIP] without taskset/8 CPUs).
 (def- run-quad-nd-cores ((repo-dir str) (alien str) (tmp-dir str) (tally (pair i64 i64))) -> (pair i64 i64) (!io !fs-ro !exec)
