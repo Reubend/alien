@@ -134,8 +134,8 @@ Alien is a pure, zero-libc native language compiling S-expression ASTs through *
 Green actors, gradual-to-strict types, machine-checked proofs, and 9-language rendering come built in.
 
 - **Fast Compilation & Native Speed:**
-  - Compiles **5.2x-37.7x faster** than C `-O2` / Rust `-O` (**67.9 ms** `-O1` cold)
-  - Beats C `-O2` (**1.4x-2.5x**), Rust `-O` (**2.2x-5.3x**), Go (**1.3x-3.0x**), Node, Erlang, and Python across `parse-audit`, `eval-symbolic`, and `parallel-batch` on the 3.89M-node [Mini-Alien runtime](docs/benchmarks.md#3-runtime-comparison) suite, leads `live-codegen` (**1.14x** Node, **3.55x** Python, **19.93x** C `-O2`, **68.95x** Rust `-O`), and compiles at `-O1` in **67.9 ms** (**1.06x** faster than Go `72.1 ms`)
+  - Compiles **4.6x-36.3x faster** than C `-O2` / Rust `-O` (**69.4 ms** `-O1` cold, **187.7 ms** `-O2`; `Active WIP` vs Go `67.1 ms`)
+  - Beats C `-O2` (**1.06x-1.68x**), Rust `-O` (**2.10x-3.95x**), Node, Erlang, and Python across `parse-audit` (4.35M nodes, `314.4 ms` vs Go `314.0 ms`, `Active WIP` regression watch), `eval-symbolic` (**2.68x** Go), and `parallel-batch` (**1.94x** Go, `Active WIP` regression watch) on the [Mini-Alien runtime](docs/benchmarks.md#3-runtime-comparison) suite, and leads `live-codegen` (**1.07x** Node, **3.36x** Python, **15.36x** C `-O2`, **73.82x** Rust `-O`)
   - **#1 overall** geomean across all 11 [Are We Fast Yet](bench/awfy/README.md) benchmarks vs 6 runtimes: **1.23x** faster than hand-devirtualized C++ (`clang++ 23.1 -O3`, winning **8/11** + `Mandelbrot` parity), **1.44x** faster than Rust (`rustc 1.99 -O`, winning **9/11** + `Mandelbrot` parity, including `DeltaBlue 1.27x` and `Richards 1.09x`), **1.88x** Go, **2.56x** Node.js (V8), and **2.99x** Bun (JSC) with full bounds, overflow, and stack safety
   - Wins **#1 overall** on **7 of 11** AWFY kernels (`Storage` **5.35x** C++ / **9.86x** Rust, `Towers` **1.20x** C++ / **2.40x** Rust, `Queens` **1.19x** C++ / **1.04x** Rust, `Sieve` **1.13x** C++ / **1.14x** Rust, `Permute` **1.09x** C++ / **1.08x** Rust, `List` **1.08x** C++ / **1.66x** Rust, `Bounce` **1.02x** C++ / **1.01x** Rust) plus ties the `Mandelbrot` FP floor, beats C++ `-O3` on `NBody` (**1.19x**), and beats Rust `-O` on both `DeltaBlue` (**1.27x**, `7.83 ms`, `0.965x` C++) and `Richards` (**1.09x**, `4.64 ms`, `#2` overall)
 - **Zero Syntax Overhead & Lowest Token Cost:**
@@ -175,20 +175,20 @@ Green actors, gradual-to-strict types, machine-checked proofs, and 9-language re
 <summary>Full 7-language headline breakdown</summary>
 
 <!-- BENCH:HEADLINE_TABLE:START -->
-- **Cold Compile:** **Alien -O1 / -O2 67.9 / 211.3 ms**
-  - C -O0 / -O2: 199.8 / 1,097.1 ms · Rust -O0 / -O: 618.9 / 2,558.7 ms · Go (go1.27.3): 72.1 ms · Erlang (BEAM OTP 26): 961.5 ms
-- **Runtime: parse-audit (3.89M nodes):** **Alien -O1 / -O2 371.5 / 231.6 ms**
-  - C: 688.2 / 319.8 ms · Rust: 2,723.9 / 666.9 ms · Go: 307.6 ms · Node.js (v24): 517.5 ms · Erlang: 1,810.8 ms · Python (CPython 3.14): 3,645.6 ms
-- **Runtime: eval-symbolic (50k TCO + HAMT):** **Alien -O1 / -O2 12.9 / 10.9 ms**
-  - C: 39.1 / 18.0 ms · Rust: 85.6 / 23.8 ms · Go: 27.5 ms · Node.js: 97.3 ms · Erlang: 182.6 ms · Python: 375.5 ms
-- **Runtime: parallel-batch (72 files, 6.13M nodes):** **Alien -O1 / -O2 44.1 / 30.9 ms**
-  - C: 223.1 / 78.5 ms · Rust: 594.3 / 164.8 ms · Go: 94.1 ms · Node.js: 263.3 ms · Erlang: 485.9 ms · Python: 1,225.1 ms
-- **Runtime: live-codegen (20 fns x 50k)<sup>1</sup>:** **Alien 45.1 ms** *(1-shot 60.2 ms)*
-  - C: 875.6 / 898.9 ms · Rust: 2,964.6 / 3,110.5 ms · Go: 8,346.2 ms · Node.js: 51.5 ms · Erlang: 335.4 ms · Python: 160.1 ms
+- **Cold Compile:** **Alien -O1 / -O2 69.4 / 187.7 ms**
+  - C -O0 / -O2: 174.7 / 858.9 ms · Rust -O0 / -O: 637.3 / 2,520.5 ms · Go (go1.27.3): 67.1 ms · Erlang (BEAM OTP 26): 939.8 ms
+- **Runtime: parse-audit (4.35M nodes):** **Alien -O1 / -O2 591.2 / 314.4 ms**
+  - C: 800.8 / 333.4 ms · Rust: 2,781.2 / 661.1 ms · Go: 314.0 ms · Node.js (v24): 530.4 ms · Erlang: 1,928.9 ms · Python (CPython 3.14): 4,027.7 ms
+- **Runtime: eval-symbolic (50k TCO + HAMT):** **Alien -O1 / -O2 11.7 / 9.9 ms**
+  - C: 27.8 / 16.7 ms · Rust: 84.2 / 23.3 ms · Go: 26.6 ms · Node.js: 97.5 ms · Erlang: 178.7 ms · Python: 385.3 ms
+- **Runtime: parallel-batch (72 files, 6.13M nodes):** **Alien -O1 / -O2 64.0 / 46.8 ms**
+  - C: 233.0 / 78.4 ms · Rust: 635.1 / 185.0 ms · Go: 90.9 ms · Node.js: 256.8 ms · Erlang: 492.8 ms · Python: 1,207.2 ms
+- **Runtime: live-codegen (20 fns x 50k)<sup>1</sup>:** **Alien 46.6 ms** *(1-shot 63.2 ms)*
+  - C: 769.4 / 715.6 ms · Rust: 3,348.9 / 3,440.1 ms · Go: 7,232.4 ms · Node.js: 50.0 ms · Erlang: 319.3 ms · Python: 156.5 ms
 - **Lean 4 Verify (7 thms / hyps / hazards):** **Alien 103 LOC / 1 / 0**
   - C: 524 LOC / 53 / 968 · Rust: manual / 146 · Go: no verifier / 342 · Node.js: no verifier / 526 · Erlang: no verifier / 2 · Python: no verifier / 106
-- **Code Tokens / LOC / Binary:** **Alien 12.2k tok / 1,191 LOC / 324–337 KB static ELF64** *(compact native vs Go/Rust; 2nd only to C+libc)*
-  - C: 22.5k tok / 2,558 LOC / 69 KB (dynamic libc) · Rust: 22.1k tok / 2,327 LOC / 10.78 MB · Go: 18.3k tok / 2,969 LOC / 5.65 MB · Node.js: 17.5k tok / 1,754 LOC · Erlang: 15.5k tok / 1,498 LOC / 38 KB (.beam + BEAM VM) · Python: 12.3k tok / 1,356 LOC
+- **Code Tokens / LOC / Binary:** **Alien 12.2k tok / 1,191 LOC / 325–337 KB static ELF64** *(compact native vs Go/Rust; 2nd only to C+libc)*
+  - C: 22.5k tok / 2,558 LOC / 66 KB (dynamic libc) · Rust: 22.1k tok / 2,327 LOC / 10.78 MB · Go: 18.3k tok / 2,969 LOC / 5.65 MB · Node.js: 17.5k tok / 1,754 LOC · Erlang: 15.5k tok / 1,498 LOC / 38 KB (.beam + BEAM VM) · Python: 12.3k tok / 1,356 LOC
 <!-- BENCH:HEADLINE_TABLE:END -->
 
 <sup>1</sup> *`live-codegen` measures dynamic-codegen latency rather than AOT compiler throughput: Alien uses its W^X JIT, Erlang `compile:forms`, Node `new Function`, Python `exec`, and C/Rust/Go fork external compilers.*
