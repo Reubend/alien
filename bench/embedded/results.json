@@ -1,6 +1,6 @@
 {
   "schema": "alien-embedded-bench/1",
-  "commit": "de0e50fab",
+  "commit": "c58d8a1140",
   "arch": "x86_64",
   "rounds": 7,
   "toolchains": {
@@ -9,16 +9,16 @@
     "node": "v24.19.0"
   },
   "freestanding_objects": [
-    {"name":"dsp_signal","x64_text_bytes":1054,"x64_undef_syms":0,"a64_text_bytes":1092,"a64_undef_syms":0},
-    {"name":"interlock_fsm","x64_text_bytes":2423,"x64_undef_syms":0,"a64_text_bytes":2388,"a64_undef_syms":0},
-    {"name":"crc8_frame","x64_text_bytes":2749,"x64_undef_syms":0,"a64_text_bytes":2440,"a64_undef_syms":0},
-    {"name":"power_budget","x64_text_bytes":982,"x64_undef_syms":0,"a64_text_bytes":1068,"a64_undef_syms":0}
+    {"name":"dsp_signal","x64_text_bytes":1077,"x64_undef_syms":0,"a64_text_bytes":1092,"a64_undef_syms":0},
+    {"name":"interlock_fsm","x64_text_bytes":2391,"x64_undef_syms":0,"a64_text_bytes":2364,"a64_undef_syms":0},
+    {"name":"crc8_frame","x64_text_bytes":2782,"x64_undef_syms":0,"a64_text_bytes":2416,"a64_undef_syms":0},
+    {"name":"power_budget","x64_text_bytes":944,"x64_undef_syms":0,"a64_text_bytes":1056,"a64_undef_syms":0}
   ],
   "native_benchmarks": [
-    {"id":"dsp_ring_fold","ops":"2000 x 50k ring fold","checksum":361689729,"alien_ms":112.949,"clang_ms":121.745,"rust_ms":121.535,"alien_cv":0.0487,"clang_cv":0.0131,"rust_cv":0.0322,"vs_clang":1.078,"vs_rust":1.076},
-    {"id":"interlock_step","ops":"20M FSM transitions","checksum":239999937,"alien_ms":60.315,"clang_ms":77.658,"rust_ms":77.118,"alien_cv":0.0218,"clang_cv":0.0117,"rust_cv":0.0098,"vs_clang":1.288,"vs_rust":1.279},
-    {"id":"crc8_pack_verify","ops":"4M pack+verify pairs","checksum":4000000,"alien_ms":203.301,"clang_ms":222.758,"rust_ms":215.798,"alien_cv":0.0502,"clang_cv":0.0403,"rust_cv":0.0287,"vs_clang":1.096,"vs_rust":1.061},
-    {"id":"power_duty_admit","ops":"10M duty+admit pairs","checksum":7480372,"alien_ms":56.641,"clang_ms":35.522,"rust_ms":43.431,"alien_cv":0.0694,"clang_cv":0.0717,"rust_cv":0.0472,"vs_clang":0.627,"vs_rust":0.767}
+    {"id":"dsp_ring_fold","ops":"2000 x 50k ring fold","checksum":361689729,"alien_ms":112.205,"clang_ms":120.791,"rust_ms":121.108,"alien_cv":0.0014,"clang_cv":0.0021,"rust_cv":0.0029,"vs_clang":1.077,"vs_rust":1.079},
+    {"id":"interlock_step","ops":"20M FSM transitions","checksum":239999937,"alien_ms":56.320,"clang_ms":77.719,"rust_ms":76.635,"alien_cv":0.0026,"clang_cv":0.0040,"rust_cv":0.0050,"vs_clang":1.380,"vs_rust":1.361},
+    {"id":"crc8_pack_verify","ops":"4M pack+verify pairs","checksum":4000000,"alien_ms":194.337,"clang_ms":218.575,"rust_ms":207.608,"alien_cv":0.0025,"clang_cv":0.0066,"rust_cv":0.0127,"vs_clang":1.125,"vs_rust":1.068},
+    {"id":"power_duty_admit","ops":"10M duty+admit pairs","checksum":7480372,"alien_ms":35.229,"clang_ms":37.616,"rust_ms":43.724,"alien_cv":0.0122,"clang_cv":0.0555,"rust_cv":0.0133,"vs_clang":1.068,"vs_rust":1.241}
 ],
   "wasm32": {
   "engine": "Node.js v24.19.0",
@@ -29,8 +29,8 @@
   "modules": [
     {
       "name": "dsp_signal",
-      "raw_bytes": 3659,
-      "gz9_bytes": 1926,
+      "raw_bytes": 3413,
+      "gz9_bytes": 1869,
       "pages": 1,
       "ram_kib": 64,
       "imports": 0,
@@ -38,8 +38,8 @@
     },
     {
       "name": "interlock_fsm",
-      "raw_bytes": 4421,
-      "gz9_bytes": 2268,
+      "raw_bytes": 4041,
+      "gz9_bytes": 2157,
       "pages": 1,
       "ram_kib": 64,
       "imports": 0,
@@ -47,8 +47,8 @@
     },
     {
       "name": "crc8_frame",
-      "raw_bytes": 4183,
-      "gz9_bytes": 1741,
+      "raw_bytes": 3533,
+      "gz9_bytes": 1480,
       "pages": 1,
       "ram_kib": 64,
       "imports": 0,
@@ -56,8 +56,8 @@
     },
     {
       "name": "power_budget",
-      "raw_bytes": 2880,
-      "gz9_bytes": 1618,
+      "raw_bytes": 2239,
+      "gz9_bytes": 1325,
       "pages": 1,
       "ram_kib": 64,
       "imports": 0,
@@ -69,53 +69,53 @@
       "id": "wasm_dsp_ring_fold",
       "ops": "400 x 50k ring fold",
       "checksum": "106311809",
-      "alien_o2_ms": 23.037,
-      "alien_emb1p_ms": 23.081,
-      "clang_o3_ms": 29.771,
-      "clang_oz_ms": 35.275,
-      "alien_o2_cv": 0.015,
-      "clang_o3_cv": 0.0136,
-      "vs_clang_o3": 1.292,
-      "vs_clang_oz": 1.531
+      "alien_o2_ms": 22.624,
+      "alien_emb1p_ms": 22.547,
+      "clang_o3_ms": 29.638,
+      "clang_oz_ms": 35.013,
+      "alien_o2_cv": 0.0071,
+      "clang_o3_cv": 0.0076,
+      "vs_clang_o3": 1.31,
+      "vs_clang_oz": 1.548
     },
     {
       "id": "wasm_crc8_pack_verify",
       "ops": "500k pack+verify pairs",
       "checksum": "500000",
-      "alien_o2_ms": 29.113,
-      "alien_emb1p_ms": 29.945,
-      "clang_o3_ms": 33.649,
-      "clang_oz_ms": 35.356,
-      "alien_o2_cv": 0.1111,
-      "clang_o3_cv": 0.0341,
-      "vs_clang_o3": 1.156,
-      "vs_clang_oz": 1.214
+      "alien_o2_ms": 27.376,
+      "alien_emb1p_ms": 27.359,
+      "clang_o3_ms": 32.925,
+      "clang_oz_ms": 34.433,
+      "alien_o2_cv": 0.0039,
+      "clang_o3_cv": 0.0074,
+      "vs_clang_o3": 1.203,
+      "vs_clang_oz": 1.258
     },
     {
       "id": "wasm_interlock_step",
       "ops": "2M FSM transitions",
       "checksum": "23999937",
-      "alien_o2_ms": 32.237,
-      "alien_emb1p_ms": 31.504,
-      "clang_o3_ms": 29.521,
-      "clang_oz_ms": 30.495,
-      "alien_o2_cv": 0.0659,
-      "clang_o3_cv": 0.0278,
-      "vs_clang_o3": 0.916,
-      "vs_clang_oz": 0.946
+      "alien_o2_ms": 28.413,
+      "alien_emb1p_ms": 28.219,
+      "clang_o3_ms": 28.529,
+      "clang_oz_ms": 28.546,
+      "alien_o2_cv": 0.1822,
+      "clang_o3_cv": 0.0182,
+      "vs_clang_o3": 1.004,
+      "vs_clang_oz": 1.005
     },
     {
       "id": "wasm_power_duty_admit",
       "ops": "1M duty+admit pairs",
       "checksum": "747994",
-      "alien_o2_ms": 18.708,
-      "alien_emb1p_ms": 18.804,
-      "clang_o3_ms": 14.724,
-      "clang_oz_ms": 14.795,
-      "alien_o2_cv": 0.2194,
-      "clang_o3_cv": 0.0153,
-      "vs_clang_o3": 0.787,
-      "vs_clang_oz": 0.791
+      "alien_o2_ms": 14.196,
+      "alien_emb1p_ms": 14.21,
+      "clang_o3_ms": 14.358,
+      "clang_oz_ms": 14.399,
+      "alien_o2_cv": 0.0751,
+      "clang_o3_cv": 0.1007,
+      "vs_clang_o3": 1.011,
+      "vs_clang_oz": 1.014
     }
   ]
 }
