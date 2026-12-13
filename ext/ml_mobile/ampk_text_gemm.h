@@ -12,19 +12,37 @@ static inline float neon_reduce8(float32x4_t p03, float32x4_t p47) {
 #endif
 
 #if defined(__wasm_simd128__)
+/* Pairwise adjacent f32x4 add: [a0+a1, a2+a3, b0+b1, b2+b3]. */
+static inline __attribute__((always_inline)) v128_t wasm_padd_f32x4(v128_t a, v128_t b) {
+    return wasm_f32x4_add(wasm_i32x4_shuffle(a, b, 0, 2, 4, 6),
+                          wasm_i32x4_shuffle(a, b, 1, 3, 5, 7));
+}
+
 /* Exact 8-partial pairwise reduction: ((p0+p1)+(p2+p3)) + ((p4+p5)+(p6+p7)) (Section 5.5).
- * Outlined noinline so callers pass v128 registers directly with zero shadow-stack spills and
- * share one copy of the two i8x16.shuffle instructions. */
+ * Outlined for post-loop callers (f16_1x6_body_wasm) so they stay compact. */
 AMPK_COLD_OP
 static float wasm_reduce8(v128_t p03, v128_t p47) {
-    v128_t s0 = wasm_f32x4_add(wasm_i32x4_shuffle(p03, p47, 0, 2, 4, 6),
-                               wasm_i32x4_shuffle(p03, p47, 1, 3, 5, 7));
+    v128_t s0 = wasm_padd_f32x4(p03, p47);
     v128_t s1 = wasm_f32x4_add(s0, wasm_i32x4_shuffle(s0, s0, 1, 0, 3, 2));
     return wasm_f32x4_extract_lane(s1, 0) + wasm_f32x4_extract_lane(s1, 2);
 }
 
+/* Exact 4-way 8-partial pairwise reduction returning [red(a0,b0), red(a1,b1), red(a2,b2), red(a3,b3)]. */
+AMPK_COLD_OP
+static v128_t wasm_reduce8_x4(
+    v128_t a0, v128_t b0, v128_t a1, v128_t b1, v128_t a2, v128_t b2, v128_t a3, v128_t b3) {
+    v128_t lo = wasm_padd_f32x4(wasm_padd_f32x4(a0, a1), wasm_padd_f32x4(a2, a3));
+    v128_t hi = wasm_padd_f32x4(wasm_padd_f32x4(b0, b1), wasm_padd_f32x4(b2, b3));
+    return wasm_f32x4_add(lo, hi);
+}
+
+/* Zero-shadow-stack 100% leaf inline F16x8 -> F32x4x2 widen for hot f16_1x6_body_wasm (zero calls even at -Oz). */
+static inline __attribute__((always_inline)) void f16x8_widen_wasm(const uint8_t *p, v128_t *wa, v128_t *wb) {
+    ampk_wasm_f16x8_from_v128(wasm_v128_load(p), wa, wb);
+}
+
 /* Shared 0-ULP multi-token SIMD128 dot product for F16 (is_f16=1) and F32 (is_f16=0) weights. */
-__attribute__((noinline))
+AMPK_COLD_OP
 static void dot_mt_wasm(const void *w, int is_f16, const float *const *x_ptrs, size_t m, size_t n, float *out) {
     const uint8_t *w16 = (const uint8_t *)w;
     const float *w32 = is_f16 ? NULL : (const float *)w;
@@ -37,7 +55,7 @@ static void dot_mt_wasm(const void *w, int is_f16, const float *const *x_ptrs, s
         size_t e = 0;
         for (; e + 8u <= n; e += 8u) {
             v128_t w0, w1;
-            if (is_f16) ampk_wasm_f16x8_to_f32x4x2(w16 + 2u * e, &w0, &w1);
+            if (is_f16) ampk_wasm_f16x8_to_f32x4x2_compact(w16 + 2u * e, &w0, &w1);
             else { w0 = wasm_v128_load(w32 + e); w1 = wasm_v128_load(w32 + e + 4u); }
 #if defined(__clang__)
 #pragma clang loop unroll(disable)
@@ -193,6 +211,40 @@ static void dot_f16_f32_4x4_neon(const uint8_t *w_base, size_t w_stride, const f
     }
 }
 
+/* Zero-spill leaf 0-ULP 4-row x 1-token F16xF32 decode kernel (8 accs + 2 act + 4 weight = 14 <= 32 NEON regs,
+ * 4x activation reuse, 128-bit vld1q_u8 + fcvtl/fcvtl2, Section 5.5 neon_reduce8, zero FMA). */
+__attribute__((noinline))
+static void dot_f16_f32_4x1_neon(const uint8_t *w_base, size_t w_stride, const float *x,
+                                 size_t n, float out[4]) {
+    if (__builtin_expect((n & 7u) != 0u, 0)) {
+        for (int r = 0; r < 4; r++) out[r] = text_dot_f16_f32(w_base + (size_t)r * w_stride, x, n);
+        return;
+    }
+    const uint8_t *w0 = w_base, *w1 = w0 + w_stride, *w2 = w1 + w_stride, *w3 = w2 + w_stride;
+    float32x4_t z = vdupq_n_f32(0.0f);
+    float32x4_t a0 = z, b0 = z, a1 = z, b1 = z, a2 = z, b2 = z, a3 = z, b3 = z;
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+    for (size_t e = 0u; e < n; e += 8u) {
+        float32x4_t xa = vld1q_f32(x + e), xb = vld1q_f32(x + e + 4u);
+        float16x8_t h0 = vreinterpretq_f16_u8(vld1q_u8(w0 + 2u * e));
+        a0 = vaddq_f32(a0, vmulq_f32(vcvt_f32_f16(vget_low_f16(h0)), xa));
+        b0 = vaddq_f32(b0, vmulq_f32(vcvt_high_f32_f16(h0), xb));
+        float16x8_t h1 = vreinterpretq_f16_u8(vld1q_u8(w1 + 2u * e));
+        a1 = vaddq_f32(a1, vmulq_f32(vcvt_f32_f16(vget_low_f16(h1)), xa));
+        b1 = vaddq_f32(b1, vmulq_f32(vcvt_high_f32_f16(h1), xb));
+        float16x8_t h2 = vreinterpretq_f16_u8(vld1q_u8(w2 + 2u * e));
+        a2 = vaddq_f32(a2, vmulq_f32(vcvt_f32_f16(vget_low_f16(h2)), xa));
+        b2 = vaddq_f32(b2, vmulq_f32(vcvt_high_f32_f16(h2), xb));
+        float16x8_t h3 = vreinterpretq_f16_u8(vld1q_u8(w3 + 2u * e));
+        a3 = vaddq_f32(a3, vmulq_f32(vcvt_f32_f16(vget_low_f16(h3)), xa));
+        b3 = vaddq_f32(b3, vmulq_f32(vcvt_high_f32_f16(h3), xb));
+    }
+    out[0] = neon_reduce8(a0, b0); out[1] = neon_reduce8(a1, b1);
+    out[2] = neon_reduce8(a2, b2); out[3] = neon_reduce8(a3, b3);
+}
+
 /* Cold fallback for ampk_dot_f32_4x4 when n % 8 != 0 (still full 8-wide NEON via ampk_dot_f32_neon). */
 AMPK_COLD_OP
 static void dot_f32_4x4_odd_neon(const float *const w_ptrs[4], const float *const x_ptrs[4], size_t n, float out[16]) {
@@ -222,23 +274,8 @@ static void f16_2x3_half_x64(const uint8_t *w0, const uint8_t *w1,
     ampk_x64_st4(acc[3], c10); ampk_x64_st4(acc[4], c11); ampk_x64_st4(acc[5], c12);
 }
 #elif defined(__wasm_simd128__)
-/* Branchless inline SIMD128 f16x4 -> f32x4 (exact across all 65,536 binary16 encodings, zero calls). */
-static inline __attribute__((always_inline)) v128_t f16x4_exact_inline_wasm(v128_t h4) {
-    v128_t bias = wasm_i32x4_splat(0x38000000);
-    v128_t half = wasm_f32x4_splat(0.5f);
-    v128_t ax = wasm_v128_and(h4, wasm_i32x4_splat(0x7FFF));
-    v128_t is_sub = wasm_i32x4_lt(ax, wasm_i32x4_splat(0x0400));
-    v128_t is_inf = wasm_i32x4_gt(ax, wasm_i32x4_splat(0x7BFF));
-    v128_t b = wasm_i32x4_add(bias, wasm_v128_and(is_inf, bias));
-    v128_t norm = wasm_i32x4_add(wasm_i32x4_shl(ax, 13), b);
-    v128_t sub = wasm_f32x4_sub(wasm_v128_or(ax, half), half);
-    v128_t mag = wasm_v128_bitselect(sub, norm, is_sub);
-    v128_t sign = wasm_i32x4_shl(wasm_v128_and(h4, wasm_i32x4_splat(0x8000)), 16);
-    return wasm_v128_or(sign, mag);
-}
-
 /* Zero-spill 1-row x 6-token Wasm32 SIMD128 F16xF32 dot product (12 accs + 2 weight vecs + 2 streaming
- * act vecs = 16 XMM regs, 6x F16 decode reuse, zero-call leaf F16x8 widen, Section 5.5 order). */
+ * act vecs = 16 XMM regs, 6x F16 decode reuse, inline F16x8 widen, Section 5.5 order). */
 __attribute__((noinline))
 static void f16_1x6_body_wasm(const uint8_t *w, const float *const x_ptrs[6], size_t n, float out[6]) {
     if (__builtin_expect((n & 7u) != 0u, 0)) {
@@ -251,22 +288,9 @@ static void f16_1x6_body_wasm(const uint8_t *w, const float *const x_ptrs[6], si
     v128_t a0 = z, b0 = z, a1 = z, b1 = z, a2 = z, b2 = z;
     v128_t a3 = z, b3 = z, a4 = z, b4 = z, a5 = z, b5 = z;
     for (size_t e = n; e != 0u; e -= 8u) {
-        v128_t h8 = wasm_v128_load(w);
-        w += 16u;
-        v128_t ax8 = wasm_v128_and(h8, wasm_i16x8_splat(0x7FFF));
         v128_t wa, wb;
-        if (__builtin_expect(wasm_v128_any_true(wasm_u16x8_ge(wasm_i16x8_sub(ax8, wasm_i16x8_splat(0x0400)),
-                                                              wasm_i16x8_splat(0x7800))), 0)) {
-            wa = f16x4_exact_inline_wasm(wasm_u32x4_extend_low_u16x8(h8));
-            wb = f16x4_exact_inline_wasm(wasm_u32x4_extend_high_u16x8(h8));
-        } else {
-            v128_t bias = wasm_i32x4_splat(0x38000000);
-            v128_t smask = wasm_i32x4_splat((int32_t)0x80000000u);
-            v128_t m0 = wasm_i32x4_add(wasm_i32x4_shl(wasm_u32x4_extend_low_u16x8(ax8), 13), bias);
-            v128_t m1 = wasm_i32x4_add(wasm_i32x4_shl(wasm_u32x4_extend_high_u16x8(ax8), 13), bias);
-            wa = wasm_v128_or(wasm_v128_and(wasm_i32x4_extend_low_i16x8(h8), smask), m0);
-            wb = wasm_v128_or(wasm_v128_and(wasm_i32x4_extend_high_i16x8(h8), smask), m1);
-        }
+        f16x8_widen_wasm(w, &wa, &wb);
+        w += 16u;
         a0 = wasm_f32x4_add(a0, wasm_f32x4_mul(wa, wasm_v128_load(x0)));
         b0 = wasm_f32x4_add(b0, wasm_f32x4_mul(wb, wasm_v128_load(x0 + 4u))); x0 += 8u;
         a1 = wasm_f32x4_add(a1, wasm_f32x4_mul(wa, wasm_v128_load(x1)));
@@ -453,10 +477,9 @@ void ampk_dot_f32_4x4(const float *const w_ptrs[4], const float *const x_ptrs[4]
                 b01 = wasm_f32x4_add(b01, wasm_f32x4_mul(w0b, xb));
                 b11 = wasm_f32x4_add(b11, wasm_f32x4_mul(w1b, xb));
             }
-            out[r0 * 4 + t0]           = wasm_reduce8(a00, b00);
-            out[r0 * 4 + t0 + 1]       = wasm_reduce8(a01, b01);
-            out[(r0 + 1) * 4 + t0]     = wasm_reduce8(a10, b10);
-            out[(r0 + 1) * 4 + t0 + 1] = wasm_reduce8(a11, b11);
+            v128_t res = wasm_reduce8_x4(a00, b00, a01, b01, a10, b10, a11, b11);
+            wasm_v128_store64_lane(out + r0 * 4 + t0, res, 0);
+            wasm_v128_store64_lane(out + (r0 + 1) * 4 + t0, res, 1);
         }
     }
 #else

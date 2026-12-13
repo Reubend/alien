@@ -642,6 +642,22 @@ static int matmul_rows_worker(const matmul_ctx *c, uint32_t tid, uint32_t begin,
                                   ((dt == AMPK_DT_Q6_K) ? tier->dot_q6_k_4r : NULL);
         int rc = AMPK_OK;
         if (dt == AMPK_DT_F16 && c->n_rows >= 3u) { rc = matmul_f16_4x3_worker(c, begin, end4); r = end4; }
+#if defined(__aarch64__)
+        else if (dt == AMPK_DT_F16 && c->n_rows == 1u) {
+            const uint8_t *a0[1];
+            float *o0[1];
+            matmul_fill_ptrs(c, 0u, 1u, a0, o0);
+            const float *xp = (const float *)(const void *)a0[0];
+            size_t ws = (size_t)2u * k;
+            for (uint32_t ri = begin; ri < end4; ri += 4u) {
+                float y4[4];
+                dot_f16_f32_4x1_neon(c->wt.q + (uint64_t)ri * ws, ws, xp, k, y4);
+                rc = matmul_store_rows(c, o0[0], ri, y4, 4u);
+                if (rc != AMPK_OK) return rc;
+            }
+            r = end4;
+        }
+#endif
         else if (qk_fn) { rc = matmul_qk_4r_worker(c, tid, begin, end4, qk_fn); r = end4; }
         else if (dt == AMPK_DT_Q8_0 && tier->dot_q8_0_4r) {
             size_t w_rs = (size_t)nb32 * AMPK_Q8_0_BYTES;
@@ -778,7 +794,7 @@ static int matmul_worker(void *p, uint32_t tid, uint32_t begin, uint32_t end) {
         }
         return AMPK_OK;
     }
-    if ((c->wt.dt == AMPK_DT_F16 && c->n_rows >= 3u) ||
+    if (c->wt.dt == AMPK_DT_F16 ||
         (c->wt.dt == AMPK_DT_Q8_0 && tier->dot_q8_0_4r) ||
         (c->wt.dt == AMPK_DT_Q4_K && tier->dot_q4_k_4r) ||
         (c->wt.dt == AMPK_DT_Q6_K && tier->dot_q6_k_4r)) {
@@ -813,10 +829,10 @@ int ampk_run_par_dyn(const ampk_model *m, uint32_t total, ampk_par_task_fn fn, v
 
 #define run_par ampk_run_par
 
-/* Work-item count for a matrix of rows and layout (row groups of 4 for L1/F16-MT/4r-QK, 8 for L2, else rows). */
+/* Work-item count for a matrix of rows and layout (row groups of 4 for L1/F16/4r-QK, 8 for L2, else rows). */
 AMPK_COLD_OP
-static uint32_t matmul_items(const ampk_tier *tier, uint32_t rows, uint32_t layout, uint32_t dt, uint32_t n_rows) {
-    if (layout == AMPK_LAYOUT_I4 || (dt == AMPK_DT_F16 && n_rows >= 3u) ||
+static uint32_t matmul_items(const ampk_tier *tier, uint32_t rows, uint32_t layout, uint32_t dt) {
+    if (layout == AMPK_LAYOUT_I4 || dt == AMPK_DT_F16 ||
         (layout == AMPK_LAYOUT_GGUF && dt == AMPK_DT_Q8_0 && tier->dot_q8_0_4r) ||
         (dt == AMPK_DT_Q4_K && tier->dot_q4_k_4r) || (dt == AMPK_DT_Q6_K && tier->dot_q6_k_4r)) {
         return (rows + 3u) / 4u;
@@ -868,7 +884,7 @@ int ampk_op_matmul(const ampk_model *m, uint32_t fl, const uint32_t *v, uint32_t
     c.single_out = NULL;
     c.check_finite = 0;
 #endif
-    return run_par(m, matmul_items(m->tier, c.wt.rows, c.wt.layout, c.wt.dt, n), matmul_worker, &c);
+    return run_par(m, matmul_items(m->tier, c.wt.rows, c.wt.layout, c.wt.dt), matmul_worker, &c);
 }
 
 #if !defined(__wasm__)
@@ -964,7 +980,7 @@ static int exec_matmul_step_fused(const ampk_model *m, const uint8_t *ops_base, 
                                   uint32_t fl0, const uint32_t *v0, uint32_t n) {
     matmul_fused_ctx fc;
     matmul_init_ctx(m, fl0, v0, n, &fc.ops[0]);
-    fc.items[0] = matmul_items(m->tier, fc.ops[0].wt.rows, fc.ops[0].wt.layout, fc.ops[0].wt.dt, n);
+    fc.items[0] = matmul_items(m->tier, fc.ops[0].wt.rows, fc.ops[0].wt.layout, fc.ops[0].wt.dt);
     fc.count = 1u;
     uint32_t total = fc.items[0], idx = *idx_io;
     buf_view_span in_sp, out_sp[3];
@@ -980,7 +996,7 @@ static int exec_matmul_step_fused(const ampk_model *m, const uint8_t *ops_base, 
             matmul_ctx *ck = &fc.ops[fc.count];
             matmul_init_ctx(m, ampk_le16(ok + AMPK_O_FLAGS), vk, n, ck);
             if (!matmul_check_out_span(m, vk[2], n, ck->wt.rows, &in_sp, out_sp, fc.count, &out_sp[fc.count])) break;
-            uint32_t itk = matmul_items(m->tier, ck->wt.rows, ck->wt.layout, ck->wt.dt, n);
+            uint32_t itk = matmul_items(m->tier, ck->wt.rows, ck->wt.layout, ck->wt.dt);
             if (itk > UINT32_MAX - total) break;
             fc.items[fc.count++] = itk;
             total += itk;
@@ -1142,7 +1158,7 @@ static int exec_gelu_erf_row(const float *x, float *dst, uint32_t n) {
         p = vaddq_f32(vmulq_f32(p, t), vdupq_n_f32(1.421413741f));
         p = vsubq_f32(vmulq_f32(p, t), vdupq_n_f32(0.284496736f));
         p = vaddq_f32(vmulq_f32(p, t), vdupq_n_f32(0.254829592f));
-        float32x4_t e = ampk_exp_f32x4_fast(vnegq_f32(vmulq_f32(ax, ax)));
+        float32x4_t e = text_exp_f32x4_fast(vnegq_f32(vmulq_f32(ax, ax)));
         float32x4_t y = vbslq_f32(sat, one, vsubq_f32(one, vmulq_f32(vmulq_f32(p, t), e)));
         float32x4_t erf_v = vreinterpretq_f32_u32(veorq_u32(vreinterpretq_u32_f32(y), vandq_u32(ua, sgn_m)));
         vst1q_f32(dst + j, vmulq_f32(vmulq_f32(half, vx), vaddq_f32(one, erf_v)));
@@ -1578,7 +1594,7 @@ static void attn_acc_v_f16_qc(float *ot, const uint8_t *vp, const float *ej, uin
     uint32_t d = 0u;
     for (; d + 8u <= dlen; d += 8u) {
         v128_t v0, v1;
-        ampk_wasm_f16x8_to_f32x4x2(vp + 2u * d, &v0, &v1);
+        f16x8_widen_wasm(vp + 2u * d, &v0, &v1);
         for (uint32_t ci = 0u; ci < qc; ci++) {
             float *oc = ot + (size_t)ci * 64u + d;
             v128_t vej = wasm_f32x4_splat(ej[ci]);
@@ -1884,7 +1900,7 @@ static int exec_logits(const ampk_model *m, const uint32_t *v, uint32_t n) {
     c.single_in = in_p;
     c.single_out = (float *)(void *)m->role_ptr[AMPK_ROLE_LOGITS_OUT];
     c.check_finite = 1;
-    return run_par(m, matmul_items(m->tier, c.wt.rows, c.wt.layout, c.wt.dt, 1u), matmul_worker, &c);
+    return run_par(m, matmul_items(m->tier, c.wt.rows, c.wt.layout, c.wt.dt), matmul_worker, &c);
 }
 
 /* Execute the STEP program for `n` tokens at `pos`. When `run_terminal == 0` (non-final prefill

@@ -17,8 +17,16 @@
 #define AMPK_FA_COLD
 #endif
 
-/* Shared noinline exp(a - b) wrapper so the online-softmax rescale emits once. */
+/* Shared noinline exp(a - b) wrapper so the online-softmax rescale emits once.
+ * On Wasm32, delegate to the shared ampk_expdiff_row_f32 (0-ULP identical) to avoid duplicating expf. */
+#if defined(__wasm__)
+static inline float fa_expdiff(float a, float b) {
+    ampk_expdiff_row_f32(&a, b, 1u);
+    return a;
+}
+#else
 AMPK_FA_COLD static float fa_expdiff(float a, float b) { return ampk_expdiff_f32(a, b); }
+#endif
 
 /* Resolve a validated buffer view once into its base pointer and row stride. */
 AMPK_FA_COLD
@@ -307,9 +315,87 @@ static void full_attn_pv6_neon(const uint8_t *v_t0, size_t v_stride, const float
 }
 #elif defined(__wasm_simd128__)
 /* 4-wide 0-ULP bit-exact ampk_fmax for finite lanes (+0.0f on any pair of zeros, exact -0.0f otherwise). */
-static inline v128_t fa_fmax4_wasm(v128_t a, v128_t b) {
-    v128_t zmask = wasm_i32x4_eq(wasm_v128_or(a, b), wasm_i32x4_splat((int32_t)0x80000000u));
+static inline v128_t fa_fmax4_wasm(v128_t a, v128_t b, v128_t sgn) {
+    v128_t zmask = wasm_i32x4_eq(wasm_v128_or(a, b), sgn);
     return wasm_v128_andnot(wasm_f32x4_max(a, b), zmask);
+}
+/* Exact 4-partial pairwise reduction of 4 dots into one v128_t (half of Section 5.5 tree). */
+static inline v128_t fa_reduce4x4_wasm(v128_t c0, v128_t c1, v128_t c2, v128_t c3) {
+    v128_t s01 = wasm_f32x4_add(wasm_i32x4_shuffle(c0, c1, 0, 2, 4, 6),
+                                wasm_i32x4_shuffle(c0, c1, 1, 3, 5, 7));
+    v128_t s23 = wasm_f32x4_add(wasm_i32x4_shuffle(c2, c3, 0, 2, 4, 6),
+                                wasm_i32x4_shuffle(c2, c3, 1, 3, 5, 7));
+    return wasm_f32x4_add(wasm_i32x4_shuffle(s01, s23, 0, 2, 4, 6),
+                          wasm_i32x4_shuffle(s01, s23, 1, 3, 5, 7));
+}
+/* Two-half 8-wide 2-key x 4-query F32 Q*K^T tile for Wasm32 SIMD128 (8 accs + 2 K + 1 Q + 2 saved
+ * = 13/16 XMM regs, zero spills, 0-ULP Section 5.5 order, zero FMA). Caller guarantees hd >= 8 && (hd & 7) == 0. */
+__attribute__((noinline))
+static int full_attn_qk_2x4_wasm(const full_attn_ctx *c, const uint8_t *k_head,
+                                 const float *const q_ptrs[4], uint32_t hd,
+                                 uint32_t t0, uint32_t tlen, float sc4[4][64], float m_t[4]) {
+    const float *q0 = q_ptrs[0], *q1 = q_ptrs[1], *q2 = q_ptrs[2], *q3 = q_ptrs[3];
+    size_t k_stride = c->k_stride;
+    for (uint32_t j = 0u; j + 2u <= tlen; j += 2u) {
+        const uint8_t *kb = k_head + (size_t)(t0 + j) * k_stride;
+        const float *k0 = (const float *)(const void *)kb;
+        const float *k1 = (const float *)(const void *)(kb + k_stride);
+        v128_t s0 = wasm_f32x4_splat(0.0f), s1 = s0;
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+        for (uint32_t half = 0u; half < 2u; half++) {
+            v128_t z = wasm_f32x4_splat(0.0f);
+            v128_t c00 = z, c01 = z, c02 = z, c03 = z;
+            v128_t c10 = z, c11 = z, c12 = z, c13 = z;
+            uint32_t e = half * 4u;
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+            do {
+                v128_t vk0 = wasm_v128_load(k0 + e), vk1 = wasm_v128_load(k1 + e);
+                v128_t qv = wasm_v128_load(q0 + e);
+                c00 = wasm_f32x4_add(c00, wasm_f32x4_mul(vk0, qv));
+                c10 = wasm_f32x4_add(c10, wasm_f32x4_mul(vk1, qv));
+                qv = wasm_v128_load(q1 + e);
+                c01 = wasm_f32x4_add(c01, wasm_f32x4_mul(vk0, qv));
+                c11 = wasm_f32x4_add(c11, wasm_f32x4_mul(vk1, qv));
+                qv = wasm_v128_load(q2 + e);
+                c02 = wasm_f32x4_add(c02, wasm_f32x4_mul(vk0, qv));
+                c12 = wasm_f32x4_add(c12, wasm_f32x4_mul(vk1, qv));
+                qv = wasm_v128_load(q3 + e);
+                c03 = wasm_f32x4_add(c03, wasm_f32x4_mul(vk0, qv));
+                c13 = wasm_f32x4_add(c13, wasm_f32x4_mul(vk1, qv));
+                e += 8u;
+            } while (e < hd);
+            v128_t r0 = fa_reduce4x4_wasm(c00, c01, c02, c03);
+            v128_t r1 = fa_reduce4x4_wasm(c10, c11, c12, c13);
+            if (half == 0u) {
+                s0 = r0;
+                s1 = r1;
+            } else {
+                s0 = wasm_f32x4_add(s0, r0);
+                s1 = wasm_f32x4_add(s1, r1);
+            }
+        }
+        v128_t vscale = wasm_f32x4_splat(c->scale);
+        v128_t exp_m = wasm_i32x4_splat(0x7F800000);
+        v128_t sgn = wasm_i32x4_splat((int32_t)0x80000000u);
+        s0 = wasm_f32x4_mul(s0, vscale);
+        s1 = wasm_f32x4_mul(s1, vscale);
+        v128_t bad = wasm_v128_or(wasm_i32x4_eq(wasm_v128_and(s0, exp_m), exp_m),
+                                  wasm_i32x4_eq(wasm_v128_and(s1, exp_m), exp_m));
+        if (__builtin_expect(wasm_v128_any_true(bad), 0)) return AMPK_ERR_NONFINITE;
+        v128_t bm = fa_fmax4_wasm(s0, s1, sgn);
+        wasm_v128_store(m_t, (j == 0u) ? bm : fa_fmax4_wasm(wasm_v128_load(m_t), bm, sgn));
+        v128_t t0v = wasm_i32x4_shuffle(s0, s1, 0, 4, 1, 5);
+        v128_t t1v = wasm_i32x4_shuffle(s0, s1, 2, 6, 3, 7);
+        wasm_v128_store64_lane(sc4[0] + j, t0v, 0);
+        wasm_v128_store64_lane(sc4[1] + j, t0v, 1);
+        wasm_v128_store64_lane(sc4[2] + j, t1v, 0);
+        wasm_v128_store64_lane(sc4[3] + j, t1v, 1);
+    }
+    return AMPK_OK;
 }
 AMPK_FA_COLD
 static void fa_store8_wasm(float *dst, v128_t c0, v128_t c1, float a, float b, int is_first) {
@@ -323,13 +409,21 @@ static void fa_store8_wasm(float *dst, v128_t c0, v128_t c1, float a, float b, i
     }
 }
 /* Register-resident 4-query x 8-dim outer-d P*V accumulation + fused rescale for FULL_ATTN on Wasm32 SIMD128
- * (8 accs + 2 V loads + 1 splat = 11 live v128s, zero spills, zero ot stack, 0-ULP, zero FMA). */
-AMPK_FA_COLD
+ * (8 accs + 2 V loads + 1 packed ev + 1 splat = 12 live v128s, zero spills, zero ot stack, 0-ULP, zero FMA).
+ * Caller guarantees (hd & 7u) == 0u. */
+__attribute__((noinline))
 static void full_attn_pv4_wasm(const uint8_t *v_t0, size_t v_stride, const float sc4[4][64],
                                uint32_t tlen, uint32_t hd, float *const o_ptrs[4],
                                const float a_sc[4], const float b_sc[4], int is_first) {
-    uint32_t d = 0u;
-    for (; d + 8u <= hd; d += 8u) {
+    float sc4_t[64][4];
+#if defined(__clang__)
+#pragma clang loop unroll(disable) vectorize(disable)
+#endif
+    for (uint32_t jt = 0u; jt < tlen; jt++) {
+        sc4_t[jt][0] = sc4[0][jt]; sc4_t[jt][1] = sc4[1][jt];
+        sc4_t[jt][2] = sc4[2][jt]; sc4_t[jt][3] = sc4[3][jt];
+    }
+    for (uint32_t d = 0u; d < hd; d += 8u) {
         const uint8_t *vd = v_t0 + (size_t)d * sizeof(float);
         v128_t zf = wasm_f32x4_splat(0.0f);
         v128_t o00 = zf, o01 = zf, o10 = zf, o11 = zf;
@@ -340,16 +434,17 @@ static void full_attn_pv4_wasm(const uint8_t *v_t0, size_t v_stride, const float
         for (uint32_t jv = 0u; jv < tlen; jv++) {
             const float *vp = (const float *)(const void *)(vd + (size_t)jv * v_stride);
             v128_t v0 = wasm_v128_load(vp), v1 = wasm_v128_load(vp + 4u);
-            v128_t e = wasm_f32x4_splat(sc4[0][jv]);
+            v128_t ev = wasm_v128_load(sc4_t[jv]);
+            v128_t e = wasm_i32x4_shuffle(ev, ev, 0, 0, 0, 0);
             o00 = wasm_f32x4_add(o00, wasm_f32x4_mul(v0, e));
             o01 = wasm_f32x4_add(o01, wasm_f32x4_mul(v1, e));
-            e = wasm_f32x4_splat(sc4[1][jv]);
+            e = wasm_i32x4_shuffle(ev, ev, 1, 1, 1, 1);
             o10 = wasm_f32x4_add(o10, wasm_f32x4_mul(v0, e));
             o11 = wasm_f32x4_add(o11, wasm_f32x4_mul(v1, e));
-            e = wasm_f32x4_splat(sc4[2][jv]);
+            e = wasm_i32x4_shuffle(ev, ev, 2, 2, 2, 2);
             o20 = wasm_f32x4_add(o20, wasm_f32x4_mul(v0, e));
             o21 = wasm_f32x4_add(o21, wasm_f32x4_mul(v1, e));
-            e = wasm_f32x4_splat(sc4[3][jv]);
+            e = wasm_i32x4_shuffle(ev, ev, 3, 3, 3, 3);
             o30 = wasm_f32x4_add(o30, wasm_f32x4_mul(v0, e));
             o31 = wasm_f32x4_add(o31, wasm_f32x4_mul(v1, e));
         }
@@ -357,16 +452,6 @@ static void full_attn_pv4_wasm(const uint8_t *v_t0, size_t v_stride, const float
         fa_store8_wasm(o_ptrs[1] + d, o10, o11, a_sc[1], b_sc[1], is_first);
         fa_store8_wasm(o_ptrs[2] + d, o20, o21, a_sc[2], b_sc[2], is_first);
         fa_store8_wasm(o_ptrs[3] + d, o30, o31, a_sc[3], b_sc[3], is_first);
-    }
-    for (; d < hd; d++) {
-        const uint8_t *vd = v_t0 + (size_t)d * sizeof(float);
-        for (uint32_t rk = 0u; rk < 4u; rk++) {
-            float a = 0.0f;
-            for (uint32_t jv = 0u; jv < tlen; jv++) {
-                a = a + sc4[rk][jv] * (*(const float *)(const void *)(vd + (size_t)jv * v_stride));
-            }
-            o_ptrs[rk][d] = is_first ? a : (o_ptrs[rk][d] * a_sc[rk] + a * b_sc[rk]);
-        }
     }
 }
 #endif
@@ -388,9 +473,11 @@ static int full_attn_qk_tile(const full_attn_ctx *c, const uint8_t *k_head, cons
         j = tlen & ~1u;
     }
 #elif defined(__wasm_simd128__)
-    v128_t vm_t = wasm_f32x4_splat(0.0f);
-    v128_t vscale = wasm_f32x4_splat(c->scale);
-    v128_t exp_m = wasm_i32x4_splat(0x7F800000);
+    if (mc == 4u && hd >= 8u && (hd & 7u) == 0u && tlen >= 2u) {
+        int rc = full_attn_qk_2x4_wasm(c, k_head, q_ptrs, hd, t0, tlen, sc, m_t);
+        if (rc != AMPK_OK) return rc;
+        j = tlen & ~1u;
+    }
 #endif
     for (; j < tlen; ) {
         uint32_t nj = (mc >= 2u && mc <= 4u && j + 4u <= tlen) ? 4u : 1u;
@@ -410,33 +497,6 @@ static int full_attn_qk_tile(const full_attn_ctx *c, const uint8_t *k_head, cons
             if (mc == 1u) dots16[0] = c->m->tier->dot_f32(kp, q_ptrs[0], hd);
             else ampk_dot_f32_mt(kp, q_ptrs, mc, hd, dots16);
         }
-#if defined(__wasm_simd128__)
-        if (mc == 4u && nj == 4u) {
-            v128_t sv[4];
-            v128_t bad = wasm_i32x4_splat(0);
-#if defined(__clang__)
-#pragma clang loop unroll(disable)
-#endif
-            for (uint32_t kj = 0u; kj < 4u; kj++) {
-                v128_t s = wasm_f32x4_mul(wasm_v128_load(dots16 + kj * 4u), vscale);
-                bad = wasm_v128_or(bad, wasm_i32x4_eq(wasm_v128_and(s, exp_m), exp_m));
-                sv[kj] = s;
-                vm_t = (j == 0u && kj == 0u) ? s : fa_fmax4_wasm(vm_t, s);
-            }
-            if (__builtin_expect(wasm_v128_any_true(bad), 0)) return AMPK_ERR_NONFINITE;
-            v128_t t0v = wasm_i32x4_shuffle(sv[0], sv[1], 0, 4, 1, 5);
-            v128_t t1v = wasm_i32x4_shuffle(sv[0], sv[1], 2, 6, 3, 7);
-            v128_t t2v = wasm_i32x4_shuffle(sv[2], sv[3], 0, 4, 1, 5);
-            v128_t t3v = wasm_i32x4_shuffle(sv[2], sv[3], 2, 6, 3, 7);
-            wasm_v128_store(sc[0] + j, wasm_i64x2_shuffle(t0v, t2v, 0, 2));
-            wasm_v128_store(sc[1] + j, wasm_i64x2_shuffle(t0v, t2v, 1, 3));
-            wasm_v128_store(sc[2] + j, wasm_i64x2_shuffle(t1v, t3v, 0, 2));
-            wasm_v128_store(sc[3] + j, wasm_i64x2_shuffle(t1v, t3v, 1, 3));
-            if (j + 8u > tlen) wasm_v128_store(m_t, vm_t);
-            j += 4u;
-            continue;
-        }
-#endif
 #if defined(__clang__)
 #pragma clang loop unroll(disable)
 #endif
@@ -515,13 +575,13 @@ static int full_attn_worker(void *p, uint32_t tid, uint32_t begin, uint32_t end)
                     }
                 }
                 const uint8_t *v_t0 = v_head + (uint64_t)t0 * c->v_stride;
-#if defined(__aarch64__) || defined(__wasm_simd128__)
-                if (mc == FA_MC) {
 #if defined(__aarch64__)
+                if (mc == FA_MC) {
                     full_attn_pv6_neon(v_t0, c->v_stride, sc, tlen, hd, o_ptrs, a_sc, b_sc, is_first);
-#else
+                } else
+#elif defined(__wasm_simd128__)
+                if (mc == FA_MC && (hd & 7u) == 0u) {
                     full_attn_pv4_wasm(v_t0, c->v_stride, sc, tlen, hd, o_ptrs, a_sc, b_sc, is_first);
-#endif
                 } else
 #endif
                 {
