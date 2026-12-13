@@ -1,15 +1,16 @@
 ;; Markdown backtick indexing, 4-byte LUT inline scanning, SWAR rfind, and zero-pvec bit-packed delimiter matching.
 (module markdown_inline
-  (import markdown_text :only (count-byte-run ascii-punct-p alnum-p ws-p hws-p skip-hws-fwd skip-hws-bwd fail-sb
-    sb-push-escaped sb-push-escaped-range try-decode-entity max-url-bytes safe-url-fixedpoint-p
-    m-sb-err-cap m-sb-err-delims m-sb-push-byte m-sb-push-str m-sb-push-slice m-sb-push-esc-byte
-    m-sb-push-escaped m-sb-push-escaped-range))
-  (import markdown_links :only (try-parse-autolink))
+  (import markdown_text :only (count-byte-run ascii-punct-p alnum-p alpha-p digit-p hws-p ws-p skip-hws-fwd fail-sb
+    sb-push-escaped sb-push-escaped-range try-decode-entity scan-entity-fast push-entity-fast! safe-simple-url-range?
+    safe-url-fixedpoint-p max-url-bytes sb-push-esc-simd!))
+  (import markdown_links :only (try-parse-autolink scan-autolink-uri-end))
+  (import markdown_lines :only (parse-delim-row-packed count-header-cells-fast find-close-fence-fast extract-fast-task
+    fast-item-text-ok? strip-atx-closing scan-first-word-end count-hr-chars try-scan-ref-def))
   (export BacktickMap build-bt-map build-bt-map-from drop-bt-before match-backtick-span rfind-byte normalize-code-span
-    inline-special-p scan-plain-inline scan-flat-clean flat-clean-special-p verify-flat-link verify-flat-image
+    inline-special-p scan-plain-inline scan-flat-clean flat-clean-special-p verify-flat-link
     count-trailing-spaces repeat-byte-loop d-base match-delims-loop
-    has-inline-syntax-p flat-inline-ok? flat-inline-kind flat-inline-kind-refs all-space-p render-flat-inline
-    render-flat-inline-refs stream-md-to-html)
+    has-inline-syntax-p flat-inline-ok? flat-inline-kind flat-inline-kind-range all-space-p
+    render-flat-inline render-flat-inline-range sb-push-esc-range-cap stream-md-direct)
 
   ;; Broadcasts an 8-bit byte constant across all seven lanes of a 56-bit fixnum SWAR mask (zero BigInt).
   (defmacro swar7 (b)
@@ -196,7 +197,7 @@
       (scan-flat-clean1 s (fx+ i 1) n lut)
       i))
 
-  ;; 4-byte unrolled LUT scanner for plain HTML-clean runs (zero 64-bit immediates, full-speed ASCII and UTF-8/CJK).
+  ;; 4-byte unrolled LUT scanner for plain HTML-clean runs (zero 64-bit movabs, zero stack spills, low BCE threshold).
   ;; Stops at any inline syntax or HTML-escapable byte (\n ! " & ' * < > [ \ ] _ ` ~); skipped bytes are HTML-safe.
   (def- scan-flat-clean7 ((s str) (i i64) (n i64) (lut str)) -> i64
     (if (fx<= (fx+ i 4) n)
@@ -211,56 +212,17 @@
   (def- scan-flat-clean ((s str) (i i64) (n i64)) -> i64
     (scan-flat-clean7 s i n (flat-clean-lut)))
 
-  ;; Scans a non-empty simple ASCII double-quoted title starting at t0 after '"' up to closing `")`; returns ')' or -1.
-  ;; Rejects empty "", \, &, ", <, >, control chars, and non-ASCII so direct slice emission is 100% CommonMark identical.
-  (def- scan-simple-title ((s str) (i i64) (t0 i64) (end i64)) -> i64
-    (if (fx>= i end) -1
-      (let ((b (byte s i)))
-        (cond
-          ((fx= b 34) (if (and (fx> i t0) (fx< (fx+ i 1) end) (fx= (byte s (fx+ i 1)) 41)) (fx+ i 1) -1))
-          ((or (fx< b 32) (fx>= b 127) (fx= b 92) (fx= b 38) (fx= b 60) (fx= b 62)) -1)
-          (t (scan-simple-title s (fx+ i 1) t0 end))))))
-
-  ;; Scans simple ASCII URL bytes (33..126 except ( ) < > \ & " ') from u0 until ')' or ` "title")`; returns ')' or -1.
-  (def- scan-simple-url ((s str) (i i64) (u0 i64) (end i64)) -> i64
-    (if (fx>= i end) -1
+  ;; Scans simple ASCII URL bytes (33..126 except ( ) < > \ & " ') until ')' or invalid byte; returns ')' pos or -1.
+  (def- scan-simple-url ((s str) (i i64) (end i64)) -> i64
+    (if (fx>= i end)
+      -1
       (let ((b (byte s i)))
         (cond
           ((fx= b 41) i)
-          ((and (fx> i u0) (fx= b 32) (fx< (fx+ i 2) end) (fx= (byte s (fx+ i 1)) 34))
-           (scan-simple-title s (fx+ i 2) (fx+ i 2) end))
           ((or (fx<= b 32) (fx>= b 127) (fx= b 40) (fx= b 60) (fx= b 62) (fx= b 92)
                (fx= b 38) (fx= b 34) (fx= b 39))
            -1)
-          (t (scan-simple-url s (fx+ i 1) u0 end))))))
-
-  ;; Scans a pre-normalized ASCII reference label [a-z0-9_-]+ inside `[label][ref]` up to ']'; returns ']' pos or -1.
-  ;; Requiring lowercase non-whitespace ASCII guarantees raw slice == normalize-ref-label with zero allocations.
-  (def- scan-simple-ref ((s str) (i i64) (end i64)) -> i64
-    (if (fx>= i end) -1
-      (let ((b (byte s i)))
-        (cond
-          ((fx= b 93) i)
-          ((or (and (fx>= b 97) (fx<= b 122)) (and (fx>= b 48) (fx<= b 57)) (fx= b 45) (fx= b 95))
-           (scan-simple-ref s (fx+ i 1) end))
-          (t -1)))))
-
-  ;; Scans a plain-text-only image alt inside `![alt]` (ASCII/UTF-8 with no inline syntax or HTML specials) up to ']'.
-  (def- scan-plain-alt ((s str) (i i64) (l0 i64) (n i64) (lut str)) -> i64
-    (let ((p (scan-flat-clean7 s i n lut)))
-      (if (and (fx< p n) (fx<= (fx- p l0) 999) (fx= (byte s p) 93)) p -1)))
-
-  ;; Verifies a flat image `![plain-alt](simple-url[ "title"])` at '!' offset pos; returns packed (rb | (rp << 27)) or -1.
-  (def- verify-flat-image ((s str) (pos i64) (n i64)) -> i64
-    (if (not (and (fx< (fx+ pos 3) n) (fx= (byte s (fx+ pos 1)) 91))) -1
-      (let* ((l0 (fx+ pos 2))
-             (rb (scan-plain-alt s l0 l0 n (flat-clean-lut))))
-        (if (and (fx>= rb l0) (fx< (fx+ rb 2) n) (fx= (byte s (fx+ rb 1)) 40))
-          (let* ((u0 (fx+ rb 2))
-                 (ulim (if (fx< (fx+ u0 2048) n) (fx+ u0 2048) n))
-                 (rp (scan-simple-url s u0 u0 ulim)))
-            (if (fx> rp u0) (fxor rb (fxshl rp 27)) -1))
-          -1))))
+          (t (scan-simple-url s (fx+ i 1) end))))))
 
   ;; Scans a flat link label inside `[...]` allowing plain text, single-backtick spans (no LF), intraword '_', and literal '!'.
   ;; Returns ']' offset on success or -1 if complex/nested/too long (> 999 B).
@@ -289,25 +251,16 @@
                   (scan-flat-link-label s (fx+ p 1) l0 n lut)))
                (t -1)))))))
 
-  ;; Verifies a flat inline link `[label](simple-url[ "title"])` or reference link `[label][simple-ref]` at '[' pos.
-  ;; Returns packed (rb | (rp << 27)) on match (caller checks s[rb+1] == 40 vs 91), or -1 when complex/invalid.
+  ;; Verifies a flat inline link `[label](simple-url)` at '[' offset pos (allows plain text and single-backtick code spans).
+  ;; Returns packed (rb | (rp << 27)) on match, or -1 when complex/invalid (zero bind/tuple allocation).
   (def- verify-flat-link ((s str) (pos i64) (n i64)) -> i64
     (let* ((l0 (fx+ pos 1))
            (rb (scan-flat-link-label s l0 l0 n (flat-check-lut))))
-      (if (and (fx> rb l0) (fx< (fx+ rb 2) n))
-        (let ((nb (byte s (fx+ rb 1))))
-          (cond
-            ((fx= nb 40)
-             (let* ((u0 (fx+ rb 2))
-                    (ulim (if (fx< (fx+ u0 2048) n) (fx+ u0 2048) n))
-                    (rp (scan-simple-url s u0 u0 ulim)))
-               (if (fx> rp u0) (fxor rb (fxshl rp 27)) -1)))
-            ((fx= nb 91)
-             (let* ((r0 (fx+ rb 2))
-                    (rlim (if (fx< (fx+ r0 999) n) (fx+ r0 999) n))
-                    (rp (scan-simple-ref s r0 rlim)))
-               (if (fx> rp r0) (fxor rb (fxshl rp 27)) -1)))
-            (t -1)))
+      (if (and (fx> rb l0) (fx< (fx+ rb 2) n) (fx= (byte s (fx+ rb 1)) 40))
+        (let* ((u0 (fx+ rb 2))
+               (ulim (if (fx< (fx+ u0 2048) n) (fx+ u0 2048) n))
+               (rp (scan-simple-url s u0 ulim)))
+          (if (fx> rp u0) (fxor rb (fxshl rp 27)) -1))
         -1)))
 
   ;; Scans forward in s from i until hitting an inline syntax byte or n.
@@ -496,9 +449,7 @@
              (if (not allow-link?)
                nil
                (let ((pk (verify-flat-link s p end)))
-                 (if (and (fx>= pk 0) (fx= (byte s (fx+ (fxand pk 134217727) 1)) 40))
-                   (star-body-flat? s (fx+ (fxshr pk 27) 1) end n lut allow-link?)
-                   nil))))
+                 (if (fx>= pk 0) (star-body-flat? s (fx+ (fxshr pk 27) 1) end n lut allow-link?) nil))))
             ((fx= v 9)
              (if (and (fx< (fx+ p 1) n) (fx= (byte s (fx+ p 1)) 91))
                nil
@@ -521,23 +472,6 @@
                   (not (star-body-flat? s r1 q n lut allow-link?)))
               -1)
              (t (fx+ q k))))))))
-
-  ;; Verifies that a '~~' run at pos opens a clean, non-nested GFM ~~x~~ strikethrough span whose body is flat,
-  ;; returning end offset (q + 2) on success or -1 otherwise.
-  (def- verify-flat-tilde-pair ((s str) (pos i64) (n i64) (lut str) (allow-link? bool)) -> i64
-    (let* ((k (count-123 s pos n 126))
-           (r1 (fx+ pos k)))
-      (cond
-        ((not (fx= k 2)) -1)
-        ((not (fx= (star-flank-bits s pos r1 n) 1)) -1)
-        (t
-         (let ((q (if (fx< r1 n) (bytes-find-byte-in s r1 n 126) -1)))
-           (cond
-             ((or (fx<= q r1) (not (fx= (count-123 s q n 126) 2))) -1)
-             ((or (not (fx= (star-flank-bits s q (fx+ q 2) n) 2))
-                  (not (star-body-flat? s r1 q n lut allow-link?)))
-              -1)
-             (t (fx+ q 2))))))))
 
   ;; Scalar tail for flat-inline-skip7.
   (def- flat-inline-skip1 ((s str) (i i64) (n i64) (lut str)) -> i64
@@ -568,81 +502,62 @@
 
   ;; Self-tail-recursive flat-inline eligibility scanner (SWAR7): returns 0=not-flat, 1=flat-no-lt, 2=flat-has-lt.
   ;; Accepts plain text, single backticks, clean */** pairs, escapes, '<', intraword '_', clean soft '\n', literal '!',
-  ;; Verifies whether s[i..n) can be rendered directly with zero AST allocation: plain text, entities, single-backtick
-  ;; code, non-nested */** and GFM ~~...~~, punctuation escapes, autolinks, flat [label](url[ "title"]),
-  ;; flat [label][ref] (when ref is present in refs), and flat ![alt](url[ "title"]) images.
-  (def- flat-inline-ok-loop ((s str) (i i64) (n i64) (lut str) (refs (? (map str (pair str str)))) (seen-lt bool)
-                              (dcnt i64) (allow-link? bool) (allow-nested? bool)) -> i64
+  ;; and (when allow-link? holds) flat `[label](url)` links (plus nested links in `**...**` when allow-nested? holds).
+  (def- flat-inline-ok-loop ((s str) (i i64) (n i64) (lut str) (seen-lt bool) (dcnt i64)
+                              (allow-link? bool) (allow-nested? bool)) -> i64
     (let ((p (flat-inline-skip7 s i n lut)))
       (if (fx>= p n)
         (if seen-lt 2 1)
         (let ((v (byte lut (byte s p))))
           (cond
-            ((fx= v 1) 0)
+            ((or (fx= v 1) (fx= v 10)) 0)
             ((fx= v 2)
              (if (and (fx< (fx+ p 1) n) (fx= (byte s (fx+ p 1)) 96))
                0
                (let ((q (if (fx< (fx+ p 1) n) (bytes-find-byte-in s (fx+ p 1) n 96) -1)))
                  (cond
-                   ((fx< q 0) (flat-inline-ok-loop s (fx+ p 1) n lut refs seen-lt dcnt allow-link? allow-nested?))
+                   ((fx< q 0) (flat-inline-ok-loop s (fx+ p 1) n lut seen-lt dcnt allow-link? allow-nested?))
                    ((or (and (fx< (fx+ q 1) n) (fx= (byte s (fx+ q 1)) 96))
                         (fx>= (bytes-find-byte-in s (fx+ p 1) q 10) 0))
                     0)
-                   (t (flat-inline-ok-loop s (fx+ q 1) n lut refs seen-lt dcnt allow-link? allow-nested?))))))
+                   (t (flat-inline-ok-loop s (fx+ q 1) n lut seen-lt dcnt allow-link? allow-nested?))))))
             ((fx= v 3)
              (if (or seen-lt (fx> (fx+ dcnt 2) 500000))
                0
                (let ((nxt (verify-flat-star-pair s p n lut (and allow-link? allow-nested?))))
-                 (if (fx< nxt 0) 0 (flat-inline-ok-loop s nxt n lut refs nil (fx+ dcnt 2) allow-link? allow-nested?)))))
-            ((fx= v 10)
-             (if (or seen-lt (fx> (fx+ dcnt 2) 500000))
-               0
-               (let ((nxt (verify-flat-tilde-pair s p n lut nil)))
-                 (if (fx< nxt 0) 0 (flat-inline-ok-loop s nxt n lut refs nil (fx+ dcnt 2) allow-link? allow-nested?)))))
+                 (if (fx< nxt 0) 0 (flat-inline-ok-loop s nxt n lut nil (fx+ dcnt 2) allow-link? allow-nested?)))))
             ((fx= v 4)
              (if (and (fx< (fx+ p 1) n) (ascii-punct-p (byte s (fx+ p 1))))
-               (flat-inline-ok-loop s (fx+ p 2) n lut refs seen-lt dcnt allow-link? allow-nested?)
-               (flat-inline-ok-loop s (fx+ p 1) n lut refs seen-lt dcnt allow-link? allow-nested?)))
-            ((fx= v 5) (flat-inline-ok-loop s (fx+ p 1) n lut refs t dcnt allow-link? allow-nested?))
+               (flat-inline-ok-loop s (fx+ p 2) n lut seen-lt dcnt allow-link? allow-nested?)
+               (flat-inline-ok-loop s (fx+ p 1) n lut seen-lt dcnt allow-link? allow-nested?)))
+            ((fx= v 5) (flat-inline-ok-loop s (fx+ p 1) n lut t dcnt allow-link? allow-nested?))
             ((fx= v 6)
              (if (and (fx> p 0) (fx< (fx+ p 1) n) (alnum-p (byte s (fx- p 1))) (alnum-p (byte s (fx+ p 1))))
-               (flat-inline-ok-loop s (fx+ p 1) n lut refs seen-lt dcnt allow-link? allow-nested?)
+               (flat-inline-ok-loop s (fx+ p 1) n lut seen-lt dcnt allow-link? allow-nested?)
                0))
             ((fx= v 7)
              (if (and (fx> p 0) (let ((pb (byte s (fx- p 1)))) (and (not (fx= pb 32)) (not (fx= pb 9)) (not (fx= pb 92)))))
-               (flat-inline-ok-loop s (skip-hws-fwd s (fx+ p 1) n) n lut refs seen-lt dcnt allow-link? allow-nested?)
+               (flat-inline-ok-loop s (skip-hws-fwd s (fx+ p 1) n) n lut seen-lt dcnt allow-link? allow-nested?)
                0))
             ((fx= v 8)
              (if (or seen-lt (not allow-link?))
                0
                (let ((pk (verify-flat-link s p n)))
-                 (if (fx< pk 0) 0
-                   (let ((rb (fxand pk 134217727)) (rp (fxshr pk 27)))
-                     (if (fx= (byte s (fx+ rb 1)) 91)
-                       (if (and (not (null refs)) (has refs (sub s (fx+ rb 2) rp)))
-                         (flat-inline-ok-loop s (fx+ rp 1) n lut refs seen-lt dcnt allow-link? allow-nested?)
-                         0)
-                       (flat-inline-ok-loop s (fx+ rp 1) n lut refs seen-lt dcnt allow-link? allow-nested?)))))))
+                 (if (fx>= pk 0)
+                   (flat-inline-ok-loop s (fx+ (fxshr pk 27) 1) n lut seen-lt dcnt allow-link? allow-nested?)
+                   0))))
             (t
              (if (and (fx< (fx+ p 1) n) (fx= (byte s (fx+ p 1)) 91))
-               (if (or seen-lt (not allow-link?)) 0
-                 (let ((pk (verify-flat-image s p n)))
-                   (if (fx>= pk 0)
-                     (flat-inline-ok-loop s (fx+ (fxshr pk 27) 1) n lut refs seen-lt dcnt allow-link? allow-nested?)
-                     0)))
-               (flat-inline-ok-loop s (fx+ p 1) n lut refs seen-lt dcnt allow-link? allow-nested?))))))))
+               0
+               (flat-inline-ok-loop s (fx+ p 1) n lut seen-lt dcnt allow-link? allow-nested?))))))))
 
-  ;; Returns 0 if s[i..n) needs full inline parser, 1 if flat with no '<', 2 if flat with '<' (with reference map).
-  (def- flat-inline-kind-refs ((s str) (i i64) (n i64) (refs (map str (pair str str))) (allow-nested? bool)) -> i64
-    (flat-inline-ok-loop s i n (flat-check-lut) refs nil 0 t allow-nested?))
-
-  ;; Returns 0 if s[i..n) needs full inline parser, 1 if flat with no '<', 2 if flat with '<' (without reference links).
+  ;; Returns 0 if s[i..n) needs full inline parser, 1 if flat with no '<', 2 if flat with '<' (includes flat links).
   (def- flat-inline-kind ((s str) (i i64) (n i64) (allow-nested? bool)) -> i64
-    (flat-inline-ok-loop s i n (flat-check-lut) nil nil 0 t allow-nested?))
+    (flat-inline-ok-loop s i n (flat-check-lut) nil 0 t allow-nested?))
 
   ;; True when s[i..n) is accepted by the exported render-flat-inline helper (excludes '[' links).
   (def- flat-inline-ok? ((s str) (i i64) (n i64)) -> bool
-    (fx> (flat-inline-ok-loop s i n (flat-check-lut) nil nil 0 nil nil) 0))
+    (fx> (flat-inline-ok-loop s i n (flat-check-lut) nil 0 nil nil) 0))
 
   ;; True when s[i..n) contains any inline syntax byte other than LF (10), using 4-byte LUT skipping.
   (def- has-inline-syntax-p ((s str) (i i64) (n i64)) -> bool
@@ -716,568 +631,1109 @@
           (t (render-flat-inline s (fx+ pos 1) n last-gt (sb-push-escaped-range sb s pos (fx+ pos 1) cap) cap))))))
 
   ;; ---------------------------------------------------------------------------
-  ;; Zero-allocation streaming CommonMark + GFM HTML renderer (with exact fallback)
+  ;; Extended zero-alloc slice verifier & streaming renderer over s[lo..hi)
   ;; ---------------------------------------------------------------------------
 
-  ;; Fast zero-alloc safe-URL check for simple ASCII URL slices s[lo..hi) already validated by scan-simple-url
-  ;; (guaranteed ASCII 33..126 with no &, \, <, >, ", ', whitespace, or control chars -> zero entity smuggling!).
-  (def- simple-slice-safe-url? ((s str) (lo i64) (hi i64)) -> bool
-    (let ((n (fx- hi lo)))
+  ;; HTML entity for one escapable byte (& < > " ').
+  (def- html-ent-str ((c i64)) -> str
+    (case c (38 "&amp;") (60 "&lt;") (62 "&gt;") (34 "&quot;") (else "&#39;")))
+
+  ;; Appends one possibly-HTML-escapable byte into sb within cap, clearing sb to length 0 on overflow.
+  (def- sb-push-esc-b-cap ((sb !strbuf) (c i64) (cap i64)) -> !strbuf
+    (let ((rem (fx- cap (strbuf-len sb))))
       (cond
-        ((fx> n (max-url-bytes)) nil)
-        ((and (fx>= n 8) (string-eq-at s lo "https://")) t)
-        ((and (fx>= n 7) (string-eq-at s lo "http://")) t)
-        ((and (fx>= n 7) (string-eq-at s lo "mailto:")) t)
-        (t (fast-safe-url? (sub s lo hi))))))
+        ((or (fx= c 38) (fx= c 60) (fx= c 62) (fx= c 34) (fx= c 39))
+         (let* ((ent (html-ent-str c)) (en (len ent)))
+           (if (fx> en rem) (strbuf-clear! sb) (strbuf-push-str! sb ent))))
+        ((fx< rem 1) (strbuf-clear! sb))
+        (t (strbuf-push-byte! sb c)))))
 
-  ;; Bounded strbuf sequencer for streaming HTML emission (short-circuits on sentinel len <= 2).
-  (defmacro s-seq (sb cap . steps)
-    (let* ((step (lambda (first x)
-                   (cond
-                     ((stringp x) (if first `(m-sb-push-str ,sb ,x ,cap) `(if (fx<= (strbuf-len ,sb) 2) ,sb (m-sb-push-str ,sb ,x ,cap))))
-                     ((and (pairp x) (eq (car x) 'raw))
-                      (if first `(m-sb-push-str ,sb ,(cadr x) ,cap) `(if (fx<= (strbuf-len ,sb) 2) ,sb (m-sb-push-str ,sb ,(cadr x) ,cap))))
-                     ((and (pairp x) (eq (car x) 'esc))
-                      (if first `(m-sb-push-escaped ,sb ,(cadr x) ,cap) `(if (fx<= (strbuf-len ,sb) 2) ,sb (m-sb-push-escaped ,sb ,(cadr x) ,cap))))
-                     (t (if first x `(if (fx<= (strbuf-len ,sb) 2) ,sb ,x))))))
-           (go (lambda (self xs first acc)
-                 (cond ((pairp (cdr xs)) (self self (cdr xs) nil (cons (list (list sb '!strbuf) (step first (car xs))) acc)))
-                       ((null acc) (step first (car xs))) (t (list 'let* (reverse acc) (step first (car xs))))))))
-      (go go steps t nil)))
+  ;; Scalar tail scanning HTML specials (& < > " ') inside s[i..end).
+  (def- scan-html-rng-tail ((s str) (i i64) (end i64)) -> i64
+    (if (fx>= i end) end
+      (let ((c (byte s i)))
+        (cond ((fx> c 62) (scan-html-rng-tail s (fx+ i 1) end))
+              ((or (fx= c 38) (fx= c 60) (fx= c 62) (fx= c 34) (fx= c 39)) i)
+              (t (scan-html-rng-tail s (fx+ i 1) end))))))
 
-  ;; Pure Wasm32-clean zero-allocation streaming HTML inline renderer handling */**, ~~...~~, single backticks,
-  ;; entities, escapes, autolinks, inline/reference links with titles, and flat images.
-  (def render-flat-inline-refs ((s str) (pos i64) (n i64) (refs (map str (pair str str)))
-                                (last-gt i64) (hb bool) (sb !strbuf) (cap i64)) -> !strbuf
-    (if (or (fx>= pos n) (fx<= (strbuf-len sb) 2)) sb
+  ;; Borrow-free SWAR7 scanner for HTML specials (& < > " ') inside s[i..end).
+  (def- scan-html-rng-swar7 ((s str) (i i64) (end i64)) -> i64
+    (if (fx<= (fx+ i 7) end)
+      (let* ((w (bytes-u56-at s i)) (lo (fxand w (swar7 127))) (hi (fxor lo (swar7 2)))
+             (t0 (fx+ (fxxor lo (swar7 34)) (swar7 127))) (t1 (fx+ (fxxor lo (swar7 38)) (swar7 127)))
+             (t2 (fx+ (fxxor lo (swar7 39)) (swar7 127))) (t3 (fx+ (fxxor hi (swar7 62)) (swar7 127)))
+             (m (fxand (fxxor (fxand (fxand t0 t1) (fxand t2 t3)) -1) (fxand (fxxor w -1) (swar7 128)))))
+        (if (fx= m 0) (scan-html-rng-swar7 s (fx+ i 7) end) (fx+ i (fxshr (i64-ctz m) 3))))
+      (scan-html-rng-tail s i end)))
+
+  ;; Sentinel-safe (zero catch-return) HTML escaper for s[lo..hi) into sb within cap.
+  (def- sb-push-esc-range-cap ((sb !strbuf) (s str) (lo i64) (hi i64) (cap i64)) -> !strbuf
+    (if (fx>= lo hi) sb
+      (let* ((j (scan-html-rng-swar7 s lo hi)) (span (fx- j lo)) (rem (fx- cap (strbuf-len sb))))
+        (if (fx> span rem) (strbuf-clear! sb)
+          (let* (((s1 !strbuf) (if (fx> span 0) (strbuf-push-slice! sb s lo j) sb)))
+            (if (fx>= j hi) s1
+              (let* ((ent (html-ent-str (byte s j))) (en (len ent)))
+                (if (fx> en (fx- rem span)) (strbuf-clear! s1)
+                  (sb-push-esc-range-cap (strbuf-push-str! s1 ent) s (fx+ j 1) hi cap)))))))))
+
+  ;; Sentinel-safe literal/string push into sb within cap.
+  (def- sb-put-str ((sb !strbuf) (lit str) (cap i64)) -> !strbuf
+    (let ((n (len lit)))
+      (cond ((fx= n 0) sb) ((fx> n (fx- cap (strbuf-len sb))) (strbuf-clear! sb)) (t (strbuf-push-str! sb lit)))))
+
+  ;; Sentinel-safe slice push into sb within cap.
+  (def- sb-put-slice ((sb !strbuf) (s str) (lo i64) (hi i64) (cap i64)) -> !strbuf
+    (let ((n (fx- hi lo)))
+      (cond ((fx<= n 0) sb) ((fx> n (fx- cap (strbuf-len sb))) (strbuf-clear! sb)) (t (strbuf-push-slice! sb s lo hi)))))
+
+  ;; Compile-time 256-byte CommonMark flanking class LUT: 1=ws (9,10,11,12,13,32), 2=ASCII punct, 0=other.
+  (defmacro make-flank-cls-lut ()
+    (let ((go (lambda (self i acc)
+                (if (= i 256)
+                  (bytes-concat (reverse acc))
+                  (let ((v (cond
+                             ((or (= i 32) (= i 9) (= i 10) (= i 11) (= i 12) (= i 13)) 1)
+                             ((or (and (>= i 33) (<= i 47)) (and (>= i 58) (<= i 64))
+                                  (and (>= i 91) (<= i 96)) (and (>= i 123) (<= i 126))) 2)
+                             (t 0))))
+                    (self self (+ i 1) (cons (bytes-byte v) acc)))))))
+      (go go 0 nil)))
+
+  ;; Static 256-byte RO-data flanking class lookup table (zero ws-p / ascii-punct-p cross-module calls).
+  (def- flank-cls-lut () -> str (make-flank-cls-lut))
+
+  ;; Checks CommonMark left-flanking (bit 0) and right-flanking (bit 1) flags via 1-byte RO-data LUT lookup.
+  (def- flank-bits-range ((s str) (lo i64) (hi i64) (pos i64) (run-end i64)) -> i64
+    (let* ((lut (flank-cls-lut))
+           (bc (if (fx> pos lo) (byte lut (byte s (fx- pos 1))) 1))
+           (ac (if (fx< run-end hi) (byte lut (byte s run-end)) 1))
+           (lf (and (not (fx= ac 1)) (or (not (fx= ac 2)) (not (fx= bc 0)))))
+           (rf (and (not (fx= bc 1)) (or (not (fx= bc 2)) (not (fx= ac 0))))))
+      (fxor (if lf 1 0) (if rf 2 0))))
+
+  ;; Scalar tail for SWAR7 simple URL scan until ')' or ' '.
+  (def- scan-simple-url-tail ((s str) (i i64) (end i64)) -> i64
+    (if (fx>= i end) -1
+      (let ((b (byte s i)))
+        (cond
+          ((or (fx= b 41) (fx= b 32)) i)
+          ((or (fx< b 33) (fx>= b 127) (fx= b 40) (fx= b 60) (fx= b 62) (fx= b 92)
+               (fx= b 38) (fx= b 34) (fx= b 39))
+           -1)
+          (t (scan-simple-url-tail s (fx+ i 1) end))))))
+
+  ;; 4-mask SWAR7 scanner for simple ASCII URL bytes (33..126 except ( ) < > \ & " ') until ')' or ' '.
+  (def- scan-simple-url-stop ((s str) (i i64) (end i64)) -> i64
+    (if (fx<= (fx+ i 7) end)
+      (let* ((w (bytes-u56-at s i)) (lo (fxand w (swar7 127)))
+             (r0 (fx+ lo (swar7 86)))
+             (r1 (fx+ (fxxor (fxor lo (swar7 2)) (swar7 62)) (swar7 127)))
+             (r2 (fx+ (fxxor lo (swar7 92)) (swar7 127)))
+             (r3 (fxxor (fx+ lo (swar7 1)) -1))
+             (m (fxand (fxor w (fxxor (fxand (fxand r0 r1) (fxand r2 r3)) -1)) (swar7 128))))
+        (if (fx= m 0)
+          (scan-simple-url-stop s (fx+ i 7) end)
+          (let* ((hit (fx+ i (fxshr (i64-ctz m) 3))) (b (byte s hit)))
+            (cond
+              ((or (fx= b 41) (fx= b 32)) hit)
+              ((or (fx< b 33) (fx>= b 127) (fx= b 40) (fx= b 60) (fx= b 62) (fx= b 92)
+                   (fx= b 38) (fx= b 34) (fx= b 39))
+               -1)
+              (t (scan-simple-url-stop s (fx+ hit 1) end))))))
+      (scan-simple-url-tail s i end)))
+
+  ;; Verifies a clean double-quoted title s[t0..t1] followed by ')' with no \, &, or \n; returns t1 or -1.
+  (def- scan-clean-title ((s str) (t0 i64) (hi i64)) -> i64
+    (if (or (fx>= (fx+ t0 2) hi) (not (fx= (byte s t0) 34))) -1
+      (let ((t1 (bytes-find-byte-in s (fx+ t0 1) hi 34)))
+        (if (and (fx>= t1 0) (fx< (fx+ t1 1) hi) (fx= (byte s (fx+ t1 1)) 41)
+                 (fx< (bytes-find-byte-in s (fx+ t0 1) t1 92) 0)
+                 (fx< (bytes-find-byte-in s (fx+ t0 1) t1 38) 0)
+                 (fx< (bytes-find-byte-in s (fx+ t0 1) t1 10) 0))
+          t1 -1))))
+
+  ;; True when s[i..end) is already normalized for direct RefMap lookup (lowercase, no [ ] \, single spaces).
+  (def- norm-label-range-p ((s str) (i i64) (end i64) (start i64) (prev-sp bool)) -> bool
+    (if (fx>= i end) (and (fx> end start) (not prev-sp))
+      (let ((c (byte s i)))
+        (cond
+          ((or (and (fx>= c 65) (fx<= c 90)) (fx= c 91) (fx= c 93) (fx= c 92)) nil)
+          ((fx= c 32) (if (or (fx= i start) prev-sp) nil (norm-label-range-p s (fx+ i 1) end start t)))
+          ((ws-p c) nil)
+          (t (norm-label-range-p s (fx+ i 1) end start nil))))))
+
+  ;; Parses flat inline `(url)` (kind 1), `(url "title")` (kind 2), or `[ref]` (kind 3) right after ']' at p1.
+  (def- parse-flat-link-tail ((s str) (p1 i64) (hi i64) (refs (map str (pair str str))))
+    -> (values i64 i64 i64 i64 i64 i64)
+    (if (fx>= p1 hi) (values 0 0 0 0 0 0)
+      (let ((b (byte s p1)))
+        (cond
+          ((fx= b 40)
+           (let* ((u0 (fx+ p1 1))
+                  (ulim (if (fx< (fx+ u0 2048) hi) (fx+ u0 2048) hi))
+                  (u1 (scan-simple-url-stop s u0 ulim)))
+             (cond
+               ((fx<= u1 u0) (values 0 0 0 0 0 0))
+               ((fx= (byte s u1) 41) (values 1 u0 u1 0 0 (fx+ u1 1)))
+               (t (let ((t1 (scan-clean-title s (fx+ u1 1) hi)))
+                    (if (fx>= t1 0) (values 2 u0 u1 (fx+ u1 2) t1 (fx+ t1 2)) (values 0 0 0 0 0 0)))))))
+          ((and (fx= b 91) (fx> (len refs) 0))
+           (let* ((r0 (fx+ p1 1))
+                  (rlim (if (fx< (fx+ r0 1000) hi) (fx+ r0 1000) hi))
+                  (r1 (bytes-find-byte-in s r0 rlim 93)))
+             (if (and (fx> r1 r0) (norm-label-range-p s r0 r1 r0 nil) (has refs (sub s r0 r1)))
+               (values 3 r0 r1 0 0 (fx+ r1 1))
+               (values 0 0 0 0 0 0))))
+          (t (values 0 0 0 0 0 0))))))
+
+  ;; Verifies a flat image `![plain-alt](url)` or `![plain-alt](url "title")` at '!' pos.
+  (def- verify-flat-img-range ((s str) (pos i64) (hi i64)) -> (values i64 i64 i64 i64 i64 i64 i64)
+    (let* ((a0 (fx+ pos 2))
+           (alim (if (fx< (fx+ a0 1000) hi) (fx+ a0 1000) hi))
+           (rb (bytes-find-byte-in s a0 alim 93)))
+      (if (and (fx> rb a0) (fx= (scan-plain-inline s a0 rb) rb) (fx< (fx+ rb 2) hi) (fx= (byte s (fx+ rb 1)) 40))
+        (let* ((u0 (fx+ rb 2))
+               (ulim (if (fx< (fx+ u0 2048) hi) (fx+ u0 2048) hi))
+               (u1 (scan-simple-url-stop s u0 ulim)))
+          (cond
+            ((fx<= u1 u0) (values 0 0 0 0 0 0 0))
+            ((fx= (byte s u1) 41) (values 1 rb u0 u1 0 0 (fx+ u1 1)))
+            (t (let ((t1 (scan-clean-title s (fx+ u1 1) hi)))
+                 (if (fx>= t1 0) (values 2 rb u0 u1 (fx+ u1 2) t1 (fx+ t1 2)) (values 0 0 0 0 0 0 0))))))
+        (values 0 0 0 0 0 0 0))))
+
+  ;; Scans clean HTML-safe ASCII autolink bytes (33..126 except < \ & " ') up to '>'; returns '>' pos or -1.
+  (def- scan-clean-autolink-gt ((s str) (i i64) (lim i64)) -> i64
+    (if (fx>= i lim) -1
+      (let ((b (byte s i)))
+        (cond
+          ((fx= b 62) i)
+          ((or (fx< b 33) (fx>= b 127) (fx= b 60) (fx= b 92) (fx= b 38) (fx= b 34) (fx= b 39)) -1)
+          (t (scan-clean-autolink-gt s (fx+ i 1) lim))))))
+
+  ;; Classifies '<' at pos inside s[pos..hi): returns pos if literal '&lt;', >pos (gt+1) if clean http(s) autolink, -1 to bail.
+  (def- classify-lt-range ((s str) (pos i64) (hi i64)) -> i64
+    (if (fx>= (fx+ pos 3) hi) pos
+      (let ((c1 (byte s (fx+ pos 1))))
+        (cond
+          ((and (fx= c1 104) (fx<= (fx+ pos 10) hi) (fx= (bytes-u32-at s (fx+ pos 1)) 1886680168))
+           (let* ((u0 (fx+ pos 1))
+                  (https? (and (fx= (bytes-u32-at s (fx+ u0 4)) 791624307) (not (fx= (byte s (fx+ u0 8)) 47))))
+                  (http? (and (not https?) (fx= (byte s (fx+ u0 4)) 58) (fx= (byte s (fx+ u0 5)) 47)
+                              (fx= (byte s (fx+ u0 6)) 47) (not (fx= (byte s (fx+ u0 7)) 47)))))
+             (if (or https? http?)
+               (let* ((lim (if (fx< (fx+ pos 2048) hi) (fx+ pos 2048) hi))
+                      (gt (scan-clean-autolink-gt s (fx+ u0 (if https? 8 7)) lim)))
+                 (if (fx> gt (fx+ u0 (if https? 8 7))) (fx+ gt 1) -1))
+               -1)))
+          ((not (alpha-p c1)) pos)
+          (t (let* ((lim (if (fx< (fx+ pos 256) hi) (fx+ pos 256) hi))
+                    (gt (bytes-find-byte-in s (fx+ pos 2) lim 62)))
+               (if (or (fx< gt 0)
+                       (and (fx< (bytes-find-byte-in s (fx+ pos 2) gt 58) 0)
+                            (fx< (bytes-find-byte-in s (fx+ pos 2) gt 64) 0)))
+                 pos -1)))))))
+
+  ;; True when s[i..end) inside *...* or ~~...~~ is flat within outer slice s[lo..hi).
+  (def- delim-body-flat-range? ((s str) (lo i64) (hi i64) (i i64) (end i64) (lut str) (refs (map str (pair str str)))
+                                (allow-link? bool)) -> bool
+    (let ((p (flat-inline-skip7 s i end lut)))
+      (if (fx>= p end) t
+        (let ((v (byte lut (byte s p))))
+          (cond
+            ((fx= v 2)
+             (if (and (fx< (fx+ p 1) end) (fx= (byte s (fx+ p 1)) 96)) nil
+               (let ((q (if (fx< (fx+ p 1) end) (bytes-find-byte-in s (fx+ p 1) end 96) -1)))
+                 (if (or (fx< q 0) (and (fx< (fx+ q 1) hi) (fx= (byte s (fx+ q 1)) 96))
+                         (fx>= (bytes-find-byte-in s (fx+ p 1) q 10) 0))
+                   nil
+                   (delim-body-flat-range? s lo hi (fx+ q 1) end lut refs allow-link?)))))
+            ((fx= v 6)
+             (if (and (fx> p lo) (fx< (fx+ p 1) hi) (alnum-p (byte s (fx- p 1))) (alnum-p (byte s (fx+ p 1))))
+               (delim-body-flat-range? s lo hi (fx+ p 1) end lut refs allow-link?)
+               nil))
+            ((fx= v 8)
+             (if (not allow-link?) nil
+               (let ((rb (scan-flat-link-label s (fx+ p 1) (fx+ p 1) end lut)))
+                 (if (fx<= rb (fx+ p 1)) nil
+                   (bind (lk _u0 _u1 _t0 _t1 lend) (parse-flat-link-tail s (fx+ rb 1) end refs)
+                     (if (fx> lk 0) (delim-body-flat-range? s lo hi lend end lut refs allow-link?) nil))))))
+            ((fx= v 9)
+             (if (and (fx< (fx+ p 1) hi) (fx= (byte s (fx+ p 1)) 91)) nil
+               (delim-body-flat-range? s lo hi (fx+ p 1) end lut refs allow-link?)))
+            (t nil))))))
+
+  ;; Verifies a clean non-nested */** or ~/~~ span at pos within s[lo..hi); returns end offset or -1.
+  (def- verify-flat-delim-range ((s str) (lo i64) (hi i64) (pos i64) (ch i64) (lut str)
+                                 (refs (map str (pair str str))) (allow-link? bool)) -> i64
+    (let* ((k (count-123 s pos hi ch)) (r1 (fx+ pos k)))
+      (cond
+        ((fx> k 2) -1)
+        ((not (fx= (flank-bits-range s lo hi pos r1) 1)) -1)
+        (t (let ((q (if (fx< r1 hi) (bytes-find-byte-in s r1 hi ch) -1)))
+             (cond
+               ((or (fx<= q r1) (not (fx= (count-123 s q hi ch) k))) -1)
+               ((or (not (fx= (flank-bits-range s lo hi q (fx+ q k)) 2))
+                    (not (delim-body-flat-range? s lo hi r1 q lut refs allow-link?)))
+                -1)
+               (t (fx+ q k))))))))
+
+  ;; Extended flat-inline verifier over s[lo..hi): returns 1 if eligible for render-flat-inline-range, 0 otherwise.
+  (def- flat-inline-ok-range ((s str) (lo i64) (i i64) (hi i64) (lut str) (refs (map str (pair str str)))
+                              (dcnt i64) (allow-nested? bool)) -> i64
+    (let ((p (flat-inline-skip7 s i hi lut)))
+      (if (fx>= p hi) 1
+        (let ((v (byte lut (byte s p))))
+          (cond
+            ((fx= v 1) 0)
+            ((fx= v 2)
+             (if (and (fx< (fx+ p 1) hi) (fx= (byte s (fx+ p 1)) 96)) 0
+               (let ((q (if (fx< (fx+ p 1) hi) (bytes-find-byte-in s (fx+ p 1) hi 96) -1)))
+                 (cond
+                   ((fx< q 0) (flat-inline-ok-range s lo (fx+ p 1) hi lut refs dcnt allow-nested?))
+                   ((or (and (fx< (fx+ q 1) hi) (fx= (byte s (fx+ q 1)) 96))
+                        (fx>= (bytes-find-byte-in s (fx+ p 1) q 10) 0))
+                    0)
+                   (t (flat-inline-ok-range s lo (fx+ q 1) hi lut refs dcnt allow-nested?))))))
+            ((or (fx= v 3) (fx= v 10))
+             (if (fx> (fx+ dcnt 2) 500000) 0
+               (let ((nxt (verify-flat-delim-range s lo hi p (if (fx= v 3) 42 126) lut refs allow-nested?)))
+                 (if (fx< nxt 0) 0 (flat-inline-ok-range s lo nxt hi lut refs (fx+ dcnt 2) allow-nested?)))))
+            ((fx= v 4)
+             (if (and (fx< (fx+ p 1) hi) (ascii-punct-p (byte s (fx+ p 1))))
+               (flat-inline-ok-range s lo (fx+ p 2) hi lut refs dcnt allow-nested?)
+               (flat-inline-ok-range s lo (fx+ p 1) hi lut refs dcnt allow-nested?)))
+            ((fx= v 5)
+             (let ((lt (classify-lt-range s p hi)))
+               (cond ((fx< lt 0) 0)
+                     ((fx= lt p) (flat-inline-ok-range s lo (fx+ p 1) hi lut refs dcnt allow-nested?))
+                     (t (flat-inline-ok-range s lo lt hi lut refs dcnt allow-nested?)))))
+            ((fx= v 6)
+             (if (and (fx> p lo) (fx< (fx+ p 1) hi) (alnum-p (byte s (fx- p 1))) (alnum-p (byte s (fx+ p 1))))
+               (flat-inline-ok-range s lo (fx+ p 1) hi lut refs dcnt allow-nested?) 0))
+            ((fx= v 7)
+             (if (and (fx> p lo) (let ((pb (byte s (fx- p 1)))) (and (not (fx= pb 32)) (not (fx= pb 9)) (not (fx= pb 92)))))
+               (flat-inline-ok-range s lo (skip-hws-fwd s (fx+ p 1) hi) hi lut refs dcnt allow-nested?) 0))
+            ((fx= v 8)
+             (let ((rb (scan-flat-link-label s (fx+ p 1) (fx+ p 1) hi lut)))
+               (if (fx<= rb (fx+ p 1)) 0
+                 (bind (lk _u0 _u1 _t0 _t1 lend) (parse-flat-link-tail s (fx+ rb 1) hi refs)
+                   (if (fx> lk 0) (flat-inline-ok-range s lo lend hi lut refs dcnt allow-nested?) 0)))))
+            (t
+             (if (and (fx< (fx+ p 1) hi) (fx= (byte s (fx+ p 1)) 91))
+               (bind (ik _rb _u0 _u1 _t0 _t1 iend) (verify-flat-img-range s p hi)
+                 (if (fx> ik 0) (flat-inline-ok-range s lo iend hi lut refs dcnt allow-nested?) 0))
+               (flat-inline-ok-range s lo (fx+ p 1) hi lut refs dcnt allow-nested?))))))))
+
+  ;; Public wrapper checking whether s[lo..hi) starting from first clean-stop offset i is flat-renderable.
+  (def- flat-inline-kind-range ((s str) (lo i64) (i i64) (hi i64) (refs (map str (pair str str)))
+                                (allow-nested? bool)) -> i64
+    (flat-inline-ok-range s lo i hi (flat-check-lut) refs 0 allow-nested?))
+
+  ;; Emits a verified flat link `[label](url ["title"])` or `[label][ref]` into sb (returns !strbuf directly).
+  (def- emit-flat-link-sb ((s str) (pos i64) (rb i64) (lk i64) (u0 i64) (u1 i64) (t0 i64) (t1 i64)
+                           (refs (map str (pair str str))) (hb bool) (sb !strbuf) (cap i64) (clut str) (flut str)) -> !strbuf
+    (if (fx= lk 3)
+      (let* ((pair (get refs (sub s u0 u1))) (url (car pair)) (title (cdr pair))
+             ((s1 !strbuf) (sb-put-str sb "<a href=\"" cap))
+             ((s2 !strbuf) (if (fx<= (strbuf-len s1) 2) s1 (sb-push-esc-range-cap s1 url 0 (len url) cap)))
+             ((s3 !strbuf) (if (fx<= (strbuf-len s2) 2) s2 (sb-put-str s2 "\"" cap)))
+             ((s4 !strbuf) (if (or (fx<= (strbuf-len s3) 2) (fx= (len title) 0)) s3
+                             (let* (((ta !strbuf) (sb-put-str s3 " title=\"" cap))
+                                    ((tb !strbuf) (if (fx<= (strbuf-len ta) 2) ta (sb-push-esc-range-cap ta title 0 (len title) cap))))
+                               (if (fx<= (strbuf-len tb) 2) tb (sb-put-str tb "\"" cap)))))
+             ((s5 !strbuf) (if (fx<= (strbuf-len s4) 2) s4 (sb-put-str s4 ">" cap)))
+             ((s6 !strbuf) (if (fx<= (strbuf-len s5) 2) s5 (render-flat-inline-loop s (fx+ pos 1) rb refs hb s5 cap clut flut))))
+        (if (fx<= (strbuf-len s6) 2) s6 (sb-put-str s6 "</a>" cap)))
+      (let* ((ok-url (safe-simple-url-range? s u0 u1))
+             ((s1 !strbuf) (sb-put-str sb "<a href=\"" cap))
+             ((s2 !strbuf) (if (or (fx<= (strbuf-len s1) 2) (not ok-url)) s1 (sb-put-slice s1 s u0 u1 cap)))
+             ((s3 !strbuf) (if (fx<= (strbuf-len s2) 2) s2 (sb-put-str s2 "\"" cap)))
+             ((s4 !strbuf) (if (or (fx<= (strbuf-len s3) 2) (not (fx= lk 2)) (fx<= t1 t0)) s3
+                             (let* (((ta !strbuf) (sb-put-str s3 " title=\"" cap))
+                                    ((tb !strbuf) (if (fx<= (strbuf-len ta) 2) ta (sb-push-esc-range-cap ta s t0 t1 cap))))
+                               (if (fx<= (strbuf-len tb) 2) tb (sb-put-str tb "\"" cap)))))
+             ((s5 !strbuf) (if (fx<= (strbuf-len s4) 2) s4 (sb-put-str s4 ">" cap)))
+             ((s6 !strbuf) (if (fx<= (strbuf-len s5) 2) s5 (render-flat-inline-loop s (fx+ pos 1) rb refs hb s5 cap clut flut))))
+        (if (fx<= (strbuf-len s6) 2) s6 (sb-put-str s6 "</a>" cap)))))
+
+  ;; Emits a verified flat image `![plain-alt](url ["title"])` into sb (returns !strbuf directly).
+  (def- emit-flat-img-sb ((s str) (pos i64) (ik i64) (rb i64) (u0 i64) (u1 i64) (t0 i64) (t1 i64)
+                          (sb !strbuf) (cap i64)) -> !strbuf
+    (let* ((ok-url (safe-simple-url-range? s u0 u1))
+           ((s1 !strbuf) (sb-put-str sb "<img src=\"" cap))
+           ((s2 !strbuf) (if (or (fx<= (strbuf-len s1) 2) (not ok-url)) s1 (sb-put-slice s1 s u0 u1 cap)))
+           ((s3 !strbuf) (if (fx<= (strbuf-len s2) 2) s2 (sb-put-str s2 "\" alt=\"" cap)))
+           ((s4 !strbuf) (if (fx<= (strbuf-len s3) 2) s3 (sb-push-esc-range-cap s3 s (fx+ pos 2) rb cap)))
+           ((s5 !strbuf) (if (fx<= (strbuf-len s4) 2) s4 (sb-put-str s4 "\"" cap)))
+           ((s6 !strbuf) (if (or (fx<= (strbuf-len s5) 2) (not (fx= ik 2)) (fx<= t1 t0)) s5
+                           (let* (((ta !strbuf) (sb-put-str s5 " title=\"" cap))
+                                  ((tb !strbuf) (if (fx<= (strbuf-len ta) 2) ta (sb-push-esc-range-cap ta s t0 t1 cap))))
+                             (if (fx<= (strbuf-len tb) 2) tb (sb-put-str tb "\"" cap))))))
+      (if (fx<= (strbuf-len s6) 2) s6 (sb-put-str s6 " />" cap))))
+
+  ;; Inner streaming renderer for verified flat inline slice s[pos..hi) directly into sb (zero substring allocations).
+  (def- render-flat-inline-loop ((s str) (pos i64) (hi i64) (refs (map str (pair str str))) (hb bool)
+                                 (sb !strbuf) (cap i64) (clut str) (flut str)) -> !strbuf
+    (if (or (fx>= pos hi) (fx<= (strbuf-len sb) 2)) sb
       (let ((c (byte s pos)))
         (cond
-          ((not (flat-clean-special-p c))
-           (let ((j (scan-flat-clean s pos n))) (render-flat-inline-refs s j n refs last-gt hb (m-sb-push-slice sb s pos j cap) cap)))
-          ((fx= c 42)
-           (let* ((k (if (and (fx< (fx+ pos 1) n) (fx= (byte s (fx+ pos 1)) 42)) 2 1))
-                  (r1 (fx+ pos k)) (q (bytes-find-byte-in s r1 n 42)))
-             (s-seq sb cap (raw (if (fx= k 2) "<strong>" "<em>"))
-               (render-flat-inline-refs s r1 q refs last-gt hb sb cap) (raw (if (fx= k 2) "</strong>" "</em>"))
-               (render-flat-inline-refs s (fx+ q k) n refs last-gt hb sb cap))))
-          ((fx= c 126)
-           (let* ((r1 (fx+ pos 2)) (q (bytes-find-byte-in s r1 n 126)))
-             (s-seq sb cap "<del>" (render-flat-inline-refs s r1 q refs last-gt hb sb cap) "</del>"
-               (render-flat-inline-refs s (fx+ q 2) n refs last-gt hb sb cap))))
+          ((fx= (byte clut c) 0)
+           (let ((j (scan-flat-clean7 s pos hi clut)))
+             (render-flat-inline-loop s j hi refs hb (sb-put-slice sb s pos j cap) cap clut flut)))
+          ((or (fx= c 42) (fx= c 126))
+           (let* ((k (if (and (fx< (fx+ pos 1) hi) (fx= (byte s (fx+ pos 1)) c)) 2 1))
+                  (r1 (fx+ pos k)) (q (bytes-find-byte-in s r1 hi c))
+                  (open (cond ((fx= c 126) "<del>") ((fx= k 2) "<strong>") (t "<em>")))
+                  (close (cond ((fx= c 126) "</del>") ((fx= k 2) "</strong>") (t "</em>")))
+                  ((s1 !strbuf) (sb-put-str sb open cap))
+                  ((s2 !strbuf) (if (fx<= (strbuf-len s1) 2) s1 (render-flat-inline-loop s r1 q refs hb s1 cap clut flut)))
+                  ((s3 !strbuf) (if (fx<= (strbuf-len s2) 2) s2 (sb-put-str s2 close cap))))
+             (render-flat-inline-loop s (fx+ q k) hi refs hb s3 cap clut flut)))
           ((fx= c 96)
-           (let ((q (if (fx< (fx+ pos 1) n) (bytes-find-byte-in s (fx+ pos 1) n 96) -1)))
-             (if (fx< q 0) (render-flat-inline-refs s (fx+ pos 1) n refs last-gt hb (m-sb-push-byte sb 96 cap) cap)
+           (let ((q (if (fx< (fx+ pos 1) hi) (bytes-find-byte-in s (fx+ pos 1) hi 96) -1)))
+             (if (fx< q 0)
+               (render-flat-inline-loop s (fx+ pos 1) hi refs hb (sb-put-str sb "`" cap) cap clut flut)
                (let* ((c0 (fx+ pos 1))
                       (trim? (and (fx>= (fx- q c0) 2) (fx= (byte s c0) 32) (fx= (byte s (fx- q 1)) 32) (not (all-space-p s c0 q))))
-                      (lo (if trim? (fx+ c0 1) c0)) (hi (if trim? (fx- q 1) q)))
-                 (s-seq sb cap "<code>" (m-sb-push-escaped-range sb s lo hi cap) "</code>"
-                   (render-flat-inline-refs s (fx+ q 1) n refs last-gt hb sb cap))))))
+                      ((s1 !strbuf) (sb-put-str sb "<code>" cap))
+                      ((s2 !strbuf) (if (fx<= (strbuf-len s1) 2) s1
+                                      (sb-push-esc-range-cap s1 s (if trim? (fx+ c0 1) c0) (if trim? (fx- q 1) q) cap)))
+                      ((s3 !strbuf) (if (fx<= (strbuf-len s2) 2) s2 (sb-put-str s2 "</code>" cap))))
+                 (render-flat-inline-loop s (fx+ q 1) hi refs hb s3 cap clut flut)))))
           ((fx= c 91)
-           (let* ((pk (verify-flat-link s pos n)) (rb (fxand pk 134217727)) (rp (fxshr pk 27)) (u0 (fx+ rb 2)))
-             (if (fx= (byte s (fx+ rb 1)) 91)
-               (let* ((rd (get refs (sub s u0 rp))) (url (car rd)) (tit (cdr rd)) (safe (if (fast-safe-url? url) url "")))
-                 (s-seq sb cap "<a href=\"" (esc safe) "\""
-                   (if (fx> (len tit) 0) (s-seq sb cap " title=\"" (esc tit) "\"") sb)
-                   ">" (render-flat-inline-refs s (fx+ pos 1) rb refs last-gt hb sb cap) "</a>"
-                   (render-flat-inline-refs s (fx+ rp 1) n refs last-gt hb sb cap)))
-               (let* ((sp (bytes-find-byte-in s u0 rp 32)) (ue (if (fx>= sp 0) sp rp))
-                      (ok-u (simple-slice-safe-url? s u0 ue)))
-                 (s-seq sb cap "<a href=\"" (if ok-u (m-sb-push-slice sb s u0 ue cap) sb) "\""
-                   (if (fx>= sp 0) (s-seq sb cap " title=\"" (m-sb-push-slice sb s (fx+ sp 2) (fx- rp 1) cap) "\"") sb)
-                   ">" (render-flat-inline-refs s (fx+ pos 1) rb refs last-gt hb sb cap) "</a>"
-                   (render-flat-inline-refs s (fx+ rp 1) n refs last-gt hb sb cap))))))
-          ((and (fx= c 33) (fx< (fx+ pos 1) n) (fx= (byte s (fx+ pos 1)) 91))
-           (let* ((pk (verify-flat-image s pos n)) (rb (fxand pk 134217727)) (rp (fxshr pk 27)) (u0 (fx+ rb 2))
-                  (sp (bytes-find-byte-in s u0 rp 32)) (ue (if (fx>= sp 0) sp rp))
-                  (ok-u (simple-slice-safe-url? s u0 ue)))
-             (s-seq sb cap "<img src=\"" (if ok-u (m-sb-push-slice sb s u0 ue cap) sb) "\" alt=\"" (m-sb-push-slice sb s (fx+ pos 2) rb cap) "\""
-               (if (fx>= sp 0) (s-seq sb cap " title=\"" (m-sb-push-slice sb s (fx+ sp 2) (fx- rp 1) cap) "\"") sb)
-               " />" (render-flat-inline-refs s (fx+ rp 1) n refs last-gt hb sb cap))))
+           (let ((rb (scan-flat-link-label s (fx+ pos 1) (fx+ pos 1) hi flut)))
+             (bind (lk u0 u1 t0 t1 lend) (parse-flat-link-tail s (fx+ rb 1) hi refs)
+               (render-flat-inline-loop s lend hi refs hb
+                 (emit-flat-link-sb s pos rb lk u0 u1 t0 t1 refs hb sb cap clut flut) cap clut flut))))
+          ((and (fx= c 33) (fx< (fx+ pos 1) hi) (fx= (byte s (fx+ pos 1)) 91))
+           (bind (ik rb u0 u1 t0 t1 iend) (verify-flat-img-range s pos hi)
+             (render-flat-inline-loop s iend hi refs hb
+               (emit-flat-img-sb s pos ik rb u0 u1 t0 t1 sb cap) cap clut flut)))
           ((fx= c 38)
-           (let ((ent (try-decode-entity s pos n)))
-             (if (not (null ent)) (render-flat-inline-refs s (at ent 1) n refs last-gt hb (m-sb-push-escaped sb (at ent 0) cap) cap)
-               (render-flat-inline-refs s (fx+ pos 1) n refs last-gt hb (m-sb-push-str sb "&amp;" cap) cap))))
+           (bind (ek cp nxt sv) (scan-entity-fast s pos hi)
+             (render-flat-inline-loop s nxt hi refs hb (push-entity-fast! sb ek cp sv cap) cap clut flut)))
           ((fx= c 92)
-           (if (and (fx< (fx+ pos 1) n) (ascii-punct-p (byte s (fx+ pos 1))))
-             (render-flat-inline-refs s (fx+ pos 2) n refs last-gt hb (m-sb-push-esc-byte sb (byte s (fx+ pos 1)) cap) cap)
-             (render-flat-inline-refs s (fx+ pos 1) n refs last-gt hb (m-sb-push-byte sb 92 cap) cap)))
+           (if (and (fx< (fx+ pos 1) hi) (ascii-punct-p (byte s (fx+ pos 1))))
+             (render-flat-inline-loop s (fx+ pos 2) hi refs hb (sb-push-esc-b-cap sb (byte s (fx+ pos 1)) cap) cap clut flut)
+             (render-flat-inline-loop s (fx+ pos 1) hi refs hb (sb-put-str sb "\\" cap) cap clut flut)))
           ((fx= c 60)
-           (let ((al (try-parse-autolink s pos n last-gt)))
-             (if (not (null al))
-               (s-seq sb cap "<a href=\"" (esc (at al 0)) "\">" (esc (at al 1)) "</a>"
-                 (render-flat-inline-refs s (at al 2) n refs last-gt hb sb cap))
-               (render-flat-inline-refs s (fx+ pos 1) n refs last-gt hb (m-sb-push-str sb "&lt;" cap) cap))))
+           (let ((lt (classify-lt-range s pos hi)))
+             (if (fx> lt pos)
+               (let* ((u0 (fx+ pos 1)) (u1 (fx- lt 1))
+                      ((s1 !strbuf) (sb-put-str sb "<a href=\"" cap))
+                      ((s2 !strbuf) (if (fx<= (strbuf-len s1) 2) s1 (sb-put-slice s1 s u0 u1 cap)))
+                      ((s3 !strbuf) (if (fx<= (strbuf-len s2) 2) s2 (sb-put-str s2 "\">" cap)))
+                      ((s4 !strbuf) (if (fx<= (strbuf-len s3) 2) s3 (sb-put-slice s3 s u0 u1 cap)))
+                      ((s5 !strbuf) (if (fx<= (strbuf-len s4) 2) s4 (sb-put-str s4 "</a>" cap))))
+                 (render-flat-inline-loop s lt hi refs hb s5 cap clut flut))
+               (render-flat-inline-loop s (fx+ pos 1) hi refs hb (sb-put-str sb "&lt;" cap) cap clut flut))))
           ((fx= c 10)
-           (render-flat-inline-refs s (skip-hws-fwd s (fx+ pos 1) n) n refs last-gt hb
-             (if hb (m-sb-push-str sb "<br />\n" cap) (m-sb-push-byte sb 10 cap)) cap))
-          (t (render-flat-inline-refs s (fx+ pos 1) n refs last-gt hb (m-sb-push-esc-byte sb c cap) cap))))))
+           (render-flat-inline-loop s (skip-hws-fwd s (fx+ pos 1) hi) hi refs hb
+             (sb-put-str sb (if hb "<br />\n" "\n") cap) cap clut flut))
+          (t (render-flat-inline-loop s (fx+ pos 1) hi refs hb (sb-push-esc-b-cap sb c cap) cap clut flut))))))
 
-  ;; Single-pass zero-alloc validating + streaming inline renderer (eliminates the redundant flat-inline-kind-refs pre-scan!).
-  ;; Validates *, ~~, `, [label](url "title"), [label][ref], ![alt](url "title"), _, <autolink>, \, & on the fly;
-  ;; sets sb to len 2 (m-sb-err-delims) to bail cleanly to full CommonMark+GFM parser on any complex/ambiguous syntax!
-  (def- render-flat-direct ((s str) (pos i64) (n i64) (refs (map str (pair str str)))
-                            (lut str) (seen-lt bool) (sb !strbuf) (cap i64)) -> !strbuf
-    (if (or (fx>= pos n) (fx<= (strbuf-len sb) 2)) sb
-      (let ((c (byte s pos)))
+  ;; Zero-alloc streaming HTML renderer for verified flat inline slice s[pos..hi) directly into sb.
+  (def- render-flat-inline-range ((s str) (pos i64) (hi i64) (refs (map str (pair str str))) (hb bool)
+                                   (sb !strbuf) (cap i64)) -> !strbuf
+    (render-flat-inline-loop s pos hi refs hb sb cap (flat-clean-lut) (flat-check-lut)))
+
+  ;; ---------------------------------------------------------------------------
+  ;; 1-pass flat inline token tape (itape) + inline u56/u32/u16 HTML emitter
+  ;; ---------------------------------------------------------------------------
+
+  ;; Packs compile-time string literal lit into inline strbuf-push-u56!/u32!/u16!/byte! stores (zero runtime call).
+  (defmacro push-lit! (sb lit)
+    (let* ((n (length lit))
+           (pack (lambda (self lo k acc)
+                   (if (= k 0) acc (self self lo (- k 1) (+ (* acc 256) (byte lit (+ lo (- k 1))))))))
+           (go (lambda (self i expr)
+                 (let ((rem (- n i)))
+                   (cond
+                     ((<= rem 0) expr)
+                     ((>= rem 7) (self self (+ i 7) (list 'strbuf-push-u56! expr (pack pack i 7 0))))
+                     ((>= rem 4) (self self (+ i 4) (list 'strbuf-push-u32! expr (pack pack i 4 0))))
+                     ((>= rem 2) (self self (+ i 2) (list 'strbuf-push-u16! expr (pack pack i 2 0))))
+                     (t (self self (+ i 1) (list 'strbuf-push-byte! expr (byte lit i)))))))))
+      (go go 0 sb)))
+
+  ;; Builds 256-byte u8-vec LUT for clean plain text (0 = clean HTML-safe byte, 1 = inline/HTML special).
+  (def- make-clean-u8-loop ((v !u8-vec) (i i64)) -> !u8-vec
+    (if (fx>= i 256) v
+      (make-clean-u8-loop (put v i (if (flat-clean-special-p i) 1 0)) (fx+ i 1))))
+
+  ;; 256-byte u8-vec LUT for clean plain text.
+  (def- flat-clean-u8 () -> u8-vec
+    (make-clean-u8-loop (u8-vec-make 256 0) 0))
+
+  ;; Scalar tail over s[i..n) using 256-byte u8-vec LUT.
+  (def- scan-clean-u8-1 ((s str) (i i64) (n i64) (lut u8-vec)) -> i64
+    (if (or (fx>= i n) (not (fx= (at lut (byte s i)) 0))) i (scan-clean-u8-1 s (fx+ i 1) n lut)))
+
+  ;; 4-byte unrolled LUT scanner over s[i..n) using 256-byte u8-vec LUT with inline hit/tail resolution (zero helper call).
+  (def- scan-clean-u8 ((s str) (i i64) (n i64) (lut u8-vec)) -> i64
+    (cond
+      ((fx<= (fx+ i 4) n)
+       (let ((c0 (at lut (byte s i)))
+             (c1 (at lut (byte s (fx+ i 1))))
+             (c2 (at lut (byte s (fx+ i 2))))
+             (c3 (at lut (byte s (fx+ i 3)))))
+         (cond
+           ((fx= (fxor (fxor c0 c1) (fxor c2 c3)) 0)
+            (scan-clean-u8 s (fx+ i 4) n lut))
+           ((not (fx= c0 0)) i)
+           ((not (fx= c1 0)) (fx+ i 1))
+           ((not (fx= c2 0)) (fx+ i 2))
+           (t (fx+ i 3)))))
+      ((or (fx>= i n) (not (fx= (at lut (byte s i)) 0))) i)
+      ((or (fx>= (fx+ i 1) n) (not (fx= (at lut (byte s (fx+ i 1))) 0))) (fx+ i 1))
+      ((or (fx>= (fx+ i 2) n) (not (fx= (at lut (byte s (fx+ i 2))) 0))) (fx+ i 2))
+      (t n)))
+
+  ;; Invariant configuration bundle for 1-pass zero-tape streaming (keeps hot loop arities <= 8 so args stay in GPRs).
+  (struct DirectCfg (n i64) (max-tc i64) (exp-refs i64) (md i64) (hb bool) (cap i64) (factor i64)
+          (refs (map str (pair str str))) (clut u8-vec) (flut str))
+  ;; Aborts the fast tape pass with sentinel len=3 (never valid HTML) to trigger one-time O(N) fallback to md-to-html-full.
+  (def- sb-bail3 ((sb !strbuf)) -> !strbuf
+    (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! (strbuf-clear! sb) 0) 0) 0))
+
+  ;; Computes max worst-case HTML expansion factor per input byte from RefMap entries (at least 6).
+  (def- max-ref-factor-loop ((ks (list str)) (refs (map str (pair str str))) (best i64)) -> i64
+    (if (null ks)
+      best
+      (let* ((pair (get refs (car ks)))
+             (m (fx+ 10 (fx* 2 (fx+ (len (car pair)) (len (cdr pair)))))))
+        (max-ref-factor-loop (cdr ks) refs (if (fx> m best) m best)))))
+
+  ;; Unchecked HTML-escapable byte emitter using inline push-lit! (caller proved headroom >= 6 bytes).
+  (def- push-esc-b-fast! ((sb !strbuf) (c i64)) -> !strbuf
+    (case c
+      (38 (push-lit! sb "&amp;")) (60 (push-lit! sb "&lt;")) (62 (push-lit! sb "&gt;"))
+      (34 (push-lit! sb "&quot;")) (39 (push-lit! sb "&#39;")) (else (strbuf-push-byte! sb c))))
+
+  ;; Unchecked HTML escaper over s[lo..hi) using SWAR7 + inline push-lit! (caller proved headroom >= 6*(hi-lo)).
+  (def- push-esc-fast! ((sb !strbuf) (s str) (lo i64) (hi i64)) -> !strbuf
+    (if (fx>= lo hi) sb
+      (let* ((j (scan-html-rng-swar7 s lo hi))
+             ((s1 !strbuf) (if (fx> j lo) (strbuf-push-slice! sb s lo j) sb)))
+        (if (fx>= j hi) s1
+          (push-esc-fast! (push-esc-b-fast! s1 (byte s j)) s (fx+ j 1) hi)))))
+
+  ;; Emits one inline or reference link open tag `<a href="..."[ title="..."]>` unchecked (caller proved headroom).
+  (def- emit-link-open-fast! ((s str) (lk i64) (u0 i64) (u1 i64) (t0 i64) (t1 i64)
+                              (refs (map str (pair str str))) (sb !strbuf)) -> !strbuf
+    (if (fx= lk 3)
+      (let* ((pair (get refs (sub s u0 u1))) (url (car pair)) (title (cdr pair))
+             ((s1 !strbuf) (push-lit! sb "<a href=\""))
+             ((s2 !strbuf) (push-esc-fast! s1 url 0 (len url)))
+             ((s3 !strbuf) (strbuf-push-byte! s2 34))
+             ((s4 !strbuf) (if (fx= (len title) 0) s3
+                             (strbuf-push-byte! (push-esc-fast! (push-lit! s3 " title=\"") title 0 (len title)) 34))))
+        (strbuf-push-byte! s4 62))
+      (let* ((ok-u (safe-simple-url-range? s u0 u1))
+             ((s1 !strbuf) (push-lit! sb "<a href=\""))
+             ((s2 !strbuf) (if ok-u (strbuf-push-slice! s1 s u0 u1) s1))
+             ((s3 !strbuf) (strbuf-push-byte! s2 34))
+             ((s4 !strbuf) (if (or (not (fx= lk 2)) (fx<= t1 t0)) s3
+                             (strbuf-push-byte! (push-esc-fast! (push-lit! s3 " title=\"") s t0 t1) 34))))
+        (strbuf-push-byte! s4 62))))
+
+  ;; Direct single-pass streaming emitter for flat body s[i..end) inside *...*, ~~...~~, or `[...]` (clut in register).
+  ;; Returns sb-bail3 on any complex syntax; zero itape, zero cap checks (caller proved headroom).
+  (def- stream-flat-body ((s str) (lo i64) (hi i64) (i i64) (end i64) (allow-link? bool) (clut u8-vec) (sb !strbuf) (cfg DirectCfg)) -> !strbuf
+    (if (fx>= i end) sb
+      (let ((c (byte s i)))
         (cond
-          ((not (flat-clean-special-p c))
-           (let ((j (scan-flat-clean s pos n))) (render-flat-direct s j n refs lut seen-lt (m-sb-push-slice sb s pos j cap) cap)))
-          ((fx= c 42)
-           (if seen-lt (m-sb-err-delims sb)
-             (let ((nxt (verify-flat-star-pair s pos n lut nil)))
-               (if (fx< nxt 0) (m-sb-err-delims sb)
-                 (let* ((k (if (and (fx< (fx+ pos 1) n) (fx= (byte s (fx+ pos 1)) 42)) 2 1))
-                        (r1 (fx+ pos k)) (q (fx- nxt k)))
-                   (s-seq sb cap (raw (if (fx= k 2) "<strong>" "<em>"))
-                     (render-flat-inline-refs s r1 q refs -1 nil sb cap) (raw (if (fx= k 2) "</strong>" "</em>"))
-                     (render-flat-direct s nxt n refs lut nil sb cap)))))))
-          ((fx= c 126)
-           (if seen-lt (m-sb-err-delims sb)
-             (let ((nxt (verify-flat-tilde-pair s pos n lut nil)))
-               (if (fx< nxt 0) (m-sb-err-delims sb)
-                 (s-seq sb cap "<del>" (render-flat-inline-refs s (fx+ pos 2) (fx- nxt 2) refs -1 nil sb cap) "</del>"
-                   (render-flat-direct s nxt n refs lut nil sb cap))))))
-          ((fx= c 96)
-           (if (and (fx< (fx+ pos 1) n) (fx= (byte s (fx+ pos 1)) 96)) (m-sb-err-delims sb)
-             (let ((q (if (fx< (fx+ pos 1) n) (bytes-find-byte-in s (fx+ pos 1) n 96) -1)))
-               (cond
-                 ((fx< q 0) (m-sb-err-delims sb))
-                 ((or (and (fx< (fx+ q 1) n) (fx= (byte s (fx+ q 1)) 96))
-                      (fx>= (bytes-find-byte-in s (fx+ pos 1) q 10) 0))
-                  (m-sb-err-delims sb))
-                 (t (let* ((c0 (fx+ pos 1))
-                           (trim? (and (fx>= (fx- q c0) 2) (fx= (byte s c0) 32) (fx= (byte s (fx- q 1)) 32) (not (all-space-p s c0 q))))
-                           (lo (if trim? (fx+ c0 1) c0)) (hi (if trim? (fx- q 1) q)))
-                      (s-seq sb cap "<code>" (m-sb-push-escaped-range sb s lo hi cap) "</code>"
-                        (render-flat-direct s (fx+ q 1) n refs lut seen-lt sb cap))))))))
-          ((fx= c 91)
-           (if seen-lt (m-sb-err-delims sb)
-             (let ((pk (verify-flat-link s pos n)))
-               (if (fx< pk 0) (m-sb-err-delims sb)
-                 (let* ((rb (fxand pk 134217727)) (rp (fxshr pk 27)) (u0 (fx+ rb 2)))
-                   (if (fx= (byte s (fx+ rb 1)) 91)
-                     (let ((key (sub s u0 rp)))
-                       (if (not (has refs key)) (m-sb-err-delims sb)
-                         (let* ((rd (get refs key)) (url (car rd)) (tit (cdr rd)) (safe (if (fast-safe-url? url) url "")))
-                           (s-seq sb cap "<a href=\"" (esc safe) "\""
-                             (if (fx> (len tit) 0) (s-seq sb cap " title=\"" (esc tit) "\"") sb)
-                             ">" (render-flat-inline-refs s (fx+ pos 1) rb refs -1 nil sb cap) "</a>"
-                             (render-flat-direct s (fx+ rp 1) n refs lut seen-lt sb cap)))))
-                     (let* ((sp (bytes-find-byte-in s u0 rp 32)) (ue (if (fx>= sp 0) sp rp))
-                            (ok-u (simple-slice-safe-url? s u0 ue)))
-                       (s-seq sb cap "<a href=\"" (if ok-u (m-sb-push-slice sb s u0 ue cap) sb) "\""
-                         (if (fx>= sp 0) (s-seq sb cap " title=\"" (m-sb-push-slice sb s (fx+ sp 2) (fx- rp 1) cap) "\"") sb)
-                         ">" (render-flat-inline-refs s (fx+ pos 1) rb refs -1 nil sb cap) "</a>"
-                         (render-flat-direct s (fx+ rp 1) n refs lut seen-lt sb cap)))))))))
-          ((fx= c 33)
-           (if (and (fx< (fx+ pos 1) n) (fx= (byte s (fx+ pos 1)) 91))
-             (if seen-lt (m-sb-err-delims sb)
-               (let ((pk (verify-flat-image s pos n)))
-                 (if (fx< pk 0) (m-sb-err-delims sb)
-                   (let* ((rb (fxand pk 134217727)) (rp (fxshr pk 27)) (u0 (fx+ rb 2))
-                          (sp (bytes-find-byte-in s u0 rp 32)) (ue (if (fx>= sp 0) sp rp))
-                          (ok-u (simple-slice-safe-url? s u0 ue)))
-                     (s-seq sb cap "<img src=\"" (if ok-u (m-sb-push-slice sb s u0 ue cap) sb) "\" alt=\"" (m-sb-push-slice sb s (fx+ pos 2) rb cap) "\""
-                       (if (fx>= sp 0) (s-seq sb cap " title=\"" (m-sb-push-slice sb s (fx+ sp 2) (fx- rp 1) cap) "\"") sb)
-                       " />" (render-flat-direct s (fx+ rp 1) n refs lut seen-lt sb cap))))))
-             (render-flat-direct s (fx+ pos 1) n refs lut seen-lt (m-sb-push-byte sb 33 cap) cap)))
+          ((fx= (at clut c) 0)
+           (let ((j (scan-clean-u8 s i end clut)))
+             (stream-flat-body s lo hi j end allow-link? clut (strbuf-push-slice! sb s i j) cfg)))
           ((fx= c 38)
-           (cond
-             ((and (fx<= (fx+ pos 5) n) (fx= (bytes-u32-at s (fx+ pos 1)) 997223777))
-              (render-flat-direct s (fx+ pos 5) n refs lut seen-lt (m-sb-push-str sb "&amp;" cap) cap))
-             ((and (fx<= (fx+ pos 4) n) (fx= (byte s (fx+ pos 1)) 108) (fx= (byte s (fx+ pos 2)) 116) (fx= (byte s (fx+ pos 3)) 59))
-              (render-flat-direct s (fx+ pos 4) n refs lut seen-lt (m-sb-push-str sb "&lt;" cap) cap))
-             ((and (fx<= (fx+ pos 4) n) (fx= (byte s (fx+ pos 1)) 103) (fx= (byte s (fx+ pos 2)) 116) (fx= (byte s (fx+ pos 3)) 59))
-              (render-flat-direct s (fx+ pos 4) n refs lut seen-lt (m-sb-push-str sb "&gt;" cap) cap))
-             ((and (fx<= (fx+ pos 6) n) (fx= (bytes-u32-at s (fx+ pos 1)) 1953461617) (fx= (byte s (fx+ pos 5)) 59))
-              (render-flat-direct s (fx+ pos 6) n refs lut seen-lt (m-sb-push-str sb "&quot;" cap) cap))
-             (t (let ((ent (try-decode-entity s pos n)))
-                  (if (not (null ent)) (render-flat-direct s (at ent 1) n refs lut seen-lt (m-sb-push-escaped sb (at ent 0) cap) cap)
-                    (render-flat-direct s (fx+ pos 1) n refs lut seen-lt (m-sb-push-str sb "&amp;" cap) cap))))))
-          ((fx= c 92)
-           (if (and (fx< (fx+ pos 1) n) (ascii-punct-p (byte s (fx+ pos 1))))
-             (render-flat-direct s (fx+ pos 2) n refs lut seen-lt (m-sb-push-esc-byte sb (byte s (fx+ pos 1)) cap) cap)
-             (render-flat-direct s (fx+ pos 1) n refs lut seen-lt (m-sb-push-byte sb 92 cap) cap)))
-          ((fx= c 60)
-           (let* ((gt (rfind-byte s (fx- n 1) 62))
-                  (al (try-parse-autolink s pos n gt)))
-             (if (not (null al))
-               (s-seq sb cap "<a href=\"" (esc (at al 0)) "\">" (esc (at al 1)) "</a>"
-                 (render-flat-direct s (at al 2) n refs lut t sb cap))
-               (render-flat-direct s (fx+ pos 1) n refs lut t (m-sb-push-str sb "&lt;" cap) cap))))
+           (bind (ek cp nxt sv) (scan-entity-fast s i end)
+             (let (((s1 !strbuf)
+                    (case ek
+                      (0 (push-lit! sb "&amp;"))
+                      (2 (case (byte s (fx+ i 1)) (97 (if (fx= (fx- nxt i) 5) (push-lit! sb "&amp;") (push-lit! sb "&#39;")))
+                           (108 (push-lit! sb "&lt;")) (103 (push-lit! sb "&gt;")) (else (push-lit! sb "&quot;"))))
+                      (else (push-entity-fast! sb ek cp sv (directcfg-cap cfg))))))
+               (stream-flat-body s lo hi nxt end allow-link? clut s1 cfg))))
+          ((or (fx= c 34) (fx= c 39) (fx= c 62))
+           (stream-flat-body s lo hi (fx+ i 1) end allow-link? clut (push-esc-b-fast! sb c) cfg))
+          ((fx= c 96)
+           (if (and (fx< (fx+ i 1) end) (fx= (byte s (fx+ i 1)) 96)) (sb-bail3 sb)
+             (let ((q (if (fx< (fx+ i 1) end) (bytes-find-byte-in s (fx+ i 1) end 96) -1)))
+               (if (or (fx< q 0) (and (fx< (fx+ q 1) hi) (fx= (byte s (fx+ q 1)) 96)))
+                 (sb-bail3 sb)
+                 (let* ((c0 (fx+ i 1))
+                        (tr (and (fx>= (fx- q c0) 2) (fx= (byte s c0) 32) (fx= (byte s (fx- q 1)) 32) (not (all-space-p s c0 q))))
+                        ((s1 !strbuf) (push-esc-fast! (push-lit! sb "<code>") s (if tr (fx+ c0 1) c0) (if tr (fx- q 1) q))))
+                   (stream-flat-body s lo hi (fx+ q 1) end allow-link? clut (push-lit! s1 "</code>") cfg))))))
           ((fx= c 95)
-           (if (and (fx> pos 0) (fx< (fx+ pos 1) n) (alnum-p (byte s (fx- pos 1))) (alnum-p (byte s (fx+ pos 1))))
-             (render-flat-direct s (fx+ pos 1) n refs lut seen-lt (m-sb-push-byte sb 95 cap) cap)
-             (m-sb-err-delims sb)))
-          ((or (fx= c 93) (fx= c 10)) (m-sb-err-delims sb))
-          (t (render-flat-direct s (fx+ pos 1) n refs lut seen-lt (m-sb-push-esc-byte sb c cap) cap))))))
+           (if (and (fx> i lo) (fx< (fx+ i 1) hi) (alnum-p (byte s (fx- i 1))) (alnum-p (byte s (fx+ i 1))))
+             (stream-flat-body s lo hi (fx+ i 1) end allow-link? clut (strbuf-push-byte! sb 95) cfg)
+             (sb-bail3 sb)))
+          ((fx= c 33)
+           (if (and (fx< (fx+ i 1) hi) (fx= (byte s (fx+ i 1)) 91)) (sb-bail3 sb)
+             (stream-flat-body s lo hi (fx+ i 1) end allow-link? clut (strbuf-push-byte! sb 33) cfg)))
+          ((and (fx= c 91) allow-link?)
+           (let ((rb (scan-flat-link-label s (fx+ i 1) (fx+ i 1) end (directcfg-flut cfg))))
+             (if (fx<= rb (fx+ i 1)) (sb-bail3 sb)
+               (bind (lk u0 u1 t0 t1 lend) (parse-flat-link-tail s (fx+ rb 1) end (directcfg-refs cfg))
+                 (if (fx= lk 0) (sb-bail3 sb)
+                   (let* (((s1 !strbuf) (emit-link-open-fast! s lk u0 u1 t0 t1 (directcfg-refs cfg) sb))
+                          ((s2 !strbuf) (stream-flat-body s lo hi (fx+ i 1) rb nil clut s1 cfg)))
+                     (if (fx<= (strbuf-len s2) 3) s2
+                       (stream-flat-body s lo hi lend end allow-link? clut (push-lit! s2 "</a>") cfg))))))))
+          (t (sb-bail3 sb))))))
 
-  ;; Renders span s[lo..hi) directly into sb in ONE single pass (no double pre-scan!); clears sb to len 2 on bail!
-  (def- emit-flat-span ((s str) (lo i64) (hi i64) (refs (map str (pair str str))) (sb !strbuf) (cap i64)) -> !strbuf
-    (cond
-      ((fx<= (strbuf-len sb) 2) sb)
-      ((fx>= lo hi) sb)
-      (t (let ((first (scan-flat-clean s lo hi)))
-           (if (fx>= first hi) (m-sb-push-slice sb s lo hi cap)
-             (let (((sb1 !strbuf) (if (fx> first lo) (m-sb-push-slice sb s lo first cap) sb)))
-               (render-flat-direct s first hi refs (flat-check-lut) nil sb1 cap)))))))
-
-  ;; Checks if line s[p..e) is a simple standalone ref def `[id]: simple-url[ "title"]`; returns (values ok id url title).
-  (def- try-simple-ref-line ((s str) (p i64) (e i64)) -> (values bool str str str)
-    (if (not (and (fx< (fx+ p 5) e) (fx= (byte s p) 91))) (values nil "" "" "")
-      (let ((rb (scan-simple-ref s (fx+ p 1) e)))
-        (if (or (fx<= rb (fx+ p 1)) (fx>= (fx+ rb 3) e)
-                (not (fx= (byte s (fx+ rb 1)) 58)) (not (fx= (byte s (fx+ rb 2)) 32)))
-          (values nil "" "" "")
-          (let* ((u0 (skip-hws-fwd s (fx+ rb 3) e))
-                 (ue (scan-ref-url s u0 e)))
-            (cond
-              ((fx<= ue u0) (values nil "" "" ""))
-              ((fx= ue e)
-               (let ((u (sub s u0 ue)))
-                 (values t (sub s (fx+ p 1) rb) (if (fast-safe-url? u) u "") "")))
-              ((and (fx= (byte s ue) 32) (fx< (fx+ ue 2) e) (fx= (byte s (fx+ ue 1)) 34) (fx= (byte s (fx- e 1)) 34)
-                    (simple-title-body? s (fx+ ue 2) (fx- e 1)))
-               (let ((u (sub s u0 ue)))
-                 (values t (sub s (fx+ p 1) rb) (if (fast-safe-url? u) u "") (sub s (fx+ ue 2) (fx- e 1)))))
-              (t (values nil "" "" ""))))))))
-
-  ;; Scans a simple ASCII URL inside a ref-def line until space or e (rejecting specials).
-  (def- scan-ref-url ((s str) (i i64) (e i64)) -> i64
-    (if (fx>= i e) i
-      (let ((b (byte s i)))
+  ;; Direct single-pass streaming emitter for single-line flat inline slice s[i..hi) with clut in register (8 GPR args).
+  ;; dcnt-an packs (dcnt << 1) | allow-nested? (bit 0).
+  (def- stream-flat-inline ((s str) (lo i64) (i i64) (hi i64) (dcnt-an i64) (clut u8-vec)
+                            (sb !strbuf) (cfg DirectCfg)) -> !strbuf
+    (if (fx>= i hi) sb
+      (let ((c (byte s i)))
         (cond
-          ((fx= b 32) i)
-          ((or (fx< b 33) (fx>= b 127) (fx= b 60) (fx= b 62) (fx= b 92) (fx= b 38) (fx= b 34) (fx= b 39)) -1)
-          (t (scan-ref-url s (fx+ i 1) e))))))
-
-  ;; True when s[i..e) is a simple ASCII title with no \, &, ", <, >.
-  (def- simple-title-body? ((s str) (i i64) (e i64)) -> bool
-    (if (fx>= i e) t
-      (let ((b (byte s i)))
-        (if (or (fx< b 32) (fx>= b 127) (fx= b 92) (fx= b 38) (fx= b 34) (fx= b 60) (fx= b 62)) nil
-          (simple-title-body? s (fx+ i 1) e)))))
-
-  ;; True when line s[p..e) is a plain 3-backtick opening fence with no backticks in its info string.
-  (def- fence3-at? ((s str) (p i64) (e i64)) -> bool
-    (and (fx<= (fx+ p 3) e) (fx= (byte s p) 96) (fx= (byte s (fx+ p 1)) 96) (fx= (byte s (fx+ p 2)) 96)
-         (or (fx= (fx+ p 3) e) (and (not (fx= (byte s (fx+ p 3)) 96)) (fx< (bytes-find-byte-in s (fx+ p 3) e 96) 0)))))
-
-  ;; True when line s[p..e) closes a 3-backtick fence per CommonMark (0..3 leading spaces, >=3 backticks, optional hws).
-  (def- fence3-close? ((s str) (p i64) (e i64)) -> bool
-    (let* ((q0 (if (and (fx< p e) (fx= (byte s p) 32)) (fx+ p 1) p))
-           (q1 (if (and (fx< q0 e) (fx= (byte s q0) 32)) (fx+ q0 1) q0))
-           (q (if (and (fx< q1 e) (fx= (byte s q1) 32)) (fx+ q1 1) q1))
-           (k (count-byte-run s q e 96)))
-      (and (fx>= k 3) (fx= (skip-hws-fwd s (fx+ q k) e) e))))
-
-  ;; Scans first info-string word s[i..end) stopping at space/tab; returns -1 if '\' or '&' needs unescaping/entity decode.
-  (def- simple-info-word-end ((s str) (i i64) (end i64)) -> i64
-    (if (fx>= i end) i
-      (let ((b (byte s i)))
-        (cond
-          ((or (fx= b 32) (fx= b 9)) i)
-          ((or (fx= b 92) (fx= b 38)) -1)
-          (t (simple-info-word-end s (fx+ i 1) end))))))
-
-  ;; Pass A: collects simple top-level [id]: url "title" defs across meta[0..cnt), skipping fenced blocks.
-  ;; Returns (values ok refs); ok nil bails to full parser if any complex ref-def or ambiguous `[` line is found.
-  (def- collect-fast-refs ((s str) (meta i64-vec) (i i64) (cnt i64) (in-f bool) (prev-ok bool)
-                           (refs (map str (pair str str)))) -> (values bool (map str (pair str str)))
-    (if (fx>= i cnt)
-      (values (not in-f) refs)
-      (let* ((w (at meta i))
-             (p (fxand w 134217727))
-             (e (fxshr w 27)))
-        (cond
-          ((fx>= p e) (collect-fast-refs s meta (fx+ i 1) cnt in-f t refs))
-          (in-f
-           (let ((close? (fence3-close? s p e)))
-             (collect-fast-refs s meta (fx+ i 1) cnt (not close?) nil refs)))
-          ((fence3-at? s p e) (collect-fast-refs s meta (fx+ i 1) cnt t nil refs))
-          ((fx= (byte s p) 91)
-           (if (not prev-ok)
-             (let ((j (string-find s "]:" p)))
-               (if (and (fx>= j 0) (fx< j e)) (values nil refs)
-                 (collect-fast-refs s meta (fx+ i 1) cnt nil nil refs)))
-             (bind (ok lbl url tit) (try-simple-ref-line s p e)
+          ((fx= (at clut c) 0)
+           (let ((j (scan-clean-u8 s i hi clut)))
+             (stream-flat-inline s lo j hi dcnt-an clut (strbuf-push-slice! sb s i j) cfg)))
+          ((fx= c 38)
+           (bind (ek cp nxt sv) (scan-entity-fast s i hi)
+             (let (((s1 !strbuf)
+                    (case ek
+                      (0 (push-lit! sb "&amp;"))
+                      (2 (case (byte s (fx+ i 1)) (97 (if (fx= (fx- nxt i) 5) (push-lit! sb "&amp;") (push-lit! sb "&#39;")))
+                           (108 (push-lit! sb "&lt;")) (103 (push-lit! sb "&gt;")) (else (push-lit! sb "&quot;"))))
+                      (else (push-entity-fast! sb ek cp sv (directcfg-cap cfg))))))
+               (stream-flat-inline s lo nxt hi dcnt-an clut s1 cfg))))
+          ((or (fx= c 42) (fx= c 126))
+           (if (fx> (fx+ (fxshr dcnt-an 1) 2) 500000) (sb-bail3 sb)
+             (let* ((k (count-123 s i hi c)) (r1 (fx+ i k)))
+               (if (or (fx> k 2) (not (fx= (flank-bits-range s lo hi i r1) 1))) (sb-bail3 sb)
+                 (let ((q (if (fx< r1 hi) (bytes-find-byte-in s r1 hi c) -1)))
+                   (if (or (fx<= q r1) (not (fx= (count-123 s q hi c) k)) (not (fx= (flank-bits-range s lo hi q (fx+ q k)) 2)))
+                     (sb-bail3 sb)
+                     (let* (((s1 !strbuf) (cond ((fx= c 126) (push-lit! sb "<del>")) ((fx= k 2) (push-lit! sb "<strong>")) (t (push-lit! sb "<em>"))))
+                            ((s2 !strbuf) (stream-flat-body s lo hi r1 q (fx= (fxand dcnt-an 1) 1) clut s1 cfg)))
+                       (if (fx<= (strbuf-len s2) 3) s2
+                         (let (((s3 !strbuf) (cond ((fx= c 126) (push-lit! s2 "</del>")) ((fx= k 2) (push-lit! s2 "</strong>")) (t (push-lit! s2 "</em>")))))
+                           (stream-flat-inline s lo (fx+ q k) hi (fx+ dcnt-an 4) clut s3 cfg))))))))))
+          ((fx= c 96)
+           (if (and (fx< (fx+ i 1) hi) (fx= (byte s (fx+ i 1)) 96)) (sb-bail3 sb)
+             (let ((q (if (fx< (fx+ i 1) hi) (bytes-find-byte-in s (fx+ i 1) hi 96) -1)))
                (cond
-                 (ok
-                  (let ((refs1 (if (has refs lbl) refs (put refs lbl (cons url tit)))))
-                    (collect-fast-refs s meta (fx+ i 1) cnt nil t refs1)))
-                 ((let ((j (string-find s "]:" p))) (and (fx>= j 0) (fx< j e))) (values nil refs))
-                 (t (collect-fast-refs s meta (fx+ i 1) cnt nil nil refs))))))
-          (t (collect-fast-refs s meta (fx+ i 1) cnt nil nil refs))))))
-
-  ;; Finds CommonMark closing fence line for a 3-backtick code block starting at i, returning its line index or -1.
-  (def- find-fence-close ((s str) (meta i64-vec) (i i64) (cnt i64)) -> i64
-    (if (fx>= i cnt) -1
-      (let* ((w (at meta i)) (p (fxand w 134217727)) (e (fxshr w 27)))
-        (if (fence3-close? s p e) i (find-fence-close s meta (fx+ i 1) cnt)))))
-
-  ;; Parses a clean GFM table delimiter row `| :--- | :---: | ---: | --- |` (<= 16 cols) into packed (nc | aligns<<5),
-  ;; where each column uses 2 bits (0=none, 1=left, 2=center, 3=right); returns -1 if invalid/complex.
-  (def- parse-fast-delim-row ((s str) (p i64) (e i64) (nc i64) (al i64)) -> i64
-    (cond
-      ((fx>= p e) (if (fx> nc 0) (fxor nc (fxshl al 5)) -1))
-      ((fx>= nc 16) -1)
-      (t
-       (let ((bar (bytes-find-byte-in s p e 124)))
-         (if (fx< bar 0) -1
-           (let* ((c0 (skip-hws-fwd s p bar)) (c1 (skip-hws-bwd s c0 bar)))
-             (if (fx>= c0 c1) -1
-               (let* ((lc (fx= (byte s c0) 58)) (rc (fx= (byte s (fx- c1 1)) 58))
-                      (d0 (if lc (fx+ c0 1) c0)) (d1 (if rc (fx- c1 1) c1)))
-                 (if (or (fx>= d0 d1) (not (all-dash-range? s d0 d1))) -1
-                   (let ((ac (cond ((and lc rc) 2) (lc 1) (rc 3) (t 0))))
-                     (parse-fast-delim-row s (fx+ bar 1) e (fx+ nc 1) (fxor al (fxshl ac (fxshl nc 1))))))))))))))
-
-  ;; True when every byte in s[i..e) is '-' (45).
-  (def- all-dash-range? ((s str) (i i64) (e i64)) -> bool
-    (cond ((fx>= i e) t) ((not (fx= (byte s i) 45)) nil) (t (all-dash-range? s (fx+ i 1) e))))
-
-  ;; Returns HTML open tag for table cell with alignment code 0..3.
-  (def- fast-cell-open ((th? bool) (ac i64)) -> str
-    (if th?
-      (case ac ((1) "<th align=\"left\">") ((2) "<th align=\"center\">") ((3) "<th align=\"right\">") (else "<th>"))
-      (case ac ((1) "<td align=\"left\">") ((2) "<td align=\"center\">") ((3) "<td align=\"right\">") (else "<td>"))))
-
-  ;; Streams one clean `| c0 | c1 | ... |` table row directly into sb (no escaped `\|`, exact nc cells); bails on mismatch.
-  (def- stream-table-row ((s str) (p i64) (e i64) (col i64) (nc i64) (al i64) (th? bool)
-                          (refs (map str (pair str str))) (sb !strbuf) (cap i64)) -> !strbuf
-    (cond
-      ((fx<= (strbuf-len sb) 2) sb)
-      ((fx= col nc) (if (fx= p e) sb (m-sb-err-delims sb)))
-      (t (let ((bar (bytes-find-byte-in s p e 124)))
-           (if (or (fx< bar 0) (and (fx> bar p) (fx= (byte s (fx- bar 1)) 92)))
-             (m-sb-err-delims sb)
-             (let* ((c0 (skip-hws-fwd s p bar)) (c1 (skip-hws-bwd s c0 bar))
-                    (ac (fxand (fxshr al (fxshl col 1)) 3))
-                    ((o1 !strbuf) (s-seq sb cap (raw (fast-cell-open th? ac))
-                                    (emit-flat-span s c0 c1 refs sb cap)
-                                    (raw (if th? "</th>\n" "</td>\n")))))
-               (stream-table-row s (fx+ bar 1) e (fx+ col 1) nc al th? refs o1 cap)))))))
-
-  ;; Finds the end line of clean `|...|` table body rows terminated by blank line or EOF, or -1 if non-table line interrupts.
-  (def- find-table-end ((s str) (meta i64-vec) (i i64) (cnt i64)) -> i64
-    (if (fx>= i cnt) i
-      (let* ((w (at meta i)) (p (fxand w 134217727)) (e (fxshr w 27)))
-        (cond
-          ((fx>= p e) i)
-          ((and (fx= (byte s p) 124) (fx> e (fx+ p 1)) (fx= (byte s (fx- e 1)) 124))
-           (find-table-end s meta (fx+ i 1) cnt))
-          (t -1)))))
-
-  ;; Streams body rows[i..end) of a clean GFM table directly into sb (strictly self-tail-recursive!).
-  (def- stream-table-body ((s str) (meta i64-vec) (i i64) (end i64) (nc i64) (al i64) (has-rows bool)
-                           (refs (map str (pair str str))) (sb !strbuf) (cap i64)) -> !strbuf
-    (cond
-      ((fx<= (strbuf-len sb) 2) sb)
-      ((fx>= i end) (m-sb-push-str sb (if has-rows "</tbody>\n</table>\n" "</table>\n") cap))
-      (t (let* ((w (at meta i)) (p (fxand w 134217727)) (e (fxshr w 27))
-                ((o1 !strbuf) (m-sb-push-str sb (if has-rows "<tr>\n" "<tbody>\n<tr>\n") cap))
-                ((o2 !strbuf) (stream-table-row s (fx+ p 1) e 0 nc al nil refs o1 cap))
-                ((o3 !strbuf) (if (fx<= (strbuf-len o2) 2) o2 (m-sb-push-str o2 "</tr>\n" cap))))
-           (stream-table-body s meta (fx+ i 1) end nc al t refs o3 cap)))))
-
-  ;; True when a list-item content starting at s[c0..e) cannot begin a CommonMark block construct (thematic break,
-  ;; nested list, blockquote, heading, fence, HTML block, indented code, table, or ref-def) and allows GFM task boxes.
-  (def- safe-li-body? ((s str) (c0 i64) (e i64) (allow-task? bool)) -> bool
-    (if (fx>= c0 e) nil
-      (let ((b (byte s c0)))
-        (cond
-          ((safe-para-start? b) t)
-          ((and allow-task? (fx= b 91) (fx>= (fx- e c0) 5)
-                (or (string-eq-at s c0 "[x] ") (string-eq-at s c0 "[X] ") (string-eq-at s c0 "[ ] ")))
-           (safe-para-start? (byte s (fx+ c0 4))))
-          (t nil)))))
-
-  ;; Skips consecutive blank lines in meta[i..cnt), returning the first non-blank line index or cnt.
-  (def- skip-blank-meta ((meta i64-vec) (i i64) (cnt i64)) -> i64
-    (if (fx>= i cnt) i
-      (let ((w (at meta i)))
-        (if (fx>= (fxand w 134217727) (fxshr w 27)) (skip-blank-meta meta (fx+ i 1) cnt) i))))
-
-  ;; Finds end line of a clean tight top-level `- ` list (with optional 1-level `  - ` sub-lists) terminated by blank/EOF, or -1.
-  (def- find-ulist-end ((s str) (meta i64-vec) (i i64) (cnt i64)) -> i64
-    (if (fx>= i cnt) i
-      (let* ((w (at meta i)) (p (fxand w 134217727)) (e (fxshr w 27)))
-        (cond
-          ((fx>= p e)
-           (let ((nb (skip-blank-meta meta (fx+ i 1) cnt)))
-             (if (and (fx< nb cnt)
-                      (let* ((wn (at meta nb)) (pn (fxand wn 134217727)) (b (byte s pn)))
-                        (or (fx= b 32) (fx= b 9) (fx= b 45))))
-               -1 i)))
-          ((and (fx>= (fx- e p) 3) (fx= (byte s p) 45) (fx= (byte s (fx+ p 1)) 32) (safe-li-body? s (fx+ p 2) e t))
-           (find-ulist-end s meta (fx+ i 1) cnt))
-          ((and (fx>= (fx- e p) 5) (string-eq-at s p "  - ") (safe-li-body? s (fx+ p 4) e nil))
-           (find-ulist-end s meta (fx+ i 1) cnt))
-          (t -1)))))
-
-  ;; Finds end line of consecutive `  - ` sub-list items inside [i..end).
-  (def- find-sublist-end ((s str) (meta i64-vec) (i i64) (end i64)) -> i64
-    (if (fx>= i end) i
-      (let* ((w (at meta i)) (p (fxand w 134217727)) (e (fxshr w 27)))
-        (if (and (fx>= (fx- e p) 5) (string-eq-at s p "  - ")) (find-sublist-end s meta (fx+ i 1) end) i))))
-
-  ;; Streams nested `  - ` sub-list items[i..end) directly into sb.
-  (def- stream-sublist ((s str) (meta i64-vec) (i i64) (end i64)
-                        (refs (map str (pair str str))) (sb !strbuf) (cap i64)) -> !strbuf
-    (cond
-      ((or (fx>= i end) (fx<= (strbuf-len sb) 2)) sb)
-      (t (let* ((w (at meta i)) (p (fxand w 134217727)) (e (fxshr w 27))
-                ((o1 !strbuf) (s-seq sb cap "<li>" (emit-flat-span s (fx+ p 4) (skip-hws-bwd s (fx+ p 4) e) refs sb cap) "</li>\n")))
-           (stream-sublist s meta (fx+ i 1) end refs o1 cap)))))
-
-  ;; Streams a verified tight top-level `- ` unordered list lines[i..end) directly into sb.
-  (def- stream-ulist ((s str) (meta i64-vec) (i i64) (end i64)
-                      (refs (map str (pair str str))) (sb !strbuf) (cap i64)) -> !strbuf
-    (cond
-      ((fx<= (strbuf-len sb) 2) sb)
-      ((fx>= i end) (m-sb-push-str sb "</ul>\n" cap))
-      (t (let* ((w (at meta i)) (p (fxand w 134217727)) (e (fxshr w 27))
-                (c0 (fx+ p 2))
-                (cb (cond
-                      ((and (fx>= (fx- e c0) 5) (or (string-eq-at s c0 "[x] ") (string-eq-at s c0 "[X] ")))
-                       "<input type=\"checkbox\" checked=\"\" disabled=\"\" /> ")
-                      ((and (fx>= (fx- e c0) 5) (string-eq-at s c0 "[ ] "))
-                       "<input type=\"checkbox\" disabled=\"\" /> ")
-                      (t "")))
-                (t0 (if (fx> (len cb) 0) (fx+ c0 4) c0))
-                ((o1 !strbuf) (s-seq sb cap "<li>" (raw cb) (emit-flat-span s t0 (skip-hws-bwd s t0 e) refs sb cap)))
-                (nx (fx+ i 1))
-                (se (find-sublist-end s meta nx end)))
-           (if (fx> se nx)
-             (let* (((o2 !strbuf) (if (fx<= (strbuf-len o1) 2) o1 (stream-sublist s meta nx se refs (m-sb-push-str o1 "\n<ul>\n" cap) cap)))
-                    ((o3 !strbuf) (if (fx<= (strbuf-len o2) 2) o2 (m-sb-push-str o2 "</ul>\n</li>\n" cap))))
-               (stream-ulist s meta se end refs o3 cap))
-             (stream-ulist s meta nx end refs (if (fx<= (strbuf-len o1) 2) o1 (m-sb-push-str o1 "</li>\n" cap)) cap))))))
-
-  ;; True when byte b can safely begin a plain non-interrupting paragraph line (not a block marker, colon, or space).
-  (def- safe-para-start? ((b i64)) -> bool
-    (not (or (fx<= b 32) (fx= b 35) (fx= b 42) (fx= b 43) (fx= b 45) (fx= b 58) (fx= b 60) (fx= b 61)
-             (fx= b 62) (fx= b 91) (fx= b 95) (fx= b 96) (fx= b 124) (fx= b 126) (and (fx>= b 48) (fx<= b 57)))))
-
-  ;; Finds end line of a clean paragraph starting at i (terminated by blank/EOF, no Setext/hard-break/interrupt), or -1.
-  (def- find-para-end ((s str) (meta i64-vec) (i i64) (cnt i64) (first? bool)) -> i64
-    (if (fx>= i cnt) i
-      (let* ((w (at meta i)) (p (fxand w 134217727)) (e (fxshr w 27)))
-        (cond
-          ((fx>= p e) i)
-          ((and (not first?) (not (safe-para-start? (byte s p)))) -1)
-          ((and (fx> e p) (let ((lb (byte s (fx- e 1)))) (or (fx= lb 32) (fx= lb 9) (fx= lb 92)))) -1)
-          (t (find-para-end s meta (fx+ i 1) cnt nil))))))
-
-  ;; Streams a verified paragraph lines[i..end) directly into sb.
-  (def- stream-para ((s str) (meta i64-vec) (i i64) (end i64) (first? bool)
-                     (refs (map str (pair str str))) (sb !strbuf) (cap i64)) -> !strbuf
-    (cond
-      ((fx<= (strbuf-len sb) 2) sb)
-      ((fx>= i end) (m-sb-push-str sb "</p>\n" cap))
-      (t (let* ((w (at meta i)) (p (fxand w 134217727)) (e (fxshr w 27))
-                ((o1 !strbuf) (if first? sb (m-sb-push-byte sb 10 cap))))
-           (stream-para s meta (fx+ i 1) end nil refs (emit-flat-span s p e refs o1 cap) cap)))))
-
-  ;; Returns t when url satisfies md-safe-url? (<= max-url-bytes and safe-url-fixedpoint-p).
-  (def- fast-safe-url? ((url str)) -> bool
-    (and (fx<= (len url) (max-url-bytes)) (safe-url-fixedpoint-p url 4)))
-
-  ;; Main strictly self-tail-recursive streaming block-to-HTML loop over flat packed i64-vec meta (0 LineViews, 0 RawBlocks!).
-  ;; Tracks started? so empty/all-ref docs (len 0) are distinguished cleanly from cap overflow (started? && len 0) with ZERO prefix copy!
-  (def- stream-blocks-loop ((s str) (meta i64-vec) (i i64) (cnt i64) (refs (map str (pair str str)))
-                            (started? bool) (tcells i64) (sb !strbuf) (cap i64)) -> !strbuf
-    (cond
-      ((and started? (fx<= (strbuf-len sb) 2)) sb)
-      ((fx>= i cnt) sb)
-      (t
-       (let* ((w (at meta i)) (p (fxand w 134217727)) (e (fxshr w 27)))
-         (if (fx>= p e)
-           (stream-blocks-loop s meta (fx+ i 1) cnt refs started? tcells sb cap)
-           (let ((b0 (byte s p)))
+                 ((fx< q 0) (stream-flat-inline s lo (fx+ i 1) hi dcnt-an clut (strbuf-push-byte! sb 96) cfg))
+                 ((and (fx< (fx+ q 1) hi) (fx= (byte s (fx+ q 1)) 96)) (sb-bail3 sb))
+                 (t (let* ((c0 (fx+ i 1))
+                           (tr (and (fx>= (fx- q c0) 2) (fx= (byte s c0) 32) (fx= (byte s (fx- q 1)) 32) (not (all-space-p s c0 q))))
+                           ((s1 !strbuf) (push-esc-fast! (push-lit! sb "<code>") s (if tr (fx+ c0 1) c0) (if tr (fx- q 1) q))))
+                      (stream-flat-inline s lo (fx+ q 1) hi dcnt-an clut (push-lit! s1 "</code>") cfg)))))))
+          ((fx= c 91)
+           (let ((rb (scan-flat-link-label s (fx+ i 1) (fx+ i 1) hi (directcfg-flut cfg))))
+             (if (fx<= rb (fx+ i 1)) (sb-bail3 sb)
+               (bind (lk u0 u1 t0 t1 lend) (parse-flat-link-tail s (fx+ rb 1) hi (directcfg-refs cfg))
+                 (if (fx= lk 0) (sb-bail3 sb)
+                   (let* (((s1 !strbuf) (emit-link-open-fast! s lk u0 u1 t0 t1 (directcfg-refs cfg) sb))
+                          ((s2 !strbuf) (stream-flat-body s lo hi (fx+ i 1) rb nil clut s1 cfg)))
+                     (if (fx<= (strbuf-len s2) 3) s2
+                       (stream-flat-inline s lo lend hi dcnt-an clut (push-lit! s2 "</a>") cfg))))))))
+          ((fx= c 33)
+           (if (and (fx< (fx+ i 1) hi) (fx= (byte s (fx+ i 1)) 91))
+             (bind (ik rb u0 u1 t0 t1 iend) (verify-flat-img-range s i hi)
+               (if (fx= ik 0) (sb-bail3 sb)
+                 (let* ((ok-u (safe-simple-url-range? s u0 u1))
+                        ((s1 !strbuf) (push-lit! sb "<img src=\""))
+                        ((s2 !strbuf) (if ok-u (strbuf-push-slice! s1 s u0 u1) s1))
+                        ((s3 !strbuf) (push-esc-fast! (push-lit! s2 "\" alt=\"") s (fx+ i 2) rb))
+                        ((s4 !strbuf) (strbuf-push-byte! s3 34))
+                        ((s5 !strbuf) (if (or (not (fx= ik 2)) (fx<= t1 t0)) s4
+                                        (strbuf-push-byte! (push-esc-fast! (push-lit! s4 " title=\"") s t0 t1) 34))))
+                   (stream-flat-inline s lo iend hi dcnt-an clut (push-lit! s5 " />") cfg))))
+             (stream-flat-inline s lo (fx+ i 1) hi dcnt-an clut (strbuf-push-byte! sb 33) cfg)))
+          ((fx= c 92)
+           (if (and (fx< (fx+ i 1) hi) (fx= (byte (flank-cls-lut) (byte s (fx+ i 1))) 2))
+             (stream-flat-inline s lo (fx+ i 2) hi dcnt-an clut (push-esc-b-fast! sb (byte s (fx+ i 1))) cfg)
+             (stream-flat-inline s lo (fx+ i 1) hi dcnt-an clut (strbuf-push-byte! sb 92) cfg)))
+          ((fx= c 60)
+           (let ((lt (classify-lt-range s i hi)))
              (cond
-               ((and (fx= b0 45) (fx= (fx- e p) 3) (fx= (byte s (fx+ p 1)) 45) (fx= (byte s (fx+ p 2)) 45))
-                (stream-blocks-loop s meta (fx+ i 1) cnt refs t tcells (m-sb-push-str sb "<hr />\n" cap) cap))
-               ((fx= b0 35)
-                (let ((lvl (count-byte-run s p e 35)))
-                  (if (and (fx>= lvl 1) (fx<= lvl 6) (fx< (fx+ p lvl) e) (fx= (byte s (fx+ p lvl)) 32))
-                    (let* ((c0 (skip-hws-fwd s (fx+ p lvl) e)) (c1 (skip-hws-bwd s c0 e)))
-                      (if (and (fx> c1 c0) (fx= (byte s (fx- c1 1)) 35))
-                        (m-sb-err-delims sb)
-                        (let* ((open-t (case lvl ((1) "<h1>") ((2) "<h2>") ((3) "<h3>") ((4) "<h4>") ((5) "<h5>") (else "<h6>")))
-                               (close-t (case lvl ((1) "</h1>\n") ((2) "</h2>\n") ((3) "</h3>\n") ((4) "</h4>\n") ((5) "</h5>\n") (else "</h6>\n")))
-                               ((o1 !strbuf) (s-seq sb cap (raw open-t) (emit-flat-span s c0 c1 refs sb cap) (raw close-t))))
-                          (stream-blocks-loop s meta (fx+ i 1) cnt refs t tcells o1 cap))))
-                    (m-sb-err-delims sb))))
-               ((and (fx= b0 96) (fence3-at? s p e))
-                (let* ((i0 (skip-hws-fwd s (fx+ p 3) e)) (i1 (skip-hws-bwd s i0 e))
-                       (fe (find-fence-close s meta (fx+ i 1) cnt))
-                       (le (simple-info-word-end s i0 i1)))
-                  (if (or (fx< fe 0) (fx< le 0)) (m-sb-err-delims sb)
-                    (let* (((o1 !strbuf)
-                            (if (fx> le i0)
-                              (s-seq sb cap "<pre><code class=\"language-" (m-sb-push-escaped-range sb s i0 le cap) "\">")
-                              (m-sb-push-str sb "<pre><code>" cap)))
-                           ((o2 !strbuf)
-                            (if (fx= (fx+ i 1) fe)
-                              (m-sb-push-str o1 "</code></pre>\n" cap)
-                              (let ((bstart (fxand (at meta (fx+ i 1)) 134217727))
-                                    (bend (fxand (at meta fe) 134217727)))
-                                (s-seq o1 cap (m-sb-push-escaped-range o1 s bstart bend cap) "</code></pre>\n")))))
-                      (stream-blocks-loop s meta (fx+ fe 1) cnt refs t tcells o2 cap)))))
-               ((and (fx= b0 62) (fx< (fx+ p 2) e) (fx= (byte s (fx+ p 1)) 32)
-                     (safe-para-start? (byte s (fx+ p 2)))
-                     (or (fx= (fx+ i 1) cnt)
-                         (let ((wn (at meta (fx+ i 1)))) (fx>= (fxand wn 134217727) (fxshr wn 27)))))
-                (let (((o1 !strbuf) (s-seq sb cap "<blockquote>\n<p>"
-                                      (emit-flat-span s (fx+ p 2) (skip-hws-bwd s (fx+ p 2) e) refs sb cap)
-                                      "</p>\n</blockquote>\n")))
-                  (stream-blocks-loop s meta (fx+ i 1) cnt refs t tcells o1 cap)))
-               ((and (fx= b0 124) (fx> e (fx+ p 1)) (fx= (byte s (fx- e 1)) 124) (fx< (fx+ i 1) cnt))
-                (let* ((w1 (at meta (fx+ i 1))) (p1 (fxand w1 134217727)) (e1 (fxshr w1 27)))
-                  (if (and (fx< p1 e1) (fx= (byte s p1) 124) (fx= (byte s (fx- e1 1)) 124))
-                    (let ((da (parse-fast-delim-row s (fx+ p1 1) e1 0 0))
-                          (te (find-table-end s meta (fx+ i 2) cnt)))
-                      (if (or (fx< da 0) (fx< te 0)) (m-sb-err-delims sb)
-                        (let* ((nc (fxand da 31)) (al (fxshr da 5))
-                               (tc1 (fx+ tcells (fx* nc (fx+ 1 (fx- te (fx+ i 2)))))))
-                          (if (fx> tc1 500000) (m-sb-err-delims sb)
-                            (let* (((o1 !strbuf) (m-sb-push-str sb "<table>\n<thead>\n<tr>\n" cap))
-                                   ((o2 !strbuf) (stream-table-row s (fx+ p 1) e 0 nc al t refs o1 cap))
-                                   ((o3 !strbuf) (if (fx<= (strbuf-len o2) 2) o2 (m-sb-push-str o2 "</tr>\n</thead>\n" cap)))
-                                   ((o4 !strbuf) (stream-table-body s meta (fx+ i 2) te nc al nil refs o3 cap)))
-                              (stream-blocks-loop s meta te cnt refs t tc1 o4 cap))))))
-                    (m-sb-err-delims sb))))
-               ((and (fx= b0 45) (fx< (fx+ p 2) e) (fx= (byte s (fx+ p 1)) 32))
-                (let ((le (find-ulist-end s meta i cnt)))
-                  (if (fx< le 0) (m-sb-err-delims sb)
-                    (stream-blocks-loop s meta le cnt refs t tcells (stream-ulist s meta i le refs (m-sb-push-str sb "<ul>\n" cap) cap) cap))))
-               ((fx= b0 91)
-                (bind (ok _l _u _t) (try-simple-ref-line s p e)
-                  (if ok (stream-blocks-loop s meta (fx+ i 1) cnt refs started? tcells sb cap) (m-sb-err-delims sb))))
-               ((safe-para-start? b0)
-                (let ((pe (find-para-end s meta i cnt t)))
-                  (if (fx< pe 0) (m-sb-err-delims sb)
-                    (stream-blocks-loop s meta pe cnt refs t tcells (stream-para s meta i pe t refs (m-sb-push-str sb "<p>" cap) cap) cap))))
-               (t (m-sb-err-delims sb)))))))))
+               ((fx< lt 0) (sb-bail3 sb))
+               ((fx= lt i) (stream-flat-inline s lo (fx+ i 1) hi dcnt-an clut (push-lit! sb "&lt;") cfg))
+               (t (let* ((u0 (fx+ i 1)) (u1 (fx- lt 1))
+                         ((s1 !strbuf) (strbuf-push-slice! (push-lit! sb "<a href=\"") s u0 u1))
+                         ((s2 !strbuf) (strbuf-push-slice! (push-lit! s1 "\">") s u0 u1)))
+                    (stream-flat-inline s lo lt hi dcnt-an clut (push-lit! s2 "</a>") cfg))))))
+          ((fx= c 95)
+           (if (and (fx> i lo) (fx< (fx+ i 1) hi) (alnum-p (byte s (fx- i 1))) (alnum-p (byte s (fx+ i 1))))
+             (stream-flat-inline s lo (fx+ i 1) hi dcnt-an clut (strbuf-push-byte! sb 95) cfg)
+             (sb-bail3 sb)))
+          ((or (fx= c 34) (fx= c 39) (fx= c 62))
+           (stream-flat-inline s lo (fx+ i 1) hi dcnt-an clut (push-esc-b-fast! sb c) cfg))
+          (t (sb-bail3 sb))))))
 
-  ;; Single-pass zero-AST streaming Markdown -> HTML fast path over normalized src and flat packed line table meta.
-  ;; Returns (values status html): status 1=Ok html, 0=bail to full parser, -1=max-output-bytes exceeded.
-  (def stream-md-to-html ((s str) (meta i64-vec) (cnt i64) (cap i64) (sz i64)) -> (values i64 str)
-    (if (fx= cnt 0)
-      (values 1 "")
-      (bind (ok refs) (collect-fast-refs s meta 0 cnt nil t (map))
-        (if (not ok)
-          (values 0 "")
-          (let* (((sb !strbuf) (stream-blocks-loop s meta 0 cnt refs nil 0 (strbuf-new sz) cap))
-                 (n (strbuf-len sb)))
-            (cond
-              ((fx= n 2) (values 0 ""))
-              ((fx= n 0)
-               (values
-                 (cond
-                   ((fx<= cap 0) -1)
-                   ((fx> cnt 0) 0)
-                   (t 1))
-                 ""))
-              (t (values 1 (strbuf-to-str sb))))))))))
+  ;; Inline macro emitting structural tape tag 7 code 0..9 unchecked (caller proved rem >= 32).
+  (defmacro emit-struct-fast! (sb code)
+    `(case ,code
+       (0 (push-lit! ,sb "<ul>\n"))
+       (1 (push-lit! ,sb "</ul>\n"))
+       (2 (push-lit! ,sb "\n<ul>\n"))
+       (3 (push-lit! ,sb "</ul>\n</li>\n"))
+       (4 (push-lit! ,sb "<table>\n<thead>\n<tr>\n"))
+       (5 (push-lit! ,sb "</tr>\n</thead>\n<tbody>\n<tr>\n"))
+       (6 (push-lit! ,sb "</tr>\n</thead>\n</table>\n"))
+       (7 (push-lit! ,sb "<tr>\n"))
+       (8 (push-lit! ,sb "</tr>\n"))
+       (else (push-lit! ,sb "</tbody>\n</table>\n"))))
+
+  ;; Inline macro emitting opening tag for inline tape tag 1/2/5/8/9 unchecked (caller proved headroom).
+  (defmacro emit-open-fast! (sb tag c)
+    `(case ,tag
+       (9 (case ,c (0 (push-lit! ,sb "<td>")) (1 (push-lit! ,sb "<td align=\"left\">"))
+            (2 (push-lit! ,sb "<td align=\"center\">")) (3 (push-lit! ,sb "<td align=\"right\">"))
+            (4 (push-lit! ,sb "<th>")) (5 (push-lit! ,sb "<th align=\"left\">"))
+            (6 (push-lit! ,sb "<th align=\"center\">")) (else (push-lit! ,sb "<th align=\"right\">"))))
+       (2 (push-lit! ,sb "<p>"))
+       (8 (case (fxand ,c 3)
+            (1 (push-lit! ,sb "<li><input type=\"checkbox\" disabled=\"\" /> "))
+            (2 (push-lit! ,sb "<li><input type=\"checkbox\" checked=\"\" disabled=\"\" /> "))
+            (else (push-lit! ,sb "<li>"))))
+       (1 (case ,c (1 (push-lit! ,sb "<h1>")) (2 (push-lit! ,sb "<h2>")) (3 (push-lit! ,sb "<h3>"))
+            (4 (push-lit! ,sb "<h4>")) (5 (push-lit! ,sb "<h5>")) (else (push-lit! ,sb "<h6>"))))
+       (else (push-lit! ,sb "<blockquote>\n<p>"))))
+
+  ;; Inline macro emitting closing tag for inline tape tag 1/2/5/8/9 unchecked (caller proved headroom).
+  (defmacro emit-close-fast! (sb tag c)
+    `(case ,tag
+       (9 (if (fx= (fxand ,c 4) 0) (push-lit! ,sb "</td>\n") (push-lit! ,sb "</th>\n")))
+       (2 (push-lit! ,sb "</p>\n"))
+       (8 (if (fx= (fxand ,c 4) 0) ,sb (push-lit! ,sb "</li>\n")))
+       (1 (case ,c (1 (push-lit! ,sb "</h1>\n")) (2 (push-lit! ,sb "</h2>\n")) (3 (push-lit! ,sb "</h3>\n"))
+            (4 (push-lit! ,sb "</h4>\n")) (5 (push-lit! ,sb "</h5>\n")) (else (push-lit! ,sb "</h6>\n"))))
+       (else (push-lit! ,sb "</p>\n</blockquote>\n"))))
+
+  ;; Local inline EOL finder via AVX2 bytes-find-byte-in.
+  (def- d-eol ((s str) (pos i64) (n i64)) -> i64
+    (if (fx>= pos n) n (let ((nl (bytes-find-byte-in s pos n 10))) (if (fx< nl 0) n nl))))
+
+  ;; Local inline leading ASCII space skip.
+  (def- d-skip-sp ((s str) (i i64) (end i64)) -> i64
+    (if (and (fx< i end) (fx= (byte s i) 32)) (d-skip-sp s (fx+ i 1) end) i))
+
+  ;; Local inline horizontal whitespace skip forward.
+  (def- d-hws-fwd ((s str) (i i64) (end i64)) -> i64
+    (if (and (fx< i end) (let ((b (byte s i))) (or (fx= b 32) (fx= b 9)))) (d-hws-fwd s (fx+ i 1) end) i))
+
+  ;; Local inline horizontal whitespace skip backward.
+  (def- d-hws-bwd ((s str) (lo i64) (hi i64)) -> i64
+    (if (and (fx> hi lo) (let ((b (byte s (fx- hi 1)))) (or (fx= b 32) (fx= b 9)))) (d-hws-bwd s lo (fx- hi 1)) hi))
+
+  ;; True when line starting at pos is EOF or blank (spaces/tabs only).
+  (def- d-blank? ((s str) (pos i64) (n i64)) -> bool
+    (if (fx>= pos n) t
+      (let ((b (byte s pos)))
+        (cond ((fx= b 10) t) ((or (fx= b 32) (fx= b 9)) (d-blank? s (fx+ pos 1) n)) (t nil)))))
+
+  ;; Skips consecutive blank lines starting at pos.
+  (def- d-skip-blanks ((s str) (pos i64) (n i64)) -> i64
+    (if (fx>= pos n) n
+      (let ((eol (d-eol s pos n)))
+        (if (fx>= (d-hws-fwd s pos eol) eol) (d-skip-blanks s (if (fx< eol n) (fx+ eol 1) n) n) pos))))
+
+  ;; 1-byte scalar clean-span scanner for short table cells (< 20 B) avoiding the 4-byte loop BCE prologue.
+  (def- scan-clean-short ((s str) (i i64) (hi i64) (clut u8-vec)) -> i64
+    (if (and (fx< i hi) (fx= (at clut (byte s i)) 0)) (scan-clean-short s (fx+ i 1) hi clut) i))
+
+  ;; Fast scalar scan for pipe '|' or backslash '\' inside a short table cell s[i..end); returns -1 on '\', else pipe pos or end.
+  (def- scan-cell-stop ((s str) (i i64) (end i64)) -> i64
+    (if (fx>= i end) end
+      (let ((b (byte s i)))
+        (cond ((fx= b 124) i) ((fx= b 92) -1) (t (scan-cell-stop s (fx+ i 1) end))))))
+
+  ;; Streams ncols pipe-delimited table cells from s[cur..end) directly into sb (single pass for '|' + '\', inline <th>/<td>).
+  (def- stream-row-cells! ((s str) (cur i64) (end i64) (k i64) (ncols i64) (aligns i64) (th-bit i64)
+                           (sb !strbuf) (cfg DirectCfg)) -> !strbuf
+    (if (fx>= k ncols)
+      sb
+      (let ((p (scan-cell-stop s cur end)))
+        (if (fx< p 0)
+          (sb-bail3 sb)
+          (let* ((clo
+                   (if (fx< cur p)
+                     (let ((b0 (byte s cur)))
+                       (cond
+                         ((fx= b0 32)
+                          (let ((c1 (fx+ cur 1))) (if (and (fx< c1 p) (let ((b1 (byte s c1))) (or (fx= b1 32) (fx= b1 9)))) (d-hws-fwd s c1 p) c1)))
+                         ((fx= b0 9) (d-hws-fwd s (fx+ cur 1) p))
+                         (t cur)))
+                     cur))
+                 (chi
+                   (if (fx< clo p)
+                     (let ((be (byte s (fx- p 1))))
+                       (cond
+                         ((fx= be 32)
+                          (let ((e1 (fx- p 1))) (if (and (fx> e1 clo) (let ((b1 (byte s (fx- e1 1)))) (or (fx= b1 32) (fx= b1 9)))) (d-hws-bwd s clo e1) e1)))
+                         ((fx= be 9) (d-hws-bwd s clo (fx- p 1)))
+                         (t p)))
+                     clo))
+                 (nxt (if (fx< p end) (fx+ p 1) end))
+                 (al (fxor th-bit (fxand (fxshr aligns (fx* k 2)) 3)))
+                 ((s1 !strbuf) (emit-open-fast! sb 9 al)))
+            (if (fx>= clo chi)
+              (stream-row-cells! s nxt end (fx+ k 1) ncols aligns th-bit
+                (if (fx= th-bit 0) (push-lit! s1 "</td>\n") (push-lit! s1 "</th>\n")) cfg)
+              (let* ((clut (directcfg-clut cfg))
+                     (first (if (fx< (fx- chi clo) 20) (scan-clean-short s clo chi clut) (scan-clean-u8 s clo chi clut))))
+                (cond
+                  ((fx>= first chi)
+                   (let (((s2 !strbuf) (strbuf-push-slice! s1 s clo chi)))
+                     (stream-row-cells! s nxt end (fx+ k 1) ncols aligns th-bit
+                       (if (fx= th-bit 0) (push-lit! s2 "</td>\n") (push-lit! s2 "</th>\n")) cfg)))
+                  ((fx<= (directcfg-md cfg) 0) (sb-bail3 s1))
+                  (t
+                   (let* (((s2 !strbuf) (if (fx> first clo) (strbuf-push-slice! s1 s clo first) s1))
+                          ((s3 !strbuf) (stream-flat-inline s clo first chi (if (fx< 1 (directcfg-md cfg)) 1 0) clut s2 cfg)))
+                     (if (fx<= (strbuf-len s3) 3) s3
+                       (stream-row-cells! s nxt end (fx+ k 1) ncols aligns th-bit
+                         (if (fx= th-bit 0) (push-lit! s3 "</td>\n") (push-lit! s3 "</th>\n")) cfg))))))))))))
+
+  ;; Strips optional outer pipes/hws on s[p..eol) and streams ncols cells directly into sb (also checks tail for '\').
+  (def- stream-table-row! ((s str) (p i64) (eol i64) (ncols i64) (aligns i64) (th-bit i64)
+                          (sb !strbuf) (cfg DirectCfg)) -> !strbuf
+    (let* ((thi (d-hws-bwd s p eol))
+           (lo (if (and (fx< p thi) (fx= (byte s p) 124)) (fx+ p 1) p))
+           (hi (if (and (fx> thi lo) (fx= (byte s (fx- thi 1)) 124)) (fx- thi 1) thi)))
+      (stream-row-cells! s lo hi 0 ncols aligns th-bit sb cfg)))
+
+  ;; Pure self-tail-recursive pre-scan locating the end of a GFM table body (returns (values end-pos tc-after), or (-1, 0) on bail).
+  (def- find-table-end ((s str) (pos i64) (n i64) (ncols i64) (tc i64) (max-tc i64)) -> (values i64 i64)
+    (if (fx>= pos n) (values pos tc)
+      (let* ((eol (d-eol s pos n)) (p (d-skip-sp s pos eol)) (ind (fx- p pos)))
+        (cond
+          ((fx>= p eol) (values pos tc))
+          ((fx= (byte s p) 9) (values -1 0))
+          ((and (fx<= ind 3)
+                (let ((ch (byte s p)))
+                  (and (not (fx= ch 124))
+                       (or (fx= ch 62) (fx= ch 35) (fx= ch 96) (fx= ch 126) (fx= ch 45) (fx= ch 42)
+                           (fx= ch 95) (fx= ch 43) (digit-p ch)))))
+           (values -1 0))
+          (t (let ((tc1 (fx+ tc ncols)))
+               (if (fx> tc1 max-tc) (values -1 0)
+                 (find-table-end s (if (fx< eol n) (fx+ eol 1) n) n ncols tc1 max-tc))))))))
+
+  ;; Strictly self-tail-recursive GFM table body streamer over s[pos..end-pos) returning !strbuf (O(1) stack on --wasm-no-tail-call).
+  (def- stream-table-body! ((s str) (pos i64) (end-pos i64) (ncols i64) (aligns i64) (has-body bool)
+                            (sb !strbuf) (rem i64) (cfg DirectCfg)) -> !strbuf
+    (let ((n (directcfg-n cfg))
+          (cap (directcfg-cap cfg)))
+      (if (fx>= pos end-pos)
+        (let ((r0 (if (fx>= rem 32) rem (fx- cap (strbuf-len sb)))))
+          (cond
+            ((fx< r0 32) (sb-bail3 sb))
+            (has-body (push-lit! sb "</tbody>\n</table>\n"))
+            (t (push-lit! sb "</tr>\n</thead>\n</table>\n"))))
+        (let* ((eol (d-eol s pos n)) (p (d-skip-sp s pos eol))
+               (need (fx+ (fx* (fx- eol p) (directcfg-factor cfg)) (fx+ (fx* ncols 32) 64)))
+               (r0 (if (fx>= rem need) rem (fx- cap (strbuf-len sb)))))
+          (if (fx< r0 need) (sb-bail3 sb)
+            (let* (((s1 !strbuf) (if has-body (push-lit! sb "<tr>\n") (push-lit! sb "</tr>\n</thead>\n<tbody>\n<tr>\n")))
+                   ((s2 !strbuf) (stream-table-row! s p eol ncols aligns 0 s1 cfg)))
+              (if (fx<= (strbuf-len s2) 3) s2
+                (stream-table-body! s (if (fx< eol n) (fx+ eol 1) n) end-pos ncols aligns t
+                  (push-lit! s2 "</tr>\n") (fx- r0 need) cfg))))))))
+
+  ;; Fast 1-byte precheck before cross-module count-hr-chars (rejects '- foo' immediately at byte p+2).
+  (defmacro not-hr-fast? (s p eol ch)
+    `(or (fx= ,ch 43)
+         (and (fx< (fx+ ,p 2) ,eol)
+              (let ((_hb (byte ,s (fx+ ,p 2)))) (and (not (fx= _hb ,ch)) (not (fx= _hb 32)) (not (fx= _hb 9)))))
+         (fx< (count-hr-chars ,s ,p ,eol ,ch 0) 3)))
+
+  ;; Fast 1-byte precheck for thematic break >= 3 matching chars.
+  (defmacro is-hr-fast? (s p eol ch)
+    `(and (or (fx= ,ch 45) (fx= ,ch 42) (fx= ,ch 95))
+          (fx<= (fx+ ,p 3) ,eol)
+          (let ((_hb1 (byte ,s (fx+ ,p 1))))
+            (and (or (fx= _hb1 ,ch) (fx= _hb1 32) (fx= _hb1 9))
+                 (let ((_hb2 (byte ,s (fx+ ,p 2))))
+                   (and (or (fx= _hb2 ,ch) (fx= _hb2 32) (fx= _hb2 9))
+                        (fx>= (count-hr-chars ,s ,p ,eol ,ch 0) 3)))))))
+
+  ;; Pure self-tail-recursive pre-scan locating the end of a tight bullet list (incl. 2-space sublists); returns end-pos or -1 on bail.
+  (def- find-list-end ((s str) (pos i64) (n i64) (ch i64) (sub-ch i64)) -> i64
+    (if (fx>= pos n)
+      pos
+      (let* ((eol (d-eol s pos n))
+             (nxt (if (fx< eol n) (fx+ eol 1) n)))
+        (cond
+            ((fx> sub-ch 0)
+             (if (and (fx<= (fx+ pos 4) eol) (fx= (byte s pos) 32) (fx= (byte s (fx+ pos 1)) 32)
+                      (fx= (byte s (fx+ pos 2)) sub-ch) (fx= (byte s (fx+ pos 3)) 32)
+                      (not-hr-fast? s (fx+ pos 2) eol sub-ch))
+               (find-list-end s nxt n ch sub-ch)
+               (find-list-end s pos n ch 0)))
+            ((and (fx<= (fx+ pos 2) eol) (fx= (byte s pos) ch) (fx= (byte s (fx+ pos 1)) 32)
+                  (not-hr-fast? s pos eol ch))
+             (let ((sc (if (and (fx< (fx+ nxt 4) n) (fx= (byte s nxt) 32) (fx= (byte s (fx+ nxt 1)) 32)
+                                (let ((c2 (byte s (fx+ nxt 2))))
+                                  (and (or (fx= c2 45) (fx= c2 42) (fx= c2 43))
+                                       (fx= (byte s (fx+ nxt 3)) 32)
+                                       (not-hr-fast? s (fx+ nxt 2) (d-eol s nxt n) c2))))
+                         (byte s (fx+ nxt 2)) 0)))
+               (find-list-end s nxt n ch sc)))
+            ((d-blank? s pos n)
+             (let ((nb (d-skip-blanks s pos n)))
+               (if (fx>= nb n) nb
+                 (let* ((neol (d-eol s nb n)) (np (d-skip-sp s nb neol)) (nind (fx- np nb)))
+                   (if (or (fx>= nind 2) (and (fx< np neol) (fx= (byte s np) 9))
+                           (and (fx<= nind 3) (fx< np neol) (fx= (byte s np) ch)
+                                (or (fx= (fx+ np 1) neol) (hws-p (byte s (fx+ np 1))))
+                                (not-hr-fast? s np neol ch)))
+                     -1 nb)))))
+            (t -1)))))
+
+  ;; Strictly self-tail-recursive tight bullet list + 2-space sublist streamer over s[pos..end-pos) returning !strbuf (O(1) stack).
+  (def- stream-list-self! ((s str) (pos i64) (end-pos i64) (ch i64) (sub-ch i64) (sb !strbuf) (rem i64) (cfg DirectCfg)) -> !strbuf
+    (let ((n (directcfg-n cfg))
+          (cap (directcfg-cap cfg)))
+      (if (fx>= pos end-pos)
+        (let ((r0 (if (fx>= rem 24) rem (fx- cap (strbuf-len sb)))))
+          (cond
+            ((fx< r0 24) (sb-bail3 sb))
+            ((fx> sub-ch 0)
+             (push-lit! (push-lit! sb "</ul>\n</li>\n") "</ul>\n"))
+            (t (push-lit! sb "</ul>\n"))))
+        (let* ((eol (d-eol s pos n))
+               (nxt (if (fx< eol n) (fx+ eol 1) n)))
+          (cond
+            ((fx> sub-ch 0)
+             (if (and (fx<= (fx+ pos 4) eol) (fx= (byte s pos) 32) (fx= (byte s (fx+ pos 1)) 32)
+                      (fx= (byte s (fx+ pos 2)) sub-ch) (fx= (byte s (fx+ pos 3)) 32)
+                      (not-hr-fast? s (fx+ pos 2) eol sub-ch))
+               (let ((ihi (d-hws-bwd s (fx+ pos 4) eol)))
+                 (bind (ok task tlo) (extract-fast-task s (fx+ pos 4) ihi)
+                   (if (not ok) (sb-bail3 sb)
+                     (let* ((need (fx+ (fx* (fx- ihi tlo) (directcfg-factor cfg)) 96))
+                            (r0 (if (fx>= rem need) rem (fx- cap (strbuf-len sb)))))
+                       (if (fx< r0 need) (sb-bail3 sb)
+                         (let* (((s1 !strbuf) (emit-open-fast! sb 8 task))
+                                (clut (directcfg-clut cfg))
+                                (first (if (fx>= tlo ihi) ihi (scan-clean-u8 s tlo ihi clut))))
+                           (cond
+                             ((fx>= first ihi)
+                              (let (((s2 !strbuf) (if (fx> ihi tlo) (strbuf-push-slice! s1 s tlo ihi) s1)))
+                                (stream-list-self! s nxt end-pos ch sub-ch (push-lit! s2 "</li>\n") (fx- r0 need) cfg)))
+                             ((fx>= 2 (directcfg-md cfg)) (sb-bail3 s1))
+                             (t (let* (((s2 !strbuf) (if (fx> first tlo) (strbuf-push-slice! s1 s tlo first) s1))
+                                       ((s3 !strbuf) (stream-flat-inline s tlo first ihi (if (fx< 3 (directcfg-md cfg)) 1 0) clut s2 cfg)))
+                                  (if (fx<= (strbuf-len s3) 3) s3
+                                    (stream-list-self! s nxt end-pos ch sub-ch (push-lit! s3 "</li>\n") (fx- r0 need) cfg)))))))))))
+               (let ((r0 (if (fx>= rem 16) rem (fx- cap (strbuf-len sb)))))
+                 (if (fx< r0 16) (sb-bail3 sb)
+                   (stream-list-self! s pos end-pos ch 0 (push-lit! sb "</ul>\n</li>\n") (fx- r0 16) cfg)))))
+            ((d-blank? s pos n)
+             (let ((r0 (if (fx>= rem 8) rem (fx- cap (strbuf-len sb)))))
+               (if (fx< r0 8) (sb-bail3 sb) (push-lit! sb "</ul>\n"))))
+            (t
+             (let ((ihi (d-hws-bwd s (fx+ pos 2) eol)))
+               (bind (ok task tlo) (extract-fast-task s (fx+ pos 2) ihi)
+                 (if (not ok) (sb-bail3 sb)
+                   (let* ((need (fx+ (fx* (fx- ihi tlo) (directcfg-factor cfg)) 96))
+                          (r0 (if (fx>= rem need) rem (fx- cap (strbuf-len sb)))))
+                     (if (fx< r0 need) (sb-bail3 sb)
+                       (let* (((s1 !strbuf) (emit-open-fast! sb 8 task))
+                              (clut (directcfg-clut cfg))
+                              (first (if (fx>= tlo ihi) ihi (scan-clean-u8 s tlo ihi clut)))
+                              ((s2 !strbuf)
+                                (cond
+                                  ((fx>= first ihi) (if (fx> ihi tlo) (strbuf-push-slice! s1 s tlo ihi) s1))
+                                  ((fx>= 1 (directcfg-md cfg)) (sb-bail3 s1))
+                                  (t (let (((sa !strbuf) (if (fx> first tlo) (strbuf-push-slice! s1 s tlo first) s1)))
+                                       (stream-flat-inline s tlo first ihi (if (fx< 2 (directcfg-md cfg)) 1 0) clut sa cfg))))))
+                         (if (and (fx< first ihi) (fx<= (strbuf-len s2) 3)) s2
+                           (let ((sc (if (and (fx< (fx+ nxt 4) end-pos) (fx= (byte s nxt) 32) (fx= (byte s (fx+ nxt 1)) 32)
+                                              (let ((c2 (byte s (fx+ nxt 2))))
+                                                (and (or (fx= c2 45) (fx= c2 42) (fx= c2 43))
+                                                     (fx= (byte s (fx+ nxt 3)) 32)
+                                                     (not-hr-fast? s (fx+ nxt 2) (d-eol s nxt n) c2))))
+                                       (byte s (fx+ nxt 2)) 0)))
+                             (if (fx> sc 0)
+                               (if (fx< (directcfg-md cfg) 2) (sb-bail3 s2)
+                                 (stream-list-self! s nxt end-pos ch sc (push-lit! s2 "\n<ul>\n") (fx- r0 need) cfg))
+                               (stream-list-self! s nxt end-pos ch 0 (push-lit! s2 "</li>\n") (fx- r0 need) cfg))))))))))))))))
+
+  ;; Emits one single-line plain paragraph s[p..hi) into sb (headroom pre-checked by caller) and returns !strbuf.
+  (def- stream-para-only! ((s str) (p i64) (hi i64) (sb !strbuf) (cfg DirectCfg)) -> !strbuf
+    (let* (((s1 !strbuf) (push-lit! sb "<p>"))
+           (clut (directcfg-clut cfg))
+           (first (if (fx>= p hi) hi (scan-clean-u8 s p hi clut))))
+      (cond
+        ((fx>= first hi) (push-lit! (if (fx> hi p) (strbuf-push-slice! s1 s p hi) s1) "</p>\n"))
+        ((fx<= (directcfg-md cfg) 0) (sb-bail3 s1))
+        (t (let* (((s2 !strbuf) (if (fx> first p) (strbuf-push-slice! s1 s p first) s1))
+                  ((s3 !strbuf) (stream-flat-inline s p first hi (if (fx< 1 (directcfg-md cfg)) 1 0) clut s2 cfg)))
+             (if (fx<= (strbuf-len s3) 3) s3 (push-lit! s3 "</p>\n")))))))
+
+  ;; Pure pre-scan + dispatch info for paragraph or GFM pipe table at s[p..eol): returns (values kind after-pos tc2 ncols aligns after-d).
+  ;; kind: 0=bail, 1=single-line paragraph, 2=GFM table.
+  (def- classify-para-or-tbl ((s str) (p i64) (eol i64) (nxt i64) (n i64) (tcells i64) (max-tc i64))
+    -> (values i64 i64 i64 i64 i64 i64)
+    (if (d-blank? s nxt n)
+      (values 1 nxt tcells 0 0 0)
+      (let* ((eol2 (d-eol s nxt n)) (p2 (d-skip-sp s nxt eol2)) (ind2 (fx- p2 nxt)))
+        (if (or (fx> ind2 3) (fx>= p2 eol2) (fx= (byte s p2) 9)
+                (let ((c2 (byte s p2))) (and (not (fx= c2 124)) (not (fx= c2 45)) (not (fx= c2 58)))))
+          (values 0 0 0 0 0 0)
+          (let ((packed (parse-delim-row-packed s p2 eol2)))
+            (if (fx< packed 0) (values 0 0 0 0 0 0)
+              (let ((ncols (fxand packed 63)) (hcnt (count-header-cells-fast s p eol)))
+                (if (not (fx= hcnt ncols)) (values 0 0 0 0 0 0)
+                  (let ((tc1 (fx+ tcells ncols)) (after-d (if (fx< eol2 n) (fx+ eol2 1) n)))
+                    (if (fx> tc1 max-tc) (values 0 0 0 0 0 0)
+                      (bind (tend tc2) (find-table-end s after-d n ncols tc1 max-tc)
+                        (if (fx< tend 0) (values 0 0 0 0 0 0)
+                          (values 2 tend tc2 ncols (fxshr packed 6) after-d)))))))))))))
+
+  ;; Emits a verified GFM table (header + body) over s[p..tend) into sb and returns !strbuf (zero mutual recursion).
+  (def- stream-table-whole! ((s str) (p i64) (eol i64) (after-d i64) (tend i64) (ncols i64) (aligns i64)
+                            (sb !strbuf) (rem i64) (cfg DirectCfg)) -> !strbuf
+    (let* ((need (fx+ (fx* (fx- eol p) (directcfg-factor cfg)) (fx+ (fx* ncols 32) 64)))
+           (r0 (if (fx>= rem need) rem (fx- (directcfg-cap cfg) (strbuf-len sb)))))
+      (if (fx< r0 need) (sb-bail3 sb)
+        (let* (((s1 !strbuf) (push-lit! sb "<table>\n<thead>\n<tr>\n"))
+               ((s2 !strbuf) (stream-table-row! s p eol ncols aligns 4 s1 cfg)))
+          (if (fx<= (strbuf-len s2) 3) s2
+            (stream-table-body! s after-d tend ncols aligns nil s2 (fx- r0 need) cfg))))))
+
+  ;; Helper macro handling paragraph/table dispatch inside stream-blocks-loop via strict self-tail-recursion.
+  (defmacro sbl-para-or-tbl! (s p eol nxt n tcells seen-refs sb rem nhs cfg)
+    `(if (d-blank? ,s ,nxt ,n)
+       (let* ((_phi (d-hws-bwd ,s ,p ,eol))
+              (_pnd (fx+ (fx* (fx- _phi ,p) (directcfg-factor ,cfg)) 32))
+              (_pr0 (if (fx>= ,rem _pnd) ,rem (fx- (directcfg-cap ,cfg) (strbuf-len ,sb)))))
+         (if (fx< _pr0 _pnd) (sb-bail3 ,sb)
+           (let (((_sp !strbuf) (stream-para-only! ,s ,p _phi ,sb ,cfg)))
+             (if (fx<= (strbuf-len _sp) 3) _sp
+               (stream-blocks-loop ,s ,nxt ,tcells ,seen-refs _sp (fx- _pr0 _pnd) ,nhs ,cfg)))))
+       (bind (_tk _ta _tc2 _nc _al _ad) (classify-para-or-tbl ,s ,p ,eol ,nxt ,n ,tcells (directcfg-max-tc ,cfg))
+         (if (fx= _tk 2)
+           (let* (((_st !strbuf) (stream-table-whole! ,s ,p ,eol _ad _ta _nc _al ,sb ,rem ,cfg))
+                  (_stl (strbuf-len _st)))
+             (if (fx<= _stl 3) _st
+               (stream-blocks-loop ,s _ta _tc2 ,seen-refs _st (fx- (directcfg-cap ,cfg) _stl) ,nhs ,cfg)))
+           (sb-bail3 ,sb)))))
+
+  ;; Zero-tape 1-pass Markdown block+inline streamer (strictly self-tail-recursive -> O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- stream-blocks-loop ((s str) (pos i64) (tcells i64) (seen-refs i64)
+                            (sb !strbuf) (rem i64) (nhs i64) (cfg DirectCfg)) -> !strbuf
+    (let ((n (directcfg-n cfg))
+          (cap (directcfg-cap cfg)))
+      (if (fx>= pos n)
+        (if (fx= seen-refs (directcfg-exp-refs cfg)) sb (sb-bail3 sb))
+        (let* ((eol (d-eol s pos n))
+               (nxt (if (fx< eol n) (fx+ eol 1) n))
+               (p (d-skip-sp s pos eol))
+               (ind (fx- p pos)))
+          (cond
+            ((fx>= p eol) (stream-blocks-loop s nxt tcells seen-refs sb rem nhs cfg))
+            ((or (fx= (byte s p) 9) (fx>= ind 4)) (sb-bail3 sb))
+            (t
+             (let ((ch (byte s p)))
+               (cond
+                 ((fx= ch 35)
+                  (let* ((lvl (count-byte-run s p eol 35))
+                         (after (fx+ p lvl)))
+                    (if (and (fx>= lvl 1) (fx<= lvl 6) (or (fx= after eol) (hws-p (byte s after))))
+                      (let* ((lo (d-hws-fwd s after eol))
+                             (hi (strip-atx-closing s lo eol))
+                             (need (fx+ (fx* (fx- hi lo) (directcfg-factor cfg)) 32))
+                             (r0 (if (fx>= rem need) rem (fx- cap (strbuf-len sb)))))
+                        (if (fx< r0 need)
+                          (sb-bail3 sb)
+                          (let* (((s1 !strbuf) (emit-open-fast! sb 1 lvl))
+                                 (first (if (fx>= lo hi) hi (scan-clean-u8 s lo hi (directcfg-clut cfg)))))
+                            (cond
+                              ((fx>= first hi)
+                               (let (((s2 !strbuf) (if (fx> hi lo) (strbuf-push-slice! s1 s lo hi) s1)))
+                                 (stream-blocks-loop s nxt tcells seen-refs (emit-close-fast! s2 1 lvl) (fx- r0 need) nhs cfg)))
+                              ((fx<= (directcfg-md cfg) 0) (sb-bail3 s1))
+                              (t
+                               (let* (((s2 !strbuf) (if (fx> first lo) (strbuf-push-slice! s1 s lo first) s1))
+                                      ((s3 !strbuf) (stream-flat-inline s lo first hi (if (fx< 1 (directcfg-md cfg)) 1 0) (directcfg-clut cfg) s2 cfg)))
+                                 (if (fx<= (strbuf-len s3) 3) s3
+                                   (stream-blocks-loop s nxt tcells seen-refs (emit-close-fast! s3 1 lvl) (fx- r0 need) nhs cfg))))))))
+                      (sbl-para-or-tbl! s p eol nxt n tcells seen-refs sb rem nhs cfg))))
+                 ((or (fx= ch 96) (fx= ch 126))
+                  (let* ((flen (count-byte-run s p eol ch)) (after (fx+ p flen)))
+                    (if (and (fx>= flen 3) (or (fx= ch 126) (fx< (bytes-find-byte-in s after eol 96) 0)))
+                      (let* ((ilo (d-hws-fwd s after eol)) (ihi0 (d-hws-bwd s ilo eol))
+                             (ihi (scan-first-word-end s ilo ihi0)))
+                        (if (or (fx> ind 0) (fx>= (bytes-find-byte-in s ilo ihi0 92) 0) (fx>= (bytes-find-byte-in s ilo ihi0 38) 0))
+                          (sb-bail3 sb)
+                          (bind (code-hi after-f) (find-close-fence-fast s nxt nxt n ch flen)
+                            (if (fx< code-hi 0) (sb-bail3 sb)
+                              (let* ((need (fx+ 64 (fx* 6 (fx+ (fx- ihi ilo) (fx- code-hi nxt)))))
+                                     (r0 (if (fx>= rem need) rem (fx- cap (strbuf-len sb)))))
+                                (if (fx< r0 need) (sb-bail3 sb)
+                                  (let* (((s1 !strbuf) (if (fx> ihi ilo)
+                                                         (push-lit! (push-esc-fast! (push-lit! sb "<pre><code class=\"language-") s ilo ihi) "\">")
+                                                         (push-lit! sb "<pre><code>")))
+                                         (h (if (and (fx>= nhs 0) (fx< nhs nxt)) (bytes-find-html-special s nxt) nhs))
+                                         ((s2 !strbuf) (sb-push-esc-simd! s1 s nxt code-hi cap h))
+                                         (nhs2 (if (and (fx>= h 0) (fx< h code-hi)) (bytes-find-html-special s code-hi) h)))
+                                    (stream-blocks-loop s after-f tcells seen-refs
+                                      (push-lit! s2 "</code></pre>\n") (fx- r0 need) nhs2 cfg))))))))
+                      (sbl-para-or-tbl! s p eol nxt n tcells seen-refs sb rem nhs cfg))))
+                 ((fx= ch 62)
+                  (if (or (fx< (directcfg-md cfg) 1) (not (d-blank? s nxt n)))
+                    (sb-bail3 sb)
+                    (let* ((p1 (fx+ p 1))
+                           (qp (if (and (fx< p1 eol) (fx= (byte s p1) 32)) (fx+ p1 1) p1))
+                           (qhi (d-hws-bwd s qp eol))
+                           (need (fx+ (fx* (fx- qhi qp) (directcfg-factor cfg)) 64))
+                           (r0 (if (fx>= rem need) rem (fx- cap (strbuf-len sb)))))
+                      (if (or (fx>= qp qhi) (not (fast-item-text-ok? s qp qhi)) (fx< r0 need))
+                        (sb-bail3 sb)
+                        (let* (((s1 !strbuf) (push-lit! sb "<blockquote>\n<p>"))
+                               (first (scan-clean-u8 s qp qhi (directcfg-clut cfg))))
+                          (cond
+                            ((fx>= first qhi)
+                             (stream-blocks-loop s nxt tcells seen-refs
+                               (push-lit! (strbuf-push-slice! s1 s qp qhi) "</p>\n</blockquote>\n") (fx- r0 need) nhs cfg))
+                            ((fx>= 1 (directcfg-md cfg)) (sb-bail3 s1))
+                            (t
+                             (let* (((s2 !strbuf) (if (fx> first qp) (strbuf-push-slice! s1 s qp first) s1))
+                                    ((s3 !strbuf) (stream-flat-inline s qp first qhi (if (fx< 2 (directcfg-md cfg)) 1 0) (directcfg-clut cfg) s2 cfg)))
+                               (if (fx<= (strbuf-len s3) 3) s3
+                                 (stream-blocks-loop s nxt tcells seen-refs
+                                   (push-lit! s3 "</p>\n</blockquote>\n") (fx- r0 need) nhs cfg))))))))))
+                 ((or (fx= ch 45) (fx= ch 42) (fx= ch 95) (fx= ch 43) (digit-p ch))
+                  (cond
+                    ((is-hr-fast? s p eol ch)
+                     (let ((r0 (if (fx>= rem 8) rem (fx- cap (strbuf-len sb)))))
+                       (if (fx< r0 8) (sb-bail3 sb)
+                         (stream-blocks-loop s nxt tcells seen-refs (push-lit! sb "<hr />\n") (fx- r0 8) nhs cfg))))
+                    ((and (fx= ind 0) (or (fx= ch 45) (fx= ch 42) (fx= ch 43))
+                          (fx< (fx+ p 1) eol) (fx= (byte s (fx+ p 1)) 32))
+                     (let ((r0 (if (fx>= rem 8) rem (fx- cap (strbuf-len sb))))
+                           (lend (find-list-end s pos n ch 0)))
+                       (if (or (fx< (directcfg-md cfg) 1) (fx< r0 8) (fx< lend 0)) (sb-bail3 sb)
+                         (let* (((sl !strbuf) (stream-list-self! s pos lend ch 0 (push-lit! sb "<ul>\n") (fx- r0 8) cfg))
+                                (sll (strbuf-len sl)))
+                           (if (fx<= sll 3) sl
+                             (stream-blocks-loop s lend tcells seen-refs sl (fx- cap sll) nhs cfg))))))
+                    ((or (digit-p ch) (and (not (fx= ch 95)) (or (fx= (fx+ p 1) eol) (hws-p (byte s (fx+ p 1))))))
+                     (sb-bail3 sb))
+                    (t (sbl-para-or-tbl! s p eol nxt n tcells seen-refs sb rem nhs cfg))))
+                 ((fx= ch 91)
+                  (bind (rok _r2) (try-scan-ref-def s p eol nxt n (directcfg-refs cfg))
+                    (if rok
+                      (stream-blocks-loop s nxt tcells (fx+ seen-refs 1) sb rem nhs cfg)
+                      (sbl-para-or-tbl! s p eol nxt n tcells seen-refs sb rem nhs cfg))))
+                 (t (sbl-para-or-tbl! s p eol nxt n tcells seen-refs sb rem nhs cfg))))))))))
+
+  ;; Public zero-tape 1-pass Markdown streamer; returns sb (len=3 triggers one-time O(N) fallback to md-to-html-full).
+  (def- stream-md-direct ((s str) (n i64) (refs (map str (pair str str))) (exp-refs i64)
+                          (sb !strbuf) (md i64) (max-tc i64) (hb bool) (cap i64)) -> !strbuf
+    (let* ((factor (if (fx= (len refs) 0) 7 (max-ref-factor-loop (map-keys refs) refs 7)))
+           (cfg (make-directcfg n max-tc exp-refs md hb cap factor refs (flat-clean-u8) (flat-check-lut))))
+      (stream-blocks-loop s 0 0 0 sb cap (bytes-find-html-special s 0) cfg))))

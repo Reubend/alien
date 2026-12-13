@@ -25,15 +25,15 @@
     table-delim-possible-p skip-blank-lines push-blank-lvs make-lineview lineview-s lineview-pos lineview-end
     listmarker-ordered listmarker-start listmarker-delim listmarker-content-col listmarker-first-lv
     listmarker-empty-first lineview-vspaces try-fence-open bq-nested-open-para-p para-state st-open? st-closed
-    linebuf-meta))
+    prescan-ref-defs))
   (import markdown_links :only (normalize-label scan-link-label-loop scan-autolink-scheme
     scan-autolink-uri-end scan-email-autolink skip-link-ws shortcut-label-valid-p parse-link-dest parse-link-title
     try-parse-autolink parse-inline-link-tail))
   (import markdown_inline :only (BacktickMap build-bt-map build-bt-map-from drop-bt-before match-backtick-span
     rfind-byte normalize-code-span inline-special-p scan-plain-inline scan-flat-clean flat-clean-special-p
-    verify-flat-link verify-flat-image count-trailing-spaces repeat-byte-loop d-base
-    match-delims-loop has-inline-syntax-p flat-inline-ok? flat-inline-kind flat-inline-kind-refs all-space-p
-    render-flat-inline-refs stream-md-to-html))
+    verify-flat-link count-trailing-spaces repeat-byte-loop d-base
+    match-delims-loop has-inline-syntax-p flat-inline-ok? flat-inline-kind flat-inline-kind-range
+    render-flat-inline-range sb-push-esc-range-cap stream-md-direct all-space-p))
   (import markdown_toks :only (InlineTok ITokText ITokCode ITokHardBreak ITokSoftBreak ITokDelim ITokLinkOpen
     ITokLinkClose ITokImgOpen ITokImgClose ITokSimpleLink BrkEntry make-brkentry brkentry-raw-start brkentry-is-image
     brkentry-id trail-sp count-closers closer-p pending-p text-tok pend-commit close-commit rev-apply-toks
@@ -1694,23 +1694,36 @@
                    (let (((o1 !strbuf) (render-leaf-block leaf sb opts depth)))
                      (if (fx<= (strbuf-len o1) 2) o1 (render-blocks-vm s1 o1 opts used)))))))))))))
 
-  ;; Renders a raw inline string directly into sb, streaming plain and flat-syntax strings with zero allocations.
-  (def- render-raw-inline ((raw str) (refs RefMap) (sb !strbuf) (opts MdOpts) (depth i64)) -> !strbuf
-    (let ((n (len raw)) (cap (mdopts-max-output-bytes opts)) (md (mdopts-max-depth opts)))
+  ;; Renders raw inline slice s[lo..hi) directly into sb (used by fallback render-raw-vm).
+  (def- render-inline-slice ((s str) (lo i64) (hi i64) (refs RefMap) (sb !strbuf) (opts MdOpts) (depth i64)) -> !strbuf
+    (let ((cap (mdopts-max-output-bytes opts))
+          (md (mdopts-max-depth opts)))
       (cond
         ((fx> depth md) (m-sb-err-depth sb))
-        ((fx= n 0) sb)
-        (t (let ((first (scan-flat-clean raw 0 n)))
-             (if (fx>= first n) (m-sb-push-str sb raw cap)
-               (let ((fk (if (fx< depth md) (flat-inline-kind-refs raw first n refs (fx< (fx+ depth 1) md)) 0)))
-                 (if (fx> fk 0)
-                   (let* ((last-gt (if (fx= fk 2) (rfind-byte raw (fx- n 1) 62) -1))
-                          ((sb1 !strbuf) (if (fx> first 0) (m-sb-push-slice sb raw 0 first cap) sb)))
-                     (render-flat-inline-refs raw first n refs last-gt (mdopts-hard-breaks opts) sb1 cap))
-                   (let ((syn (if (inline-special-p (byte raw first)) first (scan-plain-inline raw first n))))
-                     (bind (inls err) (parse-inlines-from raw syn n refs depth md)
-                       (cond ((fx= err 2) (m-sb-err-depth sb)) ((fx= err 4) (m-sb-err-delims sb))
-                             (t (render-inlines inls sb opts depth)))))))))))))
+        ((fx>= lo hi) sb)
+        (t
+         (let ((first (scan-flat-clean s lo hi)))
+           (cond
+             ((fx>= first hi) (m-sb-push-slice sb s lo hi cap))
+             ((and (fx< depth md) (fx> (flat-inline-kind-range s lo first hi refs (fx< (fx+ depth 1) md)) 0))
+              (let (((sb1 !strbuf) (if (fx> first lo) (m-sb-push-slice sb s lo first cap) sb)))
+                (if (fx<= (strbuf-len sb1) 2) sb1
+                  (render-flat-inline-range s first hi refs (mdopts-hard-breaks opts) sb1 cap))))
+             (t (render-complex-slice s lo first hi refs sb opts depth))))))))
+
+  ;; Cold fallback inline AST parser+renderer for non-flat slice s[lo..hi) starting from first clean-stop offset.
+  (def- render-complex-slice ((s str) (lo i64) (first i64) (hi i64) (refs RefMap) (sb !strbuf) (opts MdOpts) (depth i64)) -> !strbuf
+    (let* ((md (mdopts-max-depth opts))
+           (raw (if (and (fx= lo 0) (fx= hi (len s))) s (sub s lo hi)))
+           (rn (len raw)) (f0 (fx- first lo))
+           (syn (if (inline-special-p (byte raw f0)) f0 (scan-plain-inline raw f0 rn))))
+      (bind (inls err) (parse-inlines-from raw syn rn refs depth md)
+        (cond ((fx= err 2) (m-sb-err-depth sb)) ((fx= err 4) (m-sb-err-delims sb))
+              (t (render-inlines inls sb opts depth))))))
+
+  ;; Renders a raw inline string directly into sb, streaming plain and flat-syntax strings with zero allocations.
+  (def- render-raw-inline ((raw str) (refs RefMap) (sb !strbuf) (opts MdOpts) (depth i64)) -> !strbuf
+    (render-inline-slice raw 0 (len raw) refs sb opts depth))
 
   ;; Renders one row of raw GFM table cells directly into sb in 3 sb-seq steps per cell.
   (def- render-raw-table-cells ((cells (list str)) (aligns (list MdAlign)) (th? bool)
@@ -1903,46 +1916,51 @@
   ;; Renders typed Markdown AST blocks to XSS-safe HTML with default options and 64 MiB cap.
   (def md-render-html ((blocks (list MdBlock))) -> (res/Result str str) (render-html-sized blocks (md-default-opts) 256))
 
+  ;; Full O(1)-stack LineBuf Pass-1 + Pass-2 fallback for md-to-html-opts when heading-ids or complex syntax occur.
+  (def- md-to-html-full ((norm str) (vopts MdOpts) (sz i64)) -> (res/Result str str)
+    (let ((lines (split-lines norm)) (md (mdopts-max-depth vopts)))
+      (bind (raws refs tc _l _t) (parse-blocks-range lines 0 (lb-len lines) 0 md (map) 0 nil 0 nil)
+        (cond
+          ((fx< tc 0) (md-err (fx- 0 tc)))
+          ((null raws) (res/Ok ""))
+          ((mdopts-heading-ids vopts)
+           (bind (araws _used aerr) (annotate-raw-vm raws refs (map) 0 md nil nil)
+             (if (fx= aerr 0)
+               (let (((sb !strbuf) (render-raw-vm (list (RRBBlks araws 0 nil)) refs (strbuf-new sz) vopts)))
+                 (if (fx= (strbuf-len sb) 0)
+                   (bind (_b err1) (resolve-blocks raws refs 0 md nil) (md-err (if (fx> err1 0) err1 1)))
+                   (finish-html-sb sb)))
+               (bind (blocks err1) (resolve-blocks raws refs 0 md nil)
+                 (cond ((fx> err1 0) (md-err err1))
+                       ((not (check-blocks-depth (list (RBBlks blocks 0 nil)) md)) (md-err 2))
+                       (t (finish-html-sb (render-blocks-vm (list (RBBlks blocks 0 nil)) (strbuf-new sz) vopts (map)))))))))
+          (t (finish-html-sb (render-raw-vm (list (RRBBlks raws 0 nil)) refs (strbuf-new sz) vopts)))))))
+
   ;; Parses and renders Markdown source directly to XSS-safe HTML under explicit options.
   (def md-to-html-opts ((src str) (opts MdOpts)) -> (res/Result str str)
     (match (validate-opts opts)
       ((res/Err e) (res/Err e))
       ((res/Ok vopts)
-        (if (fx> (len src) (mdopts-max-bytes vopts))
-          (res/Err "markdown: input exceeds max-bytes")
-          (bind (norm ok) (m-normalize-input src)
-            (if (not ok)
-              (md-err 1)
-              (let* ((lines (split-lines norm))
-                     (cnt (lb-len lines))
-                     (md (mdopts-max-depth vopts))
-                     (cap (mdopts-max-output-bytes vopts))
-                     (est (fx+ (fx+ (len src) (fxshr (len src) 1)) (fxshr (len src) 2)))
-                     (hint (if (fx> est 4194304) 4194304 est))
-                     (sz (cond ((fx> hint cap) cap) ((fx< hint 64) 64) (t hint)))
-                     (try-fast (and (not (mdopts-heading-ids vopts)) (not (mdopts-hard-breaks vopts))
-                                    (fx>= md 4) (fx<= cnt 33554432))))
-                (bind (fst fhtml) (if try-fast (stream-md-to-html norm (linebuf-meta lines) cnt cap sz) (values 0 ""))
-                  (cond
-                    ((fx= fst 1) (res/Ok fhtml))
-                    ((fx= fst -1) (md-err 1))
-                    (t (bind (raws refs tc _l _t)
-                         (parse-blocks-range lines 0 cnt 0 md (map) 0 nil 0 nil)
-                         (cond
-                           ((fx< tc 0) (md-err (fx- 0 tc)))
-                           ((null raws) (res/Ok ""))
-                           ((mdopts-heading-ids vopts)
-                            (bind (araws _used aerr) (annotate-raw-vm raws refs (map) 0 md nil nil)
-                              (if (fx= aerr 0)
-                                (let (((sb !strbuf) (render-raw-vm (list (RRBBlks araws 0 nil)) refs (strbuf-new sz) vopts)))
-                                  (if (fx= (strbuf-len sb) 0)
-                                    (bind (_b err1) (resolve-blocks raws refs 0 md nil) (md-err (if (fx> err1 0) err1 1)))
-                                    (finish-html-sb sb)))
-                                (bind (blocks err1) (resolve-blocks raws refs 0 md nil)
-                                  (cond ((fx> err1 0) (md-err err1))
-                                        ((not (check-blocks-depth (list (RBBlks blocks 0 nil)) md)) (md-err 2))
-                                        (t (finish-html-sb (render-blocks-vm (list (RBBlks blocks 0 nil)) (strbuf-new sz) vopts (map)))))))))
-                           (t (finish-html-sb (render-raw-vm (list (RRBBlks raws 0 nil)) refs (strbuf-new sz) vopts)))))))))))))))
+       (if (fx> (len src) (mdopts-max-bytes vopts))
+         (res/Err "markdown: input exceeds max-bytes")
+         (bind (norm ok) (m-normalize-input src)
+           (if (not ok) (md-err 1)
+             (let* ((md (mdopts-max-depth vopts)) (cap (mdopts-max-output-bytes vopts))
+                    (est (fx+ (fx+ (len norm) (fxshr (len norm) 1)) (fxshr (len norm) 4)))
+                    (hint (if (fx> est 4194304) 4194304 est))
+                    (sz (cond ((fx> hint cap) cap) ((fx< hint 64) 64) (t hint))))
+               (if (mdopts-heading-ids vopts)
+                 (md-to-html-full norm vopts sz)
+                 (bind (trefs rcnt rok) (prescan-ref-defs norm (len norm))
+                   (if (not rok)
+                     (md-to-html-full norm vopts sz)
+                     (let* (((sb !strbuf) (stream-md-direct norm (len norm) trefs rcnt (strbuf-new sz) md (max-table-cells) (mdopts-hard-breaks vopts) cap))
+                            (sl (strbuf-len sb)))
+                       (cond
+                         ((fx= sl 3) (md-to-html-full norm vopts sz))
+                         ((fx= sl 0) (res/Ok ""))
+                         ((fx> sl cap) (md-err 1))
+                         (t (res/Ok (strbuf-to-str sb)))))))))))))))
 
   ;; Parses and renders Markdown source directly to XSS-safe HTML with default safe options.
   (def md-to-html ((src str)) -> (res/Result str str) (md-to-html-opts src (md-default-opts))))

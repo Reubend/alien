@@ -713,6 +713,76 @@
       (ck "aot single-key max-keys=3 2x aot fails" (res/err-p (toml/toml-parse-opts "[[a]]\nx = 1\n[[a]]\nx = 2\n" (toml/make-tomlopts 64 3 100000))))
       (ck "aot single-key max-keys=4 2x aot ok" (res/ok-p (toml/toml-parse-opts "[[a]]\nx = 1\n[[a]]\nx = 2\n" (toml/make-tomlopts 64 4 100000)))))))
 
+;; Builds a clean-LF TOML table with k distinct keys (`key_0..key_{n-1}`) to test full-key FNV-1a hashing and dup rejection.
+(def- mk-wide-toml-keys ((i i64) (n i64) (sb !strbuf)) -> !strbuf
+  (if (fx>= i n) sb
+    (mk-wide-toml-keys (fx+ i 1) n (strbuf-push-str! sb (cat "key_" (str i) " = " (str i) "\n")))))
+
+;; Targeted regression checks for the zero-NTab fast TOML parser: dup/reopened tables, dotted collisions, Clinger floats, datetimes.
+(def- t-fast-path-regressions ((tl Tally)) -> Tally
+  (let* ((wide118 (strbuf-to-str (mk-wide-toml-keys 0 118 (strbuf-new 2048))))
+         (wide118-dup (cat wide118 "key_40 = 999\n"))
+         (wide130 (strbuf-to-str (mk-wide-toml-keys 0 130 (strbuf-new 2048))))
+         (wide130-dup (cat wide130 "key_7 = 999\n"))
+         (aot-doc (cat "title = \"demo\"\n"
+                       "[workspace]\n"
+                       "env = { region = \"us-west-2\", log = \"info\" }\n"
+                       "[[items]]\n"
+                       "name = \"a\"\n"
+                       "ratio = -0.0\n"
+                       "wide_f = 1234567890123456.25\n"
+                       "ts = 2026-12-05T18:30:45.125+02:30\n"
+                       "d = 2026-12-05\n"
+                       "t = 08:15:30.5\n"
+                       "build.target = \"x86_64\"\n"
+                       "build.lto = true\n"
+                       "lit = 'no\\escape'\n"
+                       "ml_lit = '''\nline1\n'q' ''qq''\n'''\n"
+                       "[[items]]\n"
+                       "name = \"b\"\n"
+                       "build.target = \"aarch64\"\n"))
+         (d1 (toml/make-tomlopts 1 100 1024))
+         (k3 (toml/make-tomlopts 64 3 1024)))
+    (->> tl
+      (ck "fast-toml 118-key key_0..key_117 zero-collision table" (res/ok-p (toml/toml-parse wide118)))
+      (ck-err "fast-toml 118-key key_40 duplicate rejected" wide118-dup)
+      (ck "fast-toml wide 130-key table" (res/ok-p (toml/toml-parse wide130)))
+      (ck-err "fast-toml wide 130-key duplicate rejected" wide130-dup)
+      (ck-err "fast-toml duplicate root key rejected" "a = 1\na = 2\n")
+      (ck-err "fast-toml duplicate table reopened rejected" "[t]\na = 1\n[t]\nb = 2\n")
+      (ck-err "fast-toml duplicate dotted subtable key rejected" "[[p]]\na.b = 1\na.b = 2\n")
+      (ck-err "fast-toml dotted key colliding with scalar rejected" "[[p]]\na = 1\na.b = 2\n")
+      (ck-err "fast-toml scalar colliding with prior dotted subtable rejected" "[[p]]\na.b = 1\na = 2\n")
+      (ck-err "fast-toml duplicate inline table key rejected" "x = { a = 1, a = 2 }\n")
+      (ck-err "fast-toml reopen table after [[aot]] rejected" "[[a]]\nx = 1\n[a]\ny = 2\n")
+      (ck-err "fast-toml interleaved [[aot]] collision with scalar rejected" "a = 1\n[[a]]\nx = 2\n")
+      (ck "fast-toml depth 1 rejects [[a]]" (res/err-p (toml/toml-parse-opts "[[a]]\nx = 1\n" d1)))
+      (ck "fast-toml max-keys 3 rejects 4th key in [[a]]"
+          (res/err-p (toml/toml-parse-opts "[[a]]\nx = 1\ny = 2\nz = 3\n" k3)))
+      (ck-err "fast-toml unterminated literal string rejected" "a = 'no-end\n")
+      (ck-err "fast-toml literal string with newline rejected" "a = 'bad\nline'\n")
+      (ck-err "fast-toml 6-quote ml literal rejected" "a = '''bad''''''\n")
+      (ck "fast-toml rich AOT/dotted/Clinger/datetime/clean-literal parity"
+          (match (toml/toml-parse aot-doc)
+            ((res/Ok root)
+             (match (toml/toml-get-array root "items")
+               ((res/Some xs)
+                (and (fx= (len xs) 2)
+                     (match (toml/toml-get-float (car xs) "ratio")
+                       ((res/Some f) (and (f64= f 0.0) (not (toml/toml-equal? (toml/TFloat f) (toml/TFloat 0.0)))))
+                       (_ nil))
+                     (match (toml/toml-get-str (car xs) "ml_lit")
+                       ((res/Some st) (equal st "line1\n'q' ''qq''\n"))
+                       (_ nil))
+                     (match (toml/toml-get-path (car xs) (list "build" "target"))
+                       ((res/Some (toml/TStr st)) (equal st "x86_64"))
+                       (_ nil))
+                     (match (toml/toml-get-path (car (cdr xs)) (list "build" "target"))
+                       ((res/Some (toml/TStr st)) (equal st "aarch64"))
+                       (_ nil))))
+               (_ nil)))
+            ((res/Err _) nil))))))
+
 ;; Runs the complete pure TOML v1.0.0 suite and returns ALL_TESTS_PASSED or raises with failure details.
 (def main () -> str
   (let ((tl (->> (make-tally 0 nil)
@@ -723,7 +793,8 @@
               (t-limits-and-api)
               (t-round74-regressions)
               (t-string-chunk-blocks)
-              (t-wasm-stack))))
+              (t-wasm-stack)
+              (t-fast-path-regressions))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED (" (str (tally-n tl)) " checks)")
       (error (cat "toml_test failed (" (str (len (tally-fails tl))) "/" (str (tally-n tl)) "):\n"

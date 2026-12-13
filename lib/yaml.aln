@@ -174,39 +174,10 @@
   ;; YAML 1.2 Core Schema (section 10.3.2) scalar resolver
   ;; ---------------------------------------------------------------------------
 
-  ;; Parses unsigned octal digits s[i..n) into a 61-bit fixnum, returning (values val-or-nil err).
-  (def- parse-oct-loop ((s str) (i i64) (n i64) (acc i64)) -> (values (? YVal) str)
-    (cond ((fx>= i n) (values (YInt acc) ""))
-          ((fx> acc 144115188075855871) (values nil "yaml: integer exceeds 61-bit i64 range"))
-          (t (parse-oct-loop s (fx+ i 1) n (fx+ (fxshl acc 3) (fx- (byte s i) 48))))))
-
-  ;; Parses unsigned hex digits s[i..n) into a 61-bit fixnum, returning (values val-or-nil err).
-  (def- parse-hex-loop ((s str) (i i64) (n i64) (acc i64)) -> (values (? YVal) str)
-    (cond ((fx>= i n) (values (YInt acc) ""))
-          ((fx> acc 72057594037927935) (values nil "yaml: integer exceeds 61-bit i64 range"))
-          (t (parse-hex-loop s (fx+ i 1) n (fx+ (fxshl acc 4) (lex/hex-val (byte s i)))))))
-
-  ;; Parses positive decimal digits s[i..n) into a 61-bit fixnum (<= 2^60 - 1).
-  (def- parse-dec-pos ((s str) (i i64) (n i64) (acc i64)) -> (values (? YVal) str)
-    (if (fx>= i n) (values (YInt acc) "")
-      (let ((d (fx- (byte s i) 48)))
-        (if (or (fx> acc 115292150460684697) (and (fx= acc 115292150460684697) (fx> d 5)))
-          (values nil "yaml: integer exceeds 61-bit i64 range")
-          (parse-dec-pos s (fx+ i 1) n (fx+ (fx* acc 10) d))))))
-
-  ;; Parses negated decimal digits s[i..n) using negative accumulation so -2^60 fits without overflow.
-  (def- parse-dec-neg ((s str) (i i64) (n i64) (acc i64)) -> (values (? YVal) str)
-    (if (fx>= i n) (values (YInt acc) "")
-      (let ((d (fx- (byte s i) 48)))
-        (if (or (fx< acc -115292150460684697) (and (fx= acc -115292150460684697) (fx> d 6)))
-          (values nil "yaml: integer exceeds 61-bit i64 range")
-          (parse-dec-neg s (fx+ i 1) n (fx- (fx* acc 10) d))))))
-
   ;; Parses a string already classified by core-int-kind into a checked 61-bit YInt.
   (def- parse-core-int ((s str) (kind i64)) -> (values (? YVal) str)
-    (let ((n (len s)))
-      (case kind (3 (parse-oct-loop s 2 n 0)) (4 (parse-hex-loop s 2 n 0)) (2 (parse-dec-neg s 1 n 0))
-        (else (parse-dec-pos s (if (fx= (byte s 0) 43) 1 0) n 0)))))
+    (bind (ok iv) (codec/parse-int-slice s 0 (len s) kind)
+      (if (fx= ok 1) (values (YInt iv) "") (values nil "yaml: integer exceeds 61-bit i64 range"))))
 
   ;; Resolves an unquoted plain scalar string via O(1) first-byte classification.
   (def- resolve-core-scalar ((s str)) -> (values (? YVal) str)
@@ -221,8 +192,8 @@
         (6 (values (YFloat (f64 "inf")) ""))
         (7 (values (YFloat (f64 "-inf")) ""))
         (8 (values (YFloat (f64 "nan")) ""))
-        (9 (parse-oct-loop s 2 (len s) 0))
-        (10 (parse-hex-loop s 2 (len s) 0))
+        (9 (parse-core-int s 3))
+        (10 (parse-core-int s 4))
         (else (values nil "yaml: integer exceeds 61-bit i64 range")))))
 
   ;; Resolves a scalar string with its quoting flag and optional explicit Core Schema tag.
@@ -366,40 +337,27 @@
                (resolved-scalar-ok ctx txt nil tag p3 ls2 st))))))))
 
   ;; Returns t when (p, ls) is at column 0 on a "---" document start marker.
-  (def- at-doc-start-pos? ((s str) (p i64) (ls i64) (n i64)) -> bool
-    (and (fx= p ls) (lex/doc-marker-at? s p n 45)))
-
-  ;; Returns t when (p, ls) is at column 0 on a "..." document end marker.
-  (def- at-doc-end-pos? ((s str) (p i64) (ls i64) (n i64)) -> bool
-    (and (fx= p ls) (lex/doc-marker-at? s p n 46)))
-
+  (def- at-doc-start-pos? ((s str) (p i64) (ls i64) (n i64)) -> bool (and (fx= p ls) (lex/doc-marker-at? s p n 45)))
   ;; Returns t when (p, ls) is at column 0 on either "---" or "...".
-  (def- at-doc-marker-pos? ((s str) (p i64) (ls i64) (n i64)) -> bool
-    (and (fx= p ls) (or (lex/doc-marker-at? s p n 45) (lex/doc-marker-at? s p n 46))))
+  (def- at-doc-marker-pos? ((s str) (p i64) (ls i64) (n i64)) -> bool (and (fx= p ls) (or (lex/doc-marker-at? s p n 45) (lex/doc-marker-at? s p n 46))))
 
   ;; Converts a scalar YVal key into its canonical string key, rejecting sequences and mappings.
   (def- yval-to-key ((v YVal)) -> (values bool str)
     (match v
-      ((YStr s) (values t s))
-      ((YNull) (values t "null"))
-      ((YBool b) (values t (if b "true" "false")))
-      ((YInt n) (values t (str n)))
-      ((YFloat x) (values t (codec/format-yaml-f64 x)))
+      ((YStr s) (values t s)) ((YNull) (values t "null")) ((YBool b) (values t (if b "true" "false")))
+      ((YInt n) (values t (str n))) ((YFloat x) (values t (codec/format-yaml-f64 x)))
       ((YSeq _) (values nil "yaml: sequence key not supported in string-keyed YMap"))
       ((YMap _) (values nil "yaml: mapping key not supported in string-keyed YMap"))))
 
   ;; Prepends elements of xs in reverse order onto acc in O(|xs|).
-  (def- (rev-prepend a) ((xs (list a)) (acc (list a))) -> (list a)
-    (if (null xs) acc (rev-prepend (cdr xs) (cons (car xs) acc))))
+  (def- (rev-prepend a) ((xs (list a)) (acc (list a))) -> (list a) (if (null xs) acc (rev-prepend (cdr xs) (cons (car xs) acc))))
 
   ;; Checks whether key k already exists in small reversed mapping pair list rev-kvs.
-  (def- kvs-has? ((kvs (list (pair str YVal))) (k str)) -> bool
-    (cond ((null kvs) nil) ((equal (car (car kvs)) k) t) (t (kvs-has? (cdr kvs) k))))
+  (def- kvs-has? ((kvs (list (pair str YVal))) (k str)) -> bool (cond ((null kvs) nil) ((equal (car (car kvs)) k) t) (t (kvs-has? (cdr kvs) k))))
 
   ;; Updates existing key k's value in small pair list rev-kvs preserving first-seen key order.
   (def- kvs-replace ((kvs (list (pair str YVal))) (k str) (v YVal)) -> (list (pair str YVal))
-    (if (null kvs) nil
-      (let ((kv (car kvs))) (if (equal (car kv) k) (cons (cons k v) (cdr kvs)) (cons kv (kvs-replace (cdr kvs) k v))))))
+    (if (null kvs) nil (let ((kv (car kvs))) (if (equal (car kv) k) (cons (cons k v) (cdr kvs)) (cons kv (kvs-replace (cdr kvs) k v))))))
 
   ;; Populates a HAMT map from small pair list rev-kvs.
   (def- kvs->map ((kvs (list (pair str YVal))) (acc (map str YVal))) -> (map str YVal)
@@ -407,8 +365,7 @@
 
   ;; Materializes mapping entries in first-seen key order from rev-kvs and HAMT vals when duplicates occurred.
   (def- materialize-from-map ((kvs-rev (list (pair str YVal))) (vals (map str YVal)) (acc (list (pair str YVal)))) -> (list (pair str YVal))
-    (if (null kvs-rev) acc
-      (let ((k (car (car kvs-rev)))) (materialize-from-map (cdr kvs-rev) vals (cons (cons k (get vals k)) acc)))))
+    (if (null kvs-rev) acc (let ((k (car (car kvs-rev)))) (materialize-from-map (cdr kvs-rev) vals (cons (cons k (get vals k)) acc)))))
 
   ;; Extracts a list of YMap entry lists from a merge-key (<<) value, rejecting non-mapping merge targets.
   (def- extract-merge-maps ((v YVal)) -> (res/Result (list (list (pair str YVal))) str)
@@ -578,35 +535,14 @@
     (if (null v) (values (TFail err) st frames) (values (TReturn v sz h nb) st frames)))
 
   ;; Validates an optional explicit tag against a collection kind ("seq"/"map"), returning "" or an error string.
-  (def- check-coll-tag ((tag str) (want str) (kind str)) -> str
-    (if (fx= (len tag) 0) ""
-      (let ((nt (codec/normalize-tag tag)))
-        (cond
-          ((null nt) (cat "yaml: unsupported tag: " (lex/err-snippet tag)))
-          ((and (fx> (len nt) 0) (not (equal nt want)) (not (equal nt "!")))
-           (cat "yaml: incompatible tag for " kind ": " (lex/err-snippet tag)))
-          (t "")))))
+  (def- check-coll-tag ((tag str) (want str) (kind str)) -> str (codec/check-coll-tag tag want kind))
 
   ;; Returns t when p1 starts a block collection indicator after a forbidden tab indentation.
-  (def- tab-coll-at? ((s str) (p1 i64) (n i64)) -> bool
-    (or (and (fx= (byte s p1) 45) (lex/end-or-ws? s (fx+ p1 1) n))
-        (and (fx= (byte s p1) 63) (lex/end-or-ws? s (fx+ p1 1) n))
-        (lex/line-has-block-map-colon? s p1 n)))
+  (def- tab-coll-at? ((s str) (p1 i64) (n i64)) -> bool (codec/tab-coll-at? s p1 n))
 
   ;; Returns (values json-like? plain-untagged-merge-cand?) by inspecting properties at (p, ls).
   (def- peek-key-kind ((ctx Ctx) (p i64) (ls i64) (in-flow? bool)) -> (values bool bool)
-    (let ((s (lex/pctx-src ctx)) (n (lex/pctx-len ctx)))
-      (if (fx>= p n) (values nil nil)
-        (let ((b0 (byte s p)))
-          (if (and (not (fx= b0 38)) (not (fx= b0 33)))
-            (let ((jl? (or (fx= b0 34) (fx= b0 39) (fx= b0 91) (fx= b0 123))))
-              (values jl? (and (not jl?) (fx= b0 60) (fx<= (fx+ p 2) n) (fx= (byte s (fx+ p 1)) 60))))
-            (bind (err _anc tag _had p1 _ls1)
-                  (lex/parse-props-loop s p ls n (lex/pctx-no-cr ctx) (lex/pctx-tag-handles ctx) "" "" nil in-flow?)
-              (if (or (fx> (len err) 0) (fx>= p1 n)) (values nil nil)
-                (let* ((b (byte s p1)) (jl? (or (fx= b 34) (fx= b 39) (fx= b 91) (fx= b 123))))
-                  (values jl? (and (fx= (len tag) 0) (not jl?) (fx= b 60)
-                                   (fx<= (fx+ p1 2) n) (fx= (byte s (fx+ p1 1)) 60)))))))))))
+    (codec/peek-key-kind-raw (lex/pctx-src ctx) (lex/pctx-len ctx) (lex/pctx-no-cr ctx) (lex/pctx-tag-handles ctx) p ls in-flow?))
 
   ;; Finalizes a single-pair mapping inside a flow sequence, applying merge key '<<' when is-merge? holds.
   (def- finish-flow-single-pair ((st YSt) (k str) (is-merge? bool) (val YVal)
@@ -716,51 +652,9 @@
                      (if (null st2) (values (TFail aerr) st frames)
                        (step-flow-body ctx st2 p1 ls1 tag depth (cons (PFAnchor anchor prev-act) frames)))))))))))))
 
-  ;; Tight self-tail-recursive loop for flat plain-scalar elements in flow sequences `[a, b, 1, true]`.
-  (def- step-flow-seq-fast ((ctx Ctx) (s str) (n i64) (no-cr bool) (opts YamlOpts) (p i64) (ls i64) (depth i64)
-                            (acc (list YVal)) (sz i64) (mh i64) (nb i64)
-                            (rn i64) (en i64) (eb i64) (anc (lex/PAnc AnchorEntry)) (frames (list PFrame)))
-    -> (values PTask YSt (list PFrame))
-    (let* ((p0 (if (and (fx< p n) (fx= (byte s p) 32)) (fx+ p 1) p))
-           (b0 (if (fx< p0 n) (byte s p0) -1)))
-      (cond
-        ((fx= b0 93)
-         (values (TReturn (YSeq (reverse acc)) sz (fx+ mh 1) nb) (lex/make-ystate (fx+ p0 1) ls rn en eb anc) frames))
-        ((lex/fast-plain-start? b0)
-         (bind (t-end r-end hit-col?) (lex/scan-plain-line s p0 n t)
-           (if (and (not hit-col?) (fx< r-end n) (let ((rb (byte s r-end))) (or (fx= rb 44) (fx= rb 93))))
-             (cond
-               ((fx>= rn (yamlopts-max-nodes opts))
-                (values (TFail "yaml: maximum node count exceeded") (lex/make-ystate p0 ls rn en eb anc) frames))
-               ((fx>= en (yamlopts-max-expanded-nodes opts))
-                (values (TFail "yaml: maximum expanded node count exceeded") (lex/make-ystate p0 ls rn en eb anc) frames))
-               (t
-                (let ((raw (sub s p0 t-end)))
-                  (bind (v verr) (if (lex/fast-plain-str-byte? b0) (values (YStr raw) "") (resolve-core-scalar raw))
-                    (if (null v) (values (TFail verr) (lex/make-ystate p0 ls rn en eb anc) frames)
-                      (let ((vb (yval-scalar-bytes v)))
-                        (if (fx> vb (fx- (yamlopts-max-bytes opts) eb))
-                          (values (TFail "yaml: expanded scalar bytes exceed max-bytes") (lex/make-ystate p0 ls rn en eb anc) frames)
-                          (let ((acc1 (cons v acc)) (sz1 (fx+ sz 1)) (nb1 (fx+ nb vb))
-                                (rn1 (fx+ rn 1)) (en1 (fx+ en 1)) (eb1 (fx+ eb vb)))
-                            (if (fx= (byte s r-end) 93)
-                              (values (TReturn (YSeq (reverse acc1)) sz1 (fx+ mh 1) nb1)
-                                      (lex/make-ystate (fx+ r-end 1) ls rn1 en1 eb1 anc) frames)
-                              (step-flow-seq-fast ctx s n no-cr opts (fx+ r-end 1) ls depth
-                                                  acc1 sz1 mh nb1 rn1 en1 eb1 anc frames))))))))))
-             (step-flow-seq-slow ctx (lex/make-ystate p0 ls rn en eb anc) p0 ls depth acc sz mh nb frames))))
-        (t (step-flow-seq-slow ctx (lex/make-ystate p ls rn en eb anc) p ls depth acc sz mh nb frames)))))
-
-  ;; Leaf step advancing a flow sequence `[...]`, fast-pathing flat plain scalar runs before step-flow-seq-slow.
+  ;; Leaf step advancing a flow sequence `[...]` in the O(1)-stack trampoline fallback.
   (def- step-flow-seq ((ctx Ctx) (st YSt) (p i64) (ls i64) (depth i64) (acc (list YVal))
                        (sz i64) (mh i64) (nb i64) (frames (list PFrame))) -> (values PTask YSt (list PFrame))
-    (step-flow-seq-fast ctx (lex/pctx-src ctx) (lex/pctx-len ctx) (lex/pctx-no-cr ctx) (lex/pctx-opts ctx)
-                        p ls depth acc sz mh nb (lex/ystate-rn st) (lex/ystate-en st) (lex/ystate-eb st)
-                        (lex/ystate-anc st) frames))
-
-  ;; General fallback step for non-plain, multiline, or empty/explicit flow sequence items.
-  (def- step-flow-seq-slow ((ctx Ctx) (st YSt) (p i64) (ls i64) (depth i64) (acc (list YVal))
-                            (sz i64) (mh i64) (nb i64) (frames (list PFrame))) -> (values PTask YSt (list PFrame))
     (let ((s (lex/pctx-src ctx)) (n (lex/pctx-len ctx)) (no-cr (lex/pctx-no-cr ctx)))
       (bind (werr p0 ls0) (lex/skip-flow-ws s p ls n no-cr)
         (cond
@@ -800,60 +694,8 @@
                    (t (values (TFlowMapNext (fx+ p2 1) ls2 depth ma1) st3 frames)))))))
           (t (values (TFail "yaml: expected ':', ',', or '}' in flow mapping") st frames))))))
 
-  ;; Tight self-tail-recursive loop for flat `plain-key: plain-scalar` entries in flow mappings `{ a: 1, b: x }`.
-  (def- step-flow-map-fast ((ctx Ctx) (s str) (n i64) (no-cr bool) (opts YamlOpts) (p i64) (ls i64) (depth i64)
-                            (ma MAcc) (rn i64) (en i64) (eb i64) (anc (lex/PAnc AnchorEntry)) (frames (list PFrame)))
-    -> (values PTask YSt (list PFrame))
-    (let* ((p0 (if (and (fx< p n) (fx= (byte s p) 32)) (fx+ p 1) p))
-           (b0 (if (fx< p0 n) (byte s p0) -1)))
-      (cond
-        ((fx= b0 125) (finish-macc-task (lex/make-ystate (fx+ p0 1) ls rn en eb anc) ma frames))
-        ((and (lex/fast-plain-start? b0) (not (fx= b0 60)))
-         (bind (kt kr kcol?) (lex/scan-plain-line s p0 n t)
-           (if (not kcol?) (step-flow-map-slow ctx (lex/make-ystate p0 ls rn en eb anc) p0 ls depth ma frames)
-             (let* ((vp0 (fx+ kr 1))
-                    (vp (if (and (fx< vp0 n) (fx= (byte s vp0) 32)) (fx+ vp0 1) vp0))
-                    (vb0 (if (fx< vp n) (byte s vp) -1)))
-               (if (not (lex/fast-plain-start? vb0))
-                 (step-flow-map-slow ctx (lex/make-ystate p0 ls rn en eb anc) p0 ls depth ma frames)
-                 (bind (vt vr vcol?) (lex/scan-plain-line s vp n t)
-                   (if (or vcol? (fx>= vr n) (let ((rb (byte s vr))) (and (not (fx= rb 44)) (not (fx= rb 125)))))
-                     (step-flow-map-slow ctx (lex/make-ystate p0 ls rn en eb anc) p0 ls depth ma frames)
-                     (let ((max-n (yamlopts-max-nodes opts)) (max-e (yamlopts-max-expanded-nodes opts)))
-                       (cond
-                         ((fx>= rn max-n) (values (TFail "yaml: maximum node count exceeded") (lex/make-ystate p0 ls rn en eb anc) frames))
-                         ((fx>= en max-e) (values (TFail "yaml: maximum expanded node count exceeded") (lex/make-ystate p0 ls rn en eb anc) frames))
-                         ((fx>= (fx+ rn 1) max-n) (values (TFail "yaml: maximum node count exceeded") (lex/make-ystate p0 ls rn en eb anc) frames))
-                         ((fx>= (fx+ en 1) max-e) (values (TFail "yaml: maximum expanded node count exceeded") (lex/make-ystate p0 ls rn en eb anc) frames))
-                         (t (let ((kraw (sub s p0 kt)) (vraw (sub s vp vt)))
-                              (bind (kerr kstr kb)
-                                (if (lex/fast-plain-str-byte? b0) (values "" kraw (fx- kt p0))
-                                  (bind (kv ke) (resolve-core-scalar kraw)
-                                    (if (null kv) (values ke "" 0)
-                                      (bind (kok ks) (yval-to-key kv) (if (not kok) (values ks "" 0) (values "" ks (yval-scalar-bytes kv)))))))
-                                (if (fx> (len kerr) 0) (values (TFail kerr) (lex/make-ystate p0 ls rn en eb anc) frames)
-                                  (bind (v verr)
-                                    (if (lex/fast-plain-str-byte? vb0) (values (YStr vraw) "") (resolve-core-scalar vraw))
-                                    (if (null v) (values (TFail verr) (lex/make-ystate p0 ls rn en eb anc) frames)
-                                      (let* ((vb (yval-scalar-bytes v)) (totb (fx+ kb vb)))
-                                        (if (fx> totb (fx- (yamlopts-max-bytes opts) eb))
-                                          (values (TFail "yaml: expanded scalar bytes exceed max-bytes") (lex/make-ystate p0 ls rn en eb anc) frames)
-                                        (let ((rn2 (fx+ rn 2)) (en2 (fx+ en 2)) (eb2 (fx+ eb totb)))
-                                          (bind (merr ma1) (commit-macc (yamlopts-reject-duplicate-keys? opts) ma kstr nil v 1 0 vb)
-                                            (cond
-                                              ((fx> (len merr) 0) (values (TFail merr) (lex/make-ystate vr ls rn2 en2 eb2 anc) frames))
-                                              ((fx= (byte s vr) 125) (finish-macc-task (lex/make-ystate (fx+ vr 1) ls rn2 en2 eb2 anc) ma1 frames))
-                                              (t (step-flow-map-fast ctx s n no-cr opts (fx+ vr 1) ls depth ma1 rn2 en2 eb2 anc frames))))))))))))))))))))))
-        (t (step-flow-map-slow ctx (lex/make-ystate p ls rn en eb anc) p ls depth ma frames)))))
-
-  ;; Leaf step advancing a flow mapping `{...}`, fast-pathing flat plain key:val runs before step-flow-map-slow.
+  ;; Leaf step advancing a flow mapping `{...}` in the O(1)-stack trampoline fallback.
   (def- step-flow-map ((ctx Ctx) (st YSt) (p i64) (ls i64) (depth i64) (ma MAcc) (frames (list PFrame)))
-    -> (values PTask YSt (list PFrame))
-    (step-flow-map-fast ctx (lex/pctx-src ctx) (lex/pctx-len ctx) (lex/pctx-no-cr ctx) (lex/pctx-opts ctx)
-                        p ls depth ma (lex/ystate-rn st) (lex/ystate-en st) (lex/ystate-eb st) (lex/ystate-anc st) frames))
-
-  ;; General fallback step for complex, quoted, explicit, or multiline flow mapping entries.
-  (def- step-flow-map-slow ((ctx Ctx) (st YSt) (p i64) (ls i64) (depth i64) (ma MAcc) (frames (list PFrame)))
     -> (values PTask YSt (list PFrame))
     (let ((s (lex/pctx-src ctx)) (n (lex/pctx-len ctx)) (no-cr (lex/pctx-no-cr ctx)))
       (bind (werr p0 ls0) (lex/skip-flow-ws s p ls n no-cr)
@@ -950,14 +792,10 @@
            (if (fx> (len berr) 0) (values (TFail berr) st frames)
              (let ((nc (fx- np nls)))
                (cond
-                 ((or (fx>= np n) (at-doc-marker-pos? s np nls n))
-                  (bind (st2 cerr) (charge-node ctx st np nls)
-                    (if (null st2) (values (TFail cerr) st frames)
-                      (bind (merr ma1) (commit-macc (yamlopts-reject-duplicate-keys? (lex/pctx-opts ctx)) ma kstr is-merge? (YNull) 1 0 0)
-                        (if (fx> (len merr) 0) (values (TFail merr) st2 frames) (values (TBlockMapNext map-indent depth ma1) st2 frames))))))
-                 ((fx> nc map-indent)
+                 ((and (fx< np n) (not (at-doc-marker-pos? s np nls n)) (fx> nc map-indent))
                   (values (TBlockNode np nls map-indent t nil depth) st (cons fr frames)))
-                 ((and (fx= nc map-indent) (fx= (byte s np) 45) (lex/end-or-ws? s (fx+ np 1) n))
+                 ((and (fx< np n) (not (at-doc-marker-pos? s np nls n))
+                       (fx= nc map-indent) (fx= (byte s np) 45) (lex/end-or-ws? s (fx+ np 1) n))
                   (start-block-seq ctx st np nls map-indent depth (cons fr frames)))
                  (t
                   (bind (st2 cerr) (charge-node ctx st np nls)
@@ -968,72 +806,331 @@
          (values (TFail "yaml: tab character not allowed in block collection indentation") st frames))
         (t (values (TBlockNode p1 ls map-indent t (not explicit?) depth) st (cons fr frames))))))
 
-  ;; Self-tail-recursive fast loop for consecutive `plain-key: plain-scalar` lines at map-indent.
-  (def- step-block-map-plain-loop ((ctx Ctx) (s str) (n i64) (no-cr bool) (opts YamlOpts) (p i64) (ls i64)
-                                   (map-indent i64) (depth i64) (ma MAcc) (rn i64) (en i64) (eb i64)
-                                   (anc (lex/PAnc AnchorEntry)) (frames (list PFrame))) -> (values PTask YSt (list PFrame))
-    (bind (t-end r-end hit-col?) (lex/scan-plain-line s p n nil)
-      (if (not hit-col?)
-        (values (TFail "yaml: expected mapping key at indentation") (lex/make-ystate p ls rn en eb anc) frames)
-        (let* ((raw (sub s p t-end)) (b0 (if (fx< p t-end) (byte s p) 0)))
-          (bind (kerr kstr kbytes)
-            (if (and (fx> t-end p) (lex/fast-plain-str-byte? b0))
-              (values "" raw (fx- t-end p))
-              (bind (kv verr) (resolve-core-scalar raw)
-                (if (null kv) (values verr "" 0)
-                  (bind (kok ks) (yval-to-key kv)
-                    (if (not kok) (values ks "" 0) (values "" ks (yval-scalar-bytes kv)))))))
-            (cond
-              ((fx> (len kerr) 0) (values (TFail kerr) (lex/make-ystate p ls rn en eb anc) frames))
-              ((fx> kbytes (fx- (yamlopts-max-bytes opts) eb))
-               (values (TFail "yaml: expanded scalar bytes exceed max-bytes") (lex/make-ystate p ls rn en eb anc) frames))
-              (t
-               (let* ((is-merge? (and (fx= (fx- t-end p) 2) (fx= b0 60) (fx= (byte s (fx+ p 1)) 60)))
-                      (p-val (fx+ r-end 1)) (p1 (lex/skip-hspace-idx s p-val n))
-                      (b1 (if (fx< p1 n) (byte s p1) -1)))
-                 (bind (skind serr txt p3 ls2) (lex/scan-map-val-fast s p1 ls n no-cr map-indent b1)
-                   (cond
-                     ((fx= skind 0)
-                      (start-block-map-value ctx (lex/make-ystate p-val ls rn en (fx+ eb kbytes) anc)
-                                             p-val ls map-indent nil depth kstr is-merge? ma frames))
-                     ((fx>= rn (yamlopts-max-nodes opts))
-                      (values (TFail "yaml: maximum node count exceeded") (lex/make-ystate p ls rn en eb anc) frames))
-                     ((fx>= en (yamlopts-max-expanded-nodes opts))
-                      (values (TFail "yaml: maximum expanded node count exceeded") (lex/make-ystate p ls rn en eb anc) frames))
-                     ((fx> (len serr) 0) (values (TFail serr) (lex/make-ystate p ls rn en eb anc) frames))
-                     (t
-                      (bind (v verr)
-                        (if (or (fx< skind 3) (and (fx> (len txt) 0) (lex/fast-plain-str-byte? b1)))
-                          (values (YStr txt) "") (resolve-core-scalar txt))
-                        (if (null v) (values (TFail verr) (lex/make-ystate p ls rn en eb anc) frames)
-                          (let* ((vb (yval-scalar-bytes v)) (totb (fx+ kbytes vb)))
-                            (if (fx> totb (fx- (yamlopts-max-bytes opts) eb))
-                              (values (TFail "yaml: expanded scalar bytes exceed max-bytes")
-                                      (lex/make-ystate p ls rn en eb anc) frames)
-                              (let ((rn1 (fx+ rn 1)) (en1 (fx+ en 1)) (eb1 (fx+ eb totb)))
-                                (bind (merr ma1) (commit-macc (yamlopts-reject-duplicate-keys? opts) ma kstr is-merge? v 1 0 vb)
-                                  (cond
-                                    ((fx> (len merr) 0)
-                                     (values (TFail merr) (lex/make-ystate p3 ls2 rn1 en1 eb1 anc) frames))
-                                    ((and no-cr (or (fx= skind 2) (and (fx< p3 n) (fx= (byte s p3) 10))))
-                                     (let* ((nls (if (fx= skind 2) p3 (fx+ p3 1)))
-                                            (sp (lex/skip-spaces-idx s nls n))
-                                            (c (fx- sp nls)))
-                                       (if (and (fx< sp n) (fx= c map-indent) (not (at-doc-marker-pos? s sp nls n))
-                                                (lex/fast-plain-start? (byte s sp)))
-                                         (step-block-map-plain-loop ctx s n no-cr opts sp nls map-indent depth
-                                                                    ma1 rn1 en1 eb1 anc frames)
-                                         (values (TBlockMapNext map-indent depth ma1)
-                                                 (lex/make-ystate p3 ls2 rn1 en1 eb1 anc) frames))))
-                                    (t (values (TBlockMapNext map-indent depth ma1)
-                                               (lex/make-ystate p3 ls2 rn1 en1 eb1 anc) frames))))))))))))))))))))
+  ;; ---------------------------------------------------------------------------
+  ;; Direct bounded-depth (depth < 20) fast parser (YFastCfg, 120-bit dup mask, zero parse-vm/MAcc)
+  ;; ---------------------------------------------------------------------------
 
-  ;; Fast inline plain key+value entry for block mappings; loops over consecutive plain lines before returning.
-  (def- step-block-map-plain ((ctx Ctx) (st YSt) (p i64) (ls i64) (map-indent i64) (depth i64)
-                              (ma MAcc) (frames (list PFrame))) -> (values PTask YSt (list PFrame))
-    (step-block-map-plain-loop ctx (lex/pctx-src ctx) (lex/pctx-len ctx) (lex/pctx-no-cr ctx) (lex/pctx-opts ctx)
-                               p ls map-indent depth ma (lex/ystate-rn st) (lex/ystate-en st) (lex/ystate-eb st)
-                               (lex/ystate-anc st) frames))
+  ;; Inline 1-space skip after ':' or '-' (zero cross-module call on standard single-space YAML).
+  (defmacro skip-sp1 (s pos n)
+    `(let ((_q ,pos))
+       (if (and (fx< _q ,n) (fx= (byte ,s _q) 32))
+         (if (and (fx< (fx+ _q 1) ,n) (fx= (byte ,s (fx+ _q 1)) 32)) (lex/skip-spaces-idx ,s (fx+ _q 2) ,n) (fx+ _q 1))
+         _q)))
+
+  ;; Invariant configuration and singleton scalars for bounded-depth fast parsing (keeps hot loop arguments in GPRs).
+  (struct YFastCfg (src str) (n i64) (max-d i64) (max-n i64) (max-e i64) (max-b i64) (max-a i64)
+          (ynull YVal) (ytrue YVal) (yfalse YVal))
+
+  ;; Combined first-write-wins key/value string interning cache (never evicts -> 120-bit dup bitmasks stay valid forever).
+  (struct KCache (kc (vec str)) (vc (vec str)))
+
+  ;; Inline macro materializing classified plain scalar (kind, iv, fv) over s[lo..hi) with zero function-call overhead.
+  (defmacro fast-make-val (cfg k lo hi iv fv ch)
+    `(case ,k
+       (0 (let ((_vc0 (kcache-vc ,ch)))
+            (bind (_st _vc1) (codec/intern-val-fw (yfastcfg-src ,cfg) ,lo ,hi _vc0)
+              (values (YStr _st) (fx- ,hi ,lo) (if (eq _vc1 _vc0) ,ch (make-kcache (kcache-kc ,ch) _vc1))))))
+       (1 (values (yfastcfg-ynull ,cfg) 0 ,ch))
+       (2 (values (if (fx= ,iv 0) (yfastcfg-yfalse ,cfg) (yfastcfg-ytrue ,cfg)) 0 ,ch))
+       (3 (values (YInt ,iv) 0 ,ch))
+       (4 (values (YFloat ,fv) 0 ,ch))
+       (else (values nil 0 ,ch))))
+
+  ;; Fast single-line flow sequence `[a, b, ...]` parser (zero parse-vm, zero sub on ints/floats/bools/nulls).
+  (def- fast-flow-seq ((cfg YFastCfg) (p i64) (eol i64) (rn i64) (en i64) (eb i64) (ch KCache) (acc (list YVal)))
+    -> (values (? YVal) i64 i64 i64 i64 KCache)
+    (let* ((s (yfastcfg-src cfg)) (p0 (if (and (fx< p eol) (fx= (byte s p) 32)) (fx+ p 1) p))
+           (b0 (if (fx< p0 eol) (byte s p0) -1)))
+      (cond
+        ((fx= b0 93) (values (YSeq (reverse acc)) (fx+ p0 1) rn en eb ch))
+        ((or (fx< b0 0) (fx= b0 44) (fx>= rn (yfastcfg-max-n cfg)) (fx>= en (yfastcfg-max-e cfg))) (values nil -1 rn en eb ch))
+        ((or (fx= b0 34) (fx= b0 39))
+         (bind (txt p1) (if (fx= b0 34) (codec/scan-fast-dquote s p0 eol) (codec/scan-fast-squote s p0 eol))
+           (let* ((vb (len txt)) (p2 (if (fx>= p1 0) (skip-sp1 s p1 eol) -1)))
+             (if (or (fx< p1 0) (fx>= p2 eol) (fx> vb (fx- (yfastcfg-max-b cfg) eb))) (values nil -1 rn en eb ch)
+               (let ((rb (byte s p2)) (acc1 (cons (YStr txt) acc)))
+                 (cond ((fx= rb 93) (values (YSeq (reverse acc1)) (fx+ p2 1) (fx+ rn 1) (fx+ en 1) (fx+ eb vb) ch))
+                       ((fx= rb 44) (fast-flow-seq cfg (fx+ p2 1) eol (fx+ rn 1) (fx+ en 1) (fx+ eb vb) ch acc1))
+                       (t (values nil -1 rn en eb ch))))))))
+        (t
+         (bind (te re) (codec/scan-fast-flow-plain s p0 eol)
+           (if (fx< te 0) (values nil -1 rn en eb ch)
+             (bind (k iv fv) (codec/classify-core-slice s p0 te)
+               (bind (v vb ch1) (fast-make-val cfg k p0 te iv fv ch)
+                 (if (or (null v) (fx> vb (fx- (yfastcfg-max-b cfg) eb))) (values nil -1 rn en eb ch1)
+                   (let ((rb (byte s re)) (acc1 (cons v acc)))
+                     (cond ((fx= rb 93) (values (YSeq (reverse acc1)) (fx+ re 1) (fx+ rn 1) (fx+ en 1) (fx+ eb vb) ch1))
+                           ((fx= rb 44) (fast-flow-seq cfg (fx+ re 1) eol (fx+ rn 1) (fx+ en 1) (fx+ eb vb) ch1 acc1))
+                           (t (values nil -1 rn en eb ch1)))))))))))))
+
+  ;; Fast single-line flow mapping `{k: v, ...}` parser (zero parse-vm/MAcc, interned keys, quoted & plain values).
+  (def- fast-flow-map ((cfg YFastCfg) (p i64) (eol i64) (rn i64) (en i64) (eb i64)
+                       (ch KCache) (kvs (list (pair str YVal))) (cnt i64))
+    -> (values (? YVal) i64 i64 i64 i64 KCache)
+    (let* ((s (yfastcfg-src cfg)) (p0 (if (and (fx< p eol) (fx= (byte s p) 32)) (fx+ p 1) p))
+           (b0 (if (fx< p0 eol) (byte s p0) -1)))
+      (cond
+        ((fx= b0 125) (values (YMap (reverse kvs)) (fx+ p0 1) rn en eb ch))
+        ((or (fx< b0 0) (fx>= cnt 16) (fx>= (fx+ rn 1) (yfastcfg-max-n cfg)) (fx>= (fx+ en 1) (yfastcfg-max-e cfg)))
+         (values nil -1 rn en eb ch))
+        (t
+         (let ((kc0 (kcache-kc ch)))
+           (bind (col kstr _sl kc1) (codec/scan-and-intern-key s p0 eol kc0)
+             (let ((ch1 (if (eq kc1 kc0) ch (make-kcache kc1 (kcache-vc ch)))))
+             (if (or (fx< col 0) (kvs-has? kvs kstr)) (values nil -1 rn en eb ch1)
+               (let* ((vp (skip-sp1 s (fx+ col 1) eol)) (vb0 (if (fx< vp eol) (byte s vp) -1)) (kb (fx- col p0)))
+                 (cond
+                   ((or (fx< vb0 0) (fx= vb0 44) (fx= vb0 125)) (values nil -1 rn en eb ch1))
+                   ((or (fx= vb0 34) (fx= vb0 39))
+                    (bind (txt p1) (if (fx= vb0 34) (codec/scan-fast-dquote s vp eol) (codec/scan-fast-squote s vp eol))
+                      (let* ((vb (len txt)) (p2 (if (fx>= p1 0) (skip-sp1 s p1 eol) -1)))
+                        (if (or (fx< p1 0) (fx>= p2 eol) (fx> (fx+ kb vb) (fx- (yfastcfg-max-b cfg) eb)))
+                          (values nil -1 rn en eb ch1)
+                          (let ((rb (byte s p2)) (kvs1 (cons (cons kstr (YStr txt)) kvs)))
+                            (cond ((fx= rb 125) (values (YMap (reverse kvs1)) (fx+ p2 1) (fx+ rn 2) (fx+ en 2) (fx+ eb (fx+ kb vb)) ch1))
+                                  ((fx= rb 44) (fast-flow-map cfg (fx+ p2 1) eol (fx+ rn 2) (fx+ en 2) (fx+ eb (fx+ kb vb)) ch1 kvs1 (fx+ cnt 1)))
+                                  (t (values nil -1 rn en eb ch1))))))))
+                   (t
+                    (bind (te re) (codec/scan-fast-flow-plain s vp eol)
+                      (if (fx< te 0) (values nil -1 rn en eb ch1)
+                        (bind (k iv fv) (codec/classify-core-slice s vp te)
+                          (bind (v vb ch2) (fast-make-val cfg k vp te iv fv ch1)
+                            (if (or (null v) (fx> (fx+ kb vb) (fx- (yfastcfg-max-b cfg) eb)))
+                              (values nil -1 rn en eb ch2)
+                              (let ((rb (byte s re)) (kvs1 (cons (cons kstr v) kvs)))
+                                (cond ((fx= rb 125) (values (YMap (reverse kvs1)) (fx+ re 1) (fx+ rn 2) (fx+ en 2) (fx+ eb (fx+ kb vb)) ch2))
+                                      ((fx= rb 44) (fast-flow-map cfg (fx+ re 1) eol (fx+ rn 2) (fx+ en 2) (fx+ eb (fx+ kb vb)) ch2 kvs1 (fx+ cnt 1)))
+                                      (t (values nil -1 rn en eb ch2))))))))))))))))))))
+
+  ;; Macro committing one block-map entry with O(1) 120-bit slot bitmask dup check (zero kvs-has? on interned keys).
+  (defmacro fbm-commit (cfg mi depth nls kstr ksl v rn en eb anc ch kvs cnt seen bm0 bm1)
+    `(let ((_s ,ksl))
+       (cond
+         ((and (null ,seen) (fx>= _s 0) (fx>= ,bm0 0))
+          (if (fx< _s 60)
+            (let ((_bit (fxshl 1 _s)))
+              (if (not (fx= (fxand ,bm0 _bit) 0)) (values nil -1 ,rn ,en ,eb ,anc ,ch)
+                (fast-block-map-loop ,cfg ,mi ,depth ,nls ,rn ,en ,eb ,anc ,ch
+                                     (cons (cons ,kstr ,v) ,kvs) (fx+ ,cnt 1) nil (fxor ,bm0 _bit) ,bm1)))
+            (let ((_bit (fxshl 1 (fx- _s 60))))
+              (if (not (fx= (fxand ,bm1 _bit) 0)) (values nil -1 ,rn ,en ,eb ,anc ,ch)
+                (fast-block-map-loop ,cfg ,mi ,depth ,nls ,rn ,en ,eb ,anc ,ch
+                                     (cons (cons ,kstr ,v) ,kvs) (fx+ ,cnt 1) nil ,bm0 (fxor ,bm1 _bit))))))
+         ((null ,seen)
+          (if (kvs-has? ,kvs ,kstr) (values nil -1 ,rn ,en ,eb ,anc ,ch)
+            (let ((_kvs1 (cons (cons ,kstr ,v) ,kvs)))
+              (if (fx< ,cnt 16)
+                (fast-block-map-loop ,cfg ,mi ,depth ,nls ,rn ,en ,eb ,anc ,ch _kvs1 (fx+ ,cnt 1) nil -1 0)
+                (fast-block-map-loop ,cfg ,mi ,depth ,nls ,rn ,en ,eb ,anc ,ch _kvs1 (fx+ ,cnt 1)
+                                     (put (prefix-keys-map ,kvs ,cnt (map)) ,kstr t) -1 0)))))
+         ((has ,seen ,kstr) (values nil -1 ,rn ,en ,eb ,anc ,ch))
+         (t (fast-block-map-loop ,cfg ,mi ,depth ,nls ,rn ,en ,eb ,anc ,ch
+                                 (cons (cons ,kstr ,v) ,kvs) (fx+ ,cnt 1) (put ,seen ,kstr t) -1 0)))))
+
+  ;; Parses one non-plain block mapping value at s[p1..n), returning (values val next-ls rn en eb anc ch) or nil.
+  ;; Returns to fast-block-map-loop instead of tail-calling it (no 2-function cycle under --wasm-no-tail-call).
+  (def- fast-bmap-value ((cfg YFastCfg) (mi i64) (depth i64) (p1 i64) (eb0 i64)
+                         (rn i64) (en i64) (anc (lex/PAnc AnchorEntry)) (ch KCache))
+    -> (values (? YVal) i64 i64 i64 i64 (lex/PAnc AnchorEntry) KCache)
+    (let* ((s (yfastcfg-src cfg)) (n (yfastcfg-n cfg)) (b1 (if (fx< p1 n) (byte s p1) -1)))
+      (cond
+        ((or (fx< b1 0) (fx= b1 10) (fx= b1 35))
+         (let ((nxt (cond ((fx< b1 0) n) ((fx= b1 10) (fx+ p1 1))
+                          (t (let ((nl (bytes-find-byte-in s p1 n 10))) (if (fx< nl 0) n (fx+ nl 1)))))))
+           (bind (np nls) (codec/fast-skip-lines s nxt n)
+             (if (fx< np 0) (values nil -1 rn en eb0 anc ch)
+               (let ((nc (fx- np nls)))
+                 (cond
+                   ((or (fx>= np n) (fx< nc mi) (and (fx= nc mi) (not (and (fx= (byte s np) 45) (lex/end-or-ws? s (fx+ np 1) n)))))
+                    (if (or (fx>= rn (yfastcfg-max-n cfg)) (fx>= en (yfastcfg-max-e cfg))) (values nil -1 rn en eb0 anc ch)
+                      (values (yfastcfg-ynull cfg) nls (fx+ rn 1) (fx+ en 1) eb0 anc ch)))
+                   ((or (fx>= depth 20) (fx>= depth (yfastcfg-max-d cfg)) (fx>= rn (yfastcfg-max-n cfg)) (fx>= en (yfastcfg-max-e cfg)))
+                    (values nil -1 rn en eb0 anc ch))
+                   ((and (fx= (byte s np) 45) (lex/end-or-ws? s (fx+ np 1) n))
+                    (bind (sv sls rn1 en1 eb1 anc1 ch1)
+                          (fast-block-seq-loop cfg nc (fx+ depth 1) nls (fx+ rn 1) (fx+ en 1) eb0 anc ch nil)
+                      (if (null sv) (values nil -1 rn1 en1 eb1 anc1 ch1)
+                        (values sv sls rn1 en1 eb1 anc1 ch1))))
+                   (t
+                    (bind (mv mls rn1 en1 eb1 anc1 ch1)
+                          (fast-block-map-loop cfg nc (fx+ depth 1) nls (fx+ rn 1) (fx+ en 1) eb0 anc ch nil 0 nil 0 0)
+                      (if (null mv) (values nil -1 rn1 en1 eb1 anc1 ch1)
+                        (values mv mls rn1 en1 eb1 anc1 ch1))))))))))
+        ((or (fx= b1 124) (fx= b1 62))
+         (if (or (fx>= rn (yfastcfg-max-n cfg)) (fx>= en (yfastcfg-max-e cfg))) (values nil -1 rn en eb0 anc ch)
+           (bind (txt nls) (codec/scan-fast-block-scalar s p1 n mi)
+             (let ((vb (len txt)))
+               (if (or (fx< nls 0) (fx> vb (fx- (yfastcfg-max-b cfg) eb0))) (values nil -1 rn en eb0 anc ch)
+                 (values (YStr txt) nls (fx+ rn 1) (fx+ en 1) (fx+ eb0 vb) anc ch))))))
+        (t
+         (cond
+           ((or (fx= b1 34) (fx= b1 39))
+            (if (or (fx>= rn (yfastcfg-max-n cfg)) (fx>= en (yfastcfg-max-e cfg))) (values nil -1 rn en eb0 anc ch)
+              (bind (txt p2) (if (fx= b1 34) (codec/scan-fast-dquote s p1 n) (codec/scan-fast-squote s p1 n))
+                (let* ((vb (len txt)) (nxt (if (fx>= p2 0) (codec/fast-tail-ok? s p2 n) -1)))
+                  (if (or (fx< nxt 0) (fx> vb (fx- (yfastcfg-max-b cfg) eb0)))
+                    (values nil -1 rn en eb0 anc ch)
+                    (values (YStr txt) nxt (fx+ rn 1) (fx+ en 1) (fx+ eb0 vb) anc ch))))))
+           ((or (fx= b1 91) (fx= b1 123))
+            (if (or (fx>= depth (yfastcfg-max-d cfg)) (fx>= rn (yfastcfg-max-n cfg)) (fx>= en (yfastcfg-max-e cfg)))
+              (values nil -1 rn en eb0 anc ch)
+              (bind (cv p2 rn1 en1 eb1 ch1)
+                    (if (fx= b1 91)
+                      (fast-flow-seq cfg (fx+ p1 1) n (fx+ rn 1) (fx+ en 1) eb0 ch nil)
+                      (fast-flow-map cfg (fx+ p1 1) n (fx+ rn 1) (fx+ en 1) eb0 ch nil 0))
+                  (if (null cv) (values nil -1 rn1 en1 eb1 anc ch1)
+                    (let ((nxt (codec/fast-tail-ok? s p2 n)))
+                      (if (fx< nxt 0) (values nil -1 rn1 en1 eb1 anc ch1)
+                        (values cv nxt rn1 en1 eb1 anc ch1)))))))
+           ((fx= b1 42)
+            (let* ((ae (lex/scan-anchor-end s (fx+ p1 1) n))
+                   (nxt (if (fx> ae (fx+ p1 1)) (codec/fast-tail-ok? s ae n) -1)))
+              (if (fx< nxt 0) (values nil -1 rn en eb0 anc ch)
+                (let ((vc0 (kcache-vc ch)))
+                  (bind (aname vc1) (codec/intern-val-fw s (fx+ p1 1) ae vc0)
+                    (let ((ch1 (if (eq vc1 vc0) ch (make-kcache (kcache-kc ch) vc1)))
+                          (defs (lex/panc-anchors anc)))
+                      (if (or (has (lex/panc-active anc) aname) (not (has defs aname))) (values nil -1 rn en eb0 anc ch1)
+                        (let* ((entry (get defs aname)) (asz (anchorentry-size entry))
+                               (ah (anchorentry-height entry)) (anb (anchorentry-bytes entry)))
+                          (if (or (fx>= rn (yfastcfg-max-n cfg)) (fx> asz (fx- (yfastcfg-max-e cfg) en))
+                                  (fx> anb (fx- (yfastcfg-max-b cfg) eb0)) (fx> (fx+ depth ah) (yfastcfg-max-d cfg)))
+                            (values nil -1 rn en eb0 anc ch1)
+                            (values (anchorentry-val entry) nxt (fx+ rn 1) (fx+ en asz) (fx+ eb0 anb) anc ch1))))))))))
+           ((fx= b1 38)
+            (let* ((ae (lex/scan-anchor-end s (fx+ p1 1) n))
+                   (nxt (if (fx> ae (fx+ p1 1)) (codec/fast-tail-ok? s ae n) -1)))
+              (if (or (fx< nxt 0) (fx>= (lex/panc-count anc) (yfastcfg-max-a cfg)) (fx>= depth 20)
+                      (fx>= depth (yfastcfg-max-d cfg)) (fx>= rn (yfastcfg-max-n cfg)) (fx>= en (yfastcfg-max-e cfg))
+                      (has (lex/panc-anchors anc) (sub s (fx+ p1 1) ae)))
+                (values nil -1 rn en eb0 anc ch)
+                (let* ((aname (sub s (fx+ p1 1) ae))
+                       (anc-in (lex/make-panc (fx+ (lex/panc-count anc) 1) (lex/panc-anchors anc) (put (lex/panc-active anc) aname t))))
+                  (bind (np nls) (codec/fast-skip-lines s nxt n)
+                    (let ((nc (if (fx>= np 0) (fx- np nls) -1)))
+                      (if (or (fx< np 0) (fx>= np n) (fx<= nc mi) (and (fx= (byte s np) 45) (lex/end-or-ws? s (fx+ np 1) n)))
+                        (values nil -1 rn en eb0 anc ch)
+                        (bind (mv mls rn1 en1 eb1 anc1 ch1)
+                              (fast-block-map-loop cfg nc (fx+ depth 1) nls (fx+ rn 1) (fx+ en 1) eb0 anc-in ch nil 0 nil 0 0)
+                          (if (null mv) (values nil -1 rn1 en1 eb1 anc1 ch1)
+                            (bind (msz mh mnb) (yval-metrics mv)
+                              (let ((anc2 (lex/make-panc (lex/panc-count anc1)
+                                                         (put (lex/panc-anchors anc1) aname (make-anchorentry mv msz mh mnb))
+                                                         (lex/panc-active anc))))
+                                (values mv mls rn1 en1 eb1 anc2 ch1))))))))))))
+           (t (values nil -1 rn en eb0 anc ch)))))))
+
+  ;; Self-tail-recursive direct block mapping parser at mi using single fused codec/fast-scan-kv-line call per key.
+  (def- fast-block-map-loop ((cfg YFastCfg) (mi i64) (depth i64) (ls i64)
+                             (rn i64) (en i64) (eb i64) (anc (lex/PAnc AnchorEntry)) (ch KCache)
+                             (kvs (list (pair str YVal))) (cnt i64) (seen (? (map str bool))) (bm0 i64) (bm1 i64))
+    -> (values (? YVal) i64 i64 i64 i64 (lex/PAnc AnchorEntry) KCache)
+    (let ((kc0 (kcache-kc ch)) (max-b (yfastcfg-max-b cfg)))
+      (bind (k kstr a b c fv kc1) (codec/fast-scan-kv-line (yfastcfg-src cfg) ls (yfastcfg-n cfg) mi kc0)
+        (let ((ch1 (if (eq kc1 kc0) ch (make-kcache kc1 (kcache-vc ch)))))
+          (cond
+            ((fx= k -3) (if (null kvs) (values nil -1 rn en eb anc ch1) (values (YMap (reverse kvs)) a rn en eb anc ch1)))
+            ((fx< k 0) (values nil -1 rn en eb anc ch1))
+            ((fx= k 10)
+             (if (fx> c (fx- max-b eb)) (values nil -1 rn en eb anc ch1)
+               (bind (cv cls rn2 en2 eb2 anc2 ch2) (fast-bmap-value cfg mi depth a (fx+ eb c) rn en anc ch1)
+                 (if (null cv) (values nil -1 rn2 en2 eb2 anc2 ch2)
+                   (fbm-commit cfg mi depth cls kstr b cv rn2 en2 eb2 anc2 ch2 kvs cnt seen bm0 bm1)))))
+            (t
+             (let* ((p1 (fxand a 134217727)) (ksl (fx- (fxand (fxshr a 27) 255) 1)) (kb (fxshr a 35))
+                    (eb0 (fx+ eb kb)))
+               (if (or (fx> kb (fx- max-b eb)) (fx>= rn (yfastcfg-max-n cfg)) (fx>= en (yfastcfg-max-e cfg)))
+                 (values nil -1 rn en eb anc ch1)
+                 (bind (v vb ch2) (fast-make-val cfg k p1 b b fv ch1)
+                   (if (or (null v) (fx> vb (fx- max-b eb0)))
+                     (values nil -1 rn en eb0 anc ch2)
+                     (fbm-commit cfg mi depth c kstr ksl v (fx+ rn 1) (fx+ en 1) (fx+ eb0 vb) anc ch2 kvs cnt seen bm0 bm1)))))))))))
+
+  ;; Self-tail-recursive direct block sequence parser at seq-indent (inline `- ` match, inline space checks, `- k: v` inline).
+  (def- fast-block-seq-loop ((cfg YFastCfg) (seq-indent i64) (depth i64) (ls i64)
+                             (rn i64) (en i64) (eb i64) (anc (lex/PAnc AnchorEntry)) (ch KCache) (acc (list YVal))) -> (values (? YVal) i64 i64 i64 i64 (lex/PAnc AnchorEntry) KCache)
+    (let* ((s (yfastcfg-src cfg))
+           (n (yfastcfg-n cfg))
+           (fp (codec/fast-seq-at-indent s ls n seq-indent)))
+      (bind (p ls0) (if (fx>= fp 0) (values fp ls) (codec/fast-skip-lines s ls n))
+        (if (fx< p 0)
+          (values nil -1 rn en eb anc ch)
+          (let ((c (fx- p ls0)))
+            (cond
+              ((or (fx>= p n) (fx< c seq-indent)) (values (YSeq (reverse acc)) ls0 rn en eb anc ch))
+              ((fx> c seq-indent) (values nil -1 rn en eb anc ch))
+              ((not (and (fx= (byte s p) 45) (lex/end-or-ws? s (fx+ p 1) n))) (values (YSeq (reverse acc)) ls0 rn en eb anc ch))
+              (t
+               (let ((p1 (skip-sp1 s (fx+ p 1) n))
+                     (kc0 (kcache-kc ch)))
+                 (if (or (fx>= p1 n) (fx= (byte s p1) 10) (fx= (byte s p1) 9) (fx= (byte s p1) 35))
+                   (values nil -1 rn en eb anc ch)
+                   (bind (col kstr ksl kc1) (codec/scan-and-intern-key s p1 n kc0)
+                     (let ((ch1 (if (eq kc1 kc0) ch (make-kcache kc1 (kcache-vc ch)))))
+                       (if (fx>= col 0)
+                         (if (or (fx>= depth 20) (fx>= depth (yfastcfg-max-d cfg))
+                                 (fx>= rn (yfastcfg-max-n cfg)) (fx>= en (yfastcfg-max-e cfg)))
+                           (values nil -1 rn en eb anc ch1)
+                           (let ((kb (fx- col p1))
+                                 (mi (fx- p1 ls0)))
+                             (if (fx> kb (fx- (yfastcfg-max-b cfg) eb))
+                               (values nil -1 rn en eb anc ch1)
+                               (let* ((vp (skip-sp1 s (fx+ col 1) n))
+                                      (vb1 (if (fx< vp n) (byte s vp) -1))
+                                      (eb0 (fx+ eb kb)))
+                                 (bind (mv mls rn1 en1 eb1 anc1 ch2)
+                                   (if (and (fx>= vb1 0) (not (fx= vb1 10)) (not (fx= vb1 34)) (not (fx= vb1 39)) (not (fx= vb1 91))
+                                            (not (fx= vb1 123)) (not (fx= vb1 124)) (not (fx= vb1 62))
+                                            (not (fx= vb1 42)) (not (fx= vb1 38)) (not (fx= vb1 35)))
+                                     (bind (k te nxt iv fv)
+                                       (codec/scan-and-classify-plain s vp n)
+                                       (if (or (fx< k 0) (fx>= (fx+ rn 1) (yfastcfg-max-n cfg)) (fx>= (fx+ en 1) (yfastcfg-max-e cfg))
+                                               (codec/fast-next-cont? s nxt n mi))
+                                         (values nil -1 rn en eb0 anc ch1)
+                                         (bind (v vb ch3)
+                                           (fast-make-val cfg k vp te iv fv ch1)
+                                           (if (or (null v) (fx> vb (fx- (yfastcfg-max-b cfg) eb0)))
+                                             (values nil -1 rn en eb0 anc ch3)
+                                             (let ((b0
+                                                     (cond
+                                                       ((and (fx>= ksl 0) (fx< ksl 60))
+                                                        (fxshl 1 ksl))
+                                                       ((fx>= ksl 0) 0)
+                                                       (t -1)))
+                                                   (b1 (if (fx>= ksl 60) (fxshl 1 (fx- ksl 60)) 0)))
+                                               (fast-block-map-loop cfg mi (fx+ depth 1) nxt (fx+ rn 2) (fx+ en 2) (fx+ eb0 vb)
+                                                                    anc ch3 (list (cons kstr v)) 1 nil b0 b1))))))
+                                     (bind (cv cls rn2 en2 eb2 anc2 ch3) (fast-bmap-value cfg mi (fx+ depth 1) vp eb0 (fx+ rn 1) (fx+ en 1) anc ch1)
+                                       (if (null cv) (values nil -1 rn2 en2 eb2 anc2 ch3)
+                                         (fast-block-map-loop cfg mi (fx+ depth 1) cls rn2 en2 eb2 anc2 ch3 (list (cons kstr cv)) 1 nil
+                                                              (cond ((and (fx>= ksl 0) (fx< ksl 60)) (fxshl 1 ksl)) ((fx>= ksl 0) 0) (t -1))
+                                                              (if (fx>= ksl 60) (fxshl 1 (fx- ksl 60)) 0)))))
+                                   (if (null mv) (values nil -1 rn1 en1 eb1 anc1 ch2)
+                                     (fast-block-seq-loop cfg seq-indent depth mls rn1 en1 eb1 anc1 ch2 (cons mv acc))))))))
+                         (bind (k te nxt iv fv) (codec/scan-and-classify-plain s p1 n)
+                           (if (or (fx< k 0) (fx>= rn (yfastcfg-max-n cfg)) (fx>= en (yfastcfg-max-e cfg))
+                                   (codec/fast-next-cont? s nxt n seq-indent))
+                             (values nil -1 rn en eb anc ch1)
+                             (bind (v vb ch2) (fast-make-val cfg k p1 te iv fv ch1)
+                               (if (or (null v) (fx> vb (fx- (yfastcfg-max-b cfg) eb))) (values nil -1 rn en eb anc ch2)
+                                 (fast-block-seq-loop cfg seq-indent depth nxt (fx+ rn 1) (fx+ en 1) (fx+ eb vb) anc ch2 (cons v acc))))))))))))))))))
+
+  ;; Attempts zero-trampoline bounded-depth direct parse of a clean single-document YAML stream (accepts optional leading --- and trailing ...).
+  (def- try-fast-parse-doc ((s str) (start i64) (n i64) (opts YamlOpts)) -> (? YVal)
+    (if (or (fx< (yamlopts-max-depth opts) 1) (fx< (yamlopts-max-nodes opts) 1) (fx< (yamlopts-max-expanded-nodes opts) 1))
+      nil
+      (bind (p ls) (codec/fast-skip-doc-start s start n)
+        (if (or (fx< p 0) (fx>= p n) (not (fx= p ls))) nil
+          (let ((cfg (make-yfastcfg s n (yamlopts-max-depth opts) (yamlopts-max-nodes opts)
+                                    (yamlopts-max-expanded-nodes opts) (yamlopts-max-bytes opts) (yamlopts-max-anchors opts)
+                                    (YNull) (YBool t) (YBool nil)))
+                (ch0 (make-kcache (vec-make 120 "") (vec-make 128 "")))
+                (anc0 (lex/make-panc 0 (map) (map))))
+            (if (and (fx= (byte s p) 45) (lex/end-or-ws? s (fx+ p 1) n))
+              (bind (sv sls _rn _en _eb _anc _ch) (fast-block-seq-loop cfg 0 1 ls 1 1 0 anc0 ch0 nil)
+                (if (and (not (null sv)) (codec/fast-doc-end-ok? s sls n)) sv nil))
+              (bind (mv mls _rn _en _eb _anc _ch) (fast-block-map-loop cfg 0 1 ls 1 1 0 anc0 ch0 nil 0 nil 0 0)
+                (if (and (not (null mv)) (codec/fast-doc-end-ok? s mls n)) mv nil))))))))
 
   ;; Leaf step advancing a block mapping at exact column map-indent.
   (def- step-block-map ((ctx Ctx) (st YSt) (map-indent i64) (depth i64) (ma MAcc) (frames (list PFrame)))
@@ -1066,13 +1163,6 @@
                     (bind (_jl pmc) (peek-key-kind ctx p1 ls nil)
                       (values (TBlockNode p1 ls map-indent nil nil depth) (st-move st p1 ls)
                               (cons (PFBlockMapExpKey map-indent depth pmc ma) frames)))))))
-              ((let ((b (byte s p)))
-                 (and (not (fx= b 38)) (not (fx= b 33)) (not (fx= b 42)) (not (fx= b 34)) (not (fx= b 39))
-                      (not (fx= b 91)) (not (fx= b 123)) (not (fx= b 58)) (not (fx= b 124)) (not (fx= b 62))
-                      (not (fx= b 35)) (not (fx= b 37)) (not (fx= b 64)) (not (fx= b 96))
-                      (not (fx= b 44)) (not (fx= b 93)) (not (fx= b 125))
-                      (not (and (fx= b 45) (lex/end-or-ws? s (fx+ p 1) n)))))
-               (step-block-map-plain ctx st p ls map-indent depth ma frames))
               ((lex/line-has-block-map-colon? s p n)
                (bind (kerr kstr1 im1 st1) (parse-block-implicit-key ctx (st-move st p ls) depth)
                  (if (fx> (len kerr) 0) (values (TFail kerr) st1 frames)
@@ -1116,26 +1206,12 @@
                    (t (values (TBlockNode p1 ls seq-indent nil nil depth) st (cons fr frames))))))))))))
 
   ;; Returns t when only optional whitespace and an optional comment remain on the current line.
-  (def- rest-of-line-empty? ((s str) (p i64) (ls i64) (n i64)) -> bool
-    (or (fx>= p n) (lex/nl-byte? (byte s p)) (lex/comment-start-at? s p ls)))
+  (def- rest-of-line-empty? ((s str) (p i64) (ls i64) (n i64)) -> bool (codec/rest-of-line-empty? s p ls n))
 
   ;; Parses block node properties, continuing onto following more-indented lines that hold only further properties.
   (def- parse-block-props-ml ((ctx Ctx) (p i64) (ls i64) (anchor str) (tag str) (had bool) (parent-indent i64)) -> (values str str str bool i64 i64)
-    (let ((s (lex/pctx-src ctx)) (n (lex/pctx-len ctx)) (no-cr (lex/pctx-no-cr ctx)))
-      (bind (perr anc tg hd p1 ls1)
-        (lex/parse-props-loop s p ls n no-cr (lex/pctx-tag-handles ctx) anchor tag had nil)
-        (cond
-          ((fx> (len perr) 0) (values perr "" "" nil p1 ls1))
-          ((and hd (fx> p1 p) (rest-of-line-empty? s p1 ls1 n))
-           (bind (berr p2 ls2) (lex/skip-blanks-and-comments s p1 ls1 n no-cr)
-             (cond
-               ((fx> (len berr) 0) (values berr "" "" nil p2 ls2))
-               ((and (fx< p2 n) (not (at-doc-marker-pos? s p2 ls2 n)) (fx> (fx- p2 ls2) parent-indent)
-                     (or (fx= (byte s p2) 38) (fx= (byte s p2) 33))
-                     (not (lex/line-has-block-map-colon? s p2 n)))
-                (parse-block-props-ml ctx p2 ls2 anc tg hd parent-indent))
-               (t (values "" anc tg hd p1 ls1)))))
-          (t (values "" anc tg hd p1 ls1))))))
+    (codec/parse-block-props-ml-raw (lex/pctx-src ctx) (lex/pctx-len ctx) (lex/pctx-no-cr ctx) (lex/pctx-tag-handles ctx)
+                                    p ls anchor tag had parent-indent))
 
   ;; Resolves a block-context alias at (p, ls) and verifies trailing line-end syntax.
   (def- parse-block-alias ((ctx Ctx) (st YSt) (p i64) (ls i64) (depth i64)) -> (values (? YVal) str i64 i64 i64 YSt)
@@ -1346,19 +1422,6 @@
                           (same-line-map-forbidden? bool) (depth i64)) -> (values (? YVal) str i64 i64 i64 YSt)
     (parse-vm ctx (TBlockNode (lex/ystate-pos st) (lex/ystate-ls st) parent-indent allow-same-seq? same-line-map-forbidden? depth) st nil))
 
-  ;; Skips trailing '...' markers (and checks each has only whitespace/comment on its line).
-  (def- skip-doc-ends-loop ((s str) (p i64) (ls i64) (n i64) (no-cr bool)) -> (values str i64 i64)
-    (bind (berr p0 ls0) (lex/skip-blanks-and-comments s p ls n no-cr)
-      (cond
-        ((fx> (len berr) 0) (values berr p0 ls0))
-        ((at-doc-end-pos? s p0 ls0 n)
-         (bind (eerr p2) (lex/check-line-end s (fx+ p0 3) ls0 n no-cr)
-           (if (fx> (len eerr) 0)
-             (values eerr p2 ls0)
-             (let ((np (lex/consume-nl s p2 n no-cr)))
-               (skip-doc-ends-loop s np np n no-cr)))))
-        (t (values "" p0 ls0)))))
-
   ;; Parses one YAML document (explicit --- or bare) and verifies clean document termination.
   (def- parse-one-doc ((ctx Ctx) (st YSt) (explicit? bool)) -> (values (? YVal) str YSt)
     (let* ((s (lex/pctx-src ctx)) (n (lex/pctx-len ctx)) (no-cr (lex/pctx-no-cr ctx))
@@ -1367,31 +1430,27 @@
                                       (lex/ystate-rn st) (lex/ystate-en st) (lex/ystate-eb st) anc0)))
       (bind (val err _sz _h _nb st1)
             (if explicit?
-              (let* ((after (fx+ (lex/ystate-pos st-clean) 3))
-                     (ls (lex/ystate-ls st-clean))
+              (let* ((after (fx+ (lex/ystate-pos st-clean) 3)) (ls (lex/ystate-ls st-clean))
                      (p1 (lex/skip-hspace-idx s after n)))
                 (if (or (fx>= p1 n) (lex/nl-byte? (byte s p1)) (and (fx= (byte s p1) 35) (fx> p1 after)))
                   (bind (berr np nls) (lex/skip-blanks-and-comments s p1 ls n no-cr)
-                    (cond
-                      ((fx> (len berr) 0) (values nil berr 0 0 0 st-clean))
-                      ((or (fx>= np n) (at-doc-marker-pos? s np nls n))
-                       (bind (st2 cerr) (charge-node ctx st-clean np nls)
-                         (if (null st2) (values nil cerr 0 0 0 st-clean) (values (YNull) "" 1 0 0 st2))))
-                      (t (parse-block-node ctx (st-move st-clean np nls) -1 t nil 0))))
+                    (cond ((fx> (len berr) 0) (values nil berr 0 0 0 st-clean))
+                          ((or (fx>= np n) (at-doc-marker-pos? s np nls n))
+                           (bind (st2 cerr) (charge-node ctx st-clean np nls)
+                             (if (null st2) (values nil cerr 0 0 0 st-clean) (values (YNull) "" 1 0 0 st2))))
+                          (t (parse-block-node ctx (st-move st-clean np nls) -1 t nil 0))))
                   (parse-block-node ctx (st-move st-clean p1 ls) -1 t t 0)))
               (parse-block-node ctx st-clean -1 t nil 0))
-        (if (null val)
-          (values nil err st1)
+        (if (null val) (values nil err st1)
           (bind (berr p2 ls2) (lex/skip-blanks-and-comments s (lex/ystate-pos st1) (lex/ystate-ls st1) n no-cr)
-            (cond
-              ((fx> (len berr) 0) (values nil berr st1))
-              ((or (fx>= p2 n) (at-doc-marker-pos? s p2 ls2 n)) (values val "" (st-move st1 p2 ls2)))
-              (t (values nil "yaml: unexpected trailing content after document" st1))))))))
+            (cond ((fx> (len berr) 0) (values nil berr st1))
+                  ((or (fx>= p2 n) (at-doc-marker-pos? s p2 ls2 n)) (values val "" (st-move st1 p2 ls2)))
+                  (t (values nil "yaml: unexpected trailing content after document" st1))))))))
 
   ;; Loops across all documents in a YAML 1.2 stream, scoping %TAG handles to the document that follows them.
   (def- parse-stream-loop ((ctx Ctx) (st YSt) (acc (list YVal))) -> (res/Result (list YVal) str)
     (let ((s (lex/pctx-src ctx)) (n (lex/pctx-len ctx)) (no-cr (lex/pctx-no-cr ctx)))
-      (bind (eerr p0 ls0) (skip-doc-ends-loop s (lex/ystate-pos st) (lex/ystate-ls st) n no-cr)
+      (bind (eerr p0 ls0) (codec/skip-doc-ends-loop s (lex/ystate-pos st) (lex/ystate-ls st) n no-cr)
         (if (fx> (len eerr) 0)
           (res/Err eerr)
           (bind (derr saw-dir? p1 ls1 handles) (lex/parse-directives-loop s p0 ls0 n no-cr (map) nil nil)
@@ -1424,9 +1483,16 @@
           (bind (verr no-cr) (lex/validate-source-checked src start n)
             (if (fx> (len verr) 0)
               (res/Err verr)
-              (let ((ctx (lex/make-pctx src n opts no-cr (map)))
-                    (st0 (lex/make-ystate start start 0 0 0 (lex/make-panc 0 (map) (map)))))
-                (parse-stream-loop ctx st0 nil))))))))
+              (let ((fv (cond
+                          (no-cr (try-fast-parse-doc src start n opts))
+                          ((and (fx>= (fx- n start) 128) (fx<= n 4194304))
+                           (let ((lf (codec/normalize-cr-to-lf src start n))) (try-fast-parse-doc lf 0 (len lf) opts)))
+                          (t nil))))
+                (if (not (null fv))
+                  (res/Ok (list fv))
+                  (let ((ctx (lex/make-pctx src n opts no-cr (map)))
+                        (st0 (lex/make-ystate start start 0 0 0 (lex/make-panc 0 (map) (map)))))
+                    (parse-stream-loop ctx st0 nil))))))))))
 
   ;; Parses a YAML 1.2 multi-document stream with custom limits, returning all documents in order.
   (def (yaml-parse-all-opts a) ((src a) (opts YamlOpts)) -> (res/Result (list YVal) str)
@@ -1454,40 +1520,15 @@
   ;; Canonical YAML 1.2 Emitter (!strbuf single-pass), Equality, Accessors, and json Bridge
   ;; ---------------------------------------------------------------------------
 
-  ;; Static 64-space string for zero-allocation block indentation slices.
-  (def- spaces64 () -> str "                                                                ")
-
   ;; Aborts a strbuf emitter with len 0 (output exceeds max-bytes).
   (def- sb-cap-err ((sb !strbuf)) -> !strbuf (strbuf-clear! sb))
 
   ;; Aborts a strbuf emitter with len 1 (non-budget semantic error diagnosed on the cold path).
   (def- sb-sem-err ((sb !strbuf)) -> !strbuf (strbuf-push-byte! (strbuf-clear! sb) 0))
 
-  ;; Appends n ASCII spaces onto sb in 64-byte slices (caller checks remaining budget).
-  (def- push-spaces-loop ((sb !strbuf) (n i64)) -> !strbuf
-    (cond ((fx<= n 0) sb)
-          ((fx<= n 64) (strbuf-push-slice! sb (spaces64) 0 n))
-          (t (push-spaces-loop (strbuf-push-slice! sb (spaces64) 0 64) (fx- n 64)))))
-
   ;; Appends string s onto sb if it fits max-b, else clears sb to len 0.
   (def- push-str-max! ((sb !strbuf) (s str) (max-b i64)) -> !strbuf
     (if (fx> (len s) (fx- max-b (strbuf-len sb))) (sb-cap-err sb) (strbuf-push-str! sb s)))
-
-  ;; Single-pass ASCII fast check for unquoted YAML plain strings (guarantees valid UTF-8 and Core Schema string).
-  (def- ascii-plain-safe? ((s str) (as-key? bool)) -> bool
-    (let ((n (len s)))
-      (if (fx= n 0) nil
-        (let ((b0 (byte s 0)) (blast (byte s (fx- n 1))))
-          (cond
-            ((and as-key? (or (fx> n 512) (and (fx= n 2) (fx= b0 60) (fx= blast 60)))) nil)
-            ((or (lex/hspace-byte? b0) (lex/hspace-byte? blast)) nil)
-            ((or (fx= b0 45) (fx= b0 63) (fx= b0 58) (fx= b0 44) (fx= b0 91) (fx= b0 93)
-                 (fx= b0 123) (fx= b0 125) (fx= b0 35) (fx= b0 38) (fx= b0 42) (fx= b0 33)
-                 (fx= b0 124) (fx= b0 62) (fx= b0 39) (fx= b0 34) (fx= b0 37) (fx= b0 64) (fx= b0 96)) nil)
-            ((and (fx>= n 3) (fx= b0 46) (string-eq-at s 0 "...") (or (fx= n 3) (lex/hspace-byte? (byte s 3)))) nil)
-            ((not (lex/ascii-plain-body? s 0 n)) nil)
-            ((lex/fast-plain-str-byte? b0) t)
-            (t (bind (k _iv) (codec/classify-core-plain s) (fx= k 0))))))))
 
   ;; Returns t when val is a scalar or empty collection that emits inline on one line.
   (def- inline-val? ((v YVal)) -> bool
@@ -1507,7 +1548,7 @@
          (let ((fs (codec/format-yaml-f64 x)))
            (if (fx> (fx+ (len fs) 1) rem) (sb-cap-err sb) (strbuf-push-byte! (strbuf-push-str! sb fs) 10))))
         ((YStr s)
-         (if (ascii-plain-safe? s nil)
+         (if (codec/ascii-plain-safe? s nil)
            (if (fx> (fx+ (len s) 1) rem) (sb-cap-err sb) (strbuf-push-byte! (strbuf-push-str! sb s) 10))
            (match (codec/emit-yaml-str s nil (fx- rem 1))
              ((res/Ok qs) (if (fx> (fx+ (len qs) 1) rem) (sb-cap-err sb) (strbuf-push-byte! (strbuf-push-str! sb qs) 10)))
@@ -1522,27 +1563,6 @@
   ;; Builds a HAMT key-presence map from the first cnt entries of xs when a map grows past 16 keys.
   (def- prefix-keys-map ((xs (list (pair str YVal))) (cnt i64) (m (map str bool))) -> (map str bool)
     (if (or (fx<= cnt 0) (null xs)) m (prefix-keys-map (cdr xs) (fx- cnt 1) (put m (car (car xs)) t))))
-
-  ;; Emits one mapping key and its ':' separator (using explicit '? key' if > 1024 B) directly into sb.
-  (def- emit-map-key! ((k str) (col i64) (sb !strbuf) (max-b i64)) -> !strbuf
-    (let ((rem (fx- max-b (strbuf-len sb))))
-      (cond
-        ((ascii-plain-safe? k t)
-         (if (fx> (fx+ col (fx+ (len k) 1)) rem) (sb-cap-err sb)
-           (strbuf-push-byte! (strbuf-push-str! (push-spaces-loop sb col) k) 58)))
-        ((fx> col rem) (sb-cap-err sb))
-        (t
-         (match (codec/emit-yaml-str k t (fx- rem col))
-           ((res/Err msg) (if (equal msg "yaml: emitted output exceeds max-bytes") (sb-cap-err sb) (sb-sem-err sb)))
-           ((res/Ok ks)
-             (let ((kl (len ks)))
-               (cond
-                 ((fx> kl 1024)
-                  (if (fx> (fx+ (fx* col 2) (fx+ kl 4)) rem) (sb-cap-err sb)
-                    (strbuf-push-byte! (push-spaces-loop (strbuf-push-byte! (strbuf-push-str! (strbuf-push-str! (push-spaces-loop sb col) "? ") ks) 10) col) 58)))
-                 ((fx> (fx+ col (fx+ kl 1)) rem) (sb-cap-err sb))
-                 (t
-                  (strbuf-push-byte! (strbuf-push-str! (push-spaces-loop sb col) ks) 58))))))))))
 
   ;; Explicit heap frame for O(1)-stack block YAML emission under Wasm32 --wasm-no-tail-call.
   (data EmitFrame
@@ -1569,7 +1589,7 @@
              (t
               (let* ((item (car items)) (tail (cdr items))
                      (st1 (if (null tail) rest (cons (EFSeq tail col depth) rest)))
-                     ((s1 !strbuf) (push-spaces-loop sb col)))
+                     ((s1 !strbuf) (codec/push-spaces-loop sb col)))
                 (cond
                   ((inline-val? item)
                    (let (((s2 !strbuf) (emit-inline-nl! item (strbuf-push-str! s1 "- ") max-b)))
@@ -1583,7 +1603,7 @@
              (let* ((kv (car kvs)) (k (car kv)) (v (cdr kv)))
                (if (if (null seen) (key-in-prefix? head k cnt) (has seen k))
                  (sb-sem-err sb)
-                 (let (((s1 !strbuf) (emit-map-key! k col sb max-b)))
+                 (let (((s1 !strbuf) (codec/emit-map-key! k col sb max-b)))
                    (if (fx<= (strbuf-len s1) 1)
                      s1
                      (let* ((tail (cdr kvs))
@@ -1606,16 +1626,16 @@
        (cond ((fx>= depth 128) (sb-sem-err sb))
              ((null items)
               (if (fx> (fx+ col 3) (fx- max-b (strbuf-len sb))) (sb-cap-err sb)
-                (strbuf-push-str! (push-spaces-loop sb col) "[]\n")))
+                (strbuf-push-str! (codec/push-spaces-loop sb col) "[]\n")))
              (t (emit-block-loop (list (EFSeq items col (fx+ depth 1))) step sb max-b))))
       ((YMap kvs)
        (cond ((fx>= depth 128) (sb-sem-err sb))
              ((null kvs)
               (if (fx> (fx+ col 3) (fx- max-b (strbuf-len sb))) (sb-cap-err sb)
-                (strbuf-push-str! (push-spaces-loop sb col) "{}\n")))
+                (strbuf-push-str! (codec/push-spaces-loop sb col) "{}\n")))
              (t (emit-block-loop (list (EFMap kvs kvs 0 nil col (fx+ depth 1))) step sb max-b))))
       (_ (if (fx> col (fx- max-b (strbuf-len sb))) (sb-cap-err sb)
-           (emit-inline-nl! v (push-spaces-loop sb col) max-b)))))
+           (emit-inline-nl! v (codec/push-spaces-loop sb col) max-b)))))
 
   ;; Explicit worklist item for O(1)-stack emit/JSON error diagnosis.
   (data DiagFrame (DFVal (v YVal) (depth i64)) (DFSeq (xs (list YVal)) (depth i64))
@@ -1825,18 +1845,6 @@
   (def (yaml-to-json v) ((val YVal)) -> (res/Result v str)
     (to-json-loop 0 val (erase-val nil) 0 nil))
 
-  ;; Extracts and validates string keys from a raw JSON map for deterministic YMap construction.
-  (def- (extract-json-keys k) ((ks (list k)) (acc (list str))) -> (res/Result (list str) str)
-    (if (null ks)
-      (res/Ok (codec/sort-str-list acc))
-      (let ((raw-k (erase-val (car ks))))
-        (if (not (stringp raw-k))
-          (res/Err "yaml: JSON map key must be a string")
-          (let ((ks1 (str raw-k)))
-            (if (not (jscan/valid-utf8-p ks1))
-              (res/Err "yaml: invalid UTF-8 in JSON map key")
-              (extract-json-keys (cdr ks) (cons ks1 acc))))))))
-
   ;; Explicit heap frame for O(1)-stack json -> YVal conversion under Wasm32 --wasm-no-tail-call.
   (data (FJFrame a)
     (FJVec (v (vec a)) (i i64) (n i64) (acc (list YVal)))
@@ -1870,7 +1878,7 @@
                   (t (from-json-loop 0 (at v 0) yv (fx+ depth 1) n1 (cons (FJVec v 1 vn nil) st))))))
              ((mapp v)
               (if (fx>= depth 128) (res/Err "yaml: nesting depth exceeds 128 in yaml-from-json")
-                (match (extract-json-keys (map-keys v) nil)
+                (match (codec/extract-json-keys (map-keys v) nil)
                   ((res/Err msg) (res/Err msg))
                   ((res/Ok ks)
                    (if (null ks)

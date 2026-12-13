@@ -621,6 +621,106 @@
                ((res/Ok (y/YStr s)) (if (fx= (len s) 67108863) "YAML_CAPS_OK" "FAIL: parse-64m-len"))
                (_ "FAIL: parse-64m-exact"))))))))))
 
+;; Builds an N-level deep nested YAML block mapping string to exercise bounded-depth fast path -> parse-vm fallback.
+(def- mk-deep-yaml-map ((depth i64) (cur i64) (sb !strbuf)) -> str
+  (if (fx>= cur depth)
+    (strbuf-to-str (strbuf-push-str! sb (cat (repeat-str "  " depth) "leaf: -0.0\n")))
+    (mk-deep-yaml-map depth (fx+ cur 1) (strbuf-push-str! sb (cat (repeat-str "  " cur) "k" (str cur) ":\n")))))
+
+;; Builds a YAML block mapping with k distinct keys plus optional duplicate tail to stress the 120-bit key bitmask.
+(def- mk-wide-yaml-map ((i i64) (n i64) (sb !strbuf)) -> !strbuf
+  (if (fx>= i n) sb
+    (mk-wide-yaml-map (fx+ i 1) n (strbuf-push-str! sb (cat "key_" (str i) ": " (str i) "\n")))))
+
+;; Verifies direct fast-path parity: deep nesting (>20) fallback, alias bombs, -0.0 sign preservation, wide key dup rejection.
+(def- fast-path-regression-tests () -> bool
+  (let* ((deep25 (mk-deep-yaml-map 25 0 (strbuf-new 1024)))
+         (wide130 (strbuf-to-str (mk-wide-yaml-map 0 130 (strbuf-new 2048))))
+         (wide130-dup (cat wide130 "key_5: 999\n"))
+         (bomb (cat "a: &a [1, 2]\n"
+                    "b: &b [*a, *a, *a, *a]\n"
+                    "c: &c [*b, *b, *b, *b]\n"
+                    "d: &d [*c, *c, *c, *c]\n"
+                    "e: &e [*d, *d, *d, *d]\n"
+                    "f: &f [*e, *e, *e, *e]\n"
+                    "g: [*f, *f, *f, *f]\n"))
+         (low-exp (y/yamlopts-with-max-expanded-nodes (y/yaml-default-opts) 64))
+         (doc-fast (cat "defaults: &def\n"
+                        "  retries: 3\n"
+                        "  neg_zero: -0.0\n"
+                        "  pos_zero: 0.0\n"
+                        "  tags: [alpha, beta, gamma]\n"
+                        "  meta: {env: prod, rate: 0.25}\n"
+                        "  notes: |\n"
+                        "    line one\n"
+                        "    line two\n"
+                        "items:\n"
+                        "  - name: svc-a\n"
+                        "    cfg: *def\n"
+                        "    desc: \"esc\\n\\t\\\\\\\"ok\"\n")))
+    (and
+      ;; Deep nesting > 20 cleanly falls back to O(1)-stack parse-vm and preserves -0.0 sign bit
+      (match (y/yaml-parse deep25)
+        ((res/Ok v)
+         (let ((s (match (y/yaml-emit v) ((res/Ok out) out) ((res/Err _) ""))))
+           (fx>= (string-find s "-0.0" 0) 0)))
+        ((res/Err _) nil))
+      ;; Wide >120-key mapping succeeds without duplicates and rejects duplicates across bitmask overflow
+      (match (y/yaml-parse wide130)
+        ((res/Ok (y/YMap kvs)) (fx= (len kvs) 130))
+        (_ nil))
+      (err-has? (y/yaml-parse wide130-dup) "duplicate")
+      ;; Alias bomb rejected under expanded-node cap
+      (err-has? (y/yaml-parse-opts bomb low-exp) "max-expanded-nodes")
+      ;; Negative zero distinct from positive zero inside fast path, plus anchor/alias + block scalar + flow collections
+      (match (y/yaml-parse doc-fast)
+        ((res/Ok v)
+         (and (match (y/yaml-get-path v (list "defaults" "neg_zero"))
+                ((res/Some (y/YFloat x)) (and (f64= x 0.0) (not (y/yaml-equal? (y/YFloat x) (y/YFloat 0.0)))))
+                (_ nil))
+              (match (y/yaml-get-path v (list "defaults" "notes"))
+                ((res/Some (y/YStr st)) (equal st "line one\nline two\n"))
+                (_ nil))
+              (match (y/yaml-get-seq v "items")
+                ((res/Some xs)
+                 (and (fx= (len xs) 1)
+                      (match (y/yaml-get-path (car xs) (list "cfg" "retries")) ((res/Some (y/YInt 3)) t) (_ nil))
+                      (match (y/yaml-get-str (car xs) "desc") ((res/Some st) (equal st "esc\n\t\\\"ok")) (_ nil))))
+                (_ nil))))
+        ((res/Err _) nil))
+      ;; Hostile malformed lines inside clean-LF fast path reject identically
+      (err-has? (y/yaml-parse "a: 1\na: 2\n") "duplicate")
+      (err-has? (y/yaml-parse "a: *missing\n") "undefined alias")
+      (err-has? (y/yaml-parse "a: [1, 2\n") "unterminated"))))
+
+;; Builds a YAML block mapping of n keys whose values are double-quoted (complex-value fast path).
+(def- mk-wide-quoted ((i i64) (n i64) (sb !strbuf)) -> !strbuf
+  (if (fx>= i n) sb
+    (mk-wide-quoted (fx+ i 1) n (strbuf-push-str! sb (cat "k" (str i) ": \"v" (str i) "\"\n")))))
+
+;; Pins review findings: EOF block scalars, anchor redefinition, nested anchor limits, wide complex-valued maps.
+(def- fast-path-review-tests () -> bool
+  (let ((one-anchor (y/yamlopts-with-max-anchors (y/yaml-default-opts) 1)))
+    (and
+      (ok-yval? (y/yaml-parse "a: |\n  x") (y/YMap (list (cons "a" (y/YStr "x")))))
+      (ok-yval? (y/yaml-parse "a: >\n  x\n  y") (y/YMap (list (cons "a" (y/YStr "x y")))))
+      (ok-yval? (y/yaml-parse "- k: |\n    x") (y/YSeq (list (y/YMap (list (cons "k" (y/YStr "x")))))))
+      (ok-yval? (y/yaml-parse "a: |\n  x\n") (y/YMap (list (cons "a" (y/YStr "x\n")))))
+      (err-has? (y/yaml-parse "a: &x\n  k: 1\nb: &x\n  k: *x\n") "circular alias")
+      (err-has? (y/yaml-parse-opts "b: &a1\n  c: &a2\n    k: v\n" one-anchor) "anchor limit")
+      (match (y/yaml-parse (strbuf-to-str (mk-wide-quoted 0 3000 (strbuf-new 65536))))
+        ((res/Ok (y/YMap kvs)) (fx= (len kvs) 3000))
+        (_ nil))
+      ;; Leading --- / trailing ... and CRLF single-doc fast path parity (multi-doc --- still falls back cleanly)
+      (ok-yval? (y/yaml-parse "---\na: 1\nb: true\n...\n")
+                (y/YMap (list (cons "a" (y/YInt 1)) (cons "b" (y/YBool t)))))
+      (ok-yval? (y/yaml-parse "--- # hdr\r\na: 1\r\nb: |\r\n  hello\r\n  world\r\n...\r\n")
+                (y/YMap (list (cons "a" (y/YInt 1)) (cons "b" (y/YStr "hello\nworld\n")))))
+      (match (y/yaml-parse-all "---\na: 1\n---\nb: 2\n")
+        ((res/Ok docs) (fx= (len docs) 2))
+        (_ nil))
+      (err-has? (y/yaml-parse "---\na: 1\n---\nb: 2\n") "multiple documents"))))
+
 ;; Runs every conformance group and returns ALL_TESTS_PASSED or the first failing section name.
 (def main () -> str
   (cond
@@ -635,4 +735,6 @@
     ((not (emit-quoting-tests)) "FAIL: emit-quoting")
     ((not (json-bridge-tests)) "FAIL: json-bridge")
     ((not (review-regression-tests)) "FAIL: review-regressions")
+    ((not (fast-path-regression-tests)) "FAIL: fast-path-regressions")
+    ((not (fast-path-review-tests)) "FAIL: fast-path-review")
     (t "ALL_TESTS_PASSED")))

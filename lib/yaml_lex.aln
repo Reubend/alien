@@ -129,21 +129,24 @@
   (defmacro swar7 (b)
     (* b 282578800148737))
 
-  ;; Scans seven printable ASCII lanes per word via borrow-free SWAR7 + i64-ctz; skips LF/TAB/CR inline without validate-step.
+  ;; Scans seven printable ASCII or LF lanes per word via borrow-free SWAR7 + i64-ctz (zero stops on LF across entire file).
   (def- validate-swar ((s str) (i i64) (n i64)) -> str
     (cond
       ((fx>= i n) "")
       ((fx<= (fx+ i 7) n)
        (let* ((w (bytes-u56-at s i))
-              (t0 (fx+ w (swar7 96)))
-              (t1 (fx+ (fxxor w (swar7 127)) (swar7 127)))
-              (m (fxand (fxor w (fxxor (fxand t0 t1) -1)) (swar7 128))))
+              (lo (fxand w (swar7 127)))
+              (t0 (fx+ lo (swar7 96)))
+              (t1 (fx+ (fxxor lo (swar7 127)) (swar7 127)))
+              (t2 (fxxor (fx+ (fxxor lo (swar7 10)) (swar7 127)) -1))
+              (ok (fxor (fxand t0 t1) t2))
+              (m (fxand (fxor w (fxxor ok -1)) (swar7 128))))
          (if (fx= m 0)
            (validate-swar s (fx+ i 7) n)
            (let* ((hit (fx+ i (fxshr (i64-ctz m) 3)))
                   (b (byte s hit)))
              (cond
-               ((or (fx= b 10) (fx= b 9) (fx= b 13)) (validate-swar s (fx+ hit 1) n))
+               ((or (fx= b 9) (fx= b 13)) (validate-swar s (fx+ hit 1) n))
                ;; Non-ASCII: validate a 32-byte window in one scalar pass so dense UTF-8 text is not rescanned per char.
                (t (bind (err ni) (validate-step s hit (if (fx>= b 128) (fx+ hit 32) (fx+ hit 1)) n)
                     (if (fx> (len err) 0) err (validate-swar s ni n)))))))))
@@ -394,11 +397,13 @@
   (def- anchor-char? ((b i64)) -> bool
     (and (not (ws-byte? b)) (not (flow-ind-byte? b))))
 
-  ;; Advances past ns-anchor-char bytes starting at i.
+  ;; Advances past ns-anchor-char bytes starting at i via inline ASCII check (zero per-byte anchor-char? calls).
   (def- scan-anchor-end ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (anchor-char? (byte s i)))
-      (scan-anchor-end s (fx+ i 1) n)
-      i))
+    (if (fx>= i n) i
+      (let ((b (byte s i)))
+        (if (and (fx> b 32) (not (fx= b 44)) (not (fx= b 91)) (not (fx= b 93)) (not (fx= b 123)) (not (fx= b 125)))
+          (scan-anchor-end s (fx+ i 1) n)
+          i))))
 
   ;; Scans a YAML 1.2 tag token starting at '!' (verbatim !<...> or shorthand !...), returning end offset or -1.
   (def- scan-tag-end ((s str) (i i64) (n i64)) -> i64

@@ -1,7 +1,9 @@
 ;; Zero-copy Markdown line views, indentation, and block marker scanning.
 (module markdown_lines
-  (import markdown_text :only (hard-max-output-bytes sb-push-byte sb-push-str sb-push-slice digit-p hws-p
-    encode-utf8-cp all-hws-p trim-hws skip-hws-fwd skip-hws-bwd join-rev-lines count-byte-run unescape-md))
+  (import markdown_text :only (hard-max-output-bytes sb-push-byte sb-push-str sb-push-slice digit-p hws-p ws-p
+    encode-utf8-cp all-hws-p trim-hws skip-hws-fwd skip-hws-bwd join-rev-lines count-byte-run unescape-md
+    max-url-bytes safe-url-fixedpoint-p))
+  (import markdown_links :only (normalize-label scan-link-label-loop parse-link-dest parse-link-title))
   (export LineView LineBuf lb-len lb-at lb-empty-at? normalize-input split-lines lv-list->buf lv-blank-p
     lv-after-indent lv-indent-info lv-strip-cols lv-to-str try-atx-heading thematic-break-p setext-underline-level
     fence-close-p lv-strip-bq try-list-marker has-unescaped-pipe-p split-table-cells split-table-cells-range
@@ -9,7 +11,8 @@
     skip-blank-lines push-blank-lvs make-lineview lineview-s lineview-pos lineview-end lineview-col
     lineview-vspaces listmarker-ordered listmarker-start listmarker-delim listmarker-content-col
     listmarker-first-lv listmarker-empty-first try-fence-open bq-nested-open-para-p para-state st-open? st-closed
-    linebuf-meta)
+    linebuf-meta parse-delim-row-packed count-header-cells-fast find-close-fence-fast extract-fast-task fast-item-text-ok?
+    strip-atx-closing scan-first-word-end count-hr-chars prescan-ref-defs try-scan-ref-def)
 
   ;; Slice view over one normalized line [pos, end) with column tracking and virtual spaces from partial tabs.
   (struct LineView (s str) (pos i64) (end i64) (col i64) (vspaces i64))
@@ -661,4 +664,205 @@
 
   ;; The closed paragraph state after st: -3 once the state is untracked (st -2 or -3), else -1.
   (def- st-closed ((st i64)) -> i64
-    (if (fx< st -1) -3 -1)))
+    (if (fx< st -1) -3 -1))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Zero-copy direct byte-offset block tape scanner for md-to-html-opts
+  ;; ---------------------------------------------------------------------------
+
+  ;; Copies tlen words from src into dst[0..tlen) when growing the block tape.
+  (def- tape-copy ((src i64-vec) (dst !i64-vec) (i i64) (tlen i64)) -> !i64-vec
+    (if (fx>= i tlen) dst (tape-copy src (put dst i (at src i)) (fx+ i 1) tlen)))
+
+  ;; Appends one 2-word block record (w0, w1) at index tlen onto growable affine tape v (slots 0..3 reserved for scratch).
+  (def- tape-push2 ((v !i64-vec) (tlen i64) (w0 i64) (w1 i64)) -> !i64-vec
+    (let* ((cap (len v))
+           ((v1 !i64-vec) (if (fx<= (fx+ tlen 2) cap) v (tape-copy v (i64-vec-make (fx* cap 2) 0) 0 tlen))))
+      (put (put v1 tlen w0) (fx+ tlen 1) w1)))
+
+  ;; Appends one 4-word block record (tag 3 fenced code) at index tlen onto growable affine tape v.
+  (def- tape-push4 ((v !i64-vec) (tlen i64) (tag i64) (a i64) (b i64) (c i64)) -> !i64-vec
+    (let* ((cap (len v))
+           ((v1 !i64-vec) (if (fx<= (fx+ tlen 4) cap) v (tape-copy v (i64-vec-make (fx* cap 2) 0) 0 tlen))))
+      (put (put (put (put v1 tlen tag) (fx+ tlen 1) a) (fx+ tlen 2) b) (fx+ tlen 3) c)))
+
+  ;; Skips ASCII space bytes (32) inside s[i..end).
+  (def- skip-sp-only ((s str) (i i64) (end i64)) -> i64
+    (if (and (fx< i end) (fx= (byte s i) 32)) (skip-sp-only s (fx+ i 1) end) i))
+
+  ;; Finds the exclusive end of the line starting at pos (next LF or n).
+  (def- line-eol ((s str) (pos i64) (n i64)) -> i64
+    (let ((nl (bytes-find-byte-in s pos n 10))) (if (fx< nl 0) n nl)))
+
+  ;; True when line starting at pos is EOF or contains only ASCII spaces/tabs before LF/EOF.
+  (def- line-blank-at? ((s str) (pos i64) (n i64)) -> bool
+    (cond
+      ((fx>= pos n) t)
+      ((fx= (byte s pos) 10) t)
+      ((not (hws-p (byte s pos))) nil)
+      (t (all-hws-p s (fx+ pos 1) (line-eol s pos n)))))
+
+  ;; Advances past consecutive blank lines starting at pos, returning first non-blank line start or n.
+  (def- skip-blank-pos ((s str) (pos i64) (n i64)) -> i64
+    (if (fx>= pos n) n
+      (let ((eol (line-eol s pos n)))
+        (if (all-hws-p s pos eol)
+          (skip-blank-pos s (if (fx< eol n) (fx+ eol 1) n) n)
+          pos))))
+
+  ;; SIMD search for a closing fence (0..3 spaces + >= flen of fch + only hws to EOL) starting at cur >= code-lo.
+  ;; Returns (values code-hi after-close-pos), with code-hi = -1 when unclosed.
+  (def- find-close-fence-fast ((s str) (code-lo i64) (cur i64) (n i64) (fch i64) (flen i64)) -> (values i64 i64)
+    (if (fx>= cur n) (values -1 n)
+      (let ((h (bytes-find-byte-in s cur n fch)))
+        (if (fx< h 0) (values -1 n)
+          (let* ((ls (cond
+                       ((or (fx= h code-lo) (fx= (byte s (fx- h 1)) 10)) h)
+                       ((and (fx= (byte s (fx- h 1)) 32) (or (fx= (fx- h 1) code-lo) (fx= (byte s (fx- h 2)) 10))) (fx- h 1))
+                       ((and (fx>= (fx- h 2) code-lo) (fx= (byte s (fx- h 1)) 32) (fx= (byte s (fx- h 2)) 32)
+                             (or (fx= (fx- h 2) code-lo) (fx= (byte s (fx- h 3)) 10))) (fx- h 2))
+                       ((and (fx>= (fx- h 3) code-lo) (fx= (byte s (fx- h 1)) 32) (fx= (byte s (fx- h 2)) 32) (fx= (byte s (fx- h 3)) 32)
+                             (or (fx= (fx- h 3) code-lo) (fx= (byte s (fx- h 4)) 10))) (fx- h 3))
+                       (t -1))))
+            (if (fx< ls 0)
+              (let ((eol (line-eol s h n))) (find-close-fence-fast s code-lo (if (fx< eol n) (fx+ eol 1) n) n fch flen))
+              (let ((cflen (count-byte-run s h n fch)))
+                (if (fx< cflen flen)
+                  (let ((eol (line-eol s (fx+ h cflen) n))) (find-close-fence-fast s code-lo (if (fx< eol n) (fx+ eol 1) n) n fch flen))
+                  (let ((eol (line-eol s (fx+ h cflen) n)))
+                    (if (all-hws-p s (fx+ h cflen) eol)
+                      (values ls (if (fx< eol n) (fx+ eol 1) n))
+                      (find-close-fence-fast s code-lo (if (fx< eol n) (fx+ eol 1) n) n fch flen)))))))))))
+
+  ;; Parses one GFM delimiter cell s[lo..hi) into alignment code 0..3, or -1 if invalid.
+  (def- parse-delim-cell-code ((s str) (lo i64) (hi i64)) -> i64
+    (let* ((a (skip-hws-fwd s lo hi)) (b (skip-hws-bwd s a hi)))
+      (if (fx>= a b) -1
+        (let* ((lc (fx= (byte s a) 58)) (rc (fx= (byte s (fx- b 1)) 58))
+               (d0 (if lc (fx+ a 1) a)) (d1 (if rc (fx- b 1) b)))
+          (cond ((or (fx<= d1 d0) (not (all-dash-p s d0 d1))) -1)
+                ((and lc rc) 2) (lc 1) (rc 3) (t 0))))))
+
+  ;; Accumulates GFM delimiter cells in s[i..end) into packed (ncols | aligns<<6) for <= 24 cols, or -1 if invalid.
+  (def- parse-delim-cells-packed ((s str) (i i64) (end i64) (cnt i64) (aligns i64)) -> i64
+    (if (fx>= cnt 24) -1
+      (let ((p (bytes-find-byte-in s i end 124)))
+        (if (fx< p 0)
+          (let ((code (parse-delim-cell-code s i end)))
+            (if (fx< code 0) -1 (fxor (fx+ cnt 1) (fxshl (fxor aligns (fxshl code (fx* cnt 2))) 6))))
+          (let ((code (parse-delim-cell-code s i p)))
+            (if (fx< code 0) -1
+              (parse-delim-cells-packed s (fx+ p 1) end (fx+ cnt 1) (fxor aligns (fxshl code (fx* cnt 2))))))))))
+
+  ;; Validates a GFM pipe table delimiter line s[p..eol) (no '\', <= 24 cols), returning packed ncols+aligns or -1.
+  (def- parse-delim-row-packed ((s str) (p i64) (eol i64)) -> i64
+    (if (or (fx>= p eol) (fx>= (bytes-find-byte-in s p eol 92) 0) (fx< (bytes-find-byte-in s p eol 124) 0))
+      -1
+      (let* ((thi (skip-hws-bwd s p eol))
+             (lo (if (and (fx< p thi) (fx= (byte s p) 124)) (fx+ p 1) p))
+             (hi (if (and (fx> thi lo) (fx= (byte s (fx- thi 1)) 124)) (fx- thi 1) thi)))
+        (if (fx>= lo hi) -1 (parse-delim-cells-packed s lo hi 0 0)))))
+
+  ;; Counts pipe-separated cells in s[i..end) assuming no backslashes.
+  (def- count-pipe-loop ((s str) (i i64) (end i64) (cnt i64)) -> i64
+    (let ((p (bytes-find-byte-in s i end 124)))
+      (if (fx< p 0) (fx+ cnt 1) (count-pipe-loop s (fx+ p 1) end (fx+ cnt 1)))))
+
+  ;; Counts header cells in s[p..eol) without allocations, returning -1 if backslash-escaped pipe is possible.
+  (def- count-header-cells-fast ((s str) (p i64) (eol i64)) -> i64
+    (if (fx>= (bytes-find-byte-in s p eol 92) 0) -1
+      (let* ((thi (skip-hws-bwd s p eol))
+             (lo (if (and (fx< p thi) (fx= (byte s p) 124)) (fx+ p 1) p))
+             (hi (if (and (fx> thi lo) (fx= (byte s (fx- thi 1)) 124)) (fx- thi 1) thi)))
+        (if (fx>= lo hi) 0 (count-pipe-loop s lo hi 0)))))
+
+  ;; Local inline horizontal whitespace skip backward inside s[lo..hi).
+  (def- t-skip-bwd ((s str) (lo i64) (hi i64)) -> i64
+    (if (and (fx> hi lo) (let ((b (byte s (fx- hi 1)))) (or (fx= b 32) (fx= b 9)))) (t-skip-bwd s lo (fx- hi 1)) hi))
+
+  ;; True when byte ch at start of a tight list item's text cannot open a nested block or ref-def.
+  (def- fast-item-text-ok? ((s str) (ilo i64) (ihi i64)) -> bool
+    (if (fx>= ilo ihi) nil
+      (let ((ch (byte s ilo)))
+        (cond
+          ((or (fx= ch 32) (fx= ch 9) (fx= ch 35) (fx= ch 126) (fx= ch 62) (fx= ch 45) (fx= ch 95) (fx= ch 43) (digit-p ch)) nil)
+          ((fx= ch 42) (and (fx< (fx+ ilo 1) ihi) (not (hws-p (byte s (fx+ ilo 1)))) (fx< (count-hr-chars s ilo ihi 42 0) 3)))
+          ((fx= ch 96) (not (and (fx< (fx+ ilo 2) ihi) (fx= (byte s (fx+ ilo 1)) 96) (fx= (byte s (fx+ ilo 2)) 96))))
+          ((fx= ch 91) nil)
+          (t t)))))
+
+  ;; Extracts optional GFM task box from s[ilo..ihi), returning (values ok task text-lo).
+  (def- extract-fast-task ((s str) (ilo i64) (ihi i64)) -> (values bool i64 i64)
+    (cond
+      ((and (fx>= (fx- ihi ilo) 4) (fx= (byte s ilo) 91) (fx= (byte s (fx+ ilo 2)) 93)
+            (let ((b (byte s (fx+ ilo 1)))) (or (fx= b 32) (fx= b 120) (fx= b 88)))
+            (fx= (byte s (fx+ ilo 3)) 32))
+       (let ((tlo (fx+ ilo 4)))
+         (if (and (fx< tlo ihi) (not (hws-p (byte s tlo))))
+           (values t (if (fx= (byte s (fx+ ilo 1)) 32) 1 2) tlo)
+           (values nil 0 0))))
+      ((fast-item-text-ok? s ilo ihi) (values t 0 ilo))
+      (t (values nil 0 0))))
+
+  ;; Scans end of first whitespace-delimited word inside s[i..end) for fenced code language-<lang>.
+  (def- scan-first-word-end ((s str) (i i64) (end i64)) -> i64
+    (if (or (fx>= i end) (ws-p (byte s i))) i (scan-first-word-end s (fx+ i 1) end)))
+
+  ;; Parses a single-line link reference definition `[label]: dest ["title"]` on s[p..eol), returning (values ok refs).
+  (def- try-scan-ref-def ((s str) (p i64) (eol i64) (nxt i64) (n i64) (refs (map str (pair str str))))
+    -> (values bool (map str (pair str str)))
+    (if (fx< (fx- eol p) 4) (values nil refs)
+      (let ((lbl (scan-link-label-loop s (fx+ p 1) eol (fx+ p 1) (fx+ p 1000) nil)))
+        (if (null lbl) (values nil refs)
+          (let ((after-r (at lbl 1)))
+            (if (or (fx>= after-r eol) (not (fx= (byte s after-r) 58))) (values nil refs)
+              (let ((p-dest (skip-hws-fwd s (fx+ after-r 1) eol)))
+                (if (fx>= p-dest eol) (values nil refs)
+                  (let ((dr (parse-link-dest s p-dest eol)))
+                    (if (null dr) (values nil refs)
+                      (let* ((url (at dr 0)) (after-d (at dr 1)) (p-t (skip-hws-fwd s after-d eol))
+                             (norm (normalize-label (at lbl 0))))
+                        (cond
+                          ((fx= p-t eol)
+                           (if (or (line-blank-at? s nxt n) (and (fx< nxt n) (fx= (byte s nxt) 91)))
+                             (let ((safe (if (and (fx<= (len url) (max-url-bytes)) (safe-url-fixedpoint-p url 4)) url "")))
+                               (values t (if (has refs norm) refs (put refs norm (cons safe "")))))
+                             (values nil refs)))
+                          ((fx= p-t after-d) (values nil refs))
+                          (t (let ((tr (parse-link-title s p-t eol)))
+                               (if (and (not (null tr)) (all-hws-p s (at tr 1) eol))
+                                 (let ((safe (if (and (fx<= (len url) (max-url-bytes)) (safe-url-fixedpoint-p url 4)) url "")))
+                                   (values t (if (has refs norm) refs (put refs norm (cons safe (at tr 0))))))
+                                 (values nil refs))))))))))))))))
+
+  ;; Finds line start <= i (either 0 or one byte after preceding '\n').
+  (def- find-line-start ((s str) (i i64)) -> i64
+    (cond
+      ((fx<= i 0) 0)
+      ((fx= (byte s (fx- i 1)) 10) i)
+      (t (find-line-start s (fx- i 1)))))
+
+  ;; Pre-scans all top-level candidate `[label]: ...` lines in s via SIMD `string-find s "]:"` (~0.08 ms / 1.5 MiB).
+  ;; Returns (values refs count ok?); ok? = nil if a candidate line fails single-line parsing (falls back to full parser).
+  (def- prescan-ref-loop ((s str) (pos i64) (n i64) (refs (map str (pair str str))) (cnt i64))
+    -> (values (map str (pair str str)) i64 bool)
+    (if (fx>= pos n)
+      (values refs cnt t)
+      (let ((q (string-find s "]:" pos)))
+        (if (fx< q 0)
+          (values refs cnt t)
+          (let* ((l0 (find-line-start s q))
+                 (eol (line-eol s q n))
+                 (nxt (if (fx< eol n) (fx+ eol 1) n))
+                 (p (skip-sp-only s l0 eol))
+                 (ind (fx- p l0)))
+            (if (and (fx<= ind 3) (fx< p q) (fx= (byte s p) 91))
+              (bind (rok refs2) (try-scan-ref-def s p eol nxt n refs)
+                (if rok
+                  (prescan-ref-loop s nxt n refs2 (fx+ cnt 1))
+                  (values refs cnt nil)))
+              (prescan-ref-loop s nxt n refs cnt)))))))
+
+  ;; Public SIMD pre-scanner for single-line reference definitions before 1-pass zero-tape streaming.
+  (def- prescan-ref-defs ((s str) (n i64)) -> (values (map str (pair str str)) i64 bool)
+    (prescan-ref-loop s 0 n (map) 0)))

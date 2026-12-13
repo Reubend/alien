@@ -701,6 +701,56 @@
       (equal (md/md-to-html-opts "**[text][missingref]**\n" o-hi)
              (r/Ok "<p><strong>[text][missingref]</strong></p>\n")))))
 
+;; Verifies direct 1-pass streamer edge cases: nested emphasis/links, ref-def shadowing fallback, entities, tables, unsafe URLs.
+(def- t-direct-stream-regressions () -> bool
+  (let* ((nested-emp "***bold and italic*** plus **_mixed_** and **a _b_ c**")
+         (nested-link "[_italic_ and **bold** `code`](https://example.com/a?x=1&y=2)")
+         (ref-in-fence (cat "See [x].\n\n```md\n[x]: https://evil.example/fake\n```\n\n[x]: https://example.com/real\n"))
+         (ref-shadow (cat "Go [a] and [b].\n\n[a]: https://example.com/first\n[a]: https://example.com/second\n[b]: javascript:alert(1)\n"))
+         (gfm-tbl (cat "| Col A | Col B | Col C |\n"
+                       "|:------|------:|:----:|\n"
+                       "| `a\\|b` | &amp;&#65;&#x42; | **bold** |\n"))
+         (entities "&amp; &lt; &gt; &quot; &copy; &#0; &#x1F600; &notarealentity;")
+         (deep-bq (cat (rep-md-s "> " 32 (strbuf-new 64)) "deep **ok**\n")))
+    (and
+      (check-html nested-emp "<p><em><strong>bold and italic</strong></em> plus <strong><em>mixed</em></strong> and <strong>a <em>b</em> c</strong></p>\n"
+                  "nested emphasis parity")
+      (check-html nested-link "<p><a href=\"https://example.com/a?x=1&amp;y=2\"><em>italic</em> and <strong>bold</strong> <code>code</code></a></p>\n"
+                  "nested emphasis+code inside link")
+      (check-html ref-in-fence
+                  "<p>See <a href=\"https://example.com/real\">x</a>.</p>\n<pre><code class=\"language-md\">[x]: https://evil.example/fake\n</code></pre>\n"
+                  "ref-def inside code fence ignored via seen-refs check")
+      (let ((h (ok-html (md/md-to-html ref-shadow) "ref-shadow")))
+        (and (check (fx>= (string-find h "https://example.com/first" 0) 0) "first ref-def wins")
+             (check (fx< (string-find h "https://example.com/second" 0) 0) "second ref-def ignored")
+             (check (fx< (string-find h "javascript:" 0) 0) "unsafe ref-def URL blocked")))
+      (let ((h (ok-html (md/md-to-html gfm-tbl) "gfm-tbl")))
+        (and (check (fx>= (string-find h "align=\"left\"" 0) 0) "table left align")
+             (check (fx>= (string-find h "align=\"right\"" 0) 0) "table right align")
+             (check (fx>= (string-find h "align=\"center\"" 0) 0) "table center align")
+             (check (fx>= (string-find h "<code>a|b</code>" 0) 0) "table escaped pipe in code")
+             (check (fx>= (string-find h "&amp;AB" 0) 0) "table entities decoded")))
+      (let ((h (ok-html (md/md-to-html entities) "entities")))
+        (and (check (fx>= (string-find h "&amp; &lt; &gt; &quot;" 0) 0) "standard entities")
+             (check (fx>= (string-find h (bytes-concat (list (bytes-byte 239) (bytes-byte 191) (bytes-byte 189))) 0) 0)
+                    "NUL entity replaced by U+FFFD")
+             (check (fx>= (string-find h "&amp;notarealentity;" 0) 0) "unknown entity escaped")))
+      (let ((h (ok-html (md/md-to-html deep-bq) "deep-bq")))
+        (and (check (fx>= (string-find h "<strong>ok</strong>" 0) 0) "deep blockquote content")
+             (check (html-well-formed-p h) "deep blockquote well-formed"))))))
+
+;; Pins review findings: list-marker lines the streamer cannot render fall back, streamed output honors max-output-bytes.
+(def- t-stream-review-regressions () -> bool
+  (let* ((qcode (rep-md-s "`\"`\"" 100 (strbuf-new 512)))
+         (o2450 (md/make-mdopts (md/md-default-max-bytes) (md/md-default-max-depth) 2450 nil nil)))
+    (and
+      (check-html " - foo\n" "<ul>\n<li>foo</li>\n</ul>\n" "1-space indented bullet")
+      (check-html "   + foo\n" "<ul>\n<li>foo</li>\n</ul>\n" "3-space indented plus bullet")
+      (check-html "-\tfoo\n" "<ul>\n<li>foo</li>\n</ul>\n" "tab after bullet marker")
+      (check-html "-\n" "<ul>\n<li></li>\n</ul>\n" "empty bullet item")
+      (check-html "+\n| --:|\n" "<ul>\n<li></li>\n</ul>\n<p>| --:|</p>\n" "empty bullet before delimiter row")
+      (check-err (md/md-to-html-opts qcode o2450) "max-output-bytes" "streamed output honors max-output-bytes"))))
+
 ;; Entry point: runs all CommonMark + GFM regression checks.
 (def main () -> str
   (if (and (test-autolink-nesting)
@@ -719,6 +769,8 @@
            (t-xss-security)
            (t-limits)
            (t-redos-correctness)
-           (t-wasm-stack))
+           (t-wasm-stack)
+           (t-direct-stream-regressions)
+           (t-stream-review-regressions))
     "ALL_TESTS_PASSED"
     (error "markdown_test failed")))

@@ -282,6 +282,72 @@
            (fx= (len (xml/xml-find-all doc "a")) 256)
            (fx= (len (xml/xml-find-path doc (rep-tag "a" 256 nil))) 1)))))))
 
+;; Repeats s k times into one string for deep XML nesting regressions.
+(def- rep-xml-str ((s str) (k i64) (acc str)) -> str
+  (if (fx<= k 0) acc (rep-xml-str s (fx- k 1) (cat acc s))))
+
+;; Verifies fast-path entity decoding, CDATA leaf elements, nested xmlns cache invalidation, and deep ns-loop fallback (>24).
+(def- fast-path-ns-entity-tests () -> bool
+  (let* ((rebind-xml (cat "<root xmlns=\"urn:a\" xmlns:p=\"urn:p1\">"
+                          "<p:item id=\"1\" p:k=\"v1\">&amp;&lt;&gt;&quot;&apos;&#x2013;&#65;</p:item>"
+                          "<code ><![CDATA[a < b && c > d]]></code>"
+                          "<inner xmlns=\"urn:b\" xmlns:p=\"urn:p2\"><p:item p:k=\"v2\" plain=\"ok\"/></inner>"
+                          "<p:item id=\"2\" p:k=\"v3\"/>"
+                          "</root>"))
+         (dup-exp-xml "<r xmlns:a=\"urn:x\" xmlns:b=\"urn:x\"><e a:k=\"1\" b:k=\"2\"/></r>")
+         (deep32-xml (cat (rep-xml-str "<a xmlns=\"urn:d\">" 32 "") "<leaf><![CDATA[ok&raw]]></leaf>" (rep-xml-str "</a>" 32 "")))
+         (bad-cdata-xml "<r><script><![CDATA[unterminated</script></r>")
+         (bad-ent-xml "<r><summary>a &bogus; b</summary></r>")
+         (bad-num-xml "<r><summary>&#xD800;</summary></r>")
+         (bad-pi-ns "<r xmlns=\"urn:a\"><a><?bad:pi data?></a></r>"))
+    (and
+      ;; Entity leaf, CDATA leaf, nested xmlns rebinding invalidating NsCache, and sibling restoration of outer NsCache
+      (match (xml/xml-parse rebind-xml)
+        ((res/Ok doc)
+         (match (xml/xml-resolve-ns doc)
+           ((res/Ok ns-root)
+            (let* ((kids (xml/xmlnselem-children ns-root))
+                   (k0 (car kids))
+                   (k1 (car (cdr kids)))
+                   (k2 (car (cdr (cdr kids))))
+                   (k3 (car (cdr (cdr (cdr kids)))))
+                   (inner-k (car (xml/xmlnselem-children k2))))
+              (and (fx= (len kids) 4)
+                   (equal (xml/xmlname-uri (xml/xmlnselem-name k0)) "urn:p1")
+                   (equal (xml/xml-text (xml/xmlnselem-source k0)) "&<>\"'–A")
+                   (equal (xml/xml-text (xml/xmlnselem-source k1)) "a < b && c > d")
+                   (equal (xml/xmlname-uri (xml/xmlnselem-name k2)) "urn:b")
+                   (equal (xml/xmlname-uri (xml/xmlnselem-name inner-k)) "urn:p2")
+                   ;; Unprefixed attribute on inner element must NOT inherit default namespace urn:b
+                   (equal (xml/xmlname-uri (xml/xmlnsattr-name (car (cdr (xml/xmlnselem-attrs inner-k))))) "")
+                   ;; Sibling after inner must restore outer urn:p1 binding
+                   (equal (xml/xmlname-uri (xml/xmlnselem-name k3)) "urn:p1"))))
+           ((res/Err _) nil)))
+        ((res/Err _) nil))
+      ;; Depth > 24 seamlessly hands off from ns-children-direct to O(1)-stack ns-loop
+      (match (xml/xml-parse deep32-xml)
+        ((res/Ok doc)
+         (and (equal (xml/xml-text (xml/xmldoc-root doc)) "ok&raw")
+              (res/ok-p (xml/xml-resolve-ns doc))))
+        ((res/Err _) nil))
+      ;; Duplicate expanded attributes, malformed CDATA/entities/surrogate refs, and colon PI target rejected
+      (match (xml/xml-parse dup-exp-xml) ((res/Ok d) (res/err-p (xml/xml-resolve-ns d))) ((res/Err _) nil))
+      (res/err-p (xml/xml-parse bad-cdata-xml))
+      (res/err-p (xml/xml-parse bad-ent-xml))
+      (res/err-p (xml/xml-parse bad-num-xml))
+      (match (xml/xml-parse bad-pi-ns) ((res/Ok d) (res/err-p (xml/xml-resolve-ns d))) ((res/Err _) nil))
+      ;; Small doc (< 8 children, nc=nil) and large doc (>= 8 children, NsCache active) resolve identically
+      (match (xml/xml-parse "<a b=\"1\"><c>t</c></a>")
+        ((res/Ok d) (res/ok-p (xml/xml-resolve-ns d)))
+        ((res/Err _) nil))
+      (match (xml/xml-parse (cat "<r xmlns=\"urn:a\" xmlns:p=\"urn:p\">" (rep-xml-str "<p:i k=\"1\" p:v=\"2\">x</p:i>" 10 "") "</r>"))
+        ((res/Ok d)
+         (match (xml/xml-resolve-ns d)
+           ((res/Ok nr) (and (fx= (len (xml/xmlnselem-children nr)) 10)
+                             (equal (xml/xmlname-uri (xml/xmlnselem-name (car (xml/xmlnselem-children nr)))) "urn:p")))
+           ((res/Err _) nil)))
+        ((res/Err _) nil)))))
+
 ;; Return a distinct failing group to keep the pure suite easy to diagnose.
 (def main () -> str
   (cond ((not (dom-tests)) "FAIL: XML DOM and canonical spelling")
@@ -294,4 +360,5 @@
     ((not (limit-tests)) "FAIL: XML parser limits")
     ((not (format-limit-tests)) "FAIL: XML serializer preflight")
     ((not (wasm-stack-tests)) "FAIL: XML Wasm32 --wasm-no-tail-call depth-256 stack safety")
+    ((not (fast-path-ns-entity-tests)) "FAIL: XML fast-path entity/CDATA/namespace edge cases")
     (t "ALL_TESTS_PASSED")))

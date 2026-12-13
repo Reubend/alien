@@ -8,7 +8,8 @@
     slugify alloc-unique-slug first-info-word try-decode-entity unescape-md safe-url-fixedpoint-p
     m-sb-err-cap m-sb-err-depth m-sb-err-delims m-sb-push-byte m-sb-push-str m-sb-push-slice
     m-sb-push-esc-byte m-sb-push-escaped-range m-sb-push-escaped m-sb-push-str-c m-sb-push-esc-c
-    m-escape-html-simd m-normalize-input)
+    m-escape-html-simd m-normalize-input
+    scan-entity-fast push-entity-fast! safe-simple-url-range? sb-push-esc-simd!)
 
   ;; Hard runtime string ceiling (64 MiB) enforced on every bounded HTML write.
   (def- hard-max-output-bytes () -> i64
@@ -335,13 +336,13 @@
            (hi (skip-hws-bwd s lo n)))
       (if (and (fx= lo 0) (fx= hi n)) s (sub s lo hi))))
 
-  ;; Scans forward past ASCII space and tab bytes.
+  ;; Scans forward past ASCII space and tab bytes via inline byte checks (zero hws-p call overhead).
   (def- skip-hws-fwd ((s str) (i i64) (n i64)) -> i64
-    (if (and (fx< i n) (hws-p (byte s i))) (skip-hws-fwd s (fx+ i 1) n) i))
+    (if (and (fx< i n) (let ((b (byte s i))) (or (fx= b 32) (fx= b 9)))) (skip-hws-fwd s (fx+ i 1) n) i))
 
-  ;; Scans backward past ASCII space and tab bytes down to lo.
+  ;; Scans backward past ASCII space and tab bytes down to lo via inline byte checks.
   (def- skip-hws-bwd ((s str) (lo i64) (hi i64)) -> i64
-    (if (and (fx> hi lo) (hws-p (byte s (fx- hi 1)))) (skip-hws-bwd s lo (fx- hi 1)) hi))
+    (if (and (fx> hi lo) (let ((b (byte s (fx- hi 1)))) (or (fx= b 32) (fx= b 9)))) (skip-hws-bwd s lo (fx- hi 1)) hi))
 
   ;; Reverses a list of strings and joins them with sep in one pass.
   (def- join-rev-lines ((rev-lines (list str)) (sep str)) -> str
@@ -672,4 +673,140 @@
     (let* ((n (len s)) (cr (bytes-find-byte-in s 0 n 13)) (nul (bytes-find-byte-in s 0 n 0)))
       (if (and (fx< cr 0) (fx< nul 0)) (values s t)
         (let (((sb !strbuf) (m-normalize-loop (strbuf-new n) s 0 n (hard-max-output-bytes) cr nul)))
-          (if (fx= (strbuf-len sb) 0) (values "" nil) (values (strbuf-to-str sb) t)))))))
+          (if (fx= (strbuf-len sb) 0) (values "" nil) (values (strbuf-to-str sb) t))))))
+
+  ;; Unboxed decimal entity digit scanner returning (values end-pos digit-count codepoint).
+  (def- scan-dec-vals ((s str) (i i64) (n i64) (cnt i64) (acc i64) (max-d i64)) -> (values i64 i64 i64)
+    (if (and (fx< i n) (fx< cnt max-d) (digit-p (byte s i)))
+      (let* ((d (fx- (byte s i) 48))
+             (next-acc (if (fx> acc 1114111) acc (fx+ (fx* acc 10) d))))
+        (scan-dec-vals s (fx+ i 1) n (fx+ cnt 1) next-acc max-d))
+      (values i cnt acc)))
+
+  ;; Unboxed hex entity digit scanner returning (values end-pos digit-count codepoint).
+  (def- scan-hex-vals ((s str) (i i64) (n i64) (cnt i64) (acc i64) (max-d i64)) -> (values i64 i64 i64)
+    (if (and (fx< i n) (fx< cnt max-d))
+      (let ((hv (hex-val (byte s i))))
+        (if (fx>= hv 0)
+          (let ((next-acc (if (fx> acc 1114111) acc (fx+ (fx* acc 16) hv))))
+            (scan-hex-vals s (fx+ i 1) n (fx+ cnt 1) next-acc max-d))
+          (values i cnt acc)))
+      (values i cnt acc)))
+
+  ;; Appends UTF-8 bytes of cp (HTML-escaped when special, U+FFFD when invalid) into sb; clears sb on cap overflow.
+  (def- push-cp-html-cap! ((sb !strbuf) (cp i64) (cap i64)) -> !strbuf
+    (let ((rem (fx- cap (strbuf-len sb))))
+      (cond
+        ((or (fx<= cp 0) (fx> cp 1114111) (and (fx>= cp 55296) (fx<= cp 57343)))
+         (if (fx< rem 3) (strbuf-clear! sb)
+           (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb 239) 191) 189)))
+        ((fx<= cp 127)
+         (cond
+           ((or (fx= cp 38) (fx= cp 60) (fx= cp 62) (fx= cp 34) (fx= cp 39))
+            (let* ((ent (html-entity cp)) (en (len ent)))
+              (if (fx> en rem) (strbuf-clear! sb) (strbuf-push-str! sb ent))))
+           ((fx< rem 1) (strbuf-clear! sb))
+           (t (strbuf-push-byte! sb cp))))
+        ((fx<= cp 2047)
+         (if (fx< rem 2) (strbuf-clear! sb)
+           (strbuf-push-byte! (strbuf-push-byte! sb (fxor 192 (fxshr cp 6))) (fxor 128 (fxand cp 63)))))
+        ((fx<= cp 65535)
+         (if (fx< rem 3) (strbuf-clear! sb)
+           (let* (((s1 !strbuf) (strbuf-push-byte! sb (fxor 224 (fxshr cp 12))))
+                  ((s2 !strbuf) (strbuf-push-byte! s1 (fxor 128 (fxand (fxshr cp 6) 63)))))
+             (strbuf-push-byte! s2 (fxor 128 (fxand cp 63))))))
+        (t
+         (if (fx< rem 4) (strbuf-clear! sb)
+           (let* (((s1 !strbuf) (strbuf-push-byte! sb (fxor 240 (fxshr cp 18))))
+                  ((s2 !strbuf) (strbuf-push-byte! s1 (fxor 128 (fxand (fxshr cp 12) 63))))
+                  ((s3 !strbuf) (strbuf-push-byte! s2 (fxor 128 (fxand (fxshr cp 6) 63)))))
+             (strbuf-push-byte! s3 (fxor 128 (fxand cp 63)))))))))
+
+  ;; Escapes decoded entity text directly into sb within cap, clearing sb to length 0 on overflow.
+  (def- push-esc-str-cap! ((sb !strbuf) (s str) (cap i64)) -> !strbuf
+    (let* ((n (len s))
+           (rem (fx- cap (strbuf-len sb))))
+      (cond
+        ((fx= n 0) sb)
+        ((fx= n 1)
+         (let ((c (byte s 0)))
+           (cond
+             ((or (fx= c 38) (fx= c 60) (fx= c 62) (fx= c 34) (fx= c 39))
+              (let* ((ent (html-entity c)) (en (len ent)))
+                (if (fx> en rem) (strbuf-clear! sb) (strbuf-push-str! sb ent))))
+             ((fx< rem 1) (strbuf-clear! sb))
+             (t (strbuf-push-byte! sb c)))))
+        ((fx> n rem) (strbuf-clear! sb))
+        (t (strbuf-push-str! sb s)))))
+
+  ;; Zero-alloc HTML entity scanner at '&' pos inside s[pos..hi).
+  ;; Returns (values kind cp-or-0 next-pos str-val): kind 0=literal&, 1=codepoint, 2=named-esc-str.
+  (def- scan-entity-fast ((s str) (pos i64) (hi i64)) -> (values i64 i64 i64 str)
+    (if (fx>= (fx+ pos 2) hi)
+      (values 0 0 (fx+ pos 1) "")
+      (let ((c1 (byte s (fx+ pos 1))))
+        (cond
+          ((fx= c1 35)
+           (let ((c2 (byte s (fx+ pos 2))))
+             (bind (end cnt cp)
+               (if (or (fx= c2 120) (fx= c2 88))
+                 (scan-hex-vals s (fx+ pos 3) hi 0 0 6)
+                 (scan-dec-vals s (fx+ pos 2) hi 0 0 7))
+               (if (and (fx> cnt 0) (fx< end hi) (fx= (byte s end) 59))
+                 (values 1 cp (fx+ end 1) "")
+                 (values 0 0 (fx+ pos 1) "")))))
+          ((and (fx= c1 97) (fx<= (fx+ pos 5) hi) (fx= (bytes-u32-at s (fx+ pos 1)) 997223777))
+           (values 2 0 (fx+ pos 5) "&amp;"))
+          ((and (fx= c1 108) (fx<= (fx+ pos 4) hi) (fx= (byte s (fx+ pos 2)) 116) (fx= (byte s (fx+ pos 3)) 59))
+           (values 2 0 (fx+ pos 4) "&lt;"))
+          ((and (fx= c1 103) (fx<= (fx+ pos 4) hi) (fx= (byte s (fx+ pos 2)) 116) (fx= (byte s (fx+ pos 3)) 59))
+           (values 2 0 (fx+ pos 4) "&gt;"))
+          ((and (fx= c1 113) (fx<= (fx+ pos 6) hi) (string-eq-at s (fx+ pos 1) "quot;"))
+           (values 2 0 (fx+ pos 6) "&quot;"))
+          ((and (fx= c1 97) (fx<= (fx+ pos 6) hi) (string-eq-at s (fx+ pos 1) "apos;"))
+           (values 2 0 (fx+ pos 6) "&#39;"))
+          (t
+           (let ((ent (try-decode-entity s pos hi)))
+             (if (not (null ent))
+               (values 3 0 (at ent 1) (at ent 0))
+               (values 0 0 (fx+ pos 1) ""))))))))
+
+  ;; Emits one entity result from scan-entity-fast directly into sb within cap (clears sb on overflow).
+  (def- push-entity-fast! ((sb !strbuf) (kind i64) (cp i64) (sv str) (cap i64)) -> !strbuf
+    (let ((rem (fx- cap (strbuf-len sb))))
+      (case kind
+        (0 (if (fx< rem 5) (strbuf-clear! sb) (strbuf-push-str! sb "&amp;")))
+        (1 (push-cp-html-cap! sb cp cap))
+        (2 (if (fx> (len sv) rem) (strbuf-clear! sb) (strbuf-push-str! sb sv)))
+        (else (push-esc-str-cap! sb sv cap)))))
+
+  ;; Zero-alloc URL safety check for a pre-verified simple ASCII range s[lo..hi) (bytes 33..126, no & \ < > " ' ( )).
+  (def- safe-simple-url-range? ((s str) (lo i64) (hi i64)) -> bool
+    (let ((n (fx- hi lo)))
+      (cond
+        ((and (fx> n 8) (fx= (bytes-u32-at s lo) 1886680168) (fx= (bytes-u32-at s (fx+ lo 4)) 791624307)
+              (not (fx= (byte s (fx+ lo 8)) 47)))
+         t)
+        ((and (fx> n 7) (fx= (bytes-u32-at s lo) 1886680168) (fx= (byte s (fx+ lo 4)) 58)
+              (fx= (byte s (fx+ lo 5)) 47) (fx= (byte s (fx+ lo 6)) 47) (not (fx= (byte s (fx+ lo 7)) 47)))
+         t)
+        (t (safe-url-fixedpoint-p (sub s lo hi) 4)))))
+
+  ;; Escapes s[lo..hi) into sb using SIMD bytes-find-html-special starting from known first hit h >= lo (or -1).
+  (def- sb-push-esc-simd! ((sb !strbuf) (s str) (lo i64) (hi i64) (cap i64) (h i64)) -> !strbuf
+    (cond
+      ((fx>= lo hi) sb)
+      ((or (fx< h 0) (fx>= h hi))
+       (let ((span (fx- hi lo)))
+         (if (fx> span (fx- cap (strbuf-len sb))) (strbuf-clear! sb) (strbuf-push-slice! sb s lo hi))))
+      (t
+       (let ((span (fx- h lo)) (rem (fx- cap (strbuf-len sb))))
+         (if (fx> span rem)
+           (strbuf-clear! sb)
+           (let* (((s1 !strbuf) (if (fx> span 0) (strbuf-push-slice! sb s lo h) sb))
+                  (ent (html-entity (byte s h)))
+                  (en (len ent)))
+             (if (fx> en (fx- rem span))
+               (strbuf-clear! s1)
+               (sb-push-esc-simd! (strbuf-push-str! s1 ent) s (fx+ h 1) hi cap
+                 (bytes-find-html-special s (fx+ h 1)))))))))))
