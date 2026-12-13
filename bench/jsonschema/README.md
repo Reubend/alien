@@ -12,6 +12,6 @@ Raw per-round millisecond samples, medians, verified digests, sanitized tool ver
 
 ## Verified Results (`results.json`, CPU 140, 5 Interleaved Rounds, 3/3 = 100% `#1` Overall)
 
-- **Validate 20,000 orders (`#1`):** Alien `-O2` **`47.4 ms`** beats C `-O3` (`57.0 ms`, **1.20x**), Go (`76.7 ms`, **1.62x**), Node V8 (`118.3 ms`, **2.50x**), Python stdlib (`725.7 ms`, **15.3x**), and Python `jsonschema` (`3,701.8 ms`, **78.1x**).
-- **Diff + apply 10,000 pairs (`#1`):** Alien `-O2` **`54.3 ms`** beats C `-O3` (`72.0 ms`, **1.33x**), Go (`206.8 ms`, **3.81x**), Node V8 (`318.0 ms`, **5.86x**), Python stdlib (`647.6 ms`, **11.9x**), and Python `jsonpatch` (`1,422.4 ms`, **26.2x**).
-- **JMESPath 20,000 queries (`#1`):** Alien `-O2` **`3.9 ms`** beats C `-O3` (`4.0 ms`, **1.03x**), Go (`4.7 ms`, **1.21x**), Node V8 (`14.1 ms`, **3.62x**), and Python stdlib (`28.1 ms`, **7.21x**).
+- **Validate 20,000 orders (`#1`):** Alien `-O2` **`38.5 ms`** beats C `-O3` (`57.7 ms`, **1.50x**), Go (`76.1 ms`, **1.98x**), Node V8 (`115.0 ms`, **2.99x**), Python stdlib (`729.8 ms`, **18.9x**), and Python `jsonschema` (`3,710.5 ms`, **96.3x**).
+- **Diff + apply 10,000 pairs (`#1`):** Alien `-O2` **`43.8 ms`** beats C `-O3` (`70.5 ms`, **1.61x**), Go (`188.7 ms`, **4.31x**), Node V8 (`314.8 ms`, **7.19x**), Python stdlib (`646.8 ms`, **14.8x**), and Python `jsonpatch` (`1,388.9 ms`, **31.7x**).
+- **JMESPath 20,000 queries (`#1`):** Alien `-O2` **`3.2 ms`** beats C `-O3` (`3.9 ms`, **1.22x**), Go (`4.6 ms`, **1.44x**), Node V8 (`15.4 ms`, **4.81x**), and Python stdlib (`27.9 ms`, **8.72x**).

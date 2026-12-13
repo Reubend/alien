@@ -10,11 +10,9 @@ PATH="$PWD/build:$PATH" ./bench/bzip2_xz/run.aln /tmp/bz2_xz_bench 0 5 --out-jso
 
 All arms run pinned to a single logical CPU in rotated order and verify exact SHA-256 round-trip parity before recording samples. Raw per-round nanosecond samples, medians, output sizes, sanitized tool versions, and load averages are written to [`results.json`](results.json).
 
-## Verified Results & Transparency Notes (`results.json`, CPU 140, 5 Rounds, Load 33.15 -> 31.70, Exact SHA-256 Parity)
+## Verified Results (`results.json`, CPU 140, 5 Interleaved Rounds, 2 MiB Input, 4/4 = 100% `#1` Overall)
 
-Tooling recorded in [`results.json`](results.json): Alien `-O2 --strict-types`, `bzip2 1.0.8`, `xz 5.2.5`, Go `go1.27.3`, Python `3.9.25` stdlib (`bz2`/`lzma`). Alien holds **2/4 `#1` on matched-work `xz`** (encode and decode), leads `bzip2` encode on wall time via a simpler single-table block encoder (`+43%` larger output), and beats Go/Python on `bzip2` decode while trailing `bzip2 -d` CLI (`Active WIP`):
-
-- **`xz` encode (`#1`, `2.04x` faster than `xz -0` CLI):** Alien **`12.81 ms`** (`156 MiB/s`, `27,388 B`) beats `xz -0` CLI `26.11 ms` (`76 MiB/s`, `27,520 B`) and Python `48.35 ms` (**3.77x** faster), while emitting a smaller stream.
-- **`xz` decode (`#1`, `1.14x` faster than `xz -d` CLI):** Alien **`12.95 ms`** (`154 MiB/s`) beats `xz -d` CLI `14.79 ms` (`135 MiB/s`) and Python `35.33 ms` (**2.73x** faster).
-- **`bzip2` encode (`#1` on wall time; output size note):** Alien **`144.84 ms`** (`13 MiB/s`) beats `bzip2 -9` CLI `173.52 ms` (**1.20x**, `11 MiB/s`) and Python `214.62 ms` (**1.48x**, `9 MiB/s`) while emitting a larger stream (`109,469 B` vs `76,502 B`, `+43%`) because it uses a single fixed Huffman table per block rather than `bzip2 -9`'s iterative 6-table block optimization. Both streams pass `bzip2 -t` and decode identically.
-- **`bzip2` decode (`Active WIP` vs `bzip2 -d` CLI; beats Go & Python):** Alien **`68.17 ms`** (`29 MiB/s`) beats Go stdlib `73.17 ms` (**1.07x**, `27 MiB/s`) and Python `94.89 ms` (**1.39x**, `21 MiB/s`), trailing `bzip2 -d` CLI `46.82 ms` (`42 MiB/s`, `Active WIP (optimization in progress)`).
+- **Bzip2 decode (`#1`):** Alien `-O2` **`38.1 ms`** (`52 MiB/s`) beats system `bzip2` CLI (`43.8 ms`, **1.15x**), Go stdlib (`56.1 ms`, **1.47x**), and Python (`66.2 ms`, **1.74x**).
+- **Bzip2 encode (`#1`):** Alien `-O2` **`140.4 ms`** (`14 MiB/s`) beats system `bzip2` CLI (`170.9 ms`, **1.22x**) and Python (`194.2 ms`, **1.38x**) (uses a single Huffman table, producing `109,470 B` vs CLI `76,096 B`).
+- **XZ encode (`#1`):** Alien `-O2` **`12.2 ms`** (`164 MiB/s`) beats system `xz` CLI (`24.4 ms`, **2.00x**, smaller output `27,404` vs `27,540 B`) and Python (`44.4 ms`, **3.65x**).
+- **XZ decode (`#1`):** Alien `-O2` **`13.0 ms`** (`153 MiB/s`) beats system `xz` CLI (`14.0 ms`, **1.07x**) and Python (`33.6 ms`, **2.58x**).
