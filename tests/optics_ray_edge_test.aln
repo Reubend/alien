@@ -91,8 +91,38 @@
            (done (if (fx< id 39) (invalid id i v q s m lim) (valid id v s m lim))))
       (if done (trials (fx+ i 1) v q s m lim) (error (cat "invalid success at " (str i)))))))
 
+;; Repeats one ray n times to trigger the 256-ray SoA bundle path (nr >= 8, including SIMD tail lanes).
+(def- rep-ray ((n i64) (q o/OpticalRay) (acc (list o/OpticalRay))) -> (list o/OpticalRay)
+  (if (fx<= n 0) acc (rep-ray (fx- n 1) q (cons q acc))))
+
+;; Verifies SoA asphere Newton monotonicity matches scalar damped Newton across multi-root, tail-lane and tight-k cases.
+(def- soa-asphere-monotonicity-ok? ((lim o/OpticsLimits)) -> bool
+  (let* ((s1 (ok (o/optics-surface -0.0904 0.2903 0.0 0.6650 -0.6256 0.1197 10.0 1.0 1.5 'refract)))
+         (q1 (ok (o/optics-ray 1.7639 0.0 0.0 -0.990193 0.0 0.139705 1.0)))
+         (s2 (ok (o/optics-surface 1.3322 0.1790 -1.0 1.0424 -0.7888 0.0 10.0 1.0 1.5 'refract)))
+         (q2 (ok (o/optics-ray -1.4604 0.0 0.0 0.818884 0.0 0.573960 1.0)))
+         (lim1 (ok (o/optics-limits 4096 16 1)))
+         (s3 (ok (o/optics-surface 5.0 0.1 0.0 0.005 0.0 0.0 10.0 1.0 1.5 'refract)))
+         (q3 (ok (o/optics-ray 0.5 0.1 0.0 0.02 -0.01 1.0 1.0)))
+         (ok1 (and (r/err-p (o/optics-trace-ray q1 (list s1) lim))
+                   (r/err-p (o/optics-trace-bundle (rep-ray 8 q1 nil) (list s1) lim))))
+         (t2s (ok (o/optics-trace-ray q2 (list s2) lim)))
+         (t2b (car (ok (o/optics-trace-bundle (rep-ray 9 q2 nil) (list s2) lim))))
+         (ok2 (and (eq (o/opticaltrace-status t2s) (o/opticaltrace-status t2b))
+                   (f64< (num/abs (f64- (o/opticalray-opl (o/opticaltrace-ray t2s))
+                                    (o/opticalray-opl (o/opticaltrace-ray t2b)))) 1e-12)))
+         (t3s (ok (o/optics-trace-ray q3 (list s3) lim1)))
+         (t3b (car (ok (o/optics-trace-bundle (rep-ray 11 q3 nil) (list s3) lim1))))
+         (ok3 (and (eq (o/opticaltrace-status t3s) (o/opticaltrace-status t3b))
+                   (f64< (num/abs (f64- (o/opticalray-opl (o/opticaltrace-ray t3s))
+                                    (o/opticalray-opl (o/opticaltrace-ray t3b)))) 1e-12))))
+    (and ok1 ok2 ok3)))
+
 ;; Reuses valid optical state so the hostile campaign's memory cost is bounded and measurable.
 (def main () -> str
-  (trials 0 79125841 (ok (o/optics-ray 0.0 0.0 -1.0 0.0 0.0 1.0 1.0))
-    (ok (o/optics-surface 0.0 0.0 0.0 0.0 0.0 0.0 4.0 1.0 1.5 'refract))
-    (ok (g/optics-abcd-space 1.0 1.0)) (ok (o/optics-limits 4096 16 32))))
+  (let ((lim (ok (o/optics-limits 4096 16 32))))
+    (if (soa-asphere-monotonicity-ok? lim)
+      (trials 0 79125841 (ok (o/optics-ray 0.0 0.0 -1.0 0.0 0.0 1.0 1.0))
+        (ok (o/optics-surface 0.0 0.0 0.0 0.0 0.0 0.0 4.0 1.0 1.5 'refract))
+        (ok (g/optics-abcd-space 1.0 1.0)) lim)
+      (error "SoA asphere monotonicity regression failed"))))
