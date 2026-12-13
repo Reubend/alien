@@ -6092,19 +6092,24 @@ func xaAirR3ip32ScanBlks(blocks []any, b int64, nb int64, defM any, vt any, call
 }
 
 // local
-func xaAirR3ip32ScanFns(fns any, callsM any, badM any) any {
+func xaAirR3ip32ScanFns(fns any, deadM any, callsM any, badM any) any {
 	if (fns == nil) {
 		return alCons(callsM, badM)
 	} else {
 		fn := alHead(fns)
-		blocks := xaAirFnBlocks(fn)
-		nb := alLen(blocks)
-		defM := nth(
-			0,
-			xaAirR1ScanBlks(blocks, 0, nb, map[any]any{}, map[any]any{}, map[any]any{}, map[any]any{}),
-		)
-		r := xaAirR3ip32ScanBlks(blocks, 0, nb, defM, xaAirFnValtbl(fn), callsM, badM)
-		return xaAirR3ip32ScanFns(alTail(fns), alHead(r), alTail(r))
+		nm := xaAirFnName(fn)
+		if alHas(deadM, nm) {
+			return xaAirR3ip32ScanFns(alTail(fns), deadM, callsM, badM)
+		} else {
+			blocks := xaAirFnBlocks(fn)
+			nb := alLen(blocks)
+			defM := nth(
+				0,
+				xaAirR1ScanBlks(blocks, 0, nb, map[any]any{}, map[any]any{}, map[any]any{}, map[any]any{}),
+			)
+			r := xaAirR3ip32ScanBlks(blocks, 0, nb, defM, xaAirFnValtbl(fn), callsM, badM)
+			return xaAirR3ip32ScanFns(alTail(fns), deadM, alHead(r), alTail(r))
+		}
 	}
 }
 
@@ -6264,11 +6269,11 @@ func xaAirR3ip32ApplyFns(fns any, ptwM any, callsM any, badM any, acc any, chg a
 }
 
 // local
-func xaAirR3ip32Rounds(fns any, ptwM any, rem int64) any {
+func xaAirR3ip32Rounds(fns any, ptwM any, deadM any, rem int64) any {
 	if ((rem <= 0) || (alLen(ptwM) == 0)) {
 		return fns
 	} else {
-		sr := xaAirR3ip32ScanFns(fns, map[any]any{}, map[any]any{})
+		sr := xaAirR3ip32ScanFns(fns, deadM, map[any]any{}, map[any]any{})
 		if (alLen(alHead(sr)) == 0) {
 			return fns
 		} else {
@@ -6276,14 +6281,16 @@ func xaAirR3ip32Rounds(fns any, ptwM any, rem int64) any {
 			if (!alTruthy(alTail(r))) {
 				return fns
 			} else {
-				return xaAirR3ip32Rounds(alHead(r), ptwM, alWrap((rem - 1)))
+				return xaAirR3ip32Rounds(alHead(r), ptwM, deadM, alWrap((rem - 1)))
 			}
 		}
 	}
 }
 
 func xaAirOptR3IpaI32PwfFns(fns any) any {
-	return xaAirR3ip32Rounds(fns, xaAirR3PtwTwinsMap(fns), 4)
+	ptwM := xaAirR3PtwTwinsMap(fns)
+	deadM := xaAirR7mDeadPtwMap(fns, ptwM)
+	return xaAirR3ip32Rounds(fns, ptwM, deadM, 4)
 }
 
 // R3-W4D: Struct-in-Array Bounds-Check Window Fast-Path Guarding (`(base+k_min) <u (L-span)` ==> `(base+k) <u L` in Z/2^64Z).

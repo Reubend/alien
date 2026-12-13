@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 204 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 213 fns, 0 structs | 0 effectful]
 # effects: pmap=3
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -5914,4 +5914,165 @@ def xa_air_opt_r7_fuse_bitmask_or_fn(fn):
         return fn
     else:
         return xa_air_r7bm_rounds(fn, 4)
+
+# local
+def xa_air_r8ua_scan_sars_iv(iv: list[Any], i: int, n: int, b: int, ut_m, sd_m):
+    if (i >= n):
+        return sd_m
+    else:
+        ins = al_vec_ref(iv, i)
+        op = str(xa_air_inst_op(ins))
+        as_ = xa_air_inst_args(ins)
+        d = xa_air_r4_one_dst(ins)
+        x = (
+            xa_air_v_op_arg1(nth(0, as_))
+            if ((not (d is None)) and
+                al_equal(op, "l.sar") and
+                al_num_eq(xa_list_len(as_), 2) and
+                al_equal(str(xa_air_v_dst_type(head(xa_air_inst_dsts(ins)))), "i64") and
+                al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
+                al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) and
+                al_equal(xa_air_v_op_arg1(nth(1, as_)), 3) and
+                (xa_air_v_op_arg1(nth(0, as_)) in ut_m) and
+                (not (xa_air_v_op_arg1(nth(0, as_)) in sd_m)))
+            else None
+        )
+        return xa_air_r8ua_scan_sars_iv(iv, al_wrap((i + 1)), n, b, ut_m, (sd_m if (x is None) else map_put(sd_m, x, [d, b, i])))
+
+def xa_air_r8ua_scan_sars_rpo(rpo, blks: list[Any], ut_m, sd_m):
+    if (rpo is None):
+        return sd_m
+    else:
+        b = head(rpo)
+        iv = xa_air_blk_insts(al_vec_ref(blks, b))
+        return xa_air_r8ua_scan_sars_rpo(tail(rpo), blks, ut_m, xa_air_r8ua_scan_sars_iv(iv, 0, al_len(iv), b, ut_m, sd_m))
+
+# local
+def xa_air_r8ua_scan_off_iv(iv: list[Any], i: int, n: int, ut_m, off_m):
+    if (i >= n):
+        return off_m
+    else:
+        ins = al_vec_ref(iv, i)
+        op = str(xa_air_inst_op(ins))
+        as_ = xa_air_inst_args(ins)
+        d = xa_air_r4_one_dst(ins)
+        if ((d is None) or
+            (not (d in ut_m)) or
+            (not (al_equal(op, "l.add") or al_equal(op, "l.sub"))) or
+            (not al_num_eq(xa_list_len(as_), 2))):
+            return xa_air_r8ua_scan_off_iv(iv, al_wrap((i + 1)), n, ut_m, off_m)
+        else:
+            a0 = nth(0, as_)
+            a1 = nth(1, as_)
+            hit = ([op, xa_air_v_op_arg1(a0), al_div(xa_air_v_op_arg1(a1), 8)] if (al_eq(xa_air_v_op_tag(a0), sym("var")) and
+                (xa_air_v_op_arg1(a0) in ut_m) and
+                al_eq(head(ut_m.get(xa_air_v_op_arg1(a0))), sym("bin")) and
+                al_eq(xa_air_v_op_tag(a1), sym("imm-i")) and
+                al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(a1))) and
+                al_num_eq((xa_air_v_op_arg1(a1) & 7), 0)) else (["l.add", xa_air_v_op_arg1(a1), al_div(xa_air_v_op_arg1(a0), 8)] if (al_equal(op, "l.add") and
+                al_eq(xa_air_v_op_tag(a1), sym("var")) and
+                (xa_air_v_op_arg1(a1) in ut_m) and
+                al_eq(head(ut_m.get(xa_air_v_op_arg1(a1))), sym("bin")) and
+                al_eq(xa_air_v_op_tag(a0), sym("imm-i")) and
+                al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(a0))) and
+                al_num_eq((xa_air_v_op_arg1(a0) & 7), 0)) else None))
+            return xa_air_r8ua_scan_off_iv(iv, al_wrap((i + 1)), n, ut_m, (off_m if (hit is None) else map_put(off_m, d, hit)))
+
+def xa_air_r8ua_scan_off_blks(blks: list[Any], b: int, nb: int, ut_m, off_m):
+    if (b >= nb):
+        return off_m
+    else:
+        iv = xa_air_blk_insts(al_vec_ref(blks, b))
+        return xa_air_r8ua_scan_off_blks(blks, al_wrap((b + 1)), nb, ut_m, xa_air_r8ua_scan_off_iv(iv, 0, al_len(iv), ut_m, off_m))
+
+# Count `(l.sar y 3)` consumers for `y = (l.add|l.sub x K8)` that are NOT already dominated by `sd0[x]`.
+# local
+def xa_air_r8ua_cnt_uses_iv(iv: list[Any], i: int, n: int, b: int, nb: int, idom, sd0, off_m, cm):
+    if (i >= n):
+        return cm
+    else:
+        ins = al_vec_ref(iv, i)
+        op = str(xa_air_inst_op(ins))
+        as_ = xa_air_inst_args(ins)
+        d = xa_air_r4_one_dst(ins)
+        ent = (
+            off_m.get(xa_air_v_op_arg1(nth(0, as_)))
+            if ((not (d is None)) and
+                (xa_air_inst_facts(ins) is None) and
+                al_equal(op, "l.sar") and
+                al_num_eq(xa_list_len(as_), 2) and
+                al_equal(str(xa_air_v_dst_type(head(xa_air_inst_dsts(ins)))), "i64") and
+                al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
+                al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) and
+                al_equal(xa_air_v_op_arg1(nth(1, as_)), 3))
+            else None
+        )
+        sd = (None if (ent is None) else sd0.get(nth(1, ent)))
+        dom0 = (
+            (
+                lambda bs, is_:
+                    (al_bool((is_ < i)) if al_num_eq(bs, b) else xa_air_r1_dom_p(bs, b, idom, nb))
+            )(nth(1, sd), nth(2, sd))
+            if (not (sd is None))
+            else None
+        )
+        if ((ent is None) or al_truthy(dom0)):
+            return xa_air_r8ua_cnt_uses_iv(iv, al_wrap((i + 1)), n, b, nb, idom, sd0, off_m, cm)
+        else:
+            x = nth(1, ent)
+            old = cm.get(x)
+            return xa_air_r8ua_cnt_uses_iv(iv, al_wrap((i + 1)), n, b, nb, idom, sd0, off_m, map_put(cm, x, (1 if (old is None) else al_wrap((old + 1)))))
+
+def xa_air_r8ua_cnt_uses_blks(blks: list[Any], b: int, nb: int, idom, sd0, off_m, cm):
+    if (b >= nb):
+        return cm
+    else:
+        iv = xa_air_blk_insts(al_vec_ref(blks, b))
+        return xa_air_r8ua_cnt_uses_blks(blks, al_wrap((b + 1)), nb, idom, sd0, off_m, xa_air_r8ua_cnt_uses_iv(iv, 0, al_len(iv), b, nb, idom, sd0, off_m, cm))
+
+def xa_air_r8ua_mk_syn(ks, cm, sd0, vt, tk, syn_m):
+    if (ks is None):
+        return syn_m
+    else:
+        x = head(ks)
+        if ((x in sd0) or (cm.get(x) < 2)):
+            return xa_air_r8ua_mk_syn(tail(ks), cm, sd0, vt, tk, syn_m)
+        else:
+            nv = xa_air_opt_loop_fresh_blk("_r8bs_", "", 0, vt, tk)
+            return xa_air_r8ua_mk_syn(tail(ks), cm, sd0, vt, map_put(tk, nv, True), map_put(syn_m, x, nv))
+
+# local
+def xa_air_r8ua_ins_syn_iv(iv: list[Any], i: int, n: int, syn_m, acc, chg):
+    if (i >= n):
+        return cons((xa_air_list_to_vec(reverse(acc)) if al_truthy(chg) else iv), chg)
+    else:
+        ins = al_vec_ref(iv, i)
+        d = xa_air_r4_one_dst(ins)
+        nv = (None if (d is None) else syn_m.get(d))
+        if (nv is None):
+            return xa_air_r8ua_ins_syn_iv(iv, al_wrap((i + 1)), n, syn_m, cons(ins, acc), chg)
+        else:
+            si = xa_air_mk_inst([[nv, "i64"]], "l.sar", [[sym("var"), d], [sym("imm-i"), 3]], None, None, None)
+            return xa_air_r8ua_ins_syn_iv(iv, al_wrap((i + 1)), n, syn_m, cons(si, cons(ins, acc)), True)
+
+def xa_air_r8ua_ins_syn_blks(blks: list[Any], b: int, nb: int, syn_m, acc):
+    if (b >= nb):
+        return xa_air_list_to_vec(reverse(acc))
+    else:
+        blk = al_vec_ref(blks, b)
+        iv = xa_air_blk_insts(blk)
+        r = xa_air_r8ua_ins_syn_iv(iv, 0, al_len(iv), syn_m, None, None)
+        nbk = (
+            xa_air_mk_blk(
+                b,
+                xa_air_blk_name(blk),
+                xa_air_blk_params(blk),
+                head(r),
+                xa_air_blk_term(blk),
+                xa_air_blk_attrs(blk)
+            )
+            if al_truthy(tail(r))
+            else blk
+        )
+        return xa_air_r8ua_ins_syn_blks(blks, al_wrap((b + 1)), nb, syn_m, cons(nbk, acc))
 

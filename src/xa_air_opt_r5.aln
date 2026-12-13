@@ -728,6 +728,46 @@
       (if (or (equal op "h.refine") (equal op "h.arena.enter") (equal op "h.arena.exit"))
         (xa-air-r5ua-prefix-end iv (fx+ i 1) n) i))))
 
+(def- xa-air-r8ua-dist-iv ((iv vec) (i i64) (n i64) (b i64) (nb i64) idom sd-m off-m acc chg)
+  (if (fx>= i n) (cons (if chg (xa-air-list-to-vec (reverse acc)) iv) chg)
+    (let* ((ins (vec-ref iv i)) (op (str (xa-air-inst-op ins))) (as (xa-air-inst-args ins)) (d (xa-air-r4-one-dst ins))
+           (ent (if (and (not (null d)) (null (xa-air-inst-facts ins)) (equal op "l.sar") (fx= (xa-list-len as) 2)
+                         (equal (str (xa-air-v-dst-type (car (xa-air-inst-dsts ins)))) "i64")
+                         (eq (xa-air-v-op-tag (nth 0 as)) 'var) (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i)
+                         (equal (xa-air-v-op-arg1 (nth 1 as)) 3))
+                  (get off-m (xa-air-v-op-arg1 (nth 0 as))) nil))
+           (sd (if (null ent) nil (get sd-m (nth 1 ent))))
+           (dom-ok (and (not (null sd))
+                        (let ((bs (nth 1 sd)) (is (nth 2 sd)))
+                          (if (fx= bs b) (fx< is i) (xa-air-r1-dom-p bs b idom nb))))))
+      (if (not dom-ok)
+        (xa-air-r8ua-dist-iv iv (fx+ i 1) n b nb idom sd-m off-m (cons ins acc) chg)
+        (let ((ni (xa-air-mk-inst (xa-air-inst-dsts ins) (nth 0 ent)
+                    (list (list 'var (nth 0 sd)) (list 'imm-i (nth 2 ent)))
+                    nil (xa-air-inst-src ins) (xa-air-inst-attrs ins))))
+          (xa-air-r8ua-dist-iv iv (fx+ i 1) n b nb idom sd-m off-m (cons ni acc) t))))))
+
+(def- xa-air-r8ua-dist-blks ((blks vec) (b i64) (nb i64) idom sd-m off-m acc chg)
+  (if (fx>= b nb) (cons (if chg (xa-air-list-to-vec (reverse acc)) blks) chg)
+    (let* ((blk (vec-ref blks b)) (iv (xa-air-blk-insts blk))
+           (r (xa-air-r8ua-dist-iv iv 0 (vec-len iv) b nb idom sd-m off-m nil nil)))
+      (if (cdr r)
+        (xa-air-r8ua-dist-blks blks (fx+ b 1) nb idom sd-m off-m
+          (cons (xa-air-mk-blk b (xa-air-blk-name blk) (xa-air-blk-params blk) (car r) (xa-air-blk-term blk) (xa-air-blk-attrs blk)) acc) t)
+        (xa-air-r8ua-dist-blks blks (fx+ b 1) nb idom sd-m off-m (cons blk acc) chg)))))
+
+(def- xa-air-r8ua-dist-pass (rpo (blks vec) (nb i64) idom vt ut-m)
+  (let ((off-m (xa-air-r8ua-scan-off-blks blks 0 nb ut-m (map))))
+    (if (fx= (map-len off-m) 0) (cons blks nil)
+      (let* ((sd0 (xa-air-r8ua-scan-sars-rpo rpo blks ut-m (map)))
+             (cm (xa-air-r8ua-cnt-uses-blks blks 0 nb idom sd0 off-m (map)))
+             (syn-m (xa-air-r8ua-mk-syn (map-keys cm) cm sd0 vt (map) (map)))
+             (b1 (if (fx= (map-len syn-m) 0) blks (xa-air-r8ua-ins-syn-blks blks 0 nb syn-m nil)))
+             (sd1 (if (fx= (map-len syn-m) 0) sd0 (xa-air-r8ua-scan-sars-rpo rpo b1 ut-m (map)))))
+        (if (fx= (map-len sd1) 0) (cons blks nil)
+          (let ((r (xa-air-r8ua-dist-blks b1 0 nb idom sd1 off-m nil nil)))
+            (if (cdr r) r (cons blks nil))))))))
+
 (def- xa-air-r5ua-round (fn (rem i64))
   (if (fx<= rem 0) fn
     (let* ((blks (xa-air-fn-blocks fn)) (nb (vec-len blks)))
@@ -758,27 +798,30 @@
                        (sc2 (xa-air-r5ua-scan-rpo rpo1 blks1 vt1 inv1 i32f1 (map) (map)))
                        (sw2 (xa-air-r5ua-i32-bparams blks1 nb1 it1 (nth 0 sc2)))
                        (sc3 (xa-air-r5ua-scan-rpo rpo1 blks1 vt1 inv1 i32f1 sw2 (map)))
-                       (uc-m (xa-air-r5-uc-blks blks1 0 nb1 (map)))
-                       (huc-m (xa-air-r5ua-hot-uc blks1 0 nb1 (map)))
-                       (rw (xa-air-r5ua-rw-blks blks1 0 nb1 idom1 (nth 1 sc3) uc-m huc-m vt1 (map) (map) (map) nil nil)))
-                  (if (not (nth 3 rw)) f-mid
-                    (let* ((b1 (nth 0 rw)) (hm (nth 1 rw)) (rm (nth 2 rw))
-                           (b1b (if (fx= (map-len rm) 0) b1 (xa-air-r5ua-remat-cold b1 0 nb1 rm vt1 (map) nil)))
-                           (b2 (if (fx= (map-len hm) 0) b1b
-                                 (let* ((e0 (vec-ref b1b 0)) (iv0 (xa-air-blk-insts e0)) (n0 (vec-len iv0))
-                                        (pe (xa-air-r5ua-prefix-end iv0 0 n0))
-                                        (pre (reverse (xa-air-opt-gvn-prefix iv0 0 pe nil)))
-                                        (his (xa-air-r5ua-hoist-insts (map-keys hm) hm nil))
-                                        (tail (reverse (xa-air-opt-gvn-prefix iv0 pe n0 nil)))
-                                        (iv1 (xa-air-list-to-vec (xa-append-fast pre (xa-append-fast his tail))))
-                                        (ne0 (xa-air-mk-blk 0 (xa-air-blk-name e0) (xa-air-blk-params e0) iv1 (xa-air-blk-term e0) (xa-air-blk-attrs e0))))
-                                   (xa-air-r2-apply-edits b1b 0 nb1 (put (map) 0 ne0) nil))))
-                           (f-next (xa-air-opt-l-cfg-dce (xa-air-opt-l-fn-core (xa-air-opt-rebuild-fn f-mid b2)))))
-                      (xa-air-r5ua-round f-next (fx- rem 1)))))))))))))
+                       (dr (xa-air-r8ua-dist-pass rpo1 blks1 nb1 idom1 vt1 (nth 1 sc3))))
+                  (if (cdr dr)
+                    (xa-air-r5ua-round (xa-air-opt-l-cfg-dce (xa-air-opt-l-fn-core (xa-air-opt-rebuild-fn f-mid (car dr)))) (fx- rem 1))
+                    (let* ((uc-m (xa-air-r5-uc-blks blks1 0 nb1 (map)))
+                           (huc-m (xa-air-r5ua-hot-uc blks1 0 nb1 (map)))
+                           (rw (xa-air-r5ua-rw-blks blks1 0 nb1 idom1 (nth 1 sc3) uc-m huc-m vt1 (map) (map) (map) nil nil)))
+                      (if (not (nth 3 rw)) f-mid
+                        (let* ((b1 (nth 0 rw)) (hm (nth 1 rw)) (rm (nth 2 rw))
+                               (b1b (if (fx= (map-len rm) 0) b1 (xa-air-r5ua-remat-cold b1 0 nb1 rm vt1 (map) nil)))
+                               (b2 (if (fx= (map-len hm) 0) b1b
+                                     (let* ((e0 (vec-ref b1b 0)) (iv0 (xa-air-blk-insts e0)) (n0 (vec-len iv0))
+                                            (pe (xa-air-r5ua-prefix-end iv0 0 n0))
+                                            (pre (reverse (xa-air-opt-gvn-prefix iv0 0 pe nil)))
+                                            (his (xa-air-r5ua-hoist-insts (map-keys hm) hm nil))
+                                            (tail (reverse (xa-air-opt-gvn-prefix iv0 pe n0 nil)))
+                                            (iv1 (xa-air-list-to-vec (xa-append-fast pre (xa-append-fast his tail))))
+                                            (ne0 (xa-air-mk-blk 0 (xa-air-blk-name e0) (xa-air-blk-params e0) iv1 (xa-air-blk-term e0) (xa-air-blk-attrs e0))))
+                                       (xa-air-r2-apply-edits b1b 0 nb1 (put (map) 0 ne0) nil))))
+                               (f-next (xa-air-opt-l-cfg-dce (xa-air-opt-l-fn-core (xa-air-opt-rebuild-fn f-mid b2)))))
+                          (xa-air-r5ua-round f-next (fx- rem 1)))))))))))))))
 
 (def xa-air-opt-r5-untag-affine-fn (fn)
   (if (not (xa-air-opt-loop-enabled-p fn)) fn
-    (xa-air-r5ua-round fn 3)))
+    (xa-air-r5ua-round fn 4)))
 
 ;; ============================================================================
 ;; R5-3: Two-branch `i32` range-check fusion (`ge -2^31 && le 2^31-1` -> `sext(trunc(x)) == x`)
@@ -2278,7 +2321,9 @@
     (let* ((fn0 (xa-air-r5ai-inv-rounds (xa-air-opt-l-cfg-dce fn) 6))
            (f0 (xa-air-opt-r6-vec-len-opt-fn fn0))
            (f1 (xa-air-opt-r5-untag-affine-fn f0))
-           (f1b (if (eq f1 f0) f1 (xa-air-opt-l-cfg-dce (xa-air-opt-r4-i32-sar3-fn (xa-air-r2j-loop f1 16)))))
+           (f1b (if (eq f1 f0) f1
+                  (xa-air-opt-l-cfg-dce
+                    (xa-air-opt-r3-win-guard-fn (xa-air-opt-r4-i32-sar3-fn (xa-air-r2j-loop f1 16))))))
            (f1c (xa-air-opt-r6-untag-shl-fn f1b))
            ;; Run `stride-bce` (R5-5 + R5-6 + R6-4C) BEFORE `unbox-bits-lh` (R5-8A) so `l.val.bits fix` alignment is still visible!
            (f2 (xa-air-opt-l-cfg-dce (xa-air-opt-r5-stride-bce-fn f1c)))
@@ -2884,15 +2929,18 @@
            (r2 (xa-air-r6m-map-fns f1 lp-m nil nil)))
       (if (and (not (cdr r1)) (not (cdr r2))) f1 (xa-air-r6m-rounds (car r2) ptw-m lp-m dead-m (fx- rem 1))))))
 
+(def xa-air-r7m-dead-ptw-map (fns ptw-m)
+  (if (fx= (map-len ptw-m) 0) (map)
+    (let* ((wr-m (xa-air-r7m-ptw-wrappers (map-keys ptw-m) ptw-m (map)))
+           (ref-m (xa-air-r7m-ref-fns fns (map))))
+      (xa-air-r7m-dead-wrappers fns wr-m ref-m (map)))))
+
 (def xa-air-opt-r5-post-mod (fns)
   (let* ((ptw-m (xa-air-r3-ptw-twins-map fns))
          (bad0 (cdr (xa-air-r3lp-scan-c-fns fns (map) (map))))
          (lp-m (xa-air-r3lp-collect fns ptw-m bad0 (map) 6)))
     (if (fx= (map-len lp-m) 0) fns
-      (let* ((wr-m (xa-air-r7m-ptw-wrappers (map-keys ptw-m) ptw-m (map)))
-             (ref-m (xa-air-r7m-ref-fns fns (map)))
-             (dead-m (xa-air-r7m-dead-wrappers fns wr-m ref-m (map))))
-        (xa-air-r6m-rounds fns ptw-m lp-m dead-m 4)))))
+      (xa-air-r6m-rounds fns ptw-m lp-m (xa-air-r7m-dead-ptw-map fns ptw-m) 4))))
 
 ;; True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
 (def xa-air-opt-nonuser-trap-p (top tas)

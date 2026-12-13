@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 222 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 226 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1604,6 +1604,111 @@ fn xa_air_r5ua_prefix_end(iv: Vec<Val>, i: i64, n: i64) -> Val {
 }
 
 // local
+fn xa_air_r8ua_dist_iv(iv: Vec<Val>, i: i64, n: i64, b: i64, nb: i64, idom: Val, sd_m: Val, off_m: Val, acc: Val, chg: Val) -> Val {
+    if (i >= n) {
+        cons((if al_truthy(&(chg)) { xa_air_list_to_vec(reverse(acc)) } else { iv }), chg)
+    } else {
+        let ins = al_vec_ref(iv, i);
+        let op = xa_air_inst_op(ins).to_string();
+        let as_ = xa_air_inst_args(ins);
+        let d = xa_air_r4_one_dst(ins);
+        let ent = if ((!d.is_none()) &&
+                xa_air_inst_facts(ins).is_none() &&
+                (op == "l.sar") &&
+                (xa_list_len(as_) == 2) &&
+                (xa_air_v_dst_type(head(xa_air_inst_dsts(ins))).to_string() == "i64") &&
+                al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) &&
+                al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) &&
+                (xa_air_v_op_arg1(nth(1, as_)) == 3)) {
+            off_m.get(xa_air_v_op_arg1(nth(0, as_)))
+        } else {
+            None
+        };
+        let sd = (if ent.is_none() { None } else { sd_m.get(nth(1, ent)) });
+        let dom_ok = if (!sd.is_none()) {
+            {
+                let bs = nth(1, sd);
+                let is = nth(2, sd);
+                if (bs == b) {
+                    (is < i)
+                } else {
+                    xa_air_r1_dom_p(bs, b, idom, nb)
+                }
+            }
+        } else {
+            None
+        };
+        if (!al_truthy(&(dom_ok))) {
+            xa_air_r8ua_dist_iv(iv, al_wrap((i + 1)), n, b, nb, idom, sd_m, off_m, cons(ins, acc), chg)
+        } else {
+            let ni = xa_air_mk_inst(
+                xa_air_inst_dsts(ins),
+                nth(0, ent),
+                vec![vec![sym("var"), nth(0, sd)], vec![sym("imm-i"), nth(2, ent)]],
+                None,
+                xa_air_inst_src(ins),
+                xa_air_inst_attrs(ins)
+            );
+            xa_air_r8ua_dist_iv(iv, al_wrap((i + 1)), n, b, nb, idom, sd_m, off_m, cons(ni, acc), true)
+        }
+    }
+}
+
+// local
+fn xa_air_r8ua_dist_blks(blks: Vec<Val>, b: i64, nb: i64, idom: Val, sd_m: Val, off_m: Val, acc: Val, chg: Val) -> Val {
+    if (b >= nb) {
+        cons((if al_truthy(&(chg)) { xa_air_list_to_vec(reverse(acc)) } else { blks }), chg)
+    } else {
+        let blk = al_vec_ref(blks, b);
+        let iv = xa_air_blk_insts(blk);
+        let r = xa_air_r8ua_dist_iv(iv, 0, iv.len(), b, nb, idom, sd_m, off_m, None, None);
+        if al_truthy(&(tail(r))) {
+            xa_air_r8ua_dist_blks(blks, al_wrap((b + 1)), nb, idom, sd_m, off_m, cons(
+                xa_air_mk_blk(
+                    b,
+                    xa_air_blk_name(blk),
+                    xa_air_blk_params(blk),
+                    head(r),
+                    xa_air_blk_term(blk),
+                    xa_air_blk_attrs(blk)
+                ),
+                acc
+            ), true)
+        } else {
+            xa_air_r8ua_dist_blks(blks, al_wrap((b + 1)), nb, idom, sd_m, off_m, cons(blk, acc), chg)
+        }
+    }
+}
+
+// local
+fn xa_air_r8ua_dist_pass(rpo: Val, blks: Vec<Val>, nb: i64, idom: Val, vt: Val, ut_m: Val) -> Val {
+    let off_m = xa_air_r8ua_scan_off_blks(blks, 0, nb, ut_m, HashMap::new());
+    if (off_m.len() == 0) {
+        cons(blks, None)
+    } else {
+        let sd0 = xa_air_r8ua_scan_sars_rpo(rpo, blks, ut_m, HashMap::new());
+        let cm = xa_air_r8ua_cnt_uses_blks(blks, 0, nb, idom, sd0, off_m, HashMap::new());
+        let syn_m = xa_air_r8ua_mk_syn(map_keys(cm), cm, sd0, vt, HashMap::new(), HashMap::new());
+        let b1 = (if (syn_m.len() == 0) { blks } else { xa_air_r8ua_ins_syn_blks(blks, 0, nb, syn_m, None) });
+        let sd1 = if (syn_m.len() == 0) {
+            sd0
+        } else {
+            xa_air_r8ua_scan_sars_rpo(rpo, b1, ut_m, HashMap::new())
+        };
+        if (sd1.len() == 0) {
+            cons(blks, None)
+        } else {
+            let r = xa_air_r8ua_dist_blks(b1, 0, nb, idom, sd1, off_m, None, None);
+            if al_truthy(&(tail(r))) {
+                r
+            } else {
+                cons(blks, None)
+            }
+        }
+    }
+}
+
+// local
 fn xa_air_r5ua_round(fn_: Val, rem: i64) -> Val {
     if (rem <= 0) {
         fn_
@@ -1656,45 +1761,50 @@ fn xa_air_r5ua_round(fn_: Val, rem: i64) -> Val {
                     let sc2 = xa_air_r5ua_scan_rpo(rpo1, blks1, vt1, inv1, i32f1, HashMap::new(), HashMap::new());
                     let sw2 = xa_air_r5ua_i32_bparams(blks1, nb1, it1, nth(0, sc2));
                     let sc3 = xa_air_r5ua_scan_rpo(rpo1, blks1, vt1, inv1, i32f1, sw2, HashMap::new());
-                    let uc_m = xa_air_r5_uc_blks(blks1, 0, nb1, HashMap::new());
-                    let huc_m = xa_air_r5ua_hot_uc(blks1, 0, nb1, HashMap::new());
-                    let rw = xa_air_r5ua_rw_blks(blks1, 0, nb1, idom1, nth(1, sc3), uc_m, huc_m, vt1, HashMap::new(), HashMap::new(), HashMap::new(), None, None);
-                    if (!(al_truthy(&(nth(3, rw))))) {
-                        f_mid
+                    let dr = xa_air_r8ua_dist_pass(rpo1, blks1, nb1, idom1, vt1, nth(1, sc3));
+                    if al_truthy(&(tail(dr))) {
+                        xa_air_r5ua_round(xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(f_mid, head(dr)))), al_wrap((rem - 1)))
                     } else {
-                        let b1 = nth(0, rw);
-                        let hm = nth(1, rw);
-                        let rm = nth(2, rw);
-                        let b1b = if (rm.len() == 0) {
-                            b1
+                        let uc_m = xa_air_r5_uc_blks(blks1, 0, nb1, HashMap::new());
+                        let huc_m = xa_air_r5ua_hot_uc(blks1, 0, nb1, HashMap::new());
+                        let rw = xa_air_r5ua_rw_blks(blks1, 0, nb1, idom1, nth(1, sc3), uc_m, huc_m, vt1, HashMap::new(), HashMap::new(), HashMap::new(), None, None);
+                        if (!(al_truthy(&(nth(3, rw))))) {
+                            f_mid
                         } else {
-                            xa_air_r5ua_remat_cold(b1, 0, nb1, rm, vt1, HashMap::new(), None)
-                        };
-                        let b2 = if (hm.len() == 0) {
-                            b1b
-                        } else {
-                            {
-                                let e0 = b1b[0];
-                                let iv0 = xa_air_blk_insts(e0);
-                                let n0 = iv0.len();
-                                let pe = xa_air_r5ua_prefix_end(iv0, 0, n0);
-                                let pre = reverse(xa_air_opt_gvn_prefix(iv0, 0, pe, None));
-                                let his = xa_air_r5ua_hoist_insts(map_keys(hm), hm, None);
-                                let tail_2 = reverse(xa_air_opt_gvn_prefix(iv0, pe, n0, None));
-                                let iv1 = xa_air_list_to_vec(xa_append_fast(pre, xa_append_fast(his, tail_2)));
-                                let ne0 = xa_air_mk_blk(
-                                    0,
-                                    xa_air_blk_name(e0),
-                                    xa_air_blk_params(e0),
-                                    iv1,
-                                    xa_air_blk_term(e0),
-                                    xa_air_blk_attrs(e0)
-                                );
-                                xa_air_r2_apply_edits(b1b, 0, nb1, map_put(HashMap::new(), 0, ne0), None)
-                            }
-                        };
-                        let f_next = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(f_mid, b2)));
-                        xa_air_r5ua_round(f_next, al_wrap((rem - 1)))
+                            let b1 = nth(0, rw);
+                            let hm = nth(1, rw);
+                            let rm = nth(2, rw);
+                            let b1b = if (rm.len() == 0) {
+                                b1
+                            } else {
+                                xa_air_r5ua_remat_cold(b1, 0, nb1, rm, vt1, HashMap::new(), None)
+                            };
+                            let b2 = if (hm.len() == 0) {
+                                b1b
+                            } else {
+                                {
+                                    let e0 = b1b[0];
+                                    let iv0 = xa_air_blk_insts(e0);
+                                    let n0 = iv0.len();
+                                    let pe = xa_air_r5ua_prefix_end(iv0, 0, n0);
+                                    let pre = reverse(xa_air_opt_gvn_prefix(iv0, 0, pe, None));
+                                    let his = xa_air_r5ua_hoist_insts(map_keys(hm), hm, None);
+                                    let tail_2 = reverse(xa_air_opt_gvn_prefix(iv0, pe, n0, None));
+                                    let iv1 = xa_air_list_to_vec(xa_append_fast(pre, xa_append_fast(his, tail_2)));
+                                    let ne0 = xa_air_mk_blk(
+                                        0,
+                                        xa_air_blk_name(e0),
+                                        xa_air_blk_params(e0),
+                                        iv1,
+                                        xa_air_blk_term(e0),
+                                        xa_air_blk_attrs(e0)
+                                    );
+                                    xa_air_r2_apply_edits(b1b, 0, nb1, map_put(HashMap::new(), 0, ne0), None)
+                                }
+                            };
+                            let f_next = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(f_mid, b2)));
+                            xa_air_r5ua_round(f_next, al_wrap((rem - 1)))
+                        }
                     }
                 }
             }
@@ -1706,7 +1816,7 @@ pub fn xa_air_opt_r5_untag_affine_fn(fn_: Val) -> Val {
     if (!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) {
         fn_
     } else {
-        xa_air_r5ua_round(fn_, 3)
+        xa_air_r5ua_round(fn_, 4)
     }
 }
 
@@ -4984,7 +5094,7 @@ pub fn xa_air_opt_r5_post_fn(fn_: Val) -> Val {
         let f1b = if al_eq(f1, f0) {
             f1
         } else {
-            xa_air_opt_l_cfg_dce(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(f1, 16)))
+            xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(f1, 16))))
         };
         let f1c = xa_air_opt_r6_untag_shl_fn(f1b);
         let f2 = xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(f1c));
@@ -6330,6 +6440,16 @@ fn xa_air_r6m_rounds(fns: Val, ptw_m: Val, lp_m: Val, dead_m: Val, rem: i64) -> 
     }
 }
 
+pub fn xa_air_r7m_dead_ptw_map(fns: Val, ptw_m: Val) -> Val {
+    if (ptw_m.len() == 0) {
+        HashMap::new()
+    } else {
+        let wr_m = xa_air_r7m_ptw_wrappers(map_keys(ptw_m), ptw_m, HashMap::new());
+        let ref_m = xa_air_r7m_ref_fns(fns, HashMap::new());
+        xa_air_r7m_dead_wrappers(fns, wr_m, ref_m, HashMap::new())
+    }
+}
+
 pub fn xa_air_opt_r5_post_mod(fns: Val) -> Val {
     let ptw_m = xa_air_r3_ptw_twins_map(fns);
     let bad0 = tail(xa_air_r3lp_scan_c_fns(fns, HashMap::new(), HashMap::new()));
@@ -6337,10 +6457,7 @@ pub fn xa_air_opt_r5_post_mod(fns: Val) -> Val {
     if (lp_m.len() == 0) {
         fns
     } else {
-        let wr_m = xa_air_r7m_ptw_wrappers(map_keys(ptw_m), ptw_m, HashMap::new());
-        let ref_m = xa_air_r7m_ref_fns(fns, HashMap::new());
-        let dead_m = xa_air_r7m_dead_wrappers(fns, wr_m, ref_m, HashMap::new());
-        xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, 4)
+        xa_air_r6m_rounds(fns, ptw_m, lp_m, xa_air_r7m_dead_ptw_map(fns, ptw_m), 4)
     }
 }
 

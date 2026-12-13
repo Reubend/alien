@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 204 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 213 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 package alien
 
@@ -7582,6 +7582,253 @@ func xaAirOptR7FuseBitmaskOrFn(fn any) any {
 		return fn
 	} else {
 		return xaAirR7bmRounds(fn, 4)
+	}
+}
+
+// local
+func xaAirR8uaScanSarsIv(iv []any, i int64, n int64, b int64, utM any, sdM any) any {
+	if (i >= n) {
+		return sdM
+	} else {
+		ins := alVecRef(iv, i)
+		op := alStr(xaAirInstOp(ins))
+		as := xaAirInstArgs(ins)
+		d := xaAirR4OneDst(ins)
+		x := func() any {
+			if ((!(d == nil)) &&
+				alEqual(op, "l.sar") &&
+				(xaListLen(as) == 2) &&
+				alEqual(alStr(xaAirVDstType(alHead(xaAirInstDsts(ins)))), "i64") &&
+				alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+				alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
+				alEqual(xaAirVOpArg1(nth(1, as)), 3) &&
+				alHas(utM, xaAirVOpArg1(nth(0, as))) &&
+				(!(alHas(sdM, xaAirVOpArg1(nth(0, as)))))) {
+				return xaAirVOpArg1(nth(0, as))
+			} else {
+				return nil
+			}
+		}()
+		return xaAirR8uaScanSarsIv(
+			iv,
+			alWrap((i + 1)),
+			n,
+			b,
+			utM,
+			func() any { if (x == nil) { return sdM }; return alPut(sdM, x, []any{d, b, i}) }(),
+		)
+	}
+}
+
+func xaAirR8uaScanSarsRpo(rpo any, blks []any, utM any, sdM any) any {
+	if (rpo == nil) {
+		return sdM
+	} else {
+		b := alHead(rpo)
+		iv := xaAirBlkInsts(alVecRef(blks, b))
+		return xaAirR8uaScanSarsRpo(alTail(rpo), blks, utM, xaAirR8uaScanSarsIv(iv, 0, alLen(iv), b, utM, sdM))
+	}
+}
+
+// local
+func xaAirR8uaScanOffIv(iv []any, i int64, n int64, utM any, offM any) any {
+	if (i >= n) {
+		return offM
+	} else {
+		ins := alVecRef(iv, i)
+		op := alStr(xaAirInstOp(ins))
+		as := xaAirInstArgs(ins)
+		d := xaAirR4OneDst(ins)
+		if ((d == nil) ||
+			(!(alHas(utM, d))) ||
+			(!(alEqual(op, "l.add") || alEqual(op, "l.sub"))) ||
+			(!(xaListLen(as) == 2))) {
+			return xaAirR8uaScanOffIv(iv, alWrap((i + 1)), n, utM, offM)
+		} else {
+			a0 := nth(0, as)
+			a1 := nth(1, as)
+			hit := func() any {
+				if (alEq(xaAirVOpTag(a0), alSym("var")) &&
+					alHas(utM, xaAirVOpArg1(a0)) &&
+					alEq(alHead(alGet(utM, xaAirVOpArg1(a0))), alSym("bin")) &&
+					alEq(xaAirVOpTag(a1), alSym("imm-i")) &&
+					alTruthy(xaAirS3FixnumP(xaAirVOpArg1(a1))) &&
+					((xaAirVOpArg1(a1) & 7) == 0)) {
+					return []any{op, xaAirVOpArg1(a0), alDiv(xaAirVOpArg1(a1), 8)}
+				} else if (alEqual(op, "l.add") &&
+					alEq(xaAirVOpTag(a1), alSym("var")) &&
+					alHas(utM, xaAirVOpArg1(a1)) &&
+					alEq(alHead(alGet(utM, xaAirVOpArg1(a1))), alSym("bin")) &&
+					alEq(xaAirVOpTag(a0), alSym("imm-i")) &&
+					alTruthy(xaAirS3FixnumP(xaAirVOpArg1(a0))) &&
+					((xaAirVOpArg1(a0) & 7) == 0)) {
+					return []any{"l.add", xaAirVOpArg1(a1), alDiv(xaAirVOpArg1(a0), 8)}
+				} else {
+					return nil
+				}
+			}()
+			return xaAirR8uaScanOffIv(
+				iv,
+				alWrap((i + 1)),
+				n,
+				utM,
+				func() any { if (hit == nil) { return offM }; return alPut(offM, d, hit) }(),
+			)
+		}
+	}
+}
+
+func xaAirR8uaScanOffBlks(blks []any, b int64, nb int64, utM any, offM any) any {
+	if (b >= nb) {
+		return offM
+	} else {
+		iv := xaAirBlkInsts(alVecRef(blks, b))
+		return xaAirR8uaScanOffBlks(
+			blks,
+			alWrap((b + 1)),
+			nb,
+			utM,
+			xaAirR8uaScanOffIv(iv, 0, alLen(iv), utM, offM),
+		)
+	}
+}
+
+// Count `(l.sar y 3)` consumers for `y = (l.add|l.sub x K8)` that are NOT already dominated by `sd0[x]`.
+// local
+func xaAirR8uaCntUsesIv(iv []any, i int64, n int64, b int64, nb int64, idom any, sd0 any, offM any, cm any) any {
+	if (i >= n) {
+		return cm
+	} else {
+		ins := alVecRef(iv, i)
+		op := alStr(xaAirInstOp(ins))
+		as := xaAirInstArgs(ins)
+		d := xaAirR4OneDst(ins)
+		ent := func() any {
+			if ((!(d == nil)) &&
+				(xaAirInstFacts(ins) == nil) &&
+				alEqual(op, "l.sar") &&
+				(xaListLen(as) == 2) &&
+				alEqual(alStr(xaAirVDstType(alHead(xaAirInstDsts(ins)))), "i64") &&
+				alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+				alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
+				alEqual(xaAirVOpArg1(nth(1, as)), 3)) {
+				return alGet(offM, xaAirVOpArg1(nth(0, as)))
+			} else {
+				return nil
+			}
+		}()
+		sd := func() any { if (ent == nil) { return nil }; return alGet(sd0, nth(1, ent)) }()
+		dom0 := alAnd(
+			(!(sd == nil)),
+			func() any {
+				return func() any {
+					bs := nth(1, sd)
+					is := nth(2, sd)
+					if (bs == b) {
+						return (is < i)
+					} else {
+						return xaAirR1DomP(bs, b, idom, nb)
+					}
+				}()
+			},
+		)
+		if ((ent == nil) || alTruthy(dom0)) {
+			return xaAirR8uaCntUsesIv(iv, alWrap((i + 1)), n, b, nb, idom, sd0, offM, cm)
+		} else {
+			x := nth(1, ent)
+			old := alGet(cm, x)
+			return xaAirR8uaCntUsesIv(
+				iv,
+				alWrap((i + 1)),
+				n,
+				b,
+				nb,
+				idom,
+				sd0,
+				offM,
+				alPut(cm, x, func() any { if (old == nil) { return 1 }; return alWrap((old + 1)) }()),
+			)
+		}
+	}
+}
+
+func xaAirR8uaCntUsesBlks(blks []any, b int64, nb int64, idom any, sd0 any, offM any, cm any) any {
+	if (b >= nb) {
+		return cm
+	} else {
+		iv := xaAirBlkInsts(alVecRef(blks, b))
+		return xaAirR8uaCntUsesBlks(
+			blks,
+			alWrap((b + 1)),
+			nb,
+			idom,
+			sd0,
+			offM,
+			xaAirR8uaCntUsesIv(iv, 0, alLen(iv), b, nb, idom, sd0, offM, cm),
+		)
+	}
+}
+
+func xaAirR8uaMkSyn(ks any, cm any, sd0 any, vt any, tk any, synM any) any {
+	if (ks == nil) {
+		return synM
+	} else {
+		x := alHead(ks)
+		if (alHas(sd0, x) || (alGet(cm, x) < 2)) {
+			return xaAirR8uaMkSyn(alTail(ks), cm, sd0, vt, tk, synM)
+		} else {
+			nv := xaAirOptLoopFreshBlk("_r8bs_", "", 0, vt, tk)
+			return xaAirR8uaMkSyn(alTail(ks), cm, sd0, vt, alPut(tk, nv, true), alPut(synM, x, nv))
+		}
+	}
+}
+
+// local
+func xaAirR8uaInsSynIv(iv []any, i int64, n int64, synM any, acc any, chg any) any {
+	if (i >= n) {
+		return alCons(func() any { if alTruthy(chg) { return xaAirListToVec(reverse(acc)) }; return iv }(), chg)
+	} else {
+		ins := alVecRef(iv, i)
+		d := xaAirR4OneDst(ins)
+		nv := func() any { if (d == nil) { return nil }; return alGet(synM, d) }()
+		if (nv == nil) {
+			return xaAirR8uaInsSynIv(iv, alWrap((i + 1)), n, synM, alCons(ins, acc), chg)
+		} else {
+			si := xaAirMkInst(
+				[]any{[]any{nv, "i64"}},
+				"l.sar",
+				[]any{[]any{alSym("var"), d}, []any{alSym("imm-i"), 3}},
+				nil,
+				nil,
+				nil,
+			)
+			return xaAirR8uaInsSynIv(iv, alWrap((i + 1)), n, synM, alCons(si, alCons(ins, acc)), true)
+		}
+	}
+}
+
+func xaAirR8uaInsSynBlks(blks []any, b int64, nb int64, synM any, acc any) any {
+	if (b >= nb) {
+		return xaAirListToVec(reverse(acc))
+	} else {
+		blk := alVecRef(blks, b)
+		iv := xaAirBlkInsts(blk)
+		r := xaAirR8uaInsSynIv(iv, 0, alLen(iv), synM, nil, nil)
+		nbk := func() any {
+			if alTruthy(alTail(r)) {
+				return xaAirMkBlk(
+					b,
+					xaAirBlkName(blk),
+					xaAirBlkParams(blk),
+					alHead(r),
+					xaAirBlkTerm(blk),
+					xaAirBlkAttrs(blk),
+				)
+			} else {
+				return blk
+			}
+		}()
+		return xaAirR8uaInsSynBlks(blks, alWrap((b + 1)), nb, synM, alCons(nbk, acc))
 	}
 }
 

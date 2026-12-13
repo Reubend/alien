@@ -4906,16 +4906,20 @@ def xa_air_r3ip32_scan_blks(blocks: list[Any], b: int, nb: int, def_m, vt, calls
                 return xa_air_r3ip32_scan_blks(blocks, al_wrap((b + 1)), nb, def_m, vt, cm1, xa_air_r3ip32_collect_ops(tas, "", bm1))
 
 # local
-def xa_air_r3ip32_scan_fns(fns, calls_m, bad_m):
+def xa_air_r3ip32_scan_fns(fns, dead_m, calls_m, bad_m):
     if (fns is None):
         return cons(calls_m, bad_m)
     else:
         fn = head(fns)
-        blocks = xa_air_fn_blocks(fn)
-        nb = al_len(blocks)
-        def_m = nth(0, xa_air_r1_scan_blks(blocks, 0, nb, {}, {}, {}, {}))
-        r = xa_air_r3ip32_scan_blks(blocks, 0, nb, def_m, xa_air_fn_valtbl(fn), calls_m, bad_m)
-        return xa_air_r3ip32_scan_fns(tail(fns), head(r), tail(r))
+        nm = xa_air_fn_name(fn)
+        if (nm in dead_m):
+            return xa_air_r3ip32_scan_fns(tail(fns), dead_m, calls_m, bad_m)
+        else:
+            blocks = xa_air_fn_blocks(fn)
+            nb = al_len(blocks)
+            def_m = nth(0, xa_air_r1_scan_blks(blocks, 0, nb, {}, {}, {}, {}))
+            r = xa_air_r3ip32_scan_blks(blocks, 0, nb, def_m, xa_air_fn_valtbl(fn), calls_m, bad_m)
+            return xa_air_r3ip32_scan_fns(tail(fns), dead_m, head(r), tail(r))
 
 # local
 def xa_air_r3ip32_sites_ok(sites, pos: int, np: int):
@@ -5063,11 +5067,11 @@ def xa_air_r3ip32_apply_fns(fns, ptw_m, calls_m, bad_m, acc, chg):
         return xa_air_r3ip32_apply_fns(tail(fns), ptw_m, calls_m, bad_m, cons(nfn, acc), (chg if al_truthy(chg) else al_bool((not al_eq(nfn, fn)))))
 
 # local
-def xa_air_r3ip32_rounds(fns, ptw_m, rem: int):
+def xa_air_r3ip32_rounds(fns, ptw_m, dead_m, rem: int):
     if ((rem <= 0) or al_num_eq(al_len(ptw_m), 0)):
         return fns
     else:
-        sr = xa_air_r3ip32_scan_fns(fns, {}, {})
+        sr = xa_air_r3ip32_scan_fns(fns, dead_m, {}, {})
         if al_num_eq(al_len(head(sr)), 0):
             return fns
         else:
@@ -5075,10 +5079,12 @@ def xa_air_r3ip32_rounds(fns, ptw_m, rem: int):
             if (not al_truthy(tail(r))):
                 return fns
             else:
-                return xa_air_r3ip32_rounds(head(r), ptw_m, al_wrap((rem - 1)))
+                return xa_air_r3ip32_rounds(head(r), ptw_m, dead_m, al_wrap((rem - 1)))
 
 def xa_air_opt_r3_ipa_i32_pwf_fns(fns):
-    return xa_air_r3ip32_rounds(fns, xa_air_r3_ptw_twins_map(fns), 4)
+    ptw_m = xa_air_r3_ptw_twins_map(fns)
+    dead_m = xa_air_r7m_dead_ptw_map(fns, ptw_m)
+    return xa_air_r3ip32_rounds(fns, ptw_m, dead_m, 4)
 
 # R3-W4D: Struct-in-Array Bounds-Check Window Fast-Path Guarding (`(base+k_min) <u (L-span)` ==> `(base+k) <u L` in Z/2^64Z).
 # local

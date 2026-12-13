@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 222 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 226 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_r5_uc_blks/4, xa_air_opt_r5_cast_addr_fn/1, xa_air_opt_r5_untag_affine_fn/1, xa_air_opt_r5_i32_range_fuse_fn/1, xa_air_opt_r5_stride_bce_fn/1, xa_air_opt_r5_unbox_bits_lh_fn/1, xa_air_opt_r5_unbox_affine_iv_fn/1, xa_air_opt_r5_sink_cold_use_fn/1, xa_air_opt_r6_vec_len_opt_fn_ex/2, xa_air_opt_r6_vec_len_opt_fn/1, xa_air_opt_r6_untag_shl_fn/1, xa_air_opt_r5_post_fn/1, xa_air_r6_r3lp_add_mod8_hi/5, xa_air_r3lp_nn_edge/8, xa_air_r3lp_nn_add_ps/11, xa_air_r6_r3lp_l1_in_base_p/3, xa_air_r6_r3lp_collect_m8/4, xa_air_r6_r3lp_storex_off_ok/7, xa_air_r6_r3lp_sole_pred_ult/6, xa_air_r6_r3lp_add_const_param/11, xa_air_r6_r3lp_add_wg_ult/5, xa_air_r6_r3lp_add_const_ult/9, xa_air_r6_r3lp_add_key/2, xa_air_r6_r3lp_ult_min_len/3, xa_air_r7m_ref_fns/2, xa_air_opt_r5_post_mod/1, xa_air_opt_nonuser_trap_p/2, xa_air_opt_lv_int_mm_sel/4]).
+-export([xa_air_r5_uc_blks/4, xa_air_opt_r5_cast_addr_fn/1, xa_air_opt_r5_untag_affine_fn/1, xa_air_opt_r5_i32_range_fuse_fn/1, xa_air_opt_r5_stride_bce_fn/1, xa_air_opt_r5_unbox_bits_lh_fn/1, xa_air_opt_r5_unbox_affine_iv_fn/1, xa_air_opt_r5_sink_cold_use_fn/1, xa_air_opt_r6_vec_len_opt_fn_ex/2, xa_air_opt_r6_vec_len_opt_fn/1, xa_air_opt_r6_untag_shl_fn/1, xa_air_opt_r5_post_fn/1, xa_air_r6_r3lp_add_mod8_hi/5, xa_air_r3lp_nn_edge/8, xa_air_r3lp_nn_add_ps/11, xa_air_r6_r3lp_l1_in_base_p/3, xa_air_r6_r3lp_collect_m8/4, xa_air_r6_r3lp_storex_off_ok/7, xa_air_r6_r3lp_sole_pred_ult/6, xa_air_r6_r3lp_add_const_param/11, xa_air_r6_r3lp_add_wg_ult/5, xa_air_r6_r3lp_add_const_ult/9, xa_air_r6_r3lp_add_key/2, xa_air_r6_r3lp_ult_min_len/3, xa_air_r7m_ref_fns/2, xa_air_r7m_dead_ptw_map/2, xa_air_opt_r5_post_mod/1, xa_air_opt_nonuser_trap_p/2, xa_air_opt_lv_int_mm_sel/4]).
 
 %% Transitive operand lookup in `sub-m` (prevents multi-hop chains to deleted SSA defs).
 % local
@@ -2031,6 +2031,127 @@ xa_air_r5ua_prefix_end(Iv, I, N) ->
     end.
 
 % local
+% -spec xa_air_r8ua_dist_iv(list(), integer(), integer(), integer(), integer(), any(), any(), any(), any(), any()) -> any().
+xa_air_r8ua_dist_iv(Iv, I, N, B, Nb, Idom, SdM, OffM, Acc, Chg) ->
+    case (I >= N) of
+        true ->
+            al_cons(case al_truthy(Chg) of
+    true -> xa_air_list_to_vec(lists:reverse(Acc));
+    false -> Iv
+end, Chg);
+        false ->
+            Ins = al_at(Iv, I),
+            Op = al_str(xa_air_inst_op(Ins)),
+            As = xa_air_inst_args(Ins),
+            D = xa_air_r4_one_dst(Ins),
+            Ent = case ((not (D =:= nil orelse D =:= [])) andalso
+                al_null(xa_air_inst_facts(Ins)) andalso
+                (Op =:= "l.sar") andalso
+                (xa_list_len(As) =:= 2) andalso
+                (al_str(xa_air_v_dst_type(al_car(xa_air_inst_dsts(Ins)))) =:= "i64") andalso
+                (xa_air_v_op_tag(al_nth(0, As)) =:= var) andalso
+                (xa_air_v_op_tag(al_nth(1, As)) =:= 'imm-i') andalso
+                (xa_air_v_op_arg1(al_nth(1, As)) =:= 3)) of
+                true -> maps:get(xa_air_v_op_arg1(al_nth(0, As)), OffM, nil);
+                false -> nil
+            end,
+            Sd = case (Ent =:= nil orelse Ent =:= []) of
+                true -> nil;
+                false -> maps:get(al_nth(1, Ent), SdM, nil)
+            end,
+            DomOk = case (not (Sd =:= nil orelse Sd =:= [])) of
+                true ->
+                    begin
+                        Bs = al_nth(1, Sd),
+                        Is = al_nth(2, Sd),
+                        case (Bs =:= B) of
+                            true -> (Is < I);
+                            false -> xa_air_r1_dom_p(Bs, B, Idom, Nb)
+                        end
+                    end;
+                false -> nil
+            end,
+            case (not al_truthy(DomOk)) of
+                true -> xa_air_r8ua_dist_iv(Iv, al_wrap((I + 1)), N, B, Nb, Idom, SdM, OffM, al_cons(Ins, Acc), Chg);
+                false ->
+                    Ni = xa_air_mk_inst(
+                        xa_air_inst_dsts(Ins),
+                        al_nth(0, Ent),
+                        [[var, al_nth(0, Sd)], ['imm-i', al_nth(2, Ent)]],
+                        nil,
+                        xa_air_inst_src(Ins),
+                        xa_air_inst_attrs(Ins)
+                    ),
+                    xa_air_r8ua_dist_iv(Iv, al_wrap((I + 1)), N, B, Nb, Idom, SdM, OffM, al_cons(Ni, Acc), true)
+            end
+    end.
+
+% local
+% -spec xa_air_r8ua_dist_blks(list(), integer(), integer(), any(), any(), any(), any(), any()) -> any().
+xa_air_r8ua_dist_blks(Blks, B, Nb, Idom, SdM, OffM, Acc, Chg) ->
+    case (B >= Nb) of
+        true ->
+            al_cons(case al_truthy(Chg) of
+    true -> xa_air_list_to_vec(lists:reverse(Acc));
+    false -> Blks
+end, Chg);
+        false ->
+            Blk = al_at(Blks, B),
+            Iv = xa_air_blk_insts(Blk),
+            R = xa_air_r8ua_dist_iv(Iv, 0, al_len(Iv), B, Nb, Idom, SdM, OffM, nil, nil),
+            case al_truthy(al_cdr(R)) of
+                true ->
+                    xa_air_r8ua_dist_blks(
+                        Blks,
+                        al_wrap((B + 1)),
+                        Nb,
+                        Idom,
+                        SdM,
+                        OffM,
+                        al_cons(xa_air_mk_blk(
+                            B,
+                            xa_air_blk_name(Blk),
+                            xa_air_blk_params(Blk),
+                            al_car(R),
+                            xa_air_blk_term(Blk),
+                            xa_air_blk_attrs(Blk)
+                        ), Acc),
+                        true
+                    );
+                false -> xa_air_r8ua_dist_blks(Blks, al_wrap((B + 1)), Nb, Idom, SdM, OffM, al_cons(Blk, Acc), Chg)
+            end
+    end.
+
+% local
+% -spec xa_air_r8ua_dist_pass(any(), list(), integer(), any(), any(), any()) -> any().
+xa_air_r8ua_dist_pass(Rpo, Blks, Nb, Idom, Vt, UtM) ->
+    OffM = xa_air_r8ua_scan_off_blks(Blks, 0, Nb, UtM, #{}),
+    case (al_len(OffM) =:= 0) of
+        true -> [Blks];
+        false ->
+            Sd0 = xa_air_r8ua_scan_sars_rpo(Rpo, Blks, UtM, #{}),
+            Cm = xa_air_r8ua_cnt_uses_blks(Blks, 0, Nb, Idom, Sd0, OffM, #{}),
+            SynM = xa_air_r8ua_mk_syn(maps:keys(Cm), Cm, Sd0, Vt, #{}, #{}),
+            B1 = case (al_len(SynM) =:= 0) of
+                true -> Blks;
+                false -> xa_air_r8ua_ins_syn_blks(Blks, 0, Nb, SynM, nil)
+            end,
+            Sd1 = case (al_len(SynM) =:= 0) of
+                true -> Sd0;
+                false -> xa_air_r8ua_scan_sars_rpo(Rpo, B1, UtM, #{})
+            end,
+            case (al_len(Sd1) =:= 0) of
+                true -> [Blks];
+                false ->
+                    R = xa_air_r8ua_dist_blks(B1, 0, Nb, Idom, Sd1, OffM, nil, nil),
+                    case al_truthy(al_cdr(R)) of
+                        true -> R;
+                        false -> [Blks]
+                    end
+            end
+    end.
+
+% local
 % -spec xa_air_r5ua_round(any(), integer()) -> any().
 xa_air_r5ua_round(Fn, Rem) ->
     case (Rem =< 0) of
@@ -2083,42 +2204,51 @@ xa_air_r5ua_round(Fn, Rem) ->
                                     Sc2 = xa_air_r5ua_scan_rpo(Rpo1, Blks1, Vt1, Inv1, I32f1, #{}, #{}),
                                     Sw2 = xa_air_r5ua_i32_bparams(Blks1, Nb1, It1, al_nth(0, Sc2)),
                                     Sc3 = xa_air_r5ua_scan_rpo(Rpo1, Blks1, Vt1, Inv1, I32f1, Sw2, #{}),
-                                    UcM = xa_air_r5_uc_blks(Blks1, 0, Nb1, #{}),
-                                    HucM = xa_air_r5ua_hot_uc(Blks1, 0, Nb1, #{}),
-                                    Rw = xa_air_r5ua_rw_blks(Blks1, 0, Nb1, Idom1, al_nth(1, Sc3), UcM, HucM, Vt1, #{}, #{}, #{}, nil, nil),
-                                    case (not al_truthy(al_nth(3, Rw))) of
-                                        true -> FMid;
+                                    Dr = xa_air_r8ua_dist_pass(Rpo1, Blks1, Nb1, Idom1, Vt1, al_nth(1, Sc3)),
+                                    case al_truthy(al_cdr(Dr)) of
+                                        true ->
+                                            xa_air_r5ua_round(
+                                                xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(FMid, al_car(Dr)))),
+                                                al_wrap((Rem - 1))
+                                            );
                                         false ->
-                                            B1 = al_nth(0, Rw),
-                                            Hm = al_nth(1, Rw),
-                                            Rm = al_nth(2, Rw),
-                                            B1b = case (al_len(Rm) =:= 0) of
-                                                true -> B1;
-                                                false -> xa_air_r5ua_remat_cold(B1, 0, Nb1, Rm, Vt1, #{}, nil)
-                                            end,
-                                            B2 = case (al_len(Hm) =:= 0) of
-                                                true -> B1b;
+                                            UcM = xa_air_r5_uc_blks(Blks1, 0, Nb1, #{}),
+                                            HucM = xa_air_r5ua_hot_uc(Blks1, 0, Nb1, #{}),
+                                            Rw = xa_air_r5ua_rw_blks(Blks1, 0, Nb1, Idom1, al_nth(1, Sc3), UcM, HucM, Vt1, #{}, #{}, #{}, nil, nil),
+                                            case (not al_truthy(al_nth(3, Rw))) of
+                                                true -> FMid;
                                                 false ->
-                                                    E0 = al_at(B1b, 0),
-                                                    Iv0 = xa_air_blk_insts(E0),
-                                                    N0 = al_len(Iv0),
-                                                    Pe = xa_air_r5ua_prefix_end(Iv0, 0, N0),
-                                                    Pre = lists:reverse(xa_air_opt_gvn_prefix(Iv0, 0, Pe, nil)),
-                                                    His = xa_air_r5ua_hoist_insts(maps:keys(Hm), Hm, nil),
-                                                    Tail = lists:reverse(xa_air_opt_gvn_prefix(Iv0, Pe, N0, nil)),
-                                                    Iv1 = xa_air_list_to_vec(xa_append_fast(Pre, xa_append_fast(His, Tail))),
-                                                    Ne0 = xa_air_mk_blk(
-                                                        0,
-                                                        xa_air_blk_name(E0),
-                                                        xa_air_blk_params(E0),
-                                                        Iv1,
-                                                        xa_air_blk_term(E0),
-                                                        xa_air_blk_attrs(E0)
-                                                    ),
-                                                    xa_air_r2_apply_edits(B1b, 0, Nb1, al_put(#{}, 0, Ne0), nil)
-                                            end,
-                                            FNext = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(FMid, B2))),
-                                            xa_air_r5ua_round(FNext, al_wrap((Rem - 1)))
+                                                    B1 = al_nth(0, Rw),
+                                                    Hm = al_nth(1, Rw),
+                                                    Rm = al_nth(2, Rw),
+                                                    B1b = case (al_len(Rm) =:= 0) of
+                                                        true -> B1;
+                                                        false -> xa_air_r5ua_remat_cold(B1, 0, Nb1, Rm, Vt1, #{}, nil)
+                                                    end,
+                                                    B2 = case (al_len(Hm) =:= 0) of
+                                                        true -> B1b;
+                                                        false ->
+                                                            E0 = al_at(B1b, 0),
+                                                            Iv0 = xa_air_blk_insts(E0),
+                                                            N0 = al_len(Iv0),
+                                                            Pe = xa_air_r5ua_prefix_end(Iv0, 0, N0),
+                                                            Pre = lists:reverse(xa_air_opt_gvn_prefix(Iv0, 0, Pe, nil)),
+                                                            His = xa_air_r5ua_hoist_insts(maps:keys(Hm), Hm, nil),
+                                                            Tail = lists:reverse(xa_air_opt_gvn_prefix(Iv0, Pe, N0, nil)),
+                                                            Iv1 = xa_air_list_to_vec(xa_append_fast(Pre, xa_append_fast(His, Tail))),
+                                                            Ne0 = xa_air_mk_blk(
+                                                                0,
+                                                                xa_air_blk_name(E0),
+                                                                xa_air_blk_params(E0),
+                                                                Iv1,
+                                                                xa_air_blk_term(E0),
+                                                                xa_air_blk_attrs(E0)
+                                                            ),
+                                                            xa_air_r2_apply_edits(B1b, 0, Nb1, al_put(#{}, 0, Ne0), nil)
+                                                    end,
+                                                    FNext = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(FMid, B2))),
+                                                    xa_air_r5ua_round(FNext, al_wrap((Rem - 1)))
+                                            end
                                     end
                             end
                     end
@@ -2128,7 +2258,7 @@ xa_air_r5ua_round(Fn, Rem) ->
 xa_air_opt_r5_untag_affine_fn(Fn) ->
     case (not al_truthy(xa_air_opt_loop_enabled_p(Fn))) of
         true -> Fn;
-        false -> xa_air_r5ua_round(Fn, 3)
+        false -> xa_air_r5ua_round(Fn, 4)
     end.
 
 % local
@@ -6100,7 +6230,7 @@ xa_air_opt_r5_post_fn(Fn) ->
             F1 = xa_air_opt_r5_untag_affine_fn(F0),
             F1b = case (F1 =:= F0) of
                 true -> F1;
-                false -> xa_air_opt_l_cfg_dce(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(F1, 16)))
+                false -> xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(F1, 16))))
             end,
             F1c = xa_air_opt_r6_untag_shl_fn(F1b),
             F2 = xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(F1c)),
@@ -7613,17 +7743,22 @@ xa_air_r6m_rounds(Fns, PtwM, LpM, DeadM, Rem) ->
             end
     end.
 
+xa_air_r7m_dead_ptw_map(Fns, PtwM) ->
+    case (al_len(PtwM) =:= 0) of
+        true -> #{};
+        false ->
+            WrM = xa_air_r7m_ptw_wrappers(maps:keys(PtwM), PtwM, #{}),
+            RefM = xa_air_r7m_ref_fns(Fns, #{}),
+            xa_air_r7m_dead_wrappers(Fns, WrM, RefM, #{})
+    end.
+
 xa_air_opt_r5_post_mod(Fns) ->
     PtwM = xa_air_r3_ptw_twins_map(Fns),
     Bad0 = al_cdr(xa_air_r3lp_scan_c_fns(Fns, #{}, #{})),
     LpM = xa_air_r3lp_collect(Fns, PtwM, Bad0, #{}, 6),
     case (al_len(LpM) =:= 0) of
         true -> Fns;
-        false ->
-            WrM = xa_air_r7m_ptw_wrappers(maps:keys(PtwM), PtwM, #{}),
-            RefM = xa_air_r7m_ref_fns(Fns, #{}),
-            DeadM = xa_air_r7m_dead_wrappers(Fns, WrM, RefM, #{}),
-            xa_air_r6m_rounds(Fns, PtwM, LpM, DeadM, 4)
+        false -> xa_air_r6m_rounds(Fns, PtwM, LpM, xa_air_r7m_dead_ptw_map(Fns, PtwM), 4)
     end.
 
 %% True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

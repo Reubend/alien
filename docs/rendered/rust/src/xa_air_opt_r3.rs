@@ -5483,19 +5483,24 @@ fn xa_air_r3ip32_scan_blks(blocks: Vec<Val>, b: i64, nb: i64, def_m: Val, vt: Va
 }
 
 // local
-fn xa_air_r3ip32_scan_fns(fns: Val, calls_m: Val, bad_m: Val) -> Val {
+fn xa_air_r3ip32_scan_fns(fns: Val, dead_m: Val, calls_m: Val, bad_m: Val) -> Val {
     if fns.is_none() {
         cons(calls_m, bad_m)
     } else {
         let fn_ = head(fns);
-        let blocks = xa_air_fn_blocks(fn_);
-        let nb = blocks.len();
-        let def_m = nth(
-            0,
-            xa_air_r1_scan_blks(blocks, 0, nb, HashMap::new(), HashMap::new(), HashMap::new(), HashMap::new())
-        );
-        let r = xa_air_r3ip32_scan_blks(blocks, 0, nb, def_m, xa_air_fn_valtbl(fn_), calls_m, bad_m);
-        xa_air_r3ip32_scan_fns(tail(fns), head(r), tail(r))
+        let nm = xa_air_fn_name(fn_);
+        if dead_m.contains_key(nm) {
+            xa_air_r3ip32_scan_fns(tail(fns), dead_m, calls_m, bad_m)
+        } else {
+            let blocks = xa_air_fn_blocks(fn_);
+            let nb = blocks.len();
+            let def_m = nth(
+                0,
+                xa_air_r1_scan_blks(blocks, 0, nb, HashMap::new(), HashMap::new(), HashMap::new(), HashMap::new())
+            );
+            let r = xa_air_r3ip32_scan_blks(blocks, 0, nb, def_m, xa_air_fn_valtbl(fn_), calls_m, bad_m);
+            xa_air_r3ip32_scan_fns(tail(fns), dead_m, head(r), tail(r))
+        }
     }
 }
 
@@ -5641,11 +5646,11 @@ fn xa_air_r3ip32_apply_fns(fns: Val, ptw_m: Val, calls_m: Val, bad_m: Val, acc: 
 }
 
 // local
-fn xa_air_r3ip32_rounds(fns: Val, ptw_m: Val, rem: i64) -> Val {
+fn xa_air_r3ip32_rounds(fns: Val, ptw_m: Val, dead_m: Val, rem: i64) -> Val {
     if ((rem <= 0) || (ptw_m.len() == 0)) {
         fns
     } else {
-        let sr = xa_air_r3ip32_scan_fns(fns, HashMap::new(), HashMap::new());
+        let sr = xa_air_r3ip32_scan_fns(fns, dead_m, HashMap::new(), HashMap::new());
         if (head(sr).len() == 0) {
             fns
         } else {
@@ -5653,14 +5658,16 @@ fn xa_air_r3ip32_rounds(fns: Val, ptw_m: Val, rem: i64) -> Val {
             if (!al_truthy(&(tail(r)))) {
                 fns
             } else {
-                xa_air_r3ip32_rounds(head(r), ptw_m, al_wrap((rem - 1)))
+                xa_air_r3ip32_rounds(head(r), ptw_m, dead_m, al_wrap((rem - 1)))
             }
         }
     }
 }
 
 pub fn xa_air_opt_r3_ipa_i32_pwf_fns(fns: Val) -> Val {
-    xa_air_r3ip32_rounds(fns, xa_air_r3_ptw_twins_map(fns), 4)
+    let ptw_m = xa_air_r3_ptw_twins_map(fns);
+    let dead_m = xa_air_r7m_dead_ptw_map(fns, ptw_m);
+    xa_air_r3ip32_rounds(fns, ptw_m, dead_m, 4)
 }
 
 /// R3-W4D: Struct-in-Array Bounds-Check Window Fast-Path Guarding (`(base+k_min) <u (L-span)` ==> `(base+k) <u L` in Z/2^64Z).

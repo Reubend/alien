@@ -5329,16 +5329,21 @@ function xaAirR3ip32ScanBlks(blocks: readonly unknown[], b: bigint, nb: bigint, 
 }
 
 // local
-function xaAirR3ip32ScanFns(fns: unknown, callsM: unknown, badM: unknown): unknown {
+function xaAirR3ip32ScanFns(fns: unknown, deadM: unknown, callsM: unknown, badM: unknown): unknown {
   if ((fns === null)) {
     return cons(callsM, badM);
   } else {
     const fn = head(fns);
-    const blocks = xaAirFnBlocks(fn);
-    const nb = al_len(blocks);
-    const defM = nth(0n, xaAirR1ScanBlks(blocks, 0n, nb, new Map(), new Map(), new Map(), new Map()));
-    const r = xaAirR3ip32ScanBlks(blocks, 0n, nb, defM, xaAirFnValtbl(fn), callsM, badM);
-    return xaAirR3ip32ScanFns(tail(fns), head(r), tail(r));
+    const nm = xaAirFnName(fn);
+    if (deadM.has(nm)) {
+      return xaAirR3ip32ScanFns(tail(fns), deadM, callsM, badM);
+    } else {
+      const blocks = xaAirFnBlocks(fn);
+      const nb = al_len(blocks);
+      const defM = nth(0n, xaAirR1ScanBlks(blocks, 0n, nb, new Map(), new Map(), new Map(), new Map()));
+      const r = xaAirR3ip32ScanBlks(blocks, 0n, nb, defM, xaAirFnValtbl(fn), callsM, badM);
+      return xaAirR3ip32ScanFns(tail(fns), deadM, head(r), tail(r));
+    }
   }
 }
 
@@ -5462,11 +5467,11 @@ function xaAirR3ip32ApplyFns(fns: unknown, ptwM: unknown, callsM: unknown, badM:
 }
 
 // local
-function xaAirR3ip32Rounds(fns: unknown, ptwM: unknown, rem: bigint): unknown {
+function xaAirR3ip32Rounds(fns: unknown, ptwM: unknown, deadM: unknown, rem: bigint): unknown {
   if (((rem <= 0n) || (al_len(ptwM) === 0n))) {
     return fns;
   } else {
-    const sr = xaAirR3ip32ScanFns(fns, new Map(), new Map());
+    const sr = xaAirR3ip32ScanFns(fns, deadM, new Map(), new Map());
     if ((al_len(head(sr)) === 0n)) {
       return fns;
     } else {
@@ -5474,14 +5479,16 @@ function xaAirR3ip32Rounds(fns: unknown, ptwM: unknown, rem: bigint): unknown {
       if ((!al_truthy(tail(r)))) {
         return fns;
       } else {
-        return xaAirR3ip32Rounds(head(r), ptwM, al_wrap((rem - 1n)));
+        return xaAirR3ip32Rounds(head(r), ptwM, deadM, al_wrap((rem - 1n)));
       }
     }
   }
 }
 
 export function xaAirOptR3IpaI32PwfFns(fns: unknown): unknown {
-  return xaAirR3ip32Rounds(fns, xaAirR3PtwTwinsMap(fns), 4n);
+  const ptwM = xaAirR3PtwTwinsMap(fns);
+  const deadM = xaAirR7mDeadPtwMap(fns, ptwM);
+  return xaAirR3ip32Rounds(fns, ptwM, deadM, 4n);
 }
 
 /** R3-W4D: Struct-in-Array Bounds-Check Window Fast-Path Guarding (`(base+k_min) <u (L-span)` ==> `(base+k) <u L` in Z/2^64Z). */

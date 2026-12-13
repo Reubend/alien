@@ -5069,16 +5069,21 @@ private fun xaAirR3ip32ScanBlks(blocks: List<Any?>, b: Long, nb: Long, defM: Any
     }
 }
 
-private fun xaAirR3ip32ScanFns(fns: Any?, callsM: Any?, badM: Any?): Any? {
+private fun xaAirR3ip32ScanFns(fns: Any?, deadM: Any?, callsM: Any?, badM: Any?): Any? {
     if (fns == null) {
         return Pair(callsM, badM)
     } else {
         val fn = fns.first
-        val blocks = xaAirFnBlocks(fn)
-        val nb = blocks.size
-        val defM = nth(0L, xaAirR1ScanBlks(blocks, 0L, nb, emptyMap(), emptyMap(), emptyMap(), emptyMap()))
-        val r = xaAirR3ip32ScanBlks(blocks, 0L, nb, defM, xaAirFnValtbl(fn), callsM, badM)
-        return xaAirR3ip32ScanFns(fns.second, r.first, r.second)
+        val nm = xaAirFnName(fn)
+        if (deadM.containsKey(nm)) {
+            return xaAirR3ip32ScanFns(fns.second, deadM, callsM, badM)
+        } else {
+            val blocks = xaAirFnBlocks(fn)
+            val nb = blocks.size
+            val defM = nth(0L, xaAirR1ScanBlks(blocks, 0L, nb, emptyMap(), emptyMap(), emptyMap(), emptyMap()))
+            val r = xaAirR3ip32ScanBlks(blocks, 0L, nb, defM, xaAirFnValtbl(fn), callsM, badM)
+            return xaAirR3ip32ScanFns(fns.second, deadM, r.first, r.second)
+        }
     }
 }
 
@@ -5210,11 +5215,11 @@ private fun xaAirR3ip32ApplyFns(fns: Any?, ptwM: Any?, callsM: Any?, badM: Any?,
     }
 }
 
-private fun xaAirR3ip32Rounds(fns: Any?, ptwM: Any?, rem: Long): Any? {
+private fun xaAirR3ip32Rounds(fns: Any?, ptwM: Any?, deadM: Any?, rem: Long): Any? {
     if (rem <= 0L || ptwM.size == 0L) {
         return fns
     } else {
-        val sr = xaAirR3ip32ScanFns(fns, emptyMap(), emptyMap())
+        val sr = xaAirR3ip32ScanFns(fns, deadM, emptyMap(), emptyMap())
         if (sr.first.size == 0L) {
             return fns
         } else {
@@ -5222,14 +5227,16 @@ private fun xaAirR3ip32Rounds(fns: Any?, ptwM: Any?, rem: Long): Any? {
             if (!(r.second != null)) {
                 return fns
             } else {
-                return xaAirR3ip32Rounds(r.first, ptwM, rem - 1L)
+                return xaAirR3ip32Rounds(r.first, ptwM, deadM, rem - 1L)
             }
         }
     }
 }
 
 fun xaAirOptR3IpaI32PwfFns(fns: Any?): Any? {
-    return xaAirR3ip32Rounds(fns, xaAirR3PtwTwinsMap(fns), 4L)
+    val ptwM = xaAirR3PtwTwinsMap(fns)
+    val deadM = xaAirR7mDeadPtwMap(fns, ptwM)
+    return xaAirR3ip32Rounds(fns, ptwM, deadM, 4L)
 }
 
 // R3-W4D: Struct-in-Array Bounds-Check Window Fast-Path Guarding (`(base+k_min) <u (L-span)` ==> `(base+k) <u L` in Z/2^64Z).

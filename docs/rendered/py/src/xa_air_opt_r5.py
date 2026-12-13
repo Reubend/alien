@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 222 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 226 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1403,6 +1403,92 @@ def xa_air_r5ua_prefix_end(iv: list[Any], i: int, n: int):
             return i
 
 # local
+def xa_air_r8ua_dist_iv(iv: list[Any], i: int, n: int, b: int, nb: int, idom, sd_m, off_m, acc, chg):
+    if (i >= n):
+        return cons((xa_air_list_to_vec(reverse(acc)) if al_truthy(chg) else iv), chg)
+    else:
+        ins = al_vec_ref(iv, i)
+        op = str(xa_air_inst_op(ins))
+        as_ = xa_air_inst_args(ins)
+        d = xa_air_r4_one_dst(ins)
+        ent = (
+            off_m.get(xa_air_v_op_arg1(nth(0, as_)))
+            if ((not (d is None)) and
+                (xa_air_inst_facts(ins) is None) and
+                al_equal(op, "l.sar") and
+                al_num_eq(xa_list_len(as_), 2) and
+                al_equal(str(xa_air_v_dst_type(head(xa_air_inst_dsts(ins)))), "i64") and
+                al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
+                al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) and
+                al_equal(xa_air_v_op_arg1(nth(1, as_)), 3))
+            else None
+        )
+        sd = (None if (ent is None) else sd_m.get(nth(1, ent)))
+        dom_ok = (
+            (
+                lambda bs, is_:
+                    (al_bool((is_ < i)) if al_num_eq(bs, b) else xa_air_r1_dom_p(bs, b, idom, nb))
+            )(nth(1, sd), nth(2, sd))
+            if (not (sd is None))
+            else None
+        )
+        if (not al_truthy(dom_ok)):
+            return xa_air_r8ua_dist_iv(iv, al_wrap((i + 1)), n, b, nb, idom, sd_m, off_m, cons(ins, acc), chg)
+        else:
+            ni = xa_air_mk_inst(
+                xa_air_inst_dsts(ins),
+                nth(0, ent),
+                [[sym("var"), nth(0, sd)], [sym("imm-i"), nth(2, ent)]],
+                None,
+                xa_air_inst_src(ins),
+                xa_air_inst_attrs(ins)
+            )
+            return xa_air_r8ua_dist_iv(iv, al_wrap((i + 1)), n, b, nb, idom, sd_m, off_m, cons(ni, acc), True)
+
+# local
+def xa_air_r8ua_dist_blks(blks: list[Any], b: int, nb: int, idom, sd_m, off_m, acc, chg):
+    if (b >= nb):
+        return cons((xa_air_list_to_vec(reverse(acc)) if al_truthy(chg) else blks), chg)
+    else:
+        blk = al_vec_ref(blks, b)
+        iv = xa_air_blk_insts(blk)
+        r = xa_air_r8ua_dist_iv(iv, 0, al_len(iv), b, nb, idom, sd_m, off_m, None, None)
+        if al_truthy(tail(r)):
+            return xa_air_r8ua_dist_blks(blks, al_wrap((b + 1)), nb, idom, sd_m, off_m, cons(
+                xa_air_mk_blk(
+                    b,
+                    xa_air_blk_name(blk),
+                    xa_air_blk_params(blk),
+                    head(r),
+                    xa_air_blk_term(blk),
+                    xa_air_blk_attrs(blk)
+                ),
+                acc
+            ), True)
+        else:
+            return xa_air_r8ua_dist_blks(blks, al_wrap((b + 1)), nb, idom, sd_m, off_m, cons(blk, acc), chg)
+
+# local
+def xa_air_r8ua_dist_pass(rpo, blks: list[Any], nb: int, idom, vt, ut_m):
+    off_m = xa_air_r8ua_scan_off_blks(blks, 0, nb, ut_m, {})
+    if al_num_eq(al_len(off_m), 0):
+        return cons(blks, None)
+    else:
+        sd0 = xa_air_r8ua_scan_sars_rpo(rpo, blks, ut_m, {})
+        cm = xa_air_r8ua_cnt_uses_blks(blks, 0, nb, idom, sd0, off_m, {})
+        syn_m = xa_air_r8ua_mk_syn(map_keys(cm), cm, sd0, vt, {}, {})
+        b1 = (blks if al_num_eq(al_len(syn_m), 0) else xa_air_r8ua_ins_syn_blks(blks, 0, nb, syn_m, None))
+        sd1 = (sd0 if al_num_eq(al_len(syn_m), 0) else xa_air_r8ua_scan_sars_rpo(rpo, b1, ut_m, {}))
+        if al_num_eq(al_len(sd1), 0):
+            return cons(blks, None)
+        else:
+            r = xa_air_r8ua_dist_blks(b1, 0, nb, idom, sd1, off_m, None, None)
+            if al_truthy(tail(r)):
+                return r
+            else:
+                return cons(blks, None)
+
+# local
 def xa_air_r5ua_round(fn, rem: int):
     if (rem <= 0):
         return fn
@@ -1455,63 +1541,67 @@ def xa_air_r5ua_round(fn, rem: int):
                     sc2 = xa_air_r5ua_scan_rpo(rpo1, blks1, vt1, inv1, i32f1, {}, {})
                     sw2 = xa_air_r5ua_i32_bparams(blks1, nb1, it1, nth(0, sc2))
                     sc3 = xa_air_r5ua_scan_rpo(rpo1, blks1, vt1, inv1, i32f1, sw2, {})
-                    uc_m = xa_air_r5_uc_blks(blks1, 0, nb1, {})
-                    huc_m = xa_air_r5ua_hot_uc(blks1, 0, nb1, {})
-                    rw = xa_air_r5ua_rw_blks(blks1, 0, nb1, idom1, nth(1, sc3), uc_m, huc_m, vt1, {}, {}, {}, None, None)
-                    if (not al_truthy(nth(3, rw))):
-                        return f_mid
+                    dr = xa_air_r8ua_dist_pass(rpo1, blks1, nb1, idom1, vt1, nth(1, sc3))
+                    if al_truthy(tail(dr)):
+                        return xa_air_r5ua_round(xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(f_mid, head(dr)))), al_wrap((rem - 1)))
                     else:
-                        b1 = nth(0, rw)
-                        hm = nth(1, rw)
-                        rm = nth(2, rw)
-                        b1b = (b1 if al_num_eq(al_len(rm), 0) else xa_air_r5ua_remat_cold(b1, 0, nb1, rm, vt1, {}, None))
-                        b2 = (
-                            b1b
-                            if al_num_eq(al_len(hm), 0)
-                            else (
-                                lambda e0:
-                                    (
-                                        lambda iv0:
-                                            (
-                                                lambda n0:
-                                                    (
-                                                        lambda pe:
-                                                            (
-                                                                lambda pre:
-                                                                    (
-                                                                        lambda his:
-                                                                            (
-                                                                                lambda tail_2:
-                                                                                    (
-                                                                                        lambda iv1:
-                                                                                            (
-                                                                                                lambda ne0:
-                                                                                                    xa_air_r2_apply_edits(b1b, 0, nb1, map_put({}, 0, ne0), None)
-                                                                                            )(xa_air_mk_blk(
-                                                                                                    0,
-                                                                                                    xa_air_blk_name(e0),
-                                                                                                    xa_air_blk_params(e0),
-                                                                                                    iv1,
-                                                                                                    xa_air_blk_term(e0),
-                                                                                                    xa_air_blk_attrs(e0)
-                                                                                                ))
-                                                                                    )(xa_air_list_to_vec(xa_append_fast(pre, xa_append_fast(his, tail_2))))
-                                                                            )(reverse(xa_air_opt_gvn_prefix(iv0, pe, n0, None)))
-                                                                    )(xa_air_r5ua_hoist_insts(map_keys(hm), hm, None))
-                                                            )(reverse(xa_air_opt_gvn_prefix(iv0, 0, pe, None)))
-                                                    )(xa_air_r5ua_prefix_end(iv0, 0, n0))
-                                            )(al_len(iv0))
-                                    )(xa_air_blk_insts(e0))
-                            )(b1b[0])
-                        )
-                        f_next = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(f_mid, b2)))
-                        return xa_air_r5ua_round(f_next, al_wrap((rem - 1)))
+                        uc_m = xa_air_r5_uc_blks(blks1, 0, nb1, {})
+                        huc_m = xa_air_r5ua_hot_uc(blks1, 0, nb1, {})
+                        rw = xa_air_r5ua_rw_blks(blks1, 0, nb1, idom1, nth(1, sc3), uc_m, huc_m, vt1, {}, {}, {}, None, None)
+                        if (not al_truthy(nth(3, rw))):
+                            return f_mid
+                        else:
+                            b1 = nth(0, rw)
+                            hm = nth(1, rw)
+                            rm = nth(2, rw)
+                            b1b = (b1 if al_num_eq(al_len(rm), 0) else xa_air_r5ua_remat_cold(b1, 0, nb1, rm, vt1, {}, None))
+                            b2 = (
+                                b1b
+                                if al_num_eq(al_len(hm), 0)
+                                else (
+                                    lambda e0:
+                                        (
+                                            lambda iv0:
+                                                (
+                                                    lambda n0:
+                                                        (
+                                                            lambda pe:
+                                                                (
+                                                                    lambda pre:
+                                                                        (
+                                                                            lambda his:
+                                                                                (
+                                                                                    lambda tail_2:
+                                                                                        (
+                                                                                            lambda iv1:
+                                                                                                (
+                                                                                                    lambda ne0:
+                                                                                                        xa_air_r2_apply_edits(b1b, 0, nb1, map_put({}, 0, ne0), None)
+                                                                                                )(xa_air_mk_blk(
+                                                                                                        0,
+                                                                                                        xa_air_blk_name(e0),
+                                                                                                        xa_air_blk_params(e0),
+                                                                                                        iv1,
+                                                                                                        xa_air_blk_term(e0),
+                                                                                                        xa_air_blk_attrs(e0)
+                                                                                                    ))
+                                                                                        )(xa_air_list_to_vec(xa_append_fast(pre, xa_append_fast(his, tail_2))))
+                                                                                )(reverse(xa_air_opt_gvn_prefix(iv0, pe, n0, None)))
+                                                                        )(xa_air_r5ua_hoist_insts(map_keys(hm), hm, None))
+                                                                )(reverse(xa_air_opt_gvn_prefix(iv0, 0, pe, None)))
+                                                        )(xa_air_r5ua_prefix_end(iv0, 0, n0))
+                                                )(al_len(iv0))
+                                        )(xa_air_blk_insts(e0))
+                                )(b1b[0])
+                            )
+                            f_next = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(f_mid, b2)))
+                            return xa_air_r5ua_round(f_next, al_wrap((rem - 1)))
 
 def xa_air_opt_r5_untag_affine_fn(fn):
     if (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
         return fn
     else:
-        return xa_air_r5ua_round(fn, 3)
+        return xa_air_r5ua_round(fn, 4)
 
 # local
 def xa_air_r5rf_match(blks: list[Any], b: int, nb: int, bi, pc, it, fn, vt):
@@ -4391,7 +4481,7 @@ def xa_air_opt_r5_post_fn(fn):
         f1b = (
             f1
             if al_eq(f1, f0)
-            else xa_air_opt_l_cfg_dce(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(f1, 16)))
+            else xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(f1, 16))))
         )
         f1c = xa_air_opt_r6_untag_shl_fn(f1b)
         f2 = xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(f1c))
@@ -5586,6 +5676,14 @@ def xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, rem: int):
         else:
             return xa_air_r6m_rounds(head(r2), ptw_m, lp_m, dead_m, al_wrap((rem - 1)))
 
+def xa_air_r7m_dead_ptw_map(fns, ptw_m):
+    if al_num_eq(al_len(ptw_m), 0):
+        return {}
+    else:
+        wr_m = xa_air_r7m_ptw_wrappers(map_keys(ptw_m), ptw_m, {})
+        ref_m = xa_air_r7m_ref_fns(fns, {})
+        return xa_air_r7m_dead_wrappers(fns, wr_m, ref_m, {})
+
 def xa_air_opt_r5_post_mod(fns):
     ptw_m = xa_air_r3_ptw_twins_map(fns)
     bad0 = tail(xa_air_r3lp_scan_c_fns(fns, {}, {}))
@@ -5593,10 +5691,7 @@ def xa_air_opt_r5_post_mod(fns):
     if al_num_eq(al_len(lp_m), 0):
         return fns
     else:
-        wr_m = xa_air_r7m_ptw_wrappers(map_keys(ptw_m), ptw_m, {})
-        ref_m = xa_air_r7m_ref_fns(fns, {})
-        dead_m = xa_air_r7m_dead_wrappers(fns, wr_m, ref_m, {})
-        return xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, 4)
+        return xa_air_r6m_rounds(fns, ptw_m, lp_m, xa_air_r7m_dead_ptw_map(fns, ptw_m), 4)
 
 # True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
 def xa_air_opt_nonuser_trap_p(top, tas):

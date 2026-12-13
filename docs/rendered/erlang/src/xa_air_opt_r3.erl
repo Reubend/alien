@@ -6140,16 +6140,21 @@ xa_air_r3ip32_scan_blks(Blocks, B, Nb, DefM, Vt, CallsM, BadM) ->
     end.
 
 % local
-xa_air_r3ip32_scan_fns(Fns, CallsM, BadM) ->
+xa_air_r3ip32_scan_fns(Fns, DeadM, CallsM, BadM) ->
     case (Fns =:= nil orelse Fns =:= []) of
         true -> al_cons(CallsM, BadM);
         false ->
             Fn = al_car(Fns),
-            Blocks = xa_air_fn_blocks(Fn),
-            Nb = al_len(Blocks),
-            DefM = al_nth(0, xa_air_r1_scan_blks(Blocks, 0, Nb, #{}, #{}, #{}, #{})),
-            R = xa_air_r3ip32_scan_blks(Blocks, 0, Nb, DefM, xa_air_fn_valtbl(Fn), CallsM, BadM),
-            xa_air_r3ip32_scan_fns(al_cdr(Fns), al_car(R), al_cdr(R))
+            Nm = xa_air_fn_name(Fn),
+            case maps:is_key(Nm, DeadM) of
+                true -> xa_air_r3ip32_scan_fns(al_cdr(Fns), DeadM, CallsM, BadM);
+                false ->
+                    Blocks = xa_air_fn_blocks(Fn),
+                    Nb = al_len(Blocks),
+                    DefM = al_nth(0, xa_air_r1_scan_blks(Blocks, 0, Nb, #{}, #{}, #{}, #{})),
+                    R = xa_air_r3ip32_scan_blks(Blocks, 0, Nb, DefM, xa_air_fn_valtbl(Fn), CallsM, BadM),
+                    xa_air_r3ip32_scan_fns(al_cdr(Fns), DeadM, al_car(R), al_cdr(R))
+            end
     end.
 
 % local
@@ -6310,25 +6315,27 @@ xa_air_r3ip32_apply_fns(Fns, PtwM, CallsM, BadM, Acc, Chg) ->
     end.
 
 % local
-% -spec xa_air_r3ip32_rounds(any(), any(), integer()) -> any().
-xa_air_r3ip32_rounds(Fns, PtwM, Rem) ->
+% -spec xa_air_r3ip32_rounds(any(), any(), any(), integer()) -> any().
+xa_air_r3ip32_rounds(Fns, PtwM, DeadM, Rem) ->
     case ((Rem =< 0) orelse (al_len(PtwM) =:= 0)) of
         true -> Fns;
         false ->
-            Sr = xa_air_r3ip32_scan_fns(Fns, #{}, #{}),
+            Sr = xa_air_r3ip32_scan_fns(Fns, DeadM, #{}, #{}),
             case (al_len(al_car(Sr)) =:= 0) of
                 true -> Fns;
                 false ->
                     R = xa_air_r3ip32_apply_fns(Fns, PtwM, al_car(Sr), al_cdr(Sr), nil, nil),
                     case (not al_truthy(al_cdr(R))) of
                         true -> Fns;
-                        false -> xa_air_r3ip32_rounds(al_car(R), PtwM, al_wrap((Rem - 1)))
+                        false -> xa_air_r3ip32_rounds(al_car(R), PtwM, DeadM, al_wrap((Rem - 1)))
                     end
             end
     end.
 
 xa_air_opt_r3_ipa_i32_pwf_fns(Fns) ->
-    xa_air_r3ip32_rounds(Fns, xa_air_r3_ptw_twins_map(Fns), 4).
+    PtwM = xa_air_r3_ptw_twins_map(Fns),
+    DeadM = xa_air_r7m_dead_ptw_map(Fns, PtwM),
+    xa_air_r3ip32_rounds(Fns, PtwM, DeadM, 4).
 
 %% R3-W4D: Struct-in-Array Bounds-Check Window Fast-Path Guarding (`(base+k_min) <u (L-span)` ==> `(base+k) <u L` in Z/2^64Z).
 % local

@@ -4690,16 +4690,21 @@ private func xaAirR3ip32ScanBlks(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ def
     }
 }
 
-private func xaAirR3ip32ScanFns(_ fns: Any?, _ callsM: Any?, _ badM: Any?) -> Any? {
+private func xaAirR3ip32ScanFns(_ fns: Any?, _ deadM: Any?, _ callsM: Any?, _ badM: Any?) -> Any? {
     if fns == nil {
         return (callsM, badM)
     } else {
         let fn = fns.0
-        let blocks = xaAirFnBlocks(fn)
-        let nb = Int64(blocks.count)
-        let defM = nth(0, xaAirR1ScanBlks(blocks, 0, nb, [:], [:], [:], [:]))
-        let r = xaAirR3ip32ScanBlks(blocks, 0, nb, defM, xaAirFnValtbl(fn), callsM, badM)
-        return xaAirR3ip32ScanFns(fns.1, r.0, r.1)
+        let nm = xaAirFnName(fn)
+        if (deadM.index(forKey: nm) != nil) {
+            return xaAirR3ip32ScanFns(fns.1, deadM, callsM, badM)
+        } else {
+            let blocks = xaAirFnBlocks(fn)
+            let nb = Int64(blocks.count)
+            let defM = nth(0, xaAirR1ScanBlks(blocks, 0, nb, [:], [:], [:], [:]))
+            let r = xaAirR3ip32ScanBlks(blocks, 0, nb, defM, xaAirFnValtbl(fn), callsM, badM)
+            return xaAirR3ip32ScanFns(fns.1, deadM, r.0, r.1)
+        }
     }
 }
 
@@ -4816,11 +4821,11 @@ private func xaAirR3ip32ApplyFns(_ fns: Any?, _ ptwM: Any?, _ callsM: Any?, _ ba
     }
 }
 
-private func xaAirR3ip32Rounds(_ fns: Any?, _ ptwM: Any?, _ rem: Int64) -> Any? {
+private func xaAirR3ip32Rounds(_ fns: Any?, _ ptwM: Any?, _ deadM: Any?, _ rem: Int64) -> Any? {
     if (rem <= 0 || Int64(ptwM.count) == 0) {
         return fns
     } else {
-        let sr = xaAirR3ip32ScanFns(fns, [:], [:])
+        let sr = xaAirR3ip32ScanFns(fns, deadM, [:], [:])
         if Int64(sr.0.count) == 0 {
             return fns
         } else {
@@ -4828,14 +4833,16 @@ private func xaAirR3ip32Rounds(_ fns: Any?, _ ptwM: Any?, _ rem: Int64) -> Any? 
             if !(r.1 != nil) {
                 return fns
             } else {
-                return xaAirR3ip32Rounds(r.0, ptwM, rem - 1)
+                return xaAirR3ip32Rounds(r.0, ptwM, deadM, rem - 1)
             }
         }
     }
 }
 
 func xaAirOptR3IpaI32PwfFns(_ fns: Any?) -> Any? {
-    return xaAirR3ip32Rounds(fns, xaAirR3PtwTwinsMap(fns), 4)
+    let ptwM = xaAirR3PtwTwinsMap(fns)
+    let deadM = xaAirR7mDeadPtwMap(fns, ptwM)
+    return xaAirR3ip32Rounds(fns, ptwM, deadM, 4)
 }
 
 /// R3-W4D: Struct-in-Array Bounds-Check Window Fast-Path Guarding (`(base+k_min) <u (L-span)` ==> `(base+k) <u L` in Z/2^64Z).

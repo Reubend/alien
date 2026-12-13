@@ -7408,24 +7408,29 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 // local
-[[nodiscard]] AlVal xa_air_r3ip32_scan_fns(auto fns, auto calls_m, auto bad_m) {
+[[nodiscard]] AlVal xa_air_r3ip32_scan_fns(auto fns, auto dead_m, auto calls_m, auto bad_m) {
   if (al_is_null(fns)) {
     return al_cons(calls_m, bad_m);
   } else {
     const auto fn = al_head(fns);
-    const auto blocks = xa_air_fn_blocks(fn);
-    const auto nb = al_len(blocks);
-    const auto def_m = al_nth(int64_t{0}, xa_air_r1_scan_blks(blocks, int64_t{0}, nb, AlMap{}, AlMap{}, AlMap{}, AlMap{}));
-    const auto r = xa_air_r3ip32_scan_blks(
-      blocks,
-      int64_t{0},
-      nb,
-      def_m,
-      xa_air_fn_valtbl(fn),
-      calls_m,
-      bad_m
-    );
-    return xa_air_r3ip32_scan_fns(al_tail(fns), al_head(r), al_tail(r));
+    const auto nm = xa_air_fn_name(fn);
+    if (al_has(dead_m, nm)) {
+      return xa_air_r3ip32_scan_fns(al_tail(fns), dead_m, calls_m, bad_m);
+    } else {
+      const auto blocks = xa_air_fn_blocks(fn);
+      const auto nb = al_len(blocks);
+      const auto def_m = al_nth(int64_t{0}, xa_air_r1_scan_blks(blocks, int64_t{0}, nb, AlMap{}, AlMap{}, AlMap{}, AlMap{}));
+      const auto r = xa_air_r3ip32_scan_blks(
+        blocks,
+        int64_t{0},
+        nb,
+        def_m,
+        xa_air_fn_valtbl(fn),
+        calls_m,
+        bad_m
+      );
+      return xa_air_r3ip32_scan_fns(al_tail(fns), dead_m, al_head(r), al_tail(r));
+    }
   }
 }
 
@@ -7607,11 +7612,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 // local
-[[nodiscard]] AlVal xa_air_r3ip32_rounds(auto fns, auto ptw_m, int64_t rem) {
+[[nodiscard]] AlVal xa_air_r3ip32_rounds(auto fns, auto ptw_m, auto dead_m, int64_t rem) {
   if ((rem <= int64_t{0}) || (al_len(ptw_m) == int64_t{0})) {
     return fns;
   } else {
-    const auto sr = xa_air_r3ip32_scan_fns(fns, AlMap{}, AlMap{});
+    const auto sr = xa_air_r3ip32_scan_fns(fns, dead_m, AlMap{}, AlMap{});
     if (al_len(al_head(sr)) == int64_t{0}) {
       return fns;
     } else {
@@ -7619,14 +7624,16 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       if (!al_truthy(al_tail(r))) {
         return fns;
       } else {
-        return xa_air_r3ip32_rounds(al_head(r), ptw_m, al_fx_sub(rem, int64_t{1}));
+        return xa_air_r3ip32_rounds(al_head(r), ptw_m, dead_m, al_fx_sub(rem, int64_t{1}));
       }
     }
   }
 }
 
 [[nodiscard]] AlVal xa_air_opt_r3_ipa_i32_pwf_fns(auto fns) {
-  return xa_air_r3ip32_rounds(fns, xa_air_r3_ptw_twins_map(fns), int64_t{4});
+  const auto ptw_m = xa_air_r3_ptw_twins_map(fns);
+  const auto dead_m = xa_air_r7m_dead_ptw_map(fns, ptw_m);
+  return xa_air_r3ip32_rounds(fns, ptw_m, dead_m, int64_t{4});
 }
 
 /// R3-W4D: Struct-in-Array Bounds-Check Window Fast-Path Guarding (`(base+k_min) <u (L-span)` ==> `(base+k) <u L` in Z/2^64Z).
