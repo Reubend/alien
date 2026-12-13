@@ -596,7 +596,8 @@
   ;; Cold non-DATA/non-HEADERS RFC 9113 frame validator returning (values tag sid ps pl aux next) in registers.
   (def h2-parse-span-other ((buf str) (p i64) (n i64) (ty i64) (fl i64) (sid i64) (next i64))
       -> (values i64 i64 i64 i64 i64 i64)
-    (if (or (fx< p 0) (fx< n 0) (fx> p (len buf)) (fx> n (fx- (len buf) p)) (not (fx= next (fx+ p n))))
+    (if (or (fx< p 0) (fx< n 0) (fx> p (len buf)) (fx> n (fx- (len buf) p)) (not (fx= next (fx+ p n)))
+            (fx< ty 0) (fx> ty 255) (fx< fl 0) (fx> fl 255) (fx< sid 0) (fx> sid 2147483647))
       (values -3 0 0 0 2 0)
       (let ((tag (fxor ty (fxshl fl 8))))
         (case ty
