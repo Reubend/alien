@@ -2028,8 +2028,10 @@ def xa_air_r2v_blks(blocks: list[Any], b: int, nb: int, vt, taken, sub_m, acc, c
         return xa_air_r2v_blks(blocks, al_wrap((b + 1)), nb, vt, nth(1, r), sm1, cons(nblk, acc), (chg if al_truthy(chg) else nth(3, r)))
 
 def xa_air_opt_r2_slp2_fn(fn):
+    as_ = xa_air_fn_attrs(fn)
     if ((not al_truthy(xa_air_opt_loop_enabled_p(fn))) or
-        al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "opt-size"))):
+        al_truthy(xa_air_v_has_attr_p(as_, "opt-size")) or
+        al_truthy(xa_air_v_has_attr_p(as_, "no-loop-vec"))):
         return fn
     else:
         blocks = xa_air_fn_blocks(fn)

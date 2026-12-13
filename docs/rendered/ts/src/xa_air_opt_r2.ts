@@ -2136,8 +2136,10 @@ function xaAirR2vBlks(blocks: readonly unknown[], b: bigint, nb: bigint, vt: unk
 }
 
 export function xaAirOptR2Slp2Fn(fn: unknown): unknown {
+  const as = xaAirFnAttrs(fn);
   if (((!al_truthy(xaAirOptLoopEnabledP(fn))) ||
-    al_truthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size")))) {
+    al_truthy(xaAirVHasAttrP(as, "opt-size")) ||
+    al_truthy(xaAirVHasAttrP(as, "no-loop-vec")))) {
     return fn;
   } else {
     const blocks = xaAirFnBlocks(fn);

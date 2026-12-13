@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 213 fns, 0 structs | 5 effectful]
+// [Alien pure view (cpp) | 214 fns, 0 structs | 5 effectful]
 // effects: sys-exec=2
 
 #include <any>
@@ -3043,6 +3043,21 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       nb,
       aff,
       xa_be_wasm_lh_sar3_insts(insts, int64_t{0}, xa_air_v_ninsts(insts), aff, sar3)
+    );
+  }
+}
+
+/// Keep only zero pre-shift delta `sar3` entries (sound for Mode 1 `lhoist` over all signed 64-bit `iv`).
+[[nodiscard]] AlVal xa_be_wasm_lh_sar3_zero(auto ks, auto sar3, auto acc) {
+  if (al_is_null(ks)) {
+    return acc;
+  } else {
+    const auto k = al_head(ks);
+    const auto v = al_get(sar3, k);
+    return xa_be_wasm_lh_sar3_zero(
+      al_tail(ks),
+      sar3,
+      al_if((al_is_pair(v) && (al_tail(v) == int64_t{0})), [&]() { return al_put(acc, k, v); }, [&]() { return acc; })
     );
   }
 }

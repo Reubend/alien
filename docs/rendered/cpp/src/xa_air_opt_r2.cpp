@@ -3564,8 +3564,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 [[nodiscard]] AlVal xa_air_opt_r2_slp2_fn(auto fn) {
+  const auto as = xa_air_fn_attrs(fn);
   if ((!al_truthy(xa_air_opt_loop_enabled_p(fn))) ||
-    al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "opt-size"))) {
+    al_truthy(xa_air_v_has_attr_p(as, "opt-size")) ||
+    al_truthy(xa_air_v_has_attr_p(as, "no-loop-vec"))) {
     return fn;
   } else {
     const auto blocks = xa_air_fn_blocks(fn);

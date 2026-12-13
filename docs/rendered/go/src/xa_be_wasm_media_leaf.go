@@ -5848,7 +5848,7 @@ func xaBeWasmLhPlanLoop(blks any, lh any, le any, bodyBi any, bidx any, allHs an
 				invMap,
 				valtbl,
 				aff,
-				sar3,
+				xaBeWasmLhSar3Zero(mapKeys(sar3), sar3, map[any]any{}),
 				vpPos,
 				map[any]any{},
 			)

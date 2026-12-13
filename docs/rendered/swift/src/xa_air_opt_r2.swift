@@ -2030,7 +2030,10 @@ private func xaAirR2vBlks(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ vt: Any?, 
 }
 
 func xaAirOptR2Slp2Fn(_ fn: Any?) -> Any? {
-    if (!(xaAirOptLoopEnabledP(fn) != nil) || (xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size")) != nil) {
+    let `as` = xaAirFnAttrs(fn)
+    if (!(xaAirOptLoopEnabledP(fn) != nil) ||
+        (xaAirVHasAttrP(`as`, "opt-size")) != nil ||
+        (xaAirVHasAttrP(`as`, "no-loop-vec")) != nil) {
         return fn
     } else {
         let blocks = xaAirFnBlocks(fn)

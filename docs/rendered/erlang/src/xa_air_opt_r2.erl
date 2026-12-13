@@ -2564,8 +2564,10 @@ xa_air_r2v_blks(Blocks, B, Nb, Vt, Taken, SubM, Acc, Chg) ->
     end.
 
 xa_air_opt_r2_slp2_fn(Fn) ->
+    As = xa_air_fn_attrs(Fn),
     case ((not al_truthy(xa_air_opt_loop_enabled_p(Fn))) orelse
-        al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(Fn), "opt-size"))) of
+        al_truthy(xa_air_v_has_attr_p(As, "opt-size")) orelse
+        al_truthy(xa_air_v_has_attr_p(As, "no-loop-vec"))) of
         true -> Fn;
         false ->
             Blocks = xa_air_fn_blocks(Fn),

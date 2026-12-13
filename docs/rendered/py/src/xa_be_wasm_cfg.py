@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 213 fns, 0 structs | 5 effectful]
+# [Alien pure view (python) | 214 fns, 0 structs | 5 effectful]
 # effects: sys-exec=2
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1705,6 +1705,15 @@ def xa_be_wasm_lh_sar3_blks(blks, bi, nb, aff, sar3):
     else:
         insts = xa_air_blk_insts(xa_air_v_blk_at(blks, bi))
         return xa_be_wasm_lh_sar3_blks(blks, al_wrap((bi + 1)), nb, aff, xa_be_wasm_lh_sar3_insts(insts, 0, xa_air_v_ninsts(insts), aff, sar3))
+
+# Keep only zero pre-shift delta `sar3` entries (sound for Mode 1 `lhoist` over all signed 64-bit `iv`).
+def xa_be_wasm_lh_sar3_zero(ks, sar3, acc):
+    if (ks is None):
+        return acc
+    else:
+        k = head(ks)
+        v = sar3.get(k)
+        return xa_be_wasm_lh_sar3_zero(tail(ks), sar3, (map_put(acc, k, v) if (pairp(v) and al_num_eq(tail(v), 0)) else acc))
 
 # Check whether a single back-edge arg list `args` increments `iv-nm` (at `iv-pi`) by a uniform power-of-two step
 # (`1`, `8`, `16`, or `32`) and intersect `inv-map` to keep only loop-invariant header params.

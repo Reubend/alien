@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 213 fns, 0 structs | 5 effectful]
+% [Alien pure view (erlang) | 214 fns, 0 structs | 5 effectful]
 % effects: sys-exec=2
 -module(alien_mod).
--export([xa_be_wasm_scfg_emit_inlif/6, xa_be_wasm_scfg_plan/3, xa_be_wasm_scfg_depth/4, xa_be_wasm_scfg_open_blks/3, xa_be_wasm_scfg_close_loops/4, xa_be_wasm_scfg_emit_body/3, xa_be_wasm_scfg_selftest_cli/0, xa_be_wasm_may_grow_p/2, xa_be_wasm_lh_add_params/2, xa_be_wasm_lh_inv_p/4, xa_be_wasm_lh_match_idx/6, xa_be_wasm_lh_collect_chain/14, xa_be_wasm_lh_collect_insts/14, xa_be_wasm_lh_mark_skip/2, xa_be_wasm_lhoist_scale/3, xa_be_wasm_lhoist_push_ivmax/7, xa_be_wasm_mchk_plan/7, xa_be_wasm_inline_mem_p/3, xa_be_wasm_chk_limit_fx/3, xa_be_wasm_addr_inline/6, xa_be_wasm_addrx_inline/8, xa_be_wasm_emit_load_opt/6, xa_be_wasm_emit_store_opt/6, xa_be_wasm_emit_loadx_opt/6, xa_be_wasm_emit_storex_opt/6, xa_be_wasm_emit_call_inline/5, xa_be_wasm_q_vec_fill/4, xa_be_wasm_q_check_cap/2, xa_be_wasm_q_need_slots/1, xa_be_wasm_qs_build/2, xa_be_wasm_qs_unpack_body/0, xa_be_wasm_dwarf_customs/8, xa_be_wasm_p4_selftest_cli/0, xa_be_wasm_detect_darwin_cpus/0, xa_be_wasm_read_par_workers/0, xa_be_wasm_par_compile_chunk/1, xa_be_wasm_compile_fns_par/5, xa_be_wasm_peep_opt/2, xa_be_wasm_color_locals/3, xa_be_wasm_finish_chunk/1, xa_be_wasm_finish_funcs_live_par/6]).
+-export([xa_be_wasm_scfg_emit_inlif/6, xa_be_wasm_scfg_plan/3, xa_be_wasm_scfg_depth/4, xa_be_wasm_scfg_open_blks/3, xa_be_wasm_scfg_close_loops/4, xa_be_wasm_scfg_emit_body/3, xa_be_wasm_scfg_selftest_cli/0, xa_be_wasm_may_grow_p/2, xa_be_wasm_lh_add_params/2, xa_be_wasm_lh_sar3_zero/3, xa_be_wasm_lh_inv_p/4, xa_be_wasm_lh_match_idx/6, xa_be_wasm_lh_collect_chain/14, xa_be_wasm_lh_collect_insts/14, xa_be_wasm_lh_mark_skip/2, xa_be_wasm_lhoist_scale/3, xa_be_wasm_lhoist_push_ivmax/7, xa_be_wasm_mchk_plan/7, xa_be_wasm_inline_mem_p/3, xa_be_wasm_chk_limit_fx/3, xa_be_wasm_addr_inline/6, xa_be_wasm_addrx_inline/8, xa_be_wasm_emit_load_opt/6, xa_be_wasm_emit_store_opt/6, xa_be_wasm_emit_loadx_opt/6, xa_be_wasm_emit_storex_opt/6, xa_be_wasm_emit_call_inline/5, xa_be_wasm_q_vec_fill/4, xa_be_wasm_q_check_cap/2, xa_be_wasm_q_need_slots/1, xa_be_wasm_qs_build/2, xa_be_wasm_qs_unpack_body/0, xa_be_wasm_dwarf_customs/8, xa_be_wasm_p4_selftest_cli/0, xa_be_wasm_detect_darwin_cpus/0, xa_be_wasm_read_par_workers/0, xa_be_wasm_par_compile_chunk/1, xa_be_wasm_compile_fns_par/5, xa_be_wasm_peep_opt/2, xa_be_wasm_color_locals/3, xa_be_wasm_finish_chunk/1, xa_be_wasm_finish_funcs_live_par/6]).
 
 %% Append unique elements of `xs` onto `acc` (preserving order of first appearance).
 % local
@@ -2249,6 +2249,23 @@ xa_be_wasm_lh_sar3_blks(Blks, Bi, Nb, Aff, Sar3) ->
                 Nb,
                 Aff,
                 xa_be_wasm_lh_sar3_insts(Insts, 0, xa_air_v_ninsts(Insts), Aff, Sar3)
+            )
+    end.
+
+%% Keep only zero pre-shift delta `sar3` entries (sound for Mode 1 `lhoist` over all signed 64-bit `iv`).
+xa_be_wasm_lh_sar3_zero(Ks, Sar3, Acc) ->
+    case (Ks =:= nil orelse Ks =:= []) of
+        true -> Acc;
+        false ->
+            K = al_car(Ks),
+            V = maps:get(K, Sar3, nil),
+            xa_be_wasm_lh_sar3_zero(
+                al_cdr(Ks),
+                Sar3,
+                case ((is_list(V) andalso V =/= []) andalso (al_cdr(V) == 0)) of
+                    true -> al_put(Acc, K, V);
+                    false -> Acc
+                end
             )
     end.
 

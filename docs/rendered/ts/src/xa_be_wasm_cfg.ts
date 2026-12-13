@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 213 fns, 0 structs | 5 effectful]
+// [Alien pure view (ts) | 214 fns, 0 structs | 5 effectful]
 // effects: sys-exec=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1950,6 +1950,17 @@ function xaBeWasmLhSar3Blks(blks: unknown, bi: unknown, nb: unknown, aff: unknow
   } else {
     const insts = xaAirBlkInsts(xaAirVBlkAt(blks, bi));
     return xaBeWasmLhSar3Blks(blks, al_wrap((bi + 1n)), nb, aff, xaBeWasmLhSar3Insts(insts, 0n, xaAirVNinsts(insts), aff, sar3));
+  }
+}
+
+/** Keep only zero pre-shift delta `sar3` entries (sound for Mode 1 `lhoist` over all signed 64-bit `iv`). */
+export function xaBeWasmLhSar3Zero(ks: unknown, sar3: unknown, acc: unknown): unknown {
+  if ((ks === null)) {
+    return acc;
+  } else {
+    const k = head(ks);
+    const v = (sar3.get(k) ?? null);
+    return xaBeWasmLhSar3Zero(tail(ks), sar3, ((pairp(v) && (tail(v) === 0n)) ? mapPut(acc, k, v) : acc));
   }
 }
 

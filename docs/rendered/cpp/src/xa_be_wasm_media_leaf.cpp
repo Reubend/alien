@@ -7228,7 +7228,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         inv_map,
         valtbl,
         aff,
-        sar3,
+        xa_be_wasm_lh_sar3_zero(al_map_keys(sar3), sar3, AlMap{}),
         vp_pos,
         AlMap{}
       );

@@ -339611,6 +339611,14 @@ pH U2 ^ !pH0 xA8w
     (let ((insts (xa-air-blk-insts (xa-air-v-blk-at blks bi))))
       (xa-be-wasm-lh-sar3-blks blks (fx+ bi 1) nb aff (xa-be-wasm-lh-sar3-insts insts 0 (xa-air-v-ninsts insts) aff sar3)))))
 
+;; Keep only zero pre-shift delta `sar3` entries (sound for Mode 1 `lhoist` over all signed 64-bit `iv`).
+(def xa-be-wasm-lh-sar3-zero (ks sar3 acc)
+  (if (null ks)
+    acc
+    (let* ((k (car ks))
+           (v (get sar3 k)))
+      (xa-be-wasm-lh-sar3-zero (cdr ks) sar3 (if (and (pairp v) (= (cdr v) 0)) (put acc k v) acc)))))
+
 ;; Check whether a single back-edge arg list `args` increments `iv-nm` (at `iv-pi`) by a uniform power-of-two step
 ;; (`1`, `8`, `16`, or `32`) and intersect `inv-map` to keep only loop-invariant header params.
 (def- xa-be-wasm-lh-chk-edge (args iv-pi iv-nm hps aff inv-map want-step)
@@ -343327,7 +343335,8 @@ pH U2 ^ !pH0 xA8w
 (def xa-be-wasm-lh-plan-loop (blks lh le body-bi bidx all-hs iv-sym iv-nm lim-norm step le-p
                               trap-ok ninsts defs hpm inv-map valtbl aff sar3 vp-pos skip vp-skip lhoist ghoist)
   (let ((cm1 (if trap-ok
-               (let ((c1 (xa-be-wasm-lh-collect-chain blks body-bi lh le bidx iv-nm defs hpm inv-map valtbl aff sar3 vp-pos (map))))
+               (let ((c1 (xa-be-wasm-lh-collect-chain blks body-bi lh le bidx iv-nm defs hpm inv-map valtbl aff
+                           (xa-be-wasm-lh-sar3-zero (map-keys sar3) sar3 (map)) vp-pos (map))))
                  (xa-be-wasm-lh-commit-v (map-keys c1) c1 iv-sym lim-norm step le-p skip vp-skip nil))
                nil)))
     (cond
@@ -406870,14 +406879,17 @@ pH U2 ^ !pH0 xA8w
       (xa-air-r2v-blks blocks (fx+ b 1) nb vt (nth 1 r) sm1 (cons nblk acc) (or chg (nth 3 r))))))
 
 (def xa-air-opt-r2-slp2-fn (fn)
-  (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "opt-size")) fn
-    (let* ((blocks (xa-air-fn-blocks fn)) (nb (vec-len blocks))
-           (r (xa-air-r2v-blks blocks 0 nb (xa-air-fn-valtbl fn) (map) (map) nil nil)))
-      (if (not (nth 2 r)) fn
-        (let* ((blks1 (nth 0 r)) (sm (nth 1 r)))
-          (if (and (fx> (map-len sm) 0) (not (xa-air-r2u-facts-clean-p fn blocks sm))) fn
-            (let ((blks2 (if (fx= (map-len sm) 0) blks1 (xa-air-opt-apply-subst-blks blks1 0 nb sm nil))))
-              (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn blks2)))))))))
+  (let ((as (xa-air-fn-attrs fn)))
+    (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p as "opt-size")
+            (xa-air-v-has-attr-p as "no-loop-vec"))
+      fn
+      (let* ((blocks (xa-air-fn-blocks fn)) (nb (vec-len blocks))
+             (r (xa-air-r2v-blks blocks 0 nb (xa-air-fn-valtbl fn) (map) (map) nil nil)))
+        (if (not (nth 2 r)) fn
+          (let* ((blks1 (nth 0 r)) (sm (nth 1 r)))
+            (if (and (fx> (map-len sm) 0) (not (xa-air-r2u-facts-clean-p fn blocks sm))) fn
+              (let ((blks2 (if (fx= (map-len sm) 0) blks1 (xa-air-opt-apply-subst-blks blks1 0 nb sm nil))))
+                (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn blks2))))))))))
 
 ;; Record derived-bound (`ubv:`/`ub8v:`) and dominating `ult` (`ul:`/`um:`) facts along one branch edge in dom-prop `ptr-m`.
 (def xa-air-opt-dp-rel-edge (cinfo pol ptr-m srng)

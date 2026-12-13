@@ -5431,7 +5431,7 @@ pub fn xa_be_wasm_lh_plan_loop(blks: Val, lh: Val, le: Val, body_bi: Val, bidx: 
                 inv_map,
                 valtbl,
                 aff,
-                sar3,
+                xa_be_wasm_lh_sar3_zero(map_keys(sar3), sar3, HashMap::new()),
                 vp_pos,
                 HashMap::new()
             );

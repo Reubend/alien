@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 213 fns, 0 structs | 5 effectful]
+// [Alien pure view (rust) | 214 fns, 0 structs | 5 effectful]
 // effects: sys-exec=2
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -1946,6 +1946,17 @@ fn xa_be_wasm_lh_sar3_blks(blks: Val, bi: Val, nb: Val, aff: Val, sar3: Val) -> 
     } else {
         let insts = xa_air_blk_insts(xa_air_v_blk_at(blks, bi));
         xa_be_wasm_lh_sar3_blks(blks, al_wrap((bi + 1)), nb, aff, xa_be_wasm_lh_sar3_insts(insts, 0, xa_air_v_ninsts(insts), aff, sar3))
+    }
+}
+
+/// Keep only zero pre-shift delta `sar3` entries (sound for Mode 1 `lhoist` over all signed 64-bit `iv`).
+pub fn xa_be_wasm_lh_sar3_zero(ks: Val, sar3: Val, acc: Val) -> Val {
+    if ks.is_none() {
+        acc
+    } else {
+        let k = head(ks);
+        let v = sar3.get(k);
+        xa_be_wasm_lh_sar3_zero(tail(ks), sar3, (if (pairp(v) && (tail(v) == 0)) { map_put(acc, k, v) } else { acc }))
     }
 }
 

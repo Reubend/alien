@@ -2294,8 +2294,10 @@ fn xa_air_r2v_blks(blocks: Vec<Val>, b: i64, nb: i64, vt: Val, taken: Val, sub_m
 }
 
 pub fn xa_air_opt_r2_slp2_fn(fn_: Val) -> Val {
+    let as_ = xa_air_fn_attrs(fn_);
     if ((!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) ||
-        al_truthy(&(xa_air_v_has_attr_p(xa_air_fn_attrs(fn_), "opt-size")))) {
+        al_truthy(&(xa_air_v_has_attr_p(as_, "opt-size"))) ||
+        al_truthy(&(xa_air_v_has_attr_p(as_, "no-loop-vec")))) {
         fn_
     } else {
         let blocks = xa_air_fn_blocks(fn_);

@@ -5278,7 +5278,7 @@ def xa_be_wasm_lh_plan_loop(blks, lh, le, body_bi, bidx, all_hs, iv_sym, iv_nm, 
                 inv_map,
                 valtbl,
                 aff,
-                sar3,
+                xa_be_wasm_lh_sar3_zero(map_keys(sar3), sar3, {}),
                 vp_pos,
                 {}
             ))

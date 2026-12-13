@@ -2793,8 +2793,10 @@ func xaAirR2vBlks(blocks []any, b int64, nb int64, vt any, taken any, subM any, 
 }
 
 func xaAirOptR2Slp2Fn(fn any) any {
+	as := xaAirFnAttrs(fn)
 	if ((!alTruthy(xaAirOptLoopEnabledP(fn))) ||
-		alTruthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size"))) {
+		alTruthy(xaAirVHasAttrP(as, "opt-size")) ||
+		alTruthy(xaAirVHasAttrP(as, "no-loop-vec"))) {
 		return fn
 	} else {
 		blocks := xaAirFnBlocks(fn)

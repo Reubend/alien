@@ -5310,7 +5310,7 @@ function xaBeWasmLhPlanLoop(blks, lh, le, bodyBi, bidx, allHs, ivSym, ivNm, limN
           invMap,
           valtbl,
           aff,
-          sar3,
+          xaBeWasmLhSar3Zero(mapKeys(sar3), sar3, new Map()),
           vpPos,
           new Map()
         );

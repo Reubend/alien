@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 213 fns, 0 structs | 5 effectful]
+// [Alien pure view (go) | 214 fns, 0 structs | 5 effectful]
 // effects: sys-exec=2
 package alien
 
@@ -2513,6 +2513,21 @@ func xaBeWasmLhSar3Blks(blks any, bi any, nb any, aff any, sar3 any) any {
 			nb,
 			aff,
 			xaBeWasmLhSar3Insts(insts, 0, xaAirVNinsts(insts), aff, sar3),
+		)
+	}
+}
+
+// Keep only zero pre-shift delta `sar3` entries (sound for Mode 1 `lhoist` over all signed 64-bit `iv`).
+func xaBeWasmLhSar3Zero(ks any, sar3 any, acc any) any {
+	if (ks == nil) {
+		return acc
+	} else {
+		k := alHead(ks)
+		v := alGet(sar3, k)
+		return xaBeWasmLhSar3Zero(
+			alTail(ks),
+			sar3,
+			func() any { if (pairp(v) && (alTail(v) == 0)) { return alPut(acc, k, v) }; return acc }(),
 		)
 	}
 }

@@ -2289,7 +2289,10 @@ private fun xaAirR2vBlks(blocks: List<Any?>, b: Long, nb: Long, vt: Any?, taken:
 }
 
 fun xaAirOptR2Slp2Fn(fn: Any?): Any? {
-    if (!(xaAirOptLoopEnabledP(fn) != null) || (xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size")) != null) {
+    val `as` = xaAirFnAttrs(fn)
+    if (!(xaAirOptLoopEnabledP(fn) != null) ||
+        (xaAirVHasAttrP(`as`, "opt-size")) != null ||
+        (xaAirVHasAttrP(`as`, "no-loop-vec")) != null) {
         return fn
     } else {
         val blocks = xaAirFnBlocks(fn)

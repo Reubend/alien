@@ -4530,7 +4530,7 @@ fun xaBeWasmLhPlanLoop(blks: Any?, lh: Any?, le: Any?, bodyBi: Any?, bidx: Any?,
                 invMap,
                 valtbl,
                 aff,
-                sar3,
+                xaBeWasmLhSar3Zero(mapKeys(sar3), sar3, emptyMap()),
                 vpPos,
                 emptyMap()
             )

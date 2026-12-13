@@ -4776,7 +4776,7 @@ xa_be_wasm_lh_plan_loop(Blks, Lh, Le, BodyBi, Bidx, AllHs, IvSym, IvNm, LimNorm,
                 InvMap,
                 Valtbl,
                 Aff,
-                Sar3,
+                xa_be_wasm_lh_sar3_zero(maps:keys(Sar3), Sar3, #{}),
                 VpPos,
                 #{}
             ),

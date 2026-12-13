@@ -5310,7 +5310,7 @@ export function xaBeWasmLhPlanLoop(blks: unknown, lh: unknown, le: unknown, body
           invMap,
           valtbl,
           aff,
-          sar3,
+          xaBeWasmLhSar3Zero(mapKeys(sar3), sar3, new Map()),
           vpPos,
           new Map()
         );
