@@ -458,9 +458,9 @@ fun xaBeLeafStMirCases(): Any? {
             -1L
         ),
         listOf(
-            "x64-index-r12-forbidden",
-            xaBeX64LeafMirRegs(listOf(44L, 0L, 7L, 12L), lm, sysCs, null, true),
-            -1L
+            "x64-index-r12-allowed",
+            xaBeX64LeafMirRegs(listOf(44L, 0L, 7L, 12L), lm, sysCs, null, true) > 0L,
+            true
         ),
         listOf(
             "x64-disp-over-int32",

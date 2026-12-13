@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 122 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 133 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -979,6 +979,200 @@ export function xaBeLeafRwR11Bool(ref: unknown, pn: unknown): unknown {
         xaBeLeafRwLog(
           mapPut(mapPut(r1, "tags", mapPut((r1.get("tags") ?? null), pn, "raw-bool")), "vb", xaBeLeafRwSetAdd((r1.get("vb") ?? null), pset)),
           [sym("r11"), pn, "raw-bool"]
+        )
+      );
+    }
+  }
+}
+
+/** Canonical operand for a `val-bool` word w = `(l.val.bits v)` when v is in pset or a `t`/`nil` constant, else nil. */
+export function xaBeLeafRwBoolWordCanon(ref: unknown, pset: unknown, o: unknown): unknown {
+  const wn = xaBeLeafRwVname(o);
+  const wi = (al_truthy(wn) ? xaBeLeafRwDop(ref, wn, "l.val.bits") : null);
+  const vn = (al_truthy(wi) ? xaBeLeafRwVname(xaBeLeafRwArg(wi, 0n)) : null);
+  if ((vn === null)) {
+    return null;
+  } else if (al_truthy(member(vn, pset))) {
+    return [sym("var"), vn];
+  } else {
+    return xaBeLeafRwBoolConst(ref, vn);
+  }
+}
+
+/**
+ * True when every read of `l.val.bits` word w is a truthiness test `(l.eq|l.ne w 7)` (either order) OR a boolean
+ * equality `(l.eq|l.ne w w2)` where w2 is also `(l.val.bits v2)` of a `val-bool` in pset or `h.const t`/`nil`.
+ */
+export function xaBeLeafRwBoolWordOkP(ref: unknown, pset: unknown, ss: unknown, w: unknown): unknown {
+  if ((ss === null)) {
+    return true;
+  } else if (al_truthy((() => {
+    const i = nth(2n, head(ss));
+    const op = (al_eq(nth(1n, head(ss)), sym("inst")) ? xaBeLeafRwOp(i) : "");
+    const a0 = (pairp(xaAirInstArgs(i)) ? xaBeLeafRwArg(i, 0n) : null);
+    const a1 = ((pairp(xaAirInstArgs(i)) && pairp(tail(xaAirInstArgs(i)))) ? xaBeLeafRwArg(i, 1n) : null);
+    return (
+      (al_equal(op, "l.eq") || al_equal(op, "l.ne"))
+        ? al_or(
+          (
+            al_truthy(xaBeLeafRwVarP(a0, w))
+              ? al_or(
+                xaBeLeafRwImmP(a1, 7n),
+                () => al_bool((!(xaBeLeafRwBoolWordCanon(ref, pset, a1) === null)))
+              )
+              : null
+          ),
+          () => (
+            al_truthy(xaBeLeafRwVarP(a1, w))
+              ? al_or(
+                xaBeLeafRwImmP(a0, 7n),
+                () => al_bool((!(xaBeLeafRwBoolWordCanon(ref, pset, a0) === null)))
+              )
+              : null
+          )
+        )
+        : null
+    );
+  })())) {
+    return xaBeLeafRwBoolWordOkP(ref, pset, tail(ss), w);
+  } else {
+    return null;
+  }
+}
+
+/**
+ * Rewrite every truthiness or bool-eq read of words ws (`(q . w)`) to canonical `{0, 1}` comparisons and delete the
+ * words (R7 consumers).
+ */
+export function xaBeLeafRwBoolWordsRw(ref: unknown, pset: unknown, ws: unknown): unknown {
+  if ((ws === null)) {
+    return ref;
+  } else {
+    const q = head(head(ws));
+    const w = tail(head(ws));
+    const r1 = xaBeLeafRwBoolWordSites(ref, pset, xaBeLeafRwSites(ref, w), q, w);
+    return xaBeLeafRwBoolWordsRw(xaBeLeafRwDelDef(r1, w, sym("r7")), pset, tail(ws));
+  }
+}
+
+export function xaBeLeafRwBoolWordSites(ref: unknown, pset: unknown, ss: unknown, q: unknown, w: unknown): unknown {
+  if ((ss === null)) {
+    return ref;
+  } else {
+    const i = nth(2n, head(ss));
+    const a0 = xaBeLeafRwArg(i, 0n);
+    const a1 = xaBeLeafRwArg(i, 1n);
+    const na0 = xaBeLeafRwBoolOpRw(ref, pset, a0, q, w);
+    const na1 = xaBeLeafRwBoolOpRw(ref, pset, a1, q, w);
+    const ni = xaAirMkInst(
+      xaAirInstDsts(i),
+      xaAirInstOp(i),
+      [na0, na1],
+      xaAirInstFacts(i),
+      xaAirInstSrc(i),
+      xaAirInstAttrs(i)
+    );
+    return xaBeLeafRwBoolWordSites(xaBeLeafRwReplInst(ref, nth(0n, head(ss)), i, ni), pset, tail(ss), q, w);
+  }
+}
+
+export function xaBeLeafRwBoolOpRw(ref: unknown, pset: unknown, o: unknown, q: unknown, w: unknown): unknown {
+  if (al_truthy(xaBeLeafRwVarP(o, w))) {
+    return [sym("var"), q];
+  } else if (al_truthy(xaBeLeafRwImmP(o, 7n))) {
+    return [sym("imm-i"), 0n];
+  } else if (al_truthy((() => {
+    const c = xaBeLeafRwBoolWordCanon(ref, pset, o);
+    return (al_truthy(c) ? al_eq(head(c), sym("imm-i")) : null);
+  })())) {
+    return xaBeLeafRwBoolWordCanon(ref, pset, o);
+  } else {
+    return o;
+  }
+}
+
+/** Classify the extended `raw-bool` closure of carrier set P (admitting truthiness and bool-eq among P / t / nil). */
+export function xaBeLeafRwBoolClosureExt(ref: unknown, pset: unknown, qs: unknown, acc: unknown): unknown {
+  if ((qs === null)) {
+    return acc;
+  } else {
+    const r = xaBeLeafRwBoolQExt(ref, pset, head(qs), xaBeLeafRwSites(ref, head(qs)), acc);
+    if (al_eq(r, sym("fail"))) {
+      return sym("fail");
+    } else {
+      return xaBeLeafRwBoolClosureExt(ref, pset, tail(qs), r);
+    }
+  }
+}
+
+export function xaBeLeafRwBoolQExt(ref: unknown, pset: unknown, q: unknown, ss: unknown, acc: unknown): unknown {
+  if ((ss === null)) {
+    return acc;
+  } else {
+    const s = head(ss);
+    const ins = nth(2n, s);
+    if (al_truthy(xaBeLeafRwEdgeSiteP(ref, s, q, pset))) {
+      return xaBeLeafRwBoolQExt(ref, pset, q, tail(ss), acc);
+    } else if ((al_eq(nth(1n, s), sym("term")) && al_equal(al_str(xaAirTermOp(ins)), "ret"))) {
+      return xaBeLeafRwBoolQExt(ref, pset, q, tail(ss), acc);
+    } else if ((al_eq(nth(1n, s), sym("inst")) &&
+      al_equal(xaBeLeafRwOp(ins), "l.val.bits") &&
+      al_truthy(xaBeLeafRwBoolWordOkP(ref, pset, xaBeLeafRwSites(ref, xaBeLeafRwD0(ins)), xaBeLeafRwD0(ins))))) {
+      return xaBeLeafRwBoolQExt(ref, pset, q, tail(ss), cons(cons(q, xaBeLeafRwD0(ins)), acc));
+    } else {
+      return sym("fail");
+    }
+  }
+}
+
+/** Pending `bool` parameters of ref. */
+export function xaBeLeafRwPendingBool(ref: unknown, ps: unknown): unknown {
+  return xaBeLeafRwPendingBoolAcc(ref, ps, null);
+}
+
+export function xaBeLeafRwPendingBoolAcc(ref: unknown, ps: unknown, acc: unknown): unknown {
+  if ((ps === null)) {
+    return reverse(acc);
+  } else if (al_equal(((ref.get("tags") ?? null).get(head(head(ps))) ?? null), "val-bool-pending")) {
+    return xaBeLeafRwPendingBoolAcc(ref, tail(ps), cons(head(head(ps)), acc));
+  } else {
+    return xaBeLeafRwPendingBoolAcc(ref, tail(ps), acc);
+  }
+}
+
+export function xaBeLeafRwAllEntryPassP(ref: unknown, ps: unknown): unknown {
+  if ((ps === null)) {
+    return true;
+  } else if (al_truthy(xaBeLeafRwEntryPassP(ref, head(ps)))) {
+    return xaBeLeafRwAllEntryPassP(ref, tail(ps));
+  } else {
+    return null;
+  }
+}
+
+/**
+ * (R11, joint `raw-bool` batch) over all pending `bool` parameters (needed when two bool parameters are compared with
+ * `(eq a b)`): rewrites truthiness and bool-eq comparisons atomically and retypes all carriers to `i64`.
+ */
+export function xaBeLeafRwR11BoolJoint(ref: unknown): unknown {
+  const bpend = xaBeLeafRwPendingBool(ref, (ref.get("params") ?? null));
+  const pset = (
+    (pairp(bpend) && al_truthy(xaBeLeafRwAllEntryPassP(ref, bpend)))
+      ? xaBeLeafRwPassClosure(ref, bpend)
+      : null
+  );
+  const ws = (al_truthy(pset) ? xaBeLeafRwBoolClosureExt(ref, pset, pset, null) : sym("fail"));
+  if (al_eq(ws, sym("fail"))) {
+    return sym("fail");
+  } else {
+    const r1 = xaBeLeafRwRetypeAll(xaBeLeafRwBoolWordsRw(ref, pset, ws), pset, "i64");
+    if ((!(al_truthy(xaBeLeafRwClosureEmptyP(r1, pset))))) {
+      return sym("fail");
+    } else {
+      return xaBeLeafRwDirty(
+        xaBeLeafRwLog(
+          mapPut(mapPut(r1, "tags", xaBeLeafRwTagAll((r1.get("tags") ?? null), bpend, "raw-bool")), "vb", xaBeLeafRwSetAdd((r1.get("vb") ?? null), pset)),
+          [sym("r11"), bpend, "raw-bool"]
         )
       );
     }

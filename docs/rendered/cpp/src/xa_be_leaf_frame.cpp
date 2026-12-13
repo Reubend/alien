@@ -1162,16 +1162,16 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// True when r may be a SIB index (never rsp, and never a register whose low 3 bits are 100).
+/// True when r may be a SIB index (never rsp = 4; r12 = 12 is valid with REX.X = 1 per Intel SDM Vol 2 Table 2-3).
 [[nodiscard]] AlVal xa_be_x64_leaf_idx_ok_p(auto r) {
-  return (al_is_int(r) && (!((r & int64_t{7}) == int64_t{4})));
+  return (al_is_int(r) && (!(al_equal(r, int64_t{4}))));
 }
 
 /// Audited x86-64 leaf MIR allowlist (Section 3.3): return the mask of GPRs ins names, or -1 to fail closed.
 /// Register-only integer and scalar SSE2 forms over the allowed GPRs and XMMs; with mem-p the base+disp, indexed SIB
-/// and scalar SSE foreign loads/stores of the catalogue (int32 displacements, index never rsp/r12, no gs:/fs:, no
-/// RIP-relative write); multiply / divide forms (`cqo`, `mul`, `imul`, `div`, `idiv`; never `div r32` 238); branches
-/// only to clone labels (keys of lm, the bailout label included).
+/// and scalar SSE foreign loads/stores of the catalogue (int32 displacements, index never rsp (r12 allowed via
+/// REX.X=1), no gs:/fs:, no RIP-relative write); multiply / divide forms (`cqo`, `mul`, `imul`, `div`, `idiv`; never
+/// `div r32` 238); branches only to clone labels (keys of lm, the bailout label included).
 [[nodiscard]] AlVal xa_be_x64_leaf_mir_regs(auto ins, auto lm, auto rmask, auto win64_p, auto mo) {
   const auto op = al_if(al_is_pair(ins), [&]() { return al_head(ins); }, [&]() { return nullptr; });
   const auto mem_p = al_if(al_is_vec(mo), [&]() { return al_at_c<0>(mo); }, [&]() { return mo; });
@@ -2160,7 +2160,18 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       );
     }
   );
-  const auto u = al_if(al_truthy(ok), [&]() { return xa_be_leaf_unbox_air_wits(al_head(hit), params, ret_ty); }, [&]() { return nullptr; });
+  const auto u = [&]() -> AlVal {
+    if (al_truthy(ok)) {
+      return xa_be_leaf_unbox_air_wits_mod(
+        al_head(hit),
+        al_if(al_truthy(xa_be_leaf_fn_has_calls_p(al_head(hit))), [&]() { return xa_be_leaf_idx_fn_map(idx); }, [&]() { return nullptr; }),
+        params,
+        ret_ty
+      );
+    } else {
+      return nullptr;
+    }
+  }();
   if (al_is_null(u)) {
     return nullptr;
   } else {

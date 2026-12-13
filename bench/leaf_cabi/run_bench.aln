@@ -192,9 +192,9 @@
        ", \"new_build_inputs\": " (if (stringp ninp) ninp "null") ", \"new_cli_sha256\": " (rb-qn ncs) ", \"new_compiler_sha256\": " (rb-qn nms)
        ", \"distinct_compilers\": " (rb-tf (and (stringp bms) (stringp nms) (not (equal bms nms)))) extra "}"))
 
-;; Wave 4A-1 expected tiers on x86-64 SysV.
+;; Wave 4A-2 expected tiers on x86-64 SysV.
 (def- rb-want ()
-  '(("pkt_parse" 1) ("u64_hash_16" 0) ("buf_diff_32" 0) ("add1_int_pure" 2) ("read_u8" 1) ("write_i32" 2) ("u64_mix" 1) ("noop_alloc" 0) ("ptr_add" 2)
+  '(("pkt_parse" 1) ("u64_hash_16" 1) ("buf_diff_32" 1) ("add1_int_pure" 2) ("read_u8" 1) ("write_i32" 2) ("u64_mix" 1) ("noop_alloc" 0) ("ptr_add" 2)
     ("nest_run" 0)))
 (def- rb-tier (recs nm) (cond ((null recs) -1) ((equal (nth 0 (car recs)) nm) (nth 1 (car recs))) (t (rb-tier (cdr recs) nm))))
 (def- rb-tiers-ok (recs want) (or (null want) (and (fx= (rb-tier recs (nth 0 (car want))) (nth 1 (car want))) (rb-tiers-ok recs (cdr want)))))

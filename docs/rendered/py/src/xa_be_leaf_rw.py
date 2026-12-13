@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 113 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 116 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -429,6 +429,19 @@ def xa_be_leaf_rw_repl_is(is_, old, new, acc):
     else:
         return xa_be_leaf_rw_repl_is(tail(is_), old, new, cons(head(is_), acc))
 
+# Replace instruction old (by identity) with a list of instructions news in block bn of ref.
+def xa_be_leaf_rw_repl_inst_many(ref, bn, old, news):
+    b = xa_be_leaf_rw_blk(ref, bn)
+    return xa_be_leaf_rw_put_blk(ref, xa_be_leaf_rb_mk(bn, xa_be_leaf_rb_params(b), xa_be_leaf_rw_repl_is_many(xa_be_leaf_rb_insts(b), old, news, None), xa_be_leaf_rb_term(b), xa_be_leaf_rb_attrs(b)))
+
+def xa_be_leaf_rw_repl_is_many(is_, old, news, acc):
+    if (is_ is None):
+        return reverse(acc)
+    elif al_eq(head(is_), old):
+        return xa_rev_prepend(acc, xa_append_fast(news, tail(is_)))
+    else:
+        return xa_be_leaf_rw_repl_is_many(tail(is_), old, news, cons(head(is_), acc))
+
 # Replace the terminator of block bn.
 def xa_be_leaf_rw_set_term(ref, bn, tm):
     b = xa_be_leaf_rw_blk(ref, bn)
@@ -853,6 +866,35 @@ def xa_be_leaf_rw_r2(ref, bn):
         r2 = xa_be_leaf_rw_del_def(r1, cn, sym("r2"))
         r3 = (xa_be_leaf_rw_del_def(r2, tn, sym("r2")) if al_num_eq(xa_be_leaf_rw_nuses(r2, tn), 0) else r2)
         return xa_be_leaf_rw_dirty(xa_be_leaf_rw_prune(xa_be_leaf_rw_log(r3, [sym("r2"), bn])))
+
+# (R2z) Invariant I1 sandbox fold on a zext'd compare `z = (l.zext i64 (l.eq|l.ne (l.tc.load i64 sandbox) 2))`
+# (emitted by `-O2` loop versioning): `== 2 -> 0`, `!= 2 -> 1`, deleting z, the compare, and the then-dead `l.tc.load`.
+def xa_be_leaf_rw_r2z(ref, zn):
+    zi = xa_be_leaf_rw_dop(ref, zn, "l.zext")
+    zas = (xa_air_inst_args(zi) if al_truthy(zi) else None)
+    cn = (
+        xa_be_leaf_rw_vname(nth(1, zas))
+        if (al_truthy(zi) and
+            al_equal(xa_be_leaf_rw_dty(zi), "i64") and
+            al_num_eq(xa_list_len(zas), 2) and
+            pairp(head(zas)) and
+            al_eq(head(head(zas)), sym("imm-type")) and
+            al_equal(str(nth(1, head(zas))), "i64"))
+        else None
+    )
+    ci = (xa_be_leaf_rw_dinst(ref, cn) if al_truthy(cn) else None)
+    cop = (xa_be_leaf_rw_op(ci) if al_truthy(ci) else "")
+    tn = (xa_be_leaf_rw_sb_operand(ref, ci) if al_truthy(ci) else None)
+    if ((tn is None) or
+        (not (al_equal(cop, "l.eq") or al_equal(cop, "l.ne"))) or
+        (not al_num_eq(xa_be_leaf_rw_nuses(ref, cn), 1))):
+        return sym("fail")
+    else:
+        imm = [sym("imm-i"), (0 if al_equal(cop, "l.eq") else 1)]
+        r1 = xa_be_leaf_rw_del_def(xa_be_leaf_rw_subst(ref, zn, imm), zn, sym("r2"))
+        r2 = xa_be_leaf_rw_del_def(r1, cn, sym("r2"))
+        r3 = (xa_be_leaf_rw_del_def(r2, tn, sym("r2")) if al_num_eq(xa_be_leaf_rw_nuses(r2, tn), 0) else r2)
+        return xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(r3, [sym("r2z"), zn]))
 
 # Name of the `(l.tc.load (type i64) (sym sandbox))` operand of compare ci against the immediate 2, else nil.
 def xa_be_leaf_rw_sb_operand(ref, ci):

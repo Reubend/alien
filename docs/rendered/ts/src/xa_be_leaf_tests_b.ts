@@ -395,7 +395,11 @@ export function xaBeLeafStMirCases(): unknown {
     ["x64-win64-rdi-forbidden", xaBeX64LeafMirRegs([1n, 0n, 7n], lm, w64, true, null), -1n],
     ["x64-div-r32-forbidden", xaBeX64LeafMirRegs([238n, 11n], lm, sys, null, true), -1n],
     ["x64-index-rsp-forbidden", xaBeX64LeafMirRegs([44n, 0n, 7n, 4n], lm, sys, null, true), -1n],
-    ["x64-index-r12-forbidden", xaBeX64LeafMirRegs([44n, 0n, 7n, 12n], lm, sysCs, null, true), -1n],
+    [
+      "x64-index-r12-allowed",
+      al_bool((xaBeX64LeafMirRegs([44n, 0n, 7n, 12n], lm, sysCs, null, true) > 0n)),
+      true
+    ],
     ["x64-disp-over-int32", xaBeX64LeafMirRegs([2n, 0n, 7n, 4294967296n], lm, sys, null, true), -1n],
     ["x64-call-forbidden", xaBeX64LeafMirRegs([9n, "rt_div_zero"], lm, sys, null, true), -1n],
     ["x64-rbx-needs-cs", xaBeX64LeafMirRegs([1n, 3n, 0n], lm, sys, null, null), -1n],

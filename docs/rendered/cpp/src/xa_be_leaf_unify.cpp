@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 88 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -456,10 +456,16 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return xa_be_leaf_rw_r1(ref0, a);
   } else if (al_eq(rule, al_sym("r2"))) {
     return xa_be_leaf_rw_r2(ref0, a);
+  } else if (al_eq(rule, al_sym("r2z"))) {
+    return xa_be_leaf_rw_r2z(ref0, a);
   } else if (al_eq(rule, al_sym("r3"))) {
     return xa_be_leaf_rw_r3(ref0, a);
+  } else if (al_eq(rule, al_sym("r3w"))) {
+    return xa_be_leaf_rw_r3w(ref0, a);
   } else if (al_eq(rule, al_sym("r5"))) {
     return xa_be_leaf_rw_r5(ref0, a);
+  } else if (al_eq(rule, al_sym("r5u"))) {
+    return xa_be_leaf_rw_r5u(ref0, a);
   } else if (al_eq(rule, al_sym("r5f"))) {
     return xa_be_leaf_rw_r5f(ref0);
   } else if (al_eq(rule, al_sym("r6"))) {
@@ -468,6 +474,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return xa_be_leaf_rw_r6_final(ref0);
   } else if (al_eq(rule, al_sym("r7"))) {
     return xa_be_leaf_rw_r7(ref0, a);
+  } else if (al_eq(rule, al_sym("r7b"))) {
+    return xa_be_leaf_rw_r7b(ref0);
   } else if (al_eq(rule, al_sym("r8"))) {
     return xa_be_leaf_rw_r8(ref0, a);
   } else if (al_eq(rule, al_sym("r9"))) {
@@ -480,6 +488,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return xa_be_leaf_rw_r11_u64(ref0, a);
   } else if (al_eq(rule, al_sym("r11b"))) {
     return xa_be_leaf_rw_r11_bool(ref0, a);
+  } else if (al_eq(rule, al_sym("r11bj"))) {
+    return xa_be_leaf_rw_r11_bool_joint(ref0);
   } else if (al_eq(rule, al_sym("r11f"))) {
     return xa_be_leaf_rw_r11_f64(ref0);
   } else {
@@ -668,8 +678,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Phase 0 (Steps 3b, 3a, R11 carriers): split shared cold blocks, try each parameter carrier, the joint `raw-f64`
-/// batch, the I1 sandbox folds, and box-only R5f.
+/// Phase 0 (Steps 3b, 3a, R11 carriers): split shared cold blocks, try each parameter carrier, the joint `raw-bool`
+/// and `raw-f64` batches, the I1 sandbox folds (both `br` and loop-versioning `l.zext`), and box-only R5f.
 [[nodiscard]] AlVal xa_be_leaf_ub_phase0(auto s) {
   const auto ref = al_nth(int64_t{0}, s);
   const auto s1 = xa_be_leaf_ub_try_each(
@@ -679,14 +689,24 @@ template <typename C> inline auto al_reverse(const C& xs) {
     xa_be_leaf_ub_shared_cold(ref, al_get(ref, "order"))
   );
   const auto s2 = xa_be_leaf_ub_carriers(s1, al_get(al_nth(int64_t{0}, s1), "params"));
-  const auto s3 = [&]() -> AlVal {
-    if (al_is_pair(xa_be_leaf_rw_pending_f64(
+  const auto s2b = [&]() -> AlVal {
+    if (al_is_pair(xa_be_leaf_rw_pending_bool(
       al_nth(int64_t{0}, s2),
       al_get(al_nth(int64_t{0}, s2), "params")
     ))) {
-      return xa_be_leaf_ub_try(s2, al_list(int64_t{0}, al_sym("r11f")));
+      return xa_be_leaf_ub_try(s2, al_list(int64_t{0}, al_sym("r11bj")));
     } else {
       return s2;
+    }
+  }();
+  const auto s3 = [&]() -> AlVal {
+    if (al_is_pair(xa_be_leaf_rw_pending_f64(
+      al_nth(int64_t{0}, s2b),
+      al_get(al_nth(int64_t{0}, s2b), "params")
+    ))) {
+      return xa_be_leaf_ub_try(s2b, al_list(int64_t{0}, al_sym("r11f")));
+    } else {
+      return s2b;
     }
   }();
   const auto s4 = xa_be_leaf_ub_try_each(
@@ -699,7 +719,19 @@ template <typename C> inline auto al_reverse(const C& xs) {
       "br"
     )
   );
-  return xa_be_leaf_ub_try(s4, al_list(int64_t{0}, al_sym("r5f")));
+  const auto s4z = xa_be_leaf_ub_try_each(
+    s4,
+    int64_t{0},
+    al_sym("r2z"),
+    xa_be_leaf_ub_insts_where(
+      al_nth(int64_t{0}, s4),
+      al_get(al_nth(int64_t{0}, s4), "order"),
+      sexp("l.zext"),
+      "i64",
+      nullptr
+    )
+  );
+  return xa_be_leaf_ub_try(s4z, al_list(int64_t{0}, al_sym("r5f")));
 }
 
 [[nodiscard]] AlVal xa_be_leaf_ub_carriers(auto s, auto ps) {
@@ -723,8 +755,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// One Step 3e round r: fold proven-constant branches (prune), collapse wide reads, return boxes, booleans, fresh
-/// boxes, delete dead code, then rewrite every cold/trap block strictly inside PRE to `(trap "leaf_bail")`.
+/// One Step 3e round r: fold proven-constant branches (prune), collapse wide reads and wide writes, return boxes and
+/// fixnum-range u64/i64 boxes, booleans (single select and closed networks), fresh f64 boxes, delete dead code, then
+/// rewrite every cold/trap block strictly inside PRE to `(trap "leaf_bail")`.
 [[nodiscard]] AlVal xa_be_leaf_ub_round(auto s, auto r) {
   const auto s0 = al_list(al_nth(int64_t{0}, s), al_nth(int64_t{1}, s), nullptr);
   const auto s1 = xa_be_leaf_ub_try_each(
@@ -738,29 +771,43 @@ template <typename C> inline auto al_reverse(const C& xs) {
     )
   );
   const auto s2 = xa_be_leaf_ub_try_each(s1, r, al_sym("r3"), al_get(al_nth(int64_t{0}, s1), "order"));
+  const auto s2w = xa_be_leaf_ub_try_each(s2, r, al_sym("r3w"), al_get(al_nth(int64_t{0}, s2), "order"));
   const auto s3 = xa_be_leaf_ub_try_each(
-    s2,
+    s2w,
     r,
     al_sym("r5"),
     xa_be_leaf_ub_blks_by_top(
-      al_nth(int64_t{0}, s2),
-      al_get(al_nth(int64_t{0}, s2), "order"),
+      al_nth(int64_t{0}, s2w),
+      al_get(al_nth(int64_t{0}, s2w), "order"),
       "ret"
     )
   );
-  const auto s4 = xa_be_leaf_ub_try_each(
+  const auto s3u = xa_be_leaf_ub_try_each(
     s3,
     r,
-    al_sym("r7"),
+    al_sym("r5u"),
     xa_be_leaf_ub_insts_where(
       al_nth(int64_t{0}, s3),
       al_get(al_nth(int64_t{0}, s3), "order"),
+      sexp("call.rt"),
+      "val",
+      nullptr
+    )
+  );
+  const auto s4 = xa_be_leaf_ub_try_each(
+    s3u,
+    r,
+    al_sym("r7"),
+    xa_be_leaf_ub_insts_where(
+      al_nth(int64_t{0}, s3u),
+      al_get(al_nth(int64_t{0}, s3u), "order"),
       sexp("l.select"),
       "val",
       nullptr
     )
   );
-  const auto s5 = xa_be_leaf_ub_try(s4, al_list(r, al_sym("r5f")));
+  const auto s4b = xa_be_leaf_ub_try(s4, al_list(r, al_sym("r7b")));
+  const auto s5 = xa_be_leaf_ub_try(s4b, al_list(r, al_sym("r5f")));
   const auto s6 = xa_be_leaf_ub_dce(s5, r, int64_t{64});
   const auto s7 = xa_be_leaf_ub_try_dps(
     s6,
@@ -1887,10 +1934,20 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Backend entry of the unified clone drivers: `(lfn tags wits)` (tags in C parameter order, wits the validator's
-/// per-division witnesses in AIR order for the MIR division check), or nil.
-[[nodiscard]] AlVal xa_be_leaf_unbox_air_wits(auto fn, auto params, auto ret_ty) {
-  const auto r = xa_be_leaf_unify(fn, params, ret_ty);
+/// Unified AIR-L leaf pipeline with optional Wave 4A-2 helper splicing (Section 3.1 Step 2): when fn contains direct
+/// module-local calls/tailcalls, splices the acyclic helper DAG from fn-map into `fn-pre` first, then runs Step 3-4.
+[[nodiscard]] AlVal xa_be_leaf_unify_mod(auto fn, auto fn_map, auto cps, auto cret) {
+  const auto fn_pre = xa_be_leaf_splice_helpers(fn, fn_map);
+  if (al_is_null(fn_pre)) {
+    return nullptr;
+  } else {
+    return xa_be_leaf_unify(fn_pre, cps, cret);
+  }
+}
+
+/// Backend entry of the unified clone drivers with optional helper splicing: `(lfn tags wits)` or nil.
+[[nodiscard]] AlVal xa_be_leaf_unbox_air_wits_mod(auto fn, auto fn_map, auto params, auto ret_ty) {
+  const auto r = xa_be_leaf_unify_mod(fn, fn_map, params, ret_ty);
   if (al_is_null(r)) {
     return nullptr;
   } else {
@@ -1900,6 +1957,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_nth(int64_t{4}, r)
     );
   }
+}
+
+/// Backend entry of the unified clone drivers: `(lfn tags wits)` (tags in C parameter order, wits the validator's
+/// per-division witnesses in AIR order for the MIR division check), or nil.
+[[nodiscard]] AlVal xa_be_leaf_unbox_air_wits(auto fn, auto params, auto ret_ty) {
+  return xa_be_leaf_unbox_air_wits_mod(fn, nullptr, params, ret_ty);
 }
 
 /// Backend entry: the verified unified clone `lfn` of export fn (with exactly `("no-tc" "noguard")`), or nil.

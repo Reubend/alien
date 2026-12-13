@@ -553,9 +553,9 @@ func xaBeLeafStMirCases() any {
 		[]any{"x64-div-r32-forbidden", xaBeX64LeafMirRegs([]any{238, 11}, lm, sys, nil, true), -1},
 		[]any{"x64-index-rsp-forbidden", xaBeX64LeafMirRegs([]any{44, 0, 7, 4}, lm, sys, nil, true), -1},
 		[]any{
-			"x64-index-r12-forbidden",
-			xaBeX64LeafMirRegs([]any{44, 0, 7, 12}, lm, sysCs, nil, true),
-			-1,
+			"x64-index-r12-allowed",
+			(xaBeX64LeafMirRegs([]any{44, 0, 7, 12}, lm, sysCs, nil, true) > 0),
+			true,
 		},
 		[]any{
 			"x64-disp-over-int32",

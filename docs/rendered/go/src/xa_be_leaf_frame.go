@@ -774,16 +774,16 @@ func xaBeX64LeafIdxDisp(ins any) any {
 	}
 }
 
-// True when r may be a SIB index (never rsp, and never a register whose low 3 bits are 100).
+// True when r may be a SIB index (never rsp = 4; r12 = 12 is valid with REX.X = 1 per Intel SDM Vol 2 Table 2-3).
 func xaBeX64LeafIdxOkP(r any) any {
-	return (numberp(r) && (!((r & 7) == 4)))
+	return (numberp(r) && (!(alEqual(r, 4))))
 }
 
 // Audited x86-64 leaf MIR allowlist (Section 3.3): return the mask of GPRs ins names, or -1 to fail closed.
 // Register-only integer and scalar SSE2 forms over the allowed GPRs and XMMs; with mem-p the base+disp, indexed SIB
-// and scalar SSE foreign loads/stores of the catalogue (int32 displacements, index never rsp/r12, no gs:/fs:, no
-// RIP-relative write); multiply / divide forms (`cqo`, `mul`, `imul`, `div`, `idiv`; never `div r32` 238); branches
-// only to clone labels (keys of lm, the bailout label included).
+// and scalar SSE foreign loads/stores of the catalogue (int32 displacements, index never rsp (r12 allowed via
+// REX.X=1), no gs:/fs:, no RIP-relative write); multiply / divide forms (`cqo`, `mul`, `imul`, `div`, `idiv`; never
+// `div r32` 238); branches only to clone labels (keys of lm, the bailout label included).
 func xaBeX64LeafMirRegs(ins any, lm any, rmask any, win64P any, mo any) any {
 	op := func() any { if pairp(ins) { return alHead(ins) }; return nil }()
 	memP := func() any { if vecp(mo) { return alVecRef(mo, 0) }; return mo }()
@@ -1563,7 +1563,18 @@ func xaBeX64LeafUTry(d any, flbl any, idx any, td any) any {
 			)
 		},
 	)
-	u := func() any { if alTruthy(ok) { return xaBeLeafUnboxAirWits(alHead(hit), params, retTy) }; return nil }()
+	u := func() any {
+		if alTruthy(ok) {
+			return xaBeLeafUnboxAirWitsMod(
+				alHead(hit),
+				func() any { if alTruthy(xaBeLeafFnHasCallsP(alHead(hit))) { return xaBeLeafIdxFnMap(idx) }; return nil }(),
+				params,
+				retTy,
+			)
+		} else {
+			return nil
+		}
+	}()
 	if (u == nil) {
 		return nil
 	} else {

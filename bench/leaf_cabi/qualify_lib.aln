@@ -859,8 +859,19 @@
       (t (q-split-loop m (cdr ts) ins (cons (car ts) outs)))))
   (def q-append (a b) (if (null a) b (cons (car a) (q-append (cdr a) b))))
 
-  ;; True when every instruction of insts is in seen.
+  ;; True when every non-fill instruction of insts is in seen (an unseen contiguous run is admitted ONLY when it ends
+  ;; at a seen instruction and its exact bytes are `q-fill-p` NOP-only 16/32-byte loop-header alignment fill).
   (def q-all-seen (insts seen) (cond ((null insts) t) ((has seen (vec-ref (car insts) 0)) (q-all-seen (cdr insts) seen)) (t nil)))
+  (def q-all-seen-fill (insts seen text isa)
+    (cond
+      ((null insts) t)
+      ((has seen (vec-ref (car insts) 0)) (q-all-seen-fill (cdr insts) seen text isa))
+      (t (let ((rest (q-skip-unseen insts seen)))
+           (and (pairp rest)
+                (q-fill-p text isa (vec-ref (car insts) 0) (vec-ref (car rest) 0) t)
+                (q-all-seen-fill rest seen text isa))))))
+  (def q-skip-unseen (insts seen)
+    (cond ((null insts) nil) ((has seen (vec-ref (car insts) 0)) insts) (t (q-skip-unseen (cdr insts) seen))))
 
   ;; Count of instructions of insts with class in cls.
   (def q-count-class (o insts cls n) (if (null insts) n (q-count-class o (cdr insts) cls (if (q-in (q-class (q-o-isa o) (car insts)) cls) (fx+ n 1) n))))
@@ -929,11 +940,11 @@
         (let* ((gr (q-reach o text g c0)) (fr (q-reach o text f f0)) (sr (q-reach o text sl s0))
                (fast-t (cat "text+" (str f0))) (slow-t (cat "text+" (str s0)))
                (g-outs (vec-ref gr 1)) (g-falls (vec-ref gr 2))
-               (g-ok (and (q-all-seen g (vec-ref gr 0)) (q-only-in g-outs (list fast-t slow-t))
+               (g-ok (and (q-all-seen-fill g (vec-ref gr 0) text isa) (q-only-in g-outs (list fast-t slow-t))
                           (or (q-in fast-t g-outs) (and g-falls (q-fill-p text isa ce f0 t)))
                           (or (not g-falls) (q-fill-p text isa ce f0 t))))
                (f-last (nth (fx- (len f) 1) f)) (f-outs (vec-ref fr 1))
-               (f-ok (and (q-all-seen f (vec-ref fr 0)) (not (vec-ref fr 2)) (q-in (q-class isa f-last) '(ret jmp))
+               (f-ok (and (q-all-seen-fill f (vec-ref fr 0) text isa) (not (vec-ref fr 2)) (q-in (q-class isa f-last) '(ret jmp))
                           (q-only-in f-outs (if (fx= tier 2) (list slow-t) nil))
                           (q-jcc-not-to o text f slow-t)))
                (bails (q-count-to o text f (vec-ref fr 0) slow-t 0))

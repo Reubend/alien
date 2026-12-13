@@ -741,8 +741,64 @@
                (s11 (lcc-f64-tiers s10 arun alien dir))
                (s12 (lcc-t15a-replay s11 comp alien dir))
                (s13 (lcc-t12 s12 tools arun alien dir src))
-               (s14 (lcc-t9-replay s13 tools comp dir)))
-          (lcc-gate s14 arun)))))
+               (s14 (lcc-t9-replay s13 tools comp dir))
+               (s14f (lcc-fixw-replay s14 tools comp dir))
+               (s15 (lcc-w4a2 s14f tools arun alien dir)))
+          (lcc-gate s15 arun)))))
+
+  ;; Expected tiers of pc_w4a2.aln (Wave 4A-2 + B0): positive B0 & B1 unlocks + strict Tier-0 negative controls.
+  (def lcc-w4a2-want (tgt)
+    (let ((w64 (equal tgt "x86-64-pc-windows-msvc")))
+      (list (list "u64_hash_16" 1) (list "buf_diff_32" 1) (list "b1_call_tail" 1) (list "b1_word_hash" 1)
+            (list "b1_bytes_eq" 1) (list "b1_countdown" 1) (list "b1_helper_t2" (if w64 0 2)) (list "b1_f64_helper" 1)
+            (list "b0_varint2" 1) (list "b0_gm_pct" 1) (list "b0_cmp_bool_eq" 1) (list "b0_ret_bool_and" 1)
+            (list "b0_bool_params_eq" 1) (list "b0_rw_u64be" 1) (list "b0_wr_i64_signed" 1)
+            (list "b1_neg_rec" 0) (list "b1_neg_alloc" 0) (list "b1_neg_post_store" 0) (list "b0_neg_unbounded_wr" 0))))
+
+  ;; Wave 4A-2 + B0 cross-target matrix (all 8 targets, -O2 and -O2 -g invariance, Win64 zero xmm6..15) and live
+  ;; fast-vs-slow parity hosts on x86-64-linux, x86-64-linux-android, and aarch64-linux (qemu-aarch64 0-TLS).
+  (def lcc-w4a2 (st tools arun alien dir) (!io !fs !fs-ro !exec)
+    (let* ((src (cat (lcc-fix) "/pc_w4a2.aln"))
+           (tgs '("x86-64-linux" "x86-64-linux-android" "x86-64-pc-windows-msvc" "aarch64-linux"
+                  "aarch64-linux-android" "aarch64-apple-darwin" "aarch64-apple-ios" "aarch64-apple-ios-sim"))
+           (s1 (lcc-w4a2-targets st tools arun alien dir src tgs)))
+      (lcc-w4a2-live s1 tools arun dir)))
+
+  (def lcc-w4a2-targets (st tools arun alien dir src tgs) (!io !fs-ro !exec)
+    (if (null tgs)
+      st
+      (let* ((tgt (car tgs)) (od (nth 7 tools)) (o (cat dir "/w4a2_" tgt ".o")) (og (cat dir "/w4a2_" tgt "_g.o"))
+             (want (lcc-w4a2-want tgt))
+             (ok (and (lcc-build alien src tgt (lcc-strict) o) (lcc-build alien src tgt (append (lcc-strict) (list "-g")) og)))
+             (r0 (if ok (lcc-records arun o) nil)) (rg (if ok (lcc-records arun og) nil))
+             (s1 (lcc-chk st (cat "W4A2 " tgt ": -O2 and -O2 -g tiers match " (lcc-tiers-str r0 want))
+                   (and ok (lcc-tiers-ok-p r0 want) (equal r0 rg))))
+             (s2 (if (and ok (equal tgt "x86-64-pc-windows-msvc"))
+                   (lcc-chk s1 "W4A2 x86-64-pc-windows-msvc: zero xmm6..xmm15 in c-sym / fast ranges" (lcc-w64-clean-p od o r0))
+                   s1)))
+        (lcc-w4a2-targets s2 tools arun alien dir src (cdr tgs)))))
+
+  (def lcc-w4a2-live (st tools arun dir) (!io !fs !fs-ro !exec)
+    (let* ((oc (nth 0 tools)) (gcc (nth 1 tools)) (clang (nth 4 tools)) (lld (nth 5 tools)) (qemu (nth 6 tools))
+           (host (cat (lcc-fix) "/host_w4a2.c"))
+           (s1 (lcc-w4a2-live-x64 st oc gcc arun dir host "x86-64-linux"))
+           (s2 (lcc-w4a2-live-x64 s1 oc gcc arun dir host "x86-64-linux-android")))
+      (if (or (null clang) (null lld) (null qemu))
+        (lcc-skip s2 "W4A2 aarch64-linux live fast-vs-slow parity" "clang, ld.lld or qemu-aarch64")
+        (let* ((o (cat dir "/w4a2_aarch64-linux.o")) (go (cat dir "/w4a2_a64_glob.o"))
+               (ho (cat dir "/w4a2_a64_host.o")) (exe (cat dir "/w4a2_a64_host"))
+               (ok (and (lcc-globalize oc o go (lcc-records arun o))
+                        (lcc-ok-p (lcc-run (list clang "--target=aarch64-linux-gnu" "-ffreestanding" "-fno-stack-protector" "-nostdlib" "-O2" "-DFREESTANDING" "-c" host "-o" ho)))
+                        (lcc-ok-p (lcc-run (list lld "-static" "-o" exe ho go))))))
+          (lcc-chk s2 "W4A2 aarch64-linux (qemu): live fast == forced-slow parity with zero TC lookups (Tests #4i, #10, #15d, B0)"
+            (and ok (s/contains (lcc-out (lcc-run (list qemu exe))) "W4A2_OK")))))))
+
+  (def lcc-w4a2-live-x64 (st oc gcc arun dir host tgt) (!io !fs !fs-ro !exec)
+    (let* ((o (cat dir "/w4a2_" tgt ".o")) (go (cat dir "/w4a2_" tgt "_glob.o")) (exe (cat dir "/w4a2_" tgt "_host"))
+           (ok (and (lcc-globalize oc o go (lcc-records arun o))
+                    (lcc-ok-p (lcc-run (list gcc "-O2" "-o" exe host go "-lm" "-pthread"))))))
+      (lcc-chk st (cat "W4A2 " tgt ": live fast == forced-slow parity (Tests #4i, #10, #15d, B0, negative controls)")
+        (and ok (s/contains (lcc-out (lcc-run (list exe))) "W4A2_OK")))))
 
   ;; Test #9 full replay, live: the compiler writes the selected Tier-2 fast bodies of the synthetic two-parameter R11 u64
   ;; fixture (`xa-be-leaf-st-write-t9`); host_t9.c runs INT64_MIN / -1 (quotient INT64_MIN, remainder 0), truncating
@@ -761,6 +817,24 @@
                          (lcc-ok-p (lcc-run (list clang "--target=aarch64-linux-gnu" "-ffreestanding" "-fno-stack-protector" "-nostdlib" "-O2" "-DFREESTANDING" "-c" host "-o" ho)))
                          (lcc-ok-p (lcc-run (list lld "-static" "-o" ae ho ao))))))
           (lcc-chk s1 "T9 aarch64-linux: full-replay two-parameter R11 u64 sdiv / srem fast bodies give INT64_MIN / -1 = INT64_MIN rem 0, and b = 0 bails"
+            (and oka (fx= (at (lcc-run (list qemu ae)) 0) 0)))))))
+
+  ;; Wave 4A-2 R2 live Sol-H1 parity arm: `l.fix.word` low-3-bit mask semantics for positive unaligned (7 -> 0),
+  ;; negative unaligned (-1 -> -8), aligned control (16 -> 16), and variable unaligned (0+7 -> 0) on x86-64 and AArch64.
+  (def lcc-fixw-replay (st tools comp dir) (!io !fs !fs-ro !exec)
+    (let* ((gcc (nth 1 tools)) (clang (nth 4 tools)) (lld (nth 5 tools)) (qemu (nth 6 tools))
+           (xo (cat dir "/fixw_x64.o")) (xe (cat dir "/fixw_x64")) (host (cat (lcc-fix) "/host_fixw.c"))
+           (okx (and (lcc-call-t-p comp "xa-be-leaf-st-write-fixw" (cat "(\"x86-64\" \"" xo "\")"))
+                     (lcc-ok-p (lcc-run (list gcc "-O2" "-o" xe host xo)))))
+           (s1 (lcc-chk st "W4A2-R2 x86-64-linux: live l.fix.word low-3-bit mask parity (imm 7, -1, 16 & var 0+7)"
+                 (and okx (s/contains (lcc-out (lcc-run (list xe))) "FIXW_OK")))))
+      (if (or (null clang) (null lld) (null qemu))
+        (lcc-skip s1 "W4A2-R2 aarch64-linux l.fix.word parity arm" "clang, ld.lld or qemu-aarch64")
+        (let* ((ao (cat dir "/fixw_a64.o")) (ho (cat dir "/fixwh_a64.o")) (ae (cat dir "/fixw_a64"))
+               (oka (and (lcc-call-t-p comp "xa-be-leaf-st-write-fixw" (cat "(\"aarch64\" \"" ao "\")"))
+                         (lcc-ok-p (lcc-run (list clang "--target=aarch64-linux-gnu" "-ffreestanding" "-fno-stack-protector" "-nostdlib" "-O2" "-DFREESTANDING" "-c" host "-o" ho)))
+                         (lcc-ok-p (lcc-run (list lld "-static" "-o" ae ho ao))))))
+          (lcc-chk s1 "W4A2-R2 aarch64-linux (qemu): live l.fix.word low-3-bit mask parity (imm 7, -1, 16 & var 0+7)"
             (and oka (fx= (at (lcc-run (list qemu ae)) 0) 0)))))))
 
   ;; Build src for every target of tgs: `((target . obj) ...)` for the successful builds.

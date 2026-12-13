@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 88 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -58,10 +58,16 @@ function xaBeLeafUbStep(ref, step) {
     return xaBeLeafRwR1(ref0, a);
   } else if (al_eq(rule, sym("r2"))) {
     return xaBeLeafRwR2(ref0, a);
+  } else if (al_eq(rule, sym("r2z"))) {
+    return xaBeLeafRwR2z(ref0, a);
   } else if (al_eq(rule, sym("r3"))) {
     return xaBeLeafRwR3(ref0, a);
+  } else if (al_eq(rule, sym("r3w"))) {
+    return xaBeLeafRwR3w(ref0, a);
   } else if (al_eq(rule, sym("r5"))) {
     return xaBeLeafRwR5(ref0, a);
+  } else if (al_eq(rule, sym("r5u"))) {
+    return xaBeLeafRwR5u(ref0, a);
   } else if (al_eq(rule, sym("r5f"))) {
     return xaBeLeafRwR5f(ref0);
   } else if (al_eq(rule, sym("r6"))) {
@@ -70,6 +76,8 @@ function xaBeLeafUbStep(ref, step) {
     return xaBeLeafRwR6Final(ref0);
   } else if (al_eq(rule, sym("r7"))) {
     return xaBeLeafRwR7(ref0, a);
+  } else if (al_eq(rule, sym("r7b"))) {
+    return xaBeLeafRwR7b(ref0);
   } else if (al_eq(rule, sym("r8"))) {
     return xaBeLeafRwR8(ref0, a);
   } else if (al_eq(rule, sym("r9"))) {
@@ -82,6 +90,8 @@ function xaBeLeafUbStep(ref, step) {
     return xaBeLeafRwR11U64(ref0, a);
   } else if (al_eq(rule, sym("r11b"))) {
     return xaBeLeafRwR11Bool(ref0, a);
+  } else if (al_eq(rule, sym("r11bj"))) {
+    return xaBeLeafRwR11BoolJoint(ref0);
   } else if (al_eq(rule, sym("r11f"))) {
     return xaBeLeafRwR11F64(ref0);
   } else {
@@ -218,20 +228,26 @@ function xaBeLeafUbDce(s, rnd, fuel) {
 }
 
 /**
- * Phase 0 (Steps 3b, 3a, R11 carriers): split shared cold blocks, try each parameter carrier, the joint `raw-f64`
- * batch, the I1 sandbox folds, and box-only R5f.
+ * Phase 0 (Steps 3b, 3a, R11 carriers): split shared cold blocks, try each parameter carrier, the joint `raw-bool`
+ * and `raw-f64` batches, the I1 sandbox folds (both `br` and loop-versioning `l.zext`), and box-only R5f.
  */
 function xaBeLeafUbPhase0(s) {
   const ref = nth(0n, s);
   const s1 = xaBeLeafUbTryEach(s, 0n, sym("r0"), xaBeLeafUbSharedCold(ref, (ref.get("order") ?? null)));
   const s2 = xaBeLeafUbCarriers(s1, ((nth(0n, s1)).get("params") ?? null));
-  const s3 = (
-    pairp(xaBeLeafRwPendingF64(nth(0n, s2), ((nth(0n, s2)).get("params") ?? null)))
-      ? xaBeLeafUbTry(s2, [0n, sym("r11f")])
+  const s2b = (
+    pairp(xaBeLeafRwPendingBool(nth(0n, s2), ((nth(0n, s2)).get("params") ?? null)))
+      ? xaBeLeafUbTry(s2, [0n, sym("r11bj")])
       : s2
   );
+  const s3 = (
+    pairp(xaBeLeafRwPendingF64(nth(0n, s2b), ((nth(0n, s2b)).get("params") ?? null)))
+      ? xaBeLeafUbTry(s2b, [0n, sym("r11f")])
+      : s2b
+  );
   const s4 = xaBeLeafUbTryEach(s3, 0n, sym("r2"), xaBeLeafUbBlksByTop(nth(0n, s3), ((nth(0n, s3)).get("order") ?? null), "br"));
-  return xaBeLeafUbTry(s4, [0n, sym("r5f")]);
+  const s4z = xaBeLeafUbTryEach(s4, 0n, sym("r2z"), xaBeLeafUbInstsWhere(nth(0n, s4), ((nth(0n, s4)).get("order") ?? null), ["l.zext"], "i64", null));
+  return xaBeLeafUbTry(s4z, [0n, sym("r5f")]);
 }
 
 function xaBeLeafUbCarriers(s, ps) {
@@ -245,16 +261,20 @@ function xaBeLeafUbCarriers(s, ps) {
 }
 
 /**
- * One Step 3e round r: fold proven-constant branches (prune), collapse wide reads, return boxes, booleans, fresh
- * boxes, delete dead code, then rewrite every cold/trap block strictly inside PRE to `(trap "leaf_bail")`.
+ * One Step 3e round r: fold proven-constant branches (prune), collapse wide reads and wide writes, return boxes and
+ * fixnum-range u64/i64 boxes, booleans (single select and closed networks), fresh f64 boxes, delete dead code, then
+ * rewrite every cold/trap block strictly inside PRE to `(trap "leaf_bail")`.
  */
 function xaBeLeafUbRound(s, r) {
   const s0 = [nth(0n, s), nth(1n, s), null];
   const s1 = xaBeLeafUbTryEach(s0, r, sym("r1"), xaBeLeafUbBlksByTop(nth(0n, s0), ((nth(0n, s0)).get("order") ?? null), "br"));
   const s2 = xaBeLeafUbTryEach(s1, r, sym("r3"), ((nth(0n, s1)).get("order") ?? null));
-  const s3 = xaBeLeafUbTryEach(s2, r, sym("r5"), xaBeLeafUbBlksByTop(nth(0n, s2), ((nth(0n, s2)).get("order") ?? null), "ret"));
-  const s4 = xaBeLeafUbTryEach(s3, r, sym("r7"), xaBeLeafUbInstsWhere(nth(0n, s3), ((nth(0n, s3)).get("order") ?? null), ["l.select"], "val", null));
-  const s5 = xaBeLeafUbTry(s4, [r, sym("r5f")]);
+  const s2w = xaBeLeafUbTryEach(s2, r, sym("r3w"), ((nth(0n, s2)).get("order") ?? null));
+  const s3 = xaBeLeafUbTryEach(s2w, r, sym("r5"), xaBeLeafUbBlksByTop(nth(0n, s2w), ((nth(0n, s2w)).get("order") ?? null), "ret"));
+  const s3u = xaBeLeafUbTryEach(s3, r, sym("r5u"), xaBeLeafUbInstsWhere(nth(0n, s3), ((nth(0n, s3)).get("order") ?? null), ["call.rt"], "val", null));
+  const s4 = xaBeLeafUbTryEach(s3u, r, sym("r7"), xaBeLeafUbInstsWhere(nth(0n, s3u), ((nth(0n, s3u)).get("order") ?? null), ["l.select"], "val", null));
+  const s4b = xaBeLeafUbTry(s4, [r, sym("r7b")]);
+  const s5 = xaBeLeafUbTry(s4b, [r, sym("r5f")]);
   const s6 = xaBeLeafUbDce(s5, r, 64n);
   const s7 = xaBeLeafUbTryDps(s6, r, xaBeLeafUbDeadParams(nth(0n, s6), tail(((nth(0n, s6)).get("order") ?? null)), null));
   const s8 = xaBeLeafUbTryEach(s7, r, sym("r8"), xaBeLeafUbBailCands(nth(0n, s7), ((nth(0n, s7)).get("order") ?? null)));
@@ -1178,16 +1198,34 @@ function xaBeLeafUnboxAirTags(fn, params, retTy) {
 }
 
 /**
- * Backend entry of the unified clone drivers: `(lfn tags wits)` (tags in C parameter order, wits the validator's
- * per-division witnesses in AIR order for the MIR division check), or nil.
+ * Unified AIR-L leaf pipeline with optional Wave 4A-2 helper splicing (Section 3.1 Step 2): when fn contains direct
+ * module-local calls/tailcalls, splices the acyclic helper DAG from fn-map into `fn-pre` first, then runs Step 3-4.
  */
-function xaBeLeafUnboxAirWits(fn, params, retTy) {
-  const r = xaBeLeafUnify(fn, params, retTy);
+function xaBeLeafUnifyMod(fn, fnMap, cps, cret) {
+  const fnPre = xaBeLeafSpliceHelpers(fn, fnMap);
+  if ((fnPre === null)) {
+    return null;
+  } else {
+    return xaBeLeafUnify(fnPre, cps, cret);
+  }
+}
+
+/** Backend entry of the unified clone drivers with optional helper splicing: `(lfn tags wits)` or nil. */
+function xaBeLeafUnboxAirWitsMod(fn, fnMap, params, retTy) {
+  const r = xaBeLeafUnifyMod(fn, fnMap, params, retTy);
   if ((r === null)) {
     return null;
   } else {
     return [nth(0n, r), xaBeLeafUbTagList(xaAirFnParams(fn), nth(3n, r)), nth(4n, r)];
   }
+}
+
+/**
+ * Backend entry of the unified clone drivers: `(lfn tags wits)` (tags in C parameter order, wits the validator's
+ * per-division witnesses in AIR order for the MIR division check), or nil.
+ */
+function xaBeLeafUnboxAirWits(fn, params, retTy) {
+  return xaBeLeafUnboxAirWitsMod(fn, null, params, retTy);
 }
 
 /** Backend entry: the verified unified clone `lfn` of export fn (with exactly `("no-tc" "noguard")`), or nil. */

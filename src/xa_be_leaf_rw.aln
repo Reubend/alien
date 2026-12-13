@@ -268,6 +268,16 @@
   (cond ((null is) (reverse acc)) ((eq (car is) old) (xa-append-fast (reverse (cons new acc)) (cdr is)))
         (t (xa-be-leaf-rw-repl-is (cdr is) old new (cons (car is) acc)))))
 
+;; Replace instruction old (by identity) with a list of instructions news in block bn of ref.
+(def xa-be-leaf-rw-repl-inst-many (ref bn old news)
+  (let ((b (xa-be-leaf-rw-blk ref bn)))
+    (xa-be-leaf-rw-put-blk ref
+      (xa-be-leaf-rb-mk bn (xa-be-leaf-rb-params b) (xa-be-leaf-rw-repl-is-many (xa-be-leaf-rb-insts b) old news nil)
+        (xa-be-leaf-rb-term b) (xa-be-leaf-rb-attrs b)))))
+(def xa-be-leaf-rw-repl-is-many (is old news acc)
+  (cond ((null is) (reverse acc)) ((eq (car is) old) (xa-rev-prepend acc (xa-append-fast news (cdr is))))
+        (t (xa-be-leaf-rw-repl-is-many (cdr is) old news (cons (car is) acc)))))
+
 ;; Replace the terminator of block bn.
 (def xa-be-leaf-rw-set-term (ref bn tm)
   (let ((b (xa-be-leaf-rw-blk ref bn)))
@@ -514,6 +524,25 @@
              (r2 (xa-be-leaf-rw-del-def r1 cn 'R2))
              (r3 (if (fx= (xa-be-leaf-rw-nuses r2 tn) 0) (xa-be-leaf-rw-del-def r2 tn 'R2) r2)))
         (xa-be-leaf-rw-dirty (xa-be-leaf-rw-prune (xa-be-leaf-rw-log r3 (list 'R2 bn))))))))
+
+;; (R2z) Invariant I1 sandbox fold on a zext'd compare `z = (l.zext i64 (l.eq|l.ne (l.tc.load i64 sandbox) 2))`
+;; (emitted by `-O2` loop versioning): `== 2 -> 0`, `!= 2 -> 1`, deleting z, the compare, and the then-dead `l.tc.load`.
+(def xa-be-leaf-rw-r2z (ref zn)
+  (let* ((zi (xa-be-leaf-rw-dop ref zn "l.zext"))
+         (zas (if zi (xa-air-inst-args zi) nil))
+         (cn (if (and zi (equal (xa-be-leaf-rw-dty zi) "i64") (fx= (xa-list-len zas) 2)
+                      (pairp (car zas)) (eq (car (car zas)) 'imm-type) (equal (str (nth 1 (car zas))) "i64"))
+               (xa-be-leaf-rw-vname (nth 1 zas)) nil))
+         (ci (if cn (xa-be-leaf-rw-dinst ref cn) nil))
+         (cop (if ci (xa-be-leaf-rw-op ci) ""))
+         (tn (if ci (xa-be-leaf-rw-sb-operand ref ci) nil)))
+    (if (or (null tn) (not (or (equal cop "l.eq") (equal cop "l.ne"))) (not (fx= (xa-be-leaf-rw-nuses ref cn) 1)))
+      'fail
+      (let* ((imm (list 'imm-i (if (equal cop "l.eq") 0 1)))
+             (r1 (xa-be-leaf-rw-del-def (xa-be-leaf-rw-subst ref zn imm) zn 'R2))
+             (r2 (xa-be-leaf-rw-del-def r1 cn 'R2))
+             (r3 (if (fx= (xa-be-leaf-rw-nuses r2 tn) 0) (xa-be-leaf-rw-del-def r2 tn 'R2) r2)))
+        (xa-be-leaf-rw-dirty (xa-be-leaf-rw-log r3 (list 'R2z zn)))))))
 
 ;; Name of the `(l.tc.load (type i64) (sym sandbox))` operand of compare ci against the immediate 2, else nil.
 (def xa-be-leaf-rw-sb-operand (ref ci)

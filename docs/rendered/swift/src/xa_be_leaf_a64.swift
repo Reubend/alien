@@ -126,8 +126,10 @@ func xaBeA64LeafUMins(_ ins: Any?, _ s: Any?, _ amask: Any?, _ memP: Any?) -> An
         return xaBeA64LeafXfer(ins, s, 3, [2], nil, nil, "g", nil, 0, amask)
     case "add-i", "sub-i", "add-i12", "sub-i12", "ror-i32", "ror-i64":
         return xaBeA64LeafXfer(ins, s, 4, [2], nil, nil, "g", nil, 0, amask)
-    case "ubfm", "sbfm", "and-bm", "orr-bm", "eor-bm", "and-bm0", "orr-bm0", "eor-bm0":
+    case "ubfm", "sbfm":
         return xaBeA64LeafXfer(ins, s, 5, [2], nil, nil, "g", nil, 0, amask)
+    case "and-bm", "orr-bm", "eor-bm", "and-bm0", "orr-bm0", "eor-bm0":
+        return xaBeA64LeafXfer(ins, s, 5, [2], nil, true, "g", nil, 0, amask)
     case "add-r", "sub-r", "and-r", "bic-r", "orr-r", "orn-r", "eor-r", "mul", "smulh", "umulh", "lslv", "lsrv", "asrv", "rorv", "rorv32":
         return xaBeA64LeafXfer(ins, s, 4, [2, 3], nil, true, "g", nil, 0, amask)
     case "sdiv", "udiv":
@@ -1353,7 +1355,18 @@ func xaBeA64LeafUTry(_ d: Any?, _ flbl: Any?, _ idx: Any?) -> Any? {
         (xaBeX64LeafInP(rt, ["i64", "int", "u64", "i32", "u32", "bool", "void", "f64"])) != nil &&
         (xaBeA64LeafSigOk2(ps, "i64", 0, 0)) != nil &&
         stringDowncase(String(xaAirFnName(hit.0))) == stringDowncase(String(xaFfiExpAlienFn(d))))
-    let u = (ok != nil ? xaBeLeafUnboxAirWits(hit.0, ps, rt) : nil)
+    let u = ({
+        if ok != nil {
+            return xaBeLeafUnboxAirWitsMod(
+                hit.0,
+                (xaBeLeafFnHasCallsP(hit.0) != nil ? xaBeLeafIdxFnMap(idx) : nil),
+                ps,
+                rt
+            )
+        } else {
+            return nil
+        }
+    }())
     if u == nil {
         return nil
     } else {

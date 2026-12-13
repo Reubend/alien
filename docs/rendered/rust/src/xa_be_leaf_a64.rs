@@ -166,8 +166,10 @@ pub fn xa_be_a64_leaf_u_mins(ins: Val, s: Val, amask: Val, mem_p: Val) -> Val {
         xa_be_a64_leaf_xfer(ins, s, 3, vec![2], None, None, sym("g"), None, 0, amask)
     } else if __xar_case_k == sym("add-i") || __xar_case_k == sym("sub-i") || __xar_case_k == sym("add-i12") || __xar_case_k == sym("sub-i12") || __xar_case_k == sym("ror-i32") || __xar_case_k == sym("ror-i64") {
         xa_be_a64_leaf_xfer(ins, s, 4, vec![2], None, None, sym("g"), None, 0, amask)
-    } else if __xar_case_k == sym("ubfm") || __xar_case_k == sym("sbfm") || __xar_case_k == sym("and-bm") || __xar_case_k == sym("orr-bm") || __xar_case_k == sym("eor-bm") || __xar_case_k == sym("and-bm0") || __xar_case_k == sym("orr-bm0") || __xar_case_k == sym("eor-bm0") {
+    } else if __xar_case_k == sym("ubfm") || __xar_case_k == sym("sbfm") {
         xa_be_a64_leaf_xfer(ins, s, 5, vec![2], None, None, sym("g"), None, 0, amask)
+    } else if __xar_case_k == sym("and-bm") || __xar_case_k == sym("orr-bm") || __xar_case_k == sym("eor-bm") || __xar_case_k == sym("and-bm0") || __xar_case_k == sym("orr-bm0") || __xar_case_k == sym("eor-bm0") {
+        xa_be_a64_leaf_xfer(ins, s, 5, vec![2], None, true, sym("g"), None, 0, amask)
     } else if __xar_case_k == sym("add-r") || __xar_case_k == sym("sub-r") || __xar_case_k == sym("and-r") || __xar_case_k == sym("bic-r") || __xar_case_k == sym("orr-r") || __xar_case_k == sym("orn-r") || __xar_case_k == sym("eor-r") || __xar_case_k == sym("mul") || __xar_case_k == sym("smulh") || __xar_case_k == sym("umulh") || __xar_case_k == sym("lslv") || __xar_case_k == sym("lsrv") || __xar_case_k == sym("asrv") || __xar_case_k == sym("rorv") || __xar_case_k == sym("rorv32") {
         xa_be_a64_leaf_xfer(ins, s, 4, vec![2, 3], None, true, sym("g"), None, 0, amask)
     } else if __xar_case_k == sym("sdiv") || __xar_case_k == sym("udiv") {
@@ -1518,7 +1520,20 @@ pub fn xa_be_a64_leaf_u_try(d: Val, flbl: Val, idx: Val) -> Val {
     } else {
         None
     };
-    let u = (if al_truthy(&(ok)) { xa_be_leaf_unbox_air_wits(head(hit), ps, rt) } else { None });
+    let u = if al_truthy(&(ok)) {
+        xa_be_leaf_unbox_air_wits_mod(
+            head(hit),
+            if al_truthy(&(xa_be_leaf_fn_has_calls_p(head(hit)))) {
+                xa_be_leaf_idx_fn_map(idx)
+            } else {
+                None
+            },
+            ps,
+            rt
+        )
+    } else {
+        None
+    };
     if u.is_none() {
         None
     } else {

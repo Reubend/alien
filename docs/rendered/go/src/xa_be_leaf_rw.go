@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 113 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 116 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -688,6 +688,31 @@ func xaBeLeafRwReplIs(is any, old any, new_2 any, acc any) any {
 	}
 }
 
+// Replace instruction old (by identity) with a list of instructions news in block bn of ref.
+func xaBeLeafRwReplInstMany(ref any, bn any, old any, news any) any {
+	b := xaBeLeafRwBlk(ref, bn)
+	return xaBeLeafRwPutBlk(
+		ref,
+		xaBeLeafRbMk(
+			bn,
+			xaBeLeafRbParams(b),
+			xaBeLeafRwReplIsMany(xaBeLeafRbInsts(b), old, news, nil),
+			xaBeLeafRbTerm(b),
+			xaBeLeafRbAttrs(b),
+		),
+	)
+}
+
+func xaBeLeafRwReplIsMany(is any, old any, news any, acc any) any {
+	if (is == nil) {
+		return reverse(acc)
+	} else if alEq(alHead(is), old) {
+		return xaRevPrepend(acc, xaAppendFast(news, alTail(is)))
+	} else {
+		return xaBeLeafRwReplIsMany(alTail(is), old, news, alCons(alHead(is), acc))
+	}
+}
+
 // Replace the terminator of block bn.
 func xaBeLeafRwSetTerm(ref any, bn any, tm any) any {
 	b := xaBeLeafRwBlk(ref, bn)
@@ -1281,6 +1306,39 @@ func xaBeLeafRwR2(ref any, bn any) any {
 		r2 := xaBeLeafRwDelDef(r1, cn, alSym("r2"))
 		r3 := func() any { if (xaBeLeafRwNuses(r2, tn) == 0) { return xaBeLeafRwDelDef(r2, tn, alSym("r2")) }; return r2 }()
 		return xaBeLeafRwDirty(xaBeLeafRwPrune(xaBeLeafRwLog(r3, []any{alSym("r2"), bn})))
+	}
+}
+
+// (R2z) Invariant I1 sandbox fold on a zext'd compare `z = (l.zext i64 (l.eq|l.ne (l.tc.load i64 sandbox) 2))`
+// (emitted by `-O2` loop versioning): `== 2 -> 0`, `!= 2 -> 1`, deleting z, the compare, and the then-dead `l.tc.load`.
+func xaBeLeafRwR2z(ref any, zn any) any {
+	zi := xaBeLeafRwDop(ref, zn, "l.zext")
+	zas := func() any { if alTruthy(zi) { return xaAirInstArgs(zi) }; return nil }()
+	cn := func() any {
+		if (alTruthy(zi) &&
+			alEqual(xaBeLeafRwDty(zi), "i64") &&
+			(xaListLen(zas) == 2) &&
+			pairp(alHead(zas)) &&
+			alEq(alHead(alHead(zas)), alSym("imm-type")) &&
+			alEqual(alStr(nth(1, alHead(zas))), "i64")) {
+			return xaBeLeafRwVname(nth(1, zas))
+		} else {
+			return nil
+		}
+	}()
+	ci := func() any { if alTruthy(cn) { return xaBeLeafRwDinst(ref, cn) }; return nil }()
+	cop := func() any { if alTruthy(ci) { return xaBeLeafRwOp(ci) }; return "" }()
+	tn := func() any { if alTruthy(ci) { return xaBeLeafRwSbOperand(ref, ci) }; return nil }()
+	if ((tn == nil) ||
+		(!(alEqual(cop, "l.eq") || alEqual(cop, "l.ne"))) ||
+		(!(xaBeLeafRwNuses(ref, cn) == 1))) {
+		return alSym("fail")
+	} else {
+		imm := []any{alSym("imm-i"), func() any { if alEqual(cop, "l.eq") { return 0 }; return 1 }()}
+		r1 := xaBeLeafRwDelDef(xaBeLeafRwSubst(ref, zn, imm), zn, alSym("r2"))
+		r2 := xaBeLeafRwDelDef(r1, cn, alSym("r2"))
+		r3 := func() any { if (xaBeLeafRwNuses(r2, tn) == 0) { return xaBeLeafRwDelDef(r2, tn, alSym("r2")) }; return r2 }()
+		return xaBeLeafRwDirty(xaBeLeafRwLog(r3, []any{alSym("r2z"), zn}))
 	}
 }
 

@@ -611,15 +611,15 @@ xa_be_x64_leaf_idx_disp(Ins) ->
         false -> 0
     end.
 
-%% True when r may be a SIB index (never rsp, and never a register whose low 3 bits are 100).
+%% True when r may be a SIB index (never rsp = 4; r12 = 12 is valid with REX.X = 1 per Intel SDM Vol 2 Table 2-3).
 xa_be_x64_leaf_idx_ok_p(R) ->
-    (is_number(R) andalso (not ((R band 7) =:= 4))).
+    (is_number(R) andalso (not (R =:= 4))).
 
 %% Audited x86-64 leaf MIR allowlist (Section 3.3): return the mask of GPRs ins names, or -1 to fail closed.
 %% Register-only integer and scalar SSE2 forms over the allowed GPRs and XMMs; with mem-p the base+disp, indexed SIB
-%% and scalar SSE foreign loads/stores of the catalogue (int32 displacements, index never rsp/r12, no gs:/fs:, no
-%% RIP-relative write); multiply / divide forms (`cqo`, `mul`, `imul`, `div`, `idiv`; never `div r32` 238); branches
-%% only to clone labels (keys of lm, the bailout label included).
+%% and scalar SSE foreign loads/stores of the catalogue (int32 displacements, index never rsp (r12 allowed via
+%% REX.X=1), no gs:/fs:, no RIP-relative write); multiply / divide forms (`cqo`, `mul`, `imul`, `div`, `idiv`; never
+%% `div r32` 238); branches only to clone labels (keys of lm, the bailout label included).
 xa_be_x64_leaf_mir_regs(Ins, Lm, Rmask, Win64P, Mo) ->
     Op = case (is_list(Ins) andalso Ins =/= []) of
         true -> al_car(Ins);
@@ -1456,7 +1456,16 @@ xa_be_x64_leaf_u_try(D, Flbl, Idx, Td) ->
         false -> nil
     end,
     U = case al_truthy(Ok) of
-        true -> xa_be_leaf_unbox_air_wits(al_car(Hit), Params, RetTy);
+        true ->
+            xa_be_leaf_unbox_air_wits_mod(
+                al_car(Hit),
+                case al_truthy(xa_be_leaf_fn_has_calls_p(al_car(Hit))) of
+                    true -> xa_be_leaf_idx_fn_map(Idx);
+                    false -> nil
+                end,
+                Params,
+                RetTy
+            );
         false -> nil
     end,
     case (U =:= nil orelse U =:= []) of

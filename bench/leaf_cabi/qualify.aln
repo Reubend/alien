@@ -73,11 +73,11 @@
   (or (null want) (and (q-rec-tier-is recs (nth 0 (car want)) (nth 1 (car want))) (q-cover-loop recs (cdr want)))))
 (def- q-rec-tier-is (recs nm tier) (cond ((null recs) nil) ((equal (q-r-name (car recs)) nm) (fx= (q-r-tier (car recs)) tier)) (t (q-rec-tier-is (cdr recs) nm tier))))
 
-;; Wave 4A-1 expected tiers of the Section 6.1 kernels. Win64 declines Tier 2 until its live RtlVirtualUnwind gate;
-;; the two Wave 4A-2 splice kernels are expected declines in Wave 4A-1.
+;; Wave 4A-2 expected tiers of the Section 6.1 kernels. Win64 declines Tier 2 until its live RtlVirtualUnwind gate;
+;; u64_hash_16 and buf_diff_32 qualify as Tier 1 across all 8 targets via Wave 4A-2 helper splicing.
 (def- q-want (target)
   (let ((w64 (equal target "x86-64-pc-windows-msvc")))
-    (list (list "pkt_parse" 1) (list "u64_hash_16" 0) (list "buf_diff_32" 0) (list "add1_int_pure" (if w64 0 2)) (list "read_u8" 1)
+    (list (list "pkt_parse" 1) (list "u64_hash_16" 1) (list "buf_diff_32" 1) (list "add1_int_pure" (if w64 0 2)) (list "read_u8" 1)
           (list "write_i32" (if w64 0 2)) (list "u64_mix" 1) (list "noop_alloc" 0))))
 (def- q-targets ()
   '("x86-64-linux" "x86-64-linux-android" "x86-64-pc-windows-msvc" "aarch64-linux" "aarch64-linux-android"
@@ -482,8 +482,65 @@
              (s14 (q-rebind-neg s13 dir om tw mf od dd wl))
              (s15 (q-hb-tests s14 comp dd dir))
              (s16 (q-coff-g-positive s15 comp dd dir src))
-             (s17 (q-apple-short-catch s16 comp od dd dir)))
-        (q-frames-positives s17 comp od dd dir src)))))
+             (s17 (q-apple-short-catch s16 comp od dd dir))
+             (s18 (q-fill-tests s17 comp oe de od dd dir wl)))
+        (q-frames-positives s18 comp od dd dir src)))))
+
+;; ---- Interior NOP-fill allowance positives and negatives (Sol-M2, Opus-L1; x86-64 and AArch64) ----
+
+;; First unreached interior run `(start . end)` inside insts (strictly ending at a reached instruction), or nil.
+(def- q-first-unseen-run (insts seen)
+  (cond
+    ((null insts) nil)
+    ((has seen (vec-ref (car insts) 0)) (q-first-unseen-run (cdr insts) seen))
+    (t (let ((rest (q-skip-unseen-run insts seen)))
+         (if (pairp rest) (cons (vec-ref (car insts) 0) (vec-ref (car rest) 0)) nil)))))
+(def- q-skip-unseen-run (insts seen)
+  (cond ((null insts) nil) ((has seen (vec-ref (car insts) 0)) insts) (t (q-skip-unseen-run (cdr insts) seen))))
+
+;; Patch bytes `[p, e)` of object o with `xorl %eax, %eax` (0x31 0xc0) followed by 1-byte NOPs (0x90): decodes cleanly
+;; with zero traps or calls so ONLY the byte-exact `q-fill-p` check rejects it.
+(def- q-patch-x64-plain-fill (o p e)
+  (q-patch-nops-loop (q-patch (q-o-bytes o) (fx+ (q-o-toff o) p) 49201 2) (fx+ (q-o-toff o) (fx+ p 2)) (fx+ (q-o-toff o) e)))
+(def- q-patch-nops-loop (b cur end)
+  (if (fx>= cur end) b (q-patch-nops-loop (q-patch b cur 144 1) (fx+ cur 1) end)))
+
+;; Write an interior-fill ELF fixture of kind via `xa-be-leaf-st-write-fill`; returns the parsed object or nil.
+(def- q-fill-obj (comp dir kind) (!fs !fs-ro !exec)
+  (let* ((p (cat dir "/fill_" kind ".o"))
+         (r (q-run (list comp "--call" "xa-be-leaf-st-write-fill" "--args" (cat "(\"" kind "\" \"" p "\")")))))
+    (if (fx= (at r 0) 0) (q-read p) nil)))
+
+(def- q-fill-tests (st comp oe de od dd dir wl) (!io !fs !fs-ro !exec)
+  (let* ((rh (q-rec oe "u64_hash_16"))
+         (fh (q-tile de (q-o-text oe) "x86-64" (q-r-foff rh) (fx+ (q-r-foff rh) (q-r-flen rh)) nil))
+         (frh (if (pairp fh) (q-reach oe (q-o-text oe) fh (q-r-foff rh)) nil))
+         (run (if frh (q-first-unseen-run fh (vec-ref frh 0)) nil))
+         (s0 (q-chk st "self-test elf-x64: u64_hash_16 fast body has a verified interior unreached NOP-fill run"
+               (and (pairp run) (fx>= (fx- (cdr run) (car run)) 2))))
+         (s1 (if (not (and (pairp run) (fx>= (fx- (cdr run) (car run)) 2)))
+               s0
+               (let ((t1 (q-neg s0 dir "elf-x64" "int3 (0xcc) patched into u64_hash_16 interior loop alignment fill"
+                           (q-text-patch oe (car run) 204 1) od dd wl nil nil)))
+                 (q-neg t1 dir "elf-x64" "same-length plain non-NOP (xor eax,eax) patched into u64_hash_16 interior alignment fill"
+                   (q-patch-x64-plain-fill oe (car run) (cdr run)) od dd wl nil nil))))
+         (xo (q-fill-obj comp dir "x64-ok")) (xm (q-fill-obj comp dir "x64-mis")) (xt (q-fill-obj comp dir "x64-trail"))
+         (ao (q-fill-obj comp dir "a64-ok")) (am (q-fill-obj comp dir "a64-mis")) (at (q-fill-obj comp dir "a64-trail"))
+         (fw (list (list "f" 1)))
+         (ok (and xo xm xt ao am at))
+         (s2 (q-chk s1 "self-test fill: x86-64 and AArch64 interior-fill fixtures written" ok)))
+    (if (not ok)
+      s2
+      (let* ((s3 (q-good s2 dir "elf-x64" "aligned interior NOP-fill fixture" (q-o-bytes xo) od dd fw nil nil))
+             (s4 (q-neg s3 dir "elf-x64" "misaligned interior NOP-fill run (not ending on 16/32-byte boundary)" (q-o-bytes xm) od dd fw nil nil))
+             (s5 (q-neg s4 dir "elf-x64" "trailing unreachable run at the end of a fast range" (q-o-bytes xt) od dd fw nil nil))
+             (s6 (q-good s5 dir "elf-a64" "aligned 32-byte interior nop-fill fixture" (q-o-bytes ao) od dd fw nil nil))
+             (s7 (q-neg s6 dir "elf-a64" "brk #0 (0xd4200000) patched into AArch64 interior nop alignment fill"
+                   (q-text-patch ao 12 3558866944 4) od dd fw nil nil))
+             (s8 (q-neg s7 dir "elf-a64" "same-length plain non-NOP (mov x0,#0) patched into AArch64 interior nop alignment fill"
+                   (q-text-patch ao 12 3531603968 4) od dd fw nil nil))
+             (s9 (q-neg s8 dir "elf-a64" "misaligned AArch64 interior nop-fill run (not ending on 32-byte boundary)" (q-o-bytes am) od dd fw nil nil)))
+        (q-neg s9 dir "elf-a64" "trailing unreachable run at the end of an AArch64 fast range" (q-o-bytes at) od dd fw nil nil)))))
 
 ;; ---- Two-export Apple negative control re-emitted from the alternate catch-depth branch (Test #12, Sol R9-1, R2-M4) ----
 

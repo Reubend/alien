@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 113 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 116 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -436,6 +436,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_subst_is(auto is, auto nm, auto o, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_rm_inst(auto is, auto ins, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_repl_is(auto is, auto old, auto new_, auto acc);
+[[nodiscard]] AlVal xa_be_leaf_rw_repl_is_many(auto is, auto old, auto news, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_refs_to_blks(auto ref, auto names, auto nm, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_refs_match(auto pb, auto rs, auto nm, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_rename_bref(auto r, auto tgt);
@@ -1064,6 +1065,31 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// Replace instruction old (by identity) with a list of instructions news in block bn of ref.
+[[nodiscard]] AlVal xa_be_leaf_rw_repl_inst_many(auto ref, auto bn, auto old, auto news) {
+  const auto b = xa_be_leaf_rw_blk(ref, bn);
+  return xa_be_leaf_rw_put_blk(
+    ref,
+    xa_be_leaf_rb_mk(
+      bn,
+      xa_be_leaf_rb_params(b),
+      xa_be_leaf_rw_repl_is_many(xa_be_leaf_rb_insts(b), old, news, nullptr),
+      xa_be_leaf_rb_term(b),
+      xa_be_leaf_rb_attrs(b)
+    )
+  );
+}
+
+[[nodiscard]] AlVal xa_be_leaf_rw_repl_is_many(auto is, auto old, auto news, auto acc) {
+  if (al_is_null(is)) {
+    return al_reverse(acc);
+  } else if (al_eq(al_head(is), old)) {
+    return xa_rev_prepend(acc, xa_append_fast(news, al_tail(is)));
+  } else {
+    return xa_be_leaf_rw_repl_is_many(al_tail(is), old, news, al_cons(al_head(is), acc));
+  }
+}
+
 /// Replace the terminator of block bn.
 [[nodiscard]] AlVal xa_be_leaf_rw_set_term(auto ref, auto bn, auto tm) {
   const auto b = xa_be_leaf_rw_blk(ref, bn);
@@ -1683,6 +1709,39 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto r2 = xa_be_leaf_rw_del_def(r1, cn, al_sym("r2"));
     const auto r3 = al_if((xa_be_leaf_rw_nuses(r2, tn) == int64_t{0}), [&]() { return xa_be_leaf_rw_del_def(r2, tn, al_sym("r2")); }, [&]() { return r2; });
     return xa_be_leaf_rw_dirty(xa_be_leaf_rw_prune(xa_be_leaf_rw_log(r3, al_list(al_sym("r2"), bn))));
+  }
+}
+
+/// (R2z) Invariant I1 sandbox fold on a zext'd compare `z = (l.zext i64 (l.eq|l.ne (l.tc.load i64 sandbox) 2))`
+/// (emitted by `-O2` loop versioning): `== 2 -> 0`, `!= 2 -> 1`, deleting z, the compare, and the then-dead `l.tc.load`.
+[[nodiscard]] AlVal xa_be_leaf_rw_r2z(auto ref, auto zn) {
+  const auto zi = xa_be_leaf_rw_dop(ref, zn, "l.zext");
+  const auto zas = al_if(al_truthy(zi), [&]() { return xa_air_inst_args(zi); }, [&]() { return nullptr; });
+  const auto cn = [&]() -> AlVal {
+    if (al_truthy(zi) &&
+      al_equal(xa_be_leaf_rw_dty(zi), "i64") &&
+      (xa_list_len(zas) == int64_t{2}) &&
+      al_is_pair(al_head(zas)) &&
+      al_eq(al_head(al_head(zas)), al_sym("imm-type")) &&
+      al_equal(al_str(al_nth(int64_t{1}, al_head(zas))), "i64")) {
+      return xa_be_leaf_rw_vname(al_nth(int64_t{1}, zas));
+    } else {
+      return nullptr;
+    }
+  }();
+  const auto ci = al_if(al_truthy(cn), [&]() { return xa_be_leaf_rw_dinst(ref, cn); }, [&]() { return nullptr; });
+  const auto cop = al_if(al_truthy(ci), [&]() { return xa_be_leaf_rw_op(ci); }, [&]() { return ""; });
+  const auto tn = al_if(al_truthy(ci), [&]() { return xa_be_leaf_rw_sb_operand(ref, ci); }, [&]() { return nullptr; });
+  if (al_is_null(tn) ||
+    (!(al_equal(cop, "l.eq") || al_equal(cop, "l.ne"))) ||
+    (!(xa_be_leaf_rw_nuses(ref, cn) == int64_t{1}))) {
+    return al_sym("fail");
+  } else {
+    const auto imm = al_list(al_sym("imm-i"), (al_equal(cop, "l.eq") ? int64_t{0} : int64_t{1}));
+    const auto r1 = xa_be_leaf_rw_del_def(xa_be_leaf_rw_subst(ref, zn, imm), zn, al_sym("r2"));
+    const auto r2 = xa_be_leaf_rw_del_def(r1, cn, al_sym("r2"));
+    const auto r3 = al_if((xa_be_leaf_rw_nuses(r2, tn) == int64_t{0}), [&]() { return xa_be_leaf_rw_del_def(r2, tn, al_sym("r2")); }, [&]() { return r2; });
+    return xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(r3, al_list(al_sym("r2z"), zn)));
   }
 }
 

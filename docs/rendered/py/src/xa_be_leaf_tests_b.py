@@ -407,7 +407,11 @@ def xa_be_leaf_st_mir_cases():
         ["x64-win64-rdi-forbidden", xa_be_x64_leaf_mir_regs([1, 0, 7], lm, w64, True, None), -1],
         ["x64-div-r32-forbidden", xa_be_x64_leaf_mir_regs([238, 11], lm, sys, None, True), -1],
         ["x64-index-rsp-forbidden", xa_be_x64_leaf_mir_regs([44, 0, 7, 4], lm, sys, None, True), -1],
-        ["x64-index-r12-forbidden", xa_be_x64_leaf_mir_regs([44, 0, 7, 12], lm, sys_cs, None, True), -1],
+        [
+            "x64-index-r12-allowed",
+            al_bool((xa_be_x64_leaf_mir_regs([44, 0, 7, 12], lm, sys_cs, None, True) > 0)),
+            True
+        ],
         ["x64-disp-over-int32", xa_be_x64_leaf_mir_regs([2, 0, 7, 4294967296], lm, sys, None, True), -1],
         ["x64-call-forbidden", xa_be_x64_leaf_mir_regs([9, "rt_div_zero"], lm, sys, None, True), -1],
         ["x64-rbx-needs-cs", xa_be_x64_leaf_mir_regs([1, 3, 0], lm, sys, None, None), -1],

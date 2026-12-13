@@ -1,9 +1,8 @@
 ;;; bench/leaf_cabi/kernels.aln -- the Section 6.1 benchmark kernels of docs/ALIEN-LEAF-CABI-DESIGN.md, verbatim.
 ;;; Build: alien --file kernels.aln -O2 --lib --strict-c-abi --strict-types --caps ffi --out-obj kernels.o
-;;; Wave 4A-1 tiers (SysV, Android, AArch64 Linux/Android/Apple): pkt_parse 1, add1_int_pure 2, read_u8 1,
-;;; write_i32 2, u64_mix 1, noop_alloc 0 (negative fixture: never a leaf). Win64 declines the two Tier-2 kernels until
-;;; its live RtlVirtualUnwind gate passes. u64_hash_16 and buf_diff_32 need Wave 4A-2 helper splicing and are expected
-;;; declines in Wave 4A-1 (qualify.aln states every expected tier per target).
+;;; Wave 4A-2 tiers (SysV, Android, AArch64 Linux/Android/Apple): pkt_parse 1, u64_hash_16 1, buf_diff_32 1,
+;;; add1_int_pure 2, read_u8 1, write_i32 2, u64_mix 1, noop_alloc 0 (negative fixture: never a leaf). Win64 declines
+;;; the two Tier-2 kernels until its live RtlVirtualUnwind gate passes (qualify.aln states every expected tier).
 
 (def pkt-parse ((p int) (out int)) -> int (!ffi)
   (if (and (> p 0) (> out 0))

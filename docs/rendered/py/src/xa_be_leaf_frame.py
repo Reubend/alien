@@ -521,15 +521,15 @@ def xa_be_x64_leaf_idx_disp(ins):
     else:
         return 0
 
-# True when r may be a SIB index (never rsp, and never a register whose low 3 bits are 100).
+# True when r may be a SIB index (never rsp = 4; r12 = 12 is valid with REX.X = 1 per Intel SDM Vol 2 Table 2-3).
 def xa_be_x64_leaf_idx_ok_p(r):
-    return (numberp(r) and al_bool((not al_num_eq((r & 7), 4))))
+    return (numberp(r) and al_bool((not al_equal(r, 4))))
 
 # Audited x86-64 leaf MIR allowlist (Section 3.3): return the mask of GPRs ins names, or -1 to fail closed.
 # Register-only integer and scalar SSE2 forms over the allowed GPRs and XMMs; with mem-p the base+disp, indexed SIB
-# and scalar SSE foreign loads/stores of the catalogue (int32 displacements, index never rsp/r12, no gs:/fs:, no
-# RIP-relative write); multiply / divide forms (`cqo`, `mul`, `imul`, `div`, `idiv`; never `div r32` 238); branches
-# only to clone labels (keys of lm, the bailout label included).
+# and scalar SSE foreign loads/stores of the catalogue (int32 displacements, index never rsp (r12 allowed via
+# REX.X=1), no gs:/fs:, no RIP-relative write); multiply / divide forms (`cqo`, `mul`, `imul`, `div`, `idiv`; never
+# `div r32` 238); branches only to clone labels (keys of lm, the bailout label included).
 def xa_be_x64_leaf_mir_regs(ins, lm, rmask, win64_p, mo):
     op = (head(ins) if pairp(ins) else None)
     mem_p = (mo[0] if vecp(mo) else mo)
@@ -1129,7 +1129,16 @@ def xa_be_x64_leaf_u_try(d, flbl, idx, td):
         if pairp(hit)
         else None
     )
-    u = (xa_be_leaf_unbox_air_wits(head(hit), params, ret_ty) if al_truthy(ok) else None)
+    u = (
+        xa_be_leaf_unbox_air_wits_mod(
+            head(hit),
+            (xa_be_leaf_idx_fn_map(idx) if al_truthy(xa_be_leaf_fn_has_calls_p(head(hit))) else None),
+            params,
+            ret_ty
+        )
+        if al_truthy(ok)
+        else None
+    )
     if (u is None):
         return None
     else:

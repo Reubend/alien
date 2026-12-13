@@ -751,7 +751,7 @@ inline std::string al_string_downcase(std::string s) {
       int64_t{0},
       amask
     );
-  } else if (al_equal(xar_case_k, al_sym("ubfm")) || al_equal(xar_case_k, al_sym("sbfm")) || al_equal(xar_case_k, al_sym("and-bm")) || al_equal(xar_case_k, al_sym("orr-bm")) || al_equal(xar_case_k, al_sym("eor-bm")) || al_equal(xar_case_k, al_sym("and-bm0")) || al_equal(xar_case_k, al_sym("orr-bm0")) || al_equal(xar_case_k, al_sym("eor-bm0"))) {
+  } else if (al_equal(xar_case_k, al_sym("ubfm")) || al_equal(xar_case_k, al_sym("sbfm"))) {
     return xa_be_a64_leaf_xfer(
       ins,
       s,
@@ -759,6 +759,19 @@ inline std::string al_string_downcase(std::string s) {
       sexp(int64_t{2}),
       nullptr,
       nullptr,
+      al_sym("g"),
+      nullptr,
+      int64_t{0},
+      amask
+    );
+  } else if (al_equal(xar_case_k, al_sym("and-bm")) || al_equal(xar_case_k, al_sym("orr-bm")) || al_equal(xar_case_k, al_sym("eor-bm")) || al_equal(xar_case_k, al_sym("and-bm0")) || al_equal(xar_case_k, al_sym("orr-bm0")) || al_equal(xar_case_k, al_sym("eor-bm0"))) {
+    return xa_be_a64_leaf_xfer(
+      ins,
+      s,
+      int64_t{5},
+      sexp(int64_t{2}),
+      nullptr,
+      true,
       al_sym("g"),
       nullptr,
       int64_t{0},
@@ -2869,7 +2882,18 @@ inline std::string al_string_downcase(std::string s) {
       );
     }
   );
-  const auto u = al_if(al_truthy(ok), [&]() { return xa_be_leaf_unbox_air_wits(al_head(hit), ps, rt); }, [&]() { return nullptr; });
+  const auto u = [&]() -> AlVal {
+    if (al_truthy(ok)) {
+      return xa_be_leaf_unbox_air_wits_mod(
+        al_head(hit),
+        al_if(al_truthy(xa_be_leaf_fn_has_calls_p(al_head(hit))), [&]() { return xa_be_leaf_idx_fn_map(idx); }, [&]() { return nullptr; }),
+        ps,
+        rt
+      );
+    } else {
+      return nullptr;
+    }
+  }();
   if (al_is_null(u)) {
     return nullptr;
   } else {

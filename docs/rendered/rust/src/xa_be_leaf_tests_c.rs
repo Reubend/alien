@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 31 fns, 0 structs | 4 effectful]
+// [Alien pure view (rust) | 56 fns, 0 structs | 6 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -850,6 +850,682 @@ pub fn xa_be_leaf_st_obj_cli_short_catch() -> Val {
     xa_compile_air_obj_cli_opts(map_put(xa_obj_cli_parse(xa_obj_cli_after_dd(sys_argv()), xa_obj_cli_hosted_defaults()), "leaf-test-short-catch", true))
 }
 
+/// Build fn-map from parsed AIR module text src and run `xa-be-leaf-unify-mod` on function rname.
+pub fn xa_be_leaf_stc_mod_unify(src: Val, rname: Val, cps: Val, cret: Val) -> Val {
+    let pr = xa_air_parse_str(src);
+    if al_truthy(&(xa_air_err_p(pr))) {
+        panic!("{}", concat("xa-be-leaf-stc-mod-unify: parse failed: ", tail(pr).to_string()));
+    } else {
+        let fm = xa_be_leaf_stc_fm(xa_air_mod_funcs(tail(pr)), HashMap::new());
+        xa_be_leaf_unify_mod(fm.get(rname), fm, cps, cret)
+    }
+}
+
+pub fn xa_be_leaf_stc_fm(fs: Val, m: Val) -> Val {
+    if fs.is_none() {
+        m
+    } else {
+        xa_be_leaf_stc_fm(tail(fs), map_put(m, xa_air_fn_name(head(fs)).to_string(), head(fs)))
+    }
+}
+
+/// Run `xa-be-leaf-splice-helpers` on function rname of AIR module text src.
+pub fn xa_be_leaf_stc_mod_splice(src: Val, rname: Val) -> Val {
+    let pr = xa_air_parse_str(src);
+    if al_truthy(&(xa_air_err_p(pr))) {
+        panic!("{}", concat("xa-be-leaf-stc-mod-splice: parse failed: ", tail(pr).to_string()));
+    } else {
+        let fm = xa_be_leaf_stc_fm(xa_air_mod_funcs(tail(pr)), HashMap::new());
+        xa_be_leaf_splice_helpers(fm.get(rname), fm)
+    }
+}
+
+/// Fixture for R2z: `(l.zext i64 (cmp (l.tc.load i64 sandbox) k))`.
+pub fn xa_be_leaf_fx_r2z(cmp: Val, k: Val) -> Val {
+    concat("(air-module m (func f ((x val)) -> (val) (attrs (effects read))", " (block entry ((x val)) (= (sb i64) (l.tc.load (type i64) (sym sandbox)))", " (= (c b1) (", cmp, " sb (i ", k.to_string(), "))) (= (z i64) (l.zext (type i64) c))", " (= (w i64) (l.val.bits x)) (= (sh i64) (l.shl z (i 3))) (= (s i64) (l.add w sh))", " (= (r val) (l.fix.word s)) (ret r))))")
+}
+
+/// Fixture for R5u + Granlund-Montgomery constant-divisor `u64-rem` (m = 5165088340638674453 for d = 100).
+pub fn xa_be_leaf_fx_gm(m: Val) -> Val {
+    concat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (tg i64) (l.and w (i 7))) (= (c b1) (l.eq tg (i 0))) (br c lb0 lb1))", " (block lb0 () (= (u0 i64) (l.sar w (i 3))) (jump lb2 u0))", " (block lb1 () (attrs cold) (= (u1 i64) (call.rt (sym rt_w1d_val_to_low_u64) x)) (jump lb2 u1))", " (block lb2 ((u i64)) (= (t1 i64) (l.umulh u (i ", m.to_string(), "))) (= (t2 i64) (l.sub u t1))", " (= (t3 i64) (l.shr t2 (i 1))) (= (t4 i64) (l.add t1 t3)) (= (q i64) (l.shr t4 (i 6)))", " (= (qd i64) (l.mul q (i 100))) (= (rm i64) (l.sub u qd))", " (= (rv val) (call.rt (sym rt_w1d_u64_to_val) rm)) (ret rv))))")
+}
+
+/// Fixture for R5u with variable-count `l.shl (i 1) k` bounded by `k <= lim`.
+pub fn xa_be_leaf_fx_vsh(lim: Val) -> Val {
+    concat("(air-module m (func f ((k val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", " (block entry ((k val)) (= (w i64) (l.val.bits k)) (= (u i64) (l.sar w (i 3)))", " (= (ok b1) (l.ule u (i ", lim.to_string(), "))) (br ok go bad))", " (block bad () (= (z val) (h.const (i 0))) (ret z))", " (block go () (= (s i64) (l.shl (i 1) u)) (= (rv val) (call.rt (sym rt_w1d_u64_to_val) s)) (ret rv))))")
+}
+
+/// Fixture for R7b (`-> bool` join of `l.select` of `h.const t`/`nil`) and `R11bj` (two `bool` params compared via `eq`).
+pub fn xa_be_leaf_fx_r7b_join() -> Val {
+    concat("(air-module m (func f ((a val) (b val)) -> (val)", " (block entry ((a val) (b val)) (= (wa i64) (l.val.bits a)) (= (wb i64) (l.val.bits b))", " (= (c b1) (l.eq wa wb)) (= (ct val) (h.const t)) (= (cn val) (h.const nil))", " (= (sel val) (l.select c ct cn)) (jump j sel)) (block j ((r val)) (ret r))))")
+}
+
+pub fn xa_be_leaf_fx_r7b_eq() -> Val {
+    concat("(air-module m (func f ((a val) (b val)) -> (val)", " (block entry ((a val) (b val)) (= (wa i64) (l.val.bits a)) (= (wb i64) (l.val.bits b))", " (= (c1 b1) (l.eq wa (i 0))) (= (c2 b1) (l.eq wb (i 0))) (= (ct val) (h.const t)) (= (cn val) (h.const nil))", " (= (s1 val) (l.select c1 cn ct)) (= (s2 val) (l.select c2 cn ct)) (jump j s1 s2))", " (block j ((b1 val) (b2 val)) (= (w1 i64) (l.val.bits b1)) (= (w2 i64) (l.val.bits b2))", " (= (eqb b1) (l.eq w1 w2)) (= (k1 val) (h.const (i 1))) (= (k0 val) (h.const (i 0)))", " (= (rv val) (l.select eqb k1 k0)) (ret rv))))")
+}
+
+pub fn xa_be_leaf_fx_r11bj() -> Val {
+    concat("(air-module m (func f ((a val) (b val)) -> (val)", " (block entry ((a val) (b val)) (= (wa i64) (l.val.bits a)) (= (wb i64) (l.val.bits b))", " (= (c b1) (l.eq wa wb)) (= (k1 val) (h.const (i 1))) (= (k0 val) (h.const (i 0)))", " (= (rv val) (l.select c k1 k0)) (ret rv))))")
+}
+
+/// Fixture for R3w (`rt_ffi_write_i64` of `box-rt` on masked or unmasked u64 word, with/without base guard & disp).
+pub fn xa_be_leaf_fx_r3w(box_rt: Val, mask: Val, guard_p: Val, disp: Val) -> Val {
+    concat("(air-module m (func f ((p val) (x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn) (caps ffi))", " (block entry ((p val) (x val)) (= (wp i64) (l.val.bits p))", if al_truthy(&(guard_p)) {
+        " (= (gp b1) (l.gt wp (i 0))) (br gp go bad))"
+    } else {
+        " (jump go))"
+    }, " (block bad () (= (neg val) (h.const (i -1))) (ret neg))", " (block go () (= (wx i64) (l.val.bits x)) (= (tx i64) (l.and wx (i 7))) (= (cx b1) (l.eq tx (i 0))) (br cx lb0 lb1))", " (block lb0 () (= (u0 i64) (l.sar wx (i 3))) (jump lb2 u0))", " (block lb1 () (attrs cold) (= (u1 i64) (call.rt (sym rt_w1d_val_to_low_u64) x)) (jump lb2 u1))", " (block lb2 ((u i64))", if al_truthy(&(mask)) {
+        concat(" (= (um i64) (l.and u (i ", mask.to_string(), "))) (= (bx val) (call.rt (sym ", box_rt, ") um))")
+    } else {
+        concat(" (= (um i64) (l.xor u (i 1))) (= (bx val) (call.rt (sym ", box_rt, ") um))")
+    }, " (= (fvw i64) (l.val.bits bx)) (= (fvt i64) (l.and fvw (i 7))) (= (fvf b1) (l.eq fvt (i 0))) (br fvf ffv ffcl))", " (block ffv () (= (ffb i64) (l.shr wp (i 3))) (= (ffp ptr) (l.i64.to.ptr ffb) (cap ffi))", " (= (ffi i64) (l.sar fvw (i 3))) (l.store (type i64) ffp (i ", disp.to_string(), ") ffi) (= (vn val) (h.const nil)) (jump ffjn vn))", " (block ffcl () (attrs cold) (= (vo val) (h.const (i 0))) (= (fc val) (call.rt (sym rt_ffi_write_i64) p vo bx) (cap ffi)) (jump ffjn fc))", " (block ffjn ((fr val)) (= (ok val) (h.const (i 0))) (ret ok))))")
+}
+
+/// Fixture for R3w on `rt_ffi_write_u64_be` (unconstrained u64 box).
+pub fn xa_be_leaf_fx_r3w_u64be() -> Val {
+    concat("(air-module m (func f ((p val) (x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn) (caps ffi))", " (block entry ((p val) (x val)) (= (wp i64) (l.val.bits p)) (= (gp b1) (l.gt wp (i 0))) (br gp go bad))", " (block bad () (= (neg val) (h.const (i -1))) (ret neg))", " (block go () (= (wx i64) (l.val.bits x)) (= (tx i64) (l.and wx (i 7))) (= (cx b1) (l.eq tx (i 0))) (br cx lb0 lb1))", " (block lb0 () (= (u0 i64) (l.sar wx (i 3))) (jump lb2 u0))", " (block lb1 () (attrs cold) (= (u1 i64) (call.rt (sym rt_w1d_val_to_low_u64) x)) (jump lb2 u1))", " (block lb2 ((u i64)) (= (um i64) (l.xor u (i 1))) (= (bx val) (call.rt (sym rt_w1d_u64_to_val) um))", " (= (fvw i64) (l.val.bits bx)) (= (fvt i64) (l.and fvw (i 7))) (= (fvf b1) (l.eq fvt (i 0))) (br fvf ffv ffcl))", " (block ffv () (= (ffq b1) (l.ge fvw (i 0))) (br ffq ffok ffcl))", " (block ffok () (= (ffb i64) (l.shr wp (i 3))) (= (ffp ptr) (l.i64.to.ptr ffb) (cap ffi))", " (= (ffi i64) (l.shr fvw (i 3))) (= (bs i64) (l.bswap ffi)) (l.store (type i64) ffp (i 0) bs)", " (= (vn val) (h.const nil)) (jump ffjn vn))", " (block ffcl () (attrs cold) (= (vo val) (h.const (i 0))) (= (fc val) (call.rt (sym rt_ffi_write_u64_be) p vo bx) (cap ffi)) (jump ffjn fc))", " (block ffjn ((fr val)) (= (ok val) (h.const (i 0))) (ret ok))))")
+}
+
+/// B0 / interval / rewrite positive and negative cases.
+pub fn xa_be_leaf_stc_w4a2_b0_cases() -> Val {
+    let cp1 = vec![cons("x", "i64")];
+    let cu1 = vec![cons("x", "u64")];
+    let cp2 = vec![cons("a", "i64"), cons("b", "i64")];
+    let cpu = vec![cons("p", "c-ptr"), cons("x", "u64")];
+    let u_r2z_ne = xa_be_leaf_st_unify(xa_be_leaf_fx_r2z("l.ne", 2), cp1, "i64");
+    let u_r2z_eq = xa_be_leaf_st_unify(xa_be_leaf_fx_r2z("l.eq", 2), cp1, "i64");
+    let u_gm = xa_be_leaf_st_unify(xa_be_leaf_fx_gm(5165088340638674453), cu1, "i64");
+    let u_vsh = xa_be_leaf_st_unify(xa_be_leaf_fx_vsh(32), vec![cons("k", "i32")], "i64");
+    let u_r7j = xa_be_leaf_st_unify(xa_be_leaf_fx_r7b_join(), cp2, "bool");
+    let u_r7e = xa_be_leaf_st_unify(xa_be_leaf_fx_r7b_eq(), cp2, "i64");
+    let u_11bj = xa_be_leaf_st_unify(xa_be_leaf_fx_r11bj(), vec![cons("a", "bool"), cons("b", "bool")], "i64");
+    let u_r3w62 = xa_be_leaf_st_unify(
+        xa_be_leaf_fx_r3w("rt_w1d_u64_to_val", 4611686018427387903, true, 0),
+        cpu,
+        "i64"
+    );
+    let u_r3wi64 = xa_be_leaf_st_unify(xa_be_leaf_fx_r3w("rt_w1d_i64_to_val", None, true, 0), cpu, "i64");
+    let u_r3wbe = xa_be_leaf_st_unify(xa_be_leaf_fx_r3w_u64be(), cpu, "i64");
+    let uiv2_an = xa_be_leaf_st_an(
+        concat("(air-module m (func f ((n val)) -> (val)", " (block entry ((n val)) (jump hd (i 0)))", " (block hd ((i i64)) (= (c b1) (l.ge i (i 100))) (br c done body))", " (block body () (= (s i64) (l.shl i (i 3))) (= (a i64) (l.add s (i 8))) (= (i2 i64) (l.sar a (i 3))) (jump hd i2))", " (block done () (ret n))))"),
+        vec![cons("n", "tagged-61-signed")]
+    );
+    let lsub_an = xa_be_leaf_st_an(
+        concat("(air-module m (func f ((n val)) -> (val)", " (block entry ((n val)) (= (z val) (h.const (i 50))) (jump hd z))", " (block hd ((x val)) (= (w i64) (l.val.bits x)) (= (c b1) (l.le w (i 0))) (br c done body))", " (block body () (= (w2 i64) (l.sub w (i 8))) (= (x2 val) (l.fix.word w2)) (jump hd x2))", " (block done () (ret x))))"),
+        vec![cons("n", "tagged-61-signed")]
+    );
+    let sym_an = xa_be_leaf_st_an(
+        concat("(air-module m (func f ((n val)) -> (val)", " (block entry ((n val)) (jump hd (i 0)))", " (block hd ((i i64)) (= (c b1) (l.le (i 100) i)) (br c done body))", " (block body () (= (i2 i64) (l.add i (i 1))) (jump hd i2))", " (block done () (ret n))))"),
+        vec![cons("n", "tagged-61-signed")]
+    );
+    vec![
+        vec![
+            "w4a2-r2z-ne-tier1",
+            (
+                pairp(u_r2z_ne) &&
+                (!(al_truthy(&(xa_be_leaf_st_has_op_p(nth(1, u_r2z_ne), "l.tc.load", None)))))
+            ),
+            true
+        ],
+        vec![
+            "w4a2-r2z-eq-tier1",
+            (
+                pairp(u_r2z_eq) &&
+                (!(al_truthy(&(xa_be_leaf_st_has_op_p(nth(1, u_r2z_eq), "l.tc.load", None)))))
+            ),
+            true
+        ],
+        vec!["w4a2-r2z-eq-3-declines", xa_be_leaf_st_unify(xa_be_leaf_fx_r2z("l.eq", 3), cp1, "i64"), None],
+        vec![
+            "w4a2-r5u-gm-rem-100-tier1",
+            xa_be_leaf_st_sum(u_gm),
+            vec![vec!["raw-u64-mod"], vec!["i64"], 0]
+        ],
+        vec![
+            "w4a2-r5u-gm-bad-magic-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_fx_gm(5165088340638674452), cu1, "i64"),
+            None
+        ],
+        vec!["w4a2-r5u-vsh-32-tier1", xa_be_leaf_st_sum(u_vsh), vec![vec!["raw-i32"], vec!["i64"], 0]],
+        vec![
+            "w4a2-r5u-vsh-64-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_fx_vsh(64), vec![cons("k", "i32")], "i64"),
+            None
+        ],
+        vec![
+            "w4a2-r7b-bool-join-ret-tier1",
+            (pairp(u_r7j) && (!(al_truthy(&(xa_be_leaf_st_has_op_p(nth(1, u_r7j), "h.const", None)))))),
+            true
+        ],
+        vec![
+            "w4a2-r7b-bool-eq-tier1",
+            xa_be_leaf_st_sum(u_r7e),
+            vec![vec!["tagged-61-signed", "tagged-61-signed"], vec!["i64"], 0]
+        ],
+        vec![
+            "w4a2-r11bj-two-bool-params-tier1",
+            xa_be_leaf_st_sum(u_11bj),
+            vec![vec!["raw-bool", "raw-bool"], vec!["i64"], 0]
+        ],
+        vec![
+            "w4a2-r3w-write-i64-62bit-tier1",
+            xa_be_leaf_st_sum(u_r3w62),
+            vec![vec!["tagged-56-ptr", "raw-u64-mod"], vec!["i64"], 0]
+        ],
+        vec![
+            "w4a2-r3w-write-i64-unbounded-u64-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_fx_r3w("rt_w1d_u64_to_val", None, true, 0), cpu, "i64"),
+            None
+        ],
+        vec![
+            "w4a2-r3w-write-i64-signed-box-tier1",
+            xa_be_leaf_st_sum(u_r3wi64),
+            vec![vec!["tagged-56-ptr", "raw-u64-mod"], vec!["i64"], 0]
+        ],
+        vec![
+            "w4a2-r3w-write-u64be-tier1",
+            xa_be_leaf_st_sum(u_r3wbe),
+            vec![vec!["tagged-56-ptr", "raw-u64-mod"], vec!["i64"], 0]
+        ],
+        vec![
+            "w4a2-r3w-missing-base-guard-declines",
+            xa_be_leaf_st_unify(
+                xa_be_leaf_fx_r3w("rt_w1d_u64_to_val", 4611686018427387903, None, 0),
+                cpu,
+                "i64"
+            ),
+            None
+        ],
+        vec![
+            "w4a2-r3w-wrong-disp-declines",
+            xa_be_leaf_st_unify(
+                xa_be_leaf_fx_r3w("rt_w1d_u64_to_val", 4611686018427387903, true, 8),
+                cpu,
+                "i64"
+            ),
+            None
+        ],
+        vec!["w4a2-iv-uiv2-step-bounds", xa_be_leaf_st_av(uiv2_an, "body", "i"), vec![0, 99, None]],
+        vec!["w4a2-iv-lsub-countdown-bounds", xa_be_leaf_st_av(lsub_an, "body", "x"), vec![8, 400, true]],
+        vec!["w4a2-iv-symmetric-bound", xa_be_leaf_st_av(sym_an, "body", "i"), vec![0, 99, None]]
+    ]
+}
+
+/// Build an 8-level doubling diamond DAG (`w -> a0 (2x) -> a1 (2x) -> ... -> a7 (2x)` = 256 transitive copies) to
+/// verify O(V+E) upfront size-DP rejection with zero exponential cloning.
+pub fn xa_be_leaf_fx_diamond_dag(k: Val, acc: Val) -> Val {
+    if (k > 7) {
+        concat("(air-module m (func leaf ((x val)) -> (val) (block e ((x val)) (ret x)))", acc, " (func w ((x val)) -> (val) (block e ((x val)) (= (r val) (call (sym a7) x)) (ret r))))")
+    } else {
+        let nm = concat("a", k.to_string());
+        let nxt = (if (k == 0) { "leaf" } else { concat("a", (al_wrap((k - 1))).to_string()) });
+        xa_be_leaf_fx_diamond_dag(al_wrap((k + 1)), concat(acc, " (func ", nm, " ((x val)) -> (val) (block e ((x val))", " (= (r1 val) (call (sym ", nxt, ") x)) (= (r2 val) (call (sym ", nxt, ") r1)) (ret r2)))"))
+    }
+}
+
+/// Wave 4A-2 helper-splicer positive and negative cases (Section 3.7 + Test #10).
+pub fn xa_be_leaf_stc_w4a2_sp_cases() -> Val {
+    let cp1 = vec![cons("x", "i64")];
+    let s_ct = concat("(air-module m", " (func b ((x val)) -> (val) (block e ((x val)) (= (w i64) (l.val.bits x)) (= (w2 i64) (l.add w (i 8))) (= (r val) (l.fix.word w2)) (ret r)))", " (func a ((x val)) -> (val) (block e ((x val)) (tailcall (sym b) x)))", " (func w ((x val)) -> (val) (block e ((x val)) (= (y val) (call (sym a) x))", "  (= (wy i64) (l.val.bits y)) (= (wy2 i64) (l.add wy (i 16))) (= (r val) (l.fix.word wy2)) (ret r))))");
+    let s_2c = concat("(air-module m", " (func h ((x val)) -> (val) (block e ((x val)) (jump join x)) (block join ((v val)) (ret v)))", " (func w ((x val)) -> (val) (block e ((x val)) (= (a val) (call (sym h) x)) (= (b val) (call (sym h) a)) (ret b))))");
+    let s_cu = concat("(air-module m", " (func hf ((x f64)) -> (f64) (block e ((x f64)) (= (y f64) (l.fadd x x)) (ret y)))", " (func w ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", "  (block e ((x val)) (= (p f64) (l.load (type f64) x (i 3)))", "  (= (r f64) (call.u (sym hf) p)) (= (b val) (call.rt (sym rt_f64_box) r)) (ret b))))");
+    let s_lp = concat("(air-module m", " (func lp ((i val) (n val)) -> (val) (attrs (effects div))", "  (block entry ((i val) (n val)) (= (wi i64) (l.val.bits i)) (= (wn i64) (l.val.bits n))", "   (= (c b1) (l.ge wi wn)) (br c done step))", "  (block step () (= (wi2 i64) (l.add wi (i 8))) (= (i2 val) (l.fix.word wi2)) (jump entry i2 n))", "  (block done () (ret i)))", " (func w ((n val)) -> (val) (attrs (effects div))", "  (block entry ((n val)) (= (wn i64) (l.val.bits n)) (= (ok b1) (l.ule wn (i 800))) (br ok go bad))", "  (block bad () (= (z val) (h.const (i 0))) (ret z))", "  (block go () (= (z0 val) (h.const (i 0))) (tailcall (sym lp) z0 n))))");
+    let s_zr = concat("(air-module m", " (func tr ((x val)) -> (val) (attrs (effects trap noreturn)) (block e ((x val)) (trap (sym type))))", " (func w ((x val)) -> (val) (attrs (effects trap noreturn))", "  (block e ((x val)) (= (w i64) (l.val.bits x)) (= (c b1) (l.eq w (i 0))) (br c ok bad))", "  (block ok () (ret x))", "  (block bad () (attrs cold) (= (y val) (call (sym tr) x)) (ret y))))");
+    let s_rec = "(air-module m (func r ((x val)) -> (val) (block e ((x val)) (tailcall (sym r) x))) (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym r) x))))";
+    let s_mut = "(air-module m (func a ((x val)) -> (val) (block e ((x val)) (tailcall (sym b) x))) (func b ((x val)) -> (val) (block e ((x val)) (tailcall (sym a) x))) (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym a) x))))";
+    let s_unk = "(air-module m (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym missing) x))))";
+    let s_mv = "(air-module m (func h ((x val)) -> (val val) (block e ((x val)) (ret x x))) (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym h) x))))";
+    let s_rg = "(air-module m (func h ((x val)) -> (val) (block e ((x val)) (ret x))) (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym h) x (attr ret-guard \"i64\")))))";
+    let s_cap = "(air-module m (func h ((x val)) -> (val) (attrs (caps ffi)) (block e ((x val)) (ret x))) (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym h) x))))";
+    let s_eff = "(air-module m (func h ((x val)) -> (val) (attrs (effects write)) (block e ((x val)) (ret x))) (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym h) x))))";
+    let s_prv = "(air-module m (func h ((x val)) -> (val) (attrs no-tc) (block e ((x val)) (ret x))) (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym h) x))))";
+    let s_ty = "(air-module m (func h ((x i64)) -> (val) (block e ((x i64)) (= (z val) (h.const (i 0))) (ret z))) (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym h) x))))";
+    let s_alc = "(air-module m (func h ((x val)) -> (val) (attrs (effects alloc)) (block e ((x val)) (= (p ptr) (l.alloc (i 24) (i 6152))) (= (v val) (l.tag p (i 1))) (ret v))) (func w ((x val)) -> (val) (attrs (effects alloc)) (block e ((x val)) (tailcall (sym h) x))))";
+    let s_tc = "(air-module m (func h ((x val)) -> (val) (attrs (effects read)) (block e ((x val)) (= (hp i64) (l.tc.load (type i64) (sym hp))) (= (v val) (l.fix.word hp)) (ret v))) (func w ((x val)) -> (val) (attrs (effects read)) (block e ((x val)) (tailcall (sym h) x))))";
+    let u_ct = xa_be_leaf_stc_mod_unify(s_ct, "w", cp1, "i64");
+    let u_2c = xa_be_leaf_stc_mod_unify(s_2c, "w", cp1, "i64");
+    let u_cu = xa_be_leaf_stc_mod_unify(s_cu, "w", vec![cons("x", "f64")], "f64");
+    let u_lp = xa_be_leaf_stc_mod_unify(s_lp, "w", vec![cons("n", "i32")], "i64");
+    let u_zr = xa_be_leaf_stc_mod_unify(s_zr, "w", cp1, "i64");
+    let sp_ct = xa_be_leaf_stc_mod_splice(s_ct, "w");
+    let sp_lp = xa_be_leaf_stc_mod_splice(s_lp, "w");
+    let lp_orig = xa_be_leaf_st_fn(s_lp, "lp");
+    let w_lp = xa_be_leaf_st_fn(s_lp, "w");
+    let w_ct = xa_be_leaf_st_fn(s_ct, "w");
+    vec![
+        vec![
+            "w4a2-sp-call-to-tailcall-tier1",
+            xa_be_leaf_st_sum(u_ct),
+            vec![vec!["tagged-61-signed"], vec!["i64"], 0]
+        ],
+        vec![
+            "w4a2-sp-call-to-tailcall-post-code-kept",
+            (if pairp(u_ct) { xa_be_leaf_st_has_op_p(nth(1, u_ct), "l.add", None) } else { None }),
+            true
+        ],
+        vec![
+            "w4a2-sp-two-calls-and-join-name-tier1",
+            xa_be_leaf_st_sum(u_2c),
+            vec![vec!["tagged-61-signed"], vec!["i64"], 0]
+        ],
+        vec!["w4a2-sp-call-u-f64-tier1", xa_be_leaf_st_sum(u_cu), vec![vec!["raw-f64"], vec!["f64"], 0]],
+        vec![
+            "w4a2-sp-self-loop-entry-tier1",
+            xa_be_leaf_st_sum(u_lp),
+            vec![vec!["raw-i32"], vec!["i64"], 0]
+        ],
+        vec![
+            "w4a2-sp-zero-ret-pruned-tier2",
+            xa_be_leaf_st_sum(u_zr),
+            vec![vec!["tagged-61-signed"], vec!["i64"], 1]
+        ],
+        vec!["w4a2-sp-direct-rec-declines", xa_be_leaf_stc_mod_splice(s_rec, "w"), None],
+        vec!["w4a2-sp-mutual-rec-declines", xa_be_leaf_stc_mod_splice(s_mut, "w"), None],
+        vec!["w4a2-sp-unknown-callee-declines", xa_be_leaf_stc_mod_splice(s_unk, "w"), None],
+        vec!["w4a2-sp-multi-value-declines", xa_be_leaf_stc_mod_splice(s_mv, "w"), None],
+        vec!["w4a2-sp-ret-guard-declines", xa_be_leaf_stc_mod_splice(s_rg, "w"), None],
+        vec!["w4a2-sp-cap-widening-declines", xa_be_leaf_stc_mod_splice(s_cap, "w"), None],
+        vec!["w4a2-sp-eff-widening-declines", xa_be_leaf_stc_mod_splice(s_eff, "w"), None],
+        vec!["w4a2-sp-priv-callee-declines", xa_be_leaf_stc_mod_splice(s_prv, "w"), None],
+        vec!["w4a2-sp-type-mismatch-declines", xa_be_leaf_stc_mod_splice(s_ty, "w"), None],
+        vec!["w4a2-sp-alloc-helper-declines", xa_be_leaf_stc_mod_unify(s_alc, "w", cp1, "i64"), None],
+        vec!["w4a2-sp-tc-helper-declines", xa_be_leaf_stc_mod_unify(s_tc, "w", cp1, "i64"), None],
+        vec![
+            "w4a2-sp-oversize-diamond-declines",
+            xa_be_leaf_stc_mod_splice(xa_be_leaf_fx_diamond_dag(0, ""), "w"),
+            None
+        ],
+        vec![
+            "w4a2-sp-verify-rejects-corrupt-edge-arg",
+            (
+                (!sp_lp.is_none()) &&
+                (!(al_truthy(&(xa_be_leaf_sp_verify(
+                    w_lp,
+                    sp_lp,
+                    vec![vec!["_li0_", lp_orig, "go", vec![vec![sym("var"), "n"], vec![sym("var"), "z0"]], None]]
+                )))))
+            ),
+            true
+        ],
+        vec![
+            "w4a2-sp-verify-rejects-wrong-cont",
+            (
+                (!sp_ct.is_none()) &&
+                (!(al_truthy(&(xa_be_leaf_sp_verify(
+                    w_ct,
+                    sp_ct,
+                    vec![vec!["_li1_", xa_be_leaf_st_fn(s_ct, "a"), "e", vec![vec![sym("var"), "x"]], None]]
+                )))))
+            ),
+            true
+        ]
+    ]
+}
+
+/// Fixture for Sol-H1: `v = l.fix.word(k)`, `w = l.val.bits(v)`, `(br (l.eq w cmp-val) bt bf)` returning 1 or 0.
+pub fn xa_be_leaf_fx_fixw(k: Val, cmp_val: Val, attr_s: Val) -> Val {
+    concat("(air-module m (func f ((x val)) -> (val)", " (block entry ((x val)) (= (v val) (l.fix.word (i ", k.to_string(), "))", attr_s, ")", "  (= (w i64) (l.val.bits v)) (= (c b1) (l.eq w (i ", cmp_val.to_string(), "))) (br c bt bf))", " (block bt () (= (r1 val) (h.const (i 1))) (ret r1))", " (block bf () (= (r0 val) (h.const (i 0))) (ret r0))))")
+}
+
+/// Variable `l.fix.word` counterpart of Sol-H1: `k = l.add 0 val`, `v = l.fix.word(k)`, branch on `w == cmp-val`.
+pub fn xa_be_leaf_fx_fixw_var(k: Val, cmp_val: Val) -> Val {
+    concat("(air-module m (func f ((x val)) -> (val)", " (block entry ((x val)) (= (k i64) (l.add (i 0) (i ", k.to_string(), "))) (= (v val) (l.fix.word k))", "  (= (w i64) (l.val.bits v)) (= (c b1) (l.eq w (i ", cmp_val.to_string(), "))) (br c bt bf))", " (block bt () (= (r1 val) (h.const (i 1))) (ret r1))", " (block bf () (= (r0 val) (h.const (i 0))) (ret r0))))")
+}
+
+/// Extract the single returned `(imm-i n)` integer of a constant-returning unified clone, or 'bad.
+pub fn xa_be_leaf_stc_ret_imm(u: Val) -> Val {
+    if u.is_none() {
+        sym("bad")
+    } else {
+        let f = nth(1, u);
+        let blks = xa_air_fn_blocks(f);
+        xa_be_leaf_stc_ret_imm_b(blks, 0, xa_air_v_nblks(blks), None)
+    }
+}
+
+pub fn xa_be_leaf_stc_ret_imm_b(blks: Val, b: Val, nb: Val, found: Val) -> Val {
+    if (b >= nb) {
+        if found.is_none() {
+            sym("bad")
+        } else {
+            head(found)
+        }
+    } else {
+        let tm = xa_air_blk_term(xa_air_v_blk_at(blks, b));
+        let op = xa_air_term_op(tm).to_string();
+        let as_ = xa_air_term_args(tm);
+        if (op == "ret") {
+            if (found.is_none() && pairp(as_) && pairp(head(as_)) && al_eq(head(head(as_)), sym("imm-i"))) {
+                xa_be_leaf_stc_ret_imm_b(blks, al_wrap((b + 1)), nb, vec![nth(1, head(as_))])
+            } else {
+                sym("bad")
+            }
+        } else {
+            xa_be_leaf_stc_ret_imm_b(blks, al_wrap((b + 1)), nb, found)
+        }
+    }
+}
+
+/// Build a caller calling non-returning `tr` followed by `n` unreachable calls to identity helper `id` (Sol-M1).
+pub fn xa_be_leaf_fx_dead_calls(n: Val) -> Val {
+    concat("(air-module m", " (func tr ((x val)) -> (val) (attrs (effects trap noreturn)) (block e ((x val)) (trap (sym type))))", " (func id ((x val)) -> (val) (block e ((x val)) (ret x)))", " (func w ((x val)) -> (val) (attrs (effects trap noreturn))", "  (block e ((x val)) (= (y0 val) (call (sym tr) x))", xa_be_leaf_fx_dead_calls_loop(1, n, ""), " (ret y", n.to_string(), "))))")
+}
+
+pub fn xa_be_leaf_fx_dead_calls_loop(i: Val, n: Val, acc: Val) -> Val {
+    if (i > n) {
+        acc
+    } else {
+        xa_be_leaf_fx_dead_calls_loop(al_wrap((i + 1)), n, concat(acc, " (= (y", i.to_string(), " val) (call (sym id) y", (al_wrap((i - 1))).to_string(), "))"))
+    }
+}
+
+/// Round-2 regression cases: Sol-H1 (immediate & variable `l.fix.word` + unaligned `val` IVs), Sol-H2 (deleted
+/// reachable call path & clone-body mutations rejected by `xa-be-leaf-sp-verify`), and Sol-M1 (unreachable `ret`
+/// in trap-only callee and 50 unreachable calls after non-returning call).
+pub fn xa_be_leaf_stc_w4a2_r2_cases() -> Val {
+    let cp1 = vec![cons("x", "i64")];
+    let iv_unaligned = xa_be_leaf_st_an(
+        concat("(air-module m (func f ((n val)) -> (val)", " (block entry ((n val)) (= (z val) (h.const (i 2))) (jump hd z))", " (block hd ((x val)) (= (w i64) (l.val.bits x)) (= (c b1) (l.gt w (i 5))) (br c body done))", " (block body () (= (w2 i64) (l.sub w (i 1))) (= (x2 val) (l.fix.word w2)) (jump hd x2))", " (block done () (ret x))))"),
+        vec![cons("n", "tagged-61-signed")]
+    );
+    let iv_nonz = xa_be_leaf_st_an(
+        concat("(air-module m (func f ((n val)) -> (val)", " (block entry ((n val)) (= (z val) (h.const nil)) (jump hd z))", " (block hd ((x val)) (= (w i64) (l.val.bits x)) (= (c b1) (l.lt w (i 80))) (br c body done))", " (block body () (= (w2 i64) (l.add w (i 8))) (= (x2 val) (l.fix.word w2)) (jump hd x2))", " (block done () (ret x))))"),
+        vec![cons("n", "tagged-61-signed")]
+    );
+    let an_forged = xa_be_leaf_st_an(xa_be_leaf_fx_fixw(7, 7, " (attr tag0 t)"), vec![cons("x", "tagged-61-signed")]);
+    let f_forged_ret = "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (v val) (l.fix.word (i 7)) (attr tag0 t)) (ret v))))";
+    let s_lp = concat("(air-module m", " (func lp ((i val) (n val)) -> (val) (attrs (effects div))", "  (block entry ((i val) (n val)) (= (wi i64) (l.val.bits i)) (= (wn i64) (l.val.bits n))", "   (= (c b1) (l.ge wi wn)) (br c done step))", "  (block step () (= (wi2 i64) (l.add wi (i 8))) (= (i2 val) (l.fix.word wi2)) (jump entry i2 n))", "  (block done () (ret i)))", " (func w ((n val)) -> (val) (attrs (effects div))", "  (block entry ((n val)) (= (wn i64) (l.val.bits n)) (= (ok b1) (l.ule wn (i 800))) (br ok go bad))", "  (block bad () (= (z val) (h.const (i 0))) (ret z))", "  (block go () (= (z0 val) (h.const (i 0))) (tailcall (sym lp) z0 n))))");
+    let w_lp = xa_be_leaf_st_fn(s_lp, "w");
+    let lp_orig = xa_be_leaf_st_fn(s_lp, "lp");
+    let sp_lp = xa_be_leaf_stc_mod_splice(s_lp, "w");
+    let rec_lp = vec![vec!["_li0_", lp_orig, "go", vec![vec![sym("var"), "z0"], vec![sym("var"), "n"]], None]];
+    let w_del = xa_be_leaf_st_fn(
+        "(air-module m (func w ((n val)) -> (val) (attrs (effects div)) (block entry ((n val)) (ret n))))",
+        "w"
+    );
+    let sp_lp_bad_inst = xa_be_leaf_stc_mod_splice(xa_be_leaf_st_mut(s_lp, "(l.add wi (i 8))", "(l.add wi (i 16))"), "w");
+    let s_deadret = concat("(air-module m", " (func tr ((x val)) -> (val) (attrs (effects trap noreturn))", "  (block e ((x val)) (trap (sym type))) (block dead () (ret x)))", " (func w ((x val)) -> (val) (attrs (effects trap noreturn))", "  (block e ((x val)) (= (y val) (call (sym tr) x)) (ret y))))");
+    let sp_dr = xa_be_leaf_stc_mod_splice(s_deadret, "w");
+    let sp_50 = xa_be_leaf_stc_mod_splice(xa_be_leaf_fx_dead_calls(50), "w");
+    let s_unreach = concat("(air-module m", " (func rec ((x val)) -> (val) (block e ((x val)) (tailcall (sym rec) x)))", " (func w ((x val)) -> (val)", "  (block e ((x val)) (jump ok x)) (block ok ((v val)) (ret v))", "  (block dead () (= (y val) (call (sym rec) x)) (ret y))))");
+    let sp_ur = xa_be_leaf_stc_mod_splice(s_unreach, "w");
+    vec![
+        vec![
+            "r2-sol-h1-fixw-imm-7-eq-7-returns-0",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw(7, 7, ""), cp1, "i64")),
+            0
+        ],
+        vec![
+            "r2-sol-h1-fixw-imm-7-eq-0-returns-1",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw(7, 0, ""), cp1, "i64")),
+            1
+        ],
+        vec![
+            "r2-sol-h1-fixw-imm-13-eq-8-returns-1",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw(13, 8, ""), cp1, "i64")),
+            1
+        ],
+        vec![
+            "r2-sol-h1-fixw-imm-neg1-eq-neg1-returns-0",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw(-1, -1, ""), cp1, "i64")),
+            0
+        ],
+        vec![
+            "r2-sol-h1-fixw-imm-neg1-eq-neg8-returns-1",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw(-1, -8, ""), cp1, "i64")),
+            1
+        ],
+        vec![
+            "r2-sol-h1-fixw-imm-16-aligned-returns-1",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw(16, 16, ""), cp1, "i64")),
+            1
+        ],
+        vec![
+            "r2-sol-h1-fixw-imm-neg16-aligned-returns-1",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw(-16, -16, ""), cp1, "i64")),
+            1
+        ],
+        vec![
+            "r2-sol-h1-fixw-var-7-eq-7-returns-0",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw_var(7, 7), cp1, "i64")),
+            0
+        ],
+        vec![
+            "r2-sol-h1-fixw-var-7-eq-0-returns-1",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw_var(7, 0), cp1, "i64")),
+            1
+        ],
+        vec![
+            "r2-sol-h1-fixw-forged-tag0-no-fold",
+            xa_be_leaf_iv_decision(an_forged, xa_be_leaf_iv_bidx(an_forged, "entry")),
+            None
+        ],
+        vec!["r2-sol-h1-fixw-forged-tag0-declines", xa_be_leaf_st_unify(f_forged_ret, cp1, "i64"), None],
+        vec![
+            "r2-sol-h1-val-iv-unaligned-lsub-widens",
+            nth(0, xa_be_leaf_st_av(iv_unaligned, "done", "x")),
+            xa_be_leaf_iv_smin()
+        ],
+        vec![
+            "r2-sol-h1-val-iv-nonz-entry-widens",
+            nth(0, xa_be_leaf_st_av(iv_nonz, "hd", "x")),
+            xa_be_leaf_iv_smin()
+        ],
+        vec![
+            "r2-sol-h2-sp-verify-good-accepts",
+            (if (!sp_lp.is_none()) { xa_be_leaf_sp_verify(w_lp, sp_lp, rec_lp) } else { None }),
+            true
+        ],
+        vec![
+            "r2-sol-h2-sp-verify-rejects-deleted-call-path",
+            if al_truthy(&(xa_be_leaf_ub_verify_air_p(w_del, None))) {
+                (!(al_truthy(&(xa_be_leaf_sp_verify(w_lp, w_del, rec_lp)))))
+            } else {
+                None
+            },
+            true
+        ],
+        vec![
+            "r2-sol-h2-sp-verify-rejects-mutated-clone-inst",
+            (!(al_truthy(&(xa_be_leaf_sp_verify(w_lp, sp_lp_bad_inst, rec_lp))))),
+            true
+        ],
+        vec![
+            "r2-sol-m1-dead-ret-callee-2blks",
+            if (!sp_dr.is_none()) {
+                if (xa_air_v_nblks(xa_air_fn_blocks(sp_dr)) == 2) {
+                    xa_be_leaf_ub_verify_air_p(sp_dr, None)
+                } else {
+                    None
+                }
+            } else {
+                None
+            },
+            true
+        ],
+        vec![
+            "r2-sol-m1-50-dead-calls-after-noret-2blks",
+            if (!sp_50.is_none()) {
+                if (xa_air_v_nblks(xa_air_fn_blocks(sp_50)) == 2) {
+                    xa_be_leaf_ub_verify_air_p(sp_50, None)
+                } else {
+                    None
+                }
+            } else {
+                None
+            },
+            true
+        ],
+        vec![
+            "r2-sol-m1-unreach-caller-blk-pruned",
+            (
+                (!sp_ur.is_none()) &&
+                (
+                    (xa_air_v_nblks(xa_air_fn_blocks(sp_ur)) == 2) &&
+                    (!al_truthy(&(xa_be_leaf_fn_has_calls_p(sp_ur))))
+                )
+            ),
+            true
+        ]
+    ]
+}
+
+/// Live multi-target Sol-H1 parity object writer (x86-64 / AArch64): compiles Sol-H1's exact AIR-L fixtures through
+/// the real leaf drivers into ELF object `path` exposing `xa_lf_fast_fw_{pos7,neg1,al16,var7}`. Returns t or nil.
+// !caps: (!fs)
+pub fn xa_be_leaf_st_write_fixw(isa: Val, path: Val) -> Val {
+    let c1 = xa_be_leaf_stc_fixw_fast(isa, "fw_pos7", xa_be_leaf_fx_fixw(7, 7, ""));
+    let c2 = xa_be_leaf_stc_fixw_fast(isa, "fw_neg1", xa_be_leaf_fx_fixw(-1, -8, ""));
+    let c3 = xa_be_leaf_stc_fixw_fast(isa, "fw_al16", xa_be_leaf_fx_fixw(16, 16, ""));
+    let c4 = xa_be_leaf_stc_fixw_fast(isa, "fw_var7", xa_be_leaf_fx_fixw_var(7, 7));
+    if (c1.is_none() || c2.is_none() || c3.is_none() || c4.is_none()) {
+        None
+    } else {
+        let code = xa_append_fast(c1, xa_append_fast(c2, xa_append_fast(c3, c4)));
+        let globs = vec!["xa_lf_fast_fw_pos7", "xa_lf_fast_fw_neg1", "xa_lf_fast_fw_al16", "xa_lf_fast_fw_var7"];
+        let b = if (isa == "x86-64") {
+            xa_emit_x64_obj_bundle(code, None, 0, globs, None, None)
+        } else {
+            xa_be_a64_emit_obj_bundle(code, None, 0, globs, None, xa_tgt_lookup("aarch64-linux"), None)
+        };
+        write_file(path, xa_obj_elf_emit(b));
+        true
+    }
+}
+
+pub fn xa_be_leaf_stc_fixw_fast(isa: Val, c_sym: Val, src: Val) -> Val {
+    let f = xa_be_leaf_st_fn(src, "f");
+    let d = xa_ffi_mk_export(c_sym, "f", vec![cons("x", "i64")], "i64");
+    let idx = map_put(HashMap::new(), "f", vec![f]);
+    let cl = if (isa == "x86-64") {
+        xa_be_x64_leaf_u_try(d, "f", idx, xa_tgt_lookup("x86-64-linux"))
+    } else {
+        xa_be_a64_leaf_u_try(d, "f", idx)
+    };
+    if ((!cl.is_none()) && (cl[3] == 1)) {
+        cl[1]
+    } else {
+        None
+    }
+}
+
+/// Qualify interior-fill ELF fixture emitter (Sol-M2 + Opus-L1): builds a minimal valid Tier-1 ELF object with an
+/// explicit interior alignment fill (aligned, misaligned, or trailing unreachable run) on AArch64 or x86-64.
+// !caps: (!fs)
+pub fn xa_be_leaf_st_write_fill(kind: Val, path: Val) -> Val {
+    let nop = 3573751839;
+    let ret = 3596551104;
+    let b4 = 335544321;
+    let mov1 = 3531604000;
+    let spec = (if (kind == "a64-ok") { vec![
+        "aarch64",
+        xa_be_leaf_stc_a64_words(vec![b4, 3019899104, ret, nop, nop, nop, nop, nop, mov1, ret, ret]),
+        4,
+        36,
+        40,
+        4
+    ] } else { (if (kind == "a64-mis") { vec![
+        "aarch64",
+        xa_be_leaf_stc_a64_words(vec![b4, 3019899072, ret, nop, nop, nop, nop, mov1, ret, ret]),
+        4,
+        32,
+        36,
+        4
+    ] } else { (if (kind == "a64-trail") { vec!["aarch64", xa_be_leaf_stc_a64_words(vec![b4, mov1, ret, nop, ret, ret]), 4, 16, 20, 4] } else { (if (kind == "x64-ok") { vec![
+        "x86-64",
+        xa_dwc_bytes(reverse(vec![235, 0, 72, 133, 255, 116, 9, 195, 15, 31, 132, 0, 0, 0, 0, 0, 144, 195, 195])),
+        2,
+        16,
+        18,
+        1
+    ] } else { (if (kind == "x64-mis") { vec![
+        "x86-64",
+        xa_dwc_bytes(reverse(vec![235, 0, 72, 133, 255, 116, 7, 195, 102, 15, 31, 68, 0, 0, 144, 195, 195])),
+        2,
+        14,
+        16,
+        1
+    ] } else { (if (kind == "x64-trail") { vec!["x86-64", xa_dwc_bytes(reverse(vec![235, 0, 195, 144, 195, 195])), 2, 3, 5, 1] } else { panic!("{}", concat("xa-be-leaf-st-write-fill: unknown kind ", kind)) }) }) }) }) }) });
+    let arch = nth(0, spec);
+    let tb = nth(1, spec);
+    let clen = nth(2, spec);
+    let flen = nth(3, spec);
+    let soff = nth(4, spec);
+    let slen = nth(5, spec);
+    let locs = vec![
+        xa_obj_mk_sym("xa_lf_fast_f", sym("text"), clen, flen, sym("func")),
+        xa_obj_mk_sym("xa_lf_slow_f", sym("text"), soff, slen, sym("func"))
+    ];
+    let globs = vec![xa_obj_mk_sym("f", sym("text"), 0, clen, sym("func"))];
+    let b0 = xa_obj_mk_bundle(arch, "linux", "elf64", true, "", 0, 0, tb, None, 0, None, None, locs, globs, None);
+    let b1 = xa_be_leaf_gm_set(
+        b0,
+        xa_be_leaf_gm_encode(vec![vec!["f", 1, 0, clen, clen, flen, soff, slen]]),
+        None
+    );
+    write_file(path, xa_obj_elf_emit(b1));
+    true
+}
+
+/// `csh` (`(l.shl phi 3)` header compare) positive + wrap-attack negative regressions (rule (f) / (g) after R733).
+pub fn xa_be_leaf_stc_csh_cases() -> Val {
+    let sd = vec![cons("n", "tagged-61-signed")];
+    let an_inc = xa_be_leaf_st_an(
+        concat("(air-module m (func f ((n val)) -> (val)", " (block entry ((n val)) (jump hd (i 0) (i 0)))", " (block hd ((i i64) (q i64)) (= (s i64) (l.shl i (i 3))) (= (c b1) (l.ge s (i 56))) (br c done body))", " (block body () (= (a i64) (l.add s (i 8))) (= (i2 i64) (l.sar a (i 3))) (= (q2 i64) (l.add q (i 32))) (jump hd i2 q2))", " (block done () (ret n))))"),
+        sd
+    );
+    let an_dec = xa_be_leaf_st_an(
+        concat("(air-module m (func f ((n val)) -> (val)", " (block entry ((n val)) (jump hd (i 10)))", " (block hd ((i i64)) (= (s i64) (l.shl i (i 3))) (= (c b1) (l.le s (i 1))) (br c done body))", " (block body () (= (i2 i64) (l.sub i (i 1))) (jump hd i2))", " (block done () (ret n))))"),
+        sd
+    );
+    let an_sym = xa_be_leaf_st_an(
+        concat("(air-module m (func f ((n val)) -> (val)", " (block entry ((n val)) (jump hd (i 56) (i 0)))", " (block hd ((b i64) (i i64)) (= (s i64) (l.shl i (i 3))) (= (c b1) (l.le b s)) (br c done body))", " (block body () (= (i2 i64) (l.add i (i 1))) (jump hd b i2))", " (block done () (ret n))))"),
+        sd
+    );
+    let an_zt = xa_be_leaf_st_an(
+        concat("(air-module m (func f ((n val)) -> (val)", " (block entry ((n val)) (jump hd (i 10)))", " (block hd ((i i64)) (= (s i64) (l.shl i (i 3))) (= (c b1) (l.ge s (i 56))) (br c done body))", " (block body () (= (i2 i64) (l.add i (i 1))) (jump hd i2))", " (block done () (ret n))))"),
+        sd
+    );
+    let an_w1 = xa_be_leaf_st_an(
+        concat("(air-module m (func f ((n val)) -> (val)", " (block entry ((n val)) (jump hd (i 1152921504606846976)))", " (block hd ((i i64)) (= (s i64) (l.shl i (i 3))) (= (c b1) (l.lt s (i 0))) (br c body done))", " (block body () (= (i2 i64) (l.add i (i 1))) (jump hd i2))", " (block done () (ret n))))"),
+        sd
+    );
+    let an_w2 = xa_be_leaf_st_an(
+        concat("(air-module m (func f ((n val)) -> (val)", " (block entry ((n val)) (jump hd (i 0)))", " (block hd ((i i64)) (= (s i64) (l.shl i (i 3))) (= (c b1) (l.lt s (i 9223372036854775807))) (br c body done))", " (block body () (= (i2 i64) (l.add i (i 1))) (jump hd i2))", " (block done () (ret n))))"),
+        sd
+    );
+    let an_w3 = xa_be_leaf_st_an(
+        concat("(air-module m (func f ((n val)) -> (val)", " (block entry ((n val)) (jump hd (i 0)))", " (block hd ((i i64)) (= (s i64) (l.shl i (i 3))) (= (c b1) (l.ge s (i -9223372036854775808))) (br c body done))", " (block body () (= (i2 i64) (l.sub i (i 1))) (jump hd i2))", " (block done () (ret n))))"),
+        sd
+    );
+    vec![
+        vec!["w4a2-csh-inc-uiv2-body-i-0-6", xa_be_leaf_st_av(an_inc, "body", "i"), vec![0, 6, None]],
+        vec!["w4a2-csh-inc-lockstep-q-0-192", xa_be_leaf_st_av(an_inc, "body", "q"), vec![0, 192, true]],
+        vec!["w4a2-csh-dec-nonmult8-body-i-1-10", xa_be_leaf_st_av(an_dec, "body", "i"), vec![1, 10, None]],
+        vec!["w4a2-csh-sym-passthrough-body-i-0-6", xa_be_leaf_st_av(an_sym, "body", "i"), vec![0, 6, None]],
+        vec![
+            "w4a2-csh-zero-trip-safe-folds",
+            xa_be_leaf_iv_decision(an_zt, xa_be_leaf_iv_bidx(an_zt, "hd")),
+            sym("true")
+        ],
+        vec![
+            "w4a2-csh-zero-trip-wrap-2p60-no-fold",
+            xa_be_leaf_iv_decision(an_w1, xa_be_leaf_iv_bidx(an_w1, "hd")),
+            None
+        ],
+        vec![
+            "w4a2-csh-inc-wrap-smax-widens",
+            nth(1, xa_be_leaf_st_av(an_w2, "hd", "i")),
+            xa_be_leaf_iv_smax()
+        ],
+        vec![
+            "w4a2-csh-dec-wrap-smin-widens",
+            nth(0, xa_be_leaf_st_av(an_w3, "hd", "i")),
+            xa_be_leaf_iv_smin()
+        ]
+    ]
+}
+
 /// Part C self-test entry: "OK <n>" or raises.
 pub fn xa_be_leaf_partc_selftest() -> Val {
     concat("OK ", (xa_be_leaf_st_loop(
@@ -860,7 +1536,19 @@ pub fn xa_be_leaf_partc_selftest() -> Val {
                 xa_be_leaf_stc_meta_cases(),
                 xa_append_fast(
                     xa_be_leaf_stc_replay_cases(),
-                    xa_append_fast(xa_be_leaf_stc_t9_cases(), xa_be_leaf_stc_t15b_cases())
+                    xa_append_fast(
+                        xa_be_leaf_stc_t9_cases(),
+                        xa_append_fast(
+                            xa_be_leaf_stc_t15b_cases(),
+                            xa_append_fast(
+                                xa_be_leaf_stc_w4a2_b0_cases(),
+                                xa_append_fast(
+                                    xa_be_leaf_stc_w4a2_sp_cases(),
+                                    xa_append_fast(xa_be_leaf_stc_w4a2_r2_cases(), xa_be_leaf_stc_csh_cases())
+                                )
+                            )
+                        )
+                    )
                 )
             )
         ),

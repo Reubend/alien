@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 113 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 116 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -489,6 +489,22 @@ pub fn xa_be_leaf_rw_repl_is(is: Val, old: Val, new: Val, acc: Val) -> Val {
         xa_append_fast(reverse(cons(new, acc)), tail(is))
     } else {
         xa_be_leaf_rw_repl_is(tail(is), old, new, cons(head(is), acc))
+    }
+}
+
+/// Replace instruction old (by identity) with a list of instructions news in block bn of ref.
+pub fn xa_be_leaf_rw_repl_inst_many(ref_: Val, bn: Val, old: Val, news: Val) -> Val {
+    let b = xa_be_leaf_rw_blk(ref_, bn);
+    xa_be_leaf_rw_put_blk(ref_, xa_be_leaf_rb_mk(bn, xa_be_leaf_rb_params(b), xa_be_leaf_rw_repl_is_many(xa_be_leaf_rb_insts(b), old, news, None), xa_be_leaf_rb_term(b), xa_be_leaf_rb_attrs(b)))
+}
+
+pub fn xa_be_leaf_rw_repl_is_many(is: Val, old: Val, news: Val, acc: Val) -> Val {
+    if is.is_none() {
+        reverse(acc)
+    } else if al_eq(head(is), old) {
+        xa_rev_prepend(acc, xa_append_fast(news, tail(is)))
+    } else {
+        xa_be_leaf_rw_repl_is_many(tail(is), old, news, cons(head(is), acc))
     }
 }
 
@@ -987,6 +1003,37 @@ pub fn xa_be_leaf_rw_r2(ref_: Val, bn: Val) -> Val {
         let r2 = xa_be_leaf_rw_del_def(r1, cn, sym("r2"));
         let r3 = (if (xa_be_leaf_rw_nuses(r2, tn) == 0) { xa_be_leaf_rw_del_def(r2, tn, sym("r2")) } else { r2 });
         xa_be_leaf_rw_dirty(xa_be_leaf_rw_prune(xa_be_leaf_rw_log(r3, vec![sym("r2"), bn])))
+    }
+}
+
+/// (R2z) Invariant I1 sandbox fold on a zext'd compare `z = (l.zext i64 (l.eq|l.ne (l.tc.load i64 sandbox) 2))`
+/// (emitted by `-O2` loop versioning): `== 2 -> 0`, `!= 2 -> 1`, deleting z, the compare, and the then-dead `l.tc.load`.
+pub fn xa_be_leaf_rw_r2z(ref_: Val, zn: Val) -> Val {
+    let zi = xa_be_leaf_rw_dop(ref_, zn, "l.zext");
+    let zas = (if al_truthy(&(zi)) { xa_air_inst_args(zi) } else { None });
+    let cn = if (al_truthy(&(zi)) &&
+            (xa_be_leaf_rw_dty(zi) == "i64") &&
+            (xa_list_len(zas) == 2) &&
+            pairp(head(zas)) &&
+            al_eq(head(head(zas)), sym("imm-type")) &&
+            ((nth(1, head(zas))).to_string() == "i64")) {
+        xa_be_leaf_rw_vname(nth(1, zas))
+    } else {
+        None
+    };
+    let ci = (if al_truthy(&(cn)) { xa_be_leaf_rw_dinst(ref_, cn) } else { None });
+    let cop = (if al_truthy(&(ci)) { xa_be_leaf_rw_op(ci) } else { "" });
+    let tn = (if al_truthy(&(ci)) { xa_be_leaf_rw_sb_operand(ref_, ci) } else { None });
+    if (tn.is_none() ||
+        (!((cop == "l.eq") || (cop == "l.ne"))) ||
+        (!(xa_be_leaf_rw_nuses(ref_, cn) == 1))) {
+        sym("fail")
+    } else {
+        let imm = vec![sym("imm-i"), (if (cop == "l.eq") { 0 } else { 1 })];
+        let r1 = xa_be_leaf_rw_del_def(xa_be_leaf_rw_subst(ref_, zn, imm), zn, sym("r2"));
+        let r2 = xa_be_leaf_rw_del_def(r1, cn, sym("r2"));
+        let r3 = (if (xa_be_leaf_rw_nuses(r2, tn) == 0) { xa_be_leaf_rw_del_def(r2, tn, sym("r2")) } else { r2 });
+        xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(r3, vec![sym("r2z"), zn]))
     }
 }
 

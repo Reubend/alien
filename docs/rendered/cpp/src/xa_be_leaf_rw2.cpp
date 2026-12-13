@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 122 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 133 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -444,6 +444,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_bool_q(auto ref, auto pset, auto q, auto ss, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_truthy_sites_p(auto ss, auto w);
 [[nodiscard]] AlVal xa_be_leaf_rw_truthy_sites(auto ref, auto ss, auto q);
+[[nodiscard]] AlVal xa_be_leaf_rw_bool_word_sites(auto ref, auto pset, auto ss, auto q, auto w);
+[[nodiscard]] AlVal xa_be_leaf_rw_bool_op_rw(auto ref, auto pset, auto o, auto q, auto w);
+[[nodiscard]] AlVal xa_be_leaf_rw_bool_q_ext(auto ref, auto pset, auto q, auto ss, auto acc);
+[[nodiscard]] AlVal xa_be_leaf_rw_pending_bool_acc(auto ref, auto ps, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_set_add(auto m, auto xs);
 [[nodiscard]] AlVal xa_be_leaf_rw_find_param(auto ps, auto n);
 [[nodiscard]] AlVal xa_be_leaf_rw_boxes_ns(auto ref, auto ns, auto acc);
@@ -1592,6 +1596,227 @@ template <typename C> inline auto al_reverse(const C& xs) {
         xa_be_leaf_rw_log(
           al_put(al_put(r1, "tags", al_put(al_get(r1, "tags"), pn, "raw-bool")), "vb", xa_be_leaf_rw_set_add(al_get(r1, "vb"), pset)),
           al_list(al_sym("r11"), pn, "raw-bool")
+        )
+      );
+    }
+  }
+}
+
+/// Canonical operand for a `val-bool` word w = `(l.val.bits v)` when v is in pset or a `t`/`nil` constant, else nil.
+[[nodiscard]] AlVal xa_be_leaf_rw_bool_word_canon(auto ref, auto pset, auto o) {
+  const auto wn = xa_be_leaf_rw_vname(o);
+  const auto wi = al_if(al_truthy(wn), [&]() { return xa_be_leaf_rw_dop(ref, wn, "l.val.bits"); }, [&]() { return nullptr; });
+  const auto vn = al_if(al_truthy(wi), [&]() { return xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(wi, int64_t{0})); }, [&]() { return nullptr; });
+  if (al_is_null(vn)) {
+    return nullptr;
+  } else if (al_truthy(al_member(vn, pset))) {
+    return al_list(al_sym("var"), vn);
+  } else {
+    return xa_be_leaf_rw_bool_const(ref, vn);
+  }
+}
+
+/// True when every read of `l.val.bits` word w is a truthiness test `(l.eq|l.ne w 7)` (either order) OR a boolean
+/// equality `(l.eq|l.ne w w2)` where w2 is also `(l.val.bits v2)` of a `val-bool` in pset or `h.const t`/`nil`.
+[[nodiscard]] AlVal xa_be_leaf_rw_bool_word_ok_p(auto ref, auto pset, auto ss, auto w) {
+  if (al_is_null(ss)) {
+    return true;
+  } else if (al_truthy([&]() -> AlVal {
+    const auto i = al_nth(int64_t{2}, al_head(ss));
+    const auto op = al_if(al_eq(al_nth(int64_t{1}, al_head(ss)), al_sym("inst")), [&]() { return xa_be_leaf_rw_op(i); }, [&]() { return ""; });
+    const auto a0 = al_if(al_is_pair(xa_air_inst_args(i)), [&]() { return xa_be_leaf_rw_arg(i, int64_t{0}); }, [&]() { return nullptr; });
+    const auto a1 = al_if((al_is_pair(xa_air_inst_args(i)) && al_is_pair(al_tail(xa_air_inst_args(i)))), [&]() { return xa_be_leaf_rw_arg(i, int64_t{1}); }, [&]() { return nullptr; });
+    return al_and(
+      (al_equal(op, "l.eq") || al_equal(op, "l.ne")),
+      [&]() -> AlVal {
+        return al_or(
+          al_and(
+            xa_be_leaf_rw_var_p(a0, w),
+            [&]() -> AlVal {
+              return al_or(
+                xa_be_leaf_rw_imm_p(a1, int64_t{7}),
+                [&]() -> AlVal {
+                  return (!(al_is_null(xa_be_leaf_rw_bool_word_canon(ref, pset, a1))));
+                }
+              );
+            }
+          ),
+          [&]() -> AlVal {
+            return al_and(
+              xa_be_leaf_rw_var_p(a1, w),
+              [&]() -> AlVal {
+                return al_or(
+                  xa_be_leaf_rw_imm_p(a0, int64_t{7}),
+                  [&]() -> AlVal {
+                    return (!(al_is_null(xa_be_leaf_rw_bool_word_canon(ref, pset, a0))));
+                  }
+                );
+              }
+            );
+          }
+        );
+      }
+    );
+  }())) {
+    return xa_be_leaf_rw_bool_word_ok_p(ref, pset, al_tail(ss), w);
+  } else {
+    return nullptr;
+  }
+}
+
+/// Rewrite every truthiness or bool-eq read of words ws (`(q . w)`) to canonical `{0, 1}` comparisons and delete the
+/// words (R7 consumers).
+[[nodiscard]] AlVal xa_be_leaf_rw_bool_words_rw(auto ref, auto pset, auto ws) {
+  if (al_is_null(ws)) {
+    return ref;
+  } else {
+    const auto q = al_head(al_head(ws));
+    const auto w = al_tail(al_head(ws));
+    const auto r1 = xa_be_leaf_rw_bool_word_sites(ref, pset, xa_be_leaf_rw_sites(ref, w), q, w);
+    return xa_be_leaf_rw_bool_words_rw(
+      xa_be_leaf_rw_del_def(r1, w, al_sym("r7")),
+      pset,
+      al_tail(ws)
+    );
+  }
+}
+
+[[nodiscard]] AlVal xa_be_leaf_rw_bool_word_sites(auto ref, auto pset, auto ss, auto q, auto w) {
+  if (al_is_null(ss)) {
+    return ref;
+  } else {
+    const auto i = al_nth(int64_t{2}, al_head(ss));
+    const auto a0 = xa_be_leaf_rw_arg(i, int64_t{0});
+    const auto a1 = xa_be_leaf_rw_arg(i, int64_t{1});
+    const auto na0 = xa_be_leaf_rw_bool_op_rw(ref, pset, a0, q, w);
+    const auto na1 = xa_be_leaf_rw_bool_op_rw(ref, pset, a1, q, w);
+    const auto ni = xa_air_mk_inst(
+      xa_air_inst_dsts(i),
+      xa_air_inst_op(i),
+      al_list(na0, na1),
+      xa_air_inst_facts(i),
+      xa_air_inst_src(i),
+      xa_air_inst_attrs(i)
+    );
+    return xa_be_leaf_rw_bool_word_sites(
+      xa_be_leaf_rw_repl_inst(ref, al_nth(int64_t{0}, al_head(ss)), i, ni),
+      pset,
+      al_tail(ss),
+      q,
+      w
+    );
+  }
+}
+
+[[nodiscard]] AlVal xa_be_leaf_rw_bool_op_rw(auto ref, auto pset, auto o, auto q, auto w) {
+  if (al_truthy(xa_be_leaf_rw_var_p(o, w))) {
+    return al_list(al_sym("var"), q);
+  } else if (al_truthy(xa_be_leaf_rw_imm_p(o, int64_t{7}))) {
+    return al_list(al_sym("imm-i"), int64_t{0});
+  } else if (al_truthy([&]() -> AlVal {
+    const auto c = xa_be_leaf_rw_bool_word_canon(ref, pset, o);
+    return al_and(c, [&]() -> AlVal { return al_eq(al_head(c), al_sym("imm-i")); });
+  }())) {
+    return xa_be_leaf_rw_bool_word_canon(ref, pset, o);
+  } else {
+    return o;
+  }
+}
+
+/// Classify the extended `raw-bool` closure of carrier set P (admitting truthiness and bool-eq among P / t / nil).
+[[nodiscard]] AlVal xa_be_leaf_rw_bool_closure_ext(auto ref, auto pset, auto qs, auto acc) {
+  if (al_is_null(qs)) {
+    return acc;
+  } else {
+    const auto r = xa_be_leaf_rw_bool_q_ext(
+      ref,
+      pset,
+      al_head(qs),
+      xa_be_leaf_rw_sites(ref, al_head(qs)),
+      acc
+    );
+    if (al_eq(r, al_sym("fail"))) {
+      return al_sym("fail");
+    } else {
+      return xa_be_leaf_rw_bool_closure_ext(ref, pset, al_tail(qs), r);
+    }
+  }
+}
+
+[[nodiscard]] AlVal xa_be_leaf_rw_bool_q_ext(auto ref, auto pset, auto q, auto ss, auto acc) {
+  if (al_is_null(ss)) {
+    return acc;
+  } else {
+    const auto s = al_head(ss);
+    const auto ins = al_nth(int64_t{2}, s);
+    if (al_truthy(xa_be_leaf_rw_edge_site_p(ref, s, q, pset))) {
+      return xa_be_leaf_rw_bool_q_ext(ref, pset, q, al_tail(ss), acc);
+    } else if (al_eq(al_nth(int64_t{1}, s), al_sym("term")) &&
+      al_equal(al_str(xa_air_term_op(ins)), "ret")) {
+      return xa_be_leaf_rw_bool_q_ext(ref, pset, q, al_tail(ss), acc);
+    } else if (al_eq(al_nth(int64_t{1}, s), al_sym("inst")) &&
+      al_equal(xa_be_leaf_rw_op(ins), "l.val.bits") &&
+      al_truthy(xa_be_leaf_rw_bool_word_ok_p(
+        ref,
+        pset,
+        xa_be_leaf_rw_sites(ref, xa_be_leaf_rw_d0(ins)),
+        xa_be_leaf_rw_d0(ins)
+      ))) {
+      return xa_be_leaf_rw_bool_q_ext(
+        ref,
+        pset,
+        q,
+        al_tail(ss),
+        al_cons(al_cons(q, xa_be_leaf_rw_d0(ins)), acc)
+      );
+    } else {
+      return al_sym("fail");
+    }
+  }
+}
+
+/// Pending `bool` parameters of ref.
+[[nodiscard]] AlVal xa_be_leaf_rw_pending_bool(auto ref, auto ps) {
+  return xa_be_leaf_rw_pending_bool_acc(ref, ps, nullptr);
+}
+
+[[nodiscard]] AlVal xa_be_leaf_rw_pending_bool_acc(auto ref, auto ps, auto acc) {
+  if (al_is_null(ps)) {
+    return al_reverse(acc);
+  } else if (al_equal(al_get(al_get(ref, "tags"), al_head(al_head(ps))), "val-bool-pending")) {
+    return xa_be_leaf_rw_pending_bool_acc(ref, al_tail(ps), al_cons(al_head(al_head(ps)), acc));
+  } else {
+    return xa_be_leaf_rw_pending_bool_acc(ref, al_tail(ps), acc);
+  }
+}
+
+[[nodiscard]] AlVal xa_be_leaf_rw_all_entry_pass_p(auto ref, auto ps) {
+  if (al_is_null(ps)) {
+    return true;
+  } else if (al_truthy(xa_be_leaf_rw_entry_pass_p(ref, al_head(ps)))) {
+    return xa_be_leaf_rw_all_entry_pass_p(ref, al_tail(ps));
+  } else {
+    return nullptr;
+  }
+}
+
+/// (R11, joint `raw-bool` batch) over all pending `bool` parameters (needed when two bool parameters are compared with
+/// `(eq a b)`): rewrites truthiness and bool-eq comparisons atomically and retypes all carriers to `i64`.
+[[nodiscard]] AlVal xa_be_leaf_rw_r11_bool_joint(auto ref) {
+  const auto bpend = xa_be_leaf_rw_pending_bool(ref, al_get(ref, "params"));
+  const auto pset = al_if((al_is_pair(bpend) && al_truthy(xa_be_leaf_rw_all_entry_pass_p(ref, bpend))), [&]() { return xa_be_leaf_rw_pass_closure(ref, bpend); }, [&]() { return nullptr; });
+  const auto ws = al_if(al_truthy(pset), [&]() { return xa_be_leaf_rw_bool_closure_ext(ref, pset, pset, nullptr); }, [&]() { return al_sym("fail"); });
+  if (al_eq(ws, al_sym("fail"))) {
+    return al_sym("fail");
+  } else {
+    const auto r1 = xa_be_leaf_rw_retype_all(xa_be_leaf_rw_bool_words_rw(ref, pset, ws), pset, "i64");
+    if (!(al_truthy(xa_be_leaf_rw_closure_empty_p(r1, pset)))) {
+      return al_sym("fail");
+    } else {
+      return xa_be_leaf_rw_dirty(
+        xa_be_leaf_rw_log(
+          al_put(al_put(r1, "tags", xa_be_leaf_rw_tag_all(al_get(r1, "tags"), bpend, "raw-bool")), "vb", xa_be_leaf_rw_set_add(al_get(r1, "vb"), pset)),
+          al_list(al_sym("r11"), bpend, "raw-bool")
         )
       );
     }

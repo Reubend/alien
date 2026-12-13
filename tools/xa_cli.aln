@@ -88,7 +88,7 @@
     "xa_be_x64_api.aln" "xa_be_x64_api_b.aln"
     "xa_be_x64_selftest_a.aln" "xa_be_x64_selftest_b.aln"
     "xa_be_x64_leaf.aln" "xa_be_leaf_iv.aln" "xa_be_leaf_rw.aln" "xa_be_leaf_rw2.aln" "xa_be_leaf_rw3.aln"
-    "xa_be_leaf_unify.aln" "xa_be_leaf_fixtures.aln" "xa_be_leaf_tests.aln" "xa_be_leaf_frame.aln" "xa_be_leaf_mir.aln"
+    "xa_be_leaf_unify.aln" "xa_be_leaf_splice.aln" "xa_be_leaf_fixtures.aln" "xa_be_leaf_tests.aln" "xa_be_leaf_frame.aln" "xa_be_leaf_mir.aln"
     "xa_be_leaf_a64.aln" "xa_be_leaf_unwind.aln" "xa_be_leaf_meta.aln" "xa_be_leaf_tests_b.aln" "xa_be_leaf_tests_c.aln" "xa_be_x64_media_leaf.aln" "xa_be_x64_r5_leaf.aln"
     "xa_be_a64.aln" "xa_be_a64_asm_a.aln" "xa_be_a64_asm_b.aln" "xa_be_a64_elf.aln" "xa_be_a64_abi.aln" "xa_be_a64_isel_a.aln" "xa_be_a64_isel_b.aln"
     "xa_be_a64_term.aln" "xa_be_a64_api_a.aln" "xa_be_a64_api_b.aln" "xa_be_a64_peep.aln" "xa_be_a64_prog_a.aln" "xa_be_a64_prog_b.aln" "xa_be_a64_media_leaf.aln" "xa_be_a64_r5_leaf.aln" "xa_be_a64_selftest_a.aln" "xa_be_a64_selftest_b.aln"

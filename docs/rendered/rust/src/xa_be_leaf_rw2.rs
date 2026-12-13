@@ -1,4 +1,5 @@
-// [Alien pure view (rust) | 122 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 133 fns, 0 structs | 0 effectful]
+fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -954,6 +955,202 @@ pub fn xa_be_leaf_rw_r11_bool(ref_: Val, pn: Val) -> Val {
                 xa_be_leaf_rw_log(
                     map_put(map_put(r1, "tags", map_put(r1.get("tags"), pn, "raw-bool")), "vb", xa_be_leaf_rw_set_add(r1.get("vb"), pset)),
                     vec![sym("r11"), pn, "raw-bool"]
+                )
+            )
+        }
+    }
+}
+
+/// Canonical operand for a `val-bool` word w = `(l.val.bits v)` when v is in pset or a `t`/`nil` constant, else nil.
+pub fn xa_be_leaf_rw_bool_word_canon(ref_: Val, pset: Val, o: Val) -> Val {
+    let wn = xa_be_leaf_rw_vname(o);
+    let wi = (if al_truthy(&(wn)) { xa_be_leaf_rw_dop(ref_, wn, "l.val.bits") } else { None });
+    let vn = (if al_truthy(&(wi)) { xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(wi, 0)) } else { None });
+    if vn.is_none() {
+        None
+    } else if al_truthy(&(member(vn, pset))) {
+        vec![sym("var"), vn]
+    } else {
+        xa_be_leaf_rw_bool_const(ref_, vn)
+    }
+}
+
+/// True when every read of `l.val.bits` word w is a truthiness test `(l.eq|l.ne w 7)` (either order) OR a boolean
+/// equality `(l.eq|l.ne w w2)` where w2 is also `(l.val.bits v2)` of a `val-bool` in pset or `h.const t`/`nil`.
+pub fn xa_be_leaf_rw_bool_word_ok_p(ref_: Val, pset: Val, ss: Val, w: Val) -> Val {
+    if ss.is_none() {
+        true
+    } else if al_truthy(&({
+        let i = nth(2, head(ss));
+        let op = (if al_eq(nth(1, head(ss)), sym("inst")) { xa_be_leaf_rw_op(i) } else { "" });
+        let a0 = (if pairp(xa_air_inst_args(i)) { xa_be_leaf_rw_arg(i, 0) } else { None });
+        let a1 = if (pairp(xa_air_inst_args(i)) && pairp(tail(xa_air_inst_args(i)))) {
+            xa_be_leaf_rw_arg(i, 1)
+        } else {
+            None
+        };
+        if ((op == "l.eq") || (op == "l.ne")) {
+            al_or(
+                if al_truthy(&(xa_be_leaf_rw_var_p(a0, w))) {
+                    al_or(
+                        xa_be_leaf_rw_imm_p(a1, 7),
+                        || (!((xa_be_leaf_rw_bool_word_canon(ref_, pset, a1)).is_none()))
+                    )
+                } else {
+                    None
+                },
+                || if al_truthy(&(xa_be_leaf_rw_var_p(a1, w))) {
+                    al_or(
+                        xa_be_leaf_rw_imm_p(a0, 7),
+                        || (!((xa_be_leaf_rw_bool_word_canon(ref_, pset, a0)).is_none()))
+                    )
+                } else {
+                    None
+                }
+            )
+        } else {
+            None
+        }
+    })) {
+        xa_be_leaf_rw_bool_word_ok_p(ref_, pset, tail(ss), w)
+    } else {
+        None
+    }
+}
+
+/// Rewrite every truthiness or bool-eq read of words ws (`(q . w)`) to canonical `{0, 1}` comparisons and delete the
+/// words (R7 consumers).
+pub fn xa_be_leaf_rw_bool_words_rw(ref_: Val, pset: Val, ws: Val) -> Val {
+    if ws.is_none() {
+        ref_
+    } else {
+        let q = head(head(ws));
+        let w = tail(head(ws));
+        let r1 = xa_be_leaf_rw_bool_word_sites(ref_, pset, xa_be_leaf_rw_sites(ref_, w), q, w);
+        xa_be_leaf_rw_bool_words_rw(xa_be_leaf_rw_del_def(r1, w, sym("r7")), pset, tail(ws))
+    }
+}
+
+pub fn xa_be_leaf_rw_bool_word_sites(ref_: Val, pset: Val, ss: Val, q: Val, w: Val) -> Val {
+    if ss.is_none() {
+        ref_
+    } else {
+        let i = nth(2, head(ss));
+        let a0 = xa_be_leaf_rw_arg(i, 0);
+        let a1 = xa_be_leaf_rw_arg(i, 1);
+        let na0 = xa_be_leaf_rw_bool_op_rw(ref_, pset, a0, q, w);
+        let na1 = xa_be_leaf_rw_bool_op_rw(ref_, pset, a1, q, w);
+        let ni = xa_air_mk_inst(
+            xa_air_inst_dsts(i),
+            xa_air_inst_op(i),
+            vec![na0, na1],
+            xa_air_inst_facts(i),
+            xa_air_inst_src(i),
+            xa_air_inst_attrs(i)
+        );
+        xa_be_leaf_rw_bool_word_sites(xa_be_leaf_rw_repl_inst(ref_, nth(0, head(ss)), i, ni), pset, tail(ss), q, w)
+    }
+}
+
+pub fn xa_be_leaf_rw_bool_op_rw(ref_: Val, pset: Val, o: Val, q: Val, w: Val) -> Val {
+    if al_truthy(&(xa_be_leaf_rw_var_p(o, w))) {
+        vec![sym("var"), q]
+    } else if al_truthy(&(xa_be_leaf_rw_imm_p(o, 7))) {
+        vec![sym("imm-i"), 0]
+    } else if al_truthy(&({
+        let c = xa_be_leaf_rw_bool_word_canon(ref_, pset, o);
+        (if al_truthy(&(c)) { al_eq(head(c), sym("imm-i")) } else { None })
+    })) {
+        xa_be_leaf_rw_bool_word_canon(ref_, pset, o)
+    } else {
+        o
+    }
+}
+
+/// Classify the extended `raw-bool` closure of carrier set P (admitting truthiness and bool-eq among P / t / nil).
+pub fn xa_be_leaf_rw_bool_closure_ext(ref_: Val, pset: Val, qs: Val, acc: Val) -> Val {
+    if qs.is_none() {
+        acc
+    } else {
+        let r = xa_be_leaf_rw_bool_q_ext(ref_, pset, head(qs), xa_be_leaf_rw_sites(ref_, head(qs)), acc);
+        if al_eq(r, sym("fail")) {
+            sym("fail")
+        } else {
+            xa_be_leaf_rw_bool_closure_ext(ref_, pset, tail(qs), r)
+        }
+    }
+}
+
+pub fn xa_be_leaf_rw_bool_q_ext(ref_: Val, pset: Val, q: Val, ss: Val, acc: Val) -> Val {
+    if ss.is_none() {
+        acc
+    } else {
+        let s = head(ss);
+        let ins = nth(2, s);
+        if al_truthy(&(xa_be_leaf_rw_edge_site_p(ref_, s, q, pset))) {
+            xa_be_leaf_rw_bool_q_ext(ref_, pset, q, tail(ss), acc)
+        } else if (al_eq(nth(1, s), sym("term")) && (xa_air_term_op(ins).to_string() == "ret")) {
+            xa_be_leaf_rw_bool_q_ext(ref_, pset, q, tail(ss), acc)
+        } else if (al_eq(nth(1, s), sym("inst")) &&
+            (xa_be_leaf_rw_op(ins) == "l.val.bits") &&
+            al_truthy(&(xa_be_leaf_rw_bool_word_ok_p(ref_, pset, xa_be_leaf_rw_sites(ref_, xa_be_leaf_rw_d0(ins)), xa_be_leaf_rw_d0(ins))))) {
+            xa_be_leaf_rw_bool_q_ext(ref_, pset, q, tail(ss), cons(cons(q, xa_be_leaf_rw_d0(ins)), acc))
+        } else {
+            sym("fail")
+        }
+    }
+}
+
+/// Pending `bool` parameters of ref.
+pub fn xa_be_leaf_rw_pending_bool(ref_: Val, ps: Val) -> Val {
+    xa_be_leaf_rw_pending_bool_acc(ref_, ps, None)
+}
+
+pub fn xa_be_leaf_rw_pending_bool_acc(ref_: Val, ps: Val, acc: Val) -> Val {
+    if ps.is_none() {
+        reverse(acc)
+    } else if (ref_.get("tags").get(head(head(ps))) == "val-bool-pending") {
+        xa_be_leaf_rw_pending_bool_acc(ref_, tail(ps), cons(head(head(ps)), acc))
+    } else {
+        xa_be_leaf_rw_pending_bool_acc(ref_, tail(ps), acc)
+    }
+}
+
+pub fn xa_be_leaf_rw_all_entry_pass_p(ref_: Val, ps: Val) -> Val {
+    if ps.is_none() {
+        true
+    } else if al_truthy(&(xa_be_leaf_rw_entry_pass_p(ref_, head(ps)))) {
+        xa_be_leaf_rw_all_entry_pass_p(ref_, tail(ps))
+    } else {
+        None
+    }
+}
+
+/// (R11, joint `raw-bool` batch) over all pending `bool` parameters (needed when two bool parameters are compared with
+/// `(eq a b)`): rewrites truthiness and bool-eq comparisons atomically and retypes all carriers to `i64`.
+pub fn xa_be_leaf_rw_r11_bool_joint(ref_: Val) -> Val {
+    let bpend = xa_be_leaf_rw_pending_bool(ref_, ref_.get("params"));
+    let pset = if (pairp(bpend) && al_truthy(&(xa_be_leaf_rw_all_entry_pass_p(ref_, bpend)))) {
+        xa_be_leaf_rw_pass_closure(ref_, bpend)
+    } else {
+        None
+    };
+    let ws = if al_truthy(&(pset)) {
+        xa_be_leaf_rw_bool_closure_ext(ref_, pset, pset, None)
+    } else {
+        sym("fail")
+    };
+    if al_eq(ws, sym("fail")) {
+        sym("fail")
+    } else {
+        let r1 = xa_be_leaf_rw_retype_all(xa_be_leaf_rw_bool_words_rw(ref_, pset, ws), pset, "i64");
+        if (!(al_truthy(&(xa_be_leaf_rw_closure_empty_p(r1, pset))))) {
+            sym("fail")
+        } else {
+            xa_be_leaf_rw_dirty(
+                xa_be_leaf_rw_log(
+                    map_put(map_put(r1, "tags", xa_be_leaf_rw_tag_all(r1.get("tags"), bpend, "raw-bool")), "vb", xa_be_leaf_rw_set_add(r1.get("vb"), pset)),
+                    vec![sym("r11"), bpend, "raw-bool"]
                 )
             )
         }

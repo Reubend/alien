@@ -535,16 +535,16 @@ func xaBeX64LeafIdxDisp(_ ins: Any?) -> Any? {
     }
 }
 
-/// True when r may be a SIB index (never rsp, and never a register whose low 3 bits are 100).
+/// True when r may be a SIB index (never rsp = 4; r12 = 12 is valid with REX.X = 1 per Intel SDM Vol 2 Table 2-3).
 func xaBeX64LeafIdxOkP(_ r: Any?) -> Any? {
-    return (numberp(r) && !((r & 7) == 4))
+    return (numberp(r) && !(r == 4))
 }
 
 /// Audited x86-64 leaf MIR allowlist (Section 3.3): return the mask of GPRs ins names, or -1 to fail closed.
 /// Register-only integer and scalar SSE2 forms over the allowed GPRs and XMMs; with mem-p the base+disp, indexed SIB
-/// and scalar SSE foreign loads/stores of the catalogue (int32 displacements, index never rsp/r12, no gs:/fs:, no
-/// RIP-relative write); multiply / divide forms (`cqo`, `mul`, `imul`, `div`, `idiv`; never `div r32` 238); branches
-/// only to clone labels (keys of lm, the bailout label included).
+/// and scalar SSE foreign loads/stores of the catalogue (int32 displacements, index never rsp (r12 allowed via
+/// REX.X=1), no gs:/fs:, no RIP-relative write); multiply / divide forms (`cqo`, `mul`, `imul`, `div`, `idiv`; never
+/// `div r32` 238); branches only to clone labels (keys of lm, the bailout label included).
 func xaBeX64LeafMirRegs(_ ins: Any?, _ lm: Any?, _ rmask: Any?, _ win64P: Any?, _ mo: Any?) -> Any? {
     let op = (pairp(ins) ? ins.0 : nil)
     let memP = (vecp(mo) ? mo[0] : mo)
@@ -1225,7 +1225,18 @@ func xaBeX64LeafUTry(_ d: Any?, _ flbl: Any?, _ idx: Any?, _ td: Any?) -> Any? {
     let ok = (pairp(hit) &&
         (xaBeX64LeafUSigP(params, retTy, win64P)) != nil &&
         stringDowncase(String(xaAirFnName(hit.0))) == stringDowncase(String(xaFfiExpAlienFn(d))))
-    let u = (ok != nil ? xaBeLeafUnboxAirWits(hit.0, params, retTy) : nil)
+    let u = ({
+        if ok != nil {
+            return xaBeLeafUnboxAirWitsMod(
+                hit.0,
+                (xaBeLeafFnHasCallsP(hit.0) != nil ? xaBeLeafIdxFnMap(idx) : nil),
+                params,
+                retTy
+            )
+        } else {
+            return nil
+        }
+    }())
     if u == nil {
         return nil
     } else {

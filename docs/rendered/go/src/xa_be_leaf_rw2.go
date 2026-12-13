@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 122 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 133 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1082,6 +1082,205 @@ func xaBeLeafRwR11Bool(ref any, pn any) any {
 				xaBeLeafRwLog(
 					alPut(alPut(r1, "tags", alPut(alGet(r1, "tags"), pn, "raw-bool")), "vb", xaBeLeafRwSetAdd(alGet(r1, "vb"), pset)),
 					[]any{alSym("r11"), pn, "raw-bool"},
+				),
+			)
+		}
+	}
+}
+
+// Canonical operand for a `val-bool` word w = `(l.val.bits v)` when v is in pset or a `t`/`nil` constant, else nil.
+func xaBeLeafRwBoolWordCanon(ref any, pset any, o any) any {
+	wn := xaBeLeafRwVname(o)
+	wi := func() any { if alTruthy(wn) { return xaBeLeafRwDop(ref, wn, "l.val.bits") }; return nil }()
+	vn := func() any { if alTruthy(wi) { return xaBeLeafRwVname(xaBeLeafRwArg(wi, 0)) }; return nil }()
+	if (vn == nil) {
+		return nil
+	} else if alTruthy(member(vn, pset)) {
+		return []any{alSym("var"), vn}
+	} else {
+		return xaBeLeafRwBoolConst(ref, vn)
+	}
+}
+
+// True when every read of `l.val.bits` word w is a truthiness test `(l.eq|l.ne w 7)` (either order) OR a boolean
+// equality `(l.eq|l.ne w w2)` where w2 is also `(l.val.bits v2)` of a `val-bool` in pset or `h.const t`/`nil`.
+func xaBeLeafRwBoolWordOkP(ref any, pset any, ss any, w any) any {
+	if (ss == nil) {
+		return true
+	} else if alTruthy(func() any {
+		i := nth(2, alHead(ss))
+		op := func() any { if alEq(nth(1, alHead(ss)), alSym("inst")) { return xaBeLeafRwOp(i) }; return "" }()
+		a0 := func() any { if pairp(xaAirInstArgs(i)) { return xaBeLeafRwArg(i, 0) }; return nil }()
+		a1 := func() any { if (pairp(xaAirInstArgs(i)) && pairp(alTail(xaAirInstArgs(i)))) { return xaBeLeafRwArg(i, 1) }; return nil }()
+		return alAnd(
+			(alEqual(op, "l.eq") || alEqual(op, "l.ne")),
+			func() any {
+				return alOr(
+					alAnd(
+						xaBeLeafRwVarP(a0, w),
+						func() any {
+							return alOr(
+								xaBeLeafRwImmP(a1, 7),
+								func() any {
+									return (!(xaBeLeafRwBoolWordCanon(ref, pset, a1) == nil))
+								},
+							)
+						},
+					),
+					func() any {
+						return alAnd(
+							xaBeLeafRwVarP(a1, w),
+							func() any {
+								return alOr(
+									xaBeLeafRwImmP(a0, 7),
+									func() any {
+										return (!(xaBeLeafRwBoolWordCanon(ref, pset, a0) == nil))
+									},
+								)
+							},
+						)
+					},
+				)
+			},
+		)
+	}()) {
+		return xaBeLeafRwBoolWordOkP(ref, pset, alTail(ss), w)
+	} else {
+		return nil
+	}
+}
+
+// Rewrite every truthiness or bool-eq read of words ws (`(q . w)`) to canonical `{0, 1}` comparisons and delete the
+// words (R7 consumers).
+func xaBeLeafRwBoolWordsRw(ref any, pset any, ws any) any {
+	if (ws == nil) {
+		return ref
+	} else {
+		q := alHead(alHead(ws))
+		w := alTail(alHead(ws))
+		r1 := xaBeLeafRwBoolWordSites(ref, pset, xaBeLeafRwSites(ref, w), q, w)
+		return xaBeLeafRwBoolWordsRw(xaBeLeafRwDelDef(r1, w, alSym("r7")), pset, alTail(ws))
+	}
+}
+
+func xaBeLeafRwBoolWordSites(ref any, pset any, ss any, q any, w any) any {
+	if (ss == nil) {
+		return ref
+	} else {
+		i := nth(2, alHead(ss))
+		a0 := xaBeLeafRwArg(i, 0)
+		a1 := xaBeLeafRwArg(i, 1)
+		na0 := xaBeLeafRwBoolOpRw(ref, pset, a0, q, w)
+		na1 := xaBeLeafRwBoolOpRw(ref, pset, a1, q, w)
+		ni := xaAirMkInst(
+			xaAirInstDsts(i),
+			xaAirInstOp(i),
+			[]any{na0, na1},
+			xaAirInstFacts(i),
+			xaAirInstSrc(i),
+			xaAirInstAttrs(i),
+		)
+		return xaBeLeafRwBoolWordSites(
+			xaBeLeafRwReplInst(ref, nth(0, alHead(ss)), i, ni),
+			pset,
+			alTail(ss),
+			q,
+			w,
+		)
+	}
+}
+
+func xaBeLeafRwBoolOpRw(ref any, pset any, o any, q any, w any) any {
+	if alTruthy(xaBeLeafRwVarP(o, w)) {
+		return []any{alSym("var"), q}
+	} else if alTruthy(xaBeLeafRwImmP(o, 7)) {
+		return []any{alSym("imm-i"), 0}
+	} else if alTruthy(func() any {
+		c := xaBeLeafRwBoolWordCanon(ref, pset, o)
+		return alAnd(c, func() any { return alEq(alHead(c), alSym("imm-i")) })
+	}()) {
+		return xaBeLeafRwBoolWordCanon(ref, pset, o)
+	} else {
+		return o
+	}
+}
+
+// Classify the extended `raw-bool` closure of carrier set P (admitting truthiness and bool-eq among P / t / nil).
+func xaBeLeafRwBoolClosureExt(ref any, pset any, qs any, acc any) any {
+	if (qs == nil) {
+		return acc
+	} else {
+		r := xaBeLeafRwBoolQExt(ref, pset, alHead(qs), xaBeLeafRwSites(ref, alHead(qs)), acc)
+		if alEq(r, alSym("fail")) {
+			return alSym("fail")
+		} else {
+			return xaBeLeafRwBoolClosureExt(ref, pset, alTail(qs), r)
+		}
+	}
+}
+
+func xaBeLeafRwBoolQExt(ref any, pset any, q any, ss any, acc any) any {
+	if (ss == nil) {
+		return acc
+	} else {
+		s := alHead(ss)
+		ins := nth(2, s)
+		if alTruthy(xaBeLeafRwEdgeSiteP(ref, s, q, pset)) {
+			return xaBeLeafRwBoolQExt(ref, pset, q, alTail(ss), acc)
+		} else if (alEq(nth(1, s), alSym("term")) && alEqual(alStr(xaAirTermOp(ins)), "ret")) {
+			return xaBeLeafRwBoolQExt(ref, pset, q, alTail(ss), acc)
+		} else if (alEq(nth(1, s), alSym("inst")) &&
+			alEqual(xaBeLeafRwOp(ins), "l.val.bits") &&
+			alTruthy(xaBeLeafRwBoolWordOkP(ref, pset, xaBeLeafRwSites(ref, xaBeLeafRwD0(ins)), xaBeLeafRwD0(ins)))) {
+			return xaBeLeafRwBoolQExt(ref, pset, q, alTail(ss), alCons(alCons(q, xaBeLeafRwD0(ins)), acc))
+		} else {
+			return alSym("fail")
+		}
+	}
+}
+
+// Pending `bool` parameters of ref.
+func xaBeLeafRwPendingBool(ref any, ps any) any {
+	return xaBeLeafRwPendingBoolAcc(ref, ps, nil)
+}
+
+func xaBeLeafRwPendingBoolAcc(ref any, ps any, acc any) any {
+	if (ps == nil) {
+		return reverse(acc)
+	} else if alEqual(alGet(alGet(ref, "tags"), alHead(alHead(ps))), "val-bool-pending") {
+		return xaBeLeafRwPendingBoolAcc(ref, alTail(ps), alCons(alHead(alHead(ps)), acc))
+	} else {
+		return xaBeLeafRwPendingBoolAcc(ref, alTail(ps), acc)
+	}
+}
+
+func xaBeLeafRwAllEntryPassP(ref any, ps any) any {
+	if (ps == nil) {
+		return true
+	} else if alTruthy(xaBeLeafRwEntryPassP(ref, alHead(ps))) {
+		return xaBeLeafRwAllEntryPassP(ref, alTail(ps))
+	} else {
+		return nil
+	}
+}
+
+// (R11, joint `raw-bool` batch) over all pending `bool` parameters (needed when two bool parameters are compared with
+// `(eq a b)`): rewrites truthiness and bool-eq comparisons atomically and retypes all carriers to `i64`.
+func xaBeLeafRwR11BoolJoint(ref any) any {
+	bpend := xaBeLeafRwPendingBool(ref, alGet(ref, "params"))
+	pset := func() any { if (pairp(bpend) && alTruthy(xaBeLeafRwAllEntryPassP(ref, bpend))) { return xaBeLeafRwPassClosure(ref, bpend) }; return nil }()
+	ws := func() any { if alTruthy(pset) { return xaBeLeafRwBoolClosureExt(ref, pset, pset, nil) }; return alSym("fail") }()
+	if alEq(ws, alSym("fail")) {
+		return alSym("fail")
+	} else {
+		r1 := xaBeLeafRwRetypeAll(xaBeLeafRwBoolWordsRw(ref, pset, ws), pset, "i64")
+		if (!(alTruthy(xaBeLeafRwClosureEmptyP(r1, pset)))) {
+			return alSym("fail")
+		} else {
+			return xaBeLeafRwDirty(
+				xaBeLeafRwLog(
+					alPut(alPut(r1, "tags", xaBeLeafRwTagAll(alGet(r1, "tags"), bpend, "raw-bool")), "vb", xaBeLeafRwSetAdd(alGet(r1, "vb"), pset)),
+					[]any{alSym("r11"), bpend, "raw-bool"},
 				),
 			)
 		}

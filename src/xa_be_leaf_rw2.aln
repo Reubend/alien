@@ -448,6 +448,99 @@
             (xa-be-leaf-rw-log
               (put (put r1 "tags" (put (get r1 "tags") pn "raw-bool")) "vb" (xa-be-leaf-rw-set-add (get r1 "vb") pset))
               (list 'R11 pn "raw-bool"))))))))
+;; Canonical operand for a `val-bool` word w = `(l.val.bits v)` when v is in pset or a `t`/`nil` constant, else nil.
+(def xa-be-leaf-rw-bool-word-canon (ref pset o)
+  (let* ((wn (xa-be-leaf-rw-vname o))
+         (wi (if wn (xa-be-leaf-rw-dop ref wn "l.val.bits") nil))
+         (vn (if wi (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg wi 0)) nil)))
+    (cond ((null vn) nil)
+          ((member vn pset) (list 'var vn))
+          (t (xa-be-leaf-rw-bool-const ref vn)))))
+
+;; True when every read of `l.val.bits` word w is a truthiness test `(l.eq|l.ne w 7)` (either order) OR a boolean
+;; equality `(l.eq|l.ne w w2)` where w2 is also `(l.val.bits v2)` of a `val-bool` in pset or `h.const t`/`nil`.
+(def xa-be-leaf-rw-bool-word-ok-p (ref pset ss w)
+  (cond
+    ((null ss) t)
+    ((let* ((i (nth 2 (car ss))) (op (if (eq (nth 1 (car ss)) 'inst) (xa-be-leaf-rw-op i) ""))
+            (a0 (if (pairp (xa-air-inst-args i)) (xa-be-leaf-rw-arg i 0) nil))
+            (a1 (if (and (pairp (xa-air-inst-args i)) (pairp (cdr (xa-air-inst-args i)))) (xa-be-leaf-rw-arg i 1) nil)))
+       (and (or (equal op "l.eq") (equal op "l.ne"))
+            (or (and (xa-be-leaf-rw-var-p a0 w) (or (xa-be-leaf-rw-imm-p a1 7) (not (null (xa-be-leaf-rw-bool-word-canon ref pset a1)))))
+                (and (xa-be-leaf-rw-var-p a1 w) (or (xa-be-leaf-rw-imm-p a0 7) (not (null (xa-be-leaf-rw-bool-word-canon ref pset a0))))))))
+     (xa-be-leaf-rw-bool-word-ok-p ref pset (cdr ss) w))
+    (t nil)))
+
+;; Rewrite every truthiness or bool-eq read of words ws (`(q . w)`) to canonical `{0, 1}` comparisons and delete the
+;; words (R7 consumers).
+(def xa-be-leaf-rw-bool-words-rw (ref pset ws)
+  (if (null ws)
+    ref
+    (let* ((q (car (car ws))) (w (cdr (car ws)))
+           (r1 (xa-be-leaf-rw-bool-word-sites ref pset (xa-be-leaf-rw-sites ref w) q w)))
+      (xa-be-leaf-rw-bool-words-rw (xa-be-leaf-rw-del-def r1 w 'R7) pset (cdr ws)))))
+(def xa-be-leaf-rw-bool-word-sites (ref pset ss q w)
+  (if (null ss)
+    ref
+    (let* ((i (nth 2 (car ss)))
+           (a0 (xa-be-leaf-rw-arg i 0)) (a1 (xa-be-leaf-rw-arg i 1))
+           (na0 (xa-be-leaf-rw-bool-op-rw ref pset a0 q w))
+           (na1 (xa-be-leaf-rw-bool-op-rw ref pset a1 q w))
+           (ni (xa-air-mk-inst (xa-air-inst-dsts i) (xa-air-inst-op i) (list na0 na1)
+                 (xa-air-inst-facts i) (xa-air-inst-src i) (xa-air-inst-attrs i))))
+      (xa-be-leaf-rw-bool-word-sites (xa-be-leaf-rw-repl-inst ref (nth 0 (car ss)) i ni) pset (cdr ss) q w))))
+(def xa-be-leaf-rw-bool-op-rw (ref pset o q w)
+  (cond
+    ((xa-be-leaf-rw-var-p o w) (list 'var q))
+    ((xa-be-leaf-rw-imm-p o 7) (list 'imm-i 0))
+    ((let ((c (xa-be-leaf-rw-bool-word-canon ref pset o))) (and c (eq (car c) 'imm-i)))
+     (xa-be-leaf-rw-bool-word-canon ref pset o))
+    (t o)))
+
+;; Classify the extended `raw-bool` closure of carrier set P (admitting truthiness and bool-eq among P / t / nil).
+(def xa-be-leaf-rw-bool-closure-ext (ref pset qs acc)
+  (if (null qs)
+    acc
+    (let ((r (xa-be-leaf-rw-bool-q-ext ref pset (car qs) (xa-be-leaf-rw-sites ref (car qs)) acc)))
+      (if (eq r 'fail) 'fail (xa-be-leaf-rw-bool-closure-ext ref pset (cdr qs) r)))))
+(def xa-be-leaf-rw-bool-q-ext (ref pset q ss acc)
+  (if (null ss)
+    acc
+    (let* ((s (car ss)) (ins (nth 2 s)))
+      (cond
+        ((xa-be-leaf-rw-edge-site-p ref s q pset) (xa-be-leaf-rw-bool-q-ext ref pset q (cdr ss) acc))
+        ((and (eq (nth 1 s) 'term) (equal (str (xa-air-term-op ins)) "ret")) (xa-be-leaf-rw-bool-q-ext ref pset q (cdr ss) acc))
+        ((and (eq (nth 1 s) 'inst) (equal (xa-be-leaf-rw-op ins) "l.val.bits")
+              (xa-be-leaf-rw-bool-word-ok-p ref pset (xa-be-leaf-rw-sites ref (xa-be-leaf-rw-d0 ins)) (xa-be-leaf-rw-d0 ins)))
+         (xa-be-leaf-rw-bool-q-ext ref pset q (cdr ss) (cons (cons q (xa-be-leaf-rw-d0 ins)) acc)))
+        (t 'fail)))))
+
+;; Pending `bool` parameters of ref.
+(def xa-be-leaf-rw-pending-bool (ref ps) (xa-be-leaf-rw-pending-bool-acc ref ps nil))
+(def xa-be-leaf-rw-pending-bool-acc (ref ps acc)
+  (cond ((null ps) (reverse acc))
+        ((equal (get (get ref "tags") (car (car ps))) "val-bool-pending")
+         (xa-be-leaf-rw-pending-bool-acc ref (cdr ps) (cons (car (car ps)) acc)))
+        (t (xa-be-leaf-rw-pending-bool-acc ref (cdr ps) acc))))
+(def xa-be-leaf-rw-all-entry-pass-p (ref ps)
+  (cond ((null ps) t) ((xa-be-leaf-rw-entry-pass-p ref (car ps)) (xa-be-leaf-rw-all-entry-pass-p ref (cdr ps))) (t nil)))
+
+;; (R11, joint `raw-bool` batch) over all pending `bool` parameters (needed when two bool parameters are compared with
+;; `(eq a b)`): rewrites truthiness and bool-eq comparisons atomically and retypes all carriers to `i64`.
+(def xa-be-leaf-rw-r11-bool-joint (ref)
+  (let* ((bpend (xa-be-leaf-rw-pending-bool ref (get ref "params")))
+         (pset (if (and (pairp bpend) (xa-be-leaf-rw-all-entry-pass-p ref bpend)) (xa-be-leaf-rw-pass-closure ref bpend) nil))
+         (ws (if pset (xa-be-leaf-rw-bool-closure-ext ref pset pset nil) 'fail)))
+    (if (eq ws 'fail)
+      'fail
+      (let ((r1 (xa-be-leaf-rw-retype-all (xa-be-leaf-rw-bool-words-rw ref pset ws) pset "i64")))
+        (if (not (xa-be-leaf-rw-closure-empty-p r1 pset))
+          'fail
+          (xa-be-leaf-rw-dirty
+            (xa-be-leaf-rw-log
+              (put (put r1 "tags" (xa-be-leaf-rw-tag-all (get r1 "tags") bpend "raw-bool")) "vb" (xa-be-leaf-rw-set-add (get r1 "vb") pset))
+              (list 'R11 bpend "raw-bool"))))))))
+
 (def xa-be-leaf-rw-set-add (m xs) (if (null xs) (if (null m) (map) m) (xa-be-leaf-rw-set-add (put (if (null m) (map) m) (car xs) t) (cdr xs))))
 
 ;;; ============================================================================

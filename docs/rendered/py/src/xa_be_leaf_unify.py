@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 86 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 88 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -51,10 +51,16 @@ def xa_be_leaf_ub_step(ref, step):
         return xa_be_leaf_rw_r1(ref0, a)
     elif al_eq(rule, sym("r2")):
         return xa_be_leaf_rw_r2(ref0, a)
+    elif al_eq(rule, sym("r2z")):
+        return xa_be_leaf_rw_r2z(ref0, a)
     elif al_eq(rule, sym("r3")):
         return xa_be_leaf_rw_r3(ref0, a)
+    elif al_eq(rule, sym("r3w")):
+        return xa_be_leaf_rw_r3w(ref0, a)
     elif al_eq(rule, sym("r5")):
         return xa_be_leaf_rw_r5(ref0, a)
+    elif al_eq(rule, sym("r5u")):
+        return xa_be_leaf_rw_r5u(ref0, a)
     elif al_eq(rule, sym("r5f")):
         return xa_be_leaf_rw_r5f(ref0)
     elif al_eq(rule, sym("r6")):
@@ -63,6 +69,8 @@ def xa_be_leaf_ub_step(ref, step):
         return xa_be_leaf_rw_r6_final(ref0)
     elif al_eq(rule, sym("r7")):
         return xa_be_leaf_rw_r7(ref0, a)
+    elif al_eq(rule, sym("r7b")):
+        return xa_be_leaf_rw_r7b(ref0)
     elif al_eq(rule, sym("r8")):
         return xa_be_leaf_rw_r8(ref0, a)
     elif al_eq(rule, sym("r9")):
@@ -75,6 +83,8 @@ def xa_be_leaf_ub_step(ref, step):
         return xa_be_leaf_rw_r11_u64(ref0, a)
     elif al_eq(rule, sym("r11b")):
         return xa_be_leaf_rw_r11_bool(ref0, a)
+    elif al_eq(rule, sym("r11bj")):
+        return xa_be_leaf_rw_r11_bool_joint(ref0)
     elif al_eq(rule, sym("r11f")):
         return xa_be_leaf_rw_r11_f64(ref0)
     else:
@@ -183,19 +193,25 @@ def xa_be_leaf_ub_dce(s, rnd, fuel):
     else:
         return xa_be_leaf_ub_dce([nth(0, s1), nth(1, s1), True], rnd, al_wrap((fuel - 1)))
 
-# Phase 0 (Steps 3b, 3a, R11 carriers): split shared cold blocks, try each parameter carrier, the joint `raw-f64`
-# batch, the I1 sandbox folds, and box-only R5f.
+# Phase 0 (Steps 3b, 3a, R11 carriers): split shared cold blocks, try each parameter carrier, the joint `raw-bool`
+# and `raw-f64` batches, the I1 sandbox folds (both `br` and loop-versioning `l.zext`), and box-only R5f.
 def xa_be_leaf_ub_phase0(s):
     ref = nth(0, s)
     s1 = xa_be_leaf_ub_try_each(s, 0, sym("r0"), xa_be_leaf_ub_shared_cold(ref, ref.get("order")))
     s2 = xa_be_leaf_ub_carriers(s1, (nth(0, s1)).get("params"))
-    s3 = (
-        xa_be_leaf_ub_try(s2, [0, sym("r11f")])
-        if pairp(xa_be_leaf_rw_pending_f64(nth(0, s2), (nth(0, s2)).get("params")))
+    s2b = (
+        xa_be_leaf_ub_try(s2, [0, sym("r11bj")])
+        if pairp(xa_be_leaf_rw_pending_bool(nth(0, s2), (nth(0, s2)).get("params")))
         else s2
     )
+    s3 = (
+        xa_be_leaf_ub_try(s2b, [0, sym("r11f")])
+        if pairp(xa_be_leaf_rw_pending_f64(nth(0, s2b), (nth(0, s2b)).get("params")))
+        else s2b
+    )
     s4 = xa_be_leaf_ub_try_each(s3, 0, sym("r2"), xa_be_leaf_ub_blks_by_top(nth(0, s3), (nth(0, s3)).get("order"), "br"))
-    return xa_be_leaf_ub_try(s4, [0, sym("r5f")])
+    s4z = xa_be_leaf_ub_try_each(s4, 0, sym("r2z"), xa_be_leaf_ub_insts_where(nth(0, s4), (nth(0, s4)).get("order"), ["l.zext"], "i64", None))
+    return xa_be_leaf_ub_try(s4z, [0, sym("r5f")])
 
 def xa_be_leaf_ub_carriers(s, ps):
     if (ps is None):
@@ -205,15 +221,19 @@ def xa_be_leaf_ub_carriers(s, ps):
         tg = ((nth(0, s)).get("tags")).get(pn)
         return xa_be_leaf_ub_carriers((xa_be_leaf_ub_try(s, [0, sym("r11b"), pn]) if al_equal(tg, "val-bool-pending") else (xa_be_leaf_ub_try(s, [0, sym("r11u"), pn]) if (al_equal(tg, "tagged-60-unsigned") or al_equal(tg, "tagged-61-signed")) else s)), tail(ps))
 
-# One Step 3e round r: fold proven-constant branches (prune), collapse wide reads, return boxes, booleans, fresh
-# boxes, delete dead code, then rewrite every cold/trap block strictly inside PRE to `(trap "leaf_bail")`.
+# One Step 3e round r: fold proven-constant branches (prune), collapse wide reads and wide writes, return boxes and
+# fixnum-range u64/i64 boxes, booleans (single select and closed networks), fresh f64 boxes, delete dead code, then
+# rewrite every cold/trap block strictly inside PRE to `(trap "leaf_bail")`.
 def xa_be_leaf_ub_round(s, r):
     s0 = [nth(0, s), nth(1, s), None]
     s1 = xa_be_leaf_ub_try_each(s0, r, sym("r1"), xa_be_leaf_ub_blks_by_top(nth(0, s0), (nth(0, s0)).get("order"), "br"))
     s2 = xa_be_leaf_ub_try_each(s1, r, sym("r3"), (nth(0, s1)).get("order"))
-    s3 = xa_be_leaf_ub_try_each(s2, r, sym("r5"), xa_be_leaf_ub_blks_by_top(nth(0, s2), (nth(0, s2)).get("order"), "ret"))
-    s4 = xa_be_leaf_ub_try_each(s3, r, sym("r7"), xa_be_leaf_ub_insts_where(nth(0, s3), (nth(0, s3)).get("order"), ["l.select"], "val", None))
-    s5 = xa_be_leaf_ub_try(s4, [r, sym("r5f")])
+    s2w = xa_be_leaf_ub_try_each(s2, r, sym("r3w"), (nth(0, s2)).get("order"))
+    s3 = xa_be_leaf_ub_try_each(s2w, r, sym("r5"), xa_be_leaf_ub_blks_by_top(nth(0, s2w), (nth(0, s2w)).get("order"), "ret"))
+    s3u = xa_be_leaf_ub_try_each(s3, r, sym("r5u"), xa_be_leaf_ub_insts_where(nth(0, s3), (nth(0, s3)).get("order"), ["call.rt"], "val", None))
+    s4 = xa_be_leaf_ub_try_each(s3u, r, sym("r7"), xa_be_leaf_ub_insts_where(nth(0, s3u), (nth(0, s3u)).get("order"), ["l.select"], "val", None))
+    s4b = xa_be_leaf_ub_try(s4, [r, sym("r7b")])
+    s5 = xa_be_leaf_ub_try(s4b, [r, sym("r5f")])
     s6 = xa_be_leaf_ub_dce(s5, r, 64)
     s7 = xa_be_leaf_ub_try_dps(s6, r, xa_be_leaf_ub_dead_params(nth(0, s6), tail((nth(0, s6)).get("order")), None))
     s8 = xa_be_leaf_ub_try_each(s7, r, sym("r8"), xa_be_leaf_ub_bail_cands(nth(0, s7), (nth(0, s7)).get("order")))
@@ -994,14 +1014,27 @@ def xa_be_leaf_unbox_air_tags(fn, params, ret_ty):
     else:
         return cons(nth(0, r), xa_be_leaf_ub_tag_list(xa_air_fn_params(fn), nth(3, r)))
 
-# Backend entry of the unified clone drivers: `(lfn tags wits)` (tags in C parameter order, wits the validator's
-# per-division witnesses in AIR order for the MIR division check), or nil.
-def xa_be_leaf_unbox_air_wits(fn, params, ret_ty):
-    r = xa_be_leaf_unify(fn, params, ret_ty)
+# Unified AIR-L leaf pipeline with optional Wave 4A-2 helper splicing (Section 3.1 Step 2): when fn contains direct
+# module-local calls/tailcalls, splices the acyclic helper DAG from fn-map into `fn-pre` first, then runs Step 3-4.
+def xa_be_leaf_unify_mod(fn, fn_map, cps, cret):
+    fn_pre = xa_be_leaf_splice_helpers(fn, fn_map)
+    if (fn_pre is None):
+        return None
+    else:
+        return xa_be_leaf_unify(fn_pre, cps, cret)
+
+# Backend entry of the unified clone drivers with optional helper splicing: `(lfn tags wits)` or nil.
+def xa_be_leaf_unbox_air_wits_mod(fn, fn_map, params, ret_ty):
+    r = xa_be_leaf_unify_mod(fn, fn_map, params, ret_ty)
     if (r is None):
         return None
     else:
         return [nth(0, r), xa_be_leaf_ub_tag_list(xa_air_fn_params(fn), nth(3, r)), nth(4, r)]
+
+# Backend entry of the unified clone drivers: `(lfn tags wits)` (tags in C parameter order, wits the validator's
+# per-division witnesses in AIR order for the MIR division check), or nil.
+def xa_be_leaf_unbox_air_wits(fn, params, ret_ty):
+    return xa_be_leaf_unbox_air_wits_mod(fn, None, params, ret_ty)
 
 # Backend entry: the verified unified clone `lfn` of export fn (with exactly `("no-tc" "noguard")`), or nil.
 def xa_be_leaf_unbox_air(fn, params, ret_ty):

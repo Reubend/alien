@@ -1,0 +1,160 @@
+;;; tests/multi_target/fixtures/leaf_cabi/pc_w4a2.aln -- Wave 4A-2 + B0 (Wave 4A-1b) multi-target kernels for
+;;; tests/multi_target/leaf_cabi_test.aln (docs/ALIEN-LEAF-CABI-DESIGN.md Section 3.7, Tests #4i, #10, #15d).
+;;; Built with -O2 --lib --strict-c-abi --strict-types --caps ffi --shake.
+
+;; Test #15d: Section 6.1 u64_hash_16 (Wave 4A-2 Tier 1 framed helper splice).
+(def- hash-loop ((p int) (i i64) (n i64) (acc int)) -> int (!ffi)
+  (if (fx>= i n)
+    acc
+    (hash-loop p (fx+ i 1) n (u64* (u64-rotl (u64+ acc (ffi-read-u8 p i)) 5) 31))))
+(def u64-hash-16 ((p int) (n i64)) -> int (!ffi)
+  (if (and (> p 0) (fx>= n 0) (fx<= n 65536))
+    (hash-loop p 0 n 7)
+    0))
+(export-c "u64_hash_16" u64-hash-16 ((p c-ptr) (n i32)) -> u64)
+
+;; Test #4i: Section 6.1 buf_diff_32 (Wave 4A-2 Tier 1 framed helper splice + rule (g) lockstep lv_q_*).
+(def- diff-loop ((a int) (b int) (out int) (i i64) (n i64)) -> i64 (!ffi)
+  (if (fx>= i n)
+    n
+    (let ((va (fxand (ffi-read-u32-be a (fx* i 4)) 1073741823))
+          (vb (fxand (ffi-read-u32-be b (fx* i 4)) 1073741823)))
+      (progn (ffi-write-i32 out (fx* i 4) (fx- va vb))
+             (diff-loop a b out (fx+ i 1) n)))))
+(def buf-diff-32 ((a int) (b int) (out int) (n i64)) -> i64 (!ffi)
+  (if (and (> a 0) (> b 0) (> out 0) (fx>= n 0) (fx<= n 65536))
+    (diff-loop a b out 0 n)
+    -1))
+(export-c "buf_diff_32" buf-diff-32 ((a c-ptr) (b c-ptr) (out c-ptr) (n i32)) -> i64)
+
+;; Test #10: multi-level non-tail call -> tailcall chain (verifies post-call +100 runs in wrapper).
+(def- leaf-step ((a i64) (b i64)) -> i64
+  (fx+ (fx* a 3) (fxxor b 7)))
+(def- mid-tail ((p int) (i i64) (n i64) (acc i64)) -> i64 (!ffi)
+  (if (fx>= i n)
+    (leaf-step acc n)
+    (mid-tail p (fx+ i 1) n (fx+ acc (ffi-read-u8 p i)))))
+(def b1-call-tail ((p int) (n i64)) -> i64 (!ffi)
+  (if (and (> p 0) (fx>= n 0) (fx<= n 512))
+    (let ((h (mid-tail p 0 n 1)))
+      (fx+ h 100))
+    -1))
+(export-c "b1_call_tail" b1-call-tail ((p c-ptr) (n i32)) -> i64)
+
+;; B1: multi-helper u64 loop + tail finalizer (non-tail loop call + tail mix helper).
+(def- mix32 ((h int)) -> int
+  (let* ((h1 (u64-and (u64-xor h (u64-shr h 13)) 4294967295))
+         (h2 (u64-and (u64* h1 1540483477) 4294967295)))
+    (u64-and (u64-xor h2 (u64-shr h2 15)) 4294967295)))
+(def- word-hash-loop ((p int) (i i64) (lim i64) (h int)) -> int (!ffi)
+  (if (fx>= i lim)
+    h
+    (let* ((k0 (ffi-read-u32 p i))
+           (k1 (u64-and (u64* k0 1540483477) 4294967295))
+           (k2 (u64-and (u64-xor k1 (u64-shr k1 24)) 4294967295))
+           (k3 (u64-and (u64* k2 1540483477) 4294967295))
+           (h1 (u64-and (u64* h 1540483477) 4294967295)))
+      (word-hash-loop p (fx+ i 4) lim (u64-xor h1 k3)))))
+(def b1-word-hash ((p int) (len i64) (seed int)) -> int (!ffi)
+  (if (and (> p 0) (fx>= len 0) (fx<= len 65536))
+    (let ((lim (fxand len -4)))
+      (->> (u64-and (u64-xor seed len) 4294967295)
+        (word-hash-loop p 0 lim)
+        mix32))
+    0))
+(export-c "b1_word_hash" b1-word-hash ((p c-ptr) (len i32) (seed u64)) -> u64)
+
+;; B1: 2-c-ptr early-exit byte equality loop (exercises -O2 uiv2 shl3/add/sar3 IV step).
+(def- eq-loop ((a int) (b int) (i i64) (n i64)) -> i64 (!ffi)
+  (cond
+    ((fx>= i n) 1)
+    ((fx= (ffi-read-u8 a i) (ffi-read-u8 b i)) (eq-loop a b (fx+ i 1) n))
+    (t 0)))
+(def b1-bytes-eq ((a int) (b int) (n i64)) -> i64 (!ffi)
+  (if (and (> a 0) (> b 0) (fx>= n 0) (fx<= n 65536))
+    (eq-loop a b 0 n)
+    -1))
+(export-c "b1_bytes_eq" b1-bytes-eq ((a c-ptr) (b c-ptr) (n i32)) -> i64)
+
+;; B1: countdown loop (l.sub IV step).
+(def- cd-loop ((p int) (i i64) (acc i64)) -> i64 (!ffi)
+  (if (fx<= i 0)
+    acc
+    (cd-loop p (fx- i 1) (fx+ acc (ffi-read-u8 p (fx- i 1))))))
+(def b1-countdown ((p int) (n i64)) -> i64 (!ffi)
+  (if (and (> p 0) (fx>= n 0) (fx<= n 1024))
+    (cd-loop p n 0)
+    -1))
+(export-c "b1_countdown" b1-countdown ((p c-ptr) (n i32)) -> i64)
+
+;; B1: helper with Tier-2 overflow bailout (Tier 2 on POSIX/AArch64; Win64 declines).
+(def- helper-ovf ((a int) (b int)) -> int (+ (+ a b) 1))
+(def b1-helper-t2 ((a int) (b int)) -> int (helper-ovf a b))
+(export-c "b1_helper_t2" b1-helper-t2 ((a i64) (b i64)) -> i64 :on-error -9)
+
+;; B1: unboxed f64 private helper called twice (call.u).
+(def- f64-poly ((x f64) (c f64)) -> f64 (f64+ (f64* x x) c))
+(def b1-f64-helper ((x f64) (a f64) (b f64)) -> f64 (f64+ (f64-poly x a) (f64-poly x b)))
+(export-c "b1_f64_helper" b1-f64-helper ((x f64) (a f64) (b f64)) -> f64)
+
+;; B0: 1-byte / 8-byte 62-bit varint decode (multi-c-ptr `(= p 0)` + R3 + R4 + R3w).
+(def b0-varint2 ((p int) (len int) (out1 int) (out2 int)) -> int (!ffi)
+  (if (or (= p 0) (= out1 0) (= out2 0) (< len 2))
+    -1
+    (let* ((b0 (ffi-read-u8 p 0))
+           (tag (fxshr b0 6)))
+      (cond
+        ((= tag 0)
+         (progn (ffi-write-i64 out1 0 (fxand b0 63)) (ffi-write-i32 out2 0 1) 0))
+        ((< len 8) -2)
+        (t
+         (let ((w (ffi-read-u64-be p 0)))
+           (progn (ffi-write-i64 out1 0 (u64-and w 4611686018427387903)) (ffi-write-i32 out2 0 8) 0)))))))
+(export-c "b0_varint2" b0-varint2 ((p c-ptr) (len i64) (out1 c-ptr) (out2 c-ptr)) -> int :on-error -9)
+
+;; B0: Granlund-Montgomery constant-divisor u64-rem 100 + R5u fixnum unboxing.
+(def b0-gm-pct ((cfg int) (r int)) -> int (!ffi)
+  (if (= cfg 0) -1
+    (let ((pct (ffi-read-u32 cfg 0)))
+      (cond ((<= pct 0) 0) ((>= pct 100) 1) ((< (u64-rem r 100) pct) 1) (t 0)))))
+(export-c "b0_gm_pct" b0-gm-pct ((cfg c-ptr) (r u64)) -> i64 :on-error -9)
+
+;; B0: R7b + R11bj boolean canonicalization (no rt_val_t load).
+(def b0-cmp-bool-eq ((a int) (b int)) -> int (if (eq (not (= a 0)) (not (= b 0))) 1 0))
+(export-c "b0_cmp_bool_eq" b0-cmp-bool-eq ((a i64) (b i64)) -> i64)
+(def b0-ret-bool-and ((a int) (b int)) -> bool (and (>= a 0) (<= a b)))
+(export-c "b0_ret_bool_and" b0-ret-bool-and ((a i64) (b i64)) -> bool)
+(def b0-bool-params-eq ((a bool) (b bool)) -> int (if (eq a b) 1 0))
+(export-c "b0_bool_params_eq" b0-bool-params-eq ((a bool) (b bool)) -> int)
+
+;; B0: R3w wide-write (u64-be and u64->i64 -> ffi-write-i64).
+(def b0-rw-u64be ((p int) (out int)) -> int (!ffi)
+  (if (or (= p 0) (= out 0)) -1
+    (let ((v (ffi-read-u64-be p 0)))
+      (progn (ffi-write-u64-be out 0 (u64-xor v 12345)) 0))))
+(export-c "b0_rw_u64be" b0-rw-u64be ((p c-ptr) (out c-ptr)) -> int :on-error -9)
+(def b0-wr-i64-signed ((a int) (b int) (out int)) -> int (!ffi)
+  (if (= out 0) -1
+    (let ((h (u64->i64 (u64-xor a b))))
+      (progn (ffi-write-i64 out 0 h) 0))))
+(export-c "b0_wr_i64_signed" b0-wr-i64-signed ((a u64) (b u64) (out c-ptr)) -> int :on-error -9)
+
+;; Strict negative controls (must ALL decline to Tier 0 on every target!).
+(def- neg-rec-f ((n i64)) -> i64 (if (fx<= n 1) 1 (fx* n (neg-rec-f (fx- n 1)))))
+(def b1-neg-rec ((n i64)) -> i64 (if (and (fx>= n 0) (fx<= n 12)) (neg-rec-f n) -1))
+(export-c "b1_neg_rec" b1-neg-rec ((n i32)) -> i64)
+
+(def- neg-alloc-h ((x int)) -> int (len (cons x nil)))
+(def b1-neg-alloc ((x int)) -> int (neg-alloc-h x))
+(export-c "b1_neg_alloc" b1-neg-alloc ((x i64)) -> i64)
+
+(def- neg-unguard-rd ((p int)) -> int (!ffi) (ffi-read-u8 p 0))
+(def b1-neg-post-store ((out int) (p int)) -> int (!ffi)
+  (if (> out 0) (progn (ffi-write-i32 out 0 42) (neg-unguard-rd p)) -1))
+(export-c "b1_neg_post_store" b1-neg-post-store ((out c-ptr) (p c-ptr)) -> i64 :on-error -9)
+
+(def b0-neg-unbounded-wr ((p int) (x int) (out int)) -> int (!ffi)
+  (if (or (= p 0) (= out 0)) -1
+    (let ((v (ffi-read-u8 p 0)))
+      (progn (ffi-write-i64 out 0 (u64+ x v)) 0))))
+(export-c "b0_neg_unbounded_wr" b0-neg-unbounded-wr ((p c-ptr) (x u64) (out c-ptr)) -> int :on-error -9)

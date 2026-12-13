@@ -577,16 +577,16 @@ pub fn xa_be_x64_leaf_idx_disp(ins: Val) -> Val {
     }
 }
 
-/// True when r may be a SIB index (never rsp, and never a register whose low 3 bits are 100).
+/// True when r may be a SIB index (never rsp = 4; r12 = 12 is valid with REX.X = 1 per Intel SDM Vol 2 Table 2-3).
 pub fn xa_be_x64_leaf_idx_ok_p(r: Val) -> Val {
-    (numberp(r) && (!((r & 7) == 4)))
+    (numberp(r) && (!(r == 4)))
 }
 
 /// Audited x86-64 leaf MIR allowlist (Section 3.3): return the mask of GPRs ins names, or -1 to fail closed.
 /// Register-only integer and scalar SSE2 forms over the allowed GPRs and XMMs; with mem-p the base+disp, indexed SIB
-/// and scalar SSE foreign loads/stores of the catalogue (int32 displacements, index never rsp/r12, no gs:/fs:, no
-/// RIP-relative write); multiply / divide forms (`cqo`, `mul`, `imul`, `div`, `idiv`; never `div r32` 238); branches
-/// only to clone labels (keys of lm, the bailout label included).
+/// and scalar SSE foreign loads/stores of the catalogue (int32 displacements, index never rsp (r12 allowed via
+/// REX.X=1), no gs:/fs:, no RIP-relative write); multiply / divide forms (`cqo`, `mul`, `imul`, `div`, `idiv`; never
+/// `div r32` 238); branches only to clone labels (keys of lm, the bailout label included).
 pub fn xa_be_x64_leaf_mir_regs(ins: Val, lm: Val, rmask: Val, win64_p: Val, mo: Val) -> Val {
     let op = (if pairp(ins) { head(ins) } else { None });
     let mem_p = (if vecp(mo) { mo[0] } else { mo });
@@ -1274,7 +1274,20 @@ pub fn xa_be_x64_leaf_u_try(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
     } else {
         None
     };
-    let u = (if al_truthy(&(ok)) { xa_be_leaf_unbox_air_wits(head(hit), params, ret_ty) } else { None });
+    let u = if al_truthy(&(ok)) {
+        xa_be_leaf_unbox_air_wits_mod(
+            head(hit),
+            if al_truthy(&(xa_be_leaf_fn_has_calls_p(head(hit)))) {
+                xa_be_leaf_idx_fn_map(idx)
+            } else {
+                None
+            },
+            params,
+            ret_ty
+        )
+    } else {
+        None
+    };
     if u.is_none() {
         None
     } else {

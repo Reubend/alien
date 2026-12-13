@@ -146,8 +146,11 @@ fun xaBeA64LeafUMins(ins: Any?, s: Any?, amask: Any?, memP: Any?): Any? {
         "add-i", "sub-i", "add-i12", "sub-i12", "ror-i32", "ror-i64" -> {
             return xaBeA64LeafXfer(ins, s, 4L, listOf(2L), null, null, "g", null, 0L, amask)
         }
-        "ubfm", "sbfm", "and-bm", "orr-bm", "eor-bm", "and-bm0", "orr-bm0", "eor-bm0" -> {
+        "ubfm", "sbfm" -> {
             return xaBeA64LeafXfer(ins, s, 5L, listOf(2L), null, null, "g", null, 0L, amask)
+        }
+        "and-bm", "orr-bm", "eor-bm", "and-bm0", "orr-bm0", "eor-bm0" -> {
+            return xaBeA64LeafXfer(ins, s, 5L, listOf(2L), null, true, "g", null, 0L, amask)
         }
         "add-r", "sub-r", "and-r", "bic-r", "orr-r", "orn-r", "eor-r", "mul", "smulh", "umulh", "lslv", "lsrv", "asrv", "rorv", "rorv32" -> {
             return xaBeA64LeafXfer(ins, s, 4L, listOf(2L, 3L), null, true, "g", null, 0L, amask)
@@ -1397,7 +1400,18 @@ fun xaBeA64LeafUTry(d: Any?, flbl: Any?, idx: Any?): Any? {
         (xaBeX64LeafInP(rt, listOf("i64", "int", "u64", "i32", "u32", "bool", "void", "f64"))) != null &&
         (xaBeA64LeafSigOk2(ps, "i64", 0L, 0L)) != null &&
         stringDowncase(xaAirFnName(hit.first).toString()) == stringDowncase(xaFfiExpAlienFn(d).toString()))
-    val u = if (ok != null) xaBeLeafUnboxAirWits(hit.first, ps, rt) else null
+    val u = run {
+        if (ok != null) {
+            xaBeLeafUnboxAirWitsMod(
+                hit.first,
+                if (xaBeLeafFnHasCallsP(hit.first) != null) xaBeLeafIdxFnMap(idx) else null,
+                ps,
+                rt
+            )
+        } else {
+            null
+        }
+    }
     if (u == null) {
         return null
     } else {

@@ -1708,6 +1708,7 @@ xrt_compiler_modules() ->
         "src/xa_be_leaf_rw2.aln",
         "src/xa_be_leaf_rw3.aln",
         "src/xa_be_leaf_unify.aln",
+        "src/xa_be_leaf_splice.aln",
         "src/xa_be_leaf_fixtures.aln",
         "src/xa_be_leaf_tests.aln",
         "src/xa_be_leaf_frame.aln",

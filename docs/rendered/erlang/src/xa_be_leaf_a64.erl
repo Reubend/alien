@@ -158,9 +158,10 @@ xa_be_a64_leaf_u_mins(Ins, S, Amask, MemP) ->
         movk -> xa_be_a64_leaf_xfer(Ins, S, 4, [1], nil, nil, g, nil, 0, Amask);
         AlCase_6 when AlCase_6 =:= 'mov-rr'; AlCase_6 =:= 'neg-r'; AlCase_6 =:= 'mvn-r'; AlCase_6 =:= clz; AlCase_6 =:= rbit; AlCase_6 =:= rev; AlCase_6 =:= rev32 -> xa_be_a64_leaf_xfer(Ins, S, 3, [2], nil, nil, g, nil, 0, Amask);
         AlCase_7 when AlCase_7 =:= 'add-i'; AlCase_7 =:= 'sub-i'; AlCase_7 =:= 'add-i12'; AlCase_7 =:= 'sub-i12'; AlCase_7 =:= 'ror-i32'; AlCase_7 =:= 'ror-i64' -> xa_be_a64_leaf_xfer(Ins, S, 4, [2], nil, nil, g, nil, 0, Amask);
-        AlCase_8 when AlCase_8 =:= ubfm; AlCase_8 =:= sbfm; AlCase_8 =:= 'and-bm'; AlCase_8 =:= 'orr-bm'; AlCase_8 =:= 'eor-bm'; AlCase_8 =:= 'and-bm0'; AlCase_8 =:= 'orr-bm0'; AlCase_8 =:= 'eor-bm0' -> xa_be_a64_leaf_xfer(Ins, S, 5, [2], nil, nil, g, nil, 0, Amask);
-        AlCase_9 when AlCase_9 =:= 'add-r'; AlCase_9 =:= 'sub-r'; AlCase_9 =:= 'and-r'; AlCase_9 =:= 'bic-r'; AlCase_9 =:= 'orr-r'; AlCase_9 =:= 'orn-r'; AlCase_9 =:= 'eor-r'; AlCase_9 =:= mul; AlCase_9 =:= smulh; AlCase_9 =:= umulh; AlCase_9 =:= lslv; AlCase_9 =:= lsrv; AlCase_9 =:= asrv; AlCase_9 =:= rorv; AlCase_9 =:= rorv32 -> xa_be_a64_leaf_xfer(Ins, S, 4, [2, 3], nil, true, g, nil, 0, Amask);
-        AlCase_10 when AlCase_10 =:= sdiv; AlCase_10 =:= udiv -> xa_be_a64_leaf_xfer(
+        AlCase_8 when AlCase_8 =:= ubfm; AlCase_8 =:= sbfm -> xa_be_a64_leaf_xfer(Ins, S, 5, [2], nil, nil, g, nil, 0, Amask);
+        AlCase_9 when AlCase_9 =:= 'and-bm'; AlCase_9 =:= 'orr-bm'; AlCase_9 =:= 'eor-bm'; AlCase_9 =:= 'and-bm0'; AlCase_9 =:= 'orr-bm0'; AlCase_9 =:= 'eor-bm0' -> xa_be_a64_leaf_xfer(Ins, S, 5, [2], nil, true, g, nil, 0, Amask);
+        AlCase_10 when AlCase_10 =:= 'add-r'; AlCase_10 =:= 'sub-r'; AlCase_10 =:= 'and-r'; AlCase_10 =:= 'bic-r'; AlCase_10 =:= 'orr-r'; AlCase_10 =:= 'orn-r'; AlCase_10 =:= 'eor-r'; AlCase_10 =:= mul; AlCase_10 =:= smulh; AlCase_10 =:= umulh; AlCase_10 =:= lslv; AlCase_10 =:= lsrv; AlCase_10 =:= asrv; AlCase_10 =:= rorv; AlCase_10 =:= rorv32 -> xa_be_a64_leaf_xfer(Ins, S, 4, [2, 3], nil, true, g, nil, 0, Amask);
+        AlCase_11 when AlCase_11 =:= sdiv; AlCase_11 =:= udiv -> xa_be_a64_leaf_xfer(
             Ins,
             S,
             case al_truthy(xa_be_leaf_div_tag_p(al_nth(4, Ins))) of
@@ -175,25 +176,25 @@ xa_be_a64_leaf_u_mins(Ins, S, Amask, MemP) ->
             0,
             Amask
         );
-        AlCase_11 when AlCase_11 =:= madd; AlCase_11 =:= msub -> xa_be_a64_leaf_xfer(Ins, S, 5, [2, 3, 4], nil, true, g, nil, 0, Amask);
-        AlCase_12 when AlCase_12 =:= 'add-r-lsl'; AlCase_12 =:= 'add-r-lsr'; AlCase_12 =:= 'add-r-asr'; AlCase_12 =:= 'sub-r-lsl'; AlCase_12 =:= 'sub-r-lsr'; AlCase_12 =:= 'sub-r-asr'; AlCase_12 =:= 'and-r-lsl'; AlCase_12 =:= 'and-r-lsr'; AlCase_12 =:= 'and-r-asr'; AlCase_12 =:= 'orr-r-lsl'; AlCase_12 =:= 'orr-r-lsr'; AlCase_12 =:= 'orr-r-asr'; AlCase_12 =:= 'eor-r-lsl'; AlCase_12 =:= 'eor-r-lsr'; AlCase_12 =:= 'eor-r-asr' -> xa_be_a64_leaf_xfer(Ins, S, 5, [2, 3], nil, true, g, nil, 0, Amask);
-        AlCase_13 when AlCase_13 =:= 'adds-r'; AlCase_13 =:= 'subs-r' -> xa_be_a64_leaf_xfer(Ins, S, 4, [2, 3], nil, true, g, nil, 15, Amask);
-        AlCase_14 when AlCase_14 =:= 'adds-i'; AlCase_14 =:= 'subs-i'; AlCase_14 =:= 'adds-i12'; AlCase_14 =:= 'subs-i12' -> xa_be_a64_leaf_xfer(Ins, S, 4, [2], nil, nil, g, nil, 15, Amask);
-        AlCase_15 when AlCase_15 =:= 'cmp-i'; AlCase_15 =:= 'cmn-i'; AlCase_15 =:= 'cmp-i12'; AlCase_15 =:= 'cmn-i12' -> xa_be_a64_leaf_xfer(Ins, S, 3, [1], nil, nil, nil, nil, 15, Amask);
-        AlCase_16 when AlCase_16 =:= 'tst-bm'; AlCase_16 =:= 'tst-bm0' -> xa_be_a64_leaf_xfer(Ins, S, 4, [1], nil, nil, nil, nil, 15, Amask);
-        AlCase_17 when AlCase_17 =:= 'cmp-r'; AlCase_17 =:= 'cmp-r-asr63'; AlCase_17 =:= 'tst-r' -> xa_be_a64_leaf_xfer(Ins, S, 3, [1, 2], nil, true, nil, nil, 15, Amask);
-        AlCase_18 when AlCase_18 =:= 'cmp-r-lsl'; AlCase_18 =:= 'cmp-r-lsr'; AlCase_18 =:= 'cmp-r-asr'; AlCase_18 =:= 'tst-r-lsl'; AlCase_18 =:= 'tst-r-lsr'; AlCase_18 =:= 'tst-r-asr' -> xa_be_a64_leaf_xfer(Ins, S, 4, [1, 2], nil, true, nil, nil, 15, Amask);
+        AlCase_12 when AlCase_12 =:= madd; AlCase_12 =:= msub -> xa_be_a64_leaf_xfer(Ins, S, 5, [2, 3, 4], nil, true, g, nil, 0, Amask);
+        AlCase_13 when AlCase_13 =:= 'add-r-lsl'; AlCase_13 =:= 'add-r-lsr'; AlCase_13 =:= 'add-r-asr'; AlCase_13 =:= 'sub-r-lsl'; AlCase_13 =:= 'sub-r-lsr'; AlCase_13 =:= 'sub-r-asr'; AlCase_13 =:= 'and-r-lsl'; AlCase_13 =:= 'and-r-lsr'; AlCase_13 =:= 'and-r-asr'; AlCase_13 =:= 'orr-r-lsl'; AlCase_13 =:= 'orr-r-lsr'; AlCase_13 =:= 'orr-r-asr'; AlCase_13 =:= 'eor-r-lsl'; AlCase_13 =:= 'eor-r-lsr'; AlCase_13 =:= 'eor-r-asr' -> xa_be_a64_leaf_xfer(Ins, S, 5, [2, 3], nil, true, g, nil, 0, Amask);
+        AlCase_14 when AlCase_14 =:= 'adds-r'; AlCase_14 =:= 'subs-r' -> xa_be_a64_leaf_xfer(Ins, S, 4, [2, 3], nil, true, g, nil, 15, Amask);
+        AlCase_15 when AlCase_15 =:= 'adds-i'; AlCase_15 =:= 'subs-i'; AlCase_15 =:= 'adds-i12'; AlCase_15 =:= 'subs-i12' -> xa_be_a64_leaf_xfer(Ins, S, 4, [2], nil, nil, g, nil, 15, Amask);
+        AlCase_16 when AlCase_16 =:= 'cmp-i'; AlCase_16 =:= 'cmn-i'; AlCase_16 =:= 'cmp-i12'; AlCase_16 =:= 'cmn-i12' -> xa_be_a64_leaf_xfer(Ins, S, 3, [1], nil, nil, nil, nil, 15, Amask);
+        AlCase_17 when AlCase_17 =:= 'tst-bm'; AlCase_17 =:= 'tst-bm0' -> xa_be_a64_leaf_xfer(Ins, S, 4, [1], nil, nil, nil, nil, 15, Amask);
+        AlCase_18 when AlCase_18 =:= 'cmp-r'; AlCase_18 =:= 'cmp-r-asr63'; AlCase_18 =:= 'tst-r' -> xa_be_a64_leaf_xfer(Ins, S, 3, [1, 2], nil, true, nil, nil, 15, Amask);
+        AlCase_19 when AlCase_19 =:= 'cmp-r-lsl'; AlCase_19 =:= 'cmp-r-lsr'; AlCase_19 =:= 'cmp-r-asr'; AlCase_19 =:= 'tst-r-lsl'; AlCase_19 =:= 'tst-r-lsr'; AlCase_19 =:= 'tst-r-asr' -> xa_be_a64_leaf_xfer(Ins, S, 4, [1, 2], nil, true, nil, nil, 15, Amask);
         'ccmp-i' -> xa_be_a64_leaf_xfer(Ins, S, 5, [1], nil, true, nil, 4, 15, Amask);
-        AlCase_19 when AlCase_19 =:= csel; AlCase_19 =:= csinc; AlCase_19 =:= csinv; AlCase_19 =:= csneg -> xa_be_a64_leaf_xfer(Ins, S, 5, [2, 3], nil, true, g, 4, 0, Amask);
+        AlCase_20 when AlCase_20 =:= csel; AlCase_20 =:= csinc; AlCase_20 =:= csinv; AlCase_20 =:= csneg -> xa_be_a64_leaf_xfer(Ins, S, 5, [2, 3], nil, true, g, 4, 0, Amask);
         cset -> xa_be_a64_leaf_xfer(Ins, S, 3, nil, nil, nil, g, 2, 0, Amask);
         'adr-ldr-x' -> case (al_nth(2, Ins) =:= "rt_val_t") of
             true -> xa_be_a64_leaf_xfer(Ins, S, 3, nil, nil, nil, g, nil, 0, Amask);
             false -> fail
         end;
-        AlCase_20 when AlCase_20 =:= 'fadd-d'; AlCase_20 =:= 'fsub-d'; AlCase_20 =:= 'fmul-d'; AlCase_20 =:= 'fdiv-d' -> xa_be_a64_leaf_xfer(Ins, S, 4, nil, [2, 3], nil, f, nil, 0, Amask);
-        AlCase_21 when AlCase_21 =:= 'fsqrt-d'; AlCase_21 =:= 'fmov-dd'; AlCase_21 =:= 'fcvt-ds'; AlCase_21 =:= 'fcvt-sd' -> xa_be_a64_leaf_xfer(Ins, S, 3, nil, [2], nil, f, nil, 0, Amask);
-        AlCase_22 when AlCase_22 =:= 'fmadd-d'; AlCase_22 =:= 'fmsub-d' -> xa_be_a64_leaf_xfer(Ins, S, 5, nil, [2, 3, 4], nil, f, nil, 0, Amask);
-        AlCase_23 when AlCase_23 =:= 'fmov-dx'; AlCase_23 =:= 'scvtf-dx' -> xa_be_a64_leaf_xfer(Ins, S, 3, [2], nil, true, f, nil, 0, Amask);
+        AlCase_21 when AlCase_21 =:= 'fadd-d'; AlCase_21 =:= 'fsub-d'; AlCase_21 =:= 'fmul-d'; AlCase_21 =:= 'fdiv-d' -> xa_be_a64_leaf_xfer(Ins, S, 4, nil, [2, 3], nil, f, nil, 0, Amask);
+        AlCase_22 when AlCase_22 =:= 'fsqrt-d'; AlCase_22 =:= 'fmov-dd'; AlCase_22 =:= 'fcvt-ds'; AlCase_22 =:= 'fcvt-sd' -> xa_be_a64_leaf_xfer(Ins, S, 3, nil, [2], nil, f, nil, 0, Amask);
+        AlCase_23 when AlCase_23 =:= 'fmadd-d'; AlCase_23 =:= 'fmsub-d' -> xa_be_a64_leaf_xfer(Ins, S, 5, nil, [2, 3, 4], nil, f, nil, 0, Amask);
+        AlCase_24 when AlCase_24 =:= 'fmov-dx'; AlCase_24 =:= 'scvtf-dx' -> xa_be_a64_leaf_xfer(Ins, S, 3, [2], nil, true, f, nil, 0, Amask);
         'fmov-xd' -> xa_be_a64_leaf_xfer(Ins, S, 3, nil, [2], nil, g, nil, 0, Amask);
         'fcmp-d' -> xa_be_a64_leaf_xfer(Ins, S, 3, nil, [1, 2], nil, nil, nil, 15, Amask);
         'fcsel-d' -> xa_be_a64_leaf_xfer(Ins, S, 5, nil, [2, 3], nil, f, 4, 0, Amask);
@@ -1619,7 +1620,16 @@ xa_be_a64_leaf_u_try(D, Flbl, Idx) ->
         false -> nil
     end,
     U = case al_truthy(Ok) of
-        true -> xa_be_leaf_unbox_air_wits(al_car(Hit), Ps, Rt);
+        true ->
+            xa_be_leaf_unbox_air_wits_mod(
+                al_car(Hit),
+                case al_truthy(xa_be_leaf_fn_has_calls_p(al_car(Hit))) of
+                    true -> xa_be_leaf_idx_fn_map(Idx);
+                    false -> nil
+                end,
+                Ps,
+                Rt
+            );
         false -> nil
     end,
     case (U =:= nil orelse U =:= []) of

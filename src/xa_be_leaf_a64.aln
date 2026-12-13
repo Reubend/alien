@@ -84,7 +84,8 @@
     ((movk) (xa-be-a64-leaf-xfer ins s 4 '(1) nil nil 'g nil 0 amask))
     ((mov-rr neg-r mvn-r clz rbit rev rev32) (xa-be-a64-leaf-xfer ins s 3 '(2) nil nil 'g nil 0 amask))
     ((add-i sub-i add-i12 sub-i12 ror-i32 ror-i64) (xa-be-a64-leaf-xfer ins s 4 '(2) nil nil 'g nil 0 amask))
-    ((ubfm sbfm and-bm orr-bm eor-bm and-bm0 orr-bm0 eor-bm0) (xa-be-a64-leaf-xfer ins s 5 '(2) nil nil 'g nil 0 amask))
+    ((ubfm sbfm) (xa-be-a64-leaf-xfer ins s 5 '(2) nil nil 'g nil 0 amask))
+    ((and-bm orr-bm eor-bm and-bm0 orr-bm0 eor-bm0) (xa-be-a64-leaf-xfer ins s 5 '(2) nil t 'g nil 0 amask))
     ((add-r sub-r and-r bic-r orr-r orn-r eor-r mul smulh umulh lslv lsrv asrv rorv rorv32)
      (xa-be-a64-leaf-xfer ins s 4 '(2 3) nil t 'g nil 0 amask))
     ((sdiv udiv) (xa-be-a64-leaf-xfer ins s (if (xa-be-leaf-div-tag-p (nth 4 ins)) 5 4) '(2 3) nil t 'g nil 0 amask))
@@ -642,7 +643,7 @@
          (ok (and (pairp hit) (xa-be-x64-leaf-in-p rt '("i64" "int" "u64" "i32" "u32" "bool" "void" "f64"))
                   (xa-be-a64-leaf-sig-ok-2 ps "i64" 0 0)
                   (equal (string-downcase (str (xa-air-fn-name (car hit)))) (string-downcase (str (xa-ffi-exp-alien-fn d))))))
-         (u (if ok (xa-be-leaf-unbox-air-wits (car hit) ps rt) nil)))
+         (u (if ok (xa-be-leaf-unbox-air-wits-mod (car hit) (if (xa-be-leaf-fn-has-calls-p (car hit)) (xa-be-leaf-idx-fn-map idx) nil) ps rt) nil)))
     (if (null u)
       nil
       (let* ((lfn (nth 0 u)) (tags (nth 1 u)) (wits (nth 2 u)) (eps (xa-be-leaf-entry-params ps tags))

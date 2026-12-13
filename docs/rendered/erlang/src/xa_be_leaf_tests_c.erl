@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 31 fns, 0 structs | 4 effectful]
+% [Alien pure view (erlang) | 56 fns, 0 structs | 6 effectful]
 -module(alien_mod).
--export([xa_be_leaf_fx_f64wide/0, xa_be_leaf_stc_w64_mir/2, xa_be_leaf_stc_ffff/0, xa_be_leaf_stc_max_xmm/1, xa_be_leaf_stc_max/2, xa_be_leaf_stc_w64_tier/2, xa_be_leaf_stc_xmm_cases/0, xa_be_leaf_stc_recs/0, xa_be_leaf_stc_poke/3, xa_be_leaf_stc_meta_cases/0, xa_be_leaf_stc_a64_words/1, xa_be_leaf_stc_words_rev/2, xa_be_leaf_stc_bundle/1, xa_be_leaf_stc_macho_shape/1, xa_be_leaf_stc_macho_payload/0, xa_be_leaf_st_replay_file/4, xa_be_leaf_fx_f64addraw/0, xa_be_leaf_stc_addraw/0, xa_be_leaf_stc_replay_cases/0, xa_be_leaf_stc_hb/4, xa_be_leaf_stc_ir/3, xa_be_leaf_stc_hb_kind/1, xa_be_leaf_st_write_bundle/2, xa_be_leaf_fx_sdivu/1, xa_be_leaf_stc_t9_cases/0, xa_be_leaf_st_write_t9/2, xa_be_leaf_stc_t9_fast/3, xa_be_leaf_fx_u64inc/1, xa_be_leaf_stc_t15b_cases/0, xa_be_leaf_st_obj_cli_short_catch/0, xa_be_leaf_partc_selftest/0]).
+-export([xa_be_leaf_fx_f64wide/0, xa_be_leaf_stc_w64_mir/2, xa_be_leaf_stc_ffff/0, xa_be_leaf_stc_max_xmm/1, xa_be_leaf_stc_max/2, xa_be_leaf_stc_w64_tier/2, xa_be_leaf_stc_xmm_cases/0, xa_be_leaf_stc_recs/0, xa_be_leaf_stc_poke/3, xa_be_leaf_stc_meta_cases/0, xa_be_leaf_stc_a64_words/1, xa_be_leaf_stc_words_rev/2, xa_be_leaf_stc_bundle/1, xa_be_leaf_stc_macho_shape/1, xa_be_leaf_stc_macho_payload/0, xa_be_leaf_st_replay_file/4, xa_be_leaf_fx_f64addraw/0, xa_be_leaf_stc_addraw/0, xa_be_leaf_stc_replay_cases/0, xa_be_leaf_stc_hb/4, xa_be_leaf_stc_ir/3, xa_be_leaf_stc_hb_kind/1, xa_be_leaf_st_write_bundle/2, xa_be_leaf_fx_sdivu/1, xa_be_leaf_stc_t9_cases/0, xa_be_leaf_st_write_t9/2, xa_be_leaf_stc_t9_fast/3, xa_be_leaf_fx_u64inc/1, xa_be_leaf_stc_t15b_cases/0, xa_be_leaf_st_obj_cli_short_catch/0, xa_be_leaf_stc_mod_unify/4, xa_be_leaf_stc_fm/2, xa_be_leaf_stc_mod_splice/2, xa_be_leaf_fx_r2z/2, xa_be_leaf_fx_gm/1, xa_be_leaf_fx_vsh/1, xa_be_leaf_fx_r7b_join/0, xa_be_leaf_fx_r7b_eq/0, xa_be_leaf_fx_r11bj/0, xa_be_leaf_fx_r3w/4, xa_be_leaf_fx_r3w_u64be/0, xa_be_leaf_stc_w4a2_b0_cases/0, xa_be_leaf_fx_diamond_dag/2, xa_be_leaf_stc_w4a2_sp_cases/0, xa_be_leaf_fx_fixw/3, xa_be_leaf_fx_fixw_var/2, xa_be_leaf_stc_ret_imm/1, xa_be_leaf_stc_ret_imm_b/4, xa_be_leaf_fx_dead_calls/1, xa_be_leaf_fx_dead_calls_loop/3, xa_be_leaf_stc_w4a2_r2_cases/0, xa_be_leaf_st_write_fixw/2, xa_be_leaf_stc_fixw_fast/3, xa_be_leaf_st_write_fill/2, xa_be_leaf_stc_csh_cases/0, xa_be_leaf_partc_selftest/0]).
 
 %% `-O2` AIR-L of the spilling four-argument `f64` kernel `f64-wide` (bench/leaf_cabi/frames.aln).
 xa_be_leaf_fx_f64wide() ->
@@ -842,6 +842,653 @@ xa_be_leaf_stc_t15b_cases() ->
 xa_be_leaf_st_obj_cli_short_catch() ->
     xa_compile_air_obj_cli_opts(al_put(xa_obj_cli_parse(xa_obj_cli_after_dd(sys_argv()), xa_obj_cli_hosted_defaults()), "leaf-test-short-catch", true)).
 
+%% Build fn-map from parsed AIR module text src and run `xa-be-leaf-unify-mod` on function rname.
+xa_be_leaf_stc_mod_unify(Src, Rname, Cps, Cret) ->
+    Pr = xa_air_parse_str(Src),
+    case al_truthy(xa_air_err_p(Pr)) of
+        true -> error(("xa-be-leaf-stc-mod-unify: parse failed: " ++ al_str(al_cdr(Pr))));
+        false ->
+            Fm = xa_be_leaf_stc_fm(xa_air_mod_funcs(al_cdr(Pr)), #{}),
+            xa_be_leaf_unify_mod(maps:get(Rname, Fm, nil), Fm, Cps, Cret)
+    end.
+
+xa_be_leaf_stc_fm(Fs, M) ->
+    case (Fs =:= nil orelse Fs =:= []) of
+        true -> M;
+        false -> xa_be_leaf_stc_fm(al_cdr(Fs), al_put(M, al_str(xa_air_fn_name(al_car(Fs))), al_car(Fs)))
+    end.
+
+%% Run `xa-be-leaf-splice-helpers` on function rname of AIR module text src.
+xa_be_leaf_stc_mod_splice(Src, Rname) ->
+    Pr = xa_air_parse_str(Src),
+    case al_truthy(xa_air_err_p(Pr)) of
+        true -> error(("xa-be-leaf-stc-mod-splice: parse failed: " ++ al_str(al_cdr(Pr))));
+        false ->
+            Fm = xa_be_leaf_stc_fm(xa_air_mod_funcs(al_cdr(Pr)), #{}),
+            xa_be_leaf_splice_helpers(maps:get(Rname, Fm, nil), Fm)
+    end.
+
+%% Fixture for R2z: `(l.zext i64 (cmp (l.tc.load i64 sandbox) k))`.
+xa_be_leaf_fx_r2z(Cmp, K) ->
+    ("(air-module m (func f ((x val)) -> (val) (attrs (effects read))" ++ " (block entry ((x val)) (= (sb i64) (l.tc.load (type i64) (sym sandbox)))" ++ " (= (c b1) (" ++ Cmp ++ " sb (i " ++ al_str(K) ++ "))) (= (z i64) (l.zext (type i64) c))" ++ " (= (w i64) (l.val.bits x)) (= (sh i64) (l.shl z (i 3))) (= (s i64) (l.add w sh))" ++ " (= (r val) (l.fix.word s)) (ret r))))").
+
+%% Fixture for R5u + Granlund-Montgomery constant-divisor `u64-rem` (m = 5165088340638674453 for d = 100).
+xa_be_leaf_fx_gm(M) ->
+    ("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" ++ " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (tg i64) (l.and w (i 7))) (= (c b1) (l.eq tg (i 0))) (br c lb0 lb1))" ++ " (block lb0 () (= (u0 i64) (l.sar w (i 3))) (jump lb2 u0))" ++ " (block lb1 () (attrs cold) (= (u1 i64) (call.rt (sym rt_w1d_val_to_low_u64) x)) (jump lb2 u1))" ++ " (block lb2 ((u i64)) (= (t1 i64) (l.umulh u (i " ++ al_str(M) ++ "))) (= (t2 i64) (l.sub u t1))" ++ " (= (t3 i64) (l.shr t2 (i 1))) (= (t4 i64) (l.add t1 t3)) (= (q i64) (l.shr t4 (i 6)))" ++ " (= (qd i64) (l.mul q (i 100))) (= (rm i64) (l.sub u qd))" ++ " (= (rv val) (call.rt (sym rt_w1d_u64_to_val) rm)) (ret rv))))").
+
+%% Fixture for R5u with variable-count `l.shl (i 1) k` bounded by `k <= lim`.
+xa_be_leaf_fx_vsh(Lim) ->
+    ("(air-module m (func f ((k val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" ++ " (block entry ((k val)) (= (w i64) (l.val.bits k)) (= (u i64) (l.sar w (i 3)))" ++ " (= (ok b1) (l.ule u (i " ++ al_str(Lim) ++ "))) (br ok go bad))" ++ " (block bad () (= (z val) (h.const (i 0))) (ret z))" ++ " (block go () (= (s i64) (l.shl (i 1) u)) (= (rv val) (call.rt (sym rt_w1d_u64_to_val) s)) (ret rv))))").
+
+%% Fixture for R7b (`-> bool` join of `l.select` of `h.const t`/`nil`) and `R11bj` (two `bool` params compared via `eq`).
+xa_be_leaf_fx_r7b_join() ->
+    ("(air-module m (func f ((a val) (b val)) -> (val)" ++ " (block entry ((a val) (b val)) (= (wa i64) (l.val.bits a)) (= (wb i64) (l.val.bits b))" ++ " (= (c b1) (l.eq wa wb)) (= (ct val) (h.const t)) (= (cn val) (h.const nil))" ++ " (= (sel val) (l.select c ct cn)) (jump j sel)) (block j ((r val)) (ret r))))").
+
+xa_be_leaf_fx_r7b_eq() ->
+    ("(air-module m (func f ((a val) (b val)) -> (val)" ++ " (block entry ((a val) (b val)) (= (wa i64) (l.val.bits a)) (= (wb i64) (l.val.bits b))" ++ " (= (c1 b1) (l.eq wa (i 0))) (= (c2 b1) (l.eq wb (i 0))) (= (ct val) (h.const t)) (= (cn val) (h.const nil))" ++ " (= (s1 val) (l.select c1 cn ct)) (= (s2 val) (l.select c2 cn ct)) (jump j s1 s2))" ++ " (block j ((b1 val) (b2 val)) (= (w1 i64) (l.val.bits b1)) (= (w2 i64) (l.val.bits b2))" ++ " (= (eqb b1) (l.eq w1 w2)) (= (k1 val) (h.const (i 1))) (= (k0 val) (h.const (i 0)))" ++ " (= (rv val) (l.select eqb k1 k0)) (ret rv))))").
+
+xa_be_leaf_fx_r11bj() ->
+    ("(air-module m (func f ((a val) (b val)) -> (val)" ++ " (block entry ((a val) (b val)) (= (wa i64) (l.val.bits a)) (= (wb i64) (l.val.bits b))" ++ " (= (c b1) (l.eq wa wb)) (= (k1 val) (h.const (i 1))) (= (k0 val) (h.const (i 0)))" ++ " (= (rv val) (l.select c k1 k0)) (ret rv))))").
+
+%% Fixture for R3w (`rt_ffi_write_i64` of `box-rt` on masked or unmasked u64 word, with/without base guard & disp).
+xa_be_leaf_fx_r3w(BoxRt, Mask, GuardP, Disp) ->
+    ("(air-module m (func f ((p val) (x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn) (caps ffi))" ++ " (block entry ((p val) (x val)) (= (wp i64) (l.val.bits p))" ++ case al_truthy(GuardP) of
+    true -> " (= (gp b1) (l.gt wp (i 0))) (br gp go bad))";
+    false -> " (jump go))"
+end ++ " (block bad () (= (neg val) (h.const (i -1))) (ret neg))" ++ " (block go () (= (wx i64) (l.val.bits x)) (= (tx i64) (l.and wx (i 7))) (= (cx b1) (l.eq tx (i 0))) (br cx lb0 lb1))" ++ " (block lb0 () (= (u0 i64) (l.sar wx (i 3))) (jump lb2 u0))" ++ " (block lb1 () (attrs cold) (= (u1 i64) (call.rt (sym rt_w1d_val_to_low_u64) x)) (jump lb2 u1))" ++ " (block lb2 ((u i64))" ++ case al_truthy(Mask) of
+    true -> (" (= (um i64) (l.and u (i " ++ al_str(Mask) ++ "))) (= (bx val) (call.rt (sym " ++ BoxRt ++ ") um))");
+    false -> (" (= (um i64) (l.xor u (i 1))) (= (bx val) (call.rt (sym " ++ BoxRt ++ ") um))")
+end ++ " (= (fvw i64) (l.val.bits bx)) (= (fvt i64) (l.and fvw (i 7))) (= (fvf b1) (l.eq fvt (i 0))) (br fvf ffv ffcl))" ++ " (block ffv () (= (ffb i64) (l.shr wp (i 3))) (= (ffp ptr) (l.i64.to.ptr ffb) (cap ffi))" ++ " (= (ffi i64) (l.sar fvw (i 3))) (l.store (type i64) ffp (i " ++ al_str(Disp) ++ ") ffi) (= (vn val) (h.const nil)) (jump ffjn vn))" ++ " (block ffcl () (attrs cold) (= (vo val) (h.const (i 0))) (= (fc val) (call.rt (sym rt_ffi_write_i64) p vo bx) (cap ffi)) (jump ffjn fc))" ++ " (block ffjn ((fr val)) (= (ok val) (h.const (i 0))) (ret ok))))").
+
+%% Fixture for R3w on `rt_ffi_write_u64_be` (unconstrained u64 box).
+xa_be_leaf_fx_r3w_u64be() ->
+    ("(air-module m (func f ((p val) (x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn) (caps ffi))" ++ " (block entry ((p val) (x val)) (= (wp i64) (l.val.bits p)) (= (gp b1) (l.gt wp (i 0))) (br gp go bad))" ++ " (block bad () (= (neg val) (h.const (i -1))) (ret neg))" ++ " (block go () (= (wx i64) (l.val.bits x)) (= (tx i64) (l.and wx (i 7))) (= (cx b1) (l.eq tx (i 0))) (br cx lb0 lb1))" ++ " (block lb0 () (= (u0 i64) (l.sar wx (i 3))) (jump lb2 u0))" ++ " (block lb1 () (attrs cold) (= (u1 i64) (call.rt (sym rt_w1d_val_to_low_u64) x)) (jump lb2 u1))" ++ " (block lb2 ((u i64)) (= (um i64) (l.xor u (i 1))) (= (bx val) (call.rt (sym rt_w1d_u64_to_val) um))" ++ " (= (fvw i64) (l.val.bits bx)) (= (fvt i64) (l.and fvw (i 7))) (= (fvf b1) (l.eq fvt (i 0))) (br fvf ffv ffcl))" ++ " (block ffv () (= (ffq b1) (l.ge fvw (i 0))) (br ffq ffok ffcl))" ++ " (block ffok () (= (ffb i64) (l.shr wp (i 3))) (= (ffp ptr) (l.i64.to.ptr ffb) (cap ffi))" ++ " (= (ffi i64) (l.shr fvw (i 3))) (= (bs i64) (l.bswap ffi)) (l.store (type i64) ffp (i 0) bs)" ++ " (= (vn val) (h.const nil)) (jump ffjn vn))" ++ " (block ffcl () (attrs cold) (= (vo val) (h.const (i 0))) (= (fc val) (call.rt (sym rt_ffi_write_u64_be) p vo bx) (cap ffi)) (jump ffjn fc))" ++ " (block ffjn ((fr val)) (= (ok val) (h.const (i 0))) (ret ok))))").
+
+%% B0 / interval / rewrite positive and negative cases.
+xa_be_leaf_stc_w4a2_b0_cases() ->
+    Cp1 = [["x" | "i64"]],
+    Cu1 = [["x" | "u64"]],
+    Cp2 = [["a" | "i64"], ["b" | "i64"]],
+    Cpu = [["p" | "c-ptr"], ["x" | "u64"]],
+    UR2zNe = xa_be_leaf_st_unify(xa_be_leaf_fx_r2z("l.ne", 2), Cp1, "i64"),
+    UR2zEq = xa_be_leaf_st_unify(xa_be_leaf_fx_r2z("l.eq", 2), Cp1, "i64"),
+    UGm = xa_be_leaf_st_unify(xa_be_leaf_fx_gm(5165088340638674453), Cu1, "i64"),
+    UVsh = xa_be_leaf_st_unify(xa_be_leaf_fx_vsh(32), [["k" | "i32"]], "i64"),
+    UR7j = xa_be_leaf_st_unify(xa_be_leaf_fx_r7b_join(), Cp2, "bool"),
+    UR7e = xa_be_leaf_st_unify(xa_be_leaf_fx_r7b_eq(), Cp2, "i64"),
+    U11bj = xa_be_leaf_st_unify(xa_be_leaf_fx_r11bj(), [["a" | "bool"], ["b" | "bool"]], "i64"),
+    UR3w62 = xa_be_leaf_st_unify(
+        xa_be_leaf_fx_r3w("rt_w1d_u64_to_val", 4611686018427387903, true, 0),
+        Cpu,
+        "i64"
+    ),
+    UR3wi64 = xa_be_leaf_st_unify(xa_be_leaf_fx_r3w("rt_w1d_i64_to_val", nil, true, 0), Cpu, "i64"),
+    UR3wbe = xa_be_leaf_st_unify(xa_be_leaf_fx_r3w_u64be(), Cpu, "i64"),
+    Uiv2An = xa_be_leaf_st_an(
+        ("(air-module m (func f ((n val)) -> (val)" ++ " (block entry ((n val)) (jump hd (i 0)))" ++ " (block hd ((i i64)) (= (c b1) (l.ge i (i 100))) (br c done body))" ++ " (block body () (= (s i64) (l.shl i (i 3))) (= (a i64) (l.add s (i 8))) (= (i2 i64) (l.sar a (i 3))) (jump hd i2))" ++ " (block done () (ret n))))"),
+        [["n" | "tagged-61-signed"]]
+    ),
+    LsubAn = xa_be_leaf_st_an(
+        ("(air-module m (func f ((n val)) -> (val)" ++ " (block entry ((n val)) (= (z val) (h.const (i 50))) (jump hd z))" ++ " (block hd ((x val)) (= (w i64) (l.val.bits x)) (= (c b1) (l.le w (i 0))) (br c done body))" ++ " (block body () (= (w2 i64) (l.sub w (i 8))) (= (x2 val) (l.fix.word w2)) (jump hd x2))" ++ " (block done () (ret x))))"),
+        [["n" | "tagged-61-signed"]]
+    ),
+    SymAn = xa_be_leaf_st_an(
+        ("(air-module m (func f ((n val)) -> (val)" ++ " (block entry ((n val)) (jump hd (i 0)))" ++ " (block hd ((i i64)) (= (c b1) (l.le (i 100) i)) (br c done body))" ++ " (block body () (= (i2 i64) (l.add i (i 1))) (jump hd i2))" ++ " (block done () (ret n))))"),
+        [["n" | "tagged-61-signed"]]
+    ),
+    [
+        [
+            "w4a2-r2z-ne-tier1",
+            ((is_list(UR2zNe) andalso UR2zNe =/= []) andalso
+                (not al_truthy(xa_be_leaf_st_has_op_p(al_nth(1, UR2zNe), "l.tc.load", nil)))),
+            true
+        ],
+        [
+            "w4a2-r2z-eq-tier1",
+            ((is_list(UR2zEq) andalso UR2zEq =/= []) andalso
+                (not al_truthy(xa_be_leaf_st_has_op_p(al_nth(1, UR2zEq), "l.tc.load", nil)))),
+            true
+        ],
+        ["w4a2-r2z-eq-3-declines", xa_be_leaf_st_unify(xa_be_leaf_fx_r2z("l.eq", 3), Cp1, "i64"), nil],
+        ["w4a2-r5u-gm-rem-100-tier1", xa_be_leaf_st_sum(UGm), [["raw-u64-mod"], ["i64"], 0]],
+        [
+            "w4a2-r5u-gm-bad-magic-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_fx_gm(5165088340638674452), Cu1, "i64"),
+            nil
+        ],
+        ["w4a2-r5u-vsh-32-tier1", xa_be_leaf_st_sum(UVsh), [["raw-i32"], ["i64"], 0]],
+        [
+            "w4a2-r5u-vsh-64-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_fx_vsh(64), [["k" | "i32"]], "i64"),
+            nil
+        ],
+        [
+            "w4a2-r7b-bool-join-ret-tier1",
+            ((is_list(UR7j) andalso UR7j =/= []) andalso
+                (not al_truthy(xa_be_leaf_st_has_op_p(al_nth(1, UR7j), "h.const", nil)))),
+            true
+        ],
+        [
+            "w4a2-r7b-bool-eq-tier1",
+            xa_be_leaf_st_sum(UR7e),
+            [["tagged-61-signed", "tagged-61-signed"], ["i64"], 0]
+        ],
+        [
+            "w4a2-r11bj-two-bool-params-tier1",
+            xa_be_leaf_st_sum(U11bj),
+            [["raw-bool", "raw-bool"], ["i64"], 0]
+        ],
+        [
+            "w4a2-r3w-write-i64-62bit-tier1",
+            xa_be_leaf_st_sum(UR3w62),
+            [["tagged-56-ptr", "raw-u64-mod"], ["i64"], 0]
+        ],
+        [
+            "w4a2-r3w-write-i64-unbounded-u64-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_fx_r3w("rt_w1d_u64_to_val", nil, true, 0), Cpu, "i64"),
+            nil
+        ],
+        [
+            "w4a2-r3w-write-i64-signed-box-tier1",
+            xa_be_leaf_st_sum(UR3wi64),
+            [["tagged-56-ptr", "raw-u64-mod"], ["i64"], 0]
+        ],
+        [
+            "w4a2-r3w-write-u64be-tier1",
+            xa_be_leaf_st_sum(UR3wbe),
+            [["tagged-56-ptr", "raw-u64-mod"], ["i64"], 0]
+        ],
+        [
+            "w4a2-r3w-missing-base-guard-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_fx_r3w("rt_w1d_u64_to_val", 4611686018427387903, nil, 0), Cpu, "i64"),
+            nil
+        ],
+        [
+            "w4a2-r3w-wrong-disp-declines",
+            xa_be_leaf_st_unify(
+                xa_be_leaf_fx_r3w("rt_w1d_u64_to_val", 4611686018427387903, true, 8),
+                Cpu,
+                "i64"
+            ),
+            nil
+        ],
+        ["w4a2-iv-uiv2-step-bounds", xa_be_leaf_st_av(Uiv2An, "body", "i"), [0, 99, nil]],
+        ["w4a2-iv-lsub-countdown-bounds", xa_be_leaf_st_av(LsubAn, "body", "x"), [8, 400, true]],
+        ["w4a2-iv-symmetric-bound", xa_be_leaf_st_av(SymAn, "body", "i"), [0, 99, nil]]
+    ].
+
+%% Build an 8-level doubling diamond DAG (`w -> a0 (2x) -> a1 (2x) -> ... -> a7 (2x)` = 256 transitive copies) to
+%% verify O(V+E) upfront size-DP rejection with zero exponential cloning.
+xa_be_leaf_fx_diamond_dag(K, Acc) ->
+    case (K > 7) of
+        true -> ("(air-module m (func leaf ((x val)) -> (val) (block e ((x val)) (ret x)))" ++ Acc ++ " (func w ((x val)) -> (val) (block e ((x val)) (= (r val) (call (sym a7) x)) (ret r))))");
+        false ->
+            Nm = ("a" ++ al_str(K)),
+            Nxt = case (K =:= 0) of
+                true -> "leaf";
+                false -> ("a" ++ al_str(al_wrap((K - 1))))
+            end,
+            xa_be_leaf_fx_diamond_dag(
+                al_wrap((K + 1)),
+                (Acc ++ " (func " ++ Nm ++ " ((x val)) -> (val) (block e ((x val))" ++ " (= (r1 val) (call (sym " ++ Nxt ++ ") x)) (= (r2 val) (call (sym " ++ Nxt ++ ") r1)) (ret r2)))")
+            )
+    end.
+
+%% Wave 4A-2 helper-splicer positive and negative cases (Section 3.7 + Test #10).
+xa_be_leaf_stc_w4a2_sp_cases() ->
+    Cp1 = [["x" | "i64"]],
+    SCt = ("(air-module m" ++ " (func b ((x val)) -> (val) (block e ((x val)) (= (w i64) (l.val.bits x)) (= (w2 i64) (l.add w (i 8))) (= (r val) (l.fix.word w2)) (ret r)))" ++ " (func a ((x val)) -> (val) (block e ((x val)) (tailcall (sym b) x)))" ++ " (func w ((x val)) -> (val) (block e ((x val)) (= (y val) (call (sym a) x))" ++ "  (= (wy i64) (l.val.bits y)) (= (wy2 i64) (l.add wy (i 16))) (= (r val) (l.fix.word wy2)) (ret r))))"),
+    S2c = ("(air-module m" ++ " (func h ((x val)) -> (val) (block e ((x val)) (jump join x)) (block join ((v val)) (ret v)))" ++ " (func w ((x val)) -> (val) (block e ((x val)) (= (a val) (call (sym h) x)) (= (b val) (call (sym h) a)) (ret b))))"),
+    SCu = ("(air-module m" ++ " (func hf ((x f64)) -> (f64) (block e ((x f64)) (= (y f64) (l.fadd x x)) (ret y)))" ++ " (func w ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" ++ "  (block e ((x val)) (= (p f64) (l.load (type f64) x (i 3)))" ++ "  (= (r f64) (call.u (sym hf) p)) (= (b val) (call.rt (sym rt_f64_box) r)) (ret b))))"),
+    SLp = ("(air-module m" ++ " (func lp ((i val) (n val)) -> (val) (attrs (effects div))" ++ "  (block entry ((i val) (n val)) (= (wi i64) (l.val.bits i)) (= (wn i64) (l.val.bits n))" ++ "   (= (c b1) (l.ge wi wn)) (br c done step))" ++ "  (block step () (= (wi2 i64) (l.add wi (i 8))) (= (i2 val) (l.fix.word wi2)) (jump entry i2 n))" ++ "  (block done () (ret i)))" ++ " (func w ((n val)) -> (val) (attrs (effects div))" ++ "  (block entry ((n val)) (= (wn i64) (l.val.bits n)) (= (ok b1) (l.ule wn (i 800))) (br ok go bad))" ++ "  (block bad () (= (z val) (h.const (i 0))) (ret z))" ++ "  (block go () (= (z0 val) (h.const (i 0))) (tailcall (sym lp) z0 n))))"),
+    SZr = ("(air-module m" ++ " (func tr ((x val)) -> (val) (attrs (effects trap noreturn)) (block e ((x val)) (trap (sym type))))" ++ " (func w ((x val)) -> (val) (attrs (effects trap noreturn))" ++ "  (block e ((x val)) (= (w i64) (l.val.bits x)) (= (c b1) (l.eq w (i 0))) (br c ok bad))" ++ "  (block ok () (ret x))" ++ "  (block bad () (attrs cold) (= (y val) (call (sym tr) x)) (ret y))))"),
+    SRec = "(air-module m (func r ((x val)) -> (val) (block e ((x val)) (tailcall (sym r) x))) (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym r) x))))",
+    SMut = "(air-module m (func a ((x val)) -> (val) (block e ((x val)) (tailcall (sym b) x))) (func b ((x val)) -> (val) (block e ((x val)) (tailcall (sym a) x))) (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym a) x))))",
+    SUnk = "(air-module m (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym missing) x))))",
+    SMv = "(air-module m (func h ((x val)) -> (val val) (block e ((x val)) (ret x x))) (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym h) x))))",
+    SRg = "(air-module m (func h ((x val)) -> (val) (block e ((x val)) (ret x))) (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym h) x (attr ret-guard \"i64\")))))",
+    SCap = "(air-module m (func h ((x val)) -> (val) (attrs (caps ffi)) (block e ((x val)) (ret x))) (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym h) x))))",
+    SEff = "(air-module m (func h ((x val)) -> (val) (attrs (effects write)) (block e ((x val)) (ret x))) (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym h) x))))",
+    SPrv = "(air-module m (func h ((x val)) -> (val) (attrs no-tc) (block e ((x val)) (ret x))) (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym h) x))))",
+    STy = "(air-module m (func h ((x i64)) -> (val) (block e ((x i64)) (= (z val) (h.const (i 0))) (ret z))) (func w ((x val)) -> (val) (block e ((x val)) (tailcall (sym h) x))))",
+    SAlc = "(air-module m (func h ((x val)) -> (val) (attrs (effects alloc)) (block e ((x val)) (= (p ptr) (l.alloc (i 24) (i 6152))) (= (v val) (l.tag p (i 1))) (ret v))) (func w ((x val)) -> (val) (attrs (effects alloc)) (block e ((x val)) (tailcall (sym h) x))))",
+    STc = "(air-module m (func h ((x val)) -> (val) (attrs (effects read)) (block e ((x val)) (= (hp i64) (l.tc.load (type i64) (sym hp))) (= (v val) (l.fix.word hp)) (ret v))) (func w ((x val)) -> (val) (attrs (effects read)) (block e ((x val)) (tailcall (sym h) x))))",
+    UCt = xa_be_leaf_stc_mod_unify(SCt, "w", Cp1, "i64"),
+    U2c = xa_be_leaf_stc_mod_unify(S2c, "w", Cp1, "i64"),
+    UCu = xa_be_leaf_stc_mod_unify(SCu, "w", [["x" | "f64"]], "f64"),
+    ULp = xa_be_leaf_stc_mod_unify(SLp, "w", [["n" | "i32"]], "i64"),
+    UZr = xa_be_leaf_stc_mod_unify(SZr, "w", Cp1, "i64"),
+    SpCt = xa_be_leaf_stc_mod_splice(SCt, "w"),
+    SpLp = xa_be_leaf_stc_mod_splice(SLp, "w"),
+    LpOrig = xa_be_leaf_st_fn(SLp, "lp"),
+    WLp = xa_be_leaf_st_fn(SLp, "w"),
+    WCt = xa_be_leaf_st_fn(SCt, "w"),
+    [
+        ["w4a2-sp-call-to-tailcall-tier1", xa_be_leaf_st_sum(UCt), [["tagged-61-signed"], ["i64"], 0]],
+        [
+            "w4a2-sp-call-to-tailcall-post-code-kept",
+            case (is_list(UCt) andalso UCt =/= []) of
+                true ->
+                    xa_be_leaf_st_has_op_p(al_nth(1, UCt), "l.add", nil);
+                false -> nil
+            end,
+            true
+        ],
+        [
+            "w4a2-sp-two-calls-and-join-name-tier1",
+            xa_be_leaf_st_sum(U2c),
+            [["tagged-61-signed"], ["i64"], 0]
+        ],
+        ["w4a2-sp-call-u-f64-tier1", xa_be_leaf_st_sum(UCu), [["raw-f64"], ["f64"], 0]],
+        ["w4a2-sp-self-loop-entry-tier1", xa_be_leaf_st_sum(ULp), [["raw-i32"], ["i64"], 0]],
+        ["w4a2-sp-zero-ret-pruned-tier2", xa_be_leaf_st_sum(UZr), [["tagged-61-signed"], ["i64"], 1]],
+        ["w4a2-sp-direct-rec-declines", xa_be_leaf_stc_mod_splice(SRec, "w"), nil],
+        ["w4a2-sp-mutual-rec-declines", xa_be_leaf_stc_mod_splice(SMut, "w"), nil],
+        ["w4a2-sp-unknown-callee-declines", xa_be_leaf_stc_mod_splice(SUnk, "w"), nil],
+        ["w4a2-sp-multi-value-declines", xa_be_leaf_stc_mod_splice(SMv, "w"), nil],
+        ["w4a2-sp-ret-guard-declines", xa_be_leaf_stc_mod_splice(SRg, "w"), nil],
+        ["w4a2-sp-cap-widening-declines", xa_be_leaf_stc_mod_splice(SCap, "w"), nil],
+        ["w4a2-sp-eff-widening-declines", xa_be_leaf_stc_mod_splice(SEff, "w"), nil],
+        ["w4a2-sp-priv-callee-declines", xa_be_leaf_stc_mod_splice(SPrv, "w"), nil],
+        ["w4a2-sp-type-mismatch-declines", xa_be_leaf_stc_mod_splice(STy, "w"), nil],
+        ["w4a2-sp-alloc-helper-declines", xa_be_leaf_stc_mod_unify(SAlc, "w", Cp1, "i64"), nil],
+        ["w4a2-sp-tc-helper-declines", xa_be_leaf_stc_mod_unify(STc, "w", Cp1, "i64"), nil],
+        [
+            "w4a2-sp-oversize-diamond-declines",
+            xa_be_leaf_stc_mod_splice(xa_be_leaf_fx_diamond_dag(0, ""), "w"),
+            nil
+        ],
+        [
+            "w4a2-sp-verify-rejects-corrupt-edge-arg",
+            ((not (SpLp =:= nil orelse SpLp =:= [])) andalso
+                (not al_truthy(xa_be_leaf_sp_verify(WLp, SpLp, [["_li0_", LpOrig, "go", [[var, "n"], [var, "z0"]], nil]])))),
+            true
+        ],
+        [
+            "w4a2-sp-verify-rejects-wrong-cont",
+            ((not (SpCt =:= nil orelse SpCt =:= [])) andalso
+                (not al_truthy(xa_be_leaf_sp_verify(WCt, SpCt, [["_li1_", xa_be_leaf_st_fn(SCt, "a"), "e", [[var, "x"]], nil]])))),
+            true
+        ]
+    ].
+
+%% Fixture for Sol-H1: `v = l.fix.word(k)`, `w = l.val.bits(v)`, `(br (l.eq w cmp-val) bt bf)` returning 1 or 0.
+xa_be_leaf_fx_fixw(K, CmpVal, AttrS) ->
+    ("(air-module m (func f ((x val)) -> (val)" ++ " (block entry ((x val)) (= (v val) (l.fix.word (i " ++ al_str(K) ++ "))" ++ AttrS ++ ")" ++ "  (= (w i64) (l.val.bits v)) (= (c b1) (l.eq w (i " ++ al_str(CmpVal) ++ "))) (br c bt bf))" ++ " (block bt () (= (r1 val) (h.const (i 1))) (ret r1))" ++ " (block bf () (= (r0 val) (h.const (i 0))) (ret r0))))").
+
+%% Variable `l.fix.word` counterpart of Sol-H1: `k = l.add 0 val`, `v = l.fix.word(k)`, branch on `w == cmp-val`.
+xa_be_leaf_fx_fixw_var(K, CmpVal) ->
+    ("(air-module m (func f ((x val)) -> (val)" ++ " (block entry ((x val)) (= (k i64) (l.add (i 0) (i " ++ al_str(K) ++ "))) (= (v val) (l.fix.word k))" ++ "  (= (w i64) (l.val.bits v)) (= (c b1) (l.eq w (i " ++ al_str(CmpVal) ++ "))) (br c bt bf))" ++ " (block bt () (= (r1 val) (h.const (i 1))) (ret r1))" ++ " (block bf () (= (r0 val) (h.const (i 0))) (ret r0))))").
+
+%% Extract the single returned `(imm-i n)` integer of a constant-returning unified clone, or 'bad.
+xa_be_leaf_stc_ret_imm(U) ->
+    case (U =:= nil orelse U =:= []) of
+        true -> bad;
+        false ->
+            F = al_nth(1, U),
+            Blks = xa_air_fn_blocks(F),
+            xa_be_leaf_stc_ret_imm_b(Blks, 0, xa_air_v_nblks(Blks), nil)
+    end.
+
+xa_be_leaf_stc_ret_imm_b(Blks, B, Nb, Found) ->
+    case (B >= Nb) of
+        true ->
+            case (Found =:= nil orelse Found =:= []) of
+                true -> bad;
+                false -> al_car(Found)
+            end;
+        false ->
+            Tm = xa_air_blk_term(xa_air_v_blk_at(Blks, B)),
+            Op = al_str(xa_air_term_op(Tm)),
+            As = xa_air_term_args(Tm),
+            case (Op =:= "ret") of
+                true ->
+                    case ((Found =:= nil orelse Found =:= []) andalso
+                        (is_list(As) andalso As =/= []) andalso
+                        al_pairp(al_car(As)) andalso
+                        (al_car(al_car(As)) =:= 'imm-i')) of
+                        true -> xa_be_leaf_stc_ret_imm_b(Blks, al_wrap((B + 1)), Nb, [al_nth(1, al_car(As))]);
+                        false -> bad
+                    end;
+                false -> xa_be_leaf_stc_ret_imm_b(Blks, al_wrap((B + 1)), Nb, Found)
+            end
+    end.
+
+%% Build a caller calling non-returning `tr` followed by `n` unreachable calls to identity helper `id` (Sol-M1).
+xa_be_leaf_fx_dead_calls(N) ->
+    ("(air-module m" ++ " (func tr ((x val)) -> (val) (attrs (effects trap noreturn)) (block e ((x val)) (trap (sym type))))" ++ " (func id ((x val)) -> (val) (block e ((x val)) (ret x)))" ++ " (func w ((x val)) -> (val) (attrs (effects trap noreturn))" ++ "  (block e ((x val)) (= (y0 val) (call (sym tr) x))" ++ xa_be_leaf_fx_dead_calls_loop(1, N, "") ++ " (ret y" ++ al_str(N) ++ "))))").
+
+xa_be_leaf_fx_dead_calls_loop(I, N, Acc) ->
+    case (I > N) of
+        true -> Acc;
+        false ->
+            xa_be_leaf_fx_dead_calls_loop(
+                al_wrap((I + 1)),
+                N,
+                (Acc ++ " (= (y" ++ al_str(I) ++ " val) (call (sym id) y" ++ al_str(al_wrap((I - 1))) ++ "))")
+            )
+    end.
+
+%% Round-2 regression cases: Sol-H1 (immediate & variable `l.fix.word` + unaligned `val` IVs), Sol-H2 (deleted
+%% reachable call path & clone-body mutations rejected by `xa-be-leaf-sp-verify`), and Sol-M1 (unreachable `ret`
+%% in trap-only callee and 50 unreachable calls after non-returning call).
+xa_be_leaf_stc_w4a2_r2_cases() ->
+    Cp1 = [["x" | "i64"]],
+    IvUnaligned = xa_be_leaf_st_an(
+        ("(air-module m (func f ((n val)) -> (val)" ++ " (block entry ((n val)) (= (z val) (h.const (i 2))) (jump hd z))" ++ " (block hd ((x val)) (= (w i64) (l.val.bits x)) (= (c b1) (l.gt w (i 5))) (br c body done))" ++ " (block body () (= (w2 i64) (l.sub w (i 1))) (= (x2 val) (l.fix.word w2)) (jump hd x2))" ++ " (block done () (ret x))))"),
+        [["n" | "tagged-61-signed"]]
+    ),
+    IvNonz = xa_be_leaf_st_an(
+        ("(air-module m (func f ((n val)) -> (val)" ++ " (block entry ((n val)) (= (z val) (h.const nil)) (jump hd z))" ++ " (block hd ((x val)) (= (w i64) (l.val.bits x)) (= (c b1) (l.lt w (i 80))) (br c body done))" ++ " (block body () (= (w2 i64) (l.add w (i 8))) (= (x2 val) (l.fix.word w2)) (jump hd x2))" ++ " (block done () (ret x))))"),
+        [["n" | "tagged-61-signed"]]
+    ),
+    AnForged = xa_be_leaf_st_an(xa_be_leaf_fx_fixw(7, 7, " (attr tag0 t)"), [["x" | "tagged-61-signed"]]),
+    FForgedRet = "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (v val) (l.fix.word (i 7)) (attr tag0 t)) (ret v))))",
+    SLp = ("(air-module m" ++ " (func lp ((i val) (n val)) -> (val) (attrs (effects div))" ++ "  (block entry ((i val) (n val)) (= (wi i64) (l.val.bits i)) (= (wn i64) (l.val.bits n))" ++ "   (= (c b1) (l.ge wi wn)) (br c done step))" ++ "  (block step () (= (wi2 i64) (l.add wi (i 8))) (= (i2 val) (l.fix.word wi2)) (jump entry i2 n))" ++ "  (block done () (ret i)))" ++ " (func w ((n val)) -> (val) (attrs (effects div))" ++ "  (block entry ((n val)) (= (wn i64) (l.val.bits n)) (= (ok b1) (l.ule wn (i 800))) (br ok go bad))" ++ "  (block bad () (= (z val) (h.const (i 0))) (ret z))" ++ "  (block go () (= (z0 val) (h.const (i 0))) (tailcall (sym lp) z0 n))))"),
+    WLp = xa_be_leaf_st_fn(SLp, "w"),
+    LpOrig = xa_be_leaf_st_fn(SLp, "lp"),
+    SpLp = xa_be_leaf_stc_mod_splice(SLp, "w"),
+    RecLp = [["_li0_", LpOrig, "go", [[var, "z0"], [var, "n"]], nil]],
+    WDel = xa_be_leaf_st_fn(
+        "(air-module m (func w ((n val)) -> (val) (attrs (effects div)) (block entry ((n val)) (ret n))))",
+        "w"
+    ),
+    SpLpBadInst = xa_be_leaf_stc_mod_splice(xa_be_leaf_st_mut(SLp, "(l.add wi (i 8))", "(l.add wi (i 16))"), "w"),
+    SDeadret = ("(air-module m" ++ " (func tr ((x val)) -> (val) (attrs (effects trap noreturn))" ++ "  (block e ((x val)) (trap (sym type))) (block dead () (ret x)))" ++ " (func w ((x val)) -> (val) (attrs (effects trap noreturn))" ++ "  (block e ((x val)) (= (y val) (call (sym tr) x)) (ret y))))"),
+    SpDr = xa_be_leaf_stc_mod_splice(SDeadret, "w"),
+    Sp50 = xa_be_leaf_stc_mod_splice(xa_be_leaf_fx_dead_calls(50), "w"),
+    SUnreach = ("(air-module m" ++ " (func rec ((x val)) -> (val) (block e ((x val)) (tailcall (sym rec) x)))" ++ " (func w ((x val)) -> (val)" ++ "  (block e ((x val)) (jump ok x)) (block ok ((v val)) (ret v))" ++ "  (block dead () (= (y val) (call (sym rec) x)) (ret y))))"),
+    SpUr = xa_be_leaf_stc_mod_splice(SUnreach, "w"),
+    [
+        [
+            "r2-sol-h1-fixw-imm-7-eq-7-returns-0",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw(7, 7, ""), Cp1, "i64")),
+            0
+        ],
+        [
+            "r2-sol-h1-fixw-imm-7-eq-0-returns-1",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw(7, 0, ""), Cp1, "i64")),
+            1
+        ],
+        [
+            "r2-sol-h1-fixw-imm-13-eq-8-returns-1",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw(13, 8, ""), Cp1, "i64")),
+            1
+        ],
+        [
+            "r2-sol-h1-fixw-imm-neg1-eq-neg1-returns-0",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw(-1, -1, ""), Cp1, "i64")),
+            0
+        ],
+        [
+            "r2-sol-h1-fixw-imm-neg1-eq-neg8-returns-1",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw(-1, -8, ""), Cp1, "i64")),
+            1
+        ],
+        [
+            "r2-sol-h1-fixw-imm-16-aligned-returns-1",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw(16, 16, ""), Cp1, "i64")),
+            1
+        ],
+        [
+            "r2-sol-h1-fixw-imm-neg16-aligned-returns-1",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw(-16, -16, ""), Cp1, "i64")),
+            1
+        ],
+        [
+            "r2-sol-h1-fixw-var-7-eq-7-returns-0",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw_var(7, 7), Cp1, "i64")),
+            0
+        ],
+        [
+            "r2-sol-h1-fixw-var-7-eq-0-returns-1",
+            xa_be_leaf_stc_ret_imm(xa_be_leaf_st_unify(xa_be_leaf_fx_fixw_var(7, 0), Cp1, "i64")),
+            1
+        ],
+        [
+            "r2-sol-h1-fixw-forged-tag0-no-fold",
+            xa_be_leaf_iv_decision(AnForged, xa_be_leaf_iv_bidx(AnForged, "entry")),
+            nil
+        ],
+        ["r2-sol-h1-fixw-forged-tag0-declines", xa_be_leaf_st_unify(FForgedRet, Cp1, "i64"), nil],
+        [
+            "r2-sol-h1-val-iv-unaligned-lsub-widens",
+            al_nth(0, xa_be_leaf_st_av(IvUnaligned, "done", "x")),
+            xa_be_leaf_iv_smin()
+        ],
+        [
+            "r2-sol-h1-val-iv-nonz-entry-widens",
+            al_nth(0, xa_be_leaf_st_av(IvNonz, "hd", "x")),
+            xa_be_leaf_iv_smin()
+        ],
+        [
+            "r2-sol-h2-sp-verify-good-accepts",
+            case (not (SpLp =:= nil orelse SpLp =:= [])) of
+                true ->
+                    xa_be_leaf_sp_verify(WLp, SpLp, RecLp);
+                false -> nil
+            end,
+            true
+        ],
+        [
+            "r2-sol-h2-sp-verify-rejects-deleted-call-path",
+            case al_truthy(xa_be_leaf_ub_verify_air_p(WDel, nil)) of
+                true ->
+                    (not al_truthy(xa_be_leaf_sp_verify(WLp, WDel, RecLp)));
+                false -> nil
+            end,
+            true
+        ],
+        [
+            "r2-sol-h2-sp-verify-rejects-mutated-clone-inst",
+            (not al_truthy(xa_be_leaf_sp_verify(WLp, SpLpBadInst, RecLp))),
+            true
+        ],
+        [
+            "r2-sol-m1-dead-ret-callee-2blks",
+            case (not (SpDr =:= nil orelse SpDr =:= [])) of
+                true ->
+                    case (xa_air_v_nblks(xa_air_fn_blocks(SpDr)) =:= 2) of
+                        true ->
+                            xa_be_leaf_ub_verify_air_p(SpDr, nil);
+                        false -> nil
+                    end;
+                false -> nil
+            end,
+            true
+        ],
+        [
+            "r2-sol-m1-50-dead-calls-after-noret-2blks",
+            case (not (Sp50 =:= nil orelse Sp50 =:= [])) of
+                true ->
+                    case (xa_air_v_nblks(xa_air_fn_blocks(Sp50)) =:= 2) of
+                        true ->
+                            xa_be_leaf_ub_verify_air_p(Sp50, nil);
+                        false -> nil
+                    end;
+                false -> nil
+            end,
+            true
+        ],
+        [
+            "r2-sol-m1-unreach-caller-blk-pruned",
+            ((not (SpUr =:= nil orelse SpUr =:= [])) andalso
+                (xa_air_v_nblks(xa_air_fn_blocks(SpUr)) =:= 2) andalso
+                (not al_truthy(xa_be_leaf_fn_has_calls_p(SpUr)))),
+            true
+        ]
+    ].
+
+%% Live multi-target Sol-H1 parity object writer (x86-64 / AArch64): compiles Sol-H1's exact AIR-L fixtures through
+%% the real leaf drivers into ELF object `path` exposing `xa_lf_fast_fw_{pos7,neg1,al16,var7}`. Returns t or nil.
+% !caps: (!fs)
+xa_be_leaf_st_write_fixw(Isa, Path) ->
+    C1 = xa_be_leaf_stc_fixw_fast(Isa, "fw_pos7", xa_be_leaf_fx_fixw(7, 7, "")),
+    C2 = xa_be_leaf_stc_fixw_fast(Isa, "fw_neg1", xa_be_leaf_fx_fixw(-1, -8, "")),
+    C3 = xa_be_leaf_stc_fixw_fast(Isa, "fw_al16", xa_be_leaf_fx_fixw(16, 16, "")),
+    C4 = xa_be_leaf_stc_fixw_fast(Isa, "fw_var7", xa_be_leaf_fx_fixw_var(7, 7)),
+    case ((C1 =:= nil orelse C1 =:= []) orelse
+        (C2 =:= nil orelse C2 =:= []) orelse
+        (C3 =:= nil orelse C3 =:= []) orelse
+        (C4 =:= nil orelse C4 =:= [])) of
+        true -> nil;
+        false ->
+            Code = xa_append_fast(C1, xa_append_fast(C2, xa_append_fast(C3, C4))),
+            Globs = ["xa_lf_fast_fw_pos7", "xa_lf_fast_fw_neg1", "xa_lf_fast_fw_al16", "xa_lf_fast_fw_var7"],
+            B = case (Isa =:= "x86-64") of
+                true -> xa_emit_x64_obj_bundle(Code, nil, 0, Globs, nil, nil);
+                false -> xa_be_a64_emit_obj_bundle(Code, nil, 0, Globs, nil, xa_tgt_lookup("aarch64-linux"), nil)
+            end,
+            write_file(Path, xa_obj_elf_emit(B)),
+            true
+    end.
+
+xa_be_leaf_stc_fixw_fast(Isa, CSym, Src) ->
+    F = xa_be_leaf_st_fn(Src, "f"),
+    D = xa_ffi_mk_export(CSym, "f", [["x" | "i64"]], "i64"),
+    Idx = al_put(#{}, "f", [F]),
+    Cl = case (Isa =:= "x86-64") of
+        true -> xa_be_x64_leaf_u_try(D, "f", Idx, xa_tgt_lookup("x86-64-linux"));
+        false -> xa_be_a64_leaf_u_try(D, "f", Idx)
+    end,
+    case ((not (Cl =:= nil orelse Cl =:= [])) andalso (al_at(Cl, 3) =:= 1)) of
+        true -> al_at(Cl, 1);
+        false -> nil
+    end.
+
+%% Qualify interior-fill ELF fixture emitter (Sol-M2 + Opus-L1): builds a minimal valid Tier-1 ELF object with an
+%% explicit interior alignment fill (aligned, misaligned, or trailing unreachable run) on AArch64 or x86-64.
+% !caps: (!fs)
+xa_be_leaf_st_write_fill(Kind, Path) ->
+    Nop = 3573751839,
+    Ret = 3596551104,
+    B4 = 335544321,
+    Mov1 = 3531604000,
+    Spec = case (Kind =:= "a64-ok") of
+        true -> [
+            "aarch64",
+            xa_be_leaf_stc_a64_words([B4, 3019899104, Ret, Nop, Nop, Nop, Nop, Nop, Mov1, Ret, Ret]),
+            4,
+            36,
+            40,
+            4
+        ];
+        false -> case (Kind =:= "a64-mis") of
+            true -> [
+                "aarch64",
+                xa_be_leaf_stc_a64_words([B4, 3019899072, Ret, Nop, Nop, Nop, Nop, Mov1, Ret, Ret]),
+                4,
+                32,
+                36,
+                4
+            ];
+            false -> case (Kind =:= "a64-trail") of
+                true -> ["aarch64", xa_be_leaf_stc_a64_words([B4, Mov1, Ret, Nop, Ret, Ret]), 4, 16, 20, 4];
+                false -> case (Kind =:= "x64-ok") of
+                    true -> [
+                        "x86-64",
+                        xa_dwc_bytes(lists:reverse([235, 0, 72, 133, 255, 116, 9, 195, 15, 31, 132, 0, 0, 0, 0, 0, 144, 195, 195])),
+                        2,
+                        16,
+                        18,
+                        1
+                    ];
+                    false -> case (Kind =:= "x64-mis") of
+                        true -> [
+                            "x86-64",
+                            xa_dwc_bytes(lists:reverse([235, 0, 72, 133, 255, 116, 7, 195, 102, 15, 31, 68, 0, 0, 144, 195, 195])),
+                            2,
+                            14,
+                            16,
+                            1
+                        ];
+                        false -> case (Kind =:= "x64-trail") of
+                            true -> ["x86-64", xa_dwc_bytes(lists:reverse([235, 0, 195, 144, 195, 195])), 2, 3, 5, 1];
+                            false -> error(("xa-be-leaf-st-write-fill: unknown kind " ++ Kind))
+                        end
+                    end
+                end
+            end
+        end
+    end,
+    Arch = al_nth(0, Spec),
+    Tb = al_nth(1, Spec),
+    Clen = al_nth(2, Spec),
+    Flen = al_nth(3, Spec),
+    Soff = al_nth(4, Spec),
+    Slen = al_nth(5, Spec),
+    Locs = [
+        xa_obj_mk_sym("xa_lf_fast_f", text, Clen, Flen, func),
+        xa_obj_mk_sym("xa_lf_slow_f", text, Soff, Slen, func)
+    ],
+    Globs = [xa_obj_mk_sym("f", text, 0, Clen, func)],
+    B0 = xa_obj_mk_bundle(Arch, "linux", "elf64", true, "", 0, 0, Tb, nil, 0, nil, nil, Locs, Globs, nil),
+    B1 = xa_be_leaf_gm_set(
+        B0,
+        xa_be_leaf_gm_encode([al_vec(["f", 1, 0, Clen, Clen, Flen, Soff, Slen])]),
+        nil
+    ),
+    write_file(Path, xa_obj_elf_emit(B1)),
+    true.
+
+%% `csh` (`(l.shl phi 3)` header compare) positive + wrap-attack negative regressions (rule (f) / (g) after R733).
+xa_be_leaf_stc_csh_cases() ->
+    Sd = [["n" | "tagged-61-signed"]],
+    AnInc = xa_be_leaf_st_an(
+        ("(air-module m (func f ((n val)) -> (val)" ++ " (block entry ((n val)) (jump hd (i 0) (i 0)))" ++ " (block hd ((i i64) (q i64)) (= (s i64) (l.shl i (i 3))) (= (c b1) (l.ge s (i 56))) (br c done body))" ++ " (block body () (= (a i64) (l.add s (i 8))) (= (i2 i64) (l.sar a (i 3))) (= (q2 i64) (l.add q (i 32))) (jump hd i2 q2))" ++ " (block done () (ret n))))"),
+        Sd
+    ),
+    AnDec = xa_be_leaf_st_an(
+        ("(air-module m (func f ((n val)) -> (val)" ++ " (block entry ((n val)) (jump hd (i 10)))" ++ " (block hd ((i i64)) (= (s i64) (l.shl i (i 3))) (= (c b1) (l.le s (i 1))) (br c done body))" ++ " (block body () (= (i2 i64) (l.sub i (i 1))) (jump hd i2))" ++ " (block done () (ret n))))"),
+        Sd
+    ),
+    AnSym = xa_be_leaf_st_an(
+        ("(air-module m (func f ((n val)) -> (val)" ++ " (block entry ((n val)) (jump hd (i 56) (i 0)))" ++ " (block hd ((b i64) (i i64)) (= (s i64) (l.shl i (i 3))) (= (c b1) (l.le b s)) (br c done body))" ++ " (block body () (= (i2 i64) (l.add i (i 1))) (jump hd b i2))" ++ " (block done () (ret n))))"),
+        Sd
+    ),
+    AnZt = xa_be_leaf_st_an(
+        ("(air-module m (func f ((n val)) -> (val)" ++ " (block entry ((n val)) (jump hd (i 10)))" ++ " (block hd ((i i64)) (= (s i64) (l.shl i (i 3))) (= (c b1) (l.ge s (i 56))) (br c done body))" ++ " (block body () (= (i2 i64) (l.add i (i 1))) (jump hd i2))" ++ " (block done () (ret n))))"),
+        Sd
+    ),
+    AnW1 = xa_be_leaf_st_an(
+        ("(air-module m (func f ((n val)) -> (val)" ++ " (block entry ((n val)) (jump hd (i 1152921504606846976)))" ++ " (block hd ((i i64)) (= (s i64) (l.shl i (i 3))) (= (c b1) (l.lt s (i 0))) (br c body done))" ++ " (block body () (= (i2 i64) (l.add i (i 1))) (jump hd i2))" ++ " (block done () (ret n))))"),
+        Sd
+    ),
+    AnW2 = xa_be_leaf_st_an(
+        ("(air-module m (func f ((n val)) -> (val)" ++ " (block entry ((n val)) (jump hd (i 0)))" ++ " (block hd ((i i64)) (= (s i64) (l.shl i (i 3))) (= (c b1) (l.lt s (i 9223372036854775807))) (br c body done))" ++ " (block body () (= (i2 i64) (l.add i (i 1))) (jump hd i2))" ++ " (block done () (ret n))))"),
+        Sd
+    ),
+    AnW3 = xa_be_leaf_st_an(
+        ("(air-module m (func f ((n val)) -> (val)" ++ " (block entry ((n val)) (jump hd (i 0)))" ++ " (block hd ((i i64)) (= (s i64) (l.shl i (i 3))) (= (c b1) (l.ge s (i -9223372036854775808))) (br c body done))" ++ " (block body () (= (i2 i64) (l.sub i (i 1))) (jump hd i2))" ++ " (block done () (ret n))))"),
+        Sd
+    ),
+    [
+        ["w4a2-csh-inc-uiv2-body-i-0-6", xa_be_leaf_st_av(AnInc, "body", "i"), [0, 6, nil]],
+        ["w4a2-csh-inc-lockstep-q-0-192", xa_be_leaf_st_av(AnInc, "body", "q"), [0, 192, true]],
+        ["w4a2-csh-dec-nonmult8-body-i-1-10", xa_be_leaf_st_av(AnDec, "body", "i"), [1, 10, nil]],
+        ["w4a2-csh-sym-passthrough-body-i-0-6", xa_be_leaf_st_av(AnSym, "body", "i"), [0, 6, nil]],
+        [
+            "w4a2-csh-zero-trip-safe-folds",
+            xa_be_leaf_iv_decision(AnZt, xa_be_leaf_iv_bidx(AnZt, "hd")),
+            '$alien:sym:true'
+        ],
+        [
+            "w4a2-csh-zero-trip-wrap-2p60-no-fold",
+            xa_be_leaf_iv_decision(AnW1, xa_be_leaf_iv_bidx(AnW1, "hd")),
+            nil
+        ],
+        [
+            "w4a2-csh-inc-wrap-smax-widens",
+            al_nth(1, xa_be_leaf_st_av(AnW2, "hd", "i")),
+            xa_be_leaf_iv_smax()
+        ],
+        [
+            "w4a2-csh-dec-wrap-smin-widens",
+            al_nth(0, xa_be_leaf_st_av(AnW3, "hd", "i")),
+            xa_be_leaf_iv_smin()
+        ]
+    ].
+
 %% Part C self-test entry: "OK <n>" or raises.
 xa_be_leaf_partc_selftest() ->
     ("OK " ++ al_str(xa_be_leaf_st_loop(
@@ -852,7 +1499,19 @@ xa_be_leaf_partc_selftest() ->
             xa_be_leaf_stc_meta_cases(),
             xa_append_fast(
                 xa_be_leaf_stc_replay_cases(),
-                xa_append_fast(xa_be_leaf_stc_t9_cases(), xa_be_leaf_stc_t15b_cases())
+                xa_append_fast(
+                    xa_be_leaf_stc_t9_cases(),
+                    xa_append_fast(
+                        xa_be_leaf_stc_t15b_cases(),
+                        xa_append_fast(
+                            xa_be_leaf_stc_w4a2_b0_cases(),
+                            xa_append_fast(
+                                xa_be_leaf_stc_w4a2_sp_cases(),
+                                xa_append_fast(xa_be_leaf_stc_w4a2_r2_cases(), xa_be_leaf_stc_csh_cases())
+                            )
+                        )
+                    )
+                )
             )
         )
     ),
@@ -914,4 +1573,7 @@ al_str(X) when is_float(X) -> float_to_list(X, [{decimals, 16}, compact]);
 al_str(X) when is_atom(X) -> atom_to_list(X);
 al_str(X) when is_list(X) -> X;
 al_str(X) -> lists:flatten(io_lib:format("~p", [X])).
+
+al_pairp([_ | _]) -> true;
+al_pairp(_) -> false.
 

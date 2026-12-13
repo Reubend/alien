@@ -267,6 +267,9 @@ export function xaBeA64LeafUMins(ins: unknown, s: unknown, amask: unknown, memP:
     }
     case sym("ubfm"):
     case sym("sbfm"):
+    {
+      return xaBeA64LeafXfer(ins, s, 5n, [2n], null, null, sym("g"), null, 0n, amask);
+    }
     case sym("and-bm"):
     case sym("orr-bm"):
     case sym("eor-bm"):
@@ -274,7 +277,7 @@ export function xaBeA64LeafUMins(ins: unknown, s: unknown, amask: unknown, memP:
     case sym("orr-bm0"):
     case sym("eor-bm0"):
     {
-      return xaBeA64LeafXfer(ins, s, 5n, [2n], null, null, sym("g"), null, 0n, amask);
+      return xaBeA64LeafXfer(ins, s, 5n, [2n], null, true, sym("g"), null, 0n, amask);
     }
     case sym("add-r"):
     case sym("sub-r"):
@@ -1791,7 +1794,16 @@ export function xaBeA64LeafUTry(d: unknown, flbl: unknown, idx: unknown): unknow
       )
       : null
   );
-  const u = (al_truthy(ok) ? xaBeLeafUnboxAirWits(head(hit), ps, rt) : null);
+  const u = (
+    al_truthy(ok)
+      ? xaBeLeafUnboxAirWitsMod(
+        head(hit),
+        (al_truthy(xaBeLeafFnHasCallsP(head(hit))) ? xaBeLeafIdxFnMap(idx) : null),
+        ps,
+        rt
+      )
+      : null
+  );
   if ((u === null)) {
     return null;
   } else {

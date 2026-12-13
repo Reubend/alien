@@ -580,16 +580,16 @@ fun xaBeX64LeafIdxDisp(ins: Any?): Any? {
     }
 }
 
-// True when r may be a SIB index (never rsp, and never a register whose low 3 bits are 100).
+// True when r may be a SIB index (never rsp = 4; r12 = 12 is valid with REX.X = 1 per Intel SDM Vol 2 Table 2-3).
 fun xaBeX64LeafIdxOkP(r: Any?): Any? {
-    return (numberp(r) && !((r and 7L) == 4L))
+    return (numberp(r) && !(r == 4L))
 }
 
 // Audited x86-64 leaf MIR allowlist (Section 3.3): return the mask of GPRs ins names, or -1 to fail closed.
 // Register-only integer and scalar SSE2 forms over the allowed GPRs and XMMs; with mem-p the base+disp, indexed SIB
-// and scalar SSE foreign loads/stores of the catalogue (int32 displacements, index never rsp/r12, no gs:/fs:, no
-// RIP-relative write); multiply / divide forms (`cqo`, `mul`, `imul`, `div`, `idiv`; never `div r32` 238); branches
-// only to clone labels (keys of lm, the bailout label included).
+// and scalar SSE foreign loads/stores of the catalogue (int32 displacements, index never rsp (r12 allowed via
+// REX.X=1), no gs:/fs:, no RIP-relative write); multiply / divide forms (`cqo`, `mul`, `imul`, `div`, `idiv`; never
+// `div r32` 238); branches only to clone labels (keys of lm, the bailout label included).
 fun xaBeX64LeafMirRegs(ins: Any?, lm: Any?, rmask: Any?, win64P: Any?, mo: Any?): Any? {
     val op = if (pairp(ins)) ins.first else null
     val memP = if (vecp(mo)) mo[0] else mo
@@ -1384,7 +1384,18 @@ fun xaBeX64LeafUTry(d: Any?, flbl: Any?, idx: Any?, td: Any?): Any? {
     val ok = (pairp(hit) &&
         (xaBeX64LeafUSigP(params, retTy, win64P)) != null &&
         stringDowncase(xaAirFnName(hit.first).toString()) == stringDowncase(xaFfiExpAlienFn(d).toString()))
-    val u = if (ok != null) xaBeLeafUnboxAirWits(hit.first, params, retTy) else null
+    val u = run {
+        if (ok != null) {
+            xaBeLeafUnboxAirWitsMod(
+                hit.first,
+                if (xaBeLeafFnHasCallsP(hit.first) != null) xaBeLeafIdxFnMap(idx) else null,
+                params,
+                retTy
+            )
+        } else {
+            null
+        }
+    }
     if (u == null) {
         return null
     } else {

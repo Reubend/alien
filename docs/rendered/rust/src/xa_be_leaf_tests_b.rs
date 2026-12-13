@@ -459,9 +459,9 @@ pub fn xa_be_leaf_st_mir_cases() -> Val {
         vec!["x64-div-r32-forbidden", xa_be_x64_leaf_mir_regs(vec![238, 11], lm, sys, None, true), -1],
         vec!["x64-index-rsp-forbidden", xa_be_x64_leaf_mir_regs(vec![44, 0, 7, 4], lm, sys, None, true), -1],
         vec![
-            "x64-index-r12-forbidden",
-            xa_be_x64_leaf_mir_regs(vec![44, 0, 7, 12], lm, sys_cs, None, true),
-            -1
+            "x64-index-r12-allowed",
+            (xa_be_x64_leaf_mir_regs(vec![44, 0, 7, 12], lm, sys_cs, None, true) > 0),
+            true
         ],
         vec![
             "x64-disp-over-int32",

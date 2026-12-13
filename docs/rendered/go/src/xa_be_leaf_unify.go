@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 88 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -158,10 +158,16 @@ func xaBeLeafUbStep(ref any, step any) any {
 		return xaBeLeafRwR1(ref0, a)
 	} else if alEq(rule, alSym("r2")) {
 		return xaBeLeafRwR2(ref0, a)
+	} else if alEq(rule, alSym("r2z")) {
+		return xaBeLeafRwR2z(ref0, a)
 	} else if alEq(rule, alSym("r3")) {
 		return xaBeLeafRwR3(ref0, a)
+	} else if alEq(rule, alSym("r3w")) {
+		return xaBeLeafRwR3w(ref0, a)
 	} else if alEq(rule, alSym("r5")) {
 		return xaBeLeafRwR5(ref0, a)
+	} else if alEq(rule, alSym("r5u")) {
+		return xaBeLeafRwR5u(ref0, a)
 	} else if alEq(rule, alSym("r5f")) {
 		return xaBeLeafRwR5f(ref0)
 	} else if alEq(rule, alSym("r6")) {
@@ -170,6 +176,8 @@ func xaBeLeafUbStep(ref any, step any) any {
 		return xaBeLeafRwR6Final(ref0)
 	} else if alEq(rule, alSym("r7")) {
 		return xaBeLeafRwR7(ref0, a)
+	} else if alEq(rule, alSym("r7b")) {
+		return xaBeLeafRwR7b(ref0)
 	} else if alEq(rule, alSym("r8")) {
 		return xaBeLeafRwR8(ref0, a)
 	} else if alEq(rule, alSym("r9")) {
@@ -182,6 +190,8 @@ func xaBeLeafUbStep(ref any, step any) any {
 		return xaBeLeafRwR11U64(ref0, a)
 	} else if alEq(rule, alSym("r11b")) {
 		return xaBeLeafRwR11Bool(ref0, a)
+	} else if alEq(rule, alSym("r11bj")) {
+		return xaBeLeafRwR11BoolJoint(ref0)
 	} else if alEq(rule, alSym("r11f")) {
 		return xaBeLeafRwR11F64(ref0)
 	} else {
@@ -337,20 +347,27 @@ func xaBeLeafUbDce(s any, rnd any, fuel any) any {
 	}
 }
 
-// Phase 0 (Steps 3b, 3a, R11 carriers): split shared cold blocks, try each parameter carrier, the joint `raw-f64`
-// batch, the I1 sandbox folds, and box-only R5f.
+// Phase 0 (Steps 3b, 3a, R11 carriers): split shared cold blocks, try each parameter carrier, the joint `raw-bool`
+// and `raw-f64` batches, the I1 sandbox folds (both `br` and loop-versioning `l.zext`), and box-only R5f.
 func xaBeLeafUbPhase0(s any) any {
 	ref := nth(0, s)
 	s1 := xaBeLeafUbTryEach(s, 0, alSym("r0"), xaBeLeafUbSharedCold(ref, alGet(ref, "order")))
 	s2 := xaBeLeafUbCarriers(s1, alGet(nth(0, s1), "params"))
-	s3 := func() any { if pairp(xaBeLeafRwPendingF64(nth(0, s2), alGet(nth(0, s2), "params"))) { return xaBeLeafUbTry(s2, []any{0, alSym("r11f")}) }; return s2 }()
+	s2b := func() any { if pairp(xaBeLeafRwPendingBool(nth(0, s2), alGet(nth(0, s2), "params"))) { return xaBeLeafUbTry(s2, []any{0, alSym("r11bj")}) }; return s2 }()
+	s3 := func() any { if pairp(xaBeLeafRwPendingF64(nth(0, s2b), alGet(nth(0, s2b), "params"))) { return xaBeLeafUbTry(s2b, []any{0, alSym("r11f")}) }; return s2b }()
 	s4 := xaBeLeafUbTryEach(
 		s3,
 		0,
 		alSym("r2"),
 		xaBeLeafUbBlksByTop(nth(0, s3), alGet(nth(0, s3), "order"), "br"),
 	)
-	return xaBeLeafUbTry(s4, []any{0, alSym("r5f")})
+	s4z := xaBeLeafUbTryEach(
+		s4,
+		0,
+		alSym("r2z"),
+		xaBeLeafUbInstsWhere(nth(0, s4), alGet(nth(0, s4), "order"), []any{"l.zext"}, "i64", nil),
+	)
+	return xaBeLeafUbTry(s4z, []any{0, alSym("r5f")})
 }
 
 func xaBeLeafUbCarriers(s any, ps any) any {
@@ -374,8 +391,9 @@ func xaBeLeafUbCarriers(s any, ps any) any {
 	}
 }
 
-// One Step 3e round r: fold proven-constant branches (prune), collapse wide reads, return boxes, booleans, fresh
-// boxes, delete dead code, then rewrite every cold/trap block strictly inside PRE to `(trap "leaf_bail")`.
+// One Step 3e round r: fold proven-constant branches (prune), collapse wide reads and wide writes, return boxes and
+// fixnum-range u64/i64 boxes, booleans (single select and closed networks), fresh f64 boxes, delete dead code, then
+// rewrite every cold/trap block strictly inside PRE to `(trap "leaf_bail")`.
 func xaBeLeafUbRound(s any, r any) any {
 	s0 := []any{nth(0, s), nth(1, s), nil}
 	s1 := xaBeLeafUbTryEach(
@@ -385,19 +403,27 @@ func xaBeLeafUbRound(s any, r any) any {
 		xaBeLeafUbBlksByTop(nth(0, s0), alGet(nth(0, s0), "order"), "br"),
 	)
 	s2 := xaBeLeafUbTryEach(s1, r, alSym("r3"), alGet(nth(0, s1), "order"))
+	s2w := xaBeLeafUbTryEach(s2, r, alSym("r3w"), alGet(nth(0, s2), "order"))
 	s3 := xaBeLeafUbTryEach(
-		s2,
+		s2w,
 		r,
 		alSym("r5"),
-		xaBeLeafUbBlksByTop(nth(0, s2), alGet(nth(0, s2), "order"), "ret"),
+		xaBeLeafUbBlksByTop(nth(0, s2w), alGet(nth(0, s2w), "order"), "ret"),
 	)
-	s4 := xaBeLeafUbTryEach(
+	s3u := xaBeLeafUbTryEach(
 		s3,
 		r,
-		alSym("r7"),
-		xaBeLeafUbInstsWhere(nth(0, s3), alGet(nth(0, s3), "order"), []any{"l.select"}, "val", nil),
+		alSym("r5u"),
+		xaBeLeafUbInstsWhere(nth(0, s3), alGet(nth(0, s3), "order"), []any{"call.rt"}, "val", nil),
 	)
-	s5 := xaBeLeafUbTry(s4, []any{r, alSym("r5f")})
+	s4 := xaBeLeafUbTryEach(
+		s3u,
+		r,
+		alSym("r7"),
+		xaBeLeafUbInstsWhere(nth(0, s3u), alGet(nth(0, s3u), "order"), []any{"l.select"}, "val", nil),
+	)
+	s4b := xaBeLeafUbTry(s4, []any{r, alSym("r7b")})
+	s5 := xaBeLeafUbTry(s4b, []any{r, alSym("r5f")})
 	s6 := xaBeLeafUbDce(s5, r, 64)
 	s7 := xaBeLeafUbTryDps(
 		s6,
@@ -1391,15 +1417,31 @@ func xaBeLeafUnboxAirTags(fn any, params any, retTy any) any {
 	}
 }
 
-// Backend entry of the unified clone drivers: `(lfn tags wits)` (tags in C parameter order, wits the validator's
-// per-division witnesses in AIR order for the MIR division check), or nil.
-func xaBeLeafUnboxAirWits(fn any, params any, retTy any) any {
-	r := xaBeLeafUnify(fn, params, retTy)
+// Unified AIR-L leaf pipeline with optional Wave 4A-2 helper splicing (Section 3.1 Step 2): when fn contains direct
+// module-local calls/tailcalls, splices the acyclic helper DAG from fn-map into `fn-pre` first, then runs Step 3-4.
+func xaBeLeafUnifyMod(fn any, fnMap any, cps any, cret any) any {
+	fnPre := xaBeLeafSpliceHelpers(fn, fnMap)
+	if (fnPre == nil) {
+		return nil
+	} else {
+		return xaBeLeafUnify(fnPre, cps, cret)
+	}
+}
+
+// Backend entry of the unified clone drivers with optional helper splicing: `(lfn tags wits)` or nil.
+func xaBeLeafUnboxAirWitsMod(fn any, fnMap any, params any, retTy any) any {
+	r := xaBeLeafUnifyMod(fn, fnMap, params, retTy)
 	if (r == nil) {
 		return nil
 	} else {
 		return []any{nth(0, r), xaBeLeafUbTagList(xaAirFnParams(fn), nth(3, r)), nth(4, r)}
 	}
+}
+
+// Backend entry of the unified clone drivers: `(lfn tags wits)` (tags in C parameter order, wits the validator's
+// per-division witnesses in AIR order for the MIR division check), or nil.
+func xaBeLeafUnboxAirWits(fn any, params any, retTy any) any {
+	return xaBeLeafUnboxAirWitsMod(fn, nil, params, retTy)
 }
 
 // Backend entry: the verified unified clone `lfn` of export fn (with exactly `("no-tc" "noguard")`), or nil.

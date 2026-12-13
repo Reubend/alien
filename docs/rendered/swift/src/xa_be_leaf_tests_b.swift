@@ -361,7 +361,7 @@ func xaBeLeafStMirCases() -> Any? {
         ["x64-win64-rdi-forbidden", xaBeX64LeafMirRegs([1, 0, 7], lm, w64, true, nil), -1],
         ["x64-div-r32-forbidden", xaBeX64LeafMirRegs([238, 11], lm, sys, nil, true), -1],
         ["x64-index-rsp-forbidden", xaBeX64LeafMirRegs([44, 0, 7, 4], lm, sys, nil, true), -1],
-        ["x64-index-r12-forbidden", xaBeX64LeafMirRegs([44, 0, 7, 12], lm, sysCs, nil, true), -1],
+        ["x64-index-r12-allowed", xaBeX64LeafMirRegs([44, 0, 7, 12], lm, sysCs, nil, true) > 0, true],
         ["x64-disp-over-int32", xaBeX64LeafMirRegs([2, 0, 7, 4294967296], lm, sys, nil, true), -1],
         ["x64-call-forbidden", xaBeX64LeafMirRegs([9, "rt_div_zero"], lm, sys, nil, true), -1],
         ["x64-rbx-needs-cs", xaBeX64LeafMirRegs([1, 3, 0], lm, sys, nil, nil), -1],

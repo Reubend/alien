@@ -1091,15 +1091,15 @@ inline std::string al_read_file(const std::string&) { return {}; }
       int64_t{-1}
     ),
     al_list(
-      "x64-index-r12-forbidden",
-      xa_be_x64_leaf_mir_regs(
+      "x64-index-r12-allowed",
+      (xa_be_x64_leaf_mir_regs(
         sexp(int64_t{44}, int64_t{0}, int64_t{7}, int64_t{12}),
         lm,
         sys_cs,
         nullptr,
         true
-      ),
-      int64_t{-1}
+      ) > int64_t{0}),
+      true
     ),
     al_list(
       "x64-disp-over-int32",

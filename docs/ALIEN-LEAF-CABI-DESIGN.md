@@ -1,6 +1,6 @@
 # Expanded TC-Free Leaf C-ABI Exports and Low-Overhead Library Trampolines Design
 
-Status: approved (v12 -- unanimous 3-provider design review: Claude Opus 5.5, GPT Sol 6.2, Gemini 4 Neon, Round 12; 0 CRITICAL / 0 HIGH / 0 MEDIUM).
+Status: approved (v12 -- unanimous 3-provider design review: Claude Opus 5.5, GPT Sol 6.2, Gemini 4 Neon, Round 12; 0 CRITICAL / 0 HIGH / 0 MEDIUM; Wave 4A-2 + Wave 4A-1b B0 addendum recorded by Gemini 4 Neon review-outcome decision per `docs/DESIGN-REVIEW.md` Section 2 in Section 8.0a).
 
 ## 1. Motivation and Empirical Root Cause
 
@@ -132,7 +132,8 @@ All `--lib` `export-c` candidates (x86-64 SysV, Android `tc-r15`, Win64 COFF, an
      - Assign the closed sort table of Section 3.4 (10 storage sorts plus the `i64-tagged-fx` view) to every SSA value, canonicalize `val-bool` values, and fold tag checks ONLY through the re-derived `low3-zero` bit (Section 3.3).
      - Unbox eligible `raw-u64-mod` parameters by the atomic parameter-carrier rewrite R11 (Section 3.4), which retypes the parameter, folds its proven-redundant `int` entry guard, and collapses its unbox diamonds in one step.
      - Collapse `(call.rt rt_w1d_u64_to_val r)` feeding only a C `-> u64` `ret` into raw `r`.
-     - Eliminate every fresh, non-escaping `f64` box (the inline `l.alloc (i 16) (i 4312)` / `l.store f64 +8` / `l.tag 5` triple, or `call.rt rt_f64_box`) whose uses are only a C `-> f64` `ret`, a promoted `f64` `l.select` or block parameter, or an `f64` unbox read, by rule R5f (Section 3.4). Every FP arithmetic instruction stays, in order.
+     - Eliminate every fresh, non-escaping `f64` box (the inline `l.alloc (i 16) (i 4312)` / `l.store f64 +8` / `l.tag 5` triple, or `call.rt rt_f64_box`) whose uses are only a C `-> f64` `ret`, a promoted `f64` `l.select` or block parameter, or an `f64` unbox read, by rule R5f
+       (Section 3.4). Every FP arithmetic instruction stays, in order.
      - Lower EVERY reachable `ret`'s sort-specific C-ABI conversion in AIR-L (Section 3.4 return matrix), so `lfn` has ONE uniform AIR return type: `"i64"` for C `i64`/`int`/`u64`/`i32`/`u32`/`bool`/`void`, `"f64"` for C `f64`.
    - **Step 3e (Iterate-to-fixpoint bailout + interval folding):** Repeat rounds until no block changes (at most one round per CFG edge, because the CFG only shrinks):
      - Compute a sound post-fixpoint of the Section 3.3 domain over the current CFG, within the convergence bounds of Section 3.3 (reducible CFG, per-SSA widening budget, final post-fixpoint check).
@@ -148,7 +149,8 @@ All `--lib` `export-c` candidates (x86-64 SysV, Android `tc-r15`, Win64 COFF, an
    - ONLY after that equality, attach exactly `("no-tc" "noguard")` to `lfn-unpriv` to form `lfn`. The cloner checks that `lfn` differs from `lfn-unpriv` in exactly those two function attributes and nothing else (Sol R5-1, Opus R5-2).
    - Compile via `xa-be-x64-leaf-compile-clone` (`src/xa_obj_coff.aln:1713`) or `xa-be-a64-leaf-compile-clone` (`:1745`), keeping fail-closed `(not (null (xa-cmod-xcmdata cm-out))) -> nil` in Wave 4A-1 (zero `.rodata` `cmod` label collisions).
    - Both MIR cloners run with **`ret-conv = nil`**: the x86-64 `conv` argument of `xa-be-x64-leaf-emit-insts` (`src/xa_be_x64_leaf.aln:549`, today filled by `xa-be-x64-leaf-ret-conv` at `:540-544`) is `nil`, and the AArch64 `ret` arm of `xa-be-a64-leaf-emit` (`src/xa_be_a64_prog_b.aln:2225-2229`) adds nothing for unified clones.
-     - The converted `i64`/`f64` value is already in `rax`/`x0`/`xmm0`/`d0` when `xa-be-x64-emit-ret` (`src/xa_be_x64_term.aln:240-248`) or `xa-be-a64-emit-ret` (`src/xa_be_a64_term.aln:210-223`) emits the epilogue, so ZERO instructions follow `pop rbp` / `ldp x29, x30, [sp], #16` (canonical Win64 SEH epilogues are preserved by construction).
+     - The converted `i64`/`f64` value is already in `rax`/`x0`/`xmm0`/`d0` when `xa-be-x64-emit-ret` (`src/xa_be_x64_term.aln:240-248`) or `xa-be-a64-emit-ret` (`src/xa_be_a64_term.aln:210-223`) emits the epilogue, so ZERO instructions follow `pop rbp` / `ldp x29, x30, [sp],
+       #16` (canonical Win64 SEH epilogues are preserved by construction).
    - Run the independent MIR verifier on the final compiled clone; on Win64 it runs on the instruction stream AFTER `xa-obj-x64-win64-probe-expand` (`src/xa_ir_asm_enc.aln:2929`), Section 3.5.
 
 ### 3.2 Invariant I1 (`TC[320] != 2`, Counterfactual Equivalence)
@@ -209,7 +211,8 @@ For an isolated C-entry leaf clone of an `export-c` function in a supported `--l
   - Wave 4A-1 includes a named Android 11+ device test measuring tagged vs untagged pointer hit rates and verifying parity. A future optional TBI-aware raw-`c-ptr` leaf lowering is left for a dedicated follow-up if Android device profiles warrant it.
 
 #### Width-Safe SSA Interval Domain (Signed View, Unsigned View, and `low3-zero`)
-`xa-be-leaf-unbox-air` and `xa-be-leaf-ub-verify-fn` run the identical abstract interpretation below. The validator recomputes it from scratch on `lfn-unpriv`, taking collapsed-value provenance only from the builtin identities it matches in `fn-pre` (Section 3.4); neither ever trusts AIR `facts` or attributes (`tag0`, `fix`, `range`, `k0`, `k1`).
+`xa-be-leaf-unbox-air` and `xa-be-leaf-ub-verify-fn` run the identical abstract interpretation below. The validator recomputes it from scratch on `lfn-unpriv`, taking collapsed-value provenance only from the builtin identities it matches in `fn-pre` (Section 3.4); neither ever
+trusts AIR `facts` or attributes (`tag0`, `fix`, `range`, `k0`, `k1`).
 
 - **Abstract value:** every 64-bit word (an `i64` SSA value, or the word of a `val`, Section 3.4) carries a triple `(S, U, Z)`:
   - `S = [lo, hi] subset [-2^63, 2^63 - 1]`: signed view.
@@ -239,19 +242,27 @@ For an isolated C-entry leaf clone of an `export-c` function in a supported `--l
     - The `h.const imm-i` boxing check below is SEPARATE: it range-checks the raw `n` (no wrapping), because an out-of-range `n` is a BigInt, not a word.
   - `h.const (imm-i n)` of type `val`: the unboxer AND the validator first range-check `n` in the signed 61-bit fixnum range `[-2^60, 2^60 - 1]`, the range of `xa-air-l-emit-int` (`src/xa_air_lower.aln:546-551`) and `xa-be-x64-fixnum-fits` (`src/xa_be_x64.aln:34-35`).
     - Only an in-range `n` is the fixnum word `8n` (`S = [8n, 8n]`, `Z = true`), matching `xa-air-h2l-fx-unbox` (`src/xa_air_lower_h2l.aln:1197-1201`), and only then is it in `PRE_OPS` (Section 3.5).
-    - The AIR verifier does not range-check `h.const imm-i` (`src/xa_air_verify.aln:1328-1338`), and both selectors box an out-of-range `imm-i` through an `xbig_` data load (`src/xa_be_x64.aln:1714-1728`, `src/xa_be_a64_abi.aln:1292-1306`). Such a constant has no sort, is `top` with `Z = false`, is `NON_PRE`, and declines cloning unless dead.
+    - The AIR verifier does not range-check `h.const imm-i` (`src/xa_air_verify.aln:1328-1338`), and both selectors box an out-of-range `imm-i` through an `xbig_` data load (`src/xa_be_x64.aln:1714-1728`, `src/xa_be_a64_abi.aln:1292-1306`). Such a constant has no sort, is `top`
+      with `Z = false`, is `NON_PRE`, and declines cloning unless dead.
   - `h.const imm-nil`: the exact immediate word `7`.
   - `h.const imm-t` is NOT an immediate: both selectors load the runtime global `rt_val_t` (`src/xa_be_x64.aln:1720`, `src/xa_be_a64_abi.aln:1298-1299`), which `rt_lib_init_globals_on_tc` initializes at run time (`src/xa_air_rt_pal_lib.aln:354-366`).
     - It is tracked symbolically as `sym-t` (`S = top_s`, `U = top_u`, `Z = false`, never `nil`). In a boolean position it is canonicalized to `val-bool` `1` (Section 3.4), so its load disappears before any cut.
     - Any `imm-t` that is neither canonicalized nor dead declines cloning, so no `rt_val_t` load survives in `PRE` (or anywhere in a Wave 4A clone).
   - A data-backed `h.const` (`imm-data`, `src/xa_air_lower.aln:530-535`) is `top` and never in `PRE`.
-- **Shift-count normalization (Sol R3-1, Neon R3-3):** both selectors reduce an immediate shift count modulo 64 (`src/xa_be_x64_isel_a.aln:721-735`, `cnt` at `:727`; `src/xa_be_a64_isel_a.aln:835-854`, `cnt` at `:847`), as the AIR contract states (`docs/AIR.md:339`).
-  - Every S, U, or Z transfer below for `l.shl`, `l.shr`, or `l.sar` therefore FIRST requires an immediate count whose normalized word `u` satisfies `0 <= u <= 63` (`3 <= u <= 63` for the `low3-zero` `l.shl` rule); `k` below means that `u`. Since `2^64` is a multiple of `64`, `u mod 64 = k mod 64`, as the selectors compute.
-  - A count `k < 0`, `k > 63`, or a non-immediate count yields `S = top_s`, `U = top_u`, and NO `Z`: `l.shl` of word `1` by `64` is `1` and `l.shr` of word `8` by `64` is `8`, so neither may produce a tag-zero or zero fact. Test #4h pins counts `-64`, `64`, and `65`.
-- **(a) Identity and `vb-m` congruence:**
-  - `(l.val.bits v)` and `(l.fix.word w)` are identity on the word.
-  - Congruence map `vb-m`: every `(l.val.bits v)` of the same `val` SSA `v` shares ONE abstract value keyed by `v`, mirroring `vb-m` in `xa-air-opt-l-sbpos-prescan-u` (`src/xa_air_opt_airl_a2.aln:823-826`). `(l.val.bits (l.fix.word w))` is congruent with `w`.
-  - A refinement of any class member refines the key `v` in every block dominated by the refining edge, so the fresh `fpw*`/`fvw*` words emitted per inline FFI op (`src/xa_air_lower_plan.aln:430,459`) and per fixnum operand (`src/xa_air_lower_h2l.aln:1197-1201`) inherit user guards on `v`.
+- **Shift-count normalization and bounded variable shifts (Sol R3-1, Neon R3-3, Wave 4A-1b B0):** both selectors reduce an immediate shift count modulo 64 (`src/xa_be_x64_isel_a.aln:721-735`, `cnt` at `:727`; `src/xa_be_a64_isel_a.aln:835-854`, `cnt` at `:847`), as the AIR contract states (`docs/AIR.md:339`).
+  - For an immediate count, every S, U, or Z transfer for `l.shl`, `l.shr`, or `l.sar` FIRST requires the normalized word `u` to satisfy `0 <= u <= 63` (`3 <= u <= 63` for `low3-zero` `l.shl`); any out-of-range immediate count (`k < 0` or `k > 63`) yields `S = top_s`, `U = top_u`, and NO `Z` (Test #4h pins `-64`, `64`, `65`).
+  - For a variable count operand `b` whose proven unsigned view satisfies `0 <= ulo(b) <= uhi(b) <= 63` (no mod-64 wrap; signed-only bounds are rejected), `xa-be-leaf-iv-shift2` applies the exact range transfer over `[klo, khi] = [ulo(b), uhi(b)]` with `plo = 2^klo`, `phi = 2^khi`:
+    - `l.shl`: `slo = alo * plo` if `alo >= 0` else `alo * phi`; `shi = ahi * plo` if `ahi <= 0` else `ahi * phi` (wrap -> `top_s`); `U = [ulo_a * plo, uhi_a * phi]` (wrap -> `top_u`); `Z = (klo >= 3) || Z(a)`.
+    - `l.shr`: `U = [floor(ulo_a / phi), floor(uhi_a / plo)]`; `S = [floor(lo_a / phi), floor(hi_a / plo)]` when `lo_a >= 0`, else `top_s`; `Z = false`.
+    - `l.sar`: `S = [min(floor(lo_a / plo), floor(lo_a / phi)), max(floor(hi_a / plo), floor(hi_a / phi))]`; `U = top_u` (then bridged); `Z = false`.
+  - Any other variable count (`uhi(b) > 63`) yields `S = top_s`, `U = top_u`, and `Z = false`, EXCEPT `l.shl` with `Z(a)` preserves `Z = true` (shifting a tag-zero word left by any masked count `0..63` keeps its low 3 bits zero).
+- **(a) Identity, `l.fix.word` low-3-bit masking, and `vb-m` congruence (Sol R1-H1):**
+  - `(l.val.bits v)` and `(h.refine v ...)` are identity on the word and share ONE `vb-m` key `v`, mirroring `vb-m` in `xa-air-opt-l-sbpos-prescan-u` (`src/xa_air_opt_airl_a2.aln:823-826`).
+  - `(l.fix.word w)` clears the low 3 bits (`w & ~7`) on both native selectors (`src/xa_be_x64_isel_c.aln:561`, `src/xa_be_a64_isel_b.aln:2364`). It keeps its own key (never conflated with an unmasked operand) and maps `AV(w)` via Euclidean `floor8` to `S = [floor8(lo),
+    floor8(hi)]`, `U = [floor8(ulo), floor8(uhi)]`, `Z = true` (exact for both signed two's-complement and unsigned 64-bit words, immediate or variable).
+  - If an instruction carries an untrusted `(attr tag0 t)` while `Z(w)` is unproven, the transfer returns `join(AV(w), mask8(AV(w)))` with `Z = false`, so neither a forged `tag0` nor an unmasked operand can ever fold unsoundly or pass `val-fx`.
+  - For R3/R3w address matching only (`xa-be-leaf-rw-zkey`), `(l.fix.word w)` unwraps to `w` strictly when `Z(w) = true` is proven at the load/store block.
+  - A refinement of any `vb-m` class member refines key `v` in every block dominated by the refining edge, so fresh `fpw*`/`fvw*` words emitted per inline FFI op (`src/xa_air_lower_plan.aln:430,459`) and per fixnum operand (`src/xa_air_lower_h2l.aln:1197-1201`) inherit user guards on `v`.
 - **(b) Non-loop block-parameter join hull:**
   - For a parameter of a block that is not a loop header: `S = [min lo_i, max hi_i]`, `U = [min ulo_i, max uhi_i]`, `Z = AND Z_i` over the incoming edges still reachable in the current round (pruned dead and folded-cold edges excluded).
   - Each incoming argument is evaluated at the end of its predecessor, including refinements that dominate that edge. The hull is recomputed every round after pruning (so `ffr_*` read joins inherit `[0, 2040]` for `u8` or `[0, 2^35 - 8]` for `u32` once their `ffcl_*` edge is gone).
@@ -261,39 +272,56 @@ For an isolated C-entry leaf clone of an `export-c` function in a supported `--l
   - For `(= ((r i64) (f b1)) (l.add.ovf a b))`, compute the exact range over unbounded integers: `[lo_a + lo_b, hi_a + hi_b]` (`l.sub.ovf`: `[lo_a - hi_b, hi_a - lo_b]`; `l.mul.ovf`: min/max of the four corner products).
   - If that exact range lies inside `[-2^63, 2^63 - 1]`, set `S(r)` to it and `f := false`, folding `(br f cold ok)` to `ok`. Otherwise `S(r) = top_s` and `f` stays unknown.
   - The flag is the signed 64-bit overflow bit of the operand-level operation (`OF` after 64-bit `add`/`imul`, `src/xa_be_x64_isel_c.aln:618-620,1015-1018`), paired with `rt_add2`/`rt_sub2`/`rt_mul2` by `src/xa_air_lower_h2l.aln:1489-1493`.
-- **(d) Constant multiply:** `l.mul x (imm-i c)` (either operand order) gives `[min(lo*c, hi*c), max(lo*c, hi*c)]` iff both products fit `[-2^63, 2^63 - 1]`, else `top_s`. A variable-by-variable `l.mul` is `top_s`.
+- **(d) Constant or singleton multiply (Wave 4A-1b B0):** `l.mul` admits an immediate `(imm-i c)` OR any operand whose AV is a singleton in `S` or `U` (normalized to `(s, u)`), in either operand order: `S = [min(lo*s, hi*s), max(lo*s, hi*s)]` iff both products fit `[-2^63, 2^63 -
+  1]` (else `top_s`), and `U = [ulo*s, uhi*s]` iff `s >= 0` and `uhi*s <= 2^64 - 1` (else `top_u`). A non-singleton variable-by-variable `l.mul` yields `top_s`/`top_u` (`Z` when either operand has `Z`).
 - **Remaining signed `i64` transfer rules (exact; ANY signed 64-bit wrap gives `top_s`):**
   - `l.add [a, b] [c, d]`: `[a + c, b + d]` iff `a + c >= -2^63` and `b + d <= 2^63 - 1`.
   - `l.sub [a, b] [c, d]`: `[a - d, b - c]` iff `a - d >= -2^63` and `b - c <= 2^63 - 1`.
   - `l.neg [a, b]`: `[-b, -a]` iff `a > -2^63`.
-  - `l.shl [a, b] [k, k]` (`0 <= k <= 63`): `[a << k, b << k]` iff `((a << k) >>_s k) == a` and `((b << k) >>_s k) == b`.
-  - `l.sar [a, b] [k, k]` (`0 <= k <= 63`): `[a >>_s k, b >>_s k]`. `l.shr [a, b] [k, k]` (`0 <= k <= 63`): `[a >>_u k, b >>_u k]` when `a >= 0`.
-  - `l.and [a, b] [m, m]` (`m >= 0`): `[0, min(b, m)]` when `a >= 0`, else `[0, m]`.
+  - `l.not [a, b]` (Wave 4A-1b B0): `[-1 - b, -1 - a]`, `U = [2^64 - 1 - uhi, 2^64 - 1 - ulo]`, `Z = false`.
+  - `l.shl`, `l.sar`, `l.shr`: bounded immediate or variable counts per the shift rule above.
+  - `l.and` (Wave 4A-1b B0): with an immediate OR singleton AV mask `m` (either order): `[0, min(b, ms)]` when `ms >= 0` and `a >= 0`, `[0, ms]` when `ms >= 0` and `a < 0`, else `top_s`; for non-singleton operands, `[0, min(b, d)]` when `a >= 0` and `c >= 0`, else `top_s`.
   - `l.or`/`l.xor` of `[a, b]` and `[c, d]` with `a >= 0` and `c >= 0`: `[0, bit_ceil_mask(b, d)]` (`l.or` lower bound `max(a, c)`).
+  - `l.srem` (Wave 4A-1b B0, when `lo_b >= 1`): `[0 if lo_a >= 0 else max(lo_a, 1 - hi_b), 0 if hi_a <= 0 else min(hi_a, hi_b - 1)]`, `Z = false`.
+  - `l.sdiv` (Wave 4A-1b B0, when `lo_a >= 0` and `lo_b >= 1`): `[floor(lo_a / hi_b), floor(hi_a / lo_b)]`, `Z = false`.
 - **Unsigned `i64` transfer rules (U view; exact; ANY mod-`2^64` wrap gives `top_u`):**
   - `l.add`: `[ulo_1 + ulo_2, uhi_1 + uhi_2]` iff `uhi_1 + uhi_2 <= 2^64 - 1`.
   - `l.sub`: `[ulo_1 - uhi_2, uhi_1 - ulo_2]` iff `ulo_1 >= uhi_2`.
-  - `l.mul x (imm-i c)` (`c >= 0`): `[ulo * c, uhi * c]` iff `uhi * c <= 2^64 - 1`.
-  - `l.shl x (imm-i k)` (`0 <= k <= 63`): `[ulo << k, uhi << k]` iff `uhi << k <= 2^64 - 1`. `l.shr x (imm-i k)` (`0 <= k <= 63`): `[ulo >> k, uhi >> k]`.
-  - `l.and x (imm-i m)`: `[0, min(uhi, m mod 2^64)]`. `l.or`: `[max(ulo_1, ulo_2), bit_ceil_mask(uhi_1, uhi_2)]`.
-  - `l.umulh x y`: `[0, floor(uhi_1 * uhi_2 / 2^64)]`. `l.zext` from width `w`: `[0, 2^w - 1]`.
+  - `l.mul`: constant or singleton factor `c >= 0` gives `[ulo * c, uhi * c]` iff `uhi * c <= 2^64 - 1`.
+  - `l.shl` / `l.shr`: bounded immediate or variable counts per the shift rule above.
+  - `l.and`: with constant or singleton `mu`, `[0, min(uhi, mu)]`; for non-singleton operands, `[0, min(uhi_1, uhi_2)]` (`Z = Z(a) || Z(b)`).
+  - `l.or`: `[max(ulo_1, ulo_2), bit_ceil_mask(uhi_1, uhi_2)]`.
+  - `l.urem` (Wave 4A-1b B0, when `ulo_2 >= 1`): `[0, min(uhi_1, uhi_2 - 1)]` (then bridged), `Z = false`.
+  - `l.udiv` (Wave 4A-1b B0, when `ulo_2 >= 1`): `[floor(ulo_1 / uhi_2), floor(uhi_1 / ulo_2)]` (then bridged), `Z = false`.
+  - `l.umulh x y`: `[0, floor(uhi_1 * uhi_2 / 2^64)]`. `l.zext` from width `w`: `[0, 2^w - 1]` (for `b1` proven `'true` -> `[1, 1]`, `'false` -> `[0, 0]`).
+  - **Verified Granlund-Montgomery constant-divisor `u64-rem` (`xa-be-leaf-iv-gm-rem`, Wave 4A-1b B0):** on `l.sub x (l.mul q d)` with immediate `d >= 2`, verify `q` computes exact `floor(x / d)` for every 64-bit unsigned `x` via either `(l.umulh x m) >> sh` (`M = m`,
+    `P = 2^(64 + sh)`) or `(t1 + ((x - t1) >> 1)) >> sh` with `t1 = (l.umulh x m)` (`M = 2^64 + m`, `P = 2^(65 + sh)`), checking the exact arbitrary-precision sufficient inequality `M * d >= P` and `floor((2^64 - 1) / d) * (M * d - P) + (d - 1) * M < P` (which guarantees
+    `0 <= x * M / P - floor(x / d) < 1` for all `x in [0, 2^64 - 1]`). When verified, meet with `U = [0, min(uhi(x), d - 1)]`.
 - **(e) Re-derived `low3-zero` (`Z`):**
   - `Z = true` for: tagged parameter seeds above; `l.shl x (imm-i k)` with `3 <= k <= 63` (never for a count outside `0..63`); `l.and x y` when `Z(x)`, `Z(y)`, or a constant operand `m` has `m & 7 == 0` (including `-8`); `l.add`, `l.sub`, `l.or`, `l.xor`, and the `r` result of `l.add.ovf`/`l.sub.ovf` when both operands have `Z`.
-  - Also `Z = true` for `l.mul`/`l.mul.ovf` when either operand has `Z`, `l.neg x` when `Z(x)`, `l.val.bits`/`l.fix.word` of a `Z` word, and block parameters whose every reachable incoming argument has `Z` (joins after pruning; loop headers by fixpoint over the finite lattice).
+  - Also `Z = true` for `l.mul`/`l.mul.ovf` when either operand has `Z`, `l.neg x` when `Z(x)`, `l.val.bits` of a `Z` word, `l.fix.word` of any operand via exact Euclidean `floor8` masking (`xa-be-leaf-iv-mask8`, except an untrusted `(attr tag0 t)` without proven `Z`, which
+    conservatively joins `(a, mask8(a))` with `Z = false`), and block parameters whose every reachable incoming argument has `Z` (joins after pruning; loop headers by fixpoint over the finite lattice).
   - **Use:** `Z(x)` with a constant `0 <= m <= 7` gives `S(l.and x m) = [0, 0]`, so `(l.eq (l.and (l.val.bits v) 7) 0) -> true` and `(l.eq ... 6) -> false` fold on ANY such `v`: parameters, read joins (`ffr_*`), arithmetic joins, and computed sums. `Z(x)` also rounds `S(x)` inward to multiples of `8`.
-- **(f) Counted loops through `val` loop parameters:**
-  - **Shape:** loop header `H` (a block with at least one predecessor dominated by `H`) with loop parameter `phi` of type `val` or `i64`; `X` is the word of `phi` (its `vb-m` class for `val`). `H` ends in `(br (c X B) ...)` with continuation on true for `c in {l.lt, l.le}` or on false for `c in {l.ge, l.gt}`.
-  - `B` is loop-invariant (defined outside the loop, or a pass-through parameter) with proven `S(B) = [blo, bhi]`. Real loops match: `(l.ge (l.val.bits i) (l.val.bits n))` exits to `thn_*` and continues to `els_*`.
+- **(f) Counted loops through `val` and `i64` loop parameters (extended in Wave 4A-2 / Wave 4A-1b B0):**
+  - **Shape:** loop header `H` (a block with at least one predecessor dominated by `H`) with non-pass-through loop parameter `phi` of type `val` or `i64`; `X` is the word of `phi` (its `vb-m` class for `val`). `H` ends in `(br (c U B) ...)` OR symmetric `(br (c B U) ...)`
+    (flipping `l.lt <-> l.gt`, `l.le <-> l.ge`), where `U` is `X`, OR for an `i64` `phi` the `-O2` unboxed-IV scaled form `(l.shl X (imm-i 3))` (`csh = true`), continuing on true for `c in {l.lt, l.le}` or on false for `c in {l.ge, l.gt}` (symmetric for decreasing loops).
+  - `B` is loop-invariant (an immediate, a pass-through parameter of `H`, or an instruction/block/function parameter whose defining block tracked in `pblk` is not dominated by `H`, covering spliced outer parameters) with proven `S(B) = [blo, bhi]`.
   - **EVERY predecessor of `H` is classified (Sol R2-1):** an entry-side predecessor (not dominated by `H`) contributes an initial interval.
-  - A backedge predecessor (dominated by `H`) MUST be dominated by `H`'s continuation edge and pass for `phi` exactly `(l.fix.word (l.add X' (imm-i s_j)))` (or `(l.add X' (imm-i s_j))` for `i64`) with `X'` congruent to `X`, destination `i64`, and `s_j > 0`.
-  - Any other predecessor (another step form, an `l.add.ovf` step with a cold join, a value not derived from `X`, mixed step signs, or a backedge not dominated by the continuation edge) leaves the rule unmatched, so `phi` widens to `top_s` and dependent guards fail closed.
+  - A backedge predecessor (dominated by `H`) MUST be dominated by `H`'s continuation edge and pass for `phi` one of three exact step shapes (`X'` congruent to `X`, destination `i64`, `s_j != 0`, all `s_j` same sign):
+    - for `val`: `(l.fix.word (l.add|l.sub X' (imm-i s_j)))` (negating the immediate for `l.sub`; `imm - X'` never matches), strictly requiring `s_j mod 8 == 0` AND every entry-side contribution to have `Z = true` so the `l.fix.word` low-3-bit mask is proved redundant on every iteration (Sol R1-H1);
+    - for `i64`: `(l.add|l.sub X' (imm-i s_j))`, OR the `-O2` `uiv2` unboxed-IV step `(l.sar (l.add|l.sub (l.shl X' 3) (imm-i 8*s_j)) 3)` (`shl3 = true`).
+  - Any other predecessor (another step form, an `l.add.ovf` step with a cold join, an unaligned `val` step or non-`Z` `val` entry, a value not derived from `X`, mixed step signs, or a backedge not dominated by the continuation edge) leaves the rule unmatched, so `phi` widens to `top_s` and dependent guards fail closed.
   - **Derivation (increasing; the decreasing case is symmetric):** let `[ilo, ihi]` be the hull of the entry-side contributions, `smax = max s_j`, and `xmax` the largest `X` that can take the continuation edge:
-    - `xmax = bhi - 1` for the strict forms (`l.lt` continuing on true, `l.ge` continuing on false), tightened to `bhi - 8` when `Z(X)` and `Z(B)`; `xmax = bhi` for the non-strict forms (`l.le` true, `l.gt` false).
+    - When `csh = true`, first require the entry-side shift-no-wrap precondition `8 * ilo >= -2^63` and `8 * ihi <= 2^63 - 1` (BEFORE the zero-trip test, so a wrapping entry like `2^60` cannot fake zero-trip); then `xmax = floor((bhi - 1) / 8)` (strict) or `floor(bhi / 8)`
+      (non-strict), symmetrically `xmin = floor((blo + 8) / 8)` (strict) or `floor((blo + 7) / 8)` (non-strict) for decreasing loops.
+    - When `csh = false`, `xmax = bhi - 1` for the strict forms (`l.lt` continuing on true, `l.ge` continuing on false), tightened to `bhi - 8` when `Z(X)` and `Z(B)`; `xmax = bhi` for the non-strict forms (`l.le` true, `l.gt` false).
     - All bounds are evaluated with exact arbitrary-precision integers, never in 64-bit arithmetic.
   - **Zero-trip guard (Opus R4-1, Neon R4-1):** if `xmax < ilo`, no reaching `X` can satisfy the continuation test (every `X` at `H` is `>= ilo`, because entries are `>= ilo` and steps are positive).
     - The continuation edge is then marked `bottom` (unreachable in this round: its successors receive nothing from it, and every backedge it dominates contributes nothing), and `S(X) = [ilo, ihi]` at `H`.
     - An inverted interval `[lo, hi]` with `lo > hi` is NEVER formed: an empty fact is represented only by `bottom` on an unreachable edge, never stored at a reachable block.
-  - **Otherwise (`xmax >= ilo`):** require `xmax + smax <= 2^63 - 1`. Then `S(X) = [ilo, max(ihi, xmax + smax)]` at `H`, and `S(X) = [ilo, xmax]` strictly on the continuation edge. The exit edge only receives the ordinary compare refinement. If the overflow precondition fails, the rule is unmatched.
+  - **Otherwise (`xmax >= ilo`):** require `xmax + smax <= 2^63 - 1`, AND when `csh = true` require `8 * ilo >= -2^63` and `8 * max(ihi, xmax + smax) <= 2^63 - 1` (decreasing: `8 * min(ilo, xmin + smin) >= -2^63` and `8 * ihi <= 2^63 - 1`), OR when `shl3 = true` (`uiv2` step)
+    require `8 * ilo >= -2^63` and `8 * (xmax + smax) <= 2^63 - 1` (decreasing: `8 * (xmin + smin) >= -2^63` and `8 * ihi <= 2^63 - 1`) so `(l.shl X' 3)` and its stepped sum never wrap. Then `S(X) = [ilo, max(ihi, xmax + smax)]` at `H`, and `S(X) = [ilo, xmax]` strictly on the
+    continuation edge. The exit edge only receives the ordinary compare refinement. If any overflow precondition fails, the rule is unmatched.
   - `Z(X)` holds iff every entry-side contribution has `Z` and every `s_j & 7 == 0` (fixnum steps are `8`).
 - **(g) Lockstep derived induction variables (Opus R3-1), mirrored in `xa-be-leaf-ub-verify-fn`:**
   - **Shape:** a loop header `H` matched by rule (f) in which EVERY backedge steps `X` by the same `s > 0`, and an `i64` header parameter `q` that EVERY backedge passes exactly as `(l.add q (imm-i c))` (the header parameter itself, destination `i64`, one common `c >= 0`).
@@ -315,8 +343,9 @@ For an isolated C-entry leaf clone of an `export-c` function in a supported `--l
     - This is a new obligation: the AIR verifier builds CFG/dominance and finds back edges by RPO (`src/xa_air_verify.aln:2724-2759,2798-2811`) but does not imply reducibility.
   - **Synthetic entry edge:** when a real backedge targets the function entry block (self-tail loops jump to `entry`, `src/xa_air_lower.aln:149-151`), the entry block's parameter joins include ONE synthetic incoming edge carrying the packed-parameter seeds (Section 3.4 tags).
     - This mirrors the Theorem 2 OR fixpoint (Section 3.5). Rules (f) and (g) treat the synthetic edge as an entry-side contribution.
-  - **Worklist and per-SSA widening budget:** block parameters start at bottom (unreached); non-loop joins use (b); matched counted loops use the (f)/(g) closed forms; pass-through parameters take the entry-side hull; other loop-header parameters widen still-growing bounds to `top` after `2` visits.
-    - Independently, each SSA block parameter's `(S, U)` may grow at most `4` times per round. A 5th required growth sets it to `top_s`/`top_u` with `Z = false`, which is absorbing.
+  - **Worklist and per-SSA widening budget:** block parameters start at bottom (unreached); non-loop joins use (b); matched counted loops use the (f)/(g) closed forms; pass-through parameters take the entry-side hull; other loop-header parameters widen still-growing `(S, U)`
+    bounds to `(top_s, top_u)` after `2` visits while preserving `Z` from the old/new join (still checked by the post-fixpoint).
+    - Independently, each SSA block parameter's `(S, U)` may grow at most `4` times per round. A 5th required growth sets it to absorbing full `top` (`top_s`, `top_u`, `Z = false`).
     - Each parameter's stored value therefore changes at most `7` times (Neon R4-3): `1` initial arrival from bottom, at most `4` further `(S, U)` growths, `1` widening to top, and `1` independent `Z` flip (`true -> false`).
     - The worklist is deduplicated (a block is queued at most once at a time) and always pops the queued block that is earliest in reverse postorder, so a diamond chain is visited once per change, not once per path.
     - It is hard-capped at `#blocks * (7 * #block-params + 1)` block visits. Reaching the cap (an implementation fault) declines cloning.
@@ -349,7 +378,7 @@ Every unlisted opcode, width, addressing mode, or register class **fails closed*
   - Scalar SSE loads/stores/converts: `movsd-xm` (95), `movsd-mx` (96), `movss-xm` (114), `movss-mx` (115), `cvtss2sd-xx` (116), `cvtsd2ss-xx` (117), indexed `movsd` (196), indexed `movss` (197).
   - Opcodes `187`/`188`/`196`/`197` are matched by numeric selector form (their descriptive names above are not textual aliases); any out-of-catalogue variant declines.
   - **Operand & addressing constraints:**
-    - Base/index/value GPRs must be in the leaf's permitted GPR set (`r11` scratch allowed; index reg never `rsp`, i.e., `reg & 7 != 4`).
+    - Base/index/value GPRs must be in the leaf's permitted GPR set (`r11` scratch allowed; index reg never `rsp`, i.e., `reg != 4`; `r12` with `REX.X = 1` is a valid SIB index).
     - `rsp`/`rbp` permitted strictly for verified prologue/epilogue, private spill/arg-save slots, and read-only Wave 4A-3 C-stack parameter loads.
     - Displacements fit `int32`; scales match `{1, 2, 4, 8}` per opcode; zero `gs:`/`fs:` ops (`70`/`71`/`150` forbidden) and zero RIP-relative writes.
     - **XMM operands (Neon R9-1):** every XMM operand of every admitted SSE form, register forms and the memory forms `95`, `96`, `114`-`117`, `196`, `197` alike, must pass `xa-be-x64-leaf-xmm-ok-p` (`src/xa_be_x64_leaf.aln:277-279`):
@@ -361,7 +390,8 @@ Every unlisted opcode, width, addressing mode, or register class **fails closed*
   - Paired copy / FP convert: `ldp-off`, `stp-off` (for `16 <= k <= 64` inline `l.memcpy` and `[x29, #-off]` frame saves), `fcvt-ds`, `fcvt-sd`.
   - **Operand & bitmask constraints:**
     - Split `xa-be-a64-leaf-mir-ok-p` (`src/xa_be_a64_prog_b.aln:2181`) `defs` state into three separate masks (`gpr-defs` 32-bit, `fpr-defs` 32-bit, `nzcv-defs` 4-bit) so callee-saved `x19..x27` never collide with NZCV/FPR bits (`:2105-2114`).
-    - Strictly forbid `x18`, `x28`, and `d8..d15`; base/index GPRs must be definitely initialized (never `xzr` as base).
+    - Strictly forbid `x18`, `x28`, and `d8..d15`; base/index GPRs must be definitely initialized (never `xzr` as base). The six logical-immediate bitmask ops (`and-bm`, `orr-bm`, `eor-bm`, `and-bm0`, `orr-bm0`, `eor-bm0`) allow `Rn = 31` (`XZR`/`WZR`, zero register) as a
+      read-only source operand while still rejecting register `31` as a leaf destination (`Rd = SP`).
     - `sp`/`x29` permitted strictly for verified prologue/epilogue, private spill/arg-save slots, and read-only Wave 4A-3 C-stack parameter loads; verify exact alignment/range on `simm9` and scaled `imm12`; zero stores below the current `sp`.
 
 ### 3.4 Closed Representation Sorts, Representation Tags, Per-`ret` Return Conversion, Translation Validator, and Division `#DE` Proof
@@ -370,12 +400,14 @@ Every unlisted opcode, width, addressing mode, or register class **fails closed*
 Every SSA value, block parameter, spliced join, and `ret` operand in `lfn` carries exactly one storage sort, assigned by `xa-be-leaf-unbox-air` and independently re-derived by the translation validator `xa-be-leaf-ub-verify-fn (fn-pre, lfn-unpriv)`:
 
 - `val-fx`: AIR `val` holding a tagged 61-bit fixnum word (`n << 3`, `Z = true`, value domain `[-2^60, 2^60 - 1]`).
-- `val-bool` (Sol R1-4): an Alien boolean carried in canonical form as an AIR `i64` word in `{0, 1}` (`S = U = [0, 1]`, `Z = false`), `0` iff the Alien value is `nil`.
-  - Producers: `raw-bool` parameters (below), `h.const imm-nil` (`0`), `h.const imm-t` (`1`, Section 3.3), `l.select` of two `val-bool` operands, and joins of `val-bool` values.
-  - Admitted consumers, each rewritten against `fn-pre`: truthiness tests `(l.ne (l.val.bits v) 7)` -> `(l.ne vb 0)` and `(l.eq (l.val.bits v) 7)` -> `(l.eq vb 0)`, pass-through block parameters, and a `ret` (return matrix below).
-  - Any other use of the original boolean `val` (equality against another `val`, `call.rt`, a store, arithmetic on its bits) declines cloning.
+- `val-bool` (Sol R1-4, extended in Wave 4A-1b B0 by R7b / R11bj): an Alien boolean carried in canonical form as an AIR `i64` word in `{0, 1}` (`S = U = [0, 1]`, `Z = false`), `0` iff the Alien value is `nil`.
+  - Producers: `raw-bool` parameters (below), `h.const imm-nil` (`0`), `h.const imm-t` (`1`, Section 3.3), `l.select` of two `val-bool` operands, and non-entry block parameters whose every incoming reference passes a `val-bool` operand (R7b).
+  - Admitted consumers, each rewritten against `fn-pre`: truthiness tests `(l.ne (l.val.bits v) 7)` -> `(l.ne vb 0)` and `(l.eq (l.val.bits v) 7)` -> `(l.eq vb 0)`, boolean equality/inequality `(l.eq|l.ne (l.val.bits v1) (l.val.bits v2))` where BOTH operands belong to the closed
+    `val-bool` network or `h.const t`/`nil` -> `(l.eq|l.ne vb1 vb2)`, pass-through/promoted `val-bool` block parameters and selects, and a `ret` of a `-> bool` or `-> void` export (return matrix below).
+  - Any other use of the original boolean `val` (equality against a non-boolean `val` or immediate other than `7`, `call.rt`, a store, arithmetic on its bits, or returning a boolean under a non-`bool`/`void` C return type) declines promotion/cloning.
 - `i64-tagged-fx` is a VIEW, not a storage sort (Opus R4-2, Neon R4-3): it names an `i64-raw` word whose `Z = true` is proven, e.g. `(l.val.bits v)` of a `val-fx` or `-O2` `buf_diff_32`'s `l_14 = (l.shl (l.sar X 3) 5)` and `lv_q_*` (`diff.O2.airl:8987`, `:8918`).
-  - `l.fix.word` accepts ANY `i64-raw` operand with proven `Z = true` and yields `val-fx`; without proven `Z` it declines. Every `i64`-destination ALU result or immediate is `i64-raw`, so each SSA value still has exactly one storage sort.
+  - `l.fix.word` accepts ANY `i64-raw` operand via exact Euclidean `floor8` masking (`xa-be-leaf-iv-mask8`, setting `Z = true`) and yields `val-fx`; only an untrusted `(attr tag0 t)` without proven `Z` stays unmasked (`join(a, mask8(a))`, `Z = false`) and declines in the
+    validator. Every `i64`-destination ALU result or immediate is `i64-raw`, so each SSA value still has exactly one storage sort.
 - `i64-raw` (Opus R3-2, Neon R3-3): AIR `i64` untagged 64-bit word for every intermediate and join, with BOTH `S` and `U` tracked. It merges v3's `i64-signed` and `i64-unsigned`.
   - Examples: `(l.sar w 3)` of a tagged word, `raw-u64-mod` parameters, collapsed wide reads, `u64` ALU results (`l.add`/`l.shl`/`l.shr`/`l.or`/`l.sub`/`l.mul`), and loop accumulators such as `u64_hash_16`'s `l_0`.
   - Signedness is never a storage property. It attaches only at boundaries: at a `ret`, by the return provenance below; at every range check, by naming the `S` or `U` view explicitly.
@@ -387,7 +419,9 @@ Every SSA value, block parameter, spliced join, and `ret` operand in `lfn` carri
 - **Return provenance `rp` (computed by the validator from `fn-pre`, never taken from the unboxer):** for an `i64-raw` value that reaches a `ret`:
   - `rp = unsigned` when `fn-pre` boxed it with `(call.rt (sym rt_w1d_u64_to_val) r)` (the word read in `[0, 2^64 - 1]`) or it is a collapsed `rt_ffi_read_u64_be`;
   - `rp = signed` when it is a collapsed `rt_ffi_read_i64` (the word read in `[-2^63, 2^63 - 1]`);
-  - no other integer boxing builtin is collapsed in Wave 4A: `rt_w1d_i64_to_val` and every other integer boxing `call.rt` stays hot and declines in Step 3f;
+  - no other integer boxing builtin is collapsed at a `ret` in Wave 4A: `rt_w1d_i64_to_val` stays hot for returns and declines in Step 3f (Test #5 `hot_rt=0`);
+  - two Wave 4A-1b (B0) checked rewrites remove non-return integer boxes strictly under interval/domain proofs: R5u lowers `(call.rt (sym rt_w1d_u64_to_val) x)` to `(l.fix.word (l.shl x 3))` strictly when `U(x) <= 2^60 - 1` (never `rt_w1d_i64_to_val`), and R3w deletes a
+    dead-after-collapse `rt_w1d_u64_to_val` or `rt_w1d_i64_to_val` box consumed solely by a collapsed wide FFI write (`rt_ffi_write_i64` / `rt_ffi_write_u64_be`) within the write's non-trapping value domain;
   - the only other boxes ever removed are fresh, non-escaping `f64` boxes (`call.rt rt_f64_box` and the inline `l.alloc`/`l.store f64`/`l.tag 5` triple), by R5f, whose value is `f64-raw`, never `i64-raw` (Neon R6-2, Opus R6-1);
   - `i64-raw` values of different provenance may join only if the join never reaches a `ret`; otherwise cloning declines.
 - **Non-fixnum, non-boolean `val`:** a `val` that is neither `val-fx` nor `val-bool` (`nil` write results, BigInt, heap) has no sort. It may only be dead after pruning; any other use fails closed.
@@ -418,7 +452,8 @@ Each tag fixes the `c-sym` entry check, the register packing, the Wave 4A-3 stac
   2. Every reachable use (including after Wave 4A-2 helper splicing) is a mod-`2^64` `u64` consumer or a pass-through block parameter feeding only such consumers, with the ONE exemption below.
      - The consumer is the `rt_w1d_val_to_low_u64` unbox diamond emitted by `xa-word-u64-unbox-op` (`src/xa_comp_word.aln:2328-2361`; runtime at `src/xa_air_rt_w1_data.aln:694-708`).
 - **Entry type-guard exemption (Sol R3-2):** the parameter's `int` entry guard is excluded from the use closure ONLY when it folds away cleanly:
-  - Exact shape: `t = (l.and (l.val.bits a) 7)`, `(br (l.eq t 0) ok n1)`, `n1: (br (l.eq t 6) ok tr)`, where `tr` is a cold block containing only `(trap (sym type))` and reachable only from `n1`, and no other use of the guard's `b1` values exists. The diamond's own tag test may reuse `t` (`-O2` CSE does this in `u64_mix`, v5 spike `small.O2.airl`).
+  - Exact shape: `t = (l.and (l.val.bits a) 7)`, `(br (l.eq t 0) ok n1)`, `n1: (br (l.eq t 6) ok tr)`, where `tr` is a cold block containing only `(trap (sym type))` and reachable only from `n1`, and no other use of the guard's `b1` values exists. The diamond's own tag test may
+    reuse `t` (`-O2` CSE does this in `u64_mix`, v5 spike `small.O2.airl`).
   - It is redundant because the slow path boxes every C `u64`/`i64`/`int` argument as a fixnum (tag `0`) or BigInt (tag `6`), so its trap never fires in the reference. It is rewritten to `jump ok` inside the R11 transaction, and the validator re-checks the exact shape in `fn-pre`.
   - Any other shape (a narrow guard, a failure block that does more than trap, another use of `t` outside the guard and the diamond) keeps the use, so the parameter falls back as below.
 - **Why both C types are sound:** the slow path boxes C `u64` `2^64 - 1` as a BigInt and C `i64` `-1` as fixnum `-1`; `rt_w1d_val_to_low_u64` yields the identical 64-bit word for both, which is exactly the raw register.
@@ -467,11 +502,14 @@ Step 3d also deletes the `rt_w1d_u64_to_val` that is `u64_hash_16`'s only unsign
 
 It is an **ordered two-sided rewrite replay** from `fn-pre` to `lfn-unpriv` (Sol R4-2, Sol R5-1), not a match of surviving instructions:
 
-- **Inputs:** `fn-pre` (Section 3.1 Step 2, unmodified, already verified unprivileged), `lfn-unpriv` (Section 3.1 Step 4, before any backend attribute), the C parameter list, the C return type, and an UNTRUSTED ordered rewrite script from the unboxer (one `(round, rule, location)` entry per applied step). It derives the uniform return type itself.
+- **Inputs:** `fn-pre` (Section 3.1 Step 2, unmodified, already verified unprivileged), `lfn-unpriv` (Section 3.1 Step 4, before any backend attribute), the C parameter list, the C return type, and an UNTRUSTED ordered rewrite script from the unboxer (one `(round, rule,
+  location)` entry per applied step). It derives the uniform return type itself.
 - **Replay state:** a working copy `ref := fn-pre`. Each script step is re-proved against the CURRENT `ref` (its CFG, dominators, and a Section 3.3 post-fixpoint recomputed on `ref` round by round, as in Step 3e) and only then applied to `ref`.
   - An intermediate `ref` need not be AIR-well-typed (an R3 or R11 transaction retypes a value and its uses together); the validator tracks the Section 3.4 sorts on `ref` at every step and verifies AIR typing only on the final `ref`.
-- **Exact final equality with `lfn-unpriv` (Sol R5-1, Opus R5-2):** after the last step, `ref` must equal `lfn-unpriv` EXACTLY in name, parameters, return types, function attributes, `used-eff`, caps, and every block: labels, block parameters, instruction sequences in the same order, operands, instruction attributes (except R9), and terminators.
-  - The ONLY function-header deltas from `fn-pre` are produced inside the replay, each by its own derivation: parameter and entry-block parameter types by R11; the return type by R6 once every reachable `ret` is converted (Step 3d); and `used-eff`, which the validator recomputes from the final `ref` body and checks as in Section 5.1 step 2.
+- **Exact final equality with `lfn-unpriv` (Sol R5-1, Opus R5-2):** after the last step, `ref` must equal `lfn-unpriv` EXACTLY in name, parameters, return types, function attributes, `used-eff`, caps, and every block: labels, block parameters, instruction sequences in the same
+  order, operands, instruction attributes (except R9), and terminators.
+  - The ONLY function-header deltas from `fn-pre` are produced inside the replay, each by its own derivation: parameter and entry-block parameter types by R11; the return type by R6 once every reachable `ret` is converted (Step 3d); and `used-eff`, which the validator recomputes
+    from the final `ref` body and checks as in Section 5.1 step 2.
   - Caps stay verbatim. `"no-tc"` and `"noguard"` are NOT a replay delta: `lfn-unpriv` must carry neither, and Step 4 attaches exactly those two to form `lfn` only after this equality holds.
   - A missing, extra, or reordered step therefore rejects; the script only chooses the order of proofs and is never trusted.
 - **(a) Prove before prune:** a fold (R1, R2) and every edge or block it removes are proved on the current `ref` BEFORE the removal: the `b1` is constant in the post-fixpoint of that `ref`, and each removed block is unreachable in `ref` after the fold. No fact that holds only after a deletion is ever used to justify that deletion.
@@ -479,8 +517,9 @@ It is an **ordered two-sided rewrite replay** from `fn-pre` to `lfn-unpriv` (Sol
 - **(b) Complete, ordered accounting of effects and exits:** the effect trace of a block is the in-order list of its instructions that allocate, read or write memory or the TC, call, trap, divide, or execute an FP op, followed by its terminator (Sol R5-1, Neon R6-2, Opus R6-1).
   - The traced opcodes are `l.alloc`, `l.load*`, `l.store*`, `l.memcpy`, `l.tc.load`, `call.rt`, `l.sdiv`/`l.srem`/`l.udiv`/`l.urem`, and every FP op.
   - Every rule has a fixed footprint. NO rule moves an instruction to another block or changes the relative order of the instructions it keeps:
-    - R1, R6, R7, R9, and R10 delete or insert only pure instructions; R2 deletes exactly the one `l.tc.load` whose only use is the folded compare.
-    - R3, R4, R5, and the `raw-u64-mod` R11 transaction delete exactly their matched `call.rt` (R3, R4, and R11 with its whole cold block); R3's deleted reread is unobservable under the stable-storage precondition of Section 3.3 and its nontrapping-read proof.
+    - R1, R6, R7, R7b, R9, and R10 delete or insert only pure instructions; R2 and R2z delete exactly the one `l.tc.load` whose only use is the folded sandbox compare.
+    - R3, R3w, R4, R5, R5u, and the `raw-u64-mod` R11 transaction delete exactly their matched `call.rt` (R3, R3w, R4, and R11 with their whole cold block(s); R5u replaces one `rt_w1d_u64_to_val` in place with `(l.shl x 3)` + `l.fix.word`); R3's deleted reread is unobservable
+      under the stable-storage precondition of Section 3.3 and its nontrapping-read proof, and R3w preserves the single inline 8-byte store at the exact same program point.
     - The `raw-f64` R11 transaction (or joint batch, R11 below) deletes, at each matched site of a parameter `v`, exactly the instructions of one of the two lowered shapes below, each re-checked in its `fn-pre` form (Neon R6-2, Opus R7-1):
       - **Typed entry guard `h.check (kind f64)`:** every typed `(a f64)` parameter gets `(h.check (imm-kind "f64") a)` from `xa-air-l-emit-param-guards-loop` (`src/xa_air_lower_expr.aln:2077-2091`, run when the entry block is built, `:2221`) (Opus R8-1).
         The self-tail-call re-guard `xa-air-l-apply-pguards-loop` (`src/xa_air_lower.aln:2368-2371`) emits the same form, and h2l aliases the `h.check` result to its operand (`src/xa_air_lower_h2l.aln:2452-2453`).
@@ -508,7 +547,9 @@ It is an **ordered two-sided rewrite replay** from `fn-pre` to `lfn-unpriv` (Sol
   - A deleted, duplicated, or reordered reachable effect (for example two aliasing stores swapped, or a dropped store) has no footprint and rejects.
 - **Enumerated rewrites** (instruction attributes may change only by a stripped `u32` or an added `nz`), each re-proved by the validator's own Section 3.3 analysis:
   - (R0) the Step 3b split of a shared cold block into one private copy per incoming edge (each copy repeats the original body exactly), and the fresh cold bail block of an R6 range check.
-  - (R1) a branch folded to `jump` on a `b1` the validator proves constant; (R2) the Invariant I1 sandbox fold, INCLUDING deletion of the then-dead `l.tc.load` inside its surviving block (Step 3a, Opus R4-2).
+  - (R1) a branch folded to `jump` on a `b1` the validator proves constant; (R2) the Invariant I1 sandbox fold on `(br (l.eq|l.ne (l.tc.load i64 sandbox) 2) ...)`, INCLUDING deletion of the then-dead `l.tc.load` inside its surviving block (Step 3a, Opus R4-2).
+  - (R2z, Wave 4A-1b B0) Invariant I1 sandbox fold on the loop-versioning zext form `z = (l.zext (type i64) (l.eq|l.ne (l.tc.load (type i64) (sym sandbox)) (imm-i 2)))` where the compare has single use `z`: substitutes `z` with `(imm-i 0)` (`l.eq`) or `(imm-i 1)` (`l.ne`),
+    deletes `z` and the compare, and deletes the `l.tc.load` once dead. Sound by Invariant I1 (`TC[320] != 2` inside every leaf).
   - (R3) wide-read collapse, an atomic transaction verified on the exact address and value flow of `fn-pre`, never on the cold symbol alone (`src/xa_air_lower_plan.aln:544-556,580-598`):
     - Load: `(l.load (type i64) ptr (imm-i d))` or `(l.loadx (type i64) ptr off (imm-i 1) (imm-i 0))`, width exactly `i64`, with `ptr = (l.i64.to.ptr (l.shr wp 3))` carrying `("cap" "ffi")`.
     - Address: `wp` is `vb-m`-congruent to the cold call's first argument `pv`, and the offset is `(l.sar wo 3)` with `wo` congruent to its second argument `offv`, or the displacement `d` equals `n` for `offv = (h.const (imm-i n))` (`-O2` folds a constant offset, v5 spike `wide.O2.airl:8954-8956`).
@@ -534,6 +575,17 @@ It is an **ordered two-sided rewrite replay** from `fn-pre` to `lfn-unpriv` (Sol
       - the exact `-> int` return-guard exemption of Step 3c, rewritten to `jump ok` after re-checking its shape in `fn-pre` (Neon R4-2);
       - an R4 diamond applied in the same transaction. Any other use rejects.
     - Any other symbol (`rt_ffi_read_i64_fx` in particular), width, offset, base, endian sequence, or fits test rejects.
+  - (R3w, Wave 4A-1b B0) wide-write collapse for `rt_ffi_write_i64` and `rt_ffi_write_u64_be` (`src/xa_be_leaf_rw3.aln`):
+    - **Footprint:** at join `J` (0 block params, or 1 unused param) fed by exactly one non-cold store block `sb` and 1 (`rt_ffi_write_i64`) or 2 (`rt_ffi_write_u64_be`) single-entry `("cold")` blocks. Each cold block holds only `(call.rt (sym
+      rt_ffi_write_i64|rt_ffi_write_u64_be) pv ov val_v)` (plus an optional single-use cold-sunk in-range fixnum `h.const` for `ov`) and `(jump J ...)`.
+    - `ffo` branches `(br (l.eq (l.and (l.val.bits val_v) 7) 0) ...)` with checked polarity: directly to `sb` (and cold copy `c0`) for `rt_ffi_write_i64`, or to a single-entry sign check `ffv: (br (l.ge (l.val.bits val_v) 0) sb c1)` (and cold copy `c0`) for `rt_ffi_write_u64_be`.
+    - `sb` has exactly ONE effect instruction, an `i64` `l.store` or `l.storex` through `(l.i64.to.ptr (l.shr wp 3))` (`cap ffi`), with all other instructions pure; its address satisfies the identical (N0)-(N3) nontrapping proof (`xa-be-leaf-rw-addr-safe-p`) against every cold
+      call's `(pv, ov)` (constant offset equal to displacement `d`), and its stored value is decoded by `(l.sar (l.val.bits val_v) 3)` (`rt_ffi_write_i64`) or `(l.bswap (l.shr (l.val.bits val_v) 3))` (`rt_ffi_write_u64_be`).
+    - `val_v` is produced by `(= val_v (call.rt (sym rt_w1d_u64_to_val|rt_w1d_i64_to_val) raw_w))` (`raw_w` of type `i64`), and at `ffo` the value domain matches the write builtin's non-trapping domain:
+      - `rt_ffi_write_i64`: any `rt_w1d_i64_to_val` (all signed `i64` words accepted), or `rt_w1d_u64_to_val` strictly when `uhi(raw_w) <= 2^63 - 1`;
+      - `rt_ffi_write_u64_be`: any `rt_w1d_u64_to_val` (all unsigned `u64` words accepted), or `rt_w1d_i64_to_val` strictly when `lo(raw_w) >= 0`.
+    - **Rewrite & effect accounting:** feeds `raw_w` directly into `sb`'s store (or its single `l.bswap` for `_be`), folds `ffo` to `(jump sb)`, prunes the cold block(s) (and `ffv`), sweeps the dead decode/tag checks, and deletes `val_v`'s `call.rt` box if now dead (logged in the effect trace as `R3w`).
+    - **Soundness:** under (N0)-(N3) and the value domain proof, both arms write the exact same 8 bytes to the exact same non-null, non-wrapping address at the same program point with zero traps; the deleted box is dead and outside the Section 2 allocator-resource scope. Any later cold path remains post-effect and fails Step 3f.
   - (R4) full-diamond `rt_w1d_val_to_low_u64` collapse (`src/xa_comp_word.aln:2328-2361`; Sol R4-2, Opus R5-2). It matches BOTH arms and ALL join predecessors exactly:
     - Head: `(br (l.eq (l.and W (imm-i 7)) (imm-i 0)) F C)`, where `W` is `vb-m`-congruent to `(l.val.bits v)`; the TRUE edge enters `F` (branch polarity checked). The tag computation may be shared with an exempt entry guard (`-O2` CSE in `u64_mix`, `small.O2.airl:9071-9101`).
     - Fast arm `F`: exactly `(= x (l.sar W' (imm-i 3)))` with `W'` congruent to `W`, then `(jump J x)`. An `l.shr` (or any other) decode rejects: it differs from `sar 3` on a negative fixnum.
@@ -545,6 +597,9 @@ It is an **ordered two-sided rewrite replay** from `fn-pre` to `lfn-unpriv` (Sol
     - `v` is an R11 parameter, a pass-through block parameter carrying one on every incoming edge, or an R3-collapsed wide-read word (Step 3c; Neon R4-2, Opus R4-2). `J`'s parameter is replaced by the raw word, `F` and `C` are deleted, and the head becomes `(jump J)`.
     - Sound for all three, because the routine returns the exact two's-complement word `x mod 2^64` of a fixnum or BigInt (`src/xa_air_rt_w1_data.aln:694-708`), which is the raw word itself.
   - (R5) return-boxing collapse: `(call.rt (sym rt_w1d_u64_to_val) r)` (`src/xa_air_rt_w1_data.aln:649-653`) whose only use is a `ret` of a C `-> u64` export (`rp = unsigned`, checked on `U`).
+  - (R5u, Wave 4A-1b B0) interval-proved fixnum lowering of `(= (d val) (call.rt (sym rt_w1d_u64_to_val) x))` (`x` of type `i64`): strictly when the validator's Section 3.3 post-fixpoint proves `uhi(x) <= 2^60 - 1` at `d`'s block, replaces the `call.rt` in place with `(= (d_fx
+    i64) (l.shl x (imm-i 3)))` followed by `(= (d val) (l.fix.word d_fx))` and logs deletion of `call.rt` in the effect trace.
+    - **Soundness:** `rt_w1d_u64_to_val` (`src/xa_air_rt_w1_data.aln:649-655`) checks `(u >> 60) == 0` (equivalently `u <= 2^60 - 1`) and returns `(l.fix.word (l.shl u 3))` without allocating on that exact domain. `2^60` does not match; `rt_w1d_i64_to_val` is never admitted by R5u.
   - (R5f) **non-escaping `f64` box elimination with `f64` `l.select` and block-parameter promotion (Sol R5-1, Neon R6-2, Opus R6-1):** one atomic transaction, re-proved on `fn-pre`.
     - It matches today's unboxer: the `xa-be-leaf-ub-scan-inst` alloc, store, tag, `rt_f64_box`, and select arms (`src/xa_obj_coff.aln:937-966`), block parameters (`xa-be-leaf-ub-bparams`, `:1063-1074`), and the `ret` rewrite (`:1111-1127`).
     - **Box shapes,** the two that `-> f64` lowering emits (`xa-air-h2l-box-f64-to`, `src/xa_air_lower_h2l_ops.aln:1724-1741`; `xa-air-h2l-emit-f64-bin`, `:1816-1824`):
@@ -561,7 +616,11 @@ It is an **ordered two-sided rewrite replay** from `fn-pre` to `lfn-unpriv` (Sol
     - **Soundness:** the box is fresh and no instruction other than its matched reads observes it, and those reads return exactly `r` (`rt_f64_unbox` reads the payload of a tag-`5`, header-`216` object, `src/xa_air_rt_w1_num.aln:848-857`).
       - The slow path returns a C `f64` through `rt_ffi_val_to_f64` (`src/xa_air_rt_pal_ffi.aln:84-86`), that same unbox, so the raw `r` is the C result bit for bit.
       - Its only other effect is allocator resource use (or a collection), which is outside the Section 2 equivalence scope exactly like R5's BigInt box.
-  - (R6) the per-`ret` conversion sequence of the return matrix, including any `PRE` range check; once every reachable `ret` is converted, the function return type becomes the uniform type. (R7) `val-bool` canonicalization.
+  - (R6) the per-`ret` conversion sequence of the return matrix, including any `PRE` range check; once every reachable `ret` is converted, the function return type becomes the uniform type. (R7) single-select `val-bool` canonicalization.
+  - (R7b, Wave 4A-1b B0) closed `val-bool` network promotion (`src/xa_be_leaf_rw3.aln`): grows the candidate set `C` of `val` `l.select` instructions (both value operands in `C`, existing `vb`, or `h.const t`/`nil`) and non-entry `val` block parameters with `>= 1` use whose every
+    incoming edge passes a `val-bool` operand, then prunes `C` to the greatest closed subset whose every member has ONLY admitted `val-bool` producers and consumers (edges into `C`, selects in `C`, `ret` of a `-> bool`/`-> void` export, or `(l.val.bits v)` used solely in
+    `(l.eq|l.ne w 7)` or `(l.eq|l.ne w w2)` against another member of `C` or `h.const t`/`nil`). Atomically rewrites `t`/`nil` edge/select operands to `1`/`0`, retypes every member of `C` to `i64`, rewrites every truthiness/bool-eq comparison to canonical `{0, 1}`, deletes the
+    dead `l.val.bits`, and verifies the old `val` closure is empty. Sound because `{nil -> 0, t -> 1}` is injective and preserves both truthiness (`!= 7` <-> `!= 0`) and boolean equality (`==`/`!=`) without loading `rt_val_t`.
   - (R8) a cold/trap block rewritten to `(trap "leaf_bail")` at `touched-effect == false`; (R9) a `u32` strip, or an `nz` attach with a re-derived witness (below).
   - (R10) deletion of a pure dead instruction, and pruning of an unused block parameter together with the matching argument of EVERY incoming CFG reference (Neon R4-3, Sol R5-1):
     - every `jump` argument list, BOTH target argument lists of every conditional `br` (which carry block arguments, `hash.O2.airl:9000-9004`), and every `switch` target; the validator enumerates all predecessor references, never only `jump` syntax.
@@ -575,7 +634,9 @@ It is an **ordered two-sided rewrite replay** from `fn-pre` to `lfn-unpriv` (Sol
     - After the transaction, the use closure must be empty: no `l.val.bits`, `call.rt`, compare, store, or other use of the old `val` survives, or the whole transaction rejects (nothing is half-applied).
     - Carriers per tag:
       - `raw-u64-mod` -> `i64` (sort `i64-raw`): the closure is the exempt `int` guard, R4 diamonds, and pass-through parameters, as above.
-      - `raw-bool` -> `i64` (sort `val-bool`): the closure is exactly the R7 consumers (truthiness tests, pass-through parameters, a `ret`), rewritten in the same transaction.
+      - `raw-bool` -> `i64` (sort `val-bool`): single-parameter R11b OR joint batch **R11bj (Wave 4A-1b B0)** over all pending `bool` parameters (`src/xa_be_leaf_rw2.aln`). R11bj computes the pass-through block-parameter closure `P` across all pending `bool` parameters together
+        and admits both truthiness tests `(l.eq|l.ne (l.val.bits v) 7)` and cross-parameter boolean equality `(l.eq|l.ne (l.val.bits v1) (l.val.bits v2))` among members of `P` and `h.const t`/`nil`, atomically rewriting all comparisons to canonical `{0, 1}` and retyping `P` to
+        `i64`, rejecting the whole batch if any other use survives.
       - `raw-f64` -> `f64` (sort `f64-raw`; seeds and parameter retyping as `xa-be-leaf-ub-seed` and `xa-be-leaf-ub-rw-params`, `src/xa_obj_coff.aln:860-870,1130-1136`): the closure is exactly the uses today's `xa-be-leaf-ub-scan-inst` removes (`src/xa_obj_coff.aln:883-973`), each re-checked in its `fn-pre` shape (Neon R6-2, Opus R6-1):
         - the typed `h.check (kind f64)` entry guard (tag check, `h.refine` alias, header load through it, subtag check, the constant-`b1` join or its threaded `-O2` form, and the cold `(trap (sym type))` false edges), the untyped checked unbox, or the known-`f64` payload load alone, with exactly the `raw-f64` footprint of (b);
         - a C `-> f64` `ret` of the parameter, rewritten to return the raw parameter;
@@ -614,7 +675,8 @@ It is an **ordered two-sided rewrite replay** from `fn-pre` to `lfn-unpriv` (Sol
   - **AArch64 MIR:** `sdiv`, `udiv` (native `INT64_MIN / -1 -> INT64_MIN`; `umulh`/`smulh` are already whitelisted at `src/xa_be_a64_prog_b.aln:2141`), with ZERO `bl rt_div_zero` and zero `udiv32`.
 - **Complete fail-closed may-write flag classifiers (Sol R1-7, Neon R5-1, Opus R5-1):** two new predicates, `xa-be-x64-leaf-flags-may-write-p` and `xa-be-a64-leaf-nzcv-may-write-p`, answer "may this instruction write OR leave undefined ANY flag?". Each is an explicit allowlist of non-writers; every other opcode answers `t`.
   - **x86-64 non-writers (the ONLY ops answering `nil`):** `mov-rr` (1), `mov-rm` (2), `mov-mr` (3), `mov-ri` (4), `lea-rm` (14), `mov-rrip` (16), `movzx-rm8` (38), `mov-mr8` (39), the indexed moves 40-45, `align16` (51), `cqo` (52), `mov-rr32` (56), `not-r` (62), `cmovcc` (76), `movq-xr`/`movq-rx` (79, 80),
-    `movsd-xx` (94), `movsd-xm`/`movsd-mx` (95, 96), `movss-xm`/`movss-mx` (114, 115), `movsxd-rx32` (120), `mov-rm32`/`mov-mr32` (135, 136), `bswap32` (138), `setcc` (140), `movzx-rb` (141), `mov-mi64` (142), `movsx-rm16` (143), `mov-mr16` (144), `movsx-rr` (145), `lea-sib` (148), the numeric forms 187, 188, 196, 197, `bswap64` (207), and 245-248.
+    `movsd-xx` (94), `movsd-xm`/`movsd-mx` (95, 96), `movss-xm`/`movss-mx` (114, 115), `movsxd-rx32` (120), `mov-rm32`/`mov-mr32` (135, 136), `bswap32` (138), `setcc` (140), `movzx-rb` (141), `mov-mi64` (142), `movsx-rm16` (143), `mov-mr16` (144), `movsx-rr` (145), `lea-sib`
+    (148), the numeric forms 187, 188, 196, 197, `bswap64` (207), and 245-248.
   - **x86-64 may-writers (answer `t`):** EVERY shift and rotate with ANY count form, immediate or `cl` (34-36, 57, 58, 67, 137, 183); every ALU, compare, and test op (10-13, 22-33, 61, 163); every multiply and divide (37, 63-66, 77, 238);
     `bsf`/`bsr`/`popcnt`/`tzcnt` (78, 139, 69, 189); `ucomisd` (91); every call and `syscall`; and ANY opcode not in the non-writer list, including unknown or future ones.
   - **AArch64 non-writers:** `nop`, `movz`, `movn`, `movk`, `mov-rr`, `neg-r`, `mvn-r`, `clz`, `rbit`, `rev`, `rev32`, `add-i`, `sub-i`, `add-i12`, `sub-i12`, `ror-i32`, `ubfm`, `sbfm`, EXACTLY the six logical-immediate forms `and-bm`, `orr-bm`, `eor-bm`, `and-bm0`, `orr-bm0`, `eor-bm0` (literal opcode names, never a suffix match),
@@ -626,7 +688,8 @@ It is an **ordered two-sided rewrite replay** from `fn-pre` to `lfn-unpriv` (Sol
 - **MIR reaching-definition and dominating-edge division check (Sol R1-7),** run on the FINAL stream with reaching definitions computed over the clone's MIR CFG (every label a join; ZERO reachable `call rt_div_zero` / `bl rt_div_zero`):
   - **Real post-peephole x86-64 MIR (Neon R5-1):** `xa-be-x64-leaf-compile-clone` compiles through `xa-be-x64-compile-fn-ra-sv-td-nhr` (`src/xa_obj_coff.aln:1716`, `src/xa_be_x64_api_b.aln:573`) into `xa-be-x64-emit-fn-body-sv-td` (`src/xa_be_x64_api.aln:1313`).
     - That body always runs `xa-be-x64-peephole-sv-ex` (`src/xa_be_x64_api.aln:1354`, `src/xa_be_x64_opts_b.aln:194-228`) and `xa-be-x64-drop-dead-blks` (`src/xa_be_x64_api.aln:1363`) before the MIR verifier sees the stream.
-    - Copy propagation (`xa-be-x64-peep-subst-ins`, `src/xa_be_x64_peep.aln:254-273`) rewrites the selector's `cmp r11, -1` and `cmp rax, rdx` to `cmp r_div, -1` and `cmp r_num, rdx` (in the v5 spike's `div9.o`, `cmp $-1, %rsi` and `cmp %rdx, %rdi`). Checks (a)-(d) are therefore stated on reaching definitions, never on literal register names.
+    - Copy propagation (`xa-be-x64-peep-subst-ins`, `src/xa_be_x64_peep.aln:254-273`) rewrites the selector's `cmp r11, -1` and `cmp rax, rdx` to `cmp r_div, -1` and `cmp r_num, rdx` (in the v5 spike's `div9.o`, `cmp $-1, %rsi` and `cmp %rdx, %rdi`). Checks (a)-(d) are therefore
+      stated on reaching definitions, never on literal register names.
   - **(a) Divisor:** walk back from the divisor register `rd` at each `div-r`/`idiv-r`/`sdiv`/`udiv` through copy links only (`mov r, r'`, or a private-slot spill store and reload with no intervening store to that slot) and at most the one `sar 3` the witness names.
     - EVERY path must reach the same source definition `D`, or (W1) a constant materialization whose 64-bit value equals the validator's normalized AIR word `u`, with `u != 0` (Sol R1-7):
       - x86-64: one `mov rd, imm` whose encoded 64-bit value is `u`.
@@ -651,7 +714,8 @@ It is an **ordered two-sided rewrite replay** from `fn-pre` to `lfn-unpriv` (Sol
   - **(d) Exact reaching flag definition at every witness branch (Sol R1-7, Neon R4-3, Neon R5-1):** a GPR chain alone does not prove which compare a branch reads. For the W2 zero test AND for each `jne` of the signed overflow guard:
     - The branch's reaching flag definition (`EFLAGS` on x86-64, `NZCV` on AArch64 `b.cond`) is EXACTLY the witness instruction on EVERY incoming path, with the exact condition (`je`/`jne`, `b.eq`/`b.ne`) and the exact edge polarity. The admitted witnesses, stated on reaching definitions:
       - Overflow guard, first compare: `cmp r_div, -1`, where `r_div`'s reaching definition at the compare is the source definition that reaches `r11` (the `idiv-r` operand) at `idiv-r` through copy links.
-      - Overflow guard, second compare: `cmp r_num, r_min`, where `r_num` reaches the same source definition as `rax` at `idiv-r`, and `r_min`'s reaching definition is `mov r_min, INT64_MIN` (word `0x8000000000000000`) with zero intervening writes to `r_min`. The pre-peephole spelling `r_div = r11`, `r_num = rax`, `r_min = rdx` is one instance.
+      - Overflow guard, second compare: `cmp r_num, r_min`, where `r_num` reaches the same source definition as `rax` at `idiv-r`, and `r_min`'s reaching definition is `mov r_min, INT64_MIN` (word `0x8000000000000000`) with zero intervening writes to `r_min`. The pre-peephole
+        spelling `r_div = r11`, `r_num = rax`, `r_min = rdx` is one instance.
       - W2: `test r, r` or `cmp r, 0` on a 64-bit `r` whose chain reaches `D`; or, on x86-64 `je`/`jne` only, an instruction P in `xa-be-x64-lv-zs-src-p` (`src/xa_be_x64_opts_a.aln:944-950`), whose following zero test `xa-be-x64-lv-rw-test-elide` deletes (`:972-985`).
         P is a 64-bit `add`/`sub`/`and`/`or`/`xor`/`neg` (register form, or immediate form with a nonzero immediate) or an immediate `shl`/`shr`/`sar` whose count is nonzero mod 64, writing `r` and setting `ZF` iff the 64-bit result in `r` is `0`.
         The value P leaves in `r` must be the tested value of (a): P is `D` itself, or P is the chain's single `sar 3` link (so `ZF` tests the divisor value directly), and only copy links follow P on the chain (v5 spike `div9.o`: `sar $0x3, %rsi; je`).
@@ -671,7 +735,8 @@ It is an **ordered two-sided rewrite replay** from `fn-pre` to `lfn-unpriv` (Sol
     - a ZF producer that is not in `xa-be-x64-lv-zs-src-p` (an `imul`, or a shift by a count that is `0` mod 64) feeding a W2 `je`, and an admitted producer whose result is not the divisor's chain value;
     - a label (merge edge) placed between a witness compare and its branch, with a second predecessor that sets the flags differently; a W2 test on the `w` half of the divisor; and a W1 constant whose materialized word is `0` (for example the AIR literal `2^64`).
 - **Tier from the final MIR, after an unreachable-MIR sweep (Neon R5-1, Opus R6-3):** the leaf tier is a property of the final stream, decided in this fixed order:
-  1. The clone body runs the ordinary final passes: `xa-be-x64-peephole-sv-ex` and `xa-be-x64-drop-dead-blks` (`src/xa_be_x64_api.aln:1354,1363`), or the AArch64 equivalents. A fold such as `xa-be-x64-peep-arm-5` (`src/xa_be_x64_peep.aln:378-384,1423-1437`) may remove a branch to a cold bailout block without those passes deleting the block itself.
+  1. The clone body runs the ordinary final passes: `xa-be-x64-peephole-sv-ex` and `xa-be-x64-drop-dead-blks` (`src/xa_be_x64_api.aln:1354,1363`), or the AArch64 equivalents. A fold such as `xa-be-x64-peep-arm-5` (`src/xa_be_x64_peep.aln:378-384,1423-1437`) may remove a branch to
+  a cold bailout block without those passes deleting the block itself.
   2. **Unreachable-MIR sweep:** the clone path builds the MIR CFG that the MIR verifier uses and DROPS every block that is unreachable from the clone entry, so no dead bailout jump survives into the tier choice.
      In that CFG every label is a join, every block whose last instruction is not an unconditional `ret` or `jmp`/`b` has a fallthrough edge, and every conditional branch has both its taken and its fallthrough edge.
   3. **Tier choice:** Tier 2 iff at least one `jmp`/`b .Lleaf_bail_<c-sym>` remains in the swept stream (each one is reachable, by step 2); Tier 1 iff none remains.
@@ -766,7 +831,8 @@ Every leaf export emits three non-overlapping symbols (retaining the `xa_` inter
 2. **`xa_lf_fast_<c-sym>` (local non-dot `STT_FUNC` symbol on ALL 4 targets):** Unifies naming across all targets (replacing SysV `.Ltramp_slow_` at `src/xa_obj_coff.aln:1643` and AArch64 `.Ltramp_slow_a64_` at `src/xa_be_a64_prog_b.aln:2315`).
 3. **`xa_lf_slow_<c-sym>` (local non-dot `STT_FUNC` symbol on ALL 4 targets):** The general trampoline, unchanged except for the Wave 4A-1 AArch64 `--lib` catch-depth branch (Mach-O subsection below), preserving its existing Win64 `.pdata`/`.xdata` and DWARF FDE.
 
-- **Layout rule (Wave 4A-1), relied on by the Section 6.3 gate:** the three bodies are emitted contiguously in the order `c-sym`, `xa_lf_fast_<c-sym>`, `xa_lf_slow_<c-sym>`, with nothing but alignment directives between them, and every other label inside them is a dot (private) label. A declined export emits only `c-sym`, its general trampoline.
+- **Layout rule (Wave 4A-1), relied on by the Section 6.3 gate:** the three bodies are emitted contiguously in the order `c-sym`, `xa_lf_fast_<c-sym>`, `xa_lf_slow_<c-sym>`, with nothing but alignment directives between them, and every other label inside them is a dot (private)
+  label. A declined export emits only `c-sym`, its general trampoline.
   - No extent symbol, end label, or pseudo-instruction is ever added to any text section (Section 6.3); extents travel in a separate non-allocated metadata section.
 
 #### Single Checked Frame-Layout Descriptor and Tier-2 Raw-Arg Save Plan
@@ -882,7 +948,8 @@ Every leaf export emits three non-overlapping symbols (retaining the `xa_` inter
   - The invariance check therefore compares exact executable-section bytes AND the canonical tuple list `(offset, use class, canonical target)` of every relocation against an executable section (Section 6.3 (c): a defined target is `(section, section-relative offset)`, an undefined one `(symbol, addend)`; Sol R1-19).
     It ignores symbol-table renumbering, Mach-O local names (including `-g` renames), `-g` BSS address shifts (both cancel in the canonical form), and the added debug/unwind-only relocation sections (whose correctness Test #12 checks separately).
   - **Cross-build relocation identity on Mach-O (Sol R10-1):** for each Apple artifact the check also compares the two builds' bundle symbol manifests (Section 6.3). Their explicit text relocations must match one to one in bundle order with equal offset, kind, target symbol (section kind and manifest name), and addend,
-    and every synthesized `BRANCH26` must have the same predicted target symbol. Names come from the manifests, written before any `-g` post-pass, so the `-g` index renumbering and `xfn*` renames (`src/xa_dwarf_obj.aln:782-802,823-830,1013-1018`) never enter this comparison; each build's own Section 6.3 check binds the names to its object.
+    and every synthesized `BRANCH26` must have the same predicted target symbol. Names come from the manifests, written before any `-g` post-pass, so the `-g` index renumbering and `xfn*` renames (`src/xa_dwarf_obj.aln:782-802,823-830,1013-1018`) never enter this comparison; each
+    build's own Section 6.3 check binds the names to its object.
   - **Cross-build atom partition on Mach-O (Sol R11-1):** the two builds' verified atom partitions (Section 6.3 atom roles) must also be equal: the same sorted set of section-relative text root offsets, and for every defined text symbol of the manifests the same
     `(section-relative offset, owning root, primary or N_ALT_ENTRY role, binding and manifest name)`, the owning root being the greatest root `<= offset` (`src/xa_obj_macho.aln:445-460`). Only `-g` spellings and symbol-table indices are ignored, so a symbol-only change that moves a target into another atom fails.
   - It also requires the leaf metadata section bytes (Section 6.3) to be identical between `-O2` and `-O2 -g`: its offsets are `.text` offsets, which `-g` never changes, and every `-g` post-pass copies the section verbatim (Section 6.3).
@@ -890,21 +957,26 @@ Every leaf export emits three non-overlapping symbols (retaining the `xa_` inter
 
 ### 3.7 Continuation-Aware Wave 4A-2 Module-Local `def-` Helper Splicing
 
-When an `export-c` wrapper invokes module-local `def-` helpers via `call`, `tailcall`, `call.u`, or `tailcall.u` (`src/xa_air_lower_dual.aln:1122,1290,1314`, `src/xa_air_opt_ipa.aln:1688,1730`):
+When an `export-c` wrapper invokes module-local `def-` helpers via `call`, `tailcall`, `call.u`, or `tailcall.u` (`src/xa_be_leaf_splice.aln`, `src/xa_air_lower_dual.aln:1122,1290,1314`, `src/xa_air_opt_ipa.aln:1688,1730`):
 
-- **Eligibility & safety caps:**
-  - Transitive spliced body `<= 96` blocks and `<= 640` AIR-L instructions.
-  - Acyclic helper call graph (a helper may self-loop via block `jump` to `entry` or `body_0`, `src/xa_air_lower.aln:149`, never `call` itself or mutually recurse).
-  - Exact AIR parameter and return type matching (including unboxed `call.u`/`tailcall.u` signatures); reject multi-value returns (`len(rets) != 1`) and any unsupported `(ret-guard ...)` (`src/xa_air_verify.aln:2296-2349`).
-  - Capability containment: `caps(callee) subset caps(fn)` (zero cap widening; reject effectful helpers exceeding `fn`).
+- **Eligibility, demand-driven reachability, and safety caps (Sol R1-M1):**
+  - Demand-driven entry-reachability DFS over the call graph (`xa-be-leaf-sp-dag`, O(V+E), zero upfront DAG expansion) discovers reachable functions bottom-up and computes per-function `may-ret` summaries and per-block reachability (`'full` vs `('cut . inst-idx)` when a non-returning callee cuts off the remainder of a block).
+  - Unreachable helper blocks (such as dead `ret` blocks behind traps) and unreachable call sites/suffixes (such as dead calls after a non-returning call) are ignored by BOTH the O(V+E) transitive size DP (`<= 96` blocks, `<= 640` AIR-L instructions) and splice construction,
+    preventing both unreachable join creation and false cap declines.
+  - Acyclic reachable helper call graph (a helper may self-loop via block `jump` to `entry` or `body_0`, `src/xa_air_lower.aln:149`, never `call` itself or mutually recurse).
+  - Exact AIR parameter and return type matching (including unboxed `call.u`/`tailcall.u` signatures); reject multi-value returns (`len(rets) != 1`), privileged/`no-tc`/`noguard`/`entry` callees, and any `(ret-guard ...)` (`src/xa_air_verify.aln:2296-2349`).
+  - Capability and effect containment: `caps(callee) subset caps(fn)` and `effects(callee) subset effects(fn)` (zero cap or effect widening).
 - **Continuation-aware bottom-up splicing algorithm:**
-  - Splice strictly **bottom-up in reverse topological order** of the acyclic helper DAG (equivalently, passing an explicit inherited continuation `cont`: `nil` at tail position, `(join-blk, result-vreg)` at non-tail position).
-  - Every transitive `call -> tailcall` chain inherits the enclosing non-tail call's `join` block, so a tail-spliced helper B called by non-tail helper A jumps to A's `_li<k>_join` rather than returning from the export.
-  - Verify prefix `_li<k>_` is globally disjoint from all existing block and SSA names in `fn` and all callees before renaming.
+  - Splice strictly **bottom-up in reverse topological order** of the acyclic helper DAG, pruning unreachable blocks of leaf helpers before callers clone them.
+  - Every transitive `call -> tailcall` chain inherits the enclosing non-tail call's join block, so a tail-spliced helper B called by non-tail helper A jumps to A's `_lj<k>_join` rather than returning from the export.
+  - Verify both prefixes `_li<k>_` (cloned callee blocks/SSAs) and `_lj<k>_` (join block `_lj<k>_join`) are globally disjoint from all existing block and SSA names in `fn` and all callees before renaming; strip AIR facts on cloned params/insts.
   - Preserve self-tail-call back-edges targeting `callee`'s `entry` or `body_0` as block-parameterized jumps to `_li<k>_entry` / `_li<k>_body_0`.
-  - If a non-tail callee has zero reachable `ret` terminators, prune the dead `_li<k>_join` block cleanly.
-- **Post-splice verification:** Recompute CFG dominance and verify that every spliced edge (including backedges) carries exactly the renamed argument values of the original edge, not only matching block labels.
-  - Then run the full Section 3.1 Step 3 sort/interval/prefix proofs AFTER splicing (the spliced header becomes a counted-loop header under Section 3.3 (f), with the call-site jump as its entry-side predecessor), and run unprivileged AIR + MIR verification.
+  - Non-returning callees (`may-ret == false`) omit their join block and truncate the dead suffix of the calling block before scanning.
+- **Complete independent post-splice correspondence verification (Sol R1-H2, Opus R1-I2):**
+  - `xa-be-leaf-sp-verify (caller, f, recs)` independently verifies: exact caller header preservation (name, params, rets, effects, caps, attrs), size caps, zero remaining calls/tailcalls, well-formed all-reachable reducible CFG (`#rpo == #blocks`), unique splice
+    prefixes/call-site blocks, exact presence and renamed params/instructions/terminators of EVERY cloned callee block (zero silently skipped missing blocks), and an independent entry-reachability walk of `caller` establishing an exact bijection between reachable
+    caller/join/clone blocks (pruning ONLY blocks provably unreachable from `caller` entry or after verified zero-`ret` calls) and `f`.
+  - Then run the full Section 3.1 Step 3 sort/interval/prefix proofs AFTER splicing (the spliced header becomes a counted-loop header under Section 3.3 (f), with the call-site jump as its entry-side predecessor and `pblk` tracking outer spliced parameters), and run unprivileged AIR + MIR verification.
 
 ### 3.8 Classifier-Driven Wave 4A-3 Stack-Passed C Arguments (`7..10`)
 
@@ -918,12 +990,14 @@ Wave 4A-3 eliminates all hardcoded `(i - 6)*8` / `(i - 4)*8` / `(i - 8)*8` offse
 - **Mandatory `fp`-first framed template:** Stack-arg leaves MUST use Section 3.6's canonical `rbp`/`x29`-first framed template (explicitly declining frameless leaves).
 - **Entry guard vs body loads (zero double-counting of Win64 shadow space):**
   - In frameless `c-sym` (before `rbp`/`x29` is set up), apply the tag's entry check read-only via a scratch register on `[rsp + 8 + slot]` (x86-64 SysV/Android AND Win64, giving `[rsp + 40]` for Win64 arg 4) or `[sp + slot]` (AArch64).
-  - In `xa_lf_fast_<c-sym>` under mode `"leaf-c-abi"` (`xa-be-x64-emit-entry-params-v2` at `src/xa_be_x64_leaf.aln:1796`, `xa-be-a64-emit-entry-params-v2` at `src/xa_be_a64_isel_a.aln:2583`), load read-only from `[rbp + 16 + slot]` (SysV/Android AND Win64, giving `[rbp + 48]` for Win64 arg 4) or `[x29 + 16 + slot]` (AArch64) with exact width `sz`.
+  - In `xa_lf_fast_<c-sym>` under mode `"leaf-c-abi"` (`xa-be-x64-emit-entry-params-v2` at `src/xa_be_x64_leaf.aln:1796`, `xa-be-a64-emit-entry-params-v2` at `src/xa_be_a64_isel_a.aln:2583`), load read-only from `[rbp + 16 + slot]` (SysV/Android AND Win64, giving `[rbp + 48]` for
+    Win64 arg 4) or `[x29 + 16 + slot]` (AArch64) with exact width `sz`.
   - **Per-tag stack arms:**
     - `tagged-61-signed`: 8 B load, 61-bit check, `shl 3`.
     - `tagged-60-unsigned`: 8 B load, unsigned `< 2^60` check, `shl 3` (the stack arm used whenever a C `u64` is NOT unboxed).
     - `tagged-56-ptr`: 8 B load, `>> 56 == 0` check, `shl 3`.
-    - `raw-u64-mod`: 8 B raw load. `raw-f64`: 8 B `movsd`/`ldr d` into its allocated register; on x86-64 a parameter the allocator spilled is copied by the existing 8 B `mov` into `r11` and its store to the private spill slot (`xa-be-x64-load-tier2-params`, `src/xa_be_x64_leaf.aln:1781-1793`), bit-exact, admitted only as the Section 3.5 pair.
+    - `raw-u64-mod`: 8 B raw load. `raw-f64`: 8 B `movsd`/`ldr d` into its allocated register; on x86-64 a parameter the allocator spilled is copied by the existing 8 B `mov` into `r11` and its store to the private spill slot (`xa-be-x64-load-tier2-params`,
+      `src/xa_be_x64_leaf.aln:1781-1793`), bit-exact, admitted only as the Section 3.5 pair.
     - `raw-i32`: 4 B signed load, then `shl 3`: AArch64 `ldrsw`; x86-64 the exact pair `mov-rm32` (op `135`) then register `movsx-rr` (op `145`, width `32`) of Section 3.4 (Sol R5-3, Opus R5-3).
     - `raw-u32`: 4 B zero-extending load (`mov-rm32` / `ldr w`), `shl 3`. `raw-bool`: 1 B zero-extending load (`movzx-rm8` / `ldr-b`) and test.
   - Caller stack argument bytes are NEVER overwritten, so Tier-2 bailouts to `xa_lf_slow_<c-sym>` observe unmodified C arguments.
@@ -945,7 +1019,8 @@ Wave 4A-3 eliminates all hardcoded `(i - 6)*8` / `(i - 4)*8` / `(i - 8)*8` offse
     It runs directly through `./build/alien-run tests/multi_target/leaf_cabi_test.aln` and as the `leaf-cabi` job of `./build/alien-runner` multi-target Wave 1, and it exits 1 on any `[FAIL]` or `[SKIP]`.
 - **Pre-fix state (corrected, Opus R2-2 / Neon R2-5 / Sol R2-5):**
   - The generic `tc-r15` trampoline (`xa-be-x64-emit-export-c-tramp-sysv-v2-err` with `tc-r15-p = t`, dispatched at `src/xa_be_x64_selftest_b.aln:1471-1472`) clears `TC+70048` by direct store `(150 70048 0)` at entry (`:1154`) and exit (`:1230`) without decrementing `rt_lib_err_active`.
-  - Exports are ALREADY patched: `xa-be-x64-emit-export-c-tramps-loop` applies `xa-be-x64-leaf-patch-r15-err` (`src/xa_obj_coff.aln:1629`) to every declined non-Win64 `tc-r15` export (`r15-gen`, `src/xa_be_x64_leaf.aln:681-684`), and accepted clones' slow arms are patched in `xa-be-x64-leaf-emit-tramp-td` (`src/xa_obj_coff.aln:1644-1649`).
+  - Exports are ALREADY patched: `xa-be-x64-emit-export-c-tramps-loop` applies `xa-be-x64-leaf-patch-r15-err` (`src/xa_obj_coff.aln:1629`) to every declined non-Win64 `tc-r15` export (`r15-gen`, `src/xa_be_x64_leaf.aln:681-684`), and accepted clones' slow arms are patched in
+    `xa-be-x64-leaf-emit-tramp-td` (`src/xa_obj_coff.aln:1644-1649`).
   - The live unpatched leak is the static C callback path: `xa-be-x64-emit-callback-tramps-loop` emits each callback through `xa-be-x64-emit-export-c-tramp-lbl-td` at `src/xa_be_x64_leaf.aln:1188` with NO patch.
   - Failure scenario: a caught trap sets `TC[70048] = 1` and increments `rt_lib_err_active` (`src/xa_air_rt_pal_ffi.aln:251-254`); a later callback entered on the same thread clears the flag directly, leaving `rt_lib_err_active > 0` permanently, so every later leaf entry (`rt_lib_err_active == 0` check) routes slow.
 - **Fix (Wave 4B-0, before Wave 4A-1 Android rollout):** emit balanced `xa-be-x64-tramp-clear-err-onto` (`src/xa_be_x64_selftest_b.aln:1554`) directly inside the generic `tc-r15` trampoline for ALL exports AND callbacks.
@@ -1046,7 +1121,8 @@ Exposing `tc-r15` on `x86-64-linux --lib` via `--lib-tc=r15` (default remains `-
 - **GC & memory safety:** under Section 3.3's ordinary foreign-memory and stable-storage C-ABI contract, every leaf executes zero GC allocations, zero safepoints, zero TC accesses, and zero mutable global writes; raw `i64`/`f64`/`ptr` values never enter GC-scanned slots.
 - **Negative verifier fixtures (mandatory in `xa-be-{x64,a64}-leaf-selftest`):**
   - Reject missing `(caps ffi)` on `fn` or `lfn-unpriv` and unannotated `l.i64.to.ptr`.
-  - In BOTH the compiler verifier and standalone `alien-ir-verify`, as SEPARATE fixtures: an unprivileged function carrying only `"noguard"`; one carrying only `"no-tc"`; and a function with neither attribute whose trap kind is `leaf_bail` in each accepted spelling (`imm-kind`, `imm-sym`, `imm-str`, bare string, bare symbol). Each must be rejected.
+  - In BOTH the compiler verifier and standalone `alien-ir-verify`, as SEPARATE fixtures: an unprivileged function carrying only `"noguard"`; one carrying only `"no-tc"`; and a function with neither attribute whose trap kind is `leaf_bail` in each accepted spelling (`imm-kind`,
+    `imm-sym`, `imm-str`, bare string, bare symbol). Each must be rejected.
   - Reject `(trap "leaf_bail")` lowering without the internal clone context (a `no-tc` function alone hard-errors).
   - Each verifier fixture runs through the public parse path AND, where the public parser cannot express the representation, is injected directly at the relevant checker (Sol R3-3 note).
   - Reject malformed MIR operands/scales/displacements, `x18`/`x28`/`d8..d15` on AArch64, residual `"u32"` on leaf division, `div-r32`/`udiv32`, and `NON_PRE` or feature-gated ops in prefix ranges.
@@ -1069,7 +1145,8 @@ Exposing `tc-r15` on `x86-64-linux --lib` via `--lib-tc=r15` (default remains `-
 
 ### 5.2 Adversarial Negative Test Matrix (Mandatory Fail-Closed Verification)
 
-Each group carries its owning wave and target scope. "All 4 targets" means x86-64 SysV Linux (`gs:`), Android x86-64 `tc-r15`, Win64 COFF, and AArch64 (Linux, Android, Apple). Where a Win64 Tier-2 leaf is expected, Win64 asserts an explicit DECLINE (general trampoline, identical observable result) until the live `RtlVirtualUnwind` gate passes.
+Each group carries its owning wave and target scope. "All 4 targets" means x86-64 SysV Linux (`gs:`), Android x86-64 `tc-r15`, Win64 COFF, and AArch64 (Linux, Android, Apple). Where a Win64 Tier-2 leaf is expected, Win64 asserts an explicit DECLINE (general trampoline, identical
+observable result) until the live `RtlVirtualUnwind` gate passes.
 
 Tier detection everywhere in this matrix uses the Section 6.3 method (the object's leaf metadata record plus the decoded branch targets inside its independently verified fast range), never a private `.L*` label, which ELF drops from `.symtab` (`src/xa_obj_elf.aln:679-695`).
 
@@ -1083,7 +1160,8 @@ Tier detection everywhere in this matrix uses the Section 6.3 method (the object
    - **Primary reproducer (callback path):** a caught trap leaves an outstanding error on the thread; the host then invokes a static `ffi-callback` trampoline on the same thread, which returns successfully; assert `TC[70048] == 0` AND `rt_lib_err_active == 0` afterwards, and that the next eligible leaf call runs fast.
    - Also assert that an outstanding error on ANOTHER thread is NOT cleared by that callback.
    - **Extra coverage:** trap an ineligible export, then call an eligible leaf on the same thread (routes slow once, decrements to `0`, then resumes fast).
-3. **High-bit / tagged `c-ptr`** `[Wave 4A-1; all 4 targets; Android 11+ TBI device arm on AArch64 Android]`: `>= 2^56`, `0x8000...`, `0xffff...`, and TBI-tagged pointers must fail the 56-bit entry check and route unmodified to `xa_lf_slow_<c-sym>` (never stripping the top byte). Dereferencing arms use only platform-valid addresses (Section 6.3).
+3. **High-bit / tagged `c-ptr`** `[Wave 4A-1; all 4 targets; Android 11+ TBI device arm on AArch64 Android]`: `>= 2^56`, `0x8000...`, `0xffff...`, and TBI-tagged pointers must fail the 56-bit entry check and route unmodified to `xa_lf_slow_<c-sym>` (never stripping the top byte).
+Dereferencing arms use only platform-valid addresses (Section 6.3).
 4. **Exact pointer + offset arithmetic and interval boundaries** `[Wave 4A-1; all 4 targets; Win64 bail arms expect decline]`:
    - **4a (Negative underflow):** `p = 16, off = -32` (tagged `sum = -128 < 0`) -> Tier-2 bailout -> `"FFI: pointer arithmetic overflow\n"`.
    - **4b (Exact zero sum):** `p = 16, off = -16` (`sum == 0`) -> dereference traps `"FFI: null pointer\n"`, while `(ffi-ptr-add p off)` returns valid `0`.
@@ -1151,7 +1229,8 @@ Tier detection everywhere in this matrix uses the Section 6.3 method (the object
    - Numerator truncation: `0x100000000 / 1` via `u64-div` returns `0x100000000` (a stale `u32` would return `0`).
    - Low-word-zero divisor: `x / 0x100000000` returns `x >> 32` and MUST NOT trap or raise `#DE`.
    - **Signed-overflow selector fixture (Sol R4-3, Opus R4-3, Sol R5-4):** it is not a source export: `fx/` unpacks 61-bit operands (`src/xa_air_lower_h2l.aln:1301-1318`), so no source arm can produce a raw `INT64_MIN` dividend. It runs at two levels:
-     - **Selector hook (Sol R6-2):** a bare raw `l.sdiv`/`l.srem` whose two `i64` operands `a` and `b` are function parameters, i.e. dynamic runtime inputs and never immediates, with the division behind a surviving `(br (l.ne b (imm-i 0)) div zero)` W2 test, is fed straight to both selectors and the MIR verifier in `xa-be-{x64,a64}-leaf-selftest`.
+     - **Selector hook (Sol R6-2):** a bare raw `l.sdiv`/`l.srem` whose two `i64` operands `a` and `b` are function parameters, i.e. dynamic runtime inputs and never immediates, with the division behind a surviving `(br (l.ne b (imm-i 0)) div zero)` W2 test, is fed straight to
+       both selectors and the MIR verifier in `xa-be-{x64,a64}-leaf-selftest`.
        So the selected MIR keeps a real conditional branch on the dynamic divisor, and the MIR W2 check binds that branch, not a constant.
        The selftest then runs the selected code with the runtime inputs `a = INT64_MIN`, `b = -1` (quotient `INT64_MIN`, remainder `0`) and `b = 0` (the zero edge). It has no `ret` provenance and is never a leaf candidate.
      - **Full replay:** a synthetic `fn-pre` with two C `u64` (`raw-u64-mod`, R11) parameters `a` and `b` first routes EACH through its own `rt_w1d_val_to_low_u64` unbox diamond (the `xa-word-u64-unbox-op` shape, `src/xa_comp_word.aln:2328-2361`), giving join words `wa` and `wb` (Sol R6-2).
@@ -1244,8 +1323,10 @@ Tier detection everywhere in this matrix uses the Section 6.3 method (the object
       - **Relocation-field negatives (Sol R8-2), text, symbols, and inline addends untouched:** each MUST fail.
         - COFF: one guard RIP-relative relocation's type changed by one (`REL32` to `REL32_1`, or `REL32_1` to `REL32`), which would move the linked target by one byte;
         - Mach-O: `r_pcrel`, `r_length`, or `r_extern` flipped on a guard `PAGE21` or `PAGEOFF12` or on a synthesized `BRANCH26`; an `ADDEND` with no partner; and a nonzero `ARM64_RELOC_ADDEND` inserted before a guard `PAGE21`;
-        - **Redundant zero `ADDEND` (Sol R8-2):** an `ARM64_RELOC_ADDEND` with payload `0` inserted directly before a guard `PAGE21`, and separately before its `PAGEOFF12`, at the same `r_address`. It obeys every field rule and leaves the canonical target unchanged, and fails only because the writer emits an `ADDEND` iff the addend is nonzero;
-        - **Misaligned scaled `PAGEOFF12` (Sol R8-2):** on the 8-byte `adr-ldr-x` load of `rt_val_t` that a slow range emits for a `bool` parameter (`src/xa_be_a64_prog_b.aln:1682`; `a64-ldst64-lo12`, `src/xa_be_a64.aln:1814`), as in Test #15b's `bool identity(bool)`, both addends raised by `4` in the Mach-O object, the twin, and the manifest,
+        - **Redundant zero `ADDEND` (Sol R8-2):** an `ARM64_RELOC_ADDEND` with payload `0` inserted directly before a guard `PAGE21`, and separately before its `PAGEOFF12`, at the same `r_address`. It obeys every field rule and leaves the canonical target unchanged, and fails
+          only because the writer emits an `ADDEND` iff the addend is nonzero;
+        - **Misaligned scaled `PAGEOFF12` (Sol R8-2):** on the 8-byte `adr-ldr-x` load of `rt_val_t` that a slow range emits for a `bool` parameter (`src/xa_be_a64_prog_b.aln:1682`; `a64-ldst64-lo12`, `src/xa_be_a64.aln:1814`), as in Test #15b's `bool identity(bool)`, both
+          addends raised by `4` in the Mach-O object, the twin, and the manifest,
           so all three agree on a canonical target `4 mod 8`; it fails the access-width alignment rule that both writers enforce (`tests/multi_target/ws4_macho_test.aln:256-260`).
         - **Shifted `ADD` (Sol R8-2):** on the real Apple guard's `adr-lbl` pair, the `ADD` word's `sh` bit set (`0x91000000` to `0x91400000`) in BOTH the Mach-O `__text` and the twin `.text`, manifest unchanged, so the twins still agree outside the relocated field; it fails the 64-bit unshifted `ADD` rule of Section 6.3 (c).
       - **One-byte `PAGEOFF12` positive (Sol R8-2, Neon R10-L3):** a hand-built bundle in the style of `ws4_macho_test.aln` holding its 8-byte load at addend `16` and its `ldrb` pair at addend `1` against one data label (`tests/multi_target/ws4_macho_test.aln:466,469`), written as Mach-O, twin, and manifest,
@@ -1276,7 +1357,8 @@ Tier detection everywhere in this matrix uses the Section 6.3 method (the object
     - Mach-O ARM64: `N_ALT_ENTRY` / `ld64` dead-strip test under `MH_SUBSECTIONS_VIA_SYMBOLS`, `x18`/`x28`/`d8..d15` non-use, and 16 B `sp` alignment check.
       - The same link checks that the leaf metadata section changes no atom: the object's text symbols, their `n_desc` values, and the synthesized `BRANCH26` relocations equal those of the same object written without the section, and the linked image's `__TEXT,__text` is unchanged and carries no `__ALIEN,__leaf` bytes.
 13. **Multi-threaded error isolation & Wave 4B reentrancy stress**, applicability stated PER ARM (Sol R2-2):
-    - **13a (8-thread isolation)** `[Wave 4B-1; all 4 targets]`: 8 concurrent C threads (implicit per-thread attach) mixing framed `c-ptr`/`u64` leaves, intentional `NULL` traps, and intentionally outstanding per-thread errors (verifying per-thread isolation). Assert `rt_lib_err_active == 0` strictly AFTER all threads explicitly clear or detach.
+    - **13a (8-thread isolation)** `[Wave 4B-1; all 4 targets]`: 8 concurrent C threads (implicit per-thread attach) mixing framed `c-ptr`/`u64` leaves, intentional `NULL` traps, and intentionally outstanding per-thread errors (verifying per-thread isolation). Assert
+      `rt_lib_err_active == 0` strictly AFTER all threads explicitly clear or detach.
     - **13b (nested callbacks)** `[Wave 4B-1; all targets with callback support]`: nested C callbacks with live catch frames and temp FFI cleanup buffers, with outer sandbox modes `0`, `1`, `3`.
     - **13c (actor arms)** `[Wave 4B-1; POSIX targets only: x86-64 SysV, Android, AArch64 Linux/Android/Apple]`: runtime-owned actor threads calling exports (Win64 `rt_pal_spawn_thread` returns `-ENOSYS`, `src/xa_air_rt_pal_win.aln:513-519`).
     - **13d (FSGSBASE on/off)** `[Wave 4B-1; x86-64 Linux gs: only]`: the same 8-thread run with FSGSBASE enabled and disabled.
@@ -1536,9 +1618,12 @@ Ratios below compare against the Section 1.1 spike baselines and are hypotheses 
     - The `Selected` and `Declined` rules below use only canonical targets and use classes, never raw symbol values or local names.
     - **Selected (tier `1` or `2`):**
       - Both the `c-sym` and fast ranges show ZERO calls of any kind (in particular to `rt_lib_enter`, `rt_lib_attach_tc`, or any other `rt_*` symbol) and zero `gs:`/`x28` use; this assertion applies ONLY to selected records (Sol R7-3), since a declined `c-sym` must call (below).
-      - `c-sym` range: no call; following both edges of every conditional branch from `c_off`, every non-fill instruction is reached, `fast_off` is reached (by a branch whose target is `fast_off`, or by fallthrough across a gap that is pure NOP fill, never zero fill), and every edge leaving the range goes to exactly `fast_off` or `slow_off`.
+      - `c-sym` range: no call; following both edges of every conditional branch from `c_off`, every non-fill instruction is reached, `fast_off` is reached (by a branch whose target is `fast_off`, or by fallthrough across a gap that is pure NOP fill, never zero fill), and every
+        edge leaving the range goes to exactly `fast_off` or `slow_off`.
         A `c-sym` that always jumps to `slow_off` (a disconnected fast body) fails, however valid the fast body is.
-      - fast range: no call; every non-fill instruction is reachable from `fast_off`; the last instruction is an unconditional `ret` or `jmp`/`b`; every branch targets inside `[fast_off, fast_off + fast_len)`, or, for Tier 2 only, is a `jmp`/`b` to exactly `slow_off`; no fallthrough leaves the range.
+      - fast range: no call; every non-fill instruction is reachable from `fast_off` (`q-all-seen-fill` admits an unreached interior contiguous run ONLY when it ends at a reached instruction AND its bytes are exact canonical NOP-only alignment fill: `xa-push-nops-raw` ending on a
+        16- or 32-byte boundary on x86-64, or `0xd503201f` `nop` words ending on a 32-byte boundary on AArch64; trailing unreachable runs, non-NOP bytes, and misaligned runs are rejected and pinned by `qualify.aln --self-test` on both ISAs); the last instruction is an
+        unconditional `ret` or `jmp`/`b`; every branch targets inside `[fast_off, fast_off + fast_len)`, or, for Tier 2 only, is a `jmp`/`b` to exactly `slow_off`; no fallthrough leaves the range.
       - slow range: starts at the `xa_lf_slow_<c-sym>` symbol (checked by name on ELF, COFF, and the twin), ends with an unconditional `ret` or `jmp`/`b`, and every non-call branch inside it targets inside the range or the start of a symbol outside the export's ranges (a tail jump to a runtime routine).
         Ownership of its end: the first non-dot symbol at or after `slow_off + slow_len` must be an independent entry: another record's `c_off`, a global, a symbol referenced from outside this export's ranges, or a callee, i.e. a symbol that this export's ranges reach ONLY by `call`/`bl` (Opus R7-3).
         - The callee case admits shared local trampoline helpers. The v5 spike's `noop.o` places the local `__xa_x64_tramp_tc_save` directly after its only trampoline, which calls it (`noop_alloc` at `0x246`, size `1509`; the helper at `0x82b`; the one call at `0x3ed`), so a selected single-export x86-64 object passes.
@@ -1666,7 +1751,8 @@ Ratios below compare against the Section 1.1 spike baselines and are hypotheses 
   - Emit the leaf metadata section from all three object writers (ObjBundle field `16`; `.note.alien.leaf`, `.alienlf` appended LAST in COFF `dsecs`, `__ALIEN,__leaf`), teach both `-g` post-passes to keep it, and add the Apple twin ELF serialization and bundle symbol manifest used only by the gate.
   - Apply the Wave 4A-1 p7 audit update of Test #15a (whole-range `c-sym` guard and `xa_lf_fast_<c-sym>` audits driven by the decoded metadata extents on x86-64 and AArch64, with their synthetic negatives) in the same change that introduces the three-symbol layout.
   - Land `bench/leaf_cabi/` (sources including the negative `noop_alloc`, the metadata-driven qualification gate with decoded boundaries, fill-only gaps, canonical relocation targets with control/data use classes,
-    `c-sym -> fast` reachability, callee-aware slow-end ownership, the declined/orphan checks for ELF, COFF, and Mach-O, relocation-field validation, exact COFF `.pdata` coverage, the two-way Mach-O inventory (literal twin names, exact Mach-O spellings, the `-g` rename rule), the exact role predictor, the `uintptr_t` comparator, and the arms)
+    `c-sym -> fast` reachability, callee-aware slow-end ownership, the declined/orphan checks for ELF, COFF, and Mach-O, relocation-field validation, exact COFF `.pdata` coverage, the two-way Mach-O inventory (literal twin names, exact Mach-O spellings, the `-g` rename rule), the
+    exact role predictor, the `uintptr_t` comparator, and the arms)
     and every Wave 4A-1-tagged test group (`tests/multi_target/leaf_cabi_test.aln`).
   - Settle DWARF `gdb bt` (Opus R1-8), Android 11+ TBI measurement (Opus R1-9), and division leaf tests (Opus R1-10) in Wave 4A-1.
 - **Wave 4A-2 (Continuation-Aware Local `def-` Helper Splicing):** land bottom-up topological `xa-be-leaf-splice-helpers` supporting `call`/`tailcall`/`call.u`/`tailcall.u`, self-loops, cap containment, edge-argument-preserving post-splice verification, and the `-O2` `u64_hash_16`/`buf_diff_32` qualification (Tests #4i and #15d).
@@ -1723,6 +1809,25 @@ git diff --stat origin/main...HEAD
 - **Fail-closed until then:** Win64 Tier 2 stays declined (the leaf driver refuses every Win64 Tier-2 outcome) until the live `RtlVirtualUnwind` gate passes; the other pending runs add evidence on their hosts and change no emitted code.
 
 ## 8. Review Closure Index
+
+### 8.0a Wave 4A-2 + Wave 4A-1b (B0) Addendum & Round 1/2 Audit Closure (Neon Decision)
+
+- **Recorded Neon review-outcome decision (`docs/DESIGN-REVIEW.md` Section 2, Opus R1-M1):** Gemini 4 Neon (workstream lead) approves folding the Wave 4A-2 helper-splicing specification updates and the Wave 4A-1b (B0) checked rewrite and interval extensions (`R2z`, `R3w`, `R5u`,
+  `R7b`, `R11bj`, bounded variable shifts `[0, 63]`, singleton/general `l.mul`/`l.and`, `l.not`/`l.urem`/`l.udiv`/`l.srem`/`l.sdiv`, Granlund-Montgomery constant-divisor `u64-rem`, symmetric headers / `l.sub` / `-O2` `uiv2` IV steps, `pblk` invariance, `Z`-preserving 2-visit
+  widening, AArch64 `XZR` logical-immediate reads, and verified interior NOP-only alignment fill) directly into Sections 3.3, 3.4, 3.7, and 6.3 above, grounded in Claude Opus 5.5's independent verification (48.5M concrete transfer checks, 18M live fast-vs-slow calls, 35
+  adversarial AIR fixtures, 0 soundness bugs in B0) and Round 2 re-verification across all gates.
+- **Sol-H1 (`l.fix.word` low-3-bit mask soundness):** `src/xa_be_leaf_iv.aln` now evaluates both immediate and variable `l.fix.word` via exact Euclidean `floor8` masking (`xa-be-leaf-iv-mask8`), keeps `l.fix.word` separate from unmasked `vb-m` keys (unwrapping only in
+  `xa-be-leaf-rw-zkey` when `Z` is proven), conservatively joins `(a, mask8(a))` if an untrusted `(attr tag0 t)` lacks proven `Z`, and requires `s mod 8 == 0` plus entry `Z` for `val` counted-loop IVs. Pinned by 13 unit regressions and live x86-64 / `qemu-aarch64` parity
+  (`host_fixw.c`).
+- **Sol-H2 & Opus-I2 (complete post-splice correspondence verification):** `xa-be-leaf-sp-verify (caller, f, recs)` removes all `(or (null cb|sb) ...)` silent skips and independently checks header equality, all-reachable reducible CFG, exact renamed
+  params/instructions/terminators of every cloned callee block, and an entry-reachability walk of `caller` proving an exact bijection of reachable caller/join/clone blocks. Pinned by deleted-call-path and mutated-clone-instruction negative self-tests.
+- **Sol-M1 (reachability-aware splicing & cap DP):** `xa-be-leaf-sp-dag` uses a tail-recursive O(V+E) demand-driven entry-reachability DFS with bottom-up callee `may-ret` summaries and per-block `'full`/`('cut . k)` maps for both transitive size accounting and construction
+  without expanding the DAG up front. Pinned by dead-`ret` callee and 50-unreachable-calls-after-nonreturning-call self-tests.
+- **Sol-M2 & Opus-L1 (interior NOP-fill qualification self-tests):** `bench/leaf_cabi/qualify.aln --self-test` adds live x86-64 `u64_hash_16` `int3` (`0xcc`) and plain non-NOP (`xor eax, eax`) interior-fill negatives, plus x86-64 and AArch64 aligned positives, AArch64 `brk #0`
+  (`0xd4200000`) and plain non-NOP (`mov x0, #0`) negatives, misaligned interior-fill negatives, and trailing unreachable-run negatives (confirmed to kill the `q-fill-p`-bypassed mutant on both ISAs).
+- **Opus-M1, Opus-L2, Sol-L1, Opus-L3 & Opus R2-L1/L2:** Sections 3.3, 3.4, 3.7, 6.3 synced with all B0 & Wave 4A-2 rules (including exact `l.fix.word` `xa-be-leaf-iv-mask8` wording, unbroken Granlund-Montgomery code spans, and `-O2` post-R733 `(l.shl phi 3)` header compares
+  with strict no-wrap entry/header bounds pinned by 8 unit regressions); `src/xa_be_leaf_frame.aln:332` stale docstring fixed (`index never rsp (r12 allowed via REX.X=1)`); `src/xa_be_leaf_splice.aln` verified single-LF EOF (the 9 `git diff --check` notices on newly created
+  `docs/rendered/*/src/xa_be_leaf_splice.*` stem strictly from `alien-render`'s standard `\n\n` EOF convention across all existing rendered files).
 
 ### 8.0 Round 11 Closure Index (Draft v12)
 

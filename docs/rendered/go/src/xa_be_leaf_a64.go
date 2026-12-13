@@ -340,8 +340,10 @@ func xaBeA64LeafUMins(ins any, s any, amask any, memP any) any {
 		return xaBeA64LeafXfer(ins, s, 3, []any{2}, nil, nil, alSym("g"), nil, 0, amask)
 	case alSym("add-i"), alSym("sub-i"), alSym("add-i12"), alSym("sub-i12"), alSym("ror-i32"), alSym("ror-i64"):
 		return xaBeA64LeafXfer(ins, s, 4, []any{2}, nil, nil, alSym("g"), nil, 0, amask)
-	case alSym("ubfm"), alSym("sbfm"), alSym("and-bm"), alSym("orr-bm"), alSym("eor-bm"), alSym("and-bm0"), alSym("orr-bm0"), alSym("eor-bm0"):
+	case alSym("ubfm"), alSym("sbfm"):
 		return xaBeA64LeafXfer(ins, s, 5, []any{2}, nil, nil, alSym("g"), nil, 0, amask)
+	case alSym("and-bm"), alSym("orr-bm"), alSym("eor-bm"), alSym("and-bm0"), alSym("orr-bm0"), alSym("eor-bm0"):
+		return xaBeA64LeafXfer(ins, s, 5, []any{2}, nil, true, alSym("g"), nil, 0, amask)
 	case alSym("add-r"), alSym("sub-r"), alSym("and-r"), alSym("bic-r"), alSym("orr-r"), alSym("orn-r"), alSym("eor-r"), alSym("mul"), alSym("smulh"), alSym("umulh"), alSym("lslv"), alSym("lsrv"), alSym("asrv"), alSym("rorv"), alSym("rorv32"):
 		return xaBeA64LeafXfer(ins, s, 4, []any{2, 3}, nil, true, alSym("g"), nil, 0, amask)
 	case alSym("sdiv"), alSym("udiv"):
@@ -1869,7 +1871,18 @@ func xaBeA64LeafUTry(d any, flbl any, idx any) any {
 			)
 		},
 	)
-	u := func() any { if alTruthy(ok) { return xaBeLeafUnboxAirWits(alHead(hit), ps, rt) }; return nil }()
+	u := func() any {
+		if alTruthy(ok) {
+			return xaBeLeafUnboxAirWitsMod(
+				alHead(hit),
+				func() any { if alTruthy(xaBeLeafFnHasCallsP(alHead(hit))) { return xaBeLeafIdxFnMap(idx) }; return nil }(),
+				ps,
+				rt,
+			)
+		} else {
+			return nil
+		}
+	}()
 	if (u == nil) {
 		return nil
 	} else {

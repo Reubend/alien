@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 113 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 116 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -506,6 +506,22 @@ function xaBeLeafRwReplIs(is, old, new_, acc) {
   }
 }
 
+/** Replace instruction old (by identity) with a list of instructions news in block bn of ref. */
+function xaBeLeafRwReplInstMany(ref, bn, old, news) {
+  const b = xaBeLeafRwBlk(ref, bn);
+  return xaBeLeafRwPutBlk(ref, xaBeLeafRbMk(bn, xaBeLeafRbParams(b), xaBeLeafRwReplIsMany(xaBeLeafRbInsts(b), old, news, null), xaBeLeafRbTerm(b), xaBeLeafRbAttrs(b)));
+}
+
+function xaBeLeafRwReplIsMany(is, old, news, acc) {
+  if ((is === null)) {
+    return reverse(acc);
+  } else if (al_eq(head(is), old)) {
+    return xaRevPrepend(acc, xaAppendFast(news, tail(is)));
+  } else {
+    return xaBeLeafRwReplIsMany(tail(is), old, news, cons(head(is), acc));
+  }
+}
+
 /** Replace the terminator of block bn. */
 function xaBeLeafRwSetTerm(ref, bn, tm) {
   const b = xaBeLeafRwBlk(ref, bn);
@@ -994,6 +1010,39 @@ function xaBeLeafRwR2(ref, bn) {
     const r2 = xaBeLeafRwDelDef(r1, cn, sym("r2"));
     const r3 = ((xaBeLeafRwNuses(r2, tn) === 0n) ? xaBeLeafRwDelDef(r2, tn, sym("r2")) : r2);
     return xaBeLeafRwDirty(xaBeLeafRwPrune(xaBeLeafRwLog(r3, [sym("r2"), bn])));
+  }
+}
+
+/**
+ * (R2z) Invariant I1 sandbox fold on a zext'd compare `z = (l.zext i64 (l.eq|l.ne (l.tc.load i64 sandbox) 2))`
+ * (emitted by `-O2` loop versioning): `== 2 -> 0`, `!= 2 -> 1`, deleting z, the compare, and the then-dead `l.tc.load`.
+ */
+function xaBeLeafRwR2z(ref, zn) {
+  const zi = xaBeLeafRwDop(ref, zn, "l.zext");
+  const zas = (al_truthy(zi) ? xaAirInstArgs(zi) : null);
+  const cn = (
+    (al_truthy(zi) &&
+      al_equal(xaBeLeafRwDty(zi), "i64") &&
+      (xaListLen(zas) === 2n) &&
+      pairp(head(zas)) &&
+      al_eq(head(head(zas)), sym("imm-type")) &&
+      al_equal(al_str(nth(1n, head(zas))), "i64"))
+      ? xaBeLeafRwVname(nth(1n, zas))
+      : null
+  );
+  const ci = (al_truthy(cn) ? xaBeLeafRwDinst(ref, cn) : null);
+  const cop = (al_truthy(ci) ? xaBeLeafRwOp(ci) : "");
+  const tn = (al_truthy(ci) ? xaBeLeafRwSbOperand(ref, ci) : null);
+  if (((tn === null) ||
+    (!(al_equal(cop, "l.eq") || al_equal(cop, "l.ne"))) ||
+    (!(xaBeLeafRwNuses(ref, cn) === 1n)))) {
+    return sym("fail");
+  } else {
+    const imm = [sym("imm-i"), (al_equal(cop, "l.eq") ? 0n : 1n)];
+    const r1 = xaBeLeafRwDelDef(xaBeLeafRwSubst(ref, zn, imm), zn, sym("r2"));
+    const r2 = xaBeLeafRwDelDef(r1, cn, sym("r2"));
+    const r3 = ((xaBeLeafRwNuses(r2, tn) === 0n) ? xaBeLeafRwDelDef(r2, tn, sym("r2")) : r2);
+    return xaBeLeafRwDirty(xaBeLeafRwLog(r3, [sym("r2z"), zn]));
   }
 }
 

@@ -117,6 +117,7 @@ func xacCompilerModules() -> XacStrlist {
         "xa_be_leaf_rw2.aln",
         "xa_be_leaf_rw3.aln",
         "xa_be_leaf_unify.aln",
+        "xa_be_leaf_splice.aln",
         "xa_be_leaf_fixtures.aln",
         "xa_be_leaf_tests.aln",
         "xa_be_leaf_frame.aln",

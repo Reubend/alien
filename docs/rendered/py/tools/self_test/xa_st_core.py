@@ -949,6 +949,7 @@ def xat_compiler_modules():
         "xa_be_leaf_rw2",
         "xa_be_leaf_rw3",
         "xa_be_leaf_unify",
+        "xa_be_leaf_splice",
         "xa_be_leaf_fixtures",
         "xa_be_leaf_tests",
         "xa_be_leaf_frame",

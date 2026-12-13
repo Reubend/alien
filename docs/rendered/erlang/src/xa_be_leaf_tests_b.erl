@@ -389,7 +389,7 @@ xa_be_leaf_st_mir_cases() ->
         ["x64-win64-rdi-forbidden", xa_be_x64_leaf_mir_regs([1, 0, 7], Lm, W64, true, nil), -1],
         ["x64-div-r32-forbidden", xa_be_x64_leaf_mir_regs([238, 11], Lm, Sys, nil, true), -1],
         ["x64-index-rsp-forbidden", xa_be_x64_leaf_mir_regs([44, 0, 7, 4], Lm, Sys, nil, true), -1],
-        ["x64-index-r12-forbidden", xa_be_x64_leaf_mir_regs([44, 0, 7, 12], Lm, SysCs, nil, true), -1],
+        ["x64-index-r12-allowed", (xa_be_x64_leaf_mir_regs([44, 0, 7, 12], Lm, SysCs, nil, true) > 0), true],
         ["x64-disp-over-int32", xa_be_x64_leaf_mir_regs([2, 0, 7, 4294967296], Lm, Sys, nil, true), -1],
         ["x64-call-forbidden", xa_be_x64_leaf_mir_regs([9, "rt_div_zero"], Lm, Sys, nil, true), -1],
         ["x64-rbx-needs-cs", xa_be_x64_leaf_mir_regs([1, 3, 0], Lm, Sys, nil, nil), -1],

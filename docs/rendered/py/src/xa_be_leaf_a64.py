@@ -192,8 +192,10 @@ def xa_be_a64_leaf_u_mins(ins, s, amask, mem_p):
         return xa_be_a64_leaf_xfer(ins, s, 3, [2], None, None, sym("g"), None, 0, amask)
     elif al_equal(__xar_case_k, sym("add-i")) or al_equal(__xar_case_k, sym("sub-i")) or al_equal(__xar_case_k, sym("add-i12")) or al_equal(__xar_case_k, sym("sub-i12")) or al_equal(__xar_case_k, sym("ror-i32")) or al_equal(__xar_case_k, sym("ror-i64")):
         return xa_be_a64_leaf_xfer(ins, s, 4, [2], None, None, sym("g"), None, 0, amask)
-    elif al_equal(__xar_case_k, sym("ubfm")) or al_equal(__xar_case_k, sym("sbfm")) or al_equal(__xar_case_k, sym("and-bm")) or al_equal(__xar_case_k, sym("orr-bm")) or al_equal(__xar_case_k, sym("eor-bm")) or al_equal(__xar_case_k, sym("and-bm0")) or al_equal(__xar_case_k, sym("orr-bm0")) or al_equal(__xar_case_k, sym("eor-bm0")):
+    elif al_equal(__xar_case_k, sym("ubfm")) or al_equal(__xar_case_k, sym("sbfm")):
         return xa_be_a64_leaf_xfer(ins, s, 5, [2], None, None, sym("g"), None, 0, amask)
+    elif al_equal(__xar_case_k, sym("and-bm")) or al_equal(__xar_case_k, sym("orr-bm")) or al_equal(__xar_case_k, sym("eor-bm")) or al_equal(__xar_case_k, sym("and-bm0")) or al_equal(__xar_case_k, sym("orr-bm0")) or al_equal(__xar_case_k, sym("eor-bm0")):
+        return xa_be_a64_leaf_xfer(ins, s, 5, [2], None, True, sym("g"), None, 0, amask)
     elif al_equal(__xar_case_k, sym("add-r")) or al_equal(__xar_case_k, sym("sub-r")) or al_equal(__xar_case_k, sym("and-r")) or al_equal(__xar_case_k, sym("bic-r")) or al_equal(__xar_case_k, sym("orr-r")) or al_equal(__xar_case_k, sym("orn-r")) or al_equal(__xar_case_k, sym("eor-r")) or al_equal(__xar_case_k, sym("mul")) or al_equal(__xar_case_k, sym("smulh")) or al_equal(__xar_case_k, sym("umulh")) or al_equal(__xar_case_k, sym("lslv")) or al_equal(__xar_case_k, sym("lsrv")) or al_equal(__xar_case_k, sym("asrv")) or al_equal(__xar_case_k, sym("rorv")) or al_equal(__xar_case_k, sym("rorv32")):
         return xa_be_a64_leaf_xfer(ins, s, 4, [2, 3], None, True, sym("g"), None, 0, amask)
     elif al_equal(__xar_case_k, sym("sdiv")) or al_equal(__xar_case_k, sym("udiv")):
@@ -1418,7 +1420,16 @@ def xa_be_a64_leaf_u_try(d, flbl, idx):
         if pairp(hit)
         else None
     )
-    u = (xa_be_leaf_unbox_air_wits(head(hit), ps, rt) if al_truthy(ok) else None)
+    u = (
+        xa_be_leaf_unbox_air_wits_mod(
+            head(hit),
+            (xa_be_leaf_idx_fn_map(idx) if al_truthy(xa_be_leaf_fn_has_calls_p(head(hit))) else None),
+            ps,
+            rt
+        )
+        if al_truthy(ok)
+        else None
+    )
     if (u is None):
         return None
     else:
