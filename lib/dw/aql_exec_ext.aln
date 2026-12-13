@@ -1795,7 +1795,7 @@
       (if (or (fx= nk 0) (fx<= lim 0) (fx> lim 128) (fx< off 0) (fx> off 128) (fx> (fx+ off lim) 128)) nil
         (let* ((kcap (fx+ off lim))
                (sc (c/dwtable-schema tbl)) (sk0 (pvec-ref keys 0)) (scol (p/dwsortkey-col sk0)))
-          (if (or (fx< scol 0) (fx>= scol (s/dw-schema-col-count sc))) nil
+          (if (not (au/dw-sort-keys-in-bounds-p keys (s/dw-schema-col-count sc) 0 nk)) nil
             (let ((ty0 (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) scol))))
               (if (not (match ty0 (s/DwF64 t) (_ nil))) nil
                 (let* ((sts (c/dwtable-stripes tbl))

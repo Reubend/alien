@@ -984,6 +984,24 @@
                       ((res/Err (s/DwErrCorrupt _)) t) (_ nil)))))
     (all-ok (list c1 c2 c3))))
 
+;; Regression: dw-par-eval-plan fails closed on OOB join, sort, and top-N column indices without panicking.
+(def- test-par-oob-guards () -> bool (!io !actors)
+  (let* ((cfg (s/dw-default-config))
+         (sc (schema-of (list (s/make-dwcoldef "k" (s/DwI64) nil) (s/make-dwcoldef "v" (s/DwF64) nil))))
+         (row0 (s/dw-pvec-from-list (list (s/DwValI64 1) (s/DwValF64 1.5))))
+         (tbl (c/dw-build-table-from-rows (s/dw-sbbf-make-table) sc (pvec-push (pvec-empty) row0) 0))
+         (tabs (put (make-map) "t" tbl))
+         (k99 (pvec-push (pvec-empty) (p/make-dwsortkey 99 nil nil)))
+         (p-sort (p/PlanSort (p/PlanScan "t" (pvec-empty) nil) k99))
+         (p-topn (p/PlanTopN (p/PlanScan "t" (pvec-empty) nil) k99 2 0))
+         (p-join (p/PlanHashJoin (p/JoinInner)
+                   (p/PlanScan "t" (pvec-empty) nil) (p/PlanScan "t" (pvec-empty) nil)
+                   (pvec-push (pvec-empty) 99) (pvec-push (pvec-empty) 0) nil t)))
+    (check "PAR-OOB-1: dw-par-eval-plan rejects OOB sort, topn, and hash-join keys with DwErrInvalidArg"
+           (and (match (apar/dw-par-eval-plan 2 cfg tabs p-sort) ((res/Err (s/DwErrInvalidArg _)) t) (_ nil))
+                (match (apar/dw-par-eval-plan 2 cfg tabs p-topn) ((res/Err (s/DwErrInvalidArg _)) t) (_ nil))
+                (match (apar/dw-par-eval-plan 2 cfg tabs p-join) ((res/Err (s/DwErrInvalidArg _)) t) (_ nil))))))
+
 ;; Run every footer-trust regression in a private temporary directory.
 (def main () -> i64 (!io !fs !fs-ro !actors !try !exec)
   (sh/with-temp-dir "alien_dw_w8b_footer"
@@ -995,6 +1013,6 @@
                         (test-q6-repeated-float-bounds dir) (test-footer-num-rows-mismatch dir)
                         (test-r487-zone-and-dict dir) (test-multipage-plain-and-hostile)
                         (test-parquet-q6-worker-parity dir) (test-q1-q6-streaming-guards)
-                        (test-footer-opt-pad-and-bounds dir)))
+                        (test-footer-opt-pad-and-bounds dir) (test-par-oob-guards)))
         (progn (print "DW_W8B_FOOTER_OK ALL_TESTS_PASSED") 0)
         (progn (print "DW_W8B_FOOTER FAILED") 1)))))

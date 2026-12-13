@@ -1182,16 +1182,18 @@
                 (tbl (map-get-or tables tn (c/dw-table-from-stripes empty-sc (pvec-empty))))
                 (sc (c/dwtable-schema tbl))
                 (id-p (identity-proj-p proj (s/dw-schema-col-count sc))))
-           (if (and (null pred) id-p)
-             (res/Ok tbl)
-             (let ((work (dw-vec-collect-stripe-work tbl pred)))
-               (match (dw-vec-filter-work-slice sc work pred 0 (pvec-len work))
-                 ((res/Err e) (res/Err e))
-                 ((res/Ok items)
-                  (let* ((use-proj (if id-p (pvec-empty) proj))
-                         (out-sc (project-schema sc use-proj))
-                         (chs (mat-items-lp items use-proj 0 (pvec-len items) (pvec-empty))))
-                    (res/Ok (chunks->table out-sc chs))))))))))
+           (cond
+             ((not (au/dw-cols-in-bounds-p proj (s/dw-schema-col-count sc) 0 (pvec-len proj)))
+              (res/Err (s/DwErrInvalidArg "projection column index out of bounds")))
+             ((and (null pred) id-p) (res/Ok tbl))
+             (t (let ((work (dw-vec-collect-stripe-work tbl pred)))
+                  (match (dw-vec-filter-work-slice sc work pred 0 (pvec-len work))
+                    ((res/Err e) (res/Err e))
+                    ((res/Ok items)
+                     (let* ((use-proj (if id-p (pvec-empty) proj))
+                            (out-sc (project-schema sc use-proj))
+                            (chs (mat-items-lp items use-proj 0 (pvec-len items) (pvec-empty))))
+                       (res/Ok (chunks->table out-sc chs)))))))))))
       ((p/PlanFilter inp pred)
        (match (dw-vec-eval-table cfg tables inp)
          ((res/Err e) (res/Err e))
@@ -1230,36 +1232,39 @@
                   ((res/Err e) (res/Err e))
                   ((res/Ok mrtbl)
                    (if (null mrtbl) (res/Ok nil)
-                     (let* ((lsc (c/dwtable-schema mltbl)) (rsc (c/dwtable-schema mrtbl))
-                            (lk (pvec-ref lks 0)) (rk (pvec-ref rks 0))
-                            (lty (s/dwcoldef-type (pvec-ref (s/dwschema-cols lsc) lk)))
-                            (rty (s/dwcoldef-type (pvec-ref (s/dwschema-cols rsc) rk)))
-                            (k2-ok (or (fx= nk 1)
-                                       (and (int-join-type-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols lsc) (pvec-ref lks 1))))
-                                            (int-join-type-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols rsc) (pvec-ref rks 1))))))))
-                       (if (not (and (int-join-type-p lty) (int-join-type-p rty) k2-ok))
+                     (let ((lsc (c/dwtable-schema mltbl)) (rsc (c/dwtable-schema mrtbl)))
+                       (if (or (not (au/dw-cols-in-bounds-p lks (s/dw-schema-col-count lsc) 0 nk))
+                               (not (au/dw-cols-in-bounds-p rks (s/dw-schema-col-count rsc) 0 nk)))
                          (res/Ok nil)
-                         (let* ((ms (s/dwexecconfig-max-steps cfg))
-                                (ltot (c/dwtable-total-rows mltbl))
-                                (rtot (c/dwtable-total-rows mrtbl)))
-                           ;; Total candidate pairs <= ltot (if right keys unique) or <= ltot * rtot (if dup keys).
-                           ;; Route to exact step-metering dw.exec_join whenever max-steps <= 0 (non-empty) or could trigger!
-                           (if (and (fx> ltot 0) (or (fx<= ms 0) (fx> ltot ms)))
+                         (let* ((lk (pvec-ref lks 0)) (rk (pvec-ref rks 0))
+                                (lty (s/dwcoldef-type (pvec-ref (s/dwschema-cols lsc) lk)))
+                                (rty (s/dwcoldef-type (pvec-ref (s/dwschema-cols rsc) rk)))
+                                (k2-ok (or (fx= nk 1)
+                                           (and (int-join-type-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols lsc) (pvec-ref lks 1))))
+                                                (int-join-type-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols rsc) (pvec-ref rks 1))))))))
+                           (if (not (and (int-join-type-p lty) (int-join-type-p rty) k2-ok))
                              (res/Ok nil)
-                             (let ((ht (dw-vec-build-ht mrtbl rk)))
-                               (if (and (fx> ltot 0)
-                                        (ht-has-dups-p (dwvechashtable-ht-next ht) 0 (dwvechashtable-nrows ht))
-                                        (fx> rtot 0) (fx> ltot (fx/ ms rtot)))
+                             (let* ((ms (s/dwexecconfig-max-steps cfg))
+                                    (ltot (c/dwtable-total-rows mltbl))
+                                    (rtot (c/dwtable-total-rows mrtbl)))
+                               ;; Total candidate pairs <= ltot (if right keys unique) or <= ltot * rtot (if dup keys).
+                               ;; Route to exact step-metering dw.exec_join whenever max-steps <= 0 (non-empty) or could trigger!
+                               (if (and (fx> ltot 0) (or (fx<= ms 0) (fx> ltot ms)))
                                  (res/Ok nil)
-                                 (let ((lwork (dw-vec-collect-stripe-work mltbl nil)))
-                                   (match (dw-vec-filter-work-slice lsc lwork nil 0 (pvec-len lwork))
-                                     ((res/Err e) (res/Err e))
-                                     ((res/Ok litems)
-                                      (let* ((jchs (if (fx= nk 1)
-                                                     (dw-vec-probe-join-slice ht kind lk litems 0 (pvec-len litems))
-                                                     (dw-vec-probe-join-2k-slice ht lk (pvec-ref lks 1) (pvec-ref rks 1) litems 0 (pvec-len litems))))
-                                             (jsc (make-join-schema lsc rsc kind)))
-                                        (res/Ok (chunks->table jsc jchs)))))))))))))))))))))
+                                 (let ((ht (dw-vec-build-ht mrtbl rk)))
+                                   (if (and (fx> ltot 0)
+                                            (ht-has-dups-p (dwvechashtable-ht-next ht) 0 (dwvechashtable-nrows ht))
+                                            (fx> rtot 0) (fx> ltot (fx/ ms rtot)))
+                                     (res/Ok nil)
+                                     (let ((lwork (dw-vec-collect-stripe-work mltbl nil)))
+                                       (match (dw-vec-filter-work-slice lsc lwork nil 0 (pvec-len lwork))
+                                         ((res/Err e) (res/Err e))
+                                         ((res/Ok litems)
+                                          (let* ((jchs (if (fx= nk 1)
+                                                         (dw-vec-probe-join-slice ht kind lk litems 0 (pvec-len litems))
+                                                         (dw-vec-probe-join-2k-slice ht lk (pvec-ref lks 1) (pvec-ref rks 1) litems 0 (pvec-len litems))))
+                                                 (jsc (make-join-schema lsc rsc kind)))
+                                            (res/Ok (chunks->table jsc jchs)))))))))))))))))))))))
     (_ (res/Ok nil))))
 
   ;; Check whether all stripes of tbl have 0 NULLs on column ci (zone maps AND chunk validity bitmaps).
@@ -1613,7 +1618,7 @@
                     (match (p/dwaggspec-op a0) (p/AggCountStar t) (_ nil))
                     (match (p/dwaggspec-op a1) (p/AggSum t) (_ nil))
                     (null (p/dwaggspec-expr a1))
-                    (fx>= vc 0) (fx< vc ln)
+                    (fx>= vc 0) (fx< vc ln) (fx>= lk 0) (fx< lk ln)
                     (or (null lpred) (p/dw-pred-total-p lpred))
                     (int-join-type-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols lsc) lk)))
                     (match (s/dwcoldef-type (pvec-ref (s/dwschema-cols lsc) vc)) (s/DwI64 t) (s/DwI32 t) (_ nil))
@@ -1632,7 +1637,7 @@
                     (mem-cap (let ((mb (s/dwexecconfig-max-mem-bytes cfg))) (if (and (fx> mb 0) (fx< mb 16777216)) mb 16777216))))
                (cond
                  ((or (and (fx> ltot 0) (fx<= max-steps 0))
-                      (not (and (fx< rg0 rn) (fx< rg1 rn)
+                      (not (and (fx< rg0 rn) (fx< rg1 rn) (fx>= rk 0) (fx< rk rn)
                                 (or (null lpred) (p/dw-pred-total-p lpred))
                                 (int-join-type-p (s/dwcoldef-type (pvec-ref (s/dwschema-cols rsc) rk)))
                                 (match (s/dwcoldef-type (pvec-ref (s/dwschema-cols rsc) rg0)) (s/DwStrDict t) (s/DwStrView t) (_ nil))
@@ -1686,7 +1691,7 @@
                           (match (p/dwaggspec-op a0) (p/AggCountStar t) (_ nil))
                           (match (p/dwaggspec-op a1) (p/AggSum t) (_ nil))
                           (null (p/dwaggspec-expr a1))
-                          (fx>= (p/dwaggspec-col a1) 0) (fx< (p/dwaggspec-col a1) ln)
+                          (fx>= (p/dwaggspec-col a1) 0) (fx< (p/dwaggspec-col a1) ln) (fx>= lk 0) (fx< lk ln)
                           (or (null lpred) (p/dw-pred-total-p lpred))
                           (let ((ms (s/dwexecconfig-max-steps cfg)) (ltot (c/dwtable-total-rows ltbl)))
                             (or (fx<= ltot 0) (and (fx> ms 0) (fx<= ltot ms))))
@@ -1729,21 +1734,6 @@
                           (top (av/dw-vec-grp-finalize-topn gres keys lim off)))
                      (res/Ok top)))))))))))
 
-  ;; Find position of target column index c inside pvec xs, or -1 if absent.
-  (def- pvec-find-i64 ((xs (pvec i64)) (c i64) (i i64) (n i64)) -> i64
-    (cond
-      ((fx>= i n) -1)
-      ((fx= (pvec-ref xs i) c) i)
-      (t (pvec-find-i64 xs c (fx+ i 1) n))))
-
-  ;; Append column index c to pvec xs if not already present.
-  (def- pvec-add-uniq ((xs (pvec i64)) (c i64)) -> (pvec i64)
-    (if (fx>= (pvec-find-i64 xs c 0 (pvec-len xs)) 0) xs (pvec-push xs c)))
-
-  ;; Add all indices from src[i..n) into dst uniquely.
-  (def- pvec-add-all-uniq ((src (pvec i64)) (i i64) (n i64) (dst (pvec i64))) -> (pvec i64)
-    (if (fx>= i n) dst (pvec-add-all-uniq src (fx+ i 1) n (pvec-add-uniq dst (pvec-ref src i)))))
-
   ;; True iff every DwAggSpec in aggs[i..n) has nil expr (references at most its single direct col).
   (def- aggs-direct-only-p ((aggs (pvec p/DwAggSpec)) (i i64) (n i64)) -> bool
     (cond
@@ -1757,8 +1747,8 @@
     (if (fx>= i n) (cons l r)
       (let ((c (pvec-ref gcs i)))
         (if (fx< c ln)
-          (collect-gcs-lr gcs ln (fx+ i 1) n (pvec-add-uniq l c) r)
-          (collect-gcs-lr gcs ln (fx+ i 1) n l (pvec-add-uniq r (fx- c ln)))))))
+          (collect-gcs-lr gcs ln (fx+ i 1) n (au/dw-pvec-add-uniq l c) r)
+          (collect-gcs-lr gcs ln (fx+ i 1) n l (au/dw-pvec-add-uniq r (fx- c ln)))))))
 
   ;; Partition direct aggregate column indices aggs[i..n) into left and right needed sets.
   (def- collect-aggs-lr ((aggs (pvec p/DwAggSpec)) (ln i64) (i i64) (n i64) (l (pvec i64)) (r (pvec i64)))
@@ -1767,21 +1757,21 @@
       (let ((c (p/dwaggspec-col (pvec-ref aggs i))))
         (cond
           ((fx< c 0) (collect-aggs-lr aggs ln (fx+ i 1) n l r))
-          ((fx< c ln) (collect-aggs-lr aggs ln (fx+ i 1) n (pvec-add-uniq l c) r))
-          (t (collect-aggs-lr aggs ln (fx+ i 1) n l (pvec-add-uniq r (fx- c ln))))))))
+          ((fx< c ln) (collect-aggs-lr aggs ln (fx+ i 1) n (au/dw-pvec-add-uniq l c) r))
+          (t (collect-aggs-lr aggs ln (fx+ i 1) n l (au/dw-pvec-add-uniq r (fx- c ln))))))))
 
   ;; Remap one joined column index c from [0..ln+rn) into pruned [0..len(lneed)+len(rneed)).
   (def- remap-join-col ((c i64) (ln i64) (lneed (pvec i64)) (rneed (pvec i64))) -> i64
     (cond
       ((fx< c 0) -1)
-      ((fx< c ln) (pvec-find-i64 lneed c 0 (pvec-len lneed)))
+      ((fx< c ln) (au/dw-pvec-find-i64 lneed c 0 (pvec-len lneed)))
       (t
-       (fx+ (pvec-len lneed) (pvec-find-i64 rneed (fx- c ln) 0 (pvec-len rneed))))))
+       (fx+ (pvec-len lneed) (au/dw-pvec-find-i64 rneed (fx- c ln) 0 (pvec-len rneed))))))
 
   ;; Remap a pvec of column indices via one side's needed list.
   (def- remap-side-keys ((ks (pvec i64)) (need (pvec i64)) (i i64) (n i64) (acc (pvec i64))) -> (pvec i64)
     (if (fx>= i n) acc
-      (remap-side-keys ks need (fx+ i 1) n (pvec-push acc (pvec-find-i64 need (pvec-ref ks i) 0 (pvec-len need))))))
+      (remap-side-keys ks need (fx+ i 1) n (pvec-push acc (au/dw-pvec-find-i64 need (pvec-ref ks i) 0 (pvec-len need))))))
 
   ;; Remap gcs into pruned join column positions.
   (def- remap-join-gcs ((gcs (pvec i64)) (ln i64) (lneed (pvec i64)) (rneed (pvec i64))
@@ -1818,12 +1808,13 @@
                (rn (s/dw-schema-col-count (c/dwtable-schema rtbl))))
           (if (not (and (identity-proj-p lproj ln) (identity-proj-p rproj rn)))
             (res/Ok (cons nil nil))
-            (let* ((l0 (pvec-add-all-uniq lks 0 (pvec-len lks) (pvec-empty)))
-                   (r0 (pvec-add-all-uniq rks 0 (pvec-len rks) (pvec-empty)))
+            (let* ((l0 (au/dw-pvec-add-all-uniq lks 0 (pvec-len lks) (pvec-empty)))
+                   (r0 (au/dw-pvec-add-all-uniq rks 0 (pvec-len rks) (pvec-empty)))
                    (lr1 (collect-gcs-lr gcs ln 0 (pvec-len gcs) l0 r0))
                    (lr2 (collect-aggs-lr aggs ln 0 (pvec-len aggs) (car lr1) (cdr lr1)))
                    (lneed (car lr2)) (rneed (cdr lr2)))
               (if (or (fx= (pvec-len lneed) 0) (fx= (pvec-len rneed) 0)
+                      (not (au/dw-cols-in-bounds-p lneed ln 0 (pvec-len lneed))) (not (au/dw-cols-in-bounds-p rneed rn 0 (pvec-len rneed)))
                       (and (fx>= (pvec-len lneed) ln) (fx>= (pvec-len rneed) rn)))
                 (res/Ok (cons nil nil))
                 (let* ((lks2 (remap-side-keys lks lneed 0 (pvec-len lks) (pvec-empty)))
@@ -1878,7 +1869,9 @@
             (res/Ok mrs)
             (match (dw-vec-eval-plan cfg tables (p/PlanHashAgg (p/PlanScan tn proj pred) gcs aggs))
               ((res/Err e) (res/Err e))
-              ((res/Ok rs) (res/Ok (dw-vec-topn-rows rs keys lim off))))))))
+              ((res/Ok rs) (if (and (not (null rs)) (not (au/dw-sort-keys-in-bounds-p keys (pvec-len (car rs)) 0 (pvec-len keys))))
+                             (res/Err (s/DwErrInvalidArg "sort key column index out of bounds"))
+                             (res/Ok (dw-vec-topn-rows rs keys lim off)))))))))
       ((p/PlanHashAgg inp gcs aggs)
        (match inp
          ((p/PlanScan tn proj pred)
@@ -1932,9 +1925,12 @@
        (if (not (map-has tables tn))
          (res/Err (s/DwErrNotFound (cat "table not found: " tn)))
          (let* ((empty-sc (s/make-dwschema "" (pvec-empty) (pvec-empty) 0))
-                (tbl (map-get-or tables tn (c/dw-table-from-stripes empty-sc (pvec-empty)))))
-           (limit-scan-stripes (c/dwtable-schema tbl) (c/dwtable-stripes tbl) pred proj 0
-                               (pvec-len (c/dwtable-stripes tbl)) (if (fx< off 0) 0 off) lim nil))))
+                (tbl (map-get-or tables tn (c/dw-table-from-stripes empty-sc (pvec-empty))))
+                (sc (c/dwtable-schema tbl)))
+           (if (not (au/dw-cols-in-bounds-p proj (s/dw-schema-col-count sc) 0 (pvec-len proj)))
+             (res/Err (s/DwErrInvalidArg "projection column index out of bounds"))
+             (limit-scan-stripes sc (c/dwtable-stripes tbl) pred proj 0
+                                 (pvec-len (c/dwtable-stripes tbl)) (if (fx< off 0) 0 off) lim nil)))))
       ((p/PlanProject inp es _)
        (match (dw-vec-eval-plan cfg tables inp)
          ((res/Err e) (res/Err e))
@@ -1942,11 +1938,15 @@
       ((p/PlanTopN inp keys lim off)
        (match (dw-vec-eval-plan cfg tables inp)
          ((res/Err e) (res/Err e))
-         ((res/Ok rs) (res/Ok (dw-vec-topn-rows rs keys lim off)))))
+         ((res/Ok rs) (if (and (not (null rs)) (not (au/dw-sort-keys-in-bounds-p keys (pvec-len (car rs)) 0 (pvec-len keys))))
+                        (res/Err (s/DwErrInvalidArg "sort key column index out of bounds"))
+                        (res/Ok (dw-vec-topn-rows rs keys lim off))))))
       ((p/PlanSort inp keys)
        (match (dw-vec-eval-plan cfg tables inp)
          ((res/Err e) (res/Err e))
-         ((res/Ok rs) (res/Ok (ea/dw-exec-sort-rows rs keys)))))
+         ((res/Ok rs) (if (and (not (null rs)) (not (au/dw-sort-keys-in-bounds-p keys (pvec-len (car rs)) 0 (pvec-len keys))))
+                        (res/Err (s/DwErrInvalidArg "sort key column index out of bounds"))
+                        (res/Ok (ea/dw-exec-sort-rows rs keys))))))
       ((p/PlanLimit inp lim off)
        (match (dw-vec-eval-plan cfg tables inp)
          ((res/Err e) (res/Err e))
