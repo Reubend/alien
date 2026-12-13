@@ -746,7 +746,16 @@
                  (ma (at (s/ukfstate-mean (s/ukfupdate-state fast)) 0)) (mb (at (s/ukfstate-mean (s/ukfupdate-state gen)) 0)))
              (and (rel-close? a b tol) (rel-close? ma mb tol))))))))))
 
-;; 6x2 fast-path consistency: exactly singular P0, -0.0 mean lanes, and an ill-conditioned S posterior.
+;; Antithetic 2D observation: row 0 -> (0, 0), rows 1..rows-1 -> (1, -1) for singular/indefinite S regressions.
+(def- anti-obs-loop ((rows i64) (r i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= r rows) out
+    (anti-obs-loop rows (fx+ r 1) (f64-vec-set (f64-vec-set out (fx* r 2) 1.0) (fx+ (fx* r 2) 1) -1.0))))
+
+;; Batch wrapper for the antithetic 2D observation.
+(def- anti-obs-batch ((_pts f64-vec) (rows i64) (_d i64)) -> f64-vec
+  (anti-obs-loop rows 1 (f64-vec-make (fx* rows 2) 0.0)))
+
+;; 6x2 fast-path consistency: singular P0, -0.0 mean lanes, ill-conditioned S, singular/indefinite S, and +Inf c0.
 (def- ukf-6x2-consistency-regressions ((o s/SlamLimits)) -> bool
   (let* ((mp (s/make-merweparams 0.7 2.0 0.0)) (x0 (f64-vec-make 6 0.0))
          (q (diag6-pair 0.01 0 0 0.0)) (rn (f64-vec-from-list (list 1.0 0.0 0.0 1.0)))
@@ -761,8 +770,19 @@
                     (f64-vec-from-list (list 0.5 0.0)) rn 0 1.0e-9))
          (mp1 (s/make-merweparams 1.0 2.0 0.0)) (rn8 (f64-vec-from-list (list 1.0e-8 0.0 0.0 1.0e-8)))
          (ok-sinv (fast-vs-general? o (s/make-ukfstate x0 (diag6-pair 1.0e4 0 0 0.0)) mp1 ukf-id-batch q collin-batch
-                    (f64-vec-from-list (list 0.5 0.5)) rn8 0 1.0e-6)))
-    (and ok-sing ok-negz ok-sinv)))
+                    (f64-vec-from-list (list 0.5 0.5)) rn8 0 1.0e-6))
+         (u1 (s/make-ukfstate x0 (diag6-pair 1.0 0 0 0.0))) (q1 (diag6-pair 1.0 0 0 0.0))
+         (mps (s/make-merweparams 2.0 0.0 -5.0))
+         (rsing (f64-vec-from-list (list 2408.5 2393.5 2393.5 2408.5)))
+         (rindf (f64-vec-from-list (list 2408.5 2393.5 2393.5 (f64- 2408.5 4.0e-13))))
+         (ok-ssing (and (match (s/ukf-step-batch o u1 mps ukf-id-batch q1 anti-obs-batch z rsing -1 -1) ((r/Err _) t) ((r/Ok _) nil))
+                        (match (s/ukf-step-batch o u1 mps ukf-id-batch q1 anti-obs-batch z rindf -1 -1) ((r/Err _) t) ((r/Ok _) nil))))
+         (u-asym (s/make-ukfstate x0 (f64-vec-set (diag6-pair 1.0 0 0 0.0) 1 0.5)))
+         (mp-inf (s/make-merweparams 2.0 2.0 1.0e308))
+         (ok-c0inf (match (s/ukf-step-batch o u-asym mp-inf ukf-id-batch q1 ukf6-proj2-batch z rn -1 -1)
+                     ((r/Err e) (equal e "slam: invalid UKF state or spread"))
+                     ((r/Ok _) nil))))
+    (and ok-sing ok-negz ok-sinv ok-ssing ok-c0inf)))
 
 ;; Verifies bit-exact 4-wide LCG uniformity against scalar next-seed for arbitrary particle counts n.
 (def- pf-prng-match? ((us f64-vec) (seed i64) (i i64) (n i64)) -> bool
