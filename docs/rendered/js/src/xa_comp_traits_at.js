@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 112 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 115 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -420,6 +420,10 @@ function xaTratBindKids(x, whole, adisp, ivs, ctx) {
     return null;
   } else if (al_equal(h, "record")) {
     return xaTratBindRecKids(x, whole);
+  } else if ((al_equal(h, "dyn") && al_equal(xaListLen(x), 2n))) {
+    return xaTratBindDynKids(nth(1n, x), whole, adisp, ctx);
+  } else if (al_truthy(xaTrdynNameP(h))) {
+    return xaTratDynEffKids(tail(x), null);
   } else if ((!(xaVecnParse(x) === null))) {
     const pr = xaVecnParse(x);
     if ((xaVecnLenOkP(nth(2n, pr)) === null)) {
@@ -453,6 +457,41 @@ function xaTratBindRecKids(x, whole) {
     return xaTratUndeclared(whole, rv);
   } else {
     return xaRecRawFieldTypes(x);
+  }
+}
+
+/**
+ * Type positions of a `(dyn spec)` associated type binding: validates the spec's trait and collects its effect
+ * arguments and associated-type binding values for the binding walk.
+ */
+function xaTratBindDynKids(spec, whole, adisp, ctx) {
+  const p = xaTrdynSpecParse(spec);
+  const tlow = nth(0n, p);
+  const _k = (
+    (xaTrmpTrec(tlow, ctx) === null)
+      ? (() => { throw new Error(("Type error: unknown trait " + (tlow + " in a dyn type"))); })()
+      : true
+  );
+  return xaTratDynEffKids(nth(1n, p), xaTratDynValKids(nth(2n, p), null));
+}
+
+/** Collects the value types of `(name . type)` associated-type bindings inside a `(dyn ...)` spec. */
+function xaTratDynValKids(bs, acc) {
+  if ((bs === null)) {
+    return acc;
+  } else {
+    return xaTratDynValKids(tail(bs), cons(tail(head(bs)), acc));
+  }
+}
+
+/** Flattens `(dyn ...)` effect arguments (bare `!cap` or `(!cap1 !cap2)`) onto `acc` for symbol validation. */
+function xaTratDynEffKids(es, acc) {
+  if ((es === null)) {
+    return acc;
+  } else if (pairp(head(es))) {
+    return xaTratDynEffKids(tail(es), xaAppendFast(head(es), acc));
+  } else {
+    return xaTratDynEffKids(tail(es), cons(head(es), acc));
   }
 }
 
@@ -497,6 +536,7 @@ function xaTratChkBindSym(x, whole, adisp, ivs, ctx) {
     al_truthy(xaSbHasP(("ty:" + low), ctx)) ||
     al_truthy(xaSbHasP(("tya:" + low), ctx)) ||
     al_truthy(xaSbHasP(("at:" + low), ctx)) ||
+    al_truthy(xaTrdynNameP(low)) ||
     al_truthy(xaStrIn(low, "t", "nil")))) {
     return true;
   } else {

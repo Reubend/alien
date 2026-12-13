@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 110 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 114 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -416,6 +416,56 @@ pub fn xa_gtyp_type_has_nt_p(t0: Val, st0: Val, subst: Val) -> Val {
         } else {
             xa_gtyp_type_has_nt_loop(vec![d], st0, subst)
         }
+    }
+}
+
+/// True when any type term in `ts` contains a nominal newtype under substitution `subst`.
+pub fn xa_gtyp_any_nt_subst_p(ts: Val, st0: Val, subst: Val) -> Val {
+    if ts.is_none() {
+        None
+    } else if al_truthy(&(xa_gtyp_type_has_nt_p(head(ts), st0, subst))) {
+        true
+    } else {
+        xa_gtyp_any_nt_subst_p(tail(ts), st0, subst)
+    }
+}
+
+/// True under `--strict-types` when either side of an incompatible join carries a nominal newtype, so the join
+/// closes to `(or d1 d2)` instead of widening to gradual `any` (`ja`) and silently forging erased newtypes.
+pub fn xa_gtyp_strict_nt_split_p(d1: Val, d2: Val, subst: Val) -> Val {
+    if al_truthy(&(xa_gtyp_subst_strict_p(subst))) {
+        {
+            let st0 = xa_sb_get_val(" ?st0", subst);
+            if (!st0.is_none()) {
+                al_or(xa_gtyp_type_has_nt_p(d1, st0, subst), || xa_gtyp_type_has_nt_p(d2, st0, subst))
+            } else {
+                None
+            }
+        }
+    } else {
+        None
+    }
+}
+
+/// True under `--strict-types` when any slot type in `ts` carries a nominal newtype.
+pub fn xa_gtyp_strict_any_nt_p(ts: Val, subst: Val) -> Val {
+    if al_truthy(&(xa_gtyp_subst_strict_p(subst))) {
+        {
+            let st0 = xa_sb_get_val(" ?st0", subst);
+            (if (!st0.is_none()) { xa_gtyp_any_nt_subst_p(ts, st0, subst) } else { None })
+        }
+    } else {
+        None
+    }
+}
+
+/// Joins two bare type names `d1` and `d2`, closing incompatible newtype joins to `(or d1 d2)` under `--strict-types`.
+pub fn xa_gtyp_join_strs_strict(d1: Val, d2: Val, subst: Val) -> Val {
+    let jr = xa_gtyp_join_strs(d1, d2);
+    if (jr.is_none() && al_truthy(&(xa_gtyp_strict_nt_split_p(d1, d2, subst)))) {
+        xa_gtyp_mk_or_in(vec![d1, d2], subst)
+    } else {
+        xa_gtyp_join_keep_neg(jr, d1, d2, subst)
     }
 }
 
@@ -1930,6 +1980,7 @@ pub fn xa_gtyp_vecref_het_dyn(lits: Val, state: Val, dyn1: Val) -> Val {
     if (!pairp(lits)) {
         cons(None, dyn1)
     } else if (al_truthy(&(xa_gtyp_any_typed_pid_p(lits, sub))) ||
+        al_truthy(&(xa_gtyp_strict_any_nt_p(lits, sub))) ||
         ((!(al_truthy(&(xa_gtyp_any_neg_p(lits, sub))))) && al_truthy(&(xa_gtyp_type_has_eff_p(lits))))) {
         let jr = xa_gtyp_join_list(lits, dyn1, state[10]);
         let jt = head(jr);

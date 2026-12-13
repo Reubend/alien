@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 177 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -464,6 +464,10 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] AlVal xa_trdyn_rw_mrecs(auto recs, auto ctx, auto acc);
 [[nodiscard]] AlVal xa_trdyn_rw_ps(auto ps, auto ctx, auto acc);
 [[nodiscard]] AlVal xa_trdyn_rw_trecs(auto tns, auto ctx0, auto ctx);
+[[nodiscard]] AlVal xa_trdyn_ab_specs(auto notes, auto ctx, auto acc);
+[[nodiscard]] AlVal xa_trdyn_ab_bind_specs(auto bs, auto ctx, auto acc);
+[[nodiscard]] AlVal xa_trdyn_rw_ab_all(auto notes, auto ctx0, auto ctx);
+[[nodiscard]] AlVal xa_trdyn_rw_ab_loop(auto notes, auto ctx0, auto ctx, auto ppseen, auto nacc);
 [[nodiscard]] AlVal xa_trdyn_note_noms(auto specs, auto ctx);
 [[nodiscard]] AlVal xa_trdyn_show_binds(auto bs, auto acc);
 [[nodiscard]] AlVal xa_trdyn_show_sets(auto sets, auto acc);
@@ -2145,11 +2149,16 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     }(),
     nullptr
   );
-  const auto specs = xa_trdyn_collect(al_list(forms), xa_trdyn_trec_specs(tns, ctx0, nullptr), ctx0);
+  const auto notes = xa_trmp_notes(ctx0);
+  const auto specs = xa_trdyn_collect(
+    al_list(forms),
+    xa_trdyn_ab_specs(notes, ctx0, xa_trdyn_trec_specs(tns, ctx0, nullptr)),
+    ctx0
+  );
   if (al_is_null(specs)) {
     return r;
   } else {
-    const auto ctx = xa_trdyn_rw_trecs(tns, ctx0, ctx0);
+    const auto ctx = xa_trdyn_rw_ab_all(notes, ctx0, xa_trdyn_rw_trecs(tns, ctx0, ctx0));
     const auto mr = xa_trdyn_metas(al_reverse(specs), ctx, nullptr, nullptr);
     return al_cons(xa_append_fast(al_tail(mr), xa_trdyn_rw(forms, ctx)), xa_trdyn_note_noms(specs, ctx));
   }
@@ -2311,6 +2320,144 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       ctx0,
       al_if((al_is_null(tr) || al_is_null(xa_trdyn_collect_ty(xa_trdyn_trec_types(tr), nullptr, ctx0))), [&]() { return ctx; }, [&]() { return xa_avl_put(al_cat("t:", al_head(tns)), xa_trdyn_rw_trec(tr, ctx0), ctx); })
     );
+  }
+}
+
+/// Collects dyn specs written in local impls' associated-type bindings (`(:type A (dyn T))`), which Pass A lowered
+/// into `ctx` before `xa-trdyn-pass-a` ran.
+[[nodiscard]] AlVal xa_trdyn_ab_specs(auto notes, auto ctx, auto acc) {
+  if (al_is_null(notes)) {
+    return acc;
+  } else {
+    return xa_trdyn_ab_specs(
+      al_tail(notes),
+      ctx,
+      xa_trdyn_ab_bind_specs(al_nth(int64_t{6}, al_head(notes)), ctx, acc)
+    );
+  }
+}
+
+/// Collects dyn specs from one `(name . type)` associated-type binding list.
+[[nodiscard]] AlVal xa_trdyn_ab_bind_specs(auto bs, auto ctx, auto acc) {
+  if (al_is_null(bs)) {
+    return acc;
+  } else {
+    return xa_trdyn_ab_bind_specs(
+      al_tail(bs),
+      ctx,
+      xa_trdyn_collect_ty(al_list(al_tail(al_head(bs))), acc, ctx)
+    );
+  }
+}
+
+/// Rewrites `(dyn ...)` inside a `(name . type)` associated-type binding list.
+[[nodiscard]] AlVal xa_trdyn_rw_ab_binds(auto bs, auto ctx, auto acc) {
+  if (al_is_null(bs)) {
+    return al_reverse(acc);
+  } else {
+    return xa_trdyn_rw_ab_binds(
+      al_tail(bs),
+      ctx,
+      al_cons(al_cons(al_head(al_head(bs)), xa_trdyn_rw_ty(al_tail(al_head(bs)), ctx)), acc)
+    );
+  }
+}
+
+/// Rewrites associated-type bindings inside `pp:<trait>` parameterized impl records.
+[[nodiscard]] AlVal xa_trdyn_rw_pp_recs(auto recs, auto ctx, auto acc) {
+  if (al_is_null(recs)) {
+    return al_reverse(acc);
+  } else {
+    const auto rec = al_head(recs);
+    return xa_trdyn_rw_pp_recs(
+      al_tail(recs),
+      ctx,
+      al_cons([&]() -> AlVal {
+        if (al_is_null(al_nth(int64_t{3}, rec))) {
+          return rec;
+        } else {
+          return xa_tref_put_nth(
+            rec,
+            int64_t{3},
+            xa_trdyn_rw_ab_binds(al_nth(int64_t{3}, rec), ctx, nullptr),
+            nullptr
+          );
+        }
+      }(), acc)
+    );
+  }
+}
+
+/// Rewrites associated-type bindings inside `ab:`, `pp:`, `p:`, and ` ?mpimpls` entries of `ctx`.
+[[nodiscard]] AlVal xa_trdyn_rw_ab_all(auto notes, auto ctx0, auto ctx) {
+  if (al_is_null(notes)) {
+    return ctx;
+  } else {
+    return xa_trdyn_rw_ab_loop(notes, ctx0, ctx, nullptr, nullptr);
+  }
+}
+
+/// Worker of `xa-trdyn-rw-ab-all` updating concrete `ab:`, parameterized `pp:`/`p:`, and ` ?mpimpls` notes.
+[[nodiscard]] AlVal xa_trdyn_rw_ab_loop(auto notes, auto ctx0, auto ctx, auto ppseen, auto nacc) {
+  if (al_is_null(notes)) {
+    return xa_avl_put(" ?mpimpls", al_reverse(nacc), ctx);
+  } else {
+    const auto info = al_head(notes);
+    const auto bs = al_nth(int64_t{6}, info);
+    if (al_is_null(bs) || al_is_null(xa_trdyn_ab_bind_specs(bs, ctx0, nullptr))) {
+      return xa_trdyn_rw_ab_loop(al_tail(notes), ctx0, ctx, ppseen, al_cons(info, nacc));
+    } else {
+      const auto tlow = al_nth(int64_t{0}, info);
+      const auto nbs = xa_trdyn_rw_ab_binds(bs, ctx0, nullptr);
+      const auto ninfo = xa_tref_put_nth(info, int64_t{6}, nbs, nullptr);
+      const auto ivars = al_nth(int64_t{5}, info);
+      if (al_is_null(ivars)) {
+        const auto ident = xa_trmp_tuple_ident(al_nth(int64_t{3}, info));
+        return xa_trdyn_rw_ab_loop(
+          al_tail(notes),
+          ctx0,
+          xa_avl_put(al_cat("ab:", xa_tr_k2(tlow, ident)), nbs, ctx),
+          ppseen,
+          al_cons(ninfo, nacc)
+        );
+      } else {
+        const auto p0 = al_head(al_nth(int64_t{2}, info));
+        const auto ctx1 = [&]() -> AlVal {
+          if (al_is_null(al_tail(al_nth(int64_t{2}, info))) &&
+            al_eq(al_head(p0), al_sym("k")) &&
+            al_truthy(al_nth(int64_t{7}, info))) {
+            const auto pk = al_cat("p:", xa_tr_k2(tlow, al_nth(int64_t{1}, p0)));
+            const auto ph = xa_avl_get(pk, ctx);
+            if (al_is_null(ph)) {
+              return ctx;
+            } else {
+              return xa_avl_put(pk, xa_tref_put_nth(al_tail(ph), int64_t{4}, nbs, nullptr), ctx);
+            }
+          } else {
+            return ctx;
+          }
+        }();
+        const auto ctx2 = [&]() -> AlVal {
+          if (al_truthy(xa_sb_has_p(tlow, ppseen))) {
+            return ctx1;
+          } else {
+            const auto pph = xa_avl_get(al_cat("pp:", tlow), ctx1);
+            if (al_is_null(pph)) {
+              return ctx1;
+            } else {
+              return xa_avl_put(al_cat("pp:", tlow), xa_trdyn_rw_pp_recs(al_tail(pph), ctx0, nullptr), ctx1);
+            }
+          }
+        }();
+        return xa_trdyn_rw_ab_loop(
+          al_tail(notes),
+          ctx0,
+          ctx2,
+          xa_avl_put(tlow, true, ppseen),
+          al_cons(ninfo, nacc)
+        );
+      }
+    }
   }
 }
 

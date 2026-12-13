@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 177 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1637,11 +1637,16 @@ func xaTrdynPassA(forms0 any, r any) any {
 		}(),
 		nil,
 	)
-	specs := xaTrdynCollect([]any{forms}, xaTrdynTrecSpecs(tns, ctx0, nil), ctx0)
+	notes := xaTrmpNotes(ctx0)
+	specs := xaTrdynCollect(
+		[]any{forms},
+		xaTrdynAbSpecs(notes, ctx0, xaTrdynTrecSpecs(tns, ctx0, nil)),
+		ctx0,
+	)
 	if (specs == nil) {
 		return r
 	} else {
-		ctx := xaTrdynRwTrecs(tns, ctx0, ctx0)
+		ctx := xaTrdynRwAbAll(notes, ctx0, xaTrdynRwTrecs(tns, ctx0, ctx0))
 		mr := xaTrdynMetas(reverse(specs), ctx, nil, nil)
 		return alCons(xaAppendFast(alTail(mr), xaTrdynRw(forms, ctx)), xaTrdynNoteNoms(specs, ctx))
 	}
@@ -1786,6 +1791,117 @@ func xaTrdynRwTrecs(tns any, ctx0 any, ctx any) any {
 			ctx0,
 			func() any { if ((tr == nil) || (xaTrdynCollectTy(xaTrdynTrecTypes(tr), nil, ctx0) == nil)) { return ctx }; return xaAvlPut(alCat("t:", alHead(tns)), xaTrdynRwTrec(tr, ctx0), ctx) }(),
 		)
+	}
+}
+
+// Collects dyn specs written in local impls' associated-type bindings (`(:type A (dyn T))`), which Pass A lowered
+// into `ctx` before `xa-trdyn-pass-a` ran.
+func xaTrdynAbSpecs(notes any, ctx any, acc any) any {
+	if (notes == nil) {
+		return acc
+	} else {
+		return xaTrdynAbSpecs(alTail(notes), ctx, xaTrdynAbBindSpecs(nth(6, alHead(notes)), ctx, acc))
+	}
+}
+
+// Collects dyn specs from one `(name . type)` associated-type binding list.
+func xaTrdynAbBindSpecs(bs any, ctx any, acc any) any {
+	if (bs == nil) {
+		return acc
+	} else {
+		return xaTrdynAbBindSpecs(alTail(bs), ctx, xaTrdynCollectTy([]any{alTail(alHead(bs))}, acc, ctx))
+	}
+}
+
+// Rewrites `(dyn ...)` inside a `(name . type)` associated-type binding list.
+func xaTrdynRwAbBinds(bs any, ctx any, acc any) any {
+	if (bs == nil) {
+		return reverse(acc)
+	} else {
+		return xaTrdynRwAbBinds(
+			alTail(bs),
+			ctx,
+			alCons(alCons(alHead(alHead(bs)), xaTrdynRwTy(alTail(alHead(bs)), ctx)), acc),
+		)
+	}
+}
+
+// Rewrites associated-type bindings inside `pp:<trait>` parameterized impl records.
+func xaTrdynRwPpRecs(recs any, ctx any, acc any) any {
+	if (recs == nil) {
+		return reverse(acc)
+	} else {
+		rec := alHead(recs)
+		return xaTrdynRwPpRecs(
+			alTail(recs),
+			ctx,
+			alCons(func() any { if (nth(3, rec) == nil) { return rec }; return xaTrefPutNth(rec, 3, xaTrdynRwAbBinds(nth(3, rec), ctx, nil), nil) }(), acc),
+		)
+	}
+}
+
+// Rewrites associated-type bindings inside `ab:`, `pp:`, `p:`, and ` ?mpimpls` entries of `ctx`.
+func xaTrdynRwAbAll(notes any, ctx0 any, ctx any) any {
+	if (notes == nil) {
+		return ctx
+	} else {
+		return xaTrdynRwAbLoop(notes, ctx0, ctx, nil, nil)
+	}
+}
+
+// Worker of `xa-trdyn-rw-ab-all` updating concrete `ab:`, parameterized `pp:`/`p:`, and ` ?mpimpls` notes.
+func xaTrdynRwAbLoop(notes any, ctx0 any, ctx any, ppseen any, nacc any) any {
+	if (notes == nil) {
+		return xaAvlPut(" ?mpimpls", reverse(nacc), ctx)
+	} else {
+		info := alHead(notes)
+		bs := nth(6, info)
+		if ((bs == nil) || (xaTrdynAbBindSpecs(bs, ctx0, nil) == nil)) {
+			return xaTrdynRwAbLoop(alTail(notes), ctx0, ctx, ppseen, alCons(info, nacc))
+		} else {
+			tlow := nth(0, info)
+			nbs := xaTrdynRwAbBinds(bs, ctx0, nil)
+			ninfo := xaTrefPutNth(info, 6, nbs, nil)
+			ivars := nth(5, info)
+			if (ivars == nil) {
+				ident := xaTrmpTupleIdent(nth(3, info))
+				return xaTrdynRwAbLoop(
+					alTail(notes),
+					ctx0,
+					xaAvlPut(alCat("ab:", xaTrK2(tlow, ident)), nbs, ctx),
+					ppseen,
+					alCons(ninfo, nacc),
+				)
+			} else {
+				p0 := alHead(nth(2, info))
+				ctx1 := func() any {
+					if ((alTail(nth(2, info)) == nil) && alEq(alHead(p0), alSym("k")) && alTruthy(nth(7, info))) {
+						pk := alCat("p:", xaTrK2(tlow, nth(1, p0)))
+						ph := xaAvlGet(pk, ctx)
+						if (ph == nil) {
+							return ctx
+						} else {
+							return xaAvlPut(pk, xaTrefPutNth(alTail(ph), 4, nbs, nil), ctx)
+						}
+					} else {
+						return ctx
+					}
+				}()
+				ctx2 := func() any {
+					if alTruthy(xaSbHasP(tlow, ppseen)) {
+						return ctx1
+					} else {
+						pph := xaAvlGet(alCat("pp:", tlow), ctx1)
+						if (pph == nil) {
+							return ctx1
+						} else {
+							return xaAvlPut(alCat("pp:", tlow), xaTrdynRwPpRecs(alTail(pph), ctx0, nil), ctx1)
+						}
+					}
+				}()
+				return xaTrdynRwAbLoop(alTail(notes), ctx0, ctx2, xaAvlPut(tlow, true, ppseen), alCons(ninfo, nacc))
+			}
+		}
 	}
 }
 

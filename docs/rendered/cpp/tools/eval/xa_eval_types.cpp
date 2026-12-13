@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 192 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 193 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5158,6 +5158,30 @@ template <typename K>
   }
 }
 
+/// Binds `bind`/`mv-let` variables into `env`, preferring explicit `(x T)` annotations over positional `ptys`.
+// local
+[[nodiscard]] AlVal xae_t15_infer_bind_env(auto ps, auto ptys, auto env) {
+  if (!al_is_pair(ps)) {
+    return env;
+  } else {
+    const auto p = al_head(ps);
+    const auto pty = al_if(al_is_pair(ptys), [&]() { return al_head(ptys); }, [&]() { return nullptr; });
+    return xae_t15_infer_bind_env(
+      al_tail(ps),
+      al_if(al_is_pair(ptys), [&]() { return al_tail(ptys); }, [&]() { return nullptr; }),
+      [&]() -> AlVal {
+        if (al_is_pair(p) && al_is_sym(al_head(p)) && (!al_is_null(al_head(p)))) {
+          return al_put(env, al_string_downcase(al_str(al_head(p))), al_if(al_is_pair(al_tail(p)), [&]() { return al_head(al_tail(p)); }, [&]() { return pty; }));
+        } else if (al_is_sym(p) && (!al_is_null(p))) {
+          return al_put(env, al_string_downcase(al_str(p)), pty);
+        } else {
+          return env;
+        }
+      }()
+    );
+  }
+}
+
 /// Infers a conservative raw surface type for a call form, matching the native monomorphizer (no untyped `cons`/`map`/empty `list`).
 // local
 [[nodiscard]] AlVal xae_t15_infer_call_raw_ty(std::string h, auto args, auto env, auto ctx) {
@@ -5174,6 +5198,26 @@ template <typename K>
         xae_t15_infer_let_env(al_head(args), env, env, al_equal(h, "let*"), ctx),
         ctx
       );
+    } else {
+      return nullptr;
+    }
+  } else if (al_equal(h, "bind") || al_equal(h, "mv-let")) {
+    if (al_is_pair(args) && al_is_pair(al_tail(args))) {
+      const auto pty = xae_t15_infer_raw_ty(al_head(al_tail(args)), env, ctx);
+      const auto ptys = [&]() -> AlVal {
+        if (al_is_null(pty)) {
+          return nullptr;
+        } else if (al_is_pair(pty) &&
+          al_truthy(xae_proper_list_p(pty)) &&
+          al_is_sym(al_head(pty)) &&
+          al_equal(al_string_downcase(al_str(al_head(pty))), "values")) {
+          return al_tail(pty);
+        } else {
+          return al_list(pty);
+        }
+      }();
+      const auto env2 = xae_t15_infer_bind_env(al_head(args), ptys, env);
+      return xae_t15_infer_seq_raw_ty(al_tail(al_tail(args)), env2, ctx);
     } else {
       return nullptr;
     }
@@ -5309,12 +5353,24 @@ template <typename K>
       return al_sym(xae_xat_dvar_owner(al_sym(h), smap));
     } else if (al_truthy(xae_t15r_raw_hook_p(h, smap))) {
       return xae_t15r_raw_hook(h, args, env, ctx);
+    } else if (al_equal(h, "get") ||
+      al_equal(h, "map-get") ||
+      al_equal(h, "get-or") ||
+      al_equal(h, "map-get-or")) {
+      return xae_t15r_map_rec_read(h, args, env, ctx);
     } else if (al_equal(h, "list")) {
       const auto u = xae_t15_uniform_raw_ty(args, env, ctx, nullptr);
       if (al_is_null(u)) {
         return nullptr;
       } else {
         return al_list(al_sym("list"), u);
+      }
+    } else if (al_equal(h, "vec")) {
+      const auto u = xae_t15_uniform_raw_ty(args, env, ctx, nullptr);
+      if (al_is_null(u)) {
+        return nullptr;
+      } else {
+        return al_list(al_sym("vec"), u);
       }
     } else if (al_equal(h, "len") ||
       al_equal(h, "fx+") ||

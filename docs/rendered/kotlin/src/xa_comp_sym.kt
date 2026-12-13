@@ -443,11 +443,11 @@ fun xaSymJoinGen(d1: Any?, d2: Any?): Any? {
 }
 
 // Branch-join result for the generic join's union arm: the exact closed symbol union when both sides are
-// symbol types, else the ordinary `(or d1 d2)` descriptor.
-fun xaSymJoinOr(d1: Any?, d2: Any?): Any? {
+// symbol types, else the ordinary `(or d1 d2)` descriptor (preserving `subst` for budget diagnostics).
+fun xaSymJoinOr(d1: Any?, d2: Any?, subst: Any?): Any? {
     val sj = xaSymJoinGen(d1, d2)
     if (sj == null) {
-        return xaGtypMkOr(listOf(d1, d2))
+        return xaGtypMkOrIn(listOf(d1, d2), subst)
     } else {
         return sj
     }

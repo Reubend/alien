@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 192 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 193 fns, 0 structs | 1 effectful]
 -module(alien_mod).
 -export([xae_parse_type_alias_hdr/1, xae_split_mod_prefix_loop/3, xae_split_mod_prefix/1, xae_lookup_tdecl_arity/2, xae_lookup_tdecl_params/2, xae_lookup_alias/2, xae_alias_refs_list/4, xae_alias_refs_loop/4, xae_alias_check_dfs_list/4, xae_alias_check_dfs/4, xae_alias_check_all/3, xae_union_has_nonnil_p/1, xae_union_nonnil_members/2, xae_validate_union_members/4, xae_validate_union_members_shape/1, xae_validate_type_list/5, xae_validate_type_expr/6, xae_bind_tparam_sub/4, xae_expand_type_list_in/9, xae_subst_eff_list/3, xae_subst_eff/2, xae_alias_eff_item_ok_p/2, xae_alias_eff_list_ok_p/1, xae_alias_eff_syntax_p/1, xae_subst_fn_eff/2, xae_subst_eff_elems/3, xae_expand_type_in/6, xae_expand_type/5, xae_validate_and_expand_type_opts/5, xae_validate_and_expand_type/4, xae_validate_and_expand_ret_type/4, xae_chk_not_values_type/1, xae_validate_type_nobang/4, xae_validate_ret_type_nobang/4, xae_validate_qq_vec_types/7, xae_validate_qq_types/5, xae_validate_cond_types/4, xae_validate_let_bnds_types/4, xae_validate_case_types/4, xae_validate_match_types/5, xae_validate_exprs_types/4, xae_validate_expr_types/4, xae_validate_top_types/2, xae_unbang_type_str/1, xae_type_expr_list_p/3, xae_type_expr_p/3, xae_targ_list_p/3, xae_ret_mentions_result_loop/1, xae_ret_mentions_result_p/1, xae_ret_pred_head_p/1, xae_or_head_p/1, xae_or_members_type_p/3, xae_or_type_expr_p/3, xae_split_ret_refinement/3, xae_split_ret_refinement_tp/3, xae_cap_name_valid_p/1, xae_check_one_cap/2, xae_check_cap_list_loop/2, xae_check_cap_spec/2, xae_split_defun_cap/2, xae_rev_append/2, xae_split_contracts_loop/4, xae_rest_marker_p/1, xae_list_type_p/1, xae_validate_rest_type/6, xae_parse_rest_binder/6, xae_strip_param_types_loop/5, xae_strip_param_types/4, xae_parse_params_with_reqs_loop/8, xae_parse_lambda_bind_params_loop/8, xae_parse_lambda_params_rest/5, xae_parse_lambda_bind_params/5, xae_parse_params_with_reqs/5, xae_struct_pt/1, xae_norm_sym_type/1, xae_norm_sym_type_in/2, xae_str_pfx_p/2, xae_opt_inner_pt/1, xae_or_pt_p/1, xae_opt_pt_p/1, xae_union_pt_p/1, xae_pt_member_p/2, xae_pt_dedup/2, xae_pts_any_trivial_p/1, xae_union_add_member/3, xae_norm_union_members/5, xae_norm_union_type/3, xae_norm_opt_type/1, xae_norm_type/3, xae_values_type_p/1, xae_ret_marker/3, xae_norm_types_list/4, xae_lam_ret_marker/3, xae_fix64p/1, xae_parse_uint_loop/4, xae_raw_struct_kind/2, xae_raw_struct_fields_ok_p/4, xae_union_ok_p/3, xae_union_name/2, xae_type_expected_name/1, xae_type_ok_p/3, xae_t12_named_pt_p/1, xae_exact_num_pt_p/1, xae_check_ptypes/4, xae_check_lam_ptypes/4, xae_check_ret_values_arity/3, xae_mv_pt_p/1, xae_lam_pt_p/1, xae_check_mv_slots/5, xae_check_rets/4, xae_pt_trivial_p/1, xae_pt_remove/3, xae_eval_seq_rt_d/6, xae_norm_rest_ptype/3, xae_params_ptypes/3, xae_all_trivial_p/1, xae_field_texpr_p/3, xae_promotable_builtin_p/1, xae_rewrite_fields_type_promote/4, xae_promote_data_variants/4, xae_defstruct_raw_fields/3, xae_field_pts/3, xae_all_i64_pts_p/1, xae_all_f64_pts_p/1, xae_raw_i64_pts/1, xae_opt_pts/1, xae_collect_sym_strs/2, xae_filter_val_tparams/2, xae_smap_add_all_tparams/2, xae_implicit_tpset/1, xae_implicit_tpset_loop/3, xae_lr_key/1, xae_lr_tp_p/2, xae_tparam_set/2, xae_chk_reserved_name/1, xae_defstruct_fields_loop/9, xae_validate_fields/4, xae_chk_struct_redecl/2, xae_eval_defstruct/2, xae_str_index/3, xae_gslot_desc/2, xae_gslot_wrap/2, xae_gslot_descs_of/3, xae_gslot_descs/3, xae_gslot_variants/3, xae_data_hash_loop/4, xae_data_alloc_base_loop/3, xae_data_base_tag/2, xae_data_fields_loop/8, xae_data_precheck_loop/3, xae_data_validate_loop/7, xae_data_commit_loop/7, xae_eval_data/2, xae_eval_type/2, xae_t15_subst_and_proj/4, xae_t15_subst_proj_list/5, xae_t15_reg_data_form/2, xae_t15_unwrap_opt_ty/3, xae_t15_bind_some_env/3, xae_t15_bind_pat_env/4, xae_t15_infer_raw_ty/3, xae_t15_match_ty/5, xae_t15_match_ty_list/5, xae_t15_strip_bang_ty/1, xae_t15_has_open_ty_p/3, xae_t15_needs_guard_ty_p/3, xae_t15_list_needs_guard_p/3]).
 
@@ -4498,6 +4498,35 @@ xae_t15_join_raw_ty(T1, T2) ->
         false -> nil
     end.
 
+%% Binds `bind`/`mv-let` variables into `env`, preferring explicit `(x T)` annotations over positional `ptys`.
+% local
+xae_t15_infer_bind_env(Ps, Ptys, Env) ->
+    case (not (is_list(Ps) andalso Ps =/= [])) of
+        true -> Env;
+        false -> P = al_car(Ps),
+        Pty = case (is_list(Ptys) andalso Ptys =/= []) of
+            true -> al_car(Ptys);
+            false -> nil
+        end,
+        xae_t15_infer_bind_env(
+            al_cdr(Ps),
+            case (is_list(Ptys) andalso Ptys =/= []) of
+                true -> al_cdr(Ptys);
+                false -> nil
+            end,
+            case ((is_list(P) andalso P =/= []) andalso is_atom(al_car(P)) andalso (not al_null(al_car(P)))) of
+                true -> al_put(Env, string:lowercase(al_str(al_car(P))), case al_pairp(al_cdr(P)) of
+                true -> al_car(al_cdr(P));
+                false -> Pty
+            end);
+                false -> case (is_atom(P) andalso (not (P =:= nil orelse P =:= []))) of
+                    true -> al_put(Env, string:lowercase(al_str(P)), Pty);
+                    false -> Env
+                end
+            end
+        )
+    end.
+
 %% Infers a conservative raw surface type for a call form, matching the native monomorphizer (no untyped `cons`/`map`/empty `list`).
 % local
 % -spec xae_t15_infer_call_raw_ty(string(), any(), any(), any()) -> any().
@@ -4518,196 +4547,225 @@ xae_t15_infer_call_raw_ty(H, Args, Env, Ctx) ->
                             );
                         false -> nil
                     end;
-                    false -> case ((H =:= "progn") orelse (H =:= "with-arena") orelse (H =:= "catch-return")) of
-                        true -> xae_t15_infer_seq_raw_ty(Args, Env, Ctx);
-                        false -> case (H =:= "if") of
-                            true -> case (xae_proper_list_len_loop(Args, 0) =:= 3) of
-                                true ->
-                                    xae_t15_join_raw_ty(
-                                        xae_t15_infer_raw_ty(al_car(al_cdr(Args)), Env, Ctx),
-                                        xae_t15_infer_raw_ty(al_nth(2, Args), Env, Ctx)
-                                    );
-                                false -> nil
-                            end;
-                            false -> case (H =:= "cond") of
-                                true -> xae_t15_infer_cond_raw_ty(Args, Env, Ctx, nil);
-                                false -> case ((H =:= "match") andalso (is_list(Args) andalso Args =/= []) andalso al_pairp(al_cdr(Args))) of
-                                    true -> xae_t15_infer_match_raw_ty(
-                                        xae_t15_infer_raw_ty(al_car(Args), Env, Ctx),
-                                        al_cdr(Args),
-                                        Env,
-                                        Ctx,
-                                        nil
-                                    );
-                                    false -> case ((H =:= "if-some") andalso (xae_proper_list_len_loop(Args, 0) =:= 3)) of
-                                        true -> Env2 = xae_t15_bind_some_env(al_car(Args), Env, Ctx),
+                    false -> case ((H =:= "bind") orelse (H =:= "mv-let")) of
+                        true -> case ((is_list(Args) andalso Args =/= []) andalso al_pairp(al_cdr(Args))) of
+                            true ->
+                                Pty = xae_t15_infer_raw_ty(al_car(al_cdr(Args)), Env, Ctx),
+                                Ptys = case (Pty =:= nil orelse Pty =:= []) of
+                                    true -> nil;
+                                    false -> case ((is_list(Pty) andalso Pty =/= []) andalso
+                                        al_truthy(xae_proper_list_p(Pty)) andalso
+                                        is_atom(al_car(Pty)) andalso
+                                        (string:lowercase(al_str(al_car(Pty))) =:= "values")) of
+                                        true -> al_cdr(Pty);
+                                        false -> [Pty]
+                                    end
+                                end,
+                                Env2 = xae_t15_infer_bind_env(al_car(Args), Ptys, Env),
+                                xae_t15_infer_seq_raw_ty(al_cdr(al_cdr(Args)), Env2, Ctx);
+                            false -> nil
+                        end;
+                        false -> case ((H =:= "progn") orelse (H =:= "with-arena") orelse (H =:= "catch-return")) of
+                            true -> xae_t15_infer_seq_raw_ty(Args, Env, Ctx);
+                            false -> case (H =:= "if") of
+                                true -> case (xae_proper_list_len_loop(Args, 0) =:= 3) of
+                                    true ->
                                         xae_t15_join_raw_ty(
-                                            xae_t15_infer_raw_ty(al_car(al_cdr(Args)), Env2, Ctx),
+                                            xae_t15_infer_raw_ty(al_car(al_cdr(Args)), Env, Ctx),
                                             xae_t15_infer_raw_ty(al_nth(2, Args), Env, Ctx)
                                         );
-                                        false -> case ((H =:= "when-some") andalso (is_list(Args) andalso Args =/= []) andalso al_pairp(al_cdr(Args))) of
-                                            true -> Tb = xae_t15_infer_seq_raw_ty(al_cdr(Args), xae_t15_bind_some_env(al_car(Args), Env, Ctx), Ctx),
-                                            case (Tb =:= nil orelse Tb =:= []) of
-                                                true -> nil;
-                                                false -> case (not al_null(xae_t15_unwrap_opt_ty(Tb, al_at(Ctx, 0), 0))) of
-                                                    true -> Tb;
-                                                    false -> ['?', Tb]
-                                                end
-                                            end;
-                                            false -> case ((H =:= "if-match") andalso (xae_proper_list_len_loop(Args, 0) =:= 4)) of
-                                                true -> ScrTy = xae_t15_infer_raw_ty(al_car(al_cdr(Args)), Env, Ctx),
-                                                Env2_1 = xae_t15_bind_pat_env(al_car(Args), ScrTy, Env, Ctx),
-                                                xae_t15_join_raw_ty(
-                                                    xae_t15_infer_raw_ty(al_nth(2, Args), Env2_1, Ctx),
-                                                    xae_t15_infer_raw_ty(al_nth(3, Args), Env, Ctx)
-                                                );
-                                                false -> case ((H =:= "when-match") andalso
-                                                    (is_list(Args) andalso Args =/= []) andalso
-                                                    al_pairp(al_cdr(Args)) andalso
-                                                    al_pairp(al_cdr(al_cdr(Args)))) of
-                                                    true -> ScrTy_1 = xae_t15_infer_raw_ty(al_car(al_cdr(Args)), Env, Ctx),
-                                                    Tb_1 = xae_t15_infer_seq_raw_ty(
-                                                        al_cdr(al_cdr(Args)),
-                                                        xae_t15_bind_pat_env(al_car(Args), ScrTy_1, Env, Ctx),
-                                                        Ctx
-                                                    ),
-                                                    case (Tb_1 =:= nil orelse Tb_1 =:= []) of
-                                                        true -> nil;
-                                                        false -> case (not al_null(xae_t15_unwrap_opt_ty(Tb_1, al_at(Ctx, 0), 0))) of
-                                                            true -> Tb_1;
-                                                            false -> ['?', Tb_1]
-                                                        end
-                                                    end;
-                                                    false -> case ((H =:= "funcall") andalso
+                                    false -> nil
+                                end;
+                                false -> case (H =:= "cond") of
+                                    true -> xae_t15_infer_cond_raw_ty(Args, Env, Ctx, nil);
+                                    false -> case ((H =:= "match") andalso (is_list(Args) andalso Args =/= []) andalso al_pairp(al_cdr(Args))) of
+                                        true -> xae_t15_infer_match_raw_ty(
+                                            xae_t15_infer_raw_ty(al_car(Args), Env, Ctx),
+                                            al_cdr(Args),
+                                            Env,
+                                            Ctx,
+                                            nil
+                                        );
+                                        false -> case ((H =:= "if-some") andalso (xae_proper_list_len_loop(Args, 0) =:= 3)) of
+                                            true -> Env2_1 = xae_t15_bind_some_env(al_car(Args), Env, Ctx),
+                                            xae_t15_join_raw_ty(
+                                                xae_t15_infer_raw_ty(al_car(al_cdr(Args)), Env2_1, Ctx),
+                                                xae_t15_infer_raw_ty(al_nth(2, Args), Env, Ctx)
+                                            );
+                                            false -> case ((H =:= "when-some") andalso (is_list(Args) andalso Args =/= []) andalso al_pairp(al_cdr(Args))) of
+                                                true -> Tb = xae_t15_infer_seq_raw_ty(al_cdr(Args), xae_t15_bind_some_env(al_car(Args), Env, Ctx), Ctx),
+                                                case (Tb =:= nil orelse Tb =:= []) of
+                                                    true -> nil;
+                                                    false -> case (not al_null(xae_t15_unwrap_opt_ty(Tb, al_at(Ctx, 0), 0))) of
+                                                        true -> Tb;
+                                                        false -> ['?', Tb]
+                                                    end
+                                                end;
+                                                false -> case ((H =:= "if-match") andalso (xae_proper_list_len_loop(Args, 0) =:= 4)) of
+                                                    true -> ScrTy = xae_t15_infer_raw_ty(al_car(al_cdr(Args)), Env, Ctx),
+                                                    Env2_2 = xae_t15_bind_pat_env(al_car(Args), ScrTy, Env, Ctx),
+                                                    xae_t15_join_raw_ty(
+                                                        xae_t15_infer_raw_ty(al_nth(2, Args), Env2_2, Ctx),
+                                                        xae_t15_infer_raw_ty(al_nth(3, Args), Env, Ctx)
+                                                    );
+                                                    false -> case ((H =:= "when-match") andalso
                                                         (is_list(Args) andalso Args =/= []) andalso
-                                                        al_pairp(al_car(Args)) andalso
-                                                        is_atom(al_car(al_car(Args))) andalso
-                                                        (string:lowercase(al_str(al_car(al_car(Args)))) =:= "lambda") andalso
-                                                        al_pairp(al_cdr(al_car(Args))) andalso
-                                                        al_truthy(xae_return_arrow_p(al_cdr(al_cdr(al_car(Args)))))) of
-                                                        true -> al_car(al_cdr(al_cdr(al_cdr(al_car(Args)))));
-                                                        false -> case maps:is_key(H, Env) of
+                                                        al_pairp(al_cdr(Args)) andalso
+                                                        al_pairp(al_cdr(al_cdr(Args)))) of
+                                                        true -> ScrTy_1 = xae_t15_infer_raw_ty(al_car(al_cdr(Args)), Env, Ctx),
+                                                        Tb_1 = xae_t15_infer_seq_raw_ty(
+                                                            al_cdr(al_cdr(Args)),
+                                                            xae_t15_bind_pat_env(al_car(Args), ScrTy_1, Env, Ctx),
+                                                            Ctx
+                                                        ),
+                                                        case (Tb_1 =:= nil orelse Tb_1 =:= []) of
                                                             true -> nil;
-                                                            false -> Smap = al_at(Ctx, 0),
-                                                            Sig = maps:get(H, al_at(Ctx, 4), nil),
-                                                            Msig = case (Sig =:= nil orelse Sig =:= []) of
-                                                                true -> maps:get(H, al_at(Ctx, 3), nil);
-                                                                false -> nil
-                                                            end,
-                                                            case (not (Sig =:= nil orelse Sig =:= [])) of
-                                                                true -> case al_null(al_at(Sig, 1)) of
-                                                                    true -> al_at(Sig, 3);
-                                                                    false ->
-                                                                        Tps = al_at(Sig, 1),
-                                                                        Tpset = xae_tparam_set(Tps, #{}),
-                                                                        Atys = xae_t15_infer_arg_tys(Args, Env, Ctx, nil),
-                                                                        {values, Ok, B1} = xae_t15_match_ty_list(al_at(Sig, 2), Atys, Tpset, Smap, #{}),
-                                                                        case (al_truthy(Ok) andalso
-                                                                            (not al_null(al_at(Sig, 3))) andalso
-                                                                            al_truthy(xae_t15_all_tps_bound_p(Tps, B1))) of
-                                                                            true -> xae_t15_subst_and_proj(al_at(Sig, 3), B1, Ctx, 0);
-                                                                            false -> nil
-                                                                        end
-                                                                end;
-                                                                false -> case (not (Msig =:= nil orelse Msig =:= [])) of
-                                                                    true -> Trec = maps:get(al_at(Msig, 0), al_at(Ctx, 1), nil),
-                                                                    Tps_1 = case (Trec =:= nil orelse Trec =:= []) of
-                                                                        true -> nil;
-                                                                        false -> al_at(Trec, 1)
-                                                                    end,
-                                                                    Tpset_1 = xae_tparam_set(Tps_1, #{}),
-                                                                    Atys_1 = xae_t15_infer_arg_tys(Args, Env, Ctx, nil),
-                                                                    {values, Ok_1, B1_1} = xae_t15_match_ty_list(al_at(Msig, 2), Atys_1, Tpset_1, Smap, #{}),
-                                                                    case (al_truthy(Ok_1) andalso
-                                                                        (not al_null(al_at(Msig, 3))) andalso
-                                                                        al_truthy(xae_t15_all_tps_bound_p(Tps_1, B1_1))) of
-                                                                        true -> xae_t15_subst_and_proj(al_at(Msig, 3), B1_1, Ctx, 0);
-                                                                        false -> nil
+                                                            false -> case (not al_null(xae_t15_unwrap_opt_ty(Tb_1, al_at(Ctx, 0), 0))) of
+                                                                true -> Tb_1;
+                                                                false -> ['?', Tb_1]
+                                                            end
+                                                        end;
+                                                        false -> case ((H =:= "funcall") andalso
+                                                            (is_list(Args) andalso Args =/= []) andalso
+                                                            al_pairp(al_car(Args)) andalso
+                                                            is_atom(al_car(al_car(Args))) andalso
+                                                            (string:lowercase(al_str(al_car(al_car(Args)))) =:= "lambda") andalso
+                                                            al_pairp(al_cdr(al_car(Args))) andalso
+                                                            al_truthy(xae_return_arrow_p(al_cdr(al_cdr(al_car(Args)))))) of
+                                                            true -> al_car(al_cdr(al_cdr(al_cdr(al_car(Args)))));
+                                                            false -> case maps:is_key(H, Env) of
+                                                                true -> nil;
+                                                                false -> Smap = al_at(Ctx, 0),
+                                                                Sig = maps:get(H, al_at(Ctx, 4), nil),
+                                                                Msig = case (Sig =:= nil orelse Sig =:= []) of
+                                                                    true -> maps:get(H, al_at(Ctx, 3), nil);
+                                                                    false -> nil
+                                                                end,
+                                                                case (not (Sig =:= nil orelse Sig =:= [])) of
+                                                                    true -> case al_null(al_at(Sig, 1)) of
+                                                                        true -> al_at(Sig, 3);
+                                                                        false ->
+                                                                            Tps = al_at(Sig, 1),
+                                                                            Tpset = xae_tparam_set(Tps, #{}),
+                                                                            Atys = xae_t15_infer_arg_tys(Args, Env, Ctx, nil),
+                                                                            {values, Ok, B1} = xae_t15_match_ty_list(al_at(Sig, 2), Atys, Tpset, Smap, #{}),
+                                                                            case (al_truthy(Ok) andalso
+                                                                                (not al_null(al_at(Sig, 3))) andalso
+                                                                                al_truthy(xae_t15_all_tps_bound_p(Tps, B1))) of
+                                                                                true -> xae_t15_subst_and_proj(al_at(Sig, 3), B1, Ctx, 0);
+                                                                                false -> nil
+                                                                            end
                                                                     end;
-                                                                    false -> case (not al_null(maps:get(al_sym(("__t15_ctor:" ++ H)), Smap, nil))) of
-                                                                        true -> maps:get(al_sym(("__t15_ctor:" ++ H)), Smap, nil);
-                                                                        false -> case (not al_null(maps:get(al_sym(("__t15_gctor:" ++ H)), Smap, nil))) of
-                                                                            true -> xae_t18b_infer_t15_gctor(maps:get(al_sym(("__t15_gctor:" ++ H)), Smap, nil), Args, Env, Ctx);
-                                                                            false -> case (al_pairp(al_map_get_or(Smap, '__nt_names', nil)) andalso
-                                                                                (not al_null(xae_t21n_helper_ty(H, Args, Env, Ctx)))) of
-                                                                                true -> xae_t21n_helper_ty(H, Args, Env, Ctx);
-                                                                                false -> case ((al_len(H) > 5) andalso
-                                                                                    (al_sub(H, 0, 5) =:= "make-") andalso
-                                                                                    (not al_null(maps:get(al_sym(("__stype:" ++ al_sub(H, 5, al_len(H)))), Smap, nil))) andalso
-                                                                                    (maps:get(al_sym(("__typ_decl:" ++ al_sub(H, 5, al_len(H)))), Smap, nil) =:= 0)) of
-                                                                                    true -> al_sym(al_sub(H, 5, al_len(H)));
-                                                                                    false -> case al_truthy(begin
-                                                                                        Own = xae_xat_dvar_owner(al_sym(H), Smap),
-                                                                                        ((not (Own =:= "")) andalso (maps:get(al_sym(("__typ_decl:" ++ Own)), Smap, nil) =:= 0))
-                                                                                    end) of
-                                                                                        true -> al_sym(xae_xat_dvar_owner(al_sym(H), Smap));
-                                                                                        false -> case al_truthy(xae_t15r_raw_hook_p(H, Smap)) of
-                                                                                            true -> xae_t15r_raw_hook(H, Args, Env, Ctx);
-                                                                                            false -> case (H =:= "list") of
-                                                                                                true -> U = xae_t15_uniform_raw_ty(Args, Env, Ctx, nil),
-                                                                                                case (U =:= nil orelse U =:= []) of
-                                                                                                    true -> nil;
-                                                                                                    false -> [list, U]
-                                                                                                end;
-                                                                                                false -> case ((H =:= "len") orelse
-                                                                                                    (H =:= "fx+") orelse
-                                                                                                    (H =:= "fx-") orelse
-                                                                                                    (H =:= "fx*") orelse
-                                                                                                    (H =:= "fx/") orelse
-                                                                                                    (H =:= "string-find") orelse
-                                                                                                    (H =:= "int") orelse
-                                                                                                    (H =:= "byte")) of
-                                                                                                    true -> i64;
-                                                                                                    false -> case ((H =:= "cat") orelse
-                                                                                                        (H =:= "str") orelse
-                                                                                                        (H =:= "sub") orelse
-                                                                                                        (H =:= "string-downcase") orelse
-                                                                                                        (H =:= "string-upcase") orelse
-                                                                                                        (H =:= "format-sexp")) of
-                                                                                                        true -> str;
-                                                                                                        false -> case (H =:= "sym") of
-                                                                                                            true -> sym;
-                                                                                                            false -> case ((H =:= "f64+") orelse
-                                                                                                                (H =:= "f64-") orelse
-                                                                                                                (H =:= "f64*") orelse
-                                                                                                                (H =:= "f64/") orelse
-                                                                                                                (H =:= "float")) of
-                                                                                                                true -> f64;
-                                                                                                                false -> case ((H =:= "null") orelse
-                                                                                                                    (H =:= "pairp") orelse
-                                                                                                                    (H =:= "vecp") orelse
-                                                                                                                    (H =:= "mapp") orelse
-                                                                                                                    (H =:= "numberp") orelse
-                                                                                                                    (H =:= "stringp") orelse
-                                                                                                                    (H =:= "symbolp") orelse
-                                                                                                                    (H =:= "f64p") orelse
-                                                                                                                    (H =:= "not") orelse
-                                                                                                                    (H =:= "equal") orelse
-                                                                                                                    (H =:= "eq") orelse
-                                                                                                                    (H =:= "<") orelse
-                                                                                                                    (H =:= ">") orelse
-                                                                                                                    (H =:= "<=") orelse
-                                                                                                                    (H =:= ">=") orelse
-                                                                                                                    (H =:= "=") orelse
-                                                                                                                    (H =:= "fx<") orelse
-                                                                                                                    (H =:= "fx>") orelse
-                                                                                                                    (H =:= "fx<=") orelse
-                                                                                                                    (H =:= "fx>=") orelse
-                                                                                                                    (H =:= "fx=") orelse
-                                                                                                                    (H =:= "f64<") orelse
-                                                                                                                    (H =:= "f64>") orelse
-                                                                                                                    (H =:= "f64=")) of
-                                                                                                                    true -> bool;
-                                                                                                                    false -> case (((H =:= "+") orelse (H =:= "-") orelse (H =:= "*")) andalso
-                                                                                                                        (is_list(Args) andalso Args =/= [])) of
-                                                                                                                        true -> case al_truthy(xae_t15_all_raw_ty_p(Args, Env, Ctx, "i64")) of
-                                                                                                                            true -> i64;
-                                                                                                                            false -> case al_truthy(xae_t15_all_raw_ty_p(Args, Env, Ctx, "f64")) of
-                                                                                                                                true -> f64;
-                                                                                                                                false -> nil
+                                                                    false -> case (not (Msig =:= nil orelse Msig =:= [])) of
+                                                                        true -> Trec = maps:get(al_at(Msig, 0), al_at(Ctx, 1), nil),
+                                                                        Tps_1 = case (Trec =:= nil orelse Trec =:= []) of
+                                                                            true -> nil;
+                                                                            false -> al_at(Trec, 1)
+                                                                        end,
+                                                                        Tpset_1 = xae_tparam_set(Tps_1, #{}),
+                                                                        Atys_1 = xae_t15_infer_arg_tys(Args, Env, Ctx, nil),
+                                                                        {values, Ok_1, B1_1} = xae_t15_match_ty_list(al_at(Msig, 2), Atys_1, Tpset_1, Smap, #{}),
+                                                                        case (al_truthy(Ok_1) andalso
+                                                                            (not al_null(al_at(Msig, 3))) andalso
+                                                                            al_truthy(xae_t15_all_tps_bound_p(Tps_1, B1_1))) of
+                                                                            true -> xae_t15_subst_and_proj(al_at(Msig, 3), B1_1, Ctx, 0);
+                                                                            false -> nil
+                                                                        end;
+                                                                        false -> case (not al_null(maps:get(al_sym(("__t15_ctor:" ++ H)), Smap, nil))) of
+                                                                            true -> maps:get(al_sym(("__t15_ctor:" ++ H)), Smap, nil);
+                                                                            false -> case (not al_null(maps:get(al_sym(("__t15_gctor:" ++ H)), Smap, nil))) of
+                                                                                true -> xae_t18b_infer_t15_gctor(maps:get(al_sym(("__t15_gctor:" ++ H)), Smap, nil), Args, Env, Ctx);
+                                                                                false -> case (al_pairp(al_map_get_or(Smap, '__nt_names', nil)) andalso
+                                                                                    (not al_null(xae_t21n_helper_ty(H, Args, Env, Ctx)))) of
+                                                                                    true -> xae_t21n_helper_ty(H, Args, Env, Ctx);
+                                                                                    false -> case ((al_len(H) > 5) andalso
+                                                                                        (al_sub(H, 0, 5) =:= "make-") andalso
+                                                                                        (not al_null(maps:get(al_sym(("__stype:" ++ al_sub(H, 5, al_len(H)))), Smap, nil))) andalso
+                                                                                        (maps:get(al_sym(("__typ_decl:" ++ al_sub(H, 5, al_len(H)))), Smap, nil) =:= 0)) of
+                                                                                        true -> al_sym(al_sub(H, 5, al_len(H)));
+                                                                                        false -> case al_truthy(begin
+                                                                                            Own = xae_xat_dvar_owner(al_sym(H), Smap),
+                                                                                            ((not (Own =:= "")) andalso (maps:get(al_sym(("__typ_decl:" ++ Own)), Smap, nil) =:= 0))
+                                                                                        end) of
+                                                                                            true -> al_sym(xae_xat_dvar_owner(al_sym(H), Smap));
+                                                                                            false -> case al_truthy(xae_t15r_raw_hook_p(H, Smap)) of
+                                                                                                true -> xae_t15r_raw_hook(H, Args, Env, Ctx);
+                                                                                                false -> case ((H =:= "get") orelse (H =:= "map-get") orelse (H =:= "get-or") orelse (H =:= "map-get-or")) of
+                                                                                                    true -> xae_t15r_map_rec_read(H, Args, Env, Ctx);
+                                                                                                    false -> case (H =:= "list") of
+                                                                                                        true -> U = xae_t15_uniform_raw_ty(Args, Env, Ctx, nil),
+                                                                                                        case (U =:= nil orelse U =:= []) of
+                                                                                                            true -> nil;
+                                                                                                            false -> [list, U]
+                                                                                                        end;
+                                                                                                        false -> case (H =:= "vec") of
+                                                                                                            true -> U_1 = xae_t15_uniform_raw_ty(Args, Env, Ctx, nil),
+                                                                                                            case (U_1 =:= nil orelse U_1 =:= []) of
+                                                                                                                true -> nil;
+                                                                                                                false -> [vec, U_1]
+                                                                                                            end;
+                                                                                                            false -> case ((H =:= "len") orelse
+                                                                                                                (H =:= "fx+") orelse
+                                                                                                                (H =:= "fx-") orelse
+                                                                                                                (H =:= "fx*") orelse
+                                                                                                                (H =:= "fx/") orelse
+                                                                                                                (H =:= "string-find") orelse
+                                                                                                                (H =:= "int") orelse
+                                                                                                                (H =:= "byte")) of
+                                                                                                                true -> i64;
+                                                                                                                false -> case ((H =:= "cat") orelse
+                                                                                                                    (H =:= "str") orelse
+                                                                                                                    (H =:= "sub") orelse
+                                                                                                                    (H =:= "string-downcase") orelse
+                                                                                                                    (H =:= "string-upcase") orelse
+                                                                                                                    (H =:= "format-sexp")) of
+                                                                                                                    true -> str;
+                                                                                                                    false -> case (H =:= "sym") of
+                                                                                                                        true -> sym;
+                                                                                                                        false -> case ((H =:= "f64+") orelse
+                                                                                                                            (H =:= "f64-") orelse
+                                                                                                                            (H =:= "f64*") orelse
+                                                                                                                            (H =:= "f64/") orelse
+                                                                                                                            (H =:= "float")) of
+                                                                                                                            true -> f64;
+                                                                                                                            false -> case ((H =:= "null") orelse
+                                                                                                                                (H =:= "pairp") orelse
+                                                                                                                                (H =:= "vecp") orelse
+                                                                                                                                (H =:= "mapp") orelse
+                                                                                                                                (H =:= "numberp") orelse
+                                                                                                                                (H =:= "stringp") orelse
+                                                                                                                                (H =:= "symbolp") orelse
+                                                                                                                                (H =:= "f64p") orelse
+                                                                                                                                (H =:= "not") orelse
+                                                                                                                                (H =:= "equal") orelse
+                                                                                                                                (H =:= "eq") orelse
+                                                                                                                                (H =:= "<") orelse
+                                                                                                                                (H =:= ">") orelse
+                                                                                                                                (H =:= "<=") orelse
+                                                                                                                                (H =:= ">=") orelse
+                                                                                                                                (H =:= "=") orelse
+                                                                                                                                (H =:= "fx<") orelse
+                                                                                                                                (H =:= "fx>") orelse
+                                                                                                                                (H =:= "fx<=") orelse
+                                                                                                                                (H =:= "fx>=") orelse
+                                                                                                                                (H =:= "fx=") orelse
+                                                                                                                                (H =:= "f64<") orelse
+                                                                                                                                (H =:= "f64>") orelse
+                                                                                                                                (H =:= "f64=")) of
+                                                                                                                                true -> bool;
+                                                                                                                                false -> case (((H =:= "+") orelse (H =:= "-") orelse (H =:= "*")) andalso
+                                                                                                                                    (is_list(Args) andalso Args =/= [])) of
+                                                                                                                                    true -> case al_truthy(xae_t15_all_raw_ty_p(Args, Env, Ctx, "i64")) of
+                                                                                                                                        true -> i64;
+                                                                                                                                        false -> case al_truthy(xae_t15_all_raw_ty_p(Args, Env, Ctx, "f64")) of
+                                                                                                                                            true -> f64;
+                                                                                                                                            false -> nil
+                                                                                                                                        end
+                                                                                                                                    end;
+                                                                                                                                    false -> nil
+                                                                                                                                end
                                                                                                                             end
-                                                                                                                        end;
-                                                                                                                        false -> nil
+                                                                                                                        end
                                                                                                                     end
                                                                                                                 end
                                                                                                             end

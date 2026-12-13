@@ -431,7 +431,6 @@ inline std::string al_string_downcase(std::string s) {
   return s;
 }
 
-[[nodiscard]] AlVal xa_gtyp_join_strs(auto d1, auto d2);
 [[nodiscard]] AlVal xa_gtyp_join_tp_tp(auto d1, auto d2, auto subst);
 [[nodiscard]] AlVal xa_gtyp_join_eval_fallback(auto d1, auto d2, auto subst, auto dyn, auto strict_p);
 [[nodiscard]] AlVal xa_gtyp_join_het_keep(auto h, auto r, auto subst);
@@ -639,7 +638,7 @@ inline std::string al_string_downcase(std::string s) {
   } else if (al_truthy(xa_gtyp_or_p(d1)) ||
     al_truthy(xa_gtyp_or_p(d2)) ||
     (!(al_is_null(xa_sym_join_gen(d1, d2))))) {
-    return xa_gtyp_join_cont(xa_sym_join_or(d1, d2), kstk, dyn, n1, strict_p);
+    return xa_gtyp_join_cont(xa_sym_join_or(d1, d2, subst), kstk, dyn, n1, strict_p);
   } else if (al_truthy(xa_gtyp_vn_p(d1)) || al_truthy(xa_gtyp_vn_p(d2))) {
     return xa_gtyp_join_cont(
       xa_gtyp_join_keep_neg(xa_gtyp_join_vn(d1, d2, subst), d1, d2, subst),
@@ -649,13 +648,7 @@ inline std::string al_string_downcase(std::string s) {
       strict_p
     );
   } else if (al_is_str(d1) && al_is_str(d2)) {
-    return xa_gtyp_join_cont(
-      xa_gtyp_join_keep_neg(xa_gtyp_join_strs(d1, d2), d1, d2, subst),
-      kstk,
-      dyn,
-      n1,
-      strict_p
-    );
+    return xa_gtyp_join_cont(xa_gtyp_join_strs_strict(d1, d2, subst), kstk, dyn, n1, strict_p);
   } else if (al_is_pair(d1) &&
     al_is_pair(d2) &&
     al_equal(al_head(d1), "tp") &&
@@ -952,6 +945,7 @@ inline std::string al_string_downcase(std::string s) {
           if ((al_truthy(strict_p) &&
               (al_truthy(xa_gtyp_type_has_typed_pid_p(d1, subst)) ||
                 al_truthy(xa_gtyp_type_has_typed_pid_p(d2, subst)))) ||
+            al_truthy(xa_gtyp_strict_nt_split_p(d1, d2, subst)) ||
             (al_truthy(xa_gtyp_subst_strict_p(subst)) &&
               (al_truthy(xa_gtyp_tp_closed_join_p(d1)) ||
                 al_truthy(xa_gtyp_tp_closed_join_p(d2)) ||

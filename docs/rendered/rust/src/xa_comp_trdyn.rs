@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 177 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1435,11 +1435,12 @@ pub fn xa_trdyn_pass_a(forms0: Val, r: Val) -> Val {
             None
         }
     }, None);
-    let specs = xa_trdyn_collect(vec![forms], xa_trdyn_trec_specs(tns, ctx0, None), ctx0);
+    let notes = xa_trmp_notes(ctx0);
+    let specs = xa_trdyn_collect(vec![forms], xa_trdyn_ab_specs(notes, ctx0, xa_trdyn_trec_specs(tns, ctx0, None)), ctx0);
     if specs.is_none() {
         r
     } else {
-        let ctx = xa_trdyn_rw_trecs(tns, ctx0, ctx0);
+        let ctx = xa_trdyn_rw_ab_all(notes, ctx0, xa_trdyn_rw_trecs(tns, ctx0, ctx0));
         let mr = xa_trdyn_metas(reverse(specs), ctx, None, None);
         cons(xa_append_fast(tail(mr), xa_trdyn_rw(forms, ctx)), xa_trdyn_note_noms(specs, ctx))
     }
@@ -1561,6 +1562,110 @@ pub fn xa_trdyn_rw_trecs(tns: Val, ctx0: Val, ctx: Val) -> Val {
         } else {
             xa_avl_put(concat("t:", head(tns)), xa_trdyn_rw_trec(tr, ctx0), ctx)
         })
+    }
+}
+
+/// Collects dyn specs written in local impls' associated-type bindings (`(:type A (dyn T))`), which Pass A lowered
+/// into `ctx` before `xa-trdyn-pass-a` ran.
+pub fn xa_trdyn_ab_specs(notes: Val, ctx: Val, acc: Val) -> Val {
+    if notes.is_none() {
+        acc
+    } else {
+        xa_trdyn_ab_specs(tail(notes), ctx, xa_trdyn_ab_bind_specs(nth(6, head(notes)), ctx, acc))
+    }
+}
+
+/// Collects dyn specs from one `(name . type)` associated-type binding list.
+pub fn xa_trdyn_ab_bind_specs(bs: Val, ctx: Val, acc: Val) -> Val {
+    if bs.is_none() {
+        acc
+    } else {
+        xa_trdyn_ab_bind_specs(tail(bs), ctx, xa_trdyn_collect_ty(vec![tail(head(bs))], acc, ctx))
+    }
+}
+
+/// Rewrites `(dyn ...)` inside a `(name . type)` associated-type binding list.
+pub fn xa_trdyn_rw_ab_binds(bs: Val, ctx: Val, acc: Val) -> Val {
+    if bs.is_none() {
+        reverse(acc)
+    } else {
+        xa_trdyn_rw_ab_binds(tail(bs), ctx, cons(cons(head(head(bs)), xa_trdyn_rw_ty(tail(head(bs)), ctx)), acc))
+    }
+}
+
+/// Rewrites associated-type bindings inside `pp:<trait>` parameterized impl records.
+pub fn xa_trdyn_rw_pp_recs(recs: Val, ctx: Val, acc: Val) -> Val {
+    if recs.is_none() {
+        reverse(acc)
+    } else {
+        let rec = head(recs);
+        xa_trdyn_rw_pp_recs(tail(recs), ctx, cons(
+            if (nth(3, rec)).is_none() {
+                rec
+            } else {
+                xa_tref_put_nth(rec, 3, xa_trdyn_rw_ab_binds(nth(3, rec), ctx, None), None)
+            },
+            acc
+        ))
+    }
+}
+
+/// Rewrites associated-type bindings inside `ab:`, `pp:`, `p:`, and ` ?mpimpls` entries of `ctx`.
+pub fn xa_trdyn_rw_ab_all(notes: Val, ctx0: Val, ctx: Val) -> Val {
+    if notes.is_none() {
+        ctx
+    } else {
+        xa_trdyn_rw_ab_loop(notes, ctx0, ctx, None, None)
+    }
+}
+
+/// Worker of `xa-trdyn-rw-ab-all` updating concrete `ab:`, parameterized `pp:`/`p:`, and ` ?mpimpls` notes.
+pub fn xa_trdyn_rw_ab_loop(notes: Val, ctx0: Val, ctx: Val, ppseen: Val, nacc: Val) -> Val {
+    if notes.is_none() {
+        xa_avl_put(" ?mpimpls", reverse(nacc), ctx)
+    } else {
+        let info = head(notes);
+        let bs = nth(6, info);
+        if (bs.is_none() || (xa_trdyn_ab_bind_specs(bs, ctx0, None)).is_none()) {
+            xa_trdyn_rw_ab_loop(tail(notes), ctx0, ctx, ppseen, cons(info, nacc))
+        } else {
+            let tlow = nth(0, info);
+            let nbs = xa_trdyn_rw_ab_binds(bs, ctx0, None);
+            let ninfo = xa_tref_put_nth(info, 6, nbs, None);
+            let ivars = nth(5, info);
+            if ivars.is_none() {
+                let ident = xa_trmp_tuple_ident(nth(3, info));
+                xa_trdyn_rw_ab_loop(tail(notes), ctx0, xa_avl_put(concat("ab:", xa_tr_k2(tlow, ident)), nbs, ctx), ppseen, cons(ninfo, nacc))
+            } else {
+                let p0 = head(nth(2, info));
+                let ctx1 = if ((tail(nth(2, info))).is_none() && al_eq(head(p0), sym("k")) && al_truthy(&(nth(7, info)))) {
+                    {
+                        let pk = concat("p:", xa_tr_k2(tlow, nth(1, p0)));
+                        let ph = xa_avl_get(pk, ctx);
+                        if ph.is_none() {
+                            ctx
+                        } else {
+                            xa_avl_put(pk, xa_tref_put_nth(tail(ph), 4, nbs, None), ctx)
+                        }
+                    }
+                } else {
+                    ctx
+                };
+                let ctx2 = if al_truthy(&(xa_sb_has_p(tlow, ppseen))) {
+                    ctx1
+                } else {
+                    {
+                        let pph = xa_avl_get(concat("pp:", tlow), ctx1);
+                        if pph.is_none() {
+                            ctx1
+                        } else {
+                            xa_avl_put(concat("pp:", tlow), xa_trdyn_rw_pp_recs(tail(pph), ctx0, None), ctx1)
+                        }
+                    }
+                };
+                xa_trdyn_rw_ab_loop(tail(notes), ctx0, ctx2, xa_avl_put(tlow, true, ppseen), cons(ninfo, nacc))
+            }
+        }
     }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 54 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 63 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -101,21 +101,178 @@ pub fn xae_t15r_proj_head_p(h: String) -> bool {
     )
 }
 
+/// Expands a named type alias and strips any refinement wrapper from `ty`.
+// local
+fn xae_t15r_unalias(ty: Val, smap: Val) -> Val {
+    let et = (if (symbolp(ty) &&
+        (!ty.is_none()) &&
+        (!((smap.get(string_to_symbol(concat("__typ_decl:", string_downcase(ty.to_string()))))).is_none()))) { xae_expand_type(ty, smap, HashMap::new(), HashMap::new(), HashMap::new()) } else { ty });
+    if (pairp(et) && al_truthy(&(xae_t12_refine_p(et, smap, HashMap::new())))) {
+        xae_t15r_unalias(head(et), smap)
+    } else {
+        et
+    }
+}
+
 /// Normalizes a raw container type to `(kind . elem)` (`kind` one of "list", "vec", "pvec"), expanding a named alias
 /// and stripping a refinement wrapper; returns nil for anything else (unknown, optional, map, or scalar types).
 // local
 fn xae_t15r_cont_of(ty: Val, smap: Val) -> Val {
-    let et = (if (symbolp(ty) &&
-        (!ty.is_none()) &&
-        (!((smap.get(string_to_symbol(concat("__typ_decl:", string_downcase(ty.to_string()))))).is_none()))) { xae_expand_type(ty, smap, HashMap::new(), HashMap::new(), HashMap::new()) } else { ty });
+    let et = xae_t15r_unalias(ty, smap);
     if (!(pairp(et) && symbolp(head(et)) && (!head(et).is_none()) && pairp(tail(et)))) {
         None
-    } else if al_truthy(&(xae_t12_refine_p(et, smap, HashMap::new()))) {
-        xae_t15r_cont_of(head(et), smap)
     } else {
         let hs = xae_unbang_type_str(head(et));
         if ((hs == "list") || (hs == "vec") || (hs == "pvec")) {
             cons(hs, head(tail(et)))
+        } else {
+            None
+        }
+    }
+}
+
+/// Projection of a `(pair A B)` type for `car`/`cdr`/`cadr`/`cddr`, or nil when `cty` is not a pair.
+// local
+fn xae_t15r_pair_proj(h: String, cty: Val, smap: Val) -> Val {
+    let et = xae_t15r_unalias(cty, smap);
+    if (pairp(et) &&
+        al_truthy(&(xae_proper_list_p(et))) &&
+        symbolp(head(et)) &&
+        (!head(et).is_none()) &&
+        (xae_unbang_type_str(head(et)) == "pair") &&
+        (xae_proper_list_len_loop(tail(et), 0) == 2)) {
+        if (h == "car") {
+            head(tail(et))
+        } else if (h == "cdr") {
+            nth(2, et)
+        } else if (h == "cadr") {
+            xae_t15r_proj_res("car", nth(2, et), smap, None)
+        } else if (h == "cddr") {
+            xae_t15r_proj_res("cdr", nth(2, et), smap, None)
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Element type of a `(tuple T0 T1 ...)` at literal integer index `idx` (negative indices count from end), or nil.
+// local
+fn xae_t15r_tuple_proj(h: String, cty: Val, idx: Val, smap: Val) -> Val {
+    if (!(((h == "vec-ref") || (h == "at") || (h == "elt")) && numberp(idx) && (!f64p(idx)))) {
+        None
+    } else {
+        let et = xae_t15r_unalias(cty, smap);
+        if (pairp(et) &&
+            al_truthy(&(xae_proper_list_p(et))) &&
+            symbolp(head(et)) &&
+            (!head(et).is_none()) &&
+            (xae_unbang_type_str(head(et)) == "tuple")) {
+            let ts = tail(et);
+            let n = xae_proper_list_len_loop(ts, 0);
+            let i = (if (idx < 0) { al_wrap((idx + n)) } else { idx });
+            if ((i >= 0) && (i < n)) {
+                nth(i, ts)
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    }
+}
+
+/// Keyword string `":k"` of a literal quoted keyword expression `':k`, or nil.
+// local
+fn xae_t15r_lit_kw(arg: Val) -> Val {
+    if (pairp(arg) &&
+        symbolp(head(arg)) &&
+        (!head(arg).is_none()) &&
+        (string_downcase(head(arg).to_string()) == "quote") &&
+        pairp(tail(arg)) &&
+        symbolp(head(tail(arg))) &&
+        (!head(tail(arg)).is_none())) {
+        let s = string_downcase(head(tail(arg)).to_string());
+        if ((s.len() > 1) && (al_at(s, 0) == 58)) {
+            s
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Finds field descriptor `#(key opt-p ty)` matching keyword `k` in parsed record fields, or nil.
+// local
+fn xae_t15r_rec_find(flds: Val, k: String) -> Val {
+    if (!pairp(flds)) {
+        None
+    } else if (al_at(head(flds), 0) == k) {
+        head(flds)
+    } else {
+        xae_t15r_rec_find(tail(flds), k)
+    }
+}
+
+/// Wraps `ty` in `(? ty)` unless it is already an option type.
+// local
+fn xae_t15r_wrap_opt(ty: Val, smap: Val) -> Val {
+    if (!((xae_t15_unwrap_opt_ty(ty, smap, 0)).is_none())) {
+        ty
+    } else {
+        vec![sym("?"), ty]
+    }
+}
+
+/// Raw surface type for `(get|map-get|get-or|map-get-or m k [d])` on a `(record ...)` or typed `(map K V)`.
+pub fn xae_t15r_map_rec_read(h: String, args: Val, env: Val, ctx: Val) -> Val {
+    let is_or = ((h == "get-or") || (h == "map-get-or"));
+    let n = xae_proper_list_len_loop(args, 0);
+    if (!(n == (if al_truthy(&(is_or)) { 3 } else { 2 }))) {
+        None
+    } else {
+        let smap = al_at(ctx, 0);
+        let cty = xae_t15r_unalias(xae_t15_infer_raw_ty(head(args), env, ctx), smap);
+        if al_truthy(&(xae_t15_record_form_p(cty))) {
+            let kw = xae_t15r_lit_kw(head(tail(args)));
+            let fld = (if kw.is_none() { None } else { xae_t15r_rec_find(al_at(xae_t15_parse_record(cty), 1), kw) });
+            if fld.is_none() {
+                None
+            } else {
+                let ft = al_at(fld, 2);
+                let opt_p = al_at(fld, 1);
+                if (!al_truthy(&(opt_p))) {
+                    ft
+                } else if ((!al_truthy(&(is_or))) || (nth(2, args)).is_none()) {
+                    xae_t15r_wrap_opt(ft, smap)
+                } else {
+                    let dt = xae_t15_infer_raw_ty(nth(2, args), env, ctx);
+                    if (dt.is_none() || (xae_t15_ty_norm_str(dt) == xae_t15_ty_norm_str(ft))) {
+                        ft
+                    } else {
+                        None
+                    }
+                }
+            }
+        } else if (pairp(cty) &&
+            al_truthy(&(xae_proper_list_p(cty))) &&
+            symbolp(head(cty)) &&
+            (!head(cty).is_none()) &&
+            (xae_unbang_type_str(head(cty)) == "map") &&
+            (xae_proper_list_len_loop(tail(cty), 0) == 2)) {
+            let vt = nth(2, cty);
+            if ((!al_truthy(&(is_or))) || (nth(2, args)).is_none()) {
+                xae_t15r_wrap_opt(vt, smap)
+            } else {
+                let dt = xae_t15_infer_raw_ty(nth(2, args), env, ctx);
+                if (dt.is_none() || (xae_t15_ty_norm_str(dt) == xae_t15_ty_norm_str(vt))) {
+                    vt
+                } else {
+                    None
+                }
+            }
         } else {
             None
         }
@@ -163,12 +320,12 @@ fn xae_t15r_getor_p(h: String) -> bool {
 
 /// Result raw type of a container projection `h` given the container's raw type `cty`: the element type for element
 /// projections (`(? T)` for a `*-get-or` whose default `dflt-nil` is a literal nil), the list type itself for
-/// `cdr`/`cddr`/`reverse`; nil when the container type is unknown or of the wrong kind.
+/// `cdr`/`cddr`/`reverse`, or pair component projections; nil when the container type is unknown or of the wrong kind.
 // local
 fn xae_t15r_proj_res(h: String, cty: Val, smap: Val, dflt_nil: Val) -> Val {
     let c = xae_t15r_cont_of(cty, smap);
     if c.is_none() {
-        None
+        xae_t15r_pair_proj(h, cty, smap)
     } else if (!(al_truthy(&(xae_t15r_kind_ok_p(h, head(c)))))) {
         None
     } else if al_truthy(&(xae_t15r_keep_cont_p(h))) {
@@ -256,7 +413,13 @@ pub fn xae_t15r_raw_hook(h: String, args: Val, env: Val, ctx: Val) -> Val {
         if ca.is_none() {
             None
         } else {
-            xae_t15r_getor_agree(h, xae_t15r_proj_res(h, xae_t15_infer_raw_ty(ca, env, ctx), smap, xae_t15r_dflt_nil_p(args)), args, env, ctx)
+            let cty = xae_t15_infer_raw_ty(ca, env, ctx);
+            let tt = (if pairp(tail(args)) { xae_t15r_tuple_proj(h, cty, head(tail(args)), smap) } else { None });
+            if (!tt.is_none()) {
+                tt
+            } else {
+                xae_t15r_getor_agree(h, xae_t15r_proj_res(h, cty, smap, xae_t15r_dflt_nil_p(args)), args, env, ctx)
+            }
         }
     } else if (xae_proper_list_len_loop(args, 0) == 1) {
         xae_t15r_acc_inst(smap.get(string_to_symbol(concat("__t15_acc:", h))), xae_t15_infer_raw_ty(head(args), env, ctx), ctx)
@@ -672,6 +835,8 @@ pub fn xae_t15r_chk_binding(x: Val, whole: Val, smap: Val) -> bool {
         xae_t15r_chk_binding_list(tail(tail(x)), whole, smap)
     } else if al_truthy(&(xae_t15_record_head_p(h))) {
         xae_t15r_chk_binding_rec(tail(x), whole, smap)
+    } else if ((h == "dyn") && (xae_proper_list_len_loop(x, 0) == 2)) {
+        xae_t15r_chk_binding_dyn(head(tail(x)), whole, smap)
     } else if (!((xae_t15r_vecn_len(x, h)).is_none())) {
         let n = head(xae_t15r_vecn_len(x, h));
         if (!(numberp(n) && (!f64p(n)) && (n >= 0) && (n <= 1048576))) {
@@ -788,6 +953,54 @@ fn xae_t15r_chk_binding_list(xs: Val, whole: Val, smap: Val) -> bool {
     } else {
         xae_t15r_chk_binding(head(xs), whole, smap);
         xae_t15r_chk_binding_list(tail(xs), whole, smap)
+    }
+}
+
+/// Walks a `(dyn spec)` associated type binding: verifies the trait exists and checks effect and `(= (A) Ty)` args.
+// local
+fn xae_t15r_chk_binding_dyn(spec: Val, whole: Val, smap: Val) -> bool {
+    if (symbolp(spec) && (!spec.is_none())) {
+        let tn = string_downcase(spec.to_string());
+        if (smap.get(string_to_symbol(concat("__trait:", tn)))).is_none() {
+            xae_raise(concat("Type error: unknown trait ", tn, " in a dyn type"))
+        } else {
+            true
+        }
+    } else if (pairp(spec) &&
+        al_truthy(&(xae_proper_list_p(spec))) &&
+        symbolp(head(spec)) &&
+        (!head(spec).is_none())) {
+        let tn = string_downcase(head(spec).to_string());
+        if (smap.get(string_to_symbol(concat("__trait:", tn)))).is_none() {
+            xae_raise(concat("Type error: unknown trait ", tn, " in a dyn type"))
+        } else {
+            xae_t15r_chk_binding_dyn_args(tail(spec), whole, smap)
+        }
+    } else {
+        xae_raise(concat("Type error: malformed dyn type ", xae_format_sexp(spec)))
+    }
+}
+
+/// Checks effect arguments and `(= (A) Ty)` bindings inside a `(dyn (Trait ...))` associated type binding.
+// local
+fn xae_t15r_chk_binding_dyn_args(xs: Val, whole: Val, smap: Val) -> bool {
+    if (!pairp(xs)) {
+        true
+    } else {
+        let a = head(xs);
+        if (pairp(a) &&
+            al_truthy(&(xae_proper_list_p(a))) &&
+            (xae_proper_list_len_loop(a, 0) == 3) &&
+            symbolp(head(a)) &&
+            (!head(a).is_none()) &&
+            (head(a).to_string() == "=")) {
+            xae_t15r_chk_binding(nth(2, a), whole, smap);
+        } else if pairp(a) {
+            xae_t15r_chk_binding_list(a, whole, smap);
+        } else {
+            xae_t15r_chk_binding(a, whole, smap);
+        }
+        xae_t15r_chk_binding_dyn_args(tail(xs), whole, smap)
     }
 }
 

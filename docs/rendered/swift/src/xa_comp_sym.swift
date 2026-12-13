@@ -358,11 +358,11 @@ func xaSymJoinGen(_ d1: Any?, _ d2: Any?) -> Any? {
 }
 
 /// Branch-join result for the generic join's union arm: the exact closed symbol union when both sides are
-/// symbol types, else the ordinary `(or d1 d2)` descriptor.
-func xaSymJoinOr(_ d1: Any?, _ d2: Any?) -> Any? {
+/// symbol types, else the ordinary `(or d1 d2)` descriptor (preserving `subst` for budget diagnostics).
+func xaSymJoinOr(_ d1: Any?, _ d2: Any?, _ subst: Any?) -> Any? {
     let sj = xaSymJoinGen(d1, d2)
     if sj == nil {
-        return xaGtypMkOr([d1, d2])
+        return xaGtypMkOrIn([d1, d2], subst)
     } else {
         return sj
     }

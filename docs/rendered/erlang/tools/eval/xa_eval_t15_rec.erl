@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 54 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 63 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xae_t15r_reg_struct/2, xae_t15r_proj_head_p/1, xae_t15r_raw_hook_p/2, xae_t15r_raw_hook/4, xae_t15r_static_hook_p/3, xae_t15r_static_hook/4, xae_t15r_chk_rec_targets/2, xae_t15r_ctx_ivs/2, xae_t15r_def_tpset/2, xae_t15r_chk_rigid_ret/5, xae_t15r_assoc_clash/5, xae_t15r_binder_word/1, xae_t15r_tgt_disp/1, xae_t15r_chk_optreq/3, xae_t15r_chk_missing/4, xae_t15r_chk_binding/3, xae_t15r_chk_mp_sigs/7, xae_t15r_strip_refine/3]).
+-export([xae_t15r_reg_struct/2, xae_t15r_proj_head_p/1, xae_t15r_map_rec_read/4, xae_t15r_raw_hook_p/2, xae_t15r_raw_hook/4, xae_t15r_static_hook_p/3, xae_t15r_static_hook/4, xae_t15r_chk_rec_targets/2, xae_t15r_ctx_ivs/2, xae_t15r_def_tpset/2, xae_t15r_chk_rigid_ret/5, xae_t15r_assoc_clash/5, xae_t15r_binder_word/1, xae_t15r_tgt_disp/1, xae_t15r_chk_optreq/3, xae_t15r_chk_missing/4, xae_t15r_chk_binding/3, xae_t15r_chk_mp_sigs/7, xae_t15r_strip_refine/3]).
 
 %% Lowercase type parameter names of a struct header `(Name a !e ...)`, or nil for a plain `Name` header.
 % local
@@ -81,29 +81,190 @@ xae_t15r_proj_head_p(H) ->
         (H =:= "vec-get-or") orelse
         (H =:= "pvec-get-or")).
 
-%% Normalizes a raw container type to `(kind . elem)` (`kind` one of "list", "vec", "pvec"), expanding a named alias
-%% and stripping a refinement wrapper; returns nil for anything else (unknown, optional, map, or scalar types).
+%% Expands a named type alias and strips any refinement wrapper from `ty`.
 % local
-xae_t15r_cont_of(Ty, Smap) ->
+xae_t15r_unalias(Ty, Smap) ->
     Et = case (is_atom(Ty) andalso
         (not (Ty =:= nil orelse Ty =:= [])) andalso
         (not al_null(maps:get(al_sym(("__typ_decl:" ++ string:lowercase(al_str(Ty)))), Smap, nil)))) of
         true -> xae_expand_type(Ty, Smap, #{}, #{}, #{});
         false -> Ty
     end,
+    case ((is_list(Et) andalso Et =/= []) andalso al_truthy(xae_t12_refine_p(Et, Smap, #{}))) of
+        true -> xae_t15r_unalias(al_car(Et), Smap);
+        false -> Et
+    end.
+
+%% Normalizes a raw container type to `(kind . elem)` (`kind` one of "list", "vec", "pvec"), expanding a named alias
+%% and stripping a refinement wrapper; returns nil for anything else (unknown, optional, map, or scalar types).
+% local
+xae_t15r_cont_of(Ty, Smap) ->
+    Et = xae_t15r_unalias(Ty, Smap),
     case (not ((is_list(Et) andalso Et =/= []) andalso
         is_atom(al_car(Et)) andalso
         (not al_null(al_car(Et))) andalso
         al_pairp(al_cdr(Et)))) of
         true -> nil;
-        false -> case al_truthy(xae_t12_refine_p(Et, Smap, #{})) of
-            true -> xae_t15r_cont_of(al_car(Et), Smap);
-            false -> Hs = xae_unbang_type_str(al_car(Et)),
+        false ->
+            Hs = xae_unbang_type_str(al_car(Et)),
             case ((Hs =:= "list") orelse (Hs =:= "vec") orelse (Hs =:= "pvec")) of
                 true -> al_cons(Hs, al_car(al_cdr(Et)));
                 false -> nil
             end
+    end.
+
+%% Projection of a `(pair A B)` type for `car`/`cdr`/`cadr`/`cddr`, or nil when `cty` is not a pair.
+% local
+% -spec xae_t15r_pair_proj(string(), any(), any()) -> any().
+xae_t15r_pair_proj(H, Cty, Smap) ->
+    Et = xae_t15r_unalias(Cty, Smap),
+    case ((is_list(Et) andalso Et =/= []) andalso
+        al_truthy(xae_proper_list_p(Et)) andalso
+        is_atom(al_car(Et)) andalso
+        (not al_null(al_car(Et))) andalso
+        (xae_unbang_type_str(al_car(Et)) =:= "pair") andalso
+        (xae_proper_list_len_loop(al_cdr(Et), 0) =:= 2)) of
+        true ->
+            case (H =:= "car") of
+                true -> al_car(al_cdr(Et));
+                false -> case (H =:= "cdr") of
+                    true -> al_nth(2, Et);
+                    false -> case (H =:= "cadr") of
+                        true -> xae_t15r_proj_res("car", al_nth(2, Et), Smap, nil);
+                        false -> case (H =:= "cddr") of
+                            true -> xae_t15r_proj_res("cdr", al_nth(2, Et), Smap, nil);
+                            false -> nil
+                        end
+                    end
+                end
+            end;
+        false -> nil
+    end.
+
+%% Element type of a `(tuple T0 T1 ...)` at literal integer index `idx` (negative indices count from end), or nil.
+% local
+% -spec xae_t15r_tuple_proj(string(), any(), any(), any()) -> any().
+xae_t15r_tuple_proj(H, Cty, Idx, Smap) ->
+    case (not (((H =:= "vec-ref") orelse (H =:= "at") orelse (H =:= "elt")) andalso
+        is_number(Idx) andalso
+        (not is_float(Idx)))) of
+        true -> nil;
+        false ->
+            Et = xae_t15r_unalias(Cty, Smap),
+            case ((is_list(Et) andalso Et =/= []) andalso
+                al_truthy(xae_proper_list_p(Et)) andalso
+                is_atom(al_car(Et)) andalso
+                (not al_null(al_car(Et))) andalso
+                (xae_unbang_type_str(al_car(Et)) =:= "tuple")) of
+                true ->
+                    Ts = al_cdr(Et),
+                    N = xae_proper_list_len_loop(Ts, 0),
+                    I = case (Idx < 0) of
+                        true -> al_wrap((Idx + N));
+                        false -> Idx
+                    end,
+                    case ((I >= 0) andalso (I < N)) of
+                        true -> al_nth(I, Ts);
+                        false -> nil
+                    end;
+                false -> nil
+            end
+    end.
+
+%% Keyword string `":k"` of a literal quoted keyword expression `':k`, or nil.
+% local
+xae_t15r_lit_kw(Arg) ->
+    case ((is_list(Arg) andalso Arg =/= []) andalso
+        is_atom(al_car(Arg)) andalso
+        (not al_null(al_car(Arg))) andalso
+        (string:lowercase(al_str(al_car(Arg))) =:= "quote") andalso
+        al_pairp(al_cdr(Arg)) andalso
+        is_atom(al_car(al_cdr(Arg))) andalso
+        (not al_null(al_car(al_cdr(Arg))))) of
+        true ->
+            S = string:lowercase(al_str(al_car(al_cdr(Arg)))),
+            case ((al_len(S) > 1) andalso (al_at(S, 0) =:= 58)) of
+                true -> S;
+                false -> nil
+            end;
+        false -> nil
+    end.
+
+%% Finds field descriptor `#(key opt-p ty)` matching keyword `k` in parsed record fields, or nil.
+% local
+% -spec xae_t15r_rec_find(any(), string()) -> any().
+xae_t15r_rec_find(Flds, K) ->
+    case (not (is_list(Flds) andalso Flds =/= [])) of
+        true -> nil;
+        false -> case (al_at(al_car(Flds), 0) =:= K) of
+            true -> al_car(Flds);
+            false -> xae_t15r_rec_find(al_cdr(Flds), K)
         end
+    end.
+
+%% Wraps `ty` in `(? ty)` unless it is already an option type.
+% local
+xae_t15r_wrap_opt(Ty, Smap) ->
+    case (not al_null(xae_t15_unwrap_opt_ty(Ty, Smap, 0))) of
+        true -> Ty;
+        false -> ['?', Ty]
+    end.
+
+%% Raw surface type for `(get|map-get|get-or|map-get-or m k [d])` on a `(record ...)` or typed `(map K V)`.
+% -spec xae_t15r_map_rec_read(string(), any(), any(), any()) -> any().
+xae_t15r_map_rec_read(H, Args, Env, Ctx) ->
+    IsOr = ((H =:= "get-or") orelse (H =:= "map-get-or")),
+    N = xae_proper_list_len_loop(Args, 0),
+    case (not (N =:= case al_truthy(IsOr) of
+        true -> 3;
+        false -> 2
+    end)) of
+        true -> nil;
+        false ->
+            Smap = al_at(Ctx, 0),
+            Cty = xae_t15r_unalias(xae_t15_infer_raw_ty(al_car(Args), Env, Ctx), Smap),
+            case al_truthy(xae_t15_record_form_p(Cty)) of
+                true -> Kw = xae_t15r_lit_kw(al_car(al_cdr(Args))),
+                Fld = case (Kw =:= nil orelse Kw =:= []) of
+                    true -> nil;
+                    false -> xae_t15r_rec_find(al_at(xae_t15_parse_record(Cty), 1), Kw)
+                end,
+                case (Fld =:= nil orelse Fld =:= []) of
+                    true -> nil;
+                    false ->
+                        Ft = al_at(Fld, 2),
+                        OptP = al_at(Fld, 1),
+                        case (not al_truthy(OptP)) of
+                            true -> Ft;
+                            false -> case ((not al_truthy(IsOr)) orelse al_null(al_nth(2, Args))) of
+                                true -> xae_t15r_wrap_opt(Ft, Smap);
+                                false -> Dt = xae_t15_infer_raw_ty(al_nth(2, Args), Env, Ctx),
+                                case ((Dt =:= nil orelse Dt =:= []) orelse (xae_t15_ty_norm_str(Dt) =:= xae_t15_ty_norm_str(Ft))) of
+                                    true -> Ft;
+                                    false -> nil
+                                end
+                            end
+                        end
+                end;
+                false -> case ((is_list(Cty) andalso Cty =/= []) andalso
+                    al_truthy(xae_proper_list_p(Cty)) andalso
+                    is_atom(al_car(Cty)) andalso
+                    (not al_null(al_car(Cty))) andalso
+                    (xae_unbang_type_str(al_car(Cty)) =:= "map") andalso
+                    (xae_proper_list_len_loop(al_cdr(Cty), 0) =:= 2)) of
+                    true -> Vt = al_nth(2, Cty),
+                    case ((not al_truthy(IsOr)) orelse al_null(al_nth(2, Args))) of
+                        true -> xae_t15r_wrap_opt(Vt, Smap);
+                        false -> Dt_1 = xae_t15_infer_raw_ty(al_nth(2, Args), Env, Ctx),
+                        case ((Dt_1 =:= nil orelse Dt_1 =:= []) orelse
+                            (xae_t15_ty_norm_str(Dt_1) =:= xae_t15_ty_norm_str(Vt))) of
+                            true -> Vt;
+                            false -> nil
+                        end
+                    end;
+                    false -> nil
+                end
+            end
     end.
 
 %% Container kind each projection head accepts: "seq" (list or vec) or exactly one of "list", "vec", "pvec".
@@ -148,13 +309,13 @@ xae_t15r_getor_p(H) ->
 
 %% Result raw type of a container projection `h` given the container's raw type `cty`: the element type for element
 %% projections (`(? T)` for a `*-get-or` whose default `dflt-nil` is a literal nil), the list type itself for
-%% `cdr`/`cddr`/`reverse`; nil when the container type is unknown or of the wrong kind.
+%% `cdr`/`cddr`/`reverse`, or pair component projections; nil when the container type is unknown or of the wrong kind.
 % local
 % -spec xae_t15r_proj_res(string(), any(), any(), any()) -> any().
 xae_t15r_proj_res(H, Cty, Smap, DfltNil) ->
     C = xae_t15r_cont_of(Cty, Smap),
     case (C =:= nil orelse C =:= []) of
-        true -> nil;
+        true -> xae_t15r_pair_proj(H, Cty, Smap);
         false -> case (not al_truthy(xae_t15r_kind_ok_p(H, al_car(C)))) of
             true -> nil;
             false -> case al_truthy(xae_t15r_keep_cont_p(H)) of
@@ -251,13 +412,15 @@ xae_t15r_raw_hook(H, Args, Env, Ctx) ->
         case (Ca =:= nil orelse Ca =:= []) of
             true -> nil;
             false ->
-                xae_t15r_getor_agree(
-                    H,
-                    xae_t15r_proj_res(H, xae_t15_infer_raw_ty(Ca, Env, Ctx), Smap, xae_t15r_dflt_nil_p(Args)),
-                    Args,
-                    Env,
-                    Ctx
-                )
+                Cty = xae_t15_infer_raw_ty(Ca, Env, Ctx),
+                Tt = case al_pairp(al_cdr(Args)) of
+                    true -> xae_t15r_tuple_proj(H, Cty, al_car(al_cdr(Args)), Smap);
+                    false -> nil
+                end,
+                case (not (Tt =:= nil orelse Tt =:= [])) of
+                    true -> Tt;
+                    false -> xae_t15r_getor_agree(H, xae_t15r_proj_res(H, Cty, Smap, xae_t15r_dflt_nil_p(Args)), Args, Env, Ctx)
+                end
         end;
         false -> case (xae_proper_list_len_loop(Args, 0) =:= 1) of
             true -> xae_t15r_acc_inst(
@@ -752,18 +915,21 @@ xae_t15r_chk_binding(X, Whole, Smap) ->
                 xae_t15r_chk_binding_list(al_cdr(al_cdr(X)), Whole, Smap);
                 false -> case al_truthy(xae_t15_record_head_p(H)) of
                     true -> xae_t15r_chk_binding_rec(al_cdr(X), Whole, Smap);
-                    false -> case (not al_null(xae_t15r_vecn_len(X, H))) of
-                        true -> N = al_car(xae_t15r_vecn_len(X, H)),
-                        case (not (is_number(N) andalso (not is_float(N)) andalso (N >= 0) andalso (N =< 1048576))) of
-                            true -> xae_t15r_undeclared(Whole, N);
-                            false -> case (H =:= "vec") of
-                                true -> xae_t15r_chk_binding(al_car(al_cdr(X)), Whole, Smap);
-                                false -> true
+                    false -> case ((H =:= "dyn") andalso (xae_proper_list_len_loop(X, 0) =:= 2)) of
+                        true -> xae_t15r_chk_binding_dyn(al_car(al_cdr(X)), Whole, Smap);
+                        false -> case (not al_null(xae_t15r_vecn_len(X, H))) of
+                            true -> N = al_car(xae_t15r_vecn_len(X, H)),
+                            case (not (is_number(N) andalso (not is_float(N)) andalso (N >= 0) andalso (N =< 1048576))) of
+                                true -> xae_t15r_undeclared(Whole, N);
+                                false -> case (H =:= "vec") of
+                                    true -> xae_t15r_chk_binding(al_car(al_cdr(X)), Whole, Smap);
+                                    false -> true
+                                end
+                            end;
+                            false -> case al_truthy(xae_t15r_bind_head_ok_p(H, Smap)) of
+                                true -> xae_t15r_chk_binding_list(al_cdr(X), Whole, Smap);
+                                false -> xae_t15r_undeclared(Whole, al_car(X))
                             end
-                        end;
-                        false -> case al_truthy(xae_t15r_bind_head_ok_p(H, Smap)) of
-                            true -> xae_t15r_chk_binding_list(al_cdr(X), Whole, Smap);
-                            false -> xae_t15r_undeclared(Whole, al_car(X))
                         end
                     end
                 end
@@ -881,6 +1047,52 @@ xae_t15r_chk_binding_list(Xs, Whole, Smap) ->
         false ->
             xae_t15r_chk_binding(al_car(Xs), Whole, Smap),
             xae_t15r_chk_binding_list(al_cdr(Xs), Whole, Smap)
+    end.
+
+%% Walks a `(dyn spec)` associated type binding: verifies the trait exists and checks effect and `(= (A) Ty)` args.
+% local
+% -spec xae_t15r_chk_binding_dyn(any(), any(), any()) -> boolean().
+xae_t15r_chk_binding_dyn(Spec, Whole, Smap) ->
+    case (is_atom(Spec) andalso (not (Spec =:= nil orelse Spec =:= []))) of
+        true -> Tn = string:lowercase(al_str(Spec)),
+        case al_null(maps:get(al_sym(("__trait:" ++ Tn)), Smap, nil)) of
+            true -> xae_raise(("Type error: unknown trait " ++ Tn ++ " in a dyn type"));
+            false -> true
+        end;
+        false -> case ((is_list(Spec) andalso Spec =/= []) andalso
+            al_truthy(xae_proper_list_p(Spec)) andalso
+            is_atom(al_car(Spec)) andalso
+            (not al_null(al_car(Spec)))) of
+            true -> Tn_1 = string:lowercase(al_str(al_car(Spec))),
+            case al_null(maps:get(al_sym(("__trait:" ++ Tn_1)), Smap, nil)) of
+                true -> xae_raise(("Type error: unknown trait " ++ Tn_1 ++ " in a dyn type"));
+                false -> xae_t15r_chk_binding_dyn_args(al_cdr(Spec), Whole, Smap)
+            end;
+            false -> xae_raise(("Type error: malformed dyn type " ++ xae_format_sexp(Spec)))
+        end
+    end.
+
+%% Checks effect arguments and `(= (A) Ty)` bindings inside a `(dyn (Trait ...))` associated type binding.
+% local
+% -spec xae_t15r_chk_binding_dyn_args(any(), any(), any()) -> boolean().
+xae_t15r_chk_binding_dyn_args(Xs, Whole, Smap) ->
+    case (not (is_list(Xs) andalso Xs =/= [])) of
+        true -> true;
+        false ->
+            A = al_car(Xs),
+            case ((is_list(A) andalso A =/= []) andalso
+                al_truthy(xae_proper_list_p(A)) andalso
+                (xae_proper_list_len_loop(A, 0) =:= 3) andalso
+                is_atom(al_car(A)) andalso
+                (not al_null(al_car(A))) andalso
+                (al_str(al_car(A)) =:= "=")) of
+                true -> xae_t15r_chk_binding(al_nth(2, A), Whole, Smap);
+                false -> case (is_list(A) andalso A =/= []) of
+                    true -> xae_t15r_chk_binding_list(A, Whole, Smap);
+                    false -> xae_t15r_chk_binding(A, Whole, Smap)
+                end
+            end,
+            xae_t15r_chk_binding_dyn_args(al_cdr(Xs), Whole, Smap)
     end.
 
 %% Walks the arguments of a `record` binding type: a row variable after `&open` is undeclared, field types are walked.

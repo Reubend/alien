@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 211 fns, 0 structs | 1 effectful]
+// [Alien pure view (ts) | 213 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1974,7 +1974,8 @@ export function xaeT21nDefAbs(hdr: unknown, cx: unknown): unknown {
     return [
       (al_at(a, 0n) + xaeXatSanitize(xaeBaseName(stringDowncase(al_str(hdr))))),
       al_at(a, 1n),
-      al_at(a, 2n)
+      al_at(a, 2n),
+      al_at(a, 3n)
     ];
   } else {
     return null;
@@ -2010,14 +2011,15 @@ export function xaeT21nImplCx(f: unknown, cx: unknown): unknown {
 }
 
 /**
- * Abstract context `#(name bounds facts)` of the template `name` over type-parameter list `xs`: `bounds` maps each
- * type variable (effect parameters skipped) to the supertrait closure of its inline and unary `:where` traits, and
- * `facts` keys each other unary `:where` constraint `(Trait T)` (closed the same way) as `trait|t`.
+ * Abstract context `#(name bounds facts eqs)` of the template `name` over type-parameter list `xs`: `bounds` maps each
+ * type variable (effect parameters skipped) to the supertrait closure of its inline and unary `:where` traits,
+ * `facts` keys each other unary `:where` constraint `(Trait T)` (closed the same way) as `trait|t`, and `eqs` maps
+ * each `:where` equality `(= Proj Ty)` from normalized projection key to normalized target type.
  */
 export function xaeT21nAbsCtx(name: string, xs: unknown, cx: unknown): unknown {
   const [bs, ws] = xaeT21nAbsTps(xs, new Map());
-  const [bs2, fs] = xaeT21nAbsWhere(ws, bs, null);
-  return [name, xaeT21nAbsClose(mapKeys(bs2), bs2, cx, new Map()), xaeT21nFactClose(fs, cx, null)];
+  const [bs2, fs, eqs] = xaeT21nAbsWhere(ws, bs, null, new Map());
+  return [name, xaeT21nAbsClose(mapKeys(bs2), bs2, cx, new Map()), xaeT21nFactClose(fs, cx, null), eqs];
 }
 
 /** Raw bounds of the type parameters before `:where` in `xs`: `(values bounds where-tail)`. */
@@ -2040,31 +2042,47 @@ export function xaeT21nAbsTps(xs: unknown, bs: unknown): unknown {
 }
 
 /**
- * Adds the unary trait constraints `(Trait T)` of `:where` tail `ws`: onto the bounds of a type variable `T`, else as
- * a `(trait . T)` fact; equality and multi-parameter constraints are skipped. Returns `(values bounds facts)`.
+ * Adds the unary trait constraints `(Trait T)` and equality constraints `(= Proj Ty)` of `:where` tail `ws`:
+ * unary bounds onto a type variable `T` or `(trait . T)` facts, and equalities into `eqs`. Returns `(values bs fs eqs)`.
  */
-export function xaeT21nAbsWhere(ws: unknown, bs: unknown, fs: unknown): unknown {
+export function xaeT21nAbsWhere(ws: unknown, bs: unknown, fs: unknown, eqs: unknown): unknown {
   if ((!pairp(ws))) {
-    return [bs, fs];
+    return [bs, fs, eqs];
   } else {
     const w = head(ws);
+    const isEq = (
+      pairp(w)
+        ? (
+          al_truthy(xaeProperListP(w))
+            ? (
+              al_bool((xaeProperListLenLoop(w, 0n) === 3n)) &&
+              (symbolp(head(w)) && (al_bool((!(head(w) === null))) && al_equal(al_str(head(w)), "=")))
+            )
+            : null
+        )
+        : null
+    );
     const ta = (
-      (pairp(w) &&
+      ((!al_truthy(isEq)) &&
+        pairp(w) &&
         al_truthy(xaeProperListP(w)) &&
         symbolp(head(w)) &&
-        (!(head(w) === null)) &&
-        (!(al_equal(al_str(head(w)), "="))))
+        (!(head(w) === null)))
         ? xaeT18bStripEffArgs(tail(w))
         : null
     );
     const tn = ((pairp(ta) && (tail(ta) === null)) ? xaeT21nTrName(head(w)) : "");
     const ty = (al_equal(tn, "") ? null : xaeT21nNorm(head(ta)));
-    if (al_equal(tn, "")) {
-      return xaeT21nAbsWhere(tail(ws), bs, fs);
+    if (al_truthy(isEq)) {
+      const lhs = xaeT21nNorm(head(tail(w)));
+      const rhs = xaeT21nNorm(nth(2n, w));
+      return xaeT21nAbsWhere(tail(ws), bs, fs, mapPut(eqs, stringDowncase(xaeFormatSexp(lhs)), rhs));
+    } else if (al_equal(tn, "")) {
+      return xaeT21nAbsWhere(tail(ws), bs, fs, eqs);
     } else if ((symbolp(ty) && (!(ty === null)) && bs.has(al_str(ty)))) {
-      return xaeT21nAbsWhere(tail(ws), mapPut(bs, al_str(ty), cons(tn, (bs.get(al_str(ty)) ?? null))), fs);
+      return xaeT21nAbsWhere(tail(ws), mapPut(bs, al_str(ty), cons(tn, (bs.get(al_str(ty)) ?? null))), fs, eqs);
     } else {
-      return xaeT21nAbsWhere(tail(ws), bs, cons(cons(tn, ty), fs));
+      return xaeT21nAbsWhere(tail(ws), bs, cons(cons(tn, ty), fs), eqs);
     }
   }
 }
@@ -2171,6 +2189,33 @@ export function xaeT21nParamEnv(ps: unknown, env: unknown, cx: unknown): unknown
   }
 }
 
+/** Positional types from a normalized `bind`/`mv-let` producer type (`(values T1 ...)` -> `(T1 ...)`, else `(T)`). */
+export function xaeT21nValuesTys(pty: unknown): unknown {
+  if ((pty === null)) {
+    return null;
+  } else if ((pairp(pty) &&
+    al_truthy(xaeProperListP(pty)) &&
+    symbolp(head(pty)) &&
+    al_equal(stringDowncase(al_str(head(pty))), "values"))) {
+    return tail(pty);
+  } else {
+    return [pty];
+  }
+}
+
+/** Extends `env` with `bind`/`mv-let` parameters, filling bare binders from positional producer types `ptys`. */
+export function xaeT21nBindEnv(ps: unknown, ptys: unknown, env: unknown, cx: unknown): unknown {
+  if ((symbolp(ps) && (!(ps === null)))) {
+    return mapPut(env, stringDowncase(al_str(ps)), (pairp(ptys) ? head(ptys) : null));
+  } else if ((!pairp(ps))) {
+    return env;
+  } else {
+    const p = head(ps);
+    const pty = (pairp(ptys) ? head(ptys) : null);
+    return xaeT21nBindEnv(tail(ps), (pairp(ptys) ? tail(ptys) : null), ((pairp(p) && symbolp(head(p)) && (!(head(p) === null))) ? mapPut(env, stringDowncase(al_str(head(p))), (pairp(tail(p)) ? xaeT21nDeclTy(head(tail(p)), cx) : pty)) : ((symbolp(p) && (!(p === null)) && (!al_truthy(xaeRestMarkerP(p)))) ? mapPut(env, stringDowncase(al_str(p)), pty) : env)), cx);
+  }
+}
+
 /** Rewrites one expression (see T21A.6). */
 export function xaeT21nEx(e: unknown, env: unknown, cx: unknown): unknown {
   if ((!(pairp(e) && al_truthy(xaeProperListP(e))))) {
@@ -2207,14 +2252,13 @@ export function xaeT21nForm(h: string, e: unknown, args: unknown, env: unknown, 
     }
   } else if ((al_equal(h, "bind") || al_equal(h, "mv-let"))) {
     if ((pairp(args) && pairp(tail(args)))) {
+      const ptys = xaeT21nValuesTys(xaeT21nTy(head(tail(args)), env, cx));
+      const env2 = xaeT21nBindEnv(head(args), ptys, env, cx);
       return cons(
         head(e),
         cons(
           head(args),
-          cons(
-            xaeT21nEx(head(tail(args)), env, cx),
-            xaeT21nExs(tail(tail(args)), xaeT21nParamEnv(head(args), env, cx), cx, null)
-          )
+          cons(xaeT21nEx(head(tail(args)), env, cx), xaeT21nExs(tail(tail(args)), env2, cx, null))
         )
       );
     } else {
@@ -2892,12 +2936,20 @@ export function xaeT21nAbsMentP(d: unknown, cx: unknown): boolean {
 
 /**
  * Checks a call of a method of trait `tn` at receiver `d` over the template's own type variables as the compiler's
- * check copy does: a type variable must carry `tn` among its bounds (`xa-tr-rw-method-1`), and a constructor type needs
- * a parameterized impl of its constructor (or, as in xae-t21n-chk-call, a concrete impl at it) whose element
- * constraints are entailed at the types it binds (`xa-tr-rw-bmethod`, xae-t21n-ent-trs). Raises the compiler's error.
+ * check copy does: first resolves `:where` projection equalities `(= (Assoc a) Ty)`, accepts `(dyn ...)` vtable
+ * receivers, and otherwise verifies type-variable bounds or parameterized-impl entailment. Raises the compiler's error.
  */
-export function xaeT21nChkEntail(tn: string, d: unknown, cx: unknown): boolean {
-  if (symbolp(d)) {
+export function xaeT21nChkEntail(tn: string, d0: unknown, cx: unknown): boolean {
+  const eqs = (
+    ((!(al_at(cx, 6n) === null)) && (al_len(al_at(cx, 6n)) > 3n))
+      ? al_at(al_at(cx, 6n), 3n)
+      : new Map()
+  );
+  const dk = (pairp(d0) ? stringDowncase(xaeFormatSexp(d0)) : "");
+  const d = (((!(al_equal(dk, ""))) && eqs.has(dk)) ? (eqs.get(dk) ?? null) : d0);
+  if ((pairp(d) && al_eq(head(d), sym("dyn")))) {
+    return true;
+  } else if (symbolp(d)) {
     return xaeT21nEntTrs([tn], d, cx);
   } else if ((!(symbolp(head(d)) && (!(head(d) === null)) && al_truthy(xaeProperListP(d))))) {
     return true;

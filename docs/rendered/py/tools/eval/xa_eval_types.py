@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 192 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 193 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3614,6 +3614,16 @@ def xae_t15_join_raw_ty(t1, t2):
     else:
         return None
 
+# Binds `bind`/`mv-let` variables into `env`, preferring explicit `(x T)` annotations over positional `ptys`.
+# local
+def xae_t15_infer_bind_env(ps, ptys, env):
+    if (not pairp(ps)):
+        return env
+    else:
+        p = head(ps)
+        pty = (head(ptys) if pairp(ptys) else None)
+        return xae_t15_infer_bind_env(tail(ps), (tail(ptys) if pairp(ptys) else None), (map_put(env, string_downcase(str(head(p))), (head(tail(p)) if pairp(tail(p)) else pty)) if (pairp(p) and symbolp(head(p)) and (not (head(p) is None))) else (map_put(env, string_downcase(str(p)), pty) if (symbolp(p) and (not (p is None))) else env)))
+
 # Infers a conservative raw surface type for a call form, matching the native monomorphizer (no untyped `cons`/`map`/empty `list`).
 # local
 def xae_t15_infer_call_raw_ty(h: str, args, env, ctx):
@@ -3626,6 +3636,17 @@ def xae_t15_infer_call_raw_ty(h: str, args, env, ctx):
     elif (al_equal(h, "let") or al_equal(h, "let*") or al_equal(h, "par-let")):
         if pairp(args):
             return xae_t15_infer_seq_raw_ty(tail(args), xae_t15_infer_let_env(head(args), env, env, al_equal(h, "let*"), ctx), ctx)
+        else:
+            return None
+    elif (al_equal(h, "bind") or al_equal(h, "mv-let")):
+        if (pairp(args) and pairp(tail(args))):
+            pty = xae_t15_infer_raw_ty(head(tail(args)), env, ctx)
+            ptys = (None if (pty is None) else (tail(pty) if (pairp(pty) and
+                al_truthy(xae_proper_list_p(pty)) and
+                symbolp(head(pty)) and
+                al_equal(string_downcase(str(head(pty))), "values")) else [pty]))
+            env2 = xae_t15_infer_bind_env(head(args), ptys, env)
+            return xae_t15_infer_seq_raw_ty(tail(tail(args)), env2, ctx)
         else:
             return None
     elif (al_equal(h, "progn") or al_equal(h, "with-arena") or al_equal(h, "catch-return")):
@@ -3725,12 +3746,23 @@ def xae_t15_infer_call_raw_ty(h: str, args, env, ctx):
             return string_to_symbol(xae_xat_dvar_owner(string_to_symbol(h), smap))
         elif al_truthy(xae_t15r_raw_hook_p(h, smap)):
             return xae_t15r_raw_hook(h, args, env, ctx)
+        elif (al_equal(h, "get") or
+            al_equal(h, "map-get") or
+            al_equal(h, "get-or") or
+            al_equal(h, "map-get-or")):
+            return xae_t15r_map_rec_read(h, args, env, ctx)
         elif al_equal(h, "list"):
             u = xae_t15_uniform_raw_ty(args, env, ctx, None)
             if (u is None):
                 return None
             else:
                 return [sym("list"), u]
+        elif al_equal(h, "vec"):
+            u = xae_t15_uniform_raw_ty(args, env, ctx, None)
+            if (u is None):
+                return None
+            else:
+                return [sym("vec"), u]
         elif (al_equal(h, "len") or
             al_equal(h, "fx+") or
             al_equal(h, "fx-") or

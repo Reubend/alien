@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 110 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 114 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -374,6 +374,50 @@ def xa_gtyp_type_has_nt_p(t0, st0, subst):
             return None
         else:
             return xa_gtyp_type_has_nt_loop([d], st0, subst)
+
+# True when any type term in `ts` contains a nominal newtype under substitution `subst`.
+def xa_gtyp_any_nt_subst_p(ts, st0, subst):
+    if (ts is None):
+        return None
+    elif al_truthy(xa_gtyp_type_has_nt_p(head(ts), st0, subst)):
+        return True
+    else:
+        return xa_gtyp_any_nt_subst_p(tail(ts), st0, subst)
+
+# True under `--strict-types` when either side of an incompatible join carries a nominal newtype, so the join
+# closes to `(or d1 d2)` instead of widening to gradual `any` (`ja`) and silently forging erased newtypes.
+def xa_gtyp_strict_nt_split_p(d1, d2, subst):
+    return (
+        (
+            lambda st0:
+                (
+                    al_or(xa_gtyp_type_has_nt_p(d1, st0, subst), lambda: xa_gtyp_type_has_nt_p(d2, st0, subst))
+                    if (not (st0 is None))
+                    else None
+                )
+        )(xa_sb_get_val(" ?st0", subst))
+        if al_truthy(xa_gtyp_subst_strict_p(subst))
+        else None
+    )
+
+# True under `--strict-types` when any slot type in `ts` carries a nominal newtype.
+def xa_gtyp_strict_any_nt_p(ts, subst):
+    return (
+        (
+            lambda st0:
+                (xa_gtyp_any_nt_subst_p(ts, st0, subst) if (not (st0 is None)) else None)
+        )(xa_sb_get_val(" ?st0", subst))
+        if al_truthy(xa_gtyp_subst_strict_p(subst))
+        else None
+    )
+
+# Joins two bare type names `d1` and `d2`, closing incompatible newtype joins to `(or d1 d2)` under `--strict-types`.
+def xa_gtyp_join_strs_strict(d1, d2, subst):
+    jr = xa_gtyp_join_strs(d1, d2)
+    if ((jr is None) and al_truthy(xa_gtyp_strict_nt_split_p(d1, d2, subst))):
+        return xa_gtyp_mk_or_in([d1, d2], subst)
+    else:
+        return xa_gtyp_join_keep_neg(jr, d1, d2, subst)
 
 # Returns the flow-refined kind string of a refined rigid type parameter `("tp" name kind)`, else `nil`.
 def xa_gtyp_tp_ref_kind(tp):
@@ -1764,6 +1808,7 @@ def xa_gtyp_vecref_het_dyn(lits, state, dyn1):
     if (not pairp(lits)):
         return cons(None, dyn1)
     elif (al_truthy(xa_gtyp_any_typed_pid_p(lits, sub)) or
+        al_truthy(xa_gtyp_strict_any_nt_p(lits, sub)) or
         ((not al_truthy(xa_gtyp_any_neg_p(lits, sub))) and al_truthy(xa_gtyp_type_has_eff_p(lits)))):
         jr = xa_gtyp_join_list(lits, dyn1, state[10])
         jt = head(jr)

@@ -117,11 +117,11 @@ def xa_gtyp_join_eval(t1, t2, kstk, dyn, n, strict_p):
     elif (al_truthy(xa_gtyp_or_p(d1)) or
         al_truthy(xa_gtyp_or_p(d2)) or
         (not (xa_sym_join_gen(d1, d2) is None))):
-        return xa_gtyp_join_cont(xa_sym_join_or(d1, d2), kstk, dyn, n1, strict_p)
+        return xa_gtyp_join_cont(xa_sym_join_or(d1, d2, subst), kstk, dyn, n1, strict_p)
     elif (al_truthy(xa_gtyp_vn_p(d1)) or al_truthy(xa_gtyp_vn_p(d2))):
         return xa_gtyp_join_cont(xa_gtyp_join_keep_neg(xa_gtyp_join_vn(d1, d2, subst), d1, d2, subst), kstk, dyn, n1, strict_p)
     elif (stringp(d1) and stringp(d2)):
-        return xa_gtyp_join_cont(xa_gtyp_join_keep_neg(xa_gtyp_join_strs(d1, d2), d1, d2, subst), kstk, dyn, n1, strict_p)
+        return xa_gtyp_join_cont(xa_gtyp_join_strs_strict(d1, d2, subst), kstk, dyn, n1, strict_p)
     elif (pairp(d1) and pairp(d2) and al_equal(head(d1), "tp") and al_equal(head(d2), "tp")):
         return xa_gtyp_join_cont(xa_gtyp_join_keep_neg(xa_gtyp_join_tp_tp(d1, d2, subst), d1, d2, subst), kstk, dyn, n1, strict_p)
     elif ((xa_gtyp_subst_strict_p(subst) is None) and
@@ -298,6 +298,7 @@ def xa_gtyp_join_eval_fallback(d1, d2, subst, dyn, strict_p):
                         if ((al_truthy(strict_p) and
                                 (al_truthy(xa_gtyp_type_has_typed_pid_p(d1, subst)) or
                                     al_truthy(xa_gtyp_type_has_typed_pid_p(d2, subst)))) or
+                            al_truthy(xa_gtyp_strict_nt_split_p(d1, d2, subst)) or
                             (al_truthy(xa_gtyp_subst_strict_p(subst)) and
                                 (al_truthy(xa_gtyp_tp_closed_join_p(d1)) or
                                     al_truthy(xa_gtyp_tp_closed_join_p(d2)) or

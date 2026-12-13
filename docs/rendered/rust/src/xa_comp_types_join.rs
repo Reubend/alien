@@ -101,11 +101,11 @@ pub fn xa_gtyp_join_eval(t1: Val, t2: Val, kstk: Val, dyn_: Val, n: Val, strict_
     } else if (al_truthy(&(xa_gtyp_or_p(d1))) ||
         al_truthy(&(xa_gtyp_or_p(d2))) ||
         (!((xa_sym_join_gen(d1, d2)).is_none()))) {
-        xa_gtyp_join_cont(xa_sym_join_or(d1, d2), kstk, dyn_, n1, strict_p)
+        xa_gtyp_join_cont(xa_sym_join_or(d1, d2, subst), kstk, dyn_, n1, strict_p)
     } else if (al_truthy(&(xa_gtyp_vn_p(d1))) || al_truthy(&(xa_gtyp_vn_p(d2)))) {
         xa_gtyp_join_cont(xa_gtyp_join_keep_neg(xa_gtyp_join_vn(d1, d2, subst), d1, d2, subst), kstk, dyn_, n1, strict_p)
     } else if (stringp(d1) && stringp(d2)) {
-        xa_gtyp_join_cont(xa_gtyp_join_keep_neg(xa_gtyp_join_strs(d1, d2), d1, d2, subst), kstk, dyn_, n1, strict_p)
+        xa_gtyp_join_cont(xa_gtyp_join_strs_strict(d1, d2, subst), kstk, dyn_, n1, strict_p)
     } else if (pairp(d1) && pairp(d2) && (head(d1) == "tp") && (head(d2) == "tp")) {
         xa_gtyp_join_cont(xa_gtyp_join_keep_neg(xa_gtyp_join_tp_tp(d1, d2, subst), d1, d2, subst), kstk, dyn_, n1, strict_p)
     } else if (xa_gtyp_subst_strict_p(subst).is_none() &&
@@ -285,6 +285,7 @@ fn xa_gtyp_join_eval_fallback(d1: Val, d2: Val, subst: Val, dyn_: Val, strict_p:
                     if ((al_truthy(&(strict_p)) &&
                                 (al_truthy(&(xa_gtyp_type_has_typed_pid_p(d1, subst))) ||
                                     al_truthy(&(xa_gtyp_type_has_typed_pid_p(d2, subst))))) ||
+                            al_truthy(&(xa_gtyp_strict_nt_split_p(d1, d2, subst))) ||
                             (al_truthy(&(xa_gtyp_subst_strict_p(subst))) &&
                                 (al_truthy(&(xa_gtyp_tp_closed_join_p(d1))) ||
                                     al_truthy(&(xa_gtyp_tp_closed_join_p(d2))) ||

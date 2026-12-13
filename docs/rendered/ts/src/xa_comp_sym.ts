@@ -474,12 +474,12 @@ export function xaSymJoinGen(d1: unknown, d2: unknown): unknown {
 
 /**
  * Branch-join result for the generic join's union arm: the exact closed symbol union when both sides are
- * symbol types, else the ordinary `(or d1 d2)` descriptor.
+ * symbol types, else the ordinary `(or d1 d2)` descriptor (preserving `subst` for budget diagnostics).
  */
-export function xaSymJoinOr(d1: unknown, d2: unknown): unknown {
+export function xaSymJoinOr(d1: unknown, d2: unknown, subst: unknown): unknown {
   const sj = xaSymJoinGen(d1, d2);
   if ((sj === null)) {
-    return xaGtypMkOr([d1, d2]);
+    return xaGtypMkOrIn([d1, d2], subst);
   } else {
     return sj;
   }

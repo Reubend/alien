@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 54 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 63 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -262,10 +262,9 @@ func xaeT15rProjHeadP(h string) bool {
 		alEqual(h, "pvec-get-or"))
 }
 
-// Normalizes a raw container type to `(kind . elem)` (`kind` one of "list", "vec", "pvec"), expanding a named alias
-// and stripping a refinement wrapper; returns nil for anything else (unknown, optional, map, or scalar types).
+// Expands a named type alias and strips any refinement wrapper from `ty`.
 // local
-func xaeT15rContOf(ty any, smap any) any {
+func xaeT15rUnalias(ty any, smap any) any {
 	et := func() any {
 		if (symbolp(ty) &&
 			(!(ty == nil)) &&
@@ -275,14 +274,174 @@ func xaeT15rContOf(ty any, smap any) any {
 			return ty
 		}
 	}()
+	if (pairp(et) && alTruthy(xaeT12RefineP(et, smap, map[any]any{}))) {
+		return xaeT15rUnalias(alHead(et), smap)
+	} else {
+		return et
+	}
+}
+
+// Normalizes a raw container type to `(kind . elem)` (`kind` one of "list", "vec", "pvec"), expanding a named alias
+// and stripping a refinement wrapper; returns nil for anything else (unknown, optional, map, or scalar types).
+// local
+func xaeT15rContOf(ty any, smap any) any {
+	et := xaeT15rUnalias(ty, smap)
 	if (!(pairp(et) && symbolp(alHead(et)) && (!(alHead(et) == nil)) && pairp(alTail(et)))) {
 		return nil
-	} else if alTruthy(xaeT12RefineP(et, smap, map[any]any{})) {
-		return xaeT15rContOf(alHead(et), smap)
 	} else {
 		hs := xaeUnbangTypeStr(alHead(et))
 		if (alEqual(hs, "list") || alEqual(hs, "vec") || alEqual(hs, "pvec")) {
 			return alCons(hs, alHead(alTail(et)))
+		} else {
+			return nil
+		}
+	}
+}
+
+// Projection of a `(pair A B)` type for `car`/`cdr`/`cadr`/`cddr`, or nil when `cty` is not a pair.
+// local
+func xaeT15rPairProj(h string, cty any, smap any) any {
+	et := xaeT15rUnalias(cty, smap)
+	if (pairp(et) &&
+		alTruthy(xaeProperListP(et)) &&
+		symbolp(alHead(et)) &&
+		(!(alHead(et) == nil)) &&
+		alEqual(xaeUnbangTypeStr(alHead(et)), "pair") &&
+		(xaeProperListLenLoop(alTail(et), 0) == 2)) {
+		if alEqual(h, "car") {
+			return alHead(alTail(et))
+		} else if alEqual(h, "cdr") {
+			return nth(2, et)
+		} else if alEqual(h, "cadr") {
+			return xaeT15rProjRes("car", nth(2, et), smap, nil)
+		} else if alEqual(h, "cddr") {
+			return xaeT15rProjRes("cdr", nth(2, et), smap, nil)
+		} else {
+			return nil
+		}
+	} else {
+		return nil
+	}
+}
+
+// Element type of a `(tuple T0 T1 ...)` at literal integer index `idx` (negative indices count from end), or nil.
+// local
+func xaeT15rTupleProj(h string, cty any, idx any, smap any) any {
+	if (!((alEqual(h, "vec-ref") || alEqual(h, "at") || alEqual(h, "elt")) &&
+		numberp(idx) &&
+		(!f64p(idx)))) {
+		return nil
+	} else {
+		et := xaeT15rUnalias(cty, smap)
+		if (pairp(et) &&
+			alTruthy(xaeProperListP(et)) &&
+			symbolp(alHead(et)) &&
+			(!(alHead(et) == nil)) &&
+			alEqual(xaeUnbangTypeStr(alHead(et)), "tuple")) {
+			ts := alTail(et)
+			n := xaeProperListLenLoop(ts, 0)
+			i := func() any { if (idx < 0) { return alWrap((idx + n)) }; return idx }()
+			if ((i >= 0) && (i < n)) {
+				return nth(i, ts)
+			} else {
+				return nil
+			}
+		} else {
+			return nil
+		}
+	}
+}
+
+// Keyword string `":k"` of a literal quoted keyword expression `':k`, or nil.
+// local
+func xaeT15rLitKw(arg any) any {
+	if (pairp(arg) &&
+		symbolp(alHead(arg)) &&
+		(!(alHead(arg) == nil)) &&
+		alEqual(stringDowncase(alStr(alHead(arg))), "quote") &&
+		pairp(alTail(arg)) &&
+		symbolp(alHead(alTail(arg))) &&
+		(!(alHead(alTail(arg)) == nil))) {
+		s := stringDowncase(alStr(alHead(alTail(arg))))
+		if ((alLen(s) > 1) && (alAt(s, 0) == 58)) {
+			return s
+		} else {
+			return nil
+		}
+	} else {
+		return nil
+	}
+}
+
+// Finds field descriptor `#(key opt-p ty)` matching keyword `k` in parsed record fields, or nil.
+// local
+func xaeT15rRecFind(flds any, k string) any {
+	if (!pairp(flds)) {
+		return nil
+	} else if alEqual(alAt(alHead(flds), 0), k) {
+		return alHead(flds)
+	} else {
+		return xaeT15rRecFind(alTail(flds), k)
+	}
+}
+
+// Wraps `ty` in `(? ty)` unless it is already an option type.
+// local
+func xaeT15rWrapOpt(ty any, smap any) any {
+	if (!(xaeT15UnwrapOptTy(ty, smap, 0) == nil)) {
+		return ty
+	} else {
+		return []any{alSym("?"), ty}
+	}
+}
+
+// Raw surface type for `(get|map-get|get-or|map-get-or m k [d])` on a `(record ...)` or typed `(map K V)`.
+func xaeT15rMapRecRead(h string, args any, env any, ctx any) any {
+	isOr := (alEqual(h, "get-or") || alEqual(h, "map-get-or"))
+	n := xaeProperListLenLoop(args, 0)
+	if (!(n == func() any { if alTruthy(isOr) { return 3 }; return 2 }())) {
+		return nil
+	} else {
+		smap := alAt(ctx, 0)
+		cty := xaeT15rUnalias(xaeT15InferRawTy(alHead(args), env, ctx), smap)
+		if alTruthy(xaeT15RecordFormP(cty)) {
+			kw := xaeT15rLitKw(alHead(alTail(args)))
+			fld := func() any { if (kw == nil) { return nil }; return xaeT15rRecFind(alAt(xaeT15ParseRecord(cty), 1), kw) }()
+			if (fld == nil) {
+				return nil
+			} else {
+				ft := alAt(fld, 2)
+				optP := alAt(fld, 1)
+				if (!alTruthy(optP)) {
+					return ft
+				} else if ((!alTruthy(isOr)) || (nth(2, args) == nil)) {
+					return xaeT15rWrapOpt(ft, smap)
+				} else {
+					dt := xaeT15InferRawTy(nth(2, args), env, ctx)
+					if ((dt == nil) || alEqual(xaeT15TyNormStr(dt), xaeT15TyNormStr(ft))) {
+						return ft
+					} else {
+						return nil
+					}
+				}
+			}
+		} else if (pairp(cty) &&
+			alTruthy(xaeProperListP(cty)) &&
+			symbolp(alHead(cty)) &&
+			(!(alHead(cty) == nil)) &&
+			alEqual(xaeUnbangTypeStr(alHead(cty)), "map") &&
+			(xaeProperListLenLoop(alTail(cty), 0) == 2)) {
+			vt := nth(2, cty)
+			if ((!alTruthy(isOr)) || (nth(2, args) == nil)) {
+				return xaeT15rWrapOpt(vt, smap)
+			} else {
+				dt := xaeT15InferRawTy(nth(2, args), env, ctx)
+				if ((dt == nil) || alEqual(xaeT15TyNormStr(dt), xaeT15TyNormStr(vt))) {
+					return vt
+				} else {
+					return nil
+				}
+			}
 		} else {
 			return nil
 		}
@@ -330,12 +489,12 @@ func xaeT15rGetorP(h string) bool {
 
 // Result raw type of a container projection `h` given the container's raw type `cty`: the element type for element
 // projections (`(? T)` for a `*-get-or` whose default `dflt-nil` is a literal nil), the list type itself for
-// `cdr`/`cddr`/`reverse`; nil when the container type is unknown or of the wrong kind.
+// `cdr`/`cddr`/`reverse`, or pair component projections; nil when the container type is unknown or of the wrong kind.
 // local
 func xaeT15rProjRes(h string, cty any, smap any, dfltNil any) any {
 	c := xaeT15rContOf(cty, smap)
 	if (c == nil) {
-		return nil
+		return xaeT15rPairProj(h, cty, smap)
 	} else if (!(alTruthy(xaeT15rKindOkP(h, alHead(c))))) {
 		return nil
 	} else if alTruthy(xaeT15rKeepContP(h)) {
@@ -428,13 +587,13 @@ func xaeT15rRawHook(h string, args any, env any, ctx any) any {
 		if (ca == nil) {
 			return nil
 		} else {
-			return xaeT15rGetorAgree(
-				h,
-				xaeT15rProjRes(h, xaeT15InferRawTy(ca, env, ctx), smap, xaeT15rDfltNilP(args)),
-				args,
-				env,
-				ctx,
-			)
+			cty := xaeT15InferRawTy(ca, env, ctx)
+			tt := func() any { if pairp(alTail(args)) { return xaeT15rTupleProj(h, cty, alHead(alTail(args)), smap) }; return nil }()
+			if (!(tt == nil)) {
+				return tt
+			} else {
+				return xaeT15rGetorAgree(h, xaeT15rProjRes(h, cty, smap, xaeT15rDfltNilP(args)), args, env, ctx)
+			}
 		}
 	} else if (xaeProperListLenLoop(args, 0) == 1) {
 		return xaeT15rAccInst(
@@ -877,6 +1036,8 @@ func xaeT15rChkBinding(x any, whole any, smap any) bool {
 		return xaeT15rChkBindingList(alTail(alTail(x)), whole, smap)
 	} else if alTruthy(xaeT15RecordHeadP(h)) {
 		return xaeT15rChkBindingRec(alTail(x), whole, smap)
+	} else if (alEqual(h, "dyn") && (xaeProperListLenLoop(x, 0) == 2)) {
+		return xaeT15rChkBindingDyn(alHead(alTail(x)), whole, smap)
 	} else if (!(xaeT15rVecnLen(x, h) == nil)) {
 		n := alHead(xaeT15rVecnLen(x, h))
 		if (!(numberp(n) && (!f64p(n)) && (n >= 0) && (n <= 1048576))) {
@@ -996,6 +1157,54 @@ func xaeT15rChkBindingList(xs any, whole any, smap any) bool {
 	} else {
 		xaeT15rChkBinding(alHead(xs), whole, smap)
 		return xaeT15rChkBindingList(alTail(xs), whole, smap)
+	}
+}
+
+// Walks a `(dyn spec)` associated type binding: verifies the trait exists and checks effect and `(= (A) Ty)` args.
+// local
+func xaeT15rChkBindingDyn(spec any, whole any, smap any) bool {
+	if (symbolp(spec) && (!(spec == nil))) {
+		tn := stringDowncase(alStr(spec))
+		if (alGet(smap, alSym(alCat("__trait:", tn))) == nil) {
+			return xaeRaise(alCat("Type error: unknown trait ", tn, " in a dyn type"))
+		} else {
+			return true
+		}
+	} else if (pairp(spec) &&
+		alTruthy(xaeProperListP(spec)) &&
+		symbolp(alHead(spec)) &&
+		(!(alHead(spec) == nil))) {
+		tn := stringDowncase(alStr(alHead(spec)))
+		if (alGet(smap, alSym(alCat("__trait:", tn))) == nil) {
+			return xaeRaise(alCat("Type error: unknown trait ", tn, " in a dyn type"))
+		} else {
+			return xaeT15rChkBindingDynArgs(alTail(spec), whole, smap)
+		}
+	} else {
+		return xaeRaise(alCat("Type error: malformed dyn type ", xaeFormatSexp(spec)))
+	}
+}
+
+// Checks effect arguments and `(= (A) Ty)` bindings inside a `(dyn (Trait ...))` associated type binding.
+// local
+func xaeT15rChkBindingDynArgs(xs any, whole any, smap any) bool {
+	if (!pairp(xs)) {
+		return true
+	} else {
+		a := alHead(xs)
+		if (pairp(a) &&
+			alTruthy(xaeProperListP(a)) &&
+			(xaeProperListLenLoop(a, 0) == 3) &&
+			symbolp(alHead(a)) &&
+			(!(alHead(a) == nil)) &&
+			alEqual(alStr(alHead(a)), "=")) {
+			xaeT15rChkBinding(nth(2, a), whole, smap)
+		} else if pairp(a) {
+			xaeT15rChkBindingList(a, whole, smap)
+		} else {
+			xaeT15rChkBinding(a, whole, smap)
+		}
+		return xaeT15rChkBindingDynArgs(alTail(xs), whole, smap)
 	}
 }
 

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 225 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 229 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -523,6 +523,12 @@ def xa_tr_builtin_ty(hn, tys):
             return None
         else:
             return [sym("list"), u]
+    elif al_equal(hn, "vec"):
+        u = xa_tr_uniform_ty(tys, None)
+        if (u is None):
+            return None
+        else:
+            return [sym("vec"), u]
     elif al_truthy(xa_str_in(hn, "+", "-", "*")):
         if al_truthy(xa_tr_all_ty_p(tys, "i64")):
             return sym("i64")
@@ -564,14 +570,56 @@ def xa_tr_rec_key(arg, kt):
     else:
         return None
 
-# Field type inferred for `(get r k)` / `(map-get r k)` (`is-or` nil) or `(get-or r k d)` / `(map-get-or r k d)`
-# (`is-or` t) when `r` has a record type (including record aliases) and `k` is a literal or singleton keyword.
+# Value type `V` of a typed `(map K V)` / `(!map K V)` / `(&map K V)` (expanding type aliases), or nil.
+def xa_tr_map_val_ty(ty, tps, ctx):
+    et = (None if (ty is None) else (ty if (pairp(ty) and
+        al_truthy(xa_proper_list_p(ty)) and
+        symbolp(head(ty)) and
+        al_equal(xa_list_len(ty), 3) and
+        al_truthy(xa_str_in(string_downcase(str(head(ty))), "map", "!map", "&map"))) else (None if (xa_avl_get(" ?ta", ctx) is None) else (
+        lambda tvs:
+            xa_tr_exp_ty(ty, tvs, ctx)
+    )((None if (tps is None) else xa_avl_keys_stk([tps], None))))))
+    if (pairp(et) and
+        al_truthy(xa_proper_list_p(et)) and
+        symbolp(head(et)) and
+        al_equal(xa_list_len(et), 3) and
+        al_truthy(xa_str_in(string_downcase(str(head(et))), "map", "!map", "&map"))):
+        return xa_trat_fix_ty(nth(2, et), tps, ctx)
+    else:
+        return None
+
+# Value type inferred for `(get|map-get|get-or|map-get-or m k [d])` when `m` is a typed `(map K V)`:
+# `(? V)` for `get`/`map-get` or a literal-`nil` default, `V` for `get-or`/`map-get-or` when the default agrees.
+def xa_tr_map_read_ty(is_or, tys, args, tps, ctx):
+    vt = (xa_tr_map_val_ty(head(tys), tps, ctx) if pairp(tys) else None)
+    if (vt is None):
+        return None
+    else:
+        is_opt = (pairp(vt) and (symbolp(head(vt)) and al_equal(string_downcase(str(head(vt))), "?")))
+        darg = xa_nth_safe(2, args)
+        dty = xa_nth_safe(2, tys)
+        if ((is_or is None) or (darg is None)):
+            if al_truthy(is_opt):
+                return vt
+            else:
+                return [sym("?"), vt]
+        elif ((dty is None) or al_equal(xa_tr_ty_key(dty), xa_tr_ty_key(vt))):
+            return vt
+        else:
+            return None
+
+# Field or value type inferred for `(get r k)` / `(map-get r k)` (`is-or` nil) or `(get-or r k d)` /
+# `(map-get-or r k d)` (`is-or` t) on a record type (including aliases) or a typed `(map K V)`.
 def xa_tr_rec_read_ty(is_or, tys, args, tps, ctx):
     rty = (xa_tr_rec_ty(head(tys), tps, ctx) if pairp(tys) else None)
     k = (None if (rty is None) else xa_tr_rec_key(xa_nth_safe(1, args), xa_nth_safe(1, tys)))
     f = (None if (k is None) else xa_rec_field_of(xa_rec_p_fields(xa_rec_parse(rty)), k))
     if (f is None):
-        return None
+        if (rty is None):
+            return xa_tr_map_read_ty(is_or, tys, args, tps, ctx)
+        else:
+            return None
     else:
         ft = xa_trat_fix_ty(nth(2, f), tps, ctx)
         req = nth(1, f)
@@ -1280,16 +1328,44 @@ def xa_tr_rw_lambda(hd, args, env, tps, ctx, st):
     pfx = ([hd, lps, sym("->"), lret] if al_truthy(nth(2, lh)) else [hd, lps])
     return [xa_append_fast(pfx, nth(0, r)), None, nth(2, r)]
 
+# Positional value types produced by a `bind`/`mv-let` producer type (`(values T1 T2 ...)` -> `(T1 T2 ...)`,
+# any other concrete type -> `(T)`, nil -> nil), expanding top-level aliases when needed.
+def xa_tr_values_tys(pty, tps, ctx):
+    if (pty is None):
+        return None
+    else:
+        et = (pty if (pairp(pty) and symbolp(head(pty)) and al_equal(string_downcase(str(head(pty))), "values")) else (pty if (xa_avl_get(" ?ta", ctx) is None) else xa_tr_exp_ty(pty, (None if (tps is None) else xa_avl_keys_stk([tps], None)), ctx)))
+        if (pairp(et) and
+            al_truthy(xa_proper_list_p(et)) and
+            symbolp(head(et)) and
+            al_equal(string_downcase(str(head(et))), "values")):
+            return tail(et)
+        else:
+            return [et]
+
+# Binds `bind`/`mv-let` parameters into `env`, keeping explicit `(x T)` annotations and filling bare binders
+# from the producer's positional `(values T1 T2 ...)` types `ptys`.
+def xa_tr_bind_params_env(ps, ptys, env):
+    if (pairp(ps) is None):
+        return env
+    else:
+        p = head(ps)
+        nm = (xa_tr_chk_local(string_downcase(str(p))) if symbolp(p) else (xa_tr_chk_local(string_downcase(str(head(p)))) if (pairp(p) and symbolp(head(p))) else None))
+        pty = (head(ptys) if pairp(ptys) else None)
+        ty = (nth(1, p) if (pairp(p) and pairp(tail(p))) else pty)
+        return xa_tr_bind_params_env(tail(ps), (tail(ptys) if pairp(ptys) else None), (env if (nm is None) else xa_avl_put(nm, ty, env)))
+
 # Rewrites `bind` / `mv-let`: the producer under the enclosing scope, the body with every bare or typed `(x T)`
-# binder in scope at its declared type (instantiated inside a specialization); the form takes the body's type.
+# binder in scope (declared type or positional type from `(values ...)`), taking the body's type.
 def xa_tr_rw_bind(hd, args, e, env, tps, ctx, st):
     if ((pairp(args) and pairp(tail(args))) is None):
         return [e, None, st]
     else:
         bnds = xa_tr_subst_plist(head(args), xa_tr_sub_of(tps))
         rp = xa_tr_rw_expr(nth(1, args), env, xa_trmp_want_put(tps, xa_trmp_values_want(bnds)), ctx, st)
+        ptys = xa_tr_values_tys(nth(1, rp), tps, ctx)
         benv = (
-            xa_tr_params_env(bnds, env)
+            xa_tr_bind_params_env(bnds, ptys, env)
             if al_truthy(xa_proper_list_p(bnds))
             else xa_tr_pat_env([bnds], env)
         )

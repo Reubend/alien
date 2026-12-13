@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 112 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 115 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -535,6 +535,10 @@ func xaTratBindKids(x any, whole any, adisp any, ivs any, ctx any) any {
 		return nil
 	} else if alEqual(h, "record") {
 		return xaTratBindRecKids(x, whole)
+	} else if (alEqual(h, "dyn") && alEqual(xaListLen(x), 2)) {
+		return xaTratBindDynKids(nth(1, x), whole, adisp, ctx)
+	} else if alTruthy(xaTrdynNameP(h)) {
+		return xaTratDynEffKids(alTail(x), nil)
 	} else if (!(xaVecnParse(x) == nil)) {
 		pr := xaVecnParse(x)
 		if (xaVecnLenOkP(nth(2, pr)) == nil) {
@@ -566,6 +570,35 @@ func xaTratBindRecKids(x any, whole any) any {
 		return xaTratUndeclared(whole, rv)
 	} else {
 		return xaRecRawFieldTypes(x)
+	}
+}
+
+// Type positions of a `(dyn spec)` associated type binding: validates the spec's trait and collects its effect
+// arguments and associated-type binding values for the binding walk.
+func xaTratBindDynKids(spec any, whole any, adisp any, ctx any) any {
+	p := xaTrdynSpecParse(spec)
+	tlow := nth(0, p)
+	_k := func() any { if (xaTrmpTrec(tlow, ctx) == nil) { return func() any { panic(alCat("Type error: unknown trait ", alCat(tlow, " in a dyn type"))) }() }; return true }()
+	return xaTratDynEffKids(nth(1, p), xaTratDynValKids(nth(2, p), nil))
+}
+
+// Collects the value types of `(name . type)` associated-type bindings inside a `(dyn ...)` spec.
+func xaTratDynValKids(bs any, acc any) any {
+	if (bs == nil) {
+		return acc
+	} else {
+		return xaTratDynValKids(alTail(bs), alCons(alTail(alHead(bs)), acc))
+	}
+}
+
+// Flattens `(dyn ...)` effect arguments (bare `!cap` or `(!cap1 !cap2)`) onto `acc` for symbol validation.
+func xaTratDynEffKids(es any, acc any) any {
+	if (es == nil) {
+		return acc
+	} else if pairp(alHead(es)) {
+		return xaTratDynEffKids(alTail(es), xaAppendFast(alHead(es), acc))
+	} else {
+		return xaTratDynEffKids(alTail(es), alCons(alHead(es), acc))
 	}
 }
 
@@ -606,6 +639,7 @@ func xaTratChkBindSym(x any, whole any, adisp any, ivs any, ctx any) any {
 		alTruthy(xaSbHasP(alCat("ty:", low), ctx)) ||
 		alTruthy(xaSbHasP(alCat("tya:", low), ctx)) ||
 		alTruthy(xaSbHasP(alCat("at:", low), ctx)) ||
+		alTruthy(xaTrdynNameP(low)) ||
 		alTruthy(xaStrIn(low, "t", "nil"))) {
 		return true
 	} else {

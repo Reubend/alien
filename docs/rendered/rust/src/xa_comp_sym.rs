@@ -422,11 +422,11 @@ pub fn xa_sym_join_gen(d1: Val, d2: Val) -> Val {
 }
 
 /// Branch-join result for the generic join's union arm: the exact closed symbol union when both sides are
-/// symbol types, else the ordinary `(or d1 d2)` descriptor.
-pub fn xa_sym_join_or(d1: Val, d2: Val) -> Val {
+/// symbol types, else the ordinary `(or d1 d2)` descriptor (preserving `subst` for budget diagnostics).
+pub fn xa_sym_join_or(d1: Val, d2: Val, subst: Val) -> Val {
     let sj = xa_sym_join_gen(d1, d2);
     if sj.is_none() {
-        xa_gtyp_mk_or(vec![d1, d2])
+        xa_gtyp_mk_or_in(vec![d1, d2], subst)
     } else {
         sj
     }

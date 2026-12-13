@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 225 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 229 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -646,6 +646,13 @@ function xaTrBuiltinTy(hn, tys) {
     } else {
       return [sym("list"), u];
     }
+  } else if (al_equal(hn, "vec")) {
+    const u = xaTrUniformTy(tys, null);
+    if ((u === null)) {
+      return null;
+    } else {
+      return [sym("vec"), u];
+    }
   } else if (al_truthy(xaStrIn(hn, "+", "-", "*"))) {
     if (al_truthy(xaTrAllTyP(tys, "i64"))) {
       return sym("i64");
@@ -695,16 +702,67 @@ function xaTrRecKey(arg, kt) {
   }
 }
 
+/** Value type `V` of a typed `(map K V)` / `(!map K V)` / `(&map K V)` (expanding type aliases), or nil. */
+function xaTrMapValTy(ty, tps, ctx) {
+  const et = ((ty === null) ? null : ((pairp(ty) &&
+    al_truthy(xaProperListP(ty)) &&
+    symbolp(head(ty)) &&
+    al_equal(xaListLen(ty), 3n) &&
+    al_truthy(xaStrIn(stringDowncase(al_str(head(ty))), "map", "!map", "&map"))) ? ty : ((xaAvlGet(" ?ta", ctx) === null) ? null : (() => {
+    const tvs = ((tps === null) ? null : xaAvlKeysStk([tps], null));
+    return xaTrExpTy(ty, tvs, ctx);
+  })())));
+  if ((pairp(et) &&
+    al_truthy(xaProperListP(et)) &&
+    symbolp(head(et)) &&
+    al_equal(xaListLen(et), 3n) &&
+    al_truthy(xaStrIn(stringDowncase(al_str(head(et))), "map", "!map", "&map")))) {
+    return xaTratFixTy(nth(2n, et), tps, ctx);
+  } else {
+    return null;
+  }
+}
+
 /**
- * Field type inferred for `(get r k)` / `(map-get r k)` (`is-or` nil) or `(get-or r k d)` / `(map-get-or r k d)`
- * (`is-or` t) when `r` has a record type (including record aliases) and `k` is a literal or singleton keyword.
+ * Value type inferred for `(get|map-get|get-or|map-get-or m k [d])` when `m` is a typed `(map K V)`:
+ * `(? V)` for `get`/`map-get` or a literal-`nil` default, `V` for `get-or`/`map-get-or` when the default agrees.
+ */
+function xaTrMapReadTy(isOr, tys, args, tps, ctx) {
+  const vt = (pairp(tys) ? xaTrMapValTy(head(tys), tps, ctx) : null);
+  if ((vt === null)) {
+    return null;
+  } else {
+    const isOpt = (pairp(vt) && (symbolp(head(vt)) && al_equal(stringDowncase(al_str(head(vt))), "?")));
+    const darg = xaNthSafe(2n, args);
+    const dty = xaNthSafe(2n, tys);
+    if (((isOr === null) || (darg === null))) {
+      if (al_truthy(isOpt)) {
+        return vt;
+      } else {
+        return [sym("?"), vt];
+      }
+    } else if (((dty === null) || al_equal(xaTrTyKey(dty), xaTrTyKey(vt)))) {
+      return vt;
+    } else {
+      return null;
+    }
+  }
+}
+
+/**
+ * Field or value type inferred for `(get r k)` / `(map-get r k)` (`is-or` nil) or `(get-or r k d)` /
+ * `(map-get-or r k d)` (`is-or` t) on a record type (including aliases) or a typed `(map K V)`.
  */
 function xaTrRecReadTy(isOr, tys, args, tps, ctx) {
   const rty = (pairp(tys) ? xaTrRecTy(head(tys), tps, ctx) : null);
   const k = ((rty === null) ? null : xaTrRecKey(xaNthSafe(1n, args), xaNthSafe(1n, tys)));
   const f = ((k === null) ? null : xaRecFieldOf(xaRecPFields(xaRecParse(rty)), k));
   if ((f === null)) {
-    return null;
+    if ((rty === null)) {
+      return xaTrMapReadTy(isOr, tys, args, tps, ctx);
+    } else {
+      return null;
+    }
   } else {
     const ft = xaTratFixTy(nth(2n, f), tps, ctx);
     const req = nth(1n, f);
@@ -1579,8 +1637,44 @@ function xaTrRwLambda(hd, args, env, tps, ctx, st) {
 }
 
 /**
+ * Positional value types produced by a `bind`/`mv-let` producer type (`(values T1 T2 ...)` -> `(T1 T2 ...)`,
+ * any other concrete type -> `(T)`, nil -> nil), expanding top-level aliases when needed.
+ */
+function xaTrValuesTys(pty, tps, ctx) {
+  if ((pty === null)) {
+    return null;
+  } else {
+    const et = ((pairp(pty) && symbolp(head(pty)) && al_equal(stringDowncase(al_str(head(pty))), "values")) ? pty : ((xaAvlGet(" ?ta", ctx) === null) ? pty : xaTrExpTy(pty, ((tps === null) ? null : xaAvlKeysStk([tps], null)), ctx)));
+    if ((pairp(et) &&
+      al_truthy(xaProperListP(et)) &&
+      symbolp(head(et)) &&
+      al_equal(stringDowncase(al_str(head(et))), "values"))) {
+      return tail(et);
+    } else {
+      return [et];
+    }
+  }
+}
+
+/**
+ * Binds `bind`/`mv-let` parameters into `env`, keeping explicit `(x T)` annotations and filling bare binders
+ * from the producer's positional `(values T1 T2 ...)` types `ptys`.
+ */
+function xaTrBindParamsEnv(ps, ptys, env) {
+  if ((pairp(ps) === null)) {
+    return env;
+  } else {
+    const p = head(ps);
+    const nm = (symbolp(p) ? xaTrChkLocal(stringDowncase(al_str(p))) : ((pairp(p) && symbolp(head(p))) ? xaTrChkLocal(stringDowncase(al_str(head(p)))) : null));
+    const pty = (pairp(ptys) ? head(ptys) : null);
+    const ty = ((pairp(p) && pairp(tail(p))) ? nth(1n, p) : pty);
+    return xaTrBindParamsEnv(tail(ps), (pairp(ptys) ? tail(ptys) : null), ((nm === null) ? env : xaAvlPut(nm, ty, env)));
+  }
+}
+
+/**
  * Rewrites `bind` / `mv-let`: the producer under the enclosing scope, the body with every bare or typed `(x T)`
- * binder in scope at its declared type (instantiated inside a specialization); the form takes the body's type.
+ * binder in scope (declared type or positional type from `(values ...)`), taking the body's type.
  */
 function xaTrRwBind(hd, args, e, env, tps, ctx, st) {
   if (((pairp(args) && pairp(tail(args))) === null)) {
@@ -1588,7 +1682,8 @@ function xaTrRwBind(hd, args, e, env, tps, ctx, st) {
   } else {
     const bnds = xaTrSubstPlist(head(args), xaTrSubOf(tps));
     const rp = xaTrRwExpr(nth(1n, args), env, xaTrmpWantPut(tps, xaTrmpValuesWant(bnds)), ctx, st);
-    const benv = (al_truthy(xaProperListP(bnds)) ? xaTrParamsEnv(bnds, env) : xaTrPatEnv([bnds], env));
+    const ptys = xaTrValuesTys(nth(1n, rp), tps, ctx);
+    const benv = (al_truthy(xaProperListP(bnds)) ? xaTrBindParamsEnv(bnds, ptys, env) : xaTrPatEnv([bnds], env));
     const r = xaTrRwBody(tail(tail(args)), benv, tps, ctx, nth(2n, rp), null);
     return [cons(hd, cons(bnds, cons(nth(0n, rp), nth(0n, r)))), nth(1n, r), nth(2n, r)];
   }

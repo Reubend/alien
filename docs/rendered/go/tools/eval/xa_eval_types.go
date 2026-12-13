@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 192 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 193 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4491,6 +4491,30 @@ func xaeT15JoinRawTy(t1 any, t2 any) any {
 	}
 }
 
+// Binds `bind`/`mv-let` variables into `env`, preferring explicit `(x T)` annotations over positional `ptys`.
+// local
+func xaeT15InferBindEnv(ps any, ptys any, env any) any {
+	if (!pairp(ps)) {
+		return env
+	} else {
+		p := alHead(ps)
+		pty := func() any { if pairp(ptys) { return alHead(ptys) }; return nil }()
+		return xaeT15InferBindEnv(
+			alTail(ps),
+			func() any { if pairp(ptys) { return alTail(ptys) }; return nil }(),
+			func() any {
+				if (pairp(p) && symbolp(alHead(p)) && (!(alHead(p) == nil))) {
+					return alPut(env, stringDowncase(alStr(alHead(p))), func() any { if pairp(alTail(p)) { return alHead(alTail(p)) }; return pty }())
+				} else if (symbolp(p) && (!(p == nil))) {
+					return alPut(env, stringDowncase(alStr(p)), pty)
+				} else {
+					return env
+				}
+			}(),
+		)
+	}
+}
+
 // Infers a conservative raw surface type for a call form, matching the native monomorphizer (no untyped `cons`/`map`/empty `list`).
 // local
 func xaeT15InferCallRawTy(h string, args any, env any, ctx any) any {
@@ -4507,6 +4531,26 @@ func xaeT15InferCallRawTy(h string, args any, env any, ctx any) any {
 				xaeT15InferLetEnv(alHead(args), env, env, alEqual(h, "let*"), ctx),
 				ctx,
 			)
+		} else {
+			return nil
+		}
+	} else if (alEqual(h, "bind") || alEqual(h, "mv-let")) {
+		if (pairp(args) && pairp(alTail(args))) {
+			pty := xaeT15InferRawTy(alHead(alTail(args)), env, ctx)
+			ptys := func() any {
+				if (pty == nil) {
+					return nil
+				} else if (pairp(pty) &&
+					alTruthy(xaeProperListP(pty)) &&
+					symbolp(alHead(pty)) &&
+					alEqual(stringDowncase(alStr(alHead(pty))), "values")) {
+					return alTail(pty)
+				} else {
+					return []any{pty}
+				}
+			}()
+			env2 := xaeT15InferBindEnv(alHead(args), ptys, env)
+			return xaeT15InferSeqRawTy(alTail(alTail(args)), env2, ctx)
 		} else {
 			return nil
 		}
@@ -4615,12 +4659,21 @@ func xaeT15InferCallRawTy(h string, args any, env any, ctx any) any {
 			return alSym(xaeXatDvarOwner(alSym(h), smap))
 		} else if alTruthy(xaeT15rRawHookP(h, smap)) {
 			return xaeT15rRawHook(h, args, env, ctx)
+		} else if (alEqual(h, "get") || alEqual(h, "map-get") || alEqual(h, "get-or") || alEqual(h, "map-get-or")) {
+			return xaeT15rMapRecRead(h, args, env, ctx)
 		} else if alEqual(h, "list") {
 			u := xaeT15UniformRawTy(args, env, ctx, nil)
 			if (u == nil) {
 				return nil
 			} else {
 				return []any{alSym("list"), u}
+			}
+		} else if alEqual(h, "vec") {
+			u := xaeT15UniformRawTy(args, env, ctx, nil)
+			if (u == nil) {
+				return nil
+			} else {
+				return []any{alSym("vec"), u}
 			}
 		} else if (alEqual(h, "len") ||
 			alEqual(h, "fx+") ||

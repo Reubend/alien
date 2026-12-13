@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 225 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 229 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1095,6 +1095,13 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     } else {
       return al_list(al_sym("list"), u);
     }
+  } else if (al_equal(hn, "vec")) {
+    const auto u = xa_tr_uniform_ty(tys, nullptr);
+    if (al_is_null(u)) {
+      return nullptr;
+    } else {
+      return al_list(al_sym("vec"), u);
+    }
   } else if (al_truthy(xa_str_in(hn, "+", "-", "*"))) {
     if (al_truthy(xa_tr_all_ty_p(tys, "i64"))) {
       return al_sym("i64");
@@ -1144,14 +1151,73 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   }
 }
 
-/// Field type inferred for `(get r k)` / `(map-get r k)` (`is-or` nil) or `(get-or r k d)` / `(map-get-or r k d)`
-/// (`is-or` t) when `r` has a record type (including record aliases) and `k` is a literal or singleton keyword.
+/// Value type `V` of a typed `(map K V)` / `(!map K V)` / `(&map K V)` (expanding type aliases), or nil.
+[[nodiscard]] AlVal xa_tr_map_val_ty(auto ty, auto tps, auto ctx) {
+  const auto et = [&]() -> AlVal {
+    if (al_is_null(ty)) {
+      return nullptr;
+    } else if (al_is_pair(ty) &&
+      al_truthy(xa_proper_list_p(ty)) &&
+      al_is_sym(al_head(ty)) &&
+      al_equal(xa_list_len(ty), int64_t{3}) &&
+      al_truthy(xa_str_in(al_string_downcase(al_str(al_head(ty))), "map", "!map", "&map"))) {
+      return ty;
+    } else if (al_is_null(xa_avl_get(" ?ta", ctx))) {
+      return nullptr;
+    } else {
+      const auto tvs = al_if(al_is_null(tps), [&]() { return nullptr; }, [&]() { return xa_avl_keys_stk(al_list(tps), nullptr); });
+      return xa_tr_exp_ty(ty, tvs, ctx);
+    }
+  }();
+  if (al_is_pair(et) &&
+    al_truthy(xa_proper_list_p(et)) &&
+    al_is_sym(al_head(et)) &&
+    al_equal(xa_list_len(et), int64_t{3}) &&
+    al_truthy(xa_str_in(al_string_downcase(al_str(al_head(et))), "map", "!map", "&map"))) {
+    return xa_trat_fix_ty(al_nth(int64_t{2}, et), tps, ctx);
+  } else {
+    return nullptr;
+  }
+}
+
+/// Value type inferred for `(get|map-get|get-or|map-get-or m k [d])` when `m` is a typed `(map K V)`:
+/// `(? V)` for `get`/`map-get` or a literal-`nil` default, `V` for `get-or`/`map-get-or` when the default agrees.
+[[nodiscard]] AlVal xa_tr_map_read_ty(auto is_or, auto tys, auto args, auto tps, auto ctx) {
+  const auto vt = al_if(al_is_pair(tys), [&]() { return xa_tr_map_val_ty(al_head(tys), tps, ctx); }, [&]() { return nullptr; });
+  if (al_is_null(vt)) {
+    return nullptr;
+  } else {
+    const auto is_opt = (al_is_pair(vt) &&
+      al_is_sym(al_head(vt)) &&
+      al_equal(al_string_downcase(al_str(al_head(vt))), "?"));
+    const auto darg = xa_nth_safe(int64_t{2}, args);
+    const auto dty = xa_nth_safe(int64_t{2}, tys);
+    if (al_is_null(is_or) || al_is_null(darg)) {
+      if (al_truthy(is_opt)) {
+        return vt;
+      } else {
+        return al_list(al_sym("?"), vt);
+      }
+    } else if (al_is_null(dty) || al_equal(xa_tr_ty_key(dty), xa_tr_ty_key(vt))) {
+      return vt;
+    } else {
+      return nullptr;
+    }
+  }
+}
+
+/// Field or value type inferred for `(get r k)` / `(map-get r k)` (`is-or` nil) or `(get-or r k d)` /
+/// `(map-get-or r k d)` (`is-or` t) on a record type (including aliases) or a typed `(map K V)`.
 [[nodiscard]] AlVal xa_tr_rec_read_ty(auto is_or, auto tys, auto args, auto tps, auto ctx) {
   const auto rty = al_if(al_is_pair(tys), [&]() { return xa_tr_rec_ty(al_head(tys), tps, ctx); }, [&]() { return nullptr; });
   const auto k = al_if(al_is_null(rty), [&]() { return nullptr; }, [&]() { return xa_tr_rec_key(xa_nth_safe(int64_t{1}, args), xa_nth_safe(int64_t{1}, tys)); });
   const auto f = al_if(al_is_null(k), [&]() { return nullptr; }, [&]() { return xa_rec_field_of(xa_rec_p_fields(xa_rec_parse(rty)), k); });
   if (al_is_null(f)) {
-    return nullptr;
+    if (al_is_null(rty)) {
+      return xa_tr_map_read_ty(is_or, tys, args, tps, ctx);
+    } else {
+      return nullptr;
+    }
   } else {
     const auto ft = xa_trat_fix_ty(al_nth(int64_t{2}, f), tps, ctx);
     const auto req = al_nth(int64_t{1}, f);
@@ -2240,8 +2306,66 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   return al_list(xa_append_fast(pfx, al_nth(int64_t{0}, r)), nullptr, al_nth(int64_t{2}, r));
 }
 
+/// Positional value types produced by a `bind`/`mv-let` producer type (`(values T1 T2 ...)` -> `(T1 T2 ...)`,
+/// any other concrete type -> `(T)`, nil -> nil), expanding top-level aliases when needed.
+[[nodiscard]] AlVal xa_tr_values_tys(auto pty, auto tps, auto ctx) {
+  if (al_is_null(pty)) {
+    return nullptr;
+  } else {
+    const auto et = [&]() -> AlVal {
+      if (al_is_pair(pty) &&
+        al_is_sym(al_head(pty)) &&
+        al_equal(al_string_downcase(al_str(al_head(pty))), "values")) {
+        return pty;
+      } else if (al_is_null(xa_avl_get(" ?ta", ctx))) {
+        return pty;
+      } else {
+        return xa_tr_exp_ty(
+          pty,
+          al_if(al_is_null(tps), [&]() { return nullptr; }, [&]() { return xa_avl_keys_stk(al_list(tps), nullptr); }),
+          ctx
+        );
+      }
+    }();
+    if (al_is_pair(et) &&
+      al_truthy(xa_proper_list_p(et)) &&
+      al_is_sym(al_head(et)) &&
+      al_equal(al_string_downcase(al_str(al_head(et))), "values")) {
+      return al_tail(et);
+    } else {
+      return al_list(et);
+    }
+  }
+}
+
+/// Binds `bind`/`mv-let` parameters into `env`, keeping explicit `(x T)` annotations and filling bare binders
+/// from the producer's positional `(values T1 T2 ...)` types `ptys`.
+[[nodiscard]] AlVal xa_tr_bind_params_env(auto ps, auto ptys, auto env) {
+  if (al_is_null(al_is_pair(ps))) {
+    return env;
+  } else {
+    const auto p = al_head(ps);
+    const auto nm = [&]() -> AlVal {
+      if (al_is_sym(p)) {
+        return xa_tr_chk_local(al_string_downcase(al_str(p)));
+      } else if (al_is_pair(p) && al_is_sym(al_head(p))) {
+        return xa_tr_chk_local(al_string_downcase(al_str(al_head(p))));
+      } else {
+        return nullptr;
+      }
+    }();
+    const auto pty = al_if(al_is_pair(ptys), [&]() { return al_head(ptys); }, [&]() { return nullptr; });
+    const auto ty = al_if((al_is_pair(p) && al_is_pair(al_tail(p))), [&]() { return al_nth(int64_t{1}, p); }, [&]() { return pty; });
+    return xa_tr_bind_params_env(
+      al_tail(ps),
+      al_if(al_is_pair(ptys), [&]() { return al_tail(ptys); }, [&]() { return nullptr; }),
+      al_if(al_is_null(nm), [&]() { return env; }, [&]() { return xa_avl_put(nm, ty, env); })
+    );
+  }
+}
+
 /// Rewrites `bind` / `mv-let`: the producer under the enclosing scope, the body with every bare or typed `(x T)`
-/// binder in scope at its declared type (instantiated inside a specialization); the form takes the body's type.
+/// binder in scope (declared type or positional type from `(values ...)`), taking the body's type.
 [[nodiscard]] AlVal xa_tr_rw_bind(auto hd, auto args, auto e, auto env, auto tps, auto ctx, auto st) {
   if (al_is_null((al_is_pair(args) && al_is_pair(al_tail(args))))) {
     return al_list(e, nullptr, st);
@@ -2254,7 +2378,8 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       ctx,
       st
     );
-    const auto benv = al_if(al_truthy(xa_proper_list_p(bnds)), [&]() { return xa_tr_params_env(bnds, env); }, [&]() { return xa_tr_pat_env(al_list(bnds), env); });
+    const auto ptys = xa_tr_values_tys(al_nth(int64_t{1}, rp), tps, ctx);
+    const auto benv = al_if(al_truthy(xa_proper_list_p(bnds)), [&]() { return xa_tr_bind_params_env(bnds, ptys, env); }, [&]() { return xa_tr_pat_env(al_list(bnds), env); });
     const auto r = xa_tr_rw_body(al_tail(al_tail(args)), benv, tps, ctx, al_nth(int64_t{2}, rp), nullptr);
     return al_list(
       al_cons(hd, al_cons(bnds, al_cons(al_nth(int64_t{0}, rp), al_nth(int64_t{0}, r)))),

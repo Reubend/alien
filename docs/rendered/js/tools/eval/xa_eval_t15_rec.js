@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 54 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 63 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -145,23 +145,186 @@ function xaeT15rProjHeadP(h) {
   );
 }
 
+/** Expands a named type alias and strips any refinement wrapper from `ty`. */
+// local
+function xaeT15rUnalias(ty, smap) {
+  const et = ((symbolp(ty) &&
+    (!(ty === null)) &&
+    (!((smap.get(stringToSymbol(("__typ_decl:" + stringDowncase(al_str(ty))))) ?? null) === null))) ? xaeExpandType(ty, smap, new Map(), new Map(), new Map()) : ty);
+  if ((pairp(et) && al_truthy(xaeT12RefineP(et, smap, new Map())))) {
+    return xaeT15rUnalias(head(et), smap);
+  } else {
+    return et;
+  }
+}
+
 /**
  * Normalizes a raw container type to `(kind . elem)` (`kind` one of "list", "vec", "pvec"), expanding a named alias
  * and stripping a refinement wrapper; returns nil for anything else (unknown, optional, map, or scalar types).
  */
 // local
 function xaeT15rContOf(ty, smap) {
-  const et = ((symbolp(ty) &&
-    (!(ty === null)) &&
-    (!((smap.get(stringToSymbol(("__typ_decl:" + stringDowncase(al_str(ty))))) ?? null) === null))) ? xaeExpandType(ty, smap, new Map(), new Map(), new Map()) : ty);
+  const et = xaeT15rUnalias(ty, smap);
   if ((!(pairp(et) && symbolp(head(et)) && (!(head(et) === null)) && pairp(tail(et))))) {
     return null;
-  } else if (al_truthy(xaeT12RefineP(et, smap, new Map()))) {
-    return xaeT15rContOf(head(et), smap);
   } else {
     const hs = xaeUnbangTypeStr(head(et));
     if ((al_equal(hs, "list") || al_equal(hs, "vec") || al_equal(hs, "pvec"))) {
       return cons(hs, head(tail(et)));
+    } else {
+      return null;
+    }
+  }
+}
+
+/** Projection of a `(pair A B)` type for `car`/`cdr`/`cadr`/`cddr`, or nil when `cty` is not a pair. */
+// local
+/** @param {string} h */
+function xaeT15rPairProj(h, cty, smap) {
+  const et = xaeT15rUnalias(cty, smap);
+  if ((pairp(et) &&
+    al_truthy(xaeProperListP(et)) &&
+    symbolp(head(et)) &&
+    (!(head(et) === null)) &&
+    al_equal(xaeUnbangTypeStr(head(et)), "pair") &&
+    (xaeProperListLenLoop(tail(et), 0n) === 2n))) {
+    if (al_equal(h, "car")) {
+      return head(tail(et));
+    } else if (al_equal(h, "cdr")) {
+      return nth(2n, et);
+    } else if (al_equal(h, "cadr")) {
+      return xaeT15rProjRes("car", nth(2n, et), smap, null);
+    } else if (al_equal(h, "cddr")) {
+      return xaeT15rProjRes("cdr", nth(2n, et), smap, null);
+    } else {
+      return null;
+    }
+  } else {
+    return null;
+  }
+}
+
+/** Element type of a `(tuple T0 T1 ...)` at literal integer index `idx` (negative indices count from end), or nil. */
+// local
+/** @param {string} h */
+function xaeT15rTupleProj(h, cty, idx, smap) {
+  if ((!((al_equal(h, "vec-ref") || al_equal(h, "at") || al_equal(h, "elt")) &&
+    numberp(idx) &&
+    (!f64p(idx))))) {
+    return null;
+  } else {
+    const et = xaeT15rUnalias(cty, smap);
+    if ((pairp(et) &&
+      al_truthy(xaeProperListP(et)) &&
+      symbolp(head(et)) &&
+      (!(head(et) === null)) &&
+      al_equal(xaeUnbangTypeStr(head(et)), "tuple"))) {
+      const ts = tail(et);
+      const n = xaeProperListLenLoop(ts, 0n);
+      const i = ((idx < 0n) ? al_wrap((idx + n)) : idx);
+      if (((i >= 0n) && (i < n))) {
+        return nth(i, ts);
+      } else {
+        return null;
+      }
+    } else {
+      return null;
+    }
+  }
+}
+
+/** Keyword string `":k"` of a literal quoted keyword expression `':k`, or nil. */
+// local
+function xaeT15rLitKw(arg) {
+  if ((pairp(arg) &&
+    symbolp(head(arg)) &&
+    (!(head(arg) === null)) &&
+    al_equal(stringDowncase(al_str(head(arg))), "quote") &&
+    pairp(tail(arg)) &&
+    symbolp(head(tail(arg))) &&
+    (!(head(tail(arg)) === null)))) {
+    const s = stringDowncase(al_str(head(tail(arg))));
+    if (((al_len(s) > 1n) && (al_at(s, 0n) === 58n))) {
+      return s;
+    } else {
+      return null;
+    }
+  } else {
+    return null;
+  }
+}
+
+/** Finds field descriptor `#(key opt-p ty)` matching keyword `k` in parsed record fields, or nil. */
+// local
+/** @param {string} k */
+function xaeT15rRecFind(flds, k) {
+  if ((!pairp(flds))) {
+    return null;
+  } else if (al_equal(al_at(head(flds), 0n), k)) {
+    return head(flds);
+  } else {
+    return xaeT15rRecFind(tail(flds), k);
+  }
+}
+
+/** Wraps `ty` in `(? ty)` unless it is already an option type. */
+// local
+function xaeT15rWrapOpt(ty, smap) {
+  if ((!(xaeT15UnwrapOptTy(ty, smap, 0n) === null))) {
+    return ty;
+  } else {
+    return [sym("?"), ty];
+  }
+}
+
+/** Raw surface type for `(get|map-get|get-or|map-get-or m k [d])` on a `(record ...)` or typed `(map K V)`. */
+/** @param {string} h */
+function xaeT15rMapRecRead(h, args, env, ctx) {
+  const isOr = (al_equal(h, "get-or") || al_equal(h, "map-get-or"));
+  const n = xaeProperListLenLoop(args, 0n);
+  if ((!(n === (al_truthy(isOr) ? 3n : 2n)))) {
+    return null;
+  } else {
+    const smap = al_at(ctx, 0n);
+    const cty = xaeT15rUnalias(xaeT15InferRawTy(head(args), env, ctx), smap);
+    if (al_truthy(xaeT15RecordFormP(cty))) {
+      const kw = xaeT15rLitKw(head(tail(args)));
+      const fld = ((kw === null) ? null : xaeT15rRecFind(al_at(xaeT15ParseRecord(cty), 1n), kw));
+      if ((fld === null)) {
+        return null;
+      } else {
+        const ft = al_at(fld, 2n);
+        const optP = al_at(fld, 1n);
+        if ((!al_truthy(optP))) {
+          return ft;
+        } else if (((!al_truthy(isOr)) || (nth(2n, args) === null))) {
+          return xaeT15rWrapOpt(ft, smap);
+        } else {
+          const dt = xaeT15InferRawTy(nth(2n, args), env, ctx);
+          if (((dt === null) || al_equal(xaeT15TyNormStr(dt), xaeT15TyNormStr(ft)))) {
+            return ft;
+          } else {
+            return null;
+          }
+        }
+      }
+    } else if ((pairp(cty) &&
+      al_truthy(xaeProperListP(cty)) &&
+      symbolp(head(cty)) &&
+      (!(head(cty) === null)) &&
+      al_equal(xaeUnbangTypeStr(head(cty)), "map") &&
+      (xaeProperListLenLoop(tail(cty), 0n) === 2n))) {
+      const vt = nth(2n, cty);
+      if (((!al_truthy(isOr)) || (nth(2n, args) === null))) {
+        return xaeT15rWrapOpt(vt, smap);
+      } else {
+        const dt = xaeT15InferRawTy(nth(2n, args), env, ctx);
+        if (((dt === null) || al_equal(xaeT15TyNormStr(dt), xaeT15TyNormStr(vt)))) {
+          return vt;
+        } else {
+          return null;
+        }
+      }
     } else {
       return null;
     }
@@ -214,14 +377,14 @@ function xaeT15rGetorP(h) {
 /**
  * Result raw type of a container projection `h` given the container's raw type `cty`: the element type for element
  * projections (`(? T)` for a `*-get-or` whose default `dflt-nil` is a literal nil), the list type itself for
- * `cdr`/`cddr`/`reverse`; nil when the container type is unknown or of the wrong kind.
+ * `cdr`/`cddr`/`reverse`, or pair component projections; nil when the container type is unknown or of the wrong kind.
  */
 // local
 /** @param {string} h */
 function xaeT15rProjRes(h, cty, smap, dfltNil) {
   const c = xaeT15rContOf(cty, smap);
   if ((c === null)) {
-    return null;
+    return xaeT15rPairProj(h, cty, smap);
   } else if ((!(al_truthy(xaeT15rKindOkP(h, head(c)))))) {
     return null;
   } else if (al_truthy(xaeT15rKeepContP(h))) {
@@ -324,7 +487,13 @@ function xaeT15rRawHook(h, args, env, ctx) {
     if ((ca === null)) {
       return null;
     } else {
-      return xaeT15rGetorAgree(h, xaeT15rProjRes(h, xaeT15InferRawTy(ca, env, ctx), smap, xaeT15rDfltNilP(args)), args, env, ctx);
+      const cty = xaeT15InferRawTy(ca, env, ctx);
+      const tt = (pairp(tail(args)) ? xaeT15rTupleProj(h, cty, head(tail(args)), smap) : null);
+      if ((!(tt === null))) {
+        return tt;
+      } else {
+        return xaeT15rGetorAgree(h, xaeT15rProjRes(h, cty, smap, xaeT15rDfltNilP(args)), args, env, ctx);
+      }
     }
   } else if ((xaeProperListLenLoop(args, 0n) === 1n)) {
     return xaeT15rAccInst((smap.get(stringToSymbol(("__t15_acc:" + h))) ?? null), xaeT15InferRawTy(head(args), env, ctx), ctx);
@@ -778,6 +947,8 @@ function xaeT15rChkBinding(x, whole, smap) {
     return xaeT15rChkBindingList(tail(tail(x)), whole, smap);
   } else if (al_truthy(xaeT15RecordHeadP(h))) {
     return xaeT15rChkBindingRec(tail(x), whole, smap);
+  } else if ((al_equal(h, "dyn") && (xaeProperListLenLoop(x, 0n) === 2n))) {
+    return xaeT15rChkBindingDyn(head(tail(x)), whole, smap);
   } else if ((!(xaeT15rVecnLen(x, h) === null))) {
     const n = head(xaeT15rVecnLen(x, h));
     if ((!(numberp(n) && (!f64p(n)) && (n >= 0n) && (n <= 1048576n)))) {
@@ -902,6 +1073,56 @@ function xaeT15rChkBindingList(xs, whole, smap) {
   } else {
     xaeT15rChkBinding(head(xs), whole, smap);
     return xaeT15rChkBindingList(tail(xs), whole, smap);
+  }
+}
+
+/** Walks a `(dyn spec)` associated type binding: verifies the trait exists and checks effect and `(= (A) Ty)` args. */
+// local
+/** @returns {boolean} */
+function xaeT15rChkBindingDyn(spec, whole, smap) {
+  if ((symbolp(spec) && (!(spec === null)))) {
+    const tn = stringDowncase(al_str(spec));
+    if (((smap.get(stringToSymbol(("__trait:" + tn))) ?? null) === null)) {
+      return xaeRaise(("Type error: unknown trait " + tn + " in a dyn type"));
+    } else {
+      return true;
+    }
+  } else if ((pairp(spec) &&
+    al_truthy(xaeProperListP(spec)) &&
+    symbolp(head(spec)) &&
+    (!(head(spec) === null)))) {
+    const tn = stringDowncase(al_str(head(spec)));
+    if (((smap.get(stringToSymbol(("__trait:" + tn))) ?? null) === null)) {
+      return xaeRaise(("Type error: unknown trait " + tn + " in a dyn type"));
+    } else {
+      return xaeT15rChkBindingDynArgs(tail(spec), whole, smap);
+    }
+  } else {
+    return xaeRaise(("Type error: malformed dyn type " + xaeFormatSexp(spec)));
+  }
+}
+
+/** Checks effect arguments and `(= (A) Ty)` bindings inside a `(dyn (Trait ...))` associated type binding. */
+// local
+/** @returns {boolean} */
+function xaeT15rChkBindingDynArgs(xs, whole, smap) {
+  if ((!pairp(xs))) {
+    return true;
+  } else {
+    const a = head(xs);
+    if ((pairp(a) &&
+      al_truthy(xaeProperListP(a)) &&
+      (xaeProperListLenLoop(a, 0n) === 3n) &&
+      symbolp(head(a)) &&
+      (!(head(a) === null)) &&
+      al_equal(al_str(head(a)), "="))) {
+      xaeT15rChkBinding(nth(2n, a), whole, smap);
+    } else if (pairp(a)) {
+      xaeT15rChkBindingList(a, whole, smap);
+    } else {
+      xaeT15rChkBinding(a, whole, smap);
+    }
+    return xaeT15rChkBindingDynArgs(tail(xs), whole, smap);
   }
 }
 

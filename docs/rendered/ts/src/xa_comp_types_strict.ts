@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 110 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 114 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -449,6 +449,58 @@ export function xaGtypTypeHasNtP(t0: unknown, st0: unknown, subst: unknown): unk
     } else {
       return xaGtypTypeHasNtLoop([d], st0, subst);
     }
+  }
+}
+
+/** True when any type term in `ts` contains a nominal newtype under substitution `subst`. */
+export function xaGtypAnyNtSubstP(ts: unknown, st0: unknown, subst: unknown): unknown {
+  if ((ts === null)) {
+    return null;
+  } else if (al_truthy(xaGtypTypeHasNtP(head(ts), st0, subst))) {
+    return true;
+  } else {
+    return xaGtypAnyNtSubstP(tail(ts), st0, subst);
+  }
+}
+
+/**
+ * True under `--strict-types` when either side of an incompatible join carries a nominal newtype, so the join
+ * closes to `(or d1 d2)` instead of widening to gradual `any` (`ja`) and silently forging erased newtypes.
+ */
+export function xaGtypStrictNtSplitP(d1: unknown, d2: unknown, subst: unknown): unknown {
+  return (
+    al_truthy(xaGtypSubstStrictP(subst))
+      ? (() => {
+        const st0 = xaSbGetVal(" ?st0", subst);
+        return (
+          (!(st0 === null))
+            ? al_or(xaGtypTypeHasNtP(d1, st0, subst), () => xaGtypTypeHasNtP(d2, st0, subst))
+            : null
+        );
+      })()
+      : null
+  );
+}
+
+/** True under `--strict-types` when any slot type in `ts` carries a nominal newtype. */
+export function xaGtypStrictAnyNtP(ts: unknown, subst: unknown): unknown {
+  return (
+    al_truthy(xaGtypSubstStrictP(subst))
+      ? (() => {
+        const st0 = xaSbGetVal(" ?st0", subst);
+        return ((!(st0 === null)) ? xaGtypAnyNtSubstP(ts, st0, subst) : null);
+      })()
+      : null
+  );
+}
+
+/** Joins two bare type names `d1` and `d2`, closing incompatible newtype joins to `(or d1 d2)` under `--strict-types`. */
+export function xaGtypJoinStrsStrict(d1: unknown, d2: unknown, subst: unknown): unknown {
+  const jr = xaGtypJoinStrs(d1, d2);
+  if (((jr === null) && al_truthy(xaGtypStrictNtSplitP(d1, d2, subst)))) {
+    return xaGtypMkOrIn([d1, d2], subst);
+  } else {
+    return xaGtypJoinKeepNeg(jr, d1, d2, subst);
   }
 }
 
@@ -2035,6 +2087,7 @@ export function xaGtypVecrefHetDyn(lits: unknown, state: unknown, dyn1: unknown)
   if ((!pairp(lits))) {
     return cons(null, dyn1);
   } else if ((al_truthy(xaGtypAnyTypedPidP(lits, sub)) ||
+    al_truthy(xaGtypStrictAnyNtP(lits, sub)) ||
     ((!(al_truthy(xaGtypAnyNegP(lits, sub)))) && al_truthy(xaGtypTypeHasEffP(lits))))) {
     const jr = xaGtypJoinList(lits, dyn1, al_vec_ref(state, 10n));
     const jt = head(jr);

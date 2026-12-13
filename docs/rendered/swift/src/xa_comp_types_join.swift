@@ -101,7 +101,7 @@ func xaGtypJoinEval(_ t1: Any?, _ t2: Any?, _ kstk: Any?, _ dyn: Any?, _ n: Any?
     } else if (strictP != nil && (xaGtypPidGradualPairP(d1, d2)) != nil) {
         return xaGtypJoinCont(xaGtypPidStrictJoin(d1, d2), kstk, dyn, n1, strictP)
     } else if (xaGtypOrP(d1) != nil || xaGtypOrP(d2) != nil || (xaSymJoinGen(d1, d2)) != nil) {
-        return xaGtypJoinCont(xaSymJoinOr(d1, d2), kstk, dyn, n1, strictP)
+        return xaGtypJoinCont(xaSymJoinOr(d1, d2, subst), kstk, dyn, n1, strictP)
     } else if (xaGtypVnP(d1) != nil || xaGtypVnP(d2) != nil) {
         return xaGtypJoinCont(
             xaGtypJoinKeepNeg(xaGtypJoinVn(d1, d2, subst), d1, d2, subst),
@@ -111,7 +111,7 @@ func xaGtypJoinEval(_ t1: Any?, _ t2: Any?, _ kstk: Any?, _ dyn: Any?, _ n: Any?
             strictP
         )
     } else if (stringp(d1) && stringp(d2)) {
-        return xaGtypJoinCont(xaGtypJoinKeepNeg(xaGtypJoinStrs(d1, d2), d1, d2, subst), kstk, dyn, n1, strictP)
+        return xaGtypJoinCont(xaGtypJoinStrsStrict(d1, d2, subst), kstk, dyn, n1, strictP)
     } else if (pairp(d1) && pairp(d2) && d1.0 == "tp" && d2.0 == "tp") {
         return xaGtypJoinCont(
             xaGtypJoinKeepNeg(xaGtypJoinTpTp(d1, d2, subst), d1, d2, subst),
@@ -327,6 +327,7 @@ private func xaGtypJoinEvalFallback(_ d1: Any?, _ d2: Any?, _ subst: Any?, _ dyn
                 return (({
                     if ((strictP != nil &&
                             ((xaGtypTypeHasTypedPidP(d1, subst)) != nil || (xaGtypTypeHasTypedPidP(d2, subst)) != nil)) ||
+                        (xaGtypStrictNtSplitP(d1, d2, subst)) != nil ||
                         (xaGtypSubstStrictP(subst) != nil &&
                             (xaGtypTpClosedJoinP(d1) != nil ||
                                 xaGtypTpClosedJoinP(d2) != nil ||

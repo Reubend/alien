@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 112 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 115 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_trat_skolem_pfx/0, xa_trat_proj_p/2, xa_trat_owner/2, xa_trat_add_names/3, xa_trat_bounds/5, xa_trat_collide/3, xa_trat_chk_name/6, xa_trat_parse_decls/7, xa_trat_bare_env/4, xa_trat_bind_of/2, xa_trat_bare_ty/2, xa_trat_bare_list/3, xa_trat_bare_ty1/2, xa_trat_expand_bare_ms/4, xa_trat_bare_ms_loop/3, xa_trat_bare_entry/2, xa_trat_bare_sig/3, xa_trat_find_decl/2, xa_trat_parse_bindings/7, xa_trat_chk_all_bound/4, xa_trat_refined_alias_p/2, xa_trat_chk_binding/4, xa_trat_undeclared/2, xa_trat_chk_bind_loop/5, xa_trat_bind_kids/5, xa_trat_bind_rec_kids/2, xa_trat_fn_tail/1, xa_trat_chk_bind_sym/5, xa_trat_note_alias/3, xa_trat_budget_err/2, xa_trat_normalize/3, xa_trat_has_proj_p/2, xa_trat_has_proj_loop/2, xa_trat_norm/5, xa_trat_norm_list/6, xa_trat_norm1/5, xa_trat_norm_proj/5, xa_trat_lookup/5, xa_trat_must_bind/5, xa_trat_lookup_pp/4, xa_trat_bound_in/3, xa_trat_bind_of_base/2, xa_trat_fix_ty/3, xa_trat_skolemize/3, xa_trat_skolem_list/4, xa_trat_skolemize1/3, xa_trat_eq_lookup/2, xa_trat_skolem_name/1, xa_trat_skolem_args/2, xa_trat_collect_projs/5, xa_trat_add_skolems/4, xa_trat_add_skolems_1/4, xa_trat_sym_names/2, xa_trat_assoc_bounds/2, xa_trat_subst_sub/2, xa_trat_rec_ref_kids/2, xa_trat_ty_has_ref_p/4, xa_trat_ref_collect/3, xa_trat_ref_step/4, xa_trat_ref_fp/3, xa_trat_refined_seed_into/2, xa_trat_refined_seed/1, xa_trat_refined_put/2, xa_trat_mac_assoc_loop/3, xa_trat_mac_assoc_map/2, xa_trat_mod_assoc_types/2, xa_trat_mod_assoc_loop/3, xa_trat_chk_def_collisions/2, xa_trat_iface_names/2, xa_trat_iface_decl_names/2, xa_trat_iface_meta_names/2, xa_trat_iface_proj_p/2, xa_trat_iface_strip/3, xa_trat_strip_def/2, xa_trat_strip_params/3, xa_trmp_strs_p/1, xa_trmp_valid_methods2_p/1, xa_trmp_valid_smaps_p/2, xa_trmp_idxs_p/2, xa_trmp_valid_assocs_p/1, xa_trmp_valid_trait2_p/1, xa_trmp_tgx_where_p/2, xa_trmp_tgx_cons_p/1, xa_trmp_tgx_tyx_p/1, xa_trmp_meta_name_p/1, xa_trmp_lows_of/2, xa_trmp_self_super_p/2, xa_trmp_ivars_used_p/2, xa_trmp_valid_pats_p/4, xa_trmp_fresh_p/2, xa_trmp_valid_impl2_p/1, xa_trmp_valid_ivars_p/1, xa_trmp_ivar_names/2, xa_trmp_valid_binds_p/1, xa_trmp_valid_meta_p/1, xa_trmp_impls_last/3, xa_trmp_iface_mp_impl_p/1, xa_trmp_iface_lower_impl/1, xa_trmp_iface_lower_ms/4, xa_trmp_iface_impl_trigs/2, xa_trmp_trig_heads/2, xa_trmp_fnv/4, xa_trmp_gen_ident/1, xa_trmp_fmt_gen_idents/5, xa_trmp_gid_of/4, xa_trmp_trait_meta_head_p/1, xa_trmp_fmt_cap_gid/4, xa_trmp_gid_sigs/1, xa_trmp_cexp_gid/3, xa_trmp_gen_ident_put/5, xa_trmp_fn_body_rec/1, xa_trmp_unprefix/4]).
+-export([xa_trat_skolem_pfx/0, xa_trat_proj_p/2, xa_trat_owner/2, xa_trat_add_names/3, xa_trat_bounds/5, xa_trat_collide/3, xa_trat_chk_name/6, xa_trat_parse_decls/7, xa_trat_bare_env/4, xa_trat_bind_of/2, xa_trat_bare_ty/2, xa_trat_bare_list/3, xa_trat_bare_ty1/2, xa_trat_expand_bare_ms/4, xa_trat_bare_ms_loop/3, xa_trat_bare_entry/2, xa_trat_bare_sig/3, xa_trat_find_decl/2, xa_trat_parse_bindings/7, xa_trat_chk_all_bound/4, xa_trat_refined_alias_p/2, xa_trat_chk_binding/4, xa_trat_undeclared/2, xa_trat_chk_bind_loop/5, xa_trat_bind_kids/5, xa_trat_bind_rec_kids/2, xa_trat_bind_dyn_kids/4, xa_trat_dyn_val_kids/2, xa_trat_dyn_eff_kids/2, xa_trat_fn_tail/1, xa_trat_chk_bind_sym/5, xa_trat_note_alias/3, xa_trat_budget_err/2, xa_trat_normalize/3, xa_trat_has_proj_p/2, xa_trat_has_proj_loop/2, xa_trat_norm/5, xa_trat_norm_list/6, xa_trat_norm1/5, xa_trat_norm_proj/5, xa_trat_lookup/5, xa_trat_must_bind/5, xa_trat_lookup_pp/4, xa_trat_bound_in/3, xa_trat_bind_of_base/2, xa_trat_fix_ty/3, xa_trat_skolemize/3, xa_trat_skolem_list/4, xa_trat_skolemize1/3, xa_trat_eq_lookup/2, xa_trat_skolem_name/1, xa_trat_skolem_args/2, xa_trat_collect_projs/5, xa_trat_add_skolems/4, xa_trat_add_skolems_1/4, xa_trat_sym_names/2, xa_trat_assoc_bounds/2, xa_trat_subst_sub/2, xa_trat_rec_ref_kids/2, xa_trat_ty_has_ref_p/4, xa_trat_ref_collect/3, xa_trat_ref_step/4, xa_trat_ref_fp/3, xa_trat_refined_seed_into/2, xa_trat_refined_seed/1, xa_trat_refined_put/2, xa_trat_mac_assoc_loop/3, xa_trat_mac_assoc_map/2, xa_trat_mod_assoc_types/2, xa_trat_mod_assoc_loop/3, xa_trat_chk_def_collisions/2, xa_trat_iface_names/2, xa_trat_iface_decl_names/2, xa_trat_iface_meta_names/2, xa_trat_iface_proj_p/2, xa_trat_iface_strip/3, xa_trat_strip_def/2, xa_trat_strip_params/3, xa_trmp_strs_p/1, xa_trmp_valid_methods2_p/1, xa_trmp_valid_smaps_p/2, xa_trmp_idxs_p/2, xa_trmp_valid_assocs_p/1, xa_trmp_valid_trait2_p/1, xa_trmp_tgx_where_p/2, xa_trmp_tgx_cons_p/1, xa_trmp_tgx_tyx_p/1, xa_trmp_meta_name_p/1, xa_trmp_lows_of/2, xa_trmp_self_super_p/2, xa_trmp_ivars_used_p/2, xa_trmp_valid_pats_p/4, xa_trmp_fresh_p/2, xa_trmp_valid_impl2_p/1, xa_trmp_valid_ivars_p/1, xa_trmp_ivar_names/2, xa_trmp_valid_binds_p/1, xa_trmp_valid_meta_p/1, xa_trmp_impls_last/3, xa_trmp_iface_mp_impl_p/1, xa_trmp_iface_lower_impl/1, xa_trmp_iface_lower_ms/4, xa_trmp_iface_impl_trigs/2, xa_trmp_trig_heads/2, xa_trmp_fnv/4, xa_trmp_gen_ident/1, xa_trmp_fmt_gen_idents/5, xa_trmp_gid_of/4, xa_trmp_trait_meta_head_p/1, xa_trmp_fmt_cap_gid/4, xa_trmp_gid_sigs/1, xa_trmp_cexp_gid/3, xa_trmp_gen_ident_put/5, xa_trmp_fn_body_rec/1, xa_trmp_unprefix/4]).
 
 %% Prefix of every synthetic rigid parameter a projection over template variables becomes in a check copy.
 xa_trat_skolem_pfx() ->
@@ -374,25 +374,31 @@ xa_trat_bind_kids(X, Whole, Adisp, Ivs, Ctx) ->
             true -> nil;
             false -> case (H =:= "record") of
                 true -> xa_trat_bind_rec_kids(X, Whole);
-                false -> case (not al_null(xa_vecn_parse(X))) of
-                    true -> Pr = xa_vecn_parse(X),
-                    case al_null(xa_vecn_len_ok_p(al_nth(2, Pr))) of
-                        true -> xa_trat_undeclared(Whole, al_nth(2, Pr));
-                        false -> case (al_nth(0, Pr) =:= "vec") of
-                            true -> [al_nth(1, Pr)];
-                            false -> nil
-                        end
-                    end;
-                    false -> case ((H =:= "fn") andalso al_pairp(al_cdr(X)) andalso al_truthy(xa_proper_list_p(al_nth(1, X)))) of
-                        true -> xa_append_fast(al_nth(1, X), xa_trat_fn_tail(al_cdr(al_cdr(X))));
-                        false -> case al_truthy(xa_trat_refined_alias_p(H, Ctx)) of
-                            true -> error(("Type error: associated type " ++ (Adisp ++ (" cannot be bound to the refined alias " ++ (al_str(al_car(X)) ++ "; bind its base type")))));
-                            false -> case (al_truthy(xa_builtin_type_ctor_p(H)) orelse
-                                al_truthy(xa_sb_has_p(("ty:" ++ H), Ctx)) orelse
-                                al_truthy(xa_sb_has_p(("tya:" ++ H), Ctx)) orelse
-                                al_truthy(xa_sb_has_p(("at:" ++ H), Ctx))) of
-                                true -> al_cdr(X);
-                                false -> xa_trat_undeclared(Whole, format_sexp(al_car(X)))
+                false -> case ((H =:= "dyn") andalso (xa_list_len(X) =:= 2)) of
+                    true -> xa_trat_bind_dyn_kids(al_nth(1, X), Whole, Adisp, Ctx);
+                    false -> case al_truthy(xa_trdyn_name_p(H)) of
+                        true -> xa_trat_dyn_eff_kids(al_cdr(X), nil);
+                        false -> case (not al_null(xa_vecn_parse(X))) of
+                            true -> Pr = xa_vecn_parse(X),
+                            case al_null(xa_vecn_len_ok_p(al_nth(2, Pr))) of
+                                true -> xa_trat_undeclared(Whole, al_nth(2, Pr));
+                                false -> case (al_nth(0, Pr) =:= "vec") of
+                                    true -> [al_nth(1, Pr)];
+                                    false -> nil
+                                end
+                            end;
+                            false -> case ((H =:= "fn") andalso al_pairp(al_cdr(X)) andalso al_truthy(xa_proper_list_p(al_nth(1, X)))) of
+                                true -> xa_append_fast(al_nth(1, X), xa_trat_fn_tail(al_cdr(al_cdr(X))));
+                                false -> case al_truthy(xa_trat_refined_alias_p(H, Ctx)) of
+                                    true -> error(("Type error: associated type " ++ (Adisp ++ (" cannot be bound to the refined alias " ++ (al_str(al_car(X)) ++ "; bind its base type")))));
+                                    false -> case (al_truthy(xa_builtin_type_ctor_p(H)) orelse
+                                        al_truthy(xa_sb_has_p(("ty:" ++ H), Ctx)) orelse
+                                        al_truthy(xa_sb_has_p(("tya:" ++ H), Ctx)) orelse
+                                        al_truthy(xa_sb_has_p(("at:" ++ H), Ctx))) of
+                                        true -> al_cdr(X);
+                                        false -> xa_trat_undeclared(Whole, format_sexp(al_car(X)))
+                                    end
+                                end
                             end
                         end
                     end
@@ -408,6 +414,34 @@ xa_trat_bind_rec_kids(X, Whole) ->
     case (not (Rv =:= nil orelse Rv =:= [])) of
         true -> xa_trat_undeclared(Whole, Rv);
         false -> xa_rec_raw_field_types(X)
+    end.
+
+%% Type positions of a `(dyn spec)` associated type binding: validates the spec's trait and collects its effect
+%% arguments and associated-type binding values for the binding walk.
+xa_trat_bind_dyn_kids(Spec, Whole, Adisp, Ctx) ->
+    P = xa_trdyn_spec_parse(Spec),
+    Tlow = al_nth(0, P),
+    _K = case al_null(xa_trmp_trec(Tlow, Ctx)) of
+        true -> error(("Type error: unknown trait " ++ (Tlow ++ " in a dyn type")));
+        false -> true
+    end,
+    xa_trat_dyn_eff_kids(al_nth(1, P), xa_trat_dyn_val_kids(al_nth(2, P), nil)).
+
+%% Collects the value types of `(name . type)` associated-type bindings inside a `(dyn ...)` spec.
+xa_trat_dyn_val_kids(Bs, Acc) ->
+    case (Bs =:= nil orelse Bs =:= []) of
+        true -> Acc;
+        false -> xa_trat_dyn_val_kids(al_cdr(Bs), al_cons(al_cdr(al_car(Bs)), Acc))
+    end.
+
+%% Flattens `(dyn ...)` effect arguments (bare `!cap` or `(!cap1 !cap2)`) onto `acc` for symbol validation.
+xa_trat_dyn_eff_kids(Es, Acc) ->
+    case (Es =:= nil orelse Es =:= []) of
+        true -> Acc;
+        false -> case al_pairp(al_car(Es)) of
+            true -> xa_trat_dyn_eff_kids(al_cdr(Es), xa_append_fast(al_car(Es), Acc));
+            false -> xa_trat_dyn_eff_kids(al_cdr(Es), al_cons(al_car(Es), Acc))
+        end
     end.
 
 %% Type positions of a function type's tail `(R [effects])`: the return type, and each effect token of a
@@ -446,6 +480,7 @@ xa_trat_chk_bind_sym(X, Whole, Adisp, Ivs, Ctx) ->
                 al_truthy(xa_sb_has_p(("ty:" ++ Low), Ctx)) orelse
                 al_truthy(xa_sb_has_p(("tya:" ++ Low), Ctx)) orelse
                 al_truthy(xa_sb_has_p(("at:" ++ Low), Ctx)) orelse
+                al_truthy(xa_trdyn_name_p(Low)) orelse
                 al_truthy(xa_str_in(Low, "t", "nil"))) of
                 true -> true;
                 false -> xa_trat_undeclared(Whole, Raw)

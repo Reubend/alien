@@ -137,11 +137,11 @@ export function xaGtypJoinEval(t1: unknown, t2: unknown, kstk: unknown, dyn: unk
   } else if ((al_truthy(strictP) && al_truthy(xaGtypPidGradualPairP(d1, d2)))) {
     return xaGtypJoinCont(xaGtypPidStrictJoin(d1, d2), kstk, dyn, n1, strictP);
   } else if ((al_truthy(xaGtypOrP(d1)) || al_truthy(xaGtypOrP(d2)) || (!(xaSymJoinGen(d1, d2) === null)))) {
-    return xaGtypJoinCont(xaSymJoinOr(d1, d2), kstk, dyn, n1, strictP);
+    return xaGtypJoinCont(xaSymJoinOr(d1, d2, subst), kstk, dyn, n1, strictP);
   } else if ((al_truthy(xaGtypVnP(d1)) || al_truthy(xaGtypVnP(d2)))) {
     return xaGtypJoinCont(xaGtypJoinKeepNeg(xaGtypJoinVn(d1, d2, subst), d1, d2, subst), kstk, dyn, n1, strictP);
   } else if ((stringp(d1) && stringp(d2))) {
-    return xaGtypJoinCont(xaGtypJoinKeepNeg(xaGtypJoinStrs(d1, d2), d1, d2, subst), kstk, dyn, n1, strictP);
+    return xaGtypJoinCont(xaGtypJoinStrsStrict(d1, d2, subst), kstk, dyn, n1, strictP);
   } else if ((pairp(d1) && pairp(d2) && al_equal(head(d1), "tp") && al_equal(head(d2), "tp"))) {
     return xaGtypJoinCont(xaGtypJoinKeepNeg(xaGtypJoinTpTp(d1, d2, subst), d1, d2, subst), kstk, dyn, n1, strictP);
   } else if (((xaGtypSubstStrictP(subst) === null) &&
@@ -318,6 +318,7 @@ function xaGtypJoinEvalFallback(d1: unknown, d2: unknown, subst: unknown, dyn: u
           (
             ((al_truthy(strictP) &&
                 (al_truthy(xaGtypTypeHasTypedPidP(d1, subst)) || al_truthy(xaGtypTypeHasTypedPidP(d2, subst)))) ||
+              al_truthy(xaGtypStrictNtSplitP(d1, d2, subst)) ||
               (al_truthy(xaGtypSubstStrictP(subst)) &&
                 (al_truthy(xaGtypTpClosedJoinP(d1)) ||
                   al_truthy(xaGtypTpClosedJoinP(d2)) ||

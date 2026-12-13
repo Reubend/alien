@@ -137,7 +137,7 @@ xa_gtyp_join_eval(T1, T2, Kstk, Dyn, N, StrictP) ->
                                                                                 false -> case (al_truthy(xa_gtyp_or_p(D1)) orelse
                                                                                     al_truthy(xa_gtyp_or_p(D2)) orelse
                                                                                     (not al_null(xa_sym_join_gen(D1, D2)))) of
-                                                                                    true -> xa_gtyp_join_cont(xa_sym_join_or(D1, D2), Kstk, Dyn, N1, StrictP);
+                                                                                    true -> xa_gtyp_join_cont(xa_sym_join_or(D1, D2, Subst), Kstk, Dyn, N1, StrictP);
                                                                                     false -> case (al_truthy(xa_gtyp_vn_p(D1)) orelse al_truthy(xa_gtyp_vn_p(D2))) of
                                                                                         true -> xa_gtyp_join_cont(
                                                                                             xa_gtyp_join_keep_neg(xa_gtyp_join_vn(D1, D2, Subst), D1, D2, Subst),
@@ -147,13 +147,7 @@ xa_gtyp_join_eval(T1, T2, Kstk, Dyn, N, StrictP) ->
                                                                                             StrictP
                                                                                         );
                                                                                         false -> case (is_list(D1) andalso is_list(D2)) of
-                                                                                            true -> xa_gtyp_join_cont(
-                                                                                                xa_gtyp_join_keep_neg(xa_gtyp_join_strs(D1, D2), D1, D2, Subst),
-                                                                                                Kstk,
-                                                                                                Dyn,
-                                                                                                N1,
-                                                                                                StrictP
-                                                                                            );
+                                                                                            true -> xa_gtyp_join_cont(xa_gtyp_join_strs_strict(D1, D2, Subst), Kstk, Dyn, N1, StrictP);
                                                                                             false -> case ((is_list(D1) andalso D1 =/= []) andalso
                                                                                                 (is_list(D2) andalso D2 =/= []) andalso
                                                                                                 (al_car(D1) =:= "tp") andalso
@@ -444,6 +438,7 @@ xa_gtyp_join_eval_fallback(D1, D2, Subst, Dyn, StrictP) ->
                             al_cons(case ((al_truthy(StrictP) andalso
         (al_truthy(xa_gtyp_type_has_typed_pid_p(D1, Subst)) orelse
             al_truthy(xa_gtyp_type_has_typed_pid_p(D2, Subst)))) orelse
+    al_truthy(xa_gtyp_strict_nt_split_p(D1, D2, Subst)) orelse
     (al_truthy(xa_gtyp_subst_strict_p(Subst)) andalso
         (al_truthy(xa_gtyp_tp_closed_join_p(D1)) orelse
             al_truthy(xa_gtyp_tp_closed_join_p(D2)) orelse

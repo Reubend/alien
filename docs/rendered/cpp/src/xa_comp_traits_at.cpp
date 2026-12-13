@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 112 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 115 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -439,6 +439,9 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] AlVal xa_trat_chk_bind_loop(auto stk, auto whole, auto adisp, auto ivs, auto ctx);
 [[nodiscard]] AlVal xa_trat_bind_kids(auto x, auto whole, auto adisp, auto ivs, auto ctx);
 [[nodiscard]] AlVal xa_trat_bind_rec_kids(auto x, auto whole);
+[[nodiscard]] AlVal xa_trat_bind_dyn_kids(auto spec, auto whole, auto adisp, auto ctx);
+[[nodiscard]] AlVal xa_trat_dyn_val_kids(auto bs, auto acc);
+[[nodiscard]] AlVal xa_trat_dyn_eff_kids(auto es, auto acc);
 [[nodiscard]] AlVal xa_trat_fn_tail(auto xs);
 [[nodiscard]] AlVal xa_trat_chk_bind_sym(auto x, auto whole, auto adisp, auto ivs, auto ctx);
 [[nodiscard]] AlVal xa_trat_has_proj_p(auto ty, auto ctx);
@@ -892,6 +895,10 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     return nullptr;
   } else if (al_equal(h, "record")) {
     return xa_trat_bind_rec_kids(x, whole);
+  } else if (al_equal(h, "dyn") && al_equal(xa_list_len(x), int64_t{2})) {
+    return xa_trat_bind_dyn_kids(al_nth(int64_t{1}, x), whole, adisp, ctx);
+  } else if (al_truthy(xa_trdyn_name_p(h))) {
+    return xa_trat_dyn_eff_kids(al_tail(x), nullptr);
   } else if (!al_is_null(xa_vecn_parse(x))) {
     const auto pr = xa_vecn_parse(x);
     if (al_is_null(xa_vecn_len_ok_p(al_nth(int64_t{2}, pr)))) {
@@ -925,6 +932,44 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     return xa_trat_undeclared(whole, rv);
   } else {
     return xa_rec_raw_field_types(x);
+  }
+}
+
+/// Type positions of a `(dyn spec)` associated type binding: validates the spec's trait and collects its effect
+/// arguments and associated-type binding values for the binding walk.
+[[nodiscard]] AlVal xa_trat_bind_dyn_kids(auto spec, [[maybe_unused]] auto whole, [[maybe_unused]] auto adisp, auto ctx) {
+  const auto p = xa_trdyn_spec_parse(spec);
+  const auto tlow = al_nth(int64_t{0}, p);
+  [[maybe_unused]] const auto _k = [&]() -> AlVal {
+    if (al_is_null(xa_trmp_trec(tlow, ctx))) {
+      throw std::runtime_error(al_str(al_cat("Type error: unknown trait ", al_cat(tlow, " in a dyn type"))));
+    } else {
+      return true;
+    }
+  }();
+  return xa_trat_dyn_eff_kids(
+    al_nth(int64_t{1}, p),
+    xa_trat_dyn_val_kids(al_nth(int64_t{2}, p), nullptr)
+  );
+}
+
+/// Collects the value types of `(name . type)` associated-type bindings inside a `(dyn ...)` spec.
+[[nodiscard]] AlVal xa_trat_dyn_val_kids(auto bs, auto acc) {
+  if (al_is_null(bs)) {
+    return acc;
+  } else {
+    return xa_trat_dyn_val_kids(al_tail(bs), al_cons(al_tail(al_head(bs)), acc));
+  }
+}
+
+/// Flattens `(dyn ...)` effect arguments (bare `!cap` or `(!cap1 !cap2)`) onto `acc` for symbol validation.
+[[nodiscard]] AlVal xa_trat_dyn_eff_kids(auto es, auto acc) {
+  if (al_is_null(es)) {
+    return acc;
+  } else if (al_is_pair(al_head(es))) {
+    return xa_trat_dyn_eff_kids(al_tail(es), xa_append_fast(al_head(es), acc));
+  } else {
+    return xa_trat_dyn_eff_kids(al_tail(es), al_cons(al_head(es), acc));
   }
 }
 
@@ -965,6 +1010,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     al_truthy(xa_sb_has_p(al_cat("ty:", low), ctx)) ||
     al_truthy(xa_sb_has_p(al_cat("tya:", low), ctx)) ||
     al_truthy(xa_sb_has_p(al_cat("at:", low), ctx)) ||
+    al_truthy(xa_trdyn_name_p(low)) ||
     al_truthy(xa_str_in(low, "t", "nil"))) {
     return true;
   } else {

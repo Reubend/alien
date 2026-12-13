@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 177 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1508,11 +1508,12 @@ export function xaTrdynPassA(forms0: unknown, r: unknown): unknown {
       return null;
     }
   })(), null);
-  const specs = xaTrdynCollect([forms], xaTrdynTrecSpecs(tns, ctx0, null), ctx0);
+  const notes = xaTrmpNotes(ctx0);
+  const specs = xaTrdynCollect([forms], xaTrdynAbSpecs(notes, ctx0, xaTrdynTrecSpecs(tns, ctx0, null)), ctx0);
   if ((specs === null)) {
     return r;
   } else {
-    const ctx = xaTrdynRwTrecs(tns, ctx0, ctx0);
+    const ctx = xaTrdynRwAbAll(notes, ctx0, xaTrdynRwTrecs(tns, ctx0, ctx0));
     const mr = xaTrdynMetas(reverse(specs), ctx, null, null);
     return cons(xaAppendFast(tail(mr), xaTrdynRw(forms, ctx)), xaTrdynNoteNoms(specs, ctx));
   }
@@ -1633,6 +1634,112 @@ export function xaTrdynRwTrecs(tns: unknown, ctx0: unknown, ctx: unknown): unkno
         ? ctx
         : xaAvlPut(("t:" + head(tns)), xaTrdynRwTrec(tr, ctx0), ctx)
     ));
+  }
+}
+
+/**
+ * Collects dyn specs written in local impls' associated-type bindings (`(:type A (dyn T))`), which Pass A lowered
+ * into `ctx` before `xa-trdyn-pass-a` ran.
+ */
+export function xaTrdynAbSpecs(notes: unknown, ctx: unknown, acc: unknown): unknown {
+  if ((notes === null)) {
+    return acc;
+  } else {
+    return xaTrdynAbSpecs(tail(notes), ctx, xaTrdynAbBindSpecs(nth(6n, head(notes)), ctx, acc));
+  }
+}
+
+/** Collects dyn specs from one `(name . type)` associated-type binding list. */
+export function xaTrdynAbBindSpecs(bs: unknown, ctx: unknown, acc: unknown): unknown {
+  if ((bs === null)) {
+    return acc;
+  } else {
+    return xaTrdynAbBindSpecs(tail(bs), ctx, xaTrdynCollectTy([tail(head(bs))], acc, ctx));
+  }
+}
+
+/** Rewrites `(dyn ...)` inside a `(name . type)` associated-type binding list. */
+export function xaTrdynRwAbBinds(bs: unknown, ctx: unknown, acc: unknown): unknown {
+  if ((bs === null)) {
+    return reverse(acc);
+  } else {
+    return xaTrdynRwAbBinds(tail(bs), ctx, cons(cons(head(head(bs)), xaTrdynRwTy(tail(head(bs)), ctx)), acc));
+  }
+}
+
+/** Rewrites associated-type bindings inside `pp:<trait>` parameterized impl records. */
+export function xaTrdynRwPpRecs(recs: unknown, ctx: unknown, acc: unknown): unknown {
+  if ((recs === null)) {
+    return reverse(acc);
+  } else {
+    const rec = head(recs);
+    return xaTrdynRwPpRecs(tail(recs), ctx, cons(
+      (
+        (nth(3n, rec) === null)
+          ? rec
+          : xaTrefPutNth(rec, 3n, xaTrdynRwAbBinds(nth(3n, rec), ctx, null), null)
+      ),
+      acc
+    ));
+  }
+}
+
+/** Rewrites associated-type bindings inside `ab:`, `pp:`, `p:`, and ` ?mpimpls` entries of `ctx`. */
+export function xaTrdynRwAbAll(notes: unknown, ctx0: unknown, ctx: unknown): unknown {
+  if ((notes === null)) {
+    return ctx;
+  } else {
+    return xaTrdynRwAbLoop(notes, ctx0, ctx, null, null);
+  }
+}
+
+/** Worker of `xa-trdyn-rw-ab-all` updating concrete `ab:`, parameterized `pp:`/`p:`, and ` ?mpimpls` notes. */
+export function xaTrdynRwAbLoop(notes: unknown, ctx0: unknown, ctx: unknown, ppseen: unknown, nacc: unknown): unknown {
+  if ((notes === null)) {
+    return xaAvlPut(" ?mpimpls", reverse(nacc), ctx);
+  } else {
+    const info = head(notes);
+    const bs = nth(6n, info);
+    if (((bs === null) || (xaTrdynAbBindSpecs(bs, ctx0, null) === null))) {
+      return xaTrdynRwAbLoop(tail(notes), ctx0, ctx, ppseen, cons(info, nacc));
+    } else {
+      const tlow = nth(0n, info);
+      const nbs = xaTrdynRwAbBinds(bs, ctx0, null);
+      const ninfo = xaTrefPutNth(info, 6n, nbs, null);
+      const ivars = nth(5n, info);
+      if ((ivars === null)) {
+        const ident = xaTrmpTupleIdent(nth(3n, info));
+        return xaTrdynRwAbLoop(tail(notes), ctx0, xaAvlPut(("ab:" + xaTrK2(tlow, ident)), nbs, ctx), ppseen, cons(ninfo, nacc));
+      } else {
+        const p0 = head(nth(2n, info));
+        const ctx1 = (
+          ((tail(nth(2n, info)) === null) && al_eq(head(p0), sym("k")) && al_truthy(nth(7n, info)))
+            ? (() => {
+              const pk = ("p:" + xaTrK2(tlow, nth(1n, p0)));
+              const ph = xaAvlGet(pk, ctx);
+              if ((ph === null)) {
+                return ctx;
+              } else {
+                return xaAvlPut(pk, xaTrefPutNth(tail(ph), 4n, nbs, null), ctx);
+              }
+            })()
+            : ctx
+        );
+        const ctx2 = (
+          al_truthy(xaSbHasP(tlow, ppseen))
+            ? ctx1
+            : (() => {
+              const pph = xaAvlGet(("pp:" + tlow), ctx1);
+              if ((pph === null)) {
+                return ctx1;
+              } else {
+                return xaAvlPut(("pp:" + tlow), xaTrdynRwPpRecs(tail(pph), ctx0, null), ctx1);
+              }
+            })()
+        );
+        return xaTrdynRwAbLoop(tail(notes), ctx0, ctx2, xaAvlPut(tlow, true, ppseen), cons(ninfo, nacc));
+      }
+    }
   }
 }
 

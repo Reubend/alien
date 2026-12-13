@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 112 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 115 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -359,6 +359,10 @@ def xa_trat_bind_kids(x, whole, adisp, ivs, ctx):
         return None
     elif al_equal(h, "record"):
         return xa_trat_bind_rec_kids(x, whole)
+    elif (al_equal(h, "dyn") and al_equal(xa_list_len(x), 2)):
+        return xa_trat_bind_dyn_kids(nth(1, x), whole, adisp, ctx)
+    elif al_truthy(xa_trdyn_name_p(h)):
+        return xa_trat_dyn_eff_kids(tail(x), None)
     elif (not (xa_vecn_parse(x) is None)):
         pr = xa_vecn_parse(x)
         if (xa_vecn_len_ok_p(nth(2, pr)) is None):
@@ -387,6 +391,34 @@ def xa_trat_bind_rec_kids(x, whole):
         return xa_trat_undeclared(whole, rv)
     else:
         return xa_rec_raw_field_types(x)
+
+# Type positions of a `(dyn spec)` associated type binding: validates the spec's trait and collects its effect
+# arguments and associated-type binding values for the binding walk.
+def xa_trat_bind_dyn_kids(spec, whole, adisp, ctx):
+    p = xa_trdyn_spec_parse(spec)
+    tlow = nth(0, p)
+    _k = (
+        raise_err(("Type error: unknown trait " + (tlow + " in a dyn type")))
+        if (xa_trmp_trec(tlow, ctx) is None)
+        else True
+    )
+    return xa_trat_dyn_eff_kids(nth(1, p), xa_trat_dyn_val_kids(nth(2, p), None))
+
+# Collects the value types of `(name . type)` associated-type bindings inside a `(dyn ...)` spec.
+def xa_trat_dyn_val_kids(bs, acc):
+    if (bs is None):
+        return acc
+    else:
+        return xa_trat_dyn_val_kids(tail(bs), cons(tail(head(bs)), acc))
+
+# Flattens `(dyn ...)` effect arguments (bare `!cap` or `(!cap1 !cap2)`) onto `acc` for symbol validation.
+def xa_trat_dyn_eff_kids(es, acc):
+    if (es is None):
+        return acc
+    elif pairp(head(es)):
+        return xa_trat_dyn_eff_kids(tail(es), xa_append_fast(head(es), acc))
+    else:
+        return xa_trat_dyn_eff_kids(tail(es), cons(head(es), acc))
 
 # Type positions of a function type's tail `(R [effects])`: the return type, and each effect token of a
 # concrete effect list on its own (so `(!io !fs)` is read as effects, never as a unique type).
@@ -422,6 +454,7 @@ def xa_trat_chk_bind_sym(x, whole, adisp, ivs, ctx):
         al_truthy(xa_sb_has_p(("ty:" + low), ctx)) or
         al_truthy(xa_sb_has_p(("tya:" + low), ctx)) or
         al_truthy(xa_sb_has_p(("at:" + low), ctx)) or
+        al_truthy(xa_trdyn_name_p(low)) or
         al_truthy(xa_str_in(low, "t", "nil"))):
         return True
     else:

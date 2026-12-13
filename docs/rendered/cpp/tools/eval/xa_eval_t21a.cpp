@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 211 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 213 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -537,7 +537,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 [[nodiscard]] AlVal xae_t21n_impl_cx(auto f, auto cx);
 [[nodiscard]] AlVal xae_t21n_abs_ctx(std::string name, auto xs, auto cx);
 [[nodiscard]] std::tuple<AlVal, AlVal> xae_t21n_abs_tps(auto xs, auto bs);
-[[nodiscard]] std::tuple<AlVal, AlVal> xae_t21n_abs_where(auto ws, auto bs, auto fs);
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xae_t21n_abs_where(auto ws, auto bs, auto fs, auto eqs);
 [[nodiscard]] std::string xae_t21n_tr_name(auto x);
 [[nodiscard]] AlVal xae_t21n_tr_names(auto trs, auto acc);
 [[nodiscard]] AlVal xae_t21n_abs_close(auto ks, auto bs, auto cx, auto acc);
@@ -576,7 +576,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 [[nodiscard]] AlVal xae_t21n_sups_walk(auto wl, auto cx, auto vis, auto acc);
 [[nodiscard]] bool xae_t21n_chk_calls(auto trs, auto d, auto cx);
 [[nodiscard]] bool xae_t21n_abs_ment_p(auto d, auto cx);
-[[nodiscard]] bool xae_t21n_chk_entail(std::string tn, auto d, auto cx);
+[[nodiscard]] bool xae_t21n_chk_entail(std::string tn, auto d0, auto cx);
 [[nodiscard]] bool xae_t21n_ent_trs(auto trs, auto bt, auto cx);
 [[nodiscard]] bool xae_t21n_entailed_p(std::string tn, auto ty, auto cx, int64_t d);
 [[nodiscard]] bool xae_t21n_ent_all_p(auto trs, auto bt, auto cx, int64_t d);
@@ -2587,6 +2587,7 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
       al_cat(al_at_c<0>(a), xae_xat_sanitize(xae_base_name(al_string_downcase(al_str(hdr))))),
       al_at_c<1>(a),
       al_at_c<2>(a),
+      al_at_c<3>(a),
     };
   } else {
     return nullptr;
@@ -2621,16 +2622,18 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   };
 }
 
-/// Abstract context `#(name bounds facts)` of the template `name` over type-parameter list `xs`: `bounds` maps each
-/// type variable (effect parameters skipped) to the supertrait closure of its inline and unary `:where` traits, and
-/// `facts` keys each other unary `:where` constraint `(Trait T)` (closed the same way) as `trait|t`.
+/// Abstract context `#(name bounds facts eqs)` of the template `name` over type-parameter list `xs`: `bounds` maps each
+/// type variable (effect parameters skipped) to the supertrait closure of its inline and unary `:where` traits,
+/// `facts` keys each other unary `:where` constraint `(Trait T)` (closed the same way) as `trait|t`, and `eqs` maps
+/// each `:where` equality `(= Proj Ty)` from normalized projection key to normalized target type.
 [[nodiscard]] AlVal xae_t21n_abs_ctx(std::string name, auto xs, auto cx) {
   const auto [bs, ws] = xae_t21n_abs_tps(xs, AlMap{});
-  const auto [bs2, fs] = xae_t21n_abs_where(ws, bs, nullptr);
+  const auto [bs2, fs, eqs] = xae_t21n_abs_where(ws, bs, nullptr, AlMap{});
   return std::vector<AlVal>{
     name,
     xae_t21n_abs_close(al_map_keys(bs2), bs2, cx, AlMap{}),
     xae_t21n_fact_close(fs, cx, nullptr),
+    eqs,
   };
 }
 
@@ -2660,19 +2663,33 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   }
 }
 
-/// Adds the unary trait constraints `(Trait T)` of `:where` tail `ws`: onto the bounds of a type variable `T`, else as
-/// a `(trait . T)` fact; equality and multi-parameter constraints are skipped. Returns `(values bounds facts)`.
-[[nodiscard]] std::tuple<AlVal, AlVal> xae_t21n_abs_where(auto ws, auto bs, auto fs) {
+/// Adds the unary trait constraints `(Trait T)` and equality constraints `(= Proj Ty)` of `:where` tail `ws`:
+/// unary bounds onto a type variable `T` or `(trait . T)` facts, and equalities into `eqs`. Returns `(values bs fs eqs)`.
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xae_t21n_abs_where(auto ws, auto bs, auto fs, auto eqs) {
   if (!al_is_pair(ws)) {
-    return std::make_tuple(bs, fs);
+    return std::make_tuple(bs, fs, eqs);
   } else {
     const auto w = al_head(ws);
+    const auto is_eq = al_and(
+      al_is_pair(w),
+      [&]() -> AlVal {
+        return al_and(
+          xae_proper_list_p(w),
+          [&]() -> AlVal {
+            return ((xae_proper_list_len_loop(w, int64_t{0}) == int64_t{3}) &&
+              al_is_sym(al_head(w)) &&
+              (!al_is_null(al_head(w))) &&
+              al_equal(al_str(al_head(w)), "="));
+          }
+        );
+      }
+    );
     const auto ta = [&]() -> AlVal {
-      if (al_is_pair(w) &&
+      if ((!al_truthy(is_eq)) &&
+        al_is_pair(w) &&
         al_truthy(xae_proper_list_p(w)) &&
         al_is_sym(al_head(w)) &&
-        (!al_is_null(al_head(w))) &&
-        (!(al_equal(al_str(al_head(w)), "=")))) {
+        (!al_is_null(al_head(w)))) {
         return xae_t18b_strip_eff_args(al_tail(w));
       } else {
         return nullptr;
@@ -2680,16 +2697,26 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
     }();
     const auto tn = al_if((al_is_pair(ta) && al_is_null(al_tail(ta))), [&]() { return xae_t21n_tr_name(al_head(w)); }, [&]() { return ""; });
     const auto ty = al_if(al_equal(tn, ""), [&]() { return nullptr; }, [&]() { return xae_t21n_norm(al_head(ta)); });
-    if (al_equal(tn, "")) {
-      return xae_t21n_abs_where(al_tail(ws), bs, fs);
+    if (al_truthy(is_eq)) {
+      const auto lhs = xae_t21n_norm(al_head(al_tail(w)));
+      const auto rhs = xae_t21n_norm(al_nth(int64_t{2}, w));
+      return xae_t21n_abs_where(
+        al_tail(ws),
+        bs,
+        fs,
+        al_put(eqs, al_string_downcase(xae_format_sexp(lhs)), rhs)
+      );
+    } else if (al_equal(tn, "")) {
+      return xae_t21n_abs_where(al_tail(ws), bs, fs, eqs);
     } else if (al_is_sym(ty) && (!al_is_null(ty)) && al_has(bs, al_str(ty))) {
       return xae_t21n_abs_where(
         al_tail(ws),
         al_put(bs, al_str(ty), al_cons(tn, al_get(bs, al_str(ty)))),
-        fs
+        fs,
+        eqs
       );
     } else {
-      return xae_t21n_abs_where(al_tail(ws), bs, al_cons(al_cons(tn, ty), fs));
+      return xae_t21n_abs_where(al_tail(ws), bs, al_cons(al_cons(tn, ty), fs), eqs);
     }
   }
 }
@@ -2824,6 +2851,46 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   }
 }
 
+/// Positional types from a normalized `bind`/`mv-let` producer type (`(values T1 ...)` -> `(T1 ...)`, else `(T)`).
+[[nodiscard]] AlVal xae_t21n_values_tys(auto pty) {
+  if (al_is_null(pty)) {
+    return nullptr;
+  } else if (al_is_pair(pty) &&
+    al_truthy(xae_proper_list_p(pty)) &&
+    al_is_sym(al_head(pty)) &&
+    al_equal(al_string_downcase(al_str(al_head(pty))), "values")) {
+    return al_tail(pty);
+  } else {
+    return al_list(pty);
+  }
+}
+
+/// Extends `env` with `bind`/`mv-let` parameters, filling bare binders from positional producer types `ptys`.
+[[nodiscard]] AlVal xae_t21n_bind_env(auto ps, auto ptys, auto env, auto cx) {
+  if (al_is_sym(ps) && (!al_is_null(ps))) {
+    return al_put(env, al_string_downcase(al_str(ps)), al_if(al_is_pair(ptys), [&]() { return al_head(ptys); }, [&]() { return nullptr; }));
+  } else if (!al_is_pair(ps)) {
+    return env;
+  } else {
+    const auto p = al_head(ps);
+    const auto pty = al_if(al_is_pair(ptys), [&]() { return al_head(ptys); }, [&]() { return nullptr; });
+    return xae_t21n_bind_env(
+      al_tail(ps),
+      al_if(al_is_pair(ptys), [&]() { return al_tail(ptys); }, [&]() { return nullptr; }),
+      [&]() -> AlVal {
+        if (al_is_pair(p) && al_is_sym(al_head(p)) && (!al_is_null(al_head(p)))) {
+          return al_put(env, al_string_downcase(al_str(al_head(p))), al_if(al_is_pair(al_tail(p)), [&]() { return xae_t21n_decl_ty(al_head(al_tail(p)), cx); }, [&]() { return pty; }));
+        } else if (al_is_sym(p) && (!al_is_null(p)) && (!al_truthy(xae_rest_marker_p(p)))) {
+          return al_put(env, al_string_downcase(al_str(p)), pty);
+        } else {
+          return env;
+        }
+      }(),
+      cx
+    );
+  }
+}
+
 /// Rewrites one expression (see T21A.6).
 [[nodiscard]] AlVal xae_t21n_ex(auto e, auto env, auto cx) {
   if (!(al_is_pair(e) && al_truthy(xae_proper_list_p(e)))) {
@@ -2858,12 +2925,9 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
     }
   } else if (al_equal(h, "bind") || al_equal(h, "mv-let")) {
     if (al_is_pair(args) && al_is_pair(al_tail(args))) {
-      return al_cons(al_head(e), al_cons(al_head(args), al_cons(xae_t21n_ex(al_head(al_tail(args)), env, cx), xae_t21n_exs(
-        al_tail(al_tail(args)),
-        xae_t21n_param_env(al_head(args), env, cx),
-        cx,
-        nullptr
-      ))));
+      const auto ptys = xae_t21n_values_tys(xae_t21n_ty(al_head(al_tail(args)), env, cx));
+      const auto env2 = xae_t21n_bind_env(al_head(args), ptys, env, cx);
+      return al_cons(al_head(e), al_cons(al_head(args), al_cons(xae_t21n_ex(al_head(al_tail(args)), env, cx), xae_t21n_exs(al_tail(al_tail(args)), env2, cx, nullptr))));
     } else {
       return e;
     }
@@ -3508,11 +3572,15 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
 }
 
 /// Checks a call of a method of trait `tn` at receiver `d` over the template's own type variables as the compiler's
-/// check copy does: a type variable must carry `tn` among its bounds (`xa-tr-rw-method-1`), and a constructor type needs
-/// a parameterized impl of its constructor (or, as in xae-t21n-chk-call, a concrete impl at it) whose element
-/// constraints are entailed at the types it binds (`xa-tr-rw-bmethod`, xae-t21n-ent-trs). Raises the compiler's error.
-[[nodiscard]] bool xae_t21n_chk_entail(std::string tn, auto d, auto cx) {
-  if (al_is_sym(d)) {
+/// check copy does: first resolves `:where` projection equalities `(= (Assoc a) Ty)`, accepts `(dyn ...)` vtable
+/// receivers, and otherwise verifies type-variable bounds or parameterized-impl entailment. Raises the compiler's error.
+[[nodiscard]] bool xae_t21n_chk_entail(std::string tn, auto d0, auto cx) {
+  const auto eqs = al_if(((!al_is_null(al_at_c<6>(cx))) && (al_len(al_at_c<6>(cx)) > int64_t{3})), [&]() { return al_at_c<3>(al_at_c<6>(cx)); }, [&]() { return AlMap{}; });
+  const auto dk = al_if(al_is_pair(d0), [&]() { return al_string_downcase(xae_format_sexp(d0)); }, [&]() { return ""; });
+  const auto d = al_if(((!(al_equal(dk, ""))) && al_has(eqs, dk)), [&]() { return al_get(eqs, dk); }, [&]() { return d0; });
+  if (al_is_pair(d) && al_eq(al_head(d), al_sym("dyn"))) {
+    return true;
+  } else if (al_is_sym(d)) {
     return xae_t21n_ent_trs(al_list(tn), d, cx);
   } else if (!(al_is_sym(al_head(d)) && (!al_is_null(al_head(d))) && al_truthy(xae_proper_list_p(d)))) {
     return true;

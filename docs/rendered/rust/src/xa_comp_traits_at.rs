@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 112 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 115 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -387,6 +387,10 @@ pub fn xa_trat_bind_kids(x: Val, whole: Val, adisp: Val, ivs: Val, ctx: Val) -> 
         None
     } else if (h == "record") {
         xa_trat_bind_rec_kids(x, whole)
+    } else if ((h == "dyn") && (xa_list_len(x) == 2)) {
+        xa_trat_bind_dyn_kids(nth(1, x), whole, adisp, ctx)
+    } else if al_truthy(&(xa_trdyn_name_p(h))) {
+        xa_trat_dyn_eff_kids(tail(x), None)
     } else if (!xa_vecn_parse(x).is_none()) {
         let pr = xa_vecn_parse(x);
         if (xa_vecn_len_ok_p(nth(2, pr))).is_none() {
@@ -418,6 +422,39 @@ pub fn xa_trat_bind_rec_kids(x: Val, whole: Val) -> Val {
         xa_trat_undeclared(whole, rv)
     } else {
         xa_rec_raw_field_types(x)
+    }
+}
+
+/// Type positions of a `(dyn spec)` associated type binding: validates the spec's trait and collects its effect
+/// arguments and associated-type binding values for the binding walk.
+pub fn xa_trat_bind_dyn_kids(spec: Val, whole: Val, adisp: Val, ctx: Val) -> Val {
+    let p = xa_trdyn_spec_parse(spec);
+    let tlow = nth(0, p);
+    let _k = if (xa_trmp_trec(tlow, ctx)).is_none() {
+        panic!("{}", concat("Type error: unknown trait ", concat(tlow, " in a dyn type")))
+    } else {
+        true
+    };
+    xa_trat_dyn_eff_kids(nth(1, p), xa_trat_dyn_val_kids(nth(2, p), None))
+}
+
+/// Collects the value types of `(name . type)` associated-type bindings inside a `(dyn ...)` spec.
+pub fn xa_trat_dyn_val_kids(bs: Val, acc: Val) -> Val {
+    if bs.is_none() {
+        acc
+    } else {
+        xa_trat_dyn_val_kids(tail(bs), cons(tail(head(bs)), acc))
+    }
+}
+
+/// Flattens `(dyn ...)` effect arguments (bare `!cap` or `(!cap1 !cap2)`) onto `acc` for symbol validation.
+pub fn xa_trat_dyn_eff_kids(es: Val, acc: Val) -> Val {
+    if es.is_none() {
+        acc
+    } else if pairp(head(es)) {
+        xa_trat_dyn_eff_kids(tail(es), xa_append_fast(head(es), acc))
+    } else {
+        xa_trat_dyn_eff_kids(tail(es), cons(head(es), acc))
     }
 }
 
@@ -458,6 +495,7 @@ pub fn xa_trat_chk_bind_sym(x: Val, whole: Val, adisp: Val, ivs: Val, ctx: Val) 
         al_truthy(&(xa_sb_has_p(concat("ty:", low), ctx))) ||
         al_truthy(&(xa_sb_has_p(concat("tya:", low), ctx))) ||
         al_truthy(&(xa_sb_has_p(concat("at:", low), ctx))) ||
+        al_truthy(&(xa_trdyn_name_p(low))) ||
         al_truthy(&(xa_str_in(low, "t", "nil")))) {
         true
     } else {

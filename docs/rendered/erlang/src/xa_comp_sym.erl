@@ -1,6 +1,6 @@
 % [Alien pure view (erlang) | 74 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_sym_lit_p/1, xa_sym_lit_name/1, xa_sym_mk/1, xa_sym_disp/1, xa_sym_widen_ok_p/2, xa_sym_target_accepts_sym_p/1, xa_sym_union_widen_ok_p/2, xa_sym_widen_elem/1, xa_sym_wd_lim/0, xa_sym_wd_ctor_p/1, xa_sym_wd_cont_node_p/1, xa_sym_wd_opt_node_p/1, xa_sym_wd_values_node_p/1, xa_sym_wd_has_p/2, xa_sym_wd_ev/3, xa_sym_wd_cont/3, xa_sym_widen_deep/1, xa_sym_mono_compat_p/2, xa_sym_kind/1, xa_sym_str_member_p/2, xa_sym_all_lit_p/1, xa_sym_name_member_p/2, xa_sym_drop_name/3, xa_sym_members_gen/1, xa_sym_members_mono/1, xa_sym_or_inf_p/1, xa_sym_join_lim/0, xa_sym_union_add/2, xa_sym_union2/2, xa_sym_symish_p/1, xa_sym_join_gen/2, xa_sym_join_or/2, xa_sym_type_quote_p/1, xa_sym_type_quote_name/1, xa_sym_type_quote_norm/1, xa_sym_union_lit_names/2, xa_sym_first_dup/2, xa_sym_chk_union_dups/1, xa_sym_guard_ast/2, xa_sym_guard_for/2, xa_sym_quote_expr_name/1, xa_sym_narrow_wide/3, xa_sym_narrow_in/3, xa_sym_narrow_eq/3, xa_sym_eq_test_pair/2, xa_sym_mono_eq_fact/6, xa_sym_mono_refine/2, xa_sym_narrow_eq_env/5, xa_sym_desc_disp/1, xa_sym_disp_join/2, xa_sym_case_keys/1, xa_sym_key_disp/1, xa_sym_case_def_p/1, xa_sym_quoted_key_err/1, xa_sym_case_keys_scan/3, xa_sym_case_keys_safe/3, xa_sym_case_keys_open/3, xa_sym_case_scan/5, xa_sym_case_any_def_p/1, xa_sym_case_missing/2, xa_sym_case_scrut_ok_p/1, xa_sym_case_verify/3, xa_sym_case_exh_p/2, xa_sym_case_chk_gen/4, xa_sym_case_exh_gen/4, xa_sym_case_chk_eval/5, xa_sym_case_exh_mono/4, xa_typ_vecn_compat_p/2, xa_typ_nil_ok_some_p/1, xa_typ_compat_into_some_p/2, xa_typ_compat_some_p/2, xa_gtyp_num_widen_ok_p/2, xa_gtyp_num_base_p/1, xa_gtyp_num_join_base/2]).
+-export([xa_sym_lit_p/1, xa_sym_lit_name/1, xa_sym_mk/1, xa_sym_disp/1, xa_sym_widen_ok_p/2, xa_sym_target_accepts_sym_p/1, xa_sym_union_widen_ok_p/2, xa_sym_widen_elem/1, xa_sym_wd_lim/0, xa_sym_wd_ctor_p/1, xa_sym_wd_cont_node_p/1, xa_sym_wd_opt_node_p/1, xa_sym_wd_values_node_p/1, xa_sym_wd_has_p/2, xa_sym_wd_ev/3, xa_sym_wd_cont/3, xa_sym_widen_deep/1, xa_sym_mono_compat_p/2, xa_sym_kind/1, xa_sym_str_member_p/2, xa_sym_all_lit_p/1, xa_sym_name_member_p/2, xa_sym_drop_name/3, xa_sym_members_gen/1, xa_sym_members_mono/1, xa_sym_or_inf_p/1, xa_sym_join_lim/0, xa_sym_union_add/2, xa_sym_union2/2, xa_sym_symish_p/1, xa_sym_join_gen/2, xa_sym_join_or/3, xa_sym_type_quote_p/1, xa_sym_type_quote_name/1, xa_sym_type_quote_norm/1, xa_sym_union_lit_names/2, xa_sym_first_dup/2, xa_sym_chk_union_dups/1, xa_sym_guard_ast/2, xa_sym_guard_for/2, xa_sym_quote_expr_name/1, xa_sym_narrow_wide/3, xa_sym_narrow_in/3, xa_sym_narrow_eq/3, xa_sym_eq_test_pair/2, xa_sym_mono_eq_fact/6, xa_sym_mono_refine/2, xa_sym_narrow_eq_env/5, xa_sym_desc_disp/1, xa_sym_disp_join/2, xa_sym_case_keys/1, xa_sym_key_disp/1, xa_sym_case_def_p/1, xa_sym_quoted_key_err/1, xa_sym_case_keys_scan/3, xa_sym_case_keys_safe/3, xa_sym_case_keys_open/3, xa_sym_case_scan/5, xa_sym_case_any_def_p/1, xa_sym_case_missing/2, xa_sym_case_scrut_ok_p/1, xa_sym_case_verify/3, xa_sym_case_exh_p/2, xa_sym_case_chk_gen/4, xa_sym_case_exh_gen/4, xa_sym_case_chk_eval/5, xa_sym_case_exh_mono/4, xa_typ_vecn_compat_p/2, xa_typ_nil_ok_some_p/1, xa_typ_compat_into_some_p/2, xa_typ_compat_some_p/2, xa_gtyp_num_widen_ok_p/2, xa_gtyp_num_base_p/1, xa_gtyp_num_join_base/2]).
 
 %% Tests whether a normalized type code is the canonical singleton symbol descriptor `"sym:<name>"`, the one
 %% representation both the mono pass and the generic unifier carry for a quoted symbol literal type.
@@ -400,11 +400,11 @@ xa_sym_join_gen(D1, D2) ->
     end.
 
 %% Branch-join result for the generic join's union arm: the exact closed symbol union when both sides are
-%% symbol types, else the ordinary `(or d1 d2)` descriptor.
-xa_sym_join_or(D1, D2) ->
+%% symbol types, else the ordinary `(or d1 d2)` descriptor (preserving `subst` for budget diagnostics).
+xa_sym_join_or(D1, D2, Subst) ->
     Sj = xa_sym_join_gen(D1, D2),
     case (Sj =:= nil orelse Sj =:= []) of
-        true -> xa_gtyp_mk_or([D1, D2]);
+        true -> xa_gtyp_mk_or_in([D1, D2], Subst);
         false -> Sj
     end.
 

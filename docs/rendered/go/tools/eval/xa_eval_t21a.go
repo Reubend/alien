@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 211 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 213 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2081,6 +2081,7 @@ func xaeT21nDefAbs(hdr any, cx any) any {
 			alCat(alAt(a, 0), xaeXatSanitize(xaeBaseName(stringDowncase(alStr(hdr))))),
 			alAt(a, 1),
 			alAt(a, 2),
+			alAt(a, 3),
 		}
 	} else {
 		return nil
@@ -2115,16 +2116,18 @@ func xaeT21nImplCx(f any, cx any) any {
 	}
 }
 
-// Abstract context `#(name bounds facts)` of the template `name` over type-parameter list `xs`: `bounds` maps each
-// type variable (effect parameters skipped) to the supertrait closure of its inline and unary `:where` traits, and
-// `facts` keys each other unary `:where` constraint `(Trait T)` (closed the same way) as `trait|t`.
+// Abstract context `#(name bounds facts eqs)` of the template `name` over type-parameter list `xs`: `bounds` maps each
+// type variable (effect parameters skipped) to the supertrait closure of its inline and unary `:where` traits,
+// `facts` keys each other unary `:where` constraint `(Trait T)` (closed the same way) as `trait|t`, and `eqs` maps
+// each `:where` equality `(= Proj Ty)` from normalized projection key to normalized target type.
 func xaeT21nAbsCtx(name string, xs any, cx any) any {
 	bs, ws := xaeT21nAbsTps(xs, map[any]any{})
-	bs2, fs := xaeT21nAbsWhere(ws, bs, nil)
+	bs2, fs, eqs := xaeT21nAbsWhere(ws, bs, nil, map[any]any{})
 	return []any{
 		name,
 		xaeT21nAbsClose(mapKeys(bs2), bs2, cx, map[any]any{}),
 		xaeT21nFactClose(fs, cx, nil),
+		eqs,
 	}
 }
 
@@ -2150,19 +2153,33 @@ func xaeT21nAbsTps(xs any, bs any) any {
 	}
 }
 
-// Adds the unary trait constraints `(Trait T)` of `:where` tail `ws`: onto the bounds of a type variable `T`, else as
-// a `(trait . T)` fact; equality and multi-parameter constraints are skipped. Returns `(values bounds facts)`.
-func xaeT21nAbsWhere(ws any, bs any, fs any) (any, any) {
+// Adds the unary trait constraints `(Trait T)` and equality constraints `(= Proj Ty)` of `:where` tail `ws`:
+// unary bounds onto a type variable `T` or `(trait . T)` facts, and equalities into `eqs`. Returns `(values bs fs eqs)`.
+func xaeT21nAbsWhere(ws any, bs any, fs any, eqs any) (any, any, any) {
 	if (!pairp(ws)) {
-		return bs, fs
+		return bs, fs, eqs
 	} else {
 		w := alHead(ws)
+		isEq := alAnd(
+			pairp(w),
+			func() any {
+				return alAnd(
+					xaeProperListP(w),
+					func() any {
+						return ((xaeProperListLenLoop(w, 0) == 3) &&
+							symbolp(alHead(w)) &&
+							(!(alHead(w) == nil)) &&
+							alEqual(alStr(alHead(w)), "="))
+					},
+				)
+			},
+		)
 		ta := func() any {
-			if (pairp(w) &&
+			if ((!alTruthy(isEq)) &&
+				pairp(w) &&
 				alTruthy(xaeProperListP(w)) &&
 				symbolp(alHead(w)) &&
-				(!(alHead(w) == nil)) &&
-				(!(alEqual(alStr(alHead(w)), "=")))) {
+				(!(alHead(w) == nil))) {
 				return xaeT18bStripEffArgs(alTail(w))
 			} else {
 				return nil
@@ -2170,12 +2187,16 @@ func xaeT21nAbsWhere(ws any, bs any, fs any) (any, any) {
 		}()
 		tn := func() any { if (pairp(ta) && (alTail(ta) == nil)) { return xaeT21nTrName(alHead(w)) }; return "" }()
 		ty := func() any { if alEqual(tn, "") { return nil }; return xaeT21nNorm(alHead(ta)) }()
-		if alEqual(tn, "") {
-			return xaeT21nAbsWhere(alTail(ws), bs, fs)
+		if alTruthy(isEq) {
+			lhs := xaeT21nNorm(alHead(alTail(w)))
+			rhs := xaeT21nNorm(nth(2, w))
+			return xaeT21nAbsWhere(alTail(ws), bs, fs, alPut(eqs, stringDowncase(xaeFormatSexp(lhs)), rhs))
+		} else if alEqual(tn, "") {
+			return xaeT21nAbsWhere(alTail(ws), bs, fs, eqs)
 		} else if (symbolp(ty) && (!(ty == nil)) && alHas(bs, alStr(ty))) {
-			return xaeT21nAbsWhere(alTail(ws), alPut(bs, alStr(ty), alCons(tn, alGet(bs, alStr(ty)))), fs)
+			return xaeT21nAbsWhere(alTail(ws), alPut(bs, alStr(ty), alCons(tn, alGet(bs, alStr(ty)))), fs, eqs)
 		} else {
-			return xaeT21nAbsWhere(alTail(ws), bs, alCons(alCons(tn, ty), fs))
+			return xaeT21nAbsWhere(alTail(ws), bs, alCons(alCons(tn, ty), fs), eqs)
 		}
 	}
 }
@@ -2303,6 +2324,46 @@ func xaeT21nParamEnv(ps any, env any, cx any) any {
 	}
 }
 
+// Positional types from a normalized `bind`/`mv-let` producer type (`(values T1 ...)` -> `(T1 ...)`, else `(T)`).
+func xaeT21nValuesTys(pty any) any {
+	if (pty == nil) {
+		return nil
+	} else if (pairp(pty) &&
+		alTruthy(xaeProperListP(pty)) &&
+		symbolp(alHead(pty)) &&
+		alEqual(stringDowncase(alStr(alHead(pty))), "values")) {
+		return alTail(pty)
+	} else {
+		return []any{pty}
+	}
+}
+
+// Extends `env` with `bind`/`mv-let` parameters, filling bare binders from positional producer types `ptys`.
+func xaeT21nBindEnv(ps any, ptys any, env any, cx any) any {
+	if (symbolp(ps) && (!(ps == nil))) {
+		return alPut(env, stringDowncase(alStr(ps)), func() any { if pairp(ptys) { return alHead(ptys) }; return nil }())
+	} else if (!pairp(ps)) {
+		return env
+	} else {
+		p := alHead(ps)
+		pty := func() any { if pairp(ptys) { return alHead(ptys) }; return nil }()
+		return xaeT21nBindEnv(
+			alTail(ps),
+			func() any { if pairp(ptys) { return alTail(ptys) }; return nil }(),
+			func() any {
+				if (pairp(p) && symbolp(alHead(p)) && (!(alHead(p) == nil))) {
+					return alPut(env, stringDowncase(alStr(alHead(p))), func() any { if pairp(alTail(p)) { return xaeT21nDeclTy(alHead(alTail(p)), cx) }; return pty }())
+				} else if (symbolp(p) && (!(p == nil)) && (!alTruthy(xaeRestMarkerP(p)))) {
+					return alPut(env, stringDowncase(alStr(p)), pty)
+				} else {
+					return env
+				}
+			}(),
+			cx,
+		)
+	}
+}
+
 // Rewrites one expression (see T21A.6).
 func xaeT21nEx(e any, env any, cx any) any {
 	if (!(pairp(e) && alTruthy(xaeProperListP(e)))) {
@@ -2337,7 +2398,9 @@ func xaeT21nForm(h string, e any, args any, env any, cx any) any {
 		}
 	} else if (alEqual(h, "bind") || alEqual(h, "mv-let")) {
 		if (pairp(args) && pairp(alTail(args))) {
-			return alCons(alHead(e), alCons(alHead(args), alCons(xaeT21nEx(alHead(alTail(args)), env, cx), xaeT21nExs(alTail(alTail(args)), xaeT21nParamEnv(alHead(args), env, cx), cx, nil))))
+			ptys := xaeT21nValuesTys(xaeT21nTy(alHead(alTail(args)), env, cx))
+			env2 := xaeT21nBindEnv(alHead(args), ptys, env, cx)
+			return alCons(alHead(e), alCons(alHead(args), alCons(xaeT21nEx(alHead(alTail(args)), env, cx), xaeT21nExs(alTail(alTail(args)), env2, cx, nil))))
 		} else {
 			return e
 		}
@@ -2954,11 +3017,15 @@ func xaeT21nAbsMentP(d any, cx any) bool {
 }
 
 // Checks a call of a method of trait `tn` at receiver `d` over the template's own type variables as the compiler's
-// check copy does: a type variable must carry `tn` among its bounds (`xa-tr-rw-method-1`), and a constructor type needs
-// a parameterized impl of its constructor (or, as in xae-t21n-chk-call, a concrete impl at it) whose element
-// constraints are entailed at the types it binds (`xa-tr-rw-bmethod`, xae-t21n-ent-trs). Raises the compiler's error.
-func xaeT21nChkEntail(tn string, d any, cx any) bool {
-	if symbolp(d) {
+// check copy does: first resolves `:where` projection equalities `(= (Assoc a) Ty)`, accepts `(dyn ...)` vtable
+// receivers, and otherwise verifies type-variable bounds or parameterized-impl entailment. Raises the compiler's error.
+func xaeT21nChkEntail(tn string, d0 any, cx any) bool {
+	eqs := func() any { if ((!(alAt(cx, 6) == nil)) && (alLen(alAt(cx, 6)) > 3)) { return alAt(alAt(cx, 6), 3) }; return map[any]any{} }()
+	dk := func() any { if pairp(d0) { return stringDowncase(xaeFormatSexp(d0)) }; return "" }()
+	d := func() any { if ((!(alEqual(dk, ""))) && alHas(eqs, dk)) { return alGet(eqs, dk) }; return d0 }()
+	if (pairp(d) && alEq(alHead(d), alSym("dyn"))) {
+		return true
+	} else if symbolp(d) {
 		return xaeT21nEntTrs([]any{tn}, d, cx)
 	} else if (!(symbolp(alHead(d)) && (!(alHead(d) == nil)) && alTruthy(xaeProperListP(d)))) {
 		return true

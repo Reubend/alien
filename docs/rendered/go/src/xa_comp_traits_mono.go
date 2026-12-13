@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 225 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 229 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -755,6 +755,13 @@ func xaTrBuiltinTy(hn any, tys any) any {
 		} else {
 			return []any{alSym("list"), u}
 		}
+	} else if alEqual(hn, "vec") {
+		u := xaTrUniformTy(tys, nil)
+		if (u == nil) {
+			return nil
+		} else {
+			return []any{alSym("vec"), u}
+		}
 	} else if alTruthy(xaStrIn(hn, "+", "-", "*")) {
 		if alTruthy(xaTrAllTyP(tys, "i64")) {
 			return alSym("i64")
@@ -804,14 +811,71 @@ func xaTrRecKey(arg any, kt any) any {
 	}
 }
 
-// Field type inferred for `(get r k)` / `(map-get r k)` (`is-or` nil) or `(get-or r k d)` / `(map-get-or r k d)`
-// (`is-or` t) when `r` has a record type (including record aliases) and `k` is a literal or singleton keyword.
+// Value type `V` of a typed `(map K V)` / `(!map K V)` / `(&map K V)` (expanding type aliases), or nil.
+func xaTrMapValTy(ty any, tps any, ctx any) any {
+	et := func() any {
+		if (ty == nil) {
+			return nil
+		} else if (pairp(ty) &&
+			alTruthy(xaProperListP(ty)) &&
+			symbolp(alHead(ty)) &&
+			alEqual(xaListLen(ty), 3) &&
+			alTruthy(xaStrIn(stringDowncase(alStr(alHead(ty))), "map", "!map", "&map"))) {
+			return ty
+		} else if (xaAvlGet(" ?ta", ctx) == nil) {
+			return nil
+		} else {
+			tvs := func() any { if (tps == nil) { return nil }; return xaAvlKeysStk([]any{tps}, nil) }()
+			return xaTrExpTy(ty, tvs, ctx)
+		}
+	}()
+	if (pairp(et) &&
+		alTruthy(xaProperListP(et)) &&
+		symbolp(alHead(et)) &&
+		alEqual(xaListLen(et), 3) &&
+		alTruthy(xaStrIn(stringDowncase(alStr(alHead(et))), "map", "!map", "&map"))) {
+		return xaTratFixTy(nth(2, et), tps, ctx)
+	} else {
+		return nil
+	}
+}
+
+// Value type inferred for `(get|map-get|get-or|map-get-or m k [d])` when `m` is a typed `(map K V)`:
+// `(? V)` for `get`/`map-get` or a literal-`nil` default, `V` for `get-or`/`map-get-or` when the default agrees.
+func xaTrMapReadTy(isOr any, tys any, args any, tps any, ctx any) any {
+	vt := func() any { if pairp(tys) { return xaTrMapValTy(alHead(tys), tps, ctx) }; return nil }()
+	if (vt == nil) {
+		return nil
+	} else {
+		isOpt := (pairp(vt) && symbolp(alHead(vt)) && alEqual(stringDowncase(alStr(alHead(vt))), "?"))
+		darg := xaNthSafe(2, args)
+		dty := xaNthSafe(2, tys)
+		if ((isOr == nil) || (darg == nil)) {
+			if alTruthy(isOpt) {
+				return vt
+			} else {
+				return []any{alSym("?"), vt}
+			}
+		} else if ((dty == nil) || alEqual(xaTrTyKey(dty), xaTrTyKey(vt))) {
+			return vt
+		} else {
+			return nil
+		}
+	}
+}
+
+// Field or value type inferred for `(get r k)` / `(map-get r k)` (`is-or` nil) or `(get-or r k d)` /
+// `(map-get-or r k d)` (`is-or` t) on a record type (including aliases) or a typed `(map K V)`.
 func xaTrRecReadTy(isOr any, tys any, args any, tps any, ctx any) any {
 	rty := func() any { if pairp(tys) { return xaTrRecTy(alHead(tys), tps, ctx) }; return nil }()
 	k := func() any { if (rty == nil) { return nil }; return xaTrRecKey(xaNthSafe(1, args), xaNthSafe(1, tys)) }()
 	f := func() any { if (k == nil) { return nil }; return xaRecFieldOf(xaRecPFields(xaRecParse(rty)), k) }()
 	if (f == nil) {
-		return nil
+		if (rty == nil) {
+			return xaTrMapReadTy(isOr, tys, args, tps, ctx)
+		} else {
+			return nil
+		}
 	} else {
 		ft := xaTratFixTy(nth(2, f), tps, ctx)
 		req := nth(1, f)
@@ -1779,15 +1843,72 @@ func xaTrRwLambda(hd any, args any, env any, tps any, ctx any, st any) any {
 	return []any{xaAppendFast(pfx, nth(0, r)), nil, nth(2, r)}
 }
 
+// Positional value types produced by a `bind`/`mv-let` producer type (`(values T1 T2 ...)` -> `(T1 T2 ...)`,
+// any other concrete type -> `(T)`, nil -> nil), expanding top-level aliases when needed.
+func xaTrValuesTys(pty any, tps any, ctx any) any {
+	if (pty == nil) {
+		return nil
+	} else {
+		et := func() any {
+			if (pairp(pty) && symbolp(alHead(pty)) && alEqual(stringDowncase(alStr(alHead(pty))), "values")) {
+				return pty
+			} else if (xaAvlGet(" ?ta", ctx) == nil) {
+				return pty
+			} else {
+				return xaTrExpTy(
+					pty,
+					func() any { if (tps == nil) { return nil }; return xaAvlKeysStk([]any{tps}, nil) }(),
+					ctx,
+				)
+			}
+		}()
+		if (pairp(et) &&
+			alTruthy(xaProperListP(et)) &&
+			symbolp(alHead(et)) &&
+			alEqual(stringDowncase(alStr(alHead(et))), "values")) {
+			return alTail(et)
+		} else {
+			return []any{et}
+		}
+	}
+}
+
+// Binds `bind`/`mv-let` parameters into `env`, keeping explicit `(x T)` annotations and filling bare binders
+// from the producer's positional `(values T1 T2 ...)` types `ptys`.
+func xaTrBindParamsEnv(ps any, ptys any, env any) any {
+	if (pairp(ps) == nil) {
+		return env
+	} else {
+		p := alHead(ps)
+		nm := func() any {
+			if symbolp(p) {
+				return xaTrChkLocal(stringDowncase(alStr(p)))
+			} else if (pairp(p) && symbolp(alHead(p))) {
+				return xaTrChkLocal(stringDowncase(alStr(alHead(p))))
+			} else {
+				return nil
+			}
+		}()
+		pty := func() any { if pairp(ptys) { return alHead(ptys) }; return nil }()
+		ty := func() any { if (pairp(p) && pairp(alTail(p))) { return nth(1, p) }; return pty }()
+		return xaTrBindParamsEnv(
+			alTail(ps),
+			func() any { if pairp(ptys) { return alTail(ptys) }; return nil }(),
+			func() any { if (nm == nil) { return env }; return xaAvlPut(nm, ty, env) }(),
+		)
+	}
+}
+
 // Rewrites `bind` / `mv-let`: the producer under the enclosing scope, the body with every bare or typed `(x T)`
-// binder in scope at its declared type (instantiated inside a specialization); the form takes the body's type.
+// binder in scope (declared type or positional type from `(values ...)`), taking the body's type.
 func xaTrRwBind(hd any, args any, e any, env any, tps any, ctx any, st any) any {
 	if ((pairp(args) && pairp(alTail(args))) == nil) {
 		return []any{e, nil, st}
 	} else {
 		bnds := xaTrSubstPlist(alHead(args), xaTrSubOf(tps))
 		rp := xaTrRwExpr(nth(1, args), env, xaTrmpWantPut(tps, xaTrmpValuesWant(bnds)), ctx, st)
-		benv := func() any { if alTruthy(xaProperListP(bnds)) { return xaTrParamsEnv(bnds, env) }; return xaTrPatEnv([]any{bnds}, env) }()
+		ptys := xaTrValuesTys(nth(1, rp), tps, ctx)
+		benv := func() any { if alTruthy(xaProperListP(bnds)) { return xaTrBindParamsEnv(bnds, ptys, env) }; return xaTrPatEnv([]any{bnds}, env) }()
 		r := xaTrRwBody(alTail(alTail(args)), benv, tps, ctx, nth(2, rp), nil)
 		return []any{alCons(hd, alCons(bnds, alCons(nth(0, rp), nth(0, r)))), nth(1, r), nth(2, r)}
 	}

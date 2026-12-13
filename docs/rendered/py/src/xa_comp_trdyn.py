@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 171 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 177 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1252,11 +1252,12 @@ def xa_trdyn_pass_a(forms0, r):
     ctx0 = tail(r)
     _fg = xa_trdyn_chk_forge([forms])
     tns = xa_trdyn_trait_names(forms0, (lambda h: (tail(h) if al_truthy(h) else None))(xa_avl_get(" ?ifm", ctx0)), None)
-    specs = xa_trdyn_collect([forms], xa_trdyn_trec_specs(tns, ctx0, None), ctx0)
+    notes = xa_trmp_notes(ctx0)
+    specs = xa_trdyn_collect([forms], xa_trdyn_ab_specs(notes, ctx0, xa_trdyn_trec_specs(tns, ctx0, None)), ctx0)
     if (specs is None):
         return r
     else:
-        ctx = xa_trdyn_rw_trecs(tns, ctx0, ctx0)
+        ctx = xa_trdyn_rw_ab_all(notes, ctx0, xa_trdyn_rw_trecs(tns, ctx0, ctx0))
         mr = xa_trdyn_metas(reverse(specs), ctx, None, None)
         return cons(xa_append_fast(tail(mr), xa_trdyn_rw(forms, ctx)), xa_trdyn_note_noms(specs, ctx))
 
@@ -1358,6 +1359,94 @@ def xa_trdyn_rw_trecs(tns, ctx0, ctx):
             if ((tr is None) or (xa_trdyn_collect_ty(xa_trdyn_trec_types(tr), None, ctx0) is None))
             else xa_avl_put(("t:" + head(tns)), xa_trdyn_rw_trec(tr, ctx0), ctx)
         ))
+
+# Collects dyn specs written in local impls' associated-type bindings (`(:type A (dyn T))`), which Pass A lowered
+# into `ctx` before `xa-trdyn-pass-a` ran.
+def xa_trdyn_ab_specs(notes, ctx, acc):
+    if (notes is None):
+        return acc
+    else:
+        return xa_trdyn_ab_specs(tail(notes), ctx, xa_trdyn_ab_bind_specs(nth(6, head(notes)), ctx, acc))
+
+# Collects dyn specs from one `(name . type)` associated-type binding list.
+def xa_trdyn_ab_bind_specs(bs, ctx, acc):
+    if (bs is None):
+        return acc
+    else:
+        return xa_trdyn_ab_bind_specs(tail(bs), ctx, xa_trdyn_collect_ty([tail(head(bs))], acc, ctx))
+
+# Rewrites `(dyn ...)` inside a `(name . type)` associated-type binding list.
+def xa_trdyn_rw_ab_binds(bs, ctx, acc):
+    if (bs is None):
+        return reverse(acc)
+    else:
+        return xa_trdyn_rw_ab_binds(tail(bs), ctx, cons(cons(head(head(bs)), xa_trdyn_rw_ty(tail(head(bs)), ctx)), acc))
+
+# Rewrites associated-type bindings inside `pp:<trait>` parameterized impl records.
+def xa_trdyn_rw_pp_recs(recs, ctx, acc):
+    if (recs is None):
+        return reverse(acc)
+    else:
+        rec = head(recs)
+        return xa_trdyn_rw_pp_recs(tail(recs), ctx, cons(
+            (
+                rec
+                if (nth(3, rec) is None)
+                else xa_tref_put_nth(rec, 3, xa_trdyn_rw_ab_binds(nth(3, rec), ctx, None), None)
+            ),
+            acc
+        ))
+
+# Rewrites associated-type bindings inside `ab:`, `pp:`, `p:`, and ` ?mpimpls` entries of `ctx`.
+def xa_trdyn_rw_ab_all(notes, ctx0, ctx):
+    if (notes is None):
+        return ctx
+    else:
+        return xa_trdyn_rw_ab_loop(notes, ctx0, ctx, None, None)
+
+# Worker of `xa-trdyn-rw-ab-all` updating concrete `ab:`, parameterized `pp:`/`p:`, and ` ?mpimpls` notes.
+def xa_trdyn_rw_ab_loop(notes, ctx0, ctx, ppseen, nacc):
+    if (notes is None):
+        return xa_avl_put(" ?mpimpls", reverse(nacc), ctx)
+    else:
+        info = head(notes)
+        bs = nth(6, info)
+        if ((bs is None) or (xa_trdyn_ab_bind_specs(bs, ctx0, None) is None)):
+            return xa_trdyn_rw_ab_loop(tail(notes), ctx0, ctx, ppseen, cons(info, nacc))
+        else:
+            tlow = nth(0, info)
+            nbs = xa_trdyn_rw_ab_binds(bs, ctx0, None)
+            ninfo = xa_tref_put_nth(info, 6, nbs, None)
+            ivars = nth(5, info)
+            if (ivars is None):
+                ident = xa_trmp_tuple_ident(nth(3, info))
+                return xa_trdyn_rw_ab_loop(tail(notes), ctx0, xa_avl_put(("ab:" + xa_tr_k2(tlow, ident)), nbs, ctx), ppseen, cons(ninfo, nacc))
+            else:
+                p0 = head(nth(2, info))
+                ctx1 = (
+                    (
+                        lambda pk:
+                            (
+                                lambda ph:
+                                    (ctx if (ph is None) else xa_avl_put(pk, xa_tref_put_nth(tail(ph), 4, nbs, None), ctx))
+                            )(xa_avl_get(pk, ctx))
+                    )(("p:" + xa_tr_k2(tlow, nth(1, p0))))
+                    if ((tail(nth(2, info)) is None) and al_eq(head(p0), sym("k")) and al_truthy(nth(7, info)))
+                    else ctx
+                )
+                ctx2 = (
+                    ctx1
+                    if al_truthy(xa_sb_has_p(tlow, ppseen))
+                    else (
+                        lambda pph:
+                            (
+                                ctx1
+                                if (pph is None)
+                                else xa_avl_put(("pp:" + tlow), xa_trdyn_rw_pp_recs(tail(pph), ctx0, None), ctx1)
+                            )
+                    )(xa_avl_get(("pp:" + tlow), ctx1))
+                )
+                return xa_trdyn_rw_ab_loop(tail(notes), ctx0, ctx2, xa_avl_put(tlow, True, ppseen), cons(ninfo, nacc))
 
 # Parsed spec `(tlow bindings)` of a dyn nominal name, recorded by Pass A under `dyn:<name>`.
 def xa_trdyn_nom_info(nm, ctx):

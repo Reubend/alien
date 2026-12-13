@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 192 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 193 fns, 0 structs | 1 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4143,6 +4143,18 @@ fn xae_t15_join_raw_ty(t1: Val, t2: Val) -> Val {
     }
 }
 
+/// Binds `bind`/`mv-let` variables into `env`, preferring explicit `(x T)` annotations over positional `ptys`.
+// local
+fn xae_t15_infer_bind_env(ps: Val, ptys: Val, env: Val) -> Val {
+    if (!pairp(ps)) {
+        env
+    } else {
+        let p = head(ps);
+        let pty = (if pairp(ptys) { head(ptys) } else { None });
+        xae_t15_infer_bind_env(tail(ps), (if pairp(ptys) { tail(ptys) } else { None }), (if (pairp(p) && symbolp(head(p)) && (!head(p).is_none())) { map_put(env, string_downcase(head(p).to_string()), (if pairp(tail(p)) { head(tail(p)) } else { pty })) } else { (if (symbolp(p) && (!p.is_none())) { map_put(env, string_downcase(p.to_string()), pty) } else { env }) }))
+    }
+}
+
 /// Infers a conservative raw surface type for a call form, matching the native monomorphizer (no untyped `cons`/`map`/empty `list`).
 // local
 fn xae_t15_infer_call_raw_ty(h: String, args: Val, env: Val, ctx: Val) -> Val {
@@ -4155,6 +4167,18 @@ fn xae_t15_infer_call_raw_ty(h: String, args: Val, env: Val, ctx: Val) -> Val {
     } else if ((h == "let") || (h == "let*") || (h == "par-let")) {
         if pairp(args) {
             xae_t15_infer_seq_raw_ty(tail(args), xae_t15_infer_let_env(head(args), env, env, (h == "let*"), ctx), ctx)
+        } else {
+            None
+        }
+    } else if ((h == "bind") || (h == "mv-let")) {
+        if (pairp(args) && pairp(tail(args))) {
+            let pty = xae_t15_infer_raw_ty(head(tail(args)), env, ctx);
+            let ptys = (if pty.is_none() { None } else { (if (pairp(pty) &&
+                al_truthy(&(xae_proper_list_p(pty))) &&
+                symbolp(head(pty)) &&
+                (string_downcase(head(pty).to_string()) == "values")) { tail(pty) } else { vec![pty] }) });
+            let env2 = xae_t15_infer_bind_env(head(args), ptys, env);
+            xae_t15_infer_seq_raw_ty(tail(tail(args)), env2, ctx)
         } else {
             None
         }
@@ -4258,12 +4282,21 @@ fn xae_t15_infer_call_raw_ty(h: String, args: Val, env: Val, ctx: Val) -> Val {
             string_to_symbol(xae_xat_dvar_owner(string_to_symbol(h), smap))
         } else if al_truthy(&(xae_t15r_raw_hook_p(h, smap))) {
             xae_t15r_raw_hook(h, args, env, ctx)
+        } else if ((h == "get") || (h == "map-get") || (h == "get-or") || (h == "map-get-or")) {
+            xae_t15r_map_rec_read(h, args, env, ctx)
         } else if (h == "list") {
             let u = xae_t15_uniform_raw_ty(args, env, ctx, None);
             if u.is_none() {
                 None
             } else {
                 vec![sym("list"), u]
+            }
+        } else if (h == "vec") {
+            let u = xae_t15_uniform_raw_ty(args, env, ctx, None);
+            if u.is_none() {
+                None
+            } else {
+                vec![sym("vec"), u]
             }
         } else if ((h == "len") ||
             (h == "fx+") ||

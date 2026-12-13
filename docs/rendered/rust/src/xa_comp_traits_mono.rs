@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 225 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 229 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -589,6 +589,13 @@ pub fn xa_tr_builtin_ty(hn: Val, tys: Val) -> Val {
         } else {
             vec![sym("list"), u]
         }
+    } else if (hn == "vec") {
+        let u = xa_tr_uniform_ty(tys, None);
+        if u.is_none() {
+            None
+        } else {
+            vec![sym("vec"), u]
+        }
     } else if al_truthy(&(xa_str_in(hn, "+", "-", "*"))) {
         if al_truthy(&(xa_tr_all_ty_p(tys, "i64"))) {
             sym("i64")
@@ -638,14 +645,63 @@ pub fn xa_tr_rec_key(arg: Val, kt: Val) -> Val {
     }
 }
 
-/// Field type inferred for `(get r k)` / `(map-get r k)` (`is-or` nil) or `(get-or r k d)` / `(map-get-or r k d)`
-/// (`is-or` t) when `r` has a record type (including record aliases) and `k` is a literal or singleton keyword.
+/// Value type `V` of a typed `(map K V)` / `(!map K V)` / `(&map K V)` (expanding type aliases), or nil.
+pub fn xa_tr_map_val_ty(ty: Val, tps: Val, ctx: Val) -> Val {
+    let et = (if ty.is_none() { None } else { (if (pairp(ty) &&
+        al_truthy(&(xa_proper_list_p(ty))) &&
+        symbolp(head(ty)) &&
+        (xa_list_len(ty) == 3) &&
+        al_truthy(&(xa_str_in(string_downcase(head(ty).to_string()), "map", "!map", "&map")))) { ty } else { (if (xa_avl_get(" ?ta", ctx)).is_none() { None } else { {
+        let tvs = (if tps.is_none() { None } else { xa_avl_keys_stk(vec![tps], None) });
+        xa_tr_exp_ty(ty, tvs, ctx)
+    } }) }) });
+    if (pairp(et) &&
+        al_truthy(&(xa_proper_list_p(et))) &&
+        symbolp(head(et)) &&
+        (xa_list_len(et) == 3) &&
+        al_truthy(&(xa_str_in(string_downcase(head(et).to_string()), "map", "!map", "&map")))) {
+        xa_trat_fix_ty(nth(2, et), tps, ctx)
+    } else {
+        None
+    }
+}
+
+/// Value type inferred for `(get|map-get|get-or|map-get-or m k [d])` when `m` is a typed `(map K V)`:
+/// `(? V)` for `get`/`map-get` or a literal-`nil` default, `V` for `get-or`/`map-get-or` when the default agrees.
+pub fn xa_tr_map_read_ty(is_or: Val, tys: Val, args: Val, tps: Val, ctx: Val) -> Val {
+    let vt = (if pairp(tys) { xa_tr_map_val_ty(head(tys), tps, ctx) } else { None });
+    if vt.is_none() {
+        None
+    } else {
+        let is_opt = (pairp(vt) && (symbolp(head(vt)) && (string_downcase(head(vt).to_string()) == "?")));
+        let darg = xa_nth_safe(2, args);
+        let dty = xa_nth_safe(2, tys);
+        if (is_or.is_none() || darg.is_none()) {
+            if al_truthy(&(is_opt)) {
+                vt
+            } else {
+                vec![sym("?"), vt]
+            }
+        } else if (dty.is_none() || (xa_tr_ty_key(dty) == xa_tr_ty_key(vt))) {
+            vt
+        } else {
+            None
+        }
+    }
+}
+
+/// Field or value type inferred for `(get r k)` / `(map-get r k)` (`is-or` nil) or `(get-or r k d)` /
+/// `(map-get-or r k d)` (`is-or` t) on a record type (including aliases) or a typed `(map K V)`.
 pub fn xa_tr_rec_read_ty(is_or: Val, tys: Val, args: Val, tps: Val, ctx: Val) -> Val {
     let rty = (if pairp(tys) { xa_tr_rec_ty(head(tys), tps, ctx) } else { None });
     let k = (if rty.is_none() { None } else { xa_tr_rec_key(xa_nth_safe(1, args), xa_nth_safe(1, tys)) });
     let f = (if k.is_none() { None } else { xa_rec_field_of(xa_rec_p_fields(xa_rec_parse(rty)), k) });
     if f.is_none() {
-        None
+        if rty.is_none() {
+            xa_tr_map_read_ty(is_or, tys, args, tps, ctx)
+        } else {
+            None
+        }
     } else {
         let ft = xa_trat_fix_ty(nth(2, f), tps, ctx);
         let req = nth(1, f);
@@ -1478,16 +1534,49 @@ pub fn xa_tr_rw_lambda(hd: Val, args: Val, env: Val, tps: Val, ctx: Val, st: Val
     vec![xa_append_fast(pfx, nth(0, r)), None, nth(2, r)]
 }
 
+/// Positional value types produced by a `bind`/`mv-let` producer type (`(values T1 T2 ...)` -> `(T1 T2 ...)`,
+/// any other concrete type -> `(T)`, nil -> nil), expanding top-level aliases when needed.
+pub fn xa_tr_values_tys(pty: Val, tps: Val, ctx: Val) -> Val {
+    if pty.is_none() {
+        None
+    } else {
+        let et = (if (pairp(pty) && symbolp(head(pty)) && (string_downcase(head(pty).to_string()) == "values")) { pty } else { (if (xa_avl_get(" ?ta", ctx)).is_none() { pty } else { xa_tr_exp_ty(pty, (if tps.is_none() { None } else { xa_avl_keys_stk(vec![tps], None) }), ctx) }) });
+        if (pairp(et) &&
+            al_truthy(&(xa_proper_list_p(et))) &&
+            symbolp(head(et)) &&
+            (string_downcase(head(et).to_string()) == "values")) {
+            tail(et)
+        } else {
+            vec![et]
+        }
+    }
+}
+
+/// Binds `bind`/`mv-let` parameters into `env`, keeping explicit `(x T)` annotations and filling bare binders
+/// from the producer's positional `(values T1 T2 ...)` types `ptys`.
+pub fn xa_tr_bind_params_env(ps: Val, ptys: Val, env: Val) -> Val {
+    if pairp(ps).is_none() {
+        env
+    } else {
+        let p = head(ps);
+        let nm = (if symbolp(p) { xa_tr_chk_local(string_downcase(p.to_string())) } else { (if (pairp(p) && symbolp(head(p))) { xa_tr_chk_local(string_downcase(head(p).to_string())) } else { None }) });
+        let pty = (if pairp(ptys) { head(ptys) } else { None });
+        let ty = (if (pairp(p) && pairp(tail(p))) { nth(1, p) } else { pty });
+        xa_tr_bind_params_env(tail(ps), (if pairp(ptys) { tail(ptys) } else { None }), (if nm.is_none() { env } else { xa_avl_put(nm, ty, env) }))
+    }
+}
+
 /// Rewrites `bind` / `mv-let`: the producer under the enclosing scope, the body with every bare or typed `(x T)`
-/// binder in scope at its declared type (instantiated inside a specialization); the form takes the body's type.
+/// binder in scope (declared type or positional type from `(values ...)`), taking the body's type.
 pub fn xa_tr_rw_bind(hd: Val, args: Val, e: Val, env: Val, tps: Val, ctx: Val, st: Val) -> Val {
     if (pairp(args) && pairp(tail(args))).is_none() {
         vec![e, None, st]
     } else {
         let bnds = xa_tr_subst_plist(head(args), xa_tr_sub_of(tps));
         let rp = xa_tr_rw_expr(nth(1, args), env, xa_trmp_want_put(tps, xa_trmp_values_want(bnds)), ctx, st);
+        let ptys = xa_tr_values_tys(nth(1, rp), tps, ctx);
         let benv = if al_truthy(&(xa_proper_list_p(bnds))) {
-            xa_tr_params_env(bnds, env)
+            xa_tr_bind_params_env(bnds, ptys, env)
         } else {
             xa_tr_pat_env(vec![bnds], env)
         };

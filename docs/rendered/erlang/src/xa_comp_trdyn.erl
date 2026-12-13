@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 171 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 177 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_trdyn_reserved_name_p/1, xa_trdyn_head_p/2, xa_trdyn_name_p/1, xa_trdyn_ty_name/1, xa_trdyn_unref/1, xa_trdyn_name_trait/1, xa_trdyn_spec_parse/1, xa_trdyn_spec_parse_x/2, xa_trdyn_chk_no_borrow/1, xa_trdyn_exp_binds/3, xa_trdyn_spec_args/4, xa_trdyn_has_dyn_p/1, xa_trdyn_spec_sets/4, xa_trdyn_binds_key/1, xa_trdyn_sort_binds/2, xa_trdyn_ins_bind/3, xa_trdyn_nom_name/2, xa_trdyn_plain_trait_p/1, xa_trdyn_nom_type/2, xa_trdyn_render_all/2, xa_trdyn_slot_order/2, xa_trdyn_order_loop/5, xa_trdyn_push_ms/3, xa_trdyn_unsafe/2, xa_trdyn_mentions_p/2, xa_trdyn_has_nom_p/1, xa_trdyn_chk_safe/4, xa_trdyn_chk_supers/5, xa_trdyn_safe_try/4, xa_trdyn_methods_ok_p/5, xa_trdyn_chk_methods/6, xa_trdyn_method_why/5, xa_trdyn_bind_ty/3, xa_trdyn_bind_ty1/3, xa_trdyn_bind_tys/4, xa_trdyn_bind_of/2, xa_trdyn_unbound_assoc/3, xa_trdyn_proj_in/4, xa_trdyn_assoc_declared_p/2, xa_trdyn_tag_mode/3, xa_trdyn_push_mode/3, xa_trdyn_col_params/2, xa_trdyn_col_bnds/2, xa_trdyn_col_some/2, xa_trdyn_col_sig_tail/2, xa_trdyn_col_sfields1/2, xa_trdyn_col_sfields/2, xa_trdyn_col_dvars/2, xa_trdyn_col_case_cls/2, xa_trdyn_col_mcls/3, xa_trdyn_col_rec_items/2, xa_trdyn_col_impl/2, xa_trdyn_col_expr_step/4, xa_trdyn_collect_m/3, xa_trdyn_collect/3, xa_trdyn_collect_ty/3, xa_trdyn_dyn_ty_p/2, xa_trdyn_pack_form_p/1, xa_trdyn_qq_form_p/1, xa_trdyn_qq_holes/2, xa_trdyn_push_elems/2, xa_trdyn_chk_forge/1, xa_trdyn_gen_name_p/1, xa_trdyn_needs_p/2, xa_trdyn_forms_use_p/1, xa_trdyn_spec_type/2, xa_trdyn_metas/4, xa_trdyn_struct_meta/4, xa_trdyn_fn_kinds/2, xa_trdyn_field_types/5, xa_trdyn_method_fty/5, xa_trdyn_rw_ty/2, xa_trdyn_rw_ty_elems/3, xa_trdyn_rw_ty1/2, xa_trdyn_rw_params/3, xa_trdyn_rw_bnds/3, xa_trdyn_rw_some/2, xa_trdyn_rw_sig_tail/2, xa_trdyn_rw_sfields1/2, xa_trdyn_rw_sfields/3, xa_trdyn_rw_dvars/3, xa_trdyn_rw_case_cls/3, xa_trdyn_rw_pat/2, xa_trdyn_rw_pat1/2, xa_trdyn_rw_pat_elems/3, xa_trdyn_rw_rec_items/3, xa_trdyn_rw_mcls/4, xa_trdyn_rw_impl/3, xa_trdyn_rw/2, xa_trdyn_rw_elems/3, xa_trdyn_rw1/2, xa_trdyn_rw_qq/3, xa_trdyn_rw_qq_elems/4, xa_trdyn_rw_qq1/3, xa_trdyn_pass_a/2, xa_trdyn_trait_names/3, xa_trdyn_trec_specs/3, xa_trdyn_trec_types/1, xa_trdyn_mrec_types/2, xa_trdyn_ptypes/2, xa_trdyn_rw_trec/2, xa_trdyn_rw_mrecs/3, xa_trdyn_rw_ps/3, xa_trdyn_rw_trecs/3, xa_trdyn_nom_info/2, xa_trdyn_note_noms/2, xa_trdyn_ty_sets/1, xa_trdyn_show/2, xa_trdyn_show_binds/2, xa_trdyn_show_sets/2, xa_trdyn_bad_recv_p/2, xa_trdyn_chk_pack_effs/7, xa_trdyn_chk_pack_binds/7, xa_trdyn_proj_bind/3, xa_trdyn_thunk_name/4, xa_trdyn_thunk_ps/3, xa_trdyn_thunk/7, xa_trdyn_thunks/8, xa_trdyn_thunk_forms/1, xa_trdyn_rw_pack/5, xa_trdyn_erasable_p/5, xa_trdyn_free_impls_p/3, xa_trdyn_cps_free_p/1, xa_trdyn_mark/1, xa_trdyn_marks/2, xa_trdyn_mark_p/1, xa_trdyn_unmark/1, xa_trdyn_some_mark_p/1, xa_trdyn_unmarks/2, xa_trdyn_disp_ty/4, xa_trdyn_marked_vars/3, xa_trdyn_unmark_env/2, xa_trdyn_rw_pack_c/9, xa_trdyn_slot_of/3, xa_trdyn_recv_p/1, xa_trdyn_nominal/2, xa_trdyn_rw_call/5, xa_trdyn_null_wrap/6, xa_trdyn_mspec/1, xa_trdyn_mkind/1, xa_trdyn_rw_marker/3, xa_trdyn_raw/2, xa_trdyn_eval_marker/5, xa_trdyn_eval_pack/6, xa_trdyn_eval_null/6, xa_trdyn_null_ok_p/5, xa_trdyn_null_xctor_p/3, xa_trdyn_null_ctor_p/3, xa_trdyn_chk_recv/5, xa_trdyn_cty_name/1, xa_trdyn_cty_find/2, xa_trdyn_opaque_chk/3, xa_trdyn_bi_opaque/4, xa_trdyn_opaque_args/6, xa_trdyn_opaque_keys/4, xa_trdyn_eq_chk/3, xa_trdyn_thunk_fn_p/1, xa_trdyn_drop_thunks/2, xa_trdyn_keep_thunks/2, xa_trdyn_dynm_callee_p/1, xa_trdyn_stub_fix/3, xa_trdyn_reg_structs/3, xa_trdyn_post_alias/2, xa_trdyn_declared/2, xa_trdyn_canon/1, xa_trdyn_canon_elems/2, xa_trdyn_canon1/1, xa_trdyn_canon_args/2, xa_trdyn_pat_untestable/1, xa_trdyn_mty_opaque_p/2, xa_trdyn_mty_trait/1]).
+-export([xa_trdyn_reserved_name_p/1, xa_trdyn_head_p/2, xa_trdyn_name_p/1, xa_trdyn_ty_name/1, xa_trdyn_unref/1, xa_trdyn_name_trait/1, xa_trdyn_spec_parse/1, xa_trdyn_spec_parse_x/2, xa_trdyn_chk_no_borrow/1, xa_trdyn_exp_binds/3, xa_trdyn_spec_args/4, xa_trdyn_has_dyn_p/1, xa_trdyn_spec_sets/4, xa_trdyn_binds_key/1, xa_trdyn_sort_binds/2, xa_trdyn_ins_bind/3, xa_trdyn_nom_name/2, xa_trdyn_plain_trait_p/1, xa_trdyn_nom_type/2, xa_trdyn_render_all/2, xa_trdyn_slot_order/2, xa_trdyn_order_loop/5, xa_trdyn_push_ms/3, xa_trdyn_unsafe/2, xa_trdyn_mentions_p/2, xa_trdyn_has_nom_p/1, xa_trdyn_chk_safe/4, xa_trdyn_chk_supers/5, xa_trdyn_safe_try/4, xa_trdyn_methods_ok_p/5, xa_trdyn_chk_methods/6, xa_trdyn_method_why/5, xa_trdyn_bind_ty/3, xa_trdyn_bind_ty1/3, xa_trdyn_bind_tys/4, xa_trdyn_bind_of/2, xa_trdyn_unbound_assoc/3, xa_trdyn_proj_in/4, xa_trdyn_assoc_declared_p/2, xa_trdyn_tag_mode/3, xa_trdyn_push_mode/3, xa_trdyn_col_params/2, xa_trdyn_col_bnds/2, xa_trdyn_col_some/2, xa_trdyn_col_sig_tail/2, xa_trdyn_col_sfields1/2, xa_trdyn_col_sfields/2, xa_trdyn_col_dvars/2, xa_trdyn_col_case_cls/2, xa_trdyn_col_mcls/3, xa_trdyn_col_rec_items/2, xa_trdyn_col_impl/2, xa_trdyn_col_expr_step/4, xa_trdyn_collect_m/3, xa_trdyn_collect/3, xa_trdyn_collect_ty/3, xa_trdyn_dyn_ty_p/2, xa_trdyn_pack_form_p/1, xa_trdyn_qq_form_p/1, xa_trdyn_qq_holes/2, xa_trdyn_push_elems/2, xa_trdyn_chk_forge/1, xa_trdyn_gen_name_p/1, xa_trdyn_needs_p/2, xa_trdyn_forms_use_p/1, xa_trdyn_spec_type/2, xa_trdyn_metas/4, xa_trdyn_struct_meta/4, xa_trdyn_fn_kinds/2, xa_trdyn_field_types/5, xa_trdyn_method_fty/5, xa_trdyn_rw_ty/2, xa_trdyn_rw_ty_elems/3, xa_trdyn_rw_ty1/2, xa_trdyn_rw_params/3, xa_trdyn_rw_bnds/3, xa_trdyn_rw_some/2, xa_trdyn_rw_sig_tail/2, xa_trdyn_rw_sfields1/2, xa_trdyn_rw_sfields/3, xa_trdyn_rw_dvars/3, xa_trdyn_rw_case_cls/3, xa_trdyn_rw_pat/2, xa_trdyn_rw_pat1/2, xa_trdyn_rw_pat_elems/3, xa_trdyn_rw_rec_items/3, xa_trdyn_rw_mcls/4, xa_trdyn_rw_impl/3, xa_trdyn_rw/2, xa_trdyn_rw_elems/3, xa_trdyn_rw1/2, xa_trdyn_rw_qq/3, xa_trdyn_rw_qq_elems/4, xa_trdyn_rw_qq1/3, xa_trdyn_pass_a/2, xa_trdyn_trait_names/3, xa_trdyn_trec_specs/3, xa_trdyn_trec_types/1, xa_trdyn_mrec_types/2, xa_trdyn_ptypes/2, xa_trdyn_rw_trec/2, xa_trdyn_rw_mrecs/3, xa_trdyn_rw_ps/3, xa_trdyn_rw_trecs/3, xa_trdyn_ab_specs/3, xa_trdyn_ab_bind_specs/3, xa_trdyn_rw_ab_binds/3, xa_trdyn_rw_pp_recs/3, xa_trdyn_rw_ab_all/3, xa_trdyn_rw_ab_loop/5, xa_trdyn_nom_info/2, xa_trdyn_note_noms/2, xa_trdyn_ty_sets/1, xa_trdyn_show/2, xa_trdyn_show_binds/2, xa_trdyn_show_sets/2, xa_trdyn_bad_recv_p/2, xa_trdyn_chk_pack_effs/7, xa_trdyn_chk_pack_binds/7, xa_trdyn_proj_bind/3, xa_trdyn_thunk_name/4, xa_trdyn_thunk_ps/3, xa_trdyn_thunk/7, xa_trdyn_thunks/8, xa_trdyn_thunk_forms/1, xa_trdyn_rw_pack/5, xa_trdyn_erasable_p/5, xa_trdyn_free_impls_p/3, xa_trdyn_cps_free_p/1, xa_trdyn_mark/1, xa_trdyn_marks/2, xa_trdyn_mark_p/1, xa_trdyn_unmark/1, xa_trdyn_some_mark_p/1, xa_trdyn_unmarks/2, xa_trdyn_disp_ty/4, xa_trdyn_marked_vars/3, xa_trdyn_unmark_env/2, xa_trdyn_rw_pack_c/9, xa_trdyn_slot_of/3, xa_trdyn_recv_p/1, xa_trdyn_nominal/2, xa_trdyn_rw_call/5, xa_trdyn_null_wrap/6, xa_trdyn_mspec/1, xa_trdyn_mkind/1, xa_trdyn_rw_marker/3, xa_trdyn_raw/2, xa_trdyn_eval_marker/5, xa_trdyn_eval_pack/6, xa_trdyn_eval_null/6, xa_trdyn_null_ok_p/5, xa_trdyn_null_xctor_p/3, xa_trdyn_null_ctor_p/3, xa_trdyn_chk_recv/5, xa_trdyn_cty_name/1, xa_trdyn_cty_find/2, xa_trdyn_opaque_chk/3, xa_trdyn_bi_opaque/4, xa_trdyn_opaque_args/6, xa_trdyn_opaque_keys/4, xa_trdyn_eq_chk/3, xa_trdyn_thunk_fn_p/1, xa_trdyn_drop_thunks/2, xa_trdyn_keep_thunks/2, xa_trdyn_dynm_callee_p/1, xa_trdyn_stub_fix/3, xa_trdyn_reg_structs/3, xa_trdyn_post_alias/2, xa_trdyn_declared/2, xa_trdyn_canon/1, xa_trdyn_canon_elems/2, xa_trdyn_canon1/1, xa_trdyn_canon_args/2, xa_trdyn_pat_untestable/1, xa_trdyn_mty_opaque_p/2, xa_trdyn_mty_trait/1]).
 
 %% Tests whether a lowercase name is one of the two Wave-T18 dyn names a definition, macro or type may not take.
 xa_trdyn_reserved_name_p(Nm) ->
@@ -1489,11 +1489,12 @@ xa_trdyn_pass_a(Forms0, R) ->
         end,
         nil
     ),
-    Specs = xa_trdyn_collect([Forms], xa_trdyn_trec_specs(Tns, Ctx0, nil), Ctx0),
+    Notes = xa_trmp_notes(Ctx0),
+    Specs = xa_trdyn_collect([Forms], xa_trdyn_ab_specs(Notes, Ctx0, xa_trdyn_trec_specs(Tns, Ctx0, nil)), Ctx0),
     case (Specs =:= nil orelse Specs =:= []) of
         true -> R;
         false ->
-            Ctx = xa_trdyn_rw_trecs(Tns, Ctx0, Ctx0),
+            Ctx = xa_trdyn_rw_ab_all(Notes, Ctx0, xa_trdyn_rw_trecs(Tns, Ctx0, Ctx0)),
             Mr = xa_trdyn_metas(lists:reverse(Specs), Ctx, nil, nil),
             al_cons(xa_append_fast(al_cdr(Mr), xa_trdyn_rw(Forms, Ctx)), xa_trdyn_note_noms(Specs, Ctx))
     end.
@@ -1651,6 +1652,106 @@ xa_trdyn_rw_trecs(Tns, Ctx0, Ctx) ->
                     false -> xa_avl_put(("t:" ++ al_car(Tns)), xa_trdyn_rw_trec(Tr, Ctx0), Ctx)
                 end
             )
+    end.
+
+%% Collects dyn specs written in local impls' associated-type bindings (`(:type A (dyn T))`), which Pass A lowered
+%% into `ctx` before `xa-trdyn-pass-a` ran.
+xa_trdyn_ab_specs(Notes, Ctx, Acc) ->
+    case (Notes =:= nil orelse Notes =:= []) of
+        true -> Acc;
+        false -> xa_trdyn_ab_specs(al_cdr(Notes), Ctx, xa_trdyn_ab_bind_specs(al_nth(6, al_car(Notes)), Ctx, Acc))
+    end.
+
+%% Collects dyn specs from one `(name . type)` associated-type binding list.
+xa_trdyn_ab_bind_specs(Bs, Ctx, Acc) ->
+    case (Bs =:= nil orelse Bs =:= []) of
+        true -> Acc;
+        false -> xa_trdyn_ab_bind_specs(al_cdr(Bs), Ctx, xa_trdyn_collect_ty([al_cdr(al_car(Bs))], Acc, Ctx))
+    end.
+
+%% Rewrites `(dyn ...)` inside a `(name . type)` associated-type binding list.
+xa_trdyn_rw_ab_binds(Bs, Ctx, Acc) ->
+    case (Bs =:= nil orelse Bs =:= []) of
+        true -> lists:reverse(Acc);
+        false ->
+            xa_trdyn_rw_ab_binds(
+                al_cdr(Bs),
+                Ctx,
+                al_cons(al_cons(al_car(al_car(Bs)), xa_trdyn_rw_ty(al_cdr(al_car(Bs)), Ctx)), Acc)
+            )
+    end.
+
+%% Rewrites associated-type bindings inside `pp:<trait>` parameterized impl records.
+xa_trdyn_rw_pp_recs(Recs, Ctx, Acc) ->
+    case (Recs =:= nil orelse Recs =:= []) of
+        true -> lists:reverse(Acc);
+        false ->
+            Rec = al_car(Recs),
+            xa_trdyn_rw_pp_recs(
+                al_cdr(Recs),
+                Ctx,
+                al_cons(case al_null(al_nth(3, Rec)) of
+                    true -> Rec;
+                    false -> xa_tref_put_nth(Rec, 3, xa_trdyn_rw_ab_binds(al_nth(3, Rec), Ctx, nil), nil)
+                end, Acc)
+            )
+    end.
+
+%% Rewrites associated-type bindings inside `ab:`, `pp:`, `p:`, and ` ?mpimpls` entries of `ctx`.
+xa_trdyn_rw_ab_all(Notes, Ctx0, Ctx) ->
+    case (Notes =:= nil orelse Notes =:= []) of
+        true -> Ctx;
+        false -> xa_trdyn_rw_ab_loop(Notes, Ctx0, Ctx, nil, nil)
+    end.
+
+%% Worker of `xa-trdyn-rw-ab-all` updating concrete `ab:`, parameterized `pp:`/`p:`, and ` ?mpimpls` notes.
+xa_trdyn_rw_ab_loop(Notes, Ctx0, Ctx, Ppseen, Nacc) ->
+    case (Notes =:= nil orelse Notes =:= []) of
+        true -> xa_avl_put(" ?mpimpls", lists:reverse(Nacc), Ctx);
+        false ->
+            Info = al_car(Notes),
+            Bs = al_nth(6, Info),
+            case ((Bs =:= nil orelse Bs =:= []) orelse al_null(xa_trdyn_ab_bind_specs(Bs, Ctx0, nil))) of
+                true -> xa_trdyn_rw_ab_loop(al_cdr(Notes), Ctx0, Ctx, Ppseen, al_cons(Info, Nacc));
+                false ->
+                    Tlow = al_nth(0, Info),
+                    Nbs = xa_trdyn_rw_ab_binds(Bs, Ctx0, nil),
+                    Ninfo = xa_tref_put_nth(Info, 6, Nbs, nil),
+                    Ivars = al_nth(5, Info),
+                    case (Ivars =:= nil orelse Ivars =:= []) of
+                        true ->
+                            Ident = xa_trmp_tuple_ident(al_nth(3, Info)),
+                            xa_trdyn_rw_ab_loop(
+                                al_cdr(Notes),
+                                Ctx0,
+                                xa_avl_put(("ab:" ++ xa_tr_k2(Tlow, Ident)), Nbs, Ctx),
+                                Ppseen,
+                                al_cons(Ninfo, Nacc)
+                            );
+                        false ->
+                            P0 = al_car(al_nth(2, Info)),
+                            Ctx1 = case (al_null(al_cdr(al_nth(2, Info))) andalso (al_car(P0) =:= k) andalso al_truthy(al_nth(7, Info))) of
+                                true ->
+                                    Pk = ("p:" ++ xa_tr_k2(Tlow, al_nth(1, P0))),
+                                    Ph = xa_avl_get(Pk, Ctx),
+                                    case (Ph =:= nil orelse Ph =:= []) of
+                                        true -> Ctx;
+                                        false -> xa_avl_put(Pk, xa_tref_put_nth(al_cdr(Ph), 4, Nbs, nil), Ctx)
+                                    end;
+                                false -> Ctx
+                            end,
+                            Ctx2 = case al_truthy(xa_sb_has_p(Tlow, Ppseen)) of
+                                true -> Ctx1;
+                                false ->
+                                    Pph = xa_avl_get(("pp:" ++ Tlow), Ctx1),
+                                    case (Pph =:= nil orelse Pph =:= []) of
+                                        true -> Ctx1;
+                                        false -> xa_avl_put(("pp:" ++ Tlow), xa_trdyn_rw_pp_recs(al_cdr(Pph), Ctx0, nil), Ctx1)
+                                    end
+                            end,
+                            xa_trdyn_rw_ab_loop(al_cdr(Notes), Ctx0, Ctx2, xa_avl_put(Tlow, true, Ppseen), al_cons(Ninfo, Nacc))
+                    end
+            end
     end.
 
 %% Parsed spec `(tlow bindings)` of a dyn nominal name, recorded by Pass A under `dyn:<name>`.

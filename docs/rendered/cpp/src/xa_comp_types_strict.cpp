@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 110 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 114 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -913,6 +913,69 @@ inline std::string al_string_downcase(std::string s) {
     } else {
       return xa_gtyp_type_has_nt_loop(al_list(d), st0, subst);
     }
+  }
+}
+
+/// True when any type term in `ts` contains a nominal newtype under substitution `subst`.
+[[nodiscard]] AlVal xa_gtyp_any_nt_subst_p(auto ts, auto st0, auto subst) {
+  if (al_is_null(ts)) {
+    return nullptr;
+  } else if (al_truthy(xa_gtyp_type_has_nt_p(al_head(ts), st0, subst))) {
+    return true;
+  } else {
+    return xa_gtyp_any_nt_subst_p(al_tail(ts), st0, subst);
+  }
+}
+
+/// True under `--strict-types` when either side of an incompatible join carries a nominal newtype, so the join
+/// closes to `(or d1 d2)` instead of widening to gradual `any` (`ja`) and silently forging erased newtypes.
+[[nodiscard]] AlVal xa_gtyp_strict_nt_split_p(auto d1, auto d2, auto subst) {
+  return al_and(
+    xa_gtyp_subst_strict_p(subst),
+    [&]() -> AlVal {
+      return [&]() -> AlVal {
+        const auto st0 = xa_sb_get_val(" ?st0", subst);
+        return al_and(
+          (!al_is_null(st0)),
+          [&]() -> AlVal {
+            return al_or(
+              xa_gtyp_type_has_nt_p(d1, st0, subst),
+              [&]() -> AlVal {
+                return xa_gtyp_type_has_nt_p(d2, st0, subst);
+              }
+            );
+          }
+        );
+      }();
+    }
+  );
+}
+
+/// True under `--strict-types` when any slot type in `ts` carries a nominal newtype.
+[[nodiscard]] AlVal xa_gtyp_strict_any_nt_p(auto ts, auto subst) {
+  return al_and(
+    xa_gtyp_subst_strict_p(subst),
+    [&]() -> AlVal {
+      return [&]() -> AlVal {
+        const auto st0 = xa_sb_get_val(" ?st0", subst);
+        return al_and(
+          (!al_is_null(st0)),
+          [&]() -> AlVal {
+            return xa_gtyp_any_nt_subst_p(ts, st0, subst);
+          }
+        );
+      }();
+    }
+  );
+}
+
+/// Joins two bare type names `d1` and `d2`, closing incompatible newtype joins to `(or d1 d2)` under `--strict-types`.
+[[nodiscard]] AlVal xa_gtyp_join_strs_strict(auto d1, auto d2, auto subst) {
+  const auto jr = xa_gtyp_join_strs(d1, d2);
+  if (al_is_null(jr) && al_truthy(xa_gtyp_strict_nt_split_p(d1, d2, subst))) {
+    return xa_gtyp_mk_or_in(al_list(d1, d2), subst);
+  } else {
+    return xa_gtyp_join_keep_neg(jr, d1, d2, subst);
   }
 }
 
@@ -2903,6 +2966,7 @@ inline std::string al_string_downcase(std::string s) {
   if (!al_is_pair(lits)) {
     return al_cons(nullptr, dyn1);
   } else if (al_truthy(xa_gtyp_any_typed_pid_p(lits, sub)) ||
+    al_truthy(xa_gtyp_strict_any_nt_p(lits, sub)) ||
     ((!(al_truthy(xa_gtyp_any_neg_p(lits, sub)))) && al_truthy(xa_gtyp_type_has_eff_p(lits)))) {
     const auto jr = xa_gtyp_join_list(lits, dyn1, al_at_c<10>(state));
     const auto jt = al_head(jr);

@@ -144,7 +144,7 @@ fun xaGtypJoinEval(t1: Any?, t2: Any?, kstk: Any?, dyn: Any?, n: Any?, strictP: 
             return xaGtypJoinCont(xaGtypPidStrictJoin(d1, d2), kstk, dyn, n1, strictP)
         }
         (xaGtypOrP(d1) != null || xaGtypOrP(d2) != null || (xaSymJoinGen(d1, d2)) != null) -> {
-            return xaGtypJoinCont(xaSymJoinOr(d1, d2), kstk, dyn, n1, strictP)
+            return xaGtypJoinCont(xaSymJoinOr(d1, d2, subst), kstk, dyn, n1, strictP)
         }
         (xaGtypVnP(d1) != null || xaGtypVnP(d2) != null) -> {
             return xaGtypJoinCont(
@@ -156,7 +156,7 @@ fun xaGtypJoinEval(t1: Any?, t2: Any?, kstk: Any?, dyn: Any?, n: Any?, strictP: 
             )
         }
         (stringp(d1) && stringp(d2)) -> {
-            return xaGtypJoinCont(xaGtypJoinKeepNeg(xaGtypJoinStrs(d1, d2), d1, d2, subst), kstk, dyn, n1, strictP)
+            return xaGtypJoinCont(xaGtypJoinStrsStrict(d1, d2, subst), kstk, dyn, n1, strictP)
         }
         (pairp(d1) && pairp(d2) && d1.first == "tp" && d2.first == "tp") -> {
             return xaGtypJoinCont(
@@ -425,6 +425,7 @@ private fun xaGtypJoinEvalFallback(d1: Any?, d2: Any?, subst: Any?, dyn: Any?, s
                 return Pair(run {
                     if ((strictP != null &&
                             ((xaGtypTypeHasTypedPidP(d1, subst)) != null || (xaGtypTypeHasTypedPidP(d2, subst)) != null)) ||
+                        (xaGtypStrictNtSplitP(d1, d2, subst)) != null ||
                         (xaGtypSubstStrictP(subst) != null &&
                             (xaGtypTpClosedJoinP(d1) != null ||
                                 xaGtypTpClosedJoinP(d2) != null ||

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 192 fns, 0 structs | 1 effectful]
+// [Alien pure view (js) | 193 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4268,6 +4268,18 @@ function xaeT15JoinRawTy(t1, t2) {
   }
 }
 
+/** Binds `bind`/`mv-let` variables into `env`, preferring explicit `(x T)` annotations over positional `ptys`. */
+// local
+function xaeT15InferBindEnv(ps, ptys, env) {
+  if ((!pairp(ps))) {
+    return env;
+  } else {
+    const p = head(ps);
+    const pty = (pairp(ptys) ? head(ptys) : null);
+    return xaeT15InferBindEnv(tail(ps), (pairp(ptys) ? tail(ptys) : null), ((pairp(p) && symbolp(head(p)) && (!(head(p) === null))) ? mapPut(env, stringDowncase(al_str(head(p))), (pairp(tail(p)) ? head(tail(p)) : pty)) : ((symbolp(p) && (!(p === null))) ? mapPut(env, stringDowncase(al_str(p)), pty) : env)));
+  }
+}
+
 /** Infers a conservative raw surface type for a call form, matching the native monomorphizer (no untyped `cons`/`map`/empty `list`). */
 // local
 /** @param {string} h */
@@ -4281,6 +4293,18 @@ function xaeT15InferCallRawTy(h, args, env, ctx) {
   } else if ((al_equal(h, "let") || al_equal(h, "let*") || al_equal(h, "par-let"))) {
     if (pairp(args)) {
       return xaeT15InferSeqRawTy(tail(args), xaeT15InferLetEnv(head(args), env, env, al_equal(h, "let*"), ctx), ctx);
+    } else {
+      return null;
+    }
+  } else if ((al_equal(h, "bind") || al_equal(h, "mv-let"))) {
+    if ((pairp(args) && pairp(tail(args)))) {
+      const pty = xaeT15InferRawTy(head(tail(args)), env, ctx);
+      const ptys = ((pty === null) ? null : ((pairp(pty) &&
+        al_truthy(xaeProperListP(pty)) &&
+        symbolp(head(pty)) &&
+        al_equal(stringDowncase(al_str(head(pty))), "values")) ? tail(pty) : [pty]));
+      const env2 = xaeT15InferBindEnv(head(args), ptys, env);
+      return xaeT15InferSeqRawTy(tail(tail(args)), env2, ctx);
     } else {
       return null;
     }
@@ -4383,12 +4407,24 @@ function xaeT15InferCallRawTy(h, args, env, ctx) {
       return stringToSymbol(xaeXatDvarOwner(stringToSymbol(h), smap));
     } else if (al_truthy(xaeT15rRawHookP(h, smap))) {
       return xaeT15rRawHook(h, args, env, ctx);
+    } else if ((al_equal(h, "get") ||
+      al_equal(h, "map-get") ||
+      al_equal(h, "get-or") ||
+      al_equal(h, "map-get-or"))) {
+      return xaeT15rMapRecRead(h, args, env, ctx);
     } else if (al_equal(h, "list")) {
       const u = xaeT15UniformRawTy(args, env, ctx, null);
       if ((u === null)) {
         return null;
       } else {
         return [sym("list"), u];
+      }
+    } else if (al_equal(h, "vec")) {
+      const u = xaeT15UniformRawTy(args, env, ctx, null);
+      if ((u === null)) {
+        return null;
+      } else {
+        return [sym("vec"), u];
       }
     } else if ((al_equal(h, "len") ||
       al_equal(h, "fx+") ||

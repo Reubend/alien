@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 211 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 213 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1765,7 +1765,8 @@ def xae_t21n_def_abs(hdr, cx):
         return [
             (al_at(a, 0) + xae_xat_sanitize(xae_base_name(string_downcase(str(hdr))))),
             al_at(a, 1),
-            al_at(a, 2)
+            al_at(a, 2),
+            al_at(a, 3)
         ]
     else:
         return None
@@ -1795,13 +1796,14 @@ def xae_t21n_impl_cx(f, cx):
         (None if (pfx is None) else xae_t21n_abs_ctx(pfx, head(tail(f)), cx))
     ]
 
-# Abstract context `#(name bounds facts)` of the template `name` over type-parameter list `xs`: `bounds` maps each
-# type variable (effect parameters skipped) to the supertrait closure of its inline and unary `:where` traits, and
-# `facts` keys each other unary `:where` constraint `(Trait T)` (closed the same way) as `trait|t`.
+# Abstract context `#(name bounds facts eqs)` of the template `name` over type-parameter list `xs`: `bounds` maps each
+# type variable (effect parameters skipped) to the supertrait closure of its inline and unary `:where` traits,
+# `facts` keys each other unary `:where` constraint `(Trait T)` (closed the same way) as `trait|t`, and `eqs` maps
+# each `:where` equality `(= Proj Ty)` from normalized projection key to normalized target type.
 def xae_t21n_abs_ctx(name: str, xs, cx):
     bs, ws = xae_t21n_abs_tps(xs, {})
-    bs2, fs = xae_t21n_abs_where(ws, bs, None)
-    return [name, xae_t21n_abs_close(map_keys(bs2), bs2, cx, {}), xae_t21n_fact_close(fs, cx, None)]
+    bs2, fs, eqs = xae_t21n_abs_where(ws, bs, None, {})
+    return [name, xae_t21n_abs_close(map_keys(bs2), bs2, cx, {}), xae_t21n_fact_close(fs, cx, None), eqs]
 
 # Raw bounds of the type parameters before `:where` in `xs`: `(values bounds where-tail)`.
 def xae_t21n_abs_tps(xs, bs):
@@ -1820,30 +1822,46 @@ def xae_t21n_abs_tps(xs, bs):
     else:
         return xae_t21n_abs_tps(tail(xs), bs)
 
-# Adds the unary trait constraints `(Trait T)` of `:where` tail `ws`: onto the bounds of a type variable `T`, else as
-# a `(trait . T)` fact; equality and multi-parameter constraints are skipped. Returns `(values bounds facts)`.
-def xae_t21n_abs_where(ws, bs, fs):
+# Adds the unary trait constraints `(Trait T)` and equality constraints `(= Proj Ty)` of `:where` tail `ws`:
+# unary bounds onto a type variable `T` or `(trait . T)` facts, and equalities into `eqs`. Returns `(values bs fs eqs)`.
+def xae_t21n_abs_where(ws, bs, fs, eqs):
     if (not pairp(ws)):
-        return (bs, fs)
+        return (bs, fs, eqs)
     else:
         w = head(ws)
+        is_eq = (
+            (
+                (
+                    al_bool(al_num_eq(xae_proper_list_len_loop(w, 0), 3)) and
+                    (symbolp(head(w)) and (al_bool((not (head(w) is None))) and al_equal(str(head(w)), "=")))
+                )
+                if al_truthy(xae_proper_list_p(w))
+                else None
+            )
+            if pairp(w)
+            else None
+        )
         ta = (
             xae_t18b_strip_eff_args(tail(w))
-            if (pairp(w) and
+            if ((not al_truthy(is_eq)) and
+                pairp(w) and
                 al_truthy(xae_proper_list_p(w)) and
                 symbolp(head(w)) and
-                (not (head(w) is None)) and
-                (not al_equal(str(head(w)), "=")))
+                (not (head(w) is None)))
             else None
         )
         tn = (xae_t21n_tr_name(head(w)) if (pairp(ta) and (tail(ta) is None)) else "")
         ty = (None if al_equal(tn, "") else xae_t21n_norm(head(ta)))
-        if al_equal(tn, ""):
-            return xae_t21n_abs_where(tail(ws), bs, fs)
+        if al_truthy(is_eq):
+            lhs = xae_t21n_norm(head(tail(w)))
+            rhs = xae_t21n_norm(nth(2, w))
+            return xae_t21n_abs_where(tail(ws), bs, fs, map_put(eqs, string_downcase(xae_format_sexp(lhs)), rhs))
+        elif al_equal(tn, ""):
+            return xae_t21n_abs_where(tail(ws), bs, fs, eqs)
         elif (symbolp(ty) and (not (ty is None)) and (str(ty) in bs)):
-            return xae_t21n_abs_where(tail(ws), map_put(bs, str(ty), cons(tn, bs.get(str(ty)))), fs)
+            return xae_t21n_abs_where(tail(ws), map_put(bs, str(ty), cons(tn, bs.get(str(ty)))), fs, eqs)
         else:
-            return xae_t21n_abs_where(tail(ws), bs, cons(cons(tn, ty), fs))
+            return xae_t21n_abs_where(tail(ws), bs, cons(cons(tn, ty), fs), eqs)
 
 # Lowercase name of one trait entry of a constraint (a symbol or lowercase string), or "" for an effect or a malformed
 # entry.
@@ -1925,6 +1943,29 @@ def xae_t21n_param_env(ps, env, cx):
         p = head(ps)
         return xae_t21n_param_env(tail(ps), (map_put(env, string_downcase(str(head(p))), (xae_t21n_decl_ty(head(tail(p)), cx) if pairp(tail(p)) else None)) if (pairp(p) and symbolp(head(p)) and (not (head(p) is None))) else (map_put(env, string_downcase(str(p)), None) if (symbolp(p) and (not (p is None)) and (not al_truthy(xae_rest_marker_p(p)))) else env)), cx)
 
+# Positional types from a normalized `bind`/`mv-let` producer type (`(values T1 ...)` -> `(T1 ...)`, else `(T)`).
+def xae_t21n_values_tys(pty):
+    if (pty is None):
+        return None
+    elif (pairp(pty) and
+        al_truthy(xae_proper_list_p(pty)) and
+        symbolp(head(pty)) and
+        al_equal(string_downcase(str(head(pty))), "values")):
+        return tail(pty)
+    else:
+        return [pty]
+
+# Extends `env` with `bind`/`mv-let` parameters, filling bare binders from positional producer types `ptys`.
+def xae_t21n_bind_env(ps, ptys, env, cx):
+    if (symbolp(ps) and (not (ps is None))):
+        return map_put(env, string_downcase(str(ps)), (head(ptys) if pairp(ptys) else None))
+    elif (not pairp(ps)):
+        return env
+    else:
+        p = head(ps)
+        pty = (head(ptys) if pairp(ptys) else None)
+        return xae_t21n_bind_env(tail(ps), (tail(ptys) if pairp(ptys) else None), (map_put(env, string_downcase(str(head(p))), (xae_t21n_decl_ty(head(tail(p)), cx) if pairp(tail(p)) else pty)) if (pairp(p) and symbolp(head(p)) and (not (head(p) is None))) else (map_put(env, string_downcase(str(p)), pty) if (symbolp(p) and (not (p is None)) and (not al_truthy(xae_rest_marker_p(p)))) else env)), cx)
+
 # Rewrites one expression (see T21A.6).
 def xae_t21n_ex(e, env, cx):
     if (not (pairp(e) and al_truthy(xae_proper_list_p(e)))):
@@ -1954,14 +1995,13 @@ def xae_t21n_form(h: str, e, args, env, cx):
             return e
     elif (al_equal(h, "bind") or al_equal(h, "mv-let")):
         if (pairp(args) and pairp(tail(args))):
+            ptys = xae_t21n_values_tys(xae_t21n_ty(head(tail(args)), env, cx))
+            env2 = xae_t21n_bind_env(head(args), ptys, env, cx)
             return cons(
                 head(e),
                 cons(
                     head(args),
-                    cons(
-                        xae_t21n_ex(head(tail(args)), env, cx),
-                        xae_t21n_exs(tail(tail(args)), xae_t21n_param_env(head(args), env, cx), cx, None)
-                    )
+                    cons(xae_t21n_ex(head(tail(args)), env, cx), xae_t21n_exs(tail(tail(args)), env2, cx, None))
                 )
             )
         else:
@@ -2545,11 +2585,19 @@ def xae_t21n_abs_ment_p(d, cx) -> bool:
     return (xae_t21n_open_p(d, al_at(al_at(cx, 6), 1)) if (not (al_at(cx, 6) is None)) else None)
 
 # Checks a call of a method of trait `tn` at receiver `d` over the template's own type variables as the compiler's
-# check copy does: a type variable must carry `tn` among its bounds (`xa-tr-rw-method-1`), and a constructor type needs
-# a parameterized impl of its constructor (or, as in xae-t21n-chk-call, a concrete impl at it) whose element
-# constraints are entailed at the types it binds (`xa-tr-rw-bmethod`, xae-t21n-ent-trs). Raises the compiler's error.
-def xae_t21n_chk_entail(tn: str, d, cx) -> bool:
-    if symbolp(d):
+# check copy does: first resolves `:where` projection equalities `(= (Assoc a) Ty)`, accepts `(dyn ...)` vtable
+# receivers, and otherwise verifies type-variable bounds or parameterized-impl entailment. Raises the compiler's error.
+def xae_t21n_chk_entail(tn: str, d0, cx) -> bool:
+    eqs = (
+        al_at(al_at(cx, 6), 3)
+        if ((not (al_at(cx, 6) is None)) and (al_len(al_at(cx, 6)) > 3))
+        else {}
+    )
+    dk = (string_downcase(xae_format_sexp(d0)) if pairp(d0) else "")
+    d = (eqs.get(dk) if ((not al_equal(dk, "")) and (dk in eqs)) else d0)
+    if (pairp(d) and al_eq(head(d), sym("dyn"))):
+        return True
+    elif symbolp(d):
         return xae_t21n_ent_trs([tn], d, cx)
     elif (not (symbolp(head(d)) and (not (head(d) is None)) and al_truthy(xae_proper_list_p(d)))):
         return True

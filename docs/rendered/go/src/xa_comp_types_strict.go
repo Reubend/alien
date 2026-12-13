@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 110 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 114 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -590,6 +590,59 @@ func xaGtypTypeHasNtP(t0 any, st0 any, subst any) any {
 		} else {
 			return xaGtypTypeHasNtLoop([]any{d}, st0, subst)
 		}
+	}
+}
+
+// True when any type term in `ts` contains a nominal newtype under substitution `subst`.
+func xaGtypAnyNtSubstP(ts any, st0 any, subst any) any {
+	if (ts == nil) {
+		return nil
+	} else if alTruthy(xaGtypTypeHasNtP(alHead(ts), st0, subst)) {
+		return true
+	} else {
+		return xaGtypAnyNtSubstP(alTail(ts), st0, subst)
+	}
+}
+
+// True under `--strict-types` when either side of an incompatible join carries a nominal newtype, so the join
+// closes to `(or d1 d2)` instead of widening to gradual `any` (`ja`) and silently forging erased newtypes.
+func xaGtypStrictNtSplitP(d1 any, d2 any, subst any) any {
+	return alAnd(
+		xaGtypSubstStrictP(subst),
+		func() any {
+			return func() any {
+				st0 := xaSbGetVal(" ?st0", subst)
+				return alAnd(
+					(!(st0 == nil)),
+					func() any {
+						return alOr(xaGtypTypeHasNtP(d1, st0, subst), func() any { return xaGtypTypeHasNtP(d2, st0, subst) })
+					},
+				)
+			}()
+		},
+	)
+}
+
+// True under `--strict-types` when any slot type in `ts` carries a nominal newtype.
+func xaGtypStrictAnyNtP(ts any, subst any) any {
+	return alAnd(
+		xaGtypSubstStrictP(subst),
+		func() any {
+			return func() any {
+				st0 := xaSbGetVal(" ?st0", subst)
+				return alAnd((!(st0 == nil)), func() any { return xaGtypAnyNtSubstP(ts, st0, subst) })
+			}()
+		},
+	)
+}
+
+// Joins two bare type names `d1` and `d2`, closing incompatible newtype joins to `(or d1 d2)` under `--strict-types`.
+func xaGtypJoinStrsStrict(d1 any, d2 any, subst any) any {
+	jr := xaGtypJoinStrs(d1, d2)
+	if ((jr == nil) && alTruthy(xaGtypStrictNtSplitP(d1, d2, subst))) {
+		return xaGtypMkOrIn([]any{d1, d2}, subst)
+	} else {
+		return xaGtypJoinKeepNeg(jr, d1, d2, subst)
 	}
 }
 
@@ -2287,6 +2340,7 @@ func xaGtypVecrefHetDyn(lits any, state any, dyn1 any) any {
 	if (!pairp(lits)) {
 		return alCons(nil, dyn1)
 	} else if (alTruthy(xaGtypAnyTypedPidP(lits, sub)) ||
+		alTruthy(xaGtypStrictAnyNtP(lits, sub)) ||
 		((!(alTruthy(xaGtypAnyNegP(lits, sub)))) && alTruthy(xaGtypTypeHasEffP(lits)))) {
 		jr := xaGtypJoinList(lits, dyn1, alVecRef(state, 10))
 		jt := alHead(jr)

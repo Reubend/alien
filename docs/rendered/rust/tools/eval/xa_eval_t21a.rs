@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 211 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 213 fns, 0 structs | 1 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1944,7 +1944,8 @@ pub fn xae_t21n_def_abs(hdr: Val, cx: Val) -> Val {
         vec![
             concat(al_at(a, 0), xae_xat_sanitize(xae_base_name(string_downcase(hdr.to_string())))),
             al_at(a, 1),
-            al_at(a, 2)
+            al_at(a, 2),
+            al_at(a, 3)
         ]
     } else {
         None
@@ -1981,16 +1982,18 @@ pub fn xae_t21n_impl_cx(f: Val, cx: Val) -> Val {
     ]
 }
 
-/// Abstract context `#(name bounds facts)` of the template `name` over type-parameter list `xs`: `bounds` maps each
-/// type variable (effect parameters skipped) to the supertrait closure of its inline and unary `:where` traits, and
-/// `facts` keys each other unary `:where` constraint `(Trait T)` (closed the same way) as `trait|t`.
+/// Abstract context `#(name bounds facts eqs)` of the template `name` over type-parameter list `xs`: `bounds` maps each
+/// type variable (effect parameters skipped) to the supertrait closure of its inline and unary `:where` traits,
+/// `facts` keys each other unary `:where` constraint `(Trait T)` (closed the same way) as `trait|t`, and `eqs` maps
+/// each `:where` equality `(= Proj Ty)` from normalized projection key to normalized target type.
 pub fn xae_t21n_abs_ctx(name: String, xs: Val, cx: Val) -> Val {
     let (bs, ws) = xae_t21n_abs_tps(xs, HashMap::new());
-    let (bs2, fs) = xae_t21n_abs_where(ws, bs, None);
+    let (bs2, fs, eqs) = xae_t21n_abs_where(ws, bs, None, HashMap::new());
     vec![
         name,
         xae_t21n_abs_close(map_keys(bs2), bs2, cx, HashMap::new()),
-        xae_t21n_fact_close(fs, cx, None)
+        xae_t21n_fact_close(fs, cx, None),
+        eqs
     ]
 }
 
@@ -2013,30 +2016,46 @@ pub fn xae_t21n_abs_tps(xs: Val, bs: Val) -> Val {
     }
 }
 
-/// Adds the unary trait constraints `(Trait T)` of `:where` tail `ws`: onto the bounds of a type variable `T`, else as
-/// a `(trait . T)` fact; equality and multi-parameter constraints are skipped. Returns `(values bounds facts)`.
-pub fn xae_t21n_abs_where(ws: Val, bs: Val, fs: Val) -> Val {
+/// Adds the unary trait constraints `(Trait T)` and equality constraints `(= Proj Ty)` of `:where` tail `ws`:
+/// unary bounds onto a type variable `T` or `(trait . T)` facts, and equalities into `eqs`. Returns `(values bs fs eqs)`.
+pub fn xae_t21n_abs_where(ws: Val, bs: Val, fs: Val, eqs: Val) -> Val {
     if (!pairp(ws)) {
-        (bs, fs)
+        (bs, fs, eqs)
     } else {
         let w = head(ws);
-        let ta = if (pairp(w) &&
+        let is_eq = if pairp(w) {
+            if al_truthy(&(xae_proper_list_p(w))) {
+                (
+                    (xae_proper_list_len_loop(w, 0) == 3) &&
+                    (symbolp(head(w)) && ((!head(w).is_none()) && (head(w).to_string() == "=")))
+                )
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let ta = if ((!al_truthy(&(is_eq))) &&
+                pairp(w) &&
                 al_truthy(&(xae_proper_list_p(w))) &&
                 symbolp(head(w)) &&
-                (!head(w).is_none()) &&
-                (!(head(w).to_string() == "="))) {
+                (!head(w).is_none())) {
             xae_t18b_strip_eff_args(tail(w))
         } else {
             None
         };
         let tn = (if (pairp(ta) && tail(ta).is_none()) { xae_t21n_tr_name(head(w)) } else { "" });
         let ty = (if (tn == "") { None } else { xae_t21n_norm(head(ta)) });
-        if (tn == "") {
-            xae_t21n_abs_where(tail(ws), bs, fs)
+        if al_truthy(&(is_eq)) {
+            let lhs = xae_t21n_norm(head(tail(w)));
+            let rhs = xae_t21n_norm(nth(2, w));
+            xae_t21n_abs_where(tail(ws), bs, fs, map_put(eqs, string_downcase(xae_format_sexp(lhs)), rhs))
+        } else if (tn == "") {
+            xae_t21n_abs_where(tail(ws), bs, fs, eqs)
         } else if (symbolp(ty) && (!ty.is_none()) && bs.contains_key(ty.to_string())) {
-            xae_t21n_abs_where(tail(ws), map_put(bs, ty.to_string(), cons(tn, bs.get(ty.to_string()))), fs)
+            xae_t21n_abs_where(tail(ws), map_put(bs, ty.to_string(), cons(tn, bs.get(ty.to_string()))), fs, eqs)
         } else {
-            xae_t21n_abs_where(tail(ws), bs, cons(cons(tn, ty), fs))
+            xae_t21n_abs_where(tail(ws), bs, cons(cons(tn, ty), fs), eqs)
         }
     }
 }
@@ -2139,6 +2158,33 @@ pub fn xae_t21n_param_env(ps: Val, env: Val, cx: Val) -> Val {
     }
 }
 
+/// Positional types from a normalized `bind`/`mv-let` producer type (`(values T1 ...)` -> `(T1 ...)`, else `(T)`).
+pub fn xae_t21n_values_tys(pty: Val) -> Val {
+    if pty.is_none() {
+        None
+    } else if (pairp(pty) &&
+        al_truthy(&(xae_proper_list_p(pty))) &&
+        symbolp(head(pty)) &&
+        (string_downcase(head(pty).to_string()) == "values")) {
+        tail(pty)
+    } else {
+        vec![pty]
+    }
+}
+
+/// Extends `env` with `bind`/`mv-let` parameters, filling bare binders from positional producer types `ptys`.
+pub fn xae_t21n_bind_env(ps: Val, ptys: Val, env: Val, cx: Val) -> Val {
+    if (symbolp(ps) && (!ps.is_none())) {
+        map_put(env, string_downcase(ps.to_string()), (if pairp(ptys) { head(ptys) } else { None }))
+    } else if (!pairp(ps)) {
+        env
+    } else {
+        let p = head(ps);
+        let pty = (if pairp(ptys) { head(ptys) } else { None });
+        xae_t21n_bind_env(tail(ps), (if pairp(ptys) { tail(ptys) } else { None }), (if (pairp(p) && symbolp(head(p)) && (!head(p).is_none())) { map_put(env, string_downcase(head(p).to_string()), (if pairp(tail(p)) { xae_t21n_decl_ty(head(tail(p)), cx) } else { pty })) } else { (if (symbolp(p) && (!p.is_none()) && (!al_truthy(&(xae_rest_marker_p(p))))) { map_put(env, string_downcase(p.to_string()), pty) } else { env }) }), cx)
+    }
+}
+
 /// Rewrites one expression (see T21A.6).
 pub fn xae_t21n_ex(e: Val, env: Val, cx: Val) -> Val {
     if (!(pairp(e) && al_truthy(&(xae_proper_list_p(e))))) {
@@ -2173,14 +2219,13 @@ pub fn xae_t21n_form(h: String, e: Val, args: Val, env: Val, cx: Val) -> Val {
         }
     } else if ((h == "bind") || (h == "mv-let")) {
         if (pairp(args) && pairp(tail(args))) {
+            let ptys = xae_t21n_values_tys(xae_t21n_ty(head(tail(args)), env, cx));
+            let env2 = xae_t21n_bind_env(head(args), ptys, env, cx);
             cons(
                 head(e),
                 cons(
                     head(args),
-                    cons(
-                        xae_t21n_ex(head(tail(args)), env, cx),
-                        xae_t21n_exs(tail(tail(args)), xae_t21n_param_env(head(args), env, cx), cx, None)
-                    )
+                    cons(xae_t21n_ex(head(tail(args)), env, cx), xae_t21n_exs(tail(tail(args)), env2, cx, None))
                 )
             )
         } else {
@@ -2844,11 +2889,19 @@ pub fn xae_t21n_abs_ment_p(d: Val, cx: Val) -> bool {
 }
 
 /// Checks a call of a method of trait `tn` at receiver `d` over the template's own type variables as the compiler's
-/// check copy does: a type variable must carry `tn` among its bounds (`xa-tr-rw-method-1`), and a constructor type needs
-/// a parameterized impl of its constructor (or, as in xae-t21n-chk-call, a concrete impl at it) whose element
-/// constraints are entailed at the types it binds (`xa-tr-rw-bmethod`, xae-t21n-ent-trs). Raises the compiler's error.
-pub fn xae_t21n_chk_entail(tn: String, d: Val, cx: Val) -> bool {
-    if symbolp(d) {
+/// check copy does: first resolves `:where` projection equalities `(= (Assoc a) Ty)`, accepts `(dyn ...)` vtable
+/// receivers, and otherwise verifies type-variable bounds or parameterized-impl entailment. Raises the compiler's error.
+pub fn xae_t21n_chk_entail(tn: String, d0: Val, cx: Val) -> bool {
+    let eqs = if ((!((al_at(cx, 6)).is_none())) && ((al_at(cx, 6)).len() > 3)) {
+        al_at(al_at(cx, 6), 3)
+    } else {
+        HashMap::new()
+    };
+    let dk = (if pairp(d0) { string_downcase(xae_format_sexp(d0)) } else { "" });
+    let d = (if ((!(dk == "")) && eqs.contains_key(dk)) { eqs.get(dk) } else { d0 });
+    if (pairp(d) && al_eq(head(d), sym("dyn"))) {
+        true
+    } else if symbolp(d) {
         xae_t21n_ent_trs(vec![tn], d, cx)
     } else if (!(symbolp(head(d)) && (!head(d).is_none()) && al_truthy(&(xae_proper_list_p(d))))) {
         true

@@ -857,11 +857,11 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// Branch-join result for the generic join's union arm: the exact closed symbol union when both sides are
-/// symbol types, else the ordinary `(or d1 d2)` descriptor.
-[[nodiscard]] AlVal xa_sym_join_or(auto d1, auto d2) {
+/// symbol types, else the ordinary `(or d1 d2)` descriptor (preserving `subst` for budget diagnostics).
+[[nodiscard]] AlVal xa_sym_join_or(auto d1, auto d2, auto subst) {
   const auto sj = xa_sym_join_gen(d1, d2);
   if (al_is_null(sj)) {
-    return xa_gtyp_mk_or(al_list(d1, d2));
+    return xa_gtyp_mk_or_in(al_list(d1, d2), subst);
   } else {
     return sj;
   }
