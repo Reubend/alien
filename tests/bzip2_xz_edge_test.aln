@@ -1,6 +1,8 @@
 ;;; Pure hostile-wire and deterministic mutation tests for the Bzip2/LZMA/XZ codecs.
 (import bzip2 :as bz)
 (import bzip2_bits :as bb)
+(import bzip2_bwt :as bwt)
+(import bzip2_decode :as bzd)
 (import xz :as xz)
 (import xz_wire :as w)
 (import lzma :as lz)
@@ -412,6 +414,60 @@
          (fx= (i32-vec-ref (lzr/begin "hello" -1 5 (i32-vec-make 16 0)) 0) -1)
          (fx= (i32-vec-ref (lzr/begin "hello" 0 10 (i32-vec-make 16 0)) 0) -1))))
 
+;; Builds a deterministic 256-symbol pseudo-random string of length n exercising all MTF ranks 0..255.
+(def- rand-bytes-256 ((i i64) (n i64) (st i64) (dst !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str dst)
+    (let ((nx (fxand (fx+ (fx* st 1103515245) 12345) 2147483647)))
+      (rand-bytes-256 (fx+ i 1) n nx (strbuf-push-byte! dst (fxand (fxshr nx 16) 255))))))
+
+;; Exercises disjoint-AVX2 high-rank MTF (0..255), 3-block/4-block unequal forward-LF lockstep, and in-place RLE1 overlap rescue.
+(def- bzip-mtf-inplace-edges () -> bool
+  (let* ((rnd (rand-bytes-256 0 12000 424242 (strbuf-new 12000)))
+         (c-rnd (res/result-unwrap-or (bz/bzip2-encode-opts rnd 1 (lim/default-limits)) ""))
+         (b1 (b/repeat-pattern "alpha0123456789!@#$%" 9100))
+         (b2 (cat (b/repeat-pattern "beta9876543210%^&*()" 11500) (b/repeat-byte 65 400)))
+         (b3 (b/repeat-pattern "gamma_xyz_12345" 8300))
+         (b4 (cat (b/repeat-byte 77 900) (b/repeat-pattern "delta-0011223344" 9700)))
+         (s3 (cat b1 b2 b3)) (s4 (cat b1 b2 b3 b4))
+         (c3 (cat (res/result-unwrap-or (bz/bzip2-encode-opts b1 1 (lim/default-limits)) "")
+                  (res/result-unwrap-or (bz/bzip2-encode-opts b2 1 (lim/default-limits)) "")
+                  (res/result-unwrap-or (bz/bzip2-encode-opts b3 1 (lim/default-limits)) "")))
+         (c4 (cat c3 (res/result-unwrap-or (bz/bzip2-encode-opts b4 1 (lim/default-limits)) "")))
+         ;; Direct rle1-expand-inplace test forcing BOTH fast in-place expansion AND suffix-copy overlap rescue (>4x expansion):
+         ;; 5 bytes [65 65 65 65 200] expand to 204 'A's; repeat 10x = 50 raw bytes -> 2040 output bytes inside a tight 600-byte dst!
+         ((raw-exp !u8-vec) (let* ((unit (cat "AAAA" (bytes-byte 200))) (s (rep-str (strbuf-new 50) unit 10)))
+                              (u8-vec-copy-str (u8-vec-make 600 0) 530 s)))
+         ((d-ov !u8-vec) (bwt/rle1-expand-inplace 530 580 48 4096 4096 raw-exp))
+         (h-ov (u8-vec-u56-at d-ov 0))
+         (d-ov-ok (and (fx= (fx- h-ov 2) 2040) (equal (bytes-from-tvec d-ov 48 2040) (b/repeat-byte 65 2040))))
+         ;; Truncated RLE count at end of rle1-expand-inplace must return status hdr=1 (truncated RLE count).
+         ((raw-tr !u8-vec) (u8-vec-copy-str (u8-vec-make 600 0) 500 "BBBB"))
+         ((d-tr !u8-vec) (bwt/rle1-expand-inplace 500 504 48 4096 4096 raw-tr))
+         ;; Output limit cap on rle1-expand-inplace must return status hdr=0 (output exceeds limit).
+         ((raw-cap !u8-vec) (u8-vec-copy-str (u8-vec-make 600 0) 530 (cat "CCCC" (bytes-byte 200))))
+         ((d-cap !u8-vec) (bwt/rle1-expand-inplace 530 535 48 148 148 raw-cap)))
+    (and (equal (bz/bzip2-decode c-rnd) (res/Ok rnd))
+         (equal (bz/bzip2-decode (cat c-rnd c-rnd)) (res/Ok (cat rnd rnd)))
+         (equal (bz/bzip2-decode c3) (res/Ok s3))
+         (equal (bz/bzip2-decode c4) (res/Ok s4))
+         d-ov-ok
+         (fx= (u8-vec-u56-at d-tr 0) 1)
+         (fx= (u8-vec-u56-at d-cap 0) 0))))
+
+;; Pins in-place pair staging when block 2's BWT length exceeds the remaining output budget (129 B: Ok with
+;; corrupted earlier output; 97 B: Index out of bounds), and parse-block-u8 symbol counts above 2^21.
+(def- bzip-inplace-budget-tail () -> bool
+  (let* ((plain (cat (b/repeat-byte 0 417690) (cat (b/repeat-pattern "abc" 9000) (b/repeat-pattern "aaaabbbb" 480000))))
+         (tail (cat (b/repeat-pattern "abc" 9000) (b/repeat-pattern "aaaabbbb" 480000)))
+         (pab (res/result-unwrap-or (cr/hex-decode "425a6839314159265359c7dac6990000004000c000000820002127a8205b56d5956d5b56e6282b24ca6b263b90eb0000000020070004000424f540cc755b6b6d2adb5b6baadb5b6bcc50564994d67a7e7df480927c104010000c0008001015350331c0d8ccdb806c666dc0d8ccdb818db6d990363336f177245385090952be3050") ""))
+         (ab (res/result-unwrap-or (cr/hex-decode "425a683931415926535931dc87580000000100380020002127aa0663aadb5b6956dadb5d56dadb5e6282b24ca6b3d3f3efa40493e0820080006000400080a9a8198e06c666dc0363336e06c666dc0c6db6cc81b199b78bb9229c284845207cb100") ""))
+         (blk (res/result-unwrap-or (cr/hex-decode "31415926535900000000000000040030002002a00000127a82080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002aab6b6ab6d6d00000380") "")))
+    (and (equal (bz/bzip2-decode-opts pab (lim/make-codeclimits (len plain) 67108864 67108864)) (res/Ok plain))
+         (equal (bz/bzip2-decode-opts ab (lim/make-codeclimits 489000 67108864 67108864)) (res/Ok tail))
+         (match (bzd/parse-block-u8 blk 80 4000000)
+           ((bzd/ParsedU8Ok _ n _ _ _ _) (fx= n 3001021))
+           ((bzd/ParsedU8Err _) nil)))))
+
 ;; Any raise terminates the pure test binary and fails the required marker check.
 (def main () -> str
   (cond ((not (lzma2-continuation)) "LZMA2 continuation regression")
@@ -427,6 +483,8 @@
         ((not (lzma-range-wrap)) "LZMA range 61-bit wraparound regression")
         ((not (bzip-rle-dual-edges)) "Bzip2 RLE1/dual-BWT edge failure")
         ((not (bzip-meet-fallback)) "Bzip2 bidirectional cycle-meet fallback regression")
+        ((not (bzip-mtf-inplace-edges)) "Bzip2 disjoint-AVX2 MTF or in-place RLE1 regression")
+        ((not (bzip-inplace-budget-tail)) "Bzip2 in-place budget-tail staging or 2^21 symbol-count regression")
         ((not (lzma-overlap-crc64-edges)) "LZMA overlap or CRC64 tier parity failure")
         ((not (xz-edges)) "XZ Check, filter or Index edge failure")
         ((not (alone-edges)) "LZMA-Alone header edge failure")

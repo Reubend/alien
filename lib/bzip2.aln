@@ -9,97 +9,281 @@
   (import bzip2_decode :as dec)
   (import result :as res)
 
+  ;; Byte-swaps a 32-bit unsigned value (MSB <-> LSB) for single-XOR little-endian slicing-by-8 CRC32.
+  (def- bswap32 ((x i64)) -> i64
+    (fxor (fxor (fxshl (fxand x 255) 24) (fxshl (fxand (fxshr x 8) 255) 16))
+          (fxor (fxshl (fxand (fxshr x 16) 255) 8) (fxand (fxshr x 24) 255))))
+
+  ;; Pre-swaps all 2048 entries of a slicing-by-8 CRC32 table so the inner loop XORs vle directly with u8-vec-u32-at.
+  (def- bswap-crc-tab ((src i32-vec) (i i64) (dst !i32-vec)) -> i32-vec
+    (if (fx= i 2048) dst
+      (let* ((u (bswap32 (fxand (i32-vec-ref src i) 4294967295)))
+             (s32 (if (fx>= u 2147483648) (fx- u 4294967296) u)))
+        (bswap-crc-tab src (fx+ i 1) (i32-vec-set dst i s32)))))
+
+  ;; Builds the CRC table pair: (standard-tab . bswapped-tab-if-2048).
+  (def- make-crc-pair ((n i64)) -> (pair i32-vec i32-vec)
+    (let ((t0 (bits/crc-table n)))
+      (cons t0 (if (fx>= (i32-vec-len t0) 2048) (bswap-crc-tab t0 0 (i32-vec-make 2048 0)) t0))))
+
+  ;; Nibble-table CRC32 loop over &u8-vec for tiny streams (< 512 B).
+  (def- crc-u8-loop4 ((u &u8-vec) (p i64) (end i64) (tab i32-vec) (v i64)) -> i64
+    (if (fx= p end) (fxxor v 4294967295)
+      (let* ((b (u8-vec-ref u p))
+             (v1 (fxand (fxxor (fxshl v 4) (i32-vec-ref tab (fxxor (fxshr v 28) (fxshr b 4)))) 4294967295))
+             (v2 (fxand (fxxor (fxshl v1 4) (i32-vec-ref tab (fxxor (fxshr v1 28) (fxand b 15)))) 4294967295)))
+        (crc-u8-loop4 u (fx+ p 1) end tab v2))))
+
+  ;; Scalar tail CRC32 loop over &u8-vec.
+  (def- crc-u8-loop ((u &u8-vec) (p i64) (end i64) (tab i32-vec) (v i64)) -> i64
+    (if (fx= p end) (fxxor v 4294967295)
+      (let ((j (fxxor (fxshr v 24) (u8-vec-ref u p))))
+        (crc-u8-loop u (fx+ p 1) end tab (fxand (fxxor (fxshl v 8) (i32-vec-ref tab j)) 4294967295)))))
+
+  ;; Single-XOR little-endian slicing-by-8 MSB-first CRC32 loop over &u8-vec using pre-swapped table btab.
+  (def- crc-u8-loop8 ((u &u8-vec) (p i64) (end i64) (tab i32-vec) (btab i32-vec) (vle i64)) -> i64
+    (if (fx> (fx+ p 8) end)
+      (crc-u8-loop u p end tab (bswap32 vle))
+      (let* ((x (fxxor vle (u8-vec-u32-at u p)))
+             (w (u8-vec-u32-at u (fx+ p 4)))
+             (a (fxxor (fxxor (i32-vec-ref btab (fx+ 1792 (fxand x 255)))
+                              (i32-vec-ref btab (fx+ 1536 (fxand (fxshr x 8) 255))))
+                       (fxxor (i32-vec-ref btab (fx+ 1280 (fxand (fxshr x 16) 255)))
+                              (i32-vec-ref btab (fx+ 1024 (fxshr x 24))))))
+             (c (fxxor (fxxor (i32-vec-ref btab (fx+ 768 (fxand w 255)))
+                              (i32-vec-ref btab (fx+ 512 (fxand (fxshr w 8) 255))))
+                       (fxxor (i32-vec-ref btab (fx+ 256 (fxand (fxshr w 16) 255)))
+                              (i32-vec-ref btab (fxshr w 24))))))
+        (crc-u8-loop8 u (fx+ p 8) end tab btab (fxand (fxxor a c) 4294967295)))))
+
+  ;; Computes MSB-first block CRC32 over u[start..end) directly from a borrowed u8-vec.
+  (def- crc32-u8vec ((u &u8-vec) (start i64) (end i64) (cp (pair i32-vec i32-vec))) -> i64
+    (let* ((tab (car cp)) (tn (i32-vec-len tab)))
+      (cond ((fx>= tn 2048) (crc-u8-loop8 u start end tab (cdr cp) 4294967295))
+            ((fx>= tn 256) (crc-u8-loop u start end tab 4294967295))
+            (t (crc-u8-loop4 u start end tab 4294967295)))))
+
   ;; Freezes the decoded bytes at dst[48..48+olen) into a string, skipping allocation for empty streams.
   (def- finish-ok ((dst !u8-vec) (olen i64)) -> (res/Result str str)
     (if (fx= olen 0) (res/Ok "") (res/Ok (bytes-from-tvec dst 48 olen))))
 
-  ;; Computes reusable bidirectional BWT table capacity with 12.5% headroom capped at 4*budget (<= 8M i32 slots).
-  (def- tabs-size ((need i64) (budget i64)) -> i64
-    (let* ((pad (fx+ need (fxshr need 3)))
-           (cap4 (fxshl budget 2))
-           (c0 (if (fx< pad cap4) pad cap4))
-           (c1 (if (fx< c0 8000000) c0 8000000)))
-      (if (fx> c1 need) c1 need)))
+  ;; Reusable BWT table capacity: exact size for large >= 1M batches to keep Peak RSS < 15 MiB.
+  (def- tabs-size ((need i64)) -> i64
+    (if (fx>= need 1000000) need (fx+ need (fxshr need 4))))
 
-  ;; Peeks ahead for a second large non-randomized block eligible for MLP=4 bidirectional dual-block decoding.
-  (def- peek-block2 ((s str) (end1 i64) (bwt-lim i64) (n1 i64)) -> dec/ParsedBlockU8
-    (let ((m2 (bits/read-bits s end1 48)) (w2 (bits/read-bits s (fx+ end1 48) 32)))
-      (if (or (fx< w2 0) (not (fx= m2 (bits/block-magic))))
-        (dec/ParsedU8Err "")
-        (match (dec/parse-block-u8 s (fx+ end1 80) bwt-lim)
-          ((dec/ParsedU8Err _) (dec/ParsedU8Err ""))
-          ((dec/ParsedU8Ok tr2 n2 o2 r2 end2 c2)
-           (if (and (fx= r2 0) (fx>= n2 8192) (fx<= n2 1048575) (fx<= (fxshl (fx+ n1 n2) 1) 8000000))
-             (dec/ParsedU8Ok tr2 n2 o2 r2 end2 c2)
-             (dec/ParsedU8Err "")))))))
+  ;; Metadata for one peeked non-randomized block eligible for multi-block lockstep decoding.
+  (struct PeekBlk (tr u8-vec) (n i64) (orig i64) (end i64) (want i64) (cnt i32-vec))
 
-  ;; Expands one block (via raw[rbase..rbase+n) when bidirectional cursors met, else exact forward fallback) and checks CRC.
-  ;; Returns dst with status at dst[40..46] (1..3 = error, else olen1 + 8) and block CRC at dst[24..30].
+  ;; Peeks ahead for one more non-randomized block fitting within remaining batch cap max-tot.
+  (def- peek-next-blk ((s str) (pos i64) (bwt-lim i64) (tot i64) (max-tot i64)) -> (? PeekBlk)
+    (let ((m (bits/read-bits s pos 48)) (w (bits/read-bits s (fx+ pos 48) 32)))
+      (if (or (fx< w 0) (not (fx= m (bits/block-magic))))
+        nil
+        (match (dec/parse-block-u8 s (fx+ pos 80) bwt-lim)
+          ((dec/ParsedU8Err _) nil)
+          ((dec/ParsedU8Ok tr n o r end c)
+           (if (and (fx= r 0) (fx>= n 8192) (fx<= n 1048575) (fx<= (fx+ tot n) max-tot))
+             (make-peekblk tr n o end w c)
+             nil))))))
+
+  ;; Expands one block (via raw[rbase..rbase+n) when meet=t, else exact forward fallback) and checks CRC.
+  ;; Writes status in dst[40..46] (1..5 = error, else olen1 + 8) and combined stream CRC in dst[24..30].
   (def- finish-bi-block ((raw &u8-vec) (rbase i64) (n i64) (meet bool) (tabs &i32-vec) (off-lf i64) (orig i64)
-                         (olen i64) (room i64) (stream-cap i64) (want i64) (tab i32-vec) (dst !u8-vec)) -> !u8-vec
-    (let* ((base (fx+ 48 olen))
-           (end-cap (fx+ base room))
+                         (olen i64) (room i64) (stream-cap i64) (want i64) (crc i64)
+                         (cp (pair i32-vec i32-vec)) (dst !u8-vec)) -> !u8-vec
+    (let* ((base (fx+ 48 olen)) (end-cap (fx+ base room))
            ((d1 !u8-vec) (if meet
                            (bwt/rle1-expand-into raw rbase (fx+ rbase n) base end-cap stream-cap dst)
-                           (bwt/walk-rle1-resume tabs (fx+ off-lf orig) n 256 base (fx+ n (fxshr n 1))
+                           (bwt/walk-rle1-resume tabs (fx+ off-lf orig) n 256 base (fx+ n (fxshr n 3))
                                                  end-cap stream-cap dst)))
            (hdr (u8-vec-u56-at d1 0)))
       (cond ((fx= hdr 0) (u8-vec-set-u56 d1 40 1))
             ((fx= hdr 1) (u8-vec-set-u56 d1 40 2))
-            (t (let* ((olen1 (fx- hdr 2)) (got (bits/crc32-u8vec d1 base (fx+ 48 olen1) tab)))
+            (t (let* ((olen1 (fx- hdr 2)) (got (crc32-u8vec d1 base (fx+ 48 olen1) cp)))
                  (if (not (fx= got want))
                    (u8-vec-set-u56 d1 40 3)
-                   (u8-vec-set-u56 (u8-vec-set-u56 d1 24 got) 40 (fx+ olen1 8))))))))
+                   (u8-vec-set-u56 (u8-vec-set-u56 d1 24 (bits/combine crc got)) 40 (fx+ olen1 8))))))))
 
-  ;; Maps a finish-bi-block status code (1..3) to the exact sequential decoder error message.
+  ;; Maps a finish/commit status code (1..5) to the exact sequential decoder error message.
   (def- bi-err-msg ((code i64)) -> str
     (cond ((fx= code 1) "bzip2: output exceeds limit")
           ((fx= code 2) "bzip2: truncated RLE count")
-          (t "bzip2: block CRC mismatch")))
+          ((fx= code 3) "bzip2: block CRC mismatch")
+          ((fx= code 4) "bzip2: invalid block header")
+          (t "bzip2: BWT block exceeds limit")))
 
-  ;; Walks one paired block group (tr1, tr2) in MLP=4 bidirectional lockstep into raw[16..16+n1+n2),
-  ;; storing meeting flags in raw[0] (bit 0 = meetA, bit 1 = meetB).
+  ;; Validates remaining output budget for a peeked block and expands it from raw[rbase..+n) into dst.
+  (def- commit-peek-blk ((raw &u8-vec) (rbase i64) (b PeekBlk) (cap i64) (maxo i64) (budget i64)
+                         (stream-cap i64) (cp (pair i32-vec i32-vec)) (dst !u8-vec)) -> !u8-vec
+    (let ((st0 (u8-vec-u56-at dst 40)))
+      (if (fx< st0 8)
+        dst
+        (let* ((olen (fx- st0 8)) (crc (u8-vec-u56-at dst 24))
+               (left (fx- maxo olen)) (room (if (fx< cap left) cap left))
+               (bl (let ((b0 (fx+ room (fxshr room 2)))) (if (fx< b0 budget) b0 budget)))
+               (n (peekblk-n b)) (o (peekblk-orig b)))
+          (cond ((fx>= o bl) (u8-vec-set-u56 dst 40 4))
+                ((fx> n bl) (u8-vec-set-u56 dst 40 5))
+                (t (finish-bi-block raw rbase n t (i32-vec-make 0 0) 0 0 olen room stream-cap
+                                    (peekblk-want b) crc cp dst)))))))
+
+  ;; Finishes two remaining forward-LF cursors in MLP=2 lockstep, then any leftover single tail.
+  (def- finish-two-lf ((tabs &i32-vec) (j1 i64) (n1 i64) (b1 i64) (j2 i64) (n2 i64) (b2 i64) (p i64) (raw !u8-vec)) -> !u8-vec
+    (let* ((s2 (if (fx< n1 n2) n1 n2))
+           ((r1 !u8-vec) (if (fx> s2 p) (bwt/walk-lf-pair tabs j1 j2 raw p s2 b1 b2) raw))
+           (k1 (if (fx> s2 p) (u8-vec-u32-at r1 0) j1))
+           (k2 (if (fx> s2 p) (u8-vec-u32-at r1 4) j2))
+           ((r2 !u8-vec) (if (fx> n1 s2) (bwt/walk-lf-solo tabs k1 r1 s2 n1 b1) r1)))
+      (if (fx> n2 s2) (bwt/walk-lf-solo tabs k2 r2 s2 n2 b2) r2)))
+
+  ;; Walks 3 blocks in MLP=3 lockstep, finishing any remaining 2 blocks in MLP=2 lockstep.
+  (def- walk-tri-lf ((tabs &i32-vec) (o1 i64) (n1 i64) (o2 i64) (n2 i64) (o3 i64) (n3 i64) (raw !u8-vec)) -> !u8-vec
+    (let* ((off2 n1) (off3 (fx+ n1 n2))
+           (s12 (if (fx< n1 n2) n1 n2)) (s123 (if (fx< s12 n3) s12 n3))
+           (baseB (fx+ 16 n1)) (baseC (fx+ baseB n2))
+           ((r1 !u8-vec) (bwt/walk-lf-tri tabs o1 (fx+ off2 o2) (fx+ off3 o3) raw 0 s123 baseB baseC))
+           (jA (u8-vec-u32-at r1 0)) (jB (u8-vec-u32-at r1 4)) (jC (u8-vec-u32-at r1 8)))
+      (cond ((fx= n3 s123) (finish-two-lf tabs jA n1 16 jB n2 baseB s123 r1))
+            ((fx= n2 s123) (finish-two-lf tabs jA n1 16 jC n3 baseC s123 r1))
+            (t (finish-two-lf tabs jB n2 baseB jC n3 baseC s123 r1)))))
+
+  ;; Walks 4 blocks in MLP=4 forward-only LF lockstep into raw[16..16+n1+n2+n3+n4) (4 bytes/symbol).
+  (def- walk-quad-lf ((tabs &i32-vec) (o1 i64) (n1 i64) (o2 i64) (n2 i64) (o3 i64) (n3 i64)
+                      (o4 i64) (n4 i64) (raw !u8-vec)) -> !u8-vec
+    (let* ((off2 n1) (off3 (fx+ n1 n2)) (off4 (fx+ off3 n3))
+           (s12 (if (fx< n1 n2) n1 n2)) (s34 (if (fx< n3 n4) n3 n4)) (s (if (fx< s12 s34) s12 s34))
+           (baseB (fx+ 16 n1)) (baseC (fx+ baseB n2)) (baseD (fx+ baseC n3))
+           ((r1 !u8-vec) (bwt/walk-lf-quad tabs o1 (fx+ off2 o2) (fx+ off3 o3) (fx+ off4 o4)
+                                           raw 0 s baseB baseC baseD))
+           (jA (u8-vec-u32-at r1 0)) (jB (u8-vec-u32-at r1 4))
+           (jC (u8-vec-u32-at r1 8)) (jD (u8-vec-u32-at r1 12))
+           ((r2 !u8-vec) (if (fx> n1 s) (bwt/walk-lf-solo tabs jA r1 s n1 16) r1))
+           ((r3 !u8-vec) (if (fx> n2 s) (bwt/walk-lf-solo tabs jB r2 s n2 baseB) r2))
+           ((r4 !u8-vec) (if (fx> n3 s) (bwt/walk-lf-solo tabs jC r3 s n3 baseC) r3)))
+      (if (fx> n4 s) (bwt/walk-lf-solo tabs jD r4 s n4 baseD) r4)))
+
+  ;; Walks one paired medium block group in MLP=4 bidirectional lockstep with exact cycle-meet flags in raw[0].
   (def- walk-pair-bi ((tabs &i32-vec) (o1 i64) (n1 i64) (o2 i64) (n2 i64) (raw !u8-vec)) -> !u8-vec
-    (let* ((off2 (fxshl n1 1))
-           (sA (fxshr n1 1)) (sB (fxshr n2 1))
-           (s12 (if (fx< sA sB) sA sB))
+    (let* ((off2 (fxshl n1 1)) (sA (fxshr n1 1)) (sB (fxshr n2 1)) (s12 (if (fx< sA sB) sA sB))
            (endA (fx- (fx+ 16 n1) 1)) (baseB (fx+ 16 n1)) (endB (fx- (fx+ baseB n2) 1))
            ((r1 !u8-vec) (bwt/walk-bi-quad tabs o1 (fx+ n1 o1) (fx+ off2 o2) (fx+ (fx+ off2 n2) o2)
                                            raw 0 s12 endA baseB endB))
            (jA0 (u8-vec-u32-at r1 0)) (kA0 (u8-vec-u32-at r1 4))
            (jB0 (u8-vec-u32-at r1 8)) (kB0 (u8-vec-u32-at r1 12))
            ((r2 !u8-vec) (if (fx> sA s12) (bwt/walk-bi-solo tabs jA0 kA0 r1 s12 sA 16 endA) r1))
-           (jA1 (if (fx> sA s12) (u8-vec-u32-at r2 0) jA0))
-           (kA1 (if (fx> sA s12) (u8-vec-u32-at r2 4) kA0))
+           (jA1 (if (fx> sA s12) (u8-vec-u32-at r2 0) jA0)) (kA1 (if (fx> sA s12) (u8-vec-u32-at r2 4) kA0))
            ((r3 !u8-vec) (if (fx> sB s12) (bwt/walk-bi-solo tabs jB0 kB0 r2 s12 sB baseB endB) r2))
-           (jB1 (if (fx> sB s12) (u8-vec-u32-at r3 0) jB0))
-           (kB1 (if (fx> sB s12) (u8-vec-u32-at r3 4) kB0))
+           (jB1 (if (fx> sB s12) (u8-vec-u32-at r3 0) jB0)) (kB1 (if (fx> sB s12) (u8-vec-u32-at r3 4) kB0))
            (oddA (fx= (fxand n1 1) 1)) (oddB (fx= (fxand n2 1) 1))
-           (eA (if oddA (i32-vec-ref tabs jA1) 0))
-           (eB (if oddB (i32-vec-ref tabs jB1) 0))
+           (eA (if oddA (i32-vec-ref tabs jA1) 0)) (eB (if oddB (i32-vec-ref tabs jB1) 0))
            ((r4 !u8-vec) (if oddA (u8-vec-set r3 (fx+ 16 sA) (fxand eA 255)) r3))
            ((r5 !u8-vec) (if oddB (u8-vec-set r4 (fx+ baseB sB) (fxand eB 255)) r4))
-           (jA2 (if oddA (fxshr eA 8) jA1))
-           (jB2 (if oddB (fxshr eB 8) jB1))
-           (mA (if (fx= jA2 (fx- kA1 n1)) 1 0))
-           (mB (if (fx= jB2 (fx- kB1 n2)) 2 0)))
-      (u8-vec-set r5 0 (fxor mA mB))))
+           (jA2 (if oddA (fxshr eA 8) jA1)) (jB2 (if oddB (fxshr eB 8) jB1)))
+      (u8-vec-set r5 0 (fxor (if (fx= jA2 (fx- kA1 n1)) 1 0) (if (fx= jB2 (fx- kB1 n2)) 2 0)))))
 
-  ;; Walks one solo large block (tr1) in MLP=2 bidirectional lockstep into raw[16..16+n1), storing meet flag in raw[0].
+  ;; Walks one solo large block in MLP=2 bidirectional lockstep with exact cycle-meet flag in raw[0].
   (def- walk-solo-bi ((tabs &i32-vec) (o1 i64) (n1 i64) (raw !u8-vec)) -> !u8-vec
     (let* ((sA (fxshr n1 1))
            ((r1 !u8-vec) (bwt/walk-bi-solo tabs o1 (fx+ n1 o1) raw 0 sA 16 (fx- (fx+ 16 n1) 1)))
            (jA0 (u8-vec-u32-at r1 0)) (kA0 (u8-vec-u32-at r1 4))
-           (oddA (fx= (fxand n1 1) 1))
-           (eA (if oddA (i32-vec-ref tabs jA0) 0))
+           (oddA (fx= (fxand n1 1) 1)) (eA (if oddA (i32-vec-ref tabs jA0) 0))
            ((r2 !u8-vec) (if oddA (u8-vec-set r1 (fx+ 16 sA) (fxand eA 255)) r1))
            (jA1 (if oddA (fxshr eA 8) jA0)))
       (u8-vec-set r2 0 (if (fx= jA1 (fx- kA0 n1)) 1 0))))
 
+  ;; Commits a bidirectional 2-block batch from raw into dst (exact cycle-meet fallback via tabs).
+  (def- commit-pair-bi ((r1 &u8-vec) (t2 &i32-vec) (n1 i64) (o1 i64) (want i64) (mb2 PeekBlk)
+                        (olen i64) (room i64) (cap i64) (maxo i64) (budget i64) (stream-cap i64) (crc i64)
+                        (cp (pair i32-vec i32-vec)) (dst !u8-vec)) -> !u8-vec
+    (let* ((flags (u8-vec-ref r1 0)) (n2 (peekblk-n mb2)) (tot12 (fx+ n1 n2))
+           ((d0 !u8-vec) (bwt/ensure-dst dst (fx+ 48 olen) (fx+ tot12 (fx+ (fxshr tot12 3) (fxshr tot12 4))) stream-cap stream-cap))
+           ((d1 !u8-vec) (finish-bi-block r1 16 n1 (not (fx= (fxand flags 1) 0)) t2 0 o1
+                                          olen room stream-cap want crc cp d0))
+           (st1 (u8-vec-u56-at d1 40)))
+      (if (fx< st1 8) d1
+        (let* ((olen1 (fx- st1 8)) (crc1 (u8-vec-u56-at d1 24))
+               (l2 (fx- maxo olen1)) (room2 (if (fx< cap l2) cap l2))
+               (bl2 (let ((b2 (fx+ room2 (fxshr room2 2)))) (if (fx< b2 budget) b2 budget))))
+          (cond ((fx>= (peekblk-orig mb2) bl2) (u8-vec-set-u56 d1 40 4))
+                ((fx> n2 bl2) (u8-vec-set-u56 d1 40 5))
+                (t (finish-bi-block r1 (fx+ 16 n1) n2 (not (fx= (fxand flags 2) 0))
+                                    t2 (fxshl n1 1) (peekblk-orig mb2)
+                                    olen1 room2 stream-cap (peekblk-want mb2) crc1 cp d1)))))))
+
+  ;; Zero-raw dst-tail 2-block forward-LF batch (4 B/sym tabs, 0 B raw -> <15 MiB Peak RSS on -9!).
+  ;; Stores status in dst[40..46] (1..5 = error, else olen2 + 8) and updated stream CRC in dst[24..30].
+  (def- run-pair-lf-inplace ((t2 &i32-vec) (n1 i64) (o1 i64) (want i64) (mb2 PeekBlk)
+                             (olen i64) (room i64) (cap i64) (maxo i64) (budget i64) (stream-cap i64) (crc i64)
+                             (cp (pair i32-vec i32-vec)) (dst !u8-vec)) -> !u8-vec
+    (let* ((baseA (fx+ 48 olen)) (end-cap1 (fx+ baseA room)) (n2 (peekblk-n mb2)) (tot12 (fx+ n1 n2))
+           (s12 (if (fx< n1 n2) n1 n2))
+           (est-tot (fx+ tot12 (fx+ (fxshr tot12 3) (fxshr tot12 4))))
+           (need-tail (fx+ (fx+ n1 (fxshr n1 2)) n2))
+           (est-d (if (fx> est-tot need-tail) est-tot need-tail))
+           (tail-cap (let ((tc (fx+ baseA need-tail))) (if (fx> tc stream-cap) tc stream-cap)))
+           ((d0 !u8-vec) (bwt/ensure-dst dst baseA est-d tail-cap stream-cap))
+           (baseB (fx- (fx- (u8-vec-len d0) 16) n2))
+           (limA (if (fx< baseB end-cap1) baseB end-cap1))
+           ((d1 !u8-vec) (if (fx> limA (fx+ baseA 260))
+                           (bwt/walk-lf-pair-inplace t2 o1 (fx+ n1 (peekblk-orig mb2)) 0 s12 256 baseA limA baseB d0)
+                           (u8-vec-set-u56 (u8-vec-set-u32 (u8-vec-set-u32 (u8-vec-set-u32 (u8-vec-set-u32 d0 0 o1)
+                             4 (fx+ n1 (peekblk-orig mb2))) 8 0) 12 256) 16 baseA)))
+           (jA1 (u8-vec-u32-at d1 0)) (jB1 (u8-vec-u32-at d1 4))
+           (p1 (u8-vec-u32-at d1 8)) (stA1 (u8-vec-u32-at d1 12)) (oA1 (u8-vec-u56-at d1 16))
+           ((d2 !u8-vec) (if (fx< p1 n2) (bwt/walk-lf-solo t2 jB1 d1 p1 n2 baseB) d1))
+           (b-rescued (if (fx< p1 n1) (u8-vec-copy (u8-vec-make n2 0) 0 d2 baseB n2) (u8-vec-make 0 0)))
+           ((dA !u8-vec) (if (fx< p1 n1)
+                           (bwt/walk-rle1-resume t2 jA1 (fx- n1 p1) stA1 oA1 (fx- n1 p1) end-cap1 stream-cap d2)
+                           (u8-vec-set-u56 d2 0 (if (fx>= stA1 1536) 1 (fx+ (fx- oA1 48) 2)))))
+           (hdrA (u8-vec-u56-at dA 0)))
+      (cond
+        ((fx= hdrA 0) (u8-vec-set-u56 dA 40 1))
+        ((fx= hdrA 1) (u8-vec-set-u56 dA 40 2))
+        (t (let* ((olen1 (fx- hdrA 2)) (got1 (crc32-u8vec dA baseA (fx+ 48 olen1) cp)))
+             (if (not (fx= got1 want)) (u8-vec-set-u56 dA 40 3)
+               (let* ((crc1 (bits/combine crc got1)) (l2 (fx- maxo olen1)) (room2 (if (fx< cap l2) cap l2))
+                      (bl2 (let ((b2 (fx+ room2 (fxshr room2 2)))) (if (fx< b2 budget) b2 budget))))
+                 (cond
+                   ((fx>= (peekblk-orig mb2) bl2) (u8-vec-set-u56 dA 40 4))
+                   ((fx> n2 bl2) (u8-vec-set-u56 dA 40 5))
+                   (t (let* ((base2 (fx+ 48 olen1)) (ec2 (fx+ base2 room2))
+                             ((dB !u8-vec) (if (fx< p1 n1)
+                                             (bwt/rle1-expand-into b-rescued 0 n2 base2 ec2 stream-cap dA)
+                                             (bwt/rle1-expand-inplace baseB (fx+ baseB n2) base2 ec2 stream-cap dA)))
+                             (hdrB (u8-vec-u56-at dB 0)))
+                        (cond ((fx= hdrB 0) (u8-vec-set-u56 dB 40 1))
+                              ((fx= hdrB 1) (u8-vec-set-u56 dB 40 2))
+                              (t (let* ((olen2 (fx- hdrB 2)) (got2 (crc32-u8vec dB base2 (fx+ 48 olen2) cp)))
+                                   (if (not (fx= got2 (peekblk-want mb2)))
+                                     (u8-vec-set-u56 dB 40 3)
+                                     (u8-vec-set-u56 (u8-vec-set-u56 dB 24 (bits/combine crc1 got2)) 40 (fx+ olen2 8))))))))))))))))
+
+  ;; Commits a 3-block forward-LF batch from raw into dst, writing status in dst[40..46] and CRC in dst[24..30].
+  (def- commit-tri-lf ((r1 &u8-vec) (t3 &i32-vec) (n1 i64) (o1 i64) (want i64) (mb2 PeekBlk) (mb3 PeekBlk)
+                       (olen i64) (room i64) (cap i64) (maxo i64) (budget i64) (stream-cap i64) (crc i64)
+                       (cp (pair i32-vec i32-vec)) (dst !u8-vec)) -> !u8-vec
+    (let* ((n2 (peekblk-n mb2)) (tot12 (fx+ n1 n2)) (tot123 (fx+ tot12 (peekblk-n mb3)))
+           ((d0 !u8-vec) (bwt/ensure-dst dst (fx+ 48 olen) (fx+ tot123 (fx+ (fxshr tot123 3) (fxshr tot123 4))) stream-cap stream-cap))
+           ((d1 !u8-vec) (finish-bi-block r1 16 n1 t t3 0 o1 olen room stream-cap want crc cp d0))
+           ((d2 !u8-vec) (commit-peek-blk r1 (fx+ 16 n1) mb2 cap maxo budget stream-cap cp d1)))
+      (commit-peek-blk r1 (fx+ 16 tot12) mb3 cap maxo budget stream-cap cp d2)))
+
+  ;; Commits a 4-block forward-LF batch from raw into dst, writing status in dst[40..46] and CRC in dst[24..30].
+  (def- commit-quad-lf ((r1 &u8-vec) (t4 &i32-vec) (n1 i64) (o1 i64) (want i64) (mb2 PeekBlk) (mb3 PeekBlk) (mb4 PeekBlk)
+                        (olen i64) (room i64) (cap i64) (maxo i64) (budget i64) (stream-cap i64) (crc i64)
+                        (cp (pair i32-vec i32-vec)) (dst !u8-vec)) -> !u8-vec
+    (let* ((n2 (peekblk-n mb2)) (tot12 (fx+ n1 n2)) (tot123 (fx+ tot12 (peekblk-n mb3)))
+           (tot4 (fx+ tot123 (peekblk-n mb4)))
+           ((d0 !u8-vec) (bwt/ensure-dst dst (fx+ 48 olen) (fx+ tot4 (fx+ (fxshr tot4 3) (fxshr tot4 4))) stream-cap stream-cap))
+           ((d1 !u8-vec) (finish-bi-block r1 16 n1 t t4 0 o1 olen room stream-cap want crc cp d0))
+           ((d2 !u8-vec) (commit-peek-blk r1 (fx+ 16 n1) mb2 cap maxo budget stream-cap cp d1))
+           ((d3 !u8-vec) (commit-peek-blk r1 (fx+ 16 tot12) mb3 cap maxo budget stream-cap cp d2)))
+      (commit-peek-blk r1 (fx+ 16 tot123) mb4 cap maxo budget stream-cap cp d3)))
+
   ;; Unified self-tail-recursive member and block decoder (O(1) stack on Wasm32 --wasm-no-tail-call).
-  ;; Reuses one shared bidirectional [LF|FL] table (tabs), one raw BWT scratch (raw), and one contiguous output buffer (dst),
-  ;; walking adjacent large blocks at MLP=4 and solo large blocks at MLP=2 with exact cycle verification and sequential error order.
-  (def- decode-loop ((s str) (p i64) (lim lim/CodecLimits) (budget i64) (crc i64) (tab i32-vec)
+  ;; Uses zero-raw dst-tail forward-LF pairs for large blocks (<15 MiB RSS), 3-4 block forward-LF lockstep for
+  ;; medium blocks (-1..-5), and bidirectional cycle-meet verified walkers for solo/small paired blocks.
+  (def- decode-loop ((s str) (p i64) (lim lim/CodecLimits) (budget i64) (crc i64) (cp (pair i32-vec i32-vec))
                      (olen i64) (tabs !i32-vec) (raw !u8-vec) (dst !u8-vec)) -> (res/Result str str)
     (if (fx< budget 0)
       (cond
@@ -107,97 +291,109 @@
         ((or (fx> (fx+ p 4) (len s)) (not (string-eq-at s p "BZh"))) (res/Err "bzip2: invalid stream header"))
         (t (let* ((level (fx- (byte s (fx+ p 3)) 48)) (b (fx* level 100000)) (cap (lim/codeclimits-max-block-bytes lim)))
              (if (or (fx< level 1) (fx> level 9)) (res/Err "bzip2: invalid block-size digit")
-               (decode-loop s (fxshl (fx+ p 4) 3) lim (if (fx< b cap) b cap) 0 tab olen tabs raw dst)))))
-      (let ((magic (bits/read-bits s p 48))
-            (want (bits/read-bits s (fx+ p 48) 32))
-            (q (fx+ p 80)))
+               (decode-loop s (fxshl (fx+ p 4) 3) lim (if (fx< b cap) b cap) 0 cp olen tabs raw dst)))))
+      (let ((magic (bits/read-bits s p 48)) (want (bits/read-bits s (fx+ p 48) 32)) (q (fx+ p 80)))
         (cond
           ((fx< want 0) (res/Err "bzip2: truncated block marker or CRC"))
           ((fx= magic (bits/eos-magic))
            (let ((pad (fxand (fx- 0 q) 7)))
              (cond ((not (fx= want crc)) (res/Err "bzip2: stream CRC mismatch"))
                    ((not (fx= (bits/read-bits s q pad) 0)) (res/Err "bzip2: invalid stream padding"))
-                   (t (decode-loop s (fxshr (fx+ q pad) 3) lim -1 0 tab olen tabs raw dst)))))
+                   (t (decode-loop s (fxshr (fx+ q pad) 3) lim -1 0 cp olen tabs raw dst)))))
           ((not (fx= magic (bits/block-magic))) (res/Err "bzip2: invalid block magic"))
           (t
-           (let* ((cap (lim/codeclimits-max-block-bytes lim))
-                  (maxo (lim/codeclimits-max-output-bytes lim))
-                  (left (fx- maxo olen))
-                  (room (if (fx< cap left) cap left))
+           (let* ((cap (lim/codeclimits-max-block-bytes lim)) (maxo (lim/codeclimits-max-output-bytes lim))
+                  (left (fx- maxo olen)) (room (if (fx< cap left) cap left))
                   (bwt-lim (let ((bl (fx+ room (fxshr room 2)))) (if (fx< bl budget) bl budget))))
              (match (dec/parse-block-u8 s q bwt-lim)
                ((dec/ParsedU8Err err) (res/Err err))
                ((dec/ParsedU8Ok tr1 n1 o1 r1 end1 c1)
-                (let ((baseA (fx+ 48 olen))
-                      (end-cap1 (fx+ (fx+ 48 olen) room))
-                      (stream-cap (fx+ 48 maxo)))
+                (let ((baseA (fx+ 48 olen)) (end-cap1 (fx+ (fx+ 48 olen) room)) (stream-cap (fx+ 48 maxo)))
                   (cond
                     ((fx= r1 1)
                      (match (rle/decode (bwt/inverse (bytes-from-tvec tr1 0 n1) o1) t room)
                        ((res/Err err) (res/Err err))
                        ((res/Ok data)
-                        (let ((got (bits/crc32 data 0 (len data) tab)) (dn (len data)))
+                        (let ((got (bits/crc32 data 0 (len data) (car cp))) (dn (len data)))
                           (if (not (fx= got want)) (res/Err "bzip2: block CRC mismatch")
                             (let* (((d0 !u8-vec) (bwt/ensure-dst dst baseA dn end-cap1 stream-cap))
                                    ((d1 !u8-vec) (if (fx= dn 0) d0 (u8-vec-copy-str d0 baseA data))))
-                              (decode-loop s end1 lim budget (bits/combine crc got) tab (fx+ olen dn) tabs raw d1)))))))
+                              (decode-loop s end1 lim budget (bits/combine crc got) cp (fx+ olen dn) tabs raw d1)))))))
                     ((or (fx< n1 8192) (fx> n1 1048575))
                      (let* (((d1 !u8-vec) (bwt/walk-rle1-into-u8 tr1 n1 o1 c1 baseA end-cap1 stream-cap dst))
                             (hdr (u8-vec-u56-at d1 0)))
                        (cond ((fx= hdr 0) (res/Err "bzip2: output exceeds limit"))
                              ((fx= hdr 1) (res/Err "bzip2: truncated RLE count"))
-                             (t (let* ((olen1 (fx- hdr 2)) (got (bits/crc32-u8vec d1 baseA (fx+ 48 olen1) tab)))
+                             (t (let* ((olen1 (fx- hdr 2)) (got (crc32-u8vec d1 baseA (fx+ 48 olen1) cp)))
                                   (if (not (fx= got want)) (res/Err "bzip2: block CRC mismatch")
-                                    (decode-loop s end1 lim budget (bits/combine crc got) tab olen1 tabs raw d1)))))))
+                                    (decode-loop s end1 lim budget (bits/combine crc got) cp olen1 tabs raw d1)))))))
                     (t
-                     (match (peek-block2 s end1 bwt-lim n1)
-                       ((dec/ParsedU8Ok tr2 n2 o2 r2 end2 c2)
-                        (let* ((want2 (bits/read-bits s (fx+ end1 48) 32))
-                               (need-t (fxshl (fx+ n1 n2) 1))
-                               (need-r (fx+ 32 (fx+ n1 n2)))
-                               ((t0 !i32-vec) (if (fx< (i32-vec-len tabs) need-t) (i32-vec-make (tabs-size need-t budget) 0) tabs))
-                               ((t1 !i32-vec) (bwt/scatter-bi-u8 tr1 n1 c1 0 t0))
-                               ((t2 !i32-vec) (bwt/scatter-bi-u8 tr2 n2 c2 (fxshl n1 1) t1))
-                               ((r0 !u8-vec) (if (fx< (u8-vec-len raw) need-r) (u8-vec-make need-r 0) raw))
-                               ((r1 !u8-vec) (walk-pair-bi t2 o1 n1 o2 n2 r0))
-                               (flags (u8-vec-ref r1 0))
-                               (est12 (fx+ (fx+ n1 n2) (fxshr (fx+ n1 n2) 2)))
-                               ((d0 !u8-vec) (bwt/ensure-dst dst baseA est12 stream-cap stream-cap))
-                               ((d1 !u8-vec) (finish-bi-block r1 16 n1 (not (fx= (fxand flags 1) 0)) t2 0 o1
-                                                              olen room stream-cap want tab d0))
-                               (st1 (u8-vec-u56-at d1 40)))
-                          (if (fx< st1 8) (res/Err (bi-err-msg st1))
-                            (let* ((olen1 (fx- st1 8)) (crc1 (bits/combine crc (u8-vec-u56-at d1 24)))
-                                   (l2 (fx- maxo olen1)) (room2 (if (fx< cap l2) cap l2))
-                                   (bl2 (let ((b2 (fx+ room2 (fxshr room2 2)))) (if (fx< b2 budget) b2 budget))))
-                              (cond
-                                ((fx>= o2 bl2) (res/Err "bzip2: invalid block header"))
-                                ((fx> n2 bl2) (res/Err "bzip2: BWT block exceeds limit"))
-                                (t (let* (((d2 !u8-vec) (finish-bi-block r1 (fx+ 16 n1) n2 (not (fx= (fxand flags 2) 0))
-                                                                         t2 (fxshl n1 1) o2 olen1 room2 stream-cap want2 tab d1))
-                                          (st2 (u8-vec-u56-at d2 40)))
-                                     (if (fx< st2 8) (res/Err (bi-err-msg st2))
-                                       (decode-loop s end2 lim budget (bits/combine crc1 (u8-vec-u56-at d2 24))
-                                                    tab (fx- st2 8) t2 r1 d2)))))))))
-                       ((dec/ParsedU8Err _)
-                        (let* ((need-t (fxshl n1 1))
-                               (need-r (fx+ 32 n1))
-                               ((t0 !i32-vec) (if (fx< (i32-vec-len tabs) need-t) (i32-vec-make (tabs-size need-t budget) 0) tabs))
-                               ((t1 !i32-vec) (bwt/scatter-bi-u8 tr1 n1 c1 0 t0))
-                               ((r0 !u8-vec) (if (fx< (u8-vec-len raw) need-r) (u8-vec-make need-r 0) raw))
-                               ((r1 !u8-vec) (walk-solo-bi t1 o1 n1 r0))
-                               ((d1 !u8-vec) (finish-bi-block r1 16 n1 (fx= (u8-vec-ref r1 0) 1) t1 0 o1
-                                                              olen room stream-cap want tab dst))
-                               (st1 (u8-vec-u56-at d1 40)))
-                          (if (fx< st1 8) (res/Err (bi-err-msg st1))
-                            (decode-loop s end1 lim budget (bits/combine crc (u8-vec-u56-at d1 24))
-                                         tab (fx- st1 8) t1 r1 d1))))))))))))))))
+                     (let ((mb2 (peek-next-blk s end1 bwt-lim n1 2200000)))
+                       (if (null mb2)
+                         (let* ((need-t (fxshl n1 1)) (need-r (fx+ 32 n1))
+                                ((t0 !i32-vec) (if (fx< (i32-vec-len tabs) need-t) (i32-vec-make (tabs-size need-t) 0) tabs))
+                                ((t1 !i32-vec) (bwt/scatter-bi-u8 tr1 n1 c1 0 t0))
+                                ((r0 !u8-vec) (if (fx< (u8-vec-len raw) need-r) (u8-vec-make need-r 0) raw))
+                                ((r1 !u8-vec) (walk-solo-bi t1 o1 n1 r0))
+                                ((d1 !u8-vec) (finish-bi-block r1 16 n1 (fx= (u8-vec-ref r1 0) 1) t1 0 o1
+                                                               olen room stream-cap want crc cp dst))
+                                (st1 (u8-vec-u56-at d1 40)))
+                           (if (fx< st1 8) (res/Err (bi-err-msg st1))
+                             (decode-loop s end1 lim budget (u8-vec-u56-at d1 24) cp (fx- st1 8) t1 r1 d1)))
+                         (let* ((n2 (peekblk-n mb2)) (tot12 (fx+ n1 n2))
+                                (mb3 (if (fx>= n1 500000) nil (peek-next-blk s (peekblk-end mb2) bwt-lim tot12 2200000))))
+                           (if (null mb3)
+                             (if (fx<= tot12 500000)
+                               (let* ((need-t (fxshl tot12 1)) (need-r (fx+ 32 tot12))
+                                      ((t0 !i32-vec) (if (fx< (i32-vec-len tabs) need-t) (i32-vec-make (tabs-size need-t) 0) tabs))
+                                      ((t2 !i32-vec) (bwt/scatter-bi-u8 (peekblk-tr mb2) n2 (peekblk-cnt mb2) (fxshl n1 1)
+                                                                        (bwt/scatter-bi-u8 tr1 n1 c1 0 t0)))
+                                      ((r0 !u8-vec) (if (fx< (u8-vec-len raw) need-r) (u8-vec-make need-r 0) raw))
+                                      ((r1 !u8-vec) (walk-pair-bi t2 o1 n1 (peekblk-orig mb2) n2 r0))
+                                      ((d2 !u8-vec) (commit-pair-bi r1 t2 n1 o1 want mb2 olen room cap maxo budget stream-cap crc cp dst))
+                                      (st2 (u8-vec-u56-at d2 40)))
+                                 (if (fx< st2 8) (res/Err (bi-err-msg st2))
+                                   (decode-loop s (peekblk-end mb2) lim budget (u8-vec-u56-at d2 24) cp (fx- st2 8) t2 r1 d2)))
+                               (let* (((t0 !i32-vec) (if (fx< (i32-vec-len tabs) tot12) (i32-vec-make (tabs-size tot12) 0) tabs))
+                                      ((t2 !i32-vec) (bwt/scatter-lf-u8-at (peekblk-tr mb2) n2 (peekblk-cnt mb2) n1
+                                                                           (bwt/scatter-lf-u8-at tr1 n1 c1 0 t0)))
+                                      ((d2 !u8-vec) (run-pair-lf-inplace t2 n1 o1 want mb2 olen room cap maxo budget stream-cap crc cp dst))
+                                      (st2 (u8-vec-u56-at d2 40)))
+                                 (if (fx< st2 8) (res/Err (bi-err-msg st2))
+                                   (decode-loop s (peekblk-end mb2) lim budget (u8-vec-u56-at d2 24) cp (fx- st2 8) t2 raw d2))))
+                             (let* ((n3 (peekblk-n mb3)) (tot123 (fx+ tot12 n3))
+                                    (mb4 (peek-next-blk s (peekblk-end mb3) bwt-lim tot123 2200000)))
+                               (if (null mb4)
+                                 (let* ((need-r (fx+ 32 tot123))
+                                        ((t0 !i32-vec) (if (fx< (i32-vec-len tabs) tot123) (i32-vec-make (tabs-size tot123) 0) tabs))
+                                        ((t3 !i32-vec) (bwt/scatter-lf-u8-at (peekblk-tr mb3) n3 (peekblk-cnt mb3) tot12
+                                                         (bwt/scatter-lf-u8-at (peekblk-tr mb2) n2 (peekblk-cnt mb2) n1
+                                                           (bwt/scatter-lf-u8-at tr1 n1 c1 0 t0))))
+                                        ((r0 !u8-vec) (if (fx< (u8-vec-len raw) need-r) (u8-vec-make need-r 0) raw))
+                                        ((r1 !u8-vec) (walk-tri-lf t3 o1 n1 (peekblk-orig mb2) n2 (peekblk-orig mb3) n3 r0))
+                                        ((d3 !u8-vec) (commit-tri-lf r1 t3 n1 o1 want mb2 mb3 olen room cap maxo budget stream-cap crc cp dst))
+                                        (st3 (u8-vec-u56-at d3 40)))
+                                   (if (fx< st3 8) (res/Err (bi-err-msg st3))
+                                     (decode-loop s (peekblk-end mb3) lim budget (u8-vec-u56-at d3 24) cp (fx- st3 8) t3 r1 d3)))
+                                 (let* ((n4 (peekblk-n mb4)) (tot4 (fx+ tot123 n4)) (need-r (fx+ 32 tot4))
+                                        ((t0 !i32-vec) (if (fx< (i32-vec-len tabs) tot4) (i32-vec-make (tabs-size tot4) 0) tabs))
+                                        ((t4 !i32-vec) (bwt/scatter-lf-u8-at (peekblk-tr mb4) n4 (peekblk-cnt mb4) tot123
+                                                         (bwt/scatter-lf-u8-at (peekblk-tr mb3) n3 (peekblk-cnt mb3) tot12
+                                                           (bwt/scatter-lf-u8-at (peekblk-tr mb2) n2 (peekblk-cnt mb2) n1
+                                                             (bwt/scatter-lf-u8-at tr1 n1 c1 0 t0)))))
+                                        ((r0 !u8-vec) (if (fx< (u8-vec-len raw) need-r) (u8-vec-make need-r 0) raw))
+                                        ((r1 !u8-vec) (walk-quad-lf t4 o1 n1 (peekblk-orig mb2) n2 (peekblk-orig mb3) n3
+                                                                    (peekblk-orig mb4) n4 r0))
+                                        ((d4 !u8-vec) (commit-quad-lf r1 t4 n1 o1 want mb2 mb3 mb4 olen room cap maxo budget stream-cap crc cp dst))
+                                        (st4 (u8-vec-u56-at d4 40)))
+                                   (if (fx< st4 8) (res/Err (bi-err-msg st4))
+                                     (decode-loop s (peekblk-end mb4) lim budget (u8-vec-u56-at d4 24) cp (fx- st4 8) t4 r1 d4))))))))))))))))))))
 
   ;; Checks options and parses all members under one cumulative allocation budget.
   (def bzip2-decode-opts ((s str) (lim lim/CodecLimits)) -> (res/Result str str)
     (cond ((not (lim/valid-limits? lim)) (res/Err "bzip2: invalid codec limits"))
           ((fx< (len s) 4) (res/Err "bzip2: truncated stream header"))
-          (t (decode-loop s 0 lim -1 0 (bits/crc-table (len s)) 0
+          (t (decode-loop s 0 lim -1 0 (make-crc-pair (len s)) 0
                           (i32-vec-make 0 0) (u8-vec-make 0 0) (u8-vec-make 0 0)))))
 
   ;; The default decoder checks both checksums and caps aggregate output at 64 MiB.

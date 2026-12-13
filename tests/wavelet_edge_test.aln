@@ -497,6 +497,23 @@
                ((res/Ok v) (and (wf/wavelet-finite? v) (f64> v 1.4e308))))))
     (and c1 c2 c3 m1)))
 
+;; Pins bit-exact serial == par parity on m=16384 (odd-log2 r=128 4x4 L1-blocked cwt-4s-tr2-strip) and ph=6 Nyquist scale.
+(def- check-cwt-4s-nyquist-tr2 () -> bool
+  (let* ((x (fuzz-fvec-loop (f64-vec-make 16384 0.0) 0 16384 771122 nil))
+         (sc (f64-vec-from-list (list 0.75 1.5 4.0 16.0)))
+         (r-ser (w2/cwt-morlet x sc 6.0))
+         (r-par (w2/cwt-morlet-par x sc 6.0)))
+    (match r-ser
+      ((res/Err _) nil)
+      ((res/Ok cs)
+       (match r-par
+         ((res/Err _) nil)
+         ((res/Ok cp)
+          (and (wf/wavelet-vec-finite? (w2/cwtcomplex-re cs))
+               (wf/wavelet-vec-finite? (w2/cwtcomplex-im cs))
+               (equal (w2/cwtcomplex-re cs) (w2/cwtcomplex-re cp))
+               (equal (w2/cwtcomplex-im cs) (w2/cwtcomplex-im cp)))))))))
+
 ;; Full hostile + wide-int + 56,000-trial fuzz entry point (--strict-types --caps none).
 (def main () -> str
   (assert! (check-wide-ints) "wide ints")
@@ -506,6 +523,7 @@
   (assert! (check-cwt-slabs) "cwt slabs")
   (assert! (check-cwt-r4-stack-safe) "cwt r4 stack safe")
   (assert! (check-cwt-peak-and-mad-overflow) "cwt peak and mad overflow")
+  (assert! (check-cwt-4s-nyquist-tr2) "cwt 4s nyquist and tr2")
   (let ((n (fuzz-loop 0 56000 20261206 (i64-vec-make 1 0))))
     (cat "WAVELET_EDGE_OK trials=" (cat (str n) " raises=0"))))
 
@@ -518,5 +536,6 @@
   (assert! (check-cwt-slabs) "cwt slabs")
   (assert! (check-cwt-r4-stack-safe) "cwt r4 stack safe")
   (assert! (check-cwt-peak-and-mad-overflow) "cwt peak and mad overflow")
+  (assert! (check-cwt-4s-nyquist-tr2) "cwt 4s nyquist and tr2")
   (let ((n (fuzz-loop 0 2000 20261206 (i64-vec-make 1 0))))
     (cat "WAVELET_EDGE_OK trials=" (cat (str n) " raises=0"))))
