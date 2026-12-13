@@ -460,8 +460,16 @@
   (def- bkt-end-fx ((ts i64-vec) (i i64) (n i64) (lim i64)) -> i64
     (if (and (fx< i n) (fx< (fx-at ts i) lim)) (bkt-end-fx ts (fx+ i 1) n lim) i))
 
+  ;; Single-pass fixnum check + (min, max) scan over ts[i..n); returns (values all-fx? mn mx).
+  (def- ts-fx-bounds ((ts i64-vec) (i i64) (n i64) (mn i64) (mx i64)) -> (values bool i64 i64)
+    (if (fx>= i n) (values t mn mx)
+      (let ((x (i64-vec-ref ts i)))
+        (if (not (fixnump x)) (values nil 0 0)
+          (ts-fx-bounds ts (fx+ i 1) n (if (fx< x mn) x mn) (if (fx> x mx) x mx))))))
+
   ;; Compact fixnum tumbling-bucket rollup: sequential lim += size (0 idiv on contiguous buckets!),
   ;; writes directly into ba/bm via 4-param bkt-end-fx + zero-boxing bkt-sum/fmax!
+  ;; Adds +0.0 to x0 so all-(-0.0) buckets yield +0.0, matching reference (fsum vs i j 0.0).
   (def- bkt-loop-fx ((ts i64-vec) (vs f64-vec) (i i64) (n i64) (size i64) (prev-lim i64) (k i64)
                      (bs !i64-vec) (bc !i64-vec) (ba !f64-vec) (bm !f64-vec))
       -> (values i64 i64-vec i64-vec f64-vec f64-vec)
@@ -472,32 +480,41 @@
              (j (bkt-end-fx ts (fx+ i 1) n lim))
              (cnt (fx- j i))
              (x0 (f64-vec-ref vs i))
-             (avg (f64/ (fsum vs (fx+ i 1) j x0) (f64 cnt)))
+             (avg (f64/ (fsum vs (fx+ i 1) j (f64+ 0.0 x0)) (f64 cnt)))
              (mx (if (f64= x0 x0) (fmax-loop vs (fx+ i 1) j x0) (fextreme vs i j t))))
         (bkt-loop-fx ts vs j n size lim (fx+ k 1)
                      (i64-vec-set bs k bt) (i64-vec-set bc k cnt)
                      (f64-vec-set ba k avg) (f64-vec-set bm k mx)))))
 
   ;; Single-pass tumbling-bucket rollup computing (values count starts counts avg max) in packed vectors
-  ;; with zero intermediate lists; falls back cleanly to bucket-bounds/bucket-values on BigInt timestamps.
+  ;; with zero intermediate lists; works for any timestamp order and falls back cleanly on BigInt timestamps.
   (def bucket-avg-max ((sm g/Samples) (size int)) -> (values i64 i64-vec i64-vec f64-vec f64-vec)
     (let* ((ts (g/samples-ts sm)) (vs (g/samples-vals sm)) (n (i64-vec-len ts)))
-      (cond
-        ((fx= n 0) (values 0 (i64-vec-make 0 0) (i64-vec-make 0 0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)))
-        ((and (fixnump size) (fixnump (i64-vec-ref ts 0)) (fixnump (i64-vec-ref ts (fx- n 1)))
-              (fixnump (+ (i64-vec-ref ts (fx- n 1)) (* 2 size))) (fixnump (- (i64-vec-ref ts 0) size)))
-         (let* ((sz (fx+ size 0))
-                (t0 (floor-to-fx (fx-at ts 0) sz))
-                (t1 (floor-to-fx (fx-at ts (fx- n 1)) sz))
-                (est (fx+ (fx/ (fx- t1 t0) sz) 1))
-                (cap (if (fx< est n) est n)))
-           (bkt-loop-fx ts vs 0 n sz t0 0 (i64-vec-make cap 0) (i64-vec-make cap 0)
-                        (f64-vec-make cap 0.0) (f64-vec-make cap 0.0))))
-        (t
-         (let* ((bs (bucket-bounds sm size)) (m (length bs))
-                (avg (bucket-values sm bs 0)) (mx (bucket-values sm bs 2)))
-           (values m (i64-vec-from-list (bkt-starts-list bs nil))
-                   (i64-vec-from-list (bucket-counts bs)) avg mx))))))
+      (if (fx= n 0)
+        (values 0 (i64-vec-make 0 0) (i64-vec-make 0 0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0))
+        (let ((tfirst (i64-vec-ref ts 0)))
+          (if (and (fixnump size) (> size 0) (fixnump tfirst))
+            (bind ((ok-fx bool) (mn i64) (mx i64)) (ts-fx-bounds ts 1 n tfirst tfirst)
+              (if (and ok-fx (fixnump (+ mx (* 2 size))) (fixnump (- mn size)))
+                (let* ((sz (fx+ size 0))
+                       (t0 (floor-to-fx tfirst sz))
+                       (bmin (floor-to-fx mn sz))
+                       (bmax (floor-to-fx mx sz))
+                       (cap (if (fixnump (- bmax bmin))
+                              (let ((est (fx+ (fx/ (fx- bmax bmin) sz) 1)))
+                                (if (and (fx> est 0) (fx< est n)) est n))
+                              n)))
+                  (bkt-loop-fx ts vs 0 n sz t0 0 (i64-vec-make cap 0) (i64-vec-make cap 0)
+                               (f64-vec-make cap 0.0) (f64-vec-make cap 0.0)))
+                (bucket-avg-max-slow sm size)))
+            (bucket-avg-max-slow sm size))))))
+
+  ;; Exact BigInt/general fallback for bucket-avg-max via bucket-bounds and bucket-values.
+  (def- bucket-avg-max-slow ((sm g/Samples) (size int)) -> (values i64 i64-vec i64-vec f64-vec f64-vec)
+    (let* ((bs (bucket-bounds sm size)) (m (length bs))
+           (avg (bucket-values sm bs 0)) (mx (bucket-values sm bs 2)))
+      (values m (i64-vec-from-list (bkt-starts-list bs nil))
+              (i64-vec-from-list (bucket-counts bs)) avg mx)))
 
   ;; Extracts bucket start timestamps from bucket-bounds list in order (BigInt fallback).
   (def- bkt-starts-list ((bs (list (pair int (pair i64 i64)))) (acc (list int))) -> (list int)

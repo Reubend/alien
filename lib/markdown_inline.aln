@@ -1061,6 +1061,18 @@
                 ((o3 !strbuf) (if (fx<= (strbuf-len o2) 2) o2 (m-sb-push-str o2 "</tr>\n" cap))))
            (stream-table-body s meta (fx+ i 1) end nc al t refs o3 cap)))))
 
+  ;; True when a list-item content starting at s[c0..e) cannot begin a CommonMark block construct (thematic break,
+  ;; nested list, blockquote, heading, fence, HTML block, indented code, table, or ref-def) and allows GFM task boxes.
+  (def- safe-li-body? ((s str) (c0 i64) (e i64) (allow-task? bool)) -> bool
+    (if (fx>= c0 e) nil
+      (let ((b (byte s c0)))
+        (cond
+          ((safe-para-start? b) t)
+          ((and allow-task? (fx= b 91) (fx>= (fx- e c0) 5)
+                (or (string-eq-at s c0 "[x] ") (string-eq-at s c0 "[X] ") (string-eq-at s c0 "[ ] ")))
+           (safe-para-start? (byte s (fx+ c0 4))))
+          (t nil)))))
+
   ;; Finds end line of a clean tight top-level `- ` list (with optional 1-level `  - ` sub-lists) terminated by blank/EOF, or -1.
   (def- find-ulist-end ((s str) (meta i64-vec) (i i64) (cnt i64)) -> i64
     (if (fx>= i cnt) i
@@ -1072,9 +1084,9 @@
                       (and (fx< pn en) (or (fx= (byte s pn) 32)
                                            (and (fx>= (fx- en pn) 2) (fx= (byte s pn) 45) (fx= (byte s (fx+ pn 1)) 32))))))
              -1 i))
-          ((and (fx>= (fx- e p) 3) (fx= (byte s p) 45) (fx= (byte s (fx+ p 1)) 32) (not (fx= (byte s (fx+ p 2)) 32)))
+          ((and (fx>= (fx- e p) 3) (fx= (byte s p) 45) (fx= (byte s (fx+ p 1)) 32) (safe-li-body? s (fx+ p 2) e t))
            (find-ulist-end s meta (fx+ i 1) cnt))
-          ((and (fx>= (fx- e p) 5) (string-eq-at s p "  - ") (not (fx= (byte s (fx+ p 4)) 32)) (not (fx= (byte s (fx+ p 4)) 91)))
+          ((and (fx>= (fx- e p) 5) (string-eq-at s p "  - ") (safe-li-body? s (fx+ p 4) e nil))
            (find-ulist-end s meta (fx+ i 1) cnt))
           (t -1)))))
 

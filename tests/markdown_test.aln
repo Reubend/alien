@@ -662,12 +662,28 @@
            (match (md/md-to-html-opts e128 o128) ((r/Ok h) (fx> (len h) 1000)) ((r/Err _) nil)))
          (check-err (md/md-to-html-opts "ok" o129) "invalid max-depth" "max-depth 129 rejected cleanly"))))
 
+;; Verifies stream-md-to-html bails cleanly on spaced thematic breaks (§4.1) and block-opening list items.
+(def test-stream-fast-path-bails () -> bool
+  (and
+    (check-html "- - -" "<hr />\n" "spaced hyphen thematic break")
+    (check-html "- - - -" "<hr />\n" "4-hyphen spaced thematic break")
+    (check-html "* * *" "<hr />\n" "spaced asterisk thematic break")
+    (check-html "_ _ _" "<hr />\n" "spaced underscore thematic break")
+    (check-html "text\n- - -" "<p>text</p>\n<hr />\n" "paragraph followed by spaced thematic break")
+    (check-html "- - a" "<ul>\n<li>\n<ul>\n<li>a</li>\n</ul>\n</li>\n</ul>\n" "list item opening nested list")
+    (check-html "- > quoted" "<ul>\n<li>\n<blockquote>\n<p>quoted</p>\n</blockquote>\n</li>\n</ul>\n" "list item opening blockquote")
+    (check-html "- # Title" "<ul>\n<li>\n<h1>Title</h1>\n</li>\n</ul>\n" "list item opening ATX heading")
+    (check-html "- ***" "<ul>\n<li>\n<hr />\n</li>\n</ul>\n" "list item opening thematic break")
+    (check-html "- [x] - nested" "<ul>\n<li><input type=\"checkbox\" checked=\"\" disabled=\"\" /> - nested</li>\n</ul>\n" "task prefix followed by dash text")))
+
+;; Entry point: runs all CommonMark + GFM regression checks.
 (def main () -> str
   (if (and (test-autolink-nesting)
            (test-email-autolink-domain)
            (test-table-pipe-parity)
            (test-single-tilde-strike)
            (test-r16-review-regressions)
+           (test-stream-fast-path-bails)
            (t-headings-and-breaks)
            (t-code-blocks)
            (t-blockquotes)

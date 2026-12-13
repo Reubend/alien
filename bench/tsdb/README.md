@@ -19,9 +19,9 @@ Optional overrides: `ALIEN_CC` / `ALIEN_GCC`, `ALIEN_SANITIZER_CC`, `ALIEN_PYTHO
 
 ## Latest Verified Results (`bench/tsdb/results.json`, CPU 152 / 152-159, 9 Rounds x 5 Reps, `clang 21.1.0` ASan+UBSan+LSan CLEAN)
 
-- **`query`:** Alien 8-core (`alien-par`) **3.95 ms (#1 overall, 1.47x faster than C 5.81 ms)**; Alien 1-core **12.84 ms** (down from 17.16 ms via fixnum `steps-vec-fx` with packed `(a | b<<20 | rk<<40)` cursor, zero-list single-pass `bucket-avg-max`, hardware `raw-f64-bits` FNV hashing, and fixnum `dec-tail-fx`; beats Node 33.74 ms and Python 852.33 ms; Active WIP vs C 5.81 ms, Rust 7.62 ms, Go 9.71 ms).
-- **`decompress`:** Alien **11.75 ms (1,361 MB/s)** (down from 15.14 ms via branch-first `dd==0` fast path, single-shift range guard, `xmm0`-carried `pv`, and 4x-unrolled `summary-loop4`; beats Go 12.03 ms, Node 44.83 ms, Python 904.55 ms; Active WIP vs C 9.32 ms and Rust 10.00 ms).
-- **`compress`:** Alien **9.32 ms (1,716 MB/s, 42 MiB RSS)** (down from 15.09 ms via fused single-pass fixnum check eliminating the 1M-sample `ts-small-p` pre-scan, zero materialized booleans in `bw-put`/`enc-xor-step`, and compact L1-resident single-copy XOR emitter; beats Go 10.18 ms, Node 51.28 ms, Python 458.61 ms; Active WIP vs C 5.21 ms and Rust 7.42 ms).
+- **`query`:** Alien 8-core (`alien-par`) **2.95 ms (#1 overall, 1.97x faster than C 5.80 ms)**; Alien 1-core **13.06 ms** (down from 17.16 ms via fixnum `steps-vec-fx` with packed `(a | b<<20 | rk<<40)` cursor, zero-list single-pass `bucket-avg-max` supporting arbitrary timestamp order and `+0.0` signed-zero parity, hardware `raw-f64-bits` FNV hashing, and fixnum `dec-tail-fx`; beats Node 32.64 ms and Python 841.38 ms; Active WIP vs C 5.80 ms, Rust 7.53 ms, Go 9.54 ms).
+- **`decompress`:** Alien **11.68 ms (1,369 MB/s)** (down from 15.14 ms via branch-first `dd==0` fast path, single-shift range guard, `xmm0`-carried `pv`, and 4x-unrolled `summary-loop4`; beats Go 11.97 ms, Node 44.78 ms, Python 900.68 ms; Active WIP vs C 9.14 ms and Rust 10.01 ms).
+- **`compress`:** Alien **9.28 ms (1,724 MB/s, 42 MiB RSS)** (down from 15.09 ms via fused single-pass fixnum check eliminating the 1M-sample `ts-small-p` pre-scan, zero materialized booleans in `bw-put`/`enc-xor-step`, and compact L1-resident single-copy XOR emitter; beats Go 10.11 ms, Node 51.86 ms, Python 458.47 ms; Active WIP vs C 5.20 ms and Rust 7.27 ms).
 
 ## Open Compiler Optimization Opportunities (Active WIP)
 

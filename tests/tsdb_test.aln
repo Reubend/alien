@@ -934,7 +934,8 @@
          nil))
       (_ nil))))
 
-;; Verifies single-pass bucket-avg-max matches bucket-bounds + bucket-values across normal, sparse, and NaN buckets.
+;; Verifies single-pass bucket-avg-max matches bucket-bounds + bucket-values across normal, sparse, NaN,
+;; unsorted timestamps, and all-(-0.0) buckets (signed-zero bit parity).
 (def- bucket-avg-max-ok? () -> bool
   (let* ((ts (i64-vec-from-list (list 10 20 65 70 250)))
          (nan (g/bits->f64 9221120237041090560))
@@ -942,16 +943,26 @@
          (sm (g/make-samples ts vs))
          (bs (q/bucket-bounds sm 60))
          (av (q/bucket-values sm bs 0))
-         (mx (q/bucket-values sm bs 2)))
-    (bind ((nb i64) (st i64-vec) (ct i64-vec) (ba f64-vec) (bm f64-vec)) (q/bucket-avg-max sm 60)
-      (and (fx= nb 3) (fx= (length bs) 3)
-           (= (i64-vec-ref st 0) 0) (= (i64-vec-ref st 1) 60) (= (i64-vec-ref st 2) 240)
-           (= (i64-vec-ref ct 0) 2) (= (i64-vec-ref ct 1) 2) (= (i64-vec-ref ct 2) 1)
-           (f64= (f64-vec-ref ba 0) (f64-vec-ref av 0))
-           (not (f64= (f64-vec-ref ba 1) (f64-vec-ref ba 1)))
-           (f64= (f64-vec-ref bm 0) (f64-vec-ref mx 0))
-           (f64= (f64-vec-ref bm 1) (f64-vec-ref mx 1))
-           (not (f64= (f64-vec-ref bm 2) (f64-vec-ref bm 2)))))))
+         (mx (q/bucket-values sm bs 2))
+         (sm-u1 (g/make-samples (i64-vec-from-list (list 0 1000 2000 0)) (f64-vec-make 4 1.0)))
+         (sm-u2 (g/make-samples (i64-vec-from-list (list 100 0)) (f64-vec-make 2 1.0)))
+         (sm-nz (g/make-samples (i64-vec-from-list (list 0 1)) (f64-vec-from-list (list -0.0 -0.0)))))
+    (and
+      (bind ((nb i64) (st i64-vec) (ct i64-vec) (ba f64-vec) (bm f64-vec)) (q/bucket-avg-max sm 60)
+        (and (fx= nb 3) (fx= (length bs) 3)
+             (= (i64-vec-ref st 0) 0) (= (i64-vec-ref st 1) 60) (= (i64-vec-ref st 2) 240)
+             (= (i64-vec-ref ct 0) 2) (= (i64-vec-ref ct 1) 2) (= (i64-vec-ref ct 2) 1)
+             (f64= (f64-vec-ref ba 0) (f64-vec-ref av 0))
+             (not (f64= (f64-vec-ref ba 1) (f64-vec-ref ba 1)))
+             (f64= (f64-vec-ref bm 0) (f64-vec-ref mx 0))
+             (f64= (f64-vec-ref bm 1) (f64-vec-ref mx 1))
+             (not (f64= (f64-vec-ref bm 2) (f64-vec-ref bm 2)))))
+      (bind ((nb1 i64) (_s1 i64-vec) (ct1 i64-vec) (_a1 f64-vec) (_m1 f64-vec)) (q/bucket-avg-max sm-u1 1)
+        (and (fx= nb1 3) (= (i64-vec-ref ct1 2) 2)))
+      (bind ((nb2 i64) (st2 i64-vec) (ct2 i64-vec) (_a2 f64-vec) (_m2 f64-vec)) (q/bucket-avg-max sm-u2 10)
+        (and (fx= nb2 1) (= (i64-vec-ref st2 0) 100) (= (i64-vec-ref ct2 0) 2)))
+      (bind ((nbz i64) (_sz i64-vec) (_cz i64-vec) (baz f64-vec) (_mz f64-vec)) (q/bucket-avg-max sm-nz 10)
+        (and (fx= nbz 1) (= (g/f64->bits (f64-vec-ref baz 0)) 0))))))
 
 ;; Entry point: "ALL_TESTS_PASSED <codec digest> <model digest>" or the first failure.
 (def main () -> str
