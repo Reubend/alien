@@ -1915,6 +1915,96 @@
       (progn (print (cat "[PASS] AWFY R14 soundness: dom-untag(neg-diam+shift+4x-neg)+rt0-dead(3x-mir+xa-try)+w32+a64 (" (s/trim (at x2 1)) ")")) 0)
       (progn (print-err (cat "[FAIL] AWFY R14 soundness: r1=" (str (at r1 0)) " r2=" (str (at r2 0)) " x1=" (str (at x1 0)) " x2=" (str (at x2 0)) " ct1=" (str (at ct1 0)) " xt1=" (str (at xt1 0)) " cw32=" (str (at cw32 0)) " cw32t=" (str (at cw32t 0)) " xw32=" (str (at xw32 0)) " xw32t=" (str (at xw32t 0)) " ca64=" (str (at ca64 0)) " ca64t=" (str (at ca64t 0)) " xa64=" (str (at xa64 0)) " xa64t=" (str (at xa64t 0)) " ud=" (str (at ud1 0)) "," (str (at ud2 0)) "," (str (at ud3 0)) "," (str (at ud4 0)) " u14=" (str (at u14a 0)) "," (str (at u14b 0)) "," (str (at u14c 0)))) 1))))
 
+;; R6/R10 inst-target and relational `fact-refs` soundness regressions:
+;; pins `r9-untag-mparam`, `r9-tail-dup`, and `r10-thread-hot-ult` against `h.case` target mismatch
+;; and dangling or non-dominating `(len-of ...)` facts after block cloning or instruction deletion.
+(def run-awfy-r6-it-factrefs-regress-tests (work) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((f1 (cat work "/r6_r9um_hcase.air"))
+         (f2 (cat work "/r6_td_hcase.air"))
+         (f3 (cat work "/r6_r9td_lenof.air"))
+         (f4 (cat work "/r6_r9um_lenof.air"))
+         (f5 (cat work "/r6_r10tu_lenof.air"))
+         (s1 (cat "(air-module r6_r9um_hc\n"
+                  "  (func f ((c val) (a i32) (b i32)) -> (i64)\n"
+                  "    (attrs (effects trap) loop-opt)\n"
+                  "    (block entry ((c val) (a i32) (b i32))\n"
+                  "      (= (ax i64) (l.sext (type i64) a))\n"
+                  "      (= (bx i64) (l.sext (type i64) b))\n"
+                  "      (= (a8 i64) (l.shl ax (i 3)))\n"
+                  "      (= (b8 i64) (l.shl bx (i 3)))\n"
+                  "      (= (z0 b1) (l.eq bx (i 7)))\n"
+                  "      (br z0 (p1) (p2)))\n"
+                  "    (block p1 ()\n"
+                  "      (h.case c (((i 1) (m a8))) (default (p2)))\n"
+                  "      (jump (m b8)))\n"
+                  "    (block p2 () (jump (m b8)))\n"
+                  "    (block m ((p i64)) (= (u i64) (l.sar p (i 3))) (ret u))))\n"))
+         (s2 (cat "(air-module r6_td_hc\n"
+                  "  (func f ((c val) (k i64)) -> (i64)\n"
+                  "    (attrs (effects trap) loop-opt)\n"
+                  "    (block entry ((c val) (k i64)) (= (z b1) (l.eq k (i 0))) (br z (p1) (p2)))\n"
+                  "    (block p1 () (h.case c (((i 1) (m (i 10)))) (default (p3))) (jump (m (i 20))))\n"
+                  "    (block p2 () (jump (m (i 30))))\n"
+                  "    (block p3 () (jump (m (i 40))))\n"
+                  "    (block m ((p i64)) (= (r i64) (l.add p (i 1))) (ret r))))\n"))
+         (s3 (cat "(air-module r6_r9td_lo\n"
+                  "  (func f ((a val ((kind i64-vec))) (b val ((kind i64-vec))) (n i64) (bp ptr)) -> (i64)\n"
+                  "    (attrs (effects read div) loop-opt)\n"
+                  "    (block entry ((a val ((kind i64-vec))) (b val ((kind i64-vec))) (n i64) (bp ptr)) (jump (lh (i 0))))\n"
+                  "    (block lh ((i i64)) (attrs loop-header) (= (z b1) (l.eq i (i 0))) (br z (p1) (p2)))\n"
+                  "    (block p1 () (jump (m a (i 1))))\n"
+                  "    (block p2 () (jump (m b (i 2))))\n"
+                  "    (block m ((v val) (d i64)) (= (ni i64) (l.add i d)) (= (c b1) (l.lt ni n)) (br c (lh ni) (exit)))\n"
+                  "    (block exit () (= (ln i64) (l.load (type i64) bp (i 0)) (facts (len-of v))) (ret ln))))\n"))
+         (s4 (cat "(air-module r6_r9um_lo\n"
+                  "  (func f ((a i32) (b i32) (c b1) (bp ptr)) -> (i64)\n"
+                  "    (attrs (effects read) loop-opt)\n"
+                  "    (block entry ((a i32) (b i32) (c b1) (bp ptr))\n"
+                  "      (= (ax i64) (l.sext (type i64) a)) (= (bx i64) (l.sext (type i64) b))\n"
+                  "      (= (a8 i64) (l.shl ax (i 3))) (= (b8 i64) (l.shl bx (i 3))) (br c (p1) (p2)))\n"
+                  "    (block p1 () (jump (m a8)))\n"
+                  "    (block p2 () (jump (m b8)))\n"
+                  "    (block m ((p i64))\n"
+                  "      (= (u i64) (l.sar p (i 3)))\n"
+                  "      (= (ln i64) (l.load (type i64) bp (i 0)) (facts (len-of u)))\n"
+                  "      (= (r i64) (l.add u ln)) (ret r))))\n"))
+         (s5 (cat "(air-module r6_tu_lo\n"
+                  "  (func f ((a val ((kind i64-vec))) (b val ((kind i64-vec))) (idx i64) (ln i64) (flag b1) (bp ptr)) -> (i64)\n"
+                  "    (attrs (effects read trap noreturn) loop-opt)\n"
+                  "    (block b0 ((a val ((kind i64-vec))) (b val ((kind i64-vec))) (idx i64) (ln i64) (flag b1) (bp ptr))\n"
+                  "      (= (c0 b1) (l.ult idx ln)) (br c0 (h1) (s1)))\n"
+                  "    (block h1 () (jump (m a)))\n"
+                  "    (block s1 () (attrs cold) (jump (m b)))\n"
+                  "    (block m ((v val)) (br flag (t1) (f1)))\n"
+                  "    (block t1 () (= (c2 b1) (l.ult idx ln)) (br c2 (t2) (f2)))\n"
+                  "    (block t2 () (= (x i64) (l.load (type i64) bp (i 0)) (facts (len-of v))) (ret x))\n"
+                  "    (block f1 () (ret (i 0)))\n"
+                  "    (block f2 () (attrs cold) (trap (sym bounds)))))\n"))
+         (_ (write-file f1 s1))
+         (_ (write-file f2 s2))
+         (_ (write-file f3 s3))
+         (_ (write-file f4 s4))
+         (_ (write-file f5 s5))
+         (r1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r6-post-air-str" "--file-arg" f1) ""))
+         (r2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r6-post-air-str" "--file-arg" f2) ""))
+         (r3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r6-post-air-str" "--file-arg" f3) ""))
+         (r4 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r6-post-air-str" "--file-arg" f4) ""))
+         (r5 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r10-post-air-str" "--file-arg" f5) ""))
+         (o1 (at r1 1))
+         (o2 (at r2 1))
+         (o3 (at r3 1))
+         (o4 (at r4 1))
+         (o5 (at r5 1))
+         (ok (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at r3 0) 0) (fx= (at r4 0) 0) (fx= (at r5 0) 0)
+                  (s/contains o1 "(l.sar p (i 3))")
+                  (not (s/contains o2 "_r9td"))
+                  (s/contains o3 "(block m ")
+                  (s/contains o4 "(l.sar p (i 3))")
+                  (s/contains o5 "(jump m a)"))))
+    (if ok
+      (progn (print "[PASS] R6/R10 it-name & fact-refs soundness: r9um-hcase+r9td-hcase+r9td-lenof+r9um-lenof+r10tu-lenof") 0)
+      (progn (print-err (cat "[FAIL] R6/R10 it-name & fact-refs soundness: o1=" o1 " o2=" o2 " o3=" o3 " o4=" o4 " o5=" o5)) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -1949,7 +2039,8 @@
          (raw17 (run-awfy-r7-redteam-tests work))
          (raw18 (run-awfy-r13-soundness-tests work))
          (raw19 (run-awfy-r14-soundness-tests work))
+         (raw20 (run-awfy-r6-it-factrefs-regress-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 raw19))))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 raw20)))))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))
