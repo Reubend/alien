@@ -167,7 +167,7 @@ Green actors, gradual-to-strict types, machine-checked proofs, and 9-language re
     - Beats bare C++ `-O3` (**1.03x-2.17x** across core DSP graphs), `xiph/rnnoise` (**1.05x-3.75x** across x86-64, Apple M4 Pro, Android, and Wasm32), and `libopus 1.5.2` AVX2 (**1.26x-6.29x**) with 0-ULP bit-exact parity
     - **248** machine-checked Lean 4 slab, bounds, and callback work-ceiling proofs (`make verify-audio-rt`)
   - **Core Codecs, Compression, Text & Search ([`bench/xlang/`](bench/xlang/README.md) · [`bench/search/`](bench/search/README.md)):**
-    - **1.07x-3.22x** faster than C `-O3`, Go, and Node across JSON, Regex, CSV, Base64, URL, SHA-256, HMAC, and DEFLATE, plus **1.15x-5.71x** faster than C `libicu` across all 6 Unicode 16.0 operations
+    - **1.01x-3.09x** faster than C `-O3` (system `cc` GCC 11.5.0), Go, and Node across JSON, Regex, CSV, Base64, URL, SHA-256, HMAC, and DEFLATE, plus **1.46x-6.81x** faster than C `libicu` across all 6 Unicode 16.0 operations
     - Beats C `-O3` and Go across YAML/TOML/XML/Markdown (**1.03x-1.37x** C, [`bench/textfmt/`](bench/textfmt/README.md)), Protobuf/MsgPack/CBOR ([`bench/wire/`](bench/wire/README.md)), and Bzip2/XZ (**1.07x-2.00x** faster than system `bzip2`/`xz` CLIs across encode and decode; `bzip2` enc uses a single Huffman table with larger output, [`bench/bzip2_xz/`](bench/bzip2_xz/README.md))
     - Hybrid BM25 + HNSW vector search beats C `-O3` (**1.55x-2.15x**), Rust `-O3` (**1.65x-2.35x**), Go (**1.24x-3.63x**), and SQLite3 FTS5 (**151x** query QPS) on both build and query
   - **Scientific Computing, Physics, Solvers & Graphics ([`lib/`](lib/README.md) · [`bench/`](bench/)):**
@@ -176,7 +176,7 @@ Green actors, gradual-to-strict types, machine-checked proofs, and 9-language re
     - Certified CDCL SAT leads all 6 languages at `1.3 MiB` RSS (**1.02x** C `-O3`, **1.16x** Rust `-O3`, **1.42x** Go across 41 DRAT/model-certified instances)
   - **Networking, Consensus & Data Structures ([`bench/netarch/`](bench/netarch/README.md) · [`bench/h2_ws/`](bench/h2_ws/README.md) · [`bench/raft/`](bench/raft/README.md)):**
     - Pure DNS, ASN.1, HTTP/1.1, HTTP/2 + HPACK, WebSocket, QUIC, TLS 1.3, Raft replicated logs, persistent UTF-8 ropes, and RGA CRDTs
-    - Beats suite C `-O3` and Rust on DNS (**1.15x** C / **3.07x** Go), HTTP/1.1 (**1.22x** C / **9.80x** Go), HTTP/2 frames (**1.42x** C / **1.41x** Rust), WebSocket (**1.30x** C / **1.45x** Rust), and persistent ropes (**1.76x** C), with Raft `commit100k` **1.39x** faster than Rust (*Active WIP* vs C/Go)
+    - Beats suite C `-O3` and Rust on DNS (**1.15x** C / **3.07x** Go), HTTP/1.1 (**1.22x** C / **9.80x** Go), HTTP/2 frames (**1.57x** C / **1.55x** Rust codec), WebSocket (**1.51x** C / **1.43x** Rust codec; wall time trails C/Rust/Go due to pre-codec file load), and persistent ropes (**1.76x** C), with Raft `commit100k` **1.39x** faster than Rust (*Active WIP* vs C/Go)
     - **1,722** public (**1,888** total) machine-checked Lean 4 ACR and protocol proofs (`make verify-acr`)
 
 <p align="center">

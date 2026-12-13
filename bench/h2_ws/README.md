@@ -16,11 +16,11 @@ The runner checks the C comparator under ASan and UBSan on every workload, verif
 
 ## Current Results and Open Compiler Optimization Opportunities (Active WIP)
 
-Latest CPU-129 GCC 15.2.1 medians ([`results.json`](results.json), 7 interleaved rounds, Python 3.14.10, `clang 21.1.0` C ASan+UBSan pass, exact SHA-256 parity across all 6 languages):
+Latest CPU-159 GCC 15.2.1 medians ([`results.json`](results.json), 7 interleaved rounds, codec `med/min <= 1.15` across all native arms; Alien `ws` wall-time `med/min = 1.228`, Python 3.12.15, `clang 21.1.0` C ASan+UBSan clean, exact SHA-256 parity across all 6 languages):
 
-- **`ws`:** Alien **45.20 ms codec (`#1` overall)** (down from 99.16 ms, `2.19x` speedup; beats Rust 49.71 ms, C `-O3 -march=native` 51.11 ms, Go 64.12 ms, Node 79.25 ms, Python 438.78 ms). Direct contiguous `!u8-vec` framing and unmasking (`ws-frame-write-u8`, `ws-frame-parse-header-u8`, `ws-mask-u8` 8x56-byte SWAR in `lib/websocket.aln`) plus AVX2 `u8-vec-eq-range` verification eliminated 128 MiB of intermediate `strbuf-to-str` copies.
-- **`h2frames` (Active WIP vs C/Rust):** Alien **6.13 ms codec / 15.74 ms wall** (beats Rust 16.29 ms wall and Go 7.24 / 17.44 ms; within 0.06 ms of C 15.68 ms wall and 1.05x of C 5.82 ms / Rust 5.83 ms codec). Call-free leaf `with-h2-frame-leaf` (`lib/http2_frame.aln`), single-slot `pend[k]` flow-control state (`recv[k] = 65535 - pend[k]`), and 2-store `u56` HEADERS / 4-store PING emission match C instruction counts (`30.2M vs 29.5M`) with fewer total branches (`5.38M vs 5.65M`).
-- **`hpack` (Active WIP vs C/Rust):** Alien **94.14 ms** (down from 119.49 ms; beats Go 114.83 ms by `1.22x`, Node 365.24 ms, Python 1,526.8 ms; trails C 66.98 ms, Rust 78.80 ms).
+- **`h2frames` (`#1` overall, codec and wall):** Alien **3.78 ms codec / 9.99 ms wall** (beats Rust `5.84 ms` codec / `16.47 ms` wall by `1.55x` / `1.65x`, C `5.94 ms` / `16.71 ms` by `1.57x` / `1.67x`, Go `7.33 ms` / `18.17 ms`, Node `50.21 ms`, Python `76.78 ms`).
+- **`ws` (`#1` overall codec; wall time Active WIP):** Alien **41.03 ms codec** (beats Rust `58.56 ms` by `1.43x`, C `61.83 ms` by `1.51x`, Go `72.06 ms`, Node `87.02 ms`, Python `493.90 ms`; process wall time `156.06 ms` trails Rust `100.56 ms`, C `104.78 ms`, and Go `114.13 ms` due to pre-codec file load). Direct contiguous `!u8-vec` framing and unmasking (`ws-frame-write-u8`, `ws-frame-parse-header-u8`, `ws-mask-u8` 8x56-byte SWAR in `lib/websocket.aln`) plus AVX2 `u8-vec-eq-range` verification eliminated 128 MiB of intermediate `strbuf-to-str` copies.
+- **`hpack` (Active WIP vs C/Rust):** Alien **90.59 ms codec / 91.57 ms wall** (beats Go `117.79 ms` codec by `1.30x`, Node `373.61 ms`, Python `1,556.31 ms`; trails C `68.04 ms` and Rust `79.14 ms`).
 
 Open compiler optimization opportunities on trailing rows:
 

@@ -1,49 +1,49 @@
 {
   "cpu": "AMD EPYC-Genoa Processor",
-  "cpu_affinity": "140",
+  "cpu_affinity": "161",
   "reps": 11,
   "schema": 1,
   "timing_method": "wait4",
-  "uptime_end": "01:58:52 up 7 days,  8:03,  3 users,  load average: 48.59, 52.13, 37.27",
-  "uptime_start": "01:58:39 up 7 days,  8:02,  3 users,  load average: 51.81, 52.84, 37.34",
+  "uptime_end": "13:12:02 up 8 days, 19:16,  3 users,  load average: 17.10, 28.81, 25.89",
+  "uptime_start": "13:11:49 up 8 days, 19:16,  3 users,  load average: 18.13, 29.40, 26.05",
   "workloads": [
     {
       "arms": [
         {
           "arm": "alien",
           "compressed_bytes": 0,
-          "cpu_us": 6465,
-          "max_rss_kib": 5340,
+          "cpu_us": 6495,
+          "max_rss_kib": 7600,
           "runs": 11,
           "version": "-O2",
-          "wall_ns": 6674554
+          "wall_ns": 6670669
         },
         {
           "arm": "c-icu",
           "compressed_bytes": 0,
-          "cpu_us": 13576,
-          "max_rss_kib": 14684,
+          "cpu_us": 12575,
+          "max_rss_kib": 14648,
           "runs": 11,
           "version": "ICU 67.1",
-          "wall_ns": 13887852
+          "wall_ns": 12861430
         },
         {
           "arm": "node",
           "compressed_bytes": 0,
-          "cpu_us": 66905,
-          "max_rss_kib": 62952,
+          "cpu_us": 62480,
+          "max_rss_kib": 65648,
           "runs": 11,
           "version": "v24.19.0",
-          "wall_ns": 68670948
+          "wall_ns": 63569577
         },
         {
           "arm": "python",
           "compressed_bytes": 0,
-          "cpu_us": 47851,
-          "max_rss_kib": 30660,
+          "cpu_us": 43583,
+          "max_rss_kib": 30652,
           "runs": 11,
           "version": "Python 3.9.25",
-          "wall_ns": 48408567
+          "wall_ns": 44301868
         }
       ],
       "input_bytes": 4194359,
@@ -83,38 +83,38 @@
         {
           "arm": "alien",
           "compressed_bytes": 0,
-          "cpu_us": 15659,
-          "max_rss_kib": 9324,
+          "cpu_us": 15351,
+          "max_rss_kib": 10260,
           "runs": 11,
           "version": "-O2",
-          "wall_ns": 16194674
+          "wall_ns": 15620028
         },
         {
           "arm": "c-icu",
           "compressed_bytes": 0,
-          "cpu_us": 27444,
-          "max_rss_kib": 21324,
+          "cpu_us": 25860,
+          "max_rss_kib": 21308,
           "runs": 11,
           "version": "ICU 67.1",
-          "wall_ns": 27763165
+          "wall_ns": 26297261
         },
         {
           "arm": "node",
           "compressed_bytes": 0,
-          "cpu_us": 80572,
-          "max_rss_kib": 73588,
+          "cpu_us": 77353,
+          "max_rss_kib": 76272,
           "runs": 11,
           "version": "v24.19.0",
-          "wall_ns": 81530404
+          "wall_ns": 78363613
         },
         {
           "arm": "python",
           "compressed_bytes": 0,
-          "cpu_us": 169568,
-          "max_rss_kib": 49256,
+          "cpu_us": 168710,
+          "max_rss_kib": 49240,
           "runs": 11,
           "version": "Python 3.9.25",
-          "wall_ns": 171434163
+          "wall_ns": 170653349
         }
       ],
       "input_bytes": 4951091,
@@ -154,38 +154,38 @@
         {
           "arm": "alien",
           "compressed_bytes": 0,
-          "cpu_us": 14721,
-          "max_rss_kib": 9324,
+          "cpu_us": 14157,
+          "max_rss_kib": 9652,
           "runs": 11,
           "version": "-O2",
-          "wall_ns": 15023261
+          "wall_ns": 14457247
         },
         {
           "arm": "c-icu",
           "compressed_bytes": 0,
-          "cpu_us": 22803,
-          "max_rss_kib": 21316,
+          "cpu_us": 21121,
+          "max_rss_kib": 21304,
           "runs": 11,
           "version": "ICU 67.1",
-          "wall_ns": 23271205
+          "wall_ns": 21653631
         },
         {
           "arm": "node",
           "compressed_bytes": 0,
-          "cpu_us": 79738,
-          "max_rss_kib": 72288,
+          "cpu_us": 72799,
+          "max_rss_kib": 74944,
           "runs": 11,
           "version": "v24.19.0",
-          "wall_ns": 81179663
+          "wall_ns": 74553996
         },
         {
           "arm": "python",
           "compressed_bytes": 0,
-          "cpu_us": 70698,
-          "max_rss_kib": 47952,
+          "cpu_us": 65736,
+          "max_rss_kib": 47916,
           "runs": 11,
           "version": "Python 3.9.25",
-          "wall_ns": 71658600
+          "wall_ns": 66724672
         }
       ],
       "input_bytes": 4194359,
@@ -225,29 +225,29 @@
         {
           "arm": "alien",
           "compressed_bytes": 0,
-          "cpu_us": 11997,
-          "max_rss_kib": 13292,
+          "cpu_us": 8624,
+          "max_rss_kib": 15900,
           "runs": 11,
           "version": "-O2",
-          "wall_ns": 12270454
+          "wall_ns": 8907526
         },
         {
           "arm": "c-icu",
           "compressed_bytes": 0,
-          "cpu_us": 13786,
-          "max_rss_kib": 10696,
+          "cpu_us": 12747,
+          "max_rss_kib": 10656,
           "runs": 11,
           "version": "ICU 67.1",
-          "wall_ns": 14080694
+          "wall_ns": 13046261
         },
         {
           "arm": "python",
           "compressed_bytes": 0,
-          "cpu_us": 62292,
-          "max_rss_kib": 45272,
+          "cpu_us": 55969,
+          "max_rss_kib": 45264,
           "runs": 11,
           "version": "Python 3.9.25",
-          "wall_ns": 63219686
+          "wall_ns": 56892068
         }
       ],
       "input_bytes": 4194359,
@@ -291,47 +291,47 @@
         {
           "arm": "alien",
           "compressed_bytes": 0,
-          "cpu_us": 13891,
-          "max_rss_kib": 13308,
+          "cpu_us": 11213,
+          "max_rss_kib": 15900,
           "runs": 11,
           "version": "-O2",
-          "wall_ns": 14291804
+          "wall_ns": 11464516
         },
         {
           "arm": "c-icu",
           "compressed_bytes": 0,
-          "cpu_us": 20123,
-          "max_rss_kib": 10656,
+          "cpu_us": 19568,
+          "max_rss_kib": 10664,
           "runs": 11,
           "version": "ICU 67.1",
-          "wall_ns": 20493320
+          "wall_ns": 20009573
         },
         {
           "arm": "rust",
           "compressed_bytes": 0,
-          "cpu_us": 39838,
-          "max_rss_kib": 9332,
+          "cpu_us": 39328,
+          "max_rss_kib": 9328,
           "runs": 11,
           "version": "rustc 1.99.1 (58cf8f9c3 2026-10-13) (Red Hat 1.99.1-1.el9)",
-          "wall_ns": 40663002
+          "wall_ns": 39908778
         },
         {
           "arm": "node",
           "compressed_bytes": 0,
-          "cpu_us": 79519,
-          "max_rss_kib": 72264,
+          "cpu_us": 75416,
+          "max_rss_kib": 74944,
           "runs": 11,
           "version": "v24.19.0",
-          "wall_ns": 80811185
+          "wall_ns": 76604009
         },
         {
           "arm": "python",
           "compressed_bytes": 0,
-          "cpu_us": 62449,
-          "max_rss_kib": 45272,
+          "cpu_us": 57141,
+          "max_rss_kib": 45264,
           "runs": 11,
           "version": "Python 3.9.25",
-          "wall_ns": 63422243
+          "wall_ns": 58105925
         }
       ],
       "input_bytes": 4194359,
@@ -367,20 +367,20 @@
         {
           "arm": "alien",
           "compressed_bytes": 0,
-          "cpu_us": 12308,
-          "max_rss_kib": 5340,
+          "cpu_us": 10704,
+          "max_rss_kib": 7708,
           "runs": 11,
           "version": "-O2",
-          "wall_ns": 12657781
+          "wall_ns": 10992382
         },
         {
           "arm": "c-icu",
           "compressed_bytes": 0,
-          "cpu_us": 71097,
-          "max_rss_kib": 8020,
+          "cpu_us": 74098,
+          "max_rss_kib": 8072,
           "runs": 11,
           "version": "ICU 67.1",
-          "wall_ns": 72302165
+          "wall_ns": 74845336
         }
       ],
       "input_bytes": 4194359,

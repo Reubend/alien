@@ -1568,11 +1568,11 @@ Measured across 5 interleaved rounds on a 192-vCPU AMD EPYC Genoa host (200-card
 </p>
 
 - **Native Unboxed 64-Bit Wrapping `u64` ALU (`-O2 --verify-ir` vs GCC 15.2.1 / Clang 23.1.3 `-O3 -march=x86-64-v3`, 11 interleaved pinned-core trials on AMD EPYC Genoa, exact checksum parity; [`results.json`](../bench/u64/results.json), [Design](ALIEN-U64-DESIGN.md)):**
-  - `SplitMix64` (100M iters): **50.92 ms** median (**42.69x** vs pre-`u64`, **1.28x** faster than GCC `65.27 ms` and **1.13x** faster than Clang `57.68 ms`; note bimodal `iqr_ms 51.2 ms` across early/late trials in `results.json`, flagged for a clean unimodal re-run).
-  - Two-accumulator `pair` loop (20M iters): **#1** at **2.23 ms** (**1.55x** faster than GCC `3.46 ms` and **1.08x** faster than Clang `2.41 ms`).
-  - `TwangMix64` (100M iters): **#1** at **483.28 ms** (**3.72x** vs pre-`u64`, **1.21x** faster than GCC `586.78 ms` and **1.14x** faster than Clang `552.25 ms`).
-  - `128-bit mul-accumulate` (100M iters): **#1** at **69.18 ms** (**24.44x** vs pre-`u64`, **1.19x** faster than GCC `82.54 ms` and **1.04x** faster than Clang `71.86 ms`).
-  - `xxHash64` (64 MiB): built-in `bytes-xxh64` (**5.91 ms**) matches GCC (`5.91 ms`) and beats Clang (`5.95 ms`), while pure-Alien runs **6.02 ms** (**29.69x** vs pre-`u64`, `Active WIP` within `1.2%-1.8%`); `MurmurHash64A` runs **11.98 ms** (**17.22x** vs pre-`u64`, `Active WIP` within `2.0%` of GCC `11.75 ms` and Clang `11.74 ms`).
+  - `SplitMix64` (100M iters): **#1** at **51.27 ms** median (`0.081 ms` IQR, unimodal; **40.51x** vs pre-`u64`, **1.28x** faster than GCC `65.42 ms` and **1.13x** faster than Clang `57.91 ms`).
+  - Two-accumulator `pair` loop (20M iters): **#1** at **2.24 ms** (`0.052 ms` IQR; **1.55x** faster than GCC `3.46 ms` and **1.08x** faster than Clang `2.41 ms`).
+  - `TwangMix64` (100M iters): **#1** at **484.33 ms** (`0.384 ms` IQR; **3.54x** vs pre-`u64`, **1.21x** faster than GCC `587.88 ms` and **1.14x** faster than Clang `553.26 ms`).
+  - `128-bit mul-accumulate` (100M iters): **#1** at **69.34 ms** (`0.152 ms` IQR; **23.30x** vs pre-`u64`, **1.19x** faster than GCC `82.68 ms` and **1.03x** faster than Clang `71.73 ms`).
+  - `xxHash64` (64 MiB): built-in `bytes-xxh64` (**5.91 ms**) beats GCC (`5.97 ms`, **1.1%**) and Clang (`5.99 ms`, **1.4%**), while pure-Alien runs **5.99 ms** (**29.50x** vs pre-`u64`, within `0.3%` of GCC and `0.1%` of Clang); `MurmurHash64A` runs **12.00 ms** (**15.71x** vs pre-`u64`, within `2.5%` of GCC `11.71 ms` and `2.1%` of Clang `11.75 ms`).
 
 Interleaved harnesses compare two compiler builds, or Alien against other languages, on focused workloads; each benchmark prints a checksum, digest prefix or certified answer so the results can be compared:
 

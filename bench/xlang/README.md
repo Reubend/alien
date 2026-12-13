@@ -38,31 +38,31 @@ Compile the driver once with `build/alien-run -O2 --build-only bench/xlang/drive
 
 ## Comparison snapshot
 
-[`results.json`](results.json) records 11 interleaved pinned rounds (`taskset -c 0`) across all 8 core workloads on compiler commit `7394dd956` (`--only json,regex,sha256,hmac,base64,deflate,csv,url --reps 11`). Alien ranks **#1 on 8 of 8 core workloads (100% sweep)**:
+[`results.json`](results.json) records 11 interleaved pinned rounds (`taskset -c 161`, system `cc` GCC 11.5.0 `-O3`) across all 8 core workloads (`--only json,regex,sha256,hmac,base64,deflate,csv,url --reps 11`). Alien ranks **#1 on 8 of 8 core workloads (100% sweep)**:
 
-- **`json`:** **Alien 198.88 ms (#1)** vs Node 264.26 ms, C `-O3` 270.78 ms, Python 493.47 ms, Go 596.16 ms (**1.33×** vs Node, **1.36×** vs C)
-- **`regex`:** **Alien 4.56 ms (#1)** vs Go 12.38 ms, C `-O3` 24.84 ms, Python 42.74 ms, Node 61.08 ms (**2.71×** vs Go, **5.45×** vs C)
-- **`sha256`:** **Alien 4.12 ms (#1)** vs Go 5.59 ms, C `-O3` 15.00 ms, Python 38.39 ms, Node 57.45 ms (**1.36×** vs Go, **3.64×** vs C)
-- **`hmac`:** **Alien 4.49 ms (#1)** vs Go 6.63 ms, C `-O3` 15.94 ms, Python 48.86 ms, Node 78.44 ms (**1.48×** vs Go, **3.55×** vs C)
-- **`base64`:** **Alien 8.24 ms (#1)** vs C `-O3` 9.16 ms, Rust 12.39 ms, Go 17.11 ms, Python 53.03 ms (**1.11×** vs C, **1.50×** vs Rust)
-- **`deflate`:** **Alien 47.93 ms (#1)** vs Go 90.78 ms, Node 133.05 ms, Python 192.81 ms, Erlang 397.24 ms (**1.89×** vs Go, **2.78×** vs Node)
-- **`csv`:** **Alien 4.14 ms (#1)** vs C `-O3` 4.45 ms, Rust 5.61 ms, Go 20.78 ms, Python 81.14 ms (**1.08×** vs C, **1.36×** vs Rust)
-- **`url`:** **Alien 12.18 ms (#1)** vs C `-O3` 12.22 ms, Go 56.11 ms, Node 165.30 ms, Python 485.25 ms (**1.00×** vs C, **4.61×** vs Go)
+- **`json`:** **Alien 112.16 ms (#1)** vs Node 190.56 ms, C `-O3` 203.86 ms, Python 349.34 ms, Go 478.19 ms (**1.70x** vs Node, **1.82x** vs C)
+- **`regex`:** **Alien 3.07 ms (#1)** vs Go 9.49 ms, C `-O3` 19.30 ms, Python 32.54 ms, Node 49.52 ms (**3.09x** vs Go, **6.29x** vs C)
+- **`sha256`:** **Alien 3.43 ms (#1)** vs Go 4.11 ms, C `-O3` 12.63 ms, Python 27.59 ms, Node 45.35 ms (**1.20x** vs Go, **3.68x** vs C)
+- **`hmac`:** **Alien 3.42 ms (#1)** vs Go 4.22 ms, C `-O3` 12.77 ms, Python 27.83 ms, Node 45.85 ms (**1.23x** vs Go, **3.73x** vs C)
+- **`base64`:** **Alien 5.57 ms (#1)** vs C `-O3` 6.67 ms, Rust 8.79 ms, Go 11.93 ms, Python 39.07 ms (**1.20x** vs C, **1.58x** vs Rust)
+- **`deflate`:** **Alien 37.05 ms (#1)** vs Go 73.02 ms, Node 105.50 ms, Python 168.46 ms, Erlang 314.08 ms (**1.97x** vs Go, **2.85x** vs Node)
+- **`csv`:** **Alien 2.83 ms (#1)** vs C `-O3` 2.86 ms, Rust 4.10 ms, Go 14.33 ms, Python 60.55 ms (**1.01x** vs C, **1.45x** vs Rust)
+- **`url`:** **Alien 7.06 ms (#1)** vs C `-O3` 9.78 ms, Go 43.35 ms, Node 124.28 ms, Python 393.28 ms (**1.39x** vs C, **6.14x** vs Go)
 
 ### DEFLATE follow-up
 
-Separate codec-only L6 runs (excluding process startup and file I/O) measured about 2.2× faster compression on `raw.bin` than the original codec. The gain is input-dependent: text workloads measured about 1.05–1.31×. These measurements are separate from the startup-inclusive round-trip snapshot above.
+Separate codec-only L6 runs (excluding process startup and file I/O) measured about 2.2x faster compression on `raw.bin` than the original codec. The gain is input-dependent: text workloads measured about 1.05-1.31x. These measurements are separate from the startup-inclusive round-trip snapshot above.
 
 ### Unicode rows
 
-[`results_unicode.json`](results_unicode.json) records 11 interleaved pinned rounds (`taskset -c 0`) of the six Unicode workloads on compiler commit `7394dd956` (`--only nfc,nfc-from-nfd,nfd,casefold,upper,graphemes --reps 11`). Alien ranks **#1 on 6 of 6 Unicode workloads (100% sweep)** against `C + ICU`, completing a **14 of 14 (100%) `#1` sweep** across every `bench/xlang` workload:
+[`results_unicode.json`](results_unicode.json) records 11 interleaved pinned rounds (`taskset -c 161`, system `cc` GCC 11.5.0) of the six Unicode workloads (`--only nfc,nfc-from-nfd,nfd,casefold,upper,graphemes --reps 11`). Alien ranks **#1 on 6 of 6 Unicode workloads (100% sweep)** against `C + ICU`, completing a **14 of 14 (100%) `#1` sweep** across every `bench/xlang` workload:
 
-- **`nfc`:** **Alien 6.67 ms (#1)** vs C + ICU 13.89 ms, Python 67.89 ms, Node 90.11 ms (**2.08×** vs ICU)
-- **`nfc-from-nfd`:** **Alien 19.66 ms (#1)** vs C + ICU 34.14 ms, Node 99.52 ms, Python 216.93 ms (**1.71×** vs ICU)
-- **`nfd`:** **Alien 17.91 ms (#1)** vs C + ICU 27.07 ms, Python 84.34 ms, Node 97.36 ms (**1.55×** vs ICU)
-- **`casefold`:** **Alien 16.19 ms (#1)** vs C + ICU 18.77 ms, Python 87.16 ms (**1.15×** vs ICU)
-- **`upper`:** **Alien 17.89 ms (#1)** vs C + ICU 26.80 ms, Rust 49.74 ms, Python 76.00 ms, Node 98.84 ms (**1.43×** vs ICU)
-- **`graphemes`:** **Alien 16.43 ms (#1)** vs C + ICU 89.18 ms (**5.71×** vs ICU)
+- **`nfc`:** **Alien 6.67 ms (#1)** vs C + ICU 12.86 ms, Python 44.30 ms, Node 63.57 ms (**1.93x** vs ICU)
+- **`nfc-from-nfd`:** **Alien 15.62 ms (#1)** vs C + ICU 26.30 ms, Node 78.36 ms, Python 170.65 ms (**1.68x** vs ICU)
+- **`nfd`:** **Alien 14.46 ms (#1)** vs C + ICU 21.65 ms, Python 66.72 ms, Node 74.55 ms (**1.50x** vs ICU)
+- **`casefold`:** **Alien 8.91 ms (#1)** vs C + ICU 13.05 ms, Python 56.89 ms (**1.46x** vs ICU)
+- **`upper`:** **Alien 11.46 ms (#1)** vs C + ICU 20.01 ms, Rust 39.91 ms, Python 58.11 ms, Node 76.60 ms (**1.75x** vs ICU)
+- **`graphemes`:** **Alien 10.99 ms (#1)** vs C + ICU 74.85 ms (**6.81x** vs ICU)
 
 Process times include startup, the input read and page faults, which were slow on that host (about 6 µs each), so an arm's memory footprint shows up in its time: Alien's case folding touched 17 MiB against ICU's 10 MiB. Library-only cost, measured in-process as user cycles per operation (k runs minus a zero-run baseline, minimum of 7 interleaved rounds) on the 1 MiB mixed corpus of `tests/unicode_scale_test.aln`, in millions of cycles:
 
