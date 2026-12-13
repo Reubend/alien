@@ -207,6 +207,17 @@
                    ((r/Err _) nil)
                    ((r/Ok b) (and (sp/poly-valid? b)
                                   (match (sp/poly-area b) ((r/Ok a) (f64> a 0.05)) ((r/Err _) nil))))))
+         (hi-sq (sp/make-multipoly (vec-make 1 (sp/make-polyring (f64-vec-from-list (list 100.0 100.0 101.0 100.0 101.0 101.0 100.0 101.0))))))
+         (ok-subulp-buf
+           (and (match (sp/poly-buffer hi-sq 1.0e-300 8 lim)
+                  ((r/Err e) (equal e "spatial: buffer distance below representable resolution"))
+                  ((r/Ok _) nil))
+                (match (sp/poly-buffer hi-sq -1.0e-300 8 lim)
+                  ((r/Err e) (equal e "spatial: buffer distance below representable resolution"))
+                  ((r/Ok _) nil))
+                (match (sp/poly-buffer hi-sq 1.0e-15 8 lim)
+                  ((r/Err e) (equal e "spatial: buffer distance below representable resolution"))
+                  ((r/Ok _) nil))))
          (boxes (fill-knn-boxes (f64-vec-make (fxshl 64000 2) 0.0) 0 64000))
          (ok-knn (match (sp/rtree-build boxes lim)
                    ((r/Err _) nil)
@@ -215,7 +226,7 @@
                       ((r/Err _) nil)
                       ((r/Ok kr) (and (fx= (len (sp/knnresult-ids kr)) 64000)
                                       (fx= (i32-vec-ref (sp/knnresult-ids kr) 0) 0))))))))
-    (and ok-cent ok-buf ok-knn)))
+    (and ok-cent ok-buf ok-subulp-buf ok-knn)))
 
 ;; Builds a convex n-gon via rational circle parameterization for large O(1)-stack Wasm32 polygon overlay tests.
 (def- fill-ngon ((n i64) (cx f64) (cy f64) (r f64) (i i64) (out !f64-vec)) -> f64-vec

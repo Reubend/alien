@@ -491,6 +491,38 @@
                            ((not (fx= (gio/geom-coord-count g60c) 1)) "depth 60 coord-count mismatch")
                            (t ""))))))))))))))))))
 
+;; Verifies exact dyadic crossing on canceling near-parallel segments and overflow/underflow-safe centroids.
+(def- check-cross-and-centroid () -> str
+  (let* ((e52 2.220446049250313e-16)
+         (e51 4.440892098500626e-16)
+         (e53 1.1102230246251565e-16)
+         (e104 4.930380657631324e-32)
+         (e105 2.465190328815662e-32)
+         (h-nan (gg/segment-intersection (f64- -0.5 e53) -0.5 (f64+ 0.5 e53) 0.5
+                  0.0 (f64- 0.0 e105) (f64+ 1.0 (f64* 3.0 e52)) (f64+ 1.0 e51)))
+         (h-inf (gg/segment-intersection 0.0 0.0 (f64+ 1.0 e52) 1.0
+                  0.0 (f64- 0.0 e104) (f64+ 1.0 (f64* 3.0 e52)) (f64+ 1.0 e51)))
+         (sq-hi (fv (list 0.0 0.0 1.0e200 0.0 1.0e200 1.0e200 0.0 1.0e200)))
+         (c-hi (gg/polygon-centroid (vec sq-hi)))
+         (sq-lo (fv (list 0.0 0.0 1.0e-200 0.0 1.0e-200 1.0e-200 0.0 1.0e-200)))
+         (hole-lo (fv (list 2.5e-201 2.5e-201 2.5e-201 7.5e-201 7.5e-201 7.5e-201 7.5e-201 2.5e-201)))
+         (c-lo (gg/polygon-centroid (vec sq-lo hole-lo)))
+         (p-hi (gg/points-centroid (fv (list 1.0e308 1.0e308 1.0e308 1.0e308))))
+         (p-opp (gg/points-centroid (fv (list -1.0e308 0.0 1.0e308 0.0)))))
+    (all-of
+      (list (want (match h-nan ((gg/SegPoint x y) (and (near? x 0.2 1.0e-12) (near? y 0.2 1.0e-12))) (_ nil))
+                  "near-parallel 0/0 crossing point")
+            (want (match h-inf ((gg/SegPoint x y) (and (near? x 0.3333333333333333 1.0e-12) (near? y 0.3333333333333333 1.0e-12))) (_ nil))
+                  "near-parallel 1/0 crossing point")
+            (want (and (fx= (len c-hi) 2) (near? (f64-vec-ref c-hi 0) 5.0e199 1.0e186) (near? (f64-vec-ref c-hi 1) 5.0e199 1.0e186))
+                  "1e200 polygon centroid")
+            (want (and (fx= (len c-lo) 2) (near? (f64-vec-ref c-lo 0) 5.0e-201 1.0e-214) (near? (f64-vec-ref c-lo 1) 5.0e-201 1.0e-214))
+                  "1e-200 holed polygon centroid")
+            (want (and (fx= (len p-hi) 2) (near? (f64-vec-ref p-hi 0) 1.0e308 1.0e295) (near? (f64-vec-ref p-hi 1) 1.0e308 1.0e295))
+                  "1e308 points centroid")
+            (want (and (fx= (len p-opp) 2) (f64= (f64-vec-ref p-opp 0) 0.0) (f64= (f64-vec-ref p-opp 1) 0.0))
+                  "opposite 1e308 points centroid")))))
+
 ;; Runs one named check under xa-try ("" on success).
 (def- run-check ((name str)) -> str (!io !fs-ro !try)
   (let ((res (xa-try (lambda () (cond ((equal name "c1") (check-c1)) ((equal name "c2") (check-c2)) ((equal name "c3") (check-c3))
@@ -502,13 +534,14 @@
                                       ((equal name "rtree-str-stack") (check-rtree-str-stack))
                                       ((equal name "wasm-stack") (check-wasm-stack))
                                       ((equal name "extreme-scale") (check-extreme-scale))
-                                      ((equal name "codec-depth-stack") (check-codec-depth-stack)) (t "unknown check"))))))
+                                      ((equal name "codec-depth-stack") (check-codec-depth-stack))
+                                      ((equal name "cross-and-centroid") (check-cross-and-centroid)) (t "unknown check"))))))
     (if (eq (at res 0) 'ok) (at res 1) (cat "raised: " (str (at res 1))))))
 
 ;; Every check name.
 (def- names () -> (list str)
   (list "c1" "c2" "c3" "h1" "h2" "h3" "h4" "h5" "h6" "m1" "m2" "m3" "l2" "l3" "rtree-hard" "rtree-str-stack" "wasm-stack"
-        "extreme-scale" "codec-depth-stack"))
+        "extreme-scale" "codec-depth-stack" "cross-and-centroid"))
 
 ;; Runs the checks, printing one line each; returns the failing names.
 (def- run-all ((ns (list str)) (bad (list str))) -> (list str) (!io !fs-ro !try)
