@@ -2892,7 +2892,7 @@
                (mov-rr 11 7) (shr-ri 11 19) (jmp "Lr5v_vp8_row_res")
                (label "Lr5v_dis_one") (mov-rr 0 7) (and-ri 0 524288) (cmp-ri 0 0) (jcc "e" "Lr5v_dis_mb")
                (mov-rr 11 7) (shr-ri 11 20) (jmp "Lr5v_vp8_p0_row")
-               (label "Lr5v_dis_mb") (mov-rr 11 7) (shr-ri 11 18) (jmp "Lr5v_vp8_res")
+               (label "Lr5v_dis_mb") (mov-rr 11 7) (shr-ri 11 20) (jmp "Lr5v_vp8_res")
                (label "Lr5v_lpf_go") (sub-ri 4 168)
                (mov-rr 10 7) (shr-ri 10 4) (and-ri 10 255) (mov-mr 4 64 10)
                (mov-rr 8 1) (shr-ri 8 16) (and-ri 8 255) (shl-ri 8 1) (add-ri 8 1)

@@ -4174,12 +4174,14 @@ xa_air_rt_w1r5_vp8_lpf_plane_routine() ->
                     [dlen, i64, [load, i64, ['i64->ptr', dw], 3]],
                     [rlen, i64, [load, i64, ['i64->ptr', rw], 3]],
                     [sb, i64, ['tc-load', sandbox]],
-                    [paired, i64, ['if', ['==', is_y, 2], 1, 0]],
+                    [paired, i64, ['if', ['>=', is_y, 2], 1, 0]],
+                    [uv_in_yuv, i64, ['if', ['==', is_y, 3], 1, 0]],
                     [sz, i64, ['if', ['==', is_y, 1], 16, 8]],
                     [st, i64, ['*', mbw, sz]],
                     [s4, i64, [shl, st, 2]],
                     [sl_mode, i64, ['if', ['!=', rb, 0], 1, 0]],
                     [rows, i64, ['if', ['!=', sl_mode, 0], 1, mbh]],
+                    [base_off, i64, ['if', ['!=', uv_in_yuv, 0], ['*', 96, st], 0]],
                     [need_rows, i64, ['if', ['!=', paired, 0], 6, ['if', ['!=', sl_mode, 0], 2, mbh]]]
                 ],
                 [
@@ -4187,13 +4189,14 @@ xa_air_rt_w1r5_vp8_lpf_plane_routine() ->
                     [
                         'or',
                         ['u>', rb, 2],
+                        ['u>', is_y, 3],
                         ['and', ['!=', paired, 0], ['==', sl_mode, 0]],
                         ['<', mbw, 1],
                         ['u>', mbw, 1024],
                         ['<', rows, 1],
                         ['u>', rows, 1024],
                         ['u>', [shl, ['*', mbw, rows], 2], rlen],
-                        ['u>', ['*', ['*', need_rows, sz], st], dlen]
+                        ['u>', ['+', base_off, ['*', ['*', need_rows, sz], st]], dlen]
                     ],
                     [tailcall, "rt_prim_oob_val"]
                 ],
@@ -4218,7 +4221,7 @@ xa_air_rt_w1r5_vp8_lpf_plane_routine() ->
                             ]
                         ],
                         [out, val, ['if', ['!=', in_p, 0], dst, [call, "rt_w1f_clone_u8v", dst, dlen, sb]]],
-                        [dp_b, i64, ['+', ['val->i64', out], 11]],
+                        [dp_b, i64, ['+', ['+', ['val->i64', out], 11], base_off]],
                         [mp_b, i64, ['+', ['val->i64', raw], 11]],
                         [use_hw, i64, 0],
                         [pl_i, i64, 0],
@@ -4738,13 +4741,21 @@ xa_air_rt_w1r5_vp8_ext_routine() ->
                         progn,
                         ['if', ['!=', ['and', rw, 7], 2], [tailcall, "rt_err_type_val"]],
                         [
-                            'let',
-                            [[rlen, i64, [load, i64, ['i64->ptr', rw], 6]]],
+                            'let*',
+                            [
+                                [rlen, i64, [load, i64, ['i64->ptr', rw], 6]],
+                                [mbw0, i64, ['if', ['==', mode, 0], rb, 1]],
+                                [st_off, i64, ['if', ['==', mode, 0], ['*', 1152, mbw0], 0]],
+                                [
+                                    lf_off,
+                                    i64,
+                                    ['if', ['==', mode, 0], ['+', ['+', st_off, 96], ['and', ['+', [shl, mbw0, 1], 7], -8]], 0]
+                                ]
+                            ],
                             [
                                 'if',
                                 [
                                     'or',
-                                    ['!=', doff, 0],
                                     ['!=', poff, 0],
                                     ['<', roff, 0],
                                     ['u>', roff, rlen],
@@ -4752,13 +4763,20 @@ xa_air_rt_w1r5_vp8_ext_routine() ->
                                     [
                                         'if',
                                         ['==', mode, 0],
-                                        ['or', ['<', dlen, 896], ['<', plen, 1408]],
-                                        ['or', ['<', dlen, 64], ['<', plen, 1456]]
+                                        [
+                                            'or',
+                                            ['u>', doff, 1],
+                                            ['<', mbw0, 1],
+                                            ['u>', mbw0, 1024],
+                                            ['u>', ['+', lf_off, [shl, mbw0, 2]], dlen],
+                                            ['u>', ['+', 1456, ['*', mbw0, 20]], plen]
+                                        ],
+                                        ['or', ['!=', doff, 0], ['<', dlen, 64], ['<', plen, 1456]]
                                     ]
                                 ],
                                 [tailcall, "rt_prim_oob_val"]
                             ],
-                            ['if', ['==', sb, 2], ['call-void', "rt_w1d_sb_charge", ['if', ['==', mode, 4], 128, 16]]],
+                            ['if', ['==', sb, 2], ['call-void', "rt_w1d_sb_charge", 128]],
                             [
                                 'let*',
                                 [
@@ -4780,13 +4798,14 @@ xa_air_rt_w1r5_vp8_ext_routine() ->
                                     ],
                                     [out, val, ['if', ['!=', in_p, 0], dst, [call, "rt_w1f_clone_u8v", dst, dlen, sb]]],
                                     [dp, i64, ['+', ['val->i64', out], 11]],
+                                    [sp, i64, ['+', dp, st_off]],
                                     [rp, i64, ['+', ['val->i64', raw], 14]],
                                     [pp, i64, ['+', ['val->i64', prev], 11]],
-                                    [pos0, i64, [load, i64, ['i64->ptr', dp], 0]],
-                                    [rng0, i64, [load, i64, ['i64->ptr', dp], 16]],
-                                    [bits0, i64, [load, i64, ['i64->ptr', dp], 24]]
+                                    [pos0, i64, [load, i64, ['i64->ptr', sp], 0]],
+                                    [rng0, i64, [load, i64, ['i64->ptr', sp], 16]],
+                                    [bits0, i64, [load, i64, ['i64->ptr', sp], 24]]
                                 ],
-                                [store, i64, ['i64->ptr', dp], 56, 0],
+                                [store, i64, ['i64->ptr', sp], 56, 0],
                                 [
                                     'let',
                                     [[ok, i64, 1], [k, i64, 0]],
@@ -4796,7 +4815,7 @@ xa_air_rt_w1r5_vp8_ext_routine() ->
                                             'or',
                                             ['<', pos0, 0],
                                             ['u>', pos0, roff],
-                                            ['<', rng0, 1],
+                                            ['<', rng0, 128],
                                             ['u>', rng0, 255],
                                             ['<', bits0, -8],
                                             ['>', bits0, 55]
@@ -4865,7 +4884,18 @@ xa_air_rt_w1r5_vp8_ext_routine() ->
                                                         ['!=', ['and', fl, 12], 0],
                                                         [
                                                             'let',
-                                                            [[fbm, i64, ['if', ['==', mode, 4], ['or', 327680, [shl, roff, 19]], ['or', 65536, [shl, roff, 18]]]]],
+                                                            [
+                                                                [
+                                                                    fbm,
+                                                                    i64,
+                                                                    [
+                                                                        'if',
+                                                                        ['==', mode, 4],
+                                                                        ['or', 327680, [shl, roff, 19]],
+                                                                        ['or', 65536, ['or', [shl, doff, 20], ['or', [shl, mbw0, 21], [shl, roff, 32]]]]
+                                                                    ]
+                                                                ]
+                                                            ],
                                                             ['call-void', "rt_r5_vp8_lpf_hw", fbm, dp, rp, pp]
                                                         ]
                                                     ]

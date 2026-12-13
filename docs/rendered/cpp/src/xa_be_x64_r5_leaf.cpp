@@ -18343,7 +18343,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     jmp("Lr5v_vp8_p0_row"),
     label("Lr5v_dis_mb"),
     mov_rr(int64_t{11}, int64_t{7}),
-    shr_ri(int64_t{11}, int64_t{18}),
+    shr_ri(int64_t{11}, int64_t{20}),
     jmp("Lr5v_vp8_res"),
     label("Lr5v_lpf_go"),
     sub_ri(int64_t{4}, int64_t{168}),

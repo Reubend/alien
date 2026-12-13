@@ -11767,7 +11767,7 @@ func xaR5xVp8LpfIr() any {
 		jmp("Lr5v_vp8_p0_row"),
 		label("Lr5v_dis_mb"),
 		movRr(11, 7),
-		shrRi(11, 18),
+		shrRi(11, 20),
 		jmp("Lr5v_vp8_res"),
 		label("Lr5v_lpf_go"),
 		subRi(4, 168),

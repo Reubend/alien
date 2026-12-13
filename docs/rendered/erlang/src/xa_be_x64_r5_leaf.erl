@@ -11865,7 +11865,7 @@ xa_r5x_vp8_lpf_ir() ->
         jmp("Lr5v_vp8_p0_row"),
         label("Lr5v_dis_mb"),
         mov_rr(11, 7),
-        shr_ri(11, 18),
+        shr_ri(11, 20),
         jmp("Lr5v_vp8_res"),
         label("Lr5v_lpf_go"),
         sub_ri(4, 168),

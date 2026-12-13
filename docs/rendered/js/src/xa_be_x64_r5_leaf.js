@@ -4891,7 +4891,7 @@ function xaR5xVp8LpfIr() {
     jmp("Lr5v_vp8_p0_row"),
     label("Lr5v_dis_mb"),
     movRr(11n, 7n),
-    shrRi(11n, 18n),
+    shrRi(11n, 20n),
     jmp("Lr5v_vp8_res"),
     label("Lr5v_lpf_go"),
     subRi(4n, 168n),

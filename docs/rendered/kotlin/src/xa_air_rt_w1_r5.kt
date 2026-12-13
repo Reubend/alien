@@ -6465,12 +6465,18 @@ private fun xaAirRtW1r5Vp8LpfPlaneRoutine(): Any? {
                     listOf("dlen", "i64", listOf("load", "i64", listOf("i64->ptr", "dw"), 3L)),
                     listOf("rlen", "i64", listOf("load", "i64", listOf("i64->ptr", "rw"), 3L)),
                     listOf("sb", "i64", listOf("tc-load", "sandbox")),
-                    listOf("paired", "i64", listOf("if", listOf("==", "is_y", 2L), 1L, 0L)),
+                    listOf("paired", "i64", listOf("if", listOf(">=", "is_y", 2L), 1L, 0L)),
+                    listOf("uv_in_yuv", "i64", listOf("if", listOf("==", "is_y", 3L), 1L, 0L)),
                     listOf("sz", "i64", listOf("if", listOf("==", "is_y", 1L), 16L, 8L)),
                     listOf("st", "i64", listOf("*", "mbw", "sz")),
                     listOf("s4", "i64", listOf("shl", "st", 2L)),
                     listOf("sl_mode", "i64", listOf("if", listOf("!=", "rb", 0L), 1L, 0L)),
                     listOf("rows", "i64", listOf("if", listOf("!=", "sl_mode", 0L), 1L, "mbh")),
+                    listOf(
+                        "base_off",
+                        "i64",
+                        listOf("if", listOf("!=", "uv_in_yuv", 0L), listOf("*", 96L, "st"), 0L)
+                    ),
                     listOf(
                         "need_rows",
                         "i64",
@@ -6487,13 +6493,14 @@ private fun xaAirRtW1r5Vp8LpfPlaneRoutine(): Any? {
                     listOf(
                         "or",
                         listOf("u>", "rb", 2L),
+                        listOf("u>", "is_y", 3L),
                         listOf("and", listOf("!=", "paired", 0L), listOf("==", "sl_mode", 0L)),
                         listOf("<", "mbw", 1L),
                         listOf("u>", "mbw", 1024L),
                         listOf("<", "rows", 1L),
                         listOf("u>", "rows", 1024L),
                         listOf("u>", listOf("shl", listOf("*", "mbw", "rows"), 2L), "rlen"),
-                        listOf("u>", listOf("*", listOf("*", "need_rows", "sz"), "st"), "dlen")
+                        listOf("u>", listOf("+", "base_off", listOf("*", listOf("*", "need_rows", "sz"), "st")), "dlen")
                     ),
                     listOf("tailcall", "rt_prim_oob_val")
                 ),
@@ -6531,7 +6538,7 @@ private fun xaAirRtW1r5Vp8LpfPlaneRoutine(): Any? {
                                 listOf("call", "rt_w1f_clone_u8v", "dst", "dlen", "sb")
                             )
                         ),
-                        listOf("dp_b", "i64", listOf("+", listOf("val->i64", "out"), 11L)),
+                        listOf("dp_b", "i64", listOf("+", listOf("+", listOf("val->i64", "out"), 11L), "base_off")),
                         listOf("mp_b", "i64", listOf("+", listOf("val->i64", "raw"), 11L)),
                         listOf("use_hw", "i64", 0L),
                         listOf("pl_i", "i64", 0L),
@@ -7333,13 +7340,30 @@ private fun xaAirRtW1r5Vp8ExtRoutine(): Any? {
                         "progn",
                         listOf("if", listOf("!=", listOf("and", "rw", 7L), 2L), listOf("tailcall", "rt_err_type_val")),
                         listOf(
-                            "let",
-                            listOf(listOf("rlen", "i64", listOf("load", "i64", listOf("i64->ptr", "rw"), 6L))),
+                            "let*",
+                            listOf(
+                                listOf("rlen", "i64", listOf("load", "i64", listOf("i64->ptr", "rw"), 6L)),
+                                listOf("mbw0", "i64", listOf("if", listOf("==", "mode", 0L), "rb", 1L)),
+                                listOf("st_off", "i64", listOf("if", listOf("==", "mode", 0L), listOf("*", 1152L, "mbw0"), 0L)),
+                                listOf(
+                                    "lf_off",
+                                    "i64",
+                                    listOf(
+                                        "if",
+                                        listOf("==", "mode", 0L),
+                                        listOf(
+                                            "+",
+                                            listOf("+", "st_off", 96L),
+                                            listOf("and", listOf("+", listOf("shl", "mbw0", 1L), 7L), -8L)
+                                        ),
+                                        0L
+                                    )
+                                )
+                            ),
                             listOf(
                                 "if",
                                 listOf(
                                     "or",
-                                    listOf("!=", "doff", 0L),
                                     listOf("!=", "poff", 0L),
                                     listOf("<", "roff", 0L),
                                     listOf("u>", "roff", "rlen"),
@@ -7347,17 +7371,20 @@ private fun xaAirRtW1r5Vp8ExtRoutine(): Any? {
                                     listOf(
                                         "if",
                                         listOf("==", "mode", 0L),
-                                        listOf("or", listOf("<", "dlen", 896L), listOf("<", "plen", 1408L)),
-                                        listOf("or", listOf("<", "dlen", 64L), listOf("<", "plen", 1456L))
+                                        listOf(
+                                            "or",
+                                            listOf("u>", "doff", 1L),
+                                            listOf("<", "mbw0", 1L),
+                                            listOf("u>", "mbw0", 1024L),
+                                            listOf("u>", listOf("+", "lf_off", listOf("shl", "mbw0", 2L)), "dlen"),
+                                            listOf("u>", listOf("+", 1456L, listOf("*", "mbw0", 20L)), "plen")
+                                        ),
+                                        listOf("or", listOf("!=", "doff", 0L), listOf("<", "dlen", 64L), listOf("<", "plen", 1456L))
                                     )
                                 ),
                                 listOf("tailcall", "rt_prim_oob_val")
                             ),
-                            listOf(
-                                "if",
-                                listOf("==", "sb", 2L),
-                                listOf("call-void", "rt_w1d_sb_charge", listOf("if", listOf("==", "mode", 4L), 128L, 16L))
-                            ),
+                            listOf("if", listOf("==", "sb", 2L), listOf("call-void", "rt_w1d_sb_charge", 128L)),
                             listOf(
                                 "let*",
                                 listOf(
@@ -7388,13 +7415,14 @@ private fun xaAirRtW1r5Vp8ExtRoutine(): Any? {
                                         )
                                     ),
                                     listOf("dp", "i64", listOf("+", listOf("val->i64", "out"), 11L)),
+                                    listOf("sp", "i64", listOf("+", "dp", "st_off")),
                                     listOf("rp", "i64", listOf("+", listOf("val->i64", "raw"), 14L)),
                                     listOf("pp", "i64", listOf("+", listOf("val->i64", "prev"), 11L)),
-                                    listOf("pos0", "i64", listOf("load", "i64", listOf("i64->ptr", "dp"), 0L)),
-                                    listOf("rng0", "i64", listOf("load", "i64", listOf("i64->ptr", "dp"), 16L)),
-                                    listOf("bits0", "i64", listOf("load", "i64", listOf("i64->ptr", "dp"), 24L))
+                                    listOf("pos0", "i64", listOf("load", "i64", listOf("i64->ptr", "sp"), 0L)),
+                                    listOf("rng0", "i64", listOf("load", "i64", listOf("i64->ptr", "sp"), 16L)),
+                                    listOf("bits0", "i64", listOf("load", "i64", listOf("i64->ptr", "sp"), 24L))
                                 ),
-                                listOf("store", "i64", listOf("i64->ptr", "dp"), 56L, 0L),
+                                listOf("store", "i64", listOf("i64->ptr", "sp"), 56L, 0L),
                                 listOf(
                                     "let",
                                     listOf(listOf("ok", "i64", 1L), listOf("k", "i64", 0L)),
@@ -7404,7 +7432,7 @@ private fun xaAirRtW1r5Vp8ExtRoutine(): Any? {
                                             "or",
                                             listOf("<", "pos0", 0L),
                                             listOf("u>", "pos0", "roff"),
-                                            listOf("<", "rng0", 1L),
+                                            listOf("<", "rng0", 128L),
                                             listOf("u>", "rng0", 255L),
                                             listOf("<", "bits0", -8L),
                                             listOf(">", "bits0", 55L)
@@ -7506,7 +7534,15 @@ private fun xaAirRtW1r5Vp8ExtRoutine(): Any? {
                                                                         "if",
                                                                         listOf("==", "mode", 4L),
                                                                         listOf("or", 327680L, listOf("shl", "roff", 19L)),
-                                                                        listOf("or", 65536L, listOf("shl", "roff", 18L))
+                                                                        listOf(
+                                                                            "or",
+                                                                            65536L,
+                                                                            listOf(
+                                                                                "or",
+                                                                                listOf("shl", "doff", 20L),
+                                                                                listOf("or", listOf("shl", "mbw0", 21L), listOf("shl", "roff", 32L))
+                                                                            )
+                                                                        )
                                                                     )
                                                                 )
                                                             ),

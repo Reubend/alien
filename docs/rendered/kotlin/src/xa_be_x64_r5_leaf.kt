@@ -12308,7 +12308,7 @@ private fun xaR5xVp8LpfIr(): Any? {
         jmp("Lr5v_vp8_p0_row"),
         label("Lr5v_dis_mb"),
         movRr(11L, 7L),
-        shrRi(11L, 18L),
+        shrRi(11L, 20L),
         jmp("Lr5v_vp8_res"),
         label("Lr5v_lpf_go"),
         subRi(4L, 168L),
