@@ -2973,7 +2973,7 @@
          (f4 (cond
                ((not o2-p) f3)
                ((fx>= (xa-list-len f3) 24)
-                (let ((f3a (xa-air-opt-r3-prop-len-ret-fns (xa-air-opt-r3-ipa-i32-pwf-fns (xa-air-opt-r3-inl-pwf-fns f3)))))
+                (let ((f3a (xa-air-opt-r3-prop-len-ret-fns-data (xa-air-opt-r3-ipa-i32-pwf-fns-data (xa-air-opt-r3-inl-pwf-fns f3) mod-data) mod-data)))
                   (xa-air-opt-r4-post-mod-data (xa-air-m4b-par-map-ord f3a 'r2post nil k-lim) mod-data)))
                (t (xa-air-opt-r2-post-mod-data f3 mod-data))))
          (f5 (xa-air-m4b-wproof-pre-ipa f4 nil))

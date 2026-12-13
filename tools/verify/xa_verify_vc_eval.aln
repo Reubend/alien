@@ -2354,7 +2354,7 @@
          ;; Total type predicates & constructors (only real Alien builtins, all reserved in xan-reserved-op-p)
          ((and (or (eq hd 'null) (eq hd 'pairp) (eq hd 'numberp) (eq hd 'fixnump)
                    (eq hd 'stringp) (eq hd 'symbolp) (eq hd 'vecp) (eq hd 'pvecp) (eq hd 'mapp)
-                   (eq hd 'pidp) (eq hd 'f64p) (eq hd 'slicep) (eq hd 'functionp)
+                   (eq hd 'pidp) (eq hd 'f64p) (eq hd 'slicep) (eq hd 'strbufp) (eq hd 'ext-bytes-p) (eq hd 'mut-bytes-p) (eq hd 'functionp)
                    (eq hd 'i64-vecp) (eq hd 'f64-vecp) (eq hd 'f32-vecp)
                    (eq hd 'i32-vecp) (eq hd 'u8-vecp) (eq hd 'str))
                (fx= alen 1))

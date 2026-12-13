@@ -2207,7 +2207,7 @@
   (and (stringp k)
        (or (equal k "any") (equal k "fix") (equal k "f64") (equal k "string")
            (equal k "symbol") (equal k "pair") (equal k "list") (equal k "vec")
-           (equal k "map") (equal k "closure") (equal k "slice") (equal k "strbuf") (equal k "pid")
+           (equal k "map") (equal k "closure") (equal k "slice") (equal k "pid")
            (equal k "i64-vec") (equal k "f64-vec") (equal k "f32-vec") (equal k "i32-vec")
            (equal k "u8-vec") (equal k "number") (equal k "bigint") (equal k "future")
            (equal k "raw-f64-struct") (equal k "raw-i64-struct")
@@ -2950,3 +2950,41 @@
     (if (null (car pr))
       (list nil (list (cdr pr)))
       (xa-air-verify-mod-opts (cdr pr) t))))
+
+;; True when every `tag0` attr key on instructions in `iv[i..n)` is a string (never a symbol).
+(def- xa-air-r12fs-tag0-str-iv ((iv vec) (i i64) (n i64)) -> bool
+  (if (fx>= i n) t
+    (let* ((at (xa-air-inst-attrs (vec-ref iv i)))
+           (bad (and (xa-air-v-has-attr-p at "tag0") (pairp (car at)) (not (stringp (car (car at)))))))
+      (if bad nil (xa-air-r12fs-tag0-str-iv iv (fx+ i 1) n)))))
+
+;; Direct AIR-L text harness for R12-1 `tag0` string-key and falsy-`tag0` soundness unit tests.
+(def xa-air-opt-r12-unbox-fix-sel-text ((src str))
+  (let ((pr (xa-air-parse-str src)))
+    (if (null (car pr)) (error (cdr pr))
+      (let* ((m (cdr pr)) (f (car (xa-air-mod-funcs m)))
+             (f1 (xa-air-opt-r12-unbox-fix-sel-fn f))
+             (m1 (xa-air-mk-mod (xa-air-mod-name m) (xa-air-mod-data m) (list f1) (xa-air-mod-attrs m)))
+             (vr (xa-air-verify-mod m1))
+             (b0 (vec-ref (xa-air-fn-blocks f1) 0))
+             (iv (xa-air-blk-insts b0)))
+        (list (car vr) (xa-air-r12fs-tag0-str-iv iv 0 (vec-len iv)) (xa-air-print-mod m1))))))
+
+;; Tags each function in `fns` with `mod-local` for `xa-air-r7m-dead-ptw-text`.
+(def- xa-air-r7m-tag-ml (fns acc)
+  (if (null fns) (reverse acc)
+    (let ((f (car fns)))
+      (xa-air-r7m-tag-ml (cdr fns)
+        (cons (xa-air-mk-fn (xa-air-fn-name f) (xa-air-fn-params f) (xa-air-fn-rets f)
+                (xa-air-fn-effects f) (xa-air-fn-caps f) (xa-air-fn-blocks f) (xa-air-fn-valtbl f)
+                (xa-air-fn-valord f) (xa-air-fn-blkidx f) (cons "mod-local" (xa-air-fn-attrs f))) acc)))))
+
+;; Direct AIR-L text harness verifying `xa-air-r7m-ptw-wrappers` and `xa-air-r7m-dead-ptw-map-data`.
+(def xa-air-r7m-dead-ptw-text ((src str))
+  (let ((pr (xa-air-parse-str src)))
+    (if (null (car pr)) (error (cdr pr))
+      (let* ((m (cdr pr)) (fns (xa-air-r7m-tag-ml (xa-air-mod-funcs m) nil))
+             (ptw-m (xa-air-r3-ptw-twins-map fns))
+             (wr-m (xa-air-r7m-ptw-wrappers (map-keys ptw-m) ptw-m (map)))
+             (dm (xa-air-r7m-dead-ptw-map-data fns ptw-m (xa-air-mod-data m))))
+        (list (map-keys wr-m) (map-keys dm))))))
