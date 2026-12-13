@@ -476,7 +476,7 @@
   (let ((lok (cat pfx "_ok")) (lsl (cat pfx "_sl")) (llp (cat pfx "_lp"))
         (lff (cat pfx "_ff")) (ldb (cat pfx "_db")) (ldn (cat pfx "_dn")))
     (->> acc
-      (cons '(cmp-i 25 31)) (cons (list 'bcond "hs" lok))
+      (cons '(cmp-i 25 29)) (cons (list 'bcond "hs" lok))
       (cons '(cmp-r 22 23)) (cons (list 'bcond "hi" lsl))
       (cons '(ldr-w 0 22 0)) (cons '(raw-u32 1522534400))
       ;; SWAR 0xFF byte detection on 32-bit word in w0: ((~w0 - 0x01010101) & w0 & 0x80808080) != 0!
@@ -490,7 +490,7 @@
       (cons (list 'lbl lsl))
       (cons '(ldr-x 2 31 536))
       (cons (list 'lbl llp))
-      (cons '(cmp-i 25 56)) (cons (list 'bcond "hi" ldn))
+      (cons '(cmp-i 25 52)) (cons (list 'bcond "hi" ldn))
       (cons '(cmp-r 22 2)) (cons (list 'bcond "hs" ldn))
       (cons '(ldr-b 0 22 0)) (cons '(add-i 22 22 1))
       (cons '(cmp-i 0 255)) (cons (list 'bcond "ne" lff))

@@ -1108,6 +1108,116 @@
   (chk (match (je/jpeg-encode-fast-raw "abcd" 1 1 4 75) ((res/Err _) t) ((res/Ok _) nil))
        "jpeg-encode-fast-raw must reject ch=4"))
 
+;; Emits nb MSB-first bits of v into acc with automatic JPEG 0xFF 0x00 byte stuffing.
+(def- w40-put-bits ((acc str) (bb i64) (bc i64) (v i64) (nb i64)) -> (values str i64 i64)
+  (if (fx<= nb 0)
+    (values acc bb bc)
+    (let* ((nb1 (fx- nb 1))
+           (bb1 (fxor (fxshl bb 1) (fxand (fxshr v nb1) 1)))
+           (bc1 (fx+ bc 1)))
+      (if (fx= bc1 8)
+        (let* ((s1 (cat acc (bytes-byte bb1)))
+               (s2 (if (fx= bb1 255) (cat s1 (bytes-byte 0)) s1)))
+          (w40-put-bits s2 0 0 v nb1))
+        (w40-put-bits acc bb1 bc1 v nb1)))))
+
+;; Pads and flushes remaining JPEG bits with 1-bits (and 0xFF 0x00 stuffing if 0xFF).
+(def- w40-flush-bits ((acc str) (bb i64) (bc i64)) -> str
+  (if (fx= bc 0)
+    acc
+    (let* ((pad (fx- 8 bc))
+           (b (fxor (fxshl bb pad) (fx- (fxshl 1 pad) 1)))
+           (s1 (cat acc (bytes-byte b))))
+      (if (fx= b 255) (cat s1 (bytes-byte 0)) s1))))
+
+;; Repeats byte b exactly n times into a raw string.
+(def- w40-rep-b ((b i64) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (w40-rep-b b (fx- n 1) (strbuf-push-byte! sb (fxand b 255)))))
+
+;; Builds a minimal valid Baseline 4:2:0 JPEG from width, height, flat qval, DC/AC DHTs, and entropy bytes.
+(def- w40-mk-jpg ((w i64) (h i64) (qval i64) (dc-dht str) (ac-dht str) (ent str)) -> str
+  (let ((b1 (lambda ((x i64)) -> str (bytes-byte (fxand x 255))))
+        (be16 (lambda ((x i64)) -> str (cat (bytes-byte (fxand (fxshr x 8) 255)) (bytes-byte (fxand x 255))))))
+    (cat (b1 255) (b1 216)
+         (b1 255) (b1 219) (be16 67) (b1 0) (w40-rep-b qval 64 (strbuf-new 64))
+         dc-dht ac-dht
+         (b1 255) (b1 192) (be16 17) (b1 8) (be16 h) (be16 w) (b1 3)
+         (b1 1) (b1 34) (b1 0) (b1 2) (b1 17) (b1 0) (b1 3) (b1 17) (b1 0)
+         (b1 255) (b1 218) (be16 12) (b1 3)
+         (b1 1) (b1 0) (b1 2) (b1 0) (b1 3) (b1 0) (b1 0) (b1 63) (b1 0)
+         ent (b1 255) (b1 217))))
+
+;; Emits n zero blocks (2 zero bits each: 1-bit DC cat 0 + 1-bit AC EOB).
+(def- w40-zero-blks ((n i64) (s str) (bb i64) (bc i64)) -> (values str i64 i64)
+  (if (fx<= n 0)
+    (values s bb bc)
+    (bind ((s1 str) (b1v i64) (c1 i64)) (w40-put-bits s bb bc 0 2)
+      (w40-zero-blks (fx- n 1) s1 b1v c1))))
+
+;; Verifies extreme DC*q0 (|c0| > 1023) with non-zero AC never overflows 32-bit NEON IDCT (rolls back cleanly).
+(def- test-w40-c0-case ((dc-cat i64) (dc-bits i64) (qval i64) (want-px i64)) -> i64
+  (let* ((dc-dht (cat (bytes-byte 255) (bytes-byte 196) (bytes-byte 0) (bytes-byte 22) (bytes-byte 0)
+                      (bytes-byte 1) (bytes-byte 1) (bytes-byte 1) (w40-rep-b 0 13 (strbuf-new 13))
+                      (bytes-byte 0) (bytes-byte 9) (bytes-byte 11)))
+         (ac-dht (cat (bytes-byte 255) (bytes-byte 196) (bytes-byte 0) (bytes-byte 21) (bytes-byte 16)
+                      (bytes-byte 1) (bytes-byte 1) (w40-rep-b 0 14 (strbuf-new 14))
+                      (bytes-byte 0) (bytes-byte 1))))
+    (bind ((s1 str) (bb1 i64) (bc1 i64))
+          (if (fx= dc-cat 9) (w40-put-bits "" 0 0 2 2) (w40-put-bits "" 0 0 6 3))
+      (bind ((s2 str) (bb2 i64) (bc2 i64)) (w40-put-bits s1 bb1 bc1 dc-bits dc-cat)
+        (bind ((s3 str) (bb3 i64) (bc3 i64)) (w40-put-bits s2 bb2 bc2 10 4)
+          (bind ((s4 str) (bb4 i64) (bc4 i64)) (w40-zero-blks 11 s3 bb3 bc3)
+            (let ((jpg (w40-mk-jpg 32 16 qval dc-dht ac-dht (w40-flush-bits s4 bb4 bc4))))
+              (match (jd/jpeg-decode-image jpg)
+                ((res/Err e) (error (cat "w40 c0 case failed: " e)))
+                ((res/Ok im)
+                 (let ((px (img/image-bytes im)))
+                   (chk (and (fx= (u8-vec-ref px 0) want-px) (fx= (u8-vec-ref px 1) want-px)
+                             (fx= (u8-vec-ref px 2) want-px))
+                        (cat "w40 c0 overflow mismatch want=" (str want-px) " got=" (str (u8-vec-ref px 0))))))))))))))
+
+;; Verifies MCU-row boundary refill with 0xFF 0x00 keeps bc <= 60 (zero 61-bit fixnum truncation of bb across rows).
+(def- test-w40-bc60-boundary () -> i64
+  (let* ((dc-dht (cat (bytes-byte 255) (bytes-byte 196) (bytes-byte 0) (bytes-byte 22) (bytes-byte 0)
+                      (bytes-byte 1) (bytes-byte 1) (bytes-byte 1) (w40-rep-b 0 13 (strbuf-new 13))
+                      (bytes-byte 0) (bytes-byte 1) (bytes-byte 8)))
+         (ac-dht (cat (bytes-byte 255) (bytes-byte 196) (bytes-byte 0) (bytes-byte 22) (bytes-byte 16)
+                      (bytes-byte 1) (bytes-byte 1) (bytes-byte 1) (w40-rep-b 0 13 (strbuf-new 13))
+                      (bytes-byte 0) (bytes-byte 7) (bytes-byte 5))))
+    (bind ((s1 str) (bb1 i64) (bc1 i64)) (w40-zero-blks 11 "" 0 0)
+      (bind ((s2 str) (bb2 i64) (bc2 i64)) (w40-put-bits s1 bb1 bc1 0 1)
+        (bind ((s3 str) (bb3 i64) (bc3 i64)) (w40-put-bits s2 bb2 bc2 321 9)
+          (bind ((s4 str) (bb4 i64) (bc4 i64)) (w40-put-bits s3 bb3 bc3 209 8)
+            (bind ((s5 str) (bb5 i64) (bc5 i64)) (w40-put-bits s4 bb4 bc4 0 1)
+              (bind ((s6 str) (bb6 i64) (bc6 i64)) (w40-put-bits s5 bb5 bc5 4 3)
+                (bind ((s7 str) (bb7 i64) (bc7 i64)) (w40-put-bits s6 bb6 bc6 383 9)
+                  (bind ((s8 str) (bb8 i64) (bc8 i64)) (w40-put-bits s7 bb7 bc7 383 9)
+                    (bind ((s9 str) (bb9 i64) (bc9 i64)) (w40-put-bits s8 bb8 bc8 383 9)
+                      (bind ((s10 str) (bb10 i64) (bc10 i64)) (w40-put-bits s9 bb9 bc9 383 9)
+                        (bind ((s11 str) (bb11 i64) (bc11 i64)) (w40-put-bits s10 bb10 bc10 383 9)
+                          (bind ((s12 str) (bb12 i64) (bc12 i64)) (w40-put-bits s11 bb11 bc11 383 9)
+                            (bind ((s13 str) (bb13 i64) (bc13 i64)) (w40-put-bits s12 bb12 bc12 0 1)
+                              (bind ((s14 str) (bb14 i64) (bc14 i64)) (w40-zero-blks 11 s13 bb13 bc13)
+                                (let ((jpg (w40-mk-jpg 32 32 1 dc-dht ac-dht (w40-flush-bits s14 bb14 bc14))))
+                                  (match (jd/jpeg-decode-image jpg)
+                                    ((res/Err e) (error (cat "w40 bc60 failed: " e)))
+                                    ((res/Ok im)
+                                     (let* ((px (img/image-bytes im))
+                                            (raw (bytes-from-tvec px 0 (u8-vec-len px)))
+                                            (dg (sha256 raw)))
+                                       ;; Exact scalar reference digest (first byte 0x66, last byte 0xb8).
+                                       (chk (and (fx= (byte dg 0) 102) (fx= (byte dg 1) 87)
+                                                 (fx= (byte dg 30) 48) (fx= (byte dg 31) 184))
+                                            "w40 bc60 MCU-row bit-buffer parity mismatch")))))))))))))))))))))
+
+;; Runs Wave 40 fused 4:2:0 decoder regressions (c0 IDCT range check + bc <= 60 MCU-row refill cap).
+(def- test-w40-jdec-regressions () -> i64
+  (test-w40-c0-case 9 257 255 255)
+  (test-w40-c0-case 11 2047 255 255)
+  (test-w40-c0-case 11 0 255 0)
+  (test-w40-c0-case 11 1024 64 255)
+  (test-w40-bc60-boundary))
+
 ;; Main entrypoint: runs all JPEG encoder tests and prints MEDIA_JPEG_ENC_OK.
 (def main () -> str
   (test-opts-api)
@@ -1124,6 +1234,7 @@
   (test-y420-bottom-luma-padding)
   (test-r5-tight-max-output)
   (test-raw-str-parity)
+  (test-w40-jdec-regressions)
   (test-boundary-dims (list (cons 1 1) (cons 7 5) (cons 8 8) (cons 9 7) (cons 15 15) (cons 16 16)
                             (cons 17 13) (cons 31 19) (cons 63 65) (cons 64 64) (cons 65 63) (cons 127 95)))
   "MEDIA_JPEG_ENC_OK")

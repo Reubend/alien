@@ -1803,7 +1803,7 @@
 ;; Invariant: valid r13 bits occupy bits [64-r13 .. 63] of r12; bits [0 .. 63-r13] are ALWAYS 0!
 (def- xa-r5x-jdec-refill (acc lbl-ok lbl-slow lbl-slp lbl-sff lbl-sdone)
   (xa-asm acc
-    (cmp-ri 13 31) (jcc "ae" lbl-ok)
+    (cmp-ri 13 29) (jcc "ae" lbl-ok)
     (cmp-rr 3 5) (jcc "a" lbl-slow)
     (mov-rm32 0 3 0) (bswap32 0)
     (mov-rr 6 0) (mov-ri 11 -1) (shl-ri 11 32) (shr-ri 11 32) (xor-rr 6 11)
@@ -1813,7 +1813,7 @@
     (label lbl-slow)
     (mov-rm 2 4 424)
     (label lbl-slp)
-    (cmp-ri 13 56) (jcc "a" lbl-sdone)
+    (cmp-ri 13 52) (jcc "a" lbl-sdone)
     (cmp-rr 3 2) (jcc "ae" lbl-sdone)
     (movzx-rm8 0 3 0) (add-ri 3 1)
     (cmp-ri 0 255) (jcc "ne" lbl-sff)
