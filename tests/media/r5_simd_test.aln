@@ -1360,7 +1360,38 @@
       (chk-canary ov (fx+ 64 (fx* 16 (fxshl w 2))) (u8-vec-len ov) 165 "w39c vp8f tail")
       (test-w39c-strips (cdr ws) (strbuf-push-str! sb (sha256 (cat (u8->str oj) (u8->str ov))))))))
 
-;; Test 7: Wave 39A/39C/40 AArch64 NEON + x86-64 parity regressions (pal8 multi-row, 2-lit pack, flt=10 strips, 64B canaries).
+;; Writes a 64-bit little-endian integer into affine u8-vec v at byte offset o.
+(def- put-i64-le! ((v !u8-vec) (o i64) (x i64)) -> !u8-vec
+  (let* (((v1 !u8-vec) (u8-vec-set-u32 v o (fxand x 4294967295))))
+    (u8-vec-set-u32 v1 (fx+ o 4) (fxand (fxshr x 32) 4294967295))))
+
+;; Runs flt=20 mode=0 (fused row recon, x86-64 + AArch64) with all 16 4x4 subblock modes set to `bm`.
+(def- run-w44-p4-m0 ((bm i64)) -> u8-vec
+  (let* (((d0 !u8-vec) (make-rand-u8-loop 0 1152 4401 (u8-vec-make 1300 0)))
+         ((d1 !u8-vec) (put-i64-le! d0 1152 0))
+         ((d2 !u8-vec) (put-i64-le! d1 1168 255))
+         ((d3 !u8-vec) (put-i64-le! d2 1176 0))
+         ((t0 !u8-vec) (u8-vec-set (u8-vec-set (u8-vec-make 1476 0) 1457 1) 1458 1))
+         ((t1 !u8-vec) (u8-vec-fill t0 1460 16 bm)))
+    (u8-vec-png-unfilter-row 20 0 d3 1 "0123456789abcdef" 16 t1 0 1)))
+
+;; Runs flt=20 mode=5 (whole-row Y recon, x86-64) with all 16 4x4 subblock modes set to `bm`.
+(def- run-w44-p4-m5 ((bm i64)) -> u8-vec
+  (let* (((pl !u8-vec) (make-rand-u8-loop 0 512 4402 (u8-vec-make 512 0)))
+         ((rr !u8-vec) (u8-vec-make 976 0))
+         ((t0 !u8-vec) (u8-vec-set (u8-vec-set (u8-vec-make 1476 0) 1457 1) 1458 1))
+         ((t1 !u8-vec) (u8-vec-fill t0 1460 16 bm)))
+    (u8-vec-png-unfilter-row 20 5 pl 16 rr 16 t1 20 1)))
+
+;; Verifies out-of-range 4x4 intra modes (>= 10) clamp branchlessly to mode 9 (B_HU) with zero OOB table read.
+(def- chk-w44-p4-oob ((ms (list i64)) (ref0 str) (ref5 str)) -> i64
+  (if (null ms) 0
+    (let ((m (car ms)))
+      (chk (equal (u8->str (run-w44-p4-m0 m)) ref0) (cat "w44 flt20 m0 pred4x4 mode clamp " (str m)))
+      (chk (equal (u8->str (run-w44-p4-m5 m)) ref5) (cat "w44 flt20 m5 pred4x4 mode clamp " (str m)))
+      (chk-w44-p4-oob (cdr ms) ref0 ref5))))
+
+;; Test 7: Wave 39A/39C/40/44 AArch64 NEON + x86-64 parity regressions (pal8 multi-row, 2-lit pack, flt=10 strips, pred4x4 clamp).
 (def- test-w39-w40-neon () -> str
   (let* ((pt-rgb (mk-pal8-lut 200 nil 0 (u8-vec-make 1024 255)))
          (r3 (u8-vec-set (u8-vec-set (u8-vec-set (u8-vec-make 54 17) 0 0) 18 0) 36 0))
@@ -1369,6 +1400,7 @@
          (pm-oob (u8-vec-png-unfilter-row 7 11 (u8-vec-make 281 165) 64 (u8-vec-set r3 53 240) 0 pt-rgb 3 17))
          (p2 (u8-vec-png-unfilter-row 12 3 (u8-vec-make 16512 165) 64 (mk-w39-2lit 0 (i32-vec-make 4096 0)) 0 (u8-vec-make 0 0) 0 4096))
          (st (test-w39c-strips '(1 19 20 21 35 36 37 49) (strbuf-new 256))))
+    (chk-w44-p4-oob '(10 11 127 128 254 255) (u8->str (run-w44-p4-m0 9)) (u8->str (run-w44-p4-m5 9)))
     (chk-canary pm 0 64 165 "w39a pal8-rows head")
     (chk-canary pm 217 281 165 "w39a pal8-rows tail")
     (chk (and (fx= (u8-vec-len pm-bad) 0) (fx= (u8-vec-len pm-oob) 0)) "w39a pal8-rows reject bad/oob")

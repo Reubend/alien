@@ -1559,6 +1559,8 @@
     (cons '(raw-u32 1845495809)) (cons '(raw-u32 1845497858))
     (cons '(raw-u32 1847661572)) (cons '(raw-u32 1847729155)) (cons '(raw-u32 1325458469))
     (cons '(raw-u32 1311054947)) (cons '(raw-u32 1847727106)) (cons '(raw-u32 1847821378)) (cons '(raw-u32 1847661637))
+    ;; Clamp mode > 9 to 9 (B_HU) branchlessly before adr so unvalidated meta never reads past the 128B tbl table:
+    (cons '(movz 4 9 0)) (cons '(cmp-i 0 9)) (cons '(csel 0 4 0 "hi"))
     ;; adr x6, #72 -> points directly to 128B inline tbl table right after ret (18 instructions = 72 bytes!):
     (cons '(raw-u32 268436038))
     (cons '(sub-i 4 0 2)) (cons '(add-r-lsl 6 6 4 4)) (cons '(ldr-q 3 6 0))
