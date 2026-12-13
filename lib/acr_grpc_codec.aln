@@ -582,36 +582,46 @@
                     (h2/HpackErr "decoded header list exceeds 64 KiB")
                     (gs-hpack-decode ctx1 block next total (fx+ count 1) upds (cons p acc))))))))))))
 
-  ;; Strip PADDED and PRIORITY fields from a validated HEADERS payload.
+  ;; Strip PADDED and PRIORITY fields from a HEADERS payload, failing closed to "" if truncated or over-padded.
   (def strip-headers ((flags i64) (payload str)) -> str
-    (let* ((padded (not (fx= (fxand flags 8) 0)))
+    (let* ((n (len payload))
+           (padded (not (fx= (fxand flags 8) 0)))
            (prio (not (fx= (fxand flags 32) 0)))
-           (pad (if padded (byte payload 0) 0))
            (start (fx+ (if padded 1 0) (if prio 5 0))))
-      (sub payload start (fx- (len payload) pad))))
+      (if (fx> start n)
+        ""
+        (let* ((pad (if padded (byte payload 0) 0))
+               (end (fx- n pad)))
+          (if (fx<= end start) "" (sub payload start end))))))
 
-  ;; Strip PADDED bytes from a validated DATA payload.
+  ;; Strip PADDED bytes from a DATA payload, failing closed to "" if empty or over-padded.
   (def strip-data ((flags i64) (payload str)) -> str
     (if (fx= (fxand flags 8) 0)
       payload
-      (sub payload 1 (fx- (len payload) (byte payload 0)))))
+      (let ((n (len payload)))
+        (if (fx<= n 0)
+          ""
+          (let ((end (fx- n (byte payload 0))))
+            (if (fx<= end 1) "" (sub payload 1 end)))))))
 
   ;; Sum of fragment lengths.
   (def chunks-len ((xs (list str)) (acc i64)) -> i64
     (if (null xs) acc (chunks-len (cdr xs) (fx+ acc (len (car xs))))))
 
-  ;; Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame.
+  ;; Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame (clamped >= 1 to guarantee progress).
   (def header-frames ((sid i64) (block str) (off i64) (max-frame i64) (es bool) (first bool)
                       (acc (list str))) -> str
     (let* ((n (len block))
-           (take (imin (fx- n off) max-frame))
-           (last (fx>= (fx+ off take) n))
+           (pos (cond ((fx< off 0) 0) ((fx> off n) n) (t off)))
+           (mf (if (fx< max-frame 1) 16384 max-frame))
+           (take (imin (fx- n pos) mf))
+           (last (fx>= (fx+ pos take) n))
            (flags (fxor (if (and first es) 1 0) (if last 4 0)))
-           (frame (h2/acr-h2-encode-frame (if first 1 9) flags sid (sub block off (fx+ off take))))
+           (frame (h2/acr-h2-encode-frame (if first 1 9) flags sid (sub block pos (fx+ pos take))))
            (acc1 (cons frame acc)))
       (if last
         (bytes-concat (reverse acc1))
-        (header-frames sid block (fx+ off take) max-frame es nil acc1))))
+        (header-frames sid block (fx+ pos take) mf es nil acc1))))
 
   ;; Trailer pairs carrying grpc-status, an optional percent-encoded grpc-message, and validated custom
   ;; metadata (the same rules as client metadata).
