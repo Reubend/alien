@@ -57,7 +57,7 @@
   ;; no per-bag check runs.
   (def- eval-check-first-offset ((opv any) (l i64) (who str)) -> bool
     (let ((o0 (pvec-ref opv 0)))
-      (if (or (fx< o0 0) (fx> o0 l))
+      (if (or (not (fixnump o0)) (fx< o0 0) (fx> o0 l))
         (error (cat "ml-eval-pure: " who " offset out of bounds"))
         t)))
 
@@ -66,7 +66,7 @@
     (if (fx>= k s1)
       dst
       (let ((r (pvec-ref vpv k)))
-        (if (or (fx< r 0) (fx>= r v))
+        (if (or (not (fixnump r)) (fx< r 0) (fx>= r v))
           (error "ml-eval-pure: embedding-bag value index out of bounds")
           (let ((sc (if (null wpv) 1.0 (to-f64 (pvec-ref wpv k)))))
             (eval-eb-bag-loop tpv vpv wpv v d b (fx+ k 1) s1 dt
@@ -79,7 +79,7 @@
       (let* ((s0 (pvec-ref opv b))
              (s1 (pvec-ref opv (fx+ b 1)))
              (l (pvec-len vpv)))
-        (if (or (fx< s0 0) (fx< s1 s0) (fx> s1 l))
+        (if (or (not (fixnump s0)) (not (fixnump s1)) (fx< s0 0) (fx< s1 s0) (fx> s1 l))
           (error "ml-eval-pure: embedding-bag offset out of bounds")
           (let* ((dst1 (eval-eb-bag-loop tpv vpv wpv v d b s0 s1 dt dst))
                  (cnt (fx- s1 s0))
@@ -93,7 +93,7 @@
     (if (fx>= k s1)
       dst
       (let ((r (pvec-ref vpv k)))
-        (if (or (fx< r 0) (fx>= r v))
+        (if (or (not (fixnump r)) (fx< r 0) (fx>= r v))
           (error "ml-eval-pure: embedding-bag-bwd value index out of bounds")
           (let ((sc (if (null wpv) msc (to-f64 (pvec-ref wpv k)))))
             (eval-eb-bwd-bag-loop gpv vpv wpv v d b (fx+ k 1) s1 msc dt
@@ -106,7 +106,7 @@
       (let* ((s0 (pvec-ref opv b))
              (s1 (pvec-ref opv (fx+ b 1)))
              (l (pvec-len vpv)))
-        (if (or (fx< s0 0) (fx< s1 s0) (fx> s1 l))
+        (if (or (not (fixnump s0)) (not (fixnump s1)) (fx< s0 0) (fx< s1 s0) (fx> s1 l))
           (error "ml-eval-pure: embedding-bag-bwd offset out of bounds")
           (let* ((cnt (fx- s1 s0))
                  (msc (if (and (fx= mode 1) (fx> cnt 0)) (eval-cast-flt dt (f64/ 1.0 (f64 cnt))) 1.0))
@@ -168,7 +168,7 @@
       dst
       (let* ((s0 (pvec-ref opv b))
              (s1 (pvec-ref opv (fx+ b 1))))
-        (if (or (fx< s0 0) (fx< s1 s0) (fx> s1 l))
+        (if (or (not (fixnump s0)) (not (fixnump s1)) (fx< s0 0) (fx< s1 s0) (fx> s1 l))
           (error "ml-eval-pure: jagged-to-padded offset out of bounds")
           (let* ((cnt0 (fx- s1 s0))
                  (cnt (if (fx> cnt0 ml) ml cnt0))
@@ -181,19 +181,26 @@
       dst
       (let* ((s0 (pvec-ref opv b))
              (s1 (pvec-ref opv (fx+ b 1))))
-        (if (or (fx< s0 0) (fx< s1 s0) (fx> s1 l))
+        (if (or (not (fixnump s0)) (not (fixnump s1)) (fx< s0 0) (fx< s1 s0) (fx> s1 l))
           (error "ml-eval-pure: padded-to-jagged offset out of bounds")
           (let* ((cnt0 (fx- s1 s0))
                  (cnt (if (fx> cnt0 ml) ml cnt0))
                  (dst1 (eval-copy-into dpv (fx* (fx* b ml) d) (fx* s0 d) 0 (fx* cnt d) dst)))
             (eval-p2j-loop dpv opv (fx+ b 1) bsz ml d l dst1))))))
 
-  ;; Compares two (val . idx) pairs for stable argsort (NaN last in asc, first in desc).
+  ;; Compares two (val . idx) pairs for stable argsort (NaN last in asc, first in desc; BigInt-safe for i64).
   (def- eval-sort-less-p ((a any) (b any) (dt sym) (desc-p bool)) -> bool
-    (let ((va (car a)) (vb (car b)) (ia (cdr a)) (ib (cdr b)))
+    (let ((va (car a))
+          (vb (car b))
+          (ia (cdr a))
+          (ib (cdr b)))
       (if (or (eq dt 'i32) (eq dt 'i64))
         (cond
-          ((not (fx= va vb)) (if desc-p (fx> va vb) (fx< va vb)))
+          ((and (fixnump va) (fixnump vb))
+           (cond
+             ((not (fx= va vb)) (if desc-p (fx> va vb) (fx< va vb)))
+             (t (fx< ia ib))))
+          ((not (= va vb)) (if desc-p (> va vb) (< va vb)))
           (t (fx< ia ib)))
         (let* ((fa (to-f64 va)) (fb (to-f64 vb))
                (na (num/f64-nan-p fa)) (nb (num/f64-nan-p fb)))
@@ -277,10 +284,15 @@
       lo
       (let* ((mid (fx+ lo (fx/ (fx- hi lo) 2)))
              (bv (pvec-ref bpv mid))
-             (go-right (if (or (eq dt 'i32) (eq dt 'i64))
-                         (if right-p (fx<= bv x) (fx< bv x))
-                         (let ((fx (to-f64 x)) (fb (to-f64 bv)))
-                           (if right-p (not (f64> fb fx)) (not (or (f64> fb fx) (f64= fb fx))))))))
+             (go-right
+               (if (or (eq dt 'i32) (eq dt 'i64))
+                 (cond
+                   ((and (fixnump bv) (fixnump x))
+                    (if right-p (fx<= bv x) (fx< bv x)))
+                   (right-p (<= bv x))
+                   (t (< bv x)))
+                 (let ((fx (to-f64 x)) (fb (to-f64 bv)))
+                   (if right-p (not (f64> fb fx)) (not (or (f64> fb fx) (f64= fb fx))))))))
         (if go-right
           (eval-bsearch x bpv (fx+ mid 1) hi dt right-p)
           (eval-bsearch x bpv lo mid dt right-p)))))
@@ -411,19 +423,17 @@
        (eval-hstu-fwd-bh qpv kpv vpv opv bpv (fx+ b 1) bsz 0 nh d total-l max-s bias-h scale norm-mode causal-p dst))
       (t
        (let* ((s0 (pvec-ref opv b))
-              (s1 (pvec-ref opv (fx+ b 1)))
-              (lb (fx- s1 s0)))
-         (cond
-           ((or (fx< s0 0) (fx< lb 0) (fx> s1 total-l))
-            (error "ml-eval-pure: hstu-attn-fwd seq_offsets out of bounds"))
-           ((and (not (null bpv)) (fx> lb max-s))
-            (error "ml-eval-pure: hstu-attn-fwd sequence length exceeds max_S"))
-           (t
-            (let* ((nscale (eval-hstu-norm-scale lb max-s norm-mode))
-                   (blen (fx- (fx* 2 max-s) 1))
-                   (b-row-off (if (null bpv) 0 (eval-hstu-bias-row-off bias-h b h nh max-s blen)))
-                   (dst1 (eval-hstu-fwd-i qpv kpv vpv bpv s0 lb h nh d 0 max-s b-row-off scale nscale causal-p dst)))
-              (eval-hstu-fwd-bh qpv kpv vpv opv bpv b bsz (fx+ h 1) nh d total-l max-s bias-h scale norm-mode causal-p dst1))))))))
+              (s1 (pvec-ref opv (fx+ b 1))))
+         (if (or (not (fixnump s0)) (not (fixnump s1)) (fx< s0 0) (fx< s1 s0) (fx> s1 total-l))
+           (error "ml-eval-pure: hstu-attn-fwd seq_offsets out of bounds")
+           (let ((lb (fx- s1 s0)))
+             (if (and (not (null bpv)) (fx> lb max-s))
+               (error "ml-eval-pure: hstu-attn-fwd sequence length exceeds max_S")
+               (let* ((nscale (eval-hstu-norm-scale lb max-s norm-mode))
+                      (blen (fx- (fx* 2 max-s) 1))
+                      (b-row-off (if (null bpv) 0 (eval-hstu-bias-row-off bias-h b h nh max-s blen)))
+                      (dst1 (eval-hstu-fwd-i qpv kpv vpv bpv s0 lb h nh d 0 max-s b-row-off scale nscale causal-p dst)))
+                 (eval-hstu-fwd-bh qpv kpv vpv opv bpv b bsz (fx+ h 1) nh d total-l max-s bias-h scale norm-mode causal-p dst1)))))))))
 
   ;; Rounds every float entry in pvec pv to IEEE-754 f32 precision.
   (def- eval-hstu-round-f32 ((pv any) (i i64) (n i64) (dst any)) -> any
@@ -480,19 +490,17 @@
        (eval-hstu-bwd-bh dopv qpv kpv vpv opv bpv (fx+ b 1) bsz 0 nh d total-l n-qkv max-s bias-h scale norm-mode causal-p dst))
       (t
        (let* ((s0 (pvec-ref opv b))
-              (s1 (pvec-ref opv (fx+ b 1)))
-              (lb (fx- s1 s0)))
-         (cond
-           ((or (fx< s0 0) (fx< lb 0) (fx> s1 total-l))
-            (error "ml-eval-pure: hstu-attn-bwd seq_offsets out of bounds"))
-           ((and (not (null bpv)) (fx> lb max-s))
-            (error "ml-eval-pure: hstu-attn-bwd sequence length exceeds max_S"))
-           (t
-            (let* ((nscale (eval-hstu-norm-scale lb max-s norm-mode))
-                   (blen (fx- (fx* 2 max-s) 1))
-                   (b-row-off (if (null bpv) 0 (eval-hstu-bias-row-off bias-h b h nh max-s blen)))
-                   (dst1 (eval-hstu-bwd-i dopv qpv kpv vpv bpv s0 lb h nh d n-qkv 0 max-s b-row-off scale nscale causal-p dst)))
-              (eval-hstu-bwd-bh dopv qpv kpv vpv opv bpv b bsz (fx+ h 1) nh d total-l n-qkv max-s bias-h scale norm-mode causal-p dst1))))))))
+              (s1 (pvec-ref opv (fx+ b 1))))
+         (if (or (not (fixnump s0)) (not (fixnump s1)) (fx< s0 0) (fx< s1 s0) (fx> s1 total-l))
+           (error "ml-eval-pure: hstu-attn-bwd seq_offsets out of bounds")
+           (let ((lb (fx- s1 s0)))
+             (if (and (not (null bpv)) (fx> lb max-s))
+               (error "ml-eval-pure: hstu-attn-bwd sequence length exceeds max_S")
+               (let* ((nscale (eval-hstu-norm-scale lb max-s norm-mode))
+                      (blen (fx- (fx* 2 max-s) 1))
+                      (b-row-off (if (null bpv) 0 (eval-hstu-bias-row-off bias-h b h nh max-s blen)))
+                      (dst1 (eval-hstu-bwd-i dopv qpv kpv vpv bpv s0 lb h nh d n-qkv 0 max-s b-row-off scale nscale causal-p dst)))
+                 (eval-hstu-bwd-bh dopv qpv kpv vpv opv bpv b bsz (fx+ h 1) nh d total-l n-qkv max-s bias-h scale norm-mode causal-p dst1)))))))))
 
   ;; Computes f32 dot product of feature rows r and c for batch item b in pure dot-interact eval.
   (def- eval-di-dot-loop ((dpv any) (spv any) (dbase i64) (sbase i64)
@@ -646,7 +654,7 @@
     (if (fx> t-idx t-cnt)
       prev
       (let ((cur (pvec-ref ropv t-idx)))
-        (if (fx< cur prev)
+        (if (or (not (fixnump cur)) (fx< cur prev))
           (error "ml-eval-pure: tbe-fwd table_row_offsets not monotonic")
           (eval-tbe-check-ro ropv (fx+ t-idx 1) t-cnt cur)))))
 
@@ -655,7 +663,7 @@
     (if (fx> i tb)
       t
       (let ((cur (pvec-ref bopv i)))
-        (if (or (fx< cur prev) (fx> cur idx-len))
+        (if (or (not (fixnump cur)) (fx< cur prev) (fx> cur idx-len))
           (error "ml-eval-pure: tbe-fwd bag_offsets non-monotonic or out of range")
           (eval-tbe-check-bo bopv (fx+ i 1) tb cur idx-len)))))
 
@@ -664,7 +672,7 @@
     (if (fx>= k seg-end)
       t
       (let ((idx (pvec-ref ixpv k)))
-        (if (or (fx< idx 0) (fx>= idx local-v))
+        (if (or (not (fixnump idx)) (fx< idx 0) (fx>= idx local-v))
           (error "ml-eval-pure: tbe-fwd index out of table bounds")
           (eval-tbe-check-table-ix ixpv (fx+ k 1) seg-end local-v)))))
 
@@ -696,14 +704,14 @@
         ((or (fx< bo-len 1)
              (and (fx> t-cnt 0) (fx> bsz (fx/ (fx- bo-len 1) t-cnt))))
          (error "ml-eval-pure: tbe-fwd bag_offsets shorter than T*B+1"))
-        ((not (fx= (pvec-ref ropv 0) 0))
+        ((let ((r0 (pvec-ref ropv 0))) (or (not (fixnump r0)) (not (fx= r0 0))))
          (error "ml-eval-pure: tbe-fwd table_row_offsets[0] must be 0"))
         (t
          (let* ((tb (fx* t-cnt bsz))
                 (total-rows (eval-tbe-check-ro ropv 1 t-cnt 0))
                 (b0 (pvec-ref bopv 0)))
            (cond
-             ((or (fx< b0 0) (fx> b0 ix-len))
+             ((or (not (fixnump b0)) (fx< b0 0) (fx> b0 ix-len))
               (error "ml-eval-pure: tbe-fwd bag_offsets[0] out of range"))
              ((and (fx> d 0) (fx> total-rows (fx/ w-len d)))
               (error "ml-eval-pure: tbe-fwd weights shorter than total_rows * D"))

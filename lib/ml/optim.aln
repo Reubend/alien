@@ -312,100 +312,114 @@
                  (ops/t-sub p (ops/t-mul (ten/tensor-full '() pdt (sgdconfig-lr cfg)) u1)))))
       (make-sgdwalkres np nb cache1)))
 
-  ;; Walks map entries for SGD in a single pass using affine !map accumulators.
-  (def- sgd-map-loop ((ks (list any)) (pm any) (gm any) (bm any) (cfg SgdConfig) (cache any)
-                      (np (!map any any)) (nb (!map any any))) -> SgdWalkRes
-    (if (null ks)
-      (make-sgdwalkres np (if (sgdconfig-save-mom cfg) nb bm) cache)
-      (let ((k (car ks))
-            (read-mom (sgdconfig-read-mom cfg)))
+  ;; Pops n values from vals into forward order, returning (elems . rest-vals).
+  (def- opt-pop-n ((vals (list any)) (n i64) (acc (list any))) -> (pair (list any) (list any))
+    (if (fx<= n 0) (cons acc vals) (opt-pop-n (cdr vals) (fx- n 1) (cons (car vals) acc))))
+
+  ;; Pops map values for reversed keys rks into affine !map acc, returning (map . rest-vals).
+  (def- opt-pop-map ((rks (list any)) (vals (list any)) (acc (!map any any))) -> (pair any (list any))
+    (if (null rks) (cons acc vals) (opt-pop-map (cdr rks) (cdr vals) (put acc (car rks) (car vals)))))
+
+  ;; Finishes one container frame ('fm/'fv/'fl/'fp) onto a value stack.
+  (def- opt-finish-stack ((tag sym) (arg any) (vals (list any))) -> (list any)
+    (cond
+      ((eq tag 'fm)
+       (let* (((acc (!map any any)) (make-map))
+              (res (opt-pop-map arg vals acc)))
+         (cons (car res) (cdr res))))
+      ((eq tag 'fv)
+       (let ((res (opt-pop-n vals arg nil))) (cons (apply vec (car res)) (cdr res))))
+      ((eq tag 'fl)
+       (let ((res (opt-pop-n vals arg nil))) (cons (car res) (cdr res))))
+      (t (cons (cons (cadr vals) (car vals)) (cddr vals)))))
+
+  ;; Validates and pushes reversed map entries onto the SGD worklist.
+  (def- sgd-push-map ((rks (list any)) (pm any) (gm any) (bm any) (read-mom bool) (stk (list any))) -> (list any)
+    (if (null rks)
+      stk
+      (let ((k (car rks)))
         (cond
           ((not (has gm k)) (error "tree-map2: map key mismatch"))
           ((and read-mom (not (has bm k))) (error "tree-map2: map key mismatch"))
           (t
-           (let* ((pv (get pm k))
-                  (gv (get gm k))
-                  (bv (if read-mom (get bm k) pv))
-                  (res (sgd-walk pv gv bv cfg cache)))
-             (sgd-map-loop (cdr ks) pm gm bm cfg (sgdwalkres-cache res)
-                           (put np k (sgdwalkres-p res))
-                           (if (sgdconfig-save-mom cfg) (put nb k (sgdwalkres-b res)) nb))))))))
+           (let ((pv (get pm k)))
+             (sgd-push-map (cdr rks) pm gm bm read-mom
+                           (cons (list 'v pv (get gm k) (if read-mom (get bm k) pv)) stk))))))))
 
-  ;; Walks vector slots for SGD in a single pass.
-  (def- sgd-vec-loop ((pv any) (gv any) (bv any) (i i64) (n i64) (cfg SgdConfig) (cache any)
-                      (p-acc (list any)) (b-acc (list any))) -> SgdWalkRes
-    (if (fx>= i n)
-      (make-sgdwalkres (apply vec (reverse p-acc))
-                       (if (sgdconfig-save-mom cfg) (apply vec (reverse b-acc)) bv)
-                       cache)
-      (let* ((pe (at pv i))
-             (ge (at gv i))
-             (be (if (sgdconfig-read-mom cfg) (at bv i) pe))
-             (res (sgd-walk pe ge be cfg cache)))
-        (sgd-vec-loop pv gv bv (fx+ i 1) n cfg (sgdwalkres-cache res)
-                      (cons (sgdwalkres-p res) p-acc)
-                      (if (sgdconfig-save-mom cfg) (cons (sgdwalkres-b res) b-acc) b-acc)))))
+  ;; Pushes vector slots [0..i] onto the SGD worklist.
+  (def- sgd-push-vec ((pv any) (gv any) (bv any) (i i64) (read-mom bool) (stk (list any))) -> (list any)
+    (if (fx< i 0)
+      stk
+      (let ((pe (at pv i)))
+        (sgd-push-vec pv gv bv (fx- i 1) read-mom
+                      (cons (list 'v pe (at gv i) (if read-mom (at bv i) pe)) stk)))))
 
-  ;; Walks proper list elements for SGD in a single pass.
-  (def- sgd-list-loop ((pl (list any)) (gl (list any)) (bl (list any)) (cfg SgdConfig) (cache any)
-                       (p-acc (list any)) (b-acc (list any))) -> SgdWalkRes
-    (let ((read-mom (sgdconfig-read-mom cfg)))
-      (cond
-        ((and (null pl) (null gl) (or (not read-mom) (null bl)))
-         (make-sgdwalkres (reverse p-acc) (if (sgdconfig-save-mom cfg) (reverse b-acc) nil) cache))
-        ((or (null pl) (null gl) (and read-mom (null bl)))
-         (error "tree-map2: list length mismatch"))
-        (t
-         (let* ((pe (car pl))
-                (ge (car gl))
-                (be (if read-mom (car bl) pe))
-                (res (sgd-walk pe ge be cfg cache)))
-           (sgd-list-loop (cdr pl) (cdr gl) (if read-mom (cdr bl) nil) cfg (sgdwalkres-cache res)
-                          (cons (sgdwalkres-p res) p-acc)
-                          (if (sgdconfig-save-mom cfg) (cons (sgdwalkres-b res) b-acc) b-acc)))))))
+  ;; Pushes reversed proper list elements onto the SGD worklist.
+  (def- sgd-push-list ((rpl (list any)) (rgl (list any)) (rbl (list any)) (read-mom bool) (stk (list any))) -> (list any)
+    (if (null rpl)
+      stk
+      (let ((pe (car rpl)))
+        (sgd-push-list (cdr rpl) (cdr rgl) (if read-mom (cdr rbl) nil) read-mom
+                       (cons (list 'v pe (car rgl) (if read-mom (car rbl) pe)) stk)))))
+
+  ;; Explicit-worklist single-pass PyTree walker for SGD (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- sgd-work ((stk (list any)) (pvals (list any)) (bvals (list any)) (cfg SgdConfig) (cache any)) -> SgdWalkRes
+    (if (null stk)
+      (make-sgdwalkres (car pvals) (if (sgdconfig-save-mom cfg) (car bvals) nil) cache)
+      (let* ((fr (car stk)) (rest (cdr stk)) (tag (car fr))
+             (save-mom (sgdconfig-save-mom cfg))
+             (read-mom (sgdconfig-read-mom cfg)))
+        (if (not (eq tag 'v))
+          (let ((arg (cdr fr)))
+            (sgd-work rest (opt-finish-stack tag arg pvals)
+                      (if save-mom (opt-finish-stack tag arg bvals) bvals) cfg cache))
+          (let ((p (nth 1 fr)) (g (nth 2 fr)) (b (nth 3 fr)))
+            (cond
+              ((and (ten/tensor-p p) (ten/tensor-p g) (or (not read-mom) (ten/tensor-p b)))
+               (let ((res (sgd-leaf p g (if read-mom b p) cfg cache)))
+                 (sgd-work rest (cons (sgdwalkres-p res) pvals)
+                           (if save-mom (cons (sgdwalkres-b res) bvals) bvals) cfg (sgdwalkres-cache res))))
+              ((and (null p) (null g) (or (not read-mom) (null b)))
+               (sgd-work rest (cons nil pvals) (if save-mom (cons nil bvals) bvals) cfg cache))
+              ((and (mapp p) (mapp g) (or (not read-mom) (mapp b)))
+               (if (or (not (fx= (map-len p) (map-len g)))
+                       (and read-mom (not (fx= (map-len p) (map-len b)))))
+                 (error "tree-map2: map size mismatch")
+                 (let ((rks (reverse (map-keys p))))
+                   (sgd-work (sgd-push-map rks p g b read-mom (cons (cons 'fm rks) rest)) pvals bvals cfg cache))))
+              ((and (vecp p) (vecp g) (or (not read-mom) (vecp b)))
+               (let ((np (len p)))
+                 (if (or (not (fx= np (len g))) (and read-mom (not (fx= np (len b)))))
+                   (error "tree-map2: vector length mismatch")
+                   (sgd-work (sgd-push-vec p g b (fx- np 1) read-mom (cons (cons 'fv np) rest)) pvals bvals cfg cache))))
+              ((and (pairp p) (pairp g) (or (not read-mom) (pairp b)))
+               (let* ((pp (proper-list-p p)) (gp (proper-list-p g)) (bp (if read-mom (proper-list-p b) pp)))
+                 (cond
+                   ((and pp gp bp)
+                    (let ((np (length p)))
+                      (if (or (not (fx= np (length g))) (and read-mom (not (fx= np (length b)))))
+                        (error "tree-map2: list length mismatch")
+                        (sgd-work (sgd-push-list (reverse p) (reverse g) (if read-mom (reverse b) nil)
+                                                 read-mom (cons (cons 'fl np) rest))
+                                  pvals bvals cfg cache))))
+                   ((and (not pp) (not gp) (not bp))
+                    (sgd-work (cons (list 'v (car p) (car g) (if read-mom (car b) (car p)))
+                                    (cons (list 'v (cdr p) (cdr g) (if read-mom (cdr b) (cdr p)))
+                                          (cons (cons 'fp nil) rest)))
+                              pvals bvals cfg cache))
+                   (t (error "tree-map2: list vs pair mismatch")))))
+              ((or (ten/tensor-p p) (ten/tensor-p g) (and read-mom (ten/tensor-p b))
+                   (mapp p) (mapp g) (and read-mom (mapp b))
+                   (vecp p) (vecp g) (and read-mom (vecp b))
+                   (pairp p) (pairp g) (and read-mom (pairp b)))
+               (error "tree-map2: structural mismatch"))
+              ((or (not (equal p g)) (and read-mom (not (equal p b))))
+               (error "tree-map2: non-tensor leaf mismatch"))
+              (t (sgd-work rest (cons p pvals) (if save-mom (cons p bvals) bvals) cfg cache))))))))
 
   ;; Single-pass PyTree walker computing (new-params, new-bufs, cache) for SGD.
   (def- sgd-walk ((p any) (g any) (b any) (cfg SgdConfig) (cache any)) -> SgdWalkRes
-    (let ((read-mom (sgdconfig-read-mom cfg)))
-      (cond
-        ((and (ten/tensor-p p) (ten/tensor-p g) (or (not read-mom) (ten/tensor-p b)))
-         (sgd-leaf p g (if read-mom b p) cfg cache))
-        ((and (null p) (null g) (or (not read-mom) (null b)))
-         (make-sgdwalkres nil nil cache))
-        ((and (mapp p) (mapp g) (or (not read-mom) (mapp b)))
-         (if (or (not (fx= (map-len p) (map-len g)))
-                 (and read-mom (not (fx= (map-len p) (map-len b)))))
-           (error "tree-map2: map size mismatch")
-           (let (((np (!map any any)) (make-map))
-                 ((nb (!map any any)) (make-map)))
-             (sgd-map-loop (map-keys p) p g b cfg cache np nb))))
-        ((and (vecp p) (vecp g) (or (not read-mom) (vecp b)))
-         (let ((np (len p)))
-           (if (or (not (fx= np (len g))) (and read-mom (not (fx= np (len b)))))
-             (error "tree-map2: vector length mismatch")
-             (sgd-vec-loop p g b 0 np cfg cache nil nil))))
-        ((and (pairp p) (pairp g) (or (not read-mom) (pairp b)))
-         (let* ((pp (proper-list-p p))
-                (gp (proper-list-p g))
-                (bp (if read-mom (proper-list-p b) pp)))
-           (cond
-             ((and pp gp bp)
-              (sgd-list-loop p g b cfg cache nil nil))
-             ((and (not pp) (not gp) (not bp))
-              (let* ((r1 (sgd-walk (car p) (car g) (if read-mom (car b) (car p)) cfg cache))
-                     (r2 (sgd-walk (cdr p) (cdr g) (if read-mom (cdr b) (cdr p)) cfg (sgdwalkres-cache r1))))
-                (make-sgdwalkres (cons (sgdwalkres-p r1) (sgdwalkres-p r2))
-                                 (if (sgdconfig-save-mom cfg) (cons (sgdwalkres-b r1) (sgdwalkres-b r2)) b)
-                                 (sgdwalkres-cache r2))))
-             (t (error "tree-map2: list vs pair mismatch")))))
-        ((or (ten/tensor-p p) (ten/tensor-p g) (and read-mom (ten/tensor-p b))
-             (mapp p) (mapp g) (and read-mom (mapp b))
-             (vecp p) (vecp g) (and read-mom (vecp b))
-             (pairp p) (pairp g) (and read-mom (pairp b)))
-         (error "tree-map2: structural mismatch"))
-        ((or (not (equal p g)) (and read-mom (not (equal p b))))
-         (error "tree-map2: non-tensor leaf mismatch"))
-        (t (make-sgdwalkres p (if (sgdconfig-save-mom cfg) p b) cache)))))
+    (sgd-work (list (list 'v p g b)) nil nil cfg cache))
 
   ;; Performs one SGD update with optional momentum and L2 weight decay, returning (new-params . new-state).
   (def sgd-step ((params any) (grads any) (state SgdState) (lr f64) (momentum f64) (weight-decay f64)) -> (pair any SgdState)
@@ -571,90 +585,89 @@
                (np (cast-if-needed (ops/t-sub p-dec delta) (ten/tensor-dtype p))))
           (make-adamwalkres np m1 v1 cache)))))
 
-  ;; Walks map entries for AdamW in a single pass using 3 affine !map accumulators.
-  (def- adamw-map-loop ((ks (list any)) (pm any) (gm any) (mm any) (vm any) (sc AdamScalars) (cache any)
-                        (np (!map any any)) (nm (!map any any)) (nv (!map any any))) -> AdamWalkRes
-    (if (null ks)
-      (make-adamwalkres np nm nv cache)
-      (let ((k (car ks)))
+  ;; Validates and pushes reversed map entries onto the AdamW worklist.
+  (def- adamw-push-map ((rks (list any)) (pm any) (gm any) (mm any) (vm any) (stk (list any))) -> (list any)
+    (if (null rks)
+      stk
+      (let ((k (car rks)))
         (if (or (not (has gm k)) (not (has mm k)) (not (has vm k)))
           (error "tree-map2: map key mismatch")
-          (let ((res (adamw-walk (get pm k) (get gm k) (get mm k) (get vm k) sc cache)))
-            (adamw-map-loop (cdr ks) pm gm mm vm sc (adamwalkres-cache res)
-                            (put np k (adamwalkres-p res))
-                            (put nm k (adamwalkres-m res))
-                            (put nv k (adamwalkres-v res))))))))
+          (adamw-push-map (cdr rks) pm gm mm vm
+                          (cons (list 'v (get pm k) (get gm k) (get mm k) (get vm k)) stk))))))
 
-  ;; Walks vector slots for AdamW in a single pass.
-  (def- adamw-vec-loop ((pv any) (gv any) (mv any) (vv any) (i i64) (n i64) (sc AdamScalars) (cache any)
-                        (p-acc (list any)) (m-acc (list any)) (v-acc (list any))) -> AdamWalkRes
-    (if (fx>= i n)
-      (make-adamwalkres (apply vec (reverse p-acc)) (apply vec (reverse m-acc)) (apply vec (reverse v-acc)) cache)
-      (let ((res (adamw-walk (at pv i) (at gv i) (at mv i) (at vv i) sc cache)))
-        (adamw-vec-loop pv gv mv vv (fx+ i 1) n sc (adamwalkres-cache res)
-                        (cons (adamwalkres-p res) p-acc)
-                        (cons (adamwalkres-m res) m-acc)
-                        (cons (adamwalkres-v res) v-acc)))))
+  ;; Pushes vector slots [0..i] onto the AdamW worklist.
+  (def- adamw-push-vec ((pv any) (gv any) (mv any) (vv any) (i i64) (stk (list any))) -> (list any)
+    (if (fx< i 0)
+      stk
+      (adamw-push-vec pv gv mv vv (fx- i 1)
+                      (cons (list 'v (at pv i) (at gv i) (at mv i) (at vv i)) stk))))
 
-  ;; Walks proper list elements for AdamW in a single pass.
-  (def- adamw-list-loop ((pl (list any)) (gl (list any)) (ml (list any)) (vl (list any)) (sc AdamScalars) (cache any)
-                         (p-acc (list any)) (m-acc (list any)) (v-acc (list any))) -> AdamWalkRes
-    (cond
-      ((and (null pl) (null gl) (null ml) (null vl))
-       (make-adamwalkres (reverse p-acc) (reverse m-acc) (reverse v-acc) cache))
-      ((or (null pl) (null gl) (null ml) (null vl))
-       (error "tree-map2: list length mismatch"))
-      (t
-       (let ((res (adamw-walk (car pl) (car gl) (car ml) (car vl) sc cache)))
-         (adamw-list-loop (cdr pl) (cdr gl) (cdr ml) (cdr vl) sc (adamwalkres-cache res)
-                          (cons (adamwalkres-p res) p-acc)
-                          (cons (adamwalkres-m res) m-acc)
-                          (cons (adamwalkres-v res) v-acc))))))
+  ;; Pushes reversed proper list elements onto the AdamW worklist.
+  (def- adamw-push-list ((rpl (list any)) (rgl (list any)) (rml (list any)) (rvl (list any)) (stk (list any))) -> (list any)
+    (if (null rpl)
+      stk
+      (adamw-push-list (cdr rpl) (cdr rgl) (cdr rml) (cdr rvl)
+                       (cons (list 'v (car rpl) (car rgl) (car rml) (car rvl)) stk))))
+
+  ;; Explicit-worklist 4-way PyTree walker for AdamW (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- adamw-work ((stk (list any)) (pvals (list any)) (mvals (list any)) (vvals (list any))
+                    (sc AdamScalars) (cache any)) -> AdamWalkRes
+    (if (null stk)
+      (make-adamwalkres (car pvals) (car mvals) (car vvals) cache)
+      (let* ((fr (car stk)) (rest (cdr stk)) (tag (car fr)))
+        (if (not (eq tag 'v))
+          (let ((arg (cdr fr)))
+            (adamw-work rest (opt-finish-stack tag arg pvals) (opt-finish-stack tag arg mvals)
+                        (opt-finish-stack tag arg vvals) sc cache))
+          (let ((p (nth 1 fr)) (g (nth 2 fr)) (m (nth 3 fr)) (v (nth 4 fr)))
+            (cond
+              ((and (ten/tensor-p p) (ten/tensor-p g) (ten/tensor-p m) (ten/tensor-p v))
+               (let ((res (adamw-leaf p g m v sc cache)))
+                 (adamw-work rest (cons (adamwalkres-p res) pvals) (cons (adamwalkres-m res) mvals)
+                             (cons (adamwalkres-v res) vvals) sc (adamwalkres-cache res))))
+              ((and (null p) (null g) (null m) (null v))
+               (adamw-work rest (cons nil pvals) (cons nil mvals) (cons nil vvals) sc cache))
+              ((and (mapp p) (mapp g) (mapp m) (mapp v))
+               (let ((n (map-len p)))
+                 (if (or (not (fx= n (map-len g))) (not (fx= n (map-len m))) (not (fx= n (map-len v))))
+                   (error "tree-map2: map size mismatch")
+                   (let ((rks (reverse (map-keys p))))
+                     (adamw-work (adamw-push-map rks p g m v (cons (cons 'fm rks) rest))
+                                 pvals mvals vvals sc cache)))))
+              ((and (vecp p) (vecp g) (vecp m) (vecp v))
+               (let ((n (len p)))
+                 (if (or (not (fx= n (len g))) (not (fx= n (len m))) (not (fx= n (len v))))
+                   (error "tree-map2: vector length mismatch")
+                   (adamw-work (adamw-push-vec p g m v (fx- n 1) (cons (cons 'fv n) rest))
+                               pvals mvals vvals sc cache))))
+              ((and (pairp p) (pairp g) (pairp m) (pairp v))
+               (let ((pp (proper-list-p p)) (gp (proper-list-p g)) (mp (proper-list-p m)) (vp (proper-list-p v)))
+                 (cond
+                   ((and pp gp mp vp)
+                    (let ((n (length p)))
+                      (if (or (not (fx= n (length g))) (not (fx= n (length m))) (not (fx= n (length v))))
+                        (error "tree-map2: list length mismatch")
+                        (adamw-work (adamw-push-list (reverse p) (reverse g) (reverse m) (reverse v)
+                                                     (cons (cons 'fl n) rest))
+                                    pvals mvals vvals sc cache))))
+                   ((and (not pp) (not gp) (not mp) (not vp))
+                    (adamw-work (cons (list 'v (car p) (car g) (car m) (car v))
+                                      (cons (list 'v (cdr p) (cdr g) (cdr m) (cdr v))
+                                            (cons (cons 'fp nil) rest)))
+                                pvals mvals vvals sc cache))
+                   (t (error "tree-map2: list vs pair mismatch")))))
+              ((or (ten/tensor-p p) (ten/tensor-p g) (ten/tensor-p m) (ten/tensor-p v)
+                   (mapp p) (mapp g) (mapp m) (mapp v)
+                   (vecp p) (vecp g) (vecp m) (vecp v)
+                   (pairp p) (pairp g) (pairp m) (pairp v))
+               (error "tree-map2: structural mismatch"))
+              ((or (not (equal p g)) (not (equal p m)) (not (equal p v)))
+               (error "tree-map2: non-tensor leaf mismatch"))
+              (t (adamw-work rest (cons p pvals) (cons m mvals) (cons v vvals) sc cache))))))))
 
   ;; Single-pass 4-way PyTree walker computing (new-params, new-m, new-v, cache) for AdamW.
   (def- adamw-walk ((p any) (g any) (m any) (v any) (sc AdamScalars) (cache any)) -> AdamWalkRes
-    (cond
-      ((and (ten/tensor-p p) (ten/tensor-p g) (ten/tensor-p m) (ten/tensor-p v))
-       (adamw-leaf p g m v sc cache))
-      ((and (null p) (null g) (null m) (null v))
-       (make-adamwalkres nil nil nil cache))
-      ((and (mapp p) (mapp g) (mapp m) (mapp v))
-       (let ((n (map-len p)))
-         (if (or (not (fx= n (map-len g))) (not (fx= n (map-len m))) (not (fx= n (map-len v))))
-           (error "tree-map2: map size mismatch")
-           (let (((np (!map any any)) (make-map))
-                 ((nm (!map any any)) (make-map))
-                 ((nv (!map any any)) (make-map)))
-             (adamw-map-loop (map-keys p) p g m v sc cache np nm nv)))))
-      ((and (vecp p) (vecp g) (vecp m) (vecp v))
-       (let ((n (len p)))
-         (if (or (not (fx= n (len g))) (not (fx= n (len m))) (not (fx= n (len v))))
-           (error "tree-map2: vector length mismatch")
-           (adamw-vec-loop p g m v 0 n sc cache nil nil nil))))
-      ((and (pairp p) (pairp g) (pairp m) (pairp v))
-       (let* ((pp (proper-list-p p))
-              (gp (proper-list-p g))
-              (mp (proper-list-p m))
-              (vp (proper-list-p v)))
-         (cond
-           ((and pp gp mp vp)
-            (adamw-list-loop p g m v sc cache nil nil nil))
-           ((and (not pp) (not gp) (not mp) (not vp))
-            (let* ((r1 (adamw-walk (car p) (car g) (car m) (car v) sc cache))
-                   (r2 (adamw-walk (cdr p) (cdr g) (cdr m) (cdr v) sc (adamwalkres-cache r1))))
-              (make-adamwalkres (cons (adamwalkres-p r1) (adamwalkres-p r2))
-                                (cons (adamwalkres-m r1) (adamwalkres-m r2))
-                                (cons (adamwalkres-v r1) (adamwalkres-v r2))
-                                (adamwalkres-cache r2))))
-           (t (error "tree-map2: list vs pair mismatch")))))
-      ((or (ten/tensor-p p) (ten/tensor-p g) (ten/tensor-p m) (ten/tensor-p v)
-           (mapp p) (mapp g) (mapp m) (mapp v)
-           (vecp p) (vecp g) (vecp m) (vecp v)
-           (pairp p) (pairp g) (pairp m) (pairp v))
-       (error "tree-map2: structural mismatch"))
-      ((or (not (equal p g)) (not (equal p m)) (not (equal p v)))
-       (error "tree-map2: non-tensor leaf mismatch"))
-      (t (make-adamwalkres p m v cache))))
+    (adamw-work (list (list 'v p g m v)) nil nil nil sc cache))
 
   ;; Shares AdamW input checks with effectful trainers so they can reject bad steps before allocating or communicating.
   (def adamw-step-error ((step i64) (lr f64) (beta1 f64) (beta2 f64) (eps f64) (weight-decay f64)) -> (? str)
