@@ -3491,7 +3491,7 @@ func xaAirOptMtcBlksOk(blocks []any, b int64, nb int64, valtbl any, blkidx any, 
 															alEqual(top, "switch"),
 															func() any {
 																return alOr(
-																	alEqual(top, "trap"),
+																	xaAirOptNonuserTrapP(top, tas),
 																	func() any {
 																		return alOr(
 																			tcP,
@@ -4852,7 +4852,7 @@ func xaAirLInlBlksOk(blocks []any, b int64, nb int64, vt any, blkidx any, ni int
 													alEqual(top, "switch"),
 													func() any {
 														return alOr(
-															alEqual(top, "trap"),
+															xaAirOptNonuserTrapP(top, tas),
 															func() any {
 																return alAnd(
 																	alEqual(top, "ret"),

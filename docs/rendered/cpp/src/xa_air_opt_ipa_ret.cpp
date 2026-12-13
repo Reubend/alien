@@ -4342,7 +4342,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
                               al_equal(top, "switch"),
                               [&]() -> AlVal {
                                 return al_or(
-                                  al_equal(top, "trap"),
+                                  xa_air_opt_nonuser_trap_p(top, tas),
                                   [&]() -> AlVal {
                                     return al_and(
                                       al_equal(top, "ret"),

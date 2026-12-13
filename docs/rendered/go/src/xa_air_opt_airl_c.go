@@ -2334,7 +2334,12 @@ func xaAirOptLSlLoopBlksOkP(blks any, bi any, nb any, tot any, maxIns any, allow
 								alEq(xaAirVOpTag(nth(1, targs)), alSym("blk-ref")) &&
 								alEq(xaAirVOpTag(nth(2, targs)), alSym("blk-ref"))),
 							func() any {
-								return alAnd(allowMemP, func() any { return (alEqual(top, "trap") || alEqual(top, "unreachable")) })
+								return alAnd(
+									allowMemP,
+									func() any {
+										return alOr(xaAirOptNonuserTrapP(top, targs), func() any { return alEqual(top, "unreachable") })
+									},
+								)
 							},
 						)
 					},

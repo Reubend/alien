@@ -2986,15 +2986,14 @@ fn xa_air_opt_ll_blks_ok(blocks: Vec<Val>, b: i64, nb: i64, valtbl: Val, blkidx:
                                 if (top == "switch") {
                                     true
                                 } else {
-                                    if (top == "trap") {
-                                        true
-                                    } else {
-                                        if (top == "ret") {
+                                    al_or(
+                                        xa_air_opt_nonuser_trap_p(top, tas),
+                                        || if (top == "ret") {
                                             (if (xa_list_len(tas) == 1) { xa_air_opt_licm_var_p(head(tas)) } else { None })
                                         } else {
                                             None
                                         }
-                                    }
+                                    )
                                 }
                             }
                         }

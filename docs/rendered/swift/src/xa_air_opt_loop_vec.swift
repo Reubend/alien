@@ -2972,7 +2972,7 @@ func xaAirOptLvMmDir(_ cop: Any?, _ c0: Any?, _ c1: Any?, _ xCmp: Any?, _ aCmp: 
     }
 }
 
-/// Extracts integer compare `(cop c0 c1 x-val t-is-x acc-idx aval)` from a `br` block jumping to 1-param latch `J`.
+/// Extracts integer compare `(cop c0 c1 x-val t-is-x acc-idx aval pn)` from a `br` diamond or if-converted `l.select` latch.
 func xaAirOptLvIntMmBr(_ cblk: Any?, _ lp: Any?, _ iv: Any?, _ fx: Any?) -> Any? {
     let blocks = fx[0]
     let blkidx = fx[1]
@@ -2981,7 +2981,9 @@ func xaAirOptLvIntMmBr(_ cblk: Any?, _ lp: Any?, _ iv: Any?, _ fx: Any?) -> Any?
     let lbid = lp[3]
     let lblk = blocks[lbid]
     let lps = xaAirBlkParams(lblk)
-    if !(cterm != nil &&
+    if (cterm != nil && xaAirOptLicmOpstr(xaAirTermOp(cterm)) == "jump") {
+        return xaAirOptLvIntMmSel(cblk, lp, iv, fx)
+    } else if !(cterm != nil &&
         xaAirOptLicmOpstr(xaAirTermOp(cterm)) == "br" &&
         xaListLen(cargs) == 3 &&
         xaListLen(lps) == 1 &&
@@ -3030,7 +3032,7 @@ func xaAirOptLvFindLatchParam(_ hps: Any?, _ k: Int64, _ vn: Any?, _ lp: Any?) -
     }
 }
 
-/// Recognizes an `i32-vec` or `i64-vec` `min`/`max` reduction (direct 3-block or `i64` `chk61` 7-block): returns
+/// Recognizes an `i32-vec` or `i64-vec` `min`/`max` reduction (direct 2/3-block or `i64` `chk61` 3/4/6/7-block): returns
 /// `#(ety vop src aidx aval chk61)` or nil.
 func xaAirOptLvMatchIntMm(_ lp: Any?, _ iv: Any?, _ fx: Any?) -> Any? {
     let blocks = fx[0]
@@ -3039,50 +3041,58 @@ func xaAirOptLvMatchIntMm(_ lp: Any?, _ iv: Any?, _ fx: Any?) -> Any? {
     let nb = xaListLen(bids)
     let tbid = blkidx[nth(1, iv[6])]
     let tblk = (numberp(tbid) ? blocks[tbid] : nil)
-    if (nb == 3 &&
-        tblk != nil &&
-        xaAirOptLvPureBlkP(tblk) != nil &&
-        xaAirOptLvMemCounts(xaAirBlkInsts(tblk), 0, Int64(xaAirBlkInsts(tblk).count), 0, 0) == (1, 0)) {
-        let b = xaAirOptLvIntMmBr(tblk, lp, iv, fx)
-        if b == nil {
-            return nil
-        } else {
-            let xv = nth(3, b)
-            let aval = nth(6, b)
-            let pn = nth(7, b)
-            let xb = (aval != nil ? (xaAirOptLoopDefOp(xv, fx) == "l.fix.word" ? (xaAirOptLoopDefArgs(xv, fx)).0 : nil) : xv)
-            let aCmp = ({
-                if (xaAirOptLoopXP(nth(1, b), pn, aval, fx)) != nil {
-                    return nth(1, b)
-                } else if (xaAirOptLoopXP(nth(2, b), pn, aval, fx)) != nil {
-                    return nth(2, b)
-                } else {
-                    return nil
-                }
-            }())
-            let dir = ((xb == nil || aCmp == nil) ? nil : xaAirOptLvMmDir(nth(0, b), nth(1, b), nth(2, b), xb, aCmp, nth(4, b)))
-            let s32 = (dir == nil ? nil : xaAirOptLvI32Load(xb, aval, lp, iv, fx))
-            let s64 = ({
-                if (dir == nil || s32 != nil) {
-                    return nil
-                } else {
-                    let el = (aval != nil ? ((xaAirOptLoopDefOp(xb, fx) == "l.shl" && nth(1, xaAirOptLoopDefArgs(xb, fx)) == ["imm-i", 3]) ? nth(0, xaAirOptLoopDefArgs(xb, fx)) : nil) : xb)
-                    if el == nil {
+    let dres = ({
+        if ((nb == 2 || nb == 3) &&
+            tblk != nil &&
+            xaAirOptLvPureBlkP(tblk) != nil &&
+            (nb == 2) == (tbid == lp[3]) &&
+            xaAirOptLvMemCounts(xaAirBlkInsts(tblk), 0, Int64(xaAirBlkInsts(tblk).count), 0, 0) == (1, 0)) {
+            let b = xaAirOptLvIntMmBr(tblk, lp, iv, fx)
+            if b == nil {
+                return nil
+            } else {
+                let xv = nth(3, b)
+                let aval = nth(6, b)
+                let pn = nth(7, b)
+                let xb = (aval != nil ? (xaAirOptLoopDefOp(xv, fx) == "l.fix.word" ? (xaAirOptLoopDefArgs(xv, fx)).0 : nil) : xv)
+                let aCmp = ({
+                    if (xaAirOptLoopXP(nth(1, b), pn, aval, fx)) != nil {
+                        return nth(1, b)
+                    } else if (xaAirOptLoopXP(nth(2, b), pn, aval, fx)) != nil {
+                        return nth(2, b)
+                    } else {
+                        return nil
+                    }
+                }())
+                let dir = ((xb == nil || aCmp == nil) ? nil : xaAirOptLvMmDir(nth(0, b), nth(1, b), nth(2, b), xb, aCmp, nth(4, b)))
+                let s32 = (dir == nil ? nil : xaAirOptLvI32Load(xb, aval, lp, iv, fx))
+                let s64 = ({
+                    if (dir == nil || s32 != nil) {
                         return nil
                     } else {
-                        return xaAirOptLvLoadxOp(el, "i64", 8, 11, "i64-vec", lp, iv, fx)
+                        let el = (aval != nil ? ((xaAirOptLoopDefOp(xb, fx) == "l.shl" && nth(1, xaAirOptLoopDefArgs(xb, fx)) == ["imm-i", 3]) ? nth(0, xaAirOptLoopDefArgs(xb, fx)) : nil) : xb)
+                        if el == nil {
+                            return nil
+                        } else {
+                            return xaAirOptLvLoadxOp(el, "i64", 8, 11, "i64-vec", lp, iv, fx)
+                        }
                     }
+                }())
+                if s32 != nil {
+                    return ["i32", dir.0, s32, nth(5, b), aval, nil]
+                } else if s64 != nil {
+                    return ["i64", dir.0, s64, nth(5, b), aval, nil]
+                } else {
+                    return nil
                 }
-            }())
-            if s32 != nil {
-                return ["i32", dir.0, s32, nth(5, b), aval, nil]
-            } else if s64 != nil {
-                return ["i64", dir.0, s64, nth(5, b), aval, nil]
-            } else {
-                return nil
             }
+        } else {
+            return nil
         }
-    } else if ((nb == 7 || nb == 4) &&
+    }())
+    if dres != nil {
+        return dres
+    } else if ((nb == 3 || nb == 4 || nb == 6 || nb == 7) &&
         tblk != nil &&
         (xaAirOptLvNoncoldPureP(bids, blocks)) != nil &&
         xaAirOptLvMemCounts(xaAirBlkInsts(tblk), 0, Int64(xaAirBlkInsts(tblk).count), 0, 0) == (1, 0)) {
@@ -3092,7 +3102,7 @@ func xaAirOptLvMatchIntMm(_ lp: Any?, _ iv: Any?, _ fx: Any?) -> Any? {
     }
 }
 
-/// Recognizes the 7-block (or 4-block direct-trap) user-level `i64-vec-ref` `min`/`max` reduction with 61-bit fixnum check.
+/// Recognizes the 6/7-block (or 3/4-block direct-trap) user-level `i64-vec-ref` `min`/`max` reduction with 61-bit fixnum check.
 func xaAirOptLvMatchI64MmChk61(_ tblk: Any?, _ lp: Any?, _ iv: Any?, _ fx: Any?) -> Any? {
     let blocks = fx[0]
     let blkidx = fx[1]
@@ -3111,7 +3121,9 @@ func xaAirOptLvMatchI64MmChk61(_ tblk: Any?, _ lp: Any?, _ iv: Any?, _ fx: Any?)
             numberp(slb) &&
             (xaAirOptLicmTagP(xaAirBlkAttrs(blocks[slb]), "cold")) != nil) {
             return nil
-        } else if (nb == 4 && (xaAirOptLvTrapBlkP(slb, blocks)) != nil) {
+        } else if ((nb == 3 || nb == 4) &&
+            (nb == 3) == (okb == lp[3]) &&
+            (xaAirOptLvTrapBlkP(slb, blocks)) != nil) {
             let b = xaAirOptLvIntMmBr(blocks[okb], lp, iv, fx)
             if (b == nil ||
                 !((nth(6, b)) != nil) ||
@@ -3135,7 +3147,7 @@ func xaAirOptLvMatchI64MmChk61(_ tblk: Any?, _ lp: Any?, _ iv: Any?, _ fx: Any?)
                     return ["i64", dir.0, src, nth(5, b), true, true]
                 }
             }
-        } else if !(nb == 7) {
+        } else if !(nb == 6 || nb == 7) {
             return nil
         } else {
             let okt = xaAirBlkTerm(blocks[okb])
@@ -3160,7 +3172,7 @@ func xaAirOptLvMatchI64MmChk61(_ tblk: Any?, _ lp: Any?, _ iv: Any?, _ fx: Any?)
                     return nil
                 }
             }())
-            let rvar = (numberp(cbid) ? xaAirOptLvFindValBits(xaAirBlkInsts(jblk), 0, Int64(xaAirBlkInsts(jblk).count), nth(0, jps.0)) : nil)
+            let rvar = ((numberp(cbid) && (nb == 6) == (cbid == lp[3])) ? xaAirOptLvFindValBits(xaAirBlkInsts(jblk), 0, Int64(xaAirBlkInsts(jblk).count), nth(0, jps.0)) : nil)
             if (rvar == nil || !((xaAirOptLvFixTagCondP(nth(0, jargs), rvar, fx)) != nil)) {
                 return nil
             } else {
@@ -3920,7 +3932,7 @@ func xaAirOptLvEmitFltMm(_ fn: Any?, _ fx: Any?, _ lp: Any?, _ iv: Any?, _ spec:
     let am = dk[2]
     let pr = xaAirOptLvPreRange(lp, iv, fx, dk, stepK)
     let unit = (iv[2] != nil ? 8 : 1)
-    let minD = 16 * unit
+    let minD = 8 * unit
     let b0 = (pr == nil ? nil : xaAirOptLoopB0(iv, dk, pr[4], fx))
     let mt = ({
         if b0 == nil {

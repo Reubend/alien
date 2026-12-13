@@ -1782,7 +1782,7 @@ func xaAirR3ipBlksOk(blocks []any, b int64, nb int64, vt any, blkidx any, ni int
 											alEqual(top, "br"),
 											func() any {
 												return alOr(
-													alEqual(top, "trap"),
+													xaAirOptNonuserTrapP(top, tas),
 													func() any {
 														return alAnd(
 															alEqual(top, "ret"),

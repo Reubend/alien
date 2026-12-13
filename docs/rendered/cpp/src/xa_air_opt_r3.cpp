@@ -2492,7 +2492,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                       al_equal(top, "br"),
                       [&]() -> AlVal {
                         return al_or(
-                          al_equal(top, "trap"),
+                          xa_air_opt_nonuser_trap_p(top, tas),
                           [&]() -> AlVal {
                             return al_and(
                               al_equal(top, "ret"),

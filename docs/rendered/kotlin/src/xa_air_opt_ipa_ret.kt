@@ -3332,7 +3332,7 @@ private fun xaAirOptLlBlksOk(blocks: List<Any?>, b: Long, nb: Long, valtbl: Any?
             (top == "jump" ||
                 top == "br" ||
                 top == "switch" ||
-                top == "trap" ||
+                (xaAirOptNonuserTrapP(top, tas)) != null ||
                 (top == "ret" && xaListLen(tas) == 1L && xaAirOptLicmVarP(tas.first) != null)))
         if (ni1 <= maxI &&
             tmOk != null &&

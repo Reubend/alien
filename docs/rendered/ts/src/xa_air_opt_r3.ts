@@ -1399,10 +1399,9 @@ function xaAirR3ipBlksOk(blocks: readonly unknown[], b: bigint, nb: bigint, vt: 
                     : (
                       al_equal(top, "br")
                         ? true
-                        : (
-                          al_equal(top, "trap")
-                            ? true
-                            : (al_equal(top, "ret") ? ((xaListLen(tas) === 1n) ? xaAirOptLicmVarP(head(tas)) : null) : null)
+                        : al_or(
+                          xaAirOptNonuserTrapP(top, tas),
+                          () => (al_equal(top, "ret") ? ((xaListLen(tas) === 1n) ? xaAirOptLicmVarP(head(tas)) : null) : null)
                         )
                     )
                 )

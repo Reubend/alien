@@ -3783,7 +3783,7 @@ xa_air_opt_mtc_blks_ok(Blocks, B, Nb, Valtbl, Blkidx, Dk, Cname, Ni, Tcs) ->
                                                             case (Top =:= "switch") of
                                                                 AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
                                                                 _ ->
-                                                                    case (Top =:= "trap") of
+                                                                    case xa_air_opt_nonuser_trap_p(Top, Tas) of
                                                                         AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
                                                                         _ ->
                                                                             case TcP of
@@ -5112,7 +5112,7 @@ xa_air_l_inl_blks_ok(Blocks, B, Nb, Vt, Blkidx, Ni, Nret) ->
                                                     case (Top =:= "switch") of
                                                         AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
                                                         _ ->
-                                                            case (Top =:= "trap") of
+                                                            case xa_air_opt_nonuser_trap_p(Top, Tas) of
                                                                 AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
                                                                 _ ->
                                                                     case (Top =:= "ret") of

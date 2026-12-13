@@ -1641,7 +1641,7 @@ xa_air_r3ip_blks_ok(Blocks, B, Nb, Vt, Blkidx, Ni) ->
                                             case (Top =:= "br") of
                                                 AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                                                 _ ->
-                                                    case (Top =:= "trap") of
+                                                    case xa_air_opt_nonuser_trap_p(Top, Tas) of
                                                         AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
                                                         _ ->
                                                             case (Top =:= "ret") of

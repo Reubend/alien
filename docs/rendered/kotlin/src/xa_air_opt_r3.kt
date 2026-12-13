@@ -1434,7 +1434,7 @@ private fun xaAirR3ipBlksOk(blocks: List<Any?>, b: Long, nb: Long, vt: Any?, blk
             (xaAirOptHInlineTermRefsValidP(tas, blkidx)) != null &&
             (top == "jump" ||
                 top == "br" ||
-                top == "trap" ||
+                (xaAirOptNonuserTrapP(top, tas)) != null ||
                 (top == "ret" && xaListLen(tas) == 1L && xaAirOptLicmVarP(tas.first) != null)))
         if (ni1 <= 480L &&
             tmOk != null &&

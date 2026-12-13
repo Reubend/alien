@@ -4022,7 +4022,7 @@ func xaAirOptLvMmDir(cop any, c0 any, c1 any, xCmp any, aCmp any, tIsX any) any 
 	}
 }
 
-// Extracts integer compare `(cop c0 c1 x-val t-is-x acc-idx aval)` from a `br` block jumping to 1-param latch `J`.
+// Extracts integer compare `(cop c0 c1 x-val t-is-x acc-idx aval pn)` from a `br` diamond or if-converted `l.select` latch.
 func xaAirOptLvIntMmBr(cblk any, lp any, iv any, fx any) any {
 	blocks := alVecRef(fx, 0)
 	blkidx := alVecRef(fx, 1)
@@ -4031,7 +4031,9 @@ func xaAirOptLvIntMmBr(cblk any, lp any, iv any, fx any) any {
 	lbid := alVecRef(lp, 3)
 	lblk := alVecRef(blocks, lbid)
 	lps := xaAirBlkParams(lblk)
-	if (!((!(cterm == nil)) &&
+	if ((!(cterm == nil)) && alEqual(xaAirOptLicmOpstr(xaAirTermOp(cterm)), "jump")) {
+		return xaAirOptLvIntMmSel(cblk, lp, iv, fx)
+	} else if (!((!(cterm == nil)) &&
 		alEqual(xaAirOptLicmOpstr(xaAirTermOp(cterm)), "br") &&
 		(xaListLen(cargs) == 3) &&
 		(xaListLen(lps) == 1) &&
@@ -4089,7 +4091,7 @@ func xaAirOptLvFindLatchParam(hps any, k int64, vn any, lp any) any {
 	}
 }
 
-// Recognizes an `i32-vec` or `i64-vec` `min`/`max` reduction (direct 3-block or `i64` `chk61` 7-block): returns
+// Recognizes an `i32-vec` or `i64-vec` `min`/`max` reduction (direct 2/3-block or `i64` `chk61` 3/4/6/7-block): returns
 // `#(ety vop src aidx aval chk61)` or nil.
 func xaAirOptLvMatchIntMm(lp any, iv any, fx any) any {
 	blocks := alVecRef(fx, 0)
@@ -4098,61 +4100,69 @@ func xaAirOptLvMatchIntMm(lp any, iv any, fx any) any {
 	nb := xaListLen(bids)
 	tbid := alGet(blkidx, nth(1, alVecRef(iv, 6)))
 	tblk := func() any { if numberp(tbid) { return alVecRef(blocks, tbid) }; return nil }()
-	if ((nb == 3) &&
-		(!(tblk == nil)) &&
-		alTruthy(xaAirOptLvPureBlkP(tblk)) &&
-		alEqual(xaAirOptLvMemCounts(xaAirBlkInsts(tblk), 0, alLen(xaAirBlkInsts(tblk)), 0, 0), alCons(1, 0))) {
-		b := xaAirOptLvIntMmBr(tblk, lp, iv, fx)
-		if (b == nil) {
-			return nil
-		} else {
-			xv := nth(3, b)
-			aval := nth(6, b)
-			pn := nth(7, b)
-			xb := func() any { if alTruthy(aval) { return func() any { if alEqual(xaAirOptLoopDefOp(xv, fx), "l.fix.word") { return alHead(xaAirOptLoopDefArgs(xv, fx)) }; return nil }() }; return xv }()
-			aCmp := func() any {
-				if alTruthy(xaAirOptLoopXP(nth(1, b), pn, aval, fx)) {
-					return nth(1, b)
-				} else if alTruthy(xaAirOptLoopXP(nth(2, b), pn, aval, fx)) {
-					return nth(2, b)
-				} else {
-					return nil
-				}
-			}()
-			dir := func() any { if ((xb == nil) || (aCmp == nil)) { return nil }; return xaAirOptLvMmDir(nth(0, b), nth(1, b), nth(2, b), xb, aCmp, nth(4, b)) }()
-			s32 := func() any { if (dir == nil) { return nil }; return xaAirOptLvI32Load(xb, aval, lp, iv, fx) }()
-			s64 := func() any {
-				if ((dir == nil) || (!(s32 == nil))) {
-					return nil
-				} else {
-					el := func() any {
-						if alTruthy(aval) {
-							if (alEqual(xaAirOptLoopDefOp(xb, fx), "l.shl") &&
-								alEqual(nth(1, xaAirOptLoopDefArgs(xb, fx)), []any{alSym("imm-i"), 3})) {
-								return nth(0, xaAirOptLoopDefArgs(xb, fx))
-							} else {
-								return nil
-							}
-						} else {
-							return xb
-						}
-					}()
-					if (el == nil) {
+	dres := func() any {
+		if (((nb == 2) || (nb == 3)) &&
+			(!(tblk == nil)) &&
+			alTruthy(xaAirOptLvPureBlkP(tblk)) &&
+			alEq((nb == 2), (tbid == alVecRef(lp, 3))) &&
+			alEqual(xaAirOptLvMemCounts(xaAirBlkInsts(tblk), 0, alLen(xaAirBlkInsts(tblk)), 0, 0), alCons(1, 0))) {
+			b := xaAirOptLvIntMmBr(tblk, lp, iv, fx)
+			if (b == nil) {
+				return nil
+			} else {
+				xv := nth(3, b)
+				aval := nth(6, b)
+				pn := nth(7, b)
+				xb := func() any { if alTruthy(aval) { return func() any { if alEqual(xaAirOptLoopDefOp(xv, fx), "l.fix.word") { return alHead(xaAirOptLoopDefArgs(xv, fx)) }; return nil }() }; return xv }()
+				aCmp := func() any {
+					if alTruthy(xaAirOptLoopXP(nth(1, b), pn, aval, fx)) {
+						return nth(1, b)
+					} else if alTruthy(xaAirOptLoopXP(nth(2, b), pn, aval, fx)) {
+						return nth(2, b)
+					} else {
+						return nil
+					}
+				}()
+				dir := func() any { if ((xb == nil) || (aCmp == nil)) { return nil }; return xaAirOptLvMmDir(nth(0, b), nth(1, b), nth(2, b), xb, aCmp, nth(4, b)) }()
+				s32 := func() any { if (dir == nil) { return nil }; return xaAirOptLvI32Load(xb, aval, lp, iv, fx) }()
+				s64 := func() any {
+					if ((dir == nil) || (!(s32 == nil))) {
 						return nil
 					} else {
-						return xaAirOptLvLoadxOp(el, "i64", 8, 11, "i64-vec", lp, iv, fx)
+						el := func() any {
+							if alTruthy(aval) {
+								if (alEqual(xaAirOptLoopDefOp(xb, fx), "l.shl") &&
+									alEqual(nth(1, xaAirOptLoopDefArgs(xb, fx)), []any{alSym("imm-i"), 3})) {
+									return nth(0, xaAirOptLoopDefArgs(xb, fx))
+								} else {
+									return nil
+								}
+							} else {
+								return xb
+							}
+						}()
+						if (el == nil) {
+							return nil
+						} else {
+							return xaAirOptLvLoadxOp(el, "i64", 8, 11, "i64-vec", lp, iv, fx)
+						}
 					}
+				}()
+				if (!(s32 == nil)) {
+					return []any{"i32", alHead(dir), s32, nth(5, b), aval, nil}
+				} else if (!(s64 == nil)) {
+					return []any{"i64", alHead(dir), s64, nth(5, b), aval, nil}
+				} else {
+					return nil
 				}
-			}()
-			if (!(s32 == nil)) {
-				return []any{"i32", alHead(dir), s32, nth(5, b), aval, nil}
-			} else if (!(s64 == nil)) {
-				return []any{"i64", alHead(dir), s64, nth(5, b), aval, nil}
-			} else {
-				return nil
 			}
+		} else {
+			return nil
 		}
-	} else if (((nb == 7) || (nb == 4)) &&
+	}()
+	if (!(dres == nil)) {
+		return dres
+	} else if (((nb == 3) || (nb == 4) || (nb == 6) || (nb == 7)) &&
 		(!(tblk == nil)) &&
 		alTruthy(xaAirOptLvNoncoldPureP(bids, blocks)) &&
 		alEqual(xaAirOptLvMemCounts(xaAirBlkInsts(tblk), 0, alLen(xaAirBlkInsts(tblk)), 0, 0), alCons(1, 0))) {
@@ -4162,7 +4172,7 @@ func xaAirOptLvMatchIntMm(lp any, iv any, fx any) any {
 	}
 }
 
-// Recognizes the 7-block (or 4-block direct-trap) user-level `i64-vec-ref` `min`/`max` reduction with 61-bit fixnum check.
+// Recognizes the 6/7-block (or 3/4-block direct-trap) user-level `i64-vec-ref` `min`/`max` reduction with 61-bit fixnum check.
 func xaAirOptLvMatchI64MmChk61(tblk any, lp any, iv any, fx any) any {
 	blocks := alVecRef(fx, 0)
 	blkidx := alVecRef(fx, 1)
@@ -4181,7 +4191,9 @@ func xaAirOptLvMatchI64MmChk61(tblk any, lp any, iv any, fx any) any {
 			numberp(slb) &&
 			alTruthy(xaAirOptLicmTagP(xaAirBlkAttrs(alVecRef(blocks, slb)), "cold")))) {
 			return nil
-		} else if ((nb == 4) && alTruthy(xaAirOptLvTrapBlkP(slb, blocks))) {
+		} else if (((nb == 3) || (nb == 4)) &&
+			alEq((nb == 3), (okb == alVecRef(lp, 3))) &&
+			alTruthy(xaAirOptLvTrapBlkP(slb, blocks))) {
 			b := xaAirOptLvIntMmBr(alVecRef(blocks, okb), lp, iv, fx)
 			if ((b == nil) ||
 				(!(alTruthy(nth(6, b)))) ||
@@ -4205,7 +4217,7 @@ func xaAirOptLvMatchI64MmChk61(tblk any, lp any, iv any, fx any) any {
 					return []any{"i64", alHead(dir), src, nth(5, b), true, true}
 				}
 			}
-		} else if (!(nb == 7)) {
+		} else if (!((nb == 6) || (nb == 7))) {
 			return nil
 		} else {
 			okt := xaAirBlkTerm(alVecRef(blocks, okb))
@@ -4230,7 +4242,7 @@ func xaAirOptLvMatchI64MmChk61(tblk any, lp any, iv any, fx any) any {
 					return nil
 				}
 			}()
-			rvar := func() any { if numberp(cbid) { return xaAirOptLvFindValBits(xaAirBlkInsts(jblk), 0, alLen(xaAirBlkInsts(jblk)), nth(0, alHead(jps))) }; return nil }()
+			rvar := func() any { if (numberp(cbid) && alEq((nb == 6), (cbid == alVecRef(lp, 3)))) { return xaAirOptLvFindValBits(xaAirBlkInsts(jblk), 0, alLen(xaAirBlkInsts(jblk)), nth(0, alHead(jps))) }; return nil }()
 			if ((rvar == nil) || (!(alTruthy(xaAirOptLvFixTagCondP(nth(0, jargs), rvar, fx))))) {
 				return nil
 			} else {
@@ -5306,7 +5318,7 @@ func xaAirOptLvEmitFltMm(fn any, fx any, lp any, iv any, spec any) any {
 	am := alVecRef(dk, 2)
 	pr := xaAirOptLvPreRange(lp, iv, fx, dk, stepK)
 	unit := func() any { if alTruthy(alVecRef(iv, 2)) { return 8 }; return 1 }()
-	minD := alWrap((16 * unit))
+	minD := alWrap((8 * unit))
 	b0 := func() any { if (pr == nil) { return nil }; return xaAirOptLoopB0(iv, dk, alVecRef(pr, 4), fx) }()
 	mt := func() any {
 		if (b0 == nil) {

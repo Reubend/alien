@@ -2821,7 +2821,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                 return al_and(
                   allow_mem_p,
                   [&]() -> AlVal {
-                    return (al_equal(top, "trap") || al_equal(top, "unreachable"));
+                    return al_or(
+                      xa_air_opt_nonuser_trap_p(top, targs),
+                      [&]() -> AlVal {
+                        return al_equal(top, "unreachable");
+                      }
+                    );
                   }
                 );
               }

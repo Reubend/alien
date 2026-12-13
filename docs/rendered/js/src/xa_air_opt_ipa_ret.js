@@ -3135,10 +3135,9 @@ function xaAirOptLlBlksOk(blocks, b, nb, valtbl, blkidx, dataKinds, cname, singl
                             : (
                               al_equal(top, "switch")
                                 ? true
-                                : (
-                                  al_equal(top, "trap")
-                                    ? true
-                                    : (al_equal(top, "ret") ? ((xaListLen(tas) === 1n) ? xaAirOptLicmVarP(head(tas)) : null) : null)
+                                : al_or(
+                                  xaAirOptNonuserTrapP(top, tas),
+                                  () => (al_equal(top, "ret") ? ((xaListLen(tas) === 1n) ? xaAirOptLicmVarP(head(tas)) : null) : null)
                                 )
                             )
                         )

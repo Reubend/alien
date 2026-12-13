@@ -2874,7 +2874,7 @@ private func xaAirOptLlBlksOk(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ valtbl
             (top == "jump" ||
                 top == "br" ||
                 top == "switch" ||
-                top == "trap" ||
+                (xaAirOptNonuserTrapP(top, tas)) != nil ||
                 (top == "ret" && xaListLen(tas) == 1 && xaAirOptLicmVarP(tas.0) != nil)))
         if (ni1 <= maxI &&
             tmOk != nil &&

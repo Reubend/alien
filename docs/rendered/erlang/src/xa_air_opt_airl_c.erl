@@ -2314,7 +2314,11 @@ xa_air_opt_l_sl_loop_blks_ok_p(Blks, Bi, Nb, Tot, MaxIns, AllowMemP, MutTgt) ->
                                 _ ->
                                     case al_truthy(AllowMemP) of
                                         true ->
-                                            ((Top =:= "trap") orelse (Top =:= "unreachable"));
+                                            case xa_air_opt_nonuser_trap_p(Top, Targs) of
+                                                AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
+                                                _ ->
+                                                    (Top =:= "unreachable")
+                                            end;
                                         false -> nil
                                     end
                             end

@@ -2959,14 +2959,13 @@ function xaAirOptMtcBlksOk(blocks, b, nb, valtbl, blkidx, dk, cname, ni, tcs) {
                             : (
                               al_equal(top, "switch")
                                 ? true
-                                : (
-                                  al_equal(top, "trap")
-                                    ? true
-                                    : (
-                                      al_truthy(tcP)
-                                        ? tcP
-                                        : (al_equal(top, "ret") ? ((xaListLen(tas) === 1n) ? xaAirOptLicmVarP(head(tas)) : null) : null)
-                                    )
+                                : al_or(
+                                  xaAirOptNonuserTrapP(top, tas),
+                                  () => (
+                                    al_truthy(tcP)
+                                      ? tcP
+                                      : (al_equal(top, "ret") ? ((xaListLen(tas) === 1n) ? xaAirOptLicmVarP(head(tas)) : null) : null)
+                                  )
                                 )
                             )
                         )
@@ -4086,10 +4085,9 @@ function xaAirLInlBlksOk(blocks, b, nb, vt, blkidx, ni, nret) {
                         : (
                           al_equal(top, "switch")
                             ? true
-                            : (
-                              al_equal(top, "trap")
-                                ? true
-                                : (al_equal(top, "ret") ? ((xaListLen(tas) === 1n) ? xaAirOptLicmVarP(head(tas)) : null) : null)
+                            : al_or(
+                              xaAirOptNonuserTrapP(top, tas),
+                              () => (al_equal(top, "ret") ? ((xaListLen(tas) === 1n) ? xaAirOptLicmVarP(head(tas)) : null) : null)
                             )
                         )
                     )

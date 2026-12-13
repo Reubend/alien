@@ -2018,7 +2018,11 @@ function xaAirOptLSlLoopBlksOkP(blks, bi, nb, tot, maxIns, allowMemP, mutTgt) {
                 al_eq(xaAirVOpTag(nth(1n, targs)), sym("blk-ref")) &&
                 al_eq(xaAirVOpTag(nth(2n, targs)), sym("blk-ref")))
                 ? true
-                : (al_truthy(allowMemP) ? (al_equal(top, "trap") || al_equal(top, "unreachable")) : null)
+                : (
+                  al_truthy(allowMemP)
+                    ? al_or(xaAirOptNonuserTrapP(top, targs), () => al_equal(top, "unreachable"))
+                    : null
+                )
             )
         )
     );

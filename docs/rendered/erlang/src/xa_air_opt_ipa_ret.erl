@@ -3484,7 +3484,7 @@ xa_air_opt_ll_blks_ok(Blocks, B, Nb, Valtbl, Blkidx, DataKinds, Cname, SingleP, 
                                                             case (Top =:= "switch") of
                                                                 AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
                                                                 _ ->
-                                                                    case (Top =:= "trap") of
+                                                                    case xa_air_opt_nonuser_trap_p(Top, Tas) of
                                                                         AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
                                                                         _ ->
                                                                             case (Top =:= "ret") of

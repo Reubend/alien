@@ -1251,10 +1251,9 @@ def xa_air_r3ip_blks_ok(blocks: list[Any], b: int, nb: int, vt, blkidx, ni: int)
                         else (
                             True
                             if al_equal(top, "br")
-                            else (
-                                True
-                                if al_equal(top, "trap")
-                                else (
+                            else al_or(
+                                xa_air_opt_nonuser_trap_p(top, tas),
+                                lambda: (
                                     (xa_air_opt_licm_var_p(head(tas)) if al_num_eq(xa_list_len(tas), 1) else None)
                                     if al_equal(top, "ret")
                                     else None

@@ -3017,7 +3017,7 @@ def xa_air_opt_lv_mm_dir(cop, c0, c1, x_cmp, a_cmp, t_is_x):
     else:
         return None
 
-# Extracts integer compare `(cop c0 c1 x-val t-is-x acc-idx aval)` from a `br` block jumping to 1-param latch `J`.
+# Extracts integer compare `(cop c0 c1 x-val t-is-x acc-idx aval pn)` from a `br` diamond or if-converted `l.select` latch.
 def xa_air_opt_lv_int_mm_br(cblk, lp, iv, fx):
     blocks = fx[0]
     blkidx = fx[1]
@@ -3026,7 +3026,9 @@ def xa_air_opt_lv_int_mm_br(cblk, lp, iv, fx):
     lbid = lp[3]
     lblk = al_vec_ref(blocks, lbid)
     lps = xa_air_blk_params(lblk)
-    if (not ((not (cterm is None)) and
+    if ((not (cterm is None)) and al_equal(xa_air_opt_licm_opstr(xa_air_term_op(cterm)), "jump")):
+        return xa_air_opt_lv_int_mm_sel(cblk, lp, iv, fx)
+    elif (not ((not (cterm is None)) and
         al_equal(xa_air_opt_licm_opstr(xa_air_term_op(cterm)), "br") and
         al_num_eq(xa_list_len(cargs), 3) and
         al_num_eq(xa_list_len(lps), 1) and
@@ -3071,7 +3073,7 @@ def xa_air_opt_lv_find_latch_param(hps, k: int, vn, lp):
     else:
         return xa_air_opt_lv_find_latch_param(tail(hps), al_wrap((k + 1)), vn, lp)
 
-# Recognizes an `i32-vec` or `i64-vec` `min`/`max` reduction (direct 3-block or `i64` `chk61` 7-block): returns
+# Recognizes an `i32-vec` or `i64-vec` `min`/`max` reduction (direct 2/3-block or `i64` `chk61` 3/4/6/7-block): returns
 # `#(ety vop src aidx aval chk61)` or nil.
 def xa_air_opt_lv_match_int_mm(lp, iv, fx):
     blocks = fx[0]
@@ -3080,57 +3082,77 @@ def xa_air_opt_lv_match_int_mm(lp, iv, fx):
     nb = xa_list_len(bids)
     tbid = blkidx.get(nth(1, iv[6]))
     tblk = (al_vec_ref(blocks, tbid) if numberp(tbid) else None)
-    if (al_num_eq(nb, 3) and
-        (not (tblk is None)) and
-        al_truthy(xa_air_opt_lv_pure_blk_p(tblk)) and
-        al_equal(xa_air_opt_lv_mem_counts(xa_air_blk_insts(tblk), 0, al_len(xa_air_blk_insts(tblk)), 0, 0), cons(1, 0))):
-        b = xa_air_opt_lv_int_mm_br(tblk, lp, iv, fx)
-        if (b is None):
-            return None
-        else:
-            xv = nth(3, b)
-            aval = nth(6, b)
-            pn = nth(7, b)
-            xb = (
+    dres = (
+        (
+            lambda b:
                 (
-                    head(xa_air_opt_loop_def_args(xv, fx))
-                    if al_equal(xa_air_opt_loop_def_op(xv, fx), "l.fix.word")
-                    else None
+                    None
+                    if (b is None)
+                    else (
+                        lambda xv:
+                            (
+                                lambda aval:
+                                    (
+                                        lambda pn:
+                                            (
+                                                lambda xb:
+                                                    (
+                                                        lambda a_cmp:
+                                                            (
+                                                                lambda dir:
+                                                                    (
+                                                                        lambda s32:
+                                                                            (
+                                                                                lambda s64:
+                                                                                    (["i32", head(dir), s32, nth(5, b), aval, None] if (not (s32 is None)) else (["i64", head(dir), s64, nth(5, b), aval, None] if (not (s64 is None)) else None))
+                                                                            )((
+                                                                                    None
+                                                                                    if ((dir is None) or (not (s32 is None)))
+                                                                                    else (
+                                                                                        lambda el:
+                                                                                            (None if (el is None) else xa_air_opt_lv_loadx_op(el, "i64", 8, 11, "i64-vec", lp, iv, fx))
+                                                                                    )((
+                                                                                            (
+                                                                                                nth(0, xa_air_opt_loop_def_args(xb, fx))
+                                                                                                if (al_equal(xa_air_opt_loop_def_op(xb, fx), "l.shl") and
+                                                                                                    al_equal(nth(1, xa_air_opt_loop_def_args(xb, fx)), [sym("imm-i"), 3]))
+                                                                                                else None
+                                                                                            )
+                                                                                            if al_truthy(aval)
+                                                                                            else xb
+                                                                                        ))
+                                                                                ))
+                                                                    )((None if (dir is None) else xa_air_opt_lv_i32_load(xb, aval, lp, iv, fx)))
+                                                            )((
+                                                                    None
+                                                                    if ((xb is None) or (a_cmp is None))
+                                                                    else xa_air_opt_lv_mm_dir(nth(0, b), nth(1, b), nth(2, b), xb, a_cmp, nth(4, b))
+                                                                ))
+                                                    )((nth(1, b) if al_truthy(xa_air_opt_loop_x_p(nth(1, b), pn, aval, fx)) else (nth(2, b) if al_truthy(xa_air_opt_loop_x_p(nth(2, b), pn, aval, fx)) else None)))
+                                            )((
+                                                    (
+                                                        head(xa_air_opt_loop_def_args(xv, fx))
+                                                        if al_equal(xa_air_opt_loop_def_op(xv, fx), "l.fix.word")
+                                                        else None
+                                                    )
+                                                    if al_truthy(aval)
+                                                    else xv
+                                                ))
+                                    )(nth(7, b))
+                            )(nth(6, b))
+                    )(nth(3, b))
                 )
-                if al_truthy(aval)
-                else xv
-            )
-            a_cmp = (nth(1, b) if al_truthy(xa_air_opt_loop_x_p(nth(1, b), pn, aval, fx)) else (nth(2, b) if al_truthy(xa_air_opt_loop_x_p(nth(2, b), pn, aval, fx)) else None))
-            dir = (
-                None
-                if ((xb is None) or (a_cmp is None))
-                else xa_air_opt_lv_mm_dir(nth(0, b), nth(1, b), nth(2, b), xb, a_cmp, nth(4, b))
-            )
-            s32 = (None if (dir is None) else xa_air_opt_lv_i32_load(xb, aval, lp, iv, fx))
-            s64 = (
-                None
-                if ((dir is None) or (not (s32 is None)))
-                else (
-                    lambda el:
-                        (None if (el is None) else xa_air_opt_lv_loadx_op(el, "i64", 8, 11, "i64-vec", lp, iv, fx))
-                )((
-                        (
-                            nth(0, xa_air_opt_loop_def_args(xb, fx))
-                            if (al_equal(xa_air_opt_loop_def_op(xb, fx), "l.shl") and
-                                al_equal(nth(1, xa_air_opt_loop_def_args(xb, fx)), [sym("imm-i"), 3]))
-                            else None
-                        )
-                        if al_truthy(aval)
-                        else xb
-                    ))
-            )
-            if (not (s32 is None)):
-                return ["i32", head(dir), s32, nth(5, b), aval, None]
-            elif (not (s64 is None)):
-                return ["i64", head(dir), s64, nth(5, b), aval, None]
-            else:
-                return None
-    elif ((al_num_eq(nb, 7) or al_num_eq(nb, 4)) and
+        )(xa_air_opt_lv_int_mm_br(tblk, lp, iv, fx))
+        if ((al_num_eq(nb, 2) or al_num_eq(nb, 3)) and
+            (not (tblk is None)) and
+            al_truthy(xa_air_opt_lv_pure_blk_p(tblk)) and
+            al_eq(al_bool(al_num_eq(nb, 2)), al_bool(al_num_eq(tbid, lp[3]))) and
+            al_equal(xa_air_opt_lv_mem_counts(xa_air_blk_insts(tblk), 0, al_len(xa_air_blk_insts(tblk)), 0, 0), cons(1, 0)))
+        else None
+    )
+    if (not (dres is None)):
+        return dres
+    elif ((al_num_eq(nb, 3) or al_num_eq(nb, 4) or al_num_eq(nb, 6) or al_num_eq(nb, 7)) and
         (not (tblk is None)) and
         al_truthy(xa_air_opt_lv_noncold_pure_p(bids, blocks)) and
         al_equal(xa_air_opt_lv_mem_counts(xa_air_blk_insts(tblk), 0, al_len(xa_air_blk_insts(tblk)), 0, 0), cons(1, 0))):
@@ -3138,7 +3160,7 @@ def xa_air_opt_lv_match_int_mm(lp, iv, fx):
     else:
         return None
 
-# Recognizes the 7-block (or 4-block direct-trap) user-level `i64-vec-ref` `min`/`max` reduction with 61-bit fixnum check.
+# Recognizes the 6/7-block (or 3/4-block direct-trap) user-level `i64-vec-ref` `min`/`max` reduction with 61-bit fixnum check.
 def xa_air_opt_lv_match_i64_mm_chk61(tblk, lp, iv, fx):
     blocks = fx[0]
     blkidx = fx[1]
@@ -3161,7 +3183,9 @@ def xa_air_opt_lv_match_i64_mm_chk61(tblk, lp, iv, fx):
             numberp(slb) and
             al_truthy(xa_air_opt_licm_tag_p(xa_air_blk_attrs(al_vec_ref(blocks, slb)), "cold")))):
             return None
-        elif (al_num_eq(nb, 4) and al_truthy(xa_air_opt_lv_trap_blk_p(slb, blocks))):
+        elif ((al_num_eq(nb, 3) or al_num_eq(nb, 4)) and
+            al_eq(al_bool(al_num_eq(nb, 3)), al_bool(al_num_eq(okb, lp[3]))) and
+            al_truthy(xa_air_opt_lv_trap_blk_p(slb, blocks))):
             b = xa_air_opt_lv_int_mm_br(al_vec_ref(blocks, okb), lp, iv, fx)
             if ((b is None) or
                 (not al_truthy(nth(6, b))) or
@@ -3179,7 +3203,7 @@ def xa_air_opt_lv_match_i64_mm_chk61(tblk, lp, iv, fx):
                     return None
                 else:
                     return ["i64", head(dir), src, nth(5, b), True, True]
-        elif (not al_num_eq(nb, 7)):
+        elif (not (al_num_eq(nb, 6) or al_num_eq(nb, 7))):
             return None
         else:
             okt = xa_air_blk_term(al_vec_ref(blocks, okb))
@@ -3216,7 +3240,7 @@ def xa_air_opt_lv_match_i64_mm_chk61(tblk, lp, iv, fx):
             )
             rvar = (
                 xa_air_opt_lv_find_val_bits(xa_air_blk_insts(jblk), 0, al_len(xa_air_blk_insts(jblk)), nth(0, head(jps)))
-                if numberp(cbid)
+                if (numberp(cbid) and al_eq(al_bool(al_num_eq(nb, 6)), al_bool(al_num_eq(cbid, lp[3]))))
                 else None
             )
             if ((rvar is None) or (not al_truthy(xa_air_opt_lv_fix_tag_cond_p(nth(0, jargs), rvar, fx)))):
@@ -4075,7 +4099,7 @@ def xa_air_opt_lv_emit_flt_mm(fn, fx, lp, iv, spec):
     am = dk[2]
     pr = xa_air_opt_lv_pre_range(lp, iv, fx, dk, step_k)
     unit = (8 if al_truthy(iv[2]) else 1)
-    min_d = al_wrap((16 * unit))
+    min_d = al_wrap((8 * unit))
     b0 = (None if (pr is None) else xa_air_opt_loop_b0(iv, dk, pr[4], fx))
     mt = (
         None

@@ -1998,7 +1998,11 @@ fn xa_air_opt_l_sl_loop_blks_ok_p(blks: Val, bi: Val, nb: Val, tot: Val, max_ins
                         al_eq(xa_air_v_op_tag(nth(2, targs)), sym("blk-ref"))) {
                     true
                 } else {
-                    (if al_truthy(&(allow_mem_p)) { ((top == "trap") || (top == "unreachable")) } else { None })
+                    if al_truthy(&(allow_mem_p)) {
+                        al_or(xa_air_opt_nonuser_trap_p(top, targs), || (top == "unreachable"))
+                    } else {
+                        None
+                    }
                 }
             }
         };

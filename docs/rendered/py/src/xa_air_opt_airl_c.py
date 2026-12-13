@@ -1753,7 +1753,11 @@ def xa_air_opt_l_sl_loop_blks_ok_p(blks, bi, nb, tot, max_ins, allow_mem_p, mut_
                         al_num_eq(xa_list_len(targs), 3) and
                         al_eq(xa_air_v_op_tag(nth(1, targs)), sym("blk-ref")) and
                         al_eq(xa_air_v_op_tag(nth(2, targs)), sym("blk-ref")))
-                    else ((al_equal(top, "trap") or al_equal(top, "unreachable")) if al_truthy(allow_mem_p) else None)
+                    else (
+                        al_or(xa_air_opt_nonuser_trap_p(top, targs), lambda: al_equal(top, "unreachable"))
+                        if al_truthy(allow_mem_p)
+                        else None
+                    )
                 )
             )
         )

@@ -1976,7 +1976,7 @@ private func xaAirOptLSlLoopBlksOkP(_ blks: Any?, _ bi: Any?, _ nb: Any?, _ tot:
                 xaListLen(targs) == 3 &&
                 xaAirVOpTag(nth(1, targs)) == "blk-ref" &&
                 xaAirVOpTag(nth(2, targs)) == "blk-ref") ||
-            (allowMemP != nil && (top == "trap" || top == "unreachable")))
+            (allowMemP != nil && ((xaAirOptNonuserTrapP(top, targs)) != nil || top == "unreachable")))
         let ir = (allowMemP != nil ? xaAirOptLSlMemInstsOkP(insts, 0, ni, true, mutTgt) : (xaAirOptLIcArmOkP(insts, 0, ni), "none"))
         if (tok != nil &&
             ir.0 != nil &&

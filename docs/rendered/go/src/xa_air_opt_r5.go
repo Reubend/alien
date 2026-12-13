@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 198 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 201 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1252,25 +1252,63 @@ func xaAirR5uaScanIv(vt any, iv []any, i int64, n int64, invRf any, i32fM any, s
 		isI64 := ((!(d == nil)) && alEqual(alStr(xaAirVDstType(alHead(xaAirInstDsts(ins)))), "i64"))
 		if (!alTruthy(isI64)) {
 			return xaAirR5uaScanIv(vt, iv, alWrap((i + 1)), n, invRf, i32fM, swM, utM)
-		} else {
-			if (alEqual(op, "l.sext") &&
-				(xaListLen(as) == 2) &&
-				alEq(xaAirVOpTag(nth(0, as)), alSym("imm-type")) &&
-				alEqual(alStr(xaAirVOpArg1(nth(0, as))), "i64") &&
-				alTruthy(func() any {
-					sty := alStr(xaAirVOpType(nth(1, as), vt))
-					return (alEqual(sty, "i32") || alEqual(sty, "i16") || alEqual(sty, "i8") || alEqual(sty, "b1"))
-				}())) {
-				return xaAirR5uaScanIv(vt, iv, alWrap((i + 1)), n, invRf, i32fM, alPut(swM, d, 32), utM)
-			} else if (alEqual(op, "l.sar") &&
-				(xaListLen(as) == 2) &&
-				alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
-				alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
-				alEqual(xaAirVOpArg1(nth(1, as)), 3) &&
-				alTruthy(func() any {
-					w0 := alGet(swM, xaAirVOpArg1(nth(0, as)))
-					return ((!(w0 == nil)) && (w0 > 3) && (w0 <= 39))
-				}())) {
+		} else if (alEqual(op, "l.sext") &&
+			(xaListLen(as) == 2) &&
+			alEq(xaAirVOpTag(nth(0, as)), alSym("imm-type")) &&
+			alEqual(alStr(xaAirVOpArg1(nth(0, as))), "i64") &&
+			alTruthy(func() any {
+				sty := alStr(xaAirVOpType(nth(1, as), vt))
+				return (alEqual(sty, "i32") || alEqual(sty, "i16") || alEqual(sty, "i8") || alEqual(sty, "b1"))
+			}())) {
+			return xaAirR5uaScanIv(vt, iv, alWrap((i + 1)), n, invRf, i32fM, alPut(swM, d, 32), utM)
+		} else if (alEqual(op, "l.sar") &&
+			(xaListLen(as) == 2) &&
+			alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+			alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
+			alEqual(xaAirVOpArg1(nth(1, as)), 3) &&
+			alTruthy(func() any {
+				w0 := alGet(swM, xaAirVOpArg1(nth(0, as)))
+				return ((!(w0 == nil)) && (w0 > 3) && (w0 <= 39))
+			}())) {
+			return xaAirR5uaScanIv(
+				vt,
+				iv,
+				alWrap((i + 1)),
+				n,
+				invRf,
+				i32fM,
+				alPut(swM, d, alWrap((alGet(swM, xaAirVOpArg1(nth(0, as))) - 3))),
+				utM,
+			)
+		} else if (alEqual(op, "l.val.bits") &&
+			(xaListLen(as) == 1) &&
+			alEq(xaAirVOpTag(alHead(as)), alSym("var")) &&
+			alHas(invRf, xaAirVOpArg1(alHead(as)))) {
+			ep := alGet(invRf, xaAirVOpArg1(alHead(as)))
+			return xaAirR5uaScanIv(
+				vt,
+				iv,
+				alWrap((i + 1)),
+				n,
+				invRf,
+				i32fM,
+				alPut(swM, d, 49),
+				alPut(utM, d, []any{alSym("vb"), ep}),
+			)
+		} else if (alEqual(op, "l.val.bits") &&
+			(xaListLen(as) == 1) &&
+			alEq(xaAirVOpTag(alHead(as)), alSym("var")) &&
+			alHas(i32fM, xaAirVOpArg1(alHead(as)))) {
+			return xaAirR5uaScanIv(vt, iv, alWrap((i + 1)), n, invRf, i32fM, alPut(swM, d, 35), utM)
+		} else if (alEqual(op, "l.shl") &&
+			(xaListLen(as) == 2) &&
+			alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+			alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
+			alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, as))))) {
+			x := xaAirVOpArg1(nth(0, as))
+			k := xaAirVOpArg1(nth(1, as))
+			wx := alGet(swM, x)
+			if ((!(wx == nil)) && (wx > 0) && (wx <= 36) && (k >= 3) && (k <= 16)) {
 				return xaAirR5uaScanIv(
 					vt,
 					iv,
@@ -1278,72 +1316,32 @@ func xaAirR5uaScanIv(vt any, iv []any, i int64, n int64, invRf any, i32fM any, s
 					n,
 					invRf,
 					i32fM,
-					alPut(swM, d, alWrap((alGet(swM, xaAirVOpArg1(nth(0, as))) - 3))),
-					utM,
+					alPut(swM, d, alWrap((wx + k))),
+					alPut(utM, d, []any{alSym("shl"), x, k}),
 				)
-			} else if (alEqual(op, "l.val.bits") &&
-				(xaListLen(as) == 1) &&
-				alEq(xaAirVOpTag(alHead(as)), alSym("var")) &&
-				alHas(invRf, xaAirVOpArg1(alHead(as)))) {
-				ep := alGet(invRf, xaAirVOpArg1(alHead(as)))
-				return xaAirR5uaScanIv(
-					vt,
-					iv,
-					alWrap((i + 1)),
-					n,
-					invRf,
-					i32fM,
-					alPut(swM, d, 49),
-					alPut(utM, d, []any{alSym("vb"), ep}),
-				)
-			} else if (alEqual(op, "l.val.bits") &&
-				(xaListLen(as) == 1) &&
-				alEq(xaAirVOpTag(alHead(as)), alSym("var")) &&
-				alHas(i32fM, xaAirVOpArg1(alHead(as)))) {
-				return xaAirR5uaScanIv(vt, iv, alWrap((i + 1)), n, invRf, i32fM, alPut(swM, d, 35), utM)
-			} else if (alEqual(op, "l.shl") &&
-				(xaListLen(as) == 2) &&
-				alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
-				alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
-				alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, as))))) {
-				x := xaAirVOpArg1(nth(0, as))
-				k := xaAirVOpArg1(nth(1, as))
-				wx := alGet(swM, x)
-				if ((!(wx == nil)) && (wx > 0) && (wx <= 36) && (k >= 3) && (k <= 16)) {
-					return xaAirR5uaScanIv(
-						vt,
-						iv,
-						alWrap((i + 1)),
-						n,
-						invRf,
-						i32fM,
-						alPut(swM, d, alWrap((wx + k))),
-						alPut(utM, d, []any{alSym("shl"), x, k}),
-					)
-				} else {
-					return xaAirR5uaScanIv(vt, iv, alWrap((i + 1)), n, invRf, i32fM, swM, utM)
-				}
-			} else if ((alEqual(op, "l.add") || alEqual(op, "l.sub")) && (xaListLen(as) == 2)) {
-				u0 := xaAirR5uaOpUt(nth(0, as), swM, utM)
-				u1 := xaAirR5uaOpUt(nth(1, as), swM, utM)
-				if ((!(u0 == nil)) && (!(u1 == nil)) && (alHead(u0) <= 56) && (alHead(u1) <= 56)) {
-					mx := func() any { if (alHead(u0) > alHead(u1)) { return alHead(u0) }; return alHead(u1) }()
-					return xaAirR5uaScanIv(
-						vt,
-						iv,
-						alWrap((i + 1)),
-						n,
-						invRf,
-						i32fM,
-						alPut(swM, d, alWrap((mx + 1))),
-						alPut(utM, d, []any{alSym("bin"), op, alTail(u0), alTail(u1)}),
-					)
-				} else {
-					return xaAirR5uaScanIv(vt, iv, alWrap((i + 1)), n, invRf, i32fM, swM, utM)
-				}
 			} else {
 				return xaAirR5uaScanIv(vt, iv, alWrap((i + 1)), n, invRf, i32fM, swM, utM)
 			}
+		} else if ((alEqual(op, "l.add") || alEqual(op, "l.sub")) && (xaListLen(as) == 2)) {
+			u0 := xaAirR5uaOpUt(nth(0, as), swM, utM)
+			u1 := xaAirR5uaOpUt(nth(1, as), swM, utM)
+			if ((!(u0 == nil)) && (!(u1 == nil)) && (alHead(u0) <= 56) && (alHead(u1) <= 56)) {
+				mx := func() any { if (alHead(u0) > alHead(u1)) { return alHead(u0) }; return alHead(u1) }()
+				return xaAirR5uaScanIv(
+					vt,
+					iv,
+					alWrap((i + 1)),
+					n,
+					invRf,
+					i32fM,
+					alPut(swM, d, alWrap((mx + 1))),
+					alPut(utM, d, []any{alSym("bin"), op, alTail(u0), alTail(u1)}),
+				)
+			} else {
+				return xaAirR5uaScanIv(vt, iv, alWrap((i + 1)), n, invRf, i32fM, swM, utM)
+			}
+		} else {
+			return xaAirR5uaScanIv(vt, iv, alWrap((i + 1)), n, invRf, i32fM, swM, utM)
 		}
 	}
 }
@@ -2501,97 +2499,76 @@ func xaAirR5sbScanIv(iv []any, i int64, n int64, fixM any, shM any, acM any, ulM
 		d := xaAirR4OneDst(ins)
 		if (d == nil) {
 			return xaAirR5sbScanIv(iv, alWrap((i + 1)), n, fixM, shM, acM, ulM, eqM)
-		} else {
-			if (alEqual(op, "l.val.bits") &&
-				(xaListLen(as) == 1) &&
-				alEq(xaAirVOpTag(alHead(as)), alSym("var")) &&
-				alHas(fixM, xaAirVOpArg1(alHead(as)))) {
-				return xaAirR5sbScanIv(iv, alWrap((i + 1)), n, fixM, alPut(shM, d, 8), acM, ulM, eqM)
-			} else if (alEqual(op, "l.shl") &&
-				(xaListLen(as) == 2) &&
-				alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
-				alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, as)))) &&
-				(xaAirVOpArg1(nth(1, as)) >= 1) &&
-				(xaAirVOpArg1(nth(1, as)) <= 6)) {
+		} else if (alEqual(op, "l.val.bits") &&
+			(xaListLen(as) == 1) &&
+			alEq(xaAirVOpTag(alHead(as)), alSym("var")) &&
+			alHas(fixM, xaAirVOpArg1(alHead(as)))) {
+			return xaAirR5sbScanIv(iv, alWrap((i + 1)), n, fixM, alPut(shM, d, 8), acM, ulM, eqM)
+		} else if (alEqual(op, "l.shl") &&
+			(xaListLen(as) == 2) &&
+			alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
+			alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, as)))) &&
+			(xaAirVOpArg1(nth(1, as)) >= 1) &&
+			(xaAirVOpArg1(nth(1, as)) <= 6)) {
+			return xaAirR5sbScanIv(
+				iv,
+				alWrap((i + 1)),
+				n,
+				fixM,
+				alPut(shM, d, alWrap(alShl(1, xaAirVOpArg1(nth(1, as))))),
+				acM,
+				ulM,
+				eqM,
+			)
+		} else if (alEqual(op, "l.add") && (xaListLen(as) == 2)) {
+			p0 := nth(0, as)
+			p1 := nth(1, as)
+			if (alEq(xaAirVOpTag(p0), alSym("var")) &&
+				alHas(shM, xaAirVOpArg1(p0)) &&
+				alEq(xaAirVOpTag(p1), alSym("imm-i")) &&
+				alTruthy(xaAirS3FixnumP(xaAirVOpArg1(p1))) &&
+				(xaAirVOpArg1(p1) >= 0) &&
+				(xaAirVOpArg1(p1) <= 1048576)) {
 				return xaAirR5sbScanIv(
 					iv,
 					alWrap((i + 1)),
 					n,
 					fixM,
-					alPut(shM, d, alWrap(alShl(1, xaAirVOpArg1(nth(1, as))))),
-					acM,
+					shM,
+					alPut(acM, d, alCons(xaAirVOpArg1(p0), xaAirVOpArg1(p1))),
 					ulM,
 					eqM,
 				)
-			} else if (alEqual(op, "l.add") && (xaListLen(as) == 2)) {
-				p0 := nth(0, as)
-				p1 := nth(1, as)
-				if (alEq(xaAirVOpTag(p0), alSym("var")) &&
-					alHas(shM, xaAirVOpArg1(p0)) &&
-					alEq(xaAirVOpTag(p1), alSym("imm-i")) &&
-					alTruthy(xaAirS3FixnumP(xaAirVOpArg1(p1))) &&
-					(xaAirVOpArg1(p1) >= 0) &&
-					(xaAirVOpArg1(p1) <= 1048576)) {
-					return xaAirR5sbScanIv(
-						iv,
-						alWrap((i + 1)),
-						n,
-						fixM,
-						shM,
-						alPut(acM, d, alCons(xaAirVOpArg1(p0), xaAirVOpArg1(p1))),
-						ulM,
-						eqM,
-					)
-				} else if (alEq(xaAirVOpTag(p1), alSym("var")) &&
-					alHas(shM, xaAirVOpArg1(p1)) &&
-					alEq(xaAirVOpTag(p0), alSym("imm-i")) &&
-					alTruthy(xaAirS3FixnumP(xaAirVOpArg1(p0))) &&
-					(xaAirVOpArg1(p0) >= 0) &&
-					(xaAirVOpArg1(p0) <= 1048576)) {
-					return xaAirR5sbScanIv(
-						iv,
-						alWrap((i + 1)),
-						n,
-						fixM,
-						shM,
-						alPut(acM, d, alCons(xaAirVOpArg1(p1), xaAirVOpArg1(p0))),
-						ulM,
-						eqM,
-					)
-				} else {
-					return xaAirR5sbScanIv(iv, alWrap((i + 1)), n, fixM, shM, acM, ulM, eqM)
-				}
-			} else if (alEqual(op, "l.ult") &&
-				(xaListLen(as) == 2) &&
-				alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
-				alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
-				alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, as)))) &&
-				(xaAirVOpArg1(nth(1, as)) > 0) &&
-				(xaAirVOpArg1(nth(1, as)) <= 1048576)) {
-				v0 := xaAirVOpArg1(nth(0, as))
-				lv := xaAirVOpArg1(nth(1, as))
-				pr := alGet(acM, v0)
-				if ((!(pr == nil)) && (alTail(pr) < lv)) {
-					return xaAirR5sbScanIv(
-						iv,
-						alWrap((i + 1)),
-						n,
-						fixM,
-						shM,
-						acM,
-						alPut(ulM, d, []any{alHead(pr), alTail(pr), lv}),
-						eqM,
-					)
-				} else if (pr == nil) {
-					return xaAirR5sbScanIv(iv, alWrap((i + 1)), n, fixM, shM, acM, alPut(ulM, d, []any{v0, 0, lv}), eqM)
-				} else {
-					return xaAirR5sbScanIv(iv, alWrap((i + 1)), n, fixM, shM, acM, ulM, eqM)
-				}
-			} else if ((alEqual(op, "l.eq") || alEqual(op, "l.ne")) &&
-				(xaListLen(as) == 2) &&
-				alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
-				alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
-				alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, as))))) {
+			} else if (alEq(xaAirVOpTag(p1), alSym("var")) &&
+				alHas(shM, xaAirVOpArg1(p1)) &&
+				alEq(xaAirVOpTag(p0), alSym("imm-i")) &&
+				alTruthy(xaAirS3FixnumP(xaAirVOpArg1(p0))) &&
+				(xaAirVOpArg1(p0) >= 0) &&
+				(xaAirVOpArg1(p0) <= 1048576)) {
+				return xaAirR5sbScanIv(
+					iv,
+					alWrap((i + 1)),
+					n,
+					fixM,
+					shM,
+					alPut(acM, d, alCons(xaAirVOpArg1(p1), xaAirVOpArg1(p0))),
+					ulM,
+					eqM,
+				)
+			} else {
+				return xaAirR5sbScanIv(iv, alWrap((i + 1)), n, fixM, shM, acM, ulM, eqM)
+			}
+		} else if (alEqual(op, "l.ult") &&
+			(xaListLen(as) == 2) &&
+			alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+			alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
+			alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, as)))) &&
+			(xaAirVOpArg1(nth(1, as)) > 0) &&
+			(xaAirVOpArg1(nth(1, as)) <= 1048576)) {
+			v0 := xaAirVOpArg1(nth(0, as))
+			lv := xaAirVOpArg1(nth(1, as))
+			pr := alGet(acM, v0)
+			if ((!(pr == nil)) && (alTail(pr) < lv)) {
 				return xaAirR5sbScanIv(
 					iv,
 					alWrap((i + 1)),
@@ -2599,12 +2576,31 @@ func xaAirR5sbScanIv(iv []any, i int64, n int64, fixM any, shM any, acM any, ulM
 					fixM,
 					shM,
 					acM,
-					ulM,
-					alPut(eqM, d, []any{alEqual(op, "l.eq"), xaAirVOpArg1(nth(0, as)), xaAirVOpArg1(nth(1, as))}),
+					alPut(ulM, d, []any{alHead(pr), alTail(pr), lv}),
+					eqM,
 				)
+			} else if (pr == nil) {
+				return xaAirR5sbScanIv(iv, alWrap((i + 1)), n, fixM, shM, acM, alPut(ulM, d, []any{v0, 0, lv}), eqM)
 			} else {
 				return xaAirR5sbScanIv(iv, alWrap((i + 1)), n, fixM, shM, acM, ulM, eqM)
 			}
+		} else if ((alEqual(op, "l.eq") || alEqual(op, "l.ne")) &&
+			(xaListLen(as) == 2) &&
+			alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+			alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
+			alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, as))))) {
+			return xaAirR5sbScanIv(
+				iv,
+				alWrap((i + 1)),
+				n,
+				fixM,
+				shM,
+				acM,
+				ulM,
+				alPut(eqM, d, []any{alEqual(op, "l.eq"), xaAirVOpArg1(nth(0, as)), xaAirVOpArg1(nth(1, as))}),
+			)
+		} else {
+			return xaAirR5sbScanIv(iv, alWrap((i + 1)), n, fixM, shM, acM, ulM, eqM)
 		}
 	}
 }
@@ -7299,6 +7295,74 @@ func xaAirOptR5PostMod(fns any) any {
 		return fns
 	} else {
 		return xaAirR6mRounds(fns, ptwM, lpM, 3)
+	}
+}
+
+// True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
+func xaAirOptNonuserTrapP(top any, tas any) any {
+	return (alEqual(top, "trap") && (!(pairp(tas) && alEqual(alStr(xaAirVOpArg1(alHead(tas))), "user"))))
+}
+
+// Finds the unique non-IV header parameter index modified on the latch edge of `lp`, or -1.
+// local
+func xaAirOptLvImmSelAidx(hps any, k int64, ivIdx int64, largs any, found int64) int64 {
+	if ((hps == nil) || (largs == nil)) {
+		return found
+	} else if ((k == ivIdx) || alEqual(alHead(largs), []any{alSym("var"), nth(0, alHead(hps))})) {
+		return xaAirOptLvImmSelAidx(alTail(hps), alWrap((k + 1)), ivIdx, alTail(largs), found)
+	} else if (found >= 0) {
+		return -1
+	} else {
+		return xaAirOptLvImmSelAidx(alTail(hps), alWrap((k + 1)), ivIdx, alTail(largs), k)
+	}
+}
+
+// Extracts integer compare `(cop c0 c1 x-val t-is-x acc-idx aval pn)` from an if-converted latch `l.select` in `cblk`.
+func xaAirOptLvIntMmSel(cblk any, lp any, iv any, fx_2 any) any {
+	blocks := alVecRef(fx_2, 0)
+	lblk := alVecRef(blocks, alVecRef(lp, 3))
+	cterm := xaAirBlkTerm(cblk)
+	hps := xaAirBlkParams(alVecRef(blocks, alVecRef(lp, 0)))
+	aidx := func() any {
+		if ((!(cterm == nil)) &&
+			alEqual(xaAirBlkName(cblk), xaAirBlkName(lblk)) &&
+			alEqual(xaAirOptLicmOpstr(xaAirTermOp(cterm)), "jump")) {
+			return xaAirOptLvImmSelAidx(hps, 0, alVecRef(iv, 0), alVecRef(lp, 6), -1)
+		} else {
+			return -1
+		}
+	}()
+	if (aidx < 0) {
+		return nil
+	} else {
+		p := nth(aidx, hps)
+		pn := nth(0, p)
+		pty := nth(1, p)
+		aval := alEqual(pty, "val")
+		la := nth(aidx, alVecRef(lp, 6))
+		sa := func() any { if alEqual(xaAirOptLoopDefOp(la, fx_2), "l.select") { return xaAirOptLoopDefArgs(la, fx_2) }; return nil }()
+		cop := func() any { if (pairp(sa) && (xaListLen(sa) == 3)) { return xaAirOptLoopDefOp(nth(0, sa), fx_2) }; return "" }()
+		ca := func() any { if (alLen(cop) > 0) { return xaAirOptLoopDefArgs(nth(0, sa), fx_2) }; return nil }()
+		ta := func() any { if pairp(sa) { return nth(1, sa) }; return nil }()
+		fa := func() any { if (pairp(sa) && (xaListLen(sa) == 3)) { return nth(2, sa) }; return nil }()
+		tIsA := alEqual(ta, []any{alSym("var"), pn})
+		fIsA := alEqual(fa, []any{alSym("var"), pn})
+		if (!((xaListLen(ca) == 2) &&
+			(alEqual(pty, "i64") || (alTruthy(aval) && alTruthy(xaAirOptLoopFixParamP(pn, lp, fx_2)))) &&
+			((alTruthy(tIsA) && (!alTruthy(fIsA))) || (alTruthy(fIsA) && (!alTruthy(tIsA)))))) {
+			return nil
+		} else {
+			return []any{
+				cop,
+				nth(0, ca),
+				nth(1, ca),
+				func() any { if alTruthy(fIsA) { return ta }; return fa }(),
+				fIsA,
+				aidx,
+				aval,
+				pn,
+			}
+		}
 	}
 }
 

@@ -2124,7 +2124,7 @@ private fun xaAirOptLSlLoopBlksOkP(blks: Any?, bi: Any?, nb: Any?, tot: Any?, ma
                 xaListLen(targs) == 3L &&
                 xaAirVOpTag(nth(1L, targs)) == "blk-ref" &&
                 xaAirVOpTag(nth(2L, targs)) == "blk-ref") ||
-            (allowMemP != null && (top == "trap" || top == "unreachable")))
+            (allowMemP != null && ((xaAirOptNonuserTrapP(top, targs)) != null || top == "unreachable")))
         val ir = if (allowMemP != null) xaAirOptLSlMemInstsOkP(insts, 0L, ni, true, mutTgt) else Pair(xaAirOptLIcArmOkP(insts, 0L, ni), "none")
         if (tok != null &&
             ir.first != null &&
