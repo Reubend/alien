@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 68 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 69 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1189,6 +1189,23 @@ def xar_kt_render_idx_expr(e, env, stbl) -> str:
     else:
         return (xar_kt_wrap_recv(xar_kt_render_expr(e, env, stbl)) + ".toInt()")
 
+# Render a typed-vector or generic `vec-make` call as an idiomatic Kotlin array/list constructor.
+# local
+def xar_kt_render_vec_make(hn: str, cnt, fill, env, stbl) -> str:
+    nstr = xar_kt_render_idx_expr(cnt, env, stbl)
+    if al_equal(hn, "i64-vec-make"):
+        return ("LongArray(" + nstr + ") { " + xar_kt_render_expr(fill, env, stbl) + " }")
+    elif al_equal(hn, "f64-vec-make"):
+        return ("DoubleArray(" + nstr + ") { " + xar_kt_render_expr(fill, env, stbl) + " }")
+    elif al_equal(hn, "i32-vec-make"):
+        return ("IntArray(" + nstr + ") { " + xar_kt_render_idx_expr(fill, env, stbl) + " }")
+    elif al_equal(hn, "f32-vec-make"):
+        return ("FloatArray(" + nstr + ") { " + xar_kt_wrap_recv(xar_kt_render_expr(fill, env, stbl)) + ".toFloat() }")
+    elif al_equal(hn, "u8-vec-make"):
+        return ("ByteArray(" + nstr + ") { " + xar_kt_wrap_recv(xar_kt_render_expr(fill, env, stbl)) + ".toByte() }")
+    else:
+        return ("List(" + nstr + ") { " + xar_kt_render_expr(fill, env, stbl) + " }")
+
 # Render a quasiquoted list into a Kotlin `listOf(...)` or `Pair` chain while threading quasiquote depth.
 # local
 def xar_kt_render_qq_list(xs, env, stbl, depth: int, acc) -> str:
@@ -1298,6 +1315,14 @@ def xar_kt_render_std_builtin(hn: str, args, n: int, env, stbl):
         return "emptyMap()"
     elif al_equal(hn, "map"):
         return xar_kt_render_map_expr(args, env, stbl)
+    elif ((al_equal(hn, "vec-make") or
+            al_equal(hn, "i64-vec-make") or
+            al_equal(hn, "f64-vec-make") or
+            al_equal(hn, "i32-vec-make") or
+            al_equal(hn, "f32-vec-make") or
+            al_equal(hn, "u8-vec-make")) and
+        al_num_eq(n, 2)):
+        return xar_kt_render_vec_make(hn, head(args), head(tail(args)), env, stbl)
     elif ((al_equal(hn, "vec-ref") or
             al_equal(hn, "at") or
             al_equal(hn, "i64-vec-ref") or

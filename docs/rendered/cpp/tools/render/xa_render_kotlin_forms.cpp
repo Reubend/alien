@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 87 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 100 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -396,6 +396,7 @@ template <std::size_t I, typename C> inline auto al_at_c(const C& c) {
     else return AlVal{};
   } else { return al_at(c, static_cast<int64_t>(I)); }
 }
+template <typename C, typename I> inline auto al_nth(const C& c, const I& i) { return al_at(c, i); }
 template <typename C> inline int64_t al_len(const C& c) {
   using D = std::decay_t<C>;
   if constexpr (requires { c.size(); }) return static_cast<int64_t>(c.size());
@@ -492,6 +493,11 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     std::string out; for (const auto& s : xs) out += al_str(s); return out;
   } else { (void)xs; return {}; }
 }
+inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b) {
+  if (start < 0 || static_cast<std::size_t>(start) >= s.size()) return -1;
+  const auto pos = s.find(static_cast<char>(b & 255), static_cast<std::size_t>(start));
+  return pos == std::string::npos ? -1 : static_cast<int64_t>(pos);
+}
 
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_kt_collect_pat_adt_list(auto pats, auto env, auto stbl, auto owner_key, auto seen);
 [[nodiscard]] AlVal xar_kt_pat_binds(auto pat, std::string access, auto env, auto stbl, auto acc);
@@ -500,7 +506,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xar_kt_expand_binding_or_pat(auto pat, auto env, auto stbl);
 [[nodiscard]] std::string xar_kt_render_stmts(auto stmts, std::string mode, int64_t lvl, auto env, auto stbl, auto acc);
 [[nodiscard]] bool xar_kt_mentions_any_tp_p(auto ty, auto tpset);
-[[nodiscard]] std::string xar_kt_render_impl_bodies(auto ds, int64_t lvl, auto env, auto stbl, auto acc);
+[[nodiscard]] std::string xar_kt_render_impl_bodies(auto ds, auto tps, int64_t lvl, auto env, auto stbl, auto acc);
 [[nodiscard]] std::string xar_kt_render_bare_top(auto f, int64_t lvl, int64_t idx, auto env, auto stbl);
 [[nodiscard]] std::string xar_kt_indent_block(std::string s, std::string pad);
 [[nodiscard]] std::string xar_kt_render_top_loop(auto forms, auto stbl, auto annotate, auto env, auto docmap, auto doc_pfx, int64_t lvl, int64_t idx, auto acc);
@@ -2262,31 +2268,451 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
+/// Extract bare type-parameter symbols from a parameterized impl's constraint list (`((s Store))` -> `(s)`).
+// local
+[[nodiscard]] AlVal xar_kt_impl_tp_syms(auto cs, auto acc) {
+  if (!al_is_pair(cs)) {
+    return al_reverse(acc);
+  } else {
+    const auto c = al_head(cs);
+    const auto s = al_if(al_is_pair(c), [&]() { return al_head(c); }, [&]() { return c; });
+    return xar_kt_impl_tp_syms(
+      al_tail(cs),
+      al_if(al_is_sym(s), [&]() { return al_cons(s, acc); }, [&]() { return acc; })
+    );
+  }
+}
+
+/// Attach enclosing impl type-parameter symbols onto an impl member's `def` header when non-empty.
+// local
+[[nodiscard]] AlVal xar_kt_impl_add_tparams(auto d, auto tps) {
+  if (al_is_null(tps)) {
+    return d;
+  } else {
+    const auto hdr = al_head(al_tail(d));
+    if (al_is_sym(hdr)) {
+      return al_cons(al_head(d), al_cons(al_cons(hdr, tps), al_tail(al_tail(d))));
+    } else if (al_is_pair(hdr)) {
+      return al_cons(al_head(d), al_cons(al_cons(al_head(hdr), xar_append_fast(tps, al_tail(hdr))), al_tail(al_tail(d))));
+    } else {
+      return d;
+    }
+  }
+}
+
+/// Check whether raw Alien type expression `ty` mentions lowercased trait type variable `tyvar`.
+// local
+[[nodiscard]] bool xar_kt_mentions_tyvar_p(auto ty, std::string tyvar) {
+  if (al_is_sym(ty)) {
+    return al_equal(al_string_downcase(al_str(ty)), tyvar);
+  } else if (al_is_pair(ty)) {
+    return (xar_kt_mentions_tyvar_p(al_head(ty), tyvar) || xar_kt_mentions_tyvar_p(al_tail(ty), tyvar));
+  } else {
+    return false;
+  }
+}
+
+/// Return the 0-based index of the first parameter whose raw type equals `tyvar`, or -1 if absent.
+// local
+[[nodiscard]] int64_t xar_kt_find_tyvar_param(auto ps, std::string tyvar, int64_t idx) {
+  if (!al_is_pair(ps)) {
+    return int64_t{-1};
+  } else {
+    const auto [_psym, has_ty, ty] = xar_split_typed_item(al_head(ps));
+    if (al_truthy(has_ty) && al_is_sym(ty) && al_equal(al_string_downcase(al_str(ty)), tyvar)) {
+      return idx;
+    } else {
+      return xar_kt_find_tyvar_param(al_tail(ps), tyvar, al_fx_add(idx, int64_t{1}));
+    }
+  }
+}
+
+/// Count top-level commas at nesting depth 1 inside `<...>` of a Kotlin type string, or -1 if unbalanced.
+// local
+[[nodiscard]] int64_t xar_kt_count_targs_loop(std::string s, int64_t i, int64_t end, int64_t depth, int64_t commas) {
+  if (i >= end) {
+    if (depth == int64_t{1}) {
+      return commas;
+    } else {
+      return int64_t{-1};
+    }
+  } else {
+    const auto c = al_at(s, i);
+    if (c == int64_t{60}) {
+      return xar_kt_count_targs_loop(
+        s,
+        al_fx_add(i, int64_t{1}),
+        end,
+        al_fx_add(depth, int64_t{1}),
+        commas
+      );
+    } else if (c == int64_t{62}) {
+      if (depth <= int64_t{1}) {
+        return int64_t{-1};
+      } else {
+        return xar_kt_count_targs_loop(
+          s,
+          al_fx_add(i, int64_t{1}),
+          end,
+          al_fx_sub(depth, int64_t{1}),
+          commas
+        );
+      }
+    } else if ((c == int64_t{44}) && (depth == int64_t{1})) {
+      return xar_kt_count_targs_loop(
+        s,
+        al_fx_add(i, int64_t{1}),
+        end,
+        depth,
+        al_fx_add(commas, int64_t{1})
+      );
+    } else {
+      return xar_kt_count_targs_loop(s, al_fx_add(i, int64_t{1}), end, depth, commas);
+    }
+  }
+}
+
+/// Build `n` star-projection tokens joined by `", "` (`1` -> `"*"`, `2` -> `"*, *"`).
+// local
+[[nodiscard]] std::string xar_kt_stars(int64_t n, auto acc) {
+  if (n <= int64_t{0}) {
+    return al_string_join(acc, ", ");
+  } else {
+    return xar_kt_stars(al_fx_sub(n, int64_t{1}), al_cons("*", acc));
+  }
+}
+
+/// Erase top-level Kotlin generic type arguments to star projections (`Wrap<S>` -> `Wrap<*>`); nil if invalid in `is`.
+// local
+[[nodiscard]] AlVal xar_kt_erased_ty(std::string raw) {
+  const auto s = xar_trim(xar_strip_blk_cmts(raw));
+  const auto n = al_len(s);
+  if (n == int64_t{0}) {
+    return nullptr;
+  } else if (al_equal(s, "Any") || al_equal(s, "Any?")) {
+    return "Any?";
+  } else if ((al_at_c<0>(s) == int64_t{40}) || (al_at(s, al_fx_sub(n, int64_t{1})) == int64_t{63})) {
+    return nullptr;
+  } else {
+    const auto lt = al_bytes_find_byte(s, int64_t{0}, int64_t{60});
+    if (lt < int64_t{0}) {
+      return s;
+    } else if (!(al_at(s, al_fx_sub(n, int64_t{1})) == int64_t{62})) {
+      return nullptr;
+    } else {
+      const auto commas = xar_kt_count_targs_loop(
+        s,
+        al_fx_add(lt, int64_t{1}),
+        al_fx_sub(n, int64_t{1}),
+        int64_t{1},
+        int64_t{0}
+      );
+      if (commas < int64_t{0}) {
+        return nullptr;
+      } else {
+        return al_cat(al_sub(s, int64_t{0}, al_fx_add(lt, int64_t{1})), xar_kt_stars(al_fx_add(commas, int64_t{1}), nullptr), ">");
+      }
+    }
+  }
+}
+
+/// Check whether an impl form defines a member whose lowercased name equals `mlow`.
+// local
+[[nodiscard]] bool xar_kt_impl_has_method_p(auto ifrm, std::string mlow) {
+  return (!(al_is_null(al_head(xar_filter(
+    xar_impl_members(ifrm),
+    [=](auto d) -> AlVal {
+      return al_equal(al_string_downcase(xar_impl_member_name(d)), mlow);
+    }
+  )))));
+}
+
+/// Build argument expressions for one `when` branch of a Kotlin unary-trait fallback dispatcher.
+// local
+[[nodiscard]] AlVal xar_kt_fwd_call_args(auto pnames, auto raw_ps, int64_t ridx, std::string tyvar, std::string full_ty, std::string erased, bool is_param, int64_t idx, auto acc) {
+  if ((!al_is_pair(pnames)) || (!al_is_pair(raw_ps))) {
+    return al_reverse(acc);
+  } else {
+    const auto pnm = al_head(pnames);
+    const auto [_ps, has_ty, pty] = xar_split_typed_item(al_head(raw_ps));
+    const auto arg = [&]() -> AlVal {
+      if (idx == ridx) {
+        if ((!is_param) && (!(al_equal(erased, full_ty)))) {
+          return al_cat("(", pnm, " as ", full_ty, ")");
+        } else {
+          return pnm;
+        }
+      } else if (al_truthy(has_ty) && al_is_sym(pty) && al_equal(al_string_downcase(al_str(pty)), tyvar)) {
+        return al_cat("(", pnm, " as ", (is_param ? erased : full_ty), ")");
+      } else {
+        return pnm;
+      }
+    }();
+    return xar_kt_fwd_call_args(
+      al_tail(pnames),
+      al_tail(raw_ps),
+      ridx,
+      tyvar,
+      full_ty,
+      erased,
+      is_param,
+      al_fx_add(idx, int64_t{1}),
+      al_cons(arg, acc)
+    );
+  }
+}
+
+/// Build `is T -> method(...)` branches across all impl records for one unary trait method, or `'skip`.
+// local
+[[nodiscard]] AlVal xar_kt_fwd_branches(auto recs, std::string mlow, std::string mname, int64_t ridx, std::string tyvar, auto pnames, auto raw_ps, auto cm, std::string pad1, auto env, auto stbl, auto kw, auto seen, auto acc) {
+  if (!al_is_pair(recs)) {
+    return al_reverse(acc);
+  } else {
+    const auto r = al_head(recs);
+    const auto ifrm = xar_impl_rec_form(r);
+    const auto imod = xar_impl_rec_mod(r);
+    if (!(xar_kt_impl_has_method_p(ifrm, mlow))) {
+      return xar_kt_fwd_branches(
+        al_tail(recs),
+        mlow,
+        mname,
+        ridx,
+        tyvar,
+        pnames,
+        raw_ps,
+        cm,
+        pad1,
+        env,
+        stbl,
+        kw,
+        seen,
+        acc
+      );
+    } else {
+      const auto [_tr, ity] = xar_impl_hdr(ifrm);
+      const auto cs = xar_impl_cons(ifrm);
+      const auto is_param = al_is_pair(cs);
+      const auto raw_tps = al_if(al_truthy(is_param), [&]() { return xar_tparam_strs(xar_kt_impl_tp_syms(cs, nullptr), nullptr); }, [&]() { return nullptr; });
+      const auto [_tvs, tpset] = xar_disambig_tparams(raw_tps, kw, true);
+      const auto stbl_i = al_if(al_is_null(tpset), [&]() { return stbl; }, [&]() { return xar_stbl_with_tpset(stbl, tpset); });
+      const auto full_ty = xar_trim(xar_strip_blk_cmts(xar_kt_render_type_tp(ity, kw, env, stbl_i, tpset)));
+      const auto erased = xar_kt_erased_ty(full_ty);
+      if (al_is_null(erased) || al_equal(erased, "Any?")) {
+        return al_sym("skip");
+      } else if (al_has(seen, erased)) {
+        return xar_kt_fwd_branches(
+          al_tail(recs),
+          mlow,
+          mname,
+          ridx,
+          tyvar,
+          pnames,
+          raw_ps,
+          cm,
+          pad1,
+          env,
+          stbl,
+          kw,
+          seen,
+          acc
+        );
+      } else {
+        const auto cpfx = al_if((al_is_null(imod) || al_equal(imod, cm)), [&]() { return ""; }, [&]() { return al_cat(xar_kt_mod_ns(imod, kw), "."); });
+        const auto cargs = xar_kt_fwd_call_args(
+          pnames,
+          raw_ps,
+          ridx,
+          tyvar,
+          full_ty,
+          erased,
+          al_truthy(is_param),
+          int64_t{0},
+          nullptr
+        );
+        const auto line = al_cat(pad1, "is ", erased, " -> ", cpfx, mname, "(", al_string_join(cargs, ", "), ")\n");
+        return xar_kt_fwd_branches(
+          al_tail(recs),
+          mlow,
+          mname,
+          ridx,
+          tyvar,
+          pnames,
+          raw_ps,
+          cm,
+          pad1,
+          env,
+          stbl,
+          kw,
+          al_put(seen, erased, true),
+          al_cons(line, acc)
+        );
+      }
+    }
+  }
+}
+
+/// Build parameter type strings for a Kotlin unary-trait fallback dispatcher (`Any?` wherever `tyvar` appears).
+// local
+[[nodiscard]] AlVal xar_kt_fwd_param_tys(auto raw_ps, std::string tyvar, auto kw, auto env, auto stbl, auto acc) {
+  if (!al_is_pair(raw_ps)) {
+    return al_reverse(acc);
+  } else {
+    const auto [_ps, has_ty, pty] = xar_split_typed_item(al_head(raw_ps));
+    const auto tstr = [&]() -> AlVal {
+      if (!al_truthy(has_ty)) {
+        return "Any?";
+      } else if (xar_kt_mentions_tyvar_p(pty, tyvar)) {
+        return "Any?";
+      } else {
+        return xar_kt_render_type_tp(pty, kw, env, stbl, nullptr);
+      }
+    }();
+    return xar_kt_fwd_param_tys(al_tail(raw_ps), tyvar, kw, env, stbl, al_cons(tstr, acc));
+  }
+}
+
+/// Find the trait method declaration matching lowercased name `mlow` inside `ms`, or `nil`.
+// local
+[[nodiscard]] AlVal xar_kt_find_trait_method(auto ms, std::string mlow) {
+  if (!al_is_pair(ms)) {
+    return nullptr;
+  } else if (al_equal(al_string_downcase(al_str(al_head(al_head(ms)))), mlow)) {
+    return al_head(ms);
+  } else {
+    return xar_kt_find_trait_method(al_tail(ms), mlow);
+  }
+}
+
+/// Emit `when`-based `Any?` fallback dispatchers for a unary trait's methods so generic callers resolve in Kotlin.
+// local
+[[nodiscard]] std::string xar_kt_trait_forwarders(auto mlows, auto tf, auto recs, int64_t lvl, auto env, auto stbl, auto kw, auto acc) {
+  if ((!al_is_pair(mlows)) || al_is_null(tf)) {
+    return al_bytes_concat(al_reverse(acc));
+  } else {
+    const auto mlow = al_head(mlows);
+    const auto md = xar_kt_find_trait_method(xar_trait_methods(tf), mlow);
+    if (al_is_null(md)) {
+      return xar_kt_trait_forwarders(al_tail(mlows), tf, recs, lvl, env, stbl, kw, acc);
+    } else {
+      const auto [_tr, tyvar] = xar_trait_hdr(tf);
+      const auto [mraw, params, has_ret, ret] = xar_trait_method_parts(md);
+      const auto ridx = al_if(al_equal(tyvar, ""), [&]() { return int64_t{-1}; }, [&]() { return xar_kt_find_tyvar_param(params, tyvar, int64_t{0}); });
+      if (ridx < int64_t{0}) {
+        return xar_kt_trait_forwarders(al_tail(mlows), tf, recs, lvl, env, stbl, kw, acc);
+      } else {
+        const auto [pn, _pt, _hr, _pr, _uq, _e2] = xar_kt_bind_params(params, nullptr, env, stbl);
+        const auto mname = xar_kt_sanitize_ident(mraw, kw);
+        const auto ptys = xar_kt_fwd_param_tys(params, tyvar, kw, env, stbl, nullptr);
+        const auto rty = [&]() -> AlVal {
+          if (!al_truthy(has_ret)) {
+            return "Any?";
+          } else if (xar_kt_mentions_tyvar_p(ret, tyvar)) {
+            return "Any?";
+          } else {
+            return xar_kt_render_type_tp(ret, kw, env, stbl, nullptr);
+          }
+        }();
+        const auto pad = xar_kt_indent(lvl);
+        const auto pad1 = xar_kt_indent(al_fx_add(lvl, int64_t{1}));
+        const auto cm = xar_env_curmod(env);
+        const auto rnm = al_nth(ridx, pn);
+        const auto brs = xar_kt_fwd_branches(
+          recs,
+          mlow,
+          mname,
+          ridx,
+          tyvar,
+          pn,
+          params,
+          cm,
+          pad1,
+          env,
+          stbl,
+          kw,
+          AlMap{},
+          nullptr
+        );
+        if (al_eq(brs, al_sym("skip")) || al_is_null(brs)) {
+          return xar_kt_trait_forwarders(al_tail(mlows), tf, recs, lvl, env, stbl, kw, acc);
+        } else {
+          const auto fn_s = al_cat(pad, "fun ", mname, "(", xar_kt_fmt_fn_params(pn, ptys, nullptr, nullptr), "): ", rty, " = when (", rnm, ") {\n", al_bytes_concat(brs), pad1, "else -> error(\"no impl for ", mname, "\")\n", pad, "}\n\n");
+          return xar_kt_trait_forwarders(
+            al_tail(mlows),
+            tf,
+            recs,
+            lvl,
+            env,
+            stbl,
+            kw,
+            al_cons(fn_s, acc)
+          );
+        }
+      }
+    }
+  }
+}
+
 /// Render an `(impl ...)` block in Kotlin (dispatching Wave-T15 impls to witness `object` or generic `class` declarations).
 // local
 [[nodiscard]] std::string xar_kt_render_impl_env(auto f, int64_t lvl, auto env, auto stbl) {
   if (al_truthy(xar_t15_impl_p(f, env, stbl))) {
-    return xar_t15_kt_render_impl(f, lvl, env, stbl);
+    const auto tkey = xar_resolve_trait_key_env(al_str(xar_t15_impl_trait(f)), env, stbl);
+    const auto tf = xar_trait_form_of(tkey, stbl);
+    if ((!al_is_null(tf)) && al_truthy(xar_t18b_trait_is_dyn_p(tf))) {
+      return xar_t18b_kt_dyn_t15_impl(f, lvl, env, stbl);
+    } else {
+      return xar_t15_kt_render_impl(f, lvl, env, stbl);
+    }
   } else {
     const auto [traw, ty] = xar_impl_hdr(f);
+    const auto kw = xar_env_kw(env);
+    const auto cm = xar_env_curmod(env);
     const auto pad = xar_kt_indent(lvl);
+    const auto tkey = xar_resolve_trait_key_env(traw, env, stbl);
+    const auto tf = xar_trait_form_of(tkey, stbl);
+    const auto recs = xar_trait_impl_recs(tkey, stbl);
+    const auto tps = xar_kt_impl_tp_syms(xar_impl_cons(f), nullptr);
     const auto hdr = al_cat(pad, "// impl (", xar_sanitize_comment(al_cat(traw, " ", xar_ty_expr_label(ty)), nullptr), ")\n");
-    return al_cat(hdr, xar_kt_render_impl_bodies(xar_impl_members(f), lvl, env, stbl, nullptr));
+    const auto bodies = xar_kt_render_impl_bodies(xar_impl_members(f), tps, lvl, env, stbl, nullptr);
+    const auto fwd = [&]() -> AlVal {
+      if ((!al_is_null(tf)) && al_truthy(xar_impl_is_last_rec_p(f, cm, recs))) {
+        return xar_kt_trait_forwarders(
+          xar_trait_method_lows(tf, xar_trait_impls(tkey, stbl)),
+          tf,
+          recs,
+          lvl,
+          env,
+          stbl,
+          kw,
+          nullptr
+        );
+      } else {
+        return "";
+      }
+    }();
+    return al_cat(hdr, bodies, fwd);
   }
 }
 
-/// Render each method of an `(impl ...)` block as a Kotlin `fun`.
+/// Render each method of an `(impl ...)` block as a Kotlin `fun`, carrying enclosing impl type parameters.
 // local
-[[nodiscard]] std::string xar_kt_render_impl_bodies(auto ds, int64_t lvl, auto env, auto stbl, auto acc) {
+[[nodiscard]] std::string xar_kt_render_impl_bodies(auto ds, auto tps, int64_t lvl, auto env, auto stbl, auto acc) {
   if (al_is_null(ds)) {
     return al_bytes_concat(al_reverse(acc));
   } else {
     return xar_kt_render_impl_bodies(
       al_tail(ds),
+      tps,
       lvl,
       env,
       stbl,
-      al_cons(xar_kt_render_defun_env(al_head(ds), "pub", lvl, env, stbl), acc)
+      al_cons(xar_kt_render_defun_env(
+        xar_kt_impl_add_tparams(al_head(ds), tps),
+        "pub",
+        lvl,
+        env,
+        stbl
+      ), acc)
     );
   }
 }

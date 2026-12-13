@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 158 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3368,5 +3368,42 @@ function xarT18bKtDynCall(args, env, stbl) {
   const recv = xarKtRenderExpr(head(tail(args)), env, stbl);
   const vals = xarKtRenderExprList(tail(tail(args)), env, stbl, null);
   return (recv + "." + xarKtSanitizeIdent(mraw, kw) + "(" + stringJoin(vals, ", ") + ")");
+}
+
+/** Render each method of a Kotlin dyn-used T15 witness object/class without `override`. */
+// local
+/** @param {bigint} lvl @returns {string} */
+function xarT18bKtDynImplMethods(ds, lvl, env, stbl, acc) {
+  if ((!pairp(ds))) {
+    return xarT15SkTrimTrailNl(bytesConcat(reverse(acc)));
+  } else {
+    return xarT18bKtDynImplMethods(tail(ds), lvl, env, stbl, cons(xarKtRenderDefunEnv(head(ds), "pub", lvl, env, stbl), acc));
+  }
+}
+
+/**
+ * Render a T15 `(impl ...)` for a dyn-used trait (such as `Seq` with `(:type Elem)`) as a plain Kotlin witness
+ * `object`/`class` so it does not clash with the receiver-less `interface Seq<Elem>` dyn surface.
+ */
+/** @param {bigint} lvl @returns {string} */
+function xarT18bKtDynT15Impl(f, lvl, env, stbl) {
+  const kw = xarEnvKw(env);
+  const pad = xarKtIndent(lvl);
+  const traitSym = xarT15ImplTrait(f);
+  const implTys = xarT15ImplTypes(f);
+  const consList = xarImplCons(f);
+  const isParam = pairp(consList);
+  const wname = xarT15KtWitnessName(traitSym, implTys, true, null, env, stbl);
+  const rawTps = (al_truthy(isParam) ? xarTparamStrs(xarMapList(consList, xarT15SkConsSym), null) : null);
+  const [tvars, implTp] = xarDisambigTparams(rawTps, kw, true);
+  const stblIm = xarStblWithTpset(stbl, implTp);
+  const tdecl = ((tvars === null) ? "" : ("<" + stringJoin(tvars, ", ") + ">"));
+  const rcmt = (
+    al_truthy(isParam)
+      ? xarT15SkRequiresCmt(consList, ((implTp === null) ? new Map() : implTp), pad)
+      : ""
+  );
+  const kwDecl = (al_truthy(isParam) ? "class " : "object ");
+  return (rcmt + pad + kwDecl + wname + tdecl + " {\n" + xarT18bKtDynImplMethods(xarImplMembers(f), al_wrap((lvl + 1n)), env, stblIm, null) + pad + "}\n\n");
 }
 

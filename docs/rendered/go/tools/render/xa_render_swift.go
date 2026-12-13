@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 74 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 76 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1721,6 +1721,36 @@ func xarSwFmtClosureParams(pnames any, ptypes any, acc any) string {
 	}
 }
 
+// Render a Swift array index expression as `Int` (bare integer literal or `Int(expr)`).
+// local
+func xarSwRenderIdxExpr(e any, env any, stbl any) string {
+	if numberp(e) {
+		return alStr(e)
+	} else {
+		return alCat("Int(", xarSwRenderExpr(e, env, stbl), ")")
+	}
+}
+
+// Render a typed-vector or generic `vec-make` call as an idiomatic Swift repeating array initializer.
+// local
+func xarSwRenderVecMake(hn string, cnt any, fill any, env any, stbl any) string {
+	nstr := xarSwRenderIdxExpr(cnt, env, stbl)
+	fstr := xarSwRenderExpr(fill, env, stbl)
+	if alEqual(hn, "i64-vec-make") {
+		return alCat("[Int64](repeating: ", fstr, ", count: ", nstr, ")")
+	} else if alEqual(hn, "f64-vec-make") {
+		return alCat("[Double](repeating: ", fstr, ", count: ", nstr, ")")
+	} else if alEqual(hn, "i32-vec-make") {
+		return alCat("[Int32](repeating: ", func() any { if numberp(fill) { return fstr }; return alCat("Int32(", fstr, ")") }(), ", count: ", nstr, ")")
+	} else if alEqual(hn, "f32-vec-make") {
+		return alCat("[Float](repeating: ", func() any { if f64p(fill) { return fstr }; return alCat("Float(", fstr, ")") }(), ", count: ", nstr, ")")
+	} else if alEqual(hn, "u8-vec-make") {
+		return alCat("[UInt8](repeating: ", func() any { if numberp(fill) { return fstr }; return alCat("UInt8(", fstr, ")") }(), ", count: ", nstr, ")")
+	} else {
+		return alCat("Array(repeating: ", fstr, ", count: ", nstr, ")")
+	}
+}
+
 // Render Swift collection, string, and conversion builtin expressions, returning nil if unhandled.
 // local
 func xarSwRenderStdBuiltin(hn string, args any, n int64, env any, stbl any) any {
@@ -1775,6 +1805,14 @@ func xarSwRenderStdBuiltin(hn string, args any, n int64, env any, stbl any) any 
 		return "[:]"
 	} else if alEqual(hn, "map") {
 		return xarSwRenderMapExpr(args, env, stbl)
+	} else if ((alEqual(hn, "vec-make") ||
+			alEqual(hn, "i64-vec-make") ||
+			alEqual(hn, "f64-vec-make") ||
+			alEqual(hn, "i32-vec-make") ||
+			alEqual(hn, "f32-vec-make") ||
+			alEqual(hn, "u8-vec-make")) &&
+		(n == 2)) {
+		return xarSwRenderVecMake(hn, alHead(args), alHead(alTail(args)), env, stbl)
 	} else if ((alEqual(hn, "vec-ref") ||
 			alEqual(hn, "at") ||
 			alEqual(hn, "i64-vec-ref") ||
@@ -1783,7 +1821,7 @@ func xarSwRenderStdBuiltin(hn string, args any, n int64, env any, stbl any) any 
 			alEqual(hn, "f32-vec-ref") ||
 			alEqual(hn, "u8-vec-ref")) &&
 		(n == 2)) {
-		return alCat(xarSwWrapRecv(xarSwRenderExpr(alHead(args), env, stbl)), "[", xarSwRenderExpr(alHead(alTail(args)), env, stbl), "]")
+		return alCat(xarSwWrapRecv(xarSwRenderExpr(alHead(args), env, stbl)), "[", xarSwRenderIdxExpr(alHead(alTail(args)), env, stbl), "]")
 	} else if ((alEqual(hn, "map-get") || alEqual(hn, "get")) && (n == 2)) {
 		return alOr(
 			xarT15SwRecordGet(alHead(args), alHead(alTail(args)), env, stbl),

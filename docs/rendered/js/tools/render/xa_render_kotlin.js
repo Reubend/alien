@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 68 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 69 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1403,6 +1403,26 @@ function xarKtRenderIdxExpr(e, env, stbl) {
   }
 }
 
+/** Render a typed-vector or generic `vec-make` call as an idiomatic Kotlin array/list constructor. */
+// local
+/** @param {string} hn @returns {string} */
+function xarKtRenderVecMake(hn, cnt, fill, env, stbl) {
+  const nstr = xarKtRenderIdxExpr(cnt, env, stbl);
+  if (al_equal(hn, "i64-vec-make")) {
+    return ("LongArray(" + nstr + ") { " + xarKtRenderExpr(fill, env, stbl) + " }");
+  } else if (al_equal(hn, "f64-vec-make")) {
+    return ("DoubleArray(" + nstr + ") { " + xarKtRenderExpr(fill, env, stbl) + " }");
+  } else if (al_equal(hn, "i32-vec-make")) {
+    return ("IntArray(" + nstr + ") { " + xarKtRenderIdxExpr(fill, env, stbl) + " }");
+  } else if (al_equal(hn, "f32-vec-make")) {
+    return ("FloatArray(" + nstr + ") { " + xarKtWrapRecv(xarKtRenderExpr(fill, env, stbl)) + ".toFloat() }");
+  } else if (al_equal(hn, "u8-vec-make")) {
+    return ("ByteArray(" + nstr + ") { " + xarKtWrapRecv(xarKtRenderExpr(fill, env, stbl)) + ".toByte() }");
+  } else {
+    return ("List(" + nstr + ") { " + xarKtRenderExpr(fill, env, stbl) + " }");
+  }
+}
+
 /** Render a quasiquoted list into a Kotlin `listOf(...)` or `Pair` chain while threading quasiquote depth. */
 // local
 /** @param {bigint} depth @returns {string} */
@@ -1518,6 +1538,14 @@ function xarKtRenderStdBuiltin(hn, args, n, env, stbl) {
     return "emptyMap()";
   } else if (al_equal(hn, "map")) {
     return xarKtRenderMapExpr(args, env, stbl);
+  } else if (((al_equal(hn, "vec-make") ||
+      al_equal(hn, "i64-vec-make") ||
+      al_equal(hn, "f64-vec-make") ||
+      al_equal(hn, "i32-vec-make") ||
+      al_equal(hn, "f32-vec-make") ||
+      al_equal(hn, "u8-vec-make")) &&
+    (n === 2n))) {
+    return xarKtRenderVecMake(hn, head(args), head(tail(args)), env, stbl);
   } else if (((al_equal(hn, "vec-ref") ||
       al_equal(hn, "at") ||
       al_equal(hn, "i64-vec-ref") ||

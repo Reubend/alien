@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 87 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 100 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1311,24 +1311,249 @@ def xar_kt_render_trait_env(f, lvl: int, env, stbl) -> str:
         stbl_tp = xar_stbl_with_tpset(stbl, tpset)
         return (xar_t18b_trait_eff_comment(f, (pad + "// ")) + pad + "interface " + tname + ("" if al_equal(tv, "") else ("<" + tv + ">")) + " {\n" + xar_kt_trait_methods(xar_trait_methods(f), al_wrap((lvl + 1)), env, stbl_tp, kw, tpset, None) + pad + "}\n\n")
 
+# Extract bare type-parameter symbols from a parameterized impl's constraint list (`((s Store))` -> `(s)`).
+# local
+def xar_kt_impl_tp_syms(cs, acc):
+    if (not pairp(cs)):
+        return reverse(acc)
+    else:
+        c = head(cs)
+        s = (head(c) if pairp(c) else c)
+        return xar_kt_impl_tp_syms(tail(cs), (cons(s, acc) if symbolp(s) else acc))
+
+# Attach enclosing impl type-parameter symbols onto an impl member's `def` header when non-empty.
+# local
+def xar_kt_impl_add_tparams(d, tps):
+    if (tps is None):
+        return d
+    else:
+        hdr = head(tail(d))
+        if symbolp(hdr):
+            return cons(head(d), cons(cons(hdr, tps), tail(tail(d))))
+        elif pairp(hdr):
+            return cons(head(d), cons(cons(head(hdr), xar_append_fast(tps, tail(hdr))), tail(tail(d))))
+        else:
+            return d
+
+# Check whether raw Alien type expression `ty` mentions lowercased trait type variable `tyvar`.
+# local
+def xar_kt_mentions_tyvar_p(ty, tyvar: str) -> bool:
+    if symbolp(ty):
+        return al_equal(string_downcase(str(ty)), tyvar)
+    elif pairp(ty):
+        return al_or(
+            xar_kt_mentions_tyvar_p(head(ty), tyvar),
+            lambda: xar_kt_mentions_tyvar_p(tail(ty), tyvar)
+        )
+    else:
+        return None
+
+# Return the 0-based index of the first parameter whose raw type equals `tyvar`, or -1 if absent.
+# local
+def xar_kt_find_tyvar_param(ps, tyvar: str, idx: int) -> int:
+    if (not pairp(ps)):
+        return -1
+    else:
+        _psym, has_ty, ty = xar_split_typed_item(head(ps))
+        if (al_truthy(has_ty) and symbolp(ty) and al_equal(string_downcase(str(ty)), tyvar)):
+            return idx
+        else:
+            return xar_kt_find_tyvar_param(tail(ps), tyvar, al_wrap((idx + 1)))
+
+# Count top-level commas at nesting depth 1 inside `<...>` of a Kotlin type string, or -1 if unbalanced.
+# local
+def xar_kt_count_targs_loop(s: str, i: int, end: int, depth: int, commas: int) -> int:
+    if (i >= end):
+        if al_num_eq(depth, 1):
+            return commas
+        else:
+            return -1
+    else:
+        c = al_at(s, i)
+        if al_num_eq(c, 60):
+            return xar_kt_count_targs_loop(s, al_wrap((i + 1)), end, al_wrap((depth + 1)), commas)
+        elif al_num_eq(c, 62):
+            if (depth <= 1):
+                return -1
+            else:
+                return xar_kt_count_targs_loop(s, al_wrap((i + 1)), end, al_wrap((depth - 1)), commas)
+        elif (al_num_eq(c, 44) and al_num_eq(depth, 1)):
+            return xar_kt_count_targs_loop(s, al_wrap((i + 1)), end, depth, al_wrap((commas + 1)))
+        else:
+            return xar_kt_count_targs_loop(s, al_wrap((i + 1)), end, depth, commas)
+
+# Build `n` star-projection tokens joined by `", "` (`1` -> `"*"`, `2` -> `"*, *"`).
+# local
+def xar_kt_stars(n: int, acc) -> str:
+    if (n <= 0):
+        return string_join(acc, ", ")
+    else:
+        return xar_kt_stars(al_wrap((n - 1)), cons("*", acc))
+
+# Erase top-level Kotlin generic type arguments to star projections (`Wrap<S>` -> `Wrap<*>`); nil if invalid in `is`.
+# local
+def xar_kt_erased_ty(raw: str):
+    s = xar_trim(xar_strip_blk_cmts(raw))
+    n = al_len(s)
+    if al_num_eq(n, 0):
+        return None
+    elif (al_equal(s, "Any") or al_equal(s, "Any?")):
+        return "Any?"
+    elif (al_num_eq(al_at(s, 0), 40) or al_num_eq(al_at(s, al_wrap((n - 1))), 63)):
+        return None
+    else:
+        lt = bytes_find_byte(s, 0, 60)
+        if (lt < 0):
+            return s
+        elif (not al_num_eq(al_at(s, al_wrap((n - 1))), 62)):
+            return None
+        else:
+            commas = xar_kt_count_targs_loop(s, al_wrap((lt + 1)), al_wrap((n - 1)), 1, 0)
+            if (commas < 0):
+                return None
+            else:
+                return (al_sub(s, 0, al_wrap((lt + 1))) + xar_kt_stars(al_wrap((commas + 1)), None) + ">")
+
+# Check whether an impl form defines a member whose lowercased name equals `mlow`.
+# local
+def xar_kt_impl_has_method_p(ifrm, mlow: str) -> bool:
+    return al_bool((not (head(xar_filter(
+        xar_impl_members(ifrm),
+        (lambda d: al_equal(string_downcase(xar_impl_member_name(d)), mlow))
+    )) is None)))
+
+# Build argument expressions for one `when` branch of a Kotlin unary-trait fallback dispatcher.
+# local
+def xar_kt_fwd_call_args(pnames, raw_ps, ridx: int, tyvar: str, full_ty: str, erased: str, is_param: bool, idx: int, acc):
+    if ((not pairp(pnames)) or (not pairp(raw_ps))):
+        return reverse(acc)
+    else:
+        pnm = head(pnames)
+        _ps, has_ty, pty = xar_split_typed_item(head(raw_ps))
+        arg = ((
+            ("(" + pnm + " as " + full_ty + ")")
+            if ((not al_truthy(is_param)) and (not al_equal(erased, full_ty)))
+            else pnm
+        ) if al_num_eq(idx, ridx) else (("(" + pnm + " as " + (erased if al_truthy(is_param) else full_ty) + ")") if (al_truthy(has_ty) and symbolp(pty) and al_equal(string_downcase(str(pty)), tyvar)) else pnm))
+        return xar_kt_fwd_call_args(tail(pnames), tail(raw_ps), ridx, tyvar, full_ty, erased, is_param, al_wrap((idx + 1)), cons(arg, acc))
+
+# Build `is T -> method(...)` branches across all impl records for one unary trait method, or `'skip`.
+# local
+def xar_kt_fwd_branches(recs, mlow: str, mname: str, ridx: int, tyvar: str, pnames, raw_ps, cm, pad1: str, env, stbl, kw, seen, acc):
+    if (not pairp(recs)):
+        return reverse(acc)
+    else:
+        r = head(recs)
+        ifrm = xar_impl_rec_form(r)
+        imod = xar_impl_rec_mod(r)
+        if (not al_truthy(xar_kt_impl_has_method_p(ifrm, mlow))):
+            return xar_kt_fwd_branches(tail(recs), mlow, mname, ridx, tyvar, pnames, raw_ps, cm, pad1, env, stbl, kw, seen, acc)
+        else:
+            _tr, ity = xar_impl_hdr(ifrm)
+            cs = xar_impl_cons(ifrm)
+            is_param = pairp(cs)
+            raw_tps = (xar_tparam_strs(xar_kt_impl_tp_syms(cs, None), None) if al_truthy(is_param) else None)
+            _tvs, tpset = xar_disambig_tparams(raw_tps, kw, True)
+            stbl_i = (stbl if (tpset is None) else xar_stbl_with_tpset(stbl, tpset))
+            full_ty = xar_trim(xar_strip_blk_cmts(xar_kt_render_type_tp(ity, kw, env, stbl_i, tpset)))
+            erased = xar_kt_erased_ty(full_ty)
+            if ((erased is None) or al_equal(erased, "Any?")):
+                return sym("skip")
+            elif (erased in seen):
+                return xar_kt_fwd_branches(tail(recs), mlow, mname, ridx, tyvar, pnames, raw_ps, cm, pad1, env, stbl, kw, seen, acc)
+            else:
+                cpfx = ("" if ((imod is None) or al_equal(imod, cm)) else (xar_kt_mod_ns(imod, kw) + "."))
+                cargs = xar_kt_fwd_call_args(pnames, raw_ps, ridx, tyvar, full_ty, erased, is_param, 0, None)
+                line = (pad1 + "is " + erased + " -> " + cpfx + mname + "(" + string_join(cargs, ", ") + ")\n")
+                return xar_kt_fwd_branches(tail(recs), mlow, mname, ridx, tyvar, pnames, raw_ps, cm, pad1, env, stbl, kw, map_put(seen, erased, True), cons(line, acc))
+
+# Build parameter type strings for a Kotlin unary-trait fallback dispatcher (`Any?` wherever `tyvar` appears).
+# local
+def xar_kt_fwd_param_tys(raw_ps, tyvar: str, kw, env, stbl, acc):
+    if (not pairp(raw_ps)):
+        return reverse(acc)
+    else:
+        _ps, has_ty, pty = xar_split_typed_item(head(raw_ps))
+        tstr = ("Any?" if (not al_truthy(has_ty)) else ("Any?" if al_truthy(xar_kt_mentions_tyvar_p(pty, tyvar)) else xar_kt_render_type_tp(pty, kw, env, stbl, None)))
+        return xar_kt_fwd_param_tys(tail(raw_ps), tyvar, kw, env, stbl, cons(tstr, acc))
+
+# Find the trait method declaration matching lowercased name `mlow` inside `ms`, or `nil`.
+# local
+def xar_kt_find_trait_method(ms, mlow: str):
+    if (not pairp(ms)):
+        return None
+    elif al_equal(string_downcase(str(head(head(ms)))), mlow):
+        return head(ms)
+    else:
+        return xar_kt_find_trait_method(tail(ms), mlow)
+
+# Emit `when`-based `Any?` fallback dispatchers for a unary trait's methods so generic callers resolve in Kotlin.
+# local
+def xar_kt_trait_forwarders(mlows, tf, recs, lvl: int, env, stbl, kw, acc) -> str:
+    if ((not pairp(mlows)) or (tf is None)):
+        return bytes_concat(reverse(acc))
+    else:
+        mlow = head(mlows)
+        md = xar_kt_find_trait_method(xar_trait_methods(tf), mlow)
+        if (md is None):
+            return xar_kt_trait_forwarders(tail(mlows), tf, recs, lvl, env, stbl, kw, acc)
+        else:
+            _tr, tyvar = xar_trait_hdr(tf)
+            mraw, params, has_ret, ret = xar_trait_method_parts(md)
+            ridx = (-1 if al_equal(tyvar, "") else xar_kt_find_tyvar_param(params, tyvar, 0))
+            if (ridx < 0):
+                return xar_kt_trait_forwarders(tail(mlows), tf, recs, lvl, env, stbl, kw, acc)
+            else:
+                pn, _pt, _hr, _pr, _uq, _e2 = xar_kt_bind_params(params, None, env, stbl)
+                mname = xar_kt_sanitize_ident(mraw, kw)
+                ptys = xar_kt_fwd_param_tys(params, tyvar, kw, env, stbl, None)
+                rty = ("Any?" if (not al_truthy(has_ret)) else ("Any?" if al_truthy(xar_kt_mentions_tyvar_p(ret, tyvar)) else xar_kt_render_type_tp(ret, kw, env, stbl, None)))
+                pad = xar_kt_indent(lvl)
+                pad1 = xar_kt_indent(al_wrap((lvl + 1)))
+                cm = xar_env_curmod(env)
+                rnm = nth(ridx, pn)
+                brs = xar_kt_fwd_branches(recs, mlow, mname, ridx, tyvar, pn, params, cm, pad1, env, stbl, kw, {}, None)
+                if (al_eq(brs, sym("skip")) or (brs is None)):
+                    return xar_kt_trait_forwarders(tail(mlows), tf, recs, lvl, env, stbl, kw, acc)
+                else:
+                    fn_s = (pad + "fun " + mname + "(" + xar_kt_fmt_fn_params(pn, ptys, None, None) + "): " + rty + " = when (" + rnm + ") {\n" + bytes_concat(brs) + pad1 + "else -> error(\"no impl for " + mname + "\")\n" + pad + "}\n\n")
+                    return xar_kt_trait_forwarders(tail(mlows), tf, recs, lvl, env, stbl, kw, cons(fn_s, acc))
+
 # Render an `(impl ...)` block in Kotlin (dispatching Wave-T15 impls to witness `object` or generic `class` declarations).
 # local
 def xar_kt_render_impl_env(f, lvl: int, env, stbl) -> str:
     if al_truthy(xar_t15_impl_p(f, env, stbl)):
-        return xar_t15_kt_render_impl(f, lvl, env, stbl)
+        tkey = xar_resolve_trait_key_env(str(xar_t15_impl_trait(f)), env, stbl)
+        tf = xar_trait_form_of(tkey, stbl)
+        if ((not (tf is None)) and al_truthy(xar_t18b_trait_is_dyn_p(tf))):
+            return xar_t18b_kt_dyn_t15_impl(f, lvl, env, stbl)
+        else:
+            return xar_t15_kt_render_impl(f, lvl, env, stbl)
     else:
         traw, ty = xar_impl_hdr(f)
+        kw = xar_env_kw(env)
+        cm = xar_env_curmod(env)
         pad = xar_kt_indent(lvl)
+        tkey = xar_resolve_trait_key_env(traw, env, stbl)
+        tf = xar_trait_form_of(tkey, stbl)
+        recs = xar_trait_impl_recs(tkey, stbl)
+        tps = xar_kt_impl_tp_syms(xar_impl_cons(f), None)
         hdr = (pad + "// impl (" + xar_sanitize_comment((traw + " " + xar_ty_expr_label(ty)), None) + ")\n")
-        return (hdr + xar_kt_render_impl_bodies(xar_impl_members(f), lvl, env, stbl, None))
+        bodies = xar_kt_render_impl_bodies(xar_impl_members(f), tps, lvl, env, stbl, None)
+        fwd = (
+            xar_kt_trait_forwarders(xar_trait_method_lows(tf, xar_trait_impls(tkey, stbl)), tf, recs, lvl, env, stbl, kw, None)
+            if ((not (tf is None)) and al_truthy(xar_impl_is_last_rec_p(f, cm, recs)))
+            else ""
+        )
+        return (hdr + bodies + fwd)
 
-# Render each method of an `(impl ...)` block as a Kotlin `fun`.
+# Render each method of an `(impl ...)` block as a Kotlin `fun`, carrying enclosing impl type parameters.
 # local
-def xar_kt_render_impl_bodies(ds, lvl: int, env, stbl, acc) -> str:
+def xar_kt_render_impl_bodies(ds, tps, lvl: int, env, stbl, acc) -> str:
     if (ds is None):
         return bytes_concat(reverse(acc))
     else:
-        return xar_kt_render_impl_bodies(tail(ds), lvl, env, stbl, cons(xar_kt_render_defun_env(head(ds), "pub", lvl, env, stbl), acc))
+        return xar_kt_render_impl_bodies(tail(ds), tps, lvl, env, stbl, cons(xar_kt_render_defun_env(xar_kt_impl_add_tparams(head(ds), tps), "pub", lvl, env, stbl), acc))
 
 # Render an external `(import ...)` form as a Kotlin comment while eliding inline module imports.
 # local

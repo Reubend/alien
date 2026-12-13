@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 156 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 158 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2697,4 +2697,38 @@ def xar_t18b_kt_dyn_call(args, env, stbl) -> str:
     recv = xar_kt_render_expr(head(tail(args)), env, stbl)
     vals = xar_kt_render_expr_list(tail(tail(args)), env, stbl, None)
     return (recv + "." + xar_kt_sanitize_ident(mraw, kw) + "(" + string_join(vals, ", ") + ")")
+
+# Render each method of a Kotlin dyn-used T15 witness object/class without `override`.
+# local
+def xar_t18b_kt_dyn_impl_methods(ds, lvl: int, env, stbl, acc) -> str:
+    if (not pairp(ds)):
+        return xar_t15_sk_trim_trail_nl(bytes_concat(reverse(acc)))
+    else:
+        return xar_t18b_kt_dyn_impl_methods(tail(ds), lvl, env, stbl, cons(xar_kt_render_defun_env(head(ds), "pub", lvl, env, stbl), acc))
+
+# Render a T15 `(impl ...)` for a dyn-used trait (such as `Seq` with `(:type Elem)`) as a plain Kotlin witness
+# `object`/`class` so it does not clash with the receiver-less `interface Seq<Elem>` dyn surface.
+def xar_t18b_kt_dyn_t15_impl(f, lvl: int, env, stbl) -> str:
+    kw = xar_env_kw(env)
+    pad = xar_kt_indent(lvl)
+    trait_sym = xar_t15_impl_trait(f)
+    impl_tys = xar_t15_impl_types(f)
+    cons_list = xar_impl_cons(f)
+    is_param = pairp(cons_list)
+    wname = xar_t15_kt_witness_name(trait_sym, impl_tys, True, None, env, stbl)
+    raw_tps = (
+        xar_tparam_strs(xar_map_list(cons_list, xar_t15_sk_cons_sym), None)
+        if al_truthy(is_param)
+        else None
+    )
+    tvars, impl_tp = xar_disambig_tparams(raw_tps, kw, True)
+    stbl_im = xar_stbl_with_tpset(stbl, impl_tp)
+    tdecl = ("" if (tvars is None) else ("<" + string_join(tvars, ", ") + ">"))
+    rcmt = (
+        xar_t15_sk_requires_cmt(cons_list, ({} if (impl_tp is None) else impl_tp), pad)
+        if al_truthy(is_param)
+        else ""
+    )
+    kw_decl = ("class " if al_truthy(is_param) else "object ")
+    return (rcmt + pad + kw_decl + wname + tdecl + " {\n" + xar_t18b_kt_dyn_impl_methods(xar_impl_members(f), al_wrap((lvl + 1)), env, stbl_im, None) + pad + "}\n\n")
 

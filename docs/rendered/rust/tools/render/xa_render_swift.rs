@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 74 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 76 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1484,6 +1484,36 @@ fn xar_sw_fmt_closure_params(pnames: Val, ptypes: Val, acc: Val) -> String {
     }
 }
 
+/// Render a Swift array index expression as `Int` (bare integer literal or `Int(expr)`).
+// local
+fn xar_sw_render_idx_expr(e: Val, env: Val, stbl: Val) -> String {
+    if numberp(e) {
+        e.to_string()
+    } else {
+        concat("Int(", xar_sw_render_expr(e, env, stbl), ")")
+    }
+}
+
+/// Render a typed-vector or generic `vec-make` call as an idiomatic Swift repeating array initializer.
+// local
+fn xar_sw_render_vec_make(hn: String, cnt: Val, fill: Val, env: Val, stbl: Val) -> String {
+    let nstr = xar_sw_render_idx_expr(cnt, env, stbl);
+    let fstr = xar_sw_render_expr(fill, env, stbl);
+    if (hn == "i64-vec-make") {
+        concat("[Int64](repeating: ", fstr, ", count: ", nstr, ")")
+    } else if (hn == "f64-vec-make") {
+        concat("[Double](repeating: ", fstr, ", count: ", nstr, ")")
+    } else if (hn == "i32-vec-make") {
+        concat("[Int32](repeating: ", (if numberp(fill) { fstr } else { concat("Int32(", fstr, ")") }), ", count: ", nstr, ")")
+    } else if (hn == "f32-vec-make") {
+        concat("[Float](repeating: ", (if f64p(fill) { fstr } else { concat("Float(", fstr, ")") }), ", count: ", nstr, ")")
+    } else if (hn == "u8-vec-make") {
+        concat("[UInt8](repeating: ", (if numberp(fill) { fstr } else { concat("UInt8(", fstr, ")") }), ", count: ", nstr, ")")
+    } else {
+        concat("Array(repeating: ", fstr, ", count: ", nstr, ")")
+    }
+}
+
 /// Render Swift collection, string, and conversion builtin expressions, returning nil if unhandled.
 // local
 fn xar_sw_render_std_builtin(hn: String, args: Val, n: i64, env: Val, stbl: Val) -> Val {
@@ -1538,6 +1568,14 @@ fn xar_sw_render_std_builtin(hn: String, args: Val, n: i64, env: Val, stbl: Val)
         "[:]"
     } else if (hn == "map") {
         xar_sw_render_map_expr(args, env, stbl)
+    } else if (((hn == "vec-make") ||
+            (hn == "i64-vec-make") ||
+            (hn == "f64-vec-make") ||
+            (hn == "i32-vec-make") ||
+            (hn == "f32-vec-make") ||
+            (hn == "u8-vec-make")) &&
+        (n == 2)) {
+        xar_sw_render_vec_make(hn, head(args), head(tail(args)), env, stbl)
     } else if (((hn == "vec-ref") ||
             (hn == "at") ||
             (hn == "i64-vec-ref") ||
@@ -1546,7 +1584,7 @@ fn xar_sw_render_std_builtin(hn: String, args: Val, n: i64, env: Val, stbl: Val)
             (hn == "f32-vec-ref") ||
             (hn == "u8-vec-ref")) &&
         (n == 2)) {
-        concat(xar_sw_wrap_recv(xar_sw_render_expr(head(args), env, stbl)), "[", xar_sw_render_expr(head(tail(args)), env, stbl), "]")
+        concat(xar_sw_wrap_recv(xar_sw_render_expr(head(args), env, stbl)), "[", xar_sw_render_idx_expr(head(tail(args)), env, stbl), "]")
     } else if (((hn == "map-get") || (hn == "get")) && (n == 2)) {
         al_or(
             xar_t15_sw_record_get(head(args), head(tail(args)), env, stbl),

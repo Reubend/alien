@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 87 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 100 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1506,26 +1506,288 @@ function xarKtRenderTraitEnv(f: unknown, lvl: bigint, env: unknown, stbl: unknow
   }
 }
 
+/** Extract bare type-parameter symbols from a parameterized impl's constraint list (`((s Store))` -> `(s)`). */
+// local
+function xarKtImplTpSyms(cs: unknown, acc: unknown): unknown {
+  if ((!pairp(cs))) {
+    return reverse(acc);
+  } else {
+    const c = head(cs);
+    const s = (pairp(c) ? head(c) : c);
+    return xarKtImplTpSyms(tail(cs), (symbolp(s) ? cons(s, acc) : acc));
+  }
+}
+
+/** Attach enclosing impl type-parameter symbols onto an impl member's `def` header when non-empty. */
+// local
+function xarKtImplAddTparams(d: unknown, tps: unknown): unknown {
+  if ((tps === null)) {
+    return d;
+  } else {
+    const hdr = head(tail(d));
+    if (symbolp(hdr)) {
+      return cons(head(d), cons(cons(hdr, tps), tail(tail(d))));
+    } else if (pairp(hdr)) {
+      return cons(head(d), cons(cons(head(hdr), xarAppendFast(tps, tail(hdr))), tail(tail(d))));
+    } else {
+      return d;
+    }
+  }
+}
+
+/** Check whether raw Alien type expression `ty` mentions lowercased trait type variable `tyvar`. */
+// local
+function xarKtMentionsTyvarP(ty: unknown, tyvar: string): boolean {
+  if (symbolp(ty)) {
+    return al_equal(stringDowncase(al_str(ty)), tyvar);
+  } else if (pairp(ty)) {
+    return al_or(xarKtMentionsTyvarP(head(ty), tyvar), () => xarKtMentionsTyvarP(tail(ty), tyvar));
+  } else {
+    return null;
+  }
+}
+
+/** Return the 0-based index of the first parameter whose raw type equals `tyvar`, or -1 if absent. */
+// local
+function xarKtFindTyvarParam(ps: unknown, tyvar: string, idx: bigint): bigint {
+  if ((!pairp(ps))) {
+    return -1n;
+  } else {
+    const [_psym, hasTy, ty] = xarSplitTypedItem(head(ps));
+    if ((al_truthy(hasTy) && symbolp(ty) && al_equal(stringDowncase(al_str(ty)), tyvar))) {
+      return idx;
+    } else {
+      return xarKtFindTyvarParam(tail(ps), tyvar, al_wrap((idx + 1n)));
+    }
+  }
+}
+
+/** Count top-level commas at nesting depth 1 inside `<...>` of a Kotlin type string, or -1 if unbalanced. */
+// local
+function xarKtCountTargsLoop(s: string, i: bigint, end: bigint, depth: bigint, commas: bigint): bigint {
+  if ((i >= end)) {
+    if ((depth === 1n)) {
+      return commas;
+    } else {
+      return -1n;
+    }
+  } else {
+    const c = al_at(s, i);
+    if ((c === 60n)) {
+      return xarKtCountTargsLoop(s, al_wrap((i + 1n)), end, al_wrap((depth + 1n)), commas);
+    } else if ((c === 62n)) {
+      if ((depth <= 1n)) {
+        return -1n;
+      } else {
+        return xarKtCountTargsLoop(s, al_wrap((i + 1n)), end, al_wrap((depth - 1n)), commas);
+      }
+    } else if (((c === 44n) && (depth === 1n))) {
+      return xarKtCountTargsLoop(s, al_wrap((i + 1n)), end, depth, al_wrap((commas + 1n)));
+    } else {
+      return xarKtCountTargsLoop(s, al_wrap((i + 1n)), end, depth, commas);
+    }
+  }
+}
+
+/** Build `n` star-projection tokens joined by `", "` (`1` -> `"*"`, `2` -> `"*, *"`). */
+// local
+function xarKtStars(n: bigint, acc: unknown): string {
+  if ((n <= 0n)) {
+    return stringJoin(acc, ", ");
+  } else {
+    return xarKtStars(al_wrap((n - 1n)), cons("*", acc));
+  }
+}
+
+/** Erase top-level Kotlin generic type arguments to star projections (`Wrap<S>` -> `Wrap<*>`); nil if invalid in `is`. */
+// local
+function xarKtErasedTy(raw: string): unknown {
+  const s = xarTrim(xarStripBlkCmts(raw));
+  const n = al_len(s);
+  if ((n === 0n)) {
+    return null;
+  } else if ((al_equal(s, "Any") || al_equal(s, "Any?"))) {
+    return "Any?";
+  } else if (((al_at(s, 0n) === 40n) || (al_at(s, al_wrap((n - 1n))) === 63n))) {
+    return null;
+  } else {
+    const lt = bytesFindByte(s, 0n, 60n);
+    if ((lt < 0n)) {
+      return s;
+    } else if ((!(al_at(s, al_wrap((n - 1n))) === 62n))) {
+      return null;
+    } else {
+      const commas = xarKtCountTargsLoop(s, al_wrap((lt + 1n)), al_wrap((n - 1n)), 1n, 0n);
+      if ((commas < 0n)) {
+        return null;
+      } else {
+        return (al_sub(s, 0n, al_wrap((lt + 1n))) + xarKtStars(al_wrap((commas + 1n)), null) + ">");
+      }
+    }
+  }
+}
+
+/** Check whether an impl form defines a member whose lowercased name equals `mlow`. */
+// local
+function xarKtImplHasMethodP(ifrm: unknown, mlow: string): boolean {
+  return al_bool((!(head(xarFilter(
+    xarImplMembers(ifrm),
+    ((d) => {
+      return al_equal(stringDowncase(xarImplMemberName(d)), mlow);
+    })
+  )) === null)));
+}
+
+/** Build argument expressions for one `when` branch of a Kotlin unary-trait fallback dispatcher. */
+// local
+function xarKtFwdCallArgs(pnames: unknown, rawPs: unknown, ridx: bigint, tyvar: string, fullTy: string, erased: string, isParam: boolean, idx: bigint, acc: unknown): unknown {
+  if (((!pairp(pnames)) || (!pairp(rawPs)))) {
+    return reverse(acc);
+  } else {
+    const pnm = head(pnames);
+    const [_ps, hasTy, pty] = xarSplitTypedItem(head(rawPs));
+    const arg = ((idx === ridx) ? (
+      ((!al_truthy(isParam)) && (!(al_equal(erased, fullTy))))
+        ? ("(" + pnm + " as " + fullTy + ")")
+        : pnm
+    ) : ((al_truthy(hasTy) && symbolp(pty) && al_equal(stringDowncase(al_str(pty)), tyvar)) ? ("(" + pnm + " as " + (al_truthy(isParam) ? erased : fullTy) + ")") : pnm));
+    return xarKtFwdCallArgs(tail(pnames), tail(rawPs), ridx, tyvar, fullTy, erased, isParam, al_wrap((idx + 1n)), cons(arg, acc));
+  }
+}
+
+/** Build `is T -> method(...)` branches across all impl records for one unary trait method, or `'skip`. */
+// local
+function xarKtFwdBranches(recs: unknown, mlow: string, mname: string, ridx: bigint, tyvar: string, pnames: unknown, rawPs: unknown, cm: unknown, pad1: string, env: unknown, stbl: unknown, kw: unknown, seen: unknown, acc: unknown): unknown {
+  if ((!pairp(recs))) {
+    return reverse(acc);
+  } else {
+    const r = head(recs);
+    const ifrm = xarImplRecForm(r);
+    const imod = xarImplRecMod(r);
+    if ((!(al_truthy(xarKtImplHasMethodP(ifrm, mlow))))) {
+      return xarKtFwdBranches(tail(recs), mlow, mname, ridx, tyvar, pnames, rawPs, cm, pad1, env, stbl, kw, seen, acc);
+    } else {
+      const [_tr, ity] = xarImplHdr(ifrm);
+      const cs = xarImplCons(ifrm);
+      const isParam = pairp(cs);
+      const rawTps = (al_truthy(isParam) ? xarTparamStrs(xarKtImplTpSyms(cs, null), null) : null);
+      const [_tvs, tpset] = xarDisambigTparams(rawTps, kw, true);
+      const stblI = ((tpset === null) ? stbl : xarStblWithTpset(stbl, tpset));
+      const fullTy = xarTrim(xarStripBlkCmts(xarKtRenderTypeTp(ity, kw, env, stblI, tpset)));
+      const erased = xarKtErasedTy(fullTy);
+      if (((erased === null) || al_equal(erased, "Any?"))) {
+        return sym("skip");
+      } else if (seen.has(erased)) {
+        return xarKtFwdBranches(tail(recs), mlow, mname, ridx, tyvar, pnames, rawPs, cm, pad1, env, stbl, kw, seen, acc);
+      } else {
+        const cpfx = (((imod === null) || al_equal(imod, cm)) ? "" : (xarKtModNs(imod, kw) + "."));
+        const cargs = xarKtFwdCallArgs(pnames, rawPs, ridx, tyvar, fullTy, erased, isParam, 0n, null);
+        const line = (pad1 + "is " + erased + " -> " + cpfx + mname + "(" + stringJoin(cargs, ", ") + ")\n");
+        return xarKtFwdBranches(tail(recs), mlow, mname, ridx, tyvar, pnames, rawPs, cm, pad1, env, stbl, kw, mapPut(seen, erased, true), cons(line, acc));
+      }
+    }
+  }
+}
+
+/** Build parameter type strings for a Kotlin unary-trait fallback dispatcher (`Any?` wherever `tyvar` appears). */
+// local
+function xarKtFwdParamTys(rawPs: unknown, tyvar: string, kw: unknown, env: unknown, stbl: unknown, acc: unknown): unknown {
+  if ((!pairp(rawPs))) {
+    return reverse(acc);
+  } else {
+    const [_ps, hasTy, pty] = xarSplitTypedItem(head(rawPs));
+    const tstr = ((!al_truthy(hasTy)) ? "Any?" : (al_truthy(xarKtMentionsTyvarP(pty, tyvar)) ? "Any?" : xarKtRenderTypeTp(pty, kw, env, stbl, null)));
+    return xarKtFwdParamTys(tail(rawPs), tyvar, kw, env, stbl, cons(tstr, acc));
+  }
+}
+
+/** Find the trait method declaration matching lowercased name `mlow` inside `ms`, or `nil`. */
+// local
+function xarKtFindTraitMethod(ms: unknown, mlow: string): unknown {
+  if ((!pairp(ms))) {
+    return null;
+  } else if (al_equal(stringDowncase(al_str(head(head(ms)))), mlow)) {
+    return head(ms);
+  } else {
+    return xarKtFindTraitMethod(tail(ms), mlow);
+  }
+}
+
+/** Emit `when`-based `Any?` fallback dispatchers for a unary trait's methods so generic callers resolve in Kotlin. */
+// local
+function xarKtTraitForwarders(mlows: unknown, tf: unknown, recs: unknown, lvl: bigint, env: unknown, stbl: unknown, kw: unknown, acc: unknown): string {
+  if (((!pairp(mlows)) || (tf === null))) {
+    return bytesConcat(reverse(acc));
+  } else {
+    const mlow = head(mlows);
+    const md = xarKtFindTraitMethod(xarTraitMethods(tf), mlow);
+    if ((md === null)) {
+      return xarKtTraitForwarders(tail(mlows), tf, recs, lvl, env, stbl, kw, acc);
+    } else {
+      const [_tr, tyvar] = xarTraitHdr(tf);
+      const [mraw, params, hasRet, ret] = xarTraitMethodParts(md);
+      const ridx = (al_equal(tyvar, "") ? -1n : xarKtFindTyvarParam(params, tyvar, 0n));
+      if ((ridx < 0n)) {
+        return xarKtTraitForwarders(tail(mlows), tf, recs, lvl, env, stbl, kw, acc);
+      } else {
+        const [pn, _pt, _hr, _pr, _uq, _e2] = xarKtBindParams(params, null, env, stbl);
+        const mname = xarKtSanitizeIdent(mraw, kw);
+        const ptys = xarKtFwdParamTys(params, tyvar, kw, env, stbl, null);
+        const rty = ((!al_truthy(hasRet)) ? "Any?" : (al_truthy(xarKtMentionsTyvarP(ret, tyvar)) ? "Any?" : xarKtRenderTypeTp(ret, kw, env, stbl, null)));
+        const pad = xarKtIndent(lvl);
+        const pad1 = xarKtIndent(al_wrap((lvl + 1n)));
+        const cm = xarEnvCurmod(env);
+        const rnm = nth(ridx, pn);
+        const brs = xarKtFwdBranches(recs, mlow, mname, ridx, tyvar, pn, params, cm, pad1, env, stbl, kw, new Map(), null);
+        if ((al_eq(brs, sym("skip")) || (brs === null))) {
+          return xarKtTraitForwarders(tail(mlows), tf, recs, lvl, env, stbl, kw, acc);
+        } else {
+          const fnS = (pad + "fun " + mname + "(" + xarKtFmtFnParams(pn, ptys, null, null) + "): " + rty + " = when (" + rnm + ") {\n" + bytesConcat(brs) + pad1 + "else -> error(\"no impl for " + mname + "\")\n" + pad + "}\n\n");
+          return xarKtTraitForwarders(tail(mlows), tf, recs, lvl, env, stbl, kw, cons(fnS, acc));
+        }
+      }
+    }
+  }
+}
+
 /** Render an `(impl ...)` block in Kotlin (dispatching Wave-T15 impls to witness `object` or generic `class` declarations). */
 // local
 function xarKtRenderImplEnv(f: unknown, lvl: bigint, env: unknown, stbl: unknown): string {
   if (al_truthy(xarT15ImplP(f, env, stbl))) {
-    return xarT15KtRenderImpl(f, lvl, env, stbl);
+    const tkey = xarResolveTraitKeyEnv(al_str(xarT15ImplTrait(f)), env, stbl);
+    const tf = xarTraitFormOf(tkey, stbl);
+    if (((!(tf === null)) && al_truthy(xarT18bTraitIsDynP(tf)))) {
+      return xarT18bKtDynT15Impl(f, lvl, env, stbl);
+    } else {
+      return xarT15KtRenderImpl(f, lvl, env, stbl);
+    }
   } else {
     const [traw, ty] = xarImplHdr(f);
+    const kw = xarEnvKw(env);
+    const cm = xarEnvCurmod(env);
     const pad = xarKtIndent(lvl);
+    const tkey = xarResolveTraitKeyEnv(traw, env, stbl);
+    const tf = xarTraitFormOf(tkey, stbl);
+    const recs = xarTraitImplRecs(tkey, stbl);
+    const tps = xarKtImplTpSyms(xarImplCons(f), null);
     const hdr = (pad + "// impl (" + xarSanitizeComment((traw + " " + xarTyExprLabel(ty)), null) + ")\n");
-    return (hdr + xarKtRenderImplBodies(xarImplMembers(f), lvl, env, stbl, null));
+    const bodies = xarKtRenderImplBodies(xarImplMembers(f), tps, lvl, env, stbl, null);
+    const fwd = (
+      ((!(tf === null)) && al_truthy(xarImplIsLastRecP(f, cm, recs)))
+        ? xarKtTraitForwarders(xarTraitMethodLows(tf, xarTraitImpls(tkey, stbl)), tf, recs, lvl, env, stbl, kw, null)
+        : ""
+    );
+    return (hdr + bodies + fwd);
   }
 }
 
-/** Render each method of an `(impl ...)` block as a Kotlin `fun`. */
+/** Render each method of an `(impl ...)` block as a Kotlin `fun`, carrying enclosing impl type parameters. */
 // local
-function xarKtRenderImplBodies(ds: unknown, lvl: bigint, env: unknown, stbl: unknown, acc: unknown): string {
+function xarKtRenderImplBodies(ds: unknown, tps: unknown, lvl: bigint, env: unknown, stbl: unknown, acc: unknown): string {
   if ((ds === null)) {
     return bytesConcat(reverse(acc));
   } else {
-    return xarKtRenderImplBodies(tail(ds), lvl, env, stbl, cons(xarKtRenderDefunEnv(head(ds), "pub", lvl, env, stbl), acc));
+    return xarKtRenderImplBodies(tail(ds), tps, lvl, env, stbl, cons(xarKtRenderDefunEnv(xarKtImplAddTparams(head(ds), tps), "pub", lvl, env, stbl), acc));
   }
 }
 

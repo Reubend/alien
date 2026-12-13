@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 74 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 76 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -1502,6 +1502,36 @@ function xarSwFmtClosureParams(pnames: unknown, ptypes: unknown, acc: unknown): 
   }
 }
 
+/** Render a Swift array index expression as `Int` (bare integer literal or `Int(expr)`). */
+// local
+function xarSwRenderIdxExpr(e: unknown, env: unknown, stbl: unknown): string {
+  if (numberp(e)) {
+    return al_str(e);
+  } else {
+    return ("Int(" + xarSwRenderExpr(e, env, stbl) + ")");
+  }
+}
+
+/** Render a typed-vector or generic `vec-make` call as an idiomatic Swift repeating array initializer. */
+// local
+function xarSwRenderVecMake(hn: string, cnt: unknown, fill: unknown, env: unknown, stbl: unknown): string {
+  const nstr = xarSwRenderIdxExpr(cnt, env, stbl);
+  const fstr = xarSwRenderExpr(fill, env, stbl);
+  if (al_equal(hn, "i64-vec-make")) {
+    return ("[Int64](repeating: " + fstr + ", count: " + nstr + ")");
+  } else if (al_equal(hn, "f64-vec-make")) {
+    return ("[Double](repeating: " + fstr + ", count: " + nstr + ")");
+  } else if (al_equal(hn, "i32-vec-make")) {
+    return ("[Int32](repeating: " + (numberp(fill) ? fstr : ("Int32(" + fstr + ")")) + ", count: " + nstr + ")");
+  } else if (al_equal(hn, "f32-vec-make")) {
+    return ("[Float](repeating: " + (f64p(fill) ? fstr : ("Float(" + fstr + ")")) + ", count: " + nstr + ")");
+  } else if (al_equal(hn, "u8-vec-make")) {
+    return ("[UInt8](repeating: " + (numberp(fill) ? fstr : ("UInt8(" + fstr + ")")) + ", count: " + nstr + ")");
+  } else {
+    return ("Array(repeating: " + fstr + ", count: " + nstr + ")");
+  }
+}
+
 /** Render Swift collection, string, and conversion builtin expressions, returning nil if unhandled. */
 // local
 function xarSwRenderStdBuiltin(hn: string, args: unknown, n: bigint, env: unknown, stbl: unknown): unknown {
@@ -1557,6 +1587,14 @@ function xarSwRenderStdBuiltin(hn: string, args: unknown, n: bigint, env: unknow
     return "[:]";
   } else if (al_equal(hn, "map")) {
     return xarSwRenderMapExpr(args, env, stbl);
+  } else if (((al_equal(hn, "vec-make") ||
+      al_equal(hn, "i64-vec-make") ||
+      al_equal(hn, "f64-vec-make") ||
+      al_equal(hn, "i32-vec-make") ||
+      al_equal(hn, "f32-vec-make") ||
+      al_equal(hn, "u8-vec-make")) &&
+    (n === 2n))) {
+    return xarSwRenderVecMake(hn, head(args), head(tail(args)), env, stbl);
   } else if (((al_equal(hn, "vec-ref") ||
       al_equal(hn, "at") ||
       al_equal(hn, "i64-vec-ref") ||
@@ -1565,7 +1603,7 @@ function xarSwRenderStdBuiltin(hn: string, args: unknown, n: bigint, env: unknow
       al_equal(hn, "f32-vec-ref") ||
       al_equal(hn, "u8-vec-ref")) &&
     (n === 2n))) {
-    return (xarSwWrapRecv(xarSwRenderExpr(head(args), env, stbl)) + "[" + xarSwRenderExpr(head(tail(args)), env, stbl) + "]");
+    return (xarSwWrapRecv(xarSwRenderExpr(head(args), env, stbl)) + "[" + xarSwRenderIdxExpr(head(tail(args)), env, stbl) + "]");
   } else if (((al_equal(hn, "map-get") || al_equal(hn, "get")) && (n === 2n))) {
     return al_or(
       xarT15SwRecordGet(head(args), head(tail(args)), env, stbl),

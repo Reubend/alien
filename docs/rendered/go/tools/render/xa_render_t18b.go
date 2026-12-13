@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 158 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3630,5 +3630,50 @@ func xarT18bKtDynCall(args any, env any, stbl any) string {
 	recv := xarKtRenderExpr(alHead(alTail(args)), env, stbl)
 	vals := xarKtRenderExprList(alTail(alTail(args)), env, stbl, nil)
 	return alCat(recv, ".", xarKtSanitizeIdent(mraw, kw), "(", stringJoin(vals, ", "), ")")
+}
+
+// Render each method of a Kotlin dyn-used T15 witness object/class without `override`.
+// local
+func xarT18bKtDynImplMethods(ds any, lvl int64, env any, stbl any, acc any) string {
+	if (!pairp(ds)) {
+		return xarT15SkTrimTrailNl(bytesConcat(reverse(acc)))
+	} else {
+		return xarT18bKtDynImplMethods(
+			alTail(ds),
+			lvl,
+			env,
+			stbl,
+			alCons(xarKtRenderDefunEnv(alHead(ds), "pub", lvl, env, stbl), acc),
+		)
+	}
+}
+
+// Render a T15 `(impl ...)` for a dyn-used trait (such as `Seq` with `(:type Elem)`) as a plain Kotlin witness
+// `object`/`class` so it does not clash with the receiver-less `interface Seq<Elem>` dyn surface.
+func xarT18bKtDynT15Impl(f any, lvl int64, env any, stbl any) string {
+	kw := xarEnvKw(env)
+	pad := xarKtIndent(lvl)
+	traitSym := xarT15ImplTrait(f)
+	implTys := xarT15ImplTypes(f)
+	consList := xarImplCons(f)
+	isParam := pairp(consList)
+	wname := xarT15KtWitnessName(traitSym, implTys, true, nil, env, stbl)
+	rawTps := func() any { if alTruthy(isParam) { return xarTparamStrs(xarMapList(consList, xarT15SkConsSym), nil) }; return nil }()
+	tvars, implTp := xarDisambigTparams(rawTps, kw, true)
+	stblIm := xarStblWithTpset(stbl, implTp)
+	tdecl := func() any { if (tvars == nil) { return "" }; return alCat("<", stringJoin(tvars, ", "), ">") }()
+	rcmt := func() any {
+		if alTruthy(isParam) {
+			return xarT15SkRequiresCmt(
+				consList,
+				func() any { if (implTp == nil) { return map[any]any{} }; return implTp }(),
+				pad,
+			)
+		} else {
+			return ""
+		}
+	}()
+	kwDecl := func() any { if alTruthy(isParam) { return "class " }; return "object " }()
+	return alCat(rcmt, pad, kwDecl, wname, tdecl, " {\n", xarT18bKtDynImplMethods(xarImplMembers(f), alWrap((lvl + 1)), env, stblIm, nil), pad, "}\n\n")
 }
 

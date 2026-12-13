@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 74 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 76 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1301,6 +1301,32 @@ def xar_sw_fmt_closure_params(pnames, ptypes, acc) -> str:
         entry = (nm if (al_equal(ty, "Any") or al_equal(ty, "Any?")) else (nm + ": " + ty))
         return xar_sw_fmt_closure_params(tail(pnames), tail(ptypes), cons(entry, acc))
 
+# Render a Swift array index expression as `Int` (bare integer literal or `Int(expr)`).
+# local
+def xar_sw_render_idx_expr(e, env, stbl) -> str:
+    if numberp(e):
+        return str(e)
+    else:
+        return ("Int(" + xar_sw_render_expr(e, env, stbl) + ")")
+
+# Render a typed-vector or generic `vec-make` call as an idiomatic Swift repeating array initializer.
+# local
+def xar_sw_render_vec_make(hn: str, cnt, fill, env, stbl) -> str:
+    nstr = xar_sw_render_idx_expr(cnt, env, stbl)
+    fstr = xar_sw_render_expr(fill, env, stbl)
+    if al_equal(hn, "i64-vec-make"):
+        return ("[Int64](repeating: " + fstr + ", count: " + nstr + ")")
+    elif al_equal(hn, "f64-vec-make"):
+        return ("[Double](repeating: " + fstr + ", count: " + nstr + ")")
+    elif al_equal(hn, "i32-vec-make"):
+        return ("[Int32](repeating: " + (fstr if numberp(fill) else ("Int32(" + fstr + ")")) + ", count: " + nstr + ")")
+    elif al_equal(hn, "f32-vec-make"):
+        return ("[Float](repeating: " + (fstr if f64p(fill) else ("Float(" + fstr + ")")) + ", count: " + nstr + ")")
+    elif al_equal(hn, "u8-vec-make"):
+        return ("[UInt8](repeating: " + (fstr if numberp(fill) else ("UInt8(" + fstr + ")")) + ", count: " + nstr + ")")
+    else:
+        return ("Array(repeating: " + fstr + ", count: " + nstr + ")")
+
 # Render Swift collection, string, and conversion builtin expressions, returning nil if unhandled.
 # local
 def xar_sw_render_std_builtin(hn: str, args, n: int, env, stbl):
@@ -1353,6 +1379,14 @@ def xar_sw_render_std_builtin(hn: str, args, n: int, env, stbl):
         return "[:]"
     elif al_equal(hn, "map"):
         return xar_sw_render_map_expr(args, env, stbl)
+    elif ((al_equal(hn, "vec-make") or
+            al_equal(hn, "i64-vec-make") or
+            al_equal(hn, "f64-vec-make") or
+            al_equal(hn, "i32-vec-make") or
+            al_equal(hn, "f32-vec-make") or
+            al_equal(hn, "u8-vec-make")) and
+        al_num_eq(n, 2)):
+        return xar_sw_render_vec_make(hn, head(args), head(tail(args)), env, stbl)
     elif ((al_equal(hn, "vec-ref") or
             al_equal(hn, "at") or
             al_equal(hn, "i64-vec-ref") or
@@ -1361,7 +1395,7 @@ def xar_sw_render_std_builtin(hn: str, args, n: int, env, stbl):
             al_equal(hn, "f32-vec-ref") or
             al_equal(hn, "u8-vec-ref")) and
         al_num_eq(n, 2)):
-        return (xar_sw_wrap_recv(xar_sw_render_expr(head(args), env, stbl)) + "[" + xar_sw_render_expr(head(tail(args)), env, stbl) + "]")
+        return (xar_sw_wrap_recv(xar_sw_render_expr(head(args), env, stbl)) + "[" + xar_sw_render_idx_expr(head(tail(args)), env, stbl) + "]")
     elif ((al_equal(hn, "map-get") or al_equal(hn, "get")) and al_num_eq(n, 2)):
         return al_or(
             xar_t15_sw_record_get(head(args), head(tail(args)), env, stbl),

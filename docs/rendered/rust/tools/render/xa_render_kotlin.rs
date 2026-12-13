@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 68 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 69 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1310,6 +1310,25 @@ fn xar_kt_render_idx_expr(e: Val, env: Val, stbl: Val) -> String {
     }
 }
 
+/// Render a typed-vector or generic `vec-make` call as an idiomatic Kotlin array/list constructor.
+// local
+fn xar_kt_render_vec_make(hn: String, cnt: Val, fill: Val, env: Val, stbl: Val) -> String {
+    let nstr = xar_kt_render_idx_expr(cnt, env, stbl);
+    if (hn == "i64-vec-make") {
+        concat("LongArray(", nstr, ") { ", xar_kt_render_expr(fill, env, stbl), " }")
+    } else if (hn == "f64-vec-make") {
+        concat("DoubleArray(", nstr, ") { ", xar_kt_render_expr(fill, env, stbl), " }")
+    } else if (hn == "i32-vec-make") {
+        concat("IntArray(", nstr, ") { ", xar_kt_render_idx_expr(fill, env, stbl), " }")
+    } else if (hn == "f32-vec-make") {
+        concat("FloatArray(", nstr, ") { ", xar_kt_wrap_recv(xar_kt_render_expr(fill, env, stbl)), ".toFloat() }")
+    } else if (hn == "u8-vec-make") {
+        concat("ByteArray(", nstr, ") { ", xar_kt_wrap_recv(xar_kt_render_expr(fill, env, stbl)), ".toByte() }")
+    } else {
+        concat("List(", nstr, ") { ", xar_kt_render_expr(fill, env, stbl), " }")
+    }
+}
+
 /// Render a quasiquoted list into a Kotlin `listOf(...)` or `Pair` chain while threading quasiquote depth.
 // local
 fn xar_kt_render_qq_list(xs: Val, env: Val, stbl: Val, depth: i64, acc: Val) -> String {
@@ -1428,6 +1447,14 @@ fn xar_kt_render_std_builtin(hn: String, args: Val, n: i64, env: Val, stbl: Val)
         "emptyMap()"
     } else if (hn == "map") {
         xar_kt_render_map_expr(args, env, stbl)
+    } else if (((hn == "vec-make") ||
+            (hn == "i64-vec-make") ||
+            (hn == "f64-vec-make") ||
+            (hn == "i32-vec-make") ||
+            (hn == "f32-vec-make") ||
+            (hn == "u8-vec-make")) &&
+        (n == 2)) {
+        xar_kt_render_vec_make(hn, head(args), head(tail(args)), env, stbl)
     } else if (((hn == "vec-ref") ||
             (hn == "at") ||
             (hn == "i64-vec-ref") ||

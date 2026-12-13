@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 87 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 100 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1804,31 +1804,403 @@ func xarKtRenderTraitEnv(f any, lvl int64, env any, stbl any) string {
 	}
 }
 
+// Extract bare type-parameter symbols from a parameterized impl's constraint list (`((s Store))` -> `(s)`).
+// local
+func xarKtImplTpSyms(cs any, acc any) any {
+	if (!pairp(cs)) {
+		return reverse(acc)
+	} else {
+		c := alHead(cs)
+		s := func() any { if pairp(c) { return alHead(c) }; return c }()
+		return xarKtImplTpSyms(
+			alTail(cs),
+			func() any { if symbolp(s) { return alCons(s, acc) }; return acc }(),
+		)
+	}
+}
+
+// Attach enclosing impl type-parameter symbols onto an impl member's `def` header when non-empty.
+// local
+func xarKtImplAddTparams(d any, tps any) any {
+	if (tps == nil) {
+		return d
+	} else {
+		hdr := alHead(alTail(d))
+		if symbolp(hdr) {
+			return alCons(alHead(d), alCons(alCons(hdr, tps), alTail(alTail(d))))
+		} else if pairp(hdr) {
+			return alCons(alHead(d), alCons(alCons(alHead(hdr), xarAppendFast(tps, alTail(hdr))), alTail(alTail(d))))
+		} else {
+			return d
+		}
+	}
+}
+
+// Check whether raw Alien type expression `ty` mentions lowercased trait type variable `tyvar`.
+// local
+func xarKtMentionsTyvarP(ty any, tyvar string) bool {
+	if symbolp(ty) {
+		return alEqual(stringDowncase(alStr(ty)), tyvar)
+	} else if pairp(ty) {
+		return (alTruthy(xarKtMentionsTyvarP(alHead(ty), tyvar)) ||
+			alTruthy(xarKtMentionsTyvarP(alTail(ty), tyvar)))
+	} else {
+		return nil
+	}
+}
+
+// Return the 0-based index of the first parameter whose raw type equals `tyvar`, or -1 if absent.
+// local
+func xarKtFindTyvarParam(ps any, tyvar string, idx int64) int64 {
+	if (!pairp(ps)) {
+		return -1
+	} else {
+		_, hasTy, ty := xarSplitTypedItem(alHead(ps))
+		if (alTruthy(hasTy) && symbolp(ty) && alEqual(stringDowncase(alStr(ty)), tyvar)) {
+			return idx
+		} else {
+			return xarKtFindTyvarParam(alTail(ps), tyvar, alWrap((idx + 1)))
+		}
+	}
+}
+
+// Count top-level commas at nesting depth 1 inside `<...>` of a Kotlin type string, or -1 if unbalanced.
+// local
+func xarKtCountTargsLoop(s string, i int64, end int64, depth int64, commas int64) int64 {
+	if (i >= end) {
+		if (depth == 1) {
+			return commas
+		} else {
+			return -1
+		}
+	} else {
+		c := alAt(s, i)
+		if (c == 60) {
+			return xarKtCountTargsLoop(s, alWrap((i + 1)), end, alWrap((depth + 1)), commas)
+		} else if (c == 62) {
+			if (depth <= 1) {
+				return -1
+			} else {
+				return xarKtCountTargsLoop(s, alWrap((i + 1)), end, alWrap((depth - 1)), commas)
+			}
+		} else if ((c == 44) && (depth == 1)) {
+			return xarKtCountTargsLoop(s, alWrap((i + 1)), end, depth, alWrap((commas + 1)))
+		} else {
+			return xarKtCountTargsLoop(s, alWrap((i + 1)), end, depth, commas)
+		}
+	}
+}
+
+// Build `n` star-projection tokens joined by `", "` (`1` -> `"*"`, `2` -> `"*, *"`).
+// local
+func xarKtStars(n int64, acc any) string {
+	if (n <= 0) {
+		return stringJoin(acc, ", ")
+	} else {
+		return xarKtStars(alWrap((n - 1)), alCons("*", acc))
+	}
+}
+
+// Erase top-level Kotlin generic type arguments to star projections (`Wrap<S>` -> `Wrap<*>`); nil if invalid in `is`.
+// local
+func xarKtErasedTy(raw string) any {
+	s := xarTrim(xarStripBlkCmts(raw))
+	n := alLen(s)
+	if (n == 0) {
+		return nil
+	} else if (alEqual(s, "Any") || alEqual(s, "Any?")) {
+		return "Any?"
+	} else if ((alAt(s, 0) == 40) || (alAt(s, alWrap((n - 1))) == 63)) {
+		return nil
+	} else {
+		lt := bytesFindByte(s, 0, 60)
+		if (lt < 0) {
+			return s
+		} else if (!(alAt(s, alWrap((n - 1))) == 62)) {
+			return nil
+		} else {
+			commas := xarKtCountTargsLoop(s, alWrap((lt + 1)), alWrap((n - 1)), 1, 0)
+			if (commas < 0) {
+				return nil
+			} else {
+				return alCat(alSub(s, 0, alWrap((lt + 1))), xarKtStars(alWrap((commas + 1)), nil), ">")
+			}
+		}
+	}
+}
+
+// Check whether an impl form defines a member whose lowercased name equals `mlow`.
+// local
+func xarKtImplHasMethodP(ifrm any, mlow string) bool {
+	return (!(alHead(xarFilter(
+		xarImplMembers(ifrm),
+		func(d any) any {
+			return alEqual(stringDowncase(xarImplMemberName(d)), mlow)
+		},
+	)) == nil))
+}
+
+// Build argument expressions for one `when` branch of a Kotlin unary-trait fallback dispatcher.
+// local
+func xarKtFwdCallArgs(pnames any, rawPs any, ridx int64, tyvar string, fullTy string, erased string, isParam bool, idx int64, acc any) any {
+	if ((!pairp(pnames)) || (!pairp(rawPs))) {
+		return reverse(acc)
+	} else {
+		pnm := alHead(pnames)
+		_, hasTy, pty := xarSplitTypedItem(alHead(rawPs))
+		arg := func() any {
+			if (idx == ridx) {
+				if ((!alTruthy(isParam)) && (!(alEqual(erased, fullTy)))) {
+					return alCat("(", pnm, " as ", fullTy, ")")
+				} else {
+					return pnm
+				}
+			} else if (alTruthy(hasTy) && symbolp(pty) && alEqual(stringDowncase(alStr(pty)), tyvar)) {
+				return alCat("(", pnm, " as ", func() any { if alTruthy(isParam) { return erased }; return fullTy }(), ")")
+			} else {
+				return pnm
+			}
+		}()
+		return xarKtFwdCallArgs(
+			alTail(pnames),
+			alTail(rawPs),
+			ridx,
+			tyvar,
+			fullTy,
+			erased,
+			isParam,
+			alWrap((idx + 1)),
+			alCons(arg, acc),
+		)
+	}
+}
+
+// Build `is T -> method(...)` branches across all impl records for one unary trait method, or `'skip`.
+// local
+func xarKtFwdBranches(recs any, mlow string, mname string, ridx int64, tyvar string, pnames any, rawPs any, cm any, pad1 string, env any, stbl any, kw any, seen any, acc any) any {
+	if (!pairp(recs)) {
+		return reverse(acc)
+	} else {
+		r := alHead(recs)
+		ifrm := xarImplRecForm(r)
+		imod := xarImplRecMod(r)
+		if (!(alTruthy(xarKtImplHasMethodP(ifrm, mlow)))) {
+			return xarKtFwdBranches(
+				alTail(recs),
+				mlow,
+				mname,
+				ridx,
+				tyvar,
+				pnames,
+				rawPs,
+				cm,
+				pad1,
+				env,
+				stbl,
+				kw,
+				seen,
+				acc,
+			)
+		} else {
+			_, ity := xarImplHdr(ifrm)
+			cs := xarImplCons(ifrm)
+			isParam := pairp(cs)
+			rawTps := func() any { if alTruthy(isParam) { return xarTparamStrs(xarKtImplTpSyms(cs, nil), nil) }; return nil }()
+			_, tpset := xarDisambigTparams(rawTps, kw, true)
+			stblI := func() any { if (tpset == nil) { return stbl }; return xarStblWithTpset(stbl, tpset) }()
+			fullTy := xarTrim(xarStripBlkCmts(xarKtRenderTypeTp(ity, kw, env, stblI, tpset)))
+			erased := xarKtErasedTy(fullTy)
+			if ((erased == nil) || alEqual(erased, "Any?")) {
+				return alSym("skip")
+			} else if alHas(seen, erased) {
+				return xarKtFwdBranches(
+					alTail(recs),
+					mlow,
+					mname,
+					ridx,
+					tyvar,
+					pnames,
+					rawPs,
+					cm,
+					pad1,
+					env,
+					stbl,
+					kw,
+					seen,
+					acc,
+				)
+			} else {
+				cpfx := func() any { if ((imod == nil) || alEqual(imod, cm)) { return "" }; return alCat(xarKtModNs(imod, kw), ".") }()
+				cargs := xarKtFwdCallArgs(pnames, rawPs, ridx, tyvar, fullTy, erased, isParam, 0, nil)
+				line := alCat(pad1, "is ", erased, " -> ", cpfx, mname, "(", stringJoin(cargs, ", "), ")\n")
+				return xarKtFwdBranches(
+					alTail(recs),
+					mlow,
+					mname,
+					ridx,
+					tyvar,
+					pnames,
+					rawPs,
+					cm,
+					pad1,
+					env,
+					stbl,
+					kw,
+					alPut(seen, erased, true),
+					alCons(line, acc),
+				)
+			}
+		}
+	}
+}
+
+// Build parameter type strings for a Kotlin unary-trait fallback dispatcher (`Any?` wherever `tyvar` appears).
+// local
+func xarKtFwdParamTys(rawPs any, tyvar string, kw any, env any, stbl any, acc any) any {
+	if (!pairp(rawPs)) {
+		return reverse(acc)
+	} else {
+		_, hasTy, pty := xarSplitTypedItem(alHead(rawPs))
+		tstr := func() any {
+			if (!alTruthy(hasTy)) {
+				return "Any?"
+			} else if alTruthy(xarKtMentionsTyvarP(pty, tyvar)) {
+				return "Any?"
+			} else {
+				return xarKtRenderTypeTp(pty, kw, env, stbl, nil)
+			}
+		}()
+		return xarKtFwdParamTys(alTail(rawPs), tyvar, kw, env, stbl, alCons(tstr, acc))
+	}
+}
+
+// Find the trait method declaration matching lowercased name `mlow` inside `ms`, or `nil`.
+// local
+func xarKtFindTraitMethod(ms any, mlow string) any {
+	if (!pairp(ms)) {
+		return nil
+	} else if alEqual(stringDowncase(alStr(alHead(alHead(ms)))), mlow) {
+		return alHead(ms)
+	} else {
+		return xarKtFindTraitMethod(alTail(ms), mlow)
+	}
+}
+
+// Emit `when`-based `Any?` fallback dispatchers for a unary trait's methods so generic callers resolve in Kotlin.
+// local
+func xarKtTraitForwarders(mlows any, tf any, recs any, lvl int64, env any, stbl any, kw any, acc any) string {
+	if ((!pairp(mlows)) || (tf == nil)) {
+		return bytesConcat(reverse(acc))
+	} else {
+		mlow := alHead(mlows)
+		md := xarKtFindTraitMethod(xarTraitMethods(tf), mlow)
+		if (md == nil) {
+			return xarKtTraitForwarders(alTail(mlows), tf, recs, lvl, env, stbl, kw, acc)
+		} else {
+			_, tyvar := xarTraitHdr(tf)
+			mraw, params, hasRet, ret := xarTraitMethodParts(md)
+			ridx := func() any { if alEqual(tyvar, "") { return -1 }; return xarKtFindTyvarParam(params, tyvar, 0) }()
+			if (ridx < 0) {
+				return xarKtTraitForwarders(alTail(mlows), tf, recs, lvl, env, stbl, kw, acc)
+			} else {
+				pn, _, _, _, _, _ := xarKtBindParams(params, nil, env, stbl)
+				mname := xarKtSanitizeIdent(mraw, kw)
+				ptys := xarKtFwdParamTys(params, tyvar, kw, env, stbl, nil)
+				rty := func() any {
+					if (!alTruthy(hasRet)) {
+						return "Any?"
+					} else if alTruthy(xarKtMentionsTyvarP(ret, tyvar)) {
+						return "Any?"
+					} else {
+						return xarKtRenderTypeTp(ret, kw, env, stbl, nil)
+					}
+				}()
+				pad := xarKtIndent(lvl)
+				pad1 := xarKtIndent(alWrap((lvl + 1)))
+				cm := xarEnvCurmod(env)
+				rnm := nth(ridx, pn)
+				brs := xarKtFwdBranches(
+					recs,
+					mlow,
+					mname,
+					ridx,
+					tyvar,
+					pn,
+					params,
+					cm,
+					pad1,
+					env,
+					stbl,
+					kw,
+					map[any]any{},
+					nil,
+				)
+				if (alEq(brs, alSym("skip")) || (brs == nil)) {
+					return xarKtTraitForwarders(alTail(mlows), tf, recs, lvl, env, stbl, kw, acc)
+				} else {
+					fnS := alCat(pad, "fun ", mname, "(", xarKtFmtFnParams(pn, ptys, nil, nil), "): ", rty, " = when (", rnm, ") {\n", bytesConcat(brs), pad1, "else -> error(\"no impl for ", mname, "\")\n", pad, "}\n\n")
+					return xarKtTraitForwarders(alTail(mlows), tf, recs, lvl, env, stbl, kw, alCons(fnS, acc))
+				}
+			}
+		}
+	}
+}
+
 // Render an `(impl ...)` block in Kotlin (dispatching Wave-T15 impls to witness `object` or generic `class` declarations).
 // local
 func xarKtRenderImplEnv(f any, lvl int64, env any, stbl any) string {
 	if alTruthy(xarT15ImplP(f, env, stbl)) {
-		return xarT15KtRenderImpl(f, lvl, env, stbl)
+		tkey := xarResolveTraitKeyEnv(alStr(xarT15ImplTrait(f)), env, stbl)
+		tf := xarTraitFormOf(tkey, stbl)
+		if ((!(tf == nil)) && alTruthy(xarT18bTraitIsDynP(tf))) {
+			return xarT18bKtDynT15Impl(f, lvl, env, stbl)
+		} else {
+			return xarT15KtRenderImpl(f, lvl, env, stbl)
+		}
 	} else {
 		traw, ty := xarImplHdr(f)
+		kw := xarEnvKw(env)
+		cm := xarEnvCurmod(env)
 		pad := xarKtIndent(lvl)
+		tkey := xarResolveTraitKeyEnv(traw, env, stbl)
+		tf := xarTraitFormOf(tkey, stbl)
+		recs := xarTraitImplRecs(tkey, stbl)
+		tps := xarKtImplTpSyms(xarImplCons(f), nil)
 		hdr := alCat(pad, "// impl (", xarSanitizeComment(alCat(traw, " ", xarTyExprLabel(ty)), nil), ")\n")
-		return alCat(hdr, xarKtRenderImplBodies(xarImplMembers(f), lvl, env, stbl, nil))
+		bodies := xarKtRenderImplBodies(xarImplMembers(f), tps, lvl, env, stbl, nil)
+		fwd := func() any {
+			if ((!(tf == nil)) && alTruthy(xarImplIsLastRecP(f, cm, recs))) {
+				return xarKtTraitForwarders(
+					xarTraitMethodLows(tf, xarTraitImpls(tkey, stbl)),
+					tf,
+					recs,
+					lvl,
+					env,
+					stbl,
+					kw,
+					nil,
+				)
+			} else {
+				return ""
+			}
+		}()
+		return alCat(hdr, bodies, fwd)
 	}
 }
 
-// Render each method of an `(impl ...)` block as a Kotlin `fun`.
+// Render each method of an `(impl ...)` block as a Kotlin `fun`, carrying enclosing impl type parameters.
 // local
-func xarKtRenderImplBodies(ds any, lvl int64, env any, stbl any, acc any) string {
+func xarKtRenderImplBodies(ds any, tps any, lvl int64, env any, stbl any, acc any) string {
 	if (ds == nil) {
 		return bytesConcat(reverse(acc))
 	} else {
 		return xarKtRenderImplBodies(
 			alTail(ds),
+			tps,
 			lvl,
 			env,
 			stbl,
-			alCons(xarKtRenderDefunEnv(alHead(ds), "pub", lvl, env, stbl), acc),
+			alCons(xarKtRenderDefunEnv(xarKtImplAddTparams(alHead(ds), tps), "pub", lvl, env, stbl), acc),
 		)
 	}
 }

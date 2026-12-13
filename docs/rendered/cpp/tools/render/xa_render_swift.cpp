@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 74 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 76 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2132,6 +2132,36 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
+/// Render a Swift array index expression as `Int` (bare integer literal or `Int(expr)`).
+// local
+[[nodiscard]] std::string xar_sw_render_idx_expr(auto e, auto env, auto stbl) {
+  if (al_is_int(e)) {
+    return al_str(e);
+  } else {
+    return al_cat("Int(", xar_sw_render_expr(e, env, stbl), ")");
+  }
+}
+
+/// Render a typed-vector or generic `vec-make` call as an idiomatic Swift repeating array initializer.
+// local
+[[nodiscard]] std::string xar_sw_render_vec_make(std::string hn, auto cnt, auto fill, auto env, auto stbl) {
+  const auto nstr = xar_sw_render_idx_expr(cnt, env, stbl);
+  const auto fstr = xar_sw_render_expr(fill, env, stbl);
+  if (al_equal(hn, "i64-vec-make")) {
+    return al_cat("[Int64](repeating: ", fstr, ", count: ", nstr, ")");
+  } else if (al_equal(hn, "f64-vec-make")) {
+    return al_cat("[Double](repeating: ", fstr, ", count: ", nstr, ")");
+  } else if (al_equal(hn, "i32-vec-make")) {
+    return al_cat("[Int32](repeating: ", al_if(al_is_int(fill), [&]() { return fstr; }, [&]() { return al_cat("Int32(", fstr, ")"); }), ", count: ", nstr, ")");
+  } else if (al_equal(hn, "f32-vec-make")) {
+    return al_cat("[Float](repeating: ", al_if(al_is_f64(fill), [&]() { return fstr; }, [&]() { return al_cat("Float(", fstr, ")"); }), ", count: ", nstr, ")");
+  } else if (al_equal(hn, "u8-vec-make")) {
+    return al_cat("[UInt8](repeating: ", al_if(al_is_int(fill), [&]() { return fstr; }, [&]() { return al_cat("UInt8(", fstr, ")"); }), ", count: ", nstr, ")");
+  } else {
+    return al_cat("Array(repeating: ", fstr, ", count: ", nstr, ")");
+  }
+}
+
 /// Render Swift collection, string, and conversion builtin expressions, returning nil if unhandled.
 // local
 [[nodiscard]] AlVal xar_sw_render_std_builtin(std::string hn, auto args, int64_t n, auto env, auto stbl) {
@@ -2194,6 +2224,14 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     return "[:]";
   } else if (al_equal(hn, "map")) {
     return xar_sw_render_map_expr(args, env, stbl);
+  } else if ((al_equal(hn, "vec-make") ||
+      al_equal(hn, "i64-vec-make") ||
+      al_equal(hn, "f64-vec-make") ||
+      al_equal(hn, "i32-vec-make") ||
+      al_equal(hn, "f32-vec-make") ||
+      al_equal(hn, "u8-vec-make")) &&
+    (n == int64_t{2})) {
+    return xar_sw_render_vec_make(hn, al_head(args), al_head(al_tail(args)), env, stbl);
   } else if ((al_equal(hn, "vec-ref") ||
       al_equal(hn, "at") ||
       al_equal(hn, "i64-vec-ref") ||
@@ -2202,7 +2240,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       al_equal(hn, "f32-vec-ref") ||
       al_equal(hn, "u8-vec-ref")) &&
     (n == int64_t{2})) {
-    return al_cat(xar_sw_wrap_recv(xar_sw_render_expr(al_head(args), env, stbl)), "[", xar_sw_render_expr(al_head(al_tail(args)), env, stbl), "]");
+    return al_cat(xar_sw_wrap_recv(xar_sw_render_expr(al_head(args), env, stbl)), "[", xar_sw_render_idx_expr(al_head(al_tail(args)), env, stbl), "]");
   } else if ((al_equal(hn, "map-get") || al_equal(hn, "get")) && (n == int64_t{2})) {
     return al_or(
       xar_t15_sw_record_get(al_head(args), al_head(al_tail(args)), env, stbl),

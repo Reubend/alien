@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 68 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 69 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1471,6 +1471,25 @@ func xarKtRenderIdxExpr(e any, env any, stbl any) string {
 	}
 }
 
+// Render a typed-vector or generic `vec-make` call as an idiomatic Kotlin array/list constructor.
+// local
+func xarKtRenderVecMake(hn string, cnt any, fill any, env any, stbl any) string {
+	nstr := xarKtRenderIdxExpr(cnt, env, stbl)
+	if alEqual(hn, "i64-vec-make") {
+		return alCat("LongArray(", nstr, ") { ", xarKtRenderExpr(fill, env, stbl), " }")
+	} else if alEqual(hn, "f64-vec-make") {
+		return alCat("DoubleArray(", nstr, ") { ", xarKtRenderExpr(fill, env, stbl), " }")
+	} else if alEqual(hn, "i32-vec-make") {
+		return alCat("IntArray(", nstr, ") { ", xarKtRenderIdxExpr(fill, env, stbl), " }")
+	} else if alEqual(hn, "f32-vec-make") {
+		return alCat("FloatArray(", nstr, ") { ", xarKtWrapRecv(xarKtRenderExpr(fill, env, stbl)), ".toFloat() }")
+	} else if alEqual(hn, "u8-vec-make") {
+		return alCat("ByteArray(", nstr, ") { ", xarKtWrapRecv(xarKtRenderExpr(fill, env, stbl)), ".toByte() }")
+	} else {
+		return alCat("List(", nstr, ") { ", xarKtRenderExpr(fill, env, stbl), " }")
+	}
+}
+
 // Render a quasiquoted list into a Kotlin `listOf(...)` or `Pair` chain while threading quasiquote depth.
 // local
 func xarKtRenderQqList(xs any, env any, stbl any, depth int64, acc any) string {
@@ -1588,6 +1607,14 @@ func xarKtRenderStdBuiltin(hn string, args any, n int64, env any, stbl any) any 
 		return "emptyMap()"
 	} else if alEqual(hn, "map") {
 		return xarKtRenderMapExpr(args, env, stbl)
+	} else if ((alEqual(hn, "vec-make") ||
+			alEqual(hn, "i64-vec-make") ||
+			alEqual(hn, "f64-vec-make") ||
+			alEqual(hn, "i32-vec-make") ||
+			alEqual(hn, "f32-vec-make") ||
+			alEqual(hn, "u8-vec-make")) &&
+		(n == 2)) {
+		return xarKtRenderVecMake(hn, alHead(args), alHead(alTail(args)), env, stbl)
 	} else if ((alEqual(hn, "vec-ref") ||
 			alEqual(hn, "at") ||
 			alEqual(hn, "i64-vec-ref") ||

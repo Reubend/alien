@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 158 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4155,5 +4155,56 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   const auto recv = xar_kt_render_expr(al_head(al_tail(args)), env, stbl);
   const auto vals = xar_kt_render_expr_list(al_tail(al_tail(args)), env, stbl, nullptr);
   return al_cat(recv, ".", xar_kt_sanitize_ident(mraw, kw), "(", al_string_join(vals, ", "), ")");
+}
+
+/// Render each method of a Kotlin dyn-used T15 witness object/class without `override`.
+// local
+[[nodiscard]] std::string xar_t18b_kt_dyn_impl_methods(auto ds, int64_t lvl, auto env, auto stbl, auto acc) {
+  if (!al_is_pair(ds)) {
+    return xar_t15_sk_trim_trail_nl(al_bytes_concat(al_reverse(acc)));
+  } else {
+    return xar_t18b_kt_dyn_impl_methods(
+      al_tail(ds),
+      lvl,
+      env,
+      stbl,
+      al_cons(xar_kt_render_defun_env(al_head(ds), "pub", lvl, env, stbl), acc)
+    );
+  }
+}
+
+/// Render a T15 `(impl ...)` for a dyn-used trait (such as `Seq` with `(:type Elem)`) as a plain Kotlin witness
+/// `object`/`class` so it does not clash with the receiver-less `interface Seq<Elem>` dyn surface.
+[[nodiscard]] std::string xar_t18b_kt_dyn_t15_impl(auto f, int64_t lvl, auto env, auto stbl) {
+  const auto kw = xar_env_kw(env);
+  const auto pad = xar_kt_indent(lvl);
+  const auto trait_sym = xar_t15_impl_trait(f);
+  const auto impl_tys = xar_t15_impl_types(f);
+  const auto cons_list = xar_impl_cons(f);
+  const auto is_param = al_is_pair(cons_list);
+  const auto wname = xar_t15_kt_witness_name(trait_sym, impl_tys, true, nullptr, env, stbl);
+  const auto raw_tps = al_if(al_truthy(is_param), [&]() { return xar_tparam_strs(xar_map_list(cons_list, xar_t15_sk_cons_sym), nullptr); }, [&]() { return nullptr; });
+  const auto [tvars, impl_tp] = xar_disambig_tparams(raw_tps, kw, true);
+  const auto stbl_im = xar_stbl_with_tpset(stbl, impl_tp);
+  const auto tdecl = al_if(al_is_null(tvars), [&]() { return ""; }, [&]() { return al_cat("<", al_string_join(tvars, ", "), ">"); });
+  const auto rcmt = [&]() -> AlVal {
+    if (al_truthy(is_param)) {
+      return xar_t15_sk_requires_cmt(
+        cons_list,
+        al_if(al_is_null(impl_tp), [&]() { return AlMap{}; }, [&]() { return impl_tp; }),
+        pad
+      );
+    } else {
+      return "";
+    }
+  }();
+  const auto kw_decl = (al_truthy(is_param) ? "class " : "object ");
+  return al_cat(rcmt, pad, kw_decl, wname, tdecl, " {\n", xar_t18b_kt_dyn_impl_methods(
+    xar_impl_members(f),
+    al_fx_add(lvl, int64_t{1}),
+    env,
+    stbl_im,
+    nullptr
+  ), pad, "}\n\n");
 }
 

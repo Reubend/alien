@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 158 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3303,5 +3303,42 @@ pub fn xar_t18b_kt_dyn_call(args: Val, env: Val, stbl: Val) -> String {
     let recv = xar_kt_render_expr(head(tail(args)), env, stbl);
     let vals = xar_kt_render_expr_list(tail(tail(args)), env, stbl, None);
     concat(recv, ".", xar_kt_sanitize_ident(mraw, kw), "(", string_join(vals, ", "), ")")
+}
+
+/// Render each method of a Kotlin dyn-used T15 witness object/class without `override`.
+// local
+fn xar_t18b_kt_dyn_impl_methods(ds: Val, lvl: i64, env: Val, stbl: Val, acc: Val) -> String {
+    if (!pairp(ds)) {
+        xar_t15_sk_trim_trail_nl(bytes_concat(reverse(acc)))
+    } else {
+        xar_t18b_kt_dyn_impl_methods(tail(ds), lvl, env, stbl, cons(xar_kt_render_defun_env(head(ds), "pub", lvl, env, stbl), acc))
+    }
+}
+
+/// Render a T15 `(impl ...)` for a dyn-used trait (such as `Seq` with `(:type Elem)`) as a plain Kotlin witness
+/// `object`/`class` so it does not clash with the receiver-less `interface Seq<Elem>` dyn surface.
+pub fn xar_t18b_kt_dyn_t15_impl(f: Val, lvl: i64, env: Val, stbl: Val) -> String {
+    let kw = xar_env_kw(env);
+    let pad = xar_kt_indent(lvl);
+    let trait_sym = xar_t15_impl_trait(f);
+    let impl_tys = xar_t15_impl_types(f);
+    let cons_list = xar_impl_cons(f);
+    let is_param = pairp(cons_list);
+    let wname = xar_t15_kt_witness_name(trait_sym, impl_tys, true, None, env, stbl);
+    let raw_tps = if al_truthy(&(is_param)) {
+        xar_tparam_strs(xar_map_list(cons_list, xar_t15_sk_cons_sym), None)
+    } else {
+        None
+    };
+    let (tvars, impl_tp) = xar_disambig_tparams(raw_tps, kw, true);
+    let stbl_im = xar_stbl_with_tpset(stbl, impl_tp);
+    let tdecl = (if tvars.is_none() { "" } else { concat("<", string_join(tvars, ", "), ">") });
+    let rcmt = if al_truthy(&(is_param)) {
+        xar_t15_sk_requires_cmt(cons_list, (if impl_tp.is_none() { HashMap::new() } else { impl_tp }), pad)
+    } else {
+        ""
+    };
+    let kw_decl = (if al_truthy(&(is_param)) { "class " } else { "object " });
+    concat(rcmt, pad, kw_decl, wname, tdecl, " {\n", xar_t18b_kt_dyn_impl_methods(xar_impl_members(f), al_wrap((lvl + 1)), env, stbl_im, None), pad, "}\n\n")
 }
 
