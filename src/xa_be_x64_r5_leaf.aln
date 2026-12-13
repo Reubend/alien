@@ -607,7 +607,7 @@
                 (cmp-rr 0 11) (jcc "ne" "Lr5p_pal8_mix")
                 (label "Lr5p_pal8_rep_ld") (mov-rr 11 0) (and-ri 11 255)))
          (p0r2 (xa-asm (xa-r5x-raw p0r '(66 139 60 153))
-                 (or-rr 10 7)
+                 (or-rr 10 7) (and-ri 7 16777215)
                  ;; q0=p|(p<<24)|(p<<48); q1=(q0<<8)|(p>>16); q2=(q0<<16)|(p>>8) -> xmm0=[q0|q1], xmm1=[q2]!
                  (mov-rr 11 7) (shl-ri 11 24) (or-rr 11 7) (shl-ri 7 48) (or-rr 11 7)
                  (movq-xr 0 11) (mov-rr 7 11) (shl-ri 7 8)
@@ -2899,7 +2899,7 @@
                (mov-rr 11 7) (shr-ri 11 19) (jmp "Lr5v_vp8_row_recon")
                (label "Lr5v_dis_idct") (mov-rr 0 7) (and-ri 0 524288) (cmp-ri 0 0) (jcc "e" "Lr5v_dis_idct_go")
                (mov-rr 11 7) (shr-ri 11 20) (jmp "Lr5v_lpf_plane")
-               (label "Lr5v_dis_idct_go") (mov-rr 11 7) (shr-ri 11 19) (jmp "Lr5v_vp8_idct")
+               (label "Lr5v_dis_idct_go") (mov-rr 11 7) (shr-ri 11 20) (jmp "Lr5v_vp8_idct")
                (label "Lr5v_dis_res") (mov-rr 0 7) (and-ri 0 262144) (cmp-ri 0 0) (jcc "e" "Lr5v_dis_one")
                (mov-rr 11 7) (shr-ri 11 19) (jmp "Lr5v_vp8_row_res")
                (label "Lr5v_dis_one") (mov-rr 0 7) (and-ri 0 524288) (cmp-ri 0 0) (jcc "e" "Lr5v_dis_mb")

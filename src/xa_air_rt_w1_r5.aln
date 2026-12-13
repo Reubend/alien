@@ -1326,7 +1326,8 @@
                               (hd i64 (call "rt_r5_vp8l_xform_hw" (or op (shl hm 8)) dp pp px)))
                          (if (> hd 0) (set! done hd)))))))
                (if (< done px)
-                 (call-void "rt_w1r5_vp8l_xform_sw" op (+ dp (shl done 2)) (+ pp (shl done 2)) (- px done)))
+                 (call-void "rt_w1r5_vp8l_xform_sw" op (+ dp (shl done 2))
+                            (if (== op 14) pp (+ pp (shl done 2))) (- px done)))
                (ret out))))))))
 
 ;; Progressive 4:2:0 interleaved DC First/Refine helper (flt 19 mode 3).
@@ -1865,7 +1866,7 @@
                    (portable
                      (let ((fl i64 (call "rt_w1f_media_hw_flags")))
                        (if (!= (and fl 12) 0)
-                         (let ((fbm i64 (or 196608 (or (shl mode 19) (shl rb 22)))))
+                         (let ((fbm i64 (or 196608 (or (shl mode 20) (shl (if (== mode 1) 0 rb) 23)))))
                            (call-void "rt_r5_vp8_lpf_hw" fbm dp rp stride))))))
                  (ret out)))))))))
 
