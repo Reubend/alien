@@ -1591,6 +1591,7 @@
       (equal s "rt_wasm_host_read") (equal s "rt_wasm_host_exit") (equal s "rt_wasm_clock_ns")
       (equal s "rt_wasm_wall_ns") (equal s "rt_wasm_stack_trap") (equal s "rt_wasm_oob_trap")
       (equal s "rt_wasm_sync_memlim") (equal s "rt_wasm_host_return") (equal s "rt_wasm_reset_state")
+      (equal s "rt_wasm_leaf_cold") (equal s "rt_wasm_msg_i64ovf")
       (equal s "rt_wasm_restore_state") (equal s "rt_wasm_image_end") (equal s "rt_wasm_mmap_base")
       (equal s "rt_wasm_mm_brk") (equal s "rt_wasm_mm_free") (equal s "rt_wasm_ffi_base")
       (equal s "rt_wasm_ffi_extent") (equal s "rt_wasm_ffi_free_head") (equal s "rt_wasm_ffi_limit")

@@ -1247,7 +1247,7 @@
       (list "rt_wasm_reset_state" nil nil nil nil)
       (list "rt_wasm_restore_state" (list "i64" "i64" "i64" "i64" "i64" "i64") nil (list 126 126 126 126 126 126) nil)
       (list "rt_wasm_host_return" nil nil nil nil)
-      (list "rt_wasm_sync_memlim" nil nil nil nil))))
+      (list "rt_wasm_sync_memlim" nil nil nil nil) (list "rt_wasm_leaf_cold" (list "i32") nil (list 127) nil))))
 
 ;; Append bytes [lsrc, lsrc+ln) into a capped linear-memory buffer whose i32 length lives at len-addr, optionally NUL-terminating.
 (def xa-be-wasm-buf-append (buf cap len-addr lsrc ln lt nul-term-p acc)
@@ -1265,10 +1265,9 @@
       (xa-obj-wasm-mem 54 2 0 base))))
 
 ;; Append bytes copying [src, src+n) (i64 locals) to the last-error buffer (capped at 4095, NUL-terminated)
-;; and mark `g_inited = 3` when initialized so pure-leaf fast paths detect dirty `lasterr` without a linear-memory load.
+;; and mark `g_inited = 3` and `g_leaf_err = 3` so pure-leaf fast paths detect dirty `lasterr` without a linear-memory load.
 (def xa-be-wasm-lasterr-append (lsrc ln lt mc acc)
-  (xa-be-wasm-asm (xa-be-wasm-buf-append (xa-be-wasm-lasterr mc) 4095 (+ (xa-be-wasm-scratch mc) 24) lsrc ln lt t acc)
-    (gget (xa-be-wasm-g-inited)) (i32 2) (op 70) (if 64) (i32 3) (gset (xa-be-wasm-g-inited)) (end)))
+  (xa-be-wasm-lasterr-append-vec lsrc ln lt mc acc))
 
 ;; Load the table index only after checking the untagged closure address.
 (def xa-be-wasm-load-clo-index (clo fx mc acc)
@@ -1403,6 +1402,7 @@
            (msize) (op 173) (i64 16) (op 134) (i64 4096) (op 125) (ltee 0)
            (gget (xa-be-wasm-g-memlim)) (op 82)
            (if 64) (lget 0) (gset (xa-be-wasm-g-memlim)) (xa-be-wasm-sync-lims (list 1 2 4 8 16)) (end))))
+      ("rt_wasm_leaf_cold" (list nil (xa-be-wasm-leaf-cold-body mc)))
       (else (xa-be-wasm-compact-stub-body nm mc)))))
 
 ;; Body of an outlined bounds-checked address check `(addr: i64) -> i32` for width nb (1/2/4/8/16).
@@ -1934,7 +1934,7 @@
               (gget (xa-be-wasm-g-inited)) (i32 2) (op 78) (if 64) (ret) (end)
               ;; A reentrant or previously failed initialization must never enter user code.
               (gget (xa-be-wasm-g-inited)) (if 64) (xa-be-wasm-exit-throw mc) (end)
-              (i32 1) (gset (xa-be-wasm-g-inited))
+              (i32 1) (gset (xa-be-wasm-g-inited)) (i64 1152921504606846980) (gset (xa-be-wasm-g-leaf-err))
               (xa-be-wasm-init-try mc)
               (i32 tc) (i64 tc) (mem 55 3 0)
               (i32 (+ tc 504)) (i64 (if (get mc "mcu-nogc") 12288 266240)) (mem 55 3 0)
@@ -1947,7 +1947,7 @@
               (call-fn "rt_init_main_tc" mc)
               (xa-be-wasm-init-call-prog mc)
               (xa-be-wasm-init-gc-stress mc)
-              (i32 2) (gset (xa-be-wasm-g-inited))
+              (i32 2) (gset (xa-be-wasm-g-inited)) (i64 0) (gset (xa-be-wasm-g-leaf-err))
               (xa-be-wasm-init-catch mc))))
     (list "__wasm_rt_init" nil nil nil a)))
 
@@ -2098,7 +2098,7 @@
              (body (xa-be-wasm-asm nil
                      (call-fn "__wasm_rt_init" mc)
                      (i32 (+ (xa-be-wasm-scratch mc) 24)) (i32 0) (mem 54 2 0)
-                     (i32 (xa-be-wasm-lasterr mc)) (i32 0) (mem 58 0 0) (i32 2) (gset (xa-be-wasm-g-inited))
+                     (i32 (xa-be-wasm-lasterr mc)) (i32 0) (mem 58 0 0) (i32 2) (gset (xa-be-wasm-g-inited)) (i64 0) (gset (xa-be-wasm-g-leaf-err))
                      (xa-be-wasm-pro fx mc)
                      (xa-be-wasm-exp-params ps 0 fx mc)
                      (xa-be-wasm-acc-append call)
@@ -2155,10 +2155,7 @@
       (list "alien_wasm_reset" nil nil nil
         (xa-be-wasm-asm nil (i64 0) (gset (xa-be-wasm-g-imp-rec)) (call-fn "rt_wasm_reset_state" mc)))
       (list (cat pfx "alien_abi_version") nil (list 127) nil (xa-obj-wasm-i32-const 1 nil))
-      (list (cat pfx "alien_last_error") nil (list 127) nil
-        (xa-be-wasm-asm nil
-          (i32 (xa-be-wasm-lasterr mc)) (mem 45 0 0)
-          (if 127) (i32 (xa-be-wasm-lasterr mc)) (else) (i32 0) (end)))
+      (list (cat pfx "alien_last_error") nil (list 127) nil (xa-be-wasm-last-error-body mc))
       (list "alien_wasm_gc_stress" (list 127) nil nil
         (xa-obj-wasm-global-set (xa-be-wasm-g-gc-stress) (xa-obj-wasm-local-get 0 nil)))
       (list "alien_wasm_gc_stress_count" nil (list 126) nil
@@ -2266,6 +2263,7 @@
         (list 0 "rt_wasm_tail_argv") (list 49 8192)
         (list 0 "rt_wasm_msg_oob") (list 48 (xa-be-wasm-msg-oob))
         (list 0 "rt_wasm_msg_stk") (list 48 (xa-be-wasm-msg-stk))
+        (list 0 "rt_wasm_msg_i64ovf") (list 48 (xa-be-wasm-msg-i64ovf)) (list 49 1)
         (list 50)
         (list 0 "rt_wasm_image_end")))
 
@@ -2987,4 +2985,4 @@
         (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 memlim) (xa-be-wasm-g32 0)
         (xa-be-wasm-g64 ffi-base) (xa-be-wasm-g64 ffi-limit) (xa-be-wasm-g32 0) (xa-be-wasm-g64 0) (xa-be-wasm-g32 0)
         (xa-be-wasm-g64 0) (xa-be-wasm-g64 (- memlim 1)) (xa-be-wasm-g64 (- memlim 2)) (xa-be-wasm-g64 (- memlim 4))
-        (xa-be-wasm-g64 (- memlim 8)) (xa-be-wasm-g64 (- memlim 16)) (xa-be-wasm-g32 0)))
+        (xa-be-wasm-g64 (- memlim 8)) (xa-be-wasm-g64 (- memlim 16)) (xa-be-wasm-g32 0) (xa-be-wasm-g64 0)))

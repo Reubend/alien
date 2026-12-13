@@ -1308,13 +1308,59 @@
       (xa-obj-fs-x64-ext-refs (cdr insts) def-m
         (if (and (stringp lbl) (null (get def-m lbl))) (cons lbl acc) acc)))))
 
+;; Drop trailing `(141 0)` (`movzbl %al, %eax`) before `(21)` (`ret`) in a straight-line body when `%rax` is already 0 on entry
+;; and untouched before `(140 cc 0)` (proven by `nn-fast-p` + `nnz-p` where every edge to `l-tag` has `%rax == 0`).
+(def- xa-obj-fs-x64-drop-rax0-zext (xs acc)
+  (cond
+    ((null xs) nil)
+    ((and (fx= (car (car xs)) 140) (fx= (nth 2 (car xs)) 0)
+          (pairp (cdr xs)) (equal (cadr xs) '(141 0))
+          (pairp (cddr xs)) (equal (car (cddr xs)) '(21)) (null (cdr (cddr xs))))
+     (reverse (cons '(21) (cons (car xs) acc))))
+    ((let ((op (car (car xs)))) (or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 9) (fx= op 21))) nil)
+    (t (let ((m (xa-be-x64-ccw-ins-gpr-mask (car xs))))
+         (if (and (fx>= m 0) (fx= (fxand m 1) 0))
+           (xa-obj-fs-x64-drop-rax0-zext (cdr xs) (cons (car xs) acc))
+           nil)))))
+
+;; Reuse entry-proven `%r11 == 0` in straight-line freestanding leaf body: replace `(163 u u)` + `(76 cc d u)` with `(76 cc d 11)`
+;; when `r11` is otherwise unused and `u` is only read by `(76 cc d u)`. Returns rewritten body or original `body`.
+(def- xa-obj-fs-x64-r11-ok-p (xs u)
+  (cond
+    ((null xs) t)
+    ((equal (car xs) '(21)) (null (cdr xs)))
+    ((let ((op (car (car xs)))) (or (fx= op 0) (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 9) (fx= op 21))) nil)
+    ((and (fx= (car (car xs)) 76) (fx= (nth 3 (car xs)) u) (not (fx= (nth 2 (car xs)) u)) (not (fx= (nth 2 (car xs)) 11)))
+     (xa-obj-fs-x64-r11-ok-p (cdr xs) u))
+    (t (let ((m (xa-be-x64-ccw-ins-gpr-mask (car xs))))
+         (if (and (fx>= m 0) (fx= (fxand m (fxshl 1 11)) 0) (fx= (fxand m (fxshl 1 u)) 0))
+           (xa-obj-fs-x64-r11-ok-p (cdr xs) u) nil)))))
+
+(def- xa-obj-fs-x64-r11-rw (xs u acc)
+  (if (null xs) (reverse acc)
+    (let ((ins (car xs)))
+      (xa-obj-fs-x64-r11-rw (cdr xs) u
+        (cons (if (and (fx= (car ins) 76) (fx= (nth 3 ins) u)) (list 76 (nth 1 ins) (nth 2 ins) 11) ins) acc)))))
+
+(def- xa-obj-fs-x64-reuse-r11-zero (xs pre)
+  (cond
+    ((null xs) nil)
+    ((and (fx= (car (car xs)) 163) (fx= (nth 1 (car xs)) (nth 2 (car xs)))
+          (not (fx= (nth 1 (car xs)) 11)) (xa-obj-fs-x64-r11-ok-p (cdr xs) (nth 1 (car xs))))
+     (xa-rev-prepend pre (xa-obj-fs-x64-r11-rw (cdr xs) (nth 1 (car xs)) nil)))
+    ((and (fx= (car (car xs)) 4) (not (fx= (nth 1 (car xs)) 11)))
+     (xa-obj-fs-x64-reuse-r11-zero (cdr xs) (cons (car xs) pre)))
+    (t nil)))
+
 ;; Emit one x86-64 freestanding export trampoline: single-load fast path + linearizable single-word atomic CAS slow path.
 (def- xa-obj-fs-x64-tramp (d flbl idx fn-lbl-map td need)
   (let* ((c-sym (xa-ffi-exp-c-sym d))
          (params (xa-ffi-exp-params d))
          (ret-ty (str (xa-ffi-exp-ret d)))
          (on-err (xa-ffi-exp-on-error d))
-         (untag0 (xa-be-x64-leaf-untag-clone-try d flbl idx td))
+         (untag-r (xa-be-x64-leaf-untag-clone-try-ex d flbl idx td))
+         (untag0 (if (null untag-r) nil (car untag-r)))
+         (nnz-p (and (not (null untag-r)) (cdr untag-r)))
          (clone0 (if (null untag0) (xa-be-x64-leaf-clone-try d flbl idx td) untag0))
          (untag-p (not (null untag0)))
          (cl-res
@@ -1331,34 +1377,59 @@
                     (xa-obj-fs-merge-keys (map-keys cl) need))))))))
     (if (null cl-res)
       (error (cat "--freestanding requires zero-GC pure-scalar exports (failed on " c-sym ")"))
-      (let* ((body (car cl-res))
+      (let* ((body0 (car cl-res))
              (need1 (cdr cl-res))
              (has64 (xa-obj-fs-x64-has-chk64-p params))
+             (nn-fast-p (and untag-p has64 (fx<= (xa-list-len params) 5)))
+             (body1 (if (and nn-fast-p nnz-p (pairp body0) (fx= (car (car body0)) 0))
+                      (let ((dz (xa-obj-fs-x64-drop-rax0-zext (cdr body0) nil)))
+                        (if (null dz) body0 (cons (car body0) dz)))
+                      body0))
+             (body (if (and nn-fast-p (pairp body1) (fx= (car (car body1)) 0))
+                     (let ((rz (xa-obj-fs-x64-reuse-r11-zero (cdr body1) nil)))
+                       (if (null rz) body1 (cons (car body1) rz)))
+                     body1))
              (l-slow (cat ".Lfs_slow_" c-sym))
              (l-ovf (cat ".Lfs_ovf_" c-sym))
              (l-tag (cat ".Lfs_tag_" c-sym))
+             (l-ok (if nnz-p (cat ".Lfs_ok_" c-sym) l-tag))
              (l-uninit (cat ".Lfs_uninit_" c-sym))
              (l-sh (cat ".Lfs_sh_" c-sym))
              (l-retu (cat ".Lfs_retu_" c-sym))
-             (g0a (cons (list 16 11 "rt_lib_fs_guard") (list (list 0 c-sym))))
+             (g0a (cons (list 16 11 "rt_lib_fs_guard") (cons (list 0 c-sym) (list (list 51)))))
              (g0 (if has64 g0a (cons (list 10 11 0) g0a)))
-             (g1 (cons (list 5 "ne" l-slow) (xa-be-x64-leaf-chk-args-td params nil g0)))
+             (g1 (cons (list 5 "ne" l-slow)
+                   (if nn-fast-p
+                     (xa-be-x64-leaf-chk-nn-args params g0)
+                     (xa-be-x64-leaf-chk-args-td params nil g0))))
              (g2 (if untag-p (cons (list 0 l-tag) g1) (xa-be-x64-leaf-tag-args-td params 0 0 0 nil (cons (list 0 l-tag) g1))))
              ;; Slow path validates args FIRST (zero transient 2->0->2 clear when an overflowing call enters at state 2!)
              (s0 (cons (list 27 11 11) (list (list 0 l-slow))))
              (s1 (if has64
                    (cons (list 5 "ne" l-ovf) (xa-be-x64-leaf-chk-args-td params nil s0))
                    s0))
-             (s2 (->> s1
-                   ;; Args VALID: CAS 2->0 (or already 0) -> jump to l-tag; else {1,3,4,5,6} -> l-uninit
-                   (cons (list 15 10 "rt_lib_fs_guard"))
-                   (cons (list 4 0 2))
-                   (cons (list 27 11 11))
-                   (cons (list 74 10 0 11))
-                   (cons (list 5 "e" l-tag))
-                   (cons (list 10 0 0))
-                   (cons (list 5 "e" l-tag))
-                   (cons (list 7 l-uninit))
+             (s1b (if nn-fast-p
+                    (->> s1 (cons (list 16 0 "rt_lib_fs_guard")) (cons (list 10 0 0)) (cons (list 5 "e" l-ok)))
+                    s1))
+             (s1c (->> s1b
+                    ;; Args VALID: CAS 2->0 (or already 0) -> jump to l-ok; else {1,3,4,5,6} -> l-uninit
+                    (cons (list 15 10 "rt_lib_fs_guard"))
+                    (cons (list 4 0 2))
+                    (cons (list 27 11 11))
+                    (cons (list 74 10 0 11))
+                    (cons (list 5 "e" l-ok))
+                    (cons (list 10 0 0))
+                    (cons (list 5 "e" l-ok))
+                    (cons (list 7 l-uninit))))
+             (s1d (if nnz-p
+                    (->> s1c
+                      (cons (list 0 l-ok))
+                      (xa-be-x64-leaf-nn-test-rax params 0 nil)
+                      (cons (list 5 "e" l-tag))
+                      (cons (list 27 0 0))
+                      (cons (list 21)))
+                    s1c))
+             (s2 (->> s1d
                    ;; Args OVERFLOW: CAS 0->2 (or already 2 -> keep 2 without flicker!); else {1,3,4,5,6} -> l-uninit
                    (cons (list 0 l-ovf))
                    (cons (list 15 10 "rt_lib_fs_guard"))
