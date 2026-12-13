@@ -243,6 +243,10 @@
 (def- kids-bomb () -> str
   (raw-doc (list "<< /Type /Catalog /Pages 2 0 R >>" "<< /Type /Pages /Kids 3 0 R /Count 1 >>" (cat "[" (rep "<< /Type /Pages /Kids 3 0 R >> " 5000) "]")) ""))
 
+;; Untyped /Kids variant: 5,000 direct nodes omitting /Type whose /Kids reuses the same shared array.
+(def- kids-bomb-untyped () -> str
+  (raw-doc (list "<< /Type /Catalog /Pages 2 0 R >>" "<< /Type /Pages /Kids 3 0 R /Count 1 >>" (cat "[" (rep "<< /Kids 3 0 R >> " 5000) "]")) ""))
+
 ;; A document whose /Annots array holds 2,000 shared link references to verify bounded annotation scanning.
 (def- many-annots-doc () -> str
   (raw-doc (list "<< /Type /Catalog /Pages 2 0 R >>" "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
@@ -577,7 +581,7 @@
 (def- crafted ((b i64)) -> (list bool) (!io !try)
   (let ((cp (cyclic-prev)) (ck (cyclic-kids)) (co (cyclic-objstm)) (dc (deep-catalog)) (fb (flate-bomb)) (hl (huge-length))
         (hx (huge-xref)) (bo (bad-offsets)) (rc (ref-chain)) (fc (form-cycle)) (ca (cmap-abuse)) (oi (open-inline)) (bp (bad-predictor))
-        (cdest (cyclic-dest)) (bfb (bfchar-bomb)) (bft (bfchar-total)) (bfr (bfrange-bomb)) (famp (form-amplify)) (ovl (objstm-overlap)) (kb (kids-bomb))
+        (cdest (cyclic-dest)) (bfb (bfchar-bomb)) (bft (bfchar-total)) (bfr (bfrange-bomb)) (famp (form-amplify)) (ovl (objstm-overlap)) (kb (kids-bomb)) (kbu (kids-bomb-untyped))
         (fsb (filter-stream-bomb)) (dsb (diff-stream-bomb)) (fdag (form-dag-doc))
         (big-cmap (cat "1 beginbfrange <0000> <FFFF> [" (rep "<0041>" 105000) "] endbfrange"))
         (deep (rep "[" 1000000)) (lim (tight)))
@@ -606,6 +610,7 @@
           (check "R1 C2 form XObject drawn 50 times" "pdf: decoded content exceeds limit" (lambda () -> str (full-read famp (po/limits-with-max-total lim 524288))) b)
           (check "R1 H1 object stream with overlapping offsets" "OK 0" (lambda () -> str (full-read ovl lim)) b)
           (check "R1 H1 direct /Kids nodes sharing one array" "pdf: page tree cycle" (lambda () -> str (full-read kb lim)) b)
+          (check "R1 H1 untyped /Kids nodes sharing one array" "pdf: page tree cycle" (lambda () -> str (full-read kbu lim)) b)
           (check "R1 H1 direct /Kids nodes, 100-page limit" "pdf: page tree too large"
                  (lambda () -> str (full-read kb (po/limits-with-max-pages lim 100))) b)
           (check "/W [4 4 4] short data" "pdf: cross-reference stream data too short" (lambda () -> str (strict-err (bad-w "[4 4 4]") lim)) b)
