@@ -890,7 +890,11 @@
          (ic-t1000 (count-icmp-replies eth-ok ip-ok facts (car ic-t999) 15 30 1000 0))
          (ic-t1999 (count-icmp-replies eth-ok ip-ok facts (car ic-t1000) 30 45 1999 0))
          (ok (chk (and (fx= (cdr ic-t999) 10) (fx= (cdr ic-t1000) 0) (fx= (cdr ic-t1999) 10))
-                  "ICMP sliding rate blocks 2x burst across 1000 ms boundary (10@999, 0@1000, 10@1999)" ok)))
+                  "ICMP sliding rate blocks 2x burst across 1000 ms boundary (10@999, 0@1000, 10@1999)" ok))
+         (ok (chk (and (fx= (l2/l2l3-ipv4-to-u32 "") 0)
+                       (fx= (l2/l2l3-ipv4-to-u32 "123") 0)
+                       (fx= (l2/l2l3-ipv4-to-u32 "12345") 0))
+                  "l2l3-ipv4-to-u32 fails closed to 0 on non-4-byte strings without OOB trap" ok)))
     (if ok (progn (print "[PASS] UDP RX MTU - 28 boundary & ARP/ICMP sliding 1 s rate windows") t) nil)))
 
 ;; Standalone test runner entrypoint.

@@ -51,25 +51,40 @@
   (def- chunk-bytes ((chunk (vec f32-vec)) (dim i64) (i i64) (acc (list str))) -> (list str)
     (if (fx< i 0) acc (chunk-bytes chunk dim (fx- i 1) (cons (bytes-from-tvec (vec-ref chunk i) 0 dim) acc))))
 
+  ;; Overflow-checked byte offset row * (dim * 4) for raw .f32 files; returns -1 on negative or 61-bit overflow.
+  (def- checked-f32-off ((row i64) (dim i64)) -> i64
+    (if (or (fx< row 0) (fx< dim 1) (fx> dim 288230376151711743))
+      -1
+      (let ((nb (fx* dim 4)))
+        (if (fx> row (fx/ 1152921504606846975 nb)) -1 (fx* row nb)))))
+
   ;; Write a chunk of f32-vecs sequentially to a raw .f32 file starting at row row-start; returns 0 or negative errno.
   (def compact-f32-write-chunk ((fd i64) (row-start i64) (dim i64) (chunk (vec f32-vec))) -> i64 !fs
-    (if (or (fx< row-start 0) (fx< dim 1) (not (chunk-dims-ok chunk dim 0))) -22
-      (let* ((bs (bytes-concat (chunk-bytes chunk dim (fx- (len chunk) 1) nil))))
-        (pwrite-all fd bs (fx* row-start (fx* dim 4)) 0 (len bs)))))
+    (let ((off (checked-f32-off row-start dim)))
+      (if (or (fx< off 0) (not (chunk-dims-ok chunk dim 0))) -22
+        (let* ((bs (bytes-concat (chunk-bytes chunk dim (fx- (len chunk) 1) nil))))
+          (if (fx> (len bs) (fx- 1152921504606846975 off)) -22
+            (pwrite-all fd bs off 0 (len bs)))))))
 
   ;; Read cnt raw f32 vectors of length dim from fd starting at row r0 into a single f32-vec slab.
   (def- read-f32-chunk ((fd i64) (r0 i64) (cnt i64) (dim i64)) -> (res/Result f32-vec dbt/DbErr) !fs-ro
-    (let* ((nbytes (fx* cnt (fx* dim 4)))
-           (buf (fd-pread-u8 fd nbytes (fx* r0 (fx* dim 4)))))
-      (if (fx< (u8-vec-len buf) nbytes) (res/Err (io-err "short f32 chunk read"))
-        (res/Ok (bytes-to-f32-vec buf 0 (fx* cnt dim))))))
+    (let ((off (checked-f32-off r0 dim))
+          (nbytes (checked-f32-off cnt dim)))
+      (if (or (fx< off 0) (fx< nbytes 0) (fx> nbytes (fx- 1152921504606846975 off)))
+        (res/Err (range-err "f32 chunk offset overflow"))
+        (let ((buf (fd-pread-u8 fd nbytes off)))
+          (if (fx< (u8-vec-len buf) nbytes) (res/Err (io-err "short f32 chunk read"))
+            (res/Ok (bytes-to-f32-vec buf 0 (fx* cnt dim))))))))
 
   ;; Read one vector at row r from raw .f32 fd via fd-pread-u8 (zero RSS mapping overhead).
   (def- read-f32-one ((fd i64) (r i64) (dim i64)) -> (res/Result f32-vec dbt/DbErr) !fs-ro
-    (let* ((nb (fx* dim 4))
-           (buf (fd-pread-u8 fd nb (fx* r nb))))
-      (if (fx< (u8-vec-len buf) nb) (res/Err (io-err "short f32 vector read"))
-        (res/Ok (bytes-to-f32-vec buf 0 dim)))))
+    (let ((off (checked-f32-off r dim)))
+      (if (fx< off 0)
+        (res/Err (range-err "f32 vector offset overflow"))
+        (let* ((nb (fx* dim 4))
+               (buf (fd-pread-u8 fd nb off)))
+          (if (fx< (u8-vec-len buf) nb) (res/Err (io-err "short f32 vector read"))
+            (res/Ok (bytes-to-f32-vec buf 0 dim)))))))
 
   ;; True when every lane of v is finite.
   (def- f32-finite-p ((v f32-vec)) -> bool
@@ -102,15 +117,18 @@
             (match (read-f32-chunk fd nr0 ncnt dim)
               ((res/Err e) (res/Err e))
               ((res/Ok nslab) (stream-pass1 fd nslab mc cents nl dim rw nr0 0 ncnt n s ei eu asg cnts))))))
-      (let* ((v (v1m/compact-prep mc (bytes-to-f32-vec (bytes-from-tvec slab (fx* j dim) dim) 0 dim)))
-             (qf (v1m/compact-qform-vec 0 v dim rw))
-             (bo (fx+ nl 4))
-             ((s1 !f64-vec) (f32-vec-dot-rows qf cents rw rw 0 nl s))
-             ((s2 !f64-vec) (f64-beam-merge (f64-beam-reset s1 bo 1 0) 0 ei 0 nl bo eu))
-             (cid (imax 0 (imin (fx- nl 1) (f64->int (f64-vec-ref s2 (fx+ bo 5))))))
-             (oldc (i64-vec-ref cnts cid)))
-        (stream-pass1 fd slab mc cents nl dim rw r0 (fx+ j 1) cnt n s2 ei eu
-          (i32-vec-set asg (fx+ r0 j) cid) (i64-vec-set cnts cid (fx+ oldc 1))))))
+      (let ((raw-v (bytes-to-f32-vec (bytes-from-tvec slab (fx* j dim) dim) 0 dim)))
+        (if (not (f32-finite-p raw-v))
+          (res/Err (range-err "non-finite f32 lane in input vector"))
+          (let* ((v (v1m/compact-prep mc raw-v))
+                 (qf (v1m/compact-qform-vec 0 v dim rw))
+                 (bo (fx+ nl 4))
+                 ((s1 !f64-vec) (f32-vec-dot-rows qf cents rw rw 0 nl s))
+                 ((s2 !f64-vec) (f64-beam-merge (f64-beam-reset s1 bo 1 0) 0 ei 0 nl bo eu))
+                 (cid (imax 0 (imin (fx- nl 1) (f64->int (f64-vec-ref s2 (fx+ bo 5))))))
+                 (oldc (i64-vec-ref cnts cid)))
+            (stream-pass1 fd slab mc cents nl dim rw r0 (fx+ j 1) cnt n s2 ei eu
+              (i32-vec-set asg (fx+ r0 j) cid) (i64-vec-set cnts cid (fx+ oldc 1))))))))
 
   ;; Result of pass-2 streaming placement.
   (struct IoPlaced (ids i64-vec) (rows i32-vec) (codes u8-vec))

@@ -146,21 +146,35 @@
     (let ((tr (xa-try (lambda () (sys-stat path)))))
       (and (vecp tr) (eq (vec-ref tr 0) 'ok) (not (null (vec-ref tr 1))))))
 
-  ;; Recursively create directory path and any missing parents, failing closed on file collisions.
-  (def- mkdir-p ((path str)) -> (res/Result bool dbt/DbErr) (!fs !fs-ro !try)
+  ;; Collect missing ancestor directories outermost-first in O(1) call stack, failing on file collisions.
+  (def- mkdir-p-collect ((path str) (acc (list str))) -> (res/Result (list str) dbt/DbErr) (!fs-ro !try)
     (cond
-      ((fx= (len path) 0) (res/Err (dbt/DbErrIo "empty directory path")))
-      ((dir-exists-p path) (res/Ok t))
+      ((fx= (len path) 0) (res/Ok acc))
+      ((dir-exists-p path) (res/Ok acc))
       ((path-exists-p path) (res/Err (dbt/DbErrIo (cat "path exists and is not a directory: " path))))
       (t
        (let ((par (parent-dir path)))
-         (match (if (fx> (len par) 0) (mkdir-p par) (res/Ok t))
-           ((res/Err e) (res/Err e))
-           ((res/Ok _)
-            (let ((tr (xa-try (lambda () (sys-mkdir path)))))
-              (if (or (and (vecp tr) (eq (vec-ref tr 0) 'ok)) (dir-exists-p path))
-                (res/Ok t)
-                (res/Err (dbt/DbErrIo (cat "mkdir failed: " path)))))))))))
+         (if (or (fx= (len par) 0) (fx>= (len par) (len path)))
+           (res/Ok (cons path acc))
+           (mkdir-p-collect par (cons path acc)))))))
+
+  ;; Create collected directory paths outermost-first in O(1) call stack.
+  (def- mkdir-p-create ((ps (list str))) -> (res/Result bool dbt/DbErr) (!fs !fs-ro !try)
+    (if (null ps)
+      (res/Ok t)
+      (let* ((p (car ps))
+             (tr (xa-try (lambda () (sys-mkdir p)))))
+        (if (or (and (vecp tr) (eq (vec-ref tr 0) 'ok)) (dir-exists-p p))
+          (mkdir-p-create (cdr ps))
+          (res/Err (dbt/DbErrIo (cat "mkdir failed: " p)))))))
+
+  ;; Create directory path and any missing parents in O(1) call stack, failing closed on file collisions.
+  (def- mkdir-p ((path str)) -> (res/Result bool dbt/DbErr) (!fs !fs-ro !try)
+    (if (fx= (len path) 0)
+      (res/Err (dbt/DbErrIo "empty directory path"))
+      (match (mkdir-p-collect path nil)
+        ((res/Err e) (res/Err e))
+        ((res/Ok ps) (mkdir-p-create ps)))))
 
   ;; Read an entire file safely into a byte string, surfacing I/O errors as DbErrIo.
   (def- safe-read-file ((path str)) -> (res/Result str dbt/DbErr) (!fs-ro !try)

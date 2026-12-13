@@ -290,19 +290,27 @@
            ((s3 !strbuf) (strbuf-push-byte! s2 (fxand (fxshr v 8) 255))))
       (strbuf-push-byte! s3 (fxand v 255))))
 
-  ;; Push small RFC 9000 VLQ length (0 <= v <= 1073741823) into !strbuf.
+  ;; Push small RFC 9000 VLQ length clamped to [0, 1073741823] into !strbuf.
   (def- push-vlq-len ((sb !strbuf) (v i64)) -> !strbuf
-    (cond
-      ((fx< v 64) (strbuf-push-byte! sb v))
-      ((fx< v 16384)
-       (strbuf-push-byte! (strbuf-push-byte! sb (fxor 64 (fxshr v 8))) (fxand v 255)))
-      (t (push-be32 sb (fxor 2147483648 v)))))
+    (let ((cv (cond ((fx< v 0) 0) ((fx> v 1073741823) 1073741823) (t v))))
+      (cond
+        ((fx< cv 64) (strbuf-push-byte! sb cv))
+        ((fx< cv 16384)
+         (strbuf-push-byte! (strbuf-push-byte! sb (fxor 64 (fxshr cv 8))) (fxand cv 255)))
+        (t (push-be32 sb (fxor 2147483648 cv))))))
 
-  ;; Count contiguous PADDING (0x00) bytes starting at off.
-  (def os-net-quic-count-padding ((buf str) (off i64) (n i64)) -> i64
+  ;; Tail loop advancing past contiguous PADDING (0x00) bytes within validated [off, n).
+  (def- count-padding-loop ((buf str) (off i64) (n i64)) -> i64
     (if (and (fx< off n) (fx= (byte buf off) 0))
-      (os-net-quic-count-padding buf (fx+ off 1) n)
+      (count-padding-loop buf (fx+ off 1) n)
       off))
+
+  ;; Count contiguous PADDING (0x00) bytes starting at off, clamping bounds safely to [0, len(buf)].
+  (def os-net-quic-count-padding ((buf str) (off i64) (n i64)) -> i64
+    (let* ((bl (len buf))
+           (lo (cond ((fx< off 0) 0) ((fx> off bl) bl) (t off)))
+           (hi (cond ((fx< n lo) lo) ((fx> n bl) bl) (t n))))
+      (count-padding-loop buf lo hi)))
 
   ;; Extract Server Initial SCID from an RFC 9000 Long Header or "SCID:<bytes>" test header.
   ;; Returns nil on parse failure vs "" for a valid zero-length SCID (RFC 9000 §7.2).
@@ -347,7 +355,10 @@
            ((s7 !strbuf) (if (fx= pkt-type 0)
                            (strbuf-push-str! (push-vlq-len s6 (len tok)) tok)
                            s6))
-           ((s8 !strbuf) (push-vlq-len s7 (fx+ 4 payload-plus-tag-len))))
+           (plen (cond ((fx< payload-plus-tag-len 0) 0)
+                       ((fx> payload-plus-tag-len 1073741819) 1073741819)
+                       (t payload-plus-tag-len)))
+           ((s8 !strbuf) (push-vlq-len s7 (fx+ 4 plen))))
       (strbuf-to-str (push-be32 s8 pn))))
 
   ;; Pad a Client Initial plaintext so hdr || ct reaches >= min-dgram bytes (RFC 9000 §14.1), returning (hdr . pt).
@@ -367,18 +378,21 @@
         (cons hdr0 pt0))))
 
   ;; Apply RFC 9001 §5.4.1 5-byte header protection XOR mask to hdr || ct (0x0f long / 0x1f short + 4B PN).
+  ;; Fails closed returning "" if hdr or m5 is shorter than 5 bytes.
   (def os-net-quic-xor-hp-mask ((hdr str) (ct str) (m5 str)) -> str
-    (let* ((hlen (len hdr))
-           (clen (len ct))
-           (is-long (fx>= (byte hdr 0) 128))
-           (b0-mask (if is-long 15 31))
-           (b0 (fxxor (byte hdr 0) (fxand (byte m5 0) b0-mask)))
-           (pn-off (fx- hlen 4))
-           ((sb !strbuf) (strbuf-new (fx+ hlen clen)))
-           ((s1 !strbuf) (strbuf-push-byte! sb b0))
-           ((s2 !strbuf) (strbuf-push-str! s1 (sub hdr 1 pn-off)))
-           ((s3 !strbuf) (strbuf-push-byte! s2 (fxxor (byte hdr pn-off) (byte m5 1))))
-           ((s4 !strbuf) (strbuf-push-byte! s3 (fxxor (byte hdr (fx+ pn-off 1)) (byte m5 2))))
-           ((s5 !strbuf) (strbuf-push-byte! s4 (fxxor (byte hdr (fx+ pn-off 2)) (byte m5 3))))
-           ((s6 !strbuf) (strbuf-push-byte! s5 (fxxor (byte hdr (fx+ pn-off 3)) (byte m5 4)))))
-      (strbuf-to-str (strbuf-push-str! s6 ct)))))
+    (let ((hlen (len hdr)))
+      (if (or (fx< hlen 5) (fx< (len m5) 5))
+        ""
+        (let* ((clen (len ct))
+               (is-long (fx>= (byte hdr 0) 128))
+               (b0-mask (if is-long 15 31))
+               (b0 (fxxor (byte hdr 0) (fxand (byte m5 0) b0-mask)))
+               (pn-off (fx- hlen 4))
+               ((sb !strbuf) (strbuf-new (fx+ hlen clen)))
+               ((s1 !strbuf) (strbuf-push-byte! sb b0))
+               ((s2 !strbuf) (strbuf-push-str! s1 (sub hdr 1 pn-off)))
+               ((s3 !strbuf) (strbuf-push-byte! s2 (fxxor (byte hdr pn-off) (byte m5 1))))
+               ((s4 !strbuf) (strbuf-push-byte! s3 (fxxor (byte hdr (fx+ pn-off 1)) (byte m5 2))))
+               ((s5 !strbuf) (strbuf-push-byte! s4 (fxxor (byte hdr (fx+ pn-off 2)) (byte m5 3))))
+               ((s6 !strbuf) (strbuf-push-byte! s5 (fxxor (byte hdr (fx+ pn-off 3)) (byte m5 4)))))
+          (strbuf-to-str (strbuf-push-str! s6 ct)))))))

@@ -255,17 +255,29 @@
   ;; 4. Launcher grid, dock layout and viewport-clipped hit testing (Section 9.2)
   ;; ---------------------------------------------------------------------------
 
-  ;; Number of launcher tile columns: floor((screen-w - 64) / 128), at least 1.
+  ;; Number of launcher tile columns: floor((screen-w - 64) / 128), at least 1, without 61-bit wraparound.
   (def os-shell-grid-cols ((screen-w i64)) -> i64
-    (max-i 1 (fx/ (fx- screen-w (fx* 2 (UI-LAUNCHER-MARGIN))) (UI-LAUNCHER-STEP-PX))))
+    (let ((margin2 (fx* 2 (UI-LAUNCHER-MARGIN)))
+          (step (UI-LAUNCHER-STEP-PX)))
+      (if (fx<= screen-w (fx+ margin2 step))
+        1
+        (fx/ (fx- screen-w margin2) step))))
 
   ;; Screen rectangle [x, y, 112, 112] of launcher tile index idx on screen-w with strip height strip-h.
+  ;; Saturates large column/row products against 61-bit fixnum wraparound.
   (def os-shell-tile-rect ((screen-w i64) (strip-h i64) (idx i64)) -> (vec i64)
     (let* ((ii (max-i 0 idx))
            (cols (os-shell-grid-cols screen-w))
+           (step (UI-LAUNCHER-STEP-PX))
+           (margin (UI-LAUNCHER-MARGIN))
+           (max-i61 1152921504606846975)
            (c (fxmod ii cols)) (r (fx/ ii cols))
-           (x (fx+ (UI-LAUNCHER-MARGIN) (fx* c (UI-LAUNCHER-STEP-PX))))
-           (y (fx+ (fx+ strip-h (UI-LAUNCHER-MARGIN)) (fx* r (UI-LAUNCHER-STEP-PX)))))
+           (c-cap (fx/ (fx- max-i61 margin) step))
+           (x (if (fx> c c-cap) max-i61 (fx+ margin (fx* c step))))
+           (sh (max-i 0 strip-h))
+           (y0 (if (fx> sh (fx- max-i61 margin)) max-i61 (fx+ sh margin)))
+           (r-cap (fx/ (fx- max-i61 y0) step))
+           (y (if (fx> r r-cap) max-i61 (fx+ y0 (fx* r step)))))
       (vec x y (UI-LAUNCHER-TILE-PX) (UI-LAUNCHER-TILE-PX))))
 
   ;; Hit-test launcher point (x, y) clipped to [0, screen-w) x [strip-h, screen-h - UI-DOCK-H): returns bound

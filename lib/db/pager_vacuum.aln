@@ -109,40 +109,58 @@
     (if (and (fixnump w) (>= w 2) (< w np)) w -1))
 
   ;; Child page ids of the internal pages pids (left children first, then each separator's child), appended to acc
-  ;; newest first; nil when a page is not a sound internal page.
-  (def- children ((fd i64) (np i64) (pids (list i64)) (acc (list i64))) -> (? (list i64)) (!fs-ro !try)
+  ;; newest first; nil when a page is not a sound internal page or revisits any page already in seen.
+  (def- children ((fd i64) (np i64) (pids (list i64)) (acc (list i64)) (seen (map i64 bool)))
+      -> (? (pair (list i64) (map i64 bool))) (!fs-ro !try)
     (if (null pids)
-      acc
+      (cons acc seen)
       (let ((s (page-at fd (car pids))))
         (if (or (fx= (len s) 0) (not (fx= (ptype s) 1)))
           nil
-          (let ((ks (page-kids s np 0 (pcount s) (cons (link-ok (bytes-i64-at s 40) np) acc))))
-            (if (null ks) nil (children fd np (cdr pids) ks)))))))
+          (let ((c0 (link-ok (bytes-i64-at s 40) np)))
+            (if (or (fx< c0 0) (has seen c0))
+              nil
+              (let ((ks (page-kids s np 0 (pcount s) (cons c0 acc) (put seen c0 t))))
+                (if (null ks) nil (children fd np (cdr pids) (car ks) (cdr ks))))))))))
 
-  ;; The child ids of entries i..n-1 of internal page s consed onto acc; nil when one is not a data page id.
-  (def- page-kids ((s str) (np i64) (i i64) (n i64) (acc (list i64))) -> (? (list i64))
-    (cond
-      ((and (not (null acc)) (fx< (car acc) 0)) nil)
-      ((fx>= i n) acc)
-      (t (page-kids s np (fx+ i 1) n (cons (link-ok (bytes-i64-at s (fx+ (ent s i) 8)) np) acc)))))
+  ;; The child ids of entries i..n-1 of internal page s consed onto acc; nil when one is invalid or already in seen.
+  (def- page-kids ((s str) (np i64) (i i64) (n i64) (acc (list i64)) (seen (map i64 bool)))
+      -> (? (pair (list i64) (map i64 bool)))
+    (if (fx>= i n)
+      (cons acc seen)
+      (let ((c (link-ok (bytes-i64-at s (fx+ (ent s i) 8)) np)))
+        (if (or (fx< c 0) (has seen c))
+          nil
+          (page-kids s np (fx+ i 1) n (cons c acc) (put seen c t))))))
 
   ;; Walk levels 0 .. h-2 of the internal pages from the level pids (in key order): (internal page count . leaf ids in
-  ;; key order), or nil on a bad page.
-  (def- levels ((fd i64) (np i64) (pids (list i64)) (d i64) (h i64) (cnt i64)) -> (? (pair i64 (list i64))) (!fs-ro !try)
+  ;; key order), or nil on a bad, duplicate, or cyclic page.
+  (def- levels ((fd i64) (np i64) (pids (list i64)) (d i64) (h i64) (cnt i64) (seen (map i64 bool)))
+      -> (? (pair i64 (list i64))) (!fs-ro !try)
     (if (fx>= d (fx- h 1))
       (cons cnt pids)
-      (let ((ks (children fd np pids nil)))
-        (if (null ks) nil (levels fd np (reverse ks) (fx+ d 1) h (fx+ cnt (len pids)))))))
+      (let ((ks (children fd np pids nil seen)))
+        (if (null ks) nil (levels fd np (reverse (car ks)) (fx+ d 1) h (fx+ cnt (len pids)) (cdr ks))))))
 
-  ;; Walk the leaf chain from pid, at most left more leaves: (entries . free slots) of every leaf, or nil when a leaf is
-  ;; bad, the chain runs past left leaves or it ends early.
-  (def- chain ((fd i64) (np i64) (pid i64) (left i64) (ents i64) (free i64)) -> (? (pair i64 i64)) (!fs-ro !try)
-    (let ((s (if (fx> left 0) (page-at fd pid) "")))
-      (cond
-        ((or (fx= (len s) 0) (not (fx= (ptype s) 2))) nil)
-        ((= (bytes-i64-at s 48) 0) (if (fx= left 1) (cons (fx+ ents (pcount s)) (fx+ free (fx- (MAXE) (pcount s)))) nil))
-        (t (let ((nx (link-ok (bytes-i64-at s 48) np)))
-             (if (fx< nx 0) nil (chain fd np nx (fx- left 1) (fx+ ents (pcount s)) (fx+ free (fx- (MAXE) (pcount s))))))))))
+  ;; Walk the leaf chain verifying it visits the exact leaf page ids in leaves in order: (entries . free slots), or nil
+  ;; when a leaf is bad or its right sibling pointer disagrees with leaves.
+  (def- chain ((fd i64) (np i64) (leaves (list i64)) (ents i64) (free i64)) -> (? (pair i64 i64)) (!fs-ro !try)
+    (if (null leaves)
+      nil
+      (let* ((pid (car leaves))
+             (rest (cdr leaves))
+             (s (page-at fd pid)))
+        (cond
+          ((or (fx= (len s) 0) (not (fx= (ptype s) 2))) nil)
+          ((null rest)
+           (if (= (bytes-i64-at s 48) 0)
+             (cons (fx+ ents (pcount s)) (fx+ free (fx- (MAXE) (pcount s))))
+             nil))
+          (t
+           (let ((nx (link-ok (bytes-i64-at s 48) np)))
+             (if (not (fx= nx (car rest)))
+               nil
+               (chain fd np rest (fx+ ents (pcount s)) (fx+ free (fx- (MAXE) (pcount s)))))))))))
 
   ;; The tree of the checkpointed file: (leaf ids in key order, internal page count, entries, free leaf slots) as a
   ;; Shape, or nil when any reachable page is bad or the leaf chain disagrees with the internal pages.
@@ -150,10 +168,12 @@
 
   ;; Shape of the tree rooted at root (height h) in pager.db (fd, np file pages).
   (def- shape ((fd i64) (np i64) (root i64) (h i64)) -> (? Shape) (!fs-ro !try)
-    (let ((lv (if (and (fx>= h 1) (fx<= h 31) (fx>= root 2) (fx< root np)) (levels fd np (list root) 0 h 0) nil)))
+    (let ((lv (if (and (fx>= h 1) (fx<= h 31) (fx>= root 2) (fx< root np))
+                (levels fd np (list root) 0 h 0 (put (map) root t))
+                nil)))
       (if (or (null lv) (null (cdr lv)))
         nil
-        (let ((ch (chain fd np (car (cdr lv)) (len (cdr lv)) 0 0)))
+        (let ((ch (chain fd np (cdr lv) 0 0)))
           (if (null ch) nil (make-shape (cdr lv) (car lv) (car ch) (cdr ch)))))))
 
   ;; Node counts per level of the compact tree over m entries (entries first, then leaves, ..., the single root).

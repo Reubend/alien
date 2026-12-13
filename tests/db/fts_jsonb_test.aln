@@ -903,6 +903,21 @@
           (+ (check "r696-jsonb-120-set-del" set-del-ok)
              (check "r696-crc32c-raw-loop-61b-wrap" (and (fx= crc-wrap 0) (fx= crc-neg 0))))))))
 
+;; Verify Hybrid RRF preserves exact 61-bit doc IDs (above 2^53 and at FIXMAX) without f64 rounding or BigInt promotion.
+(def- test-fts-hybrid-rrf-i61-ids () -> i64 !io
+  (let* ((ix (fts/fts-build (fts/make-ftsconfig nil nil) (vec "alpha beta")))
+         (v (f32-vec-make 2 1.0))
+         (id-max 1152921504606846975)
+         (id-53 9007199254740993)
+         (fv1 (vec/flat-vec-insert (vec/flat-vec-new (vec/VecDistL2) 2) id-max v))
+         (r1 (fts/fts-hybrid-rrf-flat ix fv1 "alpha" v 5 60.0 1.0 1.0))
+         (fv2 (vec/flat-vec-insert (vec/flat-vec-new (vec/VecDistL2) 2) id-53 v))
+         (r2 (fts/fts-hybrid-rrf-flat ix fv2 "alpha" v 5 60.0 1.0 1.0))
+         (ok1 (and (not (null r1)) (fixnump (car (car r1))) (fx= (car (car r1)) id-max)))
+         (ok2 (and (not (null r2)) (fixnump (car (car r2))) (fx= (car (car r2)) id-53))))
+    (+ (check "fts-rrf-exact-i61-fixmax" ok1)
+       (check "fts-rrf-exact-i61-2p53-plus-1" ok2))))
+
 ;; Run all FTS + JSONB suites and report the failure count.
 (def main () -> i64 !io
   (let* ((f1 (test-fts-bm25))
@@ -918,7 +933,8 @@
          (f11 (test-fts-large-build))
          (f12 (test-r487-jsonb-gin-stack))
          (f13 (test-r696-deep-jsonb-and-crc-wrap))
-         (tot (+ (+ (+ f1 f2) (+ f3 f4)) (+ (+ f5 f6) (+ (+ f7 f8) (+ (+ f9 f10) (+ (+ f11 f12) f13)))))))
+         (f14 (test-fts-hybrid-rrf-i61-ids))
+         (tot (+ (+ (+ f1 f2) (+ f3 f4)) (+ (+ f5 f6) (+ (+ f7 f8) (+ (+ f9 f10) (+ (+ f11 f12) (+ f13 f14))))))))
     (progn
       (if (fx= tot 0)
         (print "PASS: all FTS BM25 + Hybrid RRF + JSONB + GIN tests passed!\n")
