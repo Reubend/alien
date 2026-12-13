@@ -249,23 +249,28 @@
       ((f64> x 1.4142135623730951) (ln-reduce (f64* x 0.5) (fx+ e 1)))
       (t (cons x e))))
 
-  ;; Pure IEEE-754 natural logarithm for positive finite x (bit-identical across x86-64 and AArch64).
+  ;; Pure IEEE-754 natural logarithm (bit-identical across x86-64, AArch64, and Wasm32; NaN for x < 0 or NaN, -Inf at 0, +Inf at +Inf).
   (def ann-ln ((x f64)) -> f64
-    (let* ((red (ln-reduce x 0))
-           (m (car red))
-           (e (cdr red))
-           (t1 (f64/ (f64- m 1.0) (f64+ m 1.0)))
-           (t2 (f64* t1 t1))
-           (p (f64+ 1.0
-                (f64* t2 (f64+ 0.3333333333333333
-                  (f64* t2 (f64+ 0.2
-                    (f64* t2 (f64+ 0.14285714285714285
-                      (f64* t2 (f64+ 0.1111111111111111
-                        (f64* t2 (f64+ 0.09090909090909091
-                          (f64* t2 (f64+ 0.07692307692307693
-                            (f64* t2 (f64+ 0.06666666666666667
-                              (f64* t2 0.058823529411764705))))))))))))))))))
-      (f64+ (f64* 2.0 (f64* t1 p)) (f64* (f64 e) 0.6931471805599453))))
+    (cond
+      ((or (not (f64= x x)) (f64< x 0.0)) (f64/ 0.0 0.0))
+      ((f64= x 0.0) (f64/ -1.0 0.0))
+      ((not (ann-finite? x)) x)
+      (t
+       (let* ((red (ln-reduce x 0))
+              (m (car red))
+              (e (cdr red))
+              (t1 (f64/ (f64- m 1.0) (f64+ m 1.0)))
+              (t2 (f64* t1 t1))
+              (p (f64+ 1.0
+                   (f64* t2 (f64+ 0.3333333333333333
+                     (f64* t2 (f64+ 0.2
+                       (f64* t2 (f64+ 0.14285714285714285
+                         (f64* t2 (f64+ 0.1111111111111111
+                           (f64* t2 (f64+ 0.09090909090909091
+                             (f64* t2 (f64+ 0.07692307692307693
+                               (f64* t2 (f64+ 0.06666666666666667
+                                 (f64* t2 0.058823529411764705))))))))))))))))))
+         (f64+ (f64* 2.0 (f64* t1 p)) (f64* (f64 e) 0.6931471805599453))))))
 
   ;; 4x-unrolled exact f64 squared L2 norm of data[off..end) (4 params -> unboxed xmm0 return!).
   (def- row-norm2-fast ((data f32-vec) (off i64) (end i64) (acc f64)) -> f64

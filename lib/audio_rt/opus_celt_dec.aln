@@ -1336,7 +1336,7 @@
                           (start i64) (end i64) (stream-ch i64) (is-plc bool))
     -> (values f64-vec CeltDecState rc/EcDec)
     (cond
-      ((or (fx< lm 0) (fx> lm 3) (fx< start 0) (fx> end 21) (fx> start end)
+      ((or (fx< lm 0) (fx> lm 3) (fx< start 0) (fx> end 21) (fx>= start end)
            (not (or (fx= stream-ch 1) (fx= stream-ch 2))))
        (values (f64-vec-make 0 0.0) st dec))
       ((or is-plc (fx<= len-bytes 1))
@@ -1379,7 +1379,7 @@
                              (compute-allocation-dec tbl start end offs cap trim bits1 stream-ch lm d10)
                              (bind (obe2 d12) (unquant-fine-loop start end stream-ch fq obe1 d11)
                                (let* ((norm-off (fx* m (i64-vec-ref eb start)))
-                                      (norm-sz (imax 1 (fx- (fx* m (i64-vec-ref eb 20)) norm-off))))
+                                      (norm-sz (imax 1 (fx- (fx* m (i64-vec-ref eb end)) norm-off))))
                                  (bind (x0 cms sd1 d13)
                                    (decode-all-bands-loop cidx cb-tab logn start start end stream-ch lm m (if is-tr m 1) n eb
                                                           pulses tf-res spread dual-st intens

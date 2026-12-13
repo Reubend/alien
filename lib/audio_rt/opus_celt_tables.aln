@@ -556,6 +556,8 @@
   ;; Decode `k` PVQ pulses in dimension `n >= 2` from `dec`, using O(1)/O(N) closed-form for `k in {1,2}` and `n in {2..5}`.
   (def celt-decode-pulses ((n i64) (k i64) (dec rc/EcDec)) -> (values i64-vec i64 rc/EcDec)
     (cond
+      ((or (fx< n 2) (fx<= k 0))
+       (values (i64-vec-make (if (fx> n 0) n 0) 0) 0 dec))
       ((fx= k 1)
        (bind (idx d1) (rc/ec-dec-uint dec (fxshl n 1))
          (let ((y0 (i64-vec-make n 0)))
@@ -605,6 +607,8 @@
   ;; Encode integer pulse vector `y[0..n)` (`sum |y| == k > 0`, `n >= 2`) into `enc` with closed-form for `k in {1,2}` and `n in {2..5}`.
   (def celt-encode-pulses ((y i64-vec) (n i64) (kmax i64) (enc rc/EcEnc)) -> rc/EcEnc
     (cond
+      ((or (fx< n 2) (fx<= kmax 0) (fx< (i64-vec-len y) n))
+       enc)
       ((fx= kmax 1)
        (rc/ec-enc-uint enc (find-k1-idx y 0 n) (fxshl n 1)))
       ((fx= kmax 2)
@@ -697,7 +701,8 @@
 
   ;; Apply CELT PVQ spreading rotation (`exp_rotation`) to `v[base .. base + len)`.
   (def celt-exp-rotation ((v !f64-vec) (base i64) (len i64) (dir i64) (stride i64) (k i64) (spread i64)) -> !f64-vec
-    (if (or (fx>= (fxshl k 1) len) (fx= spread 0))
+    (if (or (fx<= len 0) (fx<= stride 0) (fx< base 0) (fx> (fx+ base len) (f64-vec-len v))
+            (fx< k 0) (fx>= (fxshl k 1) len) (fx= spread 0))
       v
       (let* ((fac (case spread (1 15) (2 10) (else 5)))
              (gain (f64/ (f64 len) (f64 (fx+ len (fx* fac k)))))
