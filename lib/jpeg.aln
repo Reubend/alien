@@ -558,30 +558,13 @@
       ((fx= (i64-vec-ref sc-idx j) ci) t)
       (t (comp-in-scan? sc-idx ns ci (fx+ j 1)))))
 
-  ;; Dispatches a baseline single-component (ns=1) scan strictly in place on affine c_ci0 (zero cloning across multi-scans!).
-  (def- dispatch-base-1comp ((data str) (n i64) (end i64) (st1 JpegSt) (lim img/ImageLimits) (rem-work i64)
-                             (ctx jscan/ScanCtx) (ci0 i64) (c0 !i32-vec) (c1 !i32-vec)
-                             (c2 !i32-vec) (c3 !i32-vec)) -> (res/Result ProgLoopOut str)
-    (cond
-      ((fx= ci0 0)
-       (let* (((q0 !i32-vec) (jscan/decode-baseline-1comp-inplace ctx end (take-base-buf st1 0 c0)))
-              (tl (fx- (i32-vec-len q0) 4)) (err (i32-vec-ref q0 (fx+ tl 2))))
-         (if (not (fx= err 0)) (res/Err (jscan/scan-err-msg err))
-           (marker-loop data n (i32-vec-ref q0 tl) (i32-vec-ref q0 (fx+ tl 1)) st1 lim nil rem-work q0 c1 c2 c3))))
-      ((fx= ci0 1)
-       (let* (((q1 !i32-vec) (jscan/decode-baseline-1comp-inplace ctx end (take-base-buf st1 1 c1)))
-              (tl (fx- (i32-vec-len q1) 4)) (err (i32-vec-ref q1 (fx+ tl 2))))
-         (if (not (fx= err 0)) (res/Err (jscan/scan-err-msg err))
-           (marker-loop data n (i32-vec-ref q1 tl) (i32-vec-ref q1 (fx+ tl 1)) st1 lim nil rem-work c0 q1 c2 c3))))
-      ((fx= ci0 2)
-       (let* (((q2 !i32-vec) (jscan/decode-baseline-1comp-inplace ctx end (take-base-buf st1 2 c2)))
-              (tl (fx- (i32-vec-len q2) 4)) (err (i32-vec-ref q2 (fx+ tl 2))))
-         (if (not (fx= err 0)) (res/Err (jscan/scan-err-msg err))
-           (marker-loop data n (i32-vec-ref q2 tl) (i32-vec-ref q2 (fx+ tl 1)) st1 lim nil rem-work c0 c1 q2 c3))))
-      (t (let* (((q3 !i32-vec) (jscan/decode-baseline-1comp-inplace ctx end (take-base-buf st1 3 c3)))
-                (tl (fx- (i32-vec-len q3) 4)) (err (i32-vec-ref q3 (fx+ tl 2))))
-           (if (not (fx= err 0)) (res/Err (jscan/scan-err-msg err))
-             (marker-loop data n (i32-vec-ref q3 tl) (i32-vec-ref q3 (fx+ tl 1)) st1 lim nil rem-work c0 c1 c2 q3))))))
+  ;; Validated SOS scan header and context returned by parse-sos-header (zero mutual recursion with marker-loop).
+  (struct SosParsed (st JpegSt) (rem-work i64) (ctx jscan/ScanCtx) (ss i64) (ah i64) (ci0 i64))
+
+  ;; Outcome of a baseline multi-component scan returned by run-base-multi (zero mutual recursion with marker-loop).
+  (data BaseMultiRes
+    (BaseMultiFast (out ProgLoopOut))
+    (BaseMultiCont (pos i64) (mk i64) (st JpegSt)))
 
   ;; Prepares affine buffer for component ci in a multi-component scan: passes untouched c through unchanged (0 copy).
   (def- prep-multi-buf ((st JpegSt) (ci i64) (in-scan bool) (c !i32-vec)) -> !i32-vec
@@ -611,10 +594,10 @@
          (eq (resolve-colorspace-fields 3 (jpegst-comp-id st) (jpegst-saw-jfif st)
                                         (jpegst-saw-adobe st) (jpegst-adobe-transform st)) 'ycbcr)))
 
-  ;; Dispatches a baseline multi-component (ns>1) scan, using direct R5 flt=16+10 streaming on standard 4:2:0 YCbCr.
-  (def- dispatch-base-multi ((data str) (n i64) (end i64) (st1 JpegSt) (lim img/ImageLimits) (rem-work i64)
-                             (ctx jscan/ScanCtx) (c0 !i32-vec) (c1 !i32-vec)
-                             (c2 !i32-vec) (c3 !i32-vec)) -> (res/Result ProgLoopOut str)
+  ;; Runs a baseline multi-component (ns>1) scan, using direct R5 flt=16+10 on standard 4:2:0 YCbCr (non-recursive).
+  (def- run-base-multi ((data str) (n i64) (end i64) (st1 JpegSt) (rem-work i64)
+                        (ctx jscan/ScanCtx) (c0 !i32-vec) (c1 !i32-vec)
+                        (c2 !i32-vec) (c3 !i32-vec)) -> (res/Result BaseMultiRes str)
     (let ((fast-r
             (if (and (fx< rem-work 0) (fast-420-r5-ok? st1 ctx))
               (let* ((td0 (i64-vec-ref (jscan/scanctx-sc-td ctx) 0))
@@ -629,7 +612,7 @@
                                            q0 q1))
               (res/Err ""))))
       (match fast-r
-        ((res/Ok rgb) (res/Ok (make-progloopout st1 rem-work rgb)))
+        ((res/Ok rgb) (res/Ok (BaseMultiFast (make-progloopout st1 rem-work rgb))))
         ((res/Err _)
          (let* ((sc-idx (jscan/scanctx-sc-idx ctx))
                 (ns (jscan/scanctx-ns ctx))
@@ -648,67 +631,38 @@
                                                        (merge-multi-plane np old-p 1 t1)
                                                        (merge-multi-plane np old-p 2 t2)
                                                        (merge-multi-plane np old-p 3 t3)))))
-                (marker-loop data n (jscan/basescanout-pos r) (jscan/basescanout-marker r) st2 lim nil rem-work
-                             (i32-vec-make 0 0) (i32-vec-make 0 0) (i32-vec-make 0 0) (i32-vec-make 0 0))))))))))
+                (res/Ok (BaseMultiCont (jscan/basescanout-pos r) (jscan/basescanout-marker r) st2))))))))))
 
-  ;; Dispatches a validated SOS scan (baseline 1-comp/multi, progressive flat-DC, or 16-bit in-place progressive AC).
-  (def- dispatch-sos ((data str) (n i64) (end i64) (st JpegSt) (lim img/ImageLimits) (prog-only bool) (rem-work i64)
-                      (ctx jscan/ScanCtx) (ss i64) (ah i64) (ci0 i64) (c0 !i32-vec) (c1 !i32-vec) (c2 !i32-vec)
-                      (c3 !i32-vec)) -> (res/Result ProgLoopOut str)
-    (let* ((first (fx= (jpegst-scan-count st) 0))
-           (st1 (jpegst-with-scan-count st (fx+ (jpegst-scan-count st) 1))))
-      (cond
-        ((not (jpegst-progressive st))
-         (if (fx= (jscan/scanctx-ns ctx) 1)
-           (dispatch-base-1comp data n end st1 lim rem-work ctx ci0 c0 c1 c2 c3)
-           (dispatch-base-multi data n end st1 lim rem-work ctx c0 c1 c2 c3)))
-        ((fx= ss 0)
-         (let* (((p0 !i32-vec) (if first (alloc-comp-buf st 0) c0))
-                ((p1 !i32-vec) (if first (alloc-comp-buf st 1) c1))
-                ((p2 !i32-vec) (if first (alloc-comp-buf st 2) c2))
-                ((p3 !i32-vec) (if first (alloc-comp-buf st 3) c3))
-                (nf (jpegst-ncomp st)) (bw (jpegst-comp-bw st)) (bh (jpegst-comp-bh st))
-                (n0 (if (fx> nf 0) (fx* (i64-vec-ref bw 0) (i64-vec-ref bh 0)) 0))
-                (n1 (if (fx> nf 1) (fx* (i64-vec-ref bw 1) (i64-vec-ref bh 1)) 0))
-                (n2 (if (fx> nf 2) (fx* (i64-vec-ref bw 2) (i64-vec-ref bh 2)) 0))
-                (n3 (if (fx> nf 3) (fx* (i64-vec-ref bw 3) (i64-vec-ref bh 3)) 0)))
-           (match (jscan/decode-prog-dc-flat ctx end
-                    (i32-vec-make n0 0) (i32-vec-make n1 0) (i32-vec-make n2 0) (i32-vec-make n3 0))
-             ((res/Err e) (res/Err e))
-             ((res/Ok r)
-              (let* ((dcs (jscan/progdcout-coefs r))
-                     (sc-idx (jscan/scanctx-sc-idx ctx))
-                     (ns (jscan/scanctx-ns ctx))
-                     (ref (fx> ah 0))
-                     ((q0 !i32-vec) (if (and (fx> n0 0) (comp-in-scan? sc-idx ns 0 0)) (scatter-dc16-loop (vec-ref dcs 0) p0 0 n0 ref) p0))
-                     ((q1 !i32-vec) (if (and (fx> n1 0) (comp-in-scan? sc-idx ns 1 0)) (scatter-dc16-loop (vec-ref dcs 1) p1 0 n1 ref) p1))
-                     ((q2 !i32-vec) (if (and (fx> n2 0) (comp-in-scan? sc-idx ns 2 0)) (scatter-dc16-loop (vec-ref dcs 2) p2 0 n2 ref) p2))
-                     ((q3 !i32-vec) (if (and (fx> n3 0) (comp-in-scan? sc-idx ns 3 0)) (scatter-dc16-loop (vec-ref dcs 3) p3 0 n3 ref) p3)))
-                (marker-loop data n (jscan/progdcout-pos r) (jscan/progdcout-marker r) st1 lim prog-only rem-work q0 q1 q2 q3))))))
-        (t (let* (((p0 !i32-vec) (if first (alloc-comp-buf st 0) c0))
-                  ((p1 !i32-vec) (if first (alloc-comp-buf st 1) c1))
-                  ((p2 !i32-vec) (if first (alloc-comp-buf st 2) c2))
-                  ((p3 !i32-vec) (if first (alloc-comp-buf st 3) c3)))
-             (cond
-               ((fx= ci0 0)
-                (let* (((q0 !i32-vec) (jscan/decode-prog-ac-inplace ctx end p0))
-                       (tl (fx- (i32-vec-len q0) 4)) (err (i32-vec-ref q0 (fx+ tl 2))))
-                  (if (not (fx= err 0)) (res/Err (jscan/scan-err-msg err))
-                    (marker-loop data n (i32-vec-ref q0 tl) (i32-vec-ref q0 (fx+ tl 1)) st1 lim prog-only rem-work q0 p1 p2 p3))))
-               ((fx= ci0 1)
-                (let* (((q1 !i32-vec) (jscan/decode-prog-ac-inplace ctx end p1))
-                       (tl (fx- (i32-vec-len q1) 4)) (err (i32-vec-ref q1 (fx+ tl 2))))
-                  (if (not (fx= err 0)) (res/Err (jscan/scan-err-msg err))
-                    (marker-loop data n (i32-vec-ref q1 tl) (i32-vec-ref q1 (fx+ tl 1)) st1 lim prog-only rem-work p0 q1 p2 p3))))
-               ((fx= ci0 2)
-                (let* (((q2 !i32-vec) (jscan/decode-prog-ac-inplace ctx end p2))
-                       (tl (fx- (i32-vec-len q2) 4)) (err (i32-vec-ref q2 (fx+ tl 2))))
-                  (if (not (fx= err 0)) (res/Err (jscan/scan-err-msg err))
-                    (marker-loop data n (i32-vec-ref q2 tl) (i32-vec-ref q2 (fx+ tl 1)) st1 lim prog-only rem-work p0 p1 q2 p3))))
-               (t (let* (((q3 !i32-vec) (jscan/decode-prog-ac-inplace ctx end p3))
-                         (tl (fx- (i32-vec-len q3) 4)) (err (i32-vec-ref q3 (fx+ tl 2))))
-                    (if (not (fx= err 0)) (res/Err (jscan/scan-err-msg err))
-                      (marker-loop data n (i32-vec-ref q3 tl) (i32-vec-ref q3 (fx+ tl 1)) st1 lim prog-only rem-work p0 p1 p2 q3))))))))))
+  ;; Runs flat progressive DC scan without touching c0..c3 (non-recursive).
+  (def- run-prog-dc ((st JpegSt) (ctx jscan/ScanCtx) (end i64)) -> (res/Result jscan/ProgDcOut str)
+    (let* ((nf (jpegst-ncomp st)) (bw (jpegst-comp-bw st)) (bh (jpegst-comp-bh st))
+           (n0 (if (fx> nf 0) (fx* (i64-vec-ref bw 0) (i64-vec-ref bh 0)) 0))
+           (n1 (if (fx> nf 1) (fx* (i64-vec-ref bw 1) (i64-vec-ref bh 1)) 0))
+           (n2 (if (fx> nf 2) (fx* (i64-vec-ref bw 2) (i64-vec-ref bh 2)) 0))
+           (n3 (if (fx> nf 3) (fx* (i64-vec-ref bw 3) (i64-vec-ref bh 3)) 0)))
+      (jscan/decode-prog-dc-flat ctx end
+        (i32-vec-make n0 0) (i32-vec-make n1 0) (i32-vec-make n2 0) (i32-vec-make n3 0))))
+
+  ;; Allocates c on first progressive scan and scatters decoded flat DC values when component ci is in the scan.
+  (def- scatter-prog-dc-comp ((st JpegSt) (dcs (vec i32-vec)) (sc-idx i64-vec) (ns i64) (ci i64)
+                              (ref bool) (first bool) (c !i32-vec)) -> !i32-vec
+    (let* (((p !i32-vec) (if first (alloc-comp-buf st ci) c))
+           (nf (jpegst-ncomp st))
+           (nb (if (fx< ci nf) (fx* (i64-vec-ref (jpegst-comp-bw st) ci) (i64-vec-ref (jpegst-comp-bh st) ci)) 0)))
+      (if (and (fx> nb 0) (comp-in-scan? sc-idx ns ci 0))
+        (scatter-dc16-loop (vec-ref dcs ci) p 0 nb ref)
+        p)))
+
+  ;; Runs one in-place single-component baseline or progressive AC scan on affine c_ci (trailer holds pos, mk, err).
+  (def- run-inplace-1comp ((prog bool) (st1 JpegSt) (ctx jscan/ScanCtx) (end i64) (ci i64)
+                           (first bool) (c !i32-vec)) -> !i32-vec
+    (if prog
+      (jscan/decode-prog-ac-inplace ctx end (if first (alloc-comp-buf st1 ci) c))
+      (jscan/decode-baseline-1comp-inplace ctx end (take-base-buf st1 ci c))))
+
+  ;; Prepares untouched component buffer for a single-component scan (allocates on first progressive scan).
+  (def- prep-other-1comp ((prog bool) (st1 JpegSt) (ci i64) (first bool) (c !i32-vec)) -> !i32-vec
+    (if (and prog first) (alloc-comp-buf st1 ci) c))
 
   ;; Classifies a rejected SOS header spec into an exact spectral or successive-approximation diagnostic.
   (def- sos-spec-err ((prog bool) (ns i64) (ss i64) (se i64) (ah i64) (al i64)) -> str
@@ -737,9 +691,8 @@
         (sos-blk-sum st sc-idx (fx+ j 1) ns
                      (fx+ acc (fx* (i64-vec-ref (jpegst-comp-h st) ci) (i64-vec-ref (jpegst-comp-v st) ci)))))))
 
-  ;; Parses SOS header, validates P13 jpeg-scan-spec-ok + progressive state (M7) and latches DQT (L2), then dispatches scan.
-  (def- handle-sos ((data str) (n i64) (off i64) (end i64) (st JpegSt) (lim img/ImageLimits) (prog-only bool) (rem-work i64)
-                    (c0 !i32-vec) (c1 !i32-vec) (c2 !i32-vec) (c3 !i32-vec)) -> (res/Result ProgLoopOut str)
+  ;; Parses SOS header, validates P13 jpeg-scan-spec-ok + progressive state (M7) and latches DQT (L2), returning SosParsed.
+  (def- parse-sos-header ((data str) (n i64) (off i64) (end i64) (st JpegSt) (rem-work i64)) -> (res/Result SosParsed str)
     (cond
       ((not (jpegst-has-sof st)) (res/Err "jpeg: SOS before SOF frame header"))
       ((fx< (fx- end off) 6) (res/Err "jpeg: truncated SOS header"))
@@ -783,8 +736,7 @@
                                                 (jpegst-comp-bw st-p) (jpegst-comp-cbw st-p) (jpegst-comp-cbh st-p)
                                                 (jpegst-mcu-cols st-p) (jpegst-mcu-rows st-p) (jpegst-dri st-p)
                                                 ss se ah al (jpegst-qts st-p) (jpegst-dc-tabs st-p) (jpegst-ac-tabs st-p))))
-                                    (dispatch-sos data n end st-p lim prog-only rw1 ctx ss ah (i64-vec-ref (soscomps-idx sc3) 0)
-                                                  c0 c1 c2 c3))))))))))))))))))
+                                    (res/Ok (make-sosparsed st-p rw1 ctx ss ah (i64-vec-ref (soscomps-idx sc3) 0))))))))))))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Marker loop and final plane/color assembly
@@ -922,7 +874,67 @@
                          (res/Err "jpeg: invalid DRI segment length")
                          (marker-loop data n end 0 (jpegst-with-dri st0 (be16 data off)) lim prog-only rw1 c0 c1 c2 c3)))
                       ((fx= mk 218)
-                       (handle-sos data n off end st0 lim prog-only rw1 c0 c1 c2 c3))
+                       (match (parse-sos-header data n off end st0 rw1)
+                         ((res/Err e) (res/Err e))
+                         ((res/Ok sp)
+                          (let* ((st-p (sosparsed-st sp)) (rw2 (sosparsed-rem-work sp)) (ctx (sosparsed-ctx sp))
+                                 (first (fx= (jpegst-scan-count st-p) 0)) (prog (jpegst-progressive st-p))
+                                 (st1 (jpegst-with-scan-count st-p (fx+ (jpegst-scan-count st-p) 1))))
+                            (cond
+                              ((and (not prog) (fx> (jscan/scanctx-ns ctx) 1))
+                               (match (run-base-multi data n end st1 rw2 ctx c0 c1 c2 c3)
+                                 ((res/Err e) (res/Err e))
+                                 ((res/Ok bm)
+                                  (match bm
+                                    ((BaseMultiFast out) (res/Ok out))
+                                    ((BaseMultiCont p2 m2 st2)
+                                     (marker-loop data n p2 m2 st2 lim nil rw2
+                                                  (i32-vec-make 0 0) (i32-vec-make 0 0) (i32-vec-make 0 0) (i32-vec-make 0 0)))))))
+                              ((and prog (fx= (sosparsed-ss sp) 0))
+                               (match (run-prog-dc st-p ctx end)
+                                 ((res/Err e) (res/Err e))
+                                 ((res/Ok r)
+                                  (let* ((dcs (jscan/progdcout-coefs r)) (si (jscan/scanctx-sc-idx ctx))
+                                         (ns (jscan/scanctx-ns ctx)) (rf (fx> (sosparsed-ah sp) 0)))
+                                    (marker-loop data n (jscan/progdcout-pos r) (jscan/progdcout-marker r) st1 lim prog-only rw2
+                                                 (scatter-prog-dc-comp st-p dcs si ns 0 rf first c0)
+                                                 (scatter-prog-dc-comp st-p dcs si ns 1 rf first c1)
+                                                 (scatter-prog-dc-comp st-p dcs si ns 2 rf first c2)
+                                                 (scatter-prog-dc-comp st-p dcs si ns 3 rf first c3))))))
+                              (t (let ((ci0 (sosparsed-ci0 sp)))
+                                   (cond
+                                     ((fx= ci0 0)
+                                      (let* (((q0 !i32-vec) (run-inplace-1comp prog st1 ctx end 0 first c0))
+                                             (tl (fx- (i32-vec-len q0) 4)) (err (i32-vec-ref q0 (fx+ tl 2))))
+                                        (if (not (fx= err 0)) (res/Err (jscan/scan-err-msg err))
+                                          (marker-loop data n (i32-vec-ref q0 tl) (i32-vec-ref q0 (fx+ tl 1)) st1 lim prog-only rw2 q0
+                                                       (prep-other-1comp prog st1 1 first c1)
+                                                       (prep-other-1comp prog st1 2 first c2)
+                                                       (prep-other-1comp prog st1 3 first c3)))))
+                                     ((fx= ci0 1)
+                                      (let* (((q1 !i32-vec) (run-inplace-1comp prog st1 ctx end 1 first c1))
+                                             (tl (fx- (i32-vec-len q1) 4)) (err (i32-vec-ref q1 (fx+ tl 2))))
+                                        (if (not (fx= err 0)) (res/Err (jscan/scan-err-msg err))
+                                          (marker-loop data n (i32-vec-ref q1 tl) (i32-vec-ref q1 (fx+ tl 1)) st1 lim prog-only rw2
+                                                       (prep-other-1comp prog st1 0 first c0) q1
+                                                       (prep-other-1comp prog st1 2 first c2)
+                                                       (prep-other-1comp prog st1 3 first c3)))))
+                                     ((fx= ci0 2)
+                                      (let* (((q2 !i32-vec) (run-inplace-1comp prog st1 ctx end 2 first c2))
+                                             (tl (fx- (i32-vec-len q2) 4)) (err (i32-vec-ref q2 (fx+ tl 2))))
+                                        (if (not (fx= err 0)) (res/Err (jscan/scan-err-msg err))
+                                          (marker-loop data n (i32-vec-ref q2 tl) (i32-vec-ref q2 (fx+ tl 1)) st1 lim prog-only rw2
+                                                       (prep-other-1comp prog st1 0 first c0)
+                                                       (prep-other-1comp prog st1 1 first c1) q2
+                                                       (prep-other-1comp prog st1 3 first c3)))))
+                                     (t
+                                      (let* (((q3 !i32-vec) (run-inplace-1comp prog st1 ctx end 3 first c3))
+                                             (tl (fx- (i32-vec-len q3) 4)) (err (i32-vec-ref q3 (fx+ tl 2))))
+                                        (if (not (fx= err 0)) (res/Err (jscan/scan-err-msg err))
+                                          (marker-loop data n (i32-vec-ref q3 tl) (i32-vec-ref q3 (fx+ tl 1)) st1 lim prog-only rw2
+                                                       (prep-other-1comp prog st1 0 first c0)
+                                                       (prep-other-1comp prog st1 1 first c1)
+                                                       (prep-other-1comp prog st1 2 first c2) q3))))))))))))
                       ((and (fx>= mk 224) (fx<= mk 239))
                        (let ((st1 (if (fx= (jpegst-scan-count st0) 0) (parse-app mk data off end st0) st0)))
                          (marker-loop data n end 0 st1 lim prog-only rw1 c0 c1 c2 c3)))

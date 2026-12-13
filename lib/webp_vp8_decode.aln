@@ -654,34 +654,26 @@
                (ndq (if (fx= bidx 15) (i64-vec-ref m2 450) dq-f)))
           (parse-mb-blocks-slow! s m2 probs t0 ndq (fx+ bidx 1))))))
 
-  ;; Tail-called cold handler for finishing block bidx (at eob n) and advancing to bidx + 1 (keeps main loop call-free).
-  (def- parse-mb-finish-blk! ((s str) (mbst !i64-vec) (probs u8-vec) (norm256 u8-vec) (t0 Vp8Tables)
-                              (dq-f i64) (bidx i64) (n i64) (first i64)
-                              (pos i64) (val i64) (rng i64) (bits i64)) -> !i64-vec
-    (let* (((m1 !i64-vec) (finish-blk! mbst bidx n first))
-           (ndq (if (fx= bidx 15) (fx+ (i64-vec-ref m1 450) 0) dq-f))
-           (nf (if (fx= bidx 15) 0 first)))
-      (parse-mb-blocks-fast! s m1 probs norm256 t0 ndq
-                             (fxor (fx+ bidx 1) (fxor (fxshl nf 8) 4194304)) pos val rng bits)))
+  ;; Inline block-finish step returning directly to parse-mb-blocks-fast! via self-tail-call (O(1) Wasm32 stack).
+  (defmacro finish-blk-cont! (s mbst probs norm256 t0 dq-f bidx n first pos val rng bits)
+    `(let* (((m1# !i64-vec) (finish-blk! ,mbst ,bidx ,n ,first))
+            (ndq# (if (fx= ,bidx 15) (fx+ (i64-vec-ref m1# 450) 0) ,dq-f))
+            (nf# (if (fx= ,bidx 15) 0 ,first)))
+       (parse-mb-blocks-fast! ,s m1# ,probs ,norm256 ,t0 ndq#
+                              (fxor (fx+ ,bidx 1) (fxor (fxshl nf# 8) 4194304)) ,pos ,val ,rng ,bits)))
 
-  ;; Tail-called cold handler for coefficient magnitude >= 2 + sign (keeps parse-mb-blocks-fast! 100% call-free!).
-  (def- parse-mb-ge2! ((s str) (mbst !i64-vec) (probs u8-vec) (norm256 u8-vec) (t0 Vp8Tables)
-                       (dq-f i64) (bidx i64) (n i64) (pbase i64)
-                       (pos i64) (val i64) (rng i64) (bits i64)) -> !i64-vec
+  ;; Non-recursive cold step handler for coefficient magnitude >= 2 + sign (returns updated mbst for O(1) Wasm32 stack).
+  (def- parse-mb-ge2-step! ((s str) (mbst !i64-vec) (probs u8-vec) (t0 Vp8Tables)
+                            (dq-f i64) (bidx i64) (n i64) (pbase i64)
+                            (pos i64) (val i64) (rng i64) (bits i64)) -> !i64-vec
     (let* (((sv !i64-vec) (decode-mag-ge2! s mbst probs pbase t0 pos val rng bits))
            (smag (i64-vec-ref sv 6))
            (dq (if (fx> n 0) (fxand (fxshr dq-f 16) 65535) (fxand dq-f 65535)))
            (c (pred/vp8-s16 (fx* smag dq)))
-           (dst (if (fx= bidx 24) 8 (fx+ 64 (fxshl bidx 4))))
-           (p6 (fx+ (i64-vec-ref sv 0) 0)) (v6 (fx+ (i64-vec-ref sv 2) 0))
-           (r6 (fx+ (i64-vec-ref sv 3) 0)) (bi6 (fx+ (i64-vec-ref sv 4) 0)) (ef6 (i64-vec-ref sv 5))
-           ((m1 !i64-vec) (i64-vec-set sv (fx+ dst (zz-inl n)) c)))
-      (if (fx= ef6 0)
-        (parse-mb-blocks-fast! s m1 probs norm256 t0 dq-f
-                               (fxor bidx (fxor (fxshl (fx+ n 1) 8) 2949120)) p6 v6 r6 bi6)
-        m1)))
+           (dst (if (fx= bidx 24) 8 (fx+ 64 (fxshl bidx 4)))))
+      (i64-vec-set sv (fx+ dst (zz-inl n)) c)))
 
-  ;; Inline fall-through coefficient body after EOB == 1 (decodes p[1]=zero, p[2]=one, sign, or tail-calls parse-mb-ge2!).
+  ;; Inline fall-through coefficient body after EOB == 1 (decodes p[1]=zero, p[2]=one, sign, or cold ge2 step).
   (defmacro parse-coeff-after-eob! (s mbst probs norm256 t0 dq-f bidx n pbase pos val rng bits)
     `(if-bool-bit-nr! v2# r2# bi2# ,val ,rng ,bits (u8-vec-ref ,probs (fx+ ,pbase 1)) ,norm256
        (parse-mb-blocks-fast! ,s ,mbst ,probs ,norm256 ,t0 ,dq-f (fxor ,bidx (fxshl (fx+ ,n 1) 8)) ,pos v2# r2# bi2#)
@@ -697,7 +689,14 @@
            (parse-mb-blocks-fast! ,s (i64-vec-set ,mbst (fx+ dst# (zz-inl ,n)) c#) ,probs ,norm256 ,t0 ,dq-f
                                   (fxor ,bidx (fxor (fxshl (fx+ ,n 1) 8) 1507328))
                                   ,pos v4# (fxshl r4# 1) (fx- bi3# 1)))
-         (parse-mb-ge2! ,s ,mbst ,probs ,norm256 ,t0 ,dq-f ,bidx ,n ,pbase ,pos v3# r3# bi3#))))
+         (let* (((m1# !i64-vec) (parse-mb-ge2-step! ,s ,mbst ,probs ,t0 ,dq-f ,bidx ,n ,pbase ,pos v3# r3# bi3#))
+                (ef# (i64-vec-ref m1# 5)))
+           (if (fx= ef# 0)
+             (let ((p6# (fx+ (i64-vec-ref m1# 0) 0)) (v6# (fx+ (i64-vec-ref m1# 2) 0))
+                   (r6# (fx+ (i64-vec-ref m1# 3) 0)) (bi6# (fx+ (i64-vec-ref m1# 4) 0)))
+               (parse-mb-blocks-fast! ,s m1# ,probs ,norm256 ,t0 ,dq-f
+                                      (fxor ,bidx (fxor (fxshl (fx+ ,n 1) 8) 2949120)) p6# v6# r6# bi6#))
+             m1#)))))
 
   ;; Cold tail-called EOF fallback for mid-block slow residual decoding (keeps parse-mb-blocks-fast! 100% call-free!).
   (def- parse-mb-eof-slow! ((s str) (mbst !i64-vec) (probs u8-vec) (t0 Vp8Tables)
@@ -736,7 +735,7 @@
               (parse-mb-blocks-slow! s (store-bool-st! mbst pos val rng bits 0 0) probs t0 dq-f bidx))
              (t (parse-mb-eof-slow! s mbst probs t0 dq-f bidx n ce first tbase pos val rng bits)))))
         ((fx>= n 16)
-         (parse-mb-finish-blk! s mbst probs norm256 t0 dq-f bidx 16 first pos val rng bits))
+         (finish-blk-cont! s mbst probs norm256 t0 dq-f bidx 16 first pos val rng bits))
         ((or (fx= ce 64) (fx= (fxand ce 1) 1))
          (let* ((is-st (fx= ce 64))
                 (n0 (if is-st first n))
@@ -748,7 +747,7 @@
                            (fx+ tbase (fx+ (if (fx= first 0) 0 33) ctx11)))
                          (fx+ tbase (fx+ (band33-inl n) (fxshr ce 1))))))
            (if-bool-bit-nr! v1 r1 bi1 val rng bits (u8-vec-ref probs pbase) norm256
-             (parse-mb-finish-blk! s mbst probs norm256 t0 dq-f bidx n0 first pos v1 r1 bi1)
+             (finish-blk-cont! s mbst probs norm256 t0 dq-f bidx n0 first pos v1 r1 bi1)
              (parse-coeff-after-eob! s mbst probs norm256 t0 dq-f bidx n0 pbase pos v1 r1 bi1))))
         (t
          (let ((pbase (fx+ tbase (fx+ (band33-inl n) (fxshr ce 1)))))
@@ -1833,20 +1832,20 @@
                        (match (parse-p0-header s start (fx+ (fx+ start 10) p0-len) end w h mb-w mb-h (vp8tables-norm t0))
                          ((res/Err e) (res/Err e))
                          ((res/Ok ph)
-                          (let* ((hdr (car ph))
-                                 (row-base (fx+ 11 (fxshl mb-w 2)))
-                                 (p0-sz (fx+ row-base (fx* mb-w 20)))
-                                 ((p0-init !i64-vec) (copy-i64! (cdr ph) 0 (i64-vec-make p0-sz 0) 0 0 7))
-                                 ((parts !i64-vec) (vp8-init-parts-flat! (vp8hdr-part-starts hdr) (vp8hdr-part-ends hdr)
-                                                                         0 (vp8hdr-n-parts hdr)
-                                                                         (i64-vec-make (fx* (vp8hdr-n-parts hdr) 7) 0)))
-                                 (y-sz (fxshl mbs 8))
-                                 (uv-sz (fxshl mbs 6))
-                                 (lf-sz (if (fx> (vp8hdr-lf-level hdr) 0) (fxshl mbs 2) 0)))
-                            (let* ((rr-sz (fx+ (fxand (fx+ 71 (fxshl mb-w 1)) -8)
-                                               (if (fx<= mb-w 1024) (fx* mb-w 896) 0)))
-                                   ((v8-init !u8-vec) (build-v8-r5-tab hdr t0 p0-init)))
-                              (decode-mbs-full! s p0-init parts (i64-vec-make 466 0) hdr t0
-                                                v8-init (u8-vec-make rr-sz 0) 0 -1 0 mb-h row-base
-                                                (u8-vec-make y-sz 0) (u8-vec-make uv-sz 0) (u8-vec-make uv-sz 0)
-                                                (u8-vec-make lf-sz 0))))))))))))))))))
+                           (let* ((hdr (car ph))
+                                  (row-base (fx+ 11 (fxshl mb-w 2)))
+                                  (p0-sz (fx+ row-base (fx* mb-w 20)))
+                                  ((p0-init !i64-vec) (copy-i64! (cdr ph) 0 (i64-vec-make p0-sz 0) 0 0 7))
+                                  ((parts !i64-vec) (vp8-init-parts-flat! (vp8hdr-part-starts hdr) (vp8hdr-part-ends hdr)
+                                                                          0 (vp8hdr-n-parts hdr)
+                                                                          (i64-vec-make (fx* (vp8hdr-n-parts hdr) 7) 0)))
+                                  (y-sz (fxshl mbs 8))
+                                  (uv-sz (fxshl mbs 6))
+                                  (lf-sz (if (fx> (vp8hdr-lf-level hdr) 0) (fxshl mbs 2) 0))
+                                  (rr-sz (fx+ (fxand (fx+ 71 (fxshl mb-w 1)) -8)
+                                              (if (fx<= mb-w 1024) (fx* mb-w 896) 0)))
+                                  ((v8-init !u8-vec) (build-v8-r5-tab hdr t0 p0-init)))
+                             (decode-mbs-full! s p0-init parts (i64-vec-make 466 0) hdr t0
+                                               v8-init (u8-vec-make rr-sz 0) 0 -1 0 mb-h row-base
+                                               (u8-vec-make y-sz 0) (u8-vec-make uv-sz 0) (u8-vec-make uv-sz 0)
+                                               (u8-vec-make lf-sz 0)))))))))))))))))

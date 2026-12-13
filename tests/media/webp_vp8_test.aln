@@ -1219,6 +1219,24 @@
                  (fx+ (check-hasnz-wrap-one 35 2048 0 "hasnz wrap q=35 +2048")
                       (check-hasnz-wrap-one 99 2048 0 "hasnz wrap q=99 +2048"))))))
 
+;; Group 13: Dense all-ge2 16x16 VP8 keyframe exercises all 24 blocks x 16 |coeff|>=2 steps in parse-mb-blocks-fast!
+;; to guarantee O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call.
+(def- test-vp8-dense-ge2-o1-stack () -> i64 (!io)
+  (let* ((p0 (bytes-from-tvec (u8-vec-make 256 0) 0 256))
+         (p1 (bytes-from-tvec (u8-vec-make 4096 255) 0 4096))
+         (frame (mk-vp8-frame 16 16 p0 p1))
+         (wbytes (riff-webp (riff-chunk "VP8 " frame)))
+         (r-dec (webp/webp-decode wbytes))
+         (r-yuv (vd/vp8-decode-yuv-limits frame 0 (len frame) 16383 16383 8388608 33554432)))
+    (fx+ (check (match r-dec
+                  ((res/Ok im) (and (fx= (img/image-width im) 16) (fx= (img/image-height im) 16)))
+                  ((res/Err _) nil))
+                "vp8 dense ge2 webp-decode O(1) stack")
+         (check (match r-yuv
+                  ((res/Ok yuv) (and (fx= (vd/vp8yuv-width yuv) 16) (fx= (vd/vp8yuv-height yuv) 16)))
+                  ((res/Err _) nil))
+                "vp8 dense ge2 yuv decode O(1) stack"))))
+
 ;; Shared test driver for both presubmit (n=2,000) and full (n=100,000) tiers.
 (def- run-suite ((n-mut i64)) -> str (!io)
   (let ((fails (fx+ (test-bool-and-geom)
@@ -1232,7 +1250,8 @@
                                                        (fx+ (test-prealloc-and-alph-adj)
                                                             (fx+ (test-trackb-hardening)
                                                                  (fx+ (test-w38-conformance)
-                                                                      (test-w42-hasnz-wrap-parity))))))))))))))
+                                                                      (fx+ (test-w42-hasnz-wrap-parity)
+                                                                           (test-vp8-dense-ge2-o1-stack)))))))))))))))
     (if (fx= fails 0)
       (cat "MEDIA_WEBP_VP8_OK n=" (str n-mut) " transcript=" (run-mutants n-mut))
       (error (cat "MEDIA_WEBP_VP8_FAIL count=" (str fails))))))
