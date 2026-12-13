@@ -6347,9 +6347,13 @@ private fun xaAirRtW1dExtBytesPrescan(): Any? {
                                         listOf(
                                             "if",
                                             listOf(
-                                                "and",
-                                                listOf("==", "sub", 64L),
-                                                listOf("==", listOf("load", "i64", listOf("i64->ptr", "obj"), 8L), 7L)
+                                                "or",
+                                                listOf("==", "sub", 96L),
+                                                listOf(
+                                                    "and",
+                                                    listOf("==", "sub", 64L),
+                                                    listOf("==", listOf("load", "i64", listOf("i64->ptr", "obj"), 8L), 7L)
+                                                )
                                             ),
                                             listOf("progn", listOf("set!", "found", 1L), listOf("break"))
                                         ),

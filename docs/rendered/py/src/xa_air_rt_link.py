@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 92 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 116 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -691,6 +691,21 @@ def xa_air_rt_bclo_table_b(m1):
         ["ext_bytes_p", 1, "rt_ext_bytes_p"],
         ["ext_bytes_from_str", 1, "rt_ext_bytes_from_str"],
         ["ext_bytes_len", 1, "rt_ext_bytes_len"],
+        ["mut_bytes_p", 1, "rt_mut_bytes_p"],
+        ["mut_bytes_len", 1, "rt_mut_bytes_len"],
+        ["mut_bytes_u8_at", 2, "rt_mut_bytes_u8_at"],
+        ["mut_bytes_u16_at", 2, "rt_mut_bytes_u16_at"],
+        ["mut_bytes_u32_at", 2, "rt_mut_bytes_u32_at"],
+        ["mut_bytes_i64_at", 2, "rt_mut_bytes_i64_at"],
+        ["mut_bytes_set_u8", 3, "rt_mut_bytes_set_u8"],
+        ["mut_bytes_set_u16", 3, "rt_mut_bytes_set_u16"],
+        ["mut_bytes_set_u32", 3, "rt_mut_bytes_set_u32"],
+        ["mut_bytes_set_i64", 3, "rt_mut_bytes_set_i64"],
+        ["mut_bytes_fill", 4, "rt_mut_bytes_fill"],
+        ["mut_bytes_copy_from", 5, "rt_mut_bytes_copy_from"],
+        ["mut_bytes_swizzle4", 6, "rt_mut_bytes_swizzle4"],
+        ["mut_bytes_color_conv", 9, "rt_mut_bytes_color_conv"],
+        ["mut_bytes_png_unfilter", 9, "rt_mut_bytes_png_unfilter"],
         ["ext_bytes_u8_at", 2, "rt_ext_bytes_u8_at"],
         ["ext_bytes_u16_at", 2, "rt_ext_bytes_u16_at"],
         ["ext_bytes_u32_at", 2, "rt_ext_bytes_u32_at"],
@@ -2262,11 +2277,560 @@ def xa_air_rt_diet_ref_bits_lo(nm, bits):
             al_equal(nm, "rt_b_i64_vec_count_distinct_sel") or
             al_equal(nm, "rt_b_i64_vec_hash_sum") or
             al_equal(nm, "rt_b_sys_fd_read_bytes") or
-            al_equal(nm, "rt_ffi_read_bytes"))
+            al_equal(nm, "rt_ffi_read_bytes") or
+            al_truthy(string_eq_at(nm, 0, "rt_b_r5_")) or
+            al_truthy(string_eq_at(nm, 0, "rt_fbip_r5_")))
         else b5
     )
     if al_truthy(xa_air_rt_diet_has_sub_p(nm, "slice")):
         return (b6 | 128)
     else:
         return b6
+
+# True when `rtn` is the multiplexed R5 builtin entrypoint eligible for per-codec specialization.
+# local
+def xa_air_r5sp_target_p(rtn):
+    return (
+        al_equal(rtn, "rt_b_u8_vec_png_unfilter_row") or
+        al_equal(rtn, "rt_fbip_u8_vec_png_unfilter_row")
+    )
+
+# Quick check whether any instruction or terminator in block `blk` calls the multiplexed R5 entrypoint.
+# local
+def xa_air_r5sp_blk_has_p(insts, i, n, tm):
+    if (i >= n):
+        top = xa_air_term_op(tm)
+        targs = xa_air_term_args(tm)
+        return (
+            (xa_air_r5sp_target_p(xa_air_v_callee_name(targs)) if pairp(targs) else None)
+            if al_equal((top if stringp(top) else str(top)), "tailcall.rt")
+            else None
+        )
+    else:
+        ins = al_vec_ref(insts, i)
+        op = xa_air_inst_op(ins)
+        args = xa_air_inst_args(ins)
+        if (al_equal((op if stringp(op) else str(op)), "call.rt") and
+            pairp(args) and
+            al_truthy(xa_air_r5sp_target_p(xa_air_v_callee_name(args)))):
+            return True
+        else:
+            return xa_air_r5sp_blk_has_p(insts, al_wrap((i + 1)), n, tm)
+
+# Quick check whether any block in `blocks` calls the multiplexed R5 entrypoint.
+# local
+def xa_air_r5sp_blks_has_p(blocks, i, nb):
+    if (i >= nb):
+        return None
+    else:
+        blk = al_vec_ref(blocks, i)
+        if al_truthy(xa_air_r5sp_blk_has_p(xa_air_blk_insts(blk), 0, al_len(xa_air_blk_insts(blk)), xa_air_blk_term(blk))):
+            return True
+        else:
+            return xa_air_r5sp_blks_has_p(blocks, al_wrap((i + 1)), nb)
+
+# Quick module-level check whether any function in `fns` calls the multiplexed R5 entrypoint.
+# local
+def xa_air_r5sp_mod_has_p(fns):
+    if (fns is None):
+        return None
+    elif al_truthy(xa_air_r5sp_blks_has_p(xa_air_fn_blocks(head(fns)), 0, al_len(xa_air_fn_blocks(head(fns))))):
+        return True
+    else:
+        return xa_air_r5sp_mod_has_p(tail(fns))
+
+# Resolve an AIR-L i64 operand to a constant integer from `imm-i` or `ci64-m`, else nil.
+# local
+def xa_air_r5sp_i64(opnd, ci64_m):
+    if (not pairp(opnd)):
+        return None
+    elif al_eq(head(opnd), sym("imm-i")):
+        return cons(True, nth(1, opnd))
+    elif al_eq(head(opnd), sym("var")):
+        return ci64_m.get(nth(1, opnd))
+    else:
+        return None
+
+# Resolve an AIR-L val operand to a known constant fixnum `(t . K)` from `cfix-m`, else nil.
+# local
+def xa_air_r5sp_cfix(opnd, cfix_m):
+    if (pairp(opnd) and al_eq(head(opnd), sym("var"))):
+        return cfix_m.get(nth(1, opnd))
+    else:
+        return None
+
+# True when an AIR-L val operand is proven to be a fixnum in `0..6`.
+# local
+def xa_air_r5sp_in06_p(opnd, in06_m):
+    return (
+        pairp(opnd) and
+        (al_eq(head(opnd), sym("var")) and al_bool((not (in06_m.get(nth(1, opnd)) is None))))
+    )
+
+# Propagate `ci64-m`, `cfix-m`, and `in06-m` across one block's instructions.
+# local
+def xa_air_r5sp_scan_insts(insts, i, n, ret06_m, ci64, cfix, in06, chg):
+    if (i >= n):
+        return [ci64, cfix, in06, chg]
+    else:
+        ins = al_vec_ref(insts, i)
+        dsts = xa_air_inst_dsts(ins)
+        if ((dsts is None) or (not (tail(dsts) is None))):
+            return xa_air_r5sp_scan_insts(insts, al_wrap((i + 1)), n, ret06_m, ci64, cfix, in06, chg)
+        else:
+            dn = head(head(dsts))
+            op0 = xa_air_inst_op(ins)
+            op = (op0 if stringp(op0) else str(op0))
+            args = xa_air_inst_args(ins)
+            r = ((
+                lambda a0:
+                    (
+                        (
+                            lambda k:
+                                (
+                                    lambda c2:
+                                        (
+                                            lambda c3:
+                                                [
+                                                    ci64,
+                                                    (map_put(cfix, dn, cons(True, k)) if al_truthy(c2) else cfix),
+                                                    (map_put(in06, dn, True) if al_truthy(c3) else in06),
+                                                    (chg if al_truthy(chg) else (c2 if al_truthy(c2) else c3))
+                                                ]
+                                        )((al_bool((k >= 0)) and (al_bool((k <= 6)) and al_bool((in06.get(dn) is None)))))
+                                )(al_bool((cfix.get(dn) is None)))
+                        )(nth(1, a0))
+                        if (pairp(a0) and al_eq(head(a0), sym("imm-i")) and al_truthy(xa_air_l_fixnum_fits(nth(1, a0))))
+                        else [ci64, cfix, in06, chg]
+                    )
+            )(nth(0, args)) if (al_equal(op, "h.const") and pairp(args)) else ((
+                lambda a0:
+                    (
+                        lambda iv:
+                            (
+                                lambda fv:
+                                    (
+                                        lambda i06:
+                                            (
+                                                lambda c1:
+                                                    (
+                                                        lambda c2:
+                                                            (
+                                                                lambda c3:
+                                                                    [
+                                                                        (map_put(ci64, dn, iv) if al_truthy(c1) else ci64),
+                                                                        (map_put(cfix, dn, fv) if al_truthy(c2) else cfix),
+                                                                        (map_put(in06, dn, True) if al_truthy(c3) else in06),
+                                                                        (chg if al_truthy(chg) else (c1 if al_truthy(c1) else (c2 if al_truthy(c2) else c3)))
+                                                                    ]
+                                                            )((al_bool((in06.get(dn) is None)) if al_truthy(i06) else None))
+                                                    )((al_bool((not (fv is None))) and al_bool((cfix.get(dn) is None))))
+                                            )((al_bool((not (iv is None))) and al_bool((ci64.get(dn) is None))))
+                                    )(xa_air_r5sp_in06_p(a0, in06))
+                            )(xa_air_r5sp_cfix(a0, cfix))
+                    )(xa_air_r5sp_i64(a0, ci64))
+            )((nth(0, args) if pairp(args) else None)) if (al_equal(op, "l.const") or al_equal(op, "l.mov")) else ((
+                lambda av:
+                    (
+                        lambda bv:
+                            (
+                                lambda ok:
+                                    [
+                                        (map_put(ci64, dn, cons(True, (tail(av) * 8))) if al_truthy(ok) else ci64),
+                                        cfix,
+                                        in06,
+                                        (chg if al_truthy(chg) else ok)
+                                    ]
+                            )((
+                                    al_bool((not (av is None))) and
+                                    (
+                                        al_bool((not (bv is None))) and
+                                        (
+                                            al_bool(al_num_eq(tail(bv), 3)) and
+                                            (
+                                                al_bool((tail(av) >= -1000000)) and
+                                                (al_bool((tail(av) <= 1000000)) and al_bool((ci64.get(dn) is None)))
+                                            )
+                                        )
+                                    )
+                                ))
+                    )(xa_air_r5sp_i64(nth(1, args), ci64))
+            )(xa_air_r5sp_i64(nth(0, args), ci64)) if (al_equal(op, "l.shl") and pairp(args) and pairp(tail(args))) else ((
+                lambda wv:
+                    (
+                        (
+                            lambda k:
+                                (
+                                    lambda c2:
+                                        (
+                                            lambda c3:
+                                                [
+                                                    ci64,
+                                                    (map_put(cfix, dn, cons(True, k)) if al_truthy(c2) else cfix),
+                                                    (map_put(in06, dn, True) if al_truthy(c3) else in06),
+                                                    (chg if al_truthy(chg) else (c2 if al_truthy(c2) else c3))
+                                                ]
+                                        )((al_bool((k >= 0)) and (al_bool((k <= 6)) and al_bool((in06.get(dn) is None)))))
+                                )(al_bool((cfix.get(dn) is None)))
+                        )((tail(wv) >> 3))
+                        if ((not (wv is None)) and
+                            al_truthy(xa_air_l_fixnum_fits(tail(wv))) and
+                            al_num_eq((tail(wv) & 7), 0))
+                        else [ci64, cfix, in06, chg]
+                    )
+            )(xa_air_r5sp_i64(nth(0, args), ci64)) if (al_equal(op, "l.fix.word") and pairp(args)) else ((
+                lambda a1:
+                    (
+                        lambda a2:
+                            (
+                                lambda f1:
+                                    (
+                                        lambda f2:
+                                            (
+                                                lambda c2:
+                                                    (
+                                                        lambda c3:
+                                                            [
+                                                                ci64,
+                                                                (map_put(cfix, dn, f1) if al_truthy(c2) else cfix),
+                                                                (map_put(in06, dn, True) if al_truthy(c3) else in06),
+                                                                (chg if al_truthy(chg) else (c2 if al_truthy(c2) else c3))
+                                                            ]
+                                                    )((
+                                                            (al_bool((in06.get(dn) is None)) if al_truthy(xa_air_r5sp_in06_p(a2, in06)) else None)
+                                                            if al_truthy(xa_air_r5sp_in06_p(a1, in06))
+                                                            else None
+                                                        ))
+                                            )((
+                                                    al_bool((not (f1 is None))) and
+                                                    (
+                                                        al_bool((not (f2 is None))) and
+                                                        (al_bool(al_num_eq(tail(f1), tail(f2))) and al_bool((cfix.get(dn) is None)))
+                                                    )
+                                                ))
+                                    )(xa_air_r5sp_cfix(a2, cfix))
+                            )(xa_air_r5sp_cfix(a1, cfix))
+                    )(nth(2, args))
+            )(nth(1, args)) if (al_equal(op, "select") and pairp(args) and pairp(tail(args)) and pairp(tail(tail(args)))) else ((
+                lambda cn:
+                    (
+                        lambda c3:
+                            [ci64, cfix, (map_put(in06, dn, True) if al_truthy(c3) else in06), (chg if al_truthy(chg) else c3)]
+                    )((al_bool((not (ret06_m.get(cn) is None))) and al_bool((in06.get(dn) is None))))
+            )(xa_air_v_callee_name(args)) if (al_equal(op, "call") and pairp(args)) else [ci64, cfix, in06, chg]))))))
+            return xa_air_r5sp_scan_insts(insts, al_wrap((i + 1)), n, ret06_m, nth(0, r), nth(1, r), nth(2, r), nth(3, r))
+
+# Propagate `ci64-m`, `cfix-m`, and `in06-m` across all blocks in `blocks`.
+# local
+def xa_air_r5sp_scan_blks(blocks, i, nb, ret06_m, ci64, cfix, in06, chg):
+    if (i >= nb):
+        return [ci64, cfix, in06, chg]
+    else:
+        blk = al_vec_ref(blocks, i)
+        insts = xa_air_blk_insts(blk)
+        r = xa_air_r5sp_scan_insts(insts, 0, al_len(insts), ret06_m, ci64, cfix, in06, chg)
+        return xa_air_r5sp_scan_blks(blocks, al_wrap((i + 1)), nb, ret06_m, nth(0, r), nth(1, r), nth(2, r), nth(3, r))
+
+# Record one `blk-ref`'s edge arguments into `edges-m` keyed by target block name.
+# local
+def xa_air_r5sp_add_bref(bref, edges_m):
+    if (pairp(bref) and al_eq(head(bref), sym("blk-ref"))):
+        tgt = nth(1, bref)
+        eargs = nth(2, bref)
+        return map_put(edges_m, tgt, cons(eargs, edges_m.get(tgt)))
+    else:
+        return edges_m
+
+# Collect all `blk-ref` and `sw-arm` edge argument lists from terminator operand list `args`.
+# local
+def xa_air_r5sp_term_edges(args, edges_m):
+    if (args is None):
+        return edges_m
+    else:
+        op = head(args)
+        if (pairp(op) and al_eq(head(op), sym("blk-ref"))):
+            return xa_air_r5sp_term_edges(tail(args), xa_air_r5sp_add_bref(op, edges_m))
+        elif (pairp(op) and al_eq(head(op), sym("sw-arm"))):
+            return xa_air_r5sp_term_edges(tail(args), xa_air_r5sp_add_bref(nth(2, op), edges_m))
+        else:
+            return xa_air_r5sp_term_edges(tail(args), edges_m)
+
+# Build incoming-edge map `block-name -> list of arg-lists` over all blocks in `blocks`.
+# local
+def xa_air_r5sp_collect_edges(blocks, i, nb, edges_m):
+    if (i >= nb):
+        return edges_m
+    else:
+        tm = xa_air_blk_term(al_vec_ref(blocks, i))
+        return xa_air_r5sp_collect_edges(blocks, al_wrap((i + 1)), nb, xa_air_r5sp_term_edges(xa_air_term_args(tm), edges_m))
+
+# Return `(cons all-in06? common-cfix-or-nil)` across every incoming edge at param index `pidx`.
+# local
+def xa_air_r5sp_edge_join(edges, pidx, cfix, in06, all06, seen_cf, cf_ok, cf_val):
+    if (edges is None):
+        return cons(all06, (cf_val if (al_truthy(seen_cf) and al_truthy(cf_ok)) else None))
+    else:
+        ea = head(edges)
+        opnd = (nth(pidx, ea) if (pidx < xa_list_len(ea)) else None)
+        ok06 = (xa_air_r5sp_in06_p(opnd, in06) if al_truthy(all06) else None)
+        fv = (xa_air_r5sp_cfix(opnd, cfix) if al_truthy(cf_ok) else None)
+        if (fv is None):
+            return xa_air_r5sp_edge_join(tail(edges), pidx, cfix, in06, ok06, seen_cf, None, None)
+        elif (not al_truthy(seen_cf)):
+            return xa_air_r5sp_edge_join(tail(edges), pidx, cfix, in06, ok06, True, True, fv)
+        elif al_num_eq(tail(fv), tail(cf_val)):
+            return xa_air_r5sp_edge_join(tail(edges), pidx, cfix, in06, ok06, True, True, cf_val)
+        else:
+            return xa_air_r5sp_edge_join(tail(edges), pidx, cfix, in06, ok06, True, None, None)
+
+# Propagate `cfix` and `in06` into one non-entry, non-handler block's parameters.
+# local
+def xa_air_r5sp_prop_params(ps, pidx, edges, cfix, in06, chg):
+    if (ps is None):
+        return [cfix, in06, chg]
+    else:
+        pn = head(head(ps))
+        jr = xa_air_r5sp_edge_join(edges, pidx, cfix, in06, True, None, True, None)
+        c3 = (al_bool((in06.get(pn) is None)) if al_truthy(head(jr)) else None)
+        c2 = (al_bool((not (tail(jr) is None))) and al_bool((cfix.get(pn) is None)))
+        return xa_air_r5sp_prop_params(tail(ps), al_wrap((pidx + 1)), edges, (map_put(cfix, pn, tail(jr)) if al_truthy(c2) else cfix), (map_put(in06, pn, True) if al_truthy(c3) else in06), (chg if al_truthy(chg) else (c2 if al_truthy(c2) else c3)))
+
+# Propagate `cfix` and `in06` into all non-entry block params across `blocks`.
+# local
+def xa_air_r5sp_prop_blks(blocks, i, nb, edges_m, cfix, in06, chg):
+    if (i >= nb):
+        return [cfix, in06, chg]
+    else:
+        blk = al_vec_ref(blocks, i)
+        ps = xa_air_blk_params(blk)
+        bn = xa_air_blk_name(blk)
+        edges = (
+            edges_m.get(bn)
+            if (pairp(ps) and (not al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler"))))
+            else None
+        )
+        if (edges is None):
+            return xa_air_r5sp_prop_blks(blocks, al_wrap((i + 1)), nb, edges_m, cfix, in06, chg)
+        else:
+            r = xa_air_r5sp_prop_params(ps, 0, edges, cfix, in06, chg)
+            return xa_air_r5sp_prop_blks(blocks, al_wrap((i + 1)), nb, edges_m, nth(0, r), nth(1, r), nth(2, r))
+
+# Run bounded fixpoint (up to 4 rounds) computing `(cons cfix-m in06-m)` for function `fn`.
+# local
+def xa_air_r5sp_fixpt(blocks, nb, edges_m, ret06_m, ci64, cfix, in06, rem):
+    r1 = xa_air_r5sp_scan_blks(blocks, 0, nb, ret06_m, ci64, cfix, in06, None)
+    r2 = xa_air_r5sp_prop_blks(blocks, 1, nb, edges_m, nth(1, r1), nth(2, r1), nth(3, r1))
+    if ((rem <= 1) or (not al_truthy(nth(2, r2)))):
+        return cons(nth(0, r2), nth(1, r2))
+    else:
+        return xa_air_r5sp_fixpt(blocks, nb, edges_m, ret06_m, nth(0, r1), nth(0, r2), nth(1, r2), al_wrap((rem - 1)))
+
+# Analyze one function returning `(cons cfix-m in06-m)`.
+# local
+def xa_air_r5sp_analyze_fn(fn, ret06_m):
+    blocks = xa_air_fn_blocks(fn)
+    nb = al_len(blocks)
+    edges_m = xa_air_r5sp_collect_edges(blocks, 0, nb, {})
+    return xa_air_r5sp_fixpt(blocks, nb, edges_m, ret06_m, {}, {}, {}, 4)
+
+# True when every return terminator in `blocks` returns a single value in `in06-m` and no `tailcall` exists.
+# local
+def xa_air_r5sp_rets_in06_p(blocks, i, nb, in06, seen_ret):
+    if (i >= nb):
+        return seen_ret
+    else:
+        tm = xa_air_blk_term(al_vec_ref(blocks, i))
+        top0 = xa_air_term_op(tm)
+        top = (top0 if stringp(top0) else str(top0))
+        targs = xa_air_term_args(tm)
+        if al_equal(top, "ret"):
+            if (pairp(targs) and (tail(targs) is None) and al_truthy(xa_air_r5sp_in06_p(head(targs), in06))):
+                return xa_air_r5sp_rets_in06_p(blocks, al_wrap((i + 1)), nb, in06, True)
+            else:
+                return None
+        elif (al_equal(top, "tailcall") or al_equal(top, "tailcall.rt") or al_equal(top, "tailcall.clo")):
+            return None
+        else:
+            return xa_air_r5sp_rets_in06_p(blocks, al_wrap((i + 1)), nb, in06, seen_ret)
+
+# Collect module helper functions whose every return value is a proven fixnum in `0..6` (e.g. `png-r5-flt`).
+# local
+def xa_air_r5sp_collect_ret06(fns, acc):
+    if (fns is None):
+        return acc
+    else:
+        fn = head(fns)
+        blocks = xa_air_fn_blocks(fn)
+        nb = al_len(blocks)
+        ar = (xa_air_r5sp_analyze_fn(fn, acc) if (nb <= 16) else None)
+        return xa_air_r5sp_collect_ret06(tail(fns), (
+            map_put(acc, xa_air_fn_name(fn), True)
+            if ((not (ar is None)) and al_truthy(xa_air_r5sp_rets_in06_p(blocks, 0, nb, tail(ar), None)))
+            else acc
+        ))
+
+# Pick specialized R5 codec runtime suffix for call args `(sym flt bpp ...)`, or nil to keep general dispatcher.
+# local
+def xa_air_r5sp_pick_sfx(args, cfix, in06):
+    if (not (pairp(args) and pairp(tail(args)) and pairp(tail(tail(args))))):
+        return None
+    else:
+        flt_op = nth(1, args)
+        bpp_op = nth(2, args)
+        fv = xa_air_r5sp_cfix(flt_op, cfix)
+        bv = xa_air_r5sp_cfix(bpp_op, cfix)
+        if al_truthy(xa_air_r5sp_in06_p(flt_op, in06)):
+            return "png_core"
+        elif (fv is None):
+            return None
+        else:
+            k = tail(fv)
+            has_b = al_bool((not (bv is None)))
+            b = (-1 if (bv is None) else tail(bv))
+            if (al_num_eq(k, 7) and al_truthy(has_b) and al_num_eq(b, 11)):
+                return "pal8_rows"
+            elif (al_num_eq(k, 7) and al_truthy(has_b)):
+                return "media_row"
+            elif al_num_eq(k, 7):
+                return "media_ext"
+            elif (al_num_eq(k, 8) or al_num_eq(k, 12)):
+                return "media_row"
+            elif (al_num_eq(k, 10) and al_truthy(has_b) and al_num_eq(b, 11)):
+                return "color_strip420"
+            elif (al_num_eq(k, 10) and al_truthy(has_b) and al_num_eq(b, 15)):
+                return "vp8_fancy_strip"
+            elif (al_num_eq(k, 11) and al_truthy(has_b) and al_num_eq(b, 11)):
+                return "color_strip_rgb420"
+            elif ((al_num_eq(k, 9) or al_num_eq(k, 10) or al_num_eq(k, 11)) and al_truthy(has_b)):
+                return "color_row"
+            elif (al_num_eq(k, 9) or al_num_eq(k, 10) or al_num_eq(k, 11)):
+                return "color_ext"
+            elif al_num_eq(k, 13):
+                return "inflate_ext"
+            elif al_num_eq(k, 14):
+                return "jpeg_emit_ext"
+            elif al_num_eq(k, 15):
+                return "jpeg_enc_row_ext"
+            elif al_num_eq(k, 16):
+                return "jpeg_dec_ext"
+            elif al_num_eq(k, 17):
+                return "vp8l_dec_ext"
+            elif al_num_eq(k, 18):
+                return "vp8l_xform_u8_ext"
+            elif al_num_eq(k, 19):
+                return "jpeg_prog_ext"
+            elif al_num_eq(k, 20):
+                return "vp8_ext"
+            else:
+                return None
+
+# Rewrite matching `call.rt` instructions in one block to per-codec R5 entrypoints.
+# local
+def xa_air_r5sp_rw_insts(insts, i, n, cfix, in06, acc, chg):
+    if (i >= n):
+        return cons((xa_air_list_to_vec(reverse(acc)) if al_truthy(chg) else insts), chg)
+    else:
+        ins = al_vec_ref(insts, i)
+        op0 = xa_air_inst_op(ins)
+        op = (op0 if stringp(op0) else str(op0))
+        args = xa_air_inst_args(ins)
+        cn = (xa_air_v_callee_name(args) if (al_equal(op, "call.rt") and pairp(args)) else "")
+        sfx = (xa_air_r5sp_pick_sfx(args, cfix, in06) if al_truthy(xa_air_r5sp_target_p(cn)) else None)
+        if (sfx is None):
+            return xa_air_r5sp_rw_insts(insts, al_wrap((i + 1)), n, cfix, in06, cons(ins, acc), chg)
+        else:
+            pfx = ("rt_fbip_r5_" if al_equal(cn, "rt_fbip_u8_vec_png_unfilter_row") else "rt_b_r5_")
+            nargs = cons([sym("imm-sym"), (pfx + sfx)], tail(args))
+            nins = xa_air_mk_inst(
+                xa_air_inst_dsts(ins),
+                op0,
+                nargs,
+                xa_air_inst_facts(ins),
+                xa_air_inst_src(ins),
+                xa_air_inst_attrs(ins)
+            )
+            return xa_air_r5sp_rw_insts(insts, al_wrap((i + 1)), n, cfix, in06, cons(nins, acc), True)
+
+# Rewrite matching `call.rt` and `tailcall.rt` sites across all blocks of one function.
+# local
+def xa_air_r5sp_rw_blks(blocks, i, nb, cfix, in06, acc, chg):
+    if (i >= nb):
+        return cons((xa_air_list_to_vec(reverse(acc)) if al_truthy(chg) else blocks), chg)
+    else:
+        blk = al_vec_ref(blocks, i)
+        insts = xa_air_blk_insts(blk)
+        ir = xa_air_r5sp_rw_insts(insts, 0, al_len(insts), cfix, in06, None, None)
+        tm = xa_air_blk_term(blk)
+        top0 = xa_air_term_op(tm)
+        top = (top0 if stringp(top0) else str(top0))
+        targs = xa_air_term_args(tm)
+        cn = (xa_air_v_callee_name(targs) if (al_equal(top, "tailcall.rt") and pairp(targs)) else "")
+        sfx = (xa_air_r5sp_pick_sfx(targs, cfix, in06) if al_truthy(xa_air_r5sp_target_p(cn)) else None)
+        ntm = (
+            tm
+            if (sfx is None)
+            else (
+                lambda pfx:
+                    xa_air_mk_term(
+                        top0,
+                        cons([sym("imm-sym"), (pfx + sfx)], tail(targs)),
+                        xa_air_term_src(tm),
+                        xa_air_term_attrs(tm)
+                    )
+            )(("rt_fbip_r5_" if al_equal(cn, "rt_fbip_u8_vec_png_unfilter_row") else "rt_b_r5_"))
+        )
+        bchg = al_or(tail(ir), lambda: al_bool((not (sfx is None))))
+        nblk = (
+            xa_air_mk_blk(
+                xa_air_blk_id(blk),
+                xa_air_blk_name(blk),
+                xa_air_blk_params(blk),
+                head(ir),
+                ntm,
+                xa_air_blk_attrs(blk)
+            )
+            if al_truthy(bchg)
+            else blk
+        )
+        return xa_air_r5sp_rw_blks(blocks, al_wrap((i + 1)), nb, cfix, in06, cons(nblk, acc), (chg if al_truthy(chg) else bchg))
+
+# Rewrite all functions in `fns` that reference the multiplexed R5 entrypoint.
+# local
+def xa_air_r5sp_rw_fns(fns, ret06_m, acc):
+    if (fns is None):
+        return reverse(acc)
+    else:
+        fn = head(fns)
+        blocks = xa_air_fn_blocks(fn)
+        nb = al_len(blocks)
+        if (not al_truthy(xa_air_r5sp_blks_has_p(blocks, 0, nb))):
+            return xa_air_r5sp_rw_fns(tail(fns), ret06_m, cons(fn, acc))
+        else:
+            ar = xa_air_r5sp_analyze_fn(fn, ret06_m)
+            rr = xa_air_r5sp_rw_blks(blocks, 0, nb, head(ar), tail(ar), None, None)
+            nfn = (
+                xa_air_mk_fn(
+                    xa_air_fn_name(fn),
+                    xa_air_fn_params(fn),
+                    xa_air_fn_rets(fn),
+                    xa_air_fn_effects(fn),
+                    xa_air_fn_caps(fn),
+                    head(rr),
+                    xa_air_fn_valtbl(fn),
+                    xa_air_fn_valord(fn),
+                    xa_air_fn_blkidx(fn),
+                    xa_air_fn_attrs(fn)
+                )
+                if al_truthy(tail(rr))
+                else fn
+            )
+            return xa_air_r5sp_rw_fns(tail(fns), ret06_m, cons(nfn, acc))
+
+# Specialize calls to `rt_{b,fbip}_u8_vec_png_unfilter_row` into per-codec `rt_{b,fbip}_r5_*` entrypoints
+# so single-codec `--lib -Os` builds tree-shake all unrelated cross-codec R5 runtime code automatically.
+def xa_air_rt_r5_split_fns(fns):
+    if (not al_truthy(xa_air_r5sp_mod_has_p(fns))):
+        return fns
+    else:
+        return xa_air_r5sp_rw_fns(fns, xa_air_r5sp_collect_ret06(fns, {}), None)
 

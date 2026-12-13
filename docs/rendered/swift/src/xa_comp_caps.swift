@@ -946,6 +946,7 @@ func xaFncapRawtScalarP(_ s: Any?) -> Any? {
             "slice",
             "strbuf",
             "ext-bytes",
+            "mut-bytes",
             "pid"
         )) != nil ||
         (xaStrIn(s, "i64-vec", "f64-vec", "f32-vec", "i32-vec", "u8-vec")) != nil)

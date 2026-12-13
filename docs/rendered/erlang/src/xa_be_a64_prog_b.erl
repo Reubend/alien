@@ -2836,13 +2836,17 @@ xa_be_a64_tramp_marshal_args_cls(Params, ClsList, Base, FrameSz, Acc) ->
                                             _Th3_7 = al_cons([bl, "rt_ffi_cstr_to_val"], _Th2_7),
                                             _Th4_7 = xa_be_a64_emit_store_off_onto(x, 0, 29, SlotOff, 17, _Th3_7),
                                             xa_be_a64_tramp_marshal_args_cls(al_cdr(Params), al_cdr(ClsList), Base, FrameSz, _Th4_7);
-                                            false -> case (Fty =:= "c-bytes") of
+                                            false -> case ((Fty =:= "c-bytes") orelse (Fty =:= "c-mut-bytes")) of
                                                 true -> POff = xa_be_a64_tramp_sub_src_off(al_nth(2, E), Base, FrameSz),
                                                 LOff = xa_be_a64_tramp_sub_src_off(al_nth(3, E), Base, FrameSz),
+                                                RtFn = case (Fty =:= "c-mut-bytes") of
+                                                    true -> "rt_ffi_cmutbytes_to_val";
+                                                    false -> "rt_ffi_cbytes_to_val"
+                                                end,
                                                 _Th1_8 = Acc,
                                                 _Th2_8 = xa_be_a64_emit_load_off_onto(x, 0, 31, POff, 17, _Th1_8),
                                                 _Th3_8 = xa_be_a64_emit_load_off_onto(x, 1, 31, LOff, 17, _Th2_8),
-                                                _Th4_8 = al_cons([bl, "rt_ffi_cbytes_to_val"], _Th3_8),
+                                                _Th4_8 = al_cons([bl, RtFn], _Th3_8),
                                                 _Th5_2 = xa_be_a64_emit_store_off_onto(x, 0, 29, SlotOff, 17, _Th4_8),
                                                 xa_be_a64_tramp_marshal_args_cls(al_cdr(Params), al_cdr(ClsList), Base, FrameSz, _Th5_2);
                                                 false -> error(("xa-be-a64-emit-export-c-tramp: unsupported FFI param type: " ++ al_str(Fty)))

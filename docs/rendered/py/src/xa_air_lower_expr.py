@@ -3734,11 +3734,12 @@ def xa_air_l_apply_effs(fns, eff_m, acc):
 
 # Run the call-graph SCC effect summary fixpoint pass with explicit privilege flag (`priv-p`).
 def xa_air_l_fix_effects_opts(fns, priv_p):
-    fn_map = xa_air_l_build_fn_map(fns, {})
-    infos = xa_air_l_collect_local_infos(fns, fn_map, priv_p, None)
+    fns0 = (fns if al_truthy(priv_p) else xa_air_rt_r5_split_fns(fns))
+    fn_map = xa_air_l_build_fn_map(fns0, {})
+    infos = xa_air_l_collect_local_infos(fns0, fn_map, priv_p, None)
     maps = xa_air_l_build_leff_adj(infos, {}, {})
     eff_m = xa_air_l_tarjan_outer(infos, head(maps), tail(maps), {}, {}, 0, None, {}, {})
-    return xa_air_l_apply_effs(fns, eff_m, None)
+    return xa_air_l_apply_effs(fns0, eff_m, None)
 
 # Run the call-graph SCC effect summary fixpoint pass (unprivileged default) and attach effect masks to all functions.
 def xa_air_l_fix_effects(fns):

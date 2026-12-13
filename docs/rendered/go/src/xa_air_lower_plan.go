@@ -1944,7 +1944,7 @@ func xaAirLFinishArgsRaw(tag any, data any, vnames any, kstk any, st any) any {
 	}
 }
 
-// True when `rt-name` is a provably non-allocating `ext-bytes` runtime leaf eligible for `(attr nogc t)`.
+// True when `rt-name` is a provably non-allocating `ext-bytes` or `mut-bytes` runtime leaf eligible for `(attr nogc t)`.
 // local
 func xaAirLExtBytesNogcRtP(rtName any) any {
 	return (alEqual(rtName, "rt_ext_bytes_len") ||
@@ -1954,7 +1954,20 @@ func xaAirLExtBytesNogcRtP(rtName any) any {
 		alEqual(rtName, "rt_ext_bytes_eq") ||
 		alEqual(rtName, "rt_ext_bytes_eq_str_at") ||
 		alEqual(rtName, "rt_ext_bytes_cmp_str_range") ||
-		alEqual(rtName, "rt_ext_bytes_crc32c"))
+		alEqual(rtName, "rt_ext_bytes_crc32c") ||
+		alEqual(rtName, "rt_mut_bytes_len") ||
+		alEqual(rtName, "rt_mut_bytes_u8_at") ||
+		alEqual(rtName, "rt_mut_bytes_u16_at") ||
+		alEqual(rtName, "rt_mut_bytes_u32_at") ||
+		alEqual(rtName, "rt_mut_bytes_set_u8") ||
+		alEqual(rtName, "rt_mut_bytes_set_u16") ||
+		alEqual(rtName, "rt_mut_bytes_set_u32") ||
+		alEqual(rtName, "rt_mut_bytes_set_i64") ||
+		alEqual(rtName, "rt_mut_bytes_fill") ||
+		alEqual(rtName, "rt_mut_bytes_copy_from") ||
+		alEqual(rtName, "rt_mut_bytes_swizzle4") ||
+		alEqual(rtName, "rt_mut_bytes_color_conv") ||
+		alEqual(rtName, "rt_mut_bytes_png_unfilter"))
 }
 
 // Runtime call completion for finished call arguments, choosing tail, multi-value, FFI, and plain call emission.

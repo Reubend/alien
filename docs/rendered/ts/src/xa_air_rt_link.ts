@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 92 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 116 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -730,6 +730,21 @@ function xaAirRtBcloTableB(m1: unknown): unknown {
     ["ext_bytes_p", 1n, "rt_ext_bytes_p"],
     ["ext_bytes_from_str", 1n, "rt_ext_bytes_from_str"],
     ["ext_bytes_len", 1n, "rt_ext_bytes_len"],
+    ["mut_bytes_p", 1n, "rt_mut_bytes_p"],
+    ["mut_bytes_len", 1n, "rt_mut_bytes_len"],
+    ["mut_bytes_u8_at", 2n, "rt_mut_bytes_u8_at"],
+    ["mut_bytes_u16_at", 2n, "rt_mut_bytes_u16_at"],
+    ["mut_bytes_u32_at", 2n, "rt_mut_bytes_u32_at"],
+    ["mut_bytes_i64_at", 2n, "rt_mut_bytes_i64_at"],
+    ["mut_bytes_set_u8", 3n, "rt_mut_bytes_set_u8"],
+    ["mut_bytes_set_u16", 3n, "rt_mut_bytes_set_u16"],
+    ["mut_bytes_set_u32", 3n, "rt_mut_bytes_set_u32"],
+    ["mut_bytes_set_i64", 3n, "rt_mut_bytes_set_i64"],
+    ["mut_bytes_fill", 4n, "rt_mut_bytes_fill"],
+    ["mut_bytes_copy_from", 5n, "rt_mut_bytes_copy_from"],
+    ["mut_bytes_swizzle4", 6n, "rt_mut_bytes_swizzle4"],
+    ["mut_bytes_color_conv", 9n, "rt_mut_bytes_color_conv"],
+    ["mut_bytes_png_unfilter", 9n, "rt_mut_bytes_png_unfilter"],
     ["ext_bytes_u8_at", 2n, "rt_ext_bytes_u8_at"],
     ["ext_bytes_u16_at", 2n, "rt_ext_bytes_u16_at"],
     ["ext_bytes_u32_at", 2n, "rt_ext_bytes_u32_at"],
@@ -2494,7 +2509,9 @@ function xaAirRtDietRefBitsLo(nm: unknown, bits: unknown): unknown {
       al_equal(nm, "rt_b_i64_vec_count_distinct_sel") ||
       al_equal(nm, "rt_b_i64_vec_hash_sum") ||
       al_equal(nm, "rt_b_sys_fd_read_bytes") ||
-      al_equal(nm, "rt_ffi_read_bytes"))
+      al_equal(nm, "rt_ffi_read_bytes") ||
+      al_truthy(stringEqAt(nm, 0n, "rt_b_r5_")) ||
+      al_truthy(stringEqAt(nm, 0n, "rt_fbip_r5_")))
       ? (b5 | 64n)
       : b5
   );
@@ -2502,6 +2519,570 @@ function xaAirRtDietRefBitsLo(nm: unknown, bits: unknown): unknown {
     return (b6 | 128n);
   } else {
     return b6;
+  }
+}
+
+/** True when `rtn` is the multiplexed R5 builtin entrypoint eligible for per-codec specialization. */
+// local
+function xaAirR5spTargetP(rtn: unknown): unknown {
+  return (
+    al_equal(rtn, "rt_b_u8_vec_png_unfilter_row") ||
+    al_equal(rtn, "rt_fbip_u8_vec_png_unfilter_row")
+  );
+}
+
+/** Quick check whether any instruction or terminator in block `blk` calls the multiplexed R5 entrypoint. */
+// local
+function xaAirR5spBlkHasP(insts: unknown, i: unknown, n: unknown, tm: unknown): unknown {
+  if ((i >= n)) {
+    const top = xaAirTermOp(tm);
+    const targs = xaAirTermArgs(tm);
+    return (
+      al_equal((stringp(top) ? top : al_str(top)), "tailcall.rt")
+        ? (pairp(targs) ? xaAirR5spTargetP(xaAirVCalleeName(targs)) : null)
+        : null
+    );
+  } else {
+    const ins = al_vec_ref(insts, i);
+    const op = xaAirInstOp(ins);
+    const args = xaAirInstArgs(ins);
+    if ((al_equal((stringp(op) ? op : al_str(op)), "call.rt") &&
+      pairp(args) &&
+      al_truthy(xaAirR5spTargetP(xaAirVCalleeName(args))))) {
+      return true;
+    } else {
+      return xaAirR5spBlkHasP(insts, al_wrap((i + 1n)), n, tm);
+    }
+  }
+}
+
+/** Quick check whether any block in `blocks` calls the multiplexed R5 entrypoint. */
+// local
+function xaAirR5spBlksHasP(blocks: unknown, i: unknown, nb: unknown): unknown {
+  if ((i >= nb)) {
+    return null;
+  } else {
+    const blk = al_vec_ref(blocks, i);
+    if (al_truthy(xaAirR5spBlkHasP(xaAirBlkInsts(blk), 0n, al_len(xaAirBlkInsts(blk)), xaAirBlkTerm(blk)))) {
+      return true;
+    } else {
+      return xaAirR5spBlksHasP(blocks, al_wrap((i + 1n)), nb);
+    }
+  }
+}
+
+/** Quick module-level check whether any function in `fns` calls the multiplexed R5 entrypoint. */
+// local
+function xaAirR5spModHasP(fns: unknown): unknown {
+  if ((fns === null)) {
+    return null;
+  } else if (al_truthy(xaAirR5spBlksHasP(xaAirFnBlocks(head(fns)), 0n, al_len(xaAirFnBlocks(head(fns)))))) {
+    return true;
+  } else {
+    return xaAirR5spModHasP(tail(fns));
+  }
+}
+
+/** Resolve an AIR-L i64 operand to a constant integer from `imm-i` or `ci64-m`, else nil. */
+// local
+function xaAirR5spI64(opnd: unknown, ci64M: unknown): unknown {
+  if ((!pairp(opnd))) {
+    return null;
+  } else if (al_eq(head(opnd), sym("imm-i"))) {
+    return cons(true, nth(1n, opnd));
+  } else if (al_eq(head(opnd), sym("var"))) {
+    return (ci64M.get(nth(1n, opnd)) ?? null);
+  } else {
+    return null;
+  }
+}
+
+/** Resolve an AIR-L val operand to a known constant fixnum `(t . K)` from `cfix-m`, else nil. */
+// local
+function xaAirR5spCfix(opnd: unknown, cfixM: unknown): unknown {
+  if ((pairp(opnd) && al_eq(head(opnd), sym("var")))) {
+    return (cfixM.get(nth(1n, opnd)) ?? null);
+  } else {
+    return null;
+  }
+}
+
+/** True when an AIR-L val operand is proven to be a fixnum in `0..6`. */
+// local
+function xaAirR5spIn06P(opnd: unknown, in06M: unknown): unknown {
+  return (
+    pairp(opnd) &&
+    (al_eq(head(opnd), sym("var")) && al_bool((!((in06M.get(nth(1n, opnd)) ?? null) === null))))
+  );
+}
+
+/** Propagate `ci64-m`, `cfix-m`, and `in06-m` across one block's instructions. */
+// local
+function xaAirR5spScanInsts(insts: unknown, i: unknown, n: unknown, ret06M: unknown, ci64: unknown, cfix: unknown, in06: unknown, chg: unknown): unknown {
+  if ((i >= n)) {
+    return [ci64, cfix, in06, chg];
+  } else {
+    const ins = al_vec_ref(insts, i);
+    const dsts = xaAirInstDsts(ins);
+    if (((dsts === null) || (!(tail(dsts) === null)))) {
+      return xaAirR5spScanInsts(insts, al_wrap((i + 1n)), n, ret06M, ci64, cfix, in06, chg);
+    } else {
+      const dn = head(head(dsts));
+      const op0 = xaAirInstOp(ins);
+      const op = (stringp(op0) ? op0 : al_str(op0));
+      const args = xaAirInstArgs(ins);
+      const r = ((al_equal(op, "h.const") && pairp(args)) ? (() => {
+        const a0 = nth(0n, args);
+        if ((pairp(a0) && al_eq(head(a0), sym("imm-i")) && al_truthy(xaAirLFixnumFits(nth(1n, a0))))) {
+          const k = nth(1n, a0);
+          const c2 = al_bool(((cfix.get(dn) ?? null) === null));
+          const c3 = (al_bool((k >= 0n)) && (al_bool((k <= 6n)) && al_bool(((in06.get(dn) ?? null) === null))));
+          return [
+            ci64,
+            (al_truthy(c2) ? mapPut(cfix, dn, cons(true, k)) : cfix),
+            (al_truthy(c3) ? mapPut(in06, dn, true) : in06),
+            (al_truthy(chg) ? chg : (al_truthy(c2) ? c2 : c3))
+          ];
+        } else {
+          return [ci64, cfix, in06, chg];
+        }
+      })() : ((al_equal(op, "l.const") || al_equal(op, "l.mov")) ? (() => {
+        const a0 = (pairp(args) ? nth(0n, args) : null);
+        const iv = xaAirR5spI64(a0, ci64);
+        const fv = xaAirR5spCfix(a0, cfix);
+        const i06 = xaAirR5spIn06P(a0, in06);
+        const c1 = (al_bool((!(iv === null))) && al_bool(((ci64.get(dn) ?? null) === null)));
+        const c2 = (al_bool((!(fv === null))) && al_bool(((cfix.get(dn) ?? null) === null)));
+        const c3 = (al_truthy(i06) ? al_bool(((in06.get(dn) ?? null) === null)) : null);
+        return [
+          (al_truthy(c1) ? mapPut(ci64, dn, iv) : ci64),
+          (al_truthy(c2) ? mapPut(cfix, dn, fv) : cfix),
+          (al_truthy(c3) ? mapPut(in06, dn, true) : in06),
+          (al_truthy(chg) ? chg : (al_truthy(c1) ? c1 : (al_truthy(c2) ? c2 : c3)))
+        ];
+      })() : ((al_equal(op, "l.shl") && pairp(args) && pairp(tail(args))) ? (() => {
+        const av = xaAirR5spI64(nth(0n, args), ci64);
+        const bv = xaAirR5spI64(nth(1n, args), ci64);
+        const ok = (
+          al_bool((!(av === null))) &&
+          (
+            al_bool((!(bv === null))) &&
+            (
+              al_bool((tail(bv) === 3n)) &&
+              (
+                al_bool((tail(av) >= -1000000n)) &&
+                (al_bool((tail(av) <= 1000000n)) && al_bool(((ci64.get(dn) ?? null) === null)))
+              )
+            )
+          )
+        );
+        return [
+          (al_truthy(ok) ? mapPut(ci64, dn, cons(true, (tail(av) * 8n))) : ci64),
+          cfix,
+          in06,
+          (al_truthy(chg) ? chg : ok)
+        ];
+      })() : ((al_equal(op, "l.fix.word") && pairp(args)) ? (() => {
+        const wv = xaAirR5spI64(nth(0n, args), ci64);
+        if (((!(wv === null)) && al_truthy(xaAirLFixnumFits(tail(wv))) && ((tail(wv) & 7n) === 0n))) {
+          const k = (tail(wv) >> 3n);
+          const c2 = al_bool(((cfix.get(dn) ?? null) === null));
+          const c3 = (al_bool((k >= 0n)) && (al_bool((k <= 6n)) && al_bool(((in06.get(dn) ?? null) === null))));
+          return [
+            ci64,
+            (al_truthy(c2) ? mapPut(cfix, dn, cons(true, k)) : cfix),
+            (al_truthy(c3) ? mapPut(in06, dn, true) : in06),
+            (al_truthy(chg) ? chg : (al_truthy(c2) ? c2 : c3))
+          ];
+        } else {
+          return [ci64, cfix, in06, chg];
+        }
+      })() : ((al_equal(op, "select") && pairp(args) && pairp(tail(args)) && pairp(tail(tail(args)))) ? (() => {
+        const a1 = nth(1n, args);
+        const a2 = nth(2n, args);
+        const f1 = xaAirR5spCfix(a1, cfix);
+        const f2 = xaAirR5spCfix(a2, cfix);
+        const c2 = (
+          al_bool((!(f1 === null))) &&
+          (
+            al_bool((!(f2 === null))) &&
+            (al_bool((tail(f1) === tail(f2))) && al_bool(((cfix.get(dn) ?? null) === null)))
+          )
+        );
+        const c3 = (
+          al_truthy(xaAirR5spIn06P(a1, in06))
+            ? (al_truthy(xaAirR5spIn06P(a2, in06)) ? al_bool(((in06.get(dn) ?? null) === null)) : null)
+            : null
+        );
+        return [
+          ci64,
+          (al_truthy(c2) ? mapPut(cfix, dn, f1) : cfix),
+          (al_truthy(c3) ? mapPut(in06, dn, true) : in06),
+          (al_truthy(chg) ? chg : (al_truthy(c2) ? c2 : c3))
+        ];
+      })() : ((al_equal(op, "call") && pairp(args)) ? (() => {
+        const cn = xaAirVCalleeName(args);
+        const c3 = (al_bool((!((ret06M.get(cn) ?? null) === null))) && al_bool(((in06.get(dn) ?? null) === null)));
+        return [ci64, cfix, (al_truthy(c3) ? mapPut(in06, dn, true) : in06), (al_truthy(chg) ? chg : c3)];
+      })() : [ci64, cfix, in06, chg]))))));
+      return xaAirR5spScanInsts(insts, al_wrap((i + 1n)), n, ret06M, nth(0n, r), nth(1n, r), nth(2n, r), nth(3n, r));
+    }
+  }
+}
+
+/** Propagate `ci64-m`, `cfix-m`, and `in06-m` across all blocks in `blocks`. */
+// local
+function xaAirR5spScanBlks(blocks: unknown, i: unknown, nb: unknown, ret06M: unknown, ci64: unknown, cfix: unknown, in06: unknown, chg: unknown): unknown {
+  if ((i >= nb)) {
+    return [ci64, cfix, in06, chg];
+  } else {
+    const blk = al_vec_ref(blocks, i);
+    const insts = xaAirBlkInsts(blk);
+    const r = xaAirR5spScanInsts(insts, 0n, al_len(insts), ret06M, ci64, cfix, in06, chg);
+    return xaAirR5spScanBlks(blocks, al_wrap((i + 1n)), nb, ret06M, nth(0n, r), nth(1n, r), nth(2n, r), nth(3n, r));
+  }
+}
+
+/** Record one `blk-ref`'s edge arguments into `edges-m` keyed by target block name. */
+// local
+function xaAirR5spAddBref(bref: unknown, edgesM: unknown): unknown {
+  if ((pairp(bref) && al_eq(head(bref), sym("blk-ref")))) {
+    const tgt = nth(1n, bref);
+    const eargs = nth(2n, bref);
+    return mapPut(edgesM, tgt, cons(eargs, (edgesM.get(tgt) ?? null)));
+  } else {
+    return edgesM;
+  }
+}
+
+/** Collect all `blk-ref` and `sw-arm` edge argument lists from terminator operand list `args`. */
+// local
+function xaAirR5spTermEdges(args: unknown, edgesM: unknown): unknown {
+  if ((args === null)) {
+    return edgesM;
+  } else {
+    const op = head(args);
+    if ((pairp(op) && al_eq(head(op), sym("blk-ref")))) {
+      return xaAirR5spTermEdges(tail(args), xaAirR5spAddBref(op, edgesM));
+    } else if ((pairp(op) && al_eq(head(op), sym("sw-arm")))) {
+      return xaAirR5spTermEdges(tail(args), xaAirR5spAddBref(nth(2n, op), edgesM));
+    } else {
+      return xaAirR5spTermEdges(tail(args), edgesM);
+    }
+  }
+}
+
+/** Build incoming-edge map `block-name -> list of arg-lists` over all blocks in `blocks`. */
+// local
+function xaAirR5spCollectEdges(blocks: unknown, i: unknown, nb: unknown, edgesM: unknown): unknown {
+  if ((i >= nb)) {
+    return edgesM;
+  } else {
+    const tm = xaAirBlkTerm(al_vec_ref(blocks, i));
+    return xaAirR5spCollectEdges(blocks, al_wrap((i + 1n)), nb, xaAirR5spTermEdges(xaAirTermArgs(tm), edgesM));
+  }
+}
+
+/** Return `(cons all-in06? common-cfix-or-nil)` across every incoming edge at param index `pidx`. */
+// local
+function xaAirR5spEdgeJoin(edges: unknown, pidx: unknown, cfix: unknown, in06: unknown, all06: unknown, seenCf: unknown, cfOk: unknown, cfVal: unknown): unknown {
+  if ((edges === null)) {
+    return cons(all06, ((al_truthy(seenCf) && al_truthy(cfOk)) ? cfVal : null));
+  } else {
+    const ea = head(edges);
+    const opnd = ((pidx < xaListLen(ea)) ? nth(pidx, ea) : null);
+    const ok06 = (al_truthy(all06) ? xaAirR5spIn06P(opnd, in06) : null);
+    const fv = (al_truthy(cfOk) ? xaAirR5spCfix(opnd, cfix) : null);
+    if ((fv === null)) {
+      return xaAirR5spEdgeJoin(tail(edges), pidx, cfix, in06, ok06, seenCf, null, null);
+    } else if ((!al_truthy(seenCf))) {
+      return xaAirR5spEdgeJoin(tail(edges), pidx, cfix, in06, ok06, true, true, fv);
+    } else if ((tail(fv) === tail(cfVal))) {
+      return xaAirR5spEdgeJoin(tail(edges), pidx, cfix, in06, ok06, true, true, cfVal);
+    } else {
+      return xaAirR5spEdgeJoin(tail(edges), pidx, cfix, in06, ok06, true, null, null);
+    }
+  }
+}
+
+/** Propagate `cfix` and `in06` into one non-entry, non-handler block's parameters. */
+// local
+function xaAirR5spPropParams(ps: unknown, pidx: unknown, edges: unknown, cfix: unknown, in06: unknown, chg: unknown): unknown {
+  if ((ps === null)) {
+    return [cfix, in06, chg];
+  } else {
+    const pn = head(head(ps));
+    const jr = xaAirR5spEdgeJoin(edges, pidx, cfix, in06, true, null, true, null);
+    const c3 = (al_truthy(head(jr)) ? al_bool(((in06.get(pn) ?? null) === null)) : null);
+    const c2 = (al_bool((!(tail(jr) === null))) && al_bool(((cfix.get(pn) ?? null) === null)));
+    return xaAirR5spPropParams(tail(ps), al_wrap((pidx + 1n)), edges, (al_truthy(c2) ? mapPut(cfix, pn, tail(jr)) : cfix), (al_truthy(c3) ? mapPut(in06, pn, true) : in06), (al_truthy(chg) ? chg : (al_truthy(c2) ? c2 : c3)));
+  }
+}
+
+/** Propagate `cfix` and `in06` into all non-entry block params across `blocks`. */
+// local
+function xaAirR5spPropBlks(blocks: unknown, i: unknown, nb: unknown, edgesM: unknown, cfix: unknown, in06: unknown, chg: unknown): unknown {
+  if ((i >= nb)) {
+    return [cfix, in06, chg];
+  } else {
+    const blk = al_vec_ref(blocks, i);
+    const ps = xaAirBlkParams(blk);
+    const bn = xaAirBlkName(blk);
+    const edges = (
+      (pairp(ps) && (!(al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")))))
+        ? (edgesM.get(bn) ?? null)
+        : null
+    );
+    if ((edges === null)) {
+      return xaAirR5spPropBlks(blocks, al_wrap((i + 1n)), nb, edgesM, cfix, in06, chg);
+    } else {
+      const r = xaAirR5spPropParams(ps, 0n, edges, cfix, in06, chg);
+      return xaAirR5spPropBlks(blocks, al_wrap((i + 1n)), nb, edgesM, nth(0n, r), nth(1n, r), nth(2n, r));
+    }
+  }
+}
+
+/** Run bounded fixpoint (up to 4 rounds) computing `(cons cfix-m in06-m)` for function `fn`. */
+// local
+function xaAirR5spFixpt(blocks: unknown, nb: unknown, edgesM: unknown, ret06M: unknown, ci64: unknown, cfix: unknown, in06: unknown, rem: unknown): unknown {
+  const r1 = xaAirR5spScanBlks(blocks, 0n, nb, ret06M, ci64, cfix, in06, null);
+  const r2 = xaAirR5spPropBlks(blocks, 1n, nb, edgesM, nth(1n, r1), nth(2n, r1), nth(3n, r1));
+  if (((rem <= 1n) || (!(al_truthy(nth(2n, r2)))))) {
+    return cons(nth(0n, r2), nth(1n, r2));
+  } else {
+    return xaAirR5spFixpt(blocks, nb, edgesM, ret06M, nth(0n, r1), nth(0n, r2), nth(1n, r2), al_wrap((rem - 1n)));
+  }
+}
+
+/** Analyze one function returning `(cons cfix-m in06-m)`. */
+// local
+function xaAirR5spAnalyzeFn(fn: unknown, ret06M: unknown): unknown {
+  const blocks = xaAirFnBlocks(fn);
+  const nb = al_len(blocks);
+  const edgesM = xaAirR5spCollectEdges(blocks, 0n, nb, new Map());
+  return xaAirR5spFixpt(blocks, nb, edgesM, ret06M, new Map(), new Map(), new Map(), 4n);
+}
+
+/** True when every return terminator in `blocks` returns a single value in `in06-m` and no `tailcall` exists. */
+// local
+function xaAirR5spRetsIn06P(blocks: unknown, i: unknown, nb: unknown, in06: unknown, seenRet: unknown): unknown {
+  if ((i >= nb)) {
+    return seenRet;
+  } else {
+    const tm = xaAirBlkTerm(al_vec_ref(blocks, i));
+    const top0 = xaAirTermOp(tm);
+    const top = (stringp(top0) ? top0 : al_str(top0));
+    const targs = xaAirTermArgs(tm);
+    if (al_equal(top, "ret")) {
+      if ((pairp(targs) && (tail(targs) === null) && al_truthy(xaAirR5spIn06P(head(targs), in06)))) {
+        return xaAirR5spRetsIn06P(blocks, al_wrap((i + 1n)), nb, in06, true);
+      } else {
+        return null;
+      }
+    } else if ((al_equal(top, "tailcall") || al_equal(top, "tailcall.rt") || al_equal(top, "tailcall.clo"))) {
+      return null;
+    } else {
+      return xaAirR5spRetsIn06P(blocks, al_wrap((i + 1n)), nb, in06, seenRet);
+    }
+  }
+}
+
+/** Collect module helper functions whose every return value is a proven fixnum in `0..6` (e.g. `png-r5-flt`). */
+// local
+function xaAirR5spCollectRet06(fns: unknown, acc: unknown): unknown {
+  if ((fns === null)) {
+    return acc;
+  } else {
+    const fn = head(fns);
+    const blocks = xaAirFnBlocks(fn);
+    const nb = al_len(blocks);
+    const ar = ((nb <= 16n) ? xaAirR5spAnalyzeFn(fn, acc) : null);
+    return xaAirR5spCollectRet06(tail(fns), (
+      ((!(ar === null)) && al_truthy(xaAirR5spRetsIn06P(blocks, 0n, nb, tail(ar), null)))
+        ? mapPut(acc, xaAirFnName(fn), true)
+        : acc
+    ));
+  }
+}
+
+/** Pick specialized R5 codec runtime suffix for call args `(sym flt bpp ...)`, or nil to keep general dispatcher. */
+// local
+function xaAirR5spPickSfx(args: unknown, cfix: unknown, in06: unknown): unknown {
+  if ((!(pairp(args) && pairp(tail(args)) && pairp(tail(tail(args)))))) {
+    return null;
+  } else {
+    const fltOp = nth(1n, args);
+    const bppOp = nth(2n, args);
+    const fv = xaAirR5spCfix(fltOp, cfix);
+    const bv = xaAirR5spCfix(bppOp, cfix);
+    if (al_truthy(xaAirR5spIn06P(fltOp, in06))) {
+      return "png_core";
+    } else if ((fv === null)) {
+      return null;
+    } else {
+      const k = tail(fv);
+      const hasB = al_bool((!(bv === null)));
+      const b = ((bv === null) ? -1n : tail(bv));
+      if (((k === 7n) && al_truthy(hasB) && (b === 11n))) {
+        return "pal8_rows";
+      } else if (((k === 7n) && al_truthy(hasB))) {
+        return "media_row";
+      } else if ((k === 7n)) {
+        return "media_ext";
+      } else if (((k === 8n) || (k === 12n))) {
+        return "media_row";
+      } else if (((k === 10n) && al_truthy(hasB) && (b === 11n))) {
+        return "color_strip420";
+      } else if (((k === 10n) && al_truthy(hasB) && (b === 15n))) {
+        return "vp8_fancy_strip";
+      } else if (((k === 11n) && al_truthy(hasB) && (b === 11n))) {
+        return "color_strip_rgb420";
+      } else if ((((k === 9n) || (k === 10n) || (k === 11n)) && al_truthy(hasB))) {
+        return "color_row";
+      } else if (((k === 9n) || (k === 10n) || (k === 11n))) {
+        return "color_ext";
+      } else if ((k === 13n)) {
+        return "inflate_ext";
+      } else if ((k === 14n)) {
+        return "jpeg_emit_ext";
+      } else if ((k === 15n)) {
+        return "jpeg_enc_row_ext";
+      } else if ((k === 16n)) {
+        return "jpeg_dec_ext";
+      } else if ((k === 17n)) {
+        return "vp8l_dec_ext";
+      } else if ((k === 18n)) {
+        return "vp8l_xform_u8_ext";
+      } else if ((k === 19n)) {
+        return "jpeg_prog_ext";
+      } else if ((k === 20n)) {
+        return "vp8_ext";
+      } else {
+        return null;
+      }
+    }
+  }
+}
+
+/** Rewrite matching `call.rt` instructions in one block to per-codec R5 entrypoints. */
+// local
+function xaAirR5spRwInsts(insts: unknown, i: unknown, n: unknown, cfix: unknown, in06: unknown, acc: unknown, chg: unknown): unknown {
+  if ((i >= n)) {
+    return cons((al_truthy(chg) ? xaAirListToVec(reverse(acc)) : insts), chg);
+  } else {
+    const ins = al_vec_ref(insts, i);
+    const op0 = xaAirInstOp(ins);
+    const op = (stringp(op0) ? op0 : al_str(op0));
+    const args = xaAirInstArgs(ins);
+    const cn = ((al_equal(op, "call.rt") && pairp(args)) ? xaAirVCalleeName(args) : "");
+    const sfx = (al_truthy(xaAirR5spTargetP(cn)) ? xaAirR5spPickSfx(args, cfix, in06) : null);
+    if ((sfx === null)) {
+      return xaAirR5spRwInsts(insts, al_wrap((i + 1n)), n, cfix, in06, cons(ins, acc), chg);
+    } else {
+      const pfx = (al_equal(cn, "rt_fbip_u8_vec_png_unfilter_row") ? "rt_fbip_r5_" : "rt_b_r5_");
+      const nargs = cons([sym("imm-sym"), (pfx + sfx)], tail(args));
+      const nins = xaAirMkInst(
+        xaAirInstDsts(ins),
+        op0,
+        nargs,
+        xaAirInstFacts(ins),
+        xaAirInstSrc(ins),
+        xaAirInstAttrs(ins)
+      );
+      return xaAirR5spRwInsts(insts, al_wrap((i + 1n)), n, cfix, in06, cons(nins, acc), true);
+    }
+  }
+}
+
+/** Rewrite matching `call.rt` and `tailcall.rt` sites across all blocks of one function. */
+// local
+function xaAirR5spRwBlks(blocks: unknown, i: unknown, nb: unknown, cfix: unknown, in06: unknown, acc: unknown, chg: unknown): unknown {
+  if ((i >= nb)) {
+    return cons((al_truthy(chg) ? xaAirListToVec(reverse(acc)) : blocks), chg);
+  } else {
+    const blk = al_vec_ref(blocks, i);
+    const insts = xaAirBlkInsts(blk);
+    const ir = xaAirR5spRwInsts(insts, 0n, al_len(insts), cfix, in06, null, null);
+    const tm = xaAirBlkTerm(blk);
+    const top0 = xaAirTermOp(tm);
+    const top = (stringp(top0) ? top0 : al_str(top0));
+    const targs = xaAirTermArgs(tm);
+    const cn = ((al_equal(top, "tailcall.rt") && pairp(targs)) ? xaAirVCalleeName(targs) : "");
+    const sfx = (al_truthy(xaAirR5spTargetP(cn)) ? xaAirR5spPickSfx(targs, cfix, in06) : null);
+    const ntm = (
+      (sfx === null)
+        ? tm
+        : (() => {
+          const pfx = (al_equal(cn, "rt_fbip_u8_vec_png_unfilter_row") ? "rt_fbip_r5_" : "rt_b_r5_");
+          return xaAirMkTerm(
+            top0,
+            cons([sym("imm-sym"), (pfx + sfx)], tail(targs)),
+            xaAirTermSrc(tm),
+            xaAirTermAttrs(tm)
+          );
+        })()
+    );
+    const bchg = al_or(tail(ir), () => al_bool((!(sfx === null))));
+    const nblk = (
+      al_truthy(bchg)
+        ? xaAirMkBlk(
+          xaAirBlkId(blk),
+          xaAirBlkName(blk),
+          xaAirBlkParams(blk),
+          head(ir),
+          ntm,
+          xaAirBlkAttrs(blk)
+        )
+        : blk
+    );
+    return xaAirR5spRwBlks(blocks, al_wrap((i + 1n)), nb, cfix, in06, cons(nblk, acc), (al_truthy(chg) ? chg : bchg));
+  }
+}
+
+/** Rewrite all functions in `fns` that reference the multiplexed R5 entrypoint. */
+// local
+function xaAirR5spRwFns(fns: unknown, ret06M: unknown, acc: unknown): unknown {
+  if ((fns === null)) {
+    return reverse(acc);
+  } else {
+    const fn = head(fns);
+    const blocks = xaAirFnBlocks(fn);
+    const nb = al_len(blocks);
+    if ((!(al_truthy(xaAirR5spBlksHasP(blocks, 0n, nb))))) {
+      return xaAirR5spRwFns(tail(fns), ret06M, cons(fn, acc));
+    } else {
+      const ar = xaAirR5spAnalyzeFn(fn, ret06M);
+      const rr = xaAirR5spRwBlks(blocks, 0n, nb, head(ar), tail(ar), null, null);
+      const nfn = (
+        al_truthy(tail(rr))
+          ? xaAirMkFn(
+            xaAirFnName(fn),
+            xaAirFnParams(fn),
+            xaAirFnRets(fn),
+            xaAirFnEffects(fn),
+            xaAirFnCaps(fn),
+            head(rr),
+            xaAirFnValtbl(fn),
+            xaAirFnValord(fn),
+            xaAirFnBlkidx(fn),
+            xaAirFnAttrs(fn)
+          )
+          : fn
+      );
+      return xaAirR5spRwFns(tail(fns), ret06M, cons(nfn, acc));
+    }
+  }
+}
+
+/**
+ * Specialize calls to `rt_{b,fbip}_u8_vec_png_unfilter_row` into per-codec `rt_{b,fbip}_r5_*` entrypoints
+ * so single-codec `--lib -Os` builds tree-shake all unrelated cross-codec R5 runtime code automatically.
+ */
+export function xaAirRtR5SplitFns(fns: unknown): unknown {
+  if ((!al_truthy(xaAirR5spModHasP(fns)))) {
+    return fns;
+  } else {
+    return xaAirR5spRwFns(fns, xaAirR5spCollectRet06(fns, new Map()), null);
   }
 }
 

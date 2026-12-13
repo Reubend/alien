@@ -4679,8 +4679,9 @@ func xaBeWasmExpParamsAt(_ ps: Any?, _ si: Any?, _ li: Any?, _ fx: Any?, _ mc: A
         return acc
     } else {
         let ty = String(ps.0.1)
-        if ty == "c-bytes" {
-            let push = xaBeWasmAsm(nil, lget(li), op(173), lget(li + 1), op(173), callFn("rt_ffi_cbytes_to_val", mc))
+        if (ty == "c-bytes" || ty == "c-mut-bytes") {
+            let rfn = (ty == "c-mut-bytes" ? "rt_ffi_cmutbytes_to_val" : "rt_ffi_cbytes_to_val")
+            let push = xaBeWasmAsm(nil, lget(li), op(173), lget(li + 1), op(173), callFn(rfn, mc))
             return xaBeWasmExpParamsAt(ps.1, si + 1, li + 2, fx, mc, xaBeWasmSlotPut(si, push, fx, acc))
         } else {
             return xaBeWasmExpParamsAt(
@@ -4706,7 +4707,7 @@ func xaBeWasmFfiPvts(_ ps: Any?, _ acc: Any?) -> Any? {
         return reverse(acc)
     } else {
         let ty = String(ps.0.1)
-        if ty == "c-bytes" {
+        if (ty == "c-bytes" || ty == "c-mut-bytes") {
             return xaBeWasmFfiPvts(ps.1, (127, (127, acc)))
         } else {
             return xaBeWasmFfiPvts(ps.1, (xaBeWasmFfiVt(ty), acc))

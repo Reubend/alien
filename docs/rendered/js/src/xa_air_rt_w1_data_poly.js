@@ -8120,6 +8120,7 @@ function xaAirRtW1dPolyPart18() {
                 [sym("load"), sym("i64"), [sym("i64->ptr"), sym("op_i")], 24n]
               ]
             ],
+            [sym("if"), [sym("=="), sym("sub"), 96n], [sym("ret"), [sym("data"), "rt_d_fmt_mb"]]],
             [
               sym("if"),
               [sym("=="), sym("sub"), 72n],

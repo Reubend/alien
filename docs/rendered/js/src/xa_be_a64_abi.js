@@ -519,6 +519,8 @@ function xaBeA64RtFixedArity1(rtName) {
     return 7n;
   } else if (al_truthy(xaWordRtArity8P(rtName))) {
     return 8n;
+  } else if (al_truthy(xaWordRtArity9P(rtName))) {
+    return 9n;
   } else {
     switch (al_len(rtName)) {
       case 6n:
@@ -986,6 +988,8 @@ function xaBeA64RtFixedArity1G2(rtName) {
     {
       if (al_equal(rtName, "rt_b_unix_write_bounded")) {
         return 3n;
+      } else if (al_equal(rtName, "rt_ffi_cmutbytes_to_val")) {
+        return 2n;
       } else {
         return -1n;
       }

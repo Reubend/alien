@@ -1157,6 +1157,8 @@ export function xaVlinSvSetSubtag(rtn: unknown): unknown {
     al_equal(rtn, "rt_fbip_u8_vec_resample_v16") ||
     al_equal(rtn, "rt_b_u8_vec_png_unfilter_row") ||
     al_equal(rtn, "rt_fbip_u8_vec_png_unfilter_row") ||
+    (stringp(rtn) &&
+      (al_truthy(stringEqAt(rtn, 0n, "rt_b_r5_")) || al_truthy(stringEqAt(rtn, 0n, "rt_fbip_r5_")))) ||
     al_equal(rtn, "rt_b_u8_vec_vp8_lpf") ||
     al_equal(rtn, "rt_fbip_u8_vec_vp8_lpf"))) {
     return 248n;

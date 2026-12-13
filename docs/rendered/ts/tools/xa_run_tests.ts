@@ -2881,6 +2881,7 @@ export function xrtMtMlJobs(cfg: unknown): unknown {
     xrtCmdJob("p7-leaf-export-parity", "", xrtAlnScript(repo, "tests/multi_target/p7_leaf_export_parity_test.aln", null), env, wd, 180n),
     xrtCmdJob("leaf-cabi", "", xrtAlnScript(repo, "tests/multi_target/leaf_cabi_test.aln", null), env, wd, 180n),
     xrtCmdJob("export-c-zerocopy-cstr", "", xrtAlnScript(repo, "tests/multi_target/export_c_zerocopy_cstr_test.aln", null), env, wd, 180n),
+    xrtCmdJob("export-c-mut-bytes", "", xrtAlnScript(repo, "tests/multi_target/export_c_mut_bytes_test.aln", null), env, wd, 180n),
     xrtCmdJob("alien-s-freestanding-core", "", xrtAlnScript(repo, "tests/multi_target/alien_s_freestanding_core_test.aln", null), env, wd, 180n),
     xrtCmdJob("alien-s-freestanding-e2e", "", xrtAlnScript(repo, "tests/multi_target/alien_s_freestanding_e2e_test.aln", null), env, wd, 180n),
     xrtCmdJob("lib-cold-attach-syscall", "", xrtAlnScript(repo, "tests/multi_target/lib_cold_attach_syscall_test.aln", null), env, wd, 180n)

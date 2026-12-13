@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 243 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 244 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3580,6 +3580,8 @@ func xaAirLPredKind(hn any) any {
 		return "strbuf"
 	} else if alEqual(hn, "ext-bytes-p") {
 		return "ext-bytes"
+	} else if alEqual(hn, "mut-bytes-p") {
+		return "mut-bytes"
 	} else if alEqual(hn, "functionp") {
 		return "closure"
 	} else if alEqual(hn, "i64-vecp") {
@@ -4062,9 +4064,47 @@ func xaAirLRtBuiltinLo(hn any) any {
 	}
 }
 
+// Returns `(list min-args max-args rt-name cap-or-nil)` for `mut-bytes-*` builtins, else nil.
+// local
+func xaAirLRtBuiltinMb(hn any) any {
+	if alEqual(hn, "mut-bytes-len") {
+		return []any{1, 1, "rt_mut_bytes_len", nil}
+	} else if alEqual(hn, "mut-bytes-u8-at") {
+		return []any{2, 2, "rt_mut_bytes_u8_at", nil}
+	} else if alEqual(hn, "mut-bytes-u16-at") {
+		return []any{2, 2, "rt_mut_bytes_u16_at", nil}
+	} else if alEqual(hn, "mut-bytes-u32-at") {
+		return []any{2, 2, "rt_mut_bytes_u32_at", nil}
+	} else if alEqual(hn, "mut-bytes-i64-at") {
+		return []any{2, 2, "rt_mut_bytes_i64_at", nil}
+	} else if alEqual(hn, "mut-bytes-set-u8!") {
+		return []any{3, 3, "rt_mut_bytes_set_u8", nil}
+	} else if alEqual(hn, "mut-bytes-set-u16!") {
+		return []any{3, 3, "rt_mut_bytes_set_u16", nil}
+	} else if alEqual(hn, "mut-bytes-set-u32!") {
+		return []any{3, 3, "rt_mut_bytes_set_u32", nil}
+	} else if alEqual(hn, "mut-bytes-set-i64!") {
+		return []any{3, 3, "rt_mut_bytes_set_i64", nil}
+	} else if alEqual(hn, "mut-bytes-fill!") {
+		return []any{4, 4, "rt_mut_bytes_fill", nil}
+	} else if alEqual(hn, "mut-bytes-copy-from!") {
+		return []any{5, 5, "rt_mut_bytes_copy_from", nil}
+	} else if alEqual(hn, "mut-bytes-swizzle4!") {
+		return []any{6, 6, "rt_mut_bytes_swizzle4", nil}
+	} else if alEqual(hn, "mut-bytes-color-conv!") {
+		return []any{9, 9, "rt_mut_bytes_color_conv", nil}
+	} else if alEqual(hn, "mut-bytes-png-unfilter-row!") {
+		return []any{9, 9, "rt_mut_bytes_png_unfilter", nil}
+	} else {
+		return nil
+	}
+}
+
 // Returns `(list min-args max-args rt-name cap-or-nil)` for builtins with first byte in `109..114` (`m`..`r`), else nil.
 func xaAirLRtBuiltinMid(hn any) any {
-	if alEqual(hn, "nth") {
+	if alTruthy(stringEqAt(hn, 0, "mut-bytes-")) {
+		return xaAirLRtBuiltinMb(hn)
+	} else if alEqual(hn, "nth") {
 		return []any{2, 2, "rt_b_nth", nil}
 	} else if alEqual(hn, "put") {
 		return []any{3, 3, "rt_b_put", nil}

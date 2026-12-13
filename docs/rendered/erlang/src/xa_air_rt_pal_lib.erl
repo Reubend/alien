@@ -473,13 +473,24 @@ xa_air_rt_pal_lib_thread_contexts() ->
                 'let',
                 [[cur, i64, [load, i64, ['i64->ptr', ['+', tc, 70064]], 0]]],
                 [store, i64, ['i64->ptr', ['+', tc, 70064]], 0, 0],
+                [store, i64, ['i64->ptr', ['+', tc, 74224]], 0, 0],
                 [
                     while,
                     ['!=', cur, 0],
                     [
                         'let',
                         [[nxt, i64, [load, i64, ['i64->ptr', cur], 0]], [sz, i64, [load, i64, ['i64->ptr', cur], 8]]],
-                        ['if', ['!=', sz, 0], ['call-void', "rt_pal_munmap_raw", cur, sz]],
+                        [
+                            'if',
+                            ['==', sz, 1],
+                            [
+                                progn,
+                                [store, i64, ['i64->ptr', cur], 16, 0],
+                                [store, i64, ['i64->ptr', cur], 24, 0],
+                                [store, i64, ['i64->ptr', cur], 32, 0]
+                            ],
+                            ['if', ['u>=', sz, 4096], ['call-void', "rt_pal_munmap_raw", cur, sz]]
+                        ],
                         ['set!', cur, nxt]
                     ]
                 ]

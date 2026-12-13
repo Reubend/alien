@@ -6912,9 +6912,13 @@ function xaAirRtW1dExtBytesPrescan() {
                     [
                       sym("if"),
                       [
-                        sym("and"),
-                        [sym("=="), sym("sub"), 64n],
-                        [sym("=="), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("obj")], 8n], 7n]
+                        sym("or"),
+                        [sym("=="), sym("sub"), 96n],
+                        [
+                          sym("and"),
+                          [sym("=="), sym("sub"), 64n],
+                          [sym("=="), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("obj")], 8n], 7n]
+                        ]
                       ],
                       [sym("progn"), [sym("set!"), sym("found"), 1n], [sym("break")]]
                     ],

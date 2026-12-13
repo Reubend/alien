@@ -1084,6 +1084,7 @@ export function xaFncapRawtScalarP(s: unknown): unknown {
       "slice",
       "strbuf",
       "ext-bytes",
+      "mut-bytes",
       "pid"
     ),
     () => xaStrIn(s, "i64-vec", "f64-vec", "f32-vec", "i32-vec", "u8-vec")

@@ -4429,6 +4429,7 @@ private func xaAirRtW1sGcArenaRoutinesBPart11() -> Any? {
                                 ["pend", "i64", ["load", "i64", ["i64->ptr", "pe_i"], 0]],
                                 ["dst", "i64", 0]
                             ],
+                            ["if", ["==", "sub", 96], ["ret", "v", 1]],
                             [
                                 "if",
                                 ["u<=", "sz", ["-", "pend", "p0"]],

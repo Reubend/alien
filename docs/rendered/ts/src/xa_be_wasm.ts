@@ -956,6 +956,11 @@ export function xaBeWasmRtSysRoutines(): unknown {
           [sym("=="), sym("code"), 22n],
           [sym("if"), [sym("=="), sym("kd"), 64n], [sym("ret"), sym("v")]]
         ],
+        [
+          sym("if"),
+          [sym("=="), sym("code"), 23n],
+          [sym("if"), [sym("=="), sym("kd"), 96n], [sym("ret"), sym("v")]]
+        ],
         [sym("call-void"), "rt_err_type"],
         [sym("ret"), sym("v")]
       ]
@@ -4123,10 +4128,15 @@ export function xaBeWasmCompileModOptsV(cmod: unknown, lmod: unknown, topFn: unk
   const bcloTbl = xaAirRtBcloTable();
   const bcloRefs0 = xaAirRtCollectBcloRefs(lmod2, cmod);
   const bcloFlbls0 = xaBeA64CollectBcloFlbls(bcloRefs0, bcloTbl, null);
-  const bcloFlbls = (
+  const bcloFlbls1 = (
     al_truthy(xaBeWasmExpsHasTyP(exps, "c-bytes"))
       ? cons("rt_ffi_cbytes_to_val", bcloFlbls0)
       : bcloFlbls0
+  );
+  const bcloFlbls = (
+    al_truthy(xaBeWasmExpsHasTyP(exps, "c-mut-bytes"))
+      ? cons("rt_ffi_cmutbytes_to_val", bcloFlbls1)
+      : bcloFlbls1
   );
   const caps0 = xaBeWasmAnalyzeCaps(lmod2, dataMap, exps, exts, bcloFlbls);
   const rtChk = xaBeWasmBuildRtChecked(td, lmod2, cmod, dataMap, bcloFlbls, bcloRefs0, exps, exts, caps0, libP);

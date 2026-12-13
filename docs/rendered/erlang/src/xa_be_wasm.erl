@@ -660,6 +660,7 @@ xa_be_wasm_rt_sys_routines() ->
                 ['if', ['==', code, 20], ['if', ['==', kd, 120], [ret, v]]],
                 ['if', ['==', code, 21], ['if', ['==', kd, 152], [ret, v]]],
                 ['if', ['==', code, 22], ['if', ['==', kd, 64], [ret, v]]],
+                ['if', ['==', code, 23], ['if', ['==', kd, 96], [ret, v]]],
                 ['call-void', "rt_err_type"],
                 [ret, v]
             ]
@@ -3917,9 +3918,13 @@ xa_be_wasm_compile_mod_opts_v(Cmod, Lmod, TopFn, FnLblMap, DataMap, LibP, LibPfx
     BcloTbl = xa_air_rt_bclo_table(),
     BcloRefs0 = xa_air_rt_collect_bclo_refs(Lmod2, Cmod),
     BcloFlbls0 = xa_be_a64_collect_bclo_flbls(BcloRefs0, BcloTbl, nil),
-    BcloFlbls = case al_truthy(xa_be_wasm_exps_has_ty_p(Exps, "c-bytes")) of
+    BcloFlbls1 = case al_truthy(xa_be_wasm_exps_has_ty_p(Exps, "c-bytes")) of
         true -> al_cons("rt_ffi_cbytes_to_val", BcloFlbls0);
         false -> BcloFlbls0
+    end,
+    BcloFlbls = case al_truthy(xa_be_wasm_exps_has_ty_p(Exps, "c-mut-bytes")) of
+        true -> al_cons("rt_ffi_cmutbytes_to_val", BcloFlbls1);
+        false -> BcloFlbls1
     end,
     Caps0 = xa_be_wasm_analyze_caps(Lmod2, DataMap, Exps, Exts, BcloFlbls),
     RtChk = xa_be_wasm_build_rt_checked(Td, Lmod2, Cmod, DataMap, BcloFlbls, BcloRefs0, Exps, Exts, Caps0, LibP),

@@ -2538,6 +2538,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         return al_put(al_put(m, "has-big", true), "uses-heap", true);
       } else if (al_equal(ty, "c-str") || al_equal(ty, "c-bytes")) {
         return al_put(m, "uses-heap", true);
+      } else if (al_equal(ty, "c-mut-bytes")) {
+        return al_put(al_put(m, "uses-heap", true), "uses-ffi-cleanup", true);
       } else {
         return m;
       }

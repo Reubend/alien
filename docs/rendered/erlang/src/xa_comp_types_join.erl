@@ -1007,25 +1007,28 @@ xa_gtyp_pred_kind_must_p(Bn, K) ->
                                     true -> (K =:= "strbuf");
                                     false -> case (Bn =:= "ext-bytes-p") of
                                         true -> (K =:= "ext-bytes");
-                                        false -> case (Bn =:= "pidp") of
-                                            true -> (K =:= "pid");
-                                            false -> case (Bn =:= "pairp") of
-                                                true -> nil;
-                                                false -> case (Bn =:= "mapp") of
-                                                    true -> (K =:= "map");
-                                                    false -> case (Bn =:= "pvecp") of
-                                                        true -> (K =:= "pvec");
-                                                        false -> case (Bn =:= "functionp") of
-                                                            true -> (K =:= "fn");
-                                                            false -> case (Bn =:= "futurep") of
-                                                                true -> (K =:= "future");
-                                                                false -> case (Bn =:= "vecp") of
-                                                                    true -> xa_str_in(K, "vec", "tuple", "struct");
-                                                                    false -> case (Bn =:= "__xa_plain_vec_p") of
-                                                                        true -> xa_str_in(K, "vec", "tuple");
-                                                                        false -> case al_truthy(xa_str_in(Bn, "i64-vecp", "f64-vecp", "f32-vecp", "i32-vecp", "u8-vecp")) of
-                                                                            true -> (K =:= al_sub(Bn, 0, (al_len(Bn) - 1)));
-                                                                            false -> nil
+                                        false -> case (Bn =:= "mut-bytes-p") of
+                                            true -> (K =:= "mut-bytes");
+                                            false -> case (Bn =:= "pidp") of
+                                                true -> (K =:= "pid");
+                                                false -> case (Bn =:= "pairp") of
+                                                    true -> nil;
+                                                    false -> case (Bn =:= "mapp") of
+                                                        true -> (K =:= "map");
+                                                        false -> case (Bn =:= "pvecp") of
+                                                            true -> (K =:= "pvec");
+                                                            false -> case (Bn =:= "functionp") of
+                                                                true -> (K =:= "fn");
+                                                                false -> case (Bn =:= "futurep") of
+                                                                    true -> (K =:= "future");
+                                                                    false -> case (Bn =:= "vecp") of
+                                                                        true -> xa_str_in(K, "vec", "tuple", "struct");
+                                                                        false -> case (Bn =:= "__xa_plain_vec_p") of
+                                                                            true -> xa_str_in(K, "vec", "tuple");
+                                                                            false -> case al_truthy(xa_str_in(Bn, "i64-vecp", "f64-vecp", "f32-vecp", "i32-vecp", "u8-vecp")) of
+                                                                                true -> (K =:= al_sub(Bn, 0, (al_len(Bn) - 1)));
+                                                                                false -> nil
+                                                                            end
                                                                         end
                                                                     end
                                                                 end
@@ -1477,6 +1480,7 @@ xa_gtyp_narrow_pred_type(Bn, Cur, Truth, St0) ->
                                         ((Bn =:= "slicep") andalso (Inner =:= "slice")) orelse
                                         ((Bn =:= "strbufp") andalso (Inner =:= "strbuf")) orelse
                                         ((Bn =:= "ext-bytes-p") andalso (Inner =:= "ext-bytes")) orelse
+                                        ((Bn =:= "mut-bytes-p") andalso (Inner =:= "mut-bytes")) orelse
                                         ((Bn =:= "pidp") andalso
                                             ((Inner =:= "pid") orelse
                                                 ((is_list(Inner) andalso Inner =/= []) andalso
@@ -1591,135 +1595,141 @@ xa_gtyp_narrow_pred_type(Bn, Cur, Truth, St0) ->
                                                                             true -> al_cons(true, "ext-bytes");
                                                                             false -> al_cons(true, "__err__")
                                                                         end;
-                                                                        false -> case (Bn =:= "pidp") of
-                                                                            true -> case (Inner =:= "__unk__") of
-                                                                                true -> al_cons(true, "__unk__");
-                                                                                false -> case ((is_list(Inner) andalso Inner =/= []) andalso
-                                                                                    (al_car(Inner) =:= "g") andalso
-                                                                                    (al_nth(1, Inner) =:= "pid")) of
-                                                                                    true -> al_cons(true, Inner);
-                                                                                    false -> case al_truthy(xa_gtyp_narrow_scalar_ok_p(Inner, "pid")) of
-                                                                                        true -> al_cons(true, "pid");
-                                                                                        false -> al_cons(true, "__err__")
-                                                                                    end
-                                                                                end
+                                                                        false -> case (Bn =:= "mut-bytes-p") of
+                                                                            true -> case al_truthy(xa_gtyp_narrow_scalar_ok_p(Inner, "mut-bytes")) of
+                                                                                true -> al_cons(true, "mut-bytes");
+                                                                                false -> al_cons(true, "__err__")
                                                                             end;
-                                                                            false -> case (Bn =:= "i64-vecp") of
-                                                                                true -> case al_truthy(xa_gtyp_narrow_scalar_ok_p(Inner, "i64-vec")) of
-                                                                                    true -> al_cons(true, "i64-vec");
-                                                                                    false -> al_cons(true, "__err__")
+                                                                            false -> case (Bn =:= "pidp") of
+                                                                                true -> case (Inner =:= "__unk__") of
+                                                                                    true -> al_cons(true, "__unk__");
+                                                                                    false -> case ((is_list(Inner) andalso Inner =/= []) andalso
+                                                                                        (al_car(Inner) =:= "g") andalso
+                                                                                        (al_nth(1, Inner) =:= "pid")) of
+                                                                                        true -> al_cons(true, Inner);
+                                                                                        false -> case al_truthy(xa_gtyp_narrow_scalar_ok_p(Inner, "pid")) of
+                                                                                            true -> al_cons(true, "pid");
+                                                                                            false -> al_cons(true, "__err__")
+                                                                                        end
+                                                                                    end
                                                                                 end;
-                                                                                false -> case (Bn =:= "f64-vecp") of
-                                                                                    true -> case al_truthy(xa_gtyp_narrow_scalar_ok_p(Inner, "f64-vec")) of
-                                                                                        true -> al_cons(true, "f64-vec");
+                                                                                false -> case (Bn =:= "i64-vecp") of
+                                                                                    true -> case al_truthy(xa_gtyp_narrow_scalar_ok_p(Inner, "i64-vec")) of
+                                                                                        true -> al_cons(true, "i64-vec");
                                                                                         false -> al_cons(true, "__err__")
                                                                                     end;
-                                                                                    false -> case (Bn =:= "f32-vecp") of
-                                                                                        true -> case al_truthy(xa_gtyp_narrow_scalar_ok_p(Inner, "f32-vec")) of
-                                                                                            true -> al_cons(true, "f32-vec");
+                                                                                    false -> case (Bn =:= "f64-vecp") of
+                                                                                        true -> case al_truthy(xa_gtyp_narrow_scalar_ok_p(Inner, "f64-vec")) of
+                                                                                            true -> al_cons(true, "f64-vec");
                                                                                             false -> al_cons(true, "__err__")
                                                                                         end;
-                                                                                        false -> case (Bn =:= "i32-vecp") of
-                                                                                            true -> case al_truthy(xa_gtyp_narrow_scalar_ok_p(Inner, "i32-vec")) of
-                                                                                                true -> al_cons(true, "i32-vec");
+                                                                                        false -> case (Bn =:= "f32-vecp") of
+                                                                                            true -> case al_truthy(xa_gtyp_narrow_scalar_ok_p(Inner, "f32-vec")) of
+                                                                                                true -> al_cons(true, "f32-vec");
                                                                                                 false -> al_cons(true, "__err__")
                                                                                             end;
-                                                                                            false -> case (Bn =:= "u8-vecp") of
-                                                                                                true -> case al_truthy(xa_gtyp_narrow_scalar_ok_p(Inner, "u8-vec")) of
-                                                                                                    true -> al_cons(true, "u8-vec");
+                                                                                            false -> case (Bn =:= "i32-vecp") of
+                                                                                                true -> case al_truthy(xa_gtyp_narrow_scalar_ok_p(Inner, "i32-vec")) of
+                                                                                                    true -> al_cons(true, "i32-vec");
                                                                                                     false -> al_cons(true, "__err__")
                                                                                                 end;
-                                                                                                false -> case (Bn =:= "pvecp") of
-                                                                                                    true -> case (Inner =:= "__unk__") of
-                                                                                                        true -> [true | ["g", "pvec", ["__unk__"]]];
-                                                                                                        false -> case ((Inner =:= "pvec") orelse
-                                                                                                            ((is_list(Inner) andalso Inner =/= []) andalso
-                                                                                                                (al_car(Inner) =:= "g") andalso
-                                                                                                                (al_nth(1, Inner) =:= "pvec"))) of
-                                                                                                            true -> al_cons(true, Inner);
-                                                                                                            false -> case (Inner0 =:= nil orelse Inner0 =:= []) of
-                                                                                                                true -> nil;
-                                                                                                                false -> al_cons(true, "pvec")
-                                                                                                            end
-                                                                                                        end
+                                                                                                false -> case (Bn =:= "u8-vecp") of
+                                                                                                    true -> case al_truthy(xa_gtyp_narrow_scalar_ok_p(Inner, "u8-vec")) of
+                                                                                                        true -> al_cons(true, "u8-vec");
+                                                                                                        false -> al_cons(true, "__err__")
                                                                                                     end;
-                                                                                                    false -> case (Bn =:= "mapp") of
+                                                                                                    false -> case (Bn =:= "pvecp") of
                                                                                                         true -> case (Inner =:= "__unk__") of
-                                                                                                            true -> [true | ["g", "map", ["__unk__", "__unk__"]]];
-                                                                                                            false -> case ((Inner =:= "map") orelse
-                                                                                                                al_truthy(xa_gtrec_term_p(Inner)) orelse
+                                                                                                            true -> [true | ["g", "pvec", ["__unk__"]]];
+                                                                                                            false -> case ((Inner =:= "pvec") orelse
                                                                                                                 ((is_list(Inner) andalso Inner =/= []) andalso
-                                                                                                                    ((al_car(Inner) =:= "g") orelse (al_car(Inner) =:= "m")) andalso
-                                                                                                                    (al_nth(1, Inner) =:= "map"))) of
+                                                                                                                    (al_car(Inner) =:= "g") andalso
+                                                                                                                    (al_nth(1, Inner) =:= "pvec"))) of
                                                                                                                 true -> al_cons(true, Inner);
                                                                                                                 false -> case (Inner0 =:= nil orelse Inner0 =:= []) of
                                                                                                                     true -> nil;
-                                                                                                                    false -> al_cons(true, "map")
+                                                                                                                    false -> al_cons(true, "pvec")
                                                                                                                 end
                                                                                                             end
                                                                                                         end;
-                                                                                                        false -> case (Bn =:= "pairp") of
+                                                                                                        false -> case (Bn =:= "mapp") of
                                                                                                             true -> case (Inner =:= "__unk__") of
-                                                                                                                true -> [true | ["g", "pair", ["__unk__", "__unk__"]]];
-                                                                                                                false -> case ((Inner =:= "pair") orelse
-                                                                                                                    (Inner =:= "list") orelse
+                                                                                                                true -> [true | ["g", "map", ["__unk__", "__unk__"]]];
+                                                                                                                false -> case ((Inner =:= "map") orelse
+                                                                                                                    al_truthy(xa_gtrec_term_p(Inner)) orelse
                                                                                                                     ((is_list(Inner) andalso Inner =/= []) andalso
-                                                                                                                        ((al_car(Inner) =:= "g") orelse (al_car(Inner) =:= "h")) andalso
-                                                                                                                        ((al_nth(1, Inner) =:= "pair") orelse (al_nth(1, Inner) =:= "list")))) of
+                                                                                                                        ((al_car(Inner) =:= "g") orelse (al_car(Inner) =:= "m")) andalso
+                                                                                                                        (al_nth(1, Inner) =:= "map"))) of
                                                                                                                     true -> al_cons(true, Inner);
                                                                                                                     false -> case (Inner0 =:= nil orelse Inner0 =:= []) of
                                                                                                                         true -> nil;
-                                                                                                                        false -> al_cons(true, "pair")
+                                                                                                                        false -> al_cons(true, "map")
                                                                                                                     end
                                                                                                                 end
                                                                                                             end;
-                                                                                                            false -> case (Bn =:= "functionp") of
+                                                                                                            false -> case (Bn =:= "pairp") of
                                                                                                                 true -> case (Inner =:= "__unk__") of
-                                                                                                                    true -> al_cons(true, "__unk__");
-                                                                                                                    false -> case ((Inner =:= "fn") orelse
-                                                                                                                        ((is_list(Inner) andalso Inner =/= []) andalso (al_car(Inner) =:= "fn"))) of
+                                                                                                                    true -> [true | ["g", "pair", ["__unk__", "__unk__"]]];
+                                                                                                                    false -> case ((Inner =:= "pair") orelse
+                                                                                                                        (Inner =:= "list") orelse
+                                                                                                                        ((is_list(Inner) andalso Inner =/= []) andalso
+                                                                                                                            ((al_car(Inner) =:= "g") orelse (al_car(Inner) =:= "h")) andalso
+                                                                                                                            ((al_nth(1, Inner) =:= "pair") orelse (al_nth(1, Inner) =:= "list")))) of
                                                                                                                         true -> al_cons(true, Inner);
                                                                                                                         false -> case (Inner0 =:= nil orelse Inner0 =:= []) of
                                                                                                                             true -> nil;
-                                                                                                                            false -> al_cons(true, "fn")
+                                                                                                                            false -> al_cons(true, "pair")
                                                                                                                         end
                                                                                                                     end
                                                                                                                 end;
-                                                                                                                false -> case (Bn =:= "futurep") of
+                                                                                                                false -> case (Bn =:= "functionp") of
                                                                                                                     true -> case (Inner =:= "__unk__") of
-                                                                                                                        true -> [true | ["g", "future", ["__unk__"]]];
-                                                                                                                        false -> case ((Inner =:= "future") orelse
-                                                                                                                            ((is_list(Inner) andalso Inner =/= []) andalso
-                                                                                                                                (al_car(Inner) =:= "g") andalso
-                                                                                                                                (al_nth(1, Inner) =:= "future"))) of
+                                                                                                                        true -> al_cons(true, "__unk__");
+                                                                                                                        false -> case ((Inner =:= "fn") orelse
+                                                                                                                            ((is_list(Inner) andalso Inner =/= []) andalso (al_car(Inner) =:= "fn"))) of
                                                                                                                             true -> al_cons(true, Inner);
                                                                                                                             false -> case (Inner0 =:= nil orelse Inner0 =:= []) of
                                                                                                                                 true -> nil;
-                                                                                                                                false -> al_cons(true, "future")
+                                                                                                                                false -> al_cons(true, "fn")
                                                                                                                             end
                                                                                                                         end
                                                                                                                     end;
-                                                                                                                    false -> case ((Bn =:= "vecp") orelse (Bn =:= "__xa_plain_vec_p")) of
+                                                                                                                    false -> case (Bn =:= "futurep") of
                                                                                                                         true -> case (Inner =:= "__unk__") of
-                                                                                                                            true -> [true | ["g", "vec", ["__unk__"]]];
-                                                                                                                            false -> case ((Inner =:= "vec") orelse
-                                                                                                                                (Inner =:= "pvec") orelse
-                                                                                                                                (is_list(Inner) andalso al_truthy(xa_typ_is_struct_p(Inner))) orelse
-                                                                                                                                ((is_list(Inner) andalso Inner =/= []) andalso
-                                                                                                                                    (al_car(Inner) =:= "h") andalso
-                                                                                                                                    (al_nth(1, Inner) =:= "vec")) orelse
+                                                                                                                            true -> [true | ["g", "future", ["__unk__"]]];
+                                                                                                                            false -> case ((Inner =:= "future") orelse
                                                                                                                                 ((is_list(Inner) andalso Inner =/= []) andalso
                                                                                                                                     (al_car(Inner) =:= "g") andalso
-                                                                                                                                    (not al_truthy(xa_gtrec_name_p(al_nth(1, Inner)))) andalso
-                                                                                                                                    (not al_truthy(xa_str_in(al_nth(1, Inner), "list", "pair", "map", "future", "pid"))))) of
+                                                                                                                                    (al_nth(1, Inner) =:= "future"))) of
                                                                                                                                 true -> al_cons(true, Inner);
                                                                                                                                 false -> case (Inner0 =:= nil orelse Inner0 =:= []) of
                                                                                                                                     true -> nil;
-                                                                                                                                    false -> al_cons(true, "vec")
+                                                                                                                                    false -> al_cons(true, "future")
                                                                                                                                 end
                                                                                                                             end
                                                                                                                         end;
-                                                                                                                        false -> nil
+                                                                                                                        false -> case ((Bn =:= "vecp") orelse (Bn =:= "__xa_plain_vec_p")) of
+                                                                                                                            true -> case (Inner =:= "__unk__") of
+                                                                                                                                true -> [true | ["g", "vec", ["__unk__"]]];
+                                                                                                                                false -> case ((Inner =:= "vec") orelse
+                                                                                                                                    (Inner =:= "pvec") orelse
+                                                                                                                                    (is_list(Inner) andalso al_truthy(xa_typ_is_struct_p(Inner))) orelse
+                                                                                                                                    ((is_list(Inner) andalso Inner =/= []) andalso
+                                                                                                                                        (al_car(Inner) =:= "h") andalso
+                                                                                                                                        (al_nth(1, Inner) =:= "vec")) orelse
+                                                                                                                                    ((is_list(Inner) andalso Inner =/= []) andalso
+                                                                                                                                        (al_car(Inner) =:= "g") andalso
+                                                                                                                                        (not al_truthy(xa_gtrec_name_p(al_nth(1, Inner)))) andalso
+                                                                                                                                        (not al_truthy(xa_str_in(al_nth(1, Inner), "list", "pair", "map", "future", "pid"))))) of
+                                                                                                                                    true -> al_cons(true, Inner);
+                                                                                                                                    false -> case (Inner0 =:= nil orelse Inner0 =:= []) of
+                                                                                                                                        true -> nil;
+                                                                                                                                        false -> al_cons(true, "vec")
+                                                                                                                                    end
+                                                                                                                                end
+                                                                                                                            end;
+                                                                                                                            false -> nil
+                                                                                                                        end
                                                                                                                     end
                                                                                                                 end
                                                                                                             end
@@ -3190,6 +3200,7 @@ xa_gtyp_scalar_str_p(T0) ->
                         "slice",
                         "strbuf",
                         "ext-bytes",
+                        "mut-bytes",
                         "pid",
                         "fn",
                         "future",
@@ -3317,7 +3328,19 @@ xa_gtyp_nolen_known_p(T0) ->
     case ((is_list(T0) andalso T0 =/= []) andalso (al_car(T0) =:= "?")) of
         true -> xa_gtyp_nolen_known_p(al_nth(1, T0));
         false -> case is_list(T0) of
-            true -> xa_str_in(T0, "i64", "f64", "bool", "sym", "strbuf", "ext-bytes", "pid", "fn", "future");
+            true -> xa_str_in(
+                T0,
+                "i64",
+                "f64",
+                "bool",
+                "sym",
+                "strbuf",
+                "ext-bytes",
+                "mut-bytes",
+                "pid",
+                "fn",
+                "future"
+            );
             false -> case ((is_list(T0) andalso T0 =/= []) andalso (al_car(T0) =:= "fn")) of
                 true -> true;
                 false -> case ((is_list(T0) andalso T0 =/= []) andalso ((al_car(T0) =:= "g") orelse (al_car(T0) =:= "m"))) of
@@ -3336,7 +3359,20 @@ xa_gtyp_nolen_known_p(T0) ->
 %% vectors stay legal.
 xa_gtyp_noidx_known_p(T0) ->
     case is_list(T0) of
-        true -> xa_str_in(T0, "i64", "f64", "bool", "sym", "strbuf", "ext-bytes", "pid", "fn", "future", "map");
+        true -> xa_str_in(
+            T0,
+            "i64",
+            "f64",
+            "bool",
+            "sym",
+            "strbuf",
+            "ext-bytes",
+            "mut-bytes",
+            "pid",
+            "fn",
+            "future",
+            "map"
+        );
         false -> case ((is_list(T0) andalso T0 =/= []) andalso (al_car(T0) =:= "fn")) of
             true -> true;
             false -> case ((is_list(T0) andalso T0 =/= []) andalso ((al_car(T0) =:= "g") orelse (al_car(T0) =:= "m"))) of

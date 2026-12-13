@@ -984,6 +984,13 @@ func xaAirRtPalLibThreadContexts() any {
 					0,
 				},
 				[]any{
+					alSym("store"),
+					alSym("i64"),
+					[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("tc"), 74224}},
+					0,
+					0,
+				},
+				[]any{
 					alSym("while"),
 					[]any{alSym("!="), alSym("cur"), 0},
 					[]any{
@@ -1002,8 +1009,18 @@ func xaAirRtPalLibThreadContexts() any {
 						},
 						[]any{
 							alSym("if"),
-							[]any{alSym("!="), alSym("sz"), 0},
-							[]any{alSym("call-void"), "rt_pal_munmap_raw", alSym("cur"), alSym("sz")},
+							[]any{alSym("=="), alSym("sz"), 1},
+							[]any{
+								alSym("progn"),
+								[]any{alSym("store"), alSym("i64"), []any{alSym("i64->ptr"), alSym("cur")}, 16, 0},
+								[]any{alSym("store"), alSym("i64"), []any{alSym("i64->ptr"), alSym("cur")}, 24, 0},
+								[]any{alSym("store"), alSym("i64"), []any{alSym("i64->ptr"), alSym("cur")}, 32, 0},
+							},
+							[]any{
+								alSym("if"),
+								[]any{alSym("u>="), alSym("sz"), 4096},
+								[]any{alSym("call-void"), "rt_pal_munmap_raw", alSym("cur"), alSym("sz")},
+							},
 						},
 						[]any{alSym("set!"), alSym("cur"), alSym("nxt")},
 					},

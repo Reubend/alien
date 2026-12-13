@@ -1010,6 +1010,8 @@ def xa_be_x64_rt_fixed_arity_1(rt_name):
         return 7
     elif al_truthy(xa_word_rt_arity8_p(rt_name)):
         return 8
+    elif al_truthy(xa_word_rt_arity9_p(rt_name)):
+        return 9
     elif (al_num_eq(al_at(rt_name, 3), 98) and al_num_eq(al_at(rt_name, 4), 95)):
         return xa_be_x64_rt_fixed_arity_b(rt_name)
     else:
@@ -1080,6 +1082,7 @@ def xa_be_x64_rt_fixed_arity_2(rt_name):
         elif (al_equal(rt_name, "rt_ffi_free_buf") or
             al_equal(rt_name, "rt_ffi_zeroize") or
             al_equal(rt_name, "rt_ffi_cbytes_to_val") or
+            al_equal(rt_name, "rt_ffi_cmutbytes_to_val") or
             al_equal(rt_name, "rt_ffi_handle_set") or
             al_equal(rt_name, "rt_ffi_handle_put")):
             return 2

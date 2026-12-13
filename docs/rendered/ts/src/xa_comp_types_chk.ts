@@ -2134,6 +2134,8 @@ export function xaInlineTypeGuardBase(vsym: unknown, pt: unknown, st0: unknown):
     return [sym("__xa_b_strbufp"), vsym];
   } else if (al_equal(pt, "ext-bytes")) {
     return [sym("__xa_b_ext-bytes-p"), vsym];
+  } else if (al_equal(pt, "mut-bytes")) {
+    return [sym("__xa_b_mut-bytes-p"), vsym];
   } else if (al_equal(pt, "pid")) {
     return [sym("__xa_b_pidp"), vsym];
   } else if (al_equal(pt, "future")) {
@@ -2375,6 +2377,7 @@ export function xaLamRtTailGuardKind(pt: unknown): unknown {
       "map",
       "slice",
       "ext-bytes",
+      "mut-bytes",
       "pid",
       "future",
       "i64-vec",

@@ -724,6 +724,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         "rt_ffi_bool_to_val",
         "rt_ffi_cstr_to_val",
         "rt_ffi_cbytes_to_val",
+        "rt_ffi_cmutbytes_to_val",
         "rt_ffi_val_to_cstr_buf",
         "rt_ffi_cleanup_unwind",
         "rt_ffi_cleanup_pop_one",

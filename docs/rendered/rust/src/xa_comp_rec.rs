@@ -658,6 +658,7 @@ pub fn xa_rec_nonnil_code_p(fc: Val) -> Val {
                 "slice",
                 "strbuf",
                 "ext-bytes",
+                "mut-bytes",
                 "pid",
                 "future",
                 "i64-vec",

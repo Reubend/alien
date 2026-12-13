@@ -1492,6 +1492,36 @@ export function xaBuiltinInfoM(name: unknown): unknown {
     return [2n, "rt_b_map_del", "rt_clo_map_del"];
   } else if (al_equal(name, "map-len")) {
     return [1n, "rt_b_map_len", "rt_clo_map_len"];
+  } else if (al_equal(name, "mut-bytes-p")) {
+    return [1n, "rt_mut_bytes_p", "rt_clo_mut_bytes_p"];
+  } else if (al_equal(name, "mut-bytes-len")) {
+    return [1n, "rt_mut_bytes_len", "rt_clo_mut_bytes_len"];
+  } else if (al_equal(name, "mut-bytes-u8-at")) {
+    return [2n, "rt_mut_bytes_u8_at", "rt_clo_mut_bytes_u8_at"];
+  } else if (al_equal(name, "mut-bytes-u16-at")) {
+    return [2n, "rt_mut_bytes_u16_at", "rt_clo_mut_bytes_u16_at"];
+  } else if (al_equal(name, "mut-bytes-u32-at")) {
+    return [2n, "rt_mut_bytes_u32_at", "rt_clo_mut_bytes_u32_at"];
+  } else if (al_equal(name, "mut-bytes-i64-at")) {
+    return [2n, "rt_mut_bytes_i64_at", "rt_clo_mut_bytes_i64_at"];
+  } else if (al_equal(name, "mut-bytes-set-u8!")) {
+    return [3n, "rt_mut_bytes_set_u8", "rt_clo_mut_bytes_set_u8"];
+  } else if (al_equal(name, "mut-bytes-set-u16!")) {
+    return [3n, "rt_mut_bytes_set_u16", "rt_clo_mut_bytes_set_u16"];
+  } else if (al_equal(name, "mut-bytes-set-u32!")) {
+    return [3n, "rt_mut_bytes_set_u32", "rt_clo_mut_bytes_set_u32"];
+  } else if (al_equal(name, "mut-bytes-set-i64!")) {
+    return [3n, "rt_mut_bytes_set_i64", "rt_clo_mut_bytes_set_i64"];
+  } else if (al_equal(name, "mut-bytes-fill!")) {
+    return [4n, "rt_mut_bytes_fill", "rt_clo_mut_bytes_fill"];
+  } else if (al_equal(name, "mut-bytes-copy-from!")) {
+    return [5n, "rt_mut_bytes_copy_from", "rt_clo_mut_bytes_copy_from"];
+  } else if (al_equal(name, "mut-bytes-swizzle4!")) {
+    return [6n, "rt_mut_bytes_swizzle4", "rt_clo_mut_bytes_swizzle4"];
+  } else if (al_equal(name, "mut-bytes-color-conv!")) {
+    return [9n, "rt_mut_bytes_color_conv", "rt_clo_mut_bytes_color_conv"];
+  } else if (al_equal(name, "mut-bytes-png-unfilter-row!")) {
+    return [9n, "rt_mut_bytes_png_unfilter", "rt_clo_mut_bytes_png_unfilter"];
   } else if (al_equal(name, "map-keys")) {
     return [1n, "rt_b_map_keys", "rt_clo_map_keys"];
   } else if (al_equal(name, "mapp")) {
@@ -2374,7 +2404,7 @@ export function xaNumericTypeNameP(s: unknown): unknown {
 
 /** Recognizes reserved built-in type names so generic declarations reject them as type parameter names. */
 export function xaBuiltinTypeNameP(s: unknown): unknown {
-  return xaStrIn(s, "any", "t", "nil", "_", "i64", "int", "fixnum", "f64", "float", "bool", "boolean", "str", "string", "sym", "symbol", "slice", "strbuf", "ext-bytes", "f64-vec", "i64-vec", "f32-vec", "i32-vec", "u8-vec", "vec", "vector", "pvec", "map", "pid", "pair", "list", "fn", "function", "values", "struct", "data", "type", "module", "import", "?", "tuple", "future", "or", "record", "dyn");
+  return xaStrIn(s, "any", "t", "nil", "_", "i64", "int", "fixnum", "f64", "float", "bool", "boolean", "str", "string", "sym", "symbol", "slice", "strbuf", "ext-bytes", "mut-bytes", "f64-vec", "i64-vec", "f32-vec", "i32-vec", "u8-vec", "vec", "vector", "pvec", "map", "pid", "pair", "list", "fn", "function", "values", "struct", "data", "type", "module", "import", "?", "tuple", "future", "or", "record", "dyn");
 }
 
 /**
@@ -3728,6 +3758,8 @@ export function xaNormSymType(s: unknown): unknown {
     return "strbuf";
   } else if (al_equal(s, "ext-bytes")) {
     return "ext-bytes";
+  } else if (al_equal(s, "mut-bytes")) {
+    return "mut-bytes";
   } else if ((al_equal(s, "f64-vec") ||
     al_equal(s, "i64-vec") ||
     al_equal(s, "f32-vec") ||
@@ -4059,14 +4091,14 @@ export function xaTypBuiltinRetFix(hname: unknown, argc: unknown): unknown {
       return 0n;
     }
   } else if (al_equal(argc, 1n)) {
-    if (al_truthy(xaStrIn(hname, "fx-", "string-length", "char-code", "length", "vec-len", "len", "map-len", "pvec-len", "slice-len", "f64-vec-len", "i64-vec-len", "f32-vec-len", "i32-vec-len", "u8-vec-len", "u8-vec-sum", "strbuf-len", "ffi-alloc-buf", "ffi-secret-alloc", "ffi-handle-new", "ffi-handle-poison", "ffi-handle-free", "ffi-handle-valid-p", "ext-bytes-len", "i64-popcnt", "i64-ctz", "i64-clz"))) {
+    if (al_truthy(xaStrIn(hname, "fx-", "string-length", "char-code", "length", "vec-len", "len", "map-len", "pvec-len", "slice-len", "f64-vec-len", "i64-vec-len", "f32-vec-len", "i32-vec-len", "u8-vec-len", "u8-vec-sum", "strbuf-len", "ffi-alloc-buf", "ffi-secret-alloc", "ffi-handle-new", "ffi-handle-poison", "ffi-handle-free", "ffi-handle-valid-p", "ext-bytes-len", "mut-bytes-len", "i64-popcnt", "i64-ctz", "i64-clz"))) {
       return 1n;
     } else {
       return 0n;
     }
   } else if (al_equal(argc, 2n)) {
     if ((al_truthy(xaWordPure2P(hname)) ||
-      al_truthy(xaStrIn(hname, "fx-", "fx+", "fx*", "fx/", "fxmod", "fxand", "fxor", "fxxor", "fxshl", "fxshr", "char-code-at", "byte", "bytes-skip-ws", "bytes-scan-atom", "bytes-find-html-special", "slice-ref", "i32-vec-ref", "u8-vec-ref", "i64-vec-count-distinct-sel", "ffi-ptr-add", "ffi-read-i64", "ffi-read-i64-fx", "ffi-read-i32", "ffi-read-u32", "ffi-read-u32-be", "ffi-read-u8", "ffi-zeroize!", "ffi-handle-set", "ffi-handle-put", "ext-bytes-u8-at", "ext-bytes-u16-at", "ext-bytes-u32-at")))) {
+      al_truthy(xaStrIn(hname, "fx-", "fx+", "fx*", "fx/", "fxmod", "fxand", "fxor", "fxxor", "fxshl", "fxshr", "char-code-at", "byte", "bytes-skip-ws", "bytes-scan-atom", "bytes-find-html-special", "slice-ref", "i32-vec-ref", "u8-vec-ref", "i64-vec-count-distinct-sel", "ffi-ptr-add", "ffi-read-i64", "ffi-read-i64-fx", "ffi-read-i32", "ffi-read-u32", "ffi-read-u32-be", "ffi-read-u8", "ffi-zeroize!", "ffi-handle-set", "ffi-handle-put", "ext-bytes-u8-at", "ext-bytes-u16-at", "ext-bytes-u32-at", "mut-bytes-u8-at", "mut-bytes-u16-at", "mut-bytes-u32-at")))) {
       return 1n;
     } else {
       return 0n;
@@ -4101,7 +4133,7 @@ export function xaTypBuiltinRetBool(hname: unknown, argc: unknown): unknown {
   } else if ((al_equal(argc, 5n) && al_truthy(xaStrIn(hname, "ffi-memeq", "ext-bytes-f32-certify-slab")))) {
     return "bool";
   } else if (al_equal(argc, 1n)) {
-    if (al_truthy(xaStrIn(hname, "null", "not", "pairp", "numberp", "integerp", "fixnump", "stringp", "symbolp", "vecp", "pvecp", "mapp", "pidp", "slicep", "f64p", "i64-vecp", "f64-vecp", "f32-vecp", "i32-vecp", "u8-vecp", "strbufp", "ext-bytes-p", "functionp", "futurep", "unix-close", "ffi-ptr-null?", "shm-ring-close", "secret-slot-live-p"))) {
+    if (al_truthy(xaStrIn(hname, "null", "not", "pairp", "numberp", "integerp", "fixnump", "stringp", "symbolp", "vecp", "pvecp", "mapp", "pidp", "slicep", "f64p", "i64-vecp", "f64-vecp", "f32-vecp", "i32-vecp", "u8-vecp", "strbufp", "ext-bytes-p", "mut-bytes-p", "functionp", "futurep", "unix-close", "ffi-ptr-null?", "shm-ring-close", "secret-slot-live-p"))) {
       return "bool";
     } else {
       return 0n;
@@ -4160,11 +4192,19 @@ export function xaTypBuiltinRet(hname: unknown, argc: unknown): unknown {
       if ((!(al_equal(sr, 0n)))) {
         return sr;
       } else if ((al_equal(argc, 2n) &&
-        al_truthy(xaStrIn(hname, "ffi-read-u64-be", "ext-bytes-i64-at", "ext-bytes-u64-at")))) {
+        al_truthy(xaStrIn(hname, "ffi-read-u64-be", "ext-bytes-i64-at", "ext-bytes-u64-at", "mut-bytes-i64-at")))) {
         return "int";
       } else if (((al_equal(argc, 1n) && al_truthy(xaStrIn(hname, "ext-bytes-from-str", "ffi-ext-bytes-wrap"))) ||
         (al_equal(argc, 3n) && al_equal(hname, "ext-bytes-slice")))) {
         return "ext-bytes";
+      } else if (((al_equal(argc, 3n) &&
+          al_truthy(xaStrIn(hname, "mut-bytes-set-u8!", "mut-bytes-set-u16!", "mut-bytes-set-u32!", "mut-bytes-set-i64!"))) ||
+        (al_equal(argc, 4n) && al_equal(hname, "mut-bytes-fill!")) ||
+        (al_equal(argc, 5n) && al_equal(hname, "mut-bytes-copy-from!")) ||
+        (al_equal(argc, 6n) && al_equal(hname, "mut-bytes-swizzle4!")) ||
+        (al_equal(argc, 9n) &&
+          al_truthy(xaStrIn(hname, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!"))))) {
+        return "mut-bytes";
       } else if (((al_equal(argc, 1n) && al_truthy(xaStrIn(hname, "strbuf-new", "strbuf-clear!"))) ||
         al_truthy(xaStrbufUpdateP(hname, argc)))) {
         return "strbuf";

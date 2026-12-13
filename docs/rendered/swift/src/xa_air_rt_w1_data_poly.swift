@@ -5646,6 +5646,7 @@ private func xaAirRtW1dPolyPart18() -> Any? {
                                 ["load", "i64", ["i64->ptr", "op_i"], 24]
                             ]
                         ],
+                        ["if", ["==", "sub", 96], ["ret", ["data", "rt_d_fmt_mb"]]],
                         [
                             "if",
                             ["==", "sub", 72],

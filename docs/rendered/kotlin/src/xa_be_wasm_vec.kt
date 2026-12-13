@@ -1732,6 +1732,9 @@ private fun xaBeWasmCapsExpParams(ps: Any?, m: Any?): Any? {
                 (ty == "c-str" || ty == "c-bytes") -> {
                     (m + ("uses-heap" to true))
                 }
+                ty == "c-mut-bytes" -> {
+                    ((m + ("uses-heap" to true)) + ("uses-ffi-cleanup" to true))
+                }
                 else -> {
                     m
                 }

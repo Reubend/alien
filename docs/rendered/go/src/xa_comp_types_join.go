@@ -1032,6 +1032,8 @@ func xaGtypPredKindMustP(bn any, k any) any {
 		return alEqual(k, "strbuf")
 	} else if alEqual(bn, "ext-bytes-p") {
 		return alEqual(k, "ext-bytes")
+	} else if alEqual(bn, "mut-bytes-p") {
+		return alEqual(k, "mut-bytes")
 	} else if alEqual(bn, "pidp") {
 		return alEqual(k, "pid")
 	} else if alEqual(bn, "pairp") {
@@ -1456,6 +1458,7 @@ func xaGtypNarrowPredType(bn any, cur any, truth any, st0 any) any {
 				(alEqual(bn, "slicep") && alEqual(inner, "slice")) ||
 				(alEqual(bn, "strbufp") && alEqual(inner, "strbuf")) ||
 				(alEqual(bn, "ext-bytes-p") && alEqual(inner, "ext-bytes")) ||
+				(alEqual(bn, "mut-bytes-p") && alEqual(inner, "mut-bytes")) ||
 				(alEqual(bn, "pidp") &&
 					(alEqual(inner, "pid") ||
 						(pairp(inner) && alEqual(alHead(inner), "g") && alEqual(nth(1, inner), "pid")))) ||
@@ -1561,6 +1564,12 @@ func xaGtypNarrowPredType(bn any, cur any, truth any, st0 any) any {
 	} else if alEqual(bn, "ext-bytes-p") {
 		if alTruthy(xaGtypNarrowScalarOkP(inner, "ext-bytes")) {
 			return alCons(true, "ext-bytes")
+		} else {
+			return alCons(true, "__err__")
+		}
+	} else if alEqual(bn, "mut-bytes-p") {
+		if alTruthy(xaGtypNarrowScalarOkP(inner, "mut-bytes")) {
+			return alCons(true, "mut-bytes")
 		} else {
 			return alCons(true, "__err__")
 		}
@@ -3058,6 +3067,7 @@ func xaGtypScalarStrP(t0 any) any {
 						"slice",
 						"strbuf",
 						"ext-bytes",
+						"mut-bytes",
 						"pid",
 						"fn",
 						"future",
@@ -3184,7 +3194,19 @@ func xaGtypNolenKnownP(t0 any) any {
 	if (pairp(t0) && alEqual(alHead(t0), "?")) {
 		return xaGtypNolenKnownP(nth(1, t0))
 	} else if stringp(t0) {
-		return xaStrIn(t0, "i64", "f64", "bool", "sym", "strbuf", "ext-bytes", "pid", "fn", "future")
+		return xaStrIn(
+			t0,
+			"i64",
+			"f64",
+			"bool",
+			"sym",
+			"strbuf",
+			"ext-bytes",
+			"mut-bytes",
+			"pid",
+			"fn",
+			"future",
+		)
 	} else if (pairp(t0) && alEqual(alHead(t0), "fn")) {
 		return true
 	} else if (pairp(t0) && (alEqual(alHead(t0), "g") || alEqual(alHead(t0), "m"))) {
@@ -3201,7 +3223,20 @@ func xaGtypNolenKnownP(t0 any) any {
 // vectors stay legal.
 func xaGtypNoidxKnownP(t0 any) any {
 	if stringp(t0) {
-		return xaStrIn(t0, "i64", "f64", "bool", "sym", "strbuf", "ext-bytes", "pid", "fn", "future", "map")
+		return xaStrIn(
+			t0,
+			"i64",
+			"f64",
+			"bool",
+			"sym",
+			"strbuf",
+			"ext-bytes",
+			"mut-bytes",
+			"pid",
+			"fn",
+			"future",
+			"map",
+		)
 	} else if (pairp(t0) && alEqual(alHead(t0), "fn")) {
 		return true
 	} else if (pairp(t0) && (alEqual(alHead(t0), "g") || alEqual(alHead(t0), "m"))) {

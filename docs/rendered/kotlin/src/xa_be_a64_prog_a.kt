@@ -440,6 +440,8 @@ private fun xaBeA64RtDataGlobalsBaseCore(): Any? {
         listOf("u64", 0L),
         listOf("lbl", "rt_ext_bytes_state"),
         listOf("u64", 0L),
+        listOf("lbl", "rt_mut_bytes_gen"),
+        listOf("u64", 0L),
         listOf("lbl", "rt_listen_port"),
         listOf("u64", 0L),
         listOf("lbl", "rt_tcp_conn_cnt"),

@@ -1705,6 +1705,51 @@ fun xaBuiltinInfoM(name: Any?): Any? {
         name == "map-len" -> {
             return listOf(1L, "rt_b_map_len", "rt_clo_map_len")
         }
+        name == "mut-bytes-p" -> {
+            return listOf(1L, "rt_mut_bytes_p", "rt_clo_mut_bytes_p")
+        }
+        name == "mut-bytes-len" -> {
+            return listOf(1L, "rt_mut_bytes_len", "rt_clo_mut_bytes_len")
+        }
+        name == "mut-bytes-u8-at" -> {
+            return listOf(2L, "rt_mut_bytes_u8_at", "rt_clo_mut_bytes_u8_at")
+        }
+        name == "mut-bytes-u16-at" -> {
+            return listOf(2L, "rt_mut_bytes_u16_at", "rt_clo_mut_bytes_u16_at")
+        }
+        name == "mut-bytes-u32-at" -> {
+            return listOf(2L, "rt_mut_bytes_u32_at", "rt_clo_mut_bytes_u32_at")
+        }
+        name == "mut-bytes-i64-at" -> {
+            return listOf(2L, "rt_mut_bytes_i64_at", "rt_clo_mut_bytes_i64_at")
+        }
+        name == "mut-bytes-set-u8!" -> {
+            return listOf(3L, "rt_mut_bytes_set_u8", "rt_clo_mut_bytes_set_u8")
+        }
+        name == "mut-bytes-set-u16!" -> {
+            return listOf(3L, "rt_mut_bytes_set_u16", "rt_clo_mut_bytes_set_u16")
+        }
+        name == "mut-bytes-set-u32!" -> {
+            return listOf(3L, "rt_mut_bytes_set_u32", "rt_clo_mut_bytes_set_u32")
+        }
+        name == "mut-bytes-set-i64!" -> {
+            return listOf(3L, "rt_mut_bytes_set_i64", "rt_clo_mut_bytes_set_i64")
+        }
+        name == "mut-bytes-fill!" -> {
+            return listOf(4L, "rt_mut_bytes_fill", "rt_clo_mut_bytes_fill")
+        }
+        name == "mut-bytes-copy-from!" -> {
+            return listOf(5L, "rt_mut_bytes_copy_from", "rt_clo_mut_bytes_copy_from")
+        }
+        name == "mut-bytes-swizzle4!" -> {
+            return listOf(6L, "rt_mut_bytes_swizzle4", "rt_clo_mut_bytes_swizzle4")
+        }
+        name == "mut-bytes-color-conv!" -> {
+            return listOf(9L, "rt_mut_bytes_color_conv", "rt_clo_mut_bytes_color_conv")
+        }
+        name == "mut-bytes-png-unfilter-row!" -> {
+            return listOf(9L, "rt_mut_bytes_png_unfilter", "rt_clo_mut_bytes_png_unfilter")
+        }
         name == "map-keys" -> {
             return listOf(1L, "rt_b_map_keys", "rt_clo_map_keys")
         }
@@ -2813,10 +2858,10 @@ fun xaBuiltinTypeNameP(s: Any?): Any? {
     return xaStrIn(
         s, "any", "t", "nil", "_", "i64", "int", "fixnum", "f64", "float", "bool",
         "boolean", "str", "string", "sym", "symbol", "slice", "strbuf", "ext-bytes",
-        "f64-vec", "i64-vec", "f32-vec", "i32-vec", "u8-vec", "vec", "vector",
-        "pvec", "map", "pid", "pair", "list", "fn", "function", "values", "struct",
-        "data", "type", "module", "import", "?", "tuple", "future", "or", "record",
-        "dyn"
+        "mut-bytes", "f64-vec", "i64-vec", "f32-vec", "i32-vec", "u8-vec", "vec",
+        "vector", "pvec", "map", "pid", "pair", "list", "fn", "function", "values",
+        "struct", "data", "type", "module", "import", "?", "tuple", "future", "or",
+        "record", "dyn"
     )
 }
 
@@ -4597,6 +4642,9 @@ fun xaNormSymType(s: Any?): Any? {
         s == "ext-bytes" -> {
             return "ext-bytes"
         }
+        s == "mut-bytes" -> {
+            return "mut-bytes"
+        }
         (s == "f64-vec" || s == "i64-vec" || s == "f32-vec" || s == "i32-vec" || s == "u8-vec") -> {
             return s
         }
@@ -5002,8 +5050,8 @@ fun xaTypBuiltinRetFix(hname: Any?, argc: Any?): Any? {
                 "map-len", "pvec-len", "slice-len", "f64-vec-len", "i64-vec-len",
                 "f32-vec-len", "i32-vec-len", "u8-vec-len", "u8-vec-sum", "strbuf-len",
                 "ffi-alloc-buf", "ffi-secret-alloc", "ffi-handle-new", "ffi-handle-poison",
-                "ffi-handle-free", "ffi-handle-valid-p", "ext-bytes-len", "i64-popcnt",
-                "i64-ctz", "i64-clz"
+                "ffi-handle-free", "ffi-handle-valid-p", "ext-bytes-len", "mut-bytes-len",
+                "i64-popcnt", "i64-ctz", "i64-clz"
             )) != null) {
                 return 1L
             } else {
@@ -5045,7 +5093,10 @@ fun xaTypBuiltinRetFix(hname: Any?, argc: Any?): Any? {
                     "ffi-handle-put",
                     "ext-bytes-u8-at",
                     "ext-bytes-u16-at",
-                    "ext-bytes-u32-at"
+                    "ext-bytes-u32-at",
+                    "mut-bytes-u8-at",
+                    "mut-bytes-u16-at",
+                    "mut-bytes-u32-at"
                 )) != null) {
                 return 1L
             } else {
@@ -5130,8 +5181,8 @@ fun xaTypBuiltinRetBool(hname: Any?, argc: Any?): Any? {
                 hname, "null", "not", "pairp", "numberp", "integerp", "fixnump", "stringp",
                 "symbolp", "vecp", "pvecp", "mapp", "pidp", "slicep", "f64p", "i64-vecp",
                 "f64-vecp", "f32-vecp", "i32-vecp", "u8-vecp", "strbufp", "ext-bytes-p",
-                "functionp", "futurep", "unix-close", "ffi-ptr-null?", "shm-ring-close",
-                "secret-slot-live-p"
+                "mut-bytes-p", "functionp", "futurep", "unix-close", "ffi-ptr-null?",
+                "shm-ring-close", "secret-slot-live-p"
             )) != null) {
                 return "bool"
             } else {
@@ -5211,12 +5262,23 @@ fun xaTypBuiltinRet(hname: Any?, argc: Any?): Any? {
                     return sr
                 }
                 (argc == 2L &&
-                    (xaStrIn(hname, "ffi-read-u64-be", "ext-bytes-i64-at", "ext-bytes-u64-at")) != null) -> {
+                    (xaStrIn(hname, "ffi-read-u64-be", "ext-bytes-i64-at", "ext-bytes-u64-at", "mut-bytes-i64-at")) != null) -> {
                     return "int"
                 }
                 ((argc == 1L && (xaStrIn(hname, "ext-bytes-from-str", "ffi-ext-bytes-wrap")) != null) ||
                     (argc == 3L && hname == "ext-bytes-slice")) -> {
                     return "ext-bytes"
+                }
+                ((argc == 3L &&
+                        (xaStrIn(
+                            hname, "mut-bytes-set-u8!", "mut-bytes-set-u16!", "mut-bytes-set-u32!",
+                            "mut-bytes-set-i64!"
+                        )) != null) ||
+                    (argc == 4L && hname == "mut-bytes-fill!") ||
+                    (argc == 5L && hname == "mut-bytes-copy-from!") ||
+                    (argc == 6L && hname == "mut-bytes-swizzle4!") ||
+                    (argc == 9L && (xaStrIn(hname, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!")) != null)) -> {
+                    return "mut-bytes"
                 }
                 ((argc == 1L && (xaStrIn(hname, "strbuf-new", "strbuf-clear!")) != null) ||
                     (xaStrbufUpdateP(hname, argc)) != null) -> {

@@ -5462,6 +5462,7 @@ function xaAirRtW1sGcArenaRoutinesBPart11() {
                 [sym("pend"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("pe_i")], 0n]],
                 [sym("dst"), sym("i64"), 0n]
               ],
+              [sym("if"), [sym("=="), sym("sub"), 96n], [sym("ret"), sym("v"), 1n]],
               [
                 sym("if"),
                 [sym("u<="), sym("sz"), [sym("-"), sym("pend"), sym("p0")]],

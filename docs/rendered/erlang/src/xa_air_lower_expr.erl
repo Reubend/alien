@@ -4858,11 +4858,15 @@ xa_air_l_apply_effs(Fns, EffM, Acc) ->
 
 %% Run the call-graph SCC effect summary fixpoint pass with explicit privilege flag (`priv-p`).
 xa_air_l_fix_effects_opts(Fns, PrivP) ->
-    FnMap = xa_air_l_build_fn_map(Fns, #{}),
-    Infos = xa_air_l_collect_local_infos(Fns, FnMap, PrivP, nil),
+    Fns0 = case al_truthy(PrivP) of
+        true -> Fns;
+        false -> xa_air_rt_r5_split_fns(Fns)
+    end,
+    FnMap = xa_air_l_build_fn_map(Fns0, #{}),
+    Infos = xa_air_l_collect_local_infos(Fns0, FnMap, PrivP, nil),
     Maps = xa_air_l_build_leff_adj(Infos, #{}, #{}),
     EffM = xa_air_l_tarjan_outer(Infos, al_car(Maps), al_cdr(Maps), #{}, #{}, 0, nil, #{}, #{}),
-    xa_air_l_apply_effs(Fns, EffM, nil).
+    xa_air_l_apply_effs(Fns0, EffM, nil).
 
 %% Run the call-graph SCC effect summary fixpoint pass (unprivileged default) and attach effect masks to all functions.
 xa_air_l_fix_effects(Fns) ->

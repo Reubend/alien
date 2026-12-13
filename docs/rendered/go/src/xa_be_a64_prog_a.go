@@ -610,6 +610,8 @@ func xaBeA64RtDataGlobalsBaseCore() any {
 		[]any{alSym("u64"), 0},
 		[]any{alSym("lbl"), "rt_ext_bytes_state"},
 		[]any{alSym("u64"), 0},
+		[]any{alSym("lbl"), "rt_mut_bytes_gen"},
+		[]any{alSym("u64"), 0},
 		[]any{alSym("lbl"), "rt_listen_port"},
 		[]any{alSym("u64"), 0},
 		[]any{alSym("lbl"), "rt_tcp_conn_cnt"},

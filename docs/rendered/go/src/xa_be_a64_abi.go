@@ -419,6 +419,8 @@ func xaBeA64RtFixedArity1(rtName any) any {
 		return 7
 	} else if alTruthy(xaWordRtArity8P(rtName)) {
 		return 8
+	} else if alTruthy(xaWordRtArity9P(rtName)) {
+		return 9
 	} else {
 		__xar_case_k := alLen(rtName)
 		switch __xar_case_k {
@@ -849,6 +851,8 @@ func xaBeA64RtFixedArity1G2(rtName any) any {
 	case 23:
 		if alEqual(rtName, "rt_b_unix_write_bounded") {
 			return 3
+		} else if alEqual(rtName, "rt_ffi_cmutbytes_to_val") {
+			return 2
 		} else {
 			return -1
 		}

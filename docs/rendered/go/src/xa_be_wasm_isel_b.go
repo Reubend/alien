@@ -5580,15 +5580,9 @@ func xaBeWasmExpParamsAt(ps any, si any, li any, fx any, mc any, acc any) any {
 		return acc
 	} else {
 		ty := alStr(alTail(alHead(ps)))
-		if alEqual(ty, "c-bytes") {
-			push := xaBeWasmAsm(
-				nil,
-				lget(li),
-				op(173),
-				lget(alWrap((li + 1))),
-				op(173),
-				callFn("rt_ffi_cbytes_to_val", mc),
-			)
+		if (alEqual(ty, "c-bytes") || alEqual(ty, "c-mut-bytes")) {
+			rfn := func() any { if alEqual(ty, "c-mut-bytes") { return "rt_ffi_cmutbytes_to_val" }; return "rt_ffi_cbytes_to_val" }()
+			push := xaBeWasmAsm(nil, lget(li), op(173), lget(alWrap((li + 1))), op(173), callFn(rfn, mc))
 			return xaBeWasmExpParamsAt(
 				alTail(ps),
 				alWrap((si + 1)),
@@ -5621,7 +5615,7 @@ func xaBeWasmFfiPvts(ps any, acc any) any {
 		return reverse(acc)
 	} else {
 		ty := alStr(alTail(alHead(ps)))
-		if alEqual(ty, "c-bytes") {
+		if (alEqual(ty, "c-bytes") || alEqual(ty, "c-mut-bytes")) {
 			return xaBeWasmFfiPvts(alTail(ps), alCons(127, alCons(127, acc)))
 		} else {
 			return xaBeWasmFfiPvts(alTail(ps), alCons(xaBeWasmFfiVt(ty), acc))

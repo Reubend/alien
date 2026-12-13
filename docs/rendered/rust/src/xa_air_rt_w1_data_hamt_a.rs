@@ -1286,7 +1286,7 @@ fn xa_air_rt_w1d_hash_d_piece_2() -> Val {
                 ],
                 vec![
                     sym("if"),
-                    vec![sym("=="), sym("sub"), 64],
+                    vec![sym("or"), vec![sym("=="), sym("sub"), 64], vec![sym("=="), sym("sub"), 96]],
                     vec![
                         sym("progn"),
                         vec![sym("call-void"), "rt_fatal_str", vec![sym("data"), "rt_d_msg_eb_nothash"]],

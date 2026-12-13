@@ -446,6 +446,7 @@ func xaGtypTpScalarRefP(_ rk: Any?) -> Any? {
                 "slice",
                 "strbuf",
                 "ext-bytes",
+                "mut-bytes",
                 "i64-vec",
                 "f64-vec",
                 "f32-vec",
@@ -532,6 +533,7 @@ func xaGtypStructTpSafeLoop(_ stk: Any?, _ st0: Any?, _ subst: Any?, _ seen: Any
                 "slice",
                 "strbuf",
                 "ext-bytes",
+                "mut-bytes",
                 "nil",
                 "i64-vec",
                 "f64-vec",
@@ -634,6 +636,8 @@ func xaGtypTpPredKind(_ bn: Any?) -> Any? {
         return "strbuf"
     } else if bn == "ext-bytes-p" {
         return "ext-bytes"
+    } else if bn == "mut-bytes-p" {
+        return "mut-bytes"
     } else if bn == "i64-vecp" {
         return "i64-vec"
     } else if bn == "f64-vecp" {

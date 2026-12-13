@@ -2841,6 +2841,16 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       al_equal(rtn, "rt_ext_bytes_slice") ||
       al_equal(rtn, "rt_ffi_ext_bytes_wrap")) {
       return "ext-bytes";
+    } else if (al_equal(rtn, "rt_mut_bytes_set_u8") ||
+      al_equal(rtn, "rt_mut_bytes_set_u16") ||
+      al_equal(rtn, "rt_mut_bytes_set_u32") ||
+      al_equal(rtn, "rt_mut_bytes_set_i64") ||
+      al_equal(rtn, "rt_mut_bytes_fill") ||
+      al_equal(rtn, "rt_mut_bytes_copy_from") ||
+      al_equal(rtn, "rt_mut_bytes_swizzle4") ||
+      al_equal(rtn, "rt_mut_bytes_color_conv") ||
+      al_equal(rtn, "rt_mut_bytes_png_unfilter")) {
+      return "mut-bytes";
     } else if (al_equal(rtn, "rt_ext_bytes_to_str")) {
       return "string";
     } else if (al_equal(rtn, "rt_ext_bytes_len") ||
@@ -2848,7 +2858,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       al_equal(rtn, "rt_ext_bytes_u16_at") ||
       al_equal(rtn, "rt_ext_bytes_u32_at") ||
       al_equal(rtn, "rt_ext_bytes_crc32c") ||
-      al_equal(rtn, "rt_ext_bytes_cmp_str_range")) {
+      al_equal(rtn, "rt_ext_bytes_cmp_str_range") ||
+      al_equal(rtn, "rt_mut_bytes_len") ||
+      al_equal(rtn, "rt_mut_bytes_u8_at") ||
+      al_equal(rtn, "rt_mut_bytes_u16_at") ||
+      al_equal(rtn, "rt_mut_bytes_u32_at")) {
       return "fix";
     } else if (al_equal(rtn, "rt_b_i64_vec_ref") ||
       al_equal(rtn, "rt_i64_to_val") ||
@@ -2950,6 +2964,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return al_cons(al_sym("subtags"), al_list(int64_t{56}));
   } else if (al_equal(k, "ext-bytes")) {
     return al_cons(al_sym("subtags"), al_list(int64_t{64}));
+  } else if (al_equal(k, "mut-bytes")) {
+    return al_cons(al_sym("subtags"), al_list(int64_t{96}));
   } else if (al_equal(k, "pid")) {
     return al_cons(al_sym("subtags"), al_list(int64_t{72}));
   } else if (al_equal(k, "f32-vec")) {

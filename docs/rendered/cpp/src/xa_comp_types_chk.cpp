@@ -3556,6 +3556,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return al_list(al_sym("__xa_b_strbufp"), vsym);
   } else if (al_equal(pt, "ext-bytes")) {
     return al_list(al_sym("__xa_b_ext-bytes-p"), vsym);
+  } else if (al_equal(pt, "mut-bytes")) {
+    return al_list(al_sym("__xa_b_mut-bytes-p"), vsym);
   } else if (al_equal(pt, "pid")) {
     return al_list(al_sym("__xa_b_pidp"), vsym);
   } else if (al_equal(pt, "future")) {
@@ -3893,6 +3895,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       "map",
       "slice",
       "ext-bytes",
+      "mut-bytes",
       "pid",
       "future",
       "i64-vec",

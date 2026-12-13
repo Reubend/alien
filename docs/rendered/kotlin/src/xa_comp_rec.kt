@@ -709,8 +709,8 @@ fun xaRecNonnilCodeP(fc: Any?): Any? {
                 fc,
                 listOf(
                     "i64", "int", "integer", "num", "number", "f64", "str", "pair", "fn", "vec",
-                    "map", "slice", "strbuf", "ext-bytes", "pid", "future", "i64-vec",
-                    "f64-vec", "f32-vec", "i32-vec", "u8-vec"
+                    "map", "slice", "strbuf", "ext-bytes", "mut-bytes", "pid", "future",
+                    "i64-vec", "f64-vec", "f32-vec", "i32-vec", "u8-vec"
                 )
             )
         }

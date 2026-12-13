@@ -902,6 +902,7 @@ def xa_fncap_rawt_scalar_p(s):
             "slice",
             "strbuf",
             "ext-bytes",
+            "mut-bytes",
             "pid"
         ),
         lambda: xa_str_in(s, "i64-vec", "f64-vec", "f32-vec", "i32-vec", "u8-vec")

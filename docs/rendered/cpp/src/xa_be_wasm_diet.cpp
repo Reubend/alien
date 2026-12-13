@@ -12480,6 +12480,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         "bool"(al_cons("rt_ffi_bool_to_val", acc)),
         "f64"("f32")(al_cons("rt_ffi_box_f64", acc)),
         "c-str"(al_cons("rt_ffi_cstr_to_val", acc)),
+        "c-bytes"(al_cons("rt_ffi_cbytes_to_val", acc)),
+        "c-mut-bytes"(al_cons("rt_ffi_cmutbytes_to_val", acc)),
         else_(acc)
       )
     );

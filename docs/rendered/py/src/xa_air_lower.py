@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 243 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 244 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2888,6 +2888,8 @@ def xa_air_l_pred_kind(hn):
         return "strbuf"
     elif al_equal(hn, "ext-bytes-p"):
         return "ext-bytes"
+    elif al_equal(hn, "mut-bytes-p"):
+        return "mut-bytes"
     elif al_equal(hn, "functionp"):
         return "closure"
     elif al_equal(hn, "i64-vecp"):
@@ -3352,9 +3354,45 @@ def xa_air_l_rt_builtin_lo(hn):
     else:
         return al_or(xa_air_l_rt_builtin_eb(hn), lambda: xa_air_l_w13_fp_builtin(hn))
 
+# Returns `(list min-args max-args rt-name cap-or-nil)` for `mut-bytes-*` builtins, else nil.
+# local
+def xa_air_l_rt_builtin_mb(hn):
+    if al_equal(hn, "mut-bytes-len"):
+        return [1, 1, "rt_mut_bytes_len", None]
+    elif al_equal(hn, "mut-bytes-u8-at"):
+        return [2, 2, "rt_mut_bytes_u8_at", None]
+    elif al_equal(hn, "mut-bytes-u16-at"):
+        return [2, 2, "rt_mut_bytes_u16_at", None]
+    elif al_equal(hn, "mut-bytes-u32-at"):
+        return [2, 2, "rt_mut_bytes_u32_at", None]
+    elif al_equal(hn, "mut-bytes-i64-at"):
+        return [2, 2, "rt_mut_bytes_i64_at", None]
+    elif al_equal(hn, "mut-bytes-set-u8!"):
+        return [3, 3, "rt_mut_bytes_set_u8", None]
+    elif al_equal(hn, "mut-bytes-set-u16!"):
+        return [3, 3, "rt_mut_bytes_set_u16", None]
+    elif al_equal(hn, "mut-bytes-set-u32!"):
+        return [3, 3, "rt_mut_bytes_set_u32", None]
+    elif al_equal(hn, "mut-bytes-set-i64!"):
+        return [3, 3, "rt_mut_bytes_set_i64", None]
+    elif al_equal(hn, "mut-bytes-fill!"):
+        return [4, 4, "rt_mut_bytes_fill", None]
+    elif al_equal(hn, "mut-bytes-copy-from!"):
+        return [5, 5, "rt_mut_bytes_copy_from", None]
+    elif al_equal(hn, "mut-bytes-swizzle4!"):
+        return [6, 6, "rt_mut_bytes_swizzle4", None]
+    elif al_equal(hn, "mut-bytes-color-conv!"):
+        return [9, 9, "rt_mut_bytes_color_conv", None]
+    elif al_equal(hn, "mut-bytes-png-unfilter-row!"):
+        return [9, 9, "rt_mut_bytes_png_unfilter", None]
+    else:
+        return None
+
 # Returns `(list min-args max-args rt-name cap-or-nil)` for builtins with first byte in `109..114` (`m`..`r`), else nil.
 def xa_air_l_rt_builtin_mid(hn):
-    if al_equal(hn, "nth"):
+    if al_truthy(string_eq_at(hn, 0, "mut-bytes-")):
+        return xa_air_l_rt_builtin_mb(hn)
+    elif al_equal(hn, "nth"):
         return [2, 2, "rt_b_nth", None]
     elif al_equal(hn, "put"):
         return [3, 3, "rt_b_put", None]

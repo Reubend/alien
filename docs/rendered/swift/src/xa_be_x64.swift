@@ -880,6 +880,8 @@ func xaBeX64RtFixedArity1(_ rtName: Any?) -> Any? {
         return 7
     } else if xaWordRtArity8P(rtName) != nil {
         return 8
+    } else if xaWordRtArity9P(rtName) != nil {
+        return 9
     } else if (charCodeAt(rtName, 3) == 98 && charCodeAt(rtName, 4) == 95) {
         return xaBeX64RtFixedArityB(rtName)
     } else {
@@ -956,6 +958,7 @@ func xaBeX64RtFixedArity2(_ rtName: Any?) -> Any? {
         } else if (rtName == "rt_ffi_free_buf" ||
             rtName == "rt_ffi_zeroize" ||
             rtName == "rt_ffi_cbytes_to_val" ||
+            rtName == "rt_ffi_cmutbytes_to_val" ||
             rtName == "rt_ffi_handle_set" ||
             rtName == "rt_ffi_handle_put") {
             return 2

@@ -2447,13 +2447,14 @@ pub fn xa_be_a64_tramp_marshal_args_cls(params: Val, cls_list: Val, base: Val, f
             let __th_3 = cons(vec![sym("bl"), "rt_ffi_cstr_to_val"], __th_2);
             let __th_4 = xa_be_a64_emit_store_off_onto(sym("x"), 0, 29, slot_off, 17, __th_3);
             xa_be_a64_tramp_marshal_args_cls(tail(params), tail(cls_list), base, frame_sz, __th_4)
-        } else if (fty == "c-bytes") {
+        } else if ((fty == "c-bytes") || (fty == "c-mut-bytes")) {
             let p_off = xa_be_a64_tramp_sub_src_off(nth(2, e), base, frame_sz);
             let l_off = xa_be_a64_tramp_sub_src_off(nth(3, e), base, frame_sz);
+            let rt_fn = (if (fty == "c-mut-bytes") { "rt_ffi_cmutbytes_to_val" } else { "rt_ffi_cbytes_to_val" });
             let __th_1 = acc;
             let __th_2 = xa_be_a64_emit_load_off_onto(sym("x"), 0, 31, p_off, 17, __th_1);
             let __th_3 = xa_be_a64_emit_load_off_onto(sym("x"), 1, 31, l_off, 17, __th_2);
-            let __th_4 = cons(vec![sym("bl"), "rt_ffi_cbytes_to_val"], __th_3);
+            let __th_4 = cons(vec![sym("bl"), rt_fn], __th_3);
             let __th_5 = xa_be_a64_emit_store_off_onto(sym("x"), 0, 29, slot_off, 17, __th_4);
             xa_be_a64_tramp_marshal_args_cls(tail(params), tail(cls_list), base, frame_sz, __th_5)
         } else {

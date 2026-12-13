@@ -497,6 +497,8 @@ function xaBeA64RtDataGlobalsBaseCore(): unknown {
     [sym("u64"), 0n],
     [sym("lbl"), "rt_ext_bytes_state"],
     [sym("u64"), 0n],
+    [sym("lbl"), "rt_mut_bytes_gen"],
+    [sym("u64"), 0n],
     [sym("lbl"), "rt_listen_port"],
     [sym("u64"), 0n],
     [sym("lbl"), "rt_tcp_conn_cnt"],

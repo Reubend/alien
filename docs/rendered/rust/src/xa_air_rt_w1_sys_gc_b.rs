@@ -6004,6 +6004,7 @@ fn xa_air_rt_w1s_gc_arena_routines_b_part_11() -> Val {
                                 vec![sym("pend"), sym("i64"), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("pe_i")], 0]],
                                 vec![sym("dst"), sym("i64"), 0]
                             ],
+                            vec![sym("if"), vec![sym("=="), sym("sub"), 96], vec![sym("ret"), sym("v"), 1]],
                             vec![
                                 sym("if"),
                                 vec![sym("u<="), sym("sz"), vec![sym("-"), sym("pend"), sym("p0")]],

@@ -7054,6 +7054,7 @@ func xaAirRtW1sGcArenaRoutinesBPart11() any {
 								},
 								[]any{alSym("dst"), alSym("i64"), 0},
 							},
+							[]any{alSym("if"), []any{alSym("=="), alSym("sub"), 96}, []any{alSym("ret"), alSym("v"), 1}},
 							[]any{
 								alSym("if"),
 								[]any{alSym("u<="), alSym("sz"), []any{alSym("-"), alSym("pend"), alSym("p0")}},

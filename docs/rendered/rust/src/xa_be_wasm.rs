@@ -956,6 +956,11 @@ pub fn xa_be_wasm_rt_sys_routines() -> Val {
                     vec![sym("=="), sym("code"), 22],
                     vec![sym("if"), vec![sym("=="), sym("kd"), 64], vec![sym("ret"), sym("v")]]
                 ],
+                vec![
+                    sym("if"),
+                    vec![sym("=="), sym("code"), 23],
+                    vec![sym("if"), vec![sym("=="), sym("kd"), 96], vec![sym("ret"), sym("v")]]
+                ],
                 vec![sym("call-void"), "rt_err_type"],
                 vec![sym("ret"), sym("v")]
             ]
@@ -4168,10 +4173,15 @@ pub fn xa_be_wasm_compile_mod_opts_v(cmod: Val, lmod: Val, top_fn: Val, fn_lbl_m
     let bclo_tbl = xa_air_rt_bclo_table();
     let bclo_refs0 = xa_air_rt_collect_bclo_refs(lmod2, cmod);
     let bclo_flbls0 = xa_be_a64_collect_bclo_flbls(bclo_refs0, bclo_tbl, None);
-    let bclo_flbls = if al_truthy(&(xa_be_wasm_exps_has_ty_p(exps, "c-bytes"))) {
+    let bclo_flbls1 = if al_truthy(&(xa_be_wasm_exps_has_ty_p(exps, "c-bytes"))) {
         cons("rt_ffi_cbytes_to_val", bclo_flbls0)
     } else {
         bclo_flbls0
+    };
+    let bclo_flbls = if al_truthy(&(xa_be_wasm_exps_has_ty_p(exps, "c-mut-bytes"))) {
+        cons("rt_ffi_cmutbytes_to_val", bclo_flbls1)
+    } else {
+        bclo_flbls1
     };
     let caps0 = xa_be_wasm_analyze_caps(lmod2, data_map, exps, exts, bclo_flbls);
     let rt_chk = xa_be_wasm_build_rt_checked(

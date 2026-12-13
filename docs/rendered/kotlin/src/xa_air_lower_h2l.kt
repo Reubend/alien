@@ -1955,6 +1955,17 @@ fun xaAirH2lInstKind(op: Any?, args: Any?, facts: Any?, kindMap: Any?, dataMap: 
                     rtn == "rt_ffi_ext_bytes_wrap") -> {
                     return "ext-bytes"
                 }
+                (rtn == "rt_mut_bytes_set_u8" ||
+                    rtn == "rt_mut_bytes_set_u16" ||
+                    rtn == "rt_mut_bytes_set_u32" ||
+                    rtn == "rt_mut_bytes_set_i64" ||
+                    rtn == "rt_mut_bytes_fill" ||
+                    rtn == "rt_mut_bytes_copy_from" ||
+                    rtn == "rt_mut_bytes_swizzle4" ||
+                    rtn == "rt_mut_bytes_color_conv" ||
+                    rtn == "rt_mut_bytes_png_unfilter") -> {
+                    return "mut-bytes"
+                }
                 rtn == "rt_ext_bytes_to_str" -> {
                     return "string"
                 }
@@ -1963,7 +1974,11 @@ fun xaAirH2lInstKind(op: Any?, args: Any?, facts: Any?, kindMap: Any?, dataMap: 
                     rtn == "rt_ext_bytes_u16_at" ||
                     rtn == "rt_ext_bytes_u32_at" ||
                     rtn == "rt_ext_bytes_crc32c" ||
-                    rtn == "rt_ext_bytes_cmp_str_range") -> {
+                    rtn == "rt_ext_bytes_cmp_str_range" ||
+                    rtn == "rt_mut_bytes_len" ||
+                    rtn == "rt_mut_bytes_u8_at" ||
+                    rtn == "rt_mut_bytes_u16_at" ||
+                    rtn == "rt_mut_bytes_u32_at") -> {
                     return "fix"
                 }
                 (rtn == "rt_b_i64_vec_ref" ||
@@ -2083,6 +2098,9 @@ fun xaAirH2lKindSpec(k: Any?): Any? {
         }
         k == "ext-bytes" -> {
             return Pair("subtags", listOf(64L))
+        }
+        k == "mut-bytes" -> {
+            return Pair("subtags", listOf(96L))
         }
         k == "pid" -> {
             return Pair("subtags", listOf(72L))

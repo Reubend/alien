@@ -2829,6 +2829,7 @@ pub fn xrt_mt_ml_jobs(cfg: Val) -> Val {
         xrt_cmd_job("p7-leaf-export-parity", "", xrt_aln_script(repo, "tests/multi_target/p7_leaf_export_parity_test.aln", None), env, wd, 180),
         xrt_cmd_job("leaf-cabi", "", xrt_aln_script(repo, "tests/multi_target/leaf_cabi_test.aln", None), env, wd, 180),
         xrt_cmd_job("export-c-zerocopy-cstr", "", xrt_aln_script(repo, "tests/multi_target/export_c_zerocopy_cstr_test.aln", None), env, wd, 180),
+        xrt_cmd_job("export-c-mut-bytes", "", xrt_aln_script(repo, "tests/multi_target/export_c_mut_bytes_test.aln", None), env, wd, 180),
         xrt_cmd_job("alien-s-freestanding-core", "", xrt_aln_script(repo, "tests/multi_target/alien_s_freestanding_core_test.aln", None), env, wd, 180),
         xrt_cmd_job("alien-s-freestanding-e2e", "", xrt_aln_script(repo, "tests/multi_target/alien_s_freestanding_e2e_test.aln", None), env, wd, 180),
         xrt_cmd_job("lib-cold-attach-syscall", "", xrt_aln_script(repo, "tests/multi_target/lib_cold_attach_syscall_test.aln", None), env, wd, 180)

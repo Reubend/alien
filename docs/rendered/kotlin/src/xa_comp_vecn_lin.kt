@@ -1297,6 +1297,8 @@ fun xaVlinSvSetSubtag(rtn: Any?): Any? {
             rtn == "rt_fbip_u8_vec_resample_v16" ||
             rtn == "rt_b_u8_vec_png_unfilter_row" ||
             rtn == "rt_fbip_u8_vec_png_unfilter_row" ||
+            (stringp(rtn) &&
+                ((stringEqAt(rtn, 0L, "rt_b_r5_")) != null || (stringEqAt(rtn, 0L, "rt_fbip_r5_")) != null)) ||
             rtn == "rt_b_u8_vec_vp8_lpf" ||
             rtn == "rt_fbip_u8_vec_vp8_lpf") -> {
             return 248L

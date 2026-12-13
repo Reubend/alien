@@ -1449,7 +1449,7 @@ xa_air_l_finish_args_raw(Tag, Data, Vnames, Kstk, St) ->
         end
     end.
 
-%% True when `rt-name` is a provably non-allocating `ext-bytes` runtime leaf eligible for `(attr nogc t)`.
+%% True when `rt-name` is a provably non-allocating `ext-bytes` or `mut-bytes` runtime leaf eligible for `(attr nogc t)`.
 % local
 xa_air_l_ext_bytes_nogc_rt_p(RtName) ->
     ((RtName =:= "rt_ext_bytes_len") orelse
@@ -1459,7 +1459,20 @@ xa_air_l_ext_bytes_nogc_rt_p(RtName) ->
         (RtName =:= "rt_ext_bytes_eq") orelse
         (RtName =:= "rt_ext_bytes_eq_str_at") orelse
         (RtName =:= "rt_ext_bytes_cmp_str_range") orelse
-        (RtName =:= "rt_ext_bytes_crc32c")).
+        (RtName =:= "rt_ext_bytes_crc32c") orelse
+        (RtName =:= "rt_mut_bytes_len") orelse
+        (RtName =:= "rt_mut_bytes_u8_at") orelse
+        (RtName =:= "rt_mut_bytes_u16_at") orelse
+        (RtName =:= "rt_mut_bytes_u32_at") orelse
+        (RtName =:= "rt_mut_bytes_set_u8") orelse
+        (RtName =:= "rt_mut_bytes_set_u16") orelse
+        (RtName =:= "rt_mut_bytes_set_u32") orelse
+        (RtName =:= "rt_mut_bytes_set_i64") orelse
+        (RtName =:= "rt_mut_bytes_fill") orelse
+        (RtName =:= "rt_mut_bytes_copy_from") orelse
+        (RtName =:= "rt_mut_bytes_swizzle4") orelse
+        (RtName =:= "rt_mut_bytes_color_conv") orelse
+        (RtName =:= "rt_mut_bytes_png_unfilter")).
 
 %% Runtime call completion for finished call arguments, choosing tail, multi-value, FFI, and plain call emission.
 % local

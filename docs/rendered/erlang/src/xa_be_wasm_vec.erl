@@ -1822,7 +1822,10 @@ xa_be_wasm_caps_exp_params(Ps, M) ->
                     true -> al_put(al_put(M, "has-big", true), "uses-heap", true);
                     false -> case ((Ty =:= "c-str") orelse (Ty =:= "c-bytes")) of
                         true -> al_put(M, "uses-heap", true);
-                        false -> M
+                        false -> case (Ty =:= "c-mut-bytes") of
+                            true -> al_put(al_put(M, "uses-heap", true), "uses-ffi-cleanup", true);
+                            false -> M
+                        end
                     end
                 end
             end,

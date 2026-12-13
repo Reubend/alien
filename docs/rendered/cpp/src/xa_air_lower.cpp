@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 243 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 244 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -505,6 +505,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
 inline std::string al_string_downcase(std::string s) {
   for (char& c : s) { if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32); }
   return s;
+}
+inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string& pat) {
+  if (pos < 0 || static_cast<std::size_t>(pos) + pat.size() > s.size()) return false;
+  return s.compare(static_cast<std::size_t>(pos), pat.size(), pat) == 0;
 }
 
 /// List of SSA variable names, diagnostic messages, or reserved identifier strings.
@@ -4477,6 +4481,8 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
     return "strbuf";
   } else if (al_equal(hn, "ext-bytes-p")) {
     return "ext-bytes";
+  } else if (al_equal(hn, "mut-bytes-p")) {
+    return "mut-bytes";
   } else if (al_equal(hn, "functionp")) {
     return "closure";
   } else if (al_equal(hn, "i64-vecp")) {
@@ -4959,9 +4965,47 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
   }
 }
 
+/// Returns `(list min-args max-args rt-name cap-or-nil)` for `mut-bytes-*` builtins, else nil.
+// local
+[[nodiscard]] AlVal xa_air_l_rt_builtin_mb(auto hn) {
+  if (al_equal(hn, "mut-bytes-len")) {
+    return al_list(int64_t{1}, int64_t{1}, "rt_mut_bytes_len", nullptr);
+  } else if (al_equal(hn, "mut-bytes-u8-at")) {
+    return al_list(int64_t{2}, int64_t{2}, "rt_mut_bytes_u8_at", nullptr);
+  } else if (al_equal(hn, "mut-bytes-u16-at")) {
+    return al_list(int64_t{2}, int64_t{2}, "rt_mut_bytes_u16_at", nullptr);
+  } else if (al_equal(hn, "mut-bytes-u32-at")) {
+    return al_list(int64_t{2}, int64_t{2}, "rt_mut_bytes_u32_at", nullptr);
+  } else if (al_equal(hn, "mut-bytes-i64-at")) {
+    return al_list(int64_t{2}, int64_t{2}, "rt_mut_bytes_i64_at", nullptr);
+  } else if (al_equal(hn, "mut-bytes-set-u8!")) {
+    return al_list(int64_t{3}, int64_t{3}, "rt_mut_bytes_set_u8", nullptr);
+  } else if (al_equal(hn, "mut-bytes-set-u16!")) {
+    return al_list(int64_t{3}, int64_t{3}, "rt_mut_bytes_set_u16", nullptr);
+  } else if (al_equal(hn, "mut-bytes-set-u32!")) {
+    return al_list(int64_t{3}, int64_t{3}, "rt_mut_bytes_set_u32", nullptr);
+  } else if (al_equal(hn, "mut-bytes-set-i64!")) {
+    return al_list(int64_t{3}, int64_t{3}, "rt_mut_bytes_set_i64", nullptr);
+  } else if (al_equal(hn, "mut-bytes-fill!")) {
+    return al_list(int64_t{4}, int64_t{4}, "rt_mut_bytes_fill", nullptr);
+  } else if (al_equal(hn, "mut-bytes-copy-from!")) {
+    return al_list(int64_t{5}, int64_t{5}, "rt_mut_bytes_copy_from", nullptr);
+  } else if (al_equal(hn, "mut-bytes-swizzle4!")) {
+    return al_list(int64_t{6}, int64_t{6}, "rt_mut_bytes_swizzle4", nullptr);
+  } else if (al_equal(hn, "mut-bytes-color-conv!")) {
+    return al_list(int64_t{9}, int64_t{9}, "rt_mut_bytes_color_conv", nullptr);
+  } else if (al_equal(hn, "mut-bytes-png-unfilter-row!")) {
+    return al_list(int64_t{9}, int64_t{9}, "rt_mut_bytes_png_unfilter", nullptr);
+  } else {
+    return nullptr;
+  }
+}
+
 /// Returns `(list min-args max-args rt-name cap-or-nil)` for builtins with first byte in `109..114` (`m`..`r`), else nil.
 [[nodiscard]] AlVal xa_air_l_rt_builtin_mid(auto hn) {
-  if (al_equal(hn, "nth")) {
+  if (al_string_eq_at(hn, int64_t{0}, "mut-bytes-")) {
+    return xa_air_l_rt_builtin_mb(hn);
+  } else if (al_equal(hn, "nth")) {
     return al_list(int64_t{2}, int64_t{2}, "rt_b_nth", nullptr);
   } else if (al_equal(hn, "put")) {
     return al_list(int64_t{3}, int64_t{3}, "rt_b_put", nullptr);

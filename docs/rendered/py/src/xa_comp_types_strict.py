@@ -417,6 +417,7 @@ def xa_gtyp_tp_scalar_ref_p(rk):
                 "slice",
                 "strbuf",
                 "ext-bytes",
+                "mut-bytes",
                 "i64-vec",
                 "f64-vec",
                 "f32-vec",
@@ -523,6 +524,7 @@ def xa_gtyp_struct_tp_safe_loop(stk, st0, subst, seen, n):
                 "slice",
                 "strbuf",
                 "ext-bytes",
+                "mut-bytes",
                 "nil",
                 "i64-vec",
                 "f64-vec",
@@ -612,6 +614,8 @@ def xa_gtyp_tp_pred_kind(bn):
         return "strbuf"
     elif al_equal(bn, "ext-bytes-p"):
         return "ext-bytes"
+    elif al_equal(bn, "mut-bytes-p"):
+        return "mut-bytes"
     elif al_equal(bn, "i64-vecp"):
         return "i64-vec"
     elif al_equal(bn, "f64-vecp"):

@@ -3889,6 +3889,14 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
       int64_t{180}
     ),
     xrt_cmd_job(
+      "export-c-mut-bytes",
+      "",
+      xrt_aln_script(repo, "tests/multi_target/export_c_mut_bytes_test.aln", nullptr),
+      env,
+      wd,
+      int64_t{180}
+    ),
+    xrt_cmd_job(
       "alien-s-freestanding-core",
       "",
       xrt_aln_script(repo, "tests/multi_target/alien_s_freestanding_core_test.aln", nullptr),

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 53 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 60 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_rt_w1r5_qrecip_bytes/0, xa_air_rt_w1r5_routines/0]).
 
@@ -489,13 +489,89 @@ xa_air_rt_w1r5_pal8_rows_routine() ->
         ]
     ].
 
-%% Contract for flt 7: LUT entries are 32-bit LE RGB24 with bit 31 = 1 (negative s32) as OOB sentinel; on any OOB
-%% entry both HW and SW return an empty 0-byte u8-vec sentinel (pure callers check len==0 without requiring !try).
+%% Direct checked entrypoint for flt=7 bpp=11 multi-row pal8 expansion (tree-shakes independent of media_row).
 % local
-xa_air_rt_w1r5_media_ext_routine() ->
+xa_air_rt_w1r5_pal8_rows_ext_routine() ->
     [
         routine,
-        "rt_w1r5_media_ext",
+        "rt_w1r5_pal8_rows_ext",
+        [
+            [flt_v, val],
+            [bpp_v, val],
+            [dst, val],
+            [doff_v, val],
+            [raw, val],
+            [roff_v, val],
+            [prev, val],
+            [poff_v, val],
+            [rb_v, val],
+            [affine, i64]
+        ],
+        '->',
+        [val],
+        [
+            'let',
+            [[dw, i64, ['val->i64', dst]], [pw, i64, ['val->i64', prev]]],
+            [
+                'if',
+                ['or', ['!=', ['and', dw, 7], 5], ['!=', ['and', [load, i64, ['i64->ptr', dw], -5], 248], 248]],
+                [tailcall, "rt_w1d_err_not_u8v_val", dw]
+            ],
+            [
+                'if',
+                ['or', ['!=', ['and', pw, 7], 5], ['!=', ['and', [load, i64, ['i64->ptr', pw], -5], 248], 248]],
+                [tailcall, "rt_w1d_err_not_u8v_val", pw]
+            ],
+            [
+                'if',
+                ['!=', ['and', ['or', ['val->i64', flt_v], ['val->i64', bpp_v]], 7], 0],
+                [tailcall, "rt_w1d_err_not_num_val"]
+            ],
+            [
+                'if',
+                [
+                    '!=',
+                    [
+                        'and',
+                        [
+                            'or',
+                            ['val->i64', doff_v],
+                            ['or', ['val->i64', roff_v], ['or', ['val->i64', poff_v], ['val->i64', rb_v]]]
+                        ],
+                        7
+                    ],
+                    0
+                ],
+                [tailcall, "rt_prim_oob_val"]
+            ],
+            [
+                'if',
+                ['or', ['!=', [sar, ['val->i64', flt_v], 3], 7], ['!=', [sar, ['val->i64', bpp_v], 3], 11]],
+                [tailcall, "rt_prim_oob_val"]
+            ],
+            [
+                tailcall,
+                "rt_w1r5_pal8_rows",
+                dst,
+                [sar, ['val->i64', doff_v], 3],
+                raw,
+                [sar, ['val->i64', roff_v], 3],
+                prev,
+                [sar, ['val->i64', poff_v], 3],
+                [sar, ['val->i64', rb_v], 3],
+                affine
+            ]
+        ]
+    ].
+
+%% Contract for flt 7: LUT entries are 32-bit LE RGB24 with bit 31 = 1 (negative s32) as OOB sentinel; on any OOB
+%% entry both HW and SW return an empty 0-byte u8-vec sentinel (pure callers check len==0 without requiring !try).
+%% Single-row media-pack core (flt 7/8/12, excluding flt=7 bpp=11 pal8_rows so JPEG/WebP drop pal8_rows).
+% local
+xa_air_rt_w1r5_media_row_ext_routine() ->
+    [
+        routine,
+        "rt_w1r5_media_row_ext",
         [
             [flt_v, val],
             [bpp_v, val],
@@ -558,11 +634,6 @@ xa_air_rt_w1r5_media_ext_routine() ->
                     [plen, i64, [load, i64, ['i64->ptr', pw], 3]],
                     [rtg, i64, ['and', rw, 7]],
                     [sb, i64, ['tc-load', sandbox]]
-                ],
-                [
-                    'if',
-                    ['and', ['==', flt, 7], ['==', bpp, 11]],
-                    [tailcall, "rt_w1r5_pal8_rows", dst, doff, raw, roff, prev, poff, rb, affine]
                 ],
                 [
                     'if',
@@ -765,6 +836,61 @@ xa_air_rt_w1r5_media_ext_routine() ->
                     ]
                 ]
             ]
+        ]
+    ].
+
+%% General media-ext dispatcher (routes flt=7 bpp=11 to pal8_rows_ext, else media_row_ext).
+% local
+xa_air_rt_w1r5_media_ext_routine() ->
+    [
+        routine,
+        "rt_w1r5_media_ext",
+        [
+            [flt_v, val],
+            [bpp_v, val],
+            [dst, val],
+            [doff_v, val],
+            [raw, val],
+            [roff_v, val],
+            [prev, val],
+            [poff_v, val],
+            [rb_v, val],
+            [affine, i64]
+        ],
+        '->',
+        [val],
+        [attrs, noguard],
+        [
+            'if',
+            ['and', ['==', ['val->i64', flt_v], 56], ['==', ['val->i64', bpp_v], 88]],
+            [
+                tailcall,
+                "rt_w1r5_pal8_rows_ext",
+                flt_v,
+                bpp_v,
+                dst,
+                doff_v,
+                raw,
+                roff_v,
+                prev,
+                poff_v,
+                rb_v,
+                affine
+            ]
+        ],
+        [
+            tailcall,
+            "rt_w1r5_media_row_ext",
+            flt_v,
+            bpp_v,
+            dst,
+            doff_v,
+            raw,
+            roff_v,
+            prev,
+            poff_v,
+            rb_v,
+            affine
         ]
     ].
 
@@ -1940,12 +2066,20 @@ xa_air_rt_w1r5_color_strip_rgb420_routine() ->
         ]
     ].
 
-%% Checked extended color dispatcher (flt 9=YCbCr444/VP8->RGB/RGBA, 10=YCbCr420-h2v2->RGB/RGBA, 11=RGB24 pair->Y420).
+%% Direct checked strip color entrypoints (each tree-shakes independently per codec).
 % local
-xa_air_rt_w1r5_color_ext_routine() ->
+xa_air_rt_w1r5_color_strip_ext_routine(Rname, Target, WantFlt, WantBpp, PassPrevP) ->
+    [routine, Rname, [[flt_v, val], [bpp_v, val], [dst, val], [doff_v, val], [raw, val], [roff_v, val], [prev, val], [poff_v, val], [rb_v, val], [affine, i64]], '->', [val], ['let', [[dw, i64, ['val->i64', dst]], [rw, i64, ['val->i64', raw]], [pw, i64, ['val->i64', prev]]], ['if', ['or', ['!=', ['and', dw, 7], 5], ['!=', ['and', [load, i64, ['i64->ptr', dw], -5], 248], 248]], [tailcall, "rt_w1d_err_not_u8v_val", dw]], ['if', ['or', ['!=', ['and', rw, 7], 5], ['!=', ['and', [load, i64, ['i64->ptr', rw], -5], 248], 248]], [tailcall, "rt_w1d_err_not_u8v_val", rw]], ['if', ['or', ['!=', ['and', pw, 7], 5], ['!=', ['and', [load, i64, ['i64->ptr', pw], -5], 248], 248]], [tailcall, "rt_w1d_err_not_u8v_val", pw]], ['if', ['!=', ['and', ['or', ['val->i64', flt_v], ['val->i64', bpp_v]], 7], 0], [tailcall, "rt_w1d_err_not_num_val"]], ['if', ['!=', ['and', ['or', ['val->i64', doff_v], ['or', ['val->i64', roff_v], ['or', ['val->i64', poff_v], ['val->i64', rb_v]]]], 7], 0], [tailcall, "rt_prim_oob_val"]], ['if', ['or', ['!=', [sar, ['val->i64', flt_v], 3], WantFlt], ['!=', [sar, ['val->i64', bpp_v], 3], WantBpp]], [tailcall, "rt_prim_oob_val"]], case al_truthy(PassPrevP) of
+    true -> [tailcall, Target, dst, [sar, ['val->i64', doff_v], 3], raw, [sar, ['val->i64', roff_v], 3], prev, [sar, ['val->i64', poff_v], 3], [sar, ['val->i64', rb_v], 3], affine];
+    false -> [tailcall, Target, dst, [sar, ['val->i64', doff_v], 3], raw, [sar, ['val->i64', roff_v], 3], [sar, ['val->i64', poff_v], 3], [sar, ['val->i64', rb_v], 3], affine]
+end]].
+
+%% Checked row-only extended color kernel (flt 9/10/11, bpp 3/4/5; zero references to strip420/vp8_fancy/rgb420).
+% local
+xa_air_rt_w1r5_color_row_ext_routine() ->
     [
         routine,
-        "rt_w1r5_color_ext",
+        "rt_w1r5_color_row_ext",
         [
             [flt_v, val],
             [bpp_v, val],
@@ -2013,21 +2147,6 @@ xa_air_rt_w1r5_color_ext_routine() ->
                     [rlen, i64, [load, i64, ['i64->ptr', rw], 3]],
                     [plen, i64, [load, i64, ['i64->ptr', pw], 3]],
                     [sb, i64, ['tc-load', sandbox]]
-                ],
-                [
-                    'if',
-                    ['and', ['==', flt, 10], ['==', bpp, 11]],
-                    [tailcall, "rt_w1r5_color_strip420", dst, doff, raw, roff, prev, poff, rb, affine]
-                ],
-                [
-                    'if',
-                    ['and', ['==', flt, 10], ['==', bpp, 15]],
-                    [tailcall, "rt_w1r5_vp8_fancy_strip", dst, doff, raw, roff, prev, poff, rb, affine]
-                ],
-                [
-                    'if',
-                    ['and', ['==', flt, 11], ['==', bpp, 11]],
-                    [tailcall, "rt_w1r5_color_strip_rgb420", dst, doff, raw, roff, poff, rb, affine]
                 ],
                 [
                     'if',
@@ -2221,6 +2340,97 @@ xa_air_rt_w1r5_color_ext_routine() ->
                     ]
                 ]
             ]
+        ]
+    ].
+
+%% General color dispatcher (routes strip modes to their specialized *_ext routines, else color_row_ext).
+% local
+xa_air_rt_w1r5_color_ext_routine() ->
+    [
+        routine,
+        "rt_w1r5_color_ext",
+        [
+            [flt_v, val],
+            [bpp_v, val],
+            [dst, val],
+            [doff_v, val],
+            [raw, val],
+            [roff_v, val],
+            [prev, val],
+            [poff_v, val],
+            [rb_v, val],
+            [affine, i64]
+        ],
+        '->',
+        [val],
+        [attrs, noguard],
+        [
+            'if',
+            ['and', ['==', ['val->i64', flt_v], 80], ['==', ['val->i64', bpp_v], 88]],
+            [
+                tailcall,
+                "rt_w1r5_color_strip420_ext",
+                flt_v,
+                bpp_v,
+                dst,
+                doff_v,
+                raw,
+                roff_v,
+                prev,
+                poff_v,
+                rb_v,
+                affine
+            ]
+        ],
+        [
+            'if',
+            ['and', ['==', ['val->i64', flt_v], 80], ['==', ['val->i64', bpp_v], 120]],
+            [
+                tailcall,
+                "rt_w1r5_vp8_fancy_strip_ext",
+                flt_v,
+                bpp_v,
+                dst,
+                doff_v,
+                raw,
+                roff_v,
+                prev,
+                poff_v,
+                rb_v,
+                affine
+            ]
+        ],
+        [
+            'if',
+            ['and', ['==', ['val->i64', flt_v], 88], ['==', ['val->i64', bpp_v], 88]],
+            [
+                tailcall,
+                "rt_w1r5_color_strip_rgb420_ext",
+                flt_v,
+                bpp_v,
+                dst,
+                doff_v,
+                raw,
+                roff_v,
+                prev,
+                poff_v,
+                rb_v,
+                affine
+            ]
+        ],
+        [
+            tailcall,
+            "rt_w1r5_color_row_ext",
+            flt_v,
+            bpp_v,
+            dst,
+            doff_v,
+            raw,
+            roff_v,
+            prev,
+            poff_v,
+            rb_v,
+            affine
         ]
     ].
 
@@ -5101,12 +5311,12 @@ xa_air_rt_w1r5_vp8_ext_routine() ->
         ]
     ].
 
-%% Checked PNG row unfilter entrypoint: validates tags, wrap-free bounds, aliasing, fuel, and dispatches HW.
+%% Checked PNG row unfilter core (flt 0..6 ONLY; zero references to JPEG/WebP/color/inflate extensions).
 % local
-xa_air_rt_w1r5_png_routine() ->
+xa_air_rt_w1r5_png_core_routine() ->
     [
         routine,
-        "rt_w1r5_png_unfilter",
+        "rt_w1r5_png_core",
         [
             [flt_v, val],
             [bpp_v, val],
@@ -5121,151 +5331,6 @@ xa_air_rt_w1r5_png_routine() ->
         ],
         '->',
         [val],
-        [
-            'if',
-            ['and', ['==', ['and', ['val->i64', flt_v], 7], 0], ['u>', [sar, ['val->i64', flt_v], 3], 6]],
-            [
-                'let',
-                [[f0, i64, [sar, ['val->i64', flt_v], 3]]],
-                [
-                    'if',
-                    ['==', f0, 13],
-                    [
-                        tailcall,
-                        "rt_w1r5_inflate_ext",
-                        flt_v,
-                        bpp_v,
-                        dst,
-                        doff_v,
-                        raw,
-                        roff_v,
-                        prev,
-                        poff_v,
-                        rb_v,
-                        affine
-                    ],
-                    [
-                        'if',
-                        ['==', f0, 14],
-                        [
-                            tailcall,
-                            "rt_w1r5_jpeg_emit_ext",
-                            flt_v,
-                            bpp_v,
-                            dst,
-                            doff_v,
-                            raw,
-                            roff_v,
-                            prev,
-                            poff_v,
-                            rb_v,
-                            affine
-                        ],
-                        [
-                            'if',
-                            ['==', f0, 15],
-                            [
-                                tailcall,
-                                "rt_w1r5_jpeg_enc_row_ext",
-                                flt_v,
-                                bpp_v,
-                                dst,
-                                doff_v,
-                                raw,
-                                roff_v,
-                                prev,
-                                poff_v,
-                                rb_v,
-                                affine
-                            ],
-                            [
-                                'if',
-                                ['==', f0, 16],
-                                [
-                                    tailcall,
-                                    "rt_w1r5_jpeg_dec_ext",
-                                    flt_v,
-                                    bpp_v,
-                                    dst,
-                                    doff_v,
-                                    raw,
-                                    roff_v,
-                                    prev,
-                                    poff_v,
-                                    rb_v,
-                                    affine
-                                ],
-                                [
-                                    'if',
-                                    ['==', f0, 17],
-                                    [
-                                        tailcall,
-                                        "rt_w1r5_vp8l_dec_ext",
-                                        flt_v,
-                                        bpp_v,
-                                        dst,
-                                        doff_v,
-                                        raw,
-                                        roff_v,
-                                        prev,
-                                        poff_v,
-                                        rb_v,
-                                        affine
-                                    ],
-                                    [
-                                        'if',
-                                        ['==', f0, 18],
-                                        [
-                                            tailcall,
-                                            "rt_w1r5_vp8l_xform_u8_ext",
-                                            flt_v,
-                                            bpp_v,
-                                            dst,
-                                            doff_v,
-                                            raw,
-                                            roff_v,
-                                            prev,
-                                            poff_v,
-                                            rb_v,
-                                            affine
-                                        ],
-                                        [
-                                            'if',
-                                            ['==', f0, 19],
-                                            [
-                                                tailcall,
-                                                "rt_w1r5_jpeg_prog_ext",
-                                                flt_v,
-                                                bpp_v,
-                                                dst,
-                                                doff_v,
-                                                raw,
-                                                roff_v,
-                                                prev,
-                                                poff_v,
-                                                rb_v,
-                                                affine
-                                            ],
-                                            [
-                                                'if',
-                                                ['==', f0, 20],
-                                                [tailcall, "rt_w1r5_vp8_ext", flt_v, bpp_v, dst, doff_v, raw, roff_v, prev, poff_v, rb_v, affine],
-                                                [
-                                                    'if',
-                                                    ['and', ['>=', f0, 9], ['<=', f0, 11]],
-                                                    [tailcall, "rt_w1r5_color_ext", flt_v, bpp_v, dst, doff_v, raw, roff_v, prev, poff_v, rb_v, affine],
-                                                    [tailcall, "rt_w1r5_media_ext", flt_v, bpp_v, dst, doff_v, raw, roff_v, prev, poff_v, rb_v, affine]
-                                                ]
-                                            ]
-                                        ]
-                                    ]
-                                ]
-                            ]
-                        ]
-                    ]
-                ]
-            ]
-        ],
         [
             'let',
             [[dw, i64, ['val->i64', dst]], [rw, i64, ['val->i64', raw]], [pw, i64, ['val->i64', prev]]],
@@ -5516,6 +5581,175 @@ xa_air_rt_w1r5_png_routine() ->
                 ]
             ]
         ]
+    ].
+
+%% General fallback R5 dispatcher (used only when flt is unknown at compile time or via `apply`).
+% local
+xa_air_rt_w1r5_png_routine() ->
+    [
+        routine,
+        "rt_w1r5_png_unfilter",
+        [
+            [flt_v, val],
+            [bpp_v, val],
+            [dst, val],
+            [doff_v, val],
+            [raw, val],
+            [roff_v, val],
+            [prev, val],
+            [poff_v, val],
+            [rb_v, val],
+            [affine, i64]
+        ],
+        '->',
+        [val],
+        [attrs, noguard],
+        [
+            'if',
+            ['and', ['==', ['and', ['val->i64', flt_v], 7], 0], ['u>', [sar, ['val->i64', flt_v], 3], 6]],
+            [
+                'let',
+                [[f0, i64, [sar, ['val->i64', flt_v], 3]]],
+                [
+                    'if',
+                    ['==', f0, 13],
+                    [
+                        tailcall,
+                        "rt_w1r5_inflate_ext",
+                        flt_v,
+                        bpp_v,
+                        dst,
+                        doff_v,
+                        raw,
+                        roff_v,
+                        prev,
+                        poff_v,
+                        rb_v,
+                        affine
+                    ],
+                    [
+                        'if',
+                        ['==', f0, 14],
+                        [
+                            tailcall,
+                            "rt_w1r5_jpeg_emit_ext",
+                            flt_v,
+                            bpp_v,
+                            dst,
+                            doff_v,
+                            raw,
+                            roff_v,
+                            prev,
+                            poff_v,
+                            rb_v,
+                            affine
+                        ],
+                        [
+                            'if',
+                            ['==', f0, 15],
+                            [
+                                tailcall,
+                                "rt_w1r5_jpeg_enc_row_ext",
+                                flt_v,
+                                bpp_v,
+                                dst,
+                                doff_v,
+                                raw,
+                                roff_v,
+                                prev,
+                                poff_v,
+                                rb_v,
+                                affine
+                            ],
+                            [
+                                'if',
+                                ['==', f0, 16],
+                                [
+                                    tailcall,
+                                    "rt_w1r5_jpeg_dec_ext",
+                                    flt_v,
+                                    bpp_v,
+                                    dst,
+                                    doff_v,
+                                    raw,
+                                    roff_v,
+                                    prev,
+                                    poff_v,
+                                    rb_v,
+                                    affine
+                                ],
+                                [
+                                    'if',
+                                    ['==', f0, 17],
+                                    [
+                                        tailcall,
+                                        "rt_w1r5_vp8l_dec_ext",
+                                        flt_v,
+                                        bpp_v,
+                                        dst,
+                                        doff_v,
+                                        raw,
+                                        roff_v,
+                                        prev,
+                                        poff_v,
+                                        rb_v,
+                                        affine
+                                    ],
+                                    [
+                                        'if',
+                                        ['==', f0, 18],
+                                        [
+                                            tailcall,
+                                            "rt_w1r5_vp8l_xform_u8_ext",
+                                            flt_v,
+                                            bpp_v,
+                                            dst,
+                                            doff_v,
+                                            raw,
+                                            roff_v,
+                                            prev,
+                                            poff_v,
+                                            rb_v,
+                                            affine
+                                        ],
+                                        [
+                                            'if',
+                                            ['==', f0, 19],
+                                            [
+                                                tailcall,
+                                                "rt_w1r5_jpeg_prog_ext",
+                                                flt_v,
+                                                bpp_v,
+                                                dst,
+                                                doff_v,
+                                                raw,
+                                                roff_v,
+                                                prev,
+                                                poff_v,
+                                                rb_v,
+                                                affine
+                                            ],
+                                            [
+                                                'if',
+                                                ['==', f0, 20],
+                                                [tailcall, "rt_w1r5_vp8_ext", flt_v, bpp_v, dst, doff_v, raw, roff_v, prev, poff_v, rb_v, affine],
+                                                [
+                                                    'if',
+                                                    ['and', ['>=', f0, 9], ['<=', f0, 11]],
+                                                    [tailcall, "rt_w1r5_color_ext", flt_v, bpp_v, dst, doff_v, raw, roff_v, prev, poff_v, rb_v, affine],
+                                                    [tailcall, "rt_w1r5_media_ext", flt_v, bpp_v, dst, doff_v, raw, roff_v, prev, poff_v, rb_v, affine]
+                                                ]
+                                            ]
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ],
+        [tailcall, "rt_w1r5_png_core", flt_v, bpp_v, dst, doff_v, raw, roff_v, prev, poff_v, rb_v, affine]
     ].
 
 %% Portable helper: byte-wise floor average of two packed u32 ARGB words.
@@ -7213,121 +7447,162 @@ xa_air_rt_w1r5_vp8_lpf_routine() ->
         ]
     ].
 
-%% Shared and affine FBIP entrypoints for all 5 R5 codec builtins.
+%% Build one shared/affine pair of 9-arg R5 codec entrypoints tailcalling `target` with affine 0 or 1.
+% local
+xa_air_rt_w1r5_mk_pair(Sfx, Target) ->
+    [
+        [routine, ("rt_b_r5_" ++ Sfx), [[flt, val], [bpp, val], [dst, val], [doff, val], [raw, val], [roff, val], [prev, val], [poff, val], [rb, val]], '->', [val], [attrs, noguard], [tailcall, Target, flt, bpp, dst, doff, raw, roff, prev, poff, rb, 0]],
+        [routine, ("rt_fbip_r5_" ++ Sfx), [[flt, val], [bpp, val], [dst, val], [doff, val], [raw, val], [roff, val], [prev, val], [poff, val], [rb, val]], '->', [val], [attrs, noguard], [tailcall, Target, flt, bpp, dst, doff, raw, roff, prev, poff, rb, 1]]
+    ].
+
+%% Build all per-codec specialized R5 entrypoints for automatic dead-code tree-shaking.
+% local
+xa_air_rt_w1r5_split_entries(Specs, Acc) ->
+    case (Specs =:= nil orelse Specs =:= []) of
+        true -> Acc;
+        false ->
+            xa_air_rt_w1r5_split_entries(
+                al_cdr(Specs),
+                (xa_air_rt_w1r5_mk_pair(al_car(al_car(Specs)), al_cdr(al_car(Specs))) ++ Acc)
+            )
+    end.
+
+%% Shared and affine FBIP entrypoints for all 5 R5 codec builtins plus per-codec tree-shaken entrypoints.
 % local
 xa_air_rt_w1r5_entries() ->
+    (xa_air_rt_w1r5_split_entries(
     [
+        ["png_core" | "rt_w1r5_png_core"],
+        ["pal8_rows" | "rt_w1r5_pal8_rows_ext"],
+        ["media_row" | "rt_w1r5_media_row_ext"],
+        ["media_ext" | "rt_w1r5_media_ext"],
+        ["color_row" | "rt_w1r5_color_row_ext"],
+        ["color_strip420" | "rt_w1r5_color_strip420_ext"],
+        ["vp8_fancy_strip" | "rt_w1r5_vp8_fancy_strip_ext"],
+        ["color_strip_rgb420" | "rt_w1r5_color_strip_rgb420_ext"],
+        ["color_ext" | "rt_w1r5_color_ext"],
+        ["inflate_ext" | "rt_w1r5_inflate_ext"],
+        ["jpeg_emit_ext" | "rt_w1r5_jpeg_emit_ext"],
+        ["jpeg_enc_row_ext" | "rt_w1r5_jpeg_enc_row_ext"],
+        ["jpeg_dec_ext" | "rt_w1r5_jpeg_dec_ext"],
+        ["vp8l_dec_ext" | "rt_w1r5_vp8l_dec_ext"],
+        ["vp8l_xform_u8_ext" | "rt_w1r5_vp8l_xform_u8_ext"],
+        ["jpeg_prog_ext" | "rt_w1r5_jpeg_prog_ext"],
+        ["vp8_ext" | "rt_w1r5_vp8_ext"]
+    ],
+    nil
+) ++ [
+    [
+        routine,
+        "rt_b_u8_vec_png_unfilter_row",
         [
-            routine,
-            "rt_b_u8_vec_png_unfilter_row",
-            [
-                [flt, val],
-                [bpp, val],
-                [dst, val],
-                [doff, val],
-                [raw, val],
-                [roff, val],
-                [prev, val],
-                [poff, val],
-                [rb, val]
-            ],
-            '->',
-            [val],
-            [attrs, noguard],
-            [tailcall, "rt_w1r5_png_unfilter", flt, bpp, dst, doff, raw, roff, prev, poff, rb, 0]
+            [flt, val],
+            [bpp, val],
+            [dst, val],
+            [doff, val],
+            [raw, val],
+            [roff, val],
+            [prev, val],
+            [poff, val],
+            [rb, val]
         ],
+        '->',
+        [val],
+        [attrs, noguard],
+        [tailcall, "rt_w1r5_png_unfilter", flt, bpp, dst, doff, raw, roff, prev, poff, rb, 0]
+    ],
+    [
+        routine,
+        "rt_fbip_u8_vec_png_unfilter_row",
         [
-            routine,
-            "rt_fbip_u8_vec_png_unfilter_row",
-            [
-                [flt, val],
-                [bpp, val],
-                [dst, val],
-                [doff, val],
-                [raw, val],
-                [roff, val],
-                [prev, val],
-                [poff, val],
-                [rb, val]
-            ],
-            '->',
-            [val],
-            [attrs, noguard],
-            [tailcall, "rt_w1r5_png_unfilter", flt, bpp, dst, doff, raw, roff, prev, poff, rb, 1]
+            [flt, val],
+            [bpp, val],
+            [dst, val],
+            [doff, val],
+            [raw, val],
+            [roff, val],
+            [prev, val],
+            [poff, val],
+            [rb, val]
         ],
-        [
-            routine,
-            "rt_b_i32_vec_vp8l_xform",
-            [[op, val], [dst, val], [doff, val], [prev, val], [poff, val], [px, val]],
-            '->',
-            [val],
-            [attrs, noguard],
-            [tailcall, "rt_w1r5_vp8l_xform", op, dst, doff, prev, poff, px, 0]
-        ],
-        [
-            routine,
-            "rt_fbip_i32_vec_vp8l_xform",
-            [[op, val], [dst, val], [doff, val], [prev, val], [poff, val], [px, val]],
-            '->',
-            [val],
-            [attrs, noguard],
-            [tailcall, "rt_w1r5_vp8l_xform", op, dst, doff, prev, poff, px, 1]
-        ],
-        [
-            routine,
-            "rt_b_i32_vec_jpeg_idct8x8",
-            [[dst, val], [doff, val], [stride4, val], [coeffs, val], [coff, val]],
-            '->',
-            [val],
-            [attrs, noguard],
-            [tailcall, "rt_w1r5_idct8x8", dst, doff, stride4, coeffs, coff, 0]
-        ],
-        [
-            routine,
-            "rt_fbip_i32_vec_jpeg_idct8x8",
-            [[dst, val], [doff, val], [stride4, val], [coeffs, val], [coff, val]],
-            '->',
-            [val],
-            [attrs, noguard],
-            [tailcall, "rt_w1r5_idct8x8", dst, doff, stride4, coeffs, coff, 1]
-        ],
-        [
-            routine,
-            "rt_b_i64_vec_jpeg_fdct8x8",
-            [[ws, val], [coff, val], [src, val], [soff, val], [stride, val], [quant, val], [qoff, val]],
-            '->',
-            [val],
-            [attrs, noguard],
-            [tailcall, "rt_w1r5_fdct8x8", ws, coff, src, soff, stride, quant, qoff, 0]
-        ],
-        [
-            routine,
-            "rt_fbip_i64_vec_jpeg_fdct8x8",
-            [[ws, val], [coff, val], [src, val], [soff, val], [stride, val], [quant, val], [qoff, val]],
-            '->',
-            [val],
-            [attrs, noguard],
-            [tailcall, "rt_w1r5_fdct8x8", ws, coff, src, soff, stride, quant, qoff, 1]
-        ],
-        [
-            routine,
-            "rt_b_u8_vec_vp8_lpf",
-            [[mode, val], [dst, val], [doff, val], [stride, val], [cnt, val], [blh, val]],
-            '->',
-            [val],
-            [attrs, noguard],
-            [tailcall, "rt_w1r5_vp8_lpf", mode, dst, doff, stride, cnt, blh, 0]
-        ],
-        [
-            routine,
-            "rt_fbip_u8_vec_vp8_lpf",
-            [[mode, val], [dst, val], [doff, val], [stride, val], [cnt, val], [blh, val]],
-            '->',
-            [val],
-            [attrs, noguard],
-            [tailcall, "rt_w1r5_vp8_lpf", mode, dst, doff, stride, cnt, blh, 1]
-        ]
-    ].
+        '->',
+        [val],
+        [attrs, noguard],
+        [tailcall, "rt_w1r5_png_unfilter", flt, bpp, dst, doff, raw, roff, prev, poff, rb, 1]
+    ],
+    [
+        routine,
+        "rt_b_i32_vec_vp8l_xform",
+        [[op, val], [dst, val], [doff, val], [prev, val], [poff, val], [px, val]],
+        '->',
+        [val],
+        [attrs, noguard],
+        [tailcall, "rt_w1r5_vp8l_xform", op, dst, doff, prev, poff, px, 0]
+    ],
+    [
+        routine,
+        "rt_fbip_i32_vec_vp8l_xform",
+        [[op, val], [dst, val], [doff, val], [prev, val], [poff, val], [px, val]],
+        '->',
+        [val],
+        [attrs, noguard],
+        [tailcall, "rt_w1r5_vp8l_xform", op, dst, doff, prev, poff, px, 1]
+    ],
+    [
+        routine,
+        "rt_b_i32_vec_jpeg_idct8x8",
+        [[dst, val], [doff, val], [stride4, val], [coeffs, val], [coff, val]],
+        '->',
+        [val],
+        [attrs, noguard],
+        [tailcall, "rt_w1r5_idct8x8", dst, doff, stride4, coeffs, coff, 0]
+    ],
+    [
+        routine,
+        "rt_fbip_i32_vec_jpeg_idct8x8",
+        [[dst, val], [doff, val], [stride4, val], [coeffs, val], [coff, val]],
+        '->',
+        [val],
+        [attrs, noguard],
+        [tailcall, "rt_w1r5_idct8x8", dst, doff, stride4, coeffs, coff, 1]
+    ],
+    [
+        routine,
+        "rt_b_i64_vec_jpeg_fdct8x8",
+        [[ws, val], [coff, val], [src, val], [soff, val], [stride, val], [quant, val], [qoff, val]],
+        '->',
+        [val],
+        [attrs, noguard],
+        [tailcall, "rt_w1r5_fdct8x8", ws, coff, src, soff, stride, quant, qoff, 0]
+    ],
+    [
+        routine,
+        "rt_fbip_i64_vec_jpeg_fdct8x8",
+        [[ws, val], [coff, val], [src, val], [soff, val], [stride, val], [quant, val], [qoff, val]],
+        '->',
+        [val],
+        [attrs, noguard],
+        [tailcall, "rt_w1r5_fdct8x8", ws, coff, src, soff, stride, quant, qoff, 1]
+    ],
+    [
+        routine,
+        "rt_b_u8_vec_vp8_lpf",
+        [[mode, val], [dst, val], [doff, val], [stride, val], [cnt, val], [blh, val]],
+        '->',
+        [val],
+        [attrs, noguard],
+        [tailcall, "rt_w1r5_vp8_lpf", mode, dst, doff, stride, cnt, blh, 0]
+    ],
+    [
+        routine,
+        "rt_fbip_u8_vec_vp8_lpf",
+        [[mode, val], [dst, val], [doff, val], [stride, val], [cnt, val], [blh, val]],
+        '->',
+        [val],
+        [attrs, noguard],
+        [tailcall, "rt_w1r5_vp8_lpf", mode, dst, doff, stride, cnt, blh, 1]
+    ]
+]).
 
 %% Assemble all Wave 13 R5 runtime routines into one flat list appended to xa-air-rt-w1f-routines.
 xa_air_rt_w1r5_routines() ->
@@ -7335,6 +7610,8 @@ xa_air_rt_w1r5_routines() ->
     xa_air_rt_w1r5_png_sw_routine(),
     xa_air_rt_w1r5_media_ext_sw_routine(),
     xa_air_rt_w1r5_pal8_rows_routine(),
+    xa_air_rt_w1r5_pal8_rows_ext_routine(),
+    xa_air_rt_w1r5_media_row_ext_routine(),
     xa_air_rt_w1r5_media_ext_routine(),
     xa_air_rt_w1r5_color_sw_routine(),
     xa_air_rt_w1r5_color420_dir_sw_routine(),
@@ -7342,6 +7619,28 @@ xa_air_rt_w1r5_routines() ->
     xa_air_rt_w1r5_vp8_fancy_dir_sw_routine(),
     xa_air_rt_w1r5_vp8_fancy_strip_routine(),
     xa_air_rt_w1r5_color_strip_rgb420_routine(),
+    xa_air_rt_w1r5_color_strip_ext_routine(
+        "rt_w1r5_color_strip420_ext",
+        "rt_w1r5_color_strip420",
+        10,
+        11,
+        true
+    ),
+    xa_air_rt_w1r5_color_strip_ext_routine(
+        "rt_w1r5_vp8_fancy_strip_ext",
+        "rt_w1r5_vp8_fancy_strip",
+        10,
+        15,
+        true
+    ),
+    xa_air_rt_w1r5_color_strip_ext_routine(
+        "rt_w1r5_color_strip_rgb420_ext",
+        "rt_w1r5_color_strip_rgb420",
+        11,
+        11,
+        nil
+    ),
+    xa_air_rt_w1r5_color_row_ext_routine(),
     xa_air_rt_w1r5_color_ext_routine(),
     xa_air_rt_w1r5_inflate_ext_routine(),
     xa_air_rt_w1r5_jpeg_emit_ext_routine(),
@@ -7356,6 +7655,7 @@ xa_air_rt_w1r5_routines() ->
     xa_air_rt_w1r5_vp8_lpf_plane_routine(),
     xa_air_rt_w1r5_vp8_p0_row_routine(),
     xa_air_rt_w1r5_vp8_ext_routine(),
+    xa_air_rt_w1r5_png_core_routine(),
     xa_air_rt_w1r5_png_routine(),
     xa_air_rt_w1r5_vp8l_avg2_routine(),
     xa_air_rt_w1r5_vp8l_add_routine(),
@@ -7380,6 +7680,10 @@ xa_air_rt_w1r5_routines() ->
 
 %% Alien semantics helpers
 
+al_truthy(nil) -> false;
+al_truthy(false) -> false;
+al_truthy(_) -> true.
+
 al_div(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
     Q = A div B,
     case (A rem B =/= 0) andalso ((A < 0) =/= (B < 0)) of
@@ -7394,4 +7698,10 @@ al_wrap(X) when is_integer(X) ->
 
 al_cons(H, nil) -> [H];
 al_cons(H, T) -> [H | T].
+
+al_car([H | _]) -> H;
+al_car(_) -> nil.
+
+al_cdr([_ | T]) -> T;
+al_cdr(_) -> nil.
 

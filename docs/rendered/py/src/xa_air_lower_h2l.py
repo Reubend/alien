@@ -1625,6 +1625,16 @@ def xa_air_h2l_inst_kind(op, args, facts, kind_map, data_map):
             al_equal(rtn, "rt_ext_bytes_slice") or
             al_equal(rtn, "rt_ffi_ext_bytes_wrap")):
             return "ext-bytes"
+        elif (al_equal(rtn, "rt_mut_bytes_set_u8") or
+            al_equal(rtn, "rt_mut_bytes_set_u16") or
+            al_equal(rtn, "rt_mut_bytes_set_u32") or
+            al_equal(rtn, "rt_mut_bytes_set_i64") or
+            al_equal(rtn, "rt_mut_bytes_fill") or
+            al_equal(rtn, "rt_mut_bytes_copy_from") or
+            al_equal(rtn, "rt_mut_bytes_swizzle4") or
+            al_equal(rtn, "rt_mut_bytes_color_conv") or
+            al_equal(rtn, "rt_mut_bytes_png_unfilter")):
+            return "mut-bytes"
         elif al_equal(rtn, "rt_ext_bytes_to_str"):
             return "string"
         elif (al_equal(rtn, "rt_ext_bytes_len") or
@@ -1632,7 +1642,11 @@ def xa_air_h2l_inst_kind(op, args, facts, kind_map, data_map):
             al_equal(rtn, "rt_ext_bytes_u16_at") or
             al_equal(rtn, "rt_ext_bytes_u32_at") or
             al_equal(rtn, "rt_ext_bytes_crc32c") or
-            al_equal(rtn, "rt_ext_bytes_cmp_str_range")):
+            al_equal(rtn, "rt_ext_bytes_cmp_str_range") or
+            al_equal(rtn, "rt_mut_bytes_len") or
+            al_equal(rtn, "rt_mut_bytes_u8_at") or
+            al_equal(rtn, "rt_mut_bytes_u16_at") or
+            al_equal(rtn, "rt_mut_bytes_u32_at")):
             return "fix"
         elif (al_equal(rtn, "rt_b_i64_vec_ref") or
             al_equal(rtn, "rt_i64_to_val") or
@@ -1732,6 +1746,8 @@ def xa_air_h2l_kind_spec(k):
         return cons(sym("subtags"), [56])
     elif al_equal(k, "ext-bytes"):
         return cons(sym("subtags"), [64])
+    elif al_equal(k, "mut-bytes"):
+        return cons(sym("subtags"), [96])
     elif al_equal(k, "pid"):
         return cons(sym("subtags"), [72])
     elif al_equal(k, "f32-vec"):

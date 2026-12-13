@@ -645,6 +645,28 @@ fn xa_air_rt_pal_ffi_strings_and_cleanup() -> Val {
                     vec![sym("ret")]
                 ]
             ],
+            vec![
+                sym("if"),
+                vec![sym("=="), sym("sz"), 1],
+                vec![
+                    sym("let"),
+                    vec![
+                        vec![sym("np"), sym("ptr"), vec![sym("i64->ptr"), sym("node")]],
+                        vec![sym("tc"), sym("i64"), vec![sym("tc-load"), sym("base")]]
+                    ],
+                    vec![sym("store"), sym("i64"), sym("np"), 16, 0],
+                    vec![sym("store"), sym("i64"), sym("np"), 24, 0],
+                    vec![sym("store"), sym("i64"), sym("np"), 32, 0],
+                    vec![
+                        sym("store"),
+                        sym("i64"),
+                        vec![sym("i64->ptr"), vec![sym("+"), sym("tc"), 74224]],
+                        0,
+                        vec![sym("load"), sym("i64"), sym("np"), 40]
+                    ],
+                    vec![sym("ret")]
+                ]
+            ],
             vec![sym("call-void"), "rt_pal_munmap_raw", sym("node"), sym("sz")]
         ],
         vec![

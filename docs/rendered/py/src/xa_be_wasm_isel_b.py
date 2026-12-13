@@ -4553,15 +4553,9 @@ def xa_be_wasm_exp_params_at(ps, si, li, fx, mc, acc):
         return acc
     else:
         ty = str(tail(head(ps)))
-        if al_equal(ty, "c-bytes"):
-            push = xa_be_wasm_asm(
-                None,
-                lget(li),
-                op(173),
-                lget(al_wrap((li + 1))),
-                op(173),
-                call_fn("rt_ffi_cbytes_to_val", mc)
-            )
+        if (al_equal(ty, "c-bytes") or al_equal(ty, "c-mut-bytes")):
+            rfn = ("rt_ffi_cmutbytes_to_val" if al_equal(ty, "c-mut-bytes") else "rt_ffi_cbytes_to_val")
+            push = xa_be_wasm_asm(None, lget(li), op(173), lget(al_wrap((li + 1))), op(173), call_fn(rfn, mc))
             return xa_be_wasm_exp_params_at(tail(ps), al_wrap((si + 1)), al_wrap((li + 2)), fx, mc, xa_be_wasm_slot_put(si, push, fx, acc))
         else:
             return xa_be_wasm_exp_params_at(tail(ps), al_wrap((si + 1)), al_wrap((li + 1)), fx, mc, xa_be_wasm_slot_put(si, xa_be_wasm_ffi_in(ty, mc, xa_obj_wasm_local_get(li, None)), fx, acc))
@@ -4576,7 +4570,7 @@ def xa_be_wasm_ffi_pvts(ps, acc):
         return reverse(acc)
     else:
         ty = str(tail(head(ps)))
-        if al_equal(ty, "c-bytes"):
+        if (al_equal(ty, "c-bytes") or al_equal(ty, "c-mut-bytes")):
             return xa_be_wasm_ffi_pvts(tail(ps), cons(127, cons(127, acc)))
         else:
             return xa_be_wasm_ffi_pvts(tail(ps), cons(xa_be_wasm_ffi_vt(ty), acc))

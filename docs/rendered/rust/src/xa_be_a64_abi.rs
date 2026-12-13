@@ -426,6 +426,8 @@ pub fn xa_be_a64_rt_fixed_arity_1(rt_name: Val) -> Val {
         7
     } else if al_truthy(&(xa_word_rt_arity8_p(rt_name))) {
         8
+    } else if al_truthy(&(xa_word_rt_arity9_p(rt_name))) {
+        9
     } else {
         match rt_name.len() {
             6 => {
@@ -870,6 +872,8 @@ fn xa_be_a64_rt_fixed_arity_1_g2(rt_name: Val) -> Val {
         23 => {
             if (rt_name == "rt_b_unix_write_bounded") {
                 3
+            } else if (rt_name == "rt_ffi_cmutbytes_to_val") {
+                2
             } else {
                 -1
             }

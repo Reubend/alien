@@ -169,6 +169,7 @@ private fun xaAcrRtCoreEnvAndTcCleanup(): Any? {
                     listOf(
                         "progn",
                         listOf("store", "i64", listOf("i64->ptr", listOf("+", "tc", 70064L)), 0L, 0L),
+                        listOf("store", "i64", listOf("i64->ptr", listOf("+", "tc", 74224L)), 0L, 0L),
                         listOf(
                             "while",
                             listOf("!=", "cur", 0L),
@@ -178,7 +179,17 @@ private fun xaAcrRtCoreEnvAndTcCleanup(): Any? {
                                     listOf("nxt", "i64", listOf("load", "i64", listOf("i64->ptr", "cur"), 0L)),
                                     listOf("sz", "i64", listOf("load", "i64", listOf("i64->ptr", "cur"), 8L))
                                 ),
-                                listOf("if", listOf("!=", "sz", 0L), listOf("sys-void", "munmap", "cur", "sz")),
+                                listOf(
+                                    "if",
+                                    listOf("==", "sz", 1L),
+                                    listOf(
+                                        "progn",
+                                        listOf("store", "i64", listOf("i64->ptr", "cur"), 16L, 0L),
+                                        listOf("store", "i64", listOf("i64->ptr", "cur"), 24L, 0L),
+                                        listOf("store", "i64", listOf("i64->ptr", "cur"), 32L, 0L)
+                                    ),
+                                    listOf("if", listOf("u>=", "sz", 4096L), listOf("sys-void", "munmap", "cur", "sz"))
+                                ),
                                 listOf("set!", "cur", "nxt")
                             )
                         )

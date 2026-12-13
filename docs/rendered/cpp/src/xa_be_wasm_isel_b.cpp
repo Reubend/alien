@@ -6657,14 +6657,15 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     return acc;
   } else {
     const auto ty = al_str(al_tail(al_head(ps)));
-    if (al_equal(ty, "c-bytes")) {
+    if (al_equal(ty, "c-bytes") || al_equal(ty, "c-mut-bytes")) {
+      const auto rfn = (al_equal(ty, "c-mut-bytes") ? "rt_ffi_cmutbytes_to_val" : "rt_ffi_cbytes_to_val");
       const auto push = xa_be_wasm_asm(
         nullptr,
         lget(li),
         op(int64_t{173}),
         lget(al_fx_add(li, int64_t{1})),
         op(int64_t{173}),
-        call_fn("rt_ffi_cbytes_to_val", mc)
+        call_fn(rfn, mc)
       );
       return xa_be_wasm_exp_params_at(
         al_tail(ps),
@@ -6703,7 +6704,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     return al_reverse(acc);
   } else {
     const auto ty = al_str(al_tail(al_head(ps)));
-    if (al_equal(ty, "c-bytes")) {
+    if (al_equal(ty, "c-bytes") || al_equal(ty, "c-mut-bytes")) {
       return xa_be_wasm_ffi_pvts(al_tail(ps), al_cons(int64_t{127}, al_cons(int64_t{127}, acc)));
     } else {
       return xa_be_wasm_ffi_pvts(al_tail(ps), al_cons(xa_be_wasm_ffi_vt(ty), acc));

@@ -203,6 +203,8 @@ export function xaAirLCmodPrimGuardExpr(varSym: unknown, pt: unknown): unknown {
     return [sym("__xa_b_strbufp"), varSym];
   } else if (al_equal(pt, "ext-bytes")) {
     return [sym("__xa_b_ext-bytes-p"), varSym];
+  } else if (al_equal(pt, "mut-bytes")) {
+    return [sym("__xa_b_mut-bytes-p"), varSym];
   } else if (al_equal(pt, "pid")) {
     return [sym("__xa_b_pidp"), varSym];
   } else if (al_equal(pt, "future")) {
@@ -595,6 +597,7 @@ export function xaAirLCmodGuardReservedNames(): XaAirLStrList {
     "__xa_b_slicep",
     "__xa_b_strbufp",
     "__xa_b_ext-bytes-p",
+    "__xa_b_mut-bytes-p",
     "__xa_b_pidp",
     "__xa_b_futurep",
     "__xa_b_i64-vecp",

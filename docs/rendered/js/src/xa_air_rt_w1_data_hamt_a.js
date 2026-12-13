@@ -1129,7 +1129,7 @@ function xaAirRtW1dHashDPiece2() {
         ],
         [
           sym("if"),
-          [sym("=="), sym("sub"), 64n],
+          [sym("or"), [sym("=="), sym("sub"), 64n], [sym("=="), sym("sub"), 96n]],
           [
             sym("progn"),
             [sym("call-void"), "rt_fatal_str", [sym("data"), "rt_d_msg_eb_nothash"]],

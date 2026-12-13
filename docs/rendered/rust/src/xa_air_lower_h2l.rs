@@ -1922,6 +1922,16 @@ pub fn xa_air_h2l_inst_kind(op: Val, args: Val, facts: Val, kind_map: Val, data_
             (rtn == "rt_ext_bytes_slice") ||
             (rtn == "rt_ffi_ext_bytes_wrap")) {
             "ext-bytes"
+        } else if ((rtn == "rt_mut_bytes_set_u8") ||
+            (rtn == "rt_mut_bytes_set_u16") ||
+            (rtn == "rt_mut_bytes_set_u32") ||
+            (rtn == "rt_mut_bytes_set_i64") ||
+            (rtn == "rt_mut_bytes_fill") ||
+            (rtn == "rt_mut_bytes_copy_from") ||
+            (rtn == "rt_mut_bytes_swizzle4") ||
+            (rtn == "rt_mut_bytes_color_conv") ||
+            (rtn == "rt_mut_bytes_png_unfilter")) {
+            "mut-bytes"
         } else if (rtn == "rt_ext_bytes_to_str") {
             "string"
         } else if ((rtn == "rt_ext_bytes_len") ||
@@ -1929,7 +1939,11 @@ pub fn xa_air_h2l_inst_kind(op: Val, args: Val, facts: Val, kind_map: Val, data_
             (rtn == "rt_ext_bytes_u16_at") ||
             (rtn == "rt_ext_bytes_u32_at") ||
             (rtn == "rt_ext_bytes_crc32c") ||
-            (rtn == "rt_ext_bytes_cmp_str_range")) {
+            (rtn == "rt_ext_bytes_cmp_str_range") ||
+            (rtn == "rt_mut_bytes_len") ||
+            (rtn == "rt_mut_bytes_u8_at") ||
+            (rtn == "rt_mut_bytes_u16_at") ||
+            (rtn == "rt_mut_bytes_u32_at")) {
             "fix"
         } else if ((rtn == "rt_b_i64_vec_ref") ||
             (rtn == "rt_i64_to_val") ||
@@ -2029,6 +2043,8 @@ pub fn xa_air_h2l_kind_spec(k: Val) -> Val {
         cons(sym("subtags"), vec![56])
     } else if (k == "ext-bytes") {
         cons(sym("subtags"), vec![64])
+    } else if (k == "mut-bytes") {
+        cons(sym("subtags"), vec![96])
     } else if (k == "pid") {
         cons(sym("subtags"), vec![72])
     } else if (k == "f32-vec") {

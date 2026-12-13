@@ -4000,11 +4000,12 @@ func xaAirLApplyEffs(_ fns: Any?, _ effM: Any?, _ acc: Any?) -> Any? {
 
 /// Run the call-graph SCC effect summary fixpoint pass with explicit privilege flag (`priv-p`).
 func xaAirLFixEffectsOpts(_ fns: Any?, _ privP: Any?) -> Any? {
-    let fnMap = xaAirLBuildFnMap(fns, [:])
-    let infos = xaAirLCollectLocalInfos(fns, fnMap, privP, nil)
+    let fns0 = (privP != nil ? fns : xaAirRtR5SplitFns(fns))
+    let fnMap = xaAirLBuildFnMap(fns0, [:])
+    let infos = xaAirLCollectLocalInfos(fns0, fnMap, privP, nil)
     let maps = xaAirLBuildLeffAdj(infos, [:], [:])
     let effM = xaAirLTarjanOuter(infos, maps.0, maps.1, [:], [:], 0, nil, [:], [:])
-    return xaAirLApplyEffs(fns, effM, nil)
+    return xaAirLApplyEffs(fns0, effM, nil)
 }
 
 /// Run the call-graph SCC effect summary fixpoint pass (unprivileged default) and attach effect masks to all functions.

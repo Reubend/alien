@@ -1331,6 +1331,8 @@ func xaVlinSvSetSubtag(rtn any) any {
 		alEqual(rtn, "rt_fbip_u8_vec_resample_v16") ||
 		alEqual(rtn, "rt_b_u8_vec_png_unfilter_row") ||
 		alEqual(rtn, "rt_fbip_u8_vec_png_unfilter_row") ||
+		(stringp(rtn) &&
+			(alTruthy(stringEqAt(rtn, 0, "rt_b_r5_")) || alTruthy(stringEqAt(rtn, 0, "rt_fbip_r5_")))) ||
 		alEqual(rtn, "rt_b_u8_vec_vp8_lpf") ||
 		alEqual(rtn, "rt_fbip_u8_vec_vp8_lpf")) {
 		return 248

@@ -997,6 +997,8 @@ def xa_vlin_sv_set_subtag(rtn):
         al_equal(rtn, "rt_fbip_u8_vec_resample_v16") or
         al_equal(rtn, "rt_b_u8_vec_png_unfilter_row") or
         al_equal(rtn, "rt_fbip_u8_vec_png_unfilter_row") or
+        (stringp(rtn) and
+            (al_truthy(string_eq_at(rtn, 0, "rt_b_r5_")) or al_truthy(string_eq_at(rtn, 0, "rt_fbip_r5_")))) or
         al_equal(rtn, "rt_b_u8_vec_vp8_lpf") or
         al_equal(rtn, "rt_fbip_u8_vec_vp8_lpf")):
         return 248

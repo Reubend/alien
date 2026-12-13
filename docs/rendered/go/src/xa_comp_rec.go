@@ -832,6 +832,7 @@ func xaRecNonnilCodeP(fc any) any {
 				"slice",
 				"strbuf",
 				"ext-bytes",
+				"mut-bytes",
 				"pid",
 				"future",
 				"i64-vec",

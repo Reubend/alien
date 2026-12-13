@@ -5666,6 +5666,7 @@ private fun xaAirRtW1sGcArenaRoutinesBPart11(): Any? {
                                 listOf("pend", "i64", listOf("load", "i64", listOf("i64->ptr", "pe_i"), 0L)),
                                 listOf("dst", "i64", 0L)
                             ),
+                            listOf("if", listOf("==", "sub", 96L), listOf("ret", "v", 1L)),
                             listOf(
                                 "if",
                                 listOf("u<=", "sz", listOf("-", "pend", "p0")),

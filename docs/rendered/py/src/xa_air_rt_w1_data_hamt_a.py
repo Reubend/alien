@@ -1086,7 +1086,7 @@ def xa_air_rt_w1d_hash_d_piece_2():
                 ],
                 [
                     sym("if"),
-                    [sym("=="), sym("sub"), 64],
+                    [sym("or"), [sym("=="), sym("sub"), 64], [sym("=="), sym("sub"), 96]],
                     [
                         sym("progn"),
                         [sym("call-void"), "rt_fatal_str", [sym("data"), "rt_d_msg_eb_nothash"]],

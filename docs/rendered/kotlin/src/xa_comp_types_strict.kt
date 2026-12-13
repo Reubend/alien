@@ -499,7 +499,8 @@ fun xaGtypTpScalarRefP(rk: Any?): Any? {
     return (stringp(rk) &&
         ((xaStrIn(
                 rk, "nil", "i64", "int", "num", "f64", "str", "sym", "slice", "strbuf",
-                "ext-bytes", "i64-vec", "f64-vec", "f32-vec", "i32-vec", "u8-vec"
+                "ext-bytes", "mut-bytes", "i64-vec", "f64-vec", "f32-vec", "i32-vec",
+                "u8-vec"
             )) != null ||
             xaTypIsStructP(rk) != null))
 }
@@ -605,7 +606,8 @@ fun xaGtypStructTpSafeLoop(stk: Any?, st0: Any?, subst: Any?, seen: Any?, n: Any
                     when {
                         (xaStrIn(
                             t0, "i64", "int", "num", "f64", "bool", "str", "sym", "slice", "strbuf",
-                            "ext-bytes", "nil", "i64-vec", "f64-vec", "f32-vec", "i32-vec", "u8-vec"
+                            "ext-bytes", "mut-bytes", "nil", "i64-vec", "f64-vec", "f32-vec", "i32-vec",
+                            "u8-vec"
                         )) != null -> {
                             return xaGtypStructTpSafeLoop(rem, st0, subst, seen, n + 1L)
                         }
@@ -734,6 +736,9 @@ fun xaGtypTpPredKind(bn: Any?): Any? {
         }
         bn == "ext-bytes-p" -> {
             return "ext-bytes"
+        }
+        bn == "mut-bytes-p" -> {
+            return "mut-bytes"
         }
         bn == "i64-vecp" -> {
             return "i64-vec"

@@ -770,6 +770,7 @@ func xaBeWasmRtSysRoutines() -> Any? {
                 ["if", ["==", "code", 20], ["if", ["==", "kd", 120], ["ret", "v"]]],
                 ["if", ["==", "code", 21], ["if", ["==", "kd", 152], ["ret", "v"]]],
                 ["if", ["==", "code", 22], ["if", ["==", "kd", 64], ["ret", "v"]]],
+                ["if", ["==", "code", 23], ["if", ["==", "kd", 96], ["ret", "v"]]],
                 ["call-void", "rt_err_type"],
                 ["ret", "v"]
             ]
@@ -4536,7 +4537,8 @@ func xaBeWasmCompileModOptsV(_ cmod: Any?, _ lmod: Any?, _ topFn: Any?, _ fnLblM
     let bcloTbl = xaAirRtBcloTable()
     let bcloRefs0 = xaAirRtCollectBcloRefs(lmod2, cmod)
     let bcloFlbls0 = xaBeA64CollectBcloFlbls(bcloRefs0, bcloTbl, nil)
-    let bcloFlbls = ((xaBeWasmExpsHasTyP(exps, "c-bytes")) != nil ? ("rt_ffi_cbytes_to_val", bcloFlbls0) : bcloFlbls0)
+    let bcloFlbls1 = ((xaBeWasmExpsHasTyP(exps, "c-bytes")) != nil ? ("rt_ffi_cbytes_to_val", bcloFlbls0) : bcloFlbls0)
+    let bcloFlbls = ((xaBeWasmExpsHasTyP(exps, "c-mut-bytes")) != nil ? ("rt_ffi_cmutbytes_to_val", bcloFlbls1) : bcloFlbls1)
     let caps0 = xaBeWasmAnalyzeCaps(lmod2, dataMap, exps, exts, bcloFlbls)
     let rtChk = xaBeWasmBuildRtChecked(td, lmod2, cmod, dataMap, bcloFlbls, bcloRefs0, exps, exts, caps0, libP)
     let rtBuilt = rtChk.0

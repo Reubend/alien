@@ -1109,6 +1109,8 @@ func xaVlinSvSetSubtag(_ rtn: Any?) -> Any? {
         rtn == "rt_fbip_u8_vec_resample_v16" ||
         rtn == "rt_b_u8_vec_png_unfilter_row" ||
         rtn == "rt_fbip_u8_vec_png_unfilter_row" ||
+        (stringp(rtn) &&
+            ((stringEqAt(rtn, 0, "rt_b_r5_")) != nil || (stringEqAt(rtn, 0, "rt_fbip_r5_")) != nil)) ||
         rtn == "rt_b_u8_vec_vp8_lpf" ||
         rtn == "rt_fbip_u8_vec_vp8_lpf") {
         return 248

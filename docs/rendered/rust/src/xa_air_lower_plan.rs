@@ -1699,7 +1699,7 @@ fn xa_air_l_finish_args_raw(tag: Val, data: Val, vnames: Val, kstk: Val, st: Val
     }
 }
 
-/// True when `rt-name` is a provably non-allocating `ext-bytes` runtime leaf eligible for `(attr nogc t)`.
+/// True when `rt-name` is a provably non-allocating `ext-bytes` or `mut-bytes` runtime leaf eligible for `(attr nogc t)`.
 // local
 fn xa_air_l_ext_bytes_nogc_rt_p(rt_name: Val) -> Val {
     (
@@ -1714,7 +1714,46 @@ fn xa_air_l_ext_bytes_nogc_rt_p(rt_name: Val) -> Val {
                         (rt_name == "rt_ext_bytes_eq") ||
                         (
                             (rt_name == "rt_ext_bytes_eq_str_at") ||
-                            ((rt_name == "rt_ext_bytes_cmp_str_range") || (rt_name == "rt_ext_bytes_crc32c"))
+                            (
+                                (rt_name == "rt_ext_bytes_cmp_str_range") ||
+                                (
+                                    (rt_name == "rt_ext_bytes_crc32c") ||
+                                    (
+                                        (rt_name == "rt_mut_bytes_len") ||
+                                        (
+                                            (rt_name == "rt_mut_bytes_u8_at") ||
+                                            (
+                                                (rt_name == "rt_mut_bytes_u16_at") ||
+                                                (
+                                                    (rt_name == "rt_mut_bytes_u32_at") ||
+                                                    (
+                                                        (rt_name == "rt_mut_bytes_set_u8") ||
+                                                        (
+                                                            (rt_name == "rt_mut_bytes_set_u16") ||
+                                                            (
+                                                                (rt_name == "rt_mut_bytes_set_u32") ||
+                                                                (
+                                                                    (rt_name == "rt_mut_bytes_set_i64") ||
+                                                                    (
+                                                                        (rt_name == "rt_mut_bytes_fill") ||
+                                                                        (
+                                                                            (rt_name == "rt_mut_bytes_copy_from") ||
+                                                                            (
+                                                                                (rt_name == "rt_mut_bytes_swizzle4") ||
+                                                                                ((rt_name == "rt_mut_bytes_color_conv") || (rt_name == "rt_mut_bytes_png_unfilter"))
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
                         )
                     )
                 )

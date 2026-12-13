@@ -1197,6 +1197,7 @@ func xaAirRtW1dData() any {
 		[]any{alSym("data"), "rt_d_fmt_i32v_pfx", "string", "#<i32-vec:"},
 		[]any{alSym("data"), "rt_d_fmt_u8v_pfx", "string", "#<u8-vec:"},
 		[]any{alSym("data"), "rt_d_fmt_eb_pfx", "string", "#<ext-bytes len="},
+		[]any{alSym("data"), "rt_d_fmt_mb", "string", "#<mut-bytes>"},
 		[]any{alSym("data"), "rt_d_msg_eb_nothash", "string", "ext-bytes: not-hashable\n"},
 		[]any{alSym("data"), "rt_d_ef_strbuf", "string", "strbuf: expected builder, got "},
 		[]any{alSym("data"), "rt_d_fmt_gt", "string", ">"},

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 182 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 183 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -837,6 +837,10 @@ pub fn xa_word_rt_kind(rtn: Val) -> Val {
         "rt_fbip_u8_vec_vp8_lpf"
     ))) {
         "u8-vec"
+    } else if (stringp(rtn) &&
+        (al_truthy(&(string_eq_at(rtn, 0, "rt_b_r5_"))) ||
+            al_truthy(&(string_eq_at(rtn, 0, "rt_fbip_r5_"))))) {
+        "u8-vec"
     } else if al_truthy(&(xa_str_in(
         rtn,
         "rt_b_u8_vec_resample_h",
@@ -958,6 +962,19 @@ pub fn xa_word_rt_nogc_p(rtn: Val) -> Val {
                     "rt_ext_bytes_crc32c",
                     "rt_ext_bytes_f32_dot_at_u",
                     "rt_ext_bytes_f32_l2_at_u",
+                    "rt_mut_bytes_len",
+                    "rt_mut_bytes_u8_at",
+                    "rt_mut_bytes_u16_at",
+                    "rt_mut_bytes_u32_at",
+                    "rt_mut_bytes_set_u8",
+                    "rt_mut_bytes_set_u16",
+                    "rt_mut_bytes_set_u32",
+                    "rt_mut_bytes_set_i64",
+                    "rt_mut_bytes_fill",
+                    "rt_mut_bytes_copy_from",
+                    "rt_mut_bytes_swizzle4",
+                    "rt_mut_bytes_color_conv",
+                    "rt_mut_bytes_png_unfilter",
                     "rt_w1d_val_to_low_u64",
                     "rt_b_u64_add_carry",
                     "rt_b_u64_sub_borrow",
@@ -1002,7 +1019,11 @@ pub fn xa_word_rt_arity2_p(rtn: Val) -> Val {
                             "rt_ext_bytes_u32_at",
                             "rt_ext_bytes_i64_at",
                             "rt_ext_bytes_u64_at",
-                            "rt_ext_bytes_eq"
+                            "rt_ext_bytes_eq",
+                            "rt_mut_bytes_u8_at",
+                            "rt_mut_bytes_u16_at",
+                            "rt_mut_bytes_u32_at",
+                            "rt_mut_bytes_i64_at"
                         ),
                         || if (rtn == "rt_keccak4x_hw") {
                             true
@@ -1060,6 +1081,8 @@ pub fn xa_word_rt_arity1_p(rtn: Val) -> Val {
                         "rt_ext_bytes_from_str",
                         "rt_ext_bytes_len",
                         "rt_ffi_ext_bytes_wrap",
+                        "rt_mut_bytes_p",
+                        "rt_mut_bytes_len",
                         "rt_b_secret_slot_from_bytes",
                         "rt_b_secret_slot_random",
                         "rt_b_secret_slot_len",
@@ -1110,7 +1133,11 @@ pub fn xa_word_rt_arity3_p(rtn: Val) -> Val {
         "rt_fbip_u8_vec_set_u56",
         "rt_ext_bytes_slice",
         "rt_ext_bytes_to_str",
-        "rt_ext_bytes_eq_str_at"
+        "rt_ext_bytes_eq_str_at",
+        "rt_mut_bytes_set_u8",
+        "rt_mut_bytes_set_u16",
+        "rt_mut_bytes_set_u32",
+        "rt_mut_bytes_set_i64"
     )
 }
 
@@ -1132,7 +1159,8 @@ pub fn xa_word_rt_arity5_p(rtn: Val) -> Val {
         "rt_r4_macc_u8_hw",
         "rt_r5_png_unfilter_hw",
         "rt_b_i32_vec_jpeg_idct8x8",
-        "rt_fbip_i32_vec_jpeg_idct8x8"
+        "rt_fbip_i32_vec_jpeg_idct8x8",
+        "rt_mut_bytes_copy_from"
     )
 }
 
@@ -1153,7 +1181,8 @@ pub fn xa_word_rt_arity6_p(rtn: Val) -> Val {
         "rt_b_i32_vec_vp8l_xform",
         "rt_fbip_i32_vec_vp8l_xform",
         "rt_b_u8_vec_vp8_lpf",
-        "rt_fbip_u8_vec_vp8_lpf"
+        "rt_fbip_u8_vec_vp8_lpf",
+        "rt_mut_bytes_swizzle4"
     )
 }
 
@@ -1236,10 +1265,26 @@ pub fn xa_word_rt_arity4_p(rtn: Val) -> Val {
         "rt_adler32_hw",
         "rt_b_u8_vec_fill",
         "rt_fbip_u8_vec_fill",
+        "rt_mut_bytes_fill",
         "rt_r5_vp8l_xform_hw",
         "rt_r5_idct8x8_hw",
         "rt_r5_vp8_lpf_hw"
     )
+}
+
+/// Runtime labels taking exactly nine arguments: R5 per-codec entrypoints and `mut-bytes` 9-arg pixel kernels.
+pub fn xa_word_rt_arity9_p(rtn: Val) -> Val {
+    if stringp(rtn) {
+        al_or(
+            string_eq_at(rtn, 0, "rt_b_r5_"),
+            || al_or(
+                string_eq_at(rtn, 0, "rt_fbip_r5_"),
+                || ((rtn == "rt_mut_bytes_color_conv") || (rtn == "rt_mut_bytes_png_unfilter"))
+            )
+        )
+    } else {
+        None
+    }
 }
 
 /// True when both backend kits give runtime label `rtn` the fixed arity `n`.

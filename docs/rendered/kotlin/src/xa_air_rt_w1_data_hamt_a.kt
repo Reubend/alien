@@ -1021,7 +1021,7 @@ private fun xaAirRtW1dHashDPiece2(): Any? {
                 ),
                 listOf(
                     "if",
-                    listOf("==", "sub", 64L),
+                    listOf("or", listOf("==", "sub", 64L), listOf("==", "sub", 96L)),
                     listOf(
                         "progn",
                         listOf("call-void", "rt_fatal_str", listOf("data", "rt_d_msg_eb_nothash")),

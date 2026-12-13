@@ -182,6 +182,9 @@ fun xaAirLCmodPrimGuardExpr(varSym: Any?, pt: Any?): Any? {
         pt == "ext-bytes" -> {
             return listOf("__xa_b_ext-bytes-p", varSym)
         }
+        pt == "mut-bytes" -> {
+            return listOf("__xa_b_mut-bytes-p", varSym)
+        }
         pt == "pid" -> {
             return listOf("__xa_b_pidp", varSym)
         }
@@ -576,12 +579,13 @@ fun xaAirLCmodGuardReservedNames(): XaAirLStrList {
         "__xa_b_symbolp", "__xa_b_pairp", "__xa_b_not", "__xa_b_=", "__xa_b_+",
         "__xa_b_*", "__xa_b_fx-", "__xa_b_fxmod", "__xa_b_fx/", "__xa_b_functionp",
         "__xa_b_mapp", "__xa_b_slicep", "__xa_b_strbufp", "__xa_b_ext-bytes-p",
-        "__xa_b_pidp", "__xa_b_futurep", "__xa_b_i64-vecp", "__xa_b_f64-vecp",
-        "__xa_b_f32-vecp", "__xa_b_i32-vecp", "__xa_b_u8-vecp", "__xa_b_len",
-        "__xa_b_map-has", "__xa_b_map-get", "__xa_b_map-len", "__xa_b_fx+",
-        "__xa_b_error", "and", "or", "if", "let", "quote", "__air_ret", "__air_tag",
-        "__air_rv", "__air_pcnt", "__air_pshf", "__air_proot", "__air_ptail",
-        "__xa_plain_vec_p", "__xa_raw_f64_struct_p", "__xa_raw_i64_struct_p"
+        "__xa_b_mut-bytes-p", "__xa_b_pidp", "__xa_b_futurep", "__xa_b_i64-vecp",
+        "__xa_b_f64-vecp", "__xa_b_f32-vecp", "__xa_b_i32-vecp", "__xa_b_u8-vecp",
+        "__xa_b_len", "__xa_b_map-has", "__xa_b_map-get", "__xa_b_map-len",
+        "__xa_b_fx+", "__xa_b_error", "and", "or", "if", "let", "quote",
+        "__air_ret", "__air_tag", "__air_rv", "__air_pcnt", "__air_pshf",
+        "__air_proot", "__air_ptail", "__xa_plain_vec_p", "__xa_raw_f64_struct_p",
+        "__xa_raw_i64_struct_p"
     )
 }
 

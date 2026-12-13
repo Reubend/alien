@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 70 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 71 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1806,6 +1806,70 @@ func xaGtypCaseHasDefP(cls any, hasdef any) any {
 	}
 }
 
+// Expected argument type for `mut-bytes-*` builtins at `(argc, idx)`, or `0` (any).
+func xaTypMutBytesArgType(hn any, argc any, idx any) any {
+	if (!(alTruthy(stringEqAt(hn, 0, "mut-bytes-")))) {
+		return 0
+	} else if (alEqual(argc, 1) && alEqual(hn, "mut-bytes-len")) {
+		return "mut-bytes"
+	} else if (alEqual(argc, 2) &&
+		alTruthy(xaStrIn(hn, "mut-bytes-u8-at", "mut-bytes-u16-at", "mut-bytes-u32-at", "mut-bytes-i64-at"))) {
+		if alEqual(idx, 0) {
+			return "mut-bytes"
+		} else {
+			return 1
+		}
+	} else if (alEqual(argc, 3) &&
+		alTruthy(xaStrIn(hn, "mut-bytes-set-u8!", "mut-bytes-set-u16!", "mut-bytes-set-u32!"))) {
+		if alEqual(idx, 0) {
+			return "mut-bytes"
+		} else {
+			return 1
+		}
+	} else if (alEqual(argc, 3) && alEqual(hn, "mut-bytes-set-i64!")) {
+		if alEqual(idx, 0) {
+			return "mut-bytes"
+		} else if alEqual(idx, 1) {
+			return 1
+		} else {
+			return "int"
+		}
+	} else if (alEqual(argc, 4) && alEqual(hn, "mut-bytes-fill!")) {
+		if alEqual(idx, 0) {
+			return "mut-bytes"
+		} else {
+			return 1
+		}
+	} else if (alEqual(argc, 5) && alEqual(hn, "mut-bytes-copy-from!")) {
+		if alEqual(idx, 0) {
+			return "mut-bytes"
+		} else if alEqual(idx, 2) {
+			return 0
+		} else {
+			return 1
+		}
+	} else if (alEqual(argc, 6) && alEqual(hn, "mut-bytes-swizzle4!")) {
+		if alEqual(idx, 0) {
+			return "mut-bytes"
+		} else if alEqual(idx, 2) {
+			return 0
+		} else {
+			return 1
+		}
+	} else if (alEqual(argc, 9) &&
+		alTruthy(xaStrIn(hn, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!"))) {
+		if alEqual(idx, 2) {
+			return "mut-bytes"
+		} else if (alEqual(idx, 4) || alEqual(idx, 6)) {
+			return 0
+		} else {
+			return 1
+		}
+	} else {
+		return 0
+	}
+}
+
 // Tests whether a resolved generic type never holds `nil` at runtime: scalar, string, symbol, slice, pid, packed
 // vector, struct/ADT, function and non-`list` container types; `any`, `bool`, `list`, `(? T)` and variables may.
 func xaGtypNeverNilP(tp any) any {
@@ -1825,6 +1889,7 @@ func xaGtypNeverNilP(tp any) any {
 							"slice",
 							"strbuf",
 							"ext-bytes",
+							"mut-bytes",
 							"pid",
 							"vec",
 							"pvec",

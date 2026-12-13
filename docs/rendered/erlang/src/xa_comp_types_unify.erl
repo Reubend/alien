@@ -2835,6 +2835,7 @@ xa_gtyp_eff_opaque_atom_ok_p(S) ->
                 "slice",
                 "strbuf",
                 "ext-bytes",
+                "mut-bytes",
                 "pid"
             ) of
                 AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;

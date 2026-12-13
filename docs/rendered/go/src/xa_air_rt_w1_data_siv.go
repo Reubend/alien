@@ -8819,12 +8819,16 @@ func xaAirRtW1dExtBytesPrescan() any {
 										[]any{
 											alSym("if"),
 											[]any{
-												alSym("and"),
-												[]any{alSym("=="), alSym("sub"), 64},
+												alSym("or"),
+												[]any{alSym("=="), alSym("sub"), 96},
 												[]any{
-													alSym("=="),
-													[]any{alSym("load"), alSym("i64"), []any{alSym("i64->ptr"), alSym("obj")}, 8},
-													7,
+													alSym("and"),
+													[]any{alSym("=="), alSym("sub"), 64},
+													[]any{
+														alSym("=="),
+														[]any{alSym("load"), alSym("i64"), []any{alSym("i64->ptr"), alSym("obj")}, 8},
+														7,
+													},
 												},
 											},
 											[]any{alSym("progn"), []any{alSym("set!"), alSym("found"), 1}, []any{alSym("break")}},

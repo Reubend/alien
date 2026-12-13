@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 92 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 116 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -58,6 +58,7 @@ func alEqual(a, b any) bool { // structural equality
 	}
 }
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
+func alShr(a, b int64) int64 { return a >> (uint(b) & 63) }
 func alAt(v any, i int64) any {
 	switch x := v.(type) {
 	case string:
@@ -159,6 +160,15 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 func alGet(m any, k any) any { if mp, ok := m.(map[any]any); ok { return mp[k] }; panic("get: expected map[any]any") }
+func alPut(m any, k, v any) any {
+	if mp, ok := m.(map[any]any); ok {
+		out := make(map[any]any, len(mp)+1)
+		for mk, mv := range mp { out[mk] = mv }
+		out[k] = v
+		return out
+	}
+	return m
+}
 
 // Identifies runtime builtins using the variadic ABI (arity = -1) in the function-label table.
 func xaAirRtVariadicRtP(nm any) any {
@@ -810,6 +820,21 @@ func xaAirRtBcloTableB(m1 any) any {
 			[]any{"ext_bytes_p", 1, "rt_ext_bytes_p"},
 			[]any{"ext_bytes_from_str", 1, "rt_ext_bytes_from_str"},
 			[]any{"ext_bytes_len", 1, "rt_ext_bytes_len"},
+			[]any{"mut_bytes_p", 1, "rt_mut_bytes_p"},
+			[]any{"mut_bytes_len", 1, "rt_mut_bytes_len"},
+			[]any{"mut_bytes_u8_at", 2, "rt_mut_bytes_u8_at"},
+			[]any{"mut_bytes_u16_at", 2, "rt_mut_bytes_u16_at"},
+			[]any{"mut_bytes_u32_at", 2, "rt_mut_bytes_u32_at"},
+			[]any{"mut_bytes_i64_at", 2, "rt_mut_bytes_i64_at"},
+			[]any{"mut_bytes_set_u8", 3, "rt_mut_bytes_set_u8"},
+			[]any{"mut_bytes_set_u16", 3, "rt_mut_bytes_set_u16"},
+			[]any{"mut_bytes_set_u32", 3, "rt_mut_bytes_set_u32"},
+			[]any{"mut_bytes_set_i64", 3, "rt_mut_bytes_set_i64"},
+			[]any{"mut_bytes_fill", 4, "rt_mut_bytes_fill"},
+			[]any{"mut_bytes_copy_from", 5, "rt_mut_bytes_copy_from"},
+			[]any{"mut_bytes_swizzle4", 6, "rt_mut_bytes_swizzle4"},
+			[]any{"mut_bytes_color_conv", 9, "rt_mut_bytes_color_conv"},
+			[]any{"mut_bytes_png_unfilter", 9, "rt_mut_bytes_png_unfilter"},
 			[]any{"ext_bytes_u8_at", 2, "rt_ext_bytes_u8_at"},
 			[]any{"ext_bytes_u16_at", 2, "rt_ext_bytes_u16_at"},
 			[]any{"ext_bytes_u32_at", 2, "rt_ext_bytes_u32_at"},
@@ -2644,7 +2669,9 @@ func xaAirRtDietRefBitsLo(nm any, bits any) any {
 			alEqual(nm, "rt_b_i64_vec_count_distinct_sel") ||
 			alEqual(nm, "rt_b_i64_vec_hash_sum") ||
 			alEqual(nm, "rt_b_sys_fd_read_bytes") ||
-			alEqual(nm, "rt_ffi_read_bytes")) {
+			alEqual(nm, "rt_ffi_read_bytes") ||
+			alTruthy(stringEqAt(nm, 0, "rt_b_r5_")) ||
+			alTruthy(stringEqAt(nm, 0, "rt_fbip_r5_"))) {
 			return (b5 | 64)
 		} else {
 			return b5
@@ -2654,6 +2681,612 @@ func xaAirRtDietRefBitsLo(nm any, bits any) any {
 		return (b6 | 128)
 	} else {
 		return b6
+	}
+}
+
+// True when `rtn` is the multiplexed R5 builtin entrypoint eligible for per-codec specialization.
+// local
+func xaAirR5spTargetP(rtn any) any {
+	return (alEqual(rtn, "rt_b_u8_vec_png_unfilter_row") ||
+		alEqual(rtn, "rt_fbip_u8_vec_png_unfilter_row"))
+}
+
+// Quick check whether any instruction or terminator in block `blk` calls the multiplexed R5 entrypoint.
+// local
+func xaAirR5spBlkHasP(insts any, i any, n any, tm any) any {
+	if (i >= n) {
+		top := xaAirTermOp(tm)
+		targs := xaAirTermArgs(tm)
+		return alAnd(
+			alEqual(func() any { if stringp(top) { return top }; return alStr(top) }(), "tailcall.rt"),
+			func() any {
+				return alAnd(pairp(targs), func() any { return xaAirR5spTargetP(xaAirVCalleeName(targs)) })
+			},
+		)
+	} else {
+		ins := alVecRef(insts, i)
+		op := xaAirInstOp(ins)
+		args := xaAirInstArgs(ins)
+		if (alEqual(func() any { if stringp(op) { return op }; return alStr(op) }(), "call.rt") &&
+			pairp(args) &&
+			alTruthy(xaAirR5spTargetP(xaAirVCalleeName(args)))) {
+			return true
+		} else {
+			return xaAirR5spBlkHasP(insts, alWrap((i + 1)), n, tm)
+		}
+	}
+}
+
+// Quick check whether any block in `blocks` calls the multiplexed R5 entrypoint.
+// local
+func xaAirR5spBlksHasP(blocks any, i any, nb any) any {
+	if (i >= nb) {
+		return nil
+	} else {
+		blk := alVecRef(blocks, i)
+		if alTruthy(xaAirR5spBlkHasP(xaAirBlkInsts(blk), 0, alLen(xaAirBlkInsts(blk)), xaAirBlkTerm(blk))) {
+			return true
+		} else {
+			return xaAirR5spBlksHasP(blocks, alWrap((i + 1)), nb)
+		}
+	}
+}
+
+// Quick module-level check whether any function in `fns` calls the multiplexed R5 entrypoint.
+// local
+func xaAirR5spModHasP(fns any) any {
+	if (fns == nil) {
+		return nil
+	} else if alTruthy(xaAirR5spBlksHasP(xaAirFnBlocks(alHead(fns)), 0, alLen(xaAirFnBlocks(alHead(fns))))) {
+		return true
+	} else {
+		return xaAirR5spModHasP(alTail(fns))
+	}
+}
+
+// Resolve an AIR-L i64 operand to a constant integer from `imm-i` or `ci64-m`, else nil.
+// local
+func xaAirR5spI64(opnd any, ci64M any) any {
+	if (!pairp(opnd)) {
+		return nil
+	} else if alEq(alHead(opnd), alSym("imm-i")) {
+		return alCons(true, nth(1, opnd))
+	} else if alEq(alHead(opnd), alSym("var")) {
+		return alGet(ci64M, nth(1, opnd))
+	} else {
+		return nil
+	}
+}
+
+// Resolve an AIR-L val operand to a known constant fixnum `(t . K)` from `cfix-m`, else nil.
+// local
+func xaAirR5spCfix(opnd any, cfixM any) any {
+	if (pairp(opnd) && alEq(alHead(opnd), alSym("var"))) {
+		return alGet(cfixM, nth(1, opnd))
+	} else {
+		return nil
+	}
+}
+
+// True when an AIR-L val operand is proven to be a fixnum in `0..6`.
+// local
+func xaAirR5spIn06P(opnd any, in06M any) any {
+	return (pairp(opnd) && alEq(alHead(opnd), alSym("var")) && (!(alGet(in06M, nth(1, opnd)) == nil)))
+}
+
+// Propagate `ci64-m`, `cfix-m`, and `in06-m` across one block's instructions.
+// local
+func xaAirR5spScanInsts(insts any, i any, n any, ret06M any, ci64 any, cfix any, in06 any, chg any) any {
+	if (i >= n) {
+		return []any{ci64, cfix, in06, chg}
+	} else {
+		ins := alVecRef(insts, i)
+		dsts := xaAirInstDsts(ins)
+		if ((dsts == nil) || (!(alTail(dsts) == nil))) {
+			return xaAirR5spScanInsts(insts, alWrap((i + 1)), n, ret06M, ci64, cfix, in06, chg)
+		} else {
+			dn := alHead(alHead(dsts))
+			op0 := xaAirInstOp(ins)
+			op := func() any { if stringp(op0) { return op0 }; return alStr(op0) }()
+			args := xaAirInstArgs(ins)
+			r := func() any {
+				if (alEqual(op, "h.const") && pairp(args)) {
+					a0 := nth(0, args)
+					if (pairp(a0) && alEq(alHead(a0), alSym("imm-i")) && alTruthy(xaAirLFixnumFits(nth(1, a0)))) {
+						k := nth(1, a0)
+						c2 := (alGet(cfix, dn) == nil)
+						c3 := ((k >= 0) && (k <= 6) && (alGet(in06, dn) == nil))
+						return []any{
+							ci64,
+							func() any { if alTruthy(c2) { return alPut(cfix, dn, alCons(true, k)) }; return cfix }(),
+							func() any { if alTruthy(c3) { return alPut(in06, dn, true) }; return in06 }(),
+							alOr(chg, func() any { return alOr(c2, func() any { return c3 }) }),
+						}
+					} else {
+						return []any{ci64, cfix, in06, chg}
+					}
+				} else if (alEqual(op, "l.const") || alEqual(op, "l.mov")) {
+					a0 := func() any { if pairp(args) { return nth(0, args) }; return nil }()
+					iv := xaAirR5spI64(a0, ci64)
+					fv := xaAirR5spCfix(a0, cfix)
+					i06 := xaAirR5spIn06P(a0, in06)
+					c1 := ((!(iv == nil)) && (alGet(ci64, dn) == nil))
+					c2 := ((!(fv == nil)) && (alGet(cfix, dn) == nil))
+					c3 := alAnd(i06, func() any { return (alGet(in06, dn) == nil) })
+					return []any{
+						func() any { if alTruthy(c1) { return alPut(ci64, dn, iv) }; return ci64 }(),
+						func() any { if alTruthy(c2) { return alPut(cfix, dn, fv) }; return cfix }(),
+						func() any { if alTruthy(c3) { return alPut(in06, dn, true) }; return in06 }(),
+						alOr(
+							chg,
+							func() any {
+								return alOr(c1, func() any { return alOr(c2, func() any { return c3 }) })
+							},
+						),
+					}
+				} else if (alEqual(op, "l.shl") && pairp(args) && pairp(alTail(args))) {
+					av := xaAirR5spI64(nth(0, args), ci64)
+					bv := xaAirR5spI64(nth(1, args), ci64)
+					ok := ((!(av == nil)) &&
+						(!(bv == nil)) &&
+						(alTail(bv) == 3) &&
+						(alTail(av) >= -1000000) &&
+						(alTail(av) <= 1000000) &&
+						(alGet(ci64, dn) == nil))
+					return []any{
+						func() any { if alTruthy(ok) { return alPut(ci64, dn, alCons(true, (alTail(av) * 8))) }; return ci64 }(),
+						cfix,
+						in06,
+						alOr(chg, func() any { return ok }),
+					}
+				} else if (alEqual(op, "l.fix.word") && pairp(args)) {
+					wv := xaAirR5spI64(nth(0, args), ci64)
+					if ((!(wv == nil)) && alTruthy(xaAirLFixnumFits(alTail(wv))) && ((alTail(wv) & 7) == 0)) {
+						k := alShr(alTail(wv), 3)
+						c2 := (alGet(cfix, dn) == nil)
+						c3 := ((k >= 0) && (k <= 6) && (alGet(in06, dn) == nil))
+						return []any{
+							ci64,
+							func() any { if alTruthy(c2) { return alPut(cfix, dn, alCons(true, k)) }; return cfix }(),
+							func() any { if alTruthy(c3) { return alPut(in06, dn, true) }; return in06 }(),
+							alOr(chg, func() any { return alOr(c2, func() any { return c3 }) }),
+						}
+					} else {
+						return []any{ci64, cfix, in06, chg}
+					}
+				} else if (alEqual(op, "select") && pairp(args) && pairp(alTail(args)) && pairp(alTail(alTail(args)))) {
+					a1 := nth(1, args)
+					a2 := nth(2, args)
+					f1 := xaAirR5spCfix(a1, cfix)
+					f2 := xaAirR5spCfix(a2, cfix)
+					c2 := ((!(f1 == nil)) && (!(f2 == nil)) && (alTail(f1) == alTail(f2)) && (alGet(cfix, dn) == nil))
+					c3 := alAnd(
+						xaAirR5spIn06P(a1, in06),
+						func() any {
+							return alAnd(xaAirR5spIn06P(a2, in06), func() any { return (alGet(in06, dn) == nil) })
+						},
+					)
+					return []any{
+						ci64,
+						func() any { if alTruthy(c2) { return alPut(cfix, dn, f1) }; return cfix }(),
+						func() any { if alTruthy(c3) { return alPut(in06, dn, true) }; return in06 }(),
+						alOr(chg, func() any { return alOr(c2, func() any { return c3 }) }),
+					}
+				} else if (alEqual(op, "call") && pairp(args)) {
+					cn := xaAirVCalleeName(args)
+					c3 := ((!(alGet(ret06M, cn) == nil)) && (alGet(in06, dn) == nil))
+					return []any{
+						ci64,
+						cfix,
+						func() any { if alTruthy(c3) { return alPut(in06, dn, true) }; return in06 }(),
+						alOr(chg, func() any { return c3 }),
+					}
+				} else {
+					return []any{ci64, cfix, in06, chg}
+				}
+			}()
+			return xaAirR5spScanInsts(
+				insts,
+				alWrap((i + 1)),
+				n,
+				ret06M,
+				nth(0, r),
+				nth(1, r),
+				nth(2, r),
+				nth(3, r),
+			)
+		}
+	}
+}
+
+// Propagate `ci64-m`, `cfix-m`, and `in06-m` across all blocks in `blocks`.
+// local
+func xaAirR5spScanBlks(blocks any, i any, nb any, ret06M any, ci64 any, cfix any, in06 any, chg any) any {
+	if (i >= nb) {
+		return []any{ci64, cfix, in06, chg}
+	} else {
+		blk := alVecRef(blocks, i)
+		insts := xaAirBlkInsts(blk)
+		r := xaAirR5spScanInsts(insts, 0, alLen(insts), ret06M, ci64, cfix, in06, chg)
+		return xaAirR5spScanBlks(
+			blocks,
+			alWrap((i + 1)),
+			nb,
+			ret06M,
+			nth(0, r),
+			nth(1, r),
+			nth(2, r),
+			nth(3, r),
+		)
+	}
+}
+
+// Record one `blk-ref`'s edge arguments into `edges-m` keyed by target block name.
+// local
+func xaAirR5spAddBref(bref any, edgesM any) any {
+	if (pairp(bref) && alEq(alHead(bref), alSym("blk-ref"))) {
+		tgt := nth(1, bref)
+		eargs := nth(2, bref)
+		return alPut(edgesM, tgt, alCons(eargs, alGet(edgesM, tgt)))
+	} else {
+		return edgesM
+	}
+}
+
+// Collect all `blk-ref` and `sw-arm` edge argument lists from terminator operand list `args`.
+// local
+func xaAirR5spTermEdges(args any, edgesM any) any {
+	if (args == nil) {
+		return edgesM
+	} else {
+		op := alHead(args)
+		if (pairp(op) && alEq(alHead(op), alSym("blk-ref"))) {
+			return xaAirR5spTermEdges(alTail(args), xaAirR5spAddBref(op, edgesM))
+		} else if (pairp(op) && alEq(alHead(op), alSym("sw-arm"))) {
+			return xaAirR5spTermEdges(alTail(args), xaAirR5spAddBref(nth(2, op), edgesM))
+		} else {
+			return xaAirR5spTermEdges(alTail(args), edgesM)
+		}
+	}
+}
+
+// Build incoming-edge map `block-name -> list of arg-lists` over all blocks in `blocks`.
+// local
+func xaAirR5spCollectEdges(blocks any, i any, nb any, edgesM any) any {
+	if (i >= nb) {
+		return edgesM
+	} else {
+		tm := xaAirBlkTerm(alVecRef(blocks, i))
+		return xaAirR5spCollectEdges(
+			blocks,
+			alWrap((i + 1)),
+			nb,
+			xaAirR5spTermEdges(xaAirTermArgs(tm), edgesM),
+		)
+	}
+}
+
+// Return `(cons all-in06? common-cfix-or-nil)` across every incoming edge at param index `pidx`.
+// local
+func xaAirR5spEdgeJoin(edges any, pidx any, cfix any, in06 any, all06 any, seenCf any, cfOk any, cfVal any) any {
+	if (edges == nil) {
+		return alCons(all06, func() any { if (alTruthy(seenCf) && alTruthy(cfOk)) { return cfVal }; return nil }())
+	} else {
+		ea := alHead(edges)
+		opnd := func() any { if (pidx < xaListLen(ea)) { return nth(pidx, ea) }; return nil }()
+		ok06 := alAnd(all06, func() any { return xaAirR5spIn06P(opnd, in06) })
+		fv := func() any { if alTruthy(cfOk) { return xaAirR5spCfix(opnd, cfix) }; return nil }()
+		if (fv == nil) {
+			return xaAirR5spEdgeJoin(alTail(edges), pidx, cfix, in06, ok06, seenCf, nil, nil)
+		} else if (!alTruthy(seenCf)) {
+			return xaAirR5spEdgeJoin(alTail(edges), pidx, cfix, in06, ok06, true, true, fv)
+		} else if (alTail(fv) == alTail(cfVal)) {
+			return xaAirR5spEdgeJoin(alTail(edges), pidx, cfix, in06, ok06, true, true, cfVal)
+		} else {
+			return xaAirR5spEdgeJoin(alTail(edges), pidx, cfix, in06, ok06, true, nil, nil)
+		}
+	}
+}
+
+// Propagate `cfix` and `in06` into one non-entry, non-handler block's parameters.
+// local
+func xaAirR5spPropParams(ps any, pidx any, edges any, cfix any, in06 any, chg any) any {
+	if (ps == nil) {
+		return []any{cfix, in06, chg}
+	} else {
+		pn := alHead(alHead(ps))
+		jr := xaAirR5spEdgeJoin(edges, pidx, cfix, in06, true, nil, true, nil)
+		c3 := alAnd(alHead(jr), func() any { return (alGet(in06, pn) == nil) })
+		c2 := ((!(alTail(jr) == nil)) && (alGet(cfix, pn) == nil))
+		return xaAirR5spPropParams(
+			alTail(ps),
+			alWrap((pidx + 1)),
+			edges,
+			func() any { if alTruthy(c2) { return alPut(cfix, pn, alTail(jr)) }; return cfix }(),
+			func() any { if alTruthy(c3) { return alPut(in06, pn, true) }; return in06 }(),
+			alOr(chg, func() any { return alOr(c2, func() any { return c3 }) }),
+		)
+	}
+}
+
+// Propagate `cfix` and `in06` into all non-entry block params across `blocks`.
+// local
+func xaAirR5spPropBlks(blocks any, i any, nb any, edgesM any, cfix any, in06 any, chg any) any {
+	if (i >= nb) {
+		return []any{cfix, in06, chg}
+	} else {
+		blk := alVecRef(blocks, i)
+		ps := xaAirBlkParams(blk)
+		bn := xaAirBlkName(blk)
+		edges := func() any { if (pairp(ps) && (!(alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler"))))) { return alGet(edgesM, bn) }; return nil }()
+		if (edges == nil) {
+			return xaAirR5spPropBlks(blocks, alWrap((i + 1)), nb, edgesM, cfix, in06, chg)
+		} else {
+			r := xaAirR5spPropParams(ps, 0, edges, cfix, in06, chg)
+			return xaAirR5spPropBlks(blocks, alWrap((i + 1)), nb, edgesM, nth(0, r), nth(1, r), nth(2, r))
+		}
+	}
+}
+
+// Run bounded fixpoint (up to 4 rounds) computing `(cons cfix-m in06-m)` for function `fn`.
+// local
+func xaAirR5spFixpt(blocks any, nb any, edgesM any, ret06M any, ci64 any, cfix any, in06 any, rem any) any {
+	r1 := xaAirR5spScanBlks(blocks, 0, nb, ret06M, ci64, cfix, in06, nil)
+	r2 := xaAirR5spPropBlks(blocks, 1, nb, edgesM, nth(1, r1), nth(2, r1), nth(3, r1))
+	if ((rem <= 1) || (!(alTruthy(nth(2, r2))))) {
+		return alCons(nth(0, r2), nth(1, r2))
+	} else {
+		return xaAirR5spFixpt(
+			blocks,
+			nb,
+			edgesM,
+			ret06M,
+			nth(0, r1),
+			nth(0, r2),
+			nth(1, r2),
+			alWrap((rem - 1)),
+		)
+	}
+}
+
+// Analyze one function returning `(cons cfix-m in06-m)`.
+// local
+func xaAirR5spAnalyzeFn(fn any, ret06M any) any {
+	blocks := xaAirFnBlocks(fn)
+	nb := alLen(blocks)
+	edgesM := xaAirR5spCollectEdges(blocks, 0, nb, map[any]any{})
+	return xaAirR5spFixpt(blocks, nb, edgesM, ret06M, map[any]any{}, map[any]any{}, map[any]any{}, 4)
+}
+
+// True when every return terminator in `blocks` returns a single value in `in06-m` and no `tailcall` exists.
+// local
+func xaAirR5spRetsIn06P(blocks any, i any, nb any, in06 any, seenRet any) any {
+	if (i >= nb) {
+		return seenRet
+	} else {
+		tm := xaAirBlkTerm(alVecRef(blocks, i))
+		top0 := xaAirTermOp(tm)
+		top := func() any { if stringp(top0) { return top0 }; return alStr(top0) }()
+		targs := xaAirTermArgs(tm)
+		if alEqual(top, "ret") {
+			if (pairp(targs) && (alTail(targs) == nil) && alTruthy(xaAirR5spIn06P(alHead(targs), in06))) {
+				return xaAirR5spRetsIn06P(blocks, alWrap((i + 1)), nb, in06, true)
+			} else {
+				return nil
+			}
+		} else if (alEqual(top, "tailcall") || alEqual(top, "tailcall.rt") || alEqual(top, "tailcall.clo")) {
+			return nil
+		} else {
+			return xaAirR5spRetsIn06P(blocks, alWrap((i + 1)), nb, in06, seenRet)
+		}
+	}
+}
+
+// Collect module helper functions whose every return value is a proven fixnum in `0..6` (e.g. `png-r5-flt`).
+// local
+func xaAirR5spCollectRet06(fns any, acc any) any {
+	if (fns == nil) {
+		return acc
+	} else {
+		fn := alHead(fns)
+		blocks := xaAirFnBlocks(fn)
+		nb := alLen(blocks)
+		ar := func() any { if (nb <= 16) { return xaAirR5spAnalyzeFn(fn, acc) }; return nil }()
+		return xaAirR5spCollectRet06(
+			alTail(fns),
+			func() any { if ((!(ar == nil)) && alTruthy(xaAirR5spRetsIn06P(blocks, 0, nb, alTail(ar), nil))) { return alPut(acc, xaAirFnName(fn), true) }; return acc }(),
+		)
+	}
+}
+
+// Pick specialized R5 codec runtime suffix for call args `(sym flt bpp ...)`, or nil to keep general dispatcher.
+// local
+func xaAirR5spPickSfx(args any, cfix any, in06 any) any {
+	if (!(pairp(args) && pairp(alTail(args)) && pairp(alTail(alTail(args))))) {
+		return nil
+	} else {
+		fltOp := nth(1, args)
+		bppOp := nth(2, args)
+		fv := xaAirR5spCfix(fltOp, cfix)
+		bv := xaAirR5spCfix(bppOp, cfix)
+		if alTruthy(xaAirR5spIn06P(fltOp, in06)) {
+			return "png_core"
+		} else if (fv == nil) {
+			return nil
+		} else {
+			k := alTail(fv)
+			hasB := (!(bv == nil))
+			b := func() any { if (bv == nil) { return -1 }; return alTail(bv) }()
+			if ((k == 7) && alTruthy(hasB) && (b == 11)) {
+				return "pal8_rows"
+			} else if ((k == 7) && alTruthy(hasB)) {
+				return "media_row"
+			} else if (k == 7) {
+				return "media_ext"
+			} else if ((k == 8) || (k == 12)) {
+				return "media_row"
+			} else if ((k == 10) && alTruthy(hasB) && (b == 11)) {
+				return "color_strip420"
+			} else if ((k == 10) && alTruthy(hasB) && (b == 15)) {
+				return "vp8_fancy_strip"
+			} else if ((k == 11) && alTruthy(hasB) && (b == 11)) {
+				return "color_strip_rgb420"
+			} else if (((k == 9) || (k == 10) || (k == 11)) && alTruthy(hasB)) {
+				return "color_row"
+			} else if ((k == 9) || (k == 10) || (k == 11)) {
+				return "color_ext"
+			} else if (k == 13) {
+				return "inflate_ext"
+			} else if (k == 14) {
+				return "jpeg_emit_ext"
+			} else if (k == 15) {
+				return "jpeg_enc_row_ext"
+			} else if (k == 16) {
+				return "jpeg_dec_ext"
+			} else if (k == 17) {
+				return "vp8l_dec_ext"
+			} else if (k == 18) {
+				return "vp8l_xform_u8_ext"
+			} else if (k == 19) {
+				return "jpeg_prog_ext"
+			} else if (k == 20) {
+				return "vp8_ext"
+			} else {
+				return nil
+			}
+		}
+	}
+}
+
+// Rewrite matching `call.rt` instructions in one block to per-codec R5 entrypoints.
+// local
+func xaAirR5spRwInsts(insts any, i any, n any, cfix any, in06 any, acc any, chg any) any {
+	if (i >= n) {
+		return alCons(func() any { if alTruthy(chg) { return xaAirListToVec(reverse(acc)) }; return insts }(), chg)
+	} else {
+		ins := alVecRef(insts, i)
+		op0 := xaAirInstOp(ins)
+		op := func() any { if stringp(op0) { return op0 }; return alStr(op0) }()
+		args := xaAirInstArgs(ins)
+		cn := func() any { if (alEqual(op, "call.rt") && pairp(args)) { return xaAirVCalleeName(args) }; return "" }()
+		sfx := func() any { if alTruthy(xaAirR5spTargetP(cn)) { return xaAirR5spPickSfx(args, cfix, in06) }; return nil }()
+		if (sfx == nil) {
+			return xaAirR5spRwInsts(insts, alWrap((i + 1)), n, cfix, in06, alCons(ins, acc), chg)
+		} else {
+			pfx := func() any { if alEqual(cn, "rt_fbip_u8_vec_png_unfilter_row") { return "rt_fbip_r5_" }; return "rt_b_r5_" }()
+			nargs := alCons([]any{alSym("imm-sym"), alCat(pfx, sfx)}, alTail(args))
+			nins := xaAirMkInst(
+				xaAirInstDsts(ins),
+				op0,
+				nargs,
+				xaAirInstFacts(ins),
+				xaAirInstSrc(ins),
+				xaAirInstAttrs(ins),
+			)
+			return xaAirR5spRwInsts(insts, alWrap((i + 1)), n, cfix, in06, alCons(nins, acc), true)
+		}
+	}
+}
+
+// Rewrite matching `call.rt` and `tailcall.rt` sites across all blocks of one function.
+// local
+func xaAirR5spRwBlks(blocks any, i any, nb any, cfix any, in06 any, acc any, chg any) any {
+	if (i >= nb) {
+		return alCons(func() any { if alTruthy(chg) { return xaAirListToVec(reverse(acc)) }; return blocks }(), chg)
+	} else {
+		blk := alVecRef(blocks, i)
+		insts := xaAirBlkInsts(blk)
+		ir := xaAirR5spRwInsts(insts, 0, alLen(insts), cfix, in06, nil, nil)
+		tm := xaAirBlkTerm(blk)
+		top0 := xaAirTermOp(tm)
+		top := func() any { if stringp(top0) { return top0 }; return alStr(top0) }()
+		targs := xaAirTermArgs(tm)
+		cn := func() any { if (alEqual(top, "tailcall.rt") && pairp(targs)) { return xaAirVCalleeName(targs) }; return "" }()
+		sfx := func() any { if alTruthy(xaAirR5spTargetP(cn)) { return xaAirR5spPickSfx(targs, cfix, in06) }; return nil }()
+		ntm := func() any {
+			if (sfx == nil) {
+				return tm
+			} else {
+				pfx := func() any { if alEqual(cn, "rt_fbip_u8_vec_png_unfilter_row") { return "rt_fbip_r5_" }; return "rt_b_r5_" }()
+				return xaAirMkTerm(
+					top0,
+					alCons([]any{alSym("imm-sym"), alCat(pfx, sfx)}, alTail(targs)),
+					xaAirTermSrc(tm),
+					xaAirTermAttrs(tm),
+				)
+			}
+		}()
+		bchg := alOr(alTail(ir), func() any { return (!(sfx == nil)) })
+		nblk := func() any {
+			if alTruthy(bchg) {
+				return xaAirMkBlk(
+					xaAirBlkId(blk),
+					xaAirBlkName(blk),
+					xaAirBlkParams(blk),
+					alHead(ir),
+					ntm,
+					xaAirBlkAttrs(blk),
+				)
+			} else {
+				return blk
+			}
+		}()
+		return xaAirR5spRwBlks(
+			blocks,
+			alWrap((i + 1)),
+			nb,
+			cfix,
+			in06,
+			alCons(nblk, acc),
+			alOr(chg, func() any { return bchg }),
+		)
+	}
+}
+
+// Rewrite all functions in `fns` that reference the multiplexed R5 entrypoint.
+// local
+func xaAirR5spRwFns(fns any, ret06M any, acc any) any {
+	if (fns == nil) {
+		return reverse(acc)
+	} else {
+		fn := alHead(fns)
+		blocks := xaAirFnBlocks(fn)
+		nb := alLen(blocks)
+		if (!(alTruthy(xaAirR5spBlksHasP(blocks, 0, nb)))) {
+			return xaAirR5spRwFns(alTail(fns), ret06M, alCons(fn, acc))
+		} else {
+			ar := xaAirR5spAnalyzeFn(fn, ret06M)
+			rr := xaAirR5spRwBlks(blocks, 0, nb, alHead(ar), alTail(ar), nil, nil)
+			nfn := func() any {
+				if alTruthy(alTail(rr)) {
+					return xaAirMkFn(
+						xaAirFnName(fn),
+						xaAirFnParams(fn),
+						xaAirFnRets(fn),
+						xaAirFnEffects(fn),
+						xaAirFnCaps(fn),
+						alHead(rr),
+						xaAirFnValtbl(fn),
+						xaAirFnValord(fn),
+						xaAirFnBlkidx(fn),
+						xaAirFnAttrs(fn),
+					)
+				} else {
+					return fn
+				}
+			}()
+			return xaAirR5spRwFns(alTail(fns), ret06M, alCons(nfn, acc))
+		}
+	}
+}
+
+// Specialize calls to `rt_{b,fbip}_u8_vec_png_unfilter_row` into per-codec `rt_{b,fbip}_r5_*` entrypoints
+// so single-codec `--lib -Os` builds tree-shake all unrelated cross-codec R5 runtime code automatically.
+func xaAirRtR5SplitFns(fns any) any {
+	if (!alTruthy(xaAirR5spModHasP(fns))) {
+		return fns
+	} else {
+		return xaAirR5spRwFns(fns, xaAirR5spCollectRet06(fns, map[any]any{}), nil)
 	}
 }
 

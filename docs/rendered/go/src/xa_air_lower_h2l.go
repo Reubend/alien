@@ -2090,6 +2090,16 @@ func xaAirH2lInstKind(op any, args any, facts any, kindMap any, dataMap any) any
 			alEqual(rtn, "rt_ext_bytes_slice") ||
 			alEqual(rtn, "rt_ffi_ext_bytes_wrap")) {
 			return "ext-bytes"
+		} else if (alEqual(rtn, "rt_mut_bytes_set_u8") ||
+			alEqual(rtn, "rt_mut_bytes_set_u16") ||
+			alEqual(rtn, "rt_mut_bytes_set_u32") ||
+			alEqual(rtn, "rt_mut_bytes_set_i64") ||
+			alEqual(rtn, "rt_mut_bytes_fill") ||
+			alEqual(rtn, "rt_mut_bytes_copy_from") ||
+			alEqual(rtn, "rt_mut_bytes_swizzle4") ||
+			alEqual(rtn, "rt_mut_bytes_color_conv") ||
+			alEqual(rtn, "rt_mut_bytes_png_unfilter")) {
+			return "mut-bytes"
 		} else if alEqual(rtn, "rt_ext_bytes_to_str") {
 			return "string"
 		} else if (alEqual(rtn, "rt_ext_bytes_len") ||
@@ -2097,7 +2107,11 @@ func xaAirH2lInstKind(op any, args any, facts any, kindMap any, dataMap any) any
 			alEqual(rtn, "rt_ext_bytes_u16_at") ||
 			alEqual(rtn, "rt_ext_bytes_u32_at") ||
 			alEqual(rtn, "rt_ext_bytes_crc32c") ||
-			alEqual(rtn, "rt_ext_bytes_cmp_str_range")) {
+			alEqual(rtn, "rt_ext_bytes_cmp_str_range") ||
+			alEqual(rtn, "rt_mut_bytes_len") ||
+			alEqual(rtn, "rt_mut_bytes_u8_at") ||
+			alEqual(rtn, "rt_mut_bytes_u16_at") ||
+			alEqual(rtn, "rt_mut_bytes_u32_at")) {
 			return "fix"
 		} else if (alEqual(rtn, "rt_b_i64_vec_ref") ||
 			alEqual(rtn, "rt_i64_to_val") ||
@@ -2197,6 +2211,8 @@ func xaAirH2lKindSpec(k any) any {
 		return alCons(alSym("subtags"), []any{56})
 	} else if alEqual(k, "ext-bytes") {
 		return alCons(alSym("subtags"), []any{64})
+	} else if alEqual(k, "mut-bytes") {
+		return alCons(alSym("subtags"), []any{96})
 	} else if alEqual(k, "pid") {
 		return alCons(alSym("subtags"), []any{72})
 	} else if alEqual(k, "f32-vec") {

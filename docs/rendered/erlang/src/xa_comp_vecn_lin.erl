@@ -1231,6 +1231,9 @@ xa_vlin_sv_set_subtag(Rtn) ->
                         (Rtn =:= "rt_fbip_u8_vec_resample_v16") orelse
                         (Rtn =:= "rt_b_u8_vec_png_unfilter_row") orelse
                         (Rtn =:= "rt_fbip_u8_vec_png_unfilter_row") orelse
+                        (is_list(Rtn) andalso
+                            (al_truthy(string_eq_at(Rtn, 0, "rt_b_r5_")) orelse
+                                al_truthy(string_eq_at(Rtn, 0, "rt_fbip_r5_")))) orelse
                         (Rtn =:= "rt_b_u8_vec_vp8_lpf") orelse
                         (Rtn =:= "rt_fbip_u8_vec_vp8_lpf")) of
                         true -> 248;

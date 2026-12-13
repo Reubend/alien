@@ -5720,6 +5720,8 @@ xa_be_wasm_exp_proots(Ps, Acc) ->
                     ("bool")(al_cons("rt_ffi_bool_to_val", Acc)),
                     (("f64")("f32"))(al_cons("rt_ffi_box_f64", Acc)),
                     ("c-str")(al_cons("rt_ffi_cstr_to_val", Acc)),
+                    ("c-bytes")(al_cons("rt_ffi_cbytes_to_val", Acc)),
+                    ("c-mut-bytes")(al_cons("rt_ffi_cmutbytes_to_val", Acc)),
                     else_(Acc)
                 )
             )

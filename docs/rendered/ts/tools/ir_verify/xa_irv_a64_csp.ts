@@ -1392,6 +1392,19 @@ function xavA64CspRtNogcNames(): readonly unknown[] {
     "rt_ext_bytes_eq_str_at",
     "rt_ext_bytes_cmp_str_range",
     "rt_ext_bytes_crc32c",
+    "rt_mut_bytes_len",
+    "rt_mut_bytes_u8_at",
+    "rt_mut_bytes_u16_at",
+    "rt_mut_bytes_u32_at",
+    "rt_mut_bytes_set_u8",
+    "rt_mut_bytes_set_u16",
+    "rt_mut_bytes_set_u32",
+    "rt_mut_bytes_set_i64",
+    "rt_mut_bytes_fill",
+    "rt_mut_bytes_copy_from",
+    "rt_mut_bytes_swizzle4",
+    "rt_mut_bytes_color_conv",
+    "rt_mut_bytes_png_unfilter",
     "rt_ffi_find_json_special",
     "rt_ffi_skip_json_ws",
     "rt_ffi_span_eq",
@@ -3894,12 +3907,28 @@ export function xavA64GcRtFixRetP(tgt: string): boolean {
                                                                                                                                             al_equal(tgt, "rt_ext_bytes_cmp_str_range")
                                                                                                                                               ? true
                                                                                                                                               : (
-                                                                                                                                                al_equal(tgt, "rt_b_i64_popcnt")
+                                                                                                                                                al_equal(tgt, "rt_mut_bytes_len")
                                                                                                                                                   ? true
                                                                                                                                                   : (
-                                                                                                                                                    al_equal(tgt, "rt_b_i64_ctz")
+                                                                                                                                                    al_equal(tgt, "rt_mut_bytes_u8_at")
                                                                                                                                                       ? true
-                                                                                                                                                      : (al_equal(tgt, "rt_b_i64_clz") ? true : xavStrStartsWithP(tgt, "rt_b_fx_"))
+                                                                                                                                                      : (
+                                                                                                                                                        al_equal(tgt, "rt_mut_bytes_u16_at")
+                                                                                                                                                          ? true
+                                                                                                                                                          : (
+                                                                                                                                                            al_equal(tgt, "rt_mut_bytes_u32_at")
+                                                                                                                                                              ? true
+                                                                                                                                                              : (
+                                                                                                                                                                al_equal(tgt, "rt_b_i64_popcnt")
+                                                                                                                                                                  ? true
+                                                                                                                                                                  : (
+                                                                                                                                                                    al_equal(tgt, "rt_b_i64_ctz")
+                                                                                                                                                                      ? true
+                                                                                                                                                                      : (al_equal(tgt, "rt_b_i64_clz") ? true : xavStrStartsWithP(tgt, "rt_b_fx_"))
+                                                                                                                                                                  )
+                                                                                                                                                              )
+                                                                                                                                                          )
+                                                                                                                                                      )
                                                                                                                                                   )
                                                                                                                                               )
                                                                                                                                           )

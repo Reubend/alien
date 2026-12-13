@@ -1134,6 +1134,8 @@ def xa_air_kind_info_lo(name):
         return [136, 5, -5, -1, True]
     elif al_equal(name, "map"):
         return [168, 5, -5, 11, None]
+    elif al_equal(name, "mut-bytes"):
+        return [96, 5, -5, 27, None]
     else:
         return None
 

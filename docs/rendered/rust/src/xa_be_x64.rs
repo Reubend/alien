@@ -1095,6 +1095,8 @@ pub fn xa_be_x64_rt_fixed_arity_1(rt_name: Val) -> Val {
         7
     } else if al_truthy(&(xa_word_rt_arity8_p(rt_name))) {
         8
+    } else if al_truthy(&(xa_word_rt_arity9_p(rt_name))) {
+        9
     } else if ((al_at(rt_name, 3) == 98) && (al_at(rt_name, 4) == 95)) {
         xa_be_x64_rt_fixed_arity_b(rt_name)
     } else {
@@ -1175,6 +1177,7 @@ pub fn xa_be_x64_rt_fixed_arity_2(rt_name: Val) -> Val {
             } else if ((rt_name == "rt_ffi_free_buf") ||
                 (rt_name == "rt_ffi_zeroize") ||
                 (rt_name == "rt_ffi_cbytes_to_val") ||
+                (rt_name == "rt_ffi_cmutbytes_to_val") ||
                 (rt_name == "rt_ffi_handle_set") ||
                 (rt_name == "rt_ffi_handle_put")) {
                 2

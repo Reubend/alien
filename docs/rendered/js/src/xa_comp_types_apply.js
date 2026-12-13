@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 70 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 71 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1569,6 +1569,70 @@ function xaGtypCaseHasDefP(cls, hasdef) {
   }
 }
 
+/** Expected argument type for `mut-bytes-*` builtins at `(argc, idx)`, or `0` (any). */
+function xaTypMutBytesArgType(hn, argc, idx) {
+  if ((!(al_truthy(stringEqAt(hn, 0n, "mut-bytes-"))))) {
+    return 0n;
+  } else if ((al_equal(argc, 1n) && al_equal(hn, "mut-bytes-len"))) {
+    return "mut-bytes";
+  } else if ((al_equal(argc, 2n) &&
+    al_truthy(xaStrIn(hn, "mut-bytes-u8-at", "mut-bytes-u16-at", "mut-bytes-u32-at", "mut-bytes-i64-at")))) {
+    if (al_equal(idx, 0n)) {
+      return "mut-bytes";
+    } else {
+      return 1n;
+    }
+  } else if ((al_equal(argc, 3n) &&
+    al_truthy(xaStrIn(hn, "mut-bytes-set-u8!", "mut-bytes-set-u16!", "mut-bytes-set-u32!")))) {
+    if (al_equal(idx, 0n)) {
+      return "mut-bytes";
+    } else {
+      return 1n;
+    }
+  } else if ((al_equal(argc, 3n) && al_equal(hn, "mut-bytes-set-i64!"))) {
+    if (al_equal(idx, 0n)) {
+      return "mut-bytes";
+    } else if (al_equal(idx, 1n)) {
+      return 1n;
+    } else {
+      return "int";
+    }
+  } else if ((al_equal(argc, 4n) && al_equal(hn, "mut-bytes-fill!"))) {
+    if (al_equal(idx, 0n)) {
+      return "mut-bytes";
+    } else {
+      return 1n;
+    }
+  } else if ((al_equal(argc, 5n) && al_equal(hn, "mut-bytes-copy-from!"))) {
+    if (al_equal(idx, 0n)) {
+      return "mut-bytes";
+    } else if (al_equal(idx, 2n)) {
+      return 0n;
+    } else {
+      return 1n;
+    }
+  } else if ((al_equal(argc, 6n) && al_equal(hn, "mut-bytes-swizzle4!"))) {
+    if (al_equal(idx, 0n)) {
+      return "mut-bytes";
+    } else if (al_equal(idx, 2n)) {
+      return 0n;
+    } else {
+      return 1n;
+    }
+  } else if ((al_equal(argc, 9n) &&
+    al_truthy(xaStrIn(hn, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!")))) {
+    if (al_equal(idx, 2n)) {
+      return "mut-bytes";
+    } else if ((al_equal(idx, 4n) || al_equal(idx, 6n))) {
+      return 0n;
+    } else {
+      return 1n;
+    }
+  } else {
+    return 0n;
+  }
+}
+
 /**
  * Tests whether a resolved generic type never holds `nil` at runtime: scalar, string, symbol, slice, pid, packed
  * vector, struct/ADT, function and non-`list` container types; `any`, `bool`, `list`, `(? T)` and variables may.
@@ -1588,6 +1652,7 @@ function xaGtypNeverNilP(tp) {
           "slice",
           "strbuf",
           "ext-bytes",
+          "mut-bytes",
           "pid",
           "vec",
           "pvec",

@@ -1232,15 +1232,16 @@ func xaBeX64TrampMarshalArgsSysv(params any, idx any, gi any, fi any, so any, ou
 				cSym,
 				__th_4,
 			)
-		} else if alEqual(fty, "c-bytes") {
+		} else if (alEqual(fty, "c-bytes") || alEqual(fty, "c-mut-bytes")) {
 			lenInStk := (ngi >= 6)
 			lenOff := func() any { if alTruthy(lenInStk) { return alWrap((208 + nso)) }; return alWrap((ngi * 8)) }()
 			ngi2 := func() any { if alTruthy(lenInStk) { return ngi }; return alWrap((ngi + 1)) }()
 			nso2 := func() any { if alTruthy(lenInStk) { return alWrap((nso + 8)) }; return nso }()
+			rtFn := func() any { if alEqual(fty, "c-mut-bytes") { return "rt_ffi_cmutbytes_to_val" }; return "rt_ffi_cbytes_to_val" }()
 			__th_1 := a0
 			__th_2 := alCons([]any{2, 7, 10, srcOff}, __th_1)
 			__th_3 := alCons([]any{2, 6, 10, lenOff}, __th_2)
-			__th_4 := alCons([]any{9, "rt_ffi_cbytes_to_val"}, __th_3)
+			__th_4 := alCons([]any{9, rtFn}, __th_3)
 			__th_5 := alCons([]any{3, 5, gcOff, 0}, __th_4)
 			return xaBeX64TrampMarshalArgsSysv(
 				alTail(params),
@@ -1382,12 +1383,13 @@ func xaBeX64TrampMarshalArgsWin64At(params any, idx any, slot any, outerOff any,
 				outerOff,
 				__th_4,
 			)
-		} else if alEqual(fty, "c-bytes") {
+		} else if (alEqual(fty, "c-bytes") || alEqual(fty, "c-mut-bytes")) {
 			lenOff := xaBeX64Win64SlotOff(alWrap((slot + 1)), nil)
+			rtFn := func() any { if alEqual(fty, "c-mut-bytes") { return "rt_ffi_cmutbytes_to_val" }; return "rt_ffi_cbytes_to_val" }()
 			__th_1 := a0
 			__th_2 := alCons([]any{2, 7, 10, srcOff}, __th_1)
 			__th_3 := alCons([]any{2, 6, 10, lenOff}, __th_2)
-			__th_4 := alCons([]any{9, "rt_ffi_cbytes_to_val"}, __th_3)
+			__th_4 := alCons([]any{9, rtFn}, __th_3)
 			__th_5 := alCons([]any{3, 5, gcOff, 0}, __th_4)
 			return xaBeX64TrampMarshalArgsWin64At(
 				alTail(params),
@@ -2172,7 +2174,7 @@ func xaBeX64CountParamTys(params any, ng any, nf any) any {
 		fty := xaBeX64ParamFty(alHead(params))
 		if (alEqual(fty, "f64") || alEqual(fty, "f32")) {
 			return xaBeX64CountParamTys(alTail(params), ng, alWrap((nf + 1)))
-		} else if alEqual(fty, "c-bytes") {
+		} else if (alEqual(fty, "c-bytes") || alEqual(fty, "c-mut-bytes")) {
 			return xaBeX64CountParamTys(alTail(params), alWrap((ng + 2)), nf)
 		} else {
 			return xaBeX64CountParamTys(alTail(params), alWrap((ng + 1)), nf)

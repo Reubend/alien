@@ -4076,19 +4076,12 @@ export function xaGtypSizeChk(n: unknown, lim: unknown): unknown {
 }
 
 /**
- * Module-wide generic inference work budget: 200000 charged type nodes in untrusted Tier-1 sandbox compiles (a
- * 32,768-node sandbox snippet plus stdlib uses about 20000-60000), else unbounded (`nil`) for trusted AOT/JIT builds
- * and the unforgeable compiler-internal defmacro scratch sandbox (`xa-macro-scratch`), which still enforces every
- * per-operation F1 alias/size/unify/join/fmt DoS budget.
+ * Module-wide generic inference work budget: 200000 charged type nodes in Tier-1 sandbox compiles (a typed program
+ * plus the stdlib uses about 20000-60000), else unbounded (nil).
  */
 export function xaGtypWorkLim(mod: unknown): unknown {
   if (al_truthy(xaCmodSandboxP(mod))) {
-    const cspec = xaCmodCaps(mod);
-    if ((pairp(cspec) && al_eq(head(cspec), sym("xa-macro-scratch")))) {
-      return null;
-    } else {
-      return 200000n;
-    }
+    return 200000n;
   } else {
     return null;
   }

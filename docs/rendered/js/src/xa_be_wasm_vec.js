@@ -1565,7 +1565,7 @@ function xaBeWasmCapsExpParams(ps, m) {
     return m;
   } else {
     const ty = al_str(tail(head(ps)));
-    const m1 = ((al_equal(ty, "f64") || al_equal(ty, "f32")) ? mapPut(mapPut(m, "has-f64", true), "uses-heap", true) : ((al_equal(ty, "i64") || al_equal(ty, "u64") || al_equal(ty, "int")) ? mapPut(mapPut(m, "has-big", true), "uses-heap", true) : ((al_equal(ty, "c-str") || al_equal(ty, "c-bytes")) ? mapPut(m, "uses-heap", true) : m)));
+    const m1 = ((al_equal(ty, "f64") || al_equal(ty, "f32")) ? mapPut(mapPut(m, "has-f64", true), "uses-heap", true) : ((al_equal(ty, "i64") || al_equal(ty, "u64") || al_equal(ty, "int")) ? mapPut(mapPut(m, "has-big", true), "uses-heap", true) : ((al_equal(ty, "c-str") || al_equal(ty, "c-bytes")) ? mapPut(m, "uses-heap", true) : (al_equal(ty, "c-mut-bytes") ? mapPut(mapPut(m, "uses-heap", true), "uses-ffi-cleanup", true) : m))));
     return xaBeWasmCapsExpParams(tail(ps), m1);
   }
 }

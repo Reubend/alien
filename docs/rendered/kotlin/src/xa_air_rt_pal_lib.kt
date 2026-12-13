@@ -587,6 +587,7 @@ private fun xaAirRtPalLibThreadContexts(): Any? {
                 "let",
                 listOf(listOf("cur", "i64", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 70064L)), 0L))),
                 listOf("store", "i64", listOf("i64->ptr", listOf("+", "tc", 70064L)), 0L, 0L),
+                listOf("store", "i64", listOf("i64->ptr", listOf("+", "tc", 74224L)), 0L, 0L),
                 listOf(
                     "while",
                     listOf("!=", "cur", 0L),
@@ -596,7 +597,17 @@ private fun xaAirRtPalLibThreadContexts(): Any? {
                             listOf("nxt", "i64", listOf("load", "i64", listOf("i64->ptr", "cur"), 0L)),
                             listOf("sz", "i64", listOf("load", "i64", listOf("i64->ptr", "cur"), 8L))
                         ),
-                        listOf("if", listOf("!=", "sz", 0L), listOf("call-void", "rt_pal_munmap_raw", "cur", "sz")),
+                        listOf(
+                            "if",
+                            listOf("==", "sz", 1L),
+                            listOf(
+                                "progn",
+                                listOf("store", "i64", listOf("i64->ptr", "cur"), 16L, 0L),
+                                listOf("store", "i64", listOf("i64->ptr", "cur"), 24L, 0L),
+                                listOf("store", "i64", listOf("i64->ptr", "cur"), 32L, 0L)
+                            ),
+                            listOf("if", listOf("u>=", "sz", 4096L), listOf("call-void", "rt_pal_munmap_raw", "cur", "sz"))
+                        ),
                         listOf("set!", "cur", "nxt")
                     )
                 )

@@ -6047,8 +6047,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// Run the call-graph SCC effect summary fixpoint pass with explicit privilege flag (`priv-p`).
 [[nodiscard]] AlVal xa_air_l_fix_effects_opts(auto fns, auto priv_p) {
-  const auto fn_map = xa_air_l_build_fn_map(fns, AlMap{});
-  const auto infos = xa_air_l_collect_local_infos(fns, fn_map, priv_p, nullptr);
+  const auto fns0 = al_if(al_truthy(priv_p), [&]() { return fns; }, [&]() { return xa_air_rt_r5_split_fns(fns); });
+  const auto fn_map = xa_air_l_build_fn_map(fns0, AlMap{});
+  const auto infos = xa_air_l_collect_local_infos(fns0, fn_map, priv_p, nullptr);
   const auto maps = xa_air_l_build_leff_adj(infos, AlMap{}, AlMap{});
   const auto eff_m = xa_air_l_tarjan_outer(
     infos,
@@ -6061,7 +6062,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     AlMap{},
     AlMap{}
   );
-  return xa_air_l_apply_effs(fns, eff_m, nullptr);
+  return xa_air_l_apply_effs(fns0, eff_m, nullptr);
 }
 
 /// Run the call-graph SCC effect summary fixpoint pass (unprivileged default) and attach effect masks to all functions.

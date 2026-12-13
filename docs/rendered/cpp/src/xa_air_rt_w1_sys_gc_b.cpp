@@ -9602,6 +9602,11 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
               ),
               sexp(
                 al_sym("if"),
+                sexp(al_sym("=="), al_sym("sub"), int64_t{96}),
+                sexp(al_sym("ret"), al_sym("v"), int64_t{1})
+              ),
+              sexp(
+                al_sym("if"),
                 sexp(al_sym("u<="), al_sym("sz"), sexp(al_sym("-"), al_sym("pend"), al_sym("p0"))),
                 sexp(
                   al_sym("progn"),

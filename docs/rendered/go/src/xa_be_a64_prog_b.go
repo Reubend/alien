@@ -2861,13 +2861,14 @@ func xaBeA64TrampMarshalArgsCls(params any, clsList any, base any, frameSz any, 
 			__th_3 := alCons([]any{alSym("bl"), "rt_ffi_cstr_to_val"}, __th_2)
 			__th_4 := xaBeA64EmitStoreOffOnto(alSym("x"), 0, 29, slotOff, 17, __th_3)
 			return xaBeA64TrampMarshalArgsCls(alTail(params), alTail(clsList), base, frameSz, __th_4)
-		} else if alEqual(fty, "c-bytes") {
+		} else if (alEqual(fty, "c-bytes") || alEqual(fty, "c-mut-bytes")) {
 			pOff := xaBeA64TrampSubSrcOff(nth(2, e), base, frameSz)
 			lOff := xaBeA64TrampSubSrcOff(nth(3, e), base, frameSz)
+			rtFn := func() any { if alEqual(fty, "c-mut-bytes") { return "rt_ffi_cmutbytes_to_val" }; return "rt_ffi_cbytes_to_val" }()
 			__th_1 := acc
 			__th_2 := xaBeA64EmitLoadOffOnto(alSym("x"), 0, 31, pOff, 17, __th_1)
 			__th_3 := xaBeA64EmitLoadOffOnto(alSym("x"), 1, 31, lOff, 17, __th_2)
-			__th_4 := alCons([]any{alSym("bl"), "rt_ffi_cbytes_to_val"}, __th_3)
+			__th_4 := alCons([]any{alSym("bl"), rtFn}, __th_3)
 			__th_5 := xaBeA64EmitStoreOffOnto(alSym("x"), 0, 29, slotOff, 17, __th_4)
 			return xaBeA64TrampMarshalArgsCls(alTail(params), alTail(clsList), base, frameSz, __th_5)
 		} else {

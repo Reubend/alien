@@ -1653,6 +1653,16 @@ func xaAirH2lInstKind(_ op: Any?, _ args: Any?, _ facts: Any?, _ kindMap: Any?, 
             rtn == "rt_ext_bytes_slice" ||
             rtn == "rt_ffi_ext_bytes_wrap") {
             return "ext-bytes"
+        } else if (rtn == "rt_mut_bytes_set_u8" ||
+            rtn == "rt_mut_bytes_set_u16" ||
+            rtn == "rt_mut_bytes_set_u32" ||
+            rtn == "rt_mut_bytes_set_i64" ||
+            rtn == "rt_mut_bytes_fill" ||
+            rtn == "rt_mut_bytes_copy_from" ||
+            rtn == "rt_mut_bytes_swizzle4" ||
+            rtn == "rt_mut_bytes_color_conv" ||
+            rtn == "rt_mut_bytes_png_unfilter") {
+            return "mut-bytes"
         } else if rtn == "rt_ext_bytes_to_str" {
             return "string"
         } else if (rtn == "rt_ext_bytes_len" ||
@@ -1660,7 +1670,11 @@ func xaAirH2lInstKind(_ op: Any?, _ args: Any?, _ facts: Any?, _ kindMap: Any?, 
             rtn == "rt_ext_bytes_u16_at" ||
             rtn == "rt_ext_bytes_u32_at" ||
             rtn == "rt_ext_bytes_crc32c" ||
-            rtn == "rt_ext_bytes_cmp_str_range") {
+            rtn == "rt_ext_bytes_cmp_str_range" ||
+            rtn == "rt_mut_bytes_len" ||
+            rtn == "rt_mut_bytes_u8_at" ||
+            rtn == "rt_mut_bytes_u16_at" ||
+            rtn == "rt_mut_bytes_u32_at") {
             return "fix"
         } else if (rtn == "rt_b_i64_vec_ref" ||
             rtn == "rt_i64_to_val" ||
@@ -1760,6 +1774,8 @@ func xaAirH2lKindSpec(_ k: Any?) -> Any? {
         return ("subtags", [56])
     } else if k == "ext-bytes" {
         return ("subtags", [64])
+    } else if k == "mut-bytes" {
+        return ("subtags", [96])
     } else if k == "pid" {
         return ("subtags", [72])
     } else if k == "f32-vec" {

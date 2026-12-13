@@ -221,7 +221,10 @@ pub fn xa_ffi_atomic_param_type_valid_p(ty: Val) -> Val {
                             (ty == "f64") ||
                             (
                                 (ty == "f32") ||
-                                ((ty == "bool") || ((ty == "c-ptr") || ((ty == "c-str") || (ty == "c-bytes"))))
+                                (
+                                    (ty == "bool") ||
+                                    ((ty == "c-ptr") || ((ty == "c-str") || ((ty == "c-bytes") || (ty == "c-mut-bytes"))))
+                                )
                             )
                         )
                     )
@@ -290,6 +293,8 @@ pub fn xa_ffi_type_to_alien_norm(ty: Val) -> Val {
         "bool"
     } else if ((ty == "c-str") || (ty == "c-bytes")) {
         "str"
+    } else if (ty == "c-mut-bytes") {
+        "mut-bytes"
     } else {
         0
     }
@@ -335,6 +340,8 @@ pub fn xa_ffi_alien_type_compat_p(ffi_ty: Val, norm_ty: Val, raw_ty: Val, is_ret
         (norm_ty == "bool")
     } else if ((ffi_ty == "c-str") || (ffi_ty == "c-bytes")) {
         (norm_ty == "str")
+    } else if (ffi_ty == "c-mut-bytes") {
+        (norm_ty == "mut-bytes")
     } else {
         None
     }
@@ -359,7 +366,7 @@ pub fn xa_ffi_parse_c_fn_type(raw: Val, ctx: Val) -> Val {
         } else {
             let ps = xa_ffi_parse_params_loop_opts(raw_ps, None, None, concat(ctx, " c-fn"), None, true);
             let rty = xa_ffi_type_tok(raw_ret);
-            if ((rty == "c-str") || (rty == "c-bytes")) {
+            if ((rty == "c-str") || (rty == "c-bytes") || (rty == "c-mut-bytes")) {
                 panic!("{}", concat("FFI error in ", concat(ctx, concat(": ", concat(rty, " is param-only and disallowed as c-fn return type")))));
             } else if xa_ffi_ret_type_valid_p(rty).is_none() {
                 panic!("{}", concat("FFI error in ", concat(ctx, concat(": invalid c-fn return type ", raw_ret.to_string()))));
@@ -396,8 +403,9 @@ pub fn xa_ffi_parse_params_loop_opts(ps: Val, seen: Val, acc: Val, ctx: Val, all
                 let ty = xa_ffi_type_tok(raw_ty);
                 if (ty == "void") {
                     panic!("{}", concat("FFI error in ", concat(ctx, ": void is only allowed as a return type")));
-                } else if ((ty == "c-bytes") && (al_truthy(&(allow_cfn)) || al_truthy(&(in_cfn)))) {
-                    panic!("{}", concat("FFI error in ", concat(ctx, ": c-bytes is only supported in export-c parameters in v1")));
+                } else if (((ty == "c-bytes") || (ty == "c-mut-bytes")) &&
+                    (al_truthy(&(allow_cfn)) || al_truthy(&(in_cfn)))) {
+                    panic!("{}", concat("FFI error in ", concat(ctx, concat(": ", concat(ty, " is only supported in export-c parameters in v1")))));
                 } else if xa_ffi_atomic_param_type_valid_p(ty).is_none() {
                     panic!("{}", concat("FFI error in ", concat(ctx, concat(": invalid FFI parameter type ", raw_ty.to_string()))));
                 } else {
@@ -502,7 +510,7 @@ pub fn xa_ffi_parse_extern(form: Val) -> Val {
             let ctx = concat("extern-c ", aname_sym.to_string());
             let params = xa_ffi_parse_params_loop_opts(raw_ps, None, None, ctx, true, None);
             let rty = xa_ffi_type_tok(raw_ret);
-            if ((rty == "c-str") || (rty == "c-bytes")) {
+            if ((rty == "c-str") || (rty == "c-bytes") || (rty == "c-mut-bytes")) {
                 panic!("{}", concat("FFI error in ", concat(ctx, concat(": ", concat(rty, " is param-only and disallowed as return type in v1")))));
             } else if xa_ffi_ret_type_valid_p(rty).is_none() {
                 panic!("{}", concat("FFI error in ", concat(ctx, concat(": invalid FFI return type ", raw_ret.to_string()))));
@@ -581,7 +589,7 @@ pub fn xa_ffi_parse_export(form: Val) -> Val {
             let ctx = concat("export-c ", c_sym);
             let params = xa_ffi_parse_params_loop_opts(raw_ps, None, None, ctx, None, None);
             let rty = xa_ffi_type_tok(raw_ret);
-            if ((rty == "c-str") || (rty == "c-bytes")) {
+            if ((rty == "c-str") || (rty == "c-bytes") || (rty == "c-mut-bytes")) {
                 panic!("{}", concat("FFI error in ", concat(ctx, concat(": ", concat(rty, " is param-only and disallowed as return type in v1")))));
             } else if xa_ffi_ret_type_valid_p(rty).is_none() {
                 panic!("{}", concat("FFI error in ", concat(ctx, concat(": invalid FFI return type ", raw_ret.to_string()))));
@@ -620,7 +628,7 @@ pub fn xa_ffi_parse_callback(form: Val) -> Val {
             let ctx = concat("ffi-callback ", afn_sym.to_string());
             let params = xa_ffi_parse_params_loop_opts(raw_ps, None, None, ctx, None, true);
             let rty = xa_ffi_type_tok(raw_ret);
-            if ((rty == "c-str") || (rty == "c-bytes")) {
+            if ((rty == "c-str") || (rty == "c-bytes") || (rty == "c-mut-bytes")) {
                 panic!("{}", concat("FFI error in ", concat(ctx, concat(": ", concat(rty, " is param-only and disallowed as return type in v1")))));
             } else if xa_ffi_ret_type_valid_p(rty).is_none() {
                 panic!("{}", concat("FFI error in ", concat(ctx, concat(": invalid FFI return type ", raw_ret.to_string()))));
@@ -2080,6 +2088,8 @@ pub fn xa_ffi_type_to_c99(ty: Val) -> Val {
         "const char *"
     } else if (ty == "c-bytes") {
         "const uint8_t *"
+    } else if (ty == "c-mut-bytes") {
+        "uint8_t *"
     } else if (ty == "void") {
         "void"
     } else {
@@ -2367,7 +2377,7 @@ pub fn xa_ffi_c99_params_loop_cb(ps: Val, idx: Val, seen: Val, cb_map: Val, acc:
         let pnm0 = (if cb_set.contains_key(pnm_raw) { concat("p_", pnm_raw) } else { pnm_raw });
         let pnm = xa_ffi_c99_dedup_param(pnm0, idx, seen);
         let nseen0 = map_put(seen, pnm, true);
-        let is_cb = (tail(p) == "c-bytes");
+        let is_cb = ((tail(p) == "c-bytes") || (tail(p) == "c-mut-bytes"));
         let lnm0 = (if al_truthy(&(is_cb)) { concat(pnm, "_len") } else { "" });
         let lnm = if al_truthy(&(is_cb)) {
             xa_ffi_c99_dedup_param((if cb_set.contains_key(lnm0) { concat("p_", lnm0) } else { lnm0 }), idx, nseen0)
@@ -2377,7 +2387,7 @@ pub fn xa_ffi_c99_params_loop_cb(ps: Val, idx: Val, seen: Val, cb_map: Val, acc:
         let nseen = (if al_truthy(&(is_cb)) { map_put(nseen0, lnm, true) } else { nseen0 });
         let cty = xa_ffi_type_to_c99_with_cb(tail(p), cb_map);
         let decl = if al_truthy(&(is_cb)) {
-            concat(xa_ffi_c99_decl("const uint8_t *", pnm), concat(", ", xa_ffi_c99_decl("size_t", lnm)))
+            concat(xa_ffi_c99_decl(cty, pnm), concat(", ", xa_ffi_c99_decl("size_t", lnm)))
         } else {
             xa_ffi_c99_decl(cty, pnm)
         };
@@ -2757,7 +2767,7 @@ pub fn xa_ffi_classify_win64_at(ps: Val, idx: Val, pos: Val, acc: Val) -> Val {
     } else {
         let ty = xa_ffi_param_ty_of(head(ps));
         let sz = xa_ffi_type_size(ty);
-        if (ty == "c-bytes") {
+        if ((ty == "c-bytes") || (ty == "c-mut-bytes")) {
             let p_cls = (if (pos < 4) { "gpr" } else { "stack" });
             let p_slot = (if (pos < 4) { pos } else { al_wrap((32 + al_wrap((al_wrap((pos - 4)) * 8)))) });
             let p1 = al_wrap((pos + 1));
@@ -2789,7 +2799,7 @@ pub fn xa_ffi_classify_indep8_loop(ps: Val, idx: Val, gpr: Val, fpr: Val, stk_of
         let ty = xa_ffi_param_ty_of(head(ps));
         let sz = xa_ffi_type_size(ty);
         let is_fpr = xa_ffi_type_is_fpr_p(ty);
-        if (ty == "c-bytes") {
+        if ((ty == "c-bytes") || (ty == "c-mut-bytes")) {
             let p_cls = (if (gpr < max_gpr) { "gpr" } else { "stack" });
             let p_slot = (if (gpr < max_gpr) { gpr } else { stk_off });
             let g1 = (if (gpr < max_gpr) { al_wrap((gpr + 1)) } else { gpr });
@@ -2818,7 +2828,7 @@ pub fn xa_ffi_classify_apple_a64_loop(ps: Val, idx: Val, gpr: Val, fpr: Val, stk
         let sz = xa_ffi_type_size(ty);
         let is_fpr = xa_ffi_type_is_fpr_p(ty);
         let is_var = ((nfixed > 0) && (idx >= nfixed));
-        if (ty == "c-bytes") {
+        if ((ty == "c-bytes") || (ty == "c-mut-bytes")) {
             let p_cls = (if (gpr < 8) { "gpr" } else { "stack" });
             let p_off = (if (gpr < 8) { gpr } else { xa_ffi_align_up(stk_off, 8) });
             let g1 = (if (gpr < 8) { al_wrap((gpr + 1)) } else { gpr });

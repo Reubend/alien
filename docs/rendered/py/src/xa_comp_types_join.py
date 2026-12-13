@@ -701,6 +701,8 @@ def xa_gtyp_pred_kind_must_p(bn, k):
         return al_equal(k, "strbuf")
     elif al_equal(bn, "ext-bytes-p"):
         return al_equal(k, "ext-bytes")
+    elif al_equal(bn, "mut-bytes-p"):
+        return al_equal(k, "mut-bytes")
     elif al_equal(bn, "pidp"):
         return al_equal(k, "pid")
     elif al_equal(bn, "pairp"):
@@ -1057,6 +1059,7 @@ def xa_gtyp_narrow_pred_type(bn, cur, truth, st0):
                 (al_equal(bn, "slicep") and al_equal(inner, "slice")) or
                 (al_equal(bn, "strbufp") and al_equal(inner, "strbuf")) or
                 (al_equal(bn, "ext-bytes-p") and al_equal(inner, "ext-bytes")) or
+                (al_equal(bn, "mut-bytes-p") and al_equal(inner, "mut-bytes")) or
                 (al_equal(bn, "pidp") and
                     (al_equal(inner, "pid") or
                         (pairp(inner) and al_equal(head(inner), "g") and al_equal(nth(1, inner), "pid")))) or
@@ -1153,6 +1156,11 @@ def xa_gtyp_narrow_pred_type(bn, cur, truth, st0):
     elif al_equal(bn, "ext-bytes-p"):
         if al_truthy(xa_gtyp_narrow_scalar_ok_p(inner, "ext-bytes")):
             return cons(True, "ext-bytes")
+        else:
+            return cons(True, "__err__")
+    elif al_equal(bn, "mut-bytes-p"):
+        if al_truthy(xa_gtyp_narrow_scalar_ok_p(inner, "mut-bytes")):
+            return cons(True, "mut-bytes")
         else:
             return cons(True, "__err__")
     elif al_equal(bn, "pidp"):
@@ -2426,6 +2434,7 @@ def xa_gtyp_scalar_str_p(t0):
                 "slice",
                 "strbuf",
                 "ext-bytes",
+                "mut-bytes",
                 "pid",
                 "fn",
                 "future",
@@ -2532,7 +2541,19 @@ def xa_gtyp_nolen_known_p(t0):
     if (pairp(t0) and al_equal(head(t0), "?")):
         return xa_gtyp_nolen_known_p(nth(1, t0))
     elif stringp(t0):
-        return xa_str_in(t0, "i64", "f64", "bool", "sym", "strbuf", "ext-bytes", "pid", "fn", "future")
+        return xa_str_in(
+            t0,
+            "i64",
+            "f64",
+            "bool",
+            "sym",
+            "strbuf",
+            "ext-bytes",
+            "mut-bytes",
+            "pid",
+            "fn",
+            "future"
+        )
     elif (pairp(t0) and al_equal(head(t0), "fn")):
         return True
     elif (pairp(t0) and (al_equal(head(t0), "g") or al_equal(head(t0), "m"))):
@@ -2547,7 +2568,20 @@ def xa_gtyp_nolen_known_p(t0):
 # vectors stay legal.
 def xa_gtyp_noidx_known_p(t0):
     if stringp(t0):
-        return xa_str_in(t0, "i64", "f64", "bool", "sym", "strbuf", "ext-bytes", "pid", "fn", "future", "map")
+        return xa_str_in(
+            t0,
+            "i64",
+            "f64",
+            "bool",
+            "sym",
+            "strbuf",
+            "ext-bytes",
+            "mut-bytes",
+            "pid",
+            "fn",
+            "future",
+            "map"
+        )
     elif (pairp(t0) and al_equal(head(t0), "fn")):
         return True
     elif (pairp(t0) and (al_equal(head(t0), "g") or al_equal(head(t0), "m"))):

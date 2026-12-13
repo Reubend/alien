@@ -934,6 +934,11 @@ fun xaBeWasmRtSysRoutines(): Any? {
                     listOf("==", "code", 22L),
                     listOf("if", listOf("==", "kd", 64L), listOf("ret", "v"))
                 ),
+                listOf(
+                    "if",
+                    listOf("==", "code", 23L),
+                    listOf("if", listOf("==", "kd", 96L), listOf("ret", "v"))
+                ),
                 listOf("call-void", "rt_err_type"),
                 listOf("ret", "v")
             )
@@ -5172,7 +5177,8 @@ fun xaBeWasmCompileModOptsV(cmod: Any?, lmod: Any?, topFn: Any?, fnLblMap: Any?,
     val bcloTbl = xaAirRtBcloTable()
     val bcloRefs0 = xaAirRtCollectBcloRefs(lmod2, cmod)
     val bcloFlbls0 = xaBeA64CollectBcloFlbls(bcloRefs0, bcloTbl, null)
-    val bcloFlbls = if ((xaBeWasmExpsHasTyP(exps, "c-bytes")) != null) Pair("rt_ffi_cbytes_to_val", bcloFlbls0) else bcloFlbls0
+    val bcloFlbls1 = if ((xaBeWasmExpsHasTyP(exps, "c-bytes")) != null) Pair("rt_ffi_cbytes_to_val", bcloFlbls0) else bcloFlbls0
+    val bcloFlbls = if ((xaBeWasmExpsHasTyP(exps, "c-mut-bytes")) != null) Pair("rt_ffi_cmutbytes_to_val", bcloFlbls1) else bcloFlbls1
     val caps0 = xaBeWasmAnalyzeCaps(lmod2, dataMap, exps, exts, bcloFlbls)
     val rtChk = xaBeWasmBuildRtChecked(td, lmod2, cmod, dataMap, bcloFlbls, bcloRefs0, exps, exts, caps0, libP)
     val rtBuilt = rtChk.first

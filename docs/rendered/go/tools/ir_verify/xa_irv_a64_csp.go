@@ -1271,6 +1271,19 @@ func xavA64CspRtNogcNames() []any {
 		"rt_ext_bytes_eq_str_at",
 		"rt_ext_bytes_cmp_str_range",
 		"rt_ext_bytes_crc32c",
+		"rt_mut_bytes_len",
+		"rt_mut_bytes_u8_at",
+		"rt_mut_bytes_u16_at",
+		"rt_mut_bytes_u32_at",
+		"rt_mut_bytes_set_u8",
+		"rt_mut_bytes_set_u16",
+		"rt_mut_bytes_set_u32",
+		"rt_mut_bytes_set_i64",
+		"rt_mut_bytes_fill",
+		"rt_mut_bytes_copy_from",
+		"rt_mut_bytes_swizzle4",
+		"rt_mut_bytes_color_conv",
+		"rt_mut_bytes_png_unfilter",
 		"rt_ffi_find_json_special",
 		"rt_ffi_skip_json_ws",
 		"rt_ffi_span_eq",
@@ -3637,6 +3650,10 @@ func xavA64GcRtFixRetP(tgt string) bool {
 		alEqual(tgt, "rt_ext_bytes_u32_at") ||
 		alEqual(tgt, "rt_ext_bytes_crc32c") ||
 		alEqual(tgt, "rt_ext_bytes_cmp_str_range") ||
+		alEqual(tgt, "rt_mut_bytes_len") ||
+		alEqual(tgt, "rt_mut_bytes_u8_at") ||
+		alEqual(tgt, "rt_mut_bytes_u16_at") ||
+		alEqual(tgt, "rt_mut_bytes_u32_at") ||
 		alEqual(tgt, "rt_b_i64_popcnt") ||
 		alEqual(tgt, "rt_b_i64_ctz") ||
 		alEqual(tgt, "rt_b_i64_clz") ||

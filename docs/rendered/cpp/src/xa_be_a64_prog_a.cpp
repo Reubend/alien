@@ -927,6 +927,8 @@ inline std::string al_bytes_u32(int64_t) { return std::string(4, '\0'); }
     al_list(al_sym("u64"), int64_t{0}),
     al_list(al_sym("lbl"), "rt_ext_bytes_state"),
     al_list(al_sym("u64"), int64_t{0}),
+    al_list(al_sym("lbl"), "rt_mut_bytes_gen"),
+    al_list(al_sym("u64"), int64_t{0}),
     al_list(al_sym("lbl"), "rt_listen_port"),
     al_list(al_sym("u64"), int64_t{0}),
     al_list(al_sym("lbl"), "rt_tcp_conn_cnt"),

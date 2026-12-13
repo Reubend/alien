@@ -735,6 +735,7 @@ function xaRecNonnilCodeP(fc) {
         "slice",
         "strbuf",
         "ext-bytes",
+        "mut-bytes",
         "pid",
         "future",
         "i64-vec",

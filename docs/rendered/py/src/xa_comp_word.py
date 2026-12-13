@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 182 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 183 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -812,6 +812,9 @@ def xa_word_rt_kind(rtn):
         "rt_fbip_u8_vec_vp8_lpf"
     )):
         return "u8-vec"
+    elif (stringp(rtn) and
+        (al_truthy(string_eq_at(rtn, 0, "rt_b_r5_")) or al_truthy(string_eq_at(rtn, 0, "rt_fbip_r5_")))):
+        return "u8-vec"
     elif al_truthy(xa_str_in(
         rtn,
         "rt_b_u8_vec_resample_h",
@@ -930,6 +933,19 @@ def xa_word_rt_nogc_p(rtn):
                     "rt_ext_bytes_crc32c",
                     "rt_ext_bytes_f32_dot_at_u",
                     "rt_ext_bytes_f32_l2_at_u",
+                    "rt_mut_bytes_len",
+                    "rt_mut_bytes_u8_at",
+                    "rt_mut_bytes_u16_at",
+                    "rt_mut_bytes_u32_at",
+                    "rt_mut_bytes_set_u8",
+                    "rt_mut_bytes_set_u16",
+                    "rt_mut_bytes_set_u32",
+                    "rt_mut_bytes_set_i64",
+                    "rt_mut_bytes_fill",
+                    "rt_mut_bytes_copy_from",
+                    "rt_mut_bytes_swizzle4",
+                    "rt_mut_bytes_color_conv",
+                    "rt_mut_bytes_png_unfilter",
                     "rt_w1d_val_to_low_u64",
                     "rt_b_u64_add_carry",
                     "rt_b_u64_sub_borrow",
@@ -973,7 +989,11 @@ def xa_word_rt_arity2_p(rtn):
                             "rt_ext_bytes_u32_at",
                             "rt_ext_bytes_i64_at",
                             "rt_ext_bytes_u64_at",
-                            "rt_ext_bytes_eq"
+                            "rt_ext_bytes_eq",
+                            "rt_mut_bytes_u8_at",
+                            "rt_mut_bytes_u16_at",
+                            "rt_mut_bytes_u32_at",
+                            "rt_mut_bytes_i64_at"
                         ),
                         lambda: (
                             True
@@ -1030,6 +1050,8 @@ def xa_word_rt_arity1_p(rtn):
                         "rt_ext_bytes_from_str",
                         "rt_ext_bytes_len",
                         "rt_ffi_ext_bytes_wrap",
+                        "rt_mut_bytes_p",
+                        "rt_mut_bytes_len",
                         "rt_b_secret_slot_from_bytes",
                         "rt_b_secret_slot_random",
                         "rt_b_secret_slot_len",
@@ -1078,7 +1100,11 @@ def xa_word_rt_arity3_p(rtn):
         "rt_fbip_u8_vec_set_u56",
         "rt_ext_bytes_slice",
         "rt_ext_bytes_to_str",
-        "rt_ext_bytes_eq_str_at"
+        "rt_ext_bytes_eq_str_at",
+        "rt_mut_bytes_set_u8",
+        "rt_mut_bytes_set_u16",
+        "rt_mut_bytes_set_u32",
+        "rt_mut_bytes_set_i64"
     )
 
 # Runtime labels taking exactly five arguments for the backend ABI descriptors: parameterized BLAKE2b, SecretSlot AEAD,
@@ -1099,7 +1125,8 @@ def xa_word_rt_arity5_p(rtn):
         "rt_r4_macc_u8_hw",
         "rt_r5_png_unfilter_hw",
         "rt_b_i32_vec_jpeg_idct8x8",
-        "rt_fbip_i32_vec_jpeg_idct8x8"
+        "rt_fbip_i32_vec_jpeg_idct8x8",
+        "rt_mut_bytes_copy_from"
     )
 
 # Runtime labels taking exactly six arguments for the backend ABI descriptors: R4/R5 6-arg builtins and HW leaves.
@@ -1119,7 +1146,8 @@ def xa_word_rt_arity6_p(rtn):
         "rt_b_i32_vec_vp8l_xform",
         "rt_fbip_i32_vec_vp8l_xform",
         "rt_b_u8_vec_vp8_lpf",
-        "rt_fbip_u8_vec_vp8_lpf"
+        "rt_fbip_u8_vec_vp8_lpf",
+        "rt_mut_bytes_swizzle4"
     )
 
 # Runtime labels taking exactly seven arguments for the backend ABI descriptors: R4/R5 7-arg builtins.
@@ -1199,9 +1227,24 @@ def xa_word_rt_arity4_p(rtn):
         "rt_adler32_hw",
         "rt_b_u8_vec_fill",
         "rt_fbip_u8_vec_fill",
+        "rt_mut_bytes_fill",
         "rt_r5_vp8l_xform_hw",
         "rt_r5_idct8x8_hw",
         "rt_r5_vp8_lpf_hw"
+    )
+
+# Runtime labels taking exactly nine arguments: R5 per-codec entrypoints and `mut-bytes` 9-arg pixel kernels.
+def xa_word_rt_arity9_p(rtn):
+    return (
+        al_or(
+            string_eq_at(rtn, 0, "rt_b_r5_"),
+            lambda: al_or(
+                string_eq_at(rtn, 0, "rt_fbip_r5_"),
+                lambda: (al_equal(rtn, "rt_mut_bytes_color_conv") or al_equal(rtn, "rt_mut_bytes_png_unfilter"))
+            )
+        )
+        if stringp(rtn)
+        else None
     )
 
 # True when both backend kits give runtime label `rtn` the fixed arity `n`.

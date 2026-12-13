@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 70 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 71 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_gtyp_eval_ho_bi/7, xa_gtyp_eval_ho_bi_core/7, xa_gtyp_ho_het_chk/4, xa_gtyp_apply_call/7, xa_gtyp_collect_uvs_loop/2, xa_gtyp_erase_uvset_eval/3, xa_gtyp_erase_uvset_cont/3, xa_gtyp_occ_bot_loop/4, xa_gtyp_occ_unknown/2, xa_gtyp_bot_qs/4, xa_gtyp_marker_tmap/2, xa_gtyp_tmap_names/1, xa_gtyp_fn_tparam_tmap/4, xa_gtyp_probe_body/9, xa_gtyp_tmap_merge/3, xa_gtyp_pres_qs/12, xa_gtyp_flags_round/9, xa_gtyp_flags_fix/9, xa_gtyp_flags_clear/2, xa_gtyp_flags_seed/2, xa_gtyp_flag_cands/6, xa_gtyp_flag_cands_idx/7, xa_gtyp_call_ret_tmap/6, xa_gtyp_call_ret_bot/2, xa_gtyp_call_ret_pres/5, xa_gtyp_erase_call_uvs/2, xa_gtyp_par_vec_slots/3, xa_gtyp_vecset_strict_exps/3, xa_gtyp_gen_union_all_err_p/1, xa_gtyp_gen_union_has_vals_p/1, xa_gtyp_gen_union_join_vals/3, xa_gtyp_gen_union_fits_p/3, xa_gtyp_gen_union_eval/5, xa_gtyp_gen_union_try/4, xa_gtyp_chk_bot_sinks/5, xa_gtyp_apply_call_val/6, xa_gtyp_push_case_items/6, xa_gtyp_case_has_def_p/2, xa_gtyp_never_nil_p/1, xa_gtyp_never_nil_all_p/1, xa_gtyp_cond_local_never_nil_p/4, xa_gtyp_ja_wash_p/3, xa_gtyp_join_nonexh/2, xa_gtyp_eval_cond/8, xa_gtyp_join_cond_arms/7, xa_gtyp_push_pairs_env_loop/3, xa_gtyp_push_pairs_env/2, xa_gtyp_short_circuit_items/6, xa_gtyp_tail_lambda_p/1, xa_gtyp_last_elt/1, xa_gtyp_push_clause_tails/2, xa_gtyp_eval_discard_args/5, xa_gtyp_eval_escape/6, xa_gtyp_mfld_spec/1, xa_gtyp_eval_mfld/6, xa_gtyp_eval_uniq/5, xa_gtyp_try_atom_val/2]).
+-export([xa_gtyp_eval_ho_bi/7, xa_gtyp_eval_ho_bi_core/7, xa_gtyp_ho_het_chk/4, xa_gtyp_apply_call/7, xa_gtyp_collect_uvs_loop/2, xa_gtyp_erase_uvset_eval/3, xa_gtyp_erase_uvset_cont/3, xa_gtyp_occ_bot_loop/4, xa_gtyp_occ_unknown/2, xa_gtyp_bot_qs/4, xa_gtyp_marker_tmap/2, xa_gtyp_tmap_names/1, xa_gtyp_fn_tparam_tmap/4, xa_gtyp_probe_body/9, xa_gtyp_tmap_merge/3, xa_gtyp_pres_qs/12, xa_gtyp_flags_round/9, xa_gtyp_flags_fix/9, xa_gtyp_flags_clear/2, xa_gtyp_flags_seed/2, xa_gtyp_flag_cands/6, xa_gtyp_flag_cands_idx/7, xa_gtyp_call_ret_tmap/6, xa_gtyp_call_ret_bot/2, xa_gtyp_call_ret_pres/5, xa_gtyp_erase_call_uvs/2, xa_gtyp_par_vec_slots/3, xa_gtyp_vecset_strict_exps/3, xa_gtyp_gen_union_all_err_p/1, xa_gtyp_gen_union_has_vals_p/1, xa_gtyp_gen_union_join_vals/3, xa_gtyp_gen_union_fits_p/3, xa_gtyp_gen_union_eval/5, xa_gtyp_gen_union_try/4, xa_gtyp_chk_bot_sinks/5, xa_gtyp_apply_call_val/6, xa_gtyp_push_case_items/6, xa_gtyp_case_has_def_p/2, xa_typ_mut_bytes_arg_type/3, xa_gtyp_never_nil_p/1, xa_gtyp_never_nil_all_p/1, xa_gtyp_cond_local_never_nil_p/4, xa_gtyp_ja_wash_p/3, xa_gtyp_join_nonexh/2, xa_gtyp_eval_cond/8, xa_gtyp_join_cond_arms/7, xa_gtyp_push_pairs_env_loop/3, xa_gtyp_push_pairs_env/2, xa_gtyp_short_circuit_items/6, xa_gtyp_tail_lambda_p/1, xa_gtyp_last_elt/1, xa_gtyp_push_clause_tails/2, xa_gtyp_eval_discard_args/5, xa_gtyp_eval_escape/6, xa_gtyp_mfld_spec/1, xa_gtyp_eval_mfld/6, xa_gtyp_eval_uniq/5, xa_gtyp_try_atom_val/2]).
 
 %% Higher-order builtin typing (`xa-gtyp-eval-ho-bi-core`) after `apply` through an unknown or bare `fn` callee checks
 %% its arguments as `any` parameters would (`xa-gtyp-chk-apply-unk-callee`); returns `nil` if unhandled.
@@ -1849,6 +1849,73 @@ xa_gtyp_case_has_def_p(Cls, Hasdef) ->
             end
     end.
 
+%% Expected argument type for `mut-bytes-*` builtins at `(argc, idx)`, or `0` (any).
+xa_typ_mut_bytes_arg_type(Hn, Argc, Idx) ->
+    case (not al_truthy(string_eq_at(Hn, 0, "mut-bytes-"))) of
+        true -> 0;
+        false -> case ((Argc =:= 1) andalso (Hn =:= "mut-bytes-len")) of
+            true -> "mut-bytes";
+            false -> case ((Argc =:= 2) andalso
+                al_truthy(xa_str_in(Hn, "mut-bytes-u8-at", "mut-bytes-u16-at", "mut-bytes-u32-at", "mut-bytes-i64-at"))) of
+                true -> case (Idx =:= 0) of
+                    true -> "mut-bytes";
+                    false -> 1
+                end;
+                false -> case ((Argc =:= 3) andalso
+                    al_truthy(xa_str_in(Hn, "mut-bytes-set-u8!", "mut-bytes-set-u16!", "mut-bytes-set-u32!"))) of
+                    true -> case (Idx =:= 0) of
+                        true -> "mut-bytes";
+                        false -> 1
+                    end;
+                    false -> case ((Argc =:= 3) andalso (Hn =:= "mut-bytes-set-i64!")) of
+                        true -> case (Idx =:= 0) of
+                            true -> "mut-bytes";
+                            false -> case (Idx =:= 1) of
+                                true -> 1;
+                                false -> "int"
+                            end
+                        end;
+                        false -> case ((Argc =:= 4) andalso (Hn =:= "mut-bytes-fill!")) of
+                            true -> case (Idx =:= 0) of
+                                true -> "mut-bytes";
+                                false -> 1
+                            end;
+                            false -> case ((Argc =:= 5) andalso (Hn =:= "mut-bytes-copy-from!")) of
+                                true -> case (Idx =:= 0) of
+                                    true -> "mut-bytes";
+                                    false -> case (Idx =:= 2) of
+                                        true -> 0;
+                                        false -> 1
+                                    end
+                                end;
+                                false -> case ((Argc =:= 6) andalso (Hn =:= "mut-bytes-swizzle4!")) of
+                                    true -> case (Idx =:= 0) of
+                                        true -> "mut-bytes";
+                                        false -> case (Idx =:= 2) of
+                                            true -> 0;
+                                            false -> 1
+                                        end
+                                    end;
+                                    false -> case ((Argc =:= 9) andalso
+                                        al_truthy(xa_str_in(Hn, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!"))) of
+                                        true -> case (Idx =:= 2) of
+                                            true -> "mut-bytes";
+                                            false -> case ((Idx =:= 4) orelse (Idx =:= 6)) of
+                                                true -> 0;
+                                                false -> 1
+                                            end
+                                        end;
+                                        false -> 0
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end.
+
 %% Tests whether a resolved generic type never holds `nil` at runtime: scalar, string, symbol, slice, pid, packed
 %% vector, struct/ADT, function and non-`list` container types; `any`, `bool`, `list`, `(? T)` and variables may.
 xa_gtyp_never_nil_p(Tp) ->
@@ -1868,6 +1935,7 @@ xa_gtyp_never_nil_p(Tp) ->
                             "slice",
                             "strbuf",
                             "ext-bytes",
+                            "mut-bytes",
                             "pid",
                             "vec",
                             "pvec",

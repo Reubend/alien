@@ -1699,63 +1699,78 @@ xa_air_h2l_inst_kind(Op, Args, Facts, KindMap, DataMap) ->
                                                                                                     (Rtn =:= "rt_ext_bytes_slice") orelse
                                                                                                     (Rtn =:= "rt_ffi_ext_bytes_wrap")) of
                                                                                                     true -> "ext-bytes";
-                                                                                                    false -> case (Rtn =:= "rt_ext_bytes_to_str") of
-                                                                                                        true -> "string";
-                                                                                                        false -> case ((Rtn =:= "rt_ext_bytes_len") orelse
-                                                                                                            (Rtn =:= "rt_ext_bytes_u8_at") orelse
-                                                                                                            (Rtn =:= "rt_ext_bytes_u16_at") orelse
-                                                                                                            (Rtn =:= "rt_ext_bytes_u32_at") orelse
-                                                                                                            (Rtn =:= "rt_ext_bytes_crc32c") orelse
-                                                                                                            (Rtn =:= "rt_ext_bytes_cmp_str_range")) of
-                                                                                                            true -> "fix";
-                                                                                                            false -> case ((Rtn =:= "rt_b_i64_vec_ref") orelse
-                                                                                                                (Rtn =:= "rt_i64_to_val") orelse
-                                                                                                                (Rtn =:= "rt_u64_to_val") orelse
-                                                                                                                (Rtn =:= "rt_b_f64_to_int") orelse
-                                                                                                                (Rtn =:= "rt_b_int") orelse
-                                                                                                                (Rtn =:= "rt_ffi_i64_to_val") orelse
-                                                                                                                (Rtn =:= "rt_ffi_u64_to_val") orelse
-                                                                                                                (Rtn =:= "rt_ffi_read_i64") orelse
-                                                                                                                (Rtn =:= "rt_ffi_read_i32") orelse
-                                                                                                                (Rtn =:= "rt_ffi_read_u32") orelse
-                                                                                                                (Rtn =:= "rt_ffi_read_u8") orelse
-                                                                                                                (Rtn =:= "rt_ffi_read_u32_be") orelse
-                                                                                                                (Rtn =:= "rt_ffi_read_u64_be")) of
-                                                                                                                true -> "int";
-                                                                                                                false -> case ((Rtn =:= "rt_add2") orelse
-                                                                                                                    (Rtn =:= "rt_sub2") orelse
-                                                                                                                    (Rtn =:= "rt_mul2") orelse
-                                                                                                                    (Rtn =:= "rt_div2") orelse
-                                                                                                                    (Rtn =:= "rt_mod2") orelse
-                                                                                                                    (Rtn =:= "rt_neg")) of
-                                                                                                                    true -> "number";
-                                                                                                                    false -> case (Rtn =:= "rt_b_future") of
-                                                                                                                        true -> "future";
-                                                                                                                        false -> case ((Rtn =:= "rt_b_len") orelse
-                                                                                                                            (Rtn =:= "rt_b_length") orelse
-                                                                                                                            (Rtn =:= "rt_b_i64_vec_len") orelse
-                                                                                                                            (Rtn =:= "rt_b_f64_vec_len") orelse
-                                                                                                                            (Rtn =:= "rt_b_i32_vec_len") orelse
-                                                                                                                            (Rtn =:= "rt_b_f32_vec_len") orelse
-                                                                                                                            (Rtn =:= "rt_b_u8_vec_len") orelse
-                                                                                                                            (Rtn =:= "rt_b_i32_vec_ref") orelse
-                                                                                                                            (Rtn =:= "rt_b_u8_vec_ref") orelse
-                                                                                                                            (Rtn =:= "rt_b_vec_len") orelse
-                                                                                                                            (Rtn =:= "rt_b_string_length") orelse
-                                                                                                                            (Rtn =:= "rt_b_bytes_skip_ws") orelse
-                                                                                                                            (Rtn =:= "rt_b_bytes_scan_atom") orelse
-                                                                                                                            (Rtn =:= "rt_b_bytes_find_byte") orelse
-                                                                                                                            al_truthy(xa_word_rt_fix_p(Rtn)) orelse
-                                                                                                                            (Rtn =:= "rt_b_bytes_crc32c") orelse
-                                                                                                                            (Rtn =:= "rt_b_i64_vec_count_distinct_sel") orelse
-                                                                                                                            (Rtn =:= "rt_b_bytes_find_byte_in") orelse
-                                                                                                                            (Rtn =:= "rt_b_bytes_find_json_special") orelse
-                                                                                                                            (Rtn =:= "rt_b_bytes_find_html_special") orelse
-                                                                                                                            (Rtn =:= "rt_b_bytes_skip_json_ws") orelse
-                                                                                                                            (Rtn =:= "rt_b_strbuf_len") orelse
-                                                                                                                            al_truthy(xa_air_h2l_at_fix_p(Rtn, Args, KindMap))) of
-                                                                                                                            true -> "fix";
-                                                                                                                            false -> xa_word_rt_kind(Rtn)
+                                                                                                    false -> case ((Rtn =:= "rt_mut_bytes_set_u8") orelse
+                                                                                                        (Rtn =:= "rt_mut_bytes_set_u16") orelse
+                                                                                                        (Rtn =:= "rt_mut_bytes_set_u32") orelse
+                                                                                                        (Rtn =:= "rt_mut_bytes_set_i64") orelse
+                                                                                                        (Rtn =:= "rt_mut_bytes_fill") orelse
+                                                                                                        (Rtn =:= "rt_mut_bytes_copy_from") orelse
+                                                                                                        (Rtn =:= "rt_mut_bytes_swizzle4") orelse
+                                                                                                        (Rtn =:= "rt_mut_bytes_color_conv") orelse
+                                                                                                        (Rtn =:= "rt_mut_bytes_png_unfilter")) of
+                                                                                                        true -> "mut-bytes";
+                                                                                                        false -> case (Rtn =:= "rt_ext_bytes_to_str") of
+                                                                                                            true -> "string";
+                                                                                                            false -> case ((Rtn =:= "rt_ext_bytes_len") orelse
+                                                                                                                (Rtn =:= "rt_ext_bytes_u8_at") orelse
+                                                                                                                (Rtn =:= "rt_ext_bytes_u16_at") orelse
+                                                                                                                (Rtn =:= "rt_ext_bytes_u32_at") orelse
+                                                                                                                (Rtn =:= "rt_ext_bytes_crc32c") orelse
+                                                                                                                (Rtn =:= "rt_ext_bytes_cmp_str_range") orelse
+                                                                                                                (Rtn =:= "rt_mut_bytes_len") orelse
+                                                                                                                (Rtn =:= "rt_mut_bytes_u8_at") orelse
+                                                                                                                (Rtn =:= "rt_mut_bytes_u16_at") orelse
+                                                                                                                (Rtn =:= "rt_mut_bytes_u32_at")) of
+                                                                                                                true -> "fix";
+                                                                                                                false -> case ((Rtn =:= "rt_b_i64_vec_ref") orelse
+                                                                                                                    (Rtn =:= "rt_i64_to_val") orelse
+                                                                                                                    (Rtn =:= "rt_u64_to_val") orelse
+                                                                                                                    (Rtn =:= "rt_b_f64_to_int") orelse
+                                                                                                                    (Rtn =:= "rt_b_int") orelse
+                                                                                                                    (Rtn =:= "rt_ffi_i64_to_val") orelse
+                                                                                                                    (Rtn =:= "rt_ffi_u64_to_val") orelse
+                                                                                                                    (Rtn =:= "rt_ffi_read_i64") orelse
+                                                                                                                    (Rtn =:= "rt_ffi_read_i32") orelse
+                                                                                                                    (Rtn =:= "rt_ffi_read_u32") orelse
+                                                                                                                    (Rtn =:= "rt_ffi_read_u8") orelse
+                                                                                                                    (Rtn =:= "rt_ffi_read_u32_be") orelse
+                                                                                                                    (Rtn =:= "rt_ffi_read_u64_be")) of
+                                                                                                                    true -> "int";
+                                                                                                                    false -> case ((Rtn =:= "rt_add2") orelse
+                                                                                                                        (Rtn =:= "rt_sub2") orelse
+                                                                                                                        (Rtn =:= "rt_mul2") orelse
+                                                                                                                        (Rtn =:= "rt_div2") orelse
+                                                                                                                        (Rtn =:= "rt_mod2") orelse
+                                                                                                                        (Rtn =:= "rt_neg")) of
+                                                                                                                        true -> "number";
+                                                                                                                        false -> case (Rtn =:= "rt_b_future") of
+                                                                                                                            true -> "future";
+                                                                                                                            false -> case ((Rtn =:= "rt_b_len") orelse
+                                                                                                                                (Rtn =:= "rt_b_length") orelse
+                                                                                                                                (Rtn =:= "rt_b_i64_vec_len") orelse
+                                                                                                                                (Rtn =:= "rt_b_f64_vec_len") orelse
+                                                                                                                                (Rtn =:= "rt_b_i32_vec_len") orelse
+                                                                                                                                (Rtn =:= "rt_b_f32_vec_len") orelse
+                                                                                                                                (Rtn =:= "rt_b_u8_vec_len") orelse
+                                                                                                                                (Rtn =:= "rt_b_i32_vec_ref") orelse
+                                                                                                                                (Rtn =:= "rt_b_u8_vec_ref") orelse
+                                                                                                                                (Rtn =:= "rt_b_vec_len") orelse
+                                                                                                                                (Rtn =:= "rt_b_string_length") orelse
+                                                                                                                                (Rtn =:= "rt_b_bytes_skip_ws") orelse
+                                                                                                                                (Rtn =:= "rt_b_bytes_scan_atom") orelse
+                                                                                                                                (Rtn =:= "rt_b_bytes_find_byte") orelse
+                                                                                                                                al_truthy(xa_word_rt_fix_p(Rtn)) orelse
+                                                                                                                                (Rtn =:= "rt_b_bytes_crc32c") orelse
+                                                                                                                                (Rtn =:= "rt_b_i64_vec_count_distinct_sel") orelse
+                                                                                                                                (Rtn =:= "rt_b_bytes_find_byte_in") orelse
+                                                                                                                                (Rtn =:= "rt_b_bytes_find_json_special") orelse
+                                                                                                                                (Rtn =:= "rt_b_bytes_find_html_special") orelse
+                                                                                                                                (Rtn =:= "rt_b_bytes_skip_json_ws") orelse
+                                                                                                                                (Rtn =:= "rt_b_strbuf_len") orelse
+                                                                                                                                al_truthy(xa_air_h2l_at_fix_p(Rtn, Args, KindMap))) of
+                                                                                                                                true -> "fix";
+                                                                                                                                false -> xa_word_rt_kind(Rtn)
+                                                                                                                            end
                                                                                                                         end
                                                                                                                     end
                                                                                                                 end
@@ -1837,35 +1852,38 @@ xa_air_h2l_kind_spec(K) ->
                                                 true -> [subtags | [56]];
                                                 false -> case (K =:= "ext-bytes") of
                                                     true -> [subtags | [64]];
-                                                    false -> case (K =:= "pid") of
-                                                        true -> [subtags | [72]];
-                                                        false -> case (K =:= "f32-vec") of
-                                                            true -> [subtags | [88]];
-                                                            false -> case ((K =:= "vec") orelse (K =:= "struct")) of
-                                                                true -> [subtags | [104, 120, 152]];
-                                                                false -> case (K =:= "raw-f64-struct") of
-                                                                    true -> [subtags | [120]];
-                                                                    false -> case (K =:= "i64-vec") of
-                                                                        true -> [subtags | [136]];
-                                                                        false -> case (K =:= "raw-i64-struct") of
-                                                                            true -> [subtags | [152]];
-                                                                            false -> case (K =:= "map") of
-                                                                                true -> [subtags | [168]];
-                                                                                false -> case (K =:= "future") of
-                                                                                    true -> [subtags | [176]];
-                                                                                    false -> case (K =:= "i32-vec") of
-                                                                                        true -> [subtags | [184]];
-                                                                                        false -> case (K =:= "slice") of
-                                                                                            true -> [subtags | [200]];
-                                                                                            false -> case (K =:= "strbuf") of
-                                                                                                true -> [subtags | [208]];
-                                                                                                false -> case (K =:= "f64") of
-                                                                                                    true -> [subtags | [216]];
-                                                                                                    false -> case (K =:= "hnode") of
-                                                                                                        true -> [subtags | [232]];
-                                                                                                        false -> case (K =:= "u8-vec") of
-                                                                                                            true -> [subtags | [248]];
-                                                                                                            false -> nil
+                                                    false -> case (K =:= "mut-bytes") of
+                                                        true -> [subtags | [96]];
+                                                        false -> case (K =:= "pid") of
+                                                            true -> [subtags | [72]];
+                                                            false -> case (K =:= "f32-vec") of
+                                                                true -> [subtags | [88]];
+                                                                false -> case ((K =:= "vec") orelse (K =:= "struct")) of
+                                                                    true -> [subtags | [104, 120, 152]];
+                                                                    false -> case (K =:= "raw-f64-struct") of
+                                                                        true -> [subtags | [120]];
+                                                                        false -> case (K =:= "i64-vec") of
+                                                                            true -> [subtags | [136]];
+                                                                            false -> case (K =:= "raw-i64-struct") of
+                                                                                true -> [subtags | [152]];
+                                                                                false -> case (K =:= "map") of
+                                                                                    true -> [subtags | [168]];
+                                                                                    false -> case (K =:= "future") of
+                                                                                        true -> [subtags | [176]];
+                                                                                        false -> case (K =:= "i32-vec") of
+                                                                                            true -> [subtags | [184]];
+                                                                                            false -> case (K =:= "slice") of
+                                                                                                true -> [subtags | [200]];
+                                                                                                false -> case (K =:= "strbuf") of
+                                                                                                    true -> [subtags | [208]];
+                                                                                                    false -> case (K =:= "f64") of
+                                                                                                        true -> [subtags | [216]];
+                                                                                                        false -> case (K =:= "hnode") of
+                                                                                                            true -> [subtags | [232]];
+                                                                                                            false -> case (K =:= "u8-vec") of
+                                                                                                                true -> [subtags | [248]];
+                                                                                                                false -> nil
+                                                                                                            end
                                                                                                         end
                                                                                                     end
                                                                                                 end

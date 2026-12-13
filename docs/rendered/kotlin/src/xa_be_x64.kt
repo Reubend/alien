@@ -1039,6 +1039,9 @@ fun xaBeX64RtFixedArity1(rtName: Any?): Any? {
         xaWordRtArity8P(rtName) != null -> {
             return 8L
         }
+        xaWordRtArity9P(rtName) != null -> {
+            return 9L
+        }
         (charCodeAt(rtName, 3L) == 98L && charCodeAt(rtName, 4L) == 95L) -> {
             return xaBeX64RtFixedArityB(rtName)
         }
@@ -1141,6 +1144,7 @@ fun xaBeX64RtFixedArity2(rtName: Any?): Any? {
                 (rtName == "rt_ffi_free_buf" ||
                     rtName == "rt_ffi_zeroize" ||
                     rtName == "rt_ffi_cbytes_to_val" ||
+                    rtName == "rt_ffi_cmutbytes_to_val" ||
                     rtName == "rt_ffi_handle_set" ||
                     rtName == "rt_ffi_handle_put") -> {
                     return 2L

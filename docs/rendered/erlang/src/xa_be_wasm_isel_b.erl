@@ -5790,16 +5790,13 @@ xa_be_wasm_exp_params_at(Ps, Si, Li, Fx, Mc, Acc) ->
         true -> Acc;
         false ->
             Ty = al_str(al_cdr(al_car(Ps))),
-            case (Ty =:= "c-bytes") of
+            case ((Ty =:= "c-bytes") orelse (Ty =:= "c-mut-bytes")) of
                 true ->
-                    Push = xa_be_wasm_asm(
-                        nil,
-                        lget(Li),
-                        op(173),
-                        lget(al_wrap((Li + 1))),
-                        op(173),
-                        call_fn("rt_ffi_cbytes_to_val", Mc)
-                    ),
+                    Rfn = case (Ty =:= "c-mut-bytes") of
+                        true -> "rt_ffi_cmutbytes_to_val";
+                        false -> "rt_ffi_cbytes_to_val"
+                    end,
+                    Push = xa_be_wasm_asm(nil, lget(Li), op(173), lget(al_wrap((Li + 1))), op(173), call_fn(Rfn, Mc)),
                     xa_be_wasm_exp_params_at(
                         al_cdr(Ps),
                         al_wrap((Si + 1)),
@@ -5830,7 +5827,7 @@ xa_be_wasm_ffi_pvts(Ps, Acc) ->
         true -> lists:reverse(Acc);
         false ->
             Ty = al_str(al_cdr(al_car(Ps))),
-            case (Ty =:= "c-bytes") of
+            case ((Ty =:= "c-bytes") orelse (Ty =:= "c-mut-bytes")) of
                 true -> xa_be_wasm_ffi_pvts(al_cdr(Ps), [127 | al_cons(127, Acc)]);
                 false -> xa_be_wasm_ffi_pvts(al_cdr(Ps), al_cons(xa_be_wasm_ffi_vt(Ty), Acc))
             end

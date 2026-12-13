@@ -5684,7 +5684,9 @@ func xaBeA64PeepAligned8LblP(lbl any) any {
 						case 15:
 							return (alEqual(lbl, "rt_mon_freelist") || alEqual(lbl, "rt_msg_slab_cnt"))
 						case 16:
-							return (alEqual(lbl, "rt_msg_slab_head") || alEqual(lbl, "rt_msg_slab_lock"))
+							return (alEqual(lbl, "rt_msg_slab_head") ||
+								alEqual(lbl, "rt_msg_slab_lock") ||
+								alEqual(lbl, "rt_mut_bytes_gen"))
 						case 17:
 							return (alEqual(lbl, "rt_main_stk_limit") || alEqual(lbl, "rt_media_hw_flags"))
 						case 19:

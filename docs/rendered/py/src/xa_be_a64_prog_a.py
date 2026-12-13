@@ -440,6 +440,8 @@ def xa_be_a64_rt_data_globals_base_core():
         [sym("u64"), 0],
         [sym("lbl"), "rt_ext_bytes_state"],
         [sym("u64"), 0],
+        [sym("lbl"), "rt_mut_bytes_gen"],
+        [sym("u64"), 0],
         [sym("lbl"), "rt_listen_port"],
         [sym("u64"), 0],
         [sym("lbl"), "rt_tcp_conn_cnt"],

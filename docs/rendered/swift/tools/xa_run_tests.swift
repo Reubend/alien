@@ -2879,6 +2879,14 @@ func xrtMtMlJobs(_ cfg: Any?) -> Any? {
             180
         ),
         xrtCmdJob(
+            "export-c-mut-bytes",
+            "",
+            xrtAlnScript(repo, "tests/multi_target/export_c_mut_bytes_test.aln", nil),
+            env,
+            wd,
+            180
+        ),
+        xrtCmdJob(
             "alien-s-freestanding-core",
             "",
             xrtAlnScript(repo, "tests/multi_target/alien_s_freestanding_core_test.aln", nil),

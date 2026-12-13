@@ -448,6 +448,8 @@ xa_be_a64_rt_data_globals_base_core() ->
         [u64, 0],
         [lbl, "rt_ext_bytes_state"],
         [u64, 0],
+        [lbl, "rt_mut_bytes_gen"],
+        [u64, 0],
         [lbl, "rt_listen_port"],
         [u64, 0],
         [lbl, "rt_tcp_conn_cnt"],

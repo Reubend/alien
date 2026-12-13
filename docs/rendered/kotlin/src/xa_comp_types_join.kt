@@ -974,6 +974,9 @@ fun xaGtypPredKindMustP(bn: Any?, k: Any?): Any? {
         bn == "ext-bytes-p" -> {
             return k == "ext-bytes"
         }
+        bn == "mut-bytes-p" -> {
+            return k == "mut-bytes"
+        }
         bn == "pidp" -> {
             return k == "pid"
         }
@@ -1430,6 +1433,7 @@ fun xaGtypNarrowPredType(bn: Any?, cur: Any?, truth: Any?, st0: Any?): Any? {
                     (bn == "slicep" && inner == "slice") ||
                     (bn == "strbufp" && inner == "strbuf") ||
                     (bn == "ext-bytes-p" && inner == "ext-bytes") ||
+                    (bn == "mut-bytes-p" && inner == "mut-bytes") ||
                     (bn == "pidp" &&
                         (inner == "pid" || (pairp(inner) && inner.first == "g" && nth(1L, inner) == "pid"))) ||
                     (xaGtypVnPredMatchP(bn, inner)) != null ||
@@ -1552,6 +1556,13 @@ fun xaGtypNarrowPredType(bn: Any?, cur: Any?, truth: Any?, st0: Any?): Any? {
         bn == "ext-bytes-p" -> {
             if ((xaGtypNarrowScalarOkP(inner, "ext-bytes")) != null) {
                 return Pair(true, "ext-bytes")
+            } else {
+                return Pair(true, "__err__")
+            }
+        }
+        bn == "mut-bytes-p" -> {
+            if ((xaGtypNarrowScalarOkP(inner, "mut-bytes")) != null) {
+                return Pair(true, "mut-bytes")
             } else {
                 return Pair(true, "__err__")
             }
@@ -3085,7 +3096,7 @@ fun xaGtypScalarStrP(t0: Any?): Any? {
         (xaSymLitP(t0) != null ||
             (xaStrIn(
                 t0, "i64", "f64", "bool", "str", "sym", "slice", "strbuf", "ext-bytes",
-                "pid", "fn", "future", "nil"
+                "mut-bytes", "pid", "fn", "future", "nil"
             )) != null))
 }
 
@@ -3227,7 +3238,10 @@ fun xaGtypNolenKnownP(t0: Any?): Any? {
             return xaGtypNolenKnownP(nth(1L, t0))
         }
         stringp(t0) -> {
-            return xaStrIn(t0, "i64", "f64", "bool", "sym", "strbuf", "ext-bytes", "pid", "fn", "future")
+            return xaStrIn(
+                t0, "i64", "f64", "bool", "sym", "strbuf", "ext-bytes", "mut-bytes", "pid",
+                "fn", "future"
+            )
         }
         (pairp(t0) && t0.first == "fn") -> {
             return true
@@ -3250,7 +3264,10 @@ fun xaGtypNolenKnownP(t0: Any?): Any? {
 fun xaGtypNoidxKnownP(t0: Any?): Any? {
     when {
         stringp(t0) -> {
-            return xaStrIn(t0, "i64", "f64", "bool", "sym", "strbuf", "ext-bytes", "pid", "fn", "future", "map")
+            return xaStrIn(
+                t0, "i64", "f64", "bool", "sym", "strbuf", "ext-bytes", "mut-bytes", "pid",
+                "fn", "future", "map"
+            )
         }
         (pairp(t0) && t0.first == "fn") -> {
             return true

@@ -743,6 +743,28 @@ func xaAirRtPalFfiStringsAndCleanup() any {
 					[]any{alSym("ret")},
 				},
 			},
+			[]any{
+				alSym("if"),
+				[]any{alSym("=="), alSym("sz"), 1},
+				[]any{
+					alSym("let"),
+					[]any{
+						[]any{alSym("np"), alSym("ptr"), []any{alSym("i64->ptr"), alSym("node")}},
+						[]any{alSym("tc"), alSym("i64"), []any{alSym("tc-load"), alSym("base")}},
+					},
+					[]any{alSym("store"), alSym("i64"), alSym("np"), 16, 0},
+					[]any{alSym("store"), alSym("i64"), alSym("np"), 24, 0},
+					[]any{alSym("store"), alSym("i64"), alSym("np"), 32, 0},
+					[]any{
+						alSym("store"),
+						alSym("i64"),
+						[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("tc"), 74224}},
+						0,
+						[]any{alSym("load"), alSym("i64"), alSym("np"), 40},
+					},
+					[]any{alSym("ret")},
+				},
+			},
 			[]any{alSym("call-void"), "rt_pal_munmap_raw", alSym("node"), alSym("sz")},
 		},
 		[]any{

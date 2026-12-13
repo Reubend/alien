@@ -2264,6 +2264,7 @@ pub fn xa_gtyp_eff_opaque_atom_ok_p(s: Val) -> Val {
                 "slice",
                 "strbuf",
                 "ext-bytes",
+                "mut-bytes",
                 "pid"
             ),
             || al_or(

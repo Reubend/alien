@@ -1076,7 +1076,7 @@ xa_be_x64_tramp_marshal_args_sysv(Params, Idx, Gi, Fi, So, OuterOff, CSym, Acc) 
                                                 CSym,
                                                 _Th4_7
                                             );
-                                            false -> case (Fty =:= "c-bytes") of
+                                            false -> case ((Fty =:= "c-bytes") orelse (Fty =:= "c-mut-bytes")) of
                                                 true -> LenInStk = (Ngi >= 6),
                                                 LenOff = case al_truthy(LenInStk) of
                                                     true -> al_wrap((208 + Nso));
@@ -1090,10 +1090,14 @@ xa_be_x64_tramp_marshal_args_sysv(Params, Idx, Gi, Fi, So, OuterOff, CSym, Acc) 
                                                     true -> al_wrap((Nso + 8));
                                                     false -> Nso
                                                 end,
+                                                RtFn = case (Fty =:= "c-mut-bytes") of
+                                                    true -> "rt_ffi_cmutbytes_to_val";
+                                                    false -> "rt_ffi_cbytes_to_val"
+                                                end,
                                                 _Th1_8 = A0,
                                                 _Th2_8 = al_cons([2, 7, 10, SrcOff], _Th1_8),
                                                 _Th3_8 = al_cons([2, 6, 10, LenOff], _Th2_8),
-                                                _Th4_8 = al_cons([9, "rt_ffi_cbytes_to_val"], _Th3_8),
+                                                _Th4_8 = al_cons([9, RtFn], _Th3_8),
                                                 _Th5_6 = al_cons([3, 5, GcOff, 0], _Th4_8),
                                                 xa_be_x64_tramp_marshal_args_sysv(
                                                     al_cdr(Params),
@@ -1243,12 +1247,16 @@ xa_be_x64_tramp_marshal_args_win64_at(Params, Idx, Slot, OuterOff, Acc) ->
                                                 OuterOff,
                                                 _Th4_7
                                             );
-                                            false -> case (Fty =:= "c-bytes") of
+                                            false -> case ((Fty =:= "c-bytes") orelse (Fty =:= "c-mut-bytes")) of
                                                 true -> LenOff = xa_be_x64_win64_slot_off(al_wrap((Slot + 1)), nil),
+                                                RtFn = case (Fty =:= "c-mut-bytes") of
+                                                    true -> "rt_ffi_cmutbytes_to_val";
+                                                    false -> "rt_ffi_cbytes_to_val"
+                                                end,
                                                 _Th1_8 = A0,
                                                 _Th2_8 = al_cons([2, 7, 10, SrcOff], _Th1_8),
                                                 _Th3_8 = al_cons([2, 6, 10, LenOff], _Th2_8),
-                                                _Th4_8 = al_cons([9, "rt_ffi_cbytes_to_val"], _Th3_8),
+                                                _Th4_8 = al_cons([9, RtFn], _Th3_8),
                                                 _Th5_4 = al_cons([3, 5, GcOff, 0], _Th4_8),
                                                 xa_be_x64_tramp_marshal_args_win64_at(
                                                     al_cdr(Params),
@@ -2047,7 +2055,7 @@ xa_be_x64_count_param_tys(Params, Ng, Nf) ->
             Fty = xa_be_x64_param_fty(al_car(Params)),
             case ((Fty =:= "f64") orelse (Fty =:= "f32")) of
                 true -> xa_be_x64_count_param_tys(al_cdr(Params), Ng, al_wrap((Nf + 1)));
-                false -> case (Fty =:= "c-bytes") of
+                false -> case ((Fty =:= "c-bytes") orelse (Fty =:= "c-mut-bytes")) of
                     true -> xa_be_x64_count_param_tys(al_cdr(Params), al_wrap((Ng + 2)), Nf);
                     false -> xa_be_x64_count_param_tys(al_cdr(Params), al_wrap((Ng + 1)), Nf)
                 end

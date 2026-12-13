@@ -214,6 +214,7 @@ fn xa_acr_rt_core_env_and_tc_cleanup() -> Val {
                     vec![
                         sym("progn"),
                         vec![sym("store"), sym("i64"), vec![sym("i64->ptr"), vec![sym("+"), sym("tc"), 70064]], 0, 0],
+                        vec![sym("store"), sym("i64"), vec![sym("i64->ptr"), vec![sym("+"), sym("tc"), 74224]], 0, 0],
                         vec![
                             sym("while"),
                             vec![sym("!="), sym("cur"), 0],
@@ -225,8 +226,18 @@ fn xa_acr_rt_core_env_and_tc_cleanup() -> Val {
                                 ],
                                 vec![
                                     sym("if"),
-                                    vec![sym("!="), sym("sz"), 0],
-                                    vec![sym("sys-void"), sym("munmap"), sym("cur"), sym("sz")]
+                                    vec![sym("=="), sym("sz"), 1],
+                                    vec![
+                                        sym("progn"),
+                                        vec![sym("store"), sym("i64"), vec![sym("i64->ptr"), sym("cur")], 16, 0],
+                                        vec![sym("store"), sym("i64"), vec![sym("i64->ptr"), sym("cur")], 24, 0],
+                                        vec![sym("store"), sym("i64"), vec![sym("i64->ptr"), sym("cur")], 32, 0]
+                                    ],
+                                    vec![
+                                        sym("if"),
+                                        vec![sym("u>="), sym("sz"), 4096],
+                                        vec![sym("sys-void"), sym("munmap"), sym("cur"), sym("sz")]
+                                    ]
                                 ],
                                 vec![sym("set!"), sym("cur"), sym("nxt")]
                             ]

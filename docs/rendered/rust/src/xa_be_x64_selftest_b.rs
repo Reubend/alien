@@ -990,15 +990,16 @@ pub fn xa_be_x64_tramp_marshal_args_sysv(params: Val, idx: Val, gi: Val, fi: Val
             let __th_3 = cons(vec![9, "rt_ffi_cstr_to_val"], __th_2);
             let __th_4 = cons(vec![3, 5, gc_off, 0], __th_3);
             xa_be_x64_tramp_marshal_args_sysv(tail(params), al_wrap((idx + 1)), ngi, nfi, nso, outer_off, c_sym, __th_4)
-        } else if (fty == "c-bytes") {
+        } else if ((fty == "c-bytes") || (fty == "c-mut-bytes")) {
             let len_in_stk = (ngi >= 6);
             let len_off = (if al_truthy(&(len_in_stk)) { al_wrap((208 + nso)) } else { al_wrap((ngi * 8)) });
             let ngi2 = (if al_truthy(&(len_in_stk)) { ngi } else { al_wrap((ngi + 1)) });
             let nso2 = (if al_truthy(&(len_in_stk)) { al_wrap((nso + 8)) } else { nso });
+            let rt_fn = (if (fty == "c-mut-bytes") { "rt_ffi_cmutbytes_to_val" } else { "rt_ffi_cbytes_to_val" });
             let __th_1 = a0;
             let __th_2 = cons(vec![2, 7, 10, src_off], __th_1);
             let __th_3 = cons(vec![2, 6, 10, len_off], __th_2);
-            let __th_4 = cons(vec![9, "rt_ffi_cbytes_to_val"], __th_3);
+            let __th_4 = cons(vec![9, rt_fn], __th_3);
             let __th_5 = cons(vec![3, 5, gc_off, 0], __th_4);
             xa_be_x64_tramp_marshal_args_sysv(tail(params), al_wrap((idx + 1)), ngi2, nfi, nso2, outer_off, c_sym, __th_5)
         } else {
@@ -1083,12 +1084,13 @@ fn xa_be_x64_tramp_marshal_args_win64_at(params: Val, idx: Val, slot: Val, outer
             let __th_3 = cons(vec![9, "rt_ffi_cstr_to_val"], __th_2);
             let __th_4 = cons(vec![3, 5, gc_off, 0], __th_3);
             xa_be_x64_tramp_marshal_args_win64_at(tail(params), al_wrap((idx + 1)), al_wrap((slot + 1)), outer_off, __th_4)
-        } else if (fty == "c-bytes") {
+        } else if ((fty == "c-bytes") || (fty == "c-mut-bytes")) {
             let len_off = xa_be_x64_win64_slot_off(al_wrap((slot + 1)), None);
+            let rt_fn = (if (fty == "c-mut-bytes") { "rt_ffi_cmutbytes_to_val" } else { "rt_ffi_cbytes_to_val" });
             let __th_1 = a0;
             let __th_2 = cons(vec![2, 7, 10, src_off], __th_1);
             let __th_3 = cons(vec![2, 6, 10, len_off], __th_2);
-            let __th_4 = cons(vec![9, "rt_ffi_cbytes_to_val"], __th_3);
+            let __th_4 = cons(vec![9, rt_fn], __th_3);
             let __th_5 = cons(vec![3, 5, gc_off, 0], __th_4);
             xa_be_x64_tramp_marshal_args_win64_at(tail(params), al_wrap((idx + 1)), al_wrap((slot + 2)), outer_off, __th_5)
         } else {
@@ -1825,7 +1827,7 @@ pub fn xa_be_x64_count_param_tys(params: Val, ng: Val, nf: Val) -> Val {
         let fty = xa_be_x64_param_fty(head(params));
         if ((fty == "f64") || (fty == "f32")) {
             xa_be_x64_count_param_tys(tail(params), ng, al_wrap((nf + 1)))
-        } else if (fty == "c-bytes") {
+        } else if ((fty == "c-bytes") || (fty == "c-mut-bytes")) {
             xa_be_x64_count_param_tys(tail(params), al_wrap((ng + 2)), nf)
         } else {
             xa_be_x64_count_param_tys(tail(params), al_wrap((ng + 1)), nf)

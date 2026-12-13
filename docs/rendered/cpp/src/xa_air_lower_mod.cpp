@@ -728,6 +728,8 @@ inline std::string al_string_downcase(std::string s) {
     return al_list(al_sym("__xa_b_strbufp"), var_sym);
   } else if (al_equal(pt, "ext-bytes")) {
     return al_list(al_sym("__xa_b_ext-bytes-p"), var_sym);
+  } else if (al_equal(pt, "mut-bytes")) {
+    return al_list(al_sym("__xa_b_mut-bytes-p"), var_sym);
   } else if (al_equal(pt, "pid")) {
     return al_list(al_sym("__xa_b_pidp"), var_sym);
   } else if (al_equal(pt, "future")) {
@@ -1174,6 +1176,7 @@ inline std::string al_string_downcase(std::string s) {
     "__xa_b_slicep",
     "__xa_b_strbufp",
     "__xa_b_ext-bytes-p",
+    "__xa_b_mut-bytes-p",
     "__xa_b_pidp",
     "__xa_b_futurep",
     "__xa_b_i64-vecp",

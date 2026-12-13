@@ -3802,7 +3802,10 @@ function xaBeA64PeepAligned8LblP(lbl) {
                   }
                   case 16n:
                   {
-                    return (al_equal(lbl, "rt_msg_slab_head") || al_equal(lbl, "rt_msg_slab_lock"));
+                    return (
+                      al_equal(lbl, "rt_msg_slab_head") ||
+                      (al_equal(lbl, "rt_msg_slab_lock") || al_equal(lbl, "rt_mut_bytes_gen"))
+                    );
                   }
                   case 17n:
                   {

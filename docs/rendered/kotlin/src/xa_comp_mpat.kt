@@ -600,8 +600,8 @@ fun xaMpatTtPrim(nm: Any?, v: Any?): Any? {
             return listOf("__xa_b_functionp", v)
         }
         (xaStrIn(
-            nm, "slice", "strbuf", "ext-bytes", "pid", "future", "pvec", "i64-vec",
-            "f64-vec", "f32-vec", "i32-vec", "u8-vec"
+            nm, "slice", "strbuf", "ext-bytes", "mut-bytes", "pid", "future", "pvec",
+            "i64-vec", "f64-vec", "f32-vec", "i32-vec", "u8-vec"
         )) != null -> {
             return xaInlineTypeGuardBase(v, nm, null)
         }
@@ -1065,8 +1065,8 @@ fun xaMpatRawtNonnilLoop(stk: Any?, stbl: Any?, tps: Any?): Any? {
                     ((xaStrIn(
                             nm, "i64", "fixnum", "int", "integer", "num", "number", "f64", "float",
                             "str", "string", "pair", "vec", "vector", "tuple", "pvec", "map", "fn",
-                            "function", "slice", "strbuf", "ext-bytes", "pid", "future", "i64-vec",
-                            "f64-vec", "f32-vec", "i32-vec", "u8-vec"
+                            "function", "slice", "strbuf", "ext-bytes", "mut-bytes", "pid", "future",
+                            "i64-vec", "f64-vec", "f32-vec", "i32-vec", "u8-vec"
                         )) != null ||
                         (xaMpatNomInStblP(nm, stbl)) != null)) {
                     return xaMpatRawtNonnilLoop(rem, stbl, tps)

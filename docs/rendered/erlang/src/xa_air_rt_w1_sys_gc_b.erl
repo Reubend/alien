@@ -3424,6 +3424,7 @@ xa_air_rt_w1s_gc_arena_routines_b_part_11() ->
                                 [pend, i64, [load, i64, ['i64->ptr', pe_i], 0]],
                                 [dst, i64, 0]
                             ],
+                            ['if', ['==', sub, 96], [ret, v, 1]],
                             [
                                 'if',
                                 ['u<=', sz, ['-', pend, p0]],

@@ -5348,6 +5348,7 @@ def xa_air_rt_w1s_gc_arena_routines_b_part_11():
                                 [sym("pend"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("pe_i")], 0]],
                                 [sym("dst"), sym("i64"), 0]
                             ],
+                            [sym("if"), [sym("=="), sym("sub"), 96], [sym("ret"), sym("v"), 1]],
                             [
                                 sym("if"),
                                 [sym("u<="), sym("sz"), [sym("-"), sym("pend"), sym("p0")]],

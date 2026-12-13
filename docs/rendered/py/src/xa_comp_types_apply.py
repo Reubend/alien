@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 70 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 71 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1423,6 +1423,61 @@ def xa_gtyp_case_has_def_p(cls, hasdef):
         else:
             return xa_gtyp_case_has_def_p(tail(cls), (hasdef if al_truthy(hasdef) else xa_case_is_def_head_p(head(cl))))
 
+# Expected argument type for `mut-bytes-*` builtins at `(argc, idx)`, or `0` (any).
+def xa_typ_mut_bytes_arg_type(hn, argc, idx):
+    if (not al_truthy(string_eq_at(hn, 0, "mut-bytes-"))):
+        return 0
+    elif (al_equal(argc, 1) and al_equal(hn, "mut-bytes-len")):
+        return "mut-bytes"
+    elif (al_equal(argc, 2) and
+        al_truthy(xa_str_in(hn, "mut-bytes-u8-at", "mut-bytes-u16-at", "mut-bytes-u32-at", "mut-bytes-i64-at"))):
+        if al_equal(idx, 0):
+            return "mut-bytes"
+        else:
+            return 1
+    elif (al_equal(argc, 3) and
+        al_truthy(xa_str_in(hn, "mut-bytes-set-u8!", "mut-bytes-set-u16!", "mut-bytes-set-u32!"))):
+        if al_equal(idx, 0):
+            return "mut-bytes"
+        else:
+            return 1
+    elif (al_equal(argc, 3) and al_equal(hn, "mut-bytes-set-i64!")):
+        if al_equal(idx, 0):
+            return "mut-bytes"
+        elif al_equal(idx, 1):
+            return 1
+        else:
+            return "int"
+    elif (al_equal(argc, 4) and al_equal(hn, "mut-bytes-fill!")):
+        if al_equal(idx, 0):
+            return "mut-bytes"
+        else:
+            return 1
+    elif (al_equal(argc, 5) and al_equal(hn, "mut-bytes-copy-from!")):
+        if al_equal(idx, 0):
+            return "mut-bytes"
+        elif al_equal(idx, 2):
+            return 0
+        else:
+            return 1
+    elif (al_equal(argc, 6) and al_equal(hn, "mut-bytes-swizzle4!")):
+        if al_equal(idx, 0):
+            return "mut-bytes"
+        elif al_equal(idx, 2):
+            return 0
+        else:
+            return 1
+    elif (al_equal(argc, 9) and
+        al_truthy(xa_str_in(hn, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!"))):
+        if al_equal(idx, 2):
+            return "mut-bytes"
+        elif (al_equal(idx, 4) or al_equal(idx, 6)):
+            return 0
+        else:
+            return 1
+    else:
+        return 0
+
 # Tests whether a resolved generic type never holds `nil` at runtime: scalar, string, symbol, slice, pid, packed
 # vector, struct/ADT, function and non-`list` container types; `any`, `bool`, `list`, `(? T)` and variables may.
 def xa_gtyp_never_nil_p(tp):
@@ -1440,6 +1495,7 @@ def xa_gtyp_never_nil_p(tp):
                     "slice",
                     "strbuf",
                     "ext-bytes",
+                    "mut-bytes",
                     "pid",
                     "vec",
                     "pvec",

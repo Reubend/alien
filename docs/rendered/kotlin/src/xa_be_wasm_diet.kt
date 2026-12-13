@@ -7727,6 +7727,8 @@ private fun xaBeWasmExpProots(ps: Any?, acc: Any?): Any? {
                 "bool"(Pair("rt_ffi_bool_to_val", acc)),
                 "f64"("f32")(Pair("rt_ffi_box_f64", acc)),
                 "c-str"(Pair("rt_ffi_cstr_to_val", acc)),
+                "c-bytes"(Pair("rt_ffi_cbytes_to_val", acc)),
+                "c-mut-bytes"(Pair("rt_ffi_cmutbytes_to_val", acc)),
                 `else`(acc)
             )
         )

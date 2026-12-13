@@ -2797,6 +2797,8 @@ func xaInlineTypeGuardBase(vsym any, pt any, st0 any) any {
 		return []any{alSym("__xa_b_strbufp"), vsym}
 	} else if alEqual(pt, "ext-bytes") {
 		return []any{alSym("__xa_b_ext-bytes-p"), vsym}
+	} else if alEqual(pt, "mut-bytes") {
+		return []any{alSym("__xa_b_mut-bytes-p"), vsym}
 	} else if alEqual(pt, "pid") {
 		return []any{alSym("__xa_b_pidp"), vsym}
 	} else if alEqual(pt, "future") {
@@ -3086,6 +3088,7 @@ func xaLamRtTailGuardKind(pt any) any {
 			"map",
 			"slice",
 			"ext-bytes",
+			"mut-bytes",
 			"pid",
 			"future",
 			"i64-vec",

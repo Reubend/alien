@@ -1622,6 +1622,8 @@ template <typename Tk = AlVal, typename Tv = AlVal>
     return int64_t{7};
   } else if (al_truthy(xa_word_rt_arity8_p(rt_name))) {
     return int64_t{8};
+  } else if (al_truthy(xa_word_rt_arity9_p(rt_name))) {
+    return int64_t{9};
   } else if ((al_at_c<3>(rt_name) == int64_t{98}) && (al_at_c<4>(rt_name) == int64_t{95})) {
     return xa_be_x64_rt_fixed_arity_b(rt_name);
   } else {
@@ -1709,6 +1711,7 @@ template <typename Tk = AlVal, typename Tv = AlVal>
         } else if (al_equal(rt_name, "rt_ffi_free_buf") ||
           al_equal(rt_name, "rt_ffi_zeroize") ||
           al_equal(rt_name, "rt_ffi_cbytes_to_val") ||
+          al_equal(rt_name, "rt_ffi_cmutbytes_to_val") ||
           al_equal(rt_name, "rt_ffi_handle_set") ||
           al_equal(rt_name, "rt_ffi_handle_put")) {
           return int64_t{2};

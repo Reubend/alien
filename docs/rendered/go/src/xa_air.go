@@ -1432,6 +1432,8 @@ func xaAirKindInfoLo(name any) any {
 		return []any{136, 5, -5, -1, true}
 	} else if alEqual(name, "map") {
 		return []any{168, 5, -5, 11, nil}
+	} else if alEqual(name, "mut-bytes") {
+		return []any{96, 5, -5, 27, nil}
 	} else {
 		return nil
 	}

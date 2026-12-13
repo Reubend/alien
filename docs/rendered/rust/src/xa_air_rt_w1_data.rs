@@ -1010,6 +1010,7 @@ pub fn xa_air_rt_w1d_data() -> Val {
         vec![sym("data"), "rt_d_fmt_i32v_pfx", "string", "#<i32-vec:"],
         vec![sym("data"), "rt_d_fmt_u8v_pfx", "string", "#<u8-vec:"],
         vec![sym("data"), "rt_d_fmt_eb_pfx", "string", "#<ext-bytes len="],
+        vec![sym("data"), "rt_d_fmt_mb", "string", "#<mut-bytes>"],
         vec![sym("data"), "rt_d_msg_eb_nothash", "string", "ext-bytes: not-hashable\n"],
         vec![sym("data"), "rt_d_ef_strbuf", "string", "strbuf: expected builder, got "],
         vec![sym("data"), "rt_d_fmt_gt", "string", ">"],

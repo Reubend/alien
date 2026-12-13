@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 70 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 71 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1523,6 +1523,70 @@ pub fn xa_gtyp_case_has_def_p(cls: Val, hasdef: Val) -> Val {
     }
 }
 
+/// Expected argument type for `mut-bytes-*` builtins at `(argc, idx)`, or `0` (any).
+pub fn xa_typ_mut_bytes_arg_type(hn: Val, argc: Val, idx: Val) -> Val {
+    if (!(al_truthy(&(string_eq_at(hn, 0, "mut-bytes-"))))) {
+        0
+    } else if ((argc == 1) && (hn == "mut-bytes-len")) {
+        "mut-bytes"
+    } else if ((argc == 2) &&
+        al_truthy(&(xa_str_in(hn, "mut-bytes-u8-at", "mut-bytes-u16-at", "mut-bytes-u32-at", "mut-bytes-i64-at")))) {
+        if (idx == 0) {
+            "mut-bytes"
+        } else {
+            1
+        }
+    } else if ((argc == 3) &&
+        al_truthy(&(xa_str_in(hn, "mut-bytes-set-u8!", "mut-bytes-set-u16!", "mut-bytes-set-u32!")))) {
+        if (idx == 0) {
+            "mut-bytes"
+        } else {
+            1
+        }
+    } else if ((argc == 3) && (hn == "mut-bytes-set-i64!")) {
+        if (idx == 0) {
+            "mut-bytes"
+        } else if (idx == 1) {
+            1
+        } else {
+            "int"
+        }
+    } else if ((argc == 4) && (hn == "mut-bytes-fill!")) {
+        if (idx == 0) {
+            "mut-bytes"
+        } else {
+            1
+        }
+    } else if ((argc == 5) && (hn == "mut-bytes-copy-from!")) {
+        if (idx == 0) {
+            "mut-bytes"
+        } else if (idx == 2) {
+            0
+        } else {
+            1
+        }
+    } else if ((argc == 6) && (hn == "mut-bytes-swizzle4!")) {
+        if (idx == 0) {
+            "mut-bytes"
+        } else if (idx == 2) {
+            0
+        } else {
+            1
+        }
+    } else if ((argc == 9) &&
+        al_truthy(&(xa_str_in(hn, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!")))) {
+        if (idx == 2) {
+            "mut-bytes"
+        } else if ((idx == 4) || (idx == 6)) {
+            0
+        } else {
+            1
+        }
+    } else {
+        0
+    }
+}
+
 /// Tests whether a resolved generic type never holds `nil` at runtime: scalar, string, symbol, slice, pid, packed
 /// vector, struct/ADT, function and non-`list` container types; `any`, `bool`, `list`, `(? T)` and variables may.
 pub fn xa_gtyp_never_nil_p(tp: Val) -> Val {
@@ -1540,6 +1604,7 @@ pub fn xa_gtyp_never_nil_p(tp: Val) -> Val {
                     "slice",
                     "strbuf",
                     "ext-bytes",
+                    "mut-bytes",
                     "pid",
                     "vec",
                     "pvec",

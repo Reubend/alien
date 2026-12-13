@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 182 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 183 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_word_builtin_info/1, xa_word_push_p/1, xa_word_pushf_p/1, xa_word_pure2_p/1, xa_word_f64load_p/1, xa_word_case_p/1, xa_word_xxh_p/1, xa_word_aead4_p/1, xa_word_keccak_p/2, xa_word_sha512_p/1, xa_word_blake2b_p/2, xa_word_sha1_p/2, xa_word_hmac_keyed_p/2, xa_word_modexp_p/2, xa_word_ret_type/2, xa_word_arg_type/3, xa_word_rt_f64_p/1, xa_word_rt_bitop_p/1, xa_word_bitop_lop/1, xa_word_rt_bits_p/1, xa_word_rt_kind/1, xa_word_strbuf_rt_p/1, xa_word_rt_kind_fact/1, xa_word_rt_fix_p/1, xa_word_rt_fixres_p/1, xa_word_rt_nogc_p/1, xa_word_rt_arity2_p/1, xa_word_rt_arity1_p/1, xa_word_ntt_rt_p/1, xa_word_rt_arity3_p/1, xa_word_rt_arity5_p/1, xa_word_rt_arity6_p/1, xa_word_rt_arity7_p/1, xa_word_rt_arity8_p/1, xa_word_rt_arity4_p/1, xa_word_abi_arity_ok_p/2, xa_word_abi_selftest/0, xa_word_push_rt_width/1, xa_word_pushf_rt_width/1, xa_word_u8load_width/1, xa_word_u8set_width/1, xa_word_load_rt_kind/1, xa_air_h2l_word_p/7, xa_air_h2l_word_pushf_p/4, xa_air_h2l_word_emit/10, xa_air_h2l_word_emit_mulhi/8, xa_air_h2l_word_guard/5, xa_air_h2l_word_owner_guard/4, xa_air_h2l_word_push_store/5, xa_air_h2l_word_emit_push/7, xa_air_h2l_word_push_val/6, xa_air_h2l_word_push_raw/4, xa_air_h2l_word_push_cold/4, xa_air_h2l_word_span/1, xa_air_h2l_word_mem/1, xa_air_h2l_word_value/4, xa_air_h2l_word_str_guards/7, xa_air_h2l_word_fix_check/6, xa_air_h2l_emit_str_word/10, xa_air_h2l_word_emit_wide/10, xa_air_h2l_word_bounds_tr/7, xa_air_h2l_word_guard_trap/8, xa_air_h2l_word_raw_idx/4, xa_air_h2l_word_bounds/7, xa_air_h2l_word_f64_p/3, xa_air_h2l_word_f64_load/5, xa_air_h2l_word_emit_f64/12, xa_air_h2l_word_f2b_p/4, xa_air_h2l_word_emit_f2b/4, xa_air_h2l_word_b2f_p/3, xa_air_h2l_word_b2f_big/5, xa_air_h2l_word_emit_b2f/6, xa_air_h2l_word_bitop_p/4, xa_air_h2l_word_emit_bitop/5, xa_air_h2l_word_u8load_raw/5, xa_air_h2l_word_emit_u8load/9, xa_air_h2l_word_u8set_store/6, xa_air_h2l_word_emit_u8set/8, xa_word_u64_cw_rt_kind/1, xa_word_u64_bclo_specs/0, xa_word_u64_rt1_p/1, xa_word_u64_rt2_p/1, xa_word_u64_rt_p/1, xa_word_u64_canon_rt_p/1, xa_word_u64_bin_lop/1, xa_word_u64_cmp_lop/1, xa_word_u64_norm_i64/1, xa_word_u64_const_i64/4, xa_word_u64_const_canon/4, xa_word_u64_put_map/4, xa_word_u64_lookup/2, xa_word_u64_lookup_canon/2, xa_word_u64_lookup_signed/2, xa_word_u64_has_call_blks/3, xa_word_u64_has_call_insts/3, xa_word_u64_peel_clean_blks/3, xa_word_u64_peel_clean_insts/3, xa_word_u64_peel_edges/5, xa_word_u64_peel_term_edges/3, xa_word_u64_peel_prod_p/3, xa_word_u64_peel_param_ok/7, xa_word_u64_peel_any_param/6, xa_word_u64_peel_sfx/3, xa_word_u64_peel_sfx_free_p/2, xa_word_u64_peel_maps/6, xa_word_u64_peel_add_ps/3, xa_word_u64_peel_add_is/5, xa_word_u64_peel_add_ds/3, xa_word_u64_peel_facts/3, xa_word_u64_peel_vops/3, xa_word_u64_peel_bref/5, xa_word_u64_peel_ops/6, xa_word_u64_peel_ps/3, xa_word_u64_vec_to_list/4, xa_word_u64_peel_is/6, xa_word_u64_peel_ds/3, xa_word_u64_drop_lh/2, xa_word_u64_peel_orig/6, xa_word_u64_peel_clone/6, xa_word_u64_peel_entry/2, xa_word_u64_prod_kind/4, xa_word_u64_scan_prods/10, xa_word_u64_scan_prods_is/11, xa_word_u64_cons_kind/5, xa_word_u64_param_cands/7, xa_word_u64_add_bcands/4, xa_word_u64_edge_ok_p/9, xa_word_u64_edge_prune/11, xa_word_u64_edge_prune_ps/11, xa_word_u64_edges_all_ok/9, xa_word_u64_edge_fix/9, xa_word_u64_mark_box/4, xa_word_u64_scan_puses/14, xa_word_u64_scan_puses_is/8, xa_word_u64_scan_tm_ops/6, xa_word_u64_scan_edge_deps/6, xa_word_u64_filter_umat/4, xa_word_u64_filter_names/3, xa_word_u64_eq_edge_ok_p/8, xa_word_u64_eq_edges_ok/9, xa_word_u64_eq_prune_blks/12, xa_word_u64_eq_prune_ps/12, xa_word_u64_eq_fix/16, xa_word_u64_param_names/3, xa_word_u64_mark_arg/6, xa_word_u64_scan_elide/12, xa_word_u64_scan_elide_is/11, xa_word_u64_ev_bad/12, xa_word_u64_init/11, xa_word_u64_block_params/3, xa_word_u64_blk_setup/9, xa_word_u64_mat_blk/3, xa_word_u64_edge_arg/5, xa_word_u64_edge_args/7, xa_word_u64_term_ops/7, xa_word_u64_close_both/6, xa_word_u64_unbox_op/6, xa_word_u64_as_var/2, xa_word_u64_box_to/5, xa_word_u64_bin_fixsafe_p/3, xa_word_u64_emit_rot/5, xa_word_u64_emit_udiv/5, xa_word_u64_call_p/4, xa_word_u64_emit/8, xa_word_l_ops_has_var_p/2, xa_word_l_cse_addc_fn/1, xa_word_l_sr_umulh/4, xa_word_l_fold_loadx_add/6, xa_word_l_sc_check_imm/4, xa_word_l_sr_umulh_step/29, xa_word_l_sc_resolve_param/13, xa_word_kd_caller_u64_const/3]).
+-export([xa_word_builtin_info/1, xa_word_push_p/1, xa_word_pushf_p/1, xa_word_pure2_p/1, xa_word_f64load_p/1, xa_word_case_p/1, xa_word_xxh_p/1, xa_word_aead4_p/1, xa_word_keccak_p/2, xa_word_sha512_p/1, xa_word_blake2b_p/2, xa_word_sha1_p/2, xa_word_hmac_keyed_p/2, xa_word_modexp_p/2, xa_word_ret_type/2, xa_word_arg_type/3, xa_word_rt_f64_p/1, xa_word_rt_bitop_p/1, xa_word_bitop_lop/1, xa_word_rt_bits_p/1, xa_word_rt_kind/1, xa_word_strbuf_rt_p/1, xa_word_rt_kind_fact/1, xa_word_rt_fix_p/1, xa_word_rt_fixres_p/1, xa_word_rt_nogc_p/1, xa_word_rt_arity2_p/1, xa_word_rt_arity1_p/1, xa_word_ntt_rt_p/1, xa_word_rt_arity3_p/1, xa_word_rt_arity5_p/1, xa_word_rt_arity6_p/1, xa_word_rt_arity7_p/1, xa_word_rt_arity8_p/1, xa_word_rt_arity4_p/1, xa_word_rt_arity9_p/1, xa_word_abi_arity_ok_p/2, xa_word_abi_selftest/0, xa_word_push_rt_width/1, xa_word_pushf_rt_width/1, xa_word_u8load_width/1, xa_word_u8set_width/1, xa_word_load_rt_kind/1, xa_air_h2l_word_p/7, xa_air_h2l_word_pushf_p/4, xa_air_h2l_word_emit/10, xa_air_h2l_word_emit_mulhi/8, xa_air_h2l_word_guard/5, xa_air_h2l_word_owner_guard/4, xa_air_h2l_word_push_store/5, xa_air_h2l_word_emit_push/7, xa_air_h2l_word_push_val/6, xa_air_h2l_word_push_raw/4, xa_air_h2l_word_push_cold/4, xa_air_h2l_word_span/1, xa_air_h2l_word_mem/1, xa_air_h2l_word_value/4, xa_air_h2l_word_str_guards/7, xa_air_h2l_word_fix_check/6, xa_air_h2l_emit_str_word/10, xa_air_h2l_word_emit_wide/10, xa_air_h2l_word_bounds_tr/7, xa_air_h2l_word_guard_trap/8, xa_air_h2l_word_raw_idx/4, xa_air_h2l_word_bounds/7, xa_air_h2l_word_f64_p/3, xa_air_h2l_word_f64_load/5, xa_air_h2l_word_emit_f64/12, xa_air_h2l_word_f2b_p/4, xa_air_h2l_word_emit_f2b/4, xa_air_h2l_word_b2f_p/3, xa_air_h2l_word_b2f_big/5, xa_air_h2l_word_emit_b2f/6, xa_air_h2l_word_bitop_p/4, xa_air_h2l_word_emit_bitop/5, xa_air_h2l_word_u8load_raw/5, xa_air_h2l_word_emit_u8load/9, xa_air_h2l_word_u8set_store/6, xa_air_h2l_word_emit_u8set/8, xa_word_u64_cw_rt_kind/1, xa_word_u64_bclo_specs/0, xa_word_u64_rt1_p/1, xa_word_u64_rt2_p/1, xa_word_u64_rt_p/1, xa_word_u64_canon_rt_p/1, xa_word_u64_bin_lop/1, xa_word_u64_cmp_lop/1, xa_word_u64_norm_i64/1, xa_word_u64_const_i64/4, xa_word_u64_const_canon/4, xa_word_u64_put_map/4, xa_word_u64_lookup/2, xa_word_u64_lookup_canon/2, xa_word_u64_lookup_signed/2, xa_word_u64_has_call_blks/3, xa_word_u64_has_call_insts/3, xa_word_u64_peel_clean_blks/3, xa_word_u64_peel_clean_insts/3, xa_word_u64_peel_edges/5, xa_word_u64_peel_term_edges/3, xa_word_u64_peel_prod_p/3, xa_word_u64_peel_param_ok/7, xa_word_u64_peel_any_param/6, xa_word_u64_peel_sfx/3, xa_word_u64_peel_sfx_free_p/2, xa_word_u64_peel_maps/6, xa_word_u64_peel_add_ps/3, xa_word_u64_peel_add_is/5, xa_word_u64_peel_add_ds/3, xa_word_u64_peel_facts/3, xa_word_u64_peel_vops/3, xa_word_u64_peel_bref/5, xa_word_u64_peel_ops/6, xa_word_u64_peel_ps/3, xa_word_u64_vec_to_list/4, xa_word_u64_peel_is/6, xa_word_u64_peel_ds/3, xa_word_u64_drop_lh/2, xa_word_u64_peel_orig/6, xa_word_u64_peel_clone/6, xa_word_u64_peel_entry/2, xa_word_u64_prod_kind/4, xa_word_u64_scan_prods/10, xa_word_u64_scan_prods_is/11, xa_word_u64_cons_kind/5, xa_word_u64_param_cands/7, xa_word_u64_add_bcands/4, xa_word_u64_edge_ok_p/9, xa_word_u64_edge_prune/11, xa_word_u64_edge_prune_ps/11, xa_word_u64_edges_all_ok/9, xa_word_u64_edge_fix/9, xa_word_u64_mark_box/4, xa_word_u64_scan_puses/14, xa_word_u64_scan_puses_is/8, xa_word_u64_scan_tm_ops/6, xa_word_u64_scan_edge_deps/6, xa_word_u64_filter_umat/4, xa_word_u64_filter_names/3, xa_word_u64_eq_edge_ok_p/8, xa_word_u64_eq_edges_ok/9, xa_word_u64_eq_prune_blks/12, xa_word_u64_eq_prune_ps/12, xa_word_u64_eq_fix/16, xa_word_u64_param_names/3, xa_word_u64_mark_arg/6, xa_word_u64_scan_elide/12, xa_word_u64_scan_elide_is/11, xa_word_u64_ev_bad/12, xa_word_u64_init/11, xa_word_u64_block_params/3, xa_word_u64_blk_setup/9, xa_word_u64_mat_blk/3, xa_word_u64_edge_arg/5, xa_word_u64_edge_args/7, xa_word_u64_term_ops/7, xa_word_u64_close_both/6, xa_word_u64_unbox_op/6, xa_word_u64_as_var/2, xa_word_u64_box_to/5, xa_word_u64_bin_fixsafe_p/3, xa_word_u64_emit_rot/5, xa_word_u64_emit_udiv/5, xa_word_u64_call_p/4, xa_word_u64_emit/8, xa_word_l_ops_has_var_p/2, xa_word_l_cse_addc_fn/1, xa_word_l_sr_umulh/4, xa_word_l_fold_loadx_add/6, xa_word_l_sc_check_imm/4, xa_word_l_sr_umulh_step/29, xa_word_l_sc_resolve_param/13, xa_word_kd_caller_u64_const/3]).
 
 %% Builtin table partition for the word builtins, consulted by xa-builtin-info-b, -fx and -st after their own
 %% entries: `(arity direct-rt-label closure-rt-label)`, or nil for any other name.
@@ -966,23 +966,28 @@ xa_word_rt_kind(Rtn) ->
                             "rt_fbip_u8_vec_vp8_lpf"
                         )) of
                             true -> "u8-vec";
-                            false -> case al_truthy(xa_str_in(
-                                Rtn,
-                                "rt_b_u8_vec_resample_h",
-                                "rt_fbip_u8_vec_resample_h",
-                                "rt_b_i32_vec_argon2_fill_block",
-                                "rt_fbip_i32_vec_argon2_fill_block",
-                                "rt_b_i32_vec_vp8l_xform",
-                                "rt_fbip_i32_vec_vp8l_xform",
-                                "rt_b_i32_vec_jpeg_idct8x8",
-                                "rt_fbip_i32_vec_jpeg_idct8x8"
-                            )) of
-                                true -> "i32-vec";
-                                false -> case al_truthy(xa_str_in(Rtn, "rt_b_i64_vec_jpeg_fdct8x8", "rt_fbip_i64_vec_jpeg_fdct8x8")) of
-                                    true -> "i64-vec";
-                                    false -> case al_truthy(xa_word_strbuf_rt_p(Rtn)) of
-                                        true -> "strbuf";
-                                        false -> nil
+                            false -> case (is_list(Rtn) andalso
+                                (al_truthy(string_eq_at(Rtn, 0, "rt_b_r5_")) orelse
+                                    al_truthy(string_eq_at(Rtn, 0, "rt_fbip_r5_")))) of
+                                true -> "u8-vec";
+                                false -> case al_truthy(xa_str_in(
+                                    Rtn,
+                                    "rt_b_u8_vec_resample_h",
+                                    "rt_fbip_u8_vec_resample_h",
+                                    "rt_b_i32_vec_argon2_fill_block",
+                                    "rt_fbip_i32_vec_argon2_fill_block",
+                                    "rt_b_i32_vec_vp8l_xform",
+                                    "rt_fbip_i32_vec_vp8l_xform",
+                                    "rt_b_i32_vec_jpeg_idct8x8",
+                                    "rt_fbip_i32_vec_jpeg_idct8x8"
+                                )) of
+                                    true -> "i32-vec";
+                                    false -> case al_truthy(xa_str_in(Rtn, "rt_b_i64_vec_jpeg_fdct8x8", "rt_fbip_i64_vec_jpeg_fdct8x8")) of
+                                        true -> "i64-vec";
+                                        false -> case al_truthy(xa_word_strbuf_rt_p(Rtn)) of
+                                            true -> "strbuf";
+                                            false -> nil
+                                        end
                                     end
                                 end
                             end
@@ -1100,6 +1105,19 @@ xa_word_rt_nogc_p(Rtn) ->
                                 "rt_ext_bytes_crc32c",
                                 "rt_ext_bytes_f32_dot_at_u",
                                 "rt_ext_bytes_f32_l2_at_u",
+                                "rt_mut_bytes_len",
+                                "rt_mut_bytes_u8_at",
+                                "rt_mut_bytes_u16_at",
+                                "rt_mut_bytes_u32_at",
+                                "rt_mut_bytes_set_u8",
+                                "rt_mut_bytes_set_u16",
+                                "rt_mut_bytes_set_u32",
+                                "rt_mut_bytes_set_i64",
+                                "rt_mut_bytes_fill",
+                                "rt_mut_bytes_copy_from",
+                                "rt_mut_bytes_swizzle4",
+                                "rt_mut_bytes_color_conv",
+                                "rt_mut_bytes_png_unfilter",
                                 "rt_w1d_val_to_low_u64",
                                 "rt_b_u64_add_carry",
                                 "rt_b_u64_sub_borrow",
@@ -1144,7 +1162,11 @@ xa_word_rt_arity2_p(Rtn) ->
                                         "rt_ext_bytes_u32_at",
                                         "rt_ext_bytes_i64_at",
                                         "rt_ext_bytes_u64_at",
-                                        "rt_ext_bytes_eq"
+                                        "rt_ext_bytes_eq",
+                                        "rt_mut_bytes_u8_at",
+                                        "rt_mut_bytes_u16_at",
+                                        "rt_mut_bytes_u32_at",
+                                        "rt_mut_bytes_i64_at"
                                     ) of
                                         AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
                                         _ ->
@@ -1208,6 +1230,8 @@ xa_word_rt_arity1_p(Rtn) ->
                                 "rt_ext_bytes_from_str",
                                 "rt_ext_bytes_len",
                                 "rt_ffi_ext_bytes_wrap",
+                                "rt_mut_bytes_p",
+                                "rt_mut_bytes_len",
                                 "rt_b_secret_slot_from_bytes",
                                 "rt_b_secret_slot_random",
                                 "rt_b_secret_slot_len",
@@ -1258,7 +1282,11 @@ xa_word_rt_arity3_p(Rtn) ->
         "rt_fbip_u8_vec_set_u56",
         "rt_ext_bytes_slice",
         "rt_ext_bytes_to_str",
-        "rt_ext_bytes_eq_str_at"
+        "rt_ext_bytes_eq_str_at",
+        "rt_mut_bytes_set_u8",
+        "rt_mut_bytes_set_u16",
+        "rt_mut_bytes_set_u32",
+        "rt_mut_bytes_set_i64"
     ).
 
 %% Runtime labels taking exactly five arguments for the backend ABI descriptors: parameterized BLAKE2b, SecretSlot AEAD,
@@ -1279,7 +1307,8 @@ xa_word_rt_arity5_p(Rtn) ->
         "rt_r4_macc_u8_hw",
         "rt_r5_png_unfilter_hw",
         "rt_b_i32_vec_jpeg_idct8x8",
-        "rt_fbip_i32_vec_jpeg_idct8x8"
+        "rt_fbip_i32_vec_jpeg_idct8x8",
+        "rt_mut_bytes_copy_from"
     ).
 
 %% Runtime labels taking exactly six arguments for the backend ABI descriptors: R4/R5 6-arg builtins and HW leaves.
@@ -1299,7 +1328,8 @@ xa_word_rt_arity6_p(Rtn) ->
         "rt_b_i32_vec_vp8l_xform",
         "rt_fbip_i32_vec_vp8l_xform",
         "rt_b_u8_vec_vp8_lpf",
-        "rt_fbip_u8_vec_vp8_lpf"
+        "rt_fbip_u8_vec_vp8_lpf",
+        "rt_mut_bytes_swizzle4"
     ).
 
 %% Runtime labels taking exactly seven arguments for the backend ABI descriptors: R4/R5 7-arg builtins.
@@ -1379,10 +1409,27 @@ xa_word_rt_arity4_p(Rtn) ->
         "rt_adler32_hw",
         "rt_b_u8_vec_fill",
         "rt_fbip_u8_vec_fill",
+        "rt_mut_bytes_fill",
         "rt_r5_vp8l_xform_hw",
         "rt_r5_idct8x8_hw",
         "rt_r5_vp8_lpf_hw"
     ).
+
+%% Runtime labels taking exactly nine arguments: R5 per-codec entrypoints and `mut-bytes` 9-arg pixel kernels.
+xa_word_rt_arity9_p(Rtn) ->
+    case is_list(Rtn) of
+        true ->
+            case string_eq_at(Rtn, 0, "rt_b_r5_") of
+                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                _ ->
+                    case string_eq_at(Rtn, 0, "rt_fbip_r5_") of
+                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                        _ ->
+                            ((Rtn =:= "rt_mut_bytes_color_conv") orelse (Rtn =:= "rt_mut_bytes_png_unfilter"))
+                    end
+            end;
+        false -> nil
+    end.
 
 %% True when both backend kits give runtime label `rtn` the fixed arity `n`.
 xa_word_abi_arity_ok_p(Rtn, N) ->

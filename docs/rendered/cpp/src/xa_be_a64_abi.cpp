@@ -858,6 +858,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return int64_t{7};
   } else if (al_truthy(xa_word_rt_arity8_p(rt_name))) {
     return int64_t{8};
+  } else if (al_truthy(xa_word_rt_arity9_p(rt_name))) {
+    return int64_t{9};
   } else {
     const auto xar_case_k = al_len(rt_name);
     if (al_is_int(xar_case_k)) {
@@ -1328,6 +1330,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       {
         if (al_equal(rt_name, "rt_b_unix_write_bounded")) {
           return int64_t{3};
+        } else if (al_equal(rt_name, "rt_ffi_cmutbytes_to_val")) {
+          return int64_t{2};
         } else {
           return int64_t{-1};
         }

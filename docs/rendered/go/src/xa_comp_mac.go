@@ -1628,6 +1628,36 @@ func xaBuiltinInfoM(name any) any {
 		return []any{2, "rt_b_map_del", "rt_clo_map_del"}
 	} else if alEqual(name, "map-len") {
 		return []any{1, "rt_b_map_len", "rt_clo_map_len"}
+	} else if alEqual(name, "mut-bytes-p") {
+		return []any{1, "rt_mut_bytes_p", "rt_clo_mut_bytes_p"}
+	} else if alEqual(name, "mut-bytes-len") {
+		return []any{1, "rt_mut_bytes_len", "rt_clo_mut_bytes_len"}
+	} else if alEqual(name, "mut-bytes-u8-at") {
+		return []any{2, "rt_mut_bytes_u8_at", "rt_clo_mut_bytes_u8_at"}
+	} else if alEqual(name, "mut-bytes-u16-at") {
+		return []any{2, "rt_mut_bytes_u16_at", "rt_clo_mut_bytes_u16_at"}
+	} else if alEqual(name, "mut-bytes-u32-at") {
+		return []any{2, "rt_mut_bytes_u32_at", "rt_clo_mut_bytes_u32_at"}
+	} else if alEqual(name, "mut-bytes-i64-at") {
+		return []any{2, "rt_mut_bytes_i64_at", "rt_clo_mut_bytes_i64_at"}
+	} else if alEqual(name, "mut-bytes-set-u8!") {
+		return []any{3, "rt_mut_bytes_set_u8", "rt_clo_mut_bytes_set_u8"}
+	} else if alEqual(name, "mut-bytes-set-u16!") {
+		return []any{3, "rt_mut_bytes_set_u16", "rt_clo_mut_bytes_set_u16"}
+	} else if alEqual(name, "mut-bytes-set-u32!") {
+		return []any{3, "rt_mut_bytes_set_u32", "rt_clo_mut_bytes_set_u32"}
+	} else if alEqual(name, "mut-bytes-set-i64!") {
+		return []any{3, "rt_mut_bytes_set_i64", "rt_clo_mut_bytes_set_i64"}
+	} else if alEqual(name, "mut-bytes-fill!") {
+		return []any{4, "rt_mut_bytes_fill", "rt_clo_mut_bytes_fill"}
+	} else if alEqual(name, "mut-bytes-copy-from!") {
+		return []any{5, "rt_mut_bytes_copy_from", "rt_clo_mut_bytes_copy_from"}
+	} else if alEqual(name, "mut-bytes-swizzle4!") {
+		return []any{6, "rt_mut_bytes_swizzle4", "rt_clo_mut_bytes_swizzle4"}
+	} else if alEqual(name, "mut-bytes-color-conv!") {
+		return []any{9, "rt_mut_bytes_color_conv", "rt_clo_mut_bytes_color_conv"}
+	} else if alEqual(name, "mut-bytes-png-unfilter-row!") {
+		return []any{9, "rt_mut_bytes_png_unfilter", "rt_clo_mut_bytes_png_unfilter"}
 	} else if alEqual(name, "map-keys") {
 		return []any{1, "rt_b_map_keys", "rt_clo_map_keys"}
 	} else if alEqual(name, "mapp") {
@@ -2439,6 +2469,7 @@ func xaBuiltinTypeNameP(s any) any {
 		"slice",
 		"strbuf",
 		"ext-bytes",
+		"mut-bytes",
 		"f64-vec",
 		"i64-vec",
 		"f32-vec",
@@ -3995,6 +4026,8 @@ func xaNormSymType(s any) any {
 		return "strbuf"
 	} else if alEqual(s, "ext-bytes") {
 		return "ext-bytes"
+	} else if alEqual(s, "mut-bytes") {
+		return "mut-bytes"
 	} else if (alEqual(s, "f64-vec") ||
 		alEqual(s, "i64-vec") ||
 		alEqual(s, "f32-vec") ||
@@ -4357,6 +4390,7 @@ func xaTypBuiltinRetFix(hname any, argc any) any {
 			"ffi-handle-free",
 			"ffi-handle-valid-p",
 			"ext-bytes-len",
+			"mut-bytes-len",
 			"i64-popcnt",
 			"i64-ctz",
 			"i64-clz",
@@ -4401,6 +4435,9 @@ func xaTypBuiltinRetFix(hname any, argc any) any {
 				"ext-bytes-u8-at",
 				"ext-bytes-u16-at",
 				"ext-bytes-u32-at",
+				"mut-bytes-u8-at",
+				"mut-bytes-u16-at",
+				"mut-bytes-u32-at",
 			))) {
 			return 1
 		} else {
@@ -4502,6 +4539,7 @@ func xaTypBuiltinRetBool(hname any, argc any) any {
 			"u8-vecp",
 			"strbufp",
 			"ext-bytes-p",
+			"mut-bytes-p",
 			"functionp",
 			"futurep",
 			"unix-close",
@@ -4601,11 +4639,25 @@ func xaTypBuiltinRet(hname any, argc any) any {
 			if (!(alEqual(sr, 0))) {
 				return sr
 			} else if (alEqual(argc, 2) &&
-				alTruthy(xaStrIn(hname, "ffi-read-u64-be", "ext-bytes-i64-at", "ext-bytes-u64-at"))) {
+				alTruthy(xaStrIn(hname, "ffi-read-u64-be", "ext-bytes-i64-at", "ext-bytes-u64-at", "mut-bytes-i64-at"))) {
 				return "int"
 			} else if ((alEqual(argc, 1) && alTruthy(xaStrIn(hname, "ext-bytes-from-str", "ffi-ext-bytes-wrap"))) ||
 				(alEqual(argc, 3) && alEqual(hname, "ext-bytes-slice"))) {
 				return "ext-bytes"
+			} else if ((alEqual(argc, 3) &&
+					alTruthy(xaStrIn(
+						hname,
+						"mut-bytes-set-u8!",
+						"mut-bytes-set-u16!",
+						"mut-bytes-set-u32!",
+						"mut-bytes-set-i64!",
+					))) ||
+				(alEqual(argc, 4) && alEqual(hname, "mut-bytes-fill!")) ||
+				(alEqual(argc, 5) && alEqual(hname, "mut-bytes-copy-from!")) ||
+				(alEqual(argc, 6) && alEqual(hname, "mut-bytes-swizzle4!")) ||
+				(alEqual(argc, 9) &&
+					alTruthy(xaStrIn(hname, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!")))) {
+				return "mut-bytes"
 			} else if ((alEqual(argc, 1) && alTruthy(xaStrIn(hname, "strbuf-new", "strbuf-clear!"))) ||
 				alTruthy(xaStrbufUpdateP(hname, argc))) {
 				return "strbuf"

@@ -9125,6 +9125,7 @@ fn xa_air_rt_w1d_poly_part_18() -> Val {
                                 vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("op_i")], 24]
                             ]
                         ],
+                        vec![sym("if"), vec![sym("=="), sym("sub"), 96], vec![sym("ret"), vec![sym("data"), "rt_d_fmt_mb"]]],
                         vec![
                             sym("if"),
                             vec![sym("=="), sym("sub"), 72],

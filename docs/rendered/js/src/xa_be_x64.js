@@ -1242,6 +1242,8 @@ function xaBeX64RtFixedArity1(rtName) {
     return 7n;
   } else if (al_truthy(xaWordRtArity8P(rtName))) {
     return 8n;
+  } else if (al_truthy(xaWordRtArity9P(rtName))) {
+    return 9n;
   } else if (((al_at(rtName, 3n) === 98n) && (al_at(rtName, 4n) === 95n))) {
     return xaBeX64RtFixedArityB(rtName);
   } else {
@@ -1327,6 +1329,7 @@ function xaBeX64RtFixedArity2(rtName) {
       } else if ((al_equal(rtName, "rt_ffi_free_buf") ||
         al_equal(rtName, "rt_ffi_zeroize") ||
         al_equal(rtName, "rt_ffi_cbytes_to_val") ||
+        al_equal(rtName, "rt_ffi_cmutbytes_to_val") ||
         al_equal(rtName, "rt_ffi_handle_set") ||
         al_equal(rtName, "rt_ffi_handle_put"))) {
         return 2n;

@@ -2404,13 +2404,14 @@ func xaBeA64TrampMarshalArgsCls(_ params: Any?, _ clsList: Any?, _ base: Any?, _
             let __th_3 = (["bl", "rt_ffi_cstr_to_val"], __th_2)
             let __th_4 = xaBeA64EmitStoreOffOnto("x", 0, 29, slotOff, 17, __th_3)
             return xaBeA64TrampMarshalArgsCls(params.1, clsList.1, base, frameSz, __th_4)
-        } else if fty == "c-bytes" {
+        } else if (fty == "c-bytes" || fty == "c-mut-bytes") {
             let pOff = xaBeA64TrampSubSrcOff(nth(2, e), base, frameSz)
             let lOff = xaBeA64TrampSubSrcOff(nth(3, e), base, frameSz)
+            let rtFn = (fty == "c-mut-bytes" ? "rt_ffi_cmutbytes_to_val" : "rt_ffi_cbytes_to_val")
             let __th_1 = acc
             let __th_2 = xaBeA64EmitLoadOffOnto("x", 0, 31, pOff, 17, __th_1)
             let __th_3 = xaBeA64EmitLoadOffOnto("x", 1, 31, lOff, 17, __th_2)
-            let __th_4 = (["bl", "rt_ffi_cbytes_to_val"], __th_3)
+            let __th_4 = (["bl", rtFn], __th_3)
             let __th_5 = xaBeA64EmitStoreOffOnto("x", 0, 29, slotOff, 17, __th_4)
             return xaBeA64TrampMarshalArgsCls(params.1, clsList.1, base, frameSz, __th_5)
         } else {

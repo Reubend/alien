@@ -1973,6 +1973,36 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
     return al_list(int64_t{2}, "rt_b_map_del", "rt_clo_map_del");
   } else if (al_equal(name, "map-len")) {
     return al_list(int64_t{1}, "rt_b_map_len", "rt_clo_map_len");
+  } else if (al_equal(name, "mut-bytes-p")) {
+    return al_list(int64_t{1}, "rt_mut_bytes_p", "rt_clo_mut_bytes_p");
+  } else if (al_equal(name, "mut-bytes-len")) {
+    return al_list(int64_t{1}, "rt_mut_bytes_len", "rt_clo_mut_bytes_len");
+  } else if (al_equal(name, "mut-bytes-u8-at")) {
+    return al_list(int64_t{2}, "rt_mut_bytes_u8_at", "rt_clo_mut_bytes_u8_at");
+  } else if (al_equal(name, "mut-bytes-u16-at")) {
+    return al_list(int64_t{2}, "rt_mut_bytes_u16_at", "rt_clo_mut_bytes_u16_at");
+  } else if (al_equal(name, "mut-bytes-u32-at")) {
+    return al_list(int64_t{2}, "rt_mut_bytes_u32_at", "rt_clo_mut_bytes_u32_at");
+  } else if (al_equal(name, "mut-bytes-i64-at")) {
+    return al_list(int64_t{2}, "rt_mut_bytes_i64_at", "rt_clo_mut_bytes_i64_at");
+  } else if (al_equal(name, "mut-bytes-set-u8!")) {
+    return al_list(int64_t{3}, "rt_mut_bytes_set_u8", "rt_clo_mut_bytes_set_u8");
+  } else if (al_equal(name, "mut-bytes-set-u16!")) {
+    return al_list(int64_t{3}, "rt_mut_bytes_set_u16", "rt_clo_mut_bytes_set_u16");
+  } else if (al_equal(name, "mut-bytes-set-u32!")) {
+    return al_list(int64_t{3}, "rt_mut_bytes_set_u32", "rt_clo_mut_bytes_set_u32");
+  } else if (al_equal(name, "mut-bytes-set-i64!")) {
+    return al_list(int64_t{3}, "rt_mut_bytes_set_i64", "rt_clo_mut_bytes_set_i64");
+  } else if (al_equal(name, "mut-bytes-fill!")) {
+    return al_list(int64_t{4}, "rt_mut_bytes_fill", "rt_clo_mut_bytes_fill");
+  } else if (al_equal(name, "mut-bytes-copy-from!")) {
+    return al_list(int64_t{5}, "rt_mut_bytes_copy_from", "rt_clo_mut_bytes_copy_from");
+  } else if (al_equal(name, "mut-bytes-swizzle4!")) {
+    return al_list(int64_t{6}, "rt_mut_bytes_swizzle4", "rt_clo_mut_bytes_swizzle4");
+  } else if (al_equal(name, "mut-bytes-color-conv!")) {
+    return al_list(int64_t{9}, "rt_mut_bytes_color_conv", "rt_clo_mut_bytes_color_conv");
+  } else if (al_equal(name, "mut-bytes-png-unfilter-row!")) {
+    return al_list(int64_t{9}, "rt_mut_bytes_png_unfilter", "rt_clo_mut_bytes_png_unfilter");
   } else if (al_equal(name, "map-keys")) {
     return al_list(int64_t{1}, "rt_b_map_keys", "rt_clo_map_keys");
   } else if (al_equal(name, "mapp")) {
@@ -2866,6 +2896,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
     "slice",
     "strbuf",
     "ext-bytes",
+    "mut-bytes",
     "f64-vec",
     "i64-vec",
     "f32-vec",
@@ -4528,6 +4559,8 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
     return "strbuf";
   } else if (al_equal(s, "ext-bytes")) {
     return "ext-bytes";
+  } else if (al_equal(s, "mut-bytes")) {
+    return "mut-bytes";
   } else if (al_equal(s, "f64-vec") ||
     al_equal(s, "i64-vec") ||
     al_equal(s, "f32-vec") ||
@@ -4908,6 +4941,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
       "ffi-handle-free",
       "ffi-handle-valid-p",
       "ext-bytes-len",
+      "mut-bytes-len",
       "i64-popcnt",
       "i64-ctz",
       "i64-clz"
@@ -4951,7 +4985,10 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
         "ffi-handle-put",
         "ext-bytes-u8-at",
         "ext-bytes-u16-at",
-        "ext-bytes-u32-at"
+        "ext-bytes-u32-at",
+        "mut-bytes-u8-at",
+        "mut-bytes-u16-at",
+        "mut-bytes-u32-at"
       ))) {
       return int64_t{1};
     } else {
@@ -5054,6 +5091,7 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
       "u8-vecp",
       "strbufp",
       "ext-bytes-p",
+      "mut-bytes-p",
       "functionp",
       "futurep",
       "unix-close",
@@ -5153,12 +5191,32 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
       if (!(al_equal(sr, int64_t{0}))) {
         return sr;
       } else if (al_equal(argc, int64_t{2}) &&
-        al_truthy(xa_str_in(hname, "ffi-read-u64-be", "ext-bytes-i64-at", "ext-bytes-u64-at"))) {
+        al_truthy(xa_str_in(
+          hname,
+          "ffi-read-u64-be",
+          "ext-bytes-i64-at",
+          "ext-bytes-u64-at",
+          "mut-bytes-i64-at"
+        ))) {
         return "int";
       } else if ((al_equal(argc, int64_t{1}) &&
           al_truthy(xa_str_in(hname, "ext-bytes-from-str", "ffi-ext-bytes-wrap"))) ||
         (al_equal(argc, int64_t{3}) && al_equal(hname, "ext-bytes-slice"))) {
         return "ext-bytes";
+      } else if ((al_equal(argc, int64_t{3}) &&
+          al_truthy(xa_str_in(
+            hname,
+            "mut-bytes-set-u8!",
+            "mut-bytes-set-u16!",
+            "mut-bytes-set-u32!",
+            "mut-bytes-set-i64!"
+          ))) ||
+        (al_equal(argc, int64_t{4}) && al_equal(hname, "mut-bytes-fill!")) ||
+        (al_equal(argc, int64_t{5}) && al_equal(hname, "mut-bytes-copy-from!")) ||
+        (al_equal(argc, int64_t{6}) && al_equal(hname, "mut-bytes-swizzle4!")) ||
+        (al_equal(argc, int64_t{9}) &&
+          al_truthy(xa_str_in(hname, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!")))) {
+        return "mut-bytes";
       } else if ((al_equal(argc, int64_t{1}) && al_truthy(xa_str_in(hname, "strbuf-new", "strbuf-clear!"))) ||
         al_truthy(xa_strbuf_update_p(hname, argc))) {
         return "strbuf";

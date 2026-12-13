@@ -259,7 +259,10 @@ export function xaFfiAtomicParamTypeValidP(ty: unknown): unknown {
                 al_equal(ty, "f32") ||
                 (
                   al_equal(ty, "bool") ||
-                  (al_equal(ty, "c-ptr") || (al_equal(ty, "c-str") || al_equal(ty, "c-bytes")))
+                  (
+                    al_equal(ty, "c-ptr") ||
+                    (al_equal(ty, "c-str") || (al_equal(ty, "c-bytes") || al_equal(ty, "c-mut-bytes")))
+                  )
                 )
               )
             )
@@ -337,6 +340,8 @@ export function xaFfiTypeToAlienNorm(ty: unknown): unknown {
     return "bool";
   } else if ((al_equal(ty, "c-str") || al_equal(ty, "c-bytes"))) {
     return "str";
+  } else if (al_equal(ty, "c-mut-bytes")) {
+    return "mut-bytes";
   } else {
     return 0n;
   }
@@ -390,6 +395,8 @@ export function xaFfiAlienTypeCompatP(ffiTy: unknown, normTy: unknown, rawTy: un
     return al_equal(normTy, "bool");
   } else if ((al_equal(ffiTy, "c-str") || al_equal(ffiTy, "c-bytes"))) {
     return al_equal(normTy, "str");
+  } else if (al_equal(ffiTy, "c-mut-bytes")) {
+    return al_equal(normTy, "mut-bytes");
   } else {
     return null;
   }
@@ -414,7 +421,7 @@ export function xaFfiParseCFnType(raw: unknown, ctx: unknown): unknown {
     } else {
       const ps = xaFfiParseParamsLoopOpts(rawPs, null, null, (ctx + " c-fn"), null, true);
       const rty = xaFfiTypeTok(rawRet);
-      if ((al_equal(rty, "c-str") || al_equal(rty, "c-bytes"))) {
+      if ((al_equal(rty, "c-str") || al_equal(rty, "c-bytes") || al_equal(rty, "c-mut-bytes"))) {
         throw new Error(("FFI error in " + (ctx + (": " + (rty + " is param-only and disallowed as c-fn return type")))));
       } else if ((xaFfiRetTypeValidP(rty) === null)) {
         throw new Error(("FFI error in " + (ctx + (": invalid c-fn return type " + al_str(rawRet)))));
@@ -451,8 +458,9 @@ export function xaFfiParseParamsLoopOpts(ps: unknown, seen: unknown, acc: unknow
         const ty = xaFfiTypeTok(rawTy);
         if (al_equal(ty, "void")) {
           throw new Error(("FFI error in " + (ctx + ": void is only allowed as a return type")));
-        } else if ((al_equal(ty, "c-bytes") && (al_truthy(allowCfn) || al_truthy(inCfn)))) {
-          throw new Error(("FFI error in " + (ctx + ": c-bytes is only supported in export-c parameters in v1")));
+        } else if (((al_equal(ty, "c-bytes") || al_equal(ty, "c-mut-bytes")) &&
+          (al_truthy(allowCfn) || al_truthy(inCfn)))) {
+          throw new Error(("FFI error in " + (ctx + (": " + (ty + " is only supported in export-c parameters in v1")))));
         } else if ((xaFfiAtomicParamTypeValidP(ty) === null)) {
           throw new Error(("FFI error in " + (ctx + (": invalid FFI parameter type " + al_str(rawTy)))));
         } else {
@@ -556,7 +564,7 @@ export function xaFfiParseExtern(form: unknown): unknown {
       const ctx = ("extern-c " + al_str(anameSym));
       const params = xaFfiParseParamsLoopOpts(rawPs, null, null, ctx, true, null);
       const rty = xaFfiTypeTok(rawRet);
-      if ((al_equal(rty, "c-str") || al_equal(rty, "c-bytes"))) {
+      if ((al_equal(rty, "c-str") || al_equal(rty, "c-bytes") || al_equal(rty, "c-mut-bytes"))) {
         throw new Error(("FFI error in " + (ctx + (": " + (rty + " is param-only and disallowed as return type in v1")))));
       } else if ((xaFfiRetTypeValidP(rty) === null)) {
         throw new Error(("FFI error in " + (ctx + (": invalid FFI return type " + al_str(rawRet)))));
@@ -641,7 +649,7 @@ export function xaFfiParseExport(form: unknown): unknown {
       const ctx = ("export-c " + cSym);
       const params = xaFfiParseParamsLoopOpts(rawPs, null, null, ctx, null, null);
       const rty = xaFfiTypeTok(rawRet);
-      if ((al_equal(rty, "c-str") || al_equal(rty, "c-bytes"))) {
+      if ((al_equal(rty, "c-str") || al_equal(rty, "c-bytes") || al_equal(rty, "c-mut-bytes"))) {
         throw new Error(("FFI error in " + (ctx + (": " + (rty + " is param-only and disallowed as return type in v1")))));
       } else if ((xaFfiRetTypeValidP(rty) === null)) {
         throw new Error(("FFI error in " + (ctx + (": invalid FFI return type " + al_str(rawRet)))));
@@ -680,7 +688,7 @@ export function xaFfiParseCallback(form: unknown): unknown {
       const ctx = ("ffi-callback " + al_str(afnSym));
       const params = xaFfiParseParamsLoopOpts(rawPs, null, null, ctx, null, true);
       const rty = xaFfiTypeTok(rawRet);
-      if ((al_equal(rty, "c-str") || al_equal(rty, "c-bytes"))) {
+      if ((al_equal(rty, "c-str") || al_equal(rty, "c-bytes") || al_equal(rty, "c-mut-bytes"))) {
         throw new Error(("FFI error in " + (ctx + (": " + (rty + " is param-only and disallowed as return type in v1")))));
       } else if ((xaFfiRetTypeValidP(rty) === null)) {
         throw new Error(("FFI error in " + (ctx + (": invalid FFI return type " + al_str(rawRet)))));
@@ -2130,6 +2138,8 @@ export function xaFfiTypeToC99(ty: unknown): unknown {
     return "const char *";
   } else if (al_equal(ty, "c-bytes")) {
     return "const uint8_t *";
+  } else if (al_equal(ty, "c-mut-bytes")) {
+    return "uint8_t *";
   } else if (al_equal(ty, "void")) {
     return "void";
   } else {
@@ -2413,7 +2423,7 @@ export function xaFfiC99ParamsLoopCb(ps: unknown, idx: unknown, seen: unknown, c
     const pnm0 = (cbSet.has(pnmRaw) ? ("p_" + pnmRaw) : pnmRaw);
     const pnm = xaFfiC99DedupParam(pnm0, idx, seen);
     const nseen0 = mapPut(seen, pnm, true);
-    const isCb = al_equal(tail(p), "c-bytes");
+    const isCb = (al_equal(tail(p), "c-bytes") || al_equal(tail(p), "c-mut-bytes"));
     const lnm0 = (al_truthy(isCb) ? (pnm + "_len") : "");
     const lnm = (
       al_truthy(isCb)
@@ -2424,7 +2434,7 @@ export function xaFfiC99ParamsLoopCb(ps: unknown, idx: unknown, seen: unknown, c
     const cty = xaFfiTypeToC99WithCb(tail(p), cbMap);
     const decl = (
       al_truthy(isCb)
-        ? (xaFfiC99Decl("const uint8_t *", pnm) + (", " + xaFfiC99Decl("size_t", lnm)))
+        ? (xaFfiC99Decl(cty, pnm) + (", " + xaFfiC99Decl("size_t", lnm)))
         : xaFfiC99Decl(cty, pnm)
     );
     const nacc = ((idx === 0n) ? decl : (acc + (", " + decl)));
@@ -2805,7 +2815,7 @@ export function xaFfiClassifyWin64At(ps: unknown, idx: unknown, pos: unknown, ac
   } else {
     const ty = xaFfiParamTyOf(head(ps));
     const sz = xaFfiTypeSize(ty);
-    if (al_equal(ty, "c-bytes")) {
+    if ((al_equal(ty, "c-bytes") || al_equal(ty, "c-mut-bytes"))) {
       const pCls = ((pos < 4n) ? "gpr" : "stack");
       const pSlot = ((pos < 4n) ? pos : al_wrap((32n + al_wrap((al_wrap((pos - 4n)) * 8n)))));
       const p1 = al_wrap((pos + 1n));
@@ -2833,7 +2843,7 @@ export function xaFfiClassifyIndep8Loop(ps: unknown, idx: unknown, gpr: unknown,
     const ty = xaFfiParamTyOf(head(ps));
     const sz = xaFfiTypeSize(ty);
     const isFpr = xaFfiTypeIsFprP(ty);
-    if (al_equal(ty, "c-bytes")) {
+    if ((al_equal(ty, "c-bytes") || al_equal(ty, "c-mut-bytes"))) {
       const pCls = ((gpr < maxGpr) ? "gpr" : "stack");
       const pSlot = ((gpr < maxGpr) ? gpr : stkOff);
       const g1 = ((gpr < maxGpr) ? al_wrap((gpr + 1n)) : gpr);
@@ -2862,7 +2872,7 @@ export function xaFfiClassifyAppleA64Loop(ps: unknown, idx: unknown, gpr: unknow
     const sz = xaFfiTypeSize(ty);
     const isFpr = xaFfiTypeIsFprP(ty);
     const isVar = (al_bool((nfixed > 0n)) && al_bool((idx >= nfixed)));
-    if (al_equal(ty, "c-bytes")) {
+    if ((al_equal(ty, "c-bytes") || al_equal(ty, "c-mut-bytes"))) {
       const pCls = ((gpr < 8n) ? "gpr" : "stack");
       const pOff = ((gpr < 8n) ? gpr : xaFfiAlignUp(stkOff, 8n));
       const g1 = ((gpr < 8n) ? al_wrap((gpr + 1n)) : gpr);

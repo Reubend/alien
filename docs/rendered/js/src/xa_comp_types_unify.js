@@ -2359,6 +2359,7 @@ function xaGtypEffOpaqueAtomOkP(s) {
         "slice",
         "strbuf",
         "ext-bytes",
+        "mut-bytes",
         "pid"
       ),
       () => al_or(

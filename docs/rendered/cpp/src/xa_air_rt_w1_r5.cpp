@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 53 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 60 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -176,6 +176,17 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
   if constexpr (std::is_void_v<E>) { ((void)xs, ...); return AlVal{}; }
   else return std::vector<E>{E(std::forward<Args>(xs))...};
 }
+template <typename T> inline bool al_is_null(const T& x) {
+  using D = std::decay_t<T>;
+  if constexpr (std::is_same_v<D, std::nullptr_t>) { (void)x; return true; }
+  else if constexpr (std::is_same_v<D, bool>) return !x;
+  else if constexpr (requires { x.is_null(); }) return x.is_null();
+  else if constexpr (requires { x.has_value(); *x; }) return !x.has_value() || al_is_null(*x);
+  else if constexpr (requires { x.has_value(); }) return !x.has_value();
+  else if constexpr (std::is_pointer_v<std::remove_cv_t<std::remove_reference_t<T>>>) return x == nullptr;
+  else { (void)x; return false; }
+}
+template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
 template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   using R1 = std::decay_t<std::invoke_result_t<F1>>;
   using R2 = std::decay_t<std::invoke_result_t<F2>>;
@@ -239,11 +250,49 @@ template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
     } else { return AlPair{AlVal(std::forward<H>(h)), AlVal(t)}; }
   } else { return AlPair{AlVal(std::forward<H>(h)), AlVal(t)}; }
 }
+template <typename C> inline auto al_head(const C& xs) {
+  using D = std::decay_t<C>;
+  if constexpr (requires { xs.first; xs.second; }) return xs.first;
+  else if constexpr (requires { xs.head; }) return xs.head;
+  else if constexpr (requires { xs.front(); xs.empty(); } && !std::is_same_v<D, std::string>) return xs.empty() ? typename D::value_type{} : static_cast<typename D::value_type>(xs.front());
+  else { (void)xs; return AlVal{}; }
+}
+template <typename C> inline auto al_tail(const C& xs) {
+  using D = std::decay_t<C>;
+  if constexpr (requires { xs.first; xs.second; }) return xs.second;
+  else if constexpr (requires { xs.tail; }) return xs.tail;
+  else if constexpr (requires { xs.begin(); xs.end(); xs.empty(); } && !std::is_same_v<D, std::string>) {
+    if (xs.empty()) return D{};
+    auto it = xs.begin(); ++it;
+    return D(it, xs.end());
+  } else { (void)xs; return AlVal{}; }
+}
+template <typename T> inline std::string al_str(const T& x) {
+  using D = std::decay_t<T>;
+  if constexpr (std::is_same_v<D, std::string>) return x;
+  else if constexpr (std::is_array_v<std::remove_reference_t<T>> && std::is_same_v<std::remove_cv_t<std::remove_extent_t<std::remove_reference_t<T>>>, char>) return std::string(x);
+  else if constexpr (std::is_same_v<D, const char*> || std::is_same_v<D, char*>) return x ? std::string(x) : std::string{};
+  else if constexpr (std::is_same_v<D, std::string_view>) return std::string(x);
+  else if constexpr (std::is_same_v<D, bool>) return x ? "t" : "nil";
+  else if constexpr (std::is_integral_v<D>) return std::to_string(static_cast<int64_t>(x));
+  else if constexpr (std::is_floating_point_v<D>) return std::to_string(static_cast<double>(x));
+  else if constexpr (requires { x.name; requires std::is_same_v<std::decay_t<decltype(x.name)>, std::string>; }) return x.name;
+  else if constexpr (std::is_same_v<D, AlVal>) return x.is_int() ? std::to_string(x.iv) : (x.is_f64() ? std::to_string(x.fv) : (x.kind == AlVal::Kind::Bool ? std::string("t") : (x.is_null() ? std::string("nil") : x.sv)));
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? al_str(*x) : std::string("nil");
+  else { (void)x; return {}; }
+}
 template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
   if constexpr (requires { a.insert(a.end(), b.begin(), b.end()); }) a.insert(a.end(), b.begin(), b.end());
   else { (void)b; }
   return a;
 }
+template <typename... Args> inline std::string al_cat(const Args&... args) {
+  std::string out;
+  (out.append(al_str(args)), ...);
+  return out;
+}
+inline AlVal al_quasiquote(AlVal x) { return x; }
+inline AlVal al_unquote(AlVal x) { return x; }
 template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
@@ -1454,13 +1503,149 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-/// Contract for flt 7: LUT entries are 32-bit LE RGB24 with bit 31 = 1 (negative s32) as OOB sentinel; on any OOB
-/// entry both HW and SW return an empty 0-byte u8-vec sentinel (pure callers check len==0 without requiring !try).
+/// Direct checked entrypoint for flt=7 bpp=11 multi-row pal8 expansion (tree-shakes independent of media_row).
 // local
-[[nodiscard]] AlVal xa_air_rt_w1r5_media_ext_routine() {
+[[nodiscard]] AlVal xa_air_rt_w1r5_pal8_rows_ext_routine() {
   return sexp(
     al_sym("routine"),
-    "rt_w1r5_media_ext",
+    "rt_w1r5_pal8_rows_ext",
+    sexp(
+      sexp(al_sym("flt_v"), al_sym("val")),
+      sexp(al_sym("bpp_v"), al_sym("val")),
+      sexp(al_sym("dst"), al_sym("val")),
+      sexp(al_sym("doff_v"), al_sym("val")),
+      sexp(al_sym("raw"), al_sym("val")),
+      sexp(al_sym("roff_v"), al_sym("val")),
+      sexp(al_sym("prev"), al_sym("val")),
+      sexp(al_sym("poff_v"), al_sym("val")),
+      sexp(al_sym("rb_v"), al_sym("val")),
+      sexp(al_sym("affine"), al_sym("i64"))
+    ),
+    al_sym("->"),
+    sexp(al_sym("val")),
+    sexp(
+      al_sym("let"),
+      sexp(
+        sexp(al_sym("dw"), al_sym("i64"), sexp(al_sym("val->i64"), al_sym("dst"))),
+        sexp(al_sym("pw"), al_sym("i64"), sexp(al_sym("val->i64"), al_sym("prev")))
+      ),
+      sexp(
+        al_sym("if"),
+        sexp(
+          al_sym("or"),
+          sexp(al_sym("!="), sexp(al_sym("and"), al_sym("dw"), int64_t{7}), int64_t{5}),
+          sexp(
+            al_sym("!="),
+            sexp(
+              al_sym("and"),
+              sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("dw")), int64_t{-5}),
+              int64_t{248}
+            ),
+            int64_t{248}
+          )
+        ),
+        sexp(al_sym("tailcall"), "rt_w1d_err_not_u8v_val", al_sym("dw"))
+      ),
+      sexp(
+        al_sym("if"),
+        sexp(
+          al_sym("or"),
+          sexp(al_sym("!="), sexp(al_sym("and"), al_sym("pw"), int64_t{7}), int64_t{5}),
+          sexp(
+            al_sym("!="),
+            sexp(
+              al_sym("and"),
+              sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("pw")), int64_t{-5}),
+              int64_t{248}
+            ),
+            int64_t{248}
+          )
+        ),
+        sexp(al_sym("tailcall"), "rt_w1d_err_not_u8v_val", al_sym("pw"))
+      ),
+      sexp(
+        al_sym("if"),
+        sexp(
+          al_sym("!="),
+          sexp(
+            al_sym("and"),
+            sexp(
+              al_sym("or"),
+              sexp(al_sym("val->i64"), al_sym("flt_v")),
+              sexp(al_sym("val->i64"), al_sym("bpp_v"))
+            ),
+            int64_t{7}
+          ),
+          int64_t{0}
+        ),
+        sexp(al_sym("tailcall"), "rt_w1d_err_not_num_val")
+      ),
+      sexp(
+        al_sym("if"),
+        sexp(
+          al_sym("!="),
+          sexp(
+            al_sym("and"),
+            sexp(
+              al_sym("or"),
+              sexp(al_sym("val->i64"), al_sym("doff_v")),
+              sexp(
+                al_sym("or"),
+                sexp(al_sym("val->i64"), al_sym("roff_v")),
+                sexp(
+                  al_sym("or"),
+                  sexp(al_sym("val->i64"), al_sym("poff_v")),
+                  sexp(al_sym("val->i64"), al_sym("rb_v"))
+                )
+              )
+            ),
+            int64_t{7}
+          ),
+          int64_t{0}
+        ),
+        sexp(al_sym("tailcall"), "rt_prim_oob_val")
+      ),
+      sexp(
+        al_sym("if"),
+        sexp(
+          al_sym("or"),
+          sexp(
+            al_sym("!="),
+            sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("flt_v")), int64_t{3}),
+            int64_t{7}
+          ),
+          sexp(
+            al_sym("!="),
+            sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("bpp_v")), int64_t{3}),
+            int64_t{11}
+          )
+        ),
+        sexp(al_sym("tailcall"), "rt_prim_oob_val")
+      ),
+      sexp(
+        al_sym("tailcall"),
+        "rt_w1r5_pal8_rows",
+        al_sym("dst"),
+        sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("doff_v")), int64_t{3}),
+        al_sym("raw"),
+        sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("roff_v")), int64_t{3}),
+        al_sym("prev"),
+        sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("poff_v")), int64_t{3}),
+        sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("rb_v")), int64_t{3}),
+        al_sym("affine")
+      )
+    )
+  );
+}
+
+/// Contract for flt 7: LUT entries are 32-bit LE RGB24 with bit 31 = 1 (negative s32) as OOB sentinel; on any OOB
+/// entry both HW and SW return an empty 0-byte u8-vec sentinel (pure callers check len==0 without requiring !try).
+/// Single-row media-pack core (flt 7/8/12, excluding flt=7 bpp=11 pal8_rows so JPEG/WebP drop pal8_rows).
+// local
+[[nodiscard]] AlVal xa_air_rt_w1r5_media_row_ext_routine() {
+  return sexp(
+    al_sym("routine"),
+    "rt_w1r5_media_row_ext",
     sexp(
       sexp(al_sym("flt_v"), al_sym("val")),
       sexp(al_sym("bpp_v"), al_sym("val")),
@@ -1603,26 +1788,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
           ),
           sexp(al_sym("rtg"), al_sym("i64"), sexp(al_sym("and"), al_sym("rw"), int64_t{7})),
           sexp(al_sym("sb"), al_sym("i64"), sexp(al_sym("tc-load"), al_sym("sandbox")))
-        ),
-        sexp(
-          al_sym("if"),
-          sexp(
-            al_sym("and"),
-            sexp(al_sym("=="), al_sym("flt"), int64_t{7}),
-            sexp(al_sym("=="), al_sym("bpp"), int64_t{11})
-          ),
-          sexp(
-            al_sym("tailcall"),
-            "rt_w1r5_pal8_rows",
-            al_sym("dst"),
-            al_sym("doff"),
-            al_sym("raw"),
-            al_sym("roff"),
-            al_sym("prev"),
-            al_sym("poff"),
-            al_sym("rb"),
-            al_sym("affine")
-          )
         ),
         sexp(
           al_sym("if"),
@@ -2097,6 +2262,66 @@ template <typename C> inline auto al_reverse(const C& xs) {
           )
         )
       )
+    )
+  );
+}
+
+/// General media-ext dispatcher (routes flt=7 bpp=11 to pal8_rows_ext, else media_row_ext).
+// local
+[[nodiscard]] AlVal xa_air_rt_w1r5_media_ext_routine() {
+  return sexp(
+    al_sym("routine"),
+    "rt_w1r5_media_ext",
+    sexp(
+      sexp(al_sym("flt_v"), al_sym("val")),
+      sexp(al_sym("bpp_v"), al_sym("val")),
+      sexp(al_sym("dst"), al_sym("val")),
+      sexp(al_sym("doff_v"), al_sym("val")),
+      sexp(al_sym("raw"), al_sym("val")),
+      sexp(al_sym("roff_v"), al_sym("val")),
+      sexp(al_sym("prev"), al_sym("val")),
+      sexp(al_sym("poff_v"), al_sym("val")),
+      sexp(al_sym("rb_v"), al_sym("val")),
+      sexp(al_sym("affine"), al_sym("i64"))
+    ),
+    al_sym("->"),
+    sexp(al_sym("val")),
+    sexp(al_sym("attrs"), al_sym("noguard")),
+    sexp(
+      al_sym("if"),
+      sexp(
+        al_sym("and"),
+        sexp(al_sym("=="), sexp(al_sym("val->i64"), al_sym("flt_v")), int64_t{56}),
+        sexp(al_sym("=="), sexp(al_sym("val->i64"), al_sym("bpp_v")), int64_t{88})
+      ),
+      sexp(
+        al_sym("tailcall"),
+        "rt_w1r5_pal8_rows_ext",
+        al_sym("flt_v"),
+        al_sym("bpp_v"),
+        al_sym("dst"),
+        al_sym("doff_v"),
+        al_sym("raw"),
+        al_sym("roff_v"),
+        al_sym("prev"),
+        al_sym("poff_v"),
+        al_sym("rb_v"),
+        al_sym("affine")
+      )
+    ),
+    sexp(
+      al_sym("tailcall"),
+      "rt_w1r5_media_row_ext",
+      al_sym("flt_v"),
+      al_sym("bpp_v"),
+      al_sym("dst"),
+      al_sym("doff_v"),
+      al_sym("raw"),
+      al_sym("roff_v"),
+      al_sym("prev"),
+      al_sym("poff_v"),
+      al_sym("rb_v"),
+      al_sym("affine")
     )
   );
 }
@@ -5801,12 +6026,181 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-/// Checked extended color dispatcher (flt 9=YCbCr444/VP8->RGB/RGBA, 10=YCbCr420-h2v2->RGB/RGBA, 11=RGB24 pair->Y420).
+/// Direct checked strip color entrypoints (each tree-shakes independently per codec).
 // local
-[[nodiscard]] AlVal xa_air_rt_w1r5_color_ext_routine() {
+[[nodiscard]] AlVal xa_air_rt_w1r5_color_strip_ext_routine(auto rname, auto target, auto want_flt, auto want_bpp, auto pass_prev_p) {
+  return al_quasiquote(sexp(
+    al_sym("routine"),
+    al_unquote(rname),
+    sexp(
+      sexp(al_sym("flt_v"), al_sym("val")),
+      sexp(al_sym("bpp_v"), al_sym("val")),
+      sexp(al_sym("dst"), al_sym("val")),
+      sexp(al_sym("doff_v"), al_sym("val")),
+      sexp(al_sym("raw"), al_sym("val")),
+      sexp(al_sym("roff_v"), al_sym("val")),
+      sexp(al_sym("prev"), al_sym("val")),
+      sexp(al_sym("poff_v"), al_sym("val")),
+      sexp(al_sym("rb_v"), al_sym("val")),
+      sexp(al_sym("affine"), al_sym("i64"))
+    ),
+    al_sym("->"),
+    sexp(al_sym("val")),
+    sexp(
+      al_sym("let"),
+      sexp(
+        sexp(al_sym("dw"), al_sym("i64"), sexp(al_sym("val->i64"), al_sym("dst"))),
+        sexp(al_sym("rw"), al_sym("i64"), sexp(al_sym("val->i64"), al_sym("raw"))),
+        sexp(al_sym("pw"), al_sym("i64"), sexp(al_sym("val->i64"), al_sym("prev")))
+      ),
+      sexp(
+        al_sym("if"),
+        sexp(
+          al_sym("or"),
+          sexp(al_sym("!="), sexp(al_sym("and"), al_sym("dw"), int64_t{7}), int64_t{5}),
+          sexp(
+            al_sym("!="),
+            sexp(
+              al_sym("and"),
+              sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("dw")), int64_t{-5}),
+              int64_t{248}
+            ),
+            int64_t{248}
+          )
+        ),
+        sexp(al_sym("tailcall"), "rt_w1d_err_not_u8v_val", al_sym("dw"))
+      ),
+      sexp(
+        al_sym("if"),
+        sexp(
+          al_sym("or"),
+          sexp(al_sym("!="), sexp(al_sym("and"), al_sym("rw"), int64_t{7}), int64_t{5}),
+          sexp(
+            al_sym("!="),
+            sexp(
+              al_sym("and"),
+              sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("rw")), int64_t{-5}),
+              int64_t{248}
+            ),
+            int64_t{248}
+          )
+        ),
+        sexp(al_sym("tailcall"), "rt_w1d_err_not_u8v_val", al_sym("rw"))
+      ),
+      sexp(
+        al_sym("if"),
+        sexp(
+          al_sym("or"),
+          sexp(al_sym("!="), sexp(al_sym("and"), al_sym("pw"), int64_t{7}), int64_t{5}),
+          sexp(
+            al_sym("!="),
+            sexp(
+              al_sym("and"),
+              sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("pw")), int64_t{-5}),
+              int64_t{248}
+            ),
+            int64_t{248}
+          )
+        ),
+        sexp(al_sym("tailcall"), "rt_w1d_err_not_u8v_val", al_sym("pw"))
+      ),
+      sexp(
+        al_sym("if"),
+        sexp(
+          al_sym("!="),
+          sexp(
+            al_sym("and"),
+            sexp(
+              al_sym("or"),
+              sexp(al_sym("val->i64"), al_sym("flt_v")),
+              sexp(al_sym("val->i64"), al_sym("bpp_v"))
+            ),
+            int64_t{7}
+          ),
+          int64_t{0}
+        ),
+        sexp(al_sym("tailcall"), "rt_w1d_err_not_num_val")
+      ),
+      sexp(
+        al_sym("if"),
+        sexp(
+          al_sym("!="),
+          sexp(
+            al_sym("and"),
+            sexp(
+              al_sym("or"),
+              sexp(al_sym("val->i64"), al_sym("doff_v")),
+              sexp(
+                al_sym("or"),
+                sexp(al_sym("val->i64"), al_sym("roff_v")),
+                sexp(
+                  al_sym("or"),
+                  sexp(al_sym("val->i64"), al_sym("poff_v")),
+                  sexp(al_sym("val->i64"), al_sym("rb_v"))
+                )
+              )
+            ),
+            int64_t{7}
+          ),
+          int64_t{0}
+        ),
+        sexp(al_sym("tailcall"), "rt_prim_oob_val")
+      ),
+      sexp(
+        al_sym("if"),
+        sexp(
+          al_sym("or"),
+          sexp(
+            al_sym("!="),
+            sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("flt_v")), int64_t{3}),
+            al_unquote(want_flt)
+          ),
+          sexp(
+            al_sym("!="),
+            sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("bpp_v")), int64_t{3}),
+            al_unquote(want_bpp)
+          )
+        ),
+        sexp(al_sym("tailcall"), "rt_prim_oob_val")
+      ),
+      al_unquote([&]() -> AlVal {
+        if (al_truthy(pass_prev_p)) {
+          return al_quasiquote(sexp(
+            al_sym("tailcall"),
+            al_unquote(target),
+            al_sym("dst"),
+            sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("doff_v")), int64_t{3}),
+            al_sym("raw"),
+            sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("roff_v")), int64_t{3}),
+            al_sym("prev"),
+            sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("poff_v")), int64_t{3}),
+            sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("rb_v")), int64_t{3}),
+            al_sym("affine")
+          ));
+        } else {
+          return al_quasiquote(sexp(
+            al_sym("tailcall"),
+            al_unquote(target),
+            al_sym("dst"),
+            sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("doff_v")), int64_t{3}),
+            al_sym("raw"),
+            sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("roff_v")), int64_t{3}),
+            sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("poff_v")), int64_t{3}),
+            sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("rb_v")), int64_t{3}),
+            al_sym("affine")
+          ));
+        }
+      }())
+    )
+  ));
+}
+
+/// Checked row-only extended color kernel (flt 9/10/11, bpp 3/4/5; zero references to strip420/vp8_fancy/rgb420).
+// local
+[[nodiscard]] AlVal xa_air_rt_w1r5_color_row_ext_routine() {
   return sexp(
     al_sym("routine"),
-    "rt_w1r5_color_ext",
+    "rt_w1r5_color_row_ext",
     sexp(
       sexp(al_sym("flt_v"), al_sym("val")),
       sexp(al_sym("bpp_v"), al_sym("val")),
@@ -5970,65 +6364,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
             sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("pw")), int64_t{3})
           ),
           sexp(al_sym("sb"), al_sym("i64"), sexp(al_sym("tc-load"), al_sym("sandbox")))
-        ),
-        sexp(
-          al_sym("if"),
-          sexp(
-            al_sym("and"),
-            sexp(al_sym("=="), al_sym("flt"), int64_t{10}),
-            sexp(al_sym("=="), al_sym("bpp"), int64_t{11})
-          ),
-          sexp(
-            al_sym("tailcall"),
-            "rt_w1r5_color_strip420",
-            al_sym("dst"),
-            al_sym("doff"),
-            al_sym("raw"),
-            al_sym("roff"),
-            al_sym("prev"),
-            al_sym("poff"),
-            al_sym("rb"),
-            al_sym("affine")
-          )
-        ),
-        sexp(
-          al_sym("if"),
-          sexp(
-            al_sym("and"),
-            sexp(al_sym("=="), al_sym("flt"), int64_t{10}),
-            sexp(al_sym("=="), al_sym("bpp"), int64_t{15})
-          ),
-          sexp(
-            al_sym("tailcall"),
-            "rt_w1r5_vp8_fancy_strip",
-            al_sym("dst"),
-            al_sym("doff"),
-            al_sym("raw"),
-            al_sym("roff"),
-            al_sym("prev"),
-            al_sym("poff"),
-            al_sym("rb"),
-            al_sym("affine")
-          )
-        ),
-        sexp(
-          al_sym("if"),
-          sexp(
-            al_sym("and"),
-            sexp(al_sym("=="), al_sym("flt"), int64_t{11}),
-            sexp(al_sym("=="), al_sym("bpp"), int64_t{11})
-          ),
-          sexp(
-            al_sym("tailcall"),
-            "rt_w1r5_color_strip_rgb420",
-            al_sym("dst"),
-            al_sym("doff"),
-            al_sym("raw"),
-            al_sym("roff"),
-            al_sym("poff"),
-            al_sym("rb"),
-            al_sym("affine")
-          )
         ),
         sexp(
           al_sym("if"),
@@ -6462,6 +6797,110 @@ template <typename C> inline auto al_reverse(const C& xs) {
           )
         )
       )
+    )
+  );
+}
+
+/// General color dispatcher (routes strip modes to their specialized *_ext routines, else color_row_ext).
+// local
+[[nodiscard]] AlVal xa_air_rt_w1r5_color_ext_routine() {
+  return sexp(
+    al_sym("routine"),
+    "rt_w1r5_color_ext",
+    sexp(
+      sexp(al_sym("flt_v"), al_sym("val")),
+      sexp(al_sym("bpp_v"), al_sym("val")),
+      sexp(al_sym("dst"), al_sym("val")),
+      sexp(al_sym("doff_v"), al_sym("val")),
+      sexp(al_sym("raw"), al_sym("val")),
+      sexp(al_sym("roff_v"), al_sym("val")),
+      sexp(al_sym("prev"), al_sym("val")),
+      sexp(al_sym("poff_v"), al_sym("val")),
+      sexp(al_sym("rb_v"), al_sym("val")),
+      sexp(al_sym("affine"), al_sym("i64"))
+    ),
+    al_sym("->"),
+    sexp(al_sym("val")),
+    sexp(al_sym("attrs"), al_sym("noguard")),
+    sexp(
+      al_sym("if"),
+      sexp(
+        al_sym("and"),
+        sexp(al_sym("=="), sexp(al_sym("val->i64"), al_sym("flt_v")), int64_t{80}),
+        sexp(al_sym("=="), sexp(al_sym("val->i64"), al_sym("bpp_v")), int64_t{88})
+      ),
+      sexp(
+        al_sym("tailcall"),
+        "rt_w1r5_color_strip420_ext",
+        al_sym("flt_v"),
+        al_sym("bpp_v"),
+        al_sym("dst"),
+        al_sym("doff_v"),
+        al_sym("raw"),
+        al_sym("roff_v"),
+        al_sym("prev"),
+        al_sym("poff_v"),
+        al_sym("rb_v"),
+        al_sym("affine")
+      )
+    ),
+    sexp(
+      al_sym("if"),
+      sexp(
+        al_sym("and"),
+        sexp(al_sym("=="), sexp(al_sym("val->i64"), al_sym("flt_v")), int64_t{80}),
+        sexp(al_sym("=="), sexp(al_sym("val->i64"), al_sym("bpp_v")), int64_t{120})
+      ),
+      sexp(
+        al_sym("tailcall"),
+        "rt_w1r5_vp8_fancy_strip_ext",
+        al_sym("flt_v"),
+        al_sym("bpp_v"),
+        al_sym("dst"),
+        al_sym("doff_v"),
+        al_sym("raw"),
+        al_sym("roff_v"),
+        al_sym("prev"),
+        al_sym("poff_v"),
+        al_sym("rb_v"),
+        al_sym("affine")
+      )
+    ),
+    sexp(
+      al_sym("if"),
+      sexp(
+        al_sym("and"),
+        sexp(al_sym("=="), sexp(al_sym("val->i64"), al_sym("flt_v")), int64_t{88}),
+        sexp(al_sym("=="), sexp(al_sym("val->i64"), al_sym("bpp_v")), int64_t{88})
+      ),
+      sexp(
+        al_sym("tailcall"),
+        "rt_w1r5_color_strip_rgb420_ext",
+        al_sym("flt_v"),
+        al_sym("bpp_v"),
+        al_sym("dst"),
+        al_sym("doff_v"),
+        al_sym("raw"),
+        al_sym("roff_v"),
+        al_sym("prev"),
+        al_sym("poff_v"),
+        al_sym("rb_v"),
+        al_sym("affine")
+      )
+    ),
+    sexp(
+      al_sym("tailcall"),
+      "rt_w1r5_color_row_ext",
+      al_sym("flt_v"),
+      al_sym("bpp_v"),
+      al_sym("dst"),
+      al_sym("doff_v"),
+      al_sym("raw"),
+      al_sym("roff_v"),
+      al_sym("prev"),
+      al_sym("poff_v"),
+      al_sym("rb_v"),
+      al_sym("affine")
     )
   );
 }
@@ -13085,12 +13524,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-/// Checked PNG row unfilter entrypoint: validates tags, wrap-free bounds, aliasing, fuel, and dispatches HW.
+/// Checked PNG row unfilter core (flt 0..6 ONLY; zero references to JPEG/WebP/color/inflate extensions).
 // local
-[[nodiscard]] AlVal xa_air_rt_w1r5_png_routine() {
+[[nodiscard]] AlVal xa_air_rt_w1r5_png_core_routine() {
   return sexp(
     al_sym("routine"),
-    "rt_w1r5_png_unfilter",
+    "rt_w1r5_png_core",
     sexp(
       sexp(al_sym("flt_v"), al_sym("val")),
       sexp(al_sym("bpp_v"), al_sym("val")),
@@ -13105,212 +13544,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     ),
     al_sym("->"),
     sexp(al_sym("val")),
-    sexp(
-      al_sym("if"),
-      sexp(
-        al_sym("and"),
-        sexp(
-          al_sym("=="),
-          sexp(al_sym("and"), sexp(al_sym("val->i64"), al_sym("flt_v")), int64_t{7}),
-          int64_t{0}
-        ),
-        sexp(
-          al_sym("u>"),
-          sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("flt_v")), int64_t{3}),
-          int64_t{6}
-        )
-      ),
-      sexp(
-        al_sym("let"),
-        sexp(
-          sexp(
-            al_sym("f0"),
-            al_sym("i64"),
-            sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("flt_v")), int64_t{3})
-          )
-        ),
-        sexp(
-          al_sym("if"),
-          sexp(al_sym("=="), al_sym("f0"), int64_t{13}),
-          sexp(
-            al_sym("tailcall"),
-            "rt_w1r5_inflate_ext",
-            al_sym("flt_v"),
-            al_sym("bpp_v"),
-            al_sym("dst"),
-            al_sym("doff_v"),
-            al_sym("raw"),
-            al_sym("roff_v"),
-            al_sym("prev"),
-            al_sym("poff_v"),
-            al_sym("rb_v"),
-            al_sym("affine")
-          ),
-          sexp(
-            al_sym("if"),
-            sexp(al_sym("=="), al_sym("f0"), int64_t{14}),
-            sexp(
-              al_sym("tailcall"),
-              "rt_w1r5_jpeg_emit_ext",
-              al_sym("flt_v"),
-              al_sym("bpp_v"),
-              al_sym("dst"),
-              al_sym("doff_v"),
-              al_sym("raw"),
-              al_sym("roff_v"),
-              al_sym("prev"),
-              al_sym("poff_v"),
-              al_sym("rb_v"),
-              al_sym("affine")
-            ),
-            sexp(
-              al_sym("if"),
-              sexp(al_sym("=="), al_sym("f0"), int64_t{15}),
-              sexp(
-                al_sym("tailcall"),
-                "rt_w1r5_jpeg_enc_row_ext",
-                al_sym("flt_v"),
-                al_sym("bpp_v"),
-                al_sym("dst"),
-                al_sym("doff_v"),
-                al_sym("raw"),
-                al_sym("roff_v"),
-                al_sym("prev"),
-                al_sym("poff_v"),
-                al_sym("rb_v"),
-                al_sym("affine")
-              ),
-              sexp(
-                al_sym("if"),
-                sexp(al_sym("=="), al_sym("f0"), int64_t{16}),
-                sexp(
-                  al_sym("tailcall"),
-                  "rt_w1r5_jpeg_dec_ext",
-                  al_sym("flt_v"),
-                  al_sym("bpp_v"),
-                  al_sym("dst"),
-                  al_sym("doff_v"),
-                  al_sym("raw"),
-                  al_sym("roff_v"),
-                  al_sym("prev"),
-                  al_sym("poff_v"),
-                  al_sym("rb_v"),
-                  al_sym("affine")
-                ),
-                sexp(
-                  al_sym("if"),
-                  sexp(al_sym("=="), al_sym("f0"), int64_t{17}),
-                  sexp(
-                    al_sym("tailcall"),
-                    "rt_w1r5_vp8l_dec_ext",
-                    al_sym("flt_v"),
-                    al_sym("bpp_v"),
-                    al_sym("dst"),
-                    al_sym("doff_v"),
-                    al_sym("raw"),
-                    al_sym("roff_v"),
-                    al_sym("prev"),
-                    al_sym("poff_v"),
-                    al_sym("rb_v"),
-                    al_sym("affine")
-                  ),
-                  sexp(
-                    al_sym("if"),
-                    sexp(al_sym("=="), al_sym("f0"), int64_t{18}),
-                    sexp(
-                      al_sym("tailcall"),
-                      "rt_w1r5_vp8l_xform_u8_ext",
-                      al_sym("flt_v"),
-                      al_sym("bpp_v"),
-                      al_sym("dst"),
-                      al_sym("doff_v"),
-                      al_sym("raw"),
-                      al_sym("roff_v"),
-                      al_sym("prev"),
-                      al_sym("poff_v"),
-                      al_sym("rb_v"),
-                      al_sym("affine")
-                    ),
-                    sexp(
-                      al_sym("if"),
-                      sexp(al_sym("=="), al_sym("f0"), int64_t{19}),
-                      sexp(
-                        al_sym("tailcall"),
-                        "rt_w1r5_jpeg_prog_ext",
-                        al_sym("flt_v"),
-                        al_sym("bpp_v"),
-                        al_sym("dst"),
-                        al_sym("doff_v"),
-                        al_sym("raw"),
-                        al_sym("roff_v"),
-                        al_sym("prev"),
-                        al_sym("poff_v"),
-                        al_sym("rb_v"),
-                        al_sym("affine")
-                      ),
-                      sexp(
-                        al_sym("if"),
-                        sexp(al_sym("=="), al_sym("f0"), int64_t{20}),
-                        sexp(
-                          al_sym("tailcall"),
-                          "rt_w1r5_vp8_ext",
-                          al_sym("flt_v"),
-                          al_sym("bpp_v"),
-                          al_sym("dst"),
-                          al_sym("doff_v"),
-                          al_sym("raw"),
-                          al_sym("roff_v"),
-                          al_sym("prev"),
-                          al_sym("poff_v"),
-                          al_sym("rb_v"),
-                          al_sym("affine")
-                        ),
-                        sexp(
-                          al_sym("if"),
-                          sexp(
-                            al_sym("and"),
-                            sexp(al_sym(">="), al_sym("f0"), int64_t{9}),
-                            sexp(al_sym("<="), al_sym("f0"), int64_t{11})
-                          ),
-                          sexp(
-                            al_sym("tailcall"),
-                            "rt_w1r5_color_ext",
-                            al_sym("flt_v"),
-                            al_sym("bpp_v"),
-                            al_sym("dst"),
-                            al_sym("doff_v"),
-                            al_sym("raw"),
-                            al_sym("roff_v"),
-                            al_sym("prev"),
-                            al_sym("poff_v"),
-                            al_sym("rb_v"),
-                            al_sym("affine")
-                          ),
-                          sexp(
-                            al_sym("tailcall"),
-                            "rt_w1r5_media_ext",
-                            al_sym("flt_v"),
-                            al_sym("bpp_v"),
-                            al_sym("dst"),
-                            al_sym("doff_v"),
-                            al_sym("raw"),
-                            al_sym("roff_v"),
-                            al_sym("prev"),
-                            al_sym("poff_v"),
-                            al_sym("rb_v"),
-                            al_sym("affine")
-                          )
-                        )
-                      )
-                    )
-                  )
-                )
-              )
-            )
-          )
-        )
-      )
-    ),
     sexp(
       al_sym("let"),
       sexp(
@@ -13854,6 +14087,250 @@ template <typename C> inline auto al_reverse(const C& xs) {
           )
         )
       )
+    )
+  );
+}
+
+/// General fallback R5 dispatcher (used only when flt is unknown at compile time or via `apply`).
+// local
+[[nodiscard]] AlVal xa_air_rt_w1r5_png_routine() {
+  return sexp(
+    al_sym("routine"),
+    "rt_w1r5_png_unfilter",
+    sexp(
+      sexp(al_sym("flt_v"), al_sym("val")),
+      sexp(al_sym("bpp_v"), al_sym("val")),
+      sexp(al_sym("dst"), al_sym("val")),
+      sexp(al_sym("doff_v"), al_sym("val")),
+      sexp(al_sym("raw"), al_sym("val")),
+      sexp(al_sym("roff_v"), al_sym("val")),
+      sexp(al_sym("prev"), al_sym("val")),
+      sexp(al_sym("poff_v"), al_sym("val")),
+      sexp(al_sym("rb_v"), al_sym("val")),
+      sexp(al_sym("affine"), al_sym("i64"))
+    ),
+    al_sym("->"),
+    sexp(al_sym("val")),
+    sexp(al_sym("attrs"), al_sym("noguard")),
+    sexp(
+      al_sym("if"),
+      sexp(
+        al_sym("and"),
+        sexp(
+          al_sym("=="),
+          sexp(al_sym("and"), sexp(al_sym("val->i64"), al_sym("flt_v")), int64_t{7}),
+          int64_t{0}
+        ),
+        sexp(
+          al_sym("u>"),
+          sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("flt_v")), int64_t{3}),
+          int64_t{6}
+        )
+      ),
+      sexp(
+        al_sym("let"),
+        sexp(
+          sexp(
+            al_sym("f0"),
+            al_sym("i64"),
+            sexp(al_sym("sar"), sexp(al_sym("val->i64"), al_sym("flt_v")), int64_t{3})
+          )
+        ),
+        sexp(
+          al_sym("if"),
+          sexp(al_sym("=="), al_sym("f0"), int64_t{13}),
+          sexp(
+            al_sym("tailcall"),
+            "rt_w1r5_inflate_ext",
+            al_sym("flt_v"),
+            al_sym("bpp_v"),
+            al_sym("dst"),
+            al_sym("doff_v"),
+            al_sym("raw"),
+            al_sym("roff_v"),
+            al_sym("prev"),
+            al_sym("poff_v"),
+            al_sym("rb_v"),
+            al_sym("affine")
+          ),
+          sexp(
+            al_sym("if"),
+            sexp(al_sym("=="), al_sym("f0"), int64_t{14}),
+            sexp(
+              al_sym("tailcall"),
+              "rt_w1r5_jpeg_emit_ext",
+              al_sym("flt_v"),
+              al_sym("bpp_v"),
+              al_sym("dst"),
+              al_sym("doff_v"),
+              al_sym("raw"),
+              al_sym("roff_v"),
+              al_sym("prev"),
+              al_sym("poff_v"),
+              al_sym("rb_v"),
+              al_sym("affine")
+            ),
+            sexp(
+              al_sym("if"),
+              sexp(al_sym("=="), al_sym("f0"), int64_t{15}),
+              sexp(
+                al_sym("tailcall"),
+                "rt_w1r5_jpeg_enc_row_ext",
+                al_sym("flt_v"),
+                al_sym("bpp_v"),
+                al_sym("dst"),
+                al_sym("doff_v"),
+                al_sym("raw"),
+                al_sym("roff_v"),
+                al_sym("prev"),
+                al_sym("poff_v"),
+                al_sym("rb_v"),
+                al_sym("affine")
+              ),
+              sexp(
+                al_sym("if"),
+                sexp(al_sym("=="), al_sym("f0"), int64_t{16}),
+                sexp(
+                  al_sym("tailcall"),
+                  "rt_w1r5_jpeg_dec_ext",
+                  al_sym("flt_v"),
+                  al_sym("bpp_v"),
+                  al_sym("dst"),
+                  al_sym("doff_v"),
+                  al_sym("raw"),
+                  al_sym("roff_v"),
+                  al_sym("prev"),
+                  al_sym("poff_v"),
+                  al_sym("rb_v"),
+                  al_sym("affine")
+                ),
+                sexp(
+                  al_sym("if"),
+                  sexp(al_sym("=="), al_sym("f0"), int64_t{17}),
+                  sexp(
+                    al_sym("tailcall"),
+                    "rt_w1r5_vp8l_dec_ext",
+                    al_sym("flt_v"),
+                    al_sym("bpp_v"),
+                    al_sym("dst"),
+                    al_sym("doff_v"),
+                    al_sym("raw"),
+                    al_sym("roff_v"),
+                    al_sym("prev"),
+                    al_sym("poff_v"),
+                    al_sym("rb_v"),
+                    al_sym("affine")
+                  ),
+                  sexp(
+                    al_sym("if"),
+                    sexp(al_sym("=="), al_sym("f0"), int64_t{18}),
+                    sexp(
+                      al_sym("tailcall"),
+                      "rt_w1r5_vp8l_xform_u8_ext",
+                      al_sym("flt_v"),
+                      al_sym("bpp_v"),
+                      al_sym("dst"),
+                      al_sym("doff_v"),
+                      al_sym("raw"),
+                      al_sym("roff_v"),
+                      al_sym("prev"),
+                      al_sym("poff_v"),
+                      al_sym("rb_v"),
+                      al_sym("affine")
+                    ),
+                    sexp(
+                      al_sym("if"),
+                      sexp(al_sym("=="), al_sym("f0"), int64_t{19}),
+                      sexp(
+                        al_sym("tailcall"),
+                        "rt_w1r5_jpeg_prog_ext",
+                        al_sym("flt_v"),
+                        al_sym("bpp_v"),
+                        al_sym("dst"),
+                        al_sym("doff_v"),
+                        al_sym("raw"),
+                        al_sym("roff_v"),
+                        al_sym("prev"),
+                        al_sym("poff_v"),
+                        al_sym("rb_v"),
+                        al_sym("affine")
+                      ),
+                      sexp(
+                        al_sym("if"),
+                        sexp(al_sym("=="), al_sym("f0"), int64_t{20}),
+                        sexp(
+                          al_sym("tailcall"),
+                          "rt_w1r5_vp8_ext",
+                          al_sym("flt_v"),
+                          al_sym("bpp_v"),
+                          al_sym("dst"),
+                          al_sym("doff_v"),
+                          al_sym("raw"),
+                          al_sym("roff_v"),
+                          al_sym("prev"),
+                          al_sym("poff_v"),
+                          al_sym("rb_v"),
+                          al_sym("affine")
+                        ),
+                        sexp(
+                          al_sym("if"),
+                          sexp(
+                            al_sym("and"),
+                            sexp(al_sym(">="), al_sym("f0"), int64_t{9}),
+                            sexp(al_sym("<="), al_sym("f0"), int64_t{11})
+                          ),
+                          sexp(
+                            al_sym("tailcall"),
+                            "rt_w1r5_color_ext",
+                            al_sym("flt_v"),
+                            al_sym("bpp_v"),
+                            al_sym("dst"),
+                            al_sym("doff_v"),
+                            al_sym("raw"),
+                            al_sym("roff_v"),
+                            al_sym("prev"),
+                            al_sym("poff_v"),
+                            al_sym("rb_v"),
+                            al_sym("affine")
+                          ),
+                          sexp(
+                            al_sym("tailcall"),
+                            "rt_w1r5_media_ext",
+                            al_sym("flt_v"),
+                            al_sym("bpp_v"),
+                            al_sym("dst"),
+                            al_sym("doff_v"),
+                            al_sym("raw"),
+                            al_sym("roff_v"),
+                            al_sym("prev"),
+                            al_sym("poff_v"),
+                            al_sym("rb_v"),
+                            al_sym("affine")
+                          )
+                        )
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    ),
+    sexp(
+      al_sym("tailcall"),
+      "rt_w1r5_png_core",
+      al_sym("flt_v"),
+      al_sym("bpp_v"),
+      al_sym("dst"),
+      al_sym("doff_v"),
+      al_sym("raw"),
+      al_sym("roff_v"),
+      al_sym("prev"),
+      al_sym("poff_v"),
+      al_sym("rb_v"),
+      al_sym("affine")
     )
   );
 }
@@ -18946,10 +19423,115 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-/// Shared and affine FBIP entrypoints for all 5 R5 codec builtins.
+/// Build one shared/affine pair of 9-arg R5 codec entrypoints tailcalling `target` with affine 0 or 1.
+// local
+[[nodiscard]] AlVal xa_air_rt_w1r5_mk_pair(auto sfx, auto target) {
+  return al_list(
+    al_quasiquote(sexp(
+      al_sym("routine"),
+      al_unquote(al_cat("rt_b_r5_", sfx)),
+      sexp(
+        sexp(al_sym("flt"), al_sym("val")),
+        sexp(al_sym("bpp"), al_sym("val")),
+        sexp(al_sym("dst"), al_sym("val")),
+        sexp(al_sym("doff"), al_sym("val")),
+        sexp(al_sym("raw"), al_sym("val")),
+        sexp(al_sym("roff"), al_sym("val")),
+        sexp(al_sym("prev"), al_sym("val")),
+        sexp(al_sym("poff"), al_sym("val")),
+        sexp(al_sym("rb"), al_sym("val"))
+      ),
+      al_sym("->"),
+      sexp(al_sym("val")),
+      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(
+        al_sym("tailcall"),
+        al_unquote(target),
+        al_sym("flt"),
+        al_sym("bpp"),
+        al_sym("dst"),
+        al_sym("doff"),
+        al_sym("raw"),
+        al_sym("roff"),
+        al_sym("prev"),
+        al_sym("poff"),
+        al_sym("rb"),
+        int64_t{0}
+      )
+    )),
+    al_quasiquote(sexp(
+      al_sym("routine"),
+      al_unquote(al_cat("rt_fbip_r5_", sfx)),
+      sexp(
+        sexp(al_sym("flt"), al_sym("val")),
+        sexp(al_sym("bpp"), al_sym("val")),
+        sexp(al_sym("dst"), al_sym("val")),
+        sexp(al_sym("doff"), al_sym("val")),
+        sexp(al_sym("raw"), al_sym("val")),
+        sexp(al_sym("roff"), al_sym("val")),
+        sexp(al_sym("prev"), al_sym("val")),
+        sexp(al_sym("poff"), al_sym("val")),
+        sexp(al_sym("rb"), al_sym("val"))
+      ),
+      al_sym("->"),
+      sexp(al_sym("val")),
+      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(
+        al_sym("tailcall"),
+        al_unquote(target),
+        al_sym("flt"),
+        al_sym("bpp"),
+        al_sym("dst"),
+        al_sym("doff"),
+        al_sym("raw"),
+        al_sym("roff"),
+        al_sym("prev"),
+        al_sym("poff"),
+        al_sym("rb"),
+        int64_t{1}
+      )
+    ))
+  );
+}
+
+/// Build all per-codec specialized R5 entrypoints for automatic dead-code tree-shaking.
+// local
+[[nodiscard]] AlVal xa_air_rt_w1r5_split_entries(auto specs, auto acc) {
+  if (al_is_null(specs)) {
+    return acc;
+  } else {
+    return xa_air_rt_w1r5_split_entries(
+      al_tail(specs),
+      al_append(xa_air_rt_w1r5_mk_pair(al_head(al_head(specs)), al_tail(al_head(specs))), acc)
+    );
+  }
+}
+
+/// Shared and affine FBIP entrypoints for all 5 R5 codec builtins plus per-codec tree-shaken entrypoints.
 // local
 [[nodiscard]] AlVal xa_air_rt_w1r5_entries() {
-  return sexp(
+  return al_append(xa_air_rt_w1r5_split_entries(
+    sexp(
+      al_cons("png_core", "rt_w1r5_png_core"),
+      al_cons("pal8_rows", "rt_w1r5_pal8_rows_ext"),
+      al_cons("media_row", "rt_w1r5_media_row_ext"),
+      al_cons("media_ext", "rt_w1r5_media_ext"),
+      al_cons("color_row", "rt_w1r5_color_row_ext"),
+      al_cons("color_strip420", "rt_w1r5_color_strip420_ext"),
+      al_cons("vp8_fancy_strip", "rt_w1r5_vp8_fancy_strip_ext"),
+      al_cons("color_strip_rgb420", "rt_w1r5_color_strip_rgb420_ext"),
+      al_cons("color_ext", "rt_w1r5_color_ext"),
+      al_cons("inflate_ext", "rt_w1r5_inflate_ext"),
+      al_cons("jpeg_emit_ext", "rt_w1r5_jpeg_emit_ext"),
+      al_cons("jpeg_enc_row_ext", "rt_w1r5_jpeg_enc_row_ext"),
+      al_cons("jpeg_dec_ext", "rt_w1r5_jpeg_dec_ext"),
+      al_cons("vp8l_dec_ext", "rt_w1r5_vp8l_dec_ext"),
+      al_cons("vp8l_xform_u8_ext", "rt_w1r5_vp8l_xform_u8_ext"),
+      al_cons("jpeg_prog_ext", "rt_w1r5_jpeg_prog_ext"),
+      al_cons("vp8_ext", "rt_w1r5_vp8_ext")
+    ),
+    nullptr
+  ), sexp(
     sexp(
       al_sym("routine"),
       "rt_b_u8_vec_png_unfilter_row",
@@ -19222,7 +19804,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         int64_t{1}
       )
     )
-  );
+  ));
 }
 
 /// Assemble all Wave 13 R5 runtime routines into one flat list appended to xa-air-rt-w1f-routines.
@@ -19231,6 +19813,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     xa_air_rt_w1r5_png_sw_routine(),
     xa_air_rt_w1r5_media_ext_sw_routine(),
     xa_air_rt_w1r5_pal8_rows_routine(),
+    xa_air_rt_w1r5_pal8_rows_ext_routine(),
+    xa_air_rt_w1r5_media_row_ext_routine(),
     xa_air_rt_w1r5_media_ext_routine(),
     xa_air_rt_w1r5_color_sw_routine(),
     xa_air_rt_w1r5_color420_dir_sw_routine(),
@@ -19238,6 +19822,28 @@ template <typename C> inline auto al_reverse(const C& xs) {
     xa_air_rt_w1r5_vp8_fancy_dir_sw_routine(),
     xa_air_rt_w1r5_vp8_fancy_strip_routine(),
     xa_air_rt_w1r5_color_strip_rgb420_routine(),
+    xa_air_rt_w1r5_color_strip_ext_routine(
+      "rt_w1r5_color_strip420_ext",
+      "rt_w1r5_color_strip420",
+      int64_t{10},
+      int64_t{11},
+      true
+    ),
+    xa_air_rt_w1r5_color_strip_ext_routine(
+      "rt_w1r5_vp8_fancy_strip_ext",
+      "rt_w1r5_vp8_fancy_strip",
+      int64_t{10},
+      int64_t{15},
+      true
+    ),
+    xa_air_rt_w1r5_color_strip_ext_routine(
+      "rt_w1r5_color_strip_rgb420_ext",
+      "rt_w1r5_color_strip_rgb420",
+      int64_t{11},
+      int64_t{11},
+      nullptr
+    ),
+    xa_air_rt_w1r5_color_row_ext_routine(),
     xa_air_rt_w1r5_color_ext_routine(),
     xa_air_rt_w1r5_inflate_ext_routine(),
     xa_air_rt_w1r5_jpeg_emit_ext_routine(),
@@ -19252,6 +19858,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     xa_air_rt_w1r5_vp8_lpf_plane_routine(),
     xa_air_rt_w1r5_vp8_p0_row_routine(),
     xa_air_rt_w1r5_vp8_ext_routine(),
+    xa_air_rt_w1r5_png_core_routine(),
     xa_air_rt_w1r5_png_routine(),
     xa_air_rt_w1r5_vp8l_avg2_routine(),
     xa_air_rt_w1r5_vp8l_add_routine(),

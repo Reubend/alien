@@ -1994,6 +1994,7 @@ def xa_gtyp_eff_opaque_atom_ok_p(s):
                 "slice",
                 "strbuf",
                 "ext-bytes",
+                "mut-bytes",
                 "pid"
             ),
             lambda: al_or(

@@ -1441,7 +1441,7 @@ def xa_be_wasm_caps_exp_params(ps, m):
         return m
     else:
         ty = str(tail(head(ps)))
-        m1 = (map_put(map_put(m, "has-f64", True), "uses-heap", True) if (al_equal(ty, "f64") or al_equal(ty, "f32")) else (map_put(map_put(m, "has-big", True), "uses-heap", True) if (al_equal(ty, "i64") or al_equal(ty, "u64") or al_equal(ty, "int")) else (map_put(m, "uses-heap", True) if (al_equal(ty, "c-str") or al_equal(ty, "c-bytes")) else m)))
+        m1 = (map_put(map_put(m, "has-f64", True), "uses-heap", True) if (al_equal(ty, "f64") or al_equal(ty, "f32")) else (map_put(map_put(m, "has-big", True), "uses-heap", True) if (al_equal(ty, "i64") or al_equal(ty, "u64") or al_equal(ty, "int")) else (map_put(m, "uses-heap", True) if (al_equal(ty, "c-str") or al_equal(ty, "c-bytes")) else (map_put(map_put(m, "uses-heap", True), "uses-ffi-cleanup", True) if al_equal(ty, "c-mut-bytes") else m))))
         return xa_be_wasm_caps_exp_params(tail(ps), m1)
 
 # Update capability flags across all export-c descriptors `exps`.

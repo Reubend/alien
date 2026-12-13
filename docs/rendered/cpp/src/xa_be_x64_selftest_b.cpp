@@ -1587,15 +1587,16 @@ template <typename C> inline auto al_reverse(const C& xs) {
         c_sym,
         _x_th_4
       );
-    } else if (al_equal(fty, "c-bytes")) {
+    } else if (al_equal(fty, "c-bytes") || al_equal(fty, "c-mut-bytes")) {
       const auto len_in_stk = (ngi >= int64_t{6});
       const auto len_off = al_if(al_truthy(len_in_stk), [&]() { return al_fx_add(int64_t{208}, nso); }, [&]() { return al_fx_mul(ngi, int64_t{8}); });
       const auto ngi2 = al_if(al_truthy(len_in_stk), [&]() { return ngi; }, [&]() { return al_fx_add(ngi, int64_t{1}); });
       const auto nso2 = al_if(al_truthy(len_in_stk), [&]() { return al_fx_add(nso, int64_t{8}); }, [&]() { return nso; });
+      const auto rt_fn = (al_equal(fty, "c-mut-bytes") ? "rt_ffi_cmutbytes_to_val" : "rt_ffi_cbytes_to_val");
       [[maybe_unused]] const auto _x_th_1 = a0;
       [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(int64_t{2}, int64_t{7}, int64_t{10}, src_off), _x_th_1);
       [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(int64_t{2}, int64_t{6}, int64_t{10}, len_off), _x_th_2);
-      [[maybe_unused]] const auto _x_th_4 = al_cons(al_list(int64_t{9}, "rt_ffi_cbytes_to_val"), _x_th_3);
+      [[maybe_unused]] const auto _x_th_4 = al_cons(al_list(int64_t{9}, rt_fn), _x_th_3);
       [[maybe_unused]] const auto _x_th_5 = al_cons(al_list(int64_t{3}, int64_t{5}, gc_off, int64_t{0}), _x_th_4);
       return xa_be_x64_tramp_marshal_args_sysv(
         al_tail(params),
@@ -1737,12 +1738,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
         outer_off,
         _x_th_4
       );
-    } else if (al_equal(fty, "c-bytes")) {
+    } else if (al_equal(fty, "c-bytes") || al_equal(fty, "c-mut-bytes")) {
       const auto len_off = xa_be_x64_win64_slot_off(al_fx_add(slot, int64_t{1}), nullptr);
+      const auto rt_fn = (al_equal(fty, "c-mut-bytes") ? "rt_ffi_cmutbytes_to_val" : "rt_ffi_cbytes_to_val");
       [[maybe_unused]] const auto _x_th_1 = a0;
       [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(int64_t{2}, int64_t{7}, int64_t{10}, src_off), _x_th_1);
       [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(int64_t{2}, int64_t{6}, int64_t{10}, len_off), _x_th_2);
-      [[maybe_unused]] const auto _x_th_4 = al_cons(al_list(int64_t{9}, "rt_ffi_cbytes_to_val"), _x_th_3);
+      [[maybe_unused]] const auto _x_th_4 = al_cons(al_list(int64_t{9}, rt_fn), _x_th_3);
       [[maybe_unused]] const auto _x_th_5 = al_cons(al_list(int64_t{3}, int64_t{5}, gc_off, int64_t{0}), _x_th_4);
       return xa_be_x64_tramp_marshal_args_win64_at(
         al_tail(params),
@@ -2675,7 +2677,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto fty = xa_be_x64_param_fty(al_head(params));
     if (al_equal(fty, "f64") || al_equal(fty, "f32")) {
       return xa_be_x64_count_param_tys(al_tail(params), ng, al_fx_add(nf, int64_t{1}));
-    } else if (al_equal(fty, "c-bytes")) {
+    } else if (al_equal(fty, "c-bytes") || al_equal(fty, "c-mut-bytes")) {
       return xa_be_x64_count_param_tys(al_tail(params), al_fx_add(ng, int64_t{2}), nf);
     } else {
       return xa_be_x64_count_param_tys(al_tail(params), al_fx_add(ng, int64_t{1}), nf);

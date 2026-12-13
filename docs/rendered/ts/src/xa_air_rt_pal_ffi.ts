@@ -629,6 +629,28 @@ function xaAirRtPalFfiStringsAndCleanup(): unknown {
           [sym("ret")]
         ]
       ],
+      [
+        sym("if"),
+        [sym("=="), sym("sz"), 1n],
+        [
+          sym("let"),
+          [
+            [sym("np"), sym("ptr"), [sym("i64->ptr"), sym("node")]],
+            [sym("tc"), sym("i64"), [sym("tc-load"), sym("base")]]
+          ],
+          [sym("store"), sym("i64"), sym("np"), 16n, 0n],
+          [sym("store"), sym("i64"), sym("np"), 24n, 0n],
+          [sym("store"), sym("i64"), sym("np"), 32n, 0n],
+          [
+            sym("store"),
+            sym("i64"),
+            [sym("i64->ptr"), [sym("+"), sym("tc"), 74224n]],
+            0n,
+            [sym("load"), sym("i64"), sym("np"), 40n]
+          ],
+          [sym("ret")]
+        ]
+      ],
       [sym("call-void"), "rt_pal_munmap_raw", sym("node"), sym("sz")]
     ],
     [

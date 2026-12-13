@@ -4059,11 +4059,12 @@ export function xaAirLApplyEffs(fns: unknown, effM: unknown, acc: unknown): unkn
 
 /** Run the call-graph SCC effect summary fixpoint pass with explicit privilege flag (`priv-p`). */
 export function xaAirLFixEffectsOpts(fns: unknown, privP: unknown): unknown {
-  const fnMap = xaAirLBuildFnMap(fns, new Map());
-  const infos = xaAirLCollectLocalInfos(fns, fnMap, privP, null);
+  const fns0 = (al_truthy(privP) ? fns : xaAirRtR5SplitFns(fns));
+  const fnMap = xaAirLBuildFnMap(fns0, new Map());
+  const infos = xaAirLCollectLocalInfos(fns0, fnMap, privP, null);
   const maps = xaAirLBuildLeffAdj(infos, new Map(), new Map());
   const effM = xaAirLTarjanOuter(infos, head(maps), tail(maps), new Map(), new Map(), 0n, null, new Map(), new Map());
-  return xaAirLApplyEffs(fns, effM, null);
+  return xaAirLApplyEffs(fns0, effM, null);
 }
 
 /** Run the call-graph SCC effect summary fixpoint pass (unprivileged default) and attach effect masks to all functions. */

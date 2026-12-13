@@ -1655,6 +1655,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     sexp(al_sym("data"), "rt_d_fmt_i32v_pfx", "string", "#<i32-vec:"),
     sexp(al_sym("data"), "rt_d_fmt_u8v_pfx", "string", "#<u8-vec:"),
     sexp(al_sym("data"), "rt_d_fmt_eb_pfx", "string", "#<ext-bytes len="),
+    sexp(al_sym("data"), "rt_d_fmt_mb", "string", "#<mut-bytes>"),
     sexp(al_sym("data"), "rt_d_msg_eb_nothash", "string", "ext-bytes: not-hashable\n"),
     sexp(al_sym("data"), "rt_d_ef_strbuf", "string", "strbuf: expected builder, got "),
     sexp(al_sym("data"), "rt_d_fmt_gt", "string", ">"),

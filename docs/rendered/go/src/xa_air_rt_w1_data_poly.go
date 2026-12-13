@@ -11356,6 +11356,11 @@ func xaAirRtW1dPolyPart18() any {
 						},
 						[]any{
 							alSym("if"),
+							[]any{alSym("=="), alSym("sub"), 96},
+							[]any{alSym("ret"), []any{alSym("data"), "rt_d_fmt_mb"}},
+						},
+						[]any{
+							alSym("if"),
 							[]any{alSym("=="), alSym("sub"), 72},
 							[]any{
 								alSym("let*"),

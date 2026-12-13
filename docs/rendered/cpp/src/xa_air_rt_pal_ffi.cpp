@@ -1000,6 +1000,28 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
           sexp(al_sym("ret"))
         )
       ),
+      sexp(
+        al_sym("if"),
+        sexp(al_sym("=="), al_sym("sz"), int64_t{1}),
+        sexp(
+          al_sym("let"),
+          sexp(
+            sexp(al_sym("np"), al_sym("ptr"), sexp(al_sym("i64->ptr"), al_sym("node"))),
+            sexp(al_sym("tc"), al_sym("i64"), sexp(al_sym("tc-load"), al_sym("base")))
+          ),
+          sexp(al_sym("store"), al_sym("i64"), al_sym("np"), int64_t{16}, int64_t{0}),
+          sexp(al_sym("store"), al_sym("i64"), al_sym("np"), int64_t{24}, int64_t{0}),
+          sexp(al_sym("store"), al_sym("i64"), al_sym("np"), int64_t{32}, int64_t{0}),
+          sexp(
+            al_sym("store"),
+            al_sym("i64"),
+            sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("tc"), int64_t{74224})),
+            int64_t{0},
+            sexp(al_sym("load"), al_sym("i64"), al_sym("np"), int64_t{40})
+          ),
+          sexp(al_sym("ret"))
+        )
+      ),
       sexp(al_sym("call-void"), "rt_pal_munmap_raw", al_sym("node"), al_sym("sz"))
     ),
     sexp(

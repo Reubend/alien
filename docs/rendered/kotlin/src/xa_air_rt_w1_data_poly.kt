@@ -7337,6 +7337,7 @@ private fun xaAirRtW1dPolyPart18(): Any? {
                                 listOf("load", "i64", listOf("i64->ptr", "op_i"), 24L)
                             )
                         ),
+                        listOf("if", listOf("==", "sub", 96L), listOf("ret", listOf("data", "rt_d_fmt_mb"))),
                         listOf(
                             "if",
                             listOf("==", "sub", 72L),

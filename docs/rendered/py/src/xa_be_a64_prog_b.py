@@ -2351,13 +2351,14 @@ def xa_be_a64_tramp_marshal_args_cls(params, cls_list, base, frame_sz, acc):
             __th_3 = cons([sym("bl"), "rt_ffi_cstr_to_val"], __th_2)
             __th_4 = xa_be_a64_emit_store_off_onto(sym("x"), 0, 29, slot_off, 17, __th_3)
             return xa_be_a64_tramp_marshal_args_cls(tail(params), tail(cls_list), base, frame_sz, __th_4)
-        elif al_equal(fty, "c-bytes"):
+        elif (al_equal(fty, "c-bytes") or al_equal(fty, "c-mut-bytes")):
             p_off = xa_be_a64_tramp_sub_src_off(nth(2, e), base, frame_sz)
             l_off = xa_be_a64_tramp_sub_src_off(nth(3, e), base, frame_sz)
+            rt_fn = ("rt_ffi_cmutbytes_to_val" if al_equal(fty, "c-mut-bytes") else "rt_ffi_cbytes_to_val")
             __th_1 = acc
             __th_2 = xa_be_a64_emit_load_off_onto(sym("x"), 0, 31, p_off, 17, __th_1)
             __th_3 = xa_be_a64_emit_load_off_onto(sym("x"), 1, 31, l_off, 17, __th_2)
-            __th_4 = cons([sym("bl"), "rt_ffi_cbytes_to_val"], __th_3)
+            __th_4 = cons([sym("bl"), rt_fn], __th_3)
             __th_5 = xa_be_a64_emit_store_off_onto(sym("x"), 0, 29, slot_off, 17, __th_4)
             return xa_be_a64_tramp_marshal_args_cls(tail(params), tail(cls_list), base, frame_sz, __th_5)
         else:

@@ -2630,7 +2630,7 @@ fun xaGtypEffOpaqueAtomOkP(s: Any?): Any? {
     return (xaSymLitP(s) != null ||
         (xaStrIn(
             s, "i64", "f64", "f32", "i32", "u8", "bool", "str", "sym", "nil", "slice",
-            "strbuf", "ext-bytes", "pid"
+            "strbuf", "ext-bytes", "mut-bytes", "pid"
         )) != null ||
         (xaStrIn(s, "i64-vec", "f64-vec", "f32-vec", "i32-vec", "u8-vec")) != null ||
         (xaStrIn(s, "vec", "list", "pvec", "map", "pair", "tuple", "future", "__err__")) != null)

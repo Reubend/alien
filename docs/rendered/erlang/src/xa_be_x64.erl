@@ -867,9 +867,12 @@ xa_be_x64_rt_fixed_arity_1(RtName) ->
                                     true -> 7;
                                     false -> case al_truthy(xa_word_rt_arity8_p(RtName)) of
                                         true -> 8;
-                                        false -> case ((al_at(RtName, 3) =:= 98) andalso (al_at(RtName, 4) =:= 95)) of
-                                            true -> xa_be_x64_rt_fixed_arity_b(RtName);
-                                            false -> xa_be_x64_rt_fixed_arity_2(RtName)
+                                        false -> case al_truthy(xa_word_rt_arity9_p(RtName)) of
+                                            true -> 9;
+                                            false -> case ((al_at(RtName, 3) =:= 98) andalso (al_at(RtName, 4) =:= 95)) of
+                                                true -> xa_be_x64_rt_fixed_arity_b(RtName);
+                                                false -> xa_be_x64_rt_fixed_arity_2(RtName)
+                                            end
                                         end
                                     end
                                 end
@@ -949,6 +952,7 @@ xa_be_x64_rt_fixed_arity_2(RtName) ->
                 false -> case ((RtName =:= "rt_ffi_free_buf") orelse
                     (RtName =:= "rt_ffi_zeroize") orelse
                     (RtName =:= "rt_ffi_cbytes_to_val") orelse
+                    (RtName =:= "rt_ffi_cmutbytes_to_val") orelse
                     (RtName =:= "rt_ffi_handle_set") orelse
                     (RtName =:= "rt_ffi_handle_put")) of
                     true -> 2;

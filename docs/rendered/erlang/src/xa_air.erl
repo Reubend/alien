@@ -1416,7 +1416,10 @@ xa_air_kind_info_lo(Name) ->
                                                 true -> [136, 5, -5, -1, true];
                                                 false -> case (Name =:= "map") of
                                                     true -> [168, 5, -5, 11, nil];
-                                                    false -> nil
+                                                    false -> case (Name =:= "mut-bytes") of
+                                                        true -> [96, 5, -5, 27, nil];
+                                                        false -> nil
+                                                    end
                                                 end
                                             end
                                         end

@@ -192,7 +192,8 @@ xa_ffi_atomic_param_type_valid_p(Ty) ->
             (Ty =:= "bool") orelse
             (Ty =:= "c-ptr") orelse
             (Ty =:= "c-str") orelse
-            (Ty =:= "c-bytes"))).
+            (Ty =:= "c-bytes") orelse
+            (Ty =:= "c-mut-bytes"))).
 
 %% Return true when `ty` is a valid FFI parameter type (atomic or structured `c-fn` callback).
 xa_ffi_param_type_valid_p(Ty) ->
@@ -247,7 +248,10 @@ xa_ffi_type_to_alien_norm(Ty) ->
                     true -> "bool";
                     false -> case ((Ty =:= "c-str") orelse (Ty =:= "c-bytes")) of
                         true -> "str";
-                        false -> 0
+                        false -> case (Ty =:= "c-mut-bytes") of
+                            true -> "mut-bytes";
+                            false -> 0
+                        end
                     end
                 end
             end
@@ -296,7 +300,10 @@ xa_ffi_alien_type_compat_p(FfiTy, NormTy, RawTy, IsRetP) ->
                                 true -> (NormTy =:= "bool");
                                 false -> case ((FfiTy =:= "c-str") orelse (FfiTy =:= "c-bytes")) of
                                     true -> (NormTy =:= "str");
-                                    false -> nil
+                                    false -> case (FfiTy =:= "c-mut-bytes") of
+                                        true -> (NormTy =:= "mut-bytes");
+                                        false -> nil
+                                    end
                                 end
                             end
                         end
@@ -324,7 +331,7 @@ xa_ffi_parse_c_fn_type(Raw, Ctx) ->
                             true -> error(("FFI error in " ++ (Ctx ++ ": nested c-fn return types are not supported in v2.0")));
                             false -> Ps = xa_ffi_parse_params_loop_opts(RawPs, nil, nil, (Ctx ++ " c-fn"), nil, true),
                             Rty = xa_ffi_type_tok(RawRet),
-                            case ((Rty =:= "c-str") orelse (Rty =:= "c-bytes")) of
+                            case ((Rty =:= "c-str") orelse (Rty =:= "c-bytes") orelse (Rty =:= "c-mut-bytes")) of
                                 true -> error(("FFI error in " ++ (Ctx ++ (": " ++ (Rty ++ " is param-only and disallowed as c-fn return type")))));
                                 false -> case al_null(xa_ffi_ret_type_valid_p(Rty)) of
                                     true -> error(("FFI error in " ++ (Ctx ++ (": invalid c-fn return type " ++ al_str(RawRet)))));
@@ -371,8 +378,9 @@ xa_ffi_parse_params_loop_opts(Ps, Seen, Acc, Ctx, AllowCfn, InCfn) ->
                             false -> Ty = xa_ffi_type_tok(RawTy),
                             case (Ty =:= "void") of
                                 true -> error(("FFI error in " ++ (Ctx ++ ": void is only allowed as a return type")));
-                                false -> case ((Ty =:= "c-bytes") andalso (al_truthy(AllowCfn) orelse al_truthy(InCfn))) of
-                                    true -> error(("FFI error in " ++ (Ctx ++ ": c-bytes is only supported in export-c parameters in v1")));
+                                false -> case (((Ty =:= "c-bytes") orelse (Ty =:= "c-mut-bytes")) andalso
+                                    (al_truthy(AllowCfn) orelse al_truthy(InCfn))) of
+                                    true -> error(("FFI error in " ++ (Ctx ++ (": " ++ (Ty ++ " is only supported in export-c parameters in v1")))));
                                     false -> case al_null(xa_ffi_atomic_param_type_valid_p(Ty)) of
                                         true -> error(("FFI error in " ++ (Ctx ++ (": invalid FFI parameter type " ++ al_str(RawTy)))));
                                         false -> xa_ffi_parse_params_loop_opts(
@@ -484,7 +492,7 @@ xa_ffi_parse_extern(Form) ->
                                                 Ctx = ("extern-c " ++ al_str(AnameSym)),
                                                 Params = xa_ffi_parse_params_loop_opts(RawPs, nil, nil, Ctx, true, nil),
                                                 Rty = xa_ffi_type_tok(RawRet),
-                                                case ((Rty =:= "c-str") orelse (Rty =:= "c-bytes")) of
+                                                case ((Rty =:= "c-str") orelse (Rty =:= "c-bytes") orelse (Rty =:= "c-mut-bytes")) of
                                                     true -> error(("FFI error in " ++ (Ctx ++ (": " ++ (Rty ++ " is param-only and disallowed as return type in v1")))));
                                                     false -> case al_null(xa_ffi_ret_type_valid_p(Rty)) of
                                                         true -> error(("FFI error in " ++ (Ctx ++ (": invalid FFI return type " ++ al_str(RawRet)))));
@@ -575,7 +583,7 @@ xa_ffi_parse_export(Form) ->
                                     Ctx = ("export-c " ++ CSym),
                                     Params = xa_ffi_parse_params_loop_opts(RawPs, nil, nil, Ctx, nil, nil),
                                     Rty = xa_ffi_type_tok(RawRet),
-                                    case ((Rty =:= "c-str") orelse (Rty =:= "c-bytes")) of
+                                    case ((Rty =:= "c-str") orelse (Rty =:= "c-bytes") orelse (Rty =:= "c-mut-bytes")) of
                                         true -> error(("FFI error in " ++ (Ctx ++ (": " ++ (Rty ++ " is param-only and disallowed as return type in v1")))));
                                         false -> case al_null(xa_ffi_ret_type_valid_p(Rty)) of
                                             true -> error(("FFI error in " ++ (Ctx ++ (": invalid FFI return type " ++ al_str(RawRet)))));
@@ -620,7 +628,7 @@ xa_ffi_parse_callback(Form) ->
                                     false -> Ctx = ("ffi-callback " ++ al_str(AfnSym)),
                                     Params = xa_ffi_parse_params_loop_opts(RawPs, nil, nil, Ctx, nil, true),
                                     Rty = xa_ffi_type_tok(RawRet),
-                                    case ((Rty =:= "c-str") orelse (Rty =:= "c-bytes")) of
+                                    case ((Rty =:= "c-str") orelse (Rty =:= "c-bytes") orelse (Rty =:= "c-mut-bytes")) of
                                         true -> error(("FFI error in " ++ (Ctx ++ (": " ++ (Rty ++ " is param-only and disallowed as return type in v1")))));
                                         false -> case al_null(xa_ffi_ret_type_valid_p(Rty)) of
                                             true -> error(("FFI error in " ++ (Ctx ++ (": invalid FFI return type " ++ al_str(RawRet)))));
@@ -2225,9 +2233,12 @@ xa_ffi_type_to_c99(Ty) ->
                                         true -> "const char *";
                                         false -> case (Ty =:= "c-bytes") of
                                             true -> "const uint8_t *";
-                                            false -> case (Ty =:= "void") of
-                                                true -> "void";
-                                                false -> error(("FFI error: unknown FFI type for C99 header: " ++ al_str(Ty)))
+                                            false -> case (Ty =:= "c-mut-bytes") of
+                                                true -> "uint8_t *";
+                                                false -> case (Ty =:= "void") of
+                                                    true -> "void";
+                                                    false -> error(("FFI error: unknown FFI type for C99 header: " ++ al_str(Ty)))
+                                                end
                                             end
                                         end
                                     end
@@ -2514,7 +2525,7 @@ xa_ffi_c99_params_loop_cb(Ps, Idx, Seen, CbMap, Acc) ->
             end,
             Pnm = xa_ffi_c99_dedup_param(Pnm0, Idx, Seen),
             Nseen0 = al_put(Seen, Pnm, true),
-            IsCb = (al_cdr(P) =:= "c-bytes"),
+            IsCb = ((al_cdr(P) =:= "c-bytes") orelse (al_cdr(P) =:= "c-mut-bytes")),
             Lnm0 = case al_truthy(IsCb) of
                 true -> (Pnm ++ "_len");
                 false -> ""
@@ -2537,7 +2548,7 @@ xa_ffi_c99_params_loop_cb(Ps, Idx, Seen, CbMap, Acc) ->
             end,
             Cty = xa_ffi_type_to_c99_with_cb(al_cdr(P), CbMap),
             Decl = case al_truthy(IsCb) of
-                true -> (xa_ffi_c99_decl("const uint8_t *", Pnm) ++ (", " ++ xa_ffi_c99_decl("size_t", Lnm)));
+                true -> (xa_ffi_c99_decl(Cty, Pnm) ++ (", " ++ xa_ffi_c99_decl("size_t", Lnm)));
                 false -> xa_ffi_c99_decl(Cty, Pnm)
             end,
             Nacc = case (Idx =:= 0) of
@@ -2937,7 +2948,7 @@ xa_ffi_classify_win64_at(Ps, Idx, Pos, Acc) ->
         false ->
             Ty = xa_ffi_param_ty_of(al_car(Ps)),
             Sz = xa_ffi_type_size(Ty),
-            case (Ty =:= "c-bytes") of
+            case ((Ty =:= "c-bytes") orelse (Ty =:= "c-mut-bytes")) of
                 true ->
                     PCls = case (Pos < 4) of
                         true -> "gpr";
@@ -2996,7 +3007,7 @@ xa_ffi_classify_indep8_loop(Ps, Idx, Gpr, Fpr, StkOff, MaxGpr, Acc) ->
             Ty = xa_ffi_param_ty_of(al_car(Ps)),
             Sz = xa_ffi_type_size(Ty),
             IsFpr = xa_ffi_type_is_fpr_p(Ty),
-            case (Ty =:= "c-bytes") of
+            case ((Ty =:= "c-bytes") orelse (Ty =:= "c-mut-bytes")) of
                 true -> PCls = case (Gpr < MaxGpr) of
                     true -> "gpr";
                     false -> "stack"
@@ -3081,7 +3092,7 @@ xa_ffi_classify_apple_a64_loop(Ps, Idx, Gpr, Fpr, StkOff, Nfixed, Acc) ->
             Sz = xa_ffi_type_size(Ty),
             IsFpr = xa_ffi_type_is_fpr_p(Ty),
             IsVar = ((Nfixed > 0) andalso (Idx >= Nfixed)),
-            case (Ty =:= "c-bytes") of
+            case ((Ty =:= "c-bytes") orelse (Ty =:= "c-mut-bytes")) of
                 true -> PCls = case (Gpr < 8) of
                     true -> "gpr";
                     false -> "stack"

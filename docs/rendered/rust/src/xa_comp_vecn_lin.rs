@@ -1171,6 +1171,9 @@ pub fn xa_vlin_sv_set_subtag(rtn: Val) -> Val {
         (rtn == "rt_fbip_u8_vec_resample_v16") ||
         (rtn == "rt_b_u8_vec_png_unfilter_row") ||
         (rtn == "rt_fbip_u8_vec_png_unfilter_row") ||
+        (stringp(rtn) &&
+            (al_truthy(&(string_eq_at(rtn, 0, "rt_b_r5_"))) ||
+                al_truthy(&(string_eq_at(rtn, 0, "rt_fbip_r5_"))))) ||
         (rtn == "rt_b_u8_vec_vp8_lpf") ||
         (rtn == "rt_fbip_u8_vec_vp8_lpf")) {
         248

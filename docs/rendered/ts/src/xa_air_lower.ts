@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 243 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 244 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3552,6 +3552,8 @@ export function xaAirLPredKind(hn: unknown): unknown {
     return "strbuf";
   } else if (al_equal(hn, "ext-bytes-p")) {
     return "ext-bytes";
+  } else if (al_equal(hn, "mut-bytes-p")) {
+    return "mut-bytes";
   } else if (al_equal(hn, "functionp")) {
     return "closure";
   } else if (al_equal(hn, "i64-vecp")) {
@@ -4034,9 +4036,47 @@ export function xaAirLRtBuiltinLo(hn: unknown): unknown {
   }
 }
 
+/** Returns `(list min-args max-args rt-name cap-or-nil)` for `mut-bytes-*` builtins, else nil. */
+// local
+function xaAirLRtBuiltinMb(hn: unknown): unknown {
+  if (al_equal(hn, "mut-bytes-len")) {
+    return [1n, 1n, "rt_mut_bytes_len", null];
+  } else if (al_equal(hn, "mut-bytes-u8-at")) {
+    return [2n, 2n, "rt_mut_bytes_u8_at", null];
+  } else if (al_equal(hn, "mut-bytes-u16-at")) {
+    return [2n, 2n, "rt_mut_bytes_u16_at", null];
+  } else if (al_equal(hn, "mut-bytes-u32-at")) {
+    return [2n, 2n, "rt_mut_bytes_u32_at", null];
+  } else if (al_equal(hn, "mut-bytes-i64-at")) {
+    return [2n, 2n, "rt_mut_bytes_i64_at", null];
+  } else if (al_equal(hn, "mut-bytes-set-u8!")) {
+    return [3n, 3n, "rt_mut_bytes_set_u8", null];
+  } else if (al_equal(hn, "mut-bytes-set-u16!")) {
+    return [3n, 3n, "rt_mut_bytes_set_u16", null];
+  } else if (al_equal(hn, "mut-bytes-set-u32!")) {
+    return [3n, 3n, "rt_mut_bytes_set_u32", null];
+  } else if (al_equal(hn, "mut-bytes-set-i64!")) {
+    return [3n, 3n, "rt_mut_bytes_set_i64", null];
+  } else if (al_equal(hn, "mut-bytes-fill!")) {
+    return [4n, 4n, "rt_mut_bytes_fill", null];
+  } else if (al_equal(hn, "mut-bytes-copy-from!")) {
+    return [5n, 5n, "rt_mut_bytes_copy_from", null];
+  } else if (al_equal(hn, "mut-bytes-swizzle4!")) {
+    return [6n, 6n, "rt_mut_bytes_swizzle4", null];
+  } else if (al_equal(hn, "mut-bytes-color-conv!")) {
+    return [9n, 9n, "rt_mut_bytes_color_conv", null];
+  } else if (al_equal(hn, "mut-bytes-png-unfilter-row!")) {
+    return [9n, 9n, "rt_mut_bytes_png_unfilter", null];
+  } else {
+    return null;
+  }
+}
+
 /** Returns `(list min-args max-args rt-name cap-or-nil)` for builtins with first byte in `109..114` (`m`..`r`), else nil. */
 export function xaAirLRtBuiltinMid(hn: unknown): unknown {
-  if (al_equal(hn, "nth")) {
+  if (al_truthy(stringEqAt(hn, 0n, "mut-bytes-"))) {
+    return xaAirLRtBuiltinMb(hn);
+  } else if (al_equal(hn, "nth")) {
     return [2n, 2n, "rt_b_nth", null];
   } else if (al_equal(hn, "put")) {
     return [3n, 3n, "rt_b_put", null];

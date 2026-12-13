@@ -851,6 +851,11 @@ def xa_be_wasm_rt_sys_routines():
                     [sym("=="), sym("code"), 22],
                     [sym("if"), [sym("=="), sym("kd"), 64], [sym("ret"), sym("v")]]
                 ],
+                [
+                    sym("if"),
+                    [sym("=="), sym("code"), 23],
+                    [sym("if"), [sym("=="), sym("kd"), 96], [sym("ret"), sym("v")]]
+                ],
                 [sym("call-void"), "rt_err_type"],
                 [sym("ret"), sym("v")]
             ]
@@ -3645,10 +3650,15 @@ def xa_be_wasm_compile_mod_opts_v(cmod, lmod, top_fn, fn_lbl_map, data_map, lib_
     bclo_tbl = xa_air_rt_bclo_table()
     bclo_refs0 = xa_air_rt_collect_bclo_refs(lmod2, cmod)
     bclo_flbls0 = xa_be_a64_collect_bclo_flbls(bclo_refs0, bclo_tbl, None)
-    bclo_flbls = (
+    bclo_flbls1 = (
         cons("rt_ffi_cbytes_to_val", bclo_flbls0)
         if al_truthy(xa_be_wasm_exps_has_ty_p(exps, "c-bytes"))
         else bclo_flbls0
+    )
+    bclo_flbls = (
+        cons("rt_ffi_cmutbytes_to_val", bclo_flbls1)
+        if al_truthy(xa_be_wasm_exps_has_ty_p(exps, "c-mut-bytes"))
+        else bclo_flbls1
     )
     caps0 = xa_be_wasm_analyze_caps(lmod2, data_map, exps, exts, bclo_flbls)
     rt_chk = xa_be_wasm_build_rt_checked(

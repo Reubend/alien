@@ -633,6 +633,28 @@ def xa_air_rt_pal_ffi_strings_and_cleanup():
                     [sym("ret")]
                 ]
             ],
+            [
+                sym("if"),
+                [sym("=="), sym("sz"), 1],
+                [
+                    sym("let"),
+                    [
+                        [sym("np"), sym("ptr"), [sym("i64->ptr"), sym("node")]],
+                        [sym("tc"), sym("i64"), [sym("tc-load"), sym("base")]]
+                    ],
+                    [sym("store"), sym("i64"), sym("np"), 16, 0],
+                    [sym("store"), sym("i64"), sym("np"), 24, 0],
+                    [sym("store"), sym("i64"), sym("np"), 32, 0],
+                    [
+                        sym("store"),
+                        sym("i64"),
+                        [sym("i64->ptr"), [sym("+"), sym("tc"), 74224]],
+                        0,
+                        [sym("load"), sym("i64"), sym("np"), 40]
+                    ],
+                    [sym("ret")]
+                ]
+            ],
             [sym("call-void"), "rt_pal_munmap_raw", sym("node"), sym("sz")]
         ],
         [

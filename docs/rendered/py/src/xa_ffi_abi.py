@@ -213,7 +213,10 @@ def xa_ffi_atomic_param_type_valid_p(ty):
                                 al_equal(ty, "f32") or
                                 (
                                     al_equal(ty, "bool") or
-                                    (al_equal(ty, "c-ptr") or (al_equal(ty, "c-str") or al_equal(ty, "c-bytes")))
+                                    (
+                                        al_equal(ty, "c-ptr") or
+                                        (al_equal(ty, "c-str") or (al_equal(ty, "c-bytes") or al_equal(ty, "c-mut-bytes")))
+                                    )
                                 )
                             )
                         )
@@ -282,6 +285,8 @@ def xa_ffi_type_to_alien_norm(ty):
         return "bool"
     elif (al_equal(ty, "c-str") or al_equal(ty, "c-bytes")):
         return "str"
+    elif al_equal(ty, "c-mut-bytes"):
+        return "mut-bytes"
     else:
         return 0
 
@@ -329,6 +334,8 @@ def xa_ffi_alien_type_compat_p(ffi_ty, norm_ty, raw_ty, is_ret_p):
         return al_equal(norm_ty, "bool")
     elif (al_equal(ffi_ty, "c-str") or al_equal(ffi_ty, "c-bytes")):
         return al_equal(norm_ty, "str")
+    elif al_equal(ffi_ty, "c-mut-bytes"):
+        return al_equal(norm_ty, "mut-bytes")
     else:
         return None
 
@@ -351,7 +358,7 @@ def xa_ffi_parse_c_fn_type(raw, ctx):
         else:
             ps = xa_ffi_parse_params_loop_opts(raw_ps, None, None, (ctx + " c-fn"), None, True)
             rty = xa_ffi_type_tok(raw_ret)
-            if (al_equal(rty, "c-str") or al_equal(rty, "c-bytes")):
+            if (al_equal(rty, "c-str") or al_equal(rty, "c-bytes") or al_equal(rty, "c-mut-bytes")):
                 raise RuntimeError(("FFI error in " + (ctx + (": " + (rty + " is param-only and disallowed as c-fn return type")))))
             elif (xa_ffi_ret_type_valid_p(rty) is None):
                 raise RuntimeError(("FFI error in " + (ctx + (": invalid c-fn return type " + str(raw_ret)))))
@@ -383,8 +390,9 @@ def xa_ffi_parse_params_loop_opts(ps, seen, acc, ctx, allow_cfn, in_cfn):
                 ty = xa_ffi_type_tok(raw_ty)
                 if al_equal(ty, "void"):
                     raise RuntimeError(("FFI error in " + (ctx + ": void is only allowed as a return type")))
-                elif (al_equal(ty, "c-bytes") and (al_truthy(allow_cfn) or al_truthy(in_cfn))):
-                    raise RuntimeError(("FFI error in " + (ctx + ": c-bytes is only supported in export-c parameters in v1")))
+                elif ((al_equal(ty, "c-bytes") or al_equal(ty, "c-mut-bytes")) and
+                    (al_truthy(allow_cfn) or al_truthy(in_cfn))):
+                    raise RuntimeError(("FFI error in " + (ctx + (": " + (ty + " is only supported in export-c parameters in v1")))))
                 elif (xa_ffi_atomic_param_type_valid_p(ty) is None):
                     raise RuntimeError(("FFI error in " + (ctx + (": invalid FFI parameter type " + str(raw_ty)))))
                 else:
@@ -479,7 +487,7 @@ def xa_ffi_parse_extern(form):
             ctx = ("extern-c " + str(aname_sym))
             params = xa_ffi_parse_params_loop_opts(raw_ps, None, None, ctx, True, None)
             rty = xa_ffi_type_tok(raw_ret)
-            if (al_equal(rty, "c-str") or al_equal(rty, "c-bytes")):
+            if (al_equal(rty, "c-str") or al_equal(rty, "c-bytes") or al_equal(rty, "c-mut-bytes")):
                 raise RuntimeError(("FFI error in " + (ctx + (": " + (rty + " is param-only and disallowed as return type in v1")))))
             elif (xa_ffi_ret_type_valid_p(rty) is None):
                 raise RuntimeError(("FFI error in " + (ctx + (": invalid FFI return type " + str(raw_ret)))))
@@ -555,7 +563,7 @@ def xa_ffi_parse_export(form):
             ctx = ("export-c " + c_sym)
             params = xa_ffi_parse_params_loop_opts(raw_ps, None, None, ctx, None, None)
             rty = xa_ffi_type_tok(raw_ret)
-            if (al_equal(rty, "c-str") or al_equal(rty, "c-bytes")):
+            if (al_equal(rty, "c-str") or al_equal(rty, "c-bytes") or al_equal(rty, "c-mut-bytes")):
                 raise RuntimeError(("FFI error in " + (ctx + (": " + (rty + " is param-only and disallowed as return type in v1")))))
             elif (xa_ffi_ret_type_valid_p(rty) is None):
                 raise RuntimeError(("FFI error in " + (ctx + (": invalid FFI return type " + str(raw_ret)))))
@@ -590,7 +598,7 @@ def xa_ffi_parse_callback(form):
             ctx = ("ffi-callback " + str(afn_sym))
             params = xa_ffi_parse_params_loop_opts(raw_ps, None, None, ctx, None, True)
             rty = xa_ffi_type_tok(raw_ret)
-            if (al_equal(rty, "c-str") or al_equal(rty, "c-bytes")):
+            if (al_equal(rty, "c-str") or al_equal(rty, "c-bytes") or al_equal(rty, "c-mut-bytes")):
                 raise RuntimeError(("FFI error in " + (ctx + (": " + (rty + " is param-only and disallowed as return type in v1")))))
             elif (xa_ffi_ret_type_valid_p(rty) is None):
                 raise RuntimeError(("FFI error in " + (ctx + (": invalid FFI return type " + str(raw_ret)))))
@@ -1845,6 +1853,8 @@ def xa_ffi_type_to_c99(ty):
         return "const char *"
     elif al_equal(ty, "c-bytes"):
         return "const uint8_t *"
+    elif al_equal(ty, "c-mut-bytes"):
+        return "uint8_t *"
     elif al_equal(ty, "void"):
         return "void"
     else:
@@ -2104,7 +2114,7 @@ def xa_ffi_c99_params_loop_cb(ps, idx, seen, cb_map, acc):
         pnm0 = (("p_" + pnm_raw) if (pnm_raw in cb_set) else pnm_raw)
         pnm = xa_ffi_c99_dedup_param(pnm0, idx, seen)
         nseen0 = map_put(seen, pnm, True)
-        is_cb = al_equal(tail(p), "c-bytes")
+        is_cb = (al_equal(tail(p), "c-bytes") or al_equal(tail(p), "c-mut-bytes"))
         lnm0 = ((pnm + "_len") if al_truthy(is_cb) else "")
         lnm = (
             xa_ffi_c99_dedup_param((("p_" + lnm0) if (lnm0 in cb_set) else lnm0), idx, nseen0)
@@ -2114,7 +2124,7 @@ def xa_ffi_c99_params_loop_cb(ps, idx, seen, cb_map, acc):
         nseen = (map_put(nseen0, lnm, True) if al_truthy(is_cb) else nseen0)
         cty = xa_ffi_type_to_c99_with_cb(tail(p), cb_map)
         decl = (
-            (xa_ffi_c99_decl("const uint8_t *", pnm) + (", " + xa_ffi_c99_decl("size_t", lnm)))
+            (xa_ffi_c99_decl(cty, pnm) + (", " + xa_ffi_c99_decl("size_t", lnm)))
             if al_truthy(is_cb)
             else xa_ffi_c99_decl(cty, pnm)
         )
@@ -2461,7 +2471,7 @@ def xa_ffi_classify_win64_at(ps, idx, pos, acc):
     else:
         ty = xa_ffi_param_ty_of(head(ps))
         sz = xa_ffi_type_size(ty)
-        if al_equal(ty, "c-bytes"):
+        if (al_equal(ty, "c-bytes") or al_equal(ty, "c-mut-bytes")):
             p_cls = ("gpr" if (pos < 4) else "stack")
             p_slot = (pos if (pos < 4) else al_wrap((32 + al_wrap((al_wrap((pos - 4)) * 8)))))
             p1 = al_wrap((pos + 1))
@@ -2485,7 +2495,7 @@ def xa_ffi_classify_indep8_loop(ps, idx, gpr, fpr, stk_off, max_gpr, acc):
         ty = xa_ffi_param_ty_of(head(ps))
         sz = xa_ffi_type_size(ty)
         is_fpr = xa_ffi_type_is_fpr_p(ty)
-        if al_equal(ty, "c-bytes"):
+        if (al_equal(ty, "c-bytes") or al_equal(ty, "c-mut-bytes")):
             p_cls = ("gpr" if (gpr < max_gpr) else "stack")
             p_slot = (gpr if (gpr < max_gpr) else stk_off)
             g1 = (al_wrap((gpr + 1)) if (gpr < max_gpr) else gpr)
@@ -2511,7 +2521,7 @@ def xa_ffi_classify_apple_a64_loop(ps, idx, gpr, fpr, stk_off, nfixed, acc):
         sz = xa_ffi_type_size(ty)
         is_fpr = xa_ffi_type_is_fpr_p(ty)
         is_var = (al_bool((nfixed > 0)) and al_bool((idx >= nfixed)))
-        if al_equal(ty, "c-bytes"):
+        if (al_equal(ty, "c-bytes") or al_equal(ty, "c-mut-bytes")):
             p_cls = ("gpr" if (gpr < 8) else "stack")
             p_off = (gpr if (gpr < 8) else xa_ffi_align_up(stk_off, 8))
             g1 = (al_wrap((gpr + 1)) if (gpr < 8) else gpr)

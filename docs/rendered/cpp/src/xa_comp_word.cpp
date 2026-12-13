@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 182 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 183 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1385,6 +1385,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     "rt_fbip_u8_vec_vp8_lpf"
   ))) {
     return "u8-vec";
+  } else if (al_is_str(rtn) &&
+    (al_string_eq_at(rtn, int64_t{0}, "rt_b_r5_") ||
+      al_string_eq_at(rtn, int64_t{0}, "rt_fbip_r5_"))) {
+    return "u8-vec";
   } else if (al_truthy(xa_str_in(
     rtn,
     "rt_b_u8_vec_resample_h",
@@ -1522,6 +1526,19 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                 "rt_ext_bytes_crc32c",
                 "rt_ext_bytes_f32_dot_at_u",
                 "rt_ext_bytes_f32_l2_at_u",
+                "rt_mut_bytes_len",
+                "rt_mut_bytes_u8_at",
+                "rt_mut_bytes_u16_at",
+                "rt_mut_bytes_u32_at",
+                "rt_mut_bytes_set_u8",
+                "rt_mut_bytes_set_u16",
+                "rt_mut_bytes_set_u32",
+                "rt_mut_bytes_set_i64",
+                "rt_mut_bytes_fill",
+                "rt_mut_bytes_copy_from",
+                "rt_mut_bytes_swizzle4",
+                "rt_mut_bytes_color_conv",
+                "rt_mut_bytes_png_unfilter",
                 "rt_w1d_val_to_low_u64",
                 "rt_b_u64_add_carry",
                 "rt_b_u64_sub_borrow",
@@ -1571,7 +1588,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                       "rt_ext_bytes_u32_at",
                       "rt_ext_bytes_i64_at",
                       "rt_ext_bytes_u64_at",
-                      "rt_ext_bytes_eq"
+                      "rt_ext_bytes_eq",
+                      "rt_mut_bytes_u8_at",
+                      "rt_mut_bytes_u16_at",
+                      "rt_mut_bytes_u32_at",
+                      "rt_mut_bytes_i64_at"
                     ),
                     [&]() -> AlVal {
                       return al_or(
@@ -1644,6 +1665,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                   "rt_ext_bytes_from_str",
                   "rt_ext_bytes_len",
                   "rt_ffi_ext_bytes_wrap",
+                  "rt_mut_bytes_p",
+                  "rt_mut_bytes_len",
                   "rt_b_secret_slot_from_bytes",
                   "rt_b_secret_slot_random",
                   "rt_b_secret_slot_len",
@@ -1699,7 +1722,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     "rt_fbip_u8_vec_set_u56",
     "rt_ext_bytes_slice",
     "rt_ext_bytes_to_str",
-    "rt_ext_bytes_eq_str_at"
+    "rt_ext_bytes_eq_str_at",
+    "rt_mut_bytes_set_u8",
+    "rt_mut_bytes_set_u16",
+    "rt_mut_bytes_set_u32",
+    "rt_mut_bytes_set_i64"
   );
 }
 
@@ -1721,7 +1748,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     "rt_r4_macc_u8_hw",
     "rt_r5_png_unfilter_hw",
     "rt_b_i32_vec_jpeg_idct8x8",
-    "rt_fbip_i32_vec_jpeg_idct8x8"
+    "rt_fbip_i32_vec_jpeg_idct8x8",
+    "rt_mut_bytes_copy_from"
   );
 }
 
@@ -1742,7 +1770,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     "rt_b_i32_vec_vp8l_xform",
     "rt_fbip_i32_vec_vp8l_xform",
     "rt_b_u8_vec_vp8_lpf",
-    "rt_fbip_u8_vec_vp8_lpf"
+    "rt_fbip_u8_vec_vp8_lpf",
+    "rt_mut_bytes_swizzle4"
   );
 }
 
@@ -1825,9 +1854,23 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     "rt_adler32_hw",
     "rt_b_u8_vec_fill",
     "rt_fbip_u8_vec_fill",
+    "rt_mut_bytes_fill",
     "rt_r5_vp8l_xform_hw",
     "rt_r5_idct8x8_hw",
     "rt_r5_vp8_lpf_hw"
+  );
+}
+
+/// Runtime labels taking exactly nine arguments: R5 per-codec entrypoints and `mut-bytes` 9-arg pixel kernels.
+[[nodiscard]] AlVal xa_word_rt_arity9_p(auto rtn) {
+  return al_and(
+    al_is_str(rtn),
+    [&]() -> AlVal {
+      return (al_string_eq_at(rtn, int64_t{0}, "rt_b_r5_") ||
+        al_string_eq_at(rtn, int64_t{0}, "rt_fbip_r5_") ||
+        al_equal(rtn, "rt_mut_bytes_color_conv") ||
+        al_equal(rtn, "rt_mut_bytes_png_unfilter"));
+    }
   );
 }
 

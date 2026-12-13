@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 81 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 82 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
@@ -3008,7 +3008,7 @@ def xa_r5f_wht_onto(acc):
         xor_rr(9, 9),
         label("Lr5vf_wh"),
         cmp_ri(9, 4),
-        jcc("ae", "Lr5vf_ystart"),
+        jcc("ae", "Lr5vf_whnz"),
         mov_rr(11, 9),
         shl_ri(11, 4),
         add_rr(11, 4),
@@ -3050,7 +3050,21 @@ def xa_r5f_wht_onto(acc):
         sar_ri(1, 3),
         mov_mr16(11, 6, 1),
         add_ri(9, 1),
-        jmp("Lr5vf_wh")
+        jmp("Lr5vf_wh"),
+        label("Lr5vf_whnz"),
+        mov_rm(0, 4, 128),
+        mov_rm(1, 4, 136),
+        or_rr(0, 1),
+        mov_rm(1, 4, 144),
+        or_rr(0, 1),
+        mov_rm(1, 4, 152),
+        or_rr(0, 1),
+        mov_rm(2, 4, 312),
+        mov_rr(6, 2),
+        or_ri(6, 2),
+        cmp_ri(0, 0),
+        cmovcc("ne", 2, 6),
+        mov_mr(4, 312, 2)
     )
 
 # Emit Y/U/V per-MB fused recon+token-decode loop body for Lr5v_vp8_res (32B L1D-hot coeffs at [rsp+160..191]).
@@ -3128,34 +3142,12 @@ def xa_r5f_mb_body_onto(acc):
         shr_ri(6, 4),
         add_rr(6, 4),
         mov_mr8(6, 1744, 11),
-        label("Lr5vf_chz"),
-        cmp_ri(8, 1),
-        jcc("g", "Lr5vf_shz"),
-        cmp_ri(7, 1),
-        jcc("e", "Lr5vf_chdc"),
-        cmp_ri(8, 1),
-        jcc("ne", "Lr5vf_bnx"),
-        mov_rm(11, 4, 80),
-        movzx_rm16(2, 11, 0),
-        cmp_ri(2, 0),
-        jcc("e", "Lr5vf_bnx"),
-        jmp("Lr5vf_shz"),
-        label("Lr5vf_chdc"),
         mov_rm(2, 4, 312),
-        and_ri(2, 1),
-        cmp_ri(2, 0),
-        jcc("e", "Lr5vf_bnx"),
-        mov_rr(6, 0),
-        shl_ri(6, 1),
-        add_rr(6, 4),
-        movzx_rm16(2, 6, 128),
-        cmp_ri(2, 0),
-        jcc("e", "Lr5vf_bnx"),
-        label("Lr5vf_shz"),
-        mov_rm(2, 4, 312),
-        or_ri(2, 2),
+        mov_rr(6, 2),
+        or_ri(6, 2),
+        cmp_ri(11, 0),
+        cmovcc("ne", 2, 6),
         mov_mr(4, 312, 2),
-        label("Lr5vf_bnx"),
         add_ri(0, 1),
         mov_mr(4, 56, 0),
         jmp("Lr5vf_blp")
@@ -3712,7 +3704,7 @@ def xa_r5x_vp8_res_onto(acc):
     return a3
 
 # Emit exact RFC 6386 VP8 4x4 IDCT add for one block at r10=cptr (s16[16]), r7=dst_ptr, r15=stride, r8=eob.
-# Clobbers rax, rcx, rdx, rsi, r9, r11, r12, r13, r14, [rsp+0..63]. Returns via jmp Lr5vi_next.
+# Frameless fast paths: unrolled 16B SSE2 DC-only (0 loop/branches) + 2-row packed full SSE2 add (1 packuswb!).
 # local
 def xa_r5v_idct_one_onto(acc):
     a0 = xa_asm(acc, label("Lr5vi_sub"), mov_rr(11, 10))
@@ -3724,29 +3716,68 @@ def xa_r5v_idct_one_onto(acc):
         sar_ri(0, 3),
         cmp_ri(0, 0),
         jcc("e", "Lr5vi_zret"),
-        mov_rr(1, 0),
-        and_ri(1, 65535),
-        mov_rr(2, 1),
-        shl_ri(2, 16),
-        or_rr(1, 2),
-        mov_rr(2, 1),
-        shl_ri(2, 32),
-        or_rr(1, 2),
-        movq_xr(1, 1),
+        movq_xr(1, 0),
         pxor_xx(2, 2),
-        mov_ri(9, 4),
         mov_rr(6, 7),
-        label("Lr5vi_dclp"),
         mov_rm32(0, 6, 0),
-        movq_xr(0, 0)
+        add_rr(6, 15),
+        mov_rm32(1, 6, 0),
+        shl_ri(1, 32),
+        or_rr(0, 1),
+        movq_xr(0, 0),
+        add_rr(6, 15),
+        mov_rm32(2, 6, 0),
+        add_rr(6, 15),
+        mov_rm32(1, 6, 0),
+        shl_ri(1, 32),
+        or_rr(2, 1),
+        movq_xr(4, 2)
     )
     a2s = xa_asm(
-        xa_r4x_raw(a1, [102, 15, 96, 194, 102, 15, 237, 193, 102, 15, 103, 192]),
+        xa_r4x_raw(a1, [
+            242,
+            15,
+            112,
+            201,
+            0,
+            102,
+            15,
+            108,
+            201,
+            102,
+            15,
+            96,
+            194,
+            102,
+            15,
+            96,
+            226,
+            102,
+            15,
+            237,
+            193,
+            102,
+            15,
+            237,
+            225,
+            102,
+            15,
+            103,
+            196
+        ]),
         movq_rx(0, 0),
+        pshufd_xxi(0, 0, 78),
+        movq_rx(2, 0),
+        mov_rr(6, 7),
+        mov_mr32(6, 0, 0),
+        shr_ri(0, 32),
+        add_rr(6, 15),
         mov_mr32(6, 0, 0),
         add_rr(6, 15),
-        sub_ri(9, 1),
-        jcc("ne", "Lr5vi_dclp"),
+        mov_mr32(6, 0, 2),
+        shr_ri(2, 32),
+        add_rr(6, 15),
+        mov_mr32(6, 0, 2),
         label("Lr5vi_zret"),
         ret(),
         label("Lr5vi_full"),
@@ -4035,41 +4066,37 @@ def xa_r5v_idct_one_onto(acc):
     )
     a2z1 = xa_asm(
         xa_r4x_raw(a2z, [102, 15, 98, 194, 102, 15, 106, 226]),
-        pshufd_xxi(1, 0, 78),
-        pshufd_xxi(5, 4, 78),
         pxor_xx(2, 2),
         mov_rr(3, 7),
         mov_rm32(0, 3, 0),
-        movq_xr(6, 0)
-    )
-    a2z2 = xa_asm(
-        xa_r4x_raw(a2z1, [102, 15, 96, 242, 102, 15, 237, 240, 102, 15, 103, 246]),
-        movq_rx(0, 6),
-        mov_mr32(3, 0, 0),
         add_rr(3, 15),
-        mov_rm32(0, 3, 0),
-        movq_xr(6, 0)
-    )
-    a2z3 = xa_asm(
-        xa_r4x_raw(a2z2, [102, 15, 96, 242, 102, 15, 237, 241, 102, 15, 103, 246]),
-        movq_rx(0, 6),
-        mov_mr32(3, 0, 0),
+        mov_rm32(1, 3, 0),
+        shl_ri(1, 32),
+        or_rr(0, 1),
+        movq_xr(6, 0),
         add_rr(3, 15),
-        mov_rm32(0, 3, 0),
-        movq_xr(6, 0)
-    )
-    a2z4 = xa_asm(
-        xa_r4x_raw(a2z3, [102, 15, 96, 242, 102, 15, 237, 244, 102, 15, 103, 246]),
-        movq_rx(0, 6),
-        mov_mr32(3, 0, 0),
+        mov_rm32(2, 3, 0),
         add_rr(3, 15),
-        mov_rm32(0, 3, 0),
-        movq_xr(6, 0)
+        mov_rm32(1, 3, 0),
+        shl_ri(1, 32),
+        or_rr(2, 1),
+        movq_xr(7, 2)
     )
     a2 = xa_asm(
-        xa_r4x_raw(a2z4, [102, 15, 96, 242, 102, 15, 237, 245, 102, 15, 103, 246]),
+        xa_r4x_raw(a2z1, [102, 15, 96, 242, 102, 15, 96, 250, 102, 15, 237, 240, 102, 15, 237, 252, 102, 15, 103, 247]),
         movq_rx(0, 6),
+        pshufd_xxi(6, 6, 78),
+        movq_rx(2, 6),
+        mov_rr(3, 7),
         mov_mr32(3, 0, 0),
+        shr_ri(0, 32),
+        add_rr(3, 15),
+        mov_mr32(3, 0, 0),
+        add_rr(3, 15),
+        mov_mr32(3, 0, 2),
+        shr_ri(2, 32),
+        add_rr(3, 15),
+        mov_mr32(3, 0, 2),
         ret(),
         label("Lr5vi_fulla"),
         push(12),
@@ -4324,7 +4351,8 @@ def xa_r5x_vp8_idct_onto(acc):
     return a1
 
 # Range-m1 (`r13 = range - 1` in 127..254) single-branch VP8 bit decode using 1-based range LUTs at [rsp+320]/[rsp+576]!
-# Indexed by `new_range in [1..255]`: bit=0 uses disp+1 (`0x141`/`0x241`), bit=1 uses `r13 - rax` directly (ZERO `sub $1, r13`!).
+# Parallel `mov rdx,r12; shr 56` hides value-extract behind `imul+shr 8` (minimum branch-resolution latency!).
+# `j0`: jumps to lbl-zero on bit=0, falls through on bit=1. `j1`: falls through on bit=0, jumps to lbl-one on bit=1.
 # local
 def xa_r5v_bit_rm1_j0(acc, lbl_zero, lbl_one):
     a0 = xa_asm(
@@ -4351,6 +4379,37 @@ def xa_r5v_bit_rm1_j0(acc, lbl_zero, lbl_one):
         xa_r4x_raw(a1, [74, 15, 182, 140, 44, 64, 1, 0, 0, 78, 15, 182, 172, 44, 64, 2, 0, 0]),
         shl_rcl(12),
         sub_rr(14, 1)
+    )
+
+# Dual-polarity bit decode: falls through on bit=0 (common path for ONE=0 `±1`), jumps to lbl-one on bit=1!
+# local
+def xa_r5v_bit_rm1_j1(acc, lbl_one, lbl_b1):
+    a0 = xa_asm(
+        acc,
+        imul_rr(0, 13),
+        shr_ri(0, 8),
+        mov_rr(2, 12),
+        shr_ri(2, 56),
+        cmp_rr(2, 0),
+        jcc("a", lbl_b1)
+    )
+    a1 = xa_asm(
+        xa_r4x_raw(a0, [72, 15, 182, 140, 4, 65, 1, 0, 0, 76, 15, 182, 172, 4, 65, 2, 0, 0]),
+        shl_rcl(12),
+        sub_rr(14, 1),
+        jmp((lbl_b1 + "z")),
+        label(lbl_b1),
+        sub_rr(13, 0),
+        add_ri(0, 1),
+        shl_ri(0, 56),
+        sub_rr(12, 0)
+    )
+    return xa_asm(
+        xa_r4x_raw(a1, [74, 15, 182, 140, 44, 64, 1, 0, 0, 78, 15, 182, 172, 44, 64, 2, 0, 0]),
+        shl_rcl(12),
+        sub_rr(14, 1),
+        jmp(lbl_one),
+        label((lbl_b1 + "z"))
     )
 
 # Branchless range-m1 (`r13 = range - 1`) VP8 bit decode returning bit (0/1) in rdx(2), using 1-based range LUTs!
@@ -5248,15 +5307,23 @@ def xa_r5v_pred_sq_onto(acc):
         jcc("e", "Lr5ps_dcl"),
         mov_rr(2, 7),
         sub_rr(2, 15),
-        xor_rr(1, 1),
-        label("Lr5ps_dct"),
-        cmp_rr(1, 9),
-        jcc("ae", "Lr5ps_dcl"),
-        movzx_rm8(6, 2, 0),
-        add_rr(0, 6),
-        add_ri(2, 1),
-        add_ri(1, 1),
-        jmp("Lr5ps_dct"),
+        pxor_xx(0, 0),
+        cmp_ri(9, 16),
+        jcc("ne", "Lr5ps_dct8"),
+        movdqu_xm(1, 2, 0)
+    )
+    a0s = xa_asm(xa_r4x_raw(a0, [102, 15, 246, 200]), pshufd_xxi(2, 1, 78))
+    a0s2 = xa_asm(
+        xa_r4x_raw(a0s, [102, 15, 212, 202]),
+        movq_rx(0, 1),
+        jmp("Lr5ps_dcl"),
+        label("Lr5ps_dct8"),
+        mov_rm(6, 2, 0),
+        movq_xr(1, 6)
+    )
+    a0s3 = xa_asm(
+        xa_r4x_raw(a0s2, [102, 15, 246, 200]),
+        movq_rx(0, 1),
         label("Lr5ps_dcl"),
         cmp_ri(10, 0),
         jcc("e", "Lr5ps_dcd"),
@@ -5294,15 +5361,8 @@ def xa_r5v_pred_sq_onto(acc):
         shr_rcl(0),
         label("Lr5ps_fill"),
         and_ri(0, 255),
-        mov_rr(1, 0),
-        shl_ri(1, 8),
-        or_rr(0, 1),
-        mov_rr(1, 0),
-        shl_ri(1, 16),
-        or_rr(0, 1),
-        mov_rr(1, 0),
-        shl_ri(1, 32),
-        or_rr(0, 1),
+        mov_ri(1, 72340172838076673),
+        imul_rr(0, 1),
         movq_xr(0, 0),
         pshufd_xxi(0, 0, 68),
         mov_rr(2, 7),
@@ -5360,17 +5420,10 @@ def xa_r5v_pred_sq_onto(acc):
         label("Lr5ps_hl"),
         mov_rr(3, 7),
         mov_rr(1, 9),
+        mov_ri(6, 72340172838076673),
         label("Lr5ps_hlp"),
         movzx_rm8(0, 3, -1),
-        mov_rr(6, 0),
-        shl_ri(6, 8),
-        or_rr(0, 6),
-        mov_rr(6, 0),
-        shl_ri(6, 16),
-        or_rr(0, 6),
-        mov_rr(6, 0),
-        shl_ri(6, 32),
-        or_rr(0, 6),
+        imul_rr(0, 6),
         mov_mr(3, 0, 0),
         cmp_ri(9, 16),
         jcc("ne", "Lr5ps_hen"),
@@ -5406,7 +5459,7 @@ def xa_r5v_pred_sq_onto(acc):
         movdqa_xx(2, 1)
     )
     a1 = xa_asm(
-        xa_r4x_raw(a0, [102, 15, 96, 204, 102, 15, 104, 212]),
+        xa_r4x_raw(a0s3, [102, 15, 96, 204, 102, 15, 104, 212]),
         label("Lr5ps_tml"),
         mov_rr(3, 7),
         mov_rr(1, 9),
@@ -5509,31 +5562,83 @@ def xa_r5v_pred4x4_fast(acc):
     a0t = xa_asm(
         xa_r4x_raw(a0, [102, 15, 96, 204]),
         movzx_rm8(0, 2, -1),
-        mov_rr(1, 0),
-        shl_ri(1, 16),
-        or_rr(0, 1),
         movq_xr(2, 0),
-        pshufd_xxi(2, 2, 0)
-    )
-    a0t2 = xa_asm(
-        xa_r4x_raw(a0t, [102, 15, 249, 202]),
         mov_rr(3, 7),
-        mov_ri(6, 4),
-        label("Lr5pf_ftml"),
         movzx_rm8(0, 3, -1),
-        mov_rr(1, 0),
+        add_rr(3, 15),
+        movzx_rm8(1, 3, -1),
         shl_ri(1, 16),
         or_rr(0, 1),
         movq_xr(0, 0),
-        pshufd_xxi(0, 0, 0)
+        add_rr(3, 15),
+        movzx_rm8(6, 3, -1),
+        add_rr(3, 15),
+        movzx_rm8(1, 3, -1),
+        shl_ri(1, 16),
+        or_rr(6, 1),
+        movq_xr(3, 6)
     )
-    a0t3 = xa_asm(
-        xa_r4x_raw(a0t2, [102, 15, 237, 193, 102, 15, 103, 192]),
+    a0t2 = xa_asm(
+        xa_r4x_raw(a0t, [
+            242,
+            15,
+            112,
+            210,
+            0,
+            102,
+            15,
+            108,
+            210,
+            102,
+            15,
+            108,
+            201,
+            102,
+            15,
+            249,
+            202,
+            102,
+            15,
+            97,
+            192,
+            102,
+            15,
+            98,
+            192,
+            102,
+            15,
+            97,
+            219,
+            102,
+            15,
+            98,
+            219,
+            102,
+            15,
+            237,
+            193,
+            102,
+            15,
+            237,
+            217,
+            102,
+            15,
+            103,
+            195
+        ]),
         movq_rx(0, 0),
+        pshufd_xxi(0, 0, 78),
+        movq_rx(2, 0),
+        mov_rr(3, 7),
+        mov_mr32(3, 0, 0),
+        shr_ri(0, 32),
+        add_rr(3, 15),
         mov_mr32(3, 0, 0),
         add_rr(3, 15),
-        sub_ri(6, 1),
-        jcc("ne", "Lr5pf_ftml"),
+        mov_mr32(3, 0, 2),
+        shr_ri(2, 32),
+        add_rr(3, 15),
+        mov_mr32(3, 0, 2),
         ret(),
         label("Lr5pf_fve"),
         cmp_ri(0, 2),
@@ -5554,7 +5659,7 @@ def xa_r5v_pred4x4_fast(acc):
         movdqa_xx(5, 0)
     )
     return xa_asm(
-        xa_r4x_raw(a0t3, [
+        xa_r4x_raw(a0t2, [
             102,
             15,
             115,
@@ -6597,12 +6702,13 @@ def xa_r5x_jpeg_prog_safe_onto(acc):
     )
 
 # Shared parameterized single-block VP8 token decoder for both Lr5v_vp8_row_res ("Lr5vr_") and fused Lr5v_vp8_res ("Lr5vf_").
+# Straight-line fallthrough pipeline: cblp -> EOB=1 -> cbpa -> ZERO=1 -> ONE=0 -> cbone -> rfo -> cblp (zero redundant jmps!).
 # local
 def xa_r5v_dec_blk_param(acc, pfx, fused_p):
     l = (lambda nm: (pfx + nm))
-    refill = (lambda a, lbl: xa_asm(
+    refill = (lambda a, lbl, minb: xa_asm(
         a,
-        cmp_ri(14, 22),
+        cmp_ri(14, minb),
         jcc("ge", lbl),
         mov_rm(0, 4, 48),
         cmp_rr(3, 0),
@@ -6618,7 +6724,7 @@ def xa_r5v_dec_blk_param(acc, pfx, fused_p):
         label(lbl)
     ))
     a0 = xa_asm(acc, label(l("dec_blk")))
-    a0r = refill(a0, l("rff"))
+    a0r = refill(a0, l("rff"), 22)
     a0p = xa_asm(
         xa_r4x_raw(a0r, [67, 15, 182, 188, 7, 48, 5, 0, 0]),
         add_rr(7, 9),
@@ -6661,45 +6767,62 @@ def xa_r5v_dec_blk_param(acc, pfx, fused_p):
             jcc("ae", l("blk_ret"))
         )
     )
-    a1 = refill(a0z, l("rfa"))
+    a1 = refill(a0z, l("rfa"), 22)
     a2 = xa_asm(
         xa_r4x_raw(a1, [67, 15, 182, 188, 7, 48, 5, 0, 0]),
         add_rr(7, 9),
         add_rr(7, 10),
         movzx_rm8(0, 7, 0)
     )
-    a3 = xa_asm(
-        xa_r5v_bit_rm1_j0(a2, l("blk_ret"), l("pza")),
-        jmp(l("cbpa")),
-        label(l("noeob")),
-        cmp_ri(8, 16),
-        jcc("ae", l("blk_ret"))
-    )
-    a3b = refill(a3, l("rfe"))
-    a3c = xa_asm(
-        xa_r4x_raw(a3b, [67, 15, 182, 188, 7, 48, 5, 0, 0]),
-        add_rr(7, 10),
-        label(l("cbpa")),
-        movzx_rm8(0, 7, 1)
-    )
-    a4 = xa_asm(xa_r5v_bit_rm1_j0(a3c, l("cbz"), l("pzb")), movzx_rm8(0, 7, 2))
+    a3 = xa_asm(xa_r5v_bit_rm1_j0(a2, l("blk_ret"), l("pza")), label(l("cbpa")), movzx_rm8(0, 7, 1))
+    a4 = xa_asm(xa_r5v_bit_rm1_j0(a3, l("cbz"), l("pzb")), movzx_rm8(0, 7, 2))
     a5 = xa_asm(
-        xa_r5v_bit_rm1_j0(a4, l("cbone"), l("pzc")),
-        mov_ri(9, 22),
-        jmp(l("cbgea")),
-        label(l("cbz")),
-        add_ri(8, 1),
-        jmp(l("noeob")),
-        label(l("cbone")),
+        xa_r5v_bit_rm1_j1(a4, l("cbgea"), l("pzc")),
         mov_ri(9, 11),
         mov_rm(11, 4, 96),
         mov_rm(0, 4, 88),
         cmp_ri(8, 0),
         cmovcc("e", 11, 0),
-        jmp(l("rfo")),
-        label(l("cbgea"))
+        label(l("rfo")),
+        mov_rr(6, 13),
+        shr_ri(6, 1),
+        mov_rr(0, 13),
+        sub_rr(0, 6),
+        sub_ri(0, 1),
+        mov_rr(13, 6),
+        add_ri(6, 1),
+        shl_ri(6, 56),
+        mov_rr(1, 12),
+        sub_rr(1, 6),
+        mov_rr(7, 11),
+        neg_r(7),
+        cmp_rr(12, 6),
+        cmovcc("ae", 13, 0),
+        cmovcc("ae", 12, 1),
+        cmovcc("ae", 11, 7),
+        add_rr(13, 13),
+        add_ri(13, 1),
+        add_rr(12, 12),
+        sub_ri(14, 1),
+        mov_rm(2, 4, 80)
     )
-    a5r = xa_asm(refill(a5, l("rfg")), movzx_rm8(0, 7, 3))
+    a5b = xa_asm(
+        xa_r4x_raw(a5, [67, 15, 182, 180, 7, 32, 5, 0, 0, 102, 68, 137, 28, 114]),
+        add_ri(8, 1),
+        jmp(l("cblp")),
+        label(l("cbz")),
+        add_ri(8, 1),
+        cmp_ri(8, 16),
+        jcc("ae", l("blk_ret"))
+    )
+    a5d = xa_asm(
+        xa_r4x_raw(refill(a5b, l("rfe"), 15), [67, 15, 182, 188, 7, 48, 5, 0, 0]),
+        add_rr(7, 10),
+        jmp(l("cbpa")),
+        label(l("cbgea")),
+        mov_ri(9, 22)
+    )
+    a5r = xa_asm(refill(a5d, l("rfg"), 22), movzx_rm8(0, 7, 3))
     a6 = xa_asm(
         xa_r5v_bit_rm1_j0(a5r, l("cbtfa"), l("pda")),
         jmp(l("cbgeb")),
@@ -6724,7 +6847,7 @@ def xa_r5v_dec_blk_param(acc, pfx, fused_p):
         jmp(l("cbsign")),
         label(l("cbgeb"))
     )
-    a9 = refill(a8, l("rfb"))
+    a9 = refill(a8, l("rfb"), 22)
     a10 = xa_asm(
         xa_r5v_bit_rm1_j0(xa_asm(a9, movzx_rm8(0, 7, 6)), l("cbfx"), l("pdd")),
         jmp(l("cbcat")),
@@ -6746,7 +6869,7 @@ def xa_r5v_dec_blk_param(acc, pfx, fused_p):
         jmp(l("cbsign")),
         label(l("cbst"))
     )
-    a12r = xa_asm(refill(a12, l("rfh")), mov_ri(0, 165))
+    a12r = xa_asm(refill(a12, l("rfh"), 22), mov_ri(0, 165))
     a13 = xa_asm(xa_r5v_bool_val_rm1(a12r), mov_rr(11, 2), shl_ri(11, 1), add_ri(11, 7), mov_ri(0, 145))
     a14 = xa_asm(
         xa_r5v_bool_val_rm1(a13),
@@ -6797,7 +6920,7 @@ def xa_r5v_dec_blk_param(acc, pfx, fused_p):
         sub_ri(0, 1),
         mov_mr(4, 112, 0)
     )
-    a17 = refill(a16, l("rfc"))
+    a17 = refill(a16, l("rfc"), 22)
     a18 = xa_asm(
         xa_r5v_bool_val_rm1(xa_asm(a17, movzx_rm8(0, 7, 0), add_ri(7, 1))),
         shl_ri(11, 1),
@@ -6808,41 +6931,15 @@ def xa_r5v_dec_blk_param(acc, pfx, fused_p):
         add_rr(11, 6),
         label(l("cbsign"))
     )
-    a19 = refill(a18, l("rfd"))
-    a20 = xa_asm(
+    a19 = refill(a18, l("rfd"), 22)
+    return xa_asm(
         a19,
         mov_rm(0, 4, 96),
         mov_rm(6, 4, 88),
         cmp_ri(8, 0),
         cmovcc("e", 0, 6),
         imul_rr(11, 0),
-        label(l("rfo")),
-        mov_rr(6, 13),
-        shr_ri(6, 1),
-        mov_rr(0, 13),
-        sub_rr(0, 6),
-        sub_ri(0, 1),
-        mov_rr(13, 6),
-        add_ri(6, 1),
-        shl_ri(6, 56),
-        mov_rr(1, 12),
-        sub_rr(1, 6),
-        mov_rr(7, 11),
-        neg_r(7),
-        cmp_rr(12, 6),
-        cmovcc("ae", 13, 0),
-        cmovcc("ae", 12, 1),
-        cmovcc("ae", 11, 7),
-        add_rr(13, 13),
-        add_ri(13, 1),
-        add_rr(12, 12),
-        sub_ri(14, 1),
-        mov_rm(2, 4, 80)
-    )
-    return xa_asm(
-        xa_r4x_raw(a20, [67, 15, 182, 180, 7, 32, 5, 0, 0, 102, 68, 137, 28, 114]),
-        add_ri(8, 1),
-        jmp(l("cblp"))
+        jmp(l("rfo"))
     )
 
 # Emit `Lr5v_vp8_p0_row` (bit16=1, bit17=0, bit18=0, bit19=1 in rt_r5_vp8_lpf_hw):

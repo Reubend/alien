@@ -5117,15 +5117,9 @@ export function xaBeWasmExpParamsAt(ps: unknown, si: unknown, li: unknown, fx: u
     return acc;
   } else {
     const ty = al_str(tail(head(ps)));
-    if (al_equal(ty, "c-bytes")) {
-      const push = xaBeWasmAsm(
-        null,
-        lget(li),
-        op(173n),
-        lget(al_wrap((li + 1n))),
-        op(173n),
-        callFn("rt_ffi_cbytes_to_val", mc)
-      );
+    if ((al_equal(ty, "c-bytes") || al_equal(ty, "c-mut-bytes"))) {
+      const rfn = (al_equal(ty, "c-mut-bytes") ? "rt_ffi_cmutbytes_to_val" : "rt_ffi_cbytes_to_val");
+      const push = xaBeWasmAsm(null, lget(li), op(173n), lget(al_wrap((li + 1n))), op(173n), callFn(rfn, mc));
       return xaBeWasmExpParamsAt(tail(ps), al_wrap((si + 1n)), al_wrap((li + 2n)), fx, mc, xaBeWasmSlotPut(si, push, fx, acc));
     } else {
       return xaBeWasmExpParamsAt(tail(ps), al_wrap((si + 1n)), al_wrap((li + 1n)), fx, mc, xaBeWasmSlotPut(si, xaBeWasmFfiIn(ty, mc, xaObjWasmLocalGet(li, null)), fx, acc));
@@ -5144,7 +5138,7 @@ export function xaBeWasmFfiPvts(ps: unknown, acc: unknown): unknown {
     return reverse(acc);
   } else {
     const ty = al_str(tail(head(ps)));
-    if (al_equal(ty, "c-bytes")) {
+    if ((al_equal(ty, "c-bytes") || al_equal(ty, "c-mut-bytes"))) {
       return xaBeWasmFfiPvts(tail(ps), cons(127n, cons(127n, acc)));
     } else {
       return xaBeWasmFfiPvts(tail(ps), cons(xaBeWasmFfiVt(ty), acc));

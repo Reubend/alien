@@ -5119,15 +5119,9 @@ fun xaBeWasmExpParamsAt(ps: Any?, si: Any?, li: Any?, fx: Any?, mc: Any?, acc: A
         return acc
     } else {
         val ty = ps.first.second.toString()
-        if (ty == "c-bytes") {
-            val push = xaBeWasmAsm(
-                null,
-                lget(li),
-                op(173L),
-                lget(li + 1L),
-                op(173L),
-                callFn("rt_ffi_cbytes_to_val", mc)
-            )
+        if (ty == "c-bytes" || ty == "c-mut-bytes") {
+            val rfn = if (ty == "c-mut-bytes") "rt_ffi_cmutbytes_to_val" else "rt_ffi_cbytes_to_val"
+            val push = xaBeWasmAsm(null, lget(li), op(173L), lget(li + 1L), op(173L), callFn(rfn, mc))
             return xaBeWasmExpParamsAt(ps.second, si + 1L, li + 2L, fx, mc, xaBeWasmSlotPut(si, push, fx, acc))
         } else {
             return xaBeWasmExpParamsAt(
@@ -5153,7 +5147,7 @@ fun xaBeWasmFfiPvts(ps: Any?, acc: Any?): Any? {
         return reverse(acc)
     } else {
         val ty = ps.first.second.toString()
-        if (ty == "c-bytes") {
+        if (ty == "c-bytes" || ty == "c-mut-bytes") {
             return xaBeWasmFfiPvts(ps.second, Pair(127L, Pair(127L, acc)))
         } else {
             return xaBeWasmFfiPvts(ps.second, Pair(xaBeWasmFfiVt(ty), acc))

@@ -4440,7 +4440,7 @@ xa_air_rt_w1d_ext_bytes_prescan() ->
                                         ],
                                         [
                                             'if',
-                                            ['and', ['==', sub, 64], ['==', [load, i64, ['i64->ptr', obj], 8], 7]],
+                                            ['or', ['==', sub, 96], ['and', ['==', sub, 64], ['==', [load, i64, ['i64->ptr', obj], 8], 7]]],
                                             [progn, ['set!', found, 1], [break]]
                                         ],
                                         [

@@ -1561,7 +1561,7 @@ fn xa_be_wasm_caps_exp_params(ps: Val, m: Val) -> Val {
         m
     } else {
         let ty = tail(head(ps)).to_string();
-        let m1 = (if ((ty == "f64") || (ty == "f32")) { map_put(map_put(m, "has-f64", true), "uses-heap", true) } else { (if ((ty == "i64") || (ty == "u64") || (ty == "int")) { map_put(map_put(m, "has-big", true), "uses-heap", true) } else { (if ((ty == "c-str") || (ty == "c-bytes")) { map_put(m, "uses-heap", true) } else { m }) }) });
+        let m1 = (if ((ty == "f64") || (ty == "f32")) { map_put(map_put(m, "has-f64", true), "uses-heap", true) } else { (if ((ty == "i64") || (ty == "u64") || (ty == "int")) { map_put(map_put(m, "has-big", true), "uses-heap", true) } else { (if ((ty == "c-str") || (ty == "c-bytes")) { map_put(m, "uses-heap", true) } else { (if (ty == "c-mut-bytes") { map_put(map_put(m, "uses-heap", true), "uses-ffi-cleanup", true) } else { m }) }) }) });
         xa_be_wasm_caps_exp_params(tail(ps), m1)
     }
 }

@@ -245,6 +245,9 @@ fun xaBeA64RtFixedArity1(rtName: Any?): Any? {
         xaWordRtArity8P(rtName) != null -> {
             return 8L
         }
+        xaWordRtArity9P(rtName) != null -> {
+            return 9L
+        }
         else -> {
             when (rtName.size) {
                 6L -> {
@@ -770,10 +773,16 @@ private fun xaBeA64RtFixedArity1G2(rtName: Any?): Any? {
             }
         }
         23L -> {
-            if (rtName == "rt_b_unix_write_bounded") {
-                return 3L
-            } else {
-                return -1L
+            when {
+                rtName == "rt_b_unix_write_bounded" -> {
+                    return 3L
+                }
+                rtName == "rt_ffi_cmutbytes_to_val" -> {
+                    return 2L
+                }
+                else -> {
+                    return -1L
+                }
             }
         }
         24L -> {

@@ -145,6 +145,8 @@ func xaAirLCmodPrimGuardExpr(_ varSym: Any?, _ pt: Any?) -> Any? {
         return ["__xa_b_strbufp", varSym]
     } else if pt == "ext-bytes" {
         return ["__xa_b_ext-bytes-p", varSym]
+    } else if pt == "mut-bytes" {
+        return ["__xa_b_mut-bytes-p", varSym]
     } else if pt == "pid" {
         return ["__xa_b_pidp", varSym]
     } else if pt == "future" {
@@ -497,6 +499,7 @@ func xaAirLCmodGuardReservedNames() -> XaAirLStrList {
         "__xa_b_slicep",
         "__xa_b_strbufp",
         "__xa_b_ext-bytes-p",
+        "__xa_b_mut-bytes-p",
         "__xa_b_pidp",
         "__xa_b_futurep",
         "__xa_b_i64-vecp",

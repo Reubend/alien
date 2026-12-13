@@ -625,6 +625,7 @@ def xa_air_rt_pal_lib_thread_contexts():
                     ]
                 ],
                 [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 70064]], 0, 0],
+                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 74224]], 0, 0],
                 [
                     sym("while"),
                     [sym("!="), sym("cur"), 0],
@@ -636,8 +637,18 @@ def xa_air_rt_pal_lib_thread_contexts():
                         ],
                         [
                             sym("if"),
-                            [sym("!="), sym("sz"), 0],
-                            [sym("call-void"), "rt_pal_munmap_raw", sym("cur"), sym("sz")]
+                            [sym("=="), sym("sz"), 1],
+                            [
+                                sym("progn"),
+                                [sym("store"), sym("i64"), [sym("i64->ptr"), sym("cur")], 16, 0],
+                                [sym("store"), sym("i64"), [sym("i64->ptr"), sym("cur")], 24, 0],
+                                [sym("store"), sym("i64"), [sym("i64->ptr"), sym("cur")], 32, 0]
+                            ],
+                            [
+                                sym("if"),
+                                [sym("u>="), sym("sz"), 4096],
+                                [sym("call-void"), "rt_pal_munmap_raw", sym("cur"), sym("sz")]
+                            ]
                         ],
                         [sym("set!"), sym("cur"), sym("nxt")]
                     ]

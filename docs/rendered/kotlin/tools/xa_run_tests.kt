@@ -3117,6 +3117,14 @@ fun xrtMtMlJobs(cfg: Any?): Any? {
             180L
         ),
         xrtCmdJob(
+            "export-c-mut-bytes",
+            "",
+            xrtAlnScript(repo, "tests/multi_target/export_c_mut_bytes_test.aln", null),
+            env,
+            wd,
+            180L
+        ),
+        xrtCmdJob(
             "alien-s-freestanding-core",
             "",
             xrtAlnScript(repo, "tests/multi_target/alien_s_freestanding_core_test.aln", null),

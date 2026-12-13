@@ -2248,7 +2248,11 @@ template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
         ),
         sexp(
           al_sym("if"),
-          sexp(al_sym("=="), al_sym("sub"), int64_t{64}),
+          sexp(
+            al_sym("or"),
+            sexp(al_sym("=="), al_sym("sub"), int64_t{64}),
+            sexp(al_sym("=="), al_sym("sub"), int64_t{96})
+          ),
           sexp(
             al_sym("progn"),
             sexp(al_sym("call-void"), "rt_fatal_str", sexp(al_sym("data"), "rt_d_msg_eb_nothash")),

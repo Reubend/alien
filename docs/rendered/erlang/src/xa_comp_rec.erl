@@ -637,6 +637,7 @@ xa_rec_nonnil_code_p(Fc) ->
                                 "slice",
                                 "strbuf",
                                 "ext-bytes",
+                                "mut-bytes",
                                 "pid",
                                 "future",
                                 "i64-vec",

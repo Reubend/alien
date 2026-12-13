@@ -1232,6 +1232,9 @@ fun xaAirKindInfoLo(name: Any?): Any? {
         name == "map" -> {
             return listOf(168L, 5L, -5L, 11L, null)
         }
+        name == "mut-bytes" -> {
+            return listOf(96L, 5L, -5L, 27L, null)
+        }
         else -> {
             return null
         }

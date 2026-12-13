@@ -238,6 +238,8 @@ func xaBeA64RtFixedArity1(_ rtName: Any?) -> Any? {
         return 7
     } else if xaWordRtArity8P(rtName) != nil {
         return 8
+    } else if xaWordRtArity9P(rtName) != nil {
+        return 9
     } else {
         switch Int64(rtName.count) {
         case 6:
@@ -657,6 +659,8 @@ private func xaBeA64RtFixedArity1G2(_ rtName: Any?) -> Any? {
     case 23:
         if rtName == "rt_b_unix_write_bounded" {
             return 3
+        } else if rtName == "rt_ffi_cmutbytes_to_val" {
+            return 2
         } else {
             return -1
         }

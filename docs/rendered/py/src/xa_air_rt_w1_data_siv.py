@@ -6734,9 +6734,13 @@ def xa_air_rt_w1d_ext_bytes_prescan():
                                         [
                                             sym("if"),
                                             [
-                                                sym("and"),
-                                                [sym("=="), sym("sub"), 64],
-                                                [sym("=="), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("obj")], 8], 7]
+                                                sym("or"),
+                                                [sym("=="), sym("sub"), 96],
+                                                [
+                                                    sym("and"),
+                                                    [sym("=="), sym("sub"), 64],
+                                                    [sym("=="), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("obj")], 8], 7]
+                                                ]
                                             ],
                                             [sym("progn"), [sym("set!"), sym("found"), 1], [sym("break")]]
                                         ],

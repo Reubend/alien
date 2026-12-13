@@ -974,15 +974,16 @@ func xaBeX64TrampMarshalArgsSysv(_ params: Any?, _ idx: Any?, _ gi: Any?, _ fi: 
             let __th_3 = ([9, "rt_ffi_cstr_to_val"], __th_2)
             let __th_4 = ([3, 5, gcOff, 0], __th_3)
             return xaBeX64TrampMarshalArgsSysv(params.1, idx + 1, ngi, nfi, nso, outerOff, cSym, __th_4)
-        } else if fty == "c-bytes" {
+        } else if (fty == "c-bytes" || fty == "c-mut-bytes") {
             let lenInStk = ngi >= 6
             let lenOff = (lenInStk != nil ? 208 + nso : ngi * 8)
             let ngi2 = (lenInStk != nil ? ngi : ngi + 1)
             let nso2 = (lenInStk != nil ? nso + 8 : nso)
+            let rtFn = (fty == "c-mut-bytes" ? "rt_ffi_cmutbytes_to_val" : "rt_ffi_cbytes_to_val")
             let __th_1 = a0
             let __th_2 = ([2, 7, 10, srcOff], __th_1)
             let __th_3 = ([2, 6, 10, lenOff], __th_2)
-            let __th_4 = ([9, "rt_ffi_cbytes_to_val"], __th_3)
+            let __th_4 = ([9, rtFn], __th_3)
             let __th_5 = ([3, 5, gcOff, 0], __th_4)
             return xaBeX64TrampMarshalArgsSysv(params.1, idx + 1, ngi2, nfi, nso2, outerOff, cSym, __th_5)
         } else {
@@ -1065,12 +1066,13 @@ private func xaBeX64TrampMarshalArgsWin64At(_ params: Any?, _ idx: Any?, _ slot:
             let __th_3 = ([9, "rt_ffi_cstr_to_val"], __th_2)
             let __th_4 = ([3, 5, gcOff, 0], __th_3)
             return xaBeX64TrampMarshalArgsWin64At(params.1, idx + 1, slot + 1, outerOff, __th_4)
-        } else if fty == "c-bytes" {
+        } else if (fty == "c-bytes" || fty == "c-mut-bytes") {
             let lenOff = xaBeX64Win64SlotOff(slot + 1, nil)
+            let rtFn = (fty == "c-mut-bytes" ? "rt_ffi_cmutbytes_to_val" : "rt_ffi_cbytes_to_val")
             let __th_1 = a0
             let __th_2 = ([2, 7, 10, srcOff], __th_1)
             let __th_3 = ([2, 6, 10, lenOff], __th_2)
-            let __th_4 = ([9, "rt_ffi_cbytes_to_val"], __th_3)
+            let __th_4 = ([9, rtFn], __th_3)
             let __th_5 = ([3, 5, gcOff, 0], __th_4)
             return xaBeX64TrampMarshalArgsWin64At(params.1, idx + 1, slot + 2, outerOff, __th_5)
         } else {
@@ -1839,7 +1841,7 @@ func xaBeX64CountParamTys(_ params: Any?, _ ng: Any?, _ nf: Any?) -> Any? {
         let fty = xaBeX64ParamFty(params.0)
         if (fty == "f64" || fty == "f32") {
             return xaBeX64CountParamTys(params.1, ng, nf + 1)
-        } else if fty == "c-bytes" {
+        } else if (fty == "c-bytes" || fty == "c-mut-bytes") {
             return xaBeX64CountParamTys(params.1, ng + 2, nf)
         } else {
             return xaBeX64CountParamTys(params.1, ng + 1, nf)

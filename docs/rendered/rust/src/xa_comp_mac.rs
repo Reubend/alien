@@ -1463,6 +1463,36 @@ pub fn xa_builtin_info_m(name: Val) -> Val {
         vec![2, "rt_b_map_del", "rt_clo_map_del"]
     } else if (name == "map-len") {
         vec![1, "rt_b_map_len", "rt_clo_map_len"]
+    } else if (name == "mut-bytes-p") {
+        vec![1, "rt_mut_bytes_p", "rt_clo_mut_bytes_p"]
+    } else if (name == "mut-bytes-len") {
+        vec![1, "rt_mut_bytes_len", "rt_clo_mut_bytes_len"]
+    } else if (name == "mut-bytes-u8-at") {
+        vec![2, "rt_mut_bytes_u8_at", "rt_clo_mut_bytes_u8_at"]
+    } else if (name == "mut-bytes-u16-at") {
+        vec![2, "rt_mut_bytes_u16_at", "rt_clo_mut_bytes_u16_at"]
+    } else if (name == "mut-bytes-u32-at") {
+        vec![2, "rt_mut_bytes_u32_at", "rt_clo_mut_bytes_u32_at"]
+    } else if (name == "mut-bytes-i64-at") {
+        vec![2, "rt_mut_bytes_i64_at", "rt_clo_mut_bytes_i64_at"]
+    } else if (name == "mut-bytes-set-u8!") {
+        vec![3, "rt_mut_bytes_set_u8", "rt_clo_mut_bytes_set_u8"]
+    } else if (name == "mut-bytes-set-u16!") {
+        vec![3, "rt_mut_bytes_set_u16", "rt_clo_mut_bytes_set_u16"]
+    } else if (name == "mut-bytes-set-u32!") {
+        vec![3, "rt_mut_bytes_set_u32", "rt_clo_mut_bytes_set_u32"]
+    } else if (name == "mut-bytes-set-i64!") {
+        vec![3, "rt_mut_bytes_set_i64", "rt_clo_mut_bytes_set_i64"]
+    } else if (name == "mut-bytes-fill!") {
+        vec![4, "rt_mut_bytes_fill", "rt_clo_mut_bytes_fill"]
+    } else if (name == "mut-bytes-copy-from!") {
+        vec![5, "rt_mut_bytes_copy_from", "rt_clo_mut_bytes_copy_from"]
+    } else if (name == "mut-bytes-swizzle4!") {
+        vec![6, "rt_mut_bytes_swizzle4", "rt_clo_mut_bytes_swizzle4"]
+    } else if (name == "mut-bytes-color-conv!") {
+        vec![9, "rt_mut_bytes_color_conv", "rt_clo_mut_bytes_color_conv"]
+    } else if (name == "mut-bytes-png-unfilter-row!") {
+        vec![9, "rt_mut_bytes_png_unfilter", "rt_clo_mut_bytes_png_unfilter"]
     } else if (name == "map-keys") {
         vec![1, "rt_b_map_keys", "rt_clo_map_keys"]
     } else if (name == "mapp") {
@@ -2305,7 +2335,7 @@ pub fn xa_numeric_type_name_p(s: Val) -> Val {
 
 /// Recognizes reserved built-in type names so generic declarations reject them as type parameter names.
 pub fn xa_builtin_type_name_p(s: Val) -> Val {
-    xa_str_in(s, "any", "t", "nil", "_", "i64", "int", "fixnum", "f64", "float", "bool", "boolean", "str", "string", "sym", "symbol", "slice", "strbuf", "ext-bytes", "f64-vec", "i64-vec", "f32-vec", "i32-vec", "u8-vec", "vec", "vector", "pvec", "map", "pid", "pair", "list", "fn", "function", "values", "struct", "data", "type", "module", "import", "?", "tuple", "future", "or", "record", "dyn")
+    xa_str_in(s, "any", "t", "nil", "_", "i64", "int", "fixnum", "f64", "float", "bool", "boolean", "str", "string", "sym", "symbol", "slice", "strbuf", "ext-bytes", "mut-bytes", "f64-vec", "i64-vec", "f32-vec", "i32-vec", "u8-vec", "vec", "vector", "pvec", "map", "pid", "pair", "list", "fn", "function", "values", "struct", "data", "type", "module", "import", "?", "tuple", "future", "or", "record", "dyn")
 }
 
 /// True for the two Wave-T11 numeric-tower spellings. They name the `num` primitive in every signature, but a
@@ -3622,6 +3652,8 @@ pub fn xa_norm_sym_type(s: Val) -> Val {
         "strbuf"
     } else if (s == "ext-bytes") {
         "ext-bytes"
+    } else if (s == "mut-bytes") {
+        "mut-bytes"
     } else if ((s == "f64-vec") ||
         (s == "i64-vec") ||
         (s == "f32-vec") ||
@@ -3968,14 +4000,14 @@ pub fn xa_typ_builtin_ret_fix(hname: Val, argc: Val) -> Val {
             0
         }
     } else if (argc == 1) {
-        if al_truthy(&(xa_str_in(hname, "fx-", "string-length", "char-code", "length", "vec-len", "len", "map-len", "pvec-len", "slice-len", "f64-vec-len", "i64-vec-len", "f32-vec-len", "i32-vec-len", "u8-vec-len", "u8-vec-sum", "strbuf-len", "ffi-alloc-buf", "ffi-secret-alloc", "ffi-handle-new", "ffi-handle-poison", "ffi-handle-free", "ffi-handle-valid-p", "ext-bytes-len", "i64-popcnt", "i64-ctz", "i64-clz"))) {
+        if al_truthy(&(xa_str_in(hname, "fx-", "string-length", "char-code", "length", "vec-len", "len", "map-len", "pvec-len", "slice-len", "f64-vec-len", "i64-vec-len", "f32-vec-len", "i32-vec-len", "u8-vec-len", "u8-vec-sum", "strbuf-len", "ffi-alloc-buf", "ffi-secret-alloc", "ffi-handle-new", "ffi-handle-poison", "ffi-handle-free", "ffi-handle-valid-p", "ext-bytes-len", "mut-bytes-len", "i64-popcnt", "i64-ctz", "i64-clz"))) {
             1
         } else {
             0
         }
     } else if (argc == 2) {
         if (al_truthy(&(xa_word_pure2_p(hname))) ||
-            al_truthy(&(xa_str_in(hname, "fx-", "fx+", "fx*", "fx/", "fxmod", "fxand", "fxor", "fxxor", "fxshl", "fxshr", "char-code-at", "byte", "bytes-skip-ws", "bytes-scan-atom", "bytes-find-html-special", "slice-ref", "i32-vec-ref", "u8-vec-ref", "i64-vec-count-distinct-sel", "ffi-ptr-add", "ffi-read-i64", "ffi-read-i64-fx", "ffi-read-i32", "ffi-read-u32", "ffi-read-u32-be", "ffi-read-u8", "ffi-zeroize!", "ffi-handle-set", "ffi-handle-put", "ext-bytes-u8-at", "ext-bytes-u16-at", "ext-bytes-u32-at")))) {
+            al_truthy(&(xa_str_in(hname, "fx-", "fx+", "fx*", "fx/", "fxmod", "fxand", "fxor", "fxxor", "fxshl", "fxshr", "char-code-at", "byte", "bytes-skip-ws", "bytes-scan-atom", "bytes-find-html-special", "slice-ref", "i32-vec-ref", "u8-vec-ref", "i64-vec-count-distinct-sel", "ffi-ptr-add", "ffi-read-i64", "ffi-read-i64-fx", "ffi-read-i32", "ffi-read-u32", "ffi-read-u32-be", "ffi-read-u8", "ffi-zeroize!", "ffi-handle-set", "ffi-handle-put", "ext-bytes-u8-at", "ext-bytes-u16-at", "ext-bytes-u32-at", "mut-bytes-u8-at", "mut-bytes-u16-at", "mut-bytes-u32-at")))) {
             1
         } else {
             0
@@ -4010,7 +4042,7 @@ pub fn xa_typ_builtin_ret_bool(hname: Val, argc: Val) -> Val {
     } else if ((argc == 5) && al_truthy(&(xa_str_in(hname, "ffi-memeq", "ext-bytes-f32-certify-slab")))) {
         "bool"
     } else if (argc == 1) {
-        if al_truthy(&(xa_str_in(hname, "null", "not", "pairp", "numberp", "integerp", "fixnump", "stringp", "symbolp", "vecp", "pvecp", "mapp", "pidp", "slicep", "f64p", "i64-vecp", "f64-vecp", "f32-vecp", "i32-vecp", "u8-vecp", "strbufp", "ext-bytes-p", "functionp", "futurep", "unix-close", "ffi-ptr-null?", "shm-ring-close", "secret-slot-live-p"))) {
+        if al_truthy(&(xa_str_in(hname, "null", "not", "pairp", "numberp", "integerp", "fixnump", "stringp", "symbolp", "vecp", "pvecp", "mapp", "pidp", "slicep", "f64p", "i64-vecp", "f64-vecp", "f32-vecp", "i32-vecp", "u8-vecp", "strbufp", "ext-bytes-p", "mut-bytes-p", "functionp", "futurep", "unix-close", "ffi-ptr-null?", "shm-ring-close", "secret-slot-live-p"))) {
             "bool"
         } else {
             0
@@ -4069,11 +4101,19 @@ pub fn xa_typ_builtin_ret(hname: Val, argc: Val) -> Val {
             if (!(sr == 0)) {
                 sr
             } else if ((argc == 2) &&
-                al_truthy(&(xa_str_in(hname, "ffi-read-u64-be", "ext-bytes-i64-at", "ext-bytes-u64-at")))) {
+                al_truthy(&(xa_str_in(hname, "ffi-read-u64-be", "ext-bytes-i64-at", "ext-bytes-u64-at", "mut-bytes-i64-at")))) {
                 "int"
             } else if (((argc == 1) && al_truthy(&(xa_str_in(hname, "ext-bytes-from-str", "ffi-ext-bytes-wrap")))) ||
                 ((argc == 3) && (hname == "ext-bytes-slice"))) {
                 "ext-bytes"
+            } else if (((argc == 3) &&
+                    al_truthy(&(xa_str_in(hname, "mut-bytes-set-u8!", "mut-bytes-set-u16!", "mut-bytes-set-u32!", "mut-bytes-set-i64!")))) ||
+                ((argc == 4) && (hname == "mut-bytes-fill!")) ||
+                ((argc == 5) && (hname == "mut-bytes-copy-from!")) ||
+                ((argc == 6) && (hname == "mut-bytes-swizzle4!")) ||
+                ((argc == 9) &&
+                    al_truthy(&(xa_str_in(hname, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!"))))) {
+                "mut-bytes"
             } else if (((argc == 1) && al_truthy(&(xa_str_in(hname, "strbuf-new", "strbuf-clear!")))) ||
                 al_truthy(&(xa_strbuf_update_p(hname, argc)))) {
                 "strbuf"

@@ -2704,7 +2704,7 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// True when `rt-name` is a provably non-allocating `ext-bytes` runtime leaf eligible for `(attr nogc t)`.
+/// True when `rt-name` is a provably non-allocating `ext-bytes` or `mut-bytes` runtime leaf eligible for `(attr nogc t)`.
 // local
 [[nodiscard]] AlVal xa_air_l_ext_bytes_nogc_rt_p(auto rt_name) {
   return (al_equal(rt_name, "rt_ext_bytes_len") ||
@@ -2714,7 +2714,20 @@ inline std::string al_string_downcase(std::string s) {
     al_equal(rt_name, "rt_ext_bytes_eq") ||
     al_equal(rt_name, "rt_ext_bytes_eq_str_at") ||
     al_equal(rt_name, "rt_ext_bytes_cmp_str_range") ||
-    al_equal(rt_name, "rt_ext_bytes_crc32c"));
+    al_equal(rt_name, "rt_ext_bytes_crc32c") ||
+    al_equal(rt_name, "rt_mut_bytes_len") ||
+    al_equal(rt_name, "rt_mut_bytes_u8_at") ||
+    al_equal(rt_name, "rt_mut_bytes_u16_at") ||
+    al_equal(rt_name, "rt_mut_bytes_u32_at") ||
+    al_equal(rt_name, "rt_mut_bytes_set_u8") ||
+    al_equal(rt_name, "rt_mut_bytes_set_u16") ||
+    al_equal(rt_name, "rt_mut_bytes_set_u32") ||
+    al_equal(rt_name, "rt_mut_bytes_set_i64") ||
+    al_equal(rt_name, "rt_mut_bytes_fill") ||
+    al_equal(rt_name, "rt_mut_bytes_copy_from") ||
+    al_equal(rt_name, "rt_mut_bytes_swizzle4") ||
+    al_equal(rt_name, "rt_mut_bytes_color_conv") ||
+    al_equal(rt_name, "rt_mut_bytes_png_unfilter"));
 }
 
 /// Runtime call completion for finished call arguments, choosing tail, multi-value, FFI, and plain call emission.

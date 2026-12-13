@@ -2432,13 +2432,14 @@ export function xaBeA64TrampMarshalArgsCls(params: unknown, clsList: unknown, ba
       const __th_3 = cons([sym("bl"), "rt_ffi_cstr_to_val"], __th_2);
       const __th_4 = xaBeA64EmitStoreOffOnto(sym("x"), 0n, 29n, slotOff, 17n, __th_3);
       return xaBeA64TrampMarshalArgsCls(tail(params), tail(clsList), base, frameSz, __th_4);
-    } else if (al_equal(fty, "c-bytes")) {
+    } else if ((al_equal(fty, "c-bytes") || al_equal(fty, "c-mut-bytes"))) {
       const pOff = xaBeA64TrampSubSrcOff(nth(2n, e), base, frameSz);
       const lOff = xaBeA64TrampSubSrcOff(nth(3n, e), base, frameSz);
+      const rtFn = (al_equal(fty, "c-mut-bytes") ? "rt_ffi_cmutbytes_to_val" : "rt_ffi_cbytes_to_val");
       const __th_1 = acc;
       const __th_2 = xaBeA64EmitLoadOffOnto(sym("x"), 0n, 31n, pOff, 17n, __th_1);
       const __th_3 = xaBeA64EmitLoadOffOnto(sym("x"), 1n, 31n, lOff, 17n, __th_2);
-      const __th_4 = cons([sym("bl"), "rt_ffi_cbytes_to_val"], __th_3);
+      const __th_4 = cons([sym("bl"), rtFn], __th_3);
       const __th_5 = xaBeA64EmitStoreOffOnto(sym("x"), 0n, 29n, slotOff, 17n, __th_4);
       return xaBeA64TrampMarshalArgsCls(tail(params), tail(clsList), base, frameSz, __th_5);
     } else {

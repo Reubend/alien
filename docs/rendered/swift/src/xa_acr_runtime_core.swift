@@ -157,6 +157,7 @@ private func xaAcrRtCoreEnvAndTcCleanup() -> Any? {
                     [
                         "progn",
                         ["store", "i64", ["i64->ptr", ["+", "tc", 70064]], 0, 0],
+                        ["store", "i64", ["i64->ptr", ["+", "tc", 74224]], 0, 0],
                         [
                             "while",
                             ["!=", "cur", 0],
@@ -166,7 +167,17 @@ private func xaAcrRtCoreEnvAndTcCleanup() -> Any? {
                                     ["nxt", "i64", ["load", "i64", ["i64->ptr", "cur"], 0]],
                                     ["sz", "i64", ["load", "i64", ["i64->ptr", "cur"], 8]]
                                 ],
-                                ["if", ["!=", "sz", 0], ["sys-void", "munmap", "cur", "sz"]],
+                                [
+                                    "if",
+                                    ["==", "sz", 1],
+                                    [
+                                        "progn",
+                                        ["store", "i64", ["i64->ptr", "cur"], 16, 0],
+                                        ["store", "i64", ["i64->ptr", "cur"], 24, 0],
+                                        ["store", "i64", ["i64->ptr", "cur"], 32, 0]
+                                    ],
+                                    ["if", ["u>=", "sz", 4096], ["sys-void", "munmap", "cur", "sz"]]
+                                ],
                                 ["set!", "cur", "nxt"]
                             ]
                         ]

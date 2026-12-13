@@ -1316,6 +1316,36 @@ def xa_builtin_info_m(name):
         return [2, "rt_b_map_del", "rt_clo_map_del"]
     elif al_equal(name, "map-len"):
         return [1, "rt_b_map_len", "rt_clo_map_len"]
+    elif al_equal(name, "mut-bytes-p"):
+        return [1, "rt_mut_bytes_p", "rt_clo_mut_bytes_p"]
+    elif al_equal(name, "mut-bytes-len"):
+        return [1, "rt_mut_bytes_len", "rt_clo_mut_bytes_len"]
+    elif al_equal(name, "mut-bytes-u8-at"):
+        return [2, "rt_mut_bytes_u8_at", "rt_clo_mut_bytes_u8_at"]
+    elif al_equal(name, "mut-bytes-u16-at"):
+        return [2, "rt_mut_bytes_u16_at", "rt_clo_mut_bytes_u16_at"]
+    elif al_equal(name, "mut-bytes-u32-at"):
+        return [2, "rt_mut_bytes_u32_at", "rt_clo_mut_bytes_u32_at"]
+    elif al_equal(name, "mut-bytes-i64-at"):
+        return [2, "rt_mut_bytes_i64_at", "rt_clo_mut_bytes_i64_at"]
+    elif al_equal(name, "mut-bytes-set-u8!"):
+        return [3, "rt_mut_bytes_set_u8", "rt_clo_mut_bytes_set_u8"]
+    elif al_equal(name, "mut-bytes-set-u16!"):
+        return [3, "rt_mut_bytes_set_u16", "rt_clo_mut_bytes_set_u16"]
+    elif al_equal(name, "mut-bytes-set-u32!"):
+        return [3, "rt_mut_bytes_set_u32", "rt_clo_mut_bytes_set_u32"]
+    elif al_equal(name, "mut-bytes-set-i64!"):
+        return [3, "rt_mut_bytes_set_i64", "rt_clo_mut_bytes_set_i64"]
+    elif al_equal(name, "mut-bytes-fill!"):
+        return [4, "rt_mut_bytes_fill", "rt_clo_mut_bytes_fill"]
+    elif al_equal(name, "mut-bytes-copy-from!"):
+        return [5, "rt_mut_bytes_copy_from", "rt_clo_mut_bytes_copy_from"]
+    elif al_equal(name, "mut-bytes-swizzle4!"):
+        return [6, "rt_mut_bytes_swizzle4", "rt_clo_mut_bytes_swizzle4"]
+    elif al_equal(name, "mut-bytes-color-conv!"):
+        return [9, "rt_mut_bytes_color_conv", "rt_clo_mut_bytes_color_conv"]
+    elif al_equal(name, "mut-bytes-png-unfilter-row!"):
+        return [9, "rt_mut_bytes_png_unfilter", "rt_clo_mut_bytes_png_unfilter"]
     elif al_equal(name, "map-keys"):
         return [1, "rt_b_map_keys", "rt_clo_map_keys"]
     elif al_equal(name, "mapp"):
@@ -2056,7 +2086,7 @@ def xa_numeric_type_name_p(s):
 
 # Recognizes reserved built-in type names so generic declarations reject them as type parameter names.
 def xa_builtin_type_name_p(s):
-    return xa_str_in(s, "any", "t", "nil", "_", "i64", "int", "fixnum", "f64", "float", "bool", "boolean", "str", "string", "sym", "symbol", "slice", "strbuf", "ext-bytes", "f64-vec", "i64-vec", "f32-vec", "i32-vec", "u8-vec", "vec", "vector", "pvec", "map", "pid", "pair", "list", "fn", "function", "values", "struct", "data", "type", "module", "import", "?", "tuple", "future", "or", "record", "dyn")
+    return xa_str_in(s, "any", "t", "nil", "_", "i64", "int", "fixnum", "f64", "float", "bool", "boolean", "str", "string", "sym", "symbol", "slice", "strbuf", "ext-bytes", "mut-bytes", "f64-vec", "i64-vec", "f32-vec", "i32-vec", "u8-vec", "vec", "vector", "pvec", "map", "pid", "pair", "list", "fn", "function", "values", "struct", "data", "type", "module", "import", "?", "tuple", "future", "or", "record", "dyn")
 
 # True for the two Wave-T11 numeric-tower spellings. They name the `num` primitive in every signature, but a
 # user program may still declare a `Num` struct, ADT, alias or trait that shadows them, so they are kept out
@@ -3193,6 +3223,8 @@ def xa_norm_sym_type(s):
         return "strbuf"
     elif al_equal(s, "ext-bytes"):
         return "ext-bytes"
+    elif al_equal(s, "mut-bytes"):
+        return "mut-bytes"
     elif (al_equal(s, "f64-vec") or
         al_equal(s, "i64-vec") or
         al_equal(s, "f32-vec") or
@@ -3472,13 +3504,13 @@ def xa_typ_builtin_ret_fix(hname, argc):
         else:
             return 0
     elif al_equal(argc, 1):
-        if al_truthy(xa_str_in(hname, "fx-", "string-length", "char-code", "length", "vec-len", "len", "map-len", "pvec-len", "slice-len", "f64-vec-len", "i64-vec-len", "f32-vec-len", "i32-vec-len", "u8-vec-len", "u8-vec-sum", "strbuf-len", "ffi-alloc-buf", "ffi-secret-alloc", "ffi-handle-new", "ffi-handle-poison", "ffi-handle-free", "ffi-handle-valid-p", "ext-bytes-len", "i64-popcnt", "i64-ctz", "i64-clz")):
+        if al_truthy(xa_str_in(hname, "fx-", "string-length", "char-code", "length", "vec-len", "len", "map-len", "pvec-len", "slice-len", "f64-vec-len", "i64-vec-len", "f32-vec-len", "i32-vec-len", "u8-vec-len", "u8-vec-sum", "strbuf-len", "ffi-alloc-buf", "ffi-secret-alloc", "ffi-handle-new", "ffi-handle-poison", "ffi-handle-free", "ffi-handle-valid-p", "ext-bytes-len", "mut-bytes-len", "i64-popcnt", "i64-ctz", "i64-clz")):
             return 1
         else:
             return 0
     elif al_equal(argc, 2):
         if (al_truthy(xa_word_pure2_p(hname)) or
-            al_truthy(xa_str_in(hname, "fx-", "fx+", "fx*", "fx/", "fxmod", "fxand", "fxor", "fxxor", "fxshl", "fxshr", "char-code-at", "byte", "bytes-skip-ws", "bytes-scan-atom", "bytes-find-html-special", "slice-ref", "i32-vec-ref", "u8-vec-ref", "i64-vec-count-distinct-sel", "ffi-ptr-add", "ffi-read-i64", "ffi-read-i64-fx", "ffi-read-i32", "ffi-read-u32", "ffi-read-u32-be", "ffi-read-u8", "ffi-zeroize!", "ffi-handle-set", "ffi-handle-put", "ext-bytes-u8-at", "ext-bytes-u16-at", "ext-bytes-u32-at"))):
+            al_truthy(xa_str_in(hname, "fx-", "fx+", "fx*", "fx/", "fxmod", "fxand", "fxor", "fxxor", "fxshl", "fxshr", "char-code-at", "byte", "bytes-skip-ws", "bytes-scan-atom", "bytes-find-html-special", "slice-ref", "i32-vec-ref", "u8-vec-ref", "i64-vec-count-distinct-sel", "ffi-ptr-add", "ffi-read-i64", "ffi-read-i64-fx", "ffi-read-i32", "ffi-read-u32", "ffi-read-u32-be", "ffi-read-u8", "ffi-zeroize!", "ffi-handle-set", "ffi-handle-put", "ext-bytes-u8-at", "ext-bytes-u16-at", "ext-bytes-u32-at", "mut-bytes-u8-at", "mut-bytes-u16-at", "mut-bytes-u32-at"))):
             return 1
         else:
             return 0
@@ -3508,7 +3540,7 @@ def xa_typ_builtin_ret_bool(hname, argc):
     elif (al_equal(argc, 5) and al_truthy(xa_str_in(hname, "ffi-memeq", "ext-bytes-f32-certify-slab"))):
         return "bool"
     elif al_equal(argc, 1):
-        if al_truthy(xa_str_in(hname, "null", "not", "pairp", "numberp", "integerp", "fixnump", "stringp", "symbolp", "vecp", "pvecp", "mapp", "pidp", "slicep", "f64p", "i64-vecp", "f64-vecp", "f32-vecp", "i32-vecp", "u8-vecp", "strbufp", "ext-bytes-p", "functionp", "futurep", "unix-close", "ffi-ptr-null?", "shm-ring-close", "secret-slot-live-p")):
+        if al_truthy(xa_str_in(hname, "null", "not", "pairp", "numberp", "integerp", "fixnump", "stringp", "symbolp", "vecp", "pvecp", "mapp", "pidp", "slicep", "f64p", "i64-vecp", "f64-vecp", "f32-vecp", "i32-vecp", "u8-vecp", "strbufp", "ext-bytes-p", "mut-bytes-p", "functionp", "futurep", "unix-close", "ffi-ptr-null?", "shm-ring-close", "secret-slot-live-p")):
             return "bool"
         else:
             return 0
@@ -3558,11 +3590,19 @@ def xa_typ_builtin_ret(hname, argc):
             if (not al_equal(sr, 0)):
                 return sr
             elif (al_equal(argc, 2) and
-                al_truthy(xa_str_in(hname, "ffi-read-u64-be", "ext-bytes-i64-at", "ext-bytes-u64-at"))):
+                al_truthy(xa_str_in(hname, "ffi-read-u64-be", "ext-bytes-i64-at", "ext-bytes-u64-at", "mut-bytes-i64-at"))):
                 return "int"
             elif ((al_equal(argc, 1) and al_truthy(xa_str_in(hname, "ext-bytes-from-str", "ffi-ext-bytes-wrap"))) or
                 (al_equal(argc, 3) and al_equal(hname, "ext-bytes-slice"))):
                 return "ext-bytes"
+            elif ((al_equal(argc, 3) and
+                    al_truthy(xa_str_in(hname, "mut-bytes-set-u8!", "mut-bytes-set-u16!", "mut-bytes-set-u32!", "mut-bytes-set-i64!"))) or
+                (al_equal(argc, 4) and al_equal(hname, "mut-bytes-fill!")) or
+                (al_equal(argc, 5) and al_equal(hname, "mut-bytes-copy-from!")) or
+                (al_equal(argc, 6) and al_equal(hname, "mut-bytes-swizzle4!")) or
+                (al_equal(argc, 9) and
+                    al_truthy(xa_str_in(hname, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!")))):
+                return "mut-bytes"
             elif ((al_equal(argc, 1) and al_truthy(xa_str_in(hname, "strbuf-new", "strbuf-clear!"))) or
                 al_truthy(xa_strbuf_update_p(hname, argc))):
                 return "strbuf"

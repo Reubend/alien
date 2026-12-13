@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 243 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 244 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -3394,6 +3394,8 @@ pub fn xa_air_l_pred_kind(hn: Val) -> Val {
         "strbuf"
     } else if (hn == "ext-bytes-p") {
         "ext-bytes"
+    } else if (hn == "mut-bytes-p") {
+        "mut-bytes"
     } else if (hn == "functionp") {
         "closure"
     } else if (hn == "i64-vecp") {
@@ -3876,9 +3878,47 @@ pub fn xa_air_l_rt_builtin_lo(hn: Val) -> Val {
     }
 }
 
+/// Returns `(list min-args max-args rt-name cap-or-nil)` for `mut-bytes-*` builtins, else nil.
+// local
+fn xa_air_l_rt_builtin_mb(hn: Val) -> Val {
+    if (hn == "mut-bytes-len") {
+        vec![1, 1, "rt_mut_bytes_len", None]
+    } else if (hn == "mut-bytes-u8-at") {
+        vec![2, 2, "rt_mut_bytes_u8_at", None]
+    } else if (hn == "mut-bytes-u16-at") {
+        vec![2, 2, "rt_mut_bytes_u16_at", None]
+    } else if (hn == "mut-bytes-u32-at") {
+        vec![2, 2, "rt_mut_bytes_u32_at", None]
+    } else if (hn == "mut-bytes-i64-at") {
+        vec![2, 2, "rt_mut_bytes_i64_at", None]
+    } else if (hn == "mut-bytes-set-u8!") {
+        vec![3, 3, "rt_mut_bytes_set_u8", None]
+    } else if (hn == "mut-bytes-set-u16!") {
+        vec![3, 3, "rt_mut_bytes_set_u16", None]
+    } else if (hn == "mut-bytes-set-u32!") {
+        vec![3, 3, "rt_mut_bytes_set_u32", None]
+    } else if (hn == "mut-bytes-set-i64!") {
+        vec![3, 3, "rt_mut_bytes_set_i64", None]
+    } else if (hn == "mut-bytes-fill!") {
+        vec![4, 4, "rt_mut_bytes_fill", None]
+    } else if (hn == "mut-bytes-copy-from!") {
+        vec![5, 5, "rt_mut_bytes_copy_from", None]
+    } else if (hn == "mut-bytes-swizzle4!") {
+        vec![6, 6, "rt_mut_bytes_swizzle4", None]
+    } else if (hn == "mut-bytes-color-conv!") {
+        vec![9, 9, "rt_mut_bytes_color_conv", None]
+    } else if (hn == "mut-bytes-png-unfilter-row!") {
+        vec![9, 9, "rt_mut_bytes_png_unfilter", None]
+    } else {
+        None
+    }
+}
+
 /// Returns `(list min-args max-args rt-name cap-or-nil)` for builtins with first byte in `109..114` (`m`..`r`), else nil.
 pub fn xa_air_l_rt_builtin_mid(hn: Val) -> Val {
-    if (hn == "nth") {
+    if al_truthy(&(string_eq_at(hn, 0, "mut-bytes-"))) {
+        xa_air_l_rt_builtin_mb(hn)
+    } else if (hn == "nth") {
         vec![2, 2, "rt_b_nth", None]
     } else if (hn == "put") {
         vec![3, 3, "rt_b_put", None]

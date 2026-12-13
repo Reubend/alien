@@ -3157,6 +3157,14 @@ xrt_mt_ml_jobs(Cfg) ->
             180
         ),
         xrt_cmd_job(
+            "export-c-mut-bytes",
+            "",
+            xrt_aln_script(Repo, "tests/multi_target/export_c_mut_bytes_test.aln", nil),
+            Env,
+            Wd,
+            180
+        ),
+        xrt_cmd_job(
             "alien-s-freestanding-core",
             "",
             xrt_aln_script(Repo, "tests/multi_target/alien_s_freestanding_core_test.aln", nil),

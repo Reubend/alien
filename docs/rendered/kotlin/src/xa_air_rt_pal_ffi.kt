@@ -584,6 +584,28 @@ private fun xaAirRtPalFfiStringsAndCleanup(): Any? {
                     listOf("ret")
                 )
             ),
+            listOf(
+                "if",
+                listOf("==", "sz", 1L),
+                listOf(
+                    "let",
+                    listOf(
+                        listOf("np", "ptr", listOf("i64->ptr", "node")),
+                        listOf("tc", "i64", listOf("tc-load", "base"))
+                    ),
+                    listOf("store", "i64", "np", 16L, 0L),
+                    listOf("store", "i64", "np", 24L, 0L),
+                    listOf("store", "i64", "np", 32L, 0L),
+                    listOf(
+                        "store",
+                        "i64",
+                        listOf("i64->ptr", listOf("+", "tc", 74224L)),
+                        0L,
+                        listOf("load", "i64", "np", 40L)
+                    ),
+                    listOf("ret")
+                )
+            ),
             listOf("call-void", "rt_pal_munmap_raw", "node", "sz")
         ),
         listOf(

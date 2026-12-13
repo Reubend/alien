@@ -1583,7 +1583,7 @@ func xaAirRtW1dHashDPiece2() any {
 				},
 				[]any{
 					alSym("if"),
-					[]any{alSym("=="), alSym("sub"), 64},
+					[]any{alSym("or"), []any{alSym("=="), alSym("sub"), 64}, []any{alSym("=="), alSym("sub"), 96}},
 					[]any{
 						alSym("progn"),
 						[]any{alSym("call-void"), "rt_fatal_str", []any{alSym("data"), "rt_d_msg_eb_nothash"}},

@@ -13890,6 +13890,11 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
             ),
             sexp(
               al_sym("if"),
+              sexp(al_sym("=="), al_sym("sub"), int64_t{96}),
+              sexp(al_sym("ret"), sexp(al_sym("data"), "rt_d_fmt_mb"))
+            ),
+            sexp(
+              al_sym("if"),
               sexp(al_sym("=="), al_sym("sub"), int64_t{72}),
               sexp(
                 al_sym("let*"),

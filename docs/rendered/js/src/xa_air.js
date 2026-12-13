@@ -1347,6 +1347,8 @@ function xaAirKindInfoLo(name) {
     return [136n, 5n, -5n, -1n, true];
   } else if (al_equal(name, "map")) {
     return [168n, 5n, -5n, 11n, null];
+  } else if (al_equal(name, "mut-bytes")) {
+    return [96n, 5n, -5n, 27n, null];
   } else {
     return null;
   }

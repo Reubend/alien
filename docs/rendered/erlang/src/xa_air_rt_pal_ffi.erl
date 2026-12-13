@@ -410,6 +410,19 @@ xa_air_rt_pal_ffi_strings_and_cleanup() ->
                     [ret]
                 ]
             ],
+            [
+                'if',
+                ['==', sz, 1],
+                [
+                    'let',
+                    [[np, ptr, ['i64->ptr', node]], [tc, i64, ['tc-load', base]]],
+                    [store, i64, np, 16, 0],
+                    [store, i64, np, 24, 0],
+                    [store, i64, np, 32, 0],
+                    [store, i64, ['i64->ptr', ['+', tc, 74224]], 0, [load, i64, np, 40]],
+                    [ret]
+                ]
+            ],
             ['call-void', "rt_pal_munmap_raw", node, sz]
         ],
         [

@@ -1870,6 +1870,8 @@ template <typename A = AlVal, typename B = AlVal>
     return sexp(int64_t{136}, int64_t{5}, int64_t{-5}, int64_t{-1}, true);
   } else if (al_equal(name, "map")) {
     return sexp(int64_t{168}, int64_t{5}, int64_t{-5}, int64_t{11}, nullptr);
+  } else if (al_equal(name, "mut-bytes")) {
+    return sexp(int64_t{96}, int64_t{5}, int64_t{-5}, int64_t{27}, nullptr);
   } else {
     return nullptr;
   }

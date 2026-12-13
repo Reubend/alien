@@ -457,6 +457,8 @@ private func xaBeA64RtDataGlobalsBaseCore() -> Any? {
         ["u64", 0],
         ["lbl", "rt_ext_bytes_state"],
         ["u64", 0],
+        ["lbl", "rt_mut_bytes_gen"],
+        ["u64", 0],
         ["lbl", "rt_listen_port"],
         ["u64", 0],
         ["lbl", "rt_tcp_conn_cnt"],

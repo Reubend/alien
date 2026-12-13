@@ -966,6 +966,7 @@ inline std::string al_string_downcase(std::string s) {
           "slice",
           "strbuf",
           "ext-bytes",
+          "mut-bytes",
           "i64-vec",
           "f64-vec",
           "f32-vec",
@@ -1110,6 +1111,7 @@ inline std::string al_string_downcase(std::string s) {
         "slice",
         "strbuf",
         "ext-bytes",
+        "mut-bytes",
         "nil",
         "i64-vec",
         "f64-vec",
@@ -1244,6 +1246,8 @@ inline std::string al_string_downcase(std::string s) {
     return "strbuf";
   } else if (al_equal(bn, "ext-bytes-p")) {
     return "ext-bytes";
+  } else if (al_equal(bn, "mut-bytes-p")) {
+    return "mut-bytes";
   } else if (al_equal(bn, "i64-vecp")) {
     return "i64-vec";
   } else if (al_equal(bn, "f64-vecp")) {

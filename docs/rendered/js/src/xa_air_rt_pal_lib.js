@@ -633,6 +633,7 @@ function xaAirRtPalLibThreadContexts() {
           ]
         ],
         [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 70064n]], 0n, 0n],
+        [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 74224n]], 0n, 0n],
         [
           sym("while"),
           [sym("!="), sym("cur"), 0n],
@@ -644,8 +645,18 @@ function xaAirRtPalLibThreadContexts() {
             ],
             [
               sym("if"),
-              [sym("!="), sym("sz"), 0n],
-              [sym("call-void"), "rt_pal_munmap_raw", sym("cur"), sym("sz")]
+              [sym("=="), sym("sz"), 1n],
+              [
+                sym("progn"),
+                [sym("store"), sym("i64"), [sym("i64->ptr"), sym("cur")], 16n, 0n],
+                [sym("store"), sym("i64"), [sym("i64->ptr"), sym("cur")], 24n, 0n],
+                [sym("store"), sym("i64"), [sym("i64->ptr"), sym("cur")], 32n, 0n]
+              ],
+              [
+                sym("if"),
+                [sym("u>="), sym("sz"), 4096n],
+                [sym("call-void"), "rt_pal_munmap_raw", sym("cur"), sym("sz")]
+              ]
             ],
             [sym("set!"), sym("cur"), sym("nxt")]
           ]

@@ -1272,6 +1272,8 @@ pub fn xa_air_kind_info_lo(name: Val) -> Val {
         vec![136, 5, -5, -1, true]
     } else if (name == "map") {
         vec![168, 5, -5, 11, None]
+    } else if (name == "mut-bytes") {
+        vec![96, 5, -5, 27, None]
     } else {
         None
     }

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 70 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 71 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -407,6 +407,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
   else return AlVal(xs);
+}
+inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string& pat) {
+  if (pos < 0 || static_cast<std::size_t>(pos) + pat.size() > s.size()) return false;
+  return s.compare(static_cast<std::size_t>(pos), pat.size(), pat) == 0;
 }
 
 [[nodiscard]] AlVal xa_gtyp_eval_ho_bi_core(auto hn, auto argc, auto args_orig, auto arg_vals, auto env, auto state, auto dyn);
@@ -2453,6 +2457,76 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// Expected argument type for `mut-bytes-*` builtins at `(argc, idx)`, or `0` (any).
+[[nodiscard]] AlVal xa_typ_mut_bytes_arg_type(auto hn, auto argc, auto idx) {
+  if (!(al_string_eq_at(hn, int64_t{0}, "mut-bytes-"))) {
+    return int64_t{0};
+  } else if (al_equal(argc, int64_t{1}) && al_equal(hn, "mut-bytes-len")) {
+    return "mut-bytes";
+  } else if (al_equal(argc, int64_t{2}) &&
+    al_truthy(xa_str_in(
+      hn,
+      "mut-bytes-u8-at",
+      "mut-bytes-u16-at",
+      "mut-bytes-u32-at",
+      "mut-bytes-i64-at"
+    ))) {
+    if (al_equal(idx, int64_t{0})) {
+      return "mut-bytes";
+    } else {
+      return int64_t{1};
+    }
+  } else if (al_equal(argc, int64_t{3}) &&
+    al_truthy(xa_str_in(hn, "mut-bytes-set-u8!", "mut-bytes-set-u16!", "mut-bytes-set-u32!"))) {
+    if (al_equal(idx, int64_t{0})) {
+      return "mut-bytes";
+    } else {
+      return int64_t{1};
+    }
+  } else if (al_equal(argc, int64_t{3}) && al_equal(hn, "mut-bytes-set-i64!")) {
+    if (al_equal(idx, int64_t{0})) {
+      return "mut-bytes";
+    } else if (al_equal(idx, int64_t{1})) {
+      return int64_t{1};
+    } else {
+      return "int";
+    }
+  } else if (al_equal(argc, int64_t{4}) && al_equal(hn, "mut-bytes-fill!")) {
+    if (al_equal(idx, int64_t{0})) {
+      return "mut-bytes";
+    } else {
+      return int64_t{1};
+    }
+  } else if (al_equal(argc, int64_t{5}) && al_equal(hn, "mut-bytes-copy-from!")) {
+    if (al_equal(idx, int64_t{0})) {
+      return "mut-bytes";
+    } else if (al_equal(idx, int64_t{2})) {
+      return int64_t{0};
+    } else {
+      return int64_t{1};
+    }
+  } else if (al_equal(argc, int64_t{6}) && al_equal(hn, "mut-bytes-swizzle4!")) {
+    if (al_equal(idx, int64_t{0})) {
+      return "mut-bytes";
+    } else if (al_equal(idx, int64_t{2})) {
+      return int64_t{0};
+    } else {
+      return int64_t{1};
+    }
+  } else if (al_equal(argc, int64_t{9}) &&
+    al_truthy(xa_str_in(hn, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!"))) {
+    if (al_equal(idx, int64_t{2})) {
+      return "mut-bytes";
+    } else if (al_equal(idx, int64_t{4}) || al_equal(idx, int64_t{6})) {
+      return int64_t{0};
+    } else {
+      return int64_t{1};
+    }
+  } else {
+    return int64_t{0};
+  }
+}
+
 /// Tests whether a resolved generic type never holds `nil` at runtime: scalar, string, symbol, slice, pid, packed
 /// vector, struct/ADT, function and non-`list` container types; `any`, `bool`, `list`, `(? T)` and variables may.
 [[nodiscard]] AlVal xa_gtyp_never_nil_p(auto tp) {
@@ -2472,6 +2546,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
               "slice",
               "strbuf",
               "ext-bytes",
+              "mut-bytes",
               "pid",
               "vec",
               "pvec",

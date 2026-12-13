@@ -7928,6 +7928,7 @@ def xa_air_rt_w1d_poly_part_18():
                                 [sym("load"), sym("i64"), [sym("i64->ptr"), sym("op_i")], 24]
                             ]
                         ],
+                        [sym("if"), [sym("=="), sym("sub"), 96], [sym("ret"), [sym("data"), "rt_d_fmt_mb"]]],
                         [
                             sym("if"),
                             [sym("=="), sym("sub"), 72],

@@ -1716,6 +1716,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(rtn, "rt_fbip_u8_vec_resample_v16") ||
     al_equal(rtn, "rt_b_u8_vec_png_unfilter_row") ||
     al_equal(rtn, "rt_fbip_u8_vec_png_unfilter_row") ||
+    (al_is_str(rtn) &&
+      (al_string_eq_at(rtn, int64_t{0}, "rt_b_r5_") ||
+        al_string_eq_at(rtn, int64_t{0}, "rt_fbip_r5_"))) ||
     al_equal(rtn, "rt_b_u8_vec_vp8_lpf") ||
     al_equal(rtn, "rt_fbip_u8_vec_vp8_lpf")) {
     return int64_t{248};

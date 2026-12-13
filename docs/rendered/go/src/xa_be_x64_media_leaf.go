@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 81 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 82 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3589,7 +3589,7 @@ func xaR5fWhtOnto(acc any) any {
 		xorRr(9, 9),
 		label("Lr5vf_wh"),
 		cmpRi(9, 4),
-		jcc("ae", "Lr5vf_ystart"),
+		jcc("ae", "Lr5vf_whnz"),
 		movRr(11, 9),
 		shlRi(11, 4),
 		addRr(11, 4),
@@ -3632,6 +3632,20 @@ func xaR5fWhtOnto(acc any) any {
 		movMr16(11, 6, 1),
 		addRi(9, 1),
 		jmp("Lr5vf_wh"),
+		label("Lr5vf_whnz"),
+		movRm(0, 4, 128),
+		movRm(1, 4, 136),
+		orRr(0, 1),
+		movRm(1, 4, 144),
+		orRr(0, 1),
+		movRm(1, 4, 152),
+		orRr(0, 1),
+		movRm(2, 4, 312),
+		movRr(6, 2),
+		orRi(6, 2),
+		cmpRi(0, 0),
+		cmovcc("ne", 2, 6),
+		movMr(4, 312, 2),
 	)
 }
 
@@ -3710,34 +3724,12 @@ func xaR5fMbBodyOnto(acc any) any {
 		shrRi(6, 4),
 		addRr(6, 4),
 		movMr8(6, 1744, 11),
-		label("Lr5vf_chz"),
-		cmpRi(8, 1),
-		jcc("g", "Lr5vf_shz"),
-		cmpRi(7, 1),
-		jcc("e", "Lr5vf_chdc"),
-		cmpRi(8, 1),
-		jcc("ne", "Lr5vf_bnx"),
-		movRm(11, 4, 80),
-		movzxRm16(2, 11, 0),
-		cmpRi(2, 0),
-		jcc("e", "Lr5vf_bnx"),
-		jmp("Lr5vf_shz"),
-		label("Lr5vf_chdc"),
 		movRm(2, 4, 312),
-		andRi(2, 1),
-		cmpRi(2, 0),
-		jcc("e", "Lr5vf_bnx"),
-		movRr(6, 0),
-		shlRi(6, 1),
-		addRr(6, 4),
-		movzxRm16(2, 6, 128),
-		cmpRi(2, 0),
-		jcc("e", "Lr5vf_bnx"),
-		label("Lr5vf_shz"),
-		movRm(2, 4, 312),
-		orRi(2, 2),
+		movRr(6, 2),
+		orRi(6, 2),
+		cmpRi(11, 0),
+		cmovcc("ne", 2, 6),
 		movMr(4, 312, 2),
-		label("Lr5vf_bnx"),
 		addRi(0, 1),
 		movMr(4, 56, 0),
 		jmp("Lr5vf_blp"),
@@ -4300,7 +4292,7 @@ func xaR5xVp8ResOnto(acc any) any {
 }
 
 // Emit exact RFC 6386 VP8 4x4 IDCT add for one block at r10=cptr (s16[16]), r7=dst_ptr, r15=stride, r8=eob.
-// Clobbers rax, rcx, rdx, rsi, r9, r11, r12, r13, r14, [rsp+0..63]. Returns via jmp Lr5vi_next.
+// Frameless fast paths: unrolled 16B SSE2 DC-only (0 loop/branches) + 2-row packed full SSE2 add (1 packuswb!).
 // local
 func xaR5vIdctOneOnto(acc any) any {
 	a0 := xaAsm(acc, label("Lr5vi_sub"), movRr(11, 10))
@@ -4312,29 +4304,71 @@ func xaR5vIdctOneOnto(acc any) any {
 		sarRi(0, 3),
 		cmpRi(0, 0),
 		jcc("e", "Lr5vi_zret"),
-		movRr(1, 0),
-		andRi(1, 65535),
-		movRr(2, 1),
-		shlRi(2, 16),
-		orRr(1, 2),
-		movRr(2, 1),
-		shlRi(2, 32),
-		orRr(1, 2),
-		movqXr(1, 1),
+		movqXr(1, 0),
 		pxorXx(2, 2),
-		movRi(9, 4),
 		movRr(6, 7),
-		label("Lr5vi_dclp"),
 		movRm32(0, 6, 0),
+		addRr(6, 15),
+		movRm32(1, 6, 0),
+		shlRi(1, 32),
+		orRr(0, 1),
 		movqXr(0, 0),
+		addRr(6, 15),
+		movRm32(2, 6, 0),
+		addRr(6, 15),
+		movRm32(1, 6, 0),
+		shlRi(1, 32),
+		orRr(2, 1),
+		movqXr(4, 2),
 	)
 	a2s := xaAsm(
-		xaR4xRaw(a1, []any{102, 15, 96, 194, 102, 15, 237, 193, 102, 15, 103, 192}),
+		xaR4xRaw(
+			a1,
+			[]any{
+				242,
+				15,
+				112,
+				201,
+				0,
+				102,
+				15,
+				108,
+				201,
+				102,
+				15,
+				96,
+				194,
+				102,
+				15,
+				96,
+				226,
+				102,
+				15,
+				237,
+				193,
+				102,
+				15,
+				237,
+				225,
+				102,
+				15,
+				103,
+				196,
+			},
+		),
 		movqRx(0, 0),
+		pshufdXxi(0, 0, 78),
+		movqRx(2, 0),
+		movRr(6, 7),
+		movMr32(6, 0, 0),
+		shrRi(0, 32),
+		addRr(6, 15),
 		movMr32(6, 0, 0),
 		addRr(6, 15),
-		subRi(9, 1),
-		jcc("ne", "Lr5vi_dclp"),
+		movMr32(6, 0, 2),
+		shrRi(2, 32),
+		addRr(6, 15),
+		movMr32(6, 0, 2),
 		label("Lr5vi_zret"),
 		ret(),
 		label("Lr5vi_full"),
@@ -4638,41 +4672,61 @@ func xaR5vIdctOneOnto(acc any) any {
 	)
 	a2z1 := xaAsm(
 		xaR4xRaw(a2z, []any{102, 15, 98, 194, 102, 15, 106, 226}),
-		pshufdXxi(1, 0, 78),
-		pshufdXxi(5, 4, 78),
 		pxorXx(2, 2),
 		movRr(3, 7),
 		movRm32(0, 3, 0),
-		movqXr(6, 0),
-	)
-	a2z2 := xaAsm(
-		xaR4xRaw(a2z1, []any{102, 15, 96, 242, 102, 15, 237, 240, 102, 15, 103, 246}),
-		movqRx(0, 6),
-		movMr32(3, 0, 0),
 		addRr(3, 15),
-		movRm32(0, 3, 0),
+		movRm32(1, 3, 0),
+		shlRi(1, 32),
+		orRr(0, 1),
 		movqXr(6, 0),
-	)
-	a2z3 := xaAsm(
-		xaR4xRaw(a2z2, []any{102, 15, 96, 242, 102, 15, 237, 241, 102, 15, 103, 246}),
-		movqRx(0, 6),
-		movMr32(3, 0, 0),
 		addRr(3, 15),
-		movRm32(0, 3, 0),
-		movqXr(6, 0),
-	)
-	a2z4 := xaAsm(
-		xaR4xRaw(a2z3, []any{102, 15, 96, 242, 102, 15, 237, 244, 102, 15, 103, 246}),
-		movqRx(0, 6),
-		movMr32(3, 0, 0),
+		movRm32(2, 3, 0),
 		addRr(3, 15),
-		movRm32(0, 3, 0),
-		movqXr(6, 0),
+		movRm32(1, 3, 0),
+		shlRi(1, 32),
+		orRr(2, 1),
+		movqXr(7, 2),
 	)
 	a2 := xaAsm(
-		xaR4xRaw(a2z4, []any{102, 15, 96, 242, 102, 15, 237, 245, 102, 15, 103, 246}),
+		xaR4xRaw(
+			a2z1,
+			[]any{
+				102,
+				15,
+				96,
+				242,
+				102,
+				15,
+				96,
+				250,
+				102,
+				15,
+				237,
+				240,
+				102,
+				15,
+				237,
+				252,
+				102,
+				15,
+				103,
+				247,
+			},
+		),
 		movqRx(0, 6),
+		pshufdXxi(6, 6, 78),
+		movqRx(2, 6),
+		movRr(3, 7),
 		movMr32(3, 0, 0),
+		shrRi(0, 32),
+		addRr(3, 15),
+		movMr32(3, 0, 0),
+		addRr(3, 15),
+		movMr32(3, 0, 2),
+		shrRi(2, 32),
+		addRr(3, 15),
+		movMr32(3, 0, 2),
 		ret(),
 		label("Lr5vi_fulla"),
 		push(12),
@@ -4929,7 +4983,8 @@ func xaR5xVp8IdctOnto(acc any) any {
 }
 
 // Range-m1 (`r13 = range - 1` in 127..254) single-branch VP8 bit decode using 1-based range LUTs at [rsp+320]/[rsp+576]!
-// Indexed by `new_range in [1..255]`: bit=0 uses disp+1 (`0x141`/`0x241`), bit=1 uses `r13 - rax` directly (ZERO `sub $1, r13`!).
+// Parallel `mov rdx,r12; shr 56` hides value-extract behind `imul+shr 8` (minimum branch-resolution latency!).
+// `j0`: jumps to lbl-zero on bit=0, falls through on bit=1. `j1`: falls through on bit=0, jumps to lbl-one on bit=1.
 // local
 func xaR5vBitRm1J0(acc any, lblZero any, lblOne any) any {
 	a0 := xaAsm(
@@ -4956,6 +5011,30 @@ func xaR5vBitRm1J0(acc any, lblZero any, lblOne any) any {
 		xaR4xRaw(a1, []any{74, 15, 182, 140, 44, 64, 1, 0, 0, 78, 15, 182, 172, 44, 64, 2, 0, 0}),
 		shlRcl(12),
 		subRr(14, 1),
+	)
+}
+
+// Dual-polarity bit decode: falls through on bit=0 (common path for ONE=0 `±1`), jumps to lbl-one on bit=1!
+// local
+func xaR5vBitRm1J1(acc any, lblOne any, lblB1 any) any {
+	a0 := xaAsm(acc, imulRr(0, 13), shrRi(0, 8), movRr(2, 12), shrRi(2, 56), cmpRr(2, 0), jcc("a", lblB1))
+	a1 := xaAsm(
+		xaR4xRaw(a0, []any{72, 15, 182, 140, 4, 65, 1, 0, 0, 76, 15, 182, 172, 4, 65, 2, 0, 0}),
+		shlRcl(12),
+		subRr(14, 1),
+		jmp(alCat(lblB1, "z")),
+		label(lblB1),
+		subRr(13, 0),
+		addRi(0, 1),
+		shlRi(0, 56),
+		subRr(12, 0),
+	)
+	return xaAsm(
+		xaR4xRaw(a1, []any{74, 15, 182, 140, 44, 64, 1, 0, 0, 78, 15, 182, 172, 44, 64, 2, 0, 0}),
+		shlRcl(12),
+		subRr(14, 1),
+		jmp(lblOne),
+		label(alCat(lblB1, "z")),
 	)
 }
 
@@ -5862,15 +5941,23 @@ func xaR5vPredSqOnto(acc any) any {
 		jcc("e", "Lr5ps_dcl"),
 		movRr(2, 7),
 		subRr(2, 15),
-		xorRr(1, 1),
-		label("Lr5ps_dct"),
-		cmpRr(1, 9),
-		jcc("ae", "Lr5ps_dcl"),
-		movzxRm8(6, 2, 0),
-		addRr(0, 6),
-		addRi(2, 1),
-		addRi(1, 1),
-		jmp("Lr5ps_dct"),
+		pxorXx(0, 0),
+		cmpRi(9, 16),
+		jcc("ne", "Lr5ps_dct8"),
+		movdquXm(1, 2, 0),
+	)
+	a0s := xaAsm(xaR4xRaw(a0, []any{102, 15, 246, 200}), pshufdXxi(2, 1, 78))
+	a0s2 := xaAsm(
+		xaR4xRaw(a0s, []any{102, 15, 212, 202}),
+		movqRx(0, 1),
+		jmp("Lr5ps_dcl"),
+		label("Lr5ps_dct8"),
+		movRm(6, 2, 0),
+		movqXr(1, 6),
+	)
+	a0s3 := xaAsm(
+		xaR4xRaw(a0s2, []any{102, 15, 246, 200}),
+		movqRx(0, 1),
 		label("Lr5ps_dcl"),
 		cmpRi(10, 0),
 		jcc("e", "Lr5ps_dcd"),
@@ -5908,15 +5995,8 @@ func xaR5vPredSqOnto(acc any) any {
 		shrRcl(0),
 		label("Lr5ps_fill"),
 		andRi(0, 255),
-		movRr(1, 0),
-		shlRi(1, 8),
-		orRr(0, 1),
-		movRr(1, 0),
-		shlRi(1, 16),
-		orRr(0, 1),
-		movRr(1, 0),
-		shlRi(1, 32),
-		orRr(0, 1),
+		movRi(1, 72340172838076673),
+		imulRr(0, 1),
 		movqXr(0, 0),
 		pshufdXxi(0, 0, 68),
 		movRr(2, 7),
@@ -5974,17 +6054,10 @@ func xaR5vPredSqOnto(acc any) any {
 		label("Lr5ps_hl"),
 		movRr(3, 7),
 		movRr(1, 9),
+		movRi(6, 72340172838076673),
 		label("Lr5ps_hlp"),
 		movzxRm8(0, 3, -1),
-		movRr(6, 0),
-		shlRi(6, 8),
-		orRr(0, 6),
-		movRr(6, 0),
-		shlRi(6, 16),
-		orRr(0, 6),
-		movRr(6, 0),
-		shlRi(6, 32),
-		orRr(0, 6),
+		imulRr(0, 6),
 		movMr(3, 0, 0),
 		cmpRi(9, 16),
 		jcc("ne", "Lr5ps_hen"),
@@ -6020,7 +6093,7 @@ func xaR5vPredSqOnto(acc any) any {
 		movdqaXx(2, 1),
 	)
 	a1 := xaAsm(
-		xaR4xRaw(a0, []any{102, 15, 96, 204, 102, 15, 104, 212}),
+		xaR4xRaw(a0s3, []any{102, 15, 96, 204, 102, 15, 104, 212}),
 		label("Lr5ps_tml"),
 		movRr(3, 7),
 		movRr(1, 9),
@@ -6124,31 +6197,86 @@ func xaR5vPred4x4Fast(acc any) any {
 	a0t := xaAsm(
 		xaR4xRaw(a0, []any{102, 15, 96, 204}),
 		movzxRm8(0, 2, -1),
-		movRr(1, 0),
-		shlRi(1, 16),
-		orRr(0, 1),
 		movqXr(2, 0),
-		pshufdXxi(2, 2, 0),
-	)
-	a0t2 := xaAsm(
-		xaR4xRaw(a0t, []any{102, 15, 249, 202}),
 		movRr(3, 7),
-		movRi(6, 4),
-		label("Lr5pf_ftml"),
 		movzxRm8(0, 3, -1),
-		movRr(1, 0),
+		addRr(3, 15),
+		movzxRm8(1, 3, -1),
 		shlRi(1, 16),
 		orRr(0, 1),
 		movqXr(0, 0),
-		pshufdXxi(0, 0, 0),
+		addRr(3, 15),
+		movzxRm8(6, 3, -1),
+		addRr(3, 15),
+		movzxRm8(1, 3, -1),
+		shlRi(1, 16),
+		orRr(6, 1),
+		movqXr(3, 6),
 	)
-	a0t3 := xaAsm(
-		xaR4xRaw(a0t2, []any{102, 15, 237, 193, 102, 15, 103, 192}),
+	a0t2 := xaAsm(
+		xaR4xRaw(
+			a0t,
+			[]any{
+				242,
+				15,
+				112,
+				210,
+				0,
+				102,
+				15,
+				108,
+				210,
+				102,
+				15,
+				108,
+				201,
+				102,
+				15,
+				249,
+				202,
+				102,
+				15,
+				97,
+				192,
+				102,
+				15,
+				98,
+				192,
+				102,
+				15,
+				97,
+				219,
+				102,
+				15,
+				98,
+				219,
+				102,
+				15,
+				237,
+				193,
+				102,
+				15,
+				237,
+				217,
+				102,
+				15,
+				103,
+				195,
+			},
+		),
 		movqRx(0, 0),
+		pshufdXxi(0, 0, 78),
+		movqRx(2, 0),
+		movRr(3, 7),
+		movMr32(3, 0, 0),
+		shrRi(0, 32),
+		addRr(3, 15),
 		movMr32(3, 0, 0),
 		addRr(3, 15),
-		subRi(6, 1),
-		jcc("ne", "Lr5pf_ftml"),
+		movMr32(3, 0, 2),
+		shrRi(2, 32),
+		addRr(3, 15),
+		movMr32(3, 0, 2),
 		ret(),
 		label("Lr5pf_fve"),
 		cmpRi(0, 2),
@@ -6170,7 +6298,7 @@ func xaR5vPred4x4Fast(acc any) any {
 	)
 	return xaAsm(
 		xaR4xRaw(
-			a0t3,
+			a0t2,
 			[]any{
 				102,
 				15,
@@ -7245,15 +7373,16 @@ func xaR5xJpegProgSafeOnto(acc any) any {
 }
 
 // Shared parameterized single-block VP8 token decoder for both Lr5v_vp8_row_res ("Lr5vr_") and fused Lr5v_vp8_res ("Lr5vf_").
+// Straight-line fallthrough pipeline: cblp -> EOB=1 -> cbpa -> ZERO=1 -> ONE=0 -> cbone -> rfo -> cblp (zero redundant jmps!).
 // local
 func xaR5vDecBlkParam(acc any, pfx any, fusedP any) any {
 	l := func(nm any) any {
 		return alCat(pfx, nm)
 	}
-	refill := func(a any, lbl any) any {
+	refill := func(a any, lbl any, minb any) any {
 		return xaAsm(
 			a,
-			cmpRi(14, 22),
+			cmpRi(14, minb),
 			jcc("ge", lbl),
 			movRm(0, 4, 48),
 			cmpRr(3, 0),
@@ -7270,7 +7399,7 @@ func xaR5vDecBlkParam(acc any, pfx any, fusedP any) any {
 		)
 	}
 	a0 := xaAsm(acc, label(l("dec_blk")))
-	a0r := refill(a0, l("rff"))
+	a0r := refill(a0, l("rff"), 22)
 	a0p := xaAsm(
 		xaR4xRaw(a0r, []any{67, 15, 182, 188, 7, 48, 5, 0, 0}),
 		addRr(7, 9),
@@ -7315,45 +7444,62 @@ func xaR5vDecBlkParam(acc any, pfx any, fusedP any) any {
 			)
 		}
 	}()
-	a1 := refill(a0z, l("rfa"))
+	a1 := refill(a0z, l("rfa"), 22)
 	a2 := xaAsm(
 		xaR4xRaw(a1, []any{67, 15, 182, 188, 7, 48, 5, 0, 0}),
 		addRr(7, 9),
 		addRr(7, 10),
 		movzxRm8(0, 7, 0),
 	)
-	a3 := xaAsm(
-		xaR5vBitRm1J0(a2, l("blk_ret"), l("pza")),
-		jmp(l("cbpa")),
-		label(l("noeob")),
-		cmpRi(8, 16),
-		jcc("ae", l("blk_ret")),
-	)
-	a3b := refill(a3, l("rfe"))
-	a3c := xaAsm(
-		xaR4xRaw(a3b, []any{67, 15, 182, 188, 7, 48, 5, 0, 0}),
-		addRr(7, 10),
-		label(l("cbpa")),
-		movzxRm8(0, 7, 1),
-	)
-	a4 := xaAsm(xaR5vBitRm1J0(a3c, l("cbz"), l("pzb")), movzxRm8(0, 7, 2))
+	a3 := xaAsm(xaR5vBitRm1J0(a2, l("blk_ret"), l("pza")), label(l("cbpa")), movzxRm8(0, 7, 1))
+	a4 := xaAsm(xaR5vBitRm1J0(a3, l("cbz"), l("pzb")), movzxRm8(0, 7, 2))
 	a5 := xaAsm(
-		xaR5vBitRm1J0(a4, l("cbone"), l("pzc")),
-		movRi(9, 22),
-		jmp(l("cbgea")),
-		label(l("cbz")),
-		addRi(8, 1),
-		jmp(l("noeob")),
-		label(l("cbone")),
+		xaR5vBitRm1J1(a4, l("cbgea"), l("pzc")),
 		movRi(9, 11),
 		movRm(11, 4, 96),
 		movRm(0, 4, 88),
 		cmpRi(8, 0),
 		cmovcc("e", 11, 0),
-		jmp(l("rfo")),
-		label(l("cbgea")),
+		label(l("rfo")),
+		movRr(6, 13),
+		shrRi(6, 1),
+		movRr(0, 13),
+		subRr(0, 6),
+		subRi(0, 1),
+		movRr(13, 6),
+		addRi(6, 1),
+		shlRi(6, 56),
+		movRr(1, 12),
+		subRr(1, 6),
+		movRr(7, 11),
+		negR(7),
+		cmpRr(12, 6),
+		cmovcc("ae", 13, 0),
+		cmovcc("ae", 12, 1),
+		cmovcc("ae", 11, 7),
+		addRr(13, 13),
+		addRi(13, 1),
+		addRr(12, 12),
+		subRi(14, 1),
+		movRm(2, 4, 80),
 	)
-	a5r := xaAsm(refill(a5, l("rfg")), movzxRm8(0, 7, 3))
+	a5b := xaAsm(
+		xaR4xRaw(a5, []any{67, 15, 182, 180, 7, 32, 5, 0, 0, 102, 68, 137, 28, 114}),
+		addRi(8, 1),
+		jmp(l("cblp")),
+		label(l("cbz")),
+		addRi(8, 1),
+		cmpRi(8, 16),
+		jcc("ae", l("blk_ret")),
+	)
+	a5d := xaAsm(
+		xaR4xRaw(refill(a5b, l("rfe"), 15), []any{67, 15, 182, 188, 7, 48, 5, 0, 0}),
+		addRr(7, 10),
+		jmp(l("cbpa")),
+		label(l("cbgea")),
+		movRi(9, 22),
+	)
+	a5r := xaAsm(refill(a5d, l("rfg"), 22), movzxRm8(0, 7, 3))
 	a6 := xaAsm(
 		xaR5vBitRm1J0(a5r, l("cbtfa"), l("pda")),
 		jmp(l("cbgeb")),
@@ -7378,7 +7524,7 @@ func xaR5vDecBlkParam(acc any, pfx any, fusedP any) any {
 		jmp(l("cbsign")),
 		label(l("cbgeb")),
 	)
-	a9 := refill(a8, l("rfb"))
+	a9 := refill(a8, l("rfb"), 22)
 	a10 := xaAsm(
 		xaR5vBitRm1J0(xaAsm(a9, movzxRm8(0, 7, 6)), l("cbfx"), l("pdd")),
 		jmp(l("cbcat")),
@@ -7395,7 +7541,7 @@ func xaR5vDecBlkParam(acc any, pfx any, fusedP any) any {
 		jmp(l("cbsign")),
 		label(l("cbst")),
 	)
-	a12r := xaAsm(refill(a12, l("rfh")), movRi(0, 165))
+	a12r := xaAsm(refill(a12, l("rfh"), 22), movRi(0, 165))
 	a13 := xaAsm(xaR5vBoolValRm1(a12r), movRr(11, 2), shlRi(11, 1), addRi(11, 7), movRi(0, 145))
 	a14 := xaAsm(
 		xaR5vBoolValRm1(a13),
@@ -7446,7 +7592,7 @@ func xaR5vDecBlkParam(acc any, pfx any, fusedP any) any {
 		subRi(0, 1),
 		movMr(4, 112, 0),
 	)
-	a17 := refill(a16, l("rfc"))
+	a17 := refill(a16, l("rfc"), 22)
 	a18 := xaAsm(
 		xaR5vBoolValRm1(xaAsm(a17, movzxRm8(0, 7, 0), addRi(7, 1))),
 		shlRi(11, 1),
@@ -7457,41 +7603,15 @@ func xaR5vDecBlkParam(acc any, pfx any, fusedP any) any {
 		addRr(11, 6),
 		label(l("cbsign")),
 	)
-	a19 := refill(a18, l("rfd"))
-	a20 := xaAsm(
+	a19 := refill(a18, l("rfd"), 22)
+	return xaAsm(
 		a19,
 		movRm(0, 4, 96),
 		movRm(6, 4, 88),
 		cmpRi(8, 0),
 		cmovcc("e", 0, 6),
 		imulRr(11, 0),
-		label(l("rfo")),
-		movRr(6, 13),
-		shrRi(6, 1),
-		movRr(0, 13),
-		subRr(0, 6),
-		subRi(0, 1),
-		movRr(13, 6),
-		addRi(6, 1),
-		shlRi(6, 56),
-		movRr(1, 12),
-		subRr(1, 6),
-		movRr(7, 11),
-		negR(7),
-		cmpRr(12, 6),
-		cmovcc("ae", 13, 0),
-		cmovcc("ae", 12, 1),
-		cmovcc("ae", 11, 7),
-		addRr(13, 13),
-		addRi(13, 1),
-		addRr(12, 12),
-		subRi(14, 1),
-		movRm(2, 4, 80),
-	)
-	return xaAsm(
-		xaR4xRaw(a20, []any{67, 15, 182, 180, 7, 32, 5, 0, 0, 102, 68, 137, 28, 114}),
-		addRi(8, 1),
-		jmp(l("cblp")),
+		jmp(l("rfo")),
 	)
 }
 

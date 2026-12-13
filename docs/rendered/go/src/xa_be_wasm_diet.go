@@ -10512,6 +10512,8 @@ func xaBeWasmExpProots(ps any, acc any) any {
 				"bool"(alCons("rt_ffi_bool_to_val", acc)),
 				"f64"("f32")(alCons("rt_ffi_box_f64", acc)),
 				"c-str"(alCons("rt_ffi_cstr_to_val", acc)),
+				"c-bytes"(alCons("rt_ffi_cbytes_to_val", acc)),
+				"c-mut-bytes"(alCons("rt_ffi_cmutbytes_to_val", acc)),
 				else_(acc),
 			),
 		)

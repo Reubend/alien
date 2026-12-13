@@ -6423,7 +6423,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
                         }
                         case int64_t{16}:
                         {
-                          return (al_equal(lbl, "rt_msg_slab_head") || al_equal(lbl, "rt_msg_slab_lock"));
+                          return (al_equal(lbl, "rt_msg_slab_head") ||
+                            al_equal(lbl, "rt_msg_slab_lock") ||
+                            al_equal(lbl, "rt_mut_bytes_gen"));
                         }
                         case int64_t{17}:
                         {

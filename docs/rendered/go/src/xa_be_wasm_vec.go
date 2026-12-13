@@ -1880,6 +1880,8 @@ func xaBeWasmCapsExpParams(ps any, m any) any {
 				return alPut(alPut(m, "has-big", true), "uses-heap", true)
 			} else if (alEqual(ty, "c-str") || alEqual(ty, "c-bytes")) {
 				return alPut(m, "uses-heap", true)
+			} else if alEqual(ty, "c-mut-bytes") {
+				return alPut(alPut(m, "uses-heap", true), "uses-ffi-cleanup", true)
 			} else {
 				return m
 			}

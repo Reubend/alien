@@ -192,6 +192,7 @@ def xa_acr_rt_core_env_and_tc_cleanup():
                     [
                         sym("progn"),
                         [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 70064]], 0, 0],
+                        [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 74224]], 0, 0],
                         [
                             sym("while"),
                             [sym("!="), sym("cur"), 0],
@@ -201,7 +202,17 @@ def xa_acr_rt_core_env_and_tc_cleanup():
                                     [sym("nxt"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("cur")], 0]],
                                     [sym("sz"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("cur")], 8]]
                                 ],
-                                [sym("if"), [sym("!="), sym("sz"), 0], [sym("sys-void"), sym("munmap"), sym("cur"), sym("sz")]],
+                                [
+                                    sym("if"),
+                                    [sym("=="), sym("sz"), 1],
+                                    [
+                                        sym("progn"),
+                                        [sym("store"), sym("i64"), [sym("i64->ptr"), sym("cur")], 16, 0],
+                                        [sym("store"), sym("i64"), [sym("i64->ptr"), sym("cur")], 24, 0],
+                                        [sym("store"), sym("i64"), [sym("i64->ptr"), sym("cur")], 32, 0]
+                                    ],
+                                    [sym("if"), [sym("u>="), sym("sz"), 4096], [sym("sys-void"), sym("munmap"), sym("cur"), sym("sz")]]
+                                ],
                                 [sym("set!"), sym("cur"), sym("nxt")]
                             ]
                         ]

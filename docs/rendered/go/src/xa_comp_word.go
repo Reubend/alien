@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 182 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 183 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -986,6 +986,9 @@ func xaWordRtKind(rtn any) any {
 		"rt_fbip_u8_vec_vp8_lpf",
 	)) {
 		return "u8-vec"
+	} else if (stringp(rtn) &&
+		(alTruthy(stringEqAt(rtn, 0, "rt_b_r5_")) || alTruthy(stringEqAt(rtn, 0, "rt_fbip_r5_")))) {
+		return "u8-vec"
 	} else if alTruthy(xaStrIn(
 		rtn,
 		"rt_b_u8_vec_resample_h",
@@ -1118,6 +1121,19 @@ func xaWordRtNogcP(rtn any) any {
 								"rt_ext_bytes_crc32c",
 								"rt_ext_bytes_f32_dot_at_u",
 								"rt_ext_bytes_f32_l2_at_u",
+								"rt_mut_bytes_len",
+								"rt_mut_bytes_u8_at",
+								"rt_mut_bytes_u16_at",
+								"rt_mut_bytes_u32_at",
+								"rt_mut_bytes_set_u8",
+								"rt_mut_bytes_set_u16",
+								"rt_mut_bytes_set_u32",
+								"rt_mut_bytes_set_i64",
+								"rt_mut_bytes_fill",
+								"rt_mut_bytes_copy_from",
+								"rt_mut_bytes_swizzle4",
+								"rt_mut_bytes_color_conv",
+								"rt_mut_bytes_png_unfilter",
 								"rt_w1d_val_to_low_u64",
 								"rt_b_u64_add_carry",
 								"rt_b_u64_sub_borrow",
@@ -1168,6 +1184,10 @@ func xaWordRtArity2P(rtn any) any {
 											"rt_ext_bytes_i64_at",
 											"rt_ext_bytes_u64_at",
 											"rt_ext_bytes_eq",
+											"rt_mut_bytes_u8_at",
+											"rt_mut_bytes_u16_at",
+											"rt_mut_bytes_u32_at",
+											"rt_mut_bytes_i64_at",
 										),
 										func() any {
 											return alOr(
@@ -1235,6 +1255,8 @@ func xaWordRtArity1P(rtn any) any {
 									"rt_ext_bytes_from_str",
 									"rt_ext_bytes_len",
 									"rt_ffi_ext_bytes_wrap",
+									"rt_mut_bytes_p",
+									"rt_mut_bytes_len",
 									"rt_b_secret_slot_from_bytes",
 									"rt_b_secret_slot_random",
 									"rt_b_secret_slot_len",
@@ -1291,6 +1313,10 @@ func xaWordRtArity3P(rtn any) any {
 		"rt_ext_bytes_slice",
 		"rt_ext_bytes_to_str",
 		"rt_ext_bytes_eq_str_at",
+		"rt_mut_bytes_set_u8",
+		"rt_mut_bytes_set_u16",
+		"rt_mut_bytes_set_u32",
+		"rt_mut_bytes_set_i64",
 	)
 }
 
@@ -1313,6 +1339,7 @@ func xaWordRtArity5P(rtn any) any {
 		"rt_r5_png_unfilter_hw",
 		"rt_b_i32_vec_jpeg_idct8x8",
 		"rt_fbip_i32_vec_jpeg_idct8x8",
+		"rt_mut_bytes_copy_from",
 	)
 }
 
@@ -1334,6 +1361,7 @@ func xaWordRtArity6P(rtn any) any {
 		"rt_fbip_i32_vec_vp8l_xform",
 		"rt_b_u8_vec_vp8_lpf",
 		"rt_fbip_u8_vec_vp8_lpf",
+		"rt_mut_bytes_swizzle4",
 	)
 }
 
@@ -1416,9 +1444,30 @@ func xaWordRtArity4P(rtn any) any {
 		"rt_adler32_hw",
 		"rt_b_u8_vec_fill",
 		"rt_fbip_u8_vec_fill",
+		"rt_mut_bytes_fill",
 		"rt_r5_vp8l_xform_hw",
 		"rt_r5_idct8x8_hw",
 		"rt_r5_vp8_lpf_hw",
+	)
+}
+
+// Runtime labels taking exactly nine arguments: R5 per-codec entrypoints and `mut-bytes` 9-arg pixel kernels.
+func xaWordRtArity9P(rtn any) any {
+	return alAnd(
+		stringp(rtn),
+		func() any {
+			return alOr(
+				stringEqAt(rtn, 0, "rt_b_r5_"),
+				func() any {
+					return alOr(
+						stringEqAt(rtn, 0, "rt_fbip_r5_"),
+						func() any {
+							return (alEqual(rtn, "rt_mut_bytes_color_conv") || alEqual(rtn, "rt_mut_bytes_png_unfilter"))
+						},
+					)
+				},
+			)
+		},
 	)
 }
 

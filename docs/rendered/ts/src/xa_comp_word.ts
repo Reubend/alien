@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 182 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 183 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -895,6 +895,9 @@ export function xaWordRtKind(rtn: unknown): unknown {
     "rt_fbip_u8_vec_vp8_lpf"
   ))) {
     return "u8-vec";
+  } else if ((stringp(rtn) &&
+    (al_truthy(stringEqAt(rtn, 0n, "rt_b_r5_")) || al_truthy(stringEqAt(rtn, 0n, "rt_fbip_r5_"))))) {
+    return "u8-vec";
   } else if (al_truthy(xaStrIn(
     rtn,
     "rt_b_u8_vec_resample_h",
@@ -1028,6 +1031,19 @@ export function xaWordRtNogcP(rtn: unknown): unknown {
             "rt_ext_bytes_crc32c",
             "rt_ext_bytes_f32_dot_at_u",
             "rt_ext_bytes_f32_l2_at_u",
+            "rt_mut_bytes_len",
+            "rt_mut_bytes_u8_at",
+            "rt_mut_bytes_u16_at",
+            "rt_mut_bytes_u32_at",
+            "rt_mut_bytes_set_u8",
+            "rt_mut_bytes_set_u16",
+            "rt_mut_bytes_set_u32",
+            "rt_mut_bytes_set_i64",
+            "rt_mut_bytes_fill",
+            "rt_mut_bytes_copy_from",
+            "rt_mut_bytes_swizzle4",
+            "rt_mut_bytes_color_conv",
+            "rt_mut_bytes_png_unfilter",
             "rt_w1d_val_to_low_u64",
             "rt_b_u64_add_carry",
             "rt_b_u64_sub_borrow",
@@ -1074,7 +1090,11 @@ export function xaWordRtArity2P(rtn: unknown): unknown {
                   "rt_ext_bytes_u32_at",
                   "rt_ext_bytes_i64_at",
                   "rt_ext_bytes_u64_at",
-                  "rt_ext_bytes_eq"
+                  "rt_ext_bytes_eq",
+                  "rt_mut_bytes_u8_at",
+                  "rt_mut_bytes_u16_at",
+                  "rt_mut_bytes_u32_at",
+                  "rt_mut_bytes_i64_at"
                 ),
                 () => (
                   al_equal(rtn, "rt_keccak4x_hw")
@@ -1134,6 +1154,8 @@ export function xaWordRtArity1P(rtn: unknown): unknown {
               "rt_ext_bytes_from_str",
               "rt_ext_bytes_len",
               "rt_ffi_ext_bytes_wrap",
+              "rt_mut_bytes_p",
+              "rt_mut_bytes_len",
               "rt_b_secret_slot_from_bytes",
               "rt_b_secret_slot_random",
               "rt_b_secret_slot_len",
@@ -1188,7 +1210,11 @@ export function xaWordRtArity3P(rtn: unknown): unknown {
     "rt_fbip_u8_vec_set_u56",
     "rt_ext_bytes_slice",
     "rt_ext_bytes_to_str",
-    "rt_ext_bytes_eq_str_at"
+    "rt_ext_bytes_eq_str_at",
+    "rt_mut_bytes_set_u8",
+    "rt_mut_bytes_set_u16",
+    "rt_mut_bytes_set_u32",
+    "rt_mut_bytes_set_i64"
   );
 }
 
@@ -1212,7 +1238,8 @@ export function xaWordRtArity5P(rtn: unknown): unknown {
     "rt_r4_macc_u8_hw",
     "rt_r5_png_unfilter_hw",
     "rt_b_i32_vec_jpeg_idct8x8",
-    "rt_fbip_i32_vec_jpeg_idct8x8"
+    "rt_fbip_i32_vec_jpeg_idct8x8",
+    "rt_mut_bytes_copy_from"
   );
 }
 
@@ -1233,7 +1260,8 @@ export function xaWordRtArity6P(rtn: unknown): unknown {
     "rt_b_i32_vec_vp8l_xform",
     "rt_fbip_i32_vec_vp8l_xform",
     "rt_b_u8_vec_vp8_lpf",
-    "rt_fbip_u8_vec_vp8_lpf"
+    "rt_fbip_u8_vec_vp8_lpf",
+    "rt_mut_bytes_swizzle4"
   );
 }
 
@@ -1318,9 +1346,25 @@ export function xaWordRtArity4P(rtn: unknown): unknown {
     "rt_adler32_hw",
     "rt_b_u8_vec_fill",
     "rt_fbip_u8_vec_fill",
+    "rt_mut_bytes_fill",
     "rt_r5_vp8l_xform_hw",
     "rt_r5_idct8x8_hw",
     "rt_r5_vp8_lpf_hw"
+  );
+}
+
+/** Runtime labels taking exactly nine arguments: R5 per-codec entrypoints and `mut-bytes` 9-arg pixel kernels. */
+export function xaWordRtArity9P(rtn: unknown): unknown {
+  return (
+    stringp(rtn)
+      ? al_or(
+        stringEqAt(rtn, 0n, "rt_b_r5_"),
+        () => al_or(
+          stringEqAt(rtn, 0n, "rt_fbip_r5_"),
+          () => (al_equal(rtn, "rt_mut_bytes_color_conv") || al_equal(rtn, "rt_mut_bytes_png_unfilter"))
+        )
+      )
+      : null
   );
 }
 

@@ -434,6 +434,8 @@ def xa_be_a64_rt_fixed_arity_1(rt_name):
         return 7
     elif al_truthy(xa_word_rt_arity8_p(rt_name)):
         return 8
+    elif al_truthy(xa_word_rt_arity9_p(rt_name)):
+        return 9
     else:
         __xar_case_k = al_len(rt_name)
         if al_equal(__xar_case_k, 6):
@@ -844,6 +846,8 @@ def xa_be_a64_rt_fixed_arity_1_g2(rt_name):
     elif al_equal(__xar_case_k, 23):
         if al_equal(rt_name, "rt_b_unix_write_bounded"):
             return 3
+        elif al_equal(rt_name, "rt_ffi_cmutbytes_to_val"):
+            return 2
         else:
             return -1
     elif al_equal(__xar_case_k, 24):

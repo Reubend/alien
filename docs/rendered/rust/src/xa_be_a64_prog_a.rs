@@ -478,6 +478,8 @@ fn xa_be_a64_rt_data_globals_base_core() -> Val {
         vec![sym("u64"), 0],
         vec![sym("lbl"), "rt_ext_bytes_state"],
         vec![sym("u64"), 0],
+        vec![sym("lbl"), "rt_mut_bytes_gen"],
+        vec![sym("u64"), 0],
         vec![sym("lbl"), "rt_listen_port"],
         vec![sym("u64"), 0],
         vec![sym("lbl"), "rt_tcp_conn_cnt"],

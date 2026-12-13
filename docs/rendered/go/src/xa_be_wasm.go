@@ -1213,6 +1213,11 @@ func xaBeWasmRtSysRoutines() any {
 					[]any{alSym("=="), alSym("code"), 22},
 					[]any{alSym("if"), []any{alSym("=="), alSym("kd"), 64}, []any{alSym("ret"), alSym("v")}},
 				},
+				[]any{
+					alSym("if"),
+					[]any{alSym("=="), alSym("code"), 23},
+					[]any{alSym("if"), []any{alSym("=="), alSym("kd"), 96}, []any{alSym("ret"), alSym("v")}},
+				},
 				[]any{alSym("call-void"), "rt_err_type"},
 				[]any{alSym("ret"), alSym("v")},
 			},
@@ -5542,7 +5547,8 @@ func xaBeWasmCompileModOptsV(cmod any, lmod any, topFn any, fnLblMap any, dataMa
 	bcloTbl := xaAirRtBcloTable()
 	bcloRefs0 := xaAirRtCollectBcloRefs(lmod2, cmod)
 	bcloFlbls0 := xaBeA64CollectBcloFlbls(bcloRefs0, bcloTbl, nil)
-	bcloFlbls := func() any { if alTruthy(xaBeWasmExpsHasTyP(exps, "c-bytes")) { return alCons("rt_ffi_cbytes_to_val", bcloFlbls0) }; return bcloFlbls0 }()
+	bcloFlbls1 := func() any { if alTruthy(xaBeWasmExpsHasTyP(exps, "c-bytes")) { return alCons("rt_ffi_cbytes_to_val", bcloFlbls0) }; return bcloFlbls0 }()
+	bcloFlbls := func() any { if alTruthy(xaBeWasmExpsHasTyP(exps, "c-mut-bytes")) { return alCons("rt_ffi_cmutbytes_to_val", bcloFlbls1) }; return bcloFlbls1 }()
 	caps0 := xaBeWasmAnalyzeCaps(lmod2, dataMap, exps, exts, bcloFlbls)
 	rtChk := xaBeWasmBuildRtChecked(td, lmod2, cmod, dataMap, bcloFlbls, bcloRefs0, exps, exts, caps0, libP)
 	rtBuilt := alHead(rtChk)

@@ -925,6 +925,7 @@ function xaAirRtW1dData() {
     [sym("data"), "rt_d_fmt_i32v_pfx", "string", "#<i32-vec:"],
     [sym("data"), "rt_d_fmt_u8v_pfx", "string", "#<u8-vec:"],
     [sym("data"), "rt_d_fmt_eb_pfx", "string", "#<ext-bytes len="],
+    [sym("data"), "rt_d_fmt_mb", "string", "#<mut-bytes>"],
     [sym("data"), "rt_d_msg_eb_nothash", "string", "ext-bytes: not-hashable\n"],
     [sym("data"), "rt_d_ef_strbuf", "string", "strbuf: expected builder, got "],
     [sym("data"), "rt_d_fmt_gt", "string", ">"],

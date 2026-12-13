@@ -1356,7 +1356,7 @@ def xa_air_l_finish_args_raw(tag, data, vnames, kstk, st):
     else:
         return None
 
-# True when `rt-name` is a provably non-allocating `ext-bytes` runtime leaf eligible for `(attr nogc t)`.
+# True when `rt-name` is a provably non-allocating `ext-bytes` or `mut-bytes` runtime leaf eligible for `(attr nogc t)`.
 # local
 def xa_air_l_ext_bytes_nogc_rt_p(rt_name):
     return (
@@ -1371,7 +1371,46 @@ def xa_air_l_ext_bytes_nogc_rt_p(rt_name):
                         al_equal(rt_name, "rt_ext_bytes_eq") or
                         (
                             al_equal(rt_name, "rt_ext_bytes_eq_str_at") or
-                            (al_equal(rt_name, "rt_ext_bytes_cmp_str_range") or al_equal(rt_name, "rt_ext_bytes_crc32c"))
+                            (
+                                al_equal(rt_name, "rt_ext_bytes_cmp_str_range") or
+                                (
+                                    al_equal(rt_name, "rt_ext_bytes_crc32c") or
+                                    (
+                                        al_equal(rt_name, "rt_mut_bytes_len") or
+                                        (
+                                            al_equal(rt_name, "rt_mut_bytes_u8_at") or
+                                            (
+                                                al_equal(rt_name, "rt_mut_bytes_u16_at") or
+                                                (
+                                                    al_equal(rt_name, "rt_mut_bytes_u32_at") or
+                                                    (
+                                                        al_equal(rt_name, "rt_mut_bytes_set_u8") or
+                                                        (
+                                                            al_equal(rt_name, "rt_mut_bytes_set_u16") or
+                                                            (
+                                                                al_equal(rt_name, "rt_mut_bytes_set_u32") or
+                                                                (
+                                                                    al_equal(rt_name, "rt_mut_bytes_set_i64") or
+                                                                    (
+                                                                        al_equal(rt_name, "rt_mut_bytes_fill") or
+                                                                        (
+                                                                            al_equal(rt_name, "rt_mut_bytes_copy_from") or
+                                                                            (
+                                                                                al_equal(rt_name, "rt_mut_bytes_swizzle4") or
+                                                                                (al_equal(rt_name, "rt_mut_bytes_color_conv") or al_equal(rt_name, "rt_mut_bytes_png_unfilter"))
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
                         )
                     )
                 )

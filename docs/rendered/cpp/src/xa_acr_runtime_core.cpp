@@ -498,6 +498,13 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
               int64_t{0}
             ),
             sexp(
+              al_sym("store"),
+              al_sym("i64"),
+              sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("tc"), int64_t{74224})),
+              int64_t{0},
+              int64_t{0}
+            ),
+            sexp(
               al_sym("while"),
               sexp(al_sym("!="), al_sym("cur"), int64_t{0}),
               sexp(
@@ -516,8 +523,36 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
                 ),
                 sexp(
                   al_sym("if"),
-                  sexp(al_sym("!="), al_sym("sz"), int64_t{0}),
-                  sexp(al_sym("sys-void"), al_sym("munmap"), al_sym("cur"), al_sym("sz"))
+                  sexp(al_sym("=="), al_sym("sz"), int64_t{1}),
+                  sexp(
+                    al_sym("progn"),
+                    sexp(
+                      al_sym("store"),
+                      al_sym("i64"),
+                      sexp(al_sym("i64->ptr"), al_sym("cur")),
+                      int64_t{16},
+                      int64_t{0}
+                    ),
+                    sexp(
+                      al_sym("store"),
+                      al_sym("i64"),
+                      sexp(al_sym("i64->ptr"), al_sym("cur")),
+                      int64_t{24},
+                      int64_t{0}
+                    ),
+                    sexp(
+                      al_sym("store"),
+                      al_sym("i64"),
+                      sexp(al_sym("i64->ptr"), al_sym("cur")),
+                      int64_t{32},
+                      int64_t{0}
+                    )
+                  ),
+                  sexp(
+                    al_sym("if"),
+                    sexp(al_sym("u>="), al_sym("sz"), int64_t{4096}),
+                    sexp(al_sym("sys-void"), al_sym("munmap"), al_sym("cur"), al_sym("sz"))
+                  )
                 ),
                 sexp(al_sym("set!"), al_sym("cur"), al_sym("nxt"))
               )

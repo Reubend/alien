@@ -1739,7 +1739,7 @@ private fun xaAirLFinishArgsRaw(tag: Any?, data: Any?, vnames: Any?, kstk: Any?,
     }
 }
 
-// True when `rt-name` is a provably non-allocating `ext-bytes` runtime leaf eligible for `(attr nogc t)`.
+// True when `rt-name` is a provably non-allocating `ext-bytes` or `mut-bytes` runtime leaf eligible for `(attr nogc t)`.
 private fun xaAirLExtBytesNogcRtP(rtName: Any?): Any? {
     return (rtName == "rt_ext_bytes_len" ||
         rtName == "rt_ext_bytes_u8_at" ||
@@ -1748,7 +1748,20 @@ private fun xaAirLExtBytesNogcRtP(rtName: Any?): Any? {
         rtName == "rt_ext_bytes_eq" ||
         rtName == "rt_ext_bytes_eq_str_at" ||
         rtName == "rt_ext_bytes_cmp_str_range" ||
-        rtName == "rt_ext_bytes_crc32c")
+        rtName == "rt_ext_bytes_crc32c" ||
+        rtName == "rt_mut_bytes_len" ||
+        rtName == "rt_mut_bytes_u8_at" ||
+        rtName == "rt_mut_bytes_u16_at" ||
+        rtName == "rt_mut_bytes_u32_at" ||
+        rtName == "rt_mut_bytes_set_u8" ||
+        rtName == "rt_mut_bytes_set_u16" ||
+        rtName == "rt_mut_bytes_set_u32" ||
+        rtName == "rt_mut_bytes_set_i64" ||
+        rtName == "rt_mut_bytes_fill" ||
+        rtName == "rt_mut_bytes_copy_from" ||
+        rtName == "rt_mut_bytes_swizzle4" ||
+        rtName == "rt_mut_bytes_color_conv" ||
+        rtName == "rt_mut_bytes_png_unfilter")
 }
 
 // Runtime call completion for finished call arguments, choosing tail, multi-value, FFI, and plain call emission.

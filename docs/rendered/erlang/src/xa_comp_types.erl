@@ -4407,18 +4407,11 @@ end);
 xa_gtyp_size_chk(N, Lim) ->
     xa_gtyp_size_chk_in(N, Lim, nil).
 
-%% Module-wide generic inference work budget: 200000 charged type nodes in untrusted Tier-1 sandbox compiles (a
-%% 32,768-node sandbox snippet plus stdlib uses about 20000-60000), else unbounded (`nil`) for trusted AOT/JIT builds
-%% and the unforgeable compiler-internal defmacro scratch sandbox (`xa-macro-scratch`), which still enforces every
-%% per-operation F1 alias/size/unify/join/fmt DoS budget.
+%% Module-wide generic inference work budget: 200000 charged type nodes in Tier-1 sandbox compiles (a typed program
+%% plus the stdlib uses about 20000-60000), else unbounded (nil).
 xa_gtyp_work_lim(Mod) ->
     case al_truthy(xa_cmod_sandbox_p(Mod)) of
-        true ->
-            Cspec = xa_cmod_caps(Mod),
-            case ((is_list(Cspec) andalso Cspec =/= []) andalso (al_car(Cspec) =:= 'xa-macro-scratch')) of
-                true -> nil;
-                false -> 200000
-            end;
+        true -> 200000;
         false -> nil
     end.
 

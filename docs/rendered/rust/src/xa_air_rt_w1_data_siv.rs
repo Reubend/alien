@@ -7600,9 +7600,13 @@ fn xa_air_rt_w1d_ext_bytes_prescan() -> Val {
                                         vec![
                                             sym("if"),
                                             vec![
-                                                sym("and"),
-                                                vec![sym("=="), sym("sub"), 64],
-                                                vec![sym("=="), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("obj")], 8], 7]
+                                                sym("or"),
+                                                vec![sym("=="), sym("sub"), 96],
+                                                vec![
+                                                    sym("and"),
+                                                    vec![sym("=="), sym("sub"), 64],
+                                                    vec![sym("=="), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("obj")], 8], 7]
+                                                ]
                                             ],
                                             vec![sym("progn"), vec![sym("set!"), sym("found"), 1], vec![sym("break")]]
                                         ],

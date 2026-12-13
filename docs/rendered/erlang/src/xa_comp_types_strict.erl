@@ -498,6 +498,7 @@ xa_gtyp_tp_scalar_ref_p(Rk) ->
                 "slice",
                 "strbuf",
                 "ext-bytes",
+                "mut-bytes",
                 "i64-vec",
                 "f64-vec",
                 "f32-vec",
@@ -662,6 +663,7 @@ xa_gtyp_struct_tp_safe_loop(Stk, St0, Subst, Seen, N) ->
                         "slice",
                         "strbuf",
                         "ext-bytes",
+                        "mut-bytes",
                         "nil",
                         "i64-vec",
                         "f64-vec",
@@ -790,25 +792,28 @@ xa_gtyp_tp_pred_kind(Bn) ->
                                             true -> "strbuf";
                                             false -> case (Bn =:= "ext-bytes-p") of
                                                 true -> "ext-bytes";
-                                                false -> case (Bn =:= "i64-vecp") of
-                                                    true -> "i64-vec";
-                                                    false -> case (Bn =:= "f64-vecp") of
-                                                        true -> "f64-vec";
-                                                        false -> case (Bn =:= "f32-vecp") of
-                                                            true -> "f32-vec";
-                                                            false -> case (Bn =:= "i32-vecp") of
-                                                                true -> "i32-vec";
-                                                                false -> case (Bn =:= "u8-vecp") of
-                                                                    true -> "u8-vec";
-                                                                    false -> case (Bn =:= "pvecp") of
-                                                                        true -> "pvec";
-                                                                        false -> case (Bn =:= "mapp") of
-                                                                            true -> "map";
-                                                                            false -> case (Bn =:= "functionp") of
-                                                                                true -> "fn";
-                                                                                false -> case (Bn =:= "futurep") of
-                                                                                    true -> "future";
-                                                                                    false -> nil
+                                                false -> case (Bn =:= "mut-bytes-p") of
+                                                    true -> "mut-bytes";
+                                                    false -> case (Bn =:= "i64-vecp") of
+                                                        true -> "i64-vec";
+                                                        false -> case (Bn =:= "f64-vecp") of
+                                                            true -> "f64-vec";
+                                                            false -> case (Bn =:= "f32-vecp") of
+                                                                true -> "f32-vec";
+                                                                false -> case (Bn =:= "i32-vecp") of
+                                                                    true -> "i32-vec";
+                                                                    false -> case (Bn =:= "u8-vecp") of
+                                                                        true -> "u8-vec";
+                                                                        false -> case (Bn =:= "pvecp") of
+                                                                            true -> "pvec";
+                                                                            false -> case (Bn =:= "mapp") of
+                                                                                true -> "map";
+                                                                                false -> case (Bn =:= "functionp") of
+                                                                                    true -> "fn";
+                                                                                    false -> case (Bn =:= "futurep") of
+                                                                                        true -> "future";
+                                                                                        false -> nil
+                                                                                    end
                                                                                 end
                                                                             end
                                                                         end
