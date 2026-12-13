@@ -428,7 +428,7 @@ def loss_and_grads(params, x, target):
   <em><strong>Alien Mobile Media:</strong> zero-dependency PNG, WebP, JPEG, GIF, BMP, EXIF auto-orient, and 3D LUT pipeline (<a href="docs/MEDIA-GUIDE.md">Guide</a> · <a href="https://alienlang.github.io/alien/media/">Live Media Studio</a>).</em>
 </p>
 
-**Start here:** **[AlienTouch Guide & Architecture](docs/TOUCH.md)** · **[Mobile Media Guide](docs/MEDIA-GUIDE.md)** · **[AlienPic Live Demo](https://alienlang.github.io/alien/alienpic/)** · **[Wasm Showcase](https://alienlang.github.io/alien/touch/)** · **[Examples & CLI](examples/touch/README.md)**
+**Start here:** **[AlienTouch Mobile FAQ](docs/TOUCH-FAQ.md)** · **[AlienTouch Guide & Architecture](docs/TOUCH.md)** · **[Mobile Media Guide](docs/MEDIA-GUIDE.md)** · **[AlienPic Live Demo](https://alienlang.github.io/alien/alienpic/)** · **[Wasm Showcase](https://alienlang.github.io/alien/touch/)** · **[Examples & CLI](examples/touch/README.md)**
 
 **Alien** ([`examples/touch/counter.aln`](examples/touch/counter.aln), verbatim):
 
@@ -1211,7 +1211,7 @@ make check        # Full gate: test + examples + formal proof verification
 - **[AlienDB Mobile User Guide](docs/ALIEN-DB-MOBILE-GUIDE.md):** Local-first mobile & Web OPFS database (`lib/db_mobile/`, 55 modules) with `0.58 ms` `mmap` reopen, SIMD HNSW (`0.161 ms`), Merkle sync, [Showcase GIF](docs/assets/alien-db-mobile-showcase.gif), and 50 public Lean proofs.
 - **[AlienWeb User Guide](docs/ALIEN-WEB-GUIDE.md):** Native HTTP/1.1, TLS 1.3 + HTTP/2, `ALNR` v1 RPC, `SafeHtml`, WebSockets/SSE, `wasm32` RPC, and live CDC.
 - **[AlienMVC User Guide](docs/ALIEN-MVC-GUIDE.md):** Compile-time MVC (`lib/mvc/`, 58 modules) across Web, AlienTouch, Desktop, and AlienOS (143 Lean proofs).
-- **[AlienTouch Guide](docs/TOUCH.md):** Native iOS UIKit, Android View, and Web/PWA UI (`lib/touch/`), `AMBC v1` hot reload, AOT, and [`AlienPic`](examples/alienpic/README.md).
+- **[AlienTouch Guide](docs/TOUCH.md)** & **[Mobile FAQ](docs/TOUCH-FAQ.md):** Native iOS UIKit, Android View, and Web/PWA UI (`lib/touch/`), `AMBC v1` hot reload, zero-VM AOT release builds, and [`AlienPic`](examples/alienpic/README.md).
 - **[Alien Mobile Media Guide](docs/MEDIA-GUIDE.md):** Zero-dependency PNG, WebP, JPEG, GIF, BMP, EXIF auto-orient & 3D LUT SDK (`ext/media_mobile/`), `82` public (`169` total) Lean 4 proofs, [Live Media Studio](https://alienlang.github.io/alien/media/), and [Showcase GIF](docs/assets/alien-media-showcase.gif).
 - **[AlienAudio DSP Guide](docs/AUDIO-DSP.md):** Zero-alloc real-time audio DSP (`lib/audio_rt/`, AVX2/NEON/Wasm32 SIMD128), **8.58x** WebRTC AEC3 voice stack, **6/6** Direct x64 Opus DSP vs `libopus`, `248` Lean proofs, [Live DSP Studio](https://alienlang.github.io/alien/audio/), and [Showcase GIF](docs/assets/alien-audio-dsp-showcase.gif).
 - **[AlienGames User Guide](docs/ALIEN-GAMES-GUIDE.md):** Deterministic 2D & 3D Wasm32 & iOS/Android game SDK (`lib/game/`), zero-import `29.0 KiB` gz9 live compiler (`1.57 ms` headless p50 hot-reload), `26.6x` smaller Wasm than Go, `140` public Lean proofs, and [Live 9-Game Showcase](https://alienlang.github.io/alien/games/).

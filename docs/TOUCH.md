@@ -8,6 +8,8 @@
 
 # AlienTouch: Cross-Platform Native Mobile UI & Core Engine (`touch`)
 
+> **Evaluating AlienTouch for iOS or Android?** Read the **[AlienTouch Mobile FAQ](TOUCH-FAQ.md)** for objective answers on native views, hot reload vs. zero-VM AOT release builds, 120 Hz feeds, incremental adoption, hardware SDKs, and debugging.
+
 - **Status**: Stable v1.0 specification and production cross-platform implementation
 - **Scope**: Opt-in Extension (`lib/touch/`, `ext/touch/`, `tests/touch/`, `examples/touch/`, `bench/touch/`, `docs/TOUCH.md`)
 - **Core Alien Impact**: **Zero bytes added to core compiler (`src/xa_*.aln`), embedded stdlib, or default static Linux ELF64 binaries**

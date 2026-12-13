@@ -1,5 +1,7 @@
 # AlienTouch Quickstart & Production Shipping Guide
 
+> **Evaluating AlienTouch for iOS or Android?** Read the **[AlienTouch Mobile FAQ](TOUCH-FAQ.md)** for objective answers on native views, hot reload vs. zero-VM AOT release builds, 120 Hz feeds, incremental adoption, hardware SDKs, and debugging.
+
 Build one pure, strictly typed (`--strict-types --caps none`) mobile app in Alien and ship native UIKit on iOS, native Views on Android, and a zero-framework Wasm32 PWA on the Web.
 
 ## 1. Five-Minute First App
