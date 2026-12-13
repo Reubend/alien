@@ -374151,10 +374151,17 @@ oH U2 ^ !oH0 xA8w
 (def xa-gtyp-size-chk (n lim)
   (xa-gtyp-size-chk-in n lim nil))
 
-;; Module-wide generic inference work budget: 200000 charged type nodes in Tier-1 sandbox compiles (a typed program
-;; plus the stdlib uses about 20000-60000), else unbounded (nil).
+;; Module-wide generic inference work budget: 200000 charged type nodes in untrusted Tier-1 sandbox compiles (a
+;; 32,768-node sandbox snippet plus stdlib uses about 20000-60000), else unbounded (`nil`) for trusted AOT/JIT builds
+;; and the unforgeable compiler-internal defmacro scratch sandbox (`xa-macro-scratch`), which still enforces every
+;; per-operation F1 alias/size/unify/join/fmt DoS budget.
 (def xa-gtyp-work-lim (mod)
-  (if (xa-cmod-sandbox-p mod) 200000 nil))
+  (if (xa-cmod-sandbox-p mod)
+    (let ((cspec (xa-cmod-caps mod)))
+      (if (and (pairp cspec) (eq (car cspec) 'xa-macro-scratch))
+        nil
+        200000))
+    nil))
 
 ;; Counts the nodes of generic type terms (dereferencing bound unification variables), stopping once past `lim`.
 (def xa-gtyp-size-n (stk subst n lim)

@@ -704,6 +704,7 @@ func xaTypNeverNilP(tp any) any {
 			"slice",
 			"strbuf",
 			"ext-bytes",
+			"mut-bytes",
 			"pid",
 			"vec",
 			"pvec",
@@ -2303,7 +2304,7 @@ func xaTypBuiltinArgType(hn any, argc any, idx any) any {
 				(alEqual(argc, 3) && alEqual(idx, 2) && alEqual(hn, "map-fold"))) {
 				return "map"
 			} else {
-				return 0
+				return xaTypMutBytesArgType(hn, argc, idx)
 			}
 		case 112:
 			if ((alEqual(argc, 1) && alEqual(hn, "pvec-len")) ||
@@ -4304,11 +4305,18 @@ func xaGtypSizeChk(n any, lim any) any {
 	return xaGtypSizeChkIn(n, lim, nil)
 }
 
-// Module-wide generic inference work budget: 200000 charged type nodes in Tier-1 sandbox compiles (a typed program
-// plus the stdlib uses about 20000-60000), else unbounded (nil).
+// Module-wide generic inference work budget: 200000 charged type nodes in untrusted Tier-1 sandbox compiles (a
+// 32,768-node sandbox snippet plus stdlib uses about 20000-60000), else unbounded (`nil`) for trusted AOT/JIT builds
+// and the unforgeable compiler-internal defmacro scratch sandbox (`xa-macro-scratch`), which still enforces every
+// per-operation F1 alias/size/unify/join/fmt DoS budget.
 func xaGtypWorkLim(mod any) any {
 	if alTruthy(xaCmodSandboxP(mod)) {
-		return 200000
+		cspec := xaCmodCaps(mod)
+		if (pairp(cspec) && alEq(alHead(cspec), alSym("xa-macro-scratch"))) {
+			return nil
+		} else {
+			return 200000
+		}
 	} else {
 		return nil
 	}
