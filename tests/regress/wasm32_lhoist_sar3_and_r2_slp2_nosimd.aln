@@ -1,0 +1,207 @@
+;; regress: modes=o1,o2,gc64k,eval
+;; Cross-target regressions for two compiler soundness/codegen bugs:
+;; (1) Wasm32 Mode 1 loop bounds-check hoisting (`lhoist`) must not accept non-zero pre-shift `sar3`
+;;     affine deltas `(l.sar (l.add iv delta) 3)` because `iv + delta` wraps signed 64-bit near
+;;     INT64_MAX/INT64_MIN (falling through to guarded Mode 2 `ghoist` prevents both OOB bypass and false traps),
+;; (2) AIR-L `xa-air-opt-r2-slp2-fn` must respect `"no-loop-vec"` so 2-f64 record updates do not emit
+;;     SIMD `v.*` instructions under `--wasm-no-simd` or `--wasm-embedded`.
+
+;; Trim trailing CR/LF characters from a string.
+(def- wsr-trim ((s str)) -> str
+  (let ((n (len s)))
+    (if (and (fx> n 0) (or (fx= (byte s (fx- n 1)) 10) (fx= (byte s (fx- n 1)) 13)))
+      (wsr-trim (sub s 0 (fx- n 1)))
+      s)))
+
+;; Run a subprocess and require exit code 0, returning stdout.
+(def- wsr-exec-ok ((lbl str) (cmd (list str))) -> str !exec
+  (let* ((r (sys-exec cmd ""))
+         (rc (at r 0))
+         (out (at r 1))
+         (err (at r 2)))
+    (if (fx= rc 0)
+      out
+      (error (cat "wasm32_lhoist_sar3_and_r2_slp2_nosimd: " lbl " failed (rc=" (str rc) "): " err "\n" out)))))
+
+;; Discover an optional host executable via PATH without hardcoded home paths.
+(def- wsr-find-bin ((name str)) -> str !exec
+  (let ((r (sys-exec (list "/bin/sh" "-c" (cat "command -v " name " 2>/dev/null || true")) "")))
+    (wsr-trim (at r 1))))
+
+;; Raw AIR-L fixture with positive and negative non-zero pre-shift `sar3` offsets in Mode-1-eligible loops.
+(def- wsr-air-src () -> str
+  (cat
+    "(air-module WasmLhoistSar3Soundness\n"
+    "  (func sar3_pos ((base ptr) (iv0 i64) (lim i64)) -> (i64)\n"
+    "    (attrs (effects read div) (caps))\n"
+    "    (block entry ((base ptr) (iv0 i64) (lim i64)) (jump (hdr iv0 (i 0))))\n"
+    "    (block hdr ((iv i64) (acc i64)) (= (c b1) (l.lt iv lim)) (br c body done))\n"
+    "    (block body ()\n"
+    "      (= (x i64) (l.add iv (i 8))) (= (u i64) (l.sar x (i 3)))\n"
+    "      (= (v i8) (l.loadx (type i8) base u (i 1) (i 0)))\n"
+    "      (= (v64 i64) (l.zext (type i64) v))\n"
+    "      (= (acc2 i64) (l.add acc v64)) (= (iv2 i64) (l.add iv (i 1))) (jump (hdr iv2 acc2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func sar3_neg ((base ptr) (iv0 i64) (lim i64)) -> (i64)\n"
+    "    (attrs (effects read div) (caps))\n"
+    "    (block entry ((base ptr) (iv0 i64) (lim i64)) (jump (hdr iv0 (i 0))))\n"
+    "    (block hdr ((iv i64) (acc i64)) (= (c b1) (l.lt iv lim)) (br c body done))\n"
+    "    (block body ()\n"
+    "      (= (x i64) (l.sub iv (i 8))) (= (u i64) (l.sar x (i 3)))\n"
+    "      (= (v i8) (l.loadx (type i8) base u (i 1) (i 0)))\n"
+    "      (= (v64 i64) (l.zext (type i64) v))\n"
+    "      (= (acc2 i64) (l.add acc v64)) (= (iv2 i64) (l.add iv (i 1))) (jump (hdr iv2 acc2)))\n"
+    "    (block done () (ret acc))))\n"))
+
+;; Node runner verifying exact OOB trap and in-bounds read semantics across INT64_MAX/INT64_MIN wrap boundaries.
+(def- wsr-air-js () -> str
+  (cat
+    "const fs = require('fs');\n"
+    "const bytes = fs.readFileSync(process.argv[2]);\n"
+    "async function run() {\n"
+    "  const mod = await WebAssembly.compile(bytes);\n"
+    "  const imps = {};\n"
+    "  for (const imp of WebAssembly.Module.imports(mod)) {\n"
+    "    if (!imps[imp.module]) imps[imp.module] = {};\n"
+    "    if (imp.kind === 'function') imps[imp.module][imp.name] = () => { throw new Error('TRAP'); };\n"
+    "    else if (imp.kind === 'memory') imps[imp.module][imp.name] = new WebAssembly.Memory({ initial: 4 });\n"
+    "  }\n"
+    "  const inst = await WebAssembly.instantiate(mod, imps);\n"
+    "  const mem = new Uint8Array(inst.exports.memory.buffer);\n"
+    "  mem[8192] = 77; mem[8193] = 88;\n"
+    "  const expectTrap = (lbl, fn) => {\n"
+    "    let ok = false; try { fn(); } catch (e) { ok = true; }\n"
+    "    if (!ok) { console.error('NO_TRAP:' + lbl); process.exit(1); }\n"
+    "  };\n"
+    "  const expectEq = (lbl, got, want) => {\n"
+    "    if (got !== want) { console.error('BAD:' + lbl + ':' + got + '!=' + want); process.exit(1); }\n"
+    "  };\n"
+    "  const pos = inst.exports.sar3_pos;\n"
+    "  const neg = inst.exports.sar3_neg;\n"
+    "  const ivMax = 9223372036854775800n;\n"
+    "  const bPosOob = BigInt.asIntN(64, 8192n - 0x1000000000000000n);\n"
+    "  const bPosOk = BigInt.asIntN(64, 8192n + 0x1000000000000000n);\n"
+    "  expectTrap('pos_oob', () => pos(bPosOob, ivMax, ivMax + 1n));\n"
+    "  expectEq('pos_ok', pos(bPosOk, ivMax, ivMax + 1n), 77n);\n"
+    "  expectEq('pos_norm', pos(8191n, 0n, 16n), 1320n);\n"
+    "  expectTrap('pos_low', () => pos(0n, 0n, 8n));\n"
+    "  const ivMin = -9223372036854775808n;\n"
+    "  const bNegOob = BigInt.asIntN(64, 8192n - 0xEFFFFFFFFFFFFFFFn);\n"
+    "  const bNegOk = BigInt.asIntN(64, 8192n - 0x0FFFFFFFFFFFFFFFn);\n"
+    "  expectTrap('neg_oob', () => neg(bNegOob, ivMin, ivMin + 1n));\n"
+    "  expectEq('neg_ok', neg(bNegOk, ivMin, ivMin + 1n), 77n);\n"
+    "  expectEq('neg_norm', neg(8193n, 0n, 16n), 1320n);\n"
+    "  console.log('SAR3_OK');\n"
+    "}\n"
+    "run().catch(e => { console.error(e); process.exit(1); });\n"))
+
+;; Minimal WASI runner capturing stdout from a compiled Wasm32 binary.
+(def- wsr-wasi-js () -> str
+  (cat
+    "const fs = require('fs');\n"
+    "const { WASI } = require('wasi');\n"
+    "const wasi = new WASI({ version: 'preview1', args: ['prog'], env: {} });\n"
+    "const bytes = fs.readFileSync(process.argv[2]);\n"
+    "(async () => {\n"
+    "  const { instance } = await WebAssembly.instantiate(bytes, wasi.getImportObject());\n"
+    "  wasi.start(instance);\n"
+    "})().catch(e => { console.error(e); process.exit(1); });\n"))
+
+;; End-to-end 2-f64 record-update program that exercises `xa-air-opt-r2-slp2-fn` under `--wasm-no-simd`/`--wasm-embedded`.
+(def- wsr-e2e-src () -> str
+  (cat
+    "(struct pt2 (x f64) (y f64))\n"
+    "(def- step-pt ((p pt2) (s f64)) -> pt2\n"
+    "  (make-pt2 (f64+ (pt2-x p) s) (f64+ (pt2-y p) s)))\n"
+    "(def- scale-pt ((p pt2) (k f64)) -> pt2\n"
+    "  (make-pt2 (f64* (pt2-x p) k) (f64* (pt2-y p) k)))\n"
+    "(def- sub-pt ((a pt2) (b pt2)) -> pt2\n"
+    "  (make-pt2 (f64- (pt2-x a) (pt2-x b)) (f64- (pt2-y a) (pt2-y b))))\n"
+    "(def- loop-pt ((n i64) (p pt2) (s f64)) -> pt2\n"
+    "  (if (fx<= n 0) p\n"
+    "    (loop-pt (fx- n 1) (step-pt p s) s)))\n"
+    "(def main () -> i64 !io\n"
+    "  (let* ((p0 (loop-pt 10 (make-pt2 1.0 2.0) 0.5))\n"
+    "         (p1 (scale-pt p0 1.25))\n"
+    "         (p2 (sub-pt p1 (make-pt2 0.25 0.75))))\n"
+    "    (print (list (f64->bits (pt2-x p2)) (f64->bits (pt2-y p2))))\n"
+    "    0))\n"))
+
+;; Verify each Wasm32 binary under `node-bin` matches `want`.
+(def- wsr-check-wasms ((node-bin str) (wasi-js str) (ws (list str)) (want str)) -> i64 !exec
+  (if (null ws)
+    0
+    (let ((got (wsr-trim (wsr-exec-ok (cat "node " (car ws)) (list node-bin wasi-js (car ws))))))
+      (if (equal got want)
+        (wsr-check-wasms node-bin wasi-js (cdr ws) want)
+        (error (cat "wasm32_lhoist_sar3_and_r2_slp2_nosimd: wasm mismatch: got " got " want " want))))))
+
+;; Run raw-AIR and cross-target E2E checks inside temporary directory `dir`.
+(def- wsr-run-all ((dir str)) -> i64 (!io !fs !exec)
+  (let* ((air-p (cat dir "/sar3.air"))
+         (air-w (cat dir "/sar3.wasm"))
+         (air-j (cat dir "/air.js"))
+         (wasi-j (cat dir "/wasi.js"))
+         (e2e-p (cat dir "/slp2.aln"))
+         (e2e-o1 (cat dir "/slp2_o1"))
+         (e2e-o2 (cat dir "/slp2_o2"))
+         (e2e-a64 (cat dir "/slp2_a64"))
+         (w-def (cat dir "/slp2_def.wasm"))
+         (w-ns (cat dir "/slp2_nosimd.wasm"))
+         (w-emb (cat dir "/slp2_emb.wasm"))
+         (w-cmp (cat dir "/slp2_cmp.wasm"))
+         (node-bin (wsr-find-bin "node"))
+         (qemu-bin (wsr-find-bin "qemu-aarch64")))
+    (write-file air-p (wsr-air-src))
+    (write-file air-j (wsr-air-js))
+    (write-file wasi-j (wsr-wasi-js))
+    (write-file e2e-p (wsr-e2e-src))
+    (wsr-exec-ok "compile air"
+      (list "./build/alien-compiler" "--call" "xa-be-wasm-airl-fixture-cli" "--" air-p air-w))
+    (wsr-exec-ok "compile x64 -O1" (list "./build/alien" "-O1" "--file" e2e-p "--out-elf" e2e-o1))
+    (wsr-exec-ok "compile x64 -O2" (list "./build/alien" "-O2" "--verify-ir" "--file" e2e-p "--out-elf" e2e-o2))
+    (wsr-exec-ok "compile a64 -O2"
+      (list "./build/alien" "-O2" "--target" "aarch64-linux" "--verify-ir" "--file" e2e-p "--out-elf" e2e-a64))
+    (wsr-exec-ok "compile wasm default"
+      (list "./build/alien" "-O2" "--target" "wasm32-wasi" "--verify-ir" "--file" e2e-p "--out-obj" w-def))
+    (wsr-exec-ok "compile wasm no-simd"
+      (list "./build/alien" "-O2" "--target" "wasm32-wasi" "--wasm-no-simd" "--verify-ir" "--file" e2e-p "--out-obj" w-ns))
+    (wsr-exec-ok "compile wasm embedded"
+      (list "./build/alien" "-O2" "--target" "wasm32-wasi" "--wasm-embedded" "--verify-ir" "--file" e2e-p "--out-obj" w-emb))
+    (wsr-exec-ok "compile wasm compact no-tc"
+      (list "./build/alien" "-O2" "--target" "wasm32-wasi" "--wasm-compact" "--wasm-no-tail-call" "--verify-ir"
+        "--file" e2e-p "--out-obj" w-cmp))
+    (let* ((o1-raw (wsr-exec-ok "run x64 -O1" (list e2e-o1 "--call" "main")))
+           (o2-raw (wsr-exec-ok "run x64 -O2" (list e2e-o2 "--call" "main")))
+           (ev-raw (wsr-exec-ok "run eval" (list "./build/alien-eval" "--eval-file" e2e-p "--call" "main")))
+           (o1-nl (string-find o1-raw "\n" 0))
+           (o2-nl (string-find o2-raw "\n" 0))
+           (ev-nl (string-find ev-raw "\n" 0))
+           (o1-out (wsr-trim (if (fx>= o1-nl 0) (sub o1-raw 0 o1-nl) o1-raw)))
+           (o2-out (wsr-trim (if (fx>= o2-nl 0) (sub o2-raw 0 o2-nl) o2-raw)))
+           (ev-out (wsr-trim (if (fx>= ev-nl 0) (sub ev-raw 0 ev-nl) ev-raw))))
+      (if (or (not (equal o1-out o2-out)) (not (equal o1-out ev-out)))
+        (error (cat "wasm32_lhoist_sar3_and_r2_slp2_nosimd: x64/eval mismatch: " o1-out " vs " o2-out " vs " ev-out))
+        (progn
+          (if (fx> (len qemu-bin) 0)
+            (let* ((ar (wsr-exec-ok "run a64" (list qemu-bin e2e-a64 "--call" "main")))
+                   (anl (string-find ar "\n" 0))
+                   (ao (wsr-trim (if (fx>= anl 0) (sub ar 0 anl) ar))))
+              (if (not (equal ao o1-out))
+                (error (cat "wasm32_lhoist_sar3_and_r2_slp2_nosimd: a64 mismatch: " ao " vs " o1-out))
+                0))
+            (progn (print-err "[SKIP] wasm32_lhoist_sar3_and_r2_slp2_nosimd: qemu-aarch64 not found") 0))
+          (if (fx> (len node-bin) 0)
+            (let ((aout (wsr-trim (wsr-exec-ok "node air" (list node-bin air-j air-w)))))
+              (if (not (equal aout "SAR3_OK"))
+                (error (cat "wasm32_lhoist_sar3_and_r2_slp2_nosimd: node air failed: " aout))
+                (wsr-check-wasms node-bin wasi-j (list w-def w-ns w-emb w-cmp) o1-out)))
+            (progn (print-err "[SKIP] wasm32_lhoist_sar3_and_r2_slp2_nosimd: node not found") 0))
+          42)))))
+
+;; Entry point managing a private scratch directory around all checks.
+(def main () -> i64 (!io !fs !exec !try)
+  (let* ((dir (wsr-trim (wsr-exec-ok "mktemp" (list "/usr/bin/mktemp" "-d" "/tmp/wasm32-sar3-slp2.XXXXXXXX"))))
+         (r (xa-try (lambda () (wsr-run-all dir)))))
+    (sys-exec (list "/bin/rm" "-rf" "--" dir) "")
+    (if (eq (at r 0) 'ok) (at r 1) (error (at r 1)))))

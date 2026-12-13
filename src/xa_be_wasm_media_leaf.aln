@@ -1791,7 +1791,8 @@
 (def xa-be-wasm-lh-plan-loop (blks lh le body-bi bidx all-hs iv-sym iv-nm lim-norm step le-p
                               trap-ok ninsts defs hpm inv-map valtbl aff sar3 vp-pos skip vp-skip lhoist ghoist)
   (let ((cm1 (if trap-ok
-               (let ((c1 (xa-be-wasm-lh-collect-chain blks body-bi lh le bidx iv-nm defs hpm inv-map valtbl aff sar3 vp-pos (map))))
+               (let ((c1 (xa-be-wasm-lh-collect-chain blks body-bi lh le bidx iv-nm defs hpm inv-map valtbl aff
+                           (xa-be-wasm-lh-sar3-zero (map-keys sar3) sar3 (map)) vp-pos (map))))
                  (xa-be-wasm-lh-commit-v (map-keys c1) c1 iv-sym lim-norm step le-p skip vp-skip nil))
                nil)))
     (cond

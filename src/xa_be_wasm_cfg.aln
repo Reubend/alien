@@ -1066,6 +1066,14 @@
     (let ((insts (xa-air-blk-insts (xa-air-v-blk-at blks bi))))
       (xa-be-wasm-lh-sar3-blks blks (fx+ bi 1) nb aff (xa-be-wasm-lh-sar3-insts insts 0 (xa-air-v-ninsts insts) aff sar3)))))
 
+;; Keep only zero pre-shift delta `sar3` entries (sound for Mode 1 `lhoist` over all signed 64-bit `iv`).
+(def xa-be-wasm-lh-sar3-zero (ks sar3 acc)
+  (if (null ks)
+    acc
+    (let* ((k (car ks))
+           (v (get sar3 k)))
+      (xa-be-wasm-lh-sar3-zero (cdr ks) sar3 (if (and (pairp v) (= (cdr v) 0)) (put acc k v) acc)))))
+
 ;; Check whether a single back-edge arg list `args` increments `iv-nm` (at `iv-pi`) by a uniform power-of-two step
 ;; (`1`, `8`, `16`, or `32`) and intersect `inv-map` to keep only loop-invariant header params.
 (def- xa-be-wasm-lh-chk-edge (args iv-pi iv-nm hps aff inv-map want-step)
