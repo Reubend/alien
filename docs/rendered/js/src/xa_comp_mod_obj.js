@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 210 fns, 0 structs | 24 effectful]
+// [Alien pure view (js) | 212 fns, 0 structs | 24 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1878,6 +1878,19 @@ function xaObjFinishX64Tmpl(cmod0, topFn, libP, libPfx, exps, exts, tgtDesc, raT
   return xaObjEmitElfWithDbg(bundle, modf, tgtDesc);
 }
 
+/** Emit x86-64 `rt_thr_pthread_start` trampoline when needed (tc-r15 clean on Linux `--lib-tc=r15`, else gs:). */
+// local
+function xaObjX64PthrIr(win64P, tcR15P, usesJitP, preRefs, saP) {
+  if ((al_truthy(win64P) ||
+    ((!al_truthy(usesJitP)) && (!(al_truthy(xaSbHasP("rt_thr_pthread_start", preRefs))))))) {
+    return null;
+  } else if (al_truthy(tcR15P)) {
+    return xaBeX64EmitPthreadStartTrampR15(saP);
+  } else {
+    return xaBeX64EmitPthreadStartTramp(saP);
+  }
+}
+
 /** Emit x86-64 relocatable ELF64 or PE/COFF .obj bytes from prepared cmod, user lmod, and target options. */
 /** @caps (!fs-ro !try) */
 function xaObjFinishX64(cmod0, lmod, topFn, fnLblMap, dataMap, libP, libPfx, exps, exts, tgtDesc, nurseryBytes, checkP) {
@@ -1890,6 +1903,11 @@ function xaObjFinishX64(cmod0, lmod, topFn, fnLblMap, dataMap, libP, libPfx, exp
   const cbs = xaFfiCollectCallbacks(cmod0);
   const hasFfi = (al_bool((!(exps === null))) || (al_bool((!(exts === null))) || al_bool((!(cbs === null)))));
   const usesJitP = xaAirM4bModUsesJitP(lmod, bcloPre);
+  const _jchk = (
+    (al_truthy(tcR15P) && (!al_truthy(win64P)) && (!al_truthy(androidP)) && al_truthy(usesJitP))
+      ? (() => { throw new Error("Target error: --lib-tc=r15 cannot be combined with !jit"); })()
+      : true
+  );
   const coffP = ((!(tgtDesc === null)) ? xaTgtCoffP(tgtDesc) : null);
   const shakeP = (
     al_truthy(libP)
@@ -1977,7 +1995,7 @@ function xaObjFinishX64(cmod0, lmod, topFn, fnLblMap, dataMap, libP, libPfx, exp
       const bcloRefs1 = xaAirM4bMergeBclos(bcloRefs0, xaAirRtCollectBcloRefs(rtMod, cmod0));
       const rtModData = xaAirModData(rtMod);
       const rtDm = xaAirBuildDataMapLoop(rtModData, new Map());
-      const pswap = xaObjX64AndroidPthreadSwap(androidP, xaAirModFuncs(rtMod));
+      const pswap = xaObjX64AndroidPthreadSwap((al_truthy(tcR15P) ? al_bool((!al_truthy(win64P))) : null), xaAirModFuncs(rtMod));
       const rr = xaObjX64CompileRtTd(head(pswap), rtLblMap, rtDm, cmod2, raTgt, tgtDesc);
       const cmod3 = head(rr);
       const rtIrs = tail(rr);
@@ -2027,13 +2045,7 @@ function xaObjFinishX64(cmod0, lmod, topFn, fnLblMap, dataMap, libP, libPfx, exp
       })();
       const rtFns = xaAirModFuncs(rtMod);
       const trampBase = xaObjX64TrampsShaken(tcR15P, androidP, win64P, (al_truthy(libP) ? libP : hasFfi), usesJitP, xaObjA64HasFnP(rtFns, "rt_gc_run"), xaRtFfiBmi2NeededPFns(rtFns), preRefs, tail(pswap));
-      const pthrIr = (
-        (al_truthy(tcR15P) ||
-          al_truthy(win64P) ||
-          ((!al_truthy(usesJitP)) && (!(al_truthy(xaSbHasP("rt_thr_pthread_start", preRefs))))))
-          ? null
-          : xaBeX64EmitPthreadStartTramp(saP)
-      );
+      const pthrIr = xaObjX64PthrIr(win64P, tcR15P, usesJitP, preRefs, saP);
       const stubRefs = (
         al_truthy(usesJitP)
           ? null
@@ -3278,6 +3290,20 @@ function xaObjCliParse(av, opts) {
       return xaObjCliParse(rest, mapPut(opts_2, "freestanding", true));
     } else if (al_equal(a, "--lib-prefix")) {
       return xaObjCliParse(tail(rest), mapPut(opts_2, "lib-prefix", head(rest)));
+    } else if (al_equal(a, "--lib-tc")) {
+      const v = ((rest === null) ? "" : head(rest));
+      if ((al_equal(v, "gs") || al_equal(v, "r15"))) {
+        return xaObjCliParse(tail(rest), mapPut(opts_2, "lib-tc", v));
+      } else {
+        throw new Error(("xa-compile-air-obj-cli: invalid --lib-tc value: " + v + " (expected gs or r15)"));
+      }
+    } else if (((al_len(a) > 9n) && al_equal(al_sub(a, 0n, 9n), "--lib-tc="))) {
+      const v = al_sub(a, 9n, al_len(a));
+      if ((al_equal(v, "gs") || al_equal(v, "r15"))) {
+        return xaObjCliParse(rest, mapPut(opts_2, "lib-tc", v));
+      } else {
+        throw new Error(("xa-compile-air-obj-cli: invalid --lib-tc value: " + v + " (expected gs or r15)"));
+      }
     } else if (al_equal(a, "--emit-header")) {
       return xaObjCliParse(tail(rest), mapPut(opts_2, "emit-header", head(rest)));
     } else if (al_equal(a, "--emit-modulemap")) {
@@ -3454,6 +3480,27 @@ function xaCompileAirObjCli() {
   }
 }
 
+/** Return target descriptor td with decoupled tc-r15 enabled (denies !jit via bitwise OR `fxor`; preserves OS name and trailing slots). */
+function xaTgtWithTcR15(td) {
+  if (((td === null) || al_truthy(xaTgtTcR15P(td)))) {
+    return td;
+  } else {
+    return xaAppendFast(
+      [
+        nth(0n, td),
+        nth(1n, td),
+        nth(2n, td),
+        nth(3n, td),
+        nth(4n, td),
+        nth(5n, td),
+        (nth(6n, td) | xaAirCapBit("jit")),
+        cons("tc-r15", nth(7n, td))
+      ],
+      tail(tail(tail(tail(tail(tail(tail(tail(td))))))))
+    );
+  }
+}
+
 /** Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets. */
 // local
 /** @caps (!io !fs !exec !try !jit) */
@@ -3510,23 +3557,26 @@ function xaCompileAirObjCliOpts(opts) {
       : true
   );
   const tname = xaTgtName(td0);
-  const adbg = (((opts.get("debug-comp-dir") ?? null) === null) ? null : ((al_truthy(xaTgtAppleP(td0)) ||
-    al_truthy(xaTgtAndroidP(td0)) ||
-    al_truthy(xaTgtCoffP(td0)) ||
+  const libP = al_bool((!((opts.get("lib") ?? null) === null)));
+  const fsP = al_bool((!((opts.get("freestanding") ?? null) === null)));
+  const libTc = (opts.get("lib-tc") ?? null);
+  const _ltchk = ((libTc === null) ? true : ((!al_truthy(libP)) ? (() => { throw new Error("Target error: --lib-tc requires --lib"); })() : ((!(al_equal(tname, "x86-64-linux"))) ? (() => { throw new Error(("Target error: --lib-tc is only supported on x86-64-linux --lib, got " + al_str(tname))); })() : (al_truthy(fsP) ? (() => { throw new Error("Target error: --lib-tc cannot be combined with --freestanding"); })() : true))));
+  const td0b = (al_equal(libTc, "r15") ? xaTgtWithTcR15(td0) : td0);
+  const adbg = (((opts.get("debug-comp-dir") ?? null) === null) ? null : ((al_truthy(xaTgtAppleP(td0b)) ||
+    al_truthy(xaTgtAndroidP(td0b)) ||
+    al_truthy(xaTgtCoffP(td0b)) ||
     al_equal(tname, "x86-64-linux") ||
     al_equal(tname, "aarch64-linux")) ? (() => {
     const d0 = xaDwarfObjCliDbg(opts);
     return append(d0, [xaDwsCtx(nth(1n, d0))]);
   })() : null));
   const wdbg = (
-    (al_truthy(xaTgtWasmP(td0)) && (!((opts.get("debug-comp-dir") ?? null) === null)))
+    (al_truthy(xaTgtWasmP(td0b)) && (!((opts.get("debug-comp-dir") ?? null) === null)))
       ? xaDwarfObjCliDbg(opts)
       : null
   );
   const wo1 = ((wdbg === null) ? wo : mapPut(((wo === null) ? new Map() : wo), "dbg", wdbg));
-  const td = ((!(wo1 === null)) ? xaAppendFast(td0, [wo1]) : ((!(adbg === null)) ? xaObjLeafTwinTd(xaAppendFast(td0, [adbg]), opts) : xaObjLeafTwinTd(td0, opts)));
-  const libP = al_bool((!((opts.get("lib") ?? null) === null)));
-  const fsP = al_bool((!((opts.get("freestanding") ?? null) === null)));
+  const td = ((!(wo1 === null)) ? xaAppendFast(td0b, [wo1]) : ((!(adbg === null)) ? xaObjLeafTwinTd(xaAppendFast(td0b, [adbg]), opts) : xaObjLeafTwinTd(td0b, opts)));
   const _fchk = (
     ((!al_truthy(fsP)) ||
       (al_truthy(libP) &&

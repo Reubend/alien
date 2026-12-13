@@ -1759,65 +1759,9 @@ func xaBeX64Win64LifeWrap0(_ cSym: Any?, _ rtSym: Any?) -> Any? {
     return reverse(a3)
 }
 
-/// Emit tc-r15 internal rt_lib_enter and rt_lib_run_init_on_tc (zero gs:/rdgsbase/wrgsbase/arch_prctl).
+/// Emit POSIX tc-r15 internal rt_lib_enter and rt_lib_run_init_on_tc (zero gs:/rdgsbase/wrgsbase/arch_prctl).
 func xaBeX64EmitTcR15LibHelpers() -> Any? {
-    return [
-        [0, "rt_lib_enter"],
-        [7, "rt_lib_attach_tc"],
-        [0, "rt_lib_run_init_on_tc"],
-        [18, 3],
-        [18, 5],
-        [18, 12],
-        [18, 13],
-        [18, 14],
-        [18, 15],
-        [12, 4, 8],
-        [1, 5, 4],
-        [1, 15, 7],
-        [70, 12, 70016],
-        [70, 13, 70024],
-        [4, 3, 7],
-        [4, 14, 7],
-        [1, 10, 4],
-        [4, 11, 0],
-        [3, 4, 0, 11],
-        [20, 0],
-        [12, 4, 24],
-        [3, 5, -16, 10],
-        [71, 344, 5],
-        [71, 352, 4],
-        [15, 11, ".Lrt_init_catch"],
-        [71, 360, 11],
-        [150, 320, 3],
-        [9, "rt_lib_init_globals_on_tc"],
-        [71, 70016, 12],
-        [71, 70024, 13],
-        [2, 10, 5, -16],
-        [1, 4, 10],
-        [4, 0, 0],
-        [7, ".Lrt_init_done"],
-        [0, ".Lrt_init_catch"],
-        [4, 3, 7],
-        [4, 14, 7],
-        [1, 7, 0],
-        [9, "rt_ffi_set_last_err_val"],
-        [4, 7, 0],
-        [9, "rt_ffi_cleanup_unwind"],
-        [71, 70016, 12],
-        [71, 70024, 13],
-        [2, 10, 5, -16],
-        [1, 4, 10],
-        [4, 0, -1],
-        [0, ".Lrt_init_done"],
-        [11, 4, 8],
-        [19, 15],
-        [19, 14],
-        [19, 13],
-        [19, 12],
-        [19, 5],
-        [19, 3],
-        [21]
-    ]
+    return xaBeX64EmitPosixR15LibHelpers()
 }
 
 /// Emit x86-64 library lifecycle wrappers for target descriptor td with optional R2 ext-bytes exports (`eb-p`).
@@ -1836,7 +1780,7 @@ func xaBeX64EmitLibLifecycleWrappersTdOpt(_ libPfx: Any?, _ td: Any?, _ ebP: Any
                         xaBeX64Win64LifeWrap0(pfx + "alien_lib_shutdown", "rt_lib_shutdown"),
                         xaAppendFast(
                             xaBeX64Win64LifeWrap0(pfx + "alien_last_error", "rt_lib_last_error"),
-                            xaBeX64EmitTcR15LibHelpers()
+                            xaBeX64EmitWin64LibHelpers()
                         )
                     )
                 )
@@ -1860,7 +1804,7 @@ func xaBeX64EmitLibLifecycleWrappersTdOpt(_ libPfx: Any?, _ td: Any?, _ ebP: Any
                     [7, "rt_lib_last_error"]
                 ]
             ),
-            xaBeX64EmitTcR15LibHelpers()
+            xaBeX64EmitPosixR15LibHelpers()
         )
     } else {
         return xaBeX64EmitLibLifecycleWrappersOpt(libPfx, ebP)

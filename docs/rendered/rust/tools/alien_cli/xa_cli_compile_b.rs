@@ -114,6 +114,7 @@ fn xac_mc_hashed_opt_keys() -> XacStrlist {
         "check-contracts",
         "lib",
         "lib-prefix",
+        "lib-tc",
         "freestanding",
         "minos",
         "sdk-version",

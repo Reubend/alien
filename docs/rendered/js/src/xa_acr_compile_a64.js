@@ -1623,6 +1623,11 @@ function xaAcrCompileA64ObjCli() {
       ? true
       : (() => { throw new Error("xa-acr-compile-a64-obj-cli: missing --file <path.aln>"); })()
   );
+  const _chkLtc = (
+    (!((opts.get("lib-tc") ?? null) === null))
+      ? (() => { throw new Error(("Target error: --acr cannot be combined with --lib-tc=" + (opts.get("lib-tc") ?? null))); })()
+      : true
+  );
   const _chk3 = xaAcrA64CheckObjTarget(tgt);
   const forms = xaObjReadFormsLoop([filePath], null);
   return xaAcrObjWriteOutputs(

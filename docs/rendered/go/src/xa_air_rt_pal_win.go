@@ -4516,41 +4516,11 @@ func xaAirRtPalWinInitAndAttach() any {
 		},
 		[]any{
 			alSym("routine"),
-			"rt_lib_attach_tc",
+			"rt_lib_attach_tc_slow",
 			nil,
 			alSym("->"),
 			[]any{alSym("i64")},
 			[]any{alSym("attrs"), alSym("noguard"), alSym("no-tc")},
-			[]any{
-				alSym("if"),
-				[]any{
-					alSym("=="),
-					[]any{
-						alSym("load-acq"),
-						alSym("i64"),
-						[]any{alSym("i64->ptr"), []any{alSym("sym-addr"), "rt_lib_init_state"}},
-						0,
-					},
-					1,
-				},
-				[]any{
-					alSym("let*"),
-					[]any{
-						[]any{
-							alSym("key"),
-							alSym("i64"),
-							[]any{
-								alSym("load"),
-								alSym("i64"),
-								[]any{alSym("i64->ptr"), []any{alSym("sym-addr"), "rt_lib_tc_key"}},
-								0,
-							},
-						},
-						[]any{alSym("tc"), alSym("i64"), []any{alSym("call-ext-raw"), "TlsGetValue", 0, alSym("key")}},
-					},
-					[]any{alSym("if"), []any{alSym("!="), alSym("tc"), 0}, []any{alSym("ret"), alSym("tc")}},
-				},
-			},
 			[]any{alSym("call-void"), "rt_lib_lock_acquire"},
 			[]any{
 				alSym("let"),
@@ -4705,6 +4675,45 @@ func xaAirRtPalWinInitAndAttach() any {
 					[]any{alSym("ret"), alSym("tc")},
 				},
 			},
+		},
+		[]any{
+			alSym("routine"),
+			"rt_lib_attach_tc",
+			nil,
+			alSym("->"),
+			[]any{alSym("i64")},
+			[]any{alSym("attrs"), alSym("noguard"), alSym("no-tc")},
+			[]any{
+				alSym("if"),
+				[]any{
+					alSym("=="),
+					[]any{
+						alSym("load-acq"),
+						alSym("i64"),
+						[]any{alSym("i64->ptr"), []any{alSym("sym-addr"), "rt_lib_init_state"}},
+						0,
+					},
+					1,
+				},
+				[]any{
+					alSym("let*"),
+					[]any{
+						[]any{
+							alSym("key"),
+							alSym("i64"),
+							[]any{
+								alSym("load"),
+								alSym("i64"),
+								[]any{alSym("i64->ptr"), []any{alSym("sym-addr"), "rt_lib_tc_key"}},
+								0,
+							},
+						},
+						[]any{alSym("tc"), alSym("i64"), []any{alSym("call-ext-raw"), "TlsGetValue", 0, alSym("key")}},
+					},
+					[]any{alSym("if"), []any{alSym("!="), alSym("tc"), 0}, []any{alSym("ret"), alSym("tc")}},
+				},
+			},
+			[]any{alSym("tailcall"), "rt_lib_attach_tc_slow"},
 		},
 	}
 }

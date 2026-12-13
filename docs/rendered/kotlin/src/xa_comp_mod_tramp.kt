@@ -3192,10 +3192,9 @@ fun xaRtBmi2ProbeKey(ir: Any?, imm: Any?, acc: Any?, n: Any?): Any? {
     }
 }
 
-// Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry.
+// Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry (`gs:` only).
 fun xaFfiCstrLeafTargetP(td: Any?): Any? {
-    return (td == null ||
-        (xaTgtX64P(td) != null && !(xaTgtWin64AbiP(td) != null) && !(xaTgtAndroidP(td) != null)))
+    return (td == null || (xaTgtX64P(td) != null && !(xaTgtTcR15P(td) != null)))
 }
 
 // Report whether `ret-ty` is a scalar C return type supported by the zero-copy `c-str` leaf wrapper.

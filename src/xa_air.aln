@@ -602,8 +602,13 @@
 (def xa-tgt-windows-p (td) (equal (nth 2 td) "windows"))
 ;; Return true when target descriptor uses the Windows x64 ABI.
 (def xa-tgt-win64-abi-p (td) (and (xa-tgt-x64-p td) (xa-tgt-windows-p td)))
-;; Return true when x86-64 target pins r15 as TC instead of gs: (Windows x64 and x86-64 Android).
-(def xa-tgt-tc-r15-p (td) (or (xa-tgt-win64-abi-p td) (and (xa-tgt-x64-p td) (xa-tgt-android-p td))))
+;; Return true when target impl-chain list contains tag string.
+(def- xa-tgt-impl-has-p (xs tag)
+  (cond ((null xs) nil) ((equal (car xs) tag) t) (t (xa-tgt-impl-has-p (cdr xs) tag))))
+;; Return true when x86-64 target pins r15 as TC instead of gs: (Win64, Android x64, or Linux --lib-tc=r15).
+(def xa-tgt-tc-r15-p (td)
+  (or (xa-tgt-win64-abi-p td)
+      (and (xa-tgt-x64-p td) (or (xa-tgt-android-p td) (xa-tgt-impl-has-p (nth 7 td) "tc-r15")))))
 ;; Return true when target descriptor uses the WebAssembly 32-bit ISA.
 (def xa-tgt-wasm-p (td) (equal (nth 1 td) "wasm32"))
 ;; Return true when target descriptor represents WASI Preview 1 (wasm32-wasi).

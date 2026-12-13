@@ -2975,7 +2975,8 @@
              (drelocs (cdr dp2))
              (lib-p (xa-obj-x64-opt-get opts 'lib-p nil))
              (lib-pfx (xa-obj-x64-opt-get opts 'lib-pfx ""))
-             (os-name (if win64-p "windows" "android"))
+             (td (xa-obj-x64-opt-get opts 'target nil))
+             (os-name (cond (win64-p "windows") ((pairp td) (nth 2 td)) (t "android")))
              (obj-fmt (if win64-p "coff64" "elf64")))
         (if win64-p
           (let ((unw (xa-obj-x64-collect-unwind ncode 0 tc-r15-p nil 0 'pre 0 nil 0 nil)))

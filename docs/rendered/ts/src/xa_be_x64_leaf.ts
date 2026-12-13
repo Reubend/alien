@@ -1866,65 +1866,9 @@ export function xaBeX64Win64LifeWrap0(cSym: unknown, rtSym: unknown): unknown {
   return reverse(a3);
 }
 
-/** Emit tc-r15 internal rt_lib_enter and rt_lib_run_init_on_tc (zero gs:/rdgsbase/wrgsbase/arch_prctl). */
+/** Emit POSIX tc-r15 internal rt_lib_enter and rt_lib_run_init_on_tc (zero gs:/rdgsbase/wrgsbase/arch_prctl). */
 export function xaBeX64EmitTcR15LibHelpers(): unknown {
-  return [
-    [0n, "rt_lib_enter"],
-    [7n, "rt_lib_attach_tc"],
-    [0n, "rt_lib_run_init_on_tc"],
-    [18n, 3n],
-    [18n, 5n],
-    [18n, 12n],
-    [18n, 13n],
-    [18n, 14n],
-    [18n, 15n],
-    [12n, 4n, 8n],
-    [1n, 5n, 4n],
-    [1n, 15n, 7n],
-    [70n, 12n, 70016n],
-    [70n, 13n, 70024n],
-    [4n, 3n, 7n],
-    [4n, 14n, 7n],
-    [1n, 10n, 4n],
-    [4n, 11n, 0n],
-    [3n, 4n, 0n, 11n],
-    [20n, 0n],
-    [12n, 4n, 24n],
-    [3n, 5n, -16n, 10n],
-    [71n, 344n, 5n],
-    [71n, 352n, 4n],
-    [15n, 11n, ".Lrt_init_catch"],
-    [71n, 360n, 11n],
-    [150n, 320n, 3n],
-    [9n, "rt_lib_init_globals_on_tc"],
-    [71n, 70016n, 12n],
-    [71n, 70024n, 13n],
-    [2n, 10n, 5n, -16n],
-    [1n, 4n, 10n],
-    [4n, 0n, 0n],
-    [7n, ".Lrt_init_done"],
-    [0n, ".Lrt_init_catch"],
-    [4n, 3n, 7n],
-    [4n, 14n, 7n],
-    [1n, 7n, 0n],
-    [9n, "rt_ffi_set_last_err_val"],
-    [4n, 7n, 0n],
-    [9n, "rt_ffi_cleanup_unwind"],
-    [71n, 70016n, 12n],
-    [71n, 70024n, 13n],
-    [2n, 10n, 5n, -16n],
-    [1n, 4n, 10n],
-    [4n, 0n, -1n],
-    [0n, ".Lrt_init_done"],
-    [11n, 4n, 8n],
-    [19n, 15n],
-    [19n, 14n],
-    [19n, 13n],
-    [19n, 12n],
-    [19n, 5n],
-    [19n, 3n],
-    [21n]
-  ];
+  return xaBeX64EmitPosixR15LibHelpers();
 }
 
 /** Emit x86-64 library lifecycle wrappers for target descriptor td with optional R2 ext-bytes exports (`eb-p`). */
@@ -1943,7 +1887,7 @@ export function xaBeX64EmitLibLifecycleWrappersTdOpt(libPfx: unknown, td: unknow
             xaBeX64Win64LifeWrap0((pfx + "alien_lib_shutdown"), "rt_lib_shutdown"),
             xaAppendFast(
               xaBeX64Win64LifeWrap0((pfx + "alien_last_error"), "rt_lib_last_error"),
-              xaBeX64EmitTcR15LibHelpers()
+              xaBeX64EmitWin64LibHelpers()
             )
           )
         )
@@ -1967,7 +1911,7 @@ export function xaBeX64EmitLibLifecycleWrappersTdOpt(libPfx: unknown, td: unknow
           [7n, "rt_lib_last_error"]
         ]
       ),
-      xaBeX64EmitTcR15LibHelpers()
+      xaBeX64EmitPosixR15LibHelpers()
     );
   } else {
     return xaBeX64EmitLibLifecycleWrappersOpt(libPfx, ebP);

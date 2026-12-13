@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 159 fns, 0 structs | 9 effectful]
+// [Alien pure view (rust) | 164 fns, 0 structs | 9 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2619,29 +2619,274 @@ pub fn xa_be_a64_tramp_clear_err_onto(lib_p: Val, lse_p: Val, done: Val, retry: 
     }
 }
 
+/// Collect bitmasks `(gmask . fmask)` of incoming GPR (`x0..x7`) and FPR (`d0..d7`) register lanes used by `cls-list`.
+// local
+fn xa_be_a64_tramp_lane_masks(cls_list: Val, gm: Val, fm: Val) -> Val {
+    if cls_list.is_none() {
+        cons(gm, fm)
+    } else {
+        let e = head(cls_list);
+        let cls = nth(1, e);
+        if (cls == "gpr") {
+            xa_be_a64_tramp_lane_masks(tail(cls_list), (gm | al_wrap((1 << (nth(2, e) & 63)))), fm)
+        } else if (cls == "fpr") {
+            xa_be_a64_tramp_lane_masks(tail(cls_list), gm, (fm | al_wrap((1 << (nth(2, e) & 63)))))
+        } else if (cls == "cbytes") {
+            let p0 = nth(2, e);
+            let p1 = nth(3, e);
+            let gm1 = (if (head(p0) == "gpr") { (gm | al_wrap((1 << (tail(p0) & 63)))) } else { gm });
+            let gm2 = (if (head(p1) == "gpr") { (gm1 | al_wrap((1 << (tail(p1) & 63)))) } else { gm1 });
+            xa_be_a64_tramp_lane_masks(tail(cls_list), gm2, fm)
+        } else {
+            xa_be_a64_tramp_lane_masks(tail(cls_list), gm, fm)
+        }
+    }
+}
+
+/// Expand register bitmask `mask` (bits 0..7) into ascending `(reg . base-off + reg*8)` staging pairs.
+// local
+fn xa_be_a64_tramp_mask_pairs(mask: Val, r: Val, base_off: Val, acc: Val) -> Val {
+    if (r > 7) {
+        reverse(acc)
+    } else {
+        xa_be_a64_tramp_mask_pairs(mask, al_wrap((r + 1)), base_off, if (!((mask & al_wrap((1 << (r & 63)))) == 0)) {
+            cons(cons(r, al_wrap((base_off + al_wrap((r * 8))))), acc)
+        } else {
+            acc
+        })
+    }
+}
+
+/// Emit AArch64 fast (4-slot, TC[70040]==TC[70072]==TC[70064]==0) vs reentrant (15-slot) TC entry and catch barrier.
+// local
+fn xa_be_a64_tramp_entry_onto(c_sym: Val, tc_specs: Val, base: Val, reent_off: Val, lib_p: Val, tgt_desc: Val, lse_p: Val, out_p: Val, acc: Val) -> Val {
+    let reent_in = concat(".Ltramp_rin_", c_sym);
+    let body_lbl = concat(".Ltramp_body_", c_sym);
+    let catch_f = concat(".Ltramp_catf_", c_sym);
+    let catch_r = concat(".Ltramp_catr_", c_sym);
+    let cb_zero = concat(".Ltramp_cbz_", c_sym);
+    let cb_nj = concat(".Ltramp_cbn_", c_sym);
+    let cb_push = concat(".Ltramp_cbp_", c_sym);
+    let a_f = {
+        let __th_1 = acc;
+        let __th_2 = xa_be_a64_emit_load_off_onto(sym("x"), 9, 28, 70040, 17, __th_1);
+        let __th_3 = xa_be_a64_emit_load_off_onto(sym("x"), 10, 28, 70072, 17, __th_2);
+        let __th_4 = cons(vec![sym("orr-r"), 9, 9, 10], __th_3);
+        let __th_5 = xa_be_a64_emit_load_off_onto(sym("x"), 10, 28, 70064, 17, __th_4);
+        let __th_6 = cons(vec![sym("orr-r"), 9, 9, 10], __th_5);
+        let __th_7 = cons(vec![sym("cbnz"), 9, reent_in], __th_6);
+        let __th_8 = xa_be_a64_emit_store_off_onto(sym("x"), 31, 31, reent_off, 17, __th_7);
+        let __th_9 = cons(vec![sym("movz"), 16, 1, 0], __th_8);
+        let __th_10 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 70040, 17, __th_9);
+        let __th_11 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 28, 320, 17, __th_10);
+        let __th_12 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 31, al_wrap((base + 304)), 17, __th_11);
+        let __th_13 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 28, 504, 17, __th_12);
+        let __th_14 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 31, al_wrap((base + 312)), 17, __th_13);
+        let __th_15 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 28, 65496, 17, __th_14);
+        let __th_16 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 31, al_wrap((base + 368)), 17, __th_15);
+        let __th_17 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 28, 216, 17, __th_16);
+        let __th_18 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 31, al_wrap((base + 384)), 17, __th_17);
+        let __th_19 = xa_be_a64_emit_store_off_onto(sym("x"), 29, 28, 344, 17, __th_18);
+        let __th_20 = cons(vec![sym("add-i"), 16, 31, 0], __th_19);
+        let __th_21 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 352, 17, __th_20);
+        let __th_22 = cons(vec![sym("adr-lbl"), 16, catch_f], __th_21);
+        let __th_23 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 360, 17, __th_22);
+        let __th_24 = cons(vec![sym("add-i12"), 10, 28, 2], __th_23);
+        let __th_25 = cons(vec![sym("add-i"), 10, 10, 512], __th_24);
+        let __th_26 = cons(vec![sym("str-x"), 31, 10, 0], __th_25);
+        let __th_27 = cons(vec![sym("str-x"), 29, 10, 8], __th_26);
+        let __th_28 = cons(vec![sym("add-i"), 16, 31, 0], __th_27);
+        let __th_29 = cons(vec![sym("str-x"), 16, 10, 16], __th_28);
+        let __th_30 = cons(vec![sym("adr-lbl"), 16, "rt_bad_ret"], __th_29);
+        let __th_31 = cons(vec![sym("str-x"), 16, 10, 24], __th_30);
+        let __th_32 = cons(vec![sym("str-x"), 10, 28, 208], __th_31);
+        let __th_33 = cons(vec![sym("b"), body_lbl], __th_32);
+        let __th_34 = cons(vec![sym("lbl"), reent_in], __th_33);
+        let __th_35 = cons(vec![sym("movz"), 16, 1, 0], __th_34);
+        let __th_36 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 31, reent_off, 17, __th_35);
+        let __th_37 = xa_be_a64_tramp_save_tc_opt(tc_specs, base, out_p, __th_36);
+        let __th_38 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 28, 70040, 17, __th_37);
+        let __th_39 = cons(vec![sym("add-i"), 16, 16, 1], __th_38);
+        xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 70040, 17, __th_39)
+    };
+    let __th_1 = a_f;
+    let __th_2 = xa_be_a64_emit_store_off_onto(sym("x"), 29, 28, 344, 17, __th_1);
+    let __th_3 = cons(vec![sym("add-i"), 16, 31, 0], __th_2);
+    let __th_4 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 352, 17, __th_3);
+    let __th_5 = cons(vec![sym("adr-lbl"), 16, catch_r], __th_4);
+    let __th_6 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 360, 17, __th_5);
+    let __th_7 = cons(vec![sym("ldr-x"), 9, 28, 208], __th_6);
+    let __th_8 = cons(vec![sym("cmp-i"), 9, 0], __th_7);
+    let __th_9 = cons(vec![sym("bcond"), "eq", cb_zero], __th_8);
+    let __th_10 = cons(vec![sym("add-i"), 10, 9, 32], __th_9);
+    let __th_11 = cons(vec![sym("add-i12"), 11, 28, 15], __th_10);
+    let __th_12 = cons(vec![sym("add-i"), 11, 11, 1952], __th_11);
+    let __th_13 = cons(vec![sym("cmp-r"), 10, 11], __th_12);
+    let __th_14 = cons(vec![sym("bcond"), "ne", cb_nj], __th_13);
+    let __th_15 = cons(vec![sym("add-i12"), 10, 28, 16], __th_14);
+    let __th_16 = cons(vec![sym("add-i"), 10, 10, 1088], __th_15);
+    let __th_17 = cons(vec![sym("b"), cb_push], __th_16);
+    let __th_18 = cons(vec![sym("lbl"), cb_nj], __th_17);
+    let __th_19 = cons(vec![sym("add-i12"), 11, 28, 17], __th_18);
+    let __th_20 = cons(vec![sym("cmp-r"), 10, 11], __th_19);
+    let __th_21 = cons(
+        vec![
+            if (al_truthy(&(lib_p)) && (!al_truthy(&(xa_obj_leaf_short_catch_p(tgt_desc))))) {
+                sym("bcond-far")
+            } else {
+                sym("bcond")
+            },
+            "cs",
+            "rt_err_catch_depth"
+        ],
+        __th_20
+    );
+    let __th_22 = cons(vec![sym("b"), cb_push], __th_21);
+    let __th_23 = cons(vec![sym("lbl"), cb_zero], __th_22);
+    let __th_24 = cons(vec![sym("add-i12"), 10, 28, 2], __th_23);
+    let __th_25 = cons(vec![sym("add-i"), 10, 10, 512], __th_24);
+    let __th_26 = cons(vec![sym("lbl"), cb_push], __th_25);
+    let __th_27 = cons(vec![sym("str-x"), 9, 10, 0], __th_26);
+    let __th_28 = cons(vec![sym("str-x"), 29, 10, 8], __th_27);
+    let __th_29 = cons(vec![sym("add-i"), 16, 31, 0], __th_28);
+    let __th_30 = cons(vec![sym("str-x"), 16, 10, 16], __th_29);
+    let __th_31 = cons(vec![sym("adr-lbl"), 16, "rt_bad_ret"], __th_30);
+    let __th_32 = cons(vec![sym("str-x"), 16, 10, 24], __th_31);
+    let __th_33 = cons(vec![sym("str-x"), 10, 28, 208], __th_32);
+    let __th_34 = cons(vec![sym("lbl"), body_lbl], __th_33);
+    xa_be_a64_tramp_clear_err_onto(lib_p, lse_p, concat(".Ltramp_clre_", c_sym), concat(".Ltramp_retre_", c_sym), __th_34)
+}
+
+/// Emit AArch64 normal-return TC restoration with inline TC[70064] cleanup guards (4-slot fast vs 15-slot reentrant).
+// local
+fn xa_be_a64_tramp_exit_onto(c_sym: Val, tc_specs: Val, base: Val, reent_off: Val, lib_p: Val, lse_p: Val, out_p: Val, acc: Val) -> Val {
+    let reent_ex = concat(".Ltramp_rex_", c_sym);
+    let cln_f = concat(".Ltramp_clnf_", c_sym);
+    let cln_r = concat(".Ltramp_clnr_", c_sym);
+    let epi_ok = concat(".Ltramp_epok_", c_sym);
+    let __th_1 = acc;
+    let __th_2 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 31, reent_off, 17, __th_1);
+    let __th_3 = cons(vec![sym("cbnz"), 16, reent_ex], __th_2);
+    let __th_4 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 28, 70064, 17, __th_3);
+    let __th_5 = cons(vec![sym("cbz"), 16, cln_f], __th_4);
+    let __th_6 = cons(vec![sym("movz"), 0, 0, 0], __th_5);
+    let __th_7 = cons(vec![sym("bl"), "rt_ffi_cleanup_unwind"], __th_6);
+    let __th_8 = cons(vec![sym("lbl"), cln_f], __th_7);
+    let __th_9 = xa_be_a64_emit_store_off_onto(sym("x"), 31, 28, 208, 17, __th_8);
+    let __th_10 = xa_be_a64_emit_store_off_onto(sym("x"), 31, 28, 200, 17, __th_9);
+    let __th_11 = xa_be_a64_emit_store_off_onto(sym("x"), 31, 28, 224, 17, __th_10);
+    let __th_12 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 31, al_wrap((base + 304)), 17, __th_11);
+    let __th_13 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 320, 17, __th_12);
+    let __th_14 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 31, al_wrap((base + 312)), 17, __th_13);
+    let __th_15 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 504, 17, __th_14);
+    let __th_16 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 31, al_wrap((base + 368)), 17, __th_15);
+    let __th_17 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 65496, 17, __th_16);
+    let __th_18 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 31, al_wrap((base + 384)), 17, __th_17);
+    let __th_19 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 216, 17, __th_18);
+    let __th_20 = xa_be_a64_emit_store_off_onto(sym("x"), 31, 28, 70040, 17, __th_19);
+    let __th_21 = cons(vec![sym("b"), epi_ok], __th_20);
+    let __th_22 = cons(vec![sym("lbl"), reent_ex], __th_21);
+    let __th_23 = xa_be_a64_emit_load_off_onto(sym("x"), 0, 31, al_wrap((base + 400)), 17, __th_22);
+    let __th_24 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 28, 70064, 17, __th_23);
+    let __th_25 = cons(vec![sym("cmp-r"), 16, 0], __th_24);
+    let __th_26 = cons(vec![sym("bcond"), "eq", cln_r], __th_25);
+    let __th_27 = cons(vec![sym("bl"), "rt_ffi_cleanup_unwind"], __th_26);
+    let __th_28 = cons(vec![sym("lbl"), cln_r], __th_27);
+    let __th_29 = xa_be_a64_tramp_rest_tc_opt(tc_specs, base, out_p, __th_28);
+    let __th_30 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 28, 70040, 17, __th_29);
+    let __th_31 = cons(vec![sym("sub-i"), 16, 16, 1], __th_30);
+    let __th_32 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 70040, 17, __th_31);
+    let __th_33 = cons(vec![sym("lbl"), epi_ok], __th_32);
+    let __th_34 = xa_be_a64_tramp_clear_err_onto(lib_p, lse_p, concat(".Ltramp_clrx_", c_sym), concat(".Ltramp_retrx_", c_sym), __th_33);
+    let __th_35 = xa_be_a64_emit_store_off_onto(sym("x"), 27, 28, 70016, 17, __th_34);
+    xa_be_a64_emit_store_off_onto(sym("x"), 26, 28, 70024, 17, __th_35)
+}
+
+/// Emit AArch64 nogc fast and reentrant catch handlers (never restores staged incoming volatile lanes).
+// local
+fn xa_be_a64_tramp_catch_onto(c_sym: Val, tc_specs: Val, base: Val, ret_ty: Val, on_err: Val, out_p: Val, epi_lbl: Val, acc: Val) -> Val {
+    let catch_f = concat(".Ltramp_catf_", c_sym);
+    let catch_r = concat(".Ltramp_catr_", c_sym);
+    let __th_1 = acc;
+    let __th_2 = cons(vec![sym("lbl"), catch_f], __th_1);
+    let __th_3 = cons(vec![sym("movz"), 19, 7, 0], __th_2);
+    let __th_4 = cons(vec![sym("movz"), 20, 7, 0], __th_3);
+    let __th_5 = cons(vec![sym("movz"), 21, 7, 0], __th_4);
+    let __th_6 = cons(vec![sym("movz"), 22, 7, 0], __th_5);
+    let __th_7 = xa_be_a64_emit_load_off_onto(sym("x"), 29, 28, 344, 17, __th_6);
+    let __th_8 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 28, 352, 17, __th_7);
+    let __th_9 = cons(vec![sym("add-i"), 31, 16, 0], __th_8);
+    let __th_10 = cons(vec![sym("bl"), "rt_ffi_set_last_err_val"], __th_9);
+    let __th_11 = xa_be_a64_emit_load_off_onto(sym("x"), 0, 31, al_wrap((base + 368)), 17, __th_10);
+    let __th_12 = cons(vec![sym("movz"), 1, 1, 0], __th_11);
+    let __th_13 = cons(vec![sym("bl"), "rt_arena_unwind_to_depth"], __th_12);
+    let __th_14 = cons(vec![sym("movz"), 0, 0, 0], __th_13);
+    let __th_15 = cons(vec![sym("bl"), "rt_ffi_cleanup_unwind"], __th_14);
+    let __th_16 = xa_be_a64_emit_store_off_onto(sym("x"), 31, 28, 208, 17, __th_15);
+    let __th_17 = xa_be_a64_emit_store_off_onto(sym("x"), 31, 28, 63392, 17, __th_16);
+    let __th_18 = xa_be_a64_emit_store_off_onto(sym("x"), 31, 28, 200, 17, __th_17);
+    let __th_19 = xa_be_a64_emit_store_off_onto(sym("x"), 31, 28, 224, 17, __th_18);
+    let __th_20 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 31, al_wrap((base + 304)), 17, __th_19);
+    let __th_21 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 320, 17, __th_20);
+    let __th_22 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 31, al_wrap((base + 312)), 17, __th_21);
+    let __th_23 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 504, 17, __th_22);
+    let __th_24 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 31, al_wrap((base + 368)), 17, __th_23);
+    let __th_25 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 65496, 17, __th_24);
+    let __th_26 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 31, al_wrap((base + 384)), 17, __th_25);
+    let __th_27 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 216, 17, __th_26);
+    let __th_28 = xa_be_a64_emit_store_off_onto(sym("x"), 27, 28, 70016, 17, __th_27);
+    let __th_29 = xa_be_a64_emit_store_off_onto(sym("x"), 26, 28, 70024, 17, __th_28);
+    let __th_30 = xa_be_a64_emit_store_off_onto(sym("x"), 31, 28, 70040, 17, __th_29);
+    let __th_31 = xa_be_a64_tramp_err_ret(ret_ty, on_err, __th_30);
+    let __th_32 = cons(vec![sym("b"), epi_lbl], __th_31);
+    let __th_33 = cons(vec![sym("lbl"), catch_r], __th_32);
+    let __th_34 = cons(vec![sym("movz"), 19, 7, 0], __th_33);
+    let __th_35 = cons(vec![sym("movz"), 20, 7, 0], __th_34);
+    let __th_36 = cons(vec![sym("movz"), 21, 7, 0], __th_35);
+    let __th_37 = cons(vec![sym("movz"), 22, 7, 0], __th_36);
+    let __th_38 = xa_be_a64_emit_load_off_onto(sym("x"), 29, 28, 344, 17, __th_37);
+    let __th_39 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 28, 352, 17, __th_38);
+    let __th_40 = cons(vec![sym("add-i"), 31, 16, 0], __th_39);
+    let __th_41 = cons(vec![sym("bl"), "rt_ffi_set_last_err_val"], __th_40);
+    let __th_42 = xa_be_a64_emit_load_off_onto(sym("x"), 0, 31, al_wrap((base + 368)), 17, __th_41);
+    let __th_43 = cons(vec![sym("movz"), 1, 1, 0], __th_42);
+    let __th_44 = cons(vec![sym("bl"), "rt_arena_unwind_to_depth"], __th_43);
+    let __th_45 = xa_be_a64_emit_load_off_onto(sym("x"), 0, 31, al_wrap((base + 400)), 17, __th_44);
+    let __th_46 = cons(vec![sym("bl"), "rt_ffi_cleanup_unwind"], __th_45);
+    let __th_47 = xa_be_a64_tramp_rest_tc_opt(tc_specs, base, out_p, __th_46);
+    let __th_48 = cons(vec![sym("movz"), 16, 1, 0], __th_47);
+    let __th_49 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 70048, 17, __th_48);
+    let __th_50 = xa_be_a64_emit_store_off_onto(sym("x"), 27, 28, 70016, 17, __th_49);
+    let __th_51 = xa_be_a64_emit_store_off_onto(sym("x"), 26, 28, 70024, 17, __th_50);
+    let __th_52 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 28, 70040, 17, __th_51);
+    let __th_53 = cons(vec![sym("sub-i"), 16, 16, 1], __th_52);
+    let __th_54 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 70040, 17, __th_53);
+    let __th_55 = xa_be_a64_tramp_err_ret(ret_ty, on_err, __th_54);
+    cons(vec![sym("b"), epi_lbl], __th_55)
+}
+
 /// Emit an AArch64 C-ABI entry trampoline (shared by export-c and static ffi-callback thunks) for 0..16 params,
-/// with explicit `lse-p`, `:on-error` sentinel `on-err`, and optional outlined TC helpers (`out-p`).
+/// with explicit `lse-p`, `:on-error` sentinel `on-err`, optional outlined TC helpers (`out-p`), classified-lane
+/// incoming argument staging, 4-slot fast path (TC[70040]==TC[70072]==TC[70064]==0), and inline TC[70064] guards.
 pub fn xa_be_a64_emit_c_tramp_core_lse_err_opt(c_sym: Val, alien_fn: Val, params: Val, ret_ty: Val, lib_p: Val, tgt_desc: Val, lse_p: Val, on_err: Val, out_p: Val) -> Val {
     let m = xa_list_len(params);
     let cls_list = xa_be_a64_classify_args(params, tgt_desc, 0);
     let gc_bytes = xa_be_a64_align_up(al_wrap((al_wrap((m + 3)) * 8)), 16);
     let tramp_fp_off = al_wrap((gc_bytes - 16));
     let base = gc_bytes;
-    let frame_sz = al_wrap((base + 416));
+    let frame_sz = al_wrap((base + 432));
     let ret_off = al_wrap((base + 408));
+    let reent_off = al_wrap((base + 416));
     let fail_lbl = concat(".Ltramp_fail_", c_sym);
-    let catch_lbl = concat(".Ltramp_catch_", c_sym);
     let epi_lbl = concat(".Ltramp_epi_", c_sym);
-    let cb_zero = concat(".Ltramp_cbz_", c_sym);
-    let cb_nj = concat(".Ltramp_cbn_", c_sym);
-    let cb_push = concat(".Ltramp_cbp_", c_sym);
     let c_gprs = xa_append_fast(
         vec![cons(29, base), cons(30, al_wrap((base + 8)))],
         xa_be_a64_tramp_reg_pairs(19, 28, al_wrap((base + 16)), None)
     );
     let c_fprs = xa_be_a64_tramp_reg_pairs(8, 15, al_wrap((base + 96)), None);
-    let in_gprs = xa_be_a64_tramp_reg_pairs(0, 7, al_wrap((base + 160)), None);
-    let in_fprs = xa_be_a64_tramp_reg_pairs(0, 7, al_wrap((base + 224)), None);
+    let lmasks = xa_be_a64_tramp_lane_masks(cls_list, 0, 0);
+    let in_gprs = xa_be_a64_tramp_mask_pairs(head(lmasks), 0, al_wrap((base + 160)), None);
+    let in_fprs = xa_be_a64_tramp_mask_pairs(tail(lmasks), 0, al_wrap((base + 224)), None);
     let tc_specs = xa_be_a64_tramp_tc_specs();
     let a0 = vec![vec![sym("lbl"), c_sym]];
     let a1 = xa_be_a64_emit_add_off_onto(31, 31, al_wrap((0 - frame_sz)), 17, a0);
@@ -2661,16 +2906,8 @@ pub fn xa_be_a64_emit_c_tramp_core_lse_err_opt(c_sym: Val, alien_fn: Val, params
         let __th_4 = xa_be_a64_emit_load_off_onto(sym("x"), 27, 28, 70016, 17, __th_3);
         xa_be_a64_emit_load_off_onto(sym("x"), 26, 28, 70024, 17, __th_4)
     };
-    let a7 = {
-        let __th_1 = a6;
-        let __th_2 = xa_be_a64_tramp_save_tc_opt(tc_specs, base, out_p, __th_1);
-        let __th_3 = xa_be_a64_tramp_clear_err_onto(lib_p, lse_p, concat(".Ltramp_clre_", c_sym), concat(".Ltramp_retre_", c_sym), __th_2);
-        let __th_4 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 28, 70040, 17, __th_3);
-        let __th_5 = cons(vec![sym("add-i"), 16, 16, 1], __th_4);
-        xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 70040, 17, __th_5)
-    };
     let a8 = {
-        let __th_1 = a7;
+        let __th_1 = a6;
         let __th_2 = xa_be_a64_emit_add_off_onto(29, 31, tramp_fp_off, 17, __th_1);
         let __th_3 = cons(vec![sym("str-x"), 31, 29, 0], __th_2);
         let __th_4 = xa_be_a64_emit_imm64_onto(16, m, __th_3);
@@ -2682,52 +2919,7 @@ pub fn xa_be_a64_emit_c_tramp_core_lse_err_opt(c_sym: Val, alien_fn: Val, params
         let __th_10 = cons(vec![sym("movz"), 21, 7, 0], __th_9);
         cons(vec![sym("movz"), 22, 7, 0], __th_10)
     };
-    let a9 = {
-        let __th_1 = a8;
-        let __th_2 = xa_be_a64_emit_store_off_onto(sym("x"), 29, 28, 344, 17, __th_1);
-        let __th_3 = cons(vec![sym("add-i"), 16, 31, 0], __th_2);
-        let __th_4 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 352, 17, __th_3);
-        let __th_5 = cons(vec![sym("adr-lbl"), 16, catch_lbl], __th_4);
-        let __th_6 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 360, 17, __th_5);
-        let __th_7 = cons(vec![sym("ldr-x"), 9, 28, 208], __th_6);
-        let __th_8 = cons(vec![sym("cmp-i"), 9, 0], __th_7);
-        let __th_9 = cons(vec![sym("bcond"), "eq", cb_zero], __th_8);
-        let __th_10 = cons(vec![sym("add-i"), 10, 9, 32], __th_9);
-        let __th_11 = cons(vec![sym("add-i12"), 11, 28, 15], __th_10);
-        let __th_12 = cons(vec![sym("add-i"), 11, 11, 1952], __th_11);
-        let __th_13 = cons(vec![sym("cmp-r"), 10, 11], __th_12);
-        let __th_14 = cons(vec![sym("bcond"), "ne", cb_nj], __th_13);
-        let __th_15 = cons(vec![sym("add-i12"), 10, 28, 16], __th_14);
-        let __th_16 = cons(vec![sym("add-i"), 10, 10, 1088], __th_15);
-        let __th_17 = cons(vec![sym("b"), cb_push], __th_16);
-        let __th_18 = cons(vec![sym("lbl"), cb_nj], __th_17);
-        let __th_19 = cons(vec![sym("add-i12"), 11, 28, 17], __th_18);
-        let __th_20 = cons(vec![sym("cmp-r"), 10, 11], __th_19);
-        let __th_21 = cons(
-            vec![
-                if (al_truthy(&(lib_p)) && (!al_truthy(&(xa_obj_leaf_short_catch_p(tgt_desc))))) {
-                    sym("bcond-far")
-                } else {
-                    sym("bcond")
-                },
-                "cs",
-                "rt_err_catch_depth"
-            ],
-            __th_20
-        );
-        let __th_22 = cons(vec![sym("b"), cb_push], __th_21);
-        let __th_23 = cons(vec![sym("lbl"), cb_zero], __th_22);
-        let __th_24 = cons(vec![sym("add-i12"), 10, 28, 2], __th_23);
-        let __th_25 = cons(vec![sym("add-i"), 10, 10, 512], __th_24);
-        let __th_26 = cons(vec![sym("lbl"), cb_push], __th_25);
-        let __th_27 = cons(vec![sym("str-x"), 9, 10, 0], __th_26);
-        let __th_28 = cons(vec![sym("str-x"), 29, 10, 8], __th_27);
-        let __th_29 = cons(vec![sym("add-i"), 16, 31, 0], __th_28);
-        let __th_30 = cons(vec![sym("str-x"), 16, 10, 16], __th_29);
-        let __th_31 = cons(vec![sym("adr-lbl"), 16, "rt_bad_ret"], __th_30);
-        let __th_32 = cons(vec![sym("str-x"), 16, 10, 24], __th_31);
-        cons(vec![sym("str-x"), 10, 28, 208], __th_32)
-    };
+    let a9 = xa_be_a64_tramp_entry_onto(c_sym, tc_specs, base, reent_off, lib_p, tgt_desc, lse_p, out_p, a8);
     let a10 = {
         let __th_1 = a9;
         let __th_2 = xa_be_a64_tramp_marshal_args_cls(params, cls_list, base, frame_sz, __th_1);
@@ -2735,47 +2927,10 @@ pub fn xa_be_a64_emit_c_tramp_core_lse_err_opt(c_sym: Val, alien_fn: Val, params
         let __th_4 = cons(vec![sym("bl"), alien_fn], __th_3);
         xa_be_a64_tramp_marshal_ret(ret_ty, ret_off, __th_4)
     };
-    let a11 = {
-        let __th_1 = a10;
-        let __th_2 = xa_be_a64_emit_load_off_onto(sym("x"), 0, 31, al_wrap((base + 400)), 17, __th_1);
-        let __th_3 = cons(vec![sym("bl"), "rt_ffi_cleanup_unwind"], __th_2);
-        let __th_4 = xa_be_a64_tramp_rest_tc_opt(tc_specs, base, out_p, __th_3);
-        let __th_5 = xa_be_a64_tramp_clear_err_onto(lib_p, lse_p, concat(".Ltramp_clrx_", c_sym), concat(".Ltramp_retrx_", c_sym), __th_4);
-        let __th_6 = xa_be_a64_emit_store_off_onto(sym("x"), 27, 28, 70016, 17, __th_5);
-        let __th_7 = xa_be_a64_emit_store_off_onto(sym("x"), 26, 28, 70024, 17, __th_6);
-        let __th_8 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 28, 70040, 17, __th_7);
-        let __th_9 = cons(vec![sym("sub-i"), 16, 16, 1], __th_8);
-        xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 70040, 17, __th_9)
-    };
+    let a11 = xa_be_a64_tramp_exit_onto(c_sym, tc_specs, base, reent_off, lib_p, lse_p, out_p, a10);
     let a12 = (if (ret_ty == "void") { a11 } else { (if (ret_ty == "f64") { xa_be_a64_emit_load_off_onto(sym("d"), 0, 31, ret_off, 17, a11) } else { (if (ret_ty == "f32") { xa_be_a64_emit_load_off_onto(sym("s"), 0, 31, ret_off, 17, a11) } else { xa_be_a64_emit_load_off_onto(sym("x"), 0, 31, ret_off, 17, a11) }) }) });
     let a13 = cons(vec![sym("b"), epi_lbl], a12);
-    let a14 = {
-        let __th_1 = a13;
-        let __th_2 = cons(vec![sym("lbl"), catch_lbl], __th_1);
-        let __th_3 = cons(vec![sym("movz"), 19, 7, 0], __th_2);
-        let __th_4 = cons(vec![sym("movz"), 20, 7, 0], __th_3);
-        let __th_5 = cons(vec![sym("movz"), 21, 7, 0], __th_4);
-        let __th_6 = cons(vec![sym("movz"), 22, 7, 0], __th_5);
-        let __th_7 = xa_be_a64_emit_load_off_onto(sym("x"), 29, 28, 344, 17, __th_6);
-        let __th_8 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 28, 352, 17, __th_7);
-        let __th_9 = cons(vec![sym("add-i"), 31, 16, 0], __th_8);
-        let __th_10 = cons(vec![sym("bl"), "rt_ffi_set_last_err_val"], __th_9);
-        let __th_11 = xa_be_a64_emit_load_off_onto(sym("x"), 0, 31, al_wrap((base + 368)), 17, __th_10);
-        let __th_12 = cons(vec![sym("movz"), 1, 1, 0], __th_11);
-        let __th_13 = cons(vec![sym("bl"), "rt_arena_unwind_to_depth"], __th_12);
-        let __th_14 = xa_be_a64_emit_load_off_onto(sym("x"), 0, 31, al_wrap((base + 400)), 17, __th_13);
-        let __th_15 = cons(vec![sym("bl"), "rt_ffi_cleanup_unwind"], __th_14);
-        let __th_16 = xa_be_a64_tramp_rest_tc_opt(tc_specs, base, out_p, __th_15);
-        let __th_17 = cons(vec![sym("movz"), 16, 1, 0], __th_16);
-        let __th_18 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 70048, 17, __th_17);
-        let __th_19 = xa_be_a64_emit_store_off_onto(sym("x"), 27, 28, 70016, 17, __th_18);
-        let __th_20 = xa_be_a64_emit_store_off_onto(sym("x"), 26, 28, 70024, 17, __th_19);
-        let __th_21 = xa_be_a64_emit_load_off_onto(sym("x"), 16, 28, 70040, 17, __th_20);
-        let __th_22 = cons(vec![sym("sub-i"), 16, 16, 1], __th_21);
-        let __th_23 = xa_be_a64_emit_store_off_onto(sym("x"), 16, 28, 70040, 17, __th_22);
-        let __th_24 = xa_be_a64_tramp_err_ret(ret_ty, on_err, __th_23);
-        cons(vec![sym("b"), epi_lbl], __th_24)
-    };
+    let a14 = xa_be_a64_tramp_catch_onto(c_sym, tc_specs, base, ret_ty, on_err, out_p, epi_lbl, a13);
     let a15 = {
         let __th_1 = a14;
         let __th_2 = cons(vec![sym("lbl"), fail_lbl], __th_1);

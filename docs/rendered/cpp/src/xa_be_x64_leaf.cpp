@@ -3204,65 +3204,9 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   return al_reverse(a3);
 }
 
-/// Emit tc-r15 internal rt_lib_enter and rt_lib_run_init_on_tc (zero gs:/rdgsbase/wrgsbase/arch_prctl).
+/// Emit POSIX tc-r15 internal rt_lib_enter and rt_lib_run_init_on_tc (zero gs:/rdgsbase/wrgsbase/arch_prctl).
 [[nodiscard]] AlVal xa_be_x64_emit_tc_r15_lib_helpers() {
-  return al_list(
-    al_list(int64_t{0}, "rt_lib_enter"),
-    al_list(int64_t{7}, "rt_lib_attach_tc"),
-    al_list(int64_t{0}, "rt_lib_run_init_on_tc"),
-    al_list(int64_t{18}, int64_t{3}),
-    al_list(int64_t{18}, int64_t{5}),
-    al_list(int64_t{18}, int64_t{12}),
-    al_list(int64_t{18}, int64_t{13}),
-    al_list(int64_t{18}, int64_t{14}),
-    al_list(int64_t{18}, int64_t{15}),
-    al_list(int64_t{12}, int64_t{4}, int64_t{8}),
-    al_list(int64_t{1}, int64_t{5}, int64_t{4}),
-    al_list(int64_t{1}, int64_t{15}, int64_t{7}),
-    al_list(int64_t{70}, int64_t{12}, int64_t{70016}),
-    al_list(int64_t{70}, int64_t{13}, int64_t{70024}),
-    al_list(int64_t{4}, int64_t{3}, int64_t{7}),
-    al_list(int64_t{4}, int64_t{14}, int64_t{7}),
-    al_list(int64_t{1}, int64_t{10}, int64_t{4}),
-    al_list(int64_t{4}, int64_t{11}, int64_t{0}),
-    al_list(int64_t{3}, int64_t{4}, int64_t{0}, int64_t{11}),
-    al_list(int64_t{20}, int64_t{0}),
-    al_list(int64_t{12}, int64_t{4}, int64_t{24}),
-    al_list(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{10}),
-    al_list(int64_t{71}, int64_t{344}, int64_t{5}),
-    al_list(int64_t{71}, int64_t{352}, int64_t{4}),
-    al_list(int64_t{15}, int64_t{11}, ".Lrt_init_catch"),
-    al_list(int64_t{71}, int64_t{360}, int64_t{11}),
-    al_list(int64_t{150}, int64_t{320}, int64_t{3}),
-    al_list(int64_t{9}, "rt_lib_init_globals_on_tc"),
-    al_list(int64_t{71}, int64_t{70016}, int64_t{12}),
-    al_list(int64_t{71}, int64_t{70024}, int64_t{13}),
-    al_list(int64_t{2}, int64_t{10}, int64_t{5}, int64_t{-16}),
-    al_list(int64_t{1}, int64_t{4}, int64_t{10}),
-    al_list(int64_t{4}, int64_t{0}, int64_t{0}),
-    al_list(int64_t{7}, ".Lrt_init_done"),
-    al_list(int64_t{0}, ".Lrt_init_catch"),
-    al_list(int64_t{4}, int64_t{3}, int64_t{7}),
-    al_list(int64_t{4}, int64_t{14}, int64_t{7}),
-    al_list(int64_t{1}, int64_t{7}, int64_t{0}),
-    al_list(int64_t{9}, "rt_ffi_set_last_err_val"),
-    al_list(int64_t{4}, int64_t{7}, int64_t{0}),
-    al_list(int64_t{9}, "rt_ffi_cleanup_unwind"),
-    al_list(int64_t{71}, int64_t{70016}, int64_t{12}),
-    al_list(int64_t{71}, int64_t{70024}, int64_t{13}),
-    al_list(int64_t{2}, int64_t{10}, int64_t{5}, int64_t{-16}),
-    al_list(int64_t{1}, int64_t{4}, int64_t{10}),
-    al_list(int64_t{4}, int64_t{0}, int64_t{-1}),
-    al_list(int64_t{0}, ".Lrt_init_done"),
-    al_list(int64_t{11}, int64_t{4}, int64_t{8}),
-    al_list(int64_t{19}, int64_t{15}),
-    al_list(int64_t{19}, int64_t{14}),
-    al_list(int64_t{19}, int64_t{13}),
-    al_list(int64_t{19}, int64_t{12}),
-    al_list(int64_t{19}, int64_t{5}),
-    al_list(int64_t{19}, int64_t{3}),
-    al_list(int64_t{21})
-  );
+  return xa_be_x64_emit_posix_r15_lib_helpers();
 }
 
 /// Emit x86-64 library lifecycle wrappers for target descriptor td with optional R2 ext-bytes exports (`eb-p`).
@@ -3288,7 +3232,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
             xa_be_x64_win64_life_wrap0(al_cat(pfx, "alien_lib_shutdown"), "rt_lib_shutdown"),
             xa_append_fast(
               xa_be_x64_win64_life_wrap0(al_cat(pfx, "alien_last_error"), "rt_lib_last_error"),
-              xa_be_x64_emit_tc_r15_lib_helpers()
+              xa_be_x64_emit_win64_lib_helpers()
             )
           )
         )
@@ -3312,7 +3256,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
           al_list(int64_t{7}, "rt_lib_last_error")
         )
       ),
-      xa_be_x64_emit_tc_r15_lib_helpers()
+      xa_be_x64_emit_posix_r15_lib_helpers()
     );
   } else {
     return xa_be_x64_emit_lib_lifecycle_wrappers_opt(lib_pfx, eb_p);

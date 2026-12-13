@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 210 fns, 0 structs | 24 effectful]
+// [Alien pure view (rust) | 212 fns, 0 structs | 24 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1922,6 +1922,20 @@ fn xa_obj_finish_x64_tmpl(cmod0: Val, top_fn: Val, lib_p: Val, lib_pfx: Val, exp
     xa_obj_emit_elf_with_dbg(bundle, modf, tgt_desc)
 }
 
+/// Emit x86-64 `rt_thr_pthread_start` trampoline when needed (tc-r15 clean on Linux `--lib-tc=r15`, else gs:).
+// local
+fn xa_obj_x64_pthr_ir(win64_p: Val, tc_r15_p: Val, uses_jit_p: Val, pre_refs: Val, sa_p: Val) -> Val {
+    if (al_truthy(&(win64_p)) ||
+        ((!al_truthy(&(uses_jit_p))) &&
+            (!(al_truthy(&(xa_sb_has_p("rt_thr_pthread_start", pre_refs))))))) {
+        None
+    } else if al_truthy(&(tc_r15_p)) {
+        xa_be_x64_emit_pthread_start_tramp_r15(sa_p)
+    } else {
+        xa_be_x64_emit_pthread_start_tramp(sa_p)
+    }
+}
+
 /// Emit x86-64 relocatable ELF64 or PE/COFF .obj bytes from prepared cmod, user lmod, and target options.
 // !caps: (!fs-ro !try)
 pub fn xa_obj_finish_x64(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, data_map: Val, lib_p: Val, lib_pfx: Val, exps: Val, exts: Val, tgt_desc: Val, nursery_bytes: Val, check_p: Val) -> Val {
@@ -1934,6 +1948,14 @@ pub fn xa_obj_finish_x64(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, da
     let cbs = xa_ffi_collect_callbacks(cmod0);
     let has_ffi = ((!exps.is_none()) || ((!exts.is_none()) || (!cbs.is_none())));
     let uses_jit_p = xa_air_m4b_mod_uses_jit_p(lmod, bclo_pre);
+    let _jchk = if (al_truthy(&(tc_r15_p)) &&
+            (!al_truthy(&(win64_p))) &&
+            (!al_truthy(&(android_p))) &&
+            al_truthy(&(uses_jit_p))) {
+        panic!("{}", "Target error: --lib-tc=r15 cannot be combined with !jit")
+    } else {
+        true
+    };
     let coff_p = (if (!tgt_desc.is_none()) { xa_tgt_coff_p(tgt_desc) } else { None });
     let shake_p = if al_truthy(&(lib_p)) {
         (
@@ -2061,7 +2083,7 @@ pub fn xa_obj_finish_x64(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, da
             let bclo_refs1 = xa_air_m4b_merge_bclos(bclo_refs0, xa_air_rt_collect_bclo_refs(rt_mod, cmod0));
             let rt_mod_data = xa_air_mod_data(rt_mod);
             let rt_dm = xa_air_build_data_map_loop(rt_mod_data, HashMap::new());
-            let pswap = xa_obj_x64_android_pthread_swap(android_p, xa_air_mod_funcs(rt_mod));
+            let pswap = xa_obj_x64_android_pthread_swap((if al_truthy(&(tc_r15_p)) { (!al_truthy(&(win64_p))) } else { None }), xa_air_mod_funcs(rt_mod));
             let rr = xa_obj_x64_compile_rt_td(head(pswap), rt_lbl_map, rt_dm, cmod2, ra_tgt, tgt_desc);
             let cmod3 = head(rr);
             let rt_irs = tail(rr);
@@ -2111,14 +2133,7 @@ pub fn xa_obj_finish_x64(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, da
             };
             let rt_fns = xa_air_mod_funcs(rt_mod);
             let tramp_base = xa_obj_x64_tramps_shaken(tc_r15_p, android_p, win64_p, (if al_truthy(&(lib_p)) { lib_p } else { has_ffi }), uses_jit_p, xa_obj_a64_has_fn_p(rt_fns, "rt_gc_run"), xa_rt_ffi_bmi2_needed_p_fns(rt_fns), pre_refs, tail(pswap));
-            let pthr_ir = if (al_truthy(&(tc_r15_p)) ||
-                    al_truthy(&(win64_p)) ||
-                    ((!al_truthy(&(uses_jit_p))) &&
-                        (!(al_truthy(&(xa_sb_has_p("rt_thr_pthread_start", pre_refs))))))) {
-                None
-            } else {
-                xa_be_x64_emit_pthread_start_tramp(sa_p)
-            };
+            let pthr_ir = xa_obj_x64_pthr_ir(win64_p, tc_r15_p, uses_jit_p, pre_refs, sa_p);
             let stub_refs = if al_truthy(&(uses_jit_p)) {
                 None
             } else {
@@ -3421,6 +3436,21 @@ pub fn xa_obj_cli_parse(av: Val, opts: Val) -> Val {
             xa_obj_cli_parse(rest, map_put(opts_2, "freestanding", true))
         } else if (a == "--lib-prefix") {
             xa_obj_cli_parse(tail(rest), map_put(opts_2, "lib-prefix", head(rest)))
+        } else if (a == "--lib-tc") {
+            let v = (if rest.is_none() { "" } else { head(rest) });
+            if ((v == "gs") || (v == "r15")) {
+                xa_obj_cli_parse(tail(rest), map_put(opts_2, "lib-tc", v))
+            } else {
+                panic!("{}", concat("xa-compile-air-obj-cli: invalid --lib-tc value: ", v, " (expected gs or r15)"));
+            }
+        } else if ((a.len() > 9) &&
+            ((&a[0..9] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "--lib-tc=")) {
+            let v = (&a[9..a.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
+            if ((v == "gs") || (v == "r15")) {
+                xa_obj_cli_parse(rest, map_put(opts_2, "lib-tc", v))
+            } else {
+                panic!("{}", concat("xa-compile-air-obj-cli: invalid --lib-tc value: ", v, " (expected gs or r15)"));
+            }
         } else if (a == "--emit-header") {
             xa_obj_cli_parse(tail(rest), map_put(opts_2, "emit-header", head(rest)))
         } else if (a == "--emit-modulemap") {
@@ -3592,6 +3622,27 @@ pub fn xa_compile_air_obj_cli() -> Val {
     }
 }
 
+/// Return target descriptor td with decoupled tc-r15 enabled (denies !jit via bitwise OR `fxor`; preserves OS name and trailing slots).
+pub fn xa_tgt_with_tc_r15(td: Val) -> Val {
+    if (td.is_none() || al_truthy(&(xa_tgt_tc_r15_p(td)))) {
+        td
+    } else {
+        xa_append_fast(
+            vec![
+                nth(0, td),
+                nth(1, td),
+                nth(2, td),
+                nth(3, td),
+                nth(4, td),
+                nth(5, td),
+                (nth(6, td) | xa_air_cap_bit("jit")),
+                cons("tc-r15", nth(7, td))
+            ],
+            tail(tail(tail(tail(tail(tail(tail(tail(td))))))))
+        )
+    }
+}
+
 /// Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets.
 // local
 // !caps: (!io !fs !exec !try !jit)
@@ -3648,15 +3699,20 @@ pub fn xa_compile_air_obj_cli_opts(opts: Val) -> Val {
         true
     };
     let tname = xa_tgt_name(td0);
-    let adbg = (if opts.get("debug-comp-dir").is_none() { None } else { (if (al_truthy(&(xa_tgt_apple_p(td0))) ||
-        al_truthy(&(xa_tgt_android_p(td0))) ||
-        al_truthy(&(xa_tgt_coff_p(td0))) ||
+    let lib_p = (!opts.get("lib").is_none());
+    let fs_p = (!opts.get("freestanding").is_none());
+    let lib_tc = opts.get("lib-tc");
+    let _ltchk = (if lib_tc.is_none() { true } else { (if (!al_truthy(&(lib_p))) { panic!("{}", "Target error: --lib-tc requires --lib") } else { (if (!(tname == "x86-64-linux")) { panic!("{}", concat("Target error: --lib-tc is only supported on x86-64-linux --lib, got ", tname.to_string())) } else { (if al_truthy(&(fs_p)) { panic!("{}", "Target error: --lib-tc cannot be combined with --freestanding") } else { true }) }) }) });
+    let td0b = (if (lib_tc == "r15") { xa_tgt_with_tc_r15(td0) } else { td0 });
+    let adbg = (if opts.get("debug-comp-dir").is_none() { None } else { (if (al_truthy(&(xa_tgt_apple_p(td0b))) ||
+        al_truthy(&(xa_tgt_android_p(td0b))) ||
+        al_truthy(&(xa_tgt_coff_p(td0b))) ||
         (tname == "x86-64-linux") ||
         (tname == "aarch64-linux")) { {
         let d0 = xa_dwarf_obj_cli_dbg(opts);
         append(d0, vec![xa_dws_ctx(nth(1, d0))])
     } } else { None }) });
-    let wdbg = if (al_truthy(&(xa_tgt_wasm_p(td0))) && (!opts.get("debug-comp-dir").is_none())) {
+    let wdbg = if (al_truthy(&(xa_tgt_wasm_p(td0b))) && (!opts.get("debug-comp-dir").is_none())) {
         xa_dwarf_obj_cli_dbg(opts)
     } else {
         None
@@ -3666,9 +3722,7 @@ pub fn xa_compile_air_obj_cli_opts(opts: Val) -> Val {
     } else {
         map_put((if wo.is_none() { HashMap::new() } else { wo }), "dbg", wdbg)
     };
-    let td = (if (!wo1.is_none()) { xa_append_fast(td0, vec![wo1]) } else { (if (!adbg.is_none()) { xa_obj_leaf_twin_td(xa_append_fast(td0, vec![adbg]), opts) } else { xa_obj_leaf_twin_td(td0, opts) }) });
-    let lib_p = (!opts.get("lib").is_none());
-    let fs_p = (!opts.get("freestanding").is_none());
+    let td = (if (!wo1.is_none()) { xa_append_fast(td0b, vec![wo1]) } else { (if (!adbg.is_none()) { xa_obj_leaf_twin_td(xa_append_fast(td0b, vec![adbg]), opts) } else { xa_obj_leaf_twin_td(td0b, opts) }) });
     let _fchk = if ((!al_truthy(&(fs_p))) ||
             (al_truthy(&(lib_p)) &&
                 wo.is_none() &&

@@ -449,6 +449,8 @@ fn xac_check_only_conflict_err(opts: XacOpts) -> Val {
         "--check-only cannot be combined with --acr"
     } else if al_truthy(&(opts.get("lib"))) {
         "--check-only cannot be combined with --lib"
+    } else if (!opts.get("lib-tc").is_none()) {
+        "--check-only cannot be combined with --lib-tc"
     } else if al_truthy(&(opts.get("strict-c-abi"))) {
         "--check-only cannot be combined with --strict-c-abi"
     } else if (!opts.get("a64-lse").is_none()) {
@@ -971,6 +973,8 @@ pub fn xac_acr_conflict_err(opts: XacOpts) -> Val {
         } else {
             None
         }
+    } else if (!opts.get("lib-tc").is_none()) {
+        cons("compile", concat("--acr cannot be combined with --lib-tc=", opts.get("lib-tc")))
     } else if (al_truthy(&(xac_acr_obj_target_p(opts))) && (!al_truthy(&(xac_obj_mode_p(opts))))) {
         cons(
             "compile",
@@ -1221,6 +1225,8 @@ pub fn xac_first_mt_flag(opts: XacOpts) -> Val {
         "--strict-c-abi"
     } else if (!opts.get("lib-prefix").is_none()) {
         "--lib-prefix"
+    } else if (!opts.get("lib-tc").is_none()) {
+        "--lib-tc"
     } else if (!opts.get("emit-header").is_none()) {
         "--emit-header"
     } else if (!opts.get("emit-modulemap").is_none()) {
@@ -1419,6 +1425,15 @@ pub fn xac_mt_conflict_err(opts: XacOpts) -> Val {
         cons("cli", "--lib requires --out-obj <path.o>, --link-shared <path>, or --link-staticlib <path>")
     } else if ((!opts.get("lib-prefix").is_none()) && (!al_truthy(&(xac_effective_lib_p(opts))))) {
         cons("cli", "--lib-prefix requires --lib (or --link-shared/--link-staticlib, or an iOS target)")
+    } else if ((!opts.get("lib-tc").is_none()) && (!al_truthy(&(xac_effective_lib_p(opts))))) {
+        cons("cli", "--lib-tc requires --lib (or --link-shared/--link-staticlib)")
+    } else if ((!opts.get("lib-tc").is_none()) && (!(tgt == "x86-64-linux"))) {
+        cons("cli", concat("--lib-tc is only supported on x86-64-linux --lib; got ", tgt))
+    } else if ((!opts.get("lib-tc").is_none()) && al_truthy(&(opts.get("freestanding")))) {
+        cons("cli", "--lib-tc cannot be combined with --freestanding")
+    } else if ((opts.get("lib-tc") == "r15") &&
+        (al_truthy(&(opts.get("safe-jit"))) || al_truthy(&(opts.get("sandbox"))))) {
+        cons("jit", "--lib-tc=r15 cannot be combined with --safe-jit or --sandbox")
     } else if ((!opts.get("emit-header").is_none()) && (!al_truthy(&(xac_obj_mode_p(opts))))) {
         cons("cli", "--emit-header requires --out-obj, --link-exe, --link-shared, or --link-staticlib")
     } else if (al_truthy(&(opts.get("strict-c-abi"))) && (!al_truthy(&(xac_obj_mode_p(opts))))) {

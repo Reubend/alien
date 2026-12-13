@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 295 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 296 fns, 0 structs | 0 effectful]
 % effects: pmap=3
 -module(alien_mod).
 -export([xa_air_ok/1, xa_air_err/1, xa_air_err_p/1, xa_air_list_to_vec/1, xa_air_list_to_vec_long/2, xa_air_map_list_loop/3, xa_air_proper_list_p/1, xa_air_ident_str/1, xa_air_val_ident_str/1, xa_air_sym_repr/1, xa_air_hex_char_p/1, xa_air_hex_digits_loop/3, xa_air_hex_imm_p/1, xa_air_join_sp_loop/2, xa_air_join_sp/1, xa_air_mk_mod/4, xa_air_mod_name/1, xa_air_mod_data/1, xa_air_mod_funcs/1, xa_air_mod_attrs/1, xa_air_mk_fn/10, xa_air_fn_name/1, xa_air_fn_params/1, xa_air_fn_rets/1, xa_air_fn_effects/1, xa_air_fn_caps/1, xa_air_fn_blocks/1, xa_air_fn_valtbl/1, xa_air_fn_valord/1, xa_air_fn_blkidx/1, xa_air_fn_attrs/1, xa_air_mk_blk/6, xa_air_blk_id/1, xa_air_blk_name/1, xa_air_blk_params/1, xa_air_blk_insts/1, xa_air_blk_term/1, xa_air_blk_attrs/1, xa_air_mk_inst/6, xa_air_inst_dsts/1, xa_air_inst_op/1, xa_air_inst_args/1, xa_air_inst_facts/1, xa_air_inst_src/1, xa_air_inst_attrs/1, xa_air_mk_term/4, xa_air_term_op/1, xa_air_term_args/1, xa_air_term_src/1, xa_air_term_attrs/1, xa_air_young_max/0, xa_air_scalar_type_bytes/1, xa_air_vec_elem_type_p/1, xa_air_type_valid_p/1, xa_air_type_eq_p/2, xa_air_type_bytes/1, xa_air_eff_bit/1, xa_air_eff_names/1, xa_air_cap_bit/1, xa_air_cap_names/1, xa_air_cap_allowed_p/2, xa_tgt_cap_deny_ios/0, xa_tgt_cap_deny_win64/0, xa_tgt_cap_deny_android/0, xa_tgt_cap_deny_wasm_unknown/0, xa_tgt_cap_deny_wasm_wasi/0, xa_tgt_cap_deny_freestanding/0, xa_tgt_lookup/1, xa_tgt_name/1, xa_tgt_isa/1, xa_tgt_os/1, xa_tgt_obj_fmt/1, xa_tgt_sym_pfx/1, xa_tgt_macho_plat/1, xa_tgt_caps_deny/1, xa_tgt_impl_chain/1, xa_tgt_apple_p/1, xa_tgt_darwin_p/1, xa_tgt_ios_p/1, xa_tgt_linux_p/1, xa_tgt_android_p/1, xa_tgt_linux_kernel_p/1, xa_tgt_windows_p/1, xa_tgt_win64_abi_p/1, xa_tgt_tc_r15_p/1, xa_tgt_wasm_p/1, xa_tgt_wasi_p/1, xa_tgt_elf_p/1, xa_tgt_coff_p/1, xa_tgt_x64_p/1, xa_tgt_a64_p/1, xa_tgt_freestanding_p/1, xa_air_trap_valid_p/1, xa_air_io_ord_p/1, xa_air_ord_valid_p/1, xa_air_kind_info_lo/1, xa_air_kind_info_hi/1, xa_air_kind_info/1, xa_air_tc_slot_info_lo/1, xa_air_tc_slot_info_mid/1, xa_air_tc_slot_info_hi/1, xa_air_tc_slot_info/1, xa_air_tc_slot_public_p/1, xa_air_tc_slot_qwords/1, xa_air_fact_valid_p/1, xa_air_fact_len_lin_term_ok_p/1, xa_air_fact_len_lin_ok_p/2, xa_air_fact_len_lin_terms_ok_p/1, xa_air_fact_peer_p/1, xa_air_fact_dyn_p/1, xa_air_op_info_h_fx/1, xa_air_op_info_h_c/1, xa_air_op_info_h_am/1, xa_air_op_info_h_nz/1, xa_air_op_info_h/1, xa_air_op_info_l_ae/1, xa_air_op_info_l_fl/1, xa_air_op_info_l_mp/1, xa_air_op_info_l_rs/1, xa_air_op_info_l_tz/1, xa_air_op_info_l/1, xa_air_op_info_v/1, xa_air_op_info_call/1, xa_air_op_info_term/1, xa_air_op_info/1, xa_air_v_err_fmt/4, xa_air_v_push_err/5, xa_air_v_nblks/1, xa_air_v_blk_at/2, xa_air_v_ninsts/1, xa_air_v_inst_at/2, xa_air_v_param_name/1, xa_air_v_param_type/1, xa_air_v_param_facts/1, xa_air_v_dst_name/1, xa_air_v_dst_type/1, xa_air_v_op_tag/1, xa_air_v_op_arg1/1, xa_air_v_op_arg2/1, xa_air_v_in_list_p/2, xa_air_v_dedup_ints_loop/3, xa_air_v_dedup_ints/1, xa_air_v_has_tag_p/2, xa_air_v_get_tag_val/2, xa_air_v_count_tag/3, xa_air_v_has_attr_p/2, xa_air_v_get_attr/2, xa_air_v_has_fact_p/2, xa_air_v_get_fact/2, xa_air_v_set_del/2, xa_air_v_set_del_params/2, xa_air_v_set_del_dsts/2, xa_air_v_set_union/3, xa_air_v_set_keys_sub_p/2, xa_air_v_set_inter_loop/4, xa_air_v_set_inter/3, xa_air_v_set_eq_p/3, xa_air_v_set_grew_p/2, xa_air_v_wl_push/3, xa_air_v_wl_push_list/3, xa_air_v_wl_init_loop/3, xa_air_v_collect_all_vars_dsts/3, xa_air_v_collect_all_vars_params/3, xa_air_v_collect_all_vars_insts/5, xa_air_v_collect_all_vars_blks/5, xa_air_v_ordered_vars/1, xa_air_v_val_entry/2, xa_air_v_val_type/2, xa_air_v_val_facts/2, xa_air_v_op_type/2, xa_air_v_type_is_p/2, xa_air_v_data_kind_val_p/1, xa_air_v_op_is_val_p/3, xa_air_v_raw_int_type_p/1, xa_air_v_float_type_p/1, xa_air_v_vec_type_p/1, xa_air_v_typing_w13_op_p/1, xa_air_v_vec_shape_p/3, xa_air_v_check_inst_typing_w13/5, xa_air_v_extract_part_bytes_ok_p/1, xa_air_v_fp_type_p/1, xa_air_v_check_mv_counts/7, xa_air_v_count_mv_types/3, xa_air_v_count_mv_ops/4, xa_air_v_count_mv_dsts/3, xa_air_v_extra_qwords_params/4, xa_air_v_extra_qwords_ops/5, xa_air_v_check_extra_args/6, xa_air_v_collect_vars_wl/2, xa_air_v_inst_vars/1, xa_air_v_term_vars/1, xa_air_v_op_flags/1, xa_air_v_op_eff/1, xa_air_v_op_extra_cap/1, xa_air_v_callee_name/1, xa_air_v_call_op_p/1, xa_air_v_eff_dep/3, xa_air_v_clo_builtin_name_p/1, xa_air_v_clo_local/2, xa_air_v_clo_ext/2, xa_air_v_dyn_thunk_p/1, xa_air_v_cap_mask_p/1, xa_air_v_clo_decl_mask/3, xa_air_v_attr_allowed/4, xa_air_v_cap_minus/2, xa_air_v_attach_eff_caps/3, xa_air_v_req_mask/2, xa_air_v_cap_atom_mask/1, xa_air_v_attrs_req_mask/2, xa_air_v_eff_seed/2, xa_air_v_eff_fp/2, xa_air_v_eff_sweep/3, xa_air_v_eff_deps_or/3, xa_air_v_eff_summs/3, xa_air_v_eff_caps_map/2, xa_air_v_fn_eff_caps/3, xa_air_v_any_call_op_p/1, xa_air_v_tailcall_op_p/1, xa_air_v_attr_eff_mask/3, xa_air_v_safepoint_op_p/5, xa_air_v_is_safepoint_p/3, xa_air_v_consuming_op_p/3, xa_air_v_is_consuming_p/1, xa_air_v_refine_info/3, xa_air_v_chain_get_fact_loop/6, xa_air_v_chain_has_fact_loop/6, xa_air_v_val_const_origin_loop/5, xa_air_v_val_immutable_p/3, xa_air_v_refine_root/5, xa_air_v_has_imm_data_arg_p/1, xa_air_rot_half/2, xa_air_rot_comb/3, xa_air_rotl_match/4, xa_air_v_term_edges_loop/3, xa_air_v_inst_handler_edges_args/3, xa_air_v_catch_edges_insts/6, xa_air_v_edges_to_succs/2, xa_air_v_add_preds/3, xa_air_v_add_in_edges/3, xa_air_v_rev_map_lists/3, xa_air_v_build_cfg_loop/9, xa_air_v_build_cfg_opts/10, xa_air_v_dfs_rpo_loop/4, xa_air_v_build_rpo_num/3, xa_air_v_chk_up/4, xa_air_v_chk_intersect/4, xa_air_v_chk_first_pred/2, xa_air_v_chk_merge_preds/4, xa_air_v_chk_pass/5, xa_air_v_compute_idom_loop/4, xa_air_v_dom_p/3, xa_air_v_check_var_dom/10, xa_air_v_check_dom_insts/10, xa_air_v_check_dom_blks/9, xa_air_v_check_unique_edge_params/9, xa_air_v_check_unique_edges_loop/8, xa_air_v_check_unique_blks_uses/8, xa_air_v_check_unique_blks/7, xa_air_l_ident_find/3, xa_air_l_ident_bkey/2, xa_air_l_ident_data/5, xa_air_ffi_nogc_p/1, xa_air_isa_info/1, xa_air_a64_sysreg_info/1, xa_air_v_check_isa_inst/5, xa_air_mk_vec_fill/2]).
@@ -1307,12 +1307,31 @@ xa_tgt_windows_p(Td) ->
 xa_tgt_win64_abi_p(Td) ->
     case al_truthy(xa_tgt_x64_p(Td)) of true -> xa_tgt_windows_p(Td); false -> nil end.
 
-%% Return true when x86-64 target pins r15 as TC instead of gs: (Windows x64 and x86-64 Android).
+%% Return true when target impl-chain list contains tag string.
+% local
+xa_tgt_impl_has_p(Xs, Tag) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> nil;
+        false -> case (al_car(Xs) =:= Tag) of
+            true -> true;
+            false -> xa_tgt_impl_has_p(al_cdr(Xs), Tag)
+        end
+    end.
+
+%% Return true when x86-64 target pins r15 as TC instead of gs: (Win64, Android x64, or Linux --lib-tc=r15).
 xa_tgt_tc_r15_p(Td) ->
     case xa_tgt_win64_abi_p(Td) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
-            case al_truthy(xa_tgt_x64_p(Td)) of true -> xa_tgt_android_p(Td); false -> nil end
+            case al_truthy(xa_tgt_x64_p(Td)) of
+                true ->
+                    case xa_tgt_android_p(Td) of
+                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                        _ ->
+                            xa_tgt_impl_has_p(al_nth(7, Td), "tc-r15")
+                    end;
+                false -> nil
+            end
     end.
 
 %% Return true when target descriptor uses the WebAssembly 32-bit ISA.

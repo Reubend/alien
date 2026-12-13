@@ -2478,7 +2478,7 @@ template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
     ),
     sexp(
       al_sym("routine"),
-      "rt_lib_attach_tc",
+      "rt_lib_attach_tc_slow",
       nullptr,
       al_sym("->"),
       sexp(al_sym("i64")),
@@ -2488,44 +2488,6 @@ template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
         sexp(al_sym("static"), sexp(al_sym("ret"), int64_t{0})),
         sexp(
           al_sym("portable"),
-          sexp(
-            al_sym("if"),
-            sexp(
-              al_sym("=="),
-              sexp(
-                al_sym("load-acq"),
-                al_sym("i64"),
-                sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_lib_init_state")),
-                int64_t{0}
-              ),
-              int64_t{1}
-            ),
-            sexp(
-              al_sym("let*"),
-              sexp(
-                sexp(
-                  al_sym("key"),
-                  al_sym("i64"),
-                  sexp(
-                    al_sym("load"),
-                    al_sym("i64"),
-                    sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_lib_tc_key")),
-                    int64_t{0}
-                  )
-                ),
-                sexp(
-                  al_sym("tc"),
-                  al_sym("i64"),
-                  sexp(al_sym("call-ext-raw"), "pthread_getspecific", int64_t{0}, al_sym("key"))
-                )
-              ),
-              sexp(
-                al_sym("if"),
-                sexp(al_sym("!="), al_sym("tc"), int64_t{0}),
-                sexp(al_sym("ret"), al_sym("tc"))
-              )
-            )
-          ),
           sexp(
             al_sym("if"),
             sexp(al_sym("!="), sexp(al_sym("call"), "rt_lib_ensure_init"), int64_t{0}),
@@ -2694,6 +2656,60 @@ template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
               sexp(al_sym("ret"), al_sym("tc"))
             )
           )
+        )
+      )
+    ),
+    sexp(
+      al_sym("routine"),
+      "rt_lib_attach_tc",
+      nullptr,
+      al_sym("->"),
+      sexp(al_sym("i64")),
+      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
+      sexp(
+        al_sym("impl"),
+        sexp(al_sym("static"), sexp(al_sym("ret"), int64_t{0})),
+        sexp(
+          al_sym("portable"),
+          sexp(
+            al_sym("if"),
+            sexp(
+              al_sym("=="),
+              sexp(
+                al_sym("load-acq"),
+                al_sym("i64"),
+                sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_lib_init_state")),
+                int64_t{0}
+              ),
+              int64_t{1}
+            ),
+            sexp(
+              al_sym("let*"),
+              sexp(
+                sexp(
+                  al_sym("key"),
+                  al_sym("i64"),
+                  sexp(
+                    al_sym("load"),
+                    al_sym("i64"),
+                    sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_lib_tc_key")),
+                    int64_t{0}
+                  )
+                ),
+                sexp(
+                  al_sym("tc"),
+                  al_sym("i64"),
+                  sexp(al_sym("call-ext-raw"), "pthread_getspecific", int64_t{0}, al_sym("key"))
+                )
+              ),
+              sexp(
+                al_sym("if"),
+                sexp(al_sym("!="), al_sym("tc"), int64_t{0}),
+                sexp(al_sym("ret"), al_sym("tc"))
+              )
+            )
+          ),
+          sexp(al_sym("tailcall"), "rt_lib_attach_tc_slow")
         )
       )
     )

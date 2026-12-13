@@ -1,0 +1,68 @@
+;;; tests/multi_target/fixtures/leaf_cabi/w4b_lib.aln -- Wave 4B-1 & 4B-2 test library (Tests #13a-#13d, #13g).
+;;; Exercises framed Tier-1/Tier-2 leaves, allocating non-leaves, NULL traps, nested C callbacks with live c-str
+;;; cleanup buffers and catch frames, runtime-owned actor threads calling C->Alien exports, and the Section 3.2
+;;; counterfactual TC[320] body-entry witness.
+
+(extern-c c-probe-sb "w4b_probe_sb" ((tag i64)) -> i64)
+(extern-c c-nest-cb "w4b_nest_cb" ((s c-str) (mode i64)) -> i64)
+(extern-c c-actor-cb "w4b_actor_cb" ((id i64)) -> i64)
+(extern-c c-reg-cb "w4b_reg_cb" ((ok (c-fn ((x i64)) -> i64)) (bad (c-fn ((x i64)) -> i64))) -> i64)
+
+(def leaf-read ((p int)) -> int (!ffi)
+  (if (> p 0) (ffi-read-u8 p 0) -1))
+
+(def leaf-write ((p int) (v int)) -> int (!ffi)
+  (progn (ffi-write-i32 p 0 v) 1))
+
+(def leaf-mix ((a int) (b int)) -> int
+  (u64* (u64-rotl (u64+ a b) 13) 11400714819323198485))
+
+(def nonleaf-alloc ((x int)) -> int
+  (len (cons x (cons (+ x 1) nil))))
+
+(def trap-err ((x int)) -> int
+  (if (> x 0) (error "w4b-boom") (+ x 10)))
+
+(def probe-entry ((x int)) -> int (!ffi)
+  (+ (c-probe-sb 1) x))
+
+(def nest-with-cleanup ((mode int)) -> int (!ffi)
+  (let ((r (c-nest-cb "outer-live-cleanup-buf" mode)))
+    (+ r 1)))
+
+(def nest-try ((mode int)) -> int (!ffi !try)
+  (let ((r (xa-try (lambda () (c-nest-cb "outer-try-cleanup-buf" mode)))))
+    (if (eq (at r 0) 'ok) (at r 1) -77)))
+
+(def inner-cstr ((s str)) -> int
+  (len s))
+
+(def cb-ok ((x int)) -> int
+  (+ x 100))
+
+(def cb-trap ((x int)) -> int
+  (if (> x 0) (error "w4b-cb-trap") (+ x 5)))
+
+(def reg-cbs () -> int (!ffi)
+  (c-reg-cb (ffi-callback cb-ok ((x i64)) -> i64)
+            (ffi-callback cb-trap ((x i64)) -> i64)))
+
+(def actor-worker ((me (pid int)) (id int)) -> int (!ffi !actors)
+  (progn (send me (c-actor-cb id)) 0))
+
+(def actor-run ((id int)) -> int (!ffi !actors)
+  (let* ((me (self))
+         (_p (spawn actor-worker (list me id))))
+    (recv)))
+
+(export-c "w4b_leaf_read" leaf-read ((p c-ptr)) -> i64)
+(export-c "w4b_leaf_write" leaf-write ((p c-ptr) (v i64)) -> i64 :on-error -5)
+(export-c "w4b_leaf_mix" leaf-mix ((a u64) (b u64)) -> u64)
+(export-c "w4b_nonleaf_alloc" nonleaf-alloc ((x i64)) -> i64)
+(export-c "w4b_trap_err" trap-err ((x i64)) -> i64 :on-error -99)
+(export-c "w4b_probe_entry" probe-entry ((x i64)) -> i64 :on-error -88)
+(export-c "w4b_nest_with_cleanup" nest-with-cleanup ((mode i64)) -> i64 :on-error -70)
+(export-c "w4b_nest_try" nest-try ((mode i64)) -> i64 :on-error -71)
+(export-c "w4b_inner_cstr" inner-cstr ((s c-str)) -> i64 :on-error -72)
+(export-c "w4b_reg_cbs" reg-cbs () -> i64 :on-error -73)
+(export-c "w4b_actor_run" actor-run ((id i64)) -> i64 :on-error -74)

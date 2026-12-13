@@ -99,6 +99,7 @@ xac_mc_hashed_opt_keys() ->
         "check-contracts",
         "lib",
         "lib-prefix",
+        "lib-tc",
         "freestanding",
         "minos",
         "sdk-version",

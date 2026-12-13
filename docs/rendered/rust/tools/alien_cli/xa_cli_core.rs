@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 249 fns, 0 structs | 55 effectful]
+// [Alien pure view (rust) | 251 fns, 0 structs | 55 effectful]
 // effects: sys-exec=7
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -1808,6 +1808,7 @@ pub fn xac_print_help() -> i64 {
     print("                            COFF .obj (Windows) or a .wasm module (wasm32); zero external tools");
     print("  --lib                     Library mode (valid with --out-obj/--link-*; required on iOS targets, implied there)");
     print("  --lib-prefix <ident>      ASCII C identifier prefix for the 5 library lifecycle exports");
+    print("  --lib-tc=gs|r15           x86-64-linux --lib TC base register: gs (default) or r15 (closed bundle, no %gs/arch_prctl)");
     print("  --freestanding            native --lib --out-obj (x86-64/aarch64-linux): zero-GC, zero-libc, 0-undef leaf .o");
     print("  --strict-c-abi            Reject narrow 61-bit i64/fixnum Alien params for C i64/int64_t export-c/callback entries");
     xac_print_help_wasm();
@@ -2348,6 +2349,24 @@ pub fn xac_take_lib_prefix(rest: XacStrList, opts: XacOpts) -> XacResult<Val> {
         } else {
             cons(None, concat("invalid --lib-prefix value: ", pfx, " (must match ^[A-Za-z_][A-Za-z0-9_]*$)"))
         }
+    }
+}
+
+/// Validate and record --lib-tc value (`gs` or `r15`).
+pub fn xac_set_lib_tc(v: String, rest: XacStrList, opts: XacOpts) -> XacResult<Val> {
+    if ((v == "gs") || (v == "r15")) {
+        xac_parse_args_loop(rest, map_put(opts, "lib-tc", v))
+    } else {
+        cons(None, concat("invalid --lib-tc value: ", v, " (expected gs or r15)"))
+    }
+}
+
+/// Consume and validate space-separated --lib-tc gs|r15.
+pub fn xac_take_lib_tc(rest: XacStrList, opts: XacOpts) -> XacResult<Val> {
+    if rest.is_none() {
+        cons(None, "missing value for --lib-tc (expected gs or r15)")
+    } else {
+        xac_set_lib_tc(head(rest), tail(rest), opts)
     }
 }
 
@@ -3024,6 +3043,10 @@ pub fn xac_parse_args_loop(args: XacStrList, opts: XacOpts) -> XacResult<Val> {
             xac_parse_args_loop(rest, map_put(opts, "a64-dotprod", "off"))
         } else if (a == "--lib-prefix") {
             xac_take_lib_prefix(rest, opts)
+        } else if (a == "--lib-tc") {
+            xac_take_lib_tc(rest, opts)
+        } else if al_truthy(&(xac_starts_with_p(a, "--lib-tc="))) {
+            xac_set_lib_tc((&a[9..a.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */), rest, opts)
         } else if (a == "--android-api") {
             xac_take_android_api(rest, opts)
         } else if (a == "--minos") {

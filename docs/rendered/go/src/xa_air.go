@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 295 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 296 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 package alien
 
@@ -1329,12 +1329,29 @@ func xaTgtWin64AbiP(td any) any {
 	return alAnd(xaTgtX64P(td), func() any { return xaTgtWindowsP(td) })
 }
 
-// Return true when x86-64 target pins r15 as TC instead of gs: (Windows x64 and x86-64 Android).
+// Return true when target impl-chain list contains tag string.
+// local
+func xaTgtImplHasP(xs any, tag any) any {
+	if (xs == nil) {
+		return nil
+	} else if alEqual(alHead(xs), tag) {
+		return true
+	} else {
+		return xaTgtImplHasP(alTail(xs), tag)
+	}
+}
+
+// Return true when x86-64 target pins r15 as TC instead of gs: (Win64, Android x64, or Linux --lib-tc=r15).
 func xaTgtTcR15P(td any) any {
 	return alOr(
 		xaTgtWin64AbiP(td),
 		func() any {
-			return alAnd(xaTgtX64P(td), func() any { return xaTgtAndroidP(td) })
+			return alAnd(
+				xaTgtX64P(td),
+				func() any {
+					return alOr(xaTgtAndroidP(td), func() any { return xaTgtImplHasP(nth(7, td), "tc-r15") })
+				},
+			)
 		},
 	)
 }

@@ -980,6 +980,8 @@ function xacUnsupportedXaoFlagsErr(opts, mode) {
     return (mode + " does not support --sdk-version");
   } else if ((!((opts.get("lib-prefix") ?? null) === null))) {
     return (mode + " does not support --lib-prefix");
+  } else if ((!((opts.get("lib-tc") ?? null) === null))) {
+    return (mode + " does not support --lib-tc");
   } else if (al_truthy((opts.get("freestanding") ?? null))) {
     return (mode + " does not support --freestanding");
   } else {

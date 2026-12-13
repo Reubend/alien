@@ -94,6 +94,10 @@ Alien supports **12 canonical targets**: 10 hosted native/WebAssembly targets fo
   - Does not resize library-thread heaps; on `wasm32`, overrides the default nursery (including under `--wasm-compact`).
 - `--lib`: Library mode (valid with `--out-obj`; implied on `aarch64-apple-ios*`, `--link-shared`, and `--link-staticlib`). Omits `_start`/`_main`, keeps all internal symbols local, tree-shakes unused CLI/REPL code, forbids mutable `defvar` globals, and exports only user `(export-c ...)` symbols plus the 5 lifecycle functions.
 - `--lib-prefix <ident>`: Optional ASCII C identifier matching `^[A-Za-z_][A-Za-z0-9_]*$` (default `""`). Applies **only** to the 5 lifecycle exports (`<pfx>alien_*`), letting multiple Alien static libraries link into one host binary without symbol collisions. User `(export-c "c_name" ...)` and `(extern-c ...)` names are never prefixed.
+- `--lib-tc=gs|r15`: Optional Thread Context base-register mode for `x86-64-linux --lib` objects (default: `gs`).
+  - `gs` keeps `%gs:` as the TC base (freeing `r15` as an extra GPR for register-heavy loops; uses `wrgsbase` or `arch_prctl(ARCH_SET_GS)` on entry/exit, skipping both when `old_gs == tc`).
+  - `r15` emits a closed-bundle object pinning `r15` as the TC base with zero `%gs:` operands, zero `rdgsbase`/`wrgsbase`, and zero `arch_prctl(ARCH_GET_GS/ARCH_SET_GS)` syscalls (matching Android x86-64 TLS hygiene and lowering non-leaf call overhead, at the cost of one fewer GPR on long loops).
+  - `--lib-tc=r15` rejects `!jit` at compile time, and `--acr --lib` rejects any explicit `--lib-tc` value (`gs` or `r15`). Separate `--lib-tc=gs` and `--lib-tc=r15` libraries coexist cleanly in the same host process when built with distinct `--lib-prefix` values.
 - `--strict-c-abi`: Reject narrow 61-bit `i64`/`fixnum` Alien target parameters when a C `i64` (`int64_t`) parameter is declared on `(export-c ...)` or `(ffi-callback ...)`, requiring full 64-bit `int` (or narrowing the C ABI parameter to `i32`/`u32`). Still permits `i64`/`fixnum` return values and C `i32`/`u32` parameters.
 - `--emit-header <path>`: Emit a deterministic C99/C++-guarded header with lifecycle declarations, callback typedefs, and user exports.
 - `--emit-modulemap <path>`: Emit a Clang/Swift modulemap for the generated header. Requires `--emit-header`.
@@ -181,7 +185,8 @@ A native `extern-c` parameter can declare a callback pointer with `(c-fn ((arg i
 
 **x86-64 host `gs:` around `extern-c` calls and standalone callbacks:**
 
-- Because x86-64 Alien addresses its Thread Context through `gs:`, `--lib` objects and standalone `--out-obj` programs whose host initialized `gs:` swap the host `gs:` base back in across every `extern-c` call (register or stack args, via `wrgsbase` or `arch_prctl(ARCH_SET_GS)`) on both main and spawned actor threads.
+- Because default `gs`-mode x86-64 Alien addresses its Thread Context through `gs:`, default `gs`-mode `--lib` objects and standalone `--out-obj` programs whose host initialized `gs:` swap the host `gs:` base back in across every `extern-c` call (register or stack args, via `wrgsbase` or `arch_prctl(ARCH_SET_GS)`) on main and spawned threads.
+- Opt-in Linux `--lib-tc=r15` `--lib` objects (like Android x86-64 and Win64) pin `r15` as the TC base instead, compiling runtime helpers live (bypassing the precompiled `gs:` runtime templates) and emitting zero `%gs:`, `rdgsbase`/`wrgsbase`, or `arch_prctl` GS syscalls across exports, `extern-c` calls, and spawned threads.
 - Standalone `--out-obj` programs whose host left `gs:` unset (glibc default, which keeps TLS in `fs:`) skip both swaps so `extern-c` matches a plain C call; called C code must leave `gs:` unchanged.
 - Standalone `export-c` and `ffi-callback` entries recover the Alien TC via stack-range-checked `rt_sa_main_tc` (lock-free) or the spawned-thread registry (`rt_sa_thr_head` under `rt_sa_thr_lock`), save `old_gs`, install the TC without clobbering `TC[70032]` on nested calls, and restore `old_gs` on exit (failing closed with `0` on foreign threads).
 - AArch64 keeps the TC in `x28` and never touches `TPIDR_EL0` around C calls.
@@ -446,7 +451,8 @@ The POSIX lifecycle details below apply to Linux and Apple. Win64 uses Windows T
 
 - **Thread safety & reentrancy:**
   - Calling `<pfx>alien_lib_init()` explicitly is recommended, though the first `export-c` call initializes lazily.
-  - Each calling OS thread lazily attaches a private TC in `pthread_key_t` (lock-free on hot paths, cleaned up on thread exit), supporting reentrant `C -> Alien -> C -> Alien` calls and GC across C frames.
+  - Each calling OS thread lazily attaches a private TC in `pthread_key_t` (lock-free on hot paths, cleaned up on thread exit), supporting synchronous reentrant `C -> Alien -> C -> Alien` calls and GC across C frames.
+  - **Async-signal reentry is excluded:** invoking any Alien `export-c` symbol, callback trampoline, or lifecycle function from an asynchronous signal handler (especially on a thread already inside the library) is unsupported and Undefined Behavior.
 - **Fault containment:**
   - Alien traps never unwind across C/C++/Swift frames or call `_exit`. Instead, the trampoline cleans up arenas and temp buffers, saves the UTF-8 error for `<pfx>alien_last_error()`, and returns the export's `:on-error` integer sentinel (default `0`, `0.0`, or `NULL`).
   - Throwing C++ exceptions, calling `longjmp()`, or POSIX thread cancellation across active Alien frames is Undefined Behavior.

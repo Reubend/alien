@@ -1140,6 +1140,14 @@
          (bundle (xa-obj-leaf-attach (xa-obj-x64-emit-bundle-with-tmpl ncode ndata (cadr rt-split) gdefs ext-syms bopts rt-pos rt-sdefs rt-cacc) ncode "x86-64" (if lib-p exp-csyms nil))))
     (xa-obj-emit-elf-with-dbg bundle modf tgt-desc)))
 
+;; Emit x86-64 `rt_thr_pthread_start` trampoline when needed (tc-r15 clean on Linux `--lib-tc=r15`, else gs:).
+(def- xa-obj-x64-pthr-ir (win64-p tc-r15-p uses-jit-p pre-refs sa-p)
+  (cond
+    ((or win64-p (and (not uses-jit-p) (not (xa-sb-has-p "rt_thr_pthread_start" pre-refs))))
+     nil)
+    (tc-r15-p (xa-be-x64-emit-pthread-start-tramp-r15 sa-p))
+    (t (xa-be-x64-emit-pthread-start-tramp sa-p))))
+
 ;; Emit x86-64 relocatable ELF64 or PE/COFF .obj bytes from prepared cmod, user lmod, and target options.
 (def xa-obj-finish-x64 (cmod0 lmod top-fn fn-lbl-map data-map lib-p lib-pfx exps exts tgt-desc nursery-bytes check-p) (!fs-ro !try)
   (let* ((tc-r15-p (and (not (null tgt-desc)) (xa-tgt-tc-r15-p tgt-desc)))
@@ -1151,6 +1159,7 @@
          (cbs (xa-ffi-collect-callbacks cmod0))
          (has-ffi (or (not (null exps)) (not (null exts)) (not (null cbs))))
          (uses-jit-p (xa-air-m4b-mod-uses-jit-p lmod bclo-pre))
+         (_jchk (if (and tc-r15-p (not win64-p) (not android-p) uses-jit-p) (error "Target error: --lib-tc=r15 cannot be combined with !jit") t))
          (coff-p (and (not (null tgt-desc)) (xa-tgt-coff-p tgt-desc)))
          (shake-p (and lib-p (or (pairp exps) (pairp cbs)) (not uses-jit-p) (not coff-p)
                        (not (xa-cmod-sandbox-p cmod0)) (null (xa-cmod-xcmprof cmod0))))
@@ -1197,8 +1206,8 @@
              (bclo-refs1 (xa-air-m4b-merge-bclos bclo-refs0 (xa-air-rt-collect-bclo-refs rt-mod cmod0)))
              (rt-mod-data (xa-air-mod-data rt-mod))
              (rt-dm (xa-air-build-data-map-loop rt-mod-data (map)))
-             ;; x86-64 Android starts runtime threads with Bionic pthread_create through the tc-r15 machine trampoline.
-             (pswap (xa-obj-x64-android-pthread-swap android-p (xa-air-mod-funcs rt-mod)))
+             ;; POSIX tc-r15 objects swap rt_pal_pthread_trampoline for the tc-r15 machine trampoline when referenced.
+             (pswap (xa-obj-x64-android-pthread-swap (and tc-r15-p (not win64-p)) (xa-air-mod-funcs rt-mod)))
              (rr (xa-obj-x64-compile-rt-td (car pswap) rt-lbl-map rt-dm cmod2 ra-tgt tgt-desc))
              (cmod3 (car rr))
              (rt-irs (cdr rr))
@@ -1237,8 +1246,7 @@
              (tramp-base (xa-obj-x64-tramps-shaken tc-r15-p android-p win64-p (or lib-p has-ffi) uses-jit-p
                            (xa-obj-a64-has-fn-p rt-fns "rt_gc_run") (xa-rt-ffi-bmi2-needed-p-fns rt-fns)
                            pre-refs (cdr pswap)))
-             (pthr-ir (if (or tc-r15-p win64-p (and (not uses-jit-p) (not (xa-sb-has-p "rt_thr_pthread_start" pre-refs))))
-                        nil (xa-be-x64-emit-pthread-start-tramp sa-p)))
+             (pthr-ir (xa-obj-x64-pthr-ir win64-p tc-r15-p uses-jit-p pre-refs sa-p))
              (stub-refs (if uses-jit-p
                           nil
                           (xa-obj-x64-collect-ref-lbls pthr-ir (xa-obj-x64-collect-ref-lbls tramp-base pre-refs))))
@@ -2008,6 +2016,16 @@
           ((equal a "--lib") (xa-obj-cli-parse rest (put opts "lib" t)))
           ((equal a "--freestanding") (xa-obj-cli-parse rest (put opts "freestanding" t)))
           ((equal a "--lib-prefix") (xa-obj-cli-parse (cdr rest) (put opts "lib-prefix" (car rest))))
+          ((equal a "--lib-tc")
+           (let ((v (if (null rest) "" (car rest))))
+             (if (or (equal v "gs") (equal v "r15"))
+               (xa-obj-cli-parse (cdr rest) (put opts "lib-tc" v))
+               (error (cat "xa-compile-air-obj-cli: invalid --lib-tc value: " v " (expected gs or r15)")))))
+          ((and (fx> (len a) 9) (equal (sub a 0 9) "--lib-tc="))
+           (let ((v (sub a 9 (len a))))
+             (if (or (equal v "gs") (equal v "r15"))
+               (xa-obj-cli-parse rest (put opts "lib-tc" v))
+               (error (cat "xa-compile-air-obj-cli: invalid --lib-tc value: " v " (expected gs or r15)")))))
           ((equal a "--emit-header") (xa-obj-cli-parse (cdr rest) (put opts "emit-header" (car rest))))
           ((equal a "--emit-modulemap") (xa-obj-cli-parse (cdr rest) (put opts "emit-modulemap" (car rest))))
           ((equal a "--minos") (xa-obj-cli-parse (cdr rest) (put opts "minos" (car rest))))
@@ -2110,6 +2128,14 @@
       (xa-fs-compile-cli av)
       (xa-compile-air-obj-cli-hosted av))))
 
+;; Return target descriptor td with decoupled tc-r15 enabled (denies !jit via bitwise OR `fxor`; preserves OS name and trailing slots).
+(def xa-tgt-with-tc-r15 (td)
+  (if (or (null td) (xa-tgt-tc-r15-p td))
+    td
+    (xa-append-fast (list (nth 0 td) (nth 1 td) (nth 2 td) (nth 3 td) (nth 4 td) (nth 5 td)
+                          (fxor (nth 6 td) (xa-air-cap-bit "jit")) (cons "tc-r15" (nth 7 td)))
+      (cdr (cdr (cdr (cdr (cdr (cdr (cdr (cdr td)))))))))))
+
 ;; Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets.
 (def- xa-compile-air-obj-cli-hosted (av) (!io !fs !exec !try !jit)
   (xa-compile-air-obj-cli-opts (xa-obj-cli-parse av (xa-obj-cli-hosted-defaults))))
@@ -2143,19 +2169,28 @@
          ;; Descriptor slot 8 carries the --wasm-* map (wasm32, with optional "dbg") or `-g` source description
          ;; (+ prebuilt ctx for ELF64/Mach-O 64/Android/Win64 COFF); unset keeps 8 slots.
          (tname (xa-tgt-name td0))
+         (lib-p (not (null (get opts "lib"))))
+         (fs-p (not (null (get opts "freestanding"))))
+         (lib-tc (get opts "lib-tc"))
+         (_ltchk (cond
+                   ((null lib-tc) t)
+                   ((not lib-p) (error "Target error: --lib-tc requires --lib"))
+                   ((not (equal tname "x86-64-linux"))
+                    (error (cat "Target error: --lib-tc is only supported on x86-64-linux --lib, got " (str tname))))
+                   (fs-p (error "Target error: --lib-tc cannot be combined with --freestanding"))
+                   (t t)))
+         (td0b (if (equal lib-tc "r15") (xa-tgt-with-tc-r15 td0) td0))
          (adbg (cond
                  ((null (get opts "debug-comp-dir")) nil)
-                 ((or (xa-tgt-apple-p td0) (xa-tgt-android-p td0) (xa-tgt-coff-p td0)
+                 ((or (xa-tgt-apple-p td0b) (xa-tgt-android-p td0b) (xa-tgt-coff-p td0b)
                       (equal tname "x86-64-linux") (equal tname "aarch64-linux"))
                   (let ((d0 (xa-dwarf-obj-cli-dbg opts))) (append d0 (list (xa-dws-ctx (nth 1 d0))))))
                  (t nil)))
-         (wdbg (if (and (xa-tgt-wasm-p td0) (not (null (get opts "debug-comp-dir")))) (xa-dwarf-obj-cli-dbg opts) nil))
+         (wdbg (if (and (xa-tgt-wasm-p td0b) (not (null (get opts "debug-comp-dir")))) (xa-dwarf-obj-cli-dbg opts) nil))
          (wo1 (if (null wdbg) wo (put (if (null wo) (map) wo) "dbg" wdbg)))
-         (td (cond ((not (null wo1)) (xa-append-fast td0 (list wo1)))
-                   ((not (null adbg)) (xa-obj-leaf-twin-td (xa-append-fast td0 (list adbg)) opts))
-                   (t (xa-obj-leaf-twin-td td0 opts))))
-         (lib-p (not (null (get opts "lib"))))
-         (fs-p (not (null (get opts "freestanding"))))
+         (td (cond ((not (null wo1)) (xa-append-fast td0b (list wo1)))
+                   ((not (null adbg)) (xa-obj-leaf-twin-td (xa-append-fast td0b (list adbg)) opts))
+                   (t (xa-obj-leaf-twin-td td0b opts))))
          (_fchk (if (or (not fs-p)
                         (and lib-p (null wo) (or (equal tname "x86-64-linux") (equal tname "aarch64-linux"))))
                   t

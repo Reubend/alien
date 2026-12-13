@@ -1606,6 +1606,11 @@ pub fn xa_acr_compile_a64_obj_cli() -> Val {
     } else {
         panic!("{}", "xa-acr-compile-a64-obj-cli: missing --file <path.aln>")
     };
+    let _chk_ltc = if (!opts.get("lib-tc").is_none()) {
+        panic!("{}", concat("Target error: --acr cannot be combined with --lib-tc=", opts.get("lib-tc")))
+    } else {
+        true
+    };
     let _chk3 = xa_acr_a64_check_obj_target(tgt);
     let forms = xa_obj_read_forms_loop(vec![file_path], None);
     xa_acr_obj_write_outputs(

@@ -3526,6 +3526,11 @@ pub fn xa_acr_compile_x64_obj_cli() -> Val {
     } else {
         panic!("{}", "xa-acr-compile-x64-obj-cli: missing --file <path.aln>")
     };
+    let _chk3 = if (!opts.get("lib-tc").is_none()) {
+        panic!("{}", concat("Target error: --acr cannot be combined with --lib-tc=", opts.get("lib-tc")))
+    } else {
+        true
+    };
     let forms = xa_obj_read_forms_loop(vec![file_path], None);
     xa_acr_obj_write_outputs(opts, out_obj, xa_acr_compile_x64_obj_td_fpc(forms, tgt, o2, true, lib_p, lib_pfx, xa_obj_main_nursery_bytes_td(opts.get("gc-size"), xa_tgt_lookup(tgt)), opts.get("fp-contract")))
 }

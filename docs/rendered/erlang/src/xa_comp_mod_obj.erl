@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 210 fns, 0 structs | 24 effectful]
+% [Alien pure view (erlang) | 212 fns, 0 structs | 24 effectful]
 -module(alien_mod).
--export([xa_obj_parse_ver_parts/5, xa_obj_parse_ver/1, xa_obj_export_fn_names/2, xa_obj_export_c_syms/2, xa_obj_cb_fn_names/2, xa_air_prep_cmod_mt/7, xa_air_prep_cmod_mt_stash/8, xa_obj_rt_extra_roots/3, xa_obj_rt_extra_roots_opts/4, xa_obj_rt_roots_for/4, xa_obj_allowed_exts/1, xa_obj_allowed_exts_td/2, xa_obj_str_set_loop/2, xa_obj_extern_c_syms/2, xa_obj_check_exts/2, xa_obj_check_extern_collisions/2, xa_obj_x64_check_dup_labels/3, xa_obj_a64_check_dup_labels/3, xa_obj_pair_key_set/2, xa_obj_a64_label_set/2, xa_obj_init_rt_roots_for/2, xa_obj_init_rt_roots/1, xa_obj_resolve_fn_lbl/2, xa_obj_pick_entry_lbl/1, xa_obj_x64_compile_fns_td/7, xa_obj_x64_compile_fns_td_ir/8, xa_obj_x64_compile_rt_td/6, xa_obj_x64_compile_fns/5, xa_obj_flatten_irs_rev/2, xa_obj_x64_emit_tramps_td/5, xa_obj_x64_emit_tramps/4, xa_obj_x64_pro_r15/2, xa_obj_x64_epi_r15/1, xa_obj_x64_init_program_ir_for/4, xa_obj_x64_init_program_ir_opts/3, xa_obj_x64_init_program_ir/2, xa_obj_x64_collect_defs/2, xa_obj_x64_collect_exts/4, xa_obj_a64_compile_fns/6, xa_obj_a64_compile_fns_nhr/8, xa_obj_a64_emit_tramps_indexed_loop/9, xa_obj_a64_emit_tramps_indexed/8, xa_obj_a64_emit_tramps_opts/6, xa_obj_a64_emit_tramps/5, xa_obj_a64_has_fn_p/2, xa_obj_a64_apple_pthread_swap/2, xa_obj_x64_android_pthread_swap/2, xa_obj_a64_darwin_main_roots/3, xa_obj_a64_strip_clone_loop/2, xa_obj_a64_rt_tramps_shaken/8, xa_obj_a64_rt_tramps_opts/5, xa_obj_a64_rt_tramps/2, xa_obj_norm_cb_params_loop/2, xa_obj_norm_cbs_for_x64_loop/2, xa_obj_sa_anchor_p/3, xa_obj_ir_insert_after/4, xa_obj_x64_standalone_cb_enter_ir/1, xa_obj_x64_sa_anchor_data/0, xa_obj_a64_sa_anchor_data/0, xa_obj_x64_sa_anchor_main/2, xa_obj_a64_sa_anchor_main/1, xa_obj_finish_x64/12, xa_obj_a64_jit_roots/2, xa_obj_a64_irs_label_set/2, xa_obj_a64_jit_syms/5, xa_obj_a64_build_ir/13, xa_obj_a64_build_bundle/7, xa_obj_finish_a64/14, xa_obj_last_slash_loop/3, xa_obj_path_basename/1, xa_obj_strip_trail_us/1, xa_obj_sanitize_modname_loop/4, xa_obj_path_comps_loop/4, xa_obj_drop_common/2, xa_obj_dotdot_loop/2, xa_obj_join_comps/2, xa_obj_abs_path_p/1, xa_obj_norm_dots_loop/2, xa_obj_abs_comps/2, xa_obj_modmap_hdr_ref/3, xa_obj_safe_cwd/0, xa_obj_modname_ok_p/1, xa_obj_modmap_name/2, xa_compile_air_obj_opts/15, xa_obj_prep_lmod/12, xa_obj_prep_lmod_fpc/13, xa_obj_wasm_no_simd_p/1, xa_obj_wasm_compact_p/1, xa_obj_add_fn_attr_mod/2, xa_obj_add_fn_attr_fns/3, xa_obj_no_loop_vec_mod/1, xa_obj_no_loop_vec_fns/2, xa_obj_wasm_nosimd_check_cli/0, xa_obj_finish_isa/9, xa_compile_air_obj_opts_stash/16, xa_compile_air_obj_opts_ir/17, xa_compile_air_obj_opts_ir_fpc/18, xa_compile_air_obj/13, xa_obj_cli_after_dd/1, xa_cli_verify_ir_p/0, xa_obj_split_lines_loop/5, xa_obj_read_forms_loop/2, xa_obj_cli_parse/2, xa_obj_cli_parse_get/2, xa_obj_cli_wasm_pages/2, xa_obj_cli_wasm_stack_kib/2, xa_obj_cli_wasm_opt/3, xa_obj_main_nursery_bytes/1, xa_obj_main_nursery_bytes_td/2, xa_compile_air_obj_cli/0, xa_obj_cli_hosted_defaults/0, xa_compile_air_obj_cli_opts/1, xa_umac_std_def_names/2, xa_umac_scratch_roots/3, xa_umac_scratch_shake/3, xa_mpm_reject/1, xa_mpm_head/1, xa_mpm_split_body/3, xa_mpm_macro_names/2, xa_mpm_chk_export_syms/2, xa_mpm_chk_headers/2, xa_mpm_export_set/2, xa_mpm_put_syms/2, xa_mpm_def_names/2, xa_mpm_chk_exports_kept/3, xa_mpm_chk_no_decls/1, xa_mpm_body_prep/1, xa_mpm_body_post/2, xa_mpm_flat_prep/1, xa_mpm_flat_post/2, xa_mpm_sym_set_loop/2, xa_mpm_chk_wave_syms_loop/2, xa_mpm_run_waves/3, xa_mpm_flatten/1, xa_mpm_mg_span/1, xa_mpm_digits_end/3, xa_mpm_canon_loop/4, xa_mpm_tokens_eq/2, xa_mpm_alpha_eq/2, xa_mpm_unwrap/2, xa_mpm_chk_mod_shape/2, xa_mpm_chk_deps/1, xa_mpm_butlast/2, xa_mpm_last/1, xa_expand_module_private_macros_source/1]).
+-export([xa_obj_parse_ver_parts/5, xa_obj_parse_ver/1, xa_obj_export_fn_names/2, xa_obj_export_c_syms/2, xa_obj_cb_fn_names/2, xa_air_prep_cmod_mt/7, xa_air_prep_cmod_mt_stash/8, xa_obj_rt_extra_roots/3, xa_obj_rt_extra_roots_opts/4, xa_obj_rt_roots_for/4, xa_obj_allowed_exts/1, xa_obj_allowed_exts_td/2, xa_obj_str_set_loop/2, xa_obj_extern_c_syms/2, xa_obj_check_exts/2, xa_obj_check_extern_collisions/2, xa_obj_x64_check_dup_labels/3, xa_obj_a64_check_dup_labels/3, xa_obj_pair_key_set/2, xa_obj_a64_label_set/2, xa_obj_init_rt_roots_for/2, xa_obj_init_rt_roots/1, xa_obj_resolve_fn_lbl/2, xa_obj_pick_entry_lbl/1, xa_obj_x64_compile_fns_td/7, xa_obj_x64_compile_fns_td_ir/8, xa_obj_x64_compile_rt_td/6, xa_obj_x64_compile_fns/5, xa_obj_flatten_irs_rev/2, xa_obj_x64_emit_tramps_td/5, xa_obj_x64_emit_tramps/4, xa_obj_x64_pro_r15/2, xa_obj_x64_epi_r15/1, xa_obj_x64_init_program_ir_for/4, xa_obj_x64_init_program_ir_opts/3, xa_obj_x64_init_program_ir/2, xa_obj_x64_collect_defs/2, xa_obj_x64_collect_exts/4, xa_obj_a64_compile_fns/6, xa_obj_a64_compile_fns_nhr/8, xa_obj_a64_emit_tramps_indexed_loop/9, xa_obj_a64_emit_tramps_indexed/8, xa_obj_a64_emit_tramps_opts/6, xa_obj_a64_emit_tramps/5, xa_obj_a64_has_fn_p/2, xa_obj_a64_apple_pthread_swap/2, xa_obj_x64_android_pthread_swap/2, xa_obj_a64_darwin_main_roots/3, xa_obj_a64_strip_clone_loop/2, xa_obj_a64_rt_tramps_shaken/8, xa_obj_a64_rt_tramps_opts/5, xa_obj_a64_rt_tramps/2, xa_obj_norm_cb_params_loop/2, xa_obj_norm_cbs_for_x64_loop/2, xa_obj_sa_anchor_p/3, xa_obj_ir_insert_after/4, xa_obj_x64_standalone_cb_enter_ir/1, xa_obj_x64_sa_anchor_data/0, xa_obj_a64_sa_anchor_data/0, xa_obj_x64_sa_anchor_main/2, xa_obj_a64_sa_anchor_main/1, xa_obj_finish_x64/12, xa_obj_a64_jit_roots/2, xa_obj_a64_irs_label_set/2, xa_obj_a64_jit_syms/5, xa_obj_a64_build_ir/13, xa_obj_a64_build_bundle/7, xa_obj_finish_a64/14, xa_obj_last_slash_loop/3, xa_obj_path_basename/1, xa_obj_strip_trail_us/1, xa_obj_sanitize_modname_loop/4, xa_obj_path_comps_loop/4, xa_obj_drop_common/2, xa_obj_dotdot_loop/2, xa_obj_join_comps/2, xa_obj_abs_path_p/1, xa_obj_norm_dots_loop/2, xa_obj_abs_comps/2, xa_obj_modmap_hdr_ref/3, xa_obj_safe_cwd/0, xa_obj_modname_ok_p/1, xa_obj_modmap_name/2, xa_compile_air_obj_opts/15, xa_obj_prep_lmod/12, xa_obj_prep_lmod_fpc/13, xa_obj_wasm_no_simd_p/1, xa_obj_wasm_compact_p/1, xa_obj_add_fn_attr_mod/2, xa_obj_add_fn_attr_fns/3, xa_obj_no_loop_vec_mod/1, xa_obj_no_loop_vec_fns/2, xa_obj_wasm_nosimd_check_cli/0, xa_obj_finish_isa/9, xa_compile_air_obj_opts_stash/16, xa_compile_air_obj_opts_ir/17, xa_compile_air_obj_opts_ir_fpc/18, xa_compile_air_obj/13, xa_obj_cli_after_dd/1, xa_cli_verify_ir_p/0, xa_obj_split_lines_loop/5, xa_obj_read_forms_loop/2, xa_obj_cli_parse/2, xa_obj_cli_parse_get/2, xa_obj_cli_wasm_pages/2, xa_obj_cli_wasm_stack_kib/2, xa_obj_cli_wasm_opt/3, xa_obj_main_nursery_bytes/1, xa_obj_main_nursery_bytes_td/2, xa_compile_air_obj_cli/0, xa_tgt_with_tc_r15/1, xa_obj_cli_hosted_defaults/0, xa_compile_air_obj_cli_opts/1, xa_umac_std_def_names/2, xa_umac_scratch_roots/3, xa_umac_scratch_shake/3, xa_mpm_reject/1, xa_mpm_head/1, xa_mpm_split_body/3, xa_mpm_macro_names/2, xa_mpm_chk_export_syms/2, xa_mpm_chk_headers/2, xa_mpm_export_set/2, xa_mpm_put_syms/2, xa_mpm_def_names/2, xa_mpm_chk_exports_kept/3, xa_mpm_chk_no_decls/1, xa_mpm_body_prep/1, xa_mpm_body_post/2, xa_mpm_flat_prep/1, xa_mpm_flat_post/2, xa_mpm_sym_set_loop/2, xa_mpm_chk_wave_syms_loop/2, xa_mpm_run_waves/3, xa_mpm_flatten/1, xa_mpm_mg_span/1, xa_mpm_digits_end/3, xa_mpm_canon_loop/4, xa_mpm_tokens_eq/2, xa_mpm_alpha_eq/2, xa_mpm_unwrap/2, xa_mpm_chk_mod_shape/2, xa_mpm_chk_deps/1, xa_mpm_butlast/2, xa_mpm_last/1, xa_expand_module_private_macros_source/1]).
 
 %% Parse a dotted major.minor[.patch] Apple version string into packed Mach-O LC_BUILD_VERSION u32 (0 if nil/empty).
 xa_obj_parse_ver_parts(S, I, N, Cur, Parts) ->
@@ -2166,6 +2166,19 @@ xa_obj_finish_x64_tmpl(Cmod0, TopFn, LibP, LibPfx, Exps, Exts, TgtDesc, RaTgt, B
     ),
     xa_obj_emit_elf_with_dbg(Bundle, Modf, TgtDesc).
 
+%% Emit x86-64 `rt_thr_pthread_start` trampoline when needed (tc-r15 clean on Linux `--lib-tc=r15`, else gs:).
+% local
+xa_obj_x64_pthr_ir(Win64P, TcR15P, UsesJitP, PreRefs, SaP) ->
+    case (al_truthy(Win64P) orelse
+        ((not al_truthy(UsesJitP)) andalso
+            (not al_truthy(xa_sb_has_p("rt_thr_pthread_start", PreRefs))))) of
+        true -> nil;
+        false -> case al_truthy(TcR15P) of
+            true -> xa_be_x64_emit_pthread_start_tramp_r15(SaP);
+            false -> xa_be_x64_emit_pthread_start_tramp(SaP)
+        end
+    end.
+
 %% Emit x86-64 relocatable ELF64 or PE/COFF .obj bytes from prepared cmod, user lmod, and target options.
 % !caps: (!fs-ro !try)
 xa_obj_finish_x64(Cmod0, Lmod, TopFn, FnLblMap, DataMap, LibP, LibPfx, Exps, Exts, TgtDesc, NurseryBytes, CheckP) ->
@@ -2192,6 +2205,13 @@ xa_obj_finish_x64(Cmod0, Lmod, TopFn, FnLblMap, DataMap, LibP, LibPfx, Exps, Ext
         (not (Exts =:= nil orelse Exts =:= [])) orelse
         (not (Cbs =:= nil orelse Cbs =:= []))),
     UsesJitP = xa_air_m4b_mod_uses_jit_p(Lmod, BcloPre),
+    _Jchk = case (al_truthy(TcR15P) andalso
+        (not al_truthy(Win64P)) andalso
+        (not al_truthy(AndroidP)) andalso
+        al_truthy(UsesJitP)) of
+        true -> error("Target error: --lib-tc=r15 cannot be combined with !jit");
+        false -> true
+    end,
     CoffP = case (not (TgtDesc =:= nil orelse TgtDesc =:= [])) of
         true ->
             xa_tgt_coff_p(TgtDesc);
@@ -2358,7 +2378,10 @@ end, ObjAlts)
                     BcloRefs1 = xa_air_m4b_merge_bclos(BcloRefs0, xa_air_rt_collect_bclo_refs(RtMod, Cmod0)),
                     RtModData = xa_air_mod_data(RtMod),
                     RtDm = xa_air_build_data_map_loop(RtModData, #{}),
-                    Pswap = xa_obj_x64_android_pthread_swap(AndroidP, xa_air_mod_funcs(RtMod)),
+                    Pswap = xa_obj_x64_android_pthread_swap(
+                        case al_truthy(TcR15P) of true -> (not al_truthy(Win64P)); false -> nil end,
+                        xa_air_mod_funcs(RtMod)
+                    ),
                     Rr = xa_obj_x64_compile_rt_td(al_car(Pswap), RtLblMap, RtDm, Cmod2, RaTgt, TgtDesc),
                     Cmod3 = al_car(Rr),
                     RtIrs = al_cdr(Rr),
@@ -2416,13 +2439,7 @@ end, ObjAlts)
                         PreRefs,
                         al_cdr(Pswap)
                     ),
-                    PthrIr = case (al_truthy(TcR15P) orelse
-                        al_truthy(Win64P) orelse
-                        ((not al_truthy(UsesJitP)) andalso
-                            (not al_truthy(xa_sb_has_p("rt_thr_pthread_start", PreRefs))))) of
-                        true -> nil;
-                        false -> xa_be_x64_emit_pthread_start_tramp(SaP)
-                    end,
+                    PthrIr = xa_obj_x64_pthr_ir(Win64P, TcR15P, UsesJitP, PreRefs, SaP),
                     StubRefs = case al_truthy(UsesJitP) of
                         true -> nil;
                         false -> xa_obj_x64_collect_ref_lbls(PthrIr, xa_obj_x64_collect_ref_lbls(TrampBase, PreRefs))
@@ -4077,55 +4094,72 @@ xa_obj_cli_parse(Av, Opts) ->
                                 true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "freestanding", true));
                                 false -> case (A =:= "--lib-prefix") of
                                     true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "lib-prefix", al_car(Rest)));
-                                    false -> case (A =:= "--emit-header") of
-                                        true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "emit-header", al_car(Rest)));
-                                        false -> case (A =:= "--emit-modulemap") of
-                                            true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "emit-modulemap", al_car(Rest)));
-                                            false -> case (A =:= "--minos") of
-                                                true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "minos", al_car(Rest)));
-                                                false -> case (A =:= "--sdk-version") of
-                                                    true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "sdk-version", al_car(Rest)));
-                                                    false -> case (A =:= "-O1") of
-                                                        true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "o2", nil));
-                                                        false -> case (A =:= "-O2") of
-                                                            true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "o2", true));
-                                                            false -> case (A =:= "-Os") of
-                                                                true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "o2", size));
-                                                                false -> case (A =:= "--caps") of
-                                                                    true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "caps", al_car(Rest)));
-                                                                    false -> case (A =:= "--no-typecheck") of
-                                                                        true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "tc", true));
-                                                                        false -> case (A =:= "--strict-types") of
-                                                                            true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "tc", strict));
-                                                                            false -> case (A =:= "--strict-c-abi") of
-                                                                                true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "strict-c-abi", true));
-                                                                                false -> case (A =:= "--shake") of
-                                                                                    true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "shake", true));
-                                                                                    false -> case (A =:= "--no-shake") of
-                                                                                        true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "shake", nil));
-                                                                                        false -> case (A =:= "--check-contracts") of
-                                                                                            true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "contracts", true));
-                                                                                            false -> case (A =:= "--verify-ir") of
-                                                                                                true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "verify-ir", true));
-                                                                                                false -> case ((A =:= "--fp-contract=fast") orelse (A =:= "--fp-contract=off")) of
-                                                                                                    true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "fp-contract", al_sub(A, 14, al_len(A))));
-                                                                                                    false -> case (A =:= "--eval-host") of
-                                                                                                        true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "eval-host", true));
-                                                                                                        false -> case ((A =:= "--a64-lse") orelse (A =:= "--no-a64-lse")) of
-                                                                                                            true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "a64-lse", (A =:= "--a64-lse")));
-                                                                                                            false -> case ((A =:= "--a64-dotprod") orelse (A =:= "--no-a64-dotprod")) of
-                                                                                                                true -> xa_obj_cli_parse(Rest, Opts_1);
-                                                                                                                false -> case (A =:= "--file") of
-                                                                                                                    true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "file", al_car(Rest)));
-                                                                                                                    false -> case (A =:= "--aln-manifest") of
-                                                                                                                        true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "manifest", al_car(Rest)));
-                                                                                                                        false -> case (A =:= "--mod-cache") of
-                                                                                                                            true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "mod-cache", al_car(Rest)));
-                                                                                                                            false -> case (A =:= "--mod-cache-comp-fp") of
-                                                                                                                                true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "mod-cache-comp-fp", al_car(Rest)));
-                                                                                                                                false -> case ((al_len(A) > 7) andalso (al_sub(A, 0, 7) =:= "--wasm-")) of
-                                                                                                                                    true -> xa_obj_cli_wasm_opt(A, Rest, Opts_1);
-                                                                                                                                    false -> xa_dwarf_obj_cli_opt(A, Rest, Opts_1)
+                                    false -> case (A =:= "--lib-tc") of
+                                        true -> V = case (Rest =:= nil orelse Rest =:= []) of
+                                            true -> "";
+                                            false -> al_car(Rest)
+                                        end,
+                                        case ((V =:= "gs") orelse (V =:= "r15")) of
+                                            true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "lib-tc", V));
+                                            false -> error(("xa-compile-air-obj-cli: invalid --lib-tc value: " ++ V ++ " (expected gs or r15)"))
+                                        end;
+                                        false -> case ((al_len(A) > 9) andalso (al_sub(A, 0, 9) =:= "--lib-tc=")) of
+                                            true -> V_1 = al_sub(A, 9, al_len(A)),
+                                            case ((V_1 =:= "gs") orelse (V_1 =:= "r15")) of
+                                                true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "lib-tc", V_1));
+                                                false -> error(("xa-compile-air-obj-cli: invalid --lib-tc value: " ++ V_1 ++ " (expected gs or r15)"))
+                                            end;
+                                            false -> case (A =:= "--emit-header") of
+                                                true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "emit-header", al_car(Rest)));
+                                                false -> case (A =:= "--emit-modulemap") of
+                                                    true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "emit-modulemap", al_car(Rest)));
+                                                    false -> case (A =:= "--minos") of
+                                                        true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "minos", al_car(Rest)));
+                                                        false -> case (A =:= "--sdk-version") of
+                                                            true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "sdk-version", al_car(Rest)));
+                                                            false -> case (A =:= "-O1") of
+                                                                true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "o2", nil));
+                                                                false -> case (A =:= "-O2") of
+                                                                    true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "o2", true));
+                                                                    false -> case (A =:= "-Os") of
+                                                                        true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "o2", size));
+                                                                        false -> case (A =:= "--caps") of
+                                                                            true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "caps", al_car(Rest)));
+                                                                            false -> case (A =:= "--no-typecheck") of
+                                                                                true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "tc", true));
+                                                                                false -> case (A =:= "--strict-types") of
+                                                                                    true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "tc", strict));
+                                                                                    false -> case (A =:= "--strict-c-abi") of
+                                                                                        true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "strict-c-abi", true));
+                                                                                        false -> case (A =:= "--shake") of
+                                                                                            true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "shake", true));
+                                                                                            false -> case (A =:= "--no-shake") of
+                                                                                                true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "shake", nil));
+                                                                                                false -> case (A =:= "--check-contracts") of
+                                                                                                    true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "contracts", true));
+                                                                                                    false -> case (A =:= "--verify-ir") of
+                                                                                                        true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "verify-ir", true));
+                                                                                                        false -> case ((A =:= "--fp-contract=fast") orelse (A =:= "--fp-contract=off")) of
+                                                                                                            true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "fp-contract", al_sub(A, 14, al_len(A))));
+                                                                                                            false -> case (A =:= "--eval-host") of
+                                                                                                                true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "eval-host", true));
+                                                                                                                false -> case ((A =:= "--a64-lse") orelse (A =:= "--no-a64-lse")) of
+                                                                                                                    true -> xa_obj_cli_parse(Rest, al_put(Opts_1, "a64-lse", (A =:= "--a64-lse")));
+                                                                                                                    false -> case ((A =:= "--a64-dotprod") orelse (A =:= "--no-a64-dotprod")) of
+                                                                                                                        true -> xa_obj_cli_parse(Rest, Opts_1);
+                                                                                                                        false -> case (A =:= "--file") of
+                                                                                                                            true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "file", al_car(Rest)));
+                                                                                                                            false -> case (A =:= "--aln-manifest") of
+                                                                                                                                true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "manifest", al_car(Rest)));
+                                                                                                                                false -> case (A =:= "--mod-cache") of
+                                                                                                                                    true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "mod-cache", al_car(Rest)));
+                                                                                                                                    false -> case (A =:= "--mod-cache-comp-fp") of
+                                                                                                                                        true -> xa_obj_cli_parse(al_cdr(Rest), al_put(Opts_1, "mod-cache-comp-fp", al_car(Rest)));
+                                                                                                                                        false -> case ((al_len(A) > 7) andalso (al_sub(A, 0, 7) =:= "--wasm-")) of
+                                                                                                                                            true -> xa_obj_cli_wasm_opt(A, Rest, Opts_1);
+                                                                                                                                            false -> xa_dwarf_obj_cli_opt(A, Rest, Opts_1)
+                                                                                                                                        end
+                                                                                                                                    end
                                                                                                                                 end
                                                                                                                             end
                                                                                                                         end
@@ -4281,6 +4315,26 @@ xa_compile_air_obj_cli() ->
         false -> xa_compile_air_obj_cli_hosted(Av)
     end.
 
+%% Return target descriptor td with decoupled tc-r15 enabled (denies !jit via bitwise OR `fxor`; preserves OS name and trailing slots).
+xa_tgt_with_tc_r15(Td) ->
+    case ((Td =:= nil orelse Td =:= []) orelse al_truthy(xa_tgt_tc_r15_p(Td))) of
+        true -> Td;
+        false ->
+            xa_append_fast(
+                [
+                    al_nth(0, Td),
+                    al_nth(1, Td),
+                    al_nth(2, Td),
+                    al_nth(3, Td),
+                    al_nth(4, Td),
+                    al_nth(5, Td),
+                    (al_nth(6, Td) bor xa_air_cap_bit("jit")),
+                    al_cons("tc-r15", al_nth(7, Td))
+                ],
+                al_cdr(al_cdr(al_cdr(al_cdr(al_cdr(al_cdr(al_cdr(al_cdr(Td))))))))
+            )
+    end.
+
 %% Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets.
 % local
 % !caps: (!io !fs !exec !try !jit)
@@ -4337,11 +4391,31 @@ xa_compile_air_obj_cli_opts(Opts) ->
         false -> true
     end,
     Tname = xa_tgt_name(Td0),
+    LibP = (not al_null(maps:get("lib", Opts, nil))),
+    FsP = (not al_null(maps:get("freestanding", Opts, nil))),
+    LibTc = maps:get("lib-tc", Opts, nil),
+    _Ltchk = case (LibTc =:= nil orelse LibTc =:= []) of
+        true -> true;
+        false -> case (not al_truthy(LibP)) of
+            true -> error("Target error: --lib-tc requires --lib");
+            false -> case (not (Tname =:= "x86-64-linux")) of
+                true -> error(("Target error: --lib-tc is only supported on x86-64-linux --lib, got " ++ al_str(Tname)));
+                false -> case al_truthy(FsP) of
+                    true -> error("Target error: --lib-tc cannot be combined with --freestanding");
+                    false -> true
+                end
+            end
+        end
+    end,
+    Td0b = case (LibTc =:= "r15") of
+        true -> xa_tgt_with_tc_r15(Td0);
+        false -> Td0
+    end,
     Adbg = case al_null(maps:get("debug-comp-dir", Opts, nil)) of
         true -> nil;
-        false -> case (al_truthy(xa_tgt_apple_p(Td0)) orelse
-            al_truthy(xa_tgt_android_p(Td0)) orelse
-            al_truthy(xa_tgt_coff_p(Td0)) orelse
+        false -> case (al_truthy(xa_tgt_apple_p(Td0b)) orelse
+            al_truthy(xa_tgt_android_p(Td0b)) orelse
+            al_truthy(xa_tgt_coff_p(Td0b)) orelse
             (Tname =:= "x86-64-linux") orelse
             (Tname =:= "aarch64-linux")) of
             true -> D0 = xa_dwarf_obj_cli_dbg(Opts),
@@ -4349,7 +4423,7 @@ xa_compile_air_obj_cli_opts(Opts) ->
             false -> nil
         end
     end,
-    Wdbg = case (al_truthy(xa_tgt_wasm_p(Td0)) andalso (not al_null(maps:get("debug-comp-dir", Opts, nil)))) of
+    Wdbg = case (al_truthy(xa_tgt_wasm_p(Td0b)) andalso (not al_null(maps:get("debug-comp-dir", Opts, nil)))) of
         true -> xa_dwarf_obj_cli_dbg(Opts);
         false -> nil
     end,
@@ -4362,14 +4436,12 @@ xa_compile_air_obj_cli_opts(Opts) ->
 end, "dbg", Wdbg)
     end,
     Td = case (not (Wo1 =:= nil orelse Wo1 =:= [])) of
-        true -> xa_append_fast(Td0, [Wo1]);
+        true -> xa_append_fast(Td0b, [Wo1]);
         false -> case (not (Adbg =:= nil orelse Adbg =:= [])) of
-            true -> xa_obj_leaf_twin_td(xa_append_fast(Td0, [Adbg]), Opts);
-            false -> xa_obj_leaf_twin_td(Td0, Opts)
+            true -> xa_obj_leaf_twin_td(xa_append_fast(Td0b, [Adbg]), Opts);
+            false -> xa_obj_leaf_twin_td(Td0b, Opts)
         end
     end,
-    LibP = (not al_null(maps:get("lib", Opts, nil))),
-    FsP = (not al_null(maps:get("freestanding", Opts, nil))),
     _Fchk = case ((not al_truthy(FsP)) orelse
         (al_truthy(LibP) andalso
             (Wo =:= nil orelse Wo =:= []) andalso

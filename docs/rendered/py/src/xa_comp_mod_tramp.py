@@ -3094,19 +3094,12 @@ def xa_rt_bmi2_probe_key(ir, imm, acc, n):
         else:
             return xa_rt_bmi2_probe_key(tail(ir), imm, acc, n)
 
-# Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry.
+# Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry (`gs:` only).
 def xa_ffi_cstr_leaf_target_p(td):
     return (
         True
         if (td is None)
-        else (
-            (
-                al_bool((not al_truthy(xa_tgt_win64_abi_p(td)))) and
-                al_bool((not al_truthy(xa_tgt_android_p(td))))
-            )
-            if al_truthy(xa_tgt_x64_p(td))
-            else None
-        )
+        else (al_bool((not al_truthy(xa_tgt_tc_r15_p(td)))) if al_truthy(xa_tgt_x64_p(td)) else None)
     )
 
 # Report whether `ret-ty` is a scalar C return type supported by the zero-copy `c-str` leaf wrapper.

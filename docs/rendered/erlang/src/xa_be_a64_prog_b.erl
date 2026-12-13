@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 159 fns, 0 structs | 9 effectful]
+% [Alien pure view (erlang) | 164 fns, 0 structs | 9 effectful]
 -module(alien_mod).
 -export([xa_be_a64_trampoline_ir/0, xa_be_a64_tramp_catch_only_ir/0, xa_be_a64_tramp_core_ir_shaken/5, xa_be_a64_trampoline_ir_shaken_ext/12, xa_be_a64_trampoline_ir_shaken/3, xa_be_a64_trampoline_ir_opts/1, xa_be_a64_init_syms_loop/3, xa_be_a64_init_bigs_loop/3, xa_be_a64_q_list_split/2, xa_be_a64_f64_two64/0, xa_be_a64_f64_ldexp/2, xa_be_a64_f64_scale_step/4, xa_be_a64_f64_to_bits/1, xa_be_a64_q_init_vec_loop/6, xa_be_a64_init_qvec_heap/6, xa_be_a64_q_init_vec_heap_loop/7, xa_be_a64_q_init_list_loop/6, xa_be_a64_init_qmap/5, xa_be_a64_init_qlist/5, xa_be_a64_init_qval/5, xa_be_a64_init_quotes_loop/4, xa_be_a64_init_program_core/6, xa_be_a64_init_program_ir/3, xa_be_a64_shake_add_clo_ref/2, xa_be_a64_shake_fn_refs_inst/2, xa_be_a64_shake_fn_refs_term/2, xa_be_a64_shake_scan_insts/4, xa_be_a64_shake_scan_blks/4, xa_be_a64_shake_scan_mod_fns/2, xa_be_a64_shake_reg_aliases/3, xa_be_a64_shake_build_rt_maps/4, xa_be_a64_shake_worklist/4, xa_be_a64_shake_filter_fns/3, xa_be_a64_shake_rt_fns/3, xa_be_a64_collect_bclo_flbls/3, xa_be_a64_merge_bclos_loop/3, xa_be_a64_merge_bclos/2, xa_be_a64_collect_lbls_into/2, xa_be_a64_extra_roots/3, xa_be_a64_unused_jit_cli_stubs/1, xa_be_a64_collect_sdefs_into/2, xa_be_a64_collect_chunks_lbls/2, xa_be_a64_finish_elf_from_user_opts/8, xa_be_a64_finish_elf_from_user/7, xa_be_a64_merge_top_fused/3, xa_be_a64_build_elf_from_air_opts/8, xa_be_a64_build_elf_from_cmod/2, xa_be_a64_cmod_with_tgt/1, xa_be_a64_build_elf_from_cmod_tgt/2, xa_be_a64_build_elf_from_air/5, xa_be_a64_compile_elf_packed/1, xa_be_a64_compile_elf_eval/1, xa_be_a64_compile_to_elf_file/2, xa_be_a64_jit_ext_tbl/2, xa_be_a64_jit_lookup_ext/2, xa_be_a64_jit_emit_mov64_onto/3, xa_be_a64_jit_add_veneer/5, xa_be_a64_jit_rewrite_code/7, xa_be_a64_jit_rewrite_data/4, xa_be_a64_emit_jit/4, xa_be_a64_data_quote/4, xa_be_a64_compile_jit_from_cmod/3, xa_be_a64_compile_jit/3, xa_be_a64_compile_jit_sandbox/4, xa_be_a64_xao_widen_ext_bcond/3, xa_be_a64_enc_text_xao_bcond_far/6, xa_be_a64_enc_text_xao_cbz_far/7, xa_be_a64_enc_text_xao_tbz_far/8, xa_be_a64_enc_text_xao_loop/6, xa_be_a64_enc_text_xao_chs/1, xa_be_a64_enc_text_xao/1, xa_be_a64_enc_text_xao_bin/1, xa_be_a64_enc_data_xao_loop/5, xa_be_a64_enc_data_xao/1, xa_be_a64_enc_data_xao_bin/1, xa_be_a64_tramp_save_regs/3, xa_be_a64_tramp_load_regs/3, xa_be_a64_tramp_reg_pairs/4, xa_be_a64_tramp_save_tc_loop/3, xa_be_a64_tramp_restore_tc_loop/3, xa_be_a64_tramp_tc_specs/0, xa_be_a64_tramp_init_gc_slots/3, xa_be_a64_tramp_marshal_args_cls/5, xa_be_a64_tramp_load_alien_args/3, xa_be_a64_tramp_marshal_ret/3, xa_be_a64_tramp_err_ret/3, xa_be_a64_tramp_zero_ret/2, xa_be_a64_tramp_sa_tc_onto/3, xa_be_a64_tramp_clear_err_onto/5, xa_be_a64_emit_c_tramp_core_lse_err_opt/9, xa_be_a64_emit_c_tramp_core_lse_err/8, xa_be_a64_emit_c_tramp_core_lse/7, xa_be_a64_leaf_sig_ok_2/4, xa_be_a64_leaf_sig_ok_p/3, xa_be_a64_leaf_air_ok_p/3, xa_be_a64_leaf_fix_regs/3, xa_be_a64_leaf_stack_tail/1, xa_be_a64_leaf_strip_head/3, xa_be_a64_leaf_labels/4, xa_be_a64_leaf_cc_mask/1, xa_be_a64_leaf_read_p/3, xa_be_a64_leaf_reads_p/4, xa_be_a64_leaf_transfer/8, xa_be_a64_leaf_fpr_ok_p/1, xa_be_a64_leaf_fread_p/2, xa_be_a64_leaf_freads_p/3, xa_be_a64_leaf_ftransfer/9, xa_be_a64_leaf_mins/2, xa_be_a64_leaf_branch_pos/1, xa_be_a64_leaf_mir_ok_p/5, xa_be_a64_leaf_label/2, xa_be_a64_leaf_emit/7, xa_be_a64_leaf_strip_mv/2, xa_be_a64_leaf_strip_dbg/2, xa_be_a64_leaf_clone_fp/7, xa_be_a64_leaf_clone/6, xa_be_a64_leaf_check_args/4, xa_be_a64_leaf_tag_args/3, xa_be_a64_leaf_entry/4, xa_be_a64_leaf_entry_tags/5, xa_be_a64_leaf_index/3, xa_be_a64_leaf_clone_try_tags/3, xa_be_a64_leaf_clone_try/3, xa_be_a64_leaf_tramp_td/5, xa_be_a64_leaf_tramp/4, xa_be_a64_leaf_st_ir/1, xa_be_a64_leaf_st_mir/2, xa_be_a64_leaf_st_air/3, xa_be_a64_leaf_selftest/0, xa_a64_media_leaf_ir/2]).
 
@@ -2990,29 +2990,288 @@ xa_be_a64_tramp_clear_err_onto(LibP, LseP, Done, Retry, Acc) ->
             end
     end.
 
+%% Collect bitmasks `(gmask . fmask)` of incoming GPR (`x0..x7`) and FPR (`d0..d7`) register lanes used by `cls-list`.
+% local
+xa_be_a64_tramp_lane_masks(ClsList, Gm, Fm) ->
+    case (ClsList =:= nil orelse ClsList =:= []) of
+        true -> al_cons(Gm, Fm);
+        false ->
+            E = al_car(ClsList),
+            Cls = al_nth(1, E),
+            case (Cls =:= "gpr") of
+                true -> xa_be_a64_tramp_lane_masks(al_cdr(ClsList), (Gm bor al_wrap((1 bsl (al_nth(2, E) band 63)))), Fm);
+                false -> case (Cls =:= "fpr") of
+                    true -> xa_be_a64_tramp_lane_masks(al_cdr(ClsList), Gm, (Fm bor al_wrap((1 bsl (al_nth(2, E) band 63)))));
+                    false -> case (Cls =:= "cbytes") of
+                        true -> P0 = al_nth(2, E),
+                        P1 = al_nth(3, E),
+                        Gm1 = case (al_car(P0) =:= "gpr") of
+                            true -> (Gm bor al_wrap((1 bsl (al_cdr(P0) band 63))));
+                            false -> Gm
+                        end,
+                        Gm2 = case (al_car(P1) =:= "gpr") of
+                            true -> (Gm1 bor al_wrap((1 bsl (al_cdr(P1) band 63))));
+                            false -> Gm1
+                        end,
+                        xa_be_a64_tramp_lane_masks(al_cdr(ClsList), Gm2, Fm);
+                        false -> xa_be_a64_tramp_lane_masks(al_cdr(ClsList), Gm, Fm)
+                    end
+                end
+            end
+    end.
+
+%% Expand register bitmask `mask` (bits 0..7) into ascending `(reg . base-off + reg*8)` staging pairs.
+% local
+xa_be_a64_tramp_mask_pairs(Mask, R, BaseOff, Acc) ->
+    case (R > 7) of
+        true -> lists:reverse(Acc);
+        false ->
+            xa_be_a64_tramp_mask_pairs(
+                Mask,
+                al_wrap((R + 1)),
+                BaseOff,
+                case (not ((Mask band al_wrap((1 bsl (R band 63)))) =:= 0)) of
+                    true -> al_cons(al_cons(R, al_wrap((BaseOff + al_wrap((R * 8))))), Acc);
+                    false -> Acc
+                end
+            )
+    end.
+
+%% Emit AArch64 fast (4-slot, TC[70040]==TC[70072]==TC[70064]==0) vs reentrant (15-slot) TC entry and catch barrier.
+% local
+xa_be_a64_tramp_entry_onto(CSym, TcSpecs, Base, ReentOff, LibP, TgtDesc, LseP, OutP, Acc) ->
+    ReentIn = (".Ltramp_rin_" ++ CSym),
+    BodyLbl = (".Ltramp_body_" ++ CSym),
+    CatchF = (".Ltramp_catf_" ++ CSym),
+    CatchR = (".Ltramp_catr_" ++ CSym),
+    CbZero = (".Ltramp_cbz_" ++ CSym),
+    CbNj = (".Ltramp_cbn_" ++ CSym),
+    CbPush = (".Ltramp_cbp_" ++ CSym),
+    AF = begin
+        _Th1 = Acc,
+        _Th2 = xa_be_a64_emit_load_off_onto(x, 9, 28, 70040, 17, _Th1),
+        _Th3 = xa_be_a64_emit_load_off_onto(x, 10, 28, 70072, 17, _Th2),
+        _Th4 = al_cons(['orr-r', 9, 9, 10], _Th3),
+        _Th5 = xa_be_a64_emit_load_off_onto(x, 10, 28, 70064, 17, _Th4),
+        _Th6 = al_cons(['orr-r', 9, 9, 10], _Th5),
+        _Th7 = al_cons([cbnz, 9, ReentIn], _Th6),
+        _Th8 = xa_be_a64_emit_store_off_onto(x, 31, 31, ReentOff, 17, _Th7),
+        _Th9 = al_cons([movz, 16, 1, 0], _Th8),
+        _Th10 = xa_be_a64_emit_store_off_onto(x, 16, 28, 70040, 17, _Th9),
+        _Th11 = xa_be_a64_emit_load_off_onto(x, 16, 28, 320, 17, _Th10),
+        _Th12 = xa_be_a64_emit_store_off_onto(x, 16, 31, al_wrap((Base + 304)), 17, _Th11),
+        _Th13 = xa_be_a64_emit_load_off_onto(x, 16, 28, 504, 17, _Th12),
+        _Th14 = xa_be_a64_emit_store_off_onto(x, 16, 31, al_wrap((Base + 312)), 17, _Th13),
+        _Th15 = xa_be_a64_emit_load_off_onto(x, 16, 28, 65496, 17, _Th14),
+        _Th16 = xa_be_a64_emit_store_off_onto(x, 16, 31, al_wrap((Base + 368)), 17, _Th15),
+        _Th17 = xa_be_a64_emit_load_off_onto(x, 16, 28, 216, 17, _Th16),
+        _Th18 = xa_be_a64_emit_store_off_onto(x, 16, 31, al_wrap((Base + 384)), 17, _Th17),
+        _Th19 = xa_be_a64_emit_store_off_onto(x, 29, 28, 344, 17, _Th18),
+        _Th20 = al_cons(['add-i', 16, 31, 0], _Th19),
+        _Th21 = xa_be_a64_emit_store_off_onto(x, 16, 28, 352, 17, _Th20),
+        _Th22 = al_cons(['adr-lbl', 16, CatchF], _Th21),
+        _Th23 = xa_be_a64_emit_store_off_onto(x, 16, 28, 360, 17, _Th22),
+        _Th24 = al_cons(['add-i12', 10, 28, 2], _Th23),
+        _Th25 = al_cons(['add-i', 10, 10, 512], _Th24),
+        _Th26 = al_cons(['str-x', 31, 10, 0], _Th25),
+        _Th27 = al_cons(['str-x', 29, 10, 8], _Th26),
+        _Th28 = al_cons(['add-i', 16, 31, 0], _Th27),
+        _Th29 = al_cons(['str-x', 16, 10, 16], _Th28),
+        _Th30 = al_cons(['adr-lbl', 16, "rt_bad_ret"], _Th29),
+        _Th31 = al_cons(['str-x', 16, 10, 24], _Th30),
+        _Th32 = al_cons(['str-x', 10, 28, 208], _Th31),
+        _Th33 = al_cons([b, BodyLbl], _Th32),
+        _Th34 = al_cons([lbl, ReentIn], _Th33),
+        _Th35 = al_cons([movz, 16, 1, 0], _Th34),
+        _Th36 = xa_be_a64_emit_store_off_onto(x, 16, 31, ReentOff, 17, _Th35),
+        _Th37 = xa_be_a64_tramp_save_tc_opt(TcSpecs, Base, OutP, _Th36),
+        _Th38 = xa_be_a64_emit_load_off_onto(x, 16, 28, 70040, 17, _Th37),
+        _Th39 = al_cons(['add-i', 16, 16, 1], _Th38),
+        xa_be_a64_emit_store_off_onto(x, 16, 28, 70040, 17, _Th39)
+    end,
+    _Th1_1 = AF,
+    _Th2_1 = xa_be_a64_emit_store_off_onto(x, 29, 28, 344, 17, _Th1_1),
+    _Th3_1 = al_cons(['add-i', 16, 31, 0], _Th2_1),
+    _Th4_1 = xa_be_a64_emit_store_off_onto(x, 16, 28, 352, 17, _Th3_1),
+    _Th5_1 = al_cons(['adr-lbl', 16, CatchR], _Th4_1),
+    _Th6_1 = xa_be_a64_emit_store_off_onto(x, 16, 28, 360, 17, _Th5_1),
+    _Th7_1 = al_cons(['ldr-x', 9, 28, 208], _Th6_1),
+    _Th8_1 = al_cons(['cmp-i', 9, 0], _Th7_1),
+    _Th9_1 = al_cons([bcond, "eq", CbZero], _Th8_1),
+    _Th10_1 = al_cons(['add-i', 10, 9, 32], _Th9_1),
+    _Th11_1 = al_cons(['add-i12', 11, 28, 15], _Th10_1),
+    _Th12_1 = al_cons(['add-i', 11, 11, 1952], _Th11_1),
+    _Th13_1 = al_cons(['cmp-r', 10, 11], _Th12_1),
+    _Th14_1 = al_cons([bcond, "ne", CbNj], _Th13_1),
+    _Th15_1 = al_cons(['add-i12', 10, 28, 16], _Th14_1),
+    _Th16_1 = al_cons(['add-i', 10, 10, 1088], _Th15_1),
+    _Th17_1 = al_cons([b, CbPush], _Th16_1),
+    _Th18_1 = al_cons([lbl, CbNj], _Th17_1),
+    _Th19_1 = al_cons(['add-i12', 11, 28, 17], _Th18_1),
+    _Th20_1 = al_cons(['cmp-r', 10, 11], _Th19_1),
+    _Th21_1 = al_cons([
+    case (al_truthy(LibP) andalso (not al_truthy(xa_obj_leaf_short_catch_p(TgtDesc)))) of
+        true -> 'bcond-far';
+        false -> bcond
+    end,
+    "cs",
+    "rt_err_catch_depth"
+], _Th20_1),
+    _Th22_1 = al_cons([b, CbPush], _Th21_1),
+    _Th23_1 = al_cons([lbl, CbZero], _Th22_1),
+    _Th24_1 = al_cons(['add-i12', 10, 28, 2], _Th23_1),
+    _Th25_1 = al_cons(['add-i', 10, 10, 512], _Th24_1),
+    _Th26_1 = al_cons([lbl, CbPush], _Th25_1),
+    _Th27_1 = al_cons(['str-x', 9, 10, 0], _Th26_1),
+    _Th28_1 = al_cons(['str-x', 29, 10, 8], _Th27_1),
+    _Th29_1 = al_cons(['add-i', 16, 31, 0], _Th28_1),
+    _Th30_1 = al_cons(['str-x', 16, 10, 16], _Th29_1),
+    _Th31_1 = al_cons(['adr-lbl', 16, "rt_bad_ret"], _Th30_1),
+    _Th32_1 = al_cons(['str-x', 16, 10, 24], _Th31_1),
+    _Th33_1 = al_cons(['str-x', 10, 28, 208], _Th32_1),
+    _Th34_1 = al_cons([lbl, BodyLbl], _Th33_1),
+    xa_be_a64_tramp_clear_err_onto(
+        LibP,
+        LseP,
+        (".Ltramp_clre_" ++ CSym),
+        (".Ltramp_retre_" ++ CSym),
+        _Th34_1
+    ).
+
+%% Emit AArch64 normal-return TC restoration with inline TC[70064] cleanup guards (4-slot fast vs 15-slot reentrant).
+% local
+xa_be_a64_tramp_exit_onto(CSym, TcSpecs, Base, ReentOff, LibP, LseP, OutP, Acc) ->
+    ReentEx = (".Ltramp_rex_" ++ CSym),
+    ClnF = (".Ltramp_clnf_" ++ CSym),
+    ClnR = (".Ltramp_clnr_" ++ CSym),
+    EpiOk = (".Ltramp_epok_" ++ CSym),
+    _Th1 = Acc,
+    _Th2 = xa_be_a64_emit_load_off_onto(x, 16, 31, ReentOff, 17, _Th1),
+    _Th3 = al_cons([cbnz, 16, ReentEx], _Th2),
+    _Th4 = xa_be_a64_emit_load_off_onto(x, 16, 28, 70064, 17, _Th3),
+    _Th5 = al_cons([cbz, 16, ClnF], _Th4),
+    _Th6 = al_cons([movz, 0, 0, 0], _Th5),
+    _Th7 = al_cons([bl, "rt_ffi_cleanup_unwind"], _Th6),
+    _Th8 = al_cons([lbl, ClnF], _Th7),
+    _Th9 = xa_be_a64_emit_store_off_onto(x, 31, 28, 208, 17, _Th8),
+    _Th10 = xa_be_a64_emit_store_off_onto(x, 31, 28, 200, 17, _Th9),
+    _Th11 = xa_be_a64_emit_store_off_onto(x, 31, 28, 224, 17, _Th10),
+    _Th12 = xa_be_a64_emit_load_off_onto(x, 16, 31, al_wrap((Base + 304)), 17, _Th11),
+    _Th13 = xa_be_a64_emit_store_off_onto(x, 16, 28, 320, 17, _Th12),
+    _Th14 = xa_be_a64_emit_load_off_onto(x, 16, 31, al_wrap((Base + 312)), 17, _Th13),
+    _Th15 = xa_be_a64_emit_store_off_onto(x, 16, 28, 504, 17, _Th14),
+    _Th16 = xa_be_a64_emit_load_off_onto(x, 16, 31, al_wrap((Base + 368)), 17, _Th15),
+    _Th17 = xa_be_a64_emit_store_off_onto(x, 16, 28, 65496, 17, _Th16),
+    _Th18 = xa_be_a64_emit_load_off_onto(x, 16, 31, al_wrap((Base + 384)), 17, _Th17),
+    _Th19 = xa_be_a64_emit_store_off_onto(x, 16, 28, 216, 17, _Th18),
+    _Th20 = xa_be_a64_emit_store_off_onto(x, 31, 28, 70040, 17, _Th19),
+    _Th21 = al_cons([b, EpiOk], _Th20),
+    _Th22 = al_cons([lbl, ReentEx], _Th21),
+    _Th23 = xa_be_a64_emit_load_off_onto(x, 0, 31, al_wrap((Base + 400)), 17, _Th22),
+    _Th24 = xa_be_a64_emit_load_off_onto(x, 16, 28, 70064, 17, _Th23),
+    _Th25 = al_cons(['cmp-r', 16, 0], _Th24),
+    _Th26 = al_cons([bcond, "eq", ClnR], _Th25),
+    _Th27 = al_cons([bl, "rt_ffi_cleanup_unwind"], _Th26),
+    _Th28 = al_cons([lbl, ClnR], _Th27),
+    _Th29 = xa_be_a64_tramp_rest_tc_opt(TcSpecs, Base, OutP, _Th28),
+    _Th30 = xa_be_a64_emit_load_off_onto(x, 16, 28, 70040, 17, _Th29),
+    _Th31 = al_cons(['sub-i', 16, 16, 1], _Th30),
+    _Th32 = xa_be_a64_emit_store_off_onto(x, 16, 28, 70040, 17, _Th31),
+    _Th33 = al_cons([lbl, EpiOk], _Th32),
+    _Th34 = xa_be_a64_tramp_clear_err_onto(
+        LibP,
+        LseP,
+        (".Ltramp_clrx_" ++ CSym),
+        (".Ltramp_retrx_" ++ CSym),
+        _Th33
+    ),
+    _Th35 = xa_be_a64_emit_store_off_onto(x, 27, 28, 70016, 17, _Th34),
+    xa_be_a64_emit_store_off_onto(x, 26, 28, 70024, 17, _Th35).
+
+%% Emit AArch64 nogc fast and reentrant catch handlers (never restores staged incoming volatile lanes).
+% local
+xa_be_a64_tramp_catch_onto(CSym, TcSpecs, Base, RetTy, OnErr, OutP, EpiLbl, Acc) ->
+    CatchF = (".Ltramp_catf_" ++ CSym),
+    CatchR = (".Ltramp_catr_" ++ CSym),
+    _Th1 = Acc,
+    _Th2 = al_cons([lbl, CatchF], _Th1),
+    _Th3 = al_cons([movz, 19, 7, 0], _Th2),
+    _Th4 = al_cons([movz, 20, 7, 0], _Th3),
+    _Th5 = al_cons([movz, 21, 7, 0], _Th4),
+    _Th6 = al_cons([movz, 22, 7, 0], _Th5),
+    _Th7 = xa_be_a64_emit_load_off_onto(x, 29, 28, 344, 17, _Th6),
+    _Th8 = xa_be_a64_emit_load_off_onto(x, 16, 28, 352, 17, _Th7),
+    _Th9 = al_cons(['add-i', 31, 16, 0], _Th8),
+    _Th10 = al_cons([bl, "rt_ffi_set_last_err_val"], _Th9),
+    _Th11 = xa_be_a64_emit_load_off_onto(x, 0, 31, al_wrap((Base + 368)), 17, _Th10),
+    _Th12 = al_cons([movz, 1, 1, 0], _Th11),
+    _Th13 = al_cons([bl, "rt_arena_unwind_to_depth"], _Th12),
+    _Th14 = al_cons([movz, 0, 0, 0], _Th13),
+    _Th15 = al_cons([bl, "rt_ffi_cleanup_unwind"], _Th14),
+    _Th16 = xa_be_a64_emit_store_off_onto(x, 31, 28, 208, 17, _Th15),
+    _Th17 = xa_be_a64_emit_store_off_onto(x, 31, 28, 63392, 17, _Th16),
+    _Th18 = xa_be_a64_emit_store_off_onto(x, 31, 28, 200, 17, _Th17),
+    _Th19 = xa_be_a64_emit_store_off_onto(x, 31, 28, 224, 17, _Th18),
+    _Th20 = xa_be_a64_emit_load_off_onto(x, 16, 31, al_wrap((Base + 304)), 17, _Th19),
+    _Th21 = xa_be_a64_emit_store_off_onto(x, 16, 28, 320, 17, _Th20),
+    _Th22 = xa_be_a64_emit_load_off_onto(x, 16, 31, al_wrap((Base + 312)), 17, _Th21),
+    _Th23 = xa_be_a64_emit_store_off_onto(x, 16, 28, 504, 17, _Th22),
+    _Th24 = xa_be_a64_emit_load_off_onto(x, 16, 31, al_wrap((Base + 368)), 17, _Th23),
+    _Th25 = xa_be_a64_emit_store_off_onto(x, 16, 28, 65496, 17, _Th24),
+    _Th26 = xa_be_a64_emit_load_off_onto(x, 16, 31, al_wrap((Base + 384)), 17, _Th25),
+    _Th27 = xa_be_a64_emit_store_off_onto(x, 16, 28, 216, 17, _Th26),
+    _Th28 = xa_be_a64_emit_store_off_onto(x, 27, 28, 70016, 17, _Th27),
+    _Th29 = xa_be_a64_emit_store_off_onto(x, 26, 28, 70024, 17, _Th28),
+    _Th30 = xa_be_a64_emit_store_off_onto(x, 31, 28, 70040, 17, _Th29),
+    _Th31 = xa_be_a64_tramp_err_ret(RetTy, OnErr, _Th30),
+    _Th32 = al_cons([b, EpiLbl], _Th31),
+    _Th33 = al_cons([lbl, CatchR], _Th32),
+    _Th34 = al_cons([movz, 19, 7, 0], _Th33),
+    _Th35 = al_cons([movz, 20, 7, 0], _Th34),
+    _Th36 = al_cons([movz, 21, 7, 0], _Th35),
+    _Th37 = al_cons([movz, 22, 7, 0], _Th36),
+    _Th38 = xa_be_a64_emit_load_off_onto(x, 29, 28, 344, 17, _Th37),
+    _Th39 = xa_be_a64_emit_load_off_onto(x, 16, 28, 352, 17, _Th38),
+    _Th40 = al_cons(['add-i', 31, 16, 0], _Th39),
+    _Th41 = al_cons([bl, "rt_ffi_set_last_err_val"], _Th40),
+    _Th42 = xa_be_a64_emit_load_off_onto(x, 0, 31, al_wrap((Base + 368)), 17, _Th41),
+    _Th43 = al_cons([movz, 1, 1, 0], _Th42),
+    _Th44 = al_cons([bl, "rt_arena_unwind_to_depth"], _Th43),
+    _Th45 = xa_be_a64_emit_load_off_onto(x, 0, 31, al_wrap((Base + 400)), 17, _Th44),
+    _Th46 = al_cons([bl, "rt_ffi_cleanup_unwind"], _Th45),
+    _Th47 = xa_be_a64_tramp_rest_tc_opt(TcSpecs, Base, OutP, _Th46),
+    _Th48 = al_cons([movz, 16, 1, 0], _Th47),
+    _Th49 = xa_be_a64_emit_store_off_onto(x, 16, 28, 70048, 17, _Th48),
+    _Th50 = xa_be_a64_emit_store_off_onto(x, 27, 28, 70016, 17, _Th49),
+    _Th51 = xa_be_a64_emit_store_off_onto(x, 26, 28, 70024, 17, _Th50),
+    _Th52 = xa_be_a64_emit_load_off_onto(x, 16, 28, 70040, 17, _Th51),
+    _Th53 = al_cons(['sub-i', 16, 16, 1], _Th52),
+    _Th54 = xa_be_a64_emit_store_off_onto(x, 16, 28, 70040, 17, _Th53),
+    _Th55 = xa_be_a64_tramp_err_ret(RetTy, OnErr, _Th54),
+    al_cons([b, EpiLbl], _Th55).
+
 %% Emit an AArch64 C-ABI entry trampoline (shared by export-c and static ffi-callback thunks) for 0..16 params,
-%% with explicit `lse-p`, `:on-error` sentinel `on-err`, and optional outlined TC helpers (`out-p`).
+%% with explicit `lse-p`, `:on-error` sentinel `on-err`, optional outlined TC helpers (`out-p`), classified-lane
+%% incoming argument staging, 4-slot fast path (TC[70040]==TC[70072]==TC[70064]==0), and inline TC[70064] guards.
 xa_be_a64_emit_c_tramp_core_lse_err_opt(CSym, AlienFn, Params, RetTy, LibP, TgtDesc, LseP, OnErr, OutP) ->
     M = xa_list_len(Params),
     ClsList = xa_be_a64_classify_args(Params, TgtDesc, 0),
     GcBytes = xa_be_a64_align_up(al_wrap((al_wrap((M + 3)) * 8)), 16),
     TrampFpOff = al_wrap((GcBytes - 16)),
     Base = GcBytes,
-    FrameSz = al_wrap((Base + 416)),
+    FrameSz = al_wrap((Base + 432)),
     RetOff = al_wrap((Base + 408)),
+    ReentOff = al_wrap((Base + 416)),
     FailLbl = (".Ltramp_fail_" ++ CSym),
-    CatchLbl = (".Ltramp_catch_" ++ CSym),
     EpiLbl = (".Ltramp_epi_" ++ CSym),
-    CbZero = (".Ltramp_cbz_" ++ CSym),
-    CbNj = (".Ltramp_cbn_" ++ CSym),
-    CbPush = (".Ltramp_cbp_" ++ CSym),
     CGprs = xa_append_fast(
         [al_cons(29, Base), al_cons(30, al_wrap((Base + 8)))],
         xa_be_a64_tramp_reg_pairs(19, 28, al_wrap((Base + 16)), nil)
     ),
     CFprs = xa_be_a64_tramp_reg_pairs(8, 15, al_wrap((Base + 96)), nil),
-    InGprs = xa_be_a64_tramp_reg_pairs(0, 7, al_wrap((Base + 160)), nil),
-    InFprs = xa_be_a64_tramp_reg_pairs(0, 7, al_wrap((Base + 224)), nil),
+    Lmasks = xa_be_a64_tramp_lane_masks(ClsList, 0, 0),
+    InGprs = xa_be_a64_tramp_mask_pairs(al_car(Lmasks), 0, al_wrap((Base + 160)), nil),
+    InFprs = xa_be_a64_tramp_mask_pairs(al_cdr(Lmasks), 0, al_wrap((Base + 224)), nil),
     TcSpecs = xa_be_a64_tramp_tc_specs(),
     A0 = [[lbl, CSym]],
     A1 = xa_be_a64_emit_add_off_onto(31, 31, al_wrap((0 - FrameSz)), 17, A0),
@@ -3031,100 +3290,28 @@ xa_be_a64_emit_c_tramp_core_lse_err_opt(CSym, AlienFn, Params, RetTy, LibP, TgtD
         _Th4 = xa_be_a64_emit_load_off_onto(x, 27, 28, 70016, 17, _Th3),
         xa_be_a64_emit_load_off_onto(x, 26, 28, 70024, 17, _Th4)
     end,
-    A7 = begin
-        _Th1_1 = A6,
-        _Th2_1 = xa_be_a64_tramp_save_tc_opt(TcSpecs, Base, OutP, _Th1_1),
-        _Th3_1 = xa_be_a64_tramp_clear_err_onto(
-            LibP,
-            LseP,
-            (".Ltramp_clre_" ++ CSym),
-            (".Ltramp_retre_" ++ CSym),
-            _Th2_1
-        ),
-        _Th4_1 = xa_be_a64_emit_load_off_onto(x, 16, 28, 70040, 17, _Th3_1),
-        _Th5 = al_cons(['add-i', 16, 16, 1], _Th4_1),
-        xa_be_a64_emit_store_off_onto(x, 16, 28, 70040, 17, _Th5)
-    end,
     A8 = begin
-        _Th1_2 = A7,
-        _Th2_2 = xa_be_a64_emit_add_off_onto(29, 31, TrampFpOff, 17, _Th1_2),
-        _Th3_2 = al_cons(['str-x', 31, 29, 0], _Th2_2),
-        _Th4_2 = xa_be_a64_emit_imm64_onto(16, M, _Th3_2),
-        _Th5_1 = al_cons(['stur-x', 16, 29, -8], _Th4_2),
-        _Th6 = al_cons([movz, 16, 7, 0], _Th5_1),
+        _Th1_1 = A6,
+        _Th2_1 = xa_be_a64_emit_add_off_onto(29, 31, TrampFpOff, 17, _Th1_1),
+        _Th3_1 = al_cons(['str-x', 31, 29, 0], _Th2_1),
+        _Th4_1 = xa_be_a64_emit_imm64_onto(16, M, _Th3_1),
+        _Th5 = al_cons(['stur-x', 16, 29, -8], _Th4_1),
+        _Th6 = al_cons([movz, 16, 7, 0], _Th5),
         _Th7 = xa_be_a64_tramp_init_gc_slots(0, M, _Th6),
         _Th8 = al_cons([movz, 19, 7, 0], _Th7),
         _Th9 = al_cons([movz, 20, 7, 0], _Th8),
         _Th10 = al_cons([movz, 21, 7, 0], _Th9),
         al_cons([movz, 22, 7, 0], _Th10)
     end,
-    A9 = begin
-        _Th1_3 = A8,
-        _Th2_3 = xa_be_a64_emit_store_off_onto(x, 29, 28, 344, 17, _Th1_3),
-        _Th3_3 = al_cons(['add-i', 16, 31, 0], _Th2_3),
-        _Th4_3 = xa_be_a64_emit_store_off_onto(x, 16, 28, 352, 17, _Th3_3),
-        _Th5_2 = al_cons(['adr-lbl', 16, CatchLbl], _Th4_3),
-        _Th6_1 = xa_be_a64_emit_store_off_onto(x, 16, 28, 360, 17, _Th5_2),
-        _Th7_1 = al_cons(['ldr-x', 9, 28, 208], _Th6_1),
-        _Th8_1 = al_cons(['cmp-i', 9, 0], _Th7_1),
-        _Th9_1 = al_cons([bcond, "eq", CbZero], _Th8_1),
-        _Th10_1 = al_cons(['add-i', 10, 9, 32], _Th9_1),
-        _Th11 = al_cons(['add-i12', 11, 28, 15], _Th10_1),
-        _Th12 = al_cons(['add-i', 11, 11, 1952], _Th11),
-        _Th13 = al_cons(['cmp-r', 10, 11], _Th12),
-        _Th14 = al_cons([bcond, "ne", CbNj], _Th13),
-        _Th15 = al_cons(['add-i12', 10, 28, 16], _Th14),
-        _Th16 = al_cons(['add-i', 10, 10, 1088], _Th15),
-        _Th17 = al_cons([b, CbPush], _Th16),
-        _Th18 = al_cons([lbl, CbNj], _Th17),
-        _Th19 = al_cons(['add-i12', 11, 28, 17], _Th18),
-        _Th20 = al_cons(['cmp-r', 10, 11], _Th19),
-        _Th21 = al_cons([
-    case (al_truthy(LibP) andalso (not al_truthy(xa_obj_leaf_short_catch_p(TgtDesc)))) of
-        true -> 'bcond-far';
-        false -> bcond
-    end,
-    "cs",
-    "rt_err_catch_depth"
-], _Th20),
-        _Th22 = al_cons([b, CbPush], _Th21),
-        _Th23 = al_cons([lbl, CbZero], _Th22),
-        _Th24 = al_cons(['add-i12', 10, 28, 2], _Th23),
-        _Th25 = al_cons(['add-i', 10, 10, 512], _Th24),
-        _Th26 = al_cons([lbl, CbPush], _Th25),
-        _Th27 = al_cons(['str-x', 9, 10, 0], _Th26),
-        _Th28 = al_cons(['str-x', 29, 10, 8], _Th27),
-        _Th29 = al_cons(['add-i', 16, 31, 0], _Th28),
-        _Th30 = al_cons(['str-x', 16, 10, 16], _Th29),
-        _Th31 = al_cons(['adr-lbl', 16, "rt_bad_ret"], _Th30),
-        _Th32 = al_cons(['str-x', 16, 10, 24], _Th31),
-        al_cons(['str-x', 10, 28, 208], _Th32)
-    end,
+    A9 = xa_be_a64_tramp_entry_onto(CSym, TcSpecs, Base, ReentOff, LibP, TgtDesc, LseP, OutP, A8),
     A10 = begin
-        _Th1_4 = A9,
-        _Th2_4 = xa_be_a64_tramp_marshal_args_cls(Params, ClsList, Base, FrameSz, _Th1_4),
-        _Th3_4 = xa_be_a64_tramp_load_alien_args(0, M, _Th2_4),
-        _Th4_4 = al_cons([bl, AlienFn], _Th3_4),
-        xa_be_a64_tramp_marshal_ret(RetTy, RetOff, _Th4_4)
+        _Th1_2 = A9,
+        _Th2_2 = xa_be_a64_tramp_marshal_args_cls(Params, ClsList, Base, FrameSz, _Th1_2),
+        _Th3_2 = xa_be_a64_tramp_load_alien_args(0, M, _Th2_2),
+        _Th4_2 = al_cons([bl, AlienFn], _Th3_2),
+        xa_be_a64_tramp_marshal_ret(RetTy, RetOff, _Th4_2)
     end,
-    A11 = begin
-        _Th1_5 = A10,
-        _Th2_5 = xa_be_a64_emit_load_off_onto(x, 0, 31, al_wrap((Base + 400)), 17, _Th1_5),
-        _Th3_5 = al_cons([bl, "rt_ffi_cleanup_unwind"], _Th2_5),
-        _Th4_5 = xa_be_a64_tramp_rest_tc_opt(TcSpecs, Base, OutP, _Th3_5),
-        _Th5_3 = xa_be_a64_tramp_clear_err_onto(
-            LibP,
-            LseP,
-            (".Ltramp_clrx_" ++ CSym),
-            (".Ltramp_retrx_" ++ CSym),
-            _Th4_5
-        ),
-        _Th6_2 = xa_be_a64_emit_store_off_onto(x, 27, 28, 70016, 17, _Th5_3),
-        _Th7_2 = xa_be_a64_emit_store_off_onto(x, 26, 28, 70024, 17, _Th6_2),
-        _Th8_2 = xa_be_a64_emit_load_off_onto(x, 16, 28, 70040, 17, _Th7_2),
-        _Th9_2 = al_cons(['sub-i', 16, 16, 1], _Th8_2),
-        xa_be_a64_emit_store_off_onto(x, 16, 28, 70040, 17, _Th9_2)
-    end,
+    A11 = xa_be_a64_tramp_exit_onto(CSym, TcSpecs, Base, ReentOff, LibP, LseP, OutP, A10),
     A12 = case (RetTy =:= "void") of
         true -> A11;
         false -> case (RetTy =:= "f64") of
@@ -3136,42 +3323,16 @@ xa_be_a64_emit_c_tramp_core_lse_err_opt(CSym, AlienFn, Params, RetTy, LibP, TgtD
         end
     end,
     A13 = al_cons([b, EpiLbl], A12),
-    A14 = begin
-        _Th1_6 = A13,
-        _Th2_6 = al_cons([lbl, CatchLbl], _Th1_6),
-        _Th3_6 = al_cons([movz, 19, 7, 0], _Th2_6),
-        _Th4_6 = al_cons([movz, 20, 7, 0], _Th3_6),
-        _Th5_4 = al_cons([movz, 21, 7, 0], _Th4_6),
-        _Th6_3 = al_cons([movz, 22, 7, 0], _Th5_4),
-        _Th7_3 = xa_be_a64_emit_load_off_onto(x, 29, 28, 344, 17, _Th6_3),
-        _Th8_3 = xa_be_a64_emit_load_off_onto(x, 16, 28, 352, 17, _Th7_3),
-        _Th9_3 = al_cons(['add-i', 31, 16, 0], _Th8_3),
-        _Th10_2 = al_cons([bl, "rt_ffi_set_last_err_val"], _Th9_3),
-        _Th11_1 = xa_be_a64_emit_load_off_onto(x, 0, 31, al_wrap((Base + 368)), 17, _Th10_2),
-        _Th12_1 = al_cons([movz, 1, 1, 0], _Th11_1),
-        _Th13_1 = al_cons([bl, "rt_arena_unwind_to_depth"], _Th12_1),
-        _Th14_1 = xa_be_a64_emit_load_off_onto(x, 0, 31, al_wrap((Base + 400)), 17, _Th13_1),
-        _Th15_1 = al_cons([bl, "rt_ffi_cleanup_unwind"], _Th14_1),
-        _Th16_1 = xa_be_a64_tramp_rest_tc_opt(TcSpecs, Base, OutP, _Th15_1),
-        _Th17_1 = al_cons([movz, 16, 1, 0], _Th16_1),
-        _Th18_1 = xa_be_a64_emit_store_off_onto(x, 16, 28, 70048, 17, _Th17_1),
-        _Th19_1 = xa_be_a64_emit_store_off_onto(x, 27, 28, 70016, 17, _Th18_1),
-        _Th20_1 = xa_be_a64_emit_store_off_onto(x, 26, 28, 70024, 17, _Th19_1),
-        _Th21_1 = xa_be_a64_emit_load_off_onto(x, 16, 28, 70040, 17, _Th20_1),
-        _Th22_1 = al_cons(['sub-i', 16, 16, 1], _Th21_1),
-        _Th23_1 = xa_be_a64_emit_store_off_onto(x, 16, 28, 70040, 17, _Th22_1),
-        _Th24_1 = xa_be_a64_tramp_err_ret(RetTy, OnErr, _Th23_1),
-        al_cons([b, EpiLbl], _Th24_1)
-    end,
+    A14 = xa_be_a64_tramp_catch_onto(CSym, TcSpecs, Base, RetTy, OnErr, OutP, EpiLbl, A13),
     A15 = begin
-        _Th1_7 = A14,
-        _Th2_7 = al_cons([lbl, FailLbl], _Th1_7),
-        _Th3_7 = xa_be_a64_tramp_err_ret(RetTy, OnErr, _Th2_7),
-        _Th4_7 = al_cons([lbl, EpiLbl], _Th3_7),
-        _Th5_5 = xa_be_a64_tramp_load_regs(d, CFprs, _Th4_7),
-        _Th6_4 = xa_be_a64_tramp_load_regs(x, CGprs, _Th5_5),
-        _Th7_4 = xa_be_a64_emit_add_off_onto(31, 31, FrameSz, 17, _Th6_4),
-        al_cons([ret], _Th7_4)
+        _Th1_3 = A14,
+        _Th2_3 = al_cons([lbl, FailLbl], _Th1_3),
+        _Th3_3 = xa_be_a64_tramp_err_ret(RetTy, OnErr, _Th2_3),
+        _Th4_3 = al_cons([lbl, EpiLbl], _Th3_3),
+        _Th5_1 = xa_be_a64_tramp_load_regs(d, CFprs, _Th4_3),
+        _Th6_1 = xa_be_a64_tramp_load_regs(x, CGprs, _Th5_1),
+        _Th7_1 = xa_be_a64_emit_add_off_onto(31, 31, FrameSz, 17, _Th6_1),
+        al_cons([ret], _Th7_1)
     end,
     lists:reverse(A15).
 

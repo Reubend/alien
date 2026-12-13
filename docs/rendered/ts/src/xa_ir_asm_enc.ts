@@ -6088,7 +6088,8 @@ export function xaEmitX64ObjBundleOpts(codeInsts: unknown, dataInsts: unknown, b
     const drelocs = tail(dp2);
     const libP = xaObjX64OptGet(opts, sym("lib-p"), null);
     const libPfx = xaObjX64OptGet(opts, sym("lib-pfx"), "");
-    const osName = (al_truthy(win64P) ? "windows" : "android");
+    const td = xaObjX64OptGet(opts, sym("target"), null);
+    const osName = (al_truthy(win64P) ? "windows" : (pairp(td) ? nth(2n, td) : "android"));
     const objFmt = (al_truthy(win64P) ? "coff64" : "elf64");
     if (al_truthy(win64P)) {
       const unw = xaObjX64CollectUnwind(ncode, 0n, tcR15P, null, 0n, sym("pre"), 0n, null, 0n, null);

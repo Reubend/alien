@@ -1038,64 +1038,56 @@ Wave 4A-3 eliminates all hardcoded `(i - 6)*8` / `(i - 4)*8` / `(i - 8)*8` offse
   - It performs the `rt_ffi_clear_last_err` 1 -> 0 decrement (`src/xa_air_rt_pal_ffi.aln:256-262`); then delete `xa-be-x64-leaf-patch-r15-err` and both of its call sites.
 - **Regression test:** Test #2 (Section 5.2), whose primary reproducer is the callback path.
 
-#### Wave 4B-1 Universal Trampoline Speedups (Settle platform timings by spike/test in Wave 4B-1)
-- **Skip redundant `wrgsbase` AND `ARCH_SET_GS` when `old_gs == tc` (`src/xa_be_x64_selftest_b.aln:313-334`):**
-  - On the FSGSBASE path (`src/xa_be_x64_selftest_b.aln:313-314`), branch `cmp %rbx, %rdx; je .Lrt_lib_enter_gs_done` before `wrgsbase %rbx` (saving ~`44.5 cyc` on reentrant calls where `old_gs == tc`; exit already skips restore at `src/xa_be_x64_selftest_b.aln:41-44`).
-  - On the non-FSGSBASE `.Lrt_lib_enter_prctl` path (`src/xa_be_x64_selftest_b.aln:319-334`), load `rdx` from the `ARCH_GET_GS` output stack word (not the syscall result) and add the identical `old_gs == tc` skip before `ARCH_SET_GS`.
-  - Preserve exact return contract `rax = tc`, `rdx = old_gs`, and `TC+70032` bookkeeping. Not every reentrant call is an equality case (`src/xa_be_x64_isel_a2.aln:1274-1302` can install host GS around an outer extern call); the skip is only an optimization of the equal case.
-- **Split `xa-be-x64-emit-tc-r15-lib-helpers` (`src/xa_be_x64_leaf.aln:963`) by OS ABI:**
-  - Currently `xa-be-x64-emit-lib-lifecycle-wrappers-td` (`src/xa_be_x64_leaf.aln:1012-1035`) shares `xa-be-x64-emit-tc-r15-lib-helpers` across Android `tc-r15` and Win64, tail-jumping to `rt_lib_attach_tc` (an out-of-line `noguard no-tc` routine at `src/xa_air_rt_pal_lib.aln:511-512` that calls `pthread_getspecific` / `TlsGetValue`).
-  - **POSIX `tc-r15` (Android & Linux `--lib-tc=r15`):** inline `rt_lib_init_state == 1 -> pthread_getspecific(rt_lib_tc_key)` fast path directly in `rt_lib_enter`.
-    - On a miss, fall back to `rt_lib_attach_tc` through a shared post-miss continuation, so a ready-state TLS miss does not repeat the lookup.
-    - Invoked strictly AFTER preserving all live incoming C arg regs, never touching `%gs`, returning `rax = tc`.
-  - **Win64 COFF:** inline `rt_lib_init_state == 1 -> TlsGetValue(rt_lib_tc_key)` (`src/xa_air_rt_pal_win.aln:1134-1139`) strictly inside the `GetLastError`/`SetLastError` bracket (`src/xa_be_x64_selftest_b.aln:1023-1028`).
-    - Pass `rcx = key` with 32 B shadow space and 16 B aligned `rsp`.
-    - Allocate a dedicated SEH-described fast/reentrant flag slot (reusing `[rsp + 256]` strictly after `SetLastError` finishes, or expanding the SEH-described outer frame by `16 B`).
-  - The cold TLS-miss arm is measured separately and never counted as a universal saving.
-- **Fix fast-catch `r15` clobber BEFORE enabling 4-slot fast path on `tc-r15`:** `xa-be-x64-tramp-sysv-catch-onto` (`src/xa_be_x64_selftest_b.aln:1301`) emits `(list 4 15 7)` (`mov r15, 7`) unguarded in fast catch `af`; guard line `1301` on `(not tc-r15-p)` (matching reentrant line `1330`).
-- **Exact 4-slot vs 15-slot TC state transitions (normal + caught-trap exit):**
-  - **Fast path admission:** `TC[70040] == 0 && TC[70072] == 0 && TC[70064] == 0` (non-reentrant foreign host thread with an empty cleanup head; the zero-head premise is checked, not assumed, on every target).
-  - **Async-signal reentry:** Wave 4B explicitly EXCLUDES async-signal reentry (a signal handler calling an export on a thread already inside the library). `docs/MULTI-TARGET.md` does not state this today; Wave 4B-1 adds the exclusion to its thread-safety and reentrancy contract (`docs/MULTI-TARGET.md:417-427`).
-  - **Fast path entry/exit (4 saved slots):**
-    - Saves/restores `TC[320]` (sandbox), `TC[504]` (stack limit), `TC[65496]` (arena depth), and `TC[216]` (gc/try state).
-    - Installs the fixed catch barrier at `TC+8704` (`TC[208] = tc+8704`, cleared to `0` on exit), `TC[344/352/360]` catch frame, `TC[70016/70024]` (`hp`/`hl`), and `TC[70040]: 0 -> 1 -> 0`.
-    - Clears `TC[224] = 0`, `TC[200] = 0`, `TC[63392] = 0` (trap), and updates `rt_lib_err_active` via balanced helpers.
-  - **Reentrant / actor path (15 saved slots):** saves/restores all 15 `tc-offs` slots `'(208 63392 320 504 344 352 360 376 384 392 65496 200 216 224 70064)` (`src/xa_be_x64_selftest_b.aln:1000,1363`), writes `TC[320] = 3`, and restores all 15 slots on both normal and caught-trap exit.
-  - **Inline `TC[70064]` cleanup guard:** `tc-r15` ALREADY has the inline `TC[70064] == saved` guard (`src/xa_be_x64_selftest_b.aln:1222-1228`).
-    - Port it to **Win64** and **AArch64** (`src/xa_be_a64_prog_b.aln:1922-1923`): compare `TC[70064] == 0` on the fast path and `TC[70064] == saved_head` on the reentrant path (matching SysV v2 `:1246-1251,1271-1278`).
-- **AArch64 classified-lane staging (Sol R2-3), replacing the v2 "save/restore used args" wording:**
-  - Today the general trampoline stages all 16 incoming lanes `x0..x7`/`d0..d7` (`in-gprs`/`in-fprs`, `src/xa_be_a64_prog_b.aln:1840-1841,1848-1849`) for the marshaling consumer `xa-be-a64-tramp-marshal-args-cls` (`:1626-1642`), separately from the nonvolatile `c-gprs`/`c-fprs` save (`x29`, `x30`, `x19..x28`, `d8..d15`, `:1837-1839`).
-  - Wave 4B-1 stages ONLY the incoming register lanes that `xa-be-a64-classify-args` classifies `gpr`/`fpr` for this signature (the staging set follows independent bank exhaustion and stack spilling, `src/xa_ffi_abi.aln:1786-1827`, not raw parameter totals).
-  - Staged incoming volatile lanes (`x0..x7`, `d0..d7`) are NEVER restored on ordinary or caught slow exits: restoring them would overwrite the `x0`/`d0` result (`src/xa_be_a64_prog_b.aln:1931-1935`) or the error sentinel (`xa-be-a64-tramp-err-ret`, `:1961,1966`).
-  - The nonvolatile restore in the common epilogue (`src/xa_be_a64_prog_b.aln:1967-1971`) stays separate and unchanged.
-- **Isolated measurement:** Wave 4B-1 benchmarks measure inline-attach removal, the cold TLS-miss arm, and the 4-slot TC-save reduction separately on each target.
+#### Wave 4B-1 Universal Trampoline Speedups (Landed)
+- **Skip redundant `wrgsbase` AND `ARCH_SET_GS` when `old_gs == tc` (`src/xa_be_x64_selftest_b.aln:276-341`):**
+  - On the frameless FSGSBASE path (`xa-be-x64-emit-lib-lifecycle-wrappers-opt`), `rt_lib_enter` compares `old_gs` (`rdx`) against `tc` (`rax`) and branches to `.Lrt_lib_enter_gs_done` before `wrgsbase %rax`, skipping the serializing write whenever `old_gs == tc` (exit skips restore symmetrically).
+  - On the non-FSGSBASE `.Lrt_lib_enter_prctl` path, `rt_lib_enter` loads `rdx` directly from the `ARCH_GET_GS` output stack word (`[rsp+0]`) and skips `ARCH_SET_GS` when `old_gs == tc`.
+  - Preserves the exact return contract `rax = tc`, `rdx = old_gs`, and `TC+70032` bookkeeping. Not every reentrant call is an equality case (`src/xa_be_x64_isel_a2.aln:1274-1302` installs host GS around an outer `extern-c` call); the skip optimizes the equal case without altering unequal restores.
+- **Split POSIX vs Win64 `rt_lib_enter` (`src/xa_be_x64_selftest_b.aln:615-652`, `src/xa_be_x64_leaf.aln:941-965`):**
+  - Split `rt_lib_attach_tc` into its unlocked fast check plus shared post-miss continuation `rt_lib_attach_tc_slow` (`src/xa_air_rt_pal_lib.aln:529`, `src/xa_air_rt_pal_win.aln:1136`), so ready-state TLS misses do not repeat `pthread_getspecific` or `TlsGetValue`.
+  - **POSIX `tc-r15` (Android & Linux `--lib-tc=r15`):** `xa-be-x64-emit-posix-r15-lib-helpers` inlines `rt_lib_init_state == 1 -> pthread_getspecific(rt_lib_tc_key)` with `sub rsp, 8` and tail-jumps `rt_lib_attach_tc_slow` on miss, never touching `%gs`, returning `rax = tc`.
+  - **Win64 COFF:** `xa-be-x64-emit-win64-lib-helpers` inlines `rt_lib_init_state == 1 -> TlsGetValue(rcx)` in an SEH-described 40-byte frame (`ALLOC_SMALL size=40`, 32 B shadow space + 8 B alignment) strictly inside the `GetLastError`/`SetLastError` bracket, reusing `[r10+256]` for the fast/reentrant flag strictly after `SetLastError` finishes.
+- **Fast-catch `r15` guard (`src/xa_be_x64_selftest_b.aln:1523-1540`):** `xa-be-x64-tramp-sysv-catch-onto-opt` guards `(list 4 15 7)` (`mov r15, 7`) on `(not tc-r15-p)` in both fast and reentrant catch arms so `r15 = tc` is never clobbered.
+- **Exact 4-slot vs 15-slot TC state transitions (normal + caught-trap exit, all 4 targets):**
+  - **Fast path admission:** `TC[70040] == 0 && TC[70072] == 0 && TC[70064] == 0` (non-reentrant foreign host thread with an empty cleanup head; checked dynamically on every target).
+  - **Async-signal reentry:** Wave 4B explicitly EXCLUDES async-signal reentry (a signal handler calling an export on a thread already inside the library); documented in `docs/MULTI-TARGET.md` under the thread-safety and reentrancy contract.
+  - **Fast path entry/exit (4 saved slots):** saves/restores `TC[320]`, `TC[504]`, `TC[65496]`, and `TC[216]`; installs the fixed catch barrier at `TC+8704` (`TC[208] = tc+8704`, cleared on exit), catch frame `TC[344/352/360]`, `TC[70016/70024]`, and `TC[70040]: 0 -> 1 -> 0`.
+    Clears `TC[224]`, `TC[200]`, and `TC[63392]`, updating `rt_lib_err_active` via balanced helpers.
+  - **Reentrant / actor path (15 saved slots):** saves/restores all 15 `tc-offs` slots, writes `TC[320] = 3`, and restores all 15 slots on normal and caught-trap exit.
+  - **Inline `TC[70064]` cleanup guards:** active across SysV `gs:`, POSIX `tc-r15`, Win64 (`xa-be-x64-tramp-win64-exit-onto`, `src/xa_be_x64_selftest_b.aln:1162`), and AArch64 (`src/xa_be_a64_prog_b.aln`): compares `TC[70064] == 0` on the fast path and `TC[70064] == saved_head` on the reentrant path.
+- **AArch64 classified-lane staging (`src/xa_be_a64_prog_b.aln:1852`):** `xa-be-a64-tramp-lane-masks` and `xa-be-a64-tramp-mask-pairs` stage only the incoming GPR (`x0..x7`) and FPR (`d0..d7`) register lanes classified by `xa-be-a64-classify-args` (including `cbytes` sub-slots).
+  Staged volatile lanes are never restored on ordinary or caught exits, while nonvolatile saves (`x29`, `x30`, `x19..x28`, `d8..d15`) stay separate and unchanged.
+- **Section 3.2 counterfactual body-entry witness (Test #13g):** test-only hosts (`host_w4b_x64.c`, `host_w4b_win64_emu.c`, `host_w4b_a64.c`) interpose the single `call`/`bl` targeting the forced-slow leaf body `xfn_1` inside `xa_lf_slow_*`.
+  The witness reads live `TC[320]` directly from `%gs:320`, `320(%r15)`, or `[x28, #320]` at actual slow-body entry, asserting `TC[320] == 3 != 2` alongside fast/slow parity with zero TC dependency in regular fast leaves.
+- **Isolated measurements:** per-target Before (`8085444fe3`) vs After measurements covering warm, forced-slow, cold-TLS, nested-callback, caught-trap, and `old_gs == tc` arms are recorded in Section 7.2.
 
-### 4.2 Wave 4B-2: Opt-In `--lib-tc=r15` Closed Bundle for `x86-64-linux --lib`
+### 4.2 Wave 4B-2: Opt-In `--lib-tc=r15` Closed Bundle for `x86-64-linux --lib` (Landed)
 
-Exposing `tc-r15` on `x86-64-linux --lib` via `--lib-tc=r15` (default remains `--lib-tc=gs`) requires treating TC mode as a closed object/runtime bundle property across every Linux `gs:` dependency:
+Exposing `tc-r15` on `x86-64-linux --lib` via `--lib-tc=r15` (default remains `--lib-tc=gs`) treats TC mode as a closed object/runtime bundle property across every Linux `gs:` dependency:
 
-- **Decoupled target descriptor:** Add an explicit `tc-r15` flag to `td` decoupled from `xa-tgt-android-p` (`src/xa_air.aln:595`), and include `tc-r15` in incremental `.xao` and derived artifact cache keys.
-- **Correct ELF OS metadata:** Derive `os-name` in `xa-emit-x64-obj-bundle-opts` (`src/xa_ir_asm_enc.aln:2962`) from `td` (replacing `(if win64-p "windows" "android")`).
-- **Linux `tc-r15` thread startup (`rt_thr_pthread_start`):**
-  - `xa-obj-finish-x64` (`src/xa_comp_mod_obj.aln:1191`) currently sets `pthr-ir = nil` on `tc-r15-p`, while Linux `rt_pal_spawn_thread` (`src/xa_air_rt_pal.aln:493`) references `rt_thr_pthread_start`.
-  - Emit a `tc-r15`-clean `rt_thr_pthread_start` setting `r15 = tc`, zero `%gs` touches, and NEVER scrubbing `r15 = 7` (`src/xa_be_x64_selftest_b.aln:503`).
-- **Complete `gs:` helper audit:** Route `rt_lib_enter`, `rt_lib_run_init_on_tc`, callback trampolines, and `xa-obj-x64-android-pthread-swap` (`src/xa_comp_mod_obj.aln:478,1152`) through the decoupled `tc-r15-p` predicate; preserve `--lib-prefix` symbol localization (`docs/MULTI-TARGET.md:79,137-138`).
-- **Fail-closed build-mode admission:**
-  - Reject `--lib-tc=r15` combined with `!jit` at compile time in Wave 4B-2 unless raw-mode `rt_jit_invoke_tramp` (`src/xa_comp_mod_tramp.aln:1824,1872`) is explicitly wired and tested for Linux `tc-r15`.
-  - Reject `--acr --lib` combined with ANY explicit `--lib-tc` value (Sol R1-16). Its TC mode stays exactly what that flow selects today.
-    - The ACR library producer independently rewrites Linux libraries to the Android descriptor (`xa-acr-lib-td`, `src/xa_acr_compile.aln:1491-1501`) and generates its own threaded runtime, export/lifecycle stubs, and bundle (`:1578-1585`).
-- **Mandatory Wave 4B-2 verification gates (opcode + syscall audit of the linked artifact):**
-  - **Static audit with syscall-number propagation (Sol R1-16):** disassemble the linked `--lib-tc=r15` shared object (Alien-emitted code, excluding libc) and assert ZERO `%gs:` memory operands, ZERO `rdgsbase`, ZERO `wrgsbase`, and no `arch_prctl` symbol reference or relocation.
-    - Every `syscall` is checked by a forward constant propagation of `rax`/`eax` over each function's disassembled CFG (labels and branch targets are joins; a call, an indirect jump, or a non-constant write makes `rax` unknown), so intervening argument setup cannot hide the number.
-    - A `syscall` whose reaching `rax` is `158` (`arch_prctl`) on any path, or is not a known constant, fails the gate.
-    - The adjacent-pair scan of `xa-acr-x64-ir-bad-android-p` (`src/xa_acr_compile.aln:1833-1846`) is NOT sufficient: it misses `.Lrt_lib_enter_prctl`, where `mov rdi`/`mov rsi` setup sits between `mov eax, 158` and `syscall` (`src/xa_be_x64_selftest_b.aln:319-328`).
-  - **Dynamic audit on a dedicated `r15`-only process:** a separate C test process links ONLY `libB` (`--lib-tc=r15 --lib-prefix b_`) and exercises 8 host threads, actor spawn via `rt_thr_pthread_start`, caught traps, and callbacks.
-    - It runs with FSGSBASE disabled (a host or VM booted with `nofsgsbase`, so `AT_HWCAP2` bit 1 is clear), and the test asserts `rt_has_fsgsbase == 0` through a debug hook.
-    - It runs under `strace -f -e trace=arch_prctl` and asserts ZERO `ARCH_GET_GS` (`0x1004`) / `ARCH_SET_GS` (`0x1001`) calls (the loader's own `ARCH_SET_FS` is out of scope).
-    - The mixed process below is NOT used for this assertion: with FSGSBASE off its `--lib-tc=gs` library legitimately calls both (`src/xa_be_x64_selftest_b.aln:309-334`).
-  - **Independent mixed coexistence test:** 8-thread C test linking TWO Alien libraries in one process (`libA` with `--lib-tc=gs --lib-prefix a_` and `libB` with `--lib-tc=r15 --lib-prefix b_`), with FSGSBASE on and off.
-    - It exercises external host threads, actor spawn via `rt_thr_pthread_start`, caught traps, and cross-library C callback reentry, and asserts results, error isolation, and TC isolation, not syscall counts.
-  - **CLI rejection tests:** `--lib-tc=r15` with `!jit`, and `--acr --lib` with EACH explicit value, `--lib-tc=gs` AND `--lib-tc=r15`, tested separately.
+- **Decoupled target descriptor (`src/xa_air.aln:609`, `src/xa_comp_mod_obj.aln:2129`):** `xa-tgt-tc-r15-p` checks full `impl-chain` membership for `"tc-r15"` (decoupled from `xa-tgt-android-p`).
+  `xa-tgt-with-tc-r15` sets the `jit` deny bit via bitwise OR (`fxor`), preserves `os = "linux"` and trailing descriptor slots `8+`, and isolates `--mod-cache` via `"lib-tc"` in `xac-mc-hashed-opt-keys`.
+- **Correct ELF OS metadata (`src/xa_ir_asm_enc.aln:2938`):** `xa-emit-x64-obj-bundle-opts` derives `os-name` directly from `(nth 2 td)` (keeping `src/xa_ir_asm_enc.aln` self-contained without a cross-module dependency on `src/xa_air.aln`).
+- **Linux `tc-r15` thread startup (`src/xa_be_x64_selftest_b.aln:532`, `src/xa_comp_mod_obj.aln:1141`):** `xa-obj-x64-pthr-ir` emits `xa-be-x64-emit-pthread-start-tramp-r15` for Linux `--lib-tc=r15` runtime threads (pins `r15 = tc`, zero `%gs` touches, never scrubs `r15 = 7`).
+- **Complete `gs:` helper audit:** `rt_lib_enter`, `rt_lib_run_init_on_tc`, callback trampolines, `xa-obj-x64-android-pthread-swap`, and `xa-ffi-cstr-leaf-target-p` route through `xa-tgt-tc-r15-p`.
+  Linux `--lib-tc=r15` bypasses the precompiled `gs:` runtime templates to compile runtime helpers live; `--lib-prefix` symbol localization stays intact.
+- **Fail-closed build-mode admission (`src/xa_comp_mod_obj.aln:1159`, `src/xa_acr_compile.aln`, `src/xa_acr_compile_a64.aln`, `tools/alien_cli/xa_cli_*.aln`):**
+  - Rejects `--lib-tc=r15` with `!jit` at compile time via both target `caps-deny` (`"capability not supported on target: jit"`) and backend `_jchk` (`"Target error: --lib-tc=r15 cannot be combined with !jit"`).
+  - Rejects `--acr --lib` combined with ANY explicit `--lib-tc` value (`gs` or `r15`) at both CLI and direct compiler entrypoints.
+  - Rejects `--lib-tc` with `--freestanding`, `--check-only`, non-`--lib`, non-`x86-64-linux`, non-compile modes, XAO (`--auto-xao` / `--xao-cache`), and daemon (`--fast` / `--compile-daemon`) modes rather than sharing `gs:` caches.
+- **Mandatory Wave 4B-2 verification gates (`tests/multi_target/leaf_cabi_w4b.aln`):**
+  - **Strictly fail-closed static syscall & GS-op audit (Sol R1-16, Sol-R2-H1, Opus-R2-M1/L1/L2):** disassembles BOTH `libB.o` and linked `libB.so` (`llvm-objdump -d -r --no-show-raw-insn`) and audits 100% of functions in both artifacts with ZERO CRT or `@plt` symbol-name skips.
+    Folds inline and standalone x86-64 prefixes (rejecting `gs` prefix) and bans `%gs` operands, `rdgsbase*`/`wrgsbase*`/`swapgs`, implicit-memory GS-invisible `xlat*`/`*maskmov*`, unmodeled control-transfer mnemonics (`sysenter`/`int*`/far transfers/`iret*`/`sysret*`/`sysexit*`/`xabort`), and `arch_prctl`/`syscall` calls, headers, or relocs.
+    - Uses an allowlist-only forward CFG transfer function over `rax`/`eax` (everything outside explicit zero-dst and strictly single-dst non-`rax` allowlists transitions to `'top`), modeling `jmp*`/`j<cc>` (`cur` edge) AND `call*`/`jrcxz`/`jecxz`/`jcxz`/`loop*`/`xbegin` (`'top` taken edge and fallthrough).
+    - Resolves `R_X86_64_PLT32`/`R_X86_64_PC32` relocations to defined symbols/sections (catching symbol+offset calls such as `call m2+5` in `.o`) and unrelocated RIP-relative `lea*` targets into `.text` as `'top` joins, rejecting mid-instruction intra- or cross-function targets.
+    - Masks Linux 32-bit syscall dispatch width plus `__X32_SYSCALL_BIT` (`0x40000000`), rejecting any constant with `(val & 0xffffffff & ~0x40000000) == 158` or bit 30 set, and failing closed on `'top` or `'undef` at every `syscall`.
+    - Verified by 30 synthetic negatives plus 27 real ELF `.o` and linked `libB+.so` `llvm-objdump` mutation negatives:
+      `wrgsbaseq/l`, `rdgsbaseq/l`, `xaddl`, `lock xaddq`, `0x10000009e`, `0x4000009e`, `cwtl`, cross-fn `jmp`/`call`/`call m2+5`, intra-fn `call`, `jrcxz`/`jecxz`/`loop`/`loopne`/`xbegin`, `leaq+jmp*`/`leaq+push+ret`, `frame_dummy`/`register_tm_clones`, `gs xlatb`/`maskmovq`/`vmaskmovdqu`, `arch_prctl@PLT`, and `syscall@PLT`.
+  - **Dynamic `strace` audit on dedicated `r15`-only process:** links ONLY `libB` (`--lib-tc=r15 --lib-prefix b_`), exercises 8 host threads, actor spawn via `rt_thr_pthread_start`, caught traps, and callbacks under `strace -f -e trace=arch_prctl`.
+    Asserts `rt_has_fsgsbase == 0` and zero `ARCH_GET_GS`/`ARCH_SET_GS`, paired with a `gs:` positive control verifying `ARCH_GET_GS`/`ARCH_SET_GS` capture and `old_gs == tc` skip.
+    - On the Linux CI host, `AT_HWCAP2` bit 1 is masked via `getauxval` interposition (complemented by the fail-closed static `rdgsbase*`/`wrgsbase*` scan); a booted `nofsgsbase` kernel VM receipt is recorded as pending in Section 7.2.
+  - **Independent mixed coexistence test:** 8-thread C test linking `libA` (`--lib-tc=gs --lib-prefix a_`) and `libB` (`--lib-tc=r15 --lib-prefix b_`) as both `.a` and `.so`, with FSGSBASE on and off, asserting cross-library callbacks, actors, traps, and strict TLS/TC/error isolation.
+  - **Discriminating CLI & direct compiler rejection tests:** positive controls plus diagnostic assertions for real `xa-jit-call`, direct `xa-obj-finish-x64` `_jchk`, `--acr --lib` with both `gs` and `r15`, clean `--freestanding`, clean `--check-only`, invalid/non-`--lib`/non-`x86-64-linux`, and `--mod-cache` isolation.
 
 ### 4.3 Wave 4B-3: Evaluated and Deferred (ELF Initial-Exec TLS Cache)
 
@@ -1772,11 +1764,13 @@ Ratios below compare against the Section 1.1 spike baselines and are hypotheses 
   - Apply the Wave 4A-3 p7 update of Test #15a: Win64 `leaf_f64_sum8` moves from the slow lists (`tests/multi_target/p7_leaf_export_parity_test.aln:328,340`) to the Win64 framed-leaf audit,
     as a spilling `N > 0` leaf with private slots in `[rbp - N, rbp)`, its four exact `[rbp + 48]`, `[rbp + 56]`, `[rbp + 64]`, and `[rbp + 72]` loads, the `PUSH_NONVOL rbp` plus `ALLOC N` record, and no `xmm6..xmm15` (Section 3.8, Neon R9-1).
   - Tier-2 stack-arg exports use the Section 3.5 caller-stack load MIR prefix exception.
-- **Wave 4B-1 & 4B-2 (Non-Leaf Trampoline Speedups & Opt-In Linux `--lib-tc=r15`):**
-  - Skip `wrgsbase` AND `ARCH_SET_GS` when `old_gs == tc`; split POSIX vs Win64 `rt_lib_enter`; guard `xa-be-x64-tramp-sysv-catch-onto-opt` (`src/xa_be_x64_selftest_b.aln:1319`) on `(not tc-r15-p)`.
-  - Port the 4-slot fast path (with `TC[70064] == 0` admission), exact `TC[70064]` guards, AArch64 classified-lane staging, and the Section 3.2 counterfactual gate.
-  - Add the async-signal exclusion to `docs/MULTI-TARGET.md` (settle Win64/Linux/AArch64 timings by spike/test in Wave 4B-1).
-  - Land closed-bundle Linux `--lib-tc=r15` (decoupled `td`, `os-name`, `tc-r15` `rt_thr_pthread_start`, fail-closed `!jit` and `--acr --lib` with each explicit `--lib-tc` value, the propagating static syscall audit, the dedicated `r15`-only FSGSBASE-off `strace` arm, and the independent 8-thread mixed `gs` + `r15` two-library test).
+- **Wave 4B-1 & 4B-2 (Non-Leaf Trampoline Speedups & Opt-In Linux `--lib-tc=r15`), landed on Linux x86-64 host (see Section 7.2 for verified scope & pending external native runners):**
+  - Skip `wrgsbase` AND `ARCH_SET_GS` when `old_gs == tc`; split POSIX vs Win64 `rt_lib_enter` (with shared `rt_lib_attach_tc_slow` continuation); guard `xa-be-x64-tramp-sysv-catch-onto-opt` (`src/xa_be_x64_selftest_b.aln`) on `(not tc-r15-p)`.
+  - Port the 4-slot fast path (with `TC[70064] == 0` admission), exact `TC[70064]` guards, AArch64 classified-lane staging, and the Section 3.2 counterfactual gate (live forced-slow `xfn_1` body-entry witness).
+  - Add the async-signal exclusion and `--lib-tc=gs|r15` reference to `docs/MULTI-TARGET.md` and `docs/cli-and-tooling.md`.
+    Run host-executable Tests #13a-#13h across Linux x86-64 (`gs` & `r15`), Android x86-64 (`tc-r15`), Win64 COFF (`ms_abi` loader), and threaded Linux AArch64 (`qemu-aarch64`), with pending native OS/hardware runners recorded in Section 7.2.
+  - Land closed-bundle Linux `--lib-tc=r15` (decoupled `td` with full `impl-chain` membership, `os-name`, `tc-r15` `rt_thr_pthread_start`, fail-closed `!jit` and `--acr --lib` with each explicit `--lib-tc` value).
+    Enforce the fail-closed allowlist static syscall & GS-op verifier (with real ELF `.o`/`.so` mutation negatives), dedicated `r15`-only FSGSBASE-off `strace` arm, and 8-thread mixed `gs` + `r15` `.a`/`.so` test.
 - **Mandatory merge-blocking gates for every wave:**
   - Stage-2 == Stage-3 self-host fixed point (`make -B assemble && make NO_CACHE=1 build/alien-compiler`) and `make templates-check`.
   - `./build/alien-test --only 0` (Phase 0 size ratchet & Stage-0 lint) and `./build/alien-test --only 2` (Stage-2 == Stage-3 RAW == HEX self-host fixed point; it does not run the Section 5.2 groups).
@@ -1818,6 +1812,72 @@ git diff --stat origin/main...HEAD
   - The Win64 fast bodies executed with the Win64 convention on the Linux host; every ELF, COFF, and Mach-O object, twin, and manifest passed the Section 6.3 gate.
 - **Pending native runners:** macOS `ld64 -dead_strip` link-and-execute (the Test #12 Apple arm), Windows `RtlVirtualUnwind` at every prologue and epilogue PC, physical Android 11+ TBI devices, and native AArch64 PMU timings for the no-regression rule.
 - **Fail-closed until then:** Win64 Tier 2 stays declined (the leaf driver refuses every Win64 Tier-2 outcome) until the live `RtlVirtualUnwind` gate passes; the other pending runs add evidence on their hosts and change no emitted code.
+
+### 7.2 Wave 4B Scope, Per-Target Before/After Measurements, and Pending Native-Runner Dispositions
+
+- **Recorded disposition (Opus R1-M2, Sol R1-M2, Sol R1-M3, Sol R1-M4, Opus R1-L2):** the Wave 4B CI host is Linux x86-64. Every Section 5.2 and Section 6.3 requirement remains in force; this section records exactly what ran live on the Linux x86-64 host versus what awaits external native CI runners, so no unrun platform arm is overstated.
+- **Ran live on the Linux x86-64 host (`tests/multi_target/leaf_cabi_w4b.aln`, 0 FAIL, 0 SKIP):**
+  - **Linux x86-64 `gs:` (FSGSBASE ON & `getauxval` OFF), Linux x86-64 `--lib-tc=r15`, and Android x86-64 `tc-r15`:**
+    - 8-thread Test #13a, nested callbacks Test #13b (outer modes `0`, `1`, `2`, `3`), actor Test #13c, FSGSBASE on/off Test #13d, and 8-thread mixed `gs` + `r15` `.a`/`.so` Test #13e.
+    - Fail-closed static verifier (100% function coverage with zero CRT/PLT skip; 30 synthetic + 27 real ELF `.o`/linked `.so` `llvm-objdump` mutation negatives) + dedicated `r15`-only `strace` + `gs` positive control Test #13f, plus counterfactual Test #13g with live forced-slow `xfn_1` entry witness (`%gs:320` / `320(%r15)`).
+  - **Win64 COFF (`x86-64-pc-windows-msvc`, `--verify-ir`):**
+    - SEH unwind audit (`ALLOC_SMALL size=40` on `rt_lib_enter`, 4-slot + `TC[70064]` guard on exports) plus live `ms_abi` COFF loader execution (`host_w4b_win64_emu.c`, where `TlsGetValue` clears `LastError` like real Windows).
+    - Exercises lazy init + `LastError` preservation, 100 fast-path `LastError` calls, counterfactual arm (1) with live `320(%r15)` `xfn_1` witness, poisoned `TC[70064]` decline, and nested callbacks across outer modes `0`, `1`, `2`, `3` + callback trap sentinel.
+    - Runs 8-thread x 300-iteration concurrent stress asserting `TC[70040] == TC[208] == TC[70064] == 0` and `rt_lib_err_active == 0`.
+  - **Linux AArch64 (`aarch64-linux`, `--verify-ir`) under `qemu-aarch64`:**
+    - Freestanding `clone(2)` + `futex(2)` + `TPIDR_EL0` pthread host (`host_w4b_a64.c`) executing 8-thread Test #13a, nested callbacks Test #13b (modes `0`, `1`, `2`, `3`), and real runtime-owned actor Test #13c.
+    - Runs counterfactual Test #13g arms (1)+(2)+(3) with live `[x28, #320]` `xfn_1` entry witness, poisoned `TC[70064]` decline, and classified-lane staging Test #13h.
+- **Per-target Before (`8085444fe3`, Stage-2 == Stage-3 `05fc428a...`) vs After (`f439dbd5...`) paired interleaved measurements (Sol-R2-M1):**
+  - All native x86-64 rows use 9 alternating interleaved pairs (`base`, `head` / `head`, `base`) pinned via `taskset` to an SMT-sibling-verified `>=95%` idle CPU: `perf stat -x, -e cycles,instructions` minus `"none"` init-only for warm/fallback arms, and 9 interleaved `COLD_T=2000` per-thread `perf_event_open` PMU trials for both cold-TLS arms.
+  - Every Linux x86-64 PMU row reports exact `delta = after - before`, exact Section 6.3 threshold `limit = max(0.02 * base, 3.00 cyc)`, and honest `PASS`/`FAIL` outcome (0 violations across all 29 native Linux/Android PMU rows).
+  - **Linux x86-64 `gs:` (pinned CPU 133, `min_sib_idle = 0.9666`, 13/13 PASS):**
+    - `read_u8/leaf`: `2.48 -> 2.45 ns`, `7.12 -> 7.13 cyc` (`delta +0.01`, `limit +3.00`, `26.0 -> 26.0 ins`, **PASS**).
+    - `add1_int_pure/leaf`: `2.48 -> 2.14 ns`, `7.25 -> 6.21 cyc` (`delta -1.04`, `limit +3.00`, `33.0 -> 33.0 ins`, **PASS**).
+    - `noop_alloc/cs`: `50.34 -> 50.46 ns`, `145.79 -> 146.72 cyc` (`delta +0.93`, `limit +3.00`, `233.6 -> 233.6 ins`, **PASS**).
+    - `arm1_add1_2p60/cs`: `75.08 -> 75.83 ns`, `216.75 -> 219.50 cyc` (`delta +2.75`, `limit +4.33`, `615.8 -> 615.8 ins`, **PASS**).
+    - `arm1_ptr_add_2p56/cs`: `47.90 -> 48.24 ns`, `138.18 -> 139.37 cyc` (`delta +1.19`, `limit +3.00`, `214.3 -> 214.3 ins`, **PASS**).
+    - `read_u8/slow`: `46.96 -> 47.05 ns`, `135.65 -> 136.02 cyc` (`delta +0.37`, `limit +3.00`, `192.3 -> 192.3 ins`, **PASS**).
+    - `add1_int_pure/slow`: `45.72 -> 45.95 ns`, `131.94 -> 132.65 cyc` (`delta +0.71`, `limit +3.00`, `187.3 -> 187.3 ins`, **PASS**).
+    - `arm2_cold_tls_read_u8/cs`: `40.0 -> 40.0 ns`, `34.00 -> 35.00 PMU cyc` (`delta +1.00`, `limit +3.00`, **PASS**; `read_u8`/`xa_lf_fast_read_u8` opcodes unchanged).
+    - `arm2_cold_tls_noop_alloc/cs`: `6510 -> 6510 ns`, `22931.00 -> 22700.00 PMU cyc` (`delta -231.00`, `limit +458.62`, **PASS**).
+    - `arm3_nested_noop_alloc/cs`: `55.74 -> 56.17 ns`, `162.03 -> 162.81 cyc` (`delta +0.78`, `limit +3.24`, `299.6 -> 297.6 ins`, **PASS**).
+    - `arm3_nested_read_u8/slow`: `54.05 -> 54.26 ns`, `156.34 -> 156.79 cyc` (`delta +0.45`, `limit +3.13`, `252.4 -> 250.4 ins`, **PASS**).
+    - `arm4_trap_null_write/cs`: `91.67 -> 92.12 ns`, `264.49 -> 266.43 cyc` (`delta +1.94`, `limit +5.29`, `661.7 -> 660.7 ins`, **PASS**).
+    - `equal_gs_noop_alloc` (`old_gs == tc` skip): `33.26 -> 19.62 ns`, `97.71 -> 57.91 cyc` (`delta -39.80` / `-40.7%` / `1.69x` faster, `limit +3.00`, **PASS**).
+  - **Android x86-64 `tc-r15` (native Linux execution, pinned CPU 15, `min_sib_idle = 0.9599`, 8/8 PASS):**
+    - `noop_alloc/cs`: `21.83 -> 16.06 ns`, `63.05 -> 46.80 cyc` (`delta -16.25` / `-25.8%`, `limit +3.00`, `258.4 -> 205.4 ins`, **PASS**).
+    - `arm1_add1_2p60/cs`: `48.75 -> 48.86 ns`, `141.16 -> 141.07 cyc` (`delta -0.09`, `limit +3.00`, `634.6 -> 587.6 ins`, **PASS**).
+    - `arm1_ptr_add_2p56/cs`: `19.08 -> 14.24 ns`, `55.13 -> 40.99 cyc` (`delta -14.14` / `-25.6%`, `limit +3.00`, `235.1 -> 188.1 ins`, **PASS**).
+    - `arm2_cold_tls_read_u8/cs`: `40.0 -> 40.0 ns`, `41.00 -> 28.00 PMU cyc` (`delta -13.00`, `limit +3.00`, **PASS**).
+    - `arm2_cold_tls_noop_alloc/cs`: `6670 -> 6520 ns`, `23391.00 -> 23006.00 PMU cyc` (`delta -385.00`, `limit +467.82`, **PASS**).
+    - `arm3_nested_noop_alloc/cs`: `22.52 -> 22.41 ns`, `65.06 -> 65.12 cyc` (`delta +0.06`, `limit +3.00`, `266.4 -> 270.4 ins`, **PASS**).
+    - `arm3_nested_read_u8/slow`: `18.46 -> 19.47 ns`, `53.21 -> 56.02 cyc` (`delta +2.81`, `limit +3.00`, `221.1 -> 225.1 ins`, **PASS**).
+    - `arm4_trap_null_write/cs`: `66.04 -> 63.38 ns`, `190.86 -> 182.99 cyc` (`delta -7.87` / `-4.1%`, `limit +3.82`, `683.5 -> 633.5 ins`, **PASS**).
+  - **Linux x86-64 `--lib-tc=r15` (Wave 4B-2 paired vs `base` Linux `gs:`, pinned CPU 3, `min_sib_idle = 0.9833`, 8/8 PASS):**
+    - `noop_alloc/cs`: `54.42 -> 18.67 ns`, `156.72 -> 53.84 cyc` (`delta -102.88` / `2.91x` faster, `limit +3.13`, `233.7 -> 205.4 ins`, **PASS**).
+    - `arm1_add1_2p60/cs`: `85.12 -> 56.60 ns`, `243.50 -> 162.55 cyc` (`delta -80.95` / `1.50x`, `limit +4.87`, `615.9 -> 587.7 ins`, **PASS**).
+    - `arm1_ptr_add_2p56/cs`: `51.58 -> 16.35 ns`, `147.18 -> 47.11 cyc` (`delta -100.07` / `3.12x`, `limit +3.00`, `214.4 -> 188.1 ins`, **PASS**).
+    - `arm2_cold_tls_read_u8/cs`: `40.0 -> 40.0 ns`, `34.00 -> 31.00 PMU cyc` (`delta -3.00`, `limit +3.00`, **PASS**).
+    - `arm2_cold_tls_noop_alloc/cs`: `6931 -> 6961 ns`, `25239.00 -> 25080.00 PMU cyc` (`delta -159.00`, `limit +504.78`, **PASS**).
+    - `arm3_nested_noop_alloc/cs`: `60.82 -> 25.03 ns`, `174.74 -> 71.91 cyc` (`delta -102.83` / `2.43x`, `limit +3.49`, `299.7 -> 270.4 ins`, **PASS**).
+    - `arm3_nested_read_u8/slow`: `57.95 -> 21.90 ns`, `166.58 -> 62.66 cyc` (`delta -103.92` / `2.66x`, `limit +3.33`, `252.4 -> 225.2 ins`, **PASS**).
+    - `arm4_trap_null_write/cs`: `100.34 -> 71.55 ns`, `291.08 -> 200.69 cyc` (`delta -90.39` / `1.45x`, `limit +5.82`, `661.8 -> 633.5 ins`, **PASS**).
+  - **Win64 COFF `ms_abi` live loader on Linux x86-64 (emulated Win32 TLS shims, paired `base` vs `head` COFF objects, pinned CPU 137, `min_sib_idle = 0.9764`, 8/8 PASS on Linux host; native Windows OS hardware PMU cycle admission awaits an external native Windows CI runner):**
+    - `read_u8/leaf`: `3.54 -> 3.86 ns`, `10.22 -> 11.23 cyc` (`delta +1.01`, `limit +3.00`, `28.0 -> 28.0 ins`, **PASS**).
+    - `noop_alloc/cs`: `38.19 -> 33.92 ns`, `110.80 -> 98.15 cyc` (`delta -12.65` / `-11.4%`, `limit +3.00`, `378.7 -> 315.7 ins`, **PASS**).
+    - `arm1_add1_2p60/cs` (overflowing `add1` / Tier-2-declined fallback): `61.90 -> 58.26 ns`, `177.57 -> 168.24 cyc` (`delta -9.33` / `-5.3%`, `limit +3.55`, `728.9 -> 665.9 ins`, **PASS**).
+    - `arm1_ptr_add_2p56/cs` (`ptr_add(2^56)` / Tier-2-declined fallback): `39.81 -> 31.90 ns`, `115.36 -> 92.64 cyc` (`delta -22.72` / `-19.7%`, `limit +3.00`, `370.3 -> 307.2 ins`, **PASS**).
+    - `arm2_cold_tls_read_u8/cs`: `40.0 -> 40.0 ns`, `34.00 -> 28.00 PMU cyc` (`delta -6.00`, `limit +3.00`, **PASS**).
+    - `arm2_cold_tls_noop_alloc/cs` (cold-TLS attach): `8463 -> 8463 ns`, `29061.00 -> 28571.00 PMU cyc` (`delta -490.00`, `limit +581.22`, **PASS**).
+    - `arm3_nested_noop_alloc/cs`: `40.17 -> 36.19 ns`, `116.65 -> 105.24 cyc` (`delta -11.41` / `-9.8%`, `limit +3.00`, `384.8 -> 372.8 ins`, **PASS**).
+    - `arm4_trap_null_write/cs`: `86.15 -> 83.27 ns`, `249.56 -> 242.01 cyc` (`delta -7.55` / `-3.0%`, `limit +4.99`, `810.7 -> 757.6 ins`, **PASS**).
+  - **AArch64 Linux static prologue-store counts & `qemu-aarch64` emulated host observations (9 paired interleaved trials on pinned CPU 111; NOT native ARM64 PMU cycles, as native ARM64 hardware PMU cycle admission awaits external bare-metal ARM64 CI runners):**
+    - Static pre-attach prologue stores before `bl rt_lib_attach_tc` (`llvm-objdump` verified): `a64_zero_i64` `18 -> 10` (`-8`), `a64_one_gpr` / `noop_alloc` `18 -> 11` (`-7`), `a64_mix_1g_10f` `18 -> 15` (`-3`), `a64_mix_10g_1f` `18 -> 15` (`-3`).
+    - `qemu-aarch64` emulated wall time: `noop_alloc/cs` `415.41 -> 309.18 ns` (`-25.6%`), `arm1_add1_2p60/cs` `806.92 -> 661.85 ns` (`-18.0%`), `arm1_ptr_add_2p56/cs` `365.00 -> 277.20 ns` (`-24.1%`), `arm3_nested_noop_alloc/cs` `406.75 -> 385.45 ns` (`-5.2%`), `arm4_trap_null_write/cs` `899.79 -> 786.89 ns` (`-12.5%`).
+- **Pending external native CI runners (not runnable on this Linux x86-64 host):**
+  - Native Windows OS CI runner (real Windows kernel `TlsGetValue`/`GetLastError`, native Windows OS hardware PMU cycle admission, and `RtlVirtualUnwind` gating Win64 Tier 2, which remains fail-closed declined).
+  - Bare-metal ARM64 Linux, Apple Silicon (`aarch64-apple-darwin` / `ios` / `ios-sim`), and Android ARM64 (`aarch64-linux-android`) hardware runners for native ARM64 hardware PMU cycle admission and Darwin/Bionic live sign-off.
+  - A host or VM booted with kernel `nofsgsbase` (`CR4.FSGSBASE = 0`) for hardware `#UD` enforcement of the Test #13f `r15`-only `strace` arm (the Linux host masks `AT_HWCAP2` bit 1 via `getauxval` interposition and pairs it with the fail-closed static `rdgsbase*`/`wrgsbase*` verifier).
 
 ## 8. Review Closure Index
 

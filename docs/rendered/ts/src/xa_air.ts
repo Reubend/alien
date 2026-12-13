@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 295 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 296 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1194,9 +1194,28 @@ export function xaTgtWin64AbiP(td: unknown): unknown {
   return (al_truthy(xaTgtX64P(td)) ? xaTgtWindowsP(td) : null);
 }
 
-/** Return true when x86-64 target pins r15 as TC instead of gs: (Windows x64 and x86-64 Android). */
+/** Return true when target impl-chain list contains tag string. */
+// local
+function xaTgtImplHasP(xs: unknown, tag: unknown): unknown {
+  if ((xs === null)) {
+    return null;
+  } else if (al_equal(head(xs), tag)) {
+    return true;
+  } else {
+    return xaTgtImplHasP(tail(xs), tag);
+  }
+}
+
+/** Return true when x86-64 target pins r15 as TC instead of gs: (Win64, Android x64, or Linux --lib-tc=r15). */
 export function xaTgtTcR15P(td: unknown): unknown {
-  return al_or(xaTgtWin64AbiP(td), () => (al_truthy(xaTgtX64P(td)) ? xaTgtAndroidP(td) : null));
+  return al_or(
+    xaTgtWin64AbiP(td),
+    () => (
+      al_truthy(xaTgtX64P(td))
+        ? al_or(xaTgtAndroidP(td), () => xaTgtImplHasP(nth(7n, td), "tc-r15"))
+        : null
+    )
+  );
 }
 
 /** Return true when target descriptor uses the WebAssembly 32-bit ISA. */

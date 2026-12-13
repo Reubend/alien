@@ -1,0 +1,1226 @@
+;;; tests/multi_target/leaf_cabi_w4b.aln -- Wave 4B-1 & 4B-2 test groups of tests/multi_target/leaf_cabi_test.aln
+;;; (docs/ALIEN-LEAF-CABI-DESIGN.md Sections 3.2, 4.1, 4.2, 5.2). Imported by leaf_cabi_test.aln.
+;;;   W4B-IR/Obj: rt_lib_enter old_gs==tc skip (FSGSBASE + ARCH_SET_GS), POSIX vs Win64 rt_lib_enter split,
+;;;               Win64 SEH + 4-slot fast path + TC[70064] guards, tc-r15 fast-catch r15 guard, AArch64 4-slot +
+;;;               classified-lane staging + TC[70064] guards, decoupled td os-name="linux" + impl-chain membership.
+;;;   Test #13a:  8-thread error isolation + depth-0 TC[70064] check (SysV gs, Linux r15, Android, Win64 COFF, AArch64).
+;;;   Test #13b:  nested C callbacks with live catch frames, c-str cleanup buffers, outer sandbox modes 0, 1, 2, 3.
+;;;   Test #13c:  runtime-owned actor threads calling exports (POSIX: Linux gs, Linux r15, Android, AArch64 qemu).
+;;;   Test #13d:  x86-64 Linux gs: 8-thread run with FSGSBASE ON and OFF (getauxval interposer, rt_has_fsgsbase==0).
+;;;   Test #13e:  independent 8-thread mixed gs + r15 two-library live stress test (.a and .so, FSGSBASE ON and OFF).
+;;;   Test #13f:  strictly fail-closed allowlist static syscall & GS-op audit on libB.o and linked libB.so + synthetic
+;;;               and real ELF .o/.so mutation negatives + dedicated r15-only FSGSBASE-off strace arm + gs control +
+;;;               discriminating CLI & direct compiler rejections with positive controls.
+;;;   Test #13g:  Section 3.2 counterfactual gate (unattached no-TC fast arm + live forced-slow xfn_1 body-entry
+;;;               witness reading %gs:320 / 320(%r15) / [x28,#320] across unattached, actor, and nested modes 0/1/2/3).
+;;;   Test #13h:  AArch64 classified-lane staging live under qemu-aarch64 (0-arg, 1-GPR, 1G+10F, 10G+1F, sentinels).
+
+(module leaf_cabi_w4b
+  (import sh :as sh)
+  (import str :as s)
+  (export w4b-run)
+
+  ;; ===========================================================================================================
+  ;; Helpers
+  ;; ===========================================================================================================
+
+  (def w4b-chk (st name ok) !io
+    (if ok
+      (progn (print (cat "  [PASS] " name)) (list (fx+ (nth 0 st) 1) (nth 1 st) (nth 2 st)))
+      (progn (print (cat "  [FAIL] " name)) (list (nth 0 st) (fx+ (nth 1 st) 1) (nth 2 st)))))
+
+  (def w4b-skip (st name tool) !io
+    (progn (print (cat "  [SKIP] " name ": " tool " not found"))
+           (list (nth 0 st) (nth 1 st) (fx+ (nth 2 st) 1))))
+
+  (def w4b-run-cmd (argv) (!fs-ro !exec) (sh/exec-timeout 180 nil argv ""))
+  (def w4b-ok-p (r) (fx= (at r 0) 0))
+  (def w4b-out (r) (cat (at r 1) (at r 2)))
+  (def w4b-fix () "tests/multi_target/fixtures/leaf_cabi")
+
+  (def w4b-tool (env names fbs) (!fs-ro !exec)
+    (let ((v (sh/getenv env))) (if (and (stringp v) (sh/file-p v)) v (w4b-tool-scan names fbs))))
+  (def w4b-tool-scan (names fbs) (!fs-ro !exec)
+    (cond
+      ((pairp names) (let ((w (sh/which (car names)))) (if (stringp w) w (w4b-tool-scan (cdr names) fbs))))
+      ((null fbs) nil)
+      ((sh/file-p (car fbs)) (car fbs))
+      (t (w4b-tool-scan nil (cdr fbs)))))
+
+  (def w4b-call (comp fn args) (!fs-ro !exec) (w4b-run-cmd (list comp "--call" fn "--args" args)))
+
+  ;; Build an object via `alien --target ... --out-obj ... --file ...`.
+  (def w4b-build (alien src tgt flags out) (!fs-ro !exec)
+    (w4b-ok-p (w4b-run-cmd (append (list alien "--target" tgt "--out-obj" out "--file" src) flags))))
+
+  ;; Count non-overlapping occurrences of needle in hay.
+  (def w4b-cnt (hay needle pos n)
+    (let ((i (string-find hay needle pos)))
+      (if (fx< i 0) n (w4b-cnt hay needle (fx+ i (len needle)) (fx+ n 1)))))
+
+  ;; Slice rows belonging to symbol `<sym>:` (up to next top-level symbol header).
+  (def w4b-sym-rows (rows sym in acc)
+    (cond
+      ((null rows) (reverse acc))
+      ((and (s/ends-with (car rows) ">:") (not (s/starts-with (car rows) " ")))
+       (cond
+         ((s/ends-with (car rows) (cat "<" sym ">:")) (w4b-sym-rows (cdr rows) sym t acc))
+         (in (reverse acc))
+         (t (w4b-sym-rows (cdr rows) sym nil acc))))
+      (in (w4b-sym-rows (cdr rows) sym t (cons (car rows) acc)))
+      (t (w4b-sym-rows (cdr rows) sym nil acc))))
+
+  (def w4b-rows-has-p (rows needle)
+    (cond ((null rows) nil) ((s/contains (car rows) needle) t) (t (w4b-rows-has-p (cdr rows) needle))))
+
+  ;; Count how many rows contain needle.
+  (def w4b-rows-cnt (rows needle acc)
+    (if (null rows) acc (w4b-rows-cnt (cdr rows) needle (if (s/contains (car rows) needle) (fx+ acc 1) acc))))
+
+  ;; ===========================================================================================================
+  ;; 1. Wave 4B-1 Emitter IR & Object Audits (x86-64 gs, POSIX tc-r15, Win64 COFF, AArch64)
+  ;; ===========================================================================================================
+
+  (def w4b-emitter-audits (st comp alien od ro dir) (!io !fs !fs-ro !exec)
+    (let* ((r-gs (w4b-call comp "xa-be-x64-emit-lib-lifecycle-wrappers-opt" "(\"\" nil)"))
+           (gs-txt (at r-gs 1))
+           ;; gs: rt_lib_enter skips BOTH wrgsbase and ARCH_SET_GS when old_gs == tc, loading rdx from [rsp+0].
+           (s1 (w4b-chk st "W4B1-IR gs rt_lib_enter skips wrgsbase and ARCH_SET_GS on old_gs==tc (rdx=[rsp+0], rt_lib_attach_tc_slow)"
+                 (and (w4b-ok-p r-gs)
+                      (s/contains gs-txt "(9 \"rt_lib_attach_tc_slow\")")
+                      (s/contains gs-txt "(177 2) (22 0 2) (5 \"e\" \".Lrt_lib_enter_gs_done\") (178 0)")
+                      (s/contains gs-txt "(2 2 4 0) (22 8 2) (5 \"e\" \".Lrt_lib_enter_prdone\") (4 0 158) (4 7 4097)"))))
+           (r-pr (w4b-call comp "xa-be-x64-emit-posix-r15-lib-helpers" "()"))
+           (pr-txt (at r-pr 1))
+           (s2 (w4b-chk s1 "W4B1-IR POSIX tc-r15 rt_lib_enter inlines pthread_getspecific + tail-jumps rt_lib_attach_tc_slow (0 gs/prctl)"
+                 (and (w4b-ok-p r-pr)
+                      (s/contains pr-txt "(9 \"pthread_getspecific\")")
+                      (s/contains pr-txt "(7 \"rt_lib_attach_tc_slow\")")
+                      (not (s/contains pr-txt "(177 "))
+                      (not (s/contains pr-txt "(178 "))
+                      (not (s/contains pr-txt "(4 0 158)")))))
+           (r-w64h (w4b-call comp "xa-be-x64-emit-win64-lib-helpers" "()"))
+           (w64h-txt (at r-w64h 1))
+           (s3 (w4b-chk s2 "W4B1-IR Win64 rt_lib_enter inlines TlsGetValue(rcx) with 40B frame + tail-jumps rt_lib_attach_tc_slow"
+                 (and (w4b-ok-p r-w64h)
+                      (s/contains w64h-txt "(12 4 40)")
+                      (s/contains w64h-txt "(16 1 \"rt_lib_tc_key\") (9 \"TlsGetValue\")")
+                      (s/contains w64h-txt "(11 4 40) (7 \"rt_lib_attach_tc_slow\")"))))
+           (r-r15t (w4b-call comp "xa-be-x64-emit-export-c-tramp-sysv-v2-err" "(\"t_r15\" \"xfn_t\" ((a . i64)) \"i64\" t 0)"))
+           (r15t-txt (at r-r15t 1))
+           (s4 (w4b-chk s3 "W4B1-IR tc-r15 trampoline: 4-slot fast path (TC[70040]|TC[70072]|TC[70064]), 0 mov r15 7 in fast/reent catch"
+                 (and (w4b-ok-p r-r15t)
+                      (s/contains r15t-txt "(70 0 70040) (70 11 70072) (25 11 0) (70 1 70064) (25 11 1)")
+                      (s/contains r15t-txt "(0 \".Ltramp_catf_t_r15\")")
+                      (s/contains r15t-txt "(0 \".Ltramp_catr_t_r15\")")
+                      (not (s/contains r15t-txt "(4 15 7)")))))
+           (r-w64t (w4b-call comp "xa-be-x64-emit-export-c-tramp-win64-err" "(\"t_w64\" \"xfn_w\" ((a . i64)) \"i64\" 0)"))
+           (w64t-txt (at r-w64t 1))
+           (s5 (w4b-chk s4 "W4B1-IR Win64 trampoline: 4-slot fast path (TC[70064] admission + [r10+256] flag + inline TC[70064] guards, 0 mov r15 7)"
+                 (and (w4b-ok-p r-w64t)
+                      (s/contains w64t-txt "(70 0 70040) (70 11 70072) (25 11 0) (70 1 70064) (25 11 1)")
+                      (s/contains w64t-txt "(142 10 256 0)")
+                      (s/contains w64t-txt "(142 10 256 1)")
+                      (s/contains w64t-txt "(0 \".Ltramp_clnf_t_w64\")")
+                      (s/contains w64t-txt "(0 \".Ltramp_clnr_t_w64\")")
+                      (not (s/contains w64t-txt "(4 15 7)")))))
+           ;; Build Win64 object with --verify-ir and audit SEH for rt_lib_enter and trampolines.
+           (w64-o (cat dir "/w4b_w64.obj"))
+           (w64-ok (w4b-build alien (cat (w4b-fix) "/w4b_lib_a.aln") "x86-64-pc-windows-msvc"
+                     '("-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi,actors" "--verify-ir") w64-o))
+           (w64-unw (if w64-ok (at (w4b-run-cmd (list ro "--unwind" w64-o)) 1) ""))
+           (w64-dis (if w64-ok (at (w4b-run-cmd (list od "-d" "-r" "--no-show-raw-insn" w64-o)) 1) ""))
+           (s6 (w4b-chk s5 "W4B1-Obj Win64 --verify-ir: rt_lib_enter has ALLOC_SMALL size=40 SEH + TlsGetValue; a_alloc has 4-slot + TC[70064] guard"
+                 (and w64-ok
+                      (s/contains w64-unw "StartAddress: rt_lib_enter")
+                      (s/contains w64-unw "ALLOC_SMALL size=40")
+                      (s/contains w64-dis "<rt_lib_enter>:")
+                      (s/contains w64-dis "TlsGetValue")
+                      (s/contains w64-dis "rt_lib_attach_tc_slow")
+                      (s/contains w64-dis "0x111b0(%r15)"))))
+           ;; Check decoupled td os-name="linux", idempotent jit deny bit, and non-head impl-chain membership.
+           (r-os (w4b-call comp "xa-tgt-os" "(( \"x86-64-linux\" \"x86-64\" \"linux\" \"elf64\" \"\" 0 64 (\"tc-r15\" \"x86-64-linux\" \"linux-glibc\" \"linux\" \"linux-kernel\" \"x86-64\" \"portable\")))"))
+           (r-b (w4b-call comp "xa-emit-x64-obj-bundle-opts"
+                  "(((0 \"f\") (21)) () 0 (\"f\") () ((tc-r15 . t) (win64 . nil) (target . (\"x86-64-linux\" \"x86-64\" \"linux\" \"elf64\" \"\" 0 64 (\"tc-r15\" \"x86-64-linux\" \"linux-glibc\" \"linux\" \"linux-kernel\" \"x86-64\" \"portable\")))))"))
+           (r-idem (w4b-call comp "xa-tgt-with-tc-r15" "((\"x86-64-linux\" \"x86-64\" \"linux\" \"elf64\" \"\" 0 64 (\"x86-64-linux\")))"))
+           (r-mem (w4b-call comp "xa-tgt-tc-r15-p" "((\"x86-64-linux\" \"x86-64\" \"linux\" \"elf64\" \"\" 0 64 (\"acr-lib\" \"tc-r15\" \"x86-64-linux\")))"))
+           (s7 (w4b-chk s6 "W4B2-IR decoupled Linux tc-r15: os-name=\"linux\", idempotent jit-deny OR, full impl-chain membership"
+                 (and (w4b-ok-p r-os) (s/contains (at r-os 1) "\"linux\"")
+                      (w4b-ok-p r-b) (s/contains (at r-b 1) "(\"x86-64\" \"linux\" \"elf64\"")
+                      (w4b-ok-p r-idem) (s/contains (at r-idem 1) "0 64 (\"tc-r15\"")
+                      (w4b-ok-p r-mem) (equal (s/trim (at r-mem 1)) "t")))))
+      (w4b-a64-staging-audit s7 alien od dir)))
+
+  ;; Audit AArch64 4-slot fast path, inline TC[70064] guards, and classified-lane staging on w4b_a64.aln.
+  (def w4b-a64-staging-audit (st alien od dir) (!io !fs-ro !exec)
+    (let* ((a64-o (cat dir "/w4b_a64.o"))
+           (ok (w4b-build alien (cat (w4b-fix) "/w4b_a64.aln") "aarch64-linux"
+                 '("-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi,actors" "--verify-ir") a64-o))
+           (dis (if ok (s/split-lines (at (w4b-run-cmd (list od "-d" "--no-show-raw-insn" a64-o)) 1)) nil))
+           (r-z0 (w4b-sym-rows dis "a64_zero_i64" nil nil))
+           (r-1g (w4b-sym-rows dis "a64_one_gpr" nil nil))
+           (r-1g10f (w4b-sym-rows dis "a64_mix_1g_10f" nil nil))
+           (r-10g1f (w4b-sym-rows dis "a64_mix_10g_1f" nil nil))
+           ;; Take only the prologue lines before the first `bl <rt_lib_attach_tc>` to inspect staged incoming lanes.
+           (p-z0 (w4b-before-bl r-z0 nil))
+           (p-1g (w4b-before-bl r-1g nil))
+           (p-1g10f (w4b-before-bl r-1g10f nil))
+           (p-10g1f (w4b-before-bl r-10g1f nil))
+           (s1 (w4b-chk st "W4B1-A64 --verify-ir builds w4b_a64.o (with !actors) and emits 4-slot fast path + TC[70064] guards"
+                 (and ok (pairp r-z0)
+                      (w4b-rows-has-p r-z0 "rt_lib_attach_tc")
+                      (fx>= (w4b-rows-cnt r-z0 "rt_ffi_cleanup_unwind" 0) 4))))
+           (s2 (w4b-chk s1 "W4B1-A64 classified-lane staging: 0-arg stages 0 incoming regs; 1-GPR stages only x0 (0 d0..d7)"
+                 (and (not (w4b-rows-has-p p-z0 "x0,")) (not (w4b-rows-has-p p-z0 "d0,"))
+                      (w4b-rows-has-p p-1g "x0,") (not (w4b-rows-has-p p-1g "x1,")) (not (w4b-rows-has-p p-1g "d0,"))))))
+      (w4b-chk s2 "W4B1-A64 classified-lane staging: 1G+10F stages x0 + d0..d7 (not x1..x7); 10G+1F stages x0..x7 + d0 (not d1..d7)"
+        (and (w4b-rows-has-p p-1g10f "x0,") (not (w4b-rows-has-p p-1g10f "x1,"))
+             (w4b-rows-has-p p-1g10f "d0,") (w4b-rows-has-p p-1g10f "d6,")
+             (w4b-rows-has-p p-10g1f "x0,") (w4b-rows-has-p p-10g1f "x6,")
+             (w4b-rows-has-p p-10g1f "d0,") (not (w4b-rows-has-p p-10g1f "d1,"))))))
+
+  (def w4b-before-bl (rows acc)
+    (cond
+      ((null rows) (reverse acc))
+      ((s/contains (car rows) "rt_lib_attach_tc") (reverse acc))
+      (t (w4b-before-bl (cdr rows) (cons (car rows) acc)))))
+
+  ;; ===========================================================================================================
+  ;; 2. Strictly Fail-Closed Propagating Static Syscall & GS-Op Audit (Section 4.2, Sol-H1 / Opus-M1/L1/L2)
+  ;; ===========================================================================================================
+  ;; Forward CFG constant propagation of rax/eax over ALL disassembled x86-64 functions (ZERO CRT/PLT skip in
+  ;; BOTH .o and .so!):
+  ;;   - Folds x86-64 instruction prefixes (inline and standalone; rejects "gs" prefix).
+  ;;   - Rejects ANY %gs operand, wrgsbase*/rdgsbase*/swapgs, implicit-memory GS-invisible xlat* / *maskmov*,
+  ;;     unmodeled control-transfer mnemonics (sysenter/int*/far-jmp/call/ret/iret*/sysret*/sysexit*/xabort),
+  ;;     or direct/PLT call, jump, symbol header, or relocation to arch_prctl / __arch_prctl / syscall /
+  ;;     __syscall / __syscall_cancel.
+  ;;   - Strictly fail-closed allowlist transfer function: ONLY explicit zero-dst and strictly single-destination
+  ;;     non-rax-writing instructions may preserve cur; EVERY other mnemonic transitions rax to 'top.
+  ;;   - Complete direct CFG edges: models jmp*/j<cc> (propagating cur) AND call*/jrcxz/jecxz/jcxz/loop*/xbegin
+  ;;     (propagating 'top on BOTH taken edge and fallthrough), resolves R_X86_64_PLT32/R_X86_64_PC32 relocations
+  ;;     to defined symbols/sections (catching `call m2+5` in .o) and unrelocated RIP-relative lea* targets into
+  ;;     .text as 'top joins, and rejects mid-instruction intra- or cross-function targets.
+  ;;   - Checks Linux 32-bit syscall dispatch width + __X32_SYSCALL_BIT (0x40000000): rejects any syscall with
+  ;;     (val & 0xffffffff & ~0x40000000) == 158 OR bit 30 set, and fails closed on 'top or 'undef at syscall.
+
+  (def w4b-hex-dig (b)
+    (cond
+      ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
+      ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
+      ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
+      (t -1)))
+
+  ;; Arbitrary-precision hex parser (never overflows 61-bit fixnums on 64-bit addresses).
+  (def w4b-hex-int (h)
+    (cond
+      ((and (fx> (len h) 2) (s/starts-with h "0x")) (w4b-hex-int-loop h 2 0))
+      ((fx> (len h) 0) (w4b-hex-int-loop h 0 0))
+      (t nil)))
+  (def w4b-hex-int-loop (h i acc)
+    (if (fx>= i (len h))
+      acc
+      (let ((d (w4b-hex-dig (byte h i))))
+        (if (fx< d 0) nil (w4b-hex-int-loop h (fx+ i 1) (+ (* acc 16) d))))))
+
+  ;; Mod-2^32 hex parser (for Linux x86-64 32-bit syscall dispatch width; never overflows fixnum).
+  (def w4b-hex-u32 (h i acc)
+    (if (fx>= i (len h))
+      acc
+      (let ((d (w4b-hex-dig (byte h i))))
+        (if (fx< d 0) nil (w4b-hex-u32 h (fx+ i 1) (fxand (fx+ (fx* acc 16) d) 4294967295))))))
+
+  ;; Mod-2^32 decimal parser.
+  (def w4b-dec-u32 (s i acc)
+    (if (fx>= i (len s))
+      acc
+      (let ((b (byte s i)))
+        (if (and (fx>= b 48) (fx<= b 57))
+          (w4b-dec-u32 s (fx+ i 1) (fxand (fx+ (fx* acc 10) (fx- b 48)) 4294967295))
+          nil))))
+
+  ;; Parse immediate token like `$0x9e`, `$0x10000009e`, `$-0x1`, or `$158` into unsigned 32-bit value, or nil.
+  (def w4b-imm-u32 (tok)
+    (let ((t0 (s/trim tok)))
+      (cond
+        ((not (s/starts-with t0 "$")) nil)
+        ((and (fx> (len t0) 3) (s/starts-with t0 "$0x")) (w4b-hex-u32 t0 3 0))
+        ((and (fx> (len t0) 4) (s/starts-with t0 "$-0x"))
+         (let ((v (w4b-hex-u32 t0 4 0))) (if (null v) nil (fxand (fx- 4294967296 v) 4294967295))))
+        ((and (fx> (len t0) 2) (s/starts-with t0 "$-"))
+         (let ((v (w4b-dec-u32 t0 2 0))) (if (null v) nil (fxand (fx- 4294967296 v) 4294967295))))
+        ((fx> (len t0) 1) (w4b-dec-u32 t0 1 0))
+        (t nil))))
+
+  ;; Lattice join for rax constant propagation.
+  (def w4b-lat-join (a b)
+    (cond
+      ((eq a 'undef) b)
+      ((eq b 'undef) a)
+      ((equal a b) a)
+      (t 'top)))
+
+  ;; Split AT&T operand string at top-level commas (paren depth == 0), trimming each operand.
+  (def w4b-split-ops (ops)
+    (let ((s0 (s/trim ops)))
+      (if (fx= (len s0) 0) nil (w4b-split-ops-loop s0 0 (len s0) 0 0 nil))))
+  (def w4b-split-ops-loop (s i n depth start acc)
+    (cond
+      ((fx>= i n) (reverse (cons (s/trim (sub s start n)) acc)))
+      ((fx= (byte s i) 40) (w4b-split-ops-loop s (fx+ i 1) n (fx+ depth 1) start acc))
+      ((fx= (byte s i) 41) (w4b-split-ops-loop s (fx+ i 1) n (if (fx> depth 0) (fx- depth 1) 0) start acc))
+      ((and (fx= (byte s i) 44) (fx= depth 0))
+       (w4b-split-ops-loop s (fx+ i 1) n 0 (fx+ i 1) (cons (s/trim (sub s start i)) acc)))
+      (t (w4b-split-ops-loop s (fx+ i 1) n depth start acc))))
+
+  (def w4b-last-item (xs)
+    (cond ((null xs) "") ((null (cdr xs)) (car xs)) (t (w4b-last-item (cdr xs)))))
+
+  ;; True when operand string is any register alias of rax (`%rax`, `%eax`, `%ax`, `%al`, `%ah`).
+  (def w4b-is-rax-reg (op)
+    (let ((s0 (s/trim op)))
+      (or (equal s0 "%rax") (equal s0 "%eax") (equal s0 "%ax") (equal s0 "%al") (equal s0 "%ah"))))
+
+  ;; True when token is an x86-64 instruction prefix printed by llvm-objdump.
+  (def w4b-prefix-p (tok)
+    (or (not (null (member tok '("lock" "rep" "repe" "repne" "repz" "repnz" "notrack" "data16" "data32"
+                                 "addr16" "addr32" "bnd" "cs" "ds" "es" "fs" "ss" "gs"
+                                 "xacquire" "xrelease" "wait" "fwait"))))
+        (s/starts-with tok "rex")))
+
+  (def w4b-has-rep-pref-p (prefs)
+    (cond
+      ((null prefs) nil)
+      ((member (car prefs) '("rep" "repe" "repne" "repz" "repnz")) t)
+      (t (w4b-has-rep-pref-p (cdr prefs)))))
+
+  ;; Strip optional condition-code suffix for cmov* / set* / j*.
+  (def w4b-cc-p (cc)
+    (not (null (member cc '("e" "ne" "z" "nz" "l" "le" "g" "ge" "a" "ae" "b" "be" "s" "ns" "o" "no" "p" "np" "c" "nc" "pe" "po")))))
+
+  (def w4b-cmov-mn-p (mn)
+    (if (not (s/starts-with mn "cmov"))
+      nil
+      (let* ((rest (sub mn 4 (len mn)))
+             (n (len rest)))
+        (or (w4b-cc-p rest)
+            (and (fx> n 1)
+                 (let ((last (sub rest (fx- n 1) n)))
+                   (and (or (equal last "w") (equal last "l") (equal last "q"))
+                        (w4b-cc-p (sub rest 0 (fx- n 1))))))))))
+
+  (def w4b-set-mn-p (mn)
+    (and (s/starts-with mn "set") (w4b-cc-p (sub mn 3 (len mn)))))
+
+  (def w4b-direct-j-mn-p (mn)
+    (or (equal mn "jmp") (equal mn "jmpq") (equal mn "jmpl")
+        (and (s/starts-with mn "j") (w4b-cc-p (sub mn 1 (len mn))))))
+
+  ;; Direct control transfers whose taken edge (and fallthrough) join 'top onto the target PC.
+  (def w4b-top-br-mn-p (mn)
+    (not (null (member mn '("jrcxz" "jecxz" "jcxz"
+                            "loop" "loope" "loopne" "loopz" "loopnz"
+                            "xbegin"
+                            "call" "callq" "calll")))))
+
+  ;; Fail-closed check rejecting any unmodeled or privileged control-transfer mnemonic.
+  (def w4b-forbidden-ctrl-p (mn)
+    (or (and (s/starts-with mn "j") (not (w4b-direct-j-mn-p mn)) (not (w4b-top-br-mn-p mn)))
+        (and (s/starts-with mn "loop") (not (w4b-top-br-mn-p mn)))
+        (and (s/starts-with mn "call") (not (w4b-top-br-mn-p mn)))
+        (not (null (member mn '("ljmp" "ljmpq" "ljmpl" "jmpf" "lcall" "lcallq" "lcalll" "callf"
+                                "lret" "lretq" "lretl" "retf" "iret" "iretq" "iretl"
+                                "sysret" "sysretq" "sysexit" "sysexitq"
+                                "sysenter" "int" "into" "int1" "icebp" "xabort"))))))
+
+  ;; Zero-destination / control / flag-only / stack-push allowlist guaranteed NEVER to write rax.
+  (def w4b-safe-nodst-mn-p (mn ops)
+    (or (not (null (member mn '("cmp" "cmpb" "cmpw" "cmpl" "cmpq" "test" "testb" "testw" "testl" "testq"
+                                "ucomisd" "ucomiss" "comisd" "comiss" "vptest" "ptest"
+                                "nop" "nopw" "nopl" "nopq" "ret" "retq" "ud2" "pause"
+                                "mfence" "lfence" "sfence" "endbr64" "vzeroupper"
+                                "push" "pushl" "pushq"))))
+        (and (w4b-direct-j-mn-p mn) (not (s/starts-with (s/trim ops) "*")))))
+
+  ;; Strictly single-destination (LAST AT&T operand ONLY) allowlist guaranteed NEVER to implicitly write rax.
+  ;; Deliberately EXCLUDES xadd*, xchg*, cmpxchg*, mul*, imul*, div*, idiv*, cwtl/cltq/cbtw/cdqe/cqto/cltd/cdq,
+  ;; xlat*, lahf, xgetbv, rdpkru, rdtsc*, rdpmc, cpuid, call*, syscall, leave, string ops, and all unknown ops!
+  (def w4b-safe-1dst-mn-p (mn)
+    (or (not (null (member mn '("mov" "movb" "movw" "movl" "movq" "movabsq"
+                                "movzb" "movzbl" "movzbq" "movzw" "movzwl" "movzwq"
+                                "movsb" "movsbl" "movsbq" "movsw" "movswl" "movswq" "movslq" "movsxd"
+                                "lea" "leal" "leaq"
+                                "add" "addb" "addw" "addl" "addq" "sub" "subb" "subw" "subl" "subq"
+                                "adc" "adcl" "adcq" "sbb" "sbbl" "sbbq"
+                                "and" "andb" "andw" "andl" "andq" "or" "orb" "orw" "orl" "orq"
+                                "xor" "xorb" "xorw" "xorl" "xorq"
+                                "neg" "negl" "negq" "not" "notl" "notq" "inc" "incl" "incq" "dec" "decl" "decq"
+                                "shl" "shlb" "shlw" "shll" "shlq" "sal" "sall" "salq"
+                                "shr" "shrb" "shrw" "shrl" "shrq" "sar" "sarb" "sarw" "sarl" "sarq"
+                                "rol" "roll" "rolq" "ror" "rorl" "rorq"
+                                "bswap" "bswapl" "bswapq" "popcnt" "popcntl" "popcntq"
+                                "lzcnt" "lzcntl" "lzcntq" "tzcnt" "tzcntl" "tzcntq"
+                                "bsr" "bsrl" "bsrq" "bsf" "bsfl" "bsfq"
+                                "bt" "btl" "btq" "bts" "btsl" "btsq" "btr" "btrl" "btrq" "btc" "btcl" "btcq"
+                                "pop" "popl" "popq"
+                                "movsd" "movss" "movaps" "movups" "movapd" "movupd" "movdqa" "movdqu"
+                                "vmovdqa" "vmovdqu" "addsd" "subsd" "mulsd" "divsd" "addss" "subss" "mulss" "divss"
+                                "cvtsi2sd" "cvtsi2sdq" "cvtsi2sdl" "cvtss2sd" "cvtsd2ss" "cvtsd2si" "cvttsd2si"
+                                "pxor" "vpxor" "por" "vpor" "pand" "vpand" "pcmpeqb" "pmovmskb"))))
+        (w4b-cmov-mn-p mn)
+        (w4b-set-mn-p mn)))
+
+  ;; Strictly fail-closed transfer function for one folded instruction `(pcs mn ops prefs)` on rax lattice `cur`.
+  (def w4b-rax-step (mn ops prefs cur)
+    (let* ((opl (w4b-split-ops ops))
+           (nop (len opl))
+           (dst (w4b-last-item opl))
+           (has-d16 (not (null (member "data16" prefs)))))
+      (cond
+        ;; Any rep* prefix (rep lods/scas/etc.) fails closed to 'top.
+        ((w4b-has-rep-pref-p prefs) 'top)
+        ;; Full-width immediate move into %eax or %rax (without data16 prefix!) defines exact low-32 constant.
+        ((and (not has-d16)
+              (or (equal mn "movl") (equal mn "movq") (equal mn "movabsq") (equal mn "mov"))
+              (fx= nop 2)
+              (or (equal dst "%eax") (equal dst "%rax"))
+              (not (null (w4b-imm-u32 (car opl)))))
+         (cons 'const (w4b-imm-u32 (car opl))))
+        ;; xorl/subl %eax,%eax or xorq/subq %rax,%rax (without data16) sets 0.
+        ((and (not has-d16)
+              (or (equal mn "xorl") (equal mn "xorq") (equal mn "xor")
+                  (equal mn "subl") (equal mn "subq") (equal mn "sub"))
+              (fx= nop 2)
+              (or (and (equal (car opl) "%eax") (equal dst "%eax"))
+                  (and (equal (car opl) "%rax") (equal dst "%rax"))))
+         (cons 'const 0))
+        ;; Zero-destination allowlist preserves cur.
+        ((w4b-safe-nodst-mn-p mn ops) cur)
+        ;; Single-destination allowlist preserves cur ONLY when dst is NOT any rax/eax/ax/al/ah alias.
+        ((and (w4b-safe-1dst-mn-p mn) (fx>= nop 1) (not (w4b-is-rax-reg dst))) cur)
+        ;; Fail-closed default: EVERYTHING ELSE transitions rax to 'top!
+        (t 'top))))
+
+  ;; Strip leading prefix tokens from instruction tokens, returning `(prefs mn ops)` or `(prefs 'prefix "")`.
+  (def w4b-strip-prefs (ts prefs)
+    (cond
+      ((null ts) (list (reverse prefs) 'prefix ""))
+      ((w4b-prefix-p (car ts)) (w4b-strip-prefs (cdr ts) (cons (car ts) prefs)))
+      (t (list (reverse prefs) (car ts) (if (pairp (cdr ts)) (string-join (cdr ts) " ") "")))))
+
+  ;; Extract `# 0xADDR` target from an unrelocated RIP-relative `lea`/`leal`/`leaq` row, or nil.
+  (def w4b-rip-lea-comment (mn ops row)
+    (if (and (or (equal mn "lea") (equal mn "leal") (equal mn "leaq"))
+             (s/contains ops "(%rip)"))
+      (let ((ci (string-find row "#" 0)))
+        (if (fx< ci 0)
+          nil
+          (let ((ts (s/split-ws (sub row (fx+ ci 1) (len row)))))
+            (if (and (pairp ts) (s/starts-with (car ts) "0x"))
+              (w4b-hex-int (car ts))
+              nil))))
+      nil))
+
+  ;; Parse one objdump row into `(pc mn ops prefs rip-tgt)` (`mn = 'prefix` for standalone prefix rows) or nil.
+  (def w4b-parse-insn (row)
+    (let* ((ci (string-find row "#" 0))
+           (code (if (fx>= ci 0) (sub row 0 ci) row))
+           (ts (s/split-ws code)))
+      (cond
+        ((or (null ts) (null (cdr ts))) nil)
+        ((not (s/ends-with (car ts) ":")) nil)
+        ((s/starts-with (nth 1 ts) "R_X86_64_") nil)
+        (t
+         (let ((pc (w4b-hex-int (sub (car ts) 0 (fx- (len (car ts)) 1)))))
+           (if (null pc)
+             nil
+             (let* ((sp (w4b-strip-prefs (cdr ts) nil))
+                    (mn (nth 1 sp))
+                    (ops (nth 2 sp))
+                    (rt (if (eq mn 'prefix) nil (w4b-rip-lea-comment mn ops row))))
+               (list pc mn ops (nth 0 sp) rt))))))))
+
+  ;; Fold standalone prefix rows `(pc 'prefix "" prefs nil)` into the immediately following instruction,
+  ;; preserving ALL PCs belonging to the folded instruction in `(pcs mn ops prefs rip-tgt)`.
+  (def w4b-fold-prefixes (raw pend-pcs pend-prefs acc)
+    (cond
+      ((null raw)
+       (if (null pend-pcs)
+         (reverse acc)
+         (reverse (cons (list (reverse pend-pcs) "dangling-prefix" "" pend-prefs nil) acc))))
+      (t
+       (let* ((it (car raw))
+              (pc (nth 0 it))
+              (mn (nth 1 it))
+              (ops (nth 2 it))
+              (pr (nth 3 it))
+              (rt (nth 4 it)))
+         (if (eq mn 'prefix)
+           (w4b-fold-prefixes (cdr raw) (cons pc pend-pcs) (append pend-prefs pr) acc)
+           (w4b-fold-prefixes (cdr raw) nil nil
+             (cons (list (reverse (cons pc pend-pcs)) mn ops (append pend-prefs pr) rt) acc)))))))
+
+  ;; Strip `@...` and `+...` suffixes from a symbol name.
+  (def w4b-strip-sym (nm)
+    (let* ((at (string-find nm "@" 0))
+           (nm1 (if (fx>= at 0) (sub nm 0 at) nm))
+           (pl (string-find nm1 "+" 0)))
+      (if (fx>= pl 0) (sub nm1 0 pl) nm1)))
+
+  ;; Extract symbol name inside `<...>` of a call/jmp operand, stripping `@plt` and `+offset`, or "".
+  (def w4b-angle-sym (ops)
+    (let ((lt (string-find ops "<" 0))
+          (gt (string-find ops ">" 0)))
+      (if (and (fx>= lt 0) (fx> gt lt))
+        (w4b-strip-sym (sub ops (fx+ lt 1) gt))
+        "")))
+
+  ;; True when a symbol name is forbidden as a call/jump/header/relocation target (arch_prctl or libc syscall).
+  (def w4b-bad-sym-p (nm)
+    (or (equal nm "arch_prctl") (equal nm "__arch_prctl")
+        (equal nm "syscall") (equal nm "__syscall") (equal nm "__syscall_cancel")))
+
+  ;; Check a raw disassembly line for forbidden relocation targets (`R_X86_64_* arch_prctl|syscall`).
+  (def w4b-bad-reloc-row (row)
+    (let ((ts (s/split-ws row)))
+      (if (and (fx>= (len ts) 3) (s/ends-with (car ts) ":") (s/starts-with (nth 1 ts) "R_X86_64_"))
+        (let* ((raw (nth 2 ts))
+               (m (string-find raw "-" 0))
+               (p (string-find raw "+" 0))
+               (a (string-find raw "@" 0))
+               (cut (cond
+                      ((and (fx>= a 0) (or (fx< m 0) (fx< a m))) a)
+                      ((and (fx>= m 0) (or (fx< p 0) (fx< m p))) m)
+                      ((fx>= p 0) p)
+                      (t (len raw))))
+               (sym (sub raw 0 cut)))
+          (if (w4b-bad-sym-p sym) (cat "forbidden relocation to " sym ": " (s/trim row)) nil))
+        nil)))
+
+  ;; True when a raw disassembly line is ANY `R_X86_64_*` relocation row.
+  (def w4b-is-reloc-row-p (row)
+    (let ((ts (s/split-ws row)))
+      (and (fx>= (len ts) 3) (s/ends-with (car ts) ":") (s/starts-with (nth 1 ts) "R_X86_64_"))))
+
+  ;; Parse `REL_OFF: R_X86_64_(PLT32|PC32) SYM[+-0xHEX]` into `(prev-pc rel-off sym addend)` or nil.
+  (def w4b-parse-reloc (row prev-pc)
+    (let ((ts (s/split-ws row)))
+      (if (and (fx>= (len ts) 3) (s/ends-with (car ts) ":")
+               (or (equal (nth 1 ts) "R_X86_64_PLT32") (equal (nth 1 ts) "R_X86_64_PC32")))
+        (let ((roff (w4b-hex-int (sub (car ts) 0 (fx- (len (car ts)) 1))))
+              (raw (nth 2 ts)))
+          (if (null roff)
+            nil
+            (let ((p (string-find raw "+0x" 0))
+                  (m (string-find raw "-0x" 0)))
+              (cond
+                ((fx>= p 0)
+                 (let ((a (w4b-hex-int (sub raw (fx+ p 1) (len raw)))))
+                   (if (null a) nil (list prev-pc roff (sub raw 0 p) a))))
+                ((fx>= m 0)
+                 (let ((a (w4b-hex-int (sub raw (fx+ m 1) (len raw)))))
+                   (if (null a) nil (list prev-pc roff (sub raw 0 m) (- 0 a)))))
+                (t (list prev-pc roff raw 0))))))
+        nil)))
+
+  ;; Direct control-transfer target PC of jmp*/j<cc>/jrcxz/jecxz/jcxz/loop*/xbegin/call*, or nil.
+  (def w4b-ctrl-target (mn ops)
+    (if (and (or (w4b-direct-j-mn-p mn) (w4b-top-br-mn-p mn))
+             (not (s/starts-with (s/trim ops) "*")))
+      (let ((ts (s/split-ws ops)))
+        (if (pairp ts) (w4b-hex-int (car ts)) nil))
+      nil))
+
+  ;; True if mnemonic is unconditional control transfer or return/trap (no fallthrough).
+  (def w4b-no-fall-p (mn)
+    (or (equal mn "jmp") (equal mn "jmpq") (equal mn "jmpl")
+        (equal mn "ret") (equal mn "retq") (equal mn "ud2")))
+
+  ;; Map EVERY PC in `pcs` of instruction `i` to index `i` in `pcmap`.
+  (def w4b-bind-pcs (pcs idx m)
+    (if (null pcs) m (w4b-bind-pcs (cdr pcs) idx (put m (car pcs) idx))))
+
+  (def w4b-pc-map (v i n m)
+    (if (fx>= i n) m (w4b-pc-map v (fx+ i 1) n (w4b-bind-pcs (nth 0 (vec-ref v i)) i m))))
+
+  (def w4b-list-to-vec (xs acc)
+    (if (null xs) acc (w4b-list-to-vec (cdr xs) (vec-push acc (car xs)))))
+
+  ;; One forward propagation sweep over instruction vector `v` (length `n`), returning `(changed . in-map)`.
+  (def w4b-prop-sweep (v n pcmap inv i changed)
+    (if (fx>= i n)
+      (cons changed inv)
+      (let ((cur (get-or inv i 'undef)))
+        (if (eq cur 'undef)
+          (w4b-prop-sweep v n pcmap inv (fx+ i 1) changed)
+          (let* ((ins (vec-ref v i))
+                 (mn (nth 1 ins))
+                 (ops (nth 2 ins))
+                 (prefs (nth 3 ins))
+                 (out (w4b-rax-step mn ops prefs cur))
+                 (tgt (w4b-ctrl-target mn ops))
+                 (ti (if (null tgt) nil (get pcmap tgt)))
+                 (edge-val (if (w4b-top-br-mn-p mn) 'top out))
+                 (r1 (if (not (null ti))
+                       (let* ((old (get-or inv ti 'undef))
+                              (jn (w4b-lat-join old edge-val)))
+                         (if (equal old jn) (cons changed inv) (cons t (put inv ti jn))))
+                       (cons changed inv)))
+                 (c1 (car r1)) (iv1 (cdr r1))
+                 (r2 (if (and (not (w4b-no-fall-p mn)) (fx< (fx+ i 1) n))
+                       (let* ((ni (fx+ i 1))
+                              (old (get-or iv1 ni 'undef))
+                              (jn (w4b-lat-join old out)))
+                         (if (equal old jn) (cons c1 iv1) (cons t (put iv1 ni jn))))
+                       (cons c1 iv1))))
+            (w4b-prop-sweep v n pcmap (cdr r2) (fx+ i 1) (car r2)))))))
+
+  ;; Run forward propagation to fixpoint (bounded by 4*n + 8 sweeps).
+  (def w4b-prop-fix (v n pcmap inv lim)
+    (if (fx<= lim 0)
+      inv
+      (let ((r (w4b-prop-sweep v n pcmap inv 0 nil)))
+        (if (car r) (w4b-prop-fix v n pcmap (cdr r) (fx- lim 1)) (cdr r)))))
+
+  ;; True when a seed `(src-sec . tgt)` can target a function in `fn-sec`.
+  ;; In multi-section .o files both sections start at 0 (match same section only); in linked .so all sections
+  ;; share one virtual address space with nonzero bases (match across sections, e.g. .text -> .plt+5).
+  (def w4b-seed-matches-sec-p (src-sec fn-sec sec-min-pc)
+    (or (equal src-sec fn-sec)
+        (not (and (= (get-or sec-min-pc src-sec -1) 0)
+                  (= (get-or sec-min-pc fn-sec -1) 0)))))
+
+  ;; Seed initial `inv0` with index 0 = 'top AND every cross-function / relocation / RIP-lea target hitting
+  ;; this function. Fails closed if any target lands mid-instruction inside [min-pc, max-pc].
+  (def w4b-seed-cross (fn-sec fname pcmap min-pc max-pc seeds sec-min-pc inv)
+    (if (null seeds)
+      (cons nil inv)
+      (let* ((sd (car seeds))
+             (ssec (car sd))
+             (tgt (cdr sd)))
+        (if (not (w4b-seed-matches-sec-p ssec fn-sec sec-min-pc))
+          (w4b-seed-cross fn-sec fname pcmap min-pc max-pc (cdr seeds) sec-min-pc inv)
+          (let ((ti (get pcmap tgt)))
+            (cond
+              ((not (null ti))
+               (w4b-seed-cross fn-sec fname pcmap min-pc max-pc (cdr seeds) sec-min-pc (put inv ti 'top)))
+              ((and (>= tgt min-pc) (<= tgt max-pc))
+               (cons (cat fname ": mid-instruction cross-function control-transfer target at 0x" (str tgt)) inv))
+              (t (w4b-seed-cross fn-sec fname pcmap min-pc max-pc (cdr seeds) sec-min-pc inv))))))))
+
+  ;; Verify every intra-function direct control transfer targeting [min-pc, max-pc] lands on an insn boundary.
+  (def w4b-chk-intra-tgts (fname v i n pcmap min-pc max-pc)
+    (if (fx>= i n)
+      nil
+      (let* ((ins (vec-ref v i))
+             (tgt (w4b-ctrl-target (nth 1 ins) (nth 2 ins))))
+        (if (and (not (null tgt)) (>= tgt min-pc) (<= tgt max-pc) (null (get pcmap tgt)))
+          (cat fname ": mid-instruction intra-function control-transfer target at 0x" (str tgt))
+          (w4b-chk-intra-tgts fname v (fx+ i 1) n pcmap min-pc max-pc)))))
+
+  ;; Verify every instruction of one function's folded instruction list `folded` with `seeds`:
+  ;; returns nil on pass, or an error description string on failure.
+  (def w4b-audit-fn-folded (fn-sec fname folded seeds sec-min-pc)
+    (if (null folded)
+      nil
+      (let* ((v (w4b-list-to-vec folded (vec)))
+             (n (vec-len v))
+             (pcmap (w4b-pc-map v 0 n (map)))
+             (min-pc (car (nth 0 (vec-ref v 0))))
+             (max-pc (w4b-last-item (nth 0 (vec-ref v (fx- n 1)))))
+             (ic-err (w4b-chk-intra-tgts fname v 0 n pcmap min-pc max-pc)))
+        (if (not (null ic-err))
+          ic-err
+          (let ((sr (w4b-seed-cross fn-sec fname pcmap min-pc max-pc seeds sec-min-pc (put (map) 0 'top))))
+            (if (not (null (car sr)))
+              (car sr)
+              (let ((inv (w4b-prop-fix v n pcmap (cdr sr) (fx+ (fx* n 4) 8))))
+                (w4b-audit-fn-chk fname v inv 0 n))))))))
+
+  ;; Convenience entry for unit tests passing `(pc mn ops)` or `(pc mn ops prefs)` tuples.
+  (def w4b-audit-fn-insns (fname insns)
+    (w4b-audit-fn-folded ".text" fname (w4b-fold-prefixes (w4b-norm-raw insns nil) nil nil nil) nil (put (map) ".text" 0)))
+  (def w4b-norm-raw (xs acc)
+    (if (null xs)
+      (reverse acc)
+      (let* ((it (car xs))
+             (pc (nth 0 it))
+             (mn (nth 1 it))
+             (ops (nth 2 it))
+             (pr (if (fx>= (len it) 4) (nth 3 it) nil)))
+        (if (and (stringp mn) (w4b-prefix-p mn))
+          (let ((sp (w4b-strip-prefs (cons mn (s/split-ws ops)) pr)))
+            (w4b-norm-raw (cdr xs) (cons (list pc (nth 1 sp) (nth 2 sp) (nth 0 sp) nil) acc)))
+          (w4b-norm-raw (cdr xs) (cons (list pc mn ops pr nil) acc))))))
+
+  (def w4b-audit-fn-chk (fname v inv i n)
+    (if (fx>= i n)
+      nil
+      (let* ((ins (vec-ref v i))
+             (pc (car (nth 0 ins)))
+             (mn (nth 1 ins))
+             (ops (nth 2 ins))
+             (prefs (nth 3 ins))
+             (sym (w4b-angle-sym ops))
+             (rax (get-or inv i 'undef)))
+        (cond
+          ((not (null (member "gs" prefs))) (cat fname ": forbidden gs prefix at 0x" (str pc)))
+          ((s/contains ops "%gs") (cat fname ": forbidden %gs operand at 0x" (str pc)))
+          ((or (s/starts-with mn "rdgsbase") (s/starts-with mn "wrgsbase") (equal mn "swapgs"))
+           (cat fname ": forbidden " mn " at 0x" (str pc)))
+          ((or (s/starts-with mn "xlat") (s/contains mn "maskmov") (s/starts-with mn "clzero"))
+           (cat fname ": forbidden implicit-memory/GS-invisible " mn " at 0x" (str pc)))
+          ((w4b-forbidden-ctrl-p mn)
+           (cat fname ": forbidden/unmodeled control-transfer " mn " at 0x" (str pc)))
+          ((or (s/contains ops "arch_prctl") (w4b-bad-sym-p sym))
+           (cat fname ": forbidden symbol reference " (if (fx> (len sym) 0) sym ops) " at 0x" (str pc)))
+          ((equal mn "syscall")
+           (cond
+             ((not (null prefs)) (cat fname ": prefixed syscall at 0x" (str pc)))
+             ((and (pairp rax) (eq (car rax) 'const)
+                   (or (fx= (fxand (fxand (cdr rax) 4294967295) 3221225471) 158)
+                       (not (fx= (fxand (cdr rax) 1073741824) 0))))
+              (cat fname ": forbidden SYS_arch_prctl (158) or x32-bit syscall at 0x" (str pc)))
+             ((not (and (pairp rax) (eq (car rax) 'const)))
+              (cat fname ": syscall with non-constant rax (" (str rax) ") at 0x" (str pc)))
+             (t (w4b-audit-fn-chk fname v inv (fx+ i 1) n))))
+          (t (w4b-audit-fn-chk fname v inv (fx+ i 1) n))))))
+
+  ;; Append `(sec . addr)` into `sym-addrs[key]`.
+  (def w4b-add-sym-addr (m key sec addr)
+    (put m key (cons (cons sec addr) (get-or m key nil))))
+
+  ;; Clear `rip-tgt` on the most recent parsed raw instruction when a relocation row applies to it.
+  (def w4b-clear-head-rip (raw)
+    (if (null raw)
+      nil
+      (let ((it (car raw)))
+        (cons (list (nth 0 it) (nth 1 it) (nth 2 it) (nth 3 it) nil) (cdr raw)))))
+
+  ;; Pass 1: parse ALL functions in objdump lines (ZERO CRT or @plt skip!), record symbol/section addresses
+  ;; and PC32/PLT32 relocations, and check line-level symbol/relocation bans.
+  ;; Returns `(err fns sym-addrs relocs)` where each fn entry is `(sec fname folded-insns)`.
+  (def w4b-parse-fns (rows cur-sec cur-fn cur-raw acc sym-addrs relocs)
+    (if (null rows)
+      (let ((acc1 (if (null cur-fn) acc (cons (list cur-sec cur-fn (w4b-fold-prefixes (reverse cur-raw) nil nil nil)) acc))))
+        (list nil (reverse acc1) sym-addrs (reverse relocs)))
+      (let* ((row (car rows))
+             (rerr (w4b-bad-reloc-row row)))
+        (cond
+          ((not (null rerr)) (list rerr nil nil nil))
+          ((s/contains row "arch_prctl") (list (cat "arch_prctl symbol/relocation in disassembly: " (s/trim row)) nil nil nil))
+          ((s/starts-with row "Disassembly of section ")
+           (let* ((acc1 (if (null cur-fn) acc (cons (list cur-sec cur-fn (w4b-fold-prefixes (reverse cur-raw) nil nil nil)) acc)))
+                  (rest (s/trim (sub row 23 (len row))))
+                  (sec (if (s/ends-with rest ":") (sub rest 0 (fx- (len rest) 1)) rest)))
+             (w4b-parse-fns (cdr rows) sec nil nil acc1 sym-addrs relocs)))
+          ((and (s/ends-with row ">:") (not (s/starts-with row " ")))
+           (let* ((acc1 (if (null cur-fn) acc (cons (list cur-sec cur-fn (w4b-fold-prefixes (reverse cur-raw) nil nil nil)) acc)))
+                  (lt (string-find row "<" 0))
+                  (nm (if (fx>= lt 0) (sub row (fx+ lt 1) (fx- (len row) 2)) ""))
+                  (base-nm (w4b-strip-sym nm))
+                  (ts (s/split-ws row))
+                  (addr (if (pairp ts) (w4b-hex-int (car ts)) nil)))
+             (if (w4b-bad-sym-p base-nm)
+               (list (cat "forbidden symbol header " nm) nil nil nil)
+               (let* ((sa1 (if (null addr) sym-addrs (w4b-add-sym-addr sym-addrs nm cur-sec addr)))
+                      (sa2 (if (and (not (null addr)) (null (get sa1 cur-sec)))
+                             (w4b-add-sym-addr sa1 cur-sec cur-sec addr)
+                             sa1)))
+                 (w4b-parse-fns (cdr rows) cur-sec nm nil acc1 sa2 relocs)))))
+          ((w4b-is-reloc-row-p row)
+           (let* ((raw1 (w4b-clear-head-rip cur-raw))
+                  (prev-pc (if (pairp cur-raw) (nth 0 (car cur-raw)) nil))
+                  (pr (if (null prev-pc) nil (w4b-parse-reloc row prev-pc)))
+                  (rels1 (if (null pr) relocs (cons (cons cur-sec pr) relocs))))
+             (w4b-parse-fns (cdr rows) cur-sec cur-fn raw1 acc sym-addrs rels1)))
+          (t
+           (let ((p (w4b-parse-insn row)))
+             (w4b-parse-fns (cdr rows) cur-sec cur-fn (if (null p) cur-raw (cons p cur-raw)) acc sym-addrs relocs)))))))
+
+  ;; Build `sec-min-pc` (map sec -> lowest PC) and `next-pc-map` (map (sec . pc) -> next instruction PC).
+  (def w4b-build-sec-next (fns sec-min next-m)
+    (if (null fns)
+      (cons sec-min next-m)
+      (let* ((fn (car fns))
+             (sec (nth 0 fn))
+             (folded (nth 2 fn))
+             (next-fn-pc (if (and (pairp (cdr fns))
+                                  (equal (nth 0 (car (cdr fns))) sec)
+                                  (pairp (nth 2 (car (cdr fns)))))
+                           (car (nth 0 (car (nth 2 (car (cdr fns))))))
+                           nil)))
+        (if (null folded)
+          (w4b-build-sec-next (cdr fns) sec-min next-m)
+          (let* ((fp (car (nth 0 (car folded))))
+                 (cur-m (get sec-min sec))
+                 (sm1 (if (or (null cur-m) (< fp cur-m)) (put sec-min sec fp) sec-min))
+                 (nm1 (w4b-build-fn-next sec folded next-fn-pc next-m)))
+            (w4b-build-sec-next (cdr fns) sm1 nm1))))))
+
+  (def w4b-build-fn-next (sec folded next-fn-pc m)
+    (if (null folded)
+      m
+      (let* ((ins (car folded))
+             (pcs (nth 0 ins))
+             (np (if (pairp (cdr folded)) (car (nth 0 (car (cdr folded)))) next-fn-pc))
+             (m1 (if (null np) m (w4b-bind-next-pcs sec pcs np m))))
+        (w4b-build-fn-next sec (cdr folded) next-fn-pc m1))))
+
+  (def w4b-bind-next-pcs (sec pcs np m)
+    (if (null pcs) m (w4b-bind-next-pcs sec (cdr pcs) np (put m (cons sec (car pcs)) np))))
+
+  (def w4b-add-seed (sec tgt seen acc)
+    (let ((k (cons sec tgt)))
+      (if (null (get seen k)) (cons (put seen k t) (cons k acc)) (cons seen acc))))
+
+  ;; Pass 2a: collect cross-function direct control-transfer targets AND unrelocated RIP-relative lea* targets.
+  (def w4b-collect-cross-fn (sec folded pcmap seen acc)
+    (if (null folded)
+      (cons seen acc)
+      (let* ((ins (car folded))
+             (tgt (w4b-ctrl-target (nth 1 ins) (nth 2 ins)))
+             (r1 (if (and (not (null tgt)) (null (get pcmap tgt)))
+                   (w4b-add-seed sec tgt seen acc)
+                   (cons seen acc)))
+             (rt (nth 4 ins))
+             (r2 (if (not (null rt))
+                   (w4b-add-seed sec rt (car r1) (cdr r1))
+                   r1)))
+        (w4b-collect-cross-fn sec (cdr folded) pcmap (car r2) (cdr r2)))))
+
+  (def w4b-collect-all-cross (fns seen acc)
+    (if (null fns)
+      (cons seen acc)
+      (let* ((fn (car fns))
+             (sec (nth 0 fn))
+             (folded (nth 2 fn))
+             (v (w4b-list-to-vec folded (vec)))
+             (pcmap (w4b-pc-map v 0 (vec-len v) (map)))
+             (r (w4b-collect-cross-fn sec folded pcmap seen acc)))
+        (w4b-collect-all-cross (cdr fns) (car r) (cdr r)))))
+
+  ;; Pass 2b: resolve R_X86_64_PLT32 / R_X86_64_PC32 relocations targeting defined symbols/sections into seeds.
+  (def w4b-collect-reloc-seeds (relocs sym-addrs next-m seen acc)
+    (if (null relocs)
+      acc
+      (let* ((r (car relocs))
+             (src-sec (nth 0 r))
+             (prev-pc (nth 1 r))
+             (roff (nth 2 r))
+             (sym (nth 3 r))
+             (addend (nth 4 r))
+             (addrs (get sym-addrs sym))
+             (np (get next-m (cons src-sec prev-pc)))
+             (delta (if (and (not (null np)) (> np roff) (<= (- np roff) 16)) (- np roff) 4))
+             (res (w4b-add-reloc-targets addrs addend delta seen acc)))
+        (w4b-collect-reloc-seeds (cdr relocs) sym-addrs next-m (car res) (cdr res)))))
+
+  (def w4b-add-reloc-targets (addrs addend delta seen acc)
+    (if (null addrs)
+      (cons seen acc)
+      (let* ((a (car addrs))
+             (tgt (+ (+ (cdr a) addend) delta))
+             (r1 (w4b-add-seed (car a) tgt seen acc)))
+        (w4b-add-reloc-targets (cdr addrs) addend delta (car r1) (cdr r1)))))
+
+  (def w4b-count-syscalls (folded acc)
+    (if (null folded)
+      acc
+      (w4b-count-syscalls (cdr folded) (if (equal (nth 1 (car folded)) "syscall") (fx+ acc 1) acc))))
+
+  ;; Pass 3: audit 100% of functions in objdump `-d -r --no-show-raw-insn` output lines (ZERO CRT/PLT skip!).
+  ;; Returns `(fn-count syscall-count . first-error-or-nil)`.
+  (def w4b-audit-disasm (rows)
+    (let ((pr (w4b-parse-fns rows ".text" nil nil nil (map) nil)))
+      (if (not (null (nth 0 pr)))
+        (list 0 0 (nth 0 pr))
+        (let* ((fns (nth 1 pr))
+               (sym-addrs (nth 2 pr))
+               (relocs (nth 3 pr))
+               (sn (w4b-build-sec-next fns (map) (map)))
+               (sec-min (car sn))
+               (next-m (cdr sn))
+               (cr (w4b-collect-all-cross fns (map) nil))
+               (seeds (w4b-collect-reloc-seeds relocs sym-addrs next-m (car cr) (cdr cr))))
+          (w4b-audit-fns-loop fns seeds sec-min 0 0)))))
+
+  (def w4b-audit-fns-loop (fns seeds sec-min nfns nsys)
+    (if (null fns)
+      (list nfns nsys nil)
+      (let* ((fn (car fns))
+             (sec (nth 0 fn))
+             (nm (nth 1 fn))
+             (folded (nth 2 fn))
+             (e (w4b-audit-fn-folded sec nm folded seeds sec-min)))
+        (if (not (null e))
+          (list nfns nsys e)
+          (w4b-audit-fns-loop (cdr fns) seeds sec-min (fx+ nfns 1) (fx+ nsys (w4b-count-syscalls folded 0)))))))
+
+  ;; Synthetic unit tests for the strictly fail-closed static syscall & GS-op auditor (Sol-H1 / Opus-M1/L1/L2).
+  (def w4b-static-audit-selftest (st) !io
+    (let* ((neg-sep (w4b-audit-fn-insns "neg_sep"
+                      '((0 "movl" "$0x9e, %eax") (5 "movl" "$0x1001, %edi") (10 "movq" "%rbx, %rsi") (13 "syscall" ""))))
+           (neg-join (w4b-audit-fn-insns "neg_join"
+                       '((0 "testq" "%rdi, %rdi") (3 "je" "0x10") (5 "movl" "$0x9e, %eax") (10 "jmp" "0x15")
+                         (16 "movl" "$0xca, %eax") (21 "syscall" ""))))
+           (neg-gs (w4b-audit-fn-insns "neg_gs" '((0 "movq" "%gs:0x140, %rax") (8 "retq" ""))))
+           (neg-gsp (w4b-audit-fn-insns "neg_gsp" '((0 "gs" "") (1 "movq" "0x10(%rdi), %rax") (5 "retq" ""))))
+           (neg-rdq (w4b-audit-fn-insns "neg_rdq" '((0 "rdgsbaseq" "%rdx") (5 "retq" ""))))
+           (neg-wrq (w4b-audit-fn-insns "neg_wrq" '((0 "wrgsbaseq" "%rbx") (5 "retq" ""))))
+           (neg-rdl (w4b-audit-fn-insns "neg_rdl" '((0 "rdgsbasel" "%edx") (5 "retq" ""))))
+           (neg-wrl (w4b-audit-fn-insns "neg_wrl" '((0 "wrgsbasel" "%ebx") (5 "retq" ""))))
+           (neg-call (w4b-audit-fn-insns "neg_call"
+                       '((0 "movl" "$0xca, %eax") (5 "callq" "0x100 <helper>") (10 "syscall" ""))))
+           (neg-incall (w4b-audit-fn-insns "neg_incall"
+                         '((0 "movl" "$0x9e, %eax") (5 "callq" "0xf <neg_incall+0xf>") (10 "movl" "$0xca, %eax") (15 "syscall" ""))))
+           (neg-jrcxz (w4b-audit-fn-insns "neg_jrcxz"
+                        '((0 "movl" "$0x9e, %eax") (5 "jrcxz" "0xc <neg_jrcxz+0xc>") (7 "movl" "$0xca, %eax") (12 "syscall" ""))))
+           (neg-jecxz (w4b-audit-fn-insns "neg_jecxz"
+                        '((0 "movl" "$0x9e, %eax") (5 "jecxz" "0xd <neg_jecxz+0xd>") (8 "movl" "$0xca, %eax") (13 "syscall" ""))))
+           (neg-loop (w4b-audit-fn-insns "neg_loop"
+                       '((0 "movl" "$0x9e, %eax") (5 "loop" "0xc <neg_loop+0xc>") (7 "movl" "$0xca, %eax") (12 "syscall" ""))))
+           (neg-loopne (w4b-audit-fn-insns "neg_loopne"
+                         '((0 "movl" "$0x9e, %eax") (5 "loopne" "0xc <neg_loopne+0xc>") (7 "movl" "$0xca, %eax") (12 "syscall" ""))))
+           (neg-xbegin (w4b-audit-fn-insns "neg_xbegin"
+                         '((0 "movl" "$0xca, %eax") (5 "xbegin" "0x10 <neg_xbegin+0x10>") (11 "movl" "$0xca, %eax") (16 "syscall" ""))))
+           (neg-sysc (w4b-audit-fn-insns "neg_sysc" '((0 "callq" "0x100 <syscall@plt>") (5 "retq" ""))))
+           (neg-hi32 (w4b-audit-fn-insns "neg_hi32" '((0 "movabsq" "$0x10000009e, %rax") (10 "syscall" ""))))
+           (neg-x32 (w4b-audit-fn-insns "neg_x32" '((0 "movl" "$0x4000009e, %eax") (5 "syscall" ""))))
+           (neg-cwtl (w4b-audit-fn-insns "neg_cwtl" '((0 "movl" "$0x1009e, %eax") (5 "cwtl" "") (6 "syscall" ""))))
+           (neg-xadd-r (w4b-audit-fn-insns "neg_xaddr" '((0 "movl" "$0xca, %eax") (5 "xaddl" "%ecx, %eax") (8 "syscall" ""))))
+           (neg-xadd-m (w4b-audit-fn-insns "neg_xaddm" '((0 "movl" "$0xca, %eax") (5 "lock" "") (6 "xaddq" "%rax, (%rdi)") (10 "syscall" ""))))
+           (neg-xlat (w4b-audit-fn-insns "neg_xlat" '((0 "xlatb" "") (2 "retq" ""))))
+           (neg-mmq (w4b-audit-fn-insns "neg_mmq" '((0 "maskmovq" "%mm1, %mm0") (4 "retq" ""))))
+           (neg-vmm (w4b-audit-fn-insns "neg_vmm" '((0 "vmaskmovdqu" "%xmm1, %xmm0") (5 "retq" ""))))
+           (neg-lahf (w4b-audit-fn-insns "neg_lahf" '((0 "movl" "$0xca, %eax") (5 "lahf" "") (6 "syscall" ""))))
+           (neg-xget (w4b-audit-fn-insns "neg_xget" '((0 "movl" "$0xca, %eax") (5 "xgetbv" "") (8 "syscall" ""))))
+           (neg-rdpk (w4b-audit-fn-insns "neg_rdpk" '((0 "movl" "$0xca, %eax") (5 "rdpkru" "") (8 "syscall" ""))))
+           (neg-cmpx16 (w4b-audit-fn-insns "neg_c16" '((0 "movl" "$0xca, %eax") (5 "lock" "") (6 "cmpxchg16b" "(%rdi)") (10 "syscall" ""))))
+           (neg-d16 (w4b-audit-fn-insns "neg_d16" '((0 "data16" "") (1 "movl" "$0xca, %eax") (5 "syscall" ""))))
+           (neg-rep (w4b-audit-fn-insns "neg_rep" '((0 "movl" "$0xca, %eax") (5 "rep" "") (6 "lodsb" "(%rsi), %al") (8 "syscall" ""))))
+           (pos-ok (w4b-audit-fn-insns "pos_futex"
+                     '((0 "movl" "$0xca, %eax") (5 "movq" "%rbx, %rdi") (8 "movl" "$0x81, %esi")
+                       (13 "movq" "%rax, 0x10(%rdi,%rcx,8)") (18 "syscall" "") (20 "retq" "")))))
+      (w4b-chk st "13f fail-closed static verifier synthetic suite: rejects all 30 GS/width/x32/CFG-edge/xlat/maskmov/implicit-rax/prefix mutants; accepts futex 202"
+        (and (stringp neg-sep) (s/contains neg-sep "158")
+             (stringp neg-join) (s/contains neg-join "non-constant")
+             (stringp neg-gs) (stringp neg-gsp)
+             (stringp neg-rdq) (stringp neg-wrq) (stringp neg-rdl) (stringp neg-wrl)
+             (stringp neg-call) (stringp neg-incall) (stringp neg-jrcxz) (stringp neg-jecxz)
+             (stringp neg-loop) (stringp neg-loopne) (stringp neg-xbegin) (stringp neg-sysc)
+             (stringp neg-hi32) (s/contains neg-hi32 "158")
+             (stringp neg-x32) (s/contains neg-x32 "158")
+             (stringp neg-cwtl) (stringp neg-xadd-r) (stringp neg-xadd-m)
+             (stringp neg-xlat) (stringp neg-mmq) (stringp neg-vmm)
+             (stringp neg-lahf) (stringp neg-xget) (stringp neg-rdpk)
+             (stringp neg-cmpx16) (stringp neg-d16) (stringp neg-rep)
+             (null pos-ok)))))
+
+  ;; Assemble one mutated .s into BOTH mut.o AND linked mut_libB.so (linked with obj-b), disassemble through real
+  ;; llvm-objdump -d -r --no-show-raw-insn, and assert the unmodified production auditor REJECTS BOTH!
+  (def w4b-check-elf-mutant (od gcc obj-b dir tag asm-txt) (!fs !fs-ro !exec)
+    (let* ((sfile (cat dir "/mut_" tag ".s"))
+           (ofile (cat dir "/mut_" tag ".o"))
+           (sofile (cat dir "/mut_" tag ".so"))
+           (_w (write-file sfile asm-txt))
+           (rc (w4b-run-cmd (list gcc "-c" "-x" "assembler" sfile "-o" ofile)))
+           (rl (if (w4b-ok-p rc) (w4b-run-cmd (list gcc "-shared" "-o" sofile obj-b ofile "-lm" "-pthread")) rc))
+           (do (if (w4b-ok-p rc) (w4b-run-cmd (list od "-d" "-r" "--no-show-raw-insn" ofile)) rc))
+           (dso (if (w4b-ok-p rl) (w4b-run-cmd (list od "-d" "-r" "--no-show-raw-insn" sofile)) rl))
+           (ao (if (w4b-ok-p do) (w4b-audit-disasm (s/split-lines (at do 1))) (list 0 0 nil)))
+           (aso (if (w4b-ok-p dso) (w4b-audit-disasm (s/split-lines (at dso 1))) (list 0 0 nil))))
+      (and (w4b-ok-p rc) (w4b-ok-p rl) (stringp (nth 2 ao)) (stringp (nth 2 aso)))))
+
+  ;; Real ELF .o AND linked .so mutation negative tests through actual llvm-objdump -d -r --no-show-raw-insn.
+  (def w4b-elf-mutation-negatives (st od gcc obj-b dir) (!io !fs !fs-ro !exec)
+    (let* ((m1 (w4b-check-elf-mutant od gcc obj-b dir "wrgsq" ".text\n.globl m_wrgsq\nm_wrgsq:\n wrgsbase %rax\n ret\n"))
+           (m2 (w4b-check-elf-mutant od gcc obj-b dir "rdgsq" ".text\n.globl m_rdgsq\nm_rdgsq:\n rdgsbase %rax\n ret\n"))
+           (m3 (w4b-check-elf-mutant od gcc obj-b dir "wrgsl" ".text\n.globl m_wrgsl\nm_wrgsl:\n wrgsbase %eax\n rdgsbase %eax\n ret\n"))
+           (m4 (w4b-check-elf-mutant od gcc obj-b dir "xaddl" ".text\n.globl m_xaddl\nm_xaddl:\n movl $0xca, %eax\n xaddl %ecx, %eax\n syscall\n ret\n"))
+           (m5 (w4b-check-elf-mutant od gcc obj-b dir "lxadd" ".text\n.globl m_lxadd\nm_lxadd:\n movl $0xca, %eax\n lock xaddq %rax, (%rdi)\n syscall\n ret\n"))
+           (m6 (w4b-check-elf-mutant od gcc obj-b dir "hi32" ".text\n.globl m_hi32\nm_hi32:\n movabsq $0x10000009e, %rax\n syscall\n ret\n"))
+           (m7 (w4b-check-elf-mutant od gcc obj-b dir "cwtl" ".text\n.globl m_cwtl\nm_cwtl:\n movl $0x1009e, %eax\n cwtl\n syscall\n ret\n"))
+           (m8 (w4b-check-elf-mutant od gcc obj-b dir "xfunc"
+                 ".text\n.globl m_tail_a\nm_tail_a:\n movl $0x9e, %eax\n movl $0x1004, %edi\n jmp .Lmid_x\n.globl m_tail_b\nm_tail_b:\n movl $0xca, %eax\n nop\n.Lmid_x:\n syscall\n ret\n"))
+           (m9 (w4b-check-elf-mutant od gcc obj-b dir "sep158"
+                 ".text\n.globl m_sep158\nm_sep158:\n movl $0x9e, %eax\n movl $0x1001, %edi\n movq %rbx, %rsi\n syscall\n ret\n"))
+           (m10 (w4b-check-elf-mutant od gcc obj-b dir "plt_ap" ".text\n.globl m_plt_ap\nm_plt_ap:\n call arch_prctl@PLT\n ret\n"))
+           (m11 (w4b-check-elf-mutant od gcc obj-b dir "plt_sc" ".text\n.globl m_plt_sc\nm_plt_sc:\n call syscall@PLT\n ret\n"))
+           ;; Round 3 CFG edges, CRT-name spoof, GS-invisible implicit-memory, x32 syscall bit, and RIP-lea indirects!
+           (m12 (w4b-check-elf-mutant od gcc obj-b dir "b01_xfncall"
+                  ".text\n.globl m_xfc\nm_xfc:\n movl $0x9e, %eax\n movl $0x1004, %edi\n call .Lmid_c\n ret\n.globl m_xfc2\nm_xfc2:\n movl $0xca, %eax\n nop\n.Lmid_c:\n syscall\n ret\n"))
+           (m13 (w4b-check-elf-mutant od gcc obj-b dir "b12_relcall"
+                  ".text\n.globl m_rc\nm_rc:\n movl $0x9e, %eax\n movl $0x1004, %edi\n call m_rc2+5\n ret\n.globl m_rc2\nm_rc2:\n movl $0xca, %eax\n syscall\n ret\n"))
+           (m14 (w4b-check-elf-mutant od gcc obj-b dir "b02_infncall"
+                  ".text\n.globl m_ifc\nm_ifc:\n movl $0x9e, %eax\n movl $0x1004, %edi\n call .Ls_c\n movl $0xca, %eax\n.Ls_c:\n syscall\n ret\n"))
+           (m15 (w4b-check-elf-mutant od gcc obj-b dir "b03_jrcxz"
+                  ".text\n.globl m_jrc\nm_jrc:\n movl $0x9e, %eax\n movl $0x1004, %edi\n xorl %ecx, %ecx\n jrcxz .Ls_jr\n movl $0xca, %eax\n.Ls_jr:\n syscall\n ret\n"))
+           (m16 (w4b-check-elf-mutant od gcc obj-b dir "b04_jecxz"
+                  ".text\n.globl m_jec\nm_jec:\n movl $0x9e, %eax\n movl $0x1004, %edi\n xorl %ecx, %ecx\n jecxz .Ls_je\n movl $0xca, %eax\n.Ls_je:\n syscall\n ret\n"))
+           (m17 (w4b-check-elf-mutant od gcc obj-b dir "b05_loop"
+                  ".text\n.globl m_lp\nm_lp:\n movl $0x9e, %eax\n movl $0x1004, %edi\n movl $2, %ecx\n loop .Ls_lp\n movl $0xca, %eax\n.Ls_lp:\n syscall\n ret\n"))
+           (m18 (w4b-check-elf-mutant od gcc obj-b dir "b06_loopne"
+                  ".text\n.globl m_lpn\nm_lpn:\n movl $0x9e, %eax\n movl $0x1004, %edi\n movl $2, %ecx\n loopne .Ls_lpn\n movl $0xca, %eax\n.Ls_lpn:\n syscall\n ret\n"))
+           (m19 (w4b-check-elf-mutant od gcc obj-b dir "n57_xbegin"
+                  ".text\n.globl m_xb\nm_xb:\n movl $0xca, %eax\n xbegin .Lab_xb\n movl $0xca, %eax\n.Lab_xb:\n syscall\n ret\n"))
+           (m20 (w4b-check-elf-mutant od gcc obj-b dir "b09_crtname"
+                  ".text\n.type frame_dummy,@function\nframe_dummy:\n movl $0x9e, %eax\n movl $0x1004, %edi\n syscall\n ret\n.globl m_crt\nm_crt:\n jmp frame_dummy\n"))
+           (m21 (w4b-check-elf-mutant od gcc obj-b dir "b13_rtname"
+                  ".text\n.type register_tm_clones,@function\nregister_tm_clones:\n movl $0x9e, %eax\n syscall\n ret\n.globl m_rt\nm_rt:\n call register_tm_clones\n ret\n"))
+           (m22 (w4b-check-elf-mutant od gcc obj-b dir "b15_gsxlat"
+                  ".text\n.globl m_gx\nm_gx:\n .byte 0x65\n xlatb\n ret\n"))
+           (m23 (w4b-check-elf-mutant od gcc obj-b dir "b16_gsmaskmov"
+                  ".text\n.globl m_gmm\nm_gmm:\n .byte 0x65\n maskmovq %mm1, %mm0\n ret\n"))
+           (m24 (w4b-check-elf-mutant od gcc obj-b dir "b17_gsvmask"
+                  ".text\n.globl m_gvmm\nm_gvmm:\n .byte 0x65\n vmaskmovdqu %xmm1, %xmm0\n ret\n"))
+           (m25 (w4b-check-elf-mutant od gcc obj-b dir "b07_x32"
+                  ".text\n.globl m_x32\nm_x32:\n movl $0x4000009e, %eax\n movl $0x1004, %edi\n syscall\n ret\n"))
+           (m26 (w4b-check-elf-mutant od gcc obj-b dir "b10_leajmp"
+                  ".text\n.globl m_lj\nm_lj:\n movl $0x9e, %eax\n movl $0x1004, %edi\n leaq .Lmid_lj(%rip), %rcx\n jmp *%rcx\n.globl m_lj2\nm_lj2:\n movl $0xca, %eax\n.Lmid_lj:\n syscall\n ret\n"))
+           (m27 (w4b-check-elf-mutant od gcc obj-b dir "b11_pushret"
+                  ".text\n.globl m_pr\nm_pr:\n movl $0x9e, %eax\n movl $0x1004, %edi\n leaq .Lmid_pr(%rip), %rcx\n pushq %rcx\n ret\n.globl m_pr2\nm_pr2:\n movl $0xca, %eax\n.Lmid_pr:\n syscall\n ret\n")))
+      (w4b-chk st "13f real ELF .o & linked libB+.so llvm-objdump mutation suite rejects all 27 mutants (wrgs/rdgs, xadd, hi32, x32, cwtl, call*/jrcxz/jecxz/loop*/xbegin/leaq-jmp/push-ret, frame_dummy/register_tm_clones, gs xlatb/maskmovq/vmaskmovdqu, PLT)"
+        (and m1 m2 m3 m4 m5 m6 m7 m8 m9 m10 m11 m12 m13 m14 m15 m16 m17 m18 m19 m20 m21 m22 m23 m24 m25 m26 m27))))
+
+  ;; ===========================================================================================================
+  ;; 3. Wave 4B-2 CLI / Compiler Fail-Closed Rejections (With Positive Controls!) & --mod-cache Isolation
+  ;; ===========================================================================================================
+
+  (def w4b-cli-rejections (st comp alien od dir) (!io !fs !fs-ro !exec)
+    (let* ((jit-src (cat dir "/r15_jit.aln"))
+           (fs-src (cat dir "/r15_fs.aln"))
+           (chk-src (cat dir "/r15_chk.aln"))
+           (ok-src (cat (w4b-fix) "/w4b_lib_b.aln"))
+           (_w1 (write-file jit-src "(def f ((x i64)) -> i64 !jit (let ((r (xa-jit-call '((def g () 42)) 'g nil))) (fx+ x r)))\n(export-c \"f_jit\" f ((x i64)) -> i64)\n"))
+           (_w2 (write-file fs-src "(def f ((x i64)) -> i64 (fx+ x 1))\n(export-c \"f_fs\" f ((x i64)) -> i64)\n"))
+           (_w3 (write-file chk-src "(def main () -> i64 0)\n"))
+           ;; 1. Discriminating !jit test: POSITIVE control under --lib-tc=gs compiles; NEGATIVE under --lib-tc=r15
+           ;; fails specifically with "capability not supported on target: jit"; direct _jchk also rejects!
+           (r-jit-gs (w4b-run-cmd (list alien "--target" "x86-64-linux" "--lib" "--lib-tc=gs" "--caps" "jit,ffi" "--out-obj" (cat dir "/j_gs.o") "--file" jit-src)))
+           (r-jit-r15 (w4b-run-cmd (list alien "--target" "x86-64-linux" "--lib" "--lib-tc=r15" "--caps" "jit,ffi" "--out-obj" (cat dir "/j_r15.o") "--file" jit-src)))
+           (r-jit-all (w4b-run-cmd (list alien "--target" "x86-64-linux" "--lib" "--lib-tc=r15" "--caps" "all" "--out-obj" (cat dir "/j_all.o") "--file" jit-src)))
+           (r-jchk (w4b-call comp "xa-obj-finish-x64"
+                     "(nil (air-mod () () ((fn \"xa-jit-compile\" () (val) 0 64 () ((blk \"entry\" () () (ret (imm-i 0))))))) \"xa-jit-compile\" () () t \"\" () () (\"x86-64-linux\" \"x86-64\" \"linux\" \"elf64\" \"\" 0 64 (\"tc-r15\" \"x86-64-linux\")) 4194304 nil)"))
+           (s1 (w4b-chk st "13f discriminating !jit rejection: xa-jit-call compiles under --lib-tc=gs, rejected under --lib-tc=r15 (caps-deny + direct _jchk)"
+                 (and (w4b-ok-p r-jit-gs)
+                      (not (w4b-ok-p r-jit-r15)) (s/contains (w4b-out r-jit-r15) "capability not supported on target: jit")
+                      (not (w4b-ok-p r-jit-all)) (s/contains (w4b-out r-jit-all) "capability not supported on target: jit")
+                      (not (w4b-ok-p r-jchk)) (s/contains (w4b-out r-jchk) "--lib-tc=r15 cannot be combined with !jit"))))
+           ;; 2. --acr --lib with EACH explicit --lib-tc value (`gs` AND `r15`) rejected by CLI AND direct compiler.
+           (r-acr-gs (w4b-run-cmd (list alien "--target" "x86-64-linux" "--acr" "--lib" "--lib-tc=gs" "--out-obj" (cat dir "/ag.o") "--file" ok-src)))
+           (r-acr-r15 (w4b-run-cmd (list alien "--target" "x86-64-linux" "--acr" "--lib" "--lib-tc=r15" "--out-obj" (cat dir "/ar.o") "--file" ok-src)))
+           (r-acr-c1 (w4b-run-cmd (list comp "--call" "xa-acr-compile-x64-obj-cli" "--" "--target" "x86-64-linux" "--lib" "--lib-tc=gs" "--out-obj" (cat dir "/ag2.o") "--file" ok-src)))
+           (r-acr-c2 (w4b-run-cmd (list comp "--call" "xa-acr-compile-x64-obj-cli" "--" "--target" "x86-64-linux" "--lib" "--lib-tc=r15" "--out-obj" (cat dir "/ar2.o") "--file" ok-src)))
+           (s2 (w4b-chk s1 "13f CLI and compiler reject --acr --lib with BOTH --lib-tc=gs and --lib-tc=r15"
+                 (and (not (w4b-ok-p r-acr-gs)) (s/contains (w4b-out r-acr-gs) "--lib-tc=gs")
+                      (not (w4b-ok-p r-acr-r15)) (s/contains (w4b-out r-acr-r15) "--lib-tc=r15")
+                      (not (w4b-ok-p r-acr-c1)) (s/contains (w4b-out r-acr-c1) "--lib-tc")
+                      (not (w4b-ok-p r-acr-c2)) (s/contains (w4b-out r-acr-c2) "--lib-tc"))))
+           ;; 3. Discriminating --freestanding & --check-only (with positive controls!) + invalid/non---lib/non-x64 diagnostics.
+           (r-fs-ok (w4b-run-cmd (list alien "--target" "x86-64-linux" "--lib" "--freestanding" "--out-obj" (cat dir "/fs_ok.o") "--file" fs-src)))
+           (r-fs-bad (w4b-run-cmd (list alien "--target" "x86-64-linux" "--lib" "--freestanding" "--lib-tc=r15" "--out-obj" (cat dir "/fs_bad.o") "--file" fs-src)))
+           (r-chk-ok (w4b-run-cmd (list alien "--check-only" "--file" chk-src)))
+           (r-chk-bad (w4b-run-cmd (list alien "--check-only" "--lib-tc=r15" "--file" chk-src)))
+           (r-bad (w4b-run-cmd (list alien "--target" "x86-64-linux" "--lib" "--lib-tc=bogus" "--out-obj" (cat dir "/b.o") "--file" fs-src)))
+           (r-nolib (w4b-run-cmd (list alien "--target" "x86-64-linux" "--lib-tc=r15" "--out-obj" (cat dir "/nl.o") "--file" fs-src)))
+           (r-a64 (w4b-run-cmd (list alien "--target" "aarch64-linux" "--lib" "--lib-tc=r15" "--out-obj" (cat dir "/a64.o") "--file" fs-src)))
+           (s3 (w4b-chk s2 "13f discriminating CLI negatives: clean --freestanding/--check-only pass without --lib-tc; invalid/non---lib/non-x64/fs/check-only fail with --lib-tc diagnostics"
+                 (and (w4b-ok-p r-fs-ok)
+                      (not (w4b-ok-p r-fs-bad)) (s/contains (w4b-out r-fs-bad) "--lib-tc") (s/contains (w4b-out r-fs-bad) "--freestanding")
+                      (w4b-ok-p r-chk-ok)
+                      (not (w4b-ok-p r-chk-bad)) (s/contains (w4b-out r-chk-bad) "--lib-tc")
+                      (not (w4b-ok-p r-bad)) (s/contains (w4b-out r-bad) "--lib-tc")
+                      (not (w4b-ok-p r-nolib)) (s/contains (w4b-out r-nolib) "--lib-tc")
+                      (not (w4b-ok-p r-a64)) (s/contains (w4b-out r-a64) "--lib-tc"))))
+           ;; 4. --mod-cache isolates --lib-tc=gs vs --lib-tc=r15 on identical source.
+           (mc (cat dir "/mc"))
+           (_mk (w4b-run-cmd (list "mkdir" "-p" "-m" "700" mc)))
+           (mc-gs (cat dir "/mc_gs.o"))
+           (mc-r15 (cat dir "/mc_r15.o"))
+           (b-gs (w4b-build alien ok-src "x86-64-linux" (list "-O2" "--lib" "--lib-tc=gs" "--mod-cache" mc) mc-gs))
+           (b-r15 (w4b-build alien ok-src "x86-64-linux" (list "-O2" "--lib" "--lib-tc=r15" "--mod-cache" mc) mc-r15))
+           (d-gs (if b-gs (at (w4b-run-cmd (list od "-d" "--no-show-raw-insn" mc-gs)) 1) ""))
+           (d-r15 (if b-r15 (at (w4b-run-cmd (list od "-d" "--no-show-raw-insn" mc-r15)) 1) "")))
+      (w4b-chk s3 "13f --mod-cache isolates --lib-tc=gs (has %gs:) vs --lib-tc=r15 (0 %gs:)"
+        (and b-gs b-r15 (s/contains d-gs "%gs:") (not (s/contains d-r15 "%gs:"))))))
+
+  ;; ===========================================================================================================
+  ;; 4. Live x86-64 Hosts: Tests #13a, #13b, #13c, #13d, #13g (With Live Forced-Slow xfn_1 Entry Witness!)
+  ;; ===========================================================================================================
+
+  (def w4b-live-x64-arm (st alien oc gcc dir tag tgt flags defs) (!io !fs-ro !exec)
+    (let* ((obj (cat dir "/w4b_" tag ".o"))
+           (gobj (cat dir "/w4b_" tag "_g.o"))
+           (exe (cat dir "/w4b_" tag "_exe"))
+           (src (cat (w4b-fix) "/w4b_lib.aln"))
+           (host (cat (w4b-fix) "/host_w4b_x64.c"))
+           (b-ok (w4b-build alien src tgt (append (list "-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi,actors,try" "--verify-ir") flags) obj))
+           (g-ok (and b-ok
+                      (w4b-ok-p (w4b-run-cmd (list oc
+                                               "--globalize-symbol=rt_lib_err_active"
+                                               "--globalize-symbol=rt_lib_tc_key"
+                                               "--globalize-symbol=rt_lib_tc_count"
+                                               "--globalize-symbol=rt_has_fsgsbase"
+                                               "--globalize-symbol=xa_lf_slow_w4b_leaf_read"
+                                               "--globalize-symbol=xfn_1"
+                                               obj gobj)))))
+           (l-ok (and g-ok (w4b-ok-p (w4b-run-cmd (append (list gcc "-std=gnu11" "-O2" "-Wall" "-Wextra")
+                                                    (append defs (list "-o" exe host gobj "-lm" "-pthread" "-ldl")))))))
+           (rx (if l-ok (w4b-run-cmd (list exe)) (vec 1 "" "build/link failed")))
+           (ok (and l-ok (w4b-ok-p rx) (s/contains (at rx 1) "W4B_X64_OK"))))
+      (if (not ok) (print (cat "    " tag ": " (s/trim (w4b-out rx)))) nil)
+      (w4b-chk st (cat "13a-13d/13g live " tag " (--verify-ir): 8-thr isolation, TC[70064] guard, nested sb 0/1/2/3, actors, live forced-slow xfn_1 witness") ok)))
+
+  ;; Live Win64 COFF ms_abi host (Tests #13a, #13b, #13g arms 1 & 3 on Linux x86-64 via COFF loader).
+  (def w4b-live-win64-emu (st alien gcc dir) (!io !fs-ro !exec)
+    (let* ((obj (cat dir "/w4b_win64_live.obj"))
+           (exe (cat dir "/w4b_win64_emu"))
+           (src (cat (w4b-fix) "/w4b_lib.aln"))
+           (host (cat (w4b-fix) "/host_w4b_win64_emu.c"))
+           (b-ok (w4b-build alien src "x86-64-pc-windows-msvc"
+                   '("-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi,actors,try" "--verify-ir") obj))
+           (c-ok (and b-ok (w4b-ok-p (w4b-run-cmd (list gcc "-std=gnu11" "-O2" "-Wall" "-Wextra" "-o" exe host "-lm" "-pthread" "-ldl")))))
+           (rx (if c-ok (w4b-run-cmd (list exe obj)) (vec 1 "" "win64 build/compile failed")))
+           (ok (and c-ok (w4b-ok-p rx) (s/contains (at rx 1) "W4B_WIN64_EMU_OK"))))
+      (if (not ok) (print (cat "    win64-emu: " (s/trim (w4b-out rx)))) nil)
+      (w4b-chk st "13a/13b/13g live Win64 COFF ms_abi (--verify-ir): lazy init + LastError, 8-thr stress, TC[70064] decline, nested sb 0/1/2/3 + live xfn_1 witness" ok)))
+
+  ;; ===========================================================================================================
+  ;; 5. Test #13e (8-thread mixed gs + r15 two-library stress) & Test #13f (r15-only strace + static audit)
+  ;; ===========================================================================================================
+
+  (def w4b-mixed-and-r15-only (st alien od oc gcc strace dir) (!io !fs !fs-ro !exec)
+    (let* ((src-a (cat (w4b-fix) "/w4b_lib_a.aln"))
+           (src-b (cat (w4b-fix) "/w4b_lib_b.aln"))
+           (obj-a (cat dir "/libA.o"))
+           (obj-b (cat dir "/libB.o"))
+           (ar-a (cat dir "/libA.a"))
+           (ar-b (cat dir "/libB.a"))
+           (so-a (cat dir "/libA.so"))
+           (so-b (cat dir "/libB.so"))
+           (ba (w4b-build alien src-a "x86-64-linux"
+                 '("-O2" "--lib" "--lib-tc=gs" "--lib-prefix" "a_" "--strict-c-abi" "--strict-types" "--caps" "ffi,actors" "--verify-ir") obj-a))
+           (bb (w4b-build alien src-b "x86-64-linux"
+                 '("-O2" "--lib" "--lib-tc=r15" "--lib-prefix" "b_" "--strict-c-abi" "--strict-types" "--caps" "ffi,actors" "--verify-ir") obj-b))
+           (aa (and ba (w4b-ok-p (w4b-run-cmd (list "ar" "rcs" ar-a obj-a)))))
+           (ab (and bb (w4b-ok-p (w4b-run-cmd (list "ar" "rcs" ar-b obj-b)))))
+           (sa (and ba (w4b-ok-p (w4b-run-cmd (list gcc "-shared" "-o" so-a obj-a "-lm" "-pthread")))))
+           (sb (and bb (w4b-ok-p (w4b-run-cmd (list gcc "-shared" "-o" so-b obj-b "-lm" "-pthread")))))
+           (s1 (w4b-chk st "13e/13f build libA (--lib-tc=gs --verify-ir) and libB (--lib-tc=r15 --verify-ir) as .o, .a, and .so"
+                 (and ba bb aa ab sa sb)))
+           ;; Strictly fail-closed static syscall & GS-op audit on BOTH unmodified libB.o and linked libB.so!
+           (r-dis-o (if bb (w4b-run-cmd (list od "-d" "-r" "--no-show-raw-insn" obj-b)) (vec 1 "" "")))
+           (r-dis-so (if sb (w4b-run-cmd (list od "-d" "-r" "--no-show-raw-insn" so-b)) (vec 1 "" "")))
+           (aud-o (if (w4b-ok-p r-dis-o) (w4b-audit-disasm (s/split-lines (at r-dis-o 1))) (list 0 0 "objdump failed")))
+           (aud-so (if (w4b-ok-p r-dis-so) (w4b-audit-disasm (s/split-lines (at r-dis-so 1))) (list 0 0 "objdump failed")))
+           (s2 (w4b-chk s1 (cat "13f fail-closed static syscall audit on libB.o (fns=" (str (nth 0 aud-o)) " syscalls=" (str (nth 1 aud-o))
+                                ") and linked libB.so (fns=" (str (nth 0 aud-so)) " syscalls=" (str (nth 1 aud-so)) "): 0 %gs/rdgsbase*/wrgsbase*/arch_prctl"
+                                (if (null (nth 2 aud-o)) "" (cat " err-o=" (nth 2 aud-o)))
+                                (if (null (nth 2 aud-so)) "" (cat " err-so=" (nth 2 aud-so))))
+                 (and (fx> (nth 0 aud-o) 10) (null (nth 2 aud-o)) (fx> (nth 0 aud-so) 10) (null (nth 2 aud-so)))))
+           ;; Real ELF .o and linked .so mutation negatives through actual llvm-objdump!
+           (s2m (if bb (w4b-elf-mutation-negatives s2 od gcc obj-b dir) (w4b-chk s2 "13f real ELF mutation suite" nil)))
+           ;; Test #13e: 8-thread mixed gs + r15 (.a FSGSBASE ON/OFF + .so FSGSBASE ON/OFF).
+           (mhost (cat (w4b-fix) "/host_w4b_mixed.c"))
+           (s3 (w4b-mixed-run s2m gcc mhost (list ar-a ar-b) nil dir "13e-static-fsgs-on" "13e mixed gs+r15 8-thread (.a, FSGSBASE ON)"))
+           (s4 (w4b-mixed-run s3 gcc mhost (list ar-a ar-b) '("-DFORCE_NO_FSGSBASE=1") dir "13e-static-fsgs-off" "13e mixed gs+r15 8-thread (.a, FSGSBASE OFF)"))
+           (s5 (w4b-mixed-run s4 gcc mhost (list so-a so-b (cat "-Wl,-rpath," dir)) nil dir "13e-shared-fsgs-on" "13e mixed gs+r15 8-thread (.so, FSGSBASE ON)"))
+           (s6 (w4b-mixed-run s5 gcc mhost (list so-a so-b (cat "-Wl,-rpath," dir)) '("-DFORCE_NO_FSGSBASE=1") dir "13e-shared-fsgs-off" "13e mixed gs+r15 8-thread (.so, FSGSBASE OFF)")))
+      ;; Test #13f: dedicated r15-only FSGSBASE-off strace arm (+ gs positive control).
+      (w4b-strace-r15 s6 oc gcc strace dir obj-a obj-b)))
+
+  (def w4b-mixed-run (st gcc host libs defs dir tag label) (!io !fs-ro !exec)
+    (let* ((exe (cat dir "/mix_" tag))
+           (rl (w4b-run-cmd (append (list gcc "-std=gnu11" "-O2" "-Wall" "-Wextra" "-rdynamic")
+                              (append defs (append (list "-o" exe host) (append libs '("-lm" "-pthread" "-ldl")))))))
+           (rx (if (w4b-ok-p rl) (w4b-run-cmd (list exe)) rl))
+           (ok (and (w4b-ok-p rx) (s/contains (at rx 1) "W4B_MIXED_OK"))))
+      (if (not ok) (print (cat "    " tag ": " (s/trim (w4b-out rx)))) nil)
+      (w4b-chk st label ok)))
+
+  ;; Dedicated r15-only FSGSBASE-off strace arm + gs: positive control.
+  (def w4b-strace-r15 (st oc gcc strace dir obj-a obj-b) (!io !fs-ro !exec)
+    (let* ((gb (cat dir "/libB_g.o"))
+           (ga (cat dir "/libA_g.o"))
+           (r15-exe (cat dir "/r15_only_exe"))
+           (gs-exe (cat dir "/gs_ctrl_exe"))
+           (host (cat (w4b-fix) "/host_w4b_r15_only.c"))
+           (gb-ok (w4b-ok-p (w4b-run-cmd (list oc "--globalize-symbol=rt_has_fsgsbase" obj-b gb))))
+           (ga-ok (w4b-ok-p (w4b-run-cmd (list oc "--globalize-symbol=rt_has_fsgsbase" "--globalize-symbol=rt_lib_tc_key" obj-a ga))))
+           (lb-ok (and gb-ok (w4b-ok-p (w4b-run-cmd (list gcc "-std=gnu11" "-O2" "-Wall" "-Wextra" "-o" r15-exe host gb "-lm" "-pthread" "-ldl")))))
+           (la-ok (and ga-ok (w4b-ok-p (w4b-run-cmd (list gcc "-std=gnu11" "-O2" "-Wall" "-Wextra" "-DGS_CONTROL" "-o" gs-exe host ga "-lm" "-pthread" "-ldl")))))
+           ;; Run r15-only process under strace -f -e trace=arch_prctl.
+           (r-r15 (if lb-ok (w4b-run-cmd (list strace "-f" "-e" "trace=arch_prctl" r15-exe)) (vec 1 "" "build failed")))
+           (r15-tr (at r-r15 2))
+           (r15-bad (or (s/contains r15-tr "ARCH_GET_GS") (s/contains r15-tr "ARCH_SET_GS")
+                        (s/contains r15-tr "0x1004") (s/contains r15-tr "0x1001")))
+           (s1 (w4b-chk st "13f dedicated r15-only FSGSBASE-off (rt_has_fsgsbase==0) strace: 8 threads + actors + traps + callbacks, 0 ARCH_GET_GS / ARCH_SET_GS"
+                 (and lb-ok (w4b-ok-p r-r15) (s/contains (at r-r15 1) "W4B_R15_ONLY_OK") (not r15-bad))))
+           ;; Positive control: gs-only process under identical strace MUST emit ARCH_GET_GS and ARCH_SET_GS!
+           (r-gs (if la-ok (w4b-run-cmd (list strace "-f" "-e" "trace=arch_prctl" gs-exe)) (vec 1 "" "build failed")))
+           (gs-tr (at r-gs 2))
+           (gs-n-get (fx+ (w4b-cnt gs-tr "ARCH_GET_GS" 0 0) (w4b-cnt gs-tr "0x1004" 0 0)))
+           (gs-n-set (fx+ (w4b-cnt gs-tr "ARCH_SET_GS" 0 0) (w4b-cnt gs-tr "0x1001" 0 0))))
+      ;; 40 old_gs==tc calls add 40 ARCH_GET_GS with 0 ARCH_SET_GS, so ARCH_GET_GS > ARCH_SET_GS + 20!
+      (w4b-chk s1 (cat "13f strace positive control & old_gs==tc skip: gs-only FSGSBASE-off emits ARCH_GET_GS="
+                       (str gs-n-get) " ARCH_SET_GS=" (str gs-n-set) " (40 old_gs==tc calls skip ARCH_SET_GS)")
+        (and la-ok (w4b-ok-p r-gs) (s/contains (at r-gs 1) "W4B_GS_CTRL_OK")
+             (fx>= gs-n-get 45) (fx>= gs-n-set 2) (fx> gs-n-get (fx+ gs-n-set 20))))))
+
+  ;; ===========================================================================================================
+  ;; 6. Live Multi-Threaded AArch64 Host under qemu-aarch64 (Tests #13a, #13b, #13c, #13g, #13h)
+  ;; ===========================================================================================================
+
+  (def w4b-live-a64 (st oc dir) (!io !fs-ro !exec)
+    (let* ((clang (w4b-tool "CLANG" '("clang") '("/usr/bin/clang")))
+           (lld (w4b-tool "LLD" '("ld.lld") '("/usr/bin/ld.lld")))
+           (qemu (sh/find-qemu-aarch64)))
+      (if (or (null clang) (null lld) (null qemu))
+        (w4b-skip st "13a/13b/13c/13g/13h live AArch64 host" "clang, ld.lld or qemu-aarch64")
+        (let* ((a64-o (cat dir "/w4b_a64.o"))
+               (a64-g (cat dir "/w4b_a64_g.o"))
+               (ho (cat dir "/host_w4b_a64.o"))
+               (exe (cat dir "/host_w4b_a64"))
+               (rg (w4b-run-cmd (list oc
+                                  "--globalize-symbol=rt_lib_tc_count"
+                                  "--globalize-symbol=rt_lib_err_active"
+                                  "--globalize-symbol=rt_lib_tc_key"
+                                  "--globalize-symbol=xa_lf_slow_a64_leaf_read"
+                                  "--globalize-symbol=xfn_1"
+                                  a64-o a64-g)))
+               (rc (if (w4b-ok-p rg)
+                     (w4b-run-cmd (list clang "--target=aarch64-linux-gnu" "-ffreestanding"
+                                    "-fno-stack-protector" "-nostdlib" "-O2" "-Wall" "-Wextra" "-c"
+                                    (cat (w4b-fix) "/host_w4b_a64.c") "-o" ho))
+                     rg))
+               (rl (if (w4b-ok-p rc) (w4b-run-cmd (list lld "-static" "-o" exe ho a64-g)) rc))
+               (rx (if (w4b-ok-p rl) (w4b-run-cmd (list qemu exe)) rl))
+               (ok (and (w4b-ok-p rx) (s/contains (at rx 1) "W4B_A64_OK"))))
+          (if (not ok) (print (cat "    a64: " (s/trim (w4b-out rx)))) nil)
+          (w4b-chk st "13a/13b/13c/13g/13h live AArch64 (qemu-aarch64): 8-thr isolation, actors, classified-lane staging, TC[70064] guard, nested sb 0/1/2/3 + live xfn_1 witness" ok)))))
+
+  ;; ===========================================================================================================
+  ;; Entrypoint called by tests/multi_target/leaf_cabi_test.aln
+  ;; ===========================================================================================================
+
+  (def w4b-run (st comp alien dir) (!io !fs !fs-ro !exec)
+    (let* ((od (w4b-tool "LLVM_OBJDUMP" '("llvm-objdump") '("/opt/llvm/bin/llvm-objdump" "/usr/bin/llvm-objdump")))
+           (ro (w4b-tool "LLVM_READOBJ" '("llvm-readobj") '("/opt/llvm/bin/llvm-readobj" "/usr/bin/llvm-readobj")))
+           (oc (w4b-tool "OBJCOPY" '("llvm-objcopy") '("/opt/llvm/bin/llvm-objcopy" "/usr/bin/objcopy")))
+           (gcc (w4b-tool "GCC" '("gcc") '("/usr/bin/gcc")))
+           (strace (w4b-tool "STRACE" '("strace") '("/usr/bin/strace"))))
+      (cond
+        ((or (null od) (null ro) (null oc) (null gcc) (null strace))
+         (w4b-skip st "Wave 4B-1 & 4B-2 test groups" "llvm-objdump, llvm-readobj, objcopy, gcc or strace"))
+        (t
+         (let* ((s0 (w4b-emitter-audits st comp alien od ro dir))
+                (s1 (w4b-static-audit-selftest s0))
+                (s2 (w4b-cli-rejections s1 comp alien od dir))
+                (s3 (w4b-live-x64-arm s2 alien oc gcc dir "linux-gs-fsgs-on" "x86-64-linux" '("--lib-tc=gs") nil))
+                (s4 (w4b-live-x64-arm s3 alien oc gcc dir "linux-gs-fsgs-off" "x86-64-linux" '("--lib-tc=gs") '("-DFORCE_NO_FSGSBASE=1")))
+                (s5 (w4b-live-x64-arm s4 alien oc gcc dir "linux-r15" "x86-64-linux" '("--lib-tc=r15") '("-DMODE_R15=1")))
+                (s6 (w4b-live-x64-arm s5 alien oc gcc dir "android-r15" "x86-64-linux-android" nil '("-DMODE_ANDROID=1")))
+                (s7 (w4b-live-win64-emu s6 alien gcc dir))
+                (s8 (w4b-mixed-and-r15-only s7 alien od oc gcc strace dir)))
+           (w4b-live-a64 s8 oc dir)))))))

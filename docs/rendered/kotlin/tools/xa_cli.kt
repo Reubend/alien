@@ -432,6 +432,9 @@ private fun xacCheckOnlyConflictErr(opts: XacOpts): Any? {
         opts["lib"] != null -> {
             return "--check-only cannot be combined with --lib"
         }
+        opts["lib-tc"] != null -> {
+            return "--check-only cannot be combined with --lib-tc"
+        }
         opts["strict-c-abi"] != null -> {
             return "--check-only cannot be combined with --strict-c-abi"
         }
@@ -893,6 +896,9 @@ fun xacAcrConflictErr(opts: XacOpts): Any? {
                 }
             }
         }
+        opts["lib-tc"] != null -> {
+            return Pair("compile", "--acr cannot be combined with --lib-tc=" + opts["lib-tc"])
+        }
         (xacAcrObjTargetP(opts) != null && !(xacObjModeP(opts) != null)) -> {
             return Pair("compile", "--acr on " + opts["target"] + " builds " + xacAcrObjKind(opts) + " object: use --out-obj (or --link-*)")
         }
@@ -1173,6 +1179,9 @@ fun xacFirstMtFlag(opts: XacOpts): Any? {
         opts["lib-prefix"] != null -> {
             return "--lib-prefix"
         }
+        opts["lib-tc"] != null -> {
+            return "--lib-tc"
+        }
         opts["emit-header"] != null -> {
             return "--emit-header"
         }
@@ -1381,6 +1390,18 @@ fun xacMtConflictErr(opts: XacOpts): Any? {
         }
         (opts["lib-prefix"] != null && !(xacEffectiveLibP(opts) != null)) -> {
             return Pair("cli", "--lib-prefix requires --lib (or --link-shared/--link-staticlib, or an iOS target)")
+        }
+        (opts["lib-tc"] != null && !(xacEffectiveLibP(opts) != null)) -> {
+            return Pair("cli", "--lib-tc requires --lib (or --link-shared/--link-staticlib)")
+        }
+        (opts["lib-tc"] != null && !(tgt == "x86-64-linux")) -> {
+            return Pair("cli", "--lib-tc is only supported on x86-64-linux --lib; got " + tgt)
+        }
+        (opts["lib-tc"] != null && opts["freestanding"] != null) -> {
+            return Pair("cli", "--lib-tc cannot be combined with --freestanding")
+        }
+        (opts["lib-tc"] == "r15" && (opts["safe-jit"] != null || opts["sandbox"] != null)) -> {
+            return Pair("jit", "--lib-tc=r15 cannot be combined with --safe-jit or --sandbox")
         }
         (opts["emit-header"] != null && !(xacObjModeP(opts) != null)) -> {
             return Pair("cli", "--emit-header requires --out-obj, --link-exe, --link-shared, or --link-staticlib")

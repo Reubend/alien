@@ -6082,7 +6082,20 @@ fun xaEmitX64ObjBundleOpts(codeInsts: Any?, dataInsts: Any?, bssSize: Any?, glob
         val drelocs = dp2.second
         val libP = xaObjX64OptGet(opts, "lib-p", null)
         val libPfx = xaObjX64OptGet(opts, "lib-pfx", "")
-        val osName = if (win64P != null) "windows" else "android"
+        val td = xaObjX64OptGet(opts, "target", null)
+        val osName = run {
+            when {
+                win64P != null -> {
+                    "windows"
+                }
+                pairp(td) -> {
+                    nth(2L, td)
+                }
+                else -> {
+                    "android"
+                }
+            }
+        }
         val objFmt = if (win64P != null) "coff64" else "elf64"
         if (win64P != null) {
             val unw = xaObjX64CollectUnwind(ncode, 0L, tcR15P, null, 0L, "pre", 0L, null, 0L, null)

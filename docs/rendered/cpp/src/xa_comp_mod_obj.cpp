@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 210 fns, 0 structs | 24 effectful]
+// [Alien pure view (cpp) | 212 fns, 0 structs | 24 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2932,6 +2932,19 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   return xa_obj_emit_elf_with_dbg(bundle, modf, tgt_desc);
 }
 
+/// Emit x86-64 `rt_thr_pthread_start` trampoline when needed (tc-r15 clean on Linux `--lib-tc=r15`, else gs:).
+// local
+[[nodiscard]] AlVal xa_obj_x64_pthr_ir(auto win64_p, auto tc_r15_p, auto uses_jit_p, auto pre_refs, auto sa_p) {
+  if (al_truthy(win64_p) ||
+    ((!al_truthy(uses_jit_p)) && (!(al_truthy(xa_sb_has_p("rt_thr_pthread_start", pre_refs)))))) {
+    return nullptr;
+  } else if (al_truthy(tc_r15_p)) {
+    return xa_be_x64_emit_pthread_start_tramp_r15(sa_p);
+  } else {
+    return xa_be_x64_emit_pthread_start_tramp(sa_p);
+  }
+}
+
 /// Emit x86-64 relocatable ELF64 or PE/COFF .obj bytes from prepared cmod, user lmod, and target options.
 // effects: (!fs-ro !try)
 [[nodiscard]] AlVal xa_obj_finish_x64(auto cmod0, auto lmod, auto top_fn, auto fn_lbl_map, auto data_map, auto lib_p, auto lib_pfx, auto exps, auto exts, auto tgt_desc, auto nursery_bytes, auto check_p) {
@@ -2944,6 +2957,16 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto cbs = xa_ffi_collect_callbacks(cmod0);
   const auto has_ffi = ((!al_is_null(exps)) || (!al_is_null(exts)) || (!al_is_null(cbs)));
   const auto uses_jit_p = xa_air_m4b_mod_uses_jit_p(lmod, bclo_pre);
+  [[maybe_unused]] const auto _jchk = [&]() -> AlVal {
+    if (al_truthy(tc_r15_p) &&
+      (!al_truthy(win64_p)) &&
+      (!al_truthy(android_p)) &&
+      al_truthy(uses_jit_p)) {
+      throw std::runtime_error(al_str("Target error: --lib-tc=r15 cannot be combined with !jit"));
+    } else {
+      return true;
+    }
+  }();
   const auto coff_p = al_and((!al_is_null(tgt_desc)), [&]() -> AlVal { return xa_tgt_coff_p(tgt_desc); });
   const auto shake_p = al_and(
     lib_p,
@@ -3113,7 +3136,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       const auto bclo_refs1 = xa_air_m4b_merge_bclos(bclo_refs0, xa_air_rt_collect_bclo_refs(rt_mod, cmod0));
       const auto rt_mod_data = xa_air_mod_data(rt_mod);
       const auto rt_dm = xa_air_build_data_map_loop(rt_mod_data, AlMap{});
-      const auto pswap = xa_obj_x64_android_pthread_swap(android_p, xa_air_mod_funcs(rt_mod));
+      const auto pswap = xa_obj_x64_android_pthread_swap(
+        al_and(tc_r15_p, [&]() -> AlVal { return (!al_truthy(win64_p)); }),
+        xa_air_mod_funcs(rt_mod)
+      );
       const auto rr = xa_obj_x64_compile_rt_td(al_head(pswap), rt_lbl_map, rt_dm, cmod2, ra_tgt, tgt_desc);
       const auto cmod3 = al_head(rr);
       const auto rt_irs = al_tail(rr);
@@ -3172,15 +3198,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         pre_refs,
         al_tail(pswap)
       );
-      const auto pthr_ir = [&]() -> AlVal {
-        if (al_truthy(tc_r15_p) ||
-          al_truthy(win64_p) ||
-          ((!al_truthy(uses_jit_p)) && (!(al_truthy(xa_sb_has_p("rt_thr_pthread_start", pre_refs)))))) {
-          return nullptr;
-        } else {
-          return xa_be_x64_emit_pthread_start_tramp(sa_p);
-        }
-      }();
+      const auto pthr_ir = xa_obj_x64_pthr_ir(win64_p, tc_r15_p, uses_jit_p, pre_refs, sa_p);
       const auto stub_refs = al_if(al_truthy(uses_jit_p), [&]() { return nullptr; }, [&]() { return xa_obj_x64_collect_ref_lbls(pthr_ir, xa_obj_x64_collect_ref_lbls(tramp_base, pre_refs)); });
       const auto cstubs = al_if(al_truthy(uses_jit_p), [&]() { return nullptr; }, [&]() { return xa_obj_x64_compact_stubs_live(obj_alts, rt_fns, stub_refs, AlMap{}, nullptr); });
       const auto code_all = xa_obj_flatten_irs_rev(
@@ -4898,6 +4916,20 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return xa_obj_cli_parse(rest, al_put(opts_2, "freestanding", true));
     } else if (al_equal(a, "--lib-prefix")) {
       return xa_obj_cli_parse(al_tail(rest), al_put(opts_2, "lib-prefix", al_head(rest)));
+    } else if (al_equal(a, "--lib-tc")) {
+      const auto v = al_if(al_is_null(rest), [&]() { return ""; }, [&]() { return al_head(rest); });
+      if (al_equal(v, "gs") || al_equal(v, "r15")) {
+        return xa_obj_cli_parse(al_tail(rest), al_put(opts_2, "lib-tc", v));
+      } else {
+        throw std::runtime_error(al_str(al_cat("xa-compile-air-obj-cli: invalid --lib-tc value: ", v, " (expected gs or r15)")));
+      }
+    } else if ((al_len(a) > int64_t{9}) && al_equal(al_sub(a, int64_t{0}, int64_t{9}), "--lib-tc=")) {
+      const auto v = al_sub(a, int64_t{9}, al_len(a));
+      if (al_equal(v, "gs") || al_equal(v, "r15")) {
+        return xa_obj_cli_parse(rest, al_put(opts_2, "lib-tc", v));
+      } else {
+        throw std::runtime_error(al_str(al_cat("xa-compile-air-obj-cli: invalid --lib-tc value: ", v, " (expected gs or r15)")));
+      }
     } else if (al_equal(a, "--emit-header")) {
       return xa_obj_cli_parse(al_tail(rest), al_put(opts_2, "emit-header", al_head(rest)));
     } else if (al_equal(a, "--emit-modulemap")) {
@@ -5103,6 +5135,27 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
+/// Return target descriptor td with decoupled tc-r15 enabled (denies !jit via bitwise OR `fxor`; preserves OS name and trailing slots).
+[[nodiscard]] AlVal xa_tgt_with_tc_r15(auto td) {
+  if (al_is_null(td) || al_truthy(xa_tgt_tc_r15_p(td))) {
+    return td;
+  } else {
+    return xa_append_fast(
+      al_list(
+        al_nth(int64_t{0}, td),
+        al_nth(int64_t{1}, td),
+        al_nth(int64_t{2}, td),
+        al_nth(int64_t{3}, td),
+        al_nth(int64_t{4}, td),
+        al_nth(int64_t{5}, td),
+        (al_nth(int64_t{6}, td) | xa_air_cap_bit("jit")),
+        al_cons("tc-r15", al_nth(int64_t{7}, td))
+      ),
+      al_tail(al_tail(al_tail(al_tail(al_tail(al_tail(al_tail(al_tail(td))))))))
+    );
+  }
+}
+
 /// Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets.
 // local
 // effects: (!io !fs !exec !try !jit)
@@ -5181,12 +5234,29 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     }
   }();
   const auto tname = xa_tgt_name(td0);
+  const auto lib_p = (!(al_is_null(al_get(opts, "lib"))));
+  const auto fs_p = (!(al_is_null(al_get(opts, "freestanding"))));
+  const auto lib_tc = al_get(opts, "lib-tc");
+  [[maybe_unused]] const auto _ltchk = [&]() -> AlVal {
+    if (al_is_null(lib_tc)) {
+      return true;
+    } else if (!al_truthy(lib_p)) {
+      throw std::runtime_error(al_str("Target error: --lib-tc requires --lib"));
+    } else if (!(al_equal(tname, "x86-64-linux"))) {
+      throw std::runtime_error(al_str(al_cat("Target error: --lib-tc is only supported on x86-64-linux --lib, got ", al_str(tname))));
+    } else if (al_truthy(fs_p)) {
+      throw std::runtime_error(al_str("Target error: --lib-tc cannot be combined with --freestanding"));
+    } else {
+      return true;
+    }
+  }();
+  const auto td0b = al_if(al_equal(lib_tc, "r15"), [&]() { return xa_tgt_with_tc_r15(td0); }, [&]() { return td0; });
   const auto adbg = [&]() -> AlVal {
     if (al_is_null(al_get(opts, "debug-comp-dir"))) {
       return nullptr;
-    } else if (al_truthy(xa_tgt_apple_p(td0)) ||
-      al_truthy(xa_tgt_android_p(td0)) ||
-      al_truthy(xa_tgt_coff_p(td0)) ||
+    } else if (al_truthy(xa_tgt_apple_p(td0b)) ||
+      al_truthy(xa_tgt_android_p(td0b)) ||
+      al_truthy(xa_tgt_coff_p(td0b)) ||
       al_equal(tname, "x86-64-linux") ||
       al_equal(tname, "aarch64-linux")) {
       const auto d0 = xa_dwarf_obj_cli_dbg(opts);
@@ -5195,19 +5265,17 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return nullptr;
     }
   }();
-  const auto wdbg = al_if((al_truthy(xa_tgt_wasm_p(td0)) && (!(al_is_null(al_get(opts, "debug-comp-dir"))))), [&]() { return xa_dwarf_obj_cli_dbg(opts); }, [&]() { return nullptr; });
+  const auto wdbg = al_if((al_truthy(xa_tgt_wasm_p(td0b)) && (!(al_is_null(al_get(opts, "debug-comp-dir"))))), [&]() { return xa_dwarf_obj_cli_dbg(opts); }, [&]() { return nullptr; });
   const auto wo1 = al_if(al_is_null(wdbg), [&]() { return wo; }, [&]() { return al_put(al_if(al_is_null(wo), [&]() { return AlMap{}; }, [&]() { return wo; }), "dbg", wdbg); });
   const auto td = [&]() -> AlVal {
     if (!al_is_null(wo1)) {
-      return xa_append_fast(td0, al_list(wo1));
+      return xa_append_fast(td0b, al_list(wo1));
     } else if (!al_is_null(adbg)) {
-      return xa_obj_leaf_twin_td(xa_append_fast(td0, al_list(adbg)), opts);
+      return xa_obj_leaf_twin_td(xa_append_fast(td0b, al_list(adbg)), opts);
     } else {
-      return xa_obj_leaf_twin_td(td0, opts);
+      return xa_obj_leaf_twin_td(td0b, opts);
     }
   }();
-  const auto lib_p = (!(al_is_null(al_get(opts, "lib"))));
-  const auto fs_p = (!(al_is_null(al_get(opts, "freestanding"))));
   [[maybe_unused]] const auto _fchk = [&]() -> AlVal {
     if ((!al_truthy(fs_p)) ||
       (al_truthy(lib_p) &&

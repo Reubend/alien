@@ -944,54 +944,9 @@
                (cons (list 21)))))
     (reverse a3)))
 
-;; Emit tc-r15 internal rt_lib_enter and rt_lib_run_init_on_tc (zero gs:/rdgsbase/wrgsbase/arch_prctl).
+;; Emit POSIX tc-r15 internal rt_lib_enter and rt_lib_run_init_on_tc (zero gs:/rdgsbase/wrgsbase/arch_prctl).
 (def xa-be-x64-emit-tc-r15-lib-helpers ()
-  (list
-    ;; rt_lib_enter() -> rax=tc (0 on failure)
-    (list 0 "rt_lib_enter")
-    (list 7 "rt_lib_attach_tc")
-    ;; rt_lib_run_init_on_tc(rdi=tc) -> 0 on success, -1 on caught trap
-    (list 0 "rt_lib_run_init_on_tc")
-    (list 18 3) (list 18 5) (list 18 12) (list 18 13) (list 18 14) (list 18 15)
-    (list 12 4 8)
-    (list 1 5 4)
-    (list 1 15 7)
-    (list 70 12 70016)
-    (list 70 13 70024)
-    (list 4 3 7) (list 4 14 7)
-    (list 1 10 4)
-    (list 4 11 0)
-    (list 3 4 0 11)
-    (list 20 0)
-    (list 12 4 24)
-    (list 3 5 -16 10)
-    (list 71 344 5)
-    (list 71 352 4)
-    (list 15 11 ".Lrt_init_catch")
-    (list 71 360 11)
-    (list 150 320 3)
-    (list 9 "rt_lib_init_globals_on_tc")
-    (list 71 70016 12)
-    (list 71 70024 13)
-    (list 2 10 5 -16)
-    (list 1 4 10)
-    (list 4 0 0)
-    (list 7 ".Lrt_init_done")
-    (list 0 ".Lrt_init_catch")
-    (list 4 3 7) (list 4 14 7)
-    (list 1 7 0)
-    (list 9 "rt_ffi_set_last_err_val")
-    (list 4 7 0)
-    (list 9 "rt_ffi_cleanup_unwind")
-    (list 71 70016 12)
-    (list 71 70024 13)
-    (list 2 10 5 -16)
-    (list 1 4 10)
-    (list 4 0 -1)
-    (list 0 ".Lrt_init_done")
-    (list 11 4 8)
-    (list 19 15) (list 19 14) (list 19 13) (list 19 12) (list 19 5) (list 19 3)
-    (list 21)))
+  (xa-be-x64-emit-posix-r15-lib-helpers))
 
 ;; Emit x86-64 library lifecycle wrappers for target descriptor td with optional R2 ext-bytes exports (`eb-p`).
 (def xa-be-x64-emit-lib-lifecycle-wrappers-td-opt (lib-pfx td eb-p)
@@ -1006,7 +961,7 @@
            (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_lib_thread_detach") "rt_lib_thread_detach")
              (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_lib_shutdown") "rt_lib_shutdown")
                (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_last_error") "rt_lib_last_error")
-                 (xa-be-x64-emit-tc-r15-lib-helpers)))))))
+                 (xa-be-x64-emit-win64-lib-helpers)))))))
       (tc-r15-p
        (xa-append-fast
          (xa-append-fast
@@ -1017,7 +972,7 @@
              (list 0 (cat pfx "alien_lib_thread_detach")) (list 7 "rt_lib_thread_detach")
              (list 0 (cat pfx "alien_lib_shutdown")) (list 7 "rt_lib_shutdown")
              (list 0 (cat pfx "alien_last_error")) (list 7 "rt_lib_last_error")))
-         (xa-be-x64-emit-tc-r15-lib-helpers)))
+         (xa-be-x64-emit-posix-r15-lib-helpers)))
       (t (xa-be-x64-emit-lib-lifecycle-wrappers-opt lib-pfx eb-p)))))
 
 ;; Emit x86-64 library lifecycle wrappers for target descriptor td (SysV, Android-x64 tc-r15, Win64).

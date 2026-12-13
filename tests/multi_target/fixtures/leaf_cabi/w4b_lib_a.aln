@@ -1,0 +1,23 @@
+;;; tests/multi_target/fixtures/leaf_cabi/w4b_lib_a.aln -- Library A (`--lib-tc=gs --lib-prefix a_`) for Test #13e.
+
+(extern-c c-a-hop "mix_a_hop" ((x i64) (depth i64)) -> i64)
+(extern-c c-a-actor-cb "mix_a_actor_cb" ((id i64)) -> i64)
+
+(def a-leaf-add ((x int)) -> int (+ x 7))
+(def a-alloc ((x int)) -> int (len (cons x (cons (+ x 1) (cons (+ x 2) nil)))))
+(def a-trap ((x int)) -> int (if (> x 0) (error "libA-boom") (+ x 1)))
+(def a-hop ((x int) (d int)) -> int (!ffi) (+ (c-a-hop x d) 10))
+(def a-cstr ((s str)) -> int (len s))
+(def a-actor-worker ((me (pid int)) (id int)) -> int (!ffi !actors)
+  (progn (send me (c-a-actor-cb id)) 0))
+(def a-actor ((id int)) -> int (!ffi !actors)
+  (let* ((me (self))
+         (_p (spawn a-actor-worker (list me id))))
+    (recv)))
+
+(export-c "a_leaf_add" a-leaf-add ((x i64)) -> i64)
+(export-c "a_alloc" a-alloc ((x i64)) -> i64)
+(export-c "a_trap" a-trap ((x i64)) -> i64 :on-error -101)
+(export-c "a_hop" a-hop ((x i64) (d i64)) -> i64 :on-error -102)
+(export-c "a_cstr" a-cstr ((s c-str)) -> i64 :on-error -103)
+(export-c "a_actor" a-actor ((id i64)) -> i64 :on-error -104)

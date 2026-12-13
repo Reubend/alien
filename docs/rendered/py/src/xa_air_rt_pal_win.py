@@ -3510,31 +3510,11 @@ def xa_air_rt_pal_win_init_and_attach():
         ],
         [
             sym("routine"),
-            "rt_lib_attach_tc",
+            "rt_lib_attach_tc_slow",
             None,
             sym("->"),
             [sym("i64")],
             [sym("attrs"), sym("noguard"), sym("no-tc")],
-            [
-                sym("if"),
-                [
-                    sym("=="),
-                    [sym("load-acq"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_init_state"]], 0],
-                    1
-                ],
-                [
-                    sym("let*"),
-                    [
-                        [
-                            sym("key"),
-                            sym("i64"),
-                            [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_tc_key"]], 0]
-                        ],
-                        [sym("tc"), sym("i64"), [sym("call-ext-raw"), "TlsGetValue", 0, sym("key")]]
-                    ],
-                    [sym("if"), [sym("!="), sym("tc"), 0], [sym("ret"), sym("tc")]]
-                ]
-            ],
             [sym("call-void"), "rt_lib_lock_acquire"],
             [
                 sym("let"),
@@ -3647,6 +3627,35 @@ def xa_air_rt_pal_win_init_and_attach():
                     [sym("ret"), sym("tc")]
                 ]
             ]
+        ],
+        [
+            sym("routine"),
+            "rt_lib_attach_tc",
+            None,
+            sym("->"),
+            [sym("i64")],
+            [sym("attrs"), sym("noguard"), sym("no-tc")],
+            [
+                sym("if"),
+                [
+                    sym("=="),
+                    [sym("load-acq"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_init_state"]], 0],
+                    1
+                ],
+                [
+                    sym("let*"),
+                    [
+                        [
+                            sym("key"),
+                            sym("i64"),
+                            [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_tc_key"]], 0]
+                        ],
+                        [sym("tc"), sym("i64"), [sym("call-ext-raw"), "TlsGetValue", 0, sym("key")]]
+                    ],
+                    [sym("if"), [sym("!="), sym("tc"), 0], [sym("ret"), sym("tc")]]
+                ]
+            ],
+            [sym("tailcall"), "rt_lib_attach_tc_slow"]
         ]
     ]
 

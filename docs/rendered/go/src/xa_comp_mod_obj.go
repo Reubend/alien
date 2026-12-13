@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 210 fns, 0 structs | 24 effectful]
+// [Alien pure view (go) | 212 fns, 0 structs | 24 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2258,6 +2258,19 @@ func xaObjFinishX64Tmpl(cmod0 any, topFn any, libP any, libPfx any, exps any, ex
 	return xaObjEmitElfWithDbg(bundle, modf, tgtDesc)
 }
 
+// Emit x86-64 `rt_thr_pthread_start` trampoline when needed (tc-r15 clean on Linux `--lib-tc=r15`, else gs:).
+// local
+func xaObjX64PthrIr(win64P any, tcR15P any, usesJitP any, preRefs any, saP any) any {
+	if (alTruthy(win64P) ||
+		((!alTruthy(usesJitP)) && (!(alTruthy(xaSbHasP("rt_thr_pthread_start", preRefs)))))) {
+		return nil
+	} else if alTruthy(tcR15P) {
+		return xaBeX64EmitPthreadStartTrampR15(saP)
+	} else {
+		return xaBeX64EmitPthreadStartTramp(saP)
+	}
+}
+
 // Emit x86-64 relocatable ELF64 or PE/COFF .obj bytes from prepared cmod, user lmod, and target options.
 // !caps: (!fs-ro !try)
 func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, libP any, libPfx any, exps any, exts any, tgtDesc any, nurseryBytes any, checkP any) any {
@@ -2270,6 +2283,7 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 	cbs := xaFfiCollectCallbacks(cmod0)
 	hasFfi := ((!(exps == nil)) || (!(exts == nil)) || (!(cbs == nil)))
 	usesJitP := xaAirM4bModUsesJitP(lmod, bcloPre)
+	_jchk := func() any { if (alTruthy(tcR15P) && (!alTruthy(win64P)) && (!alTruthy(androidP)) && alTruthy(usesJitP)) { return func() any { panic("Target error: --lib-tc=r15 cannot be combined with !jit") }() }; return true }()
 	coffP := alAnd((!(tgtDesc == nil)), func() any { return xaTgtCoffP(tgtDesc) })
 	shakeP := alAnd(
 		libP,
@@ -2388,7 +2402,10 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 			bcloRefs1 := xaAirM4bMergeBclos(bcloRefs0, xaAirRtCollectBcloRefs(rtMod, cmod0))
 			rtModData := xaAirModData(rtMod)
 			rtDm := xaAirBuildDataMapLoop(rtModData, map[any]any{})
-			pswap := xaObjX64AndroidPthreadSwap(androidP, xaAirModFuncs(rtMod))
+			pswap := xaObjX64AndroidPthreadSwap(
+				alAnd(tcR15P, func() any { return (!alTruthy(win64P)) }),
+				xaAirModFuncs(rtMod),
+			)
 			rr := xaObjX64CompileRtTd(alHead(pswap), rtLblMap, rtDm, cmod2, raTgt, tgtDesc)
 			cmod3 := alHead(rr)
 			rtIrs := alTail(rr)
@@ -2444,15 +2461,7 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 				preRefs,
 				alTail(pswap),
 			)
-			pthrIr := func() any {
-				if (alTruthy(tcR15P) ||
-					alTruthy(win64P) ||
-					((!alTruthy(usesJitP)) && (!(alTruthy(xaSbHasP("rt_thr_pthread_start", preRefs)))))) {
-					return nil
-				} else {
-					return xaBeX64EmitPthreadStartTramp(saP)
-				}
-			}()
+			pthrIr := xaObjX64PthrIr(win64P, tcR15P, usesJitP, preRefs, saP)
 			stubRefs := func() any { if alTruthy(usesJitP) { return nil }; return xaObjX64CollectRefLbls(pthrIr, xaObjX64CollectRefLbls(trampBase, preRefs)) }()
 			cstubs := func() any { if alTruthy(usesJitP) { return nil }; return xaObjX64CompactStubsLive(objAlts, rtFns, stubRefs, map[any]any{}, nil) }()
 			codeAll := xaObjFlattenIrsRev(
@@ -3947,6 +3956,20 @@ func xaObjCliParse(av any, opts any) any {
 			return xaObjCliParse(rest, alPut(opts_2, "freestanding", true))
 		} else if alEqual(a, "--lib-prefix") {
 			return xaObjCliParse(alTail(rest), alPut(opts_2, "lib-prefix", alHead(rest)))
+		} else if alEqual(a, "--lib-tc") {
+			v := func() any { if (rest == nil) { return "" }; return alHead(rest) }()
+			if (alEqual(v, "gs") || alEqual(v, "r15")) {
+				return xaObjCliParse(alTail(rest), alPut(opts_2, "lib-tc", v))
+			} else {
+				panic(alCat("xa-compile-air-obj-cli: invalid --lib-tc value: ", v, " (expected gs or r15)"))
+			}
+		} else if ((alLen(a) > 9) && alEqual(alSub(a, 0, 9), "--lib-tc=")) {
+			v := alSub(a, 9, alLen(a))
+			if (alEqual(v, "gs") || alEqual(v, "r15")) {
+				return xaObjCliParse(rest, alPut(opts_2, "lib-tc", v))
+			} else {
+				panic(alCat("xa-compile-air-obj-cli: invalid --lib-tc value: ", v, " (expected gs or r15)"))
+			}
 		} else if alEqual(a, "--emit-header") {
 			return xaObjCliParse(alTail(rest), alPut(opts_2, "emit-header", alHead(rest)))
 		} else if alEqual(a, "--emit-modulemap") {
@@ -4120,6 +4143,27 @@ func xaCompileAirObjCli() any {
 	}
 }
 
+// Return target descriptor td with decoupled tc-r15 enabled (denies !jit via bitwise OR `fxor`; preserves OS name and trailing slots).
+func xaTgtWithTcR15(td any) any {
+	if ((td == nil) || alTruthy(xaTgtTcR15P(td))) {
+		return td
+	} else {
+		return xaAppendFast(
+			[]any{
+				nth(0, td),
+				nth(1, td),
+				nth(2, td),
+				nth(3, td),
+				nth(4, td),
+				nth(5, td),
+				(nth(6, td) | xaAirCapBit("jit")),
+				alCons("tc-r15", nth(7, td)),
+			},
+			alTail(alTail(alTail(alTail(alTail(alTail(alTail(alTail(td)))))))),
+		)
+	}
+}
+
 // Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets.
 // local
 // !caps: (!io !fs !exec !try !jit)
@@ -4172,12 +4216,29 @@ func xaCompileAirObjCliOpts(opts any) any {
 		}
 	}()
 	tname := xaTgtName(td0)
+	libP := (!(alGet(opts, "lib") == nil))
+	fsP := (!(alGet(opts, "freestanding") == nil))
+	libTc := alGet(opts, "lib-tc")
+	_ltchk := func() any {
+		if (libTc == nil) {
+			return true
+		} else if (!alTruthy(libP)) {
+			panic("Target error: --lib-tc requires --lib")
+		} else if (!(alEqual(tname, "x86-64-linux"))) {
+			panic(alCat("Target error: --lib-tc is only supported on x86-64-linux --lib, got ", alStr(tname)))
+		} else if alTruthy(fsP) {
+			panic("Target error: --lib-tc cannot be combined with --freestanding")
+		} else {
+			return true
+		}
+	}()
+	td0b := func() any { if alEqual(libTc, "r15") { return xaTgtWithTcR15(td0) }; return td0 }()
 	adbg := func() any {
 		if (alGet(opts, "debug-comp-dir") == nil) {
 			return nil
-		} else if (alTruthy(xaTgtAppleP(td0)) ||
-			alTruthy(xaTgtAndroidP(td0)) ||
-			alTruthy(xaTgtCoffP(td0)) ||
+		} else if (alTruthy(xaTgtAppleP(td0b)) ||
+			alTruthy(xaTgtAndroidP(td0b)) ||
+			alTruthy(xaTgtCoffP(td0b)) ||
 			alEqual(tname, "x86-64-linux") ||
 			alEqual(tname, "aarch64-linux")) {
 			d0 := xaDwarfObjCliDbg(opts)
@@ -4186,19 +4247,17 @@ func xaCompileAirObjCliOpts(opts any) any {
 			return nil
 		}
 	}()
-	wdbg := func() any { if (alTruthy(xaTgtWasmP(td0)) && (!(alGet(opts, "debug-comp-dir") == nil))) { return xaDwarfObjCliDbg(opts) }; return nil }()
+	wdbg := func() any { if (alTruthy(xaTgtWasmP(td0b)) && (!(alGet(opts, "debug-comp-dir") == nil))) { return xaDwarfObjCliDbg(opts) }; return nil }()
 	wo1 := func() any { if (wdbg == nil) { return wo }; return alPut(func() any { if (wo == nil) { return map[any]any{} }; return wo }(), "dbg", wdbg) }()
 	td := func() any {
 		if (!(wo1 == nil)) {
-			return xaAppendFast(td0, []any{wo1})
+			return xaAppendFast(td0b, []any{wo1})
 		} else if (!(adbg == nil)) {
-			return xaObjLeafTwinTd(xaAppendFast(td0, []any{adbg}), opts)
+			return xaObjLeafTwinTd(xaAppendFast(td0b, []any{adbg}), opts)
 		} else {
-			return xaObjLeafTwinTd(td0, opts)
+			return xaObjLeafTwinTd(td0b, opts)
 		}
 	}()
-	libP := (!(alGet(opts, "lib") == nil))
-	fsP := (!(alGet(opts, "freestanding") == nil))
 	_fchk := func() any {
 		if ((!alTruthy(fsP)) ||
 			(alTruthy(libP) &&

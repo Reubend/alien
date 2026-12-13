@@ -208,7 +208,8 @@
               (src (q-kernels-from-script (q-script-path)))
               (w4a3-src (q-w4a3-src-path))
               (st0 (list 0 0))
-              (st1 (if self-only st0 (q-matrix st0 comp od dd dir src (q-targets))))
+              (st1a (if self-only st0 (q-matrix st0 comp od dd dir src (q-targets))))
+              (st1 (if self-only st1a (q-gate-target-r15 st1a comp od dd dir src)))
               (st1b (if self-only st1 (q-w4a3-matrix st1 comp od dd dir-w4a3 w4a3-src (q-targets))))
               (st2 (q-self-tests st1b comp od dd dir src)))
          (sh/rm-rf dir)
@@ -271,6 +272,24 @@
 ;; (default anchor for both `kernels.aln` and `pc_w4a3.aln`), falling back to the repo path only when both are unset.
 (def- q-script-path () (!fs-ro !exec)
   (q-script-path-resolve (sh/getenv "LEAF_QUALIFY_DIR") (sh/getenv "ALIEN_SCRIPT_PATH")))
+
+;; Gate `x86-64-linux --lib-tc=r15`: -O2 and -O2 -g objects, cross-build invariance, and zero %gs/FSGSBASE usage.
+(def- q-gate-target-r15 (st comp od dd dir src) (!io !fs !fs-ro !exec)
+  (let* ((_h (print "=== x86-64-linux (--lib-tc=r15) ==="))
+         (o2 (cat dir "/q_x86-64-linux_r15.o"))
+         (og (cat dir "/q_x86-64-linux_r15_g.o"))
+         (want (q-want "x86-64-linux"))
+         (ok (and (q-build comp src "x86-64-linux" o2 (list "--lib-tc=r15"))
+                  (q-build comp src "x86-64-linux" og (q-append (list "--lib-tc=r15") (q-gflags dir src)))))
+         (s1 (q-chk st "x86-64-linux --lib-tc=r15: -O2 and -O2 -g objects build" ok)))
+    (if (not ok)
+      s1
+      (let* ((s2 (q-gate-obj s1 "x86-64-linux --lib-tc=r15 -O2" od dd o2 want nil nil))
+             (s3 (q-gate-obj s2 "x86-64-linux --lib-tc=r15 -O2 -g" od dd og want nil nil))
+             (s4 (q-cross s3 "x86-64-linux --lib-tc=r15" o2 og nil nil nil nil))
+             (dis (at (q-run (list od "-d" "--no-show-raw-insn" o2)) 1)))
+        (q-chk s4 "x86-64-linux --lib-tc=r15: zero %gs:, rdgsbase, or wrgsbase in whole object"
+          (and (not (s/contains dis "%gs:")) (not (s/contains dis "rdgsbase")) (not (s/contains dis "wrgsbase"))))))))
 
 (def- q-matrix (st comp od dd dir src ts) (!io !fs !fs-ro !exec)
   (if (null ts)

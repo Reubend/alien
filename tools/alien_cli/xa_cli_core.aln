@@ -1201,6 +1201,7 @@
     (print "                            COFF .obj (Windows) or a .wasm module (wasm32); zero external tools")
     (print "  --lib                     Library mode (valid with --out-obj/--link-*; required on iOS targets, implied there)")
     (print "  --lib-prefix <ident>      ASCII C identifier prefix for the 5 library lifecycle exports")
+    (print "  --lib-tc=gs|r15           x86-64-linux --lib TC base register: gs (default) or r15 (closed bundle, no %gs/arch_prctl)")
     (print "  --freestanding            native --lib --out-obj (x86-64/aarch64-linux): zero-GC, zero-libc, 0-undef leaf .o")
     (print "  --strict-c-abi            Reject narrow 61-bit i64/fixnum Alien params for C i64/int64_t export-c/callback entries")
     (xac-print-help-wasm)
@@ -1604,6 +1605,18 @@
         (xac-parse-args-loop (cdr rest) (put opts "lib-prefix" pfx))
         (cons nil (cat "invalid --lib-prefix value: " pfx " (must match ^[A-Za-z_][A-Za-z0-9_]*$)"))))))
 
+;; Validate and record --lib-tc value (`gs` or `r15`).
+(def xac-set-lib-tc ((v str) (rest xac-StrList) (opts xac-Opts)) -> (xac-Result any)
+  (if (or (equal v "gs") (equal v "r15"))
+    (xac-parse-args-loop rest (put opts "lib-tc" v))
+    (cons nil (cat "invalid --lib-tc value: " v " (expected gs or r15)"))))
+
+;; Consume and validate space-separated --lib-tc gs|r15.
+(def xac-take-lib-tc ((rest xac-StrList) (opts xac-Opts)) -> (xac-Result any)
+  (if (null rest)
+    (cons nil "missing value for --lib-tc (expected gs or r15)")
+    (xac-set-lib-tc (car rest) (cdr rest) opts)))
+
 ;; Split a dot-separated Apple version string into raw component strings without empty-segment loss.
 (def xac-split-dots-loop ((s str) (i i64) (n i64) (start i64) (acc xac-StrList)) -> xac-StrList
   (cond
@@ -1966,6 +1979,8 @@
         ((equal a "--a64-dotprod") (xac-parse-args-loop rest (put opts "a64-dotprod" "on")))
         ((equal a "--no-a64-dotprod") (xac-parse-args-loop rest (put opts "a64-dotprod" "off")))
         ((equal a "--lib-prefix") (xac-take-lib-prefix rest opts))
+        ((equal a "--lib-tc") (xac-take-lib-tc rest opts))
+        ((xac-starts-with-p a "--lib-tc=") (xac-set-lib-tc (sub a 9 (len a)) rest opts))
         ((equal a "--android-api") (xac-take-android-api rest opts))
         ((equal a "--minos") (xac-take-apple-ver a rest opts "minos"))
         ((equal a "--sdk-version") (xac-take-apple-ver a rest opts "sdk-version"))

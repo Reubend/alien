@@ -2562,6 +2562,13 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       throw std::runtime_error(al_str("xa-acr-compile-a64-obj-cli: missing --file <path.aln>"));
     }
   }();
+  [[maybe_unused]] const auto _chk_ltc = [&]() -> AlVal {
+    if (!(al_is_null(al_get(opts, "lib-tc")))) {
+      throw std::runtime_error(al_str(al_cat("Target error: --acr cannot be combined with --lib-tc=", al_get(opts, "lib-tc"))));
+    } else {
+      return true;
+    }
+  }();
   [[maybe_unused]] const auto _chk3 = xa_acr_a64_check_obj_target(tgt);
   const auto forms = xa_obj_read_forms_loop(al_list(file_path), nullptr);
   return xa_acr_obj_write_outputs(

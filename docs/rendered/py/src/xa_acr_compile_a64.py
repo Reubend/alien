@@ -1458,6 +1458,11 @@ def xa_acr_compile_a64_obj_cli():
         if (stringp(file_path) and (al_len(file_path) > 0))
         else raise_err("xa-acr-compile-a64-obj-cli: missing --file <path.aln>")
     )
+    _chk_ltc = (
+        raise_err(("Target error: --acr cannot be combined with --lib-tc=" + opts.get("lib-tc")))
+        if (not (opts.get("lib-tc") is None))
+        else True
+    )
     _chk3 = xa_acr_a64_check_obj_target(tgt)
     forms = xa_obj_read_forms_loop([file_path], None)
     return xa_acr_obj_write_outputs(

@@ -3576,31 +3576,11 @@ function xaAirRtPalWinInitAndAttach(): unknown {
     ],
     [
       sym("routine"),
-      "rt_lib_attach_tc",
+      "rt_lib_attach_tc_slow",
       null,
       sym("->"),
       [sym("i64")],
       [sym("attrs"), sym("noguard"), sym("no-tc")],
-      [
-        sym("if"),
-        [
-          sym("=="),
-          [sym("load-acq"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_init_state"]], 0n],
-          1n
-        ],
-        [
-          sym("let*"),
-          [
-            [
-              sym("key"),
-              sym("i64"),
-              [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_tc_key"]], 0n]
-            ],
-            [sym("tc"), sym("i64"), [sym("call-ext-raw"), "TlsGetValue", 0n, sym("key")]]
-          ],
-          [sym("if"), [sym("!="), sym("tc"), 0n], [sym("ret"), sym("tc")]]
-        ]
-      ],
       [sym("call-void"), "rt_lib_lock_acquire"],
       [
         sym("let"),
@@ -3713,6 +3693,35 @@ function xaAirRtPalWinInitAndAttach(): unknown {
           [sym("ret"), sym("tc")]
         ]
       ]
+    ],
+    [
+      sym("routine"),
+      "rt_lib_attach_tc",
+      null,
+      sym("->"),
+      [sym("i64")],
+      [sym("attrs"), sym("noguard"), sym("no-tc")],
+      [
+        sym("if"),
+        [
+          sym("=="),
+          [sym("load-acq"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_init_state"]], 0n],
+          1n
+        ],
+        [
+          sym("let*"),
+          [
+            [
+              sym("key"),
+              sym("i64"),
+              [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_lib_tc_key"]], 0n]
+            ],
+            [sym("tc"), sym("i64"), [sym("call-ext-raw"), "TlsGetValue", 0n, sym("key")]]
+          ],
+          [sym("if"), [sym("!="), sym("tc"), 0n], [sym("ret"), sym("tc")]]
+        ]
+      ],
+      [sym("tailcall"), "rt_lib_attach_tc_slow"]
     ]
   ];
 }

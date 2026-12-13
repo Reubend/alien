@@ -5207,7 +5207,16 @@ func xaEmitX64ObjBundleOpts(_ codeInsts: Any?, _ dataInsts: Any?, _ bssSize: Any
         let drelocs = dp2.1
         let libP = xaObjX64OptGet(opts, "lib-p", nil)
         let libPfx = xaObjX64OptGet(opts, "lib-pfx", "")
-        let osName = (win64P != nil ? "windows" : "android")
+        let td = xaObjX64OptGet(opts, "target", nil)
+        let osName = ({
+            if win64P != nil {
+                return "windows"
+            } else if pairp(td) {
+                return nth(2, td)
+            } else {
+                return "android"
+            }
+        }())
         let objFmt = (win64P != nil ? "coff64" : "elf64")
         if win64P != nil {
             let unw = xaObjX64CollectUnwind(ncode, 0, tcR15P, nil, 0, "pre", 0, nil, 0, nil)

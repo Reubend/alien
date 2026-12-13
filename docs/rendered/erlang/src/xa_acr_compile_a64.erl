@@ -1900,6 +1900,10 @@ xa_acr_compile_a64_obj_cli() ->
         true -> true;
         false -> error("xa-acr-compile-a64-obj-cli: missing --file <path.aln>")
     end,
+    _ChkLtc = case (not al_null(maps:get("lib-tc", Opts, nil))) of
+        true -> error(("Target error: --acr cannot be combined with --lib-tc=" ++ maps:get("lib-tc", Opts, nil)));
+        false -> true
+    end,
     _Chk3 = xa_acr_a64_check_obj_target(Tgt),
     Forms = xa_obj_read_forms_loop([FilePath], nil),
     xa_acr_obj_write_outputs(

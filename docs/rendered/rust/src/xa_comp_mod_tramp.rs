@@ -3160,16 +3160,12 @@ pub fn xa_rt_bmi2_probe_key(ir: Val, imm: Val, acc: Val, n: Val) -> Val {
     }
 }
 
-/// Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry.
+/// Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry (`gs:` only).
 pub fn xa_ffi_cstr_leaf_target_p(td: Val) -> Val {
     if td.is_none() {
         true
     } else {
-        if al_truthy(&(xa_tgt_x64_p(td))) {
-            ((!al_truthy(&(xa_tgt_win64_abi_p(td)))) && (!al_truthy(&(xa_tgt_android_p(td)))))
-        } else {
-            None
-        }
+        (if al_truthy(&(xa_tgt_x64_p(td))) { (!al_truthy(&(xa_tgt_tc_r15_p(td)))) } else { None })
     }
 }
 

@@ -1797,6 +1797,9 @@
                   (error "xa-acr-compile-x64-obj-cli: missing --out-obj <path.o>")))
          (_chk2 (if (and (stringp file-path) (fx> (len file-path) 0)) t
                   (error "xa-acr-compile-x64-obj-cli: missing --file <path.aln>")))
+         (_chk3 (if (not (null (get opts "lib-tc")))
+                  (error (cat "Target error: --acr cannot be combined with --lib-tc=" (get opts "lib-tc")))
+                  t))
          (forms (xa-obj-read-forms-loop (list file-path) nil)))
     (xa-acr-obj-write-outputs opts out-obj
       (xa-acr-compile-x64-obj-td-fpc forms tgt o2 t lib-p lib-pfx

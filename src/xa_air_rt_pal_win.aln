@@ -1131,13 +1131,10 @@
         (call-void "rt_lib_lock_release")
         (ret rc)))
 
-    ;; Acquire calling thread's TC via Win32 TlsGetValue / TlsSetValue (fast lock-free + slow locked path).
-    (routine "rt_lib_attach_tc" () -> (i64)
+    ;; Slow locked Windows thread-TC attach continuation shared by rt_lib_attach_tc and Win64 inline rt_lib_enter
+    ;; so a ready-state TLS miss does not repeat the unlocked TlsGetValue lookup.
+    (routine "rt_lib_attach_tc_slow" () -> (i64)
       (attrs noguard no-tc)
-      (if (== (load-acq i64 (i64->ptr (sym-addr "rt_lib_init_state")) 0) 1)
-        (let* ((key i64 (load i64 (i64->ptr (sym-addr "rt_lib_tc_key")) 0))
-               (tc i64 (call-ext-raw "TlsGetValue" 0 key)))
-          (if (!= tc 0) (ret tc))))
       (call-void "rt_lib_lock_acquire")
       (let ((st i64 (load-acq i64 (i64->ptr (sym-addr "rt_lib_init_state")) 0)))
         (if (== st 0)
@@ -1171,6 +1168,15 @@
             (store i64 cp 0 (+ (load i64 cp 0) 1)))
           (call-void "rt_lib_lock_release")
           (ret tc))))
+
+    ;; Acquire calling thread's TC via Win32 TlsGetValue / TlsSetValue (fast lock-free + slow locked path).
+    (routine "rt_lib_attach_tc" () -> (i64)
+      (attrs noguard no-tc)
+      (if (== (load-acq i64 (i64->ptr (sym-addr "rt_lib_init_state")) 0) 1)
+        (let* ((key i64 (load i64 (i64->ptr (sym-addr "rt_lib_tc_key")) 0))
+               (tc i64 (call-ext-raw "TlsGetValue" 0 key)))
+          (if (!= tc 0) (ret tc))))
+      (tailcall "rt_lib_attach_tc_slow"))
    ))
 
 ;; Detach threads, tear down library TLS, and report the last error.

@@ -2148,65 +2148,9 @@ fun xaBeX64Win64LifeWrap0(cSym: Any?, rtSym: Any?): Any? {
     return reverse(a3)
 }
 
-// Emit tc-r15 internal rt_lib_enter and rt_lib_run_init_on_tc (zero gs:/rdgsbase/wrgsbase/arch_prctl).
+// Emit POSIX tc-r15 internal rt_lib_enter and rt_lib_run_init_on_tc (zero gs:/rdgsbase/wrgsbase/arch_prctl).
 fun xaBeX64EmitTcR15LibHelpers(): Any? {
-    return listOf(
-        listOf(0L, "rt_lib_enter"),
-        listOf(7L, "rt_lib_attach_tc"),
-        listOf(0L, "rt_lib_run_init_on_tc"),
-        listOf(18L, 3L),
-        listOf(18L, 5L),
-        listOf(18L, 12L),
-        listOf(18L, 13L),
-        listOf(18L, 14L),
-        listOf(18L, 15L),
-        listOf(12L, 4L, 8L),
-        listOf(1L, 5L, 4L),
-        listOf(1L, 15L, 7L),
-        listOf(70L, 12L, 70016L),
-        listOf(70L, 13L, 70024L),
-        listOf(4L, 3L, 7L),
-        listOf(4L, 14L, 7L),
-        listOf(1L, 10L, 4L),
-        listOf(4L, 11L, 0L),
-        listOf(3L, 4L, 0L, 11L),
-        listOf(20L, 0L),
-        listOf(12L, 4L, 24L),
-        listOf(3L, 5L, -16L, 10L),
-        listOf(71L, 344L, 5L),
-        listOf(71L, 352L, 4L),
-        listOf(15L, 11L, ".Lrt_init_catch"),
-        listOf(71L, 360L, 11L),
-        listOf(150L, 320L, 3L),
-        listOf(9L, "rt_lib_init_globals_on_tc"),
-        listOf(71L, 70016L, 12L),
-        listOf(71L, 70024L, 13L),
-        listOf(2L, 10L, 5L, -16L),
-        listOf(1L, 4L, 10L),
-        listOf(4L, 0L, 0L),
-        listOf(7L, ".Lrt_init_done"),
-        listOf(0L, ".Lrt_init_catch"),
-        listOf(4L, 3L, 7L),
-        listOf(4L, 14L, 7L),
-        listOf(1L, 7L, 0L),
-        listOf(9L, "rt_ffi_set_last_err_val"),
-        listOf(4L, 7L, 0L),
-        listOf(9L, "rt_ffi_cleanup_unwind"),
-        listOf(71L, 70016L, 12L),
-        listOf(71L, 70024L, 13L),
-        listOf(2L, 10L, 5L, -16L),
-        listOf(1L, 4L, 10L),
-        listOf(4L, 0L, -1L),
-        listOf(0L, ".Lrt_init_done"),
-        listOf(11L, 4L, 8L),
-        listOf(19L, 15L),
-        listOf(19L, 14L),
-        listOf(19L, 13L),
-        listOf(19L, 12L),
-        listOf(19L, 5L),
-        listOf(19L, 3L),
-        listOf(21L)
-    )
+    return xaBeX64EmitPosixR15LibHelpers()
 }
 
 // Emit x86-64 library lifecycle wrappers for target descriptor td with optional R2 ext-bytes exports (`eb-p`).
@@ -2226,7 +2170,7 @@ fun xaBeX64EmitLibLifecycleWrappersTdOpt(libPfx: Any?, td: Any?, ebP: Any?): Any
                             xaBeX64Win64LifeWrap0(pfx + "alien_lib_shutdown", "rt_lib_shutdown"),
                             xaAppendFast(
                                 xaBeX64Win64LifeWrap0(pfx + "alien_last_error", "rt_lib_last_error"),
-                                xaBeX64EmitTcR15LibHelpers()
+                                xaBeX64EmitWin64LibHelpers()
                             )
                         )
                     )
@@ -2251,7 +2195,7 @@ fun xaBeX64EmitLibLifecycleWrappersTdOpt(libPfx: Any?, td: Any?, ebP: Any?): Any
                         listOf(7L, "rt_lib_last_error")
                     )
                 ),
-                xaBeX64EmitTcR15LibHelpers()
+                xaBeX64EmitPosixR15LibHelpers()
             )
         }
         else -> {

@@ -1080,7 +1080,7 @@ private func xaAirRtPalLibInitAndAttach() -> Any? {
         ],
         [
             "routine",
-            "rt_lib_attach_tc",
+            "rt_lib_attach_tc_slow",
             nil,
             "->",
             ["i64"],
@@ -1090,18 +1090,6 @@ private func xaAirRtPalLibInitAndAttach() -> Any? {
                 ["static", ["ret", 0]],
                 [
                     "portable",
-                    [
-                        "if",
-                        ["==", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "rt_lib_init_state"]], 0], 1],
-                        [
-                            "let*",
-                            [
-                                ["key", "i64", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_lib_tc_key"]], 0]],
-                                ["tc", "i64", ["call-ext-raw", "pthread_getspecific", 0, "key"]]
-                            ],
-                            ["if", ["!=", "tc", 0], ["ret", "tc"]]
-                        ]
-                    ],
                     ["if", ["!=", ["call", "rt_lib_ensure_init"], 0], ["ret", 0]],
                     ["call-void", "rt_lib_lock_acquire"],
                     [
@@ -1176,6 +1164,34 @@ private func xaAirRtPalLibInitAndAttach() -> Any? {
                             ["ret", "tc"]
                         ]
                     ]
+                ]
+            ]
+        ],
+        [
+            "routine",
+            "rt_lib_attach_tc",
+            nil,
+            "->",
+            ["i64"],
+            ["attrs", "noguard", "no-tc"],
+            [
+                "impl",
+                ["static", ["ret", 0]],
+                [
+                    "portable",
+                    [
+                        "if",
+                        ["==", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "rt_lib_init_state"]], 0], 1],
+                        [
+                            "let*",
+                            [
+                                ["key", "i64", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_lib_tc_key"]], 0]],
+                                ["tc", "i64", ["call-ext-raw", "pthread_getspecific", 0, "key"]]
+                            ],
+                            ["if", ["!=", "tc", 0], ["ret", "tc"]]
+                        ]
+                    ],
+                    ["tailcall", "rt_lib_attach_tc_slow"]
                 ]
             ]
         ]

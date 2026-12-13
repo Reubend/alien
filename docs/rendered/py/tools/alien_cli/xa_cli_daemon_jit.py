@@ -936,6 +936,8 @@ def xac_unsupported_xao_flags_err(opts: XacOpts, mode: str) -> Any:
         return (mode + " does not support --sdk-version")
     elif (not (opts.get("lib-prefix") is None)):
         return (mode + " does not support --lib-prefix")
+    elif (not (opts.get("lib-tc") is None)):
+        return (mode + " does not support --lib-tc")
     elif al_truthy(opts.get("freestanding")):
         return (mode + " does not support --freestanding")
     else:

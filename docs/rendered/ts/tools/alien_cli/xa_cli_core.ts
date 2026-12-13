@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 249 fns, 0 structs | 55 effectful]
+// [Alien pure view (ts) | 251 fns, 0 structs | 55 effectful]
 // effects: sys-exec=7
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1856,6 +1856,7 @@ export function xacPrintHelp(): bigint {
   print("                            COFF .obj (Windows) or a .wasm module (wasm32); zero external tools");
   print("  --lib                     Library mode (valid with --out-obj/--link-*; required on iOS targets, implied there)");
   print("  --lib-prefix <ident>      ASCII C identifier prefix for the 5 library lifecycle exports");
+  print("  --lib-tc=gs|r15           x86-64-linux --lib TC base register: gs (default) or r15 (closed bundle, no %gs/arch_prctl)");
   print("  --freestanding            native --lib --out-obj (x86-64/aarch64-linux): zero-GC, zero-libc, 0-undef leaf .o");
   print("  --strict-c-abi            Reject narrow 61-bit i64/fixnum Alien params for C i64/int64_t export-c/callback entries");
   xacPrintHelpWasm();
@@ -2413,6 +2414,24 @@ export function xacTakeLibPrefix(rest: XacStrList, opts: XacOpts): XacResult<unk
     } else {
       return cons(null, ("invalid --lib-prefix value: " + pfx + " (must match ^[A-Za-z_][A-Za-z0-9_]*$)"));
     }
+  }
+}
+
+/** Validate and record --lib-tc value (`gs` or `r15`). */
+export function xacSetLibTc(v: string, rest: XacStrList, opts: XacOpts): XacResult<unknown> {
+  if ((al_equal(v, "gs") || al_equal(v, "r15"))) {
+    return xacParseArgsLoop(rest, mapPut(opts, "lib-tc", v));
+  } else {
+    return cons(null, ("invalid --lib-tc value: " + v + " (expected gs or r15)"));
+  }
+}
+
+/** Consume and validate space-separated --lib-tc gs|r15. */
+export function xacTakeLibTc(rest: XacStrList, opts: XacOpts): XacResult<unknown> {
+  if ((rest === null)) {
+    return cons(null, "missing value for --lib-tc (expected gs or r15)");
+  } else {
+    return xacSetLibTc(head(rest), tail(rest), opts);
   }
 }
 
@@ -3092,6 +3111,10 @@ export function xacParseArgsLoop(args: XacStrList, opts: XacOpts): XacResult<unk
       return xacParseArgsLoop(rest, mapPut(opts, "a64-dotprod", "off"));
     } else if (al_equal(a, "--lib-prefix")) {
       return xacTakeLibPrefix(rest, opts);
+    } else if (al_equal(a, "--lib-tc")) {
+      return xacTakeLibTc(rest, opts);
+    } else if (al_truthy(xacStartsWithP(a, "--lib-tc="))) {
+      return xacSetLibTc(al_sub(a, 9n, al_len(a)), rest, opts);
     } else if (al_equal(a, "--android-api")) {
       return xacTakeAndroidApi(rest, opts);
     } else if (al_equal(a, "--minos")) {

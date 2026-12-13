@@ -3632,17 +3632,12 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry.
+/// Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry (`gs:` only).
 [[nodiscard]] AlVal xa_ffi_cstr_leaf_target_p(auto td) {
   return al_or(
     al_is_null(td),
     [&]() -> AlVal {
-      return al_and(
-        xa_tgt_x64_p(td),
-        [&]() -> AlVal {
-          return ((!al_truthy(xa_tgt_win64_abi_p(td))) && (!al_truthy(xa_tgt_android_p(td))));
-        }
-      );
+      return al_and(xa_tgt_x64_p(td), [&]() -> AlVal { return (!al_truthy(xa_tgt_tc_r15_p(td))); });
     }
   );
 }

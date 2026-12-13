@@ -462,21 +462,24 @@ xac_check_only_conflict_err(Opts) ->
                             true -> "--check-only cannot be combined with --acr";
                             false -> case al_truthy(maps:get("lib", Opts, nil)) of
                                 true -> "--check-only cannot be combined with --lib";
-                                false -> case al_truthy(maps:get("strict-c-abi", Opts, nil)) of
-                                    true -> "--check-only cannot be combined with --strict-c-abi";
-                                    false -> case (not al_null(maps:get("a64-lse", Opts, nil))) of
-                                        true -> ("--check-only cannot be combined with " ++ case (maps:get("a64-lse", Opts, nil) =:= "off") of
+                                false -> case (not al_null(maps:get("lib-tc", Opts, nil))) of
+                                    true -> "--check-only cannot be combined with --lib-tc";
+                                    false -> case al_truthy(maps:get("strict-c-abi", Opts, nil)) of
+                                        true -> "--check-only cannot be combined with --strict-c-abi";
+                                        false -> case (not al_null(maps:get("a64-lse", Opts, nil))) of
+                                            true -> ("--check-only cannot be combined with " ++ case (maps:get("a64-lse", Opts, nil) =:= "off") of
     true -> "--no-a64-lse";
     false -> "--a64-lse"
 end);
-                                        false -> case (not al_null(maps:get("a64-dotprod", Opts, nil))) of
-                                            true -> ("--check-only cannot be combined with " ++ case (maps:get("a64-dotprod", Opts, nil) =:= "off") of
+                                            false -> case (not al_null(maps:get("a64-dotprod", Opts, nil))) of
+                                                true -> ("--check-only cannot be combined with " ++ case (maps:get("a64-dotprod", Opts, nil) =:= "off") of
     true -> "--no-a64-dotprod";
     false -> "--a64-dotprod"
 end);
-                                            false -> case (not al_null(maps:get("assemble", Opts, nil))) of
-                                                true -> "--check-only cannot be combined with --assemble";
-                                                false -> nil
+                                                false -> case (not al_null(maps:get("assemble", Opts, nil))) of
+                                                    true -> "--check-only cannot be combined with --assemble";
+                                                    false -> nil
+                                                end
                                             end
                                         end
                                     end
@@ -988,78 +991,81 @@ xac_acr_conflict_err(Opts) ->
                 end
             end
         end;
-        false -> case (al_truthy(xac_acr_obj_target_p(Opts)) andalso (not al_truthy(xac_obj_mode_p(Opts)))) of
-            true -> al_cons("compile", ("--acr on " ++ maps:get("target", Opts, nil) ++ " builds " ++ xac_acr_obj_kind(Opts) ++ " object: use --out-obj (or --link-*)"));
-            false -> case (al_truthy(xac_acr_obj_target_p(Opts)) andalso
-                (al_truthy(maps:get("acr-coop", Opts, nil)) orelse al_truthy(maps:get("acr-rt-qos", Opts, nil)))) of
-                true -> al_cons("compile", ("--acr-coop and --acr-rt-qos are not supported for " ++ maps:get("target", Opts, nil) ++ " ACR objects"));
+        false -> case (not al_null(maps:get("lib-tc", Opts, nil))) of
+            true -> al_cons("compile", ("--acr cannot be combined with --lib-tc=" ++ maps:get("lib-tc", Opts, nil)));
+            false -> case (al_truthy(xac_acr_obj_target_p(Opts)) andalso (not al_truthy(xac_obj_mode_p(Opts)))) of
+                true -> al_cons("compile", ("--acr on " ++ maps:get("target", Opts, nil) ++ " builds " ++ xac_acr_obj_kind(Opts) ++ " object: use --out-obj (or --link-*)"));
                 false -> case (al_truthy(xac_acr_obj_target_p(Opts)) andalso
-                    ((not al_null(maps:get("acr-workers", Opts, nil))) orelse
-                        al_truthy(maps:get("no-actor-fastpath", Opts, nil)))) of
-                    true -> al_cons("cli", "--acr-workers / --no-actor-fastpath apply to --acr runs; set ALIEN_ACR_WORKERS in the host process");
+                    (al_truthy(maps:get("acr-coop", Opts, nil)) orelse al_truthy(maps:get("acr-rt-qos", Opts, nil)))) of
+                    true -> al_cons("compile", ("--acr-coop and --acr-rt-qos are not supported for " ++ maps:get("target", Opts, nil) ++ " ACR objects"));
                     false -> case (al_truthy(xac_acr_obj_target_p(Opts)) andalso
-                        ((not al_null(maps:get("manifest", Opts, nil))) orelse
-                            (not al_null(maps:get("minos", Opts, nil))) orelse
-                            (not al_null(maps:get("sdk-version", Opts, nil))))) of
-                        true -> al_cons("compile", ("--acr on " ++ maps:get("target", Opts, nil) ++ " supports --file, --lib, --lib-prefix, --emit-header, --emit-modulemap, --gc-size," ++ " --strict-types, --strict-c-abi and -O2"));
-                        false -> case (al_truthy(xac_acr_obj_target_p(Opts)) andalso al_truthy(maps:get("no-typecheck", Opts, nil))) of
-                            true -> al_cons("compile", ("--acr on " ++ maps:get("target", Opts, nil) ++ " does not support --no-typecheck"));
-                            false -> case (al_truthy(xac_acr_obj_target_p(Opts)) andalso
-                                (al_truthy(maps:get("check-contracts", Opts, nil)) orelse
-                                    al_truthy(maps:get("debug-info", Opts, nil)) orelse
-                                    ((not al_null(maps:get("caps", Opts, nil))) andalso
-                                        (not (maps:get("caps", Opts, nil) =:= "all"))))) of
-                                true -> al_cons("compile", ("--acr on " ++ case maps:get("target", Opts, nil) of
+                        ((not al_null(maps:get("acr-workers", Opts, nil))) orelse
+                            al_truthy(maps:get("no-actor-fastpath", Opts, nil)))) of
+                        true -> al_cons("cli", "--acr-workers / --no-actor-fastpath apply to --acr runs; set ALIEN_ACR_WORKERS in the host process");
+                        false -> case (al_truthy(xac_acr_obj_target_p(Opts)) andalso
+                            ((not al_null(maps:get("manifest", Opts, nil))) orelse
+                                (not al_null(maps:get("minos", Opts, nil))) orelse
+                                (not al_null(maps:get("sdk-version", Opts, nil))))) of
+                            true -> al_cons("compile", ("--acr on " ++ maps:get("target", Opts, nil) ++ " supports --file, --lib, --lib-prefix, --emit-header, --emit-modulemap, --gc-size," ++ " --strict-types, --strict-c-abi and -O2"));
+                            false -> case (al_truthy(xac_acr_obj_target_p(Opts)) andalso al_truthy(maps:get("no-typecheck", Opts, nil))) of
+                                true -> al_cons("compile", ("--acr on " ++ maps:get("target", Opts, nil) ++ " does not support --no-typecheck"));
+                                false -> case (al_truthy(xac_acr_obj_target_p(Opts)) andalso
+                                    (al_truthy(maps:get("check-contracts", Opts, nil)) orelse
+                                        al_truthy(maps:get("debug-info", Opts, nil)) orelse
+                                        ((not al_null(maps:get("caps", Opts, nil))) andalso
+                                            (not (maps:get("caps", Opts, nil) =:= "all"))))) of
+                                    true -> al_cons("compile", ("--acr on " ++ case maps:get("target", Opts, nil) of
     AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
     _ ->
         "x86-64-linux"
 end ++ " does not support --caps (other than all), --check-contracts or -g"));
-                                false -> case ((not al_truthy(xac_acr_obj_target_p(Opts))) andalso
-                                    (not al_truthy(xac_elf_exe_target_p(Opts)))) of
-                                    true -> al_cons("compile", ("--acr is not supported on " ++ maps:get("target", Opts, nil) ++ " (ACR targets: x86-64-linux, aarch64-linux, and Apple / Android --out-obj objects)"));
                                     false -> case ((not al_truthy(xac_acr_obj_target_p(Opts))) andalso
-                                        (al_truthy(xac_obj_mode_p(Opts)) orelse al_truthy(maps:get("lib", Opts, nil)))) of
-                                        true -> al_cons("compile", "--acr can only be used with ELF compilation (--file or --aln-manifest)");
-                                        false -> case (al_truthy(maps:get("acr-coop", Opts, nil)) andalso al_truthy(maps:get("o2", Opts, nil))) of
-                                            true -> al_cons("compile", "--acr-coop cannot be combined with -O2");
-                                            false -> case (not al_null(maps:get("jit-aln", Opts, nil))) of
-                                                true -> al_cons("cli", "--acr cannot be combined with --jit-aln");
-                                                false -> case (al_truthy(maps:get("sandbox", Opts, nil)) orelse al_truthy(maps:get("safe-jit", Opts, nil))) of
-                                                    true -> al_cons("cli", "--acr cannot be combined with --sandbox or --safe-jit");
-                                                    false -> case al_truthy(maps:get("fast", Opts, nil)) of
-                                                        true -> al_cons("compile", "--acr cannot be combined with --fast");
-                                                        false -> case ((al_truthy(maps:get("xao-cache", Opts, nil)) orelse al_truthy(maps:get("auto-xao", Opts, nil))) andalso
-                                                            (not (xac_xao_link_target(Opts) =:= "x86_64-linux"))) of
-                                                            true -> al_cons("compile", "--acr with --xao-cache or --auto-xao is currently supported for x86-64-linux only");
+                                        (not al_truthy(xac_elf_exe_target_p(Opts)))) of
+                                        true -> al_cons("compile", ("--acr is not supported on " ++ maps:get("target", Opts, nil) ++ " (ACR targets: x86-64-linux, aarch64-linux, and Apple / Android --out-obj objects)"));
+                                        false -> case ((not al_truthy(xac_acr_obj_target_p(Opts))) andalso
+                                            (al_truthy(xac_obj_mode_p(Opts)) orelse al_truthy(maps:get("lib", Opts, nil)))) of
+                                            true -> al_cons("compile", "--acr can only be used with ELF compilation (--file or --aln-manifest)");
+                                            false -> case (al_truthy(maps:get("acr-coop", Opts, nil)) andalso al_truthy(maps:get("o2", Opts, nil))) of
+                                                true -> al_cons("compile", "--acr-coop cannot be combined with -O2");
+                                                false -> case (not al_null(maps:get("jit-aln", Opts, nil))) of
+                                                    true -> al_cons("cli", "--acr cannot be combined with --jit-aln");
+                                                    false -> case (al_truthy(maps:get("sandbox", Opts, nil)) orelse al_truthy(maps:get("safe-jit", Opts, nil))) of
+                                                        true -> al_cons("cli", "--acr cannot be combined with --sandbox or --safe-jit");
+                                                        false -> case al_truthy(maps:get("fast", Opts, nil)) of
+                                                            true -> al_cons("compile", "--acr cannot be combined with --fast");
                                                             false -> case ((al_truthy(maps:get("xao-cache", Opts, nil)) orelse al_truthy(maps:get("auto-xao", Opts, nil))) andalso
-                                                                al_truthy(maps:get("acr-rt-qos", Opts, nil))) of
-                                                                true -> al_cons("compile", "--acr-rt-qos cannot be combined with --xao-cache or --auto-xao");
-                                                                false -> case (not al_null(maps:get("eval-fast", Opts, nil))) of
-                                                                    true -> al_cons("cli", "--acr cannot be combined with --eval-fast");
-                                                                    false -> case (al_truthy(maps:get("compile-daemon", Opts, nil)) orelse
-                                                                        al_truthy(maps:get("daemon-start", Opts, nil)) orelse
-                                                                        al_truthy(maps:get("daemon-stop", Opts, nil)) orelse
-                                                                        al_truthy(maps:get("daemon-status", Opts, nil))) of
-                                                                        true -> al_cons("cli", "--acr cannot be combined with daemon modes");
-                                                                        false -> case (al_truthy(maps:get("verify", Opts, nil)) orelse
-                                                                            al_truthy(maps:get("verify-native", Opts, nil)) orelse
-                                                                            al_truthy(maps:get("lean", Opts, nil)) orelse
-                                                                            (not al_null(maps:get("render", Opts, nil))) orelse
-                                                                            al_truthy(maps:get("fmt", Opts, nil)) orelse
-                                                                            al_truthy(maps:get("expand-macros", Opts, nil)) orelse
-                                                                            al_truthy(maps:get("emit-air", Opts, nil)) orelse
-                                                                            al_truthy(maps:get("emit-air-l", Opts, nil)) orelse
-                                                                            (not al_null(maps:get("setup-git-diff", Opts, nil))) orelse
-                                                                            al_truthy(maps:get("reader-self-test", Opts, nil))) of
-                                                                            true -> al_cons("cli", "--acr can only be used with ELF compilation (--file or --aln-manifest)");
-                                                                            false -> case (not al_null(maps:get("trace", Opts, nil))) of
-                                                                                true -> al_cons("compile", "--acr does not support --trace");
-                                                                                false -> case al_truthy(maps:get("profile", Opts, nil)) of
-                                                                                    true -> al_cons("compile", case al_truthy(maps:get("profile-json", Opts, nil)) of
+                                                                (not (xac_xao_link_target(Opts) =:= "x86_64-linux"))) of
+                                                                true -> al_cons("compile", "--acr with --xao-cache or --auto-xao is currently supported for x86-64-linux only");
+                                                                false -> case ((al_truthy(maps:get("xao-cache", Opts, nil)) orelse al_truthy(maps:get("auto-xao", Opts, nil))) andalso
+                                                                    al_truthy(maps:get("acr-rt-qos", Opts, nil))) of
+                                                                    true -> al_cons("compile", "--acr-rt-qos cannot be combined with --xao-cache or --auto-xao");
+                                                                    false -> case (not al_null(maps:get("eval-fast", Opts, nil))) of
+                                                                        true -> al_cons("cli", "--acr cannot be combined with --eval-fast");
+                                                                        false -> case (al_truthy(maps:get("compile-daemon", Opts, nil)) orelse
+                                                                            al_truthy(maps:get("daemon-start", Opts, nil)) orelse
+                                                                            al_truthy(maps:get("daemon-stop", Opts, nil)) orelse
+                                                                            al_truthy(maps:get("daemon-status", Opts, nil))) of
+                                                                            true -> al_cons("cli", "--acr cannot be combined with daemon modes");
+                                                                            false -> case (al_truthy(maps:get("verify", Opts, nil)) orelse
+                                                                                al_truthy(maps:get("verify-native", Opts, nil)) orelse
+                                                                                al_truthy(maps:get("lean", Opts, nil)) orelse
+                                                                                (not al_null(maps:get("render", Opts, nil))) orelse
+                                                                                al_truthy(maps:get("fmt", Opts, nil)) orelse
+                                                                                al_truthy(maps:get("expand-macros", Opts, nil)) orelse
+                                                                                al_truthy(maps:get("emit-air", Opts, nil)) orelse
+                                                                                al_truthy(maps:get("emit-air-l", Opts, nil)) orelse
+                                                                                (not al_null(maps:get("setup-git-diff", Opts, nil))) orelse
+                                                                                al_truthy(maps:get("reader-self-test", Opts, nil))) of
+                                                                                true -> al_cons("cli", "--acr can only be used with ELF compilation (--file or --aln-manifest)");
+                                                                                false -> case (not al_null(maps:get("trace", Opts, nil))) of
+                                                                                    true -> al_cons("compile", "--acr does not support --trace");
+                                                                                    false -> case al_truthy(maps:get("profile", Opts, nil)) of
+                                                                                        true -> al_cons("compile", case al_truthy(maps:get("profile-json", Opts, nil)) of
     true -> "--acr does not support --profile-json";
     false -> "--acr does not support --profile"
 end);
-                                                                                    false -> nil
+                                                                                        false -> nil
+                                                                                    end
                                                                                 end
                                                                             end
                                                                         end
@@ -1274,33 +1280,36 @@ xac_first_mt_flag(Opts) ->
                             true -> "--strict-c-abi";
                             false -> case (not al_null(maps:get("lib-prefix", Opts, nil))) of
                                 true -> "--lib-prefix";
-                                false -> case (not al_null(maps:get("emit-header", Opts, nil))) of
-                                    true -> "--emit-header";
-                                    false -> case (not al_null(maps:get("emit-modulemap", Opts, nil))) of
-                                        true -> "--emit-modulemap";
-                                        false -> case (not al_null(maps:get("android-api", Opts, nil))) of
-                                            true -> "--android-api";
-                                            false -> case (not al_null(maps:get("minos", Opts, nil))) of
-                                                true -> "--minos";
-                                                false -> case (not al_null(maps:get("sdk-version", Opts, nil))) of
-                                                    true -> "--sdk-version";
-                                                    false -> case (not al_null(maps:get("link-libs-rev", Opts, nil))) of
-                                                        true -> "--link-lib";
-                                                        false -> case (not al_null(maps:get("link-dirs-rev", Opts, nil))) of
-                                                            true -> "--link-dir";
-                                                            false -> case al_truthy(xac_wasm_flags_p(Opts)) of
-                                                                true -> xac_first_wasm_flag(Opts);
-                                                                false -> case (not al_null(maps:get("a64-lse", Opts, nil))) of
-                                                                    true -> case (maps:get("a64-lse", Opts, nil) =:= "off") of
-                                                                        true -> "--no-a64-lse";
-                                                                        false -> "--a64-lse"
-                                                                    end;
-                                                                    false -> case (not al_null(maps:get("a64-dotprod", Opts, nil))) of
-                                                                        true -> case (maps:get("a64-dotprod", Opts, nil) =:= "off") of
-                                                                            true -> "--no-a64-dotprod";
-                                                                            false -> "--a64-dotprod"
+                                false -> case (not al_null(maps:get("lib-tc", Opts, nil))) of
+                                    true -> "--lib-tc";
+                                    false -> case (not al_null(maps:get("emit-header", Opts, nil))) of
+                                        true -> "--emit-header";
+                                        false -> case (not al_null(maps:get("emit-modulemap", Opts, nil))) of
+                                            true -> "--emit-modulemap";
+                                            false -> case (not al_null(maps:get("android-api", Opts, nil))) of
+                                                true -> "--android-api";
+                                                false -> case (not al_null(maps:get("minos", Opts, nil))) of
+                                                    true -> "--minos";
+                                                    false -> case (not al_null(maps:get("sdk-version", Opts, nil))) of
+                                                        true -> "--sdk-version";
+                                                        false -> case (not al_null(maps:get("link-libs-rev", Opts, nil))) of
+                                                            true -> "--link-lib";
+                                                            false -> case (not al_null(maps:get("link-dirs-rev", Opts, nil))) of
+                                                                true -> "--link-dir";
+                                                                false -> case al_truthy(xac_wasm_flags_p(Opts)) of
+                                                                    true -> xac_first_wasm_flag(Opts);
+                                                                    false -> case (not al_null(maps:get("a64-lse", Opts, nil))) of
+                                                                        true -> case (maps:get("a64-lse", Opts, nil) =:= "off") of
+                                                                            true -> "--no-a64-lse";
+                                                                            false -> "--a64-lse"
                                                                         end;
-                                                                        false -> nil
+                                                                        false -> case (not al_null(maps:get("a64-dotprod", Opts, nil))) of
+                                                                            true -> case (maps:get("a64-dotprod", Opts, nil) =:= "off") of
+                                                                                true -> "--no-a64-dotprod";
+                                                                                false -> "--a64-dotprod"
+                                                                            end;
+                                                                            false -> nil
+                                                                        end
                                                                     end
                                                                 end
                                                             end
@@ -1499,41 +1508,56 @@ end ++ " is only supported on AArch64 targets; got " ++ Tgt));
                                                                                                         false -> case ((not al_null(maps:get("lib-prefix", Opts, nil))) andalso
                                                                                                             (not al_truthy(xac_effective_lib_p(Opts)))) of
                                                                                                             true -> al_cons("cli", "--lib-prefix requires --lib (or --link-shared/--link-staticlib, or an iOS target)");
-                                                                                                            false -> case ((not al_null(maps:get("emit-header", Opts, nil))) andalso
-                                                                                                                (not al_truthy(xac_obj_mode_p(Opts)))) of
-                                                                                                                true -> al_cons("cli", "--emit-header requires --out-obj, --link-exe, --link-shared, or --link-staticlib");
-                                                                                                                false -> case (al_truthy(maps:get("strict-c-abi", Opts, nil)) andalso (not al_truthy(xac_obj_mode_p(Opts)))) of
-                                                                                                                    true -> al_cons("cli", "--strict-c-abi requires --out-obj, --link-exe, --link-shared, or --link-staticlib");
-                                                                                                                    false -> case (((not al_null(maps:get("link-libs-rev", Opts, nil))) orelse
-                                                                                                                            (not al_null(maps:get("link-dirs-rev", Opts, nil)))) andalso
-                                                                                                                        al_null(maps:get("link-exe", Opts, nil)) andalso
-                                                                                                                        al_null(maps:get("link-shared", Opts, nil))) of
-                                                                                                                        true -> al_cons("cli", "--link-lib and --link-dir require --link-exe or --link-shared");
-                                                                                                                        false -> case ((not al_null(maps:get("run", Opts, nil))) andalso
-                                                                                                                            ((not al_null(maps:get("out-obj", Opts, nil))) orelse
-                                                                                                                                (not al_null(maps:get("link-shared", Opts, nil))) orelse
-                                                                                                                                (not al_null(maps:get("link-staticlib", Opts, nil))) orelse
-                                                                                                                                al_truthy(maps:get("lib", Opts, nil)))) of
-                                                                                                                            true -> al_cons("cli", "--run cannot be combined with --out-obj, --lib, --link-shared, or --link-staticlib");
-                                                                                                                            false -> case (((not al_null(maps:get("xao-cache", Opts, nil))) orelse
-                                                                                                                                    al_truthy(maps:get("auto-xao", Opts, nil))) andalso
-                                                                                                                                (al_truthy(xac_obj_mode_p(Opts)) orelse (not al_truthy(xac_xao_target_p(Opts))))) of
-                                                                                                                                true -> al_cons("compile", "--xao-cache/--auto-xao supports Linux ELF64, Apple Silicon (darwin/ios/ios-sim), and Windows x64 COFF targets (without --out-obj/--link-*/--lib)");
-                                                                                                                                false -> case (((not al_null(maps:get("xao-cache", Opts, nil))) orelse
-                                                                                                                                        al_truthy(maps:get("auto-xao", Opts, nil))) andalso
-                                                                                                                                    (not al_truthy(xac_elf_exe_target_p(Opts))) andalso
-                                                                                                                                    (not al_null(maps:get("gc-size", Opts, nil)))) of
-                                                                                                                                    true -> al_cons("compile", "--gc-size cannot be combined with --xao-cache/--auto-xao on Apple Silicon or Windows targets");
-                                                                                                                                    false -> case ((not al_truthy(xac_elf_exe_target_p(Opts))) andalso
-                                                                                                                                        (NcFlag =:= nil orelse NcFlag =:= []) andalso
-                                                                                                                                        (not al_truthy(xac_obj_mode_p(Opts))) andalso
-                                                                                                                                        (not (((not al_null(maps:get("xao-cache", Opts, nil))) orelse
-                                                                                                                                                al_truthy(maps:get("auto-xao", Opts, nil))) andalso
-                                                                                                                                            al_truthy(xac_xao_target_p(Opts)))) andalso
-                                                                                                                                        ((not al_null(maps:get("file", Opts, nil))) orelse
-                                                                                                                                            (not al_null(maps:get("manifest", Opts, nil))))) of
-                                                                                                                                        true -> al_cons("compile", ("--out-elf is not supported on " ++ Tgt ++ " (" ++ xac_obj_only_hint(Opts) ++ ")"));
-                                                                                                                                        false -> nil
+                                                                                                            false -> case ((not al_null(maps:get("lib-tc", Opts, nil))) andalso
+                                                                                                                (not al_truthy(xac_effective_lib_p(Opts)))) of
+                                                                                                                true -> al_cons("cli", "--lib-tc requires --lib (or --link-shared/--link-staticlib)");
+                                                                                                                false -> case ((not al_null(maps:get("lib-tc", Opts, nil))) andalso (not (Tgt =:= "x86-64-linux"))) of
+                                                                                                                    true -> al_cons("cli", ("--lib-tc is only supported on x86-64-linux --lib; got " ++ Tgt));
+                                                                                                                    false -> case ((not al_null(maps:get("lib-tc", Opts, nil))) andalso
+                                                                                                                        al_truthy(maps:get("freestanding", Opts, nil))) of
+                                                                                                                        true -> al_cons("cli", "--lib-tc cannot be combined with --freestanding");
+                                                                                                                        false -> case ((maps:get("lib-tc", Opts, nil) =:= "r15") andalso
+                                                                                                                            (al_truthy(maps:get("safe-jit", Opts, nil)) orelse al_truthy(maps:get("sandbox", Opts, nil)))) of
+                                                                                                                            true -> al_cons("jit", "--lib-tc=r15 cannot be combined with --safe-jit or --sandbox");
+                                                                                                                            false -> case ((not al_null(maps:get("emit-header", Opts, nil))) andalso
+                                                                                                                                (not al_truthy(xac_obj_mode_p(Opts)))) of
+                                                                                                                                true -> al_cons("cli", "--emit-header requires --out-obj, --link-exe, --link-shared, or --link-staticlib");
+                                                                                                                                false -> case (al_truthy(maps:get("strict-c-abi", Opts, nil)) andalso (not al_truthy(xac_obj_mode_p(Opts)))) of
+                                                                                                                                    true -> al_cons("cli", "--strict-c-abi requires --out-obj, --link-exe, --link-shared, or --link-staticlib");
+                                                                                                                                    false -> case (((not al_null(maps:get("link-libs-rev", Opts, nil))) orelse
+                                                                                                                                            (not al_null(maps:get("link-dirs-rev", Opts, nil)))) andalso
+                                                                                                                                        al_null(maps:get("link-exe", Opts, nil)) andalso
+                                                                                                                                        al_null(maps:get("link-shared", Opts, nil))) of
+                                                                                                                                        true -> al_cons("cli", "--link-lib and --link-dir require --link-exe or --link-shared");
+                                                                                                                                        false -> case ((not al_null(maps:get("run", Opts, nil))) andalso
+                                                                                                                                            ((not al_null(maps:get("out-obj", Opts, nil))) orelse
+                                                                                                                                                (not al_null(maps:get("link-shared", Opts, nil))) orelse
+                                                                                                                                                (not al_null(maps:get("link-staticlib", Opts, nil))) orelse
+                                                                                                                                                al_truthy(maps:get("lib", Opts, nil)))) of
+                                                                                                                                            true -> al_cons("cli", "--run cannot be combined with --out-obj, --lib, --link-shared, or --link-staticlib");
+                                                                                                                                            false -> case (((not al_null(maps:get("xao-cache", Opts, nil))) orelse
+                                                                                                                                                    al_truthy(maps:get("auto-xao", Opts, nil))) andalso
+                                                                                                                                                (al_truthy(xac_obj_mode_p(Opts)) orelse (not al_truthy(xac_xao_target_p(Opts))))) of
+                                                                                                                                                true -> al_cons("compile", "--xao-cache/--auto-xao supports Linux ELF64, Apple Silicon (darwin/ios/ios-sim), and Windows x64 COFF targets (without --out-obj/--link-*/--lib)");
+                                                                                                                                                false -> case (((not al_null(maps:get("xao-cache", Opts, nil))) orelse
+                                                                                                                                                        al_truthy(maps:get("auto-xao", Opts, nil))) andalso
+                                                                                                                                                    (not al_truthy(xac_elf_exe_target_p(Opts))) andalso
+                                                                                                                                                    (not al_null(maps:get("gc-size", Opts, nil)))) of
+                                                                                                                                                    true -> al_cons("compile", "--gc-size cannot be combined with --xao-cache/--auto-xao on Apple Silicon or Windows targets");
+                                                                                                                                                    false -> case ((not al_truthy(xac_elf_exe_target_p(Opts))) andalso
+                                                                                                                                                        (NcFlag =:= nil orelse NcFlag =:= []) andalso
+                                                                                                                                                        (not al_truthy(xac_obj_mode_p(Opts))) andalso
+                                                                                                                                                        (not (((not al_null(maps:get("xao-cache", Opts, nil))) orelse
+                                                                                                                                                                al_truthy(maps:get("auto-xao", Opts, nil))) andalso
+                                                                                                                                                            al_truthy(xac_xao_target_p(Opts)))) andalso
+                                                                                                                                                        ((not al_null(maps:get("file", Opts, nil))) orelse
+                                                                                                                                                            (not al_null(maps:get("manifest", Opts, nil))))) of
+                                                                                                                                                        true -> al_cons("compile", ("--out-elf is not supported on " ++ Tgt ++ " (" ++ xac_obj_only_hint(Opts) ++ ")"));
+                                                                                                                                                        false -> nil
+                                                                                                                                                    end
+                                                                                                                                                end
+                                                                                                                                            end
+                                                                                                                                        end
                                                                                                                                     end
                                                                                                                                 end
                                                                                                                             end

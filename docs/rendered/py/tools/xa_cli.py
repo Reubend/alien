@@ -466,6 +466,8 @@ def xac_check_only_conflict_err(opts: XacOpts) -> Any:
         return "--check-only cannot be combined with --acr"
     elif al_truthy(opts.get("lib")):
         return "--check-only cannot be combined with --lib"
+    elif (not (opts.get("lib-tc") is None)):
+        return "--check-only cannot be combined with --lib-tc"
     elif al_truthy(opts.get("strict-c-abi")):
         return "--check-only cannot be combined with --strict-c-abi"
     elif (not (opts.get("a64-lse") is None)):
@@ -918,6 +920,8 @@ def xac_acr_conflict_err(opts: XacOpts) -> Any:
             return cons("cli", "--no-actor-fastpath requires --acr (or --runtime acr)")
         else:
             return None
+    elif (not (opts.get("lib-tc") is None)):
+        return cons("compile", ("--acr cannot be combined with --lib-tc=" + opts.get("lib-tc")))
     elif (al_truthy(xac_acr_obj_target_p(opts)) and (not al_truthy(xac_obj_mode_p(opts)))):
         return cons(
             "compile",
@@ -1151,6 +1155,8 @@ def xac_first_mt_flag(opts: XacOpts) -> Any:
         return "--strict-c-abi"
     elif (not (opts.get("lib-prefix") is None)):
         return "--lib-prefix"
+    elif (not (opts.get("lib-tc") is None)):
+        return "--lib-tc"
     elif (not (opts.get("emit-header") is None)):
         return "--emit-header"
     elif (not (opts.get("emit-modulemap") is None)):
@@ -1340,6 +1346,15 @@ def xac_mt_conflict_err(opts: XacOpts) -> Any:
         return cons("cli", "--lib requires --out-obj <path.o>, --link-shared <path>, or --link-staticlib <path>")
     elif ((not (opts.get("lib-prefix") is None)) and (not al_truthy(xac_effective_lib_p(opts)))):
         return cons("cli", "--lib-prefix requires --lib (or --link-shared/--link-staticlib, or an iOS target)")
+    elif ((not (opts.get("lib-tc") is None)) and (not al_truthy(xac_effective_lib_p(opts)))):
+        return cons("cli", "--lib-tc requires --lib (or --link-shared/--link-staticlib)")
+    elif ((not (opts.get("lib-tc") is None)) and (not al_equal(tgt, "x86-64-linux"))):
+        return cons("cli", ("--lib-tc is only supported on x86-64-linux --lib; got " + tgt))
+    elif ((not (opts.get("lib-tc") is None)) and al_truthy(opts.get("freestanding"))):
+        return cons("cli", "--lib-tc cannot be combined with --freestanding")
+    elif (al_equal(opts.get("lib-tc"), "r15") and
+        (al_truthy(opts.get("safe-jit")) or al_truthy(opts.get("sandbox")))):
+        return cons("jit", "--lib-tc=r15 cannot be combined with --safe-jit or --sandbox")
     elif ((not (opts.get("emit-header") is None)) and (not al_truthy(xac_obj_mode_p(opts)))):
         return cons("cli", "--emit-header requires --out-obj, --link-exe, --link-shared, or --link-staticlib")
     elif (al_truthy(opts.get("strict-c-abi")) and (not al_truthy(xac_obj_mode_p(opts)))):

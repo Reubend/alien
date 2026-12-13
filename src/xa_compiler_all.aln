@@ -5959,7 +5959,8 @@
              (drelocs (cdr dp2))
              (lib-p (xa-obj-x64-opt-get opts 'lib-p nil))
              (lib-pfx (xa-obj-x64-opt-get opts 'lib-pfx ""))
-             (os-name (if win64-p "windows" "android"))
+             (td (xa-obj-x64-opt-get opts 'target nil))
+             (os-name (cond (win64-p "windows") ((pairp td) (nth 2 td)) (t "android")))
              (obj-fmt (if win64-p "coff64" "elf64")))
         (if win64-p
           (let ((unw (xa-obj-x64-collect-unwind ncode 0 tc-r15-p nil 0 'pre 0 nil 0 nil)))
@@ -16414,8 +16415,13 @@
 (def xa-tgt-windows-p (td) (equal (nth 2 td) "windows"))
 ;; Return true when target descriptor uses the Windows x64 ABI.
 (def xa-tgt-win64-abi-p (td) (and (xa-tgt-x64-p td) (xa-tgt-windows-p td)))
-;; Return true when x86-64 target pins r15 as TC instead of gs: (Windows x64 and x86-64 Android).
-(def xa-tgt-tc-r15-p (td) (or (xa-tgt-win64-abi-p td) (and (xa-tgt-x64-p td) (xa-tgt-android-p td))))
+;; Return true when target impl-chain list contains tag string.
+(def- xa-tgt-impl-has-p (xs tag)
+  (cond ((null xs) nil) ((equal (car xs) tag) t) (t (xa-tgt-impl-has-p (cdr xs) tag))))
+;; Return true when x86-64 target pins r15 as TC instead of gs: (Win64, Android x64, or Linux --lib-tc=r15).
+(def xa-tgt-tc-r15-p (td)
+  (or (xa-tgt-win64-abi-p td)
+      (and (xa-tgt-x64-p td) (or (xa-tgt-android-p td) (xa-tgt-impl-has-p (nth 7 td) "tc-r15")))))
 ;; Return true when target descriptor uses the WebAssembly 32-bit ISA.
 (def xa-tgt-wasm-p (td) (equal (nth 1 td) "wasm32"))
 ;; Return true when target descriptor represents WASI Preview 1 (wasm32-wasi).
@@ -76269,17 +76275,13 @@
       (attrs noguard no-tc)
       (tailcall "rt_lib_ensure_init"))
 
-    ;; Fast lock-free + slow locked thread-TC acquisition for export-c trampolines. Returns attached TC pointer or 0 on error.
-    (routine "rt_lib_attach_tc" () -> (i64)
+    ;; Slow locked thread-TC attach continuation shared by rt_lib_attach_tc and inline rt_lib_enter fast paths
+    ;; so a ready-state TLS miss does not repeat the unlocked pthread_getspecific lookup.
+    (routine "rt_lib_attach_tc_slow" () -> (i64)
       (attrs noguard no-tc)
       (impl
         (static (ret 0))
         (portable
-          ;; Fast path (zero locks) when library is already ready and thread already has a TC in TLS.
-          (if (== (load-acq i64 (i64->ptr (sym-addr "rt_lib_init_state")) 0) 1)
-            (let* ((key i64 (load i64 (i64->ptr (sym-addr "rt_lib_tc_key")) 0))
-                   (tc i64 (call-ext-raw "pthread_getspecific" 0 key)))
-              (if (!= tc 0) (ret tc))))
           ;; Slow path: settle initialization first (unlocked), then attach under rt_lib_lifecycle_lock.
           (if (!= (call "rt_lib_ensure_init") 0) (ret 0))
           (call-void "rt_lib_lock_acquire")
@@ -76310,6 +76312,19 @@
                 (store i64 cp 0 (+ (load i64 cp 0) 1)))
               (call-void "rt_lib_lock_release")
               (ret tc))))))
+
+    ;; Fast lock-free + slow locked thread-TC acquisition for export-c trampolines. Returns attached TC pointer or 0 on error.
+    (routine "rt_lib_attach_tc" () -> (i64)
+      (attrs noguard no-tc)
+      (impl
+        (static (ret 0))
+        (portable
+          ;; Fast path (zero locks) when library is already ready and thread already has a TC in TLS.
+          (if (== (load-acq i64 (i64->ptr (sym-addr "rt_lib_init_state")) 0) 1)
+            (let* ((key i64 (load i64 (i64->ptr (sym-addr "rt_lib_tc_key")) 0))
+                   (tc i64 (call-ext-raw "pthread_getspecific" 0 key)))
+              (if (!= tc 0) (ret tc))))
+          (tailcall "rt_lib_attach_tc_slow"))))
    ))
 
 ;; Detach thread contexts and maintain thread stop bookkeeping.
@@ -79854,13 +79869,10 @@
         (call-void "rt_lib_lock_release")
         (ret rc)))
 
-    ;; Acquire calling thread's TC via Win32 TlsGetValue / TlsSetValue (fast lock-free + slow locked path).
-    (routine "rt_lib_attach_tc" () -> (i64)
+    ;; Slow locked Windows thread-TC attach continuation shared by rt_lib_attach_tc and Win64 inline rt_lib_enter
+    ;; so a ready-state TLS miss does not repeat the unlocked TlsGetValue lookup.
+    (routine "rt_lib_attach_tc_slow" () -> (i64)
       (attrs noguard no-tc)
-      (if (== (load-acq i64 (i64->ptr (sym-addr "rt_lib_init_state")) 0) 1)
-        (let* ((key i64 (load i64 (i64->ptr (sym-addr "rt_lib_tc_key")) 0))
-               (tc i64 (call-ext-raw "TlsGetValue" 0 key)))
-          (if (!= tc 0) (ret tc))))
       (call-void "rt_lib_lock_acquire")
       (let ((st i64 (load-acq i64 (i64->ptr (sym-addr "rt_lib_init_state")) 0)))
         (if (== st 0)
@@ -79894,6 +79906,15 @@
             (store i64 cp 0 (+ (load i64 cp 0) 1)))
           (call-void "rt_lib_lock_release")
           (ret tc))))
+
+    ;; Acquire calling thread's TC via Win32 TlsGetValue / TlsSetValue (fast lock-free + slow locked path).
+    (routine "rt_lib_attach_tc" () -> (i64)
+      (attrs noguard no-tc)
+      (if (== (load-acq i64 (i64->ptr (sym-addr "rt_lib_init_state")) 0) 1)
+        (let* ((key i64 (load i64 (i64->ptr (sym-addr "rt_lib_tc_key")) 0))
+               (tc i64 (call-ext-raw "TlsGetValue" 0 key)))
+          (if (!= tc 0) (ret tc))))
+      (tailcall "rt_lib_attach_tc_slow"))
    ))
 
 ;; Detach threads, tear down library TLS, and report the last error.
@@ -145005,12 +145026,12 @@ MH U28 ^KHiA !MH0 VhUilrGAINI7ohUi9BPSJWH6IlYVgjUiNhNTL2B @iA MlYXQnUgDDAACAATJ2
 
 ;; BEGIN GENERATED AIR-M4B RUNTIME pal
 ;; Regenerate with make templates (tests/run_air_m4b_gen_templates.aln); never edit or merge by hand.
-;; Templates for 337 of 337 pal portable runtime routines (9 with an -O2 variant).
+;; Templates for 338 of 338 pal portable runtime routines (9 with an -O2 variant).
 ;; Returns the x86-64 template table for the pal portable runtime routines (format in src/xa_air_rt_x64_tmpl.aln).
 (def xa-air-m4b-tmpl-text-pal ()
-  "rt_b_sys_time_ns rt_pal_vdso_gettime rt_u64_to_val rt_w1s_chk_cap rt_sb_stack_err rt_b_sys_wall_seconds rt_pal_vdso_ehdr rt_cli_envp rt_pal_vdso_copy rt_pal_vdso_symbol rt_d_vdso_clock_a64 rt_d_vdso_clock_x64 xbx_dr_ xbx_dr_75 xbx_dr_76 rt_pal_vdso_lookup rt_pal_vdso_probe rt_pal_vdso_gettime_raw rt_call_clo rt_vdso_clock_clo xbx_dr_8 rt_pal_init_fsgsbase rt_pal_map_open_flags rt_pal_map_os_errno rt_pal_neg_errno rt_pal_neg_errno_raw rt_pal_mmap_anon rt_pal_mmap_anon_raw rt_pal_munmap rt_pal_munmap_raw rt_pal_mprotect rt_pal_madvise rt_pal_mlock rt_pal_mmap_file_ro rt_pal_jit_wx rt_pal_jit_alloc rt_pal_jit_write_protect rt_pal_jit_icache_invalidate rt_pal_open rt_pal_close rt_pal_read rt_pal_write rt_pal_stat rt_w1s_stat_path rt_pal_fstat rt_w1s_stat_fd rt_pal_mkdir rt_pal_unlink rt_pal_rename rt_pal_readlink rt_pal_getcwd rt_pal_chmod rt_pal_fcntl_nonblock rt_pal_fcntl_cloexec rt_pal_clock_ns rt_pal_nanosleep rt_div_zero rt_pal_getrandom rt_pal_exit rt_pal_pipe rt_pal_self_exe rt_pal_dir_list rt_pal_posix_spawn rt_pal_spawn_exec rt_pal_spawn_exec_search rt_pal_thread_spawn rt_clone_thread rt_pal_spawn_thread rt_pal_thread_handle rt_pal_thread_tryjoin rt_pal_thread_join rt_pal_pthread_trampoline_prep rt_pal_pthread_trampoline_fini rt_pal_pthread_trampoline rt_pal_thread_spawn_tc_opts rt_pal_thread_spawn_tc rt_pal_thread_spawn_tc_lib rt_pal_auxv_query rt_pal_tid rt_pal_stack_limit rt_main_stk_limit rt_pal_stack_limit_raw rt_pal_sched_yield rt_pal_futex_table_init rt_pal_futex_table_destroy rt_pal_futex_wait rt_pal_futex_wake rt_pal_sockaddr_to_darwin rt_pal_sun_path_too_long rt_pal_sockaddr_len_darwin rt_pal_sockaddr_from_darwin rt_pal_socket rt_pal_bind rt_pal_listen rt_pal_accept rt_pal_connect rt_pal_sendto rt_pal_sendmsg rt_pal_recvfrom rt_pal_darwin_so_opt rt_pal_setsockopt rt_pal_getsockopt rt_pal_getsockname rt_pal_getpeername rt_pal_shutdown rt_pal_poll rt_pal_sys_mmap rt_pal_sys_openat rt_pal_sys_getrandom rt_pal_sys_clock_gettime rt_pal_sys_nanosleep rt_pal_sys_futex rt_pal_sys_fcntl rt_pal_sys_accept4 rt_pal_sys_ppoll rt_pal_sys_pipe2 rt_pal_sys_mkdirat rt_pal_sys_unlinkat rt_pal_sys_renameat rt_pal_sys_readlinkat rt_pal_sys_fchmod rt_pal_sys_fchmodat rt_pal_sys_wait4 rt_pal_waitid_exited_nowait rt_pal_waitid_exited_nowait_nohang rt_pal_sys_kill rt_pal_sys_dup3 rt_pal_sys_ioctl rt_pal_sys_enosys0 rt_pal_sys_enosys1 rt_pal_sys_enosys2 rt_pal_sys_enosys3 rt_pal_sys_enosys4 rt_pal_sys_enosys5 rt_pal_sys_enosys6 rt_pal_map_rlimit_res rt_pal_map_sig rt_pal_unmap_sig rt_pal_xlate_sigmask rt_pal_sys_sigaction rt_pal_sys_getrlimit rt_pal_sys_prlimit64 rt_pal_sys_fstatat rt_pal_sys_statx rt_ffi_sb_cap_val rt_sb_cap_err rt_ffi_sb_cap_i64 rt_ffi_trap_msg rt_fatal_str rt_ffi_i64_to_val rt_i64_to_val rt_ffi_u64_to_val rt_ffi_val_to_i64 rt_val_to_raw_i64 rt_ffi_val_to_u64 rt_d_ffi_int_ovf rt_err_not_num xstr_17 rt_ffi_val_to_i32 xstr_5 rt_ffi_val_to_u32 xstr_4 rt_ffi_val_to_f64 rt_f64_unbox rt_ffi_val_to_f32 rt_ffi_val_to_bool rt_ffi_box_f64 rt_f64_box rt_ffi_bool_to_val rt_val_t rt_ffi_cstr_to_val rt_d_ffi_ptr_ovf rt_d_ffi_cstr_term rt_str_alloc rt_d_ffi_null_ptr xstr_19 xstr_20 xstr_26 rt_ffi_cbytes_to_val rt_ffi_ptr_add_raw rt_d_ffi_oob xstr_16 rt_ffi_val_to_cstr_buf rt_err_not_str rt_d_ffi_cstr_nul rt_gc_oom xstr_33 xstr_44 rt_ffi_cleanup_free_node rt_ffi_cleanup_pop_one rt_ffi_cleanup_unwind rt_lib_err_active_add rt_ffi_set_last_err rt_ffi_clear_last_err rt_ffi_set_last_err_val rt_d_ffi_generic_err rt_ffi_handle_poison_busy xstr_10 xstr_11 rt_ffi_ptr_add rt_ffi_read_bytes rt_alloc xstr_21 rt_ffi_write_bytes rt_ffi_write_bytes_slow rt_ffi_memcpy_raw rt_d_ffi_not_u8v_or_str xstr_27 xstr_28 xstr_34 rt_ffi_read_str rt_ffi_read_cstr xstr_24 xstr_25 xstr_31 rt_ffi_read_i64 xstr_18 rt_ffi_write_i64 rt_ffi_read_f64 rt_ffi_write_f64 rt_ffi_read_i64_fx rt_ffi_read_i32 rt_ffi_read_u32 rt_ffi_write_i32 xstr_22 rt_ffi_secret_alloc rt_ffi_zeroize xstr_23 rt_ffi_read_u8 rt_ffi_write_u8 rt_ffi_memcpy rt_ffi_memcpy_slow rt_ffi_memset rt_ffi_read_f64_vec rt_ffi_read_f64_vec_into rt_w1d_err_not_f64v_val rt_fbip_ffi_read_f64_vec_into rt_ffi_write_f64_vec rt_ffi_read_i64_vec rt_ffi_write_i64_vec rt_w1d_err_not_i64v_val rt_pal_f64_dot_avx rt_fma_soft_v4f32 rt_fma_soft_v2f64 rt_pal_f64_dot_sse rt_pal_f64_dot_norm_avx rt_pal_f64_dot_norm_sse rt_pal_f64_box2 rt_ffi_f64_dot_ptr_u rt_has_avx2_fma xstr_30 rt_ffi_f64_dot_ptr rt_ffi_f64_dot_norm_ptr xq_32 xq_33 xq_34 xq_35 rt_ffi_alloc_buf rt_ffi_free_buf xstr_9 rt_ffi_state_get rt_ffi_state_root rt_d_ffi_state_thread xstr_6 rt_ffi_state_set xstr_12 rt_b_sys_fd_read_ptr rt_b_sys_fd_read_exact_ptr rt_b_sys_fd_write_ptr rt_ffi_find_json_special rt_ffi_scan_slow rt_w1d_json_special xbx_vb16_ xbx_vb16_19 xbx_vb16_20 xbx_vb16_21 rt_ffi_skip_json_ws rt_w1d_skip_ws_rest rt_ffi_span_eq rt_ffi_span_eq_slow rt_w1d_eq_bytes_val rt_ffi_copy_at rt_ffi_copy_at_slow xstr_13 xstr_14 xstr_15 rt_ffi_scan_copy_json_str rt_ffi_scan_copy_json_str_slow rt_ffi_scan_copy_json_str_long xbx_vb16_34 xbx_vb16_35 xbx_vb16_36 rt_ffi_json_copy_span xbx_vb16_24 xbx_vb16_25 xbx_vb16_26 rt_ffi_parse_f64_to rt_ffi_parse_f64_to_slow rt_ffi_parse_f64_core rt_d_pow10_16 xbx_dr_54 xstr_8 xbx_dfk_ xbx_dfk_160 xbx_dfk_161 xbx_dfk_162 xbx_dfk_163 xbx_dfk_164 xbx_dfk_165 xbx_dfk_166 xbx_dfk_167 xbx_dfk_168 xbx_dfk_169 rt_ffi_parse_i64_to rt_ffi_parse_i64_to_slow rt_ffi_memeq_slow rt_ffi_memeq rt_ffi_read_leb128_core rt_ffi_bmi2_probe rt_ffi_leb128_dec_bmi2 rt_d_ffi_bmi2_flags xbx_dr_45 rt_ffi_read_leb128_slow rt_ffi_read_leb128_to rt_ffi_read_zigzag_to rt_ffi_write_leb128_core rt_ffi_leb128_enc_bmi2 xbx_dr_24 rt_ffi_write_leb128_slow rt_ffi_write_leb128 rt_ffi_write_zigzag rt_ffi_write_zigzag_from_slow rt_ffi_write_zigzag_from rt_ffi_read_zigzag_arr_core xbx_dr_53 rt_ffi_read_zigzag_arr_slow rt_ffi_read_zigzag_array rt_ffi_write_zigzag_arr_core xbx_dr_28 rt_ffi_write_zigzag_arr_slow rt_ffi_write_zigzag_array rt_ffi_write_i64_dec_core rt_ffi_write_i64_dec_slow rt_ffi_write_i64_dec rt_ffi_read_f32 rt_ffi_write_f32 rt_w1d_val_to_f32_bits rt_ffi_read_u32_be rt_ffi_write_u32_be rt_ffi_read_u64_be rt_ffi_write_u64_be rt_ffi_cmutbytes_to_val rt_d_mb_cap rt_mut_bytes_gen rt_ext_bytes_state xstr_29 rt_mut_bytes_resolve rt_err_type rt_d_mb_wrong_thr rt_d_mb_revoked rt_mut_bytes_p rt_mut_bytes_len rt_mut_bytes_u8_at rt_prim_oob rt_mut_bytes_u16_at rt_mut_bytes_u32_at rt_mut_bytes_i64_at rt_mut_bytes_set_u8 rt_mut_bytes_set_u16 rt_mut_bytes_set_u32 rt_mut_bytes_set_i64 rt_mut_bytes_fill rt_mut_bytes_src_resolve rt_ext_bytes_resolve rt_mut_bytes_copy_from rt_lib_abi_version rt_lib_lock_acquire rt_lib_lock_release rt_lib_set_init_err rt_lib_free_perm_slabs rt_lib_free_scratch rt_w2p_poa_drop rt_lib_release_msgs rt_lib_drain_orphans rt_lib_free_orphans_raw rt_lib_actor_detach rt_lib_actor_detach_nopar rt_lib_tc_free rt_w1s_fut_weak_release_all rt_w2p_sbin_release_all_tc rt_lib_eb_revoke_slot rt_lib_tc_destroy rt_lib_alloc_tc_raw rt_init_main_tc rt_semi_size rt_cli_argc rt_cli_argv rt_hash_seed rt_sym_buckets rt_val_empty_str rt_str_empty rt_d_sym_t rt_intern_buf rt_lib_init_globals_on_tc rt_freeze_const_globals xa_init_program rt_lib_release_globals rt_lib_init_rollback rt_lib_do_init rt_lib_ensure_init rt_lib_init rt_lib_attach_tc rt_lib_thread_detach rt_pal_sched_yield_raw rt_lib_thr_key_set rt_lib_thr_key_clear rt_lib_stop_check rt_lib_wake_actors rt_lib_evict_handshakes rt_lib_reap_all rt_lib_free_msg_slabs rt_msg_slab_cnt rt_msg_slab_head rt_lib_free_xf_blks rt_xf_blk_cnt rt_xf_blk_head rt_lib_stop_pool rt_lib_stop_threads rt_lib_stop_threads_nopar rt_ffi_handle_bad_thread rt_d_ffi_handle_thread xstr_2 rt_ffi_handle_new rt_ffi_handle_next_gen rt_ffi_handle_get rt_ffi_handle_set rt_ffi_handle_take rt_ffi_handle_put rt_ffi_handle_poison rt_ffi_handle_free rt_ffi_handle_valid_p rt_lib_eb_reg rt_ext_bytes_default_reg rt_ext_bytes_reg_ptr rt_lib_eb_lock rt_lib_eb_unlock rt_lib_eb_pagesz rt_lib_eb_peek_tc rt_lib_eb_get_tc rt_lib_eb_ensure_f_cap rt_lib_eb_ensure_r_cap rt_lib_ext_bytes_registry_init rt_lib_ext_bytes_bind_registry rt_lib_ext_bytes_disable_host_reg rt_lib_ext_bytes_set_va_cap rt_lib_ext_bytes_va_reserve rt_lib_eb_mark_used rt_lib_eb_reclaim_private rt_lib_ext_bytes_va_release rt_lib_ext_bytes_va_quarantine_raw rt_lib_eb_prep_slot rt_lib_eb_check_overlap rt_lib_ext_bytes_register rt_lib_eb_f_update rt_lib_ext_bytes_pin rt_lib_ext_bytes_unpin rt_lib_ext_bytes_revoke rt_lib_ext_bytes_force_revoke_tag rt_lib_ext_bytes_force_revoke_thread rt_lib_cstr_len rt_lib_cstr_find_byte_raw rt_lib_cstr_find_multi rt_lib_cstr_find rt_lib_cstr_eq_at rt_lib_cstr_find_byte rt_lib_cstr_find_byte_in rt_lib_cstr_skip_ws rt_lib_cstr_find_json_special xbx_vb16_37 xbx_vb16_38 xbx_vb16_39 rt_lib_cstr_find_html_special xbx_vb16_27 xbx_vb16_28 xbx_vb16_29 xbx_vb16_30 xbx_vb16_31 rt_lib_shutdown rt_lib_last_error
+  "rt_b_sys_time_ns rt_pal_vdso_gettime rt_u64_to_val rt_w1s_chk_cap rt_sb_stack_err rt_b_sys_wall_seconds rt_pal_vdso_ehdr rt_cli_envp rt_pal_vdso_copy rt_pal_vdso_symbol rt_d_vdso_clock_a64 rt_d_vdso_clock_x64 xbx_dr_ xbx_dr_75 xbx_dr_76 rt_pal_vdso_lookup rt_pal_vdso_probe rt_pal_vdso_gettime_raw rt_call_clo rt_vdso_clock_clo xbx_dr_8 rt_pal_init_fsgsbase rt_pal_map_open_flags rt_pal_map_os_errno rt_pal_neg_errno rt_pal_neg_errno_raw rt_pal_mmap_anon rt_pal_mmap_anon_raw rt_pal_munmap rt_pal_munmap_raw rt_pal_mprotect rt_pal_madvise rt_pal_mlock rt_pal_mmap_file_ro rt_pal_jit_wx rt_pal_jit_alloc rt_pal_jit_write_protect rt_pal_jit_icache_invalidate rt_pal_open rt_pal_close rt_pal_read rt_pal_write rt_pal_stat rt_w1s_stat_path rt_pal_fstat rt_w1s_stat_fd rt_pal_mkdir rt_pal_unlink rt_pal_rename rt_pal_readlink rt_pal_getcwd rt_pal_chmod rt_pal_fcntl_nonblock rt_pal_fcntl_cloexec rt_pal_clock_ns rt_pal_nanosleep rt_div_zero rt_pal_getrandom rt_pal_exit rt_pal_pipe rt_pal_self_exe rt_pal_dir_list rt_pal_posix_spawn rt_pal_spawn_exec rt_pal_spawn_exec_search rt_pal_thread_spawn rt_clone_thread rt_pal_spawn_thread rt_pal_thread_handle rt_pal_thread_tryjoin rt_pal_thread_join rt_pal_pthread_trampoline_prep rt_pal_pthread_trampoline_fini rt_pal_pthread_trampoline rt_pal_thread_spawn_tc_opts rt_pal_thread_spawn_tc rt_pal_thread_spawn_tc_lib rt_pal_auxv_query rt_pal_tid rt_pal_stack_limit rt_main_stk_limit rt_pal_stack_limit_raw rt_pal_sched_yield rt_pal_futex_table_init rt_pal_futex_table_destroy rt_pal_futex_wait rt_pal_futex_wake rt_pal_sockaddr_to_darwin rt_pal_sun_path_too_long rt_pal_sockaddr_len_darwin rt_pal_sockaddr_from_darwin rt_pal_socket rt_pal_bind rt_pal_listen rt_pal_accept rt_pal_connect rt_pal_sendto rt_pal_sendmsg rt_pal_recvfrom rt_pal_darwin_so_opt rt_pal_setsockopt rt_pal_getsockopt rt_pal_getsockname rt_pal_getpeername rt_pal_shutdown rt_pal_poll rt_pal_sys_mmap rt_pal_sys_openat rt_pal_sys_getrandom rt_pal_sys_clock_gettime rt_pal_sys_nanosleep rt_pal_sys_futex rt_pal_sys_fcntl rt_pal_sys_accept4 rt_pal_sys_ppoll rt_pal_sys_pipe2 rt_pal_sys_mkdirat rt_pal_sys_unlinkat rt_pal_sys_renameat rt_pal_sys_readlinkat rt_pal_sys_fchmod rt_pal_sys_fchmodat rt_pal_sys_wait4 rt_pal_waitid_exited_nowait rt_pal_waitid_exited_nowait_nohang rt_pal_sys_kill rt_pal_sys_dup3 rt_pal_sys_ioctl rt_pal_sys_enosys0 rt_pal_sys_enosys1 rt_pal_sys_enosys2 rt_pal_sys_enosys3 rt_pal_sys_enosys4 rt_pal_sys_enosys5 rt_pal_sys_enosys6 rt_pal_map_rlimit_res rt_pal_map_sig rt_pal_unmap_sig rt_pal_xlate_sigmask rt_pal_sys_sigaction rt_pal_sys_getrlimit rt_pal_sys_prlimit64 rt_pal_sys_fstatat rt_pal_sys_statx rt_ffi_sb_cap_val rt_sb_cap_err rt_ffi_sb_cap_i64 rt_ffi_trap_msg rt_fatal_str rt_ffi_i64_to_val rt_i64_to_val rt_ffi_u64_to_val rt_ffi_val_to_i64 rt_val_to_raw_i64 rt_ffi_val_to_u64 rt_d_ffi_int_ovf rt_err_not_num xstr_17 rt_ffi_val_to_i32 xstr_5 rt_ffi_val_to_u32 xstr_4 rt_ffi_val_to_f64 rt_f64_unbox rt_ffi_val_to_f32 rt_ffi_val_to_bool rt_ffi_box_f64 rt_f64_box rt_ffi_bool_to_val rt_val_t rt_ffi_cstr_to_val rt_d_ffi_ptr_ovf rt_d_ffi_cstr_term rt_str_alloc rt_d_ffi_null_ptr xstr_19 xstr_20 xstr_26 rt_ffi_cbytes_to_val rt_ffi_ptr_add_raw rt_d_ffi_oob xstr_16 rt_ffi_val_to_cstr_buf rt_err_not_str rt_d_ffi_cstr_nul rt_gc_oom xstr_33 xstr_44 rt_ffi_cleanup_free_node rt_ffi_cleanup_pop_one rt_ffi_cleanup_unwind rt_lib_err_active_add rt_ffi_set_last_err rt_ffi_clear_last_err rt_ffi_set_last_err_val rt_d_ffi_generic_err rt_ffi_handle_poison_busy xstr_10 xstr_11 rt_ffi_ptr_add rt_ffi_read_bytes rt_alloc xstr_21 rt_ffi_write_bytes rt_ffi_write_bytes_slow rt_ffi_memcpy_raw rt_d_ffi_not_u8v_or_str xstr_27 xstr_28 xstr_34 rt_ffi_read_str rt_ffi_read_cstr xstr_24 xstr_25 xstr_31 rt_ffi_read_i64 xstr_18 rt_ffi_write_i64 rt_ffi_read_f64 rt_ffi_write_f64 rt_ffi_read_i64_fx rt_ffi_read_i32 rt_ffi_read_u32 rt_ffi_write_i32 xstr_22 rt_ffi_secret_alloc rt_ffi_zeroize xstr_23 rt_ffi_read_u8 rt_ffi_write_u8 rt_ffi_memcpy rt_ffi_memcpy_slow rt_ffi_memset rt_ffi_read_f64_vec rt_ffi_read_f64_vec_into rt_w1d_err_not_f64v_val rt_fbip_ffi_read_f64_vec_into rt_ffi_write_f64_vec rt_ffi_read_i64_vec rt_ffi_write_i64_vec rt_w1d_err_not_i64v_val rt_pal_f64_dot_avx rt_fma_soft_v4f32 rt_fma_soft_v2f64 rt_pal_f64_dot_sse rt_pal_f64_dot_norm_avx rt_pal_f64_dot_norm_sse rt_pal_f64_box2 rt_ffi_f64_dot_ptr_u rt_has_avx2_fma xstr_30 rt_ffi_f64_dot_ptr rt_ffi_f64_dot_norm_ptr xq_32 xq_33 xq_34 xq_35 rt_ffi_alloc_buf rt_ffi_free_buf xstr_9 rt_ffi_state_get rt_ffi_state_root rt_d_ffi_state_thread xstr_6 rt_ffi_state_set xstr_12 rt_b_sys_fd_read_ptr rt_b_sys_fd_read_exact_ptr rt_b_sys_fd_write_ptr rt_ffi_find_json_special rt_ffi_scan_slow rt_w1d_json_special xbx_vb16_ xbx_vb16_19 xbx_vb16_20 xbx_vb16_21 rt_ffi_skip_json_ws rt_w1d_skip_ws_rest rt_ffi_span_eq rt_ffi_span_eq_slow rt_w1d_eq_bytes_val rt_ffi_copy_at rt_ffi_copy_at_slow xstr_13 xstr_14 xstr_15 rt_ffi_scan_copy_json_str rt_ffi_scan_copy_json_str_slow rt_ffi_scan_copy_json_str_long xbx_vb16_34 xbx_vb16_35 xbx_vb16_36 rt_ffi_json_copy_span xbx_vb16_24 xbx_vb16_25 xbx_vb16_26 rt_ffi_parse_f64_to rt_ffi_parse_f64_to_slow rt_ffi_parse_f64_core rt_d_pow10_16 xbx_dr_54 xstr_8 xbx_dfk_ xbx_dfk_160 xbx_dfk_161 xbx_dfk_162 xbx_dfk_163 xbx_dfk_164 xbx_dfk_165 xbx_dfk_166 xbx_dfk_167 xbx_dfk_168 xbx_dfk_169 rt_ffi_parse_i64_to rt_ffi_parse_i64_to_slow rt_ffi_memeq_slow rt_ffi_memeq rt_ffi_read_leb128_core rt_ffi_bmi2_probe rt_ffi_leb128_dec_bmi2 rt_d_ffi_bmi2_flags xbx_dr_45 rt_ffi_read_leb128_slow rt_ffi_read_leb128_to rt_ffi_read_zigzag_to rt_ffi_write_leb128_core rt_ffi_leb128_enc_bmi2 xbx_dr_24 rt_ffi_write_leb128_slow rt_ffi_write_leb128 rt_ffi_write_zigzag rt_ffi_write_zigzag_from_slow rt_ffi_write_zigzag_from rt_ffi_read_zigzag_arr_core xbx_dr_53 rt_ffi_read_zigzag_arr_slow rt_ffi_read_zigzag_array rt_ffi_write_zigzag_arr_core xbx_dr_28 rt_ffi_write_zigzag_arr_slow rt_ffi_write_zigzag_array rt_ffi_write_i64_dec_core rt_ffi_write_i64_dec_slow rt_ffi_write_i64_dec rt_ffi_read_f32 rt_ffi_write_f32 rt_w1d_val_to_f32_bits rt_ffi_read_u32_be rt_ffi_write_u32_be rt_ffi_read_u64_be rt_ffi_write_u64_be rt_ffi_cmutbytes_to_val rt_d_mb_cap rt_mut_bytes_gen rt_ext_bytes_state xstr_29 rt_mut_bytes_resolve rt_err_type rt_d_mb_wrong_thr rt_d_mb_revoked rt_mut_bytes_p rt_mut_bytes_len rt_mut_bytes_u8_at rt_prim_oob rt_mut_bytes_u16_at rt_mut_bytes_u32_at rt_mut_bytes_i64_at rt_mut_bytes_set_u8 rt_mut_bytes_set_u16 rt_mut_bytes_set_u32 rt_mut_bytes_set_i64 rt_mut_bytes_fill rt_mut_bytes_src_resolve rt_ext_bytes_resolve rt_mut_bytes_copy_from rt_lib_abi_version rt_lib_lock_acquire rt_lib_lock_release rt_lib_set_init_err rt_lib_free_perm_slabs rt_lib_free_scratch rt_w2p_poa_drop rt_lib_release_msgs rt_lib_drain_orphans rt_lib_free_orphans_raw rt_lib_actor_detach rt_lib_actor_detach_nopar rt_lib_tc_free rt_w1s_fut_weak_release_all rt_w2p_sbin_release_all_tc rt_lib_eb_revoke_slot rt_lib_tc_destroy rt_lib_alloc_tc_raw rt_init_main_tc rt_semi_size rt_cli_argc rt_cli_argv rt_hash_seed rt_sym_buckets rt_val_empty_str rt_str_empty rt_d_sym_t rt_intern_buf rt_lib_init_globals_on_tc rt_freeze_const_globals xa_init_program rt_lib_release_globals rt_lib_init_rollback rt_lib_do_init rt_lib_ensure_init rt_lib_init rt_lib_attach_tc_slow rt_lib_attach_tc rt_lib_thread_detach rt_pal_sched_yield_raw rt_lib_thr_key_set rt_lib_thr_key_clear rt_lib_stop_check rt_lib_wake_actors rt_lib_evict_handshakes rt_lib_reap_all rt_lib_free_msg_slabs rt_msg_slab_cnt rt_msg_slab_head rt_lib_free_xf_blks rt_xf_blk_cnt rt_xf_blk_head rt_lib_stop_pool rt_lib_stop_threads rt_lib_stop_threads_nopar rt_ffi_handle_bad_thread rt_d_ffi_handle_thread xstr_2 rt_ffi_handle_new rt_ffi_handle_next_gen rt_ffi_handle_get rt_ffi_handle_set rt_ffi_handle_take rt_ffi_handle_put rt_ffi_handle_poison rt_ffi_handle_free rt_ffi_handle_valid_p rt_lib_eb_reg rt_ext_bytes_default_reg rt_ext_bytes_reg_ptr rt_lib_eb_lock rt_lib_eb_unlock rt_lib_eb_pagesz rt_lib_eb_peek_tc rt_lib_eb_get_tc rt_lib_eb_ensure_f_cap rt_lib_eb_ensure_r_cap rt_lib_ext_bytes_registry_init rt_lib_ext_bytes_bind_registry rt_lib_ext_bytes_disable_host_reg rt_lib_ext_bytes_set_va_cap rt_lib_ext_bytes_va_reserve rt_lib_eb_mark_used rt_lib_eb_reclaim_private rt_lib_ext_bytes_va_release rt_lib_ext_bytes_va_quarantine_raw rt_lib_eb_prep_slot rt_lib_eb_check_overlap rt_lib_ext_bytes_register rt_lib_eb_f_update rt_lib_ext_bytes_pin rt_lib_ext_bytes_unpin rt_lib_ext_bytes_revoke rt_lib_ext_bytes_force_revoke_tag rt_lib_ext_bytes_force_revoke_thread rt_lib_cstr_len rt_lib_cstr_find_byte_raw rt_lib_cstr_find_multi rt_lib_cstr_find rt_lib_cstr_eq_at rt_lib_cstr_find_byte rt_lib_cstr_find_byte_in rt_lib_cstr_skip_ws rt_lib_cstr_find_json_special xbx_vb16_37 xbx_vb16_38 xbx_vb16_39 rt_lib_cstr_find_html_special xbx_vb16_27 xbx_vb16_28 xbx_vb16_29 xbx_vb16_30 xbx_vb16_31 rt_lib_shutdown rt_lib_last_error
 lx0icUC+BAAAMlD3PYI VhUilrGAINI7Y9bAAAAAoD lh0xEUC4AAAAAAAAAgUis31w xAMSDCO+lh0xEUC4AAAAAAAAAgUis31w xAcZIlIBlAOAAAww lh0xEUC4AAAAAAAAAMM xAcMSH0uCAAAAUGTJyRJYDAAAwUjdBRZMlIHlAOAAAASL2F8MtYdoz0i9BOTLWG2MtYbQjUis31w xAMSJyeXDD xAcZIlIBlAOAAAASJyeXDD IlYRQjUj4hASLeASFCcdFgO IVIw+xDSLWE0INIyEg0iNBOSLWF2M1IW8Hk9DfQdVx0iYxQSDuvA1tESJ+MSJadSJKMTLiFBB9/0INGwIVIw0FCSL2H4ItYdYjL5AAAAPUQZIdMBlAOAAAAAAAAAIlI7dNM 4eAAAAww 4eAAAAQZIdMBlAOAAAAAAAAADD IVIw1pESLWE8MtYXon0iLkICxkciIRQSLuECIlISIk0iLBBSJiEEIdMQYAAAAAQSLuEGIlISgk0iLBCSJiEKxAcZIlIBlAOAAAASJyeXDD IdMwa////XGSHTQJgDAAAAAAAAww 4qLAAAwDFUGSHTQJgDAAAAAAAAww IdMwq////XGSHTQJgDAAAAAAAAASJyeXDD IdMw/////PM IdMw/////XGSHTQJgDAAAAAAAAww 4yAAAAQZIdMBlAOAAAAAAAAADD 4eBAAAQZIdMBlAOAAAAAAAAADD 4KBAAAQZIdMBlAOAAAAAAAAADD 4GBAAAQZIdMBlAOAAAAAAAAADD 4OBAAAQZIdMBlAOAAAAAAAAADD 4SBAAAQZIdMBlAOAAAAAAAAADD 4+BAAAQZIdMBlAOAAAAAAAAADD 4qAAAAQZIdMBlAOAAAAAAAAADD VhUilrGAINI7IgO 4eAAAAQZIdMBlAOAAAAAAAAAIlI7dNM IN4xCgO lh0iEUCQBAAAINI+C8Ah J1IeQwUiOjUiCjUhA7nUIlYwINI+AN3NIFc6DQHFMtoHMl4HINoxIg0gHjASDmeA1xOSDK+B0lCTPYrHEh4HINoxBg0gHHASDqeA1t+6SgUwpPw8IVKSDK+B0VASJG98kGTyBhITAARSNCEElh0xEUC4AAAAAAAAAgUis31w 4eAAAAQZIdMBlAOAAAAAAAAAItYXwjUis31w IlYRojUifjO ItYfojUiGjO IlIylh0xEUC4AAAAAAAAAg0idBPSJyeXDD VhUilrWATh0gsDCSJOP6 VhUilrmATFkV INI7YgUiznUiWjO IlYRgjUifjO ItYfgj0iFhNSNCHEItYVQjUhS7nUIlY0INo+AN3NIFc6DQHFMtoHMl4HINoxIg0gHjASDmeA1xOSDK+B0lCTPYrHEh4HINoxBg0gHHASDqeA1t+6SgUwpPw8IVKSDK+B0VASJG98ki0iFBNSBD+Alh0xEUC4AAAAAAAAAg0idBPTLWH6IlI7dNM 4eAAAAQZIdMBlAOAAAAAAAAAItYXwz0i1hOSJyeXDD VhUilrWATh0gsDBSJOP6 IlYRojUhAX3KI1YP Il4x+iAAAAA6 ItYXwjUis3V6 ItYfgjUiGjO IlYRYjUifjO ItYfYjUiGjO IlYRgzUi3jO IlYRYzUi3jO ItYRgjUwgPATNiFEMlYXYzUifjO ItYXwz0i1hOSJyeXpD VhUilr2ATFkV 4eAAAAQZIdMBlAOAAAAAAAAAItYXwz0i1hOTL2H4IlI7dNM ItYXwz0i1hOTL2H4IlI7dlO NV42P44eAAAAMlo3IFs5Dg0i9BO6 ItYfgj0iFhNSNCHEItYVQjUwiPASFKtfShUiRj0g6D0c3gUwpPAdUw0iewUifg0gGjASDeMCINY6BUH7INo4HQXKM9gteQEifg0gGHASDecAINo6BU36rLBSBn+AzjUpINo4HQXBIlY0zTKSL2H0ItYXwz0i1hOSJyeXpD y/AEHI/DQYh8Pklwy/AWIb2DvFMuHAAAAUGSHTQJgDAAAAAAAAww INI7ggUi7nUi2nUiXXGSLSQJAFAAAgUhATnC/CgAAAA6 ItYdIjUwmPASL2H0oD m9w7Aj7BAAAAlh0xEUC4AAAAAAAAAg0idBPTLWH6MtYfgjUis31w 4eAAAAguHAAAAE0uCAAAAUGTJyRJYDAAAwUjdBRZMlIHlAOAAAASL2F8MtYdoz0i9BOSJyeXDD Nt4WDYWSP42wMtYH Nt4WDYWSP42yItYXwz0i1hOTL2H4IlI7dlO x8PSL2F8MtYdojUis3V6 Id8x3////j0idBPTLWH6IlI7dlO INI7ogUiznUiWjO xAMSDCO+lh0xEUC4AAAAAAAAAMM VhUilrGBTFkV qdASDyOKIl48Jlo1Jl4zMlYRYjO IlYRQjUifjO IlYRIzUi3jO IlYRAzUi/jO IlYR4i0i9hN6 IlYRwy0idBdTFu9DEuPAAAATL2FwNV42PQo7AAAAIVIwPgosAAAAI1DAAAAEPcopAAAAItYfQj0i1hM6 IlYRQj0i9BMSLWHuoD IlYRIz0idBdTFuNdIhUhAT3QMtYXw2Uhb7XGItYfQzUiejO ItYfIj0i1BL6 ItYfQj0i1hMSLWFsItYXwz0i1hOTL2H4IlI7dlO IdMw4////j0ggjfZIdMBlAOAAAAAAAAADD IdMww////j0ggjfZIdMBlAOAAAAAAAAADD IlYRIjUifjO IlYRAzUi3jO IlYR4yUi/jO IlYRwi0i9hN6 IlYRgy0idhcTFu9DE6RAAAATL2FsNV42PQYEBAAA ItYRAz0idhLT5g9DH2MAAAA JF4+AAAAQ8whADAAAg0iFhKTL2FoMlD2Pc4rAAAAJF4+AAAAQ8whiCAAAg0i9hMSLWHuoD ItYRoy0idBKT5gNdTg0iFBLTL2FqK9gtEgBSDivI0lCSHDM8////INI44XGSHTQJgDAAAAAAAAASL2F8MtYdoz0i9BOSJyeXDD ItYfIz0idBMTB8NSLWHuMli3ItYToi0gBHATL2EqJNYwBg0iVBLTLWEoItYXwz0i1hOTL2H4IlI7dlO IlYRwy0idBdTFu9DEWKAAAA MtYX42Uhb/AhYCAAAg0iFhMTL2FwMlD23lQSBuPAAAAE2NDSN2D ItYf4i0i1BL6 IlYR4iUiH7LCAAAAoD ItYfQj0i1hMSLWFwItYT4i0idBPTLWH6MtYfgjUis3V6 y/QWKbvwCQHDz/wbVA y/QWKbvwEQHDz/wbVA y/QWKbvwIQHDz/wbVA y/QWKbvwQQHDz/wbVA y/QWKbvwgQHDz/wbVA y/QWKbvwARHDz/wbVA y/QWKj09CDIAAAAdMM/DvVB IdMww////j0ggjfZIdMBlAOAAAAAAAAAItYXwz0i1hOTL2H4IlI7dNM IdMww////j0ggjfZIdMBlAOAAAAAAAAAIlI7dNM IlYRwy0idBdTFu9DE+SAAAATL2FwNV42PQoIBAAAIVIwPgo5AAAAI1DAAAAEPco2AAAAItYfQj0i1hM6 IlYRIz0idBdTFu9DEiHAAAASFCMdzx0idBbTFutfZg0i9BNTJ6N6 MtYXw2UhbXXJItYB lh0xEUC4AAAAAAAAAg0idBPTLWH6MtYfgjUis31w ItYfQzUiej0iVhMTJmNSL2F8MtYdoz0i9BOSJyeXpD IlYRIj0iAgUhAXnDx8P6 IdMw4////j0ggjfZIdMBlAOAAAAAAAAAItYXwz0i1hOTL2H4MtYZYz0itBNSJyeXDD IlYRoy0idhcTFu9DEWPAAAA MtYXw2Uhb/AhoDAAAw0idBcTFu9DIiKAAAATJiNTL2FuMlD2PcImAAAAJF4+AAAAQ8whLCAAAg0i9hMTJ6N6 IlYRwiUhAX3MI1YP ItYfIj0i1BMSLWFuItYTwy0iFBNSL2F8MtYdoz0i9BOSJyeXpD IlYRwy0idBdTFu9DE+PAAAATL2FwNV42PQo8AAAAMtYX42Uhb/AiyCAAAwUiYz0idBLT5g9DHKKAAAQSBuPAAAAEPcYlAAAA IlYRQjUhAX3MI1YP ItYRQj0iAgUjMAASBj/PIFTwItYfAj0i1hLSLWFsItYXwz0i1hOTL2H4IlI7dlO IlYRwy0idBdTFu9DEOMAAAATL2FuNV42PQotAAAAMtYXI3Uhb/Ai2BAAAwUiYz0idBMT5g9dqlUg7DAAAAxdhx0idBbTFuNeYlUg7DAAAIwdPh0i9BNSLWHwoD MtYXw2Uhb7HEMlo3IFs5Dg0i9hL6 ItYfQj0i1hMSLWFwItYT4y0iFBLSL2F8MtYdoz0i9BOSJyeXpD IlYRwy0idBdTFu9DEOMAAAATL2FwNV42PQotAAAAMtYXI3Uhb/Ai2BAAAkUg7DAAAIwdtx0idhbTFuNekxUiYz0idBLT5g9dYlUg7DAAAAxdPx0idhcTFutfQwUiejUwmPASL2H0oD IFs6Uk0u/BAAA8HAAAAThoNSBHOEIlm0BAAn/jUARj0aRfG IdMw4////j0ggjfZIdMBlAOAAAAAAAAAItYXwz0i1hOSJyeXDD 4GAAAAA8J9QwDA xAcMSH0uCAAAAUGTJyRJYDAAAwUjdBRZMlIHlAOAAAASJyeXDD VhUilrGAINI7IhUi1BPQ2b8BPUIlAAAAlh0xEUC4AAAAAAAAAgO 4eAAAAASJyeXDD VhUilrGAINI7YgUi9BP6 MtYXwzUiYgUjFA JtbF8p0f5m3NeyUiY8LAQIAAoD INYwCgUiIgUjFA I1IeQ4bAAAAAoD lh0iEUCAAAAAlh0iMUCEBAAAINY+C8Ah ItIiIAeAAgUhJ/Qh IdMw9////jUis31w IdMw+////jUis31w VhUilrGAINI7Ig0iFA IdMw7////jUis31w IdMw/////jUis31w IdMw0////jUis31w VhUilrGAINI7IgUi9BP6 zj0D8KMSNSQADD IFs5DgUiwPM zj0D8CMSBYMSBb+AIlI8DD IdMw4////PM 4+AAAAww INI7wgUiznUiWnUiPzUiFhNSHXE+EAAAAgO
-=GAIAJAPAQABARAVAWAXAYAZAaAbAcAdAeAfAgAhAiAjAkAlAmAnAoApAqAsAuAvAwAxAyAzA0A1A2A3A5A6A7A8A9A+A/AABBBDBEBFBGBHBIBJBKBLBMBNBOBPBRBSBTBUBVBWBXBYBZBaBbBcBdBeBfBgBhBiBjBkBlBmBnBoBpBqBrBsBtBuBvBwBxByBzB0B1B2B3B4B5B6B7B8B9B+B/BACBCCCDCECFCGCHCICJCKCLCMCNCOCPCQCSCTCVCXCYCaCeCgCiCkClCmCoCqCyC2C8C9C+C/CADBDCDzCHDIDLDMDSDTDXDZDaDbDcDdDeDfDhDiDkDlDmDoDpDqDsDtDuDvDxD0D1D2D3D4D7D8DBECEEEIEKELEMENDNEUEWEZEOEXEaEnDeEfEgEkEoEpEqE5E6E7E8E9ECFDFEFFFIFJFKFLFMFNFPFQFRFTFUFVFWFXFYFZFbFcFdFeFfFkFoFpFqFsFtFuFvFwFxFyFzF0F2F3F4F5F6F7F8F+F/FAGBGCGDGHGIGJGTGWGXGYGZGaGbGcGdGeGfGgGhGiGjGkGnGqGrGsGtGEDwGyGzG0G1G2G3G4G5G8G9G+G/GAHBHCHDHEHFHGHHHJHIHKHLHMHNHOHPHGGQHRHSHTHUHVHWHXHYHZHaHbHcHdHhHnHoH
+=GAIAJAPAQABARAVAWAXAYAZAaAbAcAdAeAfAgAhAiAjAkAlAmAnAoApAqAsAuAvAwAxAyAzA0A1A2A3A5A6A7A8A9A+A/AABBBDBEBFBGBHBIBJBKBLBMBNBOBPBRBSBTBUBVBWBXBYBZBaBbBcBdBeBfBgBhBiBjBkBlBmBnBoBpBqBrBsBtBuBvBwBxByBzB0B1B2B3B4B5B6B7B8B9B+B/BACBCCCDCECFCGCHCICJCKCLCMCNCOCPCQCSCTCVCXCYCaCeCgCiCkClCmCoCqCyC2C8C9C+C/CADBDCDzCHDIDLDMDSDTDXDZDaDbDcDdDeDfDhDiDkDlDmDoDpDqDsDtDuDvDxD0D1D2D3D4D7D8DBECEEEIEKELEMENDNEUEWEZEOEXEaEnDeEfEgEkEoEpEqE5E6E7E8E9ECFDFEFFFIFJFKFLFMFNFPFQFRFTFUFVFWFXFYFZFbFcFdFeFfFkFoFpFqFsFtFuFvFwFxFyFzF0F2F3F4F5F6F7F8F+F/FAGBGCGDGHGIGJGTGWGXGYGZGaGbGcGdGeGfGgGhGiGjGkGlGoGrGsGtGuGEDxGzG0G1G2G3G4G5G6G9G+G/GAHBHCHDHEHFHGHHHIHKHJHLHMHNHOHPHQHGGRHSHTHUHVHWHXHYHZHaHbHcHdHeHiHoHpH
 (fpre rt_pal_f64_dot_avx avx2-fma)
 (fpre rt_pal_f64_dot_norm_avx avx2-fma)
 AA U12 ^BACADA !AA0 #AA @EA #BA @DA I1YRgiUiFBPSJa8vBAAAAgO @BA IVIwPUYnAAAAItYRwj0iAg0iNBPSLmECJtLB9FcJCAAAAwUOYf3ZIFY+Aosm7MnXMlD21lASBm//XLvM/BFSpBMAKr5OI1IPIgUh/jHEIlI+IFM4DgUw4PAS5gPdXgO @CA #CA IF85DgUi4XGSHTQJgDAAAAAAAAASJyeXDD #DA #DA
@@ -145289,67 +145310,68 @@ ZG U2 ^ !ZG0 #RA
 aG U2 ^ZG !aG0 pD @ZG
 bG U2 ^ !bG0 xA8w
 cG U2 ^ !cG0 xA8w
-dG U2 ^ !dG0 4iBAAAwDFg7BAAAADD
-eG U2 ^ !eG0 #LA
+dG U2 ^ !dG0 xA8w
+eG U2 ^ !eG0 4iBAAAwDFg7BAAAADD
 fG U2 ^ !fG0 #LA
-gG U2 ^ !gG0 #MA
-hG U2 ^ !hG0 #LA
+gG U2 ^ !gG0 #LA
+hG U2 ^ !hG0 #MA
 iG U2 ^ !iG0 #LA
 jG U2 ^ !jG0 #LA
-kG A8 ^lGdAmG !kG0 VhUilrGAINI7YgUjFA @mG FFz2JN4+Bg0xFBPAQAAAItIOIdMAAAAAAgUjFA @lG IdMAAAAAAsuGm9wHEBAAMt4HMlYXoj0i1BP6 @dA ItYfojUh/X354eAAAAASJyeXDD
-nG A9 ^oGdApG !nG0 VhUilrGAINI7Yg0xFBPAAAAAFFz2JN4+F8QjzBAAAgUjFA @pG K1IBYzUiZjU0hH0uAAQAAk00jzUidhOSLiDSHDAAAAAAI1YB @oG MtYXwrUjEgNSHDAAAAAArXBkMt4HMlYXgj0i1hO6 @dA ItYfgjUh/X35ItYRwj0gAHASJWE8Jl4wJN4+F8AjN+///D #AC
-qG U2 ^ !qG0 #LA
-rG U2 ^ !rG0 xA8w
+kG U2 ^ !kG0 #LA
+lG A8 ^mGdAnG !lG0 VhUilrGAINI7YgUjFA @nG FFz2JN4+Bg0xFBPAQAAAItIOIdMAAAAAAgUjFA @mG IdMAAAAAAsuGm9wHEBAAMt4HMlYXoj0i1BP6 @dA ItYfojUh/X354eAAAAASJyeXDD
+oG A9 ^pGdAqG !oG0 VhUilrGAINI7Yg0xFBPAAAAAFFz2JN4+F8QjzBAAAgUjFA @qG K1IBYzUiZjU0hH0uAAQAAk00jzUidhOSLiDSHDAAAAAAI1YB @pG MtYXwrUjEgNSHDAAAAAArXBkMt4HMlYXgj0i1hO6 @dA ItYfgjUh/X35ItYRwj0gAHASJWE8Jl4wJN4+F8AjN+///D #AC
+rG U2 ^ !rG0 #LA
 sG U2 ^ !sG0 xA8w
-tG U3 ^uGTC $2:GZUS6AiZmlWLoFmbkxWZtoCIpNHIu9GdgMXdwB3byRXZkBybuBSQDJFInJXZl5GIhNGdvJ3cg8mcgAXYy1Ccv9Gbgc3bytWZyNnC !tG0 VhUilrGAINI7IgUj9A @vG #dA @TC #cA
+tG U2 ^ !tG0 xA8w
+uG U3 ^vGTC $2:GZUS6AiZmlWLoFmbkxWZtoCIpNHIu9GdgMXdwB3byRXZkBybuBSQDJFInJXZl5GIhNGdvJ3cg8mcgAXYy1Ccv9Gbgc3bytWZyNnC !uG0 VhUilrGAINI7IgUj9A @wG #dA @TC #cA
 ED A10 ^ !ED0 lh0iEUCAAAAAItIko/RAAgUhS/AhKCAAAg0xAi+HBAAAAAAAItIsg/RAAEz/rTFkIlY+BtbAAAAAJN94MVo205DSNiIAcEAAJlI+JFM4EwUABz0iBhASHHwBAAAAJNI47n0gILATJGECIlY+BtbAAAAAJN94MlY2INY8/jUIOj0gHHASD+vP8dKSJCL4fEAA4eAAAAQZIdMBlAOAAAAAAAAADD #MA
-wG A23 ^tGxGQC !wG0 #eA @QC #GC @tG #HC @tG VhUilrGAINI7YgUidBPTJWH6I1IiAwRAAEj0r3xDfAEAIlo1IFs5EgUj0EDTLaECBZPwBQ3DINowBg0g67Dfhn+xAAAAM1YH @xG 5GAAAAA8J9QwLg0gBHQS7+///////DAAMFS20VQSJi86GEEuBAAAAUGSLyQJY/PAAgUhJ73LM1IiAfPAAUUMSvuHP8BAMl40IF84FkUjckBTLOHEJNozBwUizBRSDKcAJljy8BOSJ6DTJGMSBHOCINYyBgUiOhASLCL4fEAAIlY0BtbAAAAAJN94Mlg3IlIsg/RAAkUwgjASDKcAJlA0JFM4DwUiAXGSHTQJgDAAAAAAAAASL2F8MtYdojUis31wxAMSDCO+lh0xEUC4AAAAAAAAAg0idBPTLWH6IlI7dNc6 @QC pD @tG
-yG U17 ^tGQC !yG0 lh0iEUCQBAAAINI+C8AhnDAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDEOMAAAASLiICgHAAIVYyPU4sAAAAAZ/xH8QhWCAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+vflhUhJjHYINY++0nWIVo00VFSFAAHBAASBHOBIFAyItISIgUjx9PQ2b8B1dCSBnOCJt7///////PAAwUIZjUORXXEItIAlh0xEUC4AAAAAAAAAMM #MA #MA #MA FFz2pD @tG FFz2pD @QC
-zG A23 ^tGQC !zG0 lh0iEUCQBAAAINI+C8AhrFAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDEeUAAAASLiICgHAAIVYyPU4NBAAAAZ/xH8QhZEAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOOOAAAASFm8DIqNAAAASDmvPP0I0AAAAIVo0PQ4xAAAAI1IuAwRAAgUwhTASB8MSL+ECM1YQ/Hk9AfwDFOJAAAASBnOCJt7///////PAAwUIZjUOR/Qh5BAAAUGSLyQJY/PAAgUhJ7nCIVAw3DAAxI96ChUi3gLCAAAAINI44XGSHTQJgDAAAAAAAAwwm5yDfQIAAAAAA8wHAkUiQnUwgXgTNSAANtISQk0gJHQTJiEEINowBgUOKzH4Il4N4iAAAAASDCO+lh0xEUC4AAAAAAAAAMM #EB #EB #EB FFz2pD @tG FFz2pD @QC
-0G U17 ^tGQC !0G0 lh0iEUCQBAAAINI+C8AhgEAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDEyPAAAASLiICgHAAIVYyPUI7AAAAAZ/xH8QhPDAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOqJAAAASFm8DIGJAAAASDmvPP04hAAAAIVo0PQofAAAAI1IsAwRAAgUiPjUwnTASB4PSL6HCM14R/Hk9AfQdMlUi4nUwojQS7+///////DAANFC2JlD01NDSD+MBIlofIg0iQi+HBAQQ7GAAAAQSTPOTJoNSJCJ6fEAAItoBlh0xEUC4AAAAAAAAAMM #MA #MA #MA FFz2pD @tG FFz2pD @QC
-1G A28 ^tGQC !1G0 #eA @QC #GC @tG #HC @tG AZ/xH8QhwEAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOKSAAAASFm8DImRAAAASDmvPP04DBAAAIVo0PQoBBAAAI1IuAwRAAkUiInUwgTATBcMTLeECN1IS7Hk9BfwDFePAAAQTJGcSBnOCJt7///////PAA0UIZnUOR/QhaDAAAUFSJWuaAg0gsjBSJ2F8MlYdoXGSLSRJY/PAAgUhS7XOM1IiAfPAAUUMSvOKm5yDfQIAAAAAA8wHAwUiTjUwjXQSNyRGMt4cQk0gOHATJOHEJNowBkUOSzH4Il4NJNI47zUiHhASLCJ6fEAABtbAAAAAJN94MlY2INY8/jUIKjUiQi+HBAAuIAAAAg0ggjfZIdMBlAOAAAAAAAAAItYXwz0i1hOSJyeXDnO @QC pD @tG #EB #EB #EB
-2G U17 ^tGQC !2G0 lh0iEUCQBAAAINI+C8AhiFAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDE6TAAAASLiICgHAAIVYyPUoLBAAAAZ/xH8QhQEAAAgUw/PASJmPSBG+/AAAAI1YU/jUi5jUwpjASF+/DOqNAAAASFK9DIGNAAAASDqvPP04xAAAAIVYyPQovAAAAI1IsAwRAAgUiXjUwnTASB4PSL6HCAZ/xB8AhLCAAAkUi4nUwojQS7+///////DAANFC2JlDy1JHSHbwBAAAAIN457j0gPLASJ6HCItIsg/RAAgUiRH0uBAAAAk00jzUiZj0gx/PSh4MSJCL4fEAAItIso/RAAgUiRH0uBAAAAk00jzUiZj0gx/PSh4MSJCL6fEAA4iAAAAASDCO+lh0xEUC4AAAAAAAAAMM #EB #EB #EB FFz2pD @tG FFz2pD @QC
-3G U18 ^tGQC !3G0 lh0iEUCQBAAAINI+C8Ah5EAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDEWRAAAASLiICgHAAIVYyPUYBBAAAAZ/xH8QhnDAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOGLAAAASFm8DIiKAAAASDmvPP0onAAAAIVo0PQYlAAAAI1IsAwRAAgUiPjUwnTASB4PSL6HCAZ/xBQnZAZ/xEUHYJlI+JFM6Ik0u////////AAQThgdS5AddHh0xGcAAAAASDeO+IlofIg0iQC+HBAQQ7GAAAAQSTPOTJmNSDG//IFiyIlIkg/RAAgLCAAAAINI44XGSHTQJgDAAAAAAAAww #EB #EB #EB FFz2pD @tG FFz2pD @QC
-4G U21 ^tGQC !4G0 lh0iEUCQBAAAINI+C8AhzEAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDE+QAAAASLiICgHAAIVYyPU4/AAAAAZ/xH8QhhDAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOuKAAAASFm8DIKKAAAASDmvPP0ImAAAAIVo0PQ4jAAAAIVAAcEAAIFc4Eg0iEhACoGAdohUiBjUwpjQS7+///////DAAMFS2IlT019EqCUnMoSQdXgLCAAAAINI44XGSHTQJgDAAAAAAAAww4CBAAAASDCO+lh0xEUC4AAAAAAAAAMM #QB #EB #EB #EB FFz2pD @tG FFz2pD @QC
-5G U4 ^6G7G !5G0 ItYB @7G IVIw1hASNWA @6G DPM
-8G U6 ^dG !8G0 VhUilrGAINI7IgUi9BPSLWE8M1IWQkbAAAAAxAM8J9QsLQ3BoD @dG rPOuHAAAAgUis31w
-9G U2 ^ !9G0 IN4xQg0xHAAAAAAuHAAAAMM
-+G U2 ^ !+G0 4CAEAAww
-/G U2 ^ !/G0 #RA
-AH U2 ^ !AH0 xA8w
-BH A27 ^dAbA !BH0 IlI+Mt4RolUOw/wg3EAAAUFSJWuaAg0gsjSTFCMdFwUiBv+D5CEAAAw6I8wHEBAAIFd4IlT8yhf6FEAAAw0iQhFSLiEYNVo0PQ4aAAAAIVYy/VQ6hBAAAwUifzUiWj0aRDDSFKtfShUiRj0g6D0c3gUwpPAdUw0iewUifg0gGjASDeMCINY6BUH7INo4HQXKM9gteQEifg0gGHASDecAINo6BU36rLBSBn+AzjUpINo4HQXBIlY0zTaTFKddax0idBPTJiFWMlISoFDwIlI7dNMSrlPMIlYRozUiFBOTJ2E2oD @bA IlYRwj0iFhOTLWE4MtYTYz0idBfTFutf3kUg7DA8///DGGz///P #IC JtG8wgUiFhOTJ2E4Ml41oD @dA ItYRoz0iNB+6Ii0xA3////PSJyeXDnUiJvuixA8w
-CH A27 ^dAbA !CH0 IlI+Mt4RIlUOw/wgGFAAAUFSJWuaAg0gsjSTFCMdFwUiBv+D5CEAAAw6I8wHEBAAIFd4IlT8yhf6REAAAw0iQhDSLiEQNVo0PQobAAAAIVYy/VQ6kBAAAwUifzUiWjUiKjUwiTASFKtfShUiRj0g6D0c3gUwpPAdUw0iewUifg0gGjASDeMCINY6BUH7INo4HQXKM9gteQEifg0gGHASDecAINo6BU36rLBSBn+AzjUpINo4HQXBIlY0zTaTFKdddx0idBPTJiFOMlISIFDwIlI7dNMSBHOBIlYRozUiFBOTJ2E2Il4zoD @bA IlYRwj0iFhOTLWE4MtYTYz0idBfTFutf9kUg7DA8///DGuy///PSHDc/////IlI7dNcSBDOBIlYRozUiNBOTJeNTJaM6 @dA ItYRoz0iNBe6/9///j0xA3////PSJyeXDnUiJnuf////xA8w
-DH U13 ^ !DH0 Alo0IV4/PQY0AAAAIFo/ACAAA8QhEDAAAg0g6HwDFqLAAAQSJqfQ4iVRyIVSBDOIJFIyUllQUh0iHwUOA/AhSCAAAEj96CIAAAASBa+/AAAAIhbABEQABEQABg0DvaMSDqPQzVCSJeASDeMCINo6Ig0g6jQfvjUhSTnJAh4NIN4xBg0gqHQdzv+F5CIAAAASBn+Azj0qINo4HQXBIlY0zraS7GAAAAAgAAAANloWIk0xChRAAAAAJdsQgEAAAAQSHLEKAAAAgk0xCBVAAAAANloAxA8wIdMw+////PM #RA
-EH U21 ^dG7GiF !EH0 IV4/PQI2AAAA5iVRyIFSBHOIIFYyUllQUh0iXgUOK/QhEDAAAg0iPhQS7GAAAAAgAAAAMlT2PUYrAAAAIt4TYgUhJ/AhgCAAAg0iPBCSFm8DEOJAAAASLeEeIVIwPUohAAAAVhUilrGAINI7IhUi9BPSLWA @iF oiAdHgO @dG rLCSFCcdNxUjdA @iF IlYTgnLCAAAAxAM8J9QsLg0iNBOdNg0iFA @iF oiQdMve0I1YB @7G #CC @iF IdMABAAAAEDwIlI7dNM #JC #RA #RA
-FH U11 ^dGiF !FH0 #KC @iF oiAdHgO @dG rnBqGUXKI1YD @iF IlowINoyEAPSPEbE01ASLWA @iF oiQdVvu2xAMSJyeXDD #JC
-GH U2 ^8G9G5G !GH0 #BC @5G IlYRojUiHjO @8G ItYRoz0idBPTJiFKIl4xoD @9G #HA
-HH U22 ^8G9GBHCH5G+GIH !HH0 IVo9PQIxBAAAIV4/P44uBAAAIF4/AAAAA9whuGAAAUFSJWuaAg0gsjDSJ2H8IlYdojO @IH IVIwPUogBAAAoD @+G INI6Bg0xB/////PSpEMTL2F8JlzyPcoVBAAAJ1IDDg0gw/PShEMSJ2E8oD @5G IlYRgjUiHjO @8G ItYRgj0iAhCSL2E4MtYWwwUidhNSFC8DEWQAAAATL2F8JlzwPcI+AAAAMlC2MtYXYnUOD/whoDAAAg0iBBGTLmFQMlYXQrUj0hRAIl4zoD @BH IVIwPUYsAAAAItYdQj0gGHASL2H4oD @CH IVIwPUogAAAAItYRgz0iYBFTJ2FyNV4201VSDu//0dVSNuUAIlISQh0iAhDSL2E0IFc4EgUAIzUiYw0idBPTJiFCItYRgj0iNBNSDGcAIlISAh0iNhNTBkNSJiEMIl4xoD @9G ItYRoz0idhMTJiRMAjUis31wIl4xoD @9G #LC ItYfgjO @9G #IC ItYfgjO @9G #IC Il4zoD @9G IdMw8////jUis31w #LC #MC #RA
-JH U17 ^8GdA9G6G7G !JH0 ItYB @7G IVIwPUI1AAAAVhUilrGAINI7YwUjdA @6G MlYXwzUifjO @8G ItYRwj0iABESFC8DFOJAAAASLWE8ItIQghUhATXBpHIAAAASLWE8ItIe4g0iAhESL2E8MtYWYxUidhOTLmFaMlYXgjUh/T3JIVIw/Jw6ggUiGjUwmTA6 @dA ItYRwj0xAhDAAAAAIdMQIBAAAAATL2F6NV420xCTL2F4NV42/Jw6hk0azDDSL2H6oD @dA ItYRwj0xAhFAAAAAIdMQoBAAAAASL2H8oD @9G #AC #LA
-IH U14 ^dGiF !IH0 #KC @iF oiAdHgO @dG r3BqEUHNoKQdpgUjNA @iF IlowINoyCAPSPEbE01ASLWA @iF oiQdRvu1xAMSJyeXDD #HA #MC
-KH A13 ^8G9G5G !KH0 IV4/PQosAAAAVhUilrGAINI7YgUi9BP6 @5G IlYRojUiHjO @8G ItYRoj0iIhDSLCFQxY/6j8wHECAAAAAAIl49IF85EgUj8kDTLeATL2F8NlD20tASDacAIlj18B+6Ex0iHhASDqeAIlj19hBSJaNSBbOBIFQ8ItYMIl4NItYSIgUiPhASJCFQItISwwUKBjUiIBDSL2H6oD @9G #HA ItYfojO @9G #MC #RA
-LH A16 ^8G9G5G !LH0 IV4/PQYIBAAAIlj1PMIGBAAAVhUilrGAINI7ogUi9BPSJWH6IlYVgjO @5G IlYRYjUiHjO @8G ItYRYj0iIhDSLCFQxY/6i8wHACAAAAASJePSBfOBI1IP5w0iHw0idBfT5gNdOg0gGHAS5YNfgnOoAAAAMt4RIg0gqHATL2E4MtYXo3UKZ3UOBX3cIlj19hBSJaNSBbOBIFQ8ItYMIl4NItYSIgUiPhASJCFQItISgh0iQhFSrFPMIFg8IdsAAAAAAg0xChAAAAAAMtYXozUiaBBTL2F4MloWYwUiCBCSHLEKNAAAAg0gBHASJiEYItYfYjO @9G #HA ItYfYjO @9G #MC ItYfYjO @9G #MC #RA
-MH A34 ^bAdA !MH0 VhUilrGAINI7ogUi9BPSLeIAgEAAIVIw1RUMJvOMmBJSNaEGItIEIVo0PQ4kBAAAINo+//AhJGAAAgUj6FQSJOMSJCN8J9Qs7U3AIlY0IVYy01MSLWE8IlIiAASAAg0iFBPSLiICgEAAIlYToz0iYCBIBAATJ2F4Jl4yNV42PQ4CBAAAxA86k8wHECAAAAAAIlYwIFc4Gw0idhuSLyQGIdfw/DAAAQ3DINIwBw0idBOT5gNfbveBIlI7dNcSBuPAQAAAP0oEBAAAJF94MlYXYzUifjUwnbA6 @bA IlYRQjUhA/gjmDAAAgUPAA////whaDAAAgUiHj0i1hOSLWF4IFs4GgUhS7nUIlY0INo+AN3NIFc6DQHFMtoHMl4HINoxIg0gHjASDmeA1xOSDK+B0lCTPYrHEh4HINoxBg0gHHASDqeA1t+6SgUwpPw8IVKSDK+B0VASJG98ki0i1BOSBbuBItYfojO @dA ItYRwz0idBNTJiJCgEAAMtYXYzUiYCBIBAASLWE4IlI7dN8vAABAAgO @bA IVIw+lES9AA8///dBh0iNBPSJGICgEAAIdcgQASAAAEAAAQMAjUis31wIdMw4////jUis31w #IC IdMwy////jUis31w #IC
-NH A16 ^ !NH0 BZFSLeEWIt4fgVUMJneWAAAAm5yDfQIAAAAAA8wHABQTrFNMO1IFQ00iaBRTLKHGMlj8zJTS5s8ctk0g4HAd/00iahSTJ6dSDa+AJF86Ck0gjPQSD6fA0xRSDu/A0ZRTLKRS5IPdOk0gBHQS5kPfwGDwB51wIdMw5////HkXDj0xAn////fQeNM
-OH A58 ^IH8G9GNHBH5GMH+GAH !OH0 VhUilrGAINI7ohUi9BPSJWH6IlYVgzUiFhdQJuMTJ2F0IV4/PQ4JEAAAIVo9P4oHEAAAIFo/AAAAA9whRQAAA0UhbTnCJN4+B8QhCQAAAgO @IH IVIwPUI6DAAAoD @AH IlYRIjUhA/AhKPAAAgO @+G INI6Bw0idBdSDufA01DTL2F2NV42PUYYDAAAIdMw/////z0idBPTpgNTL2F6JlzwPcoODAAAItYRwzUAYjUiFBMSHXEuAAAAAs+XMtYXY3Uhb/AhhNAAAg0iNBPSFG8DFi0AAAASHH8/////IlSwMtYXonUOL/whlMAAAkUjMMASDC//IFSwIdMw/////z0idBPTpgNS5E8DHevAAAQSNSwCIlYRAjUiNhL6 @5G IlYRwi0i9hMSJaM6 @MH IlYRoiUhA/AifKAAAg0iFhMTLiJAgEAAMlYXgi0i9BL6 @8G MtYXQn0g7HwDFapAAAASLWEsItIQ4g0iNBLSLmEQIdsw/////Hj9rriZu8wHECAAAAAAP8BRAAASJePSBfOBI1IP4w0iHw0idhdT5gNdLg0gGHAS54MfgvOEIt4RIw0idhLT5gddDgUiyjUhS/Ai/HAAAgUiVhNSL2HsItYdgi0iVBPSL2EwMtYRQjO @NH IVIwPUIxBAAAMtYXQ3UhbX3JItYRwi0iABGSL2EsItYSAhUj0hQAItYfwiO @BH IVIwPU4fBAAAItYRwy0iYBCTJ2FmNV42PQYVBAAAMlI2Jt7///////PAAwUOY/wg/EAAAg0iFBLSL2EmINYwBgUiIBCTL2F0JN4+BUHSItYRwi0iAhDSL2EsItYSAh0gpHATL2F2Jlzy9NCTJqNSBLOBI1IFQgUiOjUwmTASBAPSLCDSJKDSLCECIloQIg0iFBLSJiEQItIQgh0iNBLSLmEWItG0wgUARz0idBKTJmBTL2FqMlYWIw0idBPTJmFEMtYXAzUiZhBTL2FuMlYWgw0idBNTJmFKItYTwi0gAHASJGEYIl4zoD @9G ItYRIj0iAiAIBAASL2EqIFc4GgUAIz0idBPTJiFCMtYXozUiYBBSHDEGBAAAAw0idBOTJiFIMtYXQzUiYhCTL2FuMlIWwg0xAhDAAAAAItYTYiUwhjASDmcAIlICItYRIj0iIiBIBAASDGcAIlIiYASAAg0iFhJSBDODMtYXoyUCYjUis31wItYfwiO @9G IdMw3////jUis31wItYfwiO @9G #IC ItYfwiO @9G IdMw5////jUis31wItYfwiO @9G #MC IlI7dNM #LC #MC IdcRY/////f6G3///j0xAv////PSJyeXDD #LC IdMw6////jUis31w #MC #MC #MC #MC
-PH A17 ^9G8G !PH0 VhUilrGAINI7ogUi9BPSJWH6IlYVgjUiNhNTJWE0oD @8G ItYRwj0iIhFSLCFYFFDwrfiZu8wHECAAAAAAmBZSrBPMI1INxgUi3j0i2w0idhOT54NdOk0gAHQS5ANfgn+qAAAAIt4dIw0idBOT54ddlz0idhdTFu9DEqHAAAQSDufA0FCSHfAAAAAAId8RIAAAAAASLeEKINI4Dg0gIzASJeEKrrGSLeHIM1oS/j0iQBDSpIPSJCFMNlDy9VTSrFNMIFQ0MtYGMl4HMtYWIwUifhATLmFEMl4XQw0iZhBTJ+FGMtYWgwUifBCTLmFKMl4XowUiIB26Xg0iHhCSDC+AItYTQjUwhLASJgMSJeEKItYfwjO @9G #AC
-GG U17 ^PHdA5G !GG0 VhUilrGAINI7IhUi9BPSJWH6IlYVgjUiNhNSLeICgEAAIlY8IFc4GwUjcgATJ2F0Jt4AJl4wJF44/DAAAwUidhMSBjOCIlYRAz0ifCAIBAATJ2FuoD @5G IlYRwy0idhcSDufA0xQSDu/APUomBAAArbETL2F4NV421FBSLWE0ItIQYgUhA/QhdGAAAg0iFBNSL2EwIFc4Ig0gJLASJiASL2HsItYd4i0iVheMJHEuBAAAAgO @PH ItYRQj0i4hASLCHEItIQog0g4HwDESUAAAQ6+CAAAw0idhdTFudd4g0iFBNSL2EwIFc4Ig0gJPASJiASL2HsItYd4i0iVheMJHEuCAAAAgO @PH IdMwz////jUis31wItYfwi0i1hLSLWF65KAAAAQQ4OAAAAA6 @PH ItYRQj0iNBMSBHOCIlICIdMQIAAAAAASHDEEAAAAAg0xAhBAAAAAIdMQgAAAAAASHDEKAAAAAg0xABDAAAAAItYRwj0iIiBIBAASDmeAIlIiYASAAg0xAP////PSJyeXDj0i9BLSLWHuItYVonbAAAAAFFDwoD @PH ItYRQj0iNBMSBHOCIlICIdMQIAAAAAASHDEEAAAAAg0xAhBAAAAAIdMQgAAAAAASHDEKAAAAAg0xABDAAAAAItYRwj0iIiBIBAASDmeAIlIiYASAAEDwIlI7dNM #NC oD @dA IVIwPU4s+///pz2///PSHDc9////IlI7dNM
-QH U12 ^/G !QH0 #OC @/G IVIwP4oiAAAAMtYXw3Uhb/gj9BAAAwUiZjUgh//DAAATJqNSBrODItIsIASAAg0iACBIBAASFaPdNhUOBPHSIFc4GgUAOj0iGgUwijASDqcAIlD01VCSLaEGINI+/T3DINIwBgUiGhRMAjUis31w #LC #NC #NC #NC
-RH U12 ^/G !RH0 #OC @/G IVIwP4YiAAAAMtYXw3Uhb/gj8BAAAwUiZjUgh//DAAATJqNSBrODItIsIASAAg0iACBIBAASFaPdMhUOBP3RIFc4GgUAOj0iGgUwijASDqcAIlD01RCSLaEGIVIw09ASDieAIloRYEDwIlI7dNM #LC #NC #NC #NC
-SH U17 ^GG/G !SH0 #OC @/G IVIwPgowAAAAPQIsAAAAItIiYGRAAgUhJ/QhUCAAAw0idBfTFu9DOuHAAAATJ6NSBa+/PAAAMlY2IFc6Mg0iQiAIBAASLiLEgEAAIVo00tES54/cGhUi3jUwnbASLShOIl41IF45/DAAAgUwqjAS5ocdcg0g/HAdGg0g/PQdQgUiHHj0xkMSJyeXpD @GG #NC #NC #NC IdMw2////jUis31w #NC #MC
-TH U25 ^GG/G !TH0 VhUilrGAINI74gUi9BfQJOPTJ2F6NV420pQSDufAPUoGBAAAoD @/G IlYRgnUiDjUhA/Ai5DAAA8AhZDAAAg0iAiZEBAASFC8DFeNAAAATJidSLuICgEAAIlYTYz0iYCBIBAATJ2F0Jl4yNV42PQYnAAAAIdcRIDAAAAASHXEwAAAAAEDwMtYXQzUOY/Qj3CAAAg0iFBMSBDuBMtYXYzUAYj0iIgUgh/PAAAASDmfA0ZASDm/A15CSLCEIMtYXwzUOYXXIItYfgj0i1BMSL2E66GAAAAA6 @GG IVIw11DSLWEyrTASLWEyItYTAj0gBHASJWEyIlYTAjUiIz0idBNT5g9DMm4////6+gUis31w #HA IlI7dNMSHD88////rTMSHDs9////IlI7dNM #MC #MC ItYRIvOv
-UH U24 ^GG/G !UH0 VhUilrGAINI74EUi7zUidBfTFuNdKk0g7HwDFaQAAAA6 @/G IlYRonUiDjUhA/AilDAAA8AhFDAAAg0iAiZEBAASFC8DFOMAAAATJidSLuICgEAAIlYTgz0iYCBIBAATJ2F2Jl4yNV42PQYiAAAAIdcRQDAAAAASHXEyAAAAAEDwMtYXYzUOY/QjjCAAAg0iFhMSBDuBMtYXgr0iEgBSl8PAAAASDifA0xASDi/A0ZASLWE0r/BSL2H6ItYdIj0iNBvuBAAAAgO @GG IVIw1NDSLWE0ItYTIj0gBHASJWE0IlYTIjUiIz0idhNT5gNfduuPIlI7dNM #HA IlI7dNMSHD88////rjMSHDs9////IlI7dNM #MC #MC ItYRQvOv
-VH A34 ^ !VH0 IV4/PQYDBAAAIlI+INI4wj0gn/gZP8Owz/wbIY2D0hsZE9w1ZjUi5n00r3Uhb/QhUDAAAkLEAAAAIlS+z/wbIBhZPQHym9w1RjUhS/QhsCAAAg0gADCSDGMEoCBdMN/DvhgZPQHym9w1RjUhS/QhBCAAAg0gADBSDGMEr3yDfAw8P8GCm9AdIP/DvBFEm9AdQb2DvltZPsu2m9w1TjUhSXXGINIwgg0gBDCSBmPAAAQA81MSHD8/////Db2DXHMSFCcdbg0gBDhZPctwBtLQAAAAI9AvAn0DENMSBE86IMPSPwLwIFQwIFY+AAAAB0nHIlIyDD #PC #PC zn0D8O8w #RA #RA
-WH A44 ^ !WH0 I1oRQgUOQ/gjICAAAg0g6DRfwseGm5yDfQIAAAAAAAJSPYLB3gUOITXEINoxBgUOWzX7IdMw4////PM #QC INo6QkUiLnUgj/PAAAQTptdABEQAml0DuNsZPAHwAM/DvxwFm9AdIb2DXHMSJGPSpENSTjOSFCcdIg0xAj/////w #RC Jl4yJF44/DAAA0UabHQABEgZJ9gbDb2DwBMAz/wbMcjZPQHym9w1BjUhA/QhiDAAAg0gGDx6s8wHABw8P8GD3Y2D0h88P8GV3AhZPQH0m9wbZb2DrrtZPc9wIVIw19ASDaMII1oRggUOQ73zrrjZPcdwIVIw1FCSDaMEm9w1CH0uABAAAg0D8CcSPQ0wIFgxIFs5DgUiwPM #RC I1oRQgUOQ/nFz/wbMcjZPQHym9w1BjUhAXHQINoxQgUOW33HINo6QM/DvxwFm9AdIb2DXHMSJGPSpENSTjOSFCcdIg0xAj/////w #RC #RC #RC
-XH A57 ^ !XH0 IlizJlD8P84tCAAAVhUiljmVaplWINI74hUidBPTJWH6MlYfgzUilhNTJ2G0I1YQ/z0D2qBTJ2FyM9gtUpw/J1IWPgUOz/wjOJAAAgUiFBaSBO+/AAAAIhbABEQABEQABw0DvitZJ9gbDb2DsBMSLWEoNl40JF44/DAAA0UabHQABEgZJ9gbLb2DwlMAprRAAAgZu8wHECAAAAAAP8BQAMvQP8GFHY2D0BtZPct2N1INAMvQP8GF3Y2D0FtZE9w1yzUIznOlAAAAP8BgAAAAAMPTPw78P1INwg0g5LwDEWKAAAQQ/GAAAAQQ8GAAAAw6kYmLP8BhAAAAAAwDfQEAA8UjsQjTLyyLOtIDi0UONXHEJNIxI0UjsRCCJlTx+F+6DUUM/3Uh/THKrzxDfQEAA8UjMQjTPYLDP40D2yiINlT61tQSDScAJlDx8R+6DUUM/3Uh/XnEM14S/zUILjUhb/Qhq9///vOQJFs5DwUiwj0idBPTLWH6MtYfgz0ilhNTL2G0IlI7dNcSBb+AMlI8ItYXwz0i1hOTL2H4MtYZYz0itBNSJyeXDn0gADRSNi1DIlz8P445+///pzNAAAgZQ60D2ywBMtYXI3UOZ/QhEDAAA0UjMAgTPYLDP0UOR/QhyCAAAg0g5LwDEiIAAAQQ5GAAAAwuBAAAAsuGP8BRAAQTNSDGOtIN3w0i8oRT54fdPg0gDjATNOHCJljx+J+6DUUMJ3UhJTXKr3hZP8BRAAQTNSDGO9gt0cDTPYLPa0UO+X3CIN4wBgUODzH5rPQRxkcTFmMdAlUwgPATJCMSL2F8MtYdoz0i9BOTLWG2MtYbQjUis31wJFM4DwUiAj0idBPTLWH6MtYfgz0ilhNTL2G0IlI7dNcSDCcAJlD8P4YH////IdMw4////j0idBPTLWH6MtYfgz0ilhNTL2G0IlI7dNM #SC
-YH U22 ^WHXH !YH0 IlI+INI8CgUixj0gxLASJgMSJANqH8QhACAAAg0iHZASL6kBIFs+DknAxINSFmMdWx0iH5PTL6k/NVIw4ZASDesDrTASL+nDNVYy4ZASDasDrTASLanDINY+BUHHIljw8hASHDM+////Dj0D26ASJaNSJKc6 @WH JlI0Ilo8IloxpD @XH Iljw/hASBL+AIlI0DD #SC #TC
-ZH A30 ^pC !ZH0 IlI+INI8CgUiRj0gxLASJgMSJAPqH8QhmFAAAgUw+PASLekBItoSGgUOI/AjLFAAAgUKIjUOG/wh/EAAAg0iFA @pC Mt4R+z0iK5fTFCMeGg0gH7w6Eg0i/5ASBcfTFmMeGg0gC7w6Eg0iS5ASDmPE8JWM2veKm9wHECAAAAAAz/wbEcz8P8GDyY2D0FsZE9w1AnUg4///AAQdPg0gGDBTNaEEJlDy+d96Gg7BAAAADP/DvR0DwP/DvxkCwb2D0FsZPcNyIFY+//PAAUXADD #LA INY+I8Qj3BAAAg0g5TQfMh0g5LQfcg0g5HAdBMMSPY7DI9gtSgUORr7BAAAAI9QRCPMSPc7NM9wtCwUMGj0D3y3D+j0gpLASPcLDKgUMPjUC+r7BAAAAI9QRCP8i3Q0iCwUMGD0i89A/INY6EA0iMoASx8MSJ4vuHAAAAg0DFJ8wIt4NMtoAMFjxItIfPgPSDmOCItIDKgUMPjUC+r7BAAAAI9QRCPM #LA #TC
-aH U11 ^WH !aH0 IlI+INI8CgUixjUCRjUCIj6B1xESB7/AIt4RGgUh2jXOIljx9xCSL+k/IVYy4ZASN+kDrTASL+kDIl4zIFs+DgUiRjUgh/PAAAASJKc6 @WH #SC #TC #TC
-bH U21 ^WH !bH0 IlI+INI8CgUCwnUiQnUCIzUCAj6B1pFSLekBIFs/DgUw6PQeCEj0Iljw+NASJKMSFafeCEj9Ilj1+NASJaNS5YNdmg0iH5PSFCMeGgUjH5w6Eg0iH5ASJeMSBn/AIFY4/DAAAkO @WH #SC #TC
-cH A19 ^ !cH0 IlI+INI8CgUCwj6BPUIbAAAAIFs/Dg0iHZASFa/DIWFAAAAS5YcfLh0iP5PSFmMeGgUjP5w6yg0iP5w6s8wHAg0D2SRMINo+gQnGINo+JQHFINo+KQnDINo+NQHCIFs5DgUiwPMSDacAIljx8JNSBD+ADjUwgPww #TC #TC
-dH A42 ^ &37:QE &38:QE &39:QE !dH0 .A .LeH .N2314885530818453536 .N2314885530818453536 .A .LfH .N2459565876494606882 .N2459565876494606882 .A .LgH .N6655295901103053916 .N6655295901103053916 IlI+INI8CgUixjUCRjUCIj6BPU4ABAAAIt4RGgUw+PASBr/A5JQMSjUOC/3AIlI0IVo95JQM2jUOG73AIloxIljxPQozAAAAIt4T+jUhJjnBI14TOsOBIt4TOgUjWBBS5I8DPyJAAAw8P8WB @eH z/wbNA @fH z/wbVA @gH rzjZu8wHECAAAAAAP8BQAM/DvxRMm9wbgb2DkNuZP826m9Adpb2D0ptZPs+6m9w6lb2DXTNSFKddPg0gGDBSNaFEIljw+l867MPSPwrwIFgxIFs5DgUiwP86p8wHEBAAI9gtUEDSDqPI8NCSBqPgAAAA9pBSDqvI0RBSDqPX05ASDacAIljx8dNSBD+ADD #QC IFM4DMM #TC
-hH A34 ^ &27:QE &28:QE &29:QE &30:QE &31:QE !hH0 .A .LiH .N2459565876494606882 .N2459565876494606882 .A .LjH .N72340172838076673 .N72340172838076673 .A .LkH .N2821266740684990247 .N2821266740684990247 .A .LlH .N144680345676153346 .N144680345676153346 .A .LmH .N4485090715960753726 .N4485090715960753726 IlI+INI8CgUCwj6BPUYEBAAAIFs/Dg0iHZASFafeCEj9IljxP0Y8AAAAIt4T+jUhJjnBI14TOsOBIt4TOgUjWBBS5I8DPyLAAAw8P8WB @iH z/wbNA @jH z/wbVA @kH z/wbdA @lH z/wblA @mH rLkZu8wHECAAAAAAmB58P8GLxY2DvVvZPQH8m9wb9b2DrnvZPQn+m9w6rb2D0xuZPse/m9w63b2DXbNSFKddPg0gGDBSNaFEIljw+F86FNPSPwrwIFgxIFs5DgUiwP86zYmLP8BhAAAAAAwDfAASPYLFxg0g6LCdogUiXj0gPHASD+/J0tBSDqsAINo++QXEINoxBgUOGzX1IdMw4////PM #QC #SC #TC
-nH U2 ^ !nH0 xA8w
+xG A23 ^uGyGQC !xG0 #eA @QC #GC @uG #HC @uG VhUilrGAINI7YgUidBPTJWH6I1IiAwRAAEj0r3xDfAEAIlo1IFs5EgUj0EDTLaECBZPwBQ3DINowBg0g67Dfhn+xAAAAM1YH @yG 5GAAAAA8J9QwLg0gBHQS7+///////DAAMFS20VQSJi86GEEuBAAAAUGSLyQJY/PAAgUhJ73LM1IiAfPAAUUMSvuHP8BAMl40IF84FkUjckBTLOHEJNozBwUizBRSDKcAJljy8BOSJ6DTJGMSBHOCINYyBgUiOhASLCL4fEAAIlY0BtbAAAAAJN94Mlg3IlIsg/RAAkUwgjASDKcAJlA0JFM4DwUiAXGSHTQJgDAAAAAAAAASL2F8MtYdojUis31wxAMSDCO+lh0xEUC4AAAAAAAAAg0idBPTLWH6IlI7dNc6 @QC pD @uG
+zG U17 ^uGQC !zG0 lh0iEUCQBAAAINI+C8AhnDAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDEOMAAAASLiICgHAAIVYyPU4sAAAAAZ/xH8QhWCAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+vflhUhJjHYINY++0nWIVo00VFSFAAHBAASBHOBIFAyItISIgUjx9PQ2b8B1dCSBnOCJt7///////PAAwUIZjUORXXEItIAlh0xEUC4AAAAAAAAAMM #MA #MA #MA FFz2pD @uG FFz2pD @QC
+0G A23 ^uGQC !0G0 lh0iEUCQBAAAINI+C8AhrFAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDEeUAAAASLiICgHAAIVYyPU4NBAAAAZ/xH8QhZEAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOOOAAAASFm8DIqNAAAASDmvPP0I0AAAAIVo0PQ4xAAAAI1IuAwRAAgUwhTASB8MSL+ECM1YQ/Hk9AfwDFOJAAAASBnOCJt7///////PAAwUIZjUOR/Qh5BAAAUGSLyQJY/PAAgUhJ7nCIVAw3DAAxI96ChUi3gLCAAAAINI44XGSHTQJgDAAAAAAAAwwm5yDfQIAAAAAA8wHAkUiQnUwgXgTNSAANtISQk0gJHQTJiEEINowBgUOKzH4Il4N4iAAAAASDCO+lh0xEUC4AAAAAAAAAMM #EB #EB #EB FFz2pD @uG FFz2pD @QC
+1G U17 ^uGQC !1G0 lh0iEUCQBAAAINI+C8AhgEAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDEyPAAAASLiICgHAAIVYyPUI7AAAAAZ/xH8QhPDAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOqJAAAASFm8DIGJAAAASDmvPP04hAAAAIVo0PQofAAAAI1IsAwRAAgUiPjUwnTASB4PSL6HCM14R/Hk9AfQdMlUi4nUwojQS7+///////DAANFC2JlD01NDSD+MBIlofIg0iQi+HBAQQ7GAAAAQSTPOTJoNSJCJ6fEAAItoBlh0xEUC4AAAAAAAAAMM #MA #MA #MA FFz2pD @uG FFz2pD @QC
+2G A28 ^uGQC !2G0 #eA @QC #GC @uG #HC @uG AZ/xH8QhwEAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOKSAAAASFm8DImRAAAASDmvPP04DBAAAIVo0PQoBBAAAI1IuAwRAAkUiInUwgTATBcMTLeECN1IS7Hk9BfwDFePAAAQTJGcSBnOCJt7///////PAA0UIZnUOR/QhaDAAAUFSJWuaAg0gsjBSJ2F8MlYdoXGSLSRJY/PAAgUhS7XOM1IiAfPAAUUMSvOKm5yDfQIAAAAAA8wHAwUiTjUwjXQSNyRGMt4cQk0gOHATJOHEJNowBkUOSzH4Il4NJNI47zUiHhASLCJ6fEAABtbAAAAAJN94MlY2INY8/jUIKjUiQi+HBAAuIAAAAg0ggjfZIdMBlAOAAAAAAAAAItYXwz0i1hOSJyeXDnO @QC pD @uG #EB #EB #EB
+3G U17 ^uGQC !3G0 lh0iEUCQBAAAINI+C8AhiFAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDE6TAAAASLiICgHAAIVYyPUoLBAAAAZ/xH8QhQEAAAgUw/PASJmPSBG+/AAAAI1YU/jUi5jUwpjASF+/DOqNAAAASFK9DIGNAAAASDqvPP04xAAAAIVYyPQovAAAAI1IsAwRAAgUiXjUwnTASB4PSL6HCAZ/xB8AhLCAAAkUi4nUwojQS7+///////DAANFC2JlDy1JHSHbwBAAAAIN457j0gPLASJ6HCItIsg/RAAgUiRH0uBAAAAk00jzUiZj0gx/PSh4MSJCL4fEAAItIso/RAAgUiRH0uBAAAAk00jzUiZj0gx/PSh4MSJCL6fEAA4iAAAAASDCO+lh0xEUC4AAAAAAAAAMM #EB #EB #EB FFz2pD @uG FFz2pD @QC
+4G U18 ^uGQC !4G0 lh0iEUCQBAAAINI+C8Ah5EAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDEWRAAAASLiICgHAAIVYyPUYBBAAAAZ/xH8QhnDAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOGLAAAASFm8DIiKAAAASDmvPP0onAAAAIVo0PQYlAAAAI1IsAwRAAgUiPjUwnTASB4PSL6HCAZ/xBQnZAZ/xEUHYJlI+JFM6Ik0u////////AAQThgdS5AddHh0xGcAAAAASDeO+IlofIg0iQC+HBAQQ7GAAAAQSTPOTJmNSDG//IFiyIlIkg/RAAgLCAAAAINI44XGSHTQJgDAAAAAAAAww #EB #EB #EB FFz2pD @uG FFz2pD @QC
+5G U21 ^uGQC !5G0 lh0iEUCQBAAAINI+C8AhzEAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDE+QAAAASLiICgHAAIVYyPU4/AAAAAZ/xH8QhhDAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOuKAAAASFm8DIKKAAAASDmvPP0ImAAAAIVo0PQ4jAAAAIVAAcEAAIFc4Eg0iEhACoGAdohUiBjUwpjQS7+///////DAAMFS2IlT019EqCUnMoSQdXgLCAAAAINI44XGSHTQJgDAAAAAAAAww4CBAAAASDCO+lh0xEUC4AAAAAAAAAMM #QB #EB #EB #EB FFz2pD @uG FFz2pD @QC
+6G U4 ^7G8G !6G0 ItYB @8G IVIw1hASNWA @7G DPM
+9G U6 ^eG !9G0 VhUilrGAINI7IgUi9BPSLWE8M1IWQkbAAAAAxAM8J9QsLQ3BoD @eG rPOuHAAAAgUis31w
++G U2 ^ !+G0 IN4xQg0xHAAAAAAuHAAAAMM
+/G U2 ^ !/G0 4CAEAAww
+AH U2 ^ !AH0 #RA
+BH U2 ^ !BH0 xA8w
+CH A27 ^dAbA !CH0 IlI+Mt4RolUOw/wg3EAAAUFSJWuaAg0gsjSTFCMdFwUiBv+D5CEAAAw6I8wHEBAAIFd4IlT8yhf6FEAAAw0iQhFSLiEYNVo0PQ4aAAAAIVYy/VQ6hBAAAwUifzUiWj0aRDDSFKtfShUiRj0g6D0c3gUwpPAdUw0iewUifg0gGjASDeMCINY6BUH7INo4HQXKM9gteQEifg0gGHASDecAINo6BU36rLBSBn+AzjUpINo4HQXBIlY0zTaTFKddax0idBPTJiFWMlISoFDwIlI7dNMSrlPMIlYRozUiFBOTJ2E2oD @bA IlYRwj0iFhOTLWE4MtYTYz0idBfTFutf3kUg7DA8///DGGz///P #IC JtG8wgUiFhOTJ2E4Ml41oD @dA ItYRoz0iNB+6Ii0xA3////PSJyeXDnUiJvuixA8w
+DH A27 ^dAbA !DH0 IlI+Mt4RIlUOw/wgGFAAAUFSJWuaAg0gsjSTFCMdFwUiBv+D5CEAAAw6I8wHEBAAIFd4IlT8yhf6REAAAw0iQhDSLiEQNVo0PQobAAAAIVYy/VQ6kBAAAwUifzUiWjUiKjUwiTASFKtfShUiRj0g6D0c3gUwpPAdUw0iewUifg0gGjASDeMCINY6BUH7INo4HQXKM9gteQEifg0gGHASDecAINo6BU36rLBSBn+AzjUpINo4HQXBIlY0zTaTFKdddx0idBPTJiFOMlISIFDwIlI7dNMSBHOBIlYRozUiFBOTJ2E2Il4zoD @bA IlYRwj0iFhOTLWE4MtYTYz0idBfTFutf9kUg7DA8///DGuy///PSHDc/////IlI7dNcSBDOBIlYRozUiNBOTJeNTJaM6 @dA ItYRoz0iNBe6/9///j0xA3////PSJyeXDnUiJnuf////xA8w
+EH U13 ^ !EH0 Alo0IV4/PQY0AAAAIFo/ACAAA8QhEDAAAg0g6HwDFqLAAAQSJqfQ4iVRyIVSBDOIJFIyUllQUh0iHwUOA/AhSCAAAEj96CIAAAASBa+/AAAAIhbABEQABEQABg0DvaMSDqPQzVCSJeASDeMCINo6Ig0g6jQfvjUhSTnJAh4NIN4xBg0gqHQdzv+F5CIAAAASBn+Azj0qINo4HQXBIlY0zraS7GAAAAAgAAAANloWIk0xChRAAAAAJdsQgEAAAAQSHLEKAAAAgk0xCBVAAAAANloAxA8wIdMw+////PM #RA
+FH U21 ^eG8GiF !FH0 IV4/PQI2AAAA5iVRyIFSBHOIIFYyUllQUh0iXgUOK/QhEDAAAg0iPhQS7GAAAAAgAAAAMlT2PUYrAAAAIt4TYgUhJ/AhgCAAAg0iPBCSFm8DEOJAAAASLeEeIVIwPUohAAAAVhUilrGAINI7IhUi9BPSLWA @iF oiAdHgO @eG rLCSFCcdNxUjdA @iF IlYTgnLCAAAAxAM8J9QsLg0iNBOdNg0iFA @iF oiQdMve0I1YB @8G #CC @iF IdMABAAAAEDwIlI7dNM #JC #RA #RA
+GH U11 ^eGiF !GH0 #KC @iF oiAdHgO @eG rnBqGUXKI1YD @iF IlowINoyEAPSPEbE01ASLWA @iF oiQdVvu2xAMSJyeXDD #JC
+HH U2 ^9G+G6G !HH0 #BC @6G IlYRojUiHjO @9G ItYRoz0idBPTJiFKIl4xoD @+G #HA
+IH U22 ^9G+GCHDH6G/GJH !IH0 IVo9PQIxBAAAIV4/P44uBAAAIF4/AAAAA9whuGAAAUFSJWuaAg0gsjDSJ2H8IlYdojO @JH IVIwPUogBAAAoD @/G INI6Bg0xB/////PSpEMTL2F8JlzyPcoVBAAAJ1IDDg0gw/PShEMSJ2E8oD @6G IlYRgjUiHjO @9G ItYRgj0iAhCSL2E4MtYWwwUidhNSFC8DEWQAAAATL2F8JlzwPcI+AAAAMlC2MtYXYnUOD/whoDAAAg0iBBGTLmFQMlYXQrUj0hRAIl4zoD @CH IVIwPUYsAAAAItYdQj0gGHASL2H4oD @DH IVIwPUogAAAAItYRgz0iYBFTJ2FyNV4201VSDu//0dVSNuUAIlISQh0iAhDSL2E0IFc4EgUAIzUiYw0idBPTJiFCItYRgj0iNBNSDGcAIlISAh0iNhNTBkNSJiEMIl4xoD @+G ItYRoz0idhMTJiRMAjUis31wIl4xoD @+G #LC ItYfgjO @+G #IC ItYfgjO @+G #IC Il4zoD @+G IdMw8////jUis31w #LC #MC #RA
+KH U17 ^9GdA+G7G8G !KH0 ItYB @8G IVIwPUI1AAAAVhUilrGAINI7YwUjdA @7G MlYXwzUifjO @9G ItYRwj0iABESFC8DFOJAAAASLWE8ItIQghUhATXBpHIAAAASLWE8ItIe4g0iAhESL2E8MtYWYxUidhOTLmFaMlYXgjUh/T3JIVIw/Jw6ggUiGjUwmTA6 @dA ItYRwj0xAhDAAAAAIdMQIBAAAAATL2F6NV420xCTL2F4NV42/Jw6hk0azDDSL2H6oD @dA ItYRwj0xAhFAAAAAIdMQoBAAAAASL2H8oD @+G #AC #LA
+JH U14 ^eGiF !JH0 #KC @iF oiAdHgO @eG r3BqEUHNoKQdpgUjNA @iF IlowINoyCAPSPEbE01ASLWA @iF oiQdRvu1xAMSJyeXDD #HA #MC
+LH A13 ^9G+G6G !LH0 IV4/PQosAAAAVhUilrGAINI7YgUi9BP6 @6G IlYRojUiHjO @9G ItYRoj0iIhDSLCFQxY/6j8wHECAAAAAAIl49IF85EgUj8kDTLeATL2F8NlD20tASDacAIlj18B+6Ex0iHhASDqeAIlj19hBSJaNSBbOBIFQ8ItYMIl4NItYSIgUiPhASJCFQItISwwUKBjUiIBDSL2H6oD @+G #HA ItYfojO @+G #MC #RA
+MH A16 ^9G+G6G !MH0 IV4/PQYIBAAAIlj1PMIGBAAAVhUilrGAINI7ogUi9BPSJWH6IlYVgjO @6G IlYRYjUiHjO @9G ItYRYj0iIhDSLCFQxY/6i8wHACAAAAASJePSBfOBI1IP5w0iHw0idBfT5gNdOg0gGHAS5YNfgnOoAAAAMt4RIg0gqHATL2E4MtYXo3UKZ3UOBX3cIlj19hBSJaNSBbOBIFQ8ItYMIl4NItYSIgUiPhASJCFQItISgh0iQhFSrFPMIFg8IdsAAAAAAg0xChAAAAAAMtYXozUiaBBTL2F4MloWYwUiCBCSHLEKNAAAAg0gBHASJiEYItYfYjO @+G #HA ItYfYjO @+G #MC ItYfYjO @+G #MC #RA
+NH A34 ^bAdA !NH0 VhUilrGAINI7ogUi9BPSLeIAgEAAIVIw1RUMJvOMmBJSNaEGItIEIVo0PQ4kBAAAINo+//AhJGAAAgUj6FQSJOMSJCN8J9Qs7U3AIlY0IVYy01MSLWE8IlIiAASAAg0iFBPSLiICgEAAIlYToz0iYCBIBAATJ2F4Jl4yNV42PQ4CBAAAxA86k8wHECAAAAAAIlYwIFc4Gw0idhuSLyQGIdfw/DAAAQ3DINIwBw0idBOT5gNfbveBIlI7dNcSBuPAQAAAP0oEBAAAJF94MlYXYzUifjUwnbA6 @bA IlYRQjUhA/gjmDAAAgUPAA////whaDAAAgUiHj0i1hOSLWF4IFs4GgUhS7nUIlY0INo+AN3NIFc6DQHFMtoHMl4HINoxIg0gHjASDmeA1xOSDK+B0lCTPYrHEh4HINoxBg0gHHASDqeA1t+6SgUwpPw8IVKSDK+B0VASJG98ki0i1BOSBbuBItYfojO @dA ItYRwz0idBNTJiJCgEAAMtYXYzUiYCBIBAASLWE4IlI7dN8vAABAAgO @bA IVIw+lES9AA8///dBh0iNBPSJGICgEAAIdcgQASAAAEAAAQMAjUis31wIdMw4////jUis31w #IC IdMwy////jUis31w #IC
+OH A16 ^ !OH0 BZFSLeEWIt4fgVUMJneWAAAAm5yDfQIAAAAAA8wHABQTrFNMO1IFQ00iaBRTLKHGMlj8zJTS5s8ctk0g4HAd/00iahSTJ6dSDa+AJF86Ck0gjPQSD6fA0xRSDu/A0ZRTLKRS5IPdOk0gBHQS5kPfwGDwB51wIdMw5////HkXDj0xAn////fQeNM
+PH A58 ^JH9G+GOHCH6GNH/GBH !PH0 VhUilrGAINI7ohUi9BPSJWH6IlYVgzUiFhdQJuMTJ2F0IV4/PQ4JEAAAIVo9P4oHEAAAIFo/AAAAA9whRQAAA0UhbTnCJN4+B8QhCQAAAgO @JH IVIwPUI6DAAAoD @BH IlYRIjUhA/AhKPAAAgO @/G INI6Bw0idBdSDufA01DTL2F2NV42PUYYDAAAIdMw/////z0idBPTpgNTL2F6JlzwPcoODAAAItYRwzUAYjUiFBMSHXEuAAAAAs+XMtYXY3Uhb/AhhNAAAg0iNBPSFG8DFi0AAAASHH8/////IlSwMtYXonUOL/whlMAAAkUjMMASDC//IFSwIdMw/////z0idBPTpgNS5E8DHevAAAQSNSwCIlYRAjUiNhL6 @6G IlYRwi0i9hMSJaM6 @NH IlYRoiUhA/AifKAAAg0iFhMTLiJAgEAAMlYXgi0i9BL6 @9G MtYXQn0g7HwDFapAAAASLWEsItIQ4g0iNBLSLmEQIdsw/////Hj9rriZu8wHECAAAAAAP8BRAAASJePSBfOBI1IP4w0iHw0idhdT5gNdLg0gGHAS54MfgvOEIt4RIw0idhLT5gddDgUiyjUhS/Ai/HAAAgUiVhNSL2HsItYdgi0iVBPSL2EwMtYRQjO @OH IVIwPUIxBAAAMtYXQ3UhbX3JItYRwi0iABGSL2EsItYSAhUj0hQAItYfwiO @CH IVIwPU4fBAAAItYRwy0iYBCTJ2FmNV42PQYVBAAAMlI2Jt7///////PAAwUOY/wg/EAAAg0iFBLSL2EmINYwBgUiIBCTL2F0JN4+BUHSItYRwi0iAhDSL2EsItYSAh0gpHATL2F2Jlzy9NCTJqNSBLOBI1IFQgUiOjUwmTASBAPSLCDSJKDSLCECIloQIg0iFBLSJiEQItIQgh0iNBLSLmEWItG0wgUARz0idBKTJmBTL2FqMlYWIw0idBPTJmFEMtYXAzUiZhBTL2FuMlYWgw0idBNTJmFKItYTwi0gAHASJGEYIl4zoD @+G ItYRIj0iAiAIBAASL2EqIFc4GgUAIz0idBPTJiFCMtYXozUiYBBSHDEGBAAAAw0idBOTJiFIMtYXQzUiYhCTL2FuMlIWwg0xAhDAAAAAItYTYiUwhjASDmcAIlICItYRIj0iIiBIBAASDGcAIlIiYASAAg0iFhJSBDODMtYXoyUCYjUis31wItYfwiO @+G IdMw3////jUis31wItYfwiO @+G #IC ItYfwiO @+G IdMw5////jUis31wItYfwiO @+G #MC IlI7dNM #LC #MC IdcRY/////f6G3///j0xAv////PSJyeXDD #LC IdMw6////jUis31w #MC #MC #MC #MC
+QH A17 ^+G9G !QH0 VhUilrGAINI7ogUi9BPSJWH6IlYVgjUiNhNTJWE0oD @9G ItYRwj0iIhFSLCFYFFDwrfiZu8wHECAAAAAAmBZSrBPMI1INxgUi3j0i2w0idhOT54NdOk0gAHQS5ANfgn+qAAAAIt4dIw0idBOT54ddlz0idhdTFu9DEqHAAAQSDufA0FCSHfAAAAAAId8RIAAAAAASLeEKINI4Dg0gIzASJeEKrrGSLeHIM1oS/j0iQBDSpIPSJCFMNlDy9VTSrFNMIFQ0MtYGMl4HMtYWIwUifhATLmFEMl4XQw0iZhBTJ+FGMtYWgwUifBCTLmFKMl4XowUiIB26Xg0iHhCSDC+AItYTQjUwhLASJgMSJeEKItYfwjO @+G #AC
+GG U17 ^QHdA6G !GG0 VhUilrGAINI7IhUi9BPSJWH6IlYVgjUiNhNSLeICgEAAIlY8IFc4GwUjcgATJ2F0Jt4AJl4wJF44/DAAAwUidhMSBjOCIlYRAz0ifCAIBAATJ2FuoD @6G IlYRwy0idhcSDufA0xQSDu/APUomBAAArbETL2F4NV421FBSLWE0ItIQYgUhA/QhdGAAAg0iFBNSL2EwIFc4Ig0gJLASJiASL2HsItYd4i0iVheMJHEuBAAAAgO @QH ItYRQj0i4hASLCHEItIQog0g4HwDESUAAAQ6+CAAAw0idhdTFudd4g0iFBNSL2EwIFc4Ig0gJPASJiASL2HsItYd4i0iVheMJHEuCAAAAgO @QH IdMwz////jUis31wItYfwi0i1hLSLWF65KAAAAQQ4OAAAAA6 @QH ItYRQj0iNBMSBHOCIlICIdMQIAAAAAASHDEEAAAAAg0xAhBAAAAAIdMQgAAAAAASHDEKAAAAAg0xABDAAAAAItYRwj0iIiBIBAASDmeAIlIiYASAAg0xAP////PSJyeXDj0i9BLSLWHuItYVonbAAAAAFFDwoD @QH ItYRQj0iNBMSBHOCIlICIdMQIAAAAAASHDEEAAAAAg0xAhBAAAAAIdMQgAAAAAASHDEKAAAAAg0xABDAAAAAItYRwj0iIiBIBAASDmeAIlIiYASAAEDwIlI7dNM #NC oD @dA IVIwPU4s+///pz2///PSHDc9////IlI7dNM
+RH U12 ^AH !RH0 #OC @AH IVIwP4oiAAAAMtYXw3Uhb/gj9BAAAwUiZjUgh//DAAATJqNSBrODItIsIASAAg0iACBIBAASFaPdNhUOBPHSIFc4GgUAOj0iGgUwijASDqcAIlD01VCSLaEGINI+/T3DINIwBgUiGhRMAjUis31w #LC #NC #NC #NC
+SH U12 ^AH !SH0 #OC @AH IVIwP4YiAAAAMtYXw3Uhb/gj8BAAAwUiZjUgh//DAAATJqNSBrODItIsIASAAg0iACBIBAASFaPdMhUOBP3RIFc4GgUAOj0iGgUwijASDqcAIlD01RCSLaEGIVIw09ASDieAIloRYEDwIlI7dNM #LC #NC #NC #NC
+TH U17 ^GGAH !TH0 #OC @AH IVIwPgowAAAAPQIsAAAAItIiYGRAAgUhJ/QhUCAAAw0idBfTFu9DOuHAAAATJ6NSBa+/PAAAMlY2IFc6Mg0iQiAIBAASLiLEgEAAIVo00tES54/cGhUi3jUwnbASLShOIl41IF45/DAAAgUwqjAS5ocdcg0g/HAdGg0g/PQdQgUiHHj0xkMSJyeXpD @GG #NC #NC #NC IdMw2////jUis31w #NC #MC
+UH U25 ^GGAH !UH0 VhUilrGAINI74gUi9BfQJOPTJ2F6NV420pQSDufAPUoGBAAAoD @AH IlYRgnUiDjUhA/Ai5DAAA8AhZDAAAg0iAiZEBAASFC8DFeNAAAATJidSLuICgEAAIlYTYz0iYCBIBAATJ2F0Jl4yNV42PQYnAAAAIdcRIDAAAAASHXEwAAAAAEDwMtYXQzUOY/Qj3CAAAg0iFBMSBDuBMtYXYzUAYj0iIgUgh/PAAAASDmfA0ZASDm/A15CSLCEIMtYXwzUOYXXIItYfgj0i1BMSL2E66GAAAAA6 @GG IVIw11DSLWEyrTASLWEyItYTAj0gBHASJWEyIlYTAjUiIz0idBNT5g9DMm4////6+gUis31w #HA IlI7dNMSHD88////rTMSHDs9////IlI7dNM #MC #MC ItYRIvOv
+VH U24 ^GGAH !VH0 VhUilrGAINI74EUi7zUidBfTFuNdKk0g7HwDFaQAAAA6 @AH IlYRonUiDjUhA/AilDAAA8AhFDAAAg0iAiZEBAASFC8DFOMAAAATJidSLuICgEAAIlYTgz0iYCBIBAATJ2F2Jl4yNV42PQYiAAAAIdcRQDAAAAASHXEyAAAAAEDwMtYXYzUOY/QjjCAAAg0iFhMSBDuBMtYXgr0iEgBSl8PAAAASDifA0xASDi/A0ZASLWE0r/BSL2H6ItYdIj0iNBvuBAAAAgO @GG IVIw1NDSLWE0ItYTIj0gBHASJWE0IlYTIjUiIz0idhNT5gNfduuPIlI7dNM #HA IlI7dNMSHD88////rjMSHDs9////IlI7dNM #MC #MC ItYRQvOv
+WH A34 ^ !WH0 IV4/PQYDBAAAIlI+INI4wj0gn/gZP8Owz/wbIY2D0hsZE9w1ZjUi5n00r3Uhb/QhUDAAAkLEAAAAIlS+z/wbIBhZPQHym9w1RjUhS/QhsCAAAg0gADCSDGMEoCBdMN/DvhgZPQHym9w1RjUhS/QhBCAAAg0gADBSDGMEr3yDfAw8P8GCm9AdIP/DvBFEm9AdQb2DvltZPsu2m9w1TjUhSXXGINIwgg0gBDCSBmPAAAQA81MSHD8/////Db2DXHMSFCcdbg0gBDhZPctwBtLQAAAAI9AvAn0DENMSBE86IMPSPwLwIFQwIFY+AAAAB0nHIlIyDD #PC #PC zn0D8O8w #RA #RA
+XH A44 ^ !XH0 I1oRQgUOQ/gjICAAAg0g6DRfwseGm5yDfQIAAAAAAAJSPYLB3gUOITXEINoxBgUOWzX7IdMw4////PM #QC INo6QkUiLnUgj/PAAAQTptdABEQAml0DuNsZPAHwAM/DvxwFm9AdIb2DXHMSJGPSpENSTjOSFCcdIg0xAj/////w #RC Jl4yJF44/DAAA0UabHQABEgZJ9gbDb2DwBMAz/wbMcjZPQHym9w1BjUhA/QhiDAAAg0gGDx6s8wHABw8P8GD3Y2D0h88P8GV3AhZPQH0m9wbZb2DrrtZPc9wIVIw19ASDaMII1oRggUOQ73zrrjZPcdwIVIw1FCSDaMEm9w1CH0uABAAAg0D8CcSPQ0wIFgxIFs5DgUiwPM #RC I1oRQgUOQ/nFz/wbMcjZPQHym9w1BjUhAXHQINoxQgUOW33HINo6QM/DvxwFm9AdIb2DXHMSJGPSpENSTjOSFCcdIg0xAj/////w #RC #RC #RC
+YH A57 ^ !YH0 IlizJlD8P84tCAAAVhUiljmVaplWINI74hUidBPTJWH6MlYfgzUilhNTJ2G0I1YQ/z0D2qBTJ2FyM9gtUpw/J1IWPgUOz/wjOJAAAgUiFBaSBO+/AAAAIhbABEQABEQABw0DvitZJ9gbDb2DsBMSLWEoNl40JF44/DAAA0UabHQABEgZJ9gbLb2DwlMAprRAAAgZu8wHECAAAAAAP8BQAMvQP8GFHY2D0BtZPct2N1INAMvQP8GF3Y2D0FtZE9w1yzUIznOlAAAAP8BgAAAAAMPTPw78P1INwg0g5LwDEWKAAAQQ/GAAAAQQ8GAAAAw6kYmLP8BhAAAAAAwDfQEAA8UjsQjTLyyLOtIDi0UONXHEJNIxI0UjsRCCJlTx+F+6DUUM/3Uh/THKrzxDfQEAA8UjMQjTPYLDP40D2yiINlT61tQSDScAJlDx8R+6DUUM/3Uh/XnEM14S/zUILjUhb/Qhq9///vOQJFs5DwUiwj0idBPTLWH6MtYfgz0ilhNTL2G0IlI7dNcSBb+AMlI8ItYXwz0i1hOTL2H4MtYZYz0itBNSJyeXDn0gADRSNi1DIlz8P445+///pzNAAAgZQ60D2ywBMtYXI3UOZ/QhEDAAA0UjMAgTPYLDP0UOR/QhyCAAAg0g5LwDEiIAAAQQ5GAAAAwuBAAAAsuGP8BRAAQTNSDGOtIN3w0i8oRT54fdPg0gDjATNOHCJljx+J+6DUUMJ3UhJTXKr3hZP8BRAAQTNSDGO9gt0cDTPYLPa0UO+X3CIN4wBgUODzH5rPQRxkcTFmMdAlUwgPATJCMSL2F8MtYdoz0i9BOTLWG2MtYbQjUis31wJFM4DwUiAj0idBPTLWH6MtYfgz0ilhNTL2G0IlI7dNcSDCcAJlD8P4YH////IdMw4////j0idBPTLWH6MtYfgz0ilhNTL2G0IlI7dNM #SC
+ZH U22 ^XHYH !ZH0 IlI+INI8CgUixj0gxLASJgMSJANqH8QhACAAAg0iHZASL6kBIFs+DknAxINSFmMdWx0iH5PTL6k/NVIw4ZASDesDrTASL+nDNVYy4ZASDasDrTASLanDINY+BUHHIljw8hASHDM+////Dj0D26ASJaNSJKc6 @XH JlI0Ilo8IloxpD @YH Iljw/hASBL+AIlI0DD #SC #TC
+aH A30 ^pC !aH0 IlI+INI8CgUiRj0gxLASJgMSJAPqH8QhmFAAAgUw+PASLekBItoSGgUOI/AjLFAAAgUKIjUOG/wh/EAAAg0iFA @pC Mt4R+z0iK5fTFCMeGg0gH7w6Eg0i/5ASBcfTFmMeGg0gC7w6Eg0iS5ASDmPE8JWM2veKm9wHECAAAAAAz/wbEcz8P8GDyY2D0FsZE9w1AnUg4///AAQdPg0gGDBTNaEEJlDy+d96Gg7BAAAADP/DvR0DwP/DvxkCwb2D0FsZPcNyIFY+//PAAUXADD #LA INY+I8Qj3BAAAg0g5TQfMh0g5LQfcg0g5HAdBMMSPY7DI9gtSgUORr7BAAAAI9QRCPMSPc7NM9wtCwUMGj0D3y3D+j0gpLASPcLDKgUMPjUC+r7BAAAAI9QRCP8i3Q0iCwUMGD0i89A/INY6EA0iMoASx8MSJ4vuHAAAAg0DFJ8wIt4NMtoAMFjxItIfPgPSDmOCItIDKgUMPjUC+r7BAAAAI9QRCPM #LA #TC
+bH U11 ^XH !bH0 IlI+INI8CgUixjUCRjUCIj6B1xESB7/AIt4RGgUh2jXOIljx9xCSL+k/IVYy4ZASN+kDrTASL+kDIl4zIFs+DgUiRjUgh/PAAAASJKc6 @XH #SC #TC #TC
+cH U21 ^XH !cH0 IlI+INI8CgUCwnUiQnUCIzUCAj6B1pFSLekBIFs/DgUw6PQeCEj0Iljw+NASJKMSFafeCEj9Ilj1+NASJaNS5YNdmg0iH5PSFCMeGgUjH5w6Eg0iH5ASJeMSBn/AIFY4/DAAAkO @XH #SC #TC
+dH A19 ^ !dH0 IlI+INI8CgUCwj6BPUIbAAAAIFs/Dg0iHZASFa/DIWFAAAAS5YcfLh0iP5PSFmMeGgUjP5w6yg0iP5w6s8wHAg0D2SRMINo+gQnGINo+JQHFINo+KQnDINo+NQHCIFs5DgUiwPMSDacAIljx8JNSBD+ADjUwgPww #TC #TC
+eH A42 ^ &37:QE &38:QE &39:QE !eH0 .A .LfH .N2314885530818453536 .N2314885530818453536 .A .LgH .N2459565876494606882 .N2459565876494606882 .A .LhH .N6655295901103053916 .N6655295901103053916 IlI+INI8CgUixjUCRjUCIj6BPU4ABAAAIt4RGgUw+PASBr/A5JQMSjUOC/3AIlI0IVo95JQM2jUOG73AIloxIljxPQozAAAAIt4T+jUhJjnBI14TOsOBIt4TOgUjWBBS5I8DPyJAAAw8P8WB @fH z/wbNA @gH z/wbVA @hH rzjZu8wHECAAAAAAP8BQAM/DvxRMm9wbgb2DkNuZP826m9Adpb2D0ptZPs+6m9w6lb2DXTNSFKddPg0gGDBSNaFEIljw+l867MPSPwrwIFgxIFs5DgUiwP86p8wHEBAAI9gtUEDSDqPI8NCSBqPgAAAA9pBSDqvI0RBSDqPX05ASDacAIljx8dNSBD+ADD #QC IFM4DMM #TC
+iH A34 ^ &27:QE &28:QE &29:QE &30:QE &31:QE !iH0 .A .LjH .N2459565876494606882 .N2459565876494606882 .A .LkH .N72340172838076673 .N72340172838076673 .A .LlH .N2821266740684990247 .N2821266740684990247 .A .LmH .N144680345676153346 .N144680345676153346 .A .LnH .N4485090715960753726 .N4485090715960753726 IlI+INI8CgUCwj6BPUYEBAAAIFs/Dg0iHZASFafeCEj9IljxP0Y8AAAAIt4T+jUhJjnBI14TOsOBIt4TOgUjWBBS5I8DPyLAAAw8P8WB @jH z/wbNA @kH z/wbVA @lH z/wbdA @mH z/wblA @nH rLkZu8wHECAAAAAAmB58P8GLxY2DvVvZPQH8m9wb9b2DrnvZPQn+m9w6rb2D0xuZPse/m9w63b2DXbNSFKddPg0gGDBSNaFEIljw+F86FNPSPwrwIFgxIFs5DgUiwP86zYmLP8BhAAAAAAwDfAASPYLFxg0g6LCdogUiXj0gPHASD+/J0tBSDqsAINo++QXEINoxBgUOGzX1IdMw4////PM #QC #SC #TC
 oH U2 ^ !oH0 xA8w
+pH U2 ^ !pH0 xA8w
 *RA U11 &8:MA !RA0 .A .LUA .N8224 .N0 .N2 .N0 VhUilrGAINI7ogUi9BOSJWH2I1YB @UA #JA @QA #KA #CA IlYTojUiVBPSJesvCAAAAg0xFhvAAAAAI1YVojO @SA Bt7BAAAAMlYXwzUidh+6UC
 *aE U16 $14:GZUS6Aib1xGbgA3bp5GdlJnC $15:GZUS6ACbl52Z0hGIvJHIjFGchNWa0lHIvVHdg8mZgI2b15GZzpA !aE0 #1A BdF #UC @aC #HB @YC #IB @aC #JB @YC #KB @YC #LB @zC #MB @zC #NB @zC #OB @zC #PB @ND I1YP @cE #dA @TC #2A I1YP @dE #dA @TC #2A I1YP @cE #dA @TC #2A
 *fE U15 $13:GZUS6ACbl52Z0hGIvJHIjFGchNWa0lHIvVHdg8mZgI2b15GZzpA $14:GZUS6Aib1xGbgA3bp5GdlJnC !fE0 #1A BdFSDyOQIl48Jlo1Jl4zMlYRYzUiNBNSHXE+FAAAAgO @aC #SB @YC #TB @YC #UB @aC #VB @YC IlYRoi0i9BN6 @YC #WB #XB #YB @zC ItYfwi0i1BK6 @zC #ZB #aB @gE I1YP @bE #dA @TC #2A I1YP @cE #dA @TC #2A
@@ -247342,54 +247364,56 @@ oH U2 ^ !oH0 xA8w
       (list 7 "rt_lib_shutdown")
       (list 0 (cat pfx "alien_last_error"))
       (list 7 "rt_lib_last_error")
-      ;; rt_lib_enter() -> (rax=tc, rdx=old_gs): inline fast-path pthread_getspecific + switch gs_base to tc.
-      ;; Plain loads of rt_lib_init_state and rt_lib_tc_key have acquire semantics under x86-64 TSO, pairing
-      ;; with the release store to rt_lib_init_state after pthread_key_create in rt_lib_init.
+      ;; rt_lib_enter() -> (rax=tc, rdx=old_gs): frameless inline fast-path pthread_getspecific + switch gs_base to tc,
+      ;; skipping wrgsbase and ARCH_SET_GS when old_gs == tc. Plain loads of rt_lib_init_state and rt_lib_tc_key have
+      ;; acquire semantics under x86-64 TSO, pairing with the release store in rt_lib_init.
       (list 0 "rt_lib_enter")
-      (list 18 3)
-      (list 12 4 16)
+      (list 12 4 8)
       (list 16 0 "rt_lib_init_state")
       (list 10 0 1)
       (list 5 "ne" ".Lrt_lib_enter_slow")
       (list 16 7 "rt_lib_tc_key")
       (list 9 "pthread_getspecific")
-      (list 10 0 0)
-      (list 5 "ne" ".Lrt_lib_enter_got")
-      (list 0 ".Lrt_lib_enter_slow")
-      (list 9 "rt_lib_attach_tc")
-      (list 10 0 0)
-      (list 5 "e" ".Lrt_lib_enter_fail")
+      (list 28 0 0)
+      (list 5 "e" ".Lrt_lib_enter_slow")
       (list 0 ".Lrt_lib_enter_got")
-      (list 1 3 0)
       (list 16 11 "rt_has_fsgsbase")
-      (list 10 11 0)
+      (list 28 11 11)
       (list 5 "e" ".Lrt_lib_enter_prctl")
       (list 177 2)
-      (list 178 3)
-      (list 1 0 3)
-      (list 11 4 16)
-      (list 19 3)
+      ;; Skip serializing wrgsbase when old_gs == tc (already installed).
+      (list 22 0 2)
+      (list 5 "e" ".Lrt_lib_enter_gs_done")
+      (list 178 0)
+      (list 0 ".Lrt_lib_enter_gs_done")
+      (list 11 4 8)
+      (list 21)
+      (list 0 ".Lrt_lib_enter_slow")
+      (list 9 "rt_lib_attach_tc_slow")
+      (list 28 0 0)
+      (list 5 "ne" ".Lrt_lib_enter_got")
+      (list 163 2 2)
+      (list 11 4 8)
       (list 21)
       (list 0 ".Lrt_lib_enter_prctl")
+      (list 1 8 0)
+      (list 12 4 16)
       (list 4 0 158)
       (list 4 7 4100)
       (list 1 6 4)
-      (list 11 6 8)
       (list 53)
+      ;; Load old_gs from the ARCH_GET_GS stack word; skip ARCH_SET_GS when old_gs == tc.
+      (list 2 2 4 0)
+      (list 22 8 2)
+      (list 5 "e" ".Lrt_lib_enter_prdone")
       (list 4 0 158)
       (list 4 7 4097)
-      (list 1 6 3)
+      (list 1 6 8)
       (list 53)
-      (list 1 0 3)
-      (list 2 2 4 8)
-      (list 11 4 16)
-      (list 19 3)
-      (list 21)
-      (list 0 ".Lrt_lib_enter_fail")
-      (list 163 0 0)
-      (list 163 2 2)
-      (list 11 4 16)
-      (list 19 3)
+      (list 2 2 4 0)
+      (list 0 ".Lrt_lib_enter_prdone")
+      (list 1 0 8)
+      (list 11 4 24)
       (list 21)
       ;; rt_lib_run_init_on_tc(tc in rdi) -> 0 on success, -1 on caught trap (runs on temporary init TC)
       (list 0 "rt_lib_run_init_on_tc")
@@ -247578,6 +247602,132 @@ oH U2 ^ !oH0 xA8w
             (list 19 15) (list 19 14) (list 19 13) (list 19 12) (list 19 5) (list 19 3)
             (list 163 0 0)
             (list 21)))))))
+
+;; Emit Linux tc-r15 pthread start trampoline (`rt_thr_pthread_start(void *desc)`): pins r15=tc with zero %gs,
+;; rdgsbase, wrgsbase, or arch_prctl touches and never scrubs r15=7.
+(def xa-be-x64-emit-pthread-start-tramp-r15 (sa-p)
+  (xa-append-fast
+    (list
+      (list 0 "rt_thr_pthread_start")
+      (list 18 3) (list 18 5) (list 18 12) (list 18 13) (list 18 14) (list 18 15)
+      (list 12 4 24)
+      (list 3 4 8 7)
+      (list 2 15 7 16)
+      (list 3 15 0 15)
+      (list 2 0 7 24)
+      (list 3 15 70032 0)
+      (list 70 12 16)
+      (list 70 13 24)
+      (list 70 0 504)
+      (list 10 0 0)
+      (list 5 "ne" ".Lrt_thr_start_slok")
+      (list 1 0 4)
+      (list 12 0 262144)
+      (list 71 504 0)
+      (list 0 ".Lrt_thr_start_slok"))
+    (xa-append-fast (if sa-p (cons (list 1 3 15) (xa-be-x64-pthread-sa-link-ir)) nil)
+      (xa-append-fast
+        (list
+          (list 2 10 4 8)
+          (list 2 0 10 0)
+          (list 2 7 10 8)
+          (list 4 5 0)
+          (list 4 3 7) (list 4 14 7)
+          (list 59 0))
+        (xa-append-fast (if sa-p (cons (list 1 3 15) (xa-be-x64-pthread-sa-unlink-ir)) nil)
+          (list
+            (list 11 4 24)
+            (list 19 15) (list 19 14) (list 19 13) (list 19 12) (list 19 5) (list 19 3)
+            (list 163 0 0)
+            (list 21)))))))
+
+;; Emit tc-r15 internal `rt_lib_run_init_on_tc(rdi=tc) -> 0/-1` (shared by POSIX tc-r15 and Win64).
+(def xa-be-x64-emit-tc-r15-run-init ()
+  (list
+    (list 0 "rt_lib_run_init_on_tc")
+    (list 18 3) (list 18 5) (list 18 12) (list 18 13) (list 18 14) (list 18 15)
+    (list 12 4 8)
+    (list 1 5 4)
+    (list 1 15 7)
+    (list 70 12 70016)
+    (list 70 13 70024)
+    (list 4 3 7) (list 4 14 7)
+    (list 1 10 4)
+    (list 4 11 0)
+    (list 3 4 0 11)
+    (list 20 0)
+    (list 12 4 24)
+    (list 3 5 -16 10)
+    (list 71 344 5)
+    (list 71 352 4)
+    (list 15 11 ".Lrt_init_catch")
+    (list 71 360 11)
+    (list 150 320 3)
+    (list 9 "rt_lib_init_globals_on_tc")
+    (list 71 70016 12)
+    (list 71 70024 13)
+    (list 2 10 5 -16)
+    (list 1 4 10)
+    (list 4 0 0)
+    (list 7 ".Lrt_init_done")
+    (list 0 ".Lrt_init_catch")
+    (list 4 3 7) (list 4 14 7)
+    (list 1 7 0)
+    (list 9 "rt_ffi_set_last_err_val")
+    (list 4 7 0)
+    (list 9 "rt_ffi_cleanup_unwind")
+    (list 71 70016 12)
+    (list 71 70024 13)
+    (list 2 10 5 -16)
+    (list 1 4 10)
+    (list 4 0 -1)
+    (list 0 ".Lrt_init_done")
+    (list 11 4 8)
+    (list 19 15) (list 19 14) (list 19 13) (list 19 12) (list 19 5) (list 19 3)
+    (list 21)))
+
+;; Emit POSIX tc-r15 internal `rt_lib_enter` (inline rt_lib_init_state==1 -> pthread_getspecific fast path,
+;; tail-jumping to rt_lib_attach_tc_slow on miss; zero %gs/FSGSBASE/arch_prctl) and `rt_lib_run_init_on_tc`.
+(def xa-be-x64-emit-posix-r15-lib-helpers ()
+  (xa-append-fast
+    (list
+      (list 0 "rt_lib_enter")
+      (list 12 4 8)
+      (list 16 0 "rt_lib_init_state")
+      (list 10 0 1)
+      (list 5 "ne" ".Lrt_lib_enter_slow")
+      (list 16 7 "rt_lib_tc_key")
+      (list 9 "pthread_getspecific")
+      (list 28 0 0)
+      (list 5 "e" ".Lrt_lib_enter_slow")
+      (list 11 4 8)
+      (list 21)
+      (list 0 ".Lrt_lib_enter_slow")
+      (list 11 4 8)
+      (list 7 "rt_lib_attach_tc_slow"))
+    (xa-be-x64-emit-tc-r15-run-init)))
+
+;; Emit Win64 COFF internal `rt_lib_enter` (inline rt_lib_init_state==1 -> TlsGetValue(rcx) with 32B shadow space
+;; + 8B alignment, tail-jumping to rt_lib_attach_tc_slow on miss; called inside GetLastError/SetLastError) and
+;; `rt_lib_run_init_on_tc`.
+(def xa-be-x64-emit-win64-lib-helpers ()
+  (xa-append-fast
+    (list
+      (list 0 "rt_lib_enter")
+      (list 12 4 40)
+      (list 16 0 "rt_lib_init_state")
+      (list 10 0 1)
+      (list 5 "ne" ".Lrt_lib_enter_slow")
+      (list 16 1 "rt_lib_tc_key")
+      (list 9 "TlsGetValue")
+      (list 28 0 0)
+      (list 5 "e" ".Lrt_lib_enter_slow")
+      (list 11 4 40)
+      (list 21)
+      (list 0 ".Lrt_lib_enter_slow")
+      (list 11 4 40)
+      (list 7 "rt_lib_attach_tc_slow"))
+    (xa-be-x64-emit-tc-r15-run-init)))
 
 ;; Emit SysV standalone `rt_lib_enter` stub: checks the main-thread stack anchor (`rt_sa_main_tc`/`rt_sa_main_sp_hi`)
 ;; lock-free and falls back to live spawned threads in `rt_sa_thr_head` under `rt_sa_thr_lock`, returning `old_gs` in
@@ -248025,8 +248175,174 @@ oH U2 ^ !oH0 xA8w
                (cons (list 4 0 on-err) acc))))
     (if fp-ret-p (cons (list 168 0 0) r0) r0)))
 
+;; Emit Win64 FFI v2 TC entry setup (4-slot fast path when TC[70040]==TC[70072]==TC[70064]==0, else 15-slot
+;; reentrant path); reuses SEH-described [r10+256] strictly after SetLastError finishes as the fast/reentrant flag.
+(def- xa-be-x64-tramp-win64-entry-onto (c-sym tc-offs base-off acc)
+  (let* ((l-reent-in (cat ".Ltramp_rin_" c-sym))
+         (l-body (cat ".Ltramp_body_" c-sym))
+         (l-catch-f (cat ".Ltramp_catf_" c-sym))
+         (l-catch-r (cat ".Ltramp_catr_" c-sym))
+         (l-clr-in (cat ".Ltramp_clrin_" c-sym)))
+    (->>
+      (->> acc
+        (cons (list 70 0 70040))
+        (cons (list 70 11 70072))
+        (cons (list 25 11 0))
+        (cons (list 70 1 70064))
+        (cons (list 25 11 1))
+        (cons (list 5 "ne" l-reent-in))
+        (cons (list 142 10 256 0))
+        (cons (list 150 70040 1))
+        (cons (list 70 11 320))
+        (cons (list 3 5 (fx- base-off 16) 11))
+        (cons (list 70 11 504))
+        (cons (list 3 5 (fx- base-off 24) 11))
+        (cons (list 70 11 65496))
+        (cons (list 3 5 (fx- base-off 80) 11))
+        (cons (list 70 11 216))
+        (cons (list 3 5 (fx- base-off 96) 11))
+        (cons (list 71 344 5))
+        (cons (list 71 352 4))
+        (cons (list 15 11 l-catch-f))
+        (cons (list 71 360 11))
+        (cons (list 14 2 15 8704))
+        (cons (list 142 2 0 0))
+        (cons (list 3 2 8 5))
+        (cons (list 3 2 16 4))
+        (cons (list 15 0 "rt_bad_ret"))
+        (cons (list 3 2 24 0))
+        (cons (list 71 208 2))
+        (cons (list 7 l-body))
+        (cons (list 0 l-reent-in))
+        (cons (list 142 10 256 1))
+        (cons (list 11 0 1))
+        (cons (list 71 70040 0)))
+      (xa-be-x64-tramp-save-tc tc-offs 0 base-off)
+      (cons (list 150 63392 0))
+      (cons (list 150 320 3))
+      (cons (list 150 200 0))
+      (cons (list 150 224 0))
+      (cons (list 71 344 5))
+      (cons (list 71 352 4))
+      (cons (list 15 11 l-catch-r))
+      (cons (list 71 360 11))
+      (xa-be-x64-tramp-catch-barrier-onto c-sym)
+      (cons (list 0 l-body))
+      (cons (list 70 11 70048))
+      (cons (list 28 11 11))
+      (cons (list 5 "e" l-clr-in))
+      (cons (list 9 "rt_ffi_clear_last_err"))
+      (cons (list 0 l-clr-in)))))
+
+;; Emit Win64 FFI v2 normal-return TC restoration with inline TC[70064] cleanup guards (4-slot fast vs 15-slot reentrant).
+(def- xa-be-x64-tramp-win64-exit-onto (c-sym tc-offs base-off outer-off acc)
+  (let* ((l-reent-ex (cat ".Ltramp_rex_" c-sym))
+         (l-cln-f (cat ".Ltramp_clnf_" c-sym))
+         (l-cln-r (cat ".Ltramp_clnr_" c-sym))
+         (l-epi-ok (cat ".Ltramp_epok_" c-sym))
+         (l-clr-ex (cat ".Ltramp_clrex_" c-sym)))
+    (->>
+      (->> acc
+        (cons (list 2 10 5 outer-off))
+        (cons (list 2 11 10 256))
+        (cons (list 28 11 11))
+        (cons (list 5 "ne" l-reent-ex))
+        (cons (list 70 11 70064))
+        (cons (list 28 11 11))
+        (cons (list 5 "e" l-cln-f))
+        (cons (list 163 7 7))
+        (cons (list 9 "rt_ffi_cleanup_unwind"))
+        (cons (list 0 l-cln-f))
+        (cons (list 150 208 0))
+        (cons (list 150 200 0))
+        (cons (list 150 224 0))
+        (cons (list 2 11 5 (fx- base-off 16)))
+        (cons (list 71 320 11))
+        (cons (list 2 11 5 (fx- base-off 24)))
+        (cons (list 71 504 11))
+        (cons (list 2 11 5 (fx- base-off 80)))
+        (cons (list 71 65496 11))
+        (cons (list 2 11 5 (fx- base-off 96)))
+        (cons (list 71 216 11))
+        (cons (list 150 70040 0))
+        (cons (list 7 l-epi-ok))
+        (cons (list 0 l-reent-ex))
+        (cons (list 2 7 5 (fx- base-off 112)))
+        (cons (list 70 11 70064))
+        (cons (list 22 11 7))
+        (cons (list 5 "e" l-cln-r))
+        (cons (list 9 "rt_ffi_cleanup_unwind"))
+        (cons (list 0 l-cln-r)))
+      (xa-be-x64-tramp-restore-tc tc-offs 0 base-off)
+      (cons (list 70 11 70040))
+      (cons (list 12 11 1))
+      (cons (list 71 70040 11))
+      (cons (list 0 l-epi-ok))
+      (cons (list 70 11 70048))
+      (cons (list 28 11 11))
+      (cons (list 5 "e" l-clr-ex))
+      (cons (list 9 "rt_ffi_clear_last_err"))
+      (cons (list 0 l-clr-ex))
+      (cons (list 71 70016 12))
+      (cons (list 71 70024 13))
+      (cons (list 2 10 5 outer-off)))))
+
+;; Emit Win64 FFI v2 nogc fast and reentrant catch handlers (2-root: scrub rbx, r14; never touch r15).
+(def- xa-be-x64-tramp-win64-catch-onto (c-sym tc-offs base-off outer-off acc)
+  (let* ((l-catch-f (cat ".Ltramp_catf_" c-sym))
+         (l-catch-r (cat ".Ltramp_catr_" c-sym))
+         (l-epi-er (cat ".Ltramp_eper_" c-sym))
+         (af (->> acc
+               (cons (list 0 l-catch-f))
+               (cons (list 4 3 7))
+               (cons (list 4 14 7))
+               (cons (list 1 7 0))
+               (cons (list 9 "rt_ffi_set_last_err_val"))
+               (cons (list 2 7 5 (fx- base-off 80)))
+               (cons (list 4 6 1))
+               (cons (list 9 "rt_arena_unwind_to_depth"))
+               (cons (list 163 7 7))
+               (cons (list 9 "rt_ffi_cleanup_unwind"))
+               (cons (list 150 208 0))
+               (cons (list 150 63392 0))
+               (cons (list 150 200 0))
+               (cons (list 150 224 0))
+               (cons (list 2 11 5 (fx- base-off 16)))
+               (cons (list 71 320 11))
+               (cons (list 2 11 5 (fx- base-off 24)))
+               (cons (list 71 504 11))
+               (cons (list 2 11 5 (fx- base-off 80)))
+               (cons (list 71 65496 11))
+               (cons (list 2 11 5 (fx- base-off 96)))
+               (cons (list 71 216 11))
+               (cons (list 71 70016 12))
+               (cons (list 71 70024 13))
+               (cons (list 150 70040 0))
+               (cons (list 2 10 5 outer-off))
+               (cons (list 7 l-epi-er))))
+         (ar (->> af
+               (cons (list 0 l-catch-r))
+               (cons (list 4 3 7))
+               (cons (list 4 14 7))
+               (cons (list 1 7 0))
+               (cons (list 9 "rt_ffi_set_last_err_val"))
+               (cons (list 2 7 5 (fx- base-off 80)))
+               (cons (list 4 6 1))
+               (cons (list 9 "rt_arena_unwind_to_depth"))
+               (cons (list 2 7 5 (fx- base-off 112)))
+               (cons (list 9 "rt_ffi_cleanup_unwind")))))
+    (->> (xa-be-x64-tramp-restore-tc tc-offs 0 base-off ar)
+      (cons (list 150 70048 1))
+      (cons (list 71 70016 12))
+      (cons (list 71 70024 13))
+      (cons (list 70 11 70040))
+      (cons (list 12 11 1))
+      (cons (list 71 70040 11))
+      (cons (list 2 10 5 outer-off))
+      (cons (list 0 l-epi-er)))))
+
 ;; Emit Win64 C-ABI export-c / callback trampoline with explicit `:on-error` sentinel (saves nonvol GPRs + xmm6..15,
-;; preserves LastError, pins r15=tc).
+;; preserves LastError, pins r15=tc, uses 4-slot fast path when TC[70040]==TC[70072]==TC[70064]==0).
 (def xa-be-x64-emit-export-c-tramp-win64-err (c-sym alien-fn params ret-ty on-err)
   (let* ((nparams (xa-list-len params))
          (m-slots (if (fx> nparams 0) nparams 1))
@@ -248036,17 +248352,11 @@ oH U2 ^ !oH0 xA8w
          (frame-sz (if (fx= (fxand raw-frame 15) 0) raw-frame (fx+ raw-frame 8)))
          (tc-offs '(208 63392 320 504 344 352 360 376 384 392 65496 200 216 224 70064))
          (l-fail (cat ".Ltramp_fail_" c-sym))
-         (l-catch (cat ".Ltramp_catch_" c-sym))
-         (l-clr-in (cat ".Ltramp_clrin_" c-sym))
-         (l-clr-ex (cat ".Ltramp_clrex_" c-sym))
-         ;; Win64 prologue: push 8 nonvol GPRs, sub rsp 264, save xmm6..15 at [rsp+32..176]
          (a0 (xa-be-x64-win64-save-xmms 6
                (list (list 12 4 264)
                      (list 18 15) (list 18 14) (list 18 13) (list 18 12)
                      (list 18 6) (list 18 7) (list 18 5) (list 18 3)
                      (list 0 c-sym))))
-         ;; rbp = post-prologue rsp (SEH SET_FPREG, constant until the epilogue so body rsp moves stay unwindable).
-         ;; Spill volatile Win64 args (rcx,rdx,r8,r9 -> 192..216; xmm0..3 -> 224..248), preserve LastError around rt_lib_enter
          (a1 (->> a0
                (cons (list 1 5 4))
                (cons (list 3 4 192 1))
@@ -248065,15 +248375,10 @@ oH U2 ^ !oH0 xA8w
                (cons (list 9 "SetLastError"))
                (cons (list 10 15 0))
                (cons (list 5 "e" l-fail))
-               ;; Load hp/hl, inc ffi-depth, scrub 2 GC root regs (rbx, r14; never touch r15!)
                (cons (list 70 12 70016))
                (cons (list 70 13 70024))
-               (cons (list 70 11 70040))
-               (cons (list 11 11 1))
-               (cons (list 71 70040 11))
                (cons (list 4 3 7))
                (cons (list 4 14 7))
-               ;; Build counted inner Alien frame at tramp_fp = rbp = outer_c_rsp: [rbp]=0, [rbp-8]=M
                (cons (list 1 10 4))
                (cons (list 4 11 0))
                (cons (list 3 4 0 11))
@@ -248081,45 +248386,14 @@ oH U2 ^ !oH0 xA8w
                (cons (list 12 4 (fx+ frame-sz 8)))
                (cons (list 3 5 outer-off 10))))
          (a2 (xa-be-x64-tramp-nil-slots 0 m-slots a1))
-         (a3 (xa-be-x64-tramp-save-tc tc-offs 0 base-off a2))
-         ;; Initialize active trampoline TC state, install the catch target and push a catch-return barrier record.
-         (a4 (->> a3
-               (cons (list 150 63392 0))
-               (cons (list 150 320 3))
-               (cons (list 150 200 0))
-               (cons (list 150 224 0))
-               (cons (list 70 11 70048))
-               (cons (list 28 11 11))
-               (cons (list 5 "e" l-clr-in))
-               (cons (list 9 "rt_ffi_clear_last_err"))
-               (cons (list 0 l-clr-in))
-               (cons (list 71 344 5))
-               (cons (list 71 352 4))
-               (cons (list 15 11 l-catch))
-               (cons (list 71 360 11))
-               (xa-be-x64-tramp-catch-barrier-onto c-sym)))
+         (a4 (xa-be-x64-tramp-win64-entry-onto c-sym tc-offs base-off a2))
          (a5 (xa-be-x64-tramp-marshal-args-win64 params 0 outer-off a4))
          (a6 (xa-be-x64-tramp-load-alien-args 0 nparams a5))
          (a7 (->> a6
                (cons (list 9 alien-fn))
                (cons (list 3 5 -16 0))))
          (a8 (xa-be-x64-tramp-unmarshal-ret-off ret-ty outer-off 192 a7))
-         (a9 (->> a8
-               (cons (list 2 7 5 (fx- base-off 112)))
-               (cons (list 9 "rt_ffi_cleanup_unwind"))))
-         (a10 (xa-be-x64-tramp-restore-tc tc-offs 0 base-off a9))
-         (a11 (->> a10
-                (cons (list 70 11 70048))
-                (cons (list 28 11 11))
-                (cons (list 5 "e" l-clr-ex))
-                (cons (list 9 "rt_ffi_clear_last_err"))
-                (cons (list 0 l-clr-ex))
-                (cons (list 71 70016 12))
-                (cons (list 71 70024 13))
-                (cons (list 70 11 70040))
-                (cons (list 12 11 1))
-                (cons (list 71 70040 11))
-                (cons (list 2 10 5 outer-off))))
+         (a11 (xa-be-x64-tramp-win64-exit-onto c-sym tc-offs base-off outer-off a8))
          (a12 (cond
                 ((equal ret-ty "void") a11)
                 ((equal ret-ty "f64") (cons (list 95 0 10 192) a11))
@@ -248131,27 +248405,7 @@ oH U2 ^ !oH0 xA8w
                 (cons (list 19 15)) (cons (list 19 14)) (cons (list 19 13)) (cons (list 19 12))
                 (cons (list 19 6)) (cons (list 19 7)) (cons (list 19 5)) (cons (list 19 3))
                 (cons (list 21))))
-         ;; Catch label (2-root: scrub rbx, r14; never touch r15)
-         (a15 (->> a14
-                (cons (list 0 l-catch))
-                (cons (list 4 3 7))
-                (cons (list 4 14 7))
-                (cons (list 1 7 0))
-                (cons (list 9 "rt_ffi_set_last_err_val"))
-                (cons (list 2 7 5 (fx- base-off 80)))
-                (cons (list 4 6 1))
-                (cons (list 9 "rt_arena_unwind_to_depth"))
-                (cons (list 2 7 5 (fx- base-off 112)))
-                (cons (list 9 "rt_ffi_cleanup_unwind"))))
-         (a16 (xa-be-x64-tramp-restore-tc tc-offs 0 base-off a15))
-         (a17 (->> a16
-                (cons (list 150 70048 1))
-                (cons (list 71 70016 12))
-                (cons (list 71 70024 13))
-                (cons (list 70 11 70040))
-                (cons (list 12 11 1))
-                (cons (list 71 70040 11))
-                (cons (list 2 10 5 outer-off))))
+         (a17 (xa-be-x64-tramp-win64-catch-onto c-sym tc-offs base-off outer-off a14))
          (a18 (xa-be-x64-tramp-err-ret-onto ret-ty on-err a17))
          (a19 (xa-be-x64-win64-restore-xmms 6 (cons (list 1 4 10) a18)))
          (a20 (->> a19
@@ -248159,7 +248413,6 @@ oH U2 ^ !oH0 xA8w
                 (cons (list 19 15)) (cons (list 19 14)) (cons (list 19 13)) (cons (list 19 12))
                 (cons (list 19 6)) (cons (list 19 7)) (cons (list 19 5)) (cons (list 19 3))
                 (cons (list 21))))
-         ;; Init/attach failure path
          (a22 (xa-be-x64-tramp-err-ret-onto ret-ty on-err (cons (list 0 l-fail) a20)))
          (a23 (xa-be-x64-win64-restore-xmms 6 a22))
          (a24 (->> a23
@@ -248213,200 +248466,170 @@ oH U2 ^ !oH0 xA8w
     (cons '(9 "__xa_x64_tramp_tc_rest") (cons (list 14 7 5 base-off) acc))
     (xa-be-x64-tramp-restore-tc tc-offs 0 base-off acc)))
 
-;; Emit SysV FFI v2 TC entry setup with optional outlined TC-save helper (`out-p`). Every arm (the `tc-r15` export and
-;; callback entry included) clears ffi-last-err through `xa-be-x64-tramp-clear-err-onto`, keeping rt_lib_err_active balanced.
+;; Emit SysV FFI v2 TC entry setup with optional outlined TC-save helper (`out-p`). Both `gs:` and `tc-r15`
+;; admit the 4-slot fast path strictly when TC[70040]==TC[70072]==TC[70064]==0 and clear ffi-last-err through
+;; `xa-be-x64-tramp-clear-err-onto`, keeping rt_lib_err_active balanced on every export and callback.
 (def xa-be-x64-tramp-sysv-entry-onto-opt (c-sym tc-offs base-off tc-r15-p out-p acc)
-  (let ((l-catch-r (cat ".Ltramp_catr_" c-sym)))
-    (if tc-r15-p
-      (->>
-        (->> acc
-          (cons (list 70 11 70040))
-          (cons (list 11 11 1))
-          (cons (list 71 70040 11)))
-        (xa-be-x64-tramp-save-tc-opt tc-offs base-off out-p)
-        (cons (list 150 63392 0))
-        (cons (list 150 320 3))
-        (cons (list 150 200 0))
-        (cons (list 150 224 0))
-        (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_clr15i_" c-sym))
-        (cons (list 71 344 5))
-        (cons (list 71 352 4))
-        (cons (list 15 11 l-catch-r))
-        (cons (list 71 360 11))
-        (xa-be-x64-tramp-catch-barrier-onto c-sym))
-      (let* ((l-reent-in (cat ".Ltramp_rin_" c-sym))
-             (l-body (cat ".Ltramp_body_" c-sym))
-             (l-catch-f (cat ".Ltramp_catf_" c-sym))
-             (a-f0 (->> acc
-                     (cons (list 70 11 70040))
-                     (cons (list 70 1 70072))
-                     (cons (list 25 11 1))
-                     (cons (list 28 11 11))
-                     (cons (list 5 "ne" l-reent-in))
-                     ;; Fast non-reentrant host entry: 4 minimal TC slots + direct catch barrier at TC+8704
-                     (cons (list 142 10 136 0))
-                     (cons (list 150 70040 1))))
-             (a-f1 (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_clrf_" c-sym) a-f0))
-             (a-r0 (->> a-f1
-                     (cons (list 70 11 320))
-                     (cons (list 3 5 (fx- base-off 16) 11))
-                     (cons (list 70 11 504))
-                     (cons (list 3 5 (fx- base-off 24) 11))
-                     (cons (list 70 11 65496))
-                     (cons (list 3 5 (fx- base-off 80) 11))
-                     (cons (list 70 11 216))
-                     (cons (list 3 5 (fx- base-off 96) 11))
-                     (cons (list 71 344 5))
-                     (cons (list 71 352 4))
-                     (cons (list 15 11 l-catch-f))
-                     (cons (list 71 360 11))
-                     (cons (list 70 2 0))
-                     (cons (list 11 2 8704))
-                     (cons (list 142 2 0 0))
-                     (cons (list 3 2 8 5))
-                     (cons (list 3 2 16 4))
-                     (cons (list 15 0 "rt_bad_ret"))
-                     (cons (list 3 2 24 0))
-                     (cons (list 71 208 2))
-                     (cons (list 7 l-body))
-                     ;; Reentrant / actor-thread entry: full 15-slot TC save + full barrier
-                     (cons (list 0 l-reent-in))
-                     (cons (list 142 10 136 1))
-                     (cons (list 70 11 70040))
-                     (cons (list 11 11 1))
-                     (cons (list 71 70040 11))))
-             (a-r1 (xa-be-x64-tramp-save-tc-opt tc-offs base-off out-p a-r0))
-             (a-r2 (->> a-r1
-                     (cons (list 150 63392 0))
-                     (cons (list 150 320 3))
-                     (cons (list 150 200 0))
-                     (cons (list 150 224 0))
-                     (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_clrr_" c-sym)))))
-        (->> a-r2
-          (cons (list 71 344 5))
-          (cons (list 71 352 4))
-          (cons (list 15 11 l-catch-r))
-          (cons (list 71 360 11))
-          (xa-be-x64-tramp-catch-barrier-onto c-sym)
-          (cons (list 0 l-body)))))))
+  (let* ((l-catch-r (cat ".Ltramp_catr_" c-sym))
+         (l-reent-in (cat ".Ltramp_rin_" c-sym))
+         (l-body (cat ".Ltramp_body_" c-sym))
+         (l-catch-f (cat ".Ltramp_catf_" c-sym))
+         (a-f0 (->> acc
+                 (cons (list 70 0 70040))
+                 (cons (list 70 11 70072))
+                 (cons (list 25 11 0))
+                 (cons (list 70 1 70064))
+                 (cons (list 25 11 1))
+                 (cons (list 5 "ne" l-reent-in))
+                 ;; Fast non-reentrant host entry: 4 minimal TC slots + direct catch barrier at TC+8704
+                 (cons (list 142 10 136 0))
+                 (cons (list 150 70040 1))))
+         (a-f1 (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_clrf_" c-sym) a-f0))
+         (a-f2 (->> a-f1
+                 (cons (list 70 11 320))
+                 (cons (list 3 5 (fx- base-off 16) 11))
+                 (cons (list 70 11 504))
+                 (cons (list 3 5 (fx- base-off 24) 11))
+                 (cons (list 70 11 65496))
+                 (cons (list 3 5 (fx- base-off 80) 11))
+                 (cons (list 70 11 216))
+                 (cons (list 3 5 (fx- base-off 96) 11))
+                 (cons (list 71 344 5))
+                 (cons (list 71 352 4))
+                 (cons (list 15 11 l-catch-f))
+                 (cons (list 71 360 11))))
+         (a-f3 (if tc-r15-p
+                 (cons (list 14 2 15 8704) a-f2)
+                 (cons (list 11 2 8704) (cons (list 70 2 0) a-f2))))
+         (a-r0 (->> a-f3
+                 (cons (list 142 2 0 0))
+                 (cons (list 3 2 8 5))
+                 (cons (list 3 2 16 4))
+                 (cons (list 15 0 "rt_bad_ret"))
+                 (cons (list 3 2 24 0))
+                 (cons (list 71 208 2))
+                 (cons (list 7 l-body))
+                 ;; Reentrant / actor-thread entry: full 15-slot TC save + full barrier
+                 (cons (list 0 l-reent-in))
+                 (cons (list 142 10 136 1))
+                 (cons (list 11 0 1))
+                 (cons (list 71 70040 0))))
+         (a-r1 (xa-be-x64-tramp-save-tc-opt tc-offs base-off out-p a-r0))
+         (a-r2 (->> a-r1
+                 (cons (list 150 63392 0))
+                 (cons (list 150 320 3))
+                 (cons (list 150 200 0))
+                 (cons (list 150 224 0))
+                 (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_clrr_" c-sym)))))
+    (->> a-r2
+      (cons (list 71 344 5))
+      (cons (list 71 352 4))
+      (cons (list 15 11 l-catch-r))
+      (cons (list 71 360 11))
+      (xa-be-x64-tramp-catch-barrier-onto c-sym)
+      (cons (list 0 l-body)))))
 
 ;; Self-contained wrapper for `xa-be-x64-tramp-sysv-entry-onto-opt`.
 (def xa-be-x64-tramp-sysv-entry-onto (c-sym tc-offs base-off tc-r15-p acc)
   (xa-be-x64-tramp-sysv-entry-onto-opt c-sym tc-offs base-off tc-r15-p nil acc))
 
-;; Emit SysV FFI v2 normal-return TC restoration with optional outlined TC-restore helper (`out-p`). Every arm (the
-;; `tc-r15` export and callback exit included) clears ffi-last-err through the balanced `xa-be-x64-tramp-clear-err-onto`.
+;; Emit SysV FFI v2 normal-return TC restoration with optional outlined TC-restore helper (`out-p`). Both `gs:` and
+;; `tc-r15` run the 4-slot fast exit (inline TC[70064]==0 guard) or 15-slot reentrant exit (inline TC[70064]==saved
+;; guard), clearing ffi-last-err through `xa-be-x64-tramp-clear-err-onto`.
 (def xa-be-x64-tramp-sysv-exit-onto-opt (c-sym tc-offs base-off outer-off nparams tc-r15-p out-p acc)
-  (let ((l-cln-r (cat ".Ltramp_clnr_" c-sym)))
-    (if tc-r15-p
-      (->>
-        (->> acc
-          (cons (list 2 7 5 (fx- base-off 112)))
-          (cons (list 70 11 70064))
-          (cons (list 22 11 7))
-          (cons (list 5 "e" l-cln-r))
-          (cons (list 9 "rt_ffi_cleanup_unwind"))
-          (cons (list 0 l-cln-r)))
-        (xa-be-x64-tramp-rest-tc-opt tc-offs base-off out-p)
-        (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_clr15x_" c-sym))
+  (let* ((l-cln-r (cat ".Ltramp_clnr_" c-sym))
+         (l-reent-ex (cat ".Ltramp_rex_" c-sym))
+         (l-cln-f (cat ".Ltramp_clnf_" c-sym))
+         (l-epi-ok (cat ".Ltramp_epok_" c-sym))
+         (af0 (->> acc
+                (cons (list 2 10 5 outer-off))
+                (cons (list 2 11 10 136))
+                (cons (list 28 11 11))
+                (cons (list 5 "ne" l-reent-ex))
+                ;; Fast normal exit: inline TC[70064]==0 guard, minimal 4-slot TC restore
+                (cons (list 70 11 70064))
+                (cons (list 28 11 11))
+                (cons (list 5 "e" l-cln-f))
+                (cons (list 163 7 7))
+                (cons (list 9 "rt_ffi_cleanup_unwind"))
+                (cons (list 0 l-cln-f))
+                (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_cexf_" c-sym))
+                (cons (list 150 208 0))
+                (cons (list 150 200 0))
+                (cons (list 150 224 0)))))
+    (->>
+      (->> af0
+        (cons (list 2 11 5 (fx- base-off 16)))
+        (cons (list 71 320 11))
+        (cons (list 2 11 5 (fx- base-off 24)))
+        (cons (list 71 504 11))
+        (cons (list 2 11 5 (fx- base-off 80)))
+        (cons (list 71 65496 11))
+        (cons (list 2 11 5 (fx- base-off 96)))
+        (cons (list 71 216 11))
         (cons (list 71 70016 12))
         (cons (list 71 70024 13))
-        (cons (list 70 11 70040))
-        (cons (list 12 11 1))
-        (cons (list 71 70040 11))
-        (cons (list 2 10 5 outer-off)))
-      (let* ((l-reent-ex (cat ".Ltramp_rex_" c-sym))
-             (l-cln-f (cat ".Ltramp_clnf_" c-sym))
-             (l-epi-ok (cat ".Ltramp_epok_" c-sym))
-             (af0 (->> acc
-                    (cons (list 2 10 5 outer-off))
-                    (cons (list 2 11 10 136))
-                    (cons (list 28 11 11))
-                    (cons (list 5 "ne" l-reent-ex))
-                    ;; Fast normal exit: inline TC[70064]==0 guard, minimal 4-slot TC restore
-                    (cons (list 70 11 70064))
-                    (cons (list 28 11 11))
-                    (cons (list 5 "e" l-cln-f))
-                    (cons (list 163 7 7))
-                    (cons (list 9 "rt_ffi_cleanup_unwind"))
-                    (cons (list 0 l-cln-f))
-                    (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_cexf_" c-sym))
-                    (cons (list 150 208 0))
-                    (cons (list 150 224 0))))
-             (af1 (if (fx> nparams 6) (cons (list 150 200 0) af0) af0)))
-        (->>
-          (->> af1
-            (cons (list 2 11 5 (fx- base-off 16)))
-            (cons (list 71 320 11))
-            (cons (list 2 11 5 (fx- base-off 24)))
-            (cons (list 71 504 11))
-            (cons (list 2 11 5 (fx- base-off 80)))
-            (cons (list 71 65496 11))
-            (cons (list 2 11 5 (fx- base-off 96)))
-            (cons (list 71 216 11))
-            (cons (list 71 70016 12))
-            (cons (list 71 70024 13))
-            (cons (list 150 70040 0))
-            (cons (list 2 10 5 outer-off))
-            (cons (list 7 l-epi-ok))
-            ;; Reentrant / actor normal exit: inline TC[70064]==saved guard, full 15-slot restore
-            (cons (list 0 l-reent-ex))
-            (cons (list 2 7 5 (fx- base-off 112)))
-            (cons (list 70 11 70064))
-            (cons (list 22 11 7))
-            (cons (list 5 "e" l-cln-r))
-            (cons (list 9 "rt_ffi_cleanup_unwind"))
-            (cons (list 0 l-cln-r)))
-          (xa-be-x64-tramp-rest-tc-opt tc-offs base-off out-p)
-          (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_cexr_" c-sym))
-          (cons (list 71 70016 12))
-          (cons (list 71 70024 13))
-          (cons (list 70 11 70040))
-          (cons (list 12 11 1))
-          (cons (list 71 70040 11))
-          (cons (list 2 10 5 outer-off))
-          (cons (list 0 l-epi-ok)))))))
+        (cons (list 150 70040 0))
+        (cons (list 2 10 5 outer-off))
+        (cons (list 7 l-epi-ok))
+        ;; Reentrant / actor normal exit: inline TC[70064]==saved guard, full 15-slot restore
+        (cons (list 0 l-reent-ex))
+        (cons (list 2 7 5 (fx- base-off 112)))
+        (cons (list 70 11 70064))
+        (cons (list 22 11 7))
+        (cons (list 5 "e" l-cln-r))
+        (cons (list 9 "rt_ffi_cleanup_unwind"))
+        (cons (list 0 l-cln-r)))
+      (xa-be-x64-tramp-rest-tc-opt tc-offs base-off out-p)
+      (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_cexr_" c-sym))
+      (cons (list 71 70016 12))
+      (cons (list 71 70024 13))
+      (cons (list 70 11 70040))
+      (cons (list 12 11 1))
+      (cons (list 71 70040 11))
+      (cons (list 2 10 5 outer-off))
+      (cons (list 0 l-epi-ok)))))
 
 ;; Self-contained wrapper for `xa-be-x64-tramp-sysv-exit-onto-opt`.
 (def xa-be-x64-tramp-sysv-exit-onto (c-sym tc-offs base-off outer-off nparams tc-r15-p acc)
   (xa-be-x64-tramp-sysv-exit-onto-opt c-sym tc-offs base-off outer-off nparams tc-r15-p nil acc))
 
-;; Emit SysV FFI v2 nogc catch handler(s) with optional outlined TC-restore helper (`out-p`).
+;; Emit SysV FFI v2 nogc fast and reentrant catch handlers with optional outlined TC-restore helper (`out-p`);
+;; guards `mov r15, 7` on `(not tc-r15-p)` in BOTH fast and reentrant catch arms so r15=TC is never clobbered.
 (def xa-be-x64-tramp-sysv-catch-onto-opt (c-sym tc-offs base-off outer-off tc-r15-p out-p acc)
   (let* ((l-catch-f (cat ".Ltramp_catf_" c-sym))
          (l-catch-r (cat ".Ltramp_catr_" c-sym))
          (l-epi-er (cat ".Ltramp_eper_" c-sym))
-         (af (if tc-r15-p
-               acc
-               (->> acc
-                 (cons (list 0 l-catch-f))
-                 (cons (list 4 3 7))
-                 (cons (list 4 14 7))
-                 (cons (list 4 15 7))
-                 (cons (list 1 7 0))
-                 (cons (list 9 "rt_ffi_set_last_err_val"))
-                 (cons (list 2 7 5 (fx- base-off 80)))
-                 (cons (list 4 6 1))
-                 (cons (list 9 "rt_arena_unwind_to_depth"))
-                 (cons (list 163 7 7))
-                 (cons (list 9 "rt_ffi_cleanup_unwind"))
-                 (cons (list 150 208 0))
-                 (cons (list 150 63392 0))
-                 (cons (list 150 200 0))
-                 (cons (list 150 224 0))
-                 (cons (list 2 11 5 (fx- base-off 16)))
-                 (cons (list 71 320 11))
-                 (cons (list 2 11 5 (fx- base-off 24)))
-                 (cons (list 71 504 11))
-                 (cons (list 2 11 5 (fx- base-off 80)))
-                 (cons (list 71 65496 11))
-                 (cons (list 2 11 5 (fx- base-off 96)))
-                 (cons (list 71 216 11))
-                 (cons (list 71 70016 12))
-                 (cons (list 71 70024 13))
-                 (cons (list 150 70040 0))
-                 (cons (list 2 10 5 outer-off))
-                 (cons (list 7 l-epi-er)))))
+         (af0 (->> acc
+                (cons (list 0 l-catch-f))
+                (cons (list 4 3 7))
+                (cons (list 4 14 7))))
+         (af1 (if tc-r15-p af0 (cons (list 4 15 7) af0)))
+         (af (->> af1
+               (cons (list 1 7 0))
+               (cons (list 9 "rt_ffi_set_last_err_val"))
+               (cons (list 2 7 5 (fx- base-off 80)))
+               (cons (list 4 6 1))
+               (cons (list 9 "rt_arena_unwind_to_depth"))
+               (cons (list 163 7 7))
+               (cons (list 9 "rt_ffi_cleanup_unwind"))
+               (cons (list 150 208 0))
+               (cons (list 150 63392 0))
+               (cons (list 150 200 0))
+               (cons (list 150 224 0))
+               (cons (list 2 11 5 (fx- base-off 16)))
+               (cons (list 71 320 11))
+               (cons (list 2 11 5 (fx- base-off 24)))
+               (cons (list 71 504 11))
+               (cons (list 2 11 5 (fx- base-off 80)))
+               (cons (list 71 65496 11))
+               (cons (list 2 11 5 (fx- base-off 96)))
+               (cons (list 71 216 11))
+               (cons (list 71 70016 12))
+               (cons (list 71 70024 13))
+               (cons (list 150 70040 0))
+               (cons (list 2 10 5 outer-off))
+               (cons (list 7 l-epi-er))))
          (ar0 (->> af
                 (cons (list 0 l-catch-r))
                 (cons (list 4 3 7))
@@ -248715,7 +248938,6 @@ oH U2 ^ !oH0 xA8w
              (xa-be-x64-st-has-op-p n5 76))
       t
       (error "x64 selftest: non-zero bsf/bsr cmove peephole regression"))))
-
 
 ;; AIR-L module for the 64-bit rotate idiom selftests (shared shape on both backends): three rotates (or, xor, add
 ;; combines, both half orders) and seven near misses (counts not summing to 64, a half with a second use, two
@@ -250385,54 +250607,9 @@ oH U2 ^ !oH0 xA8w
                (cons (list 21)))))
     (reverse a3)))
 
-;; Emit tc-r15 internal rt_lib_enter and rt_lib_run_init_on_tc (zero gs:/rdgsbase/wrgsbase/arch_prctl).
+;; Emit POSIX tc-r15 internal rt_lib_enter and rt_lib_run_init_on_tc (zero gs:/rdgsbase/wrgsbase/arch_prctl).
 (def xa-be-x64-emit-tc-r15-lib-helpers ()
-  (list
-    ;; rt_lib_enter() -> rax=tc (0 on failure)
-    (list 0 "rt_lib_enter")
-    (list 7 "rt_lib_attach_tc")
-    ;; rt_lib_run_init_on_tc(rdi=tc) -> 0 on success, -1 on caught trap
-    (list 0 "rt_lib_run_init_on_tc")
-    (list 18 3) (list 18 5) (list 18 12) (list 18 13) (list 18 14) (list 18 15)
-    (list 12 4 8)
-    (list 1 5 4)
-    (list 1 15 7)
-    (list 70 12 70016)
-    (list 70 13 70024)
-    (list 4 3 7) (list 4 14 7)
-    (list 1 10 4)
-    (list 4 11 0)
-    (list 3 4 0 11)
-    (list 20 0)
-    (list 12 4 24)
-    (list 3 5 -16 10)
-    (list 71 344 5)
-    (list 71 352 4)
-    (list 15 11 ".Lrt_init_catch")
-    (list 71 360 11)
-    (list 150 320 3)
-    (list 9 "rt_lib_init_globals_on_tc")
-    (list 71 70016 12)
-    (list 71 70024 13)
-    (list 2 10 5 -16)
-    (list 1 4 10)
-    (list 4 0 0)
-    (list 7 ".Lrt_init_done")
-    (list 0 ".Lrt_init_catch")
-    (list 4 3 7) (list 4 14 7)
-    (list 1 7 0)
-    (list 9 "rt_ffi_set_last_err_val")
-    (list 4 7 0)
-    (list 9 "rt_ffi_cleanup_unwind")
-    (list 71 70016 12)
-    (list 71 70024 13)
-    (list 2 10 5 -16)
-    (list 1 4 10)
-    (list 4 0 -1)
-    (list 0 ".Lrt_init_done")
-    (list 11 4 8)
-    (list 19 15) (list 19 14) (list 19 13) (list 19 12) (list 19 5) (list 19 3)
-    (list 21)))
+  (xa-be-x64-emit-posix-r15-lib-helpers))
 
 ;; Emit x86-64 library lifecycle wrappers for target descriptor td with optional R2 ext-bytes exports (`eb-p`).
 (def xa-be-x64-emit-lib-lifecycle-wrappers-td-opt (lib-pfx td eb-p)
@@ -250447,7 +250624,7 @@ oH U2 ^ !oH0 xA8w
            (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_lib_thread_detach") "rt_lib_thread_detach")
              (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_lib_shutdown") "rt_lib_shutdown")
                (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_last_error") "rt_lib_last_error")
-                 (xa-be-x64-emit-tc-r15-lib-helpers)))))))
+                 (xa-be-x64-emit-win64-lib-helpers)))))))
       (tc-r15-p
        (xa-append-fast
          (xa-append-fast
@@ -250458,7 +250635,7 @@ oH U2 ^ !oH0 xA8w
              (list 0 (cat pfx "alien_lib_thread_detach")) (list 7 "rt_lib_thread_detach")
              (list 0 (cat pfx "alien_lib_shutdown")) (list 7 "rt_lib_shutdown")
              (list 0 (cat pfx "alien_last_error")) (list 7 "rt_lib_last_error")))
-         (xa-be-x64-emit-tc-r15-lib-helpers)))
+         (xa-be-x64-emit-posix-r15-lib-helpers)))
       (t (xa-be-x64-emit-lib-lifecycle-wrappers-opt lib-pfx eb-p)))))
 
 ;; Emit x86-64 library lifecycle wrappers for target descriptor td (SysV, Android-x64 tc-r15, Win64).
@@ -307992,29 +308169,249 @@ oH U2 ^ !oH0 xA8w
           (cons (list 'cbnz 9 retry))
           (cons (list 'lbl done)))))))
 
+;; Collect bitmasks `(gmask . fmask)` of incoming GPR (`x0..x7`) and FPR (`d0..d7`) register lanes used by `cls-list`.
+(def- xa-be-a64-tramp-lane-masks (cls-list gm fm)
+  (if (null cls-list)
+    (cons gm fm)
+    (let* ((e (car cls-list))
+           (cls (nth 1 e)))
+      (cond
+        ((equal cls "gpr")
+         (xa-be-a64-tramp-lane-masks (cdr cls-list) (fxor gm (fxshl 1 (nth 2 e))) fm))
+        ((equal cls "fpr")
+         (xa-be-a64-tramp-lane-masks (cdr cls-list) gm (fxor fm (fxshl 1 (nth 2 e)))))
+        ((equal cls "cbytes")
+         (let* ((p0 (nth 2 e))
+                (p1 (nth 3 e))
+                (gm1 (if (equal (car p0) "gpr") (fxor gm (fxshl 1 (cdr p0))) gm))
+                (gm2 (if (equal (car p1) "gpr") (fxor gm1 (fxshl 1 (cdr p1))) gm1)))
+           (xa-be-a64-tramp-lane-masks (cdr cls-list) gm2 fm)))
+        (t (xa-be-a64-tramp-lane-masks (cdr cls-list) gm fm))))))
+
+;; Expand register bitmask `mask` (bits 0..7) into ascending `(reg . base-off + reg*8)` staging pairs.
+(def- xa-be-a64-tramp-mask-pairs (mask r base-off acc)
+  (if (fx> r 7)
+    (reverse acc)
+    (xa-be-a64-tramp-mask-pairs mask (fx+ r 1) base-off
+      (if (not (fx= (fxand mask (fxshl 1 r)) 0))
+        (cons (cons r (fx+ base-off (fx* r 8))) acc)
+        acc))))
+
+;; Emit AArch64 fast (4-slot, TC[70040]==TC[70072]==TC[70064]==0) vs reentrant (15-slot) TC entry and catch barrier.
+(def- xa-be-a64-tramp-entry-onto (c-sym tc-specs base reent-off lib-p tgt-desc lse-p out-p acc)
+  (let* ((reent-in (cat ".Ltramp_rin_" c-sym))
+         (body-lbl (cat ".Ltramp_body_" c-sym))
+         (catch-f (cat ".Ltramp_catf_" c-sym))
+         (catch-r (cat ".Ltramp_catr_" c-sym))
+         (cb-zero (cat ".Ltramp_cbz_" c-sym))
+         (cb-nj (cat ".Ltramp_cbn_" c-sym))
+         (cb-push (cat ".Ltramp_cbp_" c-sym))
+         (a-f (->> acc
+                (xa-be-a64-emit-load-off-onto 'x 9 28 70040 17)
+                (xa-be-a64-emit-load-off-onto 'x 10 28 70072 17)
+                (cons (list 'orr-r 9 9 10))
+                (xa-be-a64-emit-load-off-onto 'x 10 28 70064 17)
+                (cons (list 'orr-r 9 9 10))
+                (cons (list 'cbnz 9 reent-in))
+                ;; Fast non-reentrant host entry: 4 TC slots + fixed catch barrier at TC+8704
+                (xa-be-a64-emit-store-off-onto 'x 31 31 reent-off 17)
+                (cons (list 'movz 16 1 0))
+                (xa-be-a64-emit-store-off-onto 'x 16 28 70040 17)
+                (xa-be-a64-emit-load-off-onto 'x 16 28 320 17)
+                (xa-be-a64-emit-store-off-onto 'x 16 31 (fx+ base 304) 17)
+                (xa-be-a64-emit-load-off-onto 'x 16 28 504 17)
+                (xa-be-a64-emit-store-off-onto 'x 16 31 (fx+ base 312) 17)
+                (xa-be-a64-emit-load-off-onto 'x 16 28 65496 17)
+                (xa-be-a64-emit-store-off-onto 'x 16 31 (fx+ base 368) 17)
+                (xa-be-a64-emit-load-off-onto 'x 16 28 216 17)
+                (xa-be-a64-emit-store-off-onto 'x 16 31 (fx+ base 384) 17)
+                (xa-be-a64-emit-store-off-onto 'x 29 28 344 17)
+                (cons (list 'add-i 16 31 0))
+                (xa-be-a64-emit-store-off-onto 'x 16 28 352 17)
+                (cons (list 'adr-lbl 16 catch-f))
+                (xa-be-a64-emit-store-off-onto 'x 16 28 360 17)
+                (cons (list 'add-i12 10 28 2))
+                (cons (list 'add-i 10 10 512))
+                (cons (list 'str-x 31 10 0))
+                (cons (list 'str-x 29 10 8))
+                (cons (list 'add-i 16 31 0))
+                (cons (list 'str-x 16 10 16))
+                (cons (list 'adr-lbl 16 "rt_bad_ret"))
+                (cons (list 'str-x 16 10 24))
+                (cons (list 'str-x 10 28 208))
+                (cons (list 'b body-lbl))
+                ;; Reentrant / actor-thread entry: full 15-slot TC save + dynamic catch barrier
+                (cons (list 'lbl reent-in))
+                (cons (list 'movz 16 1 0))
+                (xa-be-a64-emit-store-off-onto 'x 16 31 reent-off 17)
+                (xa-be-a64-tramp-save-tc-opt tc-specs base out-p)
+                (xa-be-a64-emit-load-off-onto 'x 16 28 70040 17)
+                (cons (list 'add-i 16 16 1))
+                (xa-be-a64-emit-store-off-onto 'x 16 28 70040 17))))
+    (->> a-f
+      (xa-be-a64-emit-store-off-onto 'x 29 28 344 17)
+      (cons (list 'add-i 16 31 0))
+      (xa-be-a64-emit-store-off-onto 'x 16 28 352 17)
+      (cons (list 'adr-lbl 16 catch-r))
+      (xa-be-a64-emit-store-off-onto 'x 16 28 360 17)
+      (cons (list 'ldr-x 9 28 208))
+      (cons (list 'cmp-i 9 0))
+      (cons (list 'bcond "eq" cb-zero))
+      (cons (list 'add-i 10 9 32))
+      (cons (list 'add-i12 11 28 15))
+      (cons (list 'add-i 11 11 1952))
+      (cons (list 'cmp-r 10 11))
+      (cons (list 'bcond "ne" cb-nj))
+      (cons (list 'add-i12 10 28 16))
+      (cons (list 'add-i 10 10 1088))
+      (cons (list 'b cb-push))
+      (cons (list 'lbl cb-nj))
+      (cons (list 'add-i12 11 28 17))
+      (cons (list 'cmp-r 10 11))
+      (cons (list (if (and lib-p (not (xa-obj-leaf-short-catch-p tgt-desc))) 'bcond-far 'bcond) "cs" "rt_err_catch_depth"))
+      (cons (list 'b cb-push))
+      (cons (list 'lbl cb-zero))
+      (cons (list 'add-i12 10 28 2))
+      (cons (list 'add-i 10 10 512))
+      (cons (list 'lbl cb-push))
+      (cons (list 'str-x 9 10 0))
+      (cons (list 'str-x 29 10 8))
+      (cons (list 'add-i 16 31 0))
+      (cons (list 'str-x 16 10 16))
+      (cons (list 'adr-lbl 16 "rt_bad_ret"))
+      (cons (list 'str-x 16 10 24))
+      (cons (list 'str-x 10 28 208))
+      (cons (list 'lbl body-lbl))
+      (xa-be-a64-tramp-clear-err-onto lib-p lse-p (cat ".Ltramp_clre_" c-sym) (cat ".Ltramp_retre_" c-sym)))))
+
+;; Emit AArch64 normal-return TC restoration with inline TC[70064] cleanup guards (4-slot fast vs 15-slot reentrant).
+(def- xa-be-a64-tramp-exit-onto (c-sym tc-specs base reent-off lib-p lse-p out-p acc)
+  (let ((reent-ex (cat ".Ltramp_rex_" c-sym))
+        (cln-f (cat ".Ltramp_clnf_" c-sym))
+        (cln-r (cat ".Ltramp_clnr_" c-sym))
+        (epi-ok (cat ".Ltramp_epok_" c-sym)))
+    (->> acc
+      (xa-be-a64-emit-load-off-onto 'x 16 31 reent-off 17)
+      (cons (list 'cbnz 16 reent-ex))
+      ;; Fast normal exit: inline TC[70064]==0 guard, 4-slot TC restore
+      (xa-be-a64-emit-load-off-onto 'x 16 28 70064 17)
+      (cons (list 'cbz 16 cln-f))
+      (cons (list 'movz 0 0 0))
+      (cons (list 'bl "rt_ffi_cleanup_unwind"))
+      (cons (list 'lbl cln-f))
+      (xa-be-a64-emit-store-off-onto 'x 31 28 208 17)
+      (xa-be-a64-emit-store-off-onto 'x 31 28 200 17)
+      (xa-be-a64-emit-store-off-onto 'x 31 28 224 17)
+      (xa-be-a64-emit-load-off-onto 'x 16 31 (fx+ base 304) 17)
+      (xa-be-a64-emit-store-off-onto 'x 16 28 320 17)
+      (xa-be-a64-emit-load-off-onto 'x 16 31 (fx+ base 312) 17)
+      (xa-be-a64-emit-store-off-onto 'x 16 28 504 17)
+      (xa-be-a64-emit-load-off-onto 'x 16 31 (fx+ base 368) 17)
+      (xa-be-a64-emit-store-off-onto 'x 16 28 65496 17)
+      (xa-be-a64-emit-load-off-onto 'x 16 31 (fx+ base 384) 17)
+      (xa-be-a64-emit-store-off-onto 'x 16 28 216 17)
+      (xa-be-a64-emit-store-off-onto 'x 31 28 70040 17)
+      (cons (list 'b epi-ok))
+      ;; Reentrant / actor normal exit: inline TC[70064]==saved guard, full 15-slot restore
+      (cons (list 'lbl reent-ex))
+      (xa-be-a64-emit-load-off-onto 'x 0 31 (fx+ base 400) 17)
+      (xa-be-a64-emit-load-off-onto 'x 16 28 70064 17)
+      (cons (list 'cmp-r 16 0))
+      (cons (list 'bcond "eq" cln-r))
+      (cons (list 'bl "rt_ffi_cleanup_unwind"))
+      (cons (list 'lbl cln-r))
+      (xa-be-a64-tramp-rest-tc-opt tc-specs base out-p)
+      (xa-be-a64-emit-load-off-onto 'x 16 28 70040 17)
+      (cons (list 'sub-i 16 16 1))
+      (xa-be-a64-emit-store-off-onto 'x 16 28 70040 17)
+      (cons (list 'lbl epi-ok))
+      (xa-be-a64-tramp-clear-err-onto lib-p lse-p (cat ".Ltramp_clrx_" c-sym) (cat ".Ltramp_retrx_" c-sym))
+      (xa-be-a64-emit-store-off-onto 'x 27 28 70016 17)
+      (xa-be-a64-emit-store-off-onto 'x 26 28 70024 17))))
+
+;; Emit AArch64 nogc fast and reentrant catch handlers (never restores staged incoming volatile lanes).
+(def- xa-be-a64-tramp-catch-onto (c-sym tc-specs base ret-ty on-err out-p epi-lbl acc)
+  (let ((catch-f (cat ".Ltramp_catf_" c-sym))
+        (catch-r (cat ".Ltramp_catr_" c-sym)))
+    (->> acc
+      (cons (list 'lbl catch-f))
+      (cons (list 'movz 19 7 0))
+      (cons (list 'movz 20 7 0))
+      (cons (list 'movz 21 7 0))
+      (cons (list 'movz 22 7 0))
+      (xa-be-a64-emit-load-off-onto 'x 29 28 344 17)
+      (xa-be-a64-emit-load-off-onto 'x 16 28 352 17)
+      (cons (list 'add-i 31 16 0))
+      (cons (list 'bl "rt_ffi_set_last_err_val"))
+      (xa-be-a64-emit-load-off-onto 'x 0 31 (fx+ base 368) 17)
+      (cons (list 'movz 1 1 0))
+      (cons (list 'bl "rt_arena_unwind_to_depth"))
+      (cons (list 'movz 0 0 0))
+      (cons (list 'bl "rt_ffi_cleanup_unwind"))
+      (xa-be-a64-emit-store-off-onto 'x 31 28 208 17)
+      (xa-be-a64-emit-store-off-onto 'x 31 28 63392 17)
+      (xa-be-a64-emit-store-off-onto 'x 31 28 200 17)
+      (xa-be-a64-emit-store-off-onto 'x 31 28 224 17)
+      (xa-be-a64-emit-load-off-onto 'x 16 31 (fx+ base 304) 17)
+      (xa-be-a64-emit-store-off-onto 'x 16 28 320 17)
+      (xa-be-a64-emit-load-off-onto 'x 16 31 (fx+ base 312) 17)
+      (xa-be-a64-emit-store-off-onto 'x 16 28 504 17)
+      (xa-be-a64-emit-load-off-onto 'x 16 31 (fx+ base 368) 17)
+      (xa-be-a64-emit-store-off-onto 'x 16 28 65496 17)
+      (xa-be-a64-emit-load-off-onto 'x 16 31 (fx+ base 384) 17)
+      (xa-be-a64-emit-store-off-onto 'x 16 28 216 17)
+      (xa-be-a64-emit-store-off-onto 'x 27 28 70016 17)
+      (xa-be-a64-emit-store-off-onto 'x 26 28 70024 17)
+      (xa-be-a64-emit-store-off-onto 'x 31 28 70040 17)
+      (xa-be-a64-tramp-err-ret ret-ty on-err)
+      (cons (list 'b epi-lbl))
+      (cons (list 'lbl catch-r))
+      (cons (list 'movz 19 7 0))
+      (cons (list 'movz 20 7 0))
+      (cons (list 'movz 21 7 0))
+      (cons (list 'movz 22 7 0))
+      (xa-be-a64-emit-load-off-onto 'x 29 28 344 17)
+      (xa-be-a64-emit-load-off-onto 'x 16 28 352 17)
+      (cons (list 'add-i 31 16 0))
+      (cons (list 'bl "rt_ffi_set_last_err_val"))
+      (xa-be-a64-emit-load-off-onto 'x 0 31 (fx+ base 368) 17)
+      (cons (list 'movz 1 1 0))
+      (cons (list 'bl "rt_arena_unwind_to_depth"))
+      (xa-be-a64-emit-load-off-onto 'x 0 31 (fx+ base 400) 17)
+      (cons (list 'bl "rt_ffi_cleanup_unwind"))
+      (xa-be-a64-tramp-rest-tc-opt tc-specs base out-p)
+      (cons (list 'movz 16 1 0))
+      (xa-be-a64-emit-store-off-onto 'x 16 28 70048 17)
+      (xa-be-a64-emit-store-off-onto 'x 27 28 70016 17)
+      (xa-be-a64-emit-store-off-onto 'x 26 28 70024 17)
+      (xa-be-a64-emit-load-off-onto 'x 16 28 70040 17)
+      (cons (list 'sub-i 16 16 1))
+      (xa-be-a64-emit-store-off-onto 'x 16 28 70040 17)
+      (xa-be-a64-tramp-err-ret ret-ty on-err)
+      (cons (list 'b epi-lbl)))))
+
 ;; Emit an AArch64 C-ABI entry trampoline (shared by export-c and static ffi-callback thunks) for 0..16 params,
-;; with explicit `lse-p`, `:on-error` sentinel `on-err`, and optional outlined TC helpers (`out-p`).
+;; with explicit `lse-p`, `:on-error` sentinel `on-err`, optional outlined TC helpers (`out-p`), classified-lane
+;; incoming argument staging, 4-slot fast path (TC[70040]==TC[70072]==TC[70064]==0), and inline TC[70064] guards.
 (def xa-be-a64-emit-c-tramp-core-lse-err-opt (c-sym alien-fn params ret-ty lib-p tgt-desc lse-p on-err out-p)
   (let* ((m (xa-list-len params))
          (cls-list (xa-be-a64-classify-args params tgt-desc 0))
          (gc-bytes (xa-be-a64-align-up (fx* (fx+ m 3) 8) 16))
          (tramp-fp-off (fx- gc-bytes 16))
          (base gc-bytes)
-         (frame-sz (fx+ base 416))
+         (frame-sz (fx+ base 432))
          (ret-off (fx+ base 408))
+         (reent-off (fx+ base 416))
          (fail-lbl (cat ".Ltramp_fail_" c-sym))
-         (catch-lbl (cat ".Ltramp_catch_" c-sym))
          (epi-lbl (cat ".Ltramp_epi_" c-sym))
-         (cb-zero (cat ".Ltramp_cbz_" c-sym))
-         (cb-nj (cat ".Ltramp_cbn_" c-sym))
-         (cb-push (cat ".Ltramp_cbp_" c-sym))
          (c-gprs (xa-append-fast (list (cons 29 base) (cons 30 (fx+ base 8)))
                    (xa-be-a64-tramp-reg-pairs 19 28 (fx+ base 16) nil)))
          (c-fprs (xa-be-a64-tramp-reg-pairs 8 15 (fx+ base 96) nil))
-         (in-gprs (xa-be-a64-tramp-reg-pairs 0 7 (fx+ base 160) nil))
-         (in-fprs (xa-be-a64-tramp-reg-pairs 0 7 (fx+ base 224) nil))
+         (lmasks (xa-be-a64-tramp-lane-masks cls-list 0 0))
+         (in-gprs (xa-be-a64-tramp-mask-pairs (car lmasks) 0 (fx+ base 160) nil))
+         (in-fprs (xa-be-a64-tramp-mask-pairs (cdr lmasks) 0 (fx+ base 224) nil))
          (tc-specs (xa-be-a64-tramp-tc-specs))
-         ;; 1. Outer C-ABI prologue (never touches x18)
+         ;; 1. Outer C-ABI prologue (never touches x18; stages only classified incoming register lanes)
          (a0 (list (list 'lbl c-sym)))
          (a1 (xa-be-a64-emit-add-off-onto 31 31 (fx- 0 frame-sz) 17 a0))
          (a2 (xa-be-a64-tramp-save-regs 'x c-gprs a1))
@@ -308030,15 +308427,8 @@ oH U2 ^ !oH0 xA8w
                (cons (list 'mov-rr 28 0))
                (xa-be-a64-emit-load-off-onto 'x 27 28 70016 17)
                (xa-be-a64-emit-load-off-onto 'x 26 28 70024 17)))
-         ;; 3. Save reentrant TC state, clear ffi-last-err (keeping rt_lib_err_active balanced), increment ffi-depth
-         (a7 (->> a6
-               (xa-be-a64-tramp-save-tc-opt tc-specs base out-p)
-               (xa-be-a64-tramp-clear-err-onto lib-p lse-p (cat ".Ltramp_clre_" c-sym) (cat ".Ltramp_retre_" c-sym))
-               (xa-be-a64-emit-load-off-onto 'x 16 28 70040 17)
-               (cons (list 'add-i 16 16 1))
-               (xa-be-a64-emit-store-off-onto 'x 16 28 70040 17)))
-         ;; 4. Establish inner counted Alien trampoline frame ([tramp_fp]=0, [tramp_fp-8]=M, slots=nil)
-         (a8 (->> a7
+         ;; 3. Establish inner counted Alien trampoline frame ([tramp_fp]=0, [tramp_fp-8]=M, slots=nil)
+         (a8 (->> a6
                (xa-be-a64-emit-add-off-onto 29 31 tramp-fp-off 17)
                (cons (list 'str-x 31 29 0))
                (xa-be-a64-emit-imm64-onto 16 m)
@@ -308049,92 +308439,25 @@ oH U2 ^ !oH0 xA8w
                (cons (list 'movz 20 7 0))
                (cons (list 'movz 21 7 0))
                (cons (list 'movz 22 7 0))))
-         ;; 5. Install catch target (TC+344=tramp_fp, TC+352=sp, TC+360=catch_lbl), then push a catch-return barrier
-         ;; record {prev, x29, sp, rt_bad_ret} above the outer frames' records (TC+208 is restored on both exits)
-         ;; so nested catch-return frames never overwrite outer records and an escaping return-val traps here.
-         (a9 (->> a8
-               (xa-be-a64-emit-store-off-onto 'x 29 28 344 17)
-               (cons (list 'add-i 16 31 0))
-               (xa-be-a64-emit-store-off-onto 'x 16 28 352 17)
-               (cons (list 'adr-lbl 16 catch-lbl))
-               (xa-be-a64-emit-store-off-onto 'x 16 28 360 17)
-               (cons (list 'ldr-x 9 28 208))
-               (cons (list 'cmp-i 9 0))
-               (cons (list 'bcond "eq" cb-zero))
-               (cons (list 'add-i 10 9 32))
-               (cons (list 'add-i12 11 28 15))
-               (cons (list 'add-i 11 11 1952))
-               (cons (list 'cmp-r 10 11))
-               (cons (list 'bcond "ne" cb-nj))
-               (cons (list 'add-i12 10 28 16))
-               (cons (list 'add-i 10 10 1088))
-               (cons (list 'b cb-push))
-               (cons (list 'lbl cb-nj))
-               (cons (list 'add-i12 11 28 17))
-               (cons (list 'cmp-r 10 11))
-               (cons (list (if (and lib-p (not (xa-obj-leaf-short-catch-p tgt-desc))) 'bcond-far 'bcond) "cs" "rt_err_catch_depth"))
-               (cons (list 'b cb-push))
-               (cons (list 'lbl cb-zero))
-               (cons (list 'add-i12 10 28 2))
-               (cons (list 'add-i 10 10 512))
-               (cons (list 'lbl cb-push))
-               (cons (list 'str-x 9 10 0))
-               (cons (list 'str-x 29 10 8))
-               (cons (list 'add-i 16 31 0))
-               (cons (list 'str-x 16 10 16))
-               (cons (list 'adr-lbl 16 "rt_bad_ret"))
-               (cons (list 'str-x 16 10 24))
-               (cons (list 'str-x 10 28 208))))
-         ;; 6. Marshal args (registers + stack) -> GC slots, load Alien args, call alien-fn, marshal return
+         ;; 4. Fast (4-slot) vs reentrant (15-slot) TC setup, catch target, barrier, and balanced error clear
+         (a9 (xa-be-a64-tramp-entry-onto c-sym tc-specs base reent-off lib-p tgt-desc lse-p out-p a8))
+         ;; 5. Marshal args (staged regs + stack) -> GC slots, load Alien args, call alien-fn, marshal return
          (a10 (->> a9
                 (xa-be-a64-tramp-marshal-args-cls params cls-list base frame-sz)
                 (xa-be-a64-tramp-load-alien-args 0 m)
                 (cons (list 'bl alien-fn))
                 (xa-be-a64-tramp-marshal-ret ret-ty ret-off)))
-         ;; 7. Normal return: LIFO cleanup, restore TC, clear ffi-last-err (balanced rt_lib_err_active), flush hp/hl, dec ffi-depth
-         (a11 (->> a10
-                (xa-be-a64-emit-load-off-onto 'x 0 31 (fx+ base 400) 17)
-                (cons (list 'bl "rt_ffi_cleanup_unwind"))
-                (xa-be-a64-tramp-rest-tc-opt tc-specs base out-p)
-                (xa-be-a64-tramp-clear-err-onto lib-p lse-p (cat ".Ltramp_clrx_" c-sym) (cat ".Ltramp_retrx_" c-sym))
-                (xa-be-a64-emit-store-off-onto 'x 27 28 70016 17)
-                (xa-be-a64-emit-store-off-onto 'x 26 28 70024 17)
-                (xa-be-a64-emit-load-off-onto 'x 16 28 70040 17)
-                (cons (list 'sub-i 16 16 1))
-                (xa-be-a64-emit-store-off-onto 'x 16 28 70040 17)))
+         ;; 6. Normal return: inline TC[70064] guard, fast/reentrant TC restore, balanced err clear, flush hp/hl
+         (a11 (xa-be-a64-tramp-exit-onto c-sym tc-specs base reent-off lib-p lse-p out-p a10))
          (a12 (cond
                 ((equal ret-ty "void") a11)
                 ((equal ret-ty "f64") (xa-be-a64-emit-load-off-onto 'd 0 31 ret-off 17 a11))
                 ((equal ret-ty "f32") (xa-be-a64-emit-load-off-onto 's 0 31 ret-off 17 a11))
                 (t (xa-be-a64-emit-load-off-onto 'x 0 31 ret-off 17 a11))))
          (a13 (cons (list 'b epi-lbl) a12))
-         ;; 8. Trapped error handler (strictly nogc!): scrub roots x19..x22, copy err, unwind arenas & cleanup
-         (a14 (->> a13
-                (cons (list 'lbl catch-lbl))
-                (cons (list 'movz 19 7 0))
-                (cons (list 'movz 20 7 0))
-                (cons (list 'movz 21 7 0))
-                (cons (list 'movz 22 7 0))
-                (xa-be-a64-emit-load-off-onto 'x 29 28 344 17)
-                (xa-be-a64-emit-load-off-onto 'x 16 28 352 17)
-                (cons (list 'add-i 31 16 0))
-                (cons (list 'bl "rt_ffi_set_last_err_val"))
-                (xa-be-a64-emit-load-off-onto 'x 0 31 (fx+ base 368) 17)
-                (cons (list 'movz 1 1 0))
-                (cons (list 'bl "rt_arena_unwind_to_depth"))
-                (xa-be-a64-emit-load-off-onto 'x 0 31 (fx+ base 400) 17)
-                (cons (list 'bl "rt_ffi_cleanup_unwind"))
-                (xa-be-a64-tramp-rest-tc-opt tc-specs base out-p)
-                (cons (list 'movz 16 1 0))
-                (xa-be-a64-emit-store-off-onto 'x 16 28 70048 17)
-                (xa-be-a64-emit-store-off-onto 'x 27 28 70016 17)
-                (xa-be-a64-emit-store-off-onto 'x 26 28 70024 17)
-                (xa-be-a64-emit-load-off-onto 'x 16 28 70040 17)
-                (cons (list 'sub-i 16 16 1))
-                (xa-be-a64-emit-store-off-onto 'x 16 28 70040 17)
-                (xa-be-a64-tramp-err-ret ret-ty on-err)
-                (cons (list 'b epi-lbl))))
-         ;; 9. Attach failure path & common C-ABI epilogue
+         ;; 7. Trapped error handlers (strictly nogc!)
+         (a14 (xa-be-a64-tramp-catch-onto c-sym tc-specs base ret-ty on-err out-p epi-lbl a13))
+         ;; 8. Attach failure path & common C-ABI epilogue (restores only nonvolatile c-fprs / c-gprs)
          (a15 (->> a14
                 (cons (list 'lbl fail-lbl))
                 (xa-be-a64-tramp-err-ret ret-ty on-err)
@@ -459805,10 +460128,10 @@ oH U2 ^ !oH0 xA8w
 ;;; Zero-Copy Borrowed c-str Leaf Trampoline Wrapper Emitter (x86-64 Linux --lib)
 ;;; ============================================================================
 
-;; Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry.
+;; Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry (`gs:` only).
 (def xa-ffi-cstr-leaf-target-p (td)
   (or (null td)
-      (and (xa-tgt-x64-p td) (not (xa-tgt-win64-abi-p td)) (not (xa-tgt-android-p td)))))
+      (and (xa-tgt-x64-p td) (not (xa-tgt-tc-r15-p td)))))
 
 ;; Report whether `ret-ty` is a scalar C return type supported by the zero-copy `c-str` leaf wrapper.
 (def xa-ffi-cstr-ret-ok-p (ret-ty)
@@ -467105,6 +467428,14 @@ oH U2 ^ !oH0 xA8w
          (bundle (xa-obj-leaf-attach (xa-obj-x64-emit-bundle-with-tmpl ncode ndata (cadr rt-split) gdefs ext-syms bopts rt-pos rt-sdefs rt-cacc) ncode "x86-64" (if lib-p exp-csyms nil))))
     (xa-obj-emit-elf-with-dbg bundle modf tgt-desc)))
 
+;; Emit x86-64 `rt_thr_pthread_start` trampoline when needed (tc-r15 clean on Linux `--lib-tc=r15`, else gs:).
+(def- xa-obj-x64-pthr-ir (win64-p tc-r15-p uses-jit-p pre-refs sa-p)
+  (cond
+    ((or win64-p (and (not uses-jit-p) (not (xa-sb-has-p "rt_thr_pthread_start" pre-refs))))
+     nil)
+    (tc-r15-p (xa-be-x64-emit-pthread-start-tramp-r15 sa-p))
+    (t (xa-be-x64-emit-pthread-start-tramp sa-p))))
+
 ;; Emit x86-64 relocatable ELF64 or PE/COFF .obj bytes from prepared cmod, user lmod, and target options.
 (def xa-obj-finish-x64 (cmod0 lmod top-fn fn-lbl-map data-map lib-p lib-pfx exps exts tgt-desc nursery-bytes check-p) (!fs-ro !try)
   (let* ((tc-r15-p (and (not (null tgt-desc)) (xa-tgt-tc-r15-p tgt-desc)))
@@ -467116,6 +467447,7 @@ oH U2 ^ !oH0 xA8w
          (cbs (xa-ffi-collect-callbacks cmod0))
          (has-ffi (or (not (null exps)) (not (null exts)) (not (null cbs))))
          (uses-jit-p (xa-air-m4b-mod-uses-jit-p lmod bclo-pre))
+         (_jchk (if (and tc-r15-p (not win64-p) (not android-p) uses-jit-p) (error "Target error: --lib-tc=r15 cannot be combined with !jit") t))
          (coff-p (and (not (null tgt-desc)) (xa-tgt-coff-p tgt-desc)))
          (shake-p (and lib-p (or (pairp exps) (pairp cbs)) (not uses-jit-p) (not coff-p)
                        (not (xa-cmod-sandbox-p cmod0)) (null (xa-cmod-xcmprof cmod0))))
@@ -467162,8 +467494,8 @@ oH U2 ^ !oH0 xA8w
              (bclo-refs1 (xa-air-m4b-merge-bclos bclo-refs0 (xa-air-rt-collect-bclo-refs rt-mod cmod0)))
              (rt-mod-data (xa-air-mod-data rt-mod))
              (rt-dm (xa-air-build-data-map-loop rt-mod-data (map)))
-             ;; x86-64 Android starts runtime threads with Bionic pthread_create through the tc-r15 machine trampoline.
-             (pswap (xa-obj-x64-android-pthread-swap android-p (xa-air-mod-funcs rt-mod)))
+             ;; POSIX tc-r15 objects swap rt_pal_pthread_trampoline for the tc-r15 machine trampoline when referenced.
+             (pswap (xa-obj-x64-android-pthread-swap (and tc-r15-p (not win64-p)) (xa-air-mod-funcs rt-mod)))
              (rr (xa-obj-x64-compile-rt-td (car pswap) rt-lbl-map rt-dm cmod2 ra-tgt tgt-desc))
              (cmod3 (car rr))
              (rt-irs (cdr rr))
@@ -467202,8 +467534,7 @@ oH U2 ^ !oH0 xA8w
              (tramp-base (xa-obj-x64-tramps-shaken tc-r15-p android-p win64-p (or lib-p has-ffi) uses-jit-p
                            (xa-obj-a64-has-fn-p rt-fns "rt_gc_run") (xa-rt-ffi-bmi2-needed-p-fns rt-fns)
                            pre-refs (cdr pswap)))
-             (pthr-ir (if (or tc-r15-p win64-p (and (not uses-jit-p) (not (xa-sb-has-p "rt_thr_pthread_start" pre-refs))))
-                        nil (xa-be-x64-emit-pthread-start-tramp sa-p)))
+             (pthr-ir (xa-obj-x64-pthr-ir win64-p tc-r15-p uses-jit-p pre-refs sa-p))
              (stub-refs (if uses-jit-p
                           nil
                           (xa-obj-x64-collect-ref-lbls pthr-ir (xa-obj-x64-collect-ref-lbls tramp-base pre-refs))))
@@ -467973,6 +468304,16 @@ oH U2 ^ !oH0 xA8w
           ((equal a "--lib") (xa-obj-cli-parse rest (put opts "lib" t)))
           ((equal a "--freestanding") (xa-obj-cli-parse rest (put opts "freestanding" t)))
           ((equal a "--lib-prefix") (xa-obj-cli-parse (cdr rest) (put opts "lib-prefix" (car rest))))
+          ((equal a "--lib-tc")
+           (let ((v (if (null rest) "" (car rest))))
+             (if (or (equal v "gs") (equal v "r15"))
+               (xa-obj-cli-parse (cdr rest) (put opts "lib-tc" v))
+               (error (cat "xa-compile-air-obj-cli: invalid --lib-tc value: " v " (expected gs or r15)")))))
+          ((and (fx> (len a) 9) (equal (sub a 0 9) "--lib-tc="))
+           (let ((v (sub a 9 (len a))))
+             (if (or (equal v "gs") (equal v "r15"))
+               (xa-obj-cli-parse rest (put opts "lib-tc" v))
+               (error (cat "xa-compile-air-obj-cli: invalid --lib-tc value: " v " (expected gs or r15)")))))
           ((equal a "--emit-header") (xa-obj-cli-parse (cdr rest) (put opts "emit-header" (car rest))))
           ((equal a "--emit-modulemap") (xa-obj-cli-parse (cdr rest) (put opts "emit-modulemap" (car rest))))
           ((equal a "--minos") (xa-obj-cli-parse (cdr rest) (put opts "minos" (car rest))))
@@ -468075,6 +468416,14 @@ oH U2 ^ !oH0 xA8w
       (xa-fs-compile-cli av)
       (xa-compile-air-obj-cli-hosted av))))
 
+;; Return target descriptor td with decoupled tc-r15 enabled (denies !jit via bitwise OR `fxor`; preserves OS name and trailing slots).
+(def xa-tgt-with-tc-r15 (td)
+  (if (or (null td) (xa-tgt-tc-r15-p td))
+    td
+    (xa-append-fast (list (nth 0 td) (nth 1 td) (nth 2 td) (nth 3 td) (nth 4 td) (nth 5 td)
+                          (fxor (nth 6 td) (xa-air-cap-bit "jit")) (cons "tc-r15" (nth 7 td)))
+      (cdr (cdr (cdr (cdr (cdr (cdr (cdr (cdr td)))))))))))
+
 ;; Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets.
 (def- xa-compile-air-obj-cli-hosted (av) (!io !fs !exec !try !jit)
   (xa-compile-air-obj-cli-opts (xa-obj-cli-parse av (xa-obj-cli-hosted-defaults))))
@@ -468108,19 +468457,28 @@ oH U2 ^ !oH0 xA8w
          ;; Descriptor slot 8 carries the --wasm-* map (wasm32, with optional "dbg") or `-g` source description
          ;; (+ prebuilt ctx for ELF64/Mach-O 64/Android/Win64 COFF); unset keeps 8 slots.
          (tname (xa-tgt-name td0))
+         (lib-p (not (null (get opts "lib"))))
+         (fs-p (not (null (get opts "freestanding"))))
+         (lib-tc (get opts "lib-tc"))
+         (_ltchk (cond
+                   ((null lib-tc) t)
+                   ((not lib-p) (error "Target error: --lib-tc requires --lib"))
+                   ((not (equal tname "x86-64-linux"))
+                    (error (cat "Target error: --lib-tc is only supported on x86-64-linux --lib, got " (str tname))))
+                   (fs-p (error "Target error: --lib-tc cannot be combined with --freestanding"))
+                   (t t)))
+         (td0b (if (equal lib-tc "r15") (xa-tgt-with-tc-r15 td0) td0))
          (adbg (cond
                  ((null (get opts "debug-comp-dir")) nil)
-                 ((or (xa-tgt-apple-p td0) (xa-tgt-android-p td0) (xa-tgt-coff-p td0)
+                 ((or (xa-tgt-apple-p td0b) (xa-tgt-android-p td0b) (xa-tgt-coff-p td0b)
                       (equal tname "x86-64-linux") (equal tname "aarch64-linux"))
                   (let ((d0 (xa-dwarf-obj-cli-dbg opts))) (append d0 (list (xa-dws-ctx (nth 1 d0))))))
                  (t nil)))
-         (wdbg (if (and (xa-tgt-wasm-p td0) (not (null (get opts "debug-comp-dir")))) (xa-dwarf-obj-cli-dbg opts) nil))
+         (wdbg (if (and (xa-tgt-wasm-p td0b) (not (null (get opts "debug-comp-dir")))) (xa-dwarf-obj-cli-dbg opts) nil))
          (wo1 (if (null wdbg) wo (put (if (null wo) (map) wo) "dbg" wdbg)))
-         (td (cond ((not (null wo1)) (xa-append-fast td0 (list wo1)))
-                   ((not (null adbg)) (xa-obj-leaf-twin-td (xa-append-fast td0 (list adbg)) opts))
-                   (t (xa-obj-leaf-twin-td td0 opts))))
-         (lib-p (not (null (get opts "lib"))))
-         (fs-p (not (null (get opts "freestanding"))))
+         (td (cond ((not (null wo1)) (xa-append-fast td0b (list wo1)))
+                   ((not (null adbg)) (xa-obj-leaf-twin-td (xa-append-fast td0b (list adbg)) opts))
+                   (t (xa-obj-leaf-twin-td td0b opts))))
          (_fchk (if (or (not fs-p)
                         (and lib-p (null wo) (or (equal tname "x86-64-linux") (equal tname "aarch64-linux"))))
                   t
@@ -524970,6 +525328,9 @@ oH U2 ^ !oH0 xA8w
                   (error "xa-acr-compile-x64-obj-cli: missing --out-obj <path.o>")))
          (_chk2 (if (and (stringp file-path) (fx> (len file-path) 0)) t
                   (error "xa-acr-compile-x64-obj-cli: missing --file <path.aln>")))
+         (_chk3 (if (not (null (get opts "lib-tc")))
+                  (error (cat "Target error: --acr cannot be combined with --lib-tc=" (get opts "lib-tc")))
+                  t))
          (forms (xa-obj-read-forms-loop (list file-path) nil)))
     (xa-acr-obj-write-outputs opts out-obj
       (xa-acr-compile-x64-obj-td-fpc forms tgt o2 t lib-p lib-pfx
@@ -526309,6 +526670,9 @@ oH U2 ^ !oH0 xA8w
                   (error "xa-acr-compile-a64-obj-cli: missing --out-obj <path.o>")))
          (_chk2 (if (and (stringp file-path) (fx> (len file-path) 0)) t
                   (error "xa-acr-compile-a64-obj-cli: missing --file <path.aln>")))
+         (_chk-ltc (if (not (null (get opts "lib-tc")))
+                     (error (cat "Target error: --acr cannot be combined with --lib-tc=" (get opts "lib-tc")))
+                     t))
          (_chk3 (xa-acr-a64-check-obj-target tgt))
          (forms (xa-obj-read-forms-loop (list file-path) nil)))
     (xa-acr-obj-write-outputs opts out-obj

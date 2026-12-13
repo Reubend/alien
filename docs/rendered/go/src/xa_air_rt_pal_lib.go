@@ -1979,7 +1979,7 @@ func xaAirRtPalLibInitAndAttach() any {
 		},
 		[]any{
 			alSym("routine"),
-			"rt_lib_attach_tc",
+			"rt_lib_attach_tc_slow",
 			nil,
 			alSym("->"),
 			[]any{alSym("i64")},
@@ -1989,40 +1989,6 @@ func xaAirRtPalLibInitAndAttach() any {
 				[]any{alSym("static"), []any{alSym("ret"), 0}},
 				[]any{
 					alSym("portable"),
-					[]any{
-						alSym("if"),
-						[]any{
-							alSym("=="),
-							[]any{
-								alSym("load-acq"),
-								alSym("i64"),
-								[]any{alSym("i64->ptr"), []any{alSym("sym-addr"), "rt_lib_init_state"}},
-								0,
-							},
-							1,
-						},
-						[]any{
-							alSym("let*"),
-							[]any{
-								[]any{
-									alSym("key"),
-									alSym("i64"),
-									[]any{
-										alSym("load"),
-										alSym("i64"),
-										[]any{alSym("i64->ptr"), []any{alSym("sym-addr"), "rt_lib_tc_key"}},
-										0,
-									},
-								},
-								[]any{
-									alSym("tc"),
-									alSym("i64"),
-									[]any{alSym("call-ext-raw"), "pthread_getspecific", 0, alSym("key")},
-								},
-							},
-							[]any{alSym("if"), []any{alSym("!="), alSym("tc"), 0}, []any{alSym("ret"), alSym("tc")}},
-						},
-					},
 					[]any{
 						alSym("if"),
 						[]any{alSym("!="), []any{alSym("call"), "rt_lib_ensure_init"}, 0},
@@ -2163,6 +2129,56 @@ func xaAirRtPalLibInitAndAttach() any {
 							[]any{alSym("ret"), alSym("tc")},
 						},
 					},
+				},
+			},
+		},
+		[]any{
+			alSym("routine"),
+			"rt_lib_attach_tc",
+			nil,
+			alSym("->"),
+			[]any{alSym("i64")},
+			[]any{alSym("attrs"), alSym("noguard"), alSym("no-tc")},
+			[]any{
+				alSym("impl"),
+				[]any{alSym("static"), []any{alSym("ret"), 0}},
+				[]any{
+					alSym("portable"),
+					[]any{
+						alSym("if"),
+						[]any{
+							alSym("=="),
+							[]any{
+								alSym("load-acq"),
+								alSym("i64"),
+								[]any{alSym("i64->ptr"), []any{alSym("sym-addr"), "rt_lib_init_state"}},
+								0,
+							},
+							1,
+						},
+						[]any{
+							alSym("let*"),
+							[]any{
+								[]any{
+									alSym("key"),
+									alSym("i64"),
+									[]any{
+										alSym("load"),
+										alSym("i64"),
+										[]any{alSym("i64->ptr"), []any{alSym("sym-addr"), "rt_lib_tc_key"}},
+										0,
+									},
+								},
+								[]any{
+									alSym("tc"),
+									alSym("i64"),
+									[]any{alSym("call-ext-raw"), "pthread_getspecific", 0, alSym("key")},
+								},
+							},
+							[]any{alSym("if"), []any{alSym("!="), alSym("tc"), 0}, []any{alSym("ret"), alSym("tc")}},
+						},
+					},
+					[]any{alSym("tailcall"), "rt_lib_attach_tc_slow"},
 				},
 			},
 		},

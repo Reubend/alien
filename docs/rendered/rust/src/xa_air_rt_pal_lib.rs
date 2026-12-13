@@ -1534,7 +1534,7 @@ fn xa_air_rt_pal_lib_init_and_attach() -> Val {
         ],
         vec![
             sym("routine"),
-            "rt_lib_attach_tc",
+            "rt_lib_attach_tc_slow",
             None,
             sym("->"),
             vec![sym("i64")],
@@ -1544,31 +1544,6 @@ fn xa_air_rt_pal_lib_init_and_attach() -> Val {
                 vec![sym("static"), vec![sym("ret"), 0]],
                 vec![
                     sym("portable"),
-                    vec![
-                        sym("if"),
-                        vec![
-                            sym("=="),
-                            vec![
-                                sym("load-acq"),
-                                sym("i64"),
-                                vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_lib_init_state"]],
-                                0
-                            ],
-                            1
-                        ],
-                        vec![
-                            sym("let*"),
-                            vec![
-                                vec![
-                                    sym("key"),
-                                    sym("i64"),
-                                    vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_lib_tc_key"]], 0]
-                                ],
-                                vec![sym("tc"), sym("i64"), vec![sym("call-ext-raw"), "pthread_getspecific", 0, sym("key")]]
-                            ],
-                            vec![sym("if"), vec![sym("!="), sym("tc"), 0], vec![sym("ret"), sym("tc")]]
-                        ]
-                    ],
                     vec![sym("if"), vec![sym("!="), vec![sym("call"), "rt_lib_ensure_init"], 0], vec![sym("ret"), 0]],
                     vec![sym("call-void"), "rt_lib_lock_acquire"],
                     vec![
@@ -1686,6 +1661,47 @@ fn xa_air_rt_pal_lib_init_and_attach() -> Val {
                             vec![sym("ret"), sym("tc")]
                         ]
                     ]
+                ]
+            ]
+        ],
+        vec![
+            sym("routine"),
+            "rt_lib_attach_tc",
+            None,
+            sym("->"),
+            vec![sym("i64")],
+            vec![sym("attrs"), sym("noguard"), sym("no-tc")],
+            vec![
+                sym("impl"),
+                vec![sym("static"), vec![sym("ret"), 0]],
+                vec![
+                    sym("portable"),
+                    vec![
+                        sym("if"),
+                        vec![
+                            sym("=="),
+                            vec![
+                                sym("load-acq"),
+                                sym("i64"),
+                                vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_lib_init_state"]],
+                                0
+                            ],
+                            1
+                        ],
+                        vec![
+                            sym("let*"),
+                            vec![
+                                vec![
+                                    sym("key"),
+                                    sym("i64"),
+                                    vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_lib_tc_key"]], 0]
+                                ],
+                                vec![sym("tc"), sym("i64"), vec![sym("call-ext-raw"), "pthread_getspecific", 0, sym("key")]]
+                            ],
+                            vec![sym("if"), vec![sym("!="), sym("tc"), 0], vec![sym("ret"), sym("tc")]]
+                        ]
+                    ],
+                    vec![sym("tailcall"), "rt_lib_attach_tc_slow"]
                 ]
             ]
         ]

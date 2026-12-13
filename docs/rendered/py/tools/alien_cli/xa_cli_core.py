@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 249 fns, 0 structs | 55 effectful]
+# [Alien pure view (python) | 251 fns, 0 structs | 55 effectful]
 # effects: sys-exec=7
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -1525,6 +1525,7 @@ def xac_print_help() -> int:
     print("                            COFF .obj (Windows) or a .wasm module (wasm32); zero external tools")
     print("  --lib                     Library mode (valid with --out-obj/--link-*; required on iOS targets, implied there)")
     print("  --lib-prefix <ident>      ASCII C identifier prefix for the 5 library lifecycle exports")
+    print("  --lib-tc=gs|r15           x86-64-linux --lib TC base register: gs (default) or r15 (closed bundle, no %gs/arch_prctl)")
     print("  --freestanding            native --lib --out-obj (x86-64/aarch64-linux): zero-GC, zero-libc, 0-undef leaf .o")
     print("  --strict-c-abi            Reject narrow 61-bit i64/fixnum Alien params for C i64/int64_t export-c/callback entries")
     xac_print_help_wasm()
@@ -2008,6 +2009,20 @@ def xac_take_lib_prefix(rest: XacStrList, opts: XacOpts) -> XacResult[Any]:
             return xac_parse_args_loop(tail(rest), map_put(opts, "lib-prefix", pfx))
         else:
             return cons(None, ("invalid --lib-prefix value: " + pfx + " (must match ^[A-Za-z_][A-Za-z0-9_]*$)"))
+
+# Validate and record --lib-tc value (`gs` or `r15`).
+def xac_set_lib_tc(v: str, rest: XacStrList, opts: XacOpts) -> XacResult[Any]:
+    if (al_equal(v, "gs") or al_equal(v, "r15")):
+        return xac_parse_args_loop(rest, map_put(opts, "lib-tc", v))
+    else:
+        return cons(None, ("invalid --lib-tc value: " + v + " (expected gs or r15)"))
+
+# Consume and validate space-separated --lib-tc gs|r15.
+def xac_take_lib_tc(rest: XacStrList, opts: XacOpts) -> XacResult[Any]:
+    if (rest is None):
+        return cons(None, "missing value for --lib-tc (expected gs or r15)")
+    else:
+        return xac_set_lib_tc(head(rest), tail(rest), opts)
 
 # Split a dot-separated Apple version string into raw component strings without empty-segment loss.
 def xac_split_dots_loop(s: str, i: int, n: int, start: int, acc: XacStrList) -> XacStrList:
@@ -2633,6 +2648,10 @@ def xac_parse_args_loop(args: XacStrList, opts: XacOpts) -> XacResult[Any]:
             return xac_parse_args_loop(rest, map_put(opts, "a64-dotprod", "off"))
         elif al_equal(a, "--lib-prefix"):
             return xac_take_lib_prefix(rest, opts)
+        elif al_equal(a, "--lib-tc"):
+            return xac_take_lib_tc(rest, opts)
+        elif al_truthy(xac_starts_with_p(a, "--lib-tc=")):
+            return xac_set_lib_tc(al_sub(a, 9, al_len(a)), rest, opts)
         elif al_equal(a, "--android-api"):
             return xac_take_android_api(rest, opts)
         elif al_equal(a, "--minos"):

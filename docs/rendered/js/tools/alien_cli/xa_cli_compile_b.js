@@ -153,6 +153,7 @@ function xacMcHashedOptKeys() {
     "check-contracts",
     "lib",
     "lib-prefix",
+    "lib-tc",
     "freestanding",
     "minos",
     "sdk-version",

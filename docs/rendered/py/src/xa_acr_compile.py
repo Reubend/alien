@@ -2734,6 +2734,11 @@ def xa_acr_compile_x64_obj_cli():
         if (stringp(file_path) and (al_len(file_path) > 0))
         else raise_err("xa-acr-compile-x64-obj-cli: missing --file <path.aln>")
     )
+    _chk3 = (
+        raise_err(("Target error: --acr cannot be combined with --lib-tc=" + opts.get("lib-tc")))
+        if (not (opts.get("lib-tc") is None))
+        else True
+    )
     forms = xa_obj_read_forms_loop([file_path], None)
     return xa_acr_obj_write_outputs(opts, out_obj, xa_acr_compile_x64_obj_td_fpc(forms, tgt, o2, True, lib_p, lib_pfx, xa_obj_main_nursery_bytes_td(opts.get("gc-size"), xa_tgt_lookup(tgt)), opts.get("fp-contract")))
 

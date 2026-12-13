@@ -4131,6 +4131,7 @@ func xaAcrCompileX64ObjCli() any {
 	o2 := alGet(opts, "o2")
 	_chk1 := func() any { if (stringp(outObj) && (alLen(outObj) > 0)) { return true }; return func() any { panic("xa-acr-compile-x64-obj-cli: missing --out-obj <path.o>") }() }()
 	_chk2 := func() any { if (stringp(filePath) && (alLen(filePath) > 0)) { return true }; return func() any { panic("xa-acr-compile-x64-obj-cli: missing --file <path.aln>") }() }()
+	_chk3 := func() any { if (!(alGet(opts, "lib-tc") == nil)) { return func() any { panic(alCat("Target error: --acr cannot be combined with --lib-tc=", alGet(opts, "lib-tc"))) }() }; return true }()
 	forms := xaObjReadFormsLoop([]any{filePath}, nil)
 	return xaAcrObjWriteOutputs(
 		opts,

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 295 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 296 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
@@ -1145,11 +1145,27 @@ pub fn xa_tgt_win64_abi_p(td: Val) -> Val {
     (if al_truthy(&(xa_tgt_x64_p(td))) { xa_tgt_windows_p(td) } else { None })
 }
 
-/// Return true when x86-64 target pins r15 as TC instead of gs: (Windows x64 and x86-64 Android).
+/// Return true when target impl-chain list contains tag string.
+// local
+fn xa_tgt_impl_has_p(xs: Val, tag: Val) -> Val {
+    if xs.is_none() {
+        None
+    } else if (head(xs) == tag) {
+        true
+    } else {
+        xa_tgt_impl_has_p(tail(xs), tag)
+    }
+}
+
+/// Return true when x86-64 target pins r15 as TC instead of gs: (Win64, Android x64, or Linux --lib-tc=r15).
 pub fn xa_tgt_tc_r15_p(td: Val) -> Val {
     al_or(
         xa_tgt_win64_abi_p(td),
-        || (if al_truthy(&(xa_tgt_x64_p(td))) { xa_tgt_android_p(td) } else { None })
+        || if al_truthy(&(xa_tgt_x64_p(td))) {
+            al_or(xa_tgt_android_p(td), || xa_tgt_impl_has_p(nth(7, td), "tc-r15"))
+        } else {
+            None
+        }
     )
 }
 

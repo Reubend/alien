@@ -604,6 +604,8 @@ func xacCheckOnlyConflictErr(opts XacOpts) any {
 		return "--check-only cannot be combined with --acr"
 	} else if alTruthy(alGet(opts, "lib")) {
 		return "--check-only cannot be combined with --lib"
+	} else if (!(alGet(opts, "lib-tc") == nil)) {
+		return "--check-only cannot be combined with --lib-tc"
 	} else if alTruthy(alGet(opts, "strict-c-abi")) {
 		return "--check-only cannot be combined with --strict-c-abi"
 	} else if (!(alGet(opts, "a64-lse") == nil)) {
@@ -1097,6 +1099,8 @@ func xacAcrConflictErr(opts XacOpts) any {
 		} else {
 			return nil
 		}
+	} else if (!(alGet(opts, "lib-tc") == nil)) {
+		return alCons("compile", alCat("--acr cannot be combined with --lib-tc=", alGet(opts, "lib-tc")))
 	} else if (alTruthy(xacAcrObjTargetP(opts)) && (!alTruthy(xacObjModeP(opts)))) {
 		return alCons("compile", alCat("--acr on ", alGet(opts, "target"), " builds ", xacAcrObjKind(opts), " object: use --out-obj (or --link-*)"))
 	} else if (alTruthy(xacAcrObjTargetP(opts)) &&
@@ -1307,6 +1311,8 @@ func xacFirstMtFlag(opts XacOpts) any {
 		return "--strict-c-abi"
 	} else if (!(alGet(opts, "lib-prefix") == nil)) {
 		return "--lib-prefix"
+	} else if (!(alGet(opts, "lib-tc") == nil)) {
+		return "--lib-tc"
 	} else if (!(alGet(opts, "emit-header") == nil)) {
 		return "--emit-header"
 	} else if (!(alGet(opts, "emit-modulemap") == nil)) {
@@ -1483,6 +1489,15 @@ func xacMtConflictErr(opts XacOpts) any {
 		return alCons("cli", "--lib requires --out-obj <path.o>, --link-shared <path>, or --link-staticlib <path>")
 	} else if ((!(alGet(opts, "lib-prefix") == nil)) && (!alTruthy(xacEffectiveLibP(opts)))) {
 		return alCons("cli", "--lib-prefix requires --lib (or --link-shared/--link-staticlib, or an iOS target)")
+	} else if ((!(alGet(opts, "lib-tc") == nil)) && (!alTruthy(xacEffectiveLibP(opts)))) {
+		return alCons("cli", "--lib-tc requires --lib (or --link-shared/--link-staticlib)")
+	} else if ((!(alGet(opts, "lib-tc") == nil)) && (!(alEqual(tgt, "x86-64-linux")))) {
+		return alCons("cli", alCat("--lib-tc is only supported on x86-64-linux --lib; got ", tgt))
+	} else if ((!(alGet(opts, "lib-tc") == nil)) && alTruthy(alGet(opts, "freestanding"))) {
+		return alCons("cli", "--lib-tc cannot be combined with --freestanding")
+	} else if (alEqual(alGet(opts, "lib-tc"), "r15") &&
+		(alTruthy(alGet(opts, "safe-jit")) || alTruthy(alGet(opts, "sandbox")))) {
+		return alCons("jit", "--lib-tc=r15 cannot be combined with --safe-jit or --sandbox")
 	} else if ((!(alGet(opts, "emit-header") == nil)) && (!alTruthy(xacObjModeP(opts)))) {
 		return alCons("cli", "--emit-header requires --out-obj, --link-exe, --link-shared, or --link-staticlib")
 	} else if (alTruthy(alGet(opts, "strict-c-abi")) && (!alTruthy(xacObjModeP(opts)))) {

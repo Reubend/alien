@@ -3404,31 +3404,11 @@ private fun xaAirRtPalWinInitAndAttach(): Any? {
         ),
         listOf(
             "routine",
-            "rt_lib_attach_tc",
+            "rt_lib_attach_tc_slow",
             null,
             "->",
             listOf("i64"),
             listOf("attrs", "noguard", "no-tc"),
-            listOf(
-                "if",
-                listOf(
-                    "==",
-                    listOf("load-acq", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_lib_init_state")), 0L),
-                    1L
-                ),
-                listOf(
-                    "let*",
-                    listOf(
-                        listOf(
-                            "key",
-                            "i64",
-                            listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_lib_tc_key")), 0L)
-                        ),
-                        listOf("tc", "i64", listOf("call-ext-raw", "TlsGetValue", 0L, "key"))
-                    ),
-                    listOf("if", listOf("!=", "tc", 0L), listOf("ret", "tc"))
-                )
-            ),
             listOf("call-void", "rt_lib_lock_acquire"),
             listOf(
                 "let",
@@ -3541,6 +3521,35 @@ private fun xaAirRtPalWinInitAndAttach(): Any? {
                     listOf("ret", "tc")
                 )
             )
+        ),
+        listOf(
+            "routine",
+            "rt_lib_attach_tc",
+            null,
+            "->",
+            listOf("i64"),
+            listOf("attrs", "noguard", "no-tc"),
+            listOf(
+                "if",
+                listOf(
+                    "==",
+                    listOf("load-acq", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_lib_init_state")), 0L),
+                    1L
+                ),
+                listOf(
+                    "let*",
+                    listOf(
+                        listOf(
+                            "key",
+                            "i64",
+                            listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_lib_tc_key")), 0L)
+                        ),
+                        listOf("tc", "i64", listOf("call-ext-raw", "TlsGetValue", 0L, "key"))
+                    ),
+                    listOf("if", listOf("!=", "tc", 0L), listOf("ret", "tc"))
+                )
+            ),
+            listOf("tailcall", "rt_lib_attach_tc_slow")
         )
     )
 }

@@ -396,6 +396,8 @@ private func xacCheckOnlyConflictErr(_ opts: XacOpts) -> Any {
         return "--check-only cannot be combined with --acr"
     } else if opts["lib"] != nil {
         return "--check-only cannot be combined with --lib"
+    } else if opts["lib-tc"] != nil {
+        return "--check-only cannot be combined with --lib-tc"
     } else if opts["strict-c-abi"] != nil {
         return "--check-only cannot be combined with --strict-c-abi"
     } else if opts["a64-lse"] != nil {
@@ -783,6 +785,8 @@ func xacAcrConflictErr(_ opts: XacOpts) -> Any {
         } else {
             return nil
         }
+    } else if opts["lib-tc"] != nil {
+        return ("compile", "--acr cannot be combined with --lib-tc=" + opts["lib-tc"])
     } else if (xacAcrObjTargetP(opts) != nil && !(xacObjModeP(opts) != nil)) {
         return ("compile", "--acr on " + opts["target"] + " builds " + xacAcrObjKind(opts) + " object: use --out-obj (or --link-*)")
     } else if (xacAcrObjTargetP(opts) != nil && (opts["acr-coop"] != nil || opts["acr-rt-qos"] != nil)) {
@@ -987,6 +991,8 @@ func xacFirstMtFlag(_ opts: XacOpts) -> Any {
         return "--strict-c-abi"
     } else if opts["lib-prefix"] != nil {
         return "--lib-prefix"
+    } else if opts["lib-tc"] != nil {
+        return "--lib-tc"
     } else if opts["emit-header"] != nil {
         return "--emit-header"
     } else if opts["emit-modulemap"] != nil {
@@ -1140,6 +1146,14 @@ func xacMtConflictErr(_ opts: XacOpts) -> Any {
         return ("cli", "--lib requires --out-obj <path.o>, --link-shared <path>, or --link-staticlib <path>")
     } else if (opts["lib-prefix"] != nil && !(xacEffectiveLibP(opts) != nil)) {
         return ("cli", "--lib-prefix requires --lib (or --link-shared/--link-staticlib, or an iOS target)")
+    } else if (opts["lib-tc"] != nil && !(xacEffectiveLibP(opts) != nil)) {
+        return ("cli", "--lib-tc requires --lib (or --link-shared/--link-staticlib)")
+    } else if (opts["lib-tc"] != nil && !(tgt == "x86-64-linux")) {
+        return ("cli", "--lib-tc is only supported on x86-64-linux --lib; got " + tgt)
+    } else if (opts["lib-tc"] != nil && opts["freestanding"] != nil) {
+        return ("cli", "--lib-tc cannot be combined with --freestanding")
+    } else if (opts["lib-tc"] == "r15" && (opts["safe-jit"] != nil || opts["sandbox"] != nil)) {
+        return ("jit", "--lib-tc=r15 cannot be combined with --safe-jit or --sandbox")
     } else if (opts["emit-header"] != nil && !(xacObjModeP(opts) != nil)) {
         return ("cli", "--emit-header requires --out-obj, --link-exe, --link-shared, or --link-staticlib")
     } else if (opts["strict-c-abi"] != nil && !(xacObjModeP(opts) != nil)) {

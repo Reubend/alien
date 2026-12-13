@@ -279,11 +279,11 @@
                                   (and (any-store-at win (list "str\tx" "stur\tx") "[sp, #0x18]")
                                        (any-store-at win (list "str\tx" "stur\tx") "[sp, #0x20]"))))
                      "Linux AAPCS64 c_mix16 overflow args use 8-byte x slots [sp+0,8,16,24,32] in one 64B frame")))
-      (chk st2 (and (any-line2 lines "ldrsw\tx0, [sp, #0x240]" "")
-                    (any-line2 lines "ldrb\tw0, [sp, #0x248]" "")
-                    (any-line2 lines "ldrsw\tx0, [sp, #0x250]" "")
-                    (any-line2 lines "ldr\tw0, [sp, #0x258]" "")
-                    (any-line2 lines "ldr\tx0, [sp, #0x260]" ""))
+      (chk st2 (and (any-line2 lines "ldrsw\tx0, [sp, #0x250]" "")
+                    (any-line2 lines "ldrb\tw0, [sp, #0x258]" "")
+                    (any-line2 lines "ldrsw\tx0, [sp, #0x260]" "")
+                    (any-line2 lines "ldr\tw0, [sp, #0x268]" "")
+                    (any-line2 lines "ldr\tx0, [sp, #0x270]" ""))
            "Linux AAPCS64 export-c al_mix16 reads inbound stack args from caller slots [entry_sp+0..32]"))))
 
 ;; Build, link and run the standalone + --lib 16-arg programs under qemu-aarch64, plus ELF structural checks.
@@ -386,11 +386,11 @@
                             (any-store-at win (list "str\tw" "stur\tw") "[sp, #0xc]")
                             (any-store-at win (list "str\tx" "stur\tx") "[sp, #0x10]"))
                    (cat tgt " c_mix16 fixed overflow args packed: w@0 b@4 w@8 w@12 x@16 in one 48B frame"))))
-    (chk st6 (and (any-line2 lines "ldrsw\tx0, [sp, #0x240]" "")
-                  (any-line2 lines "ldrb\tw0, [sp, #0x244]" "")
-                  (any-line2 lines "ldrsw\tx0, [sp, #0x248]" "")
-                  (any-line2 lines "ldr\tw0, [sp, #0x24c]" "")
-                  (any-line2 lines "ldr\tx0, [sp, #0x250]" ""))
+    (chk st6 (and (any-line2 lines "ldrsw\tx0, [sp, #0x250]" "")
+                  (any-line2 lines "ldrb\tw0, [sp, #0x254]" "")
+                  (any-line2 lines "ldrsw\tx0, [sp, #0x258]" "")
+                  (any-line2 lines "ldr\tw0, [sp, #0x25c]" "")
+                  (any-line2 lines "ldr\tx0, [sp, #0x260]" ""))
          (cat tgt " export-c al_mix16 reads packed inbound stack args at natural alignment"))))
 
 ;; Compile the 16-arg --lib program for one Apple target and run the structural checks.

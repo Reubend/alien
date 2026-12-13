@@ -3892,7 +3892,8 @@ def xa_emit_x64_obj_bundle_opts(code_insts, data_insts, bss_size, global_defs, e
         drelocs = tail(dp2)
         lib_p = xa_obj_x64_opt_get(opts, sym("lib-p"), None)
         lib_pfx = xa_obj_x64_opt_get(opts, sym("lib-pfx"), "")
-        os_name = ("windows" if al_truthy(win64_p) else "android")
+        td = xa_obj_x64_opt_get(opts, sym("target"), None)
+        os_name = ("windows" if al_truthy(win64_p) else (nth(2, td) if pairp(td) else "android"))
         obj_fmt = ("coff64" if al_truthy(win64_p) else "elf64")
         if al_truthy(win64_p):
             unw = xa_obj_x64_collect_unwind(ncode, 0, tc_r15_p, None, 0, sym("pre"), 0, None, 0, None)

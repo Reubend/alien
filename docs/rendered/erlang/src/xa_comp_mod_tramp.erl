@@ -3122,14 +3122,14 @@ xa_rt_bmi2_probe_key(Ir, Imm, Acc, N) ->
             end
     end.
 
-%% Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry.
+%% Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry (`gs:` only).
 xa_ffi_cstr_leaf_target_p(Td) ->
     case (Td =:= nil orelse Td =:= []) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
             case al_truthy(xa_tgt_x64_p(Td)) of
                 true ->
-                    ((not al_truthy(xa_tgt_win64_abi_p(Td))) andalso (not al_truthy(xa_tgt_android_p(Td))));
+                    (not al_truthy(xa_tgt_tc_r15_p(Td)));
                 false -> nil
             end
     end.

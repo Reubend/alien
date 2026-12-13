@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 295 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 296 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 
 #include <any>
@@ -1767,12 +1767,34 @@ template <typename A = AlVal, typename B = AlVal>
   return al_and(xa_tgt_x64_p(td), [&]() -> AlVal { return xa_tgt_windows_p(td); });
 }
 
-/// Return true when x86-64 target pins r15 as TC instead of gs: (Windows x64 and x86-64 Android).
+/// Return true when target impl-chain list contains tag string.
+// local
+[[nodiscard]] AlVal xa_tgt_impl_has_p(auto xs, auto tag) {
+  if (al_is_null(xs)) {
+    return nullptr;
+  } else if (al_equal(al_head(xs), tag)) {
+    return true;
+  } else {
+    return xa_tgt_impl_has_p(al_tail(xs), tag);
+  }
+}
+
+/// Return true when x86-64 target pins r15 as TC instead of gs: (Win64, Android x64, or Linux --lib-tc=r15).
 [[nodiscard]] AlVal xa_tgt_tc_r15_p(auto td) {
   return al_or(
     xa_tgt_win64_abi_p(td),
     [&]() -> AlVal {
-      return al_and(xa_tgt_x64_p(td), [&]() -> AlVal { return xa_tgt_android_p(td); });
+      return al_and(
+        xa_tgt_x64_p(td),
+        [&]() -> AlVal {
+          return al_or(
+            xa_tgt_android_p(td),
+            [&]() -> AlVal {
+              return xa_tgt_impl_has_p(al_nth(int64_t{7}, td), "tc-r15");
+            }
+          );
+        }
+      );
     }
   );
 }

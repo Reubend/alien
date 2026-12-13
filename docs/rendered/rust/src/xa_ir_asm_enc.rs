@@ -5103,7 +5103,8 @@ pub fn xa_emit_x64_obj_bundle_opts(code_insts: Val, data_insts: Val, bss_size: V
         let drelocs = tail(dp2);
         let lib_p = xa_obj_x64_opt_get(opts, sym("lib-p"), None);
         let lib_pfx = xa_obj_x64_opt_get(opts, sym("lib-pfx"), "");
-        let os_name = (if al_truthy(&(win64_p)) { "windows" } else { "android" });
+        let td = xa_obj_x64_opt_get(opts, sym("target"), None);
+        let os_name = (if al_truthy(&(win64_p)) { "windows" } else { (if pairp(td) { nth(2, td) } else { "android" }) });
         let obj_fmt = (if al_truthy(&(win64_p)) { "coff64" } else { "elf64" });
         if al_truthy(&(win64_p)) {
             let unw = xa_obj_x64_collect_unwind(ncode, 0, tc_r15_p, None, 0, sym("pre"), 0, None, 0, None);

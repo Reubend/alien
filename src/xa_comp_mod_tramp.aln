@@ -2721,10 +2721,10 @@
 ;;; Zero-Copy Borrowed c-str Leaf Trampoline Wrapper Emitter (x86-64 Linux --lib)
 ;;; ============================================================================
 
-;; Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry.
+;; Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry (`gs:` only).
 (def xa-ffi-cstr-leaf-target-p (td)
   (or (null td)
-      (and (xa-tgt-x64-p td) (not (xa-tgt-win64-abi-p td)) (not (xa-tgt-android-p td)))))
+      (and (xa-tgt-x64-p td) (not (xa-tgt-tc-r15-p td)))))
 
 ;; Report whether `ret-ty` is a scalar C return type supported by the zero-copy `c-str` leaf wrapper.
 (def xa-ffi-cstr-ret-ok-p (ret-ty)

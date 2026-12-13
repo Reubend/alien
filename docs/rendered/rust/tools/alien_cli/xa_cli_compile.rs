@@ -2231,7 +2231,8 @@ pub fn xac_stock_obj_compile_argv(opts: XacOpts, compiler: String, obj_path: Str
     );
     let r1 = xac_push_opt_flag(r0, "--lib", xac_effective_lib_p(opts));
     let r1f = xac_push_opt_flag(r1, "--freestanding", opts.get("freestanding"));
-    let r2 = xac_push_opt_kv(r1f, "--lib-prefix", opts.get("lib-prefix"));
+    let r1t = xac_push_opt_kv(r1f, "--lib-tc", opts.get("lib-tc"));
+    let r2 = xac_push_opt_kv(r1t, "--lib-prefix", opts.get("lib-prefix"));
     let r3a = xac_push_opt_kv(r2, "--emit-header", opts.get("emit-header"));
     let r3 = xac_push_opt_kv(r3a, "--emit-modulemap", opts.get("emit-modulemap"));
     let r4 = xac_push_opt_kv(r3, "--minos", opts.get("minos"));

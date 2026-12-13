@@ -1,0 +1,79 @@
+;;; tests/multi_target/fixtures/leaf_cabi/w4b_a64.aln -- AArch64 Wave 4B-1 fixture (Tests #13a, #13b, #13c, #13g, #13h).
+;;; Covers 8-thread error isolation, runtime-owned actor threads calling C->Alien exports, classified-lane staging
+;;; (0-arg, 1-GPR, 1-GPR + 10-FPR overflow, 10-GPR + 1-FPR overflow), non-leaf 4-slot fast path, inline TC[70064]
+;;; guards, nested callbacks with live c-str cleanup buffers, error sentinels, and Section 3.2 counterfactual gate.
+
+(extern-c c-probe-sb "w4b_a64_probe_sb" ((tag i64)) -> i64)
+(extern-c c-nest-cb "w4b_a64_nest_cb" ((s c-str) (mode i64)) -> i64)
+(extern-c c-actor-cb "w4b_a64_actor_cb" ((id i64)) -> i64)
+
+(def leaf-read ((p int)) -> int (!ffi)
+  (if (> p 0) (ffi-read-u8 p 0) -1))
+
+(def leaf-write ((p int) (v int)) -> int (!ffi)
+  (progn (ffi-write-i32 p 0 v) 1))
+
+(def probe-entry ((x int)) -> int (!ffi)
+  (+ (c-probe-sb 1) x))
+
+(def nest-with-cleanup ((mode int)) -> int (!ffi)
+  (+ (c-nest-cb "a64-live-cleanup-buf" mode) 1))
+
+(def inner-cstr ((s str)) -> int
+  (len s))
+
+(def actor-worker ((me (pid int)) (id int)) -> int (!ffi !actors)
+  (progn (send me (c-actor-cb id)) 0))
+
+(def actor-run ((id int)) -> int (!ffi !actors)
+  (let* ((me (self))
+         (_p (spawn actor-worker (list me id))))
+    (recv)))
+
+(def zero-i64 () -> int
+  (len (cons 1 (cons 2 (cons 3 nil)))))
+
+(def zero-f64 () -> f64
+  (let ((n (len (cons 1 (cons 2 nil)))))
+    (f64+ (f64 n) 0.5)))
+
+(def one-gpr ((a int)) -> int
+  (+ (len (cons a nil)) (* a 3)))
+
+(def one-gpr-trap ((a int)) -> int
+  (if (> a 0) (error "a64-trap-gpr") (+ a 7)))
+
+(def one-fpr-trap ((x f64)) -> f64
+  (if (f64> x 0.0) (error "a64-trap-fpr") (f64+ x 1.25)))
+
+;; 1 GPR + 10 FPRs (d0..d7 in registers, 9th & 10th FPRs on stack; only x0 staged in GPR bank).
+(def mix-1g-10f ((g int) (f0 f64) (f1 f64) (f2 f64) (f3 f64) (f4 f64)
+                 (f5 f64) (f64-6 f64) (f7 f64) (f8 f64) (f9 f64)) -> f64
+  (let ((n (len (cons g nil))))
+    (f64+ (f64 (+ g n))
+          (f64+ (f64+ (f64+ (f64+ f0 f1) (f64+ f2 f3)) (f64+ (f64+ f4 f5) (f64+ f64-6 f7)))
+                (f64+ f8 f9)))))
+
+;; 10 GPRs + 1 FPR (x0..x7 in registers, 9th & 10th GPRs on stack; only d0 staged in FPR bank).
+(def mix-10g-1f ((g0 int) (g1 int) (g2 int) (g3 int) (g4 int)
+                 (g5 int) (g6 int) (g7 int) (g8 int) (g9 int) (fx f64)) -> int
+  (let ((n (len (cons g0 nil))))
+    (+ (+ (+ (+ (+ g0 g1) (+ g2 g3)) (+ (+ g4 g5) (+ g6 g7)))
+          (+ (+ g8 g9) n))
+       (f64->int fx))))
+
+(export-c "a64_leaf_read" leaf-read ((p c-ptr)) -> i64)
+(export-c "a64_leaf_write" leaf-write ((p c-ptr) (v i64)) -> i64 :on-error -5)
+(export-c "a64_probe_entry" probe-entry ((x i64)) -> i64 :on-error -88)
+(export-c "a64_nest_cleanup" nest-with-cleanup ((mode i64)) -> i64 :on-error -70)
+(export-c "a64_inner_cstr" inner-cstr ((s c-str)) -> i64 :on-error -72)
+(export-c "a64_actor_run" actor-run ((id i64)) -> i64 :on-error -74)
+(export-c "a64_zero_i64" zero-i64 () -> i64 :on-error -11)
+(export-c "a64_zero_f64" zero-f64 () -> f64)
+(export-c "a64_one_gpr" one-gpr ((a i64)) -> i64 :on-error -12)
+(export-c "a64_one_gpr_trap" one-gpr-trap ((a i64)) -> i64 :on-error -42)
+(export-c "a64_one_fpr_trap" one-fpr-trap ((x f64)) -> f64)
+(export-c "a64_mix_1g_10f" mix-1g-10f
+  ((g i64) (f0 f64) (f1 f64) (f2 f64) (f3 f64) (f4 f64) (f5 f64) (f6 f64) (f7 f64) (f8 f64) (f9 f64)) -> f64)
+(export-c "a64_mix_10g_1f" mix-10g-1f
+  ((g0 i64) (g1 i64) (g2 i64) (g3 i64) (g4 i64) (g5 i64) (g6 i64) (g7 i64) (g8 i64) (g9 i64) (fx f64)) -> i64 :on-error -13)

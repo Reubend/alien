@@ -524,17 +524,13 @@
       (attrs noguard no-tc)
       (tailcall "rt_lib_ensure_init"))
 
-    ;; Fast lock-free + slow locked thread-TC acquisition for export-c trampolines. Returns attached TC pointer or 0 on error.
-    (routine "rt_lib_attach_tc" () -> (i64)
+    ;; Slow locked thread-TC attach continuation shared by rt_lib_attach_tc and inline rt_lib_enter fast paths
+    ;; so a ready-state TLS miss does not repeat the unlocked pthread_getspecific lookup.
+    (routine "rt_lib_attach_tc_slow" () -> (i64)
       (attrs noguard no-tc)
       (impl
         (static (ret 0))
         (portable
-          ;; Fast path (zero locks) when library is already ready and thread already has a TC in TLS.
-          (if (== (load-acq i64 (i64->ptr (sym-addr "rt_lib_init_state")) 0) 1)
-            (let* ((key i64 (load i64 (i64->ptr (sym-addr "rt_lib_tc_key")) 0))
-                   (tc i64 (call-ext-raw "pthread_getspecific" 0 key)))
-              (if (!= tc 0) (ret tc))))
           ;; Slow path: settle initialization first (unlocked), then attach under rt_lib_lifecycle_lock.
           (if (!= (call "rt_lib_ensure_init") 0) (ret 0))
           (call-void "rt_lib_lock_acquire")
@@ -565,6 +561,19 @@
                 (store i64 cp 0 (+ (load i64 cp 0) 1)))
               (call-void "rt_lib_lock_release")
               (ret tc))))))
+
+    ;; Fast lock-free + slow locked thread-TC acquisition for export-c trampolines. Returns attached TC pointer or 0 on error.
+    (routine "rt_lib_attach_tc" () -> (i64)
+      (attrs noguard no-tc)
+      (impl
+        (static (ret 0))
+        (portable
+          ;; Fast path (zero locks) when library is already ready and thread already has a TC in TLS.
+          (if (== (load-acq i64 (i64->ptr (sym-addr "rt_lib_init_state")) 0) 1)
+            (let* ((key i64 (load i64 (i64->ptr (sym-addr "rt_lib_tc_key")) 0))
+                   (tc i64 (call-ext-raw "pthread_getspecific" 0 key)))
+              (if (!= tc 0) (ret tc))))
+          (tailcall "rt_lib_attach_tc_slow"))))
    ))
 
 ;; Detach thread contexts and maintain thread stop bookkeeping.

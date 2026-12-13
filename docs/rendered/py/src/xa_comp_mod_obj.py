@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 210 fns, 0 structs | 24 effectful]
+# [Alien pure view (python) | 212 fns, 0 structs | 24 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1709,6 +1709,17 @@ def xa_obj_finish_x64_tmpl(cmod0, top_fn, lib_p, lib_pfx, exps, exts, tgt_desc, 
     )
     return xa_obj_emit_elf_with_dbg(bundle, modf, tgt_desc)
 
+# Emit x86-64 `rt_thr_pthread_start` trampoline when needed (tc-r15 clean on Linux `--lib-tc=r15`, else gs:).
+# local
+def xa_obj_x64_pthr_ir(win64_p, tc_r15_p, uses_jit_p, pre_refs, sa_p):
+    if (al_truthy(win64_p) or
+        ((not al_truthy(uses_jit_p)) and (not al_truthy(xa_sb_has_p("rt_thr_pthread_start", pre_refs))))):
+        return None
+    elif al_truthy(tc_r15_p):
+        return xa_be_x64_emit_pthread_start_tramp_r15(sa_p)
+    else:
+        return xa_be_x64_emit_pthread_start_tramp(sa_p)
+
 # Emit x86-64 relocatable ELF64 or PE/COFF .obj bytes from prepared cmod, user lmod, and target options.
 # !caps: (!fs-ro !try)
 def xa_obj_finish_x64(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pfx, exps, exts, tgt_desc, nursery_bytes, check_p):
@@ -1724,6 +1735,14 @@ def xa_obj_finish_x64(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pfx,
         (al_bool((not (exts is None))) or al_bool((not (cbs is None))))
     )
     uses_jit_p = xa_air_m4b_mod_uses_jit_p(lmod, bclo_pre)
+    _jchk = (
+        raise_err("Target error: --lib-tc=r15 cannot be combined with !jit")
+        if (al_truthy(tc_r15_p) and
+            (not al_truthy(win64_p)) and
+            (not al_truthy(android_p)) and
+            al_truthy(uses_jit_p))
+        else True
+    )
     coff_p = (xa_tgt_coff_p(tgt_desc) if (not (tgt_desc is None)) else None)
     shake_p = (
         (
@@ -1845,7 +1864,7 @@ def xa_obj_finish_x64(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pfx,
             bclo_refs1 = xa_air_m4b_merge_bclos(bclo_refs0, xa_air_rt_collect_bclo_refs(rt_mod, cmod0))
             rt_mod_data = xa_air_mod_data(rt_mod)
             rt_dm = xa_air_build_data_map_loop(rt_mod_data, {})
-            pswap = xa_obj_x64_android_pthread_swap(android_p, xa_air_mod_funcs(rt_mod))
+            pswap = xa_obj_x64_android_pthread_swap((al_bool((not al_truthy(win64_p))) if al_truthy(tc_r15_p) else None), xa_air_mod_funcs(rt_mod))
             rr = xa_obj_x64_compile_rt_td(head(pswap), rt_lbl_map, rt_dm, cmod2, ra_tgt, tgt_desc)
             cmod3 = head(rr)
             rt_irs = tail(rr)
@@ -1920,13 +1939,7 @@ def xa_obj_finish_x64(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pfx,
             )(xa_obj_x64_collect_ref_lbls(udata, {}))
             rt_fns = xa_air_mod_funcs(rt_mod)
             tramp_base = xa_obj_x64_tramps_shaken(tc_r15_p, android_p, win64_p, (lib_p if al_truthy(lib_p) else has_ffi), uses_jit_p, xa_obj_a64_has_fn_p(rt_fns, "rt_gc_run"), xa_rt_ffi_bmi2_needed_p_fns(rt_fns), pre_refs, tail(pswap))
-            pthr_ir = (
-                None
-                if (al_truthy(tc_r15_p) or
-                    al_truthy(win64_p) or
-                    ((not al_truthy(uses_jit_p)) and (not al_truthy(xa_sb_has_p("rt_thr_pthread_start", pre_refs)))))
-                else xa_be_x64_emit_pthread_start_tramp(sa_p)
-            )
+            pthr_ir = xa_obj_x64_pthr_ir(win64_p, tc_r15_p, uses_jit_p, pre_refs, sa_p)
             stub_refs = (
                 None
                 if al_truthy(uses_jit_p)
@@ -3087,6 +3100,18 @@ def xa_obj_cli_parse(av, opts):
             return xa_obj_cli_parse(rest, map_put(opts_2, "freestanding", True))
         elif al_equal(a, "--lib-prefix"):
             return xa_obj_cli_parse(tail(rest), map_put(opts_2, "lib-prefix", head(rest)))
+        elif al_equal(a, "--lib-tc"):
+            v = ("" if (rest is None) else head(rest))
+            if (al_equal(v, "gs") or al_equal(v, "r15")):
+                return xa_obj_cli_parse(tail(rest), map_put(opts_2, "lib-tc", v))
+            else:
+                raise RuntimeError(("xa-compile-air-obj-cli: invalid --lib-tc value: " + v + " (expected gs or r15)"))
+        elif ((al_len(a) > 9) and al_equal(al_sub(a, 0, 9), "--lib-tc=")):
+            v = al_sub(a, 9, al_len(a))
+            if (al_equal(v, "gs") or al_equal(v, "r15")):
+                return xa_obj_cli_parse(rest, map_put(opts_2, "lib-tc", v))
+            else:
+                raise RuntimeError(("xa-compile-air-obj-cli: invalid --lib-tc value: " + v + " (expected gs or r15)"))
         elif al_equal(a, "--emit-header"):
             return xa_obj_cli_parse(tail(rest), map_put(opts_2, "emit-header", head(rest)))
         elif al_equal(a, "--emit-modulemap"):
@@ -3228,6 +3253,25 @@ def xa_compile_air_obj_cli():
     else:
         return xa_compile_air_obj_cli_hosted(av)
 
+# Return target descriptor td with decoupled tc-r15 enabled (denies !jit via bitwise OR `fxor`; preserves OS name and trailing slots).
+def xa_tgt_with_tc_r15(td):
+    if ((td is None) or al_truthy(xa_tgt_tc_r15_p(td))):
+        return td
+    else:
+        return xa_append_fast(
+            [
+                nth(0, td),
+                nth(1, td),
+                nth(2, td),
+                nth(3, td),
+                nth(4, td),
+                nth(5, td),
+                (nth(6, td) | xa_air_cap_bit("jit")),
+                cons("tc-r15", nth(7, td))
+            ],
+            tail(tail(tail(tail(tail(tail(tail(tail(td))))))))
+        )
+
 # Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets.
 # local
 # !caps: (!io !fs !exec !try !jit)
@@ -3274,20 +3318,23 @@ def xa_compile_air_obj_cli_opts(opts):
         else True
     )
     tname = xa_tgt_name(td0)
-    adbg = (None if (opts.get("debug-comp-dir") is None) else ((lambda d0: append(d0, [xa_dws_ctx(nth(1, d0))]))(xa_dwarf_obj_cli_dbg(opts)) if (al_truthy(xa_tgt_apple_p(td0)) or
-        al_truthy(xa_tgt_android_p(td0)) or
-        al_truthy(xa_tgt_coff_p(td0)) or
+    lib_p = al_bool((not (opts.get("lib") is None)))
+    fs_p = al_bool((not (opts.get("freestanding") is None)))
+    lib_tc = opts.get("lib-tc")
+    _ltchk = (True if (lib_tc is None) else (raise_err("Target error: --lib-tc requires --lib") if (not al_truthy(lib_p)) else (raise_err(("Target error: --lib-tc is only supported on x86-64-linux --lib, got " + str(tname))) if (not al_equal(tname, "x86-64-linux")) else (raise_err("Target error: --lib-tc cannot be combined with --freestanding") if al_truthy(fs_p) else True))))
+    td0b = (xa_tgt_with_tc_r15(td0) if al_equal(lib_tc, "r15") else td0)
+    adbg = (None if (opts.get("debug-comp-dir") is None) else ((lambda d0: append(d0, [xa_dws_ctx(nth(1, d0))]))(xa_dwarf_obj_cli_dbg(opts)) if (al_truthy(xa_tgt_apple_p(td0b)) or
+        al_truthy(xa_tgt_android_p(td0b)) or
+        al_truthy(xa_tgt_coff_p(td0b)) or
         al_equal(tname, "x86-64-linux") or
         al_equal(tname, "aarch64-linux")) else None))
     wdbg = (
         xa_dwarf_obj_cli_dbg(opts)
-        if (al_truthy(xa_tgt_wasm_p(td0)) and (not (opts.get("debug-comp-dir") is None)))
+        if (al_truthy(xa_tgt_wasm_p(td0b)) and (not (opts.get("debug-comp-dir") is None)))
         else None
     )
     wo1 = (wo if (wdbg is None) else map_put(({} if (wo is None) else wo), "dbg", wdbg))
-    td = (xa_append_fast(td0, [wo1]) if (not (wo1 is None)) else (xa_obj_leaf_twin_td(xa_append_fast(td0, [adbg]), opts) if (not (adbg is None)) else xa_obj_leaf_twin_td(td0, opts)))
-    lib_p = al_bool((not (opts.get("lib") is None)))
-    fs_p = al_bool((not (opts.get("freestanding") is None)))
+    td = (xa_append_fast(td0b, [wo1]) if (not (wo1 is None)) else (xa_obj_leaf_twin_td(xa_append_fast(td0b, [adbg]), opts) if (not (adbg is None)) else xa_obj_leaf_twin_td(td0b, opts)))
     _fchk = (
         True
         if ((not al_truthy(fs_p)) or

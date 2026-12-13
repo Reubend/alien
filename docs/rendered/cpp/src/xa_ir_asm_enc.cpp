@@ -8972,7 +8972,16 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto drelocs = al_tail(dp2);
     const auto lib_p = xa_obj_x64_opt_get(opts, al_sym("lib-p"), nullptr);
     const auto lib_pfx = xa_obj_x64_opt_get(opts, al_sym("lib-pfx"), "");
-    const auto os_name = (al_truthy(win64_p) ? "windows" : "android");
+    const auto td = xa_obj_x64_opt_get(opts, al_sym("target"), nullptr);
+    const auto os_name = [&]() -> AlVal {
+      if (al_truthy(win64_p)) {
+        return "windows";
+      } else if (al_is_pair(td)) {
+        return al_nth(int64_t{2}, td);
+      } else {
+        return "android";
+      }
+    }();
     const auto obj_fmt = (al_truthy(win64_p) ? "coff64" : "elf64");
     if (al_truthy(win64_p)) {
       const auto unw = xa_obj_x64_collect_unwind(

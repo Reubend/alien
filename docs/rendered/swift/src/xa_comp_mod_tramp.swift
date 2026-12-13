@@ -3159,10 +3159,9 @@ func xaRtBmi2ProbeKey(_ ir: Any?, _ imm: Any?, _ acc: Any?, _ n: Any?) -> Any? {
     }
 }
 
-/// Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry.
+/// Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry (`gs:` only).
 func xaFfiCstrLeafTargetP(_ td: Any?) -> Any? {
-    return (td == nil ||
-        (xaTgtX64P(td) != nil && !(xaTgtWin64AbiP(td) != nil) && !(xaTgtAndroidP(td) != nil)))
+    return (td == nil || (xaTgtX64P(td) != nil && !(xaTgtTcR15P(td) != nil)))
 }
 
 /// Report whether `ret-ty` is a scalar C return type supported by the zero-copy `c-str` leaf wrapper.

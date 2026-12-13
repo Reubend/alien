@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 99 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 106 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -511,50 +511,50 @@ func xaBeX64EmitLibLifecycleWrappersOpt(libPfx any, ebP any) any {
 			[]any{0, alCat(pfx, "alien_last_error")},
 			[]any{7, "rt_lib_last_error"},
 			[]any{0, "rt_lib_enter"},
-			[]any{18, 3},
-			[]any{12, 4, 16},
+			[]any{12, 4, 8},
 			[]any{16, 0, "rt_lib_init_state"},
 			[]any{10, 0, 1},
 			[]any{5, "ne", ".Lrt_lib_enter_slow"},
 			[]any{16, 7, "rt_lib_tc_key"},
 			[]any{9, "pthread_getspecific"},
-			[]any{10, 0, 0},
-			[]any{5, "ne", ".Lrt_lib_enter_got"},
-			[]any{0, ".Lrt_lib_enter_slow"},
-			[]any{9, "rt_lib_attach_tc"},
-			[]any{10, 0, 0},
-			[]any{5, "e", ".Lrt_lib_enter_fail"},
+			[]any{28, 0, 0},
+			[]any{5, "e", ".Lrt_lib_enter_slow"},
 			[]any{0, ".Lrt_lib_enter_got"},
-			[]any{1, 3, 0},
 			[]any{16, 11, "rt_has_fsgsbase"},
-			[]any{10, 11, 0},
+			[]any{28, 11, 11},
 			[]any{5, "e", ".Lrt_lib_enter_prctl"},
 			[]any{177, 2},
-			[]any{178, 3},
-			[]any{1, 0, 3},
-			[]any{11, 4, 16},
-			[]any{19, 3},
+			[]any{22, 0, 2},
+			[]any{5, "e", ".Lrt_lib_enter_gs_done"},
+			[]any{178, 0},
+			[]any{0, ".Lrt_lib_enter_gs_done"},
+			[]any{11, 4, 8},
+			[]any{21},
+			[]any{0, ".Lrt_lib_enter_slow"},
+			[]any{9, "rt_lib_attach_tc_slow"},
+			[]any{28, 0, 0},
+			[]any{5, "ne", ".Lrt_lib_enter_got"},
+			[]any{163, 2, 2},
+			[]any{11, 4, 8},
 			[]any{21},
 			[]any{0, ".Lrt_lib_enter_prctl"},
+			[]any{1, 8, 0},
+			[]any{12, 4, 16},
 			[]any{4, 0, 158},
 			[]any{4, 7, 4100},
 			[]any{1, 6, 4},
-			[]any{11, 6, 8},
 			[]any{53},
+			[]any{2, 2, 4, 0},
+			[]any{22, 8, 2},
+			[]any{5, "e", ".Lrt_lib_enter_prdone"},
 			[]any{4, 0, 158},
 			[]any{4, 7, 4097},
-			[]any{1, 6, 3},
+			[]any{1, 6, 8},
 			[]any{53},
-			[]any{1, 0, 3},
-			[]any{2, 2, 4, 8},
-			[]any{11, 4, 16},
-			[]any{19, 3},
-			[]any{21},
-			[]any{0, ".Lrt_lib_enter_fail"},
-			[]any{163, 0, 0},
-			[]any{163, 2, 2},
-			[]any{11, 4, 16},
-			[]any{19, 3},
+			[]any{2, 2, 4, 0},
+			[]any{0, ".Lrt_lib_enter_prdone"},
+			[]any{1, 0, 8},
+			[]any{11, 4, 24},
 			[]any{21},
 			[]any{0, "rt_lib_run_init_on_tc"},
 			[]any{18, 3},
@@ -788,6 +788,173 @@ func xaBeX64EmitPthreadStartTramp(saP any) any {
 				),
 			),
 		),
+	)
+}
+
+// Emit Linux tc-r15 pthread start trampoline (`rt_thr_pthread_start(void *desc)`): pins r15=tc with zero %gs,
+// rdgsbase, wrgsbase, or arch_prctl touches and never scrubs r15=7.
+func xaBeX64EmitPthreadStartTrampR15(saP any) any {
+	return xaAppendFast(
+		[]any{
+			[]any{0, "rt_thr_pthread_start"},
+			[]any{18, 3},
+			[]any{18, 5},
+			[]any{18, 12},
+			[]any{18, 13},
+			[]any{18, 14},
+			[]any{18, 15},
+			[]any{12, 4, 24},
+			[]any{3, 4, 8, 7},
+			[]any{2, 15, 7, 16},
+			[]any{3, 15, 0, 15},
+			[]any{2, 0, 7, 24},
+			[]any{3, 15, 70032, 0},
+			[]any{70, 12, 16},
+			[]any{70, 13, 24},
+			[]any{70, 0, 504},
+			[]any{10, 0, 0},
+			[]any{5, "ne", ".Lrt_thr_start_slok"},
+			[]any{1, 0, 4},
+			[]any{12, 0, 262144},
+			[]any{71, 504, 0},
+			[]any{0, ".Lrt_thr_start_slok"},
+		},
+		xaAppendFast(
+			func() any { if alTruthy(saP) { return alCons([]any{1, 3, 15}, xaBeX64PthreadSaLinkIr()) }; return nil }(),
+			xaAppendFast(
+				[]any{
+					[]any{2, 10, 4, 8},
+					[]any{2, 0, 10, 0},
+					[]any{2, 7, 10, 8},
+					[]any{4, 5, 0},
+					[]any{4, 3, 7},
+					[]any{4, 14, 7},
+					[]any{59, 0},
+				},
+				xaAppendFast(
+					func() any { if alTruthy(saP) { return alCons([]any{1, 3, 15}, xaBeX64PthreadSaUnlinkIr()) }; return nil }(),
+					[]any{
+						[]any{11, 4, 24},
+						[]any{19, 15},
+						[]any{19, 14},
+						[]any{19, 13},
+						[]any{19, 12},
+						[]any{19, 5},
+						[]any{19, 3},
+						[]any{163, 0, 0},
+						[]any{21},
+					},
+				),
+			),
+		),
+	)
+}
+
+// Emit tc-r15 internal `rt_lib_run_init_on_tc(rdi=tc) -> 0/-1` (shared by POSIX tc-r15 and Win64).
+func xaBeX64EmitTcR15RunInit() any {
+	return []any{
+		[]any{0, "rt_lib_run_init_on_tc"},
+		[]any{18, 3},
+		[]any{18, 5},
+		[]any{18, 12},
+		[]any{18, 13},
+		[]any{18, 14},
+		[]any{18, 15},
+		[]any{12, 4, 8},
+		[]any{1, 5, 4},
+		[]any{1, 15, 7},
+		[]any{70, 12, 70016},
+		[]any{70, 13, 70024},
+		[]any{4, 3, 7},
+		[]any{4, 14, 7},
+		[]any{1, 10, 4},
+		[]any{4, 11, 0},
+		[]any{3, 4, 0, 11},
+		[]any{20, 0},
+		[]any{12, 4, 24},
+		[]any{3, 5, -16, 10},
+		[]any{71, 344, 5},
+		[]any{71, 352, 4},
+		[]any{15, 11, ".Lrt_init_catch"},
+		[]any{71, 360, 11},
+		[]any{150, 320, 3},
+		[]any{9, "rt_lib_init_globals_on_tc"},
+		[]any{71, 70016, 12},
+		[]any{71, 70024, 13},
+		[]any{2, 10, 5, -16},
+		[]any{1, 4, 10},
+		[]any{4, 0, 0},
+		[]any{7, ".Lrt_init_done"},
+		[]any{0, ".Lrt_init_catch"},
+		[]any{4, 3, 7},
+		[]any{4, 14, 7},
+		[]any{1, 7, 0},
+		[]any{9, "rt_ffi_set_last_err_val"},
+		[]any{4, 7, 0},
+		[]any{9, "rt_ffi_cleanup_unwind"},
+		[]any{71, 70016, 12},
+		[]any{71, 70024, 13},
+		[]any{2, 10, 5, -16},
+		[]any{1, 4, 10},
+		[]any{4, 0, -1},
+		[]any{0, ".Lrt_init_done"},
+		[]any{11, 4, 8},
+		[]any{19, 15},
+		[]any{19, 14},
+		[]any{19, 13},
+		[]any{19, 12},
+		[]any{19, 5},
+		[]any{19, 3},
+		[]any{21},
+	}
+}
+
+// Emit POSIX tc-r15 internal `rt_lib_enter` (inline rt_lib_init_state==1 -> pthread_getspecific fast path,
+// tail-jumping to rt_lib_attach_tc_slow on miss; zero %gs/FSGSBASE/arch_prctl) and `rt_lib_run_init_on_tc`.
+func xaBeX64EmitPosixR15LibHelpers() any {
+	return xaAppendFast(
+		[]any{
+			[]any{0, "rt_lib_enter"},
+			[]any{12, 4, 8},
+			[]any{16, 0, "rt_lib_init_state"},
+			[]any{10, 0, 1},
+			[]any{5, "ne", ".Lrt_lib_enter_slow"},
+			[]any{16, 7, "rt_lib_tc_key"},
+			[]any{9, "pthread_getspecific"},
+			[]any{28, 0, 0},
+			[]any{5, "e", ".Lrt_lib_enter_slow"},
+			[]any{11, 4, 8},
+			[]any{21},
+			[]any{0, ".Lrt_lib_enter_slow"},
+			[]any{11, 4, 8},
+			[]any{7, "rt_lib_attach_tc_slow"},
+		},
+		xaBeX64EmitTcR15RunInit(),
+	)
+}
+
+// Emit Win64 COFF internal `rt_lib_enter` (inline rt_lib_init_state==1 -> TlsGetValue(rcx) with 32B shadow space
+// + 8B alignment, tail-jumping to rt_lib_attach_tc_slow on miss; called inside GetLastError/SetLastError) and
+// `rt_lib_run_init_on_tc`.
+func xaBeX64EmitWin64LibHelpers() any {
+	return xaAppendFast(
+		[]any{
+			[]any{0, "rt_lib_enter"},
+			[]any{12, 4, 40},
+			[]any{16, 0, "rt_lib_init_state"},
+			[]any{10, 0, 1},
+			[]any{5, "ne", ".Lrt_lib_enter_slow"},
+			[]any{16, 1, "rt_lib_tc_key"},
+			[]any{9, "TlsGetValue"},
+			[]any{28, 0, 0},
+			[]any{5, "e", ".Lrt_lib_enter_slow"},
+			[]any{11, 4, 40},
+			[]any{21},
+			[]any{0, ".Lrt_lib_enter_slow"},
+			[]any{11, 4, 40},
+			[]any{7, "rt_lib_attach_tc_slow"},
+		},
+		xaBeX64EmitTcR15RunInit(),
 	)
 }
 
@@ -1498,8 +1665,186 @@ func xaBeX64TrampErrRetOnto(retTy any, onErr any, acc any) any {
 	}
 }
 
+// Emit Win64 FFI v2 TC entry setup (4-slot fast path when TC[70040]==TC[70072]==TC[70064]==0, else 15-slot
+// reentrant path); reuses SEH-described [r10+256] strictly after SetLastError finishes as the fast/reentrant flag.
+// local
+func xaBeX64TrampWin64EntryOnto(cSym any, tcOffs any, baseOff any, acc any) any {
+	lReentIn := alCat(".Ltramp_rin_", cSym)
+	lBody := alCat(".Ltramp_body_", cSym)
+	lCatchF := alCat(".Ltramp_catf_", cSym)
+	lCatchR := alCat(".Ltramp_catr_", cSym)
+	lClrIn := alCat(".Ltramp_clrin_", cSym)
+	__th_1 := func() any {
+		__th_1 := acc
+		__th_2 := alCons([]any{70, 0, 70040}, __th_1)
+		__th_3 := alCons([]any{70, 11, 70072}, __th_2)
+		__th_4 := alCons([]any{25, 11, 0}, __th_3)
+		__th_5 := alCons([]any{70, 1, 70064}, __th_4)
+		__th_6 := alCons([]any{25, 11, 1}, __th_5)
+		__th_7 := alCons([]any{5, "ne", lReentIn}, __th_6)
+		__th_8 := alCons([]any{142, 10, 256, 0}, __th_7)
+		__th_9 := alCons([]any{150, 70040, 1}, __th_8)
+		__th_10 := alCons([]any{70, 11, 320}, __th_9)
+		__th_11 := alCons([]any{3, 5, alWrap((baseOff - 16)), 11}, __th_10)
+		__th_12 := alCons([]any{70, 11, 504}, __th_11)
+		__th_13 := alCons([]any{3, 5, alWrap((baseOff - 24)), 11}, __th_12)
+		__th_14 := alCons([]any{70, 11, 65496}, __th_13)
+		__th_15 := alCons([]any{3, 5, alWrap((baseOff - 80)), 11}, __th_14)
+		__th_16 := alCons([]any{70, 11, 216}, __th_15)
+		__th_17 := alCons([]any{3, 5, alWrap((baseOff - 96)), 11}, __th_16)
+		__th_18 := alCons([]any{71, 344, 5}, __th_17)
+		__th_19 := alCons([]any{71, 352, 4}, __th_18)
+		__th_20 := alCons([]any{15, 11, lCatchF}, __th_19)
+		__th_21 := alCons([]any{71, 360, 11}, __th_20)
+		__th_22 := alCons([]any{14, 2, 15, 8704}, __th_21)
+		__th_23 := alCons([]any{142, 2, 0, 0}, __th_22)
+		__th_24 := alCons([]any{3, 2, 8, 5}, __th_23)
+		__th_25 := alCons([]any{3, 2, 16, 4}, __th_24)
+		__th_26 := alCons([]any{15, 0, "rt_bad_ret"}, __th_25)
+		__th_27 := alCons([]any{3, 2, 24, 0}, __th_26)
+		__th_28 := alCons([]any{71, 208, 2}, __th_27)
+		__th_29 := alCons([]any{7, lBody}, __th_28)
+		__th_30 := alCons([]any{0, lReentIn}, __th_29)
+		__th_31 := alCons([]any{142, 10, 256, 1}, __th_30)
+		__th_32 := alCons([]any{11, 0, 1}, __th_31)
+		return alCons([]any{71, 70040, 0}, __th_32)
+	}()
+	__th_2 := xaBeX64TrampSaveTc(tcOffs, 0, baseOff, __th_1)
+	__th_3 := alCons([]any{150, 63392, 0}, __th_2)
+	__th_4 := alCons([]any{150, 320, 3}, __th_3)
+	__th_5 := alCons([]any{150, 200, 0}, __th_4)
+	__th_6 := alCons([]any{150, 224, 0}, __th_5)
+	__th_7 := alCons([]any{71, 344, 5}, __th_6)
+	__th_8 := alCons([]any{71, 352, 4}, __th_7)
+	__th_9 := alCons([]any{15, 11, lCatchR}, __th_8)
+	__th_10 := alCons([]any{71, 360, 11}, __th_9)
+	__th_11 := xaBeX64TrampCatchBarrierOnto(cSym, __th_10)
+	__th_12 := alCons([]any{0, lBody}, __th_11)
+	__th_13 := alCons([]any{70, 11, 70048}, __th_12)
+	__th_14 := alCons([]any{28, 11, 11}, __th_13)
+	__th_15 := alCons([]any{5, "e", lClrIn}, __th_14)
+	__th_16 := alCons([]any{9, "rt_ffi_clear_last_err"}, __th_15)
+	return alCons([]any{0, lClrIn}, __th_16)
+}
+
+// Emit Win64 FFI v2 normal-return TC restoration with inline TC[70064] cleanup guards (4-slot fast vs 15-slot reentrant).
+// local
+func xaBeX64TrampWin64ExitOnto(cSym any, tcOffs any, baseOff any, outerOff any, acc any) any {
+	lReentEx := alCat(".Ltramp_rex_", cSym)
+	lClnF := alCat(".Ltramp_clnf_", cSym)
+	lClnR := alCat(".Ltramp_clnr_", cSym)
+	lEpiOk := alCat(".Ltramp_epok_", cSym)
+	lClrEx := alCat(".Ltramp_clrex_", cSym)
+	__th_1 := func() any {
+		__th_1 := acc
+		__th_2 := alCons([]any{2, 10, 5, outerOff}, __th_1)
+		__th_3 := alCons([]any{2, 11, 10, 256}, __th_2)
+		__th_4 := alCons([]any{28, 11, 11}, __th_3)
+		__th_5 := alCons([]any{5, "ne", lReentEx}, __th_4)
+		__th_6 := alCons([]any{70, 11, 70064}, __th_5)
+		__th_7 := alCons([]any{28, 11, 11}, __th_6)
+		__th_8 := alCons([]any{5, "e", lClnF}, __th_7)
+		__th_9 := alCons([]any{163, 7, 7}, __th_8)
+		__th_10 := alCons([]any{9, "rt_ffi_cleanup_unwind"}, __th_9)
+		__th_11 := alCons([]any{0, lClnF}, __th_10)
+		__th_12 := alCons([]any{150, 208, 0}, __th_11)
+		__th_13 := alCons([]any{150, 200, 0}, __th_12)
+		__th_14 := alCons([]any{150, 224, 0}, __th_13)
+		__th_15 := alCons([]any{2, 11, 5, alWrap((baseOff - 16))}, __th_14)
+		__th_16 := alCons([]any{71, 320, 11}, __th_15)
+		__th_17 := alCons([]any{2, 11, 5, alWrap((baseOff - 24))}, __th_16)
+		__th_18 := alCons([]any{71, 504, 11}, __th_17)
+		__th_19 := alCons([]any{2, 11, 5, alWrap((baseOff - 80))}, __th_18)
+		__th_20 := alCons([]any{71, 65496, 11}, __th_19)
+		__th_21 := alCons([]any{2, 11, 5, alWrap((baseOff - 96))}, __th_20)
+		__th_22 := alCons([]any{71, 216, 11}, __th_21)
+		__th_23 := alCons([]any{150, 70040, 0}, __th_22)
+		__th_24 := alCons([]any{7, lEpiOk}, __th_23)
+		__th_25 := alCons([]any{0, lReentEx}, __th_24)
+		__th_26 := alCons([]any{2, 7, 5, alWrap((baseOff - 112))}, __th_25)
+		__th_27 := alCons([]any{70, 11, 70064}, __th_26)
+		__th_28 := alCons([]any{22, 11, 7}, __th_27)
+		__th_29 := alCons([]any{5, "e", lClnR}, __th_28)
+		__th_30 := alCons([]any{9, "rt_ffi_cleanup_unwind"}, __th_29)
+		return alCons([]any{0, lClnR}, __th_30)
+	}()
+	__th_2 := xaBeX64TrampRestoreTc(tcOffs, 0, baseOff, __th_1)
+	__th_3 := alCons([]any{70, 11, 70040}, __th_2)
+	__th_4 := alCons([]any{12, 11, 1}, __th_3)
+	__th_5 := alCons([]any{71, 70040, 11}, __th_4)
+	__th_6 := alCons([]any{0, lEpiOk}, __th_5)
+	__th_7 := alCons([]any{70, 11, 70048}, __th_6)
+	__th_8 := alCons([]any{28, 11, 11}, __th_7)
+	__th_9 := alCons([]any{5, "e", lClrEx}, __th_8)
+	__th_10 := alCons([]any{9, "rt_ffi_clear_last_err"}, __th_9)
+	__th_11 := alCons([]any{0, lClrEx}, __th_10)
+	__th_12 := alCons([]any{71, 70016, 12}, __th_11)
+	__th_13 := alCons([]any{71, 70024, 13}, __th_12)
+	return alCons([]any{2, 10, 5, outerOff}, __th_13)
+}
+
+// Emit Win64 FFI v2 nogc fast and reentrant catch handlers (2-root: scrub rbx, r14; never touch r15).
+// local
+func xaBeX64TrampWin64CatchOnto(cSym any, tcOffs any, baseOff any, outerOff any, acc any) any {
+	lCatchF := alCat(".Ltramp_catf_", cSym)
+	lCatchR := alCat(".Ltramp_catr_", cSym)
+	lEpiEr := alCat(".Ltramp_eper_", cSym)
+	af := func() any {
+		__th_1 := acc
+		__th_2 := alCons([]any{0, lCatchF}, __th_1)
+		__th_3 := alCons([]any{4, 3, 7}, __th_2)
+		__th_4 := alCons([]any{4, 14, 7}, __th_3)
+		__th_5 := alCons([]any{1, 7, 0}, __th_4)
+		__th_6 := alCons([]any{9, "rt_ffi_set_last_err_val"}, __th_5)
+		__th_7 := alCons([]any{2, 7, 5, alWrap((baseOff - 80))}, __th_6)
+		__th_8 := alCons([]any{4, 6, 1}, __th_7)
+		__th_9 := alCons([]any{9, "rt_arena_unwind_to_depth"}, __th_8)
+		__th_10 := alCons([]any{163, 7, 7}, __th_9)
+		__th_11 := alCons([]any{9, "rt_ffi_cleanup_unwind"}, __th_10)
+		__th_12 := alCons([]any{150, 208, 0}, __th_11)
+		__th_13 := alCons([]any{150, 63392, 0}, __th_12)
+		__th_14 := alCons([]any{150, 200, 0}, __th_13)
+		__th_15 := alCons([]any{150, 224, 0}, __th_14)
+		__th_16 := alCons([]any{2, 11, 5, alWrap((baseOff - 16))}, __th_15)
+		__th_17 := alCons([]any{71, 320, 11}, __th_16)
+		__th_18 := alCons([]any{2, 11, 5, alWrap((baseOff - 24))}, __th_17)
+		__th_19 := alCons([]any{71, 504, 11}, __th_18)
+		__th_20 := alCons([]any{2, 11, 5, alWrap((baseOff - 80))}, __th_19)
+		__th_21 := alCons([]any{71, 65496, 11}, __th_20)
+		__th_22 := alCons([]any{2, 11, 5, alWrap((baseOff - 96))}, __th_21)
+		__th_23 := alCons([]any{71, 216, 11}, __th_22)
+		__th_24 := alCons([]any{71, 70016, 12}, __th_23)
+		__th_25 := alCons([]any{71, 70024, 13}, __th_24)
+		__th_26 := alCons([]any{150, 70040, 0}, __th_25)
+		__th_27 := alCons([]any{2, 10, 5, outerOff}, __th_26)
+		return alCons([]any{7, lEpiEr}, __th_27)
+	}()
+	ar := func() any {
+		__th_1 := af
+		__th_2 := alCons([]any{0, lCatchR}, __th_1)
+		__th_3 := alCons([]any{4, 3, 7}, __th_2)
+		__th_4 := alCons([]any{4, 14, 7}, __th_3)
+		__th_5 := alCons([]any{1, 7, 0}, __th_4)
+		__th_6 := alCons([]any{9, "rt_ffi_set_last_err_val"}, __th_5)
+		__th_7 := alCons([]any{2, 7, 5, alWrap((baseOff - 80))}, __th_6)
+		__th_8 := alCons([]any{4, 6, 1}, __th_7)
+		__th_9 := alCons([]any{9, "rt_arena_unwind_to_depth"}, __th_8)
+		__th_10 := alCons([]any{2, 7, 5, alWrap((baseOff - 112))}, __th_9)
+		return alCons([]any{9, "rt_ffi_cleanup_unwind"}, __th_10)
+	}()
+	__th_1 := xaBeX64TrampRestoreTc(tcOffs, 0, baseOff, ar)
+	__th_2 := alCons([]any{150, 70048, 1}, __th_1)
+	__th_3 := alCons([]any{71, 70016, 12}, __th_2)
+	__th_4 := alCons([]any{71, 70024, 13}, __th_3)
+	__th_5 := alCons([]any{70, 11, 70040}, __th_4)
+	__th_6 := alCons([]any{12, 11, 1}, __th_5)
+	__th_7 := alCons([]any{71, 70040, 11}, __th_6)
+	__th_8 := alCons([]any{2, 10, 5, outerOff}, __th_7)
+	return alCons([]any{0, lEpiEr}, __th_8)
+}
+
 // Emit Win64 C-ABI export-c / callback trampoline with explicit `:on-error` sentinel (saves nonvol GPRs + xmm6..15,
-// preserves LastError, pins r15=tc).
+// preserves LastError, pins r15=tc, uses 4-slot fast path when TC[70040]==TC[70072]==TC[70064]==0).
 func xaBeX64EmitExportCTrampWin64Err(cSym any, alienFn any, params any, retTy any, onErr any) any {
 	nparams := xaListLen(params)
 	mSlots := func() any { if (nparams > 0) { return nparams }; return 1 }()
@@ -1509,9 +1854,6 @@ func xaBeX64EmitExportCTrampWin64Err(cSym any, alienFn any, params any, retTy an
 	frameSz := func() any { if ((rawFrame & 15) == 0) { return rawFrame }; return alWrap((rawFrame + 8)) }()
 	tcOffs := []any{208, 63392, 320, 504, 344, 352, 360, 376, 384, 392, 65496, 200, 216, 224, 70064}
 	lFail := alCat(".Ltramp_fail_", cSym)
-	lCatch := alCat(".Ltramp_catch_", cSym)
-	lClrIn := alCat(".Ltramp_clrin_", cSym)
-	lClrEx := alCat(".Ltramp_clrex_", cSym)
 	a0 := xaBeX64Win64SaveXmms(
 		6,
 		[]any{
@@ -1548,37 +1890,17 @@ func xaBeX64EmitExportCTrampWin64Err(cSym any, alienFn any, params any, retTy an
 		__th_18 := alCons([]any{5, "e", lFail}, __th_17)
 		__th_19 := alCons([]any{70, 12, 70016}, __th_18)
 		__th_20 := alCons([]any{70, 13, 70024}, __th_19)
-		__th_21 := alCons([]any{70, 11, 70040}, __th_20)
-		__th_22 := alCons([]any{11, 11, 1}, __th_21)
-		__th_23 := alCons([]any{71, 70040, 11}, __th_22)
-		__th_24 := alCons([]any{4, 3, 7}, __th_23)
-		__th_25 := alCons([]any{4, 14, 7}, __th_24)
-		__th_26 := alCons([]any{1, 10, 4}, __th_25)
-		__th_27 := alCons([]any{4, 11, 0}, __th_26)
-		__th_28 := alCons([]any{3, 4, 0, 11}, __th_27)
-		__th_29 := alCons([]any{20, mSlots}, __th_28)
-		__th_30 := alCons([]any{12, 4, alWrap((frameSz + 8))}, __th_29)
-		return alCons([]any{3, 5, outerOff, 10}, __th_30)
+		__th_21 := alCons([]any{4, 3, 7}, __th_20)
+		__th_22 := alCons([]any{4, 14, 7}, __th_21)
+		__th_23 := alCons([]any{1, 10, 4}, __th_22)
+		__th_24 := alCons([]any{4, 11, 0}, __th_23)
+		__th_25 := alCons([]any{3, 4, 0, 11}, __th_24)
+		__th_26 := alCons([]any{20, mSlots}, __th_25)
+		__th_27 := alCons([]any{12, 4, alWrap((frameSz + 8))}, __th_26)
+		return alCons([]any{3, 5, outerOff, 10}, __th_27)
 	}()
 	a2 := xaBeX64TrampNilSlots(0, mSlots, a1)
-	a3 := xaBeX64TrampSaveTc(tcOffs, 0, baseOff, a2)
-	a4 := func() any {
-		__th_1 := a3
-		__th_2 := alCons([]any{150, 63392, 0}, __th_1)
-		__th_3 := alCons([]any{150, 320, 3}, __th_2)
-		__th_4 := alCons([]any{150, 200, 0}, __th_3)
-		__th_5 := alCons([]any{150, 224, 0}, __th_4)
-		__th_6 := alCons([]any{70, 11, 70048}, __th_5)
-		__th_7 := alCons([]any{28, 11, 11}, __th_6)
-		__th_8 := alCons([]any{5, "e", lClrIn}, __th_7)
-		__th_9 := alCons([]any{9, "rt_ffi_clear_last_err"}, __th_8)
-		__th_10 := alCons([]any{0, lClrIn}, __th_9)
-		__th_11 := alCons([]any{71, 344, 5}, __th_10)
-		__th_12 := alCons([]any{71, 352, 4}, __th_11)
-		__th_13 := alCons([]any{15, 11, lCatch}, __th_12)
-		__th_14 := alCons([]any{71, 360, 11}, __th_13)
-		return xaBeX64TrampCatchBarrierOnto(cSym, __th_14)
-	}()
+	a4 := xaBeX64TrampWin64EntryOnto(cSym, tcOffs, baseOff, a2)
 	a5 := xaBeX64TrampMarshalArgsWin64(params, 0, outerOff, a4)
 	a6 := xaBeX64TrampLoadAlienArgs(0, nparams, a5)
 	a7 := func() any {
@@ -1587,26 +1909,7 @@ func xaBeX64EmitExportCTrampWin64Err(cSym any, alienFn any, params any, retTy an
 		return alCons([]any{3, 5, -16, 0}, __th_2)
 	}()
 	a8 := xaBeX64TrampUnmarshalRetOff(retTy, outerOff, 192, a7)
-	a9 := func() any {
-		__th_1 := a8
-		__th_2 := alCons([]any{2, 7, 5, alWrap((baseOff - 112))}, __th_1)
-		return alCons([]any{9, "rt_ffi_cleanup_unwind"}, __th_2)
-	}()
-	a10 := xaBeX64TrampRestoreTc(tcOffs, 0, baseOff, a9)
-	a11 := func() any {
-		__th_1 := a10
-		__th_2 := alCons([]any{70, 11, 70048}, __th_1)
-		__th_3 := alCons([]any{28, 11, 11}, __th_2)
-		__th_4 := alCons([]any{5, "e", lClrEx}, __th_3)
-		__th_5 := alCons([]any{9, "rt_ffi_clear_last_err"}, __th_4)
-		__th_6 := alCons([]any{0, lClrEx}, __th_5)
-		__th_7 := alCons([]any{71, 70016, 12}, __th_6)
-		__th_8 := alCons([]any{71, 70024, 13}, __th_7)
-		__th_9 := alCons([]any{70, 11, 70040}, __th_8)
-		__th_10 := alCons([]any{12, 11, 1}, __th_9)
-		__th_11 := alCons([]any{71, 70040, 11}, __th_10)
-		return alCons([]any{2, 10, 5, outerOff}, __th_11)
-	}()
+	a11 := xaBeX64TrampWin64ExitOnto(cSym, tcOffs, baseOff, outerOff, a8)
 	a12 := func() any {
 		if alEqual(retTy, "void") {
 			return a11
@@ -1632,30 +1935,7 @@ func xaBeX64EmitExportCTrampWin64Err(cSym any, alienFn any, params any, retTy an
 		__th_10 := alCons([]any{19, 3}, __th_9)
 		return alCons([]any{21}, __th_10)
 	}()
-	a15 := func() any {
-		__th_1 := a14
-		__th_2 := alCons([]any{0, lCatch}, __th_1)
-		__th_3 := alCons([]any{4, 3, 7}, __th_2)
-		__th_4 := alCons([]any{4, 14, 7}, __th_3)
-		__th_5 := alCons([]any{1, 7, 0}, __th_4)
-		__th_6 := alCons([]any{9, "rt_ffi_set_last_err_val"}, __th_5)
-		__th_7 := alCons([]any{2, 7, 5, alWrap((baseOff - 80))}, __th_6)
-		__th_8 := alCons([]any{4, 6, 1}, __th_7)
-		__th_9 := alCons([]any{9, "rt_arena_unwind_to_depth"}, __th_8)
-		__th_10 := alCons([]any{2, 7, 5, alWrap((baseOff - 112))}, __th_9)
-		return alCons([]any{9, "rt_ffi_cleanup_unwind"}, __th_10)
-	}()
-	a16 := xaBeX64TrampRestoreTc(tcOffs, 0, baseOff, a15)
-	a17 := func() any {
-		__th_1 := a16
-		__th_2 := alCons([]any{150, 70048, 1}, __th_1)
-		__th_3 := alCons([]any{71, 70016, 12}, __th_2)
-		__th_4 := alCons([]any{71, 70024, 13}, __th_3)
-		__th_5 := alCons([]any{70, 11, 70040}, __th_4)
-		__th_6 := alCons([]any{12, 11, 1}, __th_5)
-		__th_7 := alCons([]any{71, 70040, 11}, __th_6)
-		return alCons([]any{2, 10, 5, outerOff}, __th_7)
-	}()
+	a17 := xaBeX64TrampWin64CatchOnto(cSym, tcOffs, baseOff, outerOff, a14)
 	a18 := xaBeX64TrampErrRetOnto(retTy, onErr, a17)
 	a19 := xaBeX64Win64RestoreXmms(6, alCons([]any{1, 4, 10}, a18))
 	a20 := func() any {
@@ -1759,89 +2039,72 @@ func xaBeX64TrampRestTcOpt(tcOffs any, baseOff any, outP any, acc any) any {
 	}
 }
 
-// Emit SysV FFI v2 TC entry setup with optional outlined TC-save helper (`out-p`). Every arm (the `tc-r15` export and
-// callback entry included) clears ffi-last-err through `xa-be-x64-tramp-clear-err-onto`, keeping rt_lib_err_active balanced.
+// Emit SysV FFI v2 TC entry setup with optional outlined TC-save helper (`out-p`). Both `gs:` and `tc-r15`
+// admit the 4-slot fast path strictly when TC[70040]==TC[70072]==TC[70064]==0 and clear ffi-last-err through
+// `xa-be-x64-tramp-clear-err-onto`, keeping rt_lib_err_active balanced on every export and callback.
 func xaBeX64TrampSysvEntryOntoOpt(cSym any, tcOffs any, baseOff any, tcR15P any, outP any, acc any) any {
 	lCatchR := alCat(".Ltramp_catr_", cSym)
-	if alTruthy(tcR15P) {
-		__th_1 := func() any {
-			__th_1 := acc
-			__th_2 := alCons([]any{70, 11, 70040}, __th_1)
-			__th_3 := alCons([]any{11, 11, 1}, __th_2)
-			return alCons([]any{71, 70040, 11}, __th_3)
-		}()
-		__th_2 := xaBeX64TrampSaveTcOpt(tcOffs, baseOff, outP, __th_1)
-		__th_3 := alCons([]any{150, 63392, 0}, __th_2)
-		__th_4 := alCons([]any{150, 320, 3}, __th_3)
-		__th_5 := alCons([]any{150, 200, 0}, __th_4)
-		__th_6 := alCons([]any{150, 224, 0}, __th_5)
-		__th_7 := xaBeX64TrampClearErrOnto(alCat(".Ltramp_clr15i_", cSym), __th_6)
-		__th_8 := alCons([]any{71, 344, 5}, __th_7)
-		__th_9 := alCons([]any{71, 352, 4}, __th_8)
-		__th_10 := alCons([]any{15, 11, lCatchR}, __th_9)
-		__th_11 := alCons([]any{71, 360, 11}, __th_10)
-		return xaBeX64TrampCatchBarrierOnto(cSym, __th_11)
-	} else {
-		lReentIn := alCat(".Ltramp_rin_", cSym)
-		lBody := alCat(".Ltramp_body_", cSym)
-		lCatchF := alCat(".Ltramp_catf_", cSym)
-		aF0 := func() any {
-			__th_1 := acc
-			__th_2 := alCons([]any{70, 11, 70040}, __th_1)
-			__th_3 := alCons([]any{70, 1, 70072}, __th_2)
-			__th_4 := alCons([]any{25, 11, 1}, __th_3)
-			__th_5 := alCons([]any{28, 11, 11}, __th_4)
-			__th_6 := alCons([]any{5, "ne", lReentIn}, __th_5)
-			__th_7 := alCons([]any{142, 10, 136, 0}, __th_6)
-			return alCons([]any{150, 70040, 1}, __th_7)
-		}()
-		aF1 := xaBeX64TrampClearErrOnto(alCat(".Ltramp_clrf_", cSym), aF0)
-		aR0 := func() any {
-			__th_1 := aF1
-			__th_2 := alCons([]any{70, 11, 320}, __th_1)
-			__th_3 := alCons([]any{3, 5, alWrap((baseOff - 16)), 11}, __th_2)
-			__th_4 := alCons([]any{70, 11, 504}, __th_3)
-			__th_5 := alCons([]any{3, 5, alWrap((baseOff - 24)), 11}, __th_4)
-			__th_6 := alCons([]any{70, 11, 65496}, __th_5)
-			__th_7 := alCons([]any{3, 5, alWrap((baseOff - 80)), 11}, __th_6)
-			__th_8 := alCons([]any{70, 11, 216}, __th_7)
-			__th_9 := alCons([]any{3, 5, alWrap((baseOff - 96)), 11}, __th_8)
-			__th_10 := alCons([]any{71, 344, 5}, __th_9)
-			__th_11 := alCons([]any{71, 352, 4}, __th_10)
-			__th_12 := alCons([]any{15, 11, lCatchF}, __th_11)
-			__th_13 := alCons([]any{71, 360, 11}, __th_12)
-			__th_14 := alCons([]any{70, 2, 0}, __th_13)
-			__th_15 := alCons([]any{11, 2, 8704}, __th_14)
-			__th_16 := alCons([]any{142, 2, 0, 0}, __th_15)
-			__th_17 := alCons([]any{3, 2, 8, 5}, __th_16)
-			__th_18 := alCons([]any{3, 2, 16, 4}, __th_17)
-			__th_19 := alCons([]any{15, 0, "rt_bad_ret"}, __th_18)
-			__th_20 := alCons([]any{3, 2, 24, 0}, __th_19)
-			__th_21 := alCons([]any{71, 208, 2}, __th_20)
-			__th_22 := alCons([]any{7, lBody}, __th_21)
-			__th_23 := alCons([]any{0, lReentIn}, __th_22)
-			__th_24 := alCons([]any{142, 10, 136, 1}, __th_23)
-			__th_25 := alCons([]any{70, 11, 70040}, __th_24)
-			__th_26 := alCons([]any{11, 11, 1}, __th_25)
-			return alCons([]any{71, 70040, 11}, __th_26)
-		}()
-		aR1 := xaBeX64TrampSaveTcOpt(tcOffs, baseOff, outP, aR0)
-		aR2 := func() any {
-			__th_1 := aR1
-			__th_2 := alCons([]any{150, 63392, 0}, __th_1)
-			__th_3 := alCons([]any{150, 320, 3}, __th_2)
-			__th_4 := alCons([]any{150, 200, 0}, __th_3)
-			__th_5 := alCons([]any{150, 224, 0}, __th_4)
-			return xaBeX64TrampClearErrOnto(alCat(".Ltramp_clrr_", cSym), __th_5)
-		}()
-		__th_1 := aR2
-		__th_2 := alCons([]any{71, 344, 5}, __th_1)
-		__th_3 := alCons([]any{71, 352, 4}, __th_2)
-		__th_4 := alCons([]any{15, 11, lCatchR}, __th_3)
-		__th_5 := alCons([]any{71, 360, 11}, __th_4)
-		__th_6 := xaBeX64TrampCatchBarrierOnto(cSym, __th_5)
-		return alCons([]any{0, lBody}, __th_6)
-	}
+	lReentIn := alCat(".Ltramp_rin_", cSym)
+	lBody := alCat(".Ltramp_body_", cSym)
+	lCatchF := alCat(".Ltramp_catf_", cSym)
+	aF0 := func() any {
+		__th_1 := acc
+		__th_2 := alCons([]any{70, 0, 70040}, __th_1)
+		__th_3 := alCons([]any{70, 11, 70072}, __th_2)
+		__th_4 := alCons([]any{25, 11, 0}, __th_3)
+		__th_5 := alCons([]any{70, 1, 70064}, __th_4)
+		__th_6 := alCons([]any{25, 11, 1}, __th_5)
+		__th_7 := alCons([]any{5, "ne", lReentIn}, __th_6)
+		__th_8 := alCons([]any{142, 10, 136, 0}, __th_7)
+		return alCons([]any{150, 70040, 1}, __th_8)
+	}()
+	aF1 := xaBeX64TrampClearErrOnto(alCat(".Ltramp_clrf_", cSym), aF0)
+	aF2 := func() any {
+		__th_1 := aF1
+		__th_2 := alCons([]any{70, 11, 320}, __th_1)
+		__th_3 := alCons([]any{3, 5, alWrap((baseOff - 16)), 11}, __th_2)
+		__th_4 := alCons([]any{70, 11, 504}, __th_3)
+		__th_5 := alCons([]any{3, 5, alWrap((baseOff - 24)), 11}, __th_4)
+		__th_6 := alCons([]any{70, 11, 65496}, __th_5)
+		__th_7 := alCons([]any{3, 5, alWrap((baseOff - 80)), 11}, __th_6)
+		__th_8 := alCons([]any{70, 11, 216}, __th_7)
+		__th_9 := alCons([]any{3, 5, alWrap((baseOff - 96)), 11}, __th_8)
+		__th_10 := alCons([]any{71, 344, 5}, __th_9)
+		__th_11 := alCons([]any{71, 352, 4}, __th_10)
+		__th_12 := alCons([]any{15, 11, lCatchF}, __th_11)
+		return alCons([]any{71, 360, 11}, __th_12)
+	}()
+	aF3 := func() any { if alTruthy(tcR15P) { return alCons([]any{14, 2, 15, 8704}, aF2) }; return alCons([]any{11, 2, 8704}, alCons([]any{70, 2, 0}, aF2)) }()
+	aR0 := func() any {
+		__th_1 := aF3
+		__th_2 := alCons([]any{142, 2, 0, 0}, __th_1)
+		__th_3 := alCons([]any{3, 2, 8, 5}, __th_2)
+		__th_4 := alCons([]any{3, 2, 16, 4}, __th_3)
+		__th_5 := alCons([]any{15, 0, "rt_bad_ret"}, __th_4)
+		__th_6 := alCons([]any{3, 2, 24, 0}, __th_5)
+		__th_7 := alCons([]any{71, 208, 2}, __th_6)
+		__th_8 := alCons([]any{7, lBody}, __th_7)
+		__th_9 := alCons([]any{0, lReentIn}, __th_8)
+		__th_10 := alCons([]any{142, 10, 136, 1}, __th_9)
+		__th_11 := alCons([]any{11, 0, 1}, __th_10)
+		return alCons([]any{71, 70040, 0}, __th_11)
+	}()
+	aR1 := xaBeX64TrampSaveTcOpt(tcOffs, baseOff, outP, aR0)
+	aR2 := func() any {
+		__th_1 := aR1
+		__th_2 := alCons([]any{150, 63392, 0}, __th_1)
+		__th_3 := alCons([]any{150, 320, 3}, __th_2)
+		__th_4 := alCons([]any{150, 200, 0}, __th_3)
+		__th_5 := alCons([]any{150, 224, 0}, __th_4)
+		return xaBeX64TrampClearErrOnto(alCat(".Ltramp_clrr_", cSym), __th_5)
+	}()
+	__th_1 := aR2
+	__th_2 := alCons([]any{71, 344, 5}, __th_1)
+	__th_3 := alCons([]any{71, 352, 4}, __th_2)
+	__th_4 := alCons([]any{15, 11, lCatchR}, __th_3)
+	__th_5 := alCons([]any{71, 360, 11}, __th_4)
+	__th_6 := xaBeX64TrampCatchBarrierOnto(cSym, __th_5)
+	return alCons([]any{0, lBody}, __th_6)
 }
 
 // Self-contained wrapper for `xa-be-x64-tramp-sysv-entry-onto-opt`.
@@ -1849,82 +2112,63 @@ func xaBeX64TrampSysvEntryOnto(cSym any, tcOffs any, baseOff any, tcR15P any, ac
 	return xaBeX64TrampSysvEntryOntoOpt(cSym, tcOffs, baseOff, tcR15P, nil, acc)
 }
 
-// Emit SysV FFI v2 normal-return TC restoration with optional outlined TC-restore helper (`out-p`). Every arm (the
-// `tc-r15` export and callback exit included) clears ffi-last-err through the balanced `xa-be-x64-tramp-clear-err-onto`.
+// Emit SysV FFI v2 normal-return TC restoration with optional outlined TC-restore helper (`out-p`). Both `gs:` and
+// `tc-r15` run the 4-slot fast exit (inline TC[70064]==0 guard) or 15-slot reentrant exit (inline TC[70064]==saved
+// guard), clearing ffi-last-err through `xa-be-x64-tramp-clear-err-onto`.
 func xaBeX64TrampSysvExitOntoOpt(cSym any, tcOffs any, baseOff any, outerOff any, nparams any, tcR15P any, outP any, acc any) any {
 	lClnR := alCat(".Ltramp_clnr_", cSym)
-	if alTruthy(tcR15P) {
-		__th_1 := func() any {
-			__th_1 := acc
-			__th_2 := alCons([]any{2, 7, 5, alWrap((baseOff - 112))}, __th_1)
-			__th_3 := alCons([]any{70, 11, 70064}, __th_2)
-			__th_4 := alCons([]any{22, 11, 7}, __th_3)
-			__th_5 := alCons([]any{5, "e", lClnR}, __th_4)
-			__th_6 := alCons([]any{9, "rt_ffi_cleanup_unwind"}, __th_5)
-			return alCons([]any{0, lClnR}, __th_6)
-		}()
-		__th_2 := xaBeX64TrampRestTcOpt(tcOffs, baseOff, outP, __th_1)
-		__th_3 := xaBeX64TrampClearErrOnto(alCat(".Ltramp_clr15x_", cSym), __th_2)
-		__th_4 := alCons([]any{71, 70016, 12}, __th_3)
-		__th_5 := alCons([]any{71, 70024, 13}, __th_4)
-		__th_6 := alCons([]any{70, 11, 70040}, __th_5)
-		__th_7 := alCons([]any{12, 11, 1}, __th_6)
-		__th_8 := alCons([]any{71, 70040, 11}, __th_7)
-		return alCons([]any{2, 10, 5, outerOff}, __th_8)
-	} else {
-		lReentEx := alCat(".Ltramp_rex_", cSym)
-		lClnF := alCat(".Ltramp_clnf_", cSym)
-		lEpiOk := alCat(".Ltramp_epok_", cSym)
-		af0 := func() any {
-			__th_1 := acc
-			__th_2 := alCons([]any{2, 10, 5, outerOff}, __th_1)
-			__th_3 := alCons([]any{2, 11, 10, 136}, __th_2)
-			__th_4 := alCons([]any{28, 11, 11}, __th_3)
-			__th_5 := alCons([]any{5, "ne", lReentEx}, __th_4)
-			__th_6 := alCons([]any{70, 11, 70064}, __th_5)
-			__th_7 := alCons([]any{28, 11, 11}, __th_6)
-			__th_8 := alCons([]any{5, "e", lClnF}, __th_7)
-			__th_9 := alCons([]any{163, 7, 7}, __th_8)
-			__th_10 := alCons([]any{9, "rt_ffi_cleanup_unwind"}, __th_9)
-			__th_11 := alCons([]any{0, lClnF}, __th_10)
-			__th_12 := xaBeX64TrampClearErrOnto(alCat(".Ltramp_cexf_", cSym), __th_11)
-			__th_13 := alCons([]any{150, 208, 0}, __th_12)
-			return alCons([]any{150, 224, 0}, __th_13)
-		}()
-		af1 := func() any { if (nparams > 6) { return alCons([]any{150, 200, 0}, af0) }; return af0 }()
-		__th_1 := func() any {
-			__th_1 := af1
-			__th_2 := alCons([]any{2, 11, 5, alWrap((baseOff - 16))}, __th_1)
-			__th_3 := alCons([]any{71, 320, 11}, __th_2)
-			__th_4 := alCons([]any{2, 11, 5, alWrap((baseOff - 24))}, __th_3)
-			__th_5 := alCons([]any{71, 504, 11}, __th_4)
-			__th_6 := alCons([]any{2, 11, 5, alWrap((baseOff - 80))}, __th_5)
-			__th_7 := alCons([]any{71, 65496, 11}, __th_6)
-			__th_8 := alCons([]any{2, 11, 5, alWrap((baseOff - 96))}, __th_7)
-			__th_9 := alCons([]any{71, 216, 11}, __th_8)
-			__th_10 := alCons([]any{71, 70016, 12}, __th_9)
-			__th_11 := alCons([]any{71, 70024, 13}, __th_10)
-			__th_12 := alCons([]any{150, 70040, 0}, __th_11)
-			__th_13 := alCons([]any{2, 10, 5, outerOff}, __th_12)
-			__th_14 := alCons([]any{7, lEpiOk}, __th_13)
-			__th_15 := alCons([]any{0, lReentEx}, __th_14)
-			__th_16 := alCons([]any{2, 7, 5, alWrap((baseOff - 112))}, __th_15)
-			__th_17 := alCons([]any{70, 11, 70064}, __th_16)
-			__th_18 := alCons([]any{22, 11, 7}, __th_17)
-			__th_19 := alCons([]any{5, "e", lClnR}, __th_18)
-			__th_20 := alCons([]any{9, "rt_ffi_cleanup_unwind"}, __th_19)
-			return alCons([]any{0, lClnR}, __th_20)
-		}()
-		__th_2 := xaBeX64TrampRestTcOpt(tcOffs, baseOff, outP, __th_1)
-		__th_3 := xaBeX64TrampClearErrOnto(alCat(".Ltramp_cexr_", cSym), __th_2)
-		__th_4 := alCons([]any{71, 70016, 12}, __th_3)
-		__th_5 := alCons([]any{71, 70024, 13}, __th_4)
-		__th_6 := alCons([]any{70, 11, 70040}, __th_5)
-		__th_7 := alCons([]any{12, 11, 1}, __th_6)
-		__th_8 := alCons([]any{71, 70040, 11}, __th_7)
-		__th_9 := alCons([]any{2, 10, 5, outerOff}, __th_8)
-		return alCons([]any{0, lEpiOk}, __th_9)
-	}
+	lReentEx := alCat(".Ltramp_rex_", cSym)
+	lClnF := alCat(".Ltramp_clnf_", cSym)
+	lEpiOk := alCat(".Ltramp_epok_", cSym)
+	af0 := func() any {
+		__th_1 := acc
+		__th_2 := alCons([]any{2, 10, 5, outerOff}, __th_1)
+		__th_3 := alCons([]any{2, 11, 10, 136}, __th_2)
+		__th_4 := alCons([]any{28, 11, 11}, __th_3)
+		__th_5 := alCons([]any{5, "ne", lReentEx}, __th_4)
+		__th_6 := alCons([]any{70, 11, 70064}, __th_5)
+		__th_7 := alCons([]any{28, 11, 11}, __th_6)
+		__th_8 := alCons([]any{5, "e", lClnF}, __th_7)
+		__th_9 := alCons([]any{163, 7, 7}, __th_8)
+		__th_10 := alCons([]any{9, "rt_ffi_cleanup_unwind"}, __th_9)
+		__th_11 := alCons([]any{0, lClnF}, __th_10)
+		__th_12 := xaBeX64TrampClearErrOnto(alCat(".Ltramp_cexf_", cSym), __th_11)
+		__th_13 := alCons([]any{150, 208, 0}, __th_12)
+		__th_14 := alCons([]any{150, 200, 0}, __th_13)
+		return alCons([]any{150, 224, 0}, __th_14)
+	}()
+	__th_1 := func() any {
+		__th_1 := af0
+		__th_2 := alCons([]any{2, 11, 5, alWrap((baseOff - 16))}, __th_1)
+		__th_3 := alCons([]any{71, 320, 11}, __th_2)
+		__th_4 := alCons([]any{2, 11, 5, alWrap((baseOff - 24))}, __th_3)
+		__th_5 := alCons([]any{71, 504, 11}, __th_4)
+		__th_6 := alCons([]any{2, 11, 5, alWrap((baseOff - 80))}, __th_5)
+		__th_7 := alCons([]any{71, 65496, 11}, __th_6)
+		__th_8 := alCons([]any{2, 11, 5, alWrap((baseOff - 96))}, __th_7)
+		__th_9 := alCons([]any{71, 216, 11}, __th_8)
+		__th_10 := alCons([]any{71, 70016, 12}, __th_9)
+		__th_11 := alCons([]any{71, 70024, 13}, __th_10)
+		__th_12 := alCons([]any{150, 70040, 0}, __th_11)
+		__th_13 := alCons([]any{2, 10, 5, outerOff}, __th_12)
+		__th_14 := alCons([]any{7, lEpiOk}, __th_13)
+		__th_15 := alCons([]any{0, lReentEx}, __th_14)
+		__th_16 := alCons([]any{2, 7, 5, alWrap((baseOff - 112))}, __th_15)
+		__th_17 := alCons([]any{70, 11, 70064}, __th_16)
+		__th_18 := alCons([]any{22, 11, 7}, __th_17)
+		__th_19 := alCons([]any{5, "e", lClnR}, __th_18)
+		__th_20 := alCons([]any{9, "rt_ffi_cleanup_unwind"}, __th_19)
+		return alCons([]any{0, lClnR}, __th_20)
+	}()
+	__th_2 := xaBeX64TrampRestTcOpt(tcOffs, baseOff, outP, __th_1)
+	__th_3 := xaBeX64TrampClearErrOnto(alCat(".Ltramp_cexr_", cSym), __th_2)
+	__th_4 := alCons([]any{71, 70016, 12}, __th_3)
+	__th_5 := alCons([]any{71, 70024, 13}, __th_4)
+	__th_6 := alCons([]any{70, 11, 70040}, __th_5)
+	__th_7 := alCons([]any{12, 11, 1}, __th_6)
+	__th_8 := alCons([]any{71, 70040, 11}, __th_7)
+	__th_9 := alCons([]any{2, 10, 5, outerOff}, __th_8)
+	return alCons([]any{0, lEpiOk}, __th_9)
 }
 
 // Self-contained wrapper for `xa-be-x64-tramp-sysv-exit-onto-opt`.
@@ -1932,45 +2176,45 @@ func xaBeX64TrampSysvExitOnto(cSym any, tcOffs any, baseOff any, outerOff any, n
 	return xaBeX64TrampSysvExitOntoOpt(cSym, tcOffs, baseOff, outerOff, nparams, tcR15P, nil, acc)
 }
 
-// Emit SysV FFI v2 nogc catch handler(s) with optional outlined TC-restore helper (`out-p`).
+// Emit SysV FFI v2 nogc fast and reentrant catch handlers with optional outlined TC-restore helper (`out-p`);
+// guards `mov r15, 7` on `(not tc-r15-p)` in BOTH fast and reentrant catch arms so r15=TC is never clobbered.
 func xaBeX64TrampSysvCatchOntoOpt(cSym any, tcOffs any, baseOff any, outerOff any, tcR15P any, outP any, acc any) any {
 	lCatchF := alCat(".Ltramp_catf_", cSym)
 	lCatchR := alCat(".Ltramp_catr_", cSym)
 	lEpiEr := alCat(".Ltramp_eper_", cSym)
+	af0 := func() any {
+		__th_1 := acc
+		__th_2 := alCons([]any{0, lCatchF}, __th_1)
+		__th_3 := alCons([]any{4, 3, 7}, __th_2)
+		return alCons([]any{4, 14, 7}, __th_3)
+	}()
+	af1 := func() any { if alTruthy(tcR15P) { return af0 }; return alCons([]any{4, 15, 7}, af0) }()
 	af := func() any {
-		if alTruthy(tcR15P) {
-			return acc
-		} else {
-			__th_1 := acc
-			__th_2 := alCons([]any{0, lCatchF}, __th_1)
-			__th_3 := alCons([]any{4, 3, 7}, __th_2)
-			__th_4 := alCons([]any{4, 14, 7}, __th_3)
-			__th_5 := alCons([]any{4, 15, 7}, __th_4)
-			__th_6 := alCons([]any{1, 7, 0}, __th_5)
-			__th_7 := alCons([]any{9, "rt_ffi_set_last_err_val"}, __th_6)
-			__th_8 := alCons([]any{2, 7, 5, alWrap((baseOff - 80))}, __th_7)
-			__th_9 := alCons([]any{4, 6, 1}, __th_8)
-			__th_10 := alCons([]any{9, "rt_arena_unwind_to_depth"}, __th_9)
-			__th_11 := alCons([]any{163, 7, 7}, __th_10)
-			__th_12 := alCons([]any{9, "rt_ffi_cleanup_unwind"}, __th_11)
-			__th_13 := alCons([]any{150, 208, 0}, __th_12)
-			__th_14 := alCons([]any{150, 63392, 0}, __th_13)
-			__th_15 := alCons([]any{150, 200, 0}, __th_14)
-			__th_16 := alCons([]any{150, 224, 0}, __th_15)
-			__th_17 := alCons([]any{2, 11, 5, alWrap((baseOff - 16))}, __th_16)
-			__th_18 := alCons([]any{71, 320, 11}, __th_17)
-			__th_19 := alCons([]any{2, 11, 5, alWrap((baseOff - 24))}, __th_18)
-			__th_20 := alCons([]any{71, 504, 11}, __th_19)
-			__th_21 := alCons([]any{2, 11, 5, alWrap((baseOff - 80))}, __th_20)
-			__th_22 := alCons([]any{71, 65496, 11}, __th_21)
-			__th_23 := alCons([]any{2, 11, 5, alWrap((baseOff - 96))}, __th_22)
-			__th_24 := alCons([]any{71, 216, 11}, __th_23)
-			__th_25 := alCons([]any{71, 70016, 12}, __th_24)
-			__th_26 := alCons([]any{71, 70024, 13}, __th_25)
-			__th_27 := alCons([]any{150, 70040, 0}, __th_26)
-			__th_28 := alCons([]any{2, 10, 5, outerOff}, __th_27)
-			return alCons([]any{7, lEpiEr}, __th_28)
-		}
+		__th_1 := af1
+		__th_2 := alCons([]any{1, 7, 0}, __th_1)
+		__th_3 := alCons([]any{9, "rt_ffi_set_last_err_val"}, __th_2)
+		__th_4 := alCons([]any{2, 7, 5, alWrap((baseOff - 80))}, __th_3)
+		__th_5 := alCons([]any{4, 6, 1}, __th_4)
+		__th_6 := alCons([]any{9, "rt_arena_unwind_to_depth"}, __th_5)
+		__th_7 := alCons([]any{163, 7, 7}, __th_6)
+		__th_8 := alCons([]any{9, "rt_ffi_cleanup_unwind"}, __th_7)
+		__th_9 := alCons([]any{150, 208, 0}, __th_8)
+		__th_10 := alCons([]any{150, 63392, 0}, __th_9)
+		__th_11 := alCons([]any{150, 200, 0}, __th_10)
+		__th_12 := alCons([]any{150, 224, 0}, __th_11)
+		__th_13 := alCons([]any{2, 11, 5, alWrap((baseOff - 16))}, __th_12)
+		__th_14 := alCons([]any{71, 320, 11}, __th_13)
+		__th_15 := alCons([]any{2, 11, 5, alWrap((baseOff - 24))}, __th_14)
+		__th_16 := alCons([]any{71, 504, 11}, __th_15)
+		__th_17 := alCons([]any{2, 11, 5, alWrap((baseOff - 80))}, __th_16)
+		__th_18 := alCons([]any{71, 65496, 11}, __th_17)
+		__th_19 := alCons([]any{2, 11, 5, alWrap((baseOff - 96))}, __th_18)
+		__th_20 := alCons([]any{71, 216, 11}, __th_19)
+		__th_21 := alCons([]any{71, 70016, 12}, __th_20)
+		__th_22 := alCons([]any{71, 70024, 13}, __th_21)
+		__th_23 := alCons([]any{150, 70040, 0}, __th_22)
+		__th_24 := alCons([]any{2, 10, 5, outerOff}, __th_23)
+		return alCons([]any{7, lEpiEr}, __th_24)
 	}()
 	ar0 := func() any {
 		__th_1 := af

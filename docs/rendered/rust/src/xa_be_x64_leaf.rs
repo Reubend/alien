@@ -1801,65 +1801,9 @@ pub fn xa_be_x64_win64_life_wrap0(c_sym: Val, rt_sym: Val) -> Val {
     reverse(a3)
 }
 
-/// Emit tc-r15 internal rt_lib_enter and rt_lib_run_init_on_tc (zero gs:/rdgsbase/wrgsbase/arch_prctl).
+/// Emit POSIX tc-r15 internal rt_lib_enter and rt_lib_run_init_on_tc (zero gs:/rdgsbase/wrgsbase/arch_prctl).
 pub fn xa_be_x64_emit_tc_r15_lib_helpers() -> Val {
-    vec![
-        vec![0, "rt_lib_enter"],
-        vec![7, "rt_lib_attach_tc"],
-        vec![0, "rt_lib_run_init_on_tc"],
-        vec![18, 3],
-        vec![18, 5],
-        vec![18, 12],
-        vec![18, 13],
-        vec![18, 14],
-        vec![18, 15],
-        vec![12, 4, 8],
-        vec![1, 5, 4],
-        vec![1, 15, 7],
-        vec![70, 12, 70016],
-        vec![70, 13, 70024],
-        vec![4, 3, 7],
-        vec![4, 14, 7],
-        vec![1, 10, 4],
-        vec![4, 11, 0],
-        vec![3, 4, 0, 11],
-        vec![20, 0],
-        vec![12, 4, 24],
-        vec![3, 5, -16, 10],
-        vec![71, 344, 5],
-        vec![71, 352, 4],
-        vec![15, 11, ".Lrt_init_catch"],
-        vec![71, 360, 11],
-        vec![150, 320, 3],
-        vec![9, "rt_lib_init_globals_on_tc"],
-        vec![71, 70016, 12],
-        vec![71, 70024, 13],
-        vec![2, 10, 5, -16],
-        vec![1, 4, 10],
-        vec![4, 0, 0],
-        vec![7, ".Lrt_init_done"],
-        vec![0, ".Lrt_init_catch"],
-        vec![4, 3, 7],
-        vec![4, 14, 7],
-        vec![1, 7, 0],
-        vec![9, "rt_ffi_set_last_err_val"],
-        vec![4, 7, 0],
-        vec![9, "rt_ffi_cleanup_unwind"],
-        vec![71, 70016, 12],
-        vec![71, 70024, 13],
-        vec![2, 10, 5, -16],
-        vec![1, 4, 10],
-        vec![4, 0, -1],
-        vec![0, ".Lrt_init_done"],
-        vec![11, 4, 8],
-        vec![19, 15],
-        vec![19, 14],
-        vec![19, 13],
-        vec![19, 12],
-        vec![19, 5],
-        vec![19, 3],
-        vec![21]
-    ]
+    xa_be_x64_emit_posix_r15_lib_helpers()
 }
 
 /// Emit x86-64 library lifecycle wrappers for target descriptor td with optional R2 ext-bytes exports (`eb-p`).
@@ -1878,7 +1822,7 @@ pub fn xa_be_x64_emit_lib_lifecycle_wrappers_td_opt(lib_pfx: Val, td: Val, eb_p:
                         xa_be_x64_win64_life_wrap0(concat(pfx, "alien_lib_shutdown"), "rt_lib_shutdown"),
                         xa_append_fast(
                             xa_be_x64_win64_life_wrap0(concat(pfx, "alien_last_error"), "rt_lib_last_error"),
-                            xa_be_x64_emit_tc_r15_lib_helpers()
+                            xa_be_x64_emit_win64_lib_helpers()
                         )
                     )
                 )
@@ -1902,7 +1846,7 @@ pub fn xa_be_x64_emit_lib_lifecycle_wrappers_td_opt(lib_pfx: Val, td: Val, eb_p:
                     vec![7, "rt_lib_last_error"]
                 ]
             ),
-            xa_be_x64_emit_tc_r15_lib_helpers()
+            xa_be_x64_emit_posix_r15_lib_helpers()
         )
     } else {
         xa_be_x64_emit_lib_lifecycle_wrappers_opt(lib_pfx, eb_p)

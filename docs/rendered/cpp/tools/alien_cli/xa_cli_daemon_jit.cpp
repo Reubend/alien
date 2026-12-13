@@ -1391,6 +1391,8 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     return al_cat(mode, " does not support --sdk-version");
   } else if (!(al_is_null(al_get(opts, "lib-prefix")))) {
     return al_cat(mode, " does not support --lib-prefix");
+  } else if (!(al_is_null(al_get(opts, "lib-tc")))) {
+    return al_cat(mode, " does not support --lib-tc");
   } else if (al_truthy(al_get(opts, "freestanding"))) {
     return al_cat(mode, " does not support --freestanding");
   } else {

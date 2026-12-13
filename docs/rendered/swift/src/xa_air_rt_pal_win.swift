@@ -2671,23 +2671,11 @@ private func xaAirRtPalWinInitAndAttach() -> Any? {
         ],
         [
             "routine",
-            "rt_lib_attach_tc",
+            "rt_lib_attach_tc_slow",
             nil,
             "->",
             ["i64"],
             ["attrs", "noguard", "no-tc"],
-            [
-                "if",
-                ["==", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "rt_lib_init_state"]], 0], 1],
-                [
-                    "let*",
-                    [
-                        ["key", "i64", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_lib_tc_key"]], 0]],
-                        ["tc", "i64", ["call-ext-raw", "TlsGetValue", 0, "key"]]
-                    ],
-                    ["if", ["!=", "tc", 0], ["ret", "tc"]]
-                ]
-            ],
             ["call-void", "rt_lib_lock_acquire"],
             [
                 "let",
@@ -2778,6 +2766,27 @@ private func xaAirRtPalWinInitAndAttach() -> Any? {
                     ["ret", "tc"]
                 ]
             ]
+        ],
+        [
+            "routine",
+            "rt_lib_attach_tc",
+            nil,
+            "->",
+            ["i64"],
+            ["attrs", "noguard", "no-tc"],
+            [
+                "if",
+                ["==", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "rt_lib_init_state"]], 0], 1],
+                [
+                    "let*",
+                    [
+                        ["key", "i64", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_lib_tc_key"]], 0]],
+                        ["tc", "i64", ["call-ext-raw", "TlsGetValue", 0, "key"]]
+                    ],
+                    ["if", ["!=", "tc", 0], ["ret", "tc"]]
+                ]
+            ],
+            ["tailcall", "rt_lib_attach_tc_slow"]
         ]
     ]
 }

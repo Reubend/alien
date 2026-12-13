@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 249 fns, 0 structs | 55 effectful]
+// [Alien pure view (go) | 251 fns, 0 structs | 55 effectful]
 // effects: sys-exec=7
 package alien
 
@@ -1982,6 +1982,7 @@ func xacPrintHelp() int64 {
 	print("                            COFF .obj (Windows) or a .wasm module (wasm32); zero external tools")
 	print("  --lib                     Library mode (valid with --out-obj/--link-*; required on iOS targets, implied there)")
 	print("  --lib-prefix <ident>      ASCII C identifier prefix for the 5 library lifecycle exports")
+	print("  --lib-tc=gs|r15           x86-64-linux --lib TC base register: gs (default) or r15 (closed bundle, no %gs/arch_prctl)")
 	print("  --freestanding            native --lib --out-obj (x86-64/aarch64-linux): zero-GC, zero-libc, 0-undef leaf .o")
 	print("  --strict-c-abi            Reject narrow 61-bit i64/fixnum Alien params for C i64/int64_t export-c/callback entries")
 	xacPrintHelpWasm()
@@ -2497,6 +2498,24 @@ func xacTakeLibPrefix(rest XacStrList, opts XacOpts) XacResult[any] {
 		} else {
 			return alCons(nil, alCat("invalid --lib-prefix value: ", pfx, " (must match ^[A-Za-z_][A-Za-z0-9_]*$)"))
 		}
+	}
+}
+
+// Validate and record --lib-tc value (`gs` or `r15`).
+func xacSetLibTc(v string, rest XacStrList, opts XacOpts) XacResult[any] {
+	if (alEqual(v, "gs") || alEqual(v, "r15")) {
+		return xacParseArgsLoop(rest, alPut(opts, "lib-tc", v))
+	} else {
+		return alCons(nil, alCat("invalid --lib-tc value: ", v, " (expected gs or r15)"))
+	}
+}
+
+// Consume and validate space-separated --lib-tc gs|r15.
+func xacTakeLibTc(rest XacStrList, opts XacOpts) XacResult[any] {
+	if (rest == nil) {
+		return alCons(nil, "missing value for --lib-tc (expected gs or r15)")
+	} else {
+		return xacSetLibTc(alHead(rest), alTail(rest), opts)
 	}
 }
 
@@ -3109,6 +3128,10 @@ func xacParseArgsLoop(args XacStrList, opts XacOpts) XacResult[any] {
 			return xacParseArgsLoop(rest, alPut(opts, "a64-dotprod", "off"))
 		} else if alEqual(a, "--lib-prefix") {
 			return xacTakeLibPrefix(rest, opts)
+		} else if alEqual(a, "--lib-tc") {
+			return xacTakeLibTc(rest, opts)
+		} else if alTruthy(xacStartsWithP(a, "--lib-tc=")) {
+			return xacSetLibTc(alSub(a, 9, alLen(a)), rest, opts)
 		} else if alEqual(a, "--android-api") {
 			return xacTakeAndroidApi(rest, opts)
 		} else if alEqual(a, "--minos") {

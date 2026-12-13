@@ -2938,6 +2938,11 @@ function xaAcrCompileX64ObjCli() {
       ? true
       : (() => { throw new Error("xa-acr-compile-x64-obj-cli: missing --file <path.aln>"); })()
   );
+  const _chk3 = (
+    (!((opts.get("lib-tc") ?? null) === null))
+      ? (() => { throw new Error(("Target error: --acr cannot be combined with --lib-tc=" + (opts.get("lib-tc") ?? null))); })()
+      : true
+  );
   const forms = xaObjReadFormsLoop([filePath], null);
   return xaAcrObjWriteOutputs(opts, outObj, xaAcrCompileX64ObjTdFpc(forms, tgt, o2, true, libP, libPfx, xaObjMainNurseryBytesTd((opts.get("gc-size") ?? null), xaTgtLookup(tgt)), (opts.get("fp-contract") ?? null)));
 }

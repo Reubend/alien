@@ -5459,9 +5459,13 @@ xa_emit_x64_obj_bundle_opts(CodeInsts, DataInsts, BssSize, GlobalDefs, ExtSyms, 
             Drelocs = al_cdr(Dp2),
             LibP = xa_obj_x64_opt_get(Opts, 'lib-p', nil),
             LibPfx = xa_obj_x64_opt_get(Opts, 'lib-pfx', ""),
+            Td = xa_obj_x64_opt_get(Opts, target, nil),
             OsName = case al_truthy(Win64P) of
                 true -> "windows";
-                false -> "android"
+                false -> case (is_list(Td) andalso Td =/= []) of
+                    true -> al_nth(2, Td);
+                    false -> "android"
+                end
             end,
             ObjFmt = case al_truthy(Win64P) of
                 true -> "coff64";

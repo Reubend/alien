@@ -2244,7 +2244,8 @@ export function xacStockObjCompileArgv(opts: XacOpts, compiler: string, objPath:
   );
   const r1 = xacPushOptFlag(r0, "--lib", xacEffectiveLibP(opts));
   const r1f = xacPushOptFlag(r1, "--freestanding", (opts.get("freestanding") ?? null));
-  const r2 = xacPushOptKv(r1f, "--lib-prefix", (opts.get("lib-prefix") ?? null));
+  const r1t = xacPushOptKv(r1f, "--lib-tc", (opts.get("lib-tc") ?? null));
+  const r2 = xacPushOptKv(r1t, "--lib-prefix", (opts.get("lib-prefix") ?? null));
   const r3a = xacPushOptKv(r2, "--emit-header", (opts.get("emit-header") ?? null));
   const r3 = xacPushOptKv(r3a, "--emit-modulemap", (opts.get("emit-modulemap") ?? null));
   const r4 = xacPushOptKv(r3, "--minos", (opts.get("minos") ?? null));

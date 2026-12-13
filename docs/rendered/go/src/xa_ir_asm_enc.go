@@ -5890,7 +5890,16 @@ func xaEmitX64ObjBundleOpts(codeInsts any, dataInsts any, bssSize any, globalDef
 		drelocs := alTail(dp2)
 		libP := xaObjX64OptGet(opts, alSym("lib-p"), nil)
 		libPfx := xaObjX64OptGet(opts, alSym("lib-pfx"), "")
-		osName := func() any { if alTruthy(win64P) { return "windows" }; return "android" }()
+		td := xaObjX64OptGet(opts, alSym("target"), nil)
+		osName := func() any {
+			if alTruthy(win64P) {
+				return "windows"
+			} else if pairp(td) {
+				return nth(2, td)
+			} else {
+				return "android"
+			}
+		}()
 		objFmt := func() any { if alTruthy(win64P) { return "coff64" }; return "elf64" }()
 		if alTruthy(win64P) {
 			unw := xaObjX64CollectUnwind(ncode, 0, tcR15P, nil, 0, alSym("pre"), 0, nil, 0, nil)

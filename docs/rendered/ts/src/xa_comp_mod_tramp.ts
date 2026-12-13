@@ -3200,16 +3200,12 @@ export function xaRtBmi2ProbeKey(ir: unknown, imm: unknown, acc: unknown, n: unk
   }
 }
 
-/** Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry. */
+/** Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry (`gs:` only). */
 export function xaFfiCstrLeafTargetP(td: unknown): unknown {
   return (
     (td === null)
       ? true
-      : (
-        al_truthy(xaTgtX64P(td))
-          ? (al_bool((!al_truthy(xaTgtWin64AbiP(td)))) && al_bool((!al_truthy(xaTgtAndroidP(td)))))
-          : null
-      )
+      : (al_truthy(xaTgtX64P(td)) ? al_bool((!al_truthy(xaTgtTcR15P(td)))) : null)
   );
 }
 
