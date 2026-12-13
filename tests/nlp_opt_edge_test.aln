@@ -503,6 +503,161 @@
                     ((r/Ok _) nil)))))))))
     (and ok-diag-hi ok-diag-lo ok-subnorm-eq ok-elastic-nobox)))
 
+;; Verifies IPM fixed-lane stopping parity with final KKT and extreme-scale 3x3 / 4x1 small-KKT solvers.
+(def- ipm-kkt-audit-seals? ((lim c/NlpLimits)) -> bool
+  (let* ((a (f64/ 0.49 (f64* 0.51 0.51)))
+         (lo (f64-vec-set (f64-vec-make 2 (f64/ -1.0 0.0)) 0 0.0))
+         (hi (f64-vec-set (f64-vec-make 2 (f64/ 1.0 0.0)) 0 0.0))
+         ;; Fixed x0 = 0 with negative internal yI must not stop early before final KKT passes.
+         (ok-m1
+          (match (c/nlp-problem-exact 2 0 1
+                   (lambda ((x f64-vec)) -> f64
+                     (let ((x1 (f64-vec-ref x 1)))
+                       (f64+ (f64+ (f64- 0.0 x1) (f64* 0.5 (f64* x1 x1))) (f64/ (f64* a (f64* x1 (f64* x1 x1))) 3.0))))
+                   (lambda ((x f64-vec)) -> f64-vec
+                     (let ((x1 (f64-vec-ref x 1)))
+                       (f64-vec-set (f64-vec-make 2 0.0) 1 (f64+ (f64+ -1.0 x1) (f64* a (f64* x1 x1))))))
+                   (lambda ((_x f64-vec)) -> f64-vec (f64-vec-make 0 0.0))
+                   (lambda ((_x f64-vec)) -> f64-vec (f64-vec-make 0 0.0))
+                   (lambda ((x f64-vec)) -> f64-vec (f64-vec-make 1 (f64+ 1.0 (f64+ (f64-vec-ref x 0) (f64-vec-ref x 1)))))
+                   (lambda ((_x f64-vec)) -> f64-vec (f64-vec-make 2 1.0))
+                   lo hi)
+            ((r/Err _) nil)
+            ((r/Ok p0)
+             (match (c/nlp-with-hessian p0
+                      (lambda ((x f64-vec) (sig f64) (_y f64-vec)) -> f64-vec
+                        (f64-vec-set (f64-vec-make 4 0.0) 3 (f64* sig (f64+ 1.0 (f64* 2.0 (f64* a (f64-vec-ref x 1))))))))
+               ((r/Err _) nil)
+               ((r/Ok p)
+                (match (c/nlp-options 1.0e-8 300)
+                  ((r/Err _) nil)
+                  ((r/Ok o)
+                   (match (ipm/nlp-solve-ipm p (f64-vec-make 2 0.0) o lim)
+                     ((r/Err _) nil)
+                     ((r/Ok res) (and (c/nlp-result-converged res) (not (f64> (c/nlp-result-kkt-dual res) 1.0e-8))))))))))))
+         ;; 4x1 equality KKT with pivot-ratio underflow (1e-280 / 1e59) and huge RHS (1e280) must preserve equality residual.
+         (ok-m2
+          (let* (((b0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 25 0.0) 0 1.0) 6 1.0) 12 1.0) 18 1.0))
+                 ((base !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set b0 20 1.0e59) 4 1.0e59) 21 1.0e-280) 9 1.0e-280))
+                 ((kf !f64-vec) (la/kkt-small-correct base (f64-vec-set (f64-vec-make 48 0.0) 21 1.0e280) (fxor 4 (fxshl 1 4)) 0.01 0.0))
+                 (rc (f64-vec-ref kf 0))
+                 (eqres (absf (f64+ (f64* 1.0e59 (f64-vec-ref kf 15)) (f64* 1.0e-280 (f64-vec-ref kf 16))))))
+            (or (not (f64= rc 0.0)) (f64< eqres 1.0e-6))))
+         ;; 3x3 equality KKT at J = (2e-150, 0) must still solve via sqrt-Cholesky fallback.
+         (ok-m3
+          (let* (((b0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-make 9 0.0) 0 1.0) 4 1.0))
+                 ((base !f64-vec) (f64-vec-set (f64-vec-set b0 6 2.0e-150) 2 2.0e-150))
+                 ((kf !f64-vec) (la/kkt-3x3-correct base (f64-vec-set (f64-vec-make 16 0.0) 5 2.0e-150) nil 0.01 0.0)))
+            (and (f64= (f64-vec-ref kf 0) 0.0)
+              (f64< (absf (f64- (f64-vec-ref kf 9) 1.0)) 1.0e-10)
+              (f64< (absf (f64+ (f64/ (f64-vec-ref kf 11) 5.0e149) 1.0)) 1.0e-10))))
+         ;; 3x3 inequality KKT at H = 1e280 I2, J = (1e-50, 0), c22 = -1e-30 must recover order-one multiplier q ~= 1.
+         (ok-m4
+          (let* (((b0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-make 9 0.0) 0 1.0e280) 4 1.0e280))
+                 ((base !f64-vec) (f64-vec-set (f64-vec-set b0 6 1.0e-50) 2 1.0e-50))
+                 ((kf !f64-vec) (la/kkt-3x3-correct base (f64-vec-set (f64-vec-set (f64-vec-make 16 0.0) 3 1.0e300) 7 1.0e30) t 0.01 0.0)))
+            (and (f64= (f64-vec-ref kf 0) 0.0) (f64< (absf (f64- (f64-vec-ref kf 11) 1.0)) 1.0e-10)))))
+    (and ok-m1 ok-m2 ok-m3 ok-m4)))
+
+;; Verifies reduced-Hessian cancellation rejection, mixed-4x4 Z^T b / underflow seals, RHS underflow, and mi = 1024 bit packing.
+(def- ipm-kkt-extra-seals? ((lim c/NlpLimits)) -> bool
+  (let* (;; CRITICAL: H[:2,:2] = -1e16 J^T J with exact negative reduced pivot must never accept dw = 0.
+         (ok-c1
+          (let* (((b0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 25 0.0) 0 -2.89e16) 1 -2.21e16) 5 -2.21e16) 6 -1.69e16))
+                 ((b1 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set b0 12 1.0) 18 1.0) 20 1.7) 4 1.7))
+                 ((base !f64-vec) (f64-vec-set (f64-vec-set b1 21 1.3) 9 1.3))
+                 ((kf !f64-vec) (la/kkt-small-correct base (f64-vec-set (f64-vec-make 48 0.0) 21 1.0) 20 0.1 0.0)))
+            (or (not (f64= (f64-vec-ref kf 0) 0.0)) (f64> (f64-vec-ref kf 1) 0.0))))
+         ;; HIGH: mi = 1024 constant constraints must pack cleanly without fixnum sign-bit wrap in ws-dual-kv.
+         (ok-h1
+          (let ((c7 (f64-vec-make 1024 7.0)) (j0 (f64-vec-make 1024 0.0)))
+            (match (c/nlp-problem-exact 1 0 1024
+                     (lambda ((x f64-vec)) -> f64 (f64-vec-ref x 0))
+                     (lambda ((_x f64-vec)) -> f64-vec (f64-vec-make 1 1.0))
+                     (lambda ((_x f64-vec)) -> f64-vec (f64-vec-make 0 0.0))
+                     (lambda ((_x f64-vec)) -> f64-vec (f64-vec-make 0 0.0))
+                     (lambda ((_x f64-vec)) -> f64-vec c7)
+                     (lambda ((_x f64-vec)) -> f64-vec j0)
+                     (f64-vec-make 1 0.0) (f64-vec-make 1 (f64/ 1.0 0.0)))
+              ((r/Err _) nil)
+              ((r/Ok p)
+               (match (c/nlp-options 0.1 1)
+                 ((r/Err _) nil)
+                 ((r/Ok o)
+                  (match (ipm/nlp-solve-ipm p (f64-vec-make 1 0.0) o lim)
+                    ((r/Err _) nil)
+                    ((r/Ok res) (c/nlp-result-converged res)))))))))
+         ;; HIGH: mixed 4x4 with Z^T b cancellation must verify residual and fall back to accurate BK solve.
+         (ok-h2
+          (let* (((b0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 36 0.0) 0 1.0) 7 1.0) 14 1.0) 21 1.0))
+                 ((b1 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set b0 24 3.0) 4 3.0) 25 2.0) 10 2.0))
+                 ((base !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set b1 30 3.0e15) 5 3.0e15) 31 (f64+ 2.0e15 1.0)) 11 (f64+ 2.0e15 1.0)))
+                 ((kv !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-make 56 0.0) 29 -1.0) 30 1.0))
+                 ((kf !f64-vec) (la/kkt-small-correct base kv 276 0.01 0.0))
+                 (res5 (absf (f64- (f64- (f64+ (f64* 3.0e15 (f64-vec-ref kf 18)) (f64* (f64+ 2.0e15 1.0) (f64-vec-ref kf 19)))
+                                     (f64-vec-ref kf 23)) -1.0))))
+            (or (not (f64= (f64-vec-ref kf 0) 0.0)) (f64< res5 1.0e-6))))
+         ;; MEDIUM: 3x3 and 5x5 direct equality solvers must not silently underflow tiny RHS.
+         (ok-r3
+          (let* (((b0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-make 9 0.0) 0 1.0e-80) 4 1.0e-80))
+                 ((base !f64-vec) (f64-vec-set (f64-vec-set b0 6 1.0e-80) 2 1.0e-80))
+                 ((kf !f64-vec) (la/kkt-3x3-correct base (f64-vec-set (f64-vec-make 16 0.0) 4 1.0e-200) nil 0.01 0.0)))
+            (and (f64= (f64-vec-ref kf 0) 0.0) (f64< (absf (f64- (f64/ (f64-vec-ref kf 10) 1.0e-120) 1.0)) 1.0e-10))))
+         (ok-r5
+          (let* (((b0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 25 0.0) 0 1.0e-50) 6 1.0e-50) 12 1.0e-50))
+                 ((base !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set b0 15 1.0e-50) 3 1.0e-50) 21 1.0e-50) 9 1.0e-50))
+                 ((kf !f64-vec) (la/kkt-small-correct base (f64-vec-set (f64-vec-make 48 0.0) 23 1.0e-240) 35 0.01 0.0)))
+            (and (f64= (f64-vec-ref kf 0) 0.0) (f64< (absf (f64- (f64/ (f64-vec-ref kf 15) 1.0e-190) 1.0)) 1.0e-10))))
+         ;; MEDIUM: mixed 4x4 must not underflow M^-1 w before multiplying by q1 (H=1e55 I, b=[0,1e-270,0,0], v/s=1e290).
+         (ok-m2b
+          (let* (((b0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 36 0.0) 0 1.0e55) 7 1.0e55) 14 1.0e55) 21 1.0e55))
+                 ((b1 !f64-vec) (f64-vec-set (f64-vec-set b0 24 1.0e55) 4 1.0e55))
+                 ((base !f64-vec) (f64-vec-set (f64-vec-set b1 31 1.0e-270) 11 1.0e-270))
+                 ((kv !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-make 56 0.0) 29 1.0) 30 1.0e290))
+                 ((kf !f64-vec) (la/kkt-small-correct base kv 276 0.01 0.0)))
+            (or (not (f64= (f64-vec-ref kf 0) 0.0)) (f64> (absf (f64-vec-ref kf 19)) 0.0)))))
+    (and ok-c1 ok-h1 ok-h2 ok-r3 ok-r5 ok-m2b)))
+
+;; Seals the direct (4, 1, 0) solver: a decline must reach Cholesky-Schur, and LDL^T pivots inside the growth band
+;; must not certify inertia (base row-major [H a; a^T 0] has exact inertia (3, 2, 0) at dw = 0).
+(def- ipm-kkt-eq1-seals? ((lim c/NlpLimits)) -> bool
+  (let* ((inf (f64/ 1.0 0.0))
+         ;; HIGH: equality row scaled by 1e70 (|a| >= 1e60 declines the direct solver) must still converge.
+         (ok-s1
+          (match (c/nlp-problem-exact 4 1 0
+                   (lambda ((x f64-vec)) -> f64
+                     (let ((a (f64- (f64-vec-ref x 0) 1.0)) (b (f64- (f64-vec-ref x 1) 2.0)) (d (f64- (f64-vec-ref x 2) 3.0)) (e (f64- (f64-vec-ref x 3) 4.0)))
+                       (f64+ (f64+ (f64* a a) (f64* b b)) (f64+ (f64* d d) (f64* e e)))))
+                   (lambda ((x f64-vec)) -> f64-vec
+                     (f64-vec-from-list (list (f64* 2.0 (f64- (f64-vec-ref x 0) 1.0)) (f64* 2.0 (f64- (f64-vec-ref x 1) 2.0))
+                                              (f64* 2.0 (f64- (f64-vec-ref x 2) 3.0)) (f64* 2.0 (f64- (f64-vec-ref x 3) 4.0)))))
+                   (lambda ((x f64-vec)) -> f64-vec
+                     (f64-vec-make 1 (f64* 1.0e70 (f64- (f64+ (f64+ (f64-vec-ref x 0) (f64-vec-ref x 1)) (f64+ (f64-vec-ref x 2) (f64-vec-ref x 3))) 5.0))))
+                   (lambda ((_x f64-vec)) -> f64-vec (f64-vec-make 4 1.0e70))
+                   (lambda ((_x f64-vec)) -> f64-vec (f64-vec-make 0 0.0))
+                   (lambda ((_x f64-vec)) -> f64-vec (f64-vec-make 0 0.0))
+                   (f64-vec-set (f64-vec-make 4 (f64- 0.0 inf)) 0 0.0) (f64-vec-make 4 inf))
+            ((r/Err _) nil)
+            ((r/Ok p)
+             (match (c/nlp-options 1.0e-8 300)
+               ((r/Err _) nil)
+               ((r/Ok o)
+                (match (ipm/nlp-solve-ipm p (f64-vec-make 4 1.0) o lim)
+                  ((r/Err _) nil)
+                  ((r/Ok res) (c/nlp-result-converged res))))))))
+         ;; HIGH: exact pivots (0.064, 2.91, -1.31); the computed d2 = +0.092 sits inside the error band and must not accept dw = 0.
+         (ok-s2
+          (let* ((base (f64-vec-from-list
+                         (list -3684.5527552942694 -65109.83948448106 -26788.575657229238 9767.006734805893 -0.26486617302586857
+                               -65109.83948448106 712938.2129505154 298630.0983453068 -994777.2552686186 2.456056609875763e-08
+                               -26788.575657229238 298630.0983453068 324565.8790748404 16697.386446654444 1.2188218741411048
+                               9767.006734805893 -994777.2552686186 16697.386446654444 1828947.6951649357 0.3641828083586973
+                               -0.26486617302586857 2.456056609875763e-08 1.2188218741411048 0.3641828083586973 0.0)))
+                 ((kv !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 81 0.0) 20 -1.3572282750115305) 21 0.25369372298901555) 22 0.04091758735897159))
+                 ((kf !f64-vec) (la/kkt-small-correct base (f64-vec-set (f64-vec-set kv 23 0.7448769634253377) 24 -0.9068444501579458) 20 1.0e-9 0.0)))
+            (or (not (f64= (f64-vec-ref kf 0) 0.0)) (f64> (f64-vec-ref kf 1) 0.0)))))
+    (and ok-s1 ok-s2)))
+
 ;; Strict zero-capability corpus: any raise or missing marker is a failure.
 (def main () -> str
   (match (c/nlp-options 1.0e-8 40)
@@ -510,6 +665,7 @@
     ((r/Ok o)
      (let ((lim (c/nlp-default-limits)))
        (if (and (cert-and-fd-regressions? lim) (qp-deep-stack-ok?) (qp-extreme-scale-ok?)
-             (ldl-and-ipm-deep-stack-ok?) (qp-sqp-fastpath-ok? lim) (qp-sqp-audit-seals? lim))
+             (ldl-and-ipm-deep-stack-ok?) (qp-sqp-fastpath-ok? lim) (qp-sqp-audit-seals? lim)
+             (ipm-kkt-audit-seals? lim) (ipm-kkt-extra-seals? lim) (ipm-kkt-eq1-seals? lim))
          (fuzz 0 5381 lim o)
          "FAIL cert-and-fd-regressions")))))
