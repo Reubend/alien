@@ -5016,18 +5016,20 @@ private func xaAirRtW1r5Vp8LpfPlaneRoutine() -> Any? {
                     ["dlen", "i64", ["load", "i64", ["i64->ptr", "dw"], 3]],
                     ["rlen", "i64", ["load", "i64", ["i64->ptr", "rw"], 3]],
                     ["sb", "i64", ["tc-load", "sandbox"]],
-                    ["sz", "i64", ["if", ["!=", "is_y", 0], 16, 8]],
+                    ["paired", "i64", ["if", ["==", "is_y", 2], 1, 0]],
+                    ["sz", "i64", ["if", ["==", "is_y", 1], 16, 8]],
                     ["st", "i64", ["*", "mbw", "sz"]],
                     ["s4", "i64", ["shl", "st", 2]],
                     ["sl_mode", "i64", ["if", ["!=", "rb", 0], 1, 0]],
                     ["rows", "i64", ["if", ["!=", "sl_mode", 0], 1, "mbh"]],
-                    ["need_rows", "i64", ["if", ["!=", "sl_mode", 0], 2, "mbh"]]
+                    ["need_rows", "i64", ["if", ["!=", "paired", 0], 6, ["if", ["!=", "sl_mode", 0], 2, "mbh"]]]
                 ],
                 [
                     "if",
                     [
                         "or",
                         ["u>", "rb", 2],
+                        ["and", ["!=", "paired", 0], ["==", "sl_mode", 0]],
                         ["<", "mbw", 1],
                         ["u>", "mbw", 1024],
                         ["<", "rows", 1],
@@ -5065,7 +5067,8 @@ private func xaAirRtW1r5Vp8LpfPlaneRoutine() -> Any? {
                         ["dp_b", "i64", ["+", ["val->i64", "out"], 11]],
                         ["mp_b", "i64", ["+", ["val->i64", "raw"], 11]],
                         ["use_hw", "i64", 0],
-                        ["mby", "i64", 0]
+                        ["pl_i", "i64", 0],
+                        ["n_pl", "i64", ["if", ["!=", "paired", 0], 2, 1]]
                     ],
                     [
                         "impl",
@@ -5115,8 +5118,12 @@ private func xaAirRtW1r5Vp8LpfPlaneRoutine() -> Any? {
                                                 720896,
                                                 [
                                                     "or",
-                                                    ["shl", ["if", ["!=", "is_y", 0], 1, 0], 20],
-                                                    ["or", ["shl", "mbw", 21], ["or", ["shl", "rows", 32], ["shl", "ft", 43]]]
+                                                    ["shl", ["if", ["==", "is_y", 1], 1, 0], 20],
+                                                    [
+                                                        "or",
+                                                        ["shl", "mbw", 21],
+                                                        ["or", ["shl", "rows", 32], ["or", ["shl", "ft", 43], ["shl", "paired", 44]]]
+                                                    ]
                                                 ]
                                             ]
                                         ]
@@ -5129,165 +5136,174 @@ private func xaAirRtW1r5Vp8LpfPlaneRoutine() -> Any? {
                     ],
                     [
                         "while",
-                        ["<", "mby", "rows"],
+                        ["<", "pl_i", "n_pl"],
                         [
                             "let",
-                            [
-                                ["mbx", "i64", 0],
-                                [
-                                    "row_p",
-                                    "i64",
-                                    ["+", "dp_b", ["*", ["*", ["if", ["!=", "sl_mode", 0], 1, "mby"], "sz"], "st"]]
-                                ],
-                                [
-                                    "do_top",
-                                    "i64",
-                                    ["if", ["!=", "sl_mode", 0], ["if", ["==", "rb", 2], 1, 0], ["if", [">", "mby", 0], 1, 0]]
-                                ],
-                                ["hm", "i64", ["shl", "use_hw", 12]],
-                                ["sc", "i64", ["shl", "sz", 4]]
-                            ],
+                            [["mby", "i64", 0], ["pl_off", "i64", ["*", ["*", ["*", "pl_i", 3], "sz"], "st"]]],
                             [
                                 "while",
-                                ["<", "mbx", "mbw"],
+                                ["<", "mby", "rows"],
                                 [
-                                    "let*",
+                                    "let",
                                     [
-                                        ["mi", "i64", ["shl", ["+", ["*", "mby", "mbw"], "mbx"], 2]],
-                                        ["lvl", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "mp_b"], "mi"]]]
+                                        ["mbx", "i64", 0],
+                                        [
+                                            "row_p",
+                                            "i64",
+                                            ["+", ["+", "dp_b", "pl_off"], ["*", ["*", ["if", ["!=", "sl_mode", 0], 1, "mby"], "sz"], "st"]]
+                                        ],
+                                        [
+                                            "do_top",
+                                            "i64",
+                                            ["if", ["!=", "sl_mode", 0], ["if", ["==", "rb", 2], 1, 0], ["if", [">", "mby", 0], 1, 0]]
+                                        ],
+                                        ["hm", "i64", ["shl", "use_hw", 12]],
+                                        ["sc", "i64", ["shl", "sz", 4]]
                                     ],
                                     [
-                                        "if",
-                                        ["!=", "lvl", 0],
+                                        "while",
+                                        ["<", "mbx", "mbw"],
                                         [
                                             "let*",
                                             [
-                                                ["il", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "mp_b"], ["+", "mi", 1]]]],
-                                                ["hev", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "mp_b"], ["+", "mi", 2]]]],
-                                                ["sk", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "mp_b"], ["+", "mi", 3]]]],
-                                                ["blim", "i64", ["+", ["shl", "lvl", 1], "il"]],
-                                                ["mb_blh", "i64", ["or", ["shl", ["+", "blim", 4], 16], ["or", ["shl", "il", 8], "hev"]]],
-                                                ["in_blh", "i64", ["or", ["shl", "blim", 16], ["or", ["shl", "il", 8], "hev"]]],
-                                                ["p", "i64", ["+", "row_p", ["*", "mbx", "sz"]]]
+                                                ["mi", "i64", ["shl", ["+", ["*", "mby", "mbw"], "mbx"], 2]],
+                                                ["lvl", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "mp_b"], "mi"]]]
                                             ],
                                             [
                                                 "if",
-                                                ["!=", "use_hw", 0],
+                                                ["!=", "lvl", 0],
                                                 [
-                                                    "progn",
+                                                    "let*",
                                                     [
-                                                        "if",
-                                                        [">", "mbx", 0],
-                                                        ["call-void", "rt_r5_vp8_lpf_hw", ["or", "hm", ["or", 1, "sc"]], "p", "st", "mb_blh"]
+                                                        ["il", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "mp_b"], ["+", "mi", 1]]]],
+                                                        ["hev", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "mp_b"], ["+", "mi", 2]]]],
+                                                        ["sk", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "mp_b"], ["+", "mi", 3]]]],
+                                                        ["blim", "i64", ["+", ["shl", "lvl", 1], "il"]],
+                                                        ["mb_blh", "i64", ["or", ["shl", ["+", "blim", 4], 16], ["or", ["shl", "il", 8], "hev"]]],
+                                                        ["in_blh", "i64", ["or", ["shl", "blim", 16], ["or", ["shl", "il", 8], "hev"]]],
+                                                        ["p", "i64", ["+", "row_p", ["*", "mbx", "sz"]]]
                                                     ],
                                                     [
                                                         "if",
-                                                        ["==", "sk", 0],
+                                                        ["!=", "use_hw", 0],
                                                         [
                                                             "progn",
-                                                            ["call-void", "rt_r5_vp8_lpf_hw", ["or", "hm", ["or", 3, "sc"]], ["+", "p", 4], "st", "in_blh"],
                                                             [
                                                                 "if",
-                                                                ["==", "sz", 16],
-                                                                [
-                                                                    "progn",
-                                                                    ["call-void", "rt_r5_vp8_lpf_hw", ["or", "hm", ["or", 3, "sc"]], ["+", "p", 8], "st", "in_blh"],
-                                                                    ["call-void", "rt_r5_vp8_lpf_hw", ["or", "hm", ["or", 3, "sc"]], ["+", "p", 12], "st", "in_blh"]
-                                                                ]
-                                                            ]
-                                                        ]
-                                                    ],
-                                                    [
-                                                        "if",
-                                                        ["!=", "do_top", 0],
-                                                        ["call-void", "rt_r5_vp8_lpf_hw", ["or", "hm", ["or", 0, "sc"]], "p", "st", "mb_blh"]
-                                                    ],
-                                                    [
-                                                        "if",
-                                                        ["==", "sk", 0],
-                                                        [
-                                                            "progn",
-                                                            [
-                                                                "call-void",
-                                                                "rt_r5_vp8_lpf_hw",
-                                                                ["or", "hm", ["or", 2, "sc"]],
-                                                                ["+", "p", "s4"],
-                                                                "st",
-                                                                "in_blh"
+                                                                [">", "mbx", 0],
+                                                                ["call-void", "rt_r5_vp8_lpf_hw", ["or", "hm", ["or", 1, "sc"]], "p", "st", "mb_blh"]
                                                             ],
                                                             [
                                                                 "if",
-                                                                ["==", "sz", 16],
+                                                                ["==", "sk", 0],
+                                                                [
+                                                                    "progn",
+                                                                    ["call-void", "rt_r5_vp8_lpf_hw", ["or", "hm", ["or", 3, "sc"]], ["+", "p", 4], "st", "in_blh"],
+                                                                    [
+                                                                        "if",
+                                                                        ["==", "sz", 16],
+                                                                        [
+                                                                            "progn",
+                                                                            ["call-void", "rt_r5_vp8_lpf_hw", ["or", "hm", ["or", 3, "sc"]], ["+", "p", 8], "st", "in_blh"],
+                                                                            ["call-void", "rt_r5_vp8_lpf_hw", ["or", "hm", ["or", 3, "sc"]], ["+", "p", 12], "st", "in_blh"]
+                                                                        ]
+                                                                    ]
+                                                                ]
+                                                            ],
+                                                            [
+                                                                "if",
+                                                                ["!=", "do_top", 0],
+                                                                ["call-void", "rt_r5_vp8_lpf_hw", ["or", "hm", ["or", 0, "sc"]], "p", "st", "mb_blh"]
+                                                            ],
+                                                            [
+                                                                "if",
+                                                                ["==", "sk", 0],
                                                                 [
                                                                     "progn",
                                                                     [
                                                                         "call-void",
                                                                         "rt_r5_vp8_lpf_hw",
                                                                         ["or", "hm", ["or", 2, "sc"]],
-                                                                        ["+", "p", ["shl", "s4", 1]],
+                                                                        ["+", "p", "s4"],
                                                                         "st",
                                                                         "in_blh"
                                                                     ],
                                                                     [
-                                                                        "call-void",
-                                                                        "rt_r5_vp8_lpf_hw",
-                                                                        ["or", "hm", ["or", 2, "sc"]],
-                                                                        ["+", "p", ["*", 3, "s4"]],
-                                                                        "st",
-                                                                        "in_blh"
+                                                                        "if",
+                                                                        ["==", "sz", 16],
+                                                                        [
+                                                                            "progn",
+                                                                            [
+                                                                                "call-void",
+                                                                                "rt_r5_vp8_lpf_hw",
+                                                                                ["or", "hm", ["or", 2, "sc"]],
+                                                                                ["+", "p", ["shl", "s4", 1]],
+                                                                                "st",
+                                                                                "in_blh"
+                                                                            ],
+                                                                            [
+                                                                                "call-void",
+                                                                                "rt_r5_vp8_lpf_hw",
+                                                                                ["or", "hm", ["or", 2, "sc"]],
+                                                                                ["+", "p", ["*", 3, "s4"]],
+                                                                                "st",
+                                                                                "in_blh"
+                                                                            ]
+                                                                        ]
                                                                     ]
                                                                 ]
                                                             ]
-                                                        ]
-                                                    ]
-                                                ],
-                                                [
-                                                    "progn",
-                                                    ["if", [">", "mbx", 0], ["call-void", "rt_w1r5_vp8_lpf_sw", 1, "p", "st", "sz", "mb_blh"]],
-                                                    [
-                                                        "if",
-                                                        ["==", "sk", 0],
+                                                        ],
                                                         [
                                                             "progn",
-                                                            ["call-void", "rt_w1r5_vp8_lpf_sw", 3, ["+", "p", 4], "st", "sz", "in_blh"],
+                                                            ["if", [">", "mbx", 0], ["call-void", "rt_w1r5_vp8_lpf_sw", 1, "p", "st", "sz", "mb_blh"]],
                                                             [
                                                                 "if",
-                                                                ["==", "sz", 16],
+                                                                ["==", "sk", 0],
                                                                 [
                                                                     "progn",
-                                                                    ["call-void", "rt_w1r5_vp8_lpf_sw", 3, ["+", "p", 8], "st", 16, "in_blh"],
-                                                                    ["call-void", "rt_w1r5_vp8_lpf_sw", 3, ["+", "p", 12], "st", 16, "in_blh"]
+                                                                    ["call-void", "rt_w1r5_vp8_lpf_sw", 3, ["+", "p", 4], "st", "sz", "in_blh"],
+                                                                    [
+                                                                        "if",
+                                                                        ["==", "sz", 16],
+                                                                        [
+                                                                            "progn",
+                                                                            ["call-void", "rt_w1r5_vp8_lpf_sw", 3, ["+", "p", 8], "st", 16, "in_blh"],
+                                                                            ["call-void", "rt_w1r5_vp8_lpf_sw", 3, ["+", "p", 12], "st", 16, "in_blh"]
+                                                                        ]
+                                                                    ]
                                                                 ]
-                                                            ]
-                                                        ]
-                                                    ],
-                                                    ["if", ["!=", "do_top", 0], ["call-void", "rt_w1r5_vp8_lpf_sw", 0, "p", "st", "sz", "mb_blh"]],
-                                                    [
-                                                        "if",
-                                                        ["==", "sk", 0],
-                                                        [
-                                                            "progn",
-                                                            ["call-void", "rt_w1r5_vp8_lpf_sw", 2, ["+", "p", "s4"], "st", "sz", "in_blh"],
+                                                            ],
+                                                            ["if", ["!=", "do_top", 0], ["call-void", "rt_w1r5_vp8_lpf_sw", 0, "p", "st", "sz", "mb_blh"]],
                                                             [
                                                                 "if",
-                                                                ["==", "sz", 16],
+                                                                ["==", "sk", 0],
                                                                 [
                                                                     "progn",
-                                                                    ["call-void", "rt_w1r5_vp8_lpf_sw", 2, ["+", "p", ["shl", "s4", 1]], "st", 16, "in_blh"],
-                                                                    ["call-void", "rt_w1r5_vp8_lpf_sw", 2, ["+", "p", ["*", 3, "s4"]], "st", 16, "in_blh"]
+                                                                    ["call-void", "rt_w1r5_vp8_lpf_sw", 2, ["+", "p", "s4"], "st", "sz", "in_blh"],
+                                                                    [
+                                                                        "if",
+                                                                        ["==", "sz", 16],
+                                                                        [
+                                                                            "progn",
+                                                                            ["call-void", "rt_w1r5_vp8_lpf_sw", 2, ["+", "p", ["shl", "s4", 1]], "st", 16, "in_blh"],
+                                                                            ["call-void", "rt_w1r5_vp8_lpf_sw", 2, ["+", "p", ["*", 3, "s4"]], "st", 16, "in_blh"]
+                                                                        ]
+                                                                    ]
                                                                 ]
                                                             ]
                                                         ]
                                                     ]
                                                 ]
                                             ]
-                                        ]
+                                        ],
+                                        ["set!", "mbx", ["+", "mbx", 1]]
                                     ]
                                 ],
-                                ["set!", "mbx", ["+", "mbx", 1]]
+                                ["set!", "mby", ["+", "mby", 1]]
                             ]
                         ],
-                        ["set!", "mby", ["+", "mby", 1]]
+                        ["set!", "pl_i", ["+", "pl_i", 1]]
                     ],
                     ["ret", "out"]
                 ]

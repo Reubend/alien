@@ -2723,39 +2723,22 @@ func xaR5xPngPaethOnto(acc any) any {
 //   flt 7: pal8 RGB24 expand (returns -1 if any LUT entry < 0, else rb);
 //   flt 8: pal8 RGBA32 expand (returns rb);
 //   flt 12: i32-vec -> u8-vec (bpp 0=raw copy, 1=BGRA->RGBA, 2=SubtractGreen+BGRA->RGBA; returns rb).
-// Emit 4 packed pal8 RGB24 pixels (12B) via 4 fast scalar SIB loads + 1x 64b store + 1x 32b store (zero store overlap!).
+// Emit 8 pal8 RGB24 pixels (24B) via 8 independent SIB loads + overlapping 32-bit stores (requires r9 >= 9 -> >= 27B dst!).
+// Writes bytes [0..24] < 27B (zero OOB, zero shift/or dependency chains, 4-wide OoO execution on Zen4!).
 // local
-func xaR5xPal8Rgb4px(acc any, sdisp any, ddisp any) any {
-	a0 := xaAsm(
-		xaR5xRaw(xaAsm(acc, movzxRm8(11, 2, sdisp)), []any{66, 139, 60, 153}),
-		orRr(10, 7),
-		movzxRm8(11, 2, (sdisp + 1)),
-	)
-	a1 := xaAsm(
-		xaR5xRaw(a0, []any{66, 139, 4, 153}),
-		orRr(10, 0),
-		shlRi(0, 24),
-		orRr(7, 0),
-		movzxRm8(11, 2, (sdisp + 2)),
-	)
-	a2 := xaAsm(
-		xaR5xRaw(a1, []any{66, 139, 4, 153}),
-		orRr(10, 0),
-		movRr(11, 0),
-		shlRi(11, 48),
-		orRr(7, 11),
-		movMr(6, ddisp, 7),
-		shrRi(0, 16),
-		movRr(7, 0),
-		movzxRm8(11, 2, (sdisp + 3)),
-	)
-	return xaAsm(
-		xaR5xRaw(a2, []any{66, 139, 4, 153}),
-		orRr(10, 0),
-		shlRi(0, 8),
-		orRr(7, 0),
-		movMr32(6, (ddisp + 8), 7),
-	)
+func xaR5xPal8Rgb8px(acc any, k any) any {
+	if (k >= 8) {
+		return acc
+	} else {
+		return xaR5xPal8Rgb8px(
+			xaAsm(
+				xaR5xRaw(xaAsm(acc, movzxRm8(11, 2, k)), []any{66, 139, 60, 153}),
+				orRr(10, 7),
+				movMr32(6, (k * 3), 7),
+			),
+			(k + 1),
+		)
+	}
 }
 
 // Emit flt 7/8 (1-pass pal8 RGB24/RGBA32 LUT expand) and flt 12 (i32-vec -> u8-vec copy/BGRA->RGBA/Green+BGRA->RGBA).
@@ -2844,8 +2827,10 @@ func xaR5xPngExtOnto(acc any) any {
 		cmpRr(0, 11),
 		jcc("e", "Lr5p_pal8_rep_ld"),
 		label("Lr5p_pal8_mix"),
+		cmpRi(9, 9),
+		jcc("b", "Lr5p_pal8_rgb_t"),
 	)
-	p02 := xaR5xPal8Rgb4px(xaR5xPal8Rgb4px(p0r3, 0, 0), 4, 12)
+	p02 := xaR5xPal8Rgb8px(p0r3, 0)
 	p0 := xaAsm(
 		p02,
 		addRi(2, 8),
@@ -11273,50 +11258,74 @@ func xaR5xLpfCore(acc any, lskip any, linner any, eightOnly any) any {
 	a9 := xaR5xSse2(xaR5xLpfAdiff(a8, 8, 6, 7, 13), 222, 10, 8)
 	a10 := xaR5xSse2(xaR5xSse2(xaR5xSse38(xaR5xSse2(a9, 110, 12, 9), 0, 12, 14), 216, 10, 12), 116, 10, 14)
 	a11 := xaR5xLpfAdiff(xaR5xLpfAdiff(a10, 8, 3, 4, 13), 9, 2, 5, 13)
-	a12 := xaR5xSse2(xaAsm(a11, movRr(0, 8), addRi(0, 1), imulRri(0, 0, 65537)), 110, 12, 0)
-	a13 := xaAsm(a12, pshufdXxi(12, 12, 0), movdqaXx(11, 8), movdqaXx(13, 9))
-	a14 := xaR5xSse2(
-		xaR5xSse2(
-			xaR5xSseImm(xaR5xSse2(xaR5xSse2(a13, 96, 11, 14), 96, 13, 14), 113, 6, 11, 2),
-			253,
-			11,
-			13,
-		),
-		101,
-		12,
-		11,
-	)
-	a15 := xaR5xSse2(
-		xaAsm(a14, movdqaXx(11, 12), movRr(0, 8), addRi(0, 1), imulRri(0, 0, 65537)),
-		110,
-		13,
-		0,
-	)
-	a16 := xaR5xSse2(
-		xaR5xSse2(
-			xaR5xSseImm(
-				xaR5xSse2(xaR5xSse2(xaAsm(a15, pshufdXxi(13, 13, 0)), 104, 8, 14), 104, 9, 14),
-				113,
-				6,
+	a16 := func() any {
+		f0 := xaR5xSplat32(xaAsm(a11, cmpRi(8, 509), jcc("a", (linner + 10))), 13, 0, 2139062143)
+		f1 := xaR5xSse2(xaR5xSse2(xaR5xSse2(xaR5xSseImm(f0, 113, 2, 9, 1), 219, 9, 13), 220, 8, 8), 220, 8, 9)
+		f2 := xaR5xSse2(
+			xaR5xSse2(
+				xaR5xSse38(xaR5xSse2(xaAsm(f1, movRr(0, 8), shrRi(0, 1)), 110, 12, 0), 0, 12, 14),
+				216,
 				8,
-				2,
+				12,
 			),
-			253,
+			116,
 			8,
-			9,
-		),
-		101,
-		13,
-		8,
-	)
-	a17a := xaR5xSse2(xaR5xSse2(a16, 99, 11, 13), 219, 10, 11)
+			14,
+		)
+		f3 := xaAsm(
+			f2,
+			movdqaXx(11, 8),
+			jmp((linner + 11)),
+			label((linner + 10)),
+			movRr(0, 8),
+			addRi(0, 1),
+			imulRri(0, 0, 65537),
+		)
+		s1 := xaAsm(xaR5xSse2(f3, 110, 12, 0), pshufdXxi(12, 12, 0), movdqaXx(11, 8), movdqaXx(13, 9))
+		s2 := xaR5xSse2(
+			xaR5xSse2(
+				xaR5xSseImm(xaR5xSse2(xaR5xSse2(s1, 96, 11, 14), 96, 13, 14), 113, 6, 11, 2),
+				253,
+				11,
+				13,
+			),
+			101,
+			12,
+			11,
+		)
+		s3 := xaR5xSse2(
+			xaAsm(s2, movdqaXx(11, 12), movRr(0, 8), addRi(0, 1), imulRri(0, 0, 65537)),
+			110,
+			13,
+			0,
+		)
+		s4 := xaR5xSse2(
+			xaR5xSse2(
+				xaR5xSseImm(
+					xaR5xSse2(xaR5xSse2(xaAsm(s3, pshufdXxi(13, 13, 0)), 104, 8, 14), 104, 9, 14),
+					113,
+					6,
+					8,
+					2,
+				),
+				253,
+				8,
+				9,
+			),
+			101,
+			13,
+			8,
+		)
+		return xaAsm(xaR5xSse2(s4, 99, 11, 13), label((linner + 11)))
+	}()
+	a17a := xaR5xSse2(a16, 219, 10, 11)
 	a17b := func() any {
 		if alTruthy(eightOnly) {
 			return xaR5xRaw(a17a, []any{243, 69, 15, 126, 210})
 		} else {
 			return xaAsm(
 				xaR5xRaw(
-					xaAsm(a17a, movRm(0, 4, 64), cmpRi(0, 16), jcc("e", (linner + 2))),
+					xaAsm(a17a, movRm(0, 4, 64), cmpRi(0, 8), jcc("ne", (linner + 2))),
 					[]any{243, 69, 15, 126, 210},
 				),
 				label((linner + 2)),
@@ -11343,59 +11352,82 @@ func xaR5xLpfCore(acc any, lskip any, linner any, eightOnly any) any {
 		xaR5xSse2(xaAsm(a19a, cmpRi(10, 0), jcc("ne", (linner + 20)), movdquXm(12, 4, 0)), 219, 8, 12),
 		label((linner + 20)),
 	)
-	a20 := xaR5xSseImm(
-		xaR5xSseImm(xaR5xSse2(xaR5xSse2(xaAsm(a19, movdqaXx(9, 8)), 96, 8, 8), 104, 9, 9), 113, 4, 8, 8),
-		113,
-		4,
-		9,
-		8,
-	)
-	a21b := func() any {
-		b0 := xaAsm(a20, pxorXx(14, 14), movdqaXx(11, 4), movdqaXx(13, 3))
-		b1 := xaR5xSse2(xaR5xSse2(xaR5xSse2(b0, 96, 11, 14), 96, 13, 14), 249, 11, 13)
-		b2 := xaR5xSse2(xaR5xSse2(xaAsm(b1, movdqaXx(13, 11)), 253, 11, 11), 253, 11, 13)
-		b3 := xaAsm(b2, movdqaXx(12, 4), movdqaXx(13, 3))
-		b4 := xaR5xSse2(xaR5xSse2(xaR5xSse2(b3, 104, 12, 14), 104, 13, 14), 249, 12, 13)
-		b5 := xaR5xSse2(xaR5xSse2(xaAsm(b4, movdqaXx(13, 12)), 253, 12, 12), 253, 12, 13)
-		return xaR5xSse2(xaR5xSse2(xaR5xSse2(xaR5xSse2(b5, 253, 8, 11), 253, 9, 12), 99, 8, 9), 219, 8, 10)
-	}()
-	a22 := xaR5xSplat32(xaR5xSplat32(a21b, 12, 0, 67372036), 13, 0, 50529027)
-	a23 := xaR5xSse2(xaR5xSse2(xaAsm(a22, movdqaXx(11, 8), movdqaXx(10, 8)), 236, 11, 12), 236, 10, 13)
-	a24 := xaR5xSse2(
-		xaR5xSseImm(
-			xaR5xSseImm(
-				xaR5xSse2(xaR5xSse2(xaAsm(a23, movdqaXx(12, 11)), 96, 11, 11), 104, 12, 12),
-				113,
-				4,
-				11,
+	a21b := xaR5xSse2(
+		xaR5xSse2(
+			xaR5xSse2(
+				xaR5xSse2(
+					xaR5xSse2(
+						xaR5xLpfXor80(xaR5xLpfXor80(xaAsm(a19, movdqaXx(11, 4), movdqaXx(13, 3)), 11), 13),
+						232,
+						11,
+						13,
+					),
+					236,
+					8,
+					11,
+				),
+				236,
+				8,
 				11,
 			),
-			113,
-			4,
-			12,
+			236,
+			8,
 			11,
 		),
-		99,
-		11,
-		12,
+		219,
+		8,
+		10,
+	)
+	a23 := xaR5xSse2(
+		xaR5xSse2(
+			xaAsm(
+				xaR5xSplat32(xaR5xSplat32(a21b, 12, 0, 67372036), 13, 0, 50529027),
+				movdqaXx(11, 8),
+				movdqaXx(10, 8),
+			),
+			236,
+			11,
+			12,
+		),
+		236,
+		10,
+		13,
 	)
 	a25 := xaR5xSse2(
-		xaR5xSseImm(
-			xaR5xSseImm(
-				xaR5xSse2(xaR5xSse2(xaAsm(a24, movdqaXx(12, 10)), 96, 10, 10), 104, 12, 12),
-				113,
-				4,
+		xaR5xSse2(
+			xaR5xSse2(
+				xaR5xSse2(
+					xaR5xSseImm(
+						xaR5xSseImm(
+							xaR5xLpfXor80(
+								xaR5xLpfXor80(xaR5xSplat32(xaR5xSplat32(a23, 12, 0, 522133279), 13, 0, 269488144), 11),
+								10,
+							),
+							113,
+							2,
+							11,
+							3,
+						),
+						113,
+						2,
+						10,
+						3,
+					),
+					219,
+					11,
+					12,
+				),
+				219,
 				10,
-				11,
+				12,
 			),
-			113,
-			4,
-			12,
+			248,
 			11,
+			13,
 		),
-		99,
+		248,
 		10,
-		12,
+		13,
 	)
 	a26 := xaAsm(a25, cmpRi(10, 0), jcc("e", linner), movdquMx(4, 32, 11), movdquMx(4, 48, 10))
 	a28 := xaR5xSseImm(
@@ -11546,63 +11578,39 @@ func xaR5xLpfCore(acc any, lskip any, linner any, eightOnly any) any {
 		4,
 	)
 	a49 := xaR5xSse2(
-		xaR5xSseImm(
+		xaR5xSse2(
 			xaR5xSseImm(
 				xaR5xSse2(
-					xaR5xSse2(
-						xaR5xSseImm(
-							xaR5xSseImm(
-								xaR5xSse2(
-									xaR5xSse2(
-										xaR5xSplat32(
-											xaAsm(
-												xaR5xSse2(xaAsm(a42, movdquXm(12, 4, 0)), 223, 12, 11),
-												movdqaXx(10, 12),
-												movdqaXx(11, 12),
-											),
-											14,
-											0,
-											65537,
-										),
-										96,
-										10,
-										10,
-									),
-									104,
-									11,
-									11,
-								),
-								113,
-								4,
-								10,
-								8,
+					xaR5xLpfXor80(
+						xaR5xSplat32(
+							xaR5xSplat32(
+								xaR5xSplat32(xaAsm(xaR5xSse2(xaAsm(a42, movdquXm(10, 4, 0)), 223, 10, 11)), 12, 0, 16843009),
+								13,
+								0,
+								2139062143,
 							),
-							113,
-							4,
-							11,
-							8,
+							14,
+							0,
+							1077952576,
 						),
-						253,
 						10,
-						14,
 					),
-					253,
-					11,
-					14,
+					252,
+					10,
+					12,
 				),
 				113,
-				4,
+				2,
 				10,
 				1,
 			),
-			113,
-			4,
-			11,
-			1,
+			219,
+			10,
+			13,
 		),
-		99,
+		248,
 		10,
-		11,
+		14,
 	)
 	a54 := xaR5xLpfXor80(
 		xaR5xSse2(
@@ -11656,14 +11664,21 @@ func xaR5xTr8x8U8(acc any) any {
 	)
 }
 
-// Load 8 qwords from [rcx + r*rdx] into xmm0..xmm7 (advances rcx by 7*rdx).
+// Load 8 qwords from [rcx + r*rdx] into lo64 (`hi=nil`) or hi64 (`hi=t`, movhpd `66 0F 16 /r`) of xmm0..xmm7.
 // local
-func xaR5xLpfLd8(acc any, r any) any {
+func xaR5xLpfLd8(acc any, r any, hi any) any {
 	if (r >= 8) {
 		return acc
 	} else {
-		return xaR5xLpfLd8(xaAsm(xaR5xMovqXm(acc, r, 1, 0), addRr(1, 2)), (r + 1))
+		a0 := func() any { if alTruthy(hi) { return xaR5xRaw(acc, []any{102, 15, 22, ((r * 8) + 1)}) }; return xaR5xMovqXm(acc, r, 1, 0) }()
+		return xaR5xLpfLd8(xaAsm(a0, addRr(1, 2)), (r + 1), hi)
 	}
+}
+
+// Emit `movhpd [rcx], xmm_r` (`66 0F 17 /r`, stores hi64 of xmm0..7 directly to [rcx]).
+// local
+func xaR5xMovhpdMx(acc any, r any) any {
+	return xaR5xRaw(acc, []any{102, 15, 23, ((r * 8) + 1)})
 }
 
 // Save/load/merge 8 qwords between xmm0..xmm7 and [rcx+0..56] (rcx = rsp+104, disp8 <= 56, base!=rsp!) for 1-pass V-16 LPF.
@@ -11797,7 +11812,23 @@ func xaR5xVp8LpfIr() any {
 		jmp(3),
 		label(2),
 	)
-	a2 := xaR5xLpfCore(xaAsm(xaR5xLpfLd8(a0, 0), label(3)), 29, 4, nil)
+	a0h := xaR5xLpfLd8(
+		xaAsm(
+			xaR5xLpfLd8(a0, 0, nil),
+			movRm(0, 4, 64),
+			cmpRi(0, 17),
+			jcc("ne", 3),
+			movRr(1, 2),
+			shlRi(1, 4),
+			movRr(0, 2),
+			shlRi(0, 2),
+			addRr(1, 0),
+			addRr(1, 6),
+		),
+		0,
+		true,
+	)
+	a2 := xaR5xLpfCore(xaAsm(a0h, label(3)), 29, 4, nil)
 	a3 := xaAsm(
 		a2,
 		testRi(7, 1),
@@ -11869,33 +11900,111 @@ func xaR5xVp8LpfIr() any {
 			),
 			addRr(1, 2),
 			cmpRi(10, 0),
-			jcc("e", 29),
+			jcc("e", 11),
 		),
 		1,
 		0,
 		6,
 	)
-	a4 := xaR5xMovqMx(
+	a4b := xaR5xMovqMx(
 		xaAsm(
-			xaR5xMovqMx(xaAsm(a4a, jmp(29), label(21), addRr(1, 2), addRr(1, 2)), 1, 0, 3),
+			xaR5xMovqMx(xaAsm(a4a, jmp(11), label(21), addRr(1, 2), addRr(1, 2)), 1, 0, 3),
 			addRr(1, 2),
 		),
 		1,
 		0,
 		4,
 	)
+	a4c := xaR5xMovhpdMx(
+		xaAsm(
+			xaR5xMovhpdMx(
+				xaAsm(
+					xaR5xMovhpdMx(
+						xaAsm(
+							xaR5xMovhpdMx(
+								xaAsm(
+									xaR5xMovhpdMx(
+										xaAsm(
+											xaR5xMovhpdMx(
+												xaAsm(
+													a4b,
+													label(11),
+													movRm(0, 4, 64),
+													cmpRi(0, 17),
+													jcc("ne", 29),
+													movRr(1, 2),
+													shlRi(1, 4),
+													movRr(0, 2),
+													shlRi(0, 2),
+													addRr(1, 0),
+													addRr(1, 2),
+													addRr(1, 6),
+													movRm(0, 4, 80),
+													cmpRi(0, 0),
+													jcc("e", 13),
+													cmpRi(10, 0),
+													jcc("e", 12),
+												),
+												1,
+											),
+											label(12),
+											addRr(1, 2),
+										),
+										2,
+									),
+									addRr(1, 2),
+								),
+								3,
+							),
+							addRr(1, 2),
+						),
+						4,
+					),
+					addRr(1, 2),
+				),
+				5,
+			),
+			addRr(1, 2),
+			cmpRi(10, 0),
+			jcc("e", 29),
+		),
+		6,
+	)
+	a4 := xaR5xMovhpdMx(
+		xaAsm(xaR5xMovhpdMx(xaAsm(a4c, jmp(29), label(13), addRr(1, 2), addRr(1, 2)), 3), addRr(1, 2)),
+		4,
+	)
 	a5 := xaAsm(
-		xaR5xTr8x8U8(xaR5xLpfLd8(xaAsm(a4, jmp(29), label(10), movRr(1, 6), subRi(1, 4)), 0)),
+		xaR5xTr8x8U8(xaR5xLpfLd8(xaAsm(a4, jmp(29), label(10), movRr(1, 6), subRi(1, 4)), 0, nil)),
 		movRm(0, 4, 64),
-		cmpRi(0, 16),
-		jcc("ne", 3),
+		cmpRi(0, 8),
+		jcc("e", 3),
 		movRr(1, 4),
 		addRi(1, 104),
 	)
 	a6 := xaAsm(
 		xaR5xLpfQ8(
 			xaAsm(
-				xaR5xTr8x8U8(xaR5xLpfLd8(xaAsm(xaR5xLpfQ8(a5, 0, 0), movRr(1, 2), shlRi(1, 3), addRr(1, 6), subRi(1, 4)), 0)),
+				xaR5xTr8x8U8(
+					xaR5xLpfLd8(
+						xaAsm(
+							xaR5xLpfQ8(a5, 0, 0),
+							movRr(1, 2),
+							shlRi(1, 3),
+							movRm(0, 4, 64),
+							cmpRi(0, 17),
+							jcc("ne", 16),
+							movRr(0, 1),
+							addRr(1, 0),
+							addRr(1, 0),
+							label(16),
+							addRr(1, 6),
+							subRi(1, 4),
+						),
+						0,
+						nil,
+					),
+				),
 				movRr(1, 4),
 				addRi(1, 104),
 			),
@@ -11972,12 +12081,29 @@ func xaR5xVp8LpfIr() any {
 	a7mb := xaAsm(
 		xaR5xLpfQ8(
 			xaAsm(
-				xaR5xLpfVin4(xaR5xLpfVin4(xaAsm(a7in, movRm(0, 4, 64), cmpRi(0, 16), jcc("ne", 29)), 4), 5),
+				xaR5xLpfVin4(
+					xaR5xLpfVin4(
+						xaAsm(
+							a7in,
+							movRm(0, 4, 64),
+							cmpRi(0, 8),
+							jcc("e", 29),
+							cmpRi(0, 17),
+							jcc("ne", 27),
+							movRr(0, 2),
+							shlRi(0, 4),
+							addRr(1, 0),
+							label(27),
+						),
+						4,
+					),
+					5,
+				),
 				jmp(29),
 				label(26),
 				movRm(0, 4, 64),
-				cmpRi(0, 16),
-				jcc("ne", 23),
+				cmpRi(0, 8),
+				jcc("e", 23),
 				movRr(1, 4),
 				addRi(1, 104),
 			),
@@ -12003,6 +12129,13 @@ func xaR5xVp8LpfIr() any {
 				jcc("e", 29),
 				movRr(0, 2),
 				shlRi(0, 3),
+				movRm(1, 4, 64),
+				cmpRi(1, 17),
+				jcc("ne", 28),
+				movRr(1, 0),
+				addRr(0, 1),
+				addRr(0, 1),
+				label(28),
 				addRr(6, 0),
 				movRr(1, 4),
 				addRi(1, 104),
@@ -12047,19 +12180,6 @@ func xaR5xLpfVstoreMb(acc any, r any) any {
 	}
 }
 
-// Store 8 transposed V-chunk rows from xmm0..xmm7 to [rcx] in Inner mode (4B p1..q1 at -2..+1).
-// local
-func xaR5xLpfVstoreIn(acc any, r any) any {
-	if (r >= 8) {
-		return acc
-	} else {
-		return xaR5xLpfVstoreIn(
-			xaAsm(acc, movqRx(0, r), shrRi(0, 16), movMr32(1, -2, 0), addRr(1, 2)),
-			(r + 1),
-		)
-	}
-}
-
 // Store 8 transposed V-chunk rows from xmm0..xmm7 to [rcx] in all-HEV mode (2B p0..q0 at -1..0).
 // local
 func xaR5xLpfVstoreHev(acc any, r any) any {
@@ -12071,14 +12191,12 @@ func xaR5xLpfVstoreHev(acc any, r any) any {
 	}
 }
 
-// Dispatch all-HEV (2B) vs Inner (4B) vs MB (6B) 8-row V-chunk store using labels 16, 17, 18.
+// Dispatch all-HEV (2B) vs MB (6B) 8-row V-chunk store (inner edges use a7in zero-spill 4-col transpose!).
 // local
 func xaR5xLpfVstoreRows(acc any, _unused any) any {
-	a0 := xaAsm(acc, movRm(0, 4, 80), cmpRi(0, 0), jcc("e", 18), cmpRi(10, 0), jcc("e", 16))
-	a1 := xaAsm(xaR5xLpfVstoreMb(a0, 0), jmp(17), label(16))
-	a2 := xaAsm(xaR5xLpfVstoreIn(a1, 0), jmp(17), label(18))
-	a3 := xaR5xLpfVstoreHev(a2, 0)
-	return xaAsm(a3, label(17))
+	a0 := xaAsm(acc, movRm(0, 4, 80), cmpRi(0, 0), jcc("e", 18))
+	a1 := xaAsm(xaR5xLpfVstoreMb(a0, 0), jmp(17), label(18))
+	return xaAsm(xaR5xLpfVstoreHev(a1, 0), label(17))
 }
 
 // Dispatch R5 hand-assembled x86-64 SysV `x64-hw-leaf` routines by name (returns nil if not an R5 leaf).

@@ -2700,39 +2700,22 @@ xa_r5x_png_paeth_onto(Acc) ->
 %%   flt 7: pal8 RGB24 expand (returns -1 if any LUT entry < 0, else rb);
 %%   flt 8: pal8 RGBA32 expand (returns rb);
 %%   flt 12: i32-vec -> u8-vec (bpp 0=raw copy, 1=BGRA->RGBA, 2=SubtractGreen+BGRA->RGBA; returns rb).
-%% Emit 4 packed pal8 RGB24 pixels (12B) via 4 fast scalar SIB loads + 1x 64b store + 1x 32b store (zero store overlap!).
+%% Emit 8 pal8 RGB24 pixels (24B) via 8 independent SIB loads + overlapping 32-bit stores (requires r9 >= 9 -> >= 27B dst!).
+%% Writes bytes [0..24] < 27B (zero OOB, zero shift/or dependency chains, 4-wide OoO execution on Zen4!).
 % local
-xa_r5x_pal8_rgb_4px(Acc, Sdisp, Ddisp) ->
-    A0 = xa_asm(
-        xa_r5x_raw(xa_asm(Acc, movzx_rm8(11, 2, Sdisp)), [66, 139, 60, 153]),
-        or_rr(10, 7),
-        movzx_rm8(11, 2, (Sdisp + 1))
-    ),
-    A1 = xa_asm(
-        xa_r5x_raw(A0, [66, 139, 4, 153]),
-        or_rr(10, 0),
-        shl_ri(0, 24),
-        or_rr(7, 0),
-        movzx_rm8(11, 2, (Sdisp + 2))
-    ),
-    A2 = xa_asm(
-        xa_r5x_raw(A1, [66, 139, 4, 153]),
-        or_rr(10, 0),
-        mov_rr(11, 0),
-        shl_ri(11, 48),
-        or_rr(7, 11),
-        mov_mr(6, Ddisp, 7),
-        shr_ri(0, 16),
-        mov_rr(7, 0),
-        movzx_rm8(11, 2, (Sdisp + 3))
-    ),
-    xa_asm(
-        xa_r5x_raw(A2, [66, 139, 4, 153]),
-        or_rr(10, 0),
-        shl_ri(0, 8),
-        or_rr(7, 0),
-        mov_mr32(6, (Ddisp + 8), 7)
-    ).
+xa_r5x_pal8_rgb_8px(Acc, K) ->
+    case (K >= 8) of
+        true -> Acc;
+        false ->
+            xa_r5x_pal8_rgb_8px(
+                xa_asm(
+                    xa_r5x_raw(xa_asm(Acc, movzx_rm8(11, 2, K)), [66, 139, 60, 153]),
+                    or_rr(10, 7),
+                    mov_mr32(6, (K * 3), 7)
+                ),
+                (K + 1)
+            )
+    end.
 
 %% Emit flt 7/8 (1-pass pal8 RGB24/RGBA32 LUT expand) and flt 12 (i32-vec -> u8-vec copy/BGRA->RGBA/Green+BGRA->RGBA).
 % local
@@ -2819,9 +2802,11 @@ xa_r5x_png_ext_onto(Acc) ->
         ),
         cmp_rr(0, 11),
         jcc("e", "Lr5p_pal8_rep_ld"),
-        label("Lr5p_pal8_mix")
+        label("Lr5p_pal8_mix"),
+        cmp_ri(9, 9),
+        jcc("b", "Lr5p_pal8_rgb_t")
     ),
-    P02 = xa_r5x_pal8_rgb_4px(xa_r5x_pal8_rgb_4px(P0r3, 0, 0), 4, 12),
+    P02 = xa_r5x_pal8_rgb_8px(P0r3, 0),
     P0 = xa_asm(
         P02,
         add_ri(2, 8),
@@ -11367,49 +11352,78 @@ xa_r5x_lpf_core(Acc, Lskip, Linner, EightOnly) ->
         14
     ),
     A11 = xa_r5x_lpf_adiff(xa_r5x_lpf_adiff(A10, 8, 3, 4, 13), 9, 2, 5, 13),
-    A12 = xa_r5x_sse2(xa_asm(A11, mov_rr(0, 8), add_ri(0, 1), imul_rri(0, 0, 65537)), 110, 12, 0),
-    A13 = xa_asm(A12, pshufd_xxi(12, 12, 0), movdqa_xx(11, 8), movdqa_xx(13, 9)),
-    A14 = xa_r5x_sse2(
-        xa_r5x_sse2(
-            xa_r5x_sse_imm(xa_r5x_sse2(xa_r5x_sse2(A13, 96, 11, 14), 96, 13, 14), 113, 6, 11, 2),
-            253,
-            11,
-            13
-        ),
-        101,
-        12,
-        11
-    ),
-    A15 = xa_r5x_sse2(
-        xa_asm(A14, movdqa_xx(11, 12), mov_rr(0, 8), add_ri(0, 1), imul_rri(0, 0, 65537)),
-        110,
-        13,
-        0
-    ),
-    A16 = xa_r5x_sse2(
-        xa_r5x_sse2(
-            xa_r5x_sse_imm(
-                xa_r5x_sse2(xa_r5x_sse2(xa_asm(A15, pshufd_xxi(13, 13, 0)), 104, 8, 14), 104, 9, 14),
-                113,
-                6,
-                8,
-                2
-            ),
-            253,
+    A16 = begin
+        F0 = xa_r5x_splat32(xa_asm(A11, cmp_ri(8, 509), jcc("a", (Linner + 10))), 13, 0, 2139062143),
+        F1 = xa_r5x_sse2(
+            xa_r5x_sse2(xa_r5x_sse2(xa_r5x_sse_imm(F0, 113, 2, 9, 1), 219, 9, 13), 220, 8, 8),
+            220,
             8,
             9
         ),
-        101,
-        13,
-        8
-    ),
-    A17a = xa_r5x_sse2(xa_r5x_sse2(A16, 99, 11, 13), 219, 10, 11),
+        F2 = xa_r5x_sse2(
+            xa_r5x_sse2(
+                xa_r5x_sse38(xa_r5x_sse2(xa_asm(F1, mov_rr(0, 8), shr_ri(0, 1)), 110, 12, 0), 0, 12, 14),
+                216,
+                8,
+                12
+            ),
+            116,
+            8,
+            14
+        ),
+        F3 = xa_asm(
+            F2,
+            movdqa_xx(11, 8),
+            jmp((Linner + 11)),
+            label((Linner + 10)),
+            mov_rr(0, 8),
+            add_ri(0, 1),
+            imul_rri(0, 0, 65537)
+        ),
+        S1 = xa_asm(xa_r5x_sse2(F3, 110, 12, 0), pshufd_xxi(12, 12, 0), movdqa_xx(11, 8), movdqa_xx(13, 9)),
+        S2 = xa_r5x_sse2(
+            xa_r5x_sse2(
+                xa_r5x_sse_imm(xa_r5x_sse2(xa_r5x_sse2(S1, 96, 11, 14), 96, 13, 14), 113, 6, 11, 2),
+                253,
+                11,
+                13
+            ),
+            101,
+            12,
+            11
+        ),
+        S3 = xa_r5x_sse2(
+            xa_asm(S2, movdqa_xx(11, 12), mov_rr(0, 8), add_ri(0, 1), imul_rri(0, 0, 65537)),
+            110,
+            13,
+            0
+        ),
+        S4 = xa_r5x_sse2(
+            xa_r5x_sse2(
+                xa_r5x_sse_imm(
+                    xa_r5x_sse2(xa_r5x_sse2(xa_asm(S3, pshufd_xxi(13, 13, 0)), 104, 8, 14), 104, 9, 14),
+                    113,
+                    6,
+                    8,
+                    2
+                ),
+                253,
+                8,
+                9
+            ),
+            101,
+            13,
+            8
+        ),
+        xa_asm(xa_r5x_sse2(S4, 99, 11, 13), label((Linner + 11)))
+    end,
+    A17a = xa_r5x_sse2(A16, 219, 10, 11),
     A17b = case al_truthy(EightOnly) of
         true -> xa_r5x_raw(A17a, [243, 69, 15, 126, 210]);
         false ->
             xa_asm(
                 xa_r5x_raw(
-                    xa_asm(A17a, mov_rm(0, 4, 64), cmp_ri(0, 16), jcc("e", (Linner + 2))),
+                    xa_asm(A17a, mov_rm(0, 4, 64), cmp_ri(0, 8), jcc("ne", (Linner + 2))),
                     [243, 69, 15, 126, 210]
                 ),
                 label((Linner + 2))
@@ -11435,65 +11449,82 @@ xa_r5x_lpf_core(Acc, Lskip, Linner, EightOnly) ->
         xa_r5x_sse2(xa_asm(A19a, cmp_ri(10, 0), jcc("ne", (Linner + 20)), movdqu_xm(12, 4, 0)), 219, 8, 12),
         label((Linner + 20))
     ),
-    A20 = xa_r5x_sse_imm(
-        xa_r5x_sse_imm(
-            xa_r5x_sse2(xa_r5x_sse2(xa_asm(A19, movdqa_xx(9, 8)), 96, 8, 8), 104, 9, 9),
-            113,
-            4,
-            8,
-            8
-        ),
-        113,
-        4,
-        9,
-        8
-    ),
-    A21b = begin
-        B0 = xa_asm(A20, pxor_xx(14, 14), movdqa_xx(11, 4), movdqa_xx(13, 3)),
-        B1 = xa_r5x_sse2(xa_r5x_sse2(xa_r5x_sse2(B0, 96, 11, 14), 96, 13, 14), 249, 11, 13),
-        B2 = xa_r5x_sse2(xa_r5x_sse2(xa_asm(B1, movdqa_xx(13, 11)), 253, 11, 11), 253, 11, 13),
-        B3 = xa_asm(B2, movdqa_xx(12, 4), movdqa_xx(13, 3)),
-        B4 = xa_r5x_sse2(xa_r5x_sse2(xa_r5x_sse2(B3, 104, 12, 14), 104, 13, 14), 249, 12, 13),
-        B5 = xa_r5x_sse2(xa_r5x_sse2(xa_asm(B4, movdqa_xx(13, 12)), 253, 12, 12), 253, 12, 13),
-        xa_r5x_sse2(xa_r5x_sse2(xa_r5x_sse2(xa_r5x_sse2(B5, 253, 8, 11), 253, 9, 12), 99, 8, 9), 219, 8, 10)
-    end,
-    A22 = xa_r5x_splat32(xa_r5x_splat32(A21b, 12, 0, 67372036), 13, 0, 50529027),
-    A23 = xa_r5x_sse2(xa_r5x_sse2(xa_asm(A22, movdqa_xx(11, 8), movdqa_xx(10, 8)), 236, 11, 12), 236, 10, 13),
-    A24 = xa_r5x_sse2(
-        xa_r5x_sse_imm(
-            xa_r5x_sse_imm(
-                xa_r5x_sse2(xa_r5x_sse2(xa_asm(A23, movdqa_xx(12, 11)), 96, 11, 11), 104, 12, 12),
-                113,
-                4,
-                11,
+    A21b = xa_r5x_sse2(
+        xa_r5x_sse2(
+            xa_r5x_sse2(
+                xa_r5x_sse2(
+                    xa_r5x_sse2(
+                        xa_r5x_lpf_xor80(xa_r5x_lpf_xor80(xa_asm(A19, movdqa_xx(11, 4), movdqa_xx(13, 3)), 11), 13),
+                        232,
+                        11,
+                        13
+                    ),
+                    236,
+                    8,
+                    11
+                ),
+                236,
+                8,
                 11
             ),
-            113,
-            4,
-            12,
+            236,
+            8,
             11
         ),
-        99,
-        11,
-        12
+        219,
+        8,
+        10
+    ),
+    A23 = xa_r5x_sse2(
+        xa_r5x_sse2(
+            xa_asm(
+                xa_r5x_splat32(xa_r5x_splat32(A21b, 12, 0, 67372036), 13, 0, 50529027),
+                movdqa_xx(11, 8),
+                movdqa_xx(10, 8)
+            ),
+            236,
+            11,
+            12
+        ),
+        236,
+        10,
+        13
     ),
     A25 = xa_r5x_sse2(
-        xa_r5x_sse_imm(
-            xa_r5x_sse_imm(
-                xa_r5x_sse2(xa_r5x_sse2(xa_asm(A24, movdqa_xx(12, 10)), 96, 10, 10), 104, 12, 12),
-                113,
-                4,
+        xa_r5x_sse2(
+            xa_r5x_sse2(
+                xa_r5x_sse2(
+                    xa_r5x_sse_imm(
+                        xa_r5x_sse_imm(
+                            xa_r5x_lpf_xor80(
+                                xa_r5x_lpf_xor80(xa_r5x_splat32(xa_r5x_splat32(A23, 12, 0, 522133279), 13, 0, 269488144), 11),
+                                10
+                            ),
+                            113,
+                            2,
+                            11,
+                            3
+                        ),
+                        113,
+                        2,
+                        10,
+                        3
+                    ),
+                    219,
+                    11,
+                    12
+                ),
+                219,
                 10,
-                11
+                12
             ),
-            113,
-            4,
-            12,
-            11
+            248,
+            11,
+            13
         ),
-        99,
+        248,
         10,
-        12
+        13
     ),
     A26 = xa_asm(A25, cmp_ri(10, 0), jcc("e", Linner), movdqu_mx(4, 32, 11), movdqu_mx(4, 48, 10)),
     A28 = xa_r5x_sse_imm(
@@ -11648,63 +11679,39 @@ xa_r5x_lpf_core(Acc, Lskip, Linner, EightOnly) ->
         4
     ),
     A49 = xa_r5x_sse2(
-        xa_r5x_sse_imm(
+        xa_r5x_sse2(
             xa_r5x_sse_imm(
                 xa_r5x_sse2(
-                    xa_r5x_sse2(
-                        xa_r5x_sse_imm(
-                            xa_r5x_sse_imm(
-                                xa_r5x_sse2(
-                                    xa_r5x_sse2(
-                                        xa_r5x_splat32(
-                                            xa_asm(
-                                                xa_r5x_sse2(xa_asm(A42, movdqu_xm(12, 4, 0)), 223, 12, 11),
-                                                movdqa_xx(10, 12),
-                                                movdqa_xx(11, 12)
-                                            ),
-                                            14,
-                                            0,
-                                            65537
-                                        ),
-                                        96,
-                                        10,
-                                        10
-                                    ),
-                                    104,
-                                    11,
-                                    11
-                                ),
-                                113,
-                                4,
-                                10,
-                                8
+                    xa_r5x_lpf_xor80(
+                        xa_r5x_splat32(
+                            xa_r5x_splat32(
+                                xa_r5x_splat32(xa_asm(xa_r5x_sse2(xa_asm(A42, movdqu_xm(10, 4, 0)), 223, 10, 11)), 12, 0, 16843009),
+                                13,
+                                0,
+                                2139062143
                             ),
-                            113,
-                            4,
-                            11,
-                            8
+                            14,
+                            0,
+                            1077952576
                         ),
-                        253,
-                        10,
-                        14
+                        10
                     ),
-                    253,
-                    11,
-                    14
+                    252,
+                    10,
+                    12
                 ),
                 113,
-                4,
+                2,
                 10,
                 1
             ),
-            113,
-            4,
-            11,
-            1
+            219,
+            10,
+            13
         ),
-        99,
+        248,
         10,
-        11
+        14
     ),
     A54 = xa_r5x_lpf_xor80(
         xa_r5x_sse2(
@@ -11756,13 +11763,23 @@ xa_r5x_tr8x8_u8(Acc) ->
         6
     ).
 
-%% Load 8 qwords from [rcx + r*rdx] into xmm0..xmm7 (advances rcx by 7*rdx).
+%% Load 8 qwords from [rcx + r*rdx] into lo64 (`hi=nil`) or hi64 (`hi=t`, movhpd `66 0F 16 /r`) of xmm0..xmm7.
 % local
-xa_r5x_lpf_ld8(Acc, R) ->
+xa_r5x_lpf_ld8(Acc, R, Hi) ->
     case (R >= 8) of
         true -> Acc;
-        false -> xa_r5x_lpf_ld8(xa_asm(xa_r5x_movq_xm(Acc, R, 1, 0), add_rr(1, 2)), (R + 1))
+        false ->
+            A0 = case al_truthy(Hi) of
+                true -> xa_r5x_raw(Acc, [102, 15, 22, ((R * 8) + 1)]);
+                false -> xa_r5x_movq_xm(Acc, R, 1, 0)
+            end,
+            xa_r5x_lpf_ld8(xa_asm(A0, add_rr(1, 2)), (R + 1), Hi)
     end.
+
+%% Emit `movhpd [rcx], xmm_r` (`66 0F 17 /r`, stores hi64 of xmm0..7 directly to [rcx]).
+% local
+xa_r5x_movhpd_mx(Acc, R) ->
+    xa_r5x_raw(Acc, [102, 15, 23, ((R * 8) + 1)]).
 
 %% Save/load/merge 8 qwords between xmm0..xmm7 and [rcx+0..56] (rcx = rsp+104, disp8 <= 56, base!=rsp!) for 1-pass V-16 LPF.
 % local
@@ -11893,7 +11910,23 @@ xa_r5x_vp8_lpf_ir() ->
         jmp(3),
         label(2)
     ),
-    A2 = xa_r5x_lpf_core(xa_asm(xa_r5x_lpf_ld8(A0, 0), label(3)), 29, 4, nil),
+    A0h = xa_r5x_lpf_ld8(
+        xa_asm(
+            xa_r5x_lpf_ld8(A0, 0, nil),
+            mov_rm(0, 4, 64),
+            cmp_ri(0, 17),
+            jcc("ne", 3),
+            mov_rr(1, 2),
+            shl_ri(1, 4),
+            mov_rr(0, 2),
+            shl_ri(0, 2),
+            add_rr(1, 0),
+            add_rr(1, 6)
+        ),
+        0,
+        true
+    ),
+    A2 = xa_r5x_lpf_core(xa_asm(A0h, label(3)), 29, 4, nil),
     A3 = xa_asm(
         A2,
         test_ri(7, 1),
@@ -11968,26 +12001,88 @@ xa_r5x_vp8_lpf_ir() ->
             ),
             add_rr(1, 2),
             cmp_ri(10, 0),
-            jcc("e", 29)
+            jcc("e", 11)
         ),
         1,
         0,
         6
     ),
-    A4 = xa_r5x_movq_mx(
+    A4b = xa_r5x_movq_mx(
         xa_asm(
-            xa_r5x_movq_mx(xa_asm(A4a, jmp(29), label(21), add_rr(1, 2), add_rr(1, 2)), 1, 0, 3),
+            xa_r5x_movq_mx(xa_asm(A4a, jmp(11), label(21), add_rr(1, 2), add_rr(1, 2)), 1, 0, 3),
             add_rr(1, 2)
         ),
         1,
         0,
         4
     ),
+    A4c = xa_r5x_movhpd_mx(
+        xa_asm(
+            xa_r5x_movhpd_mx(
+                xa_asm(
+                    xa_r5x_movhpd_mx(
+                        xa_asm(
+                            xa_r5x_movhpd_mx(
+                                xa_asm(
+                                    xa_r5x_movhpd_mx(
+                                        xa_asm(
+                                            xa_r5x_movhpd_mx(
+                                                xa_asm(
+                                                    A4b,
+                                                    label(11),
+                                                    mov_rm(0, 4, 64),
+                                                    cmp_ri(0, 17),
+                                                    jcc("ne", 29),
+                                                    mov_rr(1, 2),
+                                                    shl_ri(1, 4),
+                                                    mov_rr(0, 2),
+                                                    shl_ri(0, 2),
+                                                    add_rr(1, 0),
+                                                    add_rr(1, 2),
+                                                    add_rr(1, 6),
+                                                    mov_rm(0, 4, 80),
+                                                    cmp_ri(0, 0),
+                                                    jcc("e", 13),
+                                                    cmp_ri(10, 0),
+                                                    jcc("e", 12)
+                                                ),
+                                                1
+                                            ),
+                                            label(12),
+                                            add_rr(1, 2)
+                                        ),
+                                        2
+                                    ),
+                                    add_rr(1, 2)
+                                ),
+                                3
+                            ),
+                            add_rr(1, 2)
+                        ),
+                        4
+                    ),
+                    add_rr(1, 2)
+                ),
+                5
+            ),
+            add_rr(1, 2),
+            cmp_ri(10, 0),
+            jcc("e", 29)
+        ),
+        6
+    ),
+    A4 = xa_r5x_movhpd_mx(
+        xa_asm(
+            xa_r5x_movhpd_mx(xa_asm(A4c, jmp(29), label(13), add_rr(1, 2), add_rr(1, 2)), 3),
+            add_rr(1, 2)
+        ),
+        4
+    ),
     A5 = xa_asm(
-        xa_r5x_tr8x8_u8(xa_r5x_lpf_ld8(xa_asm(A4, jmp(29), label(10), mov_rr(1, 6), sub_ri(1, 4)), 0)),
+        xa_r5x_tr8x8_u8(xa_r5x_lpf_ld8(xa_asm(A4, jmp(29), label(10), mov_rr(1, 6), sub_ri(1, 4)), 0, nil)),
         mov_rm(0, 4, 64),
-        cmp_ri(0, 16),
-        jcc("ne", 3),
+        cmp_ri(0, 8),
+        jcc("e", 3),
         mov_rr(1, 4),
         add_ri(1, 104)
     ),
@@ -11996,8 +12091,22 @@ xa_r5x_vp8_lpf_ir() ->
             xa_asm(
                 xa_r5x_tr8x8_u8(
                     xa_r5x_lpf_ld8(
-                        xa_asm(xa_r5x_lpf_q8(A5, 0, 0), mov_rr(1, 2), shl_ri(1, 3), add_rr(1, 6), sub_ri(1, 4)),
-                        0
+                        xa_asm(
+                            xa_r5x_lpf_q8(A5, 0, 0),
+                            mov_rr(1, 2),
+                            shl_ri(1, 3),
+                            mov_rm(0, 4, 64),
+                            cmp_ri(0, 17),
+                            jcc("ne", 16),
+                            mov_rr(0, 1),
+                            add_rr(1, 0),
+                            add_rr(1, 0),
+                            label(16),
+                            add_rr(1, 6),
+                            sub_ri(1, 4)
+                        ),
+                        0,
+                        nil
                     )
                 ),
                 mov_rr(1, 4),
@@ -12076,12 +12185,29 @@ xa_r5x_vp8_lpf_ir() ->
     A7mb = xa_asm(
         xa_r5x_lpf_q8(
             xa_asm(
-                xa_r5x_lpf_vin4(xa_r5x_lpf_vin4(xa_asm(A7in, mov_rm(0, 4, 64), cmp_ri(0, 16), jcc("ne", 29)), 4), 5),
+                xa_r5x_lpf_vin4(
+                    xa_r5x_lpf_vin4(
+                        xa_asm(
+                            A7in,
+                            mov_rm(0, 4, 64),
+                            cmp_ri(0, 8),
+                            jcc("e", 29),
+                            cmp_ri(0, 17),
+                            jcc("ne", 27),
+                            mov_rr(0, 2),
+                            shl_ri(0, 4),
+                            add_rr(1, 0),
+                            label(27)
+                        ),
+                        4
+                    ),
+                    5
+                ),
                 jmp(29),
                 label(26),
                 mov_rm(0, 4, 64),
-                cmp_ri(0, 16),
-                jcc("ne", 23),
+                cmp_ri(0, 8),
+                jcc("e", 23),
                 mov_rr(1, 4),
                 add_ri(1, 104)
             ),
@@ -12107,6 +12233,13 @@ xa_r5x_vp8_lpf_ir() ->
                 jcc("e", 29),
                 mov_rr(0, 2),
                 shl_ri(0, 3),
+                mov_rm(1, 4, 64),
+                cmp_ri(1, 17),
+                jcc("ne", 28),
+                mov_rr(1, 0),
+                add_rr(0, 1),
+                add_rr(0, 1),
+                label(28),
                 add_rr(6, 0),
                 mov_rr(1, 4),
                 add_ri(1, 104)
@@ -12148,18 +12281,6 @@ xa_r5x_lpf_vstore_mb(Acc, R) ->
             xa_r5x_lpf_vstore_mb(xa_asm(A0, add_rr(1, 2)), (R + 1))
     end.
 
-%% Store 8 transposed V-chunk rows from xmm0..xmm7 to [rcx] in Inner mode (4B p1..q1 at -2..+1).
-% local
-xa_r5x_lpf_vstore_in(Acc, R) ->
-    case (R >= 8) of
-        true -> Acc;
-        false ->
-            xa_r5x_lpf_vstore_in(
-                xa_asm(Acc, movq_rx(0, R), shr_ri(0, 16), mov_mr32(1, -2, 0), add_rr(1, 2)),
-                (R + 1)
-            )
-    end.
-
 %% Store 8 transposed V-chunk rows from xmm0..xmm7 to [rcx] in all-HEV mode (2B p0..q0 at -1..0).
 % local
 xa_r5x_lpf_vstore_hev(Acc, R) ->
@@ -12170,14 +12291,12 @@ xa_r5x_lpf_vstore_hev(Acc, R) ->
             xa_r5x_lpf_vstore_hev(xa_asm(A0, add_rr(1, 2)), (R + 1))
     end.
 
-%% Dispatch all-HEV (2B) vs Inner (4B) vs MB (6B) 8-row V-chunk store using labels 16, 17, 18.
+%% Dispatch all-HEV (2B) vs MB (6B) 8-row V-chunk store (inner edges use a7in zero-spill 4-col transpose!).
 % local
 xa_r5x_lpf_vstore_rows(Acc, _Unused) ->
-    A0 = xa_asm(Acc, mov_rm(0, 4, 80), cmp_ri(0, 0), jcc("e", 18), cmp_ri(10, 0), jcc("e", 16)),
-    A1 = xa_asm(xa_r5x_lpf_vstore_mb(A0, 0), jmp(17), label(16)),
-    A2 = xa_asm(xa_r5x_lpf_vstore_in(A1, 0), jmp(17), label(18)),
-    A3 = xa_r5x_lpf_vstore_hev(A2, 0),
-    xa_asm(A3, label(17)).
+    A0 = xa_asm(Acc, mov_rm(0, 4, 80), cmp_ri(0, 0), jcc("e", 18)),
+    A1 = xa_asm(xa_r5x_lpf_vstore_mb(A0, 0), jmp(17), label(18)),
+    xa_asm(xa_r5x_lpf_vstore_hev(A1, 0), label(17)).
 
 %% Dispatch R5 hand-assembled x86-64 SysV `x64-hw-leaf` routines by name (returns nil if not an R5 leaf).
 xa_x64_r5_media_leaf_ir(Fname) ->

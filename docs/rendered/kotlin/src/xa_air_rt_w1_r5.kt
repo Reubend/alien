@@ -6465,18 +6465,29 @@ private fun xaAirRtW1r5Vp8LpfPlaneRoutine(): Any? {
                     listOf("dlen", "i64", listOf("load", "i64", listOf("i64->ptr", "dw"), 3L)),
                     listOf("rlen", "i64", listOf("load", "i64", listOf("i64->ptr", "rw"), 3L)),
                     listOf("sb", "i64", listOf("tc-load", "sandbox")),
-                    listOf("sz", "i64", listOf("if", listOf("!=", "is_y", 0L), 16L, 8L)),
+                    listOf("paired", "i64", listOf("if", listOf("==", "is_y", 2L), 1L, 0L)),
+                    listOf("sz", "i64", listOf("if", listOf("==", "is_y", 1L), 16L, 8L)),
                     listOf("st", "i64", listOf("*", "mbw", "sz")),
                     listOf("s4", "i64", listOf("shl", "st", 2L)),
                     listOf("sl_mode", "i64", listOf("if", listOf("!=", "rb", 0L), 1L, 0L)),
                     listOf("rows", "i64", listOf("if", listOf("!=", "sl_mode", 0L), 1L, "mbh")),
-                    listOf("need_rows", "i64", listOf("if", listOf("!=", "sl_mode", 0L), 2L, "mbh"))
+                    listOf(
+                        "need_rows",
+                        "i64",
+                        listOf(
+                            "if",
+                            listOf("!=", "paired", 0L),
+                            6L,
+                            listOf("if", listOf("!=", "sl_mode", 0L), 2L, "mbh")
+                        )
+                    )
                 ),
                 listOf(
                     "if",
                     listOf(
                         "or",
                         listOf("u>", "rb", 2L),
+                        listOf("and", listOf("!=", "paired", 0L), listOf("==", "sl_mode", 0L)),
                         listOf("<", "mbw", 1L),
                         listOf("u>", "mbw", 1024L),
                         listOf("<", "rows", 1L),
@@ -6523,7 +6534,8 @@ private fun xaAirRtW1r5Vp8LpfPlaneRoutine(): Any? {
                         listOf("dp_b", "i64", listOf("+", listOf("val->i64", "out"), 11L)),
                         listOf("mp_b", "i64", listOf("+", listOf("val->i64", "raw"), 11L)),
                         listOf("use_hw", "i64", 0L),
-                        listOf("mby", "i64", 0L)
+                        listOf("pl_i", "i64", 0L),
+                        listOf("n_pl", "i64", listOf("if", listOf("!=", "paired", 0L), 2L, 1L))
                     ),
                     listOf(
                         "impl",
@@ -6585,11 +6597,15 @@ private fun xaAirRtW1r5Vp8LpfPlaneRoutine(): Any? {
                                                 720896L,
                                                 listOf(
                                                     "or",
-                                                    listOf("shl", listOf("if", listOf("!=", "is_y", 0L), 1L, 0L), 20L),
+                                                    listOf("shl", listOf("if", listOf("==", "is_y", 1L), 1L, 0L), 20L),
                                                     listOf(
                                                         "or",
                                                         listOf("shl", "mbw", 21L),
-                                                        listOf("or", listOf("shl", "rows", 32L), listOf("shl", "ft", 43L))
+                                                        listOf(
+                                                            "or",
+                                                            listOf("shl", "rows", 32L),
+                                                            listOf("or", listOf("shl", "ft", 43L), listOf("shl", "paired", 44L))
+                                                        )
                                                     )
                                                 )
                                             )
@@ -6603,247 +6619,258 @@ private fun xaAirRtW1r5Vp8LpfPlaneRoutine(): Any? {
                     ),
                     listOf(
                         "while",
-                        listOf("<", "mby", "rows"),
+                        listOf("<", "pl_i", "n_pl"),
                         listOf(
                             "let",
                             listOf(
-                                listOf("mbx", "i64", 0L),
-                                listOf(
-                                    "row_p",
-                                    "i64",
-                                    listOf(
-                                        "+",
-                                        "dp_b",
-                                        listOf("*", listOf("*", listOf("if", listOf("!=", "sl_mode", 0L), 1L, "mby"), "sz"), "st")
-                                    )
-                                ),
-                                listOf(
-                                    "do_top",
-                                    "i64",
-                                    listOf(
-                                        "if",
-                                        listOf("!=", "sl_mode", 0L),
-                                        listOf("if", listOf("==", "rb", 2L), 1L, 0L),
-                                        listOf("if", listOf(">", "mby", 0L), 1L, 0L)
-                                    )
-                                ),
-                                listOf("hm", "i64", listOf("shl", "use_hw", 12L)),
-                                listOf("sc", "i64", listOf("shl", "sz", 4L))
+                                listOf("mby", "i64", 0L),
+                                listOf("pl_off", "i64", listOf("*", listOf("*", listOf("*", "pl_i", 3L), "sz"), "st"))
                             ),
                             listOf(
                                 "while",
-                                listOf("<", "mbx", "mbw"),
+                                listOf("<", "mby", "rows"),
                                 listOf(
-                                    "let*",
+                                    "let",
                                     listOf(
-                                        listOf("mi", "i64", listOf("shl", listOf("+", listOf("*", "mby", "mbw"), "mbx"), 2L)),
+                                        listOf("mbx", "i64", 0L),
                                         listOf(
-                                            "lvl",
+                                            "row_p",
                                             "i64",
-                                            listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "mp_b"), "mi"))
-                                        )
+                                            listOf(
+                                                "+",
+                                                listOf("+", "dp_b", "pl_off"),
+                                                listOf("*", listOf("*", listOf("if", listOf("!=", "sl_mode", 0L), 1L, "mby"), "sz"), "st")
+                                            )
+                                        ),
+                                        listOf(
+                                            "do_top",
+                                            "i64",
+                                            listOf(
+                                                "if",
+                                                listOf("!=", "sl_mode", 0L),
+                                                listOf("if", listOf("==", "rb", 2L), 1L, 0L),
+                                                listOf("if", listOf(">", "mby", 0L), 1L, 0L)
+                                            )
+                                        ),
+                                        listOf("hm", "i64", listOf("shl", "use_hw", 12L)),
+                                        listOf("sc", "i64", listOf("shl", "sz", 4L))
                                     ),
                                     listOf(
-                                        "if",
-                                        listOf("!=", "lvl", 0L),
+                                        "while",
+                                        listOf("<", "mbx", "mbw"),
                                         listOf(
                                             "let*",
                                             listOf(
+                                                listOf("mi", "i64", listOf("shl", listOf("+", listOf("*", "mby", "mbw"), "mbx"), 2L)),
                                                 listOf(
-                                                    "il",
+                                                    "lvl",
                                                     "i64",
-                                                    listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "mp_b"), listOf("+", "mi", 1L)))
-                                                ),
-                                                listOf(
-                                                    "hev",
-                                                    "i64",
-                                                    listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "mp_b"), listOf("+", "mi", 2L)))
-                                                ),
-                                                listOf(
-                                                    "sk",
-                                                    "i64",
-                                                    listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "mp_b"), listOf("+", "mi", 3L)))
-                                                ),
-                                                listOf("blim", "i64", listOf("+", listOf("shl", "lvl", 1L), "il")),
-                                                listOf(
-                                                    "mb_blh",
-                                                    "i64",
-                                                    listOf(
-                                                        "or",
-                                                        listOf("shl", listOf("+", "blim", 4L), 16L),
-                                                        listOf("or", listOf("shl", "il", 8L), "hev")
-                                                    )
-                                                ),
-                                                listOf(
-                                                    "in_blh",
-                                                    "i64",
-                                                    listOf("or", listOf("shl", "blim", 16L), listOf("or", listOf("shl", "il", 8L), "hev"))
-                                                ),
-                                                listOf("p", "i64", listOf("+", "row_p", listOf("*", "mbx", "sz")))
+                                                    listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "mp_b"), "mi"))
+                                                )
                                             ),
                                             listOf(
                                                 "if",
-                                                listOf("!=", "use_hw", 0L),
+                                                listOf("!=", "lvl", 0L),
                                                 listOf(
-                                                    "progn",
+                                                    "let*",
                                                     listOf(
-                                                        "if",
-                                                        listOf(">", "mbx", 0L),
                                                         listOf(
-                                                            "call-void",
-                                                            "rt_r5_vp8_lpf_hw",
-                                                            listOf("or", "hm", listOf("or", 1L, "sc")),
-                                                            "p",
-                                                            "st",
-                                                            "mb_blh"
-                                                        )
+                                                            "il",
+                                                            "i64",
+                                                            listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "mp_b"), listOf("+", "mi", 1L)))
+                                                        ),
+                                                        listOf(
+                                                            "hev",
+                                                            "i64",
+                                                            listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "mp_b"), listOf("+", "mi", 2L)))
+                                                        ),
+                                                        listOf(
+                                                            "sk",
+                                                            "i64",
+                                                            listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "mp_b"), listOf("+", "mi", 3L)))
+                                                        ),
+                                                        listOf("blim", "i64", listOf("+", listOf("shl", "lvl", 1L), "il")),
+                                                        listOf(
+                                                            "mb_blh",
+                                                            "i64",
+                                                            listOf(
+                                                                "or",
+                                                                listOf("shl", listOf("+", "blim", 4L), 16L),
+                                                                listOf("or", listOf("shl", "il", 8L), "hev")
+                                                            )
+                                                        ),
+                                                        listOf(
+                                                            "in_blh",
+                                                            "i64",
+                                                            listOf("or", listOf("shl", "blim", 16L), listOf("or", listOf("shl", "il", 8L), "hev"))
+                                                        ),
+                                                        listOf("p", "i64", listOf("+", "row_p", listOf("*", "mbx", "sz")))
                                                     ),
                                                     listOf(
                                                         "if",
-                                                        listOf("==", "sk", 0L),
+                                                        listOf("!=", "use_hw", 0L),
                                                         listOf(
                                                             "progn",
                                                             listOf(
-                                                                "call-void",
-                                                                "rt_r5_vp8_lpf_hw",
-                                                                listOf("or", "hm", listOf("or", 3L, "sc")),
-                                                                listOf("+", "p", 4L),
-                                                                "st",
-                                                                "in_blh"
+                                                                "if",
+                                                                listOf(">", "mbx", 0L),
+                                                                listOf(
+                                                                    "call-void",
+                                                                    "rt_r5_vp8_lpf_hw",
+                                                                    listOf("or", "hm", listOf("or", 1L, "sc")),
+                                                                    "p",
+                                                                    "st",
+                                                                    "mb_blh"
+                                                                )
                                                             ),
                                                             listOf(
                                                                 "if",
-                                                                listOf("==", "sz", 16L),
+                                                                listOf("==", "sk", 0L),
                                                                 listOf(
                                                                     "progn",
                                                                     listOf(
                                                                         "call-void",
                                                                         "rt_r5_vp8_lpf_hw",
                                                                         listOf("or", "hm", listOf("or", 3L, "sc")),
-                                                                        listOf("+", "p", 8L),
+                                                                        listOf("+", "p", 4L),
                                                                         "st",
                                                                         "in_blh"
                                                                     ),
                                                                     listOf(
-                                                                        "call-void",
-                                                                        "rt_r5_vp8_lpf_hw",
-                                                                        listOf("or", "hm", listOf("or", 3L, "sc")),
-                                                                        listOf("+", "p", 12L),
-                                                                        "st",
-                                                                        "in_blh"
+                                                                        "if",
+                                                                        listOf("==", "sz", 16L),
+                                                                        listOf(
+                                                                            "progn",
+                                                                            listOf(
+                                                                                "call-void",
+                                                                                "rt_r5_vp8_lpf_hw",
+                                                                                listOf("or", "hm", listOf("or", 3L, "sc")),
+                                                                                listOf("+", "p", 8L),
+                                                                                "st",
+                                                                                "in_blh"
+                                                                            ),
+                                                                            listOf(
+                                                                                "call-void",
+                                                                                "rt_r5_vp8_lpf_hw",
+                                                                                listOf("or", "hm", listOf("or", 3L, "sc")),
+                                                                                listOf("+", "p", 12L),
+                                                                                "st",
+                                                                                "in_blh"
+                                                                            )
+                                                                        )
                                                                     )
                                                                 )
-                                                            )
-                                                        )
-                                                    ),
-                                                    listOf(
-                                                        "if",
-                                                        listOf("!=", "do_top", 0L),
-                                                        listOf(
-                                                            "call-void",
-                                                            "rt_r5_vp8_lpf_hw",
-                                                            listOf("or", "hm", listOf("or", 0L, "sc")),
-                                                            "p",
-                                                            "st",
-                                                            "mb_blh"
-                                                        )
-                                                    ),
-                                                    listOf(
-                                                        "if",
-                                                        listOf("==", "sk", 0L),
-                                                        listOf(
-                                                            "progn",
-                                                            listOf(
-                                                                "call-void",
-                                                                "rt_r5_vp8_lpf_hw",
-                                                                listOf("or", "hm", listOf("or", 2L, "sc")),
-                                                                listOf("+", "p", "s4"),
-                                                                "st",
-                                                                "in_blh"
                                                             ),
                                                             listOf(
                                                                 "if",
-                                                                listOf("==", "sz", 16L),
+                                                                listOf("!=", "do_top", 0L),
+                                                                listOf(
+                                                                    "call-void",
+                                                                    "rt_r5_vp8_lpf_hw",
+                                                                    listOf("or", "hm", listOf("or", 0L, "sc")),
+                                                                    "p",
+                                                                    "st",
+                                                                    "mb_blh"
+                                                                )
+                                                            ),
+                                                            listOf(
+                                                                "if",
+                                                                listOf("==", "sk", 0L),
                                                                 listOf(
                                                                     "progn",
                                                                     listOf(
                                                                         "call-void",
                                                                         "rt_r5_vp8_lpf_hw",
                                                                         listOf("or", "hm", listOf("or", 2L, "sc")),
-                                                                        listOf("+", "p", listOf("shl", "s4", 1L)),
+                                                                        listOf("+", "p", "s4"),
                                                                         "st",
                                                                         "in_blh"
                                                                     ),
                                                                     listOf(
-                                                                        "call-void",
-                                                                        "rt_r5_vp8_lpf_hw",
-                                                                        listOf("or", "hm", listOf("or", 2L, "sc")),
-                                                                        listOf("+", "p", listOf("*", 3L, "s4")),
-                                                                        "st",
-                                                                        "in_blh"
+                                                                        "if",
+                                                                        listOf("==", "sz", 16L),
+                                                                        listOf(
+                                                                            "progn",
+                                                                            listOf(
+                                                                                "call-void",
+                                                                                "rt_r5_vp8_lpf_hw",
+                                                                                listOf("or", "hm", listOf("or", 2L, "sc")),
+                                                                                listOf("+", "p", listOf("shl", "s4", 1L)),
+                                                                                "st",
+                                                                                "in_blh"
+                                                                            ),
+                                                                            listOf(
+                                                                                "call-void",
+                                                                                "rt_r5_vp8_lpf_hw",
+                                                                                listOf("or", "hm", listOf("or", 2L, "sc")),
+                                                                                listOf("+", "p", listOf("*", 3L, "s4")),
+                                                                                "st",
+                                                                                "in_blh"
+                                                                            )
+                                                                        )
                                                                     )
                                                                 )
                                                             )
-                                                        )
-                                                    )
-                                                ),
-                                                listOf(
-                                                    "progn",
-                                                    listOf(
-                                                        "if",
-                                                        listOf(">", "mbx", 0L),
-                                                        listOf("call-void", "rt_w1r5_vp8_lpf_sw", 1L, "p", "st", "sz", "mb_blh")
-                                                    ),
-                                                    listOf(
-                                                        "if",
-                                                        listOf("==", "sk", 0L),
+                                                        ),
                                                         listOf(
                                                             "progn",
-                                                            listOf("call-void", "rt_w1r5_vp8_lpf_sw", 3L, listOf("+", "p", 4L), "st", "sz", "in_blh"),
                                                             listOf(
                                                                 "if",
-                                                                listOf("==", "sz", 16L),
+                                                                listOf(">", "mbx", 0L),
+                                                                listOf("call-void", "rt_w1r5_vp8_lpf_sw", 1L, "p", "st", "sz", "mb_blh")
+                                                            ),
+                                                            listOf(
+                                                                "if",
+                                                                listOf("==", "sk", 0L),
                                                                 listOf(
                                                                     "progn",
-                                                                    listOf("call-void", "rt_w1r5_vp8_lpf_sw", 3L, listOf("+", "p", 8L), "st", 16L, "in_blh"),
-                                                                    listOf("call-void", "rt_w1r5_vp8_lpf_sw", 3L, listOf("+", "p", 12L), "st", 16L, "in_blh")
+                                                                    listOf("call-void", "rt_w1r5_vp8_lpf_sw", 3L, listOf("+", "p", 4L), "st", "sz", "in_blh"),
+                                                                    listOf(
+                                                                        "if",
+                                                                        listOf("==", "sz", 16L),
+                                                                        listOf(
+                                                                            "progn",
+                                                                            listOf("call-void", "rt_w1r5_vp8_lpf_sw", 3L, listOf("+", "p", 8L), "st", 16L, "in_blh"),
+                                                                            listOf("call-void", "rt_w1r5_vp8_lpf_sw", 3L, listOf("+", "p", 12L), "st", 16L, "in_blh")
+                                                                        )
+                                                                    )
                                                                 )
-                                                            )
-                                                        )
-                                                    ),
-                                                    listOf(
-                                                        "if",
-                                                        listOf("!=", "do_top", 0L),
-                                                        listOf("call-void", "rt_w1r5_vp8_lpf_sw", 0L, "p", "st", "sz", "mb_blh")
-                                                    ),
-                                                    listOf(
-                                                        "if",
-                                                        listOf("==", "sk", 0L),
-                                                        listOf(
-                                                            "progn",
-                                                            listOf("call-void", "rt_w1r5_vp8_lpf_sw", 2L, listOf("+", "p", "s4"), "st", "sz", "in_blh"),
+                                                            ),
                                                             listOf(
                                                                 "if",
-                                                                listOf("==", "sz", 16L),
+                                                                listOf("!=", "do_top", 0L),
+                                                                listOf("call-void", "rt_w1r5_vp8_lpf_sw", 0L, "p", "st", "sz", "mb_blh")
+                                                            ),
+                                                            listOf(
+                                                                "if",
+                                                                listOf("==", "sk", 0L),
                                                                 listOf(
                                                                     "progn",
+                                                                    listOf("call-void", "rt_w1r5_vp8_lpf_sw", 2L, listOf("+", "p", "s4"), "st", "sz", "in_blh"),
                                                                     listOf(
-                                                                        "call-void",
-                                                                        "rt_w1r5_vp8_lpf_sw",
-                                                                        2L,
-                                                                        listOf("+", "p", listOf("shl", "s4", 1L)),
-                                                                        "st",
-                                                                        16L,
-                                                                        "in_blh"
-                                                                    ),
-                                                                    listOf(
-                                                                        "call-void",
-                                                                        "rt_w1r5_vp8_lpf_sw",
-                                                                        2L,
-                                                                        listOf("+", "p", listOf("*", 3L, "s4")),
-                                                                        "st",
-                                                                        16L,
-                                                                        "in_blh"
+                                                                        "if",
+                                                                        listOf("==", "sz", 16L),
+                                                                        listOf(
+                                                                            "progn",
+                                                                            listOf(
+                                                                                "call-void",
+                                                                                "rt_w1r5_vp8_lpf_sw",
+                                                                                2L,
+                                                                                listOf("+", "p", listOf("shl", "s4", 1L)),
+                                                                                "st",
+                                                                                16L,
+                                                                                "in_blh"
+                                                                            ),
+                                                                            listOf(
+                                                                                "call-void",
+                                                                                "rt_w1r5_vp8_lpf_sw",
+                                                                                2L,
+                                                                                listOf("+", "p", listOf("*", 3L, "s4")),
+                                                                                "st",
+                                                                                16L,
+                                                                                "in_blh"
+                                                                            )
+                                                                        )
                                                                     )
                                                                 )
                                                             )
@@ -6851,13 +6878,14 @@ private fun xaAirRtW1r5Vp8LpfPlaneRoutine(): Any? {
                                                     )
                                                 )
                                             )
-                                        )
+                                        ),
+                                        listOf("set!", "mbx", listOf("+", "mbx", 1L))
                                     )
                                 ),
-                                listOf("set!", "mbx", listOf("+", "mbx", 1L))
+                                listOf("set!", "mby", listOf("+", "mby", 1L))
                             )
                         ),
-                        listOf("set!", "mby", listOf("+", "mby", 1L))
+                        listOf("set!", "pl_i", listOf("+", "pl_i", 1L))
                     ),
                     listOf("ret", "out")
                 )

@@ -7145,18 +7145,29 @@ def xa_air_rt_w1r5_vp8_lpf_plane_routine():
                     [sym("dlen"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("dw")], 3]],
                     [sym("rlen"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("rw")], 3]],
                     [sym("sb"), sym("i64"), [sym("tc-load"), sym("sandbox")]],
-                    [sym("sz"), sym("i64"), [sym("if"), [sym("!="), sym("is_y"), 0], 16, 8]],
+                    [sym("paired"), sym("i64"), [sym("if"), [sym("=="), sym("is_y"), 2], 1, 0]],
+                    [sym("sz"), sym("i64"), [sym("if"), [sym("=="), sym("is_y"), 1], 16, 8]],
                     [sym("st"), sym("i64"), [sym("*"), sym("mbw"), sym("sz")]],
                     [sym("s4"), sym("i64"), [sym("shl"), sym("st"), 2]],
                     [sym("sl_mode"), sym("i64"), [sym("if"), [sym("!="), sym("rb"), 0], 1, 0]],
                     [sym("rows"), sym("i64"), [sym("if"), [sym("!="), sym("sl_mode"), 0], 1, sym("mbh")]],
-                    [sym("need_rows"), sym("i64"), [sym("if"), [sym("!="), sym("sl_mode"), 0], 2, sym("mbh")]]
+                    [
+                        sym("need_rows"),
+                        sym("i64"),
+                        [
+                            sym("if"),
+                            [sym("!="), sym("paired"), 0],
+                            6,
+                            [sym("if"), [sym("!="), sym("sl_mode"), 0], 2, sym("mbh")]
+                        ]
+                    ]
                 ],
                 [
                     sym("if"),
                     [
                         sym("or"),
                         [sym("u>"), sym("rb"), 2],
+                        [sym("and"), [sym("!="), sym("paired"), 0], [sym("=="), sym("sl_mode"), 0]],
                         [sym("<"), sym("mbw"), 1],
                         [sym("u>"), sym("mbw"), 1024],
                         [sym("<"), sym("rows"), 1],
@@ -7203,7 +7214,8 @@ def xa_air_rt_w1r5_vp8_lpf_plane_routine():
                         [sym("dp_b"), sym("i64"), [sym("+"), [sym("val->i64"), sym("out")], 11]],
                         [sym("mp_b"), sym("i64"), [sym("+"), [sym("val->i64"), sym("raw")], 11]],
                         [sym("use_hw"), sym("i64"), 0],
-                        [sym("mby"), sym("i64"), 0]
+                        [sym("pl_i"), sym("i64"), 0],
+                        [sym("n_pl"), sym("i64"), [sym("if"), [sym("!="), sym("paired"), 0], 2, 1]]
                     ],
                     [
                         sym("impl"),
@@ -7270,11 +7282,15 @@ def xa_air_rt_w1r5_vp8_lpf_plane_routine():
                                                 720896,
                                                 [
                                                     sym("or"),
-                                                    [sym("shl"), [sym("if"), [sym("!="), sym("is_y"), 0], 1, 0], 20],
+                                                    [sym("shl"), [sym("if"), [sym("=="), sym("is_y"), 1], 1, 0], 20],
                                                     [
                                                         sym("or"),
                                                         [sym("shl"), sym("mbw"), 21],
-                                                        [sym("or"), [sym("shl"), sym("rows"), 32], [sym("shl"), sym("ft"), 43]]
+                                                        [
+                                                            sym("or"),
+                                                            [sym("shl"), sym("rows"), 32],
+                                                            [sym("or"), [sym("shl"), sym("ft"), 43], [sym("shl"), sym("paired"), 44]]
+                                                        ]
                                                     ]
                                                 ]
                                             ]
@@ -7288,279 +7304,294 @@ def xa_air_rt_w1r5_vp8_lpf_plane_routine():
                     ],
                     [
                         sym("while"),
-                        [sym("<"), sym("mby"), sym("rows")],
+                        [sym("<"), sym("pl_i"), sym("n_pl")],
                         [
                             sym("let"),
                             [
-                                [sym("mbx"), sym("i64"), 0],
+                                [sym("mby"), sym("i64"), 0],
                                 [
-                                    sym("row_p"),
+                                    sym("pl_off"),
                                     sym("i64"),
-                                    [
-                                        sym("+"),
-                                        sym("dp_b"),
-                                        [
-                                            sym("*"),
-                                            [sym("*"), [sym("if"), [sym("!="), sym("sl_mode"), 0], 1, sym("mby")], sym("sz")],
-                                            sym("st")
-                                        ]
-                                    ]
-                                ],
-                                [
-                                    sym("do_top"),
-                                    sym("i64"),
-                                    [
-                                        sym("if"),
-                                        [sym("!="), sym("sl_mode"), 0],
-                                        [sym("if"), [sym("=="), sym("rb"), 2], 1, 0],
-                                        [sym("if"), [sym(">"), sym("mby"), 0], 1, 0]
-                                    ]
-                                ],
-                                [sym("hm"), sym("i64"), [sym("shl"), sym("use_hw"), 12]],
-                                [sym("sc"), sym("i64"), [sym("shl"), sym("sz"), 4]]
+                                    [sym("*"), [sym("*"), [sym("*"), sym("pl_i"), 3], sym("sz")], sym("st")]
+                                ]
                             ],
                             [
                                 sym("while"),
-                                [sym("<"), sym("mbx"), sym("mbw")],
+                                [sym("<"), sym("mby"), sym("rows")],
                                 [
-                                    sym("let*"),
+                                    sym("let"),
                                     [
-                                        [sym("mi"), sym("i64"), [sym("shl"), [sym("+"), [sym("*"), sym("mby"), sym("mbw")], sym("mbx")], 2]],
+                                        [sym("mbx"), sym("i64"), 0],
                                         [
-                                            sym("lvl"),
+                                            sym("row_p"),
                                             sym("i64"),
-                                            [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("mp_b")], sym("mi")]]
-                                        ]
+                                            [
+                                                sym("+"),
+                                                [sym("+"), sym("dp_b"), sym("pl_off")],
+                                                [
+                                                    sym("*"),
+                                                    [sym("*"), [sym("if"), [sym("!="), sym("sl_mode"), 0], 1, sym("mby")], sym("sz")],
+                                                    sym("st")
+                                                ]
+                                            ]
+                                        ],
+                                        [
+                                            sym("do_top"),
+                                            sym("i64"),
+                                            [
+                                                sym("if"),
+                                                [sym("!="), sym("sl_mode"), 0],
+                                                [sym("if"), [sym("=="), sym("rb"), 2], 1, 0],
+                                                [sym("if"), [sym(">"), sym("mby"), 0], 1, 0]
+                                            ]
+                                        ],
+                                        [sym("hm"), sym("i64"), [sym("shl"), sym("use_hw"), 12]],
+                                        [sym("sc"), sym("i64"), [sym("shl"), sym("sz"), 4]]
                                     ],
                                     [
-                                        sym("if"),
-                                        [sym("!="), sym("lvl"), 0],
+                                        sym("while"),
+                                        [sym("<"), sym("mbx"), sym("mbw")],
                                         [
                                             sym("let*"),
                                             [
+                                                [sym("mi"), sym("i64"), [sym("shl"), [sym("+"), [sym("*"), sym("mby"), sym("mbw")], sym("mbx")], 2]],
                                                 [
-                                                    sym("il"),
+                                                    sym("lvl"),
                                                     sym("i64"),
-                                                    [
-                                                        sym("zext"),
-                                                        sym("i64"),
-                                                        [sym("load"), sym("i8"), [sym("i64->ptr"), sym("mp_b")], [sym("+"), sym("mi"), 1]]
-                                                    ]
-                                                ],
-                                                [
-                                                    sym("hev"),
-                                                    sym("i64"),
-                                                    [
-                                                        sym("zext"),
-                                                        sym("i64"),
-                                                        [sym("load"), sym("i8"), [sym("i64->ptr"), sym("mp_b")], [sym("+"), sym("mi"), 2]]
-                                                    ]
-                                                ],
-                                                [
-                                                    sym("sk"),
-                                                    sym("i64"),
-                                                    [
-                                                        sym("zext"),
-                                                        sym("i64"),
-                                                        [sym("load"), sym("i8"), [sym("i64->ptr"), sym("mp_b")], [sym("+"), sym("mi"), 3]]
-                                                    ]
-                                                ],
-                                                [sym("blim"), sym("i64"), [sym("+"), [sym("shl"), sym("lvl"), 1], sym("il")]],
-                                                [
-                                                    sym("mb_blh"),
-                                                    sym("i64"),
-                                                    [
-                                                        sym("or"),
-                                                        [sym("shl"), [sym("+"), sym("blim"), 4], 16],
-                                                        [sym("or"), [sym("shl"), sym("il"), 8], sym("hev")]
-                                                    ]
-                                                ],
-                                                [
-                                                    sym("in_blh"),
-                                                    sym("i64"),
-                                                    [sym("or"), [sym("shl"), sym("blim"), 16], [sym("or"), [sym("shl"), sym("il"), 8], sym("hev")]]
-                                                ],
-                                                [sym("p"), sym("i64"), [sym("+"), sym("row_p"), [sym("*"), sym("mbx"), sym("sz")]]]
+                                                    [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("mp_b")], sym("mi")]]
+                                                ]
                                             ],
                                             [
                                                 sym("if"),
-                                                [sym("!="), sym("use_hw"), 0],
+                                                [sym("!="), sym("lvl"), 0],
                                                 [
-                                                    sym("progn"),
+                                                    sym("let*"),
                                                     [
-                                                        sym("if"),
-                                                        [sym(">"), sym("mbx"), 0],
                                                         [
-                                                            sym("call-void"),
-                                                            "rt_r5_vp8_lpf_hw",
-                                                            [sym("or"), sym("hm"), [sym("or"), 1, sym("sc")]],
-                                                            sym("p"),
-                                                            sym("st"),
-                                                            sym("mb_blh")
-                                                        ]
+                                                            sym("il"),
+                                                            sym("i64"),
+                                                            [
+                                                                sym("zext"),
+                                                                sym("i64"),
+                                                                [sym("load"), sym("i8"), [sym("i64->ptr"), sym("mp_b")], [sym("+"), sym("mi"), 1]]
+                                                            ]
+                                                        ],
+                                                        [
+                                                            sym("hev"),
+                                                            sym("i64"),
+                                                            [
+                                                                sym("zext"),
+                                                                sym("i64"),
+                                                                [sym("load"), sym("i8"), [sym("i64->ptr"), sym("mp_b")], [sym("+"), sym("mi"), 2]]
+                                                            ]
+                                                        ],
+                                                        [
+                                                            sym("sk"),
+                                                            sym("i64"),
+                                                            [
+                                                                sym("zext"),
+                                                                sym("i64"),
+                                                                [sym("load"), sym("i8"), [sym("i64->ptr"), sym("mp_b")], [sym("+"), sym("mi"), 3]]
+                                                            ]
+                                                        ],
+                                                        [sym("blim"), sym("i64"), [sym("+"), [sym("shl"), sym("lvl"), 1], sym("il")]],
+                                                        [
+                                                            sym("mb_blh"),
+                                                            sym("i64"),
+                                                            [
+                                                                sym("or"),
+                                                                [sym("shl"), [sym("+"), sym("blim"), 4], 16],
+                                                                [sym("or"), [sym("shl"), sym("il"), 8], sym("hev")]
+                                                            ]
+                                                        ],
+                                                        [
+                                                            sym("in_blh"),
+                                                            sym("i64"),
+                                                            [sym("or"), [sym("shl"), sym("blim"), 16], [sym("or"), [sym("shl"), sym("il"), 8], sym("hev")]]
+                                                        ],
+                                                        [sym("p"), sym("i64"), [sym("+"), sym("row_p"), [sym("*"), sym("mbx"), sym("sz")]]]
                                                     ],
                                                     [
                                                         sym("if"),
-                                                        [sym("=="), sym("sk"), 0],
+                                                        [sym("!="), sym("use_hw"), 0],
                                                         [
                                                             sym("progn"),
                                                             [
-                                                                sym("call-void"),
-                                                                "rt_r5_vp8_lpf_hw",
-                                                                [sym("or"), sym("hm"), [sym("or"), 3, sym("sc")]],
-                                                                [sym("+"), sym("p"), 4],
-                                                                sym("st"),
-                                                                sym("in_blh")
+                                                                sym("if"),
+                                                                [sym(">"), sym("mbx"), 0],
+                                                                [
+                                                                    sym("call-void"),
+                                                                    "rt_r5_vp8_lpf_hw",
+                                                                    [sym("or"), sym("hm"), [sym("or"), 1, sym("sc")]],
+                                                                    sym("p"),
+                                                                    sym("st"),
+                                                                    sym("mb_blh")
+                                                                ]
                                                             ],
                                                             [
                                                                 sym("if"),
-                                                                [sym("=="), sym("sz"), 16],
+                                                                [sym("=="), sym("sk"), 0],
                                                                 [
                                                                     sym("progn"),
                                                                     [
                                                                         sym("call-void"),
                                                                         "rt_r5_vp8_lpf_hw",
                                                                         [sym("or"), sym("hm"), [sym("or"), 3, sym("sc")]],
-                                                                        [sym("+"), sym("p"), 8],
+                                                                        [sym("+"), sym("p"), 4],
                                                                         sym("st"),
                                                                         sym("in_blh")
                                                                     ],
                                                                     [
-                                                                        sym("call-void"),
-                                                                        "rt_r5_vp8_lpf_hw",
-                                                                        [sym("or"), sym("hm"), [sym("or"), 3, sym("sc")]],
-                                                                        [sym("+"), sym("p"), 12],
-                                                                        sym("st"),
-                                                                        sym("in_blh")
+                                                                        sym("if"),
+                                                                        [sym("=="), sym("sz"), 16],
+                                                                        [
+                                                                            sym("progn"),
+                                                                            [
+                                                                                sym("call-void"),
+                                                                                "rt_r5_vp8_lpf_hw",
+                                                                                [sym("or"), sym("hm"), [sym("or"), 3, sym("sc")]],
+                                                                                [sym("+"), sym("p"), 8],
+                                                                                sym("st"),
+                                                                                sym("in_blh")
+                                                                            ],
+                                                                            [
+                                                                                sym("call-void"),
+                                                                                "rt_r5_vp8_lpf_hw",
+                                                                                [sym("or"), sym("hm"), [sym("or"), 3, sym("sc")]],
+                                                                                [sym("+"), sym("p"), 12],
+                                                                                sym("st"),
+                                                                                sym("in_blh")
+                                                                            ]
+                                                                        ]
                                                                     ]
                                                                 ]
-                                                            ]
-                                                        ]
-                                                    ],
-                                                    [
-                                                        sym("if"),
-                                                        [sym("!="), sym("do_top"), 0],
-                                                        [
-                                                            sym("call-void"),
-                                                            "rt_r5_vp8_lpf_hw",
-                                                            [sym("or"), sym("hm"), [sym("or"), 0, sym("sc")]],
-                                                            sym("p"),
-                                                            sym("st"),
-                                                            sym("mb_blh")
-                                                        ]
-                                                    ],
-                                                    [
-                                                        sym("if"),
-                                                        [sym("=="), sym("sk"), 0],
-                                                        [
-                                                            sym("progn"),
-                                                            [
-                                                                sym("call-void"),
-                                                                "rt_r5_vp8_lpf_hw",
-                                                                [sym("or"), sym("hm"), [sym("or"), 2, sym("sc")]],
-                                                                [sym("+"), sym("p"), sym("s4")],
-                                                                sym("st"),
-                                                                sym("in_blh")
                                                             ],
                                                             [
                                                                 sym("if"),
-                                                                [sym("=="), sym("sz"), 16],
+                                                                [sym("!="), sym("do_top"), 0],
+                                                                [
+                                                                    sym("call-void"),
+                                                                    "rt_r5_vp8_lpf_hw",
+                                                                    [sym("or"), sym("hm"), [sym("or"), 0, sym("sc")]],
+                                                                    sym("p"),
+                                                                    sym("st"),
+                                                                    sym("mb_blh")
+                                                                ]
+                                                            ],
+                                                            [
+                                                                sym("if"),
+                                                                [sym("=="), sym("sk"), 0],
                                                                 [
                                                                     sym("progn"),
                                                                     [
                                                                         sym("call-void"),
                                                                         "rt_r5_vp8_lpf_hw",
                                                                         [sym("or"), sym("hm"), [sym("or"), 2, sym("sc")]],
-                                                                        [sym("+"), sym("p"), [sym("shl"), sym("s4"), 1]],
+                                                                        [sym("+"), sym("p"), sym("s4")],
                                                                         sym("st"),
                                                                         sym("in_blh")
                                                                     ],
                                                                     [
-                                                                        sym("call-void"),
-                                                                        "rt_r5_vp8_lpf_hw",
-                                                                        [sym("or"), sym("hm"), [sym("or"), 2, sym("sc")]],
-                                                                        [sym("+"), sym("p"), [sym("*"), 3, sym("s4")]],
-                                                                        sym("st"),
-                                                                        sym("in_blh")
+                                                                        sym("if"),
+                                                                        [sym("=="), sym("sz"), 16],
+                                                                        [
+                                                                            sym("progn"),
+                                                                            [
+                                                                                sym("call-void"),
+                                                                                "rt_r5_vp8_lpf_hw",
+                                                                                [sym("or"), sym("hm"), [sym("or"), 2, sym("sc")]],
+                                                                                [sym("+"), sym("p"), [sym("shl"), sym("s4"), 1]],
+                                                                                sym("st"),
+                                                                                sym("in_blh")
+                                                                            ],
+                                                                            [
+                                                                                sym("call-void"),
+                                                                                "rt_r5_vp8_lpf_hw",
+                                                                                [sym("or"), sym("hm"), [sym("or"), 2, sym("sc")]],
+                                                                                [sym("+"), sym("p"), [sym("*"), 3, sym("s4")]],
+                                                                                sym("st"),
+                                                                                sym("in_blh")
+                                                                            ]
+                                                                        ]
                                                                     ]
                                                                 ]
                                                             ]
-                                                        ]
-                                                    ]
-                                                ],
-                                                [
-                                                    sym("progn"),
-                                                    [
-                                                        sym("if"),
-                                                        [sym(">"), sym("mbx"), 0],
-                                                        [sym("call-void"), "rt_w1r5_vp8_lpf_sw", 1, sym("p"), sym("st"), sym("sz"), sym("mb_blh")]
-                                                    ],
-                                                    [
-                                                        sym("if"),
-                                                        [sym("=="), sym("sk"), 0],
+                                                        ],
                                                         [
                                                             sym("progn"),
                                                             [
-                                                                sym("call-void"),
-                                                                "rt_w1r5_vp8_lpf_sw",
-                                                                3,
-                                                                [sym("+"), sym("p"), 4],
-                                                                sym("st"),
-                                                                sym("sz"),
-                                                                sym("in_blh")
+                                                                sym("if"),
+                                                                [sym(">"), sym("mbx"), 0],
+                                                                [sym("call-void"), "rt_w1r5_vp8_lpf_sw", 1, sym("p"), sym("st"), sym("sz"), sym("mb_blh")]
                                                             ],
                                                             [
                                                                 sym("if"),
-                                                                [sym("=="), sym("sz"), 16],
-                                                                [
-                                                                    sym("progn"),
-                                                                    [sym("call-void"), "rt_w1r5_vp8_lpf_sw", 3, [sym("+"), sym("p"), 8], sym("st"), 16, sym("in_blh")],
-                                                                    [sym("call-void"), "rt_w1r5_vp8_lpf_sw", 3, [sym("+"), sym("p"), 12], sym("st"), 16, sym("in_blh")]
-                                                                ]
-                                                            ]
-                                                        ]
-                                                    ],
-                                                    [
-                                                        sym("if"),
-                                                        [sym("!="), sym("do_top"), 0],
-                                                        [sym("call-void"), "rt_w1r5_vp8_lpf_sw", 0, sym("p"), sym("st"), sym("sz"), sym("mb_blh")]
-                                                    ],
-                                                    [
-                                                        sym("if"),
-                                                        [sym("=="), sym("sk"), 0],
-                                                        [
-                                                            sym("progn"),
-                                                            [
-                                                                sym("call-void"),
-                                                                "rt_w1r5_vp8_lpf_sw",
-                                                                2,
-                                                                [sym("+"), sym("p"), sym("s4")],
-                                                                sym("st"),
-                                                                sym("sz"),
-                                                                sym("in_blh")
-                                                            ],
-                                                            [
-                                                                sym("if"),
-                                                                [sym("=="), sym("sz"), 16],
+                                                                [sym("=="), sym("sk"), 0],
                                                                 [
                                                                     sym("progn"),
                                                                     [
                                                                         sym("call-void"),
                                                                         "rt_w1r5_vp8_lpf_sw",
-                                                                        2,
-                                                                        [sym("+"), sym("p"), [sym("shl"), sym("s4"), 1]],
+                                                                        3,
+                                                                        [sym("+"), sym("p"), 4],
                                                                         sym("st"),
-                                                                        16,
+                                                                        sym("sz"),
                                                                         sym("in_blh")
                                                                     ],
                                                                     [
+                                                                        sym("if"),
+                                                                        [sym("=="), sym("sz"), 16],
+                                                                        [
+                                                                            sym("progn"),
+                                                                            [sym("call-void"), "rt_w1r5_vp8_lpf_sw", 3, [sym("+"), sym("p"), 8], sym("st"), 16, sym("in_blh")],
+                                                                            [sym("call-void"), "rt_w1r5_vp8_lpf_sw", 3, [sym("+"), sym("p"), 12], sym("st"), 16, sym("in_blh")]
+                                                                        ]
+                                                                    ]
+                                                                ]
+                                                            ],
+                                                            [
+                                                                sym("if"),
+                                                                [sym("!="), sym("do_top"), 0],
+                                                                [sym("call-void"), "rt_w1r5_vp8_lpf_sw", 0, sym("p"), sym("st"), sym("sz"), sym("mb_blh")]
+                                                            ],
+                                                            [
+                                                                sym("if"),
+                                                                [sym("=="), sym("sk"), 0],
+                                                                [
+                                                                    sym("progn"),
+                                                                    [
                                                                         sym("call-void"),
                                                                         "rt_w1r5_vp8_lpf_sw",
                                                                         2,
-                                                                        [sym("+"), sym("p"), [sym("*"), 3, sym("s4")]],
+                                                                        [sym("+"), sym("p"), sym("s4")],
                                                                         sym("st"),
-                                                                        16,
+                                                                        sym("sz"),
                                                                         sym("in_blh")
+                                                                    ],
+                                                                    [
+                                                                        sym("if"),
+                                                                        [sym("=="), sym("sz"), 16],
+                                                                        [
+                                                                            sym("progn"),
+                                                                            [
+                                                                                sym("call-void"),
+                                                                                "rt_w1r5_vp8_lpf_sw",
+                                                                                2,
+                                                                                [sym("+"), sym("p"), [sym("shl"), sym("s4"), 1]],
+                                                                                sym("st"),
+                                                                                16,
+                                                                                sym("in_blh")
+                                                                            ],
+                                                                            [
+                                                                                sym("call-void"),
+                                                                                "rt_w1r5_vp8_lpf_sw",
+                                                                                2,
+                                                                                [sym("+"), sym("p"), [sym("*"), 3, sym("s4")]],
+                                                                                sym("st"),
+                                                                                16,
+                                                                                sym("in_blh")
+                                                                            ]
+                                                                        ]
                                                                     ]
                                                                 ]
                                                             ]
@@ -7568,13 +7599,14 @@ def xa_air_rt_w1r5_vp8_lpf_plane_routine():
                                                     ]
                                                 ]
                                             ]
-                                        ]
+                                        ],
+                                        [sym("set!"), sym("mbx"), [sym("+"), sym("mbx"), 1]]
                                     ]
                                 ],
-                                [sym("set!"), sym("mbx"), [sym("+"), sym("mbx"), 1]]
+                                [sym("set!"), sym("mby"), [sym("+"), sym("mby"), 1]]
                             ]
                         ],
-                        [sym("set!"), sym("mby"), [sym("+"), sym("mby"), 1]]
+                        [sym("set!"), sym("pl_i"), [sym("+"), sym("pl_i"), 1]]
                     ],
                     [sym("ret"), sym("out")]
                 ]

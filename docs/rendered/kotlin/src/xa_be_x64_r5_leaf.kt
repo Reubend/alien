@@ -2722,38 +2722,21 @@ private fun xaR5xPngPaethOnto(acc: Any?): Any? {
 //   flt 7: pal8 RGB24 expand (returns -1 if any LUT entry < 0, else rb);
 //   flt 8: pal8 RGBA32 expand (returns rb);
 //   flt 12: i32-vec -> u8-vec (bpp 0=raw copy, 1=BGRA->RGBA, 2=SubtractGreen+BGRA->RGBA; returns rb).
-// Emit 4 packed pal8 RGB24 pixels (12B) via 4 fast scalar SIB loads + 1x 64b store + 1x 32b store (zero store overlap!).
-private fun xaR5xPal8Rgb4px(acc: Any?, sdisp: Any?, ddisp: Any?): Any? {
-    val a0 = xaAsm(
-        xaR5xRaw(xaAsm(acc, movzxRm8(11L, 2L, sdisp)), listOf(66L, 139L, 60L, 153L)),
-        orRr(10L, 7L),
-        movzxRm8(11L, 2L, sdisp + 1L)
-    )
-    val a1 = xaAsm(
-        xaR5xRaw(a0, listOf(66L, 139L, 4L, 153L)),
-        orRr(10L, 0L),
-        shlRi(0L, 24L),
-        orRr(7L, 0L),
-        movzxRm8(11L, 2L, sdisp + 2L)
-    )
-    val a2 = xaAsm(
-        xaR5xRaw(a1, listOf(66L, 139L, 4L, 153L)),
-        orRr(10L, 0L),
-        movRr(11L, 0L),
-        shlRi(11L, 48L),
-        orRr(7L, 11L),
-        movMr(6L, ddisp, 7L),
-        shrRi(0L, 16L),
-        movRr(7L, 0L),
-        movzxRm8(11L, 2L, sdisp + 3L)
-    )
-    return xaAsm(
-        xaR5xRaw(a2, listOf(66L, 139L, 4L, 153L)),
-        orRr(10L, 0L),
-        shlRi(0L, 8L),
-        orRr(7L, 0L),
-        movMr32(6L, ddisp + 8L, 7L)
-    )
+// Emit 8 pal8 RGB24 pixels (24B) via 8 independent SIB loads + overlapping 32-bit stores (requires r9 >= 9 -> >= 27B dst!).
+// Writes bytes [0..24] < 27B (zero OOB, zero shift/or dependency chains, 4-wide OoO execution on Zen4!).
+private fun xaR5xPal8Rgb8px(acc: Any?, k: Any?): Any? {
+    if (k >= 8L) {
+        return acc
+    } else {
+        return xaR5xPal8Rgb8px(
+            xaAsm(
+                xaR5xRaw(xaAsm(acc, movzxRm8(11L, 2L, k)), listOf(66L, 139L, 60L, 153L)),
+                orRr(10L, 7L),
+                movMr32(6L, k * 3L, 7L)
+            ),
+            k + 1L
+        )
+    }
 }
 
 // Emit flt 7/8 (1-pass pal8 RGB24/RGBA32 LUT expand) and flt 12 (i32-vec -> u8-vec copy/BGRA->RGBA/Green+BGRA->RGBA).
@@ -2840,9 +2823,11 @@ private fun xaR5xPngExtOnto(acc: Any?): Any? {
         ),
         cmpRr(0L, 11L),
         jcc("e", "Lr5p_pal8_rep_ld"),
-        label("Lr5p_pal8_mix")
+        label("Lr5p_pal8_mix"),
+        cmpRi(9L, 9L),
+        jcc("b", "Lr5p_pal8_rgb_t")
     )
-    val p02 = xaR5xPal8Rgb4px(xaR5xPal8Rgb4px(p0r3, 0L, 0L), 4L, 12L)
+    val p02 = xaR5xPal8Rgb8px(p0r3, 0L)
     val p0 = xaAsm(
         p02,
         addRi(2L, 8L),
@@ -11760,50 +11745,84 @@ private fun xaR5xLpfCore(acc: Any?, lskip: Any?, linner: Any?, eightOnly: Any?):
         14L
     )
     val a11 = xaR5xLpfAdiff(xaR5xLpfAdiff(a10, 8L, 3L, 4L, 13L), 9L, 2L, 5L, 13L)
-    val a12 = xaR5xSse2(xaAsm(a11, movRr(0L, 8L), addRi(0L, 1L), imulRri(0L, 0L, 65537L)), 110L, 12L, 0L)
-    val a13 = xaAsm(a12, pshufdXxi(12L, 12L, 0L), movdqaXx(11L, 8L), movdqaXx(13L, 9L))
-    val a14 = xaR5xSse2(
-        xaR5xSse2(
-            xaR5xSseImm(xaR5xSse2(xaR5xSse2(a13, 96L, 11L, 14L), 96L, 13L, 14L), 113L, 6L, 11L, 2L),
-            253L,
-            11L,
-            13L
-        ),
-        101L,
-        12L,
-        11L
-    )
-    val a15 = xaR5xSse2(
-        xaAsm(a14, movdqaXx(11L, 12L), movRr(0L, 8L), addRi(0L, 1L), imulRri(0L, 0L, 65537L)),
-        110L,
-        13L,
-        0L
-    )
-    val a16 = xaR5xSse2(
-        xaR5xSse2(
-            xaR5xSseImm(
-                xaR5xSse2(xaR5xSse2(xaAsm(a15, pshufdXxi(13L, 13L, 0L)), 104L, 8L, 14L), 104L, 9L, 14L),
-                113L,
-                6L,
-                8L,
-                2L
-            ),
-            253L,
+    val a16 = run {
+        val f0 = xaR5xSplat32(xaAsm(a11, cmpRi(8L, 509L), jcc("a", linner + 10L)), 13L, 0L, 2139062143L)
+        val f1 = xaR5xSse2(
+            xaR5xSse2(xaR5xSse2(xaR5xSseImm(f0, 113L, 2L, 9L, 1L), 219L, 9L, 13L), 220L, 8L, 8L),
+            220L,
             8L,
             9L
-        ),
-        101L,
-        13L,
-        8L
-    )
-    val a17a = xaR5xSse2(xaR5xSse2(a16, 99L, 11L, 13L), 219L, 10L, 11L)
+        )
+        val f2 = xaR5xSse2(
+            xaR5xSse2(
+                xaR5xSse38(xaR5xSse2(xaAsm(f1, movRr(0L, 8L), shrRi(0L, 1L)), 110L, 12L, 0L), 0L, 12L, 14L),
+                216L,
+                8L,
+                12L
+            ),
+            116L,
+            8L,
+            14L
+        )
+        val f3 = xaAsm(
+            f2,
+            movdqaXx(11L, 8L),
+            jmp(linner + 11L),
+            label(linner + 10L),
+            movRr(0L, 8L),
+            addRi(0L, 1L),
+            imulRri(0L, 0L, 65537L)
+        )
+        val s1 = xaAsm(
+            xaR5xSse2(f3, 110L, 12L, 0L),
+            pshufdXxi(12L, 12L, 0L),
+            movdqaXx(11L, 8L),
+            movdqaXx(13L, 9L)
+        )
+        val s2 = xaR5xSse2(
+            xaR5xSse2(
+                xaR5xSseImm(xaR5xSse2(xaR5xSse2(s1, 96L, 11L, 14L), 96L, 13L, 14L), 113L, 6L, 11L, 2L),
+                253L,
+                11L,
+                13L
+            ),
+            101L,
+            12L,
+            11L
+        )
+        val s3 = xaR5xSse2(
+            xaAsm(s2, movdqaXx(11L, 12L), movRr(0L, 8L), addRi(0L, 1L), imulRri(0L, 0L, 65537L)),
+            110L,
+            13L,
+            0L
+        )
+        val s4 = xaR5xSse2(
+            xaR5xSse2(
+                xaR5xSseImm(
+                    xaR5xSse2(xaR5xSse2(xaAsm(s3, pshufdXxi(13L, 13L, 0L)), 104L, 8L, 14L), 104L, 9L, 14L),
+                    113L,
+                    6L,
+                    8L,
+                    2L
+                ),
+                253L,
+                8L,
+                9L
+            ),
+            101L,
+            13L,
+            8L
+        )
+        xaAsm(xaR5xSse2(s4, 99L, 11L, 13L), label(linner + 11L))
+    }
+    val a17a = xaR5xSse2(a16, 219L, 10L, 11L)
     val a17b = run {
         if (eightOnly != null) {
             xaR5xRaw(a17a, listOf(243L, 69L, 15L, 126L, 210L))
         } else {
             xaAsm(
                 xaR5xRaw(
-                    xaAsm(a17a, movRm(0L, 4L, 64L), cmpRi(0L, 16L), jcc("e", linner + 2L)),
+                    xaAsm(a17a, movRm(0L, 4L, 64L), cmpRi(0L, 8L), jcc("ne", linner + 2L)),
                     listOf(243L, 69L, 15L, 126L, 210L)
                 ),
                 label(linner + 2L)
@@ -11835,75 +11854,82 @@ private fun xaR5xLpfCore(acc: Any?, lskip: Any?, linner: Any?, eightOnly: Any?):
         ),
         label(linner + 20L)
     )
-    val a20 = xaR5xSseImm(
-        xaR5xSseImm(
-            xaR5xSse2(xaR5xSse2(xaAsm(a19, movdqaXx(9L, 8L)), 96L, 8L, 8L), 104L, 9L, 9L),
-            113L,
-            4L,
-            8L,
-            8L
-        ),
-        113L,
-        4L,
-        9L,
-        8L
-    )
-    val a21b = run {
-        val b0 = xaAsm(a20, pxorXx(14L, 14L), movdqaXx(11L, 4L), movdqaXx(13L, 3L))
-        val b1 = xaR5xSse2(xaR5xSse2(xaR5xSse2(b0, 96L, 11L, 14L), 96L, 13L, 14L), 249L, 11L, 13L)
-        val b2 = xaR5xSse2(xaR5xSse2(xaAsm(b1, movdqaXx(13L, 11L)), 253L, 11L, 11L), 253L, 11L, 13L)
-        val b3 = xaAsm(b2, movdqaXx(12L, 4L), movdqaXx(13L, 3L))
-        val b4 = xaR5xSse2(xaR5xSse2(xaR5xSse2(b3, 104L, 12L, 14L), 104L, 13L, 14L), 249L, 12L, 13L)
-        val b5 = xaR5xSse2(xaR5xSse2(xaAsm(b4, movdqaXx(13L, 12L)), 253L, 12L, 12L), 253L, 12L, 13L)
+    val a21b = xaR5xSse2(
         xaR5xSse2(
-            xaR5xSse2(xaR5xSse2(xaR5xSse2(b5, 253L, 8L, 11L), 253L, 9L, 12L), 99L, 8L, 9L),
-            219L,
+            xaR5xSse2(
+                xaR5xSse2(
+                    xaR5xSse2(
+                        xaR5xLpfXor80(xaR5xLpfXor80(xaAsm(a19, movdqaXx(11L, 4L), movdqaXx(13L, 3L)), 11L), 13L),
+                        232L,
+                        11L,
+                        13L
+                    ),
+                    236L,
+                    8L,
+                    11L
+                ),
+                236L,
+                8L,
+                11L
+            ),
+            236L,
             8L,
-            10L
-        )
-    }
-    val a22 = xaR5xSplat32(xaR5xSplat32(a21b, 12L, 0L, 67372036L), 13L, 0L, 50529027L)
+            11L
+        ),
+        219L,
+        8L,
+        10L
+    )
     val a23 = xaR5xSse2(
-        xaR5xSse2(xaAsm(a22, movdqaXx(11L, 8L), movdqaXx(10L, 8L)), 236L, 11L, 12L),
+        xaR5xSse2(
+            xaAsm(
+                xaR5xSplat32(xaR5xSplat32(a21b, 12L, 0L, 67372036L), 13L, 0L, 50529027L),
+                movdqaXx(11L, 8L),
+                movdqaXx(10L, 8L)
+            ),
+            236L,
+            11L,
+            12L
+        ),
         236L,
         10L,
         13L
     )
-    val a24 = xaR5xSse2(
-        xaR5xSseImm(
-            xaR5xSseImm(
-                xaR5xSse2(xaR5xSse2(xaAsm(a23, movdqaXx(12L, 11L)), 96L, 11L, 11L), 104L, 12L, 12L),
-                113L,
-                4L,
-                11L,
-                11L
-            ),
-            113L,
-            4L,
-            12L,
-            11L
-        ),
-        99L,
-        11L,
-        12L
-    )
     val a25 = xaR5xSse2(
-        xaR5xSseImm(
-            xaR5xSseImm(
-                xaR5xSse2(xaR5xSse2(xaAsm(a24, movdqaXx(12L, 10L)), 96L, 10L, 10L), 104L, 12L, 12L),
-                113L,
-                4L,
+        xaR5xSse2(
+            xaR5xSse2(
+                xaR5xSse2(
+                    xaR5xSseImm(
+                        xaR5xSseImm(
+                            xaR5xLpfXor80(
+                                xaR5xLpfXor80(xaR5xSplat32(xaR5xSplat32(a23, 12L, 0L, 522133279L), 13L, 0L, 269488144L), 11L),
+                                10L
+                            ),
+                            113L,
+                            2L,
+                            11L,
+                            3L
+                        ),
+                        113L,
+                        2L,
+                        10L,
+                        3L
+                    ),
+                    219L,
+                    11L,
+                    12L
+                ),
+                219L,
                 10L,
-                11L
+                12L
             ),
-            113L,
-            4L,
-            12L,
-            11L
+            248L,
+            11L,
+            13L
         ),
-        99L,
+        248L,
         10L,
-        12L
+        13L
     )
     val a26 = xaAsm(a25, cmpRi(10L, 0L), jcc("e", linner), movdquMx(4L, 32L, 11L), movdquMx(4L, 48L, 10L))
     val a28 = xaR5xSseImm(
@@ -12073,63 +12099,44 @@ private fun xaR5xLpfCore(acc: Any?, lskip: Any?, linner: Any?, eightOnly: Any?):
         4L
     )
     val a49 = xaR5xSse2(
-        xaR5xSseImm(
+        xaR5xSse2(
             xaR5xSseImm(
                 xaR5xSse2(
-                    xaR5xSse2(
-                        xaR5xSseImm(
-                            xaR5xSseImm(
-                                xaR5xSse2(
-                                    xaR5xSse2(
-                                        xaR5xSplat32(
-                                            xaAsm(
-                                                xaR5xSse2(xaAsm(a42, movdquXm(12L, 4L, 0L)), 223L, 12L, 11L),
-                                                movdqaXx(10L, 12L),
-                                                movdqaXx(11L, 12L)
-                                            ),
-                                            14L,
-                                            0L,
-                                            65537L
-                                        ),
-                                        96L,
-                                        10L,
-                                        10L
-                                    ),
-                                    104L,
-                                    11L,
-                                    11L
+                    xaR5xLpfXor80(
+                        xaR5xSplat32(
+                            xaR5xSplat32(
+                                xaR5xSplat32(
+                                    xaAsm(xaR5xSse2(xaAsm(a42, movdquXm(10L, 4L, 0L)), 223L, 10L, 11L)),
+                                    12L,
+                                    0L,
+                                    16843009L
                                 ),
-                                113L,
-                                4L,
-                                10L,
-                                8L
+                                13L,
+                                0L,
+                                2139062143L
                             ),
-                            113L,
-                            4L,
-                            11L,
-                            8L
+                            14L,
+                            0L,
+                            1077952576L
                         ),
-                        253L,
-                        10L,
-                        14L
+                        10L
                     ),
-                    253L,
-                    11L,
-                    14L
+                    252L,
+                    10L,
+                    12L
                 ),
                 113L,
-                4L,
+                2L,
                 10L,
                 1L
             ),
-            113L,
-            4L,
-            11L,
-            1L
+            219L,
+            10L,
+            13L
         ),
-        99L,
+        248L,
         10L,
-        11L
+        14L
     )
     val a54 = xaR5xLpfXor80(
         xaR5xSse2(
@@ -12197,13 +12204,19 @@ private fun xaR5xTr8x8U8(acc: Any?): Any? {
     )
 }
 
-// Load 8 qwords from [rcx + r*rdx] into xmm0..xmm7 (advances rcx by 7*rdx).
-private fun xaR5xLpfLd8(acc: Any?, r: Any?): Any? {
+// Load 8 qwords from [rcx + r*rdx] into lo64 (`hi=nil`) or hi64 (`hi=t`, movhpd `66 0F 16 /r`) of xmm0..xmm7.
+private fun xaR5xLpfLd8(acc: Any?, r: Any?, hi: Any?): Any? {
     if (r >= 8L) {
         return acc
     } else {
-        return xaR5xLpfLd8(xaAsm(xaR5xMovqXm(acc, r, 1L, 0L), addRr(1L, 2L)), r + 1L)
+        val a0 = if (hi != null) xaR5xRaw(acc, listOf(102L, 15L, 22L, (r * 8L) + 1L)) else xaR5xMovqXm(acc, r, 1L, 0L)
+        return xaR5xLpfLd8(xaAsm(a0, addRr(1L, 2L)), r + 1L, hi)
     }
+}
+
+// Emit `movhpd [rcx], xmm_r` (`66 0F 17 /r`, stores hi64 of xmm0..7 directly to [rcx]).
+private fun xaR5xMovhpdMx(acc: Any?, r: Any?): Any? {
+    return xaR5xRaw(acc, listOf(102L, 15L, 23L, (r * 8L) + 1L))
 }
 
 // Save/load/merge 8 qwords between xmm0..xmm7 and [rcx+0..56] (rcx = rsp+104, disp8 <= 56, base!=rsp!) for 1-pass V-16 LPF.
@@ -12340,7 +12353,23 @@ private fun xaR5xVp8LpfIr(): Any? {
         jmp(3L),
         label(2L)
     )
-    val a2 = xaR5xLpfCore(xaAsm(xaR5xLpfLd8(a0, 0L), label(3L)), 29L, 4L, null)
+    val a0h = xaR5xLpfLd8(
+        xaAsm(
+            xaR5xLpfLd8(a0, 0L, null),
+            movRm(0L, 4L, 64L),
+            cmpRi(0L, 17L),
+            jcc("ne", 3L),
+            movRr(1L, 2L),
+            shlRi(1L, 4L),
+            movRr(0L, 2L),
+            shlRi(0L, 2L),
+            addRr(1L, 0L),
+            addRr(1L, 6L)
+        ),
+        0L,
+        true
+    )
+    val a2 = xaR5xLpfCore(xaAsm(a0h, label(3L)), 29L, 4L, null)
     val a3 = xaAsm(
         a2,
         testRi(7L, 1L),
@@ -12415,26 +12444,88 @@ private fun xaR5xVp8LpfIr(): Any? {
             ),
             addRr(1L, 2L),
             cmpRi(10L, 0L),
-            jcc("e", 29L)
+            jcc("e", 11L)
         ),
         1L,
         0L,
         6L
     )
-    val a4 = xaR5xMovqMx(
+    val a4b = xaR5xMovqMx(
         xaAsm(
-            xaR5xMovqMx(xaAsm(a4a, jmp(29L), label(21L), addRr(1L, 2L), addRr(1L, 2L)), 1L, 0L, 3L),
+            xaR5xMovqMx(xaAsm(a4a, jmp(11L), label(21L), addRr(1L, 2L), addRr(1L, 2L)), 1L, 0L, 3L),
             addRr(1L, 2L)
         ),
         1L,
         0L,
         4L
     )
+    val a4c = xaR5xMovhpdMx(
+        xaAsm(
+            xaR5xMovhpdMx(
+                xaAsm(
+                    xaR5xMovhpdMx(
+                        xaAsm(
+                            xaR5xMovhpdMx(
+                                xaAsm(
+                                    xaR5xMovhpdMx(
+                                        xaAsm(
+                                            xaR5xMovhpdMx(
+                                                xaAsm(
+                                                    a4b,
+                                                    label(11L),
+                                                    movRm(0L, 4L, 64L),
+                                                    cmpRi(0L, 17L),
+                                                    jcc("ne", 29L),
+                                                    movRr(1L, 2L),
+                                                    shlRi(1L, 4L),
+                                                    movRr(0L, 2L),
+                                                    shlRi(0L, 2L),
+                                                    addRr(1L, 0L),
+                                                    addRr(1L, 2L),
+                                                    addRr(1L, 6L),
+                                                    movRm(0L, 4L, 80L),
+                                                    cmpRi(0L, 0L),
+                                                    jcc("e", 13L),
+                                                    cmpRi(10L, 0L),
+                                                    jcc("e", 12L)
+                                                ),
+                                                1L
+                                            ),
+                                            label(12L),
+                                            addRr(1L, 2L)
+                                        ),
+                                        2L
+                                    ),
+                                    addRr(1L, 2L)
+                                ),
+                                3L
+                            ),
+                            addRr(1L, 2L)
+                        ),
+                        4L
+                    ),
+                    addRr(1L, 2L)
+                ),
+                5L
+            ),
+            addRr(1L, 2L),
+            cmpRi(10L, 0L),
+            jcc("e", 29L)
+        ),
+        6L
+    )
+    val a4 = xaR5xMovhpdMx(
+        xaAsm(
+            xaR5xMovhpdMx(xaAsm(a4c, jmp(29L), label(13L), addRr(1L, 2L), addRr(1L, 2L)), 3L),
+            addRr(1L, 2L)
+        ),
+        4L
+    )
     val a5 = xaAsm(
-        xaR5xTr8x8U8(xaR5xLpfLd8(xaAsm(a4, jmp(29L), label(10L), movRr(1L, 6L), subRi(1L, 4L)), 0L)),
+        xaR5xTr8x8U8(xaR5xLpfLd8(xaAsm(a4, jmp(29L), label(10L), movRr(1L, 6L), subRi(1L, 4L)), 0L, null)),
         movRm(0L, 4L, 64L),
-        cmpRi(0L, 16L),
-        jcc("ne", 3L),
+        cmpRi(0L, 8L),
+        jcc("e", 3L),
         movRr(1L, 4L),
         addRi(1L, 104L)
     )
@@ -12443,8 +12534,22 @@ private fun xaR5xVp8LpfIr(): Any? {
             xaAsm(
                 xaR5xTr8x8U8(
                     xaR5xLpfLd8(
-                        xaAsm(xaR5xLpfQ8(a5, 0L, 0L), movRr(1L, 2L), shlRi(1L, 3L), addRr(1L, 6L), subRi(1L, 4L)),
-                        0L
+                        xaAsm(
+                            xaR5xLpfQ8(a5, 0L, 0L),
+                            movRr(1L, 2L),
+                            shlRi(1L, 3L),
+                            movRm(0L, 4L, 64L),
+                            cmpRi(0L, 17L),
+                            jcc("ne", 16L),
+                            movRr(0L, 1L),
+                            addRr(1L, 0L),
+                            addRr(1L, 0L),
+                            label(16L),
+                            addRr(1L, 6L),
+                            subRi(1L, 4L)
+                        ),
+                        0L,
+                        null
                     )
                 ),
                 movRr(1L, 4L),
@@ -12524,14 +12629,28 @@ private fun xaR5xVp8LpfIr(): Any? {
         xaR5xLpfQ8(
             xaAsm(
                 xaR5xLpfVin4(
-                    xaR5xLpfVin4(xaAsm(a7in, movRm(0L, 4L, 64L), cmpRi(0L, 16L), jcc("ne", 29L)), 4L),
+                    xaR5xLpfVin4(
+                        xaAsm(
+                            a7in,
+                            movRm(0L, 4L, 64L),
+                            cmpRi(0L, 8L),
+                            jcc("e", 29L),
+                            cmpRi(0L, 17L),
+                            jcc("ne", 27L),
+                            movRr(0L, 2L),
+                            shlRi(0L, 4L),
+                            addRr(1L, 0L),
+                            label(27L)
+                        ),
+                        4L
+                    ),
                     5L
                 ),
                 jmp(29L),
                 label(26L),
                 movRm(0L, 4L, 64L),
-                cmpRi(0L, 16L),
-                jcc("ne", 23L),
+                cmpRi(0L, 8L),
+                jcc("e", 23L),
                 movRr(1L, 4L),
                 addRi(1L, 104L)
             ),
@@ -12557,6 +12676,13 @@ private fun xaR5xVp8LpfIr(): Any? {
                 jcc("e", 29L),
                 movRr(0L, 2L),
                 shlRi(0L, 3L),
+                movRm(1L, 4L, 64L),
+                cmpRi(1L, 17L),
+                jcc("ne", 28L),
+                movRr(1L, 0L),
+                addRr(0L, 1L),
+                addRr(0L, 1L),
+                label(28L),
                 addRr(6L, 0L),
                 movRr(1L, 4L),
                 addRi(1L, 104L)
@@ -12604,18 +12730,6 @@ private fun xaR5xLpfVstoreMb(acc: Any?, r: Any?): Any? {
     }
 }
 
-// Store 8 transposed V-chunk rows from xmm0..xmm7 to [rcx] in Inner mode (4B p1..q1 at -2..+1).
-private fun xaR5xLpfVstoreIn(acc: Any?, r: Any?): Any? {
-    if (r >= 8L) {
-        return acc
-    } else {
-        return xaR5xLpfVstoreIn(
-            xaAsm(acc, movqRx(0L, r), shrRi(0L, 16L), movMr32(1L, -2L, 0L), addRr(1L, 2L)),
-            r + 1L
-        )
-    }
-}
-
 // Store 8 transposed V-chunk rows from xmm0..xmm7 to [rcx] in all-HEV mode (2B p0..q0 at -1..0).
 private fun xaR5xLpfVstoreHev(acc: Any?, r: Any?): Any? {
     if (r >= 8L) {
@@ -12626,13 +12740,11 @@ private fun xaR5xLpfVstoreHev(acc: Any?, r: Any?): Any? {
     }
 }
 
-// Dispatch all-HEV (2B) vs Inner (4B) vs MB (6B) 8-row V-chunk store using labels 16, 17, 18.
+// Dispatch all-HEV (2B) vs MB (6B) 8-row V-chunk store (inner edges use a7in zero-spill 4-col transpose!).
 private fun xaR5xLpfVstoreRows(acc: Any?, _unused: Any?): Any? {
-    val a0 = xaAsm(acc, movRm(0L, 4L, 80L), cmpRi(0L, 0L), jcc("e", 18L), cmpRi(10L, 0L), jcc("e", 16L))
-    val a1 = xaAsm(xaR5xLpfVstoreMb(a0, 0L), jmp(17L), label(16L))
-    val a2 = xaAsm(xaR5xLpfVstoreIn(a1, 0L), jmp(17L), label(18L))
-    val a3 = xaR5xLpfVstoreHev(a2, 0L)
-    return xaAsm(a3, label(17L))
+    val a0 = xaAsm(acc, movRm(0L, 4L, 80L), cmpRi(0L, 0L), jcc("e", 18L))
+    val a1 = xaAsm(xaR5xLpfVstoreMb(a0, 0L), jmp(17L), label(18L))
+    return xaAsm(xaR5xLpfVstoreHev(a1, 0L), label(17L))
 }
 
 // Dispatch R5 hand-assembled x86-64 SysV `x64-hw-leaf` routines by name (returns nil if not an R5 leaf).
