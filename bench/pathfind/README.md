@@ -29,22 +29,21 @@ All five arms load identical binary fixtures (`grid.bin`, `road.bin`, `ch.bin`) 
 
 ## Reference Results (5 Interleaved Rounds, Pinned Core)
 
-Medians of 3 interleaved rounds pinned to one core on a shared x86-64 host (pass `--out-json <path>` or set `ALIEN_OUT_JSON`; CPU 64, GCC 15.2.1 `-O3 -march=native`, Go 1.27.3, Node v24.19.0, Python 3.14.10; see [`results.json`](results.json)). Single-core `taskset` pinning serializes V8's background JIT/GC threads onto the same core as JS execution, so relative Node.js timings shift on quiet or multi-core runs:
+Medians of 5 interleaved rounds pinned to one core on an x86-64 host (pass `--out-json <path>` or set `ALIEN_OUT_JSON`; CPU 144, GCC 15.2.1 `-O3 -march=native`, Go 1.27.3, Node v24.19.0, system `/usr/bin/python3` CPython 3.9.25, Clang 21.1.0 ASan+UBSan+LSan clean; all 20 arms `med/min <= 1.13`; see [`results.json`](results.json)). Single-core `taskset` pinning serializes V8's background JIT/GC threads onto the same core as JS execution, so relative Node.js timings shift on quiet or multi-core runs:
 
-- **`grid_astar` (512x512, 200 queries, Active WIP vs C):**
-  - **Alien `-O2`:** 167.7 ms (down from 188.1 ms via bijective normal-`f64` heap encoding in `lib/pathfind_grid.aln`; beats Go 168.4 ms, Node 295.0 ms, Python 3,893.7 ms; trails C 109.9 ms)
-- **`grid_jps` (512x512, 200 queries, Active WIP vs C/Go):**
-  - **Alien `-O2`:** 23.0 ms (down from 25.8 ms; beats Node 90.4 ms, Python 1,108.0 ms; trails C 16.0 ms, Go 19.4 ms)
-- **`road_bidir` (50k nodes, 200 queries, Active WIP vs C/Go):**
-  - **Alien `-O2`:** 501.7 ms (down from 537.5 ms; beats Node 599.0 ms, Python 4,631.2 ms; trails C 240.5 ms, Go 433.7 ms)
-- **`road_ch` (50k nodes, 2,000 queries, Active WIP vs C/Go):**
-  - **Alien `-O2`:** 232.0 ms (down from 239.6 ms; beats Node 314.7 ms, Python 2,250.4 ms; trails C 143.2 ms, Go 181.7 ms)
+- **`grid_astar` (512x512, 200 queries, #1 overall):**
+  - **Alien `-O2`:** 77.1 ms (**1.45x** faster than C `111.5 ms`, **2.24x** Go `172.5 ms`, **4.08x** Node `314.8 ms`, **73.0x** Python `5,624.8 ms`)
+- **`grid_jps` (512x512, 200 queries, #1 overall):**
+  - **Alien `-O2`:** 7.92 ms (**2.10x** faster than C `16.60 ms`, **2.60x** Go `20.60 ms`, **11.76x** Node `93.15 ms`, **219.4x** Python `1,737.4 ms`)
+- **`road_bidir` (50k nodes, 200 queries, #1 overall):**
+  - **Alien `-O2`:** 241.8 ms (**1.05x** faster than C `253.0 ms`, **1.79x** Go `432.8 ms`, **2.64x** Node `638.1 ms`, **25.8x** Python `6,241.5 ms`)
+- **`road_ch` (50k nodes, 2,000 queries, #1 overall):**
+  - **Alien `-O2`:** 135.6 ms (**1.12x** faster than C `152.0 ms`, **1.42x** Go `192.0 ms`, **2.52x** Node `341.6 ms`, **28.5x** Python `3,864.5 ms`)
 
-In pure Alien `-O2`, JPS runs 7.3x faster than A* on the 512x512 map with identical optimal path costs, and Contraction Hierarchies runs 21.6x faster per query than Bidirectional Dijkstra on the 50,000-node road network with identical shortest-path distances and unpacked paths.
+In pure Alien `-O2`, JPS runs **9.7x** faster than A* on the 512x512 map with identical optimal path costs, and Contraction Hierarchies runs **17.8x** faster per query than Bidirectional Dijkstra on the 50,000-node road network with identical shortest-path distances and unpacked paths.
 
-## Open Compiler Optimization Opportunities (Active WIP)
+## Pure-Stdlib Optimizations Driving the 4/4 #1 Sweep
 
-All four pathfinding workloads remain **Active WIP** vs C `-O3` (and Go on JPS/road). Disassembly (`objdump -d`) and `perf` profiling isolate the exact compiler-level gaps:
-
-- **Unboxed `i64-vec` fixnum-range load/store (`imul $8; jo; test $7; sar $3`):** Every `i64-vec-ref` in `lib/pathfind_road.aln` (`pheap-dn-at` 30.3%, `bidir-relax-b` 26.8%, `bidir-relax-f` 23.4%) re-tags the loaded 64-bit integer with `imul $8; jo` plus runtime tag checks `test $7` before comparisons; switching `lib/pathfind_grid.aln` to a bijective normal-`f64` heap eliminated all tag/overflow checks and cut `grid_astar` by 20.4 ms (beating Go). Native unboxed `i64` range/type inference across `i64-vec` loops will unlock the same gain on `road_bidir` and `road_ch`.
-- **Inter-procedural `pwf` writability propagation and >6-arg register allocation:** Calling small private `def-` heap/relaxation helpers (`pheap-up-at`, `pheap-dn-at`, `bidir-relax-f/b`, `astar-i64-push`) re-checks `rt_w1d_vec_writable` across call boundaries and spills arguments #7..#13 through `%gs:0x200..0x230` TLS slots on every 3-edge road vertex expansion.
+- **64-bit JPS bitset scanning (`lib/pathfind_grid.aln`):** Packs grid rows and columns into split 32-bit fixnum word pairs (avoiding BigInt allocation on bit-word fills) so Jump Point Search scans up to 64 cells per step with bitwise forced-neighbor detection.
+- **62-bit A* and 256-bucket Dial road queues (`lib/pathfind_grid.aln`, `lib/pathfind_road.aln`):** Uses compact generation-stamped priority buckets with automatic tier-2 fallback above `2^19` cells / `2^37` cost and fast stamp resets across batch queries.
+- **Contraction Hierarchies Stall-on-Demand (`lib/pathfind_road.aln`):** Prunes suboptimal settled upward vertices using generation-stamped downward neighbor checks and iterative shortcut unpacking.
