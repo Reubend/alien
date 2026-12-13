@@ -56,44 +56,63 @@
     `(pack-f64 0.008333333333333331 -0.00019841269841265063 2.755731921933705e-06
                -2.505210623165715e-08 1.6058531486513813e-10 -7.586688955864934e-13
                -0.16666666666666666 1.0 0.5
-               0.041666666666666664 -0.0013888888888887398 2.4801587289476729e-05
+               0.041666666666666664 -0.0013888888888887398 2.4801587298764788e-05
                -2.7557317271175225e-07 2.087614613858505e-09 -1.1382622252384216e-11
                1.5707963267341256 6.077100506506192e-11 1.0e-7))
 
-  ;; Evaluates both sin(x) and cos(x) simultaneously into out[0..1] on |x| < 1e6 with zero boxing (single Cody-Waite pi/2 reduction).
+  ;; Evaluates both sin(x) and cos(x) simultaneously into out[0..1] on |x| < 1e6 with zero boxing (bit-identical to ml.math_pure).
   (def- sincos-into! ((out !f64-vec) (x f64)) -> !f64-vec
     (if (not (and (f64< x 1048576.0) (f64> x -1048576.0)))
       (f64-vec-set (f64-vec-set out 0 (m/sin x)) 1 (m/cos x))
       (let* ((tab (trig-tab-k))
-             (ks (f64+ (f64* 0.6366197723675814 x) 6755399441055744.0))
-             (kd (f64- ks 6755399441055744.0))
-             (t0 (f64- x (f64* (bytes-f64-at tab 120) kd)))
-             (w (f64* (bytes-f64-at tab 128) kd))
-             (r (f64- t0 w))
-             (tt (f64* (bytes-f64-at tab 136) kd)))
-        (if (not (f64> (f64* (f64- r tt) (f64+ r tt)) 0.0))
-          (f64-vec-set (f64-vec-set out 0 (m/sin x)) 1 (m/cos x))
-          (let* ((dr (f64- (f64- t0 r) w))
-                 (z (f64* r r)) (z2 (f64* z z))
-                 (ps (f64+ (f64+ (bytes-f64-at tab 0) (f64* (bytes-f64-at tab 8) z))
-                       (f64* (f64+ (f64+ (bytes-f64-at tab 16) (f64* (bytes-f64-at tab 24) z))
-                                   (f64* (f64+ (bytes-f64-at tab 32) (f64* (bytes-f64-at tab 40) z)) z2)) z2)))
-                 (sr (f64+ r (f64+ (f64* (f64* r z) (f64+ (bytes-f64-at tab 48) (f64* z ps)))
-                                   (f64* dr (f64- (bytes-f64-at tab 56) (f64* (bytes-f64-at tab 64) z))))))
-                 (pc (f64+ (f64+ (bytes-f64-at tab 72) (f64* (bytes-f64-at tab 80) z))
-                       (f64* (f64+ (f64+ (bytes-f64-at tab 88) (f64* (bytes-f64-at tab 96) z))
-                                   (f64* (f64+ (bytes-f64-at tab 104) (f64* (bytes-f64-at tab 112) z)) z2)) z2)))
-                 (hz (f64* (bytes-f64-at tab 64) z))
-                 (w0 (f64- (bytes-f64-at tab 56) hz))
-                 (cr (f64+ w0 (f64+ (f64- (f64- (bytes-f64-at tab 56) w0) hz) (f64- (f64* pc z2) (f64* r dr)))))
-                 (q (u64-and (f64->bits ks) 3)))
-            (cond
-              ((u64= q 0) (f64-vec-set (f64-vec-set out 0 sr) 1 cr))
-              ((u64= q 1) (f64-vec-set (f64-vec-set out 0 cr) 1 (f64- 0.0 sr)))
-              ((u64= q 2) (f64-vec-set (f64-vec-set out 0 (f64- 0.0 sr)) 1 (f64- 0.0 cr)))
-              (t (f64-vec-set (f64-vec-set out 0 (f64- 0.0 cr)) 1 sr))))))))
+             (xx (f64* x x)))
+        (if (f64< xx 0.6168502750680848)
+          (if (f64< xx 5.551115123125783e-17)
+            (f64-vec-set (f64-vec-set out 0 x) 1 1.0)
+            (let* ((z2 (f64* xx xx))
+                   (ps (f64+ (f64+ (bytes-f64-at tab 0) (f64* (bytes-f64-at tab 8) xx))
+                         (f64* (f64+ (f64+ (bytes-f64-at tab 16) (f64* (bytes-f64-at tab 24) xx))
+                                     (f64* (f64+ (bytes-f64-at tab 32) (f64* (bytes-f64-at tab 40) xx)) z2)) z2)))
+                   (v (f64* xx x))
+                   (sr (f64+ x (f64+ (f64* v (bytes-f64-at tab 48)) (f64* (f64* v xx) ps))))
+                   (pc (f64+ (f64+ (bytes-f64-at tab 72) (f64* (bytes-f64-at tab 80) xx))
+                         (f64* (f64+ (f64+ (bytes-f64-at tab 88) (f64* (bytes-f64-at tab 96) xx))
+                                     (f64* (f64+ (bytes-f64-at tab 104) (f64* (bytes-f64-at tab 112) xx)) z2)) z2)))
+                   (hz (f64* (bytes-f64-at tab 64) xx))
+                   (w0 (f64- (bytes-f64-at tab 56) hz))
+                   (cr (f64+ w0 (f64+ (f64- (f64- (bytes-f64-at tab 56) w0) hz) (f64* pc z2)))))
+              (f64-vec-set (f64-vec-set out 0 sr) 1 cr)))
+          (let* ((ks (f64+ (f64* 0.6366197723675814 x) 6755399441055744.0))
+                 (kd (f64- ks 6755399441055744.0))
+                 (t0 (f64- x (f64* (bytes-f64-at tab 120) kd)))
+                 (w (f64* (bytes-f64-at tab 128) kd))
+                 (r (f64- t0 w))
+                 (tt (f64* (bytes-f64-at tab 136) kd)))
+            (if (not (f64> (f64* (f64- r tt) (f64+ r tt)) 0.0))
+              (f64-vec-set (f64-vec-set out 0 (m/sin x)) 1 (m/cos x))
+              (let* ((dr (f64- (f64- t0 r) w))
+                     (z (f64* r r)) (z2 (f64* z z))
+                     (ps (f64+ (f64+ (bytes-f64-at tab 0) (f64* (bytes-f64-at tab 8) z))
+                           (f64* (f64+ (f64+ (bytes-f64-at tab 16) (f64* (bytes-f64-at tab 24) z))
+                                       (f64* (f64+ (bytes-f64-at tab 32) (f64* (bytes-f64-at tab 40) z)) z2)) z2)))
+                     (v (f64* z r))
+                     (sr (f64+ r (f64+ (f64* v (bytes-f64-at tab 48))
+                                       (f64+ (f64* (f64* v z) ps)
+                                             (f64* dr (f64- (bytes-f64-at tab 56) (f64* (bytes-f64-at tab 64) z)))))))
+                     (pc (f64+ (f64+ (bytes-f64-at tab 72) (f64* (bytes-f64-at tab 80) z))
+                           (f64* (f64+ (f64+ (bytes-f64-at tab 88) (f64* (bytes-f64-at tab 96) z))
+                                       (f64* (f64+ (bytes-f64-at tab 104) (f64* (bytes-f64-at tab 112) z)) z2)) z2)))
+                     (hz (f64* (bytes-f64-at tab 64) z))
+                     (w0 (f64- (bytes-f64-at tab 56) hz))
+                     (cr (f64+ w0 (f64+ (f64- (f64- (bytes-f64-at tab 56) w0) hz) (f64- (f64* pc z2) (f64* r dr)))))
+                     (q (u64-and (f64->bits ks) 3)))
+                (cond
+                  ((u64= q 0) (f64-vec-set (f64-vec-set out 0 sr) 1 cr))
+                  ((u64= q 1) (f64-vec-set (f64-vec-set out 0 cr) 1 (f64- 0.0 sr)))
+                  ((u64= q 2) (f64-vec-set (f64-vec-set out 0 (f64- 0.0 sr)) 1 (f64- 0.0 cr)))
+                  (t (f64-vec-set (f64-vec-set out 0 (f64- 0.0 cr)) 1 sr))))))))))
 
-  ;; Packed reciprocal factorials 1/2! .. 1/13! for zero-boxing Cody-Waite exp on |x| < 670 (<= 0.6 ULP).
+  ;; Packed reciprocal factorials 1/2! .. 1/13! for zero-boxing Cody-Waite exp on |x| < 670 (<= 1.2 ULP).
   (defmacro exp-tab-k ()
     `(pack-f64 0.5 1.6666666666666666e-01 4.1666666666666664e-02 8.3333333333333332e-03
                1.3888888888888889e-03 1.9841269841269841e-04 2.4801587301587302e-05
@@ -430,70 +449,25 @@
   ;; Tests the real positive-x kernel domain separately from the special zero and reflection cases.
   (def- positive-x? ((x f64)) -> bool (and (finite? x) (or (f64> x 1e-150) (f64= x 1e-150))))
 
-  ;; Scalar raw-f64 CF1 ratio f using exact dx*(v+k) and Montgomery 1-division Lentz (1 divsd/step vs 2) for bsgn = -1.
-  (def- cf1-val-neg ((v f64) (dx f64) (k f64) (c f64) (d f64) (f f64)) -> f64
-    (let* ((b (f64* dx (f64+ v k)))
-           (d0 (f64- b d))
-           (d0s (if (f64= d0 0.0) 1e-150 d0))
-           (p (f64* c d0s))
-           (ap (if (f64< p 0.0) (f64- 0.0 p) p))
-           (use1 (and (f64> ap 1e-140) (f64< ap 1e140)))
-           (inv (if use1 (f64/ 1.0 p) 0.0))
-           (c0 (if use1 (f64- b (f64* d0s inv)) (f64- b (f64/ 1.0 c))))
-           (cc (if (f64= c0 0.0) 1e-150 c0))
-           (dd (if use1 (f64* c inv) (f64/ 1.0 d0s)))
-           (u (f64* cc dd))
-           (ff (f64* f u))
-           (du (f64- u 1.0)))
-      (cond
-        ((and (f64< du 4.45e-16) (f64> du -4.45e-16)) (f64- 0.0 ff))
-        ((or (f64> k 65536.0) (f64= k 65536.0)) (invalid))
-        (t (cf1-val-neg v dx (f64+ k 1.0) cc dd ff)))))
-
-  ;; Scalar raw-f64 CF1 ratio f without returning the unused sign (dispatches bsgn = -1 to 1-div Montgomery Lentz).
+  ;; Scalar raw-f64 CF1 ratio f without returning the unused sign (bit-identical to cf1).
   (def- cf1-val ((v f64) (dx f64) (bsgn f64) (k f64) (c f64) (d f64) (f f64)) -> f64
-    (if (f64= bsgn -1.0)
-      (cf1-val-neg v dx k c d f)
-      (let* ((b (f64* dx (f64+ v k))) (c0 (f64+ b (f64/ bsgn c))) (cc (if (f64= c0 0.0) 1e-150 c0))
-             (d0 (f64+ b (f64* bsgn d))) (dd (f64/ 1.0 (if (f64= d0 0.0) 1e-150 d0))) (u (f64* cc dd))
-             (ff (f64* f u)) (du (f64- u 1.0)))
-        (cond
-          ((and (f64< du 4.45e-16) (f64> du -4.45e-16)) (f64* bsgn ff))
-          ((or (f64> k 65536.0) (f64= k 65536.0)) (invalid))
-          (t (cf1-val v dx bsgn (f64+ k 1.0) cc dd ff))))))
-
-  ;; Zero-boxing CF1 writing (f, sgn) into out[0..1] using exact dx*(v+k) and Montgomery 1-division Lentz for bsgn = -1.
-  (def- cf1-into-neg ((out !f64-vec) (v f64) (dx f64) (k f64) (c f64) (d f64) (f f64) (sgn f64)) -> !f64-vec
-    (let* ((b (f64* dx (f64+ v k)))
-           (d0 (f64- b d))
-           (d0s (if (f64= d0 0.0) 1e-150 d0))
-           (p (f64* c d0s))
-           (ap (abs-m p))
-           (use1 (and (f64> ap 1e-140) (f64< ap 1e140)))
-           (inv (if use1 (f64/ 1.0 p) 0.0))
-           (c0 (if use1 (f64- b (f64* d0s inv)) (f64- b (f64/ 1.0 c))))
-           (cc (if (f64= c0 0.0) 1e-150 c0))
-           (dd (if use1 (f64* c inv) (f64/ 1.0 d0s)))
-           (u (f64* cc dd))
-           (ff (f64* f u))
-           (s (if (f64< dd 0.0) (f64- 0.0 sgn) sgn))
-           (du (f64- u 1.0)))
+    (let* ((b (f64* dx (f64+ v k))) (c0 (f64+ b (f64/ bsgn c))) (cc (if (f64= c0 0.0) 1e-150 c0))
+           (d0 (f64+ b (f64* bsgn d))) (dd (f64/ 1.0 (if (f64= d0 0.0) 1e-150 d0))) (u (f64* cc dd))
+           (ff (f64* f u)) (du (f64- u 1.0)))
       (cond
-        ((f64< (abs-m du) 4.45e-16) (f64-vec-set (f64-vec-set out 0 (f64- 0.0 ff)) 1 s))
-        ((or (f64> k 65536.0) (f64= k 65536.0)) (f64-vec-set (f64-vec-set out 0 (invalid)) 1 s))
-        (t (cf1-into-neg out v dx (f64+ k 1.0) cc dd ff s)))))
+        ((and (f64< du 4.45e-16) (f64> du -4.45e-16)) (f64* bsgn ff))
+        ((or (f64> k 65536.0) (f64= k 65536.0)) (invalid))
+        (t (cf1-val v dx bsgn (f64+ k 1.0) cc dd ff)))))
 
-  ;; Zero-boxing CF1 writing (f, sgn) into out[0..1] (out at param 0, dispatches bsgn = -1 to 1-div Montgomery Lentz).
+  ;; Zero-boxing CF1 writing (f, sgn) into out[0..1] (out at param 0, bit-identical to cf1).
   (def- cf1-into ((out !f64-vec) (v f64) (dx f64) (bsgn f64) (k f64) (c f64) (d f64) (f f64) (sgn f64)) -> !f64-vec
-    (if (f64= bsgn -1.0)
-      (cf1-into-neg out v dx k c d f sgn)
-      (let* ((b (f64* dx (f64+ v k))) (c0 (f64+ b (f64/ bsgn c))) (cc (if (f64= c0 0.0) 1e-150 c0))
-             (d0 (f64+ b (f64* bsgn d))) (dd (f64/ 1.0 (if (f64= d0 0.0) 1e-150 d0))) (u (f64* cc dd))
-             (ff (f64* f u)) (s (if (f64< dd 0.0) (f64* -1.0 sgn) sgn)) (du (f64- u 1.0)))
-        (cond
-          ((f64< (abs-m du) 4.45e-16) (f64-vec-set (f64-vec-set out 0 (f64* bsgn ff)) 1 s))
-          ((or (f64> k 65536.0) (f64= k 65536.0)) (f64-vec-set (f64-vec-set out 0 (invalid)) 1 s))
-          (t (cf1-into out v dx bsgn (f64+ k 1.0) cc dd ff s))))))
+    (let* ((b (f64* dx (f64+ v k))) (c0 (f64+ b (f64/ bsgn c))) (cc (if (f64= c0 0.0) 1e-150 c0))
+           (d0 (f64+ b (f64* bsgn d))) (dd (f64/ 1.0 (if (f64= d0 0.0) 1e-150 d0))) (u (f64* cc dd))
+           (ff (f64* f u)) (s (if (f64< dd 0.0) (f64* -1.0 sgn) sgn)) (du (f64- u 1.0)))
+      (cond
+        ((f64< (abs-m du) 4.45e-16) (f64-vec-set (f64-vec-set out 0 (f64* bsgn ff)) 1 s))
+        ((or (f64> k 65536.0) (f64= k 65536.0)) (f64-vec-set (f64-vec-set out 0 (invalid)) 1 s))
+        (t (cf1-into out v dx bsgn (f64+ k 1.0) cc dd ff s)))))
 
   ;; Zero-boxing Temme sum writing (g0, h0) into out[0..1].
   (def- temme-sum-into ((k f64) (f f64) (p f64) (q f64) (c f64) (a f64) (b f64)

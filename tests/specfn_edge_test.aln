@@ -128,6 +128,8 @@
          (same-f64? (o/specfn-zeta-f64 x y) (res-f64 (o/specfn-zeta x y)))
          (same-f64? (f64-vec-ref jy 0) (f64-vec-ref jyr 0))
          (same-f64? (f64-vec-ref jy 1) (f64-vec-ref jyr 1))
+         (or (not (f64> y 0.0)) (same-f64? (f64-vec-ref jyr 0) (res-f64 (b/specfn-jv x y))))
+         (or (not (f64> y 0.0)) (same-f64? (f64-vec-ref jyr 1) (res-f64 (b/specfn-yv x y))))
          (same-f64? (f64-vec-ref ej 0) (f64-vec-ref ejr 0))
          (same-f64? (f64-vec-ref ej 1) (f64-vec-ref ejr 1))
          (same-f64? (f64-vec-ref ej 2) (f64-vec-ref ejr 2))
@@ -146,7 +148,14 @@
     ((check-unboxed-one i s) (check-unboxed (fx+ i 1) (fxand 2147483647 (fx+ 12345 (fx* s 1103515245)))))
     (t (error (cat "specfn unboxed API parity mismatch at trial " (str i))))))
 
-;; Verifies extreme-ratio, near-equal fast-path, and PV Carlson RJ duplication runs cleanly in O(1) stack.
+;; Verifies bitwise specfn-jy == (specfn-jv, specfn-yv) parity across Hankel (x >= 24) and CF1 (x < 24) regimes.
+(def- check-jy-bitwise-one ((v f64) (x f64)) -> bool
+  (let* ((jv (res-f64 (b/specfn-jv v x)))
+         (yv (res-f64 (b/specfn-yv v x)))
+         (jy (b/specfn-jy-into v x (f64-vec-make 2 0.0))))
+    (and (same-f64? (f64-vec-ref jy 0) jv) (same-f64? (f64-vec-ref jy 1) yv))))
+
+;; Verifies extreme-ratio, near-equal fast-path, PV Carlson RJ, and bitwise jy==(jv,yv) parity in O(1) stack.
 (def- check-rj-extreme () -> bool
   (let ((v (e/specfn-carlson-rj-f64 1.0e-200 1.0e-200 1.0e200 1.0e-200))
         (eq1 (e/specfn-carlson-rj-f64 1.0 1.0 1.0 1.0))
@@ -155,7 +164,11 @@
     (and (f64> v 1.0e99) (f64< v 2.0e100)
          (f64= eq1 1.0)
          (f64> near1 0.998) (f64< near1 0.999)
-         (f64= (f64- pv pv) 0.0))))
+         (f64= (f64- pv pv) 0.0)
+         (check-jy-bitwise-one -0.0042834158270089497 49.005616943888789)
+         (check-jy-bitwise-one 2.75 1021.81)
+         (check-jy-bitwise-one -13.25 1346.91)
+         (check-jy-bitwise-one 15.3 12.5))))
 
 ;; Deliberately keeps the allocations tiny, checking the guarded caps separately from allocation.
 (def main () -> str
