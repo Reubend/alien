@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 51 fns, 0 structs | 47 effectful]
+// [Alien pure view (go) | 53 fns, 0 structs | 48 effectful]
 // effects: sys-exec=24
 package alien
 
@@ -3022,6 +3022,92 @@ func xafStMacroThreadAndRefinement() any {
 	)
 }
 
+// Verify `xaf-format-source` succeeds, rewrites when `want-chg`, contains `needle`, and is fixed-point idempotent.
+// local
+func xafStCheckIdem(src string, flags []any, wantChg bool, needle string) bool {
+	ok1, chg1, out1 := xafFormatSource(src, flags)
+	if ((ok1 == nil) ||
+		(!(alEq((!(chg1 == nil)), wantChg))) ||
+		((alLen(needle) > 0) && (stringFind(out1, needle, 0) < 0))) {
+		return nil
+	} else {
+		ok2, chg2, out2 := xafFormatSource(out1, flags)
+		return ((!(ok2 == nil)) && (chg2 == nil) && alEqual(out2, out1))
+	}
+}
+
+// Regression: bounded single-line emit prevents O(3^d)/O(2^d) hangs, O(N) let flattening, and O(1)-stack deep-nesting guard.
+// local
+// !caps: (!io)
+func xafStHostileNestingAndLinearEmit() any {
+	all := []any{true, true, true, true, nil, nil}
+	fold := []any{true, true, true, true, true, nil}
+	inner := "(let ((a 1)) (let ((b 2)) (+ a b)))"
+	sCall := alCat("(def f () ", xafStRepeat(40, "(id ", nil), inner, xafStRepeat(40, ")", nil), ")\n")
+	sCond := alCat("(def f (x) ", xafStRepeat(30, "(cond (x ", nil), inner, xafStRepeat(30, ") (t 0))", nil), ")\n")
+	sThr := alCat("(def f () ", xafStRepeat(30, "(->> ", nil), inner, xafStRepeat(30, " g)", nil), ")\n")
+	sMv := alCat("(def f () ", xafStRepeat(30, "(bind (v) ", nil), inner, xafStRepeat(30, " v)", nil), ")\n")
+	sWh := alCat("(def f () ", xafStRepeat(30, "(when ", nil), inner, xafStRepeat(30, " 1 2)", nil), ")\n")
+	sIfc := alCat("(def f () ", xafStRepeat(30, "(if\n ; c\n ", nil), inner, xafStRepeat(30, " 1 2)", nil), ")\n")
+	sIm := alCat("(def f (x) ", xafStRepeat(30, "(if-match (Some v) ", nil), inner, xafStRepeat(30, " v 0)", nil), ")\n")
+	okLin := alAnd(
+		xafStCheckIdem(sCall, all, true, "(let*"),
+		func() any {
+			return alAnd(
+				xafStCheckIdem(sCond, all, true, "(let*"),
+				func() any {
+					return alAnd(
+						xafStCheckIdem(sThr, all, true, "(let*"),
+						func() any {
+							return alAnd(
+								xafStCheckIdem(sMv, all, true, "(let*"),
+								func() any {
+									return alAnd(
+										xafStCheckIdem(sWh, all, true, "(let*"),
+										func() any {
+											return alAnd(
+												xafStCheckIdem(sIfc, all, true, "(let*"),
+												func() any {
+													return xafStCheckIdem(sIm, all, true, "(let*")
+												},
+											)
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+		},
+	)
+	sLet := alCat("(def f () ", xafStRepeat(1500, "(let ((a 1)) ", nil), "a", xafStRepeat(1500, ")", nil), ")\n")
+	okLet := xafStCheckIdem(sLet, all, true, "(let* ((a 1)")
+	sDcall := alCat("(def f () ", xafStRepeat(45000, "(id ", nil), "1", xafStRepeat(45000, ")", nil), ")\n")
+	sDif := alCat("(def f (x) ", xafStRepeat(45000, "(if x 1 ", nil), "0", xafStRepeat(45000, ")", nil), ")\n")
+	sDmod := alCat(xafStRepeat(45000, "(module m ", nil), "(def f () 1)", xafStRepeat(45000, ")", nil), "\n")
+	okDeep := alAnd(
+		xafStCheckIdem(sDcall, all, nil, ""),
+		func() any {
+			return alAnd(
+				xafStCheckIdem(sDcall, fold, nil, ""),
+				func() any {
+					return alAnd(
+						xafStCheckIdem(sDif, all, nil, ""),
+						func() any {
+							return xafStCheckIdem(sDmod, fold, nil, "")
+						},
+					)
+				},
+			)
+		},
+	)
+	print(alCat(func() any { if alTruthy(okLin) { return "  [PASS] " }; return "  [FAIL] " }(), "emit-linear-no-exponential-blowup"))
+	print(alCat(func() any { if alTruthy(okLet) { return "  [PASS] " }; return "  [FAIL] " }(), "flatten-let-linear-1500-deep"))
+	print(alCat(func() any { if alTruthy(okDeep) { return "  [PASS] " }; return "  [FAIL] " }(), "deep-nesting-45k-no-stack-overflow"))
+	return alAnd(okLin, func() any { return alAnd(okLet, func() any { return okDeep }) })
+}
+
 // Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery.
 // !caps: (!io !fs !exec !try)
 func xafRunSelfTest() any {
@@ -3033,6 +3119,7 @@ func xafRunSelfTest() any {
 		xafStSpliceLiterals(),
 		xafStIoErrors(),
 		xafStMacroThreadAndRefinement(),
+		xafStHostileNestingAndLinearEmit(),
 		xafStAtomicGuards(),
 		xafStShebangEofStdout(),
 		xafStCliDiscoveryModes(),
@@ -3054,7 +3141,7 @@ func xafRunSelfTest() any {
 		xafRunWaveT21aSelfTests(),
 	)
 	if alTruthy(ok) {
-		print("[PASS] alien-fmt self-test: 308/308 cases passed")
+		print("[PASS] alien-fmt self-test: 311/311 cases passed")
 		return 0
 	} else {
 		print("[FAIL] alien-fmt self-test failed")

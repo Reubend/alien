@@ -461,7 +461,7 @@ func xafT18XformForm(_ nd: Any?, _ hn: String, _ items: Any?, _ bound: Any?, _ f
 
 /// Pretty-print a `(: p T)` type pattern on one line whenever comments permit.
 func xafT18EmitTyPat(_ src: Any?, _ nd: Any?, _ hdS: Any?, _ args: Any?, _ trail: Any?, _ col: Any?) -> Any? {
-    let inl = ((trail == nil && !(xafHasNl(hdS) != nil)) ? xafEmitInlineArgs(src, args, col + 1 + Int64(hdS.count), nil) : nil)
+    let inl = ((trail == nil && !(xafHasNl(hdS) != nil)) ? xafTryEmitInlineArgs(src, args, col + 1 + Int64(hdS.count), -1, nil) : nil)
     if inl != nil {
         return "(" + hdS + inl + ")"
     } else {
@@ -471,16 +471,14 @@ func xafT18EmitTyPat(_ src: Any?, _ nd: Any?, _ hdS: Any?, _ args: Any?, _ trail
 
 /// Pretty-print `if-some`/`when-some`/`if-match`/`when-match`: inline if <= 80 cols, else header + indented body.
 func xafT18EmitBindForm(_ src: Any?, _ nd: Any?, _ hdS: Any?, _ hn: String, _ args: Any?, _ trail: Any?, _ col: Any?) -> Any? {
-    let inl = ((trail == nil && !(xafHasNl(hdS) != nil)) ? xafEmitInlineArgs(src, args, col + 1 + Int64(hdS.count), nil) : nil)
+    let inl = ((trail == nil && !(xafHasNl(hdS) != nil)) ? xafTryEmitInlineArgs(src, args, col + 1 + Int64(hdS.count), 79, nil) : nil)
     if (inl != nil && (col + 2 + Int64(hdS.count) + Int64(inl.count)) <= 80) {
         return "(" + hdS + inl + ")"
     } else if (hn == "if-some" || hn == "when-some") {
         let a0It = args.0
-        let a0S = xafEmitItemBody(src, a0It, col + 2 + Int64(hdS.count))
-        let restS = xafEmitLinesLoop(src, args.1, col + 2, nil)
-        if (xafItemTriv(a0It) == nil &&
-            !(xafHasNl(a0S) != nil) &&
-            (col + 3 + Int64(hdS.count) + Int64(a0S.count)) <= 76) {
+        let a0S = (xafItemTriv(a0It) == nil ? xafTryEmitItemSingle(src, a0It, col + 2 + Int64(hdS.count), 75, true) : nil)
+        if (a0S != nil && (col + 3 + Int64(hdS.count) + Int64(a0S.count)) <= 76) {
+            let restS = xafEmitLinesLoop(src, args.1, col + 2, nil)
             return xafEmitClose("(" + hdS + " " + a0S + "\n" + restS, trail, col + 2)
         } else {
             return xafEmitClose("(" + hdS + "\n" + xafEmitLinesLoop(src, args, col + 2, nil), trail, col + 2)
@@ -488,21 +486,23 @@ func xafT18EmitBindForm(_ src: Any?, _ nd: Any?, _ hdS: Any?, _ hn: String, _ ar
     } else {
         let pIt = args.0
         let eIt = cadr(args)
-        let pS = xafEmitItemBody(src, pIt, col + 2 + Int64(hdS.count))
-        let eCol = col + 3 + Int64(hdS.count) + Int64(pS.count)
-        let eS = xafEmitItemBody(src, eIt, eCol)
-        let restS = xafEmitLinesLoop(src, cddr(args), col + 2, nil)
-        if (xafItemTriv(pIt) == nil &&
-            xafItemTriv(eIt) == nil &&
-            Int64(xafItemEol(pIt).count) == 0 &&
-            !(xafHasNl(pS) != nil) &&
-            !(xafHasNl(eS) != nil) &&
-            !(xafHasTrailingLineCmt(pS) != nil) &&
-            (eCol + Int64(eS.count)) <= 80) {
+        let pCol = col + 2 + Int64(hdS.count)
+        let pS = (xafItemTriv(pIt) == nil ? xafTryEmitItemSingle(src, pIt, pCol, 80, true) : nil)
+        let eCol = (pS == nil ? 0 : col + 3 + Int64(hdS.count) + Int64(pS.count))
+        let eS = ({
+            if (pS != nil &&
+                xafItemTriv(eIt) == nil &&
+                Int64(xafItemEol(pIt).count) == 0 &&
+                !(xafHasTrailingLineCmt(pS) != nil)) {
+                return xafTryEmitItemSingle(src, eIt, eCol, 80, true)
+            } else {
+                return nil
+            }
+        }())
+        if (eS != nil && (eCol + Int64(eS.count)) <= 80) {
+            let restS = xafEmitLinesLoop(src, cddr(args), col + 2, nil)
             return xafEmitClose("(" + hdS + " " + pS + " " + eS + "\n" + restS, trail, col + 2)
-        } else if (xafItemTriv(pIt) == nil &&
-            !(xafHasNl(pS) != nil) &&
-            (col + 3 + Int64(hdS.count) + Int64(pS.count)) <= 76) {
+        } else if (pS != nil && (col + 3 + Int64(hdS.count) + Int64(pS.count)) <= 76) {
             return xafEmitClose(
                 "(" + hdS + " " + pS + "\n" + xafEmitLinesLoop(src, args.1, col + 2, nil),
                 trail,

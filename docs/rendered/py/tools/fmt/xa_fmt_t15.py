@@ -274,7 +274,7 @@ def xaf_t15_emit_rec_lines(src, args, fcol, acc):
 # Pretty-print a `(record ...)` or `(!record ...)` node inline when <= 88 columns, else one field per line.
 def xaf_t15_emit_record(src, nd, hd_s, args, trail, col):
     inl = (
-        xaf_emit_inline_args(src, args, (col + 1 + al_len(hd_s)), None)
+        xaf_try_emit_inline_args(src, args, (col + 1 + al_len(hd_s)), 87, None)
         if ((trail is None) and (not al_truthy(xaf_has_nl(hd_s))))
         else None
     )
@@ -306,14 +306,18 @@ def xaf_t15_emit_where_hdr(src, nd, col):
     items = al_at(nd, 1)
     trail = al_at(nd, 2)
     flat = xaf_t18b_flat_effect_header(src, nd, col)
-    inl = (xaf_emit_inline_args(src, items, al_wrap((col + 1)), None) if (trail is None) else None)
+    inl = (
+        xaf_try_emit_inline_args(src, items, al_wrap((col + 1)), 80, None)
+        if (trail is None)
+        else None
+    )
     if ((not (flat is None)) and (al_wrap((col + al_len(flat))) <= 80)):
         return flat
     elif ((not (inl is None)) and ((col + 1 + al_len(inl)) <= 80)):
         return ("(" + al_sub(inl, 1, al_len(inl)) + ")")
     else:
         pre, w_it, ctrs = xaf_t15_split_where(items, None)
-        pre_inl = (None if (pre is None) else xaf_emit_inline_args(src, pre, al_wrap((col + 1)), None))
+        pre_inl = (None if (pre is None) else xaf_try_emit_inline_args(src, pre, al_wrap((col + 1)), -1, None))
         pre_s = ("" if (pre is None) else (al_sub(pre_inl, 1, al_len(pre_inl)) if ((not (pre_inl is None)) and (al_len(pre_inl) > 0)) else xaf_emit_lines_loop(src, pre, al_wrap((col + 2)), None)))
         w_s = xaf_emit_item_body(src, w_it, al_wrap((col + 2)))
         c0 = head(ctrs)

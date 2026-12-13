@@ -766,7 +766,19 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 
 /// Pretty-print a `(record ...)` or `(!record ...)` node inline when <= 88 columns, else one field per line.
 [[nodiscard]] AlVal xaf_t15_emit_record(auto src, [[maybe_unused]] auto nd, auto hd_s, auto args, auto trail, auto col) {
-  const auto inl = al_if((al_is_null(trail) && (!al_truthy(xaf_has_nl(hd_s)))), [&]() { return xaf_emit_inline_args(src, args, (col + int64_t{1} + al_len(hd_s)), nullptr); }, [&]() { return nullptr; });
+  const auto inl = [&]() -> AlVal {
+    if (al_is_null(trail) && (!al_truthy(xaf_has_nl(hd_s)))) {
+      return xaf_try_emit_inline_args(
+        src,
+        args,
+        (col + int64_t{1} + al_len(hd_s)),
+        int64_t{87},
+        nullptr
+      );
+    } else {
+      return nullptr;
+    }
+  }();
   if ((!al_is_null(inl)) && ((col + int64_t{2} + al_len(hd_s) + al_len(inl)) <= int64_t{88})) {
     return al_cat("(", hd_s, inl, ")");
   } else if (al_is_null(args)) {
@@ -804,14 +816,14 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   const auto items = al_at_c<1>(nd);
   const auto trail = al_at_c<2>(nd);
   const auto flat = xaf_t18b_flat_effect_header(src, nd, col);
-  const auto inl = al_if(al_is_null(trail), [&]() { return xaf_emit_inline_args(src, items, al_fx_add(col, int64_t{1}), nullptr); }, [&]() { return nullptr; });
+  const auto inl = al_if(al_is_null(trail), [&]() { return xaf_try_emit_inline_args(src, items, al_fx_add(col, int64_t{1}), int64_t{80}, nullptr); }, [&]() { return nullptr; });
   if ((!al_is_null(flat)) && (al_fx_add(col, al_len(flat)) <= int64_t{80})) {
     return flat;
   } else if ((!al_is_null(inl)) && ((col + int64_t{1} + al_len(inl)) <= int64_t{80})) {
     return al_cat("(", al_sub(inl, int64_t{1}, al_len(inl)), ")");
   } else {
     const auto [pre, w_it, ctrs] = xaf_t15_split_where(items, nullptr);
-    const auto pre_inl = al_if(al_is_null(pre), [&]() { return nullptr; }, [&]() { return xaf_emit_inline_args(src, pre, al_fx_add(col, int64_t{1}), nullptr); });
+    const auto pre_inl = al_if(al_is_null(pre), [&]() { return nullptr; }, [&]() { return xaf_try_emit_inline_args(src, pre, al_fx_add(col, int64_t{1}), int64_t{-1}, nullptr); });
     const auto pre_s = [&]() -> AlVal {
       if (al_is_null(pre)) {
         return "";

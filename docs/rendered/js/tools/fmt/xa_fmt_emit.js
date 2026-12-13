@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 66 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 75 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -185,6 +185,382 @@ function xafEmitLetBnds(src, bitems, bcol, acc, firstp) {
   }
 }
 
+/** Return the tighter of two column caps, where a negative cap means unbounded. */
+// local
+/** @param {bigint} a @param {bigint} b @returns {bigint} */
+function xafMinEnd(a, b) {
+  if ((a < 0n)) {
+    return b;
+  } else if ((b < 0n)) {
+    return a;
+  } else if ((a < b)) {
+    return a;
+  } else {
+    return b;
+  }
+}
+
+/** Return true when `end-col` fits within optional column cap `max-end` (negative means unbounded). */
+// local
+/** @param {bigint} endCol @param {bigint} maxEnd @returns {boolean} */
+function xafFitsEndP(endCol, maxEnd) {
+  return (al_bool((maxEnd < 0n)) || al_bool((endCol <= maxEnd)));
+}
+
+/** Render a single CST item onto one line within `max-end`, or nil if multiline, over budget, or disallowed EOL comment. */
+/** @param {bigint} col @param {bigint} maxEnd @param {boolean} allowEol */
+function xafTryEmitItemSingle(src, it, col, maxEnd, allowEol) {
+  const eol = xafItemEol(it);
+  const el = al_len(eol);
+  if (((!al_truthy(allowEol)) && (el > 0n))) {
+    return null;
+  } else {
+    const ndMax = (((maxEnd < 0n) || (el === 0n)) ? maxEnd : al_wrap((maxEnd - al_wrap((el + 1n)))));
+    const s = xafTryEmitSingle(src, xafItemNode(it), col, ndMax);
+    if ((s === null)) {
+      return null;
+    } else if ((el > 0n)) {
+      return (s + " " + eol);
+    } else {
+      return s;
+    }
+  }
+}
+
+/** Render call arguments onto one line with bounded column budget `max-end`, returning nil in O(1) once exceeded. */
+/** @param {bigint} col @param {bigint} maxEnd */
+function xafTryEmitInlineArgs(src, items, col, maxEnd, acc) {
+  if ((items === null)) {
+    return bytesConcat(reverse(acc));
+  } else {
+    const it = head(items);
+    const tr = xafItemTriv(it);
+    const eol = xafItemEol(it);
+    if (((!(tr === null)) || (al_len(eol) > 0n) || ((maxEnd >= 0n) && (col >= maxEnd)))) {
+      return null;
+    } else {
+      const itemMax = ((maxEnd < 0n) ? -1n : al_wrap((maxEnd - 1n)));
+      const s = xafTryEmitSingle(src, xafItemNode(it), col, itemMax);
+      if ((s === null)) {
+        return null;
+      } else {
+        return xafTryEmitInlineArgs(src, tail(items), (col + 1n + al_len(s)), maxEnd, cons((" " + s), acc));
+      }
+    }
+  }
+}
+
+/** True when a synthetic list node's special-form layout always emits at least one newline. */
+// local
+/** @returns {boolean} */
+function xafListAlwaysMlP(hn, args) {
+  if ((hn === null)) {
+    return null;
+  } else if (((al_equal(hn, "let") || al_equal(hn, "let*") || al_equal(hn, "par-let")) &&
+    pairp(args) &&
+    pairp(tail(args)) &&
+    al_eq(al_at(xafItemNode(head(args)), 0n), sym("list")))) {
+    return true;
+  } else if ((al_equal(hn, "->>") && pairp(args) && pairp(tail(args)))) {
+    return true;
+  } else if ((al_equal(hn, "cond") && pairp(args))) {
+    return true;
+  } else if ((al_equal(hn, "if") && (xafListLen(args) >= 2n))) {
+    return true;
+  } else if ((al_truthy(xafDefunHeadP(hn)) &&
+    (xafListLen(args) >= 3n) &&
+    (!al_truthy(xafItemHasCmtsP(head(args)))) &&
+    (!al_truthy(xafItemHasCmtsP(head(tail(args))))))) {
+    return true;
+  } else if (((al_equal(hn, "mv-let") || al_equal(hn, "bind")) &&
+    (xafListLen(args) >= 3n) &&
+    (!al_truthy(xafItemHasCmtsP(head(args)))))) {
+    return true;
+  } else if ((al_equal(hn, "lambda") && pairp(args) && (!al_truthy(xafItemHasCmtsP(head(args)))))) {
+    const [_lhdr, lbody] = xafSkipLambdaHeader(tail(args));
+    return al_bool((!(lbody === null)));
+  } else if ((pairp(args) &&
+    pairp(tail(args)) &&
+    (al_equal(hn, "case") || al_equal(hn, "match") || al_equal(hn, "module")) &&
+    (!al_truthy(xafItemHasCmtsP(head(args)))))) {
+    return true;
+  } else if ((pairp(args) &&
+    al_truthy(xafTraitImplHeadP(hn)) &&
+    al_eq(al_at(xafItemNode(head(args)), 0n), sym("list")))) {
+    const [_hdr, members] = xafSplitTraitImplHdr(hn, args);
+    return al_bool((!(members === null)));
+  } else if ((pairp(args) &&
+    (al_equal(hn, "progn") || al_equal(hn, "with-arena") || al_equal(hn, "recv-match")))) {
+    return true;
+  } else if (al_truthy((() => {
+    const bn = xafBaseSymName(hn);
+    return (
+      pairp(args) &&
+      (
+        al_bool((xafListLen(args) >= 3n)) &&
+        (
+          al_equal(bn, "if-let") ||
+          (al_equal(bn, "when") || (al_equal(bn, "unless") || al_equal(bn, "when-let")))
+        )
+      )
+    );
+  })())) {
+    return true;
+  } else {
+    return null;
+  }
+}
+
+/** Emit a synthetic `(hd arg ...)` list onto one line within `lim`, or nil if it wraps or exceeds budget. */
+// local
+/** @param {bigint} col @param {bigint} lim */
+function xafTryEmitListInline(src, hdNd, args, trail, col, lim) {
+  if (((lim >= 0n) && (al_wrap((col + 2n)) >= lim))) {
+    return null;
+  } else {
+    const hdMax = ((lim < 0n) ? -1n : al_wrap((lim - ((args === null) ? 1n : 2n))));
+    const hdS = xafTryEmitSingle(src, hdNd, al_wrap((col + 1n)), hdMax);
+    if ((hdS === null)) {
+      return null;
+    } else if ((args === null)) {
+      if (((!(xafStripBlankTriv(trail, null) === null)) ||
+        al_truthy(xafHasTrailingLineCmt(hdS)) ||
+        (!(al_truthy(xafFitsEndP((col + 2n + al_len(hdS)), lim)))))) {
+        return null;
+      } else {
+        return ("(" + hdS + ")");
+      }
+    } else if ((!(trail === null))) {
+      return null;
+    } else {
+      const inl = xafTryEmitInlineArgs(src, args, (col + 1n + al_len(hdS)), ((lim < 0n) ? -1n : al_wrap((lim - 1n))), null);
+      if (((!(inl === null)) && al_truthy(xafFitsEndP((col + 2n + al_len(hdS) + al_len(inl)), lim)))) {
+        return ("(" + hdS + inl + ")");
+      } else {
+        return null;
+      }
+    }
+  }
+}
+
+/** Emit a synthetic list CST node onto one line within `max-end`, returning nil in O(1) when multiline. */
+// local
+/** @param {bigint} col @param {bigint} maxEnd */
+function xafTryEmitListSingle(src, nd, col, maxEnd) {
+  const items = al_at(nd, 1n);
+  const trail = al_at(nd, 2n);
+  if ((items === null)) {
+    if (((xafStripBlankTriv(trail, null) === null) &&
+      al_truthy(xafFitsEndP(al_wrap((col + 2n)), maxEnd)))) {
+      return "()";
+    } else {
+      return null;
+    }
+  } else {
+    const hdIt = head(items);
+    const hdNd = xafItemNode(hdIt);
+    const hn = xafSymLow(hdNd);
+    const args = tail(items);
+    const tag = al_vec_get_or(nd, 6n, null);
+    if ((al_truthy(xafItemHasCmtsP(hdIt)) || al_truthy(xafListAlwaysMlP(hn, args)))) {
+      return null;
+    } else if ((al_equal(hn, "->>") && pairp(args))) {
+      const initIt = head(args);
+      if (((!(xafStripBlankTriv(xafItemTriv(initIt), null) === null)) ||
+        (!(xafStripBlankTriv(trail, null) === null)))) {
+        return null;
+      } else {
+        const is = xafTryEmitItemSingle(src, initIt, al_wrap((col + 5n)), ((maxEnd < 0n) ? -1n : al_wrap((maxEnd - 1n))), null);
+        if (((!(is === null)) &&
+          (!al_truthy(xafHasTrailingLineCmt(is))) &&
+          al_truthy(xafFitsEndP((col + 6n + al_len(is)), maxEnd)))) {
+          return ("(->> " + is + ")");
+        } else {
+          return null;
+        }
+      }
+    } else if ((al_equal(hn, "cond") && (args === null))) {
+      if (((xafStripBlankTriv(trail, null) === null) &&
+        al_truthy(xafFitsEndP(al_wrap((col + 6n)), maxEnd)))) {
+        return "(cond)";
+      } else {
+        return null;
+      }
+    } else if (((al_equal(hn, "progn") || al_equal(hn, "with-arena") || al_equal(hn, "recv-match")) &&
+      (args === null))) {
+      return xafTryEmitListInline(src, hdNd, null, trail, col, maxEnd);
+    } else if ((pairp(args) &&
+      (tail(args) === null) &&
+      (al_equal(hn, "case") ||
+        al_equal(hn, "match") ||
+        al_equal(hn, "module") ||
+        al_equal(hn, "lambda")) &&
+      (!al_truthy(xafItemHasCmtsP(head(args)))))) {
+      if ((!(xafStripBlankTriv(trail, null) === null))) {
+        return null;
+      } else {
+        const hdS = xafTryEmitSingle(src, hdNd, al_wrap((col + 1n)), ((maxEnd < 0n) ? -1n : al_wrap((maxEnd - 2n))));
+        const a0S = (
+          (hdS === null)
+            ? null
+            : xafTryEmitItemSingle(src, head(args), (col + al_len(hn) + 2n), ((maxEnd < 0n) ? -1n : al_wrap((maxEnd - 1n))), null)
+        );
+        if (((!(a0S === null)) &&
+          (!al_truthy(xafHasTrailingLineCmt(a0S))) &&
+          al_truthy(xafFitsEndP((col + 3n + al_len(hdS) + al_len(a0S)), maxEnd)))) {
+          return ("(" + hdS + " " + a0S + ")");
+        } else {
+          return null;
+        }
+      }
+    } else if ((pairp(args) &&
+      al_truthy(xafTraitImplHeadP(hn)) &&
+      al_eq(al_at(xafItemNode(head(args)), 0n), sym("list")))) {
+      return null;
+    } else if (al_eq(tag, sym("type-rec"))) {
+      return xafTryEmitListInline(src, hdNd, args, trail, col, xafMinEnd(maxEnd, 88n));
+    } else if (al_eq(tag, sym("t15-where-hdr"))) {
+      const lim = xafMinEnd(maxEnd, 80n);
+      const flat = xafT18bFlatEffectHeader(src, nd, col);
+      if (((!(flat === null)) &&
+        (!al_truthy(xafHasNl(flat))) &&
+        al_truthy(xafFitsEndP(al_wrap((col + al_len(flat))), lim)))) {
+        return flat;
+      } else if ((!(trail === null))) {
+        return null;
+      } else {
+        const inl = xafTryEmitInlineArgs(src, items, al_wrap((col + 1n)), lim, null);
+        if (((!(inl === null)) && al_truthy(xafFitsEndP((col + 1n + al_len(inl)), lim)))) {
+          return ("(" + al_sub(inl, 1n, al_len(inl)) + ")");
+        } else {
+          return null;
+        }
+      }
+    } else if (al_eq(tag, sym("t18-ty-pat"))) {
+      return xafTryEmitListInline(src, hdNd, args, trail, col, maxEnd);
+    } else if (al_eq(tag, sym("t18-bind-form"))) {
+      return xafTryEmitListInline(src, hdNd, args, trail, col, xafMinEnd(maxEnd, 80n));
+    } else if (al_eq(tag, sym("t21-len"))) {
+      const flat = xafT21FlatLenNode(src, nd, col);
+      if ((!(flat === null))) {
+        if (((!al_truthy(xafHasNl(flat))) && al_truthy(xafFitsEndP(al_wrap((col + al_len(flat))), maxEnd)))) {
+          return flat;
+        } else {
+          return null;
+        }
+      } else {
+        return xafTryEmitListInline(src, hdNd, args, trail, col, xafMinEnd(maxEnd, 80n));
+      }
+    } else if (al_eq(tag, sym("t21a-newtype"))) {
+      const lim = xafMinEnd(maxEnd, 88n);
+      const n = xafListLen(args);
+      if (((trail === null) && ((n === 2n) || (n === 3n)))) {
+        return xafTryEmitListInline(src, hdNd, args, null, col, lim);
+      } else {
+        return null;
+      }
+    } else {
+      const budget = (al_eq(tag, sym("type-or")) ? 88n : 80n);
+      return xafTryEmitListInline(src, hdNd, args, trail, col, xafMinEnd(maxEnd, budget));
+    }
+  }
+}
+
+/** Emit a synthetic dotted-pair CST node onto one line within `max-end`, or nil if multiline or over budget. */
+// local
+/** @param {bigint} col @param {bigint} maxEnd */
+function xafTryEmitDotSingle(src, nd, col, maxEnd) {
+  const items = al_at(nd, 1n);
+  const tailIt = al_at(nd, 2n);
+  const trail = al_at(nd, 3n);
+  if (((!(trail === null)) || (!(xafItemTriv(tailIt) === null)) || (al_len(xafItemEol(tailIt)) > 0n))) {
+    return null;
+  } else {
+    const dotLim = xafMinEnd(((maxEnd < 0n) ? 80n : al_wrap((maxEnd + 1n))), 80n);
+    const inlHd = xafTryEmitInlineArgs(src, items, al_wrap((col + 1n)), al_wrap((dotLim - 4n)), null);
+    if ((inlHd === null)) {
+      return null;
+    } else {
+      const tCol = (col + 4n + al_len(inlHd));
+      const tS = xafTryEmitSingle(src, xafItemNode(tailIt), tCol, al_wrap((dotLim - 1n)));
+      if (((!(tS === null)) &&
+        ((col + 5n + al_len(inlHd) + al_len(tS)) <= 80n) &&
+        al_truthy(xafFitsEndP((col + 4n + al_len(inlHd) + al_len(tS)), maxEnd)))) {
+        return ("(" + al_sub(inlHd, 1n, al_len(inlHd)) + " . " + tS + ")");
+      } else {
+        return null;
+      }
+    }
+  }
+}
+
+/** Emit a CST node onto a single line within optional column cap `max-end`, or return nil in O(<=88) steps. */
+/** @param {bigint} col @param {bigint} maxEnd */
+function xafTryEmitSingle(src, nd, col, maxEnd) {
+  const st = xafNodeStart(nd);
+  if ((st >= 0n)) {
+    const en = xafNodeEnd(nd);
+    const n = al_wrap((en - st));
+    if (((!(al_truthy(xafFitsEndP(al_wrap((col + n)), maxEnd)))) ||
+      (bytesFindByteIn(src, st, en, 10n) >= 0n))) {
+      return null;
+    } else {
+      return al_sub(src, st, en);
+    }
+  } else {
+    const k = al_at(nd, 0n);
+    if (al_eq(k, sym("atom"))) {
+      const raw = al_at(nd, 1n);
+      if (((!(al_truthy(xafFitsEndP(al_wrap((col + al_len(raw))), maxEnd)))) || al_truthy(xafHasNl(raw)))) {
+        return null;
+      } else {
+        return raw;
+      }
+    } else if (al_eq(k, sym("quote"))) {
+      const qi = al_at(nd, 2n);
+      const qstr = al_at(nd, 1n);
+      const qtr = xafStripBlankTriv(xafItemTriv(qi), null);
+      if ((!(qtr === null))) {
+        return null;
+      } else {
+        const s = xafTryEmitItemSingle(src, qi, al_wrap((col + al_len(qstr))), maxEnd, true);
+        if ((s === null)) {
+          return null;
+        } else {
+          return (qstr + s);
+        }
+      }
+    } else if (al_eq(k, sym("dot"))) {
+      return xafTryEmitDotSingle(src, nd, col, maxEnd);
+    } else if (al_eq(k, sym("vec"))) {
+      const items = al_at(nd, 1n);
+      const trail = al_at(nd, 2n);
+      if ((items === null)) {
+        if (((xafStripBlankTriv(trail, null) === null) &&
+          al_truthy(xafFitsEndP(al_wrap((col + 3n)), maxEnd)))) {
+          return "#()";
+        } else {
+          return null;
+        }
+      } else if ((!(trail === null))) {
+        return null;
+      } else {
+        const lim = xafMinEnd(maxEnd, 78n);
+        const inl = xafTryEmitInlineArgs(src, items, al_wrap((col + 2n)), lim, null);
+        if (((!(inl === null)) && al_truthy(xafFitsEndP((col + 2n + al_len(inl)), lim)))) {
+          return ("#(" + al_sub(inl, 1n, al_len(inl)) + ")");
+        } else {
+          return null;
+        }
+      }
+    } else if (al_eq(k, sym("list"))) {
+      return xafTryEmitListSingle(src, nd, col, maxEnd);
+    } else {
+      return null;
+    }
+  }
+}
+
 /** Render one `cond` clause inline if short and comment-free, otherwise as a multi-line indented block. */
 function xafEmitCondClause(src, ci, col) {
   const cnd = xafItemNode(ci);
@@ -203,30 +579,18 @@ function xafEmitCondClause(src, ci, col) {
       const tTr = xafStripBlankTriv(xafItemTriv(tIt), null);
       const ts = xafEmitItemBody(src, tIt, al_wrap((col + 1n)));
       const bTr = xafItemTriv(bIt);
-      const bsInline = xafEmitItemBody(src, bIt, (col + 2n + al_len(ts)));
-      const inlineOk = (
-        al_bool((tTr === null)) &&
-        (
-          al_bool((bTr === null)) &&
-          (
-            al_bool((al_at(cnd, 2n) === null)) &&
-            (
-              al_bool((!al_truthy(xafHasNl(ts)))) &&
-              (
-                al_bool((!al_truthy(xafHasTrailingLineCmt(ts)))) &&
-                (
-                  al_bool((!al_truthy(xafHasNl(bsInline)))) &&
-                  (
-                    al_bool((!al_truthy(xafHasTrailingLineCmt(bsInline)))) &&
-                    al_bool(((col + 3n + al_len(ts) + al_len(bsInline)) <= 78n))
-                  )
-                )
-              )
-            )
-          )
-        )
+      const bsInline = (
+        ((tTr === null) &&
+          (bTr === null) &&
+          (al_at(cnd, 2n) === null) &&
+          (!al_truthy(xafHasNl(ts))) &&
+          (!al_truthy(xafHasTrailingLineCmt(ts))))
+          ? xafTryEmitItemSingle(src, bIt, (col + 2n + al_len(ts)), 77n, null)
+          : null
       );
-      if (al_truthy(inlineOk)) {
+      if (((!(bsInline === null)) &&
+        (!al_truthy(xafHasTrailingLineCmt(bsInline))) &&
+        ((col + 3n + al_len(ts) + al_len(bsInline)) <= 78n))) {
         return (tr + xafSpaces(col) + "(" + ts + " " + bsInline + ")" + eolS);
       } else {
         const bcol = al_wrap((col + 1n));
@@ -320,10 +684,9 @@ function xafEmitDefunHdr(src, hdr, col, hdrCol) {
   if ((hdr === null)) {
     return "";
   } else {
-    const hs = xafEmitInlineArgs(src, hdr, hdrCol, null);
-    if (((!(hs === null)) &&
-      ((al_wrap((hdrCol + al_len(hs))) <= 88n) ||
-        (!(al_eq(al_vec_get_or(xafItemNode(head(hdr)), 7n, null), sym("t12-ret"))))))) {
+    const lim = (al_eq(al_vec_get_or(xafItemNode(head(hdr)), 7n, null), sym("t12-ret")) ? 88n : -1n);
+    const hs = xafTryEmitInlineArgs(src, hdr, hdrCol, lim, null);
+    if (((!(hs === null)) && ((lim < 0n) || (al_wrap((hdrCol + al_len(hs))) <= 88n)))) {
       return hs;
     } else {
       const hcol = al_wrap((col + 2n));
@@ -394,26 +757,16 @@ function xafEmitTraitImpl(src, hn, args, hdS, trail, col) {
 /** Pretty-print a dotted-pair CST node inline when short and comment-free, else multi-line. */
 // local
 function xafEmitDotNode(src, nd, col) {
-  const items = al_at(nd, 1n);
-  const tailIt = al_at(nd, 2n);
-  const trail = al_at(nd, 3n);
-  const inlHd = ((trail === null) ? xafEmitInlineArgs(src, items, al_wrap((col + 1n)), null) : null);
-  const tTr = xafItemTriv(tailIt);
-  const tEol = xafItemEol(tailIt);
-  const tS = (
-    ((!(inlHd === null)) && (tTr === null) && (al_len(tEol) === 0n))
-      ? xafEmitNode(src, xafItemNode(tailIt), (col + 4n + al_len(inlHd)))
-      : null
-  );
-  if (((!(inlHd === null)) &&
-    (!(tS === null)) &&
-    (!al_truthy(xafHasNl(tS))) &&
-    ((col + 5n + al_len(inlHd) + al_len(tS)) <= 80n))) {
-    return ("(" + al_sub(inlHd, 1n, al_len(inlHd)) + " . " + tS + ")");
+  const inl = xafTryEmitDotSingle(src, nd, col, 80n);
+  if ((!(inl === null))) {
+    return inl;
   } else {
+    const items = al_at(nd, 1n);
+    const tailIt = al_at(nd, 2n);
+    const trail = al_at(nd, 3n);
     const bcol = al_wrap((col + 2n));
     const hdS = xafEmitLinesLoop(src, items, bcol, null);
-    const tTrS = xafEmitTriv(tTr, bcol, null);
+    const tTrS = xafEmitTriv(xafItemTriv(tailIt), bcol, null);
     const tBs = xafEmitItemBody(src, tailIt, al_wrap((bcol + 2n)));
     return xafEmitClose(("(\n" + hdS + "\n" + tTrS + xafSpaces(bcol) + ". " + tBs), trail, bcol);
   }
@@ -449,18 +802,18 @@ function xafEmitListThread(src, args, trail, col) {
   const initIt = head(args);
   const steps = tail(args);
   const initTr = xafStripBlankTriv(xafItemTriv(initIt), null);
-  const initS = xafEmitItemBody(src, initIt, al_wrap((col + 5n)));
   if ((steps === null)) {
     if ((initTr === null)) {
-      return xafEmitClose(("(->> " + initS), trail, al_wrap((col + 2n)));
+      return xafEmitClose(("(->> " + xafEmitItemBody(src, initIt, al_wrap((col + 5n)))), trail, al_wrap((col + 2n)));
     } else {
       return xafEmitClose(("(->>\n" + xafEmitTriv(initTr, al_wrap((col + 2n)), null) + xafSpaces(al_wrap((col + 2n))) + xafEmitItemBody(src, initIt, al_wrap((col + 2n)))), trail, al_wrap((col + 2n)));
     }
   } else {
     const stS = xafEmitLinesLoop(src, steps, al_wrap((col + 2n)), null);
+    const initInl = ((initTr === null) ? xafTryEmitItemSingle(src, initIt, al_wrap((col + 5n)), -1n, true) : null);
     const hdr = (
-      ((initTr === null) && (!al_truthy(xafHasNl(initS))))
-        ? ("(->> " + initS + "\n")
+      (!(initInl === null))
+        ? ("(->> " + initInl + "\n")
         : ("(->>\n" + xafEmitTriv(initTr, al_wrap((col + 2n)), null) + xafSpaces(al_wrap((col + 2n))) + xafEmitItemBody(src, initIt, al_wrap((col + 2n))) + "\n")
     );
     return xafEmitClose((hdr + stS), trail, al_wrap((col + 2n)));
@@ -488,13 +841,12 @@ function xafEmitListDefun(src, hdS, hn, args, trail, col) {
 function xafEmitListMvlet(src, hdS, hn, args, trail, col) {
   const vsS = xafEmitItemBody(src, head(args), (col + al_len(hn) + 2n));
   const prIt = head(tail(args));
-  const prS = xafEmitItemBody(src, prIt, (col + al_len(hn) + 3n + al_len(vsS)));
+  const prCol = (col + al_len(hn) + 3n + al_len(vsS));
+  const prInl = ((xafItemTriv(prIt) === null) ? xafTryEmitItemSingle(src, prIt, prCol, 83n, true) : null);
   const bS = xafEmitLinesLoop(src, tail(tail(args)), al_wrap((col + 2n)), null);
   const hdr = (
-    ((xafItemTriv(prIt) === null) &&
-      (!al_truthy(xafHasNl(prS))) &&
-      ((col + al_len(hn) + 4n + al_len(vsS) + al_len(prS)) <= 84n))
-      ? ("(" + hdS + " " + vsS + " " + prS + "\n")
+    ((!(prInl === null)) && ((prCol + 1n + al_len(prInl)) <= 84n))
+      ? ("(" + hdS + " " + vsS + " " + prInl + "\n")
       : ("(" + hdS + " " + vsS + "\n" + xafEmitTriv(xafItemTriv(prIt), al_wrap((col + 2n)), null) + xafSpaces(al_wrap((col + 2n))) + xafEmitItemBody(src, prIt, al_wrap((col + 2n))) + "\n")
   );
   return xafEmitClose((hdr + bS), trail, al_wrap((col + 2n)));
@@ -506,7 +858,7 @@ function xafEmitListDefault(src, nd, hdS, args, trail, col) {
   const budget = (al_eq(al_vec_get_or(nd, 6n, null), sym("type-or")) ? 88n : 80n);
   const inl = (
     ((trail === null) && (!al_truthy(xafHasNl(hdS))))
-      ? xafEmitInlineArgs(src, args, (col + 1n + al_len(hdS)), null)
+      ? xafTryEmitInlineArgs(src, args, (col + 1n + al_len(hdS)), al_wrap((budget - 1n)), null)
       : null
   );
   if (((!(inl === null)) && ((col + 2n + al_len(hdS) + al_len(inl)) <= budget))) {
@@ -515,10 +867,9 @@ function xafEmitListDefault(src, nd, hdS, args, trail, col) {
     return xafEmitClose(("(" + hdS), trail, al_wrap((col + 2n)));
   } else {
     const a0It = head(args);
-    const a0S = xafEmitItemBody(src, a0It, (col + 2n + al_len(hdS)));
-    if (((xafItemTriv(a0It) === null) &&
-      (!al_truthy(xafHasNl(a0S))) &&
-      ((col + 3n + al_len(hdS) + al_len(a0S)) <= 76n))) {
+    const a0Col = (col + 2n + al_len(hdS));
+    const a0S = ((xafItemTriv(a0It) === null) ? xafTryEmitItemSingle(src, a0It, a0Col, 75n, true) : null);
+    if (((!(a0S === null)) && ((col + 3n + al_len(hdS) + al_len(a0S)) <= 76n))) {
       const restS = (
         (tail(args) === null)
           ? ""
@@ -570,12 +921,11 @@ function xafEmitListNode(src, nd, col) {
       }
     } else if ((al_equal(hn, "if") && (xafListLen(args) >= 2n))) {
       const tIt = head(args);
-      const tS = xafEmitItemBody(src, tIt, al_wrap((col + 4n)));
       const tTr = xafStripBlankTriv(xafItemTriv(tIt), null);
       const bS = xafEmitLinesLoop(src, tail(args), al_wrap((col + 2n)), null);
       const hdr = (
         (tTr === null)
-          ? ("(if " + tS + "\n")
+          ? ("(if " + xafEmitItemBody(src, tIt, al_wrap((col + 4n))) + "\n")
           : ("(if\n" + xafEmitTriv(tTr, al_wrap((col + 2n)), null) + xafSpaces(al_wrap((col + 2n))) + xafEmitItemBody(src, tIt, al_wrap((col + 2n))) + "\n")
       );
       return xafEmitClose((hdr + bS), trail, al_wrap((col + 2n)));
@@ -630,11 +980,13 @@ function xafEmitListNode(src, nd, col) {
       );
     })())) {
       const a0It = head(args);
-      const a0S = xafEmitItemBody(src, a0It, (col + 2n + al_len(hdS)));
-      const restS = xafEmitLinesLoop(src, tail(args), al_wrap((col + 2n)), null);
-      if (((xafItemTriv(a0It) === null) &&
-        (!al_truthy(xafHasNl(a0S))) &&
-        ((col + 3n + al_len(hdS) + al_len(a0S)) <= 76n))) {
+      const a0S = (
+        (xafItemTriv(a0It) === null)
+          ? xafTryEmitItemSingle(src, a0It, (col + 2n + al_len(hdS)), 75n, true)
+          : null
+      );
+      if (((!(a0S === null)) && ((col + 3n + al_len(hdS) + al_len(a0S)) <= 76n))) {
+        const restS = xafEmitLinesLoop(src, tail(args), al_wrap((col + 2n)), null);
         return xafEmitClose(("(" + hdS + " " + a0S + "\n" + restS), trail, al_wrap((col + 2n)));
       } else {
         return xafEmitClose(("(" + hdS + "\n" + xafEmitLinesLoop(src, args, al_wrap((col + 2n)), null)), trail, al_wrap((col + 2n)));
@@ -687,7 +1039,7 @@ function xafEmitNode(src, nd, col) {
       if ((items === null)) {
         return xafEmitClose("#(", trail, al_wrap((col + 2n)));
       } else {
-        const inl = ((trail === null) ? xafEmitInlineArgs(src, items, al_wrap((col + 2n)), null) : null);
+        const inl = ((trail === null) ? xafTryEmitInlineArgs(src, items, al_wrap((col + 2n)), 78n, null) : null);
         if (((!(inl === null)) && ((col + 2n + al_len(inl)) <= 78n))) {
           return ("#(" + al_sub(inl, 1n, al_len(inl)) + ")");
         } else {
@@ -1279,6 +1631,8 @@ function xafStreamCheckLoop(src, pos, n, ls, b0, flags, chkInd) {
         ((!(xafIndGapEdits(src, pos, xafNodeStart(nd), 0n, 0n, null) === null)) ||
           (!(xafIndTopEdits(src, nd) === null))))) {
         return [sym("changed"), nextPos, nextLs];
+      } else if (al_truthy(xafNodeDepthGtP(nd, 2048n))) {
+        return [sym("ok"), nextPos, nextLs];
       } else if (al_equal(xafListHeadLow(nd), "type")) {
         const [chg, _nd2] = xafXformTypeDeclNode(nd, b0, flags);
         return [(al_truthy(chg) ? sym("changed") : sym("ok")), nextPos, nextLs];

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 140 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 144 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -1391,7 +1391,8 @@ export function xafCollectTopPass1(items: unknown, bmap: unknown, mmods: unknown
 }
 
 /** Second-pass scan resolving `(import ...)` forms to propagate module macro visibility and external-import flags. */
-export function xafCollectImportsPass2(items: unknown, mmods: unknown, bmap: unknown): unknown {
+// local
+function xafCollectImportsPass2In(items: unknown, mmods: unknown, bmap: unknown, inMod: boolean): unknown {
   if ((items === null)) {
     return bmap;
   } else {
@@ -1402,9 +1403,9 @@ export function xafCollectImportsPass2(items: unknown, mmods: unknown, bmap: unk
       if ((al_equal(hn, "import") && pairp(tail(xs)))) {
         const modn = xafSymLow(xafItemNode(head(tail(xs))));
         if ((modn === null)) {
-          return xafCollectImportsPass2(tail(items), mmods, bmap);
+          return xafCollectImportsPass2In(tail(items), mmods, bmap, inMod);
         } else if ((!mmods.has(modn))) {
-          return xafCollectImportsPass2(tail(items), mmods, mapPut(bmap, sym("__xaf_ext_imp__"), true));
+          return xafCollectImportsPass2In(tail(items), mmods, mapPut(bmap, sym("__xaf_ext_imp__"), true), inMod);
         } else {
           const mmacs = al_map_get_or(mmods, modn, null);
           const rest = tail(tail(xs));
@@ -1418,17 +1419,22 @@ export function xafCollectImportsPass2(items: unknown, mmods: unknown, bmap: unk
               return xafAddMacNames(al, mmacs, bmap);
             }
           })() : xafAddMacNames(null, mmacs, bmap));
-          return xafCollectImportsPass2(tail(items), mmods, b2);
+          return xafCollectImportsPass2In(tail(items), mmods, b2, inMod);
         }
-      } else if ((al_equal(hn, "module") && pairp(tail(xs)) && pairp(tail(tail(xs))))) {
-        return xafCollectImportsPass2(tail(items), mmods, xafCollectImportsPass2(tail(tail(xs)), mmods, bmap));
+      } else if (((!al_truthy(inMod)) && al_equal(hn, "module") && pairp(tail(xs)) && pairp(tail(tail(xs))))) {
+        return xafCollectImportsPass2In(tail(items), mmods, xafCollectImportsPass2In(tail(tail(xs)), mmods, bmap, true), null);
       } else {
-        return xafCollectImportsPass2(tail(items), mmods, bmap);
+        return xafCollectImportsPass2In(tail(items), mmods, bmap, inMod);
       }
     } else {
-      return xafCollectImportsPass2(tail(items), mmods, bmap);
+      return xafCollectImportsPass2In(tail(items), mmods, bmap, inMod);
     }
   }
+}
+
+/** Second-pass scan resolving top-level and direct module `(import ...)` forms without unbounded nested-module recursion. */
+export function xafCollectImportsPass2(items: unknown, mmods: unknown, bmap: unknown): unknown {
+  return xafCollectImportsPass2In(items, mmods, bmap, null);
 }
 
 /** Collect direct `(type ...)` alias definitions and nominal `struct`/`data` declarations in one scope. */
@@ -3203,11 +3209,54 @@ export function xafTryThreadLetstar(hdIt: unknown, bndsIt: unknown, bodyIt: unkn
   }
 }
 
+/** Push CST item child nodes at `depth` onto the explicit depth-check worklist. */
+// local
+function xafDepthPushItems(items: readonly (readonly unknown[])[], depth: bigint, stk: readonly [unknown, unknown][]): readonly [unknown, unknown][] {
+  if ((items === null)) {
+    return stk;
+  } else {
+    return xafDepthPushItems(tail(items), depth, cons(cons(xafItemNode(head(items)), depth), stk));
+  }
+}
+
+/** Explicit-stack O(1)-call-stack check returning true when any CST list, vec, dot, or quote nests deeper than `limit`. */
+// local
+function xafDepthGtLoop(stk: readonly [unknown, unknown][], limit: bigint): boolean {
+  if ((stk === null)) {
+    return null;
+  } else {
+    const fr = head(stk);
+    const nd = head(fr);
+    const d = tail(fr);
+    const rem = tail(stk);
+    const k = al_at(nd, 0n);
+    if ((d > limit)) {
+      return true;
+    } else if ((al_eq(k, sym("list")) || al_eq(k, sym("vec")))) {
+      return xafDepthGtLoop(xafDepthPushItems(al_at(nd, 1n), al_wrap((d + 1n)), rem), limit);
+    } else if (al_eq(k, sym("dot"))) {
+      return xafDepthGtLoop(cons(
+        cons(xafItemNode(al_at(nd, 2n)), al_wrap((d + 1n))),
+        xafDepthPushItems(al_at(nd, 1n), al_wrap((d + 1n)), rem)
+      ), limit);
+    } else if (al_eq(k, sym("quote"))) {
+      return xafDepthGtLoop(cons(cons(xafItemNode(al_at(nd, 2n)), al_wrap((d + 1n))), rem), limit);
+    } else {
+      return xafDepthGtLoop(rem, limit);
+    }
+  }
+}
+
+/** Return true when CST node `nd` exceeds safe recursive transform depth `limit` without using call-stack frames. */
+export function xafNodeDepthGtP(nd: readonly unknown[], limit: bigint): boolean {
+  return xafDepthGtLoop([cons(nd, 0n)], limit);
+}
+
 /**
- * Transform A: Flatten nested (let ...) / (let* ...) into a single (let* ...)
- * Preserves every comment in exact source order!
+ * Transform A: Flatten nested (let ...) / (let* ...) into a single (let* ...) in O(N) time.
+ * Accumulates merged bindings in reverse (`racc-bnds`) and preserves every comment in exact source order.
  */
-export function xafFlattenLetLoop(curNd: unknown, accBnds: unknown, accTrail: unknown, anyMerged: unknown, bound: unknown): unknown {
+export function xafFlattenLetLoop(curNd: unknown, raccBnds: unknown, accTrail: unknown, anyMerged: unknown, bound: unknown): unknown {
   const items = al_at(curNd, 1n);
   const body = tail(tail(items));
   if (((anyMerged === null) &&
@@ -3241,7 +3290,7 @@ export function xafFlattenLetLoop(curNd: unknown, accBnds: unknown, accTrail: un
             ? cons(xafPrependTrivToItem(preBnds, head(bitems)), tail(bitems))
             : bitems
         );
-        const nacc = xafAppend(accBnds, bitems2);
+        const nacc = xafRevAppend(bitems2, raccBnds);
         const afterBnds0 = xafAppend(((bitems === null) ? preBnds : null), xafStripBlankTriv(al_at(bndsNd, 2n), null));
         const afterBnds = (
           (al_len(xafItemEol(bndsIt)) > 0n)
@@ -3275,13 +3324,13 @@ export function xafFlattenLetLoop(curNd: unknown, accBnds: unknown, accTrail: un
             return xafFlattenLetLoop(nextNd, nacc, xafAppend(b0Eol, ntrail), true, bound);
           } else if (al_truthy(anyMerged)) {
             const body2 = ((afterBnds === null) ? body : cons(xafPrependTrivToItem(afterBnds, head(body)), tail(body)));
-            return [true, xafMkListNode(cons(xafMkSymItem("let*"), cons(xafMkItem(null, xafMkListNode(nacc, null), ""), body2)), ntrail)];
+            return [true, xafMkListNode(cons(xafMkSymItem("let*"), cons(xafMkItem(null, xafMkListNode(reverse(nacc), null), ""), body2)), ntrail)];
           } else {
             return [null, curNd];
           }
         } else if (al_truthy(anyMerged)) {
           const body2 = ((afterBnds === null) ? body : cons(xafPrependTrivToItem(afterBnds, head(body)), tail(body)));
-          return [true, xafMkListNode(cons(xafMkSymItem("let*"), cons(xafMkItem(null, xafMkListNode(nacc, null), ""), body2)), ntrail)];
+          return [true, xafMkListNode(cons(xafMkSymItem("let*"), cons(xafMkItem(null, xafMkListNode(reverse(nacc), null), ""), body2)), ntrail)];
         } else {
           return [null, curNd];
         }

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 153 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 154 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 package alien
 
@@ -2015,29 +2015,39 @@ func xafTraitImplMemberName(nd any) any {
 	}
 }
 
-// Collect the member names declared by every `trait` and defined by every `impl` in a scope,
-// descending into inline modules, so folding never emits a call those methods would capture.
+// Collect the member names declared by every `trait` and defined by every `impl` in top-level and direct
+// `(module ...)` bodies (capped at one module level) so folding never emits a call those methods would capture.
 // local
-func xafCollectTraitImplDefs(items any, acc any) any {
+func xafCollectTraitImplDefsIn(items any, acc any, inMod bool) any {
 	if (items == nil) {
 		return acc
 	} else {
 		nd := xafItemNode(alHead(items))
 		if (!(alEq(alAt(nd, 0), alSym("list")) && pairp(alAt(nd, 1)))) {
-			return xafCollectTraitImplDefs(alTail(items), acc)
+			return xafCollectTraitImplDefsIn(alTail(items), acc, inMod)
 		} else {
 			xs := alAt(nd, 1)
 			hn := xafSymLow(xafItemNode(alHead(xs)))
-			if (alEqual(hn, "module") && pairp(alTail(xs))) {
-				return xafCollectTraitImplDefs(alTail(items), xafCollectTraitImplDefs(alTail(alTail(xs)), acc))
+			if ((!alTruthy(inMod)) && alEqual(hn, "module") && pairp(alTail(xs))) {
+				return xafCollectTraitImplDefsIn(
+					alTail(items),
+					xafCollectTraitImplDefsIn(alTail(alTail(xs)), acc, true),
+					nil,
+				)
 			} else if (alTruthy(xafTraitImplHeadP(hn)) && pairp(alTail(xs))) {
 				_, members := xafSplitTraitImplHdr(hn, alTail(xs))
-				return xafCollectTraitImplDefs(alTail(items), xafCollectMemberNames(members, acc))
+				return xafCollectTraitImplDefsIn(alTail(items), xafCollectMemberNames(members, acc), inMod)
 			} else {
-				return xafCollectTraitImplDefs(alTail(items), acc)
+				return xafCollectTraitImplDefsIn(alTail(items), acc, inMod)
 			}
 		}
 	}
+}
+
+// Entry point collecting trait/impl member names for fold-shadowing checks.
+// local
+func xafCollectTraitImplDefs(items any, acc any) any {
+	return xafCollectTraitImplDefsIn(items, acc, nil)
 }
 
 // Fold one trait/impl body into the shadow set, skipping members that declare no name.
@@ -3794,7 +3804,9 @@ func xafXformDeclItems(items any, bound any, flags any, acc any, anyChg any) (an
 	} else {
 		it := alHead(items)
 		nd := xafItemNode(it)
-		if alEqual(xafListHeadLow(nd), "type") {
+		if alTruthy(xafNodeDepthGtP(nd, 2048)) {
+			return xafXformDeclItems(alTail(items), bound, flags, alCons(it, acc), anyChg)
+		} else if alEqual(xafListHeadLow(nd), "type") {
 			chg, nd2 := xafXformTypeDeclNode(nd, bound, flags)
 			it2 := func() any { if alTruthy(chg) { return xafItemWithNode(it, nd2) }; return it }()
 			return xafXformDeclItems(
@@ -3830,6 +3842,8 @@ func xafXformScopeItems(items any, bound any, flags any, mmods any, mexports any
 			fctx2 := xafApplyImportToFctx(nd, alGet(bound, "__xaf_fold_ctx__"), mmods, mexports, aconf)
 			b2 := alPut(bound, "__xaf_fold_ctx__", fctx2)
 			return xafXformScopeItems(alTail(items), b2, flags, mmods, mexports, aconf, alCons(it, acc), anyChg)
+		} else if alTruthy(xafNodeDepthGtP(nd, 2048)) {
+			return xafXformScopeItems(alTail(items), bound, flags, mmods, mexports, aconf, alCons(it, acc), anyChg)
 		} else if alEqual(name, "type") {
 			if alTruthy(alAt(flags, 5)) {
 				return xafXformScopeItems(alTail(items), bound, flags, mmods, mexports, aconf, alCons(it, acc), anyChg)

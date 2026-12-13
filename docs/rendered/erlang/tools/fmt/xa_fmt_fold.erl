@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 153 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 154 fns, 0 structs | 0 effectful]
 % effects: pmap=2
 -module(alien_mod).
 -export([xaf_valid_macro_binder_p/1, xaf_has_trailing_hash_p/1, xaf_has_trailing_hash_node_p/1, xaf_is_gs_sym_p/1, xaf_is_gs_node_p/1, xaf_param_lhs_sym/1, xaf_qq_inner/1, xaf_unq_inner/1, xaf_is_unq_splice_p/1, xaf_is_any_qq_p/1, xaf_ast_node_count_items/2, xaf_ast_node_count/1, xaf_cst_cmts_append_triv/2, xaf_cst_item_cmts/2, xaf_cst_items_cmts/2, xaf_cst_node_cmts_acc/2, xaf_triv_has_cmt_p/1, xaf_cst_item_has_cmts_p/1, xaf_cst_items_has_cmts_p/1, xaf_cst_has_cmts_p/1, xaf_cst_node_cmts/1, xaf_core_unshadowed_p/3, xaf_pure_op_p/1, xaf_is_core_sym_p/1, xaf_tmpl_sym_mod_unsafe_p/2, xaf_binder_mod_unsafe_p/2, xaf_pat_binders_mod_ok_p/2, xaf_expr_pure_items_p/3, xaf_expr_pure_p/3, xaf_bind_pat_vars_items/2, xaf_bind_pat_vars/2, xaf_type_hdr_name/1, xaf_bind_tparams_map/2, xaf_type_hdr_tparams/1, xaf_is_builtin_type_node_p/2, xaf_add_struct_field/3, xaf_add_struct_topdefs/3, xaf_add_struct_form_defs/4, xaf_add_data_var_fields/3, xaf_add_data_topdefs/2, xaf_collect_scope_defs/3, xaf_put_str_list/2, xaf_macros_exports_list/0, xaf_valid_alias_sym_p/1, xaf_parse_only_syms/3, xaf_parse_macros_imp_opts/5, xaf_find_imp_alias/1, xaf_collect_alias_conflicts/3, xaf_t1_put_if_allowed/7, xaf_apply_import_to_fctx/5, xaf_t1_uses_name_p/2, xaf_is_t1_active_head_p/2, xaf_t1_target/3, xaf_list_mem_str/2, xaf_t2_reserved_name_p/1, xaf_t2_parse_params/3, xaf_t2_quote_literal_ok_items/1, xaf_t2_quote_literal_ok_p/1, xaf_t2_validate_let_bnds/8, xaf_t2_static_type_items_ok_p/2, xaf_t2_static_type_ok_p/2, xaf_t2_validate_sym_binders/8, xaf_t2_validate_case_cls/5, xaf_t2_validate_match_cls/6, xaf_t2_validate_items/5, xaf_t2_validate_tmpl/5, xaf_t2_all_params_used_p/2, xaf_t2_bad_tmpl_head_p/1, xaf_collect_t2_macros/5, xaf_build_fold_ctx_init/3, xaf_progn_unwrap_ok_p/4, xaf_try_fold_if_t1/2, xaf_try_fold_let_t1/3, xaf_gs_scope_collides_sym_p/3, xaf_gs_scope_captured_by_arg_p/3, xaf_match_gs_binder/5, xaf_match_literal_binder_node/4, xaf_match_let_bnds/8, xaf_match_sym_binders/8, xaf_match_case_cls/4, xaf_match_match_cls/5, xaf_match_tmpl_items/4, xaf_match_tmpl/5, xaf_inst_tmpl_items/4, xaf_inst_tmpl/3, xaf_build_t2_args/3, xaf_try_one_t2_core/8, xaf_try_one_t2/4, xaf_try_fold_t2_loop/7, xaf_try_fold_t2/3, xaf_finish_list_node/6, xaf_xform_thread_steps/5, xaf_defun_head_p/1, xaf_xform_type_decl_node/3, xaf_xform_decl_items/5, xaf_xform_scope_items/8, xaf_xform_let_bnds/7, xaf_bind_pat_specials/2, xaf_xform_match_cls/5, xaf_xform_let_form/4, xaf_xform_if_form/3, xaf_skip_defun_header/1, xaf_skip_lambda_header/1, xaf_skip_defun_contracts/2, xaf_xform_node/3, xaf_xform_node_inner/3, xaf_flatten_andor_items/6]).
@@ -1825,29 +1825,39 @@ xaf_trait_impl_member_name(Nd) ->
             end
     end.
 
-%% Collect the member names declared by every `trait` and defined by every `impl` in a scope,
-%% descending into inline modules, so folding never emits a call those methods would capture.
+%% Collect the member names declared by every `trait` and defined by every `impl` in top-level and direct
+%% `(module ...)` bodies (capped at one module level) so folding never emits a call those methods would capture.
 % local
-xaf_collect_trait_impl_defs(Items, Acc) ->
+% -spec xaf_collect_trait_impl_defs_in(any(), any(), boolean()) -> any().
+xaf_collect_trait_impl_defs_in(Items, Acc, InMod) ->
     case (Items =:= nil orelse Items =:= []) of
         true -> Acc;
         false ->
             Nd = xaf_item_node(al_car(Items)),
             case (not ((al_at(Nd, 0) =:= list) andalso al_pairp(al_at(Nd, 1)))) of
-                true -> xaf_collect_trait_impl_defs(al_cdr(Items), Acc);
+                true -> xaf_collect_trait_impl_defs_in(al_cdr(Items), Acc, InMod);
                 false ->
                     Xs = al_at(Nd, 1),
                     Hn = xaf_sym_low(xaf_item_node(al_car(Xs))),
-                    case ((Hn =:= "module") andalso al_pairp(al_cdr(Xs))) of
-                        true -> xaf_collect_trait_impl_defs(al_cdr(Items), xaf_collect_trait_impl_defs(al_cdr(al_cdr(Xs)), Acc));
+                    case ((not al_truthy(InMod)) andalso (Hn =:= "module") andalso al_pairp(al_cdr(Xs))) of
+                        true -> xaf_collect_trait_impl_defs_in(
+                            al_cdr(Items),
+                            xaf_collect_trait_impl_defs_in(al_cdr(al_cdr(Xs)), Acc, true),
+                            nil
+                        );
                         false -> case (al_truthy(xaf_trait_impl_head_p(Hn)) andalso al_pairp(al_cdr(Xs))) of
                             true -> {values, _Hdr, Members} = xaf_split_trait_impl_hdr(Hn, al_cdr(Xs)),
-                            xaf_collect_trait_impl_defs(al_cdr(Items), xaf_collect_member_names(Members, Acc));
-                            false -> xaf_collect_trait_impl_defs(al_cdr(Items), Acc)
+                            xaf_collect_trait_impl_defs_in(al_cdr(Items), xaf_collect_member_names(Members, Acc), InMod);
+                            false -> xaf_collect_trait_impl_defs_in(al_cdr(Items), Acc, InMod)
                         end
                     end
             end
     end.
+
+%% Entry point collecting trait/impl member names for fold-shadowing checks.
+% local
+xaf_collect_trait_impl_defs(Items, Acc) ->
+    xaf_collect_trait_impl_defs_in(Items, Acc, nil).
 
 %% Fold one trait/impl body into the shadow set, skipping members that declare no name.
 % local
@@ -3635,9 +3645,10 @@ xaf_xform_decl_items(Items, Bound, Flags, Acc, AnyChg) ->
         false ->
             It = al_car(Items),
             Nd = xaf_item_node(It),
-            case (xaf_list_head_low(Nd) =:= "type") of
-                true ->
-                    {values, Chg, Nd2} = xaf_xform_type_decl_node(Nd, Bound, Flags),
+            case al_truthy(xaf_node_depth_gt_p(Nd, 2048)) of
+                true -> xaf_xform_decl_items(al_cdr(Items), Bound, Flags, al_cons(It, Acc), AnyChg);
+                false -> case (xaf_list_head_low(Nd) =:= "type") of
+                    true -> {values, Chg, Nd2} = xaf_xform_type_decl_node(Nd, Bound, Flags),
                     It2 = case al_truthy(Chg) of
                         true -> xaf_item_with_node(It, Nd2);
                         false -> It
@@ -3649,8 +3660,7 @@ xaf_xform_decl_items(Items, Bound, Flags, Acc, AnyChg) ->
                         al_cons(It2, Acc),
                         case AnyChg of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> Chg end
                     );
-                false ->
-                    {values, Chg_1, Nd2_1} = xaf_xform_node(Nd, Bound, Flags),
+                    false -> {values, Chg_1, Nd2_1} = xaf_xform_node(Nd, Bound, Flags),
                     It2_1 = case al_truthy(Chg_1) of
                         true -> xaf_item_with_node(It, Nd2_1);
                         false -> It
@@ -3662,6 +3672,7 @@ xaf_xform_decl_items(Items, Bound, Flags, Acc, AnyChg) ->
                         al_cons(It2_1, Acc),
                         case AnyChg of AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2; _ -> Chg_1 end
                     )
+                end
             end
     end.
 
@@ -3677,13 +3688,33 @@ xaf_xform_scope_items(Items, Bound, Flags, Mmods, Mexports, Aconf, Acc, AnyChg) 
                 true -> Fctx2 = xaf_apply_import_to_fctx(Nd, maps:get("__xaf_fold_ctx__", Bound, nil), Mmods, Mexports, Aconf),
                 B2 = al_put(Bound, "__xaf_fold_ctx__", Fctx2),
                 xaf_xform_scope_items(al_cdr(Items), B2, Flags, Mmods, Mexports, Aconf, al_cons(It, Acc), AnyChg);
-                false -> case (Name =:= "type") of
-                    true -> case al_truthy(al_at(Flags, 5)) of
-                        true -> xaf_xform_scope_items(al_cdr(Items), Bound, Flags, Mmods, Mexports, Aconf, al_cons(It, Acc), AnyChg);
-                        false ->
-                            {values, Chg, Nd2} = xaf_xform_type_decl_node(Nd, Bound, Flags),
-                            It2 = case al_truthy(Chg) of
-                                true -> xaf_item_with_node(It, Nd2);
+                false -> case al_truthy(xaf_node_depth_gt_p(Nd, 2048)) of
+                    true -> xaf_xform_scope_items(al_cdr(Items), Bound, Flags, Mmods, Mexports, Aconf, al_cons(It, Acc), AnyChg);
+                    false -> case (Name =:= "type") of
+                        true -> case al_truthy(al_at(Flags, 5)) of
+                            true -> xaf_xform_scope_items(al_cdr(Items), Bound, Flags, Mmods, Mexports, Aconf, al_cons(It, Acc), AnyChg);
+                            false ->
+                                {values, Chg, Nd2} = xaf_xform_type_decl_node(Nd, Bound, Flags),
+                                It2 = case al_truthy(Chg) of
+                                    true -> xaf_item_with_node(It, Nd2);
+                                    false -> It
+                                end,
+                                xaf_xform_scope_items(
+                                    al_cdr(Items),
+                                    Bound,
+                                    Flags,
+                                    Mmods,
+                                    Mexports,
+                                    Aconf,
+                                    al_cons(It2, Acc),
+                                    case AnyChg of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> Chg end
+                                )
+                        end;
+                        false -> case (al_truthy(al_at(Flags, 5)) andalso (not al_truthy(xaf_defun_head_p(Name)))) of
+                            true -> xaf_xform_scope_items(al_cdr(Items), Bound, Flags, Mmods, Mexports, Aconf, al_cons(It, Acc), AnyChg);
+                            false -> {values, Chg_1, Nd2_1} = xaf_xform_node(Nd, Bound, Flags),
+                            It2_1 = case al_truthy(Chg_1) of
+                                true -> xaf_item_with_node(It, Nd2_1);
                                 false -> It
                             end,
                             xaf_xform_scope_items(
@@ -3693,27 +3724,10 @@ xaf_xform_scope_items(Items, Bound, Flags, Mmods, Mexports, Aconf, Acc, AnyChg) 
                                 Mmods,
                                 Mexports,
                                 Aconf,
-                                al_cons(It2, Acc),
-                                case AnyChg of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> Chg end
+                                al_cons(It2_1, Acc),
+                                case AnyChg of AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2; _ -> Chg_1 end
                             )
-                    end;
-                    false -> case (al_truthy(al_at(Flags, 5)) andalso (not al_truthy(xaf_defun_head_p(Name)))) of
-                        true -> xaf_xform_scope_items(al_cdr(Items), Bound, Flags, Mmods, Mexports, Aconf, al_cons(It, Acc), AnyChg);
-                        false -> {values, Chg_1, Nd2_1} = xaf_xform_node(Nd, Bound, Flags),
-                        It2_1 = case al_truthy(Chg_1) of
-                            true -> xaf_item_with_node(It, Nd2_1);
-                            false -> It
-                        end,
-                        xaf_xform_scope_items(
-                            al_cdr(Items),
-                            Bound,
-                            Flags,
-                            Mmods,
-                            Mexports,
-                            Aconf,
-                            al_cons(It2_1, Acc),
-                            case AnyChg of AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2; _ -> Chg_1 end
-                        )
+                        end
                     end
                 end
             end

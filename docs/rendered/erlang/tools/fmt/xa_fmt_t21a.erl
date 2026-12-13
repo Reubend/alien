@@ -22,18 +22,13 @@ xaf_t21a_add_newtype_defs(Sn, R2, Topdefs) ->
     T1 = al_put(al_put(al_put(Topdefs, Sn, true), ("make-" ++ Sn), true), (Sn ++ "-p"), true),
     al_put(al_put(T1, (Sn ++ "-" ++ FStr), true), (Sn ++ "-with-" ++ FStr), true).
 
-%% Render a comment-free item inline at `col`, or nil when comments or internal newlines prevent inlining.
+%% Render a comment-free item inline at `col` within bounded single-line budget, or nil when multiline or over budget.
 % local
 % -spec xaf_t21a_inline_item(string(), list(), integer()) -> any().
 xaf_t21a_inline_item(Src, It, Col) ->
     case ((not al_null(xaf_item_triv(It))) orelse (al_len(xaf_item_eol(It)) > 0)) of
         true -> nil;
-        false ->
-            S = xaf_emit_node(Src, xaf_item_node(It), Col),
-            case al_truthy(xaf_has_nl(S)) of
-                true -> nil;
-                false -> S
-            end
+        false -> xaf_try_emit_single(Src, xaf_item_node(It), Col, -1)
     end.
 
 %% Emit a `(newtype Hdr Base [field])` node: one line when it fits (<= 88 cols), else header + base then field.

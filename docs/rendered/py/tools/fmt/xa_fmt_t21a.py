@@ -56,17 +56,13 @@ def xaf_t21a_add_newtype_defs(sn: str, r2, topdefs: XafStrset) -> XafStrset:
     t1 = map_put(map_put(map_put(topdefs, sn, True), ("make-" + sn), True), (sn + "-p"), True)
     return map_put(map_put(t1, (sn + "-" + f_str), True), (sn + "-with-" + f_str), True)
 
-# Render a comment-free item inline at `col`, or nil when comments or internal newlines prevent inlining.
+# Render a comment-free item inline at `col` within bounded single-line budget, or nil when multiline or over budget.
 # local
 def xaf_t21a_inline_item(src: str, it: list[Any], col: int):
     if ((not (xaf_item_triv(it) is None)) or (al_len(xaf_item_eol(it)) > 0)):
         return None
     else:
-        s = xaf_emit_node(src, xaf_item_node(it), col)
-        if al_truthy(xaf_has_nl(s)):
-            return None
-        else:
-            return s
+        return xaf_try_emit_single(src, xaf_item_node(it), col, -1)
 
 # Emit a `(newtype Hdr Base [field])` node: one line when it fits (<= 88 cols), else header + base then field.
 def xaf_t21a_emit_newtype(src: str, nd: list[Any], hd_s: str, args: list[list[Any]], trail, col: int) -> str:

@@ -682,7 +682,7 @@ func xafT18XformForm(nd any, hn string, items any, bound any, flags any) any {
 
 // Pretty-print a `(: p T)` type pattern on one line whenever comments permit.
 func xafT18EmitTyPat(src any, nd any, hdS any, args any, trail any, col any) any {
-	inl := func() any { if ((trail == nil) && (!alTruthy(xafHasNl(hdS)))) { return xafEmitInlineArgs(src, args, (col + 1 + alLen(hdS)), nil) }; return nil }()
+	inl := func() any { if ((trail == nil) && (!alTruthy(xafHasNl(hdS)))) { return xafTryEmitInlineArgs(src, args, (col + 1 + alLen(hdS)), -1, nil) }; return nil }()
 	if (!(inl == nil)) {
 		return alCat("(", hdS, inl, ")")
 	} else {
@@ -692,16 +692,14 @@ func xafT18EmitTyPat(src any, nd any, hdS any, args any, trail any, col any) any
 
 // Pretty-print `if-some`/`when-some`/`if-match`/`when-match`: inline if <= 80 cols, else header + indented body.
 func xafT18EmitBindForm(src any, nd any, hdS any, hn string, args any, trail any, col any) any {
-	inl := func() any { if ((trail == nil) && (!alTruthy(xafHasNl(hdS)))) { return xafEmitInlineArgs(src, args, (col + 1 + alLen(hdS)), nil) }; return nil }()
+	inl := func() any { if ((trail == nil) && (!alTruthy(xafHasNl(hdS)))) { return xafTryEmitInlineArgs(src, args, (col + 1 + alLen(hdS)), 79, nil) }; return nil }()
 	if ((!(inl == nil)) && ((col + 2 + alLen(hdS) + alLen(inl)) <= 80)) {
 		return alCat("(", hdS, inl, ")")
 	} else if (alEqual(hn, "if-some") || alEqual(hn, "when-some")) {
 		a0It := alHead(args)
-		a0S := xafEmitItemBody(src, a0It, (col + 2 + alLen(hdS)))
-		restS := xafEmitLinesLoop(src, alTail(args), alWrap((col + 2)), nil)
-		if ((xafItemTriv(a0It) == nil) &&
-			(!alTruthy(xafHasNl(a0S))) &&
-			((col + 3 + alLen(hdS) + alLen(a0S)) <= 76)) {
+		a0S := func() any { if (xafItemTriv(a0It) == nil) { return xafTryEmitItemSingle(src, a0It, (col + 2 + alLen(hdS)), 75, true) }; return nil }()
+		if ((!(a0S == nil)) && ((col + 3 + alLen(hdS) + alLen(a0S)) <= 76)) {
+			restS := xafEmitLinesLoop(src, alTail(args), alWrap((col + 2)), nil)
 			return xafEmitClose(alCat("(", hdS, " ", a0S, "\n", restS), trail, alWrap((col + 2)))
 		} else {
 			return xafEmitClose(
@@ -713,21 +711,23 @@ func xafT18EmitBindForm(src any, nd any, hdS any, hn string, args any, trail any
 	} else {
 		pIt := alHead(args)
 		eIt := alHead(alTail(args))
-		pS := xafEmitItemBody(src, pIt, (col + 2 + alLen(hdS)))
-		eCol := (col + 3 + alLen(hdS) + alLen(pS))
-		eS := xafEmitItemBody(src, eIt, eCol)
-		restS := xafEmitLinesLoop(src, alTail(alTail(args)), alWrap((col + 2)), nil)
-		if ((xafItemTriv(pIt) == nil) &&
-			(xafItemTriv(eIt) == nil) &&
-			(alLen(xafItemEol(pIt)) == 0) &&
-			(!alTruthy(xafHasNl(pS))) &&
-			(!alTruthy(xafHasNl(eS))) &&
-			(!alTruthy(xafHasTrailingLineCmt(pS))) &&
-			(alWrap((eCol + alLen(eS))) <= 80)) {
+		pCol := (col + 2 + alLen(hdS))
+		pS := func() any { if (xafItemTriv(pIt) == nil) { return xafTryEmitItemSingle(src, pIt, pCol, 80, true) }; return nil }()
+		eCol := func() any { if (pS == nil) { return 0 }; return (col + 3 + alLen(hdS) + alLen(pS)) }()
+		eS := func() any {
+			if ((!(pS == nil)) &&
+				(xafItemTriv(eIt) == nil) &&
+				(alLen(xafItemEol(pIt)) == 0) &&
+				(!alTruthy(xafHasTrailingLineCmt(pS)))) {
+				return xafTryEmitItemSingle(src, eIt, eCol, 80, true)
+			} else {
+				return nil
+			}
+		}()
+		if ((!(eS == nil)) && (alWrap((eCol + alLen(eS))) <= 80)) {
+			restS := xafEmitLinesLoop(src, alTail(alTail(args)), alWrap((col + 2)), nil)
 			return xafEmitClose(alCat("(", hdS, " ", pS, " ", eS, "\n", restS), trail, alWrap((col + 2)))
-		} else if ((xafItemTriv(pIt) == nil) &&
-			(!alTruthy(xafHasNl(pS))) &&
-			((col + 3 + alLen(hdS) + alLen(pS)) <= 76)) {
+		} else if ((!(pS == nil)) && ((col + 3 + alLen(hdS) + alLen(pS)) <= 76)) {
 			return xafEmitClose(
 				alCat("(", hdS, " ", pS, "\n", xafEmitLinesLoop(src, alTail(args), alWrap((col + 2)), nil)),
 				trail,

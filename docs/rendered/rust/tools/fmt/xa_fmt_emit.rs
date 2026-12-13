@@ -1,4 +1,6 @@
-// [Alien pure view (rust) | 66 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 75 fns, 0 structs | 0 effectful]
+fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
+fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -144,6 +146,367 @@ pub fn xaf_emit_let_bnds(src: Val, bitems: Val, bcol: Val, acc: Val, firstp: Val
     }
 }
 
+/// Return the tighter of two column caps, where a negative cap means unbounded.
+// local
+fn xaf_min_end(a: i64, b: i64) -> i64 {
+    if (a < 0) {
+        b
+    } else if (b < 0) {
+        a
+    } else if (a < b) {
+        a
+    } else {
+        b
+    }
+}
+
+/// Return true when `end-col` fits within optional column cap `max-end` (negative means unbounded).
+// local
+fn xaf_fits_end_p(end_col: i64, max_end: i64) -> bool {
+    ((max_end < 0) || (end_col <= max_end))
+}
+
+/// Render a single CST item onto one line within `max-end`, or nil if multiline, over budget, or disallowed EOL comment.
+pub fn xaf_try_emit_item_single(src: Val, it: Val, col: i64, max_end: i64, allow_eol: bool) -> Val {
+    let eol = xaf_item_eol(it);
+    let el = eol.len();
+    if ((!al_truthy(&(allow_eol))) && (el > 0)) {
+        None
+    } else {
+        let nd_max = (if ((max_end < 0) || (el == 0)) { max_end } else { al_wrap((max_end - al_wrap((el + 1)))) });
+        let s = xaf_try_emit_single(src, xaf_item_node(it), col, nd_max);
+        if s.is_none() {
+            None
+        } else if (el > 0) {
+            concat(s, " ", eol)
+        } else {
+            s
+        }
+    }
+}
+
+/// Render call arguments onto one line with bounded column budget `max-end`, returning nil in O(1) once exceeded.
+pub fn xaf_try_emit_inline_args(src: Val, items: Val, col: i64, max_end: i64, acc: Val) -> Val {
+    if items.is_none() {
+        bytes_concat(reverse(acc))
+    } else {
+        let it = head(items);
+        let tr = xaf_item_triv(it);
+        let eol = xaf_item_eol(it);
+        if ((!tr.is_none()) || (eol.len() > 0) || ((max_end >= 0) && (col >= max_end))) {
+            None
+        } else {
+            let item_max = (if (max_end < 0) { -1 } else { al_wrap((max_end - 1)) });
+            let s = xaf_try_emit_single(src, xaf_item_node(it), col, item_max);
+            if s.is_none() {
+                None
+            } else {
+                xaf_try_emit_inline_args(src, tail(items), (col + 1 + s.len()), max_end, cons(concat(" ", s), acc))
+            }
+        }
+    }
+}
+
+/// True when a synthetic list node's special-form layout always emits at least one newline.
+// local
+fn xaf_list_always_ml_p(hn: Val, args: Val) -> bool {
+    if hn.is_none() {
+        None
+    } else if (((hn == "let") || (hn == "let*") || (hn == "par-let")) &&
+        pairp(args) &&
+        pairp(tail(args)) &&
+        al_eq(al_at(xaf_item_node(head(args)), 0), sym("list"))) {
+        true
+    } else if ((hn == "->>") && pairp(args) && pairp(tail(args))) {
+        true
+    } else if ((hn == "cond") && pairp(args)) {
+        true
+    } else if ((hn == "if") && (xaf_list_len(args) >= 2)) {
+        true
+    } else if (al_truthy(&(xaf_defun_head_p(hn))) &&
+        (xaf_list_len(args) >= 3) &&
+        (!al_truthy(&(xaf_item_has_cmts_p(head(args))))) &&
+        (!al_truthy(&(xaf_item_has_cmts_p(head(tail(args))))))) {
+        true
+    } else if (((hn == "mv-let") || (hn == "bind")) &&
+        (xaf_list_len(args) >= 3) &&
+        (!al_truthy(&(xaf_item_has_cmts_p(head(args)))))) {
+        true
+    } else if ((hn == "lambda") && pairp(args) && (!al_truthy(&(xaf_item_has_cmts_p(head(args)))))) {
+        let (_lhdr, lbody) = xaf_skip_lambda_header(tail(args));
+        (!lbody.is_none())
+    } else if (pairp(args) &&
+        pairp(tail(args)) &&
+        ((hn == "case") || (hn == "match") || (hn == "module")) &&
+        (!al_truthy(&(xaf_item_has_cmts_p(head(args)))))) {
+        true
+    } else if (pairp(args) &&
+        al_truthy(&(xaf_trait_impl_head_p(hn))) &&
+        al_eq(al_at(xaf_item_node(head(args)), 0), sym("list"))) {
+        let (_hdr, members) = xaf_split_trait_impl_hdr(hn, args);
+        (!members.is_none())
+    } else if (pairp(args) && ((hn == "progn") || (hn == "with-arena") || (hn == "recv-match"))) {
+        true
+    } else if al_truthy(&({
+        let bn = xaf_base_sym_name(hn);
+        (
+            pairp(args) &&
+            (
+                (xaf_list_len(args) >= 3) &&
+                ((bn == "if-let") || ((bn == "when") || ((bn == "unless") || (bn == "when-let"))))
+            )
+        )
+    })) {
+        true
+    } else {
+        None
+    }
+}
+
+/// Emit a synthetic `(hd arg ...)` list onto one line within `lim`, or nil if it wraps or exceeds budget.
+// local
+fn xaf_try_emit_list_inline(src: Val, hd_nd: Val, args: Val, trail: Val, col: i64, lim: i64) -> Val {
+    if ((lim >= 0) && (al_wrap((col + 2)) >= lim)) {
+        None
+    } else {
+        let hd_max = (if (lim < 0) { -1 } else { al_wrap((lim - (if args.is_none() { 1 } else { 2 }))) });
+        let hd_s = xaf_try_emit_single(src, hd_nd, al_wrap((col + 1)), hd_max);
+        if hd_s.is_none() {
+            None
+        } else if args.is_none() {
+            if ((!((xaf_strip_blank_triv(trail, None)).is_none())) ||
+                al_truthy(&(xaf_has_trailing_line_cmt(hd_s))) ||
+                (!(al_truthy(&(xaf_fits_end_p((col + 2 + hd_s.len()), lim)))))) {
+                None
+            } else {
+                concat("(", hd_s, ")")
+            }
+        } else if (!trail.is_none()) {
+            None
+        } else {
+            let inl = xaf_try_emit_inline_args(src, args, (col + 1 + hd_s.len()), (if (lim < 0) { -1 } else { al_wrap((lim - 1)) }), None);
+            if ((!inl.is_none()) && al_truthy(&(xaf_fits_end_p((col + 2 + hd_s.len() + inl.len()), lim)))) {
+                concat("(", hd_s, inl, ")")
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// Emit a synthetic list CST node onto one line within `max-end`, returning nil in O(1) when multiline.
+// local
+fn xaf_try_emit_list_single(src: Val, nd: Val, col: i64, max_end: i64) -> Val {
+    let items = al_at(nd, 1);
+    let trail = al_at(nd, 2);
+    if items.is_none() {
+        if ((xaf_strip_blank_triv(trail, None)).is_none() &&
+            al_truthy(&(xaf_fits_end_p(al_wrap((col + 2)), max_end)))) {
+            "()"
+        } else {
+            None
+        }
+    } else {
+        let hd_it = head(items);
+        let hd_nd = xaf_item_node(hd_it);
+        let hn = xaf_sym_low(hd_nd);
+        let args = tail(items);
+        let tag = al_vec_get_or(nd, 6, None);
+        if (al_truthy(&(xaf_item_has_cmts_p(hd_it))) || al_truthy(&(xaf_list_always_ml_p(hn, args)))) {
+            None
+        } else if ((hn == "->>") && pairp(args)) {
+            let init_it = head(args);
+            if ((!((xaf_strip_blank_triv(xaf_item_triv(init_it), None)).is_none())) ||
+                (!((xaf_strip_blank_triv(trail, None)).is_none()))) {
+                None
+            } else {
+                let is = xaf_try_emit_item_single(src, init_it, al_wrap((col + 5)), (if (max_end < 0) { -1 } else { al_wrap((max_end - 1)) }), None);
+                if ((!is.is_none()) &&
+                    (!al_truthy(&(xaf_has_trailing_line_cmt(is)))) &&
+                    al_truthy(&(xaf_fits_end_p((col + 6 + is.len()), max_end)))) {
+                    concat("(->> ", is, ")")
+                } else {
+                    None
+                }
+            }
+        } else if ((hn == "cond") && args.is_none()) {
+            if ((xaf_strip_blank_triv(trail, None)).is_none() &&
+                al_truthy(&(xaf_fits_end_p(al_wrap((col + 6)), max_end)))) {
+                "(cond)"
+            } else {
+                None
+            }
+        } else if (((hn == "progn") || (hn == "with-arena") || (hn == "recv-match")) && args.is_none()) {
+            xaf_try_emit_list_inline(src, hd_nd, None, trail, col, max_end)
+        } else if (pairp(args) &&
+            tail(args).is_none() &&
+            ((hn == "case") || (hn == "match") || (hn == "module") || (hn == "lambda")) &&
+            (!al_truthy(&(xaf_item_has_cmts_p(head(args)))))) {
+            if (!((xaf_strip_blank_triv(trail, None)).is_none())) {
+                None
+            } else {
+                let hd_s = xaf_try_emit_single(src, hd_nd, al_wrap((col + 1)), (if (max_end < 0) { -1 } else { al_wrap((max_end - 2)) }));
+                let a0_s = if hd_s.is_none() {
+                    None
+                } else {
+                    xaf_try_emit_item_single(src, head(args), (col + hn.len() + 2), (if (max_end < 0) { -1 } else { al_wrap((max_end - 1)) }), None)
+                };
+                if ((!a0_s.is_none()) &&
+                    (!al_truthy(&(xaf_has_trailing_line_cmt(a0_s)))) &&
+                    al_truthy(&(xaf_fits_end_p((col + 3 + hd_s.len() + a0_s.len()), max_end)))) {
+                    concat("(", hd_s, " ", a0_s, ")")
+                } else {
+                    None
+                }
+            }
+        } else if (pairp(args) &&
+            al_truthy(&(xaf_trait_impl_head_p(hn))) &&
+            al_eq(al_at(xaf_item_node(head(args)), 0), sym("list"))) {
+            None
+        } else if al_eq(tag, sym("type-rec")) {
+            xaf_try_emit_list_inline(src, hd_nd, args, trail, col, xaf_min_end(max_end, 88))
+        } else if al_eq(tag, sym("t15-where-hdr")) {
+            let lim = xaf_min_end(max_end, 80);
+            let flat = xaf_t18b_flat_effect_header(src, nd, col);
+            if ((!flat.is_none()) &&
+                (!al_truthy(&(xaf_has_nl(flat)))) &&
+                al_truthy(&(xaf_fits_end_p(al_wrap((col + flat.len())), lim)))) {
+                flat
+            } else if (!trail.is_none()) {
+                None
+            } else {
+                let inl = xaf_try_emit_inline_args(src, items, al_wrap((col + 1)), lim, None);
+                if ((!inl.is_none()) && al_truthy(&(xaf_fits_end_p((col + 1 + inl.len()), lim)))) {
+                    concat("(", (&inl[1..inl.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */), ")")
+                } else {
+                    None
+                }
+            }
+        } else if al_eq(tag, sym("t18-ty-pat")) {
+            xaf_try_emit_list_inline(src, hd_nd, args, trail, col, max_end)
+        } else if al_eq(tag, sym("t18-bind-form")) {
+            xaf_try_emit_list_inline(src, hd_nd, args, trail, col, xaf_min_end(max_end, 80))
+        } else if al_eq(tag, sym("t21-len")) {
+            let flat = xaf_t21_flat_len_node(src, nd, col);
+            if (!flat.is_none()) {
+                if ((!al_truthy(&(xaf_has_nl(flat)))) &&
+                    al_truthy(&(xaf_fits_end_p(al_wrap((col + flat.len())), max_end)))) {
+                    flat
+                } else {
+                    None
+                }
+            } else {
+                xaf_try_emit_list_inline(src, hd_nd, args, trail, col, xaf_min_end(max_end, 80))
+            }
+        } else if al_eq(tag, sym("t21a-newtype")) {
+            let lim = xaf_min_end(max_end, 88);
+            let n = xaf_list_len(args);
+            if (trail.is_none() && ((n == 2) || (n == 3))) {
+                xaf_try_emit_list_inline(src, hd_nd, args, None, col, lim)
+            } else {
+                None
+            }
+        } else {
+            let budget = (if al_eq(tag, sym("type-or")) { 88 } else { 80 });
+            xaf_try_emit_list_inline(src, hd_nd, args, trail, col, xaf_min_end(max_end, budget))
+        }
+    }
+}
+
+/// Emit a synthetic dotted-pair CST node onto one line within `max-end`, or nil if multiline or over budget.
+// local
+fn xaf_try_emit_dot_single(src: Val, nd: Val, col: i64, max_end: i64) -> Val {
+    let items = al_at(nd, 1);
+    let tail_it = al_at(nd, 2);
+    let trail = al_at(nd, 3);
+    if ((!trail.is_none()) || (!xaf_item_triv(tail_it).is_none()) || (xaf_item_eol(tail_it).len() > 0)) {
+        None
+    } else {
+        let dot_lim = xaf_min_end((if (max_end < 0) { 80 } else { al_wrap((max_end + 1)) }), 80);
+        let inl_hd = xaf_try_emit_inline_args(src, items, al_wrap((col + 1)), al_wrap((dot_lim - 4)), None);
+        if inl_hd.is_none() {
+            None
+        } else {
+            let t_col = (col + 4 + inl_hd.len());
+            let t_s = xaf_try_emit_single(src, xaf_item_node(tail_it), t_col, al_wrap((dot_lim - 1)));
+            if ((!t_s.is_none()) &&
+                ((col + 5 + inl_hd.len() + t_s.len()) <= 80) &&
+                al_truthy(&(xaf_fits_end_p((col + 4 + inl_hd.len() + t_s.len()), max_end)))) {
+                concat("(", (&inl_hd[1..inl_hd.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */), " . ", t_s, ")")
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// Emit a CST node onto a single line within optional column cap `max-end`, or return nil in O(<=88) steps.
+pub fn xaf_try_emit_single(src: Val, nd: Val, col: i64, max_end: i64) -> Val {
+    let st = xaf_node_start(nd);
+    if (st >= 0) {
+        let en = xaf_node_end(nd);
+        let n = al_wrap((en - st));
+        if ((!(al_truthy(&(xaf_fits_end_p(al_wrap((col + n)), max_end))))) ||
+            (bytes_find_byte_in(src, st, en, 10) >= 0)) {
+            None
+        } else {
+            (&src[st..en] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+        }
+    } else {
+        let k = al_at(nd, 0);
+        if al_eq(k, sym("atom")) {
+            let raw = al_at(nd, 1);
+            if ((!(al_truthy(&(xaf_fits_end_p(al_wrap((col + raw.len())), max_end))))) ||
+                al_truthy(&(xaf_has_nl(raw)))) {
+                None
+            } else {
+                raw
+            }
+        } else if al_eq(k, sym("quote")) {
+            let qi = al_at(nd, 2);
+            let qstr = al_at(nd, 1);
+            let qtr = xaf_strip_blank_triv(xaf_item_triv(qi), None);
+            if (!qtr.is_none()) {
+                None
+            } else {
+                let s = xaf_try_emit_item_single(src, qi, al_wrap((col + qstr.len())), max_end, true);
+                if s.is_none() {
+                    None
+                } else {
+                    concat(qstr, s)
+                }
+            }
+        } else if al_eq(k, sym("dot")) {
+            xaf_try_emit_dot_single(src, nd, col, max_end)
+        } else if al_eq(k, sym("vec")) {
+            let items = al_at(nd, 1);
+            let trail = al_at(nd, 2);
+            if items.is_none() {
+                if ((xaf_strip_blank_triv(trail, None)).is_none() &&
+                    al_truthy(&(xaf_fits_end_p(al_wrap((col + 3)), max_end)))) {
+                    "#()"
+                } else {
+                    None
+                }
+            } else if (!trail.is_none()) {
+                None
+            } else {
+                let lim = xaf_min_end(max_end, 78);
+                let inl = xaf_try_emit_inline_args(src, items, al_wrap((col + 2)), lim, None);
+                if ((!inl.is_none()) && al_truthy(&(xaf_fits_end_p((col + 2 + inl.len()), lim)))) {
+                    concat("#(", (&inl[1..inl.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */), ")")
+                } else {
+                    None
+                }
+            }
+        } else if al_eq(k, sym("list")) {
+            xaf_try_emit_list_single(src, nd, col, max_end)
+        } else {
+            None
+        }
+    }
+}
+
 /// Render one `cond` clause inline if short and comment-free, otherwise as a multi-line indented block.
 pub fn xaf_emit_cond_clause(src: Val, ci: Val, col: Val) -> Val {
     let cnd = xaf_item_node(ci);
@@ -162,30 +525,18 @@ pub fn xaf_emit_cond_clause(src: Val, ci: Val, col: Val) -> Val {
             let t_tr = xaf_strip_blank_triv(xaf_item_triv(t_it), None);
             let ts = xaf_emit_item_body(src, t_it, al_wrap((col + 1)));
             let b_tr = xaf_item_triv(b_it);
-            let bs_inline = xaf_emit_item_body(src, b_it, (col + 2 + ts.len()));
-            let inline_ok = (
-                t_tr.is_none() &&
-                (
+            let bs_inline = if (t_tr.is_none() &&
                     b_tr.is_none() &&
-                    (
-                        (al_at(cnd, 2)).is_none() &&
-                        (
-                            (!al_truthy(&(xaf_has_nl(ts)))) &&
-                            (
-                                (!al_truthy(&(xaf_has_trailing_line_cmt(ts)))) &&
-                                (
-                                    (!al_truthy(&(xaf_has_nl(bs_inline)))) &&
-                                    (
-                                        (!al_truthy(&(xaf_has_trailing_line_cmt(bs_inline)))) &&
-                                        ((col + 3 + ts.len() + bs_inline.len()) <= 78)
-                                    )
-                                )
-                            )
-                        )
-                    )
-                )
-            );
-            if al_truthy(&(inline_ok)) {
+                    (al_at(cnd, 2)).is_none() &&
+                    (!al_truthy(&(xaf_has_nl(ts)))) &&
+                    (!al_truthy(&(xaf_has_trailing_line_cmt(ts))))) {
+                xaf_try_emit_item_single(src, b_it, (col + 2 + ts.len()), 77, None)
+            } else {
+                None
+            };
+            if ((!bs_inline.is_none()) &&
+                (!al_truthy(&(xaf_has_trailing_line_cmt(bs_inline)))) &&
+                ((col + 3 + ts.len() + bs_inline.len()) <= 78)) {
                 concat(tr, xaf_spaces(col), "(", ts, " ", bs_inline, ")", eol_s)
             } else {
                 let bcol = al_wrap((col + 1));
@@ -282,10 +633,9 @@ pub fn xaf_emit_defun_hdr(src: Val, hdr: Val, col: Val, hdr_col: Val) -> Val {
     if hdr.is_none() {
         ""
     } else {
-        let hs = xaf_emit_inline_args(src, hdr, hdr_col, None);
-        if ((!hs.is_none()) &&
-            ((al_wrap((hdr_col + hs.len())) <= 88) ||
-                (!(al_eq(al_vec_get_or(xaf_item_node(head(hdr)), 7, None), sym("t12-ret")))))) {
+        let lim = (if al_eq(al_vec_get_or(xaf_item_node(head(hdr)), 7, None), sym("t12-ret")) { 88 } else { -1 });
+        let hs = xaf_try_emit_inline_args(src, hdr, hdr_col, lim, None);
+        if ((!hs.is_none()) && ((lim < 0) || (al_wrap((hdr_col + hs.len())) <= 88))) {
             hs
         } else {
             let hcol = al_wrap((col + 2));
@@ -363,30 +713,16 @@ pub fn xaf_emit_trait_impl(src: Val, hn: Val, args: Val, hd_s: Val, trail: Val, 
 /// Pretty-print a dotted-pair CST node inline when short and comment-free, else multi-line.
 // local
 fn xaf_emit_dot_node(src: Val, nd: Val, col: Val) -> Val {
-    let items = al_at(nd, 1);
-    let tail_it = al_at(nd, 2);
-    let trail = al_at(nd, 3);
-    let inl_hd = if trail.is_none() {
-        xaf_emit_inline_args(src, items, al_wrap((col + 1)), None)
+    let inl = xaf_try_emit_dot_single(src, nd, col, 80);
+    if (!inl.is_none()) {
+        inl
     } else {
-        None
-    };
-    let t_tr = xaf_item_triv(tail_it);
-    let t_eol = xaf_item_eol(tail_it);
-    let t_s = if ((!inl_hd.is_none()) && t_tr.is_none() && (t_eol.len() == 0)) {
-        xaf_emit_node(src, xaf_item_node(tail_it), (col + 4 + inl_hd.len()))
-    } else {
-        None
-    };
-    if ((!inl_hd.is_none()) &&
-        (!t_s.is_none()) &&
-        (!al_truthy(&(xaf_has_nl(t_s)))) &&
-        ((col + 5 + inl_hd.len() + t_s.len()) <= 80)) {
-        concat("(", (&inl_hd[1..inl_hd.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */), " . ", t_s, ")")
-    } else {
+        let items = al_at(nd, 1);
+        let tail_it = al_at(nd, 2);
+        let trail = al_at(nd, 3);
         let bcol = al_wrap((col + 2));
         let hd_s = xaf_emit_lines_loop(src, items, bcol, None);
-        let t_tr_s = xaf_emit_triv(t_tr, bcol, None);
+        let t_tr_s = xaf_emit_triv(xaf_item_triv(tail_it), bcol, None);
         let t_bs = xaf_emit_item_body(src, tail_it, al_wrap((bcol + 2)));
         xaf_emit_close(concat("(\n", hd_s, "\n", t_tr_s, xaf_spaces(bcol), ". ", t_bs), trail, bcol)
     }
@@ -422,17 +758,21 @@ fn xaf_emit_list_thread(src: Val, args: Val, trail: Val, col: Val) -> Val {
     let init_it = head(args);
     let steps = tail(args);
     let init_tr = xaf_strip_blank_triv(xaf_item_triv(init_it), None);
-    let init_s = xaf_emit_item_body(src, init_it, al_wrap((col + 5)));
     if steps.is_none() {
         if init_tr.is_none() {
-            xaf_emit_close(concat("(->> ", init_s), trail, al_wrap((col + 2)))
+            xaf_emit_close(concat("(->> ", xaf_emit_item_body(src, init_it, al_wrap((col + 5)))), trail, al_wrap((col + 2)))
         } else {
             xaf_emit_close(concat("(->>\n", xaf_emit_triv(init_tr, al_wrap((col + 2)), None), xaf_spaces(al_wrap((col + 2))), xaf_emit_item_body(src, init_it, al_wrap((col + 2)))), trail, al_wrap((col + 2)))
         }
     } else {
         let st_s = xaf_emit_lines_loop(src, steps, al_wrap((col + 2)), None);
-        let hdr = if (init_tr.is_none() && (!al_truthy(&(xaf_has_nl(init_s))))) {
-            concat("(->> ", init_s, "\n")
+        let init_inl = if init_tr.is_none() {
+            xaf_try_emit_item_single(src, init_it, al_wrap((col + 5)), -1, true)
+        } else {
+            None
+        };
+        let hdr = if (!init_inl.is_none()) {
+            concat("(->> ", init_inl, "\n")
         } else {
             concat("(->>\n", xaf_emit_triv(init_tr, al_wrap((col + 2)), None), xaf_spaces(al_wrap((col + 2))), xaf_emit_item_body(src, init_it, al_wrap((col + 2))), "\n")
         };
@@ -465,12 +805,15 @@ fn xaf_emit_list_defun(src: Val, hd_s: Val, hn: Val, args: Val, trail: Val, col:
 fn xaf_emit_list_mvlet(src: Val, hd_s: Val, hn: Val, args: Val, trail: Val, col: Val) -> Val {
     let vs_s = xaf_emit_item_body(src, head(args), (col + hn.len() + 2));
     let pr_it = head(tail(args));
-    let pr_s = xaf_emit_item_body(src, pr_it, (col + hn.len() + 3 + vs_s.len()));
+    let pr_col = (col + hn.len() + 3 + vs_s.len());
+    let pr_inl = if xaf_item_triv(pr_it).is_none() {
+        xaf_try_emit_item_single(src, pr_it, pr_col, 83, true)
+    } else {
+        None
+    };
     let b_s = xaf_emit_lines_loop(src, tail(tail(args)), al_wrap((col + 2)), None);
-    let hdr = if (xaf_item_triv(pr_it).is_none() &&
-            (!al_truthy(&(xaf_has_nl(pr_s)))) &&
-            ((col + hn.len() + 4 + vs_s.len() + pr_s.len()) <= 84)) {
-        concat("(", hd_s, " ", vs_s, " ", pr_s, "\n")
+    let hdr = if ((!pr_inl.is_none()) && ((pr_col + 1 + pr_inl.len()) <= 84)) {
+        concat("(", hd_s, " ", vs_s, " ", pr_inl, "\n")
     } else {
         concat("(", hd_s, " ", vs_s, "\n", xaf_emit_triv(xaf_item_triv(pr_it), al_wrap((col + 2)), None), xaf_spaces(al_wrap((col + 2))), xaf_emit_item_body(src, pr_it, al_wrap((col + 2))), "\n")
     };
@@ -482,7 +825,7 @@ fn xaf_emit_list_mvlet(src: Val, hd_s: Val, hn: Val, args: Val, trail: Val, col:
 fn xaf_emit_list_default(src: Val, nd: Val, hd_s: Val, args: Val, trail: Val, col: Val) -> Val {
     let budget = (if al_eq(al_vec_get_or(nd, 6, None), sym("type-or")) { 88 } else { 80 });
     let inl = if (trail.is_none() && (!al_truthy(&(xaf_has_nl(hd_s))))) {
-        xaf_emit_inline_args(src, args, (col + 1 + hd_s.len()), None)
+        xaf_try_emit_inline_args(src, args, (col + 1 + hd_s.len()), al_wrap((budget - 1)), None)
     } else {
         None
     };
@@ -492,10 +835,13 @@ fn xaf_emit_list_default(src: Val, nd: Val, hd_s: Val, args: Val, trail: Val, co
         xaf_emit_close(concat("(", hd_s), trail, al_wrap((col + 2)))
     } else {
         let a0_it = head(args);
-        let a0_s = xaf_emit_item_body(src, a0_it, (col + 2 + hd_s.len()));
-        if (xaf_item_triv(a0_it).is_none() &&
-            (!al_truthy(&(xaf_has_nl(a0_s)))) &&
-            ((col + 3 + hd_s.len() + a0_s.len()) <= 76)) {
+        let a0_col = (col + 2 + hd_s.len());
+        let a0_s = if xaf_item_triv(a0_it).is_none() {
+            xaf_try_emit_item_single(src, a0_it, a0_col, 75, true)
+        } else {
+            None
+        };
+        if ((!a0_s.is_none()) && ((col + 3 + hd_s.len() + a0_s.len()) <= 76)) {
             let rest_s = if tail(args).is_none() {
                 ""
             } else {
@@ -551,11 +897,10 @@ fn xaf_emit_list_node(src: Val, nd: Val, col: Val) -> Val {
             }
         } else if ((hn == "if") && (xaf_list_len(args) >= 2)) {
             let t_it = head(args);
-            let t_s = xaf_emit_item_body(src, t_it, al_wrap((col + 4)));
             let t_tr = xaf_strip_blank_triv(xaf_item_triv(t_it), None);
             let b_s = xaf_emit_lines_loop(src, tail(args), al_wrap((col + 2)), None);
             let hdr = if t_tr.is_none() {
-                concat("(if ", t_s, "\n")
+                concat("(if ", xaf_emit_item_body(src, t_it, al_wrap((col + 4))), "\n")
             } else {
                 concat("(if\n", xaf_emit_triv(t_tr, al_wrap((col + 2)), None), xaf_spaces(al_wrap((col + 2))), xaf_emit_item_body(src, t_it, al_wrap((col + 2))), "\n")
             };
@@ -612,11 +957,13 @@ fn xaf_emit_list_node(src: Val, nd: Val, col: Val) -> Val {
             )
         })) {
             let a0_it = head(args);
-            let a0_s = xaf_emit_item_body(src, a0_it, (col + 2 + hd_s.len()));
-            let rest_s = xaf_emit_lines_loop(src, tail(args), al_wrap((col + 2)), None);
-            if (xaf_item_triv(a0_it).is_none() &&
-                (!al_truthy(&(xaf_has_nl(a0_s)))) &&
-                ((col + 3 + hd_s.len() + a0_s.len()) <= 76)) {
+            let a0_s = if xaf_item_triv(a0_it).is_none() {
+                xaf_try_emit_item_single(src, a0_it, (col + 2 + hd_s.len()), 75, true)
+            } else {
+                None
+            };
+            if ((!a0_s.is_none()) && ((col + 3 + hd_s.len() + a0_s.len()) <= 76)) {
+                let rest_s = xaf_emit_lines_loop(src, tail(args), al_wrap((col + 2)), None);
                 xaf_emit_close(concat("(", hd_s, " ", a0_s, "\n", rest_s), trail, al_wrap((col + 2)))
             } else {
                 xaf_emit_close(concat("(", hd_s, "\n", xaf_emit_lines_loop(src, args, al_wrap((col + 2)), None)), trail, al_wrap((col + 2)))
@@ -670,7 +1017,7 @@ pub fn xaf_emit_node(src: Val, nd: Val, col: Val) -> Val {
                 xaf_emit_close("#(", trail, al_wrap((col + 2)))
             } else {
                 let inl = if trail.is_none() {
-                    xaf_emit_inline_args(src, items, al_wrap((col + 2)), None)
+                    xaf_try_emit_inline_args(src, items, al_wrap((col + 2)), 78, None)
                 } else {
                     None
                 };
@@ -1247,6 +1594,8 @@ fn xaf_stream_check_loop(src: String, pos: i64, n: i64, ls: i64, b0: HashMap<Val
                 ((!((xaf_ind_gap_edits(src, pos, xaf_node_start(nd), 0, 0, None)).is_none())) ||
                     (!((xaf_ind_top_edits(src, nd)).is_none())))) {
                 vec![sym("changed"), next_pos, next_ls]
+            } else if al_truthy(&(xaf_node_depth_gt_p(nd, 2048))) {
+                vec![sym("ok"), next_pos, next_ls]
             } else if (xaf_list_head_low(nd) == "type") {
                 let (chg, _nd2) = xaf_xform_type_decl_node(nd, b0, flags);
                 vec![(if al_truthy(&(chg)) { sym("changed") } else { sym("ok") }), next_pos, next_ls]

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 51 fns, 0 structs | 47 effectful]
+% [Alien pure view (erlang) | 53 fns, 0 structs | 48 effectful]
 % effects: sys-exec=24
 -module(alien_mod).
 -export([xaf_check_comments_preserved/2, xaf_st_case/4, xaf_st_cmt_ok/3, xaf_st_parse_err/3, xaf_run_fold_self_tests/0, xaf_st_count_substr/4, xaf_st_disc_roundtrip/6, xaf_run_discover_self_tests/0, xaf_run_audit_regression_tests/0, xaf_st_atomic_guards/0, xaf_st_shebang_eof_stdout/0, xaf_run_wave2_typing_self_tests/0, xaf_run_n08_n09_self_tests/0, xaf_run_wave_t7_self_tests/0, xaf_run_wave_t9a_self_tests/0, xaf_run_wave_t9b_self_tests/0, xaf_run_wave_t9c_self_tests/0, xaf_run_wave_t11_self_tests/0, xaf_st_t11_types/0, xaf_st_t11_supertraits/0, xaf_st_t11_param_impls/0, xaf_st_t11_headers/0, xaf_st_t11_idempotence/0, xaf_st_t11_impl_members/0, xaf_run_wave_t12_self_tests/0, xaf_run_self_test/0]).
@@ -2854,6 +2854,103 @@ xaf_st_macro_thread_and_refinement() ->
         )
     ).
 
+%% Verify `xaf-format-source` succeeds, rewrites when `want-chg`, contains `needle`, and is fixed-point idempotent.
+% local
+% -spec xaf_st_check_idem(string(), list(), boolean(), string()) -> boolean().
+xaf_st_check_idem(Src, Flags, WantChg, Needle) ->
+    {values, Ok1, Chg1, Out1} = xaf_format_source(Src, Flags),
+    case ((Ok1 =:= nil orelse Ok1 =:= []) orelse
+        (not ((not (Chg1 =:= nil orelse Chg1 =:= [])) =:= WantChg)) orelse
+        ((al_len(Needle) > 0) andalso (string_find(Out1, Needle, 0) < 0))) of
+        true -> nil;
+        false ->
+            {values, Ok2, Chg2, Out2} = xaf_format_source(Out1, Flags),
+            ((not (Ok2 =:= nil orelse Ok2 =:= [])) andalso
+                (Chg2 =:= nil orelse Chg2 =:= []) andalso
+                (Out2 =:= Out1))
+    end.
+
+%% Regression: bounded single-line emit prevents O(3^d)/O(2^d) hangs, O(N) let flattening, and O(1)-stack deep-nesting guard.
+% local
+% !caps: (!io)
+xaf_st_hostile_nesting_and_linear_emit() ->
+    All = al_vec([true, true, true, true, nil, nil]),
+    Fold = al_vec([true, true, true, true, true, nil]),
+    Inner = "(let ((a 1)) (let ((b 2)) (+ a b)))",
+    SCall = ("(def f () " ++ xaf_st_repeat(40, "(id ", nil) ++ Inner ++ xaf_st_repeat(40, ")", nil) ++ ")\n"),
+    SCond = ("(def f (x) " ++ xaf_st_repeat(30, "(cond (x ", nil) ++ Inner ++ xaf_st_repeat(30, ") (t 0))", nil) ++ ")\n"),
+    SThr = ("(def f () " ++ xaf_st_repeat(30, "(->> ", nil) ++ Inner ++ xaf_st_repeat(30, " g)", nil) ++ ")\n"),
+    SMv = ("(def f () " ++ xaf_st_repeat(30, "(bind (v) ", nil) ++ Inner ++ xaf_st_repeat(30, " v)", nil) ++ ")\n"),
+    SWh = ("(def f () " ++ xaf_st_repeat(30, "(when ", nil) ++ Inner ++ xaf_st_repeat(30, " 1 2)", nil) ++ ")\n"),
+    SIfc = ("(def f () " ++ xaf_st_repeat(30, "(if\n ; c\n ", nil) ++ Inner ++ xaf_st_repeat(30, " 1 2)", nil) ++ ")\n"),
+    SIm = ("(def f (x) " ++ xaf_st_repeat(30, "(if-match (Some v) ", nil) ++ Inner ++ xaf_st_repeat(30, " v 0)", nil) ++ ")\n"),
+    OkLin = case al_truthy(xaf_st_check_idem(SCall, All, true, "(let*")) of
+        true ->
+            case al_truthy(xaf_st_check_idem(SCond, All, true, "(let*")) of
+                true ->
+                    case al_truthy(xaf_st_check_idem(SThr, All, true, "(let*")) of
+                        true ->
+                            case al_truthy(xaf_st_check_idem(SMv, All, true, "(let*")) of
+                                true ->
+                                    case al_truthy(xaf_st_check_idem(SWh, All, true, "(let*")) of
+                                        true ->
+                                            case al_truthy(xaf_st_check_idem(SIfc, All, true, "(let*")) of
+                                                true ->
+                                                    xaf_st_check_idem(SIm, All, true, "(let*");
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end,
+    SLet = ("(def f () " ++ xaf_st_repeat(1500, "(let ((a 1)) ", nil) ++ "a" ++ xaf_st_repeat(1500, ")", nil) ++ ")\n"),
+    OkLet = xaf_st_check_idem(SLet, All, true, "(let* ((a 1)"),
+    SDcall = ("(def f () " ++ xaf_st_repeat(45000, "(id ", nil) ++ "1" ++ xaf_st_repeat(45000, ")", nil) ++ ")\n"),
+    SDif = ("(def f (x) " ++ xaf_st_repeat(45000, "(if x 1 ", nil) ++ "0" ++ xaf_st_repeat(45000, ")", nil) ++ ")\n"),
+    SDmod = (xaf_st_repeat(45000, "(module m ", nil) ++ "(def f () 1)" ++ xaf_st_repeat(45000, ")", nil) ++ "\n"),
+    OkDeep = case al_truthy(xaf_st_check_idem(SDcall, All, nil, "")) of
+        true ->
+            case al_truthy(xaf_st_check_idem(SDcall, Fold, nil, "")) of
+                true ->
+                    case al_truthy(xaf_st_check_idem(SDif, All, nil, "")) of
+                        true ->
+                            xaf_st_check_idem(SDmod, Fold, nil, "");
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end,
+    print(
+        (case al_truthy(OkLin) of
+            true -> "  [PASS] ";
+            false -> "  [FAIL] "
+        end ++ "emit-linear-no-exponential-blowup")
+    ),
+    print(
+        (case al_truthy(OkLet) of
+            true -> "  [PASS] ";
+            false -> "  [FAIL] "
+        end ++ "flatten-let-linear-1500-deep")
+    ),
+    print(
+        (case al_truthy(OkDeep) of
+            true -> "  [PASS] ";
+            false -> "  [FAIL] "
+        end ++ "deep-nesting-45k-no-stack-overflow")
+    ),
+    case al_truthy(OkLin) of
+        true ->
+            case al_truthy(OkLet) of true -> OkDeep; false -> nil end;
+        false -> nil
+    end.
+
 %% Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery.
 % !caps: (!io !fs !exec !try)
 xaf_run_self_test() ->
@@ -2865,6 +2962,7 @@ xaf_run_self_test() ->
         xaf_st_splice_literals(),
         xaf_st_io_errors(),
         xaf_st_macro_thread_and_refinement(),
+        xaf_st_hostile_nesting_and_linear_emit(),
         xaf_st_atomic_guards(),
         xaf_st_shebang_eof_stdout(),
         xaf_st_cli_discovery_modes(),
@@ -2887,7 +2985,7 @@ xaf_run_self_test() ->
     ),
     case al_truthy(Ok) of
         true ->
-            print("[PASS] alien-fmt self-test: 308/308 cases passed"),
+            print("[PASS] alien-fmt self-test: 311/311 cases passed"),
             0;
         false ->
             print("[FAIL] alien-fmt self-test failed"),

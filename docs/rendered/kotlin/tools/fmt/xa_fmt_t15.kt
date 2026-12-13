@@ -226,7 +226,7 @@ private fun xafT15EmitRecLines(src: Any?, args: Any?, fcol: Any?, acc: Any?): An
 
 // Pretty-print a `(record ...)` or `(!record ...)` node inline when <= 88 columns, else one field per line.
 fun xafT15EmitRecord(src: Any?, nd: Any?, hdS: Any?, args: Any?, trail: Any?, col: Any?): Any? {
-    val inl = if (trail == null && !(xafHasNl(hdS) != null)) xafEmitInlineArgs(src, args, col + 1L + hdS.size, null) else null
+    val inl = if (trail == null && !(xafHasNl(hdS) != null)) xafTryEmitInlineArgs(src, args, col + 1L + hdS.size, 87L, null) else null
     when {
         (inl != null && (col + 2L + hdS.size + inl.size) <= 88L) -> {
             return "(" + hdS + inl + ")"
@@ -258,7 +258,7 @@ fun xafT15EmitWhereHdr(src: Any?, nd: Any?, col: Any?): Any? {
     val items = nd[1]
     val trail = nd[2]
     val flat = xafT18bFlatEffectHeader(src, nd, col)
-    val inl = if (trail == null) xafEmitInlineArgs(src, items, col + 1L, null) else null
+    val inl = if (trail == null) xafTryEmitInlineArgs(src, items, col + 1L, 80L, null) else null
     when {
         (flat != null && (col + flat.size) <= 80L) -> {
             return flat
@@ -268,7 +268,7 @@ fun xafT15EmitWhereHdr(src: Any?, nd: Any?, col: Any?): Any? {
         }
         else -> {
             val (pre, wIt, ctrs) = xafT15SplitWhere(items, null)
-            val preInl = if (pre == null) null else xafEmitInlineArgs(src, pre, col + 1L, null)
+            val preInl = if (pre == null) null else xafTryEmitInlineArgs(src, pre, col + 1L, -1L, null)
             val preS = run {
                 when {
                     pre == null -> {

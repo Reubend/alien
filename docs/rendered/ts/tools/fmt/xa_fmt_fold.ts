@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 153 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 154 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -2023,30 +2023,36 @@ function xafTraitImplMemberName(nd: unknown): unknown {
 }
 
 /**
- * Collect the member names declared by every `trait` and defined by every `impl` in a scope,
- * descending into inline modules, so folding never emits a call those methods would capture.
+ * Collect the member names declared by every `trait` and defined by every `impl` in top-level and direct
+ * `(module ...)` bodies (capped at one module level) so folding never emits a call those methods would capture.
  */
 // local
-function xafCollectTraitImplDefs(items: unknown, acc: unknown): unknown {
+function xafCollectTraitImplDefsIn(items: unknown, acc: unknown, inMod: boolean): unknown {
   if ((items === null)) {
     return acc;
   } else {
     const nd = xafItemNode(head(items));
     if ((!(al_eq(al_at(nd, 0n), sym("list")) && pairp(al_at(nd, 1n))))) {
-      return xafCollectTraitImplDefs(tail(items), acc);
+      return xafCollectTraitImplDefsIn(tail(items), acc, inMod);
     } else {
       const xs = al_at(nd, 1n);
       const hn = xafSymLow(xafItemNode(head(xs)));
-      if ((al_equal(hn, "module") && pairp(tail(xs)))) {
-        return xafCollectTraitImplDefs(tail(items), xafCollectTraitImplDefs(tail(tail(xs)), acc));
+      if (((!al_truthy(inMod)) && al_equal(hn, "module") && pairp(tail(xs)))) {
+        return xafCollectTraitImplDefsIn(tail(items), xafCollectTraitImplDefsIn(tail(tail(xs)), acc, true), null);
       } else if ((al_truthy(xafTraitImplHeadP(hn)) && pairp(tail(xs)))) {
         const [_hdr, members] = xafSplitTraitImplHdr(hn, tail(xs));
-        return xafCollectTraitImplDefs(tail(items), xafCollectMemberNames(members, acc));
+        return xafCollectTraitImplDefsIn(tail(items), xafCollectMemberNames(members, acc), inMod);
       } else {
-        return xafCollectTraitImplDefs(tail(items), acc);
+        return xafCollectTraitImplDefsIn(tail(items), acc, inMod);
       }
     }
   }
+}
+
+/** Entry point collecting trait/impl member names for fold-shadowing checks. */
+// local
+function xafCollectTraitImplDefs(items: unknown, acc: unknown): unknown {
+  return xafCollectTraitImplDefsIn(items, acc, null);
 }
 
 /** Fold one trait/impl body into the shadow set, skipping members that declare no name. */
@@ -3654,7 +3660,9 @@ export function xafXformDeclItems(items: unknown, bound: unknown, flags: unknown
   } else {
     const it = head(items);
     const nd = xafItemNode(it);
-    if (al_equal(xafListHeadLow(nd), "type")) {
+    if (al_truthy(xafNodeDepthGtP(nd, 2048n))) {
+      return xafXformDeclItems(tail(items), bound, flags, cons(it, acc), anyChg);
+    } else if (al_equal(xafListHeadLow(nd), "type")) {
       const [chg, nd2] = xafXformTypeDeclNode(nd, bound, flags);
       const it2 = (al_truthy(chg) ? xafItemWithNode(it, nd2) : it);
       return xafXformDeclItems(tail(items), bound, flags, cons(it2, acc), (al_truthy(anyChg) ? anyChg : chg));
@@ -3678,6 +3686,8 @@ export function xafXformScopeItems(items: unknown, bound: unknown, flags: unknow
       const fctx2 = xafApplyImportToFctx(nd, (bound.get("__xaf_fold_ctx__") ?? null), mmods, mexports, aconf);
       const b2 = mapPut(bound, "__xaf_fold_ctx__", fctx2);
       return xafXformScopeItems(tail(items), b2, flags, mmods, mexports, aconf, cons(it, acc), anyChg);
+    } else if (al_truthy(xafNodeDepthGtP(nd, 2048n))) {
+      return xafXformScopeItems(tail(items), bound, flags, mmods, mexports, aconf, cons(it, acc), anyChg);
     } else if (al_equal(name, "type")) {
       if (al_truthy(al_at(flags, 5n))) {
         return xafXformScopeItems(tail(items), bound, flags, mmods, mexports, aconf, cons(it, acc), anyChg);

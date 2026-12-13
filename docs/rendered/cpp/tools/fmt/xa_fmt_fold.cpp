@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 153 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 154 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 
 #include <any>
@@ -2463,32 +2463,43 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// Collect the member names declared by every `trait` and defined by every `impl` in a scope,
-/// descending into inline modules, so folding never emits a call those methods would capture.
+/// Collect the member names declared by every `trait` and defined by every `impl` in top-level and direct
+/// `(module ...)` bodies (capped at one module level) so folding never emits a call those methods would capture.
 // local
-[[nodiscard]] AlVal xaf_collect_trait_impl_defs(auto items, auto acc) {
+[[nodiscard]] AlVal xaf_collect_trait_impl_defs_in(auto items, auto acc, bool in_mod) {
   if (al_is_null(items)) {
     return acc;
   } else {
     const auto nd = xaf_item_node(al_head(items));
     if (!(al_eq(al_at_c<0>(nd), al_sym("list")) && al_is_pair(al_at_c<1>(nd)))) {
-      return xaf_collect_trait_impl_defs(al_tail(items), acc);
+      return xaf_collect_trait_impl_defs_in(al_tail(items), acc, in_mod);
     } else {
       const auto xs = al_at_c<1>(nd);
       const auto hn = xaf_sym_low(xaf_item_node(al_head(xs)));
-      if (al_equal(hn, "module") && al_is_pair(al_tail(xs))) {
-        return xaf_collect_trait_impl_defs(
+      if ((!in_mod) && al_equal(hn, "module") && al_is_pair(al_tail(xs))) {
+        return xaf_collect_trait_impl_defs_in(
           al_tail(items),
-          xaf_collect_trait_impl_defs(al_tail(al_tail(xs)), acc)
+          xaf_collect_trait_impl_defs_in(al_tail(al_tail(xs)), acc, true),
+          false
         );
       } else if (al_truthy(xaf_trait_impl_head_p(hn)) && al_is_pair(al_tail(xs))) {
         const auto [_hdr, members] = xaf_split_trait_impl_hdr(hn, al_tail(xs));
-        return xaf_collect_trait_impl_defs(al_tail(items), xaf_collect_member_names(members, acc));
+        return xaf_collect_trait_impl_defs_in(
+          al_tail(items),
+          xaf_collect_member_names(members, acc),
+          in_mod
+        );
       } else {
-        return xaf_collect_trait_impl_defs(al_tail(items), acc);
+        return xaf_collect_trait_impl_defs_in(al_tail(items), acc, in_mod);
       }
     }
   }
+}
+
+/// Entry point collecting trait/impl member names for fold-shadowing checks.
+// local
+[[nodiscard]] AlVal xaf_collect_trait_impl_defs(auto items, auto acc) {
+  return xaf_collect_trait_impl_defs_in(items, acc, false);
 }
 
 /// Fold one trait/impl body into the shadow set, skipping members that declare no name.
@@ -4448,7 +4459,9 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   } else {
     const auto it = al_head(items);
     const auto nd = xaf_item_node(it);
-    if (al_equal(xaf_list_head_low(nd), "type")) {
+    if (al_truthy(xaf_node_depth_gt_p(nd, int64_t{2048}))) {
+      return xaf_xform_decl_items(al_tail(items), bound, flags, al_cons(it, acc), any_chg);
+    } else if (al_equal(xaf_list_head_low(nd), "type")) {
       const auto [chg, nd2] = xaf_xform_type_decl_node(nd, bound, flags);
       const auto it2 = al_if(al_truthy(chg), [&]() { return xaf_item_with_node(it, nd2); }, [&]() { return it; });
       return xaf_xform_decl_items(
@@ -4486,6 +4499,17 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       return xaf_xform_scope_items(
         al_tail(items),
         b2,
+        flags,
+        mmods,
+        mexports,
+        aconf,
+        al_cons(it, acc),
+        any_chg
+      );
+    } else if (al_truthy(xaf_node_depth_gt_p(nd, int64_t{2048}))) {
+      return xaf_xform_scope_items(
+        al_tail(items),
+        bound,
         flags,
         mmods,
         mexports,

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 140 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 144 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1419,7 +1419,8 @@ func xafCollectTopPass1(items any, bmap any, mmods any, mexports any) (any, any,
 }
 
 // Second-pass scan resolving `(import ...)` forms to propagate module macro visibility and external-import flags.
-func xafCollectImportsPass2(items any, mmods any, bmap any) any {
+// local
+func xafCollectImportsPass2In(items any, mmods any, bmap any, inMod bool) any {
 	if (items == nil) {
 		return bmap
 	} else {
@@ -1430,9 +1431,14 @@ func xafCollectImportsPass2(items any, mmods any, bmap any) any {
 			if (alEqual(hn, "import") && pairp(alTail(xs))) {
 				modn := xafSymLow(xafItemNode(alHead(alTail(xs))))
 				if (modn == nil) {
-					return xafCollectImportsPass2(alTail(items), mmods, bmap)
+					return xafCollectImportsPass2In(alTail(items), mmods, bmap, inMod)
 				} else if (!(alHas(mmods, modn))) {
-					return xafCollectImportsPass2(alTail(items), mmods, alPut(bmap, alSym("__xaf_ext_imp__"), true))
+					return xafCollectImportsPass2In(
+						alTail(items),
+						mmods,
+						alPut(bmap, alSym("__xaf_ext_imp__"), true),
+						inMod,
+					)
 				} else {
 					mmacs := alMapGetOr(mmods, modn, nil)
 					rest := alTail(alTail(xs))
@@ -1450,21 +1456,27 @@ func xafCollectImportsPass2(items any, mmods any, bmap any) any {
 							return xafAddMacNames(nil, mmacs, bmap)
 						}
 					}()
-					return xafCollectImportsPass2(alTail(items), mmods, b2)
+					return xafCollectImportsPass2In(alTail(items), mmods, b2, inMod)
 				}
-			} else if (alEqual(hn, "module") && pairp(alTail(xs)) && pairp(alTail(alTail(xs)))) {
-				return xafCollectImportsPass2(
+			} else if ((!alTruthy(inMod)) && alEqual(hn, "module") && pairp(alTail(xs)) && pairp(alTail(alTail(xs)))) {
+				return xafCollectImportsPass2In(
 					alTail(items),
 					mmods,
-					xafCollectImportsPass2(alTail(alTail(xs)), mmods, bmap),
+					xafCollectImportsPass2In(alTail(alTail(xs)), mmods, bmap, true),
+					nil,
 				)
 			} else {
-				return xafCollectImportsPass2(alTail(items), mmods, bmap)
+				return xafCollectImportsPass2In(alTail(items), mmods, bmap, inMod)
 			}
 		} else {
-			return xafCollectImportsPass2(alTail(items), mmods, bmap)
+			return xafCollectImportsPass2In(alTail(items), mmods, bmap, inMod)
 		}
 	}
+}
+
+// Second-pass scan resolving top-level and direct module `(import ...)` forms without unbounded nested-module recursion.
+func xafCollectImportsPass2(items any, mmods any, bmap any) any {
+	return xafCollectImportsPass2In(items, mmods, bmap, nil)
 }
 
 // Collect direct `(type ...)` alias definitions and nominal `struct`/`data` declarations in one scope.
@@ -3185,9 +3197,52 @@ func xafTryThreadLetstar(hdIt any, bndsIt any, bodyIt any, trail any, bound any)
 	}
 }
 
-// Transform A: Flatten nested (let ...) / (let* ...) into a single (let* ...)
-// Preserves every comment in exact source order!
-func xafFlattenLetLoop(curNd any, accBnds any, accTrail any, anyMerged any, bound any) (any, any) {
+// Push CST item child nodes at `depth` onto the explicit depth-check worklist.
+// local
+func xafDepthPushItems(items [][]any, depth int64, stk []AlPair) []AlPair {
+	if (items == nil) {
+		return stk
+	} else {
+		return xafDepthPushItems(alTail(items), depth, alCons(alCons(xafItemNode(alHead(items)), depth), stk))
+	}
+}
+
+// Explicit-stack O(1)-call-stack check returning true when any CST list, vec, dot, or quote nests deeper than `limit`.
+// local
+func xafDepthGtLoop(stk []AlPair, limit int64) bool {
+	if (stk == nil) {
+		return nil
+	} else {
+		fr := alHead(stk)
+		nd := alHead(fr)
+		d := alTail(fr)
+		rem := alTail(stk)
+		k := alAt(nd, 0)
+		if (d > limit) {
+			return true
+		} else if (alEq(k, alSym("list")) || alEq(k, alSym("vec"))) {
+			return xafDepthGtLoop(xafDepthPushItems(alAt(nd, 1), alWrap((d + 1)), rem), limit)
+		} else if alEq(k, alSym("dot")) {
+			return xafDepthGtLoop(
+				alCons(alCons(xafItemNode(alAt(nd, 2)), alWrap((d + 1))), xafDepthPushItems(alAt(nd, 1), alWrap((d + 1)), rem)),
+				limit,
+			)
+		} else if alEq(k, alSym("quote")) {
+			return xafDepthGtLoop(alCons(alCons(xafItemNode(alAt(nd, 2)), alWrap((d + 1))), rem), limit)
+		} else {
+			return xafDepthGtLoop(rem, limit)
+		}
+	}
+}
+
+// Return true when CST node `nd` exceeds safe recursive transform depth `limit` without using call-stack frames.
+func xafNodeDepthGtP(nd []any, limit int64) bool {
+	return xafDepthGtLoop([]any{alCons(nd, 0)}, limit)
+}
+
+// Transform A: Flatten nested (let ...) / (let* ...) into a single (let* ...) in O(N) time.
+// Accumulates merged bindings in reverse (`racc-bnds`) and preserves every comment in exact source order.
+func xafFlattenLetLoop(curNd any, raccBnds any, accTrail any, anyMerged any, bound any) (any, any) {
 	items := alAt(curNd, 1)
 	body := alTail(alTail(items))
 	if ((anyMerged == nil) &&
@@ -3217,7 +3272,7 @@ func xafFlattenLetLoop(curNd any, accBnds any, accTrail any, anyMerged any, boun
 			} else {
 				preBnds := xafAppend(xafItemExtraCmts(hdIt), xafStripBlankTriv(xafItemTriv(bndsIt), nil))
 				bitems2 := func() any { if (pairp(bitems) && (!(preBnds == nil))) { return alCons(xafPrependTrivToItem(preBnds, alHead(bitems)), alTail(bitems)) }; return bitems }()
-				nacc := xafAppend(accBnds, bitems2)
+				nacc := xafRevAppend(bitems2, raccBnds)
 				afterBnds0 := xafAppend(
 					func() any { if (bitems == nil) { return preBnds }; return nil }(),
 					xafStripBlankTriv(alAt(bndsNd, 2), nil),
@@ -3253,7 +3308,7 @@ func xafFlattenLetLoop(curNd any, accBnds any, accTrail any, anyMerged any, boun
 					} else if alTruthy(anyMerged) {
 						body2 := func() any { if (afterBnds == nil) { return body }; return alCons(xafPrependTrivToItem(afterBnds, alHead(body)), alTail(body)) }()
 						return true, xafMkListNode(
-							alCons(xafMkSymItem("let*"), alCons(xafMkItem(nil, xafMkListNode(nacc, nil), ""), body2)),
+							alCons(xafMkSymItem("let*"), alCons(xafMkItem(nil, xafMkListNode(reverse(nacc), nil), ""), body2)),
 							ntrail,
 						)
 					} else {
@@ -3262,7 +3317,7 @@ func xafFlattenLetLoop(curNd any, accBnds any, accTrail any, anyMerged any, boun
 				} else if alTruthy(anyMerged) {
 					body2 := func() any { if (afterBnds == nil) { return body }; return alCons(xafPrependTrivToItem(afterBnds, alHead(body)), alTail(body)) }()
 					return true, xafMkListNode(
-						alCons(xafMkSymItem("let*"), alCons(xafMkItem(nil, xafMkListNode(nacc, nil), ""), body2)),
+						alCons(xafMkSymItem("let*"), alCons(xafMkItem(nil, xafMkListNode(reverse(nacc), nil), ""), body2)),
 						ntrail,
 					)
 				} else {

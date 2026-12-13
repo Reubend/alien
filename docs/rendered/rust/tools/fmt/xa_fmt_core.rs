@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 140 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 144 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1318,7 +1318,8 @@ pub fn xaf_collect_top_pass1(items: Val, bmap: Val, mmods: Val, mexports: Val) -
 }
 
 /// Second-pass scan resolving `(import ...)` forms to propagate module macro visibility and external-import flags.
-pub fn xaf_collect_imports_pass2(items: Val, mmods: Val, bmap: Val) -> Val {
+// local
+fn xaf_collect_imports_pass2_in(items: Val, mmods: Val, bmap: Val, in_mod: bool) -> Val {
     if items.is_none() {
         bmap
     } else {
@@ -1329,9 +1330,9 @@ pub fn xaf_collect_imports_pass2(items: Val, mmods: Val, bmap: Val) -> Val {
             if ((hn == "import") && pairp(tail(xs))) {
                 let modn = xaf_sym_low(xaf_item_node(head(tail(xs))));
                 if modn.is_none() {
-                    xaf_collect_imports_pass2(tail(items), mmods, bmap)
+                    xaf_collect_imports_pass2_in(tail(items), mmods, bmap, in_mod)
                 } else if (!mmods.contains_key(modn)) {
-                    xaf_collect_imports_pass2(tail(items), mmods, map_put(bmap, sym("__xaf_ext_imp__"), true))
+                    xaf_collect_imports_pass2_in(tail(items), mmods, map_put(bmap, sym("__xaf_ext_imp__"), true), in_mod)
                 } else {
                     let mmacs = al_map_get_or(mmods, modn, None);
                     let rest = tail(tail(xs));
@@ -1345,17 +1346,22 @@ pub fn xaf_collect_imports_pass2(items: Val, mmods: Val, bmap: Val) -> Val {
                             xaf_add_mac_names(al, mmacs, bmap)
                         }
                     } } else { xaf_add_mac_names(None, mmacs, bmap) });
-                    xaf_collect_imports_pass2(tail(items), mmods, b2)
+                    xaf_collect_imports_pass2_in(tail(items), mmods, b2, in_mod)
                 }
-            } else if ((hn == "module") && pairp(tail(xs)) && pairp(tail(tail(xs)))) {
-                xaf_collect_imports_pass2(tail(items), mmods, xaf_collect_imports_pass2(tail(tail(xs)), mmods, bmap))
+            } else if ((!al_truthy(&(in_mod))) && (hn == "module") && pairp(tail(xs)) && pairp(tail(tail(xs)))) {
+                xaf_collect_imports_pass2_in(tail(items), mmods, xaf_collect_imports_pass2_in(tail(tail(xs)), mmods, bmap, true), None)
             } else {
-                xaf_collect_imports_pass2(tail(items), mmods, bmap)
+                xaf_collect_imports_pass2_in(tail(items), mmods, bmap, in_mod)
             }
         } else {
-            xaf_collect_imports_pass2(tail(items), mmods, bmap)
+            xaf_collect_imports_pass2_in(tail(items), mmods, bmap, in_mod)
         }
     }
+}
+
+/// Second-pass scan resolving top-level and direct module `(import ...)` forms without unbounded nested-module recursion.
+pub fn xaf_collect_imports_pass2(items: Val, mmods: Val, bmap: Val) -> Val {
+    xaf_collect_imports_pass2_in(items, mmods, bmap, None)
 }
 
 /// Collect direct `(type ...)` alias definitions and nominal `struct`/`data` declarations in one scope.
@@ -3115,9 +3121,52 @@ pub fn xaf_try_thread_letstar(hd_it: Val, bnds_it: Val, body_it: Val, trail: Val
     }
 }
 
-/// Transform A: Flatten nested (let ...) / (let* ...) into a single (let* ...)
-/// Preserves every comment in exact source order!
-pub fn xaf_flatten_let_loop(cur_nd: Val, acc_bnds: Val, acc_trail: Val, any_merged: Val, bound: Val) -> Val {
+/// Push CST item child nodes at `depth` onto the explicit depth-check worklist.
+// local
+fn xaf_depth_push_items(items: Vec<Vec<Val>>, depth: i64, stk: Vec<(Val, Val)>) -> Vec<(Val, Val)> {
+    if items.is_none() {
+        stk
+    } else {
+        xaf_depth_push_items(tail(items), depth, cons(cons(xaf_item_node(head(items)), depth), stk))
+    }
+}
+
+/// Explicit-stack O(1)-call-stack check returning true when any CST list, vec, dot, or quote nests deeper than `limit`.
+// local
+fn xaf_depth_gt_loop(stk: Vec<(Val, Val)>, limit: i64) -> bool {
+    if stk.is_none() {
+        None
+    } else {
+        let fr = head(stk);
+        let nd = head(fr);
+        let d = tail(fr);
+        let rem = tail(stk);
+        let k = al_at(nd, 0);
+        if (d > limit) {
+            true
+        } else if (al_eq(k, sym("list")) || al_eq(k, sym("vec"))) {
+            xaf_depth_gt_loop(xaf_depth_push_items(al_at(nd, 1), al_wrap((d + 1)), rem), limit)
+        } else if al_eq(k, sym("dot")) {
+            xaf_depth_gt_loop(cons(
+                cons(xaf_item_node(al_at(nd, 2)), al_wrap((d + 1))),
+                xaf_depth_push_items(al_at(nd, 1), al_wrap((d + 1)), rem)
+            ), limit)
+        } else if al_eq(k, sym("quote")) {
+            xaf_depth_gt_loop(cons(cons(xaf_item_node(al_at(nd, 2)), al_wrap((d + 1))), rem), limit)
+        } else {
+            xaf_depth_gt_loop(rem, limit)
+        }
+    }
+}
+
+/// Return true when CST node `nd` exceeds safe recursive transform depth `limit` without using call-stack frames.
+pub fn xaf_node_depth_gt_p(nd: Vec<Val>, limit: i64) -> bool {
+    xaf_depth_gt_loop(vec![cons(nd, 0)], limit)
+}
+
+/// Transform A: Flatten nested (let ...) / (let* ...) into a single (let* ...) in O(N) time.
+/// Accumulates merged bindings in reverse (`racc-bnds`) and preserves every comment in exact source order.
+pub fn xaf_flatten_let_loop(cur_nd: Val, racc_bnds: Val, acc_trail: Val, any_merged: Val, bound: Val) -> Val {
     let items = al_at(cur_nd, 1);
     let body = tail(tail(items));
     if (any_merged.is_none() &&
@@ -3151,7 +3200,7 @@ pub fn xaf_flatten_let_loop(cur_nd: Val, acc_bnds: Val, acc_trail: Val, any_merg
                 } else {
                     bitems
                 };
-                let nacc = xaf_append(acc_bnds, bitems2);
+                let nacc = xaf_rev_append(bitems2, racc_bnds);
                 let after_bnds0 = xaf_append((if bitems.is_none() { pre_bnds } else { None }), xaf_strip_blank_triv(al_at(bnds_nd, 2), None));
                 let after_bnds = if (xaf_item_eol(bnds_it).len() > 0) {
                     xaf_append(after_bnds0, vec![cons(sym("cmt"), xaf_item_eol(bnds_it))])
@@ -3193,7 +3242,10 @@ pub fn xaf_flatten_let_loop(cur_nd: Val, acc_bnds: Val, acc_trail: Val, any_merg
                         } else {
                             cons(xaf_prepend_triv_to_item(after_bnds, head(body)), tail(body))
                         };
-                        (true, xaf_mk_list_node(cons(xaf_mk_sym_item("let*"), cons(xaf_mk_item(None, xaf_mk_list_node(nacc, None), ""), body2)), ntrail))
+                        (true, xaf_mk_list_node(cons(
+                            xaf_mk_sym_item("let*"),
+                            cons(xaf_mk_item(None, xaf_mk_list_node(reverse(nacc), None), ""), body2)
+                        ), ntrail))
                     } else {
                         (None, cur_nd)
                     }
@@ -3203,7 +3255,10 @@ pub fn xaf_flatten_let_loop(cur_nd: Val, acc_bnds: Val, acc_trail: Val, any_merg
                     } else {
                         cons(xaf_prepend_triv_to_item(after_bnds, head(body)), tail(body))
                     };
-                    (true, xaf_mk_list_node(cons(xaf_mk_sym_item("let*"), cons(xaf_mk_item(None, xaf_mk_list_node(nacc, None), ""), body2)), ntrail))
+                    (true, xaf_mk_list_node(cons(
+                        xaf_mk_sym_item("let*"),
+                        cons(xaf_mk_item(None, xaf_mk_list_node(reverse(nacc), None), ""), body2)
+                    ), ntrail))
                 } else {
                     (None, cur_nd)
                 }

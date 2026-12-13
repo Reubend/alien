@@ -497,7 +497,7 @@ fun xafT18XformForm(nd: Any?, hn: String, items: Any?, bound: Any?, flags: Any?)
 
 // Pretty-print a `(: p T)` type pattern on one line whenever comments permit.
 fun xafT18EmitTyPat(src: Any?, nd: Any?, hdS: Any?, args: Any?, trail: Any?, col: Any?): Any? {
-    val inl = if (trail == null && !(xafHasNl(hdS) != null)) xafEmitInlineArgs(src, args, col + 1L + hdS.size, null) else null
+    val inl = if (trail == null && !(xafHasNl(hdS) != null)) xafTryEmitInlineArgs(src, args, col + 1L + hdS.size, -1L, null) else null
     if (inl != null) {
         return "(" + hdS + inl + ")"
     } else {
@@ -507,18 +507,16 @@ fun xafT18EmitTyPat(src: Any?, nd: Any?, hdS: Any?, args: Any?, trail: Any?, col
 
 // Pretty-print `if-some`/`when-some`/`if-match`/`when-match`: inline if <= 80 cols, else header + indented body.
 fun xafT18EmitBindForm(src: Any?, nd: Any?, hdS: Any?, hn: String, args: Any?, trail: Any?, col: Any?): Any? {
-    val inl = if (trail == null && !(xafHasNl(hdS) != null)) xafEmitInlineArgs(src, args, col + 1L + hdS.size, null) else null
+    val inl = if (trail == null && !(xafHasNl(hdS) != null)) xafTryEmitInlineArgs(src, args, col + 1L + hdS.size, 79L, null) else null
     when {
         (inl != null && (col + 2L + hdS.size + inl.size) <= 80L) -> {
             return "(" + hdS + inl + ")"
         }
         (hn == "if-some" || hn == "when-some") -> {
             val a0It = args.first
-            val a0S = xafEmitItemBody(src, a0It, col + 2L + hdS.size)
-            val restS = xafEmitLinesLoop(src, args.second, col + 2L, null)
-            if (xafItemTriv(a0It) == null &&
-                !(xafHasNl(a0S) != null) &&
-                (col + 3L + hdS.size + a0S.size) <= 76L) {
+            val a0S = if (xafItemTriv(a0It) == null) xafTryEmitItemSingle(src, a0It, col + 2L + hdS.size, 75L, true) else null
+            if (a0S != null && (col + 3L + hdS.size + a0S.size) <= 76L) {
+                val restS = xafEmitLinesLoop(src, args.second, col + 2L, null)
                 return xafEmitClose("(" + hdS + " " + a0S + "\n" + restS, trail, col + 2L)
             } else {
                 return xafEmitClose("(" + hdS + "\n" + xafEmitLinesLoop(src, args, col + 2L, null), trail, col + 2L)
@@ -527,21 +525,25 @@ fun xafT18EmitBindForm(src: Any?, nd: Any?, hdS: Any?, hn: String, args: Any?, t
         else -> {
             val pIt = args.first
             val eIt = cadr(args)
-            val pS = xafEmitItemBody(src, pIt, col + 2L + hdS.size)
-            val eCol = col + 3L + hdS.size + pS.size
-            val eS = xafEmitItemBody(src, eIt, eCol)
-            val restS = xafEmitLinesLoop(src, cddr(args), col + 2L, null)
-            when {
-                (xafItemTriv(pIt) == null &&
+            val pCol = col + 2L + hdS.size
+            val pS = if (xafItemTriv(pIt) == null) xafTryEmitItemSingle(src, pIt, pCol, 80L, true) else null
+            val eCol = if (pS == null) 0L else col + 3L + hdS.size + pS.size
+            val eS = run {
+                if (pS != null &&
                     xafItemTriv(eIt) == null &&
                     xafItemEol(pIt).size == 0L &&
-                    !(xafHasNl(pS) != null) &&
-                    !(xafHasNl(eS) != null) &&
-                    !(xafHasTrailingLineCmt(pS) != null) &&
-                    (eCol + eS.size) <= 80L) -> {
+                    !(xafHasTrailingLineCmt(pS) != null)) {
+                    xafTryEmitItemSingle(src, eIt, eCol, 80L, true)
+                } else {
+                    null
+                }
+            }
+            when {
+                (eS != null && (eCol + eS.size) <= 80L) -> {
+                    val restS = xafEmitLinesLoop(src, cddr(args), col + 2L, null)
                     return xafEmitClose("(" + hdS + " " + pS + " " + eS + "\n" + restS, trail, col + 2L)
                 }
-                (xafItemTriv(pIt) == null && !(xafHasNl(pS) != null) && (col + 3L + hdS.size + pS.size) <= 76L) -> {
+                (pS != null && (col + 3L + hdS.size + pS.size) <= 76L) -> {
                     return xafEmitClose(
                         "(" + hdS + " " + pS + "\n" + xafEmitLinesLoop(src, args.second, col + 2L, null),
                         trail,

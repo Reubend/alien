@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 140 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 144 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1224,7 +1224,8 @@ def xaf_collect_top_pass1(items, bmap, mmods, mexports):
             return xaf_collect_top_pass1(tail(items), bmap, mmods, mexports)
 
 # Second-pass scan resolving `(import ...)` forms to propagate module macro visibility and external-import flags.
-def xaf_collect_imports_pass2(items, mmods, bmap):
+# local
+def xaf_collect_imports_pass2_in(items, mmods, bmap, in_mod: bool):
     if (items is None):
         return bmap
     else:
@@ -1235,9 +1236,9 @@ def xaf_collect_imports_pass2(items, mmods, bmap):
             if (al_equal(hn, "import") and pairp(tail(xs))):
                 modn = xaf_sym_low(xaf_item_node(head(tail(xs))))
                 if (modn is None):
-                    return xaf_collect_imports_pass2(tail(items), mmods, bmap)
+                    return xaf_collect_imports_pass2_in(tail(items), mmods, bmap, in_mod)
                 elif (not (modn in mmods)):
-                    return xaf_collect_imports_pass2(tail(items), mmods, map_put(bmap, sym("__xaf_ext_imp__"), True))
+                    return xaf_collect_imports_pass2_in(tail(items), mmods, map_put(bmap, sym("__xaf_ext_imp__"), True), in_mod)
                 else:
                     mmacs = al_map_get_or(mmods, modn, None)
                     rest = tail(tail(xs))
@@ -1247,13 +1248,20 @@ def xaf_collect_imports_pass2(items, mmods, bmap):
                         lambda al:
                             (bmap if (al is None) else xaf_add_mac_names(al, mmacs, bmap))
                     )(xaf_sym_low(xaf_item_node(head(tail(rest))))) if (al_equal(kw, ":as") and pairp(tail(rest))) else xaf_add_mac_names(None, mmacs, bmap))
-                    return xaf_collect_imports_pass2(tail(items), mmods, b2)
-            elif (al_equal(hn, "module") and pairp(tail(xs)) and pairp(tail(tail(xs)))):
-                return xaf_collect_imports_pass2(tail(items), mmods, xaf_collect_imports_pass2(tail(tail(xs)), mmods, bmap))
+                    return xaf_collect_imports_pass2_in(tail(items), mmods, b2, in_mod)
+            elif ((not al_truthy(in_mod)) and
+                al_equal(hn, "module") and
+                pairp(tail(xs)) and
+                pairp(tail(tail(xs)))):
+                return xaf_collect_imports_pass2_in(tail(items), mmods, xaf_collect_imports_pass2_in(tail(tail(xs)), mmods, bmap, True), None)
             else:
-                return xaf_collect_imports_pass2(tail(items), mmods, bmap)
+                return xaf_collect_imports_pass2_in(tail(items), mmods, bmap, in_mod)
         else:
-            return xaf_collect_imports_pass2(tail(items), mmods, bmap)
+            return xaf_collect_imports_pass2_in(tail(items), mmods, bmap, in_mod)
+
+# Second-pass scan resolving top-level and direct module `(import ...)` forms without unbounded nested-module recursion.
+def xaf_collect_imports_pass2(items, mmods, bmap):
+    return xaf_collect_imports_pass2_in(items, mmods, bmap, None)
 
 # Collect direct `(type ...)` alias definitions and nominal `struct`/`data` declarations in one scope.
 def xaf_collect_scope_types(items, owner, acc):
@@ -2813,9 +2821,46 @@ def xaf_try_thread_letstar(hd_it, bnds_it, body_it, trail, bound):
                                     xaf_mk_item(None, th_nd, "")
                                 ], None))
 
-# Transform A: Flatten nested (let ...) / (let* ...) into a single (let* ...)
-# Preserves every comment in exact source order!
-def xaf_flatten_let_loop(cur_nd, acc_bnds, acc_trail, any_merged, bound):
+# Push CST item child nodes at `depth` onto the explicit depth-check worklist.
+# local
+def xaf_depth_push_items(items: list[list[Any]], depth: int, stk: list[tuple[Any, Any]]) -> list[tuple[Any, Any]]:
+    if (items is None):
+        return stk
+    else:
+        return xaf_depth_push_items(tail(items), depth, cons(cons(xaf_item_node(head(items)), depth), stk))
+
+# Explicit-stack O(1)-call-stack check returning true when any CST list, vec, dot, or quote nests deeper than `limit`.
+# local
+def xaf_depth_gt_loop(stk: list[tuple[Any, Any]], limit: int) -> bool:
+    if (stk is None):
+        return None
+    else:
+        fr = head(stk)
+        nd = head(fr)
+        d = tail(fr)
+        rem = tail(stk)
+        k = al_at(nd, 0)
+        if (d > limit):
+            return True
+        elif (al_eq(k, sym("list")) or al_eq(k, sym("vec"))):
+            return xaf_depth_gt_loop(xaf_depth_push_items(al_at(nd, 1), al_wrap((d + 1)), rem), limit)
+        elif al_eq(k, sym("dot")):
+            return xaf_depth_gt_loop(cons(
+                cons(xaf_item_node(al_at(nd, 2)), al_wrap((d + 1))),
+                xaf_depth_push_items(al_at(nd, 1), al_wrap((d + 1)), rem)
+            ), limit)
+        elif al_eq(k, sym("quote")):
+            return xaf_depth_gt_loop(cons(cons(xaf_item_node(al_at(nd, 2)), al_wrap((d + 1))), rem), limit)
+        else:
+            return xaf_depth_gt_loop(rem, limit)
+
+# Return true when CST node `nd` exceeds safe recursive transform depth `limit` without using call-stack frames.
+def xaf_node_depth_gt_p(nd: list[Any], limit: int) -> bool:
+    return xaf_depth_gt_loop([cons(nd, 0)], limit)
+
+# Transform A: Flatten nested (let ...) / (let* ...) into a single (let* ...) in O(N) time.
+# Accumulates merged bindings in reverse (`racc-bnds`) and preserves every comment in exact source order.
+def xaf_flatten_let_loop(cur_nd, racc_bnds, acc_trail, any_merged, bound):
     items = al_at(cur_nd, 1)
     body = tail(tail(items))
     if ((any_merged is None) and
@@ -2849,7 +2894,7 @@ def xaf_flatten_let_loop(cur_nd, acc_bnds, acc_trail, any_merged, bound):
                     if (pairp(bitems) and (not (pre_bnds is None)))
                     else bitems
                 )
-                nacc = xaf_append(acc_bnds, bitems2)
+                nacc = xaf_rev_append(bitems2, racc_bnds)
                 after_bnds0 = xaf_append((pre_bnds if (bitems is None) else None), xaf_strip_blank_triv(al_at(bnds_nd, 2), None))
                 after_bnds = (
                     xaf_append(after_bnds0, [cons(sym("cmt"), xaf_item_eol(bnds_it))])
@@ -2887,7 +2932,10 @@ def xaf_flatten_let_loop(cur_nd, acc_bnds, acc_trail, any_merged, bound):
                             if (after_bnds is None)
                             else cons(xaf_prepend_triv_to_item(after_bnds, head(body)), tail(body))
                         )
-                        return (True, xaf_mk_list_node(cons(xaf_mk_sym_item("let*"), cons(xaf_mk_item(None, xaf_mk_list_node(nacc, None), ""), body2)), ntrail))
+                        return (True, xaf_mk_list_node(cons(
+                            xaf_mk_sym_item("let*"),
+                            cons(xaf_mk_item(None, xaf_mk_list_node(reverse(nacc), None), ""), body2)
+                        ), ntrail))
                     else:
                         return (None, cur_nd)
                 elif al_truthy(any_merged):
@@ -2896,7 +2944,10 @@ def xaf_flatten_let_loop(cur_nd, acc_bnds, acc_trail, any_merged, bound):
                         if (after_bnds is None)
                         else cons(xaf_prepend_triv_to_item(after_bnds, head(body)), tail(body))
                     )
-                    return (True, xaf_mk_list_node(cons(xaf_mk_sym_item("let*"), cons(xaf_mk_item(None, xaf_mk_list_node(nacc, None), ""), body2)), ntrail))
+                    return (True, xaf_mk_list_node(cons(
+                        xaf_mk_sym_item("let*"),
+                        cons(xaf_mk_item(None, xaf_mk_list_node(reverse(nacc), None), ""), body2)
+                    ), ntrail))
                 else:
                     return (None, cur_nd)
 

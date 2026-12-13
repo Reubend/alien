@@ -539,7 +539,7 @@ pub fn xaf_t18_xform_form(nd: Val, hn: String, items: Val, bound: Val, flags: Va
 /// Pretty-print a `(: p T)` type pattern on one line whenever comments permit.
 pub fn xaf_t18_emit_ty_pat(src: Val, nd: Val, hd_s: Val, args: Val, trail: Val, col: Val) -> Val {
     let inl = if (trail.is_none() && (!al_truthy(&(xaf_has_nl(hd_s))))) {
-        xaf_emit_inline_args(src, args, (col + 1 + hd_s.len()), None)
+        xaf_try_emit_inline_args(src, args, (col + 1 + hd_s.len()), -1, None)
     } else {
         None
     };
@@ -553,7 +553,7 @@ pub fn xaf_t18_emit_ty_pat(src: Val, nd: Val, hd_s: Val, args: Val, trail: Val, 
 /// Pretty-print `if-some`/`when-some`/`if-match`/`when-match`: inline if <= 80 cols, else header + indented body.
 pub fn xaf_t18_emit_bind_form(src: Val, nd: Val, hd_s: Val, hn: String, args: Val, trail: Val, col: Val) -> Val {
     let inl = if (trail.is_none() && (!al_truthy(&(xaf_has_nl(hd_s))))) {
-        xaf_emit_inline_args(src, args, (col + 1 + hd_s.len()), None)
+        xaf_try_emit_inline_args(src, args, (col + 1 + hd_s.len()), 79, None)
     } else {
         None
     };
@@ -561,11 +561,13 @@ pub fn xaf_t18_emit_bind_form(src: Val, nd: Val, hd_s: Val, hn: String, args: Va
         concat("(", hd_s, inl, ")")
     } else if ((hn == "if-some") || (hn == "when-some")) {
         let a0_it = head(args);
-        let a0_s = xaf_emit_item_body(src, a0_it, (col + 2 + hd_s.len()));
-        let rest_s = xaf_emit_lines_loop(src, tail(args), al_wrap((col + 2)), None);
-        if (xaf_item_triv(a0_it).is_none() &&
-            (!al_truthy(&(xaf_has_nl(a0_s)))) &&
-            ((col + 3 + hd_s.len() + a0_s.len()) <= 76)) {
+        let a0_s = if xaf_item_triv(a0_it).is_none() {
+            xaf_try_emit_item_single(src, a0_it, (col + 2 + hd_s.len()), 75, true)
+        } else {
+            None
+        };
+        if ((!a0_s.is_none()) && ((col + 3 + hd_s.len() + a0_s.len()) <= 76)) {
+            let rest_s = xaf_emit_lines_loop(src, tail(args), al_wrap((col + 2)), None);
             xaf_emit_close(concat("(", hd_s, " ", a0_s, "\n", rest_s), trail, al_wrap((col + 2)))
         } else {
             xaf_emit_close(
@@ -577,21 +579,25 @@ pub fn xaf_t18_emit_bind_form(src: Val, nd: Val, hd_s: Val, hn: String, args: Va
     } else {
         let p_it = head(args);
         let e_it = head(tail(args));
-        let p_s = xaf_emit_item_body(src, p_it, (col + 2 + hd_s.len()));
-        let e_col = (col + 3 + hd_s.len() + p_s.len());
-        let e_s = xaf_emit_item_body(src, e_it, e_col);
-        let rest_s = xaf_emit_lines_loop(src, tail(tail(args)), al_wrap((col + 2)), None);
-        if (xaf_item_triv(p_it).is_none() &&
-            xaf_item_triv(e_it).is_none() &&
-            (xaf_item_eol(p_it).len() == 0) &&
-            (!al_truthy(&(xaf_has_nl(p_s)))) &&
-            (!al_truthy(&(xaf_has_nl(e_s)))) &&
-            (!al_truthy(&(xaf_has_trailing_line_cmt(p_s)))) &&
-            (al_wrap((e_col + e_s.len())) <= 80)) {
+        let p_col = (col + 2 + hd_s.len());
+        let p_s = if xaf_item_triv(p_it).is_none() {
+            xaf_try_emit_item_single(src, p_it, p_col, 80, true)
+        } else {
+            None
+        };
+        let e_col = (if p_s.is_none() { 0 } else { (col + 3 + hd_s.len() + p_s.len()) });
+        let e_s = if ((!p_s.is_none()) &&
+                xaf_item_triv(e_it).is_none() &&
+                (xaf_item_eol(p_it).len() == 0) &&
+                (!al_truthy(&(xaf_has_trailing_line_cmt(p_s))))) {
+            xaf_try_emit_item_single(src, e_it, e_col, 80, true)
+        } else {
+            None
+        };
+        if ((!e_s.is_none()) && (al_wrap((e_col + e_s.len())) <= 80)) {
+            let rest_s = xaf_emit_lines_loop(src, tail(tail(args)), al_wrap((col + 2)), None);
             xaf_emit_close(concat("(", hd_s, " ", p_s, " ", e_s, "\n", rest_s), trail, al_wrap((col + 2)))
-        } else if (xaf_item_triv(p_it).is_none() &&
-            (!al_truthy(&(xaf_has_nl(p_s)))) &&
-            ((col + 3 + hd_s.len() + p_s.len()) <= 76)) {
+        } else if ((!p_s.is_none()) && ((col + 3 + hd_s.len() + p_s.len()) <= 76)) {
             xaf_emit_close(
                 concat("(", hd_s, " ", p_s, "\n", xaf_emit_lines_loop(src, tail(args), al_wrap((col + 2)), None)),
                 trail,

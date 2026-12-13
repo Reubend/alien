@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 51 fns, 0 structs | 47 effectful]
+# [Alien pure view (python) | 53 fns, 0 structs | 48 effectful]
 # effects: sys-exec=24
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -2159,6 +2159,80 @@ def xaf_st_macro_thread_and_refinement():
         xaf_st_case("par-let-lhs-refinement-unshadowed-flattens", "(def f () -> i64\n  (let ((x 1))\n    (let ((y 2)\n          ((a (i64 p (= p x))) 1))\n      (+ a x y))))\n", "(def f () -> i64\n  (let* ((x 1)\n         (y 2)\n         ((a (i64 p (= p x))) 1))\n    (+ a x y)))\n", all)
     )
 
+# Verify `xaf-format-source` succeeds, rewrites when `want-chg`, contains `needle`, and is fixed-point idempotent.
+# local
+def xaf_st_check_idem(src: str, flags: list[Any], want_chg: bool, needle: str) -> bool:
+    ok1, chg1, out1 = xaf_format_source(src, flags)
+    if ((ok1 is None) or
+        (not al_eq(al_bool((not (chg1 is None))), want_chg)) or
+        ((al_len(needle) > 0) and (string_find(out1, needle, 0) < 0))):
+        return None
+    else:
+        ok2, chg2, out2 = xaf_format_source(out1, flags)
+        return (al_bool((not (ok2 is None))) and (al_bool((chg2 is None)) and al_equal(out2, out1)))
+
+# Regression: bounded single-line emit prevents O(3^d)/O(2^d) hangs, O(N) let flattening, and O(1)-stack deep-nesting guard.
+# local
+# !caps: (!io)
+def xaf_st_hostile_nesting_and_linear_emit():
+    all = [True, True, True, True, None, None]
+    fold = [True, True, True, True, True, None]
+    inner = "(let ((a 1)) (let ((b 2)) (+ a b)))"
+    s_call = ("(def f () " + xaf_st_repeat(40, "(id ", None) + inner + xaf_st_repeat(40, ")", None) + ")\n")
+    s_cond = ("(def f (x) " + xaf_st_repeat(30, "(cond (x ", None) + inner + xaf_st_repeat(30, ") (t 0))", None) + ")\n")
+    s_thr = ("(def f () " + xaf_st_repeat(30, "(->> ", None) + inner + xaf_st_repeat(30, " g)", None) + ")\n")
+    s_mv = ("(def f () " + xaf_st_repeat(30, "(bind (v) ", None) + inner + xaf_st_repeat(30, " v)", None) + ")\n")
+    s_wh = ("(def f () " + xaf_st_repeat(30, "(when ", None) + inner + xaf_st_repeat(30, " 1 2)", None) + ")\n")
+    s_ifc = ("(def f () " + xaf_st_repeat(30, "(if\n ; c\n ", None) + inner + xaf_st_repeat(30, " 1 2)", None) + ")\n")
+    s_im = ("(def f (x) " + xaf_st_repeat(30, "(if-match (Some v) ", None) + inner + xaf_st_repeat(30, " v 0)", None) + ")\n")
+    ok_lin = (
+        (
+            (
+                (
+                    (
+                        (
+                            xaf_st_check_idem(s_im, all, True, "(let*")
+                            if al_truthy(xaf_st_check_idem(s_ifc, all, True, "(let*"))
+                            else None
+                        )
+                        if al_truthy(xaf_st_check_idem(s_wh, all, True, "(let*"))
+                        else None
+                    )
+                    if al_truthy(xaf_st_check_idem(s_mv, all, True, "(let*"))
+                    else None
+                )
+                if al_truthy(xaf_st_check_idem(s_thr, all, True, "(let*"))
+                else None
+            )
+            if al_truthy(xaf_st_check_idem(s_cond, all, True, "(let*"))
+            else None
+        )
+        if al_truthy(xaf_st_check_idem(s_call, all, True, "(let*"))
+        else None
+    )
+    s_let = ("(def f () " + xaf_st_repeat(1500, "(let ((a 1)) ", None) + "a" + xaf_st_repeat(1500, ")", None) + ")\n")
+    ok_let = xaf_st_check_idem(s_let, all, True, "(let* ((a 1)")
+    s_dcall = ("(def f () " + xaf_st_repeat(45000, "(id ", None) + "1" + xaf_st_repeat(45000, ")", None) + ")\n")
+    s_dif = ("(def f (x) " + xaf_st_repeat(45000, "(if x 1 ", None) + "0" + xaf_st_repeat(45000, ")", None) + ")\n")
+    s_dmod = (xaf_st_repeat(45000, "(module m ", None) + "(def f () 1)" + xaf_st_repeat(45000, ")", None) + "\n")
+    ok_deep = (
+        (
+            (
+                xaf_st_check_idem(s_dmod, fold, None, "")
+                if al_truthy(xaf_st_check_idem(s_dif, all, None, ""))
+                else None
+            )
+            if al_truthy(xaf_st_check_idem(s_dcall, fold, None, ""))
+            else None
+        )
+        if al_truthy(xaf_st_check_idem(s_dcall, all, None, ""))
+        else None
+    )
+    print((("  [PASS] " if al_truthy(ok_lin) else "  [FAIL] ") + "emit-linear-no-exponential-blowup"))
+    print((("  [PASS] " if al_truthy(ok_let) else "  [FAIL] ") + "flatten-let-linear-1500-deep"))
+    print((("  [PASS] " if al_truthy(ok_deep) else "  [FAIL] ") + "deep-nesting-45k-no-stack-overflow"))
+    return ((ok_deep if al_truthy(ok_let) else None) if al_truthy(ok_lin) else None)
+
 # Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery.
 # !caps: (!io !fs !exec !try)
 def xaf_run_self_test():
@@ -2170,6 +2244,7 @@ def xaf_run_self_test():
         xaf_st_splice_literals(),
         xaf_st_io_errors(),
         xaf_st_macro_thread_and_refinement(),
+        xaf_st_hostile_nesting_and_linear_emit(),
         xaf_st_atomic_guards(),
         xaf_st_shebang_eof_stdout(),
         xaf_st_cli_discovery_modes(),
@@ -2191,7 +2266,7 @@ def xaf_run_self_test():
         xaf_run_wave_t21a_self_tests()
     )
     if al_truthy(ok):
-        print("[PASS] alien-fmt self-test: 308/308 cases passed")
+        print("[PASS] alien-fmt self-test: 311/311 cases passed")
         return 0
     else:
         print("[FAIL] alien-fmt self-test failed")

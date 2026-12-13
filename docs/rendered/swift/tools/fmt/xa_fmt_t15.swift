@@ -210,7 +210,7 @@ private func xafT15EmitRecLines(_ src: Any?, _ args: Any?, _ fcol: Any?, _ acc: 
 
 /// Pretty-print a `(record ...)` or `(!record ...)` node inline when <= 88 columns, else one field per line.
 func xafT15EmitRecord(_ src: Any?, _ nd: Any?, _ hdS: Any?, _ args: Any?, _ trail: Any?, _ col: Any?) -> Any? {
-    let inl = ((trail == nil && !(xafHasNl(hdS) != nil)) ? xafEmitInlineArgs(src, args, col + 1 + Int64(hdS.count), nil) : nil)
+    let inl = ((trail == nil && !(xafHasNl(hdS) != nil)) ? xafTryEmitInlineArgs(src, args, col + 1 + Int64(hdS.count), 87, nil) : nil)
     if (inl != nil && (col + 2 + Int64(hdS.count) + Int64(inl.count)) <= 88) {
         return "(" + hdS + inl + ")"
     } else if args == nil {
@@ -238,14 +238,14 @@ func xafT15EmitWhereHdr(_ src: Any?, _ nd: Any?, _ col: Any?) -> Any? {
     let items = nd[1]
     let trail = nd[2]
     let flat = xafT18bFlatEffectHeader(src, nd, col)
-    let inl = (trail == nil ? xafEmitInlineArgs(src, items, col + 1, nil) : nil)
+    let inl = (trail == nil ? xafTryEmitInlineArgs(src, items, col + 1, 80, nil) : nil)
     if (flat != nil && (col + Int64(flat.count)) <= 80) {
         return flat
     } else if (inl != nil && (col + 1 + Int64(inl.count)) <= 80) {
         return "(" + sub(inl, 1, Int64(inl.count)) + ")"
     } else {
         let (pre, wIt, ctrs) = xafT15SplitWhere(items, nil)
-        let preInl = (pre == nil ? nil : xafEmitInlineArgs(src, pre, col + 1, nil))
+        let preInl = (pre == nil ? nil : xafTryEmitInlineArgs(src, pre, col + 1, -1, nil))
         let preS = ({
             if pre == nil {
                 return ""

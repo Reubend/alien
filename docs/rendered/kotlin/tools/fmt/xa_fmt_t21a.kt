@@ -24,17 +24,12 @@ fun xafT21aAddNewtypeDefs(sn: String, r2: Any?, topdefs: XafStrset): XafStrset {
     return ((t1 + (sn + "-" + fStr to true)) + (sn + "-with-" + fStr to true))
 }
 
-// Render a comment-free item inline at `col`, or nil when comments or internal newlines prevent inlining.
+// Render a comment-free item inline at `col` within bounded single-line budget, or nil when multiline or over budget.
 private fun xafT21aInlineItem(src: String, it: List<Any?>, col: Long): Any? {
     if (xafItemTriv(it) != null || xafItemEol(it).size > 0L) {
         return null
     } else {
-        val s = xafEmitNode(src, xafItemNode(it), col)
-        if (xafHasNl(s) != null) {
-            return null
-        } else {
-            return s
-        }
+        return xafTryEmitSingle(src, xafItemNode(it), col, -1L)
     }
 }
 

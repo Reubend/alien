@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 51 fns, 0 structs | 47 effectful]
+// [Alien pure view (rust) | 53 fns, 0 structs | 48 effectful]
 // effects: sys-exec=24
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -2095,6 +2095,83 @@ fn xaf_st_macro_thread_and_refinement() -> Val {
     )
 }
 
+/// Verify `xaf-format-source` succeeds, rewrites when `want-chg`, contains `needle`, and is fixed-point idempotent.
+// local
+fn xaf_st_check_idem(src: String, flags: Vec<Val>, want_chg: bool, needle: String) -> bool {
+    let (ok1, chg1, out1) = xaf_format_source(src, flags);
+    if (ok1.is_none() ||
+        (!(al_eq((!chg1.is_none()), want_chg))) ||
+        ((needle.len() > 0) && (string_find(out1, needle, 0) < 0))) {
+        None
+    } else {
+        let (ok2, chg2, out2) = xaf_format_source(out1, flags);
+        ((!ok2.is_none()) && (chg2.is_none() && (out2 == out1)))
+    }
+}
+
+/// Regression: bounded single-line emit prevents O(3^d)/O(2^d) hangs, O(N) let flattening, and O(1)-stack deep-nesting guard.
+// local
+// !caps: (!io)
+fn xaf_st_hostile_nesting_and_linear_emit() -> Val {
+    let all = vec![true, true, true, true, None, None];
+    let fold = vec![true, true, true, true, true, None];
+    let inner = "(let ((a 1)) (let ((b 2)) (+ a b)))";
+    let s_call = concat("(def f () ", xaf_st_repeat(40, "(id ", None), inner, xaf_st_repeat(40, ")", None), ")\n");
+    let s_cond = concat("(def f (x) ", xaf_st_repeat(30, "(cond (x ", None), inner, xaf_st_repeat(30, ") (t 0))", None), ")\n");
+    let s_thr = concat("(def f () ", xaf_st_repeat(30, "(->> ", None), inner, xaf_st_repeat(30, " g)", None), ")\n");
+    let s_mv = concat("(def f () ", xaf_st_repeat(30, "(bind (v) ", None), inner, xaf_st_repeat(30, " v)", None), ")\n");
+    let s_wh = concat("(def f () ", xaf_st_repeat(30, "(when ", None), inner, xaf_st_repeat(30, " 1 2)", None), ")\n");
+    let s_ifc = concat("(def f () ", xaf_st_repeat(30, "(if\n ; c\n ", None), inner, xaf_st_repeat(30, " 1 2)", None), ")\n");
+    let s_im = concat("(def f (x) ", xaf_st_repeat(30, "(if-match (Some v) ", None), inner, xaf_st_repeat(30, " v 0)", None), ")\n");
+    let ok_lin = if al_truthy(&(xaf_st_check_idem(s_call, all, true, "(let*"))) {
+        if al_truthy(&(xaf_st_check_idem(s_cond, all, true, "(let*"))) {
+            if al_truthy(&(xaf_st_check_idem(s_thr, all, true, "(let*"))) {
+                if al_truthy(&(xaf_st_check_idem(s_mv, all, true, "(let*"))) {
+                    if al_truthy(&(xaf_st_check_idem(s_wh, all, true, "(let*"))) {
+                        if al_truthy(&(xaf_st_check_idem(s_ifc, all, true, "(let*"))) {
+                            xaf_st_check_idem(s_im, all, true, "(let*")
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let s_let = concat("(def f () ", xaf_st_repeat(1500, "(let ((a 1)) ", None), "a", xaf_st_repeat(1500, ")", None), ")\n");
+    let ok_let = xaf_st_check_idem(s_let, all, true, "(let* ((a 1)");
+    let s_dcall = concat("(def f () ", xaf_st_repeat(45000, "(id ", None), "1", xaf_st_repeat(45000, ")", None), ")\n");
+    let s_dif = concat("(def f (x) ", xaf_st_repeat(45000, "(if x 1 ", None), "0", xaf_st_repeat(45000, ")", None), ")\n");
+    let s_dmod = concat(xaf_st_repeat(45000, "(module m ", None), "(def f () 1)", xaf_st_repeat(45000, ")", None), "\n");
+    let ok_deep = if al_truthy(&(xaf_st_check_idem(s_dcall, all, None, ""))) {
+        if al_truthy(&(xaf_st_check_idem(s_dcall, fold, None, ""))) {
+            if al_truthy(&(xaf_st_check_idem(s_dif, all, None, ""))) {
+                xaf_st_check_idem(s_dmod, fold, None, "")
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    print(concat((if al_truthy(&(ok_lin)) { "  [PASS] " } else { "  [FAIL] " }), "emit-linear-no-exponential-blowup"));
+    print(concat((if al_truthy(&(ok_let)) { "  [PASS] " } else { "  [FAIL] " }), "flatten-let-linear-1500-deep"));
+    print(concat((if al_truthy(&(ok_deep)) { "  [PASS] " } else { "  [FAIL] " }), "deep-nesting-45k-no-stack-overflow"));
+    (if al_truthy(&(ok_lin)) { (if al_truthy(&(ok_let)) { ok_deep } else { None }) } else { None })
+}
+
 /// Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery.
 // !caps: (!io !fs !exec !try)
 pub fn xaf_run_self_test() -> Val {
@@ -2106,6 +2183,7 @@ pub fn xaf_run_self_test() -> Val {
         xaf_st_splice_literals(),
         xaf_st_io_errors(),
         xaf_st_macro_thread_and_refinement(),
+        xaf_st_hostile_nesting_and_linear_emit(),
         xaf_st_atomic_guards(),
         xaf_st_shebang_eof_stdout(),
         xaf_st_cli_discovery_modes(),
@@ -2127,7 +2205,7 @@ pub fn xaf_run_self_test() -> Val {
         xaf_run_wave_t21a_self_tests()
     );
     if al_truthy(&(ok)) {
-        print("[PASS] alien-fmt self-test: 308/308 cases passed");
+        print("[PASS] alien-fmt self-test: 311/311 cases passed");
         0
     } else {
         print("[FAIL] alien-fmt self-test failed");

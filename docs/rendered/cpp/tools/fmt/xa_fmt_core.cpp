@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 140 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 144 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2654,7 +2654,8 @@ template <typename A = AlVal>
 }
 
 /// Second-pass scan resolving `(import ...)` forms to propagate module macro visibility and external-import flags.
-[[nodiscard]] AlVal xaf_collect_imports_pass2(auto items, auto mmods, auto bmap) {
+// local
+[[nodiscard]] AlVal xaf_collect_imports_pass2_in(auto items, auto mmods, auto bmap, bool in_mod) {
   if (al_is_null(items)) {
     return bmap;
   } else {
@@ -2665,12 +2666,13 @@ template <typename A = AlVal>
       if (al_equal(hn, "import") && al_is_pair(al_tail(xs))) {
         const auto modn = xaf_sym_low(xaf_item_node(al_head(al_tail(xs))));
         if (al_is_null(modn)) {
-          return xaf_collect_imports_pass2(al_tail(items), mmods, bmap);
+          return xaf_collect_imports_pass2_in(al_tail(items), mmods, bmap, in_mod);
         } else if (!(al_has(mmods, modn))) {
-          return xaf_collect_imports_pass2(
+          return xaf_collect_imports_pass2_in(
             al_tail(items),
             mmods,
-            al_put(bmap, al_sym("__xaf_ext_imp__"), true)
+            al_put(bmap, al_sym("__xaf_ext_imp__"), true),
+            in_mod
           );
         } else {
           const auto mmacs = al_map_get_or(mmods, modn, nullptr);
@@ -2689,21 +2691,30 @@ template <typename A = AlVal>
               return xaf_add_mac_names(nullptr, mmacs, bmap);
             }
           }();
-          return xaf_collect_imports_pass2(al_tail(items), mmods, b2);
+          return xaf_collect_imports_pass2_in(al_tail(items), mmods, b2, in_mod);
         }
-      } else if (al_equal(hn, "module") && al_is_pair(al_tail(xs)) && al_is_pair(al_tail(al_tail(xs)))) {
-        return xaf_collect_imports_pass2(
+      } else if ((!in_mod) &&
+        al_equal(hn, "module") &&
+        al_is_pair(al_tail(xs)) &&
+        al_is_pair(al_tail(al_tail(xs)))) {
+        return xaf_collect_imports_pass2_in(
           al_tail(items),
           mmods,
-          xaf_collect_imports_pass2(al_tail(al_tail(xs)), mmods, bmap)
+          xaf_collect_imports_pass2_in(al_tail(al_tail(xs)), mmods, bmap, true),
+          false
         );
       } else {
-        return xaf_collect_imports_pass2(al_tail(items), mmods, bmap);
+        return xaf_collect_imports_pass2_in(al_tail(items), mmods, bmap, in_mod);
       }
     } else {
-      return xaf_collect_imports_pass2(al_tail(items), mmods, bmap);
+      return xaf_collect_imports_pass2_in(al_tail(items), mmods, bmap, in_mod);
     }
   }
+}
+
+/// Second-pass scan resolving top-level and direct module `(import ...)` forms without unbounded nested-module recursion.
+[[nodiscard]] AlVal xaf_collect_imports_pass2(auto items, auto mmods, auto bmap) {
+  return xaf_collect_imports_pass2_in(items, mmods, bmap, false);
 }
 
 /// Collect direct `(type ...)` alias definitions and nominal `struct`/`data` declarations in one scope.
@@ -4519,9 +4530,62 @@ template <typename A = AlVal>
   }
 }
 
-/// Transform A: Flatten nested (let ...) / (let* ...) into a single (let* ...)
-/// Preserves every comment in exact source order!
-[[nodiscard]] std::tuple<AlVal, AlVal> xaf_flatten_let_loop(auto cur_nd, auto acc_bnds, auto acc_trail, auto any_merged, auto bound) {
+/// Push CST item child nodes at `depth` onto the explicit depth-check worklist.
+// local
+[[nodiscard]] std::vector<AlPair> xaf_depth_push_items(std::vector<std::vector<AlVal>> items, int64_t depth, std::vector<AlPair> stk) {
+  if (al_list_empty(items)) {
+    return stk;
+  } else {
+    return xaf_depth_push_items(
+      al_tail(items),
+      depth,
+      al_cons(al_cons(xaf_item_node(al_head(items)), depth), stk)
+    );
+  }
+}
+
+/// Explicit-stack O(1)-call-stack check returning true when any CST list, vec, dot, or quote nests deeper than `limit`.
+// local
+[[nodiscard]] bool xaf_depth_gt_loop(std::vector<AlPair> stk, int64_t limit) {
+  if (al_list_empty(stk)) {
+    return false;
+  } else {
+    const auto fr = al_head(stk);
+    const auto nd = al_head(fr);
+    const auto d = al_tail(fr);
+    const auto rem = al_tail(stk);
+    const auto k = al_at_c<0>(nd);
+    if (d > limit) {
+      return true;
+    } else if (al_eq(k, al_sym("list")) || al_eq(k, al_sym("vec"))) {
+      return xaf_depth_gt_loop(
+        xaf_depth_push_items(al_at_c<1>(nd), al_fx_add(d, int64_t{1}), rem),
+        limit
+      );
+    } else if (al_eq(k, al_sym("dot"))) {
+      return xaf_depth_gt_loop(
+        al_cons(al_cons(xaf_item_node(al_at_c<2>(nd)), al_fx_add(d, int64_t{1})), xaf_depth_push_items(al_at_c<1>(nd), al_fx_add(d, int64_t{1}), rem)),
+        limit
+      );
+    } else if (al_eq(k, al_sym("quote"))) {
+      return xaf_depth_gt_loop(
+        al_cons(al_cons(xaf_item_node(al_at_c<2>(nd)), al_fx_add(d, int64_t{1})), rem),
+        limit
+      );
+    } else {
+      return xaf_depth_gt_loop(rem, limit);
+    }
+  }
+}
+
+/// Return true when CST node `nd` exceeds safe recursive transform depth `limit` without using call-stack frames.
+[[nodiscard]] bool xaf_node_depth_gt_p(std::vector<AlVal> nd, int64_t limit) {
+  return xaf_depth_gt_loop(std::vector<AlPair>{al_cons(nd, int64_t{0})}, limit);
+}
+
+/// Transform A: Flatten nested (let ...) / (let* ...) into a single (let* ...) in O(N) time.
+/// Accumulates merged bindings in reverse (`racc-bnds`) and preserves every comment in exact source order.
+[[nodiscard]] std::tuple<AlVal, AlVal> xaf_flatten_let_loop(auto cur_nd, auto racc_bnds, auto acc_trail, auto any_merged, auto bound) {
   const auto items = al_at_c<1>(cur_nd);
   const auto body = al_tail(al_tail(items));
   if (al_is_null(any_merged) &&
@@ -4554,7 +4618,7 @@ template <typename A = AlVal>
           xaf_strip_blank_triv(xaf_item_triv(bnds_it), nullptr)
         );
         const auto bitems2 = al_if((al_is_pair(bitems) && (!al_list_empty(pre_bnds))), [&]() { return al_cons(xaf_prepend_triv_to_item(pre_bnds, al_head(bitems)), al_tail(bitems)); }, [&]() { return bitems; });
-        const auto nacc = xaf_append(acc_bnds, bitems2);
+        const auto nacc = xaf_rev_append(bitems2, racc_bnds);
         const auto after_bnds0 = xaf_append(
           al_if(al_is_null(bitems), [&]() { return pre_bnds; }, [&]() { return nullptr; }),
           xaf_strip_blank_triv(al_at_c<2>(bnds_nd), nullptr)
@@ -4595,7 +4659,7 @@ template <typename A = AlVal>
           } else if (al_truthy(any_merged)) {
             const auto body2 = al_if(al_list_empty(after_bnds), [&]() { return body; }, [&]() { return al_cons(xaf_prepend_triv_to_item(after_bnds, al_head(body)), al_tail(body)); });
             return std::make_tuple(true, xaf_mk_list_node(
-              al_cons(xaf_mk_sym_item("let*"), al_cons(xaf_mk_item(nullptr, xaf_mk_list_node(nacc, nullptr), ""), body2)),
+              al_cons(xaf_mk_sym_item("let*"), al_cons(xaf_mk_item(nullptr, xaf_mk_list_node(al_reverse(nacc), nullptr), ""), body2)),
               ntrail
             ));
           } else {
@@ -4604,7 +4668,7 @@ template <typename A = AlVal>
         } else if (al_truthy(any_merged)) {
           const auto body2 = al_if(al_list_empty(after_bnds), [&]() { return body; }, [&]() { return al_cons(xaf_prepend_triv_to_item(after_bnds, al_head(body)), al_tail(body)); });
           return std::make_tuple(true, xaf_mk_list_node(
-            al_cons(xaf_mk_sym_item("let*"), al_cons(xaf_mk_item(nullptr, xaf_mk_list_node(nacc, nullptr), ""), body2)),
+            al_cons(xaf_mk_sym_item("let*"), al_cons(xaf_mk_item(nullptr, xaf_mk_list_node(al_reverse(nacc), nullptr), ""), body2)),
             ntrail
           ));
         } else {

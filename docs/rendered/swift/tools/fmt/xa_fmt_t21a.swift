@@ -24,17 +24,12 @@ func xafT21aAddNewtypeDefs(_ sn: String, _ r2: Any?, _ topdefs: XafStrset) -> Xa
     return (t1.merging([sn + "-" + fStr: true]) { _, new in new }).merging([sn + "-with-" + fStr: true]) { _, new in new }
 }
 
-/// Render a comment-free item inline at `col`, or nil when comments or internal newlines prevent inlining.
+/// Render a comment-free item inline at `col` within bounded single-line budget, or nil when multiline or over budget.
 private func xafT21aInlineItem(_ src: String, _ it: [Any], _ col: Int64) -> Any? {
     if (xafItemTriv(it) != nil || Int64(xafItemEol(it).count) > 0) {
         return nil
     } else {
-        let s = xafEmitNode(src, xafItemNode(it), col)
-        if xafHasNl(s) != nil {
-            return nil
-        } else {
-            return s
-        }
+        return xafTryEmitSingle(src, xafItemNode(it), col, -1)
     }
 }
 

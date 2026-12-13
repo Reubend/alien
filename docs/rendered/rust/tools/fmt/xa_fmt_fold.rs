@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 153 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 154 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -1959,29 +1959,35 @@ fn xaf_trait_impl_member_name(nd: Val) -> Val {
     }
 }
 
-/// Collect the member names declared by every `trait` and defined by every `impl` in a scope,
-/// descending into inline modules, so folding never emits a call those methods would capture.
+/// Collect the member names declared by every `trait` and defined by every `impl` in top-level and direct
+/// `(module ...)` bodies (capped at one module level) so folding never emits a call those methods would capture.
 // local
-fn xaf_collect_trait_impl_defs(items: Val, acc: Val) -> Val {
+fn xaf_collect_trait_impl_defs_in(items: Val, acc: Val, in_mod: bool) -> Val {
     if items.is_none() {
         acc
     } else {
         let nd = xaf_item_node(head(items));
         if (!(al_eq(al_at(nd, 0), sym("list")) && pairp(al_at(nd, 1)))) {
-            xaf_collect_trait_impl_defs(tail(items), acc)
+            xaf_collect_trait_impl_defs_in(tail(items), acc, in_mod)
         } else {
             let xs = al_at(nd, 1);
             let hn = xaf_sym_low(xaf_item_node(head(xs)));
-            if ((hn == "module") && pairp(tail(xs))) {
-                xaf_collect_trait_impl_defs(tail(items), xaf_collect_trait_impl_defs(tail(tail(xs)), acc))
+            if ((!al_truthy(&(in_mod))) && (hn == "module") && pairp(tail(xs))) {
+                xaf_collect_trait_impl_defs_in(tail(items), xaf_collect_trait_impl_defs_in(tail(tail(xs)), acc, true), None)
             } else if (al_truthy(&(xaf_trait_impl_head_p(hn))) && pairp(tail(xs))) {
                 let (_hdr, members) = xaf_split_trait_impl_hdr(hn, tail(xs));
-                xaf_collect_trait_impl_defs(tail(items), xaf_collect_member_names(members, acc))
+                xaf_collect_trait_impl_defs_in(tail(items), xaf_collect_member_names(members, acc), in_mod)
             } else {
-                xaf_collect_trait_impl_defs(tail(items), acc)
+                xaf_collect_trait_impl_defs_in(tail(items), acc, in_mod)
             }
         }
     }
+}
+
+/// Entry point collecting trait/impl member names for fold-shadowing checks.
+// local
+fn xaf_collect_trait_impl_defs(items: Val, acc: Val) -> Val {
+    xaf_collect_trait_impl_defs_in(items, acc, None)
 }
 
 /// Fold one trait/impl body into the shadow set, skipping members that declare no name.
@@ -3632,7 +3638,9 @@ pub fn xaf_xform_decl_items(items: Val, bound: Val, flags: Val, acc: Val, any_ch
     } else {
         let it = head(items);
         let nd = xaf_item_node(it);
-        if (xaf_list_head_low(nd) == "type") {
+        if al_truthy(&(xaf_node_depth_gt_p(nd, 2048))) {
+            xaf_xform_decl_items(tail(items), bound, flags, cons(it, acc), any_chg)
+        } else if (xaf_list_head_low(nd) == "type") {
             let (chg, nd2) = xaf_xform_type_decl_node(nd, bound, flags);
             let it2 = (if al_truthy(&(chg)) { xaf_item_with_node(it, nd2) } else { it });
             xaf_xform_decl_items(tail(items), bound, flags, cons(it2, acc), (if al_truthy(&(any_chg)) { any_chg } else { chg }))
@@ -3656,6 +3664,8 @@ pub fn xaf_xform_scope_items(items: Val, bound: Val, flags: Val, mmods: Val, mex
             let fctx2 = xaf_apply_import_to_fctx(nd, bound.get("__xaf_fold_ctx__"), mmods, mexports, aconf);
             let b2 = map_put(bound, "__xaf_fold_ctx__", fctx2);
             xaf_xform_scope_items(tail(items), b2, flags, mmods, mexports, aconf, cons(it, acc), any_chg)
+        } else if al_truthy(&(xaf_node_depth_gt_p(nd, 2048))) {
+            xaf_xform_scope_items(tail(items), bound, flags, mmods, mexports, aconf, cons(it, acc), any_chg)
         } else if (name == "type") {
             if al_truthy(&(al_at(flags, 5))) {
                 xaf_xform_scope_items(tail(items), bound, flags, mmods, mexports, aconf, cons(it, acc), any_chg)

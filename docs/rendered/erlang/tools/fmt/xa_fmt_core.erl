@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 140 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 144 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xaf_ws_p/1, xaf_delim_p/1, xaf_list_len_loop/2, xaf_list_len/1, xaf_rev_append/2, xaf_append/2, xaf_any_p/2, xaf_all_p/2, xaf_spaces_loop/2, xaf_spaces/1, xaf_line_col_loop/3, xaf_line_col/2, xaf_has_nl/1, xaf_trim_right_loop/2, xaf_trim_right/1, xaf_first_nl_pos/1, xaf_lit_p/1, xaf_step_mode/1, xaf_splice_at_p/3, xaf_scan_mode/5, xaf_line_has_cmt_loop/5, xaf_has_trailing_line_cmt/1, xaf_find_last_nl/2, xaf_node_start/1, xaf_node_end/1, xaf_node_col/1, xaf_digits_end/3, xaf_exp_end/3, xaf_atom_is_num_p/1, xaf_bar_name_loop/4, xaf_bar_low/1, xaf_list_head_low/1, xaf_skip_lit_loop/5, xaf_scan_eol_cmt/3, xaf_scan_trivia_loop/6, xaf_bare_dot_item_p/1, xaf_dot_penult_p/1, xaf_merge_dot_tail/2, xaf_shebang_end/1, xaf_parse_cst/1, xaf_thread_bad_head_p/1, xaf_is_kw_sym_p/1, xaf_has_kw_arg_p/1, xaf_is_user_mac_p/2, xaf_is_core_fn_p/1, xaf_add_mac_names/3, xaf_collect_mod_macs/2, xaf_collect_export_syms/2, xaf_collect_mod_exports/2, xaf_collect_top_pass1/4, xaf_collect_imports_pass2/3, xaf_collect_scope_types/3, xaf_collect_mod_raw_types/2, xaf_merge_map_keys/3, xaf_bind_imp_types_loop/7, xaf_apply_type_imports/4, xaf_build_mod_type_maps/5, xaf_collect_hdr_evars/2, xaf_collect_evars_items/2, xaf_attach_type_maps/3, xaf_collect_macros_with_mods/2, xaf_collect_macros_with_mmods/2, xaf_collect_macros_loop/2, xaf_push_item_nodes/2, xaf_push_item_nodes_qq/3, xaf_mentions_push_children/3, xaf_mentions_sym_loop/2, xaf_mentions_sym/2, xaf_mentions_any_loop/2, xaf_mentions_any/2, xaf_has_user_mac_call_loop/2, xaf_has_user_mac_call_p/2, xaf_items_have_user_mac_call_p/2, xaf_has_internal_sym_loop/1, xaf_items_have_internal_sym_p/1, xaf_items_mention_sym/2, xaf_pure_atom_p/1, xaf_all_pure_atoms_p/1, xaf_pure_literal_p/1, xaf_node_struct_eq_list/2, xaf_node_struct_eq/2, xaf_bnd_lhs_sym/1, xaf_bnd_plain_sym/1, xaf_bnd_rhs_item/1, xaf_bnd_valid_p/1, xaf_all_bnds_valid_p/1, xaf_par_let_seq_safe_loop/3, xaf_par_let_seq_safe_p/2, xaf_cap_sym_p/1, xaf_is_builtin_type_name_p/1, xaf_bang_type_sym_p/1, xaf_push_type_items/5, xaf_nominal_entry_p/1, xaf_is_singleton_type_p/1, xaf_items_have_singleton_type_p/1, xaf_is_atomic_base_type_p/1, xaf_is_type_ctor_head_p/1, xaf_is_refinement_base_sym_p/2, xaf_is_refinement_type_p/2, xaf_node_over_col_p/3, xaf_type_alias_arg_top_p/3, xaf_evar_sym_p/2, xaf_node_has_bang_type_loop/5, xaf_lhs_is_uniq_p/2, xaf_bind_params_map/2, xaf_bind_let_bnds_map/2, xaf_bind_bnds_map/2, xaf_strip_blank_triv/2, xaf_prepend_triv_to_item/2, xaf_item_extra_cmts/1, xaf_mk_sym_item/1, xaf_mk_list_node/2, xaf_mk_type_or_node/2, xaf_split_last_loop/2, xaf_item_has_cmts_p/1, xaf_items_have_cmts_p/1, xaf_match_thread_step/4, xaf_pairs_to_step_items/5, xaf_thread_suffix_loop/6, xaf_peel_leaf_safe_sym/2, xaf_maybe_peel_init/4, xaf_match_thread_body/4, xaf_try_thread_letstar/5, xaf_flatten_let_loop/5, xaf_cond_test_safe_p/1, xaf_collect_elseif_loop/3, xaf_try_elseif_to_cond/2, xaf_and_splice_ok_p/1, xaf_and_parts/1, xaf_try_then_guard/2, xaf_t18c_bor_name_p/1, xaf_t18c_bor_param_p/1, al_toplevel/0]).
+-export([xaf_ws_p/1, xaf_delim_p/1, xaf_list_len_loop/2, xaf_list_len/1, xaf_rev_append/2, xaf_append/2, xaf_any_p/2, xaf_all_p/2, xaf_spaces_loop/2, xaf_spaces/1, xaf_line_col_loop/3, xaf_line_col/2, xaf_has_nl/1, xaf_trim_right_loop/2, xaf_trim_right/1, xaf_first_nl_pos/1, xaf_lit_p/1, xaf_step_mode/1, xaf_splice_at_p/3, xaf_scan_mode/5, xaf_line_has_cmt_loop/5, xaf_has_trailing_line_cmt/1, xaf_find_last_nl/2, xaf_node_start/1, xaf_node_end/1, xaf_node_col/1, xaf_digits_end/3, xaf_exp_end/3, xaf_atom_is_num_p/1, xaf_bar_name_loop/4, xaf_bar_low/1, xaf_list_head_low/1, xaf_skip_lit_loop/5, xaf_scan_eol_cmt/3, xaf_scan_trivia_loop/6, xaf_bare_dot_item_p/1, xaf_dot_penult_p/1, xaf_merge_dot_tail/2, xaf_shebang_end/1, xaf_parse_cst/1, xaf_thread_bad_head_p/1, xaf_is_kw_sym_p/1, xaf_has_kw_arg_p/1, xaf_is_user_mac_p/2, xaf_is_core_fn_p/1, xaf_add_mac_names/3, xaf_collect_mod_macs/2, xaf_collect_export_syms/2, xaf_collect_mod_exports/2, xaf_collect_top_pass1/4, xaf_collect_imports_pass2/3, xaf_collect_scope_types/3, xaf_collect_mod_raw_types/2, xaf_merge_map_keys/3, xaf_bind_imp_types_loop/7, xaf_apply_type_imports/4, xaf_build_mod_type_maps/5, xaf_collect_hdr_evars/2, xaf_collect_evars_items/2, xaf_attach_type_maps/3, xaf_collect_macros_with_mods/2, xaf_collect_macros_with_mmods/2, xaf_collect_macros_loop/2, xaf_push_item_nodes/2, xaf_push_item_nodes_qq/3, xaf_mentions_push_children/3, xaf_mentions_sym_loop/2, xaf_mentions_sym/2, xaf_mentions_any_loop/2, xaf_mentions_any/2, xaf_has_user_mac_call_loop/2, xaf_has_user_mac_call_p/2, xaf_items_have_user_mac_call_p/2, xaf_has_internal_sym_loop/1, xaf_items_have_internal_sym_p/1, xaf_items_mention_sym/2, xaf_pure_atom_p/1, xaf_all_pure_atoms_p/1, xaf_pure_literal_p/1, xaf_node_struct_eq_list/2, xaf_node_struct_eq/2, xaf_bnd_lhs_sym/1, xaf_bnd_plain_sym/1, xaf_bnd_rhs_item/1, xaf_bnd_valid_p/1, xaf_all_bnds_valid_p/1, xaf_par_let_seq_safe_loop/3, xaf_par_let_seq_safe_p/2, xaf_cap_sym_p/1, xaf_is_builtin_type_name_p/1, xaf_bang_type_sym_p/1, xaf_push_type_items/5, xaf_nominal_entry_p/1, xaf_is_singleton_type_p/1, xaf_items_have_singleton_type_p/1, xaf_is_atomic_base_type_p/1, xaf_is_type_ctor_head_p/1, xaf_is_refinement_base_sym_p/2, xaf_is_refinement_type_p/2, xaf_node_over_col_p/3, xaf_type_alias_arg_top_p/3, xaf_evar_sym_p/2, xaf_node_has_bang_type_loop/5, xaf_lhs_is_uniq_p/2, xaf_bind_params_map/2, xaf_bind_let_bnds_map/2, xaf_bind_bnds_map/2, xaf_strip_blank_triv/2, xaf_prepend_triv_to_item/2, xaf_item_extra_cmts/1, xaf_mk_sym_item/1, xaf_mk_list_node/2, xaf_mk_type_or_node/2, xaf_split_last_loop/2, xaf_item_has_cmts_p/1, xaf_items_have_cmts_p/1, xaf_match_thread_step/4, xaf_pairs_to_step_items/5, xaf_thread_suffix_loop/6, xaf_peel_leaf_safe_sym/2, xaf_maybe_peel_init/4, xaf_match_thread_body/4, xaf_try_thread_letstar/5, xaf_node_depth_gt_p/2, xaf_flatten_let_loop/5, xaf_cond_test_safe_p/1, xaf_collect_elseif_loop/3, xaf_try_elseif_to_cond/2, xaf_and_splice_ok_p/1, xaf_and_parts/1, xaf_try_then_guard/2, xaf_t18c_bor_name_p/1, xaf_t18c_bor_param_p/1, al_toplevel/0]).
 -export_type([xaf_strlist/0, xaf_strset/0, xaf_strmap/0, xaf_parseres/0, xaf_pred/1, xaf_cmp/1]).
 
 %% Shared type aliases for common formatter containers and pure higher-order callbacks.
@@ -1205,7 +1205,9 @@ xaf_collect_top_pass1(Items, Bmap, Mmods, Mexports) ->
     end.
 
 %% Second-pass scan resolving `(import ...)` forms to propagate module macro visibility and external-import flags.
-xaf_collect_imports_pass2(Items, Mmods, Bmap) ->
+% local
+% -spec xaf_collect_imports_pass2_in(any(), any(), any(), boolean()) -> any().
+xaf_collect_imports_pass2_in(Items, Mmods, Bmap, InMod) ->
     case (Items =:= nil orelse Items =:= []) of
         true -> Bmap;
         false ->
@@ -1217,9 +1219,9 @@ xaf_collect_imports_pass2(Items, Mmods, Bmap) ->
                     case ((Hn =:= "import") andalso al_pairp(al_cdr(Xs))) of
                         true -> Modn = xaf_sym_low(xaf_item_node(al_car(al_cdr(Xs)))),
                         case (Modn =:= nil orelse Modn =:= []) of
-                            true -> xaf_collect_imports_pass2(al_cdr(Items), Mmods, Bmap);
+                            true -> xaf_collect_imports_pass2_in(al_cdr(Items), Mmods, Bmap, InMod);
                             false -> case (not maps:is_key(Modn, Mmods)) of
-                                true -> xaf_collect_imports_pass2(al_cdr(Items), Mmods, al_put(Bmap, '__xaf_ext_imp__', true));
+                                true -> xaf_collect_imports_pass2_in(al_cdr(Items), Mmods, al_put(Bmap, '__xaf_ext_imp__', true), InMod);
                                 false -> Mmacs = al_map_get_or(Mmods, Modn, nil),
                                 Rest = al_cdr(al_cdr(Xs)),
                                 R0 = al_list_head_or(Rest, nil),
@@ -1235,21 +1237,29 @@ xaf_collect_imports_pass2(Items, Mmods, Bmap) ->
                                     end;
                                     false -> xaf_add_mac_names(nil, Mmacs, Bmap)
                                 end,
-                                xaf_collect_imports_pass2(al_cdr(Items), Mmods, B2)
+                                xaf_collect_imports_pass2_in(al_cdr(Items), Mmods, B2, InMod)
                             end
                         end;
-                        false -> case ((Hn =:= "module") andalso al_pairp(al_cdr(Xs)) andalso al_pairp(al_cdr(al_cdr(Xs)))) of
-                            true -> xaf_collect_imports_pass2(
+                        false -> case ((not al_truthy(InMod)) andalso
+                            (Hn =:= "module") andalso
+                            al_pairp(al_cdr(Xs)) andalso
+                            al_pairp(al_cdr(al_cdr(Xs)))) of
+                            true -> xaf_collect_imports_pass2_in(
                                 al_cdr(Items),
                                 Mmods,
-                                xaf_collect_imports_pass2(al_cdr(al_cdr(Xs)), Mmods, Bmap)
+                                xaf_collect_imports_pass2_in(al_cdr(al_cdr(Xs)), Mmods, Bmap, true),
+                                nil
                             );
-                            false -> xaf_collect_imports_pass2(al_cdr(Items), Mmods, Bmap)
+                            false -> xaf_collect_imports_pass2_in(al_cdr(Items), Mmods, Bmap, InMod)
                         end
                     end;
-                false -> xaf_collect_imports_pass2(al_cdr(Items), Mmods, Bmap)
+                false -> xaf_collect_imports_pass2_in(al_cdr(Items), Mmods, Bmap, InMod)
             end
     end.
+
+%% Second-pass scan resolving top-level and direct module `(import ...)` forms without unbounded nested-module recursion.
+xaf_collect_imports_pass2(Items, Mmods, Bmap) ->
+    xaf_collect_imports_pass2_in(Items, Mmods, Bmap, nil).
 
 %% Collect direct `(type ...)` alias definitions and nominal `struct`/`data` declarations in one scope.
 xaf_collect_scope_types(Items, Owner, Acc) ->
@@ -2991,9 +3001,58 @@ xaf_try_thread_letstar(HdIt, BndsIt, BodyIt, Trail, Bound) ->
             end
     end.
 
-%% Transform A: Flatten nested (let ...) / (let* ...) into a single (let* ...)
-%% Preserves every comment in exact source order!
-xaf_flatten_let_loop(CurNd, AccBnds, AccTrail, AnyMerged, Bound) ->
+%% Push CST item child nodes at `depth` onto the explicit depth-check worklist.
+% local
+% -spec xaf_depth_push_items(list(list()), integer(), list({any(), any()})) -> list({any(), any()}).
+xaf_depth_push_items(Items, Depth, Stk) ->
+    case (Items =:= nil orelse Items =:= []) of
+        true -> Stk;
+        false ->
+            xaf_depth_push_items(
+                al_cdr(Items),
+                Depth,
+                al_cons(al_cons(xaf_item_node(al_car(Items)), Depth), Stk)
+            )
+    end.
+
+%% Explicit-stack O(1)-call-stack check returning true when any CST list, vec, dot, or quote nests deeper than `limit`.
+% local
+% -spec xaf_depth_gt_loop(list({any(), any()}), integer()) -> boolean().
+xaf_depth_gt_loop(Stk, Limit) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> nil;
+        false ->
+            Fr = al_car(Stk),
+            Nd = al_car(Fr),
+            D = al_cdr(Fr),
+            Rem = al_cdr(Stk),
+            K = al_at(Nd, 0),
+            case (D > Limit) of
+                true -> true;
+                false -> case ((K =:= list) orelse (K =:= vec)) of
+                    true -> xaf_depth_gt_loop(xaf_depth_push_items(al_at(Nd, 1), al_wrap((D + 1)), Rem), Limit);
+                    false -> case (K =:= dot) of
+                        true -> xaf_depth_gt_loop(
+                            al_cons(al_cons(xaf_item_node(al_at(Nd, 2)), al_wrap((D + 1))), xaf_depth_push_items(al_at(Nd, 1), al_wrap((D + 1)), Rem)),
+                            Limit
+                        );
+                        false -> case (K =:= quote) of
+                            true -> xaf_depth_gt_loop(al_cons(al_cons(xaf_item_node(al_at(Nd, 2)), al_wrap((D + 1))), Rem), Limit);
+                            false -> xaf_depth_gt_loop(Rem, Limit)
+                        end
+                    end
+                end
+            end
+    end.
+
+%% Return true when CST node `nd` exceeds safe recursive transform depth `limit` without using call-stack frames.
+% -spec xaf_node_depth_gt_p(list(), integer()) -> boolean().
+xaf_node_depth_gt_p(Nd, Limit) ->
+    xaf_depth_gt_loop([al_cons(Nd, 0)], Limit).
+
+%% Transform A: Flatten nested (let ...) / (let* ...) into a single (let* ...) in O(N) time.
+%% Accumulates merged bindings in reverse (`racc-bnds`) and preserves every comment in exact source order.
+xaf_flatten_let_loop(CurNd, RaccBnds, AccTrail, AnyMerged, Bound) ->
     Items = al_at(CurNd, 1),
     Body = al_cdr(al_cdr(Items)),
     case ((AnyMerged =:= nil orelse AnyMerged =:= []) andalso
@@ -3029,7 +3088,7 @@ xaf_flatten_let_loop(CurNd, AccBnds, AccTrail, AnyMerged, Bound) ->
                                 true -> al_cons(xaf_prepend_triv_to_item(PreBnds, al_car(Bitems)), al_cdr(Bitems));
                                 false -> Bitems
                             end,
-                            Nacc = xaf_append(AccBnds, Bitems2),
+                            Nacc = xaf_rev_append(Bitems2, RaccBnds),
                             AfterBnds0 = xaf_append(
                                 case (Bitems =:= nil orelse Bitems =:= []) of
                                     true -> PreBnds;
@@ -3079,7 +3138,7 @@ xaf_flatten_let_loop(CurNd, AccBnds, AccTrail, AnyMerged, Bound) ->
                                             false -> al_cons(xaf_prepend_triv_to_item(AfterBnds, al_car(Body)), al_cdr(Body))
                                         end,
                                         {values, true, xaf_mk_list_node(
-    [xaf_mk_sym_item("let*") | al_cons(xaf_mk_item(nil, xaf_mk_list_node(Nacc, nil), ""), Body2)],
+    [xaf_mk_sym_item("let*") | al_cons(xaf_mk_item(nil, xaf_mk_list_node(lists:reverse(Nacc), nil), ""), Body2)],
     Ntrail
 )};
                                         false -> {values, nil, CurNd}
@@ -3091,7 +3150,7 @@ xaf_flatten_let_loop(CurNd, AccBnds, AccTrail, AnyMerged, Bound) ->
                                         false -> al_cons(xaf_prepend_triv_to_item(AfterBnds, al_car(Body)), al_cdr(Body))
                                     end,
                                     {values, true, xaf_mk_list_node(
-    [xaf_mk_sym_item("let*") | al_cons(xaf_mk_item(nil, xaf_mk_list_node(Nacc, nil), ""), Body2_1)],
+    [xaf_mk_sym_item("let*") | al_cons(xaf_mk_item(nil, xaf_mk_list_node(lists:reverse(Nacc), nil), ""), Body2_1)],
     Ntrail
 )};
                                     false -> {values, nil, CurNd}

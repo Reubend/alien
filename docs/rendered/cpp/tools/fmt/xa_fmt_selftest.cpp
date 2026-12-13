@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 51 fns, 0 structs | 47 effectful]
+// [Alien pure view (cpp) | 53 fns, 0 structs | 48 effectful]
 // effects: sys-exec=24
 
 #include <any>
@@ -3321,6 +3321,61 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
   );
 }
 
+/// Verify `xaf-format-source` succeeds, rewrites when `want-chg`, contains `needle`, and is fixed-point idempotent.
+// local
+[[nodiscard]] bool xaf_st_check_idem(std::string src, std::vector<AlVal> flags, bool want_chg, std::string needle) {
+  const auto [ok1, chg1, out1] = xaf_format_source(src, flags);
+  if (al_is_null(ok1) ||
+    (!(al_eq((!al_is_null(chg1)), want_chg))) ||
+    ((al_len(needle) > int64_t{0}) && (al_string_find(out1, needle, int64_t{0}) < int64_t{0}))) {
+    return false;
+  } else {
+    const auto [ok2, chg2, out2] = xaf_format_source(out1, flags);
+    return ((!al_is_null(ok2)) && al_is_null(chg2) && al_equal(out2, out1));
+  }
+}
+
+/// Regression: bounded single-line emit prevents O(3^d)/O(2^d) hangs, O(N) let flattening, and O(1)-stack deep-nesting guard.
+// local
+// effects: (!io)
+[[nodiscard]] AlVal xaf_st_hostile_nesting_and_linear_emit() {
+  const auto all = std::vector<AlVal>{true, true, true, true, nullptr, nullptr};
+  const auto fold = std::vector<AlVal>{true, true, true, true, true, nullptr};
+  const auto inner = "(let ((a 1)) (let ((b 2)) (+ a b)))";
+  const auto s_call = al_cat("(def f () ", xaf_st_repeat(int64_t{40}, "(id ", nullptr), inner, xaf_st_repeat(int64_t{40}, ")", nullptr), ")\n");
+  const auto s_cond = al_cat("(def f (x) ", xaf_st_repeat(int64_t{30}, "(cond (x ", nullptr), inner, xaf_st_repeat(int64_t{30}, ") (t 0))", nullptr), ")\n");
+  const auto s_thr = al_cat("(def f () ", xaf_st_repeat(int64_t{30}, "(->> ", nullptr), inner, xaf_st_repeat(int64_t{30}, " g)", nullptr), ")\n");
+  const auto s_mv = al_cat("(def f () ", xaf_st_repeat(int64_t{30}, "(bind (v) ", nullptr), inner, xaf_st_repeat(int64_t{30}, " v)", nullptr), ")\n");
+  const auto s_wh = al_cat("(def f () ", xaf_st_repeat(int64_t{30}, "(when ", nullptr), inner, xaf_st_repeat(int64_t{30}, " 1 2)", nullptr), ")\n");
+  const auto s_ifc = al_cat("(def f () ", xaf_st_repeat(int64_t{30}, "(if\n ; c\n ", nullptr), inner, xaf_st_repeat(int64_t{30}, " 1 2)", nullptr), ")\n");
+  const auto s_im = al_cat("(def f (x) ", xaf_st_repeat(int64_t{30}, "(if-match (Some v) ", nullptr), inner, xaf_st_repeat(int64_t{30}, " v 0)", nullptr), ")\n");
+  const auto ok_lin = (xaf_st_check_idem(s_call, all, true, "(let*") &&
+    xaf_st_check_idem(s_cond, all, true, "(let*") &&
+    xaf_st_check_idem(s_thr, all, true, "(let*") &&
+    xaf_st_check_idem(s_mv, all, true, "(let*") &&
+    xaf_st_check_idem(s_wh, all, true, "(let*") &&
+    xaf_st_check_idem(s_ifc, all, true, "(let*") &&
+    xaf_st_check_idem(s_im, all, true, "(let*"));
+  const auto s_let = al_cat("(def f () ", xaf_st_repeat(int64_t{1500}, "(let ((a 1)) ", nullptr), "a", xaf_st_repeat(int64_t{1500}, ")", nullptr), ")\n");
+  const auto ok_let = xaf_st_check_idem(s_let, all, true, "(let* ((a 1)");
+  const auto s_dcall = al_cat("(def f () ", xaf_st_repeat(int64_t{45000}, "(id ", nullptr), "1", xaf_st_repeat(int64_t{45000}, ")", nullptr), ")\n");
+  const auto s_dif = al_cat("(def f (x) ", xaf_st_repeat(int64_t{45000}, "(if x 1 ", nullptr), "0", xaf_st_repeat(int64_t{45000}, ")", nullptr), ")\n");
+  const auto s_dmod = al_cat(xaf_st_repeat(int64_t{45000}, "(module m ", nullptr), "(def f () 1)", xaf_st_repeat(int64_t{45000}, ")", nullptr), "\n");
+  const auto ok_deep = (xaf_st_check_idem(s_dcall, all, false, "") &&
+    xaf_st_check_idem(s_dcall, fold, false, "") &&
+    xaf_st_check_idem(s_dif, all, false, "") &&
+    xaf_st_check_idem(s_dmod, fold, false, ""));
+  (void)(al_print(al_cat((al_truthy(ok_lin) ? "  [PASS] " : "  [FAIL] "), "emit-linear-no-exponential-blowup")));
+  (void)(al_print(al_cat((al_truthy(ok_let) ? "  [PASS] " : "  [FAIL] "), "flatten-let-linear-1500-deep")));
+  (void)(al_print(al_cat((al_truthy(ok_deep) ? "  [PASS] " : "  [FAIL] "), "deep-nesting-45k-no-stack-overflow")));
+  return al_and(
+    ok_lin,
+    [&]() -> AlVal {
+      return al_and(ok_let, [&]() -> AlVal { return ok_deep; });
+    }
+  );
+}
+
 /// Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery.
 // effects: (!io !fs !exec !try)
 [[nodiscard]] AlVal xaf_run_self_test() {
@@ -3332,6 +3387,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     xaf_st_splice_literals(),
     xaf_st_io_errors(),
     xaf_st_macro_thread_and_refinement(),
+    xaf_st_hostile_nesting_and_linear_emit(),
     xaf_st_atomic_guards(),
     xaf_st_shebang_eof_stdout(),
     xaf_st_cli_discovery_modes(),
@@ -3353,7 +3409,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     xaf_run_wave_t21a_self_tests()
   );
   if (al_truthy(ok)) {
-    (void)(al_print("[PASS] alien-fmt self-test: 308/308 cases passed"));
+    (void)(al_print("[PASS] alien-fmt self-test: 311/311 cases passed"));
     return int64_t{0};
   } else {
     (void)(al_print("[FAIL] alien-fmt self-test failed"));

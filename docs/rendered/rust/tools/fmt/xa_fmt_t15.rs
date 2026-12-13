@@ -301,7 +301,7 @@ fn xaf_t15_emit_rec_lines(src: Val, args: Val, fcol: Val, acc: Val) -> Val {
 /// Pretty-print a `(record ...)` or `(!record ...)` node inline when <= 88 columns, else one field per line.
 pub fn xaf_t15_emit_record(src: Val, nd: Val, hd_s: Val, args: Val, trail: Val, col: Val) -> Val {
     let inl = if (trail.is_none() && (!al_truthy(&(xaf_has_nl(hd_s))))) {
-        xaf_emit_inline_args(src, args, (col + 1 + hd_s.len()), None)
+        xaf_try_emit_inline_args(src, args, (col + 1 + hd_s.len()), 87, None)
     } else {
         None
     };
@@ -338,7 +338,7 @@ pub fn xaf_t15_emit_where_hdr(src: Val, nd: Val, col: Val) -> Val {
     let trail = al_at(nd, 2);
     let flat = xaf_t18b_flat_effect_header(src, nd, col);
     let inl = if trail.is_none() {
-        xaf_emit_inline_args(src, items, al_wrap((col + 1)), None)
+        xaf_try_emit_inline_args(src, items, al_wrap((col + 1)), 80, None)
     } else {
         None
     };
@@ -348,7 +348,11 @@ pub fn xaf_t15_emit_where_hdr(src: Val, nd: Val, col: Val) -> Val {
         concat("(", (&inl[1..inl.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */), ")")
     } else {
         let (pre, w_it, ctrs) = xaf_t15_split_where(items, None);
-        let pre_inl = (if pre.is_none() { None } else { xaf_emit_inline_args(src, pre, al_wrap((col + 1)), None) });
+        let pre_inl = if pre.is_none() {
+            None
+        } else {
+            xaf_try_emit_inline_args(src, pre, al_wrap((col + 1)), -1, None)
+        };
         let pre_s = (if pre.is_none() { "" } else { (if ((!pre_inl.is_none()) && (pre_inl.len() > 0)) { (&pre_inl[1..pre_inl.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */) } else { xaf_emit_lines_loop(src, pre, al_wrap((col + 2)), None) }) });
         let w_s = xaf_emit_item_body(src, w_it, al_wrap((col + 2)));
         let c0 = head(ctrs);

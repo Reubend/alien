@@ -74,19 +74,14 @@ function xafT21aAddNewtypeDefs(sn, r2, topdefs) {
   return mapPut(mapPut(t1, (sn + "-" + fStr), true), (sn + "-with-" + fStr), true);
 }
 
-/** Render a comment-free item inline at `col`, or nil when comments or internal newlines prevent inlining. */
+/** Render a comment-free item inline at `col` within bounded single-line budget, or nil when multiline or over budget. */
 // local
 /** @param {string} src @param {readonly unknown[]} it @param {bigint} col */
 function xafT21aInlineItem(src, it, col) {
   if (((!(xafItemTriv(it) === null)) || (al_len(xafItemEol(it)) > 0n))) {
     return null;
   } else {
-    const s = xafEmitNode(src, xafItemNode(it), col);
-    if (al_truthy(xafHasNl(s))) {
-      return null;
-    } else {
-      return s;
-    }
+    return xafTryEmitSingle(src, xafItemNode(it), col, -1n);
   }
 }
 

@@ -553,7 +553,7 @@ function xafT18XformForm(nd, hn, items, bound, flags) {
 function xafT18EmitTyPat(src, nd, hdS, args, trail, col) {
   const inl = (
     ((trail === null) && (!al_truthy(xafHasNl(hdS))))
-      ? xafEmitInlineArgs(src, args, (col + 1n + al_len(hdS)), null)
+      ? xafTryEmitInlineArgs(src, args, (col + 1n + al_len(hdS)), -1n, null)
       : null
   );
   if ((!(inl === null))) {
@@ -568,18 +568,20 @@ function xafT18EmitTyPat(src, nd, hdS, args, trail, col) {
 function xafT18EmitBindForm(src, nd, hdS, hn, args, trail, col) {
   const inl = (
     ((trail === null) && (!al_truthy(xafHasNl(hdS))))
-      ? xafEmitInlineArgs(src, args, (col + 1n + al_len(hdS)), null)
+      ? xafTryEmitInlineArgs(src, args, (col + 1n + al_len(hdS)), 79n, null)
       : null
   );
   if (((!(inl === null)) && ((col + 2n + al_len(hdS) + al_len(inl)) <= 80n))) {
     return ("(" + hdS + inl + ")");
   } else if ((al_equal(hn, "if-some") || al_equal(hn, "when-some"))) {
     const a0It = head(args);
-    const a0S = xafEmitItemBody(src, a0It, (col + 2n + al_len(hdS)));
-    const restS = xafEmitLinesLoop(src, tail(args), al_wrap((col + 2n)), null);
-    if (((xafItemTriv(a0It) === null) &&
-      (!al_truthy(xafHasNl(a0S))) &&
-      ((col + 3n + al_len(hdS) + al_len(a0S)) <= 76n))) {
+    const a0S = (
+      (xafItemTriv(a0It) === null)
+        ? xafTryEmitItemSingle(src, a0It, (col + 2n + al_len(hdS)), 75n, true)
+        : null
+    );
+    if (((!(a0S === null)) && ((col + 3n + al_len(hdS) + al_len(a0S)) <= 76n))) {
+      const restS = xafEmitLinesLoop(src, tail(args), al_wrap((col + 2n)), null);
       return xafEmitClose(("(" + hdS + " " + a0S + "\n" + restS), trail, al_wrap((col + 2n)));
     } else {
       return xafEmitClose(
@@ -591,21 +593,21 @@ function xafT18EmitBindForm(src, nd, hdS, hn, args, trail, col) {
   } else {
     const pIt = head(args);
     const eIt = head(tail(args));
-    const pS = xafEmitItemBody(src, pIt, (col + 2n + al_len(hdS)));
-    const eCol = (col + 3n + al_len(hdS) + al_len(pS));
-    const eS = xafEmitItemBody(src, eIt, eCol);
-    const restS = xafEmitLinesLoop(src, tail(tail(args)), al_wrap((col + 2n)), null);
-    if (((xafItemTriv(pIt) === null) &&
-      (xafItemTriv(eIt) === null) &&
-      (al_len(xafItemEol(pIt)) === 0n) &&
-      (!al_truthy(xafHasNl(pS))) &&
-      (!al_truthy(xafHasNl(eS))) &&
-      (!al_truthy(xafHasTrailingLineCmt(pS))) &&
-      (al_wrap((eCol + al_len(eS))) <= 80n))) {
+    const pCol = (col + 2n + al_len(hdS));
+    const pS = ((xafItemTriv(pIt) === null) ? xafTryEmitItemSingle(src, pIt, pCol, 80n, true) : null);
+    const eCol = ((pS === null) ? 0n : (col + 3n + al_len(hdS) + al_len(pS)));
+    const eS = (
+      ((!(pS === null)) &&
+        (xafItemTriv(eIt) === null) &&
+        (al_len(xafItemEol(pIt)) === 0n) &&
+        (!al_truthy(xafHasTrailingLineCmt(pS))))
+        ? xafTryEmitItemSingle(src, eIt, eCol, 80n, true)
+        : null
+    );
+    if (((!(eS === null)) && (al_wrap((eCol + al_len(eS))) <= 80n))) {
+      const restS = xafEmitLinesLoop(src, tail(tail(args)), al_wrap((col + 2n)), null);
       return xafEmitClose(("(" + hdS + " " + pS + " " + eS + "\n" + restS), trail, al_wrap((col + 2n)));
-    } else if (((xafItemTriv(pIt) === null) &&
-      (!al_truthy(xafHasNl(pS))) &&
-      ((col + 3n + al_len(hdS) + al_len(pS)) <= 76n))) {
+    } else if (((!(pS === null)) && ((col + 3n + al_len(hdS) + al_len(pS)) <= 76n))) {
       return xafEmitClose(
         ("(" + hdS + " " + pS + "\n" + xafEmitLinesLoop(src, tail(args), al_wrap((col + 2n)), null)),
         trail,

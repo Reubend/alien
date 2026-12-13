@@ -599,7 +599,7 @@ xaf_t18_xform_form(Nd, Hn, Items, Bound, Flags) ->
 %% Pretty-print a `(: p T)` type pattern on one line whenever comments permit.
 xaf_t18_emit_ty_pat(Src, Nd, HdS, Args, Trail, Col) ->
     Inl = case ((Trail =:= nil orelse Trail =:= []) andalso (not al_truthy(xaf_has_nl(HdS)))) of
-        true -> xaf_emit_inline_args(Src, Args, ((Col + 1) + al_len(HdS)), nil);
+        true -> xaf_try_emit_inline_args(Src, Args, ((Col + 1) + al_len(HdS)), -1, nil);
         false -> nil
     end,
     case (not (Inl =:= nil orelse Inl =:= [])) of
@@ -611,7 +611,7 @@ xaf_t18_emit_ty_pat(Src, Nd, HdS, Args, Trail, Col) ->
 % -spec xaf_t18_emit_bind_form(any(), any(), any(), string(), any(), any(), any()) -> any().
 xaf_t18_emit_bind_form(Src, Nd, HdS, Hn, Args, Trail, Col) ->
     Inl = case ((Trail =:= nil orelse Trail =:= []) andalso (not al_truthy(xaf_has_nl(HdS)))) of
-        true -> xaf_emit_inline_args(Src, Args, ((Col + 1) + al_len(HdS)), nil);
+        true -> xaf_try_emit_inline_args(Src, Args, ((Col + 1) + al_len(HdS)), 79, nil);
         false -> nil
     end,
     case ((not (Inl =:= nil orelse Inl =:= [])) andalso
@@ -619,12 +619,15 @@ xaf_t18_emit_bind_form(Src, Nd, HdS, Hn, Args, Trail, Col) ->
         true -> ("(" ++ HdS ++ Inl ++ ")");
         false -> case ((Hn =:= "if-some") orelse (Hn =:= "when-some")) of
             true -> A0It = al_car(Args),
-            A0S = xaf_emit_item_body(Src, A0It, ((Col + 2) + al_len(HdS))),
-            RestS = xaf_emit_lines_loop(Src, al_cdr(Args), al_wrap((Col + 2)), nil),
-            case (al_null(xaf_item_triv(A0It)) andalso
-                (not al_truthy(xaf_has_nl(A0S))) andalso
+            A0S = case al_null(xaf_item_triv(A0It)) of
+                true -> xaf_try_emit_item_single(Src, A0It, ((Col + 2) + al_len(HdS)), 75, true);
+                false -> nil
+            end,
+            case ((not (A0S =:= nil orelse A0S =:= [])) andalso
                 ((((Col + 3) + al_len(HdS)) + al_len(A0S)) =< 76)) of
-                true -> xaf_emit_close(("(" ++ HdS ++ " " ++ A0S ++ "\n" ++ RestS), Trail, al_wrap((Col + 2)));
+                true ->
+                    RestS = xaf_emit_lines_loop(Src, al_cdr(Args), al_wrap((Col + 2)), nil),
+                    xaf_emit_close(("(" ++ HdS ++ " " ++ A0S ++ "\n" ++ RestS), Trail, al_wrap((Col + 2)));
                 false ->
                     xaf_emit_close(
                         ("(" ++ HdS ++ "\n" ++ xaf_emit_lines_loop(Src, Args, al_wrap((Col + 2)), nil)),
@@ -634,21 +637,26 @@ xaf_t18_emit_bind_form(Src, Nd, HdS, Hn, Args, Trail, Col) ->
             end;
             false -> PIt = al_car(Args),
             EIt = al_car(al_cdr(Args)),
-            PS = xaf_emit_item_body(Src, PIt, ((Col + 2) + al_len(HdS))),
-            ECol = (((Col + 3) + al_len(HdS)) + al_len(PS)),
-            ES = xaf_emit_item_body(Src, EIt, ECol),
-            RestS_1 = xaf_emit_lines_loop(Src, al_cdr(al_cdr(Args)), al_wrap((Col + 2)), nil),
-            case (al_null(xaf_item_triv(PIt)) andalso
+            PCol = ((Col + 2) + al_len(HdS)),
+            PS = case al_null(xaf_item_triv(PIt)) of
+                true -> xaf_try_emit_item_single(Src, PIt, PCol, 80, true);
+                false -> nil
+            end,
+            ECol = case (PS =:= nil orelse PS =:= []) of
+                true -> 0;
+                false -> (((Col + 3) + al_len(HdS)) + al_len(PS))
+            end,
+            ES = case ((not (PS =:= nil orelse PS =:= [])) andalso
                 al_null(xaf_item_triv(EIt)) andalso
                 (al_len(xaf_item_eol(PIt)) =:= 0) andalso
-                (not al_truthy(xaf_has_nl(PS))) andalso
-                (not al_truthy(xaf_has_nl(ES))) andalso
-                (not al_truthy(xaf_has_trailing_line_cmt(PS))) andalso
-                (al_wrap((ECol + al_len(ES))) =< 80)) of
-                true -> xaf_emit_close(("(" ++ HdS ++ " " ++ PS ++ " " ++ ES ++ "\n" ++ RestS_1), Trail, al_wrap((Col + 2)));
-                false -> case (al_null(xaf_item_triv(PIt)) andalso
-                    (not al_truthy(xaf_has_nl(PS))) andalso
-                    ((((Col + 3) + al_len(HdS)) + al_len(PS)) =< 76)) of
+                (not al_truthy(xaf_has_trailing_line_cmt(PS)))) of
+                true -> xaf_try_emit_item_single(Src, EIt, ECol, 80, true);
+                false -> nil
+            end,
+            case ((not (ES =:= nil orelse ES =:= [])) andalso (al_wrap((ECol + al_len(ES))) =< 80)) of
+                true -> RestS_1 = xaf_emit_lines_loop(Src, al_cdr(al_cdr(Args)), al_wrap((Col + 2)), nil),
+                xaf_emit_close(("(" ++ HdS ++ " " ++ PS ++ " " ++ ES ++ "\n" ++ RestS_1), Trail, al_wrap((Col + 2)));
+                false -> case ((not (PS =:= nil orelse PS =:= [])) andalso ((((Col + 3) + al_len(HdS)) + al_len(PS)) =< 76)) of
                     true -> xaf_emit_close(
                         ("(" ++ HdS ++ " " ++ PS ++ "\n" ++ xaf_emit_lines_loop(Src, al_cdr(Args), al_wrap((Col + 2)), nil)),
                         Trail,

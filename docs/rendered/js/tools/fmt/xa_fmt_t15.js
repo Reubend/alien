@@ -333,7 +333,7 @@ function xafT15EmitRecLines(src, args, fcol, acc) {
 function xafT15EmitRecord(src, nd, hdS, args, trail, col) {
   const inl = (
     ((trail === null) && (!al_truthy(xafHasNl(hdS))))
-      ? xafEmitInlineArgs(src, args, (col + 1n + al_len(hdS)), null)
+      ? xafTryEmitInlineArgs(src, args, (col + 1n + al_len(hdS)), 87n, null)
       : null
   );
   if (((!(inl === null)) && ((col + 2n + al_len(hdS) + al_len(inl)) <= 88n))) {
@@ -370,14 +370,14 @@ function xafT15EmitWhereHdr(src, nd, col) {
   const items = al_at(nd, 1n);
   const trail = al_at(nd, 2n);
   const flat = xafT18bFlatEffectHeader(src, nd, col);
-  const inl = ((trail === null) ? xafEmitInlineArgs(src, items, al_wrap((col + 1n)), null) : null);
+  const inl = ((trail === null) ? xafTryEmitInlineArgs(src, items, al_wrap((col + 1n)), 80n, null) : null);
   if (((!(flat === null)) && (al_wrap((col + al_len(flat))) <= 80n))) {
     return flat;
   } else if (((!(inl === null)) && ((col + 1n + al_len(inl)) <= 80n))) {
     return ("(" + al_sub(inl, 1n, al_len(inl)) + ")");
   } else {
     const [pre, wIt, ctrs] = xafT15SplitWhere(items, null);
-    const preInl = ((pre === null) ? null : xafEmitInlineArgs(src, pre, al_wrap((col + 1n)), null));
+    const preInl = ((pre === null) ? null : xafTryEmitInlineArgs(src, pre, al_wrap((col + 1n)), -1n, null));
     const preS = ((pre === null) ? "" : (((!(preInl === null)) && (al_len(preInl) > 0n)) ? al_sub(preInl, 1n, al_len(preInl)) : xafEmitLinesLoop(src, pre, al_wrap((col + 2n)), null)));
     const wS = xafEmitItemBody(src, wIt, al_wrap((col + 2n)));
     const c0 = head(ctrs);

@@ -39,18 +39,13 @@ pub fn xaf_t21a_add_newtype_defs(sn: String, r2: Val, topdefs: XafStrset) -> Xaf
     map_put(map_put(t1, concat(sn, "-", f_str), true), concat(sn, "-with-", f_str), true)
 }
 
-/// Render a comment-free item inline at `col`, or nil when comments or internal newlines prevent inlining.
+/// Render a comment-free item inline at `col` within bounded single-line budget, or nil when multiline or over budget.
 // local
 fn xaf_t21a_inline_item(src: String, it: Vec<Val>, col: i64) -> Val {
     if ((!xaf_item_triv(it).is_none()) || (xaf_item_eol(it).len() > 0)) {
         None
     } else {
-        let s = xaf_emit_node(src, xaf_item_node(it), col);
-        if al_truthy(&(xaf_has_nl(s))) {
-            None
-        } else {
-            s
-        }
+        xaf_try_emit_single(src, xaf_item_node(it), col, -1)
     }
 }
 

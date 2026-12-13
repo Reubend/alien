@@ -456,7 +456,7 @@ def xaf_t18_xform_form(nd, hn: str, items, bound, flags):
 # Pretty-print a `(: p T)` type pattern on one line whenever comments permit.
 def xaf_t18_emit_ty_pat(src, nd, hd_s, args, trail, col):
     inl = (
-        xaf_emit_inline_args(src, args, (col + 1 + al_len(hd_s)), None)
+        xaf_try_emit_inline_args(src, args, (col + 1 + al_len(hd_s)), -1, None)
         if ((trail is None) and (not al_truthy(xaf_has_nl(hd_s))))
         else None
     )
@@ -468,7 +468,7 @@ def xaf_t18_emit_ty_pat(src, nd, hd_s, args, trail, col):
 # Pretty-print `if-some`/`when-some`/`if-match`/`when-match`: inline if <= 80 cols, else header + indented body.
 def xaf_t18_emit_bind_form(src, nd, hd_s, hn: str, args, trail, col):
     inl = (
-        xaf_emit_inline_args(src, args, (col + 1 + al_len(hd_s)), None)
+        xaf_try_emit_inline_args(src, args, (col + 1 + al_len(hd_s)), 79, None)
         if ((trail is None) and (not al_truthy(xaf_has_nl(hd_s))))
         else None
     )
@@ -476,11 +476,13 @@ def xaf_t18_emit_bind_form(src, nd, hd_s, hn: str, args, trail, col):
         return ("(" + hd_s + inl + ")")
     elif (al_equal(hn, "if-some") or al_equal(hn, "when-some")):
         a0_it = head(args)
-        a0_s = xaf_emit_item_body(src, a0_it, (col + 2 + al_len(hd_s)))
-        rest_s = xaf_emit_lines_loop(src, tail(args), al_wrap((col + 2)), None)
-        if ((xaf_item_triv(a0_it) is None) and
-            (not al_truthy(xaf_has_nl(a0_s))) and
-            ((col + 3 + al_len(hd_s) + al_len(a0_s)) <= 76)):
+        a0_s = (
+            xaf_try_emit_item_single(src, a0_it, (col + 2 + al_len(hd_s)), 75, True)
+            if (xaf_item_triv(a0_it) is None)
+            else None
+        )
+        if ((not (a0_s is None)) and ((col + 3 + al_len(hd_s) + al_len(a0_s)) <= 76)):
+            rest_s = xaf_emit_lines_loop(src, tail(args), al_wrap((col + 2)), None)
             return xaf_emit_close(("(" + hd_s + " " + a0_s + "\n" + rest_s), trail, al_wrap((col + 2)))
         else:
             return xaf_emit_close(
@@ -491,21 +493,25 @@ def xaf_t18_emit_bind_form(src, nd, hd_s, hn: str, args, trail, col):
     else:
         p_it = head(args)
         e_it = head(tail(args))
-        p_s = xaf_emit_item_body(src, p_it, (col + 2 + al_len(hd_s)))
-        e_col = (col + 3 + al_len(hd_s) + al_len(p_s))
-        e_s = xaf_emit_item_body(src, e_it, e_col)
-        rest_s = xaf_emit_lines_loop(src, tail(tail(args)), al_wrap((col + 2)), None)
-        if ((xaf_item_triv(p_it) is None) and
-            (xaf_item_triv(e_it) is None) and
-            al_num_eq(al_len(xaf_item_eol(p_it)), 0) and
-            (not al_truthy(xaf_has_nl(p_s))) and
-            (not al_truthy(xaf_has_nl(e_s))) and
-            (not al_truthy(xaf_has_trailing_line_cmt(p_s))) and
-            (al_wrap((e_col + al_len(e_s))) <= 80)):
+        p_col = (col + 2 + al_len(hd_s))
+        p_s = (
+            xaf_try_emit_item_single(src, p_it, p_col, 80, True)
+            if (xaf_item_triv(p_it) is None)
+            else None
+        )
+        e_col = (0 if (p_s is None) else (col + 3 + al_len(hd_s) + al_len(p_s)))
+        e_s = (
+            xaf_try_emit_item_single(src, e_it, e_col, 80, True)
+            if ((not (p_s is None)) and
+                (xaf_item_triv(e_it) is None) and
+                al_num_eq(al_len(xaf_item_eol(p_it)), 0) and
+                (not al_truthy(xaf_has_trailing_line_cmt(p_s))))
+            else None
+        )
+        if ((not (e_s is None)) and (al_wrap((e_col + al_len(e_s))) <= 80)):
+            rest_s = xaf_emit_lines_loop(src, tail(tail(args)), al_wrap((col + 2)), None)
             return xaf_emit_close(("(" + hd_s + " " + p_s + " " + e_s + "\n" + rest_s), trail, al_wrap((col + 2)))
-        elif ((xaf_item_triv(p_it) is None) and
-            (not al_truthy(xaf_has_nl(p_s))) and
-            ((col + 3 + al_len(hd_s) + al_len(p_s)) <= 76)):
+        elif ((not (p_s is None)) and ((col + 3 + al_len(hd_s) + al_len(p_s)) <= 76)):
             return xaf_emit_close(
                 ("(" + hd_s + " " + p_s + "\n" + xaf_emit_lines_loop(src, tail(args), al_wrap((col + 2)), None)),
                 trail,

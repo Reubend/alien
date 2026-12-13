@@ -275,7 +275,7 @@ xaf_t15_emit_rec_lines(Src, Args, Fcol, Acc) ->
 %% Pretty-print a `(record ...)` or `(!record ...)` node inline when <= 88 columns, else one field per line.
 xaf_t15_emit_record(Src, Nd, HdS, Args, Trail, Col) ->
     Inl = case ((Trail =:= nil orelse Trail =:= []) andalso (not al_truthy(xaf_has_nl(HdS)))) of
-        true -> xaf_emit_inline_args(Src, Args, ((Col + 1) + al_len(HdS)), nil);
+        true -> xaf_try_emit_inline_args(Src, Args, ((Col + 1) + al_len(HdS)), 87, nil);
         false -> nil
     end,
     case ((not (Inl =:= nil orelse Inl =:= [])) andalso
@@ -315,7 +315,7 @@ xaf_t15_emit_where_hdr(Src, Nd, Col) ->
     Trail = al_at(Nd, 2),
     Flat = xaf_t18b_flat_effect_header(Src, Nd, Col),
     Inl = case (Trail =:= nil orelse Trail =:= []) of
-        true -> xaf_emit_inline_args(Src, Items, al_wrap((Col + 1)), nil);
+        true -> xaf_try_emit_inline_args(Src, Items, al_wrap((Col + 1)), 80, nil);
         false -> nil
     end,
     case ((not (Flat =:= nil orelse Flat =:= [])) andalso (al_wrap((Col + al_len(Flat))) =< 80)) of
@@ -325,7 +325,7 @@ xaf_t15_emit_where_hdr(Src, Nd, Col) ->
             false -> {values, Pre, WIt, Ctrs} = xaf_t15_split_where(Items, nil),
             PreInl = case (Pre =:= nil orelse Pre =:= []) of
                 true -> nil;
-                false -> xaf_emit_inline_args(Src, Pre, al_wrap((Col + 1)), nil)
+                false -> xaf_try_emit_inline_args(Src, Pre, al_wrap((Col + 1)), -1, nil)
             end,
             PreS = case (Pre =:= nil orelse Pre =:= []) of
                 true -> "";

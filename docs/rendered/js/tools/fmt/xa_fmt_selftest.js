@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 51 fns, 0 structs | 47 effectful]
+// [Alien pure view (js) | 53 fns, 0 structs | 48 effectful]
 // effects: sys-exec=24
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -2202,6 +2202,80 @@ function xafStMacroThreadAndRefinement() {
   );
 }
 
+/** Verify `xaf-format-source` succeeds, rewrites when `want-chg`, contains `needle`, and is fixed-point idempotent. */
+// local
+/** @param {string} src @param {readonly unknown[]} flags @param {boolean} wantChg @param {string} needle @returns {boolean} */
+function xafStCheckIdem(src, flags, wantChg, needle) {
+  const [ok1, chg1, out1] = xafFormatSource(src, flags);
+  if (((ok1 === null) ||
+    (!(al_eq(al_bool((!(chg1 === null))), wantChg))) ||
+    ((al_len(needle) > 0n) && (stringFind(out1, needle, 0n) < 0n)))) {
+    return null;
+  } else {
+    const [ok2, chg2, out2] = xafFormatSource(out1, flags);
+    return (al_bool((!(ok2 === null))) && (al_bool((chg2 === null)) && al_equal(out2, out1)));
+  }
+}
+
+/** Regression: bounded single-line emit prevents O(3^d)/O(2^d) hangs, O(N) let flattening, and O(1)-stack deep-nesting guard. */
+// local
+/** @caps (!io) */
+function xafStHostileNestingAndLinearEmit() {
+  const all = [true, true, true, true, null, null];
+  const fold = [true, true, true, true, true, null];
+  const inner = "(let ((a 1)) (let ((b 2)) (+ a b)))";
+  const sCall = ("(def f () " + xafStRepeat(40n, "(id ", null) + inner + xafStRepeat(40n, ")", null) + ")\n");
+  const sCond = ("(def f (x) " + xafStRepeat(30n, "(cond (x ", null) + inner + xafStRepeat(30n, ") (t 0))", null) + ")\n");
+  const sThr = ("(def f () " + xafStRepeat(30n, "(->> ", null) + inner + xafStRepeat(30n, " g)", null) + ")\n");
+  const sMv = ("(def f () " + xafStRepeat(30n, "(bind (v) ", null) + inner + xafStRepeat(30n, " v)", null) + ")\n");
+  const sWh = ("(def f () " + xafStRepeat(30n, "(when ", null) + inner + xafStRepeat(30n, " 1 2)", null) + ")\n");
+  const sIfc = ("(def f () " + xafStRepeat(30n, "(if\n ; c\n ", null) + inner + xafStRepeat(30n, " 1 2)", null) + ")\n");
+  const sIm = ("(def f (x) " + xafStRepeat(30n, "(if-match (Some v) ", null) + inner + xafStRepeat(30n, " v 0)", null) + ")\n");
+  const okLin = (
+    al_truthy(xafStCheckIdem(sCall, all, true, "(let*"))
+      ? (
+        al_truthy(xafStCheckIdem(sCond, all, true, "(let*"))
+          ? (
+            al_truthy(xafStCheckIdem(sThr, all, true, "(let*"))
+              ? (
+                al_truthy(xafStCheckIdem(sMv, all, true, "(let*"))
+                  ? (
+                    al_truthy(xafStCheckIdem(sWh, all, true, "(let*"))
+                      ? (
+                        al_truthy(xafStCheckIdem(sIfc, all, true, "(let*"))
+                          ? xafStCheckIdem(sIm, all, true, "(let*")
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      )
+      : null
+  );
+  const sLet = ("(def f () " + xafStRepeat(1500n, "(let ((a 1)) ", null) + "a" + xafStRepeat(1500n, ")", null) + ")\n");
+  const okLet = xafStCheckIdem(sLet, all, true, "(let* ((a 1)");
+  const sDcall = ("(def f () " + xafStRepeat(45000n, "(id ", null) + "1" + xafStRepeat(45000n, ")", null) + ")\n");
+  const sDif = ("(def f (x) " + xafStRepeat(45000n, "(if x 1 ", null) + "0" + xafStRepeat(45000n, ")", null) + ")\n");
+  const sDmod = (xafStRepeat(45000n, "(module m ", null) + "(def f () 1)" + xafStRepeat(45000n, ")", null) + "\n");
+  const okDeep = (
+    al_truthy(xafStCheckIdem(sDcall, all, null, ""))
+      ? (
+        al_truthy(xafStCheckIdem(sDcall, fold, null, ""))
+          ? (al_truthy(xafStCheckIdem(sDif, all, null, "")) ? xafStCheckIdem(sDmod, fold, null, "") : null)
+          : null
+      )
+      : null
+  );
+  print(((al_truthy(okLin) ? "  [PASS] " : "  [FAIL] ") + "emit-linear-no-exponential-blowup"));
+  print(((al_truthy(okLet) ? "  [PASS] " : "  [FAIL] ") + "flatten-let-linear-1500-deep"));
+  print(((al_truthy(okDeep) ? "  [PASS] " : "  [FAIL] ") + "deep-nesting-45k-no-stack-overflow"));
+  return (al_truthy(okLin) ? (al_truthy(okLet) ? okDeep : null) : null);
+}
+
 /** Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery. */
 /** @caps (!io !fs !exec !try) */
 function xafRunSelfTest() {
@@ -2213,6 +2287,7 @@ function xafRunSelfTest() {
     xafStSpliceLiterals(),
     xafStIoErrors(),
     xafStMacroThreadAndRefinement(),
+    xafStHostileNestingAndLinearEmit(),
     xafStAtomicGuards(),
     xafStShebangEofStdout(),
     xafStCliDiscoveryModes(),
@@ -2234,7 +2309,7 @@ function xafRunSelfTest() {
     xafRunWaveT21aSelfTests()
   );
   if (al_truthy(ok)) {
-    print("[PASS] alien-fmt self-test: 308/308 cases passed");
+    print("[PASS] alien-fmt self-test: 311/311 cases passed");
     return 0n;
   } else {
     print("[FAIL] alien-fmt self-test failed");

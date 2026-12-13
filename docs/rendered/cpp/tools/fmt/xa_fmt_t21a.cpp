@@ -413,18 +413,13 @@ inline AlVal al_print(const AlVal&) { return nullptr; }
   return al_put(al_put(t1, al_cat(sn, "-", f_str), true), al_cat(sn, "-with-", f_str), true);
 }
 
-/// Render a comment-free item inline at `col`, or nil when comments or internal newlines prevent inlining.
+/// Render a comment-free item inline at `col` within bounded single-line budget, or nil when multiline or over budget.
 // local
 [[nodiscard]] AlVal xaf_t21a_inline_item(std::string src, std::vector<AlVal> it, int64_t col) {
   if ((!al_is_null(xaf_item_triv(it))) || (al_len(xaf_item_eol(it)) > int64_t{0})) {
     return nullptr;
   } else {
-    const auto s = xaf_emit_node(src, xaf_item_node(it), col);
-    if (al_truthy(xaf_has_nl(s))) {
-      return nullptr;
-    } else {
-      return s;
-    }
+    return xaf_try_emit_single(src, xaf_item_node(it), col, int64_t{-1});
   }
 }
 

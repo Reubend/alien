@@ -196,18 +196,13 @@ func xafT21aAddNewtypeDefs(sn string, r2 any, topdefs XafStrset) XafStrset {
 	return alNarrow[XafStrset](alPut(alPut(t1, alCat(sn, "-", fStr), true), alCat(sn, "-with-", fStr), true))
 }
 
-// Render a comment-free item inline at `col`, or nil when comments or internal newlines prevent inlining.
+// Render a comment-free item inline at `col` within bounded single-line budget, or nil when multiline or over budget.
 // local
 func xafT21aInlineItem(src string, it []any, col int64) any {
 	if ((!(xafItemTriv(it) == nil)) || (alLen(xafItemEol(it)) > 0)) {
 		return nil
 	} else {
-		s := xafEmitNode(src, xafItemNode(it), col)
-		if alTruthy(xafHasNl(s)) {
-			return nil
-		} else {
-			return s
-		}
+		return xafTryEmitSingle(src, xafItemNode(it), col, -1)
 	}
 }
 

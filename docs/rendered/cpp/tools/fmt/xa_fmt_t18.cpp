@@ -1039,7 +1039,19 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 
 /// Pretty-print a `(: p T)` type pattern on one line whenever comments permit.
 [[nodiscard]] AlVal xaf_t18_emit_ty_pat(auto src, auto nd, auto hd_s, auto args, auto trail, auto col) {
-  const auto inl = al_if((al_is_null(trail) && (!al_truthy(xaf_has_nl(hd_s)))), [&]() { return xaf_emit_inline_args(src, args, (col + int64_t{1} + al_len(hd_s)), nullptr); }, [&]() { return nullptr; });
+  const auto inl = [&]() -> AlVal {
+    if (al_is_null(trail) && (!al_truthy(xaf_has_nl(hd_s)))) {
+      return xaf_try_emit_inline_args(
+        src,
+        args,
+        (col + int64_t{1} + al_len(hd_s)),
+        int64_t{-1},
+        nullptr
+      );
+    } else {
+      return nullptr;
+    }
+  }();
   if (!al_is_null(inl)) {
     return al_cat("(", hd_s, inl, ")");
   } else {
@@ -1049,16 +1061,38 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 
 /// Pretty-print `if-some`/`when-some`/`if-match`/`when-match`: inline if <= 80 cols, else header + indented body.
 [[nodiscard]] AlVal xaf_t18_emit_bind_form(auto src, [[maybe_unused]] auto nd, auto hd_s, std::string hn, auto args, auto trail, auto col) {
-  const auto inl = al_if((al_is_null(trail) && (!al_truthy(xaf_has_nl(hd_s)))), [&]() { return xaf_emit_inline_args(src, args, (col + int64_t{1} + al_len(hd_s)), nullptr); }, [&]() { return nullptr; });
+  const auto inl = [&]() -> AlVal {
+    if (al_is_null(trail) && (!al_truthy(xaf_has_nl(hd_s)))) {
+      return xaf_try_emit_inline_args(
+        src,
+        args,
+        (col + int64_t{1} + al_len(hd_s)),
+        int64_t{79},
+        nullptr
+      );
+    } else {
+      return nullptr;
+    }
+  }();
   if ((!al_is_null(inl)) && ((col + int64_t{2} + al_len(hd_s) + al_len(inl)) <= int64_t{80})) {
     return al_cat("(", hd_s, inl, ")");
   } else if (al_equal(hn, "if-some") || al_equal(hn, "when-some")) {
     const auto a0_it = al_head(args);
-    const auto a0_s = xaf_emit_item_body(src, a0_it, (col + int64_t{2} + al_len(hd_s)));
-    const auto rest_s = xaf_emit_lines_loop(src, al_tail(args), al_fx_add(col, int64_t{2}), nullptr);
-    if (al_is_null(xaf_item_triv(a0_it)) &&
-      (!al_truthy(xaf_has_nl(a0_s))) &&
-      ((col + int64_t{3} + al_len(hd_s) + al_len(a0_s)) <= int64_t{76})) {
+    const auto a0_s = [&]() -> AlVal {
+      if (al_is_null(xaf_item_triv(a0_it))) {
+        return xaf_try_emit_item_single(
+          src,
+          a0_it,
+          (col + int64_t{2} + al_len(hd_s)),
+          int64_t{75},
+          true
+        );
+      } else {
+        return nullptr;
+      }
+    }();
+    if ((!al_is_null(a0_s)) && ((col + int64_t{3} + al_len(hd_s) + al_len(a0_s)) <= int64_t{76})) {
+      const auto rest_s = xaf_emit_lines_loop(src, al_tail(args), al_fx_add(col, int64_t{2}), nullptr);
       return xaf_emit_close(
         al_cat("(", hd_s, " ", a0_s, "\n", rest_s),
         trail,
@@ -1074,25 +1108,27 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   } else {
     const auto p_it = al_head(args);
     const auto e_it = al_head(al_tail(args));
-    const auto p_s = xaf_emit_item_body(src, p_it, (col + int64_t{2} + al_len(hd_s)));
-    const auto e_col = (col + int64_t{3} + al_len(hd_s) + al_len(p_s));
-    const auto e_s = xaf_emit_item_body(src, e_it, e_col);
-    const auto rest_s = xaf_emit_lines_loop(src, al_tail(al_tail(args)), al_fx_add(col, int64_t{2}), nullptr);
-    if (al_is_null(xaf_item_triv(p_it)) &&
-      al_is_null(xaf_item_triv(e_it)) &&
-      (al_len(xaf_item_eol(p_it)) == int64_t{0}) &&
-      (!al_truthy(xaf_has_nl(p_s))) &&
-      (!al_truthy(xaf_has_nl(e_s))) &&
-      (!al_truthy(xaf_has_trailing_line_cmt(p_s))) &&
-      (al_fx_add(e_col, al_len(e_s)) <= int64_t{80})) {
+    const auto p_col = (col + int64_t{2} + al_len(hd_s));
+    const auto p_s = al_if(al_is_null(xaf_item_triv(p_it)), [&]() { return xaf_try_emit_item_single(src, p_it, p_col, int64_t{80}, true); }, [&]() { return nullptr; });
+    const auto e_col = al_if(al_is_null(p_s), [&]() { return int64_t{0}; }, [&]() { return (col + int64_t{3} + al_len(hd_s) + al_len(p_s)); });
+    const auto e_s = [&]() -> AlVal {
+      if ((!al_is_null(p_s)) &&
+        al_is_null(xaf_item_triv(e_it)) &&
+        (al_len(xaf_item_eol(p_it)) == int64_t{0}) &&
+        (!al_truthy(xaf_has_trailing_line_cmt(p_s)))) {
+        return xaf_try_emit_item_single(src, e_it, e_col, int64_t{80}, true);
+      } else {
+        return nullptr;
+      }
+    }();
+    if ((!al_is_null(e_s)) && (al_fx_add(e_col, al_len(e_s)) <= int64_t{80})) {
+      const auto rest_s = xaf_emit_lines_loop(src, al_tail(al_tail(args)), al_fx_add(col, int64_t{2}), nullptr);
       return xaf_emit_close(
         al_cat("(", hd_s, " ", p_s, " ", e_s, "\n", rest_s),
         trail,
         al_fx_add(col, int64_t{2})
       );
-    } else if (al_is_null(xaf_item_triv(p_it)) &&
-      (!al_truthy(xaf_has_nl(p_s))) &&
-      ((col + int64_t{3} + al_len(hd_s) + al_len(p_s)) <= int64_t{76})) {
+    } else if ((!al_is_null(p_s)) && ((col + int64_t{3} + al_len(hd_s) + al_len(p_s)) <= int64_t{76})) {
       return xaf_emit_close(
         al_cat("(", hd_s, " ", p_s, "\n", xaf_emit_lines_loop(src, al_tail(args), al_fx_add(col, int64_t{2}), nullptr)),
         trail,

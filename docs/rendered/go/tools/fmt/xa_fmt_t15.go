@@ -436,7 +436,7 @@ func xafT15EmitRecLines(src any, args any, fcol any, acc any) any {
 
 // Pretty-print a `(record ...)` or `(!record ...)` node inline when <= 88 columns, else one field per line.
 func xafT15EmitRecord(src any, nd any, hdS any, args any, trail any, col any) any {
-	inl := func() any { if ((trail == nil) && (!alTruthy(xafHasNl(hdS)))) { return xafEmitInlineArgs(src, args, (col + 1 + alLen(hdS)), nil) }; return nil }()
+	inl := func() any { if ((trail == nil) && (!alTruthy(xafHasNl(hdS)))) { return xafTryEmitInlineArgs(src, args, (col + 1 + alLen(hdS)), 87, nil) }; return nil }()
 	if ((!(inl == nil)) && ((col + 2 + alLen(hdS) + alLen(inl)) <= 88)) {
 		return alCat("(", hdS, inl, ")")
 	} else if (args == nil) {
@@ -469,14 +469,14 @@ func xafT15EmitWhereHdr(src any, nd any, col any) any {
 	items := alAt(nd, 1)
 	trail := alAt(nd, 2)
 	flat := xafT18bFlatEffectHeader(src, nd, col)
-	inl := func() any { if (trail == nil) { return xafEmitInlineArgs(src, items, alWrap((col + 1)), nil) }; return nil }()
+	inl := func() any { if (trail == nil) { return xafTryEmitInlineArgs(src, items, alWrap((col + 1)), 80, nil) }; return nil }()
 	if ((!(flat == nil)) && (alWrap((col + alLen(flat))) <= 80)) {
 		return flat
 	} else if ((!(inl == nil)) && ((col + 1 + alLen(inl)) <= 80)) {
 		return alCat("(", alSub(inl, 1, alLen(inl)), ")")
 	} else {
 		pre, wIt, ctrs := xafT15SplitWhere(items, nil)
-		preInl := func() any { if (pre == nil) { return nil }; return xafEmitInlineArgs(src, pre, alWrap((col + 1)), nil) }()
+		preInl := func() any { if (pre == nil) { return nil }; return xafTryEmitInlineArgs(src, pre, alWrap((col + 1)), -1, nil) }()
 		preS := func() any {
 			if (pre == nil) {
 				return ""
