@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 214 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 217 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -4078,6 +4078,47 @@ def xa_air_r13sg_rw_iv(iv: list[Any], i: int, n: int, ci: int, ai: int, si: int,
     else:
         return xa_air_r13sg_rw_iv(iv, al_wrap((i + 1)), n, ci, ai, si, sink_s, nc, cons(al_vec_ref(iv, i), acc))
 
+# Collect `d -> t` for every `(= (d i64) (l.sext (type i64) x:i32))` (`-2^31 <= d <= 2^31 - 1`).
+# local
+def xa_air_r13sg_sx32_iv(iv: list[Any], i: int, n: int, vt, m):
+    if (i >= n):
+        return m
+    else:
+        ins = al_vec_ref(iv, i)
+        d = xa_air_r4_one_dst(ins)
+        as_ = xa_air_inst_args(ins)
+        ok = (
+            al_bool((not (d is None))) and
+            (
+                al_equal(str(xa_air_inst_op(ins)), "l.sext") and
+                (
+                    al_bool(al_num_eq(xa_list_len(as_), 2)) and
+                    (
+                        al_equal(str(xa_air_v_dst_type(head(xa_air_inst_dsts(ins)))), "i64") and
+                        (
+                            al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-type")) and
+                            (
+                                al_equal(str(xa_air_v_op_arg1(nth(0, as_))), "i64") and
+                                (
+                                    al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
+                                    al_equal(str(xa_air_v_op_type(nth(1, as_), vt)), "i32")
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+        return xa_air_r13sg_sx32_iv(iv, al_wrap((i + 1)), n, vt, (map_put(m, d, True) if al_truthy(ok) else m))
+
+# local
+def xa_air_r13sg_sx32_blks(blks: list[Any], b: int, nb: int, vt, m):
+    if (b >= nb):
+        return m
+    else:
+        iv = xa_air_blk_insts(al_vec_ref(blks, b))
+        return xa_air_r13sg_sx32_blks(blks, al_wrap((b + 1)), nb, vt, xa_air_r13sg_sx32_iv(iv, 0, al_len(iv), vt, m))
+
 # local
 def xa_air_r13sg_rounds(fn, rem: int, hoist_m):
     if (rem <= 0):
@@ -4128,6 +4169,42 @@ def xa_air_r13sg_rounds(fn, rem: int, hoist_m):
                         cins = al_vec_ref(iv, ci)
                         ains = al_vec_ref(iv, ai)
                         sins = al_vec_ref(iv, si)
+                        anm = xa_air_r4_one_dst(ains)
+                        sx32_m = xa_air_r13sg_sx32_blks(blks, 0, nb, vt, {})
+                        direct_f = (
+                            (
+                                (
+                                    (
+                                        (
+                                            (
+                                                (
+                                                    lambda vlm:
+                                                        (
+                                                            lambda cmpm:
+                                                                (
+                                                                    lambda nno:
+                                                                        (lambda nnb: (al_bool((not (nnb is None))) and al_bool((vnm in nnb))))(nno.get(b))
+                                                                )(nth(2, xa_air_r13nn_rpo(rpo, blks, vt, idom, pc, it, cmpm, vlm, {}, {}, {}, None)))
+                                                        )(xa_air_r13nn_cmp_blks(blks, 0, nb, {}))
+                                                )(xa_air_r13nn_vlen_blks(blks, 0, nb, vt, {}))
+                                                if (sk <= 16)
+                                                else None
+                                            )
+                                            if (sk >= 1)
+                                            else None
+                                        )
+                                        if (kv <= 1048576)
+                                        else None
+                                    )
+                                    if (kv >= 1)
+                                    else None
+                                )
+                                if al_equal(uc_m.get(anm), 1)
+                                else None
+                            )
+                            if (vnm in sx32_m)
+                            else None
+                        )
                         src0 = xa_air_inst_src(cins)
                         tk0 = {}
                         hr = (
@@ -4201,60 +4278,72 @@ def xa_air_r13sg_rounds(fn, rem: int, hoist_m):
                         rf = nth(2, tas)
                         nc = xa_air_mk_inst(xa_air_inst_dsts(cins), "l.ult", [[sym("var"), vnm], lim_op], None, src0, None)
                         niv = xa_air_r13sg_rw_iv(iv, 0, al_len(iv), ci, ai, si, sink_s, nc, None)
-                        ntm = xa_air_mk_term(
-                            "br",
-                            [nth(0, tas), rt, [sym("blk-ref"), cnm, None]],
-                            xa_air_term_src(tm),
-                            xa_air_term_attrs(tm)
+                        ntm = (
+                            tm
+                            if al_truthy(direct_f)
+                            else xa_air_mk_term(
+                                "br",
+                                [nth(0, tas), rt, [sym("blk-ref"), cnm, None]],
+                                xa_air_term_src(tm),
+                                xa_air_term_attrs(tm)
+                            )
                         )
                         nblk = xa_air_mk_blk(b, xa_air_blk_name(blk), xa_air_blk_params(blk), niv, ntm, xa_air_blk_attrs(blk))
                         cb_is = (
-                            [
-                                xa_air_mk_inst(
-                                    [[scn, "i64"]],
-                                    "l.shl",
-                                    [[sym("var"), vnm], [sym("imm-i"), sk]],
-                                    None,
-                                    xa_air_inst_src(sins),
-                                    None
-                                ),
-                                xa_air_mk_inst(
-                                    xa_air_inst_dsts(ains),
-                                    "l.add",
-                                    [[sym("imm-i"), kv], [sym("var"), scn]],
-                                    None,
-                                    xa_air_inst_src(ains),
-                                    None
-                                ),
-                                xa_air_mk_inst(
-                                    [[ccn, "b1"]],
-                                    "l.ult",
-                                    [[sym("var"), xa_air_r4_one_dst(ains)], nop],
-                                    None,
-                                    src0,
-                                    None
-                                )
-                            ]
-                            if al_truthy(sink_s)
-                            else [
-                                ains,
-                                xa_air_mk_inst(
-                                    [[ccn, "b1"]],
-                                    "l.ult",
-                                    [[sym("var"), xa_air_r4_one_dst(ains)], nop],
-                                    None,
-                                    src0,
-                                    None
-                                )
-                            ]
+                            None
+                            if al_truthy(direct_f)
+                            else (
+                                [
+                                    xa_air_mk_inst(
+                                        [[scn, "i64"]],
+                                        "l.shl",
+                                        [[sym("var"), vnm], [sym("imm-i"), sk]],
+                                        None,
+                                        xa_air_inst_src(sins),
+                                        None
+                                    ),
+                                    xa_air_mk_inst(
+                                        xa_air_inst_dsts(ains),
+                                        "l.add",
+                                        [[sym("imm-i"), kv], [sym("var"), scn]],
+                                        None,
+                                        xa_air_inst_src(ains),
+                                        None
+                                    ),
+                                    xa_air_mk_inst(
+                                        [[ccn, "b1"]],
+                                        "l.ult",
+                                        [[sym("var"), xa_air_r4_one_dst(ains)], nop],
+                                        None,
+                                        src0,
+                                        None
+                                    )
+                                ]
+                                if al_truthy(sink_s)
+                                else [
+                                    ains,
+                                    xa_air_mk_inst(
+                                        [[ccn, "b1"]],
+                                        "l.ult",
+                                        [[sym("var"), xa_air_r4_one_dst(ains)], nop],
+                                        None,
+                                        src0,
+                                        None
+                                    )
+                                ]
+                            )
                         )
-                        cblk = xa_air_mk_blk(
-                            nb,
-                            cnm,
-                            None,
-                            xa_air_list_to_vec(cb_is),
-                            xa_air_mk_term("br", [[sym("var"), ccn], rt, rf], src0, None),
-                            ["cold"]
+                        cblk = (
+                            None
+                            if al_truthy(direct_f)
+                            else xa_air_mk_blk(
+                                nb,
+                                cnm,
+                                None,
+                                xa_air_list_to_vec(cb_is),
+                                xa_air_mk_term("br", [[sym("var"), ccn], rt, rf], src0, None),
+                                ["cold"]
+                            )
                         )
                         ed0 = map_put({}, b, nblk)
                         ed1 = (
@@ -4300,7 +4389,11 @@ def xa_air_r13sg_rounds(fn, rem: int, hoist_m):
                             )(al_vec_ref(blks, hdb))
                         )
                         b1 = xa_air_r2_apply_edits(blks, 0, nb, ed2, None)
-                        b2 = xa_air_list_to_vec(xa_append_fast(reverse(xa_air_opt_gvn_prefix(b1, 0, nb, None)), [cblk]))
+                        b2 = (
+                            b1
+                            if al_truthy(direct_f)
+                            else xa_air_list_to_vec(xa_append_fast(reverse(xa_air_opt_gvn_prefix(b1, 0, nb, None)), [cblk]))
+                        )
                         return xa_air_r13sg_rounds(xa_air_opt_rebuild_fn(fn, b2), al_wrap((rem - 1)), hm1)
 
 def xa_air_opt_r13_scale_guard_fn(fn):
@@ -5386,6 +5479,17 @@ def xa_air_opt_r14_dom_untag_text(src: str):
         m = tail(pr)
         f = head(xa_air_mod_funcs(m))
         f1 = xa_air_opt_r14_dom_untag_fn(f)
+        return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), [f1], xa_air_mod_attrs(m)))
+
+# Direct AIR-L text harness for R13-1/R15-A scale-guard soundness unit tests.
+def xa_air_opt_r13_scale_guard_text(src: str):
+    pr = xa_air_parse_str(src)
+    if (head(pr) is None):
+        raise RuntimeError(tail(pr))
+    else:
+        m = tail(pr)
+        f = head(xa_air_mod_funcs(m))
+        f1 = xa_air_opt_r13_scale_guard_fn(f)
         return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), [f1], xa_air_mod_attrs(m)))
 
 def xa_air_opt_r6_post_fn(fn):

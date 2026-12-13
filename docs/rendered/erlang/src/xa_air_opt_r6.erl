@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 214 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 217 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_r9bm_emit/4, xa_air_opt_r9_tail_dup_fn/1, xa_air_opt_r9_untag_mparam_fn/1, xa_air_opt_r9_loadx_fast_fn/1, xa_air_opt_r9_prop_arg_len_fns_data/4, xa_air_opt_r9_prop_arg_len_fns/3, xa_air_r7m_dead_ptw_map_data/3, xa_air_r7m_dead_ptw_map/2, xa_air_opt_r5_post_mod_data/2, xa_air_opt_r5_post_mod/1, xa_air_opt_r10_unbox_fix_mparam_fn/1, xa_air_opt_r10_thread_hot_ult_fn/1, xa_air_opt_r10_sink_edge_alu_fn/1, xa_air_opt_r11_untag_cmp_fn/1, xa_air_opt_r11_i32_sext_shl_fn/1, xa_air_opt_r12_unbox_fix_sel_fn/1, xa_air_opt_r12_unbox_nil_mparam_fn/1, xa_air_opt_r13_scale_guard_fn/1, xa_air_opt_r13_nonneg_ne_neg_fn/1, xa_air_opt_r13_nonneg_ne_neg_text/1, xa_air_opt_r14_dom_untag_fn/1, xa_air_opt_r14_dom_untag_text/1, xa_air_opt_r6_post_fn/1, xa_air_opt_r10_post_mod_fns/2, xa_air_opt_r6_post_r4uf_fn/1, xa_air_opt_r6_post_air_str/1, xa_air_opt_r10_post_air_str/1]).
+-export([xa_air_r9bm_emit/4, xa_air_opt_r9_tail_dup_fn/1, xa_air_opt_r9_untag_mparam_fn/1, xa_air_opt_r9_loadx_fast_fn/1, xa_air_opt_r9_prop_arg_len_fns_data/4, xa_air_opt_r9_prop_arg_len_fns/3, xa_air_r7m_dead_ptw_map_data/3, xa_air_r7m_dead_ptw_map/2, xa_air_opt_r5_post_mod_data/2, xa_air_opt_r5_post_mod/1, xa_air_opt_r10_unbox_fix_mparam_fn/1, xa_air_opt_r10_thread_hot_ult_fn/1, xa_air_opt_r10_sink_edge_alu_fn/1, xa_air_opt_r11_untag_cmp_fn/1, xa_air_opt_r11_i32_sext_shl_fn/1, xa_air_opt_r12_unbox_fix_sel_fn/1, xa_air_opt_r12_unbox_nil_mparam_fn/1, xa_air_opt_r13_scale_guard_fn/1, xa_air_opt_r13_nonneg_ne_neg_fn/1, xa_air_opt_r13_nonneg_ne_neg_text/1, xa_air_opt_r14_dom_untag_fn/1, xa_air_opt_r14_dom_untag_text/1, xa_air_opt_r13_scale_guard_text/1, xa_air_opt_r6_post_fn/1, xa_air_opt_r10_post_mod_fns/2, xa_air_opt_r6_post_r4uf_fn/1, xa_air_opt_r6_post_air_str/1, xa_air_opt_r10_post_air_str/1]).
 
 % local
 % -spec xa_air_r9bm_chk(integer(), integer(), integer(), integer(), integer(), any()) -> any().
@@ -5183,6 +5183,52 @@ xa_air_r13sg_rw_iv(Iv, I, N, Ci, Ai, Si, SinkS, Nc, Acc) ->
         end
     end.
 
+%% Collect `d -> t` for every `(= (d i64) (l.sext (type i64) x:i32))` (`-2^31 <= d <= 2^31 - 1`).
+% local
+% -spec xa_air_r13sg_sx32_iv(list(), integer(), integer(), any(), any()) -> any().
+xa_air_r13sg_sx32_iv(Iv, I, N, Vt, M) ->
+    case (I >= N) of
+        true -> M;
+        false ->
+            Ins = al_at(Iv, I),
+            D = xa_air_r4_one_dst(Ins),
+            As = xa_air_inst_args(Ins),
+            Ok = ((not (D =:= nil orelse D =:= [])) andalso
+                (al_str(xa_air_inst_op(Ins)) =:= "l.sext") andalso
+                (xa_list_len(As) =:= 2) andalso
+                (al_str(xa_air_v_dst_type(al_car(xa_air_inst_dsts(Ins)))) =:= "i64") andalso
+                (xa_air_v_op_tag(al_nth(0, As)) =:= 'imm-type') andalso
+                (al_str(xa_air_v_op_arg1(al_nth(0, As))) =:= "i64") andalso
+                (xa_air_v_op_tag(al_nth(1, As)) =:= var) andalso
+                (al_str(xa_air_v_op_type(al_nth(1, As), Vt)) =:= "i32")),
+            xa_air_r13sg_sx32_iv(
+                Iv,
+                al_wrap((I + 1)),
+                N,
+                Vt,
+                case al_truthy(Ok) of
+                    true -> al_put(M, D, true);
+                    false -> M
+                end
+            )
+    end.
+
+% local
+% -spec xa_air_r13sg_sx32_blks(list(), integer(), integer(), any(), any()) -> any().
+xa_air_r13sg_sx32_blks(Blks, B, Nb, Vt, M) ->
+    case (B >= Nb) of
+        true -> M;
+        false ->
+            Iv = xa_air_blk_insts(al_at(Blks, B)),
+            xa_air_r13sg_sx32_blks(
+                Blks,
+                al_wrap((B + 1)),
+                Nb,
+                Vt,
+                xa_air_r13sg_sx32_iv(Iv, 0, al_len(Iv), Vt, M)
+            )
+    end.
+
 % local
 % -spec xa_air_r13sg_rounds(any(), integer(), any()) -> any().
 xa_air_r13sg_rounds(Fn, Rem, HoistM) ->
@@ -5234,6 +5280,39 @@ xa_air_r13sg_rounds(Fn, Rem, HoistM) ->
                                             Cins = al_at(Iv, Ci),
                                             Ains = al_at(Iv, Ai),
                                             Sins = al_at(Iv, Si),
+                                            Anm = xa_air_r4_one_dst(Ains),
+                                            Sx32M = xa_air_r13sg_sx32_blks(Blks, 0, Nb, Vt, #{}),
+                                            DirectF = case maps:is_key(Vnm, Sx32M) of
+                                                true ->
+                                                    case (maps:get(Anm, UcM, nil) =:= 1) of
+                                                        true ->
+                                                            case (Kv >= 1) of
+                                                                true ->
+                                                                    case (Kv =< 1048576) of
+                                                                        true ->
+                                                                            case (Sk >= 1) of
+                                                                                true ->
+                                                                                    case (Sk =< 16) of
+                                                                                        true ->
+                                                                                            begin
+                                                                                                Vlm = xa_air_r13nn_vlen_blks(Blks, 0, Nb, Vt, #{}),
+                                                                                                Cmpm = xa_air_r13nn_cmp_blks(Blks, 0, Nb, #{}),
+                                                                                                Nno = al_nth(2, xa_air_r13nn_rpo(Rpo, Blks, Vt, Idom, Pc, It, Cmpm, Vlm, #{}, #{}, #{}, nil)),
+                                                                                                Nnb = maps:get(B, Nno, nil),
+                                                                                                ((not (Nnb =:= nil orelse Nnb =:= [])) andalso maps:is_key(Vnm, Nnb))
+                                                                                            end;
+                                                                                        false -> nil
+                                                                                    end;
+                                                                                false -> nil
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end,
                                             Src0 = xa_air_inst_src(Cins),
                                             Tk0 = #{},
                                             Hr = case (not (LimOp0 =:= nil orelse LimOp0 =:= [])) of
@@ -5277,48 +5356,60 @@ xa_air_r13sg_rounds(Fn, Rem, HoistM) ->
                                             Rf = al_nth(2, Tas),
                                             Nc = xa_air_mk_inst(xa_air_inst_dsts(Cins), "l.ult", [[var, Vnm], LimOp], nil, Src0, nil),
                                             Niv = xa_air_r13sg_rw_iv(Iv, 0, al_len(Iv), Ci, Ai, Si, SinkS, Nc, nil),
-                                            Ntm = xa_air_mk_term(
-                                                "br",
-                                                [al_nth(0, Tas), Rt, ['blk-ref', Cnm, nil]],
-                                                xa_air_term_src(Tm),
-                                                xa_air_term_attrs(Tm)
-                                            ),
-                                            Nblk = xa_air_mk_blk(B, xa_air_blk_name(Blk), xa_air_blk_params(Blk), Niv, Ntm, xa_air_blk_attrs(Blk)),
-                                            CbIs = case al_truthy(SinkS) of
-                                                true ->
-                                                    [
-                                                        xa_air_mk_inst(
-                                                            [[Scn, "i64"]],
-                                                            "l.shl",
-                                                            [[var, Vnm], ['imm-i', Sk]],
-                                                            nil,
-                                                            xa_air_inst_src(Sins),
-                                                            nil
-                                                        ),
-                                                        xa_air_mk_inst(
-                                                            xa_air_inst_dsts(Ains),
-                                                            "l.add",
-                                                            [['imm-i', Kv], [var, Scn]],
-                                                            nil,
-                                                            xa_air_inst_src(Ains),
-                                                            nil
-                                                        ),
-                                                        xa_air_mk_inst([[Ccn, "b1"]], "l.ult", [[var, xa_air_r4_one_dst(Ains)], Nop], nil, Src0, nil)
-                                                    ];
+                                            Ntm = case al_truthy(DirectF) of
+                                                true -> Tm;
                                                 false ->
-                                                    [
-                                                        Ains,
-                                                        xa_air_mk_inst([[Ccn, "b1"]], "l.ult", [[var, xa_air_r4_one_dst(Ains)], Nop], nil, Src0, nil)
-                                                    ]
+                                                    xa_air_mk_term(
+                                                        "br",
+                                                        [al_nth(0, Tas), Rt, ['blk-ref', Cnm, nil]],
+                                                        xa_air_term_src(Tm),
+                                                        xa_air_term_attrs(Tm)
+                                                    )
                                             end,
-                                            Cblk = xa_air_mk_blk(
-                                                Nb,
-                                                Cnm,
-                                                nil,
-                                                xa_air_list_to_vec(CbIs),
-                                                xa_air_mk_term("br", [[var, Ccn], Rt, Rf], Src0, nil),
-                                                ["cold"]
-                                            ),
+                                            Nblk = xa_air_mk_blk(B, xa_air_blk_name(Blk), xa_air_blk_params(Blk), Niv, Ntm, xa_air_blk_attrs(Blk)),
+                                            CbIs = case al_truthy(DirectF) of
+                                                true -> nil;
+                                                false ->
+                                                    case al_truthy(SinkS) of
+                                                        true ->
+                                                            [
+                                                                xa_air_mk_inst(
+                                                                    [[Scn, "i64"]],
+                                                                    "l.shl",
+                                                                    [[var, Vnm], ['imm-i', Sk]],
+                                                                    nil,
+                                                                    xa_air_inst_src(Sins),
+                                                                    nil
+                                                                ),
+                                                                xa_air_mk_inst(
+                                                                    xa_air_inst_dsts(Ains),
+                                                                    "l.add",
+                                                                    [['imm-i', Kv], [var, Scn]],
+                                                                    nil,
+                                                                    xa_air_inst_src(Ains),
+                                                                    nil
+                                                                ),
+                                                                xa_air_mk_inst([[Ccn, "b1"]], "l.ult", [[var, xa_air_r4_one_dst(Ains)], Nop], nil, Src0, nil)
+                                                            ];
+                                                        false ->
+                                                            [
+                                                                Ains,
+                                                                xa_air_mk_inst([[Ccn, "b1"]], "l.ult", [[var, xa_air_r4_one_dst(Ains)], Nop], nil, Src0, nil)
+                                                            ]
+                                                    end
+                                            end,
+                                            Cblk = case al_truthy(DirectF) of
+                                                true -> nil;
+                                                false ->
+                                                    xa_air_mk_blk(
+                                                        Nb,
+                                                        Cnm,
+                                                        nil,
+                                                        xa_air_list_to_vec(CbIs),
+                                                        xa_air_mk_term("br", [[var, Ccn], Rt, Rf], Src0, nil),
+                                                        ["cold"]
+                                                    )
+                                            end,
                                             Ed0 = al_put(#{}, B, Nblk),
                                             Ed1 = case (not al_truthy(SinkS)) of
                                                 true -> Ed0;
@@ -5351,7 +5442,10 @@ xa_air_r13sg_rounds(Fn, Rem, HoistM) ->
 ))
                                             end,
                                             B1 = xa_air_r2_apply_edits(Blks, 0, Nb, Ed2, nil),
-                                            B2 = xa_air_list_to_vec(xa_append_fast(lists:reverse(xa_air_opt_gvn_prefix(B1, 0, Nb, nil)), [Cblk])),
+                                            B2 = case al_truthy(DirectF) of
+                                                true -> B1;
+                                                false -> xa_air_list_to_vec(xa_append_fast(lists:reverse(xa_air_opt_gvn_prefix(B1, 0, Nb, nil)), [Cblk]))
+                                            end,
                                             xa_air_r13sg_rounds(xa_air_opt_rebuild_fn(Fn, B2), al_wrap((Rem - 1)), Hm1)
                                     end
                             end
@@ -6946,6 +7040,19 @@ xa_air_opt_r14_dom_untag_text(Src) ->
             M = al_cdr(Pr),
             F = al_car(xa_air_mod_funcs(M)),
             F1 = xa_air_opt_r14_dom_untag_fn(F),
+            xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(M), xa_air_mod_data(M), [F1], xa_air_mod_attrs(M)))
+    end.
+
+%% Direct AIR-L text harness for R13-1/R15-A scale-guard soundness unit tests.
+% -spec xa_air_opt_r13_scale_guard_text(string()) -> any().
+xa_air_opt_r13_scale_guard_text(Src) ->
+    Pr = xa_air_parse_str(Src),
+    case al_null(al_car(Pr)) of
+        true -> error(al_cdr(Pr));
+        false ->
+            M = al_cdr(Pr),
+            F = al_car(xa_air_mod_funcs(M)),
+            F1 = xa_air_opt_r13_scale_guard_fn(F),
             xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(M), xa_air_mod_data(M), [F1], xa_air_mod_attrs(M)))
     end.
 

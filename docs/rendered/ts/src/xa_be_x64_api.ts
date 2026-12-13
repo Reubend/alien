@@ -2703,25 +2703,26 @@ export function xaBeX64EmitFnBodySvTd(airLFn: unknown, raRes: unknown, locMap: u
       al_truthy(xaAirVHasAttrP(xaAirFnAttrs(airLFn), "ffi-export")) ||
       (stringp(fnLbl) && (al_len(fnLbl) >= 3n) && al_truthy(stringEqAt(fnLbl, 0n, "rt_"))))
       ? irClean0
-      : xaBeX64PpR2PassEx3(
-        irClean0,
-        (
-          (!al_truthy(mvRetP))
-            ? (
-              (xaListLen(xaAirFnRets(airLFn)) <= 1n)
-                ? xaAirVHasAttrP(xaAirFnAttrs(airLFn), "sv-nomv")
-                : null
-            )
-            : null
-        ),
-        (
-          al_bool((!al_truthy(hasSw))) &&
+      : (() => {
+        const noEhDbg = (
+          al_bool((dbgM === null)) &&
+          al_bool((!(al_truthy(xaBeX64FnHasHandlerP(blks, 0n, xaAirVNblks(blks))))))
+        );
+        return xaBeX64PpR2PassEx4(
+          irClean0,
           (
-            al_bool((dbgM === null)) &&
-            al_bool((!(al_truthy(xaBeX64FnHasHandlerP(blks, 0n, xaAirVNblks(blks))))))
-          )
-        )
-      )
+            (!al_truthy(mvRetP))
+              ? (
+                (xaListLen(xaAirFnRets(airLFn)) <= 1n)
+                  ? xaAirVHasAttrP(xaAirFnAttrs(airLFn), "sv-nomv")
+                  : null
+              )
+              : null
+          ),
+          ((!al_truthy(hasSw)) ? noEhDbg : null),
+          noEhDbg
+        );
+      })()
   );
   return xaDwsX64FinishFn(
     xaBeX64GuardSink(irClean, tail(fxRes)),

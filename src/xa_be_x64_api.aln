@@ -1374,10 +1374,12 @@
                            (xa-air-v-has-attr-p (xa-air-fn-attrs air-l-fn) "ffi-export")
                            (and (stringp fn-lbl) (fx>= (len fn-lbl) 3) (string-eq-at fn-lbl 0 "rt_")))
                      ir-clean0
-                     (xa-be-x64-pp-r2-pass-ex3 ir-clean0
-                       (and (not mv-ret-p) (fx<= (xa-list-len (xa-air-fn-rets air-l-fn)) 1)
-                            (xa-air-v-has-attr-p (xa-air-fn-attrs air-l-fn) "sv-nomv"))
-                       (and (not has-sw) (null dbg-m) (not (xa-be-x64-fn-has-handler-p blks 0 (xa-air-v-nblks blks))))))))
+                     (let ((no-eh-dbg (and (null dbg-m) (not (xa-be-x64-fn-has-handler-p blks 0 (xa-air-v-nblks blks))))))
+                       (xa-be-x64-pp-r2-pass-ex4 ir-clean0
+                         (and (not mv-ret-p) (fx<= (xa-list-len (xa-air-fn-rets air-l-fn)) 1)
+                              (xa-air-v-has-attr-p (xa-air-fn-attrs air-l-fn) "sv-nomv"))
+                         (and (not has-sw) no-eh-dbg)
+                         no-eh-dbg)))))
     (xa-dws-x64-finish-fn (xa-be-x64-guard-sink ir-clean (cdr fx-res)) dbg-m fn-lbl air-l-fn loc-map vmap fr
       (not (eq ir-rcs ir-peep)) (not (eq ir-clean0 ir-dead)) (cdr fx-res))))
 

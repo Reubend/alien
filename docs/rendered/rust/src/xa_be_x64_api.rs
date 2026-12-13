@@ -2417,25 +2417,26 @@ pub fn xa_be_x64_emit_fn_body_sv_td(air_l_fn: Val, ra_res: Val, loc_map: Val, vm
             (stringp(fn_lbl) && (fn_lbl.len() >= 3) && al_truthy(&(string_eq_at(fn_lbl, 0, "rt_"))))) {
         ir_clean0
     } else {
-        xa_be_x64_pp_r2_pass_ex3(
-            ir_clean0,
-            if (!al_truthy(&(mv_ret_p))) {
-                if (xa_list_len(xa_air_fn_rets(air_l_fn)) <= 1) {
-                    xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "sv-nomv")
+        {
+            let no_eh_dbg = (
+                dbg_m.is_none() &&
+                (!(al_truthy(&(xa_be_x64_fn_has_handler_p(blks, 0, xa_air_v_nblks(blks))))))
+            );
+            xa_be_x64_pp_r2_pass_ex4(
+                ir_clean0,
+                if (!al_truthy(&(mv_ret_p))) {
+                    if (xa_list_len(xa_air_fn_rets(air_l_fn)) <= 1) {
+                        xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "sv-nomv")
+                    } else {
+                        None
+                    }
                 } else {
                     None
-                }
-            } else {
-                None
-            },
-            (
-                (!al_truthy(&(has_sw))) &&
-                (
-                    dbg_m.is_none() &&
-                    (!(al_truthy(&(xa_be_x64_fn_has_handler_p(blks, 0, xa_air_v_nblks(blks))))))
-                )
+                },
+                (if (!al_truthy(&(has_sw))) { no_eh_dbg } else { None }),
+                no_eh_dbg
             )
-        )
+        }
     };
     xa_dws_x64_finish_fn(
         xa_be_x64_guard_sink(ir_clean, tail(fx_res)),

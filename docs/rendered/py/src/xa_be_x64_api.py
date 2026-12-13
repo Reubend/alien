@@ -2128,25 +2128,26 @@ def xa_be_x64_emit_fn_body_sv_td(air_l_fn, ra_res, loc_map, vmap, fr, fn_lbl_map
             al_truthy(xa_cmod_sandbox_p(tail(fx_res))) or
             al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "ffi-export")) or
             (stringp(fn_lbl) and (al_len(fn_lbl) >= 3) and al_truthy(string_eq_at(fn_lbl, 0, "rt_"))))
-        else xa_be_x64_pp_r2_pass_ex3(
-            ir_clean0,
-            (
-                (
-                    xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "sv-nomv")
-                    if (xa_list_len(xa_air_fn_rets(air_l_fn)) <= 1)
-                    else None
+        else (
+            lambda no_eh_dbg:
+                xa_be_x64_pp_r2_pass_ex4(
+                    ir_clean0,
+                    (
+                        (
+                            xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "sv-nomv")
+                            if (xa_list_len(xa_air_fn_rets(air_l_fn)) <= 1)
+                            else None
+                        )
+                        if (not al_truthy(mv_ret_p))
+                        else None
+                    ),
+                    (no_eh_dbg if (not al_truthy(has_sw)) else None),
+                    no_eh_dbg
                 )
-                if (not al_truthy(mv_ret_p))
-                else None
-            ),
-            (
-                al_bool((not al_truthy(has_sw))) and
-                (
-                    al_bool((dbg_m is None)) and
-                    al_bool((not al_truthy(xa_be_x64_fn_has_handler_p(blks, 0, xa_air_v_nblks(blks)))))
-                )
-            )
-        )
+        )((
+                al_bool((dbg_m is None)) and
+                al_bool((not al_truthy(xa_be_x64_fn_has_handler_p(blks, 0, xa_air_v_nblks(blks)))))
+            ))
     )
     return xa_dws_x64_finish_fn(
         xa_be_x64_guard_sink(ir_clean, tail(fx_res)),

@@ -2628,7 +2628,9 @@ end, al_nth(1, ColdFirst), true);
         (is_list(FnLbl) andalso (al_len(FnLbl) >= 3) andalso al_truthy(string_eq_at(FnLbl, 0, "rt_")))) of
         true -> IrClean0;
         false ->
-            xa_be_x64_pp_r2_pass_ex3(
+            NoEhDbg = ((DbgM =:= nil orelse DbgM =:= []) andalso
+                (not al_truthy(xa_be_x64_fn_has_handler_p(Blks, 0, xa_air_v_nblks(Blks))))),
+            xa_be_x64_pp_r2_pass_ex4(
                 IrClean0,
                 case (not al_truthy(MvRetP)) of
                     true ->
@@ -2639,9 +2641,8 @@ end, al_nth(1, ColdFirst), true);
                         end;
                     false -> nil
                 end,
-                ((not al_truthy(HasSw)) andalso
-                    (DbgM =:= nil orelse DbgM =:= []) andalso
-                    (not al_truthy(xa_be_x64_fn_has_handler_p(Blks, 0, xa_air_v_nblks(Blks)))))
+                case (not al_truthy(HasSw)) of true -> NoEhDbg; false -> nil end,
+                NoEhDbg
             )
     end,
     xa_dws_x64_finish_fn(

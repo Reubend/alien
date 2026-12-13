@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 214 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 217 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4540,6 +4540,51 @@ function xaAirR13sgRwIv(iv: readonly unknown[], i: bigint, n: bigint, ci: bigint
   }
 }
 
+/** Collect `d -> t` for every `(= (d i64) (l.sext (type i64) x:i32))` (`-2^31 <= d <= 2^31 - 1`). */
+// local
+function xaAirR13sgSx32Iv(iv: readonly unknown[], i: bigint, n: bigint, vt: unknown, m: unknown): unknown {
+  if ((i >= n)) {
+    return m;
+  } else {
+    const ins = al_vec_ref(iv, i);
+    const d = xaAirR4OneDst(ins);
+    const as = xaAirInstArgs(ins);
+    const ok = (
+      al_bool((!(d === null))) &&
+      (
+        al_equal(al_str(xaAirInstOp(ins)), "l.sext") &&
+        (
+          al_bool((xaListLen(as) === 2n)) &&
+          (
+            al_equal(al_str(xaAirVDstType(head(xaAirInstDsts(ins)))), "i64") &&
+            (
+              al_eq(xaAirVOpTag(nth(0n, as)), sym("imm-type")) &&
+              (
+                al_equal(al_str(xaAirVOpArg1(nth(0n, as))), "i64") &&
+                (
+                  al_eq(xaAirVOpTag(nth(1n, as)), sym("var")) &&
+                  al_equal(al_str(xaAirVOpType(nth(1n, as), vt)), "i32")
+                )
+              )
+            )
+          )
+        )
+      )
+    );
+    return xaAirR13sgSx32Iv(iv, al_wrap((i + 1n)), n, vt, (al_truthy(ok) ? mapPut(m, d, true) : m));
+  }
+}
+
+// local
+function xaAirR13sgSx32Blks(blks: readonly unknown[], b: bigint, nb: bigint, vt: unknown, m: unknown): unknown {
+  if ((b >= nb)) {
+    return m;
+  } else {
+    const iv = xaAirBlkInsts(al_vec_ref(blks, b));
+    return xaAirR13sgSx32Blks(blks, al_wrap((b + 1n)), nb, vt, xaAirR13sgSx32Iv(iv, 0n, al_len(iv), vt, m));
+  }
+}
+
 // local
 function xaAirR13sgRounds(fn: unknown, rem: bigint, hoistM: unknown): unknown {
   if ((rem <= 0n)) {
@@ -4590,6 +4635,42 @@ function xaAirR13sgRounds(fn: unknown, rem: bigint, hoistM: unknown): unknown {
             const cins = al_vec_ref(iv, ci);
             const ains = al_vec_ref(iv, ai);
             const sins = al_vec_ref(iv, si);
+            const anm = xaAirR4OneDst(ains);
+            const sx32M = xaAirR13sgSx32Blks(blks, 0n, nb, vt, new Map());
+            const directF = (
+              sx32M.has(vnm)
+                ? (
+                  al_equal((ucM.get(anm) ?? null), 1n)
+                    ? (
+                      (kv >= 1n)
+                        ? (
+                          (kv <= 1048576n)
+                            ? (
+                              (sk >= 1n)
+                                ? (
+                                  (sk <= 16n)
+                                    ? (() => {
+                                      const vlm = xaAirR13nnVlenBlks(blks, 0n, nb, vt, new Map());
+                                      const cmpm = xaAirR13nnCmpBlks(blks, 0n, nb, new Map());
+                                      const nno = nth(
+                                        2n,
+                                        xaAirR13nnRpo(rpo, blks, vt, idom, pc, it, cmpm, vlm, new Map(), new Map(), new Map(), null)
+                                      );
+                                      const nnb = (nno.get(b) ?? null);
+                                      return (al_bool((!(nnb === null))) && al_bool(nnb.has(vnm)));
+                                    })()
+                                    : null
+                                )
+                                : null
+                            )
+                            : null
+                        )
+                        : null
+                    )
+                    : null
+                )
+                : null
+            );
             const src0 = xaAirInstSrc(cins);
             const tk0 = new Map();
             const hr = (
@@ -4639,46 +4720,58 @@ function xaAirR13sgRounds(fn: unknown, rem: bigint, hoistM: unknown): unknown {
             const rf = nth(2n, tas);
             const nc = xaAirMkInst(xaAirInstDsts(cins), "l.ult", [[sym("var"), vnm], limOp], null, src0, null);
             const niv = xaAirR13sgRwIv(iv, 0n, al_len(iv), ci, ai, si, sinkS, nc, null);
-            const ntm = xaAirMkTerm(
-              "br",
-              [nth(0n, tas), rt, [sym("blk-ref"), cnm, null]],
-              xaAirTermSrc(tm),
-              xaAirTermAttrs(tm)
+            const ntm = (
+              al_truthy(directF)
+                ? tm
+                : xaAirMkTerm(
+                  "br",
+                  [nth(0n, tas), rt, [sym("blk-ref"), cnm, null]],
+                  xaAirTermSrc(tm),
+                  xaAirTermAttrs(tm)
+                )
             );
             const nblk = xaAirMkBlk(b, xaAirBlkName(blk), xaAirBlkParams(blk), niv, ntm, xaAirBlkAttrs(blk));
             const cbIs = (
-              al_truthy(sinkS)
-                ? [
-                  xaAirMkInst(
-                    [[scn, "i64"]],
-                    "l.shl",
-                    [[sym("var"), vnm], [sym("imm-i"), sk]],
-                    null,
-                    xaAirInstSrc(sins),
-                    null
-                  ),
-                  xaAirMkInst(
-                    xaAirInstDsts(ains),
-                    "l.add",
-                    [[sym("imm-i"), kv], [sym("var"), scn]],
-                    null,
-                    xaAirInstSrc(ains),
-                    null
-                  ),
-                  xaAirMkInst([[ccn, "b1"]], "l.ult", [[sym("var"), xaAirR4OneDst(ains)], nop], null, src0, null)
-                ]
-                : [
-                  ains,
-                  xaAirMkInst([[ccn, "b1"]], "l.ult", [[sym("var"), xaAirR4OneDst(ains)], nop], null, src0, null)
-                ]
+              al_truthy(directF)
+                ? null
+                : (
+                  al_truthy(sinkS)
+                    ? [
+                      xaAirMkInst(
+                        [[scn, "i64"]],
+                        "l.shl",
+                        [[sym("var"), vnm], [sym("imm-i"), sk]],
+                        null,
+                        xaAirInstSrc(sins),
+                        null
+                      ),
+                      xaAirMkInst(
+                        xaAirInstDsts(ains),
+                        "l.add",
+                        [[sym("imm-i"), kv], [sym("var"), scn]],
+                        null,
+                        xaAirInstSrc(ains),
+                        null
+                      ),
+                      xaAirMkInst([[ccn, "b1"]], "l.ult", [[sym("var"), xaAirR4OneDst(ains)], nop], null, src0, null)
+                    ]
+                    : [
+                      ains,
+                      xaAirMkInst([[ccn, "b1"]], "l.ult", [[sym("var"), xaAirR4OneDst(ains)], nop], null, src0, null)
+                    ]
+                )
             );
-            const cblk = xaAirMkBlk(
-              nb,
-              cnm,
-              null,
-              xaAirListToVec(cbIs),
-              xaAirMkTerm("br", [[sym("var"), ccn], rt, rf], src0, null),
-              ["cold"]
+            const cblk = (
+              al_truthy(directF)
+                ? null
+                : xaAirMkBlk(
+                  nb,
+                  cnm,
+                  null,
+                  xaAirListToVec(cbIs),
+                  xaAirMkTerm("br", [[sym("var"), ccn], rt, rf], src0, null),
+                  ["cold"]
+                )
             );
             const ed0 = mapPut(new Map(), b, nblk);
             const ed1 = (
@@ -4716,7 +4809,11 @@ function xaAirR13sgRounds(fn: unknown, rem: bigint, hoistM: unknown): unknown {
                 })()
             );
             const b1 = xaAirR2ApplyEdits(blks, 0n, nb, ed2, null);
-            const b2 = xaAirListToVec(xaAppendFast(reverse(xaAirOptGvnPrefix(b1, 0n, nb, null)), [cblk]));
+            const b2 = (
+              al_truthy(directF)
+                ? b1
+                : xaAirListToVec(xaAppendFast(reverse(xaAirOptGvnPrefix(b1, 0n, nb, null)), [cblk]))
+            );
             return xaAirR13sgRounds(xaAirOptRebuildFn(fn, b2), al_wrap((rem - 1n)), hm1);
           }
         }
@@ -5893,6 +5990,19 @@ export function xaAirOptR14DomUntagText(src: string): unknown {
     const m = tail(pr);
     const f = head(xaAirModFuncs(m));
     const f1 = xaAirOptR14DomUntagFn(f);
+    return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), [f1], xaAirModAttrs(m)));
+  }
+}
+
+/** Direct AIR-L text harness for R13-1/R15-A scale-guard soundness unit tests. */
+export function xaAirOptR13ScaleGuardText(src: string): unknown {
+  const pr = xaAirParseStr(src);
+  if ((head(pr) === null)) {
+    throw new Error(tail(pr));
+  } else {
+    const m = tail(pr);
+    const f = head(xaAirModFuncs(m));
+    const f1 = xaAirOptR13ScaleGuardFn(f);
     return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), [f1], xaAirModAttrs(m)));
   }
 }

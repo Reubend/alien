@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 103 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 117 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -121,6 +121,32 @@ func alLen(v any) int64 {
 		return 0
 	}
 }
+func alStr(x any) string {
+	switch v := x.(type) {
+	case string:
+		return v
+	case int64:
+		if v == 0 { return "0" }
+		neg := v < 0
+		var u uint64
+		if neg { u = uint64(-v) } else { u = uint64(v) }
+		var buf [20]byte
+		i := len(buf)
+		for u > 0 { i--; buf[i] = byte('0' + u%10); u /= 10 }
+		if neg { i--; buf[i] = '-' }
+		return string(buf[i:])
+	case int:
+		return alStr(int64(v))
+	case bool:
+		if v { return "t" }
+		return "nil"
+	case nil:
+		return "nil"
+	default:
+		return ""
+	}
+}
+func alCat(parts ...any) string { out := ""; for _, p := range parts { if s, ok := p.(string); ok { out += s } }; return out }
 func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
@@ -5138,28 +5164,407 @@ func xaBeX64PpR2Loop(xs any, ltM any, acc any, chg any) any {
 	return xaBeX64PpR2LoopEx(xs, ltM, nil, nil, acc, chg)
 }
 
-// Standalone R2 post-liveness micro-peephole pass (up to 2 rounds so dead `setcc` drop unlocks `abs(x)` fusion).
-// `unref-ok-p` is `t` only when the function has zero EH handlers, zero debug side-tables, and zero indirect labels.
-func xaBeX64PpR2PassEx3(ir any, noMvRetP any, unrefOkP any) any {
+// local
+func xaBeX64HbPureOpP(op int64) any {
+	return ((op == 1) ||
+		(op == 2) ||
+		(op == 4) ||
+		(op == 10) ||
+		(op == 11) ||
+		(op == 12) ||
+		(op == 13) ||
+		(op == 14) ||
+		(op == 22) ||
+		(op == 23) ||
+		(op == 24) ||
+		(op == 25) ||
+		(op == 26) ||
+		(op == 27) ||
+		(op == 28) ||
+		(op == 34) ||
+		(op == 35) ||
+		(op == 36) ||
+		(op == 38) ||
+		(op == 40) ||
+		(op == 42) ||
+		(op == 44) ||
+		(op == 61) ||
+		(op == 62) ||
+		(op == 120) ||
+		(op == 135) ||
+		(op == 140) ||
+		(op == 141) ||
+		(op == 143) ||
+		(op == 145) ||
+		(op == 148))
+}
+
+// Collect labels referenced indirectly (`15/16/17/47/180`) so `R15-C` never crosses them.
+// local
+func xaBeX64HbIndLbls(xs any, m any) any {
+	if (xs == nil) {
+		return m
+	} else {
+		ins := alHead(xs)
+		op := alHead(ins)
+		m1 := func() any {
+			if ((op == 47) || (op == 17)) {
+				return alPut(m, nth(1, ins), true)
+			} else if ((op == 15) || (op == 16) || (op == 180)) {
+				return alPut(m, nth(2, ins), true)
+			} else {
+				return m
+			}
+		}()
+		return xaBeX64HbIndLbls(alTail(xs), m1)
+	}
+}
+
+// Scan up to `rem` ops after `(0 L)` for `(1 d s)` preceded by pure ops / side-exit branches / unref local labels `P`.
+// Returns `(list d s rev-P post-copy)` or nil.
+// local
+func xaBeX64HbMatchHdr(lbl any, xs any, rem int64, revP any, ltM any, refM any, indM any, noMvRetP any, unrefOkP any) any {
+	if ((xs == nil) || (rem < 0)) {
+		return nil
+	} else {
+		ins := alHead(xs)
+		op := alHead(ins)
+		if ((op == 1) &&
+			(!(nth(1, ins) == nth(2, ins))) &&
+			(!(nth(1, ins) == 4)) &&
+			(!(nth(1, ins) == 5)) &&
+			(!(nth(2, ins) == 4)) &&
+			(!(nth(2, ins) == 5)) &&
+			alTruthy(xaBeX64HbPOk(revP, nth(1, ins), nth(2, ins), lbl, ltM, refM, indM, noMvRetP, unrefOkP)) &&
+			alTruthy(xaBeX64PpR2DeadSrP(nth(2, ins), alTail(xs), ltM, noMvRetP, 96))) {
+			return []any{nth(1, ins), nth(2, ins), revP, alTail(xs)}
+		} else if ((rem > 0) &&
+			(alTruthy(xaBeX64HbPureOpP(op)) ||
+				(op == 5) ||
+				(op == 6) ||
+				(op == 51) ||
+				(op == 191) ||
+				(alTruthy(unrefOkP) &&
+					(op == 0) &&
+					alTruthy(xaBeX64PeepLocalLblP(nth(1, ins))) &&
+					(!(alHas(refM, nth(1, ins)))) &&
+					(!(alHas(indM, nth(1, ins))))))) {
+			return xaBeX64HbMatchHdr(
+				lbl,
+				alTail(xs),
+				alWrap((rem - 1)),
+				alCons(ins, revP),
+				ltM,
+				refM,
+				indM,
+				noMvRetP,
+				unrefOkP,
+			)
+		} else {
+			return nil
+		}
+	}
+}
+
+// local
+func xaBeX64HbPOk(revP any, d int64, s int64, lbl any, ltM any, refM any, indM any, noMvRetP any, unrefOkP any) any {
+	if (revP == nil) {
+		return true
+	} else {
+		ins := alHead(revP)
+		op := alHead(ins)
+		dsm := (alWrap(alShl(1, d)) | alWrap(alShl(1, s)))
+		if ((op == 51) || (op == 191)) {
+			return xaBeX64HbPOk(alTail(revP), d, s, lbl, ltM, refM, indM, noMvRetP, unrefOkP)
+		} else if (alTruthy(unrefOkP) &&
+			(op == 0) &&
+			alTruthy(xaBeX64PeepLocalLblP(nth(1, ins))) &&
+			(!(alHas(refM, nth(1, ins)))) &&
+			(!(alHas(indM, nth(1, ins))))) {
+			return xaBeX64HbPOk(alTail(revP), d, s, lbl, ltM, refM, indM, noMvRetP, unrefOkP)
+		} else if ((op == 5) || (op == 6)) {
+			t0 := nth(2, ins)
+			txs := alGet(ltM, t0)
+			if ((!(alEqual(t0, lbl))) &&
+				(!(txs == nil)) &&
+				alTruthy(xaBeX64PpR2DeadSrP(d, txs, ltM, noMvRetP, 64))) {
+				return xaBeX64HbPOk(alTail(revP), d, s, lbl, ltM, refM, indM, noMvRetP, unrefOkP)
+			} else {
+				return nil
+			}
+		} else if alTruthy(xaBeX64HbPureOpP(op)) {
+			m := xaBeX64CcwInsGprMask(ins)
+			if ((m >= 0) && ((m & dsm) == 0)) {
+				return xaBeX64HbPOk(alTail(revP), d, s, lbl, ltM, refM, indM, noMvRetP, unrefOkP)
+			} else {
+				return nil
+			}
+		} else {
+			return nil
+		}
+	}
+}
+
+// Match `0..2` pure ops not touching `d`/`s` followed by `(5|6 cc lbl)` or `(7|8 lbl)`; returns `(list rev-Q j-ins rest)` or nil.
+// local
+func xaBeX64HbMatchBounce(xs any, d int64, s int64, lbl any, rem int64, revQ any) any {
+	if (xs == nil) {
+		return nil
+	} else {
+		ins := alHead(xs)
+		op := alHead(ins)
+		if (((op == 5) || (op == 6)) && alEqual(nth(2, ins), lbl)) {
+			return []any{revQ, ins, alTail(xs)}
+		} else if (((op == 7) || (op == 8)) && alEqual(nth(1, ins), lbl)) {
+			return []any{revQ, ins, alTail(xs)}
+		} else if ((rem > 0) &&
+			alTruthy(xaBeX64HbPureOpP(op)) &&
+			alTruthy(func() any {
+				m := xaBeX64CcwInsGprMask(ins)
+				return ((m >= 0) && ((m & (alWrap(alShl(1, d)) | alWrap(alShl(1, s)))) == 0))
+			}())) {
+			return xaBeX64HbMatchBounce(alTail(xs), d, s, lbl, alWrap((rem - 1)), alCons(ins, revQ))
+		} else {
+			return nil
+		}
+	}
+}
+
+// True when `ir` contains at least one `(1 s d); Q; (jcc|jmp lbl)` bounce site.
+// local
+func xaBeX64HbHasBounceP(xs any, d int64, s int64, lbl any) any {
+	if (xs == nil) {
+		return nil
+	} else {
+		ins := alHead(xs)
+		if ((alHead(ins) == 1) &&
+			(nth(1, ins) == s) &&
+			(nth(2, ins) == d) &&
+			(!(xaBeX64HbMatchBounce(alTail(xs), d, s, lbl, 2, nil) == nil))) {
+			return true
+		} else {
+			return xaBeX64HbHasBounceP(alTail(xs), d, s, lbl)
+		}
+	}
+}
+
+// Find first non-entry local label `(0 lbl)` with matching header `(1 d s)` and >= 1 bounce site.
+// local
+func xaBeX64HbFind(xs any, fullIr any, seenAny int64, ltM any, refM any, indM any, doneM any, noMvRetP any, unrefOkP any) any {
+	if (xs == nil) {
+		return nil
+	} else {
+		ins := alHead(xs)
+		if ((alHead(ins) == 0) &&
+			(seenAny > 0) &&
+			alTruthy(xaBeX64PeepLocalLblP(nth(1, ins))) &&
+			(!(alHas(indM, nth(1, ins)))) &&
+			(!(alHas(doneM, nth(1, ins))))) {
+			lbl := nth(1, ins)
+			hm := xaBeX64HbMatchHdr(lbl, alTail(xs), 5, nil, ltM, refM, indM, noMvRetP, unrefOkP)
+			if ((!(hm == nil)) && alTruthy(xaBeX64HbHasBounceP(fullIr, nth(0, hm), nth(1, hm), lbl))) {
+				return alCons(lbl, hm)
+			} else {
+				return xaBeX64HbFind(alTail(xs), fullIr, 1, ltM, refM, indM, doneM, noMvRetP, unrefOkP)
+			}
+		} else {
+			return xaBeX64HbFind(alTail(xs), fullIr, 1, ltM, refM, indM, doneM, noMvRetP, unrefOkP)
+		}
+	}
+}
+
+// Rewrite side-exit branches in `P` (forward order) where `s` is live at `T`, accumulating cold stubs `(0 T_fix) (1 s d) (7 T)`.
+// local
+func xaBeX64HbRwP(ps any, d int64, s int64, lbl any, k int64, ltM any, noMvRetP any, pAcc any, stubsAcc any) any {
+	if (ps == nil) {
+		return alCons(reverse(pAcc), reverse(stubsAcc))
+	} else {
+		ins := alHead(ps)
+		op := alHead(ins)
+		if (((op == 5) || (op == 6)) &&
+			(!(alTruthy(xaBeX64PpR2DeadSrP(s, alGet(ltM, nth(2, ins)), ltM, noMvRetP, 64))))) {
+			flbl := alCat(".L", alStr(lbl), "_r15hbf", alStr(k))
+			if alHas(ltM, flbl) {
+				return nil
+			} else {
+				nins := []any{op, nth(1, ins), flbl}
+				st := []any{[]any{7, nth(2, ins)}, []any{1, s, d}, []any{0, flbl}}
+				return xaBeX64HbRwP(
+					alTail(ps),
+					d,
+					s,
+					lbl,
+					alWrap((k + 1)),
+					ltM,
+					noMvRetP,
+					alCons(nins, pAcc),
+					xaAppendFast(st, stubsAcc),
+				)
+			}
+		} else {
+			return xaBeX64HbRwP(alTail(ps), d, s, lbl, k, ltM, noMvRetP, alCons(ins, pAcc), stubsAcc)
+		}
+	}
+}
+
+// Pass 1: hoist `(1 d s)` between `(0 lbl)` and 16B-aligned `(0 lbl_in)`, emitting rewritten `P'`.
+// local
+func xaBeX64HbRwHdr(xs any, lbl any, lblIn any, d int64, s int64, plen int64, newP any, acc any) any {
+	if (xs == nil) {
+		return reverse(acc)
+	} else {
+		ins := alHead(xs)
+		if ((alHead(ins) == 0) && alEqual(nth(1, ins), lbl)) {
+			after := xaBeX64HbDropN(alTail(xs), alWrap((plen + 1)))
+			hdr := xaAppendFast([]any{ins, []any{1, d, s}, []any{51}, []any{0, lblIn}}, newP)
+			return xaAppendFast(reverse(acc), xaAppendFast(hdr, after))
+		} else {
+			return xaBeX64HbRwHdr(alTail(xs), lbl, lblIn, d, s, plen, newP, alCons(ins, acc))
+		}
+	}
+}
+
+// local
+func xaBeX64HbDropN(xs any, n int64) any {
+	if ((n <= 0) || (xs == nil)) {
+		return xs
+	} else {
+		return xaBeX64HbDropN(alTail(xs), alWrap((n - 1)))
+	}
+}
+
+// Pass 2: rewrite all `(1 s d); Q; (5|6|7|8 ... lbl)` bounce sites to `Q; (5|6|7|8 ... lbl_in) [sunk (1 s d)]`.
+// local
+func xaBeX64HbRwBounces(xs any, d int64, s int64, lbl any, lblIn any, ltM any, noMvRetP any, acc any) any {
+	if (xs == nil) {
+		return reverse(acc)
+	} else {
+		ins := alHead(xs)
+		if ((alHead(ins) == 1) && (nth(1, ins) == s) && (nth(2, ins) == d)) {
+			bm := xaBeX64HbMatchBounce(alTail(xs), d, s, lbl, 2, nil)
+			if (bm == nil) {
+				return xaBeX64HbRwBounces(alTail(xs), d, s, lbl, lblIn, ltM, noMvRetP, alCons(ins, acc))
+			} else {
+				revQ := nth(0, bm)
+				jins := nth(1, bm)
+				rest := nth(2, bm)
+				jop := alHead(jins)
+				nj := func() any { if ((jop == 5) || (jop == 6)) { return []any{jop, nth(1, jins), lblIn} }; return []any{jop, lblIn} }()
+				needSink := (((jop == 5) || (jop == 6)) && (!(alTruthy(xaBeX64PpR2DeadSrP(s, rest, ltM, noMvRetP, 64)))))
+				a1 := xaAppendFast(revQ, acc)
+				a2 := alCons(nj, a1)
+				a3 := func() any { if alTruthy(needSink) { return alCons([]any{1, s, d}, a2) }; return a2 }()
+				return xaBeX64HbRwBounces(rest, d, s, lbl, lblIn, ltM, noMvRetP, a3)
+			}
+		} else {
+			return xaBeX64HbRwBounces(alTail(xs), d, s, lbl, lblIn, ltM, noMvRetP, alCons(ins, acc))
+		}
+	}
+}
+
+// True when `ir` ends in an unconditional terminator (`ret`/`jmp`/`noreturn call`) so appending cold stubs cannot be fallen into.
+// local
+func xaBeX64HbEndsTermP(xs any, lastOp any, lastArg any) any {
+	if (xs == nil) {
+		return alOr(
+			(lastOp == 21),
+			func() any {
+				return alOr(
+					(lastOp == 7),
+					func() any {
+						return alOr(
+							(lastOp == 8),
+							func() any {
+								return alAnd((lastOp == 9), func() any { return xaBeX64NoreturnRtP(lastArg) })
+							},
+						)
+					},
+				)
+			},
+		)
+	} else {
+		ins := alHead(xs)
+		op := alHead(ins)
+		if ((op == 0) || (op == 50) || (op == 51) || (op == 191)) {
+			return xaBeX64HbEndsTermP(alTail(xs), lastOp, lastArg)
+		} else {
+			return xaBeX64HbEndsTermP(
+				alTail(xs),
+				op,
+				func() any { if pairp(alTail(ins)) { return nth(1, ins) }; return nil }(),
+			)
+		}
+	}
+}
+
+// local
+func xaBeX64PpR2HdrBounceLoop(ir any, noMvRetP any, unrefOkP any, doneM any, rem int64) any {
+	if ((rem <= 0) || (ir == nil)) {
+		return ir
+	} else {
+		ltM := xaBeX64PpLblTails(ir, map[any]any{})
+		refM := xaBeX64PpRefLbls(ir, map[any]any{})
+		indM := xaBeX64HbIndLbls(ir, map[any]any{})
+		hit := xaBeX64HbFind(ir, ir, 0, ltM, refM, indM, doneM, noMvRetP, unrefOkP)
+		if (hit == nil) {
+			return ir
+		} else {
+			lbl := nth(0, hit)
+			d := nth(1, hit)
+			s := nth(2, hit)
+			revP := nth(3, hit)
+			lblIn := alCat(".L", alStr(lbl), "_r15hb")
+			if alHas(ltM, lblIn) {
+				return xaBeX64PpR2HdrBounceLoop(ir, noMvRetP, unrefOkP, alPut(doneM, lbl, true), alWrap((rem - 1)))
+			} else {
+				pr := xaBeX64HbRwP(reverse(revP), d, s, lbl, 0, ltM, noMvRetP, nil, nil)
+				if ((pr == nil) || (pairp(alTail(pr)) && (!(alTruthy(xaBeX64HbEndsTermP(ir, -1, nil)))))) {
+					return xaBeX64PpR2HdrBounceLoop(ir, noMvRetP, unrefOkP, alPut(doneM, lbl, true), alWrap((rem - 1)))
+				} else {
+					ir1 := xaBeX64HbRwHdr(ir, lbl, lblIn, d, s, xaListLen(revP), alHead(pr), nil)
+					ir1b := func() any { if (alTail(pr) == nil) { return ir1 }; return xaAppendFast(ir1, alTail(pr)) }()
+					lt1 := xaBeX64PpLblTails(ir1b, map[any]any{})
+					ir2 := xaBeX64HbRwBounces(ir1b, d, s, lbl, lblIn, lt1, noMvRetP, nil)
+					return xaBeX64PpR2HdrBounceLoop(
+						ir2,
+						noMvRetP,
+						unrefOkP,
+						alPut(alPut(doneM, lbl, true), lblIn, true),
+						alWrap((rem - 1)),
+					)
+				}
+			}
+		}
+	}
+}
+
+func xaBeX64PpR2PassEx4(ir any, noMvRetP any, unrefOkP any, hbLblOkP any) any {
 	if (ir == nil) {
 		return ir
 	} else {
 		lt1 := xaBeX64PpLblTails(ir, map[any]any{})
 		rf1 := func() any { if ((!alTruthy(unrefOkP)) || alTruthy(xaBeX64PpHasIndirectLblP(ir))) { return nil }; return xaBeX64PpRefLbls(ir, map[any]any{}) }()
 		r1 := xaBeX64PpR2LoopEx(ir, lt1, rf1, noMvRetP, nil, nil)
-		if (!alTruthy(alTail(r1))) {
-			return ir
-		} else {
-			ir1 := alHead(r1)
-			rf2 := func() any { if ((!alTruthy(unrefOkP)) || alTruthy(xaBeX64PpHasIndirectLblP(ir1))) { return nil }; return xaBeX64PpRefLbls(ir1, map[any]any{}) }()
-			r2 := xaBeX64PpR2LoopEx(ir1, xaBeX64PpLblTails(ir1, map[any]any{}), rf2, noMvRetP, nil, nil)
-			if alTruthy(alTail(r2)) {
-				return alHead(r2)
+		irMid := func() any {
+			if (!alTruthy(alTail(r1))) {
+				return ir
 			} else {
-				return ir1
+				ir1 := alHead(r1)
+				rf2 := func() any { if ((!alTruthy(unrefOkP)) || alTruthy(xaBeX64PpHasIndirectLblP(ir1))) { return nil }; return xaBeX64PpRefLbls(ir1, map[any]any{}) }()
+				r2 := xaBeX64PpR2LoopEx(ir1, xaBeX64PpLblTails(ir1, map[any]any{}), rf2, noMvRetP, nil, nil)
+				if alTruthy(alTail(r2)) {
+					return alHead(r2)
+				} else {
+					return ir1
+				}
 			}
-		}
+		}()
+		return xaBeX64PpR2HdrBounceLoop(irMid, noMvRetP, hbLblOkP, map[any]any{}, 4)
 	}
+}
+
+func xaBeX64PpR2PassEx3(ir any, noMvRetP any, unrefOkP any) any {
+	return xaBeX64PpR2PassEx4(ir, noMvRetP, unrefOkP, unrefOkP)
 }
 
 // Legacy wrappers default `unref-ok-p` to `nil` (fail-closed when EH/debug side-tables are unknown to caller).

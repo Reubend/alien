@@ -3717,7 +3717,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_string_eq_at(fn_lbl, int64_t{0}, "rt_"))) {
       return ir_clean0;
     } else {
-      return xa_be_x64_pp_r2_pass_ex3(
+      const auto no_eh_dbg = (al_is_null(dbg_m) &&
+        (!(al_truthy(xa_be_x64_fn_has_handler_p(blks, int64_t{0}, xa_air_v_nblks(blks))))));
+      return xa_be_x64_pp_r2_pass_ex4(
         ir_clean0,
         al_and(
           (!al_truthy(mv_ret_p)),
@@ -3730,9 +3732,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             );
           }
         ),
-        ((!al_truthy(has_sw)) &&
-          al_is_null(dbg_m) &&
-          (!(al_truthy(xa_be_x64_fn_has_handler_p(blks, int64_t{0}, xa_air_v_nblks(blks))))))
+        al_and((!al_truthy(has_sw)), [&]() -> AlVal { return no_eh_dbg; }),
+        no_eh_dbg
       );
     }
   }();

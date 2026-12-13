@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 214 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 217 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -5325,6 +5325,43 @@ func xaAirR13sgRwIv(iv []any, i int64, n int64, ci int64, ai int64, si int64, si
 	}
 }
 
+// Collect `d -> t` for every `(= (d i64) (l.sext (type i64) x:i32))` (`-2^31 <= d <= 2^31 - 1`).
+// local
+func xaAirR13sgSx32Iv(iv []any, i int64, n int64, vt any, m any) any {
+	if (i >= n) {
+		return m
+	} else {
+		ins := alVecRef(iv, i)
+		d := xaAirR4OneDst(ins)
+		as := xaAirInstArgs(ins)
+		ok := ((!(d == nil)) &&
+			alEqual(alStr(xaAirInstOp(ins)), "l.sext") &&
+			(xaListLen(as) == 2) &&
+			alEqual(alStr(xaAirVDstType(alHead(xaAirInstDsts(ins)))), "i64") &&
+			alEq(xaAirVOpTag(nth(0, as)), alSym("imm-type")) &&
+			alEqual(alStr(xaAirVOpArg1(nth(0, as))), "i64") &&
+			alEq(xaAirVOpTag(nth(1, as)), alSym("var")) &&
+			alEqual(alStr(xaAirVOpType(nth(1, as), vt)), "i32"))
+		return xaAirR13sgSx32Iv(
+			iv,
+			alWrap((i + 1)),
+			n,
+			vt,
+			func() any { if alTruthy(ok) { return alPut(m, d, true) }; return m }(),
+		)
+	}
+}
+
+// local
+func xaAirR13sgSx32Blks(blks []any, b int64, nb int64, vt any, m any) any {
+	if (b >= nb) {
+		return m
+	} else {
+		iv := xaAirBlkInsts(alVecRef(blks, b))
+		return xaAirR13sgSx32Blks(blks, alWrap((b + 1)), nb, vt, xaAirR13sgSx32Iv(iv, 0, alLen(iv), vt, m))
+	}
+}
+
 // local
 func xaAirR13sgRounds(fn any, rem int64, hoistM any) any {
 	if (rem <= 0) {
@@ -5375,6 +5412,61 @@ func xaAirR13sgRounds(fn any, rem int64, hoistM any) any {
 						cins := alVecRef(iv, ci)
 						ains := alVecRef(iv, ai)
 						sins := alVecRef(iv, si)
+						anm := xaAirR4OneDst(ains)
+						sx32M := xaAirR13sgSx32Blks(blks, 0, nb, vt, map[any]any{})
+						directF := alAnd(
+							alHas(sx32M, vnm),
+							func() any {
+								return alAnd(
+									alEqual(alGet(ucM, anm), 1),
+									func() any {
+										return alAnd(
+											(kv >= 1),
+											func() any {
+												return alAnd(
+													(kv <= 1048576),
+													func() any {
+														return alAnd(
+															(sk >= 1),
+															func() any {
+																return alAnd(
+																	(sk <= 16),
+																	func() any {
+																		return func() any {
+																			vlm := xaAirR13nnVlenBlks(blks, 0, nb, vt, map[any]any{})
+																			cmpm := xaAirR13nnCmpBlks(blks, 0, nb, map[any]any{})
+																			nno := nth(
+																				2,
+																				xaAirR13nnRpo(
+																					rpo,
+																					blks,
+																					vt,
+																					idom,
+																					pc,
+																					it,
+																					cmpm,
+																					vlm,
+																					map[any]any{},
+																					map[any]any{},
+																					map[any]any{},
+																					nil,
+																				),
+																			)
+																			nnb := alGet(nno, b)
+																			return ((!(nnb == nil)) && alHas(nnb, vnm))
+																		}()
+																	},
+																)
+															},
+														)
+													},
+												)
+											},
+										)
+									},
+								)
+							},
+						)
 						src0 := xaAirInstSrc(cins)
 						tk0 := map[any]any{}
 						hr := func() any {
@@ -5459,15 +5551,23 @@ func xaAirR13sgRounds(fn any, rem int64, hoistM any) any {
 							nil,
 						)
 						niv := xaAirR13sgRwIv(iv, 0, alLen(iv), ci, ai, si, sinkS, nc, nil)
-						ntm := xaAirMkTerm(
-							"br",
-							[]any{nth(0, tas), rt, []any{alSym("blk-ref"), cnm, nil}},
-							xaAirTermSrc(tm),
-							xaAirTermAttrs(tm),
-						)
+						ntm := func() any {
+							if alTruthy(directF) {
+								return tm
+							} else {
+								return xaAirMkTerm(
+									"br",
+									[]any{nth(0, tas), rt, []any{alSym("blk-ref"), cnm, nil}},
+									xaAirTermSrc(tm),
+									xaAirTermAttrs(tm),
+								)
+							}
+						}()
 						nblk := xaAirMkBlk(b, xaAirBlkName(blk), xaAirBlkParams(blk), niv, ntm, xaAirBlkAttrs(blk))
 						cbIs := func() any {
-							if alTruthy(sinkS) {
+							if alTruthy(directF) {
+								return nil
+							} else if alTruthy(sinkS) {
 								return []any{
 									xaAirMkInst(
 										[]any{[]any{scn, "i64"}},
@@ -5508,14 +5608,20 @@ func xaAirR13sgRounds(fn any, rem int64, hoistM any) any {
 								}
 							}
 						}()
-						cblk := xaAirMkBlk(
-							nb,
-							cnm,
-							nil,
-							xaAirListToVec(cbIs),
-							xaAirMkTerm("br", []any{[]any{alSym("var"), ccn}, rt, rf}, src0, nil),
-							[]any{"cold"},
-						)
+						cblk := func() any {
+							if alTruthy(directF) {
+								return nil
+							} else {
+								return xaAirMkBlk(
+									nb,
+									cnm,
+									nil,
+									xaAirListToVec(cbIs),
+									xaAirMkTerm("br", []any{[]any{alSym("var"), ccn}, rt, rf}, src0, nil),
+									[]any{"cold"},
+								)
+							}
+						}()
 						ed0 := alPut(map[any]any{}, b, nblk)
 						ed1 := func() any {
 							if (!alTruthy(sinkS)) {
@@ -5552,7 +5658,7 @@ func xaAirR13sgRounds(fn any, rem int64, hoistM any) any {
 							}
 						}()
 						b1 := xaAirR2ApplyEdits(blks, 0, nb, ed2, nil)
-						b2 := xaAirListToVec(xaAppendFast(reverse(xaAirOptGvnPrefix(b1, 0, nb, nil)), []any{cblk}))
+						b2 := func() any { if alTruthy(directF) { return b1 }; return xaAirListToVec(xaAppendFast(reverse(xaAirOptGvnPrefix(b1, 0, nb, nil)), []any{cblk})) }()
 						return xaAirR13sgRounds(xaAirOptRebuildFn(fn, b2), alWrap((rem - 1)), hm1)
 					}
 				}
@@ -7079,6 +7185,19 @@ func xaAirOptR14DomUntagText(src string) any {
 		m := alTail(pr)
 		f := alHead(xaAirModFuncs(m))
 		f1 := xaAirOptR14DomUntagFn(f)
+		return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), []any{f1}, xaAirModAttrs(m)))
+	}
+}
+
+// Direct AIR-L text harness for R13-1/R15-A scale-guard soundness unit tests.
+func xaAirOptR13ScaleGuardText(src string) any {
+	pr := xaAirParseStr(src)
+	if (alHead(pr) == nil) {
+		panic(alTail(pr))
+	} else {
+		m := alTail(pr)
+		f := alHead(xaAirModFuncs(m))
+		f1 := xaAirOptR13ScaleGuardFn(f)
 		return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), []any{f1}, xaAirModAttrs(m)))
 	}
 }

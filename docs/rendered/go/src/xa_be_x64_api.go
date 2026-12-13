@@ -2712,7 +2712,8 @@ func xaBeX64EmitFnBodySvTd(airLFn any, raRes any, locMap any, vmap any, fr any, 
 			(stringp(fnLbl) && (alLen(fnLbl) >= 3) && alTruthy(stringEqAt(fnLbl, 0, "rt_")))) {
 			return irClean0
 		} else {
-			return xaBeX64PpR2PassEx3(
+			noEhDbg := ((dbgM == nil) && (!(alTruthy(xaBeX64FnHasHandlerP(blks, 0, xaAirVNblks(blks))))))
+			return xaBeX64PpR2PassEx4(
 				irClean0,
 				alAnd(
 					(!alTruthy(mvRetP)),
@@ -2725,9 +2726,8 @@ func xaBeX64EmitFnBodySvTd(airLFn any, raRes any, locMap any, vmap any, fr any, 
 						)
 					},
 				),
-				((!alTruthy(hasSw)) &&
-					(dbgM == nil) &&
-					(!(alTruthy(xaBeX64FnHasHandlerP(blks, 0, xaAirVNblks(blks)))))),
+				alAnd((!alTruthy(hasSw)), func() any { return noEhDbg }),
+				noEhDbg,
 			)
 		}
 	}()
