@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 75 fns, 0 structs | 29 effectful]
+// [Alien pure view (ts) | 76 fns, 0 structs | 30 effectful]
 // effects: sys-exec=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1000,15 +1000,16 @@ export function xacRunShadowedP(path: string, fn: unknown): boolean {
   }
 }
 
-/** Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files. */
+/** Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files, optionally permitting legal POSIX tab/LF/CR bytes. */
 /** @caps (!fs-ro !exec !try) */
-export function xacValidateOutPath(opts: XacOpts, flag: string, outP: unknown, compiler: string): unknown {
+export function xacValidateOutPathEx(opts: XacOpts, flag: string, outP: unknown, compiler: string, allowWsCtrl: boolean): unknown {
   if ((outP === null)) {
     return null;
-  } else if (((al_len(outP) === 0n) || al_truthy(xacHasBadPathCtrlP(outP)))) {
+  } else if (((al_len(outP) === 0n) ||
+    al_truthy((al_truthy(allowWsCtrl) ? xacHasBadCtrlP(outP) : xacHasBadPathCtrlP(outP))))) {
     return ("invalid " + flag + " path: " + outP);
   } else {
-    const shit = xacPathSymlinkHit(outP);
+    const shit = xacPathSymlinkHitEx(outP, allowWsCtrl);
     if ((!(shit === null))) {
       return ("Security error: refusing symlinked " + flag + " path: " + shit);
     } else if (al_truthy(xacBuildOutputAliasP(opts, outP, compiler))) {
@@ -1027,6 +1028,12 @@ export function xacValidateOutPath(opts: XacOpts, flag: string, outP: unknown, c
       return null;
     }
   }
+}
+
+/** Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files. */
+/** @caps (!fs-ro !exec !try) */
+export function xacValidateOutPath(opts: XacOpts, flag: string, outP: unknown, compiler: string): unknown {
+  return xacValidateOutPathEx(opts, flag, outP, compiler, null);
 }
 
 /** Validate all active object/link/header output paths and check for output-to-header aliasing. */
@@ -1177,7 +1184,7 @@ function xacDoCompileSt(opts: XacOpts, selfDir: string, t0: bigint, cachedFileSt
               const compSt = tail(compPair);
               const binary = (opts.get("bin") ?? null);
               const objErr = xacValidateObjOutputs(opts, compiler);
-              const binErr = ((!(objErr === null)) ? null : (al_truthy(xacBuildOutputAliasWithStP(opts, binary, compiler, compSt, fileSt)) ? "output aliases a compiler input" : xacValidateOutPath(opts, "--out-elf", binary, compiler)));
+              const binErr = ((!(objErr === null)) ? null : (al_truthy(xacBuildOutputAliasWithStP(opts, binary, compiler, compSt, fileSt)) ? "output aliases a compiler input" : xacValidateOutPathEx(opts, "--out-elf", binary, compiler, true)));
               if ((!(objErr === null))) {
                 return xacErrOpts(opts, "compile", objErr, 1n, t0);
               } else if ((!(binErr === null))) {

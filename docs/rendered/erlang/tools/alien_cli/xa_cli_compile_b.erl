@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 75 fns, 0 structs | 29 effectful]
+% [Alien pure view (erlang) | 76 fns, 0 structs | 30 effectful]
 % effects: sys-exec=2
 -module(alien_mod).
--export([xac_acr_no_needles_p/2, xac_acr_source_actor_free_p/1, xac_do_compile_file/5, xac_output_alias_st_p/3, xac_output_alias_p/2, xac_manifest_output_alias_loop/5, xac_build_output_alias_p/3, xac_dup_def_name/1, xac_dup_scan_forms/4, xac_dup_scan_files/3, xac_manifest_dup_paths/4, xac_manifest_dup_err/2, xac_top_def_name/1, xac_export_names_p/2, xac_run_shadow_scan/3, xac_run_shadowed_p/2, xac_validate_out_path/4, xac_validate_obj_outputs/2, xac_do_compile/3, xac_eval_limit_ok_p/1, xac_do_eval_fast/3, xac_probe_lean_exe/0, xac_count_byte_loop/4, xac_count_substr_loop/5, xac_count_substr/2, xac_count_lines/1, xac_lean_ident_start_p/1, xac_lean_ident_char_p/1, xac_lean_skip_char/3, xac_lean_forbidden_tok_p/1, xac_has_lean_warning_loop/3, xac_has_lean_warning_p/1, xac_lean_skip_line_comment/3, xac_lean_skip_block_comment/4, xac_lean_skip_str/3, xac_lean_skip_interp_str/3, xac_lean_count_hashes/4, xac_lean_match_hashes_p/4, xac_lean_skip_raw_str/4, xac_lean_scan_ident_end/3, xac_lc_first/1, xac_parse_lisp/1, xac_is_ws/1, xac_fast_scan_imports/1, xac_is_delim/1, xac_skip_comment/3, xac_skip_str_bytes/3, xac_push_wasm_flags/2]).
+-export([xac_acr_no_needles_p/2, xac_acr_source_actor_free_p/1, xac_do_compile_file/5, xac_output_alias_st_p/3, xac_output_alias_p/2, xac_manifest_output_alias_loop/5, xac_build_output_alias_p/3, xac_dup_def_name/1, xac_dup_scan_forms/4, xac_dup_scan_files/3, xac_manifest_dup_paths/4, xac_manifest_dup_err/2, xac_top_def_name/1, xac_export_names_p/2, xac_run_shadow_scan/3, xac_run_shadowed_p/2, xac_validate_out_path_ex/5, xac_validate_out_path/4, xac_validate_obj_outputs/2, xac_do_compile/3, xac_eval_limit_ok_p/1, xac_do_eval_fast/3, xac_probe_lean_exe/0, xac_count_byte_loop/4, xac_count_substr_loop/5, xac_count_substr/2, xac_count_lines/1, xac_lean_ident_start_p/1, xac_lean_ident_char_p/1, xac_lean_skip_char/3, xac_lean_forbidden_tok_p/1, xac_has_lean_warning_loop/3, xac_has_lean_warning_p/1, xac_lean_skip_line_comment/3, xac_lean_skip_block_comment/4, xac_lean_skip_str/3, xac_lean_skip_interp_str/3, xac_lean_count_hashes/4, xac_lean_match_hashes_p/4, xac_lean_skip_raw_str/4, xac_lean_scan_ident_end/3, xac_lc_first/1, xac_parse_lisp/1, xac_is_ws/1, xac_fast_scan_imports/1, xac_is_delim/1, xac_skip_comment/3, xac_skip_str_bytes/3, xac_push_wasm_flags/2]).
 
 %% Return true iff source text src contains none of the conservative actor/import/socket needles.
 % -spec xac_acr_no_needles_p(string(), xac_strlist()) -> boolean().
@@ -1149,15 +1149,19 @@ xac_run_shadowed_p(Path, Fn) ->
             end
     end.
 
-%% Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
+%% Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files, optionally permitting legal POSIX tab/LF/CR bytes.
 % !caps: (!fs-ro !exec !try)
-% -spec xac_validate_out_path(xac_opts(), string(), any(), string()) -> any().
-xac_validate_out_path(Opts, Flag, OutP, Compiler) ->
+% -spec xac_validate_out_path_ex(xac_opts(), string(), any(), string(), boolean()) -> any().
+xac_validate_out_path_ex(Opts, Flag, OutP, Compiler, AllowWsCtrl) ->
     case (OutP =:= nil orelse OutP =:= []) of
         true -> nil;
-        false -> case ((al_len(OutP) =:= 0) orelse al_truthy(xac_has_bad_path_ctrl_p(OutP))) of
+        false -> case ((al_len(OutP) =:= 0) orelse
+            al_truthy(case al_truthy(AllowWsCtrl) of
+                true -> xac_has_bad_ctrl_p(OutP);
+                false -> xac_has_bad_path_ctrl_p(OutP)
+            end)) of
             true -> ("invalid " ++ Flag ++ " path: " ++ OutP);
-            false -> Shit = xac_path_symlink_hit(OutP),
+            false -> Shit = xac_path_symlink_hit_ex(OutP, AllowWsCtrl),
             case (not (Shit =:= nil orelse Shit =:= [])) of
                 true -> ("Security error: refusing symlinked " ++ Flag ++ " path: " ++ Shit);
                 false -> case al_truthy(xac_build_output_alias_p(Opts, OutP, Compiler)) of
@@ -1179,6 +1183,12 @@ xac_validate_out_path(Opts, Flag, OutP, Compiler) ->
             end
         end
     end.
+
+%% Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
+% !caps: (!fs-ro !exec !try)
+% -spec xac_validate_out_path(xac_opts(), string(), any(), string()) -> any().
+xac_validate_out_path(Opts, Flag, OutP, Compiler) ->
+    xac_validate_out_path_ex(Opts, Flag, OutP, Compiler, nil).
 
 %% Validate all active object/link/header output paths and check for output-to-header aliasing.
 % !caps: (!fs-ro !exec !try)
@@ -1378,7 +1388,7 @@ xac_do_compile_st(Opts, SelfDir, T0, CachedFileSt) ->
                                                                         true -> nil;
                                                                         false -> case al_truthy(xac_build_output_alias_with_st_p(Opts, Binary, Compiler, CompSt, FileSt)) of
                                                                             true -> "output aliases a compiler input";
-                                                                            false -> xac_validate_out_path(Opts, "--out-elf", Binary, Compiler)
+                                                                            false -> xac_validate_out_path_ex(Opts, "--out-elf", Binary, Compiler, true)
                                                                         end
                                                                     end,
                                                                     case (not (ObjErr =:= nil orelse ObjErr =:= [])) of

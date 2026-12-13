@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 222 fns, 0 structs | 95 effectful]
+% [Alien pure view (erlang) | 223 fns, 0 structs | 96 effectful]
 % effects: sys-exec=5, io=2
 -module(alien_mod).
--export([xac_ascii_tolower/1, xac_match_defmacro_at_p/3, xac_bar_unesc_char/1, xac_defmacro_byte/1, xac_scan_bar_defmacro/5, xac_may_have_defmacro_loop/4, xac_skip_shebang/2, xac_may_have_defmacro_p/1, xac_macro_digest/1, xac_cleanup_source_stage/1, xac_stage_source/1, xac_cleanup_mac/1, xac_maybe_expand_macros/4, xac_find_bad_opt_key/3, xac_expand_macros_allowed_key_p/1, xac_expand_macros_bad_key/2, xac_expand_macros_conflict_err/1, xac_validate_expand_out/3, xac_do_expand_macros/3, xac_emit_air_allowed_key_p/1, xac_emit_air_bad_key/2, xac_emit_air_conflict_err/1, xac_emit_air_args_str/1, xac_do_emit_air/3, xac_find_import_case/4, xac_skip_str_body/3, xac_src_may_have_import_code_p/1, xac_may_have_import_p/1, xac_mod_seg_start_p/1, xac_mod_seg_char_p/1, xac_valid_mod_name_loop/5, xac_valid_mod_name_p/1, xac_split_mod_segs_loop/5, xac_split_mod_segs/1, xac_symlink_p/1, xac_dir_p/1, xac_proc_env_find_loop/5, xac_getenv/1, xac_has_dot_seg_p/1, xac_logical_cwd/0, xac_walk_abs_symlink_stack/2, xac_walk_rel_symlink_stack/2, xac_check_abs_symlink_hit/1, xac_check_rel_symlink_hit/1, xac_mod_path_symlink_hit/1, xac_path_symlink_hit/1, xac_validate_lib_dir/1, xac_probe_mod_segs_loop/2, xac_probe_mod_in_root/2, xac_find_mod_file/3, xac_format_bad_mod_arg/1, xac_check_import_form/4, xac_scan_mod_children/4, xac_scan_ast_mods_loop/4, xac_scan_ast_mods_imports/1, xac_filter_ext_imports_loop/3, xac_format_cycle_loop/3, xac_push_visit_frames/3, xac_mc_resolve_dir_checked/1, xac_mc_dual_fps/2, xac_mc_comp_fp/2, xac_mc_self_fp/1, xac_mc_prune_dir/2, xac_scan_file_imports/2, xac_resolve_dfs_loop/9, xac_module_output_alias_loop/3, xac_module_output_alias_p/2, xac_resolve_entry_deps/2, xac_concat_pair_contents_loop/2, xac_prepare_bundled_file/3, xac_cleanup_bundle/1]).
+-export([xac_ascii_tolower/1, xac_match_defmacro_at_p/3, xac_bar_unesc_char/1, xac_defmacro_byte/1, xac_scan_bar_defmacro/5, xac_may_have_defmacro_loop/4, xac_skip_shebang/2, xac_may_have_defmacro_p/1, xac_macro_digest/1, xac_cleanup_source_stage/1, xac_stage_source/1, xac_cleanup_mac/1, xac_maybe_expand_macros/4, xac_find_bad_opt_key/3, xac_expand_macros_allowed_key_p/1, xac_expand_macros_bad_key/2, xac_expand_macros_conflict_err/1, xac_validate_expand_out/3, xac_do_expand_macros/3, xac_emit_air_allowed_key_p/1, xac_emit_air_bad_key/2, xac_emit_air_conflict_err/1, xac_emit_air_args_str/1, xac_do_emit_air/3, xac_find_import_case/4, xac_skip_str_body/3, xac_src_may_have_import_code_p/1, xac_may_have_import_p/1, xac_mod_seg_start_p/1, xac_mod_seg_char_p/1, xac_valid_mod_name_loop/5, xac_valid_mod_name_p/1, xac_split_mod_segs_loop/5, xac_split_mod_segs/1, xac_symlink_p/1, xac_dir_p/1, xac_proc_env_find_loop/5, xac_getenv/1, xac_has_dot_seg_p/1, xac_logical_cwd/0, xac_walk_abs_symlink_stack/2, xac_walk_rel_symlink_stack/2, xac_check_abs_symlink_hit/1, xac_check_rel_symlink_hit/1, xac_mod_path_symlink_hit/1, xac_path_symlink_hit_ex/2, xac_path_symlink_hit/1, xac_validate_lib_dir/1, xac_probe_mod_segs_loop/2, xac_probe_mod_in_root/2, xac_find_mod_file/3, xac_format_bad_mod_arg/1, xac_check_import_form/4, xac_scan_mod_children/4, xac_scan_ast_mods_loop/4, xac_scan_ast_mods_imports/1, xac_filter_ext_imports_loop/3, xac_format_cycle_loop/3, xac_push_visit_frames/3, xac_mc_resolve_dir_checked/1, xac_mc_dual_fps/2, xac_mc_comp_fp/2, xac_mc_self_fp/1, xac_mc_prune_dir/2, xac_scan_file_imports/2, xac_resolve_dfs_loop/9, xac_module_output_alias_loop/3, xac_module_output_alias_p/2, xac_resolve_entry_deps/2, xac_concat_pair_contents_loop/2, xac_prepare_bundled_file/3, xac_cleanup_bundle/1]).
 
 %% Fold an ASCII uppercase byte (A-Z) to lowercase (a-z).
 % -spec xac_ascii_tolower(integer()) -> integer().
@@ -2105,7 +2105,7 @@ xac_logical_cwd() ->
             PwdRaw = xac_getenv("PWD"),
             case ((not (PwdRaw =:= nil orelse PwdRaw =:= [])) andalso
                 al_truthy(xac_abs_path_p(PwdRaw)) andalso
-                (not al_truthy(xac_has_bad_path_ctrl_p(PwdRaw)))) of
+                (not al_truthy(xac_has_bad_ctrl_p(PwdRaw)))) of
                 true ->
                     PwdClean = xac_strip_trailing_slashes(PwdRaw),
                     case ((not al_truthy(xac_has_dot_seg_p(xac_split_path_segs(PwdClean)))) andalso
@@ -2218,13 +2218,16 @@ xac_mod_path_symlink_hit(Path) ->
         end
     end.
 
-%% Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat.
+%% Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat, optionally permitting legal POSIX tab/LF/CR bytes.
 % !caps: (!fs-ro !exec !try)
-% -spec xac_path_symlink_hit(any()) -> any().
-xac_path_symlink_hit(Path) ->
+% -spec xac_path_symlink_hit_ex(any(), boolean()) -> any().
+xac_path_symlink_hit_ex(Path, AllowWsCtrl) ->
     case ((Path =:= nil orelse Path =:= []) orelse (al_len(Path) =:= 0)) of
         true -> nil;
-        false -> case al_truthy(xac_has_bad_path_ctrl_p(Path)) of
+        false -> case al_truthy(case al_truthy(AllowWsCtrl) of
+            true -> xac_has_bad_ctrl_p(Path);
+            false -> xac_has_bad_path_ctrl_p(Path)
+        end) of
             true -> Path;
             false -> P = xac_strip_trailing_slashes(Path),
             case al_truthy(xac_abs_path_p(P)) of
@@ -2238,6 +2241,12 @@ xac_path_symlink_hit(Path) ->
             end
         end
     end.
+
+%% Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat.
+% !caps: (!fs-ro !exec !try)
+% -spec xac_path_symlink_hit(any()) -> any().
+xac_path_symlink_hit(Path) ->
+    xac_path_symlink_hit_ex(Path, nil).
 
 %% Validate that --lib-dir has no control chars, contains no symlinks along its path, and is an existing directory.
 % !caps: (!fs-ro !try)

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 75 fns, 0 structs | 29 effectful]
+# [Alien pure view (python) | 76 fns, 0 structs | 30 effectful]
 # effects: sys-exec=2
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -854,15 +854,16 @@ def xac_run_shadowed_p(path: str, fn: Any) -> bool:
                     else None
                 )
 
-# Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
+# Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files, optionally permitting legal POSIX tab/LF/CR bytes.
 # !caps: (!fs-ro !exec !try)
-def xac_validate_out_path(opts: XacOpts, flag: str, out_p: Any, compiler: str) -> Any:
+def xac_validate_out_path_ex(opts: XacOpts, flag: str, out_p: Any, compiler: str, allow_ws_ctrl: bool) -> Any:
     if (out_p is None):
         return None
-    elif (al_num_eq(al_len(out_p), 0) or al_truthy(xac_has_bad_path_ctrl_p(out_p))):
+    elif (al_num_eq(al_len(out_p), 0) or
+        al_truthy((xac_has_bad_ctrl_p(out_p) if al_truthy(allow_ws_ctrl) else xac_has_bad_path_ctrl_p(out_p)))):
         return ("invalid " + flag + " path: " + out_p)
     else:
-        shit = xac_path_symlink_hit(out_p)
+        shit = xac_path_symlink_hit_ex(out_p, allow_ws_ctrl)
         if (not (shit is None)):
             return ("Security error: refusing symlinked " + flag + " path: " + shit)
         elif al_truthy(xac_build_output_alias_p(opts, out_p, compiler)):
@@ -876,6 +877,11 @@ def xac_validate_out_path(opts: XacOpts, flag: str, out_p: Any, compiler: str) -
             return ("Security error: refusing non-regular " + flag + " path: " + out_p)
         else:
             return None
+
+# Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
+# !caps: (!fs-ro !exec !try)
+def xac_validate_out_path(opts: XacOpts, flag: str, out_p: Any, compiler: str) -> Any:
+    return xac_validate_out_path_ex(opts, flag, out_p, compiler, None)
 
 # Validate all active object/link/header output paths and check for output-to-header aliasing.
 # !caps: (!fs-ro !exec !try)
@@ -1040,7 +1046,7 @@ def xac_do_compile_st(opts: XacOpts, self_dir: str, t0: int, cached_file_st: Any
                                                                             else tail(wr)
                                                                         )
                                                                 )(xac_run_static_warnings(opts, file_p, t0)) if al_truthy(file_p) else xac_do_compile_with(opts, compiler, self_dir, t0))))
-                                                        )((None if (not (obj_err is None)) else ("output aliases a compiler input" if al_truthy(xac_build_output_alias_with_st_p(opts, binary, compiler, comp_st, file_st)) else xac_validate_out_path(opts, "--out-elf", binary, compiler))))
+                                                        )((None if (not (obj_err is None)) else ("output aliases a compiler input" if al_truthy(xac_build_output_alias_with_st_p(opts, binary, compiler, comp_st, file_st)) else xac_validate_out_path_ex(opts, "--out-elf", binary, compiler, True))))
                                                 )(xac_validate_obj_outputs(opts, compiler))
                                         )(opts.get("bin"))
                                 )(tail(comp_pair))

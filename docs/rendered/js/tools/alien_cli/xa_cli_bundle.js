@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 222 fns, 0 structs | 95 effectful]
+// [Alien pure view (js) | 223 fns, 0 structs | 96 effectful]
 // effects: sys-exec=5, io=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -2128,9 +2128,7 @@ function xacLogicalCwd() {
     return null;
   } else {
     const pwdRaw = xacGetenv("PWD");
-    if (((!(pwdRaw === null)) &&
-      al_truthy(xacAbsPathP(pwdRaw)) &&
-      (!al_truthy(xacHasBadPathCtrlP(pwdRaw))))) {
+    if (((!(pwdRaw === null)) && al_truthy(xacAbsPathP(pwdRaw)) && (!al_truthy(xacHasBadCtrlP(pwdRaw))))) {
       const pwdClean = xacStripTrailingSlashes(pwdRaw);
       if (((!al_truthy(xacHasDotSegP(xacSplitPathSegs(pwdClean)))) &&
         al_truthy(xacDirP(pwdClean)) &&
@@ -2230,12 +2228,12 @@ function xacModPathSymlinkHit(path) {
   }
 }
 
-/** Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat. */
-/** @param {unknown} path @caps (!fs-ro !exec !try) @returns {unknown} */
-function xacPathSymlinkHit(path) {
+/** Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat, optionally permitting legal POSIX tab/LF/CR bytes. */
+/** @param {unknown} path @param {boolean} allowWsCtrl @caps (!fs-ro !exec !try) @returns {unknown} */
+function xacPathSymlinkHitEx(path, allowWsCtrl) {
   if (((path === null) || (al_len(path) === 0n))) {
     return null;
-  } else if (al_truthy(xacHasBadPathCtrlP(path))) {
+  } else if (al_truthy((al_truthy(allowWsCtrl) ? xacHasBadCtrlP(path) : xacHasBadPathCtrlP(path)))) {
     return path;
   } else {
     const p = xacStripTrailingSlashes(path);
@@ -2250,6 +2248,12 @@ function xacPathSymlinkHit(path) {
       }
     }
   }
+}
+
+/** Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat. */
+/** @param {unknown} path @caps (!fs-ro !exec !try) @returns {unknown} */
+function xacPathSymlinkHit(path) {
+  return xacPathSymlinkHitEx(path, null);
 }
 
 /** Validate that --lib-dir has no control chars, contains no symlinks along its path, and is an existing directory. */

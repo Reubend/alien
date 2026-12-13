@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 222 fns, 0 structs | 95 effectful]
+// [Alien pure view (rust) | 223 fns, 0 structs | 96 effectful]
 // effects: sys-exec=5, io=2
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -2058,7 +2058,7 @@ pub fn xac_logical_cwd() -> Val {
         let pwd_raw = xac_getenv("PWD");
         if ((!pwd_raw.is_none()) &&
             al_truthy(&(xac_abs_path_p(pwd_raw))) &&
-            (!al_truthy(&(xac_has_bad_path_ctrl_p(pwd_raw))))) {
+            (!al_truthy(&(xac_has_bad_ctrl_p(pwd_raw))))) {
             let pwd_clean = xac_strip_trailing_slashes(pwd_raw);
             if ((!al_truthy(&(xac_has_dot_seg_p(xac_split_path_segs(pwd_clean))))) &&
                 al_truthy(&(xac_dir_p(pwd_clean))) &&
@@ -2158,12 +2158,16 @@ pub fn xac_mod_path_symlink_hit(path: Val) -> Val {
     }
 }
 
-/// Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat.
+/// Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat, optionally permitting legal POSIX tab/LF/CR bytes.
 // !caps: (!fs-ro !exec !try)
-pub fn xac_path_symlink_hit(path: Val) -> Val {
+pub fn xac_path_symlink_hit_ex(path: Val, allow_ws_ctrl: bool) -> Val {
     if (path.is_none() || (path.len() == 0)) {
         None
-    } else if al_truthy(&(xac_has_bad_path_ctrl_p(path))) {
+    } else if al_truthy(&(if al_truthy(&(allow_ws_ctrl)) {
+        xac_has_bad_ctrl_p(path)
+    } else {
+        xac_has_bad_path_ctrl_p(path)
+    })) {
         path
     } else {
         let p = xac_strip_trailing_slashes(path);
@@ -2178,6 +2182,12 @@ pub fn xac_path_symlink_hit(path: Val) -> Val {
             }
         }
     }
+}
+
+/// Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat.
+// !caps: (!fs-ro !exec !try)
+pub fn xac_path_symlink_hit(path: Val) -> Val {
+    xac_path_symlink_hit_ex(path, None)
 }
 
 /// Validate that --lib-dir has no control chars, contains no symlinks along its path, and is an existing directory.

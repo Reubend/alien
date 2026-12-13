@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 75 fns, 0 structs | 29 effectful]
+// [Alien pure view (cpp) | 76 fns, 0 structs | 30 effectful]
 // effects: sys-exec=2
 
 #include <any>
@@ -1542,15 +1542,16 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   }
 }
 
-/// Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
+/// Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files, optionally permitting legal POSIX tab/LF/CR bytes.
 // effects: (!fs-ro !exec !try)
-[[nodiscard]] AlVal xac_validate_out_path(XacOpts opts, std::string flag, AlVal out_p, std::string compiler) {
+[[nodiscard]] AlVal xac_validate_out_path_ex(XacOpts opts, std::string flag, AlVal out_p, std::string compiler, bool allow_ws_ctrl) {
   if (al_is_null(out_p)) {
     return nullptr;
-  } else if ((al_len(out_p) == int64_t{0}) || al_truthy(xac_has_bad_path_ctrl_p(out_p))) {
+  } else if ((al_len(out_p) == int64_t{0}) ||
+    al_truthy(al_if(allow_ws_ctrl, [&]() { return xac_has_bad_ctrl_p(out_p); }, [&]() { return xac_has_bad_path_ctrl_p(out_p); }))) {
     return al_cat("invalid ", flag, " path: ", out_p);
   } else {
-    const auto shit = xac_path_symlink_hit(out_p);
+    const auto shit = xac_path_symlink_hit_ex(out_p, allow_ws_ctrl);
     if (!al_is_null(shit)) {
       return al_cat("Security error: refusing symlinked ", flag, " path: ", shit);
     } else if (xac_build_output_alias_p(opts, out_p, compiler)) {
@@ -1574,6 +1575,12 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
       return nullptr;
     }
   }
+}
+
+/// Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
+// effects: (!fs-ro !exec !try)
+[[nodiscard]] AlVal xac_validate_out_path(XacOpts opts, std::string flag, AlVal out_p, std::string compiler) {
+  return xac_validate_out_path_ex(opts, flag, out_p, compiler, false);
 }
 
 /// Validate all active object/link/header output paths and check for output-to-header aliasing.
@@ -1741,7 +1748,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
                 } else if (xac_build_output_alias_with_st_p(opts, binary, compiler, comp_st, file_st)) {
                   return "output aliases a compiler input";
                 } else {
-                  return xac_validate_out_path(opts, "--out-elf", binary, compiler);
+                  return xac_validate_out_path_ex(opts, "--out-elf", binary, compiler, true);
                 }
               }();
               if (!al_is_null(obj_err)) {

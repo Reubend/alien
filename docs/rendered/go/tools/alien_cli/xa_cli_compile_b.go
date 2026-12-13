@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 75 fns, 0 structs | 29 effectful]
+// [Alien pure view (go) | 76 fns, 0 structs | 30 effectful]
 // effects: sys-exec=2
 package alien
 
@@ -1184,15 +1184,16 @@ func xacRunShadowedP(path string, fn any) bool {
 	}
 }
 
-// Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
+// Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files, optionally permitting legal POSIX tab/LF/CR bytes.
 // !caps: (!fs-ro !exec !try)
-func xacValidateOutPath(opts XacOpts, flag string, outP any, compiler string) any {
+func xacValidateOutPathEx(opts XacOpts, flag string, outP any, compiler string, allowWsCtrl bool) any {
 	if (outP == nil) {
 		return nil
-	} else if ((alLen(outP) == 0) || alTruthy(xacHasBadPathCtrlP(outP))) {
+	} else if ((alLen(outP) == 0) ||
+		alTruthy(func() any { if alTruthy(allowWsCtrl) { return xacHasBadCtrlP(outP) }; return xacHasBadPathCtrlP(outP) }())) {
 		return alCat("invalid ", flag, " path: ", outP)
 	} else {
-		shit := xacPathSymlinkHit(outP)
+		shit := xacPathSymlinkHitEx(outP, allowWsCtrl)
 		if (!(shit == nil)) {
 			return alCat("Security error: refusing symlinked ", flag, " path: ", shit)
 		} else if alTruthy(xacBuildOutputAliasP(opts, outP, compiler)) {
@@ -1211,6 +1212,12 @@ func xacValidateOutPath(opts XacOpts, flag string, outP any, compiler string) an
 			return nil
 		}
 	}
+}
+
+// Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
+// !caps: (!fs-ro !exec !try)
+func xacValidateOutPath(opts XacOpts, flag string, outP any, compiler string) any {
+	return xacValidateOutPathEx(opts, flag, outP, compiler, nil)
 }
 
 // Validate all active object/link/header output paths and check for output-to-header aliasing.
@@ -1364,7 +1371,7 @@ func xacDoCompileSt(opts XacOpts, selfDir string, t0 int64, cachedFileSt any) in
 								} else if alTruthy(xacBuildOutputAliasWithStP(opts, binary, compiler, compSt, fileSt)) {
 									return "output aliases a compiler input"
 								} else {
-									return xacValidateOutPath(opts, "--out-elf", binary, compiler)
+									return xacValidateOutPathEx(opts, "--out-elf", binary, compiler, true)
 								}
 							}()
 							if (!(objErr == nil)) {

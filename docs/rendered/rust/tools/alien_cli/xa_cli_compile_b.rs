@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 75 fns, 0 structs | 29 effectful]
+// [Alien pure view (rust) | 76 fns, 0 structs | 30 effectful]
 // effects: sys-exec=2
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -993,15 +993,20 @@ pub fn xac_run_shadowed_p(path: String, fn_: Val) -> bool {
     }
 }
 
-/// Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
+/// Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files, optionally permitting legal POSIX tab/LF/CR bytes.
 // !caps: (!fs-ro !exec !try)
-pub fn xac_validate_out_path(opts: XacOpts, flag: String, out_p: Val, compiler: String) -> Val {
+pub fn xac_validate_out_path_ex(opts: XacOpts, flag: String, out_p: Val, compiler: String, allow_ws_ctrl: bool) -> Val {
     if out_p.is_none() {
         None
-    } else if ((out_p.len() == 0) || al_truthy(&(xac_has_bad_path_ctrl_p(out_p)))) {
+    } else if ((out_p.len() == 0) ||
+        al_truthy(&(if al_truthy(&(allow_ws_ctrl)) {
+            xac_has_bad_ctrl_p(out_p)
+        } else {
+            xac_has_bad_path_ctrl_p(out_p)
+        }))) {
         concat("invalid ", flag, " path: ", out_p)
     } else {
-        let shit = xac_path_symlink_hit(out_p);
+        let shit = xac_path_symlink_hit_ex(out_p, allow_ws_ctrl);
         if (!shit.is_none()) {
             concat("Security error: refusing symlinked ", flag, " path: ", shit)
         } else if al_truthy(&(xac_build_output_alias_p(opts, out_p, compiler))) {
@@ -1020,6 +1025,12 @@ pub fn xac_validate_out_path(opts: XacOpts, flag: String, out_p: Val, compiler: 
             None
         }
     }
+}
+
+/// Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
+// !caps: (!fs-ro !exec !try)
+pub fn xac_validate_out_path(opts: XacOpts, flag: String, out_p: Val, compiler: String) -> Val {
+    xac_validate_out_path_ex(opts, flag, out_p, compiler, None)
 }
 
 /// Validate all active object/link/header output paths and check for output-to-header aliasing.
@@ -1199,7 +1210,7 @@ fn xac_do_compile_st(opts: XacOpts, self_dir: String, t0: i64, cached_file_st: V
                             let comp_st = tail(comp_pair);
                             let binary = opts.get("bin");
                             let obj_err = xac_validate_obj_outputs(opts, compiler);
-                            let bin_err = (if (!obj_err.is_none()) { None } else { (if al_truthy(&(xac_build_output_alias_with_st_p(opts, binary, compiler, comp_st, file_st))) { "output aliases a compiler input" } else { xac_validate_out_path(opts, "--out-elf", binary, compiler) }) });
+                            let bin_err = (if (!obj_err.is_none()) { None } else { (if al_truthy(&(xac_build_output_alias_with_st_p(opts, binary, compiler, comp_st, file_st))) { "output aliases a compiler input" } else { xac_validate_out_path_ex(opts, "--out-elf", binary, compiler, true) }) });
                             if (!obj_err.is_none()) {
                                 xac_err_opts(opts, "compile", obj_err, 1, t0)
                             } else if (!bin_err.is_none()) {

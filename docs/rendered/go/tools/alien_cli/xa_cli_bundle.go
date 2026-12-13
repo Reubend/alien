@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 222 fns, 0 structs | 95 effectful]
+// [Alien pure view (go) | 223 fns, 0 structs | 96 effectful]
 // effects: sys-exec=5, io=2
 package alien
 
@@ -2214,7 +2214,7 @@ func xacLogicalCwd() any {
 		return nil
 	} else {
 		pwdRaw := xacGetenv("PWD")
-		if ((!(pwdRaw == nil)) && alTruthy(xacAbsPathP(pwdRaw)) && (!alTruthy(xacHasBadPathCtrlP(pwdRaw)))) {
+		if ((!(pwdRaw == nil)) && alTruthy(xacAbsPathP(pwdRaw)) && (!alTruthy(xacHasBadCtrlP(pwdRaw)))) {
 			pwdClean := xacStripTrailingSlashes(pwdRaw)
 			if ((!alTruthy(xacHasDotSegP(xacSplitPathSegs(pwdClean)))) &&
 				alTruthy(xacDirP(pwdClean)) &&
@@ -2314,12 +2314,12 @@ func xacModPathSymlinkHit(path any) any {
 	}
 }
 
-// Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat.
+// Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat, optionally permitting legal POSIX tab/LF/CR bytes.
 // !caps: (!fs-ro !exec !try)
-func xacPathSymlinkHit(path any) any {
+func xacPathSymlinkHitEx(path any, allowWsCtrl bool) any {
 	if ((path == nil) || (alLen(path) == 0)) {
 		return nil
-	} else if alTruthy(xacHasBadPathCtrlP(path)) {
+	} else if alTruthy(func() any { if alTruthy(allowWsCtrl) { return xacHasBadCtrlP(path) }; return xacHasBadPathCtrlP(path) }()) {
 		return path
 	} else {
 		p := xacStripTrailingSlashes(path)
@@ -2334,6 +2334,12 @@ func xacPathSymlinkHit(path any) any {
 			}
 		}
 	}
+}
+
+// Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat.
+// !caps: (!fs-ro !exec !try)
+func xacPathSymlinkHit(path any) any {
+	return xacPathSymlinkHitEx(path, nil)
 }
 
 // Validate that --lib-dir has no control chars, contains no symlinks along its path, and is an existing directory.

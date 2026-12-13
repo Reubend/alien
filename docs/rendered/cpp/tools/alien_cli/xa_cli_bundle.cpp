@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 222 fns, 0 structs | 95 effectful]
+// [Alien pure view (cpp) | 223 fns, 0 structs | 96 effectful]
 // effects: sys-exec=5, io=2
 
 #include <any>
@@ -2660,7 +2660,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     const auto pwd_raw = xac_getenv("PWD");
     if ((!al_is_null(pwd_raw)) &&
       al_truthy(xac_abs_path_p(pwd_raw)) &&
-      (!al_truthy(xac_has_bad_path_ctrl_p(pwd_raw)))) {
+      (!al_truthy(xac_has_bad_ctrl_p(pwd_raw)))) {
       const auto pwd_clean = xac_strip_trailing_slashes(pwd_raw);
       if ((!xac_has_dot_seg_p(xac_split_path_segs(pwd_clean))) &&
         xac_dir_p(pwd_clean) &&
@@ -2763,12 +2763,12 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   }
 }
 
-/// Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat.
+/// Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat, optionally permitting legal POSIX tab/LF/CR bytes.
 // effects: (!fs-ro !exec !try)
-[[nodiscard]] AlVal xac_path_symlink_hit(AlVal path) {
+[[nodiscard]] AlVal xac_path_symlink_hit_ex(AlVal path, bool allow_ws_ctrl) {
   if (al_is_null(path) || (al_len(path) == int64_t{0})) {
     return nullptr;
-  } else if (al_truthy(xac_has_bad_path_ctrl_p(path))) {
+  } else if (al_truthy(al_if(allow_ws_ctrl, [&]() { return xac_has_bad_ctrl_p(path); }, [&]() { return xac_has_bad_path_ctrl_p(path); }))) {
     return path;
   } else {
     const auto p = xac_strip_trailing_slashes(path);
@@ -2783,6 +2783,12 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
       }
     }
   }
+}
+
+/// Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat.
+// effects: (!fs-ro !exec !try)
+[[nodiscard]] AlVal xac_path_symlink_hit(AlVal path) {
+  return xac_path_symlink_hit_ex(path, false);
 }
 
 /// Validate that --lib-dir has no control chars, contains no symlinks along its path, and is an existing directory.

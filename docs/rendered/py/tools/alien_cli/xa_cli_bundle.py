@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 222 fns, 0 structs | 95 effectful]
+# [Alien pure view (python) | 223 fns, 0 structs | 96 effectful]
 # effects: sys-exec=5, io=2
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -1779,7 +1779,7 @@ def xac_logical_cwd() -> Any:
         pwd_raw = xac_getenv("PWD")
         if ((not (pwd_raw is None)) and
             al_truthy(xac_abs_path_p(pwd_raw)) and
-            (not al_truthy(xac_has_bad_path_ctrl_p(pwd_raw)))):
+            (not al_truthy(xac_has_bad_ctrl_p(pwd_raw)))):
             pwd_clean = xac_strip_trailing_slashes(pwd_raw)
             if ((not al_truthy(xac_has_dot_seg_p(xac_split_path_segs(pwd_clean)))) and
                 al_truthy(xac_dir_p(pwd_clean)) and
@@ -1860,12 +1860,12 @@ def xac_mod_path_symlink_hit(path: Any) -> Any:
         else:
             return xac_check_rel_symlink_hit(p)
 
-# Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat.
+# Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat, optionally permitting legal POSIX tab/LF/CR bytes.
 # !caps: (!fs-ro !exec !try)
-def xac_path_symlink_hit(path: Any) -> Any:
+def xac_path_symlink_hit_ex(path: Any, allow_ws_ctrl: bool) -> Any:
     if ((path is None) or al_num_eq(al_len(path), 0)):
         return None
-    elif al_truthy(xac_has_bad_path_ctrl_p(path)):
+    elif al_truthy((xac_has_bad_ctrl_p(path) if al_truthy(allow_ws_ctrl) else xac_has_bad_path_ctrl_p(path))):
         return path
     else:
         p = xac_strip_trailing_slashes(path)
@@ -1877,6 +1877,11 @@ def xac_path_symlink_hit(path: Any) -> Any:
                 return path
             else:
                 return xac_check_abs_symlink_hit(xac_path_join(lcwd, p))
+
+# Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat.
+# !caps: (!fs-ro !exec !try)
+def xac_path_symlink_hit(path: Any) -> Any:
+    return xac_path_symlink_hit_ex(path, None)
 
 # Validate that --lib-dir has no control chars, contains no symlinks along its path, and is an existing directory.
 # !caps: (!fs-ro !try)
