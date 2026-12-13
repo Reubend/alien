@@ -149,16 +149,6 @@
                    (f64-vec-ref (core/hnswindex-norms2 idx) id)
                    (f64-vec-ref (core/hnswindex-inv-norms idx) id)))
 
-  ;; Builds ascending HnswHit list from sorted beam pairs s[r0..r0+2*cnt), recomputing bit-exact f32-vec-dot dists.
-  (def- collect-hits-exact ((idx HnswIndex) (qv f32-vec) (qn2 f64) (qinv f64)
-                            (s &f64-vec) (r0 i64) (i i64) (acc (list HnswHit))) -> (list HnswHit)
-    (if (fx< i 0)
-      acc
-      (let* ((mc (core/hnswindex-metric-code idx))
-             (id (f64->int (f64-vec-ref s (fx+ r0 (fx+ (fxshl i 1) 1)))))
-             (d (qdist-exact idx qv qn2 qinv id)))
-        (collect-hits-exact idx qv qn2 qinv s r0 (fx- i 1) (cons (core/make-hnswhit id d (to-score mc d)) acc)))))
-
   ;; Zero-fills lanes [i..end) of s in place (generation counter wraparound guard).
   (def- zero-f64-span! ((s !f64-vec) (i i64) (end i64)) -> !f64-vec
     (if (fx>= i end) s (zero-f64-span! (f64-vec-set s i 0.0) (fx+ i 1) end)))
@@ -302,10 +292,63 @@
           (let ((j2 (fx+ c0 (fxshl pos 1))))
             (f64-vec-set (f64-vec-set s j2 nd) (fx+ j2 1) idf))))))
 
-  ;; Fallback/filtered best-first layer-0 search (phase 0=pop, 1=expand; lazy filt; O(1) Wasm32 stack).
+  ;; Sifts (idf, nd) up in max-heap located at s[r0..r0+2*pos] ordered by (dist desc, id desc).
+  (def- max-heap-up-off ((s !f64-vec) (r0 i64) (pos i64) (idf f64) (nd f64)) -> !f64-vec
+    (if (fx<= pos 0)
+      (f64-vec-set (f64-vec-set s r0 nd) (fx+ r0 1) idf)
+      (let* ((par (fxshr (fx- pos 1) 1))
+             (p2 (fx+ r0 (fxshl par 1)))
+             (pd (f64-vec-ref s p2)))
+        (if (or (f64> nd pd) (and (f64= nd pd) (f64> idf (f64-vec-ref s (fx+ p2 1)))))
+          (let* ((j2 (fx+ r0 (fxshl pos 1)))
+                 (pidf (f64-vec-ref s (fx+ p2 1)))
+                 ((s1 !f64-vec) (f64-vec-set (f64-vec-set s j2 pd) (fx+ j2 1) pidf)))
+            (max-heap-up-off s1 r0 par idf nd))
+          (let ((j2 (fx+ r0 (fxshl pos 1))))
+            (f64-vec-set (f64-vec-set s j2 nd) (fx+ j2 1) idf))))))
+
+  ;; Sifts (idf, nd) down in max-heap located at s[r0..r0+2*hlen) ordered by (dist desc, id desc).
+  (def- max-heap-down-off ((s !f64-vec) (r0 i64) (hlen i64) (pos i64) (idf f64) (nd f64)) -> !f64-vec
+    (let ((left (fx+ (fxshl pos 1) 1)))
+      (if (fx>= left hlen)
+        (let ((j2 (fx+ r0 (fxshl pos 1))))
+          (f64-vec-set (f64-vec-set s j2 nd) (fx+ j2 1) idf))
+        (let* ((l2 (fx+ r0 (fxshl left 1)))
+               (ld (f64-vec-ref s l2))
+               (right (fx+ left 1))
+               (use-r (and (fx< right hlen)
+                           (let ((rd (f64-vec-ref s (fx+ l2 2))))
+                             (or (f64> rd ld)
+                                 (and (f64= rd ld) (f64> (f64-vec-ref s (fx+ l2 3)) (f64-vec-ref s (fx+ l2 1))))))))
+               (ch (if use-r right left))
+               (ch2 (if use-r (fx+ l2 2) l2))
+               (cd (if use-r (f64-vec-ref s ch2) ld)))
+          (if (or (f64> cd nd) (and (f64= cd nd) (f64> (f64-vec-ref s (fx+ ch2 1)) idf)))
+            (let* ((j2 (fx+ r0 (fxshl pos 1)))
+                   (cidf (f64-vec-ref s (fx+ ch2 1)))
+                   ((s1 !f64-vec) (f64-vec-set (f64-vec-set s j2 cd) (fx+ j2 1) cidf)))
+              (max-heap-down-off s1 r0 hlen ch idf nd))
+            (let ((j2 (fx+ r0 (fxshl pos 1))))
+              (f64-vec-set (f64-vec-set s j2 nd) (fx+ j2 1) idf)))))))
+
+  ;; Heapsorts max-heap s[r0..r0+2*rem) in place into ascending (dist asc, id asc) order.
+  (def- sort-max-heap-off! ((s !f64-vec) (r0 i64) (rem i64)) -> !f64-vec
+    (if (fx<= rem 1)
+      s
+      (let* ((nr (fx- rem 1))
+             (nr2 (fx+ r0 (fxshl nr 1)))
+             (fd (f64-vec-ref s r0))
+             (fidf (f64-vec-ref s (fx+ r0 1)))
+             (ld (f64-vec-ref s nr2))
+             (lidf (f64-vec-ref s (fx+ nr2 1)))
+             ((s1 !f64-vec) (f64-vec-set (f64-vec-set s nr2 fd) (fx+ nr2 1) fidf))
+             ((s2 !f64-vec) (max-heap-down-off s1 r0 nr 0 lidf ld)))
+        (sort-max-heap-off! s2 r0 nr))))
+
+  ;; Fallback/filtered best-first layer-0 search (phase 0=pop, 1=expand; lazy filt; exact (dist, id) ties; O(1) Wasm32 stack).
   (def- q-search-fallback-loop ((bx BatchCtx) (qv f32-vec) (qn2 f64) (qinv f64)
                                 (phase i64) (p i64) (end i64)
-                                (vis !u8-vec) (nbuf !i32-vec) (s !f64-vec)) -> !f64-vec
+                                (vis !u8-vec) (s !f64-vec)) -> !f64-vec
     (cond
       ((fx= phase 0)
        (let* ((ef (batchctx-ef bx))
@@ -313,42 +356,45 @@
               (cn (f64->int (f64-vec-ref s 521)))
               (rn (f64->int (f64-vec-ref s 523))))
          (if (or (fx<= cn 0) (and (fx>= rn ef) (f64> (f64-vec-ref s c0) (f64-vec-ref s 524))))
-           (f64-beam-sort s 520 (batchctx-k bx))
+           (sort-max-heap-off! s 524 rn)
            (let* ((cid (f64->int (f64-vec-ref s (fx+ c0 1))))
                   ((s0 !f64-vec) (f64-beam-pop s 520))
                   (b0 (fx* cid (batchctx-m01 bx)))
                   (deg (i32-vec-ref (batchctx-l0 bx) b0)))
              (if (fx<= deg 0)
-               (q-search-fallback-loop bx qv qn2 qinv 0 0 0 vis nbuf s0)
-               (q-search-fallback-loop bx qv qn2 qinv 1 (fx+ b0 1) (fx+ b0 deg) vis nbuf s0))))))
-      ((fx> p end) (q-search-fallback-loop bx qv qn2 qinv 0 0 0 vis nbuf s))
+               (q-search-fallback-loop bx qv qn2 qinv 0 0 0 vis s0)
+               (q-search-fallback-loop bx qv qn2 qinv 1 (fx+ b0 1) (fx+ b0 deg) vis s0))))))
+      ((fx> p end) (q-search-fallback-loop bx qv qn2 qinv 0 0 0 vis s))
       (t
        (let ((nb (i32-vec-ref (batchctx-l0 bx) p)))
          (if (not (fx= (u8-vec-ref vis nb) 0))
-           (q-search-fallback-loop bx qv qn2 qinv 1 (fx+ p 1) end vis nbuf s)
+           (q-search-fallback-loop bx qv qn2 qinv 1 (fx+ p 1) end vis s)
            (let* (((v1 !u8-vec) (u8-vec-set vis nb 1))
                   (d (qdist-exact (batchctx-idx bx) qv qn2 qinv nb))
+                  (nbf (f64 nb))
                   (ef (batchctx-ef bx))
                   (rn (f64->int (f64-vec-ref s 523)))
-                  (worth (or (fx< rn ef) (f64< d (f64-vec-ref s 524)))))
+                  (wd (f64-vec-ref s 524))
+                  (worth (or (fx< rn ef) (f64< d wd) (and (f64= d wd) (f64< nbf (f64-vec-ref s 525))))))
              (if (not worth)
-               (q-search-fallback-loop bx qv qn2 qinv 1 (fx+ p 1) end v1 nbuf s)
+               (q-search-fallback-loop bx qv qn2 qinv 1 (fx+ p 1) end v1 s)
                (let* ((cn (f64->int (f64-vec-ref s 521)))
                       (ccap (f64->int (f64-vec-ref s 522)))
                       ((s0 !f64-vec) (if (fx>= cn ccap) (grow-beam-s s 520 ef cn (fx+ cn 1) (batchctx-n bx)) s))
+                      (new-ccap (f64->int (f64-vec-ref s0 522)))
+                      (c0 (fx+ 524 (fxshl ef 1)))
+                      ((s1 !f64-vec) (if (fx< cn new-ccap)
+                                       (f64-vec-set (min-heap-up-off s0 c0 cn nbf d) 521 (f64 (fx+ cn 1)))
+                                       s0))
                       (filt (batchctx-filt bx))
                       (ok (or (null filt) (funcall filt nb)))
-                      ((nb1 !i32-vec) (i32-vec-set nbuf 0 nb))
-                      ((s1 !f64-vec)
+                      ((s2 !f64-vec)
                         (cond
-                          (ok
-                           (f64-beam-merge (f64-vec-set s0 0 d) 0 nb1 0 1 520 (batchctx-eu bx)))
-                          ((fx>= cn (f64->int (f64-vec-ref s0 522))) s0)
-                          (t
-                                       (let* ((c0 (fx+ 524 (fxshl ef 1)))
-                                              ((sa !f64-vec) (min-heap-up-off s0 c0 cn (f64 nb) d)))
-                             (f64-vec-set sa 521 (f64 (fx+ cn 1))))))))
-                 (q-search-fallback-loop bx qv qn2 qinv 1 (fx+ p 1) end v1 nb1 s1)))))))))
+                          ((not ok) s1)
+                          ((fx< rn ef)
+                           (f64-vec-set (max-heap-up-off s1 524 rn nbf d) 523 (f64 (fx+ rn 1))))
+                          (t (max-heap-down-off s1 524 ef 0 nbf d)))))
+                 (q-search-fallback-loop bx qv qn2 qinv 1 (fx+ p 1) end v1 s2)))))))))
 
   ;; Executes one query on the exact/filtered fallback path and returns ascending HnswHit list.
   (def- run-query-fallback ((bx BatchCtx) (qv f32-vec) (qn2 f64) (qinv f64)) -> (list HnswHit)
@@ -359,7 +405,10 @@
            (ep (car pr))
            (epd (cdr pr))
            (ef (batchctx-ef bx))
-           (ccap (lim/max-i64 ef (lim/min-i64 (lim/max-i64 (fxshl ef 3) 512) (lim/min-i64 (batchctx-n bx) 16777216))))
+           (max-ccap (lim/max-i64 1 (fx- (fxshr (fx- 33554432 524) 1) ef)))
+           (ccap (lim/min-i64 max-ccap
+                              (lim/max-i64 ef (lim/min-i64 (lim/max-i64 (fxshl ef 3) 512)
+                                                           (lim/min-i64 (batchctx-n bx) 16777216)))))
            ((s0 !f64-vec) (f64-beam-reset (lim/f64-vec-zeros (fx+ 524 (fxshl (fx+ ef ccap) 1))) 520 ef ccap))
            (c0 (fx+ 524 (fxshl ef 1)))
            (filt (batchctx-filt bx))
@@ -368,11 +417,10 @@
            ((s2 !f64-vec) (f64-vec-set (f64-vec-set s1 c0 epd) (fx+ c0 1) (f64 ep)))
            ((s3 !f64-vec) (if ep-ok (f64-vec-set (f64-vec-set s2 524 epd) 525 (f64 ep)) s2))
            ((s4 !f64-vec) (q-search-fallback-loop bx qv qn2 qinv 0 0 0
-                                                  (u8-vec-set (u8-vec-make (batchctx-n bx) 0) ep 1)
-                                                  (i32-vec-make 1 0) s3))
+                                                  (u8-vec-set (u8-vec-make (batchctx-n bx) 0) ep 1) s3))
            (rlen (f64->int (f64-vec-ref s4 523)))
            (cnt (lim/min-i64 rlen (batchctx-k bx))))
-      (collect-hits-exact idx qv qn2 qinv s4 524 (fx- cnt 1) nil)))
+      (collect-hits-keyed (batchctx-mcode bx) s4 524 (fx- cnt 1) nil)))
 
   ;; ---------------------------------------------------------------------------
   ;; Strictly self-tail-recursive batch query driver (zero per-query scratch alloc)
@@ -551,20 +599,23 @@
   ;; Exact Brute-Force SIMD Flat Search (512-row f32-vec-dot-rows + fallback)
   ;; ---------------------------------------------------------------------------
 
-  ;; Fallback linear brute-force exact scan supporting arbitrary filters and extreme scales.
+  ;; Exact linear brute-force scan maintaining a (dist desc, id desc) top-k max-heap at rheap[0..2*rlen).
   (def- flat-exact-loop ((idx HnswIndex) (qv f32-vec) (qn2 f64) (qinv f64) (i i64) (n i64)
-                         (keff i64) (ei i32-vec) (eu u8-vec) (filt (? (fn (i64) bool))) (s !f64-vec)) -> !f64-vec
+                         (keff i64) (filt (? (fn (i64) bool))) (rheap !f64-vec) (rlen i64)) -> (pair f64-vec i64)
     (cond
-      ((fx>= i n) (f64-beam-sort s 4 keff))
+      ((fx>= i n) (cons (sort-max-heap-off! rheap 0 rlen) rlen))
       ((and (not (null filt)) (not (funcall filt i)))
-       (flat-exact-loop idx qv qn2 qinv (fx+ i 1) n keff ei eu filt s))
+       (flat-exact-loop idx qv qn2 qinv (fx+ i 1) n keff filt rheap rlen))
       (t
-       (let* ((d (qdist-exact idx qv qn2 qinv i))
-              (rn (f64->int (f64-vec-ref s 7))))
-         (if (or (fx< rn keff) (f64< d (f64-vec-ref s 8)))
-           (flat-exact-loop idx qv qn2 qinv (fx+ i 1) n keff ei eu filt
-                            (f64-beam-merge (f64-vec-set s 0 d) 0 ei i 1 4 eu))
-           (flat-exact-loop idx qv qn2 qinv (fx+ i 1) n keff ei eu filt s))))))
+       (let ((d (qdist-exact idx qv qn2 qinv i))
+             (idf (f64 i)))
+         (cond
+           ((fx< rlen keff)
+            (flat-exact-loop idx qv qn2 qinv (fx+ i 1) n keff filt (max-heap-up-off rheap 0 rlen idf d) (fx+ rlen 1)))
+           ((let ((wd (f64-vec-ref rheap 0)))
+              (or (f64< d wd) (and (f64= d wd) (f64< idf (f64-vec-ref rheap 1)))))
+            (flat-exact-loop idx qv qn2 qinv (fx+ i 1) n keff filt (max-heap-down-off rheap 0 keff 0 idf d) rlen))
+           (t (flat-exact-loop idx qv qn2 qinv (fx+ i 1) n keff filt rheap rlen)))))))
 
   ;; Executes exact SIMD brute-force top-k search for one pre-validated query vector.
   (def- flat-one-unchecked ((idx HnswIndex) (qv f32-vec) (k i64) (filt (? (fn (i64) bool)))) -> (list HnswHit)
@@ -574,12 +625,8 @@
         nil
         (let* ((qn2 (core/vec-norm2 qv))
                (qinv (core/inv-norm-of qn2))
-               (ei (i32-vec-make 0 0))
-               (eu (u8-vec-make 0 0))
-               ((s0 !f64-vec) (f64-beam-reset (lim/f64-vec-zeros (fx+ 8 (fxshl keff 1))) 4 keff 0))
-                   ((s1 !f64-vec) (flat-exact-loop idx qv qn2 qinv 0 n keff ei eu filt s0))
-                   (cnt (lim/min-i64 (f64->int (f64-vec-ref s1 7)) keff)))
-          (collect-hits-exact idx qv qn2 qinv s1 8 (fx- cnt 1) nil)))))
+               (pr (flat-exact-loop idx qv qn2 qinv 0 n keff filt (lim/f64-vec-zeros (fxshl keff 1)) 0)))
+          (collect-hits-keyed (core/hnswindex-metric-code idx) (car pr) 0 (fx- (cdr pr) 1) nil)))))
 
   ;; Exact brute-force SIMD search with optional metadata filter predicate.
   (def flat-search-filter ((idx HnswIndex) (q f32-vec) (k i64) (filt (? (fn (i64) bool)))) -> (res/Result (list HnswHit) str)

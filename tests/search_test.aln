@@ -1129,6 +1129,91 @@
                     (_ nil))))
     (and hi-m-ok ray-ok ext-ip-ok off-l2-ok filt-ok zero-ok)))
 
+;; Extracts HnswHit doc-ids in order.
+(def- hnsw-ids ((xs (list hnsw/HnswHit)) (acc (list i64))) -> (list i64)
+  (if (null xs) (reverse acc) (hnsw-ids (cdr xs) (cons (hnsw/hnswhit-id (car xs)) acc))))
+
+;; Generates a deterministic cloud of n dim-dimensional vectors around base with uniform noise scale sc.
+(def- mk-cloud-loop ((base f32-vec) (n i64) (dim i64) (sc f64) (rng lim/RngState) (acc (list f32-vec)))
+                    -> (pair lim/RngState (list f32-vec))
+  (if (fx<= n 0)
+    (cons rng (reverse acc))
+    (let ((pr (mk-cloud-vec base 0 dim sc rng (f32-vec-make dim 0.0))))
+      (mk-cloud-loop base (fx- n 1) dim sc (car pr) (cons (cdr pr) acc)))))
+
+;; Fills one dim-dimensional vector base + sc * U[-1, 1].
+(def- mk-cloud-vec ((base f32-vec) (j i64) (dim i64) (sc f64) (rng lim/RngState) (out !f32-vec))
+                   -> (pair lim/RngState f32-vec)
+  (if (fx>= j dim)
+    (cons rng out)
+    (let* ((st (lim/rng-unit-pos rng))
+           (u (f64- (f64* 2.0 (cdr st)) 1.0)))
+      (mk-cloud-vec base (fx+ j 1) dim sc (car st)
+                    (f32-vec-set out j (f64+ (f32-vec-ref base j) (f64* sc u)))))))
+
+;; Concatenates two f32-vec lists in order.
+(def- cat-f32v-lists ((a (list f32-vec)) (b (list f32-vec))) -> (list f32-vec)
+  (if (null a) b (cons (car a) (cat-f32v-lists (cdr a) b))))
+
+;; Checks flat-search tie-breaking returns exact (dist asc, id asc) ids on metric met.
+(def- check-flat-tie-met? ((vs (vec f32-vec)) (q f32-vec) (met hnsw/HnswMetric) (k i64) (exp (list i64))) -> bool
+  (match (hnsw/hnsw-build-cfg vs (hnsw/hnsw-config met 2 16 16 42))
+    ((res/Ok idx)
+     (match (hnsw/flat-search idx q k)
+       ((res/Ok hs) (equal (hnsw-ids hs nil) exp))
+       (_ nil)))
+    (_ nil)))
+
+;; Verifies HNSW exact tie-breaking (flat-search, flat-search-filter, hnsw-search-filter) and slab precision guards
+;; (L2 outlier & multi-cluster cancellation, IP mixed-scale f32 underflow, Cosine antipodal & zero-diluted cones).
+(def- test-hnsw-precision-and-tie-regressions? () -> bool
+  (let* ((v10 (f32-vec-from-list (list 1.0 0.0)))
+         (v01 (f32-vec-from-list (list 0.0 1.0)))
+         (vs3 (vec v10 v10 v01))
+         (vs5 (vec v10 v10 v10 v10 v01))
+         (ev (lambda ((id i64)) -> bool (fx= (fxand id 1) 0)))
+         (tie-ok (and (check-flat-tie-met? vs3 v01 'l2 2 (list 2 0))
+                      (check-flat-tie-met? vs3 v01 'cosine 2 (list 2 0))
+                      (check-flat-tie-met? vs3 v01 'ip 2 (list 2 0))
+                      (match (hnsw/hnsw-build-cfg vs5 (hnsw/hnsw-config 'l2 4 16 16 1))
+                        ((res/Ok idx)
+                         (and (match (hnsw/flat-search-filter idx v01 2 ev)
+                                ((res/Ok hs) (equal (hnsw-ids hs nil) (list 4 0)))
+                                (_ nil))
+                              (match (hnsw/hnsw-search-filter idx v01 2 2 ev)
+                                ((res/Ok hs) (equal (hnsw-ids hs nil) (list 4 0)))
+                                (_ nil))))
+                        (_ nil))))
+         ;; L2 outlier (9e6 + cloud) and two-cluster (-5000 / +5000) dynamic range guards
+         (z16 (f32-vec-make 16 0.0))
+         (c-out (mk-cloud-loop z16 200 16 0.5 (lim/rng-from-seed 12345) nil))
+         (q-out (apply vec (cdr (mk-cloud-loop z16 15 16 0.5 (car c-out) nil))))
+         (b-out (apply vec (cons (f32-vec-set (f32-vec-make 16 0.0) 0 9000000.0) (cdr c-out))))
+         (l2-out-ok (res/ok-p (verify-hnsw-metric b-out q-out 'l2 16 64 32 10 0.98)))
+         (ca (f32-vec-set (f32-vec-make 16 0.0) 0 -5000.0))
+         (cb (f32-vec-set (f32-vec-make 16 0.0) 0 5000.0))
+         (ga (mk-cloud-loop ca 100 16 0.01 (lim/rng-from-seed 34567) nil))
+         (gb (mk-cloud-loop cb 100 16 0.01 (car ga) nil))
+         (q-2c (apply vec (cdr (mk-cloud-loop ca 15 16 0.01 (car gb) nil))))
+         (b-2c (apply vec (cat-f32v-lists (cdr ga) (cdr gb))))
+         (l2-2c-ok (res/ok-p (verify-hnsw-metric b-2c q-2c 'l2 16 64 32 10 0.98)))
+         ;; IP mixed-scale underflow guard (anchor 1.0 + 1e-32 cloud queried at 1e-14)
+         (c-ip (mk-cloud-loop z16 200 16 1.0e-32 (lim/rng-from-seed 45678) nil))
+         (q-ip (apply vec (cdr (mk-cloud-loop z16 15 16 1.0e-14 (car c-ip) nil))))
+         (b-ip (apply vec (cons (f32-vec-set (f32-vec-make 16 0.0) 0 1.0) (cdr c-ip))))
+         (ip-ok (res/ok-p (verify-hnsw-metric b-ip q-ip 'ip 16 64 32 10 0.98)))
+         ;; Cosine antipodal tight cones (+e0 & -e0) and zero-diluted tight cone guards
+         (e0 (f32-vec-set (f32-vec-make 64 0.0) 0 1.0))
+         (en0 (f32-vec-set (f32-vec-make 64 0.0) 0 -1.0))
+         (cp (mk-cloud-loop e0 100 64 1.0e-5 (lim/rng-from-seed 67890) nil))
+         (cn (mk-cloud-loop en0 100 64 1.0e-5 (car cp) nil))
+         (q-cos (apply vec (cdr (mk-cloud-loop e0 15 64 1.0e-5 (car cn) nil))))
+         (b-anti (apply vec (cat-f32v-lists (cdr cp) (cdr cn))))
+         (b-zd (apply vec (cat-f32v-lists (cdr cp) (rep-f32v-list (f32-vec-make 64 0.0) 30 nil))))
+         (cos-ok (and (res/ok-p (verify-hnsw-metric b-anti q-cos 'cosine 16 64 32 10 0.98))
+                      (res/ok-p (verify-hnsw-metric b-zd q-cos 'cosine 16 64 32 10 0.98)))))
+    (and tie-ok l2-out-ok l2-2c-ok ip-ok cos-ok)))
+
 ;; Main entry point verifying BM25 oracle, 220-query BMW parity, BM25 features, HNSW core + bit-exact digest, and Hybrid search.
 (def main () -> str
   (cond
@@ -1141,8 +1226,8 @@
     ((not (test-bm25-audit-regressions?)) "FAIL: bm25 256-term and exact blk-max-score regressions")
     ((not (test-fixmax-regressions?)) "FAIL: fixmax edit-distance / hybrid-query candidate-k regressions")
     ((not (test-bm25-opt-regressions?)) "FAIL: bm25 tie-breaking, SWAR rollback, and position regressions")
-
     ((not (test-hnsw-slab-and-fallback-regressions?)) "FAIL: hnsw slab, backfill, filter, and fallback regressions")
+    ((not (test-hnsw-precision-and-tie-regressions?)) "FAIL: hnsw tie-breaking and slab precision guard regressions")
     (t
      (match (test-hnsw-core?)
        ((res/Err e) (cat "FAIL: hnsw core: " e))
