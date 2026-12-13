@@ -399,6 +399,64 @@
                    "sNaN raw-bits wasm32 -O2 == expected" (cat (vec-ref r 1) (vec-ref r 2)))))))
     (fx+ (fx+ f0 f1) (fx+ f2 f3))))
 
+;; Source exercising constant-trip dual-width SIMD loops unrolled by r2u and merged by r2j (lv-avx2 retention).
+(def- unrolled-w256-src () -> str
+  (cat
+    "(def- fill-i32-8 ((v !i32-vec) (base i64) (i i64)) -> !i32-vec\n"
+    "  (if (fx>= i 8) v (fill-i32-8 (i32-vec-set v (fx+ base i) 1000000) base (fx+ i 1))))\n"
+    "(def- fill-i64-14 ((m !i64-vec) (i i64) (j i64) (x i64)) -> !i64-vec\n"
+    "  (if (fx>= i j) m (fill-i64-14 (i64-vec-set m i x) (fx+ i 1) j x)))\n"
+    "(def- fill-f64-25 ((q !f64-vec) (i i64)) -> !f64-vec\n"
+    "  (if (fx>= i 25) q (fill-f64-25 (f64-vec-set q i 1.25) (fx+ i 1))))\n"
+    "(def- scale-f64-32 ((h !f64-vec) (k i64) (g f64)) -> !f64-vec\n"
+    "  (if (fx>= k 32) h (scale-f64-32 (f64-vec-set h k (f64* (f64-vec-ref h k) g)) (fx+ k 1) g)))\n"
+    "(def- sum-i32 ((v i32-vec) (i i64) (n i64) (acc i64)) -> i64\n"
+    "  (if (fx>= i n) acc (sum-i32 v (fx+ i 1) n (fx+ acc (i32-vec-ref v i)))))\n"
+    "(def- sum-i64 ((v i64-vec) (i i64) (n i64) (acc i64)) -> i64\n"
+    "  (if (fx>= i n) acc (sum-i64 v (fx+ i 1) n (fx+ acc (i64-vec-ref v i)))))\n"
+    "(def- sum-f64 ((v f64-vec) (i i64) (n i64) (acc f64)) -> f64\n"
+    "  (if (fx>= i n) acc (sum-f64 v (fx+ i 1) n (f64+ acc (f64-vec-ref v i)))))\n"
+    "(def run-unrolled-w256 () !io\n"
+    "  (let* (((a !i32-vec) (fill-i32-8 (i32-vec-make 32 7) 16 0))\n"
+    "         ((b !i64-vec) (fill-i64-14 (i64-vec-make 64 3) 50 64 -1))\n"
+    "         ((c !f64-vec) (fill-f64-25 (f64-vec-make 32 2.0) 0))\n"
+    "         ((d !f64-vec) (scale-f64-32 (f64-vec-make 32 1.5) 0 2.0)))\n"
+    "    (print (list (sum-i32 a 0 32 0) (sum-i64 b 0 64 0)\n"
+    "                 (f64->bits (sum-f64 c 0 32 0.0)) (f64->bits (sum-f64 d 0 32 0.0))))))\n"
+    "(run-unrolled-w256)\n"))
+
+;; Verify r2j preserves lv-avx2 across unrolled dual-width SIMD loops on x86-64, AArch64, and Wasm32 -O2.
+(def- check-unrolled-w256 ((alien str) (comp str) (irv str) (qemu (? str)) (work str)) -> i64 (!io !exec !fs !fs-ro)
+  (let* ((src (join-path work "unrolled_w256.aln"))
+         (_ (write-file src (unrolled-w256-src)))
+         (air-p (join-path work "unrolled_w256.air"))
+         (ea (sh/exec-cmd (list alien "-O2" "--emit-air-l" "--file" src "--out" air-p) ""))
+         (air-s (if (fx= (vec-ref ea 0) 0) (read-file air-p) ""))
+         (f-air (ck (and (fx= (vec-ref ea 0) 0) (fx>= (string-find air-s "(attrs lv-avx2)" 0) 0))
+                  "unrolled w256 -O2 AIR-L preserves (attrs lv-avx2)" (vec-ref ea 2)))
+         (x1 (build-run alien src (join-path work "uw_x1") (list "-O1") nil nil))
+         (x2 (build-run alien src (join-path work "uw_x2") (list "-O2") nil nil))
+         (want (cdr x1))
+         (f0 (fx+ (ck (and (car x1) (fx> (len want) 0)) "unrolled w256 x86-64 -O1 baseline" want)
+                  (ck (and (car x2) (equal (cdr x2) want)) "unrolled w256 x86-64 -O2 == -O1" (cdr x2))))
+         (a2-bin (join-path work "uw_a2"))
+         (ba2 (sh/exec-cmd (list alien "--target" "aarch64-linux" "-O2" "--verify-ir" "--file" src "--out-elf" a2-bin) ""))
+         (f1 (ck (fx= (vec-ref ba2 0) 0) "unrolled w256 aarch64-linux -O2 --verify-ir compile" (cat (vec-ref ba2 1) (vec-ref ba2 2))))
+         (f2 (if (null qemu)
+               (progn (print "[SKIP] unrolled w256 aarch64 run: qemu-aarch64 not found") 0)
+               (let* ((ra2 (if (fx= (vec-ref ba2 0) 0) (sh/exec-cmd (list qemu a2-bin) "") (vec 1 "" "")))
+                      (rag (if (fx= (vec-ref ba2 0) 0) (sh/exec-cmd (list qemu a2-bin "--gc-size" "65536") "") (vec 1 "" ""))))
+                 (fx+ (ck (and (fx= (vec-ref ra2 0) 0) (equal (s/trim (vec-ref ra2 1)) want))
+                        "unrolled w256 aarch64 -O2 == x86-64 -O1" (cat (vec-ref ra2 1) (vec-ref ra2 2)))
+                      (ck (and (fx= (vec-ref rag 0) 0) (equal (s/trim (vec-ref rag 1)) want))
+                        "unrolled w256 aarch64 -O2 GC64K == x86-64 -O1" (cat (vec-ref rag 1) (vec-ref rag 2)))))))
+         (iv (sh/exec-cmd (list irv "--arch" "aarch64" "--file" src "--compiler" comp) ""))
+         (f3 (ck (fx= (vec-ref iv 0) 0) "unrolled w256 alien-ir-verify --arch aarch64" (cat (vec-ref iv 1) (vec-ref iv 2))))
+         (w2 (join-path work "uw_w2.wasm"))
+         (cw (sh/exec-cmd (list alien "--target" "wasm32-wasi" "--wasm-no-tail-call" "-O2" "--verify-ir" "--file" src "--out-obj" w2) ""))
+         (f4 (ck (fx= (vec-ref cw 0) 0) "unrolled w256 wasm32-wasi -O2 --verify-ir compile" (cat (vec-ref cw 1) (vec-ref cw 2)))))
+    (fx+ (fx+ f-air f0) (fx+ (fx+ f1 f2) (fx+ f3 f4)))))
+
 ;; Run qemu-aarch64 -O1 vs -O2 microbenchmark and confirm bit-identical output + real speedup.
 (def- check-bench ((alien str) (qemu (? str)) (work str)) -> i64 (!io !exec !fs)
   (if (null qemu)
@@ -451,8 +509,9 @@
                (check-disasm-pats od (join-path work "aarch64-linux_o2.o") (neon-pats) 0)))
          (f7 (check-trap alien qemu work))
          (f8 (check-snan alien qemu work))
-         (f9 (check-bench alien qemu work))
-         (tot (fx+ (fx+ (fx+ f0 f1) (fx+ f2 f3)) (fx+ (fx+ f4 f5) (fx+ f6 (fx+ f7 (fx+ f8 f9)))))))
+         (f9 (check-unrolled-w256 alien comp irv qemu work))
+         (f10 (check-bench alien qemu work))
+         (tot (fx+ (fx+ (fx+ f0 f1) (fx+ f2 f3)) (fx+ (fx+ f4 f5) (fx+ f6 (fx+ f7 (fx+ f8 (fx+ f9 f10))))))))
     (print (if (fx= tot 0) "a64_neon_autovec_test: PASS" (cat "a64_neon_autovec_test: FAIL (" (str tot) " check(s))")))
     (if (fx= tot 0) 0 1)))
 
