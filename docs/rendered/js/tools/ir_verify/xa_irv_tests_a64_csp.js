@@ -1048,7 +1048,61 @@ function xavA64PosR703Cases() {
     ],
     ["a64-r703-pos-rawmv-gfp-x23", null, xavA64R703RawmvDump("xfn_r703p7", null)],
     ["a64-csp-pos-r5ub-fix-step8", null, xavA64CspR5ubDump("xfn_r5ub_p1", true, 8n, null)],
-    ["a64-csp-pos-r5ub-fix-step1", null, xavA64CspR5ubDump("xfn_r5ub_p2", true, 1n, null)]
+    ["a64-csp-pos-r5ub-fix-step1", null, xavA64CspR5ubDump("xfn_r5ub_p2", true, 1n, null)],
+    [
+      "a64-r14-pos-andbm-merge-intp",
+      null,
+      xavA64CspTDump("xfn_intp_p1", 2n, [
+        [sym("lbl"), "xfn_intp_p1"],
+        [sym("stp-pre"), 29n, 30n, 31n, -2n],
+        [sym("mov-rr"), 29n, 31n],
+        [sym("sub-i"), 31n, 31n, 32n],
+        [sym("movz"), 16n, 2n, 0n],
+        [sym("stp-off"), 19n, 16n, 29n, -2n],
+        [sym("movz"), 16n, 7n, 0n],
+        [sym("stur-x"), 16n, 29n, -24n],
+        [sym("and-bm"), 10n, 0n, 0n, 2n],
+        [sym("cbz"), 10n, ".Ljoin"],
+        [sym("cmp-i"), 10n, 6n],
+        [sym("bcond"), "eq", ".Ljoin"],
+        [sym("b"), ".Lskip"],
+        [sym("lbl"), ".Ljoin"],
+        [sym("cbnz"), 10n, ".Lskip"],
+        [sym("add-i"), 19n, 0n, 8n],
+        [sym("bl"), "rt_b_cons"],
+        [sym("lbl"), ".Lskip"],
+        [sym("ldur-x"), 19n, 29n, -16n],
+        [sym("mov-rr"), 31n, 29n],
+        [sym("ldp-post"), 29n, 30n, 31n, 2n],
+        [sym("ret")]
+      ])
+    ],
+    [
+      "a64-r14-pos-cmpi-cmni-fixconst",
+      null,
+      xavA64CspTDump("xfn_fxc_p1", 2n, [
+        [sym("lbl"), "xfn_fxc_p1"],
+        [sym("stp-pre"), 29n, 30n, 31n, -2n],
+        [sym("mov-rr"), 29n, 31n],
+        [sym("sub-i"), 31n, 31n, 32n],
+        [sym("movz"), 16n, 2n, 0n],
+        [sym("stp-off"), 19n, 16n, 29n, -2n],
+        [sym("movz"), 16n, 7n, 0n],
+        [sym("stur-x"), 16n, 29n, -24n],
+        [sym("cmp-i"), 0n, 64n],
+        [sym("bcond"), "eq", ".Lfx"],
+        [sym("cmn-i"), 0n, 32n],
+        [sym("bcond"), "ne", ".Lskip"],
+        [sym("lbl"), ".Lfx"],
+        [sym("add-i"), 19n, 0n, 8n],
+        [sym("bl"), "rt_b_cons"],
+        [sym("lbl"), ".Lskip"],
+        [sym("ldur-x"), 19n, 29n, -16n],
+        [sym("mov-rr"), 31n, 29n],
+        [sym("ldp-post"), 29n, 30n, 31n, 2n],
+        [sym("ret")]
+      ])
+    ]
   ];
 }
 
@@ -3613,6 +3667,79 @@ function xavA64NegR672Cases() {
         [sym("ret")]
       ]),
       "stur-x stores the raw constant 4503599627370495 into a GC slot"
+    ],
+    [
+      "a64-r14-neg-andbm-src-clobber",
+      null,
+      xavA64R14V1("xfn_intp_n1", 2n, [
+        [sym("lbl"), "xfn_intp_n1"],
+        [sym("stp-pre"), 29n, 30n, 31n, -2n],
+        [sym("mov-rr"), 29n, 31n],
+        [sym("sub-i"), 31n, 31n, 32n],
+        [sym("movz"), 16n, 2n, 0n],
+        [sym("stp-off"), 19n, 16n, 29n, -2n],
+        [sym("movz"), 16n, 7n, 0n],
+        [sym("stur-x"), 16n, 29n, -24n],
+        [sym("and-bm"), 10n, 0n, 0n, 2n],
+        [sym("mov-rr"), 0n, 1n],
+        [sym("cbnz"), 10n, ".Lskip"],
+        [sym("add-i"), 19n, 0n, 8n],
+        [sym("bl"), "rt_b_cons"],
+        [sym("lbl"), ".Lskip"],
+        [sym("ldur-x"), 19n, 29n, -16n],
+        [sym("mov-rr"), 31n, 29n],
+        [sym("ldp-post"), 29n, 30n, 31n, 2n],
+        [sym("ret")]
+      ]),
+      "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+    ],
+    [
+      "a64-r14-neg-cmpi-nonfixconst",
+      null,
+      xavA64R14V1("xfn_fxc_n1", 2n, [
+        [sym("lbl"), "xfn_fxc_n1"],
+        [sym("stp-pre"), 29n, 30n, 31n, -2n],
+        [sym("mov-rr"), 29n, 31n],
+        [sym("sub-i"), 31n, 31n, 32n],
+        [sym("movz"), 16n, 2n, 0n],
+        [sym("stp-off"), 19n, 16n, 29n, -2n],
+        [sym("movz"), 16n, 7n, 0n],
+        [sym("stur-x"), 16n, 29n, -24n],
+        [sym("cmp-i"), 0n, 7n],
+        [sym("bcond"), "ne", ".Lskip"],
+        [sym("add-i"), 19n, 0n, 8n],
+        [sym("bl"), "rt_b_cons"],
+        [sym("lbl"), ".Lskip"],
+        [sym("ldur-x"), 19n, 29n, -16n],
+        [sym("mov-rr"), 31n, 29n],
+        [sym("ldp-post"), 29n, 30n, 31n, 2n],
+        [sym("ret")]
+      ]),
+      "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+    ],
+    [
+      "a64-r14-neg-cmpi-fixconst-wrong-pol",
+      null,
+      xavA64R14V1("xfn_fxc_n2", 2n, [
+        [sym("lbl"), "xfn_fxc_n2"],
+        [sym("stp-pre"), 29n, 30n, 31n, -2n],
+        [sym("mov-rr"), 29n, 31n],
+        [sym("sub-i"), 31n, 31n, 32n],
+        [sym("movz"), 16n, 2n, 0n],
+        [sym("stp-off"), 19n, 16n, 29n, -2n],
+        [sym("movz"), 16n, 7n, 0n],
+        [sym("stur-x"), 16n, 29n, -24n],
+        [sym("cmp-i"), 0n, 64n],
+        [sym("bcond"), "eq", ".Lskip"],
+        [sym("add-i"), 19n, 0n, 8n],
+        [sym("bl"), "rt_b_cons"],
+        [sym("lbl"), ".Lskip"],
+        [sym("ldur-x"), 19n, 29n, -16n],
+        [sym("mov-rr"), 31n, 29n],
+        [sym("ldp-post"), 29n, 30n, 31n, 2n],
+        [sym("ret")]
+      ]),
+      "R1 violation: raw unboxed value in callee-saved GC root reg x19"
     ]
   ];
 }

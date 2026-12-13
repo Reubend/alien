@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 157 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1879,19 +1879,41 @@ pub fn xa_be_a64_sv_scan_blks(blks: Val, i: Val, n: Val, fn_lbl_map: Val, deps: 
     }
 }
 
+/// True when `blks[i..n)` contains at least one `ret` or `tailcall*` exit (excludes 0-exit noreturn functions).
+// local
+fn xa_be_a64_sv_has_exit_p(blks: Val, i: Val, n: Val) -> Val {
+    if (i >= n) {
+        None
+    } else {
+        let tm = xa_air_blk_term(xa_air_v_blk_at(blks, i));
+        let top = (if tm.is_none() { "" } else { xa_be_a64_op_str(xa_air_term_op(tm)) });
+        if ((top == "ret") || (top == "tailcall") || (top == "tailcall.u") || (top == "tailcall.rt")) {
+            true
+        } else {
+            xa_be_a64_sv_has_exit_p(blks, al_wrap((i + 1)), n)
+        }
+    }
+}
+
 /// Initial optimistic scan over `funcs`, returning `(cons sv-map dep-alist)` for greatest-fixpoint single-value pruning.
-/// `raw-mv` functions omit `[x28+224]` clears on `ret`, so they never enter `sv-m`.
+/// `raw-mv`, `sv-nomv*`, multi-value, `var-results`, and `noreturn`/0-exit functions never enter `sv-m`.
 pub fn xa_be_a64_sv_init_loop(funcs: Val, fn_lbl_map: Val, sv_m: Val, deps: Val) -> Val {
     if funcs.is_none() {
         cons(sv_m, deps)
     } else {
         let fn_ = head(funcs);
         let blks = xa_air_fn_blocks(fn_);
+        let nb = xa_air_v_nblks(blks);
+        let attrs = xa_air_fn_attrs(fn_);
         let flbl = xa_be_a64_fn_lbl(xa_air_fn_name(fn_), fn_lbl_map);
-        let sr = if al_truthy(&(xa_air_fn_no_sv_clear_p(fn_))) {
+        let sr = if (al_truthy(&(xa_air_fn_no_sv_clear_p(fn_))) ||
+                (xa_list_len(xa_air_fn_rets(fn_)) > 1) ||
+                al_truthy(&(xa_air_v_has_attr_p(attrs, "var-results"))) ||
+                al_truthy(&(xa_air_v_has_attr_p(attrs, "noreturn"))) ||
+                (!(al_truthy(&(xa_be_a64_sv_has_exit_p(blks, 0, nb)))))) {
             cons(None, None)
         } else {
-            xa_be_a64_sv_scan_blks(blks, 0, xa_air_v_nblks(blks), fn_lbl_map, None)
+            xa_be_a64_sv_scan_blks(blks, 0, nb, fn_lbl_map, None)
         };
         if al_truthy(&(head(sr))) {
             xa_be_a64_sv_init_loop(tail(funcs), fn_lbl_map, map_put(sv_m, flbl, true), (if tail(sr).is_none() { deps } else { cons(cons(flbl, tail(sr)), deps) }))

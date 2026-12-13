@@ -1020,7 +1020,69 @@ xav_a64_pos_r703_cases() ->
         ],
         ["a64-r703-pos-rawmv-gfp-x23", nil, xav_a64_r703_rawmv_dump("xfn_r703p7", nil)],
         ["a64-csp-pos-r5ub-fix-step8", nil, xav_a64_csp_r5ub_dump("xfn_r5ub_p1", true, 8, nil)],
-        ["a64-csp-pos-r5ub-fix-step1", nil, xav_a64_csp_r5ub_dump("xfn_r5ub_p2", true, 1, nil)]
+        ["a64-csp-pos-r5ub-fix-step1", nil, xav_a64_csp_r5ub_dump("xfn_r5ub_p2", true, 1, nil)],
+        [
+            "a64-r14-pos-andbm-merge-intp",
+            nil,
+            xav_a64_csp_t_dump(
+                "xfn_intp_p1",
+                2,
+                [
+                    [lbl, "xfn_intp_p1"],
+                    ['stp-pre', 29, 30, 31, -2],
+                    ['mov-rr', 29, 31],
+                    ['sub-i', 31, 31, 32],
+                    [movz, 16, 2, 0],
+                    ['stp-off', 19, 16, 29, -2],
+                    [movz, 16, 7, 0],
+                    ['stur-x', 16, 29, -24],
+                    ['and-bm', 10, 0, 0, 2],
+                    [cbz, 10, ".Ljoin"],
+                    ['cmp-i', 10, 6],
+                    [bcond, "eq", ".Ljoin"],
+                    [b, ".Lskip"],
+                    [lbl, ".Ljoin"],
+                    [cbnz, 10, ".Lskip"],
+                    ['add-i', 19, 0, 8],
+                    [bl, "rt_b_cons"],
+                    [lbl, ".Lskip"],
+                    ['ldur-x', 19, 29, -16],
+                    ['mov-rr', 31, 29],
+                    ['ldp-post', 29, 30, 31, 2],
+                    [ret]
+                ]
+            )
+        ],
+        [
+            "a64-r14-pos-cmpi-cmni-fixconst",
+            nil,
+            xav_a64_csp_t_dump(
+                "xfn_fxc_p1",
+                2,
+                [
+                    [lbl, "xfn_fxc_p1"],
+                    ['stp-pre', 29, 30, 31, -2],
+                    ['mov-rr', 29, 31],
+                    ['sub-i', 31, 31, 32],
+                    [movz, 16, 2, 0],
+                    ['stp-off', 19, 16, 29, -2],
+                    [movz, 16, 7, 0],
+                    ['stur-x', 16, 29, -24],
+                    ['cmp-i', 0, 64],
+                    [bcond, "eq", ".Lfx"],
+                    ['cmn-i', 0, 32],
+                    [bcond, "ne", ".Lskip"],
+                    [lbl, ".Lfx"],
+                    ['add-i', 19, 0, 8],
+                    [bl, "rt_b_cons"],
+                    [lbl, ".Lskip"],
+                    ['ldur-x', 19, 29, -16],
+                    ['mov-rr', 31, 29],
+                    ['ldp-post', 29, 30, 31, 2],
+                    [ret]
+                ]
+            )
+        ]
     ].
 
 %% Build an AIR-bound `-v2` bottom-test loop dump exercising an R5-unboxed `l.val.bits` param (`fix-p`) carried in `x24`
@@ -3788,6 +3850,91 @@ xav_a64_neg_r672_cases() ->
                 ]
             ),
             "stur-x stores the raw constant 4503599627370495 into a GC slot"
+        ],
+        [
+            "a64-r14-neg-andbm-src-clobber",
+            nil,
+            xav_a64_r14_v1(
+                "xfn_intp_n1",
+                2,
+                [
+                    [lbl, "xfn_intp_n1"],
+                    ['stp-pre', 29, 30, 31, -2],
+                    ['mov-rr', 29, 31],
+                    ['sub-i', 31, 31, 32],
+                    [movz, 16, 2, 0],
+                    ['stp-off', 19, 16, 29, -2],
+                    [movz, 16, 7, 0],
+                    ['stur-x', 16, 29, -24],
+                    ['and-bm', 10, 0, 0, 2],
+                    ['mov-rr', 0, 1],
+                    [cbnz, 10, ".Lskip"],
+                    ['add-i', 19, 0, 8],
+                    [bl, "rt_b_cons"],
+                    [lbl, ".Lskip"],
+                    ['ldur-x', 19, 29, -16],
+                    ['mov-rr', 31, 29],
+                    ['ldp-post', 29, 30, 31, 2],
+                    [ret]
+                ]
+            ),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ],
+        [
+            "a64-r14-neg-cmpi-nonfixconst",
+            nil,
+            xav_a64_r14_v1(
+                "xfn_fxc_n1",
+                2,
+                [
+                    [lbl, "xfn_fxc_n1"],
+                    ['stp-pre', 29, 30, 31, -2],
+                    ['mov-rr', 29, 31],
+                    ['sub-i', 31, 31, 32],
+                    [movz, 16, 2, 0],
+                    ['stp-off', 19, 16, 29, -2],
+                    [movz, 16, 7, 0],
+                    ['stur-x', 16, 29, -24],
+                    ['cmp-i', 0, 7],
+                    [bcond, "ne", ".Lskip"],
+                    ['add-i', 19, 0, 8],
+                    [bl, "rt_b_cons"],
+                    [lbl, ".Lskip"],
+                    ['ldur-x', 19, 29, -16],
+                    ['mov-rr', 31, 29],
+                    ['ldp-post', 29, 30, 31, 2],
+                    [ret]
+                ]
+            ),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ],
+        [
+            "a64-r14-neg-cmpi-fixconst-wrong-pol",
+            nil,
+            xav_a64_r14_v1(
+                "xfn_fxc_n2",
+                2,
+                [
+                    [lbl, "xfn_fxc_n2"],
+                    ['stp-pre', 29, 30, 31, -2],
+                    ['mov-rr', 29, 31],
+                    ['sub-i', 31, 31, 32],
+                    [movz, 16, 2, 0],
+                    ['stp-off', 19, 16, 29, -2],
+                    [movz, 16, 7, 0],
+                    ['stur-x', 16, 29, -24],
+                    ['cmp-i', 0, 64],
+                    [bcond, "eq", ".Lskip"],
+                    ['add-i', 19, 0, 8],
+                    [bl, "rt_b_cons"],
+                    [lbl, ".Lskip"],
+                    ['ldur-x', 19, 29, -16],
+                    ['mov-rr', 31, 29],
+                    ['ldp-post', 29, 30, 31, 2],
+                    [ret]
+                ]
+            ),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
         ]
     ].
 

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 152 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 153 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -6784,7 +6784,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto k = al_head(ks);
     const auto v = al_get(om, k);
     const auto hit = [&]() -> AlVal {
-      if ((k >= int64_t{600}) && (k < int64_t{631})) {
+      if ((k >= int64_t{700}) && (k < int64_t{731})) {
+        return ((!((wm & xav_bit(al_fx_sub(k, int64_t{700}))) == int64_t{0})) ||
+          (!((wm & v) == int64_t{0})));
+      } else if ((k >= int64_t{600}) && (k < int64_t{631})) {
         return ((!((wm & xav_bit(al_fx_sub(k, int64_t{600}))) == int64_t{0})) ||
           ((v >= int64_t{10}) &&
             (v <= int64_t{40}) &&
@@ -7715,12 +7718,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return st0;
     } else {
       const auto mv_keep = (al_equal(cc, "gt") &&
-        (rd == r1) &&
-        (rd >= int64_t{1}) &&
-        (rd <= int64_t{7}) &&
-        (al_map_get_or(om, int64_t{131}, int64_t{-1}) == rd) &&
-        (!((al_map_get_or(om, int64_t{129}, int64_t{0}) & xav_bit(rd)) == int64_t{0})) &&
-        xav_a64_gc_reg_pfix_p(r1, pfix));
+        (r1 >= int64_t{1}) &&
+        (r1 <= int64_t{7}) &&
+        (al_map_get_or(om, int64_t{131}, int64_t{-1}) == r1) &&
+        (!((al_map_get_or(om, int64_t{129}, int64_t{0}) & xav_bit(r1)) == int64_t{0})) &&
+        xav_a64_gc_reg_pfix_p(r1, pfix) &&
+        xav_a64_gc_reg_tag_p(r2, rr));
       const auto fxm = al_if(((al_at_c<13>(st0) == int64_t{-1}) && (!(al_at_c<12>(st0) == int64_t{0}))), [&]() { return (xav_a64_gc_expand_copies(al_map_keys(om), om, al_at_c<12>(st0), al_at_c<12>(st0)) & ((am | int64_t{2080374784}) ^ int64_t{-1})); }, [&]() { return int64_t{0}; });
       const auto r1_fx = ((al_equal(cc, "eq") || al_equal(cc, "e")) &&
         (r1 >= int64_t{0}) &&
@@ -7856,7 +7859,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         }
       );
       const auto fm = al_if((al_truthy(is_t7) && (rn >= int64_t{0}) && (rn < int64_t{31}) && (!(rd == rn))), [&]() { return (xav_bit(rn) | al_map_get_or(om, rn, int64_t{0})); }, [&]() { return int64_t{0}; });
-      return xav_a64_gc_upd_gpr(
+      const auto s1 = xav_a64_gc_upd_gpr(
         st0,
         rd,
         al_truthy(is_fx),
@@ -7867,6 +7870,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
         fm,
         al_if((!(fm == int64_t{0})), [&]() { return rd; }, [&]() { return int64_t{-2}; })
       );
+      if ((!(fm == int64_t{0})) && (rd >= int64_t{0}) && (rd < int64_t{31})) {
+        return al_put(s1, int64_t{15}, al_put(al_at_c<15>(s1), al_fx_add(int64_t{700}, rd), fm));
+      } else {
+        return s1;
+      }
     }
   } else if (al_eq(op, al_sym("ubfm"))) {
     const auto rd = xav_i1(ins);
@@ -8317,8 +8325,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else if (al_eq(op, al_sym("cmp-i")) &&
     al_truthy(fixnump(xav_i1(ins))) &&
     al_equal(xav_i2(ins), int64_t{0}) &&
-    (!(al_at_c<12>(st0) == int64_t{0})) &&
-    (xav_i1(ins) == al_at_c<13>(st0))) {
+    al_truthy([&]() -> AlVal {
+      const auto r = xav_i1(ins);
+      return (((!(al_at_c<12>(st0) == int64_t{0})) && (r == al_at_c<13>(st0))) ||
+        ((r >= int64_t{0}) && (r < int64_t{31}) && al_has(om, al_fx_add(int64_t{700}, r))));
+    }())) {
+    const auto r = xav_i1(ins);
+    const auto fm = al_if(((!(al_at_c<12>(st0) == int64_t{0})) && (r == al_at_c<13>(st0))), [&]() { return al_at_c<12>(st0); }, [&]() { return al_get(om, al_fx_add(int64_t{700}, r)); });
     const auto om1 = al_del(al_del(om, int64_t{131}), int64_t{640});
     return std::make_tuple(true, xav_a64_gc_mk(
       al_at_c<0>(st0),
@@ -8333,7 +8346,32 @@ template <typename C> inline auto al_reverse(const C& xs) {
       cs,
       al_at_c<10>(st0),
       al_at_c<11>(st0),
-      al_at_c<12>(st0),
+      fm,
+      int64_t{-1},
+      pf,
+      om1
+    ), "");
+  } else if ((al_eq(op, al_sym("cmp-i")) || al_eq(op, al_sym("cmn-i"))) &&
+    al_truthy(fixnump(xav_i1(ins))) &&
+    al_truthy(fixnump(xav_i2(ins))) &&
+    (xav_i1(ins) >= int64_t{0}) &&
+    (xav_i1(ins) < int64_t{26}) &&
+    ((xav_i2(ins) & int64_t{7}) == int64_t{0})) {
+    const auto om1 = xav_a64_gc_fxv_flag_om(ins, xav_a64_gc_mv_flag_om(ins, om), pf);
+    return std::make_tuple(true, xav_a64_gc_mk(
+      al_at_c<0>(st0),
+      al_truthy(al_at_c<1>(st0)),
+      al_at_c<2>(st0),
+      al_at_c<3>(st0),
+      rr,
+      nfx,
+      am,
+      vn,
+      al_at_c<8>(st0),
+      cs,
+      al_at_c<10>(st0),
+      al_at_c<11>(st0),
+      xav_bit(xav_i1(ins)),
       int64_t{-1},
       pf,
       om1
@@ -8600,8 +8638,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_at_c<9>(st),
       al_at_c<10>(st),
       al_at_c<11>(st),
-      int64_t{0},
-      int64_t{-2},
+      al_if((al_at_c<13>(st) >= int64_t{0}), [&]() { return al_at_c<12>(st); }, [&]() { return int64_t{0}; }),
+      al_if((al_at_c<13>(st) >= int64_t{0}), [&]() { return al_at_c<13>(st); }, [&]() { return int64_t{-2}; }),
       (al_at_c<14>(st) | okm),
       om
     );
@@ -8664,6 +8702,30 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return xav_a64_gc_push_lbls(al_tail(lbls), st, l2b, w1, m1);
     } else {
       return xav_a64_gc_push_lbls(al_tail(lbls), st, l2b, wl, in_m);
+    }
+  }
+}
+
+/// Refine `st1` on a `cbz`-taken / `cbnz`-fallthrough edge for register `br` (zero + GPR tag-test).
+// local
+[[nodiscard]] std::vector<AlVal> xav_a64_gc_refine_cbz(std::vector<AlVal> st1, auto br, int64_t cfxm, int64_t cinv) {
+  if (!al_truthy(fixnump(br))) {
+    return st1;
+  } else {
+    const auto s0 = xav_a64_gc_refine_zero(st1, al_narrow<int64_t>(br));
+    const auto tfm = [&]() -> AlVal {
+      if ((cinv >= int64_t{0}) && (br == cinv) && (!(cfxm == int64_t{0}))) {
+        return cfxm;
+      } else if ((br >= int64_t{0}) && (br < int64_t{31})) {
+        return al_map_get_or(al_at_c<15>(st1), al_fx_add(int64_t{700}, br), int64_t{0});
+      } else {
+        return int64_t{0};
+      }
+    }();
+    if (!(tfm == int64_t{0})) {
+      return xav_a64_gc_refine_fx(s0, tfm);
+    } else {
+      return s0;
     }
   }
 }
@@ -8853,16 +8915,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           } else if (cc_ev == int64_t{0}) {
             return xav_a64_gc_refine_fx(st1, cfxm);
           } else if (al_eq(top, al_sym("cbz"))) {
-            const auto br_2 = xav_i1(last_ins);
-            const auto s0 = al_if(al_truthy(fixnump(br_2)), [&]() { return xav_a64_gc_refine_zero(st1, br_2); }, [&]() { return st1; });
-            if (al_truthy(fixnump(br_2)) &&
-              (cinv >= int64_t{0}) &&
-              (br_2 == cinv) &&
-              (!(cfxm == int64_t{0}))) {
-              return xav_a64_gc_refine_fx(s0, cfxm);
-            } else {
-              return s0;
-            }
+            return xav_a64_gc_refine_cbz(st1, xav_i1(last_ins), cfxm, cinv);
           } else {
             return st1;
           }
@@ -8880,16 +8933,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           } else if (cc_ev == int64_t{1}) {
             return xav_a64_gc_refine_fx(st1, cfxm);
           } else if (al_eq(top, al_sym("cbnz"))) {
-            const auto br_2 = xav_i1(last_ins);
-            const auto s0 = al_if(al_truthy(fixnump(br_2)), [&]() { return xav_a64_gc_refine_zero(st1, br_2); }, [&]() { return st1; });
-            if (al_truthy(fixnump(br_2)) &&
-              (cinv >= int64_t{0}) &&
-              (br_2 == cinv) &&
-              (!(cfxm == int64_t{0}))) {
-              return xav_a64_gc_refine_fx(s0, cfxm);
-            } else {
-              return s0;
-            }
+            return xav_a64_gc_refine_cbz(st1, xav_i1(last_ins), cfxm, cinv);
           } else {
             return st1;
           }

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 156 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 157 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_be_a64_sw_rewrite_pfx/11, xa_be_a64_sw_dead_lbls/6, xa_be_a64_sw_drop_dead_exits/4, xa_be_a64_sw_scan_pure_loop/6, xa_be_a64_sw_find_lbl_tail/2, xa_be_a64_sw_classify_loop_tgts/9, xa_be_a64_sw_alloc_lbl_map/4, xa_be_a64_sw_clone_loop_insns/3, xa_be_a64_sw_emit_loop_exits/6, xa_be_a64_sw_emit_loop_frs/4, xa_be_a64_sw_try_pure_loop/7, xa_be_a64_tco_fn_ok_p/3, xa_be_a64_tco_match_epi/5, xa_be_a64_tco_collect_epis/2, xa_be_a64_tco_rewrite/4, xa_be_a64_tco_rt_ok_p/1, xa_be_a64_peep_sibling_tco/4, xa_be_a64_ccsw_cold_callee_p/1, xa_be_a64_ccsw_reads_flags_p/1, xa_be_a64_ccsw_setup_ok_p/4, xa_be_a64_ccsw_parse_cold_blk/8, xa_be_a64_ccsw_match_hot_epi/2, xa_be_a64_ccsw_partition/5, xa_be_a64_ccsw_rt_arg_mask/1, xa_be_a64_ccsw_items_mask/3, xa_be_a64_ccsw_insns_mask/3, xa_be_a64_ccsw_entry_copies/2, xa_be_a64_ccsw_cs_list/3, xa_be_a64_ccsw_assign/5, xa_be_a64_ccsw_solve_cold_lives/6, xa_be_a64_ccsw_find_bl_live/3, xa_be_a64_ccsw_extract_bl_lives/7, xa_be_a64_ccsw_cold_lbl_set/2, xa_be_a64_ccsw_slot_pairs/5, xa_be_a64_ccsw_emit_saves/2, xa_be_a64_ccsw_emit_loads/2, xa_be_a64_ccsw_emit_nils/3, xa_be_a64_ccsw_subst_list/3, xa_be_a64_ccsw_emit_bridge_a/7, xa_be_a64_ccsw_bl/2, xa_be_a64_ccsw_emit_items/9, xa_be_a64_cold_call_sw_ex/7, xa_be_a64_cold_call_sw/6, xa_be_a64_shrink_wrap/5, xa_be_a64_jtbl_reg_bref/5, xa_be_a64_jtbl_reg_arms/5, xa_be_a64_collect_jtbl_blks/7, xa_be_a64_find_shared_epi/7, xa_be_a64_emit_fn_body_ex/17, xa_be_a64_emit_fn_body/14, xa_be_a64_sv_scan_blks/5, xa_be_a64_sv_init_loop/4, xa_be_a64_sv_deps_ok_p/2, xa_be_a64_sv_prune_pass/4, xa_be_a64_sv_fixpoint/2, xa_be_a64_compute_sv_lbls/2, xa_be_a64_peep_sink_cold_mov/1, xa_be_a64_peep_final_reloads/3, xa_be_a64_pp_dead_after_p/9, xa_be_a64_ra_remat_nhr_ipra/8, xa_be_a64_ra_remat_nhr/6, xa_be_a64_ra_remat_ipra/6, xa_be_a64_ra_remat/5, xa_be_a64_remat_st_loop/3, xa_be_a64_remat_selftest/0, xa_be_a64_compile_fn_with_tgt_sv_nhr_ipra/10, xa_be_a64_compile_fn_ev/7, xa_be_a64_compile_fn_with_tgt_sv_nhr/9, xa_be_a64_compile_fn_with_tgt_ipra/9, xa_be_a64_compile_fn_with_tgt_sv/8, xa_be_a64_compile_fn_with_tgt/7, xa_be_a64_compile_fn_opts/6, xa_be_a64_compile_fn/5, xa_be_a64_build_data_map_loop/2, xa_be_a64_compile_mod_loop_with_tgt/8, xa_be_a64_compile_mod_loop_opts/7, xa_be_a64_compile_mod_loop/6, xa_be_a64_cmod_chunk_init/2, xa_be_a64_cmod_merge_final/10, xa_be_a64_par_take_drop/3, xa_be_a64_par_merge_intern/2, xa_be_a64_par_split_tasks_sv/14, xa_be_a64_par_split_tasks/13, xa_be_a64_par_compile_chunk/1, xa_be_a64_par_merge_res/14, xa_be_a64_ev_has_body_lbl_p/5, xa_be_a64_ev_sw_join_scan/4, xa_be_a64_ev_sw_join_p/3, xa_be_a64_ev_last_dup_loop/4, xa_be_a64_ev_hot_blks/4]).
 
@@ -2114,18 +2114,44 @@ xa_be_a64_sv_scan_blks(Blks, I, N, FnLblMap, Deps) ->
             end
     end.
 
+%% True when `blks[i..n)` contains at least one `ret` or `tailcall*` exit (excludes 0-exit noreturn functions).
+% local
+xa_be_a64_sv_has_exit_p(Blks, I, N) ->
+    case (I >= N) of
+        true -> nil;
+        false ->
+            Tm = xa_air_blk_term(xa_air_v_blk_at(Blks, I)),
+            Top = case (Tm =:= nil orelse Tm =:= []) of
+                true -> "";
+                false -> xa_be_a64_op_str(xa_air_term_op(Tm))
+            end,
+            case ((Top =:= "ret") orelse
+                (Top =:= "tailcall") orelse
+                (Top =:= "tailcall.u") orelse
+                (Top =:= "tailcall.rt")) of
+                true -> true;
+                false -> xa_be_a64_sv_has_exit_p(Blks, al_wrap((I + 1)), N)
+            end
+    end.
+
 %% Initial optimistic scan over `funcs`, returning `(cons sv-map dep-alist)` for greatest-fixpoint single-value pruning.
-%% `raw-mv` functions omit `[x28+224]` clears on `ret`, so they never enter `sv-m`.
+%% `raw-mv`, `sv-nomv*`, multi-value, `var-results`, and `noreturn`/0-exit functions never enter `sv-m`.
 xa_be_a64_sv_init_loop(Funcs, FnLblMap, SvM, Deps) ->
     case (Funcs =:= nil orelse Funcs =:= []) of
         true -> al_cons(SvM, Deps);
         false ->
             Fn = al_car(Funcs),
             Blks = xa_air_fn_blocks(Fn),
+            Nb = xa_air_v_nblks(Blks),
+            Attrs = xa_air_fn_attrs(Fn),
             Flbl = xa_be_a64_fn_lbl(xa_air_fn_name(Fn), FnLblMap),
-            Sr = case al_truthy(xa_air_fn_no_sv_clear_p(Fn)) of
+            Sr = case (al_truthy(xa_air_fn_no_sv_clear_p(Fn)) orelse
+                (xa_list_len(xa_air_fn_rets(Fn)) > 1) orelse
+                al_truthy(xa_air_v_has_attr_p(Attrs, "var-results")) orelse
+                al_truthy(xa_air_v_has_attr_p(Attrs, "noreturn")) orelse
+                (not al_truthy(xa_be_a64_sv_has_exit_p(Blks, 0, Nb)))) of
                 true -> [nil];
-                false -> xa_be_a64_sv_scan_blks(Blks, 0, xa_air_v_nblks(Blks), FnLblMap, nil)
+                false -> xa_be_a64_sv_scan_blks(Blks, 0, Nb, FnLblMap, nil)
             end,
             case al_truthy(al_car(Sr)) of
                 true ->

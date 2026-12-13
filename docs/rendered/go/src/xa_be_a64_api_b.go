@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 157 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2227,16 +2227,47 @@ func xaBeA64SvScanBlks(blks any, i any, n any, fnLblMap any, deps any) any {
 	}
 }
 
+// True when `blks[i..n)` contains at least one `ret` or `tailcall*` exit (excludes 0-exit noreturn functions).
+// local
+func xaBeA64SvHasExitP(blks any, i any, n any) any {
+	if (i >= n) {
+		return nil
+	} else {
+		tm := xaAirBlkTerm(xaAirVBlkAt(blks, i))
+		top := func() any { if (tm == nil) { return "" }; return xaBeA64OpStr(xaAirTermOp(tm)) }()
+		if (alEqual(top, "ret") ||
+			alEqual(top, "tailcall") ||
+			alEqual(top, "tailcall.u") ||
+			alEqual(top, "tailcall.rt")) {
+			return true
+		} else {
+			return xaBeA64SvHasExitP(blks, alWrap((i + 1)), n)
+		}
+	}
+}
+
 // Initial optimistic scan over `funcs`, returning `(cons sv-map dep-alist)` for greatest-fixpoint single-value pruning.
-// `raw-mv` functions omit `[x28+224]` clears on `ret`, so they never enter `sv-m`.
+// `raw-mv`, `sv-nomv*`, multi-value, `var-results`, and `noreturn`/0-exit functions never enter `sv-m`.
 func xaBeA64SvInitLoop(funcs any, fnLblMap any, svM any, deps any) any {
 	if (funcs == nil) {
 		return alCons(svM, deps)
 	} else {
 		fn := alHead(funcs)
 		blks := xaAirFnBlocks(fn)
+		nb := xaAirVNblks(blks)
+		attrs := xaAirFnAttrs(fn)
 		flbl := xaBeA64FnLbl(xaAirFnName(fn), fnLblMap)
-		sr := func() any { if alTruthy(xaAirFnNoSvClearP(fn)) { return alCons(nil, nil) }; return xaBeA64SvScanBlks(blks, 0, xaAirVNblks(blks), fnLblMap, nil) }()
+		sr := func() any {
+			if (alTruthy(xaAirFnNoSvClearP(fn)) ||
+				(xaListLen(xaAirFnRets(fn)) > 1) ||
+				alTruthy(xaAirVHasAttrP(attrs, "var-results")) ||
+				alTruthy(xaAirVHasAttrP(attrs, "noreturn")) ||
+				(!(alTruthy(xaBeA64SvHasExitP(blks, 0, nb))))) {
+				return alCons(nil, nil)
+			} else {
+				return xaBeA64SvScanBlks(blks, 0, nb, fnLblMap, nil)
+			}
+		}()
 		if alTruthy(alHead(sr)) {
 			return xaBeA64SvInitLoop(
 				alTail(funcs),

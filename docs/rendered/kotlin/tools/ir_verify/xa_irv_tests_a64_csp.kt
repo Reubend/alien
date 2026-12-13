@@ -1066,7 +1066,69 @@ private fun xavA64PosR703Cases(): List<Any?> {
         ),
         listOf("a64-r703-pos-rawmv-gfp-x23", null, xavA64R703RawmvDump("xfn_r703p7", null)),
         listOf("a64-csp-pos-r5ub-fix-step8", null, xavA64CspR5ubDump("xfn_r5ub_p1", true, 8L, null)),
-        listOf("a64-csp-pos-r5ub-fix-step1", null, xavA64CspR5ubDump("xfn_r5ub_p2", true, 1L, null))
+        listOf("a64-csp-pos-r5ub-fix-step1", null, xavA64CspR5ubDump("xfn_r5ub_p2", true, 1L, null)),
+        listOf(
+            "a64-r14-pos-andbm-merge-intp",
+            null,
+            xavA64CspTDump(
+                "xfn_intp_p1",
+                2L,
+                listOf(
+                    listOf("lbl", "xfn_intp_p1"),
+                    listOf("stp-pre", 29L, 30L, 31L, -2L),
+                    listOf("mov-rr", 29L, 31L),
+                    listOf("sub-i", 31L, 31L, 32L),
+                    listOf("movz", 16L, 2L, 0L),
+                    listOf("stp-off", 19L, 16L, 29L, -2L),
+                    listOf("movz", 16L, 7L, 0L),
+                    listOf("stur-x", 16L, 29L, -24L),
+                    listOf("and-bm", 10L, 0L, 0L, 2L),
+                    listOf("cbz", 10L, ".Ljoin"),
+                    listOf("cmp-i", 10L, 6L),
+                    listOf("bcond", "eq", ".Ljoin"),
+                    listOf("b", ".Lskip"),
+                    listOf("lbl", ".Ljoin"),
+                    listOf("cbnz", 10L, ".Lskip"),
+                    listOf("add-i", 19L, 0L, 8L),
+                    listOf("bl", "rt_b_cons"),
+                    listOf("lbl", ".Lskip"),
+                    listOf("ldur-x", 19L, 29L, -16L),
+                    listOf("mov-rr", 31L, 29L),
+                    listOf("ldp-post", 29L, 30L, 31L, 2L),
+                    listOf("ret")
+                )
+            )
+        ),
+        listOf(
+            "a64-r14-pos-cmpi-cmni-fixconst",
+            null,
+            xavA64CspTDump(
+                "xfn_fxc_p1",
+                2L,
+                listOf(
+                    listOf("lbl", "xfn_fxc_p1"),
+                    listOf("stp-pre", 29L, 30L, 31L, -2L),
+                    listOf("mov-rr", 29L, 31L),
+                    listOf("sub-i", 31L, 31L, 32L),
+                    listOf("movz", 16L, 2L, 0L),
+                    listOf("stp-off", 19L, 16L, 29L, -2L),
+                    listOf("movz", 16L, 7L, 0L),
+                    listOf("stur-x", 16L, 29L, -24L),
+                    listOf("cmp-i", 0L, 64L),
+                    listOf("bcond", "eq", ".Lfx"),
+                    listOf("cmn-i", 0L, 32L),
+                    listOf("bcond", "ne", ".Lskip"),
+                    listOf("lbl", ".Lfx"),
+                    listOf("add-i", 19L, 0L, 8L),
+                    listOf("bl", "rt_b_cons"),
+                    listOf("lbl", ".Lskip"),
+                    listOf("ldur-x", 19L, 29L, -16L),
+                    listOf("mov-rr", 31L, 29L),
+                    listOf("ldp-post", 29L, 30L, 31L, 2L),
+                    listOf("ret")
+                )
+            )
+        )
     )
 }
 
@@ -4051,6 +4113,91 @@ private fun xavA64NegR672Cases(): List<Any?> {
                 )
             ),
             "stur-x stores the raw constant 4503599627370495 into a GC slot"
+        ),
+        listOf(
+            "a64-r14-neg-andbm-src-clobber",
+            null,
+            xavA64R14V1(
+                "xfn_intp_n1",
+                2L,
+                listOf(
+                    listOf("lbl", "xfn_intp_n1"),
+                    listOf("stp-pre", 29L, 30L, 31L, -2L),
+                    listOf("mov-rr", 29L, 31L),
+                    listOf("sub-i", 31L, 31L, 32L),
+                    listOf("movz", 16L, 2L, 0L),
+                    listOf("stp-off", 19L, 16L, 29L, -2L),
+                    listOf("movz", 16L, 7L, 0L),
+                    listOf("stur-x", 16L, 29L, -24L),
+                    listOf("and-bm", 10L, 0L, 0L, 2L),
+                    listOf("mov-rr", 0L, 1L),
+                    listOf("cbnz", 10L, ".Lskip"),
+                    listOf("add-i", 19L, 0L, 8L),
+                    listOf("bl", "rt_b_cons"),
+                    listOf("lbl", ".Lskip"),
+                    listOf("ldur-x", 19L, 29L, -16L),
+                    listOf("mov-rr", 31L, 29L),
+                    listOf("ldp-post", 29L, 30L, 31L, 2L),
+                    listOf("ret")
+                )
+            ),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ),
+        listOf(
+            "a64-r14-neg-cmpi-nonfixconst",
+            null,
+            xavA64R14V1(
+                "xfn_fxc_n1",
+                2L,
+                listOf(
+                    listOf("lbl", "xfn_fxc_n1"),
+                    listOf("stp-pre", 29L, 30L, 31L, -2L),
+                    listOf("mov-rr", 29L, 31L),
+                    listOf("sub-i", 31L, 31L, 32L),
+                    listOf("movz", 16L, 2L, 0L),
+                    listOf("stp-off", 19L, 16L, 29L, -2L),
+                    listOf("movz", 16L, 7L, 0L),
+                    listOf("stur-x", 16L, 29L, -24L),
+                    listOf("cmp-i", 0L, 7L),
+                    listOf("bcond", "ne", ".Lskip"),
+                    listOf("add-i", 19L, 0L, 8L),
+                    listOf("bl", "rt_b_cons"),
+                    listOf("lbl", ".Lskip"),
+                    listOf("ldur-x", 19L, 29L, -16L),
+                    listOf("mov-rr", 31L, 29L),
+                    listOf("ldp-post", 29L, 30L, 31L, 2L),
+                    listOf("ret")
+                )
+            ),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ),
+        listOf(
+            "a64-r14-neg-cmpi-fixconst-wrong-pol",
+            null,
+            xavA64R14V1(
+                "xfn_fxc_n2",
+                2L,
+                listOf(
+                    listOf("lbl", "xfn_fxc_n2"),
+                    listOf("stp-pre", 29L, 30L, 31L, -2L),
+                    listOf("mov-rr", 29L, 31L),
+                    listOf("sub-i", 31L, 31L, 32L),
+                    listOf("movz", 16L, 2L, 0L),
+                    listOf("stp-off", 19L, 16L, 29L, -2L),
+                    listOf("movz", 16L, 7L, 0L),
+                    listOf("stur-x", 16L, 29L, -24L),
+                    listOf("cmp-i", 0L, 64L),
+                    listOf("bcond", "eq", ".Lskip"),
+                    listOf("add-i", 19L, 0L, 8L),
+                    listOf("bl", "rt_b_cons"),
+                    listOf("lbl", ".Lskip"),
+                    listOf("ldur-x", 19L, 29L, -16L),
+                    listOf("mov-rr", 31L, 29L),
+                    listOf("ldp-post", 29L, 30L, 31L, 2L),
+                    listOf("ret")
+                )
+            ),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
         )
     )
 }

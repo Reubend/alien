@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 157 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1973,9 +1973,28 @@ export function xaBeA64SvScanBlks(blks: unknown, i: unknown, n: unknown, fnLblMa
   }
 }
 
+/** True when `blks[i..n)` contains at least one `ret` or `tailcall*` exit (excludes 0-exit noreturn functions). */
+// local
+function xaBeA64SvHasExitP(blks: unknown, i: unknown, n: unknown): unknown {
+  if ((i >= n)) {
+    return null;
+  } else {
+    const tm = xaAirBlkTerm(xaAirVBlkAt(blks, i));
+    const top = ((tm === null) ? "" : xaBeA64OpStr(xaAirTermOp(tm)));
+    if ((al_equal(top, "ret") ||
+      al_equal(top, "tailcall") ||
+      al_equal(top, "tailcall.u") ||
+      al_equal(top, "tailcall.rt"))) {
+      return true;
+    } else {
+      return xaBeA64SvHasExitP(blks, al_wrap((i + 1n)), n);
+    }
+  }
+}
+
 /**
  * Initial optimistic scan over `funcs`, returning `(cons sv-map dep-alist)` for greatest-fixpoint single-value pruning.
- * `raw-mv` functions omit `[x28+224]` clears on `ret`, so they never enter `sv-m`.
+ * `raw-mv`, `sv-nomv*`, multi-value, `var-results`, and `noreturn`/0-exit functions never enter `sv-m`.
  */
 export function xaBeA64SvInitLoop(funcs: unknown, fnLblMap: unknown, svM: unknown, deps: unknown): unknown {
   if ((funcs === null)) {
@@ -1983,11 +2002,17 @@ export function xaBeA64SvInitLoop(funcs: unknown, fnLblMap: unknown, svM: unknow
   } else {
     const fn = head(funcs);
     const blks = xaAirFnBlocks(fn);
+    const nb = xaAirVNblks(blks);
+    const attrs = xaAirFnAttrs(fn);
     const flbl = xaBeA64FnLbl(xaAirFnName(fn), fnLblMap);
     const sr = (
-      al_truthy(xaAirFnNoSvClearP(fn))
+      (al_truthy(xaAirFnNoSvClearP(fn)) ||
+        (xaListLen(xaAirFnRets(fn)) > 1n) ||
+        al_truthy(xaAirVHasAttrP(attrs, "var-results")) ||
+        al_truthy(xaAirVHasAttrP(attrs, "noreturn")) ||
+        (!(al_truthy(xaBeA64SvHasExitP(blks, 0n, nb)))))
         ? cons(null, null)
-        : xaBeA64SvScanBlks(blks, 0n, xaAirVNblks(blks), fnLblMap, null)
+        : xaBeA64SvScanBlks(blks, 0n, nb, fnLblMap, null)
     );
     if (al_truthy(head(sr))) {
       return xaBeA64SvInitLoop(tail(funcs), fnLblMap, mapPut(svM, flbl, true), ((tail(sr) === null) ? deps : cons(cons(flbl, tail(sr)), deps)));
