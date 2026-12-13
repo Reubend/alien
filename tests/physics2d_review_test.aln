@@ -355,6 +355,56 @@
          (y (g/Vec2-y (p/body-position (pvec-ref (p/world-bodies w) 3)))))
     (require (f64= y 3.333333333333335e-21) "v8 warm rod-collapse drifted from generic bits")))
 
+;; Verifies disjoint in-register v8 PGS parity (contacts + sb-cen rods + extreme-d2 guard + quarter-circle rotated AABB).
+(def- v8-disj-and-qtrig-ok () -> bool
+  (let* ((z (xy 0.0 0.0)) (lim (p/default-limits)) (dt (f64/ 1.0 60.0))
+         (fl (p/make-body (g/Box 30.0 0.5) (xy 0.0 -0.5) 0.0 z 0.0 0.0 0.0 0.4 0.1))
+         (d1 (p/make-body (g/Circle 0.5) (xy -3.0 0.49) 0.0 (xy 0.2 -0.5) 0.0 1.0 2.0 0.4 0.1))
+         (d2 (p/make-body (g/Circle 0.5) (xy 3.0 0.49) 0.0 (xy -0.2 -0.5) 0.0 1.0 2.0 0.4 0.1))
+         (anc (p/make-body (g/Box 0.2 0.2) (xy 0.0 8.0) 0.0 z 0.0 0.0 0.0 0.0 0.0))
+         (bob (p/make-body (g/Circle 0.25) (xy 0.6 7.2) 0.0 z 0.0 1.0 2.0 0.0 0.0))
+         (wd (step-n (world! (p/world-new (vec fl d1 d2 anc bob) (vec (p/distance-joint 3 4 z z 1.0)) (xy 0.0 -9.81) lim)) dt 0 30))
+         (bs (p/world-bodies wd))
+         (y1 (g/Vec2-y (p/body-position (pvec-ref bs 1))))
+         (y2 (g/Vec2-y (p/body-position (pvec-ref bs 2))))
+         (bp (p/body-position (pvec-ref bs 4)))
+         (rlen (f64sqrt (f64+ (f64* (g/Vec2-x bp) (g/Vec2-x bp)) (f64* (f64- (g/Vec2-y bp) 8.0) (f64- (g/Vec2-y bp) 8.0)))))
+         (rb1 (p/make-body (g/Box 2.0 1.0) (xy 0.0 0.0) 990000000.0 z 0.0 0.0 0.0 0.0 0.0))
+         (rb2 (p/make-body (g/Circle 0.5) (xy 0.0 1.5) 0.0 z 0.0 1.0 1.0 0.0 0.0))
+         (wq (world! (p/world-new (vec rb1 rb2) (vec) z lim)))
+         (pq (match (p/world-broadphase wq) ((r/Ok xs) xs) ((r/Err e) (error e))))
+         (ex-a (p/make-body (g/Circle 0.1) (xy 0.0 0.0) 0.0 z 0.0 0.0 0.0 0.0 0.0))
+         (ex-b (p/make-body (g/Circle 0.1) (xy 100000.0 0.0) 0.0 z 0.0 1.0 1.0 0.0 0.0))
+         (wex (world! (p/world-step (world! (p/world-new (vec ex-a ex-b) (vec (p/distance-joint 0 1 z z 100000.0)) z lim)) 0.01)))
+         (ex-x (g/Vec2-x (p/body-position (pvec-ref (p/world-bodies wex) 1)))))
+    (require (and (f64> y1 0.45) (f64< y1 0.55) (f64> y2 0.45) (f64< y2 0.55)) "disj v8 contacts drifted")
+    (require (and (f64> rlen 0.98) (f64< rlen 1.02)) "disj v8 sb-cen rod length drifted")
+    (require (fx= (len pq) 1) "large positive box angle qtrig broadphase missed overlap")
+    (require (f64= ex-x 100000.0) "exact-rest disj sb-cen rod drifted")
+    t))
+
+;; Pins conservative rotated-box SAP bounds: a box resting exactly on a floor at its lowest placed vertex (positioned via the
+;; public body-aabb) must stay a broadphase pair and a solved contact, so the box does not free-fall for a step.
+(def- qtrig-touch-ok () -> bool
+  (let* ((z (xy 0.0 0.0)) (lim (p/default-limits))
+         (cases (list (list 2.3883778622580336 -5.0 4.0 1.0 1.0 0.5) (list 0.5469068774501371 1.0 3.0 1.0 2.0 0.5)
+                      (list -1.454620561699749 0.0 1.0 0.6 2.0 1.0) (list 5.206274570911087 4.0 7.0 1.201177 1.0 1.0))))
+    (qtrig-touch-loop cases z lim)))
+
+;; Checks each (floor-y x y angle hx hy) touch case.
+(def- qtrig-touch-loop ((cs (list (list f64))) (z g/Vec2) (lim p/PhysicsLimits)) -> bool
+  (if (null cs) t
+    (let* ((c (car cs)) (fy (car c)) (x (car (cdr c))) (y (car (cdr (cdr c)))) (ang (car (cdr (cdr (cdr c)))))
+           (hx (car (cdr (cdr (cdr (cdr c)))))) (hy (car (cdr (cdr (cdr (cdr (cdr c)))))))
+           (fl (p/make-body (g/Box 10.0 0.5) (xy x fy) 0.0 z 0.0 0.0 0.0 0.0 0.0))
+           (bx (p/make-body (g/Box hx hy) (xy x y) ang z 0.0 1.0 1.0 0.0 0.0))
+           (w (world! (p/world-new (vec fl bx) (vec) (xy 0.0 -9.81) lim)))
+           (np (match (p/world-broadphase w) ((r/Ok xs) (len xs)) ((r/Err e) (error e))))
+           (vy (g/Vec2-y (p/body-velocity (pvec-ref (p/world-bodies (world! (p/world-step w (f64/ 1.0 60.0)))) 1)))))
+      (require (fx= np 1) "rotated box resting on a floor vertex missing from broadphase")
+      (require (f64> vy -0.1) "rotated box resting on a floor vertex free-fell (missed touching contact)")
+      (qtrig-touch-loop (cdr cs) z lim))))
+
 (def main () -> str
   (h1-face)
   (h1-wall)
@@ -375,5 +425,7 @@
   (v8-disk-predicate-ok)
   (subnormal-rest-rod-ok)
   (v8-warm-rod-collapse-ok)
+  (v8-disj-and-qtrig-ok)
+  (qtrig-touch-ok)
   (cat "APEX_60_DRIFT=" (f64->str (m3-apex-60)) " APEX_240_DRIFT=" (f64->str (m3-apex-240))
     " MAX_TUMBLE_LOSS=" (f64->str (m4-tumble)) " PHYSICS2D_REVIEW_OK"))

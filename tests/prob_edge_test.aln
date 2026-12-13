@@ -366,6 +366,20 @@
          (match c7 ((r/Err _) nil) ((r/Ok ch) (and (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 1792) (fx> (mc/mcmcchain-accepted ch) 100))))
          (match c10 ((r/Err _) nil) ((r/Ok ch) (and (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 2550) (fx> (mc/mcmcchain-accepted ch) 100)))))))
 
+;; Verifies fused PTW HMC kernels across all mod-4 remainder lanes (d=1, 2, 3, 5, 7, 10, 11) and 256-D GC64K cap.
+(def- hmc-ptw-rem-and-256d-ok? () -> bool
+  (let* ((l (p/prob-limits))
+         (c2 (mc/mcmc-hmc wide-target (f64-vec-make 2 0.15) (mc/mcmc-hmc-options 4 40 0.2 3 nil) 21 0 l))
+         (c3 (mc/mcmc-hmc wide-target (f64-vec-make 3 0.15) (mc/mcmc-hmc-options 4 40 0.2 3 nil) 22 0 l))
+         (c5 (mc/mcmc-hmc wide-target (f64-vec-make 5 0.15) (mc/mcmc-hmc-options 4 40 0.2 3 nil) 23 0 l))
+         (c11 (mc/mcmc-hmc wide-target (f64-vec-make 11 0.15) (mc/mcmc-hmc-options 4 40 0.2 3 nil) 24 0 l))
+         (c256 (mc/mcmc-hmc wide-target (f64-vec-make 256 0.05) (mc/mcmc-hmc-options 0 120 0.1 2 nil) 25 0 l)))
+    (and (match c2 ((r/Err _) nil) ((r/Ok ch) (and (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 80) (fx> (mc/mcmcchain-accepted ch) 15))))
+         (match c3 ((r/Err _) nil) ((r/Ok ch) (and (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 120) (fx> (mc/mcmcchain-accepted ch) 15))))
+         (match c5 ((r/Err _) nil) ((r/Ok ch) (and (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 200) (fx> (mc/mcmcchain-accepted ch) 15))))
+         (match c11 ((r/Err _) nil) ((r/Ok ch) (and (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 440) (fx> (mc/mcmcchain-accepted ch) 15))))
+         (match c256 ((r/Err _) nil) ((r/Ok ch) (and (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 30720) (fx> (mc/mcmcchain-accepted ch) 30)))))))
+
 ;; Runs every invalid trial under a pure compilation; any raise fails the enclosing process.
 (def main () -> str
   (let ((review (main-review)))
@@ -383,6 +397,7 @@
       ((not (bin-ve-work-monotone-ok?)) "binary VE static-order work-limit regression")
       ((not (hmc-wide-chunk-ok?)) "hmc wide-chunk arena regression")
       ((not (hmc-fused-boundaries-ok?)) "hmc fused leapfrog boundary regression")
+      ((not (hmc-ptw-rem-and-256d-ok?)) "hmc PTW remainder and 256-D GC64K regression")
       ((or (fx< (len review) 14) (not (equal (sub review 0 14) "PROB_REVIEW_OK"))) review)
       (t (let ((done (fuzz 0 60000 (rng/rng-from-seed 9037021))))
            (if (fx= done 60000) "PROB_EDGE_OK 60000 invalid trials; 0 raises"
