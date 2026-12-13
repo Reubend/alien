@@ -1451,7 +1451,7 @@
 (def- xa-air-opt-l-sl-tail-loop-fn (fn lcands)
   (let* ((blks (xa-air-fn-blocks fn))
          (nb (vec-len blks)))
-    (if (or (not (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "loop-opt"))
+    (if (or (not (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "loop-opt")) (xa-air-ipa-top-init-p fn)
             (not (mapp (xa-air-fn-valtbl fn)))
             (not (mapp (xa-air-fn-blkidx fn)))
             (fx> nb 56)

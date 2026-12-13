@@ -92,9 +92,10 @@
   (let ((b (fmt-fn-body dis fname)))
     (fx+ (fmt-count b "minsd" 0 0) (fmt-count b "maxsd" 0 0))))
 
-;; Lane 1b: in a -g -O2 build of bench/f64_branchy_bench.aln, clamp-loop and pip-edges select with minsd / maxsd
-;; while the loop-carried running min/max reduction (minmax-loop) and the max that psor-sweep stores and reads back on
-;; the next row (a recurrence through memory) keep their predictable branches.
+;; Lane 1b: in a -g -O2 build of bench/f64_branchy_bench.aln, clamp-loop and pip-edges select with minsd / maxsd,
+;; minmax-loop auto-vectorizes its running min/max reduction with minpd / maxpd (using 4 scalar minsd/maxsd only in its
+;; post-loop horizontal lane reduction while its scalar tail loops keep predicted branches), and the max that psor-sweep
+;; stores and reads back on the next row (a recurrence through memory) keeps its predictable branch.
 (def- fmt-lane-shapes ((tmp str) (od (? str))) -> bool (!io !exec)
   (if (null od)
     (fmt-skip "f64 min/max: branchy-bench select shapes" "objdump")
@@ -102,15 +103,25 @@
            (c (sh/exec-cmd (list "./build/alien" "-O2" "-g" "--strict-types" "--file" "bench/f64_branchy_bench.aln"
                                  "--bin" bin) ""))
            (dis (if (= (at c 0) 0) (at (sh/exec-cmd (list od "-d" "--no-show-raw-insn" bin) "") 1) ""))
+           (mm-b (fmt-fn-body dis "minmax-loop"))
            (k-mm (fmt-fn-mm dis "minmax-loop"))
+           (k-mpd (fmt-count mm-b "minpd" 0 0))
+           (k-xpd (fmt-count mm-b "maxpd" 0 0))
            (k-ps (fmt-fn-mm dis "psor-sweep"))
            (k-cl (fmt-fn-mm dis "clamp-loop"))
            (k-pip (fmt-fn-mm dis "pip-edges")))
-      (fmt-check (cat "f64 min/max: clamp-loop " (str k-cl) " and pip-edges " (str k-pip)
-                      " minsd/maxsd, the minmax-loop reduction and the psor-sweep memory recurrence keep their branches ("
-                      (str k-mm) ", " (str k-ps) ")")
-        (and (fx> (len (fmt-fn-body dis "minmax-loop")) 0) (fx> (len (fmt-fn-body dis "psor-sweep")) 0) (fx= k-mm 0)
-             (fx= k-ps 0) (fx>= k-cl 1) (fx>= k-pip 2))))))
+      (fmt-check
+        (cat "f64 min/max: clamp-loop " (str k-cl) " and pip-edges " (str k-pip)
+             " minsd/maxsd, minmax-loop SIMD minpd/maxpd (" (str k-mpd) "/" (str k-xpd)
+             ", epilogue minsd/maxsd=" (str k-mm) ") and psor-sweep keeps its branch (" (str k-ps) ")")
+        (and (fx> (len mm-b) 0)
+          (fx> (len (fmt-fn-body dis "psor-sweep")) 0)
+          (fx>= k-mpd 1)
+          (fx>= k-xpd 1)
+          (fx= k-mm 4)
+          (fx= k-ps 0)
+          (fx>= k-cl 1)
+          (fx>= k-pip 2))))))
 
 ;; ALLOC_BYTES from a --gc-stats run's stderr, or -1.
 (def- fmt-alloc-bytes ((txt str)) -> i64

@@ -1952,7 +1952,7 @@
     (let* ((fn (car fns))
            (attrs (xa-air-fn-attrs fn))
            (blocks (xa-air-fn-blocks fn))
-           (nfn (if (and (xa-air-opt-licm-tag-p attrs "loop-opt")
+           (nfn (if (and (xa-air-opt-licm-tag-p attrs "loop-opt") (not (xa-air-ipa-top-init-p fn))
                          (not (xa-air-v-has-attr-p attrs "wproof-body"))
                          (not (xa-air-opt-has-handler-p blocks 0 (vec-len blocks))))
                   (xa-air-opt-ll-fn-loop fn cands 8 140)
