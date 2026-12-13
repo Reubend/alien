@@ -308,6 +308,26 @@
       (cat (bits c1) ":" (bits c2) ":" (bits c3) ":" (bits c4))
       (error "unexpected xrd fast-path pattern result"))))
 
+;; Verifies extreme-intensity and narrow-width patterns avoid premultiply and combined-Lorentzian f64 overflow.
+(def- review-xrd-extreme-pattern ((lim l/CrystLimits)) -> str
+  (let* ((p1 (list (vec '__struct_cryst_xrd/crystpeak 10.0 1e305 2)))
+         (p3a (list (vec '__struct_cryst_xrd/crystpeak 10.0 1e300 2)
+                    (vec '__struct_cryst_xrd/crystpeak 20.0 1e300 2)
+                    (vec '__struct_cryst_xrd/crystpeak 30.0 1e300 2)))
+         (p3b (list (vec '__struct_cryst_xrd/crystpeak 10.0 1e160 2)
+                    (vec '__struct_cryst_xrd/crystpeak 20.0 1e160 2)
+                    (vec '__struct_cryst_xrd/crystpeak 30.0 1e160 2)))
+         (pg (list (vec '__struct_cryst_xrd/crystpeak 5.0 1e305 2)))
+         (o1 (ok (x/cryst-xrd-pattern p1 50.0 1.0 10 1e-10 0.5 lim)))
+         (o2 (ok (x/cryst-xrd-pattern p3a 50.0 1.0 100 1.0 1.0 lim)))
+         (o3 (ok (x/cryst-xrd-pattern p3b 50.0 1.0 100 1e-29 0.5 lim)))
+         (o4 (ok (x/cryst-xrd-pattern pg 5.0000000016 1e-10 20 1e-10 0.0 lim)))
+         (c1 (relative "extreme 1-peak lor" (f64-vec-ref o1 0) 4.973591971621729e+290 1e-12))
+         (c2 (relative "extreme 3-peak lor w1" (f64-vec-ref o2 0) 6.738848502473097e+296 1e-12))
+         (c3 (relative "extreme 3-peak pv w1e-29" (f64-vec-ref o3 0) 3.3709901140991724e+127 1e-12))
+         (c4 (relative "extreme unscaled gauss" (f64-vec-ref o4 0) 5225179.564886014 1e-12)))
+    (cat (bits c1) ":" (bits c2) ":" (bits c3) ":" (bits c4))))
+
 ;; Runs every oracle and emits the underlying values, not just a fixed success string.
 (def main () -> str
   (let ((lim (l/cryst-default-limits)))
@@ -315,7 +335,8 @@
       (lattice-systems '(cubic tetragonal orthorhombic hexagonal rhombohedral monoclinic triclinic) "duality") "\n"
       (more-lattice lim) "\n" (powder lim) "\n" (bands lim) "\n" (delta-comb) "\n"
       (review-neutral) "\n" (review-lp) "\n" (review-cell) "\n" (review-obtuse-triclinic) "\n"
-      (review-xrd-edges lim) "\n" (review-xrd-fastpaths lim) "\n" (review-reduction) "\n" (review-entropy) "\n"
+      (review-xrd-edges lim) "\n" (review-xrd-fastpaths lim) "\n" (review-xrd-extreme-pattern lim) "\n"
+      (review-reduction) "\n" (review-entropy) "\n"
       (debye '((0.0001 2.3378181848160585e-10 5.8445454620401462e-15 7.7927272827201950e-11)
         (0.001 2.3378181848160585e-7 5.8445454620401462e-11 7.7927272827201950e-8)
         (0.01 0.00023378181848160585 5.8445454620401462e-7 0.000077927272827201950)

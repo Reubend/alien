@@ -682,6 +682,29 @@
                     (t (f64* 0.01 (f64 (fx+ 1 (fxmod i u))))))))
       (build-visco-dts (fx+ i 1) n u (f64-vec-set out i dt)))))
 
+;; Verify high-backstress near-pole Voce+AF J2 steps guard refinement residual and tangent Neumann dr accurately.
+(def- test-j2-near-pole-guard ((lim hy/MatLimits)) -> f64
+  (let* ((m0 (ok (pl/mat-j2-material 260.0 0.3 100.0 0.0 10.0 0.1 1000.0 10.0)))
+         (chk (lambda ((a f64) (e0 f64)) -> f64
+                (let* ((a0 (f64* 0.6666666666666666 a)) (a1 (f64* -0.3333333333333333 a))
+                       (al (fvec a0 a1 (f64- 0.0 (f64+ a0 a1)) 0.0 0.0 0.0))
+                       (st (ok (pl/mat-j2-state (f64-vec-make 6 0.0) al 0.0)))
+                       (ev (fvec e0 (f64* -0.5 e0) (f64* -0.5 e0) 0.0 0.0 0.0))
+                       (rr (ok (pl/mat-j2-return m0 st ev)))
+                       (hh (ok (pl/mat-j2-history m0 st ev lim)))
+                       (dgr (pl/j2returnresult-dgamma rr))
+                       (dgh (f64-vec-ref (pl/j2history-dgammas hh) 0))
+                       (dge (f64/ (absf (f64- dgr dgh)) dgr))
+                       (tr (f64-vec-ref (pl/j2returnresult-tangent rr) 0))
+                       (th (f64-vec-ref (pl/j2history-tangents hh) 0))
+                       (te (f64/ (absf (f64- tr th)) (absf tr))))
+                  (maxf dge te))))
+         (e1 (chk 130.0999 0.7669996666677207))
+         (e2 (chk 130.09999 0.7669999666667)))
+    (if (and (f64< e1 2e-4) (f64< e2 2e-3))
+      (maxf e1 e2)
+      (error (cat "J2 near-pole refinement guard failed: e1=" (str e1) " e2=" (str e2))))))
+
 ;; Verify adversarial edge regressions: non-zero-trace J2 eps_p, overflow-trace rejection, stiff kinematic residual check,
 ;; subnormal visco dt/tau decay accuracy, and non-deviatoric initial visco state parity.
 (def- test-adversarial-edge-parity ((lim hy/MatLimits)) -> str
@@ -699,6 +722,7 @@
          (e-stiff (fvec 0.006 -0.0018 -0.0018 0.003 0.0 0.0))
          (h-stiff (ok (pl/mat-j2-history m-stiff (pl/mat-j2-state-zero) e-stiff lim)))
          (e-m2 (j2-ref-check m-stiff (pl/mat-j2-state-zero) e-stiff h-stiff 0 1 0.0))
+         (e-pole (test-j2-near-pole-guard lim))
          ;; M3: subnormal dt/tau (dt = 5e-324, tau = 1/3) matches mat-visco-step across 8 steps.
          (pm1 (ok (vi/mat-prony-model 1000.0 2500.0 (fvec 0.5) (fvec (f64/ 1.0 3.0)) lim)))
          (e8 (build-cyclic-eps 0 8 0.002 (f64-vec-make 48 0.0)))
@@ -713,7 +737,8 @@
          (h-nd (ok (vi/mat-visco-history pm-nd vs-nd e8 dt-nd lim)))
          (e-m4 (visco-ref-check pm-nd vs-nd e8 dt-nd h-nd 0 8 0.0)))
     (if (and m1b-err (f64< e-m2 1e-11))
-      (cat " ADV_OK m1a=" (str (maxf e-m1a ep2-keep)) " m2=" (str e-m2) " m3=" (str e-m3) " m4=" (str e-m4))
+      (cat " ADV_OK m1a=" (str (maxf e-m1a ep2-keep)) " m2=" (str e-m2) " pole=" (str e-pole)
+           " m3=" (str e-m3) " m4=" (str e-m4))
       (error (cat "Adversarial edge parity failed: m1b=" (str m1b-err) " m2=" (str e-m2))))))
 
 ;; Verify tiled constitutive fast paths: 16-GP Ogden tiles, 32-step J2 HH4_R(0)/R-Newton/cold paths, and 64-step visco 5D/dedup paths.
