@@ -1967,7 +1967,8 @@ func xaAirLExtBytesNogcRtP(rtName any) any {
 		alEqual(rtName, "rt_mut_bytes_copy_from") ||
 		alEqual(rtName, "rt_mut_bytes_swizzle4") ||
 		alEqual(rtName, "rt_mut_bytes_color_conv") ||
-		alEqual(rtName, "rt_mut_bytes_png_unfilter"))
+		alEqual(rtName, "rt_mut_bytes_png_unfilter") ||
+		alEqual(rtName, "rt_mut_bytes_yuv420_to_rgba"))
 }
 
 // Runtime call completion for finished call arguments, choosing tail, multi-value, FFI, and plain call emission.

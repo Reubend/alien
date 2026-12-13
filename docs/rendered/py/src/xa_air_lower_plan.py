@@ -1397,7 +1397,13 @@ def xa_air_l_ext_bytes_nogc_rt_p(rt_name):
                                                                             al_equal(rt_name, "rt_mut_bytes_copy_from") or
                                                                             (
                                                                                 al_equal(rt_name, "rt_mut_bytes_swizzle4") or
-                                                                                (al_equal(rt_name, "rt_mut_bytes_color_conv") or al_equal(rt_name, "rt_mut_bytes_png_unfilter"))
+                                                                                (
+                                                                                    al_equal(rt_name, "rt_mut_bytes_color_conv") or
+                                                                                    (
+                                                                                        al_equal(rt_name, "rt_mut_bytes_png_unfilter") or
+                                                                                        al_equal(rt_name, "rt_mut_bytes_yuv420_to_rgba")
+                                                                                    )
+                                                                                )
                                                                             )
                                                                         )
                                                                     )

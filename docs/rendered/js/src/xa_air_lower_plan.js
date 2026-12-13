@@ -1444,7 +1444,13 @@ function xaAirLExtBytesNogcRtP(rtName) {
                                       al_equal(rtName, "rt_mut_bytes_copy_from") ||
                                       (
                                         al_equal(rtName, "rt_mut_bytes_swizzle4") ||
-                                        (al_equal(rtName, "rt_mut_bytes_color_conv") || al_equal(rtName, "rt_mut_bytes_png_unfilter"))
+                                        (
+                                          al_equal(rtName, "rt_mut_bytes_color_conv") ||
+                                          (
+                                            al_equal(rtName, "rt_mut_bytes_png_unfilter") ||
+                                            al_equal(rtName, "rt_mut_bytes_yuv420_to_rgba")
+                                          )
+                                        )
                                       )
                                     )
                                   )

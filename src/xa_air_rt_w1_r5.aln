@@ -1569,12 +1569,19 @@
              (portable
                (let ((fl i64 (call "rt_w1f_media_hw_flags")))
                  (if (!= (and fl 4) 0) (set! use_hw 2) (if (!= (and fl 8) 0) (set! use_hw 1))))))
-           ;; Whole-plane (rb==0) or 1-row sliding-window (rb==1/2 at slot 1, incl. paired U+V is_y==2!) x86-64 fast path!
+           ;; Whole-plane (rb==0) or 1-row sliding-window (rb==1/2 at slot 1, incl. paired U+V is_y==2!) fast path!
            (if (!= use_hw 0)
              (impl
                (wasm32 (progn))
                (windows (progn))
-               (aarch64 (progn))
+               (aarch64
+                 (let* ((ft i64 (if (== rb 2) 1 0))
+                        (base_p i64 (if (!= sl_mode 0) (+ dp_b (* sz st)) dp_b))
+                        (cmd i64 (or 720896 (or (shl (if (== is_y 1) 1 0) 20)
+                                                (or (shl mbw 21) (or (shl rows 32)
+                                                                     (or (shl ft 43) (shl paired 44))))))))
+                   (call-void "rt_r5_vp8_lpf_hw" cmd base_p st mp_b)
+                   (ret out)))
                (portable
                  (let* ((ft i64 (if (== rb 2) 1 0))
                         (base_p i64 (if (!= sl_mode 0) (+ dp_b (* sz st)) dp_b))
@@ -1687,7 +1694,10 @@
              (impl
                (wasm32 (progn))
                (windows (progn))
-               (aarch64 (progn))
+               (aarch64
+                 (if (!= (and (call "rt_w1f_media_hw_flags") 4) 0)
+                   (let ((fbm i64 (or 589824 (shl send 20))))
+                     (call-void "rt_r5_vp8_lpf_hw" fbm dp rp p0_off))))
                (portable
                  (let ((fl i64 (call "rt_w1f_media_hw_flags")))
                    (if (!= (and fl 12) 0)
@@ -1800,7 +1810,11 @@
                        (if (or (u> (and nzb 15) 8) (u> (shr nzb 4) 8)) (set! ok 0)))
                      (set! k (+ k 1)))
                    (if (== ok 1)
-                     (impl (wasm32 (progn)) (windows (progn)) (aarch64 (progn))
+                     (impl (wasm32 (progn)) (windows (progn))
+                       (aarch64
+                         (if (and (== mode 0) (!= (and (call "rt_w1f_media_hw_flags") 4) 0))
+                           (let ((fbm i64 (or 65536 (or (shl doff 20) (or (shl mbw0 21) (shl roff 32))))))
+                             (call-void "rt_r5_vp8_lpf_hw" fbm dp rp pp))))
                        (portable
                          (let ((fl i64 (call "rt_w1f_media_hw_flags")))
                            (if (!= (and fl 12) 0)

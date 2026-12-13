@@ -1661,7 +1661,8 @@ func xaAirH2lInstKind(_ op: Any?, _ args: Any?, _ facts: Any?, _ kindMap: Any?, 
             rtn == "rt_mut_bytes_copy_from" ||
             rtn == "rt_mut_bytes_swizzle4" ||
             rtn == "rt_mut_bytes_color_conv" ||
-            rtn == "rt_mut_bytes_png_unfilter") {
+            rtn == "rt_mut_bytes_png_unfilter" ||
+            rtn == "rt_mut_bytes_yuv420_to_rgba") {
             return "mut-bytes"
         } else if rtn == "rt_ext_bytes_to_str" {
             return "string"

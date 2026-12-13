@@ -1761,7 +1761,8 @@ private fun xaAirLExtBytesNogcRtP(rtName: Any?): Any? {
         rtName == "rt_mut_bytes_copy_from" ||
         rtName == "rt_mut_bytes_swizzle4" ||
         rtName == "rt_mut_bytes_color_conv" ||
-        rtName == "rt_mut_bytes_png_unfilter")
+        rtName == "rt_mut_bytes_png_unfilter" ||
+        rtName == "rt_mut_bytes_yuv420_to_rgba")
 }
 
 // Runtime call completion for finished call arguments, choosing tail, multi-value, FFI, and plain call emission.

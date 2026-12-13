@@ -2522,6 +2522,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     } else {
       return int64_t{1};
     }
+  } else if (al_equal(argc, int64_t{9}) && al_equal(hn, "mut-bytes-yuv420-to-rgba!")) {
+    if (al_equal(idx, int64_t{0})) {
+      return "mut-bytes";
+    } else if (al_equal(idx, int64_t{2}) || al_equal(idx, int64_t{3}) || al_equal(idx, int64_t{4})) {
+      return int64_t{0};
+    } else {
+      return int64_t{1};
+    }
   } else {
     return int64_t{0};
   }

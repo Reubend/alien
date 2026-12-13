@@ -665,6 +665,7 @@ xa_air_rt_bclo_table_b(M1) ->
             ["mut_bytes_swizzle4", 6, "rt_mut_bytes_swizzle4"],
             ["mut_bytes_color_conv", 9, "rt_mut_bytes_color_conv"],
             ["mut_bytes_png_unfilter", 9, "rt_mut_bytes_png_unfilter"],
+            ["mut_bytes_yuv420_to_rgba", 9, "rt_mut_bytes_yuv420_to_rgba"],
             ["ext_bytes_u8_at", 2, "rt_ext_bytes_u8_at"],
             ["ext_bytes_u16_at", 2, "rt_ext_bytes_u16_at"],
             ["ext_bytes_u32_at", 2, "rt_ext_bytes_u32_at"],

@@ -127,6 +127,81 @@ def xa_air_rt_w1r5_hw_stubs():
         ],
         [
             sym("routine"),
+            "rt_r5_media_ext_hw",
+            [
+                [sym("fbm"), sym("i64")],
+                [sym("dp"), sym("i64")],
+                [sym("rp"), sym("i64")],
+                [sym("pp"), sym("i64")],
+                [sym("rb"), sym("i64")]
+            ],
+            sym("->"),
+            [sym("i64")],
+            [sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-media-hw")],
+            [sym("ret"), 0]
+        ],
+        [
+            sym("routine"),
+            "rt_r5_inflate_hw",
+            [
+                [sym("fbm"), sym("i64")],
+                [sym("dp"), sym("i64")],
+                [sym("rp"), sym("i64")],
+                [sym("pp"), sym("i64")],
+                [sym("rb"), sym("i64")]
+            ],
+            sym("->"),
+            [sym("i64")],
+            [sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-media-hw")],
+            [sym("ret"), 0]
+        ],
+        [
+            sym("routine"),
+            "rt_r5_color_hw",
+            [
+                [sym("fbm"), sym("i64")],
+                [sym("dp"), sym("i64")],
+                [sym("rp"), sym("i64")],
+                [sym("pp"), sym("i64")],
+                [sym("rb"), sym("i64")]
+            ],
+            sym("->"),
+            [sym("i64")],
+            [sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-media-hw")],
+            [sym("ret"), 0]
+        ],
+        [
+            sym("routine"),
+            "rt_r5_jdec_hw",
+            [
+                [sym("fbm"), sym("i64")],
+                [sym("dp"), sym("i64")],
+                [sym("rp"), sym("i64")],
+                [sym("pp"), sym("i64")],
+                [sym("rb"), sym("i64")]
+            ],
+            sym("->"),
+            [sym("i64")],
+            [sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-media-hw")],
+            [sym("ret"), 0]
+        ],
+        [
+            sym("routine"),
+            "rt_r5_jenc_hw",
+            [
+                [sym("fbm"), sym("i64")],
+                [sym("dp"), sym("i64")],
+                [sym("rp"), sym("i64")],
+                [sym("pp"), sym("i64")],
+                [sym("rb"), sym("i64")]
+            ],
+            sym("->"),
+            [sym("i64")],
+            [sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-media-hw")],
+            [sym("ret"), 0]
+        ],
+        [
+            sym("routine"),
             "rt_r5_vp8l_xform_hw",
             [
                 [sym("opm"), sym("i64")],
@@ -802,7 +877,7 @@ def xa_air_rt_w1r5_pal8_rows_routine():
                                         sym("hd"),
                                         [
                                             sym("call"),
-                                            "rt_r5_png_unfilter_hw",
+                                            "rt_r5_media_ext_hw",
                                             [sym("or"), 55, [sym("shl"), sym("nrows"), 12]],
                                             sym("dp"),
                                             sym("rp"),
@@ -1305,7 +1380,7 @@ def xa_air_rt_w1r5_media_row_ext_routine():
                                             [
                                                 sym("hd"),
                                                 sym("i64"),
-                                                [sym("call"), "rt_r5_png_unfilter_hw", sym("fbm"), sym("dp"), sym("rp"), sym("pp"), sym("rb")]
+                                                [sym("call"), "rt_r5_media_ext_hw", sym("fbm"), sym("dp"), sym("rp"), sym("pp"), sym("rb")]
                                             ]
                                         ],
                                         [
@@ -3038,7 +3113,7 @@ def xa_air_rt_w1r5_vp8_fancy_strip_routine():
                                             [
                                                 sym("hd"),
                                                 sym("i64"),
-                                                [sym("call"), "rt_r5_png_unfilter_hw", sym("fbm"), sym("dp_r"), sym("yp_r"), sym("u0p"), sym("rb")]
+                                                [sym("call"), "rt_r5_color_hw", sym("fbm"), sym("dp_r"), sym("yp_r"), sym("u0p"), sym("rb")]
                                             ]
                                         ],
                                         [sym("if"), [sym(">"), sym("hd"), 0], [sym("set!"), sym("done"), sym("hd")]]
@@ -3366,7 +3441,7 @@ def xa_air_rt_w1r5_color_strip420_routine():
                                             [
                                                 sym("hd"),
                                                 sym("i64"),
-                                                [sym("call"), "rt_r5_png_unfilter_hw", sym("fbm"), sym("dp_r"), sym("yp_r"), sym("cb0p"), sym("rb")]
+                                                [sym("call"), "rt_r5_color_hw", sym("fbm"), sym("dp_r"), sym("yp_r"), sym("cb0p"), sym("rb")]
                                             ]
                                         ],
                                         [sym("if"), [sym(">"), sym("hd"), 0], [sym("set!"), sym("done"), sym("hd")]]
@@ -4760,7 +4835,7 @@ def xa_air_rt_w1r5_inflate_ext_routine():
                                                             [
                                                                 sym("hd"),
                                                                 sym("i64"),
-                                                                [sym("call"), "rt_r5_png_unfilter_hw", 13, sym("dp"), sym("rp"), sym("pp"), sym("ocap")]
+                                                                [sym("call"), "rt_r5_inflate_hw", 13, sym("dp"), sym("rp"), sym("pp"), sym("ocap")]
                                                             ]
                                                         ],
                                                         [sym("store"), sym("i64"), [sym("i64->ptr"), sym("dp")], [sym("+"), sym("ocap"), 32], sym("hd")]
@@ -5563,7 +5638,7 @@ def xa_air_rt_w1r5_jpeg_enc_row_ext_routine():
                                                     [sym("store"), sym("i32"), [sym("i64->ptr"), sym("dp")], 56, [sym("trunc"), sym("i32"), 0]],
                                                     [
                                                         sym("call-void"),
-                                                        "rt_r5_png_unfilter_hw",
+                                                        "rt_r5_jenc_hw",
                                                         sym("fbm"),
                                                         sym("dp"),
                                                         [sym("+"), sym("rp"), [sym("*"), sym("ry"), sym("row_step")]],
@@ -5937,15 +6012,7 @@ def xa_air_rt_w1r5_jpeg_dec_ext_routine():
                                                         ]
                                                     ]
                                                 ],
-                                                [
-                                                    sym("call-void"),
-                                                    "rt_r5_png_unfilter_hw",
-                                                    sym("fbm"),
-                                                    sym("dp"),
-                                                    sym("rp"),
-                                                    sym("pp"),
-                                                    sym("st_off")
-                                                ]
+                                                [sym("call-void"), "rt_r5_jdec_hw", sym("fbm"), sym("dp"), sym("rp"), sym("pp"), sym("st_off")]
                                             ]
                                         ]
                                     ]
@@ -7724,7 +7791,48 @@ def xa_air_rt_w1r5_vp8_lpf_plane_routine():
                             sym("impl"),
                             [sym("wasm32"), [sym("progn")]],
                             [sym("windows"), [sym("progn")]],
-                            [sym("aarch64"), [sym("progn")]],
+                            [
+                                sym("aarch64"),
+                                [
+                                    sym("let*"),
+                                    [
+                                        [sym("ft"), sym("i64"), [sym("if"), [sym("=="), sym("rb"), 2], 1, 0]],
+                                        [
+                                            sym("base_p"),
+                                            sym("i64"),
+                                            [
+                                                sym("if"),
+                                                [sym("!="), sym("sl_mode"), 0],
+                                                [sym("+"), sym("dp_b"), [sym("*"), sym("sz"), sym("st")]],
+                                                sym("dp_b")
+                                            ]
+                                        ],
+                                        [
+                                            sym("cmd"),
+                                            sym("i64"),
+                                            [
+                                                sym("or"),
+                                                720896,
+                                                [
+                                                    sym("or"),
+                                                    [sym("shl"), [sym("if"), [sym("=="), sym("is_y"), 1], 1, 0], 20],
+                                                    [
+                                                        sym("or"),
+                                                        [sym("shl"), sym("mbw"), 21],
+                                                        [
+                                                            sym("or"),
+                                                            [sym("shl"), sym("rows"), 32],
+                                                            [sym("or"), [sym("shl"), sym("ft"), 43], [sym("shl"), sym("paired"), 44]]
+                                                        ]
+                                                    ]
+                                                ]
+                                            ]
+                                        ]
+                                    ],
+                                    [sym("call-void"), "rt_r5_vp8_lpf_hw", sym("cmd"), sym("base_p"), sym("st"), sym("mp_b")],
+                                    [sym("ret"), sym("out")]
+                                ]
+                            ],
                             [
                                 sym("portable"),
                                 [
@@ -8262,7 +8370,18 @@ def xa_air_rt_w1r5_vp8_p0_row_routine():
                             sym("impl"),
                             [sym("wasm32"), [sym("progn")]],
                             [sym("windows"), [sym("progn")]],
-                            [sym("aarch64"), [sym("progn")]],
+                            [
+                                sym("aarch64"),
+                                [
+                                    sym("if"),
+                                    [sym("!="), [sym("and"), [sym("call"), "rt_w1f_media_hw_flags"], 4], 0],
+                                    [
+                                        sym("let"),
+                                        [[sym("fbm"), sym("i64"), [sym("or"), 589824, [sym("shl"), sym("send"), 20]]]],
+                                        [sym("call-void"), "rt_r5_vp8_lpf_hw", sym("fbm"), sym("dp"), sym("rp"), sym("p0_off")]
+                                    ]
+                                ]
+                            ],
                             [
                                 sym("portable"),
                                 [
@@ -8737,7 +8856,36 @@ def xa_air_rt_w1r5_vp8_ext_routine():
                                             sym("impl"),
                                             [sym("wasm32"), [sym("progn")]],
                                             [sym("windows"), [sym("progn")]],
-                                            [sym("aarch64"), [sym("progn")]],
+                                            [
+                                                sym("aarch64"),
+                                                [
+                                                    sym("if"),
+                                                    [
+                                                        sym("and"),
+                                                        [sym("=="), sym("mode"), 0],
+                                                        [sym("!="), [sym("and"), [sym("call"), "rt_w1f_media_hw_flags"], 4], 0]
+                                                    ],
+                                                    [
+                                                        sym("let"),
+                                                        [
+                                                            [
+                                                                sym("fbm"),
+                                                                sym("i64"),
+                                                                [
+                                                                    sym("or"),
+                                                                    65536,
+                                                                    [
+                                                                        sym("or"),
+                                                                        [sym("shl"), sym("doff"), 20],
+                                                                        [sym("or"), [sym("shl"), sym("mbw0"), 21], [sym("shl"), sym("roff"), 32]]
+                                                                    ]
+                                                                ]
+                                                            ]
+                                                        ],
+                                                        [sym("call-void"), "rt_r5_vp8_lpf_hw", sym("fbm"), sym("dp"), sym("rp"), sym("pp")]
+                                                    ]
+                                                ]
+                                            ],
                                             [
                                                 sym("portable"),
                                                 [

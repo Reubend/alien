@@ -1582,6 +1582,14 @@ pub fn xa_typ_mut_bytes_arg_type(hn: Val, argc: Val, idx: Val) -> Val {
         } else {
             1
         }
+    } else if ((argc == 9) && (hn == "mut-bytes-yuv420-to-rgba!")) {
+        if (idx == 0) {
+            "mut-bytes"
+        } else if ((idx == 2) || (idx == 3) || (idx == 4)) {
+            0
+        } else {
+            1
+        }
     } else {
         0
     }

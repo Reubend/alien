@@ -3909,6 +3909,8 @@ fn xa_air_l_rt_builtin_mb(hn: Val) -> Val {
         vec![9, 9, "rt_mut_bytes_color_conv", None]
     } else if (hn == "mut-bytes-png-unfilter-row!") {
         vec![9, 9, "rt_mut_bytes_png_unfilter", None]
+    } else if (hn == "mut-bytes-yuv420-to-rgba!") {
+        vec![9, 9, "rt_mut_bytes_yuv420_to_rgba", None]
     } else {
         None
     }

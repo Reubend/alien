@@ -1750,6 +1750,9 @@ fun xaBuiltinInfoM(name: Any?): Any? {
         name == "mut-bytes-png-unfilter-row!" -> {
             return listOf(9L, "rt_mut_bytes_png_unfilter", "rt_clo_mut_bytes_png_unfilter")
         }
+        name == "mut-bytes-yuv420-to-rgba!" -> {
+            return listOf(9L, "rt_mut_bytes_yuv420_to_rgba", "rt_clo_mut_bytes_yuv420_to_rgba")
+        }
         name == "map-keys" -> {
             return listOf(1L, "rt_b_map_keys", "rt_clo_map_keys")
         }
@@ -5277,7 +5280,13 @@ fun xaTypBuiltinRet(hname: Any?, argc: Any?): Any? {
                     (argc == 4L && hname == "mut-bytes-fill!") ||
                     (argc == 5L && hname == "mut-bytes-copy-from!") ||
                     (argc == 6L && hname == "mut-bytes-swizzle4!") ||
-                    (argc == 9L && (xaStrIn(hname, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!")) != null)) -> {
+                    (argc == 9L &&
+                        (xaStrIn(
+                            hname,
+                            "mut-bytes-color-conv!",
+                            "mut-bytes-png-unfilter-row!",
+                            "mut-bytes-yuv420-to-rgba!"
+                        )) != null)) -> {
                     return "mut-bytes"
                 }
                 ((argc == 1L && (xaStrIn(hname, "strbuf-new", "strbuf-clear!")) != null) ||

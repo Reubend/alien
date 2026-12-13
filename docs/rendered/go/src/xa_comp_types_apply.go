@@ -1865,6 +1865,14 @@ func xaTypMutBytesArgType(hn any, argc any, idx any) any {
 		} else {
 			return 1
 		}
+	} else if (alEqual(argc, 9) && alEqual(hn, "mut-bytes-yuv420-to-rgba!")) {
+		if alEqual(idx, 0) {
+			return "mut-bytes"
+		} else if (alEqual(idx, 2) || alEqual(idx, 3) || alEqual(idx, 4)) {
+			return 0
+		} else {
+			return 1
+		}
 	} else {
 		return 0
 	}

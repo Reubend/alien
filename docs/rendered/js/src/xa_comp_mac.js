@@ -1525,6 +1525,8 @@ function xaBuiltinInfoM(name) {
     return [9n, "rt_mut_bytes_color_conv", "rt_clo_mut_bytes_color_conv"];
   } else if (al_equal(name, "mut-bytes-png-unfilter-row!")) {
     return [9n, "rt_mut_bytes_png_unfilter", "rt_clo_mut_bytes_png_unfilter"];
+  } else if (al_equal(name, "mut-bytes-yuv420-to-rgba!")) {
+    return [9n, "rt_mut_bytes_yuv420_to_rgba", "rt_clo_mut_bytes_yuv420_to_rgba"];
   } else if (al_equal(name, "map-keys")) {
     return [1n, "rt_b_map_keys", "rt_clo_map_keys"];
   } else if (al_equal(name, "mapp")) {
@@ -4208,7 +4210,7 @@ function xaTypBuiltinRet(hname, argc) {
         (al_equal(argc, 5n) && al_equal(hname, "mut-bytes-copy-from!")) ||
         (al_equal(argc, 6n) && al_equal(hname, "mut-bytes-swizzle4!")) ||
         (al_equal(argc, 9n) &&
-          al_truthy(xaStrIn(hname, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!"))))) {
+          al_truthy(xaStrIn(hname, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!", "mut-bytes-yuv420-to-rgba!"))))) {
         return "mut-bytes";
       } else if (((al_equal(argc, 1n) && al_truthy(xaStrIn(hname, "strbuf-new", "strbuf-clear!"))) ||
         al_truthy(xaStrbufUpdateP(hname, argc)))) {

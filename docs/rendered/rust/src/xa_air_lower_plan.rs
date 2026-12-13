@@ -1740,7 +1740,10 @@ fn xa_air_l_ext_bytes_nogc_rt_p(rt_name: Val) -> Val {
                                                                             (rt_name == "rt_mut_bytes_copy_from") ||
                                                                             (
                                                                                 (rt_name == "rt_mut_bytes_swizzle4") ||
-                                                                                ((rt_name == "rt_mut_bytes_color_conv") || (rt_name == "rt_mut_bytes_png_unfilter"))
+                                                                                (
+                                                                                    (rt_name == "rt_mut_bytes_color_conv") ||
+                                                                                    ((rt_name == "rt_mut_bytes_png_unfilter") || (rt_name == "rt_mut_bytes_yuv420_to_rgba"))
+                                                                                )
                                                                             )
                                                                         )
                                                                     )

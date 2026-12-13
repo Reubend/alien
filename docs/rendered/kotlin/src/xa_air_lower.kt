@@ -4308,6 +4308,9 @@ private fun xaAirLRtBuiltinMb(hn: Any?): Any? {
         hn == "mut-bytes-png-unfilter-row!" -> {
             return listOf(9L, 9L, "rt_mut_bytes_png_unfilter", null)
         }
+        hn == "mut-bytes-yuv420-to-rgba!" -> {
+            return listOf(9L, 9L, "rt_mut_bytes_yuv420_to_rgba", null)
+        }
         else -> {
             return null
         }

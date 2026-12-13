@@ -2098,7 +2098,8 @@ func xaAirH2lInstKind(op any, args any, facts any, kindMap any, dataMap any) any
 			alEqual(rtn, "rt_mut_bytes_copy_from") ||
 			alEqual(rtn, "rt_mut_bytes_swizzle4") ||
 			alEqual(rtn, "rt_mut_bytes_color_conv") ||
-			alEqual(rtn, "rt_mut_bytes_png_unfilter")) {
+			alEqual(rtn, "rt_mut_bytes_png_unfilter") ||
+			alEqual(rtn, "rt_mut_bytes_yuv420_to_rgba")) {
 			return "mut-bytes"
 		} else if alEqual(rtn, "rt_ext_bytes_to_str") {
 			return "string"

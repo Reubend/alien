@@ -1587,6 +1587,14 @@ func xaTypMutBytesArgType(_ hn: Any?, _ argc: Any?, _ idx: Any?) -> Any? {
         } else {
             return 1
         }
+    } else if (argc == 9 && hn == "mut-bytes-yuv420-to-rgba!") {
+        if idx == 0 {
+            return "mut-bytes"
+        } else if (idx == 2 || idx == 3 || idx == 4) {
+            return 0
+        } else {
+            return 1
+        }
     } else {
         return 0
     }

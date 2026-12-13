@@ -1829,6 +1829,7 @@ pub fn xav_air_builtin_clo_names() -> XaiStrList {
         "mut-bytes-u16-at",
         "mut-bytes-u32-at",
         "mut-bytes-u8-at",
+        "mut-bytes-yuv420-to-rgba!",
         "ffi-memcpy",
         "ffi-memeq",
         "ffi-memset",

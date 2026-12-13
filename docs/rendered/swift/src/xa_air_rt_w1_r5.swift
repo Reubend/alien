@@ -91,6 +91,51 @@ private func xaAirRtW1r5HwStubs() -> Any? {
         ],
         [
             "routine",
+            "rt_r5_media_ext_hw",
+            [["fbm", "i64"], ["dp", "i64"], ["rp", "i64"], ["pp", "i64"], ["rb", "i64"]],
+            "->",
+            ["i64"],
+            ["attrs", "noguard", "noinline", "a64-media-hw"],
+            ["ret", 0]
+        ],
+        [
+            "routine",
+            "rt_r5_inflate_hw",
+            [["fbm", "i64"], ["dp", "i64"], ["rp", "i64"], ["pp", "i64"], ["rb", "i64"]],
+            "->",
+            ["i64"],
+            ["attrs", "noguard", "noinline", "a64-media-hw"],
+            ["ret", 0]
+        ],
+        [
+            "routine",
+            "rt_r5_color_hw",
+            [["fbm", "i64"], ["dp", "i64"], ["rp", "i64"], ["pp", "i64"], ["rb", "i64"]],
+            "->",
+            ["i64"],
+            ["attrs", "noguard", "noinline", "a64-media-hw"],
+            ["ret", 0]
+        ],
+        [
+            "routine",
+            "rt_r5_jdec_hw",
+            [["fbm", "i64"], ["dp", "i64"], ["rp", "i64"], ["pp", "i64"], ["rb", "i64"]],
+            "->",
+            ["i64"],
+            ["attrs", "noguard", "noinline", "a64-media-hw"],
+            ["ret", 0]
+        ],
+        [
+            "routine",
+            "rt_r5_jenc_hw",
+            [["fbm", "i64"], ["dp", "i64"], ["rp", "i64"], ["pp", "i64"], ["rb", "i64"]],
+            "->",
+            ["i64"],
+            ["attrs", "noguard", "noinline", "a64-media-hw"],
+            ["ret", 0]
+        ],
+        [
+            "routine",
             "rt_r5_vp8l_xform_hw",
             [["opm", "i64"], ["dp", "i64"], ["pp", "i64"], ["px", "i64"]],
             "->",
@@ -548,7 +593,7 @@ private func xaAirRtW1r5Pal8RowsRoutine() -> Any? {
                                     [
                                         "set!",
                                         "hd",
-                                        ["call", "rt_r5_png_unfilter_hw", ["or", 55, ["shl", "nrows", 12]], "dp", "rp", "pp", "rb"]
+                                        ["call", "rt_r5_media_ext_hw", ["or", 55, ["shl", "nrows", 12]], "dp", "rp", "pp", "rb"]
                                     ]
                                 ],
                                 [
@@ -945,7 +990,7 @@ private func xaAirRtW1r5MediaRowExtRoutine() -> Any? {
                                         "let*",
                                         [
                                             ["fbm", "i64", ["or", "flt", ["shl", "bpp", 4]]],
-                                            ["hd", "i64", ["call", "rt_r5_png_unfilter_hw", "fbm", "dp", "rp", "pp", "rb"]]
+                                            ["hd", "i64", ["call", "rt_r5_media_ext_hw", "fbm", "dp", "rp", "pp", "rb"]]
                                         ],
                                         ["if", ["<", "hd", 0], ["tailcall", "rt_b_u8_vec_make", ["i64->val", 0], ["i64->val", 0]]],
                                         ["if", [">", "hd", 0], ["set!", "done", "hd"]]
@@ -1936,7 +1981,7 @@ private func xaAirRtW1r5Vp8FancyStripRoutine() -> Any? {
                                                     ["or", ["shl", 15, 4], ["or", 512, ["or", ["shl", "dmode", 12], ["shl", "uvst", 16]]]]
                                                 ]
                                             ],
-                                            ["hd", "i64", ["call", "rt_r5_png_unfilter_hw", "fbm", "dp_r", "yp_r", "u0p", "rb"]]
+                                            ["hd", "i64", ["call", "rt_r5_color_hw", "fbm", "dp_r", "yp_r", "u0p", "rb"]]
                                         ],
                                         ["if", [">", "hd", 0], ["set!", "done", "hd"]]
                                     ]
@@ -2208,7 +2253,7 @@ private func xaAirRtW1r5ColorStrip420Routine() -> Any? {
                                                     ["or", ["shl", 11, 4], ["or", 512, ["or", ["shl", "dmode", 12], ["shl", "cw_s", 16]]]]
                                                 ]
                                             ],
-                                            ["hd", "i64", ["call", "rt_r5_png_unfilter_hw", "fbm", "dp_r", "yp_r", "cb0p", "rb"]]
+                                            ["hd", "i64", ["call", "rt_r5_color_hw", "fbm", "dp_r", "yp_r", "cb0p", "rb"]]
                                         ],
                                         ["if", [">", "hd", 0], ["set!", "done", "hd"]]
                                     ]
@@ -3305,7 +3350,7 @@ private func xaAirRtW1r5InflateExtRoutine() -> Any? {
                                                     ["store", "i64", ["i64->ptr", "dp"], ["+", "ocap", 24], "ol"],
                                                     [
                                                         "let",
-                                                        [["hd", "i64", ["call", "rt_r5_png_unfilter_hw", 13, "dp", "rp", "pp", "ocap"]]],
+                                                        [["hd", "i64", ["call", "rt_r5_inflate_hw", 13, "dp", "rp", "pp", "ocap"]]],
                                                         ["store", "i64", ["i64->ptr", "dp"], ["+", "ocap", 32], "hd"]
                                                     ]
                                                 ]
@@ -3906,15 +3951,7 @@ private func xaAirRtW1r5JpegEncRowExtRoutine() -> Any? {
                                                         ["if", ["or", ["!=", "ce", 0], ["<", ["-", "cap", "cp"], "min_rsv"]], ["break"]]
                                                     ],
                                                     ["store", "i32", ["i64->ptr", "dp"], 56, ["trunc", "i32", 0]],
-                                                    [
-                                                        "call-void",
-                                                        "rt_r5_png_unfilter_hw",
-                                                        "fbm",
-                                                        "dp",
-                                                        ["+", "rp", ["*", "ry", "row_step"]],
-                                                        "pp",
-                                                        "nmcu"
-                                                    ],
+                                                    ["call-void", "rt_r5_jenc_hw", "fbm", "dp", ["+", "rp", ["*", "ry", "row_step"]], "pp", "nmcu"],
                                                     [
                                                         "if",
                                                         [
@@ -4194,7 +4231,7 @@ private func xaAirRtW1r5JpegDecExtRoutine() -> Any? {
                                             [
                                                 "let",
                                                 [["fbm", "i64", ["or", 15, ["or", 32, ["or", ["shl", "pw", 16], ["shl", "nmcu", 40]]]]]],
-                                                ["call-void", "rt_r5_png_unfilter_hw", "fbm", "dp", "rp", "pp", "st_off"]
+                                                ["call-void", "rt_r5_jdec_hw", "fbm", "dp", "rp", "pp", "st_off"]
                                             ]
                                         ]
                                     ]
@@ -5561,7 +5598,35 @@ private func xaAirRtW1r5Vp8LpfPlaneRoutine() -> Any? {
                             "impl",
                             ["wasm32", ["progn"]],
                             ["windows", ["progn"]],
-                            ["aarch64", ["progn"]],
+                            [
+                                "aarch64",
+                                [
+                                    "let*",
+                                    [
+                                        ["ft", "i64", ["if", ["==", "rb", 2], 1, 0]],
+                                        ["base_p", "i64", ["if", ["!=", "sl_mode", 0], ["+", "dp_b", ["*", "sz", "st"]], "dp_b"]],
+                                        [
+                                            "cmd",
+                                            "i64",
+                                            [
+                                                "or",
+                                                720896,
+                                                [
+                                                    "or",
+                                                    ["shl", ["if", ["==", "is_y", 1], 1, 0], 20],
+                                                    [
+                                                        "or",
+                                                        ["shl", "mbw", 21],
+                                                        ["or", ["shl", "rows", 32], ["or", ["shl", "ft", 43], ["shl", "paired", 44]]]
+                                                    ]
+                                                ]
+                                            ]
+                                        ]
+                                    ],
+                                    ["call-void", "rt_r5_vp8_lpf_hw", "cmd", "base_p", "st", "mp_b"],
+                                    ["ret", "out"]
+                                ]
+                            ],
                             [
                                 "portable",
                                 [
@@ -5899,7 +5964,18 @@ private func xaAirRtW1r5Vp8P0RowRoutine() -> Any? {
                             "impl",
                             ["wasm32", ["progn"]],
                             ["windows", ["progn"]],
-                            ["aarch64", ["progn"]],
+                            [
+                                "aarch64",
+                                [
+                                    "if",
+                                    ["!=", ["and", ["call", "rt_w1f_media_hw_flags"], 4], 0],
+                                    [
+                                        "let",
+                                        [["fbm", "i64", ["or", 589824, ["shl", "send", 20]]]],
+                                        ["call-void", "rt_r5_vp8_lpf_hw", "fbm", "dp", "rp", "p0_off"]
+                                    ]
+                                ]
+                            ],
                             [
                                 "portable",
                                 [
@@ -6281,7 +6357,24 @@ private func xaAirRtW1r5Vp8ExtRoutine() -> Any? {
                                             "impl",
                                             ["wasm32", ["progn"]],
                                             ["windows", ["progn"]],
-                                            ["aarch64", ["progn"]],
+                                            [
+                                                "aarch64",
+                                                [
+                                                    "if",
+                                                    ["and", ["==", "mode", 0], ["!=", ["and", ["call", "rt_w1f_media_hw_flags"], 4], 0]],
+                                                    [
+                                                        "let",
+                                                        [
+                                                            [
+                                                                "fbm",
+                                                                "i64",
+                                                                ["or", 65536, ["or", ["shl", "doff", 20], ["or", ["shl", "mbw0", 21], ["shl", "roff", 32]]]]
+                                                            ]
+                                                        ],
+                                                        ["call-void", "rt_r5_vp8_lpf_hw", "fbm", "dp", "rp", "pp"]
+                                                    ]
+                                                ]
+                                            ],
                                             [
                                                 "portable",
                                                 [

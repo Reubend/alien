@@ -1963,7 +1963,8 @@ fun xaAirH2lInstKind(op: Any?, args: Any?, facts: Any?, kindMap: Any?, dataMap: 
                     rtn == "rt_mut_bytes_copy_from" ||
                     rtn == "rt_mut_bytes_swizzle4" ||
                     rtn == "rt_mut_bytes_color_conv" ||
-                    rtn == "rt_mut_bytes_png_unfilter") -> {
+                    rtn == "rt_mut_bytes_png_unfilter" ||
+                    rtn == "rt_mut_bytes_yuv420_to_rgba") -> {
                     return "mut-bytes"
                 }
                 rtn == "rt_ext_bytes_to_str" -> {

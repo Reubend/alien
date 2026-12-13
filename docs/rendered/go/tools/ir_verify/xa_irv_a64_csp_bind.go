@@ -1987,6 +1987,7 @@ func xavA64CspRtValRetP(sym any) bool {
 				"rt_mut_bytes_u16_at",
 				"rt_mut_bytes_u32_at",
 				"rt_mut_bytes_u8_at",
+				"rt_mut_bytes_yuv420_to_rgba",
 				"rt_neg",
 				"rt_sub2",
 			},

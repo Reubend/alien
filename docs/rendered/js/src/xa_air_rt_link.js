@@ -745,6 +745,7 @@ function xaAirRtBcloTableB(m1) {
     ["mut_bytes_swizzle4", 6n, "rt_mut_bytes_swizzle4"],
     ["mut_bytes_color_conv", 9n, "rt_mut_bytes_color_conv"],
     ["mut_bytes_png_unfilter", 9n, "rt_mut_bytes_png_unfilter"],
+    ["mut_bytes_yuv420_to_rgba", 9n, "rt_mut_bytes_yuv420_to_rgba"],
     ["ext_bytes_u8_at", 2n, "rt_ext_bytes_u8_at"],
     ["ext_bytes_u16_at", 2n, "rt_ext_bytes_u16_at"],
     ["ext_bytes_u32_at", 2n, "rt_ext_bytes_u32_at"],

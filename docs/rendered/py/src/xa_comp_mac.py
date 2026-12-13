@@ -1346,6 +1346,8 @@ def xa_builtin_info_m(name):
         return [9, "rt_mut_bytes_color_conv", "rt_clo_mut_bytes_color_conv"]
     elif al_equal(name, "mut-bytes-png-unfilter-row!"):
         return [9, "rt_mut_bytes_png_unfilter", "rt_clo_mut_bytes_png_unfilter"]
+    elif al_equal(name, "mut-bytes-yuv420-to-rgba!"):
+        return [9, "rt_mut_bytes_yuv420_to_rgba", "rt_clo_mut_bytes_yuv420_to_rgba"]
     elif al_equal(name, "map-keys"):
         return [1, "rt_b_map_keys", "rt_clo_map_keys"]
     elif al_equal(name, "mapp"):
@@ -3601,7 +3603,7 @@ def xa_typ_builtin_ret(hname, argc):
                 (al_equal(argc, 5) and al_equal(hname, "mut-bytes-copy-from!")) or
                 (al_equal(argc, 6) and al_equal(hname, "mut-bytes-swizzle4!")) or
                 (al_equal(argc, 9) and
-                    al_truthy(xa_str_in(hname, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!")))):
+                    al_truthy(xa_str_in(hname, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!", "mut-bytes-yuv420-to-rgba!")))):
                 return "mut-bytes"
             elif ((al_equal(argc, 1) and al_truthy(xa_str_in(hname, "strbuf-new", "strbuf-clear!"))) or
                 al_truthy(xa_strbuf_update_p(hname, argc))):

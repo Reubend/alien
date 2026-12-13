@@ -2003,6 +2003,8 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
     return al_list(int64_t{9}, "rt_mut_bytes_color_conv", "rt_clo_mut_bytes_color_conv");
   } else if (al_equal(name, "mut-bytes-png-unfilter-row!")) {
     return al_list(int64_t{9}, "rt_mut_bytes_png_unfilter", "rt_clo_mut_bytes_png_unfilter");
+  } else if (al_equal(name, "mut-bytes-yuv420-to-rgba!")) {
+    return al_list(int64_t{9}, "rt_mut_bytes_yuv420_to_rgba", "rt_clo_mut_bytes_yuv420_to_rgba");
   } else if (al_equal(name, "map-keys")) {
     return al_list(int64_t{1}, "rt_b_map_keys", "rt_clo_map_keys");
   } else if (al_equal(name, "mapp")) {
@@ -5215,7 +5217,12 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
         (al_equal(argc, int64_t{5}) && al_equal(hname, "mut-bytes-copy-from!")) ||
         (al_equal(argc, int64_t{6}) && al_equal(hname, "mut-bytes-swizzle4!")) ||
         (al_equal(argc, int64_t{9}) &&
-          al_truthy(xa_str_in(hname, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!")))) {
+          al_truthy(xa_str_in(
+            hname,
+            "mut-bytes-color-conv!",
+            "mut-bytes-png-unfilter-row!",
+            "mut-bytes-yuv420-to-rgba!"
+          )))) {
         return "mut-bytes";
       } else if ((al_equal(argc, int64_t{1}) && al_truthy(xa_str_in(hname, "strbuf-new", "strbuf-clear!"))) ||
         al_truthy(xa_strbuf_update_p(hname, argc))) {

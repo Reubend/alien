@@ -2849,7 +2849,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       al_equal(rtn, "rt_mut_bytes_copy_from") ||
       al_equal(rtn, "rt_mut_bytes_swizzle4") ||
       al_equal(rtn, "rt_mut_bytes_color_conv") ||
-      al_equal(rtn, "rt_mut_bytes_png_unfilter")) {
+      al_equal(rtn, "rt_mut_bytes_png_unfilter") ||
+      al_equal(rtn, "rt_mut_bytes_yuv420_to_rgba")) {
       return "mut-bytes";
     } else if (al_equal(rtn, "rt_ext_bytes_to_str")) {
       return "string";

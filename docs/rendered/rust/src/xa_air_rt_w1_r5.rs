@@ -142,6 +142,81 @@ fn xa_air_rt_w1r5_hw_stubs() -> Val {
         ],
         vec![
             sym("routine"),
+            "rt_r5_media_ext_hw",
+            vec![
+                vec![sym("fbm"), sym("i64")],
+                vec![sym("dp"), sym("i64")],
+                vec![sym("rp"), sym("i64")],
+                vec![sym("pp"), sym("i64")],
+                vec![sym("rb"), sym("i64")]
+            ],
+            sym("->"),
+            vec![sym("i64")],
+            vec![sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-media-hw")],
+            vec![sym("ret"), 0]
+        ],
+        vec![
+            sym("routine"),
+            "rt_r5_inflate_hw",
+            vec![
+                vec![sym("fbm"), sym("i64")],
+                vec![sym("dp"), sym("i64")],
+                vec![sym("rp"), sym("i64")],
+                vec![sym("pp"), sym("i64")],
+                vec![sym("rb"), sym("i64")]
+            ],
+            sym("->"),
+            vec![sym("i64")],
+            vec![sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-media-hw")],
+            vec![sym("ret"), 0]
+        ],
+        vec![
+            sym("routine"),
+            "rt_r5_color_hw",
+            vec![
+                vec![sym("fbm"), sym("i64")],
+                vec![sym("dp"), sym("i64")],
+                vec![sym("rp"), sym("i64")],
+                vec![sym("pp"), sym("i64")],
+                vec![sym("rb"), sym("i64")]
+            ],
+            sym("->"),
+            vec![sym("i64")],
+            vec![sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-media-hw")],
+            vec![sym("ret"), 0]
+        ],
+        vec![
+            sym("routine"),
+            "rt_r5_jdec_hw",
+            vec![
+                vec![sym("fbm"), sym("i64")],
+                vec![sym("dp"), sym("i64")],
+                vec![sym("rp"), sym("i64")],
+                vec![sym("pp"), sym("i64")],
+                vec![sym("rb"), sym("i64")]
+            ],
+            sym("->"),
+            vec![sym("i64")],
+            vec![sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-media-hw")],
+            vec![sym("ret"), 0]
+        ],
+        vec![
+            sym("routine"),
+            "rt_r5_jenc_hw",
+            vec![
+                vec![sym("fbm"), sym("i64")],
+                vec![sym("dp"), sym("i64")],
+                vec![sym("rp"), sym("i64")],
+                vec![sym("pp"), sym("i64")],
+                vec![sym("rb"), sym("i64")]
+            ],
+            sym("->"),
+            vec![sym("i64")],
+            vec![sym("attrs"), sym("noguard"), sym("noinline"), sym("a64-media-hw")],
+            vec![sym("ret"), 0]
+        ],
+        vec![
+            sym("routine"),
             "rt_r5_vp8l_xform_hw",
             vec![
                 vec![sym("opm"), sym("i64")],
@@ -886,7 +961,7 @@ fn xa_air_rt_w1r5_pal8_rows_routine() -> Val {
                                         sym("hd"),
                                         vec![
                                             sym("call"),
-                                            "rt_r5_png_unfilter_hw",
+                                            "rt_r5_media_ext_hw",
                                             vec![sym("or"), 55, vec![sym("shl"), sym("nrows"), 12]],
                                             sym("dp"),
                                             sym("rp"),
@@ -1454,7 +1529,7 @@ fn xa_air_rt_w1r5_media_row_ext_routine() -> Val {
                                             vec![
                                                 sym("hd"),
                                                 sym("i64"),
-                                                vec![sym("call"), "rt_r5_png_unfilter_hw", sym("fbm"), sym("dp"), sym("rp"), sym("pp"), sym("rb")]
+                                                vec![sym("call"), "rt_r5_media_ext_hw", sym("fbm"), sym("dp"), sym("rp"), sym("pp"), sym("rb")]
                                             ]
                                         ],
                                         vec![
@@ -3428,15 +3503,7 @@ fn xa_air_rt_w1r5_vp8_fancy_strip_routine() -> Val {
                                             vec![
                                                 sym("hd"),
                                                 sym("i64"),
-                                                vec![
-                                                    sym("call"),
-                                                    "rt_r5_png_unfilter_hw",
-                                                    sym("fbm"),
-                                                    sym("dp_r"),
-                                                    sym("yp_r"),
-                                                    sym("u0p"),
-                                                    sym("rb")
-                                                ]
+                                                vec![sym("call"), "rt_r5_color_hw", sym("fbm"), sym("dp_r"), sym("yp_r"), sym("u0p"), sym("rb")]
                                             ]
                                         ],
                                         vec![sym("if"), vec![sym(">"), sym("hd"), 0], vec![sym("set!"), sym("done"), sym("hd")]]
@@ -3812,15 +3879,7 @@ fn xa_air_rt_w1r5_color_strip420_routine() -> Val {
                                             vec![
                                                 sym("hd"),
                                                 sym("i64"),
-                                                vec![
-                                                    sym("call"),
-                                                    "rt_r5_png_unfilter_hw",
-                                                    sym("fbm"),
-                                                    sym("dp_r"),
-                                                    sym("yp_r"),
-                                                    sym("cb0p"),
-                                                    sym("rb")
-                                                ]
+                                                vec![sym("call"), "rt_r5_color_hw", sym("fbm"), sym("dp_r"), sym("yp_r"), sym("cb0p"), sym("rb")]
                                             ]
                                         ],
                                         vec![sym("if"), vec![sym(">"), sym("hd"), 0], vec![sym("set!"), sym("done"), sym("hd")]]
@@ -5365,7 +5424,7 @@ fn xa_air_rt_w1r5_inflate_ext_routine() -> Val {
                                                             vec![
                                                                 sym("hd"),
                                                                 sym("i64"),
-                                                                vec![sym("call"), "rt_r5_png_unfilter_hw", 13, sym("dp"), sym("rp"), sym("pp"), sym("ocap")]
+                                                                vec![sym("call"), "rt_r5_inflate_hw", 13, sym("dp"), sym("rp"), sym("pp"), sym("ocap")]
                                                             ]
                                                         ],
                                                         vec![
@@ -6311,7 +6370,7 @@ fn xa_air_rt_w1r5_jpeg_enc_row_ext_routine() -> Val {
                                                     ],
                                                     vec![
                                                         sym("call-void"),
-                                                        "rt_r5_png_unfilter_hw",
+                                                        "rt_r5_jenc_hw",
                                                         sym("fbm"),
                                                         sym("dp"),
                                                         vec![sym("+"), sym("rp"), vec![sym("*"), sym("ry"), sym("row_step")]],
@@ -6754,15 +6813,7 @@ fn xa_air_rt_w1r5_jpeg_dec_ext_routine() -> Val {
                                                         ]
                                                     ]
                                                 ],
-                                                vec![
-                                                    sym("call-void"),
-                                                    "rt_r5_png_unfilter_hw",
-                                                    sym("fbm"),
-                                                    sym("dp"),
-                                                    sym("rp"),
-                                                    sym("pp"),
-                                                    sym("st_off")
-                                                ]
+                                                vec![sym("call-void"), "rt_r5_jdec_hw", sym("fbm"), sym("dp"), sym("rp"), sym("pp"), sym("st_off")]
                                             ]
                                         ]
                                     ]
@@ -8748,7 +8799,48 @@ fn xa_air_rt_w1r5_vp8_lpf_plane_routine() -> Val {
                             sym("impl"),
                             vec![sym("wasm32"), vec![sym("progn")]],
                             vec![sym("windows"), vec![sym("progn")]],
-                            vec![sym("aarch64"), vec![sym("progn")]],
+                            vec![
+                                sym("aarch64"),
+                                vec![
+                                    sym("let*"),
+                                    vec![
+                                        vec![sym("ft"), sym("i64"), vec![sym("if"), vec![sym("=="), sym("rb"), 2], 1, 0]],
+                                        vec![
+                                            sym("base_p"),
+                                            sym("i64"),
+                                            vec![
+                                                sym("if"),
+                                                vec![sym("!="), sym("sl_mode"), 0],
+                                                vec![sym("+"), sym("dp_b"), vec![sym("*"), sym("sz"), sym("st")]],
+                                                sym("dp_b")
+                                            ]
+                                        ],
+                                        vec![
+                                            sym("cmd"),
+                                            sym("i64"),
+                                            vec![
+                                                sym("or"),
+                                                720896,
+                                                vec![
+                                                    sym("or"),
+                                                    vec![sym("shl"), vec![sym("if"), vec![sym("=="), sym("is_y"), 1], 1, 0], 20],
+                                                    vec![
+                                                        sym("or"),
+                                                        vec![sym("shl"), sym("mbw"), 21],
+                                                        vec![
+                                                            sym("or"),
+                                                            vec![sym("shl"), sym("rows"), 32],
+                                                            vec![sym("or"), vec![sym("shl"), sym("ft"), 43], vec![sym("shl"), sym("paired"), 44]]
+                                                        ]
+                                                    ]
+                                                ]
+                                            ]
+                                        ]
+                                    ],
+                                    vec![sym("call-void"), "rt_r5_vp8_lpf_hw", sym("cmd"), sym("base_p"), sym("st"), sym("mp_b")],
+                                    vec![sym("ret"), sym("out")]
+                                ]
+                            ],
                             vec![
                                 sym("portable"),
                                 vec![
@@ -9333,7 +9425,18 @@ fn xa_air_rt_w1r5_vp8_p0_row_routine() -> Val {
                             sym("impl"),
                             vec![sym("wasm32"), vec![sym("progn")]],
                             vec![sym("windows"), vec![sym("progn")]],
-                            vec![sym("aarch64"), vec![sym("progn")]],
+                            vec![
+                                sym("aarch64"),
+                                vec![
+                                    sym("if"),
+                                    vec![sym("!="), vec![sym("and"), vec![sym("call"), "rt_w1f_media_hw_flags"], 4], 0],
+                                    vec![
+                                        sym("let"),
+                                        vec![vec![sym("fbm"), sym("i64"), vec![sym("or"), 589824, vec![sym("shl"), sym("send"), 20]]]],
+                                        vec![sym("call-void"), "rt_r5_vp8_lpf_hw", sym("fbm"), sym("dp"), sym("rp"), sym("p0_off")]
+                                    ]
+                                ]
+                            ],
                             vec![
                                 sym("portable"),
                                 vec![
@@ -9846,7 +9949,36 @@ fn xa_air_rt_w1r5_vp8_ext_routine() -> Val {
                                             sym("impl"),
                                             vec![sym("wasm32"), vec![sym("progn")]],
                                             vec![sym("windows"), vec![sym("progn")]],
-                                            vec![sym("aarch64"), vec![sym("progn")]],
+                                            vec![
+                                                sym("aarch64"),
+                                                vec![
+                                                    sym("if"),
+                                                    vec![
+                                                        sym("and"),
+                                                        vec![sym("=="), sym("mode"), 0],
+                                                        vec![sym("!="), vec![sym("and"), vec![sym("call"), "rt_w1f_media_hw_flags"], 4], 0]
+                                                    ],
+                                                    vec![
+                                                        sym("let"),
+                                                        vec![
+                                                            vec![
+                                                                sym("fbm"),
+                                                                sym("i64"),
+                                                                vec![
+                                                                    sym("or"),
+                                                                    65536,
+                                                                    vec![
+                                                                        sym("or"),
+                                                                        vec![sym("shl"), sym("doff"), 20],
+                                                                        vec![sym("or"), vec![sym("shl"), sym("mbw0"), 21], vec![sym("shl"), sym("roff"), 32]]
+                                                                    ]
+                                                                ]
+                                                            ]
+                                                        ],
+                                                        vec![sym("call-void"), "rt_r5_vp8_lpf_hw", sym("fbm"), sym("dp"), sym("rp"), sym("pp")]
+                                                    ]
+                                                ]
+                                            ],
                                             vec![
                                                 sym("portable"),
                                                 vec![

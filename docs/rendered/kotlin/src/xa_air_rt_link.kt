@@ -671,6 +671,7 @@ private fun xaAirRtBcloTableB(m1: Any?): Any? {
             listOf("mut_bytes_swizzle4", 6L, "rt_mut_bytes_swizzle4"),
             listOf("mut_bytes_color_conv", 9L, "rt_mut_bytes_color_conv"),
             listOf("mut_bytes_png_unfilter", 9L, "rt_mut_bytes_png_unfilter"),
+            listOf("mut_bytes_yuv420_to_rgba", 9L, "rt_mut_bytes_yuv420_to_rgba"),
             listOf("ext_bytes_u8_at", 2L, "rt_ext_bytes_u8_at"),
             listOf("ext_bytes_u16_at", 2L, "rt_ext_bytes_u16_at"),
             listOf("ext_bytes_u32_at", 2L, "rt_ext_bytes_u32_at"),

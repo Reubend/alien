@@ -4124,7 +4124,10 @@ xa_air_l_rt_builtin_mb(Hn) ->
                                                         true -> [9, 9, "rt_mut_bytes_color_conv", nil];
                                                         false -> case (Hn =:= "mut-bytes-png-unfilter-row!") of
                                                             true -> [9, 9, "rt_mut_bytes_png_unfilter", nil];
-                                                            false -> nil
+                                                            false -> case (Hn =:= "mut-bytes-yuv420-to-rgba!") of
+                                                                true -> [9, 9, "rt_mut_bytes_yuv420_to_rgba", nil];
+                                                                false -> nil
+                                                            end
                                                         end
                                                     end
                                                 end

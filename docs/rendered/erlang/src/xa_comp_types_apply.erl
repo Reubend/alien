@@ -1905,7 +1905,16 @@ xa_typ_mut_bytes_arg_type(Hn, Argc, Idx) ->
                                                 false -> 1
                                             end
                                         end;
-                                        false -> 0
+                                        false -> case ((Argc =:= 9) andalso (Hn =:= "mut-bytes-yuv420-to-rgba!")) of
+                                            true -> case (Idx =:= 0) of
+                                                true -> "mut-bytes";
+                                                false -> case ((Idx =:= 2) orelse (Idx =:= 3) orelse (Idx =:= 4)) of
+                                                    true -> 0;
+                                                    false -> 1
+                                                end
+                                            end;
+                                            false -> 0
+                                        end
                                     end
                                 end
                             end

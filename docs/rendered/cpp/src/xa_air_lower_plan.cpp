@@ -2727,7 +2727,8 @@ inline std::string al_string_downcase(std::string s) {
     al_equal(rt_name, "rt_mut_bytes_copy_from") ||
     al_equal(rt_name, "rt_mut_bytes_swizzle4") ||
     al_equal(rt_name, "rt_mut_bytes_color_conv") ||
-    al_equal(rt_name, "rt_mut_bytes_png_unfilter"));
+    al_equal(rt_name, "rt_mut_bytes_png_unfilter") ||
+    al_equal(rt_name, "rt_mut_bytes_yuv420_to_rgba"));
 }
 
 /// Runtime call completion for finished call arguments, choosing tail, multi-value, FFI, and plain call emission.

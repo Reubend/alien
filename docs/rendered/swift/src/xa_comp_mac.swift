@@ -1472,6 +1472,8 @@ func xaBuiltinInfoM(_ name: Any?) -> Any? {
         return [9, "rt_mut_bytes_color_conv", "rt_clo_mut_bytes_color_conv"]
     } else if name == "mut-bytes-png-unfilter-row!" {
         return [9, "rt_mut_bytes_png_unfilter", "rt_clo_mut_bytes_png_unfilter"]
+    } else if name == "mut-bytes-yuv420-to-rgba!" {
+        return [9, "rt_mut_bytes_yuv420_to_rgba", "rt_clo_mut_bytes_yuv420_to_rgba"]
     } else if name == "map-keys" {
         return [1, "rt_b_map_keys", "rt_clo_map_keys"]
     } else if name == "mapp" {
@@ -4347,7 +4349,13 @@ func xaTypBuiltinRet(_ hname: Any?, _ argc: Any?) -> Any? {
                 (argc == 4 && hname == "mut-bytes-fill!") ||
                 (argc == 5 && hname == "mut-bytes-copy-from!") ||
                 (argc == 6 && hname == "mut-bytes-swizzle4!") ||
-                (argc == 9 && (xaStrIn(hname, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!")) != nil)) {
+                (argc == 9 &&
+                    (xaStrIn(
+                        hname,
+                        "mut-bytes-color-conv!",
+                        "mut-bytes-png-unfilter-row!",
+                        "mut-bytes-yuv420-to-rgba!"
+                    )) != nil)) {
                 return "mut-bytes"
             } else if ((argc == 1 && (xaStrIn(hname, "strbuf-new", "strbuf-clear!")) != nil) ||
                 (xaStrbufUpdateP(hname, argc)) != nil) {

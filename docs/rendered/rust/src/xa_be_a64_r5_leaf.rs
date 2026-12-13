@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 100 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 105 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -225,11 +225,11 @@ fn xa_r5a_png_ext_onto(acc: Val) -> Val {
     let __th_56 = cons(vec![sym("cmp-i"), 10, 0], __th_55);
     let __th_57 = cons(vec![sym("bcond"), "lt", ".Lr5a_p8_oob"], __th_56);
     let __th_58 = cons(vec![sym("mov-rr"), 0, 4], __th_57);
-    let __th_59 = cons(vec![sym("b"), ".Lr5p_ret"], __th_58);
+    let __th_59 = cons(vec![sym("b"), ".Lr5a_ext_r"], __th_58);
     let __th_60 = cons(vec![sym("lbl"), ".Lr5a_p8_oob"], __th_59);
     let __th_61 = cons(vec![sym("movz"), 0, 1, 0], __th_60);
     let __th_62 = cons(vec![sym("sub-r"), 0, 31, 0], __th_61);
-    let __th_63 = cons(vec![sym("b"), ".Lr5p_ret"], __th_62);
+    let __th_63 = cons(vec![sym("b"), ".Lr5a_ext_r"], __th_62);
     let __th_64 = cons(vec![sym("lbl"), ".Lr5a_pal8_rgba"], __th_63);
     let __th_65 = cons(vec![sym("mov-rr"), 9, 4], __th_64);
     let __th_66 = cons(vec![sym("lbl"), ".Lr5a_p8a_q"], __th_65);
@@ -262,7 +262,7 @@ fn xa_r5a_png_ext_onto(acc: Val) -> Val {
     let __th_93 = cons(vec![sym("b"), ".Lr5a_p8a_t"], __th_92);
     let __th_94 = cons(vec![sym("lbl"), ".Lr5a_p8a_end"], __th_93);
     let __th_95 = cons(vec![sym("mov-rr"), 0, 4], __th_94);
-    let __th_96 = cons(vec![sym("b"), ".Lr5p_ret"], __th_95);
+    let __th_96 = cons(vec![sym("b"), ".Lr5a_ext_r"], __th_95);
     let __th_97 = cons(vec![sym("lbl"), ".Lr5a_i32u8"], __th_96);
     let __th_98 = cons(vec![sym("cmp-i"), 5, 0], __th_97);
     let __th_99 = cons(vec![sym("bcond"), "eq", ".Lr5a_i32c"], __th_98);
@@ -321,7 +321,7 @@ fn xa_r5a_png_ext_onto(acc: Val) -> Val {
     let __th_152 = cons(vec![sym("bcond"), "ge", ".Lr5a_p2lp"], __th_151);
     let __th_153 = cons(vec![sym("lbl"), ".Lr5a_i32dn"], __th_152);
     let __th_154 = cons(vec![sym("mov-rr"), 0, 4], __th_153);
-    let __th_155 = cons(vec![sym("b"), ".Lr5p_ret"], __th_154);
+    let __th_155 = cons(vec![sym("b"), ".Lr5a_ext_r"], __th_154);
     let __th_156 = cons(vec![sym("lbl"), ".Lr5a_i32sw"], __th_155);
     let __th_157 = cons(vec![sym("mov-rr"), 9, 4], __th_156);
     let __th_158 = cons(vec![sym("lbl"), ".Lr5a_swlp"], __th_157);
@@ -603,7 +603,7 @@ fn xa_r5a_inflate_onto(acc: Val) -> Val {
     let __th_229 = cons(vec![sym("sub-r"), 7, 7, 1], __th_228);
     let __th_230 = cons(vec![sym("str-x"), 7, 4, 8], __th_229);
     let __th_231 = cons(vec![sym("movz"), 0, 1, 0], __th_230);
-    cons(vec![sym("b"), ".Lr5p_ret"], __th_231)
+    cons(vec![sym("b"), ".Lr5a_inf_r"], __th_231)
 }
 
 /// Broadcast 32-bit signed constant `c` into NEON `vd.4s` using x14 (`movz`/`movk` + `dup.4s`).
@@ -753,128 +753,147 @@ fn xa_r5a_vp8_yuv8(vy: Val, vu: Val, vv: Val, acc: Val) -> Val {
     half(half(acc, None), true)
 }
 
-/// Emit AArch64 NEON `flt 10` color kernels: bpp=11 (JPEG 4:2:0 direct strip -> RGB24 st3.16b) & bpp=15 (VP8 fancy -> RGBA32 st4.16b)!
-/// Entry: x1=dp, x2=yp, x3=c0p, x4=rb, x5=bpp, x15=fbm>>12 (bits 0..3=dmode, bits 4..=stride). Uses only x0..x17, v0..v7, v16..v31!
+/// Emit AArch64 NEON `flt 10` color kernels: bpp=11/12 (JPEG 4:2:0 RGB24 st3.16b) & bpp=14/15 (VP8 fancy RGBA32 st4.16b)!
+/// bpp=12/14 accept a 32B pointer descriptor pp={u0p, u1p, v0p, v1p} for direct zero-copy planar I420 conversion!
+/// Entry: x1=dp, x2=yp, x3=c0p/pp, x4=rb, x5=bpp, x15=fbm>>12. Uses only x0..x17, v0..v7, v16..v31!
 // local
 fn xa_r5a_color_onto(acc: Val) -> Val {
     let __th_1 = acc;
     let __th_2 = cons(vec![sym("lbl"), ".Lr5a_color"], __th_1);
     let __th_3 = cons(vec![sym("cmp-i"), 4, 20], __th_2);
-    let __th_4 = cons(vec![sym("bcond"), "lo", ".Lr5p_zero"], __th_3);
+    let __th_4 = cons(vec![sym("bcond"), "lo", ".Lr5a_col_z"], __th_3);
     let __th_5 = cons(vec![sym("sub-i"), 6, 4, 4], __th_4);
     let __th_6 = cons(vec![sym("ubfm"), 6, 6, 4, 63], __th_5);
     let __th_7 = cons(vec![sym("ubfm"), 6, 6, 60, 59], __th_6);
-    let __th_8 = cons(vec![sym("cbz"), 6, ".Lr5p_zero"], __th_7);
+    let __th_8 = cons(vec![sym("cbz"), 6, ".Lr5a_col_z"], __th_7);
     let __th_9 = cons(vec![sym("ubfm"), 7, 15, 0, 3], __th_8);
     let __th_10 = cons(vec![sym("ubfm"), 8, 15, 4, 27], __th_9);
     let __th_11 = cons(vec![sym("cmp-i"), 5, 11], __th_10);
     let __th_12 = cons(vec![sym("bcond"), "eq", ".Lr5a_c420"], __th_11);
-    let __th_13 = cons(vec![sym("cmp-i"), 5, 15], __th_12);
-    let __th_14 = cons(vec![sym("bcond"), "eq", ".Lr5a_vp8f"], __th_13);
-    let __th_15 = cons(vec![sym("b"), ".Lr5p_zero"], __th_14);
-    let __th_16 = cons(vec![sym("lbl"), ".Lr5a_c420"], __th_15);
-    let __th_17 = cons(vec![sym("mov-rr"), 9, 3], __th_16);
-    let __th_18 = cons(vec![sym("cmp-i"), 7, 1], __th_17);
-    let __th_19 = cons(vec![sym("bcond"), "ne", ".Lr5a_c4m2"], __th_18);
-    let __th_20 = cons(vec![sym("add-r"), 9, 3, 8], __th_19);
-    let __th_21 = cons(vec![sym("b"), ".Lr5a_c4go"], __th_20);
-    let __th_22 = cons(vec![sym("lbl"), ".Lr5a_c4m2"], __th_21);
-    let __th_23 = cons(vec![sym("cmp-i"), 7, 2], __th_22);
-    let __th_24 = cons(vec![sym("bcond"), "ne", ".Lr5a_c4go"], __th_23);
-    let __th_25 = cons(vec![sym("sub-r"), 9, 3, 8], __th_24);
-    let __th_26 = cons(vec![sym("lbl"), ".Lr5a_c4go"], __th_25);
-    let __th_27 = cons(vec![sym("add-r-lsl"), 10, 3, 8, 3], __th_26);
-    let __th_28 = cons(vec![sym("add-r-lsl"), 11, 9, 8, 3], __th_27);
-    let __th_29 = cons(vec![sym("add-i"), 1, 1, 6], __th_28);
-    let __th_30 = cons(vec![sym("add-i"), 2, 2, 2], __th_29);
-    let __th_31 = cons(vec![sym("mov-rr"), 12, 6], __th_30);
-    let __th_32 = xa_r5a_dup_s4_full(20, 91881, __th_31);
-    let __th_33 = xa_r5a_dup_s4_full(21, -22554, __th_32);
-    let __th_34 = xa_r5a_dup_s4_full(22, -46802, __th_33);
-    let __th_35 = xa_r5a_dup_s4_full(23, 116130, __th_34);
-    let __th_36 = xa_r5a_dup_s4_full(24, 32768, __th_35);
-    let __th_37 = cons(vec![sym("movz"), 14, 128, 0], __th_36);
-    let __th_38 = cons(xa_r5a_r2(1308756992, 26, 14), __th_37);
-    let __th_39 = cons(vec![sym("movz"), 14, 8, 0], __th_38);
-    let __th_40 = cons(xa_r5a_r2(1308756992, 27, 14), __th_39);
-    let __th_41 = cons(vec![sym("lbl"), ".Lr5a_c4lp"], __th_40);
-    let __th_42 = xa_r5a_fancy_ch(3, 9, 4, 5, true, __th_41);
-    let __th_43 = xa_r5a_fancy_ch(10, 11, 6, 7, true, __th_42);
-    let __th_44 = cons(xa_r5a_r2(1019282432, 0, 2), __th_43);
-    let __th_45 = cons(xa_r5a_r2(1862837248, 1, 0), __th_44);
-    let __th_46 = cons(xa_r5a_r2(789095424, 0, 0), __th_45);
-    let __th_47 = xa_r5a_jpeg_ycc8(0, 4, 6, __th_46);
-    let __th_48 = cons(xa_r5a_r2(773924864, 16, 28), __th_47);
-    let __th_49 = cons(xa_r5a_r2(773924864, 17, 29), __th_48);
-    let __th_50 = cons(xa_r5a_r2(773924864, 18, 30), __th_49);
-    let __th_51 = xa_r5a_jpeg_ycc8(1, 5, 7, __th_50);
-    let __th_52 = cons(xa_r5a_r2(1847666688, 16, 28), __th_51);
-    let __th_53 = cons(xa_r5a_r2(1847666688, 17, 29), __th_52);
-    let __th_54 = cons(xa_r5a_r2(1847666688, 18, 30), __th_53);
-    let __th_55 = cons(vec![sym("raw-u32"), 1285505072], __th_54);
-    let __th_56 = cons(vec![sym("add-i"), 3, 3, 8], __th_55);
-    let __th_57 = cons(vec![sym("add-i"), 9, 9, 8], __th_56);
-    let __th_58 = cons(vec![sym("add-i"), 10, 10, 8], __th_57);
-    let __th_59 = cons(vec![sym("add-i"), 11, 11, 8], __th_58);
-    let __th_60 = cons(vec![sym("sub-i"), 12, 12, 16], __th_59);
-    let __th_61 = cons(vec![sym("cbnz"), 12, ".Lr5a_c4lp"], __th_60);
-    let __th_62 = cons(vec![sym("mov-rr"), 0, 6], __th_61);
-    let __th_63 = cons(vec![sym("b"), ".Lr5p_ret"], __th_62);
-    let __th_64 = cons(vec![sym("lbl"), ".Lr5a_vp8f"], __th_63);
-    let __th_65 = cons(vec![sym("mov-rr"), 9, 3], __th_64);
-    let __th_66 = cons(vec![sym("cmp-i"), 7, 1], __th_65);
-    let __th_67 = cons(vec![sym("bcond"), "ne", ".Lr5a_vfm2"], __th_66);
-    let __th_68 = cons(vec![sym("add-r"), 9, 3, 8], __th_67);
-    let __th_69 = cons(vec![sym("b"), ".Lr5a_vfgo"], __th_68);
-    let __th_70 = cons(vec![sym("lbl"), ".Lr5a_vfm2"], __th_69);
-    let __th_71 = cons(vec![sym("cmp-i"), 7, 2], __th_70);
-    let __th_72 = cons(vec![sym("bcond"), "ne", ".Lr5a_vfgo"], __th_71);
-    let __th_73 = cons(vec![sym("sub-r"), 9, 3, 8], __th_72);
-    let __th_74 = cons(vec![sym("lbl"), ".Lr5a_vfgo"], __th_73);
-    let __th_75 = cons(vec![sym("add-r-lsl"), 14, 8, 8, 2], __th_74);
-    let __th_76 = cons(vec![sym("add-r"), 14, 14, 14], __th_75);
-    let __th_77 = cons(vec![sym("add-r"), 10, 3, 14], __th_76);
-    let __th_78 = cons(vec![sym("add-r"), 11, 9, 14], __th_77);
-    let __th_79 = cons(vec![sym("add-i"), 1, 1, 8], __th_78);
-    let __th_80 = cons(vec![sym("add-i"), 2, 2, 2], __th_79);
-    let __th_81 = cons(vec![sym("mov-rr"), 12, 6], __th_80);
-    let __th_82 = xa_r5a_dup_s4_full(20, 19077, __th_81);
-    let __th_83 = xa_r5a_dup_s4_full(21, 26149, __th_82);
-    let __th_84 = xa_r5a_dup_s4_full(22, 6419, __th_83);
-    let __th_85 = xa_r5a_dup_s4_full(23, 13320, __th_84);
-    let __th_86 = xa_r5a_dup_s4_full(24, 33050, __th_85);
-    let __th_87 = xa_r5a_dup_s4_full(25, -14234, __th_86);
-    let __th_88 = xa_r5a_dup_s4_full(26, 8708, __th_87);
-    let __th_89 = cons(vec![sym("movz"), 14, 8, 0], __th_88);
-    let __th_90 = cons(xa_r5a_r2(1308756992, 27, 14), __th_89);
-    let __th_91 = cons(vec![sym("raw-u32"), 1325918195], __th_90);
-    let __th_92 = cons(vec![sym("lbl"), ".Lr5a_vflp"], __th_91);
-    let __th_93 = xa_r5a_fancy_ch(3, 9, 4, 5, None, __th_92);
-    let __th_94 = xa_r5a_fancy_ch(10, 11, 6, 7, None, __th_93);
-    let __th_95 = cons(xa_r5a_r2(1019282432, 0, 2), __th_94);
-    let __th_96 = cons(xa_r5a_r2(1862837248, 1, 0), __th_95);
-    let __th_97 = cons(xa_r5a_r2(789095424, 0, 0), __th_96);
-    let __th_98 = xa_r5a_dup_s4_full(18, -17685, __th_97);
-    let __th_99 = xa_r5a_vp8_yuv8(0, 4, 6, __th_98);
-    let __th_100 = cons(vec![sym("v-mov"), 0, 28], __th_99);
-    let __th_101 = cons(vec![sym("v-mov"), 4, 29], __th_100);
-    let __th_102 = cons(vec![sym("v-mov"), 6, 30], __th_101);
-    let __th_103 = xa_r5a_vp8_yuv8(1, 5, 7, __th_102);
-    let __th_104 = cons(xa_r5a_r2(773924864, 16, 0), __th_103);
-    let __th_105 = cons(xa_r5a_r2(773924864, 17, 4), __th_104);
-    let __th_106 = cons(xa_r5a_r2(773924864, 18, 6), __th_105);
-    let __th_107 = cons(xa_r5a_r2(1847666688, 16, 28), __th_106);
-    let __th_108 = cons(xa_r5a_r2(1847666688, 17, 29), __th_107);
-    let __th_109 = cons(xa_r5a_r2(1847666688, 18, 30), __th_108);
-    let __th_110 = cons(vec![sym("raw-u32"), 1285488688], __th_109);
-    let __th_111 = cons(vec![sym("add-i"), 3, 3, 8], __th_110);
-    let __th_112 = cons(vec![sym("add-i"), 9, 9, 8], __th_111);
-    let __th_113 = cons(vec![sym("add-i"), 10, 10, 8], __th_112);
-    let __th_114 = cons(vec![sym("add-i"), 11, 11, 8], __th_113);
-    let __th_115 = cons(vec![sym("sub-i"), 12, 12, 16], __th_114);
-    let __th_116 = cons(vec![sym("cbnz"), 12, ".Lr5a_vflp"], __th_115);
-    let __th_117 = cons(vec![sym("mov-rr"), 0, 6], __th_116);
-    cons(vec![sym("b"), ".Lr5p_ret"], __th_117)
+    let __th_13 = cons(vec![sym("cmp-i"), 5, 12], __th_12);
+    let __th_14 = cons(vec![sym("bcond"), "eq", ".Lr5a_c4pl"], __th_13);
+    let __th_15 = cons(vec![sym("cmp-i"), 5, 15], __th_14);
+    let __th_16 = cons(vec![sym("bcond"), "eq", ".Lr5a_vp8f"], __th_15);
+    let __th_17 = cons(vec![sym("cmp-i"), 5, 14], __th_16);
+    let __th_18 = cons(vec![sym("bcond"), "eq", ".Lr5a_vfpl"], __th_17);
+    let __th_19 = cons(vec![sym("b"), ".Lr5a_col_z"], __th_18);
+    let __th_20 = cons(vec![sym("lbl"), ".Lr5a_c4pl"], __th_19);
+    let __th_21 = cons(vec![sym("ldr-x"), 9, 3, 8], __th_20);
+    let __th_22 = cons(vec![sym("ldr-x"), 10, 3, 16], __th_21);
+    let __th_23 = cons(vec![sym("ldr-x"), 11, 3, 24], __th_22);
+    let __th_24 = cons(vec![sym("ldr-x"), 3, 3, 0], __th_23);
+    let __th_25 = cons(vec![sym("b"), ".Lr5a_c4pgo"], __th_24);
+    let __th_26 = cons(vec![sym("lbl"), ".Lr5a_c420"], __th_25);
+    let __th_27 = cons(vec![sym("mov-rr"), 9, 3], __th_26);
+    let __th_28 = cons(vec![sym("cmp-i"), 7, 1], __th_27);
+    let __th_29 = cons(vec![sym("bcond"), "ne", ".Lr5a_c4m2"], __th_28);
+    let __th_30 = cons(vec![sym("add-r"), 9, 3, 8], __th_29);
+    let __th_31 = cons(vec![sym("b"), ".Lr5a_c4go"], __th_30);
+    let __th_32 = cons(vec![sym("lbl"), ".Lr5a_c4m2"], __th_31);
+    let __th_33 = cons(vec![sym("cmp-i"), 7, 2], __th_32);
+    let __th_34 = cons(vec![sym("bcond"), "ne", ".Lr5a_c4go"], __th_33);
+    let __th_35 = cons(vec![sym("sub-r"), 9, 3, 8], __th_34);
+    let __th_36 = cons(vec![sym("lbl"), ".Lr5a_c4go"], __th_35);
+    let __th_37 = cons(vec![sym("add-r-lsl"), 10, 3, 8, 3], __th_36);
+    let __th_38 = cons(vec![sym("add-r-lsl"), 11, 9, 8, 3], __th_37);
+    let __th_39 = cons(vec![sym("lbl"), ".Lr5a_c4pgo"], __th_38);
+    let __th_40 = cons(vec![sym("add-i"), 1, 1, 6], __th_39);
+    let __th_41 = cons(vec![sym("add-i"), 2, 2, 2], __th_40);
+    let __th_42 = cons(vec![sym("mov-rr"), 12, 6], __th_41);
+    let __th_43 = xa_r5a_dup_s4_full(20, 91881, __th_42);
+    let __th_44 = xa_r5a_dup_s4_full(21, -22554, __th_43);
+    let __th_45 = xa_r5a_dup_s4_full(22, -46802, __th_44);
+    let __th_46 = xa_r5a_dup_s4_full(23, 116130, __th_45);
+    let __th_47 = xa_r5a_dup_s4_full(24, 32768, __th_46);
+    let __th_48 = cons(vec![sym("movz"), 14, 128, 0], __th_47);
+    let __th_49 = cons(xa_r5a_r2(1308756992, 26, 14), __th_48);
+    let __th_50 = cons(vec![sym("movz"), 14, 8, 0], __th_49);
+    let __th_51 = cons(xa_r5a_r2(1308756992, 27, 14), __th_50);
+    let __th_52 = cons(vec![sym("lbl"), ".Lr5a_c4lp"], __th_51);
+    let __th_53 = xa_r5a_fancy_ch(3, 9, 4, 5, true, __th_52);
+    let __th_54 = xa_r5a_fancy_ch(10, 11, 6, 7, true, __th_53);
+    let __th_55 = cons(xa_r5a_r2(1019282432, 0, 2), __th_54);
+    let __th_56 = cons(xa_r5a_r2(1862837248, 1, 0), __th_55);
+    let __th_57 = cons(xa_r5a_r2(789095424, 0, 0), __th_56);
+    let __th_58 = xa_r5a_jpeg_ycc8(0, 4, 6, __th_57);
+    let __th_59 = cons(xa_r5a_r2(773924864, 16, 28), __th_58);
+    let __th_60 = cons(xa_r5a_r2(773924864, 17, 29), __th_59);
+    let __th_61 = cons(xa_r5a_r2(773924864, 18, 30), __th_60);
+    let __th_62 = xa_r5a_jpeg_ycc8(1, 5, 7, __th_61);
+    let __th_63 = cons(xa_r5a_r2(1847666688, 16, 28), __th_62);
+    let __th_64 = cons(xa_r5a_r2(1847666688, 17, 29), __th_63);
+    let __th_65 = cons(xa_r5a_r2(1847666688, 18, 30), __th_64);
+    let __th_66 = cons(vec![sym("raw-u32"), 1285505072], __th_65);
+    let __th_67 = cons(vec![sym("add-i"), 3, 3, 8], __th_66);
+    let __th_68 = cons(vec![sym("add-i"), 9, 9, 8], __th_67);
+    let __th_69 = cons(vec![sym("add-i"), 10, 10, 8], __th_68);
+    let __th_70 = cons(vec![sym("add-i"), 11, 11, 8], __th_69);
+    let __th_71 = cons(vec![sym("sub-i"), 12, 12, 16], __th_70);
+    let __th_72 = cons(vec![sym("cbnz"), 12, ".Lr5a_c4lp"], __th_71);
+    let __th_73 = cons(vec![sym("mov-rr"), 0, 6], __th_72);
+    let __th_74 = cons(vec![sym("b"), ".Lr5a_col_r"], __th_73);
+    let __th_75 = cons(vec![sym("lbl"), ".Lr5a_vfpl"], __th_74);
+    let __th_76 = cons(vec![sym("ldr-x"), 9, 3, 8], __th_75);
+    let __th_77 = cons(vec![sym("ldr-x"), 10, 3, 16], __th_76);
+    let __th_78 = cons(vec![sym("ldr-x"), 11, 3, 24], __th_77);
+    let __th_79 = cons(vec![sym("ldr-x"), 3, 3, 0], __th_78);
+    let __th_80 = cons(vec![sym("b"), ".Lr5a_vfpgo"], __th_79);
+    let __th_81 = cons(vec![sym("lbl"), ".Lr5a_vp8f"], __th_80);
+    let __th_82 = cons(vec![sym("mov-rr"), 9, 3], __th_81);
+    let __th_83 = cons(vec![sym("cmp-i"), 7, 1], __th_82);
+    let __th_84 = cons(vec![sym("bcond"), "ne", ".Lr5a_vfm2"], __th_83);
+    let __th_85 = cons(vec![sym("add-r"), 9, 3, 8], __th_84);
+    let __th_86 = cons(vec![sym("b"), ".Lr5a_vfgo"], __th_85);
+    let __th_87 = cons(vec![sym("lbl"), ".Lr5a_vfm2"], __th_86);
+    let __th_88 = cons(vec![sym("cmp-i"), 7, 2], __th_87);
+    let __th_89 = cons(vec![sym("bcond"), "ne", ".Lr5a_vfgo"], __th_88);
+    let __th_90 = cons(vec![sym("sub-r"), 9, 3, 8], __th_89);
+    let __th_91 = cons(vec![sym("lbl"), ".Lr5a_vfgo"], __th_90);
+    let __th_92 = cons(vec![sym("add-r-lsl"), 14, 8, 8, 2], __th_91);
+    let __th_93 = cons(vec![sym("add-r"), 14, 14, 14], __th_92);
+    let __th_94 = cons(vec![sym("add-r"), 10, 3, 14], __th_93);
+    let __th_95 = cons(vec![sym("add-r"), 11, 9, 14], __th_94);
+    let __th_96 = cons(vec![sym("lbl"), ".Lr5a_vfpgo"], __th_95);
+    let __th_97 = cons(vec![sym("add-i"), 1, 1, 8], __th_96);
+    let __th_98 = cons(vec![sym("add-i"), 2, 2, 2], __th_97);
+    let __th_99 = cons(vec![sym("mov-rr"), 12, 6], __th_98);
+    let __th_100 = xa_r5a_dup_s4_full(20, 19077, __th_99);
+    let __th_101 = xa_r5a_dup_s4_full(21, 26149, __th_100);
+    let __th_102 = xa_r5a_dup_s4_full(22, 6419, __th_101);
+    let __th_103 = xa_r5a_dup_s4_full(23, 13320, __th_102);
+    let __th_104 = xa_r5a_dup_s4_full(24, 33050, __th_103);
+    let __th_105 = xa_r5a_dup_s4_full(25, -14234, __th_104);
+    let __th_106 = xa_r5a_dup_s4_full(26, 8708, __th_105);
+    let __th_107 = cons(vec![sym("movz"), 14, 8, 0], __th_106);
+    let __th_108 = cons(xa_r5a_r2(1308756992, 27, 14), __th_107);
+    let __th_109 = cons(vec![sym("raw-u32"), 1325918195], __th_108);
+    let __th_110 = cons(vec![sym("lbl"), ".Lr5a_vflp"], __th_109);
+    let __th_111 = xa_r5a_fancy_ch(3, 9, 4, 5, None, __th_110);
+    let __th_112 = xa_r5a_fancy_ch(10, 11, 6, 7, None, __th_111);
+    let __th_113 = cons(xa_r5a_r2(1019282432, 0, 2), __th_112);
+    let __th_114 = cons(xa_r5a_r2(1862837248, 1, 0), __th_113);
+    let __th_115 = cons(xa_r5a_r2(789095424, 0, 0), __th_114);
+    let __th_116 = xa_r5a_dup_s4_full(18, -17685, __th_115);
+    let __th_117 = xa_r5a_vp8_yuv8(0, 4, 6, __th_116);
+    let __th_118 = cons(vec![sym("v-mov"), 0, 28], __th_117);
+    let __th_119 = cons(vec![sym("v-mov"), 4, 29], __th_118);
+    let __th_120 = cons(vec![sym("v-mov"), 6, 30], __th_119);
+    let __th_121 = xa_r5a_vp8_yuv8(1, 5, 7, __th_120);
+    let __th_122 = cons(xa_r5a_r2(773924864, 16, 0), __th_121);
+    let __th_123 = cons(xa_r5a_r2(773924864, 17, 4), __th_122);
+    let __th_124 = cons(xa_r5a_r2(773924864, 18, 6), __th_123);
+    let __th_125 = cons(xa_r5a_r2(1847666688, 16, 28), __th_124);
+    let __th_126 = cons(xa_r5a_r2(1847666688, 17, 29), __th_125);
+    let __th_127 = cons(xa_r5a_r2(1847666688, 18, 30), __th_126);
+    let __th_128 = cons(vec![sym("raw-u32"), 1285488688], __th_127);
+    let __th_129 = cons(vec![sym("add-i"), 3, 3, 8], __th_128);
+    let __th_130 = cons(vec![sym("add-i"), 9, 9, 8], __th_129);
+    let __th_131 = cons(vec![sym("add-i"), 10, 10, 8], __th_130);
+    let __th_132 = cons(vec![sym("add-i"), 11, 11, 8], __th_131);
+    let __th_133 = cons(vec![sym("sub-i"), 12, 12, 16], __th_132);
+    let __th_134 = cons(vec![sym("cbnz"), 12, ".Lr5a_vflp"], __th_133);
+    let __th_135 = cons(vec![sym("mov-rr"), 0, 6], __th_134);
+    cons(vec![sym("b"), ".Lr5a_col_r"], __th_135)
 }
 
 /// Emit inline AArch64 MSB-aligned SWAR big-endian 32-bit JPEG refill into (x24=bb_msb, x25=bc) from x22=src (x23=safe_end).
@@ -1381,7 +1400,7 @@ fn xa_r5a_jdec_row_onto(acc: Val) -> Val {
     let __th_81 = cons(vec![sym("ldr-x"), 26, 31, 736], __th_80);
     let __th_82 = cons(vec![sym("add-i"), 31, 31, 768], __th_81);
     let __th_83 = cons(vec![sym("movz"), 0, 1, 0], __th_82);
-    cons(vec![sym("b"), ".Lr5p_ret"], __th_83)
+    cons(vec![sym("b"), ".Lr5a_jd_r"], __th_83)
 }
 
 /// Emit AArch64 64-bit JPEG Huffman bit-packer `put64` (x0=bits, x1=nbits 1..27 -> x24=bb, x25=bc, x22=out_ptr).
@@ -1940,7 +1959,7 @@ fn xa_r5a_jenc_row_onto(acc: Val) -> Val {
     let __th_56 = cons(vec![sym("ldr-x"), 27, 31, 1184], __th_55);
     let __th_57 = cons(vec![sym("add-i"), 31, 31, 1216], __th_56);
     let __th_58 = cons(vec![sym("movz"), 0, 1, 0], __th_57);
-    cons(vec![sym("b"), ".Lr5p_ret"], __th_58)
+    cons(vec![sym("b"), ".Lr5a_je_r"], __th_58)
 }
 
 /// NEON Up (16B/iter), bpp=1 tight loops, bpp in {2,3,4} Sub/Avg/FirstAvg/Paeth, plus flt 7/8/10/12/13/15 ARM64 kernels!
@@ -1952,140 +1971,217 @@ fn xa_r5a_png_unfilter_ir(lbl: Val) -> Val {
             let __th_2 = cons(vec![sym("ubfm"), 15, 0, 12, 63], __th_1);
             let __th_3 = cons(vec![sym("ubfm"), 5, 0, 4, 7], __th_2);
             let __th_4 = cons(vec![sym("ubfm"), 0, 0, 0, 3], __th_3);
-            let __th_5 = cons(vec![sym("cmp-i"), 0, 15], __th_4);
-            let __th_6 = cons(vec![sym("bcond"), "eq", ".Lr5a_jdec_chk"], __th_5);
-            let __th_7 = cons(vec![sym("cmp-i"), 0, 13], __th_6);
-            let __th_8 = cons(vec![sym("bcond"), "eq", ".Lr5a_inf"], __th_7);
-            let __th_9 = cons(vec![sym("cmp-i"), 0, 12], __th_8);
-            let __th_10 = cons(vec![sym("bcond"), "eq", ".Lr5a_i32u8"], __th_9);
-            let __th_11 = cons(vec![sym("cmp-i"), 0, 10], __th_10);
-            let __th_12 = cons(vec![sym("bcond"), "eq", ".Lr5a_color"], __th_11);
-            let __th_13 = cons(vec![sym("cmp-i"), 0, 7], __th_12);
-            let __th_14 = cons(vec![sym("bcond"), "eq", ".Lr5a_pal8_rgb"], __th_13);
-            let __th_15 = cons(vec![sym("cmp-i"), 0, 8], __th_14);
-            let __th_16 = cons(vec![sym("bcond"), "eq", ".Lr5a_pal8_rgba"], __th_15);
-            let __th_17 = cons(vec![sym("cmp-i"), 0, 2], __th_16);
-            let __th_18 = cons(vec![sym("bcond"), "eq", ".Lr5p_up"], __th_17);
-            let __th_19 = cons(vec![sym("cmp-i"), 5, 1], __th_18);
-            let __th_20 = cons(vec![sym("bcond"), "eq", ".Lr5p_b1"], __th_19);
-            let __th_21 = cons(vec![sym("cmp-i"), 4, 4], __th_20);
-            let __th_22 = cons(vec![sym("bcond"), "lo", ".Lr5p_zero"], __th_21);
-            let __th_23 = cons(vec![sym("cmp-i"), 5, 2], __th_22);
-            let __th_24 = cons(vec![sym("bcond"), "eq", ".Lr5p_ok"], __th_23);
-            let __th_25 = cons(vec![sym("cmp-i"), 5, 3], __th_24);
-            let __th_26 = cons(vec![sym("bcond"), "eq", ".Lr5p_ok"], __th_25);
-            let __th_27 = cons(vec![sym("cmp-i"), 5, 4], __th_26);
-            let __th_28 = cons(vec![sym("bcond"), "ne", ".Lr5p_zero"], __th_27);
-            let __th_29 = cons(vec![sym("lbl"), ".Lr5p_ok"], __th_28);
-            let __th_30 = cons(vec![sym("cmp-i"), 0, 4], __th_29);
-            let __th_31 = cons(vec![sym("bcond"), "eq", ".Lr5p_paeth"], __th_30);
-            let __th_32 = cons(vec![sym("cmp-i"), 0, 1], __th_31);
-            let __th_33 = cons(vec![sym("bcond"), "eq", ".Lr5p_sub"], __th_32);
-            let __th_34 = cons(vec![sym("cmp-i"), 0, 6], __th_33);
-            let __th_35 = cons(vec![sym("bcond"), "eq", ".Lr5p_sub"], __th_34);
-            let __th_36 = cons(vec![sym("cmp-i"), 0, 3], __th_35);
-            let __th_37 = cons(vec![sym("bcond"), "eq", ".Lr5p_avg"], __th_36);
-            let __th_38 = cons(vec![sym("cmp-i"), 0, 5], __th_37);
-            let __th_39 = cons(vec![sym("bcond"), "eq", ".Lr5p_favg"], __th_38);
-            let __th_40 = cons(vec![sym("b"), ".Lr5p_zero"], __th_39);
-            let __th_41 = cons(vec![sym("lbl"), ".Lr5p_up"], __th_40);
-            let __th_42 = cons(vec![sym("cmp-i"), 4, 16], __th_41);
-            let __th_43 = cons(vec![sym("bcond"), "lo", ".Lr5p_zero"], __th_42);
-            let __th_44 = cons(vec![sym("ubfm"), 6, 4, 4, 63], __th_43);
-            let __th_45 = cons(vec![sym("ubfm"), 6, 6, 60, 59], __th_44);
-            let __th_46 = cons(vec![sym("mov-rr"), 0, 6], __th_45);
-            let __th_47 = cons(vec![sym("lbl"), ".Lr5p_uplp"], __th_46);
-            let __th_48 = cons(xa_r5a_r2(1019282432, 0, 2), __th_47);
-            let __th_49 = cons(xa_r5a_r2(1019282432, 1, 3), __th_48);
-            let __th_50 = cons(vec![sym("v-add"), sym("b16"), 0, 0, 1], __th_49);
-            let __th_51 = cons(xa_r5a_r2(1015088128, 0, 1), __th_50);
-            let __th_52 = cons(vec![sym("sub-i"), 6, 6, 16], __th_51);
-            let __th_53 = cons(vec![sym("cbnz"), 6, ".Lr5p_uplp"], __th_52);
-            let __th_54 = cons(vec![sym("b"), ".Lr5p_ret"], __th_53);
-            let __th_55 = cons(vec![sym("lbl"), ".Lr5p_sub"], __th_54);
-            let __th_56 = cons(vec![sym("v-movi0"), 0], __th_55);
-            let __th_57 = cons(vec![sym("movz"), 6, 0, 0], __th_56);
-            let __th_58 = cons(vec![sym("lbl"), ".Lr5p_sublp"], __th_57);
-            let __th_59 = cons(xa_r5a_r2(3175088128, 1, 2), __th_58);
+            let __th_5 = cons(vec![sym("cmp-i"), 0, 2], __th_4);
+            let __th_6 = cons(vec![sym("bcond"), "eq", ".Lr5p_up"], __th_5);
+            let __th_7 = cons(vec![sym("cmp-i"), 5, 1], __th_6);
+            let __th_8 = cons(vec![sym("bcond"), "eq", ".Lr5p_b1"], __th_7);
+            let __th_9 = cons(vec![sym("cmp-i"), 4, 4], __th_8);
+            let __th_10 = cons(vec![sym("bcond"), "lo", ".Lr5p_zero"], __th_9);
+            let __th_11 = cons(vec![sym("cmp-i"), 5, 2], __th_10);
+            let __th_12 = cons(vec![sym("bcond"), "eq", ".Lr5p_ok"], __th_11);
+            let __th_13 = cons(vec![sym("cmp-i"), 5, 3], __th_12);
+            let __th_14 = cons(vec![sym("bcond"), "eq", ".Lr5p_ok"], __th_13);
+            let __th_15 = cons(vec![sym("cmp-i"), 5, 4], __th_14);
+            let __th_16 = cons(vec![sym("bcond"), "ne", ".Lr5p_zero"], __th_15);
+            let __th_17 = cons(vec![sym("lbl"), ".Lr5p_ok"], __th_16);
+            let __th_18 = cons(vec![sym("cmp-i"), 0, 4], __th_17);
+            let __th_19 = cons(vec![sym("bcond"), "eq", ".Lr5p_paeth"], __th_18);
+            let __th_20 = cons(vec![sym("cmp-i"), 0, 1], __th_19);
+            let __th_21 = cons(vec![sym("bcond"), "eq", ".Lr5p_sub"], __th_20);
+            let __th_22 = cons(vec![sym("cmp-i"), 0, 6], __th_21);
+            let __th_23 = cons(vec![sym("bcond"), "eq", ".Lr5p_sub"], __th_22);
+            let __th_24 = cons(vec![sym("cmp-i"), 0, 3], __th_23);
+            let __th_25 = cons(vec![sym("bcond"), "eq", ".Lr5p_avg"], __th_24);
+            let __th_26 = cons(vec![sym("cmp-i"), 0, 5], __th_25);
+            let __th_27 = cons(vec![sym("bcond"), "eq", ".Lr5p_favg"], __th_26);
+            let __th_28 = cons(vec![sym("b"), ".Lr5p_zero"], __th_27);
+            let __th_29 = cons(vec![sym("lbl"), ".Lr5p_up"], __th_28);
+            let __th_30 = cons(vec![sym("cmp-i"), 4, 16], __th_29);
+            let __th_31 = cons(vec![sym("bcond"), "lo", ".Lr5p_zero"], __th_30);
+            let __th_32 = cons(vec![sym("ubfm"), 6, 4, 4, 63], __th_31);
+            let __th_33 = cons(vec![sym("ubfm"), 6, 6, 60, 59], __th_32);
+            let __th_34 = cons(vec![sym("mov-rr"), 0, 6], __th_33);
+            let __th_35 = cons(vec![sym("lbl"), ".Lr5p_uplp"], __th_34);
+            let __th_36 = cons(xa_r5a_r2(1019282432, 0, 2), __th_35);
+            let __th_37 = cons(xa_r5a_r2(1019282432, 1, 3), __th_36);
+            let __th_38 = cons(vec![sym("v-add"), sym("b16"), 0, 0, 1], __th_37);
+            let __th_39 = cons(xa_r5a_r2(1015088128, 0, 1), __th_38);
+            let __th_40 = cons(vec![sym("sub-i"), 6, 6, 16], __th_39);
+            let __th_41 = cons(vec![sym("cbnz"), 6, ".Lr5p_uplp"], __th_40);
+            let __th_42 = cons(vec![sym("b"), ".Lr5p_ret"], __th_41);
+            let __th_43 = cons(vec![sym("lbl"), ".Lr5p_sub"], __th_42);
+            let __th_44 = cons(vec![sym("v-movi0"), 0], __th_43);
+            let __th_45 = cons(vec![sym("movz"), 6, 0, 0], __th_44);
+            let __th_46 = cons(vec![sym("lbl"), ".Lr5p_sublp"], __th_45);
+            let __th_47 = cons(xa_r5a_r2(3175088128, 1, 2), __th_46);
+            let __th_48 = cons(vec![sym("v-add"), sym("b16"), 0, 0, 1], __th_47);
+            let __th_49 = cons(vec![sym("v-umov-s"), 12, 0, 0], __th_48);
+            let __th_50 = xa_r5a_png_st_px(".Lr5p_sub4", ".Lr5p_subn", ".Lr5p_sublp", __th_49);
+            let __th_51 = cons(vec![sym("mov-rr"), 0, 6], __th_50);
+            let __th_52 = cons(vec![sym("b"), ".Lr5p_ret"], __th_51);
+            let __th_53 = cons(vec![sym("lbl"), ".Lr5p_avg"], __th_52);
+            let __th_54 = cons(vec![sym("v-movi0"), 0], __th_53);
+            let __th_55 = cons(vec![sym("movz"), 6, 0, 0], __th_54);
+            let __th_56 = cons(vec![sym("lbl"), ".Lr5p_avglp"], __th_55);
+            let __th_57 = cons(xa_r5a_r2(3175088128, 1, 2), __th_56);
+            let __th_58 = cons(xa_r5a_r2(3175088128, 2, 3), __th_57);
+            let __th_59 = cons(xa_r5a_r3(1847591936, 0, 0, 2), __th_58);
             let __th_60 = cons(vec![sym("v-add"), sym("b16"), 0, 0, 1], __th_59);
             let __th_61 = cons(vec![sym("v-umov-s"), 12, 0, 0], __th_60);
-            let __th_62 = xa_r5a_png_st_px(".Lr5p_sub4", ".Lr5p_subn", ".Lr5p_sublp", __th_61);
+            let __th_62 = xa_r5a_png_st_px(".Lr5p_avg4", ".Lr5p_avgn", ".Lr5p_avglp", __th_61);
             let __th_63 = cons(vec![sym("mov-rr"), 0, 6], __th_62);
             let __th_64 = cons(vec![sym("b"), ".Lr5p_ret"], __th_63);
-            let __th_65 = cons(vec![sym("lbl"), ".Lr5p_avg"], __th_64);
+            let __th_65 = cons(vec![sym("lbl"), ".Lr5p_favg"], __th_64);
             let __th_66 = cons(vec![sym("v-movi0"), 0], __th_65);
-            let __th_67 = cons(vec![sym("movz"), 6, 0, 0], __th_66);
-            let __th_68 = cons(vec![sym("lbl"), ".Lr5p_avglp"], __th_67);
-            let __th_69 = cons(xa_r5a_r2(3175088128, 1, 2), __th_68);
-            let __th_70 = cons(xa_r5a_r2(3175088128, 2, 3), __th_69);
+            let __th_67 = cons(vec![sym("v-movi0"), 2], __th_66);
+            let __th_68 = cons(vec![sym("movz"), 6, 0, 0], __th_67);
+            let __th_69 = cons(vec![sym("lbl"), ".Lr5p_favglp"], __th_68);
+            let __th_70 = cons(xa_r5a_r2(3175088128, 1, 2), __th_69);
             let __th_71 = cons(xa_r5a_r3(1847591936, 0, 0, 2), __th_70);
             let __th_72 = cons(vec![sym("v-add"), sym("b16"), 0, 0, 1], __th_71);
             let __th_73 = cons(vec![sym("v-umov-s"), 12, 0, 0], __th_72);
-            let __th_74 = xa_r5a_png_st_px(".Lr5p_avg4", ".Lr5p_avgn", ".Lr5p_avglp", __th_73);
+            let __th_74 = xa_r5a_png_st_px(".Lr5p_favg4", ".Lr5p_favgn", ".Lr5p_favglp", __th_73);
             let __th_75 = cons(vec![sym("mov-rr"), 0, 6], __th_74);
             let __th_76 = cons(vec![sym("b"), ".Lr5p_ret"], __th_75);
-            let __th_77 = cons(vec![sym("lbl"), ".Lr5p_favg"], __th_76);
+            let __th_77 = cons(vec![sym("lbl"), ".Lr5p_paeth"], __th_76);
             let __th_78 = cons(vec![sym("v-movi0"), 0], __th_77);
-            let __th_79 = cons(vec![sym("v-movi0"), 2], __th_78);
+            let __th_79 = cons(vec![sym("v-movi0"), 1], __th_78);
             let __th_80 = cons(vec![sym("movz"), 6, 0, 0], __th_79);
-            let __th_81 = cons(vec![sym("lbl"), ".Lr5p_favglp"], __th_80);
-            let __th_82 = cons(xa_r5a_r2(3175088128, 1, 2), __th_81);
-            let __th_83 = cons(xa_r5a_r3(1847591936, 0, 0, 2), __th_82);
-            let __th_84 = cons(vec![sym("v-add"), sym("b16"), 0, 0, 1], __th_83);
-            let __th_85 = cons(vec![sym("v-umov-s"), 12, 0, 0], __th_84);
-            let __th_86 = xa_r5a_png_st_px(".Lr5p_favg4", ".Lr5p_favgn", ".Lr5p_favglp", __th_85);
-            let __th_87 = cons(vec![sym("mov-rr"), 0, 6], __th_86);
-            let __th_88 = cons(vec![sym("b"), ".Lr5p_ret"], __th_87);
-            let __th_89 = cons(vec![sym("lbl"), ".Lr5p_paeth"], __th_88);
-            let __th_90 = cons(vec![sym("v-movi0"), 0], __th_89);
-            let __th_91 = cons(vec![sym("v-movi0"), 1], __th_90);
-            let __th_92 = cons(vec![sym("movz"), 6, 0, 0], __th_91);
-            let __th_93 = cons(vec![sym("lbl"), ".Lr5p_plp"], __th_92);
-            let __th_94 = cons(xa_r5a_r2(3175088128, 2, 2), __th_93);
-            let __th_95 = cons(xa_r5a_r2(3175088128, 3, 3), __th_94);
-            let __th_96 = cons(xa_r5a_r2(789095424, 16, 2), __th_95);
-            let __th_97 = cons(xa_r5a_r2(789095424, 17, 3), __th_96);
-            let __th_98 = cons(vec![sym("v-sub"), sym("h8"), 4, 17, 1], __th_97);
-            let __th_99 = cons(vec![sym("v-sub"), sym("h8"), 5, 0, 1], __th_98);
-            let __th_100 = cons(vec![sym("v-add"), sym("h8"), 6, 4, 5], __th_99);
-            let __th_101 = cons(xa_r5a_r2(1314961408, 4, 4), __th_100);
-            let __th_102 = cons(xa_r5a_r2(1314961408, 5, 5), __th_101);
-            let __th_103 = cons(xa_r5a_r2(1314961408, 6, 6), __th_102);
-            let __th_104 = cons(vec![sym("v-smin"), sym("h8"), 7, 4, 5], __th_103);
-            let __th_105 = cons(vec![sym("v-smin"), sym("h8"), 7, 7, 6], __th_104);
-            let __th_106 = cons(vec![sym("v-cmeq"), sym("h8"), 18, 4, 7], __th_105);
-            let __th_107 = cons(vec![sym("v-cmeq"), sym("h8"), 19, 5, 7], __th_106);
-            let __th_108 = cons(vec![sym("v-bsl"), sym("b16"), 19, 17, 1], __th_107);
-            let __th_109 = cons(vec![sym("v-bsl"), sym("b16"), 18, 0, 19], __th_108);
-            let __th_110 = cons(vec![sym("v-add"), sym("h8"), 18, 16, 18], __th_109);
-            let __th_111 = cons(xa_r5a_r2(237053952, 20, 18), __th_110);
-            let __th_112 = cons(xa_r5a_r2(789095424, 0, 20), __th_111);
-            let __th_113 = cons(vec![sym("v-mov"), 1, 17], __th_112);
-            let __th_114 = cons(vec![sym("v-umov-s"), 12, 20, 0], __th_113);
-            let __th_115 = xa_r5a_png_st_px(".Lr5p_p4", ".Lr5p_pn", ".Lr5p_plp", __th_114);
-            let __th_116 = cons(vec![sym("mov-rr"), 0, 6], __th_115);
-            let __th_117 = cons(vec![sym("b"), ".Lr5p_ret"], __th_116);
-            let __th_118 = xa_r5a_png_bpp1_onto(__th_117);
-            let __th_119 = xa_r5a_png_ext_onto(__th_118);
-            let __th_120 = xa_r5a_color_onto(__th_119);
-            let __th_121 = xa_r5a_inflate_onto(__th_120);
-            let __th_122 = cons(vec![sym("lbl"), ".Lr5a_jdec_chk"], __th_121);
-            let __th_123 = cons(vec![sym("cmp-i"), 5, 2], __th_122);
-            let __th_124 = cons(vec![sym("bcond"), "eq", ".Lr5a_jdec_row"], __th_123);
-            let __th_125 = cons(vec![sym("cmp-i"), 5, 0], __th_124);
-            let __th_126 = cons(vec![sym("bcond"), "eq", ".Lr5a_jenc_row"], __th_125);
-            let __th_127 = cons(vec![sym("cmp-i"), 5, 1], __th_126);
-            let __th_128 = cons(vec![sym("bcond"), "eq", ".Lr5a_jenc_row"], __th_127);
-            let __th_129 = cons(vec![sym("cmp-i"), 5, 11], __th_128);
-            let __th_130 = cons(vec![sym("bcond"), "eq", ".Lr5a_jenc_row"], __th_129);
-            let __th_131 = cons(vec![sym("b"), ".Lr5p_zero"], __th_130);
-            let __th_132 = xa_r5a_jdec_row_onto(__th_131);
-            let __th_133 = xa_r5a_jenc_row_onto(__th_132);
-            let __th_134 = cons(vec![sym("lbl"), ".Lr5p_zero"], __th_133);
-            let __th_135 = cons(vec![sym("movz"), 0, 0, 0], __th_134);
-            let __th_136 = cons(vec![sym("lbl"), ".Lr5p_ret"], __th_135);
-            let __th_137 = cons(vec![sym("str-x"), 31, 28, 224], __th_136);
-            cons(vec![sym("ret")], __th_137)
+            let __th_81 = cons(vec![sym("lbl"), ".Lr5p_plp"], __th_80);
+            let __th_82 = cons(xa_r5a_r2(3175088128, 2, 2), __th_81);
+            let __th_83 = cons(xa_r5a_r2(3175088128, 3, 3), __th_82);
+            let __th_84 = cons(xa_r5a_r2(789095424, 16, 2), __th_83);
+            let __th_85 = cons(xa_r5a_r2(789095424, 17, 3), __th_84);
+            let __th_86 = cons(vec![sym("v-sub"), sym("h8"), 4, 17, 1], __th_85);
+            let __th_87 = cons(vec![sym("v-sub"), sym("h8"), 5, 0, 1], __th_86);
+            let __th_88 = cons(vec![sym("v-add"), sym("h8"), 6, 4, 5], __th_87);
+            let __th_89 = cons(xa_r5a_r2(1314961408, 4, 4), __th_88);
+            let __th_90 = cons(xa_r5a_r2(1314961408, 5, 5), __th_89);
+            let __th_91 = cons(xa_r5a_r2(1314961408, 6, 6), __th_90);
+            let __th_92 = cons(vec![sym("v-smin"), sym("h8"), 7, 4, 5], __th_91);
+            let __th_93 = cons(vec![sym("v-smin"), sym("h8"), 7, 7, 6], __th_92);
+            let __th_94 = cons(vec![sym("v-cmeq"), sym("h8"), 18, 4, 7], __th_93);
+            let __th_95 = cons(vec![sym("v-cmeq"), sym("h8"), 19, 5, 7], __th_94);
+            let __th_96 = cons(vec![sym("v-bsl"), sym("b16"), 19, 17, 1], __th_95);
+            let __th_97 = cons(vec![sym("v-bsl"), sym("b16"), 18, 0, 19], __th_96);
+            let __th_98 = cons(vec![sym("v-add"), sym("h8"), 18, 16, 18], __th_97);
+            let __th_99 = cons(xa_r5a_r2(237053952, 20, 18), __th_98);
+            let __th_100 = cons(xa_r5a_r2(789095424, 0, 20), __th_99);
+            let __th_101 = cons(vec![sym("v-mov"), 1, 17], __th_100);
+            let __th_102 = cons(vec![sym("v-umov-s"), 12, 20, 0], __th_101);
+            let __th_103 = xa_r5a_png_st_px(".Lr5p_p4", ".Lr5p_pn", ".Lr5p_plp", __th_102);
+            let __th_104 = cons(vec![sym("mov-rr"), 0, 6], __th_103);
+            let __th_105 = cons(vec![sym("b"), ".Lr5p_ret"], __th_104);
+            let __th_106 = xa_r5a_png_bpp1_onto(__th_105);
+            let __th_107 = cons(vec![sym("lbl"), ".Lr5p_zero"], __th_106);
+            let __th_108 = cons(vec![sym("movz"), 0, 0, 0], __th_107);
+            let __th_109 = cons(vec![sym("lbl"), ".Lr5p_ret"], __th_108);
+            let __th_110 = cons(vec![sym("str-x"), 31, 28, 224], __th_109);
+            cons(vec![sym("ret")], __th_110)
+        }
+    )
+}
+
+/// Split per-codec AArch64 NEON R5 leaves so single-codec mobile `.so`/`.dylib` builds only link their own NEON kernels.
+// local
+fn xa_r5a_media_ext_ir(lbl: Val) -> Val {
+    reverse(
+        {
+            let __th_1 = vec![vec![sym("lbl"), lbl]];
+            let __th_2 = cons(vec![sym("ubfm"), 15, 0, 12, 63], __th_1);
+            let __th_3 = cons(vec![sym("ubfm"), 5, 0, 4, 7], __th_2);
+            let __th_4 = cons(vec![sym("ubfm"), 0, 0, 0, 3], __th_3);
+            let __th_5 = cons(vec![sym("cmp-i"), 0, 12], __th_4);
+            let __th_6 = cons(vec![sym("bcond"), "eq", ".Lr5a_i32u8"], __th_5);
+            let __th_7 = cons(vec![sym("cmp-i"), 0, 7], __th_6);
+            let __th_8 = cons(vec![sym("bcond"), "eq", ".Lr5a_pal8_rgb"], __th_7);
+            let __th_9 = cons(vec![sym("cmp-i"), 0, 8], __th_8);
+            let __th_10 = cons(vec![sym("bcond"), "eq", ".Lr5a_pal8_rgba"], __th_9);
+            let __th_11 = cons(vec![sym("b"), ".Lr5a_ext_z"], __th_10);
+            let __th_12 = xa_r5a_png_ext_onto(__th_11);
+            let __th_13 = cons(vec![sym("lbl"), ".Lr5a_ext_z"], __th_12);
+            let __th_14 = cons(vec![sym("movz"), 0, 0, 0], __th_13);
+            let __th_15 = cons(vec![sym("lbl"), ".Lr5a_ext_r"], __th_14);
+            let __th_16 = cons(vec![sym("str-x"), 31, 28, 224], __th_15);
+            cons(vec![sym("ret")], __th_16)
+        }
+    )
+}
+
+// local
+fn xa_r5a_inflate_ir(lbl: Val) -> Val {
+    reverse(
+        {
+            let __th_1 = vec![vec![sym("lbl"), lbl]];
+            let __th_2 = cons(vec![sym("ubfm"), 15, 0, 12, 63], __th_1);
+            let __th_3 = cons(vec![sym("ubfm"), 5, 0, 4, 7], __th_2);
+            let __th_4 = cons(vec![sym("ubfm"), 0, 0, 0, 3], __th_3);
+            let __th_5 = xa_r5a_inflate_onto(__th_4);
+            let __th_6 = cons(vec![sym("lbl"), ".Lr5a_inf_r"], __th_5);
+            let __th_7 = cons(vec![sym("str-x"), 31, 28, 224], __th_6);
+            cons(vec![sym("ret")], __th_7)
+        }
+    )
+}
+
+// local
+fn xa_r5a_color_ir(lbl: Val) -> Val {
+    reverse(
+        {
+            let __th_1 = vec![vec![sym("lbl"), lbl]];
+            let __th_2 = cons(vec![sym("ubfm"), 15, 0, 12, 63], __th_1);
+            let __th_3 = cons(vec![sym("ubfm"), 5, 0, 4, 7], __th_2);
+            let __th_4 = cons(vec![sym("ubfm"), 0, 0, 0, 3], __th_3);
+            let __th_5 = xa_r5a_color_onto(__th_4);
+            let __th_6 = cons(vec![sym("lbl"), ".Lr5a_col_z"], __th_5);
+            let __th_7 = cons(vec![sym("movz"), 0, 0, 0], __th_6);
+            let __th_8 = cons(vec![sym("lbl"), ".Lr5a_col_r"], __th_7);
+            let __th_9 = cons(vec![sym("str-x"), 31, 28, 224], __th_8);
+            cons(vec![sym("ret")], __th_9)
+        }
+    )
+}
+
+// local
+fn xa_r5a_jdec_ir(lbl: Val) -> Val {
+    reverse(
+        {
+            let __th_1 = vec![vec![sym("lbl"), lbl]];
+            let __th_2 = cons(vec![sym("ubfm"), 15, 0, 12, 63], __th_1);
+            let __th_3 = cons(vec![sym("ubfm"), 5, 0, 4, 7], __th_2);
+            let __th_4 = cons(vec![sym("ubfm"), 0, 0, 0, 3], __th_3);
+            let __th_5 = cons(vec![sym("cmp-i"), 5, 2], __th_4);
+            let __th_6 = cons(vec![sym("bcond"), "ne", ".Lr5a_jd_z"], __th_5);
+            let __th_7 = xa_r5a_jdec_row_onto(__th_6);
+            let __th_8 = cons(vec![sym("lbl"), ".Lr5a_jd_z"], __th_7);
+            let __th_9 = cons(vec![sym("movz"), 0, 0, 0], __th_8);
+            let __th_10 = cons(vec![sym("lbl"), ".Lr5a_jd_r"], __th_9);
+            let __th_11 = cons(vec![sym("str-x"), 31, 28, 224], __th_10);
+            cons(vec![sym("ret")], __th_11)
+        }
+    )
+}
+
+// local
+fn xa_r5a_jenc_ir(lbl: Val) -> Val {
+    reverse(
+        {
+            let __th_1 = vec![vec![sym("lbl"), lbl]];
+            let __th_2 = cons(vec![sym("ubfm"), 15, 0, 12, 63], __th_1);
+            let __th_3 = cons(vec![sym("ubfm"), 5, 0, 4, 7], __th_2);
+            let __th_4 = cons(vec![sym("ubfm"), 0, 0, 0, 3], __th_3);
+            let __th_5 = cons(vec![sym("cmp-i"), 5, 0], __th_4);
+            let __th_6 = cons(vec![sym("bcond"), "eq", ".Lr5a_jenc_row"], __th_5);
+            let __th_7 = cons(vec![sym("cmp-i"), 5, 1], __th_6);
+            let __th_8 = cons(vec![sym("bcond"), "eq", ".Lr5a_jenc_row"], __th_7);
+            let __th_9 = cons(vec![sym("cmp-i"), 5, 11], __th_8);
+            let __th_10 = cons(vec![sym("bcond"), "ne", ".Lr5a_je_z"], __th_9);
+            let __th_11 = xa_r5a_jenc_row_onto(__th_10);
+            let __th_12 = cons(vec![sym("lbl"), ".Lr5a_je_z"], __th_11);
+            let __th_13 = cons(vec![sym("movz"), 0, 0, 0], __th_12);
+            let __th_14 = cons(vec![sym("lbl"), ".Lr5a_je_r"], __th_13);
+            let __th_15 = cons(vec![sym("str-x"), 31, 28, 224], __th_14);
+            cons(vec![sym("ret")], __th_15)
         }
     )
 }
@@ -3095,160 +3191,178 @@ fn xa_r5a_lpf_vst_loop(r: Val, kind: Val, acc: Val) -> Val {
     }
 }
 
-/// Emit `rt_r5_vp8_lpf_hw(x0=mcm, x1=dp, x2=stride, x3=blh) -> x0=cnt` (full NEON H-16/H-8/V-16/V-8, zero x16).
+/// Emit `rt_r5_vp8_lpf_hw(x0=mcm, x1=dp, x2=stride, x3=blh) -> x0=cnt` (VP8-only leaf: single-MB LPF + LPF-plane + P0!).
 // local
 fn xa_r5a_vp8_lpf_ir(lbl: Val) -> Val {
     reverse(
         {
             let __th_1 = vec![vec![sym("lbl"), lbl]];
-            let __th_2 = cons(vec![sym("ubfm"), 4, 0, 4, 11], __th_1);
-            let __th_3 = cons(vec![sym("ubfm"), 5, 3, 8, 15], __th_2);
-            let __th_4 = cons(vec![sym("ubfm"), 6, 3, 16, 23], __th_3);
-            let __th_5 = cons(vec![sym("ubfm"), 6, 6, 63, 62], __th_4);
-            let __th_6 = cons(vec![sym("add-i"), 6, 6, 1], __th_5);
-            let __th_7 = cons(vec![sym("ubfm"), 8, 3, 0, 7], __th_6);
-            let __th_8 = cons(vec![sym("ubfm"), 0, 0, 0, 3], __th_7);
-            let __th_9 = cons(vec![sym("movz"), 10, 0, 0], __th_8);
-            let __th_10 = cons(vec![sym("cmp-i"), 0, 2], __th_9);
-            let __th_11 = cons(vec![sym("bcond"), "hs", ".Lr5l_m0"], __th_10);
-            let __th_12 = cons(vec![sym("movz"), 10, 1, 0], __th_11);
-            let __th_13 = cons(vec![sym("lbl"), ".Lr5l_m0"], __th_12);
-            let __th_14 = cons(vec![sym("ubfm"), 9, 0, 0, 0], __th_13);
-            let __th_15 = cons(vec![sym("cbnz"), 9, ".Lr5l_v"], __th_14);
-            let __th_16 = cons(vec![sym("sub-r"), 7, 1, 2], __th_15);
-            let __th_17 = cons(vec![sym("sub-r"), 7, 7, 2], __th_16);
-            let __th_18 = cons(vec![sym("sub-r"), 7, 7, 2], __th_17);
-            let __th_19 = cons(vec![sym("sub-r"), 7, 7, 2], __th_18);
-            let __th_20 = cons(vec![sym("cmp-i"), 4, 16], __th_19);
-            let __th_21 = cons(vec![sym("bcond"), "ne", ".Lr5l_h8ld"], __th_20);
-            let __th_22 = cons(vec![sym("ldr-q"), 0, 7, 0], __th_21);
-            let __th_23 = cons(vec![sym("add-r"), 7, 7, 2], __th_22);
-            let __th_24 = cons(vec![sym("ldr-q"), 1, 7, 0], __th_23);
-            let __th_25 = cons(vec![sym("add-r"), 7, 7, 2], __th_24);
-            let __th_26 = cons(vec![sym("ldr-q"), 2, 7, 0], __th_25);
-            let __th_27 = cons(vec![sym("add-r"), 7, 7, 2], __th_26);
-            let __th_28 = cons(vec![sym("ldr-q"), 3, 7, 0], __th_27);
-            let __th_29 = cons(vec![sym("add-r"), 7, 7, 2], __th_28);
-            let __th_30 = cons(vec![sym("ldr-q"), 4, 7, 0], __th_29);
-            let __th_31 = cons(vec![sym("add-r"), 7, 7, 2], __th_30);
-            let __th_32 = cons(vec![sym("ldr-q"), 5, 7, 0], __th_31);
-            let __th_33 = cons(vec![sym("add-r"), 7, 7, 2], __th_32);
-            let __th_34 = cons(vec![sym("ldr-q"), 6, 7, 0], __th_33);
-            let __th_35 = cons(vec![sym("add-r"), 7, 7, 2], __th_34);
-            let __th_36 = cons(vec![sym("ldr-q"), 7, 7, 0], __th_35);
-            let __th_37 = cons(vec![sym("b"), ".Lr5l_hcore"], __th_36);
-            let __th_38 = cons(vec![sym("lbl"), ".Lr5l_h8ld"], __th_37);
-            let __th_39 = cons(xa_r5a_r2(4248829952, 0, 7), __th_38);
-            let __th_40 = cons(vec![sym("add-r"), 7, 7, 2], __th_39);
-            let __th_41 = cons(xa_r5a_r2(4248829952, 1, 7), __th_40);
-            let __th_42 = cons(vec![sym("add-r"), 7, 7, 2], __th_41);
-            let __th_43 = cons(xa_r5a_r2(4248829952, 2, 7), __th_42);
-            let __th_44 = cons(vec![sym("add-r"), 7, 7, 2], __th_43);
-            let __th_45 = cons(xa_r5a_r2(4248829952, 3, 7), __th_44);
-            let __th_46 = cons(vec![sym("add-r"), 7, 7, 2], __th_45);
-            let __th_47 = cons(xa_r5a_r2(4248829952, 4, 7), __th_46);
-            let __th_48 = cons(vec![sym("add-r"), 7, 7, 2], __th_47);
-            let __th_49 = cons(xa_r5a_r2(4248829952, 5, 7), __th_48);
-            let __th_50 = cons(vec![sym("add-r"), 7, 7, 2], __th_49);
-            let __th_51 = cons(xa_r5a_r2(4248829952, 6, 7), __th_50);
-            let __th_52 = cons(vec![sym("add-r"), 7, 7, 2], __th_51);
-            let __th_53 = cons(xa_r5a_r2(4248829952, 7, 7), __th_52);
-            let __th_54 = cons(vec![sym("lbl"), ".Lr5l_hcore"], __th_53);
-            let __th_55 = xa_r5a_lpf_core(".Lr5l_h", ".Lr5l_ret", None, __th_54);
-            let __th_56 = cons(vec![sym("sub-r"), 7, 1, 2], __th_55);
-            let __th_57 = cons(vec![sym("sub-r"), 7, 7, 2], __th_56);
-            let __th_58 = cons(vec![sym("sub-r"), 7, 7, 2], __th_57);
-            let __th_59 = cons(vec![sym("cmp-i"), 4, 16], __th_58);
-            let __th_60 = cons(vec![sym("bcond"), "ne", ".Lr5l_h8st"], __th_59);
-            let __th_61 = cons(vec![sym("cbz"), 12, ".Lr5l_h16hev"], __th_60);
-            let __th_62 = cons(vec![sym("cbz"), 10, ".Lr5l_h16in"], __th_61);
-            let __th_63 = cons(vec![sym("str-q"), 1, 7, 0], __th_62);
-            let __th_64 = cons(vec![sym("lbl"), ".Lr5l_h16in"], __th_63);
-            let __th_65 = cons(vec![sym("add-r"), 7, 7, 2], __th_64);
-            let __th_66 = cons(vec![sym("str-q"), 2, 7, 0], __th_65);
-            let __th_67 = cons(vec![sym("add-r"), 7, 7, 2], __th_66);
-            let __th_68 = cons(vec![sym("str-q"), 3, 7, 0], __th_67);
-            let __th_69 = cons(vec![sym("add-r"), 7, 7, 2], __th_68);
-            let __th_70 = cons(vec![sym("str-q"), 4, 7, 0], __th_69);
-            let __th_71 = cons(vec![sym("add-r"), 7, 7, 2], __th_70);
-            let __th_72 = cons(vec![sym("str-q"), 5, 7, 0], __th_71);
-            let __th_73 = cons(vec![sym("cbz"), 10, ".Lr5l_ret"], __th_72);
+            let __th_2 = cons(vec![sym("ubfm"), 15, 0, 16, 19], __th_1);
+            let __th_3 = cons(vec![sym("cbnz"), 15, ".Lr5l_ext"], __th_2);
+            let __th_4 = cons(vec![sym("lbl"), ".Lr5l_sub"], __th_3);
+            let __th_5 = cons(vec![sym("ubfm"), 4, 0, 4, 11], __th_4);
+            let __th_6 = cons(vec![sym("ubfm"), 5, 3, 8, 15], __th_5);
+            let __th_7 = cons(vec![sym("ubfm"), 6, 3, 16, 23], __th_6);
+            let __th_8 = cons(vec![sym("ubfm"), 6, 6, 63, 62], __th_7);
+            let __th_9 = cons(vec![sym("add-i"), 6, 6, 1], __th_8);
+            let __th_10 = cons(vec![sym("ubfm"), 8, 3, 0, 7], __th_9);
+            let __th_11 = cons(vec![sym("ubfm"), 0, 0, 0, 3], __th_10);
+            let __th_12 = cons(vec![sym("movz"), 10, 0, 0], __th_11);
+            let __th_13 = cons(vec![sym("cmp-i"), 0, 2], __th_12);
+            let __th_14 = cons(vec![sym("bcond"), "hs", ".Lr5l_m0"], __th_13);
+            let __th_15 = cons(vec![sym("movz"), 10, 1, 0], __th_14);
+            let __th_16 = cons(vec![sym("lbl"), ".Lr5l_m0"], __th_15);
+            let __th_17 = cons(vec![sym("ubfm"), 9, 0, 0, 0], __th_16);
+            let __th_18 = cons(vec![sym("cbnz"), 9, ".Lr5l_v"], __th_17);
+            let __th_19 = cons(vec![sym("sub-r"), 7, 1, 2], __th_18);
+            let __th_20 = cons(vec![sym("sub-r"), 7, 7, 2], __th_19);
+            let __th_21 = cons(vec![sym("sub-r"), 7, 7, 2], __th_20);
+            let __th_22 = cons(vec![sym("sub-r"), 7, 7, 2], __th_21);
+            let __th_23 = cons(vec![sym("cmp-i"), 4, 16], __th_22);
+            let __th_24 = cons(vec![sym("bcond"), "ne", ".Lr5l_h8ld"], __th_23);
+            let __th_25 = cons(vec![sym("ldr-q"), 0, 7, 0], __th_24);
+            let __th_26 = cons(vec![sym("add-r"), 7, 7, 2], __th_25);
+            let __th_27 = cons(vec![sym("ldr-q"), 1, 7, 0], __th_26);
+            let __th_28 = cons(vec![sym("add-r"), 7, 7, 2], __th_27);
+            let __th_29 = cons(vec![sym("ldr-q"), 2, 7, 0], __th_28);
+            let __th_30 = cons(vec![sym("add-r"), 7, 7, 2], __th_29);
+            let __th_31 = cons(vec![sym("ldr-q"), 3, 7, 0], __th_30);
+            let __th_32 = cons(vec![sym("add-r"), 7, 7, 2], __th_31);
+            let __th_33 = cons(vec![sym("ldr-q"), 4, 7, 0], __th_32);
+            let __th_34 = cons(vec![sym("add-r"), 7, 7, 2], __th_33);
+            let __th_35 = cons(vec![sym("ldr-q"), 5, 7, 0], __th_34);
+            let __th_36 = cons(vec![sym("add-r"), 7, 7, 2], __th_35);
+            let __th_37 = cons(vec![sym("ldr-q"), 6, 7, 0], __th_36);
+            let __th_38 = cons(vec![sym("add-r"), 7, 7, 2], __th_37);
+            let __th_39 = cons(vec![sym("ldr-q"), 7, 7, 0], __th_38);
+            let __th_40 = cons(vec![sym("b"), ".Lr5l_hcore"], __th_39);
+            let __th_41 = cons(vec![sym("lbl"), ".Lr5l_h8ld"], __th_40);
+            let __th_42 = cons(xa_r5a_r2(4248829952, 0, 7), __th_41);
+            let __th_43 = cons(vec![sym("add-r"), 7, 7, 2], __th_42);
+            let __th_44 = cons(xa_r5a_r2(4248829952, 1, 7), __th_43);
+            let __th_45 = cons(vec![sym("add-r"), 7, 7, 2], __th_44);
+            let __th_46 = cons(xa_r5a_r2(4248829952, 2, 7), __th_45);
+            let __th_47 = cons(vec![sym("add-r"), 7, 7, 2], __th_46);
+            let __th_48 = cons(xa_r5a_r2(4248829952, 3, 7), __th_47);
+            let __th_49 = cons(vec![sym("add-r"), 7, 7, 2], __th_48);
+            let __th_50 = cons(xa_r5a_r2(4248829952, 4, 7), __th_49);
+            let __th_51 = cons(vec![sym("add-r"), 7, 7, 2], __th_50);
+            let __th_52 = cons(xa_r5a_r2(4248829952, 5, 7), __th_51);
+            let __th_53 = cons(vec![sym("add-r"), 7, 7, 2], __th_52);
+            let __th_54 = cons(xa_r5a_r2(4248829952, 6, 7), __th_53);
+            let __th_55 = cons(vec![sym("add-r"), 7, 7, 2], __th_54);
+            let __th_56 = cons(xa_r5a_r2(4248829952, 7, 7), __th_55);
+            let __th_57 = cons(vec![sym("lbl"), ".Lr5l_hcore"], __th_56);
+            let __th_58 = xa_r5a_lpf_core(".Lr5l_h", ".Lr5l_ret", None, __th_57);
+            let __th_59 = cons(vec![sym("sub-r"), 7, 1, 2], __th_58);
+            let __th_60 = cons(vec![sym("sub-r"), 7, 7, 2], __th_59);
+            let __th_61 = cons(vec![sym("sub-r"), 7, 7, 2], __th_60);
+            let __th_62 = cons(vec![sym("cmp-i"), 4, 16], __th_61);
+            let __th_63 = cons(vec![sym("bcond"), "ne", ".Lr5l_h8st"], __th_62);
+            let __th_64 = cons(vec![sym("cbz"), 12, ".Lr5l_h16hev"], __th_63);
+            let __th_65 = cons(vec![sym("cbz"), 10, ".Lr5l_h16in"], __th_64);
+            let __th_66 = cons(vec![sym("str-q"), 1, 7, 0], __th_65);
+            let __th_67 = cons(vec![sym("lbl"), ".Lr5l_h16in"], __th_66);
+            let __th_68 = cons(vec![sym("add-r"), 7, 7, 2], __th_67);
+            let __th_69 = cons(vec![sym("str-q"), 2, 7, 0], __th_68);
+            let __th_70 = cons(vec![sym("add-r"), 7, 7, 2], __th_69);
+            let __th_71 = cons(vec![sym("str-q"), 3, 7, 0], __th_70);
+            let __th_72 = cons(vec![sym("add-r"), 7, 7, 2], __th_71);
+            let __th_73 = cons(vec![sym("str-q"), 4, 7, 0], __th_72);
             let __th_74 = cons(vec![sym("add-r"), 7, 7, 2], __th_73);
-            let __th_75 = cons(vec![sym("str-q"), 6, 7, 0], __th_74);
-            let __th_76 = cons(vec![sym("b"), ".Lr5l_ret"], __th_75);
-            let __th_77 = cons(vec![sym("lbl"), ".Lr5l_h16hev"], __th_76);
-            let __th_78 = cons(vec![sym("add-r"), 7, 7, 2], __th_77);
-            let __th_79 = cons(vec![sym("add-r"), 7, 7, 2], __th_78);
-            let __th_80 = cons(vec![sym("str-q"), 3, 7, 0], __th_79);
+            let __th_75 = cons(vec![sym("str-q"), 5, 7, 0], __th_74);
+            let __th_76 = cons(vec![sym("cbz"), 10, ".Lr5l_ret"], __th_75);
+            let __th_77 = cons(vec![sym("add-r"), 7, 7, 2], __th_76);
+            let __th_78 = cons(vec![sym("str-q"), 6, 7, 0], __th_77);
+            let __th_79 = cons(vec![sym("b"), ".Lr5l_ret"], __th_78);
+            let __th_80 = cons(vec![sym("lbl"), ".Lr5l_h16hev"], __th_79);
             let __th_81 = cons(vec![sym("add-r"), 7, 7, 2], __th_80);
-            let __th_82 = cons(vec![sym("str-q"), 4, 7, 0], __th_81);
-            let __th_83 = cons(vec![sym("b"), ".Lr5l_ret"], __th_82);
-            let __th_84 = cons(vec![sym("lbl"), ".Lr5l_h8st"], __th_83);
-            let __th_85 = cons(vec![sym("cbz"), 12, ".Lr5l_h8hev"], __th_84);
-            let __th_86 = cons(vec![sym("cbz"), 10, ".Lr5l_h8in"], __th_85);
-            let __th_87 = cons(xa_r5a_r2(4244635648, 1, 7), __th_86);
-            let __th_88 = cons(vec![sym("lbl"), ".Lr5l_h8in"], __th_87);
-            let __th_89 = cons(vec![sym("add-r"), 7, 7, 2], __th_88);
-            let __th_90 = cons(xa_r5a_r2(4244635648, 2, 7), __th_89);
-            let __th_91 = cons(vec![sym("add-r"), 7, 7, 2], __th_90);
-            let __th_92 = cons(xa_r5a_r2(4244635648, 3, 7), __th_91);
-            let __th_93 = cons(vec![sym("add-r"), 7, 7, 2], __th_92);
-            let __th_94 = cons(xa_r5a_r2(4244635648, 4, 7), __th_93);
-            let __th_95 = cons(vec![sym("add-r"), 7, 7, 2], __th_94);
-            let __th_96 = cons(xa_r5a_r2(4244635648, 5, 7), __th_95);
-            let __th_97 = cons(vec![sym("cbz"), 10, ".Lr5l_ret"], __th_96);
+            let __th_82 = cons(vec![sym("add-r"), 7, 7, 2], __th_81);
+            let __th_83 = cons(vec![sym("str-q"), 3, 7, 0], __th_82);
+            let __th_84 = cons(vec![sym("add-r"), 7, 7, 2], __th_83);
+            let __th_85 = cons(vec![sym("str-q"), 4, 7, 0], __th_84);
+            let __th_86 = cons(vec![sym("b"), ".Lr5l_ret"], __th_85);
+            let __th_87 = cons(vec![sym("lbl"), ".Lr5l_h8st"], __th_86);
+            let __th_88 = cons(vec![sym("cbz"), 12, ".Lr5l_h8hev"], __th_87);
+            let __th_89 = cons(vec![sym("cbz"), 10, ".Lr5l_h8in"], __th_88);
+            let __th_90 = cons(xa_r5a_r2(4244635648, 1, 7), __th_89);
+            let __th_91 = cons(vec![sym("lbl"), ".Lr5l_h8in"], __th_90);
+            let __th_92 = cons(vec![sym("add-r"), 7, 7, 2], __th_91);
+            let __th_93 = cons(xa_r5a_r2(4244635648, 2, 7), __th_92);
+            let __th_94 = cons(vec![sym("add-r"), 7, 7, 2], __th_93);
+            let __th_95 = cons(xa_r5a_r2(4244635648, 3, 7), __th_94);
+            let __th_96 = cons(vec![sym("add-r"), 7, 7, 2], __th_95);
+            let __th_97 = cons(xa_r5a_r2(4244635648, 4, 7), __th_96);
             let __th_98 = cons(vec![sym("add-r"), 7, 7, 2], __th_97);
-            let __th_99 = cons(xa_r5a_r2(4244635648, 6, 7), __th_98);
-            let __th_100 = cons(vec![sym("b"), ".Lr5l_ret"], __th_99);
-            let __th_101 = cons(vec![sym("lbl"), ".Lr5l_h8hev"], __th_100);
-            let __th_102 = cons(vec![sym("add-r"), 7, 7, 2], __th_101);
-            let __th_103 = cons(vec![sym("add-r"), 7, 7, 2], __th_102);
-            let __th_104 = cons(xa_r5a_r2(4244635648, 3, 7), __th_103);
+            let __th_99 = cons(xa_r5a_r2(4244635648, 5, 7), __th_98);
+            let __th_100 = cons(vec![sym("cbz"), 10, ".Lr5l_ret"], __th_99);
+            let __th_101 = cons(vec![sym("add-r"), 7, 7, 2], __th_100);
+            let __th_102 = cons(xa_r5a_r2(4244635648, 6, 7), __th_101);
+            let __th_103 = cons(vec![sym("b"), ".Lr5l_ret"], __th_102);
+            let __th_104 = cons(vec![sym("lbl"), ".Lr5l_h8hev"], __th_103);
             let __th_105 = cons(vec![sym("add-r"), 7, 7, 2], __th_104);
-            let __th_106 = cons(xa_r5a_r2(4244635648, 4, 7), __th_105);
-            let __th_107 = cons(vec![sym("b"), ".Lr5l_ret"], __th_106);
-            let __th_108 = cons(vec![sym("lbl"), ".Lr5l_v"], __th_107);
-            let __th_109 = cons(vec![sym("ubfm"), 11, 4, 3, 63], __th_108);
-            let __th_110 = cons(vec![sym("lbl"), ".Lr5l_vlp"], __th_109);
-            let __th_111 = cons(vec![sym("sub-i"), 7, 1, 4], __th_110);
-            let __th_112 = cons(xa_r5a_r2(4248829952, 0, 7), __th_111);
-            let __th_113 = cons(vec![sym("add-r"), 7, 7, 2], __th_112);
-            let __th_114 = cons(xa_r5a_r2(4248829952, 1, 7), __th_113);
-            let __th_115 = cons(vec![sym("add-r"), 7, 7, 2], __th_114);
-            let __th_116 = cons(xa_r5a_r2(4248829952, 2, 7), __th_115);
-            let __th_117 = cons(vec![sym("add-r"), 7, 7, 2], __th_116);
-            let __th_118 = cons(xa_r5a_r2(4248829952, 3, 7), __th_117);
-            let __th_119 = cons(vec![sym("add-r"), 7, 7, 2], __th_118);
-            let __th_120 = cons(xa_r5a_r2(4248829952, 4, 7), __th_119);
-            let __th_121 = cons(vec![sym("add-r"), 7, 7, 2], __th_120);
-            let __th_122 = cons(xa_r5a_r2(4248829952, 5, 7), __th_121);
-            let __th_123 = cons(vec![sym("add-r"), 7, 7, 2], __th_122);
-            let __th_124 = cons(xa_r5a_r2(4248829952, 6, 7), __th_123);
-            let __th_125 = cons(vec![sym("add-r"), 7, 7, 2], __th_124);
-            let __th_126 = cons(xa_r5a_r2(4248829952, 7, 7), __th_125);
-            let __th_127 = xa_r5a_lpf_tr8x8(__th_126);
-            let __th_128 = xa_r5a_lpf_core(".Lr5l_v", ".Lr5l_vnxt", true, __th_127);
-            let __th_129 = xa_r5a_lpf_tr8x8(__th_128);
-            let __th_130 = cons(vec![sym("mov-rr"), 7, 1], __th_129);
-            let __th_131 = cons(vec![sym("cbz"), 12, ".Lr5l_vhev"], __th_130);
-            let __th_132 = cons(vec![sym("cbz"), 10, ".Lr5l_vin"], __th_131);
-            let __th_133 = xa_r5a_lpf_vst_loop(0, 2, __th_132);
-            let __th_134 = cons(vec![sym("b"), ".Lr5l_vnxt"], __th_133);
-            let __th_135 = cons(vec![sym("lbl"), ".Lr5l_vin"], __th_134);
-            let __th_136 = xa_r5a_lpf_vst_loop(0, 1, __th_135);
+            let __th_106 = cons(vec![sym("add-r"), 7, 7, 2], __th_105);
+            let __th_107 = cons(xa_r5a_r2(4244635648, 3, 7), __th_106);
+            let __th_108 = cons(vec![sym("add-r"), 7, 7, 2], __th_107);
+            let __th_109 = cons(xa_r5a_r2(4244635648, 4, 7), __th_108);
+            let __th_110 = cons(vec![sym("b"), ".Lr5l_ret"], __th_109);
+            let __th_111 = cons(vec![sym("lbl"), ".Lr5l_v"], __th_110);
+            let __th_112 = cons(vec![sym("ubfm"), 11, 4, 3, 63], __th_111);
+            let __th_113 = cons(vec![sym("lbl"), ".Lr5l_vlp"], __th_112);
+            let __th_114 = cons(vec![sym("sub-i"), 7, 1, 4], __th_113);
+            let __th_115 = cons(xa_r5a_r2(4248829952, 0, 7), __th_114);
+            let __th_116 = cons(vec![sym("add-r"), 7, 7, 2], __th_115);
+            let __th_117 = cons(xa_r5a_r2(4248829952, 1, 7), __th_116);
+            let __th_118 = cons(vec![sym("add-r"), 7, 7, 2], __th_117);
+            let __th_119 = cons(xa_r5a_r2(4248829952, 2, 7), __th_118);
+            let __th_120 = cons(vec![sym("add-r"), 7, 7, 2], __th_119);
+            let __th_121 = cons(xa_r5a_r2(4248829952, 3, 7), __th_120);
+            let __th_122 = cons(vec![sym("add-r"), 7, 7, 2], __th_121);
+            let __th_123 = cons(xa_r5a_r2(4248829952, 4, 7), __th_122);
+            let __th_124 = cons(vec![sym("add-r"), 7, 7, 2], __th_123);
+            let __th_125 = cons(xa_r5a_r2(4248829952, 5, 7), __th_124);
+            let __th_126 = cons(vec![sym("add-r"), 7, 7, 2], __th_125);
+            let __th_127 = cons(xa_r5a_r2(4248829952, 6, 7), __th_126);
+            let __th_128 = cons(vec![sym("add-r"), 7, 7, 2], __th_127);
+            let __th_129 = cons(xa_r5a_r2(4248829952, 7, 7), __th_128);
+            let __th_130 = xa_r5a_lpf_tr8x8(__th_129);
+            let __th_131 = xa_r5a_lpf_core(".Lr5l_v", ".Lr5l_vnxt", true, __th_130);
+            let __th_132 = xa_r5a_lpf_tr8x8(__th_131);
+            let __th_133 = cons(vec![sym("mov-rr"), 7, 1], __th_132);
+            let __th_134 = cons(vec![sym("cbz"), 12, ".Lr5l_vhev"], __th_133);
+            let __th_135 = cons(vec![sym("cbz"), 10, ".Lr5l_vin"], __th_134);
+            let __th_136 = xa_r5a_lpf_vst_loop(0, 2, __th_135);
             let __th_137 = cons(vec![sym("b"), ".Lr5l_vnxt"], __th_136);
-            let __th_138 = cons(vec![sym("lbl"), ".Lr5l_vhev"], __th_137);
-            let __th_139 = xa_r5a_lpf_vst_loop(0, 0, __th_138);
-            let __th_140 = cons(vec![sym("lbl"), ".Lr5l_vnxt"], __th_139);
-            let __th_141 = cons(vec![sym("sub-i"), 11, 11, 1], __th_140);
-            let __th_142 = cons(vec![sym("cbz"), 11, ".Lr5l_ret"], __th_141);
-            let __th_143 = cons(vec![sym("ubfm"), 14, 2, 61, 60], __th_142);
-            let __th_144 = cons(vec![sym("add-r"), 1, 1, 14], __th_143);
-            let __th_145 = cons(vec![sym("b"), ".Lr5l_vlp"], __th_144);
-            let __th_146 = cons(vec![sym("lbl"), ".Lr5l_ret"], __th_145);
-            let __th_147 = cons(vec![sym("mov-rr"), 0, 4], __th_146);
-            let __th_148 = cons(vec![sym("str-x"), 31, 28, 224], __th_147);
-            cons(vec![sym("ret")], __th_148)
+            let __th_138 = cons(vec![sym("lbl"), ".Lr5l_vin"], __th_137);
+            let __th_139 = xa_r5a_lpf_vst_loop(0, 1, __th_138);
+            let __th_140 = cons(vec![sym("b"), ".Lr5l_vnxt"], __th_139);
+            let __th_141 = cons(vec![sym("lbl"), ".Lr5l_vhev"], __th_140);
+            let __th_142 = xa_r5a_lpf_vst_loop(0, 0, __th_141);
+            let __th_143 = cons(vec![sym("lbl"), ".Lr5l_vnxt"], __th_142);
+            let __th_144 = cons(vec![sym("sub-i"), 11, 11, 1], __th_143);
+            let __th_145 = cons(vec![sym("cbz"), 11, ".Lr5l_ret"], __th_144);
+            let __th_146 = cons(vec![sym("ubfm"), 14, 2, 61, 60], __th_145);
+            let __th_147 = cons(vec![sym("add-r"), 1, 1, 14], __th_146);
+            let __th_148 = cons(vec![sym("b"), ".Lr5l_vlp"], __th_147);
+            let __th_149 = cons(vec![sym("lbl"), ".Lr5l_ret"], __th_148);
+            let __th_150 = cons(vec![sym("mov-rr"), 0, 4], __th_149);
+            let __th_151 = cons(vec![sym("str-x"), 31, 28, 224], __th_150);
+            let __th_152 = cons(vec![sym("ret")], __th_151);
+            let __th_153 = cons(vec![sym("lbl"), ".Lr5l_ext"], __th_152);
+            let __th_154 = cons(vec![sym("cmp-i"), 15, 1], __th_153);
+            let __th_155 = cons(vec![sym("bcond"), "eq", ".Lr5a_vp8_res"], __th_154);
+            let __th_156 = cons(vec![sym("cmp-i"), 15, 9], __th_155);
+            let __th_157 = cons(vec![sym("bcond"), "eq", ".Lr5a_vp8_p0"], __th_156);
+            let __th_158 = cons(vec![sym("cmp-i"), 15, 11], __th_157);
+            let __th_159 = cons(vec![sym("bcond"), "eq", ".Lr5a_vp8_lpfp"], __th_158);
+            let __th_160 = cons(vec![sym("movz"), 0, 0, 0], __th_159);
+            let __th_161 = cons(vec![sym("b"), ".Lr5l_exit"], __th_160);
+            let __th_162 = xa_r5a_vp8_res_onto(__th_161);
+            let __th_163 = xa_r5a_vp8_p0_row_onto(__th_162);
+            let __th_164 = xa_r5a_vp8_lpf_plane_onto(__th_163);
+            let __th_165 = cons(vec![sym("lbl"), ".Lr5l_exit"], __th_164);
+            let __th_166 = cons(vec![sym("str-x"), 31, 28, 224], __th_165);
+            cons(vec![sym("ret")], __th_166)
         }
     )
 }
@@ -3257,6 +3371,16 @@ fn xa_r5a_vp8_lpf_ir(lbl: Val) -> Val {
 pub fn xa_a64_r5_media_leaf_ir(fname: Val, lbl: Val) -> Val {
     if (fname == "rt_r5_png_unfilter_hw") {
         xa_r5a_png_unfilter_ir(lbl)
+    } else if (fname == "rt_r5_media_ext_hw") {
+        xa_r5a_media_ext_ir(lbl)
+    } else if (fname == "rt_r5_inflate_hw") {
+        xa_r5a_inflate_ir(lbl)
+    } else if (fname == "rt_r5_color_hw") {
+        xa_r5a_color_ir(lbl)
+    } else if (fname == "rt_r5_jdec_hw") {
+        xa_r5a_jdec_ir(lbl)
+    } else if (fname == "rt_r5_jenc_hw") {
+        xa_r5a_jenc_ir(lbl)
     } else if (fname == "rt_r5_vp8l_xform_hw") {
         xa_r5a_vp8l_xform_ir(lbl)
     } else if (fname == "rt_r5_idct8x8_hw") {

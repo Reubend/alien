@@ -1293,6 +1293,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       sexp("mut_bytes_swizzle4", int64_t{6}, "rt_mut_bytes_swizzle4"),
       sexp("mut_bytes_color_conv", int64_t{9}, "rt_mut_bytes_color_conv"),
       sexp("mut_bytes_png_unfilter", int64_t{9}, "rt_mut_bytes_png_unfilter"),
+      sexp("mut_bytes_yuv420_to_rgba", int64_t{9}, "rt_mut_bytes_yuv420_to_rgba"),
       sexp("ext_bytes_u8_at", int64_t{2}, "rt_ext_bytes_u8_at"),
       sexp("ext_bytes_u16_at", int64_t{2}, "rt_ext_bytes_u16_at"),
       sexp("ext_bytes_u32_at", int64_t{2}, "rt_ext_bytes_u32_at"),

@@ -1930,7 +1930,8 @@ pub fn xa_air_h2l_inst_kind(op: Val, args: Val, facts: Val, kind_map: Val, data_
             (rtn == "rt_mut_bytes_copy_from") ||
             (rtn == "rt_mut_bytes_swizzle4") ||
             (rtn == "rt_mut_bytes_color_conv") ||
-            (rtn == "rt_mut_bytes_png_unfilter")) {
+            (rtn == "rt_mut_bytes_png_unfilter") ||
+            (rtn == "rt_mut_bytes_yuv420_to_rgba")) {
             "mut-bytes"
         } else if (rtn == "rt_ext_bytes_to_str") {
             "string"

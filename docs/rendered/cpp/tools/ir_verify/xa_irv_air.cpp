@@ -2521,6 +2521,7 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
     "mut-bytes-u16-at",
     "mut-bytes-u32-at",
     "mut-bytes-u8-at",
+    "mut-bytes-yuv420-to-rgba!",
     "ffi-memcpy",
     "ffi-memeq",
     "ffi-memset",

@@ -1686,10 +1686,12 @@
            (->> a0 (cons '(ubfm 14 14 8 63)) (cons '(sub-i 13 7 3)) (cons '(str-w 14 13 0))
              (cons '(ubfm 14 14 32 63)) (cons '(add-i 13 7 1)) (cons '(str-h 14 13 0)) (cons '(add-r 7 7 2)))))))))
 
-;; Emit `rt_r5_vp8_lpf_hw(x0=mcm, x1=dp, x2=stride, x3=blh) -> x0=cnt` (full NEON H-16/H-8/V-16/V-8, zero x16).
+;; Emit `rt_r5_vp8_lpf_hw(x0=mcm, x1=dp, x2=stride, x3=blh) -> x0=cnt` (VP8-only leaf: single-MB LPF + LPF-plane + P0!).
 (def- xa-r5a-vp8-lpf-ir (lbl)
   (reverse
     (->> (list (list 'lbl lbl))
+      (cons '(ubfm 15 0 16 19)) (cons '(cbnz 15 ".Lr5l_ext"))
+      (cons '(lbl ".Lr5l_sub"))
       (cons '(ubfm 4 0 4 11))
       (cons '(ubfm 5 3 8 15))
       (cons '(ubfm 6 3 16 23)) (cons '(ubfm 6 6 63 62)) (cons '(add-i 6 6 1))
@@ -1752,7 +1754,16 @@
       (cons '(lbl ".Lr5l_vnxt"))
       (cons '(sub-i 11 11 1)) (cons '(cbz 11 ".Lr5l_ret"))
       (cons '(ubfm 14 2 61 60)) (cons '(add-r 1 1 14)) (cons '(b ".Lr5l_vlp"))
-      (cons '(lbl ".Lr5l_ret")) (cons '(mov-rr 0 4)) (cons '(str-x 31 28 224)) (cons '(ret)))))
+      (cons '(lbl ".Lr5l_ret")) (cons '(mov-rr 0 4)) (cons '(str-x 31 28 224)) (cons '(ret))
+      (cons '(lbl ".Lr5l_ext"))
+      (cons '(cmp-i 15 1)) (cons '(bcond "eq" ".Lr5a_vp8_res"))
+      (cons '(cmp-i 15 9)) (cons '(bcond "eq" ".Lr5a_vp8_p0"))
+      (cons '(cmp-i 15 11)) (cons '(bcond "eq" ".Lr5a_vp8_lpfp"))
+      (cons '(movz 0 0 0)) (cons '(b ".Lr5l_exit"))
+      (xa-r5a-vp8-res-onto)
+      (xa-r5a-vp8-p0-row-onto)
+      (xa-r5a-vp8-lpf-plane-onto)
+      (cons '(lbl ".Lr5l_exit")) (cons '(str-x 31 28 224)) (cons '(ret)))))
 
 ;; Dispatch R5 hand-assembled AArch64 NEON `a64-media-hw` routines by name (returns nil if not an R5 leaf).
 (def xa-a64-r5-media-leaf-ir (fname lbl)

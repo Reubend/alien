@@ -1628,6 +1628,14 @@ function xaTypMutBytesArgType(hn, argc, idx) {
     } else {
       return 1n;
     }
+  } else if ((al_equal(argc, 9n) && al_equal(hn, "mut-bytes-yuv420-to-rgba!"))) {
+    if (al_equal(idx, 0n)) {
+      return "mut-bytes";
+    } else if ((al_equal(idx, 2n) || al_equal(idx, 3n) || al_equal(idx, 4n))) {
+      return 0n;
+    } else {
+      return 1n;
+    }
   } else {
     return 0n;
   }

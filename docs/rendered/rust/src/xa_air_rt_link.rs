@@ -716,6 +716,7 @@ fn xa_air_rt_bclo_table_b(m1: Val) -> Val {
         vec!["mut_bytes_swizzle4", 6, "rt_mut_bytes_swizzle4"],
         vec!["mut_bytes_color_conv", 9, "rt_mut_bytes_color_conv"],
         vec!["mut_bytes_png_unfilter", 9, "rt_mut_bytes_png_unfilter"],
+        vec!["mut_bytes_yuv420_to_rgba", 9, "rt_mut_bytes_yuv420_to_rgba"],
         vec!["ext_bytes_u8_at", 2, "rt_ext_bytes_u8_at"],
         vec!["ext_bytes_u16_at", 2, "rt_ext_bytes_u16_at"],
         vec!["ext_bytes_u32_at", 2, "rt_ext_bytes_u32_at"],

@@ -1472,7 +1472,8 @@ xa_air_l_ext_bytes_nogc_rt_p(RtName) ->
         (RtName =:= "rt_mut_bytes_copy_from") orelse
         (RtName =:= "rt_mut_bytes_swizzle4") orelse
         (RtName =:= "rt_mut_bytes_color_conv") orelse
-        (RtName =:= "rt_mut_bytes_png_unfilter")).
+        (RtName =:= "rt_mut_bytes_png_unfilter") orelse
+        (RtName =:= "rt_mut_bytes_yuv420_to_rgba")).
 
 %% Runtime call completion for finished call arguments, choosing tail, multi-value, FFI, and plain call emission.
 % local

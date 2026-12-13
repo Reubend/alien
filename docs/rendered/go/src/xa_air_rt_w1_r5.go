@@ -158,6 +158,81 @@ func xaAirRtW1r5HwStubs() any {
 		},
 		[]any{
 			alSym("routine"),
+			"rt_r5_media_ext_hw",
+			[]any{
+				[]any{alSym("fbm"), alSym("i64")},
+				[]any{alSym("dp"), alSym("i64")},
+				[]any{alSym("rp"), alSym("i64")},
+				[]any{alSym("pp"), alSym("i64")},
+				[]any{alSym("rb"), alSym("i64")},
+			},
+			alSym("->"),
+			[]any{alSym("i64")},
+			[]any{alSym("attrs"), alSym("noguard"), alSym("noinline"), alSym("a64-media-hw")},
+			[]any{alSym("ret"), 0},
+		},
+		[]any{
+			alSym("routine"),
+			"rt_r5_inflate_hw",
+			[]any{
+				[]any{alSym("fbm"), alSym("i64")},
+				[]any{alSym("dp"), alSym("i64")},
+				[]any{alSym("rp"), alSym("i64")},
+				[]any{alSym("pp"), alSym("i64")},
+				[]any{alSym("rb"), alSym("i64")},
+			},
+			alSym("->"),
+			[]any{alSym("i64")},
+			[]any{alSym("attrs"), alSym("noguard"), alSym("noinline"), alSym("a64-media-hw")},
+			[]any{alSym("ret"), 0},
+		},
+		[]any{
+			alSym("routine"),
+			"rt_r5_color_hw",
+			[]any{
+				[]any{alSym("fbm"), alSym("i64")},
+				[]any{alSym("dp"), alSym("i64")},
+				[]any{alSym("rp"), alSym("i64")},
+				[]any{alSym("pp"), alSym("i64")},
+				[]any{alSym("rb"), alSym("i64")},
+			},
+			alSym("->"),
+			[]any{alSym("i64")},
+			[]any{alSym("attrs"), alSym("noguard"), alSym("noinline"), alSym("a64-media-hw")},
+			[]any{alSym("ret"), 0},
+		},
+		[]any{
+			alSym("routine"),
+			"rt_r5_jdec_hw",
+			[]any{
+				[]any{alSym("fbm"), alSym("i64")},
+				[]any{alSym("dp"), alSym("i64")},
+				[]any{alSym("rp"), alSym("i64")},
+				[]any{alSym("pp"), alSym("i64")},
+				[]any{alSym("rb"), alSym("i64")},
+			},
+			alSym("->"),
+			[]any{alSym("i64")},
+			[]any{alSym("attrs"), alSym("noguard"), alSym("noinline"), alSym("a64-media-hw")},
+			[]any{alSym("ret"), 0},
+		},
+		[]any{
+			alSym("routine"),
+			"rt_r5_jenc_hw",
+			[]any{
+				[]any{alSym("fbm"), alSym("i64")},
+				[]any{alSym("dp"), alSym("i64")},
+				[]any{alSym("rp"), alSym("i64")},
+				[]any{alSym("pp"), alSym("i64")},
+				[]any{alSym("rb"), alSym("i64")},
+			},
+			alSym("->"),
+			[]any{alSym("i64")},
+			[]any{alSym("attrs"), alSym("noguard"), alSym("noinline"), alSym("a64-media-hw")},
+			[]any{alSym("ret"), 0},
+		},
+		[]any{
+			alSym("routine"),
 			"rt_r5_vp8l_xform_hw",
 			[]any{
 				[]any{alSym("opm"), alSym("i64")},
@@ -1036,7 +1111,7 @@ func xaAirRtW1r5Pal8RowsRoutine() any {
 										alSym("hd"),
 										[]any{
 											alSym("call"),
-											"rt_r5_png_unfilter_hw",
+											"rt_r5_media_ext_hw",
 											[]any{alSym("or"), 55, []any{alSym("shl"), alSym("nrows"), 12}},
 											alSym("dp"),
 											alSym("rp"),
@@ -1732,7 +1807,7 @@ func xaAirRtW1r5MediaRowExtRoutine() any {
 												alSym("i64"),
 												[]any{
 													alSym("call"),
-													"rt_r5_png_unfilter_hw",
+													"rt_r5_media_ext_hw",
 													alSym("fbm"),
 													alSym("dp"),
 													alSym("rp"),
@@ -3967,7 +4042,7 @@ func xaAirRtW1r5Vp8FancyStripRoutine() any {
 												alSym("i64"),
 												[]any{
 													alSym("call"),
-													"rt_r5_png_unfilter_hw",
+													"rt_r5_color_hw",
 													alSym("fbm"),
 													alSym("dp_r"),
 													alSym("yp_r"),
@@ -4427,7 +4502,7 @@ func xaAirRtW1r5ColorStrip420Routine() any {
 												alSym("i64"),
 												[]any{
 													alSym("call"),
-													"rt_r5_png_unfilter_hw",
+													"rt_r5_color_hw",
 													alSym("fbm"),
 													alSym("dp_r"),
 													alSym("yp_r"),
@@ -6309,7 +6384,7 @@ func xaAirRtW1r5InflateExtRoutine() any {
 																alSym("i64"),
 																[]any{
 																	alSym("call"),
-																	"rt_r5_png_unfilter_hw",
+																	"rt_r5_inflate_hw",
 																	13,
 																	alSym("dp"),
 																	alSym("rp"),
@@ -7478,7 +7553,7 @@ func xaAirRtW1r5JpegEncRowExtRoutine() any {
 													},
 													[]any{
 														alSym("call-void"),
-														"rt_r5_png_unfilter_hw",
+														"rt_r5_jenc_hw",
 														alSym("fbm"),
 														alSym("dp"),
 														[]any{alSym("+"), alSym("rp"), []any{alSym("*"), alSym("ry"), alSym("row_step")}},
@@ -8020,7 +8095,7 @@ func xaAirRtW1r5JpegDecExtRoutine() any {
 												},
 												[]any{
 													alSym("call-void"),
-													"rt_r5_png_unfilter_hw",
+													"rt_r5_jdec_hw",
 													alSym("fbm"),
 													alSym("dp"),
 													alSym("rp"),
@@ -10504,7 +10579,59 @@ func xaAirRtW1r5Vp8LpfPlaneRoutine() any {
 							alSym("impl"),
 							[]any{alSym("wasm32"), []any{alSym("progn")}},
 							[]any{alSym("windows"), []any{alSym("progn")}},
-							[]any{alSym("aarch64"), []any{alSym("progn")}},
+							[]any{
+								alSym("aarch64"),
+								[]any{
+									alSym("let*"),
+									[]any{
+										[]any{alSym("ft"), alSym("i64"), []any{alSym("if"), []any{alSym("=="), alSym("rb"), 2}, 1, 0}},
+										[]any{
+											alSym("base_p"),
+											alSym("i64"),
+											[]any{
+												alSym("if"),
+												[]any{alSym("!="), alSym("sl_mode"), 0},
+												[]any{alSym("+"), alSym("dp_b"), []any{alSym("*"), alSym("sz"), alSym("st")}},
+												alSym("dp_b"),
+											},
+										},
+										[]any{
+											alSym("cmd"),
+											alSym("i64"),
+											[]any{
+												alSym("or"),
+												720896,
+												[]any{
+													alSym("or"),
+													[]any{alSym("shl"), []any{alSym("if"), []any{alSym("=="), alSym("is_y"), 1}, 1, 0}, 20},
+													[]any{
+														alSym("or"),
+														[]any{alSym("shl"), alSym("mbw"), 21},
+														[]any{
+															alSym("or"),
+															[]any{alSym("shl"), alSym("rows"), 32},
+															[]any{
+																alSym("or"),
+																[]any{alSym("shl"), alSym("ft"), 43},
+																[]any{alSym("shl"), alSym("paired"), 44},
+															},
+														},
+													},
+												},
+											},
+										},
+									},
+									[]any{
+										alSym("call-void"),
+										"rt_r5_vp8_lpf_hw",
+										alSym("cmd"),
+										alSym("base_p"),
+										alSym("st"),
+										alSym("mp_b"),
+									},
+									[]any{alSym("ret"), alSym("out")},
+								},
+							},
 							[]any{
 								alSym("portable"),
 								[]any{
@@ -11186,7 +11313,31 @@ func xaAirRtW1r5Vp8P0RowRoutine() any {
 							alSym("impl"),
 							[]any{alSym("wasm32"), []any{alSym("progn")}},
 							[]any{alSym("windows"), []any{alSym("progn")}},
-							[]any{alSym("aarch64"), []any{alSym("progn")}},
+							[]any{
+								alSym("aarch64"),
+								[]any{
+									alSym("if"),
+									[]any{alSym("!="), []any{alSym("and"), []any{alSym("call"), "rt_w1f_media_hw_flags"}, 4}, 0},
+									[]any{
+										alSym("let"),
+										[]any{
+											[]any{
+												alSym("fbm"),
+												alSym("i64"),
+												[]any{alSym("or"), 589824, []any{alSym("shl"), alSym("send"), 20}},
+											},
+										},
+										[]any{
+											alSym("call-void"),
+											"rt_r5_vp8_lpf_hw",
+											alSym("fbm"),
+											alSym("dp"),
+											alSym("rp"),
+											alSym("p0_off"),
+										},
+									},
+								},
+							},
 							[]any{
 								alSym("portable"),
 								[]any{
@@ -11848,7 +11999,47 @@ func xaAirRtW1r5Vp8ExtRoutine() any {
 											alSym("impl"),
 											[]any{alSym("wasm32"), []any{alSym("progn")}},
 											[]any{alSym("windows"), []any{alSym("progn")}},
-											[]any{alSym("aarch64"), []any{alSym("progn")}},
+											[]any{
+												alSym("aarch64"),
+												[]any{
+													alSym("if"),
+													[]any{
+														alSym("and"),
+														[]any{alSym("=="), alSym("mode"), 0},
+														[]any{alSym("!="), []any{alSym("and"), []any{alSym("call"), "rt_w1f_media_hw_flags"}, 4}, 0},
+													},
+													[]any{
+														alSym("let"),
+														[]any{
+															[]any{
+																alSym("fbm"),
+																alSym("i64"),
+																[]any{
+																	alSym("or"),
+																	65536,
+																	[]any{
+																		alSym("or"),
+																		[]any{alSym("shl"), alSym("doff"), 20},
+																		[]any{
+																			alSym("or"),
+																			[]any{alSym("shl"), alSym("mbw0"), 21},
+																			[]any{alSym("shl"), alSym("roff"), 32},
+																		},
+																	},
+																},
+															},
+														},
+														[]any{
+															alSym("call-void"),
+															"rt_r5_vp8_lpf_hw",
+															alSym("fbm"),
+															alSym("dp"),
+															alSym("rp"),
+															alSym("pp"),
+														},
+													},
+												},
+											},
 											[]any{
 												alSym("portable"),
 												[]any{

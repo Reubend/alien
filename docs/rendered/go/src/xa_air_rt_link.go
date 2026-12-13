@@ -835,6 +835,7 @@ func xaAirRtBcloTableB(m1 any) any {
 			[]any{"mut_bytes_swizzle4", 6, "rt_mut_bytes_swizzle4"},
 			[]any{"mut_bytes_color_conv", 9, "rt_mut_bytes_color_conv"},
 			[]any{"mut_bytes_png_unfilter", 9, "rt_mut_bytes_png_unfilter"},
+			[]any{"mut_bytes_yuv420_to_rgba", 9, "rt_mut_bytes_yuv420_to_rgba"},
 			[]any{"ext_bytes_u8_at", 2, "rt_ext_bytes_u8_at"},
 			[]any{"ext_bytes_u16_at", 2, "rt_ext_bytes_u16_at"},
 			[]any{"ext_bytes_u32_at", 2, "rt_ext_bytes_u32_at"},

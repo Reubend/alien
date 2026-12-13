@@ -1633,7 +1633,8 @@ def xa_air_h2l_inst_kind(op, args, facts, kind_map, data_map):
             al_equal(rtn, "rt_mut_bytes_copy_from") or
             al_equal(rtn, "rt_mut_bytes_swizzle4") or
             al_equal(rtn, "rt_mut_bytes_color_conv") or
-            al_equal(rtn, "rt_mut_bytes_png_unfilter")):
+            al_equal(rtn, "rt_mut_bytes_png_unfilter") or
+            al_equal(rtn, "rt_mut_bytes_yuv420_to_rgba")):
             return "mut-bytes"
         elif al_equal(rtn, "rt_ext_bytes_to_str"):
             return "string"

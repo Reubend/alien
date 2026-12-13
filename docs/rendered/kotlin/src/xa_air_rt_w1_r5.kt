@@ -115,6 +115,81 @@ private fun xaAirRtW1r5HwStubs(): Any? {
         ),
         listOf(
             "routine",
+            "rt_r5_media_ext_hw",
+            listOf(
+                listOf("fbm", "i64"),
+                listOf("dp", "i64"),
+                listOf("rp", "i64"),
+                listOf("pp", "i64"),
+                listOf("rb", "i64")
+            ),
+            "->",
+            listOf("i64"),
+            listOf("attrs", "noguard", "noinline", "a64-media-hw"),
+            listOf("ret", 0L)
+        ),
+        listOf(
+            "routine",
+            "rt_r5_inflate_hw",
+            listOf(
+                listOf("fbm", "i64"),
+                listOf("dp", "i64"),
+                listOf("rp", "i64"),
+                listOf("pp", "i64"),
+                listOf("rb", "i64")
+            ),
+            "->",
+            listOf("i64"),
+            listOf("attrs", "noguard", "noinline", "a64-media-hw"),
+            listOf("ret", 0L)
+        ),
+        listOf(
+            "routine",
+            "rt_r5_color_hw",
+            listOf(
+                listOf("fbm", "i64"),
+                listOf("dp", "i64"),
+                listOf("rp", "i64"),
+                listOf("pp", "i64"),
+                listOf("rb", "i64")
+            ),
+            "->",
+            listOf("i64"),
+            listOf("attrs", "noguard", "noinline", "a64-media-hw"),
+            listOf("ret", 0L)
+        ),
+        listOf(
+            "routine",
+            "rt_r5_jdec_hw",
+            listOf(
+                listOf("fbm", "i64"),
+                listOf("dp", "i64"),
+                listOf("rp", "i64"),
+                listOf("pp", "i64"),
+                listOf("rb", "i64")
+            ),
+            "->",
+            listOf("i64"),
+            listOf("attrs", "noguard", "noinline", "a64-media-hw"),
+            listOf("ret", 0L)
+        ),
+        listOf(
+            "routine",
+            "rt_r5_jenc_hw",
+            listOf(
+                listOf("fbm", "i64"),
+                listOf("dp", "i64"),
+                listOf("rp", "i64"),
+                listOf("pp", "i64"),
+                listOf("rb", "i64")
+            ),
+            "->",
+            listOf("i64"),
+            listOf("attrs", "noguard", "noinline", "a64-media-hw"),
+            listOf("ret", 0L)
+        ),
+        listOf(
+            "routine",
             "rt_r5_vp8l_xform_hw",
             listOf(listOf("opm", "i64"), listOf("dp", "i64"), listOf("pp", "i64"), listOf("px", "i64")),
             "->",
@@ -688,7 +763,7 @@ private fun xaAirRtW1r5Pal8RowsRoutine(): Any? {
                                         "hd",
                                         listOf(
                                             "call",
-                                            "rt_r5_png_unfilter_hw",
+                                            "rt_r5_media_ext_hw",
                                             listOf("or", 55L, listOf("shl", "nrows", 12L)),
                                             "dp",
                                             "rp",
@@ -1169,7 +1244,7 @@ private fun xaAirRtW1r5MediaRowExtRoutine(): Any? {
                                         "let*",
                                         listOf(
                                             listOf("fbm", "i64", listOf("or", "flt", listOf("shl", "bpp", 4L))),
-                                            listOf("hd", "i64", listOf("call", "rt_r5_png_unfilter_hw", "fbm", "dp", "rp", "pp", "rb"))
+                                            listOf("hd", "i64", listOf("call", "rt_r5_media_ext_hw", "fbm", "dp", "rp", "pp", "rb"))
                                         ),
                                         listOf(
                                             "if",
@@ -2680,7 +2755,7 @@ private fun xaAirRtW1r5Vp8FancyStripRoutine(): Any? {
                                                     )
                                                 )
                                             ),
-                                            listOf("hd", "i64", listOf("call", "rt_r5_png_unfilter_hw", "fbm", "dp_r", "yp_r", "u0p", "rb"))
+                                            listOf("hd", "i64", listOf("call", "rt_r5_color_hw", "fbm", "dp_r", "yp_r", "u0p", "rb"))
                                         ),
                                         listOf("if", listOf(">", "hd", 0L), listOf("set!", "done", "hd"))
                                     )
@@ -2995,11 +3070,7 @@ private fun xaAirRtW1r5ColorStrip420Routine(): Any? {
                                                     )
                                                 )
                                             ),
-                                            listOf(
-                                                "hd",
-                                                "i64",
-                                                listOf("call", "rt_r5_png_unfilter_hw", "fbm", "dp_r", "yp_r", "cb0p", "rb")
-                                            )
+                                            listOf("hd", "i64", listOf("call", "rt_r5_color_hw", "fbm", "dp_r", "yp_r", "cb0p", "rb"))
                                         ),
                                         listOf("if", listOf(">", "hd", 0L), listOf("set!", "done", "hd"))
                                     )
@@ -4377,7 +4448,7 @@ private fun xaAirRtW1r5InflateExtRoutine(): Any? {
                                                     listOf("store", "i64", listOf("i64->ptr", "dp"), listOf("+", "ocap", 24L), "ol"),
                                                     listOf(
                                                         "let",
-                                                        listOf(listOf("hd", "i64", listOf("call", "rt_r5_png_unfilter_hw", 13L, "dp", "rp", "pp", "ocap"))),
+                                                        listOf(listOf("hd", "i64", listOf("call", "rt_r5_inflate_hw", 13L, "dp", "rp", "pp", "ocap"))),
                                                         listOf("store", "i64", listOf("i64->ptr", "dp"), listOf("+", "ocap", 32L), "hd")
                                                     )
                                                 )
@@ -5111,7 +5182,7 @@ private fun xaAirRtW1r5JpegEncRowExtRoutine(): Any? {
                                                     listOf("store", "i32", listOf("i64->ptr", "dp"), 56L, listOf("trunc", "i32", 0L)),
                                                     listOf(
                                                         "call-void",
-                                                        "rt_r5_png_unfilter_hw",
+                                                        "rt_r5_jenc_hw",
                                                         "fbm",
                                                         "dp",
                                                         listOf("+", "rp", listOf("*", "ry", "row_step")),
@@ -5448,7 +5519,7 @@ private fun xaAirRtW1r5JpegDecExtRoutine(): Any? {
                                                         )
                                                     )
                                                 ),
-                                                listOf("call-void", "rt_r5_png_unfilter_hw", "fbm", "dp", "rp", "pp", "st_off")
+                                                listOf("call-void", "rt_r5_jdec_hw", "fbm", "dp", "rp", "pp", "st_off")
                                             )
                                         )
                                     )
@@ -7094,7 +7165,43 @@ private fun xaAirRtW1r5Vp8LpfPlaneRoutine(): Any? {
                             "impl",
                             listOf("wasm32", listOf("progn")),
                             listOf("windows", listOf("progn")),
-                            listOf("aarch64", listOf("progn")),
+                            listOf(
+                                "aarch64",
+                                listOf(
+                                    "let*",
+                                    listOf(
+                                        listOf("ft", "i64", listOf("if", listOf("==", "rb", 2L), 1L, 0L)),
+                                        listOf(
+                                            "base_p",
+                                            "i64",
+                                            listOf("if", listOf("!=", "sl_mode", 0L), listOf("+", "dp_b", listOf("*", "sz", "st")), "dp_b")
+                                        ),
+                                        listOf(
+                                            "cmd",
+                                            "i64",
+                                            listOf(
+                                                "or",
+                                                720896L,
+                                                listOf(
+                                                    "or",
+                                                    listOf("shl", listOf("if", listOf("==", "is_y", 1L), 1L, 0L), 20L),
+                                                    listOf(
+                                                        "or",
+                                                        listOf("shl", "mbw", 21L),
+                                                        listOf(
+                                                            "or",
+                                                            listOf("shl", "rows", 32L),
+                                                            listOf("or", listOf("shl", "ft", 43L), listOf("shl", "paired", 44L))
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    ),
+                                    listOf("call-void", "rt_r5_vp8_lpf_hw", "cmd", "base_p", "st", "mp_b"),
+                                    listOf("ret", "out")
+                                )
+                            ),
                             listOf(
                                 "portable",
                                 listOf(
@@ -7581,7 +7688,18 @@ private fun xaAirRtW1r5Vp8P0RowRoutine(): Any? {
                             "impl",
                             listOf("wasm32", listOf("progn")),
                             listOf("windows", listOf("progn")),
-                            listOf("aarch64", listOf("progn")),
+                            listOf(
+                                "aarch64",
+                                listOf(
+                                    "if",
+                                    listOf("!=", listOf("and", listOf("call", "rt_w1f_media_hw_flags"), 4L), 0L),
+                                    listOf(
+                                        "let",
+                                        listOf(listOf("fbm", "i64", listOf("or", 589824L, listOf("shl", "send", 20L)))),
+                                        listOf("call-void", "rt_r5_vp8_lpf_hw", "fbm", "dp", "rp", "p0_off")
+                                    )
+                                )
+                            ),
                             listOf(
                                 "portable",
                                 listOf(
@@ -8025,7 +8143,36 @@ private fun xaAirRtW1r5Vp8ExtRoutine(): Any? {
                                             "impl",
                                             listOf("wasm32", listOf("progn")),
                                             listOf("windows", listOf("progn")),
-                                            listOf("aarch64", listOf("progn")),
+                                            listOf(
+                                                "aarch64",
+                                                listOf(
+                                                    "if",
+                                                    listOf(
+                                                        "and",
+                                                        listOf("==", "mode", 0L),
+                                                        listOf("!=", listOf("and", listOf("call", "rt_w1f_media_hw_flags"), 4L), 0L)
+                                                    ),
+                                                    listOf(
+                                                        "let",
+                                                        listOf(
+                                                            listOf(
+                                                                "fbm",
+                                                                "i64",
+                                                                listOf(
+                                                                    "or",
+                                                                    65536L,
+                                                                    listOf(
+                                                                        "or",
+                                                                        listOf("shl", "doff", 20L),
+                                                                        listOf("or", listOf("shl", "mbw0", 21L), listOf("shl", "roff", 32L))
+                                                                    )
+                                                                )
+                                                            )
+                                                        ),
+                                                        listOf("call-void", "rt_r5_vp8_lpf_hw", "fbm", "dp", "rp", "pp")
+                                                    )
+                                                )
+                                            ),
                                             listOf(
                                                 "portable",
                                                 listOf(

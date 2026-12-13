@@ -1475,6 +1475,13 @@ def xa_typ_mut_bytes_arg_type(hn, argc, idx):
             return 0
         else:
             return 1
+    elif (al_equal(argc, 9) and al_equal(hn, "mut-bytes-yuv420-to-rgba!")):
+        if al_equal(idx, 0):
+            return "mut-bytes"
+        elif (al_equal(idx, 2) or al_equal(idx, 3) or al_equal(idx, 4)):
+            return 0
+        else:
+            return 1
     else:
         return 0
 

@@ -4996,6 +4996,8 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
     return al_list(int64_t{9}, int64_t{9}, "rt_mut_bytes_color_conv", nullptr);
   } else if (al_equal(hn, "mut-bytes-png-unfilter-row!")) {
     return al_list(int64_t{9}, int64_t{9}, "rt_mut_bytes_png_unfilter", nullptr);
+  } else if (al_equal(hn, "mut-bytes-yuv420-to-rgba!")) {
+    return al_list(int64_t{9}, int64_t{9}, "rt_mut_bytes_yuv420_to_rgba", nullptr);
   } else {
     return nullptr;
   }

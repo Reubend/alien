@@ -4086,6 +4086,8 @@ function xaAirLRtBuiltinMb(hn) {
     return [9n, 9n, "rt_mut_bytes_color_conv", null];
   } else if (al_equal(hn, "mut-bytes-png-unfilter-row!")) {
     return [9n, 9n, "rt_mut_bytes_png_unfilter", null];
+  } else if (al_equal(hn, "mut-bytes-yuv420-to-rgba!")) {
+    return [9n, 9n, "rt_mut_bytes_yuv420_to_rgba", null];
   } else {
     return null;
   }

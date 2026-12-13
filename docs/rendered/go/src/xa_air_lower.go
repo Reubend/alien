@@ -4095,6 +4095,8 @@ func xaAirLRtBuiltinMb(hn any) any {
 		return []any{9, 9, "rt_mut_bytes_color_conv", nil}
 	} else if alEqual(hn, "mut-bytes-png-unfilter-row!") {
 		return []any{9, 9, "rt_mut_bytes_png_unfilter", nil}
+	} else if alEqual(hn, "mut-bytes-yuv420-to-rgba!") {
+		return []any{9, 9, "rt_mut_bytes_yuv420_to_rgba", nil}
 	} else {
 		return nil
 	}

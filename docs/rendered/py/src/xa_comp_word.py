@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 185 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 183 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3061,36 +3061,17 @@ def xa_word_u64_peel_param_ok(edges, j, pnm, valtbl, blocks, dkmap, saw_prod):
         else:
             return None
 
-# True when parameter `j` (`pnm`) of `b1` needs entry-iteration peeling because `entry-args[j]` from a preheader
-# block 0 is neither a canonical `u64` constant nor a canonical `u64` producer (otherwise Pass B already unboxes it).
-# local
-def xa_word_u64_peel_entry_needs_p(entry_args, j, valtbl, blocks, dkmap):
-    if (entry_args is None):
-        return True
-    else:
-        a = (nth(j, entry_args) if (j < xa_list_len(entry_args)) else None)
-        tg = xa_air_v_op_tag(a)
-        return (
-            al_bool((not (a is None))) and
-            (
-                al_bool((xa_word_u64_const_canon(a, valtbl, blocks, dkmap) is None)) and
-                al_bool((not (al_eq(tg, sym("var")) and
-                    al_truthy(xa_word_u64_peel_prod_p(xa_air_v_op_arg1(a), valtbl, blocks)))))
-            )
-        )
-
-# True when at least one `val` parameter of the loop header satisfies `xa-word-u64-peel-param-ok` and needs peeling.
-def xa_word_u64_peel_any_param(ps, j, edges, entry_args, valtbl, blocks, dkmap):
+# True when at least one `val` parameter of block 0 satisfies `xa-word-u64-peel-param-ok`.
+def xa_word_u64_peel_any_param(ps, j, edges, valtbl, blocks, dkmap):
     if (ps is None):
         return None
     else:
         p = head(ps)
         if (al_equal(str(nth(1, p)), "val") and
-            al_truthy(xa_word_u64_peel_param_ok(edges, j, nth(0, p), valtbl, blocks, dkmap, None)) and
-            al_truthy(xa_word_u64_peel_entry_needs_p(entry_args, j, valtbl, blocks, dkmap))):
+            al_truthy(xa_word_u64_peel_param_ok(edges, j, nth(0, p), valtbl, blocks, dkmap, None))):
             return True
         else:
-            return xa_word_u64_peel_any_param(tail(ps), al_wrap((j + 1)), edges, entry_args, valtbl, blocks, dkmap)
+            return xa_word_u64_peel_any_param(tail(ps), al_wrap((j + 1)), edges, valtbl, blocks, dkmap)
 
 # Pick a collision-free clone suffix `_u<k>` disjoint from all names in `valtbl` and `blkidx`.
 def xa_word_u64_peel_sfx(k, valtbl, blkidx):
@@ -3254,7 +3235,7 @@ def xa_word_u64_drop_lh(attrs, acc):
     else:
         return xa_word_u64_drop_lh(tail(attrs), cons(head(attrs), acc))
 
-# Rewrite blocks `b..nb-1` for iteration 0 (redirecting `e-name` edges to cloned loop header), returning raw block list.
+# Rewrite blocks `0..nb-1` for iteration 0 (redirecting `e-name` edges to cloned loop header), returning raw block list.
 def xa_word_u64_peel_orig(blocks, b, nb, bmap, e_name, acc):
     if (b >= nb):
         return reverse(acc)
@@ -3271,11 +3252,7 @@ def xa_word_u64_peel_orig(blocks, b, nb, bmap, e_name, acc):
                 xa_air_term_attrs(tm)
             )
         )
-        ats = (
-            xa_word_u64_drop_lh(xa_air_blk_attrs(blk), None)
-            if al_equal(xa_air_blk_name(blk), e_name)
-            else xa_air_blk_attrs(blk)
-        )
+        ats = (xa_word_u64_drop_lh(xa_air_blk_attrs(blk), None) if al_num_eq(b, 0) else xa_air_blk_attrs(blk))
         return xa_word_u64_peel_orig(blocks, al_wrap((b + 1)), nb, bmap, e_name, cons(
             [
                 xa_air_blk_name(blk),
@@ -3287,7 +3264,7 @@ def xa_word_u64_peel_orig(blocks, b, nb, bmap, e_name, acc):
             acc
         ))
 
-# Clone blocks `b..nb-1` into the raw-u64 hot loop body.
+# Clone blocks `0..nb-1` into the raw-u64 hot loop body `nb..2*nb-1`.
 def xa_word_u64_peel_clone(blocks, b, nb, bmap, vmap, acc):
     if (b >= nb):
         return reverse(acc)
@@ -3309,92 +3286,46 @@ def xa_word_u64_peel_clone(blocks, b, nb, bmap, vmap, acc):
         )
         return xa_word_u64_peel_clone(blocks, al_wrap((b + 1)), nb, bmap, vmap, cons([bn, ps, is_, ntm, xa_air_blk_attrs(blk)], acc))
 
-# Extract `(b1-name . entry-args)` when block 0 is a straight-line preheader unconditionally jumping to block 1.
-# local
-def xa_word_u64_peel_pre0_args(blocks, nb):
-    if (nb < 2):
-        return None
-    else:
-        b0 = blocks[0]
-        tm0 = xa_air_blk_term(b0)
-        ta = (
-            xa_air_term_args(tm0)
-            if ((not (tm0 is None)) and
-                al_equal(str(xa_air_term_op(tm0)), "jump") and
-                (xa_air_term_attrs(tm0) is None))
-            else None
-        )
-        if (pairp(ta) and
-            (tail(ta) is None) and
-            al_eq(xa_air_v_op_tag(head(ta)), sym("blk-ref")) and
-            al_equal(xa_air_v_op_arg1(head(ta)), xa_air_blk_name(blocks[1])) and
-            pairp(xa_air_v_op_arg2(head(ta))) and
-            al_num_eq(xa_list_len(xa_air_v_op_arg2(head(ta))), xa_list_len(xa_air_blk_params(blocks[1])))):
-            return xa_air_v_op_arg2(head(ta))
-        else:
-            return None
-
-# Peel 1 entry iteration of a small (`<= 16` loop blocks) self-tail-recursive loop at block 0 (or at block 1 behind a
-# straight-line entry preheader such as `ptwc_pre0`) carrying at least one canonical `u64` accumulator, turning the
-# first iteration into a 1-time validation preheader and the cloned header into a non-entry `loop-header` whose `u64`
-# parameters unbox completely into raw `i64` GPRs.
+# Peel 1 entry iteration of a small (`<= 16` blocks) `block 0` self-tail-recursive loop that carries at least one
+# canonical `u64` accumulator, turning `block 0` into a 1-time validation preheader and cloned block `nb` into a
+# non-entry `loop-header` whose `u64` parameters unbox completely into raw `i64` GPRs.
 def xa_word_u64_peel_entry(fn, dkmap):
     blocks = xa_air_fn_blocks(fn)
     nb = (al_len(blocks) if vecp(blocks) else 0)
     if ((nb < 1) or
-        (nb > 17) or
+        (nb > 16) or
         (not al_truthy(xa_word_u64_has_call_blks(blocks, 0, nb))) or
         (not al_truthy(xa_word_u64_peel_clean_blks(blocks, 0, nb)))):
         return fn
     else:
         b0 = blocks[0]
-        e0_edges = xa_word_u64_peel_edges(blocks, 0, nb, xa_air_blk_name(b0), None)
-        entry_args = (xa_word_u64_peel_pre0_args(blocks, nb) if (e0_edges is None) else None)
-        use_b1 = al_bool((not (entry_args is None)))
-        hbid = (1 if al_truthy(use_b1) else 0)
-        if (al_wrap((nb - hbid)) > 16):
+        e_name = xa_air_blk_name(b0)
+        ps0 = xa_air_blk_params(b0)
+        edges = xa_word_u64_peel_edges(blocks, 0, nb, e_name, None)
+        if ((ps0 is None) or
+            (edges is None) or
+            (not al_truthy(xa_word_u64_peel_any_param(ps0, 0, edges, xa_air_fn_valtbl(fn), blocks, dkmap)))):
             return fn
         else:
-            hb = al_vec_ref(blocks, hbid)
-            e_name = xa_air_blk_name(hb)
-            ps0 = xa_air_blk_params(hb)
-            edges = (xa_word_u64_peel_edges(blocks, 1, nb, e_name, None) if al_truthy(use_b1) else e0_edges)
-            if ((ps0 is None) or
-                (edges is None) or
-                (not al_truthy(xa_word_u64_peel_any_param(ps0, 0, edges, entry_args, xa_air_fn_valtbl(fn), blocks, dkmap)))):
-                return fn
-            else:
-                sfx = xa_word_u64_peel_sfx(0, xa_air_fn_valtbl(fn), xa_air_fn_blkidx(fn))
-                maps = xa_word_u64_peel_maps(blocks, hbid, nb, sfx, {}, {})
-                orig0 = xa_word_u64_peel_orig(blocks, hbid, nb, head(maps), e_name, None)
-                orig = (
-                    cons(
-                        [
-                            xa_air_blk_name(b0),
-                            xa_air_blk_params(b0),
-                            xa_word_u64_vec_to_list(xa_air_blk_insts(b0), 0, al_len(xa_air_blk_insts(b0)), None),
-                            xa_air_blk_term(b0),
-                            xa_air_blk_attrs(b0)
-                        ],
-                        orig0
-                    )
-                    if al_truthy(use_b1)
-                    else orig0
-                )
-                raw = xa_append_fast(orig, xa_word_u64_peel_clone(blocks, hbid, nb, head(maps), tail(maps), None))
-                bi = xa_air_l_build_blks_loop(raw, 0, None, None, None, {}, None, 0, {})
-                return xa_air_mk_fn(
-                    xa_air_fn_name(fn),
-                    xa_air_fn_params(fn),
-                    xa_air_fn_rets(fn),
-                    xa_air_fn_effects(fn),
-                    xa_air_fn_caps(fn),
-                    xa_air_list_to_vec(nth(0, bi)),
-                    nth(1, bi),
-                    nth(2, bi),
-                    nth(3, bi),
-                    xa_air_fn_attrs(fn)
-                )
+            sfx = xa_word_u64_peel_sfx(0, xa_air_fn_valtbl(fn), xa_air_fn_blkidx(fn))
+            maps = xa_word_u64_peel_maps(blocks, 0, nb, sfx, {}, {})
+            raw = xa_append_fast(
+                xa_word_u64_peel_orig(blocks, 0, nb, head(maps), e_name, None),
+                xa_word_u64_peel_clone(blocks, 0, nb, head(maps), tail(maps), None)
+            )
+            bi = xa_air_l_build_blks_loop(raw, 0, None, None, None, {}, None, 0, {})
+            return xa_air_mk_fn(
+                xa_air_fn_name(fn),
+                xa_air_fn_params(fn),
+                xa_air_fn_rets(fn),
+                xa_air_fn_effects(fn),
+                xa_air_fn_caps(fn),
+                xa_air_list_to_vec(nth(0, bi)),
+                nth(1, bi),
+                nth(2, bi),
+                nth(3, bi),
+                xa_air_fn_attrs(fn)
+            )
 
 # Classify an AIR-H instruction as a `u64` box-elision producer: `'canon` (always in `[0, 2^64 - 1]`),
 # `'signed` (raw 64-bit two's complement, elidable only when every use is a `u64` consumer), `'to-i64`

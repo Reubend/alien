@@ -1658,6 +1658,8 @@ func xaBuiltinInfoM(name any) any {
 		return []any{9, "rt_mut_bytes_color_conv", "rt_clo_mut_bytes_color_conv"}
 	} else if alEqual(name, "mut-bytes-png-unfilter-row!") {
 		return []any{9, "rt_mut_bytes_png_unfilter", "rt_clo_mut_bytes_png_unfilter"}
+	} else if alEqual(name, "mut-bytes-yuv420-to-rgba!") {
+		return []any{9, "rt_mut_bytes_yuv420_to_rgba", "rt_clo_mut_bytes_yuv420_to_rgba"}
 	} else if alEqual(name, "map-keys") {
 		return []any{1, "rt_b_map_keys", "rt_clo_map_keys"}
 	} else if alEqual(name, "mapp") {
@@ -4656,7 +4658,12 @@ func xaTypBuiltinRet(hname any, argc any) any {
 				(alEqual(argc, 5) && alEqual(hname, "mut-bytes-copy-from!")) ||
 				(alEqual(argc, 6) && alEqual(hname, "mut-bytes-swizzle4!")) ||
 				(alEqual(argc, 9) &&
-					alTruthy(xaStrIn(hname, "mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!")))) {
+					alTruthy(xaStrIn(
+						hname,
+						"mut-bytes-color-conv!",
+						"mut-bytes-png-unfilter-row!",
+						"mut-bytes-yuv420-to-rgba!",
+					)))) {
 				return "mut-bytes"
 			} else if ((alEqual(argc, 1) && alTruthy(xaStrIn(hname, "strbuf-new", "strbuf-clear!"))) ||
 				alTruthy(xaStrbufUpdateP(hname, argc))) {

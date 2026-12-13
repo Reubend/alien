@@ -3385,6 +3385,8 @@ def xa_air_l_rt_builtin_mb(hn):
         return [9, 9, "rt_mut_bytes_color_conv", None]
     elif al_equal(hn, "mut-bytes-png-unfilter-row!"):
         return [9, 9, "rt_mut_bytes_png_unfilter", None]
+    elif al_equal(hn, "mut-bytes-yuv420-to-rgba!"):
+        return [9, 9, "rt_mut_bytes_yuv420_to_rgba", None]
     else:
         return None
 

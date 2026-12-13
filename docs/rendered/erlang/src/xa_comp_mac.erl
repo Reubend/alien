@@ -1591,21 +1591,24 @@ xa_builtin_info_m(Name) ->
                                                                                                     true -> [9, "rt_mut_bytes_color_conv", "rt_clo_mut_bytes_color_conv"];
                                                                                                     false -> case (Name =:= "mut-bytes-png-unfilter-row!") of
                                                                                                         true -> [9, "rt_mut_bytes_png_unfilter", "rt_clo_mut_bytes_png_unfilter"];
-                                                                                                        false -> case (Name =:= "map-keys") of
-                                                                                                            true -> [1, "rt_b_map_keys", "rt_clo_map_keys"];
-                                                                                                            false -> case (Name =:= "mapp") of
-                                                                                                                true -> [1, "rt_b_mapp", "rt_clo_mapp"];
-                                                                                                                false -> case (Name =:= "map-from-pairs") of
-                                                                                                                    true -> [1, "rt_b_map_from_pairs", "rt_clo_map_from_pairs"];
-                                                                                                                    false -> case (Name =:= "map-merge") of
-                                                                                                                        true -> [2, "rt_b_map_merge", "rt_clo_map_merge"];
-                                                                                                                        false -> case (Name =:= "map-fold") of
-                                                                                                                            true -> [3, "rt_b_map_fold", "rt_clo_map_fold"];
-                                                                                                                            false -> case (Name =:= "monitor") of
-                                                                                                                                true -> [1, "rt_b_monitor", "rt_clo_monitor"];
-                                                                                                                                false -> case (Name =:= "mmap-file") of
-                                                                                                                                    true -> [1, "rt_b_mmap_file", "rt_clo_mmap_file"];
-                                                                                                                                    false -> nil
+                                                                                                        false -> case (Name =:= "mut-bytes-yuv420-to-rgba!") of
+                                                                                                            true -> [9, "rt_mut_bytes_yuv420_to_rgba", "rt_clo_mut_bytes_yuv420_to_rgba"];
+                                                                                                            false -> case (Name =:= "map-keys") of
+                                                                                                                true -> [1, "rt_b_map_keys", "rt_clo_map_keys"];
+                                                                                                                false -> case (Name =:= "mapp") of
+                                                                                                                    true -> [1, "rt_b_mapp", "rt_clo_mapp"];
+                                                                                                                    false -> case (Name =:= "map-from-pairs") of
+                                                                                                                        true -> [1, "rt_b_map_from_pairs", "rt_clo_map_from_pairs"];
+                                                                                                                        false -> case (Name =:= "map-merge") of
+                                                                                                                            true -> [2, "rt_b_map_merge", "rt_clo_map_merge"];
+                                                                                                                            false -> case (Name =:= "map-fold") of
+                                                                                                                                true -> [3, "rt_b_map_fold", "rt_clo_map_fold"];
+                                                                                                                                false -> case (Name =:= "monitor") of
+                                                                                                                                    true -> [1, "rt_b_monitor", "rt_clo_monitor"];
+                                                                                                                                    false -> case (Name =:= "mmap-file") of
+                                                                                                                                        true -> [1, "rt_b_mmap_file", "rt_clo_mmap_file"];
+                                                                                                                                        false -> nil
+                                                                                                                                    end
                                                                                                                                 end
                                                                                                                             end
                                                                                                                         end
@@ -4653,7 +4656,10 @@ xa_typ_builtin_ret(Hname, Argc) ->
                                     ((Argc =:= 5) andalso (Hname =:= "mut-bytes-copy-from!")) orelse
                                     ((Argc =:= 6) andalso (Hname =:= "mut-bytes-swizzle4!")) orelse
                                     ((Argc =:= 9) andalso
-                                        al_truthy(xa_str_in(Hname, ["mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!"])))) of
+                                        al_truthy(xa_str_in(
+                                            Hname,
+                                            ["mut-bytes-color-conv!", "mut-bytes-png-unfilter-row!", "mut-bytes-yuv420-to-rgba!"]
+                                        )))) of
                                     true -> "mut-bytes";
                                     false -> case (((Argc =:= 1) andalso al_truthy(xa_str_in(Hname, ["strbuf-new", "strbuf-clear!"]))) orelse
                                         al_truthy(xa_strbuf_update_p(Hname, Argc))) of

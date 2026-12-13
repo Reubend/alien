@@ -1879,6 +1879,19 @@ fun xaTypMutBytesArgType(hn: Any?, argc: Any?, idx: Any?): Any? {
                 }
             }
         }
+        (argc == 9L && hn == "mut-bytes-yuv420-to-rgba!") -> {
+            when {
+                idx == 0L -> {
+                    return "mut-bytes"
+                }
+                (idx == 2L || idx == 3L || idx == 4L) -> {
+                    return 0L
+                }
+                else -> {
+                    return 1L
+                }
+            }
+        }
         else -> {
             return 0L
         }

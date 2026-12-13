@@ -1707,7 +1707,8 @@ xa_air_h2l_inst_kind(Op, Args, Facts, KindMap, DataMap) ->
                                                                                                         (Rtn =:= "rt_mut_bytes_copy_from") orelse
                                                                                                         (Rtn =:= "rt_mut_bytes_swizzle4") orelse
                                                                                                         (Rtn =:= "rt_mut_bytes_color_conv") orelse
-                                                                                                        (Rtn =:= "rt_mut_bytes_png_unfilter")) of
+                                                                                                        (Rtn =:= "rt_mut_bytes_png_unfilter") orelse
+                                                                                                        (Rtn =:= "rt_mut_bytes_yuv420_to_rgba")) of
                                                                                                         true -> "mut-bytes";
                                                                                                         false -> case (Rtn =:= "rt_ext_bytes_to_str") of
                                                                                                             true -> "string";

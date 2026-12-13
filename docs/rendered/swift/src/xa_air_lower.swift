@@ -3577,6 +3577,8 @@ private func xaAirLRtBuiltinMb(_ hn: Any?) -> Any? {
         return [9, 9, "rt_mut_bytes_color_conv", nil]
     } else if hn == "mut-bytes-png-unfilter-row!" {
         return [9, 9, "rt_mut_bytes_png_unfilter", nil]
+    } else if hn == "mut-bytes-yuv420-to-rgba!" {
+        return [9, 9, "rt_mut_bytes_yuv420_to_rgba", nil]
     } else {
         return nil
     }
