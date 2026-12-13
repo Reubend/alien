@@ -3244,13 +3244,13 @@ xa_r5x_png_bpp12_onto(Acc) ->
 %% Entry encoding (u32): [0x01000000..0x02FFFFFF] = valid 1-lit/2-lit ((cnt<<24)|(sym1<<16)|(sym0<<8)|len);
 %% >= 0x04000000 = empty/EOB/match/secondary. Zero-extended 32-bit SIB load: mov edx, [r15 + rdx*4].
 % local
-xa_r5x_inflate_lit_step(Acc) ->
+xa_r5x_inflate_lit_step(Acc, Mlbl) ->
     xa_asm(
         xa_r5x_raw(xa_asm(Acc, mov_rr(2, 0), and_ri(2, 2047)), [65, 139, 20, 151]),
         mov_rr(6, 2),
         sub_ri(6, 16777216),
         cmp_ri(6, 33554432),
-        jcc("ae", "Lr5p_inf_m"),
+        jcc("ae", Mlbl),
         mov_rr(1, 2),
         and_ri(1, 15),
         shr_rcl(0),
@@ -3325,7 +3325,10 @@ xa_r5x_inflate_onto(Acc) ->
         add_rr(3, 1),
         or_ri(9, 56)
     ),
-    A1 = xa_r5x_inflate_lit_step(xa_r5x_inflate_lit_step(xa_r5x_inflate_lit_step(A0))),
+    A1 = xa_r5x_inflate_lit_step(
+        xa_r5x_inflate_lit_step(xa_r5x_inflate_lit_step(A0, "Lr5p_inf_m0"), "Lr5p_inf_m"),
+        "Lr5p_inf_m"
+    ),
     A5a = xa_asm(
         A1,
         jmp("Lr5p_inf_lp"),
@@ -3345,6 +3348,10 @@ xa_r5x_inflate_onto(Acc) ->
         shr_ri(1, 3),
         add_rr(3, 1),
         or_ri(9, 56),
+        jmp("Lr5p_inf_mr"),
+        label("Lr5p_inf_m0"),
+        cmp_ri(2, 134217728),
+        jcc("b", "Lr5p_inf_done"),
         label("Lr5p_inf_mr"),
         cmp_ri(2, 536870912),
         jcc("b", "Lr5p_inf_mgo"),
@@ -3494,9 +3501,10 @@ xa_r5x_inflate_onto(Acc) ->
         cmp_ri(2, 16),
         jcc("le", "Lr5p_inf_lp"),
         label("Lr5p_inf_rle16_lp"),
-        add_ri(7, 16),
-        sub_ri(2, 16),
-        movdqu_mx(7, 0, 0),
+        movdqu_mx(7, 16, 0),
+        movdqu_mx(7, 32, 0),
+        add_ri(7, 32),
+        sub_ri(2, 32),
         cmp_ri(2, 16),
         jcc("g", "Lr5p_inf_rle16_lp"),
         jmp("Lr5p_inf_lp"),

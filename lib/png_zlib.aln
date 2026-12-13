@@ -65,9 +65,13 @@
   (def- imin ((a i64) (b i64)) -> i64
     (if (fx< a b) a b))
 
-  ;; Reverses the low k bits of x.
-  (def- rev-bits ((x i64) (k i64) (acc i64)) -> i64
-    (if (fx= k 0) acc (rev-bits (fxshr x 1) (fx- k 1) (fxor (fxshl acc 1) (fxand x 1)))))
+  ;; Reverses the low k bits of x (k in 0..16) in O(1) via 4-step 16-bit SWAR (zero loop, zero allocation!).
+  (def- rev-bits ((x i64) (k i64) (_acc i64)) -> i64
+    (let* ((a (fxor (fxshl (fxand x 21845) 1) (fxand (fxshr x 1) 21845)))
+           (b (fxor (fxshl (fxand a 13107) 2) (fxand (fxshr a 2) 13107)))
+           (c (fxor (fxshl (fxand b 3855) 4) (fxand (fxshr b 4) 3855)))
+           (d (fxor (fxshl (fxand c 255) 8) (fxand (fxshr c 8) 255))))
+      (fxshr d (fx- 16 k))))
 
   ;; Unsigned 16-bit little-endian value at s[p..p+2).
   (def- le16 ((s str) (p i64)) -> i64
@@ -625,9 +629,16 @@
              (fxor (fxshl s 4) l)))
       (t 268435456)))
 
-  ;; Fills i32-vec slots k, k+step, ... < lim with value v.
+  ;; Fills i32-vec slots k, k+step, ... < lim with value v (4x unrolled for short codes -> 4x fewer loop iterations!).
   (def- r5-fill-i32! ((tab !i32-vec) (k i64) (step i64) (lim i64) (v i64)) -> !i32-vec
-    (if (fx>= k lim) tab (r5-fill-i32! (i32-vec-set tab k v) (fx+ k step) step lim v)))
+    (let ((s3 (fx+ step (fxshl step 1))))
+      (if (fx< (fx+ k s3) lim)
+        (let* (((t1 !i32-vec) (i32-vec-set tab k v))
+               ((t2 !i32-vec) (i32-vec-set t1 (fx+ k step) v))
+               ((t3 !i32-vec) (i32-vec-set t2 (fx+ k (fxshl step 1)) v))
+               ((t4 !i32-vec) (i32-vec-set t3 (fx+ k s3) v)))
+          (r5-fill-i32! t4 (fx+ k (fxshl step 2)) step lim v))
+        (if (fx>= k lim) tab (r5-fill-i32! (i32-vec-set tab k v) (fx+ k step) step lim v)))))
 
   ;; Records max suffix width (l - 11) per 11-bit primary root for secondary lt subtable layout.
   (def- r5-lt-roots! ((lens i64-vec) (i i64) (n i64) (next !i64-vec) (roots !i32-vec)) -> !i32-vec
@@ -703,11 +714,11 @@
   (def- r5-build-tab-c ((lens i64-vec) (nlen i64) (ndist i64) (cl i64-vec) (cd i64-vec)) -> u8-vec
     (let* ((has-long (fx> (fx+ (fx+ (i64-vec-ref cl 12) (i64-vec-ref cl 13))
                                (fx+ (i64-vec-ref cl 14) (i64-vec-ref cl 15))) 0))
-           ((t00 !i32-vec) (if has-long
-                             (let ((roots (r5-lt-roots! lens 0 nlen (r5-next-codes cl (i64-vec-make 16 0) 1 0) (i32-vec-make 2048 0))))
-                               (r5-lt-links! roots 0 2048 (i32-vec-make 4096 67108864)))
-                             (i32-vec-make 4096 67108864)))
-           ((t0 !i32-vec) (r5-fill-i32! t00 3072 1 4096 0))
+           ;; Value 0 safely triggers Lr5p_inf_done for any unused lt/dt slot (same as 67108864) -> zero [3072..4096) fill!
+           ((t0 !i32-vec) (if has-long
+                            (let ((roots (r5-lt-roots! lens 0 nlen (r5-next-codes cl (i64-vec-make 16 0) 1 0) (i32-vec-make 2048 0))))
+                              (r5-lt-links! roots 0 2048 (i32-vec-make 4096 0)))
+                            (i32-vec-make 4096 0)))
            ((t1 !i32-vec) (r5-fill-lt! lens 0 nlen (r5-next-codes cl (i64-vec-make 16 0) 1 0) t0))
            ((t2 !i32-vec) (r5-fill-dt! lens nlen 0 ndist (r5-next-codes cd (i64-vec-make 16 0) 1 0) t1))
            (emp (u8-vec-make 0 0)))

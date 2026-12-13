@@ -5342,7 +5342,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Entry encoding (u32): [0x01000000..0x02FFFFFF] = valid 1-lit/2-lit ((cnt<<24)|(sym1<<16)|(sym0<<8)|len);
 /// >= 0x04000000 = empty/EOB/match/secondary. Zero-extended 32-bit SIB load: mov edx, [r15 + rdx*4].
 // local
-[[nodiscard]] AlVal xa_r5x_inflate_lit_step(auto acc) {
+[[nodiscard]] AlVal xa_r5x_inflate_lit_step(auto acc, auto mlbl) {
   return xa_asm(
     xa_r5x_raw(
       xa_asm(acc, mov_rr(int64_t{2}, int64_t{0}), and_ri(int64_t{2}, int64_t{2047})),
@@ -5351,7 +5351,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     mov_rr(int64_t{6}, int64_t{2}),
     sub_ri(int64_t{6}, int64_t{16777216}),
     cmp_ri(int64_t{6}, int64_t{33554432}),
-    jcc("ae", "Lr5p_inf_m"),
+    jcc("ae", mlbl),
     mov_rr(int64_t{1}, int64_t{2}),
     and_ri(int64_t{1}, int64_t{15}),
     shr_rcl(int64_t{0}),
@@ -5436,7 +5436,10 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     add_rr(int64_t{3}, int64_t{1}),
     or_ri(int64_t{9}, int64_t{56})
   );
-  const auto a1 = xa_r5x_inflate_lit_step(xa_r5x_inflate_lit_step(xa_r5x_inflate_lit_step(a0)));
+  const auto a1 = xa_r5x_inflate_lit_step(
+    xa_r5x_inflate_lit_step(xa_r5x_inflate_lit_step(a0, "Lr5p_inf_m0"), "Lr5p_inf_m"),
+    "Lr5p_inf_m"
+  );
   const auto a5a = xa_asm(
     a1,
     jmp("Lr5p_inf_lp"),
@@ -5456,6 +5459,10 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     shr_ri(int64_t{1}, int64_t{3}),
     add_rr(int64_t{3}, int64_t{1}),
     or_ri(int64_t{9}, int64_t{56}),
+    jmp("Lr5p_inf_mr"),
+    label("Lr5p_inf_m0"),
+    cmp_ri(int64_t{2}, int64_t{134217728}),
+    jcc("b", "Lr5p_inf_done"),
     label("Lr5p_inf_mr"),
     cmp_ri(int64_t{2}, int64_t{536870912}),
     jcc("b", "Lr5p_inf_mgo"),
@@ -5623,9 +5630,10 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     cmp_ri(int64_t{2}, int64_t{16}),
     jcc("le", "Lr5p_inf_lp"),
     label("Lr5p_inf_rle16_lp"),
-    add_ri(int64_t{7}, int64_t{16}),
-    sub_ri(int64_t{2}, int64_t{16}),
-    movdqu_mx(int64_t{7}, int64_t{0}, int64_t{0}),
+    movdqu_mx(int64_t{7}, int64_t{16}, int64_t{0}),
+    movdqu_mx(int64_t{7}, int64_t{32}, int64_t{0}),
+    add_ri(int64_t{7}, int64_t{32}),
+    sub_ri(int64_t{2}, int64_t{32}),
     cmp_ri(int64_t{2}, int64_t{16}),
     jcc("g", "Lr5p_inf_rle16_lp"),
     jmp("Lr5p_inf_lp"),

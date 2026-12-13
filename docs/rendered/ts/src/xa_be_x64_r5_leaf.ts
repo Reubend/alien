@@ -1405,13 +1405,13 @@ function xaR5xPngBpp12Onto(acc: unknown): unknown {
  * >= 0x04000000 = empty/EOB/match/secondary. Zero-extended 32-bit SIB load: mov edx, [r15 + rdx*4].
  */
 // local
-function xaR5xInflateLitStep(acc: unknown): unknown {
+function xaR5xInflateLitStep(acc: unknown, mlbl: unknown): unknown {
   return xaAsm(
     xaR5xRaw(xaAsm(acc, movRr(2n, 0n), andRi(2n, 2047n)), [65n, 139n, 20n, 151n]),
     movRr(6n, 2n),
     subRi(6n, 16777216n),
     cmpRi(6n, 33554432n),
-    jcc("ae", "Lr5p_inf_m"),
+    jcc("ae", mlbl),
     movRr(1n, 2n),
     andRi(1n, 15n),
     shrRcl(0n),
@@ -1484,7 +1484,7 @@ function xaR5xInflateOnto(acc: unknown): unknown {
     addRr(3n, 1n),
     orRi(9n, 56n)
   );
-  const a1 = xaR5xInflateLitStep(xaR5xInflateLitStep(xaR5xInflateLitStep(a0)));
+  const a1 = xaR5xInflateLitStep(xaR5xInflateLitStep(xaR5xInflateLitStep(a0, "Lr5p_inf_m0"), "Lr5p_inf_m"), "Lr5p_inf_m");
   const a5a = xaAsm(
     a1,
     jmp("Lr5p_inf_lp"),
@@ -1504,6 +1504,10 @@ function xaR5xInflateOnto(acc: unknown): unknown {
     shrRi(1n, 3n),
     addRr(3n, 1n),
     orRi(9n, 56n),
+    jmp("Lr5p_inf_mr"),
+    label("Lr5p_inf_m0"),
+    cmpRi(2n, 134217728n),
+    jcc("b", "Lr5p_inf_done"),
     label("Lr5p_inf_mr"),
     cmpRi(2n, 536870912n),
     jcc("b", "Lr5p_inf_mgo"),
@@ -1653,9 +1657,10 @@ function xaR5xInflateOnto(acc: unknown): unknown {
     cmpRi(2n, 16n),
     jcc("le", "Lr5p_inf_lp"),
     label("Lr5p_inf_rle16_lp"),
-    addRi(7n, 16n),
-    subRi(2n, 16n),
-    movdquMx(7n, 0n, 0n),
+    movdquMx(7n, 16n, 0n),
+    movdquMx(7n, 32n, 0n),
+    addRi(7n, 32n),
+    subRi(2n, 32n),
     cmpRi(2n, 16n),
     jcc("g", "Lr5p_inf_rle16_lp"),
     jmp("Lr5p_inf_lp"),

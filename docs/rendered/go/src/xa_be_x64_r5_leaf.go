@@ -3255,13 +3255,13 @@ func xaR5xPngBpp12Onto(acc any) any {
 // Entry encoding (u32): [0x01000000..0x02FFFFFF] = valid 1-lit/2-lit ((cnt<<24)|(sym1<<16)|(sym0<<8)|len);
 // >= 0x04000000 = empty/EOB/match/secondary. Zero-extended 32-bit SIB load: mov edx, [r15 + rdx*4].
 // local
-func xaR5xInflateLitStep(acc any) any {
+func xaR5xInflateLitStep(acc any, mlbl any) any {
 	return xaAsm(
 		xaR5xRaw(xaAsm(acc, movRr(2, 0), andRi(2, 2047)), []any{65, 139, 20, 151}),
 		movRr(6, 2),
 		subRi(6, 16777216),
 		cmpRi(6, 33554432),
-		jcc("ae", "Lr5p_inf_m"),
+		jcc("ae", mlbl),
 		movRr(1, 2),
 		andRi(1, 15),
 		shrRcl(0),
@@ -3337,7 +3337,10 @@ func xaR5xInflateOnto(acc any) any {
 		addRr(3, 1),
 		orRi(9, 56),
 	)
-	a1 := xaR5xInflateLitStep(xaR5xInflateLitStep(xaR5xInflateLitStep(a0)))
+	a1 := xaR5xInflateLitStep(
+		xaR5xInflateLitStep(xaR5xInflateLitStep(a0, "Lr5p_inf_m0"), "Lr5p_inf_m"),
+		"Lr5p_inf_m",
+	)
 	a5a := xaAsm(
 		a1,
 		jmp("Lr5p_inf_lp"),
@@ -3357,6 +3360,10 @@ func xaR5xInflateOnto(acc any) any {
 		shrRi(1, 3),
 		addRr(3, 1),
 		orRi(9, 56),
+		jmp("Lr5p_inf_mr"),
+		label("Lr5p_inf_m0"),
+		cmpRi(2, 134217728),
+		jcc("b", "Lr5p_inf_done"),
 		label("Lr5p_inf_mr"),
 		cmpRi(2, 536870912),
 		jcc("b", "Lr5p_inf_mgo"),
@@ -3506,9 +3513,10 @@ func xaR5xInflateOnto(acc any) any {
 		cmpRi(2, 16),
 		jcc("le", "Lr5p_inf_lp"),
 		label("Lr5p_inf_rle16_lp"),
-		addRi(7, 16),
-		subRi(2, 16),
-		movdquMx(7, 0, 0),
+		movdquMx(7, 16, 0),
+		movdquMx(7, 32, 0),
+		addRi(7, 32),
+		subRi(2, 32),
 		cmpRi(2, 16),
 		jcc("g", "Lr5p_inf_rle16_lp"),
 		jmp("Lr5p_inf_lp"),

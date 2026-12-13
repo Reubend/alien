@@ -3272,13 +3272,13 @@ private fun xaR5xPngBpp12Onto(acc: Any?): Any? {
 // Emit one unrolled branchless 1-lit/2-lit lookup+store step for flt 13 (single branch, zero 1-vs-2 mispredict).
 // Entry encoding (u32): [0x01000000..0x02FFFFFF] = valid 1-lit/2-lit ((cnt<<24)|(sym1<<16)|(sym0<<8)|len);
 // >= 0x04000000 = empty/EOB/match/secondary. Zero-extended 32-bit SIB load: mov edx, [r15 + rdx*4].
-private fun xaR5xInflateLitStep(acc: Any?): Any? {
+private fun xaR5xInflateLitStep(acc: Any?, mlbl: Any?): Any? {
     return xaAsm(
         xaR5xRaw(xaAsm(acc, movRr(2L, 0L), andRi(2L, 2047L)), listOf(65L, 139L, 20L, 151L)),
         movRr(6L, 2L),
         subRi(6L, 16777216L),
         cmpRi(6L, 33554432L),
-        jcc("ae", "Lr5p_inf_m"),
+        jcc("ae", mlbl),
         movRr(1L, 2L),
         andRi(1L, 15L),
         shrRcl(0L),
@@ -3353,7 +3353,10 @@ private fun xaR5xInflateOnto(acc: Any?): Any? {
         addRr(3L, 1L),
         orRi(9L, 56L)
     )
-    val a1 = xaR5xInflateLitStep(xaR5xInflateLitStep(xaR5xInflateLitStep(a0)))
+    val a1 = xaR5xInflateLitStep(
+        xaR5xInflateLitStep(xaR5xInflateLitStep(a0, "Lr5p_inf_m0"), "Lr5p_inf_m"),
+        "Lr5p_inf_m"
+    )
     val a5a = xaAsm(
         a1,
         jmp("Lr5p_inf_lp"),
@@ -3373,6 +3376,10 @@ private fun xaR5xInflateOnto(acc: Any?): Any? {
         shrRi(1L, 3L),
         addRr(3L, 1L),
         orRi(9L, 56L),
+        jmp("Lr5p_inf_mr"),
+        label("Lr5p_inf_m0"),
+        cmpRi(2L, 134217728L),
+        jcc("b", "Lr5p_inf_done"),
         label("Lr5p_inf_mr"),
         cmpRi(2L, 536870912L),
         jcc("b", "Lr5p_inf_mgo"),
@@ -3522,9 +3529,10 @@ private fun xaR5xInflateOnto(acc: Any?): Any? {
         cmpRi(2L, 16L),
         jcc("le", "Lr5p_inf_lp"),
         label("Lr5p_inf_rle16_lp"),
-        addRi(7L, 16L),
-        subRi(2L, 16L),
-        movdquMx(7L, 0L, 0L),
+        movdquMx(7L, 16L, 0L),
+        movdquMx(7L, 32L, 0L),
+        addRi(7L, 32L),
+        subRi(2L, 32L),
         cmpRi(2L, 16L),
         jcc("g", "Lr5p_inf_rle16_lp"),
         jmp("Lr5p_inf_lp"),
