@@ -301,11 +301,22 @@
          (want-mix (cat b8193 exp-blk b8193))
          (c-8k (res/result-unwrap-or (bz/bzip2-encode-opts b8192 1 (lim/default-limits)) ""))
          (many-8k (rep-str (strbuf-new (fx* 256 (len c-8k))) c-8k 256))
-         (many-want (fx* 256 8192)))
+         (many-want (fx* 256 8192))
+         ;; Large paired & solo odd/even blocks with RLE1 boundary runs (15/16/17/255) + corrupt-orig-ptr fallback check.
+         (run-big (cat (b/repeat-pattern "qwer1234!@#$asdf" 8193)
+                       (b/repeat-byte 65 15) "!" (b/repeat-byte 66 16) "@" (b/repeat-byte 67 17) "#" (b/repeat-byte 68 255)))
+         (c-rb (res/result-unwrap-or (bz/bzip2-encode-opts run-big 1 (lim/default-limits)) ""))
+         (c-rb-pair (cat c-rb c-rb))
+         (c-rb-bad (let ((n (len c-rb))) (cat (sub c-rb 0 (fx- n 12)) (bytes-byte (fxxor (byte c-rb (fx- n 12)) 255)) (sub c-rb (fx- n 11) n)))))
     (and (equal (bz/bzip2-decode (res/result-unwrap-or (bz/bzip2-encode runs) "")) (res/Ok runs))
          (equal (bz/bzip2-decode (res/result-unwrap-or (bz/bzip2-encode b8191) "")) (res/Ok b8191))
          (equal (bz/bzip2-decode (res/result-unwrap-or (bz/bzip2-encode b8192) "")) (res/Ok b8192))
          (equal (bz/bzip2-decode c-b9) (res/Ok b8193))
+         (equal (bz/bzip2-decode c-rb) (res/Ok run-big))
+         (equal (bz/bzip2-decode c-rb-pair) (res/Ok (cat run-big run-big)))
+         (res/err-p (bz/bzip2-decode c-rb-bad))
+         (res/err-p (bz/bzip2-decode (cat c-rb c-rb-bad)))
+         (res/err-p (bz/bzip2-decode (cat c-rb-bad c-rb)))
          (equal (bz/bzip2-decode dual-exp) (res/Ok want-exp))
          (equal (bz/bzip2-decode dual-mix) (res/Ok want-mix))
          (match (bz/bzip2-decode many-8k) ((res/Ok s) (fx= (len s) many-want)) ((res/Err _) nil))
@@ -366,6 +377,29 @@
          (res/err-p (xz/xz-decode "")) (res/err-p (xz/xz-decode (sub (w/magic) 0 5)))
          (res/err-p (lz/lzma-decode (b/repeat-byte 0 17))))))
 
+;; Decodes one crafted hex stream and checks the exact output length and SHA-256 (vectors validated against libbz2).
+(def- bz-vec-ok? ((hex str) (n i64) (sha str)) -> bool
+  (match (bz/bzip2-decode (res/result-unwrap-or (cr/hex-decode hex) ""))
+    ((res/Ok d) (and (fx= (len d) n) (equal (cr/sha256-hex d) sha)))
+    ((res/Err _) nil)))
+
+;; Crafted non-BWT L columns whose stable-scatter cycle through orig has length c with c not dividing n: the
+;; bidirectional walkers must miss (j != k) and fall back to the exact forward walk (solo, pair A and pair B).
+(def- bzip-meet-fallback () -> bool
+  (and
+       ;; solo-fall-odd: n=8193 c=22 (fallback)
+       (bz-vec-ok? "425a6839314159265359fd46055d000556880070002000604d481352101b4a956c154da04b622d88ca9b2a9d8429da929b503602b6a9754915b514f177245385090fd46055d0"
+                   78921 "b1db81a13dc8b8d605f711a1f16ec7125d303a41c4d8462248cb35126d75ef84")
+       ;; solo-fall-even: n=8194 c=27 (fallback)
+       (bz-vec-ok? "425a683931415926535906de05ab000534080070002000604d4813522a2da86c8bb24a3b4a82d8462d94936412d95056d08b943b2aaa978bb9229c2848036f02d580"
+                   79795 "fae2ae311af758c3be8ff0d2e33e03c05c24ba57d563ece8d2b6c9d6c2976fa1")
+       ;; pair-Afall-Bmeet: n=8199 c=54 (fallback), n=8200 c=50 (meet)
+       (bz-vec-ok? "425a683931415926535954ebeda8000555880070002000409a9026a45223b244d952a5d82c95b4a526c443aa52d8a0abb12af314159265359354d3259000a750800700020006029202922aa36129d88557624b48a1d890ed55576a529d9157642d41b426c22da1447649e2ee48a70a1213935d2120"
+                   160147 "51dcc35c8a692dac7213684143f50d3faf724db25122a82c4048584266887994")
+       ;; pair-Ameet-Bfall: n=9000 c=20 (meet), n=8195 c=57 (fallback)
+       (bz-vec-ok? "425a6839314159265359dff508ee0005c08800700020006029202922291da55d8a48ed1506ca75429b2150e89d94456c9546caa0f314159265359d56bbd23000a9e08007000200060292029210936a05d9529b1528e5542da490ed2c036423b04a6d4aa2f1772453850906a81acfe0"
+                   180775 "cd7599abf0d352b8fd460265d2aab7e9ca20338742a8704fb606af5a01a92130")))
+
 ;; Any raise terminates the pure test binary and fails the required marker check.
 (def main () -> str
   (cond ((not (lzma2-continuation)) "LZMA2 continuation regression")
@@ -379,6 +413,7 @@
         ((not (bzip-o1-stack)) "Bzip2 multi-member O(1)-stack regression")
         ((not (bzip-bits-wrap)) "Bzip2 read-bits 61-bit wraparound regression")
         ((not (bzip-rle-dual-edges)) "Bzip2 RLE1/dual-BWT edge failure")
+        ((not (bzip-meet-fallback)) "Bzip2 bidirectional cycle-meet fallback regression")
         ((not (lzma-overlap-crc64-edges)) "LZMA overlap or CRC64 tier parity failure")
         ((not (xz-edges)) "XZ Check, filter or Index edge failure")
         ((not (alone-edges)) "LZMA-Alone header edge failure")

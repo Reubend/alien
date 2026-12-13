@@ -21,6 +21,7 @@
 (import wavelet_filters :as wf)
 (import wavelet_dwt :as wd)
 (import wavelet_2d :as w2)
+(import fft :as fft)
 
 ;; Asserts cond is true, raising a clear failure message otherwise.
 (def- assert! ((ok bool) (msg str)) -> bool
@@ -691,16 +692,78 @@
       (assert! (f64< err 1.0e-12) (cat "r821 512-lane DWT roundtrip err at n=" (str n)))
       (check-r821-dwt-bounds (cdr ns)))))
 
-;; Verifies R821 adversarial wavelet boundaries: 512-lane waverec tiles and 4-step Stockham Nyquist scales.
+;; Fills dst[0..n) with the alternating +-1 sequence (all energy at Nyquist), leaving any padding zero.
+(def- make-alt ((n i64) (i i64) (dst !f64-vec)) -> f64-vec
+  (if (fx>= i n) dst (make-alt n (fx+ i 1) (f64-vec-set dst i (if (fx= (fxand i 1) 0) 1.0 -1.0)))))
+
+;; Direct O(m/2) inverse-DFT value of one analytic Morlet CWT sample (independent of every 4-step IFFT stage).
+(def- morlet-direct ((xre f64-vec) (xim f64-vec) (k i64) (hm i64) (tt i64) (m i64) (step f64) (w0 f64) (adm f64)
+                     (cs f64) (ar f64) (ai f64)) -> (pair f64 f64)
+  (if (fx> k hm) (cons ar ai)
+    (let* ((u (f64* (f64 k) step)) (du (f64- u w0)) (du2 (f64* du du)) (u2 (f64* u u))
+           (g (if (f64< du2 90.0) (mp/exp (f64* -0.5 du2)) 0.0))
+           (a (if (and (f64> adm 0.0) (f64< u2 90.0)) (f64* adm (mp/exp (f64* -0.5 u2))) 0.0))
+           (psi (f64* cs (f64- g a))))
+      (if (f64= psi 0.0)
+        (morlet-direct xre xim (fx+ k 1) hm tt m step w0 adm cs ar ai)
+        (let* ((ang (f64* 6.283185307179586 (f64/ (f64 (fxmod (fx* k tt) m)) (f64 m))))
+               (c (mp/cos ang)) (s (mp/sin ang))
+               (yr (f64* (f64-vec-ref xre k) psi)) (yi (f64* (f64-vec-ref xim k) psi)))
+          (morlet-direct xre xim (fx+ k 1) hm tt m step w0 adm cs
+                         (f64+ ar (f64- (f64* yr c) (f64* yi s))) (f64+ ai (f64+ (f64* yr s) (f64* yi c)))))))))
+
+;; Returns (max |W - direct|, max |direct|) of row r over sample times ts.
+(def- direct-row-err ((c w2/CwtComplex) (xre f64-vec) (xim f64-vec) (a f64) (r i64) (n i64) (m i64) (w0 f64)
+                      (ts (list i64)) (md f64) (mm f64)) -> (pair f64 f64)
+  (if (null ts) (cons md mm)
+    (let* ((tt (car ts)) (step (f64* a (f64/ 6.283185307179586 (f64 m))))
+           (cs (f64/ (f64* 1.8827925275534299 (f64sqrt a)) (f64 m)))
+           (adm (if (f64> w0 9.5) 0.0 (mp/exp (f64* -0.5 (f64* w0 w0)))))
+           (d (morlet-direct xre xim 1 (fxshr m 1) tt m step w0 adm cs 0.0 0.0))
+           (wr (f64-vec-ref (w2/cwtcomplex-re c) (fx+ (fx* r n) tt)))
+           (wi (f64-vec-ref (w2/cwtcomplex-im c) (fx+ (fx* r n) tt))))
+      (direct-row-err c xre xim a r n m w0 (cdr ts)
+                      (fmax md (fmax (fabs (f64- wr (car d))) (fabs (f64- wi (cdr d)))))
+                      (fmax mm (fmax (fabs (car d)) (fabs (cdr d))))))))
+
+;; Worst per-row relative error of a CWT against the direct oracle over rows [r, ns) and sample times ts.
+(def- direct-oracle ((c w2/CwtComplex) (xre f64-vec) (xim f64-vec) (sc f64-vec) (r i64) (ns i64) (n i64) (m i64)
+                     (w0 f64) (ts (list i64)) (worst f64)) -> f64
+  (if (fx>= r ns) worst
+    (let* ((e (direct-row-err c xre xim (f64-vec-ref sc r) r n m w0 ts 0.0 0.0))
+           (rel (if (f64> (cdr e) 0.0) (f64/ (car e) (cdr e)) (car e))))
+      (direct-oracle c xre xim sc (fx+ r 1) ns n m w0 ts (fmax worst rel)))))
+
+;; Verifies R821 adversarial wavelet boundaries: 512-lane waverec tiles and 4-step Stockham even/odd-r Nyquist & pruned scales.
 (def- check-r821-wavelet-edges () -> bool
   (let* ((_b (check-r821-dwt-bounds (list 511 512 513 1025 1026 1030 1032 2050)))
          (sig4k (make-sig 4096 821))
          (sc-nyq (f64-vec-from-list (list 0.25 0.5 2.0 16.0 120.0 400.0)))
          (cs (ok-cwtc (w2/cwt-morlet sig4k sc-nyq 6.0) "r821-cwt-s"))
          (cp (ok-cwtc (w2/cwt-morlet-par sig4k sc-nyq 6.0) "r821-cwt-p"))
-         (tot (fx* 6 4096)))
+         (tot (fx* 6 4096))
+         ;; Exercise odd-log2 r=128 (m=16384): ph=6 Nyquist, ph=4/5 at s=2/8/32, k_hi < r, and fused trans-r2!
+         (sig16k (make-sig 16384 9146))
+         (sc16 (f64-vec-from-list (list 0.5 2.0 6.0 12.0 25.0 50.0 90.0 200.0 400.0)))
+         (c16s (ok-cwtc (w2/cwt-morlet sig16k sc16 6.0) "cwt16-s"))
+         (c16p (ok-cwtc (w2/cwt-morlet-par sig16k sc16 6.0) "cwt16-p"))
+         (tot16 (fx* 9 16384)))
     (assert! (vec-bits-eq? (w2/cwtcomplex-re cs) (w2/cwtcomplex-re cp) 0 tot) "r821 4-step Nyquist CWT re serial != par")
     (assert! (vec-bits-eq? (w2/cwtcomplex-im cs) (w2/cwtcomplex-im cp) 0 tot) "r821 4-step Nyquist CWT im serial != par")
+    (assert! (vec-bits-eq? (w2/cwtcomplex-re c16s) (w2/cwtcomplex-re c16p) 0 tot16) "16k odd-r 4-step CWT re serial != par")
+    (assert! (vec-bits-eq? (w2/cwtcomplex-im c16s) (w2/cwtcomplex-im c16p) 0 tot16) "16k odd-r 4-step CWT im serial != par")
+    (let* ((xh (match (fft/rfft sig16k) ((res/Ok v) v) ((res/Err e) (error e))))
+           (ts (list 0 1 2 3 4 5 1000 4095 4096 8191 8192 12345 16382 16383))
+           (alt (make-alt 12000 0 (f64-vec-make 12000 0.0)))
+           (alt-pad (make-alt 12000 0 (f64-vec-make 16384 0.0)))
+           (xa (match (fft/rfft alt-pad) ((res/Ok v) v) ((res/Err e) (error e))))
+           (sca (f64-vec-from-list (list 0.5 1.0 2.0 3.0 4.0 4.9 6.0 8.0 12.0)))
+           (ca (ok-cwtc (w2/cwt-morlet alt sca 6.0) "cwt12k-alt"))
+           (e16 (direct-oracle c16s (fft/complexvec-re xh) (fft/complexvec-im xh) sc16 0 9 16384 16384 6.0 ts 0.0))
+           (ea (direct-oracle ca (fft/complexvec-re xa) (fft/complexvec-im xa) sca 0 9 12000 16384 6.0
+                              (list 0 1 2 3 777 5999 6000 11998 11999) 0.0)))
+      (assert! (f64< e16 1.0e-12) (cat "16k odd-r 4-step CWT vs direct DFT oracle: " (f64->str e16)))
+      (assert! (f64< ea 1.0e-12) (cat "12k alternating (Nyquist) CWT vs direct DFT oracle: " (f64->str ea))))
     t))
 
 ;; Full pure zero-capability test entry point verifying every oracle and printing the deterministic SHA-256 marker.

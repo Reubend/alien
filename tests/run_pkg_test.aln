@@ -6873,7 +6873,7 @@
 
 ;; Pinned deterministic SHA-256 digest marker for tests/wavelet_test.aln across all optimization, GC, target, and core modes.
 (def- wavelet-digest-marker () -> str
-  "WAVELET_SHA256=05cce626a99c2ebd63a9ce7a21af172dbbcb1f6be4c13230ad12480496f9a303")
+  "WAVELET_SHA256=34d2778619e93dbae42fea9a20a461e7cfc8ee7dae0959dafa6d49312a6cedd5")
 
 ;; Runs tests/wavelet_test.aln main-digest pinned to 1 CPU and 8 CPUs, requiring exact SHA-256 parity ([SKIP] without taskset/8 CPUs).
 (def- run-wavelet-cores ((repo-dir str) (alien str) (tmp-dir str) (tally (pair i64 i64))) -> (pair i64 i64) (!io !fs-ro !exec)
