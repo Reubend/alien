@@ -495,7 +495,9 @@
          ((and (pairp t0) (equal (car t0) "h") (equal (nth 1 t0) "list"))
           (cons t0 dyn))
          (t (cons nil dyn)))))
-    ((equal hn "append") (xa-gtyp-eval-append arg_vals dyn (vec-ref state 10)))
+    ((equal hn "append")
+     (let ((_ok (xa-gtyp-chk-append-args arg_vals state (car dyn))))
+       (xa-gtyp-eval-append arg_vals dyn (vec-ref state 10))))
     (t nil)))
 
 ;; `eval-bi-poly` bucket for `map` ops (make-map/map, map-put, map-get/get, map-has/has, map-del/del, map-keys,

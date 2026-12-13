@@ -1050,11 +1050,97 @@
                         (null (cdr lo)))))))
     nil))
 
+;; True when every member of a union type `ms` is a valid proper-list tail for `apply`/`spawn`/`append`.
+(def xa-gtyp-proper-list-tail-all-p (ms subst strict-p n)
+  (cond
+    ((null ms) t)
+    ((xa-gtyp-proper-list-tail-ok-p (car ms) subst strict-p n)
+     (xa-gtyp-proper-list-tail-all-p (cdr ms) subst strict-p n))
+    (t nil)))
+
+;; True when `t0` can be a proper list at runtime (`nil`, `list`, `(list T)`, proper `(pair ...)` spine, `?`/union of
+;; proper lists, or gradual unknown/`uv`). Rejects non-lists (`i64`, `str`, `vec`, ...) and dotted pairs `(cons 1 2)`.
+(def xa-gtyp-proper-list-tail-ok-p (t0 subst strict-p n)
+  (if (<= n 0)
+    t
+    (let ((d (xa-gtyp-deref t0 subst)))
+      (cond
+        ((or (null d) (equal d "__err__") (equal d "list") (equal d "nil") (equal d "pair")) t)
+        ((null (pairp d)) nil)
+        ((equal (car d) "uv") t)
+        ((and (equal (car d) "h") (equal (nth 1 d) "list")) t)
+        ((and (or (equal (car d) "g") (equal (car d) "m")) (equal (nth 1 d) "list")) t)
+        ((and (equal (car d) "g") (equal (nth 1 d) "pair") (equal (xa-list-len (nth 2 d)) 2))
+         (xa-gtyp-proper-list-tail-ok-p (nth 1 (nth 2 d)) subst strict-p (- n 1)))
+        ((equal (car d) "?")
+         (xa-gtyp-proper-list-tail-ok-p (nth 1 d) subst strict-p (- n 1)))
+        ((xa-gtyp-or-p d)
+         (xa-gtyp-proper-list-tail-all-p (nth 1 d) subst strict-p (- n 1)))
+        ((equal (car d) "tp")
+         (let ((rk (xa-gtyp-tp-ref-kind d)))
+           (if strict-p
+             (or (equal rk "nil") (equal rk "list") (equal rk "pair"))
+             (or (null rk) (equal rk "nil") (equal rk "list") (equal rk "pair")))))
+        (t nil)))))
+
+;; Validates under `--strict-types` that the final spread argument of `apply` or `spawn` can be a proper list at
+;; runtime, rejecting non-lists (`i64`, `str`, `vec`) and improper dotted pairs (`(cons 1 2)`).
+(def xa-gtyp-chk-apply-tail (hn rem-vals state subst)
+  (if (or (null rem-vals) (null (vec-ref state 10)))
+    t
+    (let ((dlval (xa-gtyp-deref (cdr (xa-gtyp-split-last rem-vals nil)) subst)))
+      (if (xa-gtyp-proper-list-tail-ok-p dlval subst t 64)
+        t
+        (error
+          (cat "Type error in "
+            (cat (vec-ref state 0)
+              (cat ": "
+                (cat hn
+                  (cat " spread argument must be a typed list under --strict-types, got "
+                    (xa-gtyp-fmt-eval dlval subst nil)))))))))))
+
+;; Validates that `xa-try`'s argument `ft` is a 0-argument callable (or gradual unknown/unification variable),
+;; rejecting non-functions and non-nullary functions so runtime `xa-try expects a 0-arg function` cannot escape.
+(def xa-gtyp-chk-xatry-thunk (ft state subst)
+  (let ((d (xa-gtyp-deref ft subst)))
+    (cond
+      ((or (null d) (equal d "fn") (equal d "__err__")) t)
+      ((and (pairp d) (equal (car d) "uv")) t)
+      ((and (pairp d) (equal (car d) "tp") (equal (xa-gtyp-tp-ref-kind d) "fn")) t)
+      ((and (pairp d) (equal (car d) "fn"))
+       (if (pairp (nth 1 d))
+         (error
+           (cat "Type error in "
+             (cat (vec-ref state 0)
+               (cat ": xa-try expects a 0-argument thunk, got "
+                 (cat (str (xa-list-len (nth 1 d))) "-arg function")))))
+         t))
+      (t
+       (error
+         (cat "Type error in "
+           (cat (vec-ref state 0)
+             (cat ": xa-try expects a 0-argument thunk, got "
+               (xa-gtyp-fmt-eval d subst nil)))))))))
+
+;; Rejects non-list or improper-pair arguments to `append` under `--strict-types` so `(append xs 42)` cannot be typed
+;; as a proper `list` and crash downstream `car`/`cdr` with `Expected pair`.
+(def xa-gtyp-chk-append-args (xs state subst)
+  (if (or (null xs) (null (vec-ref state 10)))
+    t
+    (let ((d (xa-gtyp-deref (car xs) subst)))
+      (if (xa-gtyp-proper-list-tail-ok-p d subst t 64)
+        (xa-gtyp-chk-append-args (cdr xs) state subst)
+        (error
+          (cat "Type error in "
+            (cat (vec-ref state 0)
+              (cat ": argument to append expected list, got "
+                (xa-gtyp-fmt-eval d subst nil)))))))))
+
 ;; Check an `apply`-shaped call (`apply` or strict-mode `spawn`) against callee type `ft0`: rejects non-function or
 ;; `functionp`-refined rigid callables with arguments (in every mode once the instance owes a negative effect
 ;; obligation, `xa-gtyp-tp-fn-neg-chk`), rejects untyped callables receiving typed `(pid ...)` under
-;; `--strict-types`, reconstructs positional arg types under `--strict-types` (when typed pids participate or the
-;; callee parameters are concrete), and checks claims/effects.
+;; `--strict-types`, validates the spread tail is a proper list, reconstructs positional arg types under
+;; `--strict-types`, and checks claims/effects.
 (def xa-gtyp-eval-apply-like (hn args_orig arg_vals env state dyn)
   (let ((ft0 (xa-gtyp-deref (car arg_vals) (car dyn))))
     (cond
@@ -1069,7 +1155,8 @@
                    (cat hn
                      (cat " functionp-refined type parameter of type "
                        (cat (xa-gtyp-fmt-eval ft0 (car dyn) nil) " with arguments under --strict-types")))))))
-           (let ((_ng (xa-gtyp-tp-fn-neg-chk hn ft0 state (car dyn)))
+           (let ((_tl (xa-gtyp-chk-apply-tail hn (cdr arg_vals) state (car dyn)))
+                 (_ng (xa-gtyp-tp-fn-neg-chk hn ft0 state (car dyn)))
                  (_sl0 (if (pairp args_orig) (xa-gtyp-chk-strict-lam-args (list (car args_orig)) nil state dyn) t)))
              (cons
                (cond
@@ -1093,7 +1180,8 @@
              (cat ": cannot "
                (cat hn " untyped callable to typed (pid ...) argument under --strict-types"))))))
       ((and (pairp ft0) (equal (car ft0) "fn"))
-       (let* ((sp (vec-ref state 10))
+       (let* ((_tl (xa-gtyp-chk-apply-tail hn (cdr arg_vals) state (car dyn)))
+              (sp (vec-ref state 10))
               (strict-pid-args (and sp (xa-gtyp-any-typed-pid-p (cdr arg_vals) (car dyn))))
               (strict-pid (or strict-pid-args
                               (and sp (xa-gtyp-any-typed-pid-p (nth 1 ft0) (car dyn)))
@@ -1148,7 +1236,17 @@
                    (let ((dyn1 (xa-gtyp-chk-apply-claims hn (cdr arg_vals) rem-orig (nth 1 ft0) env state dyn)))
                      (xa-gtyp-call-fn-type hn ft0 (nth 1 ft0) nil env state dyn1))))))
          (if (equal hn "spawn") (cons "pid" (cdr r)) r)))
-      (t nil))))
+      ((or (null ft0) (equal ft0 "fn") (equal ft0 "__err__") (and (pairp ft0) (equal (car ft0) "uv")))
+       (let ((_tl (xa-gtyp-chk-apply-tail hn (cdr arg_vals) state (car dyn))))
+         nil))
+      (t
+       (error
+         (cat "Type error in "
+           (cat (vec-ref state 0)
+             (cat ": argument to "
+               (cat hn
+                 (cat " expected function, got "
+                   (xa-gtyp-fmt-eval ft0 (car dyn) nil)))))))))))
 
 ;; Joins a fold's initial accumulator type `tinit` and step-result type `tret`: preserves typed `(pid M)` protocols
 ;; (including nested containers) under `--strict-types` instead of letting bare `pid` overwrite them via gradual
