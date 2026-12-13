@@ -29,7 +29,7 @@
           sparse-amd sparse-amd-limits sparse-amd-sym sparse-amd-sym-valid
           sparse-etree sparse-etree-limits sparse-etree-postorder
           sparse-chol-counts sparse-chol-counts-limits sparse-chol-nnz sparse-chol-nnz-limits
-          sparse-chol-symbolic-sym sparse-chol-symbolic-valid)
+          sparse-chol-symbolic-sym sparse-chol-symbolic-valid sparse-chol-build-snlen)
 
   (import result :as res)
   (import sparse :as sp)
@@ -748,22 +748,18 @@
             ((s1# !i32-vec) (vs-set (vs-set (aux-set s# ao# d# 0 i#) i# 6 hd#) i# 7 -1)))
        (if (fx>= hd# 0) (vs-set s1# hd# 7 i#) s1#)))
 
-  ;; Absorbs active variables from element e's pre-offset span [p..end) into L_k (5 GPRs, zero calls, pure PWF!).
-  (def- amd-collect-elem ((st !i32-vec) (aoff i64) (iwoff i64) (p i64) (end i64)) -> !i32-vec
+  ;; Absorbs active variables from element e's pre-offset span [p..end) into L_k carrying pk2a = iwoff + pk2 in a register (6 GPRs!).
+  (def- amd-collect-elem ((st !i32-vec) (aoff i64) (pk2a i64) (dk i64) (p i64) (end i64)) -> !i32-vec
     (if (fx>= p end)
-      st
+      (i32-vec-set (i32-vec-set st 7 pk2a) 6 dk)
       (let* ((j (i32-vec-ref st p))
              (nvj (vs-get st j 1)))
         (if (or (fx<= nvj 0) (fx< (vs-get st j 3) 0))
-          (amd-collect-elem st aoff iwoff (fx+ p 1) end)
-          (let* ((pk2 (i32-vec-ref st 7))
-                 (dk (i32-vec-ref st 6))
-                 (dj (vs-get st j 5))
+          (amd-collect-elem st aoff pk2a dk (fx+ p 1) end)
+          (let* ((dj (vs-get st j 5))
                  ((s1 !i32-vec) (bucket-remove-m st aoff j dj))
-                 ((s2 !i32-vec) (vs-set s1 j 1 (fx- 0 nvj)))
-                 ((s3 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set s2 (fx+ iwoff pk2) j) 7 (fx+ pk2 1))
-                                             6 (fx+ dk nvj))))
-            (amd-collect-elem s3 aoff iwoff (fx+ p 1) end))))))
+                 ((s2 !i32-vec) (vs-set s1 j 1 (fx- 0 nvj))))
+            (amd-collect-elem (i32-vec-set s2 pk2a j) aoff (fx+ pk2a 1) (fx+ dk nvj) (fx+ p 1) end))))))
 
   ;; Builds L_k at iw[pk1..st[7]) from pivot k's pre-offset [p..el-end..all-end) (6 GPRs: k in st[8], inline bucket-remove).
   (def- amd-build-lk ((st !i32-vec) (aoff i64) (iwoff i64) (p i64) (el-end i64) (all-end i64)) -> !i32-vec
@@ -774,7 +770,9 @@
               (ep (vs-get st e 0))
               (el (vs-get st e 2))
               ((s1 !i32-vec) (if (and (fx>= ep 0) (fx> el 0))
-                               (amd-collect-elem st aoff iwoff (fx+ iwoff ep) (fx+ iwoff (fx+ ep el)))
+                               (let* ((pk2 (i32-vec-ref st 7)) (dk (i32-vec-ref st 6))
+                                      ((sc !i32-vec) (amd-collect-elem st aoff (fx+ iwoff pk2) dk (fx+ iwoff ep) (fx+ iwoff (fx+ ep el)))))
+                                 (i32-vec-set sc 7 (fx- (i32-vec-ref sc 7) iwoff)))
                                st))
               (k (i32-vec-ref s1 8))
               ((s2 !i32-vec) (vs-set (vs-set (vs-set s1 e 0 (amd-flip k)) e 4 0) e 2 0)))
@@ -804,7 +802,15 @@
           (let ((base (if (fx>= we mark) we (fx+ (vs-get st e 5) mark))))
             (amd-scan-weights (vs-set st e 4 (fx- base nvi)) (fx+ p 1) end nvi mark))))))
 
-  ;; Computes w[e] - mark = |L_e \ L_k| across all i in L_k (fast-paths eli == 0 and eli == 1 inline to skip wrapper calls).
+  ;; Inline single-element weight subtraction macro (avoids amd-scan-weights call + BCE preheader miss for eli <= 3).
+  (defmacro amd-sub-wt-m (st p nvi mark)
+    `(let* (((s# !i32-vec) ,st) (e# (i32-vec-ref s# ,p)) (we# (vs-get s# e# 4)))
+       (if (fx= we# 0)
+         s#
+         (let ((base# (if (fx>= we# ,mark) we# (fx+ (vs-get s# e# 5) ,mark))))
+           (vs-set s# e# 4 (fx- base# ,nvi))))))
+
+  ;; Computes w[e] - mark = |L_e \ L_k| across all i in L_k (fast-paths eli in 0..3 inline to avoid BCE preheader misses!).
   (def- amd-compute-diffs ((st !i32-vec) (iwoff i64) (pk i64) (pk2 i64) (mark i64)) -> !i32-vec
     (if (fx>= pk pk2)
       st
@@ -813,14 +819,17 @@
         (cond
           ((fx<= eli 0) (amd-compute-diffs st iwoff (fx+ pk 1) pk2 mark))
           ((fx= eli 1)
-           (let* ((pi (fx+ iwoff (vs-get st i 0)))
-                  (e (i32-vec-ref st pi))
-                  (we (vs-get st e 4)))
-             (if (fx= we 0)
-               (amd-compute-diffs st iwoff (fx+ pk 1) pk2 mark)
-               (let ((nvi (fx- 0 (vs-get st i 1)))
-                     (base (if (fx>= we mark) we (fx+ (vs-get st e 5) mark))))
-                 (amd-compute-diffs (vs-set st e 4 (fx- base nvi)) iwoff (fx+ pk 1) pk2 mark)))))
+           (let ((pi (fx+ iwoff (vs-get st i 0))) (nvi (fx- 0 (vs-get st i 1))))
+             (amd-compute-diffs (amd-sub-wt-m st pi nvi mark) iwoff (fx+ pk 1) pk2 mark)))
+          ((fx= eli 2)
+           (let* ((pi (fx+ iwoff (vs-get st i 0))) (nvi (fx- 0 (vs-get st i 1)))
+                  ((s1 !i32-vec) (amd-sub-wt-m st pi nvi mark)))
+             (amd-compute-diffs (amd-sub-wt-m s1 (fx+ pi 1) nvi mark) iwoff (fx+ pk 1) pk2 mark)))
+          ((fx= eli 3)
+           (let* ((pi (fx+ iwoff (vs-get st i 0))) (nvi (fx- 0 (vs-get st i 1)))
+                  ((s1 !i32-vec) (amd-sub-wt-m st pi nvi mark))
+                  ((s2 !i32-vec) (amd-sub-wt-m s1 (fx+ pi 1) nvi mark)))
+             (amd-compute-diffs (amd-sub-wt-m s2 (fx+ pi 2) nvi mark) iwoff (fx+ pk 1) pk2 mark)))
           (t
            (let* ((nvi (fx- 0 (vs-get st i 1)))
                   (pi (fx+ iwoff (vs-get st i 0))))
@@ -857,7 +866,17 @@
           (amd-prune-var-go st (fx+ p 1) all-end wpos d-acc h-acc)
           (amd-prune-var-go (i32-vec-set st wpos j) (fx+ p 1) all-end (fx+ wpos 1) (fx+ d-acc nvj) (fx+ h-acc j))))))
 
-  ;; Updates lists, external degrees, and hash buckets for all i in L_k = st[pk..pk2) (fast-paths eli == 0 and eli == 1 inline!).
+  ;; Inline 1-element prune step updating (st[6]=d, st[7]=wpos, st[0]=h) for eli == 2 fast path without calling amd-prune-el-go.
+  (defmacro amd-prune-one-m (st p mark k)
+    `(let* (((s# !i32-vec) ,st) (e# (i32-vec-ref s# ,p)) (we# (vs-get s# e# 4)))
+       (cond
+         ((fx= we# 0) s#)
+         ((fx= we# ,mark) (vs-set (vs-set (vs-set s# e# 0 (amd-flip ,k)) e# 4 0) e# 2 0))
+         (t (let* ((de# (if (fx> we# ,mark) (fx- we# ,mark) (vs-get s# e# 5)))
+                   (wp# (i32-vec-ref s# 7)) (d# (i32-vec-ref s# 6)) (h# (i32-vec-ref s# 0)))
+              (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set s# wp# e#) 7 (fx+ wp# 1)) 6 (fx+ d# de#)) 0 (fx+ h# e#)))))))
+
+  ;; Updates lists, external degrees, and hash buckets for all i in L_k = st[pk..pk2) (fast-paths eli in 0..2 inline!).
   (def- amd-update-lk ((st !i32-vec) (aoff i64) (iwoff i64) (pk i64) (pk2 i64) (pf-save i64)) -> !i32-vec
     (if (fx>= pk pk2)
       (i32-vec-set st 0 pf-save)
@@ -869,11 +888,10 @@
              (all-end (fx+ pi lni))
              (mark (i32-vec-ref st 3))
              (k (i32-vec-ref st 8))
-             (fast-e1 (fx= eli 1))
              ((s0 !i32-vec)
               (cond
                 ((fx<= eli 0) (i32-vec-set (i32-vec-set (i32-vec-set st 6 0) 7 pi) 0 0))
-                (fast-e1
+                ((fx= eli 1)
                  (let* ((e (i32-vec-ref st pi)) (we (vs-get st e 4)))
                    (cond
                      ((fx= we 0) (i32-vec-set (i32-vec-set (i32-vec-set st 6 0) 7 pi) 0 0))
@@ -883,6 +901,15 @@
                      (t
                       (let ((de (if (fx> we mark) (fx- we mark) (vs-get st e 5))))
                         (i32-vec-set (i32-vec-set (i32-vec-set st 6 de) 7 (fx+ pi 1)) 0 e))))))
+                ((fx= eli 2)
+                 (let* (((sa !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set st 6 0) 7 pi) 0 0))
+                        ((sb !i32-vec) (amd-prune-one-m sa pi mark k)))
+                   (amd-prune-one-m sb (fx+ pi 1) mark k)))
+                ((fx= eli 3)
+                 (let* (((sa !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set st 6 0) 7 pi) 0 0))
+                        ((sb !i32-vec) (amd-prune-one-m sa pi mark k))
+                        ((sc !i32-vec) (amd-prune-one-m sb (fx+ pi 1) mark k)))
+                   (amd-prune-one-m sc (fx+ pi 2) mark k)))
                 (t (amd-prune-el-go st pi el-end pi 0 0))))
              (k-slot (i32-vec-ref s0 7))
              (d0 (i32-vec-ref s0 6))
@@ -991,8 +1018,9 @@
                  (md (i32-vec-ref st 2))
                  ((s1 !i32-vec) (vs-set (vs-set st i 1 nvi) i 5 d2))
                  ((s2 !i32-vec) (bucket-push-m s1 aoff i d2))
-                 ((s3 !i32-vec) (i32-vec-set s2 2 (if (fx< d2 md) d2 md))))
-            (amd-finalize-lk (i32-vec-set s3 wpos i) aoff (fx+ pk 1) pk2 (fx+ wpos 1) dk))))))
+                 ((s3 !i32-vec) (if (fx< d2 md) (i32-vec-set s2 2 d2) s2))
+                 ((s4 !i32-vec) (if (fx= wpos pk) s3 (i32-vec-set s3 wpos i))))
+            (amd-finalize-lk s4 aoff (fx+ pk 1) pk2 (fx+ wpos 1) dk))))))
 
   ;; Main AMD elimination loop mutating st in place until all n-active non-dense variables are eliminated.
   (def- amd-elim-loop ((st !i32-vec) (aoff i64) (iwoff i64) (n i64) (n-active i64) (iwmax i64)) -> (res/Result i32-vec str)
@@ -1228,9 +1256,9 @@
            (ai (sp/csrmatrix-indices a))
            (nnz-ub (i32-vec-ref ap n))
            (n1 (fx+ n 1))
-           (aoff (fx+ 10 (fx* 8 n1)))
-           (iwoff (fx+ aoff (fx* 4 n1)))
-           (iw-want (fx+ (fx* 2 nnz-ub) (fx+ (fx* 3 n) 64)))
+           (aoff (fx+ 10 (fxshl n1 3)))
+           (iwoff (fx+ aoff (fxshl n1 2)))
+           (iw-want (fx+ nnz-ub (fx+ (fxshr nnz-ub 1) (fx+ (fxshl n 1) 64))))
            (iw-room (fx- (hard-max-nnz) iwoff))
            (iwmax (if (fx> iw-want iw-room) iw-room iw-want)))
       (if (or (fx>= iwoff (hard-max-nnz)) (fx< iwmax (fx+ nnz-ub n)))
@@ -1401,27 +1429,37 @@
             (i32-vec-set ws qslot p)
             (uf-find-root (i32-vec-set ws (fx+ aoff x) gp) aoff gp orig qslot))))))
 
-  ;; Processes lower-triangle entries i > j of column j inside packed ws[0..4n+1).
-  (def- counts-col ((gi i32-vec) (ws !i32-vec) (p i64) (end i64) (j i64) (fj i64) (n i64)) -> !i32-vec
-    (if (fx>= p end)
+  ;; Zero-TLS-spill 6-GPR backwards scan of lower-triangle entries i > j in sorted column j (breaks immediately at i <= j -> 2x fewer iters!).
+  (def- counts-col ((gi i32-vec) (ws !i32-vec) (p i64) (start i64) (j i64) (fj i64)) -> !i32-vec
+    (if (fx< p start)
       ws
       (let ((i (i32-vec-ref gi p)))
-        (if (or (fx<= i j) (fx<= fj (i32-vec-ref ws i)))
-          (counts-col gi ws (fx+ p 1) end j fj n)
-          (let* ((aoff (fx* 2 n))
-                 (doff (fx* 3 n))
-                 (qslot (fx* 4 n))
-                 (jprev (i32-vec-ref ws (fx+ n i)))
-                 (dj (i32-vec-ref ws (fx+ doff j)))
-                 ((w1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set ws i fj) (fx+ n i) j)
-                                             (fx+ doff j) (fx+ dj 1))))
-            (if (fx< jprev 0)
-              (counts-col gi w1 (fx+ p 1) end j fj n)
-              (let* (((w2 !i32-vec) (uf-find-root w1 aoff jprev jprev qslot))
-                     (q (i32-vec-ref w2 qslot))
-                     (dq (i32-vec-ref w2 (fx+ doff q)))
-                     ((w3 !i32-vec) (i32-vec-set w2 (fx+ doff q) (fx- dq 1))))
-                (counts-col gi w3 (fx+ p 1) end j fj n))))))))
+        (cond
+          ((fx<= i j) ws)
+          ((fx<= fj (i32-vec-ref ws i))
+           (counts-col gi ws (fx- p 1) start j fj))
+          (t
+           (let* ((n (fxshr (i32-vec-len ws) 2))
+                  (aoff (fxshl n 1)) (doff (fx+ aoff n)) (qslot (fxshl n 2))
+                  (jprev (i32-vec-ref ws (fx+ n i)))
+                  (dj (i32-vec-ref ws (fx+ doff j)))
+                  ((w1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set ws i fj) (fx+ n i) j)
+                                              (fx+ doff j) (fx+ dj 1))))
+             (if (fx< jprev 0)
+               (counts-col gi w1 (fx- p 1) start j fj)
+               (let ((p1 (i32-vec-ref w1 (fx+ aoff jprev))))
+                 (if (fx= p1 jprev)
+                   (let ((dq (i32-vec-ref w1 (fx+ doff jprev))))
+                     (counts-col gi (i32-vec-set w1 (fx+ doff jprev) (fx- dq 1)) (fx- p 1) start j fj))
+                   (let ((p2 (i32-vec-ref w1 (fx+ aoff p1))))
+                     (if (fx= p2 p1)
+                       (let ((dq (i32-vec-ref w1 (fx+ doff p1))))
+                         (counts-col gi (i32-vec-set w1 (fx+ doff p1) (fx- dq 1)) (fx- p 1) start j fj))
+                       (let* (((w2 !i32-vec) (uf-find-root (i32-vec-set w1 (fx+ aoff jprev) p2) aoff p2 p2 qslot))
+                              (q (i32-vec-ref w2 qslot))
+                              (dq (i32-vec-ref w2 (fx+ doff q)))
+                              ((w3 !i32-vec) (i32-vec-set w2 (fx+ doff q) (fx- dq 1))))
+                         (counts-col gi w3 (fx- p 1) start j fj)))))))))))))
 
   ;; Main Gilbert-Ng-Peyton loop in postorder k = 0..n-1 inside packed ws[0..4n).
   (def- counts-post-loop ((gp i32-vec) (gi i32-vec) (par i32-vec) (post i32-vec) (first i32-vec)
@@ -1430,9 +1468,10 @@
       ws
       (let* ((j (i32-vec-ref post k))
              (fj (i32-vec-ref first j))
-             ((w1 !i32-vec) (counts-col gi ws (i32-vec-ref gp j) (i32-vec-ref gp (fx+ j 1)) j fj n))
+             (p0 (i32-vec-ref gp j)) (p1 (i32-vec-ref gp (fx+ j 1)))
+             ((w1 !i32-vec) (counts-col gi ws (fx- p1 1) p0 j fj))
              (pj (i32-vec-ref par j))
-             ((w2 !i32-vec) (if (fx>= pj 0) (i32-vec-set w1 (fx+ (fx* 2 n) j) pj) w1)))
+             ((w2 !i32-vec) (if (fx>= pj 0) (i32-vec-set w1 (fx+ (fxshl n 1) j) pj) w1)))
         (counts-post-loop gp gi par post first w2 (fx+ k 1) n))))
 
   ;; Applies per-row diagonal/root adjustments: -1 at parent[i] and +1 at i when row i has no off-diagonal leaves.
@@ -1563,4 +1602,17 @@
 
   ;; Computes exact symbolic total nnz(L) with default limits without allocating L.
   (def sparse-chol-nnz ((a sp/CsrMatrix)) -> (res/Result i64 str)
-    (sparse-chol-nnz-limits a (sparse-direct-default-limits))))
+    (sparse-chol-nnz-limits a (sparse-direct-default-limits)))
+
+  ;; Computes O(n) fundamental supernode chain length snlen[i] (i = n-1..0) & max column count in snlen[n].
+  (def- snlen-go ((par i32-vec) (cc i32-vec) (out !i32-vec) (i i64) (n i64) (mx i64)) -> i32-vec
+    (if (fx< i 0)
+      (i32-vec-set out n mx)
+      (let* ((ci (i32-vec-ref cc i)) (nmx (if (fx> ci mx) ci mx)) (i1 (fx+ i 1))
+             (len (if (and (fx< i1 n) (fx= (i32-vec-ref par i) i1) (fx= ci (fx+ (i32-vec-ref cc i1) 1)))
+                    (fx+ 1 (i32-vec-ref out i1)) 1)))
+        (snlen-go par cc (i32-vec-set out i len) (fx- i 1) n nmx))))
+
+  ;; Builds snlen[0..n) = fundamental supernode length starting at col i, and snlen[n] = max_i cc[i].
+  (def sparse-chol-build-snlen ((par i32-vec) (cc i32-vec) (n i64)) -> i32-vec
+    (snlen-go par cc (i32-vec-make (fx+ n 1) 1) (fx- n 1) n 0)))

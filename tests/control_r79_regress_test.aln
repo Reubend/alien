@@ -605,7 +605,83 @@
          (check (and (f64< (lqr/dareresult-residual d16) 1.0e-12) (f64< (lqr/dareresult-rho-bound d16) 1.0))
            "r821 large finite DARE n=16 AVX2 (sum overflow fallback)"))))
 
-;; Executes all R79/R81/R83/R85/R86/R88/R104/R410/R635/R821 + DARE-8/Hessenberg control regressions across native modes and AArch64.
+;; Verifies Swing-164 fast paths: 2x2 block-tridiagonal Bode (even-C, odd-C, nonzero B[2k], extreme scale), block ZOH c2d, and Lyapunov Schur cert.
+(def- test-swing164-fastpaths () -> bool
+  (let* ((l (ss/ctrl-default-limits))
+         ;; 6-state 3-input decoupled 2x2 block-upper-triangular tridiagonal system (nonzero B[2k] & odd C column!)
+         (a6 (f64-vec-from-list
+               (list 0.0 1.0 0.0 0.0 0.0 0.0   -4.0 -1.2 0.6 0.0 0.0 0.0
+                     0.0 0.0 0.0 1.0 0.0 0.0    0.0  0.0 -9.0 -1.8 0.5 0.0
+                     0.0 0.0 0.0 0.0 0.0 1.0    0.0  0.0 0.0  0.0 -16.0 -2.4)))
+         (b6 (f64-vec-from-list
+               (list 0.1 0.0 0.0   1.0 0.3 0.0
+                     0.0 0.2 0.0   0.0 1.0 0.3
+                     0.0 0.0 0.15  0.3 0.0 1.0)))
+         (c6-ev (f64-vec-from-list (list 1.0 0.0 0.4 0.0 0.0 0.0  0.0 0.0 1.0 0.0 0.4 0.0  0.0 0.0 0.0 0.0 1.0 0.0)))
+         (c6-od (f64-vec-from-list (list 1.0 0.2 0.0 0.0 0.0 0.0  0.0 0.0 1.0 0.3 0.0 0.0  0.0 0.0 0.0 0.0 1.0 0.5)))
+         (d3 (f64-vec-make 9 0.0))
+         (sys-ev (must (ss/ctrl-ss-new a6 b6 c6-ev d3 6 3 3 l)))
+         (sys-od (must (ss/ctrl-ss-new a6 b6 c6-od d3 6 3 3 l)))
+         (ws (fill-freqs20 (f64-vec-make 20 0.0) 0))
+         (pts-ev (must (ss/ctrl-bode sys-ev ws l)))
+         (pts-od (must (ss/ctrl-bode sys-od ws l)))
+         (err-ev (hess-bode-diff sys-ev pts-ev ws l 0 20 0.0))
+         (err-od (hess-bode-diff sys-od pts-od ws l 0 20 0.0))
+         ;; Extreme-scale Opus MEDIUM-2 Bode (scaled 1e150 plant -> rtol ~ 2e141 >= 1e140!) must certify via exact fallback.
+         (sys-ext (must (ss/ctrl-ss-new (cn/mat-scale a6 1.0e150) (cn/mat-scale b6 1.0e150) c6-ev d3 6 3 3 l)))
+         (w-ext (f64-vec-from-list (list 1.0e150 2.0e150)))
+         (pts-ext (must (ss/ctrl-bode sys-ext w-ext l)))
+         (pt-ext1 (vec-ref pts-ext 1))
+         (ref-ext1 (must (ss/ctrl-bode-point sys-ext 2.0e150 l)))
+         ;; Block-upper-triangular ZOH c2d (n=6 >= 6) vs direct expm([A B; 0 0]*dt).
+         (dsys (must (ss/ctrl-c2d sys-ev 0.05 l)))
+         (ad (ss/statespace-a dsys)) (bd (ss/statespace-b dsys))
+         (ad-ref (must (cn/mat-expm-core (cn/mat-scale a6 0.05) 6)))
+         (ad-err (cn/mat-norm-inf (cn/mat-sub ad ad-ref) 6 6))
+         ;; Tiny-scale DARE Opus HIGH-5 check: P = 1e-24 scale must still certify cleanly.
+         (q-sm (fill-diag-mat (f64-vec-make 64 0.0) 0 8 1.0e-20))
+         (r-sm (fill-diag-mat (f64-vec-make 9 0.0) 0 3 1.0e-20))
+         (a-sm (fill-diag-mat (f64-vec-make 64 0.0) 0 8 0.5))
+         (b-sm (f64-vec-from-list (list 1.0 0.0 0.0  0.0 1.0 0.0  0.0 0.0 1.0  0.5 0.0 0.0
+                                        0.0 0.5 0.0  0.0 0.0 0.5  0.2 0.1 0.0  0.0 0.2 0.1)))
+         (d-sm (must (lqr/ctrl-dare a-sm b-sm q-sm r-sm 8 3 l))))
+    (and (check (f64< err-ev 1.0e-12) "blk2 even-C Bode matches ctrl-bode-point")
+         (check (f64< err-od 1.0e-12) "blk2 odd-C nonzero-B[2k] Bode matches ctrl-bode-point")
+         (check (f64< (cn/mat-norm-inf (cn/mat-sub (ss/bodepoint-real pt-ext1) (ss/bodepoint-real ref-ext1)) 3 3) 1.0e-12)
+           "blk2 extreme-scale rtol>=1e140 Bode fallback parity")
+         (check (and (f64< ad-err 1.0e-13) (cn/ctrl-vec-finite? bd)) "block-upper-triangular ZOH c2d n=6 parity")
+         (check (and (f64< (lqr/dareresult-residual d-sm) 1.0e-12) (f64< (lqr/dareresult-rho-bound d-sm) 1.0))
+           "small-scale 8x3 DARE Lyapunov Schur cert + HIGH-5 floor"))))
+
+;; Swing164 review seals: blk2 resonance must refuse (zgtsv pivot guard), a 1e-150 tridiagonal plant the tri path
+;; declines must still resolve through the dense LU, and a subnormal-scale DARE must never certify a bound below rho.
+(def- test-swing164-review () -> bool
+  (let* ((l (ss/ctrl-default-limits))
+         ;; Undamped oscillator at its exact pole frequency fl(sqrt 2): |det| ~ 1e-16 with no pivot guard -> 38% error.
+         (a2 (f64-vec-from-list (list 0.0 1.0 -2.0 0.0)))
+         (b2 (f64-vec-from-list (list 0.0 0.0 0.0 1.0 0.5 0.25)))
+         (sys2 (must (ss/ctrl-ss-new a2 b2 (f64-vec-from-list (list 1.0 0.0)) (f64-vec-make 3 0.0) 2 3 1 l)))
+         (w2 (f64-vec-from-list (list 1.4142135623730951)))
+         ;; Tridiagonal 4x4 plant scaled ~1e-150 (fuzz-found): the tri path declines and the dense LU must answer.
+         (a4 (f64-vec-from-list
+               (list 7.017855078215178e-151 1.2899293419553775e-150 0.0 0.0
+                     -1.0227700561381958e-150 -4.730105355586809e-151 0.0 0.0
+                     0.0 1.8593667609378212e-150 7.393411661483303e-151 5.993815649435086e-151
+                     0.0 0.0 1.6195469032954227e-150 -1.4632472196155853e-150)))
+         (b4 (f64-vec-from-list (list 1.0 0.0 0.0 0.5 0.7 0.0 0.6 -0.7 0.3 0.1 0.2 0.3)))
+         (sys4 (must (ss/ctrl-ss-new a4 b4 (f64-vec-from-list (list 1.0 0.0 1.0 0.0)) (f64-vec-make 3 0.0) 4 3 1 l)))
+         (w4 (f64-vec-from-list (list 1.688708872064345e-153 2.4478891420706724e-151)))
+         (pts4 (ss/ctrl-bode sys4 w4 l))
+         ;; Scalar DARE with B = 0 at the smallest subnormal scale: rho(A - B K) = 0.5 exactly.
+         (dsub (lqr/ctrl-dare (f64-vec-from-list (list 0.5)) (f64-vec-from-list (list 0.0))
+                 (f64-vec-from-list (list 5.0e-324)) (f64-vec-from-list (list 1.0e-323)) 1 1 l)))
+    (and (check (err? (ss/ctrl-bode-point sys2 1.4142135623730951 l)) "blk2 resonance point must refuse")
+         (check (err? (ss/ctrl-bode sys2 w2 l)) "blk2 resonance sweep must refuse")
+         (check (match pts4 ((r/Ok v) (fx= (len v) 2)) ((r/Err _e) nil)) "1e-150 tridiagonal Bode resolved by dense LU")
+         (check (match dsub ((r/Ok d) (not (f64< (lqr/dareresult-rho-bound d) 0.5))) ((r/Err _e) t))
+           "subnormal DARE rho-bound must not undercut rho(A-BK) = 0.5"))))
+
+;; Executes all R79/R81/R83/R85/R86/R88/R104/R410/R635/R821/Swing164 control regressions across native modes and AArch64.
 (def main () -> str
   (test-psd-and-riccati-indef)
   (test-r84-l1-psd-monotonicity)
@@ -622,4 +698,6 @@
   (test-r635-wasm-o1-stack)
   (test-dare8-and-hess-bode)
   (test-r821-sda-and-psd-seals)
+  (test-swing164-fastpaths)
+  (test-swing164-review)
   "CONTROL_R79_REGRESS_OK")

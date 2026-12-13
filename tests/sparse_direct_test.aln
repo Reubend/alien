@@ -6,6 +6,7 @@
 (import crypto :as cr)
 (import linalg :as la)
 (import sparse :as sp)
+(import sparse_core :as sc)
 (import sparse_amd :as amd)
 (import sparse_direct :as sd)
 (import sparse_eigen :as se)
@@ -967,6 +968,39 @@
         ((not sub-err) (r/Err "r821 subnormal asymmetric matrix accepted"))
         (t (r/Ok "r821-supernode-edges-ok"))))))
 
+;; Verifies Swing-164 seals: 6-GPR backwards counts-col on disconnected/dense graphs, COO row-OOR priority & dup overflow, and unsealed caller factor MEDIUM-4 rejection.
+(def- test-swing164-sparse-seals () -> (r/Result str str)
+  (let-result ((a24 (sp/csr-from-dense 24 24 (fill-dense-spd-r821 (f64-vec-make 576 0.0) 0 0 24)))
+               (f24 (sd/sparse-chol-factor a24))
+               (b24 (r/Ok (make-rhs (f64-vec-make 24 0.0) 0 24 164)))
+               (x24 (sd/sparse-chol-solve f24 b24))
+               (xm24 (sd/sparse-chol-solve-multi f24 (vec b24 b24 b24 b24)))
+               (cc24 (amd/sparse-chol-counts a24))
+               (nnz24 (amd/sparse-chol-nnz a24)))
+    (let* (;; Row-OOR must beat col-OOR in 6-GPR check-rows-count-both even when col-OOR appears first!
+           (rc-err (match (sp/csr-from-coo 3 3 (i64-vec-from-list (list 0 9)) (i64-vec-from-list (list 9 0))
+                            (f64-vec-from-list (list 1.0 1.0)))
+                     ((r/Err e) (equal e "sparse: COO row index out of range")) ((r/Ok _m) nil)))
+           ;; Duplicate sum overflow must return Err.
+           (ov-err (match (sp/csr-from-coo 2 2 (i64-vec-from-list (list 0 0)) (i64-vec-from-list (list 1 1))
+                            (f64-vec-from-list (list 1.0e308 1.0e308)))
+                     ((r/Err _e) t) ((r/Ok _m) nil)))
+           ;; Unsealed caller-built factor with duplicate/unsorted rows in L must fail closed (Opus MEDIUM-4!).
+           (bad-l (sc/make-cscmatrix 2 2 (i32-vec-from-list (list 0 2 3))
+                    (i32-vec-from-list (list 0 0 1)) (f64-vec-from-list (list 2.0 1.0 2.0))))
+           (bad-fac (sd/make-sparsecholfactor 2 (i32-vec-from-list (list 0 1)) (i32-vec-from-list (list 0 1)) bad-l 3 'none))
+           (m4-err (match (sd/sparse-chol-solve bad-fac (f64-vec-from-list (list 1.0 1.0)))
+                     ((r/Err _e) t) ((r/Ok _x) nil))))
+      (cond
+        ((not (and (fx= nnz24 300) (fx= (i32-vec-ref cc24 0) 24) (fx= (i32-vec-ref cc24 23) 1)))
+         (r/Err "swing164 backwards counts-col mismatch on dense 24x24"))
+        ((f64> (rel-res a24 x24 b24) 1.0e-13) (r/Err "swing164 24x24 supernodal solve residual exceeded 1e-13"))
+        ((not (vec-bits-eq? (vec-ref xm24 0) x24 0 24)) (r/Err "swing164 24x24 multi-RHS not bit-exact"))
+        ((not rc-err) (r/Err "swing164 COO row-OOR priority regressed"))
+        ((not ov-err) (r/Err "swing164 COO duplicate overflow not rejected"))
+        ((not m4-err) (r/Err "swing164 unsealed caller-built duplicate-row L accepted (MEDIUM-4)"))
+        (t (r/Ok "swing164-sparse-seals-ok"))))))
+
 ;; Main test entrypoint: runs all exact oracles and hashes deterministic transcript with SHA-256.
 (def main () -> str
   (match (let-result ((s1 (test-amd-laplacian))
@@ -980,7 +1014,8 @@
                       (_s9 (test-reortho-scale-conditioning))
                       (_s10 (test-chol-multi-bitexact))
                       (_s11 (test-supernodal-chol-and-gkl))
-                      (_s12 (test-r821-supernode-edges)))
+                      (_s12 (test-r821-supernode-edges))
+                      (_s13 (test-swing164-sparse-seals)))
            (let* ((transcript (cat s1 "|" (str s2) "|" (str s3) "|" s4 "|" s5 "|" s6 "|" s7))
                   (digest (cr/sha256-hex transcript)))
              (r/Ok (cat "SPARSE_DIRECT_OK ALL_TESTS_PASSED SHA256=" digest))))
