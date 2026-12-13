@@ -25,7 +25,7 @@
   (+ 192 (* (mod reg 8) 8) (mod rm 8)))
 
 ;; Emit legacy `66 [REX] 0F opc dst, src` (reg-reg).
-(def- xa-r5x-sse2 (acc opc dst src)
+(def xa-r5x-sse2 (acc opc dst src)
   (let ((rex (xa-r5x-rex dst src)) (m (xa-r5x-mrm dst src)))
     (xa-r5x-raw acc (if (= rex 0) (list 102 15 opc m) (list 102 rex 15 opc m)))))
 
@@ -2744,7 +2744,7 @@
 ;; Emit core VP8 normal filter on 16 (or 8) parallel lanes in xmm0..xmm7 (p3,p2,p1,p0,q0,q1,q2,q3).
 ;; Expects r10=is_mb, r8=thresh2, r9=lim, r11=hev; writes nonhev_mask_bits to [rsp+80]; jumps to lskip if mask==0.
 ;; Clobbers xmm8..xmm15, rax.
-(def- xa-r5x-lpf-core (acc lskip linner eight-only)
+(def xa-r5x-lpf-core (acc lskip linner eight-only)
   (let* (;; Step 1: interior diffs & hev mask. xmm15 = 0x80..80, xmm14 = 0.
          (a0 (xa-r5x-splat32 (xa-asm acc (pxor-xx 14 14)) 15 0 2155905152))
          ;; xmm8 = d_p1p0, xmm9 = d_q1q0, xmm10 = max(d_p1p0, d_q1q0).
@@ -2844,7 +2844,7 @@
     (xa-asm a54 (label (+ linner 1)))))
 
 ;; Transpose 8x8 u8 in xmm0..xmm7 in-place (clobbers xmm8..xmm15).
-(def- xa-r5x-tr8x8-u8 (acc)
+(def xa-r5x-tr8x8-u8 (acc)
   (let* ((a0 (xa-r5x-sse2 (xa-r5x-sse2 (xa-r5x-sse2 (xa-r5x-sse2 acc 96 0 1) 96 2 3) 96 4 5) 96 6 7))
          (a1 (xa-asm a0 (movdqa-xx 8 0) (movdqa-xx 9 4)))
          (a2 (xa-r5x-sse2 (xa-r5x-sse2 (xa-r5x-sse2 (xa-r5x-sse2 a1 97 0 2) 105 8 2) 97 4 6) 105 9 6))
@@ -2856,7 +2856,7 @@
       109 1 0) 109 3 2) 109 5 4) 109 7 6)))
 
 ;; Load 8 qwords from [rcx + r*rdx] into lo64 (`hi=nil`) or hi64 (`hi=t`, movhpd `66 0F 16 /r`) of xmm0..xmm7.
-(def- xa-r5x-lpf-ld8 (acc r hi)
+(def xa-r5x-lpf-ld8 (acc r hi)
   (if (>= r 8) acc
     (let ((a0 (if hi (xa-r5x-raw acc (list 102 15 22 (+ (* r 8) 1))) (xa-r5x-movq-xm acc r 1 0))))
       (xa-r5x-lpf-ld8 (xa-asm a0 (add-rr 1 2)) (+ r 1) hi))))
@@ -2865,7 +2865,7 @@
 (def- xa-r5x-movhpd-mx (acc r) (xa-r5x-raw acc (list 102 15 23 (+ (* r 8) 1))))
 
 ;; Save/load/merge 8 qwords between xmm0..xmm7 and [rcx+0..56] (rcx = rsp+104, disp8 <= 56, base!=rsp!) for 1-pass V-16 LPF.
-(def- xa-r5x-lpf-q8 (acc op r)
+(def xa-r5x-lpf-q8 (acc op r)
   (if (>= r 8) acc
     (let ((off (* r 8)))
       (xa-r5x-lpf-q8
@@ -2951,7 +2951,7 @@
                          (xa-asm a9 (label 29) (mov-rm 0 4 64) (add-ri 4 168) (ret)))))))))))
 
 ;; Store 4 inner-edge vertical rows packed in 16B `xmm` (4B each: p1,p0,q0,q1) to [rcx-2] advancing rcx += 4*rdx.
-(def- xa-r5x-lpf-vin4 (acc xr)
+(def xa-r5x-lpf-vin4 (acc xr)
   (xa-asm acc
     (movq-rx 0 xr) (mov-mr32 1 -2 0) (add-rr 1 2) (shr-ri 0 32) (mov-mr32 1 -2 0) (add-rr 1 2)
     (pshufd-xxi 0 xr 78) (movq-rx 0 0) (mov-mr32 1 -2 0) (add-rr 1 2) (shr-ri 0 32) (mov-mr32 1 -2 0) (add-rr 1 2)))

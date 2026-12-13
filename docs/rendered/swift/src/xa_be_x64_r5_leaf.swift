@@ -32,7 +32,7 @@ private func xaR5xMrm(_ reg: Any?, _ rm: Any?) -> Any? {
 }
 
 /// Emit legacy `66 [REX] 0F opc dst, src` (reg-reg).
-private func xaR5xSse2(_ acc: Any?, _ opc: Any?, _ dst: Any?, _ src: Any?) -> Any? {
+func xaR5xSse2(_ acc: Any?, _ opc: Any?, _ dst: Any?, _ src: Any?) -> Any? {
     let rex = xaR5xRex(dst, src)
     let m = xaR5xMrm(dst, src)
     return xaR5xRaw(acc, (rex == 0 ? [102, 15, opc, m] : [102, rex, 15, opc, m]))
@@ -11060,7 +11060,7 @@ private func xaR5xLpfXor80(_ acc: Any?, _ r: Any?) -> Any? {
 /// Emit core VP8 normal filter on 16 (or 8) parallel lanes in xmm0..xmm7 (p3,p2,p1,p0,q0,q1,q2,q3).
 /// Expects r10=is_mb, r8=thresh2, r9=lim, r11=hev; writes nonhev_mask_bits to [rsp+80]; jumps to lskip if mask==0.
 /// Clobbers xmm8..xmm15, rax.
-private func xaR5xLpfCore(_ acc: Any?, _ lskip: Any?, _ linner: Any?, _ eightOnly: Any?) -> Any? {
+func xaR5xLpfCore(_ acc: Any?, _ lskip: Any?, _ linner: Any?, _ eightOnly: Any?) -> Any? {
     let a0 = xaR5xSplat32(xaAsm(acc, pxorXx(14, 14)), 15, 0, 2155905152)
     let a1 = xaR5xLpfAdiff(xaR5xLpfAdiff(a0, 8, 2, 3, 13), 9, 4, 5, 13)
     let a2 = xaR5xSse2(xaAsm(a1, movdqaXx(10, 8)), 222, 10, 9)
@@ -11449,7 +11449,7 @@ private func xaR5xLpfCore(_ acc: Any?, _ lskip: Any?, _ linner: Any?, _ eightOnl
 }
 
 /// Transpose 8x8 u8 in xmm0..xmm7 in-place (clobbers xmm8..xmm15).
-private func xaR5xTr8x8U8(_ acc: Any?) -> Any? {
+func xaR5xTr8x8U8(_ acc: Any?) -> Any? {
     let a0 = xaR5xSse2(xaR5xSse2(xaR5xSse2(xaR5xSse2(acc, 96, 0, 1), 96, 2, 3), 96, 4, 5), 96, 6, 7)
     let a1 = xaAsm(a0, movdqaXx(8, 0), movdqaXx(9, 4))
     let a2 = xaR5xSse2(xaR5xSse2(xaR5xSse2(xaR5xSse2(a1, 97, 0, 2), 105, 8, 2), 97, 4, 6), 105, 9, 6)
@@ -11488,7 +11488,7 @@ private func xaR5xTr8x8U8(_ acc: Any?) -> Any? {
 }
 
 /// Load 8 qwords from [rcx + r*rdx] into lo64 (`hi=nil`) or hi64 (`hi=t`, movhpd `66 0F 16 /r`) of xmm0..xmm7.
-private func xaR5xLpfLd8(_ acc: Any?, _ r: Any?, _ hi: Any?) -> Any? {
+func xaR5xLpfLd8(_ acc: Any?, _ r: Any?, _ hi: Any?) -> Any? {
     if r >= 8 {
         return acc
     } else {
@@ -11503,7 +11503,7 @@ private func xaR5xMovhpdMx(_ acc: Any?, _ r: Any?) -> Any? {
 }
 
 /// Save/load/merge 8 qwords between xmm0..xmm7 and [rcx+0..56] (rcx = rsp+104, disp8 <= 56, base!=rsp!) for 1-pass V-16 LPF.
-private func xaR5xLpfQ8(_ acc: Any?, _ op: Any?, _ r: Any?) -> Any? {
+func xaR5xLpfQ8(_ acc: Any?, _ op: Any?, _ r: Any?) -> Any? {
     if r >= 8 {
         return acc
     } else {
@@ -11968,7 +11968,7 @@ private func xaR5xVp8LpfIr() -> Any? {
 }
 
 /// Store 4 inner-edge vertical rows packed in 16B `xmm` (4B each: p1,p0,q0,q1) to [rcx-2] advancing rcx += 4*rdx.
-private func xaR5xLpfVin4(_ acc: Any?, _ xr: Any?) -> Any? {
+func xaR5xLpfVin4(_ acc: Any?, _ xr: Any?) -> Any? {
     return xaAsm(
         acc,
         movqRx(0, xr),

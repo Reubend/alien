@@ -32,7 +32,7 @@ private fun xaR5xMrm(reg: Any?, rm: Any?): Any? {
 }
 
 // Emit legacy `66 [REX] 0F opc dst, src` (reg-reg).
-private fun xaR5xSse2(acc: Any?, opc: Any?, dst: Any?, src: Any?): Any? {
+fun xaR5xSse2(acc: Any?, opc: Any?, dst: Any?, src: Any?): Any? {
     val rex = xaR5xRex(dst, src)
     val m = xaR5xMrm(dst, src)
     return xaR5xRaw(acc, if (rex == 0L) listOf(102L, 15L, opc, m) else listOf(102L, rex, 15L, opc, m))
@@ -11726,7 +11726,7 @@ private fun xaR5xLpfXor80(acc: Any?, r: Any?): Any? {
 // Emit core VP8 normal filter on 16 (or 8) parallel lanes in xmm0..xmm7 (p3,p2,p1,p0,q0,q1,q2,q3).
 // Expects r10=is_mb, r8=thresh2, r9=lim, r11=hev; writes nonhev_mask_bits to [rsp+80]; jumps to lskip if mask==0.
 // Clobbers xmm8..xmm15, rax.
-private fun xaR5xLpfCore(acc: Any?, lskip: Any?, linner: Any?, eightOnly: Any?): Any? {
+fun xaR5xLpfCore(acc: Any?, lskip: Any?, linner: Any?, eightOnly: Any?): Any? {
     val a0 = xaR5xSplat32(xaAsm(acc, pxorXx(14L, 14L)), 15L, 0L, 2155905152L)
     val a1 = xaR5xLpfAdiff(xaR5xLpfAdiff(a0, 8L, 2L, 3L, 13L), 9L, 4L, 5L, 13L)
     val a2 = xaR5xSse2(xaAsm(a1, movdqaXx(10L, 8L)), 222L, 10L, 9L)
@@ -12159,7 +12159,7 @@ private fun xaR5xLpfCore(acc: Any?, lskip: Any?, linner: Any?, eightOnly: Any?):
 }
 
 // Transpose 8x8 u8 in xmm0..xmm7 in-place (clobbers xmm8..xmm15).
-private fun xaR5xTr8x8U8(acc: Any?): Any? {
+fun xaR5xTr8x8U8(acc: Any?): Any? {
     val a0 = xaR5xSse2(
         xaR5xSse2(xaR5xSse2(xaR5xSse2(acc, 96L, 0L, 1L), 96L, 2L, 3L), 96L, 4L, 5L),
         96L,
@@ -12213,7 +12213,7 @@ private fun xaR5xTr8x8U8(acc: Any?): Any? {
 }
 
 // Load 8 qwords from [rcx + r*rdx] into lo64 (`hi=nil`) or hi64 (`hi=t`, movhpd `66 0F 16 /r`) of xmm0..xmm7.
-private fun xaR5xLpfLd8(acc: Any?, r: Any?, hi: Any?): Any? {
+fun xaR5xLpfLd8(acc: Any?, r: Any?, hi: Any?): Any? {
     if (r >= 8L) {
         return acc
     } else {
@@ -12228,7 +12228,7 @@ private fun xaR5xMovhpdMx(acc: Any?, r: Any?): Any? {
 }
 
 // Save/load/merge 8 qwords between xmm0..xmm7 and [rcx+0..56] (rcx = rsp+104, disp8 <= 56, base!=rsp!) for 1-pass V-16 LPF.
-private fun xaR5xLpfQ8(acc: Any?, op: Any?, r: Any?): Any? {
+fun xaR5xLpfQ8(acc: Any?, op: Any?, r: Any?): Any? {
     if (r >= 8L) {
         return acc
     } else {
@@ -12704,7 +12704,7 @@ private fun xaR5xVp8LpfIr(): Any? {
 }
 
 // Store 4 inner-edge vertical rows packed in 16B `xmm` (4B each: p1,p0,q0,q1) to [rcx-2] advancing rcx += 4*rdx.
-private fun xaR5xLpfVin4(acc: Any?, xr: Any?): Any? {
+fun xaR5xLpfVin4(acc: Any?, xr: Any?): Any? {
     return xaAsm(
         acc,
         movqRx(0L, xr),

@@ -63,7 +63,6 @@ function xaR5xMrm(reg, rm) {
 }
 
 /** Emit legacy `66 [REX] 0F opc dst, src` (reg-reg). */
-// local
 function xaR5xSse2(acc, opc, dst, src) {
   const rex = xaR5xRex(dst, src);
   const m = xaR5xMrm(dst, src);
@@ -4705,7 +4704,6 @@ function xaR5xLpfXor80(acc, r) {
  * Expects r10=is_mb, r8=thresh2, r9=lim, r11=hev; writes nonhev_mask_bits to [rsp+80]; jumps to lskip if mask==0.
  * Clobbers xmm8..xmm15, rax.
  */
-// local
 function xaR5xLpfCore(acc, lskip, linner, eightOnly) {
   const a0 = xaR5xSplat32(xaAsm(acc, pxorXx(14n, 14n)), 15n, 0n, 2155905152n);
   const a1 = xaR5xLpfAdiff(xaR5xLpfAdiff(a0, 8n, 2n, 3n, 13n), 9n, 4n, 5n, 13n);
@@ -4789,7 +4787,6 @@ function xaR5xLpfCore(acc, lskip, linner, eightOnly) {
 }
 
 /** Transpose 8x8 u8 in xmm0..xmm7 in-place (clobbers xmm8..xmm15). */
-// local
 function xaR5xTr8x8U8(acc) {
   const a0 = xaR5xSse2(xaR5xSse2(xaR5xSse2(xaR5xSse2(acc, 96n, 0n, 1n), 96n, 2n, 3n), 96n, 4n, 5n), 96n, 6n, 7n);
   const a1 = xaAsm(a0, movdqaXx(8n, 0n), movdqaXx(9n, 4n));
@@ -4809,7 +4806,6 @@ function xaR5xTr8x8U8(acc) {
 }
 
 /** Load 8 qwords from [rcx + r*rdx] into lo64 (`hi=nil`) or hi64 (`hi=t`, movhpd `66 0F 16 /r`) of xmm0..xmm7. */
-// local
 function xaR5xLpfLd8(acc, r, hi) {
   if ((r >= 8n)) {
     return acc;
@@ -4826,7 +4822,6 @@ function xaR5xMovhpdMx(acc, r) {
 }
 
 /** Save/load/merge 8 qwords between xmm0..xmm7 and [rcx+0..56] (rcx = rsp+104, disp8 <= 56, base!=rsp!) for 1-pass V-16 LPF. */
-// local
 function xaR5xLpfQ8(acc, op, r) {
   if ((r >= 8n)) {
     return acc;
@@ -5167,7 +5162,6 @@ function xaR5xVp8LpfIr() {
 }
 
 /** Store 4 inner-edge vertical rows packed in 16B `xmm` (4B each: p1,p0,q0,q1) to [rcx-2] advancing rcx += 4*rdx. */
-// local
 function xaR5xLpfVin4(acc, xr) {
   return xaAsm(
     acc,

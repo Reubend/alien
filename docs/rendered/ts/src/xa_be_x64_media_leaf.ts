@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 80 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 81 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3163,235 +3163,6 @@ function xaR5fWhtOnto(acc: unknown): unknown {
   );
 }
 
-/** Single-block token decoder for Lr5v_vp8_res (writes into 32B L1D-hot [rsp+160..191] or Y2 [rsp+128..159]!). */
-// local
-function xaR5fDecBlkOnto(acc: unknown): unknown {
-  const refill = ((a, lbl) => {
-    return xaAsm(
-      a,
-      cmpRi(14n, 22n),
-      jcc("ge", lbl),
-      movRm(0n, 4n, 48n),
-      cmpRr(3n, 0n),
-      jcc("a", "Lr5vf_eof"),
-      movRm32(0n, 3n, 0n),
-      bswap32(0n),
-      movRi(1n, 24n),
-      subRr(1n, 14n),
-      shlRcl(0n),
-      orRr(12n, 0n),
-      addRi(14n, 32n),
-      addRi(3n, 4n),
-      label(lbl)
-    );
-  });
-  const a0 = xaAsm(acc, label("Lr5vf_dec_blk"));
-  const a0r = refill(a0, "Lr5vf_rff");
-  const a0p = xaAsm(
-    xaR4xRaw(a0r, [67n, 15n, 182n, 188n, 7n, 48n, 5n, 0n, 0n]),
-    addRr(7n, 9n),
-    addRr(7n, 10n),
-    movzxRm8(0n, 7n, 0n)
-  );
-  const a0z = xaAsm(
-    xaR5vBitRm1J0(a0p, "Lr5vf_blk_ret", "Lr5vf_pzf"),
-    movRm(1n, 4n, 80n),
-    pxorXx(0n, 0n),
-    movdquMx(1n, 0n, 0n),
-    movdquMx(1n, 16n, 0n),
-    jmp("Lr5vf_cbpa"),
-    label("Lr5vf_cblp"),
-    cmpRi(8n, 16n),
-    jcc("ae", "Lr5vf_blk_ret")
-  );
-  const a1 = refill(a0z, "Lr5vf_rfa");
-  const a2 = xaAsm(
-    xaR4xRaw(a1, [67n, 15n, 182n, 188n, 7n, 48n, 5n, 0n, 0n]),
-    addRr(7n, 9n),
-    addRr(7n, 10n),
-    movzxRm8(0n, 7n, 0n)
-  );
-  const a3 = xaAsm(
-    xaR5vBitRm1J0(a2, "Lr5vf_blk_ret", "Lr5vf_pza"),
-    jmp("Lr5vf_cbpa"),
-    label("Lr5vf_noeob"),
-    cmpRi(8n, 16n),
-    jcc("ae", "Lr5vf_blk_ret")
-  );
-  const a3b = refill(a3, "Lr5vf_rfe");
-  const a3c = xaAsm(
-    xaR4xRaw(a3b, [67n, 15n, 182n, 188n, 7n, 48n, 5n, 0n, 0n]),
-    addRr(7n, 10n),
-    label("Lr5vf_cbpa"),
-    movzxRm8(0n, 7n, 1n)
-  );
-  const a4 = xaAsm(xaR5vBitRm1J0(a3c, "Lr5vf_cbz", "Lr5vf_pzb"), movzxRm8(0n, 7n, 2n));
-  const a5 = xaAsm(
-    xaR5vBitRm1J0(a4, "Lr5vf_cbone", "Lr5vf_pzc"),
-    movRi(9n, 22n),
-    movzxRm8(0n, 7n, 3n),
-    jmp("Lr5vf_cbgea"),
-    label("Lr5vf_cbz"),
-    addRi(8n, 1n),
-    jmp("Lr5vf_noeob"),
-    label("Lr5vf_cbone"),
-    movRi(9n, 11n),
-    movRm(11n, 4n, 96n),
-    movRm(0n, 4n, 88n),
-    cmpRi(8n, 0n),
-    cmovcc("e", 11n, 0n),
-    jmp("Lr5vf_rfo"),
-    label("Lr5vf_cbgea")
-  );
-  const a6 = xaAsm(
-    xaR5vBitRm1J0(a5, "Lr5vf_cbtf_a", "Lr5vf_p2a"),
-    jmp("Lr5vf_cbgeb"),
-    label("Lr5vf_cbtf_a"),
-    movzxRm8(0n, 7n, 4n)
-  );
-  const a7 = xaAsm(
-    xaR5vBitRm1J0(a6, "Lr5vf_cbtw", "Lr5vf_p2b"),
-    movzxRm8(0n, 7n, 5n),
-    jmp("Lr5vf_cbtf"),
-    label("Lr5vf_cbtw"),
-    movRi(11n, 2n),
-    jmp("Lr5vf_cbsign"),
-    label("Lr5vf_cbtf")
-  );
-  const a8 = xaAsm(
-    xaR5vBitRm1J0(a7, "Lr5vf_cbth", "Lr5vf_p2c"),
-    movRi(11n, 4n),
-    jmp("Lr5vf_cbsign"),
-    label("Lr5vf_cbth"),
-    movRi(11n, 3n),
-    jmp("Lr5vf_cbsign"),
-    label("Lr5vf_cbgeb")
-  );
-  const a9 = refill(a8, "Lr5vf_rfb");
-  const a10 = xaAsm(
-    xaR5vBitRm1J0(xaAsm(a9, movzxRm8(0n, 7n, 6n)), "Lr5vf_cbfx", "Lr5vf_p2d"),
-    jmp("Lr5vf_cbcat"),
-    label("Lr5vf_cbfx"),
-    movzxRm8(0n, 7n, 7n)
-  );
-  const a11 = xaAsm(
-    xaR5vBitRm1J0(a10, "Lr5vf_cbfs", "Lr5vf_p2e"),
-    movRi(0n, 165n),
-    jmp("Lr5vf_cbst"),
-    label("Lr5vf_cbfs"),
-    movRi(0n, 159n)
-  );
-  const a12 = xaAsm(
-    xaR5vBitRm1J0(a11, "Lr5vf_cbfv", "Lr5vf_p2f"),
-    movRi(11n, 6n),
-    jmp("Lr5vf_cbsign"),
-    label("Lr5vf_cbfv"),
-    movRi(11n, 5n),
-    jmp("Lr5vf_cbsign"),
-    label("Lr5vf_cbst")
-  );
-  const a13 = xaAsm(xaR5vBoolValRm1(a12), movRr(11n, 2n), shlRi(11n, 1n), addRi(11n, 7n), movRi(0n, 145n));
-  const a14 = xaAsm(
-    xaR5vBoolValRm1(a13),
-    addRr(11n, 2n),
-    jmp("Lr5vf_cbsign"),
-    label("Lr5vf_cbcat"),
-    movzxRm8(0n, 7n, 8n)
-  );
-  const a15 = xaAsm(xaR5vBoolValRm1(a14), movMr(4n, 112n, 2n), addRr(7n, 2n), movzxRm8(0n, 7n, 9n));
-  const a16 = xaAsm(
-    xaR5vBoolValRm1(a15),
-    movRm(11n, 4n, 112n),
-    shlRi(11n, 1n),
-    addRr(11n, 2n),
-    cmpRi(11n, 0n),
-    jcc("ne", "Lr5vf_ctb"),
-    movRi(7n, 1376n),
-    movRi(0n, 3n),
-    movRi(6n, 11n),
-    jmp("Lr5vf_ctgo"),
-    label("Lr5vf_ctb"),
-    cmpRi(11n, 1n),
-    jcc("ne", "Lr5vf_ctc"),
-    movRi(7n, 1380n),
-    movRi(0n, 4n),
-    movRi(6n, 19n),
-    jmp("Lr5vf_ctgo"),
-    label("Lr5vf_ctc"),
-    cmpRi(11n, 2n),
-    jcc("ne", "Lr5vf_ctd"),
-    movRi(7n, 1384n),
-    movRi(0n, 5n),
-    movRi(6n, 35n),
-    jmp("Lr5vf_ctgo"),
-    label("Lr5vf_ctd"),
-    movRi(7n, 1392n),
-    movRi(0n, 11n),
-    movRi(6n, 67n),
-    label("Lr5vf_ctgo"),
-    addRr(7n, 15n),
-    movMr(4n, 112n, 0n),
-    movMr(4n, 120n, 6n),
-    xorRr(11n, 11n),
-    label("Lr5vf_ctlp"),
-    movRm(0n, 4n, 112n),
-    cmpRi(0n, 0n),
-    jcc("e", "Lr5vf_ctdn"),
-    subRi(0n, 1n),
-    movMr(4n, 112n, 0n)
-  );
-  const a17 = refill(a16, "Lr5vf_rfc");
-  const a18 = xaAsm(
-    xaR5vBoolValRm1(xaAsm(a17, movzxRm8(0n, 7n, 0n), addRi(7n, 1n))),
-    shlRi(11n, 1n),
-    orRr(11n, 2n),
-    jmp("Lr5vf_ctlp"),
-    label("Lr5vf_ctdn"),
-    movRm(6n, 4n, 120n),
-    addRr(11n, 6n),
-    label("Lr5vf_cbsign")
-  );
-  const a19 = refill(a18, "Lr5vf_rfd");
-  const a20 = xaAsm(
-    a19,
-    movRm(0n, 4n, 96n),
-    movRm(6n, 4n, 88n),
-    cmpRi(8n, 0n),
-    cmovcc("e", 0n, 6n),
-    imulRr(11n, 0n),
-    label("Lr5vf_rfo"),
-    movRr(6n, 13n),
-    shrRi(6n, 1n),
-    movRr(0n, 13n),
-    subRr(0n, 6n),
-    subRi(0n, 1n),
-    movRr(13n, 6n),
-    addRi(6n, 1n),
-    shlRi(6n, 56n),
-    movRr(1n, 12n),
-    subRr(1n, 6n),
-    movRr(7n, 11n),
-    negR(7n),
-    cmpRr(12n, 6n),
-    cmovcc("ae", 13n, 0n),
-    cmovcc("ae", 12n, 1n),
-    cmovcc("ae", 11n, 7n),
-    cmpRi(13n, 127n),
-    jcc("ae", "Lr5vf_sgnn"),
-    addRr(13n, 13n),
-    addRi(13n, 1n),
-    addRr(12n, 12n),
-    subRi(14n, 1n),
-    label("Lr5vf_sgnn"),
-    movRm(2n, 4n, 80n)
-  );
-  return xaAsm(
-    xaR4xRaw(a20, [67n, 15n, 182n, 180n, 7n, 32n, 5n, 0n, 0n, 102n, 68n, 137n, 28n, 114n]),
-    addRi(8n, 1n),
-    jmp("Lr5vf_cblp")
-  );
-}
-
 /**
  * Emit Y/U/V per-MB fused recon+token-decode loop body for Lr5v_vp8_res (32B L1D-hot coeffs at [rsp+160..191]).
  * Uses saved r3=[rsp+192], v8tab=[rsp+200], base_flags=[rsp+208], y_st=[rsp+216], lf_cur=[rsp+904], uv_st=y_st>>1.
@@ -3995,7 +3766,7 @@ export function xaR5xVp8ResOnto(acc: unknown): unknown {
     movRi(0n, 1n),
     movMr(4n, 312n, 0n)
   );
-  const a1 = xaR5fDecBlkOnto(xaR5fMbReconOnto(xaR5fMbBodyOnto(xaR5fWhtOnto(a0))));
+  const a1 = xaR5vDecBlkParam(xaR5fMbReconOnto(xaR5fMbBodyOnto(xaR5fWhtOnto(a0))), "Lr5vf_", true);
   return xaAsm(
     a1,
     label("Lr5vf_mbdone"),
@@ -5203,7 +4974,7 @@ export function xaR5xVp8RowResOnto(acc: unknown): unknown {
     movMr(4n, 256n, 0n),
     jmp("Lr5vr_mloop")
   );
-  const a6 = xaR5vRowDecBlkOnto(a5);
+  const a6 = xaR5vDecBlkParam(a5, "Lr5vr_", null);
   const a7 = xaAsm(
     a6,
     label("Lr5vr_eof"),
@@ -6979,9 +6750,12 @@ export function xaR5xJpegProgSafeOnto(acc: unknown): unknown {
   );
 }
 
-/** Single-block token decoder for Lr5v_vp8_row_res: r14>=22 (max 53b fits Alien 61b fixnum; covers EOB+ZERO+ONE+SIGN!). */
+/** Shared parameterized single-block VP8 token decoder for both Lr5v_vp8_row_res ("Lr5vr_") and fused Lr5v_vp8_res ("Lr5vf_"). */
 // local
-function xaR5vRowDecBlkOnto(acc: unknown): unknown {
+function xaR5vDecBlkParam(acc: unknown, pfx: unknown, fusedP: unknown): unknown {
+  const l = ((nm) => {
+    return (pfx + nm);
+  });
   const refill = ((a, lbl) => {
     return xaAsm(
       a,
@@ -6989,7 +6763,7 @@ function xaR5vRowDecBlkOnto(acc: unknown): unknown {
       jcc("ge", lbl),
       movRm(0n, 4n, 48n),
       cmpRr(3n, 0n),
-      jcc("a", "Lr5vr_eof"),
+      jcc("a", l("eof")),
       movRm32(0n, 3n, 0n),
       bswap32(0n),
       movRi(1n, 24n),
@@ -7001,37 +6775,51 @@ function xaR5vRowDecBlkOnto(acc: unknown): unknown {
       label(lbl)
     );
   });
-  const a0 = xaAsm(acc, label("Lr5vr_dec_blk"));
-  const a0r = refill(a0, "Lr5vr_rff");
+  const a0 = xaAsm(acc, label(l("dec_blk")));
+  const a0r = refill(a0, l("rff"));
   const a0p = xaAsm(
     xaR4xRaw(a0r, [67n, 15n, 182n, 188n, 7n, 48n, 5n, 0n, 0n]),
     addRr(7n, 9n),
     addRr(7n, 10n),
     movzxRm8(0n, 7n, 0n)
   );
-  const a0z = xaAsm(
-    xaR5vBitRm1J0(a0p, "Lr5vr_blk_ret", "Lr5vr_pzf"),
-    movRm(1n, 4n, 80n),
-    pxorXx(0n, 0n),
-    cmpRi(8n, 0n),
-    jcc("e", "Lr5vr_lza"),
-    movRm(2n, 4n, 312n),
-    cmpRi(2n, 0n),
-    jcc("e", "Lr5vr_lza"),
-    movzxRm16(6n, 1n, 0n),
-    movdquMx(1n, 0n, 0n),
-    movdquMx(1n, 16n, 0n),
-    movMr16(1n, 0n, 6n),
-    jmp("Lr5vr_cbpa"),
-    label("Lr5vr_lza"),
-    movdquMx(1n, 0n, 0n),
-    movdquMx(1n, 16n, 0n),
-    jmp("Lr5vr_cbpa"),
-    label("Lr5vr_cblp"),
-    cmpRi(8n, 16n),
-    jcc("ae", "Lr5vr_blk_ret")
+  const a0z = (
+    al_truthy(fusedP)
+      ? xaAsm(
+        xaR5vBitRm1J0(a0p, l("blk_ret"), l("pzf")),
+        movRm(1n, 4n, 80n),
+        pxorXx(0n, 0n),
+        movdquMx(1n, 0n, 0n),
+        movdquMx(1n, 16n, 0n),
+        jmp(l("cbpa")),
+        label(l("cblp")),
+        cmpRi(8n, 16n),
+        jcc("ae", l("blk_ret"))
+      )
+      : xaAsm(
+        xaR5vBitRm1J0(a0p, l("blk_ret"), l("pzf")),
+        movRm(1n, 4n, 80n),
+        pxorXx(0n, 0n),
+        cmpRi(8n, 0n),
+        jcc("e", l("lza")),
+        movRm(2n, 4n, 312n),
+        cmpRi(2n, 0n),
+        jcc("e", l("lza")),
+        movzxRm16(6n, 1n, 0n),
+        movdquMx(1n, 0n, 0n),
+        movdquMx(1n, 16n, 0n),
+        movMr16(1n, 0n, 6n),
+        jmp(l("cbpa")),
+        label(l("lza")),
+        movdquMx(1n, 0n, 0n),
+        movdquMx(1n, 16n, 0n),
+        jmp(l("cbpa")),
+        label(l("cblp")),
+        cmpRi(8n, 16n),
+        jcc("ae", l("blk_ret"))
+      )
   );
-  const a1 = refill(a0z, "Lr5vr_rfa");
+  const a1 = refill(a0z, l("rfa"));
   const a2 = xaAsm(
     xaR4xRaw(a1, [67n, 15n, 182n, 188n, 7n, 48n, 5n, 0n, 0n]),
     addRr(7n, 9n),
@@ -7039,90 +6827,90 @@ function xaR5vRowDecBlkOnto(acc: unknown): unknown {
     movzxRm8(0n, 7n, 0n)
   );
   const a3 = xaAsm(
-    xaR5vBitRm1J0(a2, "Lr5vr_blk_ret", "Lr5vr_pza"),
-    jmp("Lr5vr_cbpa"),
-    label("Lr5vr_noeob"),
+    xaR5vBitRm1J0(a2, l("blk_ret"), l("pza")),
+    jmp(l("cbpa")),
+    label(l("noeob")),
     cmpRi(8n, 16n),
-    jcc("ae", "Lr5vr_blk_ret")
+    jcc("ae", l("blk_ret"))
   );
-  const a3b = refill(a3, "Lr5vr_rfe");
+  const a3b = refill(a3, l("rfe"));
   const a3c = xaAsm(
     xaR4xRaw(a3b, [67n, 15n, 182n, 188n, 7n, 48n, 5n, 0n, 0n]),
     addRr(7n, 10n),
-    label("Lr5vr_cbpa"),
+    label(l("cbpa")),
     movzxRm8(0n, 7n, 1n)
   );
-  const a4 = xaAsm(xaR5vBitRm1J0(a3c, "Lr5vr_cbz", "Lr5vr_pzb"), movzxRm8(0n, 7n, 2n));
+  const a4 = xaAsm(xaR5vBitRm1J0(a3c, l("cbz"), l("pzb")), movzxRm8(0n, 7n, 2n));
   const a5 = xaAsm(
-    xaR5vBitRm1J0(a4, "Lr5vr_cbone", "Lr5vr_pzc"),
+    xaR5vBitRm1J0(a4, l("cbone"), l("pzc")),
     movRi(9n, 22n),
     movzxRm8(0n, 7n, 3n),
-    jmp("Lr5vr_cbgea"),
-    label("Lr5vr_cbz"),
+    jmp(l("cbgea")),
+    label(l("cbz")),
     addRi(8n, 1n),
-    jmp("Lr5vr_noeob"),
-    label("Lr5vr_cbone"),
+    jmp(l("noeob")),
+    label(l("cbone")),
     movRi(9n, 11n),
     movRm(11n, 4n, 96n),
     movRm(0n, 4n, 88n),
     cmpRi(8n, 0n),
     cmovcc("e", 11n, 0n),
-    jmp("Lr5vr_rf1"),
-    label("Lr5vr_cbgea")
+    jmp(l("rfo")),
+    label(l("cbgea"))
   );
   const a6 = xaAsm(
-    xaR5vBitRm1J0(a5, "Lr5vr_cb234", "Lr5vr_p2a"),
-    jmp("Lr5vr_cbgeb"),
-    label("Lr5vr_cb234"),
+    xaR5vBitRm1J0(a5, l("cbtfa"), l("pda")),
+    jmp(l("cbgeb")),
+    label(l("cbtfa")),
     movzxRm8(0n, 7n, 4n)
   );
   const a7 = xaAsm(
-    xaR5vBitRm1J0(a6, "Lr5vr_cb2", "Lr5vr_p2b"),
+    xaR5vBitRm1J0(a6, l("cbtw"), l("pdb")),
     movzxRm8(0n, 7n, 5n),
-    jmp("Lr5vr_cbtf"),
-    label("Lr5vr_cb2"),
+    jmp(l("cbtf")),
+    label(l("cbtw")),
     movRi(11n, 2n),
-    jmp("Lr5vr_cbsign"),
-    label("Lr5vr_cbtf")
+    jmp(l("cbsign")),
+    label(l("cbtf"))
   );
   const a8 = xaAsm(
-    xaR5vBitRm1J0(a7, "Lr5vr_cb3", "Lr5vr_p2c"),
+    xaR5vBitRm1J0(a7, l("cbth"), l("pdc")),
     movRi(11n, 4n),
-    jmp("Lr5vr_cbsign"),
-    label("Lr5vr_cb3"),
+    jmp(l("cbsign")),
+    label(l("cbth")),
     movRi(11n, 3n),
-    jmp("Lr5vr_cbsign"),
-    label("Lr5vr_cbgeb")
+    jmp(l("cbsign")),
+    label(l("cbgeb"))
   );
-  const a9 = refill(a8, "Lr5vr_rfb");
+  const a9 = refill(a8, l("rfb"));
   const a10 = xaAsm(
-    xaR5vBitRm1J0(xaAsm(a9, movzxRm8(0n, 7n, 6n)), "Lr5vr_cb510", "Lr5vr_p2d"),
-    jmp("Lr5vr_cbcat"),
-    label("Lr5vr_cb510"),
+    xaR5vBitRm1J0(xaAsm(a9, movzxRm8(0n, 7n, 6n)), l("cbfx"), l("pdd")),
+    jmp(l("cbcat")),
+    label(l("cbfx")),
     movzxRm8(0n, 7n, 7n)
   );
   const a11 = xaAsm(
-    xaR5vBitRm1J0(a10, "Lr5vr_cb56", "Lr5vr_p2e"),
+    xaR5vBitRm1J0(a10, l("cbfs"), l("pde")),
     movRi(0n, 165n),
-    jmp("Lr5vr_cbst"),
-    label("Lr5vr_cb56"),
+    jmp(l("cbst")),
+    label(l("cbfs")),
     movRi(0n, 159n)
   );
   const a12 = xaAsm(
-    xaR5vBitRm1J0(a11, "Lr5vr_cb5", "Lr5vr_p2f"),
+    xaR5vBitRm1J0(a11, l("cbfv"), l("pdf")),
     movRi(11n, 6n),
-    jmp("Lr5vr_cbsign"),
-    label("Lr5vr_cb5"),
+    jmp(l("cbsign")),
+    label(l("cbfv")),
     movRi(11n, 5n),
-    jmp("Lr5vr_cbsign"),
-    label("Lr5vr_cbst")
+    jmp(l("cbsign")),
+    label(l("cbst"))
   );
   const a13 = xaAsm(xaR5vBoolValRm1(a12), movRr(11n, 2n), shlRi(11n, 1n), addRi(11n, 7n), movRi(0n, 145n));
   const a14 = xaAsm(
     xaR5vBoolValRm1(a13),
     addRr(11n, 2n),
-    jmp("Lr5vr_cbsign"),
-    label("Lr5vr_cbcat"),
+    jmp(l("cbsign")),
+    label(l("cbcat")),
     movzxRm8(0n, 7n, 8n)
   );
   const a15 = xaAsm(xaR5vBoolValRm1(a14), movMr(4n, 112n, 2n), addRr(7n, 2n), movzxRm8(0n, 7n, 9n));
@@ -7132,53 +6920,53 @@ function xaR5vRowDecBlkOnto(acc: unknown): unknown {
     shlRi(11n, 1n),
     addRr(11n, 2n),
     cmpRi(11n, 0n),
-    jcc("ne", "Lr5vr_ctb"),
+    jcc("ne", l("ctb")),
     movRi(7n, 1376n),
     movRi(0n, 3n),
     movRi(6n, 11n),
-    jmp("Lr5vr_ctgo"),
-    label("Lr5vr_ctb"),
+    jmp(l("ctgo")),
+    label(l("ctb")),
     cmpRi(11n, 1n),
-    jcc("ne", "Lr5vr_ctc"),
+    jcc("ne", l("ctc")),
     movRi(7n, 1380n),
     movRi(0n, 4n),
     movRi(6n, 19n),
-    jmp("Lr5vr_ctgo"),
-    label("Lr5vr_ctc"),
+    jmp(l("ctgo")),
+    label(l("ctc")),
     cmpRi(11n, 2n),
-    jcc("ne", "Lr5vr_ctd"),
+    jcc("ne", l("ctd")),
     movRi(7n, 1384n),
     movRi(0n, 5n),
     movRi(6n, 35n),
-    jmp("Lr5vr_ctgo"),
-    label("Lr5vr_ctd"),
+    jmp(l("ctgo")),
+    label(l("ctd")),
     movRi(7n, 1392n),
     movRi(0n, 11n),
     movRi(6n, 67n),
-    label("Lr5vr_ctgo"),
+    label(l("ctgo")),
     addRr(7n, 15n),
     movMr(4n, 112n, 0n),
     movMr(4n, 120n, 6n),
     xorRr(11n, 11n),
-    label("Lr5vr_ctlp"),
+    label(l("ctlp")),
     movRm(0n, 4n, 112n),
     cmpRi(0n, 0n),
-    jcc("e", "Lr5vr_ctdn"),
+    jcc("e", l("ctdn")),
     subRi(0n, 1n),
     movMr(4n, 112n, 0n)
   );
-  const a17 = refill(a16, "Lr5vr_rfc");
+  const a17 = refill(a16, l("rfc"));
   const a18 = xaAsm(
     xaR5vBoolValRm1(xaAsm(a17, movzxRm8(0n, 7n, 0n), addRi(7n, 1n))),
     shlRi(11n, 1n),
     orRr(11n, 2n),
-    jmp("Lr5vr_ctlp"),
-    label("Lr5vr_ctdn"),
+    jmp(l("ctlp")),
+    label(l("ctdn")),
     movRm(6n, 4n, 120n),
     addRr(11n, 6n),
-    label("Lr5vr_cbsign")
+    label(l("cbsign"))
   );
-  const a19 = refill(a18, "Lr5vr_rfd");
+  const a19 = refill(a18, l("rfd"));
   const a20 = xaAsm(
     a19,
     movRm(0n, 4n, 96n),
@@ -7186,7 +6974,7 @@ function xaR5vRowDecBlkOnto(acc: unknown): unknown {
     cmpRi(8n, 0n),
     cmovcc("e", 0n, 6n),
     imulRr(11n, 0n),
-    label("Lr5vr_rf1"),
+    label(l("rfo")),
     movRr(6n, 13n),
     shrRi(6n, 1n),
     movRr(0n, 13n),
@@ -7204,20 +6992,19 @@ function xaR5vRowDecBlkOnto(acc: unknown): unknown {
     cmovcc("ae", 12n, 1n),
     cmovcc("ae", 11n, 7n),
     cmpRi(13n, 127n),
-    jcc("ae", "Lr5vr_sgnn"),
+    jcc("ae", l("sgnn")),
     addRr(13n, 13n),
     addRi(13n, 1n),
     addRr(12n, 12n),
     subRi(14n, 1n),
-    label("Lr5vr_sgnn"),
+    label(l("sgnn")),
     movRm(2n, 4n, 80n)
   );
-  const a21 = xaAsm(
+  return xaAsm(
     xaR4xRaw(a20, [67n, 15n, 182n, 180n, 7n, 32n, 5n, 0n, 0n, 102n, 68n, 137n, 28n, 114n]),
     addRi(8n, 1n),
-    jmp("Lr5vr_cblp")
+    jmp(l("cblp"))
   );
-  return a21;
 }
 
 /**
@@ -7604,6 +7391,301 @@ export function xaR5xVp8P0RowOnto(acc: unknown): unknown {
   return a16;
 }
 
+/** Emit 8-op zero-spill 4-col transpose + store of xmm2..5 to [rcx-2] (16 rows) preserving xmm6, xmm7. */
+// local
+function xaR5vVin16(acc: unknown, colOff: unknown): unknown {
+  return xaR5xLpfVin4(
+    xaR5xLpfVin4(
+      xaR5xLpfVin4(
+        xaR5xLpfVin4(
+          xaAsm(
+            xaR5xSse2(
+              xaR5xSse2(
+                xaR5xSse2(
+                  xaR5xSse2(
+                    xaAsm(
+                      xaR5xSse2(
+                        xaR5xSse2(
+                          xaR5xSse2(
+                            xaR5xSse2(
+                              xaAsm(acc, movdqaXx(8n, 2n), movdqaXx(9n, 2n), movdqaXx(10n, 4n), movdqaXx(11n, 4n)),
+                              96n,
+                              8n,
+                              3n
+                            ),
+                            104n,
+                            9n,
+                            3n
+                          ),
+                          96n,
+                          10n,
+                          5n
+                        ),
+                        104n,
+                        11n,
+                        5n
+                      ),
+                      movdqaXx(2n, 8n),
+                      movdqaXx(3n, 8n),
+                      movdqaXx(4n, 9n),
+                      movdqaXx(5n, 9n)
+                    ),
+                    97n,
+                    2n,
+                    10n
+                  ),
+                  105n,
+                  3n,
+                  10n
+                ),
+                97n,
+                4n,
+                11n
+              ),
+              105n,
+              5n,
+              11n
+            ),
+            movRr(1n, 6n),
+            addRi(1n, colOff)
+          ),
+          2n
+        ),
+        3n
+      ),
+      4n
+    ),
+    5n
+  );
+}
+
+/**
+ * Emit fused ZERO-STLF 3-edge Vertical Inner Y LPF `Lr5v_lpf_v16i` (+4, +8, +12) & Horizontal Inner `Lr5v_lpf_h16i`!
+ * Entry: rsi=mb_ptr, rdx=stride, rcx=in_blh. Preserves all 6 callee-saved regs (rbx,rbp,r12..r15)!
+ */
+// local
+function xaR5vLpf16iOnto(acc: unknown): unknown {
+  const v0 = xaAsm(
+    acc,
+    label("Lr5v_lpf_v16i"),
+    subRi(4n, 248n),
+    movRi(0n, 16n),
+    movMr(4n, 64n, 0n),
+    xorRr(10n, 10n),
+    movRr(8n, 1n),
+    shrRi(8n, 16n),
+    andRi(8n, 255n),
+    shlRi(8n, 1n),
+    addRi(8n, 1n),
+    movRr(9n, 1n),
+    shrRi(9n, 8n),
+    andRi(9n, 255n),
+    movRr(11n, 1n),
+    andRi(11n, 255n),
+    movRr(1n, 6n)
+  );
+  const v1 = xaAsm(
+    xaR5xLpfQ8(
+      xaAsm(
+        xaR5xTr8x8U8(
+          xaR5xLpfLd8(
+            xaAsm(
+              xaR5xLpfQ8(xaAsm(xaR5xTr8x8U8(xaR5xLpfLd8(v0, 0n, null)), movRr(1n, 4n), addRi(1n, 104n)), 0n, 0n),
+              movRr(1n, 2n),
+              shlRi(1n, 3n),
+              addRr(1n, 6n)
+            ),
+            0n,
+            null
+          )
+        ),
+        movRr(1n, 4n),
+        addRi(1n, 104n)
+      ),
+      1n,
+      0n
+    )
+  );
+  const v2 = xaAsm(
+    xaR5vVin16(xaAsm(xaR5xLpfCore(v1, 150n, 100n, null), movdquMx(4n, 104n, 4n), movdquMx(4n, 120n, 5n)), 4n),
+    movdquXm(0n, 4n, 104n),
+    movdquXm(1n, 4n, 120n),
+    movdqaXx(2n, 6n),
+    movdqaXx(3n, 7n),
+    jmp(151n),
+    label(150n),
+    movdqaXx(0n, 4n),
+    movdqaXx(1n, 5n),
+    movdqaXx(2n, 6n),
+    movdqaXx(3n, 7n),
+    label(151n),
+    movdquMx(4n, 168n, 0n),
+    movdquMx(4n, 184n, 1n),
+    movdquMx(4n, 200n, 2n),
+    movdquMx(4n, 216n, 3n),
+    movRr(1n, 6n),
+    addRi(1n, 8n)
+  );
+  const v3 = xaAsm(
+    xaR5xLpfQ8(
+      xaAsm(
+        xaR5xTr8x8U8(
+          xaR5xLpfLd8(
+            xaAsm(
+              xaR5xLpfQ8(xaAsm(xaR5xTr8x8U8(xaR5xLpfLd8(v2, 0n, null)), movRr(1n, 4n), addRi(1n, 104n)), 0n, 0n),
+              movRr(1n, 2n),
+              shlRi(1n, 3n),
+              addRr(1n, 6n),
+              addRi(1n, 8n)
+            ),
+            0n,
+            null
+          )
+        ),
+        movRr(1n, 4n),
+        addRi(1n, 104n)
+      ),
+      1n,
+      0n
+    ),
+    movdquMx(4n, 104n, 4n),
+    movdquMx(4n, 120n, 5n),
+    movdquMx(4n, 136n, 6n),
+    movdquMx(4n, 152n, 7n),
+    movdqaXx(4n, 0n),
+    movdqaXx(5n, 1n),
+    movdqaXx(6n, 2n),
+    movdqaXx(7n, 3n),
+    movdquXm(0n, 4n, 168n),
+    movdquXm(1n, 4n, 184n),
+    movdquXm(2n, 4n, 200n),
+    movdquXm(3n, 4n, 216n)
+  );
+  const v4 = xaAsm(
+    xaR5vVin16(xaAsm(xaR5xLpfCore(v3, 250n, 200n, null), movdquMx(4n, 168n, 4n), movdquMx(4n, 184n, 5n)), 8n),
+    movdquXm(0n, 4n, 168n),
+    movdquXm(1n, 4n, 184n),
+    movdqaXx(2n, 6n),
+    movdqaXx(3n, 7n),
+    jmp(251n),
+    label(250n),
+    movdqaXx(0n, 4n),
+    movdqaXx(1n, 5n),
+    movdqaXx(2n, 6n),
+    movdqaXx(3n, 7n),
+    label(251n),
+    movdquXm(4n, 4n, 104n),
+    movdquXm(5n, 4n, 120n),
+    movdquXm(6n, 4n, 136n),
+    movdquXm(7n, 4n, 152n)
+  );
+  const v5 = xaAsm(xaR5vVin16(xaR5xLpfCore(v4, 350n, 300n, null), 12n), label(350n), addRi(4n, 248n), ret());
+  const hstore = ((a, lskip, lhev) => {
+    return xaAsm(
+      a,
+      movRm(0n, 4n, 80n),
+      cmpRi(0n, 0n),
+      jcc("e", lhev),
+      movdquMx(7n, 0n, 2n),
+      addRr(7n, 2n),
+      movdquMx(7n, 0n, 3n),
+      addRr(7n, 2n),
+      movdquMx(7n, 0n, 4n),
+      addRr(7n, 2n),
+      movdquMx(7n, 0n, 5n),
+      jmp(lskip),
+      label(lhev),
+      addRr(7n, 2n),
+      movdquMx(7n, 0n, 3n),
+      addRr(7n, 2n),
+      movdquMx(7n, 0n, 4n),
+      label(lskip)
+    );
+  });
+  const h0 = xaAsm(
+    v5,
+    label("Lr5v_lpf_h16i"),
+    subRi(4n, 104n),
+    movRi(0n, 16n),
+    movMr(4n, 64n, 0n),
+    xorRr(10n, 10n),
+    movRr(8n, 1n),
+    shrRi(8n, 16n),
+    andRi(8n, 255n),
+    shlRi(8n, 1n),
+    addRi(8n, 1n),
+    movRr(9n, 1n),
+    shrRi(9n, 8n),
+    andRi(9n, 255n),
+    movRr(11n, 1n),
+    andRi(11n, 255n),
+    movRr(1n, 6n),
+    movdquXm(0n, 1n, 0n),
+    addRr(1n, 2n),
+    movdquXm(1n, 1n, 0n),
+    addRr(1n, 2n),
+    movdquXm(2n, 1n, 0n),
+    addRr(1n, 2n),
+    movdquXm(3n, 1n, 0n),
+    addRr(1n, 2n),
+    movdquXm(4n, 1n, 0n),
+    addRr(1n, 2n),
+    movdquXm(5n, 1n, 0n),
+    addRr(1n, 2n),
+    movdquXm(6n, 1n, 0n),
+    addRr(1n, 2n),
+    movdquXm(7n, 1n, 0n),
+    addRr(1n, 2n)
+  );
+  const h1 = hstore(xaAsm(xaR5xLpfCore(h0, 450n, 400n, null), movRr(7n, 6n), addRr(7n, 2n), addRr(7n, 2n)), 450n, 451n);
+  const h2 = xaAsm(
+    h1,
+    movdqaXx(0n, 4n),
+    movdqaXx(1n, 5n),
+    movdqaXx(2n, 6n),
+    movdqaXx(3n, 7n),
+    movdquXm(4n, 1n, 0n),
+    addRr(1n, 2n),
+    movdquXm(5n, 1n, 0n),
+    addRr(1n, 2n),
+    movdquXm(6n, 1n, 0n),
+    addRr(1n, 2n),
+    movdquXm(7n, 1n, 0n),
+    addRr(1n, 2n)
+  );
+  const h3 = hstore(xaAsm(
+    xaR5xLpfCore(h2, 550n, 500n, null),
+    movRr(7n, 2n),
+    shlRi(7n, 2n),
+    addRr(7n, 2n),
+    addRr(7n, 2n),
+    addRr(7n, 6n)
+  ), 550n, 551n);
+  const h4 = xaAsm(
+    h3,
+    movdqaXx(0n, 4n),
+    movdqaXx(1n, 5n),
+    movdqaXx(2n, 6n),
+    movdqaXx(3n, 7n),
+    movdquXm(4n, 1n, 0n),
+    addRr(1n, 2n),
+    movdquXm(5n, 1n, 0n),
+    addRr(1n, 2n),
+    movdquXm(6n, 1n, 0n),
+    addRr(1n, 2n),
+    movdquXm(7n, 1n, 0n)
+  );
+  const h5 = hstore(xaAsm(
+    xaR5xLpfCore(h4, 650n, 600n, null),
+    movRr(7n, 2n),
+    shlRi(7n, 3n),
+    addRr(7n, 2n),
+    addRr(7n, 2n),
+    addRr(7n, 6n)
+  ), 650n, 651n);
+  return xaAsm(h5, addRi(4n, 104n), ret());
+}
+
 /**
  * Emit `Lr5v_lpf_plane` (bit16=1, bit17=1, bit18=0, bit19=1 in rt_r5_vp8_lpf_hw):
  * Whole-plane normal VP8 loop filter in ONE x86-64 leaf call (3 calls vs 130,560 AIR calls/frame!).
@@ -7612,7 +7694,7 @@ export function xaR5xVp8P0RowOnto(acc: unknown): unknown {
  */
 export function xaR5xVp8LpfPlaneOnto(acc: unknown): unknown {
   return xaAsm(
-    acc,
+    xaR5vLpf16iOnto(acc),
     label("Lr5v_lpf_plane"),
     push(5n),
     push(3n),
@@ -7701,32 +7783,20 @@ export function xaR5xVp8LpfPlaneOnto(acc: unknown): unknown {
     andRi(0n, 255n),
     cmpRi(0n, 0n),
     jcc("ne", "Lr5vlp_hm"),
+    cmpRi(15n, 16n),
+    jcc("ne", "Lr5vlp_vic"),
+    movRr(6n, 12n),
+    movRr(2n, 13n),
+    movRm(1n, 4n, 24n),
+    call("Lr5v_lpf_v16i"),
+    jmp("Lr5vlp_hm"),
+    label("Lr5vlp_vic"),
     movRm(7n, 4n, 32n),
     shrRi(7n, 8n),
     andRi(7n, 65535n),
     orRi(7n, 3n),
     movRr(6n, 12n),
     addRi(6n, 4n),
-    movRr(2n, 13n),
-    movRm(1n, 4n, 24n),
-    call("Lr5v_lpf_go"),
-    cmpRi(15n, 16n),
-    jcc("ne", "Lr5vlp_hm"),
-    movRm(7n, 4n, 32n),
-    shrRi(7n, 8n),
-    andRi(7n, 65535n),
-    orRi(7n, 3n),
-    movRr(6n, 12n),
-    addRi(6n, 8n),
-    movRr(2n, 13n),
-    movRm(1n, 4n, 24n),
-    call("Lr5v_lpf_go"),
-    movRm(7n, 4n, 32n),
-    shrRi(7n, 8n),
-    andRi(7n, 65535n),
-    orRi(7n, 3n),
-    movRr(6n, 12n),
-    addRi(6n, 12n),
     movRr(2n, 13n),
     movRm(1n, 4n, 24n),
     call("Lr5v_lpf_go"),
@@ -7750,37 +7820,20 @@ export function xaR5xVp8LpfPlaneOnto(acc: unknown): unknown {
     andRi(0n, 255n),
     cmpRi(0n, 0n),
     jcc("ne", "Lr5vlp_xnx"),
+    cmpRi(15n, 16n),
+    jcc("ne", "Lr5vlp_hic"),
+    movRr(6n, 12n),
+    movRr(2n, 13n),
+    movRm(1n, 4n, 24n),
+    call("Lr5v_lpf_h16i"),
+    jmp("Lr5vlp_xnx"),
+    label("Lr5vlp_hic"),
     movRm(7n, 4n, 32n),
     shrRi(7n, 8n),
     andRi(7n, 65535n),
     orRi(7n, 2n),
     movRr(6n, 13n),
     shlRi(6n, 2n),
-    addRr(6n, 12n),
-    movRr(2n, 13n),
-    movRm(1n, 4n, 24n),
-    call("Lr5v_lpf_go"),
-    cmpRi(15n, 16n),
-    jcc("ne", "Lr5vlp_xnx"),
-    movRm(7n, 4n, 32n),
-    shrRi(7n, 8n),
-    andRi(7n, 65535n),
-    orRi(7n, 2n),
-    movRr(6n, 13n),
-    shlRi(6n, 3n),
-    addRr(6n, 12n),
-    movRr(2n, 13n),
-    movRm(1n, 4n, 24n),
-    call("Lr5v_lpf_go"),
-    movRm(7n, 4n, 32n),
-    shrRi(7n, 8n),
-    andRi(7n, 65535n),
-    orRi(7n, 2n),
-    movRr(6n, 13n),
-    shlRi(6n, 3n),
-    movRr(0n, 13n),
-    shlRi(0n, 2n),
-    addRr(6n, 0n),
     addRr(6n, 12n),
     movRr(2n, 13n),
     movRm(1n, 4n, 24n),

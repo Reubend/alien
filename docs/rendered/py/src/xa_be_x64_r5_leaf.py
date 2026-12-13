@@ -56,7 +56,6 @@ def xa_r5x_mrm(reg, rm):
     return (192 + ((reg % 8) * 8) + (rm % 8))
 
 # Emit legacy `66 [REX] 0F opc dst, src` (reg-reg).
-# local
 def xa_r5x_sse2(acc, opc, dst, src):
     rex = xa_r5x_rex(dst, src)
     m = xa_r5x_mrm(dst, src)
@@ -4519,7 +4518,6 @@ def xa_r5x_lpf_xor80(acc, r):
 # Emit core VP8 normal filter on 16 (or 8) parallel lanes in xmm0..xmm7 (p3,p2,p1,p0,q0,q1,q2,q3).
 # Expects r10=is_mb, r8=thresh2, r9=lim, r11=hev; writes nonhev_mask_bits to [rsp+80]; jumps to lskip if mask==0.
 # Clobbers xmm8..xmm15, rax.
-# local
 def xa_r5x_lpf_core(acc, lskip, linner, eight_only):
     a0 = xa_r5x_splat32(xa_asm(acc, pxor_xx(14, 14)), 15, 0, 2155905152)
     a1 = xa_r5x_lpf_adiff(xa_r5x_lpf_adiff(a0, 8, 2, 3, 13), 9, 4, 5, 13)
@@ -4616,7 +4614,6 @@ def xa_r5x_lpf_core(acc, lskip, linner, eight_only):
     return xa_asm(a54, label((linner + 1)))
 
 # Transpose 8x8 u8 in xmm0..xmm7 in-place (clobbers xmm8..xmm15).
-# local
 def xa_r5x_tr8x8_u8(acc):
     a0 = xa_r5x_sse2(xa_r5x_sse2(xa_r5x_sse2(xa_r5x_sse2(acc, 96, 0, 1), 96, 2, 3), 96, 4, 5), 96, 6, 7)
     a1 = xa_asm(a0, movdqa_xx(8, 0), movdqa_xx(9, 4))
@@ -4635,7 +4632,6 @@ def xa_r5x_tr8x8_u8(acc):
     ), 109, 1, 0), 109, 3, 2), 109, 5, 4), 109, 7, 6)
 
 # Load 8 qwords from [rcx + r*rdx] into lo64 (`hi=nil`) or hi64 (`hi=t`, movhpd `66 0F 16 /r`) of xmm0..xmm7.
-# local
 def xa_r5x_lpf_ld8(acc, r, hi):
     if (r >= 8):
         return acc
@@ -4653,7 +4649,6 @@ def xa_r5x_movhpd_mx(acc, r):
     return xa_r5x_raw(acc, [102, 15, 23, ((r * 8) + 1)])
 
 # Save/load/merge 8 qwords between xmm0..xmm7 and [rcx+0..56] (rcx = rsp+104, disp8 <= 56, base!=rsp!) for 1-pass V-16 LPF.
-# local
 def xa_r5x_lpf_q8(acc, op, r):
     if (r >= 8):
         return acc
@@ -4989,7 +4984,6 @@ def xa_r5x_vp8_lpf_ir():
     return reverse(xa_r5x_vp8_lpf_plane_onto(xa_r5x_vp8_p0_row_onto(xa_r5x_vp8_row_recon_onto(xa_r5x_vp8_row_res_onto(xa_r5x_vp8_idct_onto(xa_r5x_vp8_res_onto(xa_asm(a9, label(29), mov_rm(0, 4, 64), add_ri(4, 168), ret()))))))))
 
 # Store 4 inner-edge vertical rows packed in 16B `xmm` (4B each: p1,p0,q0,q1) to [rcx-2] advancing rcx += 4*rdx.
-# local
 def xa_r5x_lpf_vin4(acc, xr):
     return xa_asm(
         acc,

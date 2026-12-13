@@ -346,7 +346,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// Emit legacy `66 [REX] 0F opc dst, src` (reg-reg).
-// local
 [[nodiscard]] AlVal xa_r5x_sse2(auto acc, auto opc, auto dst, auto src) {
   const auto rex = xa_r5x_rex(dst, src);
   const auto m = xa_r5x_mrm(dst, src);
@@ -17435,7 +17434,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Emit core VP8 normal filter on 16 (or 8) parallel lanes in xmm0..xmm7 (p3,p2,p1,p0,q0,q1,q2,q3).
 /// Expects r10=is_mb, r8=thresh2, r9=lim, r11=hev; writes nonhev_mask_bits to [rsp+80]; jumps to lskip if mask==0.
 /// Clobbers xmm8..xmm15, rax.
-// local
 [[nodiscard]] AlVal xa_r5x_lpf_core(auto acc, auto lskip, auto linner, auto eight_only) {
   const auto a0 = xa_r5x_splat32(
     xa_asm(acc, pxor_xx(int64_t{14}, int64_t{14})),
@@ -18134,7 +18132,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// Transpose 8x8 u8 in xmm0..xmm7 in-place (clobbers xmm8..xmm15).
-// local
 [[nodiscard]] AlVal xa_r5x_tr8x8_u8(auto acc) {
   const auto a0 = xa_r5x_sse2(
     xa_r5x_sse2(
@@ -18224,7 +18221,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// Load 8 qwords from [rcx + r*rdx] into lo64 (`hi=nil`) or hi64 (`hi=t`, movhpd `66 0F 16 /r`) of xmm0..xmm7.
-// local
 [[nodiscard]] AlVal xa_r5x_lpf_ld8(auto acc, auto r, auto hi) {
   if (r >= int64_t{8}) {
     return acc;
@@ -18253,7 +18249,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// Save/load/merge 8 qwords between xmm0..xmm7 and [rcx+0..56] (rcx = rsp+104, disp8 <= 56, base!=rsp!) for 1-pass V-16 LPF.
-// local
 [[nodiscard]] AlVal xa_r5x_lpf_q8(auto acc, auto op, auto r) {
   if (r >= int64_t{8}) {
     return acc;
@@ -18801,7 +18796,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// Store 4 inner-edge vertical rows packed in 16B `xmm` (4B each: p1,p0,q0,q1) to [rcx-2] advancing rcx += 4*rdx.
-// local
 [[nodiscard]] AlVal xa_r5x_lpf_vin4(auto acc, auto xr) {
   return xa_asm(
     acc,

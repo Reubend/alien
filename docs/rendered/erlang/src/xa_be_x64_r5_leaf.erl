@@ -1,6 +1,6 @@
 % [Alien pure view (erlang) | 109 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_x64_r5_media_leaf_ir/1]).
+-export([xa_r5x_sse2/4, xa_r5x_lpf_core/4, xa_r5x_tr8x8_u8/1, xa_r5x_lpf_ld8/3, xa_r5x_lpf_q8/3, xa_r5x_lpf_vin4/2, xa_x64_r5_media_leaf_ir/1]).
 
 %% Pack a list of byte integers into a raw byte string.
 % local
@@ -37,7 +37,6 @@ xa_r5x_mrm(Reg, Rm) ->
     ((192 + (al_mod(Reg, 8) * 8)) + al_mod(Rm, 8)).
 
 %% Emit legacy `66 [REX] 0F opc dst, src` (reg-reg).
-% local
 xa_r5x_sse2(Acc, Opc, Dst, Src) ->
     Rex = xa_r5x_rex(Dst, Src),
     M = xa_r5x_mrm(Dst, Src),
@@ -11332,7 +11331,6 @@ xa_r5x_lpf_xor80(Acc, R) ->
 %% Emit core VP8 normal filter on 16 (or 8) parallel lanes in xmm0..xmm7 (p3,p2,p1,p0,q0,q1,q2,q3).
 %% Expects r10=is_mb, r8=thresh2, r9=lim, r11=hev; writes nonhev_mask_bits to [rsp+80]; jumps to lskip if mask==0.
 %% Clobbers xmm8..xmm15, rax.
-% local
 xa_r5x_lpf_core(Acc, Lskip, Linner, EightOnly) ->
     A0 = xa_r5x_splat32(xa_asm(Acc, pxor_xx(14, 14)), 15, 0, 2155905152),
     A1 = xa_r5x_lpf_adiff(xa_r5x_lpf_adiff(A0, 8, 2, 3, 13), 9, 4, 5, 13),
@@ -11733,7 +11731,6 @@ xa_r5x_lpf_core(Acc, Lskip, Linner, EightOnly) ->
     xa_asm(A54, label((Linner + 1))).
 
 %% Transpose 8x8 u8 in xmm0..xmm7 in-place (clobbers xmm8..xmm15).
-% local
 xa_r5x_tr8x8_u8(Acc) ->
     A0 = xa_r5x_sse2(xa_r5x_sse2(xa_r5x_sse2(xa_r5x_sse2(Acc, 96, 0, 1), 96, 2, 3), 96, 4, 5), 96, 6, 7),
     A1 = xa_asm(A0, movdqa_xx(8, 0), movdqa_xx(9, 4)),
@@ -11772,7 +11769,6 @@ xa_r5x_tr8x8_u8(Acc) ->
     ).
 
 %% Load 8 qwords from [rcx + r*rdx] into lo64 (`hi=nil`) or hi64 (`hi=t`, movhpd `66 0F 16 /r`) of xmm0..xmm7.
-% local
 xa_r5x_lpf_ld8(Acc, R, Hi) ->
     case (R >= 8) of
         true -> Acc;
@@ -11790,7 +11786,6 @@ xa_r5x_movhpd_mx(Acc, R) ->
     xa_r5x_raw(Acc, [102, 15, 23, ((R * 8) + 1)]).
 
 %% Save/load/merge 8 qwords between xmm0..xmm7 and [rcx+0..56] (rcx = rsp+104, disp8 <= 56, base!=rsp!) for 1-pass V-16 LPF.
-% local
 xa_r5x_lpf_q8(Acc, Op, R) ->
     case (R >= 8) of
         true -> Acc;
@@ -12260,7 +12255,6 @@ xa_r5x_vp8_lpf_ir() ->
     lists:reverse(xa_r5x_vp8_lpf_plane_onto(xa_r5x_vp8_p0_row_onto(xa_r5x_vp8_row_recon_onto(xa_r5x_vp8_row_res_onto(xa_r5x_vp8_idct_onto(xa_r5x_vp8_res_onto(xa_asm(A9, label(29), mov_rm(0, 4, 64), add_ri(4, 168), ret())))))))).
 
 %% Store 4 inner-edge vertical rows packed in 16B `xmm` (4B each: p1,p0,q0,q1) to [rcx-2] advancing rcx += 4*rdx.
-% local
 xa_r5x_lpf_vin4(Acc, Xr) ->
     xa_asm(
         Acc,

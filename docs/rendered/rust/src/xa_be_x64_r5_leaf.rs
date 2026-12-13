@@ -51,8 +51,7 @@ fn xa_r5x_mrm(reg: Val, rm: Val) -> Val {
 }
 
 /// Emit legacy `66 [REX] 0F opc dst, src` (reg-reg).
-// local
-fn xa_r5x_sse2(acc: Val, opc: Val, dst: Val, src: Val) -> Val {
+pub fn xa_r5x_sse2(acc: Val, opc: Val, dst: Val, src: Val) -> Val {
     let rex = xa_r5x_rex(dst, src);
     let m = xa_r5x_mrm(dst, src);
     xa_r5x_raw(acc, (if (rex == 0) { vec![102, 15, opc, m] } else { vec![102, rex, 15, opc, m] }))
@@ -4620,8 +4619,7 @@ fn xa_r5x_lpf_xor80(acc: Val, r: Val) -> Val {
 /// Emit core VP8 normal filter on 16 (or 8) parallel lanes in xmm0..xmm7 (p3,p2,p1,p0,q0,q1,q2,q3).
 /// Expects r10=is_mb, r8=thresh2, r9=lim, r11=hev; writes nonhev_mask_bits to [rsp+80]; jumps to lskip if mask==0.
 /// Clobbers xmm8..xmm15, rax.
-// local
-fn xa_r5x_lpf_core(acc: Val, lskip: Val, linner: Val, eight_only: Val) -> Val {
+pub fn xa_r5x_lpf_core(acc: Val, lskip: Val, linner: Val, eight_only: Val) -> Val {
     let a0 = xa_r5x_splat32(xa_asm(acc, pxor_xx(14, 14)), 15, 0, 2155905152);
     let a1 = xa_r5x_lpf_adiff(xa_r5x_lpf_adiff(a0, 8, 2, 3, 13), 9, 4, 5, 13);
     let a2 = xa_r5x_sse2(xa_asm(a1, movdqa_xx(10, 8)), 222, 10, 9);
@@ -4704,8 +4702,7 @@ fn xa_r5x_lpf_core(acc: Val, lskip: Val, linner: Val, eight_only: Val) -> Val {
 }
 
 /// Transpose 8x8 u8 in xmm0..xmm7 in-place (clobbers xmm8..xmm15).
-// local
-fn xa_r5x_tr8x8_u8(acc: Val) -> Val {
+pub fn xa_r5x_tr8x8_u8(acc: Val) -> Val {
     let a0 = xa_r5x_sse2(xa_r5x_sse2(xa_r5x_sse2(xa_r5x_sse2(acc, 96, 0, 1), 96, 2, 3), 96, 4, 5), 96, 6, 7);
     let a1 = xa_asm(a0, movdqa_xx(8, 0), movdqa_xx(9, 4));
     let a2 = xa_r5x_sse2(xa_r5x_sse2(xa_r5x_sse2(xa_r5x_sse2(a1, 97, 0, 2), 105, 8, 2), 97, 4, 6), 105, 9, 6);
@@ -4724,8 +4721,7 @@ fn xa_r5x_tr8x8_u8(acc: Val) -> Val {
 }
 
 /// Load 8 qwords from [rcx + r*rdx] into lo64 (`hi=nil`) or hi64 (`hi=t`, movhpd `66 0F 16 /r`) of xmm0..xmm7.
-// local
-fn xa_r5x_lpf_ld8(acc: Val, r: Val, hi: Val) -> Val {
+pub fn xa_r5x_lpf_ld8(acc: Val, r: Val, hi: Val) -> Val {
     if (r >= 8) {
         acc
     } else {
@@ -4745,8 +4741,7 @@ fn xa_r5x_movhpd_mx(acc: Val, r: Val) -> Val {
 }
 
 /// Save/load/merge 8 qwords between xmm0..xmm7 and [rcx+0..56] (rcx = rsp+104, disp8 <= 56, base!=rsp!) for 1-pass V-16 LPF.
-// local
-fn xa_r5x_lpf_q8(acc: Val, op: Val, r: Val) -> Val {
+pub fn xa_r5x_lpf_q8(acc: Val, op: Val, r: Val) -> Val {
     if (r >= 8) {
         acc
     } else {
@@ -5084,8 +5079,7 @@ fn xa_r5x_vp8_lpf_ir() -> Val {
 }
 
 /// Store 4 inner-edge vertical rows packed in 16B `xmm` (4B each: p1,p0,q0,q1) to [rcx-2] advancing rcx += 4*rdx.
-// local
-fn xa_r5x_lpf_vin4(acc: Val, xr: Val) -> Val {
+pub fn xa_r5x_lpf_vin4(acc: Val, xr: Val) -> Val {
     xa_asm(
         acc,
         movq_rx(0, xr),
