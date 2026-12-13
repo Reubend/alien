@@ -554,6 +554,40 @@
        (check-fixed-deg 5 2 16 300 17 5)
        (check-fixed-deg 4 2 8 100 16 1)))
 
+;; Fills alternating full-scale opposite-polarity stereo or mono extremes to stress 25-bit side channels and Rice2.
+(def- fill-extremes ((v !i64-vec) (i i64) (n i64) (ch i64) (lo i64) (hi i64)) -> !i64-vec
+  (if (fx>= i n) v
+    (let ((even (fx= (fxand i 1) 0)))
+      (if (fx= ch 2)
+        (let* ((l (if even hi lo)) (r (if even lo hi))
+               ((v1 !i64-vec) (i64-vec-set v (fxshl i 1) l)))
+          (fill-extremes (i64-vec-set v1 (fx+ (fxshl i 1) 1) r) (fx+ i 1) n ch lo hi))
+        (fill-extremes (i64-vec-set v i (if even lo hi)) (fx+ i 1) n ch lo hi)))))
+
+;; Verifies bit-exact FLAC roundtrip for one extreme-input PCM buffer and encoder options.
+(def- check-extreme-rt ((ch i64) (bits i64) (n i64) (opts fe/FlacEncOpts)) -> bool
+  (let* ((hi (fx- (fxshl 1 (fx- bits 1)) 1)) (lo (fx- -1 hi))
+         (v (fill-extremes (i64-vec-make (fx* n ch) 0) 0 n ch lo hi)))
+    (match (pcm/pcm-int 48000 ch bits v)
+      ((res/Err _) nil)
+      ((res/Ok p)
+       (match (fe/flac-encode-opts p opts)
+         ((res/Err _) nil)
+         ((res/Ok f)
+          (match (flac/flac-decode f)
+            ((res/Err _) nil)
+            ((res/Ok dec) (pcm/pcm-equal p dec)))))))))
+
+;; Adversarial FLAC extremes: 0/1-sample streams, 24-bit stereo (L-R) 25-bit side channels, and 32-bit alternating spikes.
+(def- test-flac-adversarial-extremes () -> bool
+  (and (check-extreme-rt 1 16 0 (fe/enc-level 5))
+       (check-extreme-rt 2 24 0 (fe/enc-level 8))
+       (check-extreme-rt 2 24 1 (fe/enc-level 8))
+       (check-extreme-rt 2 24 257 (fe/with-stereo (fe/with-blocksize (fe/enc-level 8) 64) 1))
+       (check-extreme-rt 2 24 257 (fe/with-stereo (fe/with-blocksize (fe/enc-level 8) 64) 2))
+       (check-extreme-rt 2 24 257 (fe/with-stereo (fe/with-blocksize (fe/enc-level 8) 64) 3))
+       (check-extreme-rt 1 32 193 (fe/with-blocksize (fe/enc-level 8) 17))))
+
 ;; Runs every group and reports the first failure.
 (def main () -> str
   (cond
@@ -569,6 +603,7 @@
     ((not (test-enc-limits)) "FAIL: test-enc-limits")
     ((not (test-flac-deep-frames)) "FAIL: test-flac-deep-frames")
     ((not (test-flac-fixed-orders)) "FAIL: test-flac-fixed-orders")
+    ((not (test-flac-adversarial-extremes)) "FAIL: test-flac-adversarial-extremes")
     ((not (test-facade-convert)) "FAIL: test-facade-convert")
     ((not (test-facade-dsp)) "FAIL: test-facade-dsp")
     ((not (test-lpc-bounds)) "FAIL: test-lpc-bounds")

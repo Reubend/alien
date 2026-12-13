@@ -938,33 +938,27 @@
       (r/Ok (make-abdfactor m n k u l fin piv d-row d-col))
       (r/Err "bvp_abd: nonfinite factorization")))
 
-  ;; Applies pivot pr to column c of the final square sf x sf matrix and advances to column c+1.
-  (def- factor-square-apply ((fin !f64-vec) (rs !f64-vec) (piv !i64-vec) (piv-off i64)
-                             (c i64) (pr i64) (sf i64)
-                             (m i64) (n i64) (k i64) (u f64-vec) (l f64-vec)
-                             (d-row f64-vec) (d-col f64-vec)) -> (r/Result AbdFactor str)
-    (let* ((pval (f64-vec-ref fin (fx+ (fx* pr sf) c)))
-           (pmag (abs-f64 pval))
-           (scale (f64-vec-ref rs pr)))
-      (if (or (not (finite-f64? pval)) (f64= pmag 0.0) (le-f64? pmag (f64* 1.0e-14 scale)))
-        (r/Err "bvp_abd: singular Jacobian")
-        (let* ((oc (fx* c sf)) (opr (fx* pr sf))
-               ((f1 !f64-vec) (if (fx= pr c) fin (swap-row-seg fin (fx+ oc c) (fx+ opr c) (fx+ oc sf))))
-               ((rs1 !f64-vec) (if (fx= pr c) rs
-                                 (let ((s1 (f64-vec-ref rs c)))
-                                   (f64-vec-set (f64-vec-set rs c scale) pr s1))))
-               ((piv1 !i64-vec) (i64-vec-set piv (fx+ piv-off c) pr))
-               ((f2 !f64-vec) (elim-col-rows f1 (fx+ oc sf) (fx* sf sf) (fx+ oc (fx+ c 1)) (fx+ oc sf) c sf pval)))
-          (factor-square f2 rs1 piv1 piv-off (fx+ c 1) sf m n k u l d-row d-col)))))
-
-  ;; Runs partial-pivoted LU on the final square sf x sf matrix in place, recording pivots at piv-off.
+  ;; Runs partial-pivoted LU on the final square sf x sf matrix in place (strictly self-tail-recursive for Wasm32).
   (def- factor-square ((fin !f64-vec) (rs !f64-vec) (piv !i64-vec) (piv-off i64)
                        (c i64) (sf i64) (m i64) (n i64) (k i64) (u f64-vec) (l f64-vec)
                        (d-row f64-vec) (d-col f64-vec)) -> (r/Result AbdFactor str)
     (if (fx>= c sf)
       (finish-abd-factor m n k u l fin piv d-row d-col)
-      (let ((pr (piv-scan fin (fx+ (fx* c sf) c) sf c sf c -1.0)))
-        (factor-square-apply fin rs piv piv-off c pr sf m n k u l d-row d-col))))
+      (let* ((oc (fx* c sf))
+             (pr (piv-scan fin (fx+ oc c) sf c sf c -1.0))
+             (opr (fx* pr sf))
+             (pval (f64-vec-ref fin (fx+ opr c)))
+             (pmag (abs-f64 pval))
+             (scale (f64-vec-ref rs pr)))
+        (if (or (not (finite-f64? pval)) (f64= pmag 0.0) (le-f64? pmag (f64* 1.0e-14 scale)))
+          (r/Err "bvp_abd: singular Jacobian")
+          (let* (((f1 !f64-vec) (if (fx= pr c) fin (swap-row-seg fin (fx+ oc c) (fx+ opr c) (fx+ oc sf))))
+                 ((rs1 !f64-vec) (if (fx= pr c) rs
+                                   (let ((s1 (f64-vec-ref rs c)))
+                                     (f64-vec-set (f64-vec-set rs c scale) pr s1))))
+                 ((piv1 !i64-vec) (i64-vec-set piv (fx+ piv-off c) pr))
+                 ((f2 !f64-vec) (elim-col-rows f1 (fx+ oc sf) (fx* sf sf) (fx+ oc (fx+ c 1)) (fx+ oc sf) c sf pval)))
+            (factor-square f2 rs1 piv1 piv-off (fx+ c 1) sf m n k u l d-row d-col))))))
 
   ;; Saves one column of nk bottom L multipliers from u[u-idx + s*cp] into l[l-idx..l-end) (2x-unrolled PWF).
   (def- save-l-col ((u &f64-vec) (l !f64-vec) (u-idx i64) (l-idx i64) (l-end i64) (cp i64)) -> !f64-vec
@@ -1669,48 +1663,54 @@
                                        (fx+ oc c1) poff pval pc)))
                   (fs-panel-cols ctx u3 rs1 piv srhs rhs-u z-out blk base-row c1 poff)))))))))
 
-  ;; Fused square LU elimination on final sf x sf block updating both fin and frhs in place.
-  (def- fs-square-col ((fin !f64-vec) (rs !f64-vec) (frhs !f64-vec) (z-out !f64-vec) (c i64) (j i64) (ij i64)
-                       (oc-next i64) (rem i64) (sf i64) (piv f64) (pc f64)
-                       (u f64-vec) (rhs-u f64-vec) (d-col f64-vec) (m i64) (n i64) (k i64) (cp i64))
+  ;; Single self-tail-recursive fused LU + forward solve on the final sf x sf block (O(1) Wasm32 stack).
+  ;; When j < 0, selects and applies pivot for column c; when j >= 0, eliminates row j of column c.
+  (def- fs-square-step ((fin !f64-vec) (rs !f64-vec) (frhs !f64-vec) (z-out !f64-vec) (c i64) (j i64) (ij i64)
+                        (oc-next i64) (rem i64) (sf i64) (piv f64) (pc f64)
+                        (u f64-vec) (rhs-u f64-vec) (d-col f64-vec) (m i64) (n i64) (k i64) (cp i64))
       -> (r/Result f64-vec str)
-    (if (fx>= j sf) (fs-square fin rs frhs z-out (fx+ c 1) sf u rhs-u d-col m n k cp)
-      (let ((a0 (f64-vec-ref fin ij)))
-        (if (f64= a0 0.0)
-          (fs-square-col fin rs frhs z-out c (fx+ j 1) (fx+ ij sf) oc-next rem sf piv pc u rhs-u d-col m n k cp)
-          (let* ((m0 (f64/ a0 piv))
-                 ((f1 !f64-vec) (if (fx> rem 0) (axpy-row-seg fin (fx+ ij 1) oc-next 0 rem m0) fin))
-                 ((p1 !f64-vec) (if (f64= m0 0.0) frhs (f64-vec-set frhs j (f64- (f64-vec-ref frhs j) (f64* m0 pc))))))
-            (fs-square-col f1 rs p1 z-out c (fx+ j 1) (fx+ ij sf) oc-next rem sf piv pc u rhs-u d-col m n k cp))))))
+    (cond
+      ((fx>= j 0)
+       (if (fx>= j sf)
+         (fs-square-step fin rs frhs z-out (fx+ c 1) -1 0 0 0 sf 0.0 0.0 u rhs-u d-col m n k cp)
+         (let ((a0 (f64-vec-ref fin ij)))
+           (if (f64= a0 0.0)
+             (fs-square-step fin rs frhs z-out c (fx+ j 1) (fx+ ij sf) oc-next rem sf piv pc u rhs-u d-col m n k cp)
+             (let* ((m0 (f64/ a0 piv))
+                    ((f1 !f64-vec) (if (fx> rem 0) (axpy-row-seg fin (fx+ ij 1) oc-next 0 rem m0) fin))
+                    ((p1 !f64-vec) (if (f64= m0 0.0) frhs (f64-vec-set frhs j (f64- (f64-vec-ref frhs j) (f64* m0 pc))))))
+               (fs-square-step f1 rs p1 z-out c (fx+ j 1) (fx+ ij sf) oc-next rem sf piv pc u rhs-u d-col m n k cp))))))
+      ((fx>= c sf)
+       (let ((fin-r fin))
+         (if (not (and (bvp-vec-finite? u) (bvp-vec-finite? fin-r)))
+           (r/Err "bvp_abd: nonfinite factorization")
+           (match (back-square fin-r frhs (fx- sf 1) sf)
+             ((r/Err e) (r/Err e))
+             ((r/Ok fsol)
+              (let* ((m1n (fx* (fx- m 1) n))
+                     ((z0 !f64-vec) (copy-slice fsol 0 sf z-out m1n)))
+                (back-sweep u rhs-u d-col z0 (fx- m 2) m n k cp)))))))
+      (t
+       (let* ((oc (fx* c sf)) (pr (piv-scan fin (fx+ oc c) sf c sf c -1.0))
+              (opr (fx* pr sf)) (pval (f64-vec-ref fin (fx+ opr c)))
+              (pmag (abs-f64 pval)) (scale (f64-vec-ref rs pr)))
+         (if (or (not (finite-f64? pval)) (f64= pmag 0.0) (le-f64? pmag (f64* 1.0e-14 scale)))
+           (r/Err "bvp_abd: singular Jacobian")
+           (let* (((f1 !f64-vec) (if (fx= pr c) fin (swap-row-seg fin (fx+ oc c) (fx+ opr c) (fx+ oc sf))))
+                  ((rs1 !f64-vec) (if (fx= pr c) rs
+                                    (let ((s1 (f64-vec-ref rs c))) (f64-vec-set (f64-vec-set rs c scale) pr s1))))
+                  ((p1 !f64-vec) (if (fx= pr c) frhs
+                                   (let ((v1 (f64-vec-ref frhs c)) (v2 (f64-vec-ref frhs pr)))
+                                     (f64-vec-set (f64-vec-set frhs c v2) pr v1))))
+                  (pc0 (f64-vec-ref p1 c)) (c1 (fx+ c 1)))
+             (fs-square-step f1 rs1 p1 z-out c c1 (fx+ (fx+ oc sf) c) (fx+ oc c1) (fx- sf c1) sf pval pc0
+               u rhs-u d-col m n k cp)))))))
 
   ;; Runs fused partial-pivoted LU + forward solve on final sf x sf block, then back-substitutes into z-out.
   (def- fs-square ((fin !f64-vec) (rs !f64-vec) (frhs !f64-vec) (z-out !f64-vec) (c i64) (sf i64)
                    (u f64-vec) (rhs-u f64-vec) (d-col f64-vec) (m i64) (n i64) (k i64) (cp i64))
       -> (r/Result f64-vec str)
-    (if (fx>= c sf)
-      (let ((fin-r fin))
-        (if (not (and (bvp-vec-finite? u) (bvp-vec-finite? fin-r)))
-          (r/Err "bvp_abd: nonfinite factorization")
-          (match (back-square fin-r frhs (fx- sf 1) sf)
-          ((r/Err e) (r/Err e))
-          ((r/Ok fsol)
-           (let* ((m1n (fx* (fx- m 1) n))
-                  ((z0 !f64-vec) (copy-slice fsol 0 sf z-out m1n)))
-             (back-sweep u rhs-u d-col z0 (fx- m 2) m n k cp))))))
-      (let* ((oc (fx* c sf)) (pr (piv-scan fin (fx+ oc c) sf c sf c -1.0))
-             (opr (fx* pr sf)) (pval (f64-vec-ref fin (fx+ opr c)))
-             (pmag (abs-f64 pval)) (scale (f64-vec-ref rs pr)))
-        (if (or (not (finite-f64? pval)) (f64= pmag 0.0) (le-f64? pmag (f64* 1.0e-14 scale)))
-          (r/Err "bvp_abd: singular Jacobian")
-          (let* (((f1 !f64-vec) (if (fx= pr c) fin (swap-row-seg fin (fx+ oc c) (fx+ opr c) (fx+ oc sf))))
-                 ((rs1 !f64-vec) (if (fx= pr c) rs
-                                   (let ((s1 (f64-vec-ref rs c))) (f64-vec-set (f64-vec-set rs c scale) pr s1))))
-                 ((p1 !f64-vec) (if (fx= pr c) frhs
-                                  (let ((v1 (f64-vec-ref frhs c)) (v2 (f64-vec-ref frhs pr)))
-                                    (f64-vec-set (f64-vec-set frhs c v2) pr v1))))
-                 (pc (f64-vec-ref p1 c)) (c1 (fx+ c 1)))
-            (fs-square-col f1 rs1 p1 z-out c c1 (fx+ (fx+ oc sf) c) (fx+ oc c1) (fx- sf c1) sf pval pc
-              u rhs-u d-col m n k cp))))))
+    (fs-square-step fin rs frhs z-out c -1 0 0 0 sf 0.0 0.0 u rhs-u d-col m n k cp))
 
   ;; Runs fused one-pass ABD factor+solve inside a local arena (only the nvars solution vector is evacuated).
   (def- factor-solve-fast ((a f64-vec) (b f64-vec) (c f64-vec) (ga f64-vec) (gb f64-vec) (gp f64-vec)
@@ -1851,34 +1851,30 @@
              (rmax (slice-equil-max mat off (fx+ off dim) dr d-col 0 0.0)))
         (dense-equil-fill mat d-row d-col m1 (f64-vec-set rs r rmax) (fx+ r 1) dim))))
 
-  ;; Applies pivot pr to column c of affine dense mat and advances to column c+1.
-  (def- dense-lu-apply ((mat !f64-vec) (rs !f64-vec) (piv !i64-vec) (c i64) (pr i64) (dim i64))
-      -> (r/Result (pair f64-vec i64-vec) str)
-    (let* ((oc (fx* c dim)) (opr (fx* pr dim))
-           (pval (f64-vec-ref mat (fx+ opr c)))
-           (pmag (abs-f64 pval))
-           (scale (f64-vec-ref rs pr)))
-      (if (or (not (finite-f64? pval)) (f64= pmag 0.0) (le-f64? pmag (f64* 1.0e-14 scale)))
-        (r/Err "bvp_abd: singular dense matrix")
-        (let* (((m1 !f64-vec) (if (fx= pr c) mat (swap-row-seg mat (fx+ oc c) (fx+ opr c) (fx+ oc dim))))
-               ((rs1 !f64-vec) (if (fx= pr c) rs
-                                 (let ((s1 (f64-vec-ref rs c)))
-                                   (f64-vec-set (f64-vec-set rs c scale) pr s1))))
-               ((piv1 !i64-vec) (i64-vec-set piv c pr))
-               ((m2 !f64-vec) (elim-col-rows m1 (fx+ oc dim) (fx* dim dim) (fx+ oc (fx+ c 1)) (fx+ oc dim) c dim pval)))
-          (dense-lu-step m2 rs1 piv1 (fx+ c 1) dim)))))
-
   ;; Publishes dense LU factors only after certifying finiteness.
   (def- finish-dense-lu ((mat f64-vec) (piv i64-vec)) -> (r/Result (pair f64-vec i64-vec) str)
     (if (bvp-vec-finite? mat) (r/Ok (cons mat piv)) (r/Err "bvp_abd: nonfinite dense LU")))
 
-  ;; Factors a dense dim x dim linear system with exact partial pivoting in place.
+  ;; Factors a dense dim x dim linear system with exact partial pivoting in place (strictly self-tail-recursive).
   (def- dense-lu-step ((mat !f64-vec) (rs !f64-vec) (piv !i64-vec) (c i64) (dim i64))
       -> (r/Result (pair f64-vec i64-vec) str)
     (if (fx>= c dim)
       (finish-dense-lu mat piv)
-      (let ((pr (piv-scan mat (fx+ (fx* c dim) c) dim c dim c -1.0)))
-        (dense-lu-apply mat rs piv c pr dim))))
+      (let* ((oc (fx* c dim))
+             (pr (piv-scan mat (fx+ oc c) dim c dim c -1.0))
+             (opr (fx* pr dim))
+             (pval (f64-vec-ref mat (fx+ opr c)))
+             (pmag (abs-f64 pval))
+             (scale (f64-vec-ref rs pr)))
+        (if (or (not (finite-f64? pval)) (f64= pmag 0.0) (le-f64? pmag (f64* 1.0e-14 scale)))
+          (r/Err "bvp_abd: singular dense matrix")
+          (let* (((m1 !f64-vec) (if (fx= pr c) mat (swap-row-seg mat (fx+ oc c) (fx+ opr c) (fx+ oc dim))))
+                 ((rs1 !f64-vec) (if (fx= pr c) rs
+                                   (let ((s1 (f64-vec-ref rs c)))
+                                     (f64-vec-set (f64-vec-set rs c scale) pr s1))))
+                 ((piv1 !i64-vec) (i64-vec-set piv c pr))
+                 ((m2 !f64-vec) (elim-col-rows m1 (fx+ oc dim) (fx* dim dim) (fx+ oc (fx+ c 1)) (fx+ oc dim) c dim pval)))
+            (dense-lu-step m2 rs1 piv1 (fx+ c 1) dim))))))
 
   ;; Computes exact power-of-two row scales for mat * Dc, rejecting zero rows.
   (def- dense-drow-col ((mat f64-vec) (d-col f64-vec) (dr !f64-vec) (r i64) (dim i64)) -> (r/Result f64-vec str)

@@ -837,6 +837,54 @@
                     ((r/Ok z1) (match r-fs ((r/Err _) nil) ((r/Ok z2) (vec-bits-eq? z1 z2 0 dim)))))))))
       (and ok (abd-signed-zero-parity (fx+ trial 1) (cdr prhs) lim)))))
 
+;; Populates diagonal entries of a dim x dim dense matrix for Wasm32 O(1)-stack dense LU regression.
+(def- fill-dense-diag ((v !f64-vec) (i i64) (dim i64) (val f64)) -> f64-vec
+  (if (fx>= i dim) v (fill-dense-diag (f64-vec-set v (fx+ (fx* i dim) i) val) (fx+ i 1) dim val)))
+
+;; Populates diagonal entries of m identity-scaled n x n ABD blocks for Wasm32 O(1)-stack square-LU regression.
+(def- fill-abd-id ((v !f64-vec) (blk i64) (r i64) (m i64) (n i64) (val f64)) -> f64-vec
+  (cond
+    ((fx>= blk m) v)
+    ((fx>= r n) (fill-abd-id v (fx+ blk 1) 0 m n val))
+    (t (fill-abd-id (f64-vec-set v (fx+ (fx* blk (fx* n n)) (fx+ (fx* r n) r)) val) blk (fx+ r 1) m n val))))
+
+;; Trivial ODE y' = 0 paired with high-multiplicity BC y(0)^16 = 0 to exercise 400+ monotone damped Newton steps.
+(def- newton-deep-ode ((_x f64) (_y f64-vec) (_p f64-vec)) -> f64-vec
+  (f64-vec-make 1 0.0))
+
+;; Boundary residual y(0)^16 = 0 requiring ~450 linear-rate Newton steps (O(1) Wasm32 stack check).
+(def- newton-deep-bc ((ya f64-vec) (_yb f64-vec) (_p f64-vec)) -> f64-vec
+  (let* ((y0 (f64-vec-ref ya 0)) (y2 (f64* y0 y0)) (y4 (f64* y2 y2)) (y8 (f64* y4 y4)))
+    (f64-vec-set (f64-vec-make 1 0.0) 0 (f64* y8 y8))))
+
+;; Regression for Wasm32 --wasm-compact --wasm-no-tail-call O(1) stack across dense-lu, factor-square, fs-square, and newton-loop.
+(def- verify-wasm-stack-safety ((lim abd/BvpLimits)) -> bool
+  (let* ((e0 (f64-vec-make 0 0.0))
+         (d260 (fill-dense-diag (f64-vec-make 67600 0.0) 0 260 2.0))
+         (ok-dense (match (abd/bvp-dense-lu-solve d260 (f64-vec-make 260 4.0) 260 lim)
+                     ((r/Ok z) (f64= (f64-vec-ref z 0) 2.0))
+                     ((r/Err _) nil)))
+         (a1 (fill-abd-id (f64-vec-make 16900 0.0) 0 0 1 130 -1.0))
+         (b1 (fill-abd-id (f64-vec-make 16900 0.0) 0 0 1 130 1.0))
+         (ga1 (fill-dense-diag (f64-vec-make 16900 0.0) 0 130 1.0))
+         (gb1 (f64-vec-make 16900 0.0))
+         (ok-fac (match (abd/bvp-abd-factor a1 b1 e0 ga1 gb1 e0 1 130 0 lim)
+                   ((r/Ok _) t)
+                   ((r/Err _) nil)))
+         (a2 (fill-abd-id (f64-vec-make 33800 0.0) 0 0 2 130 -1.0))
+         (b2 (fill-abd-id (f64-vec-make 33800 0.0) 0 0 2 130 1.0))
+         (ok-fs (match (abd/bvp-abd-factor-solve a2 b2 e0 ga1 gb1 e0 (f64-vec-make 390 1.0) 2 130 0 lim)
+                  ((r/Ok z) (f64= (f64-vec-ref z 0) 1.0))
+                  ((r/Err _) nil)))
+         (ok-newton (match (bvp/bvp-opts 1.0e-12 1.0e-12 100 500 1)
+                      ((r/Err _) nil)
+                      ((r/Ok opt)
+                       (match (bvp/bvp-solve newton-deep-ode newton-deep-bc
+                                (f64-vec-from-list (list 0.0 0.5 1.0)) (f64-vec-from-list (list 1.0 1.0 1.0)) e0 opt lim)
+                         ((r/Ok sol) (match (bvp/bvp-sol-iterations sol) ((r/Ok it) (> it 100)) ((r/Err _) nil)))
+                         ((r/Err _) nil))))))
+    (and ok-dense ok-fac ok-fs ok-newton)))
+
 ;; Tests all vectorized public BVP exports (valid parity + hostile wrong-len/NaN callbacks) and M5 ABD bit-parity.
 (def- verify-vec-and-abd-parity ((o10 bvp/BvpOpts) (lim abd/BvpLimits)) -> bool
   (let* ((xb (linspace 0.0 1.0 11)) (yb (f64-vec-make 22 0.0)) (empty (f64-vec-make 0 0.0))
@@ -869,6 +917,7 @@
                          ((r/Ok z2) (vec-bits-eq? z1 z2 0 70)))))))))
     (and abd-ok
          (abd-signed-zero-parity 0 1357911 lim)
+         (verify-wasm-stack-safety lim)
          (is-err? (lob/bvp-colloc-residual-vec bad-short bratu-bc xb yb empty 2 lim))
          (is-err? (lob/bvp-colloc-residual-vec bad-nan bratu-bc xb yb empty 2 lim))
          (is-err? (lob/bvp-colloc-residual-vec bad-inf bratu-bc xb yb empty 2 lim))

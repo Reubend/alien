@@ -137,10 +137,30 @@
             (close? (at x (fx- p 1)) 1.2 1e-12)))
       (_ nil))))
 
+;; Fills a 300-row constraint matrix for Wasm32 --wasm-compact O(1)-stack presolve propagation regression.
+(def- fill-presolve-rows ((a !f64-vec) (i i64) (rows i64) (cols i64)) -> f64-vec
+  (if (fx>= i rows) a
+    (fill-presolve-rows (f64-vec-set a (fx+ (fx* i cols) (fxmod i cols)) 1.0) (fx+ i 1) rows cols)))
+
+;; Regression for Wasm32 --wasm-compact --wasm-no-tail-call O(1)-stack presolve propagation across 300 rows.
+(def- presolve-deep-rows-regression () -> bool
+  (let* ((a300 (fill-presolve-rows (f64-vec-make 3000 0.0) 0 300 10))
+         (mod (unwrap (m/milp-model a300 (f64-vec-make 300 10.0) (f64-vec-make 10 1.0)
+                        (i32-vec-make 300 -1) (vec-make 10 0.0) (vec-make 10 5.0) (u8-vec-make 10 1))))
+         (ok-pre (match (cut/milp-presolve mod (m/default-milp-limits)) ((r/Ok _) t) ((r/Err _) nil)))
+         (e0 (f64-vec-make 0 0.0))
+         (ok-z0 (match (dict/solve-detailed e0 e0 e0 100 nil)
+                  ((dict/Certified x y gap _) (and (fx= (len x) 0) (fx= (len y) 0) (f64= gap 0.0)))
+                  (_ nil)))
+         (ok-zi (match (dict/solve-detailed e0 (f64-vec-from-list (list -1.0)) e0 100 nil)
+                  ((dict/Infeasible) t)
+                  (_ nil))))
+    (and ok-pre ok-z0 ok-zi)))
+
 ;; Adds both overdetermined and tiny-scaled rows to isolate absolute feasibility from scale handling.
 (def main () -> str
   (if (and (lp-certificate 1e-10) (lp-certificate 1e-6) (lp-certificate 1.0) (lp-certificate 1e6) (lp-certificate 1e10)
-           (warm-bound) (gmi) (dive) (wide-band-regression))
+           (warm-bound) (gmi) (dive) (wide-band-regression) (presolve-deep-rows-regression))
     (let* ((limits (m/default-milp-limits)) (nocuts (unwrap (m/milp-limits 10485760 2048 10000 0))))
       (cat "MILP_CERTIFICATES_OK " (cover limits) " " (cover nocuts) " " (builders limits) " ALL_TESTS_PASSED"))
-    (error "MILP LP certificate, warm solve, GMI pin, or wide-band regression failed")))
+    (error "MILP LP certificate, warm solve, GMI pin, wide-band, or presolve regression failed")))
