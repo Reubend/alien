@@ -495,28 +495,39 @@
       (t (let ((pi (eye-fill (i32-vec-make (fx+ n 1) 0) (i32-vec-make n 0) 0 n)))
            (res/Ok (make-csrmatrix n n (car pi) (cdr pi) (f64-vec-make n 1.0)))))))
 
-  ;; Stencil slot s (0..4: north, west, centre, east, south) of grid point k: column, or -1 when off-grid.
-  (def- stencil-col ((k i64) (s i64) (nx i64) (ny i64)) -> i64
-    (let ((i (fx/ k ny)) (j (fxmod k ny)))
-      (cond
-        ((fx= s 0) (if (fx> i 0) (fx- k ny) -1))
-        ((fx= s 1) (if (fx> j 0) (fx- k 1) -1))
-        ((fx= s 2) k)
-        ((fx= s 3) (if (fx< j (fx- ny 1)) (fx+ k 1) -1))
-        (t (if (fx< i (fx- nx 1)) (fx+ k ny) -1)))))
-
-  ;; Emits all stencil rows in row-major grid order (slot s of row k per call), recording row pointers.
-  (def- poisson-fill ((p !i32-vec) (ind !i32-vec) (dat !f64-vec) (w i64) (k i64) (s i64) (nx i64) (ny i64))
+  ;; Emits all rows of the nx x ny 5-point Dirichlet Laplacian with zero divisions (fast 5-pt interior path; dat pre-filled -1.0).
+  (def- poisson-fill ((p !i32-vec) (ind !i32-vec) (dat !f64-vec) (w i64) (i i64) (j i64) (k i64) (nx i64) (ny i64))
       -> (tuple i32-vec i32-vec f64-vec)
     (cond
-      ((fx>= k (fx* nx ny)) (vec (i32-vec-set p k w) ind dat))
-      ((fx>= s 5) (poisson-fill p ind dat w (fx+ k 1) 0 nx ny))
+      ((fx>= i nx) (vec (i32-vec-set p k w) ind dat))
+      ((fx>= j ny) (poisson-fill p ind dat w (fx+ i 1) 0 k nx ny))
+      ((and (fx> i 0) (fx< (fx+ i 1) nx) (fx> j 0) (fx< (fx+ j 1) ny))
+       (let* (((p1 !i32-vec) (i32-vec-set p k w))
+              ((i1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set ind w (fx- k ny))
+                                                                                (fx+ w 1) (fx- k 1))
+                                                                   (fx+ w 2) k)
+                                                      (fx+ w 3) (fx+ k 1))
+                                         (fx+ w 4) (fx+ k ny)))
+              ((d1 !f64-vec) (f64-vec-set dat (fx+ w 2) 4.0)))
+         (poisson-fill p1 i1 d1 (fx+ w 5) i (fx+ j 1) (fx+ k 1) nx ny)))
       (t
-       (let ((c (stencil-col k s nx ny))
-             ((p2 !i32-vec) (if (fx= s 0) (i32-vec-set p k w) p)))
-         (if (fx< c 0)
-           (poisson-fill p2 ind dat w k (fx+ s 1) nx ny)
-           (poisson-fill p2 (i32-vec-set ind w c) (f64-vec-set dat w (if (fx= s 2) 4.0 -1.0)) (fx+ w 1) k (fx+ s 1) nx ny))))))
+       (let* (((p1 !i32-vec) (i32-vec-set p k w))
+              (has-n (fx> i 0))
+              ((i1 !i32-vec) (if has-n (i32-vec-set ind w (fx- k ny)) ind))
+              (w1 (if has-n (fx+ w 1) w))
+              (has-w (fx> j 0))
+              ((i2 !i32-vec) (if has-w (i32-vec-set i1 w1 (fx- k 1)) i1))
+              (w2 (if has-w (fx+ w1 1) w1))
+              ((i3 !i32-vec) (i32-vec-set i2 w2 k))
+              ((d1 !f64-vec) (f64-vec-set dat w2 4.0))
+              (w3 (fx+ w2 1))
+              (has-e (fx< (fx+ j 1) ny))
+              ((i4 !i32-vec) (if has-e (i32-vec-set i3 w3 (fx+ k 1)) i3))
+              (w4 (if has-e (fx+ w3 1) w3))
+              (has-s (fx< (fx+ i 1) nx))
+              ((i5 !i32-vec) (if has-s (i32-vec-set i4 w4 (fx+ k ny)) i4))
+              (w5 (if has-s (fx+ w4 1) w4)))
+         (poisson-fill p1 i5 d1 w5 i (fx+ j 1) (fx+ k 1) nx ny)))))
 
   ;; Builds the 2D 5-point Dirichlet Laplacian (4 on the diagonal, -1 per grid neighbour) on an nx x ny grid,
   ;; unknown k = i * ny + j; SPD with 5 * nx * ny - 2 * (nx + ny) stored entries.
@@ -528,7 +539,7 @@
       (t
        (let* ((n (fx* nx ny))
               (nnz (fx- (fx* 5 n) (fx* 2 (fx+ nx ny))))
-              (r (poisson-fill (i32-vec-make (fx+ n 1) 0) (i32-vec-make nnz 0) (f64-vec-make nnz 0.0) 0 0 0 nx ny))
+              (r (poisson-fill (i32-vec-make (fx+ n 1) 0) (i32-vec-make nnz 0) (f64-vec-make nnz -1.0) 0 0 0 0 nx ny))
               (raw (make-csrmatrix n n (at r 0) (at r 1) (at r 2))))
          (res/Ok (if (fx>= n 64) (attach-plan raw) raw))))))
 
