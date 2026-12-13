@@ -18,9 +18,12 @@
           ((eq op 'pack) 6) ((eq op 'unpack) 7) ((eq op 'ldc) 8) ((eq op 'lookup) 9) ((eq op 'copy) 10)
           ((eq op 'cneg) 11) ((eq op 'pdbl) 12) ((eq op 'pmadd) 13) ((eq op 'invn) 14) ((eq op 'straus) 15)
           ((eq op 'comb) 16)
+          ((eq op 'p384-mul) 17) ((eq op 'p384-sqr) 18) ((eq op 'p384-add) 19) ((eq op 'p384-sub) 20)
+          ((eq op 'p384-pack) 21) ((eq op 'p384-unpack) 22) ((eq op 'p384-cmov) 23) ((eq op 'p384-mulp) 24)
+          ((eq op 'p384-isz) 25)
           (t (error (cat "ecc-vm: unknown op " (str op))))))
 
-  ;; Encode one 64-bit instruction word for field f (0 = 2^255 - 19, 1 = P-256).
+  ;; Encode one 64-bit instruction word for field f (0 = 2^255 - 19 or P-384 ops 17..25, 1 = P-256).
   ;; For ldc / lookup, pass the 0-based block slot index in a; `ecc-assemble` adds the padded base.
   (def ecc-w ((f int) (op sym) (d int) (a int) (b int) (c int) (e int)) -> int
     (+ (op-code op) (* 32 f) (* 64 d) (* 524288 a) (* 34359738368 b) (* 281474976710656 c) (* 72057594037927936 e)))
