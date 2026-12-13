@@ -507,6 +507,117 @@
          (fx= (len (vec-ref batch 0)) 1000)
          (fx= (len (vec-ref batch 63)) 1000))))
 
+;; Generates a clustered low-rank + tie-vector f32 matrix (n=300, d=64) to exercise MGS subspace pruning & seed masking.
+(def- fill-clustered-64 ((v !f32-vec) (i i64) (n i64) (d i64) (st i64)) -> !f32-vec
+  (if (fx>= i n) v
+    (let* ((c (fxmod i 6)) (base (fx* i d))
+           ((v1 !f32-vec) (fill-clustered-row v base 0 d c (fx+ st (fx* i 97)))))
+      (fill-clustered-64 v1 (fx+ i 1) n d (fxand (fx+ (fx* st 1103515245) 12345) 2147483647)))))
+
+;; Fills one d-dimensional row concentrated on 8 basis coordinates plus small noise so MGS captures high energy.
+(def- fill-clustered-row ((v !f32-vec) (base i64) (j i64) (d i64) (c i64) (st i64)) -> !f32-vec
+  (if (fx>= j d) v
+    (let* ((nx (fxand (fx+ (fx* st 1103515245) 12345) 2147483647))
+           (noise (f64* (f64/ (f64 (fx- (fxmod nx 201) 100)) 1000.0) 0.25))
+           (sig (if (fx< j 8) (f64* (f64 (fx- (fxmod (fx+ (fx* c 3) j) 7) 3)) 2.0) 0.0)))
+      (fill-clustered-row (f32-vec-set v (fx+ base j) (f64+ sig noise)) base (fx+ j 1) d c nx))))
+
+;; Copies row src into row dst of a flat d-column f32 matrix to inject exact distance ties.
+(def- copy-row-f32 ((v !f32-vec) (src i64) (dst i64) (j i64) (d i64)) -> f32-vec
+  (if (fx>= j d) v
+    (let ((val (f32-vec-ref v (fx+ src j))))
+      (copy-row-f32 (f32-vec-set v (fx+ dst j) val) src dst (fx+ j 1) d))))
+
+;; Checks exact ID, distance, and uniqueness parity between two sorted top-k AnnHit vectors.
+(def- hits-exact-eq ((a (vec ann/AnnHit)) (b (vec ann/AnnHit)) (i i64) (k i64)) -> bool
+  (if (fx>= i k) t
+    (let* ((ha (vec-ref a i)) (hb (vec-ref b i))
+           (ia (ann/annhit-id ha)) (ib (ann/annhit-id hb))
+           (da (ann/annhit-dist ha)) (db (ann/annhit-dist hb))
+           (dd (f64- da db)) (ad (if (f64< dd 0.0) (f64- 0.0 dd) dd))
+           (prev-ok (if (fx= i 0) t (not (= ia (ann/annhit-id (vec-ref a (fx- i 1))))))))
+      (if (and prev-ok (= ia ib) (f64< ad 1.0e-9))
+        (hits-exact-eq a b (fx+ i 1) k)
+        nil))))
+
+;; Compares batched exact top-k results against brute-force single-query exact top-k for every query 0..nq-1.
+(def- verify-batch-vs-single ((data f32-vec) (d i64) (qs f32-vec) (batch (vec (vec ann/AnnHit)))
+                              (k i64) (metric (or 'l2 'cosine 'dot)) (q i64) (nq i64)) -> bool
+  (if (fx>= q nq) t
+    (let* ((qrow (vec-sub qs (fx* q d) (fx* (fx+ q 1) d)))
+           (ref (must-ok "ref-exact" (ann/ann-exact-topk data d qrow k metric (ann/default-ann-limits))))
+           (got (vec-ref batch q)))
+      (if (and (fx= (len got) k) (fx= (len ref) k) (hits-exact-eq got ref 0 k))
+        (verify-batch-vs-single data d qs batch k metric (fx+ q 1) nq)
+        nil))))
+
+;; Regression: verifies MGS subspace pruning (low-rank clustered + exact ties), isotropic fallback, and parallel batch
+;; exact parity for L2, cosine, and dot metrics at n=300, d=64, k=10.
+(def- test-subspace-exact-parity () -> bool
+  (let* ((n 300) (d 64) (nq 8) (k 10) (lim (ann/default-ann-limits))
+         ((c0 !f32-vec) (fill-clustered-64 (f32-vec-make (fx* n d) 0.0) 0 n d 777123))
+         (c1 (copy-row-f32 c0 (fx* 5 d) (fx* 270 d) 0 d))
+         ((qc !f32-vec) (fill-clustered-64 (f32-vec-make (fx* nq d) 0.0) 0 nq d 999321))
+         (qc1 (copy-row-f32 qc 0 0 0 d))
+         (iso (fill-hnsw-stress (f32-vec-make (fx* n d) 0.0) 0 (fx* n d) 515151))
+         (qiso (fill-hnsw-stress (f32-vec-make (fx* nq d) 0.0) 0 (fx* nq d) 616161))
+         (b-l2 (must-ok "sub-l2" (ann/ann-exact-topk-batch c1 d qc1 k 'l2 lim)))
+         (b-l2p (must-ok "sub-l2p" (ann/ann-exact-topk-batch-par c1 d qc1 k 'l2 lim 4)))
+         (b-cos (must-ok "sub-cos" (ann/ann-exact-topk-batch c1 d qc1 k 'cosine lim)))
+         (b-dot (must-ok "sub-dot" (ann/ann-exact-topk-batch c1 d qc1 k 'dot lim)))
+         (b-iso (must-ok "sub-iso" (ann/ann-exact-topk-batch iso d qiso k 'l2 lim))))
+    (and (verify-batch-vs-single c1 d qc1 b-l2 k 'l2 0 nq)
+         (verify-batch-vs-single c1 d qc1 b-l2p k 'l2 0 nq)
+         (verify-batch-vs-single c1 d qc1 b-cos k 'cosine 0 nq)
+         (verify-batch-vs-single c1 d qc1 b-dot k 'dot 0 nq)
+         (verify-batch-vs-single iso d qiso b-iso k 'l2 0 nq))))
+
+;; Deterministic hash in [-1, 1) for (a, b).
+(def- h11 ((a i64) (b i64)) -> f64
+  (let* ((x (fxand (fx+ (fx* a 1103515245) (fx* b 12345)) 2147483647))
+         (y (fxand (fx* (fxxor x (fxshr x 13)) 1274126177) 2147483647))
+         (z (fxxor y (fxshr y 16))))
+    (f64- (f64/ (f64 (fxand z 2147483647)) 1073741824.0) 1.0)))
+
+;; Rank-8 cluster center coordinate j of cluster c.
+(def- clu-ctr ((c i64) (j i64) (r i64) (acc f64)) -> f64
+  (if (fx>= r 8) acc (clu-ctr c j (fx+ r 1) (f64+ acc (f64* (h11 (fx+ (fx* c 8) r) 17) (h11 r (fx+ j 1000)))))))
+
+;; Fills an id-ordered clustered matrix: rows i..i+15 share a rank-8 cluster center (sorted-by-cluster corpora).
+(def- fill-sorted-clusters ((v !f32-vec) (i i64) (n i64) (d i64) (j i64)) -> !f32-vec
+  (cond
+    ((fx>= i n) v)
+    ((fx>= j d) (fill-sorted-clusters v (fx+ i 1) n d 0))
+    (t (fill-sorted-clusters (f32-vec-set v (fx+ (fx* i d) j) (f64+ (f64* 10.0 (clu-ctr (fx/ i 16) j 0 0.0)) (f64* 0.5 (h11 (fx+ i 7) (fx+ j 3)))))
+                             i n d (fx+ j 1)))))
+
+;; Queries: data row (q * 37 mod n) plus 0.01 jitter.
+(def- fill-cluster-queries ((v !f32-vec) (data f32-vec) (q i64) (nq i64) (n i64) (d i64) (j i64)) -> !f32-vec
+  (cond
+    ((fx>= q nq) v)
+    ((fx>= j d) (fill-cluster-queries v data (fx+ q 1) nq n d 0))
+    (t (let ((x (f64+ (f32-vec-ref data (fx+ (fx* (fxmod (fx* q 37) n) d) j)) (f64* 0.01 (h11 (fx+ q 99) j)))))
+         (fill-cluster-queries (f32-vec-set v (fx+ (fx* q d) j) x) data q nq n d (fx+ j 1))))))
+
+;; Regression: ProjChunk pruning must not use the worst key of a partially filled beam (threads > n / kcand makes
+;; chunk 0 smaller than kcand); threads 64 and 256 must return exactly the threads=1 top-k on sorted clusters.
+(def- test-proj-partial-beam () -> bool
+  (let* ((n 2048) (d 64) (nq 32) (lim (ann/default-ann-limits))
+         (data (fill-sorted-clusters (f32-vec-make (fx* n d) 0.0) 0 n d 0))
+         (qs (fill-cluster-queries (f32-vec-make (fx* nq d) 0.0) data 0 nq n d 0))
+         (b1 (must-ok "pb-1" (ann/ann-exact-topk-batch-par data d qs 20 'l2 lim 1)))
+         (b64 (must-ok "pb-64" (ann/ann-exact-topk-batch-par data d qs 20 'l2 lim 64)))
+         (b256 (must-ok "pb-256" (ann/ann-exact-topk-batch-par data d qs 20 'l2 lim 256))))
+    (and (batch-same? b1 b64 0 nq) (batch-same? b1 b256 0 nq))))
+
+;; True when two batches hold identical (id, dist) hits for queries [q..nq).
+(def- batch-same? ((a (vec (vec ann/AnnHit))) (b (vec (vec ann/AnnHit))) (q i64) (nq i64)) -> bool
+  (cond
+    ((fx>= q nq) t)
+    ((not (fx= (len (vec-ref a q)) (len (vec-ref b q)))) nil)
+    ((not (hits-exact-eq (vec-ref a q) (vec-ref b q) 0 (len (vec-ref a q)))) nil)
+    (t (batch-same? a b (fx+ q 1) nq))))
+
 ;; Executes all crafted wide-int, binary-attack, H2/M5 regression, domain-error, and 60,000 randomized fuzz checks.
 (def main () -> str
   (let* ((lim (ann/default-ann-limits))
@@ -522,5 +633,7 @@
          (_3b (check! (test-scale-and-center-hardening blob) "scale and center hardening"))
          (_3c (check! (test-hnsw-deep-stack q8) "hnsw 600-vec O(1) Wasm32 stack"))
          (_3d (check! (test-exact-tiled-cap) "exact-tiled-chunk AnnLimits max-lanes cap"))
+         (_3e (check! (test-subspace-exact-parity) "MGS subspace pruning & tie exact parity"))
+         (_3f (check! (test-proj-partial-beam) "ProjChunk pruning with a partial beam (threads 64/256)"))
          (_4 (check! (fuzz-loop 60000 20261206 idx pqi ivf data q8 blob lim) "60000 fuzz trials")))
     "ANN_EDGE_OK 60000_FUZZ_TRIALS 0_RAISES ALL_TESTS_PASSED"))

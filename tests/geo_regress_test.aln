@@ -523,6 +523,93 @@
             (want (and (fx= (len p-opp) 2) (f64= (f64-vec-ref p-opp 0) 0.0) (f64= (f64-vec-ref p-opp 1) 0.0))
                   "opposite 1e308 points centroid")))))
 
+;; Generates n boxes with intentional 6-way X/Y tie clusters to exercise 55-bit STR radix tie-run fixups & fanout=16.
+(def- mk-tie-boxes ((i i64) (n i64) (out !f64-vec) (s i64)) -> f64-vec
+  (if (fx>= i n) out
+    (let* ((s1 (fxand (fx+ (fx* s 1103515245) 12345) 2147483647))
+           (s2 (fxand (fx+ (fx* s1 1103515245) 12345) 2147483647))
+           (x0 (if (fx< i 30) (f64 (fx/ i 6)) (f64/ (f64 (fxmod s1 1000)) 10.0)))
+           (y0 (if (fx< i 30) (f64 (fxmod i 6)) (f64/ (f64 (fxmod s2 1000)) 10.0)))
+           (o (fxshl i 2))
+           ((v1 !f64-vec) (f64-vec-set (f64-vec-set out o x0) (fx+ o 1) y0))
+           ((v2 !f64-vec) (f64-vec-set (f64-vec-set v1 (fx+ o 2) (f64+ x0 1.5)) (fx+ o 3) (f64+ y0 1.5))))
+      (mk-tie-boxes (fx+ i 1) n v2 s2))))
+
+;; Brute-force box overlap count over flat 4-lane boxes for exact R-tree parity.
+(def- brute-box-count ((bs f64-vec) (i i64) (n i64) (x0 f64) (y0 f64) (x1 f64) (y1 f64) (acc i64)) -> i64
+  (if (fx>= i n) acc
+    (let* ((o (fxshl i 2))
+           (hit (and (not (f64< (f64-vec-ref bs (fx+ o 2)) x0)) (not (f64> (f64-vec-ref bs o) x1))
+                     (not (f64< (f64-vec-ref bs (fx+ o 3)) y0)) (not (f64> (f64-vec-ref bs (fx+ o 1)) y1)))))
+      (brute-box-count bs (fx+ i 1) n x0 y0 x1 y1 (if hit (fx+ acc 1) acc)))))
+
+;; Generates n deterministic scattered 2D points crossing the n>=1024 compact 31-bit i32 radial radix threshold.
+(def- mk-rad32-pts ((i i64) (n i64) (out !f64-vec) (s i64)) -> f64-vec
+  (if (fx>= i n) out
+    (let* ((s1 (fxand (fx+ (fx* s 1103515245) 12345) 2147483647))
+           (s2 (fxand (fx+ (fx* s1 1103515245) 12345) 2147483647))
+           (o (fxshl i 1))
+           ((v1 !f64-vec) (f64-vec-set out o (f64/ (f64 (fxmod s1 100000)) 100.0)))
+           ((v2 !f64-vec) (f64-vec-set v1 (fx+ o 1) (f64/ (f64 (fxmod s2 100000)) 100.0))))
+      (mk-rad32-pts (fx+ i 1) n v2 s2))))
+
+;; Regression: exercises 55-bit STR radix tie clusters, fanout=16 vs fanout=4 bbox/kNN parity, extreme-scale hypot kNN,
+;; and Delaunay n=1060 compact 31-bit i32 radix sort + interleaved [tri,half] layout + subnormal scan-bbox-tiny.
+(def- check-rtree-delaunay-opt () -> str
+  (let* ((nb 260)
+         (bs (mk-tie-boxes 0 nb (f64-vec-make (fxshl nb 2) 0.0) 1337))
+         (lim (rt/rtree-default-limits))
+         (t16 (match (rt/rtree-build-opts bs 16 lim) ((r/Ok x) x) ((r/Err e) (error e))))
+         (t4 (match (rt/rtree-build-opts bs 4 lim) ((r/Ok x) x) ((r/Err e) (error e))))
+         (b-ref (brute-box-count bs 0 nb 10.0 10.0 60.0 60.0 0))
+         (b-c16 (rt/rtree-count-bbox t16 10.0 10.0 60.0 60.0))
+         (b-q16 (rt/rtree-query-bbox t16 10.0 10.0 60.0 60.0))
+         (k16 (rt/rtree-knn t16 25.0 25.0 12))
+         (k4 (rt/rtree-knn t4 25.0 25.0 12))
+         (big-bs (f64-vec-from-list (list 1.0e145 1.0e145 2.0e145 2.0e145 -3.0e145 -3.0e145 -2.0e145 -2.0e145
+                                          5.0e145 5.0e145 6.0e145 6.0e145)))
+         (tbig (match (rt/rtree-build-opts big-bs 4 lim) ((r/Ok x) x) ((r/Err e) (error e))))
+         (kbig (rt/rtree-knn tbig 1.2e145 1.2e145 2))
+         (pts1060 (mk-rad32-pts 0 1060 (f64-vec-make 2120 0.0) 4242))
+         (dt-ok (delaunay-ok? pts1060))
+         (tiny-pts (f64-vec-from-list (list 0.0 0.0 1.0e-305 0.0 0.0 1.0e-305 1.0e-305 1.0e-305 0.5e-305 0.4e-305)))
+         (dt-tiny (delaunay-ok? tiny-pts)))
+    (all-of (list (want (fx= b-c16 b-ref) "rtree count-bbox mismatch vs brute")
+                  (want (fx= (len b-q16) b-ref) "rtree query-bbox len mismatch vs brute")
+                  (want (and (fx= (len k16) 12) (equal k16 k4)) "rtree knn fanout=16 vs fanout=4 mismatch")
+                  (want (and (fx= (len kbig) 2) (fx= (i32-vec-ref kbig 0) 0)) "rtree extreme 1e145 hypot knn mismatch")
+                  (want dt-ok "delaunay n=1060 compact i32 radix check failed")
+                  (want dt-tiny "delaunay subnormal 1e-305 check failed")))))
+
+;; Fills n interleaved points with x = x0 and y = (i mod 3) * y-step.
+(def- rt-degen-pts ((v !f64-vec) (i i64) (n i64) (x0 f64) (ys f64)) -> !f64-vec
+  (if (fx>= i n) v
+    (rt-degen-pts (f64-vec-set (f64-vec-set v (fx* i 2) x0) (fx+ (fx* i 2) 1) (f64* ys (f64 (fxmod i 3)))) (fx+ i 1) n x0 ys)))
+
+;; Number of distinct ids in v (ids < n).
+(def- rt-distinct ((v i32-vec) (i i64) (m !u8-vec) (acc i64)) -> i64
+  (if (fx>= i (len v)) acc
+    (let* ((id (i32-vec-ref v i)) (was (u8-vec-ref m id)))
+      (rt-distinct v (fx+ i 1) (u8-vec-set m id 1) (if (fx= was 0) (fx+ acc 1) acc)))))
+
+;; One degenerate STR build: every id must come back exactly once from a whole-bounds window and from k-NN k = n.
+(def- rt-degen-case ((n i64) (x0 f64) (ys f64)) -> str
+  (match (rt/rtree-build-points (rt-degen-pts (f64-vec-make (fx* n 2) 0.0) 0 n x0 ys))
+    ((r/Err e) (cat "build " e))
+    ((r/Ok tr)
+     (let* ((b (rt/rtree-bounds tr))
+            (q (rt/rtree-query-bbox tr (f64-vec-ref b 0) (f64-vec-ref b 1) (f64-vec-ref b 2) (f64-vec-ref b 3)))
+            (kn (rt/rtree-knn tr x0 0.0 n))
+            (dq (rt-distinct q 0 (u8-vec-make n 0) 0))
+            (dk (rt-distinct kn 0 (u8-vec-make n 0) 0)))
+       (if (and (fx= (len q) n) (fx= dq n) (fx= dk n)) ""
+         (cat "n=" (str n) " ys=" (str ys) " window " (str dq) "/" (str (len q)) " knn " (str dk) " distinct"))))))
+
+;; Regression: STR Y-slice 2/3-pass radix sorts (all-identical centers, subnormal Y spans) keep every id exactly once.
+(def- check-rtree-degenerate-ysort () -> str
+  (let ((a (rt-degen-case 2049 1.0 0.0)) (b (rt-degen-case 4097 -122.4 0.0)) (c (rt-degen-case 4097 1.0 5.0e-324)))
+    (cat a (if (equal b "") "" (cat " " b)) (if (equal c "") "" (cat " " c)))))
+
 ;; Runs one named check under xa-try ("" on success).
 (def- run-check ((name str)) -> str (!io !fs-ro !try)
   (let ((res (xa-try (lambda () (cond ((equal name "c1") (check-c1)) ((equal name "c2") (check-c2)) ((equal name "c3") (check-c3))
@@ -535,13 +622,15 @@
                                       ((equal name "wasm-stack") (check-wasm-stack))
                                       ((equal name "extreme-scale") (check-extreme-scale))
                                       ((equal name "codec-depth-stack") (check-codec-depth-stack))
-                                      ((equal name "cross-and-centroid") (check-cross-and-centroid)) (t "unknown check"))))))
+                                      ((equal name "cross-and-centroid") (check-cross-and-centroid))
+                                      ((equal name "rtree-delaunay-opt") (check-rtree-delaunay-opt))
+                                      ((equal name "rtree-degenerate-ysort") (check-rtree-degenerate-ysort)) (t "unknown check"))))))
     (if (eq (at res 0) 'ok) (at res 1) (cat "raised: " (str (at res 1))))))
 
 ;; Every check name.
 (def- names () -> (list str)
   (list "c1" "c2" "c3" "h1" "h2" "h3" "h4" "h5" "h6" "m1" "m2" "m3" "l2" "l3" "rtree-hard" "rtree-str-stack" "wasm-stack"
-        "extreme-scale" "codec-depth-stack" "cross-and-centroid"))
+        "extreme-scale" "codec-depth-stack" "cross-and-centroid" "rtree-delaunay-opt" "rtree-degenerate-ysort"))
 
 ;; Runs the checks, printing one line each; returns the failing names.
 (def- run-all ((ns (list str)) (bad (list str))) -> (list str) (!io !fs-ro !try)
