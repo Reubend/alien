@@ -133,7 +133,7 @@
   (cat "#define _POSIX_C_SOURCE 200809L\n"
        "#include <arpa/inet.h>\n#include <netinet/in.h>\n"
        "#include <signal.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n"
-       "#include <sys/socket.h>\n#include <sys/un.h>\n#include <sys/wait.h>\n#include <unistd.h>\n"
+       "#include <sys/socket.h>\n#include <sys/un.h>\n#include <sys/wait.h>\n#include <time.h>\n#include <unistd.h>\n"
        "static int g_fail_sync_nth = 0;\n"
        "static int g_fail_pop_nth = 0;\n"
        "static int g_fail_ev_free_nth = 0;\n"
@@ -267,6 +267,11 @@
        "    return WIFEXITED(ws) ? WEXITSTATUS(ws) : 1;\n}\n"
        "int main(int argc, char **argv) {\n"
        "    if (argc == 2 && strcmp(argv[1], \"--free-port\") == 0) return print_free_port();\n"
+       "    if (argc == 4 && strcmp(argv[1], \"--clear-after-ms\") == 0) {\n"
+       "        long ms = strtol(argv[2], NULL, 10);\n"
+       "        struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };\n"
+       "        nanosleep(&ts, NULL); unlink(argv[3]); return 0;\n"
+       "    }\n"
        "    setenv(\"ALIEN_ML_SHM\", \"0\", 1);\n"
        "    setenv(\"ALIEN_ML_ALLOW_MOCK\", \"1\", 1);\n"
        "    setenv(\"ALIEN_ML_CUDA_LIB\", \"" cu-so "\", 1);\n"
@@ -1857,6 +1862,121 @@
               (stop-mock-sess! sess "g2epg-r1")
               0)))))))
 
+;; Worker for C-runtime stream hardening regressions (PT_AR_RANGE compute-join event fail-closed,
+;; aborted NCCL PG bounded cuStreamQuery in NCCL_COMM_SYNC, and pool-overflow lane cuStreamQuery).
+(def- run-g2e-c-rt-worker! ((launcher str) (rank i64) (port i64) (call-log str) (busy-file str)
+                            (nccl-log str) (pdir str) (mode str))
+  -> i64 (!io !fs !fs-ro !net !exec !try)
+  (let* ((sess (must "g2ecrt-start" (rt/rt-start-device launcher "cuda" 0)))
+         (mesh (init-mock-nccl-mesh! sess rank port (cat "m15_g2e_crt_" mode) nil))
+         (wpg (get mesh "world-pg")))
+    (cond
+      ((fx= rank 0)
+       (progn (cp/cp-destroy-mesh! sess mesh) (stop-mock-sess! sess "g2ecrt-r0") 0))
+      ((equal mode "probe-ev")
+       (let ((h (must "g2ecrt-fill" (rt/rt-fill sess 'f32 16 1.0))))
+         (sh/write-atomic (sh/path-join pdir "crt_e0.txt") (str (count-mock-calls call-log "cuEventCreate")) 384)
+         (must "g2ecrt-free" (rt/rt-free sess h))
+         (cp/cp-destroy-mesh! sess mesh)
+         (stop-mock-sess! sess "g2ecrt-probe")
+         0))
+      ((or (equal mode "ar-pre") (equal mode "ar-post"))
+       (let* ((h (must "g2ecrt-fill" (rt/rt-fill sess 'f32 16 1.0)))
+              (_tr (sh/write-atomic nccl-log "" 384))
+              (r (rt/rt-rpc sess (cat "PT_AR_RANGE " (str wpg) " " (str h) " 16 sum 0")))
+              (want (if (equal mode "ar-pre") "range_pre_ev" "range_post_ev"))
+              (nlog (sh/read-file-or nccl-log "")))
+         (check (cat "G2e-" mode " fails closed with ERR_CUDA_OP + " want " got=" (str r))
+                (and (pairp r) (eq (car r) 'err)
+                     (s/contains (str (cdr r)) "ERR_CUDA_OP")
+                     (s/contains (str (cdr r)) want)))
+         (check (cat "G2e-" mode " ZERO ncclAllReduce launched on event failure")
+                (not (s/contains nlog "ncclAllReduce")))
+         (must "g2ecrt-free" (rt/rt-free sess h))
+         (sh/write-atomic (sh/path-join pdir (cat "crt_" mode ".ok")) "ok" 384)
+         (cp/cp-destroy-mesh! sess mesh)
+         (stop-mock-sess! sess (cat "g2ecrt-" mode))
+         0))
+      ((equal mode "aborted-pg")
+       (let* ((h (must "g2ecrt-fill" (rt/rt-fill sess 'f32 16 1.0)))
+              (_ar (must "g2ecrt-lane" (cst/nccl-allreduce-async! sess wpg h h "sum" 0 0)))
+              (_b1 (sh/write-atomic busy-file "1" 384))
+              (clr (proc-spawn (list launcher "--clear-after-ms" "80" busy-file)))
+              (rd (rt/rt-dist-allreduce-into sess wpg 99 "sum" h h))
+              (_cw (proc-wait clr))
+              (rp (rt/rt-rpc sess "PING")))
+         (check (cat "G2e-aborted-pg DIST_ALLREDUCE aborted cleanly got=" (str rd))
+                (and (pairp rd) (eq (car rd) 'err) (s/contains (str (cdr rd)) "ERR_DIST_TIMEOUT")))
+         (check (cat "G2e-aborted-pg session stays unpoisoned got=" (str rp))
+                (and (pairp rp) (eq (car rp) 'ok)))
+         (sh/write-atomic busy-file "1" 384)
+         (sh/write-atomic call-log "" 384)
+         (let ((rc (cst/nccl-comm-sync! sess))
+               (nq (count-mock-calls call-log "cuStreamQuery"))
+               (ns (count-mock-calls call-log "cuStreamSynchronize")))
+           (sh/rm-rf busy-file)
+           (check (cat "G2e-aborted-pg NCCL_COMM_SYNC returns ERR_DIST_TIMEOUT got=" (str rc))
+                  (and (pairp rc) (eq (car rc) 'err) (s/contains (str (cdr rc)) "ERR_DIST_TIMEOUT")))
+           (check (cat "G2e-aborted-pg uses bounded cuStreamQuery (nq=" (str nq) " ns=" (str ns) ")")
+                  (and (fx> nq 0) (fx= ns 0)))
+           (must "g2ecrt-sync-ok" (cst/nccl-comm-sync! sess))
+           (must "g2ecrt-free" (rt/rt-free sess h))
+           (sh/write-atomic (sh/path-join pdir "crt_aborted.ok") "ok" 384)
+           (cp/cp-destroy-mesh! sess mesh)
+           (stop-mock-sess! sess "g2ecrt-aborted")
+           0)))
+      (t
+       (let* ((hs (alloc-slot-fillers! sess 2049 nil))
+              (h0 (car hs))
+              (_ar (must "g2ecrt-pool-lane" (cst/nccl-allreduce-async! sess wpg h0 h0 "sum" 0 0)))
+              (_f2048 (free-handles! sess (cdr hs))))
+         (sh/write-atomic call-log "" 384)
+         (must "g2ecrt-pool-overflow-free" (rt/rt-free sess h0))
+         (let ((nq (count-mock-calls call-log "cuStreamQuery"))
+               (nf (count-mock-calls call-log "cuMemFree_v2")))
+           (check (cat "G2e-pool-lane queries comm_stream + lane[0] (nq=" (str nq) " nf=" (str nf) ")")
+                  (and (fx>= nq 2) (fx= nf 1)))
+           (sh/write-atomic (sh/path-join pdir "crt_pool.ok") "ok" 384)
+           (cp/cp-destroy-mesh! sess mesh)
+           (stop-mock-sess! sess "g2ecrt-pool")
+           0))))))
+
+;; Spawns the C-runtime stream hardening regressions under Group 2e.
+(def- run-g2e-c-rt-cases! ((self-bin str) (launcher str) (tmpdir str))
+  -> bool (!io !fs !fs-ro !exec !try)
+  (let* ((pdir (sh/path-join tmpdir "g2ecrt"))
+         (_mk (sh/mkdir-p pdir))
+         (clog (sh/path-join pdir "calls.log"))
+         (nlog (sh/path-join pdir "nccl.log"))
+         (bfile (sh/path-join pdir "busy.flag"))
+         (e0 (list "ALIEN_ML_DIST_FAST_EXCHANGE=0"))
+         (ex (list "--call-log" clog "--busy-file" bfile "--nccl-log" nlog "--dir" pdir)))
+    (run-worker-pair! "G2e-crt-probe" self-bin launcher "g2e-c-rt" e0
+      (append e0 (list (cat "ALIEN_ML_MOCK_CUDA_LOG=" clog))) (append ex (list "--mode" "probe-ev")))
+    (let* ((e0-opt (s/parse-int-strict (s/trim (sh/read-file-or (sh/path-join pdir "crt_e0.txt") "0"))))
+           (base-e (if (null e0-opt) 0 e0-opt)))
+      (run-worker-pair! "G2e-crt-pre" self-bin launcher "g2e-c-rt" e0
+        (append e0 (list (cat "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_CREATE_NTH=" (str (fx+ base-e 1)))
+                         (cat "ALIEN_ML_MOCK_NCCL_LOG=" nlog)))
+        (append ex (list "--mode" "ar-pre")))
+      (check "G2e-crt-pre marker written" (sh/file-p (sh/path-join pdir "crt_ar-pre.ok")))
+      (run-worker-pair! "G2e-crt-post" self-bin launcher "g2e-c-rt" e0
+        (append e0 (list (cat "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_CREATE_NTH=" (str (fx+ base-e 2)))
+                         (cat "ALIEN_ML_MOCK_NCCL_LOG=" nlog)))
+        (append ex (list "--mode" "ar-post")))
+      (check "G2e-crt-post marker written" (sh/file-p (sh/path-join pdir "crt_ar-post.ok")))
+      (run-worker-pair! "G2e-crt-aborted" self-bin launcher "g2e-c-rt" e0
+        (append e0 (list "ALIEN_ML_NCCL_TIMEOUT_MS=20" (cat "ALIEN_ML_MOCK_CUDA_BUSY_FILE=" bfile)
+                         (cat "ALIEN_ML_MOCK_CUDA_LOG=" clog)))
+        (append ex (list "--mode" "aborted-pg")))
+      (sh/rm-rf bfile)
+      (check "G2e-crt-aborted marker written" (sh/file-p (sh/path-join pdir "crt_aborted.ok")))
+      (run-worker-pair! "G2e-crt-pool" self-bin launcher "g2e-c-rt" e0
+        (append e0 (list (cat "ALIEN_ML_MOCK_CUDA_LOG=" clog)))
+        (append ex (list "--mode" "pool-lane")))
+      (check "G2e-crt-pool marker written" (sh/file-p (sh/path-join pdir "crt_pool.ok")))
+      t)))
+
 ;; Spawns Group 2e pending-collective zero-premature-reuse suite (cp-engine-free!, ring-attn-free!,
 ;; world=1 mixed, per-PG nccl_comm_stream, CP=1 world=2 BUSY_FILE, and world=2 TP=2 tail OOM).
 (def- run-group2e-pending! ((self-bin str) (launcher str) (env-file str) (tmpdir str))
@@ -1879,7 +1999,8 @@
     (sh/rm-rf busy-file)
     (check "G2e-pg-comm result marker written" (sh/file-p (sh/path-join pdir "g2epg.ok")))
     (run-g2e-w2-logits-sync-fail! self-bin launcher tmpdir)
-    (print "  [PASS] Group 2e: Pending-collective (shared + per-PG comm_stream) zero-reuse & world=2 rollback OK")
+    (run-g2e-c-rt-cases! self-bin launcher tmpdir)
+    (print "  [PASS] Group 2e: Pending-collective (shared + per-PG comm_stream) zero-reuse, C-rt lane/abort & world=2 rollback OK")
     t))
 
 ;; Spawns Group 2d (world=2 TP=2 mock-NCCL cp-engine-free!), Group 2e (pending-collective), and Group 4.
@@ -1954,6 +2075,10 @@
        (run-g2e-w2-logits-worker! launcher rk pt-num (arg-get args "--ev-log" "")
                                   (arg-get args "--call-log" "") (arg-get args "--busy-file" "")
                                   pdir (arg-get args "--mode" "probe")))
+      ((equal wmode "g2e-c-rt")
+       (run-g2e-c-rt-worker! launcher rk pt-num (arg-get args "--call-log" "")
+                             (arg-get args "--busy-file" "") (arg-get args "--nccl-log" "")
+                             pdir (arg-get args "--mode" "probe-ev")))
       ((equal wmode "g4-nccl")
        (run-g4-nccl-preflight-worker! launcher rk pt-num (arg-get args "--nccl-log" "") pdir))
       ((equal wmode "g4-pad-free")
