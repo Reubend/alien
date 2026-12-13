@@ -1662,12 +1662,17 @@ pub fn xae_rev_append<A>(rxs: Vec<A>, tail_2: Vec<A>) -> Vec<A> {
 pub fn xae_split_contracts_loop(forms: Val, reqs_rev: Val, ens_rev: Val, decs_rev: Val) -> Val {
     if (pairp(forms) && pairp(tail(forms)) && pairp(head(forms)) && symbolp(head(head(forms)))) {
         let hd = string_downcase(head(head(forms)).to_string());
-        if (hd == "requires") {
-            xae_split_contracts_loop(tail(forms), xae_rev_append(tail(head(forms)), reqs_rev), ens_rev, decs_rev)
-        } else if (hd == "ensures") {
-            xae_split_contracts_loop(tail(forms), reqs_rev, xae_rev_append(tail(head(forms)), ens_rev), decs_rev)
-        } else if (hd == "decreases") {
-            xae_split_contracts_loop(tail(forms), reqs_rev, ens_rev, xae_rev_append(tail(head(forms)), decs_rev))
+        let tail_2 = tail(head(forms));
+        if ((hd == "requires") || (hd == "ensures") || (hd == "decreases")) {
+            if (!al_truthy(&(xae_proper_list_p(tail_2)))) {
+                xae_raise("Malformed expression: improper argument list")
+            } else if (hd == "requires") {
+                xae_split_contracts_loop(tail(forms), xae_rev_append(tail_2, reqs_rev), ens_rev, decs_rev)
+            } else if (hd == "ensures") {
+                xae_split_contracts_loop(tail(forms), reqs_rev, xae_rev_append(tail_2, ens_rev), decs_rev)
+            } else {
+                xae_split_contracts_loop(tail(forms), reqs_rev, ens_rev, xae_rev_append(tail_2, decs_rev))
+            }
         } else {
             vec![reverse(reqs_rev), reverse(ens_rev), reverse(decs_rev), forms]
         }
@@ -2845,7 +2850,7 @@ pub fn xae_promote_data_variants(vs: Val, smap: Val, tpset: Val, acc: Val) -> Va
 /// Normalizes both (struct S (f1 f2)) and (struct S f1 f2) field-list syntaxes into a uniform field list,
 /// auto-promoting bare 0-arity declared/builtin/type-param field specs to typed `(name Type)` pairs.
 pub fn xae_defstruct_raw_fields(r2: Val, tpset: Val, smap: Val) -> Val {
-    let raw = (if r2.is_none() { None } else { (if al_truthy(&(xae_t21a_carrier_r2_p(r2))) { xae_t21a_unwrap_carrier_r2(r2) } else { (if (tail(r2).is_none() && (head(r2).is_none() || pairp(head(r2)))) { {
+    let raw = (if (!pairp(r2)) { r2 } else { (if al_truthy(&(xae_t21a_carrier_r2_p(r2))) { xae_t21a_unwrap_carrier_r2(r2) } else { (if (tail(r2).is_none() && (head(r2).is_none() || pairp(head(r2)))) { {
         let f0 = head(r2);
         if f0.is_none() {
             None

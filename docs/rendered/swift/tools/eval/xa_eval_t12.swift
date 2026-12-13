@@ -944,7 +944,7 @@ func xaeT12CaseKeys(_ cls: Any?, _ acc: Any?, _ dflt: Any?) -> Any? {
                     return (s == "else" || s == "t")
                 }())) {
                 return xaeT12CaseKeys(cls.1, acc, true)
-            } else if pairp(chd) {
+            } else if (pairp(chd) && xaeProperListP(chd) != nil) {
                 return xaeT12CaseKeys(cls.1, xaeRevAppend(chd, acc), dflt)
             } else if chd == nil {
                 return xaeT12CaseKeys(cls.1, acc, dflt)
@@ -1708,7 +1708,7 @@ func xaeT12QqPushVec(_ v: Any?, _ i: Int64, _ d: Int64, _ stk: Any?) -> Any? {
     if i < 0 {
         return stk
     } else {
-        return xaeT12QqPushVec(v, i - 1, d, ((v[i], d), stk))
+        return xaeT12QqPushVec(v, i - 1, d, ((v[Int(i)], d), stk))
     }
 }
 
@@ -4121,7 +4121,7 @@ func xaeT12VecOnto(_ v: Any?, _ i: Int64, _ stk: Any?) -> Any? {
     if i < 0 {
         return stk
     } else {
-        return xaeT12VecOnto(v, i - 1, (v[i], stk))
+        return xaeT12VecOnto(v, i - 1, (v[Int(i)], stk))
     }
 }
 

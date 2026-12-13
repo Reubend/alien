@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 35 fns, 0 structs | 35 effectful]
+// [Alien pure view (go) | 36 fns, 0 structs | 36 effectful]
 // effects: sys-exec=3
 package alien
 
@@ -3760,6 +3760,35 @@ func xaeParityNanMapAndRawVecGuards() bool {
 		)))
 }
 
+// Verifies malformed dotted-list module, struct, and contract forms raise clean errors instead of unhandled host crashes.
+// local
+// !caps: (!io !fs !net !exec !actors !jit !try)
+func xaeParityMalformedDottedForms() bool {
+	return (alTruthy(xaeCheckErrorMsg("dotted-module-tail", "(module m (def f () 1) . bad)", "Module error")) &&
+		alTruthy(xaeCheckErrorMsg("dotted-struct-tail", "(struct S . bad)", "Struct error")) &&
+		alTruthy(xaeCheckErrorMsg("dotted-defstruct-tail", "(defstruct S . bad)", "Struct error")) &&
+		alTruthy(xaeCheckErrorMsg(
+			"dotted-requires-clause",
+			"(def f (x) (requires (> x 0) . bad) x)",
+			"improper argument list",
+		)) &&
+		alTruthy(xaeCheckErrorMsg(
+			"dotted-ensures-clause",
+			"(def f (x) (ensures (> result 0) . bad) x)",
+			"improper argument list",
+		)) &&
+		alTruthy(xaeCheckErrorMsg(
+			"dotted-decreases-clause",
+			"(def f (x) (decreases . x) x)",
+			"improper argument list",
+		)) &&
+		alTruthy(xaeCheckErrorMsg(
+			"dotted-impl-decreases-clause",
+			"(trait (Show a) (m ((x a)) -> i64)) (impl (Show i64) (def m ((x i64)) -> i64 (decreases . x) 0))",
+			"improper argument list",
+		)))
+}
+
 // Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 // typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 // !caps: (!io !fs !net !exec !actors !jit !try)
@@ -3774,39 +3803,44 @@ func xaeParityT7Types() any {
 						xaeParityNanMapAndRawVecGuards(),
 						func() any {
 							return alAnd(
-								xaeParityT7TypesNullableTupleFuture(),
+								xaeParityMalformedDottedForms(),
 								func() any {
 									return alAnd(
-										xaeParityT7TypesEffects(),
+										xaeParityT7TypesNullableTupleFuture(),
 										func() any {
 											return alAnd(
-												xaeParityT7TypesTypedBinders(),
+												xaeParityT7TypesEffects(),
 												func() any {
 													return alAnd(
-														xaeParityT7TypesTypedReturnRegressions(),
+														xaeParityT7TypesTypedBinders(),
 														func() any {
 															return alAnd(
-																xaeParityT7TypesTypedRepresentationGuards(),
+																xaeParityT7TypesTypedReturnRegressions(),
 																func() any {
 																	return alAnd(
-																		xaeParityT7TypesRawStructs(),
+																		xaeParityT7TypesTypedRepresentationGuards(),
 																		func() any {
 																			return alAnd(
-																				xaeParityT7TypesWave8Eval(),
+																				xaeParityT7TypesRawStructs(),
 																				func() any {
 																					return alAnd(
-																						xaeParityT7TypesWave8Review(),
+																						xaeParityT7TypesWave8Eval(),
 																						func() any {
 																							return alAnd(
-																								xaeParityT7TypesUnionsAndPids(),
+																								xaeParityT7TypesWave8Review(),
 																								func() any {
 																									return alAnd(
-																										xaeParityT7TypesTypedRest(),
+																										xaeParityT7TypesUnionsAndPids(),
 																										func() any {
 																											return alAnd(
-																												xaeParityT7TypesEffectHeaders(),
+																												xaeParityT7TypesTypedRest(),
 																												func() any {
-																													return xaeParityT7TypesVectorLengthsAndAliases()
+																													return alAnd(
+																														xaeParityT7TypesEffectHeaders(),
+																														func() any {
+																															return xaeParityT7TypesVectorLengthsAndAliases()
+																														},
+																													)
 																												},
 																											)
 																										},

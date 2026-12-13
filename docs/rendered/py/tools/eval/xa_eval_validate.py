@@ -1232,7 +1232,7 @@ def xae_mac_bind_ps(ps, lex):
 
 # Fast-path check testing whether a program (including inside modules) defines any defmacro.
 def xae_has_defmacro_p(forms):
-    if (forms is None):
+    if (not pairp(forms)):
         return None
     elif (pairp(head(forms)) and symbolp(head(head(forms)))):
         hn = string_downcase(str(head(head(forms))))

@@ -3406,15 +3406,16 @@ fun xalSplitRetRefinementWith(rawret: Any?, tmap: Any?): Any? {
 fun xalSplitContractsLoop(forms: Any?, reqsRev: Any?, ensRev: Any?, decsRev: Any?): Any? {
     if (pairp(forms) && pairp(forms.second) && pairp(forms.first) && symbolp(forms.first.first)) {
         val hd = stringDowncase(forms.first.first.toString())
+        val tail = forms.first.second
         when {
-            hd == "requires" -> {
-                return xalSplitContractsLoop(forms.second, xalRevAppend(forms.first.second, reqsRev), ensRev, decsRev)
+            (hd == "requires" && xalProperListP(tail)) -> {
+                return xalSplitContractsLoop(forms.second, xalRevAppend(tail, reqsRev), ensRev, decsRev)
             }
-            hd == "ensures" -> {
-                return xalSplitContractsLoop(forms.second, reqsRev, xalRevAppend(forms.first.second, ensRev), decsRev)
+            (hd == "ensures" && xalProperListP(tail)) -> {
+                return xalSplitContractsLoop(forms.second, reqsRev, xalRevAppend(tail, ensRev), decsRev)
             }
-            hd == "decreases" -> {
-                return xalSplitContractsLoop(forms.second, reqsRev, ensRev, xalRevAppend(forms.first.second, decsRev))
+            (hd == "decreases" && xalProperListP(tail)) -> {
+                return xalSplitContractsLoop(forms.second, reqsRev, ensRev, xalRevAppend(tail, decsRev))
             }
             else -> {
                 return listOf(reverse(reqsRev), reverse(ensRev), reverse(decsRev), forms)

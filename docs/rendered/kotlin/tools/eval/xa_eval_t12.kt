@@ -1046,7 +1046,7 @@ fun xaeT12CaseKeys(cls: Any?, acc: Any?, dflt: Any?): Any? {
                     }) -> {
                     return xaeT12CaseKeys(cls.second, acc, true)
                 }
-                pairp(chd) -> {
+                (pairp(chd) && xaeProperListP(chd) != null) -> {
                     return xaeT12CaseKeys(cls.second, xaeRevAppend(chd, acc), dflt)
                 }
                 chd == null -> {

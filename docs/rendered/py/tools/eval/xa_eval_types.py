@@ -1460,12 +1460,16 @@ def xae_rev_append[A](rxs: list[A], tail_2: list[A]) -> list[A]:
 def xae_split_contracts_loop(forms, reqs_rev, ens_rev, decs_rev):
     if (pairp(forms) and pairp(tail(forms)) and pairp(head(forms)) and symbolp(head(head(forms)))):
         hd = string_downcase(str(head(head(forms))))
-        if al_equal(hd, "requires"):
-            return xae_split_contracts_loop(tail(forms), xae_rev_append(tail(head(forms)), reqs_rev), ens_rev, decs_rev)
-        elif al_equal(hd, "ensures"):
-            return xae_split_contracts_loop(tail(forms), reqs_rev, xae_rev_append(tail(head(forms)), ens_rev), decs_rev)
-        elif al_equal(hd, "decreases"):
-            return xae_split_contracts_loop(tail(forms), reqs_rev, ens_rev, xae_rev_append(tail(head(forms)), decs_rev))
+        tail_2 = tail(head(forms))
+        if (al_equal(hd, "requires") or al_equal(hd, "ensures") or al_equal(hd, "decreases")):
+            if (not al_truthy(xae_proper_list_p(tail_2))):
+                return xae_raise("Malformed expression: improper argument list")
+            elif al_equal(hd, "requires"):
+                return xae_split_contracts_loop(tail(forms), xae_rev_append(tail_2, reqs_rev), ens_rev, decs_rev)
+            elif al_equal(hd, "ensures"):
+                return xae_split_contracts_loop(tail(forms), reqs_rev, xae_rev_append(tail_2, ens_rev), decs_rev)
+            else:
+                return xae_split_contracts_loop(tail(forms), reqs_rev, ens_rev, xae_rev_append(tail_2, decs_rev))
         else:
             return [reverse(reqs_rev), reverse(ens_rev), reverse(decs_rev), forms]
     else:
@@ -2498,7 +2502,7 @@ def xae_promote_data_variants(vs, smap, tpset, acc):
 # Normalizes both (struct S (f1 f2)) and (struct S f1 f2) field-list syntaxes into a uniform field list,
 # auto-promoting bare 0-arity declared/builtin/type-param field specs to typed `(name Type)` pairs.
 def xae_defstruct_raw_fields(r2, tpset, smap):
-    raw = (None if (r2 is None) else (xae_t21a_unwrap_carrier_r2(r2) if al_truthy(xae_t21a_carrier_r2_p(r2)) else ((
+    raw = (r2 if (not pairp(r2)) else (xae_t21a_unwrap_carrier_r2(r2) if al_truthy(xae_t21a_carrier_r2_p(r2)) else ((
         lambda f0:
             (None if (f0 is None) else ([f0] if (symbolp(head(f0)) and
                 pairp(tail(f0)) and

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 35 fns, 0 structs | 35 effectful]
+// [Alien pure view (cpp) | 36 fns, 0 structs | 36 effectful]
 // effects: sys-exec=3
 
 #include <any>
@@ -4353,6 +4353,39 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
     )));
 }
 
+/// Verifies malformed dotted-list module, struct, and contract forms raise clean errors instead of unhandled host crashes.
+// local
+// effects: (!io !fs !net !exec !actors !jit !try)
+[[nodiscard]] bool xae_parity_malformed_dotted_forms() {
+  return (al_truthy(xae_check_error_msg(
+      "dotted-module-tail",
+      "(module m (def f () 1) . bad)",
+      "Module error"
+    )) &&
+    al_truthy(xae_check_error_msg("dotted-struct-tail", "(struct S . bad)", "Struct error")) &&
+    al_truthy(xae_check_error_msg("dotted-defstruct-tail", "(defstruct S . bad)", "Struct error")) &&
+    al_truthy(xae_check_error_msg(
+      "dotted-requires-clause",
+      "(def f (x) (requires (> x 0) . bad) x)",
+      "improper argument list"
+    )) &&
+    al_truthy(xae_check_error_msg(
+      "dotted-ensures-clause",
+      "(def f (x) (ensures (> result 0) . bad) x)",
+      "improper argument list"
+    )) &&
+    al_truthy(xae_check_error_msg(
+      "dotted-decreases-clause",
+      "(def f (x) (decreases . x) x)",
+      "improper argument list"
+    )) &&
+    al_truthy(xae_check_error_msg(
+      "dotted-impl-decreases-clause",
+      "(trait (Show a) (m ((x a)) -> i64)) (impl (Show i64) (def m ((x i64)) -> i64 (decreases . x) 0))",
+      "improper argument list"
+    )));
+}
+
 /// Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 /// typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 // effects: (!io !fs !net !exec !actors !jit !try)
@@ -4367,39 +4400,44 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
             xae_parity_nan_map_and_raw_vec_guards(),
             [&]() -> AlVal {
               return al_and(
-                xae_parity_t7_types_nullable_tuple_future(),
+                xae_parity_malformed_dotted_forms(),
                 [&]() -> AlVal {
                   return al_and(
-                    xae_parity_t7_types_effects(),
+                    xae_parity_t7_types_nullable_tuple_future(),
                     [&]() -> AlVal {
                       return al_and(
-                        xae_parity_t7_types_typed_binders(),
+                        xae_parity_t7_types_effects(),
                         [&]() -> AlVal {
                           return al_and(
-                            xae_parity_t7_types_typed_return_regressions(),
+                            xae_parity_t7_types_typed_binders(),
                             [&]() -> AlVal {
                               return al_and(
-                                xae_parity_t7_types_typed_representation_guards(),
+                                xae_parity_t7_types_typed_return_regressions(),
                                 [&]() -> AlVal {
                                   return al_and(
-                                    xae_parity_t7_types_raw_structs(),
+                                    xae_parity_t7_types_typed_representation_guards(),
                                     [&]() -> AlVal {
                                       return al_and(
-                                        xae_parity_t7_types_wave8_eval(),
+                                        xae_parity_t7_types_raw_structs(),
                                         [&]() -> AlVal {
                                           return al_and(
-                                            xae_parity_t7_types_wave8_review(),
+                                            xae_parity_t7_types_wave8_eval(),
                                             [&]() -> AlVal {
                                               return al_and(
-                                                xae_parity_t7_types_unions_and_pids(),
+                                                xae_parity_t7_types_wave8_review(),
                                                 [&]() -> AlVal {
                                                   return al_and(
-                                                    xae_parity_t7_types_typed_rest(),
+                                                    xae_parity_t7_types_unions_and_pids(),
                                                     [&]() -> AlVal {
                                                       return al_and(
-                                                        xae_parity_t7_types_effect_headers(),
+                                                        xae_parity_t7_types_typed_rest(),
                                                         [&]() -> AlVal {
-                                                          return xae_parity_t7_types_vector_lengths_and_aliases();
+                                                          return al_and(
+                                                            xae_parity_t7_types_effect_headers(),
+                                                            [&]() -> AlVal {
+                                                              return xae_parity_t7_types_vector_lengths_and_aliases();
+                                                            }
+                                                          );
                                                         }
                                                       );
                                                     }

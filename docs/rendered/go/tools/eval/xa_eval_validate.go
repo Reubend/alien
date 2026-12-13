@@ -1677,7 +1677,7 @@ func xaeMacBindPs(ps any, lex any) any {
 
 // Fast-path check testing whether a program (including inside modules) defines any defmacro.
 func xaeHasDefmacroP(forms any) any {
-	if (forms == nil) {
+	if (!pairp(forms)) {
 		return nil
 	} else if (pairp(alHead(forms)) && symbolp(alHead(alHead(forms)))) {
 		hn := stringDowncase(alStr(alHead(alHead(forms))))

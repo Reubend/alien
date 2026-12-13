@@ -4022,12 +4022,13 @@ function xalSplitRetRefinementWith(rawret, tmap) {
 function xalSplitContractsLoop(forms, reqsRev, ensRev, decsRev) {
   if ((pairp(forms) && pairp(tail(forms)) && pairp(head(forms)) && symbolp(head(head(forms))))) {
     const hd = stringDowncase(al_str(head(head(forms))));
-    if (al_equal(hd, "requires")) {
-      return xalSplitContractsLoop(tail(forms), xalRevAppend(tail(head(forms)), reqsRev), ensRev, decsRev);
-    } else if (al_equal(hd, "ensures")) {
-      return xalSplitContractsLoop(tail(forms), reqsRev, xalRevAppend(tail(head(forms)), ensRev), decsRev);
-    } else if (al_equal(hd, "decreases")) {
-      return xalSplitContractsLoop(tail(forms), reqsRev, ensRev, xalRevAppend(tail(head(forms)), decsRev));
+    const tail_2 = tail(head(forms));
+    if ((al_equal(hd, "requires") && al_truthy(xalProperListP(tail_2)))) {
+      return xalSplitContractsLoop(tail(forms), xalRevAppend(tail_2, reqsRev), ensRev, decsRev);
+    } else if ((al_equal(hd, "ensures") && al_truthy(xalProperListP(tail_2)))) {
+      return xalSplitContractsLoop(tail(forms), reqsRev, xalRevAppend(tail_2, ensRev), decsRev);
+    } else if ((al_equal(hd, "decreases") && al_truthy(xalProperListP(tail_2)))) {
+      return xalSplitContractsLoop(tail(forms), reqsRev, ensRev, xalRevAppend(tail_2, decsRev));
     } else {
       return [reverse(reqsRev), reverse(ensRev), reverse(decsRev), forms];
     }

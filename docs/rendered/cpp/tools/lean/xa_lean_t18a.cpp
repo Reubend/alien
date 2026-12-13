@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 85 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 86 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1623,12 +1623,22 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
+/// Prepend reversed list `rxs` onto `tail`, preserving improper dotted tails without tripping list guards.
+// local
+[[nodiscard]] AlVal xal_t18a_rev_onto(auto rxs, auto tail) {
+  if (al_is_null(rxs)) {
+    return tail;
+  } else {
+    return xal_t18a_rev_onto(al_tail(rxs), al_cons(al_head(rxs), tail));
+  }
+}
+
 /// Rewrite every type pattern's type (inside its quote) through xal-t18a-ty-exp, tracking the enclosing type
 /// parameters; returns `(cons t forms)` or the first diagnostic.
 // local
 [[nodiscard]] AlVal xal_t18a_ty_pass(auto e, auto ctx, auto tps, auto acc) {
   if (!al_is_pair(e)) {
-    return al_cons(true, xal_append_fast(al_reverse(acc), e));
+    return al_cons(true, xal_t18a_rev_onto(acc, e));
   } else {
     return xal_let_ok(
       (x(xal_t18a_ty_node(al_head(e), ctx, tps)))(),

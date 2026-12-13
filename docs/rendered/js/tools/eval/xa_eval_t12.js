@@ -1207,7 +1207,7 @@ function xaeT12CaseKeys(cls, acc, dflt) {
           return (al_equal(s, "else") || al_equal(s, "t"));
         })()))) {
         return xaeT12CaseKeys(tail(cls), acc, true);
-      } else if (pairp(chd)) {
+      } else if ((pairp(chd) && al_truthy(xaeProperListP(chd)))) {
         return xaeT12CaseKeys(tail(cls), xaeRevAppend(chd, acc), dflt);
       } else if ((chd === null)) {
         return xaeT12CaseKeys(tail(cls), acc, dflt);

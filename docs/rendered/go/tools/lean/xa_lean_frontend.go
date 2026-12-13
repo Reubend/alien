@@ -3487,27 +3487,13 @@ func xalSplitRetRefinementWith(rawret any, tmap any) any {
 func xalSplitContractsLoop(forms any, reqsRev any, ensRev any, decsRev any) any {
 	if (pairp(forms) && pairp(alTail(forms)) && pairp(alHead(forms)) && symbolp(alHead(alHead(forms)))) {
 		hd := stringDowncase(alStr(alHead(alHead(forms))))
-		if alEqual(hd, "requires") {
-			return xalSplitContractsLoop(
-				alTail(forms),
-				xalRevAppend(alTail(alHead(forms)), reqsRev),
-				ensRev,
-				decsRev,
-			)
-		} else if alEqual(hd, "ensures") {
-			return xalSplitContractsLoop(
-				alTail(forms),
-				reqsRev,
-				xalRevAppend(alTail(alHead(forms)), ensRev),
-				decsRev,
-			)
-		} else if alEqual(hd, "decreases") {
-			return xalSplitContractsLoop(
-				alTail(forms),
-				reqsRev,
-				ensRev,
-				xalRevAppend(alTail(alHead(forms)), decsRev),
-			)
+		tail := alTail(alHead(forms))
+		if (alEqual(hd, "requires") && alTruthy(xalProperListP(tail))) {
+			return xalSplitContractsLoop(alTail(forms), xalRevAppend(tail, reqsRev), ensRev, decsRev)
+		} else if (alEqual(hd, "ensures") && alTruthy(xalProperListP(tail))) {
+			return xalSplitContractsLoop(alTail(forms), reqsRev, xalRevAppend(tail, ensRev), decsRev)
+		} else if (alEqual(hd, "decreases") && alTruthy(xalProperListP(tail))) {
+			return xalSplitContractsLoop(alTail(forms), reqsRev, ensRev, xalRevAppend(tail, decsRev))
 		} else {
 			return []any{reverse(reqsRev), reverse(ensRev), reverse(decsRev), forms}
 		}

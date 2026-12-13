@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 85 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 86 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1241,12 +1241,22 @@ func xalT18aFilterSyms(xs any, acc any) any {
 	}
 }
 
+// Prepend reversed list `rxs` onto `tail`, preserving improper dotted tails without tripping list guards.
+// local
+func xalT18aRevOnto(rxs any, tail any) any {
+	if (rxs == nil) {
+		return tail
+	} else {
+		return xalT18aRevOnto(alTail(rxs), alCons(alHead(rxs), tail))
+	}
+}
+
 // Rewrite every type pattern's type (inside its quote) through xal-t18a-ty-exp, tracking the enclosing type
 // parameters; returns `(cons t forms)` or the first diagnostic.
 // local
 func xalT18aTyPass(e any, ctx any, tps any, acc any) any {
 	if (!pairp(e)) {
-		return alCons(true, xalAppendFast(reverse(acc), e))
+		return alCons(true, xalT18aRevOnto(acc, e))
 	} else {
 		return xalLetOk(
 			(x(xalT18aTyNode(alHead(e), ctx, tps)))(),

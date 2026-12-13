@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 85 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 86 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1111,6 +1111,16 @@ function xalT18aFilterSyms(xs, acc) {
   }
 }
 
+/** Prepend reversed list `rxs` onto `tail`, preserving improper dotted tails without tripping list guards. */
+// local
+function xalT18aRevOnto(rxs, tail_2) {
+  if ((rxs === null)) {
+    return tail_2;
+  } else {
+    return xalT18aRevOnto(tail(rxs), cons(head(rxs), tail_2));
+  }
+}
+
 /**
  * Rewrite every type pattern's type (inside its quote) through xal-t18a-ty-exp, tracking the enclosing type
  * parameters; returns `(cons t forms)` or the first diagnostic.
@@ -1118,7 +1128,7 @@ function xalT18aFilterSyms(xs, acc) {
 // local
 function xalT18aTyPass(e, ctx, tps, acc) {
   if ((!pairp(e))) {
-    return cons(true, xalAppendFast(reverse(acc), e));
+    return cons(true, xalT18aRevOnto(acc, e));
   } else {
     return xalLetOk((x(xalT18aTyNode(head(e), ctx, tps)))(), xalT18aTyPass(tail(e), ctx, tps, cons(x, acc)));
   }

@@ -976,7 +976,7 @@ def xae_t12_case_keys(cls, acc, dflt):
                 (not (chd is None)) and
                 al_truthy((lambda s: (al_equal(s, "else") or al_equal(s, "t")))(string_downcase(str(chd))))):
                 return xae_t12_case_keys(tail(cls), acc, True)
-            elif pairp(chd):
+            elif (pairp(chd) and al_truthy(xae_proper_list_p(chd))):
                 return xae_t12_case_keys(tail(cls), xae_rev_append(chd, acc), dflt)
             elif (chd is None):
                 return xae_t12_case_keys(tail(cls), acc, dflt)

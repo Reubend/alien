@@ -4095,26 +4095,27 @@ template <typename A = AlVal>
     al_is_pair(al_head(forms)) &&
     al_is_sym(al_head(al_head(forms)))) {
     const auto hd = al_string_downcase(al_str(al_head(al_head(forms))));
-    if (al_equal(hd, "requires")) {
+    const auto tail = al_tail(al_head(forms));
+    if (al_equal(hd, "requires") && xal_proper_list_p(tail)) {
       return xal_split_contracts_loop(
         al_tail(forms),
-        xal_rev_append(al_tail(al_head(forms)), reqs_rev),
+        xal_rev_append(tail, reqs_rev),
         ens_rev,
         decs_rev
       );
-    } else if (al_equal(hd, "ensures")) {
+    } else if (al_equal(hd, "ensures") && xal_proper_list_p(tail)) {
       return xal_split_contracts_loop(
         al_tail(forms),
         reqs_rev,
-        xal_rev_append(al_tail(al_head(forms)), ens_rev),
+        xal_rev_append(tail, ens_rev),
         decs_rev
       );
-    } else if (al_equal(hd, "decreases")) {
+    } else if (al_equal(hd, "decreases") && xal_proper_list_p(tail)) {
       return xal_split_contracts_loop(
         al_tail(forms),
         reqs_rev,
         ens_rev,
-        xal_rev_append(al_tail(al_head(forms)), decs_rev)
+        xal_rev_append(tail, decs_rev)
       );
     } else {
       return std::vector<AlVal>{

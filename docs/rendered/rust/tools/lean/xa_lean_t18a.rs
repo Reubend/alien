@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 85 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 86 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1066,12 +1066,22 @@ fn xal_t18a_filter_syms(xs: Val, acc: Val) -> Val {
     }
 }
 
+/// Prepend reversed list `rxs` onto `tail`, preserving improper dotted tails without tripping list guards.
+// local
+fn xal_t18a_rev_onto(rxs: Val, tail_2: Val) -> Val {
+    if rxs.is_none() {
+        tail_2
+    } else {
+        xal_t18a_rev_onto(tail(rxs), cons(head(rxs), tail_2))
+    }
+}
+
 /// Rewrite every type pattern's type (inside its quote) through xal-t18a-ty-exp, tracking the enclosing type
 /// parameters; returns `(cons t forms)` or the first diagnostic.
 // local
 fn xal_t18a_ty_pass(e: Val, ctx: Val, tps: Val, acc: Val) -> Val {
     if (!pairp(e)) {
-        cons(true, xal_append_fast(reverse(acc), e))
+        cons(true, xal_t18a_rev_onto(acc, e))
     } else {
         xal_let_ok(
             (x(xal_t18a_ty_node(head(e), ctx, tps)))(),

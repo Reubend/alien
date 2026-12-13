@@ -316,7 +316,7 @@ func xalTrimWsRight(_ s: String, _ i: Int64) -> String {
     if i <= 0 {
         return ""
     } else {
-        let c = s[i - 1]
+        let c = s[Int(i - 1)]
         if (c == 32 || c == 10 || c == 13 || c == 9) {
             return xalTrimWsRight(s, i - 1)
         } else {
@@ -347,7 +347,7 @@ func xalCountLines(_ s: String) -> Int64 {
         return 0
     } else {
         let nls = xalCountLinesLoop(s, 0, n, 0)
-        if s[n - 1] == 10 {
+        if s[Int(n - 1)] == 10 {
             return nls
         } else {
             return nls + 1
@@ -375,7 +375,7 @@ func xalVecToListLoop<A>(_ v: [A], _ i: Int64, _ acc: [A]) -> [A] {
     if i < 0 {
         return acc
     } else {
-        return xalVecToListLoop(v, i - 1, (v[i], acc))
+        return xalVecToListLoop(v, i - 1, (v[Int(i)], acc))
     }
 }
 
@@ -396,7 +396,7 @@ func xalAllDigits(_ s: String, _ idx: Int64, _ n: Int64) -> Bool {
     if idx >= n {
         return true
     } else {
-        let cc = s[idx]
+        let cc = s[Int(idx)]
         if (cc < 48 || cc > 57) {
             return nil
         } else {
@@ -450,11 +450,11 @@ func xalUtf8ValidP(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return true
     } else {
-        let b0 = s[i]
+        let b0 = s[Int(i)]
         if b0 < 128 {
             return xalUtf8ValidP(s, i + 1, n)
         } else if (b0 >= 194 && b0 <= 223) {
-            if ((i + 1) < n && xalUtf8ContP(s[i + 1])) {
+            if ((i + 1) < n && xalUtf8ContP(s[Int(i + 1)])) {
                 return xalUtf8ValidP(s, i + 2, n)
             } else {
                 return nil
@@ -462,7 +462,7 @@ func xalUtf8ValidP(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
         } else if (b0 >= 224 && b0 <= 239) {
             if ((i + 2) < n &&
                 ({
-                    let b1 = s[i + 1]
+                    let b1 = s[Int(i + 1)]
                     if b0 == 224 {
                         return (b1 >= 160 && b1 <= 191)
                     } else if b0 == 237 {
@@ -471,7 +471,7 @@ func xalUtf8ValidP(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
                         return xalUtf8ContP(b1)
                     }
                 }()) != nil &&
-                xalUtf8ContP(s[i + 2])) {
+                xalUtf8ContP(s[Int(i + 2)])) {
                 return xalUtf8ValidP(s, i + 3, n)
             } else {
                 return nil
@@ -479,7 +479,7 @@ func xalUtf8ValidP(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
         } else if (b0 >= 240 && b0 <= 244) {
             if ((i + 3) < n &&
                 ({
-                    let b1 = s[i + 1]
+                    let b1 = s[Int(i + 1)]
                     if b0 == 240 {
                         return (b1 >= 144 && b1 <= 191)
                     } else if b0 == 244 {
@@ -488,8 +488,8 @@ func xalUtf8ValidP(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
                         return xalUtf8ContP(b1)
                     }
                 }()) != nil &&
-                xalUtf8ContP(s[i + 2]) &&
-                xalUtf8ContP(s[i + 3])) {
+                xalUtf8ContP(s[Int(i + 2)]) &&
+                xalUtf8ContP(s[Int(i + 3)])) {
                 return xalUtf8ValidP(s, i + 4, n)
             } else {
                 return nil
@@ -2869,12 +2869,13 @@ func xalSplitRetRefinementWith(_ rawret: Any?, _ tmap: Any?) -> Any? {
 func xalSplitContractsLoop(_ forms: Any?, _ reqsRev: Any?, _ ensRev: Any?, _ decsRev: Any?) -> Any? {
     if (pairp(forms) && pairp(forms.1) && pairp(forms.0) && symbolp(forms.0.0)) {
         let hd = stringDowncase(String(forms.0.0))
-        if hd == "requires" {
-            return xalSplitContractsLoop(forms.1, xalRevAppend(forms.0.1, reqsRev), ensRev, decsRev)
-        } else if hd == "ensures" {
-            return xalSplitContractsLoop(forms.1, reqsRev, xalRevAppend(forms.0.1, ensRev), decsRev)
-        } else if hd == "decreases" {
-            return xalSplitContractsLoop(forms.1, reqsRev, ensRev, xalRevAppend(forms.0.1, decsRev))
+        let tail = forms.0.1
+        if (hd == "requires" && xalProperListP(tail)) {
+            return xalSplitContractsLoop(forms.1, xalRevAppend(tail, reqsRev), ensRev, decsRev)
+        } else if (hd == "ensures" && xalProperListP(tail)) {
+            return xalSplitContractsLoop(forms.1, reqsRev, xalRevAppend(tail, ensRev), decsRev)
+        } else if (hd == "decreases" && xalProperListP(tail)) {
+            return xalSplitContractsLoop(forms.1, reqsRev, ensRev, xalRevAppend(tail, decsRev))
         } else {
             return [reverse(reqsRev), reverse(ensRev), reverse(decsRev), forms]
         }
@@ -3356,7 +3357,7 @@ func xalLastSlashLoop(_ s: String, _ i: Int64, _ last: Int64) -> Int64 {
     if i >= Int64(s.count) {
         return last
     } else {
-        return xalLastSlashLoop(s, i + 1, (s[i] == 47 ? i : last))
+        return xalLastSlashLoop(s, i + 1, (s[Int(i)] == 47 ? i : last))
     }
 }
 

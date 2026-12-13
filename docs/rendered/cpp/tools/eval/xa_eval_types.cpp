@@ -2300,27 +2300,32 @@ template <typename A>
     al_is_pair(al_head(forms)) &&
     al_is_sym(al_head(al_head(forms)))) {
     const auto hd = al_string_downcase(al_str(al_head(al_head(forms))));
-    if (al_equal(hd, "requires")) {
-      return xae_split_contracts_loop(
-        al_tail(forms),
-        xae_rev_append(al_tail(al_head(forms)), reqs_rev),
-        ens_rev,
-        decs_rev
-      );
-    } else if (al_equal(hd, "ensures")) {
-      return xae_split_contracts_loop(
-        al_tail(forms),
-        reqs_rev,
-        xae_rev_append(al_tail(al_head(forms)), ens_rev),
-        decs_rev
-      );
-    } else if (al_equal(hd, "decreases")) {
-      return xae_split_contracts_loop(
-        al_tail(forms),
-        reqs_rev,
-        ens_rev,
-        xae_rev_append(al_tail(al_head(forms)), decs_rev)
-      );
+    const auto tail = al_tail(al_head(forms));
+    if (al_equal(hd, "requires") || al_equal(hd, "ensures") || al_equal(hd, "decreases")) {
+      if (!al_truthy(xae_proper_list_p(tail))) {
+        return xae_raise("Malformed expression: improper argument list");
+      } else if (al_equal(hd, "requires")) {
+        return xae_split_contracts_loop(
+          al_tail(forms),
+          xae_rev_append(tail, reqs_rev),
+          ens_rev,
+          decs_rev
+        );
+      } else if (al_equal(hd, "ensures")) {
+        return xae_split_contracts_loop(
+          al_tail(forms),
+          reqs_rev,
+          xae_rev_append(tail, ens_rev),
+          decs_rev
+        );
+      } else {
+        return xae_split_contracts_loop(
+          al_tail(forms),
+          reqs_rev,
+          ens_rev,
+          xae_rev_append(tail, decs_rev)
+        );
+      }
     } else {
       return std::vector<AlVal>{
         al_reverse(reqs_rev),
@@ -3611,8 +3616,8 @@ template <typename A>
 /// auto-promoting bare 0-arity declared/builtin/type-param field specs to typed `(name Type)` pairs.
 [[nodiscard]] AlVal xae_defstruct_raw_fields(auto r2, auto tpset, auto smap) {
   const auto raw = [&]() -> AlVal {
-    if (al_is_null(r2)) {
-      return nullptr;
+    if (!al_is_pair(r2)) {
+      return r2;
     } else if (al_truthy(xae_t21a_carrier_r2_p(r2))) {
       return xae_t21a_unwrap_carrier_r2(r2);
     } else if (al_is_null(al_tail(r2)) && (al_is_null(al_head(r2)) || al_is_pair(al_head(r2)))) {

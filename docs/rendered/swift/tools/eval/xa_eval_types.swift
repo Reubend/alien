@@ -50,7 +50,7 @@ func xaeSplitModPrefixLoop(_ s: String, _ i: Int64, _ last: Int64) -> XaeStrPair
             return (sub(s, 0, last + 1), sub(s, last + 1, Int64(s.count)))
         }
     } else {
-        return xaeSplitModPrefixLoop(s, i + 1, (s[i] == 47 ? i : last))
+        return xaeSplitModPrefixLoop(s, i + 1, (s[Int(i)] == 47 ? i : last))
     }
 }
 
@@ -805,7 +805,7 @@ func xaeValidateQqVecTypes(_ v: Any?, _ i: Any?, _ n: Any?, _ depth: Any?, _ sma
     if i >= n {
         return true
     } else {
-        xaeValidateQqTypes(v[i], depth, smap, tpset, effset)
+        xaeValidateQqTypes(v[Int(i)], depth, smap, tpset, effset)
         return xaeValidateQqVecTypes(v, i + 1, n, depth, smap, tpset, effset)
     }
 }
@@ -1455,12 +1455,17 @@ func xaeRevAppend<A>(_ rxs: [A], _ tail: [A]) -> [A] {
 func xaeSplitContractsLoop(_ forms: Any?, _ reqsRev: Any?, _ ensRev: Any?, _ decsRev: Any?) -> Any? {
     if (pairp(forms) && pairp(forms.1) && pairp(forms.0) && symbolp(forms.0.0)) {
         let hd = stringDowncase(String(forms.0.0))
-        if hd == "requires" {
-            return xaeSplitContractsLoop(forms.1, xaeRevAppend(forms.0.1, reqsRev), ensRev, decsRev)
-        } else if hd == "ensures" {
-            return xaeSplitContractsLoop(forms.1, reqsRev, xaeRevAppend(forms.0.1, ensRev), decsRev)
-        } else if hd == "decreases" {
-            return xaeSplitContractsLoop(forms.1, reqsRev, ensRev, xaeRevAppend(forms.0.1, decsRev))
+        let tail = forms.0.1
+        if (hd == "requires" || hd == "ensures" || hd == "decreases") {
+            if !(xaeProperListP(tail) != nil) {
+                return xaeRaise("Malformed expression: improper argument list")
+            } else if hd == "requires" {
+                return xaeSplitContractsLoop(forms.1, xaeRevAppend(tail, reqsRev), ensRev, decsRev)
+            } else if hd == "ensures" {
+                return xaeSplitContractsLoop(forms.1, reqsRev, xaeRevAppend(tail, ensRev), decsRev)
+            } else {
+                return xaeSplitContractsLoop(forms.1, reqsRev, ensRev, xaeRevAppend(tail, decsRev))
+            }
         } else {
             return [reverse(reqsRev), reverse(ensRev), reverse(decsRev), forms]
         }
@@ -2027,7 +2032,7 @@ func xaeParseUintLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: Int64) -> Int6
     if i >= n {
         return acc
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c >= 48 && c <= 57) {
             let d = c - 48
             if (acc > 115292150460684697 || (acc == 115292150460684697 && d > 5)) {
@@ -2055,9 +2060,9 @@ func xaeRawStructFieldsOkP(_ v: [Any], _ i: Int64, _ nf: Int64, _ rkind: String)
     if i > nf {
         return true
     } else if rkind == "raw-i64" {
-        return (xaeFix64p(v[i]) != nil && xaeRawStructFieldsOkP(v, i + 1, nf, rkind))
+        return (xaeFix64p(v[Int(i)]) != nil && xaeRawStructFieldsOkP(v, i + 1, nf, rkind))
     } else if rkind == "raw-f64" {
-        return (f64p(v[i]) && xaeRawStructFieldsOkP(v, i + 1, nf, rkind))
+        return (f64p(v[Int(i)]) && xaeRawStructFieldsOkP(v, i + 1, nf, rkind))
     } else {
         return true
     }
@@ -2556,8 +2561,8 @@ func xaePromoteDataVariants(_ vs: Any?, _ smap: Any?, _ tpset: Any?, _ acc: Any?
 /// auto-promoting bare 0-arity declared/builtin/type-param field specs to typed `(name Type)` pairs.
 func xaeDefstructRawFields(_ r2: Any?, _ tpset: Any?, _ smap: Any?) -> Any? {
     let raw = ({
-        if r2 == nil {
-            return nil
+        if !pairp(r2) {
+            return r2
         } else if xaeT21aCarrierR2P(r2) != nil {
             return xaeT21aUnwrapCarrierR2(r2)
         } else if (r2.1 == nil && (r2.0 == nil || pairp(r2.0))) {
@@ -3020,7 +3025,7 @@ func xaeDataHashLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if i >= n {
         return acc
     } else {
-        return xaeDataHashLoop(s, i + 1, n, ((acc * 31) + s[i]) % 100000)
+        return xaeDataHashLoop(s, i + 1, n, ((acc * 31) + s[Int(i)]) % 100000)
     }
 }
 

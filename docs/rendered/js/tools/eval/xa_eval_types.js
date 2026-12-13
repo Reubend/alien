@@ -1717,12 +1717,17 @@ function xaeRevAppend(rxs, tail_2) {
 function xaeSplitContractsLoop(forms, reqsRev, ensRev, decsRev) {
   if ((pairp(forms) && pairp(tail(forms)) && pairp(head(forms)) && symbolp(head(head(forms))))) {
     const hd = stringDowncase(al_str(head(head(forms))));
-    if (al_equal(hd, "requires")) {
-      return xaeSplitContractsLoop(tail(forms), xaeRevAppend(tail(head(forms)), reqsRev), ensRev, decsRev);
-    } else if (al_equal(hd, "ensures")) {
-      return xaeSplitContractsLoop(tail(forms), reqsRev, xaeRevAppend(tail(head(forms)), ensRev), decsRev);
-    } else if (al_equal(hd, "decreases")) {
-      return xaeSplitContractsLoop(tail(forms), reqsRev, ensRev, xaeRevAppend(tail(head(forms)), decsRev));
+    const tail_2 = tail(head(forms));
+    if ((al_equal(hd, "requires") || al_equal(hd, "ensures") || al_equal(hd, "decreases"))) {
+      if ((!al_truthy(xaeProperListP(tail_2)))) {
+        return xaeRaise("Malformed expression: improper argument list");
+      } else if (al_equal(hd, "requires")) {
+        return xaeSplitContractsLoop(tail(forms), xaeRevAppend(tail_2, reqsRev), ensRev, decsRev);
+      } else if (al_equal(hd, "ensures")) {
+        return xaeSplitContractsLoop(tail(forms), reqsRev, xaeRevAppend(tail_2, ensRev), decsRev);
+      } else {
+        return xaeSplitContractsLoop(tail(forms), reqsRev, ensRev, xaeRevAppend(tail_2, decsRev));
+      }
     } else {
       return [reverse(reqsRev), reverse(ensRev), reverse(decsRev), forms];
     }
@@ -2948,7 +2953,7 @@ function xaePromoteDataVariants(vs, smap, tpset, acc) {
  * auto-promoting bare 0-arity declared/builtin/type-param field specs to typed `(name Type)` pairs.
  */
 function xaeDefstructRawFields(r2, tpset, smap) {
-  const raw = ((r2 === null) ? null : (al_truthy(xaeT21aCarrierR2P(r2)) ? xaeT21aUnwrapCarrierR2(r2) : (((tail(r2) === null) && ((head(r2) === null) || pairp(head(r2)))) ? (() => {
+  const raw = ((!pairp(r2)) ? r2 : (al_truthy(xaeT21aCarrierR2P(r2)) ? xaeT21aUnwrapCarrierR2(r2) : (((tail(r2) === null) && ((head(r2) === null) || pairp(head(r2)))) ? (() => {
     const f0 = head(r2);
     if ((f0 === null)) {
       return null;

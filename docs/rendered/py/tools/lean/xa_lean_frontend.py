@@ -3165,12 +3165,13 @@ def xal_split_ret_refinement_with(rawret, tmap):
 def xal_split_contracts_loop(forms, reqs_rev, ens_rev, decs_rev):
     if (pairp(forms) and pairp(tail(forms)) and pairp(head(forms)) and symbolp(head(head(forms)))):
         hd = string_downcase(str(head(head(forms))))
-        if al_equal(hd, "requires"):
-            return xal_split_contracts_loop(tail(forms), xal_rev_append(tail(head(forms)), reqs_rev), ens_rev, decs_rev)
-        elif al_equal(hd, "ensures"):
-            return xal_split_contracts_loop(tail(forms), reqs_rev, xal_rev_append(tail(head(forms)), ens_rev), decs_rev)
-        elif al_equal(hd, "decreases"):
-            return xal_split_contracts_loop(tail(forms), reqs_rev, ens_rev, xal_rev_append(tail(head(forms)), decs_rev))
+        tail_2 = tail(head(forms))
+        if (al_equal(hd, "requires") and al_truthy(xal_proper_list_p(tail_2))):
+            return xal_split_contracts_loop(tail(forms), xal_rev_append(tail_2, reqs_rev), ens_rev, decs_rev)
+        elif (al_equal(hd, "ensures") and al_truthy(xal_proper_list_p(tail_2))):
+            return xal_split_contracts_loop(tail(forms), reqs_rev, xal_rev_append(tail_2, ens_rev), decs_rev)
+        elif (al_equal(hd, "decreases") and al_truthy(xal_proper_list_p(tail_2))):
+            return xal_split_contracts_loop(tail(forms), reqs_rev, ens_rev, xal_rev_append(tail_2, decs_rev))
         else:
             return [reverse(reqs_rev), reverse(ens_rev), reverse(decs_rev), forms]
     else:

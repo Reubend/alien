@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 35 fns, 0 structs | 35 effectful]
+# [Alien pure view (python) | 36 fns, 0 structs | 36 effectful]
 # effects: sys-exec=3
 from __future__ import annotations
 from typing import Annotated
@@ -3221,6 +3221,52 @@ def xae_parity_nan_map_and_raw_vec_guards() -> bool:
         else None
     )
 
+# Verifies malformed dotted-list module, struct, and contract forms raise clean errors instead of unhandled host crashes.
+# local
+# !caps: (!io !fs !net !exec !actors !jit !try)
+def xae_parity_malformed_dotted_forms() -> bool:
+    return (
+        (
+            (
+                (
+                    (
+                        (
+                            xae_check_error_msg(
+                                "dotted-impl-decreases-clause",
+                                "(trait (Show a) (m ((x a)) -> i64)) (impl (Show i64) (def m ((x i64)) -> i64 (decreases . x) 0))",
+                                "improper argument list"
+                            )
+                            if al_truthy(xae_check_error_msg(
+                                "dotted-decreases-clause",
+                                "(def f (x) (decreases . x) x)",
+                                "improper argument list"
+                            ))
+                            else None
+                        )
+                        if al_truthy(xae_check_error_msg(
+                            "dotted-ensures-clause",
+                            "(def f (x) (ensures (> result 0) . bad) x)",
+                            "improper argument list"
+                        ))
+                        else None
+                    )
+                    if al_truthy(xae_check_error_msg(
+                        "dotted-requires-clause",
+                        "(def f (x) (requires (> x 0) . bad) x)",
+                        "improper argument list"
+                    ))
+                    else None
+                )
+                if al_truthy(xae_check_error_msg("dotted-defstruct-tail", "(defstruct S . bad)", "Struct error"))
+                else None
+            )
+            if al_truthy(xae_check_error_msg("dotted-struct-tail", "(struct S . bad)", "Struct error"))
+            else None
+        )
+        if al_truthy(xae_check_error_msg("dotted-module-tail", "(module m (def f () 1) . bad)", "Module error"))
+        else None
+    )
+
 # Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 # typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 # !caps: (!io !fs !net !exec !actors !jit !try)
@@ -3239,38 +3285,42 @@ def xae_parity_t7_types():
                                                 (
                                                     (
                                                         (
-                                                            xae_parity_t7_types_vector_lengths_and_aliases()
-                                                            if al_truthy(xae_parity_t7_types_effect_headers())
+                                                            (
+                                                                xae_parity_t7_types_vector_lengths_and_aliases()
+                                                                if al_truthy(xae_parity_t7_types_effect_headers())
+                                                                else None
+                                                            )
+                                                            if al_truthy(xae_parity_t7_types_typed_rest())
                                                             else None
                                                         )
-                                                        if al_truthy(xae_parity_t7_types_typed_rest())
+                                                        if al_truthy(xae_parity_t7_types_unions_and_pids())
                                                         else None
                                                     )
-                                                    if al_truthy(xae_parity_t7_types_unions_and_pids())
+                                                    if al_truthy(xae_parity_t7_types_wave8_review())
                                                     else None
                                                 )
-                                                if al_truthy(xae_parity_t7_types_wave8_review())
+                                                if al_truthy(xae_parity_t7_types_wave8_eval())
                                                 else None
                                             )
-                                            if al_truthy(xae_parity_t7_types_wave8_eval())
+                                            if al_truthy(xae_parity_t7_types_raw_structs())
                                             else None
                                         )
-                                        if al_truthy(xae_parity_t7_types_raw_structs())
+                                        if al_truthy(xae_parity_t7_types_typed_representation_guards())
                                         else None
                                     )
-                                    if al_truthy(xae_parity_t7_types_typed_representation_guards())
+                                    if al_truthy(xae_parity_t7_types_typed_return_regressions())
                                     else None
                                 )
-                                if al_truthy(xae_parity_t7_types_typed_return_regressions())
+                                if al_truthy(xae_parity_t7_types_typed_binders())
                                 else None
                             )
-                            if al_truthy(xae_parity_t7_types_typed_binders())
+                            if al_truthy(xae_parity_t7_types_effects())
                             else None
                         )
-                        if al_truthy(xae_parity_t7_types_effects())
+                        if al_truthy(xae_parity_t7_types_nullable_tuple_future())
                         else None
                     )
-                    if al_truthy(xae_parity_t7_types_nullable_tuple_future())
+                    if al_truthy(xae_parity_malformed_dotted_forms())
                     else None
                 )
                 if al_truthy(xae_parity_nan_map_and_raw_vec_guards())

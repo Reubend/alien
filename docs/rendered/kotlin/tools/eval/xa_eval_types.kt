@@ -1743,15 +1743,23 @@ fun <A> xaeRevAppend(rxs: List<A>, tail: List<A>): List<A> {
 fun xaeSplitContractsLoop(forms: Any?, reqsRev: Any?, ensRev: Any?, decsRev: Any?): Any? {
     if (pairp(forms) && pairp(forms.second) && pairp(forms.first) && symbolp(forms.first.first)) {
         val hd = stringDowncase(forms.first.first.toString())
+        val tail = forms.first.second
         when {
-            hd == "requires" -> {
-                return xaeSplitContractsLoop(forms.second, xaeRevAppend(forms.first.second, reqsRev), ensRev, decsRev)
-            }
-            hd == "ensures" -> {
-                return xaeSplitContractsLoop(forms.second, reqsRev, xaeRevAppend(forms.first.second, ensRev), decsRev)
-            }
-            hd == "decreases" -> {
-                return xaeSplitContractsLoop(forms.second, reqsRev, ensRev, xaeRevAppend(forms.first.second, decsRev))
+            (hd == "requires" || hd == "ensures" || hd == "decreases") -> {
+                when {
+                    !(xaeProperListP(tail) != null) -> {
+                        return xaeRaise("Malformed expression: improper argument list")
+                    }
+                    hd == "requires" -> {
+                        return xaeSplitContractsLoop(forms.second, xaeRevAppend(tail, reqsRev), ensRev, decsRev)
+                    }
+                    hd == "ensures" -> {
+                        return xaeSplitContractsLoop(forms.second, reqsRev, xaeRevAppend(tail, ensRev), decsRev)
+                    }
+                    else -> {
+                        return xaeSplitContractsLoop(forms.second, reqsRev, ensRev, xaeRevAppend(tail, decsRev))
+                    }
+                }
             }
             else -> {
                 return listOf(reverse(reqsRev), reverse(ensRev), reverse(decsRev), forms)
@@ -3111,8 +3119,8 @@ fun xaePromoteDataVariants(vs: Any?, smap: Any?, tpset: Any?, acc: Any?): Any? {
 fun xaeDefstructRawFields(r2: Any?, tpset: Any?, smap: Any?): Any? {
     val raw = run {
         when {
-            r2 == null -> {
-                null
+            !pairp(r2) -> {
+                r2
             }
             xaeT21aCarrierR2P(r2) != null -> {
                 xaeT21aUnwrapCarrierR2(r2)

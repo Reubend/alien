@@ -2090,7 +2090,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 
 /// Fast-path check testing whether a program (including inside modules) defines any defmacro.
 [[nodiscard]] AlVal xae_has_defmacro_p(auto forms) {
-  if (al_is_null(forms)) {
+  if (!al_is_pair(forms)) {
     return nullptr;
   } else if (al_is_pair(al_head(forms)) && al_is_sym(al_head(al_head(forms)))) {
     const auto hn = al_string_downcase(al_str(al_head(al_head(forms))));

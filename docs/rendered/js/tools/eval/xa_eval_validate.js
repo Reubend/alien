@@ -1470,7 +1470,7 @@ function xaeMacBindPs(ps, lex) {
 
 /** Fast-path check testing whether a program (including inside modules) defines any defmacro. */
 function xaeHasDefmacroP(forms) {
-  if ((forms === null)) {
+  if ((!pairp(forms))) {
     return null;
   } else if ((pairp(head(forms)) && symbolp(head(head(forms))))) {
     const hn = stringDowncase(al_str(head(head(forms))));

@@ -3523,12 +3523,13 @@ pub fn xal_split_ret_refinement_with(rawret: Val, tmap: Val) -> Val {
 pub fn xal_split_contracts_loop(forms: Val, reqs_rev: Val, ens_rev: Val, decs_rev: Val) -> Val {
     if (pairp(forms) && pairp(tail(forms)) && pairp(head(forms)) && symbolp(head(head(forms)))) {
         let hd = string_downcase(head(head(forms)).to_string());
-        if (hd == "requires") {
-            xal_split_contracts_loop(tail(forms), xal_rev_append(tail(head(forms)), reqs_rev), ens_rev, decs_rev)
-        } else if (hd == "ensures") {
-            xal_split_contracts_loop(tail(forms), reqs_rev, xal_rev_append(tail(head(forms)), ens_rev), decs_rev)
-        } else if (hd == "decreases") {
-            xal_split_contracts_loop(tail(forms), reqs_rev, ens_rev, xal_rev_append(tail(head(forms)), decs_rev))
+        let tail_2 = tail(head(forms));
+        if ((hd == "requires") && al_truthy(&(xal_proper_list_p(tail_2)))) {
+            xal_split_contracts_loop(tail(forms), xal_rev_append(tail_2, reqs_rev), ens_rev, decs_rev)
+        } else if ((hd == "ensures") && al_truthy(&(xal_proper_list_p(tail_2)))) {
+            xal_split_contracts_loop(tail(forms), reqs_rev, xal_rev_append(tail_2, ens_rev), decs_rev)
+        } else if ((hd == "decreases") && al_truthy(&(xal_proper_list_p(tail_2)))) {
+            xal_split_contracts_loop(tail(forms), reqs_rev, ens_rev, xal_rev_append(tail_2, decs_rev))
         } else {
             vec![reverse(reqs_rev), reverse(ens_rev), reverse(decs_rev), forms]
         }

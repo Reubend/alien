@@ -1183,7 +1183,7 @@ func xaeT12CaseKeys(cls any, acc any, dflt any) (any, any) {
 					return (alEqual(s, "else") || alEqual(s, "t"))
 				}())) {
 				return xaeT12CaseKeys(alTail(cls), acc, true)
-			} else if pairp(chd) {
+			} else if (pairp(chd) && alTruthy(xaeProperListP(chd))) {
 				return xaeT12CaseKeys(alTail(cls), xaeRevAppend(chd, acc), dflt)
 			} else if (chd == nil) {
 				return xaeT12CaseKeys(alTail(cls), acc, dflt)

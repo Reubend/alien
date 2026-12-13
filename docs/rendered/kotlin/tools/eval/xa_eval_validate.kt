@@ -1628,7 +1628,7 @@ fun xaeMacBindPs(ps: Any?, lex: Any?): Any? {
 // Fast-path check testing whether a program (including inside modules) defines any defmacro.
 fun xaeHasDefmacroP(forms: Any?): Any? {
     when {
-        forms == null -> {
+        !pairp(forms) -> {
             return null
         }
         (pairp(forms.first) && symbolp(forms.first.first)) -> {

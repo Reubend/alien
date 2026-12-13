@@ -1467,7 +1467,7 @@ export function xaeMacBindPs(ps: unknown, lex: unknown): unknown {
 
 /** Fast-path check testing whether a program (including inside modules) defines any defmacro. */
 export function xaeHasDefmacroP(forms: unknown): unknown {
-  if ((forms === null)) {
+  if ((!pairp(forms))) {
     return null;
   } else if ((pairp(head(forms)) && symbolp(head(head(forms))))) {
     const hn = stringDowncase(al_str(head(head(forms))));

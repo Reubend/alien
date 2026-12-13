@@ -1832,27 +1832,17 @@ func xaeRevAppend[A any](rxs []A, tail []A) []A {
 func xaeSplitContractsLoop(forms any, reqsRev any, ensRev any, decsRev any) any {
 	if (pairp(forms) && pairp(alTail(forms)) && pairp(alHead(forms)) && symbolp(alHead(alHead(forms)))) {
 		hd := stringDowncase(alStr(alHead(alHead(forms))))
-		if alEqual(hd, "requires") {
-			return xaeSplitContractsLoop(
-				alTail(forms),
-				xaeRevAppend(alTail(alHead(forms)), reqsRev),
-				ensRev,
-				decsRev,
-			)
-		} else if alEqual(hd, "ensures") {
-			return xaeSplitContractsLoop(
-				alTail(forms),
-				reqsRev,
-				xaeRevAppend(alTail(alHead(forms)), ensRev),
-				decsRev,
-			)
-		} else if alEqual(hd, "decreases") {
-			return xaeSplitContractsLoop(
-				alTail(forms),
-				reqsRev,
-				ensRev,
-				xaeRevAppend(alTail(alHead(forms)), decsRev),
-			)
+		tail := alTail(alHead(forms))
+		if (alEqual(hd, "requires") || alEqual(hd, "ensures") || alEqual(hd, "decreases")) {
+			if (!alTruthy(xaeProperListP(tail))) {
+				return xaeRaise("Malformed expression: improper argument list")
+			} else if alEqual(hd, "requires") {
+				return xaeSplitContractsLoop(alTail(forms), xaeRevAppend(tail, reqsRev), ensRev, decsRev)
+			} else if alEqual(hd, "ensures") {
+				return xaeSplitContractsLoop(alTail(forms), reqsRev, xaeRevAppend(tail, ensRev), decsRev)
+			} else {
+				return xaeSplitContractsLoop(alTail(forms), reqsRev, ensRev, xaeRevAppend(tail, decsRev))
+			}
 		} else {
 			return []any{reverse(reqsRev), reverse(ensRev), reverse(decsRev), forms}
 		}
@@ -3053,8 +3043,8 @@ func xaePromoteDataVariants(vs any, smap any, tpset any, acc any) any {
 // auto-promoting bare 0-arity declared/builtin/type-param field specs to typed `(name Type)` pairs.
 func xaeDefstructRawFields(r2 any, tpset any, smap any) any {
 	raw := func() any {
-		if (r2 == nil) {
-			return nil
+		if (!pairp(r2)) {
+			return r2
 		} else if alTruthy(xaeT21aCarrierR2P(r2)) {
 			return xaeT21aUnwrapCarrierR2(r2)
 		} else if ((alTail(r2) == nil) && ((alHead(r2) == nil) || pairp(alHead(r2)))) {

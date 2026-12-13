@@ -1448,7 +1448,7 @@ pub fn xae_mac_bind_ps(ps: Val, lex: Val) -> Val {
 
 /// Fast-path check testing whether a program (including inside modules) defines any defmacro.
 pub fn xae_has_defmacro_p(forms: Val) -> Val {
-    if forms.is_none() {
+    if (!pairp(forms)) {
         None
     } else if (pairp(head(forms)) && symbolp(head(head(forms)))) {
         let hn = string_downcase(head(head(forms)).to_string());

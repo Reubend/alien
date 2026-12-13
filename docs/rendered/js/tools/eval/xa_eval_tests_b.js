@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 35 fns, 0 structs | 35 effectful]
+// [Alien pure view (js) | 36 fns, 0 structs | 36 effectful]
 // effects: sys-exec=3
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -3247,6 +3247,53 @@ function xaeParityNanMapAndRawVecGuards() {
   );
 }
 
+/** Verifies malformed dotted-list module, struct, and contract forms raise clean errors instead of unhandled host crashes. */
+// local
+/** @caps (!io !fs !net !exec !actors !jit !try) @returns {boolean} */
+function xaeParityMalformedDottedForms() {
+  return (
+    al_truthy(xaeCheckErrorMsg("dotted-module-tail", "(module m (def f () 1) . bad)", "Module error"))
+      ? (
+        al_truthy(xaeCheckErrorMsg("dotted-struct-tail", "(struct S . bad)", "Struct error"))
+          ? (
+            al_truthy(xaeCheckErrorMsg("dotted-defstruct-tail", "(defstruct S . bad)", "Struct error"))
+              ? (
+                al_truthy(xaeCheckErrorMsg(
+                  "dotted-requires-clause",
+                  "(def f (x) (requires (> x 0) . bad) x)",
+                  "improper argument list"
+                ))
+                  ? (
+                    al_truthy(xaeCheckErrorMsg(
+                      "dotted-ensures-clause",
+                      "(def f (x) (ensures (> result 0) . bad) x)",
+                      "improper argument list"
+                    ))
+                      ? (
+                        al_truthy(xaeCheckErrorMsg(
+                          "dotted-decreases-clause",
+                          "(def f (x) (decreases . x) x)",
+                          "improper argument list"
+                        ))
+                          ? xaeCheckErrorMsg(
+                            "dotted-impl-decreases-clause",
+                            "(trait (Show a) (m ((x a)) -> i64)) (impl (Show i64) (def m ((x i64)) -> i64 (decreases . x) 0))",
+                            "improper argument list"
+                          )
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      )
+      : null
+  );
+}
+
 /**
  * Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
  * typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
@@ -3260,26 +3307,30 @@ function xaeParityT7Types() {
           ? (
             al_truthy(xaeParityNanMapAndRawVecGuards())
               ? (
-                al_truthy(xaeParityT7TypesNullableTupleFuture())
+                al_truthy(xaeParityMalformedDottedForms())
                   ? (
-                    al_truthy(xaeParityT7TypesEffects())
+                    al_truthy(xaeParityT7TypesNullableTupleFuture())
                       ? (
-                        al_truthy(xaeParityT7TypesTypedBinders())
+                        al_truthy(xaeParityT7TypesEffects())
                           ? (
-                            al_truthy(xaeParityT7TypesTypedReturnRegressions())
+                            al_truthy(xaeParityT7TypesTypedBinders())
                               ? (
-                                al_truthy(xaeParityT7TypesTypedRepresentationGuards())
+                                al_truthy(xaeParityT7TypesTypedReturnRegressions())
                                   ? (
-                                    al_truthy(xaeParityT7TypesRawStructs())
+                                    al_truthy(xaeParityT7TypesTypedRepresentationGuards())
                                       ? (
-                                        al_truthy(xaeParityT7TypesWave8Eval())
+                                        al_truthy(xaeParityT7TypesRawStructs())
                                           ? (
-                                            al_truthy(xaeParityT7TypesWave8Review())
+                                            al_truthy(xaeParityT7TypesWave8Eval())
                                               ? (
-                                                al_truthy(xaeParityT7TypesUnionsAndPids())
+                                                al_truthy(xaeParityT7TypesWave8Review())
                                                   ? (
-                                                    al_truthy(xaeParityT7TypesTypedRest())
-                                                      ? (al_truthy(xaeParityT7TypesEffectHeaders()) ? xaeParityT7TypesVectorLengthsAndAliases() : null)
+                                                    al_truthy(xaeParityT7TypesUnionsAndPids())
+                                                      ? (
+                                                        al_truthy(xaeParityT7TypesTypedRest())
+                                                          ? (al_truthy(xaeParityT7TypesEffectHeaders()) ? xaeParityT7TypesVectorLengthsAndAliases() : null)
+                                                          : null
+                                                      )
                                                       : null
                                                   )
                                                   : null

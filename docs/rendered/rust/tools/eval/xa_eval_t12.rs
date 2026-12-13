@@ -1095,7 +1095,7 @@ pub fn xae_t12_case_keys(cls: Val, acc: Val, dflt: Val) -> Val {
                     ((s == "else") || (s == "t"))
                 }))) {
                 xae_t12_case_keys(tail(cls), acc, true)
-            } else if pairp(chd) {
+            } else if (pairp(chd) && al_truthy(&(xae_proper_list_p(chd)))) {
                 xae_t12_case_keys(tail(cls), xae_rev_append(chd, acc), dflt)
             } else if chd.is_none() {
                 xae_t12_case_keys(tail(cls), acc, dflt)

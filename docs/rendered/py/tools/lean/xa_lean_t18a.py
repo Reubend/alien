@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 85 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 86 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -894,12 +894,20 @@ def xal_t18a_filter_syms(xs, acc):
     else:
         return xal_t18a_filter_syms(tail(xs), acc)
 
+# Prepend reversed list `rxs` onto `tail`, preserving improper dotted tails without tripping list guards.
+# local
+def xal_t18a_rev_onto(rxs, tail_2):
+    if (rxs is None):
+        return tail_2
+    else:
+        return xal_t18a_rev_onto(tail(rxs), cons(head(rxs), tail_2))
+
 # Rewrite every type pattern's type (inside its quote) through xal-t18a-ty-exp, tracking the enclosing type
 # parameters; returns `(cons t forms)` or the first diagnostic.
 # local
 def xal_t18a_ty_pass(e, ctx, tps, acc):
     if (not pairp(e)):
-        return cons(True, xal_append_fast(reverse(acc), e))
+        return cons(True, xal_t18a_rev_onto(acc, e))
     else:
         return xal_let_ok(
             (x(xal_t18a_ty_node(head(e), ctx, tps)))(),

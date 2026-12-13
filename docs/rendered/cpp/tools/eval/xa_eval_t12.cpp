@@ -1620,7 +1620,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           return (al_equal(s, "else") || al_equal(s, "t"));
         }())) {
         return xae_t12_case_keys(al_tail(cls), acc, true);
-      } else if (al_is_pair(chd)) {
+      } else if (al_is_pair(chd) && al_truthy(xae_proper_list_p(chd))) {
         return xae_t12_case_keys(al_tail(cls), xae_rev_append(chd, acc), dflt);
       } else if (al_is_null(chd)) {
         return xae_t12_case_keys(al_tail(cls), acc, dflt);

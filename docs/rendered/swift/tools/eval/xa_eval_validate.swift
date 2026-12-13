@@ -476,7 +476,7 @@ func xaePvDeclVec(_ v: Any?, _ i: Int64, _ n: Int64) -> Any? {
     if i >= n {
         return true
     } else {
-        let _a = xaePvDecl(v[i])
+        let _a = xaePvDecl(v[Int(i)])
         return xaePvDeclVec(v, i + 1, n)
     }
 }
@@ -836,7 +836,7 @@ func xaePvQqVec(_ v: Any?, _ i: Any?, _ n: Any?, _ depth: Any?) -> Any? {
     if i >= n {
         return true
     } else {
-        let _a = xaePvQqWalk(v[i], depth)
+        let _a = xaePvQqWalk(v[Int(i)], depth)
         return xaePvQqVec(v, i + 1, n, depth)
     }
 }
@@ -1111,7 +1111,7 @@ func xaePviQqVec(_ v: Any?, _ i: Any?, _ n: Any?, _ depth: Any?) -> Any? {
     if i >= n {
         return true
     } else {
-        let _a = xaePviQqWalk(v[i], depth)
+        let _a = xaePviQqWalk(v[Int(i)], depth)
         return xaePviQqVec(v, i + 1, n, depth)
     }
 }
@@ -1385,7 +1385,7 @@ func xaeMacBindPs(_ ps: Any?, _ lex: Any?) -> Any? {
 
 /// Fast-path check testing whether a program (including inside modules) defines any defmacro.
 func xaeHasDefmacroP(_ forms: Any?) -> Any? {
-    if forms == nil {
+    if !pairp(forms) {
         return nil
     } else if (pairp(forms.0) && symbolp(forms.0.0)) {
         let hn = stringDowncase(String(forms.0.0))
@@ -1481,7 +1481,7 @@ func xaeMacMgidLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: Int64) -> Int64 
     if i >= n {
         return -1
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 95 {
             if i > 5 {
                 return acc
@@ -1541,7 +1541,7 @@ func xaeMacDerivedP(_ s: String, _ am: XaeStrSet, _ i: Int64, _ n: Int64) -> Boo
     if i >= n {
         return nil
     } else if ({
-        let c = s[i]
+        let c = s[Int(i)]
         return !((c >= 48 && c <= 57) || (c >= 97 && c <= 122) || (c >= 65 && c <= 90))
     }()) {
         if (am.index(forKey: sub(s, 0, i)) != nil) {
@@ -1866,7 +1866,7 @@ func xaeMacRwGsVec(_ v: Any?, _ i: Any?, _ n: Any?, _ depth: Any?, _ acc: Any?) 
     if i >= n {
         return apply(vec, reverse(acc))
     } else {
-        return xaeMacRwGsVec(v, i + 1, n, depth, (xaeMacRwGs(v[i], true, depth), acc))
+        return xaeMacRwGsVec(v, i + 1, n, depth, (xaeMacRwGs(v[Int(i)], true, depth), acc))
     }
 }
 
@@ -1876,7 +1876,7 @@ func xaeMacRwGs(_ form: Any?, _ inQq: Any?, _ depth: Any?) -> Any? {
         if (inQq != nil && depth == 0) {
             let st = String(form)
             let n = Int64(st.count)
-            if (n >= 2 && st[n - 1] == 35) {
+            if (n >= 2 && st[Int(n - 1)] == 35) {
                 return ["unquote", ["sym", ["cat", "__mg_", ["str", "__xam_mid"], "_" + sub(st, 0, n - 1)]]]
             } else {
                 return form
@@ -1984,7 +1984,7 @@ func xaeMacMaxMg(_ stk: Any?, _ best: Any?) -> Any? {
 func xaeMacUsesCodeQqVec(_ v: Any?, _ i: Any?, _ n: Any?, _ depth: Any?, _ mset: Any?, _ lex: Any?) -> Any? {
     if i >= n {
         return nil
-    } else if (xaeMacUsesCodeQq(v[i], depth, mset, lex)) != nil {
+    } else if (xaeMacUsesCodeQq(v[Int(i)], depth, mset, lex)) != nil {
         return true
     } else {
         return xaeMacUsesCodeQqVec(v, i + 1, n, depth, mset, lex)
@@ -2272,7 +2272,7 @@ func xaeMacExpQqVec(_ v: Any?, _ i: Any?, _ n: Any?, _ depth: Any?, _ mmap: Any?
     if i >= n {
         return (apply(vec, reverse(acc)), mid, tot)
     } else {
-        let (ev, m1, t1) = xaeMacExpQq(v[i], depth, mmap, lex, mid, tot, menv)
+        let (ev, m1, t1) = xaeMacExpQq(v[Int(i)], depth, mmap, lex, mid, tot, menv)
         return xaeMacExpQqVec(v, i + 1, n, depth, mmap, lex, m1, t1, menv, (ev, acc))
     }
 }
@@ -3043,7 +3043,7 @@ func xaeNflPushVecElems(_ v: Any?, _ i: Any?, _ mode: Any?, _ acc: Any?) -> Any?
     if i < 0 {
         return acc
     } else {
-        return xaeNflPushVecElems(v, i - 1, mode, ((mode, v[i]), acc))
+        return xaeNflPushVecElems(v, i - 1, mode, ((mode, v[Int(i)]), acc))
     }
 }
 
@@ -3117,7 +3117,7 @@ func xaeNflVecSameP(_ xs: Any?, _ v: Any?, _ i: Any?) -> Any? {
     if xs == nil {
         return true
     } else {
-        return (xs.0 == v[i] && (xaeNflVecSameP(xs.1, v, i + 1)) != nil)
+        return (xs.0 == v[Int(i)] && (xaeNflVecSameP(xs.1, v, i + 1)) != nil)
     }
 }
 
