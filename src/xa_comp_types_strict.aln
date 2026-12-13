@@ -256,6 +256,35 @@
         ((not (pairp d)) nil)
         (t (xa-gtyp-type-has-nt-loop (list d) st0 subst))))))
 
+;; True when any type term in `ts` contains a nominal newtype under substitution `subst`.
+(def xa-gtyp-any-nt-subst-p (ts st0 subst)
+  (cond
+    ((null ts) nil)
+    ((xa-gtyp-type-has-nt-p (car ts) st0 subst) t)
+    (t (xa-gtyp-any-nt-subst-p (cdr ts) st0 subst))))
+
+;; True under `--strict-types` when either side of an incompatible join carries a nominal newtype, so the join
+;; closes to `(or d1 d2)` instead of widening to gradual `any` (`ja`) and silently forging erased newtypes.
+(def xa-gtyp-strict-nt-split-p (d1 d2 subst)
+  (and (xa-gtyp-subst-strict-p subst)
+    (let ((st0 (xa-sb-get-val " ?st0" subst)))
+      (and (not (null st0))
+        (or (xa-gtyp-type-has-nt-p d1 st0 subst)
+            (xa-gtyp-type-has-nt-p d2 st0 subst))))))
+
+;; True under `--strict-types` when any slot type in `ts` carries a nominal newtype.
+(def xa-gtyp-strict-any-nt-p (ts subst)
+  (and (xa-gtyp-subst-strict-p subst)
+    (let ((st0 (xa-sb-get-val " ?st0" subst)))
+      (and (not (null st0)) (xa-gtyp-any-nt-subst-p ts st0 subst)))))
+
+;; Joins two bare type names `d1` and `d2`, closing incompatible newtype joins to `(or d1 d2)` under `--strict-types`.
+(def xa-gtyp-join-strs-strict (d1 d2 subst)
+  (let ((jr (xa-gtyp-join-strs d1 d2)))
+    (if (and (null jr) (xa-gtyp-strict-nt-split-p d1 d2 subst))
+      (xa-gtyp-mk-or-in (list d1 d2) subst)
+      (xa-gtyp-join-keep-neg jr d1 d2 subst))))
+
 ;; Returns the flow-refined kind string of a refined rigid type parameter `("tp" name kind)`, else `nil`.
 (def xa-gtyp-tp-ref-kind (tp)
   (if (and (pairp tp) (equal (car tp) "tp") (stringp (xa-nth-safe 2 tp)))
@@ -1364,6 +1393,7 @@
     (cond
       ((not (pairp lits)) (cons nil dyn1))
       ((or (xa-gtyp-any-typed-pid-p lits sub)
+           (xa-gtyp-strict-any-nt-p lits sub)
            (and (not (xa-gtyp-any-neg-p lits sub)) (xa-gtyp-type-has-eff-p lits)))
        (let* ((jr (xa-gtyp-join-list lits dyn1 (vec-ref state 10)))
               (jt (car jr))

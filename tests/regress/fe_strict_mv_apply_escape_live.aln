@@ -113,7 +113,7 @@
       "bind/mv-let binder a expected i64, got any")
     (rej-p "mv_nt"
       "(newtype OrderId i64)\n(newtype UserId i64)\n(def f ((c bool) (o OrderId) (u UserId)) -> OrderId (bind ((a OrderId) (b i64)) (if c (values o 1) (values u 2)) a))\n(def main () -> i64 (orderid-val (f nil (make-orderid 1) (make-userid 99))))\n"
-      "bind variable a expected orderid, got any")
+      "bind variable a expected orderid, got (or orderid userid)")
     (rej-p "mv_pid"
       "(def f ((c bool) (p1 (pid i64)) (p2 (pid str))) -> bool !actors (bind ((p (pid i64)) (b i64)) (if c (values p1 1) (values p2)) (progn (send p 42) t)))\n(def main () -> i64 0)\n"
       "bind/mv-let binder p expected (pid i64), got any")

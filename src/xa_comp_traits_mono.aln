@@ -344,6 +344,8 @@
     ((xa-str-in hn "f64+" "f64-" "f64*" "f64/" "float") 'f64)
     ((equal hn "list")
      (let ((u (xa-tr-uniform-ty tys nil))) (if (null u) nil (list 'list u))))
+    ((equal hn "vec")
+     (let ((u (xa-tr-uniform-ty tys nil))) (if (null u) nil (list 'vec u))))
     ((xa-str-in hn "+" "-" "*")
      (cond
        ((xa-tr-all-ty-p tys "i64") 'i64)
@@ -371,14 +373,43 @@
      (xa-rec-kw-name (nth 1 kt)))
     (t nil)))
 
-;; Field type inferred for `(get r k)` / `(map-get r k)` (`is-or` nil) or `(get-or r k d)` / `(map-get-or r k d)`
-;; (`is-or` t) when `r` has a record type (including record aliases) and `k` is a literal or singleton keyword.
+;; Value type `V` of a typed `(map K V)` / `(!map K V)` / `(&map K V)` (expanding type aliases), or nil.
+(def xa-tr-map-val-ty (ty tps ctx)
+  (let ((et (cond
+              ((null ty) nil)
+              ((and (pairp ty) (xa-proper-list-p ty) (symbolp (car ty)) (equal (xa-list-len ty) 3)
+                    (xa-str-in (string-downcase (str (car ty))) "map" "!map" "&map"))
+               ty)
+              ((null (xa-avl-get " ?ta" ctx)) nil)
+              (t (let ((tvs (if (null tps) nil (xa-avl-keys-stk (list tps) nil))))
+                   (xa-tr-exp-ty ty tvs ctx))))))
+    (if (and (pairp et) (xa-proper-list-p et) (symbolp (car et)) (equal (xa-list-len et) 3)
+             (xa-str-in (string-downcase (str (car et))) "map" "!map" "&map"))
+      (xa-trat-fix-ty (nth 2 et) tps ctx)
+      nil)))
+
+;; Value type inferred for `(get|map-get|get-or|map-get-or m k [d])` when `m` is a typed `(map K V)`:
+;; `(? V)` for `get`/`map-get` or a literal-`nil` default, `V` for `get-or`/`map-get-or` when the default agrees.
+(def xa-tr-map-read-ty (is-or tys args tps ctx)
+  (let ((vt (if (pairp tys) (xa-tr-map-val-ty (car tys) tps ctx) nil)))
+    (if (null vt)
+      nil
+      (let* ((is-opt (and (pairp vt) (symbolp (car vt)) (equal (string-downcase (str (car vt))) "?")))
+             (darg (xa-nth-safe 2 args))
+             (dty (xa-nth-safe 2 tys)))
+        (cond
+          ((or (null is-or) (null darg)) (if is-opt vt (list '? vt)))
+          ((or (null dty) (equal (xa-tr-ty-key dty) (xa-tr-ty-key vt))) vt)
+          (t nil))))))
+
+;; Field or value type inferred for `(get r k)` / `(map-get r k)` (`is-or` nil) or `(get-or r k d)` /
+;; `(map-get-or r k d)` (`is-or` t) on a record type (including aliases) or a typed `(map K V)`.
 (def xa-tr-rec-read-ty (is-or tys args tps ctx)
   (let* ((rty (if (pairp tys) (xa-tr-rec-ty (car tys) tps ctx) nil))
          (k (if (null rty) nil (xa-tr-rec-key (xa-nth-safe 1 args) (xa-nth-safe 1 tys))))
          (f (if (null k) nil (xa-rec-field-of (xa-rec-p-fields (xa-rec-parse rty)) k))))
     (if (null f)
-      nil
+      (if (null rty) (xa-tr-map-read-ty is-or tys args tps ctx) nil)
       (let* ((ft (xa-trat-fix-ty (nth 2 f) tps ctx))
              (req (nth 1 f))
              (opt (and (null req) (or (null is-or) (null (xa-nth-safe 2 args))))))
@@ -1009,14 +1040,43 @@
          (pfx (if (nth 2 lh) (list hd lps '-> lret) (list hd lps))))
     (list (xa-append-fast pfx (nth 0 r)) nil (nth 2 r))))
 
+;; Positional value types produced by a `bind`/`mv-let` producer type (`(values T1 T2 ...)` -> `(T1 T2 ...)`,
+;; any other concrete type -> `(T)`, nil -> nil), expanding top-level aliases when needed.
+(def xa-tr-values-tys (pty tps ctx)
+  (if (null pty)
+    nil
+    (let ((et (cond
+                ((and (pairp pty) (symbolp (car pty)) (equal (string-downcase (str (car pty))) "values")) pty)
+                ((null (xa-avl-get " ?ta" ctx)) pty)
+                (t (xa-tr-exp-ty pty (if (null tps) nil (xa-avl-keys-stk (list tps) nil)) ctx)))))
+      (if (and (pairp et) (xa-proper-list-p et) (symbolp (car et)) (equal (string-downcase (str (car et))) "values"))
+        (cdr et)
+        (list et)))))
+
+;; Binds `bind`/`mv-let` parameters into `env`, keeping explicit `(x T)` annotations and filling bare binders
+;; from the producer's positional `(values T1 T2 ...)` types `ptys`.
+(def xa-tr-bind-params-env (ps ptys env)
+  (if (null (pairp ps))
+    env
+    (let* ((p (car ps))
+           (nm (cond
+                 ((symbolp p) (xa-tr-chk-local (string-downcase (str p))))
+                 ((and (pairp p) (symbolp (car p))) (xa-tr-chk-local (string-downcase (str (car p)))))
+                 (t nil)))
+           (pty (if (pairp ptys) (car ptys) nil))
+           (ty (if (and (pairp p) (pairp (cdr p))) (nth 1 p) pty)))
+      (xa-tr-bind-params-env (cdr ps) (if (pairp ptys) (cdr ptys) nil)
+        (if (null nm) env (xa-avl-put nm ty env))))))
+
 ;; Rewrites `bind` / `mv-let`: the producer under the enclosing scope, the body with every bare or typed `(x T)`
-;; binder in scope at its declared type (instantiated inside a specialization); the form takes the body's type.
+;; binder in scope (declared type or positional type from `(values ...)`), taking the body's type.
 (def xa-tr-rw-bind (hd args e env tps ctx st)
   (if (null (and (pairp args) (pairp (cdr args))))
     (list e nil st)
     (let* ((bnds (xa-tr-subst-plist (car args) (xa-tr-sub-of tps)))
            (rp (xa-tr-rw-expr (nth 1 args) env (xa-trmp-want-put tps (xa-trmp-values-want bnds)) ctx st))
-           (benv (if (xa-proper-list-p bnds) (xa-tr-params-env bnds env) (xa-tr-pat-env (list bnds) env)))
+           (ptys (xa-tr-values-tys (nth 1 rp) tps ctx))
+           (benv (if (xa-proper-list-p bnds) (xa-tr-bind-params-env bnds ptys env) (xa-tr-pat-env (list bnds) env)))
            (r (xa-tr-rw-body (cdr (cdr args)) benv tps ctx (nth 2 rp) nil)))
       (list (cons hd (cons bnds (cons (nth 0 rp) (nth 0 r)))) (nth 1 r) (nth 2 r)))))
 

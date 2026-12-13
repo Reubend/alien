@@ -874,7 +874,7 @@
 ;;; (xae-t21n-need-p), are returned unchanged. The context is `#(t15-ctx erased-heads generics parameterized-impls
 ;;; type-substitution open-type-vars abstract)`: `erased-heads` the newtype names (plus "?"), `open-type-vars` the
 ;;; type variables of the unconstrained generic being rewritten (xae-t21n-open-tvs) and `abstract` the template
-;;; context `#(name bounds facts)` (xae-t21n-abs-ctx), or nil.
+;;; context `#(name bounds facts eqs)` (xae-t21n-abs-ctx), or nil.
 
 ;; Prefix of the unforgeable specialization names this pass generates (`__xae_b_` is rejected in user source).
 (def xae-t21n-spec-pfx () -> str "__xae_b_nts:")
@@ -1095,7 +1095,8 @@
          (xae-t21n-abs-ctx (string-downcase (str (car hdr))) (cdr hdr) cx)
          nil))
       ((and (not (null a)) (symbolp hdr) (not (null hdr)))
-       (vec (cat (at a 0) (xae-xat-sanitize (xae-base-name (string-downcase (str hdr))))) (at a 1) (at a 2)))
+       (vec (cat (at a 0) (xae-xat-sanitize (xae-base-name (string-downcase (str hdr)))))
+            (at a 1) (at a 2) (at a 3)))
       (t nil))))
 
 ;; Context under which the methods of parameterized impl `f` are rewritten: every type variable of the impl is
@@ -1110,13 +1111,14 @@
     (vec (at cx 0) (at cx 1) (at cx 2) (at cx 3) (at cx 4) (at cx 5)
          (if (null pfx) nil (xae-t21n-abs-ctx pfx (cadr f) cx)))))
 
-;; Abstract context `#(name bounds facts)` of the template `name` over type-parameter list `xs`: `bounds` maps each
-;; type variable (effect parameters skipped) to the supertrait closure of its inline and unary `:where` traits, and
-;; `facts` keys each other unary `:where` constraint `(Trait T)` (closed the same way) as `trait|t`.
+;; Abstract context `#(name bounds facts eqs)` of the template `name` over type-parameter list `xs`: `bounds` maps each
+;; type variable (effect parameters skipped) to the supertrait closure of its inline and unary `:where` traits,
+;; `facts` keys each other unary `:where` constraint `(Trait T)` (closed the same way) as `trait|t`, and `eqs` maps
+;; each `:where` equality `(= Proj Ty)` from normalized projection key to normalized target type.
 (def xae-t21n-abs-ctx ((name str) xs cx)
   (bind (bs ws) (xae-t21n-abs-tps xs (map))
-    (bind (bs2 fs) (xae-t21n-abs-where ws bs nil)
-      (vec name (xae-t21n-abs-close (map-keys bs2) bs2 cx (map)) (xae-t21n-fact-close fs cx nil)))))
+    (bind (bs2 fs eqs) (xae-t21n-abs-where ws bs nil (map))
+      (vec name (xae-t21n-abs-close (map-keys bs2) bs2 cx (map)) (xae-t21n-fact-close fs cx nil) eqs))))
 
 ;; Raw bounds of the type parameters before `:where` in `xs`: `(values bounds where-tail)`.
 (def xae-t21n-abs-tps (xs bs)
@@ -1130,22 +1132,29 @@
        (xae-t21n-abs-tps (cdr xs) (put bs v (append (xae-t21n-tr-names (cdr (car xs)) nil) (get-or bs v nil))))))
     (t (xae-t21n-abs-tps (cdr xs) bs))))
 
-;; Adds the unary trait constraints `(Trait T)` of `:where` tail `ws`: onto the bounds of a type variable `T`, else as
-;; a `(trait . T)` fact; equality and multi-parameter constraints are skipped. Returns `(values bounds facts)`.
-(def xae-t21n-abs-where (ws bs fs)
+;; Adds the unary trait constraints `(Trait T)` and equality constraints `(= Proj Ty)` of `:where` tail `ws`:
+;; unary bounds onto a type variable `T` or `(trait . T)` facts, and equalities into `eqs`. Returns `(values bs fs eqs)`.
+(def xae-t21n-abs-where (ws bs fs eqs)
   (if (not (pairp ws))
-    (values bs fs)
+    (values bs fs eqs)
     (let* ((w (car ws))
-           (ta (if (and (pairp w) (xae-proper-list-p w) (symbolp (car w)) (not (null (car w))) (not (equal (str (car w)) "=")))
+           (is-eq (and (pairp w) (xae-proper-list-p w) (fx= (xae-proper-list-len-loop w 0) 3)
+                       (symbolp (car w)) (not (null (car w))) (equal (str (car w)) "=")))
+           (ta (if (and (not is-eq) (pairp w) (xae-proper-list-p w) (symbolp (car w)) (not (null (car w))))
                  (xae-t18b-strip-eff-args (cdr w))
                  nil))
            (tn (if (and (pairp ta) (null (cdr ta))) (xae-t21n-tr-name (car w)) ""))
            (ty (if (equal tn "") nil (xae-t21n-norm (car ta)))))
       (cond
-        ((equal tn "") (xae-t21n-abs-where (cdr ws) bs fs))
+        (is-eq
+         (let ((lhs (xae-t21n-norm (cadr w)))
+               (rhs (xae-t21n-norm (nth 2 w))))
+           (xae-t21n-abs-where (cdr ws) bs fs
+             (put eqs (string-downcase (xae-format-sexp lhs)) rhs))))
+        ((equal tn "") (xae-t21n-abs-where (cdr ws) bs fs eqs))
         ((and (symbolp ty) (not (null ty)) (has bs (str ty)))
-         (xae-t21n-abs-where (cdr ws) (put bs (str ty) (cons tn (get bs (str ty)))) fs))
-        (t (xae-t21n-abs-where (cdr ws) bs (cons (cons tn ty) fs)))))))
+         (xae-t21n-abs-where (cdr ws) (put bs (str ty) (cons tn (get bs (str ty)))) fs eqs))
+        (t (xae-t21n-abs-where (cdr ws) bs (cons (cons tn ty) fs) eqs))))))
 
 ;; Lowercase name of one trait entry of a constraint (a symbol or lowercase string), or "" for an effect or a malformed
 ;; entry.
@@ -1211,6 +1220,30 @@
            (t env))
          cx)))))
 
+;; Positional types from a normalized `bind`/`mv-let` producer type (`(values T1 ...)` -> `(T1 ...)`, else `(T)`).
+(def xae-t21n-values-tys (pty)
+  (cond
+    ((null pty) nil)
+    ((and (pairp pty) (xae-proper-list-p pty) (symbolp (car pty)) (equal (string-downcase (str (car pty))) "values"))
+     (cdr pty))
+    (t (list pty))))
+
+;; Extends `env` with `bind`/`mv-let` parameters, filling bare binders from positional producer types `ptys`.
+(def xae-t21n-bind-env (ps ptys env cx)
+  (cond
+    ((and (symbolp ps) (not (null ps))) (put env (string-downcase (str ps)) (if (pairp ptys) (car ptys) nil)))
+    ((not (pairp ps)) env)
+    (t
+     (let ((p (car ps))
+           (pty (if (pairp ptys) (car ptys) nil)))
+       (xae-t21n-bind-env (cdr ps) (if (pairp ptys) (cdr ptys) nil)
+         (cond
+           ((and (pairp p) (symbolp (car p)) (not (null (car p))))
+            (put env (string-downcase (str (car p))) (if (pairp (cdr p)) (xae-t21n-decl-ty (cadr p) cx) pty)))
+           ((and (symbolp p) (not (null p)) (not (xae-rest-marker-p p))) (put env (string-downcase (str p)) pty))
+           (t env))
+         cx)))))
+
 ;; Rewrites one expression (see T21A.6).
 (def xae-t21n-ex (e env cx)
   (cond
@@ -1235,8 +1268,10 @@
        e))
     ((or (equal h "bind") (equal h "mv-let"))
      (if (and (pairp args) (pairp (cdr args)))
-       (cons (car e) (cons (car args) (cons (xae-t21n-ex (cadr args) env cx)
-                                            (xae-t21n-exs (cddr args) (xae-t21n-param-env (car args) env cx) cx nil))))
+       (let* ((ptys (xae-t21n-values-tys (xae-t21n-ty (cadr args) env cx)))
+              (env2 (xae-t21n-bind-env (car args) ptys env cx)))
+         (cons (car e) (cons (car args) (cons (xae-t21n-ex (cadr args) env cx)
+                                              (xae-t21n-exs (cddr args) env2 cx nil)))))
        e))
     ((equal h "lambda")
      (if (pairp args)
@@ -1612,22 +1647,25 @@
   (and (not (null (at cx 6))) (xae-t21n-open-p d (at (at cx 6) 1))))
 
 ;; Checks a call of a method of trait `tn` at receiver `d` over the template's own type variables as the compiler's
-;; check copy does: a type variable must carry `tn` among its bounds (`xa-tr-rw-method-1`), and a constructor type needs
-;; a parameterized impl of its constructor (or, as in xae-t21n-chk-call, a concrete impl at it) whose element
-;; constraints are entailed at the types it binds (`xa-tr-rw-bmethod`, xae-t21n-ent-trs). Raises the compiler's error.
-(def xae-t21n-chk-entail ((tn str) d cx) -> bool
-  (cond
-    ((symbolp d) (xae-t21n-ent-trs (list tn) d cx))
-    ((not (and (symbolp (car d)) (not (null (car d))) (xae-proper-list-p d))) t)
-    ((xae-t21n-conc-impl-p tn (str (car d)) (get-or (at (at cx 0) 2) tn nil)) t)
-    (t
-     (let ((bi (get (at cx 3) (cat tn "|" (str (car d))))))
-       (if (null bi)
-         (xae-t21n-no-impl d tn)
-         (bind (ok bm) (xae-t21n-tg-bind bi d cx)
-           (if ok
-             (xae-t21n-cs-walk (at bi 4) bm (lambda (trs bt) (xae-t21n-ent-trs trs bt cx)))
-             (xae-t21n-no-impl d tn))))))))
+;; check copy does: first resolves `:where` projection equalities `(= (Assoc a) Ty)`, accepts `(dyn ...)` vtable
+;; receivers, and otherwise verifies type-variable bounds or parameterized-impl entailment. Raises the compiler's error.
+(def xae-t21n-chk-entail ((tn str) d0 cx) -> bool
+  (let* ((eqs (if (and (not (null (at cx 6))) (fx> (len (at cx 6)) 3)) (at (at cx 6) 3) (map)))
+         (dk (if (pairp d0) (string-downcase (xae-format-sexp d0)) ""))
+         (d (if (and (not (equal dk "")) (has eqs dk)) (get eqs dk) d0)))
+    (cond
+      ((and (pairp d) (eq (car d) 'dyn)) t)
+      ((symbolp d) (xae-t21n-ent-trs (list tn) d cx))
+      ((not (and (symbolp (car d)) (not (null (car d))) (xae-proper-list-p d))) t)
+      ((xae-t21n-conc-impl-p tn (str (car d)) (get-or (at (at cx 0) 2) tn nil)) t)
+      (t
+       (let ((bi (get (at cx 3) (cat tn "|" (str (car d))))))
+         (if (null bi)
+           (xae-t21n-no-impl d tn)
+           (bind (ok bm) (xae-t21n-tg-bind bi d cx)
+             (if ok
+               (xae-t21n-cs-walk (at bi 4) bm (lambda (trs bt) (xae-t21n-ent-trs trs bt cx)))
+               (xae-t21n-no-impl d tn)))))))))
 
 ;; Entailment of the traits `trs` at type `bt` inside a template, as the compiler's `xa-tr-chk-entail` judges an element
 ;; binding there: a type variable of the template must carry each trait among its bounds, a named type must implement
