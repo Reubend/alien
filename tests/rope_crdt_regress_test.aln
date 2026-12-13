@@ -632,11 +632,58 @@
       (ckb "R16 mid-batch compact->wide promotion across Lamport 2^26 matches seq" w26-ok)
       (ckb "R16 seq > 2^21 on replicas 5 and 12345678 text/equal/delta-sync/batch converge" big-ok))))
 
+;; Builds n consecutive RgaIns ops with replica r and seqs i..n.
+(def- mk-neg-ins-ops ((rep i64) (i i64) (n i64) (acc (list rga/RgaOp))) -> (list rga/RgaOp)
+  (if (fx> i n) (reverse acc) (mk-neg-ins-ops rep (fx+ i 1) n (cons (rga/RgaIns rep i i 0 "a") acc))))
+
+;; Builds n consecutive RgaDel ops with replica r targeting replica 1 seqs i..n.
+(def- mk-neg-del-ops ((rep i64) (i i64) (n i64) (acc (list rga/RgaOp))) -> (list rga/RgaOp)
+  (if (fx> i n) (reverse acc)
+    (mk-neg-del-ops rep (fx+ i 1) n (cons (rga/RgaDel rep i (fx+ 20 i) (mk-pid 1 i)) acc))))
+
+;; Appends n full 54-char blocks onto d for split-storm batch testing.
+(def- mk-full-blocks ((d rga/RgaText) (i i64) (n i64)) -> rga/RgaText
+  (if (fx>= i n) d
+    (mk-full-blocks (car (insp d (rga/rga-len d) "0123456789abcdefghij0123456789abcdefghij0123456789abcd"))
+      (fx+ i 1) n)))
+
+;; Builds a 2-replica 2*n-op batch inserting into n distinct full 54-char blocks to force n splits in one batch.
+(def- mk-split-storm-ops ((rA i64) (rB i64) (i i64) (n i64) (l0 i64) (acc (list rga/RgaOp))) -> (list rga/RgaOp)
+  (if (fx>= i n) (reverse acc)
+    (let* ((s (fx+ i 1)) (l (fx+ l0 i)) (oA (mk-pid 1 (fx+ 1 (fx* i 54)))) (oB (mk-pid 1 (fx+ 27 (fx* i 54)))))
+      (mk-split-storm-ops rA rB (fx+ i 1) n l0 (cons (rga/RgaIns rB s l oB "B") (cons (rga/RgaIns rA s l oA "A") acc))))))
+
+;; Tests negative replica r=-1 empty-slot rejection in rslot/intern-rm/batch and O(1) Wasm32 stack on an 80-split batch.
+(def- t-r17-rslot-neg-and-wasm-split-storm ((tl Tally)) -> Tally
+  (let* ((rs-ok (and (fx= (rf/rslot 2 0 -1) -1) (fx= (rf/rslot 2 0 -100) -1)
+                     (bind ((s1 i64) (_a i64) (_b i64)) (rf/intern-rm 2 0 -1) (fx= s1 -1))
+                     (bind ((s2 i64) (_c i64) (_d i64)) (rf/intern-rm 2 0 16777216) (fx= s2 -1))))
+         (d1 (car (insp (doc 1) 0 "abcdefgh")))
+         (err-del (match (rga/rga-apply-ops d1 (mk-neg-del-ops -1 1 8 nil))
+                    ((r/Err e) (equal e "crdt: op replica id out of range"))
+                    ((r/Ok _d) nil)))
+         (err-ins (match (rga/rga-apply-ops (doc 1) (mk-neg-ins-ops -1 1 8 nil))
+                    ((r/Err e) (equal e "crdt: op replica id out of range"))
+                    ((r/Ok _d) nil)))
+         (err-mix (match (rga/rga-apply-ops d1 (cons (rga/RgaIns 2 1 15 0 "Z") (mk-neg-del-ops -1 1 7 nil)))
+                    ((r/Err e) (equal e "crdt: op replica id out of range"))
+                    ((r/Ok _d) nil)))
+         (d80 (mk-full-blocks (doc 1) 0 80))
+         (sops (mk-split-storm-ops 2 3 0 80 (fx+ (rga/rga-clock d80) 1) nil))
+         (sb (okd (rga/rga-apply-ops d80 sops)))
+         (ss (apply-seq d80 sops))
+         (storm-ok (and (null (rga/rga-check sb)) (rga/rga-equal sb ss) (equal (rga/rga-text sb) (rga/rga-text ss)))))
+    (->> tl
+      (ckb "R17 rslot and intern-rm reject negative and out-of-range replicas without empty-slot collision" rs-ok)
+      (ckb "R17 rga-apply-ops batch rejects r=-1 deletes, inserts, and mixed batches fail-closed" (and err-del err-ins err-mix))
+      (ckb "R17 80-split 160-op batch stays O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call and matches seq" storm-ok))))
+
 ;; Runs every regression group.
 (def main () -> str
   (let ((tl (->> (make-tally 0 nil) (t-c1) (t-c2) (t-h3) (t-h4) (t-h5) (t-m6) (t-m7) (t-r8) (t-r9) (t-r10)
               (t-r11-wasm-stack) (t-r12-batch-and-replicas) (t-r13-dead2-splits-and-persist)
-              (t-r14-batch-limits-and-hostile) (t-r15-review-b) (t-r16-high-replicas-and-bigseq))))
+              (t-r14-batch-limits-and-hostile) (t-r15-review-b) (t-r16-high-replicas-and-bigseq)
+              (t-r17-rslot-neg-and-wasm-split-storm))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED " (str (tally-n tl)) " checks ROPECRDT_REGRESS_OK")
       (cat "FAIL: " (format-sexp (reverse (tally-fails tl)))))))
