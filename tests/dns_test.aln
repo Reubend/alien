@@ -568,6 +568,134 @@
                ((res/Err _) nil))))
     (if ok fails (cons "wasm-stack 3500-RR compressed encode" fails))))
 
+;; Repeats ASCII byte c k times into a string (used for 63-byte DNS label boundary tests).
+(def- rep-byte ((c i64) (k i64) (sb !strbuf)) -> str
+  (if (fx<= k 0) (strbuf-to-str sb) (rep-byte c (fx- k 1) (strbuf-push-byte! sb c))))
+
+;; Targeted regressions: DNS pointer compression loops (self/2-cycle/3-cycle/hop-limit), max-name-len 255 vs 256
+;; (uncompressed, 1-hop compressed, and q0 offset-12 hit), and forged DnsMessage seal bypass rejection.
+(def- test-ptr-loops-maxname-and-seal ((fails (list str))) -> (list str)
+  (let* ((hdr1 (cat (bytes-byte 0) (bytes-byte 1) (bytes-byte 128) (bytes-byte 0)
+                    (bytes-byte 0) (bytes-byte 1) (bytes-byte 0) (bytes-byte 0)
+                    (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0)))
+         (hdr11 (cat (bytes-byte 0) (bytes-byte 1) (bytes-byte 128) (bytes-byte 0)
+                     (bytes-byte 0) (bytes-byte 1) (bytes-byte 0) (bytes-byte 1)
+                     (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0)))
+         (qtail (cat (bytes-byte 0) (bytes-byte 1) (bytes-byte 0) (bytes-byte 1)))
+         (fwd-opts (dns/dnsopts-with-allow-forward-pointers? (dns/dns-default-opts) t))
+         (self-loop (cat hdr1 (bytes-byte 192) (bytes-byte 12) qtail))
+         (two-cycle (cat hdr1 (bytes-byte 192) (bytes-byte 14) (bytes-byte 192) (bytes-byte 12) qtail))
+         (three-cycle (cat hdr1 (bytes-byte 192) (bytes-byte 14) (bytes-byte 192) (bytes-byte 16) (bytes-byte 192) (bytes-byte 12) qtail))
+         (l63 (cat (bytes-byte 63) (rep-byte 97 63 (strbuf-new 63))))
+         (l61 (cat (bytes-byte 61) (rep-byte 98 61 (strbuf-new 61))))
+         (l62 (cat (bytes-byte 62) (rep-byte 99 62 (strbuf-new 62))))
+         ;; 3*64 + 62 + 1 = 255 wire bytes (max legal RFC 1035 domain name); +1 byte = 256 (illegal).
+         (nm255-wire (cat l63 l63 l63 l61 (bytes-byte 0)))
+         (nm256-wire (cat l63 l63 l63 l62 (bytes-byte 0)))
+         ;; Question holds 192-byte suffix (3*64 + 1 = 193 bytes) at offset 12; answer owner adds 62B label -> 255 ok vs 63B -> 256 err.
+         (q193-wire (cat l63 l63 l63 (bytes-byte 0)))
+         (a-rdata (cat (bytes-byte 0) (bytes-byte 1) (bytes-byte 0) (bytes-byte 1)
+                       (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 60)
+                       (bytes-byte 0) (bytes-byte 4) (bytes-byte 1) (bytes-byte 2) (bytes-byte 3) (bytes-byte 4)))
+         (pkt-q0-255 (cat hdr11 q193-wire qtail (bytes-byte 61) (rep-byte 100 61 (strbuf-new 61)) (bytes-byte 192) (bytes-byte 12) a-rdata))
+         (pkt-q0-256 (cat hdr11 q193-wire qtail (bytes-byte 62) (rep-byte 100 62 (strbuf-new 62)) (bytes-byte 192) (bytes-byte 12) a-rdata))
+         ;; 2-hop pointer chain rejected when max-pointer-hops == 1.
+         (hop1-opts (dns/dnsopts-with-max-pointer-hops (dns/dns-default-opts) 1))
+         (pkt-2hop (cat hdr11 (bytes-byte 1) "a" (bytes-byte 0) qtail
+                        (bytes-byte 1) "b" (bytes-byte 192) (bytes-byte 12)
+                        (bytes-byte 0) (bytes-byte 5) (bytes-byte 0) (bytes-byte 1)
+                        (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 60)
+                        (bytes-byte 0) (bytes-byte 4) (bytes-byte 1) "c" (bytes-byte 192) (bytes-byte 19)))
+         ;; Forged DnsMessage struct vector with qdcount 1 and no questions (must take full val-size-msg-v validation).
+         (forged-sealed (car (parse-lisp "#(__struct_dns/dnsmessage #(__struct_dns/dnsheader 0 65536 0) () () () ())"))))
+    (->> fails
+      (chk "ptr-loop: rejects direct self-pointer at offset 12" (err-has? (dns/dns-decode self-loop) "cycle"))
+      (chk "ptr-loop: rejects 2-node pointer cycle (forward enabled)" (err-has? (dns/dns-decode-opts two-cycle fwd-opts) "cycle"))
+      (chk "ptr-loop: rejects 3-node pointer cycle (forward enabled)" (err-has? (dns/dns-decode-opts three-cycle fwd-opts) "cycle"))
+      (chk "ptr-loop: rejects 2-hop chain when max-pointer-hops=1" (err-has? (dns/dns-decode-opts pkt-2hop hop1-opts) "hop"))
+      (chk "max-name-len: accepts exact 255-byte uncompressed domain name" (is-ok? (dns/dns-decode (cat hdr1 nm255-wire qtail))))
+      (chk "max-name-len: rejects 256-byte uncompressed domain name" (err-has? (dns/dns-decode (cat hdr1 nm256-wire qtail)) "255"))
+      (chk "max-name-len: accepts exact 255-byte compressed q0-hit owner name" (is-ok? (dns/dns-decode pkt-q0-255)))
+      (chk "max-name-len: rejects 256-byte compressed q0-hit owner name" (err-has? (dns/dns-decode pkt-q0-256) "255"))
+      (chk "seal: forged vector is a DnsMessage-shaped struct (not a list wrapper)" (vecp forged-sealed))
+      (chk "seal: forged DnsMessage vector with mismatched qdcount fails validation on dns-encode"
+           (err-has? (dns/dns-encode forged-sealed) "DnsMessage"))
+      (chk "seal: forged DnsMessage vector fails validation on dns-encode-compressed"
+           (err-has? (dns/dns-encode-compressed forged-sealed) "DnsMessage")))))
+
+;; Unchecked retype through a branch the checker cannot narrow (mirrors the dns module's private cast helper).
+(def- (as-any a b) ((x a)) -> b
+  (let ((y (if (eq 0 1) 0 x))) y))
+
+;; Generic functional slot writer: models in-process tampering with a library-built struct value (put copy).
+(def- (vput a b) ((v a) (i i64) (x b)) -> a
+  (let (((w (vec b)) (as-any v))) (as-any (put w i x))))
+
+;; Concatenates a list of octet values into a wire string.
+(def- octets ((xs (list i64)) (acc str)) -> str
+  (if (null xs) acc (octets (cdr xs) (cat acc (bytes-byte (car xs))))))
+
+;; Builds the compressed wire of a CNAME response to query q ("" when a constructor fails).
+(def- cname-response-wire ((q dns/DnsMessage)) -> str
+  (match (dns/dns-rdata-cname "cdn.example.net")
+    ((res/Err _) "")
+    ((res/Ok rd)
+     (match (dns/dns-rr "www.example.com" 5 1 300 rd)
+       ((res/Err _) "")
+       ((res/Ok r2)
+        (match (dns/dns-message (dns/dnsmessage-header q) (dns/dnsmessage-questions q) (list r2) nil nil)
+          ((res/Err _) "")
+          ((res/Ok m2) (match (dns/dns-encode-compressed m2) ((res/Ok w) w) ((res/Err _) "")))))))))
+
+;; Checks that put-copied variants of library-built message m (one A answer rr) are re-validated on encode.
+(def- chk-mutated-copies ((m dns/DnsMessage) (rr dns/DnsRR) (fails (list str))) -> (list str)
+  (let* ((m-int (vput m 3 (list 5)))
+         (m-cnt (vput m 3 (list rr rr rr)))
+         (big (cat (bytes-byte 63) (rep "a" 63) (bytes-byte 63) (rep "b" 63) (bytes-byte 63) (rep "c" 63)
+                   (bytes-byte 63) (rep "d" 63) (bytes-byte 63) (rep "e" 63) (bytes-byte 0)))
+         (m-big (vput m 3 (list (vput rr 1 (vput (dns/dnsrr-name rr) 1 big)))))
+         (m-short (vput m 3 (list (vput rr 4 (vput (dns/dnsrr-rdata rr) 1 "x"))))))
+    (->> fails
+      (chk "mutated: copied message with non-RR answer fails dns-encode" (not (is-ok? (dns/dns-encode m-int))))
+      (chk "mutated: copied message with non-RR answer fails dns-encode-compressed" (not (is-ok? (dns/dns-encode-compressed m-int))))
+      (chk "mutated: copied message with 3 answers vs ancount 1 fails dns-encode" (not (is-ok? (dns/dns-encode m-cnt))))
+      (chk "mutated: copied message with 3 answers vs ancount 1 fails dns-encode-compressed" (not (is-ok? (dns/dns-encode-compressed m-cnt))))
+      (chk "mutated: count-mismatched copy is not dns-message-equal? to itself" (not (dns/dns-message-equal? m-cnt m-cnt)))
+      (chk "mutated: copied message with 321-byte owner name fails dns-encode" (not (is-ok? (dns/dns-encode m-big))))
+      (chk "mutated: copied message with 1-byte A address fails dns-encode" (not (is-ok? (dns/dns-encode m-short)))))))
+
+;; Regressions: put-copied library-built messages are re-validated (no transferable validity marker), the
+;; max-name-bytes clamp target 1048576 still decodes RDATA names, and a compressed question 0 never feeds the
+;; offset-12 owner cache (max-pointer-hops stays exact).
+(def- test-mutated-messages-and-limits ((fails (list str))) -> (list str)
+  (let* ((q0-wire (cat (octets (list 0 1 1 0 0 2 0 1 0 0 0 0) "")
+                       (octets (list 8 1 120 1 121 1 122 0 119 192 13 0 1 0 1) "")
+                       (octets (list 0 0 1 0 1) "")
+                       (octets (list 192 12 0 1 0 1 0 0 0 60 0 4 1 2 3 4) "")))
+         (hop1 (dns/dnsopts-with-max-pointer-hops (dns/dns-default-opts) 1))
+         (hop2 (dns/dnsopts-with-max-pointer-hops (dns/dns-default-opts) 2))
+         (nb-max (dns/dnsopts-with-max-name-bytes (dns/dns-default-opts) 1048576))
+         (nb-huge (dns/dnsopts-with-max-name-bytes (dns/dns-default-opts) 99999999))
+         (f1 (->> fails
+               (chk "q0-cache: compressed question 0 keeps max-pointer-hops=1 exact" (err-has? (dns/dns-decode-opts q0-wire hop1) "hop"))
+               (chk "q0-cache: same message decodes with max-pointer-hops=2" (is-ok? (dns/dns-decode-opts q0-wire hop2))))))
+    (match (dns/dns-make-query 4660 "www.example.com" 1 1)
+      ((res/Err _) (cons "mutated: dns-make-query failed" f1))
+      ((res/Ok q)
+       (let* ((cn (cname-response-wire q))
+              (f2 (->> f1
+                    (chk "max-name-bytes: clamp target 1048576 decodes CNAME RDATA" (is-ok? (dns/dns-decode-opts cn nb-max)))
+                    (chk "max-name-bytes: over-limit request (clamped) decodes CNAME RDATA" (is-ok? (dns/dns-decode-opts cn nb-huge))))))
+         (match (dns/dns-rdata-a "1.2.3.4")
+           ((res/Err _) (cons "mutated: dns-rdata-a failed" f2))
+           ((res/Ok rd)
+            (match (dns/dns-rr "www.example.com" 1 1 300 rd)
+              ((res/Err _) (cons "mutated: dns-rr failed" f2))
+              ((res/Ok rr)
+               (match (dns/dns-message (dns/dnsmessage-header q) (dns/dnsmessage-questions q) (list rr) nil nil)
+                 ((res/Err _) (cons "mutated: dns-message failed" f2))
+                 ((res/Ok m) (chk-mutated-copies m rr f2))))))))))))
+
 ;; Runs all pure DNS conformance, security, RFC 3597, EDNS0, TCP, DoH, and M2/M3 regression tests.
 (def main () -> str
   (let ((fails (->> nil
@@ -578,7 +706,9 @@
                  (test-wasm-stack-compression)
                  (test-security-and-errors)
                  (test-tcp-and-doh)
-                 (test-m2-raw-and-m3-forged))))
+                 (test-m2-raw-and-m3-forged)
+                 (test-ptr-loops-maxname-and-seal)
+                 (test-mutated-messages-and-limits))))
     (if (null fails)
       "ALL_TESTS_PASSED"
       (error (cat "dns_test failed: " (car fails))))))

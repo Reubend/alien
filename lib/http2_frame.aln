@@ -293,18 +293,42 @@
           (strbuf-push-str! s2 block))
         (strbuf-push-str! s1 block))))
 
+
+  ;; Converts big-endian 32-bit word v into little-endian u32 store order.
+  (defmacro be32-word (v)
+    `(let ((w# (fxand ,v 4294967295)))
+       (fxor (fxor (fxshl (fxand w# 255) 24) (fxshl (fxand w# 65280) 8))
+             (fxor (fxand (fxshr w# 8) 65280) (fxshr w# 24)))))
+
+  ;; Converts big-endian 16-bit word v into little-endian u16 store order.
+  (defmacro be16-word (v)
+    `(let ((w# (fxand ,v 65535)))
+       (fxor (fxshr w# 8) (fxshl (fxand w# 255) 8))))
+
+  ;; Appends the 9-octet HTTP/2 frame header directly into sb using two u32 stores and one byte store.
+  (def- push-frame-hdr ((sb !strbuf) (n i64) (ty i64) (fl i64) (sid i64)) -> !strbuf
+    (let* ((w0 (fxor (fxor (fxand (fxshr n 16) 255) (fxand n 65280))
+                     (fxor (fxshl (fxand n 255) 16) (fxshl (fxand ty 255) 24))))
+           ((s1 !strbuf) (strbuf-push-u32! sb w0))
+           ((s2 !strbuf) (strbuf-push-byte! s1 (fxand fl 255))))
+      (strbuf-push-u32! s2 (be32-word (fxand sid 2147483647)))))
+
   ;; The 9-octet frame header (length is masked to 24 bits, the stream identifier to 31 bits).
   (def h2-frame-header ((n i64) (ty i64) (fl i64) (sid i64)) -> str
-    (strbuf-to-str (h2-encode-header-into (strbuf-new 9) n ty fl sid)))
+    (strbuf-to-str (push-frame-hdr (strbuf-new 9) n ty fl sid)))
 
-  ;; Frame header followed by payload.
+  ;; Frame header followed by payload in one exact-size !strbuf allocation.
   (def- frame ((ty i64) (fl i64) (sid i64) (payload str)) -> str
-    (let ((n (len payload)))
-      (strbuf-to-str (strbuf-push-str! (h2-encode-header-into (strbuf-new (fx+ 9 n)) n ty fl sid) payload))))
+    (let* ((n (len payload))
+           ((s1 !strbuf) (push-frame-hdr (strbuf-new (fx+ 9 n)) n ty fl sid)))
+      (strbuf-to-str (if (fx= n 0) s1 (strbuf-push-str! s1 payload)))))
 
-  ;; A string of n zero octets.
-  (def- zero-run ((n i64) (sb !strbuf)) -> str
-    (if (fx<= n 0) (strbuf-to-str sb) (zero-run (fx- n 1) (strbuf-push-byte! sb 0))))
+  ;; Appends n zero octets into sb (8 bytes per step, then single bytes).
+  (def- push-zeros ((sb !strbuf) (n i64)) -> !strbuf
+    (cond
+      ((fx>= n 8) (push-zeros (strbuf-push-u64! sb 0) (fx- n 8)))
+      ((fx> n 0) (push-zeros (strbuf-push-byte! sb 0) (fx- n 1)))
+      (t sb)))
 
   ;; DATA frame (END_STREAM flag when end-stream).
   (def h2-encode-data ((sid i64) (data str) (end-stream bool)) -> str
@@ -312,70 +336,104 @@
 
   ;; DATA frame with the PADDED flag and pad zero octets of padding (0..255).
   (def h2-encode-data-padded ((sid i64) (data str) (end-stream bool) (pad i64)) -> str
-    (let ((p
-            (cond
-              ((fx< pad 0) 0)
-              ((fx> pad 255) 255)
-              (t pad))))
-      (frame 0 (fxor 8 (if end-stream 1 0)) sid (cat (bytes-byte p) data (zero-run p (strbuf-new (fx+ p 1)))))))
+    (let* ((p (cond ((fx< pad 0) 0) ((fx> pad 255) 255) (t pad)))
+           (dlen (len data))
+           (plen (fx+ (fx+ 1 dlen) p))
+           ((s1 !strbuf) (push-frame-hdr (strbuf-new (fx+ 9 plen)) plen 0 (fxor 8 (if end-stream 1 0)) sid))
+           ((s2 !strbuf) (strbuf-push-byte! s1 p))
+           ((s3 !strbuf) (if (fx= dlen 0) s2 (strbuf-push-str! s2 data))))
+      (strbuf-to-str (push-zeros s3 p))))
 
-  ;; Priority fields: E bit, 31-bit dependency, weight octet (weight is the wire value 0..255, meaning 1..256).
-  (def- prio-bytes ((dep i64) (weight i64) (excl bool)) -> str
-    (cat (be32 (fxor (fxand dep 2147483647) (if excl 2147483648 0))) (bytes-byte (fxand weight 255))))
+  ;; Appends 5-octet priority fields (E bit, 31-bit dependency, weight) into sb.
+  (def- push-prio ((sb !strbuf) (dep i64) (weight i64) (excl bool)) -> !strbuf
+    (let* ((w (fxor (fxand dep 2147483647) (if excl 2147483648 0)))
+           ((s1 !strbuf) (strbuf-push-u32! sb (be32-word w))))
+      (strbuf-push-byte! s1 (fxand weight 255))))
 
   ;; HEADERS frame; dep >= 0 adds the PRIORITY flag and fields.
   (def h2-encode-headers ((sid i64) (block str) (end-stream bool) (end-headers bool) (dep i64) (weight i64) (excl bool))
     -> str
-    (let ((fl (fxor (fxor (if end-stream 1 0) (if end-headers 4 0)) (if (fx>= dep 0) 32 0))))
-      (frame 1 fl sid (if (fx>= dep 0) (cat (prio-bytes dep weight excl) block) block))))
+    (let* ((prio (fx>= dep 0))
+           (fl (fxor (fxor (if end-stream 1 0) (if end-headers 4 0)) (if prio 32 0)))
+           (blen (len block))
+           (plen (if prio (fx+ 5 blen) blen))
+           ((s1 !strbuf) (push-frame-hdr (strbuf-new (fx+ 9 plen)) plen 1 fl sid))
+           ((s2 !strbuf) (if prio (push-prio s1 dep weight excl) s1)))
+      (strbuf-to-str (if (fx= blen 0) s2 (strbuf-push-str! s2 block)))))
 
   ;; HEADERS frame with the PADDED flag and pad octets of padding (no priority fields).
   (def h2-encode-headers-padded ((sid i64) (block str) (end-stream bool) (end-headers bool) (pad i64)) -> str
-    (let ((p
-            (cond
-              ((fx< pad 0) 0)
-              ((fx> pad 255) 255)
-              (t pad))))
-      (frame 1 (fxor (fxor (if end-stream 1 0) (if end-headers 4 0)) 8) sid
-             (cat (bytes-byte p) block (zero-run p (strbuf-new (fx+ p 1)))))))
+    (let* ((p (cond ((fx< pad 0) 0) ((fx> pad 255) 255) (t pad)))
+           (blen (len block))
+           (plen (fx+ (fx+ 1 blen) p))
+           (fl (fxor (fxor (if end-stream 1 0) (if end-headers 4 0)) 8))
+           ((s1 !strbuf) (push-frame-hdr (strbuf-new (fx+ 9 plen)) plen 1 fl sid))
+           ((s2 !strbuf) (strbuf-push-byte! s1 p))
+           ((s3 !strbuf) (if (fx= blen 0) s2 (strbuf-push-str! s2 block))))
+      (strbuf-to-str (push-zeros s3 p))))
 
   ;; PRIORITY frame.
   (def h2-encode-priority ((sid i64) (dep i64) (weight i64) (excl bool)) -> str
-    (frame 2 0 sid (prio-bytes dep weight excl)))
+    (strbuf-to-str (push-prio (push-frame-hdr (strbuf-new 14) 5 2 0 sid) dep weight excl)))
 
   ;; RST_STREAM frame.
   (def h2-encode-rst-stream ((sid i64) (code i64)) -> str
-    (frame 3 0 sid (be32 code)))
+    (strbuf-to-str (strbuf-push-u32! (push-frame-hdr (strbuf-new 13) 4 3 0 sid) (be32-word code))))
 
-  ;; Appends (id, value) settings as 6-octet entries.
-  (def- settings-bytes ((ps (list (pair i64 i64))) (acc (list str))) -> str
+  ;; Counts entries in a SETTINGS parameter list.
+  (def- settings-count ((ps (list (pair i64 i64))) (acc i64)) -> i64
+    (if (null ps) acc (settings-count (cdr ps) (fx+ acc 1))))
+
+  ;; Appends (id, value) settings as 6-octet entries directly into sb.
+  (def- push-settings ((ps (list (pair i64 i64))) (sb !strbuf)) -> !strbuf
     (if (null ps)
-      (bytes-concat (reverse acc))
-      (settings-bytes (cdr ps) (cons (cat (be16 (car (car ps))) (be32 (cdr (car ps)))) acc))))
+      sb
+      (let* ((p (car ps))
+             ((s1 !strbuf) (strbuf-push-u16! sb (be16-word (car p))))
+             ((s2 !strbuf) (strbuf-push-u32! s1 (be32-word (cdr p)))))
+        (push-settings (cdr ps) s2))))
 
   ;; SETTINGS frame carrying the (id . value) parameters.
   (def h2-encode-settings ((ps (list (pair i64 i64)))) -> str
-    (frame 4 0 0 (settings-bytes ps nil)))
+    (let* ((plen (fx* (settings-count ps 0) 6))
+           ((s1 !strbuf) (push-frame-hdr (strbuf-new (fx+ 9 plen)) plen 4 0 0)))
+      (strbuf-to-str (push-settings ps s1))))
 
   ;; SETTINGS frame with the ACK flag.
   (def h2-encode-settings-ack () -> str
-    (frame 4 1 0 ""))
+    (strbuf-to-str (strbuf-push-u32! (strbuf-push-byte! (strbuf-push-u32! (strbuf-new 9) 67108864) 1) 0)))
 
   ;; PUSH_PROMISE frame.
   (def h2-encode-push-promise ((sid i64) (promised i64) (block str) (end-headers bool)) -> str
-    (frame 5 (if end-headers 4 0) sid (cat (be32 (fxand promised 2147483647)) block)))
+    (let* ((blen (len block))
+           (plen (fx+ 4 blen))
+           ((s1 !strbuf) (push-frame-hdr (strbuf-new (fx+ 9 plen)) plen 5 (if end-headers 4 0) sid))
+           ((s2 !strbuf) (strbuf-push-u32! s1 (be32-word (fxand promised 2147483647)))))
+      (strbuf-to-str (if (fx= blen 0) s2 (strbuf-push-str! s2 block)))))
 
   ;; PING frame; data is padded or cut to exactly 8 octets.
   (def h2-encode-ping ((data str) (ack bool)) -> str
-    (frame 6 (if ack 1 0) 0 (if (fx>= (len data) 8) (sub data 0 8) (cat data (zero-run (fx- 8 (len data)) (strbuf-new 8))))))
+    (let* ((dlen (len data))
+           ((s1 !strbuf) (push-frame-hdr (strbuf-new 17) 8 6 (if ack 1 0) 0)))
+      (if (fx>= dlen 8)
+        (strbuf-to-str (strbuf-push-u64! s1 (bytes-u64-at data 0)))
+        (strbuf-to-str (push-zeros (if (fx= dlen 0) s1 (strbuf-push-str! s1 data)) (fx- 8 dlen))))))
 
   ;; GOAWAY frame.
   (def h2-encode-goaway ((last i64) (code i64) (debug str)) -> str
-    (frame 7 0 0 (cat (be32 (fxand last 2147483647)) (be32 code) debug)))
+    (let* ((dlen (len debug))
+           (plen (fx+ 8 dlen))
+           ((s1 !strbuf) (push-frame-hdr (strbuf-new (fx+ 9 plen)) plen 7 0 0))
+           ((s2 !strbuf) (strbuf-push-u32! s1 (be32-word (fxand last 2147483647))))
+           ((s3 !strbuf) (strbuf-push-u32! s2 (be32-word code))))
+      (strbuf-to-str (if (fx= dlen 0) s3 (strbuf-push-str! s3 debug)))))
 
   ;; WINDOW_UPDATE frame.
   (def h2-encode-window-update ((sid i64) (inc i64)) -> str
-    (frame 8 0 sid (be32 (fxand inc 2147483647))))
+    (let* (((s1 !strbuf) (strbuf-push-u32! (strbuf-new 13) 134479872))
+           ((s2 !strbuf) (strbuf-push-byte! s1 0))
+           ((s3 !strbuf) (strbuf-push-u32! s2 (be32-word (fxand sid 2147483647)))))
+      (strbuf-to-str (strbuf-push-u32! s3 (be32-word (fxand inc 2147483647))))))
 
   ;; CONTINUATION frame.
   (def h2-encode-continuation ((sid i64) (block str) (end-headers bool)) -> str
@@ -404,20 +462,17 @@
   (def- cerr ((code i64) (msg str)) -> H2Parse
     (H2ConnErr code (cat "http2: " msg)))
 
-  ;; Unsigned 24-bit big-endian value at p.
-  (def- u24 ((s str) (p i64)) -> i64
-    (fxor (fxshl (byte s p) 16) (bytes-u16be-at s (fx+ p 1))))
-
   ;; DATA: non-zero stream, padding shorter than the payload.
   (def- p-data ((s str) (p i64) (n i64) (fl i64) (sid i64) (next i64)) -> H2Parse
     (cond
       ((fx= sid 0) (cerr 1 "DATA frame on stream 0"))
-      ((fx= (fxand fl 8) 0) (H2Got (FData sid (fx= (fxand fl 1) 1) (sub s p (fx+ p n)) n) next))
+      ((fx= (fxand fl 8) 0) (H2Got (FData sid (fx= (fxand fl 1) 1) (if (fx= n 0) "" (sub s p next)) n) next))
       ((fx= n 0) (cerr 6 "padded DATA frame without a Pad Length field"))
       (t (let ((pad (byte s p)))
            (if (fx>= pad n)
              (cerr 1 "DATA padding is not shorter than the frame payload")
-             (H2Got (FData sid (fx= (fxand fl 1) 1) (sub s (fx+ p 1) (fx- (fx+ p n) pad)) n) next))))))
+             (let ((s0 (fx+ p 1)) (e0 (fx- next pad)))
+               (H2Got (FData sid (fx= (fxand fl 1) 1) (if (fx= s0 e0) "" (sub s s0 e0)) n) next)))))))
 
   ;; HEADERS: non-zero stream, optional Pad Length and priority fields, padding within the remaining payload.
   (def- p-headers ((s str) (p i64) (n i64) (fl i64) (sid i64) (next i64)) -> H2Parse
@@ -501,13 +556,6 @@
                                         (sub s (fx+ p hdr) (fx- (fx+ p n) pad)))
                           next)))))))))
 
-  ;; PING: stream 0, exactly 8 octets.
-  (def- p-ping ((s str) (p i64) (n i64) (fl i64) (sid i64) (next i64)) -> H2Parse
-    (cond
-      ((not (fx= sid 0)) (cerr 1 "PING frame on a non-zero stream"))
-      ((not (fx= n 8)) (cerr 6 "PING frame length is not 8"))
-      (t (H2Got (FPing (fx= (fxand fl 1) 1) (sub s p (fx+ p 8))) next))))
-
   ;; GOAWAY: stream 0, at least 8 octets.
   (def- p-goaway ((s str) (p i64) (n i64) (sid i64) (next i64)) -> H2Parse
     (cond
@@ -516,32 +564,18 @@
       (t (H2Got (FGoaway (fxand (bytes-u32be-at s p) 2147483647) (bytes-u32be-at s (fx+ p 4)) (sub s (fx+ p 8) (fx+ p n)))
                 next))))
 
-  ;; WINDOW_UPDATE: exactly 4 octets; a zero increment is a connection error on stream 0, else a stream error.
-  (def- p-window ((s str) (p i64) (n i64) (sid i64) (next i64)) -> H2Parse
-    (if (not (fx= n 4))
-      (cerr 6 "WINDOW_UPDATE frame length is not 4")
-      (let ((inc (fxand (bytes-u32be-at s p) 2147483647)))
-        (cond
-          ((not (fx= inc 0)) (H2Got (FWindowUpdate sid inc) next))
-          ((fx= sid 0) (cerr 1 "WINDOW_UPDATE with a zero increment on the connection"))
-          (t (H2StreamErr sid 1 "http2: WINDOW_UPDATE with a zero increment" next))))))
-
-  ;; Dispatches a complete frame payload s[p..p+n) by type.
-  (def- parse-payload ((s str) (p i64) (n i64) (ty i64) (fl i64) (sid i64)) -> H2Parse
+  ;; Dispatches uncommon frame payloads (types 2..5, 7, 9, unknown) by type.
+  (def- parse-payload-other ((s str) (p i64) (n i64) (ty i64) (fl i64) (sid i64)) -> H2Parse
     (let ((next (fx+ p n)))
       (case ty
-        ((0) (p-data s p n fl sid next))
-        ((1) (p-headers s p n fl sid next))
         ((2) (p-priority s p n sid next))
         ((3) (p-rst s p n sid next))
         ((4) (p-settings s p n fl sid next))
         ((5) (p-push s p n fl sid next))
-        ((6) (p-ping s p n fl sid next))
         ((7) (p-goaway s p n sid next))
-        ((8) (p-window s p n sid next))
         ((9) (if (fx= sid 0) (cerr 1 "CONTINUATION frame on stream 0")
-               (H2Got (FContinuation sid (fx= (fxand fl 4) 4) (sub s p next)) next)))
-        (else (H2Got (FUnknown ty fl sid (sub s p next)) next)))))
+               (H2Got (FContinuation sid (fx= (fxand fl 4) 4) (if (fx= n 0) "" (sub s p next))) next)))
+        (else (H2Got (FUnknown ty fl sid (if (fx= n 0) "" (sub s p next))) next)))))
 
   ;; Validates one SETTINGS (id, value) pair returning 0 when valid or the RFC 9113 error code (1 or 3).
   (def- setting-err-code ((id i64) (v i64)) -> i64
@@ -750,19 +784,64 @@
                                           (if prio (fxand (bytes-u32be-at buf q) 2147483647) -1) next)))))))
                       (t (h2-parse-span-other buf p n ty fl sid next)))))))))))
 
-  ;; Parses the frame starting at off of buf. A length above max-frame-size fails from the 9-octet header alone, so a
-  ;; huge advertised length is never buffered.
+
+  ;; Cold error builder for h2-frame-parse (keeps error string construction out of the hot frame-header fast path).
+  (def- h2-parse-err ((kind i64) (arg i64) (next i64)) -> H2Parse
+    (case kind
+      ((1) (cerr 2 "frame offset outside the buffer"))
+      ((2) (cerr 6 (cat "frame length " (str arg) " exceeds SETTINGS_MAX_FRAME_SIZE")))
+      ((3) (cerr 1 "DATA frame on stream 0"))
+      ((4) (cerr 6 "WINDOW_UPDATE frame length is not 4"))
+      ((5) (cerr 1 "WINDOW_UPDATE with a zero increment on the connection"))
+      ((6) (H2StreamErr arg 1 "http2: WINDOW_UPDATE with a zero increment" next))
+      ((7) (cerr 1 "PING frame on a non-zero stream"))
+      (else (cerr 6 "PING frame length is not 8"))))
+
+  ;; Parses the frame starting at off of buf. Reads the 9-octet header with two u32be loads and one byte load,
+  ;; handling hot frame types (DATA, HEADERS, WINDOW_UPDATE, PING) inline without a secondary dispatch call.
   (def h2-frame-parse ((buf str) (off i64) (max-frame-size i64)) -> H2Parse
     (let ((avail (fx- (len buf) off)))
       (cond
-        ((or (fx< off 0) (fx< avail 0)) (cerr 2 "frame offset outside the buffer"))
+        ((or (fx< off 0) (fx< avail 0)) (h2-parse-err 1 0 0))
         ((fx< avail 9) (H2NeedMore 9))
-        (t (let ((n (u24 buf off)))
+        (t (let* ((w0 (bytes-u32be-at buf off))
+                  (n (fxshr w0 8)))
              (cond
-               ((fx> n max-frame-size) (cerr 6 (cat "frame length " (str n) " exceeds SETTINGS_MAX_FRAME_SIZE")))
+               ((fx> n max-frame-size) (h2-parse-err 2 n 0))
                ((fx< avail (fx+ 9 n)) (H2NeedMore (fx+ 9 n)))
-               (t (parse-payload buf (fx+ off 9) n (byte buf (fx+ off 3)) (byte buf (fx+ off 4))
-                                 (fxand (bytes-u32be-at buf (fx+ off 5)) 2147483647)))))))))
+               (t (let* ((ty (fxand w0 255))
+                         (fl (byte buf (fx+ off 4)))
+                         (sid (fxand (bytes-u32be-at buf (fx+ off 5)) 2147483647))
+                         (p (fx+ off 9))
+                         (next (fx+ p n)))
+                    (cond
+                      ((fx= ty 0)
+                       (cond
+                         ((fx= sid 0) (h2-parse-err 3 0 0))
+                         ((fx= (fxand fl 8) 0) (H2Got (FData sid (fx= (fxand fl 1) 1) (if (fx= n 0) "" (sub buf p next)) n) next))
+                         (t (p-data buf p n fl sid next))))
+                      ((fx= ty 1)
+                       (if (and (not (fx= sid 0)) (fx= (fxand fl 40) 0))
+                         (H2Got (FHeaders sid (fx= (fxand fl 1) 1) (fx= (fxand fl 4) 4) (if (fx= n 0) "" (sub buf p next)) -1 16 nil) next)
+                         (p-headers buf p n fl sid next)))
+                      ((fx= ty 8)
+                       (if (not (fx= n 4))
+                         (h2-parse-err 4 0 0)
+                         (let ((inc (fxand (bytes-u32be-at buf p) 2147483647)))
+                           (cond
+                             ((not (fx= inc 0)) (H2Got (FWindowUpdate sid inc) next))
+                             ((fx= sid 0) (h2-parse-err 5 0 0))
+                             (t (h2-parse-err 6 sid next))))))
+                      ((fx= ty 6)
+                       (cond
+                         ((not (fx= sid 0)) (h2-parse-err 7 0 0))
+                         ((not (fx= n 8)) (h2-parse-err 8 0 0))
+                         (t (H2Got (FPing (fx= (fxand fl 1) 1) (sub buf p next)) next))))
+                      (t (parse-payload-other buf p n ty fl sid)))))))))))
+
+  ;; Frames payload as one message with the given compressed flag (the payload must already be compressed).
+  (def- grpc-be32-push ((sb !strbuf) (v i64)) -> !strbuf
+    (strbuf-push-u32! sb (be32-word v)))
 
   ;; ---------------------------------------------------------------------------
   ;; gRPC length-prefixed messages (1-octet compressed flag, 4-octet big-endian length, payload)
@@ -785,7 +864,10 @@
 
   ;; Frames payload as one message with the given compressed flag (the payload must already be compressed).
   (def grpc-frame-encode ((payload str) (compressed bool)) -> str
-    (cat (bytes-byte (if compressed 1 0)) (be32 (len payload)) payload))
+    (let* ((n (len payload))
+           ((s1 !strbuf) (strbuf-push-byte! (strbuf-new (fx+ 5 n)) (if compressed 1 0)))
+           ((s2 !strbuf) (grpc-be32-push s1 n)))
+      (strbuf-to-str (if (fx= n 0) s2 (strbuf-push-str! s2 payload)))))
 
   ;; Compresses payload with encoding "gzip" (RFC 1952) or "deflate" (RFC 1950 zlib) and frames it with the
   ;; compressed flag; any other encoding frames the payload uncompressed.

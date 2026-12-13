@@ -693,6 +693,15 @@
         (ck "repro: huff-decode-limit32 decodes 4096 long-code symbols in O(1) Wasm32 stack"
             (bind ((t1 str) (e1 i64)) (hf/huff-decode-limit32 lut32 enc4k 0 (len enc4k) 4096)
               (and (fx= e1 0) (equal t1 long4k))))
+        (ck "repro: hpack-huffman-decode (lim >= 2m fast path) decodes 4096 long-code symbols in O(1) Wasm32 stack"
+            (match (hp/hpack-huffman-decode enc4k) ((res/Ok t3) (equal t3 long4k)) ((res/Err _) nil)))
+        (ck "repro: Huffman-always HPACK encode of 4096 rare-code octets round-trips in O(1) Wasm32 stack"
+            (bind ((_e2 hp/HpackEncoder) (blk-r str))
+                  (hp/hpack-encode (hp/hpack-encoder-new-opts 4096 4096 (hp/hpack-huffman-always))
+                                   (list (hp/hpack-field-rep "x-r" long4k (hp/hpack-rep-without))))
+              (match (hp/hpack-decode (hp/hpack-decoder-new-limits lim3k) blk-r)
+                ((res/Ok pr) (equal (hp/hpackfield-value (car (cdr pr))) long4k))
+                ((res/Err _) nil))))
         (ck "repro: huff-decode-limit decodes 4096 long-code symbols in O(1) Wasm32 stack"
             (bind ((t2 str) (e2 i64)) (hf/huff-decode-limit lut64 enc4k 0 (len enc4k) 4096)
               (and (fx= e2 0) (equal t2 long4k))))
@@ -853,6 +862,101 @@
                (bind ((tag i64) (_s i64) (_p i64) (_l i64) (c i64) (_n i64)) (fr/h2-parse-span-other "short" -1 4 8 0 1 3)
                  (and (fx= tag -3) (fx= c 2))))))))
 
+;; Byte-by-byte RFC 6455 masking reference oracle used to verify unaligned SWAR mask-64 / mask-tail / mask-tail-bytes.
+(def- ws-mask-ref-loop ((s str) (start i64) (i i64) (n i64) (key str) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb)
+    (ws-mask-ref-loop s start (fx+ i 1) n key
+                      (strbuf-push-byte! sb (fxxor (byte s (fx+ start i)) (byte key (fxand i 3)))))))
+
+;; Verifies ws-mask-span and ws-frame-encode-span + ws-frame-decode against ws-mask-ref-loop for n = 0..135 across unaligned starts.
+(def- ws-unaligned-ok ((src str) (key str) (n i64)) -> bool
+  (if (fx> n 135) t
+    (let* ((st (fxand (fx* n 5) 15))
+           (want (ws-mask-ref-loop src st 0 n key (strbuf-new n)))
+           (got (ws/ws-mask-span src st n key))
+           (wire (ws/ws-frame-encode-span t 0 2 src st (fx+ st n) key))
+           (rt-ok (match (ws/ws-frame-decode wire 0 (ws/ws-limits-default))
+                    ((ws/WsGot fr next) (and (fx= next (len wire)) (equal (ws/wsframe-payload fr) (sub src st (fx+ st n)))))
+                    (_ nil))))
+      (if (and (equal got want) rt-ok) (ws-unaligned-ok src key (fx+ n 1)) nil))))
+
+;; Builds a 256-byte string containing every byte 0..255 to test packed i32-vec Huffman rare 27..30-bit symbols.
+(def- all-256-bytes ((i i64) (sb !strbuf)) -> str
+  (if (fx>= i 256) (strbuf-to-str sb) (all-256-bytes (fx+ i 1) (strbuf-push-byte! sb i))))
+
+;; Runs 20 HPACK blocks exercising 8-entry HTable batch flushes, 2-byte literal-inc (b==127), and never-indexed (b==31).
+(def- hpack-batch-rt ((i i64) (e hp/HpackEncoder) (d hp/HpackDecoder)) -> bool
+  (if (fx>= i 20) t
+    (let ((fs (list (hp/hpack-field ":method" (if (fx= (fxand i 1) 0) "GET" "POST"))
+                    (hp/hpack-field ":scheme" "https")
+                    (hp/hpack-field ":path" (cat "/items/" (str i)))
+                    (hp/hpack-field-never "authorization" (cat "Bearer tok-" (str i)))
+                    (hp/hpack-field "x-custom-trace" (cat "trace-" (str i)))
+                    (hp/hpack-field "x-batch-hdr" (cat "val-" (str i))))))
+      (bind ((e2 hp/HpackEncoder) (blk str)) (hp/hpack-encode e fs)
+        (match (hp/hpack-decode d blk)
+          ((res/Err _) nil)
+          ((res/Ok pr)
+           (if (equal (hp/hpack-fields-to-pairs (cdr pr)) (hp/hpack-fields-to-pairs fs))
+             (hpack-batch-rt (fx+ i 1) e2 (car pr))
+             nil)))))))
+
+;; Targeted regressions: HPACK Huffman invalid EOS/padding + rare 27..30-bit symbols + batch flush,
+;; WebSocket unaligned masks (0..135 across unaligned spans) and invalid UTF-8 / forbidden close reasons.
+(def- t-hpack-huff-and-ws-edge ((tl Tally)) -> Tally
+  (let* ((lut (hf/huff-lut32-new))
+         (enc-tbl (hf/huff-enc32-table-new))
+         (eos-wire (cat (bytes-byte 255) (bytes-byte 255) (bytes-byte 255) (bytes-byte 252)))
+         (bad-pad-zero (bytes-byte 0))
+         (over-pad-8 (bytes-byte 255))
+         (all256 (all-256-bytes 0 (strbuf-new 256)))
+         (enc-full (strbuf-to-str (hf/huff-encode-into-tbl32 enc-tbl (strbuf-new 512) all256 0 256)))
+         (enc-sub (strbuf-to-str (hf/huff-encode-into-tbl32 enc-tbl (strbuf-new 256) all256 5 140)))
+         (dec-full (bind ((s str) (e i64)) (hf/huff-decode-limit32 lut enc-full 0 (len enc-full) 512)
+                     (and (fx= e 0) (equal s all256))))
+         (dec-sub (bind ((s str) (e i64)) (hf/huff-decode-limit32 lut enc-sub 0 (len enc-sub) 512)
+                    (and (fx= e 0) (equal s (sub all256 5 140)))))
+         (ws-src (sub all256 0 180))
+         (ws-key (cat (bytes-byte 55) (bytes-byte 250) (bytes-byte 33) (bytes-byte 61)))
+         (mk-close (lambda ((code i64) (reason str)) -> str
+                     (ws/ws-frame-encode t 0 8 (cat (bytes-byte (fxshr code 8)) (bytes-byte (fxand code 255)) reason) ws-key)))
+         (close-fail (lambda ((wire str)) -> bool
+                       (bind ((_c ws/WsConn) (evs (list ws/WsEvent)) (_o str))
+                             (ws/ws-conn-feed (ws/ws-conn-new t (ws/ws-limits-default) "seed") wire)
+                         (match evs ((cons (ws/WsError _ _) _) t) (_ nil)))))
+         (close-ok (lambda ((wire str)) -> bool
+                     (bind ((_c ws/WsConn) (evs (list ws/WsEvent)) (_o str))
+                           (ws/ws-conn-feed (ws/ws-conn-new t (ws/ws-limits-default) "seed") wire)
+                       (match evs ((cons (ws/WsClose 1000 "bye") _) t) (_ nil))))))
+    (->> tl
+      (ck "huff: rejects explicit EOS symbol in stream (err 1)"
+          (bind ((_s str) (e i64)) (hf/huff-decode-limit32 lut eos-wire 0 4 64) (fx= e 1)))
+      (ck "huff: rejects non-EOS zero padding bits (err 3)"
+          (bind ((_s str) (e i64)) (hf/huff-decode-limit32 lut bad-pad-zero 0 1 64) (fx= e 3)))
+      (ck "huff: rejects 8-bit overlong all-ones padding (err 2)"
+          (bind ((_s str) (e i64)) (hf/huff-decode-limit32 lut over-pad-8 0 1 64) (fx= e 2)))
+      (ck "huff: packed i32-vec encode/decode round-trips all 256 bytes incl. 27..30-bit rare codes (whole-string)" dec-full)
+      (ck "huff: packed i32-vec encode/decode round-trips sub-slice incl. rare codes" dec-sub)
+      (ck "hpack: 20-block round-trip across 8-entry batch flush, b==127 dynamic name, and b==31 never-indexed"
+          (hpack-batch-rt 0 (hp/hpack-encoder-new) (hp/hpack-decoder-new)))
+      (ck "ws: unaligned SWAR mask-64 / mask-tail / frame round-trip matches byte oracle for n=0..135 across unaligned spans"
+          (ws-unaligned-ok ws-src ws-key 0))
+      (ck "ws: close frame rejects overlong UTF-8 reason"
+          (funcall close-fail (funcall mk-close 1000 (cat (bytes-byte 192) (bytes-byte 175)))))
+      (ck "ws: close frame rejects UTF-16 surrogate UTF-8 reason"
+          (funcall close-fail (funcall mk-close 1000 (cat (bytes-byte 237) (bytes-byte 160) (bytes-byte 128)))))
+      (ck "ws: close frame rejects truncated 3-byte UTF-8 reason"
+          (funcall close-fail (funcall mk-close 1000 (cat (bytes-byte 226) (bytes-byte 130)))))
+      (ck "ws: close frame rejects bad continuation in 4-byte UTF-8 reason"
+          (funcall close-fail (funcall mk-close 1000 (cat (bytes-byte 240) (bytes-byte 144) (bytes-byte 128) (bytes-byte 32)))))
+      (ck "ws: close frame rejects forbidden status code 1005" (funcall close-fail (funcall mk-close 1005 "")))
+      (ck "ws: close frame rejects forbidden status code 1006" (funcall close-fail (funcall mk-close 1006 "")))
+      (ck "ws: close frame rejects forbidden status code 1015" (funcall close-fail (funcall mk-close 1015 "")))
+      (ck "ws: close frame rejects 1-byte close payload"
+          (funcall close-fail (ws/ws-frame-encode t 0 8 (bytes-byte 3) ws-key)))
+      (ck "ws: control valid close 1000 + ASCII UTF-8 reason accepted"
+          (funcall close-ok (funcall mk-close 1000 "bye"))))))
+
 ;; Runs every group and returns ALL_TESTS_PASSED with the check count, or raises with the failures.
 (def main () -> str
   (let ((tl (->> (make-tally 0 nil)
@@ -873,7 +977,8 @@
               (t-h2-smuggling-hardening)
               (t-wasm32-o1-stack)
               (t-cl-overflow-guard)
-              (t-h2-span-and-into))))
+              (t-h2-span-and-into)
+              (t-hpack-huff-and-ws-edge))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED (" (str (tally-n tl)) " checks)")
       (error (cat "h2_ws_regress_test failed (" (str (len (tally-fails tl))) "/" (str (tally-n tl)) "):\n"

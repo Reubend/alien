@@ -59,11 +59,10 @@
   ;; Decoder and encoder budgets and policy flags; private field names keep raw mutators unexported.
   (struct DnsOpts (lim-bytes i64) (lim-questions i64) (lim-rrs i64) (lim-hops i64)
                   (lim-name-bytes i64) (flag-fwd bool) (flag-trail bool) (flag-strict-z bool))
-  ;; Decoded 12-byte RFC 1035 + RFC 4035 DNS message header.
-  (struct DnsHeader (id i64) (qr bool) (opcode i64) (aa bool) (tc bool) (rd bool) (ra bool) (z bool)
-                    (ad bool) (cd bool) (rcode i64) (qdcount i64) (ancount i64) (nscount i64) (arcount i64))
-  ;; Single entry of the DNS question section.
-  (struct DnsQuestion (name DnsName) (qtype i64) (qclass i64))
+  ;; Decoded 12-byte RFC 1035 + RFC 4035 DNS header packed into its three 32-bit big-endian wire words (w0=id|flags, w1=qd|an, w2=ns|ar).
+  (struct DnsHeader (w0 i64) (w1 i64) (w2 i64))
+  ;; Single entry of the DNS question section (qt-qc packs qtype<<16 | qclass).
+  (struct DnsQuestion (name DnsName) (qt-qc i64))
   ;; Single RFC 6891 EDNS0 TLV option carried inside an OPT pseudo-RR.
   (struct DnsOptOption (code i64) (data str))
   ;; Typed DNS resource-record RDATA covering 14 standard RR types plus lossless DnsRaw for unmodeled types.
@@ -84,11 +83,50 @@
     (DnsDNSKEY (flags i64) (protocol i64) (algorithm i64) (public-key str))
     (DnsCAA (flags i64) (tag str) (value str))
     (DnsRaw (rtype i64) (data str)))
-  ;; Single DNS resource record (answer, authority, or additional section).
-  (struct DnsRR (name DnsName) (rtype i64) (rclass i64) (ttl i64) (rdata DnsRData))
-  ;; Full decoded or constructed DNS message with header and four sections.
+  ;; Single DNS resource record (rt-rc packs rtype<<16 | rclass).
+  (struct DnsRR (name DnsName) (rt-rc i64) (ttl i64) (rdata DnsRData))
+  ;; Full decoded or constructed DNS message with header and four sections. Struct values are plain vectors that
+  ;; callers can copy with any slot replaced, so no stored marker can vouch for validity: entry points re-validate.
   (struct DnsMessage (header DnsHeader) (questions (list DnsQuestion)) (answers (list DnsRR))
                      (authorities (list DnsRR)) (additionals (list DnsRR)))
+  ;; Header ID (uint16).
+  (def dnsheader-id ((h DnsHeader)) -> i64 (fxshr (dnsheader-w0 h) 16))
+  ;; Header QR response bit.
+  (def dnsheader-qr ((h DnsHeader)) -> bool (not (fx= (fxand (dnsheader-w0 h) 32768) 0)))
+  ;; Header 4-bit OPCODE.
+  (def dnsheader-opcode ((h DnsHeader)) -> i64 (fxand (fxshr (dnsheader-w0 h) 11) 15))
+  ;; Header Authoritative Answer bit.
+  (def dnsheader-aa ((h DnsHeader)) -> bool (not (fx= (fxand (dnsheader-w0 h) 1024) 0)))
+  ;; Header Truncated bit.
+  (def dnsheader-tc ((h DnsHeader)) -> bool (not (fx= (fxand (dnsheader-w0 h) 512) 0)))
+  ;; Header Recursion Desired bit.
+  (def dnsheader-rd ((h DnsHeader)) -> bool (not (fx= (fxand (dnsheader-w0 h) 256) 0)))
+  ;; Header Recursion Available bit.
+  (def dnsheader-ra ((h DnsHeader)) -> bool (not (fx= (fxand (dnsheader-w0 h) 128) 0)))
+  ;; Header reserved Z bit.
+  (def dnsheader-z ((h DnsHeader)) -> bool (not (fx= (fxand (dnsheader-w0 h) 64) 0)))
+  ;; Header Authentic Data (DNSSEC AD) bit.
+  (def dnsheader-ad ((h DnsHeader)) -> bool (not (fx= (fxand (dnsheader-w0 h) 32) 0)))
+  ;; Header Checking Disabled (DNSSEC CD) bit.
+  (def dnsheader-cd ((h DnsHeader)) -> bool (not (fx= (fxand (dnsheader-w0 h) 16) 0)))
+  ;; Header 4-bit RCODE.
+  (def dnsheader-rcode ((h DnsHeader)) -> i64 (fxand (dnsheader-w0 h) 15))
+  ;; Header question section count.
+  (def dnsheader-qdcount ((h DnsHeader)) -> i64 (fxshr (dnsheader-w1 h) 16))
+  ;; Header answer section count.
+  (def dnsheader-ancount ((h DnsHeader)) -> i64 (fxand (dnsheader-w1 h) 65535))
+  ;; Header authority section count.
+  (def dnsheader-nscount ((h DnsHeader)) -> i64 (fxshr (dnsheader-w2 h) 16))
+  ;; Header additional section count.
+  (def dnsheader-arcount ((h DnsHeader)) -> i64 (fxand (dnsheader-w2 h) 65535))
+  ;; Question record type (uint16).
+  (def dnsquestion-qtype ((q DnsQuestion)) -> i64 (fxshr (dnsquestion-qt-qc q) 16))
+  ;; Question record class (uint16).
+  (def dnsquestion-qclass ((q DnsQuestion)) -> i64 (fxand (dnsquestion-qt-qc q) 65535))
+  ;; Resource record type (uint16).
+  (def dnsrr-rtype ((rr DnsRR)) -> i64 (fxshr (dnsrr-rt-rc rr) 16))
+  ;; Resource record class (uint16).
+  (def dnsrr-rclass ((rr DnsRR)) -> i64 (fxand (dnsrr-rt-rc rr) 65535))
 
   ;; === Protocol constants and mnemonics ===
   ;; Fixed RFC 1035 DNS header length in bytes (12).
@@ -193,10 +231,9 @@
   ;; Extracts the cdr of a runtime-verified pair without imposing a tail guard (safe on improper lists).
   (def- (pair-tl a b c) ((x a)) -> c
     (let (((p (pair b c)) (cast x))) (cdr p)))
-  ;; True when x is an exact integer (fixnum or BigInt; numberp is nil for f64).
-  (def- (exact-int? a) ((x a)) -> bool (numberp x))
-  ;; True when x is an exact Alien boolean (t or nil) safe for struct bool slots.
-  (def- (bool-val? a) ((x a)) -> bool (or (null x) (eq x t)))
+  ;; Inline boolean check for exact Alien booleans (t or nil) safe for struct bool slots.
+  (defmacro bool-val? (x)
+    `(let ((bv# ,x)) (or (null bv#) (eq bv# t))))
   ;; Casts a runtime-verified string value to str without calling rt_str or rt_tail_guard.
   (def- (as-str a) ((x a)) -> str
     (let ((y (if (eq 0 1) "" x))) (if (stringp y) y "")))
@@ -219,9 +256,14 @@
     `(let ((pb32--v ,v))
        (strbuf-push-u32! ,sb (fxor (fxor (fxand (fxshr pb32--v 24) 255) (fxand (fxshr pb32--v 8) 65280))
                                    (fxor (fxand (fxshl pb32--v 8) 16711680) (fxshl (fxand pb32--v 255) 24))))))
-  ;; Fast boolean exact-integer range check [lo, hi] (0 <= lo <= hi < 2^53; BigInts are always outside fixnum range).
-  (def- (in-u? a) ((v a) (lo i64) (hi i64)) -> bool
-    (if (fixnump v) (let (((n i64) (cast v))) (and (fx>= n lo) (fx<= n hi))) nil))
+  ;; Inline exact-integer range check [lo, hi] (0 <= lo <= hi < 2^53; BigInts are outside fixnum range).
+  (defmacro in-u? (v lo hi)
+    `(let ((iu# ,v))
+       (if (fixnump iu#) (let (((n# i64) (cast iu#))) (and (fx>= n# ,lo) (fx<= n# ,hi))) nil)))
+  ;; Inline exact-integer range check returning i64 in [lo, hi] or -1.
+  (defmacro check-u-fast (v lo hi)
+    `(let ((cu# ,v))
+       (if (fixnump cu#) (let (((n# i64) (cast cu#))) (if (and (fx>= n# ,lo) (fx<= n# ,hi)) n# -1)) -1)))
   ;; True when rt is one of the 14 RR types modeled by typed DnsRData variants (forbidden in DnsRaw).
   (def- modeled-rtype? ((rt i64)) -> bool
     (or (fx= rt 1) (fx= rt 2) (fx= rt 5) (fx= rt 6) (fx= rt 12) (fx= rt 15) (fx= rt 16)
@@ -284,24 +326,16 @@
   ;; True when x is a structurally valid DnsOpts with in-range integer limits and exact booleans.
   (def- (valid-dnsopts? a) ((x a)) -> bool
     (and (dnsopts-p x) (valid-opts-v (cast x))))
-  ;; Validates raw DnsHeader slots and returns (values ok qd an ns ar) with a single cast and zero bool-val? calls.
+  ;; Validates raw packed DnsHeader slots (three uint32 wire words).
   (def- (valid-hdr-v a) ((v (vec a))) -> bool
-    (let ((b2 (vec-ref v 2)) (b4 (vec-ref v 4)) (b5 (vec-ref v 5)) (b6 (vec-ref v 6))
-          (b7 (vec-ref v 7)) (b8 (vec-ref v 8)) (b9 (vec-ref v 9)) (b10 (vec-ref v 10)))
-      (and (in-u? (vec-ref v 1) 0 65535) (or (null b2) (eq b2 t)) (in-u? (vec-ref v 3) 0 15)
-           (or (null b4) (eq b4 t)) (or (null b5) (eq b5 t)) (or (null b6) (eq b6 t))
-           (or (null b7) (eq b7 t)) (or (null b8) (eq b8 t)) (or (null b9) (eq b9 t))
-           (or (null b10) (eq b10 t)) (in-u? (vec-ref v 11) 0 15) (in-u? (vec-ref v 12) 0 65535)
-           (in-u? (vec-ref v 13) 0 65535) (in-u? (vec-ref v 14) 0 65535) (in-u? (vec-ref v 15) 0 65535))))
-  ;; True when x is a structurally valid DnsHeader with exact integers and booleans in all 15 slots.
-  (def- (valid-dnsheader? a) ((x a)) -> bool
-    (and (dnsheader-p x) (valid-hdr-v (cast x))))
-  ;; Checks raw slots of a DnsQuestion vector with a single cast.
+    (and (in-u? (vec-ref v 1) 0 4294967295) (in-u? (vec-ref v 2) 0 4294967295) (in-u? (vec-ref v 3) 0 4294967295)))
+  ;; True when x is a structurally valid packed DnsHeader.
+  (def- (valid-dnsheader? a) ((x a)) -> bool (and (dnsheader-p x) (valid-hdr-v (cast x))))
+  ;; Checks raw slots of a packed DnsQuestion vector.
   (def- (valid-q-v a) ((v (vec a))) -> bool
-    (and (valid-dnsname? (vec-ref v 1)) (in-u? (vec-ref v 2) 0 65535) (in-u? (vec-ref v 3) 0 65535)))
+    (and (valid-dnsname? (vec-ref v 1)) (in-u? (vec-ref v 2) 0 4294967295)))
   ;; True when x is a structurally valid DnsQuestion.
-  (def- (valid-dnsquestion? a) ((x a)) -> bool
-    (and (dnsquestion-p x) (valid-q-v (cast x))))
+  (def- (valid-dnsquestion? a) ((x a)) -> bool (and (dnsquestion-p x) (valid-q-v (cast x))))
   ;; Checks raw slots of a DnsOptOption vector with a single cast.
   (def- (valid-opt-v a) ((v (vec a))) -> bool
     (and (in-u? (vec-ref v 1) 0 65535) (let ((d (vec-ref v 2))) (and (stringp d) (fx<= (len (str d)) 65531)))))
@@ -536,27 +570,20 @@
   ;; Parses one decimal IPv4 octet s[lo..hi) without leading zeros, returning 0..255 or -1.
   (def- parse-v4-octet ((s str) (lo i64) (hi i64)) -> i64
     (let ((d (fx- hi lo)))
-      (cond
-        ((or (fx< d 1) (fx> d 3) (and (fx> d 1) (fx= (byte s lo) 48))) -1)
-        (t
-         (let ((c0 (byte s lo)))
-           (cond
-             ((not (digit? c0)) -1)
-             ((fx= d 1) (fx- c0 48))
-             ((fx= d 2) (let ((c1 (byte s (fx+ lo 1)))) (if (digit? c1) (fx+ (fx* (fx- c0 48) 10) (fx- c1 48)) -1)))
-             (t (let ((c1 (byte s (fx+ lo 1))) (c2 (byte s (fx+ lo 2))))
-                  (if (and (digit? c1) (digit? c2))
-                    (let ((v (fx+ (fx* (fx- c0 48) 100) (fx+ (fx* (fx- c1 48) 10) (fx- c2 48)))))
-                      (if (fx<= v 255) v -1))
-                    -1)))))))))
+      (if (or (fx< d 1) (fx> d 3) (and (fx> d 1) (fx= (byte s lo) 48))) -1
+        (let ((c0 (byte s lo)))
+          (cond ((not (digit? c0)) -1) ((fx= d 1) (fx- c0 48))
+                ((fx= d 2) (let ((c1 (byte s (fx+ lo 1)))) (if (digit? c1) (fx+ (fx* (fx- c0 48) 10) (fx- c1 48)) -1)))
+                (t (let ((c1 (byte s (fx+ lo 1))) (c2 (byte s (fx+ lo 2))))
+                     (if (and (digit? c1) (digit? c2))
+                       (let ((v (fx+ (fx* (fx- c0 48) 100) (fx+ (fx* (fx- c1 48) 10) (fx- c2 48))))) (if (fx<= v 255) v -1)) -1))))))))
   ;; Parses four dotted IPv4 octets in s[lo..hi) into a 32-bit packed word, or -1 on syntax error.
   (def- parse-v4-span ((s str) (lo i64) (hi i64) (left i64) (acc i64)) -> i64
     (let* ((dot (bytes-find-byte-in s lo hi 46)) (has-dot (fx>= dot 0)))
       (if (equal has-dot (fx= left 1)) -1
         (let ((oct (parse-v4-octet s lo (if has-dot dot hi))))
           (if (fx< oct 0) -1
-            (let ((next (fxor (fxshl acc 8) oct)))
-              (if has-dot (parse-v4-span s (fx+ dot 1) hi (fx- left 1) next) next)))))))
+            (let ((next (fxor (fxshl acc 8) oct))) (if has-dot (parse-v4-span s (fx+ dot 1) hi (fx- left 1) next) next)))))))
   ;; Converts a dotted-quad IPv4 string into its 4-byte A RDATA representation.
   (def (dns-ipv4-parse a) ((raw a)) -> (res/Result str str)
     (if (not (stringp raw)) (res/Err "dns: IPv4 address must be a string")
@@ -567,10 +594,8 @@
               (res/Ok (strbuf-to-str (put-be32 (strbuf-new 4) w)))))))))
   ;; Formats a 4-byte A RDATA string as a dotted-quad IPv4 string.
   (def (dns-ipv4-format a) ((raw a)) -> (res/Result str str)
-    (if (not (and (stringp raw) (fx= (len (str raw)) 4)))
-      (res/Err "dns: A RDATA must be exactly 4 bytes")
-      (let* ((b (str raw))
-             ((s1 !strbuf) (strbuf-push-byte! (strbuf-push-i64! (strbuf-new 15) (byte b 0)) 46))
+    (if (not (and (stringp raw) (fx= (len (str raw)) 4))) (res/Err "dns: A RDATA must be exactly 4 bytes")
+      (let* ((b (str raw)) ((s1 !strbuf) (strbuf-push-byte! (strbuf-push-i64! (strbuf-new 15) (byte b 0)) 46))
              ((s2 !strbuf) (strbuf-push-byte! (strbuf-push-i64! s1 (byte b 1)) 46))
              ((s3 !strbuf) (strbuf-push-byte! (strbuf-push-i64! s2 (byte b 2)) 46)))
         (res/Ok (strbuf-to-str (strbuf-push-i64! s3 (byte b 3)))))))
@@ -580,28 +605,21 @@
           ((and (fx>= c 97) (fx<= c 102)) (fx- c 87)) (t -1)))
   ;; Parses a 1..4 digit hex hextet in s[lo..hi), returning 0..65535 or -1.
   (def- parse-hex16 ((s str) (lo i64) (hi i64) (acc i64)) -> i64
-    (if (fx>= lo hi) acc
-      (let ((d (hex-digit-val (byte s lo)))) (if (fx< d 0) -1 (parse-hex16 s (fx+ lo 1) hi (fxor (fxshl acc 4) d))))))
+    (if (fx>= lo hi) acc (let ((d (hex-digit-val (byte s lo)))) (if (fx< d 0) -1 (parse-hex16 s (fx+ lo 1) hi (fxor (fxshl acc 4) d))))))
   ;; Parses colon-separated IPv6 groups in s[lo..hi) into 9-slot !i64-vec v (slot 8 holds count, or -1 on error).
   (def- parse-v6-half ((s str) (lo i64) (hi i64) (idx i64) (v !i64-vec) (allow-v4 bool)) -> !i64-vec
     (cond
-      ((fx= lo hi) (i64-vec-set v 8 idx))
-      ((fx>= idx 8) (i64-vec-set v 8 -1))
-      (t (let* ((col (bytes-find-byte-in s lo hi 58)) (end (if (fx>= col 0) col hi))
-                (sz (fx- end lo)) (dot (bytes-find-byte-in s lo end 46)))
+      ((fx= lo hi) (i64-vec-set v 8 idx)) ((fx>= idx 8) (i64-vec-set v 8 -1))
+      (t (let* ((col (bytes-find-byte-in s lo hi 58)) (end (if (fx>= col 0) col hi)) (sz (fx- end lo)) (dot (bytes-find-byte-in s lo end 46)))
            (cond
              ((and allow-v4 (fx= end hi) (fx>= dot 0) (fx<= idx 6))
               (let ((w (parse-v4-span s lo hi 4 0)))
                 (if (fx< w 0) (i64-vec-set v 8 -1)
-                  (let* (((v1 !i64-vec) (i64-vec-set v idx (fxand (fxshr w 16) 65535)))
-                         ((v2 !i64-vec) (i64-vec-set v1 (fx+ idx 1) (fxand w 65535))))
-                    (i64-vec-set v2 8 (fx+ idx 2))))))
+                  (i64-vec-set (i64-vec-set (i64-vec-set v idx (fxand (fxshr w 16) 65535)) (fx+ idx 1) (fxand w 65535)) 8 (fx+ idx 2)))))
              ((or (fx< sz 1) (fx> sz 4)) (i64-vec-set v 8 -1))
              (t (let ((h (parse-hex16 s lo end 0)))
-                  (cond ((fx< h 0) (i64-vec-set v 8 -1))
-                        ((fx= end hi) (i64-vec-set (i64-vec-set v idx h) 8 (fx+ idx 1)))
-                        ((fx= (fx+ end 1) hi) (i64-vec-set v 8 -1))
-                        (t (parse-v6-half s (fx+ end 1) hi (fx+ idx 1) (i64-vec-set v idx h) allow-v4))))))))))
+                  (cond ((fx< h 0) (i64-vec-set v 8 -1)) ((fx= end hi) (i64-vec-set (i64-vec-set v idx h) 8 (fx+ idx 1)))
+                        ((fx= (fx+ end 1) hi) (i64-vec-set v 8 -1)) (t (parse-v6-half s (fx+ end 1) hi (fx+ idx 1) (i64-vec-set v idx h) allow-v4))))))))))
   ;; Packs 8 hextets from v with optional zero-compression gap into a 16-byte AAAA RDATA string.
   (def- pack-v6-bytes ((v !i64-vec) (gap i64) (pad i64) (i i64) (sb !strbuf)) -> str
     (if (fx>= i 8) (strbuf-to-str sb)
@@ -628,29 +646,19 @@
   (def- hex-ch ((d i64)) -> i64 (if (fx< d 10) (fx+ 48 d) (fx+ 87 d)))
   ;; Pushes a 16-bit integer h as minimal lowercase hex into sb.
   (def- push-hex16-min ((sb !strbuf) (h i64)) -> !strbuf
-    (let ((d3 (fxand (fxshr h 12) 15)) (d2 (fxand (fxshr h 8) 15))
-          (d1 (fxand (fxshr h 4) 15)) (d0 (fxand h 15)))
-      (cond
-        ((fx> d3 0)
-         (let* (((s1 !strbuf) (strbuf-push-byte! sb (hex-ch d3))) ((s2 !strbuf) (strbuf-push-byte! s1 (hex-ch d2)))
-                ((s3 !strbuf) (strbuf-push-byte! s2 (hex-ch d1))))
-           (strbuf-push-byte! s3 (hex-ch d0))))
-        ((fx> d2 0)
-         (let* (((s1 !strbuf) (strbuf-push-byte! sb (hex-ch d2))) ((s2 !strbuf) (strbuf-push-byte! s1 (hex-ch d1))))
-           (strbuf-push-byte! s2 (hex-ch d0))))
-        ((fx> d1 0) (strbuf-push-byte! (strbuf-push-byte! sb (hex-ch d1)) (hex-ch d0)))
-        (t (strbuf-push-byte! sb (hex-ch d0))))))
+    (let ((d3 (fxand (fxshr h 12) 15)) (d2 (fxand (fxshr h 8) 15)) (d1 (fxand (fxshr h 4) 15)) (d0 (fxand h 15)))
+      (cond ((fx> d3 0) (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb (hex-ch d3)) (hex-ch d2)) (hex-ch d1)) (hex-ch d0)))
+            ((fx> d2 0) (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb (hex-ch d2)) (hex-ch d1)) (hex-ch d0)))
+            ((fx> d1 0) (strbuf-push-byte! (strbuf-push-byte! sb (hex-ch d1)) (hex-ch d0)))
+            (t (strbuf-push-byte! sb (hex-ch d0))))))
   ;; Reads the i-th big-endian 16-bit hextet from 16-byte AAAA RDATA b.
   (def- v6-hextet ((b str) (i i64)) -> i64 (bytes-u16be-at b (fxshl i 1)))
   ;; Finds the leftmost longest run of >= 2 zero hextets in 16-byte b, returning (values start len).
   (def- v6-best-zeros ((b str) (i i64) (cur-s i64) (cur-l i64) (best-s i64) (best-l i64)) -> (values i64 i64)
-    (cond
-      ((fx>= i 8)
-       (if (fx> cur-l best-l) (values cur-s cur-l) (values best-s best-l)))
-      ((fx= (v6-hextet b i) 0)
-       (v6-best-zeros b (fx+ i 1) (if (fx= cur-l 0) i cur-s) (fx+ cur-l 1) best-s best-l))
-      ((fx> cur-l best-l) (v6-best-zeros b (fx+ i 1) -1 0 cur-s cur-l))
-      (t (v6-best-zeros b (fx+ i 1) -1 0 best-s best-l))))
+    (cond ((fx>= i 8) (if (fx> cur-l best-l) (values cur-s cur-l) (values best-s best-l)))
+          ((fx= (v6-hextet b i) 0) (v6-best-zeros b (fx+ i 1) (if (fx= cur-l 0) i cur-s) (fx+ cur-l 1) best-s best-l))
+          ((fx> cur-l best-l) (v6-best-zeros b (fx+ i 1) -1 0 cur-s cur-l))
+          (t (v6-best-zeros b (fx+ i 1) -1 0 best-s best-l))))
   ;; Renders all 8 hextets of 16-byte b using RFC 5952 zero compression [zs .. zs+zl).
   (def- fmt-v6-loop ((b str) (i i64) (zs i64) (zl i64) (sb !strbuf)) -> str
     (cond
@@ -768,71 +776,49 @@
   ;; Checks rtype/OPT-header consistency on an already structurally valid DnsRData, returning "" or error.
   (def- check-rdata-match ((name DnsName) (rtype i64) (rclass i64) (ttl i64) (rd DnsRData)) -> str
     (match rd
-      ((DnsA _) (if (fx= rtype 1) "" "DnsA requires rtype 1"))
-      ((DnsNS _) (if (fx= rtype 2) "" "DnsNS requires rtype 2"))
-      ((DnsCNAME _) (if (fx= rtype 5) "" "DnsCNAME requires rtype 5"))
-      ((DnsSOA _ _ _ _ _ _ _) (if (fx= rtype 6) "" "DnsSOA requires rtype 6"))
-      ((DnsPTR _) (if (fx= rtype 12) "" "DnsPTR requires rtype 12"))
-      ((DnsMX _ _) (if (fx= rtype 15) "" "DnsMX requires rtype 15"))
-      ((DnsTXT _) (if (fx= rtype 16) "" "DnsTXT requires rtype 16"))
-      ((DnsAAAA _) (if (fx= rtype 28) "" "DnsAAAA requires rtype 28"))
+      ((DnsA _) (if (fx= rtype 1) "" "DnsA requires rtype 1")) ((DnsNS _) (if (fx= rtype 2) "" "DnsNS requires rtype 2"))
+      ((DnsCNAME _) (if (fx= rtype 5) "" "DnsCNAME requires rtype 5")) ((DnsSOA _ _ _ _ _ _ _) (if (fx= rtype 6) "" "DnsSOA requires rtype 6"))
+      ((DnsPTR _) (if (fx= rtype 12) "" "DnsPTR requires rtype 12")) ((DnsMX _ _) (if (fx= rtype 15) "" "DnsMX requires rtype 15"))
+      ((DnsTXT _) (if (fx= rtype 16) "" "DnsTXT requires rtype 16")) ((DnsAAAA _) (if (fx= rtype 28) "" "DnsAAAA requires rtype 28"))
       ((DnsSRV _ _ _ _) (if (fx= rtype 33) "" "DnsSRV requires rtype 33"))
       ((DnsOPT us er vr d-ok zf _)
-       (cond
-         ((not (fx= rtype 41)) "DnsOPT requires rtype 41")
-         ((not (fx= (len (dnsname-wire name)) 1)) "OPT owner name must be root '.'")
-         ((not (fx= rclass us)) "OPT RR class must equal udp-size")
-         ((not (fx= ttl (pack-edns-ttl er vr d-ok zf))) "OPT RR ttl must match EDNS0 flags")
-         (t "")))
+       (cond ((not (fx= rtype 41)) "DnsOPT requires rtype 41")
+             ((not (fx= (len (dnsname-wire name)) 1)) "OPT owner name must be root '.'")
+             ((not (fx= rclass us)) "OPT RR class must equal udp-size")
+             ((not (fx= ttl (pack-edns-ttl er vr d-ok zf))) "OPT RR ttl must match EDNS0 flags") (t "")))
       ((DnsDS _ _ _ _) (if (fx= rtype 43) "" "DnsDS requires rtype 43"))
       ((DnsRRSIG _ _ _ _ _ _ _ _ _) (if (fx= rtype 46) "" "DnsRRSIG requires rtype 46"))
       ((DnsDNSKEY _ _ _ _) (if (fx= rtype 48) "" "DnsDNSKEY requires rtype 48"))
       ((DnsCAA _ _ _) (if (fx= rtype 257) "" "DnsCAA requires rtype 257"))
       ((DnsRaw rt _)
-       (cond
-         ((modeled-rtype? rt) "use typed dns-rdata-* constructor for modeled RR type")
-         ((not (fx= rt rtype)) "DnsRaw rtype must match RR rtype")
-         (t "")))))
-  ;; Single-pass structural validator and sizer for a raw DnsRR vector: returns (values is-opt nl urd mrd), nl=-1 invalid.
+       (cond ((modeled-rtype? rt) "use typed dns-rdata-* constructor for modeled RR type")
+             ((not (fx= rt rtype)) "DnsRaw rtype must match RR rtype") (t "")))))
+  ;; Single-pass structural validator and sizer for a packed DnsRR vector: returns (values is-opt nl urd mrd), nl=-1 invalid.
   (def- (val-size-rr-v a) ((v (vec a))) -> (values bool i64 i64 i64)
-    (let ((nm (vec-ref v 1)) (rt (check-u (vec-ref v 2) 0 65535))
-          (rc (check-u (vec-ref v 3) 0 65535)) (tt (check-u (vec-ref v 4) 0 4294967295)) (rd (vec-ref v 5)))
-      (if (and (valid-dnsname? nm) (fx>= rt 0) (fx>= rc 0) (fx>= tt 0))
-        (bind ((urd i64) (mrd i64)) (val-size-rdata rd rt)
-          (if (and (fx>= urd 0) (or (not (fx= rt 41)) (fx= (len (check-rdata-match (cast nm) rt rc tt (cast rd))) 0)))
-            (values (fx= rt 41) (len (as-str (raw-slot nm 1))) urd mrd)
-            (values nil -1 0 0)))
+    (let ((nm (vec-ref v 1)) (rtrc (check-u (vec-ref v 2) 0 4294967295))
+          (tt (check-u (vec-ref v 3) 0 4294967295)) (rd (vec-ref v 4)))
+      (if (and (valid-dnsname? nm) (fx>= rtrc 0) (fx>= tt 0))
+        (let ((rt (fxshr rtrc 16)) (rc (fxand rtrc 65535)))
+          (bind ((urd i64) (mrd i64)) (val-size-rdata rd rt)
+            (if (and (fx>= urd 0) (or (not (fx= rt 41)) (fx= (len (check-rdata-match (cast nm) rt rc tt (cast rd))) 0)))
+              (values (fx= rt 41) (len (as-str (raw-slot nm 1))) urd mrd)
+              (values nil -1 0 0))))
         (values nil -1 0 0))))
   ;; True when x is a structurally valid DnsRR with consistent rtype and RDATA.
   (def- (valid-dnsrr? a) ((x a)) -> bool
     (if (dnsrr-p x) (bind ((_o bool) (nl i64) (_u i64) (_m i64)) (val-size-rr-v (cast x)) (fx>= nl 0)) nil))
-  ;; True when xs is a proper list of structurally valid DnsQuestion values of exact count want (<= 65535).
-  (def- (valid-raw-q-list? a) ((xs a) (cnt i64) (want i64)) -> bool
-    (cond
-      ((null xs) (fx= cnt want))
-      ((or (not (pairp xs)) (fx>= cnt 65535)) nil)
-      (t (and (valid-dnsquestion? (pair-hd xs)) (valid-raw-q-list? (pair-tl xs) (fx+ cnt 1) want)))))
-  ;; True when xs is a proper list of valid DnsRR values matching count want and RFC 6891 OPT placement.
-  (def- (valid-raw-rr-list? a) ((xs a) (allow-opt bool) (opt-seen bool) (cnt i64) (want i64)) -> bool
-    (cond
-      ((null xs) (fx= cnt want))
-      ((or (not (pairp xs)) (fx>= cnt 65535)) nil)
-      (t (let ((h (pair-hd xs)))
-           (if (not (valid-dnsrr? h)) nil
-             (let ((is-opt (fx= (dnsrr-rtype (cast h)) 41)))
-               (if (or (and is-opt (not allow-opt)) (and is-opt opt-seen)) nil
-                 (valid-raw-rr-list? (pair-tl xs) allow-opt (or opt-seen is-opt) (fx+ cnt 1) want))))))))
-  ;; Checks raw slots of a DnsMessage vector with a single cast.
-  (def- (valid-msg-v a) ((v (vec a))) -> bool
-    (let ((h (vec-ref v 1)))
-      (and (valid-dnsheader? h)
-           (let (((hdr DnsHeader) (cast h)))
-             (and (valid-raw-q-list? (vec-ref v 2) 0 (dnsheader-qdcount hdr))
-                  (valid-raw-rr-list? (vec-ref v 3) nil nil 0 (dnsheader-ancount hdr))
-                  (valid-raw-rr-list? (vec-ref v 4) nil nil 0 (dnsheader-nscount hdr))
-                  (valid-raw-rr-list? (vec-ref v 5) t nil 0 (dnsheader-arcount hdr)))))))
-  ;; True when x is a structurally valid DnsMessage (protects against forged parse-lisp vectors and improper spines).
-  (def- (valid-dnsmessage? a) ((x a)) -> bool (and (dnsmessage-p x) (valid-msg-v (cast x))))
+  ;; True when x is a structurally valid DnsMessage (full val-size-msg-v scan, also for library-built values).
+  (def- (valid-dnsmessage? a) ((x a)) -> bool
+    (and (dnsmessage-p x)
+         (bind ((_h DnsHeader) (qd i64) (_a i64) (_n i64) (_r i64) (_u i64)) (val-size-msg-v (cast x) 2147483647 nil t)
+           (fx>= qd 0))))
+  ;; Packs DNS header ID and flag bits into big-endian wire word 0.
+  (def- pack-hdr-w0 ((idv i64) (qr bool) (opv i64) (aa bool) (tc bool) (rd bool)
+                     (ra bool) (z bool) (ad bool) (cd bool) (rcv i64)) -> i64
+    (fxor (fxshl idv 16)
+          (fxor (if qr 32768 0)
+                (fxor (fxshl opv 11) (fxor (if aa 1024 0) (fxor (if tc 512 0) (fxor (if rd 256 0)
+                      (fxor (if ra 128 0) (fxor (if z 64 0) (fxor (if ad 32 0) (fxor (if cd 16 0) rcv)))))))))))
   ;; Constructs a validated DnsHeader (counts initialized to 0; dns-message syncs section counts).
   (def (dns-header a b c d e f g h i j k) ((id a) (qr b) (opcode c) (aa d) (tc e) (rd f)
                                            (ra g) (z h) (ad i) (cd j) (rcode k)) -> (res/Result DnsHeader str)
@@ -841,15 +827,15 @@
         ((fx< idv 0) (res/Err "dns: header id must be an exact integer in 0..65535"))
         ((fx< opv 0) (res/Err "dns: header opcode must be an exact integer in 0..15"))
         ((fx< rcv 0) (res/Err "dns: header rcode must be an exact integer in 0..15"))
-        (t (res/Ok (make-dnsheader idv (not (null qr)) opv (not (null aa)) (not (null tc)) (not (null rd))
-                                   (not (null ra)) (not (null z)) (not (null ad)) (not (null cd)) rcv 0 0 0 0))))))
+        (t (res/Ok (make-dnsheader (pack-hdr-w0 idv (not (null qr)) opv (not (null aa)) (not (null tc)) (not (null rd))
+                                                (not (null ra)) (not (null z)) (not (null ad)) (not (null cd)) rcv) 0 0))))))
   ;; Constructs a validated DnsQuestion from a DnsName or domain string and uint16 qtype/qclass.
   (def (dns-question a b c) ((name a) (qtype b) (qclass c)) -> (res/Result DnsQuestion str)
     (let ((qt (check-u qtype 0 65535)) (qc (check-u qclass 0 65535)))
       (cond
         ((fx< qt 0) (res/Err "dns: qtype must be an exact integer in 0..65535"))
         ((fx< qc 0) (res/Err "dns: qclass must be an exact integer in 0..65535"))
-        (t (match (resolve-name name) ((res/Err e) (res/Err e)) ((res/Ok nm) (res/Ok (make-dnsquestion nm qt qc))))))))
+        (t (match (resolve-name name) ((res/Err e) (res/Err e)) ((res/Ok nm) (res/Ok (make-dnsquestion nm (fxor (fxshl qt 16) qc)))))))))
   ;; Constructs a validated RFC 6891 EDNS0 TLV option (uint16 code and <= 65531 byte payload).
   (def (dns-opt-option a b) ((code a) (data b)) -> (res/Result DnsOptOption str)
     (let ((cv (check-u code 0 65535)))
@@ -885,9 +871,7 @@
     (match (dns-ipv4-parse addr) ((res/Ok b) (res/Ok (DnsA b))) ((res/Err e) (res/Err e))))
   ;; Constructs validated A RDATA strictly from an exact 4-byte binary IPv4 string.
   (def (dns-rdata-a-bytes a) ((addr a)) -> (res/Result DnsRData str)
-    (if (and (stringp addr) (fx= (len (str addr)) 4))
-      (res/Ok (DnsA (str addr)))
-      (res/Err "dns: A raw address must be exactly 4 bytes")))
+    (if (and (stringp addr) (fx= (len (str addr)) 4)) (res/Ok (DnsA (str addr))) (res/Err "dns: A raw address must be exactly 4 bytes")))
   ;; Constructs validated NS RDATA from a DnsName or presentation domain string.
   (def (dns-rdata-ns a) ((name a)) -> (res/Result DnsRData str)
     (match (resolve-name name) ((res/Ok nm) (res/Ok (DnsNS nm))) ((res/Err e) (res/Err e))))
@@ -899,10 +883,8 @@
     -> (res/Result DnsRData str)
     (let ((sv (check-u serial 0 4294967295)) (rf (check-u refresh 0 4294967295)) (rt (check-u retry 0 4294967295))
           (ex (check-u expire 0 4294967295)) (mn (check-u minimum 0 4294967295)))
-      (if (or (fx< sv 0) (fx< rf 0) (fx< rt 0) (fx< ex 0) (fx< mn 0))
-        (res/Err "dns: SOA numeric fields must be exact integers in 0..4294967295")
-        (match (resolve-name mname)
-          ((res/Err e) (res/Err e))
+      (if (or (fx< sv 0) (fx< rf 0) (fx< rt 0) (fx< ex 0) (fx< mn 0)) (res/Err "dns: SOA numeric fields must be exact integers in 0..4294967295")
+        (match (resolve-name mname) ((res/Err e) (res/Err e))
           ((res/Ok m) (match (resolve-name rname) ((res/Err e) (res/Err e)) ((res/Ok r) (res/Ok (DnsSOA m r sv rf rt ex mn)))))))))
   ;; Constructs validated PTR RDATA from a DnsName or presentation domain string.
   (def (dns-rdata-ptr a) ((name a)) -> (res/Result DnsRData str)
@@ -920,57 +902,42 @@
     (match (dns-ipv6-parse addr) ((res/Ok b) (res/Ok (DnsAAAA b))) ((res/Err e) (res/Err e))))
   ;; Constructs validated AAAA RDATA strictly from an exact 16-byte binary IPv6 string.
   (def (dns-rdata-aaaa-bytes a) ((addr a)) -> (res/Result DnsRData str)
-    (if (and (stringp addr) (fx= (len (str addr)) 16))
-      (res/Ok (DnsAAAA (str addr)))
-      (res/Err "dns: AAAA raw address must be exactly 16 bytes")))
+    (if (and (stringp addr) (fx= (len (str addr)) 16)) (res/Ok (DnsAAAA (str addr))) (res/Err "dns: AAAA raw address must be exactly 16 bytes")))
   ;; Constructs validated SRV RDATA with uint16 priority/weight/port and uncompressed target domain name.
   (def (dns-rdata-srv a b c d) ((priority a) (weight b) (port c) (target d)) -> (res/Result DnsRData str)
     (let ((pr (check-u priority 0 65535)) (wt (check-u weight 0 65535)) (pt (check-u port 0 65535)))
-      (if (or (fx< pr 0) (fx< wt 0) (fx< pt 0))
-        (res/Err "dns: SRV priority, weight, and port must be exact integers in 0..65535")
+      (if (or (fx< pr 0) (fx< wt 0) (fx< pt 0)) (res/Err "dns: SRV priority, weight, and port must be exact integers in 0..65535")
         (match (resolve-name target) ((res/Ok nm) (res/Ok (DnsSRV pr wt pt nm))) ((res/Err e) (res/Err e))))))
   ;; Constructs validated RFC 6891 EDNS0 OPT RDATA.
   (def (dns-rdata-opt a b c d e f) ((udp-size a) (ext-rcode b) (version c) (dnssec-ok d) (z-flags e) (options f))
     -> (res/Result DnsRData str)
-    (let ((us (check-u udp-size 0 65535)) (er (check-u ext-rcode 0 255))
-          (vr (check-u version 0 255)) (zf (check-u z-flags 0 32767)))
-      (cond
-        ((fx< us 0) (res/Err "dns: OPT udp-size must be an exact integer in 0..65535"))
-        ((fx< er 0) (res/Err "dns: OPT ext-rcode must be an exact integer in 0..255"))
-        ((fx< vr 0) (res/Err "dns: OPT version must be an exact integer in 0..255"))
-        ((fx< zf 0) (res/Err "dns: OPT z-flags must be an exact integer in 0..32767"))
-        (t (match (check-opt-list options 0 nil)
-             ((res/Ok opts) (res/Ok (DnsOPT us er vr (not (null dnssec-ok)) zf opts)))
-             ((res/Err e) (res/Err e)))))))
+    (let ((us (check-u udp-size 0 65535)) (er (check-u ext-rcode 0 255)) (vr (check-u version 0 255)) (zf (check-u z-flags 0 32767)))
+      (cond ((fx< us 0) (res/Err "dns: OPT udp-size must be an exact integer in 0..65535"))
+            ((fx< er 0) (res/Err "dns: OPT ext-rcode must be an exact integer in 0..255"))
+            ((fx< vr 0) (res/Err "dns: OPT version must be an exact integer in 0..255"))
+            ((fx< zf 0) (res/Err "dns: OPT z-flags must be an exact integer in 0..32767"))
+            (t (match (check-opt-list options 0 nil) ((res/Ok opts) (res/Ok (DnsOPT us er vr (not (null dnssec-ok)) zf opts))) ((res/Err e) (res/Err e)))))))
   ;; Constructs validated DS RDATA (uint16 key-tag, uint8 algorithm/digest-type, 1..65531 byte digest).
   (def (dns-rdata-ds a b c d) ((key-tag a) (algorithm b) (digest-type c) (digest d)) -> (res/Result DnsRData str)
     (let ((kt (check-u key-tag 0 65535)) (al (check-u algorithm 0 255)) (dt (check-u digest-type 0 255)))
-      (cond
-        ((fx< kt 0) (res/Err "dns: DS key-tag must be an exact integer in 0..65535"))
-        ((fx< al 0) (res/Err "dns: DS algorithm must be an exact integer in 0..255"))
-        ((fx< dt 0) (res/Err "dns: DS digest-type must be an exact integer in 0..255"))
-        ((not (stringp digest)) (res/Err "dns: DS digest must be a byte string"))
-        ((or (fx= (len (str digest)) 0) (fx> (len (str digest)) 65531))
-         (res/Err "dns: DS digest length must be in 1..65531"))
-        (t (res/Ok (DnsDS kt al dt (str digest)))))))
+      (cond ((fx< kt 0) (res/Err "dns: DS key-tag must be an exact integer in 0..65535"))
+            ((fx< al 0) (res/Err "dns: DS algorithm must be an exact integer in 0..255"))
+            ((fx< dt 0) (res/Err "dns: DS digest-type must be an exact integer in 0..255"))
+            ((not (stringp digest)) (res/Err "dns: DS digest must be a byte string"))
+            ((or (fx= (len (str digest)) 0) (fx> (len (str digest)) 65531)) (res/Err "dns: DS digest length must be in 1..65531"))
+            (t (res/Ok (DnsDS kt al dt (str digest)))))))
   ;; Constructs validated RRSIG RDATA (RFC 4034 Section 3).
   (def (dns-rdata-rrsig a b c d e f g h i) ((type-covered a) (algorithm b) (labels c) (orig-ttl d)
                                             (sig-exp e) (sig-inc f) (key-tag g) (signer h) (signature i))
     -> (res/Result DnsRData str)
     (let ((tc (check-u type-covered 0 65535)) (al (check-u algorithm 0 255)) (lb (check-u labels 0 255))
-          (ot (check-u orig-ttl 0 4294967295)) (se (check-u sig-exp 0 4294967295))
-          (si (check-u sig-inc 0 4294967295)) (kt (check-u key-tag 0 65535)))
-      (cond
-        ((or (fx< tc 0) (fx< al 0) (fx< lb 0) (fx< ot 0) (fx< se 0) (fx< si 0) (fx< kt 0))
-         (res/Err "dns: RRSIG numeric field out of range"))
-        ((not (stringp signature)) (res/Err "dns: RRSIG signature must be a byte string"))
-        (t (match (resolve-name signer)
-             ((res/Err e) (res/Err e))
-             ((res/Ok nm)
-              (let ((sig (str signature)))
-                (if (fx> (fx+ 18 (fx+ (len (dnsname-wire nm)) (len sig))) 65535)
-                  (res/Err "dns: RRSIG RDATA exceeds 65535 bytes")
-                  (res/Ok (DnsRRSIG tc al lb ot se si kt nm sig))))))))))
+          (ot (check-u orig-ttl 0 4294967295)) (se (check-u sig-exp 0 4294967295)) (si (check-u sig-inc 0 4294967295)) (kt (check-u key-tag 0 65535)))
+      (cond ((or (fx< tc 0) (fx< al 0) (fx< lb 0) (fx< ot 0) (fx< se 0) (fx< si 0) (fx< kt 0)) (res/Err "dns: RRSIG numeric field out of range"))
+            ((not (stringp signature)) (res/Err "dns: RRSIG signature must be a byte string"))
+            (t (match (resolve-name signer) ((res/Err e) (res/Err e))
+                 ((res/Ok nm) (let ((sig (str signature)))
+                                (if (fx> (fx+ 18 (fx+ (len (dnsname-wire nm)) (len sig))) 65535)
+                                  (res/Err "dns: RRSIG RDATA exceeds 65535 bytes") (res/Ok (DnsRRSIG tc al lb ot se si kt nm sig))))))))))
   ;; Constructs validated DNSKEY RDATA (uint16 flags, uint8 protocol/algorithm, <= 65531 byte key).
   (def (dns-rdata-dnskey a b c d) ((flags a) (protocol b) (algorithm c) (public-key d)) -> (res/Result DnsRData str)
     (let ((fl (check-u flags 0 65535)) (pr (check-u protocol 0 255)) (al (check-u algorithm 0 255)))
@@ -1015,7 +982,7 @@
              ((res/Err err) (res/Err err))
              ((res/Ok nm)
               (let* ((rd (cast rdata)) (verr (check-rdata-match nm rt rc tt rd)))
-                (if (fx> (len verr) 0) (res/Err (cat "dns: " verr)) (res/Ok (make-dnsrr nm rt rc tt rd))))))))))
+                (if (fx> (len verr) 0) (res/Err (cat "dns: " verr)) (res/Ok (make-dnsrr nm (fxor (fxshl rt 16) rc) tt rd))))))))))
   ;; Constructs an RFC 6891 EDNS0 OPT pseudo-RR with explicit z-flags (owner '.', type 41).
   (def (dns-opt-rr-full a b c d e f) ((udp-size a) (ext-rcode b) (version c) (dnssec-ok d) (z-flags e) (options f))
     -> (res/Result DnsRR str)
@@ -1023,7 +990,7 @@
       ((res/Err err) (res/Err err))
       ((res/Ok rd)
        (match rd
-         ((DnsOPT us er vr d-ok zf _) (res/Ok (make-dnsrr (dns-root-name) 41 us (pack-edns-ttl er vr d-ok zf) rd)))
+         ((DnsOPT us er vr d-ok zf _) (res/Ok (make-dnsrr (dns-root-name) (fxor 2686976 us) (pack-edns-ttl er vr d-ok zf) rd)))
          (_ (res/Err "dns: internal OPT error"))))))
   ;; Constructs a standard RFC 6891 EDNS0 OPT pseudo-RR with z-flags set to 0.
   (def (dns-opt-rr a b c d e) ((udp-size a) (ext-rcode b) (version c) (dnssec-ok d) (options e)) -> (res/Result DnsRR str)
@@ -1068,11 +1035,8 @@
                  (match (check-rr-list additionals t nil 0 nil)
                    ((res/Err err) (res/Err err))
                    ((res/Ok arp)
-                    (let ((shdr (make-dnsheader (dnsheader-id hdr) (dnsheader-qr hdr) (dnsheader-opcode hdr)
-                                                (dnsheader-aa hdr) (dnsheader-tc hdr) (dnsheader-rd hdr)
-                                                (dnsheader-ra hdr) (dnsheader-z hdr) (dnsheader-ad hdr)
-                                                (dnsheader-cd hdr) (dnsheader-rcode hdr)
-                                                (car qp) (car anp) (car nsp) (car arp))))
+                    (let ((shdr (make-dnsheader (dnsheader-w0 hdr) (fxor (fxshl (car qp) 16) (car anp))
+                                                (fxor (fxshl (car nsp) 16) (car arp)))))
                       (res/Ok (make-dnsmessage shdr (cdr qp) (cdr anp) (cdr nsp) (cdr arp)))))))))))))))
   ;; Builds a standard recursive DNS query (QR=0, OPCODE=QUERY, RD=1) with one question.
   (def (dns-make-query a b c d) ((id a) (name b) (qtype c) (qclass d)) -> (res/Result DnsMessage str)
@@ -1100,8 +1064,8 @@
     (if (not (valid-dnsmessage? query)) (res/Err "dns: query must be a valid DnsMessage value")
       (let* ((qm (cast query)) (qh (dnsmessage-header qm)) (rc (check-u rcode 0 15)))
         (if (fx< rc 0) (res/Err "dns: response rcode must be an exact integer in 0..15")
-          (let ((rh (make-dnsheader (dnsheader-id qh) t (dnsheader-opcode qh) (not (null aa)) nil
-                                    (dnsheader-rd qh) nil nil nil (dnsheader-cd qh) rc 0 0 0 0)))
+          (let ((rh (make-dnsheader (pack-hdr-w0 (dnsheader-id qh) t (dnsheader-opcode qh) (not (null aa)) nil
+                                                 (dnsheader-rd qh) nil nil nil (dnsheader-cd qh) rc) 0 0)))
             (dns-message rh (dnsmessage-questions qm) answers authorities additionals))))))
   ;; Finds the first OPT pseudo-RR in an additional RR list, or None.
   (def- find-opt-loop ((rrs (list DnsRR))) -> (res/Option DnsRR)
@@ -1164,30 +1128,20 @@
       ((DnsCAA af at av)
        (match b ((DnsCAA bf bt bv) (and (fx= af bf) (str-eq-mode? at bt exact?) (equal av bv))) (_ nil)))
       ((DnsRaw art ad) (match b ((DnsRaw brt bd) (and (fx= art brt) (equal ad bd))) (_ nil)))))
-  ;; Compares two DnsHeader values field by field.
+  ;; Compares two packed DnsHeader values word by word.
   (def- header-eq? ((a DnsHeader) (b DnsHeader)) -> bool
-    (and (fx= (dnsheader-id a) (dnsheader-id b)) (equal (dnsheader-qr a) (dnsheader-qr b))
-         (fx= (dnsheader-opcode a) (dnsheader-opcode b)) (equal (dnsheader-aa a) (dnsheader-aa b))
-         (equal (dnsheader-tc a) (dnsheader-tc b)) (equal (dnsheader-rd a) (dnsheader-rd b))
-         (equal (dnsheader-ra a) (dnsheader-ra b)) (equal (dnsheader-z a) (dnsheader-z b))
-         (equal (dnsheader-ad a) (dnsheader-ad b)) (equal (dnsheader-cd a) (dnsheader-cd b))
-         (fx= (dnsheader-rcode a) (dnsheader-rcode b)) (fx= (dnsheader-qdcount a) (dnsheader-qdcount b))
-         (fx= (dnsheader-ancount a) (dnsheader-ancount b)) (fx= (dnsheader-nscount a) (dnsheader-nscount b))
-         (fx= (dnsheader-arcount a) (dnsheader-arcount b))))
+    (and (fx= (dnsheader-w0 a) (dnsheader-w0 b)) (fx= (dnsheader-w1 a) (dnsheader-w1 b)) (fx= (dnsheader-w2 a) (dnsheader-w2 b))))
   ;; Compares two question lists.
   (def- q-list-eq? ((xs (list DnsQuestion)) (ys (list DnsQuestion)) (exact? bool)) -> bool
     (cond ((and (null xs) (null ys)) t) ((or (null xs) (null ys)) nil)
           (t (let ((a (car xs)) (b (car ys)))
                (and (name-eq-mode? (dnsquestion-name a) (dnsquestion-name b) exact?)
-                    (fx= (dnsquestion-qtype a) (dnsquestion-qtype b))
-                    (fx= (dnsquestion-qclass a) (dnsquestion-qclass b))
-                    (q-list-eq? (cdr xs) (cdr ys) exact?))))))
+                    (fx= (dnsquestion-qt-qc a) (dnsquestion-qt-qc b)) (q-list-eq? (cdr xs) (cdr ys) exact?))))))
   ;; Compares two resource-record lists.
   (def- rr-list-eq? ((xs (list DnsRR)) (ys (list DnsRR)) (exact? bool)) -> bool
     (cond ((and (null xs) (null ys)) t) ((or (null xs) (null ys)) nil)
           (t (let ((a (car xs)) (b (car ys)))
-               (and (name-eq-mode? (dnsrr-name a) (dnsrr-name b) exact?)
-                    (fx= (dnsrr-rtype a) (dnsrr-rtype b)) (fx= (dnsrr-rclass a) (dnsrr-rclass b))
+               (and (name-eq-mode? (dnsrr-name a) (dnsrr-name b) exact?) (fx= (dnsrr-rt-rc a) (dnsrr-rt-rc b))
                     (fx= (dnsrr-ttl a) (dnsrr-ttl b)) (rdata-eq? (dnsrr-rdata a) (dnsrr-rdata b) exact?)
                     (rr-list-eq? (cdr xs) (cdr ys) exact?))))))
   ;; Internal message equality helper parameterized by case-sensitivity (guards against forged messages).
@@ -1205,107 +1159,108 @@
   ;; Compares two DnsMessage values byte-exactly including domain name ASCII case; returns nil for invalid inputs.
   (def (dns-message-exact-equal? a b) ((x a) (y b)) -> bool (msg-eq-core x y t))
 
-  ;; === Hardened RFC 1035 / RFC 6891 wire-format decoder (zero catch-return, Wasm32-safe) ===
+  ;; === Hardened RFC 1035 / RFC 6891 wire-format decoder (<= 6 register args on hot path, Wasm32-safe) ===
+  ;; Packs decode limits/flags into one i64: max-nb<<12 | max-hops<<4 | allow-fwd<<3 | allow-ptr<<2 | allow-opt<<1 | opt-seen.
+  (defmacro pack-dec-cfg (max-nb max-hops allow-fwd allow-ptr allow-opt opt-seen)
+    `(fxor (fxshl ,max-nb 12)
+           (fxor (fxshl ,max-hops 4)
+                 (fxor (if ,allow-fwd 8 0) (fxor (if ,allow-ptr 4 0) (fxor (if ,allow-opt 2 0) (if ,opt-seen 1 0)))))))
   ;; Sentinel error return for domain-name decoders.
   (def- dname-err ((msg str)) -> (values DnsName i64 i64 str) (values (dns-root-name) 0 0 msg))
   ;; Multi-hop compressed name decoder using an O(1) visited map for cycle, hop-limit, reserved-bit, and byte guards.
-  (def- dec-name-comp ((wire str) (pkt-len i64) (cur i64) (next-pos i64) (sb !strbuf)
-                       (visited (map i64 bool)) (allow-fwd bool) (hops i64) (max-hops i64)
-                       (max-nb i64) (used-nb i64)) -> (values DnsName i64 i64 str)
-    (if (fx>= cur pkt-len) (dname-err "dns: truncated domain name")
-      (let* ((b (byte wire cur)) (tag (fxand b 192)))
-        (cond
-          ((fx= b 0)
-           (let* ((wlen (fx+ (strbuf-len sb) 1)) (nu (fx+ used-nb wlen)))
-             (cond
-               ((fx> wlen 255) (dname-err "dns: domain name exceeds 255 wire bytes"))
-               ((fx> nu max-nb) (dname-err "dns: total decompressed name bytes exceeds max-name-bytes"))
-               (t (values (make-dnsname (strbuf-to-str (strbuf-push-byte! sb 0))) next-pos nu "")))))
-          ((fx= tag 0)
-           (let ((cnext (fx+ (fx+ cur 1) b)))
-             (cond
-               ((fx> cnext pkt-len) (dname-err "dns: truncated domain label"))
-               ((fx> (fx+ (strbuf-len sb) (fx+ 1 b)) 254) (dname-err "dns: domain name exceeds 255 wire bytes"))
-               (t (dec-name-comp wire pkt-len cnext next-pos (strbuf-push-slice! sb wire cur cnext)
-                    visited allow-fwd hops max-hops max-nb used-nb)))))
-          ((fx= tag 192)
-           (if (fx> (fx+ cur 2) pkt-len) (dname-err "dns: truncated compression pointer")
-             (let ((ptr (fxand (bytes-u16be-at wire cur) 16383)) (nhops (fx+ hops 1)))
-               (cond
-                 ((or (fx= ptr cur) (has visited cur) (has visited ptr)) (dname-err "dns: compression pointer cycle"))
-                 ((fx< ptr 12) (dname-err "dns: compression pointer targets header"))
-                 ((fx>= ptr pkt-len) (dname-err "dns: compression pointer out of bounds"))
-                 ((and (not allow-fwd) (fx>= ptr cur)) (dname-err "dns: forward compression pointer not allowed"))
-                 ((fx> nhops max-hops) (dname-err "dns: compression pointer hop limit exceeded"))
-                 (t (dec-name-comp wire pkt-len ptr next-pos sb (put visited cur t) allow-fwd nhops max-hops max-nb used-nb))))))
-          (t (dname-err "dns: reserved label type (0x40/0x80)"))))))
-  ;; Zero-map fast path for single-hop compression pointers (with or without inline prefix labels wire[pstart..pstart+plen)).
-  (def- dec-name-oneptr ((wire str) (pkt-len i64) (pstart i64) (plen i64) (tstart i64) (cur i64) (next-pos i64)
-                         (first-pos i64) (allow-fwd bool) (max-hops i64) (max-nb i64) (used-nb i64))
-    -> (values DnsName i64 i64 str)
-    (if (fx>= cur pkt-len) (dname-err "dns: truncated domain name")
-      (let* ((b (byte wire cur)) (tag (fxand b 192)))
-        (cond
-          ((fx= b 0)
-           (let* ((end-p (fx+ cur 1)) (tlen (fx- end-p tstart)) (wlen (fx+ plen tlen)) (nu (fx+ used-nb wlen)))
-             (cond
-               ((fx> wlen 255) (dname-err "dns: domain name exceeds 255 wire bytes"))
-               ((fx> nu max-nb) (dname-err "dns: total decompressed name bytes exceeds max-name-bytes"))
-               ((fx= plen 0) (values (make-dnsname (sub wire tstart end-p)) next-pos nu ""))
-               (t (let* (((s1 !strbuf) (strbuf-push-slice! (strbuf-new wlen) wire pstart (fx+ pstart plen)))
-                         ((s2 !strbuf) (strbuf-push-slice! s1 wire tstart end-p)))
-                    (values (make-dnsname (strbuf-to-str s2)) next-pos nu ""))))))
-          ((fx= tag 0)
-           (let ((cnext (fx+ (fx+ cur 1) b)))
-             (cond
-               ((fx> cnext pkt-len) (dname-err "dns: truncated domain label"))
-               ((fx> (fx+ plen (fx- cnext tstart)) 254) (dname-err "dns: domain name exceeds 255 wire bytes"))
-               (t (dec-name-oneptr wire pkt-len pstart plen tstart cnext next-pos first-pos allow-fwd max-hops max-nb used-nb)))))
-          ((fx= tag 192)
-           (if (fx> (fx+ cur 2) pkt-len) (dname-err "dns: truncated compression pointer")
-             (let ((ptr (fxand (bytes-u16be-at wire cur) 16383)))
-               (cond
-                 ((or (fx= ptr cur) (fx= cur first-pos) (fx= ptr first-pos)) (dname-err "dns: compression pointer cycle"))
-                 ((fx< ptr 12) (dname-err "dns: compression pointer targets header"))
-                 ((fx>= ptr pkt-len) (dname-err "dns: compression pointer out of bounds"))
-                 ((and (not allow-fwd) (fx>= ptr cur)) (dname-err "dns: forward compression pointer not allowed"))
-                 ((fx< max-hops 2) (dname-err "dns: compression pointer hop limit exceeded"))
-                 (t (let* (((s0 !strbuf) (if (fx> plen 0) (strbuf-push-slice! (strbuf-new 64) wire pstart (fx+ pstart plen)) (strbuf-new 64)))
-                           ((s1 !strbuf) (strbuf-push-slice! s0 wire tstart cur)))
-                      (dec-name-comp wire pkt-len ptr next-pos s1 (map cur t first-pos t) allow-fwd 2 max-hops max-nb used-nb)))))))
-          (t (dname-err "dns: reserved label type (0x40/0x80)"))))))
-  ;; Uncompressed fast-path domain name scanner; escalates to single-hop pointer fast path on 0xC0..0xFF.
-  (def- dec-name-fast ((wire str) (pkt-len i64) (start i64) (pos i64) (limit i64)
-                       (allow-ptr bool) (allow-fwd bool) (max-hops i64) (max-nb i64) (used-nb i64))
-    -> (values DnsName i64 i64 str)
-    (if (fx>= pos limit) (dname-err "dns: truncated domain name")
-      (let* ((b (byte wire pos)) (tag (fxand b 192)))
-        (cond
-          ((fx= b 0)
-           (let* ((end-p (fx+ pos 1)) (wlen (fx- end-p start)) (nu (fx+ used-nb wlen)))
-             (cond
-               ((fx> wlen 255) (dname-err "dns: domain name exceeds 255 wire bytes"))
-               ((fx> nu max-nb) (dname-err "dns: total decompressed name bytes exceeds max-name-bytes"))
-               (t (values (make-dnsname (sub wire start end-p)) end-p nu "")))))
-          ((fx= tag 0)
-           (let ((next (fx+ (fx+ pos 1) b)))
-             (cond
-               ((fx> next limit) (dname-err "dns: truncated domain label"))
-               ((fx> (fx- next start) 254) (dname-err "dns: domain name exceeds 255 wire bytes"))
-               (t (dec-name-fast wire pkt-len start next limit allow-ptr allow-fwd max-hops max-nb used-nb)))))
-          ((fx= tag 192)
-           (cond
-             ((not allow-ptr) (dname-err "dns: compression pointer forbidden in uncompressed field"))
-             ((fx> (fx+ pos 2) limit) (dname-err "dns: truncated compression pointer"))
-             (t (let ((ptr (fxand (bytes-u16be-at wire pos) 16383)) (next-pos (fx+ pos 2)))
-                  (cond
-                    ((fx= ptr pos) (dname-err "dns: compression pointer cycle"))
-                    ((fx< ptr 12) (dname-err "dns: compression pointer targets header"))
-                    ((fx>= ptr pkt-len) (dname-err "dns: compression pointer out of bounds"))
-                    ((and (not allow-fwd) (fx>= ptr pos)) (dname-err "dns: forward compression pointer not allowed"))
-                    ((fx< max-hops 1) (dname-err "dns: compression pointer hop limit exceeded"))
-                    (t (dec-name-oneptr wire pkt-len start (fx- pos start) ptr ptr next-pos pos allow-fwd max-hops max-nb used-nb)))))))
-          (t (dname-err "dns: reserved label type (0x40/0x80)"))))))
+  (def- dec-name-comp ((wire str) (cur i64) (np-hops i64) (sb !strbuf) (visited (map i64 bool))
+                       (used-nb i64) (cfg i64)) -> (values DnsName i64 i64 str)
+    (let ((pkt-len (len wire)))
+      (if (fx>= cur pkt-len) (dname-err "dns: truncated domain name")
+        (let* ((b (byte wire cur)) (tag (fxand b 192)))
+          (cond
+            ((fx= b 0)
+             (let* ((wlen (fx+ (strbuf-len sb) 1)) (nu (fx+ used-nb wlen)))
+               (cond ((fx> wlen 255) (dname-err "dns: domain name exceeds 255 wire bytes"))
+                     ((fx> nu (fxshr cfg 12)) (dname-err "dns: total decompressed name bytes exceeds max-name-bytes"))
+                     (t (values (make-dnsname (strbuf-to-str (strbuf-push-byte! sb 0))) (fxshr np-hops 16) nu "")))))
+            ((fx= tag 0)
+             (let ((cnext (fx+ (fx+ cur 1) b)))
+               (cond ((fx> cnext pkt-len) (dname-err "dns: truncated domain label"))
+                     ((fx> (fx+ (strbuf-len sb) (fx+ 1 b)) 254) (dname-err "dns: domain name exceeds 255 wire bytes"))
+                     (t (dec-name-comp wire cnext np-hops (strbuf-push-slice! sb wire cur cnext) visited used-nb cfg)))))
+            ((fx= tag 192)
+             (if (fx> (fx+ cur 2) pkt-len) (dname-err "dns: truncated compression pointer")
+               (let* ((ptr (fxand (bytes-u16be-at wire cur) 16383)) (nhops (fx+ (fxand np-hops 65535) 1)))
+                 (cond ((or (fx= ptr cur) (has visited cur) (has visited ptr)) (dname-err "dns: compression pointer cycle"))
+                       ((fx< ptr 12) (dname-err "dns: compression pointer targets header"))
+                       ((fx>= ptr pkt-len) (dname-err "dns: compression pointer out of bounds"))
+                       ((and (fx= (fxand cfg 8) 0) (fx>= ptr cur)) (dname-err "dns: forward compression pointer not allowed"))
+                       ((fx> nhops (fxand (fxshr cfg 4) 255)) (dname-err "dns: compression pointer hop limit exceeded"))
+                       (t (dec-name-comp wire ptr (fxor (fxand np-hops -65536) nhops) sb (put visited cur t) used-nb cfg))))))
+            (t (dname-err "dns: reserved label type (0x40/0x80)")))))))
+  ;; Zero-map 6-register fast path for single-hop pointers; span = pstart | plen<<16 | tstart<<24, np-fp = next-pos<<16 | first-pos.
+  (def- dec-name-oneptr ((wire str) (span i64) (cur i64) (np-fp i64) (used-nb i64) (cfg i64)) -> (values DnsName i64 i64 str)
+    (let ((pkt-len (len wire)))
+      (if (fx>= cur pkt-len) (dname-err "dns: truncated domain name")
+        (let* ((b (byte wire cur)) (tag (fxand b 192)))
+          (cond
+            ((fx= b 0)
+             (let* ((plen (fxand (fxshr span 16) 255)) (tstart (fxshr span 24)) (end-p (fx+ cur 1)) (wlen (fx+ plen (fx- end-p tstart))) (nu (fx+ used-nb wlen)))
+               (cond ((fx> wlen 255) (dname-err "dns: domain name exceeds 255 wire bytes"))
+                     ((fx> nu (fxshr cfg 12)) (dname-err "dns: total decompressed name bytes exceeds max-name-bytes"))
+                     ((fx= plen 0) (values (make-dnsname (sub wire tstart end-p)) (fxshr np-fp 16) nu ""))
+                     (t (let* ((pstart (fxand span 65535)) ((s1 !strbuf) (strbuf-push-slice! (strbuf-new wlen) wire pstart (fx+ pstart plen))))
+                          (values (make-dnsname (strbuf-to-str (strbuf-push-slice! s1 wire tstart end-p))) (fxshr np-fp 16) nu ""))))))
+            ((fx= tag 0)
+             (let ((cnext (fx+ (fx+ cur 1) b)) (plen (fxand (fxshr span 16) 255)) (tstart (fxshr span 24)))
+               (cond ((fx> cnext pkt-len) (dname-err "dns: truncated domain label"))
+                     ((fx> (fx+ plen (fx- cnext tstart)) 254) (dname-err "dns: domain name exceeds 255 wire bytes"))
+                     (t (dec-name-oneptr wire span cnext np-fp used-nb cfg)))))
+            ((fx= tag 192)
+             (if (fx> (fx+ cur 2) pkt-len) (dname-err "dns: truncated compression pointer")
+               (let ((ptr (fxand (bytes-u16be-at wire cur) 16383)) (first-pos (fxand np-fp 65535)))
+                 (cond ((or (fx= ptr cur) (fx= cur first-pos) (fx= ptr first-pos)) (dname-err "dns: compression pointer cycle"))
+                       ((fx< ptr 12) (dname-err "dns: compression pointer targets header"))
+                       ((fx>= ptr pkt-len) (dname-err "dns: compression pointer out of bounds"))
+                       ((and (fx= (fxand cfg 8) 0) (fx>= ptr cur)) (dname-err "dns: forward compression pointer not allowed"))
+                       ((fx< (fxand (fxshr cfg 4) 255) 2) (dname-err "dns: compression pointer hop limit exceeded"))
+                       (t (let* ((pstart (fxand span 65535)) (plen (fxand (fxshr span 16) 255)) (tstart (fxshr span 24))
+                                 ((s0 !strbuf) (if (fx> plen 0) (strbuf-push-slice! (strbuf-new 64) wire pstart (fx+ pstart plen)) (strbuf-new 64))))
+                            (dec-name-comp wire ptr (fxor (fxand np-fp -65536) 2) (strbuf-push-slice! s0 wire tstart cur) (map cur t first-pos t) used-nb cfg)))))))
+            (t (dname-err "dns: reserved label type (0x40/0x80)")))))))
+  ;; Fast path when a pointer hits the already-decoded uncompressed QNAME at offset 12 (RFC 1035 common case).
+  (def- dec-name-q0-hit ((wire str) (start i64) (pos i64) (q0 DnsName) (used-nb i64) (cfg i64)) -> (values DnsName i64 i64 str)
+    (let* ((qw (dnsname-wire q0)) (plen (fx- pos start)) (wlen (fx+ plen (len qw))) (nu (fx+ used-nb wlen)))
+      (cond ((fx> wlen 255) (dname-err "dns: domain name exceeds 255 wire bytes"))
+            ((fx> nu (fxshr cfg 12)) (dname-err "dns: total decompressed name bytes exceeds max-name-bytes"))
+            ((fx= plen 0) (values q0 (fx+ pos 2) nu ""))
+            (t (values (make-dnsname (strbuf-to-str (strbuf-push-str! (strbuf-push-slice! (strbuf-new wlen) wire start pos) qw))) (fx+ pos 2) nu "")))))
+  ;; Uncompressed 6-register fast-path domain name scanner; start-lim packs start<<16 | limit; q0 caches uncompressed QNAME at offset 12.
+  (def- dec-name-fast ((wire str) (start-lim i64) (pos i64) (used-nb i64) (cfg i64) (q0 (? DnsName))) -> (values DnsName i64 i64 str)
+    (let ((limit (fxand start-lim 65535)))
+      (if (fx>= pos limit) (dname-err "dns: truncated domain name")
+        (let* ((b (byte wire pos)) (tag (fxand b 192)) (start (fxshr start-lim 16)))
+          (cond
+            ((fx= b 0)
+             (let* ((end-p (fx+ pos 1)) (wlen (fx- end-p start)) (nu (fx+ used-nb wlen)))
+               (cond ((fx> wlen 255) (dname-err "dns: domain name exceeds 255 wire bytes"))
+                     ((fx> nu (fxshr cfg 12)) (dname-err "dns: total decompressed name bytes exceeds max-name-bytes"))
+                     ((fx= wlen 1) (values (dns-root-name) end-p nu ""))
+                     (t (values (make-dnsname (sub wire start end-p)) end-p nu "")))))
+            ((fx= tag 0)
+             (let ((next (fx+ (fx+ pos 1) b)))
+               (cond ((fx> next limit) (dname-err "dns: truncated domain label"))
+                     ((fx> (fx- next start) 254) (dname-err "dns: domain name exceeds 255 wire bytes"))
+                     (t (dec-name-fast wire start-lim next used-nb cfg q0)))))
+            ((fx= tag 192)
+             (cond ((fx= (fxand cfg 4) 0) (dname-err "dns: compression pointer forbidden in uncompressed field"))
+                   ((fx> (fx+ pos 2) limit) (dname-err "dns: truncated compression pointer"))
+                   (t (let ((ptr (fxand (bytes-u16be-at wire pos) 16383)) (pkt-len (len wire)))
+                        (cond ((and (fx= ptr 12) (not (null q0)) (fx> pos 12) (fx>= (fxand (fxshr cfg 4) 255) 1)) (dec-name-q0-hit wire start pos q0 used-nb cfg))
+                              ((fx= ptr pos) (dname-err "dns: compression pointer cycle"))
+                              ((fx< ptr 12) (dname-err "dns: compression pointer targets header"))
+                              ((fx>= ptr pkt-len) (dname-err "dns: compression pointer out of bounds"))
+                              ((and (fx= (fxand cfg 8) 0) (fx>= ptr pos)) (dname-err "dns: forward compression pointer not allowed"))
+                              ((fx< (fxand (fxshr cfg 4) 255) 1) (dname-err "dns: compression pointer hop limit exceeded"))
+                              (t (dec-name-oneptr wire (fxor start (fxor (fxshl (fx- pos start) 16) (fxshl ptr 24)))
+                                                  ptr (fxor (fxshl (fx+ pos 2) 16) pos) used-nb cfg)))))))
+            (t (dname-err "dns: reserved label type (0x40/0x80)")))))))
   ;; Decodes one or more length-prefixed TXT character-strings across wire[pos..rend).
   (def- dec-txt-loop ((wire str) (pos i64) (rend i64) (acc (list str))) -> (values (list str) str)
     (if (fx= pos rend) (values (if (null (cdr acc)) acc (reverse acc)) "")
@@ -1318,68 +1273,75 @@
       ((fx= pos rend) (values (if (or (null acc) (null (cdr acc))) acc (reverse acc)) ""))
       ((fx> (fx+ pos 4) rend) (values nil "dns: truncated OPT option header"))
       (t
-       (let* ((code (bytes-u16be-at wire pos)) (olen (bytes-u16be-at wire (fx+ pos 2)))
+       (let* ((w (bytes-u32be-at wire pos)) (code (fxshr w 16)) (olen (fxand w 65535))
               (dstart (fx+ pos 4)) (dend (fx+ dstart olen)))
          (if (fx> dend rend) (values nil "dns: truncated OPT option data")
            (dec-opt-tlv-loop wire dend rend (cons (make-dnsoptoption code (sub wire dstart dend)) acc)))))))
   ;; Sentinel error return for RDATA decoder.
   (def- rdata-err ((msg str)) -> (values DnsRData i64 str) (values (DnsA "") 0 msg))
   ;; Shared helper for single-domain RDATA decoding (NS=0, CNAME=1, PTR=2).
-  (def- dec-rdata-domain ((wire str) (pkt-len i64) (rstart i64) (rend i64) (kind i64)
-                          (allow-fwd bool) (max-hops i64) (max-nb i64) (used-nb i64)) -> (values DnsRData i64 str)
-    (bind ((nm DnsName) (np i64) (nu i64) (err str)) (dec-name-fast wire pkt-len rstart rstart rend t allow-fwd max-hops max-nb used-nb)
-      (cond ((fx> (len err) 0) (rdata-err err))
-            ((not (fx= np rend))
-             (rdata-err (case kind (0 "dns: trailing bytes in NS RDATA") (1 "dns: trailing bytes in CNAME RDATA") (else "dns: trailing bytes in PTR RDATA"))))
-            (t (values (case kind (0 (DnsNS nm)) (1 (DnsCNAME nm)) (else (DnsPTR nm))) nu "")))))
-  ;; Decodes typed RDATA for rtype across wire[rstart..rend), returning (values DnsRData new-used-nb err).
-  (def- dec-rdata ((wire str) (pkt-len i64) (owner DnsName) (rtype i64) (rclass i64) (ttl i64)
-                   (rstart i64) (rend i64) (allow-opt bool) (opt-seen bool) (allow-fwd bool)
-                   (max-hops i64) (max-nb i64) (used-nb i64)) -> (values DnsRData i64 str)
-    (let ((rdlen (fx- rend rstart)))
+  (def- dec-rdata-domain ((wire str) (rs-re i64) (kind i64) (used-nb i64) (cfg i64) (q0 (? DnsName))) -> (values DnsRData i64 str)
+    (let ((rstart (fxshr rs-re 16)) (rend (fxand rs-re 65535)))
+      (bind ((nm DnsName) (np i64) (nu i64) (err str)) (dec-name-fast wire rs-re rstart used-nb (fxor cfg 4) q0)
+        (cond ((fx> (len err) 0) (rdata-err err))
+              ((not (fx= np rend))
+               (rdata-err (case kind (0 "dns: trailing bytes in NS RDATA") (1 "dns: trailing bytes in CNAME RDATA") (else "dns: trailing bytes in PTR RDATA"))))
+              (t (values (case kind (0 (DnsNS nm)) (1 (DnsCNAME nm)) (else (DnsPTR nm))) nu ""))))))
+  ;; Decodes typed RDATA: rt-rc = rtype<<16 | rclass, rs-re = rstart<<16 | rend, bit 33 of cfg = root-owner?.
+  (def- dec-rdata ((wire str) (rt-rc i64) (ttl i64) (rs-re i64) (used-nb i64) (cfg i64) (q0 (? DnsName))) -> (values DnsRData i64 str)
+    (let* ((rtype (fxshr rt-rc 16)) (rstart (fxshr rs-re 16)) (rend (fxand rs-re 65535)) (rdlen (fx- rend rstart))
+           (ncfg (fxand cfg -8589934593)))
       (case rtype
         (1 (if (fx= rdlen 4) (values (DnsA (sub wire rstart rend)) used-nb "") (rdata-err "dns: A RDATA must be 4 bytes")))
-        (2 (dec-rdata-domain wire pkt-len rstart rend 0 allow-fwd max-hops max-nb used-nb))
-        (5 (dec-rdata-domain wire pkt-len rstart rend 1 allow-fwd max-hops max-nb used-nb))
-        (6 (bind ((mname DnsName) (p1 i64) (u1 i64) (e1 str)) (dec-name-fast wire pkt-len rstart rstart rend t allow-fwd max-hops max-nb used-nb)
+        (2 (dec-rdata-domain wire rs-re 0 used-nb ncfg q0))
+        (5 (dec-rdata-domain wire rs-re 1 used-nb ncfg q0))
+        (6 (bind ((mname DnsName) (p1 i64) (u1 i64) (e1 str)) (dec-name-fast wire rs-re rstart used-nb (fxor ncfg 4) q0)
              (if (fx> (len e1) 0) (rdata-err e1)
-               (bind ((rname DnsName) (p2 i64) (u2 i64) (e2 str)) (dec-name-fast wire pkt-len p1 p1 rend t allow-fwd max-hops max-nb u1)
+               (bind ((rname DnsName) (p2 i64) (u2 i64) (e2 str)) (dec-name-fast wire (fxor (fxshl p1 16) rend) p1 u1 (fxor ncfg 4) q0)
                  (cond ((fx> (len e2) 0) (rdata-err e2))
                        ((fx= (fx- rend p2) 20)
                         (values (DnsSOA mname rname (bytes-u32be-at wire p2) (bytes-u32be-at wire (fx+ p2 4)) (bytes-u32be-at wire (fx+ p2 8))
                                         (bytes-u32be-at wire (fx+ p2 12)) (bytes-u32be-at wire (fx+ p2 16))) u2 ""))
                        (t (rdata-err "dns: invalid SOA RDATA length")))))))
-        (12 (dec-rdata-domain wire pkt-len rstart rend 2 allow-fwd max-hops max-nb used-nb))
+        (12 (dec-rdata-domain wire rs-re 2 used-nb ncfg q0))
         (15 (if (fx< rdlen 3) (rdata-err "dns: truncated MX RDATA")
-              (bind ((nm DnsName) (np i64) (nu i64) (err str)) (dec-name-fast wire pkt-len (fx+ rstart 2) (fx+ rstart 2) rend t allow-fwd max-hops max-nb used-nb)
-                (cond ((fx> (len err) 0) (rdata-err err)) ((fx= np rend) (values (DnsMX (bytes-u16be-at wire rstart) nm) nu ""))
-                      (t (rdata-err "dns: trailing bytes in MX RDATA"))))))
+              (let ((ns (fx+ rstart 2)))
+                (bind ((nm DnsName) (np i64) (nu i64) (err str)) (dec-name-fast wire (fxor (fxshl ns 16) rend) ns used-nb (fxor ncfg 4) q0)
+                  (cond ((fx> (len err) 0) (rdata-err err)) ((fx= np rend) (values (DnsMX (bytes-u16be-at wire rstart) nm) nu ""))
+                        (t (rdata-err "dns: trailing bytes in MX RDATA")))))))
         (16 (if (fx< rdlen 1) (rdata-err "dns: empty TXT RDATA")
               (bind ((xs (list str)) (err str)) (dec-txt-loop wire rstart rend nil)
                 (if (fx> (len err) 0) (rdata-err err) (values (DnsTXT xs) used-nb "")))))
         (28 (if (fx= rdlen 16) (values (DnsAAAA (sub wire rstart rend)) used-nb "") (rdata-err "dns: AAAA RDATA must be 16 bytes")))
         (33 (if (fx< rdlen 7) (rdata-err "dns: truncated SRV RDATA")
-              (bind ((nm DnsName) (np i64) (nu i64) (err str)) (dec-name-fast wire pkt-len (fx+ rstart 6) (fx+ rstart 6) rend t allow-fwd max-hops max-nb used-nb)
-                (cond ((fx> (len err) 0) (rdata-err err))
-                      ((fx= np rend) (values (DnsSRV (bytes-u16be-at wire rstart) (bytes-u16be-at wire (fx+ rstart 2)) (bytes-u16be-at wire (fx+ rstart 4)) nm) nu ""))
-                      (t (rdata-err "dns: trailing bytes in SRV RDATA"))))))
-        (41 (cond ((not allow-opt) (rdata-err "dns: OPT pseudo-RR is only allowed in additional section"))
-                  (opt-seen (rdata-err "dns: multiple OPT pseudo-RRs in message"))
-                  ((not (fx= (len (dnsname-wire owner)) 1)) (rdata-err "dns: OPT owner name must be root '.'"))
+              (let ((ns (fx+ rstart 6)))
+                (bind ((nm DnsName) (np i64) (nu i64) (err str)) (dec-name-fast wire (fxor (fxshl ns 16) rend) ns used-nb (fxor ncfg 4) q0)
+                  (cond ((fx> (len err) 0) (rdata-err err))
+                        ((fx= np rend)
+                         (let ((w0 (bytes-u32be-at wire rstart)))
+                           (values (DnsSRV (fxshr w0 16) (fxand w0 65535) (bytes-u16be-at wire (fx+ rstart 4)) nm) nu "")))
+                        (t (rdata-err "dns: trailing bytes in SRV RDATA")))))))
+        (41 (cond ((fx= (fxand cfg 2) 0) (rdata-err "dns: OPT pseudo-RR is only allowed in additional section"))
+                  ((not (fx= (fxand cfg 1) 0)) (rdata-err "dns: multiple OPT pseudo-RRs in message"))
+                  ((fx= (fxand (fxshr cfg 33) 1) 0) (rdata-err "dns: OPT owner name must be root '.'"))
                   (t (bind ((os (list DnsOptOption)) (err str)) (dec-opt-tlv-loop wire rstart rend nil)
                        (if (fx> (len err) 0) (rdata-err err)
-                         (values (DnsOPT rclass (fxand (fxshr ttl 24) 255) (fxand (fxshr ttl 16) 255)
+                         (values (DnsOPT (fxand rt-rc 65535) (fxand (fxshr ttl 24) 255) (fxand (fxshr ttl 16) 255)
                                          (fx= (fxand (fxshr ttl 15) 1) 1) (fxand ttl 32767) os) used-nb ""))))))
         (43 (if (fx< rdlen 5) (rdata-err "dns: truncated DS RDATA")
-              (values (DnsDS (bytes-u16be-at wire rstart) (byte wire (fx+ rstart 2)) (byte wire (fx+ rstart 3)) (sub wire (fx+ rstart 4) rend)) used-nb "")))
+              (let ((w0 (bytes-u32be-at wire rstart)))
+                (values (DnsDS (fxshr w0 16) (fxand (fxshr w0 8) 255) (fxand w0 255) (sub wire (fx+ rstart 4) rend)) used-nb ""))))
         (46 (if (fx< rdlen 19) (rdata-err "dns: truncated RRSIG RDATA")
-              (bind ((sg DnsName) (np i64) (nu i64) (err str)) (dec-name-fast wire pkt-len (fx+ rstart 18) (fx+ rstart 18) rend nil allow-fwd max-hops max-nb used-nb)
-                (if (fx> (len err) 0) (rdata-err err)
-                  (values (DnsRRSIG (bytes-u16be-at wire rstart) (byte wire (fx+ rstart 2)) (byte wire (fx+ rstart 3))
-                                    (bytes-u32be-at wire (fx+ rstart 4)) (bytes-u32be-at wire (fx+ rstart 8)) (bytes-u32be-at wire (fx+ rstart 12))
-                                    (bytes-u16be-at wire (fx+ rstart 16)) sg (sub wire np rend)) nu "")))))
+              (let ((ns (fx+ rstart 18)))
+                (bind ((sg DnsName) (np i64) (nu i64) (err str)) (dec-name-fast wire (fxor (fxshl ns 16) rend) ns used-nb (fxand ncfg -5) nil)
+                  (if (fx> (len err) 0) (rdata-err err)
+                    (let ((w0 (bytes-u32be-at wire rstart)))
+                      (values (DnsRRSIG (fxshr w0 16) (fxand (fxshr w0 8) 255) (fxand w0 255)
+                                        (bytes-u32be-at wire (fx+ rstart 4)) (bytes-u32be-at wire (fx+ rstart 8)) (bytes-u32be-at wire (fx+ rstart 12))
+                                        (bytes-u16be-at wire (fx+ rstart 16)) sg (sub wire np rend)) nu "")))))))
         (48 (if (fx< rdlen 4) (rdata-err "dns: truncated DNSKEY RDATA")
-              (values (DnsDNSKEY (bytes-u16be-at wire rstart) (byte wire (fx+ rstart 2)) (byte wire (fx+ rstart 3)) (sub wire (fx+ rstart 4) rend)) used-nb "")))
+              (let ((w0 (bytes-u32be-at wire rstart)))
+                (values (DnsDNSKEY (fxshr w0 16) (fxand (fxshr w0 8) 255) (fxand w0 255) (sub wire (fx+ rstart 4) rend)) used-nb ""))))
         (257 (if (fx< rdlen 3) (rdata-err "dns: truncated CAA RDATA")
                (let ((fl (byte wire rstart)) (tl (byte wire (fx+ rstart 1))))
                  (if (or (fx< tl 1) (fx> (fx+ 2 tl) rdlen)) (rdata-err "dns: invalid CAA tag length")
@@ -1387,98 +1349,138 @@
                      (if (not (caa-tag-valid? tg 0 tl)) (rdata-err (cat "dns: invalid CAA tag '" (trunc-name tg) "'"))
                        (values (DnsCAA fl tg (sub wire (fx+ (fx+ rstart 2) tl) rend)) used-nb "")))))))
         (else (values (DnsRaw rtype (sub wire rstart rend)) used-nb "")))))
-  ;; Decodes left questions from wire starting at pos, returning (values questions next-pos used-nb err).
-  (def- dec-questions ((wire str) (pkt-len i64) (pos i64) (left i64) (allow-fwd bool) (max-hops i64)
-                       (max-nb i64) (used-nb i64) (acc (list DnsQuestion))) -> (values (list DnsQuestion) i64 i64 str)
-    (if (fx= left 0) (values (if (or (null acc) (null (cdr acc))) acc (reverse acc)) pos used-nb "")
-      (bind ((nm DnsName) (p1 i64) (u1 i64) (err str)) (dec-name-fast wire pkt-len pos pos pkt-len t allow-fwd max-hops max-nb used-nb)
+  ;; Decodes left questions from wire starting at pos (6 register args: pos-left = pos<<16 | left).
+  (def- dec-questions ((wire str) (pos-left i64) (used-nb i64) (cfg i64) (q0 (? DnsName)) (acc (list DnsQuestion)))
+    -> (values (list DnsQuestion) i64 i64 str)
+    (let ((pos (fxshr pos-left 16)) (left (fxand pos-left 65535)))
+      (if (fx= left 0) (values (if (or (null acc) (null (cdr acc))) acc (reverse acc)) pos used-nb "")
+        (let ((pkt-len (len wire)))
+          (bind ((nm DnsName) (p1 i64) (u1 i64) (err str)) (dec-name-fast wire (fxor (fxshl pos 16) pkt-len) pos used-nb cfg q0)
+            (cond
+              ((fx> (len err) 0) (values nil 0 0 err))
+              ((fx> (fx+ p1 4) pkt-len) (values nil 0 0 "dns: truncated question"))
+              (t (let ((w (bytes-u32be-at wire p1))
+                       (q0-next (if (and (null q0) (fx= pos 12) (fx= (fx- p1 12) (len (dnsname-wire nm)))) nm q0)))
+                   (dec-questions wire (fxor (fxshl (fx+ p1 4) 16) (fx- left 1)) u1 cfg q0-next
+                                  (cons (make-dnsquestion nm w) acc))))))))))
+  ;; Decodes one RR owner name (fast inline 0xC00C QNAME hit and 0x00 root hit, else dec-name-fast).
+  (def- dec-rr-owner ((wire str) (pos i64) (pkt-len i64) (used-nb i64) (cfg i64) (q0 (? DnsName)))
+    -> (values DnsName i64 i64 str)
+    (if (fx>= pos pkt-len) (dname-err "dns: truncated domain name")
+      (let ((b0 (byte wire pos)))
         (cond
-          ((fx> (len err) 0) (values nil 0 0 err))
-          ((fx> (fx+ p1 4) pkt-len) (values nil 0 0 "dns: truncated question"))
-          (t (dec-questions wire pkt-len (fx+ p1 4) (fx- left 1) allow-fwd max-hops max-nb u1
-                            (cons (make-dnsquestion nm (bytes-u16be-at wire p1) (bytes-u16be-at wire (fx+ p1 2))) acc)))))))
-  ;; Decodes left resource records from wire starting at pos, returning (values rrs next-pos used-nb err).
-  (def- dec-rrs ((wire str) (pkt-len i64) (pos i64) (left i64) (allow-opt bool) (opt-seen bool)
-                 (allow-fwd bool) (max-hops i64) (max-nb i64) (used-nb i64) (acc (list DnsRR)))
-    -> (values (list DnsRR) i64 i64 str)
-    (if (fx= left 0) (values (if (or (null acc) (null (cdr acc))) acc (reverse acc)) pos used-nb "")
-      (bind ((nm DnsName) (p1 i64) (u1 i64) (err str)) (dec-name-fast wire pkt-len pos pos pkt-len t allow-fwd max-hops max-nb used-nb)
+          ((and (fx= b0 192) (not (null q0)) (fx<= (fx+ pos 2) pkt-len) (fx= (byte wire (fx+ pos 1)) 12)
+                (fx> pos 12) (fx>= (fxand (fxshr cfg 4) 255) 1))
+           (let ((nu (fx+ used-nb (len (dnsname-wire q0)))))
+             (if (fx> nu (fxshr cfg 12)) (dname-err "dns: total decompressed name bytes exceeds max-name-bytes")
+               (values q0 (fx+ pos 2) nu ""))))
+          ((fx= b0 0)
+           (let ((nu (fx+ used-nb 1)))
+             (if (fx> nu (fxshr cfg 12)) (dname-err "dns: total decompressed name bytes exceeds max-name-bytes")
+               (values (dns-root-name) (fx+ pos 1) nu ""))))
+          (t (dec-name-fast wire (fxor (fxshl pos 16) pkt-len) pos used-nb cfg q0))))))
+  ;; Decodes one RR from wire[pos..), returning (values rr-or-nil next-pos next-used next-cfg err).
+  (def- dec-one-rr ((wire str) (pos i64) (used-nb i64) (cfg i64) (q0 (? DnsName)))
+    -> (values (? DnsRR) i64 i64 i64 str)
+    (let ((pkt-len (len wire)))
+      (bind ((nm DnsName) (p1 i64) (u1 i64) (err str)) (dec-rr-owner wire pos pkt-len used-nb cfg q0)
         (cond
-          ((fx> (len err) 0) (values nil 0 0 err))
-          ((fx> (fx+ p1 10) pkt-len) (values nil 0 0 "dns: truncated resource record header"))
-          (t (let* ((rtype (bytes-u16be-at wire p1)) (rclass (bytes-u16be-at wire (fx+ p1 2))) (ttl (bytes-u32be-at wire (fx+ p1 4)))
+          ((fx> (len err) 0) (values nil 0 0 0 err))
+          ((fx> (fx+ p1 10) pkt-len) (values nil 0 0 0 "dns: truncated resource record header"))
+          (t (let* ((rt-rc (bytes-u32be-at wire p1)) (rtype (fxshr rt-rc 16))
+                    (ttl (bytes-u32be-at wire (fx+ p1 4)))
                     (rdlen (bytes-u16be-at wire (fx+ p1 8))) (rstart (fx+ p1 10)) (rend (fx+ rstart rdlen)))
-               (if (fx> rend pkt-len) (values nil 0 0 "dns: truncated resource record RDATA")
-                 (bind ((rd DnsRData) (u2 i64) (rerr str))
-                       (dec-rdata wire pkt-len nm rtype rclass ttl rstart rend allow-opt opt-seen allow-fwd max-hops max-nb u1)
-                   (if (fx> (len rerr) 0) (values nil 0 0 rerr)
-                     (dec-rrs wire pkt-len rend (fx- left 1) allow-opt (or opt-seen (fx= rtype 41))
-                              allow-fwd max-hops max-nb u2 (cons (make-dnsrr nm rtype rclass ttl rd) acc)))))))))))
-  ;; Decodes the 12-byte header and four sections of wire, returning (res/Ok (cons DnsMessage consumed-bytes)).
+               (if (fx> rend pkt-len) (values nil 0 0 0 "dns: truncated resource record RDATA")
+                 (let ((rcfg (if (fx= (len (dnsname-wire nm)) 1) (fxor cfg 8589934592) cfg)))
+                   (bind ((rd DnsRData) (u2 i64) (rerr str)) (dec-rdata wire rt-rc ttl (fxor (fxshl rstart 16) rend) u1 rcfg q0)
+                     (if (fx> (len rerr) 0) (values nil 0 0 0 rerr)
+                       (values (make-dnsrr nm rt-rc ttl rd) rend u2 (if (fx= rtype 41) (fxor cfg 1) cfg) "")))))))))))
+  ;; Direct-build RR decoder for small sections (<= 8 RRs; zero reverse allocation, bounded <= 8 stack frames).
+  (def- dec-rrs-small ((wire str) (pos-left i64) (used-nb i64) (cfg i64) (q0 (? DnsName)))
+    -> (values (list DnsRR) i64 i64 str)
+    (let ((pos (fxshr pos-left 16)) (left (fxand pos-left 65535)))
+      (if (fx= left 0) (values nil pos used-nb "")
+        (bind ((rr (? DnsRR)) (rend i64) (u2 i64) (ncfg i64) (err str)) (dec-one-rr wire pos used-nb cfg q0)
+          (cond ((null rr) (values nil 0 0 err))
+                ((fx= left 1) (values (cons rr nil) rend u2 ""))
+                (t (bind ((tl (list DnsRR)) (pe i64) (ue i64) (te str))
+                         (dec-rrs-small wire (fxor (fxshl rend 16) (fx- left 1)) u2 ncfg q0)
+                     (if (fx> (len te) 0) (values nil 0 0 te) (values (cons rr tl) pe ue "")))))))))
+  ;; Strictly tail-recursive RR decoder for large sections (> 8 RRs, O(1) Wasm32 stack).
+  (def- dec-rrs ((wire str) (pos-left i64) (used-nb i64) (cfg i64) (q0 (? DnsName)) (acc (list DnsRR)))
+    -> (values (list DnsRR) i64 i64 str)
+    (let ((pos (fxshr pos-left 16)) (left (fxand pos-left 65535)))
+      (if (fx= left 0) (values (if (or (null acc) (null (cdr acc))) acc (reverse acc)) pos used-nb "")
+        (bind ((rr (? DnsRR)) (rend i64) (u2 i64) (ncfg i64) (err str)) (dec-one-rr wire pos used-nb cfg q0)
+          (if (null rr) (values nil 0 0 err)
+            (dec-rrs wire (fxor (fxshl rend 16) (fx- left 1)) u2 ncfg q0 (cons rr acc)))))))
+  ;; Decodes the 12-byte header and four sections of wire, returning (values msg-or-nil consumed-bytes err).
   (def- dec-sections ((wire str) (n i64) (max-b i64) (max-q i64) (max-rr i64) (mhops i64) (mnb i64)
-                      (afwd bool) (atrail bool) (strict-z bool) (check-trailing bool)) -> (res/Result (pair DnsMessage i64) str)
+                      (afwd bool) (atrail bool) (strict-z bool) (check-trailing bool)) -> (values (? DnsMessage) i64 str)
     (cond
-      ((fx> n max-b) (res/Err "dns: message exceeds max-bytes"))
-      ((fx< n 12) (res/Err "dns: truncated header (need 12 bytes)"))
-      (t (let* ((id (bytes-u16be-at wire 0)) (flags (bytes-u16be-at wire 2))
-                (qr (fx= (fxand (fxshr flags 15) 1) 1)) (opcode (fxand (fxshr flags 11) 15))
-                (aa (fx= (fxand (fxshr flags 10) 1) 1)) (tc (fx= (fxand (fxshr flags 9) 1) 1))
-                (rd (fx= (fxand (fxshr flags 8) 1) 1)) (ra (fx= (fxand (fxshr flags 7) 1) 1))
-                (z (fx= (fxand (fxshr flags 6) 1) 1)) (ad (fx= (fxand (fxshr flags 5) 1) 1))
-                (cd (fx= (fxand (fxshr flags 4) 1) 1)) (rcode (fxand flags 15))
-                (qd (bytes-u16be-at wire 4)) (an (bytes-u16be-at wire 6)) (ns (bytes-u16be-at wire 8)) (ar (bytes-u16be-at wire 10))
-                (tot-rr (fx+ an (fx+ ns ar))))
+      ((fx> n max-b) (values nil 0 "dns: message exceeds max-bytes"))
+      ((fx< n 12) (values nil 0 "dns: truncated header (need 12 bytes)"))
+      (t (let* ((w0 (bytes-u32be-at wire 0)) (w1 (bytes-u32be-at wire 4)) (w2 (bytes-u32be-at wire 8))
+                (qd (fxshr w1 16)) (an (fxand w1 65535)) (ns (fxshr w2 16)) (ar (fxand w2 65535))
+                (tot-rr (fx+ an (fx+ ns ar))) (cfg0 (pack-dec-cfg mnb mhops afwd t nil nil)))
            (cond
-             ((and strict-z z) (res/Err "dns: reserved header Z bit is non-zero"))
-             ((fx> qd max-q) (res/Err "dns: question count exceeds max-questions"))
-             ((fx> tot-rr max-rr) (res/Err "dns: record count exceeds max-rrs"))
+             ((and strict-z (not (fx= (fxand w0 64) 0))) (values nil 0 "dns: reserved header Z bit is non-zero"))
+             ((fx> qd max-q) (values nil 0 "dns: question count exceeds max-questions"))
+             ((fx> tot-rr max-rr) (values nil 0 "dns: record count exceeds max-rrs"))
              ((fx> (fx+ 12 (fx+ (fx* 5 qd) (fx* 11 tot-rr))) n)
-              (res/Err "dns: truncated message (section counts exceed packet length)"))
+              (values nil 0 "dns: truncated message (section counts exceed packet length)"))
              (t (bind ((qs (list DnsQuestion)) (p1 i64) (u1 i64) (e1 str))
-                      (if (fx= qd 0) (values nil 12 0 "") (dec-questions wire n 12 qd afwd mhops mnb 0 nil))
-                  (if (fx> (len e1) 0) (res/Err e1)
-                    (bind ((ans (list DnsRR)) (p2 i64) (u2 i64) (e2 str))
-                          (if (fx= an 0) (values nil p1 u1 "") (dec-rrs wire n p1 an nil nil afwd mhops mnb u1 nil))
-                      (if (fx> (len e2) 0) (res/Err e2)
-                        (bind ((auths (list DnsRR)) (p3 i64) (u3 i64) (e3 str))
-                              (if (fx= ns 0) (values nil p2 u2 "") (dec-rrs wire n p2 ns nil nil afwd mhops mnb u2 nil))
-                          (if (fx> (len e3) 0) (res/Err e3)
-                            (bind ((adds (list DnsRR)) (p4 i64) (_u4 i64) (e4 str))
-                                  (if (fx= ar 0) (values nil p3 u3 "") (dec-rrs wire n p3 ar t nil afwd mhops mnb u3 nil))
-                              (cond
-                                ((fx> (len e4) 0) (res/Err e4))
-                                ((and check-trailing (not atrail) (not (fx= p4 n))) (res/Err "dns: trailing bytes after DNS message"))
-                                (t (let ((hdr (make-dnsheader id qr opcode aa tc rd ra z ad cd rcode qd an ns ar)))
-                                     (res/Ok (cons (make-dnsmessage hdr qs ans auths adds) p4))))))))))))))))))
+                      (if (fx= qd 0) (values nil 12 0 "") (dec-questions wire (fxor 786432 qd) 0 cfg0 nil nil))
+                  (if (fx> (len e1) 0) (values nil 0 e1)
+                    (let ((q0 (if (and (fx= qd 1) (fx= (fx- (fx- p1 12) 4) (len (dnsname-wire (dnsquestion-name (car qs))))))
+                                (dnsquestion-name (car qs)) nil)))
+                      (bind ((ans (list DnsRR)) (p2 i64) (u2 i64) (e2 str))
+                            (cond ((fx= an 0) (values nil p1 u1 ""))
+                                  ((fx<= an 8) (dec-rrs-small wire (fxor (fxshl p1 16) an) u1 cfg0 q0))
+                                  (t (dec-rrs wire (fxor (fxshl p1 16) an) u1 cfg0 q0 nil)))
+                        (if (fx> (len e2) 0) (values nil 0 e2)
+                          (bind ((auths (list DnsRR)) (p3 i64) (u3 i64) (e3 str))
+                                (cond ((fx= ns 0) (values nil p2 u2 ""))
+                                      ((fx<= ns 8) (dec-rrs-small wire (fxor (fxshl p2 16) ns) u2 cfg0 q0))
+                                      (t (dec-rrs wire (fxor (fxshl p2 16) ns) u2 cfg0 q0 nil)))
+                            (if (fx> (len e3) 0) (values nil 0 e3)
+                              (bind ((adds (list DnsRR)) (p4 i64) (_u4 i64) (e4 str))
+                                    (cond ((fx= ar 0) (values nil p3 u3 ""))
+                                          ((fx<= ar 8) (dec-rrs-small wire (fxor (fxshl p3 16) ar) u3 (fxor cfg0 2) q0))
+                                          (t (dec-rrs wire (fxor (fxshl p3 16) ar) u3 (fxor cfg0 2) q0 nil)))
+                                (cond
+                                  ((fx> (len e4) 0) (values nil 0 e4))
+                                  ((and check-trailing (not atrail) (not (fx= p4 n))) (values nil 0 "dns: trailing bytes after DNS message"))
+                                  (t (values (make-dnsmessage (make-dnsheader w0 w1 w2) qs ans auths adds) p4 "")))))))))))))))))
+  ;; Runs dec-sections with validated DnsOpts and trailing-byte toggle.
+  (def- dec-with-opts ((s str) (opts DnsOpts) (chk-trail bool)) -> (values (? DnsMessage) i64 str)
+    (dec-sections s (len s) (dnsopts-lim-bytes opts) (dnsopts-lim-questions opts) (dnsopts-lim-rrs opts)
+                  (dnsopts-lim-hops opts) (dnsopts-lim-name-bytes opts) (dnsopts-flag-fwd opts)
+                  (dnsopts-flag-trail opts) (dnsopts-flag-strict-z opts) chk-trail))
   ;; Decodes a DNS wire prefix under opts, returning (Ok (cons msg consumed-bytes)) without rejecting trailing bytes.
   (def (dns-decode-prefix-opts a) ((wire a) (opts DnsOpts)) -> (res/Result (pair DnsMessage i64) str)
-    (cond
-      ((not (stringp wire)) (res/Err "dns: wire input must be a byte string"))
-      ((not (valid-dnsopts? opts)) (res/Err "dns: invalid DnsOpts"))
-      (t (let ((s (as-str wire)))
-           (dec-sections s (len s) (dnsopts-lim-bytes opts) (dnsopts-lim-questions opts) (dnsopts-lim-rrs opts)
-                         (dnsopts-lim-hops opts) (dnsopts-lim-name-bytes opts) (dnsopts-flag-fwd opts)
-                         (dnsopts-flag-trail opts) (dnsopts-flag-strict-z opts) nil)))))
+    (cond ((not (stringp wire)) (res/Err "dns: wire input must be a byte string"))
+          ((not (valid-dnsopts? opts)) (res/Err "dns: invalid DnsOpts"))
+          (t (bind ((m (? DnsMessage)) (p4 i64) (err str)) (dec-with-opts (as-str wire) opts nil)
+               (if (null m) (res/Err err) (res/Ok (cons m p4)))))))
   ;; Decodes a DNS wire prefix under default options, returning (Ok (cons msg consumed-bytes)).
   (def (dns-decode-prefix a) ((wire a)) -> (res/Result (pair DnsMessage i64) str)
     (if (not (stringp wire)) (res/Err "dns: wire input must be a byte string")
-      (let ((s (as-str wire))) (dec-sections s (len s) 65535 64 512 16 32768 nil nil nil nil))))
+      (let ((s (as-str wire)))
+        (bind ((m (? DnsMessage)) (p4 i64) (err str)) (dec-sections s (len s) 65535 64 512 16 32768 nil nil nil nil)
+          (if (null m) (res/Err err) (res/Ok (cons m p4)))))))
   ;; Decodes one RFC 1035 / RFC 6891 DNS wire message under opts.
   (def (dns-decode-opts a) ((wire a) (opts DnsOpts)) -> (res/Result DnsMessage str)
-    (cond
-      ((not (stringp wire)) (res/Err "dns: wire input must be a byte string"))
-      ((not (valid-dnsopts? opts)) (res/Err "dns: invalid DnsOpts"))
-      (t (let ((s (as-str wire)))
-           (match (dec-sections s (len s) (dnsopts-lim-bytes opts) (dnsopts-lim-questions opts) (dnsopts-lim-rrs opts)
-                                (dnsopts-lim-hops opts) (dnsopts-lim-name-bytes opts) (dnsopts-flag-fwd opts)
-                                (dnsopts-flag-trail opts) (dnsopts-flag-strict-z opts) t)
-             ((res/Ok pr) (res/Ok (car pr))) ((res/Err e) (res/Err e)))))))
+    (cond ((not (stringp wire)) (res/Err "dns: wire input must be a byte string"))
+          ((not (valid-dnsopts? opts)) (res/Err "dns: invalid DnsOpts"))
+          (t (bind ((m (? DnsMessage)) (_p4 i64) (err str)) (dec-with-opts (as-str wire) opts t)
+               (if (null m) (res/Err err) (res/Ok m))))))
   ;; Decodes one RFC 1035 / RFC 6891 DNS wire message under default hardened options.
   (def (dns-decode a) ((wire a)) -> (res/Result DnsMessage str)
     (if (not (stringp wire)) (res/Err "dns: wire input must be a byte string")
       (let ((s (as-str wire)))
-        (match (dec-sections s (len s) 65535 64 512 16 32768 nil nil nil t)
-          ((res/Ok pr) (res/Ok (car pr))) ((res/Err e) (res/Err e))))))
+        (bind ((m (? DnsMessage)) (_p4 i64) (err str)) (dec-sections s (len s) 65535 64 512 16 32768 nil nil nil t)
+          (if (null m) (res/Err err) (res/Ok m))))))
 
   ;; === Pre-allocation size estimation and canonical uncompressed encoder ===
   ;; Sums wire length of an already-validated TXT string list.
@@ -1529,7 +1531,7 @@
                      (values -2 0 0)
                      (val-size-rrs (pair-tl xs) allow-opt (or opt-seen is-opt) (fx+ cnt 1) want nusz nmsz cap compress?))))))))))
   ;; Dummy header placeholder returned alongside negative qd error codes by val-size-msg-v.
-  (def- dummy-hdr () -> DnsHeader (make-dnsheader 0 nil 0 nil nil nil nil nil nil nil 0 0 0 0 0))
+  (def- dummy-hdr () -> DnsHeader (make-dnsheader 0 0 0))
   ;; Single-pass validate+size for a raw DnsMessage vector; qd < 0 signals an enc-code-err error code.
   (def- (val-size-msg-v a) ((v (vec a)) (cap i64) (strict-z bool) (compress? bool)) -> (values DnsHeader i64 i64 i64 i64 i64)
     (let ((h (vec-ref v 1)))
@@ -1546,95 +1548,101 @@
                          (if (fx< ns 0) (values hdr ns 0 0 0 0)
                            (bind ((ar i64) (u4 i64) (_m4 i64)) (val-size-rrs (vec-ref v 5) t nil 0 (dnsheader-arcount hdr) u3 m3 cap compress?)
                              (if (fx< ar 0) (values hdr ar 0 0 0 0) (values hdr qd an ns ar u4)))))))))))))))
-  ;; Emits the 12-byte RFC 1035 DNS header with synchronized section counts using 3 u32 stores.
-  (def- emit-header ((sb strbuf) (h DnsHeader) (qd i64) (an i64) (ns i64) (ar i64)) -> strbuf
-    (let* ((flags (fxor (if (dnsheader-qr h) 32768 0)
-                        (fxor (fxshl (fxand (dnsheader-opcode h) 15) 11)
-                              (fxor (if (dnsheader-aa h) 1024 0) (fxor (if (dnsheader-tc h) 512 0)
-                                    (fxor (if (dnsheader-rd h) 256 0) (fxor (if (dnsheader-ra h) 128 0)
-                                          (fxor (if (dnsheader-z h) 64 0) (fxor (if (dnsheader-ad h) 32 0)
-                                                (fxor (if (dnsheader-cd h) 16 0) (fxand (dnsheader-rcode h) 15)))))))))))
-           ((s1 strbuf) (put-be32 sb (fxor (fxshl (dnsheader-id h) 16) flags)))
-           ((s2 strbuf) (put-be32 s1 (fxor (fxshl qd 16) an))))
+  ;; Emits the 12-byte RFC 1035 DNS header directly from its three packed wire words into affine !strbuf.
+  (def- emit-header ((sb !strbuf) (h DnsHeader) (qd i64) (an i64) (ns i64) (ar i64)) -> !strbuf
+    (let* (((s1 !strbuf) (put-be32 sb (dnsheader-w0 h)))
+           ((s2 !strbuf) (put-be32 s1 (fxor (fxshl qd 16) an))))
       (put-be32 s2 (fxor (fxshl ns 16) ar))))
   ;; Emits TXT character-strings into sb (caller has checked room).
-  (def- emit-txt-strs ((sb strbuf) (xs (list str))) -> strbuf
+  (def- emit-txt-strs ((sb !strbuf) (xs (list str))) -> !strbuf
     (if (null xs) sb
       (let ((s (car xs))) (emit-txt-strs (strbuf-push-str! (strbuf-push-byte! sb (len s)) s) (cdr xs)))))
   ;; Emits EDNS0 OPT TLV options into sb (caller has checked room).
-  (def- emit-opt-tlvs ((sb strbuf) (xs (list DnsOptOption))) -> strbuf
+  (def- emit-opt-tlvs ((sb !strbuf) (xs (list DnsOptOption))) -> !strbuf
     (if (null xs) sb
       (let* ((o (car xs)) (d (dnsoptoption-data o))
-             ((s1 strbuf) (put-be32 sb (fxor (fxshl (dnsoptoption-code o) 16) (len d))))
-             ((s2 strbuf) (strbuf-push-str! s1 d)))
+             ((s1 !strbuf) (put-be32 sb (fxor (fxshl (dnsoptoption-code o) 16) (len d))))
+             ((s2 !strbuf) (strbuf-push-str! s1 d)))
         (emit-opt-tlvs s2 (cdr xs)))))
-  ;; Appends 16 bytes of AAAA address data using 4 inline u32 stores.
-  (def- push-v6-16 ((sb strbuf) (addr str)) -> strbuf
-    (let* (((s1 strbuf) (strbuf-push-u32! sb (bytes-u32-at addr 0)))
-           ((s2 strbuf) (strbuf-push-u32! s1 (bytes-u32-at addr 4)))
-           ((s3 strbuf) (strbuf-push-u32! s2 (bytes-u32-at addr 8))))
+  ;; Appends 16 bytes of AAAA address data via four inline u32 stores (zero runtime call, zero BigInt).
+  (def- push-v6-16 ((sb !strbuf) (addr str)) -> !strbuf
+    (let* (((s1 !strbuf) (strbuf-push-u32! sb (bytes-u32-at addr 0)))
+           ((s2 !strbuf) (strbuf-push-u32! s1 (bytes-u32-at addr 4)))
+           ((s3 !strbuf) (strbuf-push-u32! s2 (bytes-u32-at addr 8))))
       (strbuf-push-u32! s3 (bytes-u32-at addr 12))))
-  ;; Emits RDLENGTH and uncompressed RDATA for rd into sb (caller has checked room).
-  (def- emit-rdata-plain ((sb strbuf) (rd DnsRData)) -> strbuf
+  ;; Emits RDLENGTH and uncompressed RDATA for rare RR types (DS, RRSIG, DNSKEY, CAA, DnsRaw) into sb.
+  (def- emit-rdata-rare ((sb !strbuf) (rd DnsRData)) -> !strbuf
     (match rd
-      ((DnsA addr) (strbuf-push-u32! (put-be16 sb 4) (bytes-u32-at addr 0)))
-      ((DnsNS nm) (let* ((w (dnsname-wire nm)) ((s1 strbuf) (put-be16 sb (len w)))) (strbuf-push-str! s1 w)))
-      ((DnsCNAME nm) (let* ((w (dnsname-wire nm)) ((s1 strbuf) (put-be16 sb (len w)))) (strbuf-push-str! s1 w)))
-      ((DnsSOA mn rn sv rf rt ex mi)
-       (let* ((w1 (dnsname-wire mn)) (w2 (dnsname-wire rn))
-              ((s1 strbuf) (put-be16 sb (fx+ (len w1) (fx+ (len w2) 20))))
-              ((s2 strbuf) (strbuf-push-str! s1 w1)) ((s3 strbuf) (strbuf-push-str! s2 w2))
-              ((s4 strbuf) (put-be32 s3 sv)) ((s5 strbuf) (put-be32 s4 rf))
-              ((s6 strbuf) (put-be32 s5 rt)) ((s7 strbuf) (put-be32 s6 ex))) (put-be32 s7 mi)))
-      ((DnsPTR nm) (let* ((w (dnsname-wire nm)) ((s1 strbuf) (put-be16 sb (len w)))) (strbuf-push-str! s1 w)))
-      ((DnsMX pref nm) (let* ((w (dnsname-wire nm)) ((s1 strbuf) (put-be32 sb (fxor (fxshl (fx+ 2 (len w)) 16) pref)))) (strbuf-push-str! s1 w)))
-      ((DnsTXT xs) (let (((s1 strbuf) (put-be16 sb (txt-list-len xs 0)))) (emit-txt-strs s1 xs)))
-      ((DnsAAAA addr) (push-v6-16 (put-be16 sb 16) addr))
-      ((DnsSRV pr wt pt nm)
-       (let* ((w (dnsname-wire nm)) ((s1 strbuf) (put-be32 sb (fxor (fxshl (fx+ 6 (len w)) 16) pr)))
-              ((s2 strbuf) (put-be32 s1 (fxor (fxshl wt 16) pt)))) (strbuf-push-str! s2 w)))
-      ((DnsOPT _ _ _ _ _ opts) (let (((s1 strbuf) (put-be16 sb (opt-list-len opts 0)))) (emit-opt-tlvs s1 opts)))
       ((DnsDS kt al dt dg)
-       (let* (((s1 strbuf) (put-be32 sb (fxor (fxshl (fx+ 4 (len dg)) 16) kt)))
-              ((s2 strbuf) (strbuf-push-u16! s1 (fxor al (fxshl dt 8))))) (strbuf-push-str! s2 dg)))
+       (let* (((s1 !strbuf) (put-be32 sb (fxor (fxshl (fx+ 4 (len dg)) 16) kt)))
+              ((s2 !strbuf) (strbuf-push-u16! s1 (fxor al (fxshl dt 8))))) (strbuf-push-str! s2 dg)))
       ((DnsRRSIG tc al lb ot se si kt sg sig)
-       (let* ((ws (dnsname-wire sg)) ((s1 strbuf) (put-be32 sb (fxor (fxshl (fx+ 18 (fx+ (len ws) (len sig))) 16) tc)))
-              ((s2 strbuf) (strbuf-push-u16! s1 (fxor al (fxshl lb 8)))) ((s3 strbuf) (put-be32 s2 ot))
-              ((s4 strbuf) (put-be32 s3 se)) ((s5 strbuf) (put-be32 s4 si))
-              ((s6 strbuf) (put-be16 s5 kt)) ((s7 strbuf) (strbuf-push-str! s6 ws))) (strbuf-push-str! s7 sig)))
+       (let* ((ws (dnsname-wire sg)) ((s1 !strbuf) (put-be32 sb (fxor (fxshl (fx+ 18 (fx+ (len ws) (len sig))) 16) tc)))
+              ((s2 !strbuf) (strbuf-push-u16! s1 (fxor al (fxshl lb 8)))) ((s3 !strbuf) (put-be32 s2 ot))
+              ((s4 !strbuf) (put-be32 s3 se)) ((s5 !strbuf) (put-be32 s4 si))
+              ((s6 !strbuf) (put-be16 s5 kt)) ((s7 !strbuf) (strbuf-push-str! s6 ws))) (strbuf-push-str! s7 sig)))
       ((DnsDNSKEY fl pr al pk)
-       (let* (((s1 strbuf) (put-be32 sb (fxor (fxshl (fx+ 4 (len pk)) 16) fl)))
-              ((s2 strbuf) (strbuf-push-u16! s1 (fxor pr (fxshl al 8))))) (strbuf-push-str! s2 pk)))
+       (let* (((s1 !strbuf) (put-be32 sb (fxor (fxshl (fx+ 4 (len pk)) 16) fl)))
+              ((s2 !strbuf) (strbuf-push-u16! s1 (fxor pr (fxshl al 8))))) (strbuf-push-str! s2 pk)))
       ((DnsCAA fl tg val)
-       (let* ((tl (len tg)) ((s1 strbuf) (put-be16 sb (fx+ 2 (fx+ tl (len val)))))
-              ((s2 strbuf) (strbuf-push-u16! s1 (fxor fl (fxshl tl 8)))) ((s3 strbuf) (strbuf-push-str! s2 tg))) (strbuf-push-str! s3 val)))
-      ((DnsRaw _ data) (let (((s1 strbuf) (put-be16 sb (len data)))) (strbuf-push-str! s1 data)))))
-  ;; Emits uncompressed questions into sb.
-  (def- emit-qs-plain ((sb strbuf) (qs (list DnsQuestion))) -> strbuf
-    (if (null qs) sb
-      (let* ((q (car qs)) ((s1 strbuf) (strbuf-push-str! sb (dnsname-wire (dnsquestion-name q))))
-             ((s2 strbuf) (put-be32 s1 (fxor (fxshl (dnsquestion-qtype q) 16) (dnsquestion-qclass q)))))
-        (emit-qs-plain s2 (cdr qs)))))
-  ;; Emits uncompressed resource records into sb.
-  (def- emit-rrs-plain ((sb strbuf) (rrs (list DnsRR))) -> strbuf
+       (let* ((tl (len tg)) ((s1 !strbuf) (put-be16 sb (fx+ 2 (fx+ tl (len val)))))
+              ((s2 !strbuf) (strbuf-push-u16! s1 (fxor fl (fxshl tl 8)))) ((s3 !strbuf) (strbuf-push-str! s2 tg))) (strbuf-push-str! s3 val)))
+      ((DnsRaw _ data) (let (((s1 !strbuf) (put-be16 sb (len data)))) (strbuf-push-str! s1 data)))
+      (_ sb)))
+  ;; Emits validated questions into affine !strbuf under cap, returning (values next-len sb) with zero rt_b_strbuf_len calls.
+  (def- emit-qs-capped ((qs (list DnsQuestion)) (cur i64) (cap i64) (sb !strbuf)) -> !strbuf
+    (if (or (null qs) (fx< cur 0)) sb
+      (let* ((q (car qs)) (w (as-str (raw-slot (raw-slot q 1) 1))) (wl (len w))
+             (nxt (fx+ cur (fx+ wl 4))) ((qt-qc i64) (raw-slot q 2)))
+        (if (fx> nxt cap) (strbuf-clear! sb)
+          (emit-qs-capped (cdr qs) nxt cap (put-be32 (strbuf-push-str! sb w) qt-qc))))))
+  ;; Fast integer-dispatched RDATA emitter for validated records; avoids linear 15-way ADT tag matching on hot RR types.
+  (def- emit-rdata-by-rt ((sb !strbuf) (rt i64) (rd DnsRData)) -> !strbuf
+    (case rt
+      (1 (let ((addr (as-str (raw-slot rd 1)))) (strbuf-push-u32! (put-be16 sb 4) (bytes-u32-at addr 0))))
+      (28 (let ((addr (as-str (raw-slot rd 1)))) (push-v6-16 (put-be16 sb 16) addr)))
+      ((2 5 12) (let ((w (as-str (raw-slot (raw-slot rd 1) 1)))) (strbuf-push-str! (put-be16 sb (len w)) w)))
+      (15 (let (((pref i64) (raw-slot rd 1)) (w (as-str (raw-slot (raw-slot rd 2) 1))))
+            (strbuf-push-str! (put-be32 sb (fxor (fxshl (fx+ 2 (len w)) 16) pref)) w)))
+      (16 (let (((xs (list str)) (raw-slot rd 1))) (emit-txt-strs (put-be16 sb (txt-list-len xs 0)) xs)))
+      (33 (let (((pr i64) (raw-slot rd 1)) ((wt i64) (raw-slot rd 2)) ((pt i64) (raw-slot rd 3))
+                (w (as-str (raw-slot (raw-slot rd 4) 1))))
+            (strbuf-push-str! (put-be32 (put-be32 sb (fxor (fxshl (fx+ 6 (len w)) 16) pr)) (fxor (fxshl wt 16) pt)) w)))
+      (6 (let* ((w1 (as-str (raw-slot (raw-slot rd 1) 1))) (w2 (as-str (raw-slot (raw-slot rd 2) 1)))
+                ((sv i64) (raw-slot rd 3)) ((rf i64) (raw-slot rd 4)) ((rtm i64) (raw-slot rd 5))
+                ((ex i64) (raw-slot rd 6)) ((mi i64) (raw-slot rd 7))
+                ((s1 !strbuf) (strbuf-push-str! (strbuf-push-str! (put-be16 sb (fx+ (len w1) (fx+ (len w2) 20))) w1) w2)))
+           (put-be32 (put-be32 (put-be32 (put-be32 (put-be32 s1 sv) rf) rtm) ex) mi)))
+      (41 (let (((os (list DnsOptOption)) (raw-slot rd 6))) (emit-opt-tlvs (put-be16 sb (opt-list-len os 0)) os)))
+      (else (emit-rdata-rare sb rd))))
+  ;; Emits validated resource records into affine !strbuf under cap, checking cap once per RR (zero redundant rt_b_len calls).
+  (def- emit-rrs-loop ((rrs (list DnsRR)) (cap i64) (sb !strbuf)) -> !strbuf
     (if (null rrs) sb
-      (let* ((rr (car rrs)) ((s1 strbuf) (strbuf-push-str! sb (dnsname-wire (dnsrr-name rr))))
-             ((s2 strbuf) (put-be32 s1 (fxor (fxshl (dnsrr-rtype rr) 16) (dnsrr-rclass rr))))
-             ((s3 strbuf) (put-be32 s2 (dnsrr-ttl rr))) ((s4 strbuf) (emit-rdata-plain s3 (dnsrr-rdata rr))))
-        (emit-rrs-plain s4 (cdr rrs)))))
-  ;; Shared uncompressed encoder core (single-pass validate+size, zero catch-return).
+      (let* ((rr (car rrs)) (w (as-str (raw-slot (raw-slot rr 1) 1))) (wl (len w))
+             ((rt-rc i64) (raw-slot rr 2)) ((tt i64) (raw-slot rr 3)) ((rd DnsRData) (raw-slot rr 4))
+             ((s1 !strbuf) (if (fx= wl 1) (strbuf-push-byte! sb 0) (strbuf-push-str! sb w)))
+             ((s2 !strbuf) (put-be32 s1 rt-rc))
+             ((s3 !strbuf) (put-be32 s2 tt))
+             ((s4 !strbuf) (emit-rdata-by-rt s3 (fxshr rt-rc 16) rd)))
+        (if (fx> (strbuf-len s4) cap) (strbuf-clear! s4) (emit-rrs-loop (cdr rrs) cap s4)))))
+  ;; Guards section entry against prior cap overflow before delegating to emit-rrs-loop.
+  (def- emit-rrs-capped ((rrs (list DnsRR)) (cap i64) (sb !strbuf)) -> !strbuf
+    (if (or (null rrs) (fx< (strbuf-len sb) 12)) sb (emit-rrs-loop rrs cap sb)))
+  ;; Emits all four sections of validated message m into one pre-sized affine !strbuf (zero-copy rt_fbip_strbuf_to_str).
+  (def- emit-plain-body ((m DnsMessage) (hdr DnsHeader) (qd i64) (an i64) (ns i64) (ar i64) (cap i64) (icap i64)) -> str
+    (let* (((s0 !strbuf) (emit-header (strbuf-new icap) hdr qd an ns ar))
+           ((s1 !strbuf) (emit-qs-capped (dnsmessage-questions m) 12 cap s0))
+           ((s2 !strbuf) (emit-rrs-capped (dnsmessage-answers m) cap s1))
+           ((s3 !strbuf) (emit-rrs-capped (dnsmessage-authorities m) cap s2)))
+      (strbuf-to-str (emit-rrs-capped (dnsmessage-additionals m) cap s3))))
+  ;; Shared uncompressed encoder core: linear !strbuf chain for zero-copy rt_fbip_strbuf_to_str freeze.
   (def- (enc-plain-raw a) ((msg a) (cap i64) (strict-z bool)) -> (res/Result str str)
-    (if (not (dnsmessage-p msg)) (res/Err "dns: message must be a valid DnsMessage value")
-      (bind ((hdr DnsHeader) (qd i64) (an i64) (ns i64) (ar i64) (u4 i64)) (val-size-msg-v (cast msg) cap strict-z nil)
-        (if (fx< qd 0) (res/Err (enc-code-err qd))
-          (let* (((m DnsMessage) (cast msg))
-                 ((sb strbuf) (strbuf-new u4)) ((s1 strbuf) (emit-header sb hdr qd an ns ar))
-                 ((s2 strbuf) (emit-qs-plain s1 (dnsmessage-questions m)))
-                 ((s3 strbuf) (emit-rrs-plain s2 (dnsmessage-answers m)))
-                 ((s4 strbuf) (emit-rrs-plain s3 (dnsmessage-authorities m)))
-                 ((s5 strbuf) (emit-rrs-plain s4 (dnsmessage-additionals m))))
-            (res/Ok (strbuf-to-str s5)))))))
-  ;; Encodes msg as canonical uncompressed RFC 1035 wire bytes under opts (single-pass validate+size before allocating).
+    (cond
+      ((not (dnsmessage-p msg)) (res/Err "dns: message must be a valid DnsMessage value"))
+      (t (bind ((hdr DnsHeader) (qd i64) (an i64) (ns i64) (ar i64) (u4 i64)) (val-size-msg-v (cast msg) cap strict-z nil)
+           (if (fx< qd 0) (res/Err (enc-code-err qd))
+             (res/Ok (emit-plain-body (cast msg) hdr qd an ns ar cap u4)))))))
+  ;; Encodes msg as canonical uncompressed RFC 1035 wire bytes under opts (single-pass validate+emit).
   (def (dns-encode-opts a) ((msg a) (opts DnsOpts)) -> (res/Result str str)
     (if (not (valid-dnsopts? opts)) (res/Err "dns: invalid DnsOpts")
       (enc-plain-raw msg (dnsopts-lim-bytes opts) (dnsopts-flag-strict-z opts))))
@@ -1657,74 +1665,59 @@
       (hash-suffix-ci w (fx+ i 1) n (fxand (fx* (fxxor h (ascii-lower (byte w i))) 1099511628211) 72057594037927935))))
   ;; Compares wire suffixes wa[oa..na) and wb[ob..nb) case-insensitively with a 4-byte exact-word fast path.
   (def- suffix-ci-eq-loop? ((wa str) (oa i64) (na i64) (wb str) (ob i64)) -> bool
-    (cond
-      ((fx>= oa na) t)
-      ((and (fx<= (fx+ oa 4) na) (fx= (bytes-u32-at wa oa) (bytes-u32-at wb ob)))
-       (suffix-ci-eq-loop? wa (fx+ oa 4) na wb (fx+ ob 4)))
-      ((fx= (ascii-lower (byte wa oa)) (ascii-lower (byte wb ob)))
-       (suffix-ci-eq-loop? wa (fx+ oa 1) na wb (fx+ ob 1)))
-      (t nil)))
-  ;; Searches a flat list by O(1) fingerprint key before comparing bytes, returning pkt-off<<8 | hops of the newest
-  ;; match a pointer reaches within lim hops, else miss (-2 once a match was found that needs lim hops already).
+    (cond ((fx>= oa na) t)
+          ((and (fx<= (fx+ oa 4) na) (fx= (bytes-u32-at wa oa) (bytes-u32-at wb ob))) (suffix-ci-eq-loop? wa (fx+ oa 4) na wb (fx+ ob 4)))
+          ((fx= (ascii-lower (byte wa oa)) (ascii-lower (byte wb ob))) (suffix-ci-eq-loop? wa (fx+ oa 1) na wb (fx+ ob 1)))
+          (t nil)))
+  ;; Searches a flat list by O(1) fingerprint key before comparing bytes, returning pkt-off<<8 | hops or miss (-1/-2).
   (def- comp-find-flat ((es (list CompEntry)) (fp i64) (w str) (off i64) (wlen i64) (lim i64) (miss i64)) -> i64
     (if (null es) miss
       (let ((e (car es)))
-        (cond
-          ((not (and (fx= (compentry-key e) fp)
-                     (or (and (fx= off 0) (fx= (compentry-off e) 0) (equal w (compentry-wire e)))
-                         (suffix-ci-eq-loop? w off wlen (compentry-wire e) (compentry-off e)))))
-           (comp-find-flat (cdr es) fp w off wlen lim miss))
-          ((fx< (compentry-hops e) lim) (fxor (fxshl (compentry-pkt-off e) 8) (compentry-hops e)))
-          (t (comp-find-flat (cdr es) fp w off wlen lim -2))))))
+        (cond ((not (and (fx= (compentry-key e) fp)
+                         (or (and (fx= off 0) (fx= (compentry-off e) 0) (equal w (compentry-wire e)))
+                             (suffix-ci-eq-loop? w off wlen (compentry-wire e) (compentry-off e)))))
+               (comp-find-flat (cdr es) fp w off wlen lim miss))
+              ((fx< (compentry-hops e) lim) (fxor (fxshl (compentry-pkt-off e) 8) (compentry-hops e)))
+              (t (comp-find-flat (cdr es) fp w off wlen lim -2))))))
   ;; Searches a HAMT bucket list by 56-bit hash key before comparing bytes, with comp-find-flat's result contract.
   (def- comp-find-hash ((es (list CompEntry)) (h i64) (w str) (off i64) (wlen i64) (lim i64) (miss i64)) -> i64
     (if (null es) miss
       (let ((e (car es)))
-        (cond
-          ((not (and (fx= (compentry-key e) h) (fx= (fx- wlen off) (fx- (len (compentry-wire e)) (compentry-off e)))
-                     (suffix-ci-eq-loop? w off wlen (compentry-wire e) (compentry-off e))))
-           (comp-find-hash (cdr es) h w off wlen lim miss))
-          ((fx< (compentry-hops e) lim) (fxor (fxshl (compentry-pkt-off e) 8) (compentry-hops e)))
-          (t (comp-find-hash (cdr es) h w off wlen lim -2))))))
+        (cond ((not (and (fx= (compentry-key e) h) (fx= (fx- wlen off) (fx- (len (compentry-wire e)) (compentry-off e)))
+                         (suffix-ci-eq-loop? w off wlen (compentry-wire e) (compentry-off e))))
+               (comp-find-hash (cdr es) h w off wlen lim miss))
+              ((fx< (compentry-hops e) lim) (fxor (fxshl (compentry-pkt-off e) 8) (compentry-hops e)))
+              (t (comp-find-hash (cdr es) h w off wlen lim -2))))))
   ;; Looks up suffix w[off..wlen) in ct within its hop budget, avoiding full hashing while count <= 16.
   (def- comp-lookup ((ct CompTab) (w str) (off i64) (wlen i64)) -> i64
     (let ((c (comptab-count ct)) (lim (comptab-lim ct)))
-      (cond
-        ((fx= c 0) -1)
-        ((fx<= c 16) (comp-find-flat (comptab-flat ct) (suffix-fp w off wlen) w off wlen lim -1))
-        (t (let ((b (comptab-buckets ct)))
-             (if (null b) -1
-               (let ((h (hash-suffix-ci w off wlen 2166136261)))
-                 (comp-find-hash (get-or b h nil) h w off wlen lim -1))))))))
+      (cond ((fx= c 0) -1) ((fx<= c 16) (comp-find-flat (comptab-flat ct) (suffix-fp w off wlen) w off wlen lim -1))
+            (t (let ((b (comptab-buckets ct)))
+                 (if (null b) -1 (let ((h (hash-suffix-ci w off wlen 2166136261))) (comp-find-hash (get-or b h nil) h w off wlen lim -1))))))))
   ;; Re-hashes all flat entries into a HAMT bucket map during promotion past 16 entries.
   (def- comp-promote ((es (list CompEntry)) (m (map i64 (list CompEntry)))) -> (map i64 (list CompEntry))
     (if (null es) m
       (let* ((e (car es)) (ew (compentry-wire e)) (eo (compentry-off e))
-             (h (hash-suffix-ci ew eo (len ew) 2166136261))
-             (he (make-compentry h ew eo (compentry-pkt-off e) (compentry-hops e))))
+             (h (hash-suffix-ci ew eo (len ew) 2166136261)) (he (make-compentry h ew eo (compentry-pkt-off e) (compentry-hops e))))
         (comp-promote (cdr es) (put m h (cons he (get-or m h nil)))))))
   ;; Records suffix (w, off) needing hops pointer hops at pkt-off (12..16383) into a HAMT-mode ct (count > 16).
   (def- comp-insert ((ct CompTab) (w str) (off i64) (wlen i64) (pkt-off i64) (hops i64)) -> CompTab
     (let* ((b (comptab-buckets ct)) (m (if (null b) (map) b))
            (h (hash-suffix-ci w off wlen 2166136261)) (e (make-compentry h w off pkt-off hops)))
       (make-comptab (fx+ (comptab-count ct) 1) nil (put m h (cons e (get-or m h nil))) (comptab-lim ct))))
-  ;; Finds the longest suffix of wire name w present in ct, returning (values prefix-len target-pkt-off name-hops);
-  ;; target -1 and 0 hops mean w is emitted literally, which also restarts a chain whose suffix needs lim hops.
+  ;; Finds the longest suffix of wire name w present in ct, returning (values prefix-len target-pkt-off name-hops).
   (def- comp-plan ((ct CompTab) (w str) (pos i64) (wlen i64)) -> (values i64 i64 i64)
     (let ((ll (byte w pos)))
       (if (or (fx= ll 0) (fx= (comptab-count ct) 0)) (values wlen -1 0)
         (let ((hit (comp-lookup ct w pos wlen)))
-          (cond
-            ((fx>= hit 0) (values pos (fxshr hit 8) (fx+ (fxand hit 255) 1)))
-            ((fx= hit -2) (values wlen -1 0))
-            (t (comp-plan ct w (fx+ (fx+ pos 1) ll) wlen)))))))
+          (cond ((fx>= hit 0) (values pos (fxshr hit 8) (fx+ (fxand hit 255) 1)))
+                ((fx= hit -2) (values wlen -1 0)) (t (comp-plan ct w (fx+ (fx+ pos 1) ll) wlen)))))))
   ;; Records suffixes into a promoted HAMT CompTab (count > 16) in one self-tail-recursive pass.
   (def- comp-record-map ((ct CompTab) (w str) (pos i64) (stop-pos i64) (base-off i64) (wlen i64) (hops i64)) -> CompTab
     (if (fx>= pos stop-pos) ct
       (let ((ll (byte w pos)))
         (if (fx= ll 0) ct
-          (let* ((poff (fx+ base-off pos))
-                 (ct1 (if (and (fx>= poff 12) (fx<= poff 16383)) (comp-insert ct w pos wlen poff hops) ct)))
+          (let* ((poff (fx+ base-off pos)) (ct1 (if (and (fx>= poff 12) (fx<= poff 16383)) (comp-insert ct w pos wlen poff hops) ct)))
             (comp-record-map ct1 w (fx+ (fx+ pos 1) ll) stop-pos base-off wlen hops))))))
   ;; Records suffixes needing hops pointer hops directly into a flat list while count < 16 (no CompTab churn).
   (def- comp-record-flat ((c i64) (fl (list CompEntry)) (w str) (pos i64) (stop-pos i64) (base-off i64) (wlen i64)
@@ -1733,20 +1726,16 @@
       (let ((ll (byte w pos)))
         (if (fx= ll 0) (make-comptab c fl nil lim)
           (let ((poff (fx+ base-off pos)) (npos (fx+ (fx+ pos 1) ll)))
-            (cond
-              ((or (fx< poff 12) (fx> poff 16383)) (comp-record-flat c fl w npos stop-pos base-off wlen hops lim))
-              ((fx< c 16)
-               (comp-record-flat (fx+ c 1) (cons (make-compentry (suffix-fp w pos wlen) w pos poff hops) fl)
-                                 w npos stop-pos base-off wlen hops lim))
-              (t (let ((m (comp-promote (cons (make-compentry 0 w pos poff hops) fl) (map))))
-                   (comp-record-map (make-comptab 17 nil m lim) w npos stop-pos base-off wlen hops)))))))))
+            (cond ((or (fx< poff 12) (fx> poff 16383)) (comp-record-flat c fl w npos stop-pos base-off wlen hops lim))
+                  ((fx< c 16) (comp-record-flat (fx+ c 1) (cons (make-compentry (suffix-fp w pos wlen) w pos poff hops) fl) w npos stop-pos base-off wlen hops lim))
+                  (t (comp-record-map (make-comptab 17 nil (comp-promote (cons (make-compentry 0 w pos poff hops) fl) (map)) lim) w npos stop-pos base-off wlen hops))))))))
   ;; Records every suffix of w with label offset pos < stop-pos at base-off + pos (needing hops hops) into ct.
   (def- comp-record ((ct CompTab) (w str) (pos i64) (stop-pos i64) (base-off i64) (wlen i64) (hops i64)) -> CompTab
     (if (fx<= (comptab-count ct) 16)
       (comp-record-flat (comptab-count ct) (comptab-flat ct) w pos stop-pos base-off wlen hops (comptab-lim ct))
       (comp-record-map ct w pos stop-pos base-off wlen hops)))
   ;; Emits a previously planned name (prefix pre + pointer hit, or full wire w when hit < 0) into sb.
-  (def- emit-planned-name ((sb strbuf) (w str) (pre i64) (hit i64)) -> strbuf
+  (def- emit-planned-name ((sb !strbuf) (w str) (pre i64) (hit i64)) -> !strbuf
     (if (fx>= hit 0)
       (put-be16 (if (fx> pre 0) (strbuf-push-slice! sb w 0 pre) sb) (fxor 49152 hit))
       (strbuf-push-str! sb w)))
@@ -1756,53 +1745,50 @@
   ;; Records newly emitted uncompressed label prefixes of w at base-off into ct, each needing hops pointer hops.
   (def- comp-record-wire ((ct CompTab) (w str) (wlen i64) (pre i64) (hit i64) (hops i64) (base-off i64)) -> CompTab
     (if (fx= wlen 1) ct (comp-record ct w 0 (if (fx>= hit 0) pre (fx- wlen 1)) base-off wlen hops)))
-  ;; Shared emitter for single-domain compressible RRs (NS, CNAME, PTR), returning (values ok sb ct).
-  (def- emit-comp-domain-rd ((sb strbuf) (ct CompTab) (nm DnsName) (cap i64)) -> (values bool strbuf CompTab)
-    (let* ((w (dnsname-wire nm)) (wlen (len w)) (base (fx+ (strbuf-len sb) 2)))
-      (bind ((pre i64) (hit i64) (nh i64)) (comp-plan-wire ct w wlen)
-        (let ((rdlen (if (fx>= hit 0) (fx+ pre 2) wlen)))
-          (if (fx> (fx+ (strbuf-len sb) (fx+ 2 rdlen)) cap) (values nil sb ct)
-            (let* (((s1 strbuf) (put-be16 sb rdlen))
-                   ((s2 strbuf) (emit-planned-name s1 w pre hit)))
-              (values t s2 (comp-record-wire ct w wlen pre hit nh base))))))))
-  ;; Emits one resource record's RDATA with RFC 3597 compression rules, returning (values ok sb ct) (O(1) Wasm32 stack).
-  (def- emit-rr-rdata ((sb strbuf) (ct CompTab) (rd DnsRData) (cap i64)) -> (values bool strbuf CompTab)
+  ;; Plans one compressible domain RDATA with leading extra-bytes prefix (0 for NS/CNAME/PTR, 2 for MX).
+  (def- plan-comp-dom ((base i64) (extra i64) (ct CompTab) (nm DnsName) (cap i64)) -> (values bool CompTab i64 i64 i64 i64)
+    (let* ((w (dnsname-wire nm)) (wl (len w)))
+      (bind ((pre i64) (hit i64) (nh i64)) (comp-plan-wire ct w wl)
+        (let ((rl (fx+ extra (if (fx>= hit 0) (fx+ pre 2) wl))))
+          (if (fx> (fx+ base (fx+ 2 rl)) cap) (values nil ct 0 0 0 0)
+            (values t (comp-record-wire ct w wl pre hit nh (fx+ base (fx+ 2 extra))) pre hit 0 0))))))
+  ;; Plans compressed RDATA (without mutating sb), returning (values ok next-ct p1 h1 p2 h2): p1=-1 means plain emit.
+  (def- plan-rr-rdata ((base i64) (ct CompTab) (rd DnsRData) (cap i64)) -> (values bool CompTab i64 i64 i64 i64)
     (match rd
-      ((DnsA addr)
-       (if (fx> (fx+ (strbuf-len sb) 6) cap) (values nil sb ct)
-         (values t (strbuf-push-u32! (put-be16 sb 4) (bytes-u32-at addr 0)) ct)))
-      ((DnsAAAA addr)
-       (if (fx> (fx+ (strbuf-len sb) 18) cap) (values nil sb ct)
-         (values t (push-v6-16 (put-be16 sb 16) addr) ct)))
-      ((DnsNS nm) (emit-comp-domain-rd sb ct nm cap))
-      ((DnsCNAME nm) (emit-comp-domain-rd sb ct nm cap))
-      ((DnsPTR nm) (emit-comp-domain-rd sb ct nm cap))
-      ((DnsMX pref nm)
-       (let* ((w (dnsname-wire nm)) (wlen (len w)) (base (fx+ (strbuf-len sb) 4)))
-         (bind ((pre i64) (hit i64) (nh i64)) (comp-plan-wire ct w wlen)
-           (let ((rdlen (fx+ 2 (if (fx>= hit 0) (fx+ pre 2) wlen))))
-             (if (fx> (fx+ (strbuf-len sb) (fx+ 2 rdlen)) cap) (values nil sb ct)
-               (let* (((s1 strbuf) (put-be32 sb (fxor (fxshl rdlen 16) pref)))
-                      ((s2 strbuf) (emit-planned-name s1 w pre hit)))
-                 (values t s2 (comp-record-wire ct w wlen pre hit nh base))))))))
-      ((DnsSOA mn rn sv rf rt ex mi)
-       (let* ((w1 (dnsname-wire mn)) (l1 (len w1)) (w2 (dnsname-wire rn)) (l2 (len w2)) (base1 (fx+ (strbuf-len sb) 2)))
-         (bind ((pre1 i64) (hit1 i64) (nh1 i64)) (comp-plan-wire ct w1 l1)
-           (let* ((n1 (if (fx>= hit1 0) (fx+ pre1 2) l1)) (ct1 (comp-record-wire ct w1 l1 pre1 hit1 nh1 base1))
-                  (base2 (fx+ base1 n1)))
-             (bind ((pre2 i64) (hit2 i64) (nh2 i64)) (comp-plan-wire ct1 w2 l2)
-               (let* ((n2 (if (fx>= hit2 0) (fx+ pre2 2) l2)) (rdlen (fx+ n1 (fx+ n2 20))))
-                 (if (fx> (fx+ (strbuf-len sb) (fx+ 2 rdlen)) cap) (values nil sb ct)
-                   (let* (((s1 strbuf) (put-be16 sb rdlen))
-                          ((s2 strbuf) (emit-planned-name s1 w1 pre1 hit1)) ((s3 strbuf) (emit-planned-name s2 w2 pre2 hit2))
-                          ((s4 strbuf) (put-be32 s3 sv)) ((s5 strbuf) (put-be32 s4 rf)) ((s6 strbuf) (put-be32 s5 rt))
-                          ((s7 strbuf) (put-be32 s6 ex)) ((s8 strbuf) (put-be32 s7 mi)))
-                     (values t s8 (comp-record-wire ct1 w2 l2 pre2 hit2 nh2 base2))))))))))
-      (_ (let ((rdlen (plain-rdlen rd)))
-           (if (fx> (fx+ (strbuf-len sb) (fx+ 2 rdlen)) cap) (values nil sb ct)
-             (values t (emit-rdata-plain sb rd) ct))))))
-  ;; Strictly self-tail-recursive emission of answer (0), authority (1), and additional (2) RRs with compression.
-  (def- emit-rrs-stage ((sb strbuf) (ct CompTab) (stage i64)
+      ((DnsNS nm) (plan-comp-dom base 0 ct nm cap))
+      ((DnsCNAME nm) (plan-comp-dom base 0 ct nm cap))
+      ((DnsPTR nm) (plan-comp-dom base 0 ct nm cap))
+      ((DnsMX _ nm) (plan-comp-dom base 2 ct nm cap))
+      ((DnsSOA mn rn _ _ _ _ _)
+       (let* ((w1 (dnsname-wire mn)) (l1 (len w1)) (w2 (dnsname-wire rn)) (l2 (len w2)))
+         (bind ((p1 i64) (h1 i64) (nh1 i64)) (comp-plan-wire ct w1 l1)
+           (let* ((n1 (if (fx>= h1 0) (fx+ p1 2) l1)) (ct1 (comp-record-wire ct w1 l1 p1 h1 nh1 (fx+ base 2))))
+             (bind ((p2 i64) (h2 i64) (nh2 i64)) (comp-plan-wire ct1 w2 l2)
+               (let ((rl (fx+ n1 (fx+ (if (fx>= h2 0) (fx+ p2 2) l2) 20))))
+                 (if (fx> (fx+ base (fx+ 2 rl)) cap) (values nil ct 0 0 0 0)
+                   (values t (comp-record-wire ct1 w2 l2 p2 h2 nh2 (fx+ (fx+ base 2) n1)) p1 h1 p2 h2))))))))
+      (_ (if (fx> (fx+ base (fx+ 2 (plain-rdlen rd))) cap) (values nil ct 0 0 0 0) (values t ct -1 0 0 0)))))
+  ;; Emits pre-planned RDATA directly into affine !strbuf (zero bind over !strbuf).
+  (def- emit-rr-rdata-planned ((sb !strbuf) (rt i64) (rd DnsRData) (p1 i64) (h1 i64) (p2 i64) (h2 i64)) -> !strbuf
+    (if (fx< p1 0) (emit-rdata-by-rt sb rt rd)
+      (match rd
+        ((DnsNS nm) (let ((w (dnsname-wire nm))) (emit-planned-name (put-be16 sb (if (fx>= h1 0) (fx+ p1 2) (len w))) w p1 h1)))
+        ((DnsCNAME nm) (let ((w (dnsname-wire nm))) (emit-planned-name (put-be16 sb (if (fx>= h1 0) (fx+ p1 2) (len w))) w p1 h1)))
+        ((DnsPTR nm) (let ((w (dnsname-wire nm))) (emit-planned-name (put-be16 sb (if (fx>= h1 0) (fx+ p1 2) (len w))) w p1 h1)))
+        ((DnsMX pref nm)
+         (let* ((w (dnsname-wire nm)) (rl (fx+ 2 (if (fx>= h1 0) (fx+ p1 2) (len w)))))
+           (emit-planned-name (put-be32 sb (fxor (fxshl rl 16) pref)) w p1 h1)))
+        ((DnsSOA mn rn sv rf rt0 ex mi)
+         (let* ((w1 (dnsname-wire mn)) (w2 (dnsname-wire rn))
+                (rl (fx+ (if (fx>= h1 0) (fx+ p1 2) (len w1)) (fx+ (if (fx>= h2 0) (fx+ p2 2) (len w2)) 20)))
+                ((s1 !strbuf) (emit-planned-name (put-be16 sb rl) w1 p1 h1))
+                ((s2 !strbuf) (emit-planned-name s1 w2 p2 h2))
+                ((s3 !strbuf) (put-be32 s2 sv)) ((s4 !strbuf) (put-be32 s3 rf))
+                ((s5 !strbuf) (put-be32 s4 rt0)) ((s6 !strbuf) (put-be32 s5 ex)))
+           (put-be32 s6 mi)))
+        (_ (emit-rdata-by-rt sb rt rd)))))
+  ;; Strictly self-tail-recursive emission of answer (0), authority (1), and additional (2) RRs with affine !strbuf.
+  (def- emit-rrs-stage ((sb !strbuf) (ct CompTab) (stage i64)
                         (cur (list DnsRR)) (auths (list DnsRR)) (adds (list DnsRR)) (cap i64)) -> (? str)
     (if (null cur)
       (cond ((fx= stage 0) (emit-rrs-stage sb ct 1 auths nil adds cap))
@@ -1812,37 +1798,41 @@
         (bind ((pre i64) (hit i64) (nh i64)) (comp-plan-wire ct w wlen)
           (let ((nlen (if (fx>= hit 0) (fx+ pre 2) wlen)))
             (if (fx> (fx+ base (fx+ nlen 8)) cap) nil
-              (let* (((s1 strbuf) (emit-planned-name sb w pre hit))
-                     ((s2 strbuf) (put-be32 s1 (fxor (fxshl (dnsrr-rtype rr) 16) (dnsrr-rclass rr))))
-                     ((s3 strbuf) (put-be32 s2 (dnsrr-ttl rr)))
-                     (ct1 (comp-record-wire ct w wlen pre hit nh base)))
-                (bind ((ok bool) (s4 strbuf) (ct2 CompTab)) (emit-rr-rdata s3 ct1 (dnsrr-rdata rr) cap)
-                  (if ok (emit-rrs-stage s4 ct2 stage (cdr cur) auths adds cap) nil)))))))))
+              (let* ((ct1 (comp-record-wire ct w wlen pre hit nh base))
+                     (rd (dnsrr-rdata rr)) (rt (dnsrr-rtype rr)))
+                (bind ((ok bool) (ct2 CompTab) (p1 i64) (h1 i64) (p2 i64) (h2 i64))
+                      (plan-rr-rdata (fx+ base (fx+ nlen 8)) ct1 rd cap)
+                  (if (not ok) nil
+                    (let* (((s1 !strbuf) (emit-planned-name sb w pre hit))
+                           ((s2 !strbuf) (put-be32 s1 (fxor (fxshl rt 16) (dnsrr-rclass rr))))
+                           ((s3 !strbuf) (put-be32 s2 (dnsrr-ttl rr)))
+                           ((s4 !strbuf) (emit-rr-rdata-planned s3 rt rd p1 h1 p2 h2)))
+                      (emit-rrs-stage s4 ct2 stage (cdr cur) auths adds cap)))))))))))
   ;; Tail-recursively emits compressed questions and hands off directly to RR section emission (nil on overflow).
-  (def- emit-qs-comp ((sb strbuf) (ct CompTab) (qs (list DnsQuestion))
+  (def- emit-qs-comp ((sb !strbuf) (ct CompTab) (qs (list DnsQuestion))
                       (ans (list DnsRR)) (auths (list DnsRR)) (adds (list DnsRR)) (cap i64)) -> (? str)
     (if (null qs) (emit-rrs-stage sb ct 0 ans auths adds cap)
       (let* ((q (car qs)) (w (dnsname-wire (dnsquestion-name q))) (wlen (len w)) (base (strbuf-len sb)))
         (bind ((pre i64) (hit i64) (nh i64)) (comp-plan-wire ct w wlen)
           (let ((nlen (if (fx>= hit 0) (fx+ pre 2) wlen)))
             (if (fx> (fx+ base (fx+ nlen 4)) cap) nil
-              (let* (((s1 strbuf) (emit-planned-name sb w pre hit))
-                     ((s2 strbuf) (put-be32 s1 (fxor (fxshl (dnsquestion-qtype q) 16) (dnsquestion-qclass q))))
+              (let* (((s1 !strbuf) (emit-planned-name sb w pre hit))
+                     ((s2 !strbuf) (put-be32 s1 (fxor (fxshl (dnsquestion-qtype q) 16) (dnsquestion-qclass q))))
                      (ct1 (comp-record-wire ct w wlen pre hit nh base)))
                 (emit-qs-comp s2 ct1 (cdr qs) ans auths adds cap))))))))
-  ;; Encodes msg with RFC 1035 suffix compression under a byte cap and per-name pointer-hop budget (zero catch-return).
+  ;; Encodes msg with RFC 1035 suffix compression under a byte cap and per-name pointer-hop budget (validate + emit).
   (def- (enc-comp-raw a) ((msg a) (cap i64) (strict-z bool) (hops i64)) -> (res/Result str str)
-    (if (not (dnsmessage-p msg)) (res/Err "dns: message must be a valid DnsMessage value")
-      (bind ((hdr DnsHeader) (qd i64) (an i64) (ns i64) (ar i64) (u4 i64)) (val-size-msg-v (cast msg) cap strict-z t)
-        (if (fx< qd 0) (res/Err (enc-code-err qd))
-          (let* (((m DnsMessage) (cast msg))
-                 (init-cap (if (fx< u4 cap) u4 cap))
-                 ((sb strbuf) (strbuf-new (if (fx< init-cap 12) 12 init-cap)))
-                 ((s1 strbuf) (emit-header sb hdr qd an ns ar))
-                 (out (emit-qs-comp s1 (make-comptab 0 nil nil hops) (dnsmessage-questions m)
-                                    (dnsmessage-answers m) (dnsmessage-authorities m)
-                                    (dnsmessage-additionals m) cap)))
-            (if (null out) (res/Err "dns: encoded message exceeds max-bytes") (res/Ok out)))))))
+    (cond
+      ((not (dnsmessage-p msg))
+       (res/Err "dns: message must be a valid DnsMessage value"))
+      (t
+       (bind ((hdr DnsHeader) (qd i64) (an i64) (ns i64) (ar i64) (u4 i64)) (val-size-msg-v (cast msg) cap strict-z t)
+         (if (fx< qd 0) (res/Err (enc-code-err qd))
+           (let* (((m DnsMessage) (cast msg)) (init-cap (if (fx< u4 cap) u4 cap))
+                  ((s1 !strbuf) (emit-header (strbuf-new (if (fx< init-cap 12) 12 init-cap)) hdr qd an ns ar))
+                  (out (emit-qs-comp s1 (make-comptab 0 nil nil hops) (dnsmessage-questions m)
+                                     (dnsmessage-answers m) (dnsmessage-authorities m) (dnsmessage-additionals m) cap)))
+             (if (null out) (res/Err "dns: encoded message exceeds max-bytes") (res/Ok out))))))))
   ;; Encodes msg with RFC 1035 suffix compression (RFC 3597 non-compression rules) under opts; no name needs more
   ;; than max-pointer-hops pointer hops, so dns-decode-opts under the same opts accepts every pointer chain.
   (def (dns-encode-compressed-opts a) ((msg a) (opts DnsOpts)) -> (res/Result str str)
@@ -1858,54 +1848,42 @@
   (def (dns-frame-tcp a) ((wire a)) -> (res/Result str str)
     (if (not (stringp wire)) (res/Err "dns: TCP frame payload must be a byte string")
       (let* ((s (str wire)) (n (len s)))
-        (cond
-          ((fx> n 65535) (res/Err "dns: TCP frame payload exceeds 65535 bytes"))
-          ((fx< n 12) (res/Err "dns: TCP frame payload shorter than 12-byte DNS header"))
-          (t (res/Ok (strbuf-to-str (strbuf-push-str! (put-be16 (strbuf-new (fx+ 2 n)) n) s))))))))
-  ;; Extracts one TCP length-prefixed frame starting at byte offset off in buf without copying the tail; returns
-  ;; (Ok (cons payload next-off)) in O(|frame|) time and rejects runt frames shorter than the 12-byte DNS header.
+        (cond ((fx> n 65535) (res/Err "dns: TCP frame payload exceeds 65535 bytes"))
+              ((fx< n 12) (res/Err "dns: TCP frame payload shorter than 12-byte DNS header"))
+              (t (res/Ok (strbuf-to-str (strbuf-push-str! (put-be16 (strbuf-new (fx+ 2 n)) n) s))))))))
+  ;; Extracts one TCP length-prefixed frame starting at byte offset off in buf without copying the tail.
   (def (dns-unframe-tcp-at a b) ((buf a) (off b)) -> (res/Result (pair str i64) str)
     (if (not (stringp buf)) (res/Err "dns: TCP buffer must be a byte string")
       (let* ((s (str buf)) (n (len s)))
         (if (fx> n 67108864) (res/Err "dns: TCP buffer exceeds 64 MiB hard cap")
           (let ((o (check-u off 0 n)))
-            (cond
-              ((fx< o 0) (res/Err "dns: TCP offset out of range"))
-              ((fx> (fx+ o 2) n) (res/Err "dns: truncated TCP length prefix"))
-              (t (let* ((flen (bytes-u16be-at s o)) (end (fx+ (fx+ o 2) flen)))
-                   (cond
-                     ((fx< flen 12) (res/Err "dns: TCP frame shorter than 12-byte DNS header"))
-                     ((fx> end n) (res/Err "dns: truncated TCP frame body"))
-                     (t (res/Ok (cons (sub s (fx+ o 2) end) end))))))))))))
+            (cond ((fx< o 0) (res/Err "dns: TCP offset out of range"))
+                  ((fx> (fx+ o 2) n) (res/Err "dns: truncated TCP length prefix"))
+                  (t (let* ((flen (bytes-u16be-at s o)) (end (fx+ (fx+ o 2) flen)))
+                       (cond ((fx< flen 12) (res/Err "dns: TCP frame shorter than 12-byte DNS header"))
+                             ((fx> end n) (res/Err "dns: truncated TCP frame body"))
+                             (t (res/Ok (cons (sub s (fx+ o 2) end) end))))))))))))
   ;; Tail-recursive O(N) scan extracting all complete TCP frames from s[off..n); rest-offset -1 flags a runt frame.
   (def- unframe-tcp-loop ((s str) (off i64) (n i64) (acc (list str))) -> (pair (list str) i64)
     (if (fx> (fx+ off 2) n) (cons (reverse acc) off)
       (let* ((flen (bytes-u16be-at s off)) (end (fx+ (fx+ off 2) flen)))
-        (cond
-          ((fx< flen 12) (cons nil -1))
-          ((fx> end n) (cons (reverse acc) off))
-          (t (unframe-tcp-loop s end n (cons (sub s (fx+ off 2) end) acc)))))))
-  ;; Extracts all complete TCP length-prefixed frames from buf (<= 64 MiB) in one O(N) pass; returns
-  ;; (Ok (cons frames rest-offset)) where rest-offset points to any incomplete trailing bytes, and fails closed on a
-  ;; length prefix below the 12-byte DNS header (a stream of empty frames would otherwise amplify memory 24x).
+        (cond ((fx< flen 12) (cons nil -1)) ((fx> end n) (cons (reverse acc) off))
+              (t (unframe-tcp-loop s end n (cons (sub s (fx+ off 2) end) acc)))))))
+  ;; Extracts all complete TCP length-prefixed frames from buf (<= 64 MiB) in one O(N) pass.
   (def (dns-unframe-tcp-all a) ((buf a)) -> (res/Result (pair (list str) i64) str)
     (if (not (stringp buf)) (res/Err "dns: TCP buffer must be a byte string")
       (let* ((s (str buf)) (n (len s)))
         (if (fx> n 67108864) (res/Err "dns: TCP buffer exceeds 64 MiB hard cap")
           (let ((r (unframe-tcp-loop s 0 n nil)))
             (if (fx< (cdr r) 0) (res/Err "dns: TCP frame shorter than 12-byte DNS header") (res/Ok r)))))))
-  ;; Extracts one TCP length-prefixed frame from buf (<= 64 MiB), returning (Ok (cons payload remainder));
-  ;; for multi-frame TCP streams prefer O(1)-step dns-unframe-tcp-at or O(N) dns-unframe-tcp-all.
+  ;; Extracts one TCP length-prefixed frame from buf (<= 64 MiB), returning (Ok (cons payload remainder)).
   (def (dns-unframe-tcp a) ((buf a)) -> (res/Result (pair str str) str)
-    (match (dns-unframe-tcp-at buf 0)
-      ((res/Err e) (res/Err e))
+    (match (dns-unframe-tcp-at buf 0) ((res/Err e) (res/Err e))
       ((res/Ok pr) (let ((s (str buf))) (res/Ok (cons (car pr) (sub s (cdr pr) (len s))))))))
   ;; Extracts one exact RFC 1035 TCP length-prefixed frame, rejecting trailing bytes.
   (def (dns-unframe-tcp-exact a) ((buf a)) -> (res/Result str str)
-    (match (dns-unframe-tcp-at buf 0)
-      ((res/Err e) (res/Err e))
-      ((res/Ok pr)
-       (if (fx= (cdr pr) (len (str buf))) (res/Ok (car pr)) (res/Err "dns: trailing bytes after TCP frame")))))
+    (match (dns-unframe-tcp-at buf 0) ((res/Err e) (res/Err e))
+      ((res/Ok pr) (if (fx= (cdr pr) (len (str buf))) (res/Ok (car pr)) (res/Err "dns: trailing bytes after TCP frame")))))
 
   ;; === RFC 8484 DNS-over-HTTPS (DoH) base64url wire helpers ===
   ;; Standard RFC 8484 HTTP media type ("application/dns-message").
@@ -1922,13 +1900,10 @@
     (let ((rem (fx- n i)))
       (cond
         ((fx= rem 0) (strbuf-to-str sb))
-        ((fx= rem 1)
-         (let ((b0 (byte s i)))
-           (strbuf-to-str (strbuf-push-u16! sb (fxor (b64u-ch (fxshr b0 2)) (fxshl (b64u-ch (fxshl (fxand b0 3) 4)) 8))))))
-        ((fx= rem 2)
-         (let* ((b0 (byte s i)) (b1 (byte s (fx+ i 1)))
-                ((s1 !strbuf) (strbuf-push-u16! sb (fxor (b64u-ch (fxshr b0 2)) (fxshl (b64u-ch (fxor (fxshl (fxand b0 3) 4) (fxshr b1 4))) 8)))))
-           (strbuf-to-str (strbuf-push-byte! s1 (b64u-ch (fxshl (fxand b1 15) 2))))))
+        ((fx= rem 1) (let ((b0 (byte s i))) (strbuf-to-str (strbuf-push-u16! sb (fxor (b64u-ch (fxshr b0 2)) (fxshl (b64u-ch (fxshl (fxand b0 3) 4)) 8))))))
+        ((fx= rem 2) (let* ((b0 (byte s i)) (b1 (byte s (fx+ i 1)))
+                            ((s1 !strbuf) (strbuf-push-u16! sb (fxor (b64u-ch (fxshr b0 2)) (fxshl (b64u-ch (fxor (fxshl (fxand b0 3) 4) (fxshr b1 4))) 8)))))
+                       (strbuf-to-str (strbuf-push-byte! s1 (b64u-ch (fxshl (fxand b1 15) 2))))))
         (t (let* ((b0 (byte s i)) (b1 (byte s (fx+ i 1))) (b2 (byte s (fx+ i 2)))
                   (w (fxor (fxor (b64u-ch (fxshr b0 2)) (fxshl (b64u-ch (fxor (fxshl (fxand b0 3) 4) (fxshr b1 4))) 8))
                            (fxor (fxshl (b64u-ch (fxor (fxshl (fxand b1 15) 2) (fxshr b2 6))) 16) (fxshl (b64u-ch (fxand b2 63)) 24)))))
@@ -1939,24 +1914,18 @@
       (cond
         ((fx= rem 0) (res/Ok (strbuf-to-str sb)))
         ((fx= rem 1) (res/Err "dns: invalid DoH base64url length"))
-        ((fx= rem 2)
-         (let ((v0 (b64u-val (byte s i))) (v1 (b64u-val (byte s (fx+ i 1)))))
-           (cond
-             ((or (fx< v0 0) (fx< v1 0)) (res/Err "dns: invalid DoH base64url character"))
-             ((not (fx= (fxand v1 15) 0)) (res/Err "dns: non-zero trailing bits in DoH base64url"))
-             (t (res/Ok (strbuf-to-str (strbuf-push-byte! sb (fxor (fxshl v0 2) (fxshr v1 4)))))))))
-        ((fx= rem 3)
-         (let ((v0 (b64u-val (byte s i))) (v1 (b64u-val (byte s (fx+ i 1)))) (v2 (b64u-val (byte s (fx+ i 2)))))
-           (cond
-             ((or (fx< v0 0) (fx< v1 0) (fx< v2 0)) (res/Err "dns: invalid DoH base64url character"))
-             ((not (fx= (fxand v2 3) 0)) (res/Err "dns: non-zero trailing bits in DoH base64url"))
-             (t (res/Ok (strbuf-to-str (strbuf-push-u16! sb (fxor (fxor (fxshl v0 2) (fxshr v1 4))
-                                                                  (fxshl (fxor (fxshl (fxand v1 15) 4) (fxshr v2 2)) 8)))))))))
+        ((fx= rem 2) (let ((v0 (b64u-val (byte s i))) (v1 (b64u-val (byte s (fx+ i 1)))))
+                       (cond ((or (fx< v0 0) (fx< v1 0)) (res/Err "dns: invalid DoH base64url character"))
+                             ((not (fx= (fxand v1 15) 0)) (res/Err "dns: non-zero trailing bits in DoH base64url"))
+                             (t (res/Ok (strbuf-to-str (strbuf-push-byte! sb (fxor (fxshl v0 2) (fxshr v1 4)))))))))
+        ((fx= rem 3) (let ((v0 (b64u-val (byte s i))) (v1 (b64u-val (byte s (fx+ i 1)))) (v2 (b64u-val (byte s (fx+ i 2)))))
+                       (cond ((or (fx< v0 0) (fx< v1 0) (fx< v2 0)) (res/Err "dns: invalid DoH base64url character"))
+                             ((not (fx= (fxand v2 3) 0)) (res/Err "dns: non-zero trailing bits in DoH base64url"))
+                             (t (res/Ok (strbuf-to-str (strbuf-push-u16! sb (fxor (fxor (fxshl v0 2) (fxshr v1 4)) (fxshl (fxor (fxshl (fxand v1 15) 4) (fxshr v2 2)) 8)))))))))
         (t (let ((v0 (b64u-val (byte s i))) (v1 (b64u-val (byte s (fx+ i 1))))
                  (v2 (b64u-val (byte s (fx+ i 2)))) (v3 (b64u-val (byte s (fx+ i 3)))))
              (if (or (fx< v0 0) (fx< v1 0) (fx< v2 0) (fx< v3 0)) (res/Err "dns: invalid DoH base64url character")
-               (let* (((s1 !strbuf) (strbuf-push-u16! sb (fxor (fxor (fxshl v0 2) (fxshr v1 4))
-                                                               (fxshl (fxor (fxshl (fxand v1 15) 4) (fxshr v2 2)) 8)))))
+               (let (((s1 !strbuf) (strbuf-push-u16! sb (fxor (fxor (fxshl v0 2) (fxshr v1 4)) (fxshl (fxor (fxshl (fxand v1 15) 4) (fxshr v2 2)) 8)))))
                  (b64u-dec-loop s (fx+ i 4) n (strbuf-push-byte! s1 (fxor (fxshl (fxand v2 3) 6) v3))))))))))
   ;; Encodes msg as RFC 8484 GET ?dns= unpadded base64url parameter using compressed wire format.
   (def (dns-doh-encode-get a) ((msg a)) -> (res/Result str str)

@@ -1061,11 +1061,16 @@
   (let* ((htab-val (rep-str-h1 "\tX" 2500 (strbuf-new 5200)))
          (htab-req (cat "GET / HTTP/1.1\r\nHost: a\r\nX-Test: " htab-val "\r\n\r\n"))
          (chunks-body (cat (rep-str-h1 "1\r\na\r\n" 1500 (strbuf-new 9500)) "0\r\n\r\n"))
+         (chunks-ext-body (cat (rep-str-h1 "1;e=1\r\na\r\n" 1500 (strbuf-new 15500)) "0\r\n\r\n"))
          (d0 (http/http-chunk-decoder-new)))
     (->> f
       (ck "stack-safety: 2500 HTAB header transitions parse cleanly"
         (match (http/http-parse-request htab-req)
           ((res/Ok (http/Complete p)) (fx= (len (http/httprequest-headers p)) 2))
+          (_ nil)))
+      (ck "stack-safety: 1500 whole-buffer chunks with extensions decode cleanly (O(1) Wasm32 stack)"
+        (match (http/http-decode-chunked chunks-ext-body)
+          ((res/Ok (http/Complete c)) (and (fx= (len (http/httpchunked-body c)) 1500) (fx= (http/httpchunked-chunk-count c) 1500)))
           (_ nil)))
       (ck "stack-safety: 1500 streaming chunks decode cleanly"
         (match (http/http-chunk-decoder-feed d0 chunks-body)
@@ -1108,6 +1113,47 @@
     ((null (cdr xs)) (car xs))
     (t (cat (car xs) "\n" (join-fails (cdr xs))))))
 
+;; Targeted regressions: HTTP/1.1 request-smuggling, CL-overflow, obs-fold, bare CR/LF, and fmt-emit-hdrs error handling.
+(def- t-smuggle-cl-overflow-and-fmt ((tl Tally)) -> Tally
+  (let* ((req-err (lambda ((raw str)) -> bool (res/err-p (http/http-parse-request raw))))
+         (req-ok (lambda ((raw str)) -> bool (match (http/http-parse-request raw) ((res/Ok (http/Complete _)) t) (_ nil))))
+         (cl-te "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n")
+         (te-cl "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\nContent-Length: 4\r\n\r\n0\r\n\r\n")
+         (dup-cl-bad "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 4\r\nContent-Length: 5\r\n\r\n12345")
+         (dup-cl-ok "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 4\r\nContent-Length: 4\r\n\r\n1234")
+         (cl-ovf-huge "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 99999999999999999999999999999\r\n\r\n")
+         (cl-ovf-cap "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 999999999\r\n\r\n")
+         (te-nonfinal "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked, gzip\r\n\r\n0\r\n\r\n")
+         (te-dup-ch "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked, chunked\r\n\r\n0\r\n\r\n")
+         (bare-lf "GET / HTTP/1.1\nHost: a\n\n")
+         (bare-cr "GET / HTTP/1.1\r\nHost: a\rX-B: 1\r\n\r\n")
+         (obs-fold "GET / HTTP/1.1\r\nHost: a\r\nX-A: v1\r\n v2\r\n\r\n")
+         (sp-colon "GET / HTTP/1.1\r\nHost : a\r\n\r\n")
+         (fmt-crlf (http/http-format-request "GET" "/" "HTTP/1.1" (list (cons "Host" "a") (cons "X-A" "v1\r\nX-Inject: 1")) ""))
+         (fmt-nul (http/http-format-request "GET" "/" "HTTP/1.1" (list (cons "Host" "a") (cons "X-A" (cat "v" (bytes-byte 0)))) ""))
+         (fmt-cl-mis (http/http-format-request "POST" "/" "HTTP/1.1" (list (cons "Host" "a") (cons "Content-Length" "9")) "abc"))
+         (fmt-cl-te (http/http-format-response "HTTP/1.1" 200 "OK"
+                                               (list (cons "Content-Length" "3") (cons "Transfer-Encoding" "chunked")) "abc"))
+         (fmt-ok (http/http-format-response "HTTP/1.1" 200 "OK" (list (cons "X-Trace" "ok")) "hi")))
+    (->> tl
+      (ck "smuggle: rejects Content-Length + Transfer-Encoding" (funcall req-err cl-te))
+      (ck "smuggle: rejects Transfer-Encoding + Content-Length" (funcall req-err te-cl))
+      (ck "smuggle: rejects conflicting duplicate Content-Length" (funcall req-err dup-cl-bad))
+      (ck "smuggle: accepts identical duplicate Content-Length" (funcall req-ok dup-cl-ok))
+      (ck "cl-overflow: rejects >i64 Content-Length" (funcall req-err cl-ovf-huge))
+      (ck "cl-overflow: rejects Content-Length exceeding max-body-bytes" (funcall req-err cl-ovf-cap))
+      (ck "smuggle: rejects non-final chunked Transfer-Encoding" (funcall req-err te-nonfinal))
+      (ck "smuggle: rejects duplicate chunked Transfer-Encoding" (funcall req-err te-dup-ch))
+      (ck "smuggle: rejects bare LF line endings" (funcall req-err bare-lf))
+      (ck "smuggle: rejects bare CR inside header value" (funcall req-err bare-cr))
+      (ck "smuggle: rejects obs-fold continuation line" (funcall req-err obs-fold))
+      (ck "smuggle: rejects whitespace before header colon" (funcall req-err sp-colon))
+      (ck "fmt-unwrap: rejects CRLF header injection in serializer" (res/err-p fmt-crlf))
+      (ck "fmt-unwrap: rejects NUL byte in header value in serializer" (res/err-p fmt-nul))
+      (ck "fmt-unwrap: rejects mismatched Content-Length in serializer" (res/err-p fmt-cl-mis))
+      (ck "fmt-unwrap: rejects CL + TE conflict in response serializer" (res/err-p fmt-cl-te))
+      (ck "fmt-unwrap: control valid HTTP/1.1 200 OK response succeeds" (res/ok-p fmt-ok)))))
+
 ;; Runs the complete pure HTTP/1.1 test suite and returns ALL_TESTS_PASSED or raises with failure details.
 (def main () -> str
   (let ((tl (->> (make-tally 0 nil)
@@ -1120,7 +1166,8 @@
               (t-audit-regressions)
               (t-r59-regressions)
               (t-stack-safety)
-              (t-ip-literal-host))))
+              (t-ip-literal-host)
+              (t-smuggle-cl-overflow-and-fmt))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED (" (str (tally-n tl)) " checks)")
       (error (cat "http1_test failed (" (str (len (tally-fails tl))) "/" (str (tally-n tl)) "):\n"

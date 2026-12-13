@@ -431,50 +431,51 @@
     (WsGot (frame WsFrame) (next i64))
     (WsFail (code i64) (msg str)))
 
-  ;; 7-octet mask word for phase p (0..3) of the little-endian 32-bit key k.
-  (def- mask-word ((k i64) (p i64)) -> i64
-    (let* ((sh (fxshl p 3))
-           (r (if (fx= p 0) k (fxand (fxor (fxshr k sh) (fxshl k (fx- 32 sh))) 4294967295))))
-      (fxand (fxor r (fxshl r 32)) 72057594037927935)))
+  ;; Masks the trailing 1..3 octets of s[p..end) starting at key phase ph (0..3).
+  (def- mask-tail-bytes ((s str) (p i64) (end i64) (ph i64) (k32 i64) (sb !strbuf)) -> !strbuf
+    (if (fx>= p end)
+      sb
+      (mask-tail-bytes s (fx+ p 1) end (fxand (fx+ ph 1) 3) k32
+                       (strbuf-push-byte! sb (fxxor (byte s p) (fxand (fxshr k32 (fxshl ph 3)) 255))))))
 
-  ;; Masks the tail s[p..end) starting at key phase ph (0..3): 7-octet words, 4-octet word, then single octets.
-  (def- mask-tail ((s str) (p i64) (end i64) (ph i64) (k i64) (sb !strbuf)) -> !strbuf
+  ;; Masks the tail s[p..end) starting at key phase 0: 8-octet u64 words, 4-octet word, then single octets.
+  (def- mask-tail ((s str) (p i64) (end i64) (k32 i64) (sb !strbuf)) -> !strbuf
     (cond
-      ((fx<= (fx+ p 7) end)
-       (mask-tail s (fx+ p 7) end (fxand (fx+ ph 3) 3) k
-                  (strbuf-push-u56! sb (fxxor (bytes-u56-at s p) (mask-word k ph)))))
+      ((fx<= (fx+ p 8) end)
+       (let ((k64 (u64-or k32 (u64-shl k32 32))))
+         (mask-tail s (fx+ p 8) end k32 (strbuf-push-u64! sb (u64-xor (bytes-u64-at s p) k64)))))
       ((fx<= (fx+ p 4) end)
-       (mask-tail s (fx+ p 4) end ph k
-                  (strbuf-push-u32! sb (fxxor (bytes-u32-at s p) (fxand (mask-word k ph) 4294967295)))))
-      ((fx< p end)
-       (mask-tail s (fx+ p 1) end (fxand (fx+ ph 1) 3) k
-                  (strbuf-push-byte! sb (fxxor (byte s p) (fxand (fxshr k (fxshl ph 3)) 255)))))
-      (t sb)))
+       (mask-tail-bytes s (fx+ p 4) end 0 k32 (strbuf-push-u32! sb (fxxor (bytes-u32-at s p) k32))))
+      (t (mask-tail-bytes s p end 0 k32 sb))))
 
-  ;; 64-bit SWAR body: 32 octets (four aligned 8-octet words, zero phase rotation) per step with 1 constant u64 key.
-  ;; Local u64 intermediates (bytes-u64-at -> u64-xor -> strbuf-push-u64!) lower to unboxed 64-bit GPR ops.
-  (def- mask-32 ((s str) (p i64) (lim i64) (k i64) (sb !strbuf)) -> !strbuf
+  ;; 8-byte SWAR masking body: 64 octets (eight unboxed 64-bit XORs with replicated key k64 = k32 | (k32 << 32)) per step.
+  (def- mask-64 ((s str) (p i64) (lim i64) (k32 i64) (sb !strbuf)) -> !strbuf
     (if (fx> p lim)
-      (mask-tail s p (fx+ lim 32) 0 k sb)
-      (let* ((k64 (u64-or (u64 k) (u64-shl (u64 k) 32)))
+      (mask-tail s p (fx+ lim 64) k32 sb)
+      (let* ((k64 (u64-or k32 (u64-shl k32 32)))
              ((s1 !strbuf) (strbuf-push-u64! sb (u64-xor (bytes-u64-at s p) k64)))
              ((s2 !strbuf) (strbuf-push-u64! s1 (u64-xor (bytes-u64-at s (fx+ p 8)) k64)))
-             ((s3 !strbuf) (strbuf-push-u64! s2 (u64-xor (bytes-u64-at s (fx+ p 16)) k64))))
-        (mask-32 s (fx+ p 32) lim k (strbuf-push-u64! s3 (u64-xor (bytes-u64-at s (fx+ p 24)) k64))))))
+             ((s3 !strbuf) (strbuf-push-u64! s2 (u64-xor (bytes-u64-at s (fx+ p 16)) k64)))
+             ((s4 !strbuf) (strbuf-push-u64! s3 (u64-xor (bytes-u64-at s (fx+ p 24)) k64)))
+             ((s5 !strbuf) (strbuf-push-u64! s4 (u64-xor (bytes-u64-at s (fx+ p 32)) k64)))
+             ((s6 !strbuf) (strbuf-push-u64! s5 (u64-xor (bytes-u64-at s (fx+ p 40)) k64)))
+             ((s7 !strbuf) (strbuf-push-u64! s6 (u64-xor (bytes-u64-at s (fx+ p 48)) k64))))
+        (mask-64 s (fx+ p 64) lim k32 (strbuf-push-u64! s7 (u64-xor (bytes-u64-at s (fx+ p 56)) k64))))))
 
   ;; Appends s[base..base+n) XORed with 32-bit little-endian key k into sb.
   (def- push-masked ((sb !strbuf) (s str) (base i64) (n i64) (k i64)) -> !strbuf
     (cond
       ((fx= n 0) sb)
       ((fx= k 0) (strbuf-push-slice! sb s base (fx+ base n)))
-      (t (mask-32 s base (fx- (fx+ base n) 32) k sb))))
+      ((fx>= n 64) (mask-64 s base (fx- (fx+ base n) 64) k sb))
+      (t (mask-tail s base (fx+ base n) k sb))))
 
   ;; XORs s[base..base+n) with the 4-octet key (as a little-endian word k), key phase 0 at base.
   (def- mask-run ((s str) (base i64) (n i64) (k i64)) -> str
     (cond
       ((fx= n 0) "")
       ((fx= k 0) (if (and (fx= base 0) (fx= n (len s))) s (sub s base (fx+ base n))))
-      (t (strbuf-to-str (mask-32 s base (fx- (fx+ base n) 32) k (strbuf-new (fx+ n 8)))))))
+      (t (strbuf-to-str (push-masked (strbuf-new n) s base n k)))))
 
   ;; Tail XOR masking from u8-vec src[p..end) into dst[dp..) starting at key phase ph (0..3).
   (def- mask-u8-tail ((dst !u8-vec) (dp i64) (src u8-vec) (p i64) (end i64) (ph i64) (k i64)) -> !u8-vec
@@ -626,8 +627,9 @@
   (def ws-frame-encode-span ((fin bool) (rsv i64) (op i64) (s str) (start i64) (end i64) (key str)) -> str
     (if (or (fx< start 0) (fx< end start) (fx> end (len s)))
       ""
-      (let ((n (fx- end start)))
-        (strbuf-to-str (push-frame-span (strbuf-new (fx+ n (if (fx= (len key) 4) 22 14))) fin rsv op s start end key)))))
+      (let* ((n (fx- end start))
+             (hl (fx+ (cond ((fx< n 126) 2) ((fx< n 65536) 4) (t 10)) (if (fx= (len key) 4) 4 0))))
+        (strbuf-to-str (push-frame-span (strbuf-new (fx+ n hl)) fin rsv op s start end key)))))
 
   ;; Encodes one frame; key is "" for an unmasked frame or 4 octets to mask it. The length always uses the minimal
   ;; form.
