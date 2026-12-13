@@ -706,6 +706,49 @@
     (xa-try (lambda () (sys-exec (list "rm" "-rf" "--" d1) "")))
     t))
 
+;; Regression: WAL recovery dense loops (collect-post-snap-dense and drop-after-dense) must not
+;; wrap (fx+ idx 1) to -2^60 into an infinite loop when entry indices hit the 61-bit max 2^60 - 1.
+(def- test-wal-u60-max-wrap-regress ((base-dir str)) -> bool (!io !fs !exec !actors !try)
+  (let* ((d1 (cat base-dir "/u60_wrap_collect"))
+         (d2 (cat base-dir "/u60_wrap_trunc"))
+         (big 1152921504606846975)
+         (e-big (rs/make-walentry 1 big 'put "k" "v" ""))
+         (st1 (rs/raft-store-actor-start d1))
+         (st2 (rs/raft-store-actor-start d2))
+         (me (self)))
+    ;; 1. collect-post-snap-dense at hi == 2^60 - 1
+    (send st1 (rs/StoreInitNode 0 (list 0) me))
+    (recv-match ((rs/StoreRecRes _) t))
+    (send st1 (rs/StoreAppend 0 (list e-big) me))
+    (recv-match ((rs/StoreAck _ _) t))
+    (send st1 (rs/StoreSaveSnap 0 1 nil (list 0) (fx- big 1) 1 (list 0) (map "a" "b") (list e-big) me))
+    (recv-match ((rs/StoreAck _ _) t))
+    (send st1 (rs/StoreShutdown me))
+    (recv-match ((rs/StoreAck _ _) t))
+    (match (rs/raft-store-recover-dir (rs/raft-store-node-dir d1 0) (list 0))
+      ((Ok rec)
+       (check "u60-wrap collect recovers 1 entry at 2^60-1"
+         (and (fx= (len (rs/raftrecovered-entries rec)) 1)
+              (fx= (rs/walentry-index (car (rs/raftrecovered-entries rec))) big))))
+      ((Err e) (error (cat "FAIL u60-wrap collect: " e))))
+    ;; 2. drop-after-dense at hi == 2^60 - 1 via StoreTruncate
+    (send st2 (rs/StoreInitNode 0 (list 0) me))
+    (recv-match ((rs/StoreRecRes _) t))
+    (send st2 (rs/StoreAppend 0 (list e-big) me))
+    (recv-match ((rs/StoreAck _ _) t))
+    (send st2 (rs/StoreTruncate 0 (fx- big 1) me))
+    (recv-match ((rs/StoreAck _ _) t))
+    (send st2 (rs/StoreShutdown me))
+    (recv-match ((rs/StoreAck _ _) t))
+    (match (rs/raft-store-recover-dir (rs/raft-store-node-dir d2 0) (list 0))
+      ((Ok rec)
+       (check "u60-wrap truncate drops entry at 2^60-1 cleanly"
+         (fx= (len (rs/raftrecovered-entries rec)) 0)))
+      ((Err e) (error (cat "FAIL u60-wrap truncate: " e))))
+    (xa-try (lambda () (sys-exec (list "rm" "-rf" "--" d1) "")))
+    (xa-try (lambda () (sys-exec (list "rm" "-rf" "--" d2) "")))
+    t))
+
 ;; Entry point.
 (def xa-cli-main () -> i64 (!io !fs !exec !actors !try)
   (let* ((base (cat "/tmp/alien_w11e_raft_" (str (sys-time-ns))))
@@ -716,6 +759,7 @@
     (test-r3-wal-chain-and-scale base)
     (test-wal-index-gap-and-u60-hardening base)
     (test-wal-meta-monotonicity-and-node-id base)
+    (test-wal-u60-max-wrap-regress base)
     (test-h1-durability-errors base)
     (test-h3-rollback-across-restart base)
     (test-m4-removed-server-no-disruption)

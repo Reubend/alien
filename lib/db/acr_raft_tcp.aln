@@ -46,6 +46,8 @@
   (def RAFT-ST-NOT-FOUND () -> i64 2)
   ;; Client RPC reply status: internal or protocol error.
   (def RAFT-ST-ERR () -> i64 3)
+  ;; Exclusive upper bound on Raft terms and log indices so index + 1 / term + 1 never wraps 61-bit fixnums.
+  (def- RAFT-MAX-IDX () -> i64 1152921504606846974)
 
   ;; Single replicated Raft log entry carrying WAL-encoded TxnOp payload bytes.
   (struct RaftLogRec
@@ -587,12 +589,13 @@
             (fx>= (fd-fsync-dir dir) 0)
             nil)))))
 
-  ;; Collect retained RaftLogRec entries in [from..to] in ascending index order.
+  ;; Collect retained RaftLogRec entries in [from..to] in ascending index order (wrap-safe at -2^60).
   (def- collect-log-range ((lg (map i64 RaftLogRec)) (from i64) (to i64)
                             (acc (list RaftLogRec))) -> (list RaftLogRec)
     (if (fx< to from)
       acc
-      (collect-log-range lg from (fx- to 1) (if (has lg to) (cons (get lg to) acc) acc))))
+      (let ((acc1 (if (has lg to) (cons (get lg to) acc) acc)))
+        (if (fx= to from) acc1 (collect-log-range lg from (fx- to 1) acc1)))))
 
   ;; Replay valid CRC32C-checked log frames from raft_log.bin buffer s starting at off, returning the last valid offset.
   (def- replay-log-frames ((s str) (off i64) (n i64) (lg (map i64 RaftLogRec))
@@ -633,7 +636,9 @@
                    (ltm (vec-ref r 2))
                    (voff (vec-ref r 3)))
               (if (fx< voff (len s))
-                (if (rewrite-log-file dir lg (fx+ sidx 1) lidx)
+                (if (if (fx< sidx lidx)
+                      (rewrite-log-file dir lg (fx+ sidx 1) lidx)
+                      (rewrite-log-file dir (map) 1 0))
                   (res/Ok (vec lg lidx ltm))
                   (res/Err "raft_log.bin torn-tail truncate failed"))
                 (res/Ok (vec lg lidx ltm)))))))))
@@ -897,37 +902,42 @@
 
   ;; Transition candidate to leader, append Figure 8 no-op entry, and broadcast heartbeats.
   (def- become-leader ((ns NodeState) (core-pid (pid CoreMsg))) -> NodeState (!io !fs !try !actors)
-    (let* ((n (vec-len (nodestate-ports ns)))
-           (nidx (fx+ (nodestate-last-idx ns) 1))
-           (tm (nodestate-term ns))
-           (noop (make-raftlogrec tm nidx (RAFT-OP-NOOP) 0 0 "")))
-      (if (not (append-log-file (nodestate-dir ns) (list noop)))
-        (step-down ns tm -1)
-        (let* ((pr (init-leader-maps 0 n nidx (map) (map)))
-               (ns1 (nodestate-with-role
-                      (nodestate-with-leader-id
-                        (nodestate-with-log
-                          (nodestate-with-last-idx
-                            (nodestate-with-last-term
-                              (nodestate-with-next-idx
-                                (nodestate-with-match-idx
-                                  (nodestate-with-in-flight
-                                    (nodestate-with-idle-ticks ns 0) (map))
-                                  (put (cdr pr) (nodestate-id ns) nidx))
-                                (car pr))
-                              tm) nidx)
-                          (put (nodestate-log ns) nidx noop))
-                        (nodestate-id ns)) 'leader)))
-          (broadcast-append ns1 core-pid 0 n)))))
+    (if (fx>= (nodestate-last-idx ns) (RAFT-MAX-IDX))
+      (step-down ns (nodestate-term ns) -1)
+      (let* ((n (vec-len (nodestate-ports ns)))
+             (nidx (fx+ (nodestate-last-idx ns) 1))
+             (tm (nodestate-term ns))
+             (noop (make-raftlogrec tm nidx (RAFT-OP-NOOP) 0 0 "")))
+        (if (not (append-log-file (nodestate-dir ns) (list noop)))
+          (step-down ns tm -1)
+          (let* ((pr (init-leader-maps 0 n nidx (map) (map)))
+                 (ns1 (nodestate-with-role
+                        (nodestate-with-leader-id
+                          (nodestate-with-log
+                            (nodestate-with-last-idx
+                              (nodestate-with-last-term
+                                (nodestate-with-next-idx
+                                  (nodestate-with-match-idx
+                                    (nodestate-with-in-flight
+                                      (nodestate-with-idle-ticks ns 0) (map))
+                                    (put (cdr pr) (nodestate-id ns) nidx))
+                                  (car pr))
+                                tm) nidx)
+                            (put (nodestate-log ns) nidx noop))
+                          (nodestate-id ns)) 'leader)))
+            (broadcast-append ns1 core-pid 0 n))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 7. Peer RPC Handlers (RequestVote, AppendEntries, InstallSnapshot)
   ;; ---------------------------------------------------------------------------
 
-  ;; Handle an inbound RequestVote RPC and return (updated-state . RVResp); rejects non-positive terms.
+  ;; Handle an inbound RequestVote RPC and return (updated-state . RVResp); rejects non-positive terms,
+  ;; negative candidate IDs (which would alias voted-for = -1 and permit double-voting), and out-of-range fields.
   (def- handle-rv-req ((ns NodeState) (tm i64) (cid i64) (lidx i64) (ltm i64))
       -> (pair NodeState RaftTcpRpc) (!fs !try !actors)
-    (if (fx<= tm 0)
+    (if (or (fx<= tm 0) (fx>= tm (RAFT-MAX-IDX)) (fx< cid 0)
+            (fx< lidx 0) (fx>= lidx (RAFT-MAX-IDX)) (fx< ltm 0) (fx> ltm tm)
+            (and (fx= lidx 0) (not (fx= ltm 0))) (and (fx> lidx 0) (fx<= ltm 0)))
       (cons ns (RVResp (nodestate-term ns) nil (nodestate-id ns)))
       (let ((ns1 (if (fx> tm (nodestate-term ns)) (step-down ns tm -1) ns)))
         (if (not (fx= tm (nodestate-term ns1)))
@@ -944,11 +954,12 @@
                 (cons ns1 (RVResp (nodestate-term ns1) nil (nodestate-id ns1))))
               (cons ns1 (RVResp (nodestate-term ns1) nil (nodestate-id ns1)))))))))
 
-  ;; Drop log entries strictly after keep-idx from map lg.
+  ;; Drop log entries strictly after keep-idx from map lg (wrap-safe at 2^60 - 1).
   (def- drop-log-after ((lg (map i64 RaftLogRec)) (i i64) (hi i64)) -> (map i64 RaftLogRec)
     (if (fx> i hi)
       lg
-      (drop-log-after (if (has lg i) (del lg i) lg) (fx+ i 1) hi)))
+      (let ((lg1 (if (has lg i) (del lg i) lg)))
+        (if (fx= i hi) lg1 (drop-log-after lg1 (fx+ i 1) hi)))))
 
   ;; Merge AppendEntries entries into local log, returning #(log last-idx last-term truncated new-list).
   (def- merge-ae-entries ((ns NodeState) (es (list RaftLogRec)) (lg (map i64 RaftLogRec))
@@ -974,7 +985,7 @@
                              trunc (cons e added)))))))
 
   ;; Check AppendEntries entries are contiguous from want, carry valid monotonic terms in [prev-tm..max-tm],
-  ;; and never conflict with already-committed local entries (idx <= commit-idx).
+  ;; stay below RAFT-MAX-IDX, and never conflict with already-committed local entries (idx <= commit-idx).
   (def- ae-entries-valid-p ((ns NodeState) (es (list RaftLogRec)) (want i64) (prev-tm i64) (max-tm i64)) -> bool
     (if (null es)
       t
@@ -982,23 +993,26 @@
              (idx (raftlogrec-index e))
              (etm (raftlogrec-term e)))
         (cond
-          ((or (not (fx= idx want)) (fx<= etm 0) (fx< etm prev-tm) (fx> etm max-tm)) nil)
+          ((or (not (fx= idx want)) (fx>= idx (RAFT-MAX-IDX)) (fx<= etm 0) (fx< etm prev-tm) (fx> etm max-tm)) nil)
           ((and (fx<= idx (nodestate-commit-idx ns)) (not (fx= (term-at ns idx) etm))) nil)
           (t (ae-entries-valid-p ns (cdr es) (fx+ want 1) etm max-tm))))))
 
   ;; Raft Figure 2 check: the prev entry must exist locally (snapshot boundary to log end) with term ptm,
   ;; and entries must run consecutively from pidx + 1 with valid monotonic terms and zero committed conflicts.
   (def- ae-prev-match-p ((ns NodeState) (tm i64) (pidx i64) (ptm i64) (es (list RaftLogRec))) -> bool
-    (let ((local-ptm (term-at ns pidx)))
-      (and (fx>= pidx (nodestate-snap-idx ns)) (fx>= local-ptm 0) (fx= local-ptm ptm)
-           (ae-entries-valid-p ns es (fx+ pidx 1) ptm tm))))
+    (if (or (fx< pidx 0) (fx>= pidx (RAFT-MAX-IDX)) (fx< ptm 0) (fx> ptm tm))
+      nil
+      (let ((local-ptm (term-at ns pidx)))
+        (and (fx>= pidx (nodestate-snap-idx ns)) (fx>= local-ptm 0) (fx= local-ptm ptm)
+             (ae-entries-valid-p ns es (fx+ pidx 1) ptm tm)))))
 
   ;; Handle an inbound AppendEntries RPC and return (updated-state . AEResp). Per Raft Figure 2, success
   ;; reports and commits only through the last entry this RPC verified (prev-idx + entry count), never a stale tail.
   (def- handle-ae-req ((ns NodeState) (tm i64) (lid i64) (pidx i64) (ptm i64)
                        (lc i64) (rnd i64) (es (list RaftLogRec)))
       -> (pair NodeState RaftTcpRpc) (!fs !try !actors)
-    (if (or (fx<= tm 0) (fx< tm (nodestate-term ns)))
+    (if (or (fx<= tm 0) (fx>= tm (RAFT-MAX-IDX)) (fx< tm (nodestate-term ns))
+            (fx< pidx 0) (fx>= pidx (RAFT-MAX-IDX)) (fx< lc 0) (fx>= lc (RAFT-MAX-IDX)))
       (cons ns (AEResp (nodestate-term ns) nil (nodestate-last-idx ns) (nodestate-id ns) rnd))
       (let* ((ns1 (if (or (fx> tm (nodestate-term ns)) (not (eq (nodestate-role ns) 'follower)))
                     (step-down ns tm lid)
@@ -1052,13 +1066,14 @@
   ;; per Raft Figure 13 Steps 6-7.
   (def- handle-snap-req ((ns NodeState) (tm i64) (lid i64) (sidx i64) (stm i64)
                          (rnd i64) (crc i64) (rows (list str))) -> (pair NodeState RaftTcpRpc) (!fs !try !actors)
-    (if (fx< tm (nodestate-term ns))
+    (if (or (fx<= tm 0) (fx>= tm (RAFT-MAX-IDX)) (fx< tm (nodestate-term ns))
+            (fx<= sidx 0) (fx>= sidx (RAFT-MAX-IDX)) (fx< stm 0) (fx> stm tm))
       (cons ns (SnapResp (nodestate-term ns) nil (nodestate-snap-idx ns) (nodestate-id ns) rnd))
       (let* ((ns1 (nodestate-with-idle-ticks (step-down ns tm lid) 0))
              (floor-idx (max-i64 (nodestate-snap-idx ns1)
                           (max-i64 (nodestate-commit-idx ns1) (nodestate-applied-idx ns1)))))
         (cond
-          ((or (not (fx= (nodestate-term ns1) tm)) (fx< stm 0) (fx> stm tm)
+          ((or (not (fx= (nodestate-term ns1) tm))
                (not (fx= crc (raft-tcp-snap-rows-crc rows))))
            (cons ns1 (SnapResp (nodestate-term ns1) nil (nodestate-snap-idx ns1) (nodestate-id ns1) rnd)))
           ((fx<= sidx floor-idx)
@@ -1088,7 +1103,9 @@
                        (lg2 (if keep-suffix
                               (collect-log-map (nodestate-log ns1) (fx+ sidx 1) new-lidx (map))
                               (map)))
-                       (log-ok (rewrite-log-file (nodestate-dir ns1) lg2 (fx+ sidx 1) new-lidx))
+                       (log-ok (if keep-suffix
+                                 (rewrite-log-file (nodestate-dir ns1) lg2 (fx+ sidx 1) new-lidx)
+                                 (rewrite-log-file (nodestate-dir ns1) lg2 1 0)))
                        (meta-ok (and log-ok
                                      (save-raft-meta (nodestate-dir ns1) (nodestate-term ns1)
                                                      (nodestate-voted-for ns1) sidx stm sidx))))
@@ -1106,12 +1123,13 @@
                                            new-ltm) new-lidx) stm) sidx) lg2) ddb1)))
                       (cons ns2 (SnapResp (nodestate-term ns2) t sidx (nodestate-id ns2) rnd)))))))))))))
 
-  ;; Copy log entries in [from..to] into a fresh map.
+  ;; Copy log entries in [from..to] into a fresh map (wrap-safe at 2^60 - 1).
   (def- collect-log-map ((lg (map i64 RaftLogRec)) (from i64) (to i64)
                          (acc (map i64 RaftLogRec))) -> (map i64 RaftLogRec)
     (if (fx> from to)
       acc
-      (collect-log-map lg (fx+ from 1) to (if (has lg from) (put acc from (get lg from)) acc))))
+      (let ((acc1 (if (has lg from) (put acc from (get lg from)) acc)))
+        (if (fx= from to) acc1 (collect-log-map lg (fx+ from 1) to acc1)))))
 
   ;; ---------------------------------------------------------------------------
   ;; 8. Leader Commit Advancement, ReadIndex & Peer Reply Handling
@@ -1177,6 +1195,7 @@
         (match resp
           ((RVResp tm granted _)
            (cond
+             ((or (fx<= tm 0) (fx>= tm (RAFT-MAX-IDX))) ns0)
              ((fx> tm (nodestate-term ns0)) (step-down ns0 tm -1))
              ((and (eq (nodestate-role ns0) 'candidate) (fx= tm (nodestate-term ns0)) granted)
               (let* ((vs (put (nodestate-votes ns0) from-id t))
@@ -1185,6 +1204,7 @@
              (t ns0)))
           ((AEResp tm ok midx _ rnd)
            (cond
+             ((or (fx<= tm 0) (fx>= tm (RAFT-MAX-IDX))) ns0)
              ((fx> tm (nodestate-term ns0)) (step-down ns0 tm -1))
              ((not (and (eq (nodestate-role ns0) 'leader) (fx= tm (nodestate-term ns0)))) ns0)
              (ok
@@ -1204,11 +1224,13 @@
                 (if (fx< nm (nodestate-last-idx ns3)) (send-append-to-peer ns3 core-pid from-id) ns3)))
              (t
               (let* ((cur-nx (if (has (nodestate-next-idx ns0) from-id) (get (nodestate-next-idx ns0) from-id) 1))
-                     (nx1 (max-i64 1 (min-i64 (fx- cur-nx 1) (fx+ midx 1))))
+                     (hint (cond ((fx< midx 0) 1) ((fx>= midx (RAFT-MAX-IDX)) (RAFT-MAX-IDX)) (t (fx+ midx 1))))
+                     (nx1 (max-i64 1 (min-i64 (fx- cur-nx 1) hint)))
                      (ns1 (nodestate-with-next-idx ns0 (put (nodestate-next-idx ns0) from-id nx1))))
                 (send-append-to-peer ns1 core-pid from-id)))))
           ((SnapResp tm ok sidx _ rnd)
            (cond
+             ((or (fx<= tm 0) (fx>= tm (RAFT-MAX-IDX))) ns0)
              ((fx> tm (nodestate-term ns0)) (step-down ns0 tm -1))
              ((not (and (eq (nodestate-role ns0) 'leader) (fx= tm (nodestate-term ns0)))) ns0)
              (ok
@@ -1251,6 +1273,8 @@
     (cond
       ((not (eq (nodestate-role ns) 'leader))
        (let ((_ (send reply-to (ClientResp (RAFT-ST-NOT-LEADER) (nodestate-leader-id ns) "")))) ns))
+      ((fx>= (nodestate-last-idx ns) (RAFT-MAX-IDX))
+       (let ((_ (send reply-to (ClientResp (RAFT-ST-ERR) (nodestate-leader-id ns) "")))) ns))
       ((not (client-write-valid-p (stor/diskdb-snap (nodestate-ddb ns)) opk tid pk rb))
        (let ((_ (send reply-to (ClientResp (RAFT-ST-ERR) (nodestate-leader-id ns) "")))) ns))
       (t
@@ -1319,7 +1343,7 @@
       (if (eq (nodestate-role ns) 'leader)
         (broadcast-append ns core-pid 0 n)
         (let ((ticks (fx+ (nodestate-idle-ticks ns) 1)))
-          (if (fx< ticks (election-timeout-ticks ns))
+          (if (or (fx< ticks (election-timeout-ticks ns)) (fx>= (nodestate-term ns) (RAFT-MAX-IDX)))
             (nodestate-with-idle-ticks ns ticks)
             (let ((ntm (fx+ (nodestate-term ns) 1))
                   (me (nodestate-id ns)))

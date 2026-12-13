@@ -564,6 +564,27 @@
            (raft/raft-majority 1152921504606846975 1152921504606846975)
            (not (raft/raft-majority 2 4))
            (not (raft/raft-majority 5 0))))
+    ;; Regression: 61-bit fixnum ceiling and negative bounds in RequestVote, InstallSnapshot,
+    ;; AppendEntries, client-append, log-entries, and append-reply backoff.
+    (let* ((big 1152921504606846975)
+           (rv-neg-idx (raft/raft-request-vote f0 1 2 1 -5))
+           (rv-neg-cand (raft/raft-request-vote f0 -1 2 0 0))
+           (rv-big-term (raft/raft-request-vote f0 1 big 0 0))
+           (snap-big (raft/raft-install-snapshot f0 1 big 1 (map "k" "v")))
+           (ae-big (raft/raft-append-entries f0 1 big 1 nil big))
+           (l-cap (raft/raft-make-node 0 1 'leader nil nil 0 big 1))
+           (l-app (raft/raft-client-append l-cap (vec 'put "k" "v" "")))
+           (l-rep (raft/raft-handle-append-reply l-cap 1 1 nil big 3)))
+      (assert-ok "bounds: request-vote rejects negative last-index, negative candidate, and 2^60-1 term"
+        (and (not (cdr rv-neg-idx)) (not (cdr rv-neg-cand)) (not (cdr rv-big-term))))
+      (assert-ok "bounds: install-snapshot rejects 2^60-1 index without corrupting state"
+        (and (not (cdr snap-big)) (fx= (raft/raftnodestate-snapshot-index (car snap-big)) 0)))
+      (assert-ok "bounds: append-entries rejects 2^60-1 prev-index" (not (cdr ae-big)))
+      (assert-ok "bounds: log-entries at 2^60-1 terminates cleanly" (null (raft/raft-log-entries l-cap)))
+      (assert-ok "bounds: client-append at 2^60-1 does not wrap negative"
+        (fx= (raft/raftnodestate-last-index l-app) big))
+      (assert-ok "bounds: failed append-reply with 2^60-1 hint does not wrap negative"
+        (fx>= (get-or (raft/raftnodestate-next-index l-rep) 1 0) 1)))
     t))
 
 ;; Regression: stopped Raft cluster RPCs (await-leader, leader, kv-put, double stop) fast-fail with zero stale mail.
