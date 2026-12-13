@@ -410,7 +410,22 @@
          (b-ob (at (gb/oblivioustree-bins (at (gb/gbdtmodel-trees m-ex-ob) 0)) 0))
          (b-lw (at (gb/leaftree-bin (at (gb/leafgbdtmodel-trees m-ex-lw) 0)) 0))
          (_23 (assert-true (fx= b-ob 1) "extreme-gh-oblivious-pure-split"))
-         (_24 (assert-true (fx= b-lw 1) "extreme-gh-leafwise-pure-split")))
+         (_24 (assert-true (fx= b-lw 1) "extreme-gh-leafwise-pure-split"))
+         ;; 8. Extreme MSE residual overflow (y=+-1e308, base-margin=-+1e308): exact finite Newton steps (no NaN)
+         ;;    and fail-closed overflow error when lr forces a non-finite leaf update.
+         (x2 (mk-f64 (list 1.0 2.0)))
+         (y2 (mk-f64 (list 1e308 -1e308)))
+         (w2 (mk-f64 (list 1.0 1.0)))
+         (m2 (mk-f64 (list -1e308 1e308)))
+         (cfg-ov (gb/make-gbdtcfg 2 2 4 0.1 1.0 0.1 1.0 1 42))
+         (p-ov-ob (gb/gbdt-predict-margin (gb/gbdt-fit-margin x2 y2 w2 2 1 m2 cfg-ov) x2 2 m2))
+         (p-ov-lw (gb/gbdt-predict-leafwise-margin (gb/gbdt-fit-leafwise-margin x2 y2 w2 2 1 m2 4 cfg-ov) x2 2 m2))
+         (_25 (assert-near (f64-vec-ref p-ov-ob 0) -8.05e307 1e296 "extreme-mse-overflow-oblivious-row0"))
+         (_26 (assert-near (f64-vec-ref p-ov-ob 1) 8.05e307 1e296 "extreme-mse-overflow-oblivious-row1"))
+         (_27 (assert-near (f64-vec-ref p-ov-lw 0) -8.05e307 1e296 "extreme-mse-overflow-leafwise-row0"))
+         (_28 (assert-near (f64-vec-ref p-ov-lw 1) 8.05e307 1e296 "extreme-mse-overflow-leafwise-row1"))
+         (_29 (assert-err-prefix "extreme-mse-leaf-overflow" "gbdt-fit: leaf update overflowed finite f64 range"
+                (lambda () (gb/gbdt-fit-margin x2 y2 w2 2 1 m2 (gb/make-gbdtcfg 1 1 4 100.0 1.0 0.1 1.0 1 42))))))
     0))
 
 (def main () -> str !try

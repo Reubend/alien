@@ -48,12 +48,20 @@
       ((or (equal dt "BOOL") (equal dt "U8") (equal dt "I8") (equal dt "F8_E4M3") (equal dt "F8_E5M2")) 1)
       (t 0)))
 
-  ;; Element count of a shape in 48-bit checked arithmetic (-1 on overflow; 1 for a scalar).
-  (def st-numel ((shape (list i64))) -> i64
+  ;; Tail loop for st-numel: checks every dim in [0, 2^48) and non-zero subproducts under 2^48 symmetrically.
+  (def- st-numel-loop ((shape (list i64)) (prod i64) (has-zero bool)) -> i64
     (if (null shape)
-      1
-      (let ((rest (st-numel (cdr shape))))
-        (if (fx< rest 0) -1 (ad/mul48 (car shape) rest)))))
+      (if has-zero 0 prod)
+      (let ((d (car shape)))
+        (cond
+          ((or (fx< d 0) (fx>= d (ad/value-limit))) -1)
+          ((fx= d 0) (st-numel-loop (cdr shape) prod t))
+          (t (let ((p (ad/mul48 prod d)))
+               (if (fx< p 0) -1 (st-numel-loop (cdr shape) p has-zero))))))))
+
+  ;; Element count of a shape in 48-bit checked arithmetic (-1 on overflow or negative dim; 1 for a scalar).
+  (def st-numel ((shape (list i64))) -> i64
+    (st-numel-loop shape 1 nil))
 
   ;; Pure in-memory byte-range reader ("" when the range leaves the buffer).
   (def st-buf-reader ((b str)) -> (fn (i64 i64) str)

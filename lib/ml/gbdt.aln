@@ -321,13 +321,28 @@
         (grad-hess-log preds y w (f64-vec-set g i gi) (f64-vec-set h i hi) (fx+ i 1) n
           (if (f64> gi gmax) gi gmax) (if (f64< gi gmin) gi gmin)))))
 
-  ;; Dispatch gradient/Hessian pass by loss tag; returns #(g h max|g|).
+  ;; Fill 0.25-scaled MSE gradients when unscaled w[i]*(f[i]-y[i]) overflows f64; returns #(g w max|g| 4.0).
+  (def- grad-hess-mse-scaled ((preds f64-vec) (y f64-vec) (w f64-vec)
+                              (g !f64-vec) (i i64) (n i64) (gmax f64) (gmin f64)) -> vec
+    (if (fx>= i n)
+      (vec g w (if (f64> (f64- 0.0 gmin) gmax) (f64- 0.0 gmin) gmax) 4.0)
+      (let ((gi (f64* (f64-vec-ref w i)
+                      (f64- (f64* 0.25 (f64-vec-ref preds i)) (f64* 0.25 (f64-vec-ref y i))))))
+        (grad-hess-mse-scaled preds y w (f64-vec-set g i gi) (fx+ i 1) n
+          (if (f64> gi gmax) gi gmax) (if (f64< gi gmin) gi gmin)))))
+
+  ;; Dispatch gradient/Hessian pass by loss tag; returns #(g h max|g| g-pre).
   (def- grad-hess-pass ((preds f64-vec) (y f64-vec) (w f64-vec) (loss i64) (n i64)) -> vec
     (let (((g0 !f64-vec) (f64-vec-make n 0.0)))
       (if (fx= loss 1)
-        (grad-hess-mse preds y w g0 0 n 0.0 0.0)
-        (let (((h0 !f64-vec) (f64-vec-make n 0.0)))
-          (grad-hess-log preds y w g0 h0 0 n 0.0 0.0)))))
+        (let ((r (grad-hess-mse preds y w g0 0 n 0.0 0.0)))
+          (if (f64-finite-p (at r 2))
+            (vec (at r 0) (at r 1) (at r 2) 1.0)
+            (let (((gs !f64-vec) (f64-vec-make n 0.0)))
+              (grad-hess-mse-scaled preds y w gs 0 n 0.0 0.0))))
+        (let* (((h0 !f64-vec) (f64-vec-make n 0.0))
+               (r (grad-hess-log preds y w g0 h0 0 n 0.0 0.0)))
+          (vec (at r 0) (at r 1) (at r 2) 1.0)))))
 
   (def- accum-leaf-totals ((leaf-id i64-vec) (g f64-vec) (h f64-vec)
                             (lg !f64-vec) (lh !f64-vec) (i i64) (n i64)) -> vec
@@ -431,18 +446,20 @@
         (advance-leaf-ids qmat src (i64-vec-set dst i (fx+ (fx* lf 2) bit))
           col-off cut (fx+ i 1) n))))
 
-  ;; Compute Newton leaf values -lr * (lg / (lh + l2)) * g-scale with zero-Hessian guard.
+  ;; Compute Newton leaf values -lr * (lg / (lh + l2)) * g-scale * g-pre with zero-Hessian and overflow guards.
   (def- compute-leaf-vals ((lg f64-vec) (lh f64-vec) (out !f64-vec)
-                           (lr f64) (l2 f64) (min-h f64) (g-scale f64)
+                           (lr f64) (l2 f64) (min-h f64) (g-scale f64) (g-pre f64)
                            (lf i64) (n-leaves i64)) -> f64-vec
     (if (fx>= lf n-leaves)
       out
       (let* ((hi (f64-vec-ref lh lf))
              (den (f64+ hi l2))
              (val (if (and (f64> hi 0.0) (not (f64< hi min-h)) (f64> den 0.0))
-                    (f64* (f64* (f64- 0.0 lr) (f64/ (f64-vec-ref lg lf) den)) g-scale)
+                    (let* ((step (f64* (f64* (f64- 0.0 lr) (f64/ (f64-vec-ref lg lf) den)) g-scale))
+                           (v (if (f64= g-pre 1.0) step (f64* step g-pre))))
+                      (if (f64-finite-p v) v (error "gbdt-fit: leaf update overflowed finite f64 range")))
                     0.0)))
-        (compute-leaf-vals lg lh (f64-vec-set out lf val) lr l2 min-h g-scale (fx+ lf 1) n-leaves))))
+        (compute-leaf-vals lg lh (f64-vec-set out lf val) lr l2 min-h g-scale g-pre (fx+ lf 1) n-leaves))))
 
   (def- grow-levels ((qmat i64-vec) (g f64-vec) (h f64-vec) (leaf-id i64-vec)
                      (feats !i64-vec) (bins !i64-vec) (lvl i64) (depth i64) (n-leaves i64)
@@ -465,13 +482,15 @@
         (grow-levels qmat g h lid2 f2 b2 (fx+ lvl 1) depth (fx* n-leaves 2)
           n d nb l2 min-h col-sub rng2))))
 
+  ;; Adds tree leaf updates to running predictions, failing closed if a prediction leaves finite f64 range.
   (def- apply-leaf-preds ((src f64-vec) (dst !f64-vec) (leaf-id i64-vec) (leaves f64-vec)
                           (i i64) (n i64)) -> f64-vec
     (if (fx>= i n)
       dst
-      (apply-leaf-preds src
-        (f64-vec-set dst i (f64+ (f64-vec-ref src i) (f64-vec-ref leaves (i64-vec-ref leaf-id i))))
-        leaf-id leaves (fx+ i 1) n)))
+      (let ((nxt (f64+ (f64-vec-ref src i) (f64-vec-ref leaves (i64-vec-ref leaf-id i)))))
+        (if (f64-finite-p nxt)
+          (apply-leaf-preds src (f64-vec-set dst i nxt) leaf-id leaves (fx+ i 1) n)
+          (error "gbdt-fit: prediction overflowed finite f64 range")))))
 
   (def- pow2 ((k i64) (acc i64)) -> i64
     (if (fx<= k 0) acc (pow2 (fx- k 1) (fx* acc 2))))
@@ -507,7 +526,7 @@
              (lt (accum-leaf-totals lid-fin gv hv lg0 lh0 0 n))
              ((lv0 !f64-vec) (f64-vec-make n-final-leaves 0.0))
              (leaves (compute-leaf-vals (at lt 0) (at lt 1) lv0
-                       (gbdtcfg-lr cfg) l2 min-h g-scale 0 n-final-leaves))
+                       (gbdtcfg-lr cfg) l2 min-h g-scale (at gh 3) 0 n-final-leaves))
              (tree (make-oblivioustree depth feats-fin bins-fin leaves))
              ((pbuf2 !f64-vec) (f64-vec-make n 0.0))
              (preds2 (apply-leaf-preds preds pbuf2 lid-fin leaves 0 n)))
@@ -804,7 +823,7 @@
              (lt (accum-leaf-totals nid-fin gv hv ng0 nh0 0 n))
              ((lv0 !f64-vec) (f64-vec-make nn 0.0))
              (vals (compute-leaf-vals (at lt 0) (at lt 1) lv0
-                     (gbdtcfg-lr cfg) l2 min-h g-scale 0 nn))
+                     (gbdtcfg-lr cfg) l2 min-h g-scale (at gh 3) 0 nn))
              (tree (make-leaftree nn f-fin b-fin l-fin r-fin vals))
              ((pbuf !f64-vec) (f64-vec-make n 0.0))
              (preds2 (apply-leaf-preds preds pbuf nid-fin vals 0 n)))
