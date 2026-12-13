@@ -19,6 +19,13 @@
     (Fields (items (map i64 Compact)))
     (Uuid (bytes str)))
 
+  ;; Explicit decoder worklist frame for O(1)-stack Wasm32 decoding across nested structs, sequences, and maps.
+  (data DecFrame
+    (DField (id i64) (d i64) (out (map i64 Compact)))
+    (DSeq (kind i64) (etag i64) (rem i64) (d i64) (out (list Compact)))
+    (DMapK (kt i64) (vt i64) (rem i64) (d i64) (out (list (pair Compact Compact))))
+    (DMapV (kt i64) (vt i64) (rem i64) (d i64) (key Compact) (out (list (pair Compact Compact)))))
+
   ;; Explicit encoder worklist frame used on the general path for O(1)-stack Wasm32 encoding.
   (data EncFrame
     (FZero)
@@ -72,87 +79,90 @@
               (and (fx= tag 5) (or (not (fx= hi 0)) (fx> (fx- q p) 5))))
         (values -1 0) (values q (w/zigzag lo hi)))))
 
-  ;; Reads one bounded payload. Struct field booleans are handled in the field loop instead; collection booleans
-  ;; accept 1 (true) and both historical encodings of false (0 and 2).
-  (def- value-at ((s str) (p i64) (end i64) (tag i64) (fuel i64) (depth i64)) -> (values i64 i64 Compact)
-    (if (or (fx<= fuel 0) (fx<= depth 0) (fx>= p end)) (values -1 0 (Missing))
-      (let ((f (fx- fuel 1)) (d (fx- depth 1)))
-        (case tag
-          ((1 2) (let ((b (byte s p)))
-                   (if (fx<= b 2) (values (fx+ p 1) f (Flag (fx= b 1))) (values -1 0 (Missing)))))
-          ((3) (let ((b (byte s p))) (values (fx+ p 1) f (Number tag (if (fx< b 128) b (fx- b 256))))))
-          ((4 5 6) (bind ((q i64) (n int)) (signed s p end tag)
-                     (values q f (Number tag n))))
-          ((7) (raw s p end 8 f tag))
-          ((8) (bind ((q i64) (n i64)) (w/read-u32-var s p end)
-                 (if (fx< q 0) (values -1 0 (Missing)) (raw s q end n f tag))))
-          ((9 10) (seq-at s p end f d tag))
-          ((11) (map-at s p end f d))
-          ((12) (fields-at s p end f d 0 (map)))
-          ((13) (raw s p end 16 f tag))
-          (else (values -1 0 (Missing)))))))
+  ;; Decodes one scalar (non-container) Compact payload; collection booleans accept 1 (true) and 0 or 2 (false).
+  (def- dec-scalar ((s str) (p i64) (end i64) (tag i64) (f i64)) -> (values i64 i64 Compact)
+    (case tag
+      ((1 2) (let ((b (byte s p)))
+               (if (fx<= b 2) (values (fx+ p 1) f (Flag (fx= b 1))) (values -1 0 (Missing)))))
+      ((3) (let ((b (byte s p))) (values (fx+ p 1) f (Number tag (if (fx< b 128) b (fx- b 256))))))
+      ((4 5 6) (bind ((q i64) (n int)) (signed s p end tag) (values q f (Number tag n))))
+      ((7) (raw s p end 8 f tag))
+      ((8) (bind ((q i64) (n i64)) (w/read-u32-var s p end)
+             (if (fx< q 0) (values -1 0 (Missing)) (raw s q end n f tag))))
+      ((13) (raw s p end 16 f tag))
+      (else (values -1 0 (Missing)))))
 
-  ;; Preserves collection order and distinguishes lists from sets.
-  (def- seq-loop ((s str) (p i64) (end i64) (fuel i64) (d i64) (kind i64) (tag i64) (n i64)
-                  (out (list Compact))) -> (values i64 i64 Compact)
-    (if (fx= n 0) (values p fuel (Seq kind tag (reverse out)))
-      (bind ((q i64) (f i64) (item Compact)) (value-at s p end tag fuel d)
-        (if (fx< q 0) (values q 0 (Missing))
-          (seq-loop s q end f d kind tag (fx- n 1) (cons item out))))))
-
-  ;; Rejects oversized list/set lengths before following any element.
-  (def- seq-at ((s str) (p i64) (end i64) (f i64) (d i64) (kind i64)) -> (values i64 i64 Compact)
-    (let* ((h (byte s p)) (tag (fxand h 15)) (n (fxshr h 4)) (q (fx+ p 1)))
-      (bind ((start i64) (count i64)) (if (fx= n 15) (w/read-u32-var s q end) (values q n))
-        (if (and (tag? tag) (room? count start end f)) (seq-loop s start end f d kind tag count nil)
-          (values -1 0 (Missing))))))
-
-  ;; Preserves pairs (including duplicate keys) without conflating binary and numeric keys.
-  (def- map-loop ((s str) (p i64) (end i64) (fuel i64) (d i64) (kt i64) (vt i64) (n i64)
-                  (out (list (pair Compact Compact)))) -> (values i64 i64 Compact)
-    (if (fx= n 0) (values p fuel (Assoc kt vt (reverse out)))
-      (bind ((q i64) (f i64) (k Compact)) (value-at s p end kt fuel d)
-        (if (fx< q 0) (values q 0 (Missing))
-          (bind ((z i64) (g i64) (v Compact)) (value-at s q end vt f d)
-            (if (fx< z 0) (values z 0 (Missing))
-              (map-loop s z end g d kt vt (fx- n 1) (cons (cons k v) out))))))))
-
-  ;; An empty map has no type byte; nonempty maps must have two legal types and fit the node budget.
-  (def- map-at ((s str) (p i64) (end i64) (f i64) (d i64)) -> (values i64 i64 Compact)
-    (bind ((q i64) (n i64)) (w/read-u32-var s p end)
-      (cond
-        ((fx< q 0) (values -1 0 (Missing)))
-        ((fx= n 0) (values q f (Assoc 0 0 nil)))
-        ((or (fx>= q end) (not (room? (fx* 2 n) (fx+ q 1) end f))) (values -1 0 (Missing)))
-        (t (let* ((h (byte s q)) (kt (fxshr h 4)) (vt (fxand h 15)))
-             (if (and (tag? kt) (tag? vt)) (map-loop s (fx+ q 1) end f d kt vt n nil)
-               (values -1 0 (Missing))))))))
-
-  ;; Resolves field-id deltas against the previous field of this struct, resetting on recursion; duplicate ids are
-  ;; rejected so a later field can never silently replace an earlier one.
-  (def- fields-at ((s str) (p i64) (end i64) (fuel i64) (d i64) (prev i64)
-                   (out (map i64 Compact))) -> (values i64 i64 Compact)
-    (if (fx>= p end) (values -1 0 (Missing))
-      (let* ((h (byte s p)) (tag (fxand h 15)) (delta (fxshr h 4)) (q (fx+ p 1)))
-        (cond
-          ((fx= h 0) (values q fuel (Fields out)))
-          ((or (not (tag? tag)) (fx<= fuel 0)) (values -1 0 (Missing)))
-          (t
-           (bind ((start i64) (id int)) (if (fx= delta 0) (signed s q end 4) (values q (fx+ prev delta)))
-             (if (or (fx< start 0) (not (fixnump id)) (fx> id 32767) (fx< id -32768) (not (null (get out id))))
-               (values -1 0 (Missing))
-               (bind ((np i64) (f i64) (v Compact))
-                 (if (fx<= tag 2) (values start (fx- fuel 1) (Flag (fx= tag 1)))
-                   (value-at s start end tag fuel d))
-                 (if (fx< np 0) (values np 0 (Missing))
-                   (fields-at s np end f d id (put out id v)))))))))))
+  ;; Strictly self-tail-recursive Compact decoder (O(1) Wasm32 stack under --wasm-no-tail-call).
+  ;; mode: 0 = struct fields (arg=prev, cmap=fields), 1 = value (arg=tag), 2 = return val to stk.
+  (def- dec-loop ((s str) (p i64) (end i64) (fuel i64) (depth i64) (mode i64) (arg i64)
+                  (cmap (map i64 Compact)) (val Compact) (stk (list DecFrame))) -> (values i64 i64 Compact)
+    (cond
+      ((fx= mode 0)
+       (if (fx>= p end)
+         (values -1 0 (Missing))
+         (let* ((h (byte s p)) (tag (fxand h 15)) (delta (fxshr h 4)) (q (fx+ p 1)))
+           (cond
+             ((fx= h 0) (dec-loop s q end fuel depth 2 0 cmap (Fields cmap) stk))
+             ((or (not (tag? tag)) (fx<= fuel 0)) (values -1 0 (Missing)))
+             (t
+              (bind ((start i64) (id int)) (if (fx= delta 0) (signed s q end 4) (values q (fx+ arg delta)))
+                (cond
+                  ((or (fx< start 0) (not (fixnump id)) (fx> id 32767) (fx< id -32768) (not (null (get cmap id))))
+                   (values -1 0 (Missing)))
+                  ((fx<= tag 2)
+                   (dec-loop s start end (fx- fuel 1) depth 0 id (put cmap id (Flag (fx= tag 1))) val stk))
+                  (t (dec-loop s start end fuel depth 1 tag cmap val (cons (DField id depth cmap) stk))))))))))
+      ((fx= mode 1)
+       (if (or (fx<= fuel 0) (fx<= depth 0) (fx>= p end))
+         (values -1 0 (Missing))
+         (let ((f (fx- fuel 1)) (d (fx- depth 1)))
+           (case arg
+             ((9 10)
+              (let* ((h (byte s p)) (etag (fxand h 15)) (n0 (fxshr h 4)) (q (fx+ p 1)))
+                (bind ((start i64) (cnt i64)) (if (fx= n0 15) (w/read-u32-var s q end) (values q n0))
+                  (cond
+                    ((not (and (tag? etag) (room? cnt start end f))) (values -1 0 (Missing)))
+                    ((fx= cnt 0) (dec-loop s start end f d 2 0 cmap (Seq arg etag nil) stk))
+                    (t (dec-loop s start end f d 1 etag cmap val (cons (DSeq arg etag (fx- cnt 1) d nil) stk)))))))
+             ((11)
+              (bind ((q i64) (n i64)) (w/read-u32-var s p end)
+                (cond
+                  ((fx< q 0) (values -1 0 (Missing)))
+                  ((fx= n 0) (dec-loop s q end f d 2 0 cmap (Assoc 0 0 nil) stk))
+                  ((or (fx>= q end) (not (room? (fx* 2 n) (fx+ q 1) end f))) (values -1 0 (Missing)))
+                  (t (let* ((h (byte s q)) (kt (fxshr h 4)) (vt (fxand h 15)))
+                       (if (and (tag? kt) (tag? vt))
+                         (dec-loop s (fx+ q 1) end f d 1 kt cmap val (cons (DMapK kt vt (fx- n 1) d nil) stk))
+                         (values -1 0 (Missing))))))))
+             ((12) (dec-loop s p end f d 0 0 (map) val stk))
+             (else
+              (bind ((q i64) (nf i64) (v Compact)) (dec-scalar s p end arg f)
+                (if (fx< q 0) (values q 0 (Missing))
+                  (dec-loop s q end nf d 2 0 cmap v stk))))))))
+      ((null stk) (values p fuel val))
+      (t
+       (let ((tail (cdr stk)))
+         (match (car stk)
+           ((DField id d out) (dec-loop s p end fuel d 0 id (put out id val) val tail))
+           ((DSeq kind etag rem d out)
+            (let ((out1 (cons val out)))
+              (if (fx= rem 0)
+                (dec-loop s p end fuel d 2 0 cmap (Seq kind etag (reverse out1)) tail)
+                (dec-loop s p end fuel d 1 etag cmap val (cons (DSeq kind etag (fx- rem 1) d out1) tail)))))
+           ((DMapK kt vt rem d out)
+            (dec-loop s p end fuel d 1 vt cmap val (cons (DMapV kt vt rem d val out) tail)))
+           ((DMapV kt vt rem d key out)
+            (let ((out1 (cons (cons key val) out)))
+              (if (fx= rem 0)
+                (dec-loop s p end fuel d 2 0 cmap (Assoc kt vt (reverse out1)) tail)
+                (dec-loop s p end fuel d 1 kt cmap val (cons (DMapK kt vt (fx- rem 1) d out1) tail))))))))))
 
   ;; Parses a struct from a checked range, allowing following wire data such as a Parquet page body. The node
   ;; budget is the caller's cap; every node consumes at least one byte, so the extent also bounds the work.
   (def decode-prefix ((s str) (start i64) (end i64) (max-items i64)) -> (r/Result (pair i64 Compact) str)
     (if (not (and (w/fits? start 1 end) (fx<= end (len s)) (fx> max-items 0)))
       (r/Err "thrift compact: invalid struct extent or budget")
-      (bind ((p i64) (_f i64) (obj Compact)) (fields-at s start end max-items (max-depth) 0 (map))
+      (bind ((p i64) (_f i64) (obj Compact)) (dec-loop s start end max-items (max-depth) 0 0 (map) (Missing) nil)
         (cond ((fx= p -2) (r/Err (w/string-limit-error)))
               ((fx< p 0) (r/Err "thrift compact: malformed, truncated or over budget"))
               (t (r/Ok (cons p obj)))))))

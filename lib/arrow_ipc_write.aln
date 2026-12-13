@@ -363,27 +363,50 @@
   (def- dict-match? ((de m/DictEnc) (d m/Dict)) -> bool
     (and (= (m/dictenc-id de) (m/dict-id d)) (equal (m/dictenc-index de) (m/dict-index d))))
 
-  ;; Checks an array (and its children and dictionary chunks) against its field.
-  (def- check-array ((f m/Field) (a m/Array) (depth i64)) -> (r/Result bool str)
-    (let ((de (m/field-dict f)) (d (m/array-dict a)))
-      (cond ((fx> depth 64) (r/Err "arrow: array nesting exceeds the depth limit"))
-            ((not (equal (m/field-type f) (m/array-type a))) (r/Err (cat "arrow: array type does not match field " (m/field-name f))))
-            ((null de) (if (not (null d)) (r/Err "arrow: dictionary array for a plain field")
-                         (ok-let ((_s (rd/validate-array a))) (check-kids (m/field-children f) (m/array-children a) 0 depth))))
-            ((null d) (r/Err "arrow: plain array for a dictionary-encoded field"))
-            ((not (dict-match? de d)) (r/Err "arrow: dictionary id or index type does not match the field"))
-            ((fx> (len (m/array-children a)) 0) (r/Err "arrow: dictionary-encoded array with children"))
-            (t (ok-let ((_s (rd/validate-array a))) (check-chunks (rd/value-field f) (m/dict-chunks d) 0 depth))))))
+  ;; Explicit work item for O(1)-stack Wasm32 batch validation against schema fields.
+  (data CheckWork
+    (CWKids (fs (vec m/Field)) (as (vec m/Array)) (i i64) (d i64))
+    (CWChunks (vf m/Field) (cs (vec m/Array)) (i i64) (d i64)))
 
-  ;; Checks child arrays against child fields.
-  (def- check-kids ((fs (vec m/Field)) (as (vec m/Array)) (i i64) (depth i64)) -> (r/Result bool str)
-    (cond ((not (fx= (len fs) (len as))) (r/Err "arrow: child array count does not match the field"))
-          ((fx= i (len fs)) (r/Ok t))
-          (t (ok-let ((_c (check-array (at fs i) (at as i) (fx+ depth 1)))) (check-kids fs as (fx+ i 1) depth)))))
-
-  ;; Checks dictionary chunks against the value field.
-  (def- check-chunks ((vf m/Field) (cs (vec m/Array)) (i i64) (depth i64)) -> (r/Result bool str)
-    (if (fx= i (len cs)) (r/Ok t) (ok-let ((_c (check-array vf (at cs i) (fx+ depth 1)))) (check-chunks vf cs (fx+ i 1) depth))))
+  ;; Checks one array against its field and pushes child/chunk work onto stk (O(1) Wasm32 stack).
+  (def- check-work-loop ((stk (list CheckWork))) -> (r/Result bool str)
+    (if (null stk) (r/Ok t)
+      (let ((tail (cdr stk)))
+        (match (car stk)
+          ((CWKids fs as i depth)
+           (cond ((not (fx= (len fs) (len as))) (r/Err "arrow: child array count does not match the field"))
+                 ((fx= i (len fs)) (check-work-loop tail))
+                 (t (let* ((f (at fs i)) (a (at as i)) (de (m/field-dict f)) (d (m/array-dict a)) (nd (fx+ depth 1))
+                           (t1 (if (fx< (fx+ i 1) (len fs)) (cons (CWKids fs as (fx+ i 1) depth) tail) tail)))
+                      (cond ((fx> nd 64) (r/Err "arrow: array nesting exceeds the depth limit"))
+                            ((not (equal (m/field-type f) (m/array-type a)))
+                             (r/Err (cat "arrow: array type does not match field " (m/field-name f))))
+                            ((null de)
+                             (if (not (null d)) (r/Err "arrow: dictionary array for a plain field")
+                               (ok-let ((_s (rd/validate-array a)))
+                                 (check-work-loop (cons (CWKids (m/field-children f) (m/array-children a) 0 nd) t1)))))
+                            ((null d) (r/Err "arrow: plain array for a dictionary-encoded field"))
+                            ((not (dict-match? de d)) (r/Err "arrow: dictionary id or index type does not match the field"))
+                            ((fx> (len (m/array-children a)) 0) (r/Err "arrow: dictionary-encoded array with children"))
+                            (t (ok-let ((_s (rd/validate-array a)))
+                                 (check-work-loop (cons (CWChunks (rd/value-field f) (m/dict-chunks d) 0 nd) t1)))))))))
+          ((CWChunks vf cs i depth)
+           (if (fx= i (len cs))
+             (check-work-loop tail)
+             (let* ((a (at cs i)) (de (m/field-dict vf)) (d (m/array-dict a)) (nd (fx+ depth 1))
+                    (t1 (if (fx< (fx+ i 1) (len cs)) (cons (CWChunks vf cs (fx+ i 1) depth) tail) tail)))
+               (cond ((fx> nd 64) (r/Err "arrow: array nesting exceeds the depth limit"))
+                     ((not (equal (m/field-type vf) (m/array-type a)))
+                      (r/Err (cat "arrow: array type does not match field " (m/field-name vf))))
+                     ((null de)
+                      (if (not (null d)) (r/Err "arrow: dictionary array for a plain field")
+                        (ok-let ((_s (rd/validate-array a)))
+                          (check-work-loop (cons (CWKids (m/field-children vf) (m/array-children a) 0 nd) t1)))))
+                     ((null d) (r/Err "arrow: plain array for a dictionary-encoded field"))
+                     ((not (dict-match? de d)) (r/Err "arrow: dictionary id or index type does not match the field"))
+                     ((fx> (len (m/array-children a)) 0) (r/Err "arrow: dictionary-encoded array with children"))
+                     (t (ok-let ((_s (rd/validate-array a)))
+                          (check-work-loop (cons (CWChunks (rd/value-field vf) (m/dict-chunks d) 0 nd) t1))))))))))))
 
   ;; Checks every batch: one array per field, each matching its field, top-level lengths equal to the batch length.
   (def- check-batches ((sc m/Schema) (bs (list m/Batch))) -> (r/Result bool str)
@@ -391,7 +414,7 @@
       (let* ((b (car bs)) (fs (m/schema-fields sc)) (cs (m/batch-columns b)))
         (cond ((not (fx= (len cs) (len fs))) (r/Err "arrow: batch column count does not match the schema"))
               ((or (fx< (m/batch-length b) 0) (not (lengths-ok? cs 0 (m/batch-length b)))) (r/Err "arrow: column length differs from the batch length"))
-              (t (ok-let ((_k (check-kids fs cs 0 0))) (check-batches sc (cdr bs))))))))
+              (t (ok-let ((_k (check-work-loop (list (CWKids fs cs 0 0))))) (check-batches sc (cdr bs))))))))
 
   ;; True when every column has length n.
   (def- lengths-ok? ((cs (vec m/Array)) (i i64) (n i64)) -> bool
@@ -416,22 +439,28 @@
       ((m/TUtf8) 1) ((m/TLargeUtf8) 1) ((m/TBinary) 1) ((m/TLargeBinary) 1)
       ((m/TList) 2) ((m/TLargeList) 2) ((m/TMap _s) 2) ((m/TFixedList _n) 3) ((m/TStruct) 3) (_ 0)))
 
-  ;; Adds one array's node and buffers, then its children (dictionary-encoded arrays contribute indices only).
-  (def- flatten ((a m/Array) (acc Flat)) -> Flat
-    (let* ((v (if (fx= (m/array-nulls a) 0) (m/empty-buf) (m/array-validity a)))
-           (nodes (cons (cons (m/array-length a) (m/array-nulls a)) (flat-nodes acc))) (bs (flat-bufs acc)))
-      (cond ((not (null (m/array-dict a))) (make-flat nodes (cons (m/array-b1 a) (cons v bs))))
-            (t (match (m/array-type a)
-                 ((m/TNull) (make-flat nodes bs))
-                 (_ (case (layout-kind (m/array-type a))
-                      ((0) (make-flat nodes (cons (m/array-b1 a) (cons v bs))))
-                      ((1) (make-flat nodes (cons (m/array-b2 a) (cons (m/array-b1 a) (cons v bs)))))
-                      ((2) (flatten-all (m/array-children a) 0 (make-flat nodes (cons (m/array-b1 a) (cons v bs)))))
-                      (else (flatten-all (m/array-children a) 0 (make-flat nodes (cons v bs)))))))))))
+  ;; Flattens arrays in depth-first order iteratively in O(1) Wasm32 stack.
+  (def- flatten-loop ((as (vec m/Array)) (i i64) (stk (list (pair (vec m/Array) i64))) (acc Flat)) -> Flat
+    (if (fx= i (len as))
+      (if (null stk) acc (flatten-loop (car (car stk)) (cdr (car stk)) (cdr stk) acc))
+      (let* ((a (at as i)) (i1 (fx+ i 1))
+             (v (if (fx= (m/array-nulls a) 0) (m/empty-buf) (m/array-validity a)))
+             (nodes (cons (cons (m/array-length a) (m/array-nulls a)) (flat-nodes acc)))
+             (bs (flat-bufs acc))
+             (stk1 (if (fx< i1 (len as)) (cons (cons as i1) stk) stk)))
+        (if (not (null (m/array-dict a)))
+          (flatten-loop as i1 stk (make-flat nodes (cons (m/array-b1 a) (cons v bs))))
+          (match (m/array-type a)
+            ((m/TNull) (flatten-loop as i1 stk (make-flat nodes bs)))
+            (_ (case (layout-kind (m/array-type a))
+                 ((0) (flatten-loop as i1 stk (make-flat nodes (cons (m/array-b1 a) (cons v bs)))))
+                 ((1) (flatten-loop as i1 stk (make-flat nodes (cons (m/array-b2 a) (cons (m/array-b1 a) (cons v bs))))))
+                 ((2) (flatten-loop (m/array-children a) 0 stk1 (make-flat nodes (cons (m/array-b1 a) (cons v bs)))))
+                 (else (flatten-loop (m/array-children a) 0 stk1 (make-flat nodes (cons v bs)))))))))))
 
   ;; Flattens arrays in order.
   (def- flatten-all ((as (vec m/Array)) (i i64) (acc Flat)) -> Flat
-    (if (fx= i (len as)) acc (flatten-all as (fx+ i 1) (flatten (at as i) acc))))
+    (flatten-loop as i nil acc))
 
   ;; Appends k 8-byte zero words into sb.
   (def- push-z64! ((sb !strbuf) (k i64)) -> str
@@ -573,42 +602,62 @@
     (and (equal (m/dict-index d) (m/dict-index e)) (fx>= (len (m/dict-chunks d)) (len (m/dict-chunks e)))
          (same-prefix? (m/dict-chunks d) (m/dict-chunks e) 0 (len (m/dict-chunks e)))))
 
-  ;; Merges the dictionaries of arrays (and of their children and dictionary chunks) into the latest version per id:
-  ;; a version that extends the known one replaces it, versions that do not extend each other are refused.
+  ;; Explicit work item for O(1)-stack Wasm32 depth-first dictionary ordering.
+  (data OrdWork
+    (OWArrs (as (vec m/Array)) (i i64))
+    (OWEmit (dl m/Dict)))
+
+  ;; Merges dictionaries across an explicit worklist in O(1) Wasm32 stack.
+  (def- collect-dicts-loop ((as (vec m/Array)) (i i64) (stk (list (pair (vec m/Array) i64)))
+                            (seen (map int m/Dict))) -> (r/Result (map int m/Dict) str)
+    (if (fx>= i (len as))
+      (if (null stk) (r/Ok seen) (collect-dicts-loop (car (car stk)) (cdr (car stk)) (cdr stk) seen))
+      (let* ((a (at as i)) (i1 (fx+ i 1)) (cs (m/array-children a)) (d (m/array-dict a))
+             (s1 (if (fx< i1 (len as)) (cons (cons as i1) stk) stk)))
+        (if (null d)
+          (if (fx> (len cs) 0) (collect-dicts-loop cs 0 s1 seen) (collect-dicts-loop as i1 stk seen))
+          (let ((id (m/dict-id d)))
+            (if (not (has seen id))
+              (let ((s2 (if (fx> (len (m/dict-chunks d)) 0) (cons (cons (m/dict-chunks d) 0) s1) s1)))
+                (if (fx> (len cs) 0) (collect-dicts-loop cs 0 s2 (put seen id d))
+                  (collect-dicts-loop as (len as) s2 (put seen id d))))
+              (let ((old (get-or seen id d)))
+                (cond ((or (eq old d) (extends? old d))
+                       (if (fx> (len cs) 0) (collect-dicts-loop cs 0 s1 seen) (collect-dicts-loop as i1 stk seen)))
+                      ((extends? d old)
+                       (let ((s2 (if (fx< (len (m/dict-chunks old)) (len (m/dict-chunks d)))
+                                   (cons (cons (m/dict-chunks d) (len (m/dict-chunks old))) s1) s1)))
+                         (if (fx> (len cs) 0) (collect-dicts-loop cs 0 s2 (put seen id d))
+                           (collect-dicts-loop as (len as) s2 (put seen id d)))))
+                      (t (r/Err "arrow: a dictionary appears in two versions that do not extend each other within one batch"))))))))))
+
+  ;; Merges the dictionaries of arrays (and of their children and dictionary chunks) into the latest version per id.
   (def- collect-dicts ((as (vec m/Array)) (i i64) (seen (map int m/Dict))) -> (r/Result (map int m/Dict) str)
-    (if (fx= i (len as)) (r/Ok seen)
-      (let ((a (at as i)))
-        (ok-let ((s1 (collect-dicts (m/array-children a) 0 seen)) (s2 (collect-dict (m/array-dict a) s1)))
-          (collect-dicts as (fx+ i 1) s2)))))
+    (collect-dicts-loop as i nil seen))
 
-  ;; Merges one dictionary; only chunks not seen before are searched for nested dictionaries.
-  (def- collect-dict ((d (? m/Dict)) (seen (map int m/Dict))) -> (r/Result (map int m/Dict) str)
-    (if (null d) (r/Ok seen)
-      (let ((id (m/dict-id d)))
-        (if (not (has seen id)) (collect-chunks (m/dict-chunks d) 0 (put seen id d))
-          (let ((old (get-or seen id d)))
-            (cond ((eq old d) (r/Ok seen))
-                  ((extends? d old) (collect-chunks (m/dict-chunks d) (len (m/dict-chunks old)) (put seen id d)))
-                  ((extends? old d) (r/Ok seen))
-                  (t (r/Err "arrow: a dictionary appears in two versions that do not extend each other within one batch"))))))))
+  ;; Orders the latest dictionaries depth-first iteratively in O(1) Wasm32 stack.
+  (def- order-dicts-loop ((stk (list OrdWork)) (latest (map int m/Dict))
+                          (acc (pair (list m/Dict) (map int bool)))) -> (pair (list m/Dict) (map int bool))
+    (if (null stk) acc
+      (let ((tail (cdr stk)))
+        (match (car stk)
+          ((OWEmit dl) (order-dicts-loop tail latest (cons (cons dl (car acc)) (cdr acc))))
+          ((OWArrs as i)
+           (if (fx= i (len as))
+             (order-dicts-loop tail latest acc)
+             (let* ((a (at as i)) (d (m/array-dict a)) (cs (m/array-children a))
+                    (t1 (if (fx< (fx+ i 1) (len as)) (cons (OWArrs as (fx+ i 1)) tail) tail)))
+               (if (or (null d) (has (cdr acc) (m/dict-id d)))
+                 (order-dicts-loop (if (fx> (len cs) 0) (cons (OWArrs cs 0) t1) t1) latest acc)
+                 (let* ((dl (get-or latest (m/dict-id d) d))
+                        (acc1 (cons (car acc) (put (cdr acc) (m/dict-id d) t)))
+                        (t2 (cons (OWArrs (m/dict-chunks dl) 0) (cons (OWEmit dl) t1))))
+                   (order-dicts-loop (if (fx> (len cs) 0) (cons (OWArrs cs 0) t2) t2) latest acc1))))))))))
 
-  ;; Collects the dictionaries nested in chunks i and later.
-  (def- collect-chunks ((cs (vec m/Array)) (i i64) (seen (map int m/Dict))) -> (r/Result (map int m/Dict) str)
-    (if (fx>= i (len cs)) (r/Ok seen)
-      (ok-let ((s1 (collect-dicts (vec (at cs i)) 0 seen))) (collect-chunks cs (fx+ i 1) s1))))
-
-  ;; Orders the latest dictionaries depth-first (in reverse): every dictionary comes after those nested in its values,
-  ;; which reading its values needs. acc holds the reversed order and the ids already placed.
+  ;; Orders the latest dictionaries depth-first (in reverse): every dictionary comes after those nested in its values.
   (def- order-dicts ((as (vec m/Array)) (i i64) (latest (map int m/Dict)) (acc (pair (list m/Dict) (map int bool))))
     -> (pair (list m/Dict) (map int bool))
-    (if (fx= i (len as)) acc
-      (let* ((a (at as i)) (d (m/array-dict a)) (acc1 (order-dicts (m/array-children a) 0 latest acc)))
-        (order-dicts as (fx+ i 1) latest
-                     (if (null d) acc1
-                       (if (has (cdr acc1) (m/dict-id d)) acc1
-                         (let* ((dl (get-or latest (m/dict-id d) d))
-                                (acc2 (order-dicts (m/dict-chunks dl) 0 latest (cons (car acc1) (put (cdr acc1) (m/dict-id d) t)))))
-                           (cons (cons dl (car acc2)) (cdr acc2)))))))))
+    (order-dicts-loop (list (OWArrs as i)) latest acc))
 
   ;; The dictionaries a batch uses, each in its latest version, inner dictionaries first.
   (def- used-dicts ((as (vec m/Array))) -> (r/Result (list m/Dict) str)
