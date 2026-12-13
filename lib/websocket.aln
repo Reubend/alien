@@ -477,6 +477,12 @@
       ((fx= k 0) (if (and (fx= base 0) (fx= n (len s))) s (sub s base (fx+ base n))))
       (t (strbuf-to-str (push-masked (strbuf-new n) s base n k)))))
 
+  ;; 7-octet mask word for phase p (0..3) of the little-endian 32-bit key k.
+  (def- mask-word ((k i64) (p i64)) -> i64
+    (let* ((sh (fxshl p 3))
+           (r (if (fx= p 0) k (fxand (fxor (fxshr k sh) (fxshl k (fx- 32 sh))) 4294967295))))
+      (fxand (fxor r (fxshl r 32)) 72057594037927935)))
+
   ;; Tail XOR masking from u8-vec src[p..end) into dst[dp..) starting at key phase ph (0..3).
   (def- mask-u8-tail ((dst !u8-vec) (dp i64) (src u8-vec) (p i64) (end i64) (ph i64) (k i64)) -> !u8-vec
     (cond
