@@ -268,7 +268,7 @@
                 ((not (equal s-oob "KEEP")) "epoch-secs-append-rfc3339! mutated out on invalid offset")
                 (t "")))))))))
 
-;; Exercises 61-bit wraparound bounds guards on span parsers and nanos helper.
+;; Exercises 61-bit wraparound bounds guards on span parsers, nanos helper, and fractional validator.
 (def- span-wrap-cases () -> str
   (let* ((mx 1152921504606846975)
          (end-wrap (fx- 20 (fx+ mx 1)))
@@ -279,12 +279,18 @@
          (p2 (bind (_e _d pd) (dt/datetime-parse-span-packed-m s mx end-wrap) pd))
          (n1 (dt/datetime-read-nanos-span "123" mx nan-wrap))
          (n2 (dt/datetime-read-nanos-span "123" -1 2))
-         (n3 (dt/datetime-read-nanos-span "123" 2 1)))
+         (n3 (dt/datetime-read-nanos-span "123" 2 1))
+         (v1 (dt/datetime-valid-frac-span? "123" mx nan-wrap))
+         (v2 (dt/datetime-valid-frac-span? "123" -1 2))
+         (v3 (dt/datetime-valid-frac-span? "123" 0 5))
+         (v4 (dt/datetime-valid-frac-span? "123" 2 1))
+         (v5 (dt/datetime-valid-frac-span? "123" 0 3)))
     (cond
       ((not (err? r1)) "datetime-parse-span accepted 61-bit wrapped bounds")
       ((not (fx= p1 -1)) "datetime-parse-span-packed accepted 61-bit wrapped bounds")
       ((not (fx= p2 -1)) "datetime-parse-span-packed-m accepted 61-bit wrapped bounds")
       ((not (and (fx= n1 -1) (fx= n2 -1) (fx= n3 -1))) "datetime-read-nanos-span accepted invalid/wrapped bounds")
+      ((or v1 v2 v3 v4 (not v5)) "datetime-valid-frac-span? failed bounds or wraparound guard")
       (t ""))))
 
 ;; Verifies inline macro paths across leap days, century rollovers, negative/out-of-range years, offsets, and bad month/day/time inputs.
