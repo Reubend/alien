@@ -1139,17 +1139,33 @@
             ((or (equal top "tailcall.clo") (equal top "h.catch-ret")) (cons nil nil))
             (t (xa-be-a64-sv-scan-blks blks (fx+ i 1) n fn-lbl-map deps))))))))
 
+;; True when `blks[i..n)` contains at least one `ret` or `tailcall*` exit (excludes 0-exit noreturn functions).
+(def- xa-be-a64-sv-has-exit-p (blks i n)
+  (if (fx>= i n)
+    nil
+    (let* ((tm (xa-air-blk-term (xa-air-v-blk-at blks i)))
+           (top (if (null tm) "" (xa-be-a64-op-str (xa-air-term-op tm)))))
+      (if (or (equal top "ret") (equal top "tailcall") (equal top "tailcall.u") (equal top "tailcall.rt"))
+        t
+        (xa-be-a64-sv-has-exit-p blks (fx+ i 1) n)))))
+
 ;; Initial optimistic scan over `funcs`, returning `(cons sv-map dep-alist)` for greatest-fixpoint single-value pruning.
-;; `raw-mv` functions omit `[x28+224]` clears on `ret`, so they never enter `sv-m`.
+;; `raw-mv`, `sv-nomv*`, multi-value, `var-results`, and `noreturn`/0-exit functions never enter `sv-m`.
 (def xa-be-a64-sv-init-loop (funcs fn-lbl-map sv-m deps)
   (if (null funcs)
     (cons sv-m deps)
     (let* ((fn (car funcs))
            (blks (xa-air-fn-blocks fn))
+           (nb (xa-air-v-nblks blks))
+           (attrs (xa-air-fn-attrs fn))
            (flbl (xa-be-a64-fn-lbl (xa-air-fn-name fn) fn-lbl-map))
-           (sr (if (xa-air-fn-no-sv-clear-p fn)
+           (sr (if (or (xa-air-fn-no-sv-clear-p fn)
+                       (fx> (xa-list-len (xa-air-fn-rets fn)) 1)
+                       (xa-air-v-has-attr-p attrs "var-results")
+                       (xa-air-v-has-attr-p attrs "noreturn")
+                       (not (xa-be-a64-sv-has-exit-p blks 0 nb)))
                  (cons nil nil)
-                 (xa-be-a64-sv-scan-blks blks 0 (xa-air-v-nblks blks) fn-lbl-map nil))))
+                 (xa-be-a64-sv-scan-blks blks 0 nb fn-lbl-map nil))))
       (if (car sr)
         (xa-be-a64-sv-init-loop (cdr funcs) fn-lbl-map (put sv-m flbl t)
           (if (null (cdr sr)) deps (cons (cons flbl (cdr sr)) deps)))
