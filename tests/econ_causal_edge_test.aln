@@ -126,14 +126,20 @@
         (trials (fx+ i 1) n (fxmod (fx+ (fx* 48271 k) 12345) 2147483647) d lim)
         (error (cat "unexpected result for econ edge case " (str j) " at trial " (str i)))))))
 
+;; Verify econ-cols stays O(1) stack on wide designs (k=8000) under Wasm32 --wasm-compact --wasm-no-tail-call.
+(def- econ-cols-o1-stack? () -> bool
+  (let ((cols (e/econ-cols (f64-vec-make 8000 1.0) 1 8000)))
+    (and (fx= (len cols) 8000) (f64= (f64-vec-ref (at cols 0) 0) 1.0)
+         (f64= (f64-vec-ref (at cols 7999) 0) 1.0))))
+
 ;; Keep an inexpensive AArch64 smoke invocation for the portability gate.
 (def smoke () -> str
   (let ((d (fixture)))
-    (if (and (allocation-limit d) (trials 0 2000 17 d (e/econ-default-limits)))
+    (if (and (allocation-limit d) (econ-cols-o1-stack?) (trials 0 2000 17 d (e/econ-default-limits)))
       "ECON_EDGE_OK trials=2000 raises=0" (error "econometrics smoke failed"))))
 
 ;; Either backend must complete all trials with no caught raises and no NaNs in successes.
 (def main () -> str
   (let ((d (fixture)))
-    (if (and (allocation-limit d) (trials 0 56000 17 d (e/econ-default-limits)))
+    (if (and (allocation-limit d) (econ-cols-o1-stack?) (trials 0 56000 17 d (e/econ-default-limits)))
       "ECON_EDGE_OK trials=56000 raises=0" (error "econometrics hostile-input tests failed"))))

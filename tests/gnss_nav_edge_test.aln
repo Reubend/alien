@@ -279,6 +279,19 @@
          (r/err-p (ep/gnss-sat-ecef bad-cis c 10.0)) (r/err-p (ep/gnss-sat-ecef o bad-toc 10.0))
          (r/err-p (ep/gnss-sat-ecef o bad-af2 10.0)) (r/err-p (ep/gnss-sat-ecef o bad-tgd 10.0)))))
 
+;; Verifies kalman_num dense helpers fail closed on 61-bit (fx* ...) wraparound dimensions without OOB or alloc raises.
+(def- kalman-61bit-wrap-regression? () -> bool
+  (let ((v1 (fv 1.0))
+        (v4 (fv 1.0 2.0 3.0 4.0))
+        (big 576460752303423489))
+    (and (fx= (len (n/chol v1 1073741824 t)) 0)
+         (fx= (len (n/chol v1 2147483648 t)) 0)
+         (fx= (len (n/eye-minus v1 2147483648)) 0)
+         (fx= (len (n/symmetrize v1 2147483648)) 0)
+         (fx= (len (n/mm v4 v4 4 1 big)) 0)
+         (fx= (len (n/mt v4 v4 4 1 big)) 0)
+         (fx= (len (n/right-solve v4 v1 2147483648)) 0))))
+
 ;; Builds a known-good 9-state filter and passes it into the boundary campaign.
 (def- ins-fixture ((o ep/GnssOrbit) (c ep/GnssClock)) -> str
   (let* ((l (ep/gnss-default-limits)) (s (f64-vec-set (f64-vec-make 16 0.0) 6 1.0))
@@ -288,7 +301,9 @@
     (match (ins/gnss-eskf-init 9 s p0 l)
       ((r/Err why) why)
       ((r/Ok f)
-       (if (and (fast-path-regressions? c f fix l) (review-regressions? o c l) (sc64-axis-regression?) (ephem-fast-path-regressions? o c))
+       (if (and (fast-path-regressions? c f fix l) (review-regressions? o c l)
+                (sc64-axis-regression?) (ephem-fast-path-regressions? o c)
+                (kalman-61bit-wrap-regression?))
          (trials 0 991 (make-fixture o c l f s p0 (fv 0.0 0.0 -9.7803253359 7.292115e-5 0.0 0.0) fix))
          "GNSS_EDGE_FAIL fast-path regressions")))))
 

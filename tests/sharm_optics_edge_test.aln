@@ -107,12 +107,26 @@
                      (t (invalid id i k1 v stack lim)))))
       (if ok (trials (fx+ i 1) k1 v stack lim) (error "unexpected false trial")))))
 
+;; Verifies max-degree L=128 sharm-analyze and sharm-synthesize run in O(1) Wasm32 stack under --wasm-no-tail-call.
+(def- sharm-o1-stack-ok? ((lim b/SharmLimits)) -> bool
+  (let ((samples (f64-vec-make (fx* 129 258) 1.0)))
+    (match (s/sharm-analyze 128 258 samples lim)
+      ((r/Err _) nil)
+      ((r/Ok coefs)
+       (and (fx= (len coefs) 16641) (num/finite-vector? coefs)
+            (match (s/sharm-synthesize 128 258 coefs lim)
+              ((r/Err _) nil)
+              ((r/Ok recon)
+               (and (fx= (len recon) 33282) (num/finite-vector? recon)
+                    (f64< (num/abs (f64- (f64-vec-ref recon 0) 1.0)) 1.0e-11)))))))))
+
 ;; Runs the same rejection corpus and output marker on either heap size.
 (def main () -> str
   (match (b/sharm-limits 6 0)
     ((r/Err msg) (error msg))
     ((r/Ok lim)
-     (if (reject (o/optics-tmm-single (f64-vec-from-list '(1.0 0.0 0.0 1.5 0.0 0.0)) 0.0 5e-7 's lim) -1)
+     (if (and (reject (o/optics-tmm-single (f64-vec-from-list '(1.0 0.0 0.0 1.5 0.0 0.0)) 0.0 5e-7 's lim) -1)
+              (sharm-o1-stack-ok? (b/sharm-default-limits)))
        (trials 0 276444231 (f64-vec-make 4 0.5)
          (f64-vec-from-list '(1.5 0.0 0.0 1.2 0.0 4.5e-7 1.0 0.0 0.0)) (b/sharm-default-limits))
-       (error "small-cap test failed")))))
+       (error "small-cap or Wasm32 O(1)-stack test failed")))))

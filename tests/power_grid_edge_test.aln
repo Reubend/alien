@@ -133,13 +133,28 @@
                      ((fx< id 49) (sc-bad id i j g)) (t (valid id j g)))))
       (if ok (trials (fx+ i 1) next g) (error (cat "nonfinite accepted trial " (str i)))))))
 
+;; Fills an n x n diagonal matrix with 2.0 along the diagonal for O(1)-stack dense-solve regression coverage.
+(def- fill-diag2 ((v !f64-vec) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) v (fill-diag2 (f64-vec-set v (fx+ (fx* i n) i) 2.0) (fx+ i 1) n)))
+
+;; Verifies power_core/dense-solve at max n=512 stays O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call.
+(def- dense-solve-o1-stack? () -> bool
+  (let* ((n 512)
+         (a (fill-diag2 (f64-vec-make (fx* n n) 0.0) 0 n))
+         (b (f64-vec-make n 1.0)))
+    (match (c/dense-solve a b 1000000)
+      ((r/Err _) nil)
+      ((r/Ok x) (and (fx= (len x) n) (f64= (f64-vec-ref x 0) 0.5) (f64= (f64-vec-ref x 511) 0.5))))))
+
 ;; Runs the fixed corpus under either the default collector sizing or a 64 KiB starting heap.
 (def main () -> str
-  (match (c/power-limits 9 1 1 1 8)
-    ((r/Err why) (error why))
-    ((r/Ok small)
-     (trials 0 153322391 (make-fixture (c/power-default-limits) small
-       (f64-vec-from-list '(0.0 0.0 1.0 0.0 0.0 0.0 0.0 0.0 0.0 -0.2 -0.1 1.0 0.0 0.0 0.0 0.1 -1.0 1.0))
-       (vec 0 1) (f64-vec-from-list '(0.0 0.2 0.0 1.0 0.0 0.0))
-       (f64-vec-from-list '(0.4 -0.4)) (f64-vec-from-list '(0.0 1.0 0.5 2.0 0.0))
-       (f64-vec-from-list '(0.1 0.3)) (f64-vec-from-list '(1.0 0.0)))))))
+  (if (not (dense-solve-o1-stack?))
+    (error "power_core dense-solve Wasm32 O(1)-stack check failed")
+    (match (c/power-limits 9 1 1 1 8)
+      ((r/Err why) (error why))
+      ((r/Ok small)
+       (trials 0 153322391 (make-fixture (c/power-default-limits) small
+         (f64-vec-from-list '(0.0 0.0 1.0 0.0 0.0 0.0 0.0 0.0 0.0 -0.2 -0.1 1.0 0.0 0.0 0.0 0.1 -1.0 1.0))
+         (vec 0 1) (f64-vec-from-list '(0.0 0.2 0.0 1.0 0.0 0.0))
+         (f64-vec-from-list '(0.4 -0.4)) (f64-vec-from-list '(0.0 1.0 0.5 2.0 0.0))
+         (f64-vec-from-list '(0.1 0.3)) (f64-vec-from-list '(1.0 0.0))))))))

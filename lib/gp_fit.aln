@@ -114,24 +114,27 @@
     (if (fx>= k n) acc
       (dot-same1 (f64+ acc (f64* (f64-vec-ref v (fx+ ri k)) (f64-vec-ref v (fx+ rj k)))) v ri rj (fx+ k 1) n)))
 
-  ;; Small-matrix flat Cholesky inner column loop reusing 4x-unrolled #505-BCE dot-same4 (zero mutual-recursion penalty).
-  (def- chol-flat-row ((l !f64-vec) (a f64-vec) (n i64) (shift f64) (i i64) (ri i64) (j i64)) -> f64-vec
+  ;; Small-matrix flat Cholesky inner column loop reusing 4x-unrolled #505-BCE dot-same4 (strictly self-tail, O(1) stack).
+  ;; Returns updated L on pivot success, or empty f64-vec sentinel on non-SPD / non-finite pivot.
+  (def- chol-flat-row ((l !f64-vec) (a f64-vec) (n i64) (shift f64) (i i64) (ri i64) (j i64)) -> !f64-vec
     (if (fx>= j i)
       (let* ((idx (fx+ ri i)) (i4 (fxand i -4))
              (acc (dot-same1 (dot-same4 0.0 l ri ri 0 i4) l ri ri i4 i))
              (p (f64+ (f64-vec-ref a idx) shift))
              (s (f64- p acc)))
         (if (and (f64> s (f64* 4.440892098500626e-16 p)) (k/gp-finite? s))
-          (chol-flat-loop (f64-vec-set l idx (f64sqrt s)) a n shift (fx+ i 1))
+          (f64-vec-set l idx (f64sqrt s))
           (f64-vec-make 0 0.0)))
       (let* ((rj (fx* j n)) (idx (fx+ ri j)) (j4 (fxand j -4))
              (acc (dot-same1 (dot-same4 0.0 l ri rj 0 j4) l ri rj j4 j))
              (v (f64/ (f64- (f64-vec-ref a idx) acc) (f64-vec-ref l (fx+ rj j)))))
         (chol-flat-row (f64-vec-set l idx v) a n shift i ri (fx+ j 1)))))
 
-  ;; Small-matrix flat Cholesky driver using single-latch BCE-eligible inner dots.
+  ;; Small-matrix flat Cholesky driver using single-latch BCE-eligible inner dots (strictly self-tail, O(1) Wasm32 stack).
   (def- chol-flat-loop ((l !f64-vec) (a f64-vec) (n i64) (shift f64) (i i64)) -> f64-vec
-    (if (fx>= i n) l (chol-flat-row l a n shift i (fx* i n) 0)))
+    (if (fx>= i n) l
+      (let (((l1 !f64-vec) (chol-flat-row l a n shift i (fx* i n) 0)))
+        (if (fx= (f64-vec-len l1) 0) l1 (chol-flat-loop l1 a n shift (fx+ i 1))))))
 
   ;; Factors A + shift*I, using AVX2 row dots for n >= 40 and zero-row-alloc flat loops for smaller matrices.
   (def- chol ((a f64-vec) (n i64) (shift f64)) -> f64-vec
@@ -139,30 +142,33 @@
       (chol-avx-loop a n shift (panel-end 0 n) 0 (vec-make n (f64-vec-make 0 0.0)) (f64-vec-make n 0.0))
       (chol-flat-loop (f64-vec-make (f64-vec-len a) 0.0) a n shift 0)))
 
-  ;; Inner forward-substitution dot with BCE-eligible (fx>= j i) guard.
-  (def- fwd-dot ((out !f64-vec) (s f64) (l f64-vec) (ri i64) (oo i64) (j i64) (i i64)
-                 (n i64) (b f64-vec) (bo i64)) -> !f64-vec
-    (if (fx>= j i)
-      (let ((x (f64/ (f64- (f64-vec-ref b (fx+ bo i)) s) (f64-vec-ref l (fx+ ri i)))))
-        (forward-loop (f64-vec-set out (fx+ oo i) x) l n b bo oo (fx+ i 1)))
+  ;; Inner forward-substitution dot with BCE-eligible (fx>= j i) guard (borrows out; O(1) stack).
+  (def- fwd-dot ((out &f64-vec) (s f64) (l f64-vec) (ri i64) (oo i64) (j i64) (i i64)) -> f64
+    (if (fx>= j i) s
       (let ((ns (f64+ s (f64* (f64-vec-ref l (fx+ ri j)) (f64-vec-ref out (fx+ oo j))))))
-        (fwd-dot out ns l ri oo (fx+ j 1) i n b bo))))
+        (fwd-dot out ns l ri oo (fx+ j 1) i))))
 
-  ;; Solves L*x=b for a packed RHS row into an existing affine destination row.
+  ;; Solves L*x=b for a packed RHS row into an existing affine destination row (strictly self-tail, O(1) Wasm32 stack).
   (def- forward-loop ((out !f64-vec) (l f64-vec) (n i64) (b f64-vec) (bo i64) (oo i64) (i i64)) -> !f64-vec
-    (if (fx>= i n) out (fwd-dot out 0.0 l (fx* i n) oo 0 i n b bo)))
+    (if (fx>= i n) out
+      (let* ((ri (fx* i n))
+             (s (fwd-dot out 0.0 l ri oo 0 i))
+             (x (f64/ (f64- (f64-vec-ref b (fx+ bo i)) s) (f64-vec-ref l (fx+ ri i)))))
+        (forward-loop (f64-vec-set out (fx+ oo i) x) l n b bo oo (fx+ i 1)))))
 
-  ;; In-place forward solve L*x=x on a single length-n affine buffer (zero extra copy).
-  (def- fwd-ip-dot ((x !f64-vec) (s f64) (l f64-vec) (ri i64) (j i64) (i i64) (n i64)) -> !f64-vec
-    (if (fx>= j i)
-      (let ((v (f64/ (f64- (f64-vec-ref x i) s) (f64-vec-ref l (fx+ ri i)))))
-        (forward-in-place (f64-vec-set x i v) l n (fx+ i 1)))
+  ;; In-place forward-substitution dot with BCE-eligible (fx>= j i) guard (borrows x; O(1) stack).
+  (def- fwd-ip-dot ((x &f64-vec) (s f64) (l f64-vec) (ri i64) (j i64) (i i64)) -> f64
+    (if (fx>= j i) s
       (let ((ns (f64+ s (f64* (f64-vec-ref l (fx+ ri j)) (f64-vec-ref x j)))))
-        (fwd-ip-dot x ns l ri (fx+ j 1) i n))))
+        (fwd-ip-dot x ns l ri (fx+ j 1) i))))
 
-  ;; Solves L*x=x in place over i = 0..n-1.
+  ;; Solves L*x=x in place over i = 0..n-1 (strictly self-tail, O(1) Wasm32 stack).
   (def- forward-in-place ((x !f64-vec) (l f64-vec) (n i64) (i i64)) -> !f64-vec
-    (if (fx>= i n) x (fwd-ip-dot x 0.0 l (fx* i n) 0 i n)))
+    (if (fx>= i n) x
+      (let* ((ri (fx* i n))
+             (s (fwd-ip-dot x 0.0 l ri 0 i))
+             (v (f64/ (f64- (f64-vec-ref x i) s) (f64-vec-ref l (fx+ ri i)))))
+        (forward-in-place (f64-vec-set x i v) l n (fx+ i 1)))))
 
   ;; Contiguous row-oriented AXPY for column backward solve L^T*x=y: x[0..i) -= xi * L[i, 0..i).
   (def- bwd-axpy ((x !f64-vec) (xi f64) (l f64-vec) (ri i64) (j i64) (i i64)) -> !f64-vec
@@ -573,20 +579,20 @@
   (def- scale-ip ((v !f64-vec) (sc f64) (n i64)) -> f64-vec
     (scale-ip-loop v sc 0 n))
 
-  ;; Eliminates earlier rows j = 0..i-1 from row i of Ft = Lu^-1 * K(Z, X) via AVX2 f64-vec-axpy + in-place scale.
-  (def- vfe-fwd-axpy ((row !f64-vec) (lu f64-vec) (kzx f64-vec) (m i64) (n i64) (ri i64) (i i64) (j i64)
-                      (ft (!vec f64-vec))) -> (vec f64-vec)
+  ;; Eliminates earlier rows j = 0..i-1 from row i of Ft = Lu^-1 * K(Z, X) via AVX2 f64-vec-axpy + in-place scale (O(1) stack).
+  (def- vfe-fwd-axpy ((row !f64-vec) (lu f64-vec) (n i64) (ri i64) (i i64) (j i64)
+                      (ft (&vec f64-vec))) -> f64-vec
     (if (fx>= j i)
-      (let ((r2 (scale-ip row (f64/ 1.0 (f64-vec-ref lu (fx+ ri i))) n)))
-        (vfe-fwd-rows lu kzx m n (fx+ i 1) (put ft i r2)))
+      (scale-ip row (f64/ 1.0 (f64-vec-ref lu (fx+ ri i))) n)
       (let ((fj (at ft j)))
         (vfe-fwd-axpy (f64-vec-axpy (f64- 0.0 (f64-vec-ref lu (fx+ ri j))) fj row)
-          lu kzx m n ri i (fx+ j 1) ft))))
+          lu n ri i (fx+ j 1) ft))))
 
-  ;; Solves Lu * Ft = K(Z, X) row by row across m length-n vectors using AVX2 AXPY and scale (zero transpose).
+  ;; Solves Lu * Ft = K(Z, X) row by row across m length-n vectors using AVX2 AXPY and scale (strictly self-tail, O(1) stack).
   (def- vfe-fwd-rows ((lu f64-vec) (kzx f64-vec) (m i64) (n i64) (i i64) (ft (!vec f64-vec))) -> (vec f64-vec)
     (if (fx>= i m) ft
-      (vfe-fwd-axpy (copy-slice (f64-vec-make n 0.0) kzx (fx* i n) 0 0 n) lu kzx m n (fx* i m) i 0 ft)))
+      (let ((r2 (vfe-fwd-axpy (copy-slice (f64-vec-make n 0.0) kzx (fx* i n) 0 0 n) lu n (fx* i m) i 0 ft)))
+        (vfe-fwd-rows lu kzx m n (fx+ i 1) (put ft i r2)))))
 
   ;; Forms B = I + Ft * Ft^T / noise using AVX2 f64-vec-dot over length-n rows.
   (def- vfe-b-row ((out !f64-vec) (ft (vec f64-vec)) (fi f64-vec) (noise f64) (m i64) (i i64) (ri i64)

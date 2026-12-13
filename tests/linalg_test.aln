@@ -700,6 +700,28 @@
       (assert-true (f64> (rm/f64-abs (ok-f (la/mat-get ud 2 1) "ud21")) 0.999999999999) "dyn 1e100/1e-100 U[2,1]")
       t)))
 
+;; Verifies IEEE-754 hypot(+/-Inf, +/-Inf|NaN) == +Inf and 61-bit (fx* m n) wraparound safety in flat/row/col helpers.
+(def test-hypot-ieee-and-61bit-wrap () -> bool
+  (let* ((inf (f64/ 1.0 0.0))
+         (ninf (f64/ -1.0 0.0))
+         (nan (f64/ 0.0 0.0))
+         (v4 (f64-vec-from-list (list 1.0 2.0 3.0 4.0)))
+         (big 576460752303423489)
+         (tr (lc/transpose-flat v4 4 big))
+         (mc (lc/mat-to-cols (lc/make-matrix 4 big v4)))
+         (rm (lc/rows-to-mat (vec v4) 4 big))
+         (cm (lc/cols-to-mat (vec v4) 4 big)))
+    (progn
+      (assert-true (f64= (lc/f64-hypot inf inf) inf) "hypot(+Inf, +Inf) == +Inf")
+      (assert-true (f64= (lc/f64-hypot ninf nan) inf) "hypot(-Inf, NaN) == +Inf")
+      (assert-true (f64= (lc/f64-hypot nan inf) inf) "hypot(NaN, +Inf) == +Inf")
+      (assert-true (not (f64= (lc/f64-hypot nan 1.0) (lc/f64-hypot nan 1.0))) "hypot(NaN, 1) == NaN")
+      (assert-true (fx= (f64-vec-len tr) 0) "transpose-flat 61-bit wrap fails closed")
+      (assert-true (fx= (len mc) 0) "mat-to-cols 61-bit wrap fails closed")
+      (assert-true (and (fx= (lc/matrix-rows rm) 0) (fx= (lc/matrix-cols rm) 0)) "rows-to-mat 61-bit wrap fails closed")
+      (assert-true (and (fx= (lc/matrix-rows cm) 0) (fx= (lc/matrix-cols cm) 0)) "cols-to-mat 61-bit wrap fails closed")
+      t)))
+
 ;; Runs all linalg tests and returns ALL_TESTS_PASSED on success.
 (def main () -> str
   (progn
@@ -721,4 +743,5 @@
     (test-svd-extreme-ratio-and-qr-solve-scale)
     (test-wasm-no-tail-call-stack)
     (test-svd-small-singular-subspace)
+    (test-hypot-ieee-and-61bit-wrap)
     "ALL_TESTS_PASSED"))

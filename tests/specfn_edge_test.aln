@@ -261,12 +261,24 @@
          (close-err? (f64+ (f64* sn5 sn5) (f64* cn5 cn5)) 1.0 1.0e-14)
          (close-err? (f64+ (f64* dn5 dn5) (f64* 0.5 (f64* sn5 sn5))) 1.0 1.0e-14))))
 
+;; Verifies Carlson RF/RD/RJ scale-for never overflows hi/scale when pairing a subnormal with 1e308.
+(def- check-carlson-subnormal-huge () -> bool
+  (let* ((rf1 (res-f64 (e/specfn-carlson-rf 0.0 1.0e-320 1.0e308)))
+         (rf2 (res-f64 (e/specfn-carlson-rf 0.0 5.0e-324 1.0e308)))
+         (rd1 (res-f64 (e/specfn-carlson-rd 0.0 1.0e-320 1.0e308)))
+         (rj1 (res-f64 (e/specfn-carlson-rj 0.0 1.0e-320 1.0e308 1.0e100))))
+    (and (close-err? (f64/ rf1 7.243980191276896e-152) 1.0 1.0e-13)
+         (n/finite? rf2) (f64> rf2 7.0e-152) (f64< rf2 8.0e-152)
+         (n/finite? rd1) (not (f64< rd1 0.0))
+         (n/finite? rj1) (not (f64< rj1 0.0)))))
+
 ;; Deliberately keeps the allocations tiny, checking the guarded caps separately from allocation.
 (def main () -> str
   (let* ((v (f64-vec-make 5 0.5)) (lim (match (b/specfn-limits 8) ((r/Ok p) p) ((r/Err msg) (error msg))))
          (tiny (match (b/specfn-limits 4) ((r/Ok p) p) ((r/Err msg) (error msg))))
          (count (trials 0 32761 v lim tiny)))
     (if (and (fx= count 57600) (check-unboxed 0 9137) (check-rj-extreme) (check-regime-boundaries) (check-overflow-recurrence)
-             (check-sc64-axis-accuracy) (r/ok-p (b/specfn-limits 33554432)) (r/err-p (b/specfn-limits 0)))
+             (check-sc64-axis-accuracy) (check-carlson-subnormal-huge)
+             (r/ok-p (b/specfn-limits 33554432)) (r/err-p (b/specfn-limits 0)))
       "SPECFN_EDGE_OK trials=57600 ok=7200 err=50400 raises=0"
       (error "special-function policy endpoints"))))

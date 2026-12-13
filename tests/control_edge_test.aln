@@ -267,6 +267,24 @@
          ((r/Err _) nil)
          ((r/Ok pts) (fx= (len pts) 200)))))))
 
+;; Verifies chol-factor accepts well-conditioned near-1e308 SPD matrices whose row sum overflows DBL_MAX,
+;; while still rejecting singular 1e308 rank-1 matrices.
+(def- chol-1e308-spd-check () -> bool
+  (let ((spd (f64-vec-from-list (list 1.0e308 8.0e307 8.0e307 1.0e308)))
+        (sing (f64-vec-from-list (list 1.0e308 1.0e308 1.0e308 1.0e308))))
+    (and (err-p (cn/chol-factor sing 2))
+         (match (cn/chol-factor spd 2)
+           ((r/Err _) nil)
+           ((r/Ok l)
+            (let ((d0 (f64- (f64/ (f64-vec-ref l 0) 1.0e154) 1.0))
+                  (d2 (f64- (f64/ (f64-vec-ref l 2) 8.0e153) 1.0))
+                  (d3 (f64- (f64/ (f64-vec-ref l 3) 6.0e153) 1.0)))
+              (and (fx= (f64-vec-len l) 4)
+                   (f64< (if (f64< d0 0.0) (f64- 0.0 d0) d0) 1.0e-14)
+                   (f64= (f64-vec-ref l 1) 0.0)
+                   (f64< (if (f64< d2 0.0) (f64- 0.0 d2) d2) 1.0e-14)
+                   (f64< (if (f64< d3 0.0) (f64- 0.0 d3) d3) 1.0e-14))))))))
+
 ;; Entrypoint executing fixed hostile edge checks and 50,000 randomized trials with zero raises.
 (def main () -> str
   (let* ((l (ss/ctrl-default-limits))
@@ -290,7 +308,8 @@
                    (f64-vec-from-list (list -0.5)) (f64-vec-from-list (list 0.5)) 1 1 5 l)
             ((r/Err e) (cat "CONTROL_EDGE_FAILED mpinf=" e))
             ((r/Ok mp-inf)
-             (if (not (and (fixed-checks l ss-ok mp-ok) (m3-psd-scale-checks l) (subnormal-and-admm-stack-checks l) (bode-equil-stack-check l)))
+             (if (not (and (fixed-checks l ss-ok mp-ok) (m3-psd-scale-checks l) (subnormal-and-admm-stack-checks l)
+                           (bode-equil-stack-check l) (chol-1e308-spd-check)))
                "CONTROL_EDGE_FAILED fixed checks"
                (let ((k (campaign l ss-ok mp-ok mp-inf 48271 0)))
                  (if (fx= k 50000)
