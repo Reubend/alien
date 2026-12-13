@@ -150,24 +150,32 @@
   ;; Integer coefficient vectors
   ;; ---------------------------------------------------------------------------
 
-  ;; The least common multiple of the denominators.
-  (def- den-lcm ((cs (list q/Rat)) (acc int)) -> int (if (null cs) acc (den-lcm (cdr cs) (q/ilcm acc (q/rat-den (car cs))))))
+  ;; The least common multiple of the denominators (skips unit denominators in O(1)).
+  (def- den-lcm ((cs (list q/Rat)) (acc int)) -> int
+    (if (null cs) acc
+      (let ((d (q/rat-den (car cs))))
+        (den-lcm (cdr cs) (if (= d 1) acc (q/ilcm acc d))))))
 
-  ;; The integer coefficients after scaling by l.
-  (def- int-coeffs ((cs (list q/Rat)) (l int) (acc (list int))) -> (list int)
-    (if (null cs) (reverse acc) (int-coeffs (cdr cs) l (cons (* (q/rat-num (car cs)) (/ l (q/rat-den (car cs)))) acc))))
+  ;; Fills destination !vec with scaled integer coefficients directly (zero list/reverse/apply alloc).
+  (def- fill-int-coeffs ((cs (list q/Rat)) (l int) (i i64) (out (!vec int))) -> (!vec int)
+    (if (null cs) out
+      (let* ((c (car cs)) (v (if (= l 1) (q/rat-num c) (* (q/rat-num c) (/ l (q/rat-den c))))))
+        (fill-int-coeffs (cdr cs) l (fx+ i 1) (put out i v)))))
 
   ;; (l . integer coefficients low to high) with p = integers / l.
   (def- to-ints ((p Poly)) -> (pair int (vec int))
-    (let* ((cs (poly-to-list p)) (l (den-lcm cs 1))) (cons l (apply vec (int-coeffs cs l nil)))))
+    (let* ((cs (poly-to-list p)) (l (den-lcm cs 1)))
+      (cons l (fill-int-coeffs cs l 0 (vec-make (length cs) 0)))))
 
-  ;; The polynomial sum v_i / den x^i.
-  (def- ints-to-poly ((v (vec int)) (den int)) -> Poly (poly-from-list (ints-rats v den 0 nil)))
+  ;; The polynomial sum v_i / den x^i (fast q/rat-from-int path when den == 1).
+  (def- ints-to-poly ((v (vec int)) (den int)) -> Poly (poly-from-list (ints-rats v den (fx- (vec-len v) 1) nil)))
 
-  ;; Each v_i / den, in order.
+  ;; Builds v_i / den from high to low so no reverse is needed; uses q/rat-from-int directly when den == 1.
   (def- ints-rats ((v (vec int)) (den int) (i i64) (acc (list q/Rat))) -> (list q/Rat)
-    (if (fx>= i (vec-len v)) (reverse acc)
-      (ints-rats v den (fx+ i 1) (cons (match (q/rat-make (vec-ref v i) den) ((r/Ok c) c) ((r/Err _e) (q/rat-zero))) acc))))
+    (if (fx< i 0) acc
+      (let ((c (if (= den 1) (q/rat-from-int (vec-ref v i))
+                 (match (q/rat-make (vec-ref v i) den) ((r/Ok r0) r0) ((r/Err _e) (q/rat-zero))))))
+        (ints-rats v den (fx- i 1) (cons c acc)))))
 
   ;; The gcd of the |v_i| (stops early at 1).
   (def- int-content ((v (vec int)) (i i64) (g int)) -> int
@@ -180,21 +188,24 @@
   ;; p scaled by a positive rational to integer coefficients with content 1 (the sign is kept).
   (def- primitive ((p Poly)) -> Poly
     (if (poly-zero-p p) p
-      (let* ((iv (to-ints p)) (v (cdr iv)) (g (int-content v 0 0))) (ints-to-poly (div-all v g 0 nil) 1))))
+      (let* ((iv (to-ints p)) (v (cdr iv)) (g (int-content v 0 0)))
+        (ints-to-poly (if (= g 1) v (div-all-vec v g 0 (vec-make (vec-len v) 0))) 1))))
 
-  ;; Each v_i / g (exact).
-  (def- div-all ((v (vec int)) (g int) (i i64) (acc (list int))) -> (vec int)
-    (if (fx>= i (vec-len v)) (apply vec (reverse acc)) (div-all v g (fx+ i 1) (cons (/ (vec-ref v i) g) acc))))
+  ;; Each v_i / g (exact) written into a flat !vec without list/reverse/apply allocation.
+  (def- div-all-vec ((v (vec int)) (g int) (i i64) (out (!vec int))) -> (!vec int)
+    (if (fx>= i (vec-len v)) out (div-all-vec v g (fx+ i 1) (put out i (/ (vec-ref v i) g)))))
 
-  ;; c_k = sum a_i b_(k-i) for every k (schoolbook; a and b nonempty).
+  ;; c_k = sum a_i b_(k-i) for every k written directly into flat !vec (zero list/reverse/apply alloc).
   (def- int-mul ((a (vec int)) (b (vec int))) -> (vec int)
-    (apply vec (conv-loop a b 0 (fx+ (fx- (vec-len a) 1) (fx- (vec-len b) 1)) nil)))
+    (let ((n (fx+ (fx- (vec-len a) 1) (vec-len b))))
+      (conv-vec a b 0 n (vec-make n 0))))
 
-  ;; The convolution coefficients from k to top.
-  (def- conv-loop ((a (vec int)) (b (vec int)) (k i64) (top i64) (acc (list int))) -> (list int)
-    (if (fx> k top) (reverse acc)
-      (let* ((db (fx- (vec-len b) 1)) (lo (if (fx> k db) (fx- k db) 0)) (hi (if (fx< k (fx- (vec-len a) 1)) k (fx- (vec-len a) 1))))
-        (conv-loop a b (fx+ k 1) top (cons (conv-at a b k lo hi 0) acc)))))
+  ;; Fills convolution output[k..n) directly into out.
+  (def- conv-vec ((a (vec int)) (b (vec int)) (k i64) (n i64) (out (!vec int))) -> (!vec int)
+    (if (fx>= k n) out
+      (let* ((db (fx- (vec-len b) 1)) (lo (if (fx> k db) (fx- k db) 0))
+             (hi (if (fx< k (fx- (vec-len a) 1)) k (fx- (vec-len a) 1))))
+        (conv-vec a b (fx+ k 1) n (put out k (conv-at a b k lo hi 0))))))
 
   ;; sum of a_i b_(k-i) for i in [i, hi].
   (def- conv-at ((a (vec int)) (b (vec int)) (k i64) (i i64) (hi i64) (acc int)) -> int
@@ -291,18 +302,77 @@
   (def poly-rem ((lim x/CasLimits) (a Poly) (b Poly)) -> (r/Result Poly str) (ok-let ((qr (poly-divmod lim a b))) (r/Ok (cdr qr))))
 
   ;; ---------------------------------------------------------------------------
-  ;; GCD (Euclid with primitive integer remainders)
+  ;; GCD (Primitive integer pseudo-division PRS: zero q/Rat allocations inside Euclidean loop)
   ;; ---------------------------------------------------------------------------
 
-  ;; The Euclidean loop: every remainder is replaced by its primitive integer part.
-  (def- gcd-loop ((lim x/CasLimits) (a Poly) (b Poly) (left int)) -> (r/Result (pair Poly int) str)
-    (if (poly-zero-p b) (r/Ok (cons (poly-monic a) left))
-      (ok-let ((res (divmod-b lim a b left))) (gcd-loop lim b (primitive (cdr (car res))) (cdr res)))))
+  ;; Copies integer vector v[0..n) into a fresh !vec for in-place pseudo-remainder reduction.
+  (def- copy-int-vec ((v (vec int)) (i i64) (n i64) (out (!vec int))) -> (!vec int)
+    (if (fx>= i n) out (copy-int-vec v (fx+ i 1) n (put out i (vec-ref v i)))))
 
-  ;; The monic gcd and the budget left.
+  ;; Scales r[0..shift) by mb when mb != 1.
+  (def- scale-int-prefix ((r (!vec int)) (i i64) (end i64) (mb int)) -> (!vec int)
+    (if (fx>= i end) r (scale-int-prefix (put r i (* (vec-ref r i) mb)) (fx+ i 1) end mb)))
+
+  ;; Updates r[shift+j] = r[shift+j]*mb - mr*b[j] for j = 0..db-1 in place.
+  (def- prem-sub-loop ((r (!vec int)) (b (vec int)) (shift i64) (j i64) (db i64) (mb int) (mr int)) -> (!vec int)
+    (if (fx>= j db) r
+      (let* ((idx (fx+ shift j))
+             (rv (vec-ref r idx))
+             (bv (vec-ref b j))
+             (nv (- (if (= mb 1) rv (* rv mb)) (* mr bv))))
+        (prem-sub-loop (put r idx nv) b shift (fx+ j 1) db mb mr))))
+
+  ;; Reduces r[0..dr] modulo b[0..db] using minimal-multiplier integer pseudo-division; returns trimmed primitive (vec int).
+  (def- int-prem-loop ((r (!vec int)) (dr i64) (b (vec int)) (db i64) (lb int)) -> (vec int)
+    (cond
+      ((fx< dr 0) (vec))
+      ((= (vec-ref r dr) 0) (int-prem-loop r (fx- dr 1) b db lb))
+      ((fx< dr db)
+       (let* ((len (fx+ dr 1))
+              (trimmed (copy-int-vec r 0 len (vec-make len 0)))
+              (g (int-content trimmed 0 0)))
+         (if (= g 1) trimmed (div-all-vec trimmed g 0 (vec-make len 0)))))
+      (t (let* ((lr (vec-ref r dr)) (shift (fx- dr db))
+                (g (q/igcd lr lb)) (mb (/ lb g)) (mr (/ lr g))
+                ((r1 (!vec int)) (if (= mb 1) r (scale-int-prefix r 0 shift mb)))
+                ((r2 (!vec int)) (prem-sub-loop r1 b shift 0 db mb mr))
+                ((r3 (!vec int)) (put r2 dr 0)))
+           (int-prem-loop r3 (fx- dr 1) b db lb)))))
+
+  ;; Primitive integer PRS loop checking the same digit/budget guards as divmod-b; converts to monic Poly once at exit.
+  (def- gcd-int-loop ((lim x/CasLimits) (a (vec int)) (b (vec int)) (left int)) -> (r/Result (pair Poly int) str)
+    (let ((na (vec-len a)) (nb (vec-len b)))
+      (cond
+        ((fx= nb 0)
+         (if (fx= na 0) (r/Ok (cons (pzero) left))
+           (let ((la (vec-ref a (fx- na 1))))
+             (r/Ok (cons (ints-to-poly a la) left)))))
+        ((fx= nb 1) (r/Ok (cons (poly-const (q/rat-one)) left)))
+        (t (let* ((da (fx- na 1)) (db (fx- nb 1))
+                  (steps (fx+ (fx- da db) 1))
+                  (ka (q/idigits (int-maxabs a 0 0)))
+                  (kb (q/idigits (int-maxabs b 0 0)))
+                  (dmax (+ ka (* steps (fx+ kb 2))))
+                  (cost (* (* 10 (* steps nb)) (* (words dmax) (words dmax)))))
+             (cond
+               ((> dmax (* 4 (x/caslimits-max-digits lim)))
+                (r/Err "cas: limit: polynomial division coefficients would exceed the digit limit"))
+               ((> cost left) (r/Err "cas: limit: polynomial division needs too much arithmetic"))
+               (t (let ((rem (int-prem-loop (copy-int-vec a 0 na (vec-make na 0)) da b db (vec-ref b db))))
+                    (gcd-int-loop lim b rem (- left cost))))))))))
+
+  ;; Converts Poly to primitive integer vector (empty vec for 0).
+  (def- poly-prim-vec ((p Poly)) -> (vec int)
+    (if (poly-zero-p p) (vec)
+      (let* ((v (cdr (to-ints p))) (g (int-content v 0 0)))
+        (if (= g 1) v (div-all-vec v g 0 (vec-make (vec-len v) 0))))))
+
+  ;; The monic gcd and the budget left (pure-integer primitive PRS).
   (def- gcd-b ((lim x/CasLimits) (a Poly) (b Poly) (left int)) -> (r/Result (pair Poly int) str)
-    (let ((pa (primitive a)) (pb (primitive b)))
-      (if (fx< (poly-deg pa) (poly-deg pb)) (gcd-loop lim pb pa left) (gcd-loop lim pa pb left))))
+    (let ((va (poly-prim-vec a)) (vb (poly-prim-vec b)))
+      (if (fx< (vec-len va) (vec-len vb))
+        (gcd-int-loop lim vb va left)
+        (gcd-int-loop lim va vb left))))
 
   ;; The monic greatest common divisor (gcd(0, 0) = 0); Err past the limits or the work budget.
   (def poly-gcd ((lim x/CasLimits) (a Poly) (b Poly)) -> (r/Result Poly str)

@@ -331,7 +331,7 @@
   (if (fx<= k 0) acc
     (build-deep-sin lim (fx- k 1) (cx/mk-fun lim "sin" (cx/mk-add2 lim (cx/e-var "x") acc)))))
 
-;; Verifies deep CAS expr-cmp and symbolic diff run in O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call.
+;; Verifies deep CAS expr-cmp/diff O(1) stack, linear mk-add2/mk-mul2 merges, eval-dec memo/int-pow, and integer PRS poly-gcd.
 (def- m6-checks () -> (list (pair str bool))
   (let* ((lim (cx/cas-limits 100000 500 10000 1000 100000))
          (e1 (build-deep-pow lim 200 (cx/e-var "x")))
@@ -339,20 +339,70 @@
          (s1 (build-deep-sin lim 180 (cx/e-var "x")))
          (ok-cmp (and (fx< (cx/expr-cmp e1 e2) 0) (fx= (cx/expr-cmp e1 e1) 0) (fx> (cx/expr-cmp e2 e1) 0)))
          (ok-diff-lim (match (cc/diff lim e1 "x") ((r/Err _) t) ((r/Ok _) t)))
-         (ok-diff-sin (match (cc/diff lim s1 "x") ((r/Ok d) (fx> (cx/expr-size d) 180)) ((r/Err _) nil))))
+         (ok-diff-sin (match (cc/diff lim s1 "x") ((r/Ok d) (fx> (cx/expr-size d) 180)) ((r/Err _) nil)))
+         ;; Linear mk-mul2 / mk-add2 canonical cancellation and dirty-power regressions.
+         (vx (cx/e-var "x"))
+         (vy (cx/e-var "y"))
+         (cancel-mul (cx/mk-mul2 lim vx (cx/mk-pow lim vx (cx/e-int -1))))
+         (dirty-sq (cx/mk-mul2 lim (cx/mk-mul2 lim (cx/e-int 2) vx) (cx/mk-mul2 lim (cx/e-int 2) vx)))
+         (cancel-add (cx/mk-add2 lim (cx/mk-add lim (list vx vy (cx/e-int 1))) (cx/mk-add2 lim (cx/mk-neg lim vy) (cx/e-int -1))))
+         (ok-canon (and (cx/expr-eq cancel-mul (cx/e-one))
+                        (cx/expr-eq dirty-sq (cx/mk-mul2 lim (cx/e-int 4) (cx/mk-pow lim vx (cx/e-int 2))))
+                        (cx/expr-eq cancel-add vx)))
+         ;; Pure-integer primitive PRS poly-gcd on non-monic and coprime polynomials.
+         (pa (match (c/poly-mul lim (match (c/poly-pow lim (c/poly-from-list (list (q/rat-from-int 3) (q/rat-from-int 2))) 3) ((r/Ok p) p) ((r/Err _) (c/poly-from-list nil)))
+                                    (match (c/poly-pow lim (c/poly-from-list (list (q/rat-from-int -1) (q/rat-from-int 3))) 2) ((r/Ok p) p) ((r/Err _) (c/poly-from-list nil))))
+               ((r/Ok p) p) ((r/Err _) (c/poly-from-list nil))))
+         (pb (match (c/poly-mul lim (match (c/poly-pow lim (c/poly-from-list (list (q/rat-from-int 3) (q/rat-from-int 2))) 2) ((r/Ok p) p) ((r/Err _) (c/poly-from-list nil)))
+                                    (match (c/poly-pow lim (c/poly-from-list (list (q/rat-from-int 7) (q/rat-from-int 5))) 3) ((r/Ok p) p) ((r/Err _) (c/poly-from-list nil))))
+               ((r/Ok p) p) ((r/Err _) (c/poly-from-list nil))))
+         (ok-gcd (match (c/poly-gcd lim pa pb)
+                   ((r/Ok g) (and (fx= (c/poly-deg g) 2)
+                                  (q/rat-eq (car (c/poly-to-list g)) (match (q/rat-make 9 4) ((r/Ok v) v) ((r/Err _) (q/rat-zero))))))
+                   ((r/Err _) nil))))
     (list (cons "depth-200 expr-cmp O(1) stack" ok-cmp)
           (cons "depth-200 power-chain diff O(1) stack" ok-diff-lim)
-          (cons "depth-180 nested-sin diff O(1) stack" ok-diff-sin))))
+          (cons "depth-180 nested-sin diff O(1) stack" ok-diff-sin)
+          (cons "linear mk-add2/mk-mul2 canonical cancellation" ok-canon)
+          (cons "primitive PRS integer poly-gcd non-monic" ok-gcd))))
+
+;; Accumulates n distinct sin(x + k) terms so eval-dec sees n distinct transcendental calls.
+(def- sin-terms ((lim cx/CasLimits) (k i64) (acc (list cx/Expr))) -> (list cx/Expr)
+  (if (fx<= k 0) acc
+    (sin-terms lim (fx- k 1) (cons (cx/mk-fun lim "sin" (cx/mk-add2 lim (cx/e-var "x") (cx/e-int k))) acc))))
+
+;; Verifies eval-dec stays linear in distinct transcendental calls (bounded memo scan) and still reuses repeated calls exactly.
+(def- m7-checks () -> (list (pair str bool))
+  (let* ((lim (cx/cas-limits 500000 500 200000 1000 100000))
+         (cx16 (match (d/dec-ctx 16 (d/rnd-half-even)) ((r/Ok c) c) ((r/Err _) (d/dec-ctx-default))))
+         (x (match (d/dec-parse cx16 "0.5") ((r/Ok v) v) ((r/Err _) (d/dec-zero))))
+         (env (list (cons "x" x)))
+         (big (cx/mk-add lim (sin-terms lim 60000 nil)))
+         (ok-big (match (cc/eval-dec cx16 big env) ((r/Ok _) t) ((r/Err _) nil)))
+         (cx38 (match (d/dec-ctx 38 (d/rnd-half-even)) ((r/Ok c) c) ((r/Err _) (d/dec-ctx-default))))
+         (s1 (cx/mk-fun lim "sin" (cx/mk-add2 lim (cx/e-var "x") (cx/e-int 1))))
+         (sum40 (cx/mk-add lim (sin-terms lim 40 nil)))
+         (rep (cx/mk-mul2 lim sum40 s1))
+         ;; sin(x + 1) is both the first summand and a factor evaluated 40 calls later, outside a 16-entry memo window.
+         (want (match (cc/eval-dec cx38 sum40 env)
+                 ((r/Ok u) (match (cc/eval-dec cx38 s1 env) ((r/Ok w) (d/dec-mul cx16 u w)) ((r/Err e) (r/Err e))))
+                 ((r/Err e) (r/Err e))))
+         (ok-rep (match (cc/eval-dec cx16 rep env)
+                   ((r/Ok v) (match want ((r/Ok w) (d/dec-eq v w)) ((r/Err _) nil)))
+                   ((r/Err _) nil))))
+    (list (cons "60k distinct sin terms evaluate in linear time" ok-big)
+          (cons "memo window misses recompute repeated calls exactly" ok-rep))))
 
 ;; The finding identifiers in order.
-(def- ids () -> (list str) (list "C1" "C2" "C3" "H1" "H2" "H3" "H4" "H5" "H6" "H7" "M1" "M2" "M3" "M4" "M5" "M6"))
+(def- ids () -> (list str) (list "C1" "C2" "C3" "H1" "H2" "H3" "H4" "H5" "H6" "H7" "M1" "M2" "M3" "M4" "M5" "M6" "M7"))
 
 ;; The checks of one finding.
 (def- group ((id str)) -> (list (pair str bool))
   (cond ((equal id "C1") (c1-checks)) ((equal id "C2") (c2-checks)) ((equal id "C3") (c3-checks)) ((equal id "H1") (h1-checks))
         ((equal id "H2") (h2-checks)) ((equal id "H3") (h3-checks)) ((equal id "H4") (h4-checks)) ((equal id "H5") (h5-checks))
         ((equal id "H6") (h6-checks)) ((equal id "H7") (h7-checks)) ((equal id "M1") (m1-checks)) ((equal id "M2") (m2-checks))
-        ((equal id "M3") (m3-checks)) ((equal id "M4") (m4-checks)) ((equal id "M5") (m5-checks)) ((equal id "M6") (m6-checks)) (t nil)))
+        ((equal id "M3") (m3-checks)) ((equal id "M4") (m4-checks)) ((equal id "M5") (m5-checks)) ((equal id "M6") (m6-checks))
+        ((equal id "M7") (m7-checks)) (t nil)))
 
 ;; Runs one finding's group under xa-try with a time bound; returns the number of failures.
 (def- run-group ((id str) (bound-ms i64)) -> i64 (!io !try)

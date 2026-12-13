@@ -516,7 +516,39 @@
            (p100 (must (sc/sdp-project-psd a100 100 lim))))
       (check (and (fx= (f64-vec-len (sc/sdppsdproj-pos p100)) 10000)
                   (f64> (f64-vec-ref (sc/sdppsdproj-values p100) 99) 0.0)) "HIGH-1 n=100 PSD proj"))
+    ;; Compact Gram col < k (zero + negative eigenvalues), 4-row Householder/Gram reconstruction, and 1e-170 tiny-scale PSD proj.
+    (let* ((a16 (fill-rank-zero-16! (f64-vec-make 256 0.0) 0 16))
+           (p16 (must (sc/sdp-project-psd a16 16 lim)))
+           (pos16 (sc/sdppsdproj-pos p16))
+           (neg16 (sc/sdppsdproj-neg p16))
+           (v16 (sc/sdppsdproj-values p16))
+           (a20 (fill-sym-100! (f64-vec-make 400 0.0) 0 0 20 19))
+           (p20 (must (sc/sdp-project-psd a20 20 lim)))
+           (pos20 (sc/sdppsdproj-pos p20))
+           (neg20 (sc/sdppsdproj-neg p20))
+           (a-tiny (f64-vec-scale a16 1e-170))
+           (p-tiny (must (sc/sdp-project-psd a-tiny 16 lim))))
+      (check (and (f64< (f64-vec-ref v16 0) -0.9)
+                  (f64< (lc/f64-abs (f64-vec-ref v16 8)) 1e-12)
+                  (f64< (max-sum-diff a16 pos16 neg16 0 256 0.0) 1e-11))
+             "compact Gram zero+neg eig reconstruction n=16")
+      (check (f64< (max-sum-diff a20 pos20 neg20 0 400 0.0) 1e-11)
+             "4-row Householder+Gram reconstruction n=20")
+      (check (f64< (max-sum-diff a-tiny (sc/sdppsdproj-pos p-tiny) (sc/sdppsdproj-neg p-tiny) 0 256 0.0) 1e-180)
+             "1e-170 tiny-scale q-recurrence PSD proj"))
     (fx+ (quant (admm/sdpmaxcut-bound mc-k22) 10000.0) (quant (f64- 0.0 (sc/sdpsolution-primal-obj s-lov)) 1000.0))))
+
+;; Builds a 16x16 symmetric matrix with 2 negative eigenvalues, 10 exact zero eigenvalues, and 4 positive eigenvalues.
+(def- fill-rank-zero-16! ((a !f64-vec) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) a
+    (let ((v (cond ((fx< i 2) -2.0) ((fx< i 12) 0.0) (t 3.0))))
+      (fill-rank-zero-16! (f64-vec-set a (fx+ (fx* i n) i) v) (fx+ i 1) n))))
+
+;; Maximum |a[k] - (pos[k] - neg[k])| across k in [0..n) for Moreau decomposition A = A_+ - A_-.
+(def- max-sum-diff ((a f64-vec) (pos f64-vec) (neg f64-vec) (k i64) (n i64) (mx f64)) -> f64
+  (if (fx>= k n) mx
+    (let ((d (lc/f64-abs (f64- (f64-vec-ref a k) (f64- (f64-vec-ref pos k) (f64-vec-ref neg k))))))
+      (max-sum-diff a pos neg (fx+ k 1) n (if (f64> d mx) d mx)))))
 
 ;; Deterministic symmetric n x n matrix builder for the n=100 GC64K PSD projection regression.
 (def- fill-sym-100! ((a !f64-vec) (i i64) (j i64) (n i64) (s i64)) -> f64-vec

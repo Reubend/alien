@@ -54,9 +54,12 @@
           ((x/free-of (car xs) v) (split-dep (cdr xs) v dep (cons (car xs) free)))
           (t (split-dep (cdr xs) v (cons (car xs) dep) free))))
 
-  ;; inner times the chain factors acc, canonicalized once.
+  ;; inner times the chain factors acc, canonicalized once (uses fast O(n) mk-mul2 for 1-factor chains).
   (def- chain-done ((lim x/CasLimits) (acc (list x/Expr)) (inner x/Expr)) -> x/Expr
-    (if (null acc) inner (x/mk-mul lim (cons inner acc))))
+    (cond
+      ((null acc) inner)
+      ((null (cdr acc)) (x/mk-mul2 lim inner (car acc)))
+      (t (x/mk-mul lim (cons inner acc)))))
 
   ;; Pushes a chain-product continuation onto ks only when acc is non-empty.
   (def- push-chain ((acc (list x/Expr)) (ks (list DiffK))) -> (list DiffK)
@@ -66,49 +69,63 @@
   (def- diff-k ((lim x/CasLimits) (v str) (mode i64) (cur x/Expr) (acc (list x/Expr)) (ks (list DiffK))) -> x/Expr
     (cond
       ((fx= mode 0)
-       (if (x/free-of cur v)
-         (let ((res (if (x/bad-p cur) cur (x/e-zero))))
-           (diff-k lim v 1 res nil ks))
-         (match cur
-           ((x/EVar _s) (diff-k lim v 1 (chain-done lim acc (x/e-one)) nil ks))
-           ((x/EAdd ts _n _dd)
-            (mv-let (dep _free) (split-dep ts v nil nil)
-              (if (null (cdr dep))
-                (diff-k lim v 0 (car dep) acc ks)
-                (diff-k lim v 0 (car ts) nil (cons (DKAdd (cdr ts) nil) (push-chain acc ks))))))
-           ((x/EMul fs _n _dd)
-            (mv-let (dep free) (split-dep fs v nil nil)
-              (if (null (cdr dep))
-                (diff-k lim v 0 (car dep) (append free acc) ks)
-                (diff-k lim v 0 (car fs) nil (cons (DKMul nil (car fs) (cdr fs) nil) (push-chain acc ks))))))
-           ((x/EPow b ex _n _dd)
+       (match cur
+         ((x/ENum _c) (diff-k lim v 1 (x/e-zero) nil ks))
+         ((x/EBad _w) (diff-k lim v 1 cur nil ks))
+         ((x/EVar s)
+          (diff-k lim v 1 (if (equal s v) (chain-done lim acc (x/e-one)) (x/e-zero)) nil ks))
+         ((x/EAdd ts _n _dd)
+          (mv-let (dep _free) (split-dep ts v nil nil)
             (cond
-              ((x/free-of ex v)
-               (diff-k lim v 0 b (cons ex (cons (x/mk-pow lim b (x/mk-sub lim ex (x/e-one))) acc)) ks))
-              ((x/free-of b v)
-               (diff-k lim v 0 ex nil (cons (DKPowExp cur b) (push-chain acc ks))))
-              (t (diff-k lim v 0 ex nil (cons (DKPowBothE cur b ex) (push-chain acc ks))))))
-           ((x/EFun f a _n _dd) (diff-k lim v 0 a (cons (d-outer lim f a) acc) ks))
-           (_ (diff-k lim v 1 cur nil ks)))))
+              ((null dep) (diff-k lim v 1 (x/e-zero) nil ks))
+              ((null (cdr dep)) (diff-k lim v 0 (car dep) acc ks))
+              (t (diff-k lim v 0 (car dep) nil (cons (DKAdd (cdr dep) nil) (push-chain acc ks)))))))
+         ((x/EMul fs _n _dd)
+          (mv-let (dep free) (split-dep fs v nil nil)
+            (cond
+              ((null dep) (diff-k lim v 1 (x/e-zero) nil ks))
+              ((null (cdr dep)) (diff-k lim v 0 (car dep) (if (null free) acc (append free acc)) ks))
+              (t (let ((cacc (if (null free) acc (append free acc))))
+                   (diff-k lim v 0 (car dep) nil (cons (DKMul nil (car dep) (cdr dep) nil) (push-chain cacc ks))))))))
+         ((x/EPow b ex _n _dd)
+          (cond
+            ((or (x/num-p ex) (x/free-of ex v))
+             (if (x/free-of b v)
+               (diff-k lim v 1 (x/e-zero) nil ks)
+               (diff-k lim v 0 b (cons ex (cons (x/mk-pow lim b (x/mk-sub lim ex (x/e-one))) acc)) ks)))
+            ((x/free-of b v)
+             (diff-k lim v 0 ex nil (cons (DKPowExp cur b) (push-chain acc ks))))
+            (t (diff-k lim v 0 ex nil (cons (DKPowBothE cur b ex) (push-chain acc ks))))))
+         ((x/EFun f a _n _dd)
+          (if (x/free-of a v)
+            (diff-k lim v 1 (x/e-zero) nil ks)
+            (diff-k lim v 0 a (cons (d-outer lim f a) acc) ks)))))
       ((x/bad-p cur) cur)
       ((null ks) cur)
       (t
-       (let ((k (car ks)) (rest (cdr ks)))
+       (let ((k (car ks))
+             (rest (cdr ks)))
          (match k
            ((DKChain cacc) (diff-k lim v 1 (chain-done lim cacc cur) nil rest))
            ((DKAdd ts dacc)
-            (let ((dacc2 (cons cur dacc)))
+            (let ((dacc2 (if (and (x/num-p cur) (q/rat-zero-p (x/rat-of cur))) dacc (cons cur dacc))))
               (if (null ts)
                 (diff-k lim v 1 (x/mk-add lim dacc2) nil rest)
                 (diff-k lim v 0 (car ts) nil (cons (DKAdd (cdr ts) dacc2) rest)))))
            ((DKMul before f after dacc)
-            (let* ((tm (if (and (x/num-p cur) (q/rat-zero-p (x/rat-of cur)))
-                         nil
-                         (x/mk-mul lim (cons cur (append before after)))))
-                   (dacc2 (if (null tm) dacc (cons tm dacc))))
-              (if (null after)
-                (diff-k lim v 1 (x/mk-add lim dacc2) nil rest)
-                (diff-k lim v 0 (car after) nil (cons (DKMul (cons f before) (car after) (cdr after) dacc2) rest)))))
+             (let* ((tm
+                      (cond
+                        ((and (x/num-p cur) (q/rat-zero-p (x/rat-of cur)))
+                         nil)
+                        ((and (null before) (pairp after) (null (cdr after)))
+                         (x/mk-mul2 lim cur (car after)))
+                        ((and (null after) (pairp before) (null (cdr before)))
+                         (x/mk-mul2 lim cur (car before)))
+                        (t (x/mk-mul lim (cons cur (append before after))))))
+                    (dacc2 (if (null tm) dacc (cons tm dacc))))
+               (if (null after)
+                 (diff-k lim v 1 (x/mk-add lim dacc2) nil rest)
+                 (diff-k lim v 0 (car after) nil (cons (DKMul (cons f before) (car after) (cdr after) dacc2) rest)))))
            ((DKPowExp whole b)
             (diff-k lim v 1 (x/mk-mul lim (list whole (x/mk-fun lim "ln" b) cur)) nil rest))
            ((DKPowBothE whole b ex)
@@ -561,31 +578,56 @@
   (data EvdK
     (EdFold (rest (list x/Expr)) (mul bool) (acc dc/Dec))
     (EdSqrt)
+    (EdPowInt (k i64))
     (EdPowL (ex x/Expr))
     (EdPowR (b dc/Dec))
     (EdFun (f str)))
 
-  ;; Self-tail-recursive worklist check: true when any expression in wl calls sin, cos, or tan.
-  (def- has-trig-loop ((wl (list x/Expr))) -> bool
-    (if (null wl) nil
-      (let ((e (car wl)) (rest (cdr wl)))
-        (match e
-          ((x/EFun f a _n _d)
-           (if (or (equal f "sin") (equal f "cos") (equal f "tan")) t (has-trig-loop (cons a rest))))
-          ((x/EAdd ts _n _d) (has-trig-loop (append ts rest)))
-          ((x/EMul fs _n _d) (has-trig-loop (append fs rest)))
-          ((x/EPow b ex _n _d) (has-trig-loop (cons b (cons ex rest))))
-          (_ (has-trig-loop rest))))))
+  ;; Memo entry for repeated transcendental calls fun(y) inside one eval-dec invocation.
+  (struct FunMemo (f str) (arg dc/Dec) (res dc/Dec))
+  (type FunCache (list FunMemo))
 
-  ;; Checks whether an expression contains sin, cos or tan.
-  (def- has-trig? ((e x/Expr)) -> bool (has-trig-loop (list e)))
+  ;; Exact structural Dec equality (same sign, coefficient, and exponent) for memo cache lookup.
+  (def- dec-same? ((a dc/Dec) (b dc/Dec)) -> bool
+    (and (fx= (dc/dec-sign a) (dc/dec-sign b))
+         (= (dc/dec-ex a) (dc/dec-ex b))
+         (= (dc/dec-coef a) (dc/dec-coef b))))
 
-  ;; The decimal value of e at ctx's precision (precomputes pi once for trig trees instead of per trig node).
+  ;; Looks up (f, y) among the k most recent entries of the per-evaluation transcendental cache (bounded O(k) scan).
+  (def- fcache-get ((fc FunCache) (f str) (y dc/Dec) (k i64)) -> (? dc/Dec)
+    (cond
+      ((or (null fc) (fx<= k 0)) nil)
+      ((and (equal (funmemo-f (car fc)) f) (dec-same? (funmemo-arg (car fc)) y)) (funmemo-res (car fc)))
+      (t (fcache-get (cdr fc) f y (fx- k 1)))))
+
+  ;; Binary exponentiation b^k (k > 0) in working decimal context w.
+  (def- ipow-dec-pos ((w dc/DecCtx) (b dc/Dec) (k i64) (acc dc/Dec)) -> (r/Result dc/Dec str)
+    (if (fx<= k 0) (r/Ok acc)
+      (ok-let ((a1 (if (fx= (fxand k 1) 1) (dc/dec-mul w acc b) (r/Ok acc))))
+        (let ((k2 (fxshr k 1)))
+          (if (fx= k2 0) (r/Ok a1)
+            (ok-let ((b2 (dc/dec-mul w b b)))
+              (ipow-dec-pos w b2 k2 a1)))))))
+
+  ;; Fast exact-working-precision integer power b^k (k != 0, |k| <= 10000); delegates 0-base cases to dm/dec-pow.
+  (def- pow-dec-int ((w dc/DecCtx) (b dc/Dec) (k i64)) -> (r/Result dc/Dec str)
+    (cond
+      ((dc/dec-zero-p b)
+       (ok-let ((ek (dc/dec-from-int w k))) (dm/dec-pow w b ek)))
+      ((fx> k 0) (ipow-dec-pos w b k (dc/dec-one)))
+      (t (ok-let ((p (ipow-dec-pos w b (fx- 0 k) (dc/dec-one))))
+           (dc/dec-div w (dc/dec-one) p)))))
+
+  ;; Precomputed floor(pi * 10^100) for instant zero-Machin trig reduction up to 100 fixed digits.
+  (def- pi-100 () -> int
+    31415926535897932384626433832795028841971693993751058209749445923078164062862089986280348253421170679)
+
+  ;; The decimal value of e at ctx's precision (memoizes repeated fun-dec calls and uses binary exponentiation for integer powers).
   (def eval-dec ((ctx dc/DecCtx) (e x/Expr) (env (list (pair str dc/Dec)))) -> (r/Result dc/Dec str)
     (let* ((w (dc/ctx-work ctx (fx+ (dc/decctx-prec ctx) 12) (dc/RHalfEven) nil))
            (p0 (fx+ (dc/decctx-prec w) 10))
-           (pi0 (if (has-trig? e) (pi-fixed p0) 0)))
-      (ok-let ((v (evd-loop w env 0 e (dc/dec-zero) nil p0 pi0))) (dc/dec-plus ctx v))))
+           (pi0 (if (fx<= p0 100) (/ (pi-100) (dc/pow10 (fx- 100 p0))) 0)))
+      (ok-let ((v (evd-loop w env 0 e (dc/dec-zero) nil p0 pi0 nil))) (dc/dec-plus ctx v))))
 
   ;; The decimal bound to v.
   (def- lookup-dec ((env (list (pair str dc/Dec))) (v str)) -> (r/Result dc/Dec str)
@@ -598,25 +640,31 @@
       (dc/dec-from-int w (q/rat-num c))
       (ok-let ((n (dc/dec-from-int w (q/rat-num c))) (dd (dc/dec-from-int w (q/rat-den c)))) (dc/dec-div w n dd))))
 
-  ;; Self-tail-recursive decimal evaluation machine: mode 0=descend into cur, mode 1=return val to ks.
+  ;; Self-tail-recursive decimal evaluation machine with per-call transcendental memoization cache fc.
   (def- evd-loop ((w dc/DecCtx) (env (list (pair str dc/Dec))) (mode i64) (cur x/Expr) (val dc/Dec)
-                  (ks (list EvdK)) (p0 i64) (pi0 int)) -> (r/Result dc/Dec str)
+                  (ks (list EvdK)) (p0 i64) (pi0 int) (fc FunCache)) -> (r/Result dc/Dec str)
     (cond
       ((fx= mode 0)
        (match cur
-         ((x/ENum c) (ok-let ((v (rat-to-dec w c))) (evd-loop w env 1 cur v ks p0 pi0)))
-         ((x/EVar s) (ok-let ((v (lookup-dec env s))) (evd-loop w env 1 cur v ks p0 pi0)))
+         ((x/ENum c) (ok-let ((v (rat-to-dec w c))) (evd-loop w env 1 cur v ks p0 pi0 fc)))
+         ((x/EVar s) (ok-let ((v (lookup-dec env s))) (evd-loop w env 1 cur v ks p0 pi0 fc)))
          ((x/EAdd ts _n _d)
-          (if (null ts) (evd-loop w env 1 cur (dc/dec-zero) ks p0 pi0)
-            (evd-loop w env 0 (car ts) val (cons (EdFold (cdr ts) nil (dc/dec-zero)) ks) p0 pi0)))
+          (if (null ts) (evd-loop w env 1 cur (dc/dec-zero) ks p0 pi0 fc)
+            (evd-loop w env 0 (car ts) val (cons (EdFold (cdr ts) nil (dc/dec-zero)) ks) p0 pi0 fc)))
          ((x/EMul fs _n _d)
-          (if (null fs) (evd-loop w env 1 cur (dc/dec-one) ks p0 pi0)
-            (evd-loop w env 0 (car fs) val (cons (EdFold (cdr fs) t (dc/dec-one)) ks) p0 pi0)))
+          (if (null fs) (evd-loop w env 1 cur (dc/dec-one) ks p0 pi0 fc)
+            (evd-loop w env 0 (car fs) val (cons (EdFold (cdr fs) t (dc/dec-one)) ks) p0 pi0 fc)))
          ((x/EPow b ex _n _d)
-          (if (and (x/num-p ex) (= (q/rat-num (x/rat-of ex)) 1) (= (q/rat-den (x/rat-of ex)) 2))
-            (evd-loop w env 0 b val (cons (EdSqrt) ks) p0 pi0)
-            (evd-loop w env 0 b val (cons (EdPowL ex) ks) p0 pi0)))
-         ((x/EFun f a _n _d) (evd-loop w env 0 a val (cons (EdFun f) ks) p0 pi0))
+          (match ex
+            ((x/ENum er)
+             (cond
+               ((and (= (q/rat-num er) 1) (= (q/rat-den er) 2))
+                (evd-loop w env 0 b val (cons (EdSqrt) ks) p0 pi0 fc))
+               ((and (q/rat-is-int er) (not (= (q/rat-num er) 0)) (< (q/iabs-int (q/rat-num er)) 10000))
+                (evd-loop w env 0 b val (cons (EdPowInt (fixi (q/rat-num er))) ks) p0 pi0 fc))
+               (t (evd-loop w env 0 b val (cons (EdPowL ex) ks) p0 pi0 fc))))
+            (_ (evd-loop w env 0 b val (cons (EdPowL ex) ks) p0 pi0 fc))))
+         ((x/EFun f a _n _d) (evd-loop w env 0 a val (cons (EdFun f) ks) p0 pi0 fc))
          ((x/EBad m) (r/Err m))))
       ((null ks) (r/Ok val))
       (t
@@ -624,12 +672,18 @@
          (match k
            ((EdFold xs mul acc)
             (ok-let ((z (if mul (dc/dec-mul w acc val) (dc/dec-add w acc val))))
-              (if (null xs) (evd-loop w env 1 cur z rest p0 pi0)
-                (evd-loop w env 0 (car xs) z (cons (EdFold (cdr xs) mul z) rest) p0 pi0))))
-           ((EdSqrt) (ok-let ((v (dm/dec-sqrt w val))) (evd-loop w env 1 cur v rest p0 pi0)))
-           ((EdPowL ex) (evd-loop w env 0 ex val (cons (EdPowR val) rest) p0 pi0))
-           ((EdPowR b) (ok-let ((v (dm/dec-pow w b val))) (evd-loop w env 1 cur v rest p0 pi0)))
-           ((EdFun f) (ok-let ((v (fun-dec w f val p0 pi0))) (evd-loop w env 1 cur v rest p0 pi0))))))))
+              (if (null xs) (evd-loop w env 1 cur z rest p0 pi0 fc)
+                (evd-loop w env 0 (car xs) z (cons (EdFold (cdr xs) mul z) rest) p0 pi0 fc))))
+           ((EdSqrt) (ok-let ((v (dm/dec-sqrt w val))) (evd-loop w env 1 cur v rest p0 pi0 fc)))
+           ((EdPowInt ki) (ok-let ((v (pow-dec-int w val ki))) (evd-loop w env 1 cur v rest p0 pi0 fc)))
+           ((EdPowL ex) (evd-loop w env 0 ex val (cons (EdPowR val) rest) p0 pi0 fc))
+           ((EdPowR b) (ok-let ((v (dm/dec-pow w b val))) (evd-loop w env 1 cur v rest p0 pi0 fc)))
+           ((EdFun f)
+            (let ((hit (fcache-get fc f val 16)))
+              (if (not (null hit))
+                (evd-loop w env 1 cur hit rest p0 pi0 fc)
+                (ok-let ((v (fun-dec w f val p0 pi0)))
+                  (evd-loop w env 1 cur v rest p0 pi0 (cons (make-funmemo f val v) fc)))))))))))
 
   ;; An elementary function in decimal.
   (def- fun-dec ((w dc/DecCtx) (f str) (y dc/Dec) (p0 i64) (pi0 int)) -> (r/Result dc/Dec str)
@@ -638,10 +692,12 @@
           ((equal f "tan") (ok-let ((s (trig-dec w y 0 p0 pi0)) (c (trig-dec w y 1 p0 pi0))) (dc/dec-div w s c)))
           (t (r/Err (cat "cas: unknown function " f)))))
 
-  ;; pi * 10^p as a fixed-point integer (Machin: pi = 16 atan(1/5) - 4 atan(1/239)), with 10 guard digits.
+  ;; pi * 10^p as a fixed-point integer (uses compile-time 100-digit literal when p <= 100, else Machin's formula).
   (def- pi-fixed ((p i64)) -> int
-    (let ((one (dc/pow10 (fx+ p 10))))
-      (/ (- (* 16 (atan-inv one 5)) (* 4 (atan-inv one 239))) (dc/pow10 10))))
+    (if (fx<= p 100)
+      (/ (pi-100) (dc/pow10 (fx- 100 p)))
+      (let ((one (dc/pow10 (fx+ p 10))))
+        (/ (- (* 16 (atan-inv one 5)) (* 4 (atan-inv one 239))) (dc/pow10 10)))))
 
   ;; atan(1/m) * one by its alternating series.
   (def- atan-inv ((one int) (m int)) -> int (atan-loop (/ one m) (* m m) 1 0 1))
@@ -650,8 +706,7 @@
   (def- atan-loop ((pw int) (m2 int) (k int) (acc int) (sign int)) -> int
     (if (= pw 0) acc (atan-loop (/ pw m2) m2 (+ k 2) (+ acc (* sign (/ pw k))) (- 0 sign))))
 
-  ;; sin (kind 0) or cos (kind 1) of y by fixed-point Taylor series after reduction modulo 2 pi; reuses cached pi0
-  ;; when pp == p0 instead of recomputing Machin's formula on every trig node.
+  ;; sin (kind 0) or cos (kind 1) of y by fixed-point Taylor series after reduction modulo 2 pi; precomputes xf^2/one.
   (def- trig-dec ((w dc/DecCtx) (y dc/Dec) (kind i64) (p0 i64) (pi0 int)) -> (r/Result dc/Dec str)
     (let* ((p (fx+ (dc/decctx-prec w) 10)) (adj (dc/dec-adjusted y)))
       (cond
@@ -663,13 +718,14 @@
                (ex (dc/dec-ex y)) (cy (if (fx= (dc/dec-sign y) 1) (- 0 (dc/dec-coef y)) (dc/dec-coef y)))
                (xf (if (>= (+ ex pp) 0) (* cy (dc/pow10 (fixi (+ ex pp)))) (/ cy (dc/pow10 (fixi (- 0 (+ ex pp)))))))
                (red (- xf (* two-pi (/ (+ xf (/ two-pi 2)) two-pi))))
-               (sum (if (fx= kind 0) (sin-series red one red 1 red) (sin-series red one one 0 one))))
+               (red2 (/ (* red red) one))
+               (sum (if (fx= kind 0) (sin-series red2 one red 1 red) (sin-series red2 one one 0 one))))
           (dc/dec-fix w (if (< sum 0) 1 0) (q/iabs-int sum) (- 0 pp) (dc/ndigits (q/iabs-int sum))))))))
 
   ;; Narrows an int proven to be a fixnum.
   (def- fixi ((v int)) -> i64 (if (fixnump v) v 0))
 
-  ;; The Taylor series of sin (start term x, k = 1) or cos (start term 1, k = 0) in fixed point.
-  (def- sin-series ((xf int) (one int) (term int) (k int) (acc int)) -> int
-    (let ((nt (/ (- 0 (* (/ (* term xf) one) xf)) (* one (* (+ k 1) (+ k 2))))))
-      (if (= nt 0) acc (sin-series xf one nt (+ k 2) (+ acc nt))))))
+  ;; The Taylor series of sin (start term x, k = 1) or cos (start term 1, k = 0) in fixed point (1 division per step!).
+  (def- sin-series ((xf2 int) (one int) (term int) (k int) (acc int)) -> int
+    (let ((nt (/ (- 0 (* term xf2)) (* one (* (+ k 1) (+ k 2))))))
+      (if (= nt 0) acc (sin-series xf2 one nt (+ k 2) (+ acc nt))))))
