@@ -222,22 +222,34 @@
             (find-kern-v0 data (fx+ koff 4) (fx+ koff klen) (if (fx> ntab 64) 64 ntab)))
           (values -1 0)))))
 
+  ;; Clamps any TtfLimits (including raw make-ttflimits) to hard security ceilings.
+  (def- clamp-ttf-limits ((lim TtfLimits)) -> TtfLimits
+    (ttf-limits
+      (ttflimits-max-file-bytes lim)
+      (ttflimits-max-tables lim)
+      (ttflimits-max-glyphs lim)
+      (ttflimits-max-contours lim)
+      (ttflimits-max-points lim)
+      (ttflimits-max-compound-depth lim)
+      (ttflimits-max-components lim)))
+
   ;; Parses and validates TrueType (.ttf) SFNT bytes under explicit TtfLimits without raising.
   (def ttf-parse-opts ((data str) (lim TtfLimits)) -> (res/Result TtfFont str)
-    (let ((flen (len data)))
+    (let* ((clim (clamp-ttf-limits lim))
+           (flen (len data)))
       (cond
-        ((fx> flen (ttflimits-max-file-bytes lim)) (res/Err "ttf: file exceeds max-file-bytes limit"))
+        ((fx> flen (ttflimits-max-file-bytes clim)) (res/Err "ttf: file exceeds max-file-bytes limit"))
         ((fx< flen 12) (res/Err "ttf: truncated SFNT header"))
         (t (let ((sfnt (bytes-u32be-at data 0))
                  (ntab (bytes-u16be-at data 4)))
              (cond
                ((fx= sfnt 1330926671) (res/Err "ttf: CFF/OTTO outlines not supported"))
                ((not (or (fx= sfnt 65536) (fx= sfnt 1953658213))) (res/Err "ttf: invalid SFNT signature"))
-               ((or (fx<= ntab 0) (fx> ntab (ttflimits-max-tables lim))) (res/Err "ttf: invalid table count"))
+               ((or (fx<= ntab 0) (fx> ntab (ttflimits-max-tables clim))) (res/Err "ttf: invalid table count"))
                ((fx> (fx+ 12 (fxshl ntab 4)) flen) (res/Err "ttf: truncated table directory"))
                (t (match (scan-tables data flen 0 ntab (empty-tbldir))
                     ((res/Err e) (res/Err e))
-                    ((res/Ok dir) (validate-tables data dir lim))))))))))
+                    ((res/Ok dir) (validate-tables data dir clim))))))))))
 
   ;; Validates required TrueType tables (head, hhea, maxp, hmtx, cmap, loca, glyf) and builds TtfFont.
   (def- validate-tables ((data str) (d TblDir) (lim TtfLimits)) -> (res/Result TtfFont str)
@@ -614,22 +626,23 @@
                    (res/Err "ttf: invalid or over-budget simple glyph endPtsOfContours")
                    (let* ((ilen (bytes-u16be-at data ep-end))
                           (fpos (fx+ (fx+ ep-end 2) ilen)))
-                     (if (fx> fpos gend)
-                       (res/Err "ttf: truncated simple glyph instructions")
-                       (bind (ok-fl flags xpos) (read-flags data fpos gend 0 npts (u8-vec-make npts 0))
-                         (if (not ok-fl)
-                           (res/Err "ttf: truncated simple glyph flags")
-                           (bind (ok-x xs ypos)
-                             (read-coords data xpos gend flags 0 npts 2 16 0 (i32-vec-make npts 0))
-                             (if (not ok-x)
-                               (res/Err "ttf: truncated simple glyph X coordinates")
-                               (bind (ok-y ys _)
-                                 (read-coords data ypos gend flags 0 npts 4 32 0 (i32-vec-make npts 0))
-                                 (if (not ok-y)
-                                   (res/Err "ttf: truncated simple glyph Y coordinates")
-                                   (res/Ok (make-glyphdecodeout
-                                             (emit-contours end-pts xs ys flags mt 0 nc 0 p)
-                                             rem-comps (fx- rem-pts npts)))))))))))))))))))
+                     (cond
+                       ((fx> fpos gend) (res/Err "ttf: truncated simple glyph instructions"))
+                       ((fx>= fpos gend) (res/Err "ttf: truncated simple glyph flags"))
+                       (t (bind (ok-fl flags xpos) (read-flags data fpos gend 0 npts (u8-vec-make npts 0))
+                            (if (not ok-fl)
+                              (res/Err "ttf: truncated simple glyph flags")
+                              (bind (ok-x xs ypos)
+                                (read-coords data xpos gend flags 0 npts 2 16 0 (i32-vec-make npts 0))
+                                (if (not ok-x)
+                                  (res/Err "ttf: truncated simple glyph X coordinates")
+                                  (bind (ok-y ys _)
+                                    (read-coords data ypos gend flags 0 npts 4 32 0 (i32-vec-make npts 0))
+                                    (if (not ok-y)
+                                      (res/Err "ttf: truncated simple glyph Y coordinates")
+                                      (res/Ok (make-glyphdecodeout
+                                                (emit-contours end-pts xs ys flags mt 0 nc 0 p)
+                                                rem-comps (fx- rem-pts npts))))))))))))))))))))
 
   ;; Reads optional F2Dot14 2x2 matrix for a compound glyph component; returns (values ok? a b c d next-pos).
   (def- read-comp-xform ((data str) (pos i64) (gend i64) (flags i64)) -> (values bool f64 f64 f64 f64 i64)
@@ -655,72 +668,90 @@
            (values t a b c d (fx+ pos 8)))))
       (t (values t 1.0 0.0 0.0 1.0 pos))))
 
-  ;; Decodes compound glyph components at data[pos .. gend) enforcing cumulative whole-glyph component and point budgets.
-  (def- decode-compound-loop ((font TtfFont) (pos i64) (gend i64) (mt m/Matrix)
-                              (depth i64) (visited (list i64)) (rem-comps i64) (rem-pts i64) (p rp/Path))
-    -> (res/Result GlyphDecodeOut str)
-    (let ((data (ttffont-data font)))
-      (cond
-        ((fx<= rem-comps 0) (res/Err "ttf: compound glyph total component budget exceeded"))
-        ((fx< rem-pts 0) (res/Err "ttf: glyph point budget exceeded"))
-        ((fx> (fx+ pos 4) gend) (res/Err "ttf: truncated compound glyph component"))
-        (t (let* ((flags (bytes-u16be-at data pos))
-                  (cgid (bytes-u16be-at data (fx+ pos 2)))
-                  (words (not (fx= (fxand flags 1) 0)))
-                  (xy-vals (not (fx= (fxand flags 2) 0)))
-                  (more (not (fx= (fxand flags 32) 0)))
-                  (arg-bytes (if words 4 2))
-                  (apos (fx+ pos 4)))
-             (cond
-               ((fx>= cgid (ttffont-num-glyphs font)) (res/Err "ttf: compound glyph references invalid glyph ID"))
-               ((fx> (fx+ apos arg-bytes) gend) (res/Err "ttf: truncated compound glyph arguments"))
-               (t (let* ((a1 (if words (i16be data apos) (i8-from-u8 (byte data apos))))
-                         (a2 (if words (i16be data (fx+ apos 2)) (i8-from-u8 (byte data (fx+ apos 1)))))
-                         (dx (if xy-vals (f64 a1) 0.0))
-                         (dy (if xy-vals (f64 a2) 0.0)))
-                    (bind (ok a b c d npos) (read-comp-xform data (fx+ apos arg-bytes) gend flags)
-                      (if (not ok)
-                        (res/Err "ttf: truncated compound glyph transform")
-                        (let ((cmt (m/mat-mul mt (m/make-matrix a b c d dx dy))))
-                          (match (decode-glyph-into font cgid cmt (fx+ depth 1) visited
-                                                    (fx- rem-comps 1) rem-pts p)
-                            ((res/Err e) (res/Err e))
-                            ((res/Ok out1)
-                             (if more
-                               (decode-compound-loop font npos gend mt depth visited
-                                                     (glyphdecodeout-rem-comps out1)
-                                                     (glyphdecodeout-rem-pts out1)
-                                                     (glyphdecodeout-path out1))
-                               (res/Ok out1)))))))))))))))
+  ;; Explicit continuation frame for O(1)-stack compound glyph decoding.
+  (struct CompFrame
+    (pos i64)
+    (gend i64)
+    (mt m/Matrix)
+    (depth i64)
+    (visited (list i64)))
 
   ;; True iff x appears in integer list xs (used for compound glyph cycle detection).
   (def- int-in-list? ((x i64) (xs (list i64))) -> bool
     (cond ((null xs) nil) ((fx= x (car xs)) t) (t (int-in-list? x (cdr xs)))))
 
+  ;; Single direct self-tail-recursive glyph decoder (mode 0=enter gid, 1=step component, 2=return to parent; O(1) stack).
+  (def- decode-glyph-loop ((font TtfFont) (mode i64) (gid i64) (pos i64) (gend i64) (mt m/Matrix)
+                           (depth i64) (visited (list i64)) (rem-comps i64) (rem-pts i64)
+                           (p rp/Path) (stk (list CompFrame))) -> (res/Result GlyphDecodeOut str)
+    (cond
+      ((fx= mode 0)
+       (let ((lim (ttffont-limits font)))
+         (cond
+           ((or (fx< gid 0) (fx>= gid (ttffont-num-glyphs font))) (res/Err "ttf: glyph ID out of range"))
+           ((fx> depth (ttflimits-max-compound-depth lim)) (res/Err "ttf: compound glyph recursion depth exceeded"))
+           ((int-in-list? gid visited) (res/Err "ttf: cyclic compound glyph reference"))
+           ((fx< rem-pts 0) (res/Err "ttf: glyph point budget exceeded"))
+           (t (let ((off0 (loca-offset font gid))
+                    (off1 (loca-offset font (fx+ gid 1)))
+                    (glen (ttffont-glyf-len font)))
+                (cond
+                  ((or (fx> off0 off1) (fx> off1 glen)) (res/Err "ttf: invalid loca offset into glyf table"))
+                  ((fx= off0 off1)
+                   (decode-glyph-loop font 2 0 0 0 mt 0 nil rem-comps rem-pts p stk))
+                  ((fx< (fx- off1 off0) 10) (res/Err "ttf: truncated glyph header"))
+                  (t (let* ((goff (fx+ (ttffont-glyf-off font) off0))
+                            (ge (fx+ (ttffont-glyf-off font) off1))
+                            (nc (i16be (ttffont-data font) goff)))
+                       (if (fx>= nc 0)
+                         (match (decode-simple-glyph font goff ge nc mt p rem-comps rem-pts)
+                           ((res/Err e) (res/Err e))
+                           ((res/Ok out1)
+                            (decode-glyph-loop font 2 0 0 0 mt 0 nil
+                                               (glyphdecodeout-rem-comps out1)
+                                               (glyphdecodeout-rem-pts out1)
+                                               (glyphdecodeout-path out1) stk)))
+                         (decode-glyph-loop font 1 0 (fx+ goff 10) ge mt depth (cons gid visited)
+                                            rem-comps rem-pts p stk))))))))))
+      ((fx= mode 1)
+       (let ((data (ttffont-data font)))
+         (cond
+           ((fx<= rem-comps 0) (res/Err "ttf: compound glyph total component budget exceeded"))
+           ((fx< rem-pts 0) (res/Err "ttf: glyph point budget exceeded"))
+           ((fx> (fx+ pos 4) gend) (res/Err "ttf: truncated compound glyph component"))
+           (t (let* ((flags (bytes-u16be-at data pos))
+                     (cgid (bytes-u16be-at data (fx+ pos 2)))
+                     (words (not (fx= (fxand flags 1) 0)))
+                     (xy-vals (not (fx= (fxand flags 2) 0)))
+                     (more (not (fx= (fxand flags 32) 0)))
+                     (arg-bytes (if words 4 2))
+                     (apos (fx+ pos 4)))
+                (cond
+                  ((fx>= cgid (ttffont-num-glyphs font)) (res/Err "ttf: compound glyph references invalid glyph ID"))
+                  ((fx> (fx+ apos arg-bytes) gend) (res/Err "ttf: truncated compound glyph arguments"))
+                  (t (let* ((a1 (if words (i16be data apos) (i8-from-u8 (byte data apos))))
+                            (a2 (if words (i16be data (fx+ apos 2)) (i8-from-u8 (byte data (fx+ apos 1)))))
+                            (dx (if xy-vals (f64 a1) 0.0))
+                            (dy (if xy-vals (f64 a2) 0.0)))
+                       (bind (ok a b c d npos) (read-comp-xform data (fx+ apos arg-bytes) gend flags)
+                         (if (not ok)
+                           (res/Err "ttf: truncated compound glyph transform")
+                           (let ((cmt (m/mat-mul mt (m/make-matrix a b c d dx dy)))
+                                 (nstk (if more (cons (make-compframe npos gend mt depth visited) stk) stk)))
+                             (decode-glyph-loop font 0 cgid 0 0 cmt (fx+ depth 1) visited
+                                                (fx- rem-comps 1) rem-pts p nstk))))))))))))
+      (t
+       (if (null stk)
+         (res/Ok (make-glyphdecodeout p rem-comps rem-pts))
+         (let ((fr (car stk)))
+           (decode-glyph-loop font 1 0 (compframe-pos fr) (compframe-gend fr) (compframe-mt fr)
+                              (compframe-depth fr) (compframe-visited fr) rem-comps rem-pts p (cdr stk)))))))
+
   ;; Decodes glyph gid (simple or compound) transformed by mt onto p with depth, cycle, component, and point bounds.
   (def- decode-glyph-into ((font TtfFont) (gid i64) (mt m/Matrix) (depth i64)
                            (visited (list i64)) (rem-comps i64) (rem-pts i64) (p rp/Path))
     -> (res/Result GlyphDecodeOut str)
-    (let ((lim (ttffont-limits font)))
-      (cond
-        ((or (fx< gid 0) (fx>= gid (ttffont-num-glyphs font))) (res/Err "ttf: glyph ID out of range"))
-        ((fx> depth (ttflimits-max-compound-depth lim)) (res/Err "ttf: compound glyph recursion depth exceeded"))
-        ((int-in-list? gid visited) (res/Err "ttf: cyclic compound glyph reference"))
-        ((fx< rem-pts 0) (res/Err "ttf: glyph point budget exceeded"))
-        (t (let ((off0 (loca-offset font gid))
-                 (off1 (loca-offset font (fx+ gid 1)))
-                 (glen (ttffont-glyf-len font)))
-             (cond
-               ((or (fx> off0 off1) (fx> off1 glen)) (res/Err "ttf: invalid loca offset into glyf table"))
-               ((fx= off0 off1) (res/Ok (make-glyphdecodeout p rem-comps rem-pts)))
-               ((fx< (fx- off1 off0) 10) (res/Err "ttf: truncated glyph header"))
-               (t (let* ((goff (fx+ (ttffont-glyf-off font) off0))
-                         (gend (fx+ (ttffont-glyf-off font) off1))
-                         (nc (i16be (ttffont-data font) goff)))
-                    (if (fx>= nc 0)
-                      (decode-simple-glyph font goff gend nc mt p rem-comps rem-pts)
-                      (decode-compound-loop font (fx+ goff 10) gend mt depth (cons gid visited)
-                                            rem-comps rem-pts p))))))))))
+    (decode-glyph-loop font 0 gid 0 0 mt depth visited rem-comps rem-pts p nil))
 
   ;; Builds an raster/Path for glyph gid at baseline origin (x, y) and font size px-size (Y-down canvas space).
   (def ttf-glyph-path ((font TtfFont) (gid i64) (x f64) (y f64) (px-size f64)) -> (res/Result rp/Path str)

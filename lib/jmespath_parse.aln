@@ -555,12 +555,12 @@
   (def- push-jm-vec ((xs (vec Jm)) (i i64) (n i64) (d1 i64) (stk (list (pair Jm i64)))) -> (list (pair Jm i64))
     (if (fx>= i n) stk (push-jm-vec xs (fx+ i 1) n d1 (cons (cons (at xs i) d1) stk))))
 
-  ;; Self-tail-recursive check whether AST exceeds 32 nesting levels (O(1) Wasm32 stack).
+  ;; Self-tail-recursive check whether AST exceeds 12 nesting levels (Wasm32 192 KiB shadow-stack safe).
   (def- ast-deep-work ((stk (list (pair Jm i64)))) -> bool
     (if (null stk)
       nil
       (let* ((top (car stk)) (nd (car top)) (d (cdr top)) (rest (cdr stk)))
-        (if (fx> d 32)
+        (if (fx> d 12)
           t
           (let ((d1 (fx+ d 1)))
             (match nd
@@ -580,7 +580,7 @@
               ((JmCall _ args) (ast-deep-work (push-jm-vec args 0 (len args) d1 rest)))
               (_ (ast-deep-work rest))))))))
 
-  ;; True when AST ast exceeds 32 nesting levels (O(1) Wasm32 stack).
+  ;; True when AST ast exceeds 12 nesting levels (routes to O(1)-stack ev-tramp on Wasm32).
   (def ast-deep? ((ast Jm)) -> bool
     (ast-deep-work (list (cons ast 0))))
 

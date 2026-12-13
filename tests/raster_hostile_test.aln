@@ -703,7 +703,17 @@
                     (match (r/canvas-fill-path cv0 rect 'nonzero pt2)
                       ((res/Err _) nil)
                       ((res/Ok c2)
-                       (fx> (r/color-r (r/canvas-pixel-at c2 19 10)) (r/color-r (r/canvas-pixel-at c2 10 10))))))))))))))
+                       (fx> (r/color-r (r/canvas-pixel-at c2 19 10)) (r/color-r (r/canvas-pixel-at c2 10 10)))))))))))
+      (no-raise! "forged make-ttflimits depth=200 clamps to 32 and decodes depth-32 compound glyph in O(1) stack"
+        (lambda () -> bool
+          (let ((forged (ttf/make-ttflimits 33554432 128 65536 4096 65536 200 1000)))
+            (and
+              (match (ttf/ttf-parse-opts (build-dag-ttf 1 120) forged)
+                ((res/Err _) nil)
+                ((res/Ok f) (is-err? (ttf/ttf-glyph-path f 1 0.0 0.0 16.0))))
+              (match (ttf/ttf-parse-opts (build-dag-ttf 1 32) forged)
+                ((res/Err _) nil)
+                ((res/Ok f) (match (ttf/ttf-glyph-path f 1 0.0 0.0 16.0) ((res/Ok _) t) ((res/Err _) nil)))))))))))
 
 ;; Default test entry point: crafted hostile cases + adversarial review regressions + 4,000 mutants.
 (def main () -> str (!io !try)
