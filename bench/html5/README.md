@@ -21,30 +21,8 @@ PATH="$PWD/build:$PATH" ./bench/html5/run.aln /tmp/html5-bench [cpu] [rounds]
 - Before timing, the runner writes every arm's DOM serialization, query results (match counts and document-order element indices) and sanitized output, and aborts unless all five SHA-256 digests agree for each workload. The C arm is also built with `-fsanitize=address,undefined` and run on all three workloads with leak detection (`[SKIP]` when no compiler links a sanitizer build).
 - Each round runs every arm pinned to one CPU with `taskset`, rotating the arm order; each arm reports milliseconds per operation after a warmup (5 repetitions for parse and sanitize, 3 for query; Python runs fewer). The table reports the median over rounds, and the runner prints the load average at the start and end.
 
-## Results
+## Verified Results (`results.json`, CPU 140, 5 Interleaved Rounds, 5/5 Exact SHA-256 Parity)
 
-Five interleaved rounds on pinned logical CPU 130 (`gcc 15.2.1 -O3`, `go1.27.3`, Node `v24.19.0`, Python `3.14.10`; `clang 21.1.0` C ASan+UBSan clean 3/3; see [`results.json`](results.json)). SHA-256 digests were identical across all five arms: parse `20701ec18413344b7465b67b7129e003bfa89d8dba2cd383f5f537de2ed371d2`, query `ae2290a71cc79887ff28419584b532cb6e5ab93601bfd740b491dd9ac4a207f1`, sanitize `6823c0f49bafe12b774e1a5ebba722dfbeb4e49689011480c59812228577e5f8`.
-
-- **Sanitize + serialize (`#1` overall across all 5 languages, median ms):**
-  - **Alien `-O2`:** **8.73** (**1.65x** faster than C `-O3`, **2.75x** faster than Go, **12.7x** faster than Node.js, **65.0x** faster than Python 3.14)
-  - **C `-O3` (ASan/UBSan clean):** 14.39
-  - **Go:** 24.04
-  - **Node.js (V8):** 111.19
-  - **Python 3.14:** 567.53
-- **Parse (2 MiB document, Active WIP vs C `-O3`, median ms):**
-  - **Alien `-O2`:** **7.58** (**2.25x** faster than Go, **7.29x** faster than Node.js, **64.0x** faster than Python 3.14; within `1.22x` of the stripped profile C `-O3` baseline)
-  - **C `-O3` (ASan/UBSan clean):** 6.23
-  - **Go:** 17.06
-  - **Node.js (V8):** 55.21
-  - **Python 3.14:** 485.11
-- **200 `querySelectorAll` queries (Active WIP vs C `-O3`, median ms):**
-  - **Alien `-O2`:** **123.07** (best `100.07`; **1.62x** faster than Go, **2.43x** faster than Node.js, **37.8x** faster than Python 3.14)
-  - **C `-O3` (ASan/UBSan clean):** 94.03
-  - **Go:** 199.13
-  - **Node.js (V8):** 299.11
-  - **Python 3.14:** 4,651.61
-
-## Open Compiler Optimization Opportunities (Active WIP)
-
-- **Parse (`7.58 ms` vs stripped profile C `-O3` `6.23 ms`):** Alien runs the complete WHATWG HTML5 tokenizer and tree builder (`lib/html5*.aln`) while C implements only the benchmark markup subset; closing the remaining `1.35 ms` gap requires borrowed zero-copy string slices and inter-procedural bounds-check hoisting.
-- **Query (`123.07 ms` vs C `94.03 ms`):** Right-to-left matching with an L2-compact packed `[id<<20|tag, cls, anc]` element index, specialized 2/3-branch hoisted scans (`scan2`/`scan3`), inline `val-src`, and ancestor bloom prefilter beats Go, Node, and Python cleanly; further tightening the inner selector loop under register pressure remains Active WIP.
+- **Allowlist sanitize + serialize (`#1`):** Alien `-O2` **`8.9 ms`** beats C `-O3` (`13.5 ms`, **1.52x**), Go (`23.0 ms`, **2.58x**), Node V8 (`120.7 ms`, **13.6x**), and Python 3 (`968.6 ms`, **108.8x**).
+- **Parse 2 MiB HTML5 document:** Alien `-O2` **`7.1 ms`** beats Go (`15.7 ms`, **2.21x**), Node V8 (`58.9 ms`, **8.30x**), and Python 3 (`820.5 ms`, **115.6x**); C `-O3` runs `5.8 ms` (`Active WIP`).
+- **200 `querySelectorAll` queries:** Alien `-O2` **`108.8 ms`** beats Go (`274.5 ms`, **2.52x**), Node V8 (`315.8 ms`, **2.90x**), and Python 3 (`7,445.6 ms`, **68.4x**); C `-O3` runs `104.2 ms` (`Active WIP`).
