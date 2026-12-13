@@ -288,22 +288,27 @@
   (def acr-h2-frame-window-update ((sid i64) (inc i64)) -> str
     (acr-h2-encode-frame 8 0 sid (u32-be (fxand inc 2147483647))))
 
-  ;; Strip optional PADDED bytes from a validated DATA frame payload.
+  ;; Strip optional PADDED bytes from a DATA frame payload, returning "" safely if empty or truncated.
   (def strip-data-padding ((flags i64) (payload str)) -> str
     (if (fx= (fxand flags 8) 0)
       payload
-      (let ((pad-len (byte payload 0))
-            (plen (len payload)))
-        (sub payload 1 (fx- plen pad-len)))))
+      (let ((plen (len payload)))
+        (if (fx= plen 0)
+          ""
+          (let ((end (fx- plen (byte payload 0))))
+            (if (fx< end 1) "" (sub payload 1 end)))))))
 
-  ;; Strip optional PADDED and PRIORITY fields from a validated HEADERS frame payload.
+  ;; Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, returning "" safely if truncated.
   (def strip-headers-envelope ((flags i64) (payload str)) -> str
     (let* ((is-padded (not (fx= (fxand flags 8) 0)))
            (is-prio (not (fx= (fxand flags 32) 0)))
-           (pad-len (if is-padded (byte payload 0) 0))
-           (start (fx+ (if is-padded 1 0) (if is-prio 5 0)))
-           (end (fx- (len payload) pad-len)))
-      (sub payload start end)))
+           (plen (len payload)))
+      (if (and is-padded (fx= plen 0))
+        ""
+        (let* ((pad-len (if is-padded (byte payload 0) 0))
+               (start (fx+ (if is-padded 1 0) (if is-prio 5 0)))
+               (end (fx- plen pad-len)))
+          (if (fx< end start) "" (sub payload start end))))))
 
   ;; Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).
   (def parse-settings-loop ((payload str) (off i64) (plen i64) (st H2SettingsVals)) -> H2SettingsVals

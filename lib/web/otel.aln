@@ -269,22 +269,37 @@
       (12 "10.0")
       (else "+Inf")))
 
-  ;; Return a copy of the 14-slot bucket vector with slot target incremented by 1.
+  ;; Increment a non-negative counter by 1, saturating at max-sum-us instead of wrapping negative.
+  (def- sat-inc-i64 ((v i64)) -> i64
+    (cond
+      ((fx< v 0) 1)
+      ((fx>= v (max-sum-us)) (max-sum-us))
+      (t (fx+ v 1))))
+
+  ;; Add delta to non-negative cur, saturating into [0, max-sum-us] without 61-bit wraparound.
+  (def- sat-add-i64 ((cur i64) (delta i64)) -> i64
+    (let ((base (if (fx< cur 0) 0 cur))
+          (mx (max-sum-us)))
+      (cond
+        ((fx>= delta 0) (if (fx> base (fx- mx delta)) mx (fx+ base delta)))
+        (t (let ((sum (fx+ base delta))) (if (fx< sum 0) 0 sum))))))
+
+  ;; Return a copy of the 14-slot bucket vector with slot target incremented by 1 (saturating at max-sum-us).
   (def- inc-bucket-vec ((bs (vec i64)) (target i64)) -> (vec i64)
-    (vec (fx+ (at bs 0) (if (fx= target 0) 1 0))
-         (fx+ (at bs 1) (if (fx= target 1) 1 0))
-         (fx+ (at bs 2) (if (fx= target 2) 1 0))
-         (fx+ (at bs 3) (if (fx= target 3) 1 0))
-         (fx+ (at bs 4) (if (fx= target 4) 1 0))
-         (fx+ (at bs 5) (if (fx= target 5) 1 0))
-         (fx+ (at bs 6) (if (fx= target 6) 1 0))
-         (fx+ (at bs 7) (if (fx= target 7) 1 0))
-         (fx+ (at bs 8) (if (fx= target 8) 1 0))
-         (fx+ (at bs 9) (if (fx= target 9) 1 0))
-         (fx+ (at bs 10) (if (fx= target 10) 1 0))
-         (fx+ (at bs 11) (if (fx= target 11) 1 0))
-         (fx+ (at bs 12) (if (fx= target 12) 1 0))
-         (fx+ (at bs 13) (if (fx= target 13) 1 0))))
+    (vec (if (fx= target 0) (sat-inc-i64 (at bs 0)) (at bs 0))
+         (if (fx= target 1) (sat-inc-i64 (at bs 1)) (at bs 1))
+         (if (fx= target 2) (sat-inc-i64 (at bs 2)) (at bs 2))
+         (if (fx= target 3) (sat-inc-i64 (at bs 3)) (at bs 3))
+         (if (fx= target 4) (sat-inc-i64 (at bs 4)) (at bs 4))
+         (if (fx= target 5) (sat-inc-i64 (at bs 5)) (at bs 5))
+         (if (fx= target 6) (sat-inc-i64 (at bs 6)) (at bs 6))
+         (if (fx= target 7) (sat-inc-i64 (at bs 7)) (at bs 7))
+         (if (fx= target 8) (sat-inc-i64 (at bs 8)) (at bs 8))
+         (if (fx= target 9) (sat-inc-i64 (at bs 9)) (at bs 9))
+         (if (fx= target 10) (sat-inc-i64 (at bs 10)) (at bs 10))
+         (if (fx= target 11) (sat-inc-i64 (at bs 11)) (at bs 11))
+         (if (fx= target 12) (sat-inc-i64 (at bs 12)) (at bs 12))
+         (if (fx= target 13) (sat-inc-i64 (at bs 13)) (at bs 13))))
 
   ;; Escape a Prometheus 0.0.4 label value: backslash -> \\, double-quote -> \", newline -> \n, strip CR/controls.
   (def- prom-escape-loop ((s str) (i i64) (n i64) (sb !strbuf)) -> str
@@ -336,13 +351,13 @@
            (counts (otelregistry-req-counts reg))
            (lbl (if (or (has counts lbl0) (fx< (len counts) 2048)) lbl0 (overflow-label method status-class)))
            (prev (get counts lbl))
-           (next-c (if (null prev) 1 (fx+ prev 1)))
+           (next-c (if (null prev) 1 (sat-inc-i64 prev)))
            (bidx (latency-bucket-idx dur)))
       (make-otelregistry
         (put counts lbl next-c)
         (inc-bucket-vec (otelregistry-hist-buckets reg) bidx)
         (if (fx> sum0 (fx- (max-sum-us) dur)) (max-sum-us) (fx+ sum0 dur))
-        (fx+ (otelregistry-hist-count reg) 1)
+        (sat-inc-i64 (otelregistry-hist-count reg))
         (otelregistry-active-conns reg))))
 
   ;; Set the active connections gauge to n (clamped to >= 0).
@@ -351,9 +366,9 @@
       (otelregistry-hist-sum-us reg) (otelregistry-hist-count reg)
       (if (fx< n 0) 0 n)))
 
-  ;; Adjust the active connections gauge by delta (clamped to >= 0).
+  ;; Adjust the active connections gauge by delta (saturating into [0, max-sum-us] without 61-bit wraparound).
   (def otel-inc-active-conns ((reg OtelRegistry) (delta i64)) -> OtelRegistry
-    (otel-set-active-conns reg (fx+ (otelregistry-active-conns reg) delta)))
+    (otel-set-active-conns reg (sat-add-i64 (otelregistry-active-conns reg) delta)))
 
   ;; Lexicographically compare two strings for deterministic Prometheus label output ordering.
   (def- str-lt-loop ((a str) (b str) (i i64) (na i64) (nb i64)) -> bool
@@ -420,11 +435,12 @@
              ((sb1 !strbuf) (strbuf-push-str! sb (cat "http_requests_total{" k "} " (str v) "\n"))))
         (render-req-counts (cdr ks) counts sb1))))
 
-  ;; Render cumulative Prometheus histogram bucket lines (0..13) into sb.
+  ;; Render cumulative Prometheus histogram bucket lines (0..13) into sb, saturating cumulative counts at max-sum-us.
   (def- render-hist-buckets ((bs (vec i64)) (i i64) (cum i64) (sb !strbuf)) -> !strbuf
     (if (fx>= i 14)
       sb
-      (let* ((cum1 (fx+ cum (at bs i)))
+      (let* ((b (at bs i))
+             (cum1 (sat-add-i64 cum (if (fx< b 0) 0 b)))
              (line (cat "http_request_duration_seconds_bucket{le=\""
                         (latency-bucket-le i) "\"} " (str cum1) "\n"))
              ((sb1 !strbuf) (strbuf-push-str! sb line)))

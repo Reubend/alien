@@ -85,11 +85,17 @@
   (def sep1 () -> str
     (bytes-byte 1))
 
-  ;; Accumulates the decimal digits of s[i..n), returning -1 at the first non-digit.
+  ;; Accumulates the decimal digits of s[i..n), returning -1 on a non-digit or 61-bit fixnum overflow (> 2^60 - 1).
   (def uint-loop ((s str) (i i64) (n i64) (acc i64)) -> i64
     (cond
+      ((fx< acc 0) -1)
       ((fx>= i n) acc)
-      ((digit-p (byte s i)) (uint-loop s (fx+ i 1) n (fx+ (fx* acc 10) (fx- (byte s i) 48))))
+      ((digit-p (byte s i))
+       (let ((d (fx- (byte s i) 48)))
+         (if (or (fx> acc 115292150460684697)
+                 (and (fx= acc 115292150460684697) (fx> d 5)))
+           -1
+           (uint-loop s (fx+ i 1) n (fx+ (fx* acc 10) d)))))
       (t -1)))
 
   ;; Value of an ASCII hex digit byte, or -1.
@@ -100,12 +106,16 @@
       ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
       (t -1)))
 
-  ;; Accumulates hex digits of s[i..n), returning -1 at the first non-hex byte.
+  ;; Accumulates hex digits of s[i..n), returning -1 on a non-hex byte or 61-bit fixnum overflow (> 2^60 - 1).
   (def hex-loop ((s str) (i i64) (n i64) (acc i64)) -> i64
-    (if (fx>= i n)
-      acc
-      (let ((d (hex-val (byte s i))))
-        (if (fx< d 0) -1 (hex-loop s (fx+ i 1) n (fx+ (fx* acc 16) d))))))
+    (cond
+      ((fx< acc 0) -1)
+      ((fx>= i n) acc)
+      (t
+       (let ((d (hex-val (byte s i))))
+         (if (or (fx< d 0) (fx> acc 72057594037927935))
+           -1
+           (hex-loop s (fx+ i 1) n (fx+ (fx* acc 16) d)))))))
 
   ;; Parses 1 to 15 hex digits (an optional 0x prefix allowed), or -1; wider values cannot be user addresses.
   (def parse-hex ((s0 str)) -> i64

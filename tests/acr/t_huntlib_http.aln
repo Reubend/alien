@@ -12,6 +12,8 @@
 
 (import acr_net :as net)
 (import acr_http :as http)
+(import acr_http_parse :as hp)
+(import acr_http_client :as hc)
 
 ;; Record a check failure without aborting early so every failure is visible before fixing.
 (def- check-ok ((label str) (ok bool) (fails i64)) -> i64 !io
@@ -175,9 +177,30 @@
                          (_cl (net/acr-tcp-close lfd)))
                     (check-ok (cat "client-100-continue-got:" (if (mapp r-cont) (cat (str (get r-cont ':status)) "/" (get r-cont ':body)) "nil"))
                       (and (mapp r-cont) (fx= (get r-cont ':status) 200) (equal (get r-cont ':body) "done"))
-                      fails)))))
+                      fails))))
+         ;; 10. sanitize-hdr-str strips all RFC 9110 CTLs (0x01, 0x0B, 0x0C, 0x1F, 0x7F) while preserving HTAB
+         ;;     so formatted responses always round-trip through http-parse-headers, and format-http-request-wire
+         ;;     strips CRLF/CTL/space smuggling from method, path, and host.
+         (bad-val (cat "text/plain" (bytes-byte 1) (bytes-byte 9) (bytes-byte 11) (bytes-byte 12) (bytes-byte 31) (bytes-byte 127) "; ok"))
+         (san (hp/sanitize-hdr-str bad-val))
+         (resp-wire (hp/format-http-response-parts 200 (map "content-type" bad-val) "hi" t nil))
+         (sline-end (string-find resp-wire "\r\n" 0))
+         (head-end (string-find resp-wire "\r\n\r\n" 0))
+         (parsed-hdrs (hp/http-parse-headers resp-wire (fx+ sline-end 2) head-end))
+         (fails (check-ok "sanitize-hdr-strips-all-rfc9110-ctls"
+                  (and (equal san (cat "text/plain" (bytes-byte 9) "; ok"))
+                       (not (null parsed-hdrs))
+                       (equal (get parsed-hdrs "content-type") (cat "text/plain" (bytes-byte 9) "; ok")))
+                  fails))
+         (smug-wire (hc/format-http-request-wire "evil.com\r\nX-Injected: 1" 80
+                      "GET\r\n" "/ HTTP/1.1\r\nX-Smuggled: 1\r\n\r\nGET /admin" nil "" nil))
+         (fails (check-ok "format-http-request-wire-blocks-crlf-smuggling"
+                  (and (fx< (string-find smug-wire "\r\nX-Injected:" 0) 0)
+                       (fx< (string-find smug-wire "\r\nX-Smuggled:" 0) 0)
+                       (fx= (string-find smug-wire "GET /HTTP/1.1X-Smuggled:1GET/admin HTTP/1.1\r\n" 0) 0))
+                  fails)))
     (if (fx= fails 0)
       (progn
-        (print "PASS t_huntlib_http: cross_stop=ok status_413=ok chunk_413=ok sse_close=ok hdr_close=ok xclose_ka=ok stream_close=ok client_te=ok client_100=ok")
+        (print "PASS t_huntlib_http: cross_stop=ok status_413=ok chunk_413=ok sse_close=ok hdr_close=ok xclose_ka=ok stream_close=ok client_te=ok client_100=ok ctl_san=ok")
         0)
       (error (cat "t_huntlib_http FAIL: " (str fails) " check(s) failed")))))

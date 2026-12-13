@@ -7,6 +7,7 @@
 ;;; in every execution mode), otherwise "FAIL: <labels>".
 
 (import prof :as prof)
+(import prof_text :as pt)
 (import result :as r)
 
 ;; Adds label to the failure list unless the check holds.
@@ -669,6 +670,18 @@
       (check "wasm-stack-xml-text" (equal (xml-counts xml-s) (cons 10001 0)))
       (check "wasm-xml-4500-text" (equal (xml-counts xml-doc) (cons 4501 0))))))
 
+;; Verifies prof_text uint-loop and hex-loop reject 61-bit fixnum overflow and negative accumulators instead of wrapping.
+(def- test-text-overflow ((fails (list str))) -> (list str)
+  (->> fails
+    (check "uint-loop-exact-max" (fx= (pt/uint-loop "1152921504606846975" 0 19 0) 1152921504606846975))
+    (check "uint-loop-max-plus-1" (fx= (pt/uint-loop "1152921504606846976" 0 19 0) -1))
+    (check "uint-loop-wrap-2p61-plus-5" (fx= (pt/uint-loop "2305843009213693957" 0 19 0) -1))
+    (check "uint-loop-neg-acc" (fx= (pt/uint-loop "42" 0 2 -1) -1))
+    (check "hex-loop-exact-max" (fx= (pt/hex-loop "fffffffffffffff" 0 15 0) 1152921504606846975))
+    (check "hex-loop-max-plus-1" (fx= (pt/hex-loop "1000000000000000" 0 16 0) -1))
+    (check "hex-loop-wrap-2p61-plus-5" (fx= (pt/hex-loop "2000000000000005" 0 16 0) -1))
+    (check "hex-loop-neg-acc" (fx= (pt/hex-loop "ff" 0 2 -1) -1))))
+
 ;; Runs every group and reports the first failures, or the pass marker followed by the render digest.
 (def main () -> str
   (let ((fails (->> nil
@@ -687,5 +700,6 @@
                  test-elf-crafted
                  test-review
                  test-r24
-                 test-wasm-stack)))
+                 test-wasm-stack
+                 test-text-overflow)))
     (if (null fails) (cat "PROF_TESTS_PASSED " (render-digest)) (cat "FAIL: " (string-join (reverse fails) ", ")))))
