@@ -235,6 +235,9 @@
       ((equal (at h 0) 33) (error (cat "Type error: associated type " (cat adisp " cannot be bound to a unique type"))))
       ((equal h "quote") nil)
       ((equal h "record") (xa-trat-bind-rec-kids x whole))
+      ((and (equal h "dyn") (equal (xa-list-len x) 2))
+       (xa-trat-bind-dyn-kids (nth 1 x) whole adisp ctx))
+      ((xa-trdyn-name-p h) (xa-trat-dyn-eff-kids (cdr x) nil))
       ((not (null (xa-vecn-parse x)))
        (let ((pr (xa-vecn-parse x)))
          (cond
@@ -258,6 +261,27 @@
     (if (not (null rv))
       (xa-trat-undeclared whole rv)
       (xa-rec-raw-field-types x))))
+
+;; Type positions of a `(dyn spec)` associated type binding: validates the spec's trait and collects its effect
+;; arguments and associated-type binding values for the binding walk.
+(def xa-trat-bind-dyn-kids (spec whole adisp ctx)
+  (let* ((p (xa-trdyn-spec-parse spec))
+         (tlow (nth 0 p))
+         (_k (if (null (xa-trmp-trec tlow ctx))
+               (error (cat "Type error: unknown trait " (cat tlow " in a dyn type")))
+               t)))
+    (xa-trat-dyn-eff-kids (nth 1 p) (xa-trat-dyn-val-kids (nth 2 p) nil))))
+
+;; Collects the value types of `(name . type)` associated-type bindings inside a `(dyn ...)` spec.
+(def xa-trat-dyn-val-kids (bs acc)
+  (if (null bs) acc (xa-trat-dyn-val-kids (cdr bs) (cons (cdr (car bs)) acc))))
+
+;; Flattens `(dyn ...)` effect arguments (bare `!cap` or `(!cap1 !cap2)`) onto `acc` for symbol validation.
+(def xa-trat-dyn-eff-kids (es acc)
+  (cond
+    ((null es) acc)
+    ((pairp (car es)) (xa-trat-dyn-eff-kids (cdr es) (xa-append-fast (car es) acc)))
+    (t (xa-trat-dyn-eff-kids (cdr es) (cons (car es) acc)))))
 
 ;; Type positions of a function type's tail `(R [effects])`: the return type, and each effect token of a
 ;; concrete effect list on its own (so `(!io !fs)` is read as effects, never as a unique type).
@@ -284,7 +308,8 @@
       ((xa-trat-refined-alias-p low ctx)
        (error (cat "Type error: associated type " (cat adisp (cat " cannot be bound to the refined alias " (cat raw "; bind its base type"))))))
       ((or (xa-str-in-list-p low ivs) (xa-prim-type-name-p low) (xa-sb-has-p (cat "ty:" low) ctx)
-         (xa-sb-has-p (cat "tya:" low) ctx) (xa-sb-has-p (cat "at:" low) ctx) (xa-str-in low "t" "nil"))
+         (xa-sb-has-p (cat "tya:" low) ctx) (xa-sb-has-p (cat "at:" low) ctx) (xa-trdyn-name-p low)
+         (xa-str-in low "t" "nil"))
        t)
       (t (xa-trat-undeclared whole raw)))))
 

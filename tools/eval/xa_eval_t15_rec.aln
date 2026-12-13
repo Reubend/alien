@@ -53,22 +53,106 @@
       (equal h "elt") (equal h "vec-ref") (equal h "pvec-ref") (equal h "reverse") (equal h "list-head-or")
       (equal h "vec-get-or") (equal h "pvec-get-or")))
 
-;; Normalizes a raw container type to `(kind . elem)` (`kind` one of "list", "vec", "pvec"), expanding a named alias
-;; and stripping a refinement wrapper; returns nil for anything else (unknown, optional, map, or scalar types).
-(def- xae-t15r-cont-of (ty smap)
+;; Expands a named type alias and strips any refinement wrapper from `ty`.
+(def- xae-t15r-unalias (ty smap)
   (let ((et (cond
               ((and (symbolp ty) (not (null ty))
                     (not (null (get smap (sym (cat "__typ_decl:" (string-downcase (str ty))))))))
                (xae-expand-type ty smap (map) (map) (map)))
               (t ty))))
-    (cond
-      ((not (and (pairp et) (symbolp (car et)) (not (null (car et))) (pairp (cdr et)))) nil)
-      ((xae-t12-refine-p et smap (map)) (xae-t15r-cont-of (car et) smap))
-      (t
-       (let ((hs (xae-unbang-type-str (car et))))
-         (if (or (equal hs "list") (equal hs "vec") (equal hs "pvec"))
-           (cons hs (cadr et))
-           nil))))))
+    (if (and (pairp et) (xae-t12-refine-p et smap (map)))
+      (xae-t15r-unalias (car et) smap)
+      et)))
+
+;; Normalizes a raw container type to `(kind . elem)` (`kind` one of "list", "vec", "pvec"), expanding a named alias
+;; and stripping a refinement wrapper; returns nil for anything else (unknown, optional, map, or scalar types).
+(def- xae-t15r-cont-of (ty smap)
+  (let ((et (xae-t15r-unalias ty smap)))
+    (if (not (and (pairp et) (symbolp (car et)) (not (null (car et))) (pairp (cdr et))))
+      nil
+      (let ((hs (xae-unbang-type-str (car et))))
+        (if (or (equal hs "list") (equal hs "vec") (equal hs "pvec"))
+          (cons hs (cadr et))
+          nil)))))
+
+;; Projection of a `(pair A B)` type for `car`/`cdr`/`cadr`/`cddr`, or nil when `cty` is not a pair.
+(def- xae-t15r-pair-proj ((h str) cty smap)
+  (let ((et (xae-t15r-unalias cty smap)))
+    (if (and (pairp et) (xae-proper-list-p et) (symbolp (car et)) (not (null (car et)))
+             (equal (xae-unbang-type-str (car et)) "pair")
+             (fx= (xae-proper-list-len-loop (cdr et) 0) 2))
+      (cond
+        ((equal h "car") (cadr et))
+        ((equal h "cdr") (nth 2 et))
+        ((equal h "cadr") (xae-t15r-proj-res "car" (nth 2 et) smap nil))
+        ((equal h "cddr") (xae-t15r-proj-res "cdr" (nth 2 et) smap nil))
+        (t nil))
+      nil)))
+
+;; Element type of a `(tuple T0 T1 ...)` at literal integer index `idx` (negative indices count from end), or nil.
+(def- xae-t15r-tuple-proj ((h str) cty idx smap)
+  (if (not (and (or (equal h "vec-ref") (equal h "at") (equal h "elt"))
+                (numberp idx) (not (f64p idx))))
+    nil
+    (let ((et (xae-t15r-unalias cty smap)))
+      (if (and (pairp et) (xae-proper-list-p et) (symbolp (car et)) (not (null (car et)))
+               (equal (xae-unbang-type-str (car et)) "tuple"))
+        (let* ((ts (cdr et))
+               (n (xae-proper-list-len-loop ts 0))
+               (i (if (fx< idx 0) (fx+ idx n) idx)))
+          (if (and (fx>= i 0) (fx< i n)) (nth i ts) nil))
+        nil))))
+
+;; Keyword string `":k"` of a literal quoted keyword expression `':k`, or nil.
+(def- xae-t15r-lit-kw (arg)
+  (if (and (pairp arg) (symbolp (car arg)) (not (null (car arg)))
+           (equal (string-downcase (str (car arg))) "quote")
+           (pairp (cdr arg)) (symbolp (cadr arg)) (not (null (cadr arg))))
+    (let ((s (string-downcase (str (cadr arg)))))
+      (if (and (fx> (len s) 1) (fx= (byte s 0) 58)) s nil))
+    nil))
+
+;; Finds field descriptor `#(key opt-p ty)` matching keyword `k` in parsed record fields, or nil.
+(def- xae-t15r-rec-find (flds (k str))
+  (cond
+    ((not (pairp flds)) nil)
+    ((equal (at (car flds) 0) k) (car flds))
+    (t (xae-t15r-rec-find (cdr flds) k))))
+
+;; Wraps `ty` in `(? ty)` unless it is already an option type.
+(def- xae-t15r-wrap-opt (ty smap)
+  (if (not (null (xae-t15-unwrap-opt-ty ty smap 0))) ty (list '? ty)))
+
+;; Raw surface type for `(get|map-get|get-or|map-get-or m k [d])` on a `(record ...)` or typed `(map K V)`.
+(def xae-t15r-map-rec-read ((h str) args env ctx)
+  (let* ((is-or (or (equal h "get-or") (equal h "map-get-or")))
+         (n (xae-proper-list-len-loop args 0)))
+    (if (not (fx= n (if is-or 3 2)))
+      nil
+      (let* ((smap (at ctx 0))
+             (cty (xae-t15r-unalias (xae-t15-infer-raw-ty (car args) env ctx) smap)))
+        (cond
+          ((xae-t15-record-form-p cty)
+           (let* ((kw (xae-t15r-lit-kw (cadr args)))
+                  (fld (if (null kw) nil (xae-t15r-rec-find (at (xae-t15-parse-record cty) 1) kw))))
+             (if (null fld)
+               nil
+               (let ((ft (at fld 2))
+                     (opt-p (at fld 1)))
+                 (cond
+                   ((not opt-p) ft)
+                   ((or (not is-or) (null (nth 2 args))) (xae-t15r-wrap-opt ft smap))
+                   (t (let ((dt (xae-t15-infer-raw-ty (nth 2 args) env ctx)))
+                        (if (or (null dt) (equal (xae-t15-ty-norm-str dt) (xae-t15-ty-norm-str ft))) ft nil))))))))
+          ((and (pairp cty) (xae-proper-list-p cty) (symbolp (car cty)) (not (null (car cty)))
+                (equal (xae-unbang-type-str (car cty)) "map")
+                (fx= (xae-proper-list-len-loop (cdr cty) 0) 2))
+           (let ((vt (nth 2 cty)))
+             (cond
+               ((or (not is-or) (null (nth 2 args))) (xae-t15r-wrap-opt vt smap))
+               (t (let ((dt (xae-t15-infer-raw-ty (nth 2 args) env ctx)))
+                    (if (or (null dt) (equal (xae-t15-ty-norm-str dt) (xae-t15-ty-norm-str vt))) vt nil))))))
+          (t nil))))))
 
 ;; Container kind each projection head accepts: "seq" (list or vec) or exactly one of "list", "vec", "pvec".
 (def- xae-t15r-proj-kind ((h str)) -> str
@@ -95,11 +179,11 @@
 
 ;; Result raw type of a container projection `h` given the container's raw type `cty`: the element type for element
 ;; projections (`(? T)` for a `*-get-or` whose default `dflt-nil` is a literal nil), the list type itself for
-;; `cdr`/`cddr`/`reverse`; nil when the container type is unknown or of the wrong kind.
+;; `cdr`/`cddr`/`reverse`, or pair component projections; nil when the container type is unknown or of the wrong kind.
 (def- xae-t15r-proj-res ((h str) cty smap dflt-nil)
   (let ((c (xae-t15r-cont-of cty smap)))
     (cond
-      ((null c) nil)
+      ((null c) (xae-t15r-pair-proj h cty smap))
       ((not (xae-t15r-kind-ok-p h (car c))) nil)
       ((xae-t15r-keep-cont-p h) (list 'list (cdr c)))
       ((and dflt-nil (xae-t15r-getor-p h)) (list '? (cdr c)))
@@ -154,9 +238,13 @@
       ((xae-t15r-proj-head-p h)
        (let ((ca (xae-t15r-proj-arg h args)))
          (if (null ca)
-          nil
-          (xae-t15r-getor-agree h (xae-t15r-proj-res h (xae-t15-infer-raw-ty ca env ctx) smap (xae-t15r-dflt-nil-p args))
-            args env ctx))))
+           nil
+           (let* ((cty (xae-t15-infer-raw-ty ca env ctx))
+                  (tt (if (pairp (cdr args)) (xae-t15r-tuple-proj h cty (cadr args) smap) nil)))
+             (if (not (null tt))
+               tt
+               (xae-t15r-getor-agree h (xae-t15r-proj-res h cty smap (xae-t15r-dflt-nil-p args))
+                 args env ctx))))))
       ((fx= (xae-proper-list-len-loop args 0) 1)
        (xae-t15r-acc-inst (get smap (sym (cat "__t15_acc:" h))) (xae-t15-infer-raw-ty (car args) env ctx) ctx))
       (t nil))))
@@ -437,6 +525,8 @@
          (if (pairp (cadr x)) (xae-t15r-chk-binding-list (cadr x) whole smap) (xae-t15r-chk-binding (cadr x) whole smap))
          (xae-t15r-chk-binding-list (cddr x) whole smap)))
       ((xae-t15-record-head-p h) (xae-t15r-chk-binding-rec (cdr x) whole smap))
+      ((and (equal h "dyn") (fx= (xae-proper-list-len-loop x 0) 2))
+       (xae-t15r-chk-binding-dyn (cadr x) whole smap))
       ((not (null (xae-t15r-vecn-len x h)))
        (let ((n (car (xae-t15r-vecn-len x h))))
          (cond
@@ -488,6 +578,35 @@
   (if (not (pairp xs))
     t
     (progn (xae-t15r-chk-binding (car xs) whole smap) (xae-t15r-chk-binding-list (cdr xs) whole smap))))
+
+;; Walks a `(dyn spec)` associated type binding: verifies the trait exists and checks effect and `(= (A) Ty)` args.
+(def- xae-t15r-chk-binding-dyn (spec whole smap) -> bool
+  (cond
+    ((and (symbolp spec) (not (null spec)))
+     (let ((tn (string-downcase (str spec))))
+       (if (null (get smap (sym (cat "__trait:" tn))))
+         (xae-raise (cat "Type error: unknown trait " tn " in a dyn type"))
+         t)))
+    ((and (pairp spec) (xae-proper-list-p spec) (symbolp (car spec)) (not (null (car spec))))
+     (let ((tn (string-downcase (str (car spec)))))
+       (if (null (get smap (sym (cat "__trait:" tn))))
+         (xae-raise (cat "Type error: unknown trait " tn " in a dyn type"))
+         (xae-t15r-chk-binding-dyn-args (cdr spec) whole smap))))
+    (t (xae-raise (cat "Type error: malformed dyn type " (xae-format-sexp spec))))))
+
+;; Checks effect arguments and `(= (A) Ty)` bindings inside a `(dyn (Trait ...))` associated type binding.
+(def- xae-t15r-chk-binding-dyn-args (xs whole smap) -> bool
+  (if (not (pairp xs))
+    t
+    (let ((a (car xs)))
+      (progn
+        (cond
+          ((and (pairp a) (xae-proper-list-p a) (fx= (xae-proper-list-len-loop a 0) 3)
+                (symbolp (car a)) (not (null (car a))) (equal (str (car a)) "="))
+           (xae-t15r-chk-binding (nth 2 a) whole smap))
+          ((pairp a) (xae-t15r-chk-binding-list a whole smap))
+          (t (xae-t15r-chk-binding a whole smap)))
+        (xae-t15r-chk-binding-dyn-args (cdr xs) whole smap)))))
 
 ;; Walks the arguments of a `record` binding type: a row variable after `&open` is undeclared, field types are walked.
 (def- xae-t15r-chk-binding-rec (xs whole smap) -> bool

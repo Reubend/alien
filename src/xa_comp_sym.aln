@@ -264,10 +264,10 @@
              (t (list "or" ms 'inf)))))))))
 
 ;; Branch-join result for the generic join's union arm: the exact closed symbol union when both sides are
-;; symbol types, else the ordinary `(or d1 d2)` descriptor.
-(def xa-sym-join-or (d1 d2)
+;; symbol types, else the ordinary `(or d1 d2)` descriptor (preserving `subst` for budget diagnostics).
+(def xa-sym-join-or (d1 d2 subst)
   (let ((sj (xa-sym-join-gen d1 d2)))
-    (if (null sj) (xa-gtyp-mk-or (list d1 d2)) sj)))
+    (if (null sj) (xa-gtyp-mk-or-in (list d1 d2) subst) sj)))
 
 ;;; ============================================================================
 ;;; 2. Quoted Symbol Literals in Type Position

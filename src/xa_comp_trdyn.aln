@@ -887,10 +887,11 @@
          (ctx0 (cdr r))
          (_fg (xa-trdyn-chk-forge (list forms)))
          (tns (xa-trdyn-trait-names forms0 (let ((h (xa-avl-get " ?ifm" ctx0))) (if h (cdr h) nil)) nil))
-         (specs (xa-trdyn-collect (list forms) (xa-trdyn-trec-specs tns ctx0 nil) ctx0)))
+         (notes (xa-trmp-notes ctx0))
+         (specs (xa-trdyn-collect (list forms) (xa-trdyn-ab-specs notes ctx0 (xa-trdyn-trec-specs tns ctx0 nil)) ctx0)))
     (if (null specs)
       r
-      (let* ((ctx (xa-trdyn-rw-trecs tns ctx0 ctx0))
+      (let* ((ctx (xa-trdyn-rw-ab-all notes ctx0 (xa-trdyn-rw-trecs tns ctx0 ctx0)))
              (mr (xa-trdyn-metas (reverse specs) ctx nil nil)))
         (cons (xa-append-fast (cdr mr) (xa-trdyn-rw forms ctx)) (xa-trdyn-note-noms specs ctx))))))
 
@@ -967,6 +968,67 @@
       (xa-trdyn-rw-trecs (cdr tns) ctx0
         (if (or (null tr) (null (xa-trdyn-collect-ty (xa-trdyn-trec-types tr) nil ctx0))) ctx
           (xa-avl-put (cat "t:" (car tns)) (xa-trdyn-rw-trec tr ctx0) ctx))))))
+
+;; Collects dyn specs written in local impls' associated-type bindings (`(:type A (dyn T))`), which Pass A lowered
+;; into `ctx` before `xa-trdyn-pass-a` ran.
+(def xa-trdyn-ab-specs (notes ctx acc)
+  (if (null notes)
+    acc
+    (xa-trdyn-ab-specs (cdr notes) ctx (xa-trdyn-ab-bind-specs (nth 6 (car notes)) ctx acc))))
+
+;; Collects dyn specs from one `(name . type)` associated-type binding list.
+(def xa-trdyn-ab-bind-specs (bs ctx acc)
+  (if (null bs)
+    acc
+    (xa-trdyn-ab-bind-specs (cdr bs) ctx (xa-trdyn-collect-ty (list (cdr (car bs))) acc ctx))))
+
+;; Rewrites `(dyn ...)` inside a `(name . type)` associated-type binding list.
+(def xa-trdyn-rw-ab-binds (bs ctx acc)
+  (if (null bs)
+    (reverse acc)
+    (xa-trdyn-rw-ab-binds (cdr bs) ctx (cons (cons (car (car bs)) (xa-trdyn-rw-ty (cdr (car bs)) ctx)) acc))))
+
+;; Rewrites associated-type bindings inside `pp:<trait>` parameterized impl records.
+(def xa-trdyn-rw-pp-recs (recs ctx acc)
+  (if (null recs)
+    (reverse acc)
+    (let ((rec (car recs)))
+      (xa-trdyn-rw-pp-recs (cdr recs) ctx
+        (cons (if (null (nth 3 rec)) rec (xa-tref-put-nth rec 3 (xa-trdyn-rw-ab-binds (nth 3 rec) ctx nil) nil)) acc)))))
+
+;; Rewrites associated-type bindings inside `ab:`, `pp:`, `p:`, and ` ?mpimpls` entries of `ctx`.
+(def xa-trdyn-rw-ab-all (notes ctx0 ctx)
+  (if (null notes)
+    ctx
+    (xa-trdyn-rw-ab-loop notes ctx0 ctx nil nil)))
+
+;; Worker of `xa-trdyn-rw-ab-all` updating concrete `ab:`, parameterized `pp:`/`p:`, and ` ?mpimpls` notes.
+(def xa-trdyn-rw-ab-loop (notes ctx0 ctx ppseen nacc)
+  (if (null notes)
+    (xa-avl-put " ?mpimpls" (reverse nacc) ctx)
+    (let* ((info (car notes))
+           (bs (nth 6 info)))
+      (if (or (null bs) (null (xa-trdyn-ab-bind-specs bs ctx0 nil)))
+        (xa-trdyn-rw-ab-loop (cdr notes) ctx0 ctx ppseen (cons info nacc))
+        (let* ((tlow (nth 0 info))
+               (nbs (xa-trdyn-rw-ab-binds bs ctx0 nil))
+               (ninfo (xa-tref-put-nth info 6 nbs nil))
+               (ivars (nth 5 info)))
+          (if (null ivars)
+            (let ((ident (xa-trmp-tuple-ident (nth 3 info))))
+              (xa-trdyn-rw-ab-loop (cdr notes) ctx0
+                (xa-avl-put (cat "ab:" (xa-tr-k2 tlow ident)) nbs ctx) ppseen (cons ninfo nacc)))
+            (let* ((p0 (car (nth 2 info)))
+                   (ctx1 (if (and (null (cdr (nth 2 info))) (eq (car p0) 'k) (nth 7 info))
+                           (let* ((pk (cat "p:" (xa-tr-k2 tlow (nth 1 p0))))
+                                  (ph (xa-avl-get pk ctx)))
+                             (if (null ph) ctx (xa-avl-put pk (xa-tref-put-nth (cdr ph) 4 nbs nil) ctx)))
+                           ctx))
+                   (ctx2 (if (xa-sb-has-p tlow ppseen)
+                           ctx1
+                           (let ((pph (xa-avl-get (cat "pp:" tlow) ctx1)))
+                             (if (null pph) ctx1 (xa-avl-put (cat "pp:" tlow) (xa-trdyn-rw-pp-recs (cdr pph) ctx0 nil) ctx1))))))
+              (xa-trdyn-rw-ab-loop (cdr notes) ctx0 ctx2 (xa-avl-put tlow t ppseen) (cons ninfo nacc)))))))))
 
 ;;; ---- Pass B: pack-dyn, thunks and dyn method calls (Sections 4.4, 4.5) ----------------------
 

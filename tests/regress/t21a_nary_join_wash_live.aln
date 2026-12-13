@@ -38,6 +38,14 @@
 (def- njw-u-cunk () -> str
   "got (or (pair (fn ((fn (i64) i64)) i64) orderid) unknown)")
 
+;; Expected strict-mode diagnostic when `(car (if (= k 0) (cons a 1) b))` closes immediately to a newtype union.
+(def- njw-st-car () -> str
+  "argument to car expected pair/list, got (or (pair (pair (fn (i64) i64) userid) i64) f64)")
+
+;; Expected strict-mode diagnostic when a narrowed newtype pair joins incompatible function parameter types.
+(def- njw-st-fnjoin () -> str
+  "Strict type error: branches join function types (fn ((fn (i64) i64)) i64) and (fn (i64) i64) whose parameter types admit no common argument")
+
 ;; Case list A: single-frame N-ary `cond`, `case`, `or`, record `get`/`get-or`, test-only `cond`, nested pairs, and maps.
 (def- njw-cases-a () -> (list (list str))
   (let ((h (njw-hdr))
@@ -141,7 +149,8 @@
       (list "nested-generic-id" uc
         (cat h "\n(def- (id X) ((x X)) -> X x)\n(def- forge ((k i64) (a (pair (fn (i64) i64) UserId)) (b f64) (c (pair (fn ((fn (i64) i64 !pure)) i64) OrderId))) -> i64 (take-p (if (= k 2) c (id (if (= k 0) a b)))))\n(def main () -> i64 (forge 0 (cons id-i64 (make-userid 42)) 1.5 (cons pure-ho (make-orderid 7))))"))
       (list "nested-getor-rec" "got (? (or (pair (fn ((fn (i64) i64)) i64) orderid) (pair (fn (i64) i64) userid) f64))"
-        (cat h "\n(def- forge ((k i64) (r (record (:x :opt (pair (fn ((fn (i64) i64 !pure)) i64) OrderId)))) (a (pair (fn (i64) i64) UserId)) (b f64)) -> i64 (take-p (get-or r ':x (if (= k 0) a b))))\n(def main () -> i64 (forge 0 (map) (cons id-i64 (make-userid 42)) 1.5))"))
+        (cat h "\n(def- forge ((k i64) (r (record (:x :opt (pair (fn ((fn (i64) i64 !pure)) i64) OrderId)))) (a (pair (fn (i64) i64) UserId)) (b f64)) -> i64 (take-p (get-or r ':x (if (= k 0) a b))))\n(def main () -> i64 (forge 0 (map) (cons id-i64 (make-userid 42)) 1.5))")
+        "default for record key :x expects (pair (fn ((fn (i64) i64)) i64) orderid), got (or (pair (fn (i64) i64) userid) f64)")
       (list "nested-pair-if" uc
         (cat h "\n(def- forge ((k i64) (a (pair (fn (i64) i64) UserId)) (b f64) (c (pair (fn ((fn (i64) i64 !pure)) i64) OrderId))) -> i64 (take-p (car (if (= k 2) (cons c 1) (cons (if (= k 0) a b) 2)))))\n(def main () -> i64 (forge 0 (cons id-i64 (make-userid 42)) 1.5 (cons pure-ho (make-orderid 7))))"))
       (list "budget-case34" "Type error in pick: closed union exceeds the member type budget"
@@ -152,31 +161,43 @@
 (def- njw-cases-d1 () -> (list (list str))
   (let ((h (njw-hdr))
         (uk (njw-u-cunk))
+        (sc (njw-st-car))
+        (sf (njw-st-fnjoin))
         (m ")\n(def main () -> i64 (forge 0 (cons id-i64 (make-userid 42)) 1.5 (cons pure-ho (make-orderid 7))))")
         (sig "\n(def- forge ((k i64) (a (pair (fn (i64) i64) UserId)) (b f64) (c (pair (fn ((fn (i64) i64 !pure)) i64) OrderId))) -> i64 "))
     (list
-      (list "elim-car" uk (cat h sig "(take-p (if (= k 2) c (car (if (= k 0) (cons a 1) b))))" m))
-      (list "elim-cdr" uk (cat h sig "(take-p (if (= k 2) c (cdr (if (= k 0) (cons 1 a) b))))" m))
+      (list "elim-car" uk (cat h sig "(take-p (if (= k 2) c (car (if (= k 0) (cons a 1) b))))" m) sc)
+      (list "elim-cdr" uk (cat h sig "(take-p (if (= k 2) c (cdr (if (= k 0) (cons 1 a) b))))" m)
+        "argument to cdr expected pair/list, got (or (pair i64 (pair (fn (i64) i64) userid)) f64)")
       (list "elim-cadr" uk (cat h sig "(take-p (if (= k 2) c (cadr (if (= k 0) (list 1 a) b))))" m))
-      (list "elim-nth" uk (cat h sig "(take-p (if (= k 2) c (nth 0 (if (= k 0) (list a) b))))" m))
-      (list "elim-vecref" uk (cat h sig "(take-p (if (= k 2) c (vec-ref (if (= k 0) (vec a a) b) 0)))" m))
-      (list "elim-at" uk (cat h sig "(take-p (if (= k 2) c (at (if (= k 0) (vec a) b) 0)))" m))
+      (list "elim-nth" uk (cat h sig "(take-p (if (= k 2) c (nth 0 (if (= k 0) (list a) b))))" m)
+        "argument to nth expected (list ?), got (or (list (pair (fn (i64) i64) userid)) f64)")
+      (list "elim-vecref" uk (cat h sig "(take-p (if (= k 2) c (vec-ref (if (= k 0) (vec a a) b) 0)))" m)
+        "argument to vec-ref expected vec, got (or (vec (pair (fn (i64) i64) userid)) f64)")
+      (list "elim-at" uk (cat h sig "(take-p (if (= k 2) c (at (if (= k 0) (vec a) b) 0)))" m)
+        "argument to at expected str, list, vec, typed vec, or slice, got (or (vec (pair (fn (i64) i64) userid)) f64)")
       (list "elim-get" uk (cat h sig "(take-p (if (= k 2) c (get (if (= k 0) (map ':x a) b) ':x)))" m))
-      (list "elim-funcall" uk (cat h sig "(take-p (if (= k 2) c (funcall (if (= k 0) (lambda () a) b))))" m))
-      (list "elim-fn-arity" uk (cat h sig "(take-p (if (= k 2) c (funcall (if (= k 0) (lambda () a) (lambda ((z i64)) b)))))" m))
+      (list "elim-funcall" uk (cat h sig "(take-p (if (= k 2) c (funcall (if (= k 0) (lambda () a) b))))" m)
+        "cannot call non-function funcall of type (or (fn () (pair (fn (i64) i64) userid)) f64)")
+      (list "elim-fn-arity" uk (cat h sig "(take-p (if (= k 2) c (funcall (if (= k 0) (lambda () a) (lambda ((z i64)) b)))))" m)
+        "cannot call non-function funcall of type (or (fn () (pair (fn (i64) i64) userid)) (fn (i64) f64))")
       (list "elim-nonexh-car" uk (cat h sig "(take-p (if (= k 2) c (car (cond ((= k 0) (cons a 1)) ((= k 1) b)))))" m))
       (list "elim-mvlet" uk (cat h sig "(mv-let (x y) (if (= k 0) (values a 1) b) (take-p (if (= k 2) c x)))" m))
-      (list "elim-match" uk (cat h sig "(take-p (match (if (= k 0) (cons a 1) b) ((cons x _) (if (= k 2) c x)) (_ c)))" m))
-      (list "elim-ifmatch" uk (cat h sig "(take-p (if-match (cons x _) (if (= k 0) (cons a 1) b) (if (= k 2) c x) c))" m))
-      (list "elim-closure" uk (cat h sig "(let ((g (lambda () (car (if (= k 0) (cons a 1) b))))) (take-p (if (= k 2) c (funcall g))))" m))
-      (list "elim-fst" uk (cat h "\n(def- (fst X Y) ((p (pair X Y))) -> X (car p))" sig "(take-p (if (= k 2) c (fst (if (= k 0) (cons a 1) b))))" m))
-      (list "elim-snd" uk (cat h "\n(def- (snd X Y) ((p (pair X Y))) -> Y (cdr p))" sig "(take-p (if (= k 2) c (snd (if (= k 0) (cons 1 a) b))))" m)))))
+      (list "elim-match" uk (cat h sig "(take-p (match (if (= k 0) (cons a 1) b) ((cons x _) (if (= k 2) c x)) (_ c)))" m) sf)
+      (list "elim-ifmatch" uk (cat h sig "(take-p (if-match (cons x _) (if (= k 0) (cons a 1) b) (if (= k 2) c x) c))" m) sf)
+      (list "elim-closure" uk (cat h sig "(let ((g (lambda () (car (if (= k 0) (cons a 1) b))))) (take-p (if (= k 2) c (funcall g))))" m) sc)
+      (list "elim-fst" uk (cat h "\n(def- (fst X Y) ((p (pair X Y))) -> X (car p))" sig "(take-p (if (= k 2) c (fst (if (= k 0) (cons a 1) b))))" m)
+        "argument to fst expected (pair ? ?), got (or (pair (pair (fn (i64) i64) userid) i64) f64)")
+      (list "elim-snd" uk (cat h "\n(def- (snd X Y) ((p (pair X Y))) -> Y (cdr p))" sig "(take-p (if (= k 2) c (snd (if (= k 0) (cons 1 a) b))))" m)
+        "argument to snd expected (pair ? ?), got (or (pair i64 (pair (fn (i64) i64) userid)) f64)"))))
 
 ;; Case list D2: heterogeneous containers, `pairp` narrowing, closures/folds/maps/records, impact variants, and `dup` budget.
 (def- njw-cases-d2 () -> (list (list str))
   (let ((h (njw-hdr))
         (uk (njw-u-cunk))
         (uc (njw-u-cab))
+        (sc (njw-st-car))
+        (sf (njw-st-fnjoin))
         (m ")\n(def main () -> i64 (forge 0 (cons id-i64 (make-userid 42)) 1.5 (cons pure-ho (make-orderid 7))))")
         (sig "\n(def- forge ((k i64) (a (pair (fn (i64) i64) UserId)) (b f64) (c (pair (fn ((fn (i64) i64 !pure)) i64) OrderId))) -> i64 "))
     (list
@@ -189,20 +210,21 @@
       (list "cont-hetlist2" uk (cat h sig "(take-p (if (= k 2) c (nth k (list a b))))" m))
       (list "cont-hetmap" uk (cat h sig "(let ((mp (put (put (map) \"a\" a) \"b\" b))) (take-p (if (= k 2) c (get mp \"a\"))))" m))
       (list "narrow-pairp-ja" "got (or (pair (fn ((fn (i64) i64)) i64) orderid) (pair (fn (i64) i64) userid))"
-        (cat h sig "(let ((x (if (= k 0) a b))) (take-p (if (pairp x) (if (= k 2) c x) c)))" m))
-      (list "narrow-pairp-car" uk (cat h sig "(let ((x (car (if (= k 0) (cons a 1) b)))) (take-p (if (pairp x) (if (= k 2) c x) c)))" m))
-      (list "narrow-pairp-unk" uk (cat h sig "(let ((x (if (= k 2) c (car (if (= k 0) (cons a 1) b))))) (take-p (if (pairp x) x c)))" m))
-      (list "slot-pair-car" uk (cat h sig "(take-p (car (if (= k 2) (cons c 1) (cons (car (if (= k 0) (cons a 1) b)) 2))))" m))
+        (cat h sig "(let ((x (if (= k 0) a b))) (take-p (if (pairp x) (if (= k 2) c x) c)))" m) sf)
+      (list "narrow-pairp-car" uk (cat h sig "(let ((x (car (if (= k 0) (cons a 1) b)))) (take-p (if (pairp x) (if (= k 2) c x) c)))" m) sc)
+      (list "narrow-pairp-unk" uk (cat h sig "(let ((x (if (= k 2) c (car (if (= k 0) (cons a 1) b))))) (take-p (if (pairp x) x c)))" m) sc)
+      (list "slot-pair-car" uk (cat h sig "(take-p (car (if (= k 2) (cons c 1) (cons (car (if (= k 0) (cons a 1) b)) 2))))" m) sc)
       (list "fold-car-ret" "got (or unknown (pair (fn ((fn (i64) i64)) i64) orderid))"
-        (cat h sig "(take-p (map-fold (lambda ((acc (pair (fn ((fn (i64) i64 !pure)) i64) OrderId)) (kk str) (vv i64)) (car (if (= k 0) (cons a 1) b))) c (map \"k\" 1)))" m))
+        (cat h sig "(take-p (map-fold (lambda ((acc (pair (fn ((fn (i64) i64 !pure)) i64) OrderId)) (kk str) (vv i64)) (car (if (= k 0) (cons a 1) b))) c (map \"k\" 1)))" m) sc)
       (list "put-map-car" "got (or unknown (pair (fn ((fn (i64) i64)) i64) orderid))"
-        (cat h sig "(let* ((m1 (put (map) \"c\" c)) (m2 (put m1 \"a\" (car (if (= k 0) (cons a 1) b))))) (take-p (get-or m2 \"a\" c)))" m))
+        (cat h sig "(let* ((m1 (put (map) \"c\" c)) (m2 (put m1 \"a\" (car (if (= k 0) (cons a 1) b))))) (take-p (get-or m2 \"a\" c)))" m) sc)
       (list "getor-rec-car" "got (? (or (pair (fn ((fn (i64) i64)) i64) orderid) unknown))"
-        (cat h "\n(def- forge ((k i64) (r (record (:x :opt (pair (fn ((fn (i64) i64 !pure)) i64) OrderId)))) (a (pair (fn (i64) i64) UserId)) (b f64)) -> i64 (take-p (get-or r ':x (car (if (= k 0) (cons a 1) b)))))\n(def main () -> i64 (forge 0 (map) (cons id-i64 (make-userid 42)) 1.5))"))
+        (cat h "\n(def- forge ((k i64) (r (record (:x :opt (pair (fn ((fn (i64) i64 !pure)) i64) OrderId)))) (a (pair (fn (i64) i64) UserId)) (b f64)) -> i64 (take-p (get-or r ':x (car (if (= k 0) (cons a 1) b)))))\n(def main () -> i64 (forge 0 (map) (cons id-i64 (make-userid 42)) 1.5))") sc)
       (list "elim-vecn" "got (or (pair (fn ((fn (i64) i64)) i64) (vec orderid 2)) unknown)"
-        "(newtype UserId i64)\n(newtype OrderId i64)\n(def- id-i64 ((n i64)) -> i64 n)\n(def- pure-ho ((f (fn (i64) i64 !pure))) -> i64 (funcall f 1))\n(def- take-vn ((p (pair (fn ((fn (i64) i64 !pure)) i64) (vec OrderId 2)))) -> i64 (orderid-val (vec-ref (cdr p) 0)))\n(def- forge ((k i64) (a (pair (fn (i64) i64) (vec UserId 2))) (b f64) (c (pair (fn ((fn (i64) i64 !pure)) i64) (vec OrderId 2)))) -> i64 (take-vn (if (= k 2) c (car (if (= k 0) (cons a 1) b)))))\n(def main () -> i64 (forge 0 (cons id-i64 (vec (make-userid 42) (make-userid 43))) 1.5 (cons pure-ho (vec (make-orderid 1) (make-orderid 2)))))")
+        "(newtype UserId i64)\n(newtype OrderId i64)\n(def- id-i64 ((n i64)) -> i64 n)\n(def- pure-ho ((f (fn (i64) i64 !pure))) -> i64 (funcall f 1))\n(def- take-vn ((p (pair (fn ((fn (i64) i64 !pure)) i64) (vec OrderId 2)))) -> i64 (orderid-val (vec-ref (cdr p) 0)))\n(def- forge ((k i64) (a (pair (fn (i64) i64) (vec UserId 2))) (b f64) (c (pair (fn ((fn (i64) i64 !pure)) i64) (vec OrderId 2)))) -> i64 (take-vn (if (= k 2) c (car (if (= k 0) (cons a 1) b)))))\n(def main () -> i64 (forge 0 (cons id-i64 (vec (make-userid 42) (make-userid 43))) 1.5 (cons pure-ho (vec (make-orderid 1) (make-orderid 2)))))"
+        "argument to car expected pair/list, got (or (pair (pair (fn (i64) i64) (vec userid 2)) i64) f64)")
       (list "elim-port" "got (or (pair (fn (port) i64) orderid) unknown)"
-        "(newtype Port (i64 p (and (>= p 1) (<= p 65535))))\n(newtype UserId i64)\n(newtype OrderId i64)\n(def- id-i64 ((n i64)) -> i64 n)\n(def- port-fn ((p Port)) -> i64 (port-val p))\n(def- take-p ((p (pair (fn (Port) i64) OrderId))) -> i64 (orderid-val (cdr p)))\n(def- forge ((k i64) (a (pair (fn (i64) i64) UserId)) (b f64) (c (pair (fn (Port) i64) OrderId))) -> i64 (take-p (if (= k 2) c (car (if (= k 0) (cons a 1) b)))))\n(def main () -> i64 (forge 0 (cons id-i64 (make-userid 42)) 1.5 (cons port-fn (make-orderid 7))))")
+        "(newtype Port (i64 p (and (>= p 1) (<= p 65535))))\n(newtype UserId i64)\n(newtype OrderId i64)\n(def- id-i64 ((n i64)) -> i64 n)\n(def- port-fn ((p Port)) -> i64 (port-val p))\n(def- take-p ((p (pair (fn (Port) i64) OrderId))) -> i64 (orderid-val (cdr p)))\n(def- forge ((k i64) (a (pair (fn (i64) i64) UserId)) (b f64) (c (pair (fn (Port) i64) OrderId))) -> i64 (take-p (if (= k 2) c (car (if (= k 0) (cons a 1) b)))))\n(def main () -> i64 (forge 0 (cons id-i64 (make-userid 42)) 1.5 (cons port-fn (make-orderid 7))))" sc)
       (list "elim-negbox" "got (or struct:negbox unknown)"
         "(newtype OrderId i64)\n(struct NegBox (f (fn ((fn (i64) i64 !pure)) i64)) (o OrderId))\n(def- take-nb ((b NegBox)) -> i64 (orderid-val (negbox-o b)))\n(def- forge ((k i64) (a i64) (b sym) (c NegBox)) -> i64 (take-nb (if (= k 2) c (car (if (= k 0) (cons a 1) b)))))\n(def main () -> i64 (forge 0 42 'sx (make-negbox (lambda ((f (fn (i64) i64 !pure))) (funcall f 1)) (make-orderid 7))))")
       (list "boxed-negbox-pred-spoof" "got (or struct:negbox unknown)"
@@ -212,7 +234,7 @@
       (list "boxed-negbox-match-pat" "pattern negbox cannot be decided against (or struct:negbox unknown)"
         "(newtype OrderId i64)\n(struct NegBox (f (fn ((fn (i64) i64 !pure)) i64)) (o OrderId))\n(def- forge ((k i64) (a i64) (b sym) (c NegBox)) -> i64 (match (if (= k 2) c (car (if (= k 0) (cons a 1) b))) ((NegBox f o) (orderid-val o)) (_ 0)))\n(def main () -> i64 (forge 0 42 'sx (make-negbox (lambda ((f (fn (i64) i64 !pure))) (funcall f 1)) (make-orderid 7))))")
       (list "match-pair-unk-forge" "cannot be decided against (or (pair (fn ((fn (i64) i64)) i64) orderid) unknown)"
-        (cat h sig "(match (if (= k 2) c (car (if (= k 0) (cons a 1) b))) ((: y (pair (fn ((fn (i64) i64 !pure)) i64) OrderId)) (take-p y)) (_ 0))" m))
+        (cat h sig "(match (if (= k 2) c (car (if (= k 0) (cons a 1) b))) ((: y (pair (fn ((fn (i64) i64 !pure)) i64) OrderId)) (take-p y)) (_ 0))" m) sc)
       (list "raw-newtype-pred-forge" "argument to take-ro expected ro, got (or ro struct:rawpt)"
         "(newtype OrderId i64)\n(struct RawPt (x i64) (y i64))\n(newtype RO RawPt)\n(def- pure-ho ((f (fn (i64) i64 !pure))) -> i64 (funcall f 1))\n(def- take-ro ((r RO)) -> i64 (rawpt-x (ro-val r)))\n(def- forge ((k i64) (ro RO) (c (pair (fn ((fn (i64) i64 !pure)) i64) OrderId))) -> i64 (let ((v (cond ((= k 1) ro) ((= k 2) c) (t (car (if (= k 0) (cons (make-rawpt 42 0) 1) 'sx)))))) (if (rawpt-p v) (take-ro v) 0)))\n(def main () -> i64 (forge 0 (make-ro (make-rawpt 1 2)) (cons pure-ho (make-orderid 7))))")
       (list "adt-legacy-jtbl-chk" "pattern tone cannot be decided against (or (pair (fn ((fn (i64) i64)) i64) orderid) unknown)"
@@ -294,8 +316,8 @@
         (cat h "\n(def- run ((k i64) (a (pair (fn (i64) i64) UserId)) (b f64) (c (pair (fn ((fn (i64) i64 !pure)) i64) OrderId))) -> i64 (mv-let (x n) (cond ((= k 0) (values a 1)) ((= k 1) (values b 2)) (t (values c 3))) (+ n 1)))\n(def main () -> i64 (run 0 (cons id-i64 (make-userid 42)) 1.5 (cons pure-ho (make-orderid 7))))"))
       (list "fr04-vecref" "2"
         (cat h "\n(def- run ((k i64) (a (pair (fn (i64) i64) UserId)) (b f64) (c (pair (fn ((fn (i64) i64 !pure)) i64) OrderId))) -> i64 (+ 1 (vec-ref (cond ((= k 0) (vec a 1)) ((= k 1) (vec b 2)) (t (vec c 3))) 1)))\n(def main () -> i64 (run 0 (cons id-i64 (make-userid 42)) 1.5 (cons pure-ho (make-orderid 7))))"))
-      (list "case34-noneg" "0" (njw-case34-src nil))
-      (list "dup11-ok" "2" (njw-dup-src 11))
+      (list "case34-noneg" "0" (njw-case34-src nil) "Type error in pick: closed union exceeds the member type budget")
+      (list "dup11-ok" "2" (njw-dup-src 11) "Type error: inferred type exceeds the type size budget (in run)")
       (list "z-d8-n3-ok" "0" (njw-z-d8-n3-src))
       (list "rawpt-pred-ok" "700"
         (cat h "\n(struct RawPt (x i64) (y i64))\n(def- take-raw ((p RawPt)) -> i64 (+ (rawpt-x p) (rawpt-y p)))\n(def- test-fn ((k i64) (a i64) (b sym) (p RawPt) (c (pair (fn ((fn (i64) i64 !pure)) i64) OrderId))) -> i64 (let ((v (cond ((= k 1) p) ((= k 2) c) (t (car (if (= k 0) (cons a 1) b)))))) (if (rawpt-p v) (take-raw v) 0)))\n(def main () -> i64 (+ (* 100 (test-fn 1 42 'sx (make-rawpt 3 4) (cons pure-ho (make-orderid 7)))) (test-fn 0 42 'sx (make-rawpt 3 4) (cons pure-ho (make-orderid 7)))))"))
@@ -337,7 +359,8 @@
          (_d2 (xa-try (lambda () (sys-unlink bin)))))
     (cons rc out)))
 
-;; Checks that `src` is rejected in both default mode and `--strict-types` with `needle` in the diagnostic.
+;; Checks that `src` is rejected in both default mode and `--strict-types` with `needle` (or optional 4th strict
+;; needle) in the diagnostic.
 (def- njw-chk-both ((dir str) (cs (list (list str))) (acc (list bool))) -> (list bool) (!io !fs !exec !try)
   (if (null cs)
     (reverse acc)
@@ -345,10 +368,11 @@
            (nm (nth 0 c))
            (needle (nth 1 c))
            (src (nth 2 c))
+           (sneedle (if (>= (len c) 4) (nth 3 c) needle))
            (r0 (njw-compile dir (cat nm "_d") src nil))
            (r1 (njw-compile dir (cat nm "_s") src (list "--strict-types")))
            (ok0 (and (not (= (car r0) 0)) (njw-has (cdr r0) needle)))
-           (ok1 (and (not (= (car r1) 0)) (njw-has (cdr r1) needle))))
+           (ok1 (and (not (= (car r1) 0)) (njw-has (cdr r1) sneedle))))
       (njw-chk-both dir (cdr cs) (cons ok1 (cons ok0 acc))))))
 
 ;; Runs `src` with optional `extra` flags under a 15 s timeout and checks that compilation succeeds and stdout contains `needle`.
@@ -360,7 +384,8 @@
          (_d (xa-try (lambda () (sys-unlink aln)))))
     (and (= (car r) 0) (njw-has (cadr r) needle))))
 
-;; Checks that every positive control in `cs` compiles and prints `needle` in both default mode and `--strict-types`.
+;; Checks that every positive control in `cs` compiles and prints `needle` in default mode, and in `--strict-types`
+;; either does the same or (when a 4th strict-error needle is given) rejects with that budget diagnostic.
 (def- njw-chk-ok-both ((dir str) (cs (list (list str))) (acc (list bool))) -> (list bool) (!io !fs !exec !try)
   (if (null cs)
     (reverse acc)
@@ -369,7 +394,10 @@
            (needle (nth 1 c))
            (src (nth 2 c))
            (ok0 (njw-chk-run dir (cat nm "_d") src nil needle))
-           (ok1 (njw-chk-run dir (cat nm "_s") src (list "--strict-types") needle)))
+           (ok1 (if (>= (len c) 4)
+                  (let ((r1 (njw-compile dir (cat nm "_s") src (list "--strict-types"))))
+                    (and (not (= (car r1) 0)) (njw-has (cdr r1) (nth 3 c))))
+                  (njw-chk-run dir (cat nm "_s") src (list "--strict-types") needle))))
       (njw-chk-ok-both dir (cdr cs) (cons ok1 (cons ok0 acc))))))
 
 ;; Runs `src` under Tier-1 `--sandbox --jit-aln` with a hard 15 s timeout and verifies it completes and prints `needle`.

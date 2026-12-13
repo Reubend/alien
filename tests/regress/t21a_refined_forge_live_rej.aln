@@ -1874,7 +1874,9 @@
           "(v (match v ((: r (record (:d DO))) (get-o (get r (quote :d)))) (_ 0)))))\n"
           "(def main () -> i64 (sneak (map (quote :d) (mk (vec-ref (MkO (make-orderid 1)) 0) (make-userid 42)))))\n")
         (cat "type pattern (record (:d do)) cannot be decided against (or (record (:d a)) (record (:d struct:do))): "
-          "(record (:d a))" pt))
+          "(record (:d a))" pt)
+        (cat "type pattern (record (:d do)) cannot be decided against (record (:d (or a struct:do))): "
+          "(record (:d (or a struct:do)))" pt))
       (list "r218_bind_tag0_gdata"
         (cat "(newtype Tag0 i64)\n" uo gd "(def- sneak ((u (or (tuple Tag0 UserId) (GData OrderId) str))) -> i64 "
           "(match u ((: s str) 0) (v (match v ((MkD o) (take-ord o)) ((: w vec) 0)))))\n"
@@ -1906,7 +1908,9 @@
           "(v (match v ((: r (record (:d i64))) (+ (get r (quote :d)) 1)) (_ 0)))))\n"
           "(def main () -> i64 (f (map (quote :d) (make-userid 42))))\n")
         (cat "type pattern (record (:d i64)) cannot be decided against (or (record (:d userid)) (record (:d i64))): "
-          "(record (:d userid))" pt)))))
+          "(record (:d userid))" pt)
+        (cat "type pattern (record (:d i64)) cannot be decided against (record (:d (or userid i64))): "
+          "(record (:d (or userid i64)))" pt)))))
 
 ;; The R218 catch-all binder cases over other nominals (an ADT reading a `str` or a `(pid str)`, a struct), `or`
 ;; pattern binders joining a field of two types, and a record join whose open side would drop a declared key.
@@ -1967,7 +1971,9 @@
         (cat uo dod mk "(def (sneak a) ((u (or (record (:d a)) (record (:d DO)) str))) -> i64 "
           "(match u ((: s str) 0) ((: (: r (record (:d DO))) map) (get-o (get r (quote :d)))) (_ 0)))\n" dmain)
         (cat "type pattern (record (:d do)) cannot be decided against (or (record (:d a)) (record (:d struct:do))): "
-          "(record (:d a))" pt))
+          "(record (:d a))" pt)
+        (cat "type pattern (record (:d do)) cannot be decided against (record (:d (or a struct:do))): "
+          "(record (:d (or a struct:do)))" pt))
       (list "r218_typat_any_gdata"
         (cat t0g uo "(def- sneak ((u (or (tuple Tag0 UserId) (GData OrderId) str))) -> i64 "
           "(match u ((: s str) 0) ((: (MkD o) any) (take-ord o)) (_ 0)))\n"
@@ -2009,7 +2015,9 @@
         (cat uo dod mk "(def- sneak ((u (or (record (:d (tuple i64 UserId))) (record (:d DO)) str))) -> i64 "
           "(match u ((: s str) 0) ((: (: r (record (:d DO))) map) (get-o (get r (quote :d)))) (_ 0)))\n" dmain)
         (cat "type pattern (record (:d do)) cannot be decided against (or (record (:d (tuple i64 userid))) (record (:d struct:do))): "
-          "(record (:d (tuple i64 userid)))" pt))
+          "(record (:d (tuple i64 userid)))" pt)
+        (cat "type pattern (record (:d do)) cannot be decided against (record (:d (or (tuple i64 userid) struct:do))): "
+          "(record (:d (or (tuple i64 userid) struct:do)))" pt))
       (list "r218_typat_map_recpat_do"
         (cat uo dod mk "(def- sneak ((u (or (record (:d (tuple i64 UserId))) (record (:d DO)) str))) -> i64 "
           "(match u ((: s str) 0) ((: (record (:d (MkO o))) map) (take-ord o)) (_ 0)))\n" dmain)
@@ -2019,7 +2027,9 @@
           "(match u ((: s str) 0) ((: (: r (record (:d i64))) map) (+ (get r (quote :d)) 1)) (_ 0)))\n"
           "(def main () -> i64 (f (map (quote :d) (make-userid 42))))\n")
         (cat "type pattern (record (:d i64)) cannot be decided against (or (record (:d userid)) (record (:d i64))): "
-          "(record (:d userid))" pt)))))
+          "(record (:d userid))" pt)
+        (cat "type pattern (record (:d i64)) cannot be decided against (record (:d (or userid i64))): "
+          "(record (:d (or userid i64)))" pt)))))
 
 ;; The R218 type pattern cases over a `str`-field ADT, a `(pid str)` field and a struct (a struct pattern nested in a
 ;; type pattern or a record field is decided like a variant pattern there).
@@ -2387,12 +2397,13 @@
       "42")))
 
 ;; Runs every case of `cs` with `--strict-types`, prepending one boolean per case onto `acc` (results in reverse case
-;; order).
+;; order). An optional 4th element overrides the expected diagnostic when strict mode closes a nested newtype join.
 (def- tf-run-all-st ((dir str) (cs (list (list str))) (acc (list bool))) -> (list bool) (!io !fs !exec !try)
   (if (null cs)
     acc
-    (let ((c (car cs)))
-      (tf-run-all-st dir (cdr cs) (cons (tf-expect-st dir (nth 0 c) (nth 1 c) (nth 2 c)) acc)))))
+    (let* ((c (car cs))
+           (want (if (fx>= (len c) 4) (nth 3 c) (nth 2 c))))
+      (tf-run-all-st dir (cdr cs) (cons (tf-expect-st dir (nth 0 c) (nth 1 c) want) acc)))))
 
 ;; Runs every accepted case of `cs`, prepending one boolean per case onto `acc` (results in reverse case order).
 (def- tf-accept-all ((dir str) (cs (list (list str))) (acc (list bool))) -> (list bool) (!io !fs !exec !try)

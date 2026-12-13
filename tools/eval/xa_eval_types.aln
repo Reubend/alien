@@ -2586,6 +2586,20 @@
 (def- xae-t15-join-raw-ty (t1 t2)
   (if (and (not (null t1)) (not (null t2)) (equal (xae-t15-ty-norm-str t1) (xae-t15-ty-norm-str t2))) t1 nil))
 
+;; Binds `bind`/`mv-let` variables into `env`, preferring explicit `(x T)` annotations over positional `ptys`.
+(def- xae-t15-infer-bind-env (ps ptys env)
+  (cond
+    ((not (pairp ps)) env)
+    (t
+     (let ((p (car ps))
+           (pty (if (pairp ptys) (car ptys) nil)))
+       (xae-t15-infer-bind-env (cdr ps) (if (pairp ptys) (cdr ptys) nil)
+         (cond
+           ((and (pairp p) (symbolp (car p)) (not (null (car p))))
+            (put env (string-downcase (str (car p))) (if (pairp (cdr p)) (cadr p) pty)))
+           ((and (symbolp p) (not (null p))) (put env (string-downcase (str p)) pty))
+           (t env)))))))
+
 ;; Infers a conservative raw surface type for a call form, matching the native monomorphizer (no untyped `cons`/`map`/empty `list`).
 (def- xae-t15-infer-call-raw-ty ((h str) args env ctx)
   (cond
@@ -2595,6 +2609,18 @@
     ((or (equal h "let") (equal h "let*") (equal h "par-let"))
      (if (pairp args)
        (xae-t15-infer-seq-raw-ty (cdr args) (xae-t15-infer-let-env (car args) env env (equal h "let*") ctx) ctx)
+       nil))
+    ((or (equal h "bind") (equal h "mv-let"))
+     (if (and (pairp args) (pairp (cdr args)))
+       (let* ((pty (xae-t15-infer-raw-ty (cadr args) env ctx))
+              (ptys (cond
+                      ((null pty) nil)
+                      ((and (pairp pty) (xae-proper-list-p pty) (symbolp (car pty))
+                            (equal (string-downcase (str (car pty))) "values"))
+                       (cdr pty))
+                      (t (list pty))))
+              (env2 (xae-t15-infer-bind-env (car args) ptys env)))
+         (xae-t15-infer-seq-raw-ty (cddr args) env2 ctx))
        nil))
     ((or (equal h "progn") (equal h "with-arena") (equal h "catch-return"))
      (xae-t15-infer-seq-raw-ty args env ctx))
@@ -2665,8 +2691,12 @@
             (and (not (equal own "")) (equal (get smap (sym (cat "__typ_decl:" own))) 0)))
           (sym (xae-xat-dvar-owner (sym h) smap)))
          ((xae-t15r-raw-hook-p h smap) (xae-t15r-raw-hook h args env ctx))
+         ((or (equal h "get") (equal h "map-get") (equal h "get-or") (equal h "map-get-or"))
+          (xae-t15r-map-rec-read h args env ctx))
          ((equal h "list")
           (let ((u (xae-t15-uniform-raw-ty args env ctx nil))) (if (null u) nil (list 'list u))))
+         ((equal h "vec")
+          (let ((u (xae-t15-uniform-raw-ty args env ctx nil))) (if (null u) nil (list 'vec u))))
          ((or (equal h "len") (equal h "fx+") (equal h "fx-") (equal h "fx*") (equal h "fx/")
               (equal h "string-find") (equal h "int") (equal h "byte")) 'i64)
          ((or (equal h "cat") (equal h "str") (equal h "sub") (equal h "string-downcase")

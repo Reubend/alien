@@ -273,6 +273,81 @@
       (rejects-p "xatryp" xatry-pid (list "--strict-types") "expected i64, got str" "")
       (runs-ok-p "sseqok" seq-ok (list "--strict-types") "42"))))
 
+;; Checks --strict-types nominal newtype join closure across if, cond, case, match, or, generic/vec joins, and
+;; dynamic heterogeneous vec-ref/map-literal lookups so erased newtypes never forge through gradual `ja`.
+(def- strict-nt-join-cases () -> (list bool) (!io !fs !exec)
+  (let ((nt-if
+          "(newtype UserId i64)
+           (newtype OrderId i64)
+           (def- need-order ((o OrderId)) -> i64 (OrderId-val o))
+           (def- bad ((c bool)) -> i64 (need-order (if c (make-UserId 1) (make-OrderId 2))))
+           (def main () -> i64 (bad t))\n")
+        (nt-raw-if
+          "(newtype OrderId i64)
+           (def- need-order ((o OrderId)) -> i64 (OrderId-val o))
+           (def- bad ((c bool)) -> i64 (need-order (if c 999 (make-OrderId 2))))
+           (def main () -> i64 (bad t))\n")
+        (nt-gen-if
+          "(newtype (Wrap a) a)
+           (newtype UserId i64)
+           (newtype OrderId i64)
+           (def- need-order ((o OrderId)) -> i64 (OrderId-val o))
+           (def- bad ((c bool)) -> i64
+             (let ((w (if c (make-Wrap (make-UserId 1)) (make-Wrap (make-OrderId 2)))))
+               (need-order (Wrap-val w))))
+           (def main () -> i64 (bad t))\n")
+        (nt-vec-if
+          "(newtype UserId i64)
+           (newtype OrderId i64)
+           (def- need-order ((o OrderId)) -> i64 (OrderId-val o))
+           (def- bad ((c bool)) -> i64
+             (need-order (vec-ref (if c (vec (make-UserId 1)) (vec (make-OrderId 2))) 0)))
+           (def main () -> i64 (bad t))\n")
+        (nt-match
+          "(newtype UserId i64)
+           (newtype OrderId i64)
+           (data D (A) (B))
+           (def- need-order ((o OrderId)) -> i64 (OrderId-val o))
+           (def- bad ((d D)) -> i64
+             (need-order (match d ((A) (make-UserId 1)) ((B) (make-OrderId 2)))))
+           (def main () -> i64 (bad (A)))\n")
+        (nt-or
+          "(newtype UserId i64)
+           (newtype OrderId i64)
+           (def- need-order ((o OrderId)) -> i64 (OrderId-val o))
+           (def- bad ((u (? UserId))) -> i64 (need-order (or u (make-OrderId 2))))
+           (def main () -> i64 (bad (make-UserId 1)))\n")
+        (nt-het-vec
+          "(newtype UserId i64)
+           (newtype OrderId i64)
+           (def- need-order ((o OrderId)) -> i64 (OrderId-val o))
+           (def- bad ((i i64)) -> i64 (need-order (vec-ref (vec (make-UserId 1) (make-OrderId 2)) i)))
+           (def main () -> i64 (bad 0))\n")
+        (nt-het-map
+          "(newtype UserId i64)
+           (newtype OrderId i64)
+           (def- need-order ((o OrderId)) -> i64 (OrderId-val o))
+           (def- bad ((k i64)) -> i64
+             (need-order (get-or (map 1 (make-UserId 1) 2 (make-OrderId 2)) k (make-OrderId 0))))
+           (def main () -> i64 (bad 1))\n")
+        (nt-ok
+          "(newtype UserId i64)
+           (newtype OrderId i64)
+           (def- f ((c bool)) -> i64
+             (let ((xs (vec (make-UserId 10) (make-OrderId 32))))
+               (+ (UserId-val (vec-ref xs 0)) (OrderId-val (vec-ref xs 1)))))
+           (def main () -> i64 (f t))\n"))
+    (list
+      (rejects-p "ntif" nt-if (list "--strict-types") "expected orderid, got (or" "")
+      (rejects-p "ntraw" nt-raw-if (list "--strict-types") "expected orderid, got (or" "")
+      (rejects-p "ntgen" nt-gen-if (list "--strict-types") "expected orderid, got (or" "")
+      (rejects-p "ntvec" nt-vec-if (list "--strict-types") "expected orderid, got (or" "")
+      (rejects-p "ntmat" nt-match (list "--strict-types") "expected orderid, got (or" "")
+      (rejects-p "ntor" nt-or (list "--strict-types") "expected orderid, got (or" "")
+      (rejects-p "nthv" nt-het-vec (list "--strict-types") "expected orderid, got (or" "")
+      (rejects-p "nthm" nt-het-map (list "--strict-types") "expected orderid, got (or" "")
+      (runs-ok-p "ntok" nt-ok (list "--strict-types") "42"))))
+
 ;; Runs all strict-types, contracts, and positive-control frontend soundness checks.
 (def main () -> (list bool) (!io !fs !exec)
   (let ((strict-rec-pid
@@ -356,4 +431,5 @@
         (rejects-p "rappl" ref-append-bad-l (list "--check-contracts") "Contract violation: vec-append" "")
         (runs-ok-p "rok" ref-push-append-ok (list "--check-contracts") "3")
         (rejects-p "ntv" nt-vector-len nil "newtype: length parameter n is not supported in a newtype header" ""))
-      (append (strict-rec-tuple-cases) (append (strict-seq-adt-cases-a) (strict-seq-adt-cases-b))))))
+      (append (strict-rec-tuple-cases)
+        (append (strict-seq-adt-cases-a) (append (strict-seq-adt-cases-b) (strict-nt-join-cases)))))))
