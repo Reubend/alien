@@ -180,7 +180,7 @@
 ;; Pretty-print a `(record ...)` or `(!record ...)` node inline when <= 88 columns, else one field per line.
 (def xaf-t15-emit-record (src nd hd-s args trail col)
   (let ((inl (if (and (null trail) (not (xaf-has-nl hd-s)))
-               (xaf-emit-inline-args src args (+ col 1 (len hd-s)) nil)
+               (xaf-try-emit-inline-args src args (+ col 1 (len hd-s)) 87 nil)
                nil)))
     (cond
       ((and (not (null inl)) (fx<= (+ col 2 (len hd-s) (len inl)) 88))
@@ -207,13 +207,13 @@
   (let* ((items (at nd 1))
          (trail (at nd 2))
          (flat (xaf-t18b-flat-effect-header src nd col))
-         (inl (if (null trail) (xaf-emit-inline-args src items (fx+ col 1) nil) nil)))
+         (inl (if (null trail) (xaf-try-emit-inline-args src items (fx+ col 1) 80 nil) nil)))
     (cond
       ((and (not (null flat)) (fx<= (fx+ col (len flat)) 80)) flat)
       ((and (not (null inl)) (fx<= (+ col 1 (len inl)) 80)) (cat "(" (sub inl 1 (len inl)) ")"))
       (t
         (bind (pre w-it ctrs) (xaf-t15-split-where items nil)
-        (let* ((pre-inl (if (null pre) nil (xaf-emit-inline-args src pre (fx+ col 1) nil)))
+        (let* ((pre-inl (if (null pre) nil (xaf-try-emit-inline-args src pre (fx+ col 1) -1 nil)))
                (pre-s (cond
                         ((null pre) "")
                         ((and (not (null pre-inl)) (fx> (len pre-inl) 0)) (sub pre-inl 1 (len pre-inl)))

@@ -15,12 +15,11 @@
          (t1 (put (put (put topdefs sn t) (cat "make-" sn) t) (cat sn "-p") t)))
     (put (put t1 (cat sn "-" f-str) t) (cat sn "-with-" f-str) t)))
 
-;; Render a comment-free item inline at `col`, or nil when comments or internal newlines prevent inlining.
+;; Render a comment-free item inline at `col` within bounded single-line budget, or nil when multiline or over budget.
 (def- xaf-t21a-inline-item ((src str) (it vec) (col i64))
   (if (or (not (null (xaf-item-triv it))) (fx> (len (xaf-item-eol it)) 0))
     nil
-    (let ((s (xaf-emit-node src (xaf-item-node it) col)))
-      (if (xaf-has-nl s) nil s))))
+    (xaf-try-emit-single src (xaf-item-node it) col -1)))
 
 ;; Emit a `(newtype Hdr Base [field])` node: one line when it fits (<= 88 cols), else header + base then field.
 (def xaf-t21a-emit-newtype ((src str) (nd vec) (hd-s str) (args (list vec)) trail (col i64)) -> str
