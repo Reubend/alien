@@ -313,6 +313,23 @@
           (and (r/err-p (nm/netflow-blossom-matching 100 e0 e0 lim950))
                (r/ok-p (nm/netflow-blossom-matching 100 e0 e0 lim1005)))))))))
 
+;; Verifies Karp-Sipser min-rdeg warm-start + CSR Konig certificate on duplicates, isolated vertices, and Hall-deficient graphs.
+(def- test-hk-min-rdeg-cert () -> bool
+  (let* ((lim (nf/netflow-default-limits))
+         ;; Parallel duplicate edges + isolated left (3) and right (4, 5) vertices + rdeg=1 forced matches.
+         (u1 (i32-vec-from-list (list 0 0 0 1 1 2 2 4 5)))
+         (v1 (i32-vec-from-list (list 1 1 1 0 1 1 2 2 3)))
+         ;; Hall-deficient 8x8 bipartite graph: left {0,1,2,3} only connect to right {0,1}, forcing max matching size 6.
+         (u2 (i32-vec-from-list (list 0 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7)))
+         (v2 (i32-vec-from-list (list 0 1 0 1 0 1 0 1 2 3 3 4 4 5 5 6)))
+         (ok1 (match (nm/netflow-bipartite-matching 6 6 u1 v1 lim)
+                ((r/Ok res) (and (= (nm/bipartitematchresult-size res) 4) (nm/netflow-verify-bipartite res 6 6 u1 v1)))
+                ((r/Err _) nil)))
+         (ok2 (match (nm/netflow-bipartite-matching 8 8 u2 v2 lim)
+                ((r/Ok res) (and (= (nm/bipartitematchresult-size res) 6) (nm/netflow-verify-bipartite res 8 8 u2 v2)))
+                ((r/Err _) nil))))
+    (and ok1 ok2)))
+
 ;; Pure entry point: any raise or failed category aborts with diagnostic.
 (def main () -> str
   (cond
@@ -323,4 +340,5 @@
     ((not (test-blossom-nested)) "FAIL test-blossom-nested")
     ((not (test-hk-multiphase)) "FAIL test-hk-multiphase")
     ((not (test-blossom-aos-limit)) "FAIL test-blossom-aos-limit")
+    ((not (test-hk-min-rdeg-cert)) "FAIL test-hk-min-rdeg-cert")
     (t (fuzz-loop 0 2463534242 (build-fix)))))

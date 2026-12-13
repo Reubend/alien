@@ -373,13 +373,39 @@
     (and (r/ok-p (distance-ok q1 t1 nil l)) (r/ok-p (distance-ok q1 t1 t l))
          (r/ok-p (distance-ok q2 t1 nil l)) (r/ok-p (distance-ok q2 t1 t l)))))
 
-;; Runs targeted regressions for SWAR FASTQ, SWAR minimizer segments, and 64-bit Myers word boundaries.
+;; Verifies 4-row anti-diagonal 16-bit SWAR Smith-Waterman against the independent full-matrix Gotoh oracle and CIGAR replay.
+(def- swar-sw-case-ok? ((l b/BioLimits) (q str) (s str) (sc a/BioScoring)) -> bool
+  (match (certify q s sc l 'local (maximum (len q) (len s)) (a/align-sw q s sc l))
+    ((r/Ok _) t)
+    ((r/Err _) nil)))
+
+;; Exercises sw-swar16 across m mod 4 in {0,1,2,3} (m*n >= 4096), all-mismatch score-0, op < ex, >7500 and high-cardinality fallbacks.
+(def- swar-sw-ok? ((l b/BioLimits)) -> bool
+  (let* ((s1 (samples "ACGT" 65 9187))
+         (sc-std (a/make-bioscoring 2 -4 4 2))
+         (sc-rev (a/make-bioscoring 2 -3 1 4))
+         (sc-hi (a/make-bioscoring 150 -200 100 50))
+         (all-a (samples "A" 66 13))
+         (all-c (samples "C" 64 29)))
+    (and (swar-sw-case-ok? l (samples "ACGT" 64 4111) s1 sc-std)
+         (swar-sw-case-ok? l (samples "ACGT" 65 5227) s1 sc-std)
+         (swar-sw-case-ok? l (samples "ACGT" 66 6337) s1 sc-std)
+         (swar-sw-case-ok? l (samples "ACGT" 67 7451) s1 sc-std)
+         (swar-sw-case-ok? l all-a all-c sc-std)
+         (swar-sw-case-ok? l (samples "ACGT" 65 8111) s1 sc-rev)
+         (swar-sw-case-ok? l (samples "ACGT" 65 9187) s1 sc-hi)
+         ;; SWAR-eligible scoring whose query exceeds min(32, m/2) distinct bytes must not reach packed sw-fast unchecked.
+         (swar-sw-case-ok? l "ACGT" (cat "ACGT" (samples "T" 1020 31)) (a/make-bioscoring 600 -1 2 1))
+         (swar-sw-case-ok? l "ACGA" (cat (samples "ACG" 3000 37) "ACGA") (a/make-bioscoring 1875 -250 0 0)))))
+
+;; Runs targeted regressions for SWAR FASTQ, SWAR minimizer segments, 64-bit Myers words, and SWAR Smith-Waterman.
 (def- opt-regressions ((l b/BioLimits)) -> str
   (cond ((not (swar-fq-ok? l '(31 32 33 63 64 65))) "FAIL swar-fq")
         ((not (myers-word-ok? l '(63 64 65 127 128 129 192 255 256 257 320 384))) "FAIL myers-word")
         ((not (swar-min-ok? l)) "FAIL swar-min")
         ((not (swar-min-nonascii-ok? l)) "FAIL swar-min non-ASCII separator")
         ((not (myers-chunk-ok? l)) "FAIL myers multi-chunk")
+        ((not (swar-sw-ok? l)) "FAIL swar-sw")
         (t "")))
 
 ;; Pure entry point; a failure emits its case label with no success marker.

@@ -237,6 +237,41 @@
          (f-gen (l/comp-first-ply-factors (list pa0 pa1 pa0 pa1) u-an env s-an 0.0 lim)))
     (and (r/ok-p f-pal) (r/ok-p f-gen) (vec4-rel-ok? (ok f-pal) (ok f-gen) 1.0e-12))))
 
+;; Checks relative agreement of two positive fatigue life estimates within tolerance 1e-11.
+(def- fatigue-rel-ok? ((a f64) (b f64)) -> bool
+  (f64< (f64- (if (f64> a b) (f64/ a b) (f64/ b a)) 1.0) 1.0e-11))
+
+;; Verifies [6/6] s-Pade GK21 fatigue paths (ct/senb x paris/forman, steep/gentle m, wide fallback) and mem-mono convex root skips.
+(def- pade-and-mono-regressions-ok? ((fx Fixtures)) -> bool
+  (let* ((lim (fixtures-lim fx)) (env (fixtures-env fx)) (s (fixtures-s fx))
+         (ct-p1 (ok (f/comp-fatigue-life 'paris 'ct 0.27 0.34 1.0 1.8 0.18 1.0e-8 2.7 0.0 45.0 1)))
+         (ct-p8 (ok (f/comp-fatigue-life 'paris 'ct 0.27 0.34 1.0 1.8 0.18 1.0e-8 2.7 0.0 45.0 8)))
+         (ct-f1 (ok (f/comp-fatigue-life 'forman 'ct 0.27 0.34 1.0 1.8 0.18 1.0e-8 2.7 0.0 45.0 1)))
+         (ct-f8 (ok (f/comp-fatigue-life 'forman 'ct 0.27 0.34 1.0 1.8 0.18 1.0e-8 2.7 0.0 45.0 8)))
+         (sn-p1 (ok (f/comp-fatigue-life 'paris 'senb 0.27 0.34 1.0 1.8 0.18 1.0e-8 4.9 0.0 45.0 1)))
+         (sn-p8 (ok (f/comp-fatigue-life 'paris 'senb 0.27 0.34 1.0 1.8 0.18 1.0e-8 4.9 0.0 45.0 8)))
+         (sn-f1 (ok (f/comp-fatigue-life 'forman 'senb 0.27 0.34 1.0 1.8 0.18 1.0e-8 0.5 0.0 45.0 1)))
+         (sn-f8 (ok (f/comp-fatigue-life 'forman 'senb 0.27 0.34 1.0 1.8 0.18 1.0e-8 0.5 0.0 45.0 8)))
+         ;; Wide panel exceeds |s| <= 0.08 so it exercises the log2-tab256 / exp2-tab512 fallback path.
+         (wd-p1 (ok (f/comp-fatigue-life 'paris 'ct 0.22 0.55 1.0 1.8 0.18 1.0e-8 3.2 0.0 45.0 1)))
+         (wd-p8 (ok (f/comp-fatigue-life 'paris 'ct 0.22 0.55 1.0 1.8 0.18 1.0e-8 3.2 0.0 45.0 8)))
+         ;; Distinct-object value-equal symmetric layup exercises stack-prep-pal-slow + mem-mono compressive skip parity.
+         (m1 (ok (l/comp-lamina 12.0 3.0 1.1 0.2)))
+         (pa (ok (l/comp-ply m1 0.2 0.05 0.0 0.0 0.0 0.0)))
+         (pb (ok (l/comp-ply m1 -0.3 0.05 0.0 0.0 0.0 0.0)))
+         (pb2 (ok (l/comp-ply m1 -0.3 0.05 0.0 0.0 0.0 0.0)))
+         (pa2 (ok (l/comp-ply m1 0.2 0.05 0.0 0.0 0.0 0.0)))
+         (stk-eq (list pa pb pb pa))
+         (stk-val (list pa pb pb2 pa2))
+         (u-comp (f64-vec-from-list (list -0.02 -0.05 0.03 0.0 0.0 0.0)))
+         (f-eq (ok (l/comp-first-ply-factors stk-eq u-comp env s -0.4 lim)))
+         (f-val (ok (l/comp-first-ply-factors stk-val u-comp env s -0.4 lim)))
+         (f-pos (ok (l/comp-first-ply-factors stk-eq u-comp env s 0.4 lim)))
+         (f-posv (ok (l/comp-first-ply-factors stk-val u-comp env s 0.4 lim))))
+    (and (fatigue-rel-ok? ct-p1 ct-p8) (fatigue-rel-ok? ct-f1 ct-f8) (fatigue-rel-ok? sn-p1 sn-p8)
+         (fatigue-rel-ok? sn-f1 sn-f8) (fatigue-rel-ok? wd-p1 wd-p8)
+         (vec4-rel-ok? f-eq f-val 1.0e-12) (vec4-rel-ok? f-pos f-posv 1.0e-12))))
+
 ;; Completes only after every trial returned without raising or publishing a nonfinite success.
 (def main () -> str
   (let* ((lim (l/comp-default-limits)) (short (ok (l/comp-limits 1 1 1)))
@@ -246,6 +281,6 @@
          (b (ok (p/comp-plate 1.0 1.0 1.0 1.0 0.25 0.375)))
          (fx (make-fixtures lim short m p a s b env (f64-vec-make 1 1.0)))
          (n (campaign 0 fx 0)))
-    (if (and (fx= n 4800) (review-regressions-ok? fx) (fast-path-regressions-ok? fx) (aniso-cancel-ok? fx))
+    (if (and (fx= n 4800) (review-regressions-ok? fx) (fast-path-regressions-ok? fx) (aniso-cancel-ok? fx) (pade-and-mono-regressions-ok? fx))
       "COMP_LAM_EDGE_OK trials=51200 finite=4800 rejected=46400 raises=0 nonfinite_ok=0 ALL_TESTS_PASSED"
       (error (cat "unexpected finite control count " (str n))))))
