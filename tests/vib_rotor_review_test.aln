@@ -147,11 +147,36 @@
                    ((r/Ok out) (and (fx= (len out) 18000) (f64> (f64-vec-ref out 0) 0.0))))))
     (and eig-ok srs-ok)))
 
-;; Reports all eight independent outcomes even when running on the pre-fix implementation.
+;; Builds a list of k identical validated shafts for O(1)-stack assembly verification.
+(def- repeat-shafts ((s o/VibShaft) (k i64) (acc (list o/VibShaft))) -> (list o/VibShaft)
+  (if (fx<= k 0) acc (repeat-shafts s (fx- k 1) (cons s acc))))
+
+;; Fills an n x n diagonal complex matrix with (2 + 0i) on every diagonal entry.
+(def- fill-diag-2 ((v !f64-vec) (i i64) (n i64)) -> !f64-vec
+  (if (fx>= i n) v
+    (fill-diag-2 (f64-vec-set v (fx* 2 (fx+ (fx* i n) i)) 2.0) (fx+ i 1) n)))
+
+;; Verifies 3,000-shaft rotor assembly and 128-DOF complex solve stay O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call.
+(def- deep-shaft-and-solve? ((l v/VibLimits)) -> bool
+  (let ((rot-ok (match (o/vib-shaft 0 1 0.5 0.05 2.1e11 8.1e10 7850.0 0.9)
+                  ((r/Err _) nil)
+                  ((r/Ok sh)
+                   (match (o/vib-bearing 0 (fv 1.0e6 0.0 0.0 1.0e6 100.0 0.0 0.0 100.0))
+                     ((r/Err _) nil)
+                     ((r/Ok br) (r/ok-p (o/vib-rotor-assemble 2 (repeat-shafts sh 3000 nil) nil (list br) l)))))))
+        (sol-ok (let ((a (fill-diag-2 (f64-vec-make 32768 0.0) 0 128))
+                      (b (f64-vec-make 256 1.0)))
+                  (match (v/vib-complex-solve a b 128 1 l)
+                    ((r/Err _) nil)
+                    ((r/Ok x) (and (fx= (len x) 256) (f64= (f64-vec-ref x 0) 0.5) (f64= (f64-vec-ref x 254) 0.5)))))))
+    (and rot-ok sol-ok)))
+
+;; Reports all nine independent outcomes even when running on the pre-fix implementation.
 (def main () -> str
   (let* ((l (v/vib-default-limits)) (m (modal-scales? l)) (c (free-free? l)) (u (singular? l))
          (b (r/err-p (f/vib-half-power-damping 0.99 1.0 1.72))) (iso (isotropic? l)) (np (nan-pivot? l))
-         (se (sweep-and-eig? l)) (sub (subnormal-eig-and-srs? l)))
+         (se (sweep-and-eig? l)) (sub (subnormal-eig-and-srs? l)) (ds (deep-shaft-and-solve? l)))
     (cat "VIB_REVIEW modal=" (str m) " free-free=" (str c) " singular=" (str u) " bandwidth=" (str b)
       " isotropic=" (str iso) " nan-pivot=" (str np) " sweep-eig=" (str se) " subnormal-srs=" (str sub)
-      (if (and m c u b iso np se sub) " ALL_TESTS_PASSED" " REGRESSION"))))
+      " deep-stack=" (str ds)
+      (if (and m c u b iso np se sub ds) " ALL_TESTS_PASSED" " REGRESSION"))))

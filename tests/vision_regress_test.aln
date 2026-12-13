@@ -288,6 +288,22 @@
     (assert! (fx= (vis/grayimg-w er) 5000) "wasm O(1)-stack 5000x4 erode width")
     t))
 
+;; Checks every strip in rs is non-empty, contiguous, and covers [0, n) without 61-bit fx* wraparound.
+(def- strips-cover? ((rs (vec (pair i64 i64))) (i i64) (prev i64) (n i64)) -> bool
+  (if (fx>= i (vec-len rs)) (fx= prev n)
+    (let* ((rg (vec-ref rs i)) (lo (car rg)) (hi (cdr rg)))
+      (and (fx= lo prev) (fx< lo hi) (strips-cover? rs (fx+ i 1) hi n)))))
+
+;; Verifies make-strip-ranges avoids 61-bit fx* wraparound up to MAX_FIXNUM (2^60 - 1).
+(def- test-strip-ranges-61bit () -> bool
+  (let ((r1 (vc0/make-strip-ranges 10000000000000000 1024))
+        (r2 (vc0/make-strip-ranges 1152921504606846975 1024)))
+    (assert! (fx= (vec-len r1) 1024) "61-bit strip-ranges 1e16 count=1024")
+    (assert! (strips-cover? r1 0 0 10000000000000000) "61-bit strip-ranges 1e16 exact cover")
+    (assert! (fx= (vec-len r2) 1024) "61-bit strip-ranges MAX_FIXNUM count=1024")
+    (assert! (strips-cover? r2 0 0 1152921504606846975) "61-bit strip-ranges MAX_FIXNUM exact cover")
+    t))
+
 ;; Pure entry point running all adversarial-review regressions.
 (def main () -> str
   (test-h1)
@@ -296,4 +312,5 @@
   (test-lows)
   (test-persp-and-bilateral)
   (test-wasm-no-tail-call-stack)
+  (test-strip-ranges-61bit)
   "VISION_REGRESS_OK ALL_TESTS_PASSED")

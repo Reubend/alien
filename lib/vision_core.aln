@@ -693,20 +693,21 @@
   ;; Parallel strip partitioning and contiguous buffer concatenation helpers
   ;; ---------------------------------------------------------------------------
 
-  ;; Accumulates nb non-empty strip ranges (y0 . y1) covering [0, n).
-  (def- strip-ranges-loop ((i i64) (nb i64) (n i64) (acc (list (pair i64 i64)))) -> (vec (pair i64 i64))
+  ;; Accumulates nb non-empty strip ranges (y0 . y1) covering [0, n) without 61-bit fx* wraparound.
+  (def- strip-ranges-loop ((i i64) (nb i64) (q i64) (r i64) (acc (list (pair i64 i64)))) -> (vec (pair i64 i64))
     (if (fx>= i nb)
       (let ((rev (reverse acc))) (if (null rev) (vec) (apply vec rev)))
-      (let ((y0 (fx/ (fx* i n) nb))
-            (y1 (fx/ (fx* (fx+ i 1) n) nb)))
-        (strip-ranges-loop (fx+ i 1) nb n (if (fx< y0 y1) (cons (cons y0 y1) acc) acc)))))
+      (let* ((i1 (fx+ i 1))
+             (y0 (fx+ (fx* i q) (fx/ (fx* i r) nb)))
+             (y1 (fx+ (fx* i1 q) (fx/ (fx* i1 r) nb))))
+        (strip-ranges-loop i1 nb q r (if (fx< y0 y1) (cons (cons y0 y1) acc) acc)))))
 
   ;; Partitions [0, n) into at most clamp(nb, 1, 1024) contiguous non-empty strips for pmap-vec work-stealing.
   (def make-strip-ranges ((n i64) (nb i64)) -> (vec (pair i64 i64))
     (if (fx<= n 0)
       (vec)
       (let ((k (min-i64 n (clamp-i64 nb 1 1024))))
-        (strip-ranges-loop 0 k n nil))))
+        (strip-ranges-loop 0 k (fx/ n k) (fxmod n k) nil))))
 
   ;; Copies cnt bytes from src[soff .. soff+cnt) into affine dst[doff .. doff+cnt) via zero-alloc u8-vec-copy.
   (def copy-u8-span ((dst !u8-vec) (doff i64) (src u8-vec) (soff i64) (cnt i64)) -> !u8-vec

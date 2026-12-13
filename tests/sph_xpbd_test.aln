@@ -316,6 +316,20 @@
         (within "tiny 3D cloud relative angular drift" (f64/ (norm1 (f64- l1 l0) (f64- m1 m0) (f64- n1 n0)) n0)
           1.0e-12)))))
 
+;; 800-step 2D PBF run must stay O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call with bounded positions.
+(def pbf2-long-stack () -> str
+  (let* ((box (buf (list 0.0 0.0 2.0 2.0)))
+         (grav (buf (list 0.0 -9.81)))
+         (c (expect (f/sph-config 2 2 0.2 0.005 0.04 1000.0 1000.0 7.0 0.01 1.0e-4 0.01 0.0 0.0 0.5 grav box)))
+         (p (buf (list 0.5 0.5 0.65 0.5 0.5 0.65 0.65 0.65)))
+         (v (f64-vec-make 8 0.0))
+         (q (expect (f/sph-pbf-run p v c (k/sph-default-limits) 800)))
+         (ps (car q)) (vs (cdr q)))
+    (exact "2D PBF 800-step O(1)-stack bounded finite state"
+      (and (fx= (len ps) 8) (fx= (len vs) 8)
+           (k/sph-finite-buffer? ps) (k/sph-finite-buffer? vs)
+           (not (f64< (f64-vec-ref ps 1) 0.0)) (not (f64> (f64-vec-ref ps 1) 2.0))))))
+
 ;; Print a deterministic numerical transcript; the runner hashes its complete bytes.
 (def main () -> str
   (let* ((e1 (hooke 1 0.02 400)) (e4 (hooke 4 0.02 400)) (e16 (hooke 16 0.03125 400)))
@@ -325,4 +339,4 @@
            (within "Hooke 16 substeps, different dt" e16 1.0e-12)
            (within "substep and dt equilibrium difference" (f64- e1 e16) 1.0e-12)
            (tetrahedron) (hinge) (contact-oracle) (cloth-oracle) (neo-oracle)
-           (vortex-regression) (viscosity-regression) (inertia-regression)))))
+           (vortex-regression) (viscosity-regression) (inertia-regression) (pbf2-long-stack)))))
