@@ -277,16 +277,11 @@
           (3 (cond ((mint-p raw) (with-int-fields v _h _l 'invalid 'int)) ((mext-p raw) (with-ext-fields v _c _s 'invalid 'ext)) (t 'invalid)))
           (4 (cond ((mfloat-p raw) (with-float-fields v _w _h _l 'invalid 'float)) ((mtime-p raw) (with-time-fields v _h _l _ns 'invalid 'timestamp)) (t 'invalid)))
           (6 (cond ((mmap-p raw) (with-cont-fields v _es _n _b _k _d 'invalid 'map)) ((marray-p raw) (with-cont-fields v _xs _n _b _k _d 'invalid 'array)) (t 'invalid)))
-          (8 (if (mtape-p raw) (with-tape-fields v _s tv _tl _b _k _d _f 'invalid (tape-root-kind (fxand (i64-vec-ref tv 0) 15))) 'invalid))
+          (8 (if (mtape-p raw) (with-tape-fields v src tv tlen sz kc dc _f 'invalid (mp-tape-root-kind src tv tlen sz kc dc)) 'invalid))
           (1 (if (mnil-p raw) 'null 'invalid))
           (else 'invalid)))))
   ;; Identifies a value's MessagePack data model variant without exposing constructors; O(1) on MTape.
-  (def mp-kind ((v MpVal)) -> sym
-    (if (and (vecp v) (mtape-p v))
-      (let (((vv (vec MpVal)) (narrow v)))
-        (if (not (fx= (vec-len vv) 8)) 'invalid
-          (with-tape-fields vv src tv tlen sz kc dc _f 'invalid (mp-tape-root-kind src tv tlen sz kc dc))))
-      (kind-of v)))
+  (def mp-kind ((v MpVal)) -> sym (kind-of v))
   ;; Reads the serialized size and expanded complexity without walking a shared subtree.
   (def- stats ((v MpVal)) -> (values i64 i64 i64)
     (match v
@@ -317,8 +312,8 @@
                    ((mtime-p raw) (with-time-fields v h _l ns (values -1 0 0) (let ((w (time-width h ns))) (values (fx+ w (if (fx= w 12) 3 2)) 1 0))))
                    (t (values -1 0 0))))
           (6 (if (or (mmap-p raw) (marray-p raw)) (with-cont-fields v _xs _n b k d (values -1 0 0) (values b k d)) (values -1 0 0)))
-          (8 (if (mtape-p raw) (with-tape-fields v _s tv _tl b k d _f (values -1 0 0)
-                                 (if (eq (tape-root-kind (fxand (i64-vec-ref tv 0) 15)) 'invalid) (values -1 0 0) (values b k d)))
+          (8 (if (mtape-p raw) (with-tape-fields v src tv tlen b k d _f (values -1 0 0)
+                                 (if (eq (mp-tape-root-kind src tv tlen b k d) 'invalid) (values -1 0 0) (values b k d)))
                (values -1 0 0)))
           (1 (if (mnil-p raw) (values 1 1 0) (values -1 0 0)))
           (else (values -1 0 0))))))
@@ -771,7 +766,8 @@
   (def- (guard-emit-tape a) ((v (vec a)) (df i64) (l0 i64) (bend i64) (sb !strbuf)) -> !strbuf
     (with-tape-fields v src tv tlen bc kc dc tf (strbuf-clear! sb)
       (let ((cend (fx+ l0 bc)) (f (fxand df 7)) (dcap (fxshr df 3)))
-        (if (or (fx< dcap dc) (fx> cend bend) (fx> kc 200000) (fx> bc 4194304) (not (fx= (fxand f tf) f)))
+        (if (or (eq (mp-tape-root-kind src tv tlen bc kc dc) 'invalid) (fx< dcap dc) (fx> cend bend)
+                (fx> kc 200000) (fx> bc 4194304) (not (fx= (fxand f tf) f)))
           (strbuf-clear! sb)
           (mp-tape-emit-top src tv tlen l0 cend f dcap kc sb)))))
   ;; Single-pass fused validator and emitter using arity-indexed dispatch and packed df = (depth << 3 | flags).
@@ -898,7 +894,7 @@
            (res/Err "msgpack: expected a MessagePack value")
            (with-tape-fields v src tv tlen sz kc dc tf (res/Err "msgpack: expected a MessagePack value")
              (cond
-               ((eq (tape-root-kind (fxand (i64-vec-ref tv 0) 15)) 'invalid) (res/Err "msgpack: expected a MessagePack value"))
+               ((eq (mp-tape-root-kind src tv tlen sz kc dc) 'invalid) (res/Err "msgpack: expected a MessagePack value"))
                ((fx> sz (mpopts-byte-cap o)) (res/Err "msgpack: max-bytes exceeded"))
                ((fx> kc (mpopts-item-cap o)) (res/Err "msgpack: max-items exceeded"))
                ((fx> dc (mpopts-depth-cap o)) (res/Err "msgpack: max-depth exceeded"))

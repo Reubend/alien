@@ -1341,7 +1341,7 @@
                  (forged-map (as-cbor (vec ct-tag 'cbor-record "a" (put (i64-vec-make 2 (fxor 5 (fxshl 1 4))) 1 0) 2 2 2 1)))
                  (forged-dup (as-cbor (vec ct-tag 'cbor-record "a" (put (put (put (put (i64-vec-make 5 (fxor 5 (fxshl 2 4))) 1 (fxor 3 (fxshl 1 4))) 2 0) 3 (fxor 3 (fxshl 1 4))) 4 0) 5 7 5 1)))
                  (dup-trunc-w (cat (hx "a36161016161026162590104") (sub pad 0 250)))
-                 (nested-forged (val (c/cbor-array (list forged-map)))))
+                 (nested-forged (val (c/cbor-array (list forged-dup)))))
             (and (err-has? (c/cbor-decode-deterministic (sub w 0 (fx- (len w) 3))) "exceeds input")
                  (err-has? (c/cbor-decode-deterministic (cat w (hx "00"))) "trailing")
                  (err-has? (c/cbor-decode bad-utf8-w) "UTF-8")
@@ -1350,6 +1350,7 @@
                  (err-has? (c/cbor-decode dup-trunc-w) "exceeds input")
                  (eq (c/cbor-kind forged-map) 'invalid)
                  (eq (c/cbor-kind forged-neg) 'invalid)
+                 (res/err-p (c/cbor-array (list forged-map)))
                  (res/err-p (c/cbor-encode forged-ct))
                  (res/err-p (c/cbor-encode forged-neg))
                  (res/err-p (c/cbor-encode forged-map))
@@ -1361,6 +1362,59 @@
                                ((res/Ok out) (fx= (len out) (fx+ 512 (fx+ 3 260)))) (_ nil)))
                  (_ nil))
                (err-has? (c/cbor-decode-opts ind513 o512) "max-depth"))))))
+
+;; Fills an i64-vec from a list of tape words for forged-tape regression tests.
+(def- fill-tape-words ((xs (list i64)) (i i64) (v !i64-vec)) -> i64-vec
+  (if (null xs) (let ((done v)) done) (fill-tape-words (cdr xs) (fx+ i 1) (put v i (car xs)))))
+
+;; Builds a forged CTape skip-wrap vector with 17 huge map words that previously wrapped rem negative.
+(def- make-skip-wrap-tv () -> i64-vec
+  (let* ((bigm (fxor 5 (fxshl 36028797018963968 4)))
+         (ka (fxor 3 (fxor (fxshl 1 4) (fxshl 0 32))))
+         (kb (fxor 3 (fxor (fxshl 1 4) (fxshl 1 32))))
+         (v42 (fxor 0 (fxshl 42 4))))
+    (fill-tape-words (list (fxor 5 (fxshl 2 4)) ka
+                           bigm bigm bigm bigm bigm bigm bigm bigm
+                           bigm bigm bigm bigm bigm bigm bigm bigm bigm
+                           kb v42)
+                     0 (i64-vec-make 21 0))))
+
+;; Regressions for Wasm32 --wasm-compact depth-40/48 CTape unroll stack safety and forged CTape guards.
+(def- t-tape-redteam ((tl Tally)) -> Tally
+  (let* ((pad (rep-str "a" 260 (strbuf-new 260)))
+         (leaf (cat (hx "790104") pad))
+         (a48 (cat (rep-str (hx "81") 48 (strbuf-new 48)) leaf))
+         (m40 (cat (rep-str (hx "a16161") 40 (strbuf-new 120)) leaf))
+         (o512 (c/cbor-opts 512 200000 16777216))
+         (ct-tag (match (c/cbor-decode a48) ((res/Ok v) (raw-tag v)) (_ (raw-tag (c/cbor-null)))))
+         (ka (fxor 3 (fxor (fxshl 1 4) (fxshl 0 32))))
+         (kb (fxor 3 (fxor (fxshl 1 4) (fxshl 1 32))))
+         (ok-tv (fill-tape-words (list (fxor 5 (fxshl 2 4)) ka (fxor 0 (fxshl 1 4)) kb (fxor 0 (fxshl 42 4))) 0 (i64-vec-make 5 0)))
+         (bad-sv (as-cbor (vec ct-tag 'cbor-record "ab" (fill-tape-words (list 21 999999) 0 (i64-vec-make 2 0)) 2 2 2 1)))
+         (wrap-ct (as-cbor (vec ct-tag 'cbor-record "ab" (make-skip-wrap-tv) 21 21 21 21)))
+         (td0-ct (as-cbor (vec ct-tag 'cbor-record "ab" ok-tv 5 7 5 0)))
+         (badu8-ct (as-cbor (vec ct-tag 'cbor-record (cat (hx "ff") "b") ok-tv 5 7 5 1)))
+         (badf16-ct (as-cbor (vec ct-tag 'cbor-record "" (i64-vec-make 1 (fxor 11 (fxshl 999999 4))) 1 3 1 0))))
+    (->> tl
+      (ck "CTape depth-48 array and depth-40 map unroll and map-get stay O(1)-stack safe on Wasm32 --wasm-compact"
+          (and (match (c/cbor-decode-opts a48 o512)
+                 ((res/Ok v) (and (match (c/cbor-items v) ((res/Some xs) (fx= (len xs) 1)) (_ nil))
+                                  (match (c/cbor-encode-opts v o512) ((res/Ok out) (equal out a48)) (_ nil))))
+                 (_ nil))
+               (match (c/cbor-decode-opts m40 o512)
+                 ((res/Ok v) (and (match (c/cbor-entries v) ((res/Some es) (fx= (len es) 1)) (_ nil))
+                                  (match (c/cbor-map-get v (tv "a")) ((res/Some _) t) (_ nil))
+                                  (match (c/cbor-encode-opts v o512) ((res/Ok out) (equal out m40)) (_ nil))))
+                 (_ nil))))
+      (ck "forged CTape rejects cbor-simple-value fallback, skip 61-bit wrap, td=0 map, bad-UTF8 key, and bad f16"
+          (and (res/none-p (c/cbor-simple-value bad-sv))
+               (res/none-p (c/cbor-map-get wrap-ct (tv "b")))
+               (eq (c/cbor-kind td0-ct) 'invalid)
+               (res/none-p (c/cbor-map-get td0-ct (tv "b")))
+               (res/none-p (c/cbor-map-get badu8-ct (tv "b")))
+               (eq (c/cbor-kind badf16-ct) 'invalid)
+               (res/err-p (c/cbor-encode td0-ct))
+               (res/err-p (c/cbor-encode badf16-ct)))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Entry point
@@ -1395,7 +1449,8 @@
               (t-tags)
               (t-bridge)
               (t-wasm-o1-stack)
-              (t-tape-regressions))))
+              (t-tape-regressions)
+              (t-tape-redteam))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED (" (str (tally-n tl)) " checks)")
       (error (cat "cbor_test failed (" (str (len (tally-fails tl))) "/" (str (tally-n tl)) "):\n"
