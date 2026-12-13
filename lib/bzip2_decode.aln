@@ -313,9 +313,10 @@
             (cond
               ((fx> v eob) (SymErr "bzip2: invalid Huffman symbol"))
               ((fx< v 2)
-               (let ((r (fx+ run (fxshl step v))))
-                 (if (or (fx> step room) (fx> r room)) (SymErr "bzip2: BWT block exceeds limit")
-                   (payload-small s q1 wl1 base ctx mtf r (fxshl step 1) olen out counts))))
+               (let ((rem (fx- room run)))
+                 (if (or (fx<= step 0) (fx> step (fxshr rem v))) (SymErr "bzip2: BWT block exceeds limit")
+                   (payload-small s q1 wl1 base ctx mtf (fx+ run (fxshl step v))
+                                  (if (fx>= step 576460752303423488) -1 (fxshl step 1)) olen out counts))))
               ((fx= v eob) (finish-sym out olen (u8-vec-ref mtf 0) run cap q1 counts))
               ((fx>= run room) (SymErr "bzip2: BWT block exceeds limit"))
               (t (let* ((j (fx- v 1)) (m0 (u8-vec-ref mtf 0)) (b (u8-vec-ref mtf j))
