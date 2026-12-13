@@ -877,7 +877,7 @@
       (nd-set m2 par last node)))
 
   ;; Promotes a compact 7-word single-piece fast-path text node (header bit 64 set: tag=src, x=a|(b<<28)) by splicing a
-  ;; fresh 14-word piece-list text node in its place (never overwrites past tx+6!), leaving the promoted node id in tmp0.
+  ;; fresh 14-word piece-list text node in its place and invalidating the superseded header, leaving tx2 in tmp0.
   (def- promote-text ((m !i64-vec) (tx i64)) -> !i64-vec
     (if (fx= (fxand (at m tx) 64) 0) (set-reg m tmp0 tx)
       (let* ((osrc (at m (fx+ tx 1))) (par (at m (fx+ tx 2))) (nx (at m (fx+ tx 3))) (pv (at m (fx+ tx 4)))
@@ -893,7 +893,7 @@
                                   (let (((m4a !i64-vec) (if (fx< pv 0) (nd-set m4 par first tx2) (nd-set m4 pv next tx2))))
                                     (if (fx< nx 0) (nd-set m4a par last tx2) (nd-set m4a nx prev tx2)))
                                   m4)))
-            (set-reg m5 tmp0 tx2))))))
+            (set-reg (put m5 tx -1) tmp0 tx2))))))
 
   ;; Fast-path character insertion when foster==0 and the current open element is a non-document HTML element.
   ;; Allocates a standard 14-word text node plus 4-word piece (preserving slow-path arena sizing); promotes any
