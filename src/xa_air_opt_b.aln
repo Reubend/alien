@@ -2812,10 +2812,10 @@
 
 (def xa-air-opt-l-shl-factor-core (fn) (xa-air-opt-l-shl-factor-core-ex fn (map)))
 
-;; Pre-PTW `-O2` post-cleanup (no `uiv2`/`cold-sink`, so IPA range/lsub stamping and PTW see untouched entry/cold blocks).
+;; Pre-PTW `-O2` post-cleanup (defers shift factoring/`uiv2`/`cold-sink` until post-PTW so IPA, PTW, and twin LSR see unfactored AIR).
 (def xa-air-opt-l-o2-post-pre (fn)
   (if (not (xa-air-opt-loop-enabled-p fn)) fn
-    (xa-air-opt-l-demanded-mask-fn (xa-air-opt-l-idx-disp-fn (xa-air-opt-l-ovf-cse-fn (xa-air-opt-l-shl-factor-core (xa-air-opt-l-norm-idx-fn fn)))))))
+    (xa-air-opt-l-demanded-mask-fn (xa-air-opt-l-idx-disp-fn (xa-air-opt-l-ovf-cse-fn (xa-air-opt-l-norm-idx-fn fn))))))
 
 ;; Weighted loop-body cost (`3 * tag/shift ops + total insts` in non-cold blocks with `depth > 0`) for `uiv2` rollback guard.
 (def- xa-air-opt-sf-loop-cost (fn)

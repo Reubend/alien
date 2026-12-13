@@ -432,6 +432,8 @@
 ;;; Every suite runs at -O1, -O2 and GC64K (-O1/-O2; os: the -O1 binary). [SKIP] lines printed by a suite
 ;;; (missing optional tools) are passed through and never counted as passes.
 
+(import elf :as elf)
+(import result :as res)
 (import str :as s)
 (import sh :as sh)
 (import testkit :as tk)
@@ -1444,6 +1446,75 @@
             (list "--strict-types" "--caps" "none") marker (all-modes))
           (run-crypto-suite-a64 repo-dir alien tmp-dir name file marker))))))
 
+;; Build a raw byte string from an explicit list of byte values `xs`.
+(def- pkg-mk-bytes ((xs (list i64)) (sb !strbuf)) -> str
+  (if (null xs) (strbuf-to-str sb) (pkg-mk-bytes (cdr xs) (strbuf-push-byte! sb (car xs)))))
+
+;; Find the machine bytes of named symbol `sym-name` in parsed ELF64 `ef`, or "".
+(def- pkg-elf-sym-loop ((img str) (ef elf/ElfFile) (syms (vec elf/ElfSym)) (i i64) (n i64) (sym-name str)) -> str
+  (if (fx>= i n)
+    ""
+    (let ((sym (at syms i)))
+      (if (equal (elf/elfsym-name sym) sym-name)
+        (let* ((off (elf/elf-vaddr-to-offset (elf/elffile-phdrs ef) (elf/elfsym-value sym)))
+               (rsz (elf/elfsym-size sym)))
+          (if (and (fx>= off 0) (> rsz 0) (<= rsz 1048576))
+            (let ((sz (f64->int (f64 rsz))))
+              (if (fx<= (fx+ off sz) (len img)) (sub img off (fx+ off sz)) ""))
+            ""))
+        (pkg-elf-sym-loop img ef syms (fx+ i 1) n sym-name)))))
+
+;; Extract machine bytes of symbol `sym-name` from ELF64 binary `path`, or "".
+(def- pkg-elf-sym-bytes ((path str) (sym-name str)) -> str !fs-ro
+  (let ((img (if (sh/file-p path) (read-file path) "")))
+    (match (elf/elf-parse img)
+      ((res/Ok ef)
+       (let ((syms (elf/elffile-symtab ef)))
+         (pkg-elf-sym-loop img ef syms 0 (len syms) sym-name)))
+      ((res/Err _) ""))))
+
+;; True when host `/proc/cpuinfo` advertises x86-64 AVX2, BMI2, ADX, and XSAVE (matching `rt_ecc_hw_probe`).
+(def- host-x64-ecc-hw-p () -> bool !fs-ro
+  (let ((ci (if (sh/file-p "/proc/cpuinfo") (read-file "/proc/cpuinfo") "")))
+    (and (s/contains ci " avx2") (s/contains ci " bmi2") (s/contains ci " adx") (s/contains ci " xsave"))))
+
+;; Verify `crypto_p256_fast` under forced portable (`ALIEN_NO_HW_ECC=1`) and separately attest native AVX2 lookup
+;; dispatch on AVX2+BMI2+ADX hosts (printing [SKIP] when the host CPU lacks hardware support).
+(def- run-crypto-p256-hw-dispatch ((repo-dir str) (alien str) (tmp-dir str) (tally (pair i64 i64))) -> (pair i64 i64) (!io !fs-ro !exec)
+  (let* ((bin (sh/path-join tmp-dir "crypto_p256_fast_hw_disp"))
+         (t0 (run-marker-check repo-dir "crypto_p256_fast -O2 -g dispatch build"
+               (list alien "-O2" "-g" "--strict-types" "--caps" "none" "--lib-dir" "lib"
+                     "--file" "tests/crypto/p256_fast_test.aln" "--bin" bin)
+               nil nil tally)))
+    (if (not (sh/file-p bin))
+      t0
+      (let ((t1 (run-line-check repo-dir "crypto_p256_fast portable lookup (ALIEN_NO_HW_ECC=1)"
+                  (list bin "--call" "main") (list (cons "ALIEN_NO_HW_ECC" "1")) "ALL_TESTS_PASSED" t0)))
+        (if (not (host-x64-ecc-hw-p))
+          (progn (print "[SKIP] crypto_p256_fast native AVX2 lookup dispatch: avx2/bmi2/adx CPU flags not found") t1)
+          (let* ((t2 (run-line-check repo-dir "crypto_p256_fast native AVX2 lookup dispatch (auto)"
+                       (list bin "--call" "main") (list (cons "ALIEN_NO_HW_ECC" nil)) "ALL_TESTS_PASSED" t1))
+                 (lkp (pkg-elf-sym-bytes bin "rt_ecc_lookup_hw"))
+                 (prb (pkg-elf-sym-bytes bin "rt_ecc_hw_probe"))
+                 (lkp-ok (and (fx>= (len lkp) 200)
+                              (fx>= (string-find lkp (pkg-mk-bytes (list 73 131 248 8 77 15 66 208) (strbuf-new 8)) 0) 0)
+                              (fx>= (string-find lkp (pkg-mk-bytes (list 196 226 125 88 255) (strbuf-new 5)) 0) 0)
+                              (fx>= (string-find lkp (pkg-mk-bytes (list 197 252 119) (strbuf-new 3)) 0) 0)))
+                 (prb-ok (and (fx>= (string-find prb "ALIE" 0) 0)
+                              (fx>= (string-find prb "ECC=" 0) 0)
+                              (fx>= (string-find prb (pkg-mk-bytes (list 15 162) (strbuf-new 2)) 0) 0)
+                              (fx>= (string-find prb (pkg-mk-bytes (list 15 1 208) (strbuf-new 3)) 0) 0)
+                              (fx>= (string-find prb (pkg-mk-bytes (list 32 1 8 0) (strbuf-new 4)) 0) 0))))
+            (if (and lkp-ok prb-ok)
+              (progn
+                (print (cat "[PASS] crypto_p256_fast ELF AVX2 leaf + CPUID probe attestation (lookup="
+                            (str (len lkp)) "B, probe=" (str (len prb)) "B)"))
+                (cons (fx+ (car t2) 1) (cdr t2)))
+              (progn
+                (print (cat "[FAIL] crypto_p256_fast ELF AVX2 leaf + CPUID probe attestation (lkp-ok="
+                            (if lkp-ok "t" "nil") " prb-ok=" (if prb-ok "t" "nil") ")"))
+                (cons (car t2) (fx+ (cdr t2) 1))))))))))
+
 ;; Run the package crypto gate: module builds, unit/linked suites and static strict-type rejects, folding (pass . fail).
 (def run-crypto (repo-dir alien tmp-dir tally) (!io !fs !exec)
   (->> tally
@@ -1456,6 +1527,7 @@
       (list "--strict-types" "--caps" "io") "CRYPTO_SCALE_OK" (list 'o2))
     (run-pure-a64 repo-dir alien tmp-dir "crypto" "tests/crypto_test.aln")
     (run-crypto-suites repo-dir alien tmp-dir (crypto-suites))
+    (run-crypto-p256-hw-dispatch repo-dir alien tmp-dir)
     (run-linked-crypto repo-dir alien tmp-dir "wycheproof_acvp_test" "PASS Wycheproof-style / FIPS 203 adversarial vectors")
     (run-linked-crypto repo-dir alien tmp-dir "sha256_hw_parity_test"
       "PASS SHA-256: 518 one-shot/streaming lengths, 3 known answers, 2 HMAC checks, 11 midstate checks, 3 closure checks")

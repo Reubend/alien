@@ -424,27 +424,28 @@
   (if (>= u 9223372036854775808) (- u 18446744073709551616) u))
 
 ;; Verify output lanes 4..4+4c-1 match entry k (or 0 when out-of-range) and surrounding guard + index lanes stay intact.
-(def- lkp-lanes-ok ((out i64-vec) (c i64) (e i64) (k i64) (q i64) (n i64)) -> bool
+(def- lkp-lanes-ok ((out i64-vec) (c i64) (e i64) (k int) (q i64) (n i64)) -> bool
   (if (fx>= q n)
     t
-    (let* ((in-rng (and (fx>= k 0) (fx< k e)))
-           (want (if in-rng (u64-to-s64 (lkp-word (fx+ (fx* k c) (fxshr q 2)) (fxand q 3))) 0)))
+    (let* ((in-rng (and (>= k 0) (< k e)))
+           (ki (if in-rng (narrow k) 0))
+           (want (if in-rng (u64-to-s64 (lkp-word (fx+ (fx* ki c) (fxshr q 2)) (fxand q 3))) 0)))
       (and (= (at out (fx+ 4 q)) want) (lkp-lanes-ok out c e k (fx+ q 1) n)))))
 
 ;; Check that guard lanes [lo, hi) equal sentinel v.
 (def- lkp-guard-ok ((out i64-vec) (lo i64) (hi i64) (v i64)) -> bool
   (if (fx>= lo hi) t (and (fx= (at out lo) v) (lkp-guard-ok out (fx+ lo 1) hi v))))
 
-;; Build a fresh state vector: guard(0..3), pre-filled dirty dst(4..4+4c-1), guard(4+4c..7+4c), and index lane k.
-(def- lkp-mk-st ((i i64) (c i64) (k i64) (st !i64-vec)) -> i64-vec
+;; Build a fresh state vector: guard(0..3), pre-filled dirty dst(4..4+4c-1), guard(4+4c..7+4c), and exact int index k.
+(def- lkp-mk-st ((i i64) (c i64) (k int) (st !i64-vec)) -> i64-vec
   (let ((n (fx* c 4)))
     (cond
       ((fx= i (fx+ n 8)) (i64-vec-set st i k))
       ((and (fx>= i 4) (fx< i (fx+ 4 n))) (lkp-mk-st (fx+ i 1) c k (i64-vec-set st i 123456789012345)))
       (t (lkp-mk-st (fx+ i 1) c k (i64-vec-set st i -73310987654321))))))
 
-;; Run VM lookup for (c, e) across every index in ks, asserting bit-identical results and untouched guard lanes.
-(def- check-lookup-shape ((c i64) (e i64) (ks (list i64)) (code str) (tl Tally)) -> Tally
+;; Run VM lookup for (c, e) across every exact signed 64-bit index in ks, asserting bit-identical results and guards.
+(def- check-lookup-shape ((c i64) (e i64) (ks (list int)) (code str) (tl Tally)) -> Tally
   (if (null ks)
     tl
     (let* ((k (car ks))
@@ -452,38 +453,43 @@
            (idx-lane (fx+ n 8))
            (st (lkp-mk-st 0 c k (i64-vec-make (fx+ idx-lane 1) 0)))
            (out (i64-vec-ecc st code 0 1))
-           (ok (and (lkp-lanes-ok out c e k 0 n)
+           (ok (and (= (at st idx-lane) k)
+                    (lkp-lanes-ok out c e k 0 n)
                     (lkp-guard-ok out 0 4 -73310987654321)
                     (lkp-guard-ok out (fx+ 4 n) (fx+ 8 n) -73310987654321)
-                    (fx= (at out idx-lane) k))))
+                    (= (at out idx-lane) k))))
       (check-lookup-shape c e (cdr ks) code
         (record ok (cat "ecc-lookup c=" (str c) " e=" (str e) " k=" (str k)) tl)))))
 
 ;; Assemble a single-instruction op-9 lookup program for (c, e) and run check-lookup-shape over ks.
-(def- run-lookup-shape ((c i64) (e i64) (ks (list i64)) (tl Tally)) -> Tally
+(def- run-lookup-shape ((c i64) (e i64) (ks (list int)) (tl Tally)) -> Tally
   (let* ((idx-lane (fx+ (fx* c 4) 8))
          (code (vm/ecc-assemble (list (cons 'probe (list (vm/ecc-w 1 'lookup 4 0 idx-lane c e))))
                  (list (cons 'tbl (lkp-slots 0 (fx* c e)))))))
     (check-lookup-shape c e ks code tl)))
 
 ;; Direct tests for `rt_ecc_lookup_hw` / `rt_w1d_ecc_lookup`: specialized c=2/e=8 and generic shapes across valid,
-;; out-of-range, negative, and full-width 64-bit indices (including low-32-bit aliasing traps like 2^32+3).
+;; out-of-range, negative, and exact signed 64-bit extrema (including low-32/61-bit aliasing traps like -2^63+2 and 2^62+4).
 (def- test-ecc-lookup ((tl Tally)) -> Tally
-  (let* ((hi1 (fxshl 1 32))
-         (hi-all (fxshl -1 32))
-         (i64-min (fxshl 1 63))
-         (i64-max (fx- i64-min 1))
+  (let* ((hi1 (pow2 32))
+         (hi-all (- 0 (pow2 32)))
+         (p60 (pow2 60))
+         (p62 (pow2 62))
+         (s64-min (- 0 (pow2 63)))
+         (s64-max (- (pow2 63) 1))
          (k-c2e8 (list 0 1 2 3 4 5 6 7 8 9 15 16 255 -1 -8
-                       hi1 (fxor hi1 3) (fxor hi1 7) hi-all (fxor hi-all 5)
-                       i64-min (fxor i64-min 2) (fxor (fxshl 1 62) 4) i64-max))
-         (k-edge (list 0 1 6 7 8 9 -1 hi1 (fxor hi1 0) (fxor hi1 3) i64-min i64-max)))
+                       hi1 (+ hi1 3) (+ hi1 7) hi-all (+ hi-all 5)
+                       p60 (+ p60 1) (- (- 0 p60) 1)
+                       s64-min (+ s64-min 2) (+ p62 4) s64-max))
+         (k-edge (list 0 1 6 7 8 9 -1 hi1 (+ hi1 3) (+ p60 2) s64-min (+ s64-min 2) (+ p62 4) s64-max))
+         (k-small (list 0 1 -1 hi1 s64-min (+ s64-min 2) (+ p62 4) s64-max)))
     (->> tl
       (run-lookup-shape 2 8 k-c2e8)
-      (run-lookup-shape 2 0 (list 0 1 -1 hi1 i64-min))
-      (run-lookup-shape 2 1 (list 0 1 8 -1 hi1 (fxor hi1 0) i64-min))
+      (run-lookup-shape 2 0 k-small)
+      (run-lookup-shape 2 1 (list 0 1 8 -1 hi1 (+ hi1 3) s64-min (+ s64-min 2) (+ p62 4) s64-max))
       (run-lookup-shape 2 7 k-edge)
       (run-lookup-shape 2 9 k-edge)
-      (run-lookup-shape 3 0 (list 0 1 -1 hi1 i64-min))
+      (run-lookup-shape 3 0 k-small)
       (run-lookup-shape 3 8 k-c2e8)
       (run-lookup-shape 3 9 k-edge))))
 
