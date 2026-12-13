@@ -60,9 +60,16 @@ static uint64_t fx_weight(const AmFlexItem *it, bool positive) {
     if (it->shrink <= 0 || it->base <= 0) {
         return 0ULL;
     }
-    uint64_t sh = (uint64_t)it->shrink;
+    /* Portable 32-bit limb saturating multiply (avoids LLVM umul.with.overflow.i64 -> __multi3 on freestanding wasm32). */
+    uint64_t sh = (uint64_t)(uint32_t)it->shrink;
     uint64_t base = (uint64_t)it->base;
-    return (base > UINT64_MAX / sh) ? UINT64_MAX : (sh * base);
+    uint64_t hi = (base >> 32) * sh;
+    if (hi > 0xFFFFFFFFULL) {
+        return UINT64_MAX;
+    }
+    uint64_t lo = (base & 0xFFFFFFFFULL) * sh;
+    uint64_t hi_shifted = hi << 32;
+    return (lo > UINT64_MAX - hi_shifted) ? UINT64_MAX : (hi_shifted + lo);
 }
 
 static int64_t fx_mul_u32_sat(int64_t a, uint32_t b) {

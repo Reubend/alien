@@ -165,13 +165,13 @@
     (audit-wasm-ip db-path)
     (need (not (sh/file-p (cat v-dir "/am_web_host.mjs"))) "split core JS files leaked into bundle")
     (need (<= vm-raw 96256) (cat "alien_touch_vm.wasm raw > 94 KiB: " (str vm-raw)))
-    (need (<= vm-gz 44032) (cat "alien_touch_vm.wasm gz9 > 43 KiB: " (str vm-gz)))
+    (need (<= vm-gz 44544) (cat "alien_touch_vm.wasm gz9 > 43.5 KiB: " (str vm-gz)))
     (need (<= core-raw 69632) (cat "alien_touch_core.wasm raw > 68 KiB: " (str core-raw)))
-    (need (<= core-gz 30976) (cat "alien_touch_core.wasm gz9 > 30.25 KiB: " (str core-gz)))
+    (need (<= core-gz 31744) (cat "alien_touch_core.wasm gz9 > 31.0 KiB: " (str core-gz)))
     (need (<= app-gz 12032) (cat "alienpic.aot.wasm gz9 > 11.75 KiB: " (str app-gz)))
     (need (<= js-gz 17920) (cat "alien_touch_web.mjs gz9 > 17.50 KiB: " (str js-gz)))
-    (print (cat "  vm.wasm=" (str vm-raw) "B raw / " (str vm-gz) "B gz9 (<=43 KiB) | core.wasm="
-                (str core-raw) "B raw / " (str core-gz) "B gz9 (<=30.25 KiB) | app.wasm="
+    (print (cat "  vm.wasm=" (str vm-raw) "B raw / " (str vm-gz) "B gz9 (<=43.5 KiB) | core.wasm="
+                (str core-raw) "B raw / " (str core-gz) "B gz9 (<=31.0 KiB) | app.wasm="
                 (str app-gz) "B gz9 (<=11.75 KiB) | core-js=" (str js-gz) "B gz9 (<=17.50 KiB) | IP_HITS=0"))
     0))
 

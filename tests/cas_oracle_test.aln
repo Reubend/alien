@@ -495,6 +495,13 @@ def solve(t):
             if r != c and M[r][c] != 0:
                 f = M[r][c]; M[r] = [M[r][k] - f * M[c][k] for k in range(n + 1)]
     return 'OK ' + ' '.join(str(M[i][n]) for i in range(n))
+def fmt_fixed(x, p):
+    sign = '-' if x < 0 else ''
+    q = round(abs(x) * (10 ** p))
+    s = str(q)
+    if p == 0: return sign + s
+    if len(s) <= p: s = '0' * (p - len(s) + 1) + s
+    return sign + s[:-p] + '.' + s[-p:]
 def cls(e):
     return type(e).__name__
 out = []
@@ -521,7 +528,7 @@ for line in open(sys.argv[1]):
             elif op == 'floor': v = str(math.floor(x))
             elif op == 'ceil': v = str(math.ceil(x))
             elif op == 'round': v = str(round(x))
-            elif op == 'fixed': v = format(x, '.' + b + 'f')
+            elif op == 'fixed': v = fmt_fixed(x, int(b))
             else: v = 'unknown'
         out.append('OK ' + v)
     except (ZeroDivisionError, ValueError, OverflowError) as e:
@@ -537,21 +544,21 @@ sys.stdout.write('\\n'.join(out) + '\\n')
 ;; Driver
 ;; ---------------------------------------------------------------------------
 
-;; Probes candidate interpreters and returns the first that imports decimal and fractions.
+;; Probes candidate interpreters and returns the first supporting decimal and Python 3.11+ Fraction syntax.
 (def- probe-python ((cands (list str))) -> (? str) (!fs-ro !exec)
   (if (null cands) nil
     (let ((p (car cands)))
       (if (and (fx> (len p) 0) (sh/exec-p p))
-        (let ((r1 (sh/exec-cmd (list p "-c" "import decimal, fractions") "")))
+        (let ((r1 (sh/exec-cmd (list p "-c" "import decimal, fractions; fractions.Fraction('1_0 / 2_0')") "")))
           (if (fx= (at r1 0) 0) p (probe-python (cdr cands))))
         (probe-python (cdr cands))))))
 
-;; Finds Python 3 (ALIEN_PYTHON_BIN first, then PATH python3 and /usr/bin/python3).
+;; Finds Python >= 3.11 (ALIEN_PYTHON_BIN first, then PATH python3, /usr/local/bin/python3, and /usr/bin/python3).
 (def- find-python () -> (? str) (!fs-ro !exec)
   (let* ((env-py (sh/getenv "ALIEN_PYTHON_BIN")) (path-py (sh/which "python3")))
     (probe-python (append (if (and (stringp env-py) (fx> (len env-py) 0)) (list env-py) nil)
                           (append (if (and (stringp path-py) (fx> (len path-py) 0)) (list path-py) nil)
-                                  (list "/usr/bin/python3"))))))
+                                  (list "/usr/local/bin/python3" "/usr/bin/python3"))))))
 
 ;; Compares Alien and Python result lines: (mismatches . first few reports).
 (def- compare-lines ((cases (list str)) (mine (list str)) (theirs (list str)) (bad i64) (rep (list str))) -> (pair i64 (list str))
