@@ -285,6 +285,35 @@
                    (f64< (if (f64< d2 0.0) (f64- 0.0 d2) d2) 1.0e-14)
                    (f64< (if (f64< d3 0.0) (f64- 0.0 d3) d3) 1.0e-14))))))))
 
+;; Verifies ctrl-bode-fill-mdb propagates NaN and +/-Inf accurately and Bode handles 1e307 xnorm fallback cleanly.
+(def- bode-mdb-xnorm-regress ((l ss/ControlLimits)) -> bool
+  (let* ((nan (f64/ 0.0 0.0)) (inf (f64/ 1.0 0.0)) (ninf (f64/ -1.0 0.0))
+         (gre (f64-vec-from-list (list nan 1.0 inf 1.0 ninf 0.0 1.0e-315 1.0e308)))
+         (gim (f64-vec-from-list (list 1.0 nan 1.0 inf inf  0.0 0.0      0.0)))
+         (mdb (cn/ctrl-bode-fill-mdb gre gim 8))
+         (m0 (f64-vec-ref mdb 0)) (m1 (f64-vec-ref mdb 1))
+         (m2 (f64-vec-ref mdb 2)) (m3 (f64-vec-ref mdb 3))
+         (m4 (f64-vec-ref mdb 4)) (m5 (f64-vec-ref mdb 5))
+         (m6 (f64-vec-ref mdb 6)) (m7 (f64-vec-ref mdb 7))
+         (mdb-ok (and (not (f64= m0 m0)) (not (f64= m1 m1))
+                      (f64= m2 inf) (f64= m3 inf) (f64= m4 inf) (f64= m5 ninf)
+                      (f64< (cn/ctrl-abs (f64+ m6 6300.0)) 1.0e-5)
+                      (f64< (cn/ctrl-abs (f64- m7 6160.0)) 1.0e-5)))
+         (a (f64-vec-from-list (list -1.0 0.0  0.0 -1.0)))
+         (b (f64-vec-from-list (list 1.0e307 1.0e307  1.0e307 1.0e307)))
+         (c (f64-vec-from-list (list 1.0e-100 0.0)))
+         (d (f64-vec-from-list (list 0.0 0.0)))
+         (xn-ok (match (ss/ctrl-ss-new a b c d 2 2 1 l)
+                  ((r/Err _) nil)
+                  ((r/Ok sys)
+                   (match (ss/ctrl-bode sys (f64-vec-from-list (list 0.0 1.0)) l)
+                     ((r/Err _) nil)
+                     ((r/Ok pts)
+                      (let ((re0 (f64-vec-ref (ss/bodepoint-real (at pts 0)) 0)))
+                        (and (cn/ctrl-finite? re0)
+                             (f64< (cn/ctrl-abs (f64- (f64/ re0 1.0e207) 1.0)) 1.0e-10)))))))))
+    (and mdb-ok xn-ok)))
+
 ;; Entrypoint executing fixed hostile edge checks and 50,000 randomized trials with zero raises.
 (def main () -> str
   (let* ((l (ss/ctrl-default-limits))
@@ -309,7 +338,7 @@
             ((r/Err e) (cat "CONTROL_EDGE_FAILED mpinf=" e))
             ((r/Ok mp-inf)
              (if (not (and (fixed-checks l ss-ok mp-ok) (m3-psd-scale-checks l) (subnormal-and-admm-stack-checks l)
-                           (bode-equil-stack-check l) (chol-1e308-spd-check)))
+                           (bode-equil-stack-check l) (chol-1e308-spd-check) (bode-mdb-xnorm-regress l)))
                "CONTROL_EDGE_FAILED fixed checks"
                (let ((k (campaign l ss-ok mp-ok mp-inf 48271 0)))
                  (if (fx= k 50000)
