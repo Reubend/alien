@@ -320,6 +320,37 @@
       (= (f64->bits (f64-vec-ref ds-p 1999)) (f64->bits (need (s/interp-spline-at p4 3.0 0))))
       (= (f64->bits (f64-vec-ref du-p 137)) (f64->bits (need (s/interp-spline-at p4 (f64-vec-ref q-deep-u 137) 0)))))))
 
+;; Builds an n-element linear query vector a + i * step for sorted batch regression tests.
+(def- mk-lin-queries ((v !f64-vec) (a f64) (step f64) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) v (mk-lin-queries (f64-vec-set v i (f64+ a (f64* (f64 i) step))) a step (fx+ i 1) n)))
+
+;; Verifies extreme-scale PCHIP harmonic fallback (underflow, silent-zero overflow, wide-h numerator overflow)
+;; and atomic finiteness rejection in eval-cubic-sorted when a3/h cause Horner overflow despite c2 < 1e280.
+(def- spline-scale-overflow-regressions? ((l s/InterpLimits)) -> bool
+  (let* ((h (s/interp-rescale 1.0 -730))
+         (dy (s/interp-rescale 1.0 -330))
+         (y5 (s/interp-rescale 1.0 400))
+         (x-uf (f64-vec-from-list (list 0.0 h (f64* 2.0 h) (f64* 3.0 h) (f64* 4.0 h) 1.0)))
+         (y-uf (f64-vec-from-list (list 0.0 dy (f64* 2.0 dy) (f64* 3.0 dy) (f64* 4.0 dy) y5)))
+         (p-uf (s/interp-pchip x-uf y-uf l))
+         (x-sz (f64-vec-from-list '(0.0 1.0 1.0e10 2.0e10)))
+         (y-sz (f64-vec-from-list '(-1.0e153 0.0 1.0e-290 2.0e-290)))
+         (p-sz (need (s/interp-pchip x-sz y-sz l)))
+         (dk1 (f64-vec-ref (s/spline1d-c p-sz) 6))
+         (x-wh (f64-vec-from-list '(0.0 1.0e-300 1.0e70 2.0e70 3.0e70)))
+         (y-wh (f64-vec-from-list '(1.0e-300 1.0e-300 4.0e189 8.0e189 1.2e190)))
+         (p-wh (s/interp-pchip x-wh y-wh l))
+         (x-ov (f64-vec-from-list '(0.0 1.0e-300 1.0 1.0e160 2.0e160)))
+         (y-ov (f64-vec-from-list '(1.7976931348623157e308 1.7976931348623157e308 1.7976931348623157e308 1.7976931348623157e308 1.0e-300)))
+         (d-ov (f64-vec-from-list '(0.0 0.0 1.0e139 1.0e139 0.0)))
+         (sp-ov (need (s/hermite-spline x-ov y-ov d-ov)))
+         (q-ov (mk-lin-queries (f64-vec-make 32 0.0) 1.0 3.0e158 0 32)))
+    (and (r/ok-p p-uf)
+         (f64> dk1 2.9e-300)
+         (f64< dk1 3.1e-300)
+         (r/ok-p p-wh)
+         (r/err-p (s/interp-spline-batch sp-ov q-ov 0)))))
+
 ;; Runs fixed regressions before starting the 57,600-trial mixed corpus.
 (def main () -> str
   (let* ((l (s/interp-default-limits)) (x (f64-vec-from-list '(0.0 0.25 0.5 1.0)))
@@ -327,6 +358,7 @@
          (sp (need (s/interp-pchip x x l))) (gr (need (g/interp-grid-nd (vec x x) (f64-vec-make 16 1.0) 1 'error l)))
          (rb (need (b/interp-rbf xy y 2 'cubic 1.0 0.0 1 l))) (f (make-fixture sp gr rb l x xy y)))
     (if (and (allocation-regressions? f) (fast-path-regressions? l)
-             (spline-sorted-regressions? l) (spline-builder-regressions? l))
+             (spline-sorted-regressions? l) (spline-builder-regressions? l)
+             (spline-scale-overflow-regressions? l))
       (loop-trials f 0 9871 0 0)
       "INTERP_EDGE_FAIL fixed regressions")))

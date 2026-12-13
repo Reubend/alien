@@ -669,13 +669,18 @@
                    (bsearch-hi ,xs ,i (if (fx> m2# ,i) m2# ,i) ,hi))))))
          (bsearch-hi ,xs ,i ,nxs ,hi))))
 
+  ;; Proves horner3(a0, a1, a2, a3, s) cannot overflow for any s in [0, h]: |a_k| < 1e140 and h < 1e35 => |val| < 4e245.
+  (defmacro coefs-fin-ok? (a0 a1 a2 a3 h)
+    `(and (f64< ,h 1.0e35)
+          (f64< (f64+ (f64+ (f64* ,a0 ,a0) (f64* ,a1 ,a1)) (f64+ (f64* ,a2 ,a2) (f64* ,a3 ,a3))) 1.0e280)))
+
   ;; Fast sorted in-domain cubic driver: assumes x[0] <= xs[i] < ... < xs[nxs-1] < x[nm1] and (x[nm1]-x[0])*inv-dq < 1e15.
-  ;; Proves finiteness inline via c2 < 1e280 (falling back to all-finite only on extreme magnitudes); returns empty on overflow.
+  ;; Proves finiteness inline via coefs-fin-ok? (falling back to all-finite on extreme scales); returns empty on overflow.
   (def- eval-cubic-sorted ((x f64-vec) (c f64-vec) (xs f64-vec) (out !f64-vec)
                            (i i64) (nxs i64) (nm1 i64) (j i64) (inv-dq f64) (strict bool)) -> !f64-vec
     (if (or (fx>= i nxs) (fx>= j nm1)) out
-      (let* ((lo (f64-vec-ref x j)) (hi (f64-vec-ref x (fx+ j 1)))
-             (g0 (f64->int (f64* (f64- hi lo) inv-dq)))
+      (let* ((lo (f64-vec-ref x j)) (hi (f64-vec-ref x (fx+ j 1))) (h (f64- hi lo))
+             (g0 (f64->int (f64* h inv-dq)))
              (end (find-end-sorted xs i nxs hi (if (fx< g0 1) 1 g0))))
         (if (fx= end i)
           (let ((nj (spline-find x (f64-vec-ref xs i) (fx+ j 1) nil)))
@@ -683,9 +688,8 @@
               (eval-cubic-sorted x c xs out i nxs nm1 nj inv-dq strict)))
           (let* ((k (fxshl j 2)) (a0 (f64-vec-ref c k)) (a1 (f64-vec-ref c (fx+ k 1)))
                  (a2 (f64-vec-ref c (fx+ k 2))) (a3 (f64-vec-ref c (fx+ k 3)))
-                 ((o1 !f64-vec) (cubic-fill! xs out i end lo a0 a1 a2 a3))
-                 (c2 (f64+ (f64+ (f64* a0 a0) (f64* a1 a1)) (f64* a2 a2))))
-            (if (or (not strict) (f64< c2 1.0e280) (all-finite o1 i end))
+                 ((o1 !f64-vec) (cubic-fill! xs out i end lo a0 a1 a2 a3)))
+            (if (or (not strict) (coefs-fin-ok? a0 a1 a2 a3 h) (all-finite o1 i end))
               (eval-cubic-sorted x c xs o1 end nxs nm1 (fx+ j 1) inv-dq strict)
               (f64-vec-make 0 0.0)))))))
 
@@ -694,8 +698,8 @@
   (def- eval-pchip-sorted ((x f64-vec) (c f64-vec) (y f64-vec) (xs f64-vec) (out !f64-vec)
                            (i i64) (nxs i64) (nm1 i64) (j i64) (inv-dq f64) (strict bool)) -> !f64-vec
     (if (or (fx>= i nxs) (fx>= j nm1)) out
-      (let* ((lo (f64-vec-ref x j)) (hi (f64-vec-ref x (fx+ j 1)))
-             (g0 (f64->int (f64* (f64- hi lo) inv-dq)))
+      (let* ((lo (f64-vec-ref x j)) (hi (f64-vec-ref x (fx+ j 1))) (h (f64- hi lo))
+             (g0 (f64->int (f64* h inv-dq)))
              (end (find-end-sorted xs i nxs hi (if (fx< g0 1) 1 g0))))
         (if (fx= end i)
           (let ((nj (spline-find x (f64-vec-ref xs i) (fx+ j 1) nil)))
@@ -709,7 +713,7 @@
                  (rf (horner3 a0 a1 a2 a3 (f64- (f64-vec-ref xs i) lo)))
                  (rl (horner3 a0 a1 a2 a3 (f64- (f64-vec-ref xs (fx- end 1)) lo)))
                  (rlo (fmin2 rf rl)) (rhi (fmax2 rf rl))
-                 (fin-ok (f64< (f64+ (f64+ (f64* a0 a0) (f64* a1 a1)) (f64* a2 a2)) 1.0e280))
+                 (fin-ok (coefs-fin-ok? a0 a1 a2 a3 h))
                  ((o1 !f64-vec)
                   (if (and fin-ok (f64> my 1.0e-280) (f64> (f64- rlo eps) ymin) (f64< (f64+ rhi eps) ymax))
                     (cubic-fill! xs out i end lo a0 a1 a2 a3)
@@ -757,7 +761,7 @@
                      (rf (horner3 a0 a1 a2 a3 (f64- v0 lo)))
                      (rl (horner3 a0 a1 a2 a3 (f64- (f64-vec-ref xs (fx- end 1)) lo)))
                      (rlo (fmin2 rf rl)) (rhi (fmax2 rf rl))
-                     (fin-ok (f64< (f64+ (f64+ (f64* a0 a0) (f64* a1 a1)) (f64* a2 a2)) 1.0e280))
+                     (fin-ok (coefs-fin-ok? a0 a1 a2 a3 (f64- hi lo)))
                      ((o1 !f64-vec)
                       (if (and fin-ok (f64> my 1.0e-280) (f64> (f64- rlo eps) ymin) (f64< (f64+ rhi eps) ymax))
                         (cubic-fill! xs out i end lo a0 a1 a2 a3)
@@ -1279,10 +1283,11 @@
                      (dk1 (cond
                             ((f64> p 1.0e-180)
                              (let ((w1 (f64+ (f64* 2.0 h1) h0)) (w2 (f64+ h1 (f64* 2.0 h0)))
-                                   (am (abs-bl (f64+ m0 m1))))
-                               (if (and (f64< am 1.0e120) (f64> (f64+ h0 h1) 1.0e-40))
+                                   (am (abs-bl (f64+ m0 m1))) (hs (f64+ h0 h1)))
+                               (if (and (f64< am 1.0e120) (f64> hs 1.0e-40) (f64< hs 1.0e40))
                                  (f64/ (f64* (f64+ w1 w2) p) (f64+ (f64* w1 m1) (f64* w2 m0)))
-                                 (f64/ (f64+ w1 w2) (f64+ (f64/ w1 m0) (f64/ w2 m1))))))
+                                 (let ((raw (f64/ (f64+ w1 w2) (f64+ (f64/ w1 m0) (f64/ w2 m1)))))
+                                   (if (or (f64= raw 0.0) (not (finite-p raw))) (pchip-harmonic-safe w1 w2 m0 m1) raw)))))
                             ((and (f64> p -1.0e-180)
                                   (or (and (f64> m0 0.0) (f64> m1 0.0)) (and (f64< m0 0.0) (f64< m1 0.0))))
                              (let* ((w1 (f64+ (f64* 2.0 h1) h0)) (w2 (f64+ h1 (f64* 2.0 h0)))
