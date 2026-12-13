@@ -198,13 +198,21 @@
          (d4 (ok (st/stoch-ou-first-passage-par 0.0 1.5 0.0 1.0 -1.0 nil 0.005 450 256 992 4 lim)))
          (cas (ok (st/ssa-gene-cascade 9 10.0 1.0 1.0 lim)))
          (r1 (ok (st/ssa-next-reaction cas (i64-vec-make 9 5) 5.0 31415 lim)))
-         (r2 (ok (st/ssa-next-reaction cas (i64-vec-make 9 5) 5.0 31415 lim))))
+         (r2 (ok (st/ssa-next-reaction cas (i64-vec-make 9 5) 5.0 31415 lim)))
+         ;; Tight max-lanes=35 with ns=20, m=1 (iw-len=34 <= 35 < ns+21=41) must fall back to heap without exceeding cap.
+         (tight (ok (st/stoch-limits 64 64 100 100 64 64 35)))
+         (rx0 (ok (st/ssa-reaction (ssa/ZeroOrder 1.0) (i64-vec-from-list '(0)) (i64-vec-from-list '(1)))))
+         (tnet (ok (st/ssa-network 20 (vec rx0) tight)))
+         (tr1 (ok (st/ssa-next-reaction tnet (i64-vec-make 20 0) 2.0 42 tight)))
+         (tr2 (ok (st/ssa-next-reaction tnet (i64-vec-make 20 0) 2.0 42 lim))))
     (and (= (st/fptstats-hit-count u1) (st/fptstats-hit-count u4))
          (= (f64->bits (st/fptstats-mean-fpt u1)) (f64->bits (st/fptstats-mean-fpt u4)))
          (= (st/fptstats-hit-count d1) (st/fptstats-hit-count d4))
          (= (f64->bits (st/fptstats-mean-fpt d1)) (f64->bits (st/fptstats-mean-fpt d4)))
          (= (st/ssaresult-events r1) (st/ssaresult-events r2))
-         (= (f64->bits (st/ssaresult-final-time r1)) (f64->bits (st/ssaresult-final-time r2))))))
+         (= (f64->bits (st/ssaresult-final-time r1)) (f64->bits (st/ssaresult-final-time r2)))
+         (= (st/ssaresult-events tr1) (st/ssaresult-events tr2))
+         (= (f64->bits (st/ssaresult-final-time tr1)) (f64->bits (st/ssaresult-final-time tr2))))))
 
 ;; Entrypoint executing all 60,000 bounded hostile/wide-int/absorbing checks plus fast-path parity under --caps none.
 (def main () -> str

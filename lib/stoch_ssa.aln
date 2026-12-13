@@ -712,6 +712,7 @@
       (if (fx= i m)
         (let* ((nb (fxshr (fx+ m 15) 4)) (mpad (fxshl nb 4)))
           (if (and (fx<= m 256) (fx<= ns 255)
+                   (fx<= (fx+ ns 21) cap)
                    (fx<= (fx+ (fx+ mpad m) 16) cap)
                    (fx<= (i64-vec-len (ssanetwork-stoich-sp net)) cap)
                    (fx<= (i64-vec-len (ssanetwork-dep-rxn net)) cap)
