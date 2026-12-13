@@ -562,6 +562,7 @@
                               (s2 val (call "rt_str_append2" s1 (data "rt_d_fmt_dotch"))) (s3 val (call "rt_str_append2" s2 ls)))
                          (tailcall "rt_str_append2" s3 (data "rt_d_fmt_gt")))) noop))
          (eb-arm (xa-be-wasm-diet-fmt-tag-arm caps "has-ext-bytes" 64 "rt_d_fmt_eb_pfx" 24))
+         (mb-arm (if (get caps "has-mut-bytes") '(if (== sub 96) (ret (data "rt_d_fmt_mb"))) noop))
          (vec-arm (if (get caps "has-vec")
                     '(if (== sub 104)
                        (let ((n i64 (load i64 (i64->ptr op_i) 8)) (rchunks val (call "rt_b_cons" (data "rt_d_vec_open") (nil))) (tot i64 2) (i i64 0))
@@ -593,7 +594,7 @@
         (list 'if '(== tg 5)
           (list 'let* '((op_i i64 (- w 5)) (hdr i64 (load i64 (i64->ptr op_i) 0)) (sub i64 (and hdr 248)))
             f64-arm slc-arm map-arm i64v-arm f64v-arm f32v-arm i32v-arm u8v-arm
-            '(if (== sub 176) (ret (data "rt_d_fmt_fut"))) eb-arm pid-arm vec-arm raws-arm))
+            '(if (== sub 176) (ret (data "rt_d_fmt_fut"))) eb-arm mb-arm pid-arm vec-arm raws-arm))
         '(ret (data "rt_d_obj_str"))))))
 
 ;; Build one zero-float stub routine `(a val) (b val) -> val` raising `rt_err_not_num`.

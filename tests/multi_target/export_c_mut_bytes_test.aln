@@ -349,6 +349,7 @@
     "(export-c \"w_fill_set\" w-fill-set ((src c-bytes) (dst c-mut-bytes)) -> i32 :on-error -77)\n"
     "(export-c \"w_oob\" w-oob ((dst c-mut-bytes) (off i32)) -> i32 :on-error -66)\n"
     "(export-c \"w_swiz\" w-swiz ((src c-bytes) (dst c-mut-bytes) (cnt i32)) -> i32 :on-error -77)\n"
+    "(export-c \"w_fmt\" w-fmt ((dst c-mut-bytes)) -> i32 :on-error -77)\n"
     "(def w-fill-set ((src str) (dst mut-bytes)) -> i64\n"
     "  (let* ((n (mut-bytes-len dst))\n"
     "         (_1 (mut-bytes-fill! dst 0 n 170))\n"
@@ -358,7 +359,9 @@
     "(def w-oob ((dst mut-bytes) (off i64)) -> i64\n"
     "  (progn (mut-bytes-set-u8! dst off 1) 1))\n"
     "(def w-swiz ((src str) (dst mut-bytes) (cnt i64)) -> i64\n"
-    "  (progn (mut-bytes-swizzle4! dst 0 src 0 1546 cnt) cnt))\n"))
+    "  (progn (mut-bytes-swizzle4! dst 0 src 0 1546 cnt) cnt))\n"
+    "(def w-fmt ((dst mut-bytes)) -> i64\n"
+    "  (if (equal (format-sexp dst) \"#<mut-bytes>\") 1 -1))\n"))
 
 ;; Node.js runner exercising Wasm32 `c-mut-bytes` exports live.
 (def- mb-wasm-mjs () -> str
@@ -384,7 +387,92 @@
     "if (ex.w_swiz(s2, 16, d2, 16, 4) !== 4) throw new Error('swiz rc');\n"
     "const v2 = new Uint8Array(ex.memory.buffer, d2, 16);\n"
     "if (v2[0] !== 3 || v2[1] !== 2 || v2[2] !== 1 || v2[3] !== 4 || v2[12] !== 15) throw new Error('swiz bytes');\n"
+    "if (ex.w_fmt(dp, 16) !== 1) throw new Error('w_fmt bad: ' + ex.w_fmt(dp, 16));\n"
     "console.log('MB_WASM_ALL_OK');\n"))
+
+;; Alien source testing runtime type guards (def param, let, def return, lambda/def rt_tail_guard, and nested fix+mut-bytes).
+(def- mb-guard-src () -> str
+  (cat
+    "(export-c \"mg_param\" mg-param ((dst c-mut-bytes)) -> i32 :on-error -77)\n"
+    "(export-c \"mg_let\" mg-let ((dst c-mut-bytes)) -> i32 :on-error -77)\n"
+    "(export-c \"mg_ret_nontail\" mg-ret-nontail ((dst c-mut-bytes)) -> i32 :on-error -77)\n"
+    "(export-c \"mg_ret_tail_bad\" mg-ret-tail-bad ((dst c-mut-bytes)) -> i32 :on-error -77)\n"
+    "(export-c \"mg_ret_tail_ok\" mg-ret-tail-ok ((dst c-mut-bytes)) -> i32 :on-error -77)\n"
+    "(export-c \"mg_lam_tail_bad\" mg-lam-tail-bad ((dst c-mut-bytes)) -> i32 :on-error -77)\n"
+    "(export-c \"mg_nested_fix_mb\" mg-nested-fix-mb ((dst c-mut-bytes)) -> i32 :on-error -77)\n"
+    "(export-c \"mg_nested_mb_fix\" mg-nested-mb-fix ((dst c-mut-bytes)) -> i32 :on-error -77)\n"
+    "(def- id-any ((x any)) -> any x)\n"
+    "(def- take-mb ((x mut-bytes)) -> i64 (mut-bytes-len x))\n"
+    "(def- bad-nontail ((x any)) -> mut-bytes (id-any 42))\n"
+    "(def- ret-tail-mb ((g any) (x any)) -> mut-bytes (funcall g x))\n"
+    "(def- ret-tail-fix ((g any) (x any)) -> i64 (funcall g x))\n"
+    "(def- bad-callee ((x any)) -> any 42)\n"
+    "(def- ok-callee ((x any)) -> any x)\n"
+    "(def mg-param ((dst mut-bytes)) -> i64 (take-mb (id-any 42)))\n"
+    "(def mg-let ((dst mut-bytes)) -> i64 (let (((x mut-bytes) (id-any 42))) (mut-bytes-len x)))\n"
+    "(def mg-ret-nontail ((dst mut-bytes)) -> i64 (let ((r (bad-nontail dst))) (if (mut-bytes-p r) 1 999)))\n"
+    "(def mg-ret-tail-bad ((dst mut-bytes)) -> i64 (let ((r (ret-tail-mb bad-callee dst))) (if (mut-bytes-p r) 1 999)))\n"
+    "(def mg-ret-tail-ok ((dst mut-bytes)) -> i64 (mut-bytes-len (ret-tail-mb ok-callee dst)))\n"
+    "(def mg-lam-tail-bad ((dst mut-bytes)) -> i64\n"
+    "  (let ((f (lambda ((g any)) -> mut-bytes (funcall g dst))))\n"
+    "    (let ((r (funcall (id-any f) bad-callee))) (if (mut-bytes-p r) 1 999))))\n"
+    "(def mg-nested-fix-mb ((dst mut-bytes)) -> i64\n"
+    "  (let ((outer (lambda ((g any)) -> i64 (funcall (id-any ret-tail-mb) g dst))))\n"
+    "    (funcall (id-any outer) ok-callee)))\n"
+    "(def mg-nested-mb-fix ((dst mut-bytes)) -> i64\n"
+    "  (let ((outer (lambda ((g any)) -> mut-bytes (funcall (id-any ret-tail-fix) g dst))))\n"
+    "    (let ((r (funcall (id-any outer) bad-callee))) (if (mut-bytes-p r) 1 999))))\n"))
+
+;; Verify `mut-bytes` runtime type guards across x86-64 (-O1/-O2 --verify-ir), AArch64 (--verify-ir), and Wasm32.
+(def- mb-check-runtime-guards ((dir str) (alien str) (gcc (or str nil)) (node (or str nil))) -> bool (!io !fs !fs-ro !exec !try)
+  (let ((gs (cat dir "/mb_guard.aln"))
+        (gh (cat dir "/mb_guard.h"))
+        (go1 (cat dir "/mb_guard_o1.o"))
+        (go2 (cat dir "/mb_guard_o2.o"))
+        (ga (cat dir "/mb_guard_a64.o"))
+        (gw (cat dir "/mb_guard.wasm")))
+    (write-file gs (mb-guard-src))
+    (mb-run (list alien "-O1" "--lib" "--verify-ir" "--emit-header" gh "--file" gs "--out-obj" go1))
+    (mb-run (list alien "-O2" "--lib" "--verify-ir" "--file" gs "--out-obj" go2))
+    (mb-run (list alien "-O2" "--lib" "--target" "aarch64-linux" "--verify-ir" "--file" gs "--out-obj" ga))
+    (mb-check "mut-bytes runtime guards compile with --verify-ir on x86-64 (-O1/-O2) and AArch64" (sh/file-p ga))
+    (if (not (null gcc))
+      (let ((gc (cat dir "/mb_guard_host.c"))
+            (e1 (cat dir "/mb_guard_o1"))
+            (e2 (cat dir "/mb_guard_o2")))
+        (write-file gc (cat
+          "#include <stdint.h>\n#include <stdio.h>\n#include \"mb_guard.h\"\n"
+          "int main(void){\n"
+          "  if (alien_lib_init() != 0) return 1;\n"
+          "  uint8_t b[16] = {0};\n"
+          "  if (mg_param(b, 16) != -77) return 2;\n"
+          "  if (mg_let(b, 16) != -77) return 3;\n"
+          "  if (mg_ret_nontail(b, 16) != -77) return 4;\n"
+          "  if (mg_ret_tail_bad(b, 16) != -77) return 5;\n"
+          "  if (mg_ret_tail_ok(b, 16) != 16) return 6;\n"
+          "  if (mg_lam_tail_bad(b, 16) != -77) return 7;\n"
+          "  if (mg_nested_fix_mb(b, 16) != -77) return 8;\n"
+          "  if (mg_nested_mb_fix(b, 16) != -77) return 9;\n"
+          "  alien_lib_shutdown(); printf(\"MG_X64_OK\\n\"); return 0;\n"
+          "}\n"))
+        (mb-run (list gcc "-std=gnu11" "-O2" "-I" dir gc go1 "-lm" "-pthread" "-o" e1))
+        (mb-run (list gcc "-std=gnu11" "-O2" "-I" dir gc go2 "-lm" "-pthread" "-o" e2))
+        (mb-check "x86-64 -O1/-O2 mut-bytes param/let/ret/rt_tail_guard enforcement"
+          (and (s/contains (mb-run (list e1)) "MG_X64_OK")
+               (s/contains (mb-run (list e2)) "MG_X64_OK"))))
+      t)
+    (mb-run (list alien "-O2" "--lib" "--target" "wasm32-unknown-unknown" "--caps" "none" "--file" gs "--out-obj" gw))
+    (if (not (null node))
+      (let ((wm (cat dir "/mb_guard.mjs")))
+        (write-file wm (cat
+          "import fs from 'fs';\n"
+          "const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), {});\n"
+          "const ex = instance.exports, p = ex.alien_wasm_alloc(16);\n"
+          "if (ex.mg_param(p,16)!==-77 || ex.mg_let(p,16)!==-77 || ex.mg_ret_nontail(p,16)!==-77 || ex.mg_ret_tail_bad(p,16)!==-77 || ex.mg_ret_tail_ok(p,16)!==16 || ex.mg_lam_tail_bad(p,16)!==-77 || ex.mg_nested_fix_mb(p,16)!==-77 || ex.mg_nested_mb_fix(p,16)!==-77) throw new Error('guard fail');\n"
+          "console.log('MG_WASM_OK');\n"))
+        (mb-check "Wasm32 mut-bytes param/let/ret/rt_wasm_retguard enforcement"
+          (s/contains (mb-run (list node wm gw)) "MG_WASM_OK")))
+      t)))
 
 ;; Verify per-codec AArch64 `-Os --lib` tree-shaking of `rt_w1r5_*` and x86-64 `--lib` `ALIEN_NO_HW_MEDIA=1/2/3`.
 (def- mb-check-r5-shake-and-hwflags ((dir str) (alien str) (gcc (or str nil))) -> bool (!io !fs !fs-ro !exec !try)
@@ -545,6 +633,8 @@
           (mb-check "Wasm32 live Node.js c-mut-bytes (fill/copy/set-u32/OOB/NULL/swizzle4)"
             (s/contains (mb-run (list node wmjs wbin)) "MB_WASM_ALL_OK")))
         (print "  [SKIP] Wasm32 live Node.js run: node not found")))
+    ;; Runtime type guards (param, let, non-tail ret, rt_tail_guard code 23, nested fix+mut-bytes).
+    (mb-check-runtime-guards dir alien gcc node)
     ;; Per-codec R5 tree-shaking & x86-64 --lib ALIEN_NO_HW_MEDIA=1/2/3.
     (mb-check-r5-shake-and-hwflags dir alien gcc)
     (sh/rm-rf dir)

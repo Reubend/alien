@@ -741,7 +741,8 @@
     (xa-be-wasm-mput "uses-heap" t) (xa-be-wasm-mput "has-f64" t) (xa-be-wasm-mput "has-f32v" t) (xa-be-wasm-mput "has-f64v" t)
     (xa-be-wasm-mput "has-i32v" t) (xa-be-wasm-mput "has-i64v" t) (xa-be-wasm-mput "has-u8v" t) (xa-be-wasm-mput "has-f64s" t)
     (xa-be-wasm-mput "has-i64s" t) (xa-be-wasm-mput "has-slice" t) (xa-be-wasm-mput "has-map" t) (xa-be-wasm-mput "has-vec" t)
-    (xa-be-wasm-mput "has-big" t) (xa-be-wasm-mput "has-pid" t) (xa-be-wasm-mput "has-ext-bytes" t)))
+    (xa-be-wasm-mput "has-big" t) (xa-be-wasm-mput "has-pid" t)
+    (xa-be-wasm-mput "has-ext-bytes" t) (xa-be-wasm-mput "has-mut-bytes" t)))
 
 ;; Update capability flags from an immediate `l.alloc` / `l.alloc.fill` header word.
 (def- xa-be-wasm-caps-alloc-hdr (op-h m)
@@ -798,9 +799,10 @@
                  (put m8 "has-u8v" t) m8))
            (m10 (if (xa-be-wasm-str-has-p nm "slice") (put m9 "has-slice" t) m9))
            (m10b (if (xa-be-wasm-str-has-p nm "ext_bytes") (put m10 "has-ext-bytes" t) m10))
+           (m10c (if (xa-be-wasm-str-has-p nm "mut_bytes") (put m10b "has-mut-bytes" t) m10b))
            (m11 (if (or (xa-be-wasm-str-has-p nm "_map") (equal nm "rt_b_make_map")
                         (xa-be-wasm-str-has-p nm "parse_lisp") (xa-be-wasm-str-has-p nm "wire_dec"))
-                  (put m10b "has-map" t) m10b))
+                  (put m10c "has-map" t) m10c))
            (m12 (if (or (xa-be-wasm-str-has-p nm "_vec") (xa-be-wasm-str-has-p nm "vecx")
                         (xa-be-wasm-str-has-p nm "parse_lisp") (xa-be-wasm-str-has-p nm "wire_dec"))
                   (put m11 "has-vec" t) m11))
@@ -950,7 +952,8 @@
                  ((or (equal ty "f64") (equal ty "f32")) (put (put m "has-f64" t) "uses-heap" t))
                  ((or (equal ty "i64") (equal ty "u64") (equal ty "int")) (put (put m "has-big" t) "uses-heap" t))
                  ((or (equal ty "c-str") (equal ty "c-bytes")) (put m "uses-heap" t))
-                 ((equal ty "c-mut-bytes") (put (put m "uses-heap" t) "uses-ffi-cleanup" t))
+                 ((equal ty "c-mut-bytes")
+                  (put (put (put m "uses-heap" t) "uses-ffi-cleanup" t) "has-mut-bytes" t))
                  (t m))))
       (xa-be-wasm-caps-exp-params (cdr ps) m1))))
 
