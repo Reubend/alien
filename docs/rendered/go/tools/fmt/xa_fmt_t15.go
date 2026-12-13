@@ -507,16 +507,17 @@ func xafT15EmitWhereHdr(src any, nd any, col any) any {
 			return xafEmitClose(alCat("(", preS, " ", wS, " ", c0Same, restS), trail, onSameCol)
 		} else {
 			wcol := alWrap((col + 2))
+			openP := func() any { if ((preInl == nil) && (!(pre == nil))) { return "(\n" }; return "(" }()
 			wtr := xafEmitTriv(xafItemTriv(wIt), wcol, nil)
 			if ((alLen(xafItemEol(wIt)) > 0) || (!(xafItemTriv(c0) == nil))) {
 				ccol := alWrap((wcol + 2))
 				allS := xafT15EmitWhereCtrs(src, ctrs, ccol, nil)
-				return xafEmitClose(alCat("(", preS, "\n", wtr, xafSpaces(wcol), wS, allS), trail, ccol)
+				return xafEmitClose(alCat(openP, preS, "\n", wtr, xafSpaces(wcol), wS, allS), trail, ccol)
 			} else {
 				ccol := alWrap((wcol + alWrap((alLen(wS) + 1))))
 				c0S := xafT18bEmitTraitHdrItem(src, c0, ccol)
 				restS := xafT15EmitWhereCtrs(src, alTail(ctrs), ccol, nil)
-				return xafEmitClose(alCat("(", preS, "\n", wtr, xafSpaces(wcol), wS, " ", c0S, restS), trail, ccol)
+				return xafEmitClose(alCat(openP, preS, "\n", wtr, xafSpaces(wcol), wS, " ", c0S, restS), trail, ccol)
 			}
 		}
 	}
@@ -617,6 +618,12 @@ func xafStT15Records() any {
 		xafStCmtOk(
 			"t15-where-eol-and-c0-leading-comments-preserved",
 			alCat("(def (load-a s :where ; where eol\n", "  (Store s\n", "    (!io !fs))\n", "  (Show s)) ((x s)) -> str\n", "  (store-get x))\n", "(def (load-b s :where\n", "  ; c0 leading\n", "  (Show s)\n", "  (Store s\n", "    (!io !fs))) ((x s)) -> str\n", "  (store-get x))\n"),
+			all,
+		),
+		xafStCase(
+			"t15-where-pre-comment-breaks-after-open-paren",
+			alCat("(def (load-a s ; cmt\n", "  :where (Store s\n", "    (!io !fs))) ((x s)) -> str\n", "  (store-get x))\n"),
+			alCat("(def (\n", "       load-a\n", "       s ; cmt\n", "       :where (Store s (!io !fs)))\n", "  ((x s)) -> str\n", "  (store-get x))\n"),
 			all,
 		),
 		func() any {

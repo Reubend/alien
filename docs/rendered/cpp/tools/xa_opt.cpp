@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 19 fns, 0 structs | 11 effectful]
+// [Alien pure view (cpp) | 19 fns, 0 structs | 12 effectful]
 // effects: sys-exec=1
 
 #include <any>
@@ -317,10 +317,24 @@ template <typename C> inline auto al_tail(const C& xs) {
     return D(it, xs.end());
   } else { (void)xs; return AlVal{}; }
 }
+template <typename T> inline bool al_is_pair(const T& x) {
+  using D = std::decay_t<T>;
+  if constexpr (requires { x.head; x.tail; } || requires { x.first; x.second; }) { (void)x; return true; }
+  else if constexpr (requires { x.empty(); } && !std::is_same_v<D, std::string>) return !x.empty();
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_pair(*x);
+  else { (void)x; return false; }
+}
 template <typename T> inline bool al_is_vec(const T& x) {
   using D = std::decay_t<T>;
   if constexpr (requires { x.size(); x.data(); } && !std::is_same_v<D, std::string>) { (void)x; return true; }
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_vec(*x);
+  else { (void)x; return false; }
+}
+template <typename T> inline bool al_is_str(const T& x) {
+  using D = std::decay_t<T>;
+  if constexpr (std::is_same_v<D, std::string> || std::is_same_v<D, const char*> || std::is_same_v<D, std::string_view>) { (void)x; return true; }
+  else if constexpr (requires { x.is_str(); }) return x.is_str();
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_str(*x);
   else { (void)x; return false; }
 }
 template <typename T> inline int64_t al_int(const T& x) {
@@ -712,13 +726,13 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
-/// Lexically normalize path `p` by collapsing repeated `/` and `.` segments for non-existent path alias detection.
+/// Lexically normalize path `p`, collapsing repeated `/`, `.`, and `..` segments for non-existent path alias detection.
 // local
-[[nodiscard]] std::vector<std::string> xao_norm_path_loop(std::string p, int64_t i, int64_t n, int64_t seg_start, std::vector<std::string> acc) {
+[[nodiscard]] std::vector<std::string> xao_norm_path_loop(std::string p, int64_t i, int64_t n, int64_t seg_start, bool abs_p, std::vector<std::string> acc) {
   if (i > n) {
     return al_reverse(acc);
   } else if ((i < n) && (!(al_at(p, i) == int64_t{47}))) {
-    return xao_norm_path_loop(p, al_fx_add(i, int64_t{1}), n, seg_start, acc);
+    return xao_norm_path_loop(p, al_fx_add(i, int64_t{1}), n, seg_start, abs_p, acc);
   } else {
     const auto seg = al_sub(p, seg_start, i);
     return xao_norm_path_loop(
@@ -726,16 +740,54 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       al_fx_add(i, int64_t{1}),
       n,
       al_fx_add(i, int64_t{1}),
-      al_if(((al_len(seg) == int64_t{0}) || al_equal(seg, ".")), [&]() { return acc; }, [&]() { return al_cons(seg, acc); })
+      abs_p,
+      [&]() -> AlVal {
+        if ((al_len(seg) == int64_t{0}) || al_equal(seg, ".")) {
+          return acc;
+        } else if (al_equal(seg, "..")) {
+          if (al_is_pair(acc) && (!(al_equal(al_head(acc), "..")))) {
+            return al_tail(acc);
+          } else if (abs_p) {
+            return acc;
+          } else {
+            return al_cons("..", acc);
+          }
+        } else {
+          return al_cons(seg, acc);
+        }
+      }()
     );
   }
 }
 
-/// Return a canonically formatted lexical path for comparing two output paths before either exists.
+/// Return a canonically formatted lexical path (anchored at CWD when relative) for comparing output paths before either exists.
 // local
+// effects: (!fs-ro !try)
 [[nodiscard]] std::string xao_norm_path(std::string p) {
-  const auto abs_p = ((al_len(p) > int64_t{0}) && (al_at_c<0>(p) == int64_t{47}));
-  const auto segs = xao_norm_path_loop(p, int64_t{0}, al_len(p), int64_t{0}, {});
+  const auto raw_abs = ((al_len(p) > int64_t{0}) && (al_at_c<0>(p) == int64_t{47}));
+  const auto cr = [&]() -> AlVal {
+    if (al_truthy(raw_abs)) {
+      return nullptr;
+    } else {
+      return al_try([=]() -> AlVal {
+        return sys_getcwd();
+      });
+    }
+  }();
+  const auto cwd = [&]() -> AlVal {
+    if (al_is_vec(cr) &&
+      al_eq(al_at_c<0>(cr), al_sym("ok")) &&
+      al_is_str(al_at_c<1>(cr)) &&
+      (al_len(al_at_c<1>(cr)) > int64_t{0}) &&
+      (al_at_c<0>(al_at_c<1>(cr)) == int64_t{47})) {
+      return al_at_c<1>(cr);
+    } else {
+      return nullptr;
+    }
+  }();
+  const auto full = al_if(((!al_truthy(raw_abs)) && (!al_is_null(cwd))), [&]() { return al_cat(cwd, "/", p); }, [&]() { return p; });
+  const auto abs_p = al_or(raw_abs, [&]() -> AlVal { return (!al_is_null(cwd)); });
+  const auto segs = xao_norm_path_loop(full, int64_t{0}, al_len(full), int64_t{0}, al_truthy(abs_p), {});
   const auto joined = al_string_join(segs, "/");
   if (al_truthy(abs_p)) {
     return al_cat("/", joined);

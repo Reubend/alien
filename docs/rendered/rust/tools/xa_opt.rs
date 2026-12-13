@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 19 fns, 0 structs | 11 effectful]
+// [Alien pure view (rust) | 19 fns, 0 structs | 12 effectful]
 // effects: sys-exec=1
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -246,24 +246,45 @@ fn xao_validate_out_path(flag: String, out_path: Val) -> Val {
     }
 }
 
-/// Lexically normalize path `p` by collapsing repeated `/` and `.` segments for non-existent path alias detection.
+/// Lexically normalize path `p`, collapsing repeated `/`, `.`, and `..` segments for non-existent path alias detection.
 // local
-fn xao_norm_path_loop(p: String, i: i64, n: i64, seg_start: i64, acc: Vec<String>) -> Vec<String> {
+fn xao_norm_path_loop(p: String, i: i64, n: i64, seg_start: i64, abs_p: bool, acc: Vec<String>) -> Vec<String> {
     if (i > n) {
         reverse(acc)
     } else if ((i < n) && (!(al_at(p, i) == 47))) {
-        xao_norm_path_loop(p, al_wrap((i + 1)), n, seg_start, acc)
+        xao_norm_path_loop(p, al_wrap((i + 1)), n, seg_start, abs_p, acc)
     } else {
         let seg = (&p[seg_start..i] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
-        xao_norm_path_loop(p, al_wrap((i + 1)), n, al_wrap((i + 1)), (if ((seg.len() == 0) || (seg == ".")) { acc } else { cons(seg, acc) }))
+        xao_norm_path_loop(p, al_wrap((i + 1)), n, al_wrap((i + 1)), abs_p, (if ((seg.len() == 0) || (seg == ".")) { acc } else { (if (seg == "..") { (if (pairp(acc) && (!(head(acc) == ".."))) { tail(acc) } else { (if al_truthy(&(abs_p)) { acc } else { cons("..", acc) }) }) } else { cons(seg, acc) }) }))
     }
 }
 
-/// Return a canonically formatted lexical path for comparing two output paths before either exists.
+/// Return a canonically formatted lexical path (anchored at CWD when relative) for comparing output paths before either exists.
 // local
+// !caps: (!fs-ro !try)
 fn xao_norm_path(p: String) -> String {
-    let abs_p = ((p.len() > 0) && (al_at(p, 0) == 47));
-    let segs = xao_norm_path_loop(p, 0, p.len(), 0, None);
+    let raw_abs = ((p.len() > 0) && (al_at(p, 0) == 47));
+    let cr = if al_truthy(&(raw_abs)) {
+        None
+    } else {
+        xa_try(
+            (|| {
+                sys_getcwd()
+            })
+        )
+    };
+    let cwd = if (vecp(cr) &&
+            al_eq(al_at(cr, 0), sym("ok")) &&
+            stringp(al_at(cr, 1)) &&
+            ((al_at(cr, 1)).len() > 0) &&
+            (al_at(al_at(cr, 1), 0) == 47)) {
+        al_at(cr, 1)
+    } else {
+        None
+    };
+    let full = (if ((!al_truthy(&(raw_abs))) && (!cwd.is_none())) { concat(cwd, "/", p) } else { p });
+    let abs_p = (if al_truthy(&(raw_abs)) { raw_abs } else { (!cwd.is_none()) });
+    let segs = xao_norm_path_loop(full, 0, full.len(), 0, abs_p, None);
     let joined = string_join(segs, "/");
     if al_truthy(&(abs_p)) {
         concat("/", joined)

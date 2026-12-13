@@ -1243,15 +1243,11 @@ func xacValidateObjOutputs(opts XacOpts, compiler string) any {
 		return "--wasm-import-memory requires --target wasm32-web (wasm32-unknown-unknown)"
 	} else if (!(xacSonameErr(opts) == nil)) {
 		return xacSonameErr(opts)
-	} else if ((!(hdr == nil)) &&
-		(!(primary == nil)) &&
-		(alEqual(hdr, primary) || alTruthy(xacOutputAliasP(hdr, primary)))) {
+	} else if ((!(hdr == nil)) && (!(primary == nil)) && alTruthy(xacFsPathsAliasP(hdr, primary))) {
 		return "--emit-header path aliases the primary build output"
-	} else if ((!(mm == nil)) &&
-		(!(primary == nil)) &&
-		(alEqual(mm, primary) || alTruthy(xacOutputAliasP(mm, primary)))) {
+	} else if ((!(mm == nil)) && (!(primary == nil)) && alTruthy(xacFsPathsAliasP(mm, primary))) {
 		return "--emit-modulemap path aliases the primary build output"
-	} else if ((!(mm == nil)) && (!(hdr == nil)) && (alEqual(mm, hdr) || alTruthy(xacOutputAliasP(mm, hdr)))) {
+	} else if ((!(mm == nil)) && (!(hdr == nil)) && alTruthy(xacFsPathsAliasP(mm, hdr))) {
 		return "--emit-modulemap path aliases the --emit-header path"
 	} else {
 		return nil
@@ -1361,11 +1357,20 @@ func xacDoCompileSt(opts XacOpts, selfDir string, t0 int64, cachedFileSt any) in
 							compiler := alHead(compPair)
 							compSt := alTail(compPair)
 							binary := alGet(opts, "bin")
-							objErr := xacValidateObjOutputs(opts, alHead(compPair))
+							objErr := xacValidateObjOutputs(opts, compiler)
+							binErr := func() any {
+								if (!(objErr == nil)) {
+									return nil
+								} else if alTruthy(xacBuildOutputAliasWithStP(opts, binary, compiler, compSt, fileSt)) {
+									return "output aliases a compiler input"
+								} else {
+									return xacValidateOutPath(opts, "--out-elf", binary, compiler)
+								}
+							}()
 							if (!(objErr == nil)) {
 								return xacErrOpts(opts, "compile", objErr, 1, t0)
-							} else if alTruthy(xacBuildOutputAliasWithStP(opts, binary, compiler, compSt, fileSt)) {
-								return xacErrOpts(opts, "compile", "output aliases a compiler input", 1, t0)
+							} else if (!(binErr == nil)) {
+								return xacErrOpts(opts, "compile", binErr, 1, t0)
 							} else if alTruthy(fileP) {
 								wr := xacRunStaticWarnings(opts, fileP, t0)
 								if alTruthy(alHead(wr)) {

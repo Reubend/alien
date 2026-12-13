@@ -842,17 +842,22 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
       return xaf_emit_close(al_cat("(", pre_s, " ", w_s, " ", c0_same, rest_s), trail, on_same_col);
     } else {
       const auto wcol = al_fx_add(col, int64_t{2});
+      const auto open_p = ((al_is_null(pre_inl) && (!al_is_null(pre))) ? "(\n" : "(");
       const auto wtr = xaf_emit_triv(xaf_item_triv(w_it), wcol, nullptr);
       if ((al_len(xaf_item_eol(w_it)) > int64_t{0}) || (!al_is_null(xaf_item_triv(c0)))) {
         const auto ccol = al_fx_add(wcol, int64_t{2});
         const auto all_s = xaf_t15_emit_where_ctrs(src, ctrs, ccol, nullptr);
-        return xaf_emit_close(al_cat("(", pre_s, "\n", wtr, xaf_spaces(wcol), w_s, all_s), trail, ccol);
+        return xaf_emit_close(
+          al_cat(open_p, pre_s, "\n", wtr, xaf_spaces(wcol), w_s, all_s),
+          trail,
+          ccol
+        );
       } else {
         const auto ccol = al_fx_add(wcol, al_fx_add(al_len(w_s), int64_t{1}));
         const auto c0_s = xaf_t18b_emit_trait_hdr_item(src, c0, ccol);
         const auto rest_s = xaf_t15_emit_where_ctrs(src, al_tail(ctrs), ccol, nullptr);
         return xaf_emit_close(
-          al_cat("(", pre_s, "\n", wtr, xaf_spaces(wcol), w_s, " ", c0_s, rest_s),
+          al_cat(open_p, pre_s, "\n", wtr, xaf_spaces(wcol), w_s, " ", c0_s, rest_s),
           trail,
           ccol
         );
@@ -956,6 +961,12 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     xaf_st_cmt_ok(
       "t15-where-eol-and-c0-leading-comments-preserved",
       al_cat("(def (load-a s :where ; where eol\n", "  (Store s\n", "    (!io !fs))\n", "  (Show s)) ((x s)) -> str\n", "  (store-get x))\n", "(def (load-b s :where\n", "  ; c0 leading\n", "  (Show s)\n", "  (Store s\n", "    (!io !fs))) ((x s)) -> str\n", "  (store-get x))\n"),
+      all
+    ),
+    xaf_st_case(
+      "t15-where-pre-comment-breaks-after-open-paren",
+      al_cat("(def (load-a s ; cmt\n", "  :where (Store s\n", "    (!io !fs))) ((x s)) -> str\n", "  (store-get x))\n"),
+      al_cat("(def (\n", "       load-a\n", "       s ; cmt\n", "       :where (Store s (!io !fs)))\n", "  ((x s)) -> str\n", "  (store-get x))\n"),
       all
     ),
     [&]() -> AlVal {

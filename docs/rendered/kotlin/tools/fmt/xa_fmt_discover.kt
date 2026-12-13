@@ -2986,7 +2986,8 @@ fun xafDiscoverFiles(files: XafStrlist, dcfg: List<Any?>): Long {
     } else {
         val (ok, out, top) = xafDiscoverSources(srcPairs, dcfg)
         if (ok == null) {
-            error(out)
+            printErr(out)
+            return 1L
         } else {
             println(out)
             return 0L

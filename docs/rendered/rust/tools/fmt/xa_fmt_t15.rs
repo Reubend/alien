@@ -370,16 +370,21 @@ pub fn xaf_t15_emit_where_hdr(src: Val, nd: Val, col: Val) -> Val {
             xaf_emit_close(concat("(", pre_s, " ", w_s, " ", c0_same, rest_s), trail, on_same_col)
         } else {
             let wcol = al_wrap((col + 2));
+            let open_p = (if (pre_inl.is_none() && (!pre.is_none())) { "(\n" } else { "(" });
             let wtr = xaf_emit_triv(xaf_item_triv(w_it), wcol, None);
             if ((xaf_item_eol(w_it).len() > 0) || (!xaf_item_triv(c0).is_none())) {
                 let ccol = al_wrap((wcol + 2));
                 let all_s = xaf_t15_emit_where_ctrs(src, ctrs, ccol, None);
-                xaf_emit_close(concat("(", pre_s, "\n", wtr, xaf_spaces(wcol), w_s, all_s), trail, ccol)
+                xaf_emit_close(concat(open_p, pre_s, "\n", wtr, xaf_spaces(wcol), w_s, all_s), trail, ccol)
             } else {
                 let ccol = al_wrap((wcol + al_wrap((w_s.len() + 1))));
                 let c0_s = xaf_t18b_emit_trait_hdr_item(src, c0, ccol);
                 let rest_s = xaf_t15_emit_where_ctrs(src, tail(ctrs), ccol, None);
-                xaf_emit_close(concat("(", pre_s, "\n", wtr, xaf_spaces(wcol), w_s, " ", c0_s, rest_s), trail, ccol)
+                xaf_emit_close(
+                    concat(open_p, pre_s, "\n", wtr, xaf_spaces(wcol), w_s, " ", c0_s, rest_s),
+                    trail,
+                    ccol
+                )
             }
         }
     }
@@ -480,6 +485,12 @@ fn xaf_st_t15_records() -> Val {
         xaf_st_cmt_ok(
             "t15-where-eol-and-c0-leading-comments-preserved",
             concat("(def (load-a s :where ; where eol\n", "  (Store s\n", "    (!io !fs))\n", "  (Show s)) ((x s)) -> str\n", "  (store-get x))\n", "(def (load-b s :where\n", "  ; c0 leading\n", "  (Show s)\n", "  (Store s\n", "    (!io !fs))) ((x s)) -> str\n", "  (store-get x))\n"),
+            all
+        ),
+        xaf_st_case(
+            "t15-where-pre-comment-breaks-after-open-paren",
+            concat("(def (load-a s ; cmt\n", "  :where (Store s\n", "    (!io !fs))) ((x s)) -> str\n", "  (store-get x))\n"),
+            concat("(def (\n", "       load-a\n", "       s ; cmt\n", "       :where (Store s (!io !fs)))\n", "  ((x s)) -> str\n", "  (store-get x))\n"),
             all
         ),
         {

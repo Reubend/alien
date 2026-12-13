@@ -1,5 +1,5 @@
-// [Alien pure view (ts) | 18 fns, 0 structs | 9 effectful]
-// effects: sys-exec=9
+// [Alien pure view (ts) | 20 fns, 0 structs | 11 effectful]
+// effects: sys-exec=16
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -41,6 +41,10 @@ function al_len(v: any): any { // len: nil -> 0n, strings are byte strings (UTF-
   if (v === null) return 0n;
   return BigInt(typeof v === "string" ? al_bytes(v).length : (v instanceof Map ? v.size : v.length));
 }
+function al_sub(s: any, i: any, j: any): any { // sub: byte-string slice. APPROXIMATE: a cut inside a multi-byte character decodes to U+FFFD (JS strings cannot hold raw bytes)
+  if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
+  return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
+}
 const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
 /** Write formatted source bytes directly to stdout (fd 1) without appending an extraneous trailing newline. */
@@ -77,15 +81,23 @@ export function xafAtomicScript(): string {
   return ("PATH=/usr/bin:/bin; " + xafShPortableFns() + "if [ -L \"$1\" ] || [ ! -f \"$1\" ]; then echo \"alien-fmt: refusing to overwrite symlink or non-regular file: $1\" >&2; exit 1; fi; if [ \"$(st %h -- \"$1\")\" != 1 ]; then echo \"alien-fmt: refusing to rewrite a file with multiple hard links (rename would break the link): $1\" >&2; exit 1; fi; case \"$(st %A -- \"$1\")\" in ??w*) ;; *) echo \"alien-fmt: refusing to overwrite a read-only file: $1\" >&2; exit 1;; esac; d=$(dirname -- \"$1\"); b=$(basename -- \"$1\"); t=$(mktemp -- \"$d/.${b}.fmt.XXXXXX\") || exit 1; cat > \"$t\" && cp_mode \"$1\" \"$t\" && mv_t \"$t\" \"$1\" || { rm -f -- \"$t\"; exit 1; }");
 }
 
-/** Atomically replace a regular file in place with formatted output via `xaf-atomic-script`. */
+/** Print a runtime diagnostic to stderr without a Lisp backtrace and return exit code 1. */
+// local
+/** @caps !io */
+function xafFail(msg: string): bigint {
+  printErr(msg);
+  return 1n;
+}
+
+/** Atomically replace a regular file in place with formatted output via `xaf-atomic-script`, returning (values ok err). */
 /** @caps (!fs !exec) */
-export function xafWriteAtomic(path: string, out: string): boolean {
+export function xafWriteAtomic(path: string, out: string): unknown {
   const ex = sysExec(["/bin/sh", "-c", xafAtomicScript(), "_", path], out);
   const rc = nth(0n, ex);
   if ((rc === 0n)) {
-    return true;
+    return [true, null];
   } else {
-    throw new Error(("alien-fmt write error for " + path + ": " + xafTrimRight(nth(2n, ex))));
+    return [null, ("alien-fmt write error for " + path + ": " + xafTrimRight(nth(2n, ex)))];
   }
 }
 
@@ -127,25 +139,24 @@ export function xafReadSourceSafe(path: string): unknown {
 export function xafProcessFiles(files: XafStrlist, inPlace: unknown, checkOnly: unknown, flags: readonly unknown[], changedCnt: bigint): bigint {
   if ((files === null)) {
     if ((al_truthy(checkOnly) && (changedCnt > 0n))) {
-      throw new Error(("alien-fmt --check: " + al_str(changedCnt) + " file(s) need formatting"));
+      return xafFail(("alien-fmt --check: " + al_str(changedCnt) + " file(s) need formatting"));
     } else {
       return 0n;
     }
   } else {
     const path = head(files);
     if ((al_truthy(inPlace) && al_truthy(xafNotRegularP(path)))) {
-      throw new Error(("alien-fmt: refusing to format symlink or non-regular file in place: " + path));
+      return xafFail(("alien-fmt: refusing to format symlink or non-regular file in place: " + path));
     } else {
       const [rok, src] = xafReadSourceSafe(path);
       if ((rok === null)) {
-        printErr(("alien-fmt: " + src));
-        return 1n;
+        return xafFail(("alien-fmt: " + src));
       } else {
         const [ok, chg, out] = xafFormatSource(src, flags);
         if ((ok === null)) {
-          throw new Error(("alien-fmt parse error in " + path + ": " + chg));
+          return xafFail(("alien-fmt parse error in " + path + ": " + chg));
         } else if (((!(al_eq(src, out))) && (!(al_truthy(xafCheckCommentsPreserved(src, out)))))) {
-          throw new Error(("alien-fmt internal error: comment drift in " + path));
+          return xafFail(("alien-fmt internal error: comment drift in " + path));
         } else if (al_truthy(checkOnly)) {
           if (al_truthy(chg)) {
             print(("[DIFF] " + path));
@@ -155,9 +166,13 @@ export function xafProcessFiles(files: XafStrlist, inPlace: unknown, checkOnly: 
           }
         } else if (al_truthy(inPlace)) {
           if (al_truthy(chg)) {
-            xafWriteAtomic(path, out);
-            print(("[FMT] " + path + " (" + al_str(al_len(src)) + " -> " + al_str(al_len(out)) + " B)"));
-            return xafProcessFiles(tail(files), inPlace, checkOnly, flags, al_wrap((changedCnt + 1n)));
+            const [wok, werr] = xafWriteAtomic(path, out);
+            if ((wok === null)) {
+              return xafFail(werr);
+            } else {
+              print(("[FMT] " + path + " (" + al_str(al_len(src)) + " -> " + al_str(al_len(out)) + " B)"));
+              return xafProcessFiles(tail(files), inPlace, checkOnly, flags, al_wrap((changedCnt + 1n)));
+            }
           } else {
             return xafProcessFiles(tail(files), inPlace, checkOnly, flags, changedCnt);
           }
@@ -349,8 +364,71 @@ export function xafStSelfTestConflictP(args: unknown): unknown {
   return al_equal(xafCliModeError(al_at(cfg, 0n), al_at(cfg, 1n), al_at(cfg, 2n), al_at(cfg, 3n), al_at(cfg, 5n), al_at(cfg, 4n)), "--self-test cannot be combined with formatting, discovery, or file arguments");
 }
 
+/** Checks that parse errors, --check diffs, and discovery parse errors exit 1 cleanly without a Lisp backtrace. */
+// local
+/** @caps (!io !fs !exec !try) */
+function xafStCliCleanErrors(self: string): boolean {
+  const mk = sysExec(["mktemp", "-d", "/tmp/alien_fmt_ce_XXXXXX"], "");
+  const rawTd = ((nth(0n, mk) === 0n) ? nth(1n, mk) : "");
+  const td = (() => {
+    const n = al_len(rawTd);
+    if (((n > 0n) && (al_at(rawTd, al_wrap((n - 1n))) === 10n))) {
+      return al_sub(rawTd, 0n, al_wrap((n - 1n)));
+    } else {
+      return rawTd;
+    }
+  })();
+  if ((al_len(td) === 0n)) {
+    return null;
+  } else {
+    const badF = (td + "/bad.aln");
+    const dirtyF = (td + "/dirty.aln");
+    const symF = (td + "/sym.aln");
+    const _w1 = writeFile(badF, "(def f (x)\n");
+    const _w2 = writeFile(dirtyF, "(def f (x) (let ((a 1)) (let ((b 2)) (+ a b))))\n");
+    const _ln = sysExec(["/bin/ln", "-s", dirtyF, symF], "");
+    const rBad = sysExec([self, badF], "");
+    const rChk = sysExec([self, "--check", dirtyF], "");
+    const rSym = sysExec([self, "-i", symF], "");
+    const rDsc = sysExec([self, "--discover-macros", badF], "");
+    const _rm = sysExec(["rm", "-rf", "--", td], "");
+    const noBt = ((r: unknown): boolean => {
+      return (
+        al_bool((nth(0n, r) === 1n)) &&
+        (
+          al_bool((stringFind(nth(2n, r), "LispError", 0n) < 0n)) &&
+          al_bool((stringFind(nth(2n, r), "Backtrace:", 0n) < 0n))
+        )
+      );
+    });
+    const ok = (
+      al_truthy(noBt(rBad))
+        ? (
+          (stringFind(nth(2n, rBad), "parse error", 0n) >= 0n)
+            ? (
+              al_truthy(noBt(rChk))
+                ? (
+                  (stringFind(nth(1n, rChk), "[DIFF]", 0n) >= 0n)
+                    ? (
+                      al_truthy(noBt(rSym))
+                        ? ((stringFind(nth(2n, rSym), "symlink", 0n) >= 0n) ? noBt(rDsc) : null)
+                        : null
+                    )
+                    : null
+                )
+                : null
+            )
+            : null
+        )
+        : null
+    );
+    print(((al_truthy(ok) ? "  [PASS] " : "[FAIL] ") + "cli-clean-exit-1-no-backtrace"));
+    return ok;
+  }
+}
+
 /** Checks that discovery cannot mask a conflicting check, rewrite, fold, or self-test request. */
-/** @caps (!io !fs-ro !exec) */
+/** @caps (!io !fs !exec !try) */
 export function xafStCliDiscoveryModes(): unknown {
   const self = sysReadlink("/proc/self/exe");
   const rCheck = sysExec([self, "--check", "--discover-macros", "unused.aln"], "");
@@ -429,7 +507,7 @@ export function xafStCliDiscoveryModes(): unknown {
       : null
   );
   print(((al_truthy(ok) ? "  [PASS] " : "[FAIL] ") + "cli-discovery-modes-and-empty-check"));
-  return ok;
+  return (al_truthy(ok) ? xafStCliCleanErrors(self) : null);
 }
 
 /** Top-level `alien-fmt` CLI entrypoint dispatching help, self-test, macro discovery, and file formatting. */

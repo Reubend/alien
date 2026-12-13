@@ -1,5 +1,5 @@
-// [Alien pure view (go) | 18 fns, 0 structs | 9 effectful]
-// effects: sys-exec=9
+// [Alien pure view (go) | 20 fns, 0 structs | 11 effectful]
+// effects: sys-exec=16
 package alien
 
 // Alien semantics helpers used below
@@ -119,6 +119,16 @@ func alLen(v any) int64 {
 		return 0
 	}
 }
+func alSub(s any, i, j int64) any {
+	switch x := s.(type) {
+	case string:
+		return x[i:j]
+	case []any:
+		return x[i:j]
+	default:
+		return nil
+	}
+}
 func alStr(x any) string {
 	switch v := x.(type) {
 	case string:
@@ -196,15 +206,23 @@ func xafAtomicScript() string {
 	return alCat("PATH=/usr/bin:/bin; ", xafShPortableFns(), "if [ -L \"$1\" ] || [ ! -f \"$1\" ]; then echo \"alien-fmt: refusing to overwrite symlink or non-regular file: $1\" >&2; exit 1; fi; if [ \"$(st %h -- \"$1\")\" != 1 ]; then echo \"alien-fmt: refusing to rewrite a file with multiple hard links (rename would break the link): $1\" >&2; exit 1; fi; case \"$(st %A -- \"$1\")\" in ??w*) ;; *) echo \"alien-fmt: refusing to overwrite a read-only file: $1\" >&2; exit 1;; esac; d=$(dirname -- \"$1\"); b=$(basename -- \"$1\"); t=$(mktemp -- \"$d/.${b}.fmt.XXXXXX\") || exit 1; cat > \"$t\" && cp_mode \"$1\" \"$t\" && mv_t \"$t\" \"$1\" || { rm -f -- \"$t\"; exit 1; }")
 }
 
-// Atomically replace a regular file in place with formatted output via `xaf-atomic-script`.
+// Print a runtime diagnostic to stderr without a Lisp backtrace and return exit code 1.
+// local
+// !caps: !io
+func xafFail(msg string) int64 {
+	printErr(msg)
+	return 1
+}
+
+// Atomically replace a regular file in place with formatted output via `xaf-atomic-script`, returning (values ok err).
 // !caps: (!fs !exec)
-func xafWriteAtomic(path string, out string) bool {
+func xafWriteAtomic(path string, out string) (any, any) {
 	ex := sysExec([]any{"/bin/sh", "-c", xafAtomicScript(), "_", path}, out)
 	rc := nth(0, ex)
 	if (rc == 0) {
-		return true
+		return true, nil
 	} else {
-		panic(alCat("alien-fmt write error for ", path, ": ", xafTrimRight(nth(2, ex))))
+		return nil, alCat("alien-fmt write error for ", path, ": ", xafTrimRight(nth(2, ex)))
 	}
 }
 
@@ -246,25 +264,24 @@ func xafReadSourceSafe(path string) (any, any) {
 func xafProcessFiles(files XafStrlist, inPlace any, checkOnly any, flags []any, changedCnt int64) int64 {
 	if (files == nil) {
 		if (alTruthy(checkOnly) && (changedCnt > 0)) {
-			panic(alCat("alien-fmt --check: ", alStr(changedCnt), " file(s) need formatting"))
+			return xafFail(alCat("alien-fmt --check: ", alStr(changedCnt), " file(s) need formatting"))
 		} else {
 			return 0
 		}
 	} else {
 		path := alHead(files)
 		if (alTruthy(inPlace) && alTruthy(xafNotRegularP(path))) {
-			panic(alCat("alien-fmt: refusing to format symlink or non-regular file in place: ", path))
+			return xafFail(alCat("alien-fmt: refusing to format symlink or non-regular file in place: ", path))
 		} else {
 			rok, src := xafReadSourceSafe(path)
 			if (rok == nil) {
-				printErr(alCat("alien-fmt: ", src))
-				return 1
+				return xafFail(alCat("alien-fmt: ", src))
 			} else {
 				ok, chg, out := xafFormatSource(src, flags)
 				if (ok == nil) {
-					panic(alCat("alien-fmt parse error in ", path, ": ", chg))
+					return xafFail(alCat("alien-fmt parse error in ", path, ": ", chg))
 				} else if ((!(alEq(src, out))) && (!(alTruthy(xafCheckCommentsPreserved(src, out))))) {
-					panic(alCat("alien-fmt internal error: comment drift in ", path))
+					return xafFail(alCat("alien-fmt internal error: comment drift in ", path))
 				} else if alTruthy(checkOnly) {
 					if alTruthy(chg) {
 						print(alCat("[DIFF] ", path))
@@ -274,9 +291,13 @@ func xafProcessFiles(files XafStrlist, inPlace any, checkOnly any, flags []any, 
 					}
 				} else if alTruthy(inPlace) {
 					if alTruthy(chg) {
-						xafWriteAtomic(path, out)
-						print(alCat("[FMT] ", path, " (", alStr(alLen(src)), " -> ", alStr(alLen(out)), " B)"))
-						return xafProcessFiles(alTail(files), inPlace, checkOnly, flags, alWrap((changedCnt + 1)))
+						wok, werr := xafWriteAtomic(path, out)
+						if (wok == nil) {
+							return xafFail(werr)
+						} else {
+							print(alCat("[FMT] ", path, " (", alStr(alLen(src)), " -> ", alStr(alLen(out)), " B)"))
+							return xafProcessFiles(alTail(files), inPlace, checkOnly, flags, alWrap((changedCnt + 1)))
+						}
 					} else {
 						return xafProcessFiles(alTail(files), inPlace, checkOnly, flags, changedCnt)
 					}
@@ -524,8 +545,72 @@ func xafStSelfTestConflictP(args any) any {
 	), "--self-test cannot be combined with formatting, discovery, or file arguments")
 }
 
+// Checks that parse errors, --check diffs, and discovery parse errors exit 1 cleanly without a Lisp backtrace.
+// local
+// !caps: (!io !fs !exec !try)
+func xafStCliCleanErrors(self string) bool {
+	mk := sysExec([]any{"mktemp", "-d", "/tmp/alien_fmt_ce_XXXXXX"}, "")
+	rawTd := func() any { if (nth(0, mk) == 0) { return nth(1, mk) }; return "" }()
+	td := func() any {
+		n := alLen(rawTd)
+		if ((n > 0) && (alAt(rawTd, alWrap((n - 1))) == 10)) {
+			return alSub(rawTd, 0, alWrap((n - 1)))
+		} else {
+			return rawTd
+		}
+	}()
+	if (alLen(td) == 0) {
+		return nil
+	} else {
+		badF := alCat(td, "/bad.aln")
+		dirtyF := alCat(td, "/dirty.aln")
+		symF := alCat(td, "/sym.aln")
+		_w1 := writeFile(badF, "(def f (x)\n")
+		_w2 := writeFile(dirtyF, "(def f (x) (let ((a 1)) (let ((b 2)) (+ a b))))\n")
+		_ln := sysExec([]any{"/bin/ln", "-s", dirtyF, symF}, "")
+		rBad := sysExec([]any{self, badF}, "")
+		rChk := sysExec([]any{self, "--check", dirtyF}, "")
+		rSym := sysExec([]any{self, "-i", symF}, "")
+		rDsc := sysExec([]any{self, "--discover-macros", badF}, "")
+		_rm := sysExec([]any{"rm", "-rf", "--", td}, "")
+		noBt := func(r any) bool {
+			return ((nth(0, r) == 1) &&
+				(stringFind(nth(2, r), "LispError", 0) < 0) &&
+				(stringFind(nth(2, r), "Backtrace:", 0) < 0))
+		}
+		ok := alAnd(
+			noBt(rBad),
+			func() any {
+				return alAnd(
+					(stringFind(nth(2, rBad), "parse error", 0) >= 0),
+					func() any {
+						return alAnd(
+							noBt(rChk),
+							func() any {
+								return alAnd(
+									(stringFind(nth(1, rChk), "[DIFF]", 0) >= 0),
+									func() any {
+										return alAnd(
+											noBt(rSym),
+											func() any {
+												return alAnd((stringFind(nth(2, rSym), "symlink", 0) >= 0), func() any { return noBt(rDsc) })
+											},
+										)
+									},
+								)
+							},
+						)
+					},
+				)
+			},
+		)
+		print(alCat(func() any { if alTruthy(ok) { return "  [PASS] " }; return "[FAIL] " }(), "cli-clean-exit-1-no-backtrace"))
+		return ok
+	}
+}
+
 // Checks that discovery cannot mask a conflicting check, rewrite, fold, or self-test request.
-// !caps: (!io !fs-ro !exec)
+// !caps: (!io !fs !exec !try)
 func xafStCliDiscoveryModes() any {
 	self := sysReadlink("/proc/self/exe")
 	rCheck := sysExec([]any{self, "--check", "--discover-macros", "unused.aln"}, "")
@@ -618,7 +703,7 @@ func xafStCliDiscoveryModes() any {
 		},
 	)
 	print(alCat(func() any { if alTruthy(ok) { return "  [PASS] " }; return "[FAIL] " }(), "cli-discovery-modes-and-empty-check"))
-	return ok
+	return alAnd(ok, func() any { return xafStCliCleanErrors(self) })
 }
 
 // Top-level `alien-fmt` CLI entrypoint dispatching help, self-test, macro discovery, and file formatting.

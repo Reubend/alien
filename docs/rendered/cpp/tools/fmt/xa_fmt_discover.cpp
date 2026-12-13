@@ -4085,7 +4085,8 @@ template <typename A = AlVal>
   } else {
     const auto [ok, out, top] = xaf_discover_sources(src_pairs, dcfg);
     if (al_is_null(ok)) {
-      throw std::runtime_error(al_str(out));
+      (void)(al_print_err(out));
+      return int64_t{1};
     } else {
       (void)(al_print(out));
       return int64_t{0};

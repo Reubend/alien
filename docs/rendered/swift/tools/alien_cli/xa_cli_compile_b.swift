@@ -939,11 +939,11 @@ func xacValidateObjOutputs(_ opts: XacOpts, _ compiler: String) -> Any {
         return "--wasm-import-memory requires --target wasm32-web (wasm32-unknown-unknown)"
     } else if xacSonameErr(opts) != nil {
         return xacSonameErr(opts)
-    } else if (hdr != nil && primary != nil && (hdr == primary || xacOutputAliasP(hdr, primary))) {
+    } else if (hdr != nil && primary != nil && (xacFsPathsAliasP(hdr, primary)) != nil) {
         return "--emit-header path aliases the primary build output"
-    } else if (mm != nil && primary != nil && (mm == primary || xacOutputAliasP(mm, primary))) {
+    } else if (mm != nil && primary != nil && (xacFsPathsAliasP(mm, primary)) != nil) {
         return "--emit-modulemap path aliases the primary build output"
-    } else if (mm != nil && hdr != nil && (mm == hdr || xacOutputAliasP(mm, hdr))) {
+    } else if (mm != nil && hdr != nil && (xacFsPathsAliasP(mm, hdr)) != nil) {
         return "--emit-modulemap path aliases the --emit-header path"
     } else {
         return nil
@@ -1046,11 +1046,20 @@ private func xacDoCompileSt(_ opts: XacOpts, _ selfDir: String, _ t0: Int64, _ c
                             let compiler = compPair.0
                             let compSt = compPair.1
                             let binary = opts["bin"]
-                            let objErr = xacValidateObjOutputs(opts, compPair.0)
+                            let objErr = xacValidateObjOutputs(opts, compiler)
+                            let binErr = ({
+                                if objErr != nil {
+                                    return nil
+                                } else if xacBuildOutputAliasWithStP(opts, binary, compiler, compSt, fileSt) {
+                                    return "output aliases a compiler input"
+                                } else {
+                                    return xacValidateOutPath(opts, "--out-elf", binary, compiler)
+                                }
+                            }())
                             if objErr != nil {
                                 return xacErrOpts(opts, "compile", objErr, 1, t0)
-                            } else if xacBuildOutputAliasWithStP(opts, binary, compiler, compSt, fileSt) {
-                                return xacErrOpts(opts, "compile", "output aliases a compiler input", 1, t0)
+                            } else if binErr != nil {
+                                return xacErrOpts(opts, "compile", binErr, 1, t0)
                             } else if fileP != nil {
                                 let wr = xacRunStaticWarnings(opts, fileP, t0)
                                 if wr.0 != nil {
@@ -1286,14 +1295,14 @@ func xacLeanSkipChar(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return i
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c == 39 || c == 10 || c == 13) {
             return i
         } else if c == 92 {
             if (i + 1) >= n {
                 return i
             } else {
-                let e1 = s[i + 1]
+                let e1 = s[Int(i + 1)]
                 let closePos = ({
                     if e1 == 120 {
                         return i + 4
@@ -1305,7 +1314,7 @@ func xacLeanSkipChar(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
                         return i + 2
                     }
                 }())
-                if (closePos < n && s[closePos] == 39) {
+                if (closePos < n && s[Int(closePos)] == 39) {
                     return closePos + 1
                 } else {
                     return i
@@ -1326,7 +1335,7 @@ func xacLeanSkipChar(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
                 }
             }())
             let closePos = i + w
-            if (closePos < n && s[closePos] == 39) {
+            if (closePos < n && s[Int(closePos)] == 39) {
                 return closePos + 1
             } else {
                 return i
@@ -1379,7 +1388,7 @@ func xacHasLeanWarningP(_ text: Any) -> Bool {
 func xacLeanSkipLineComment(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return n
-    } else if s[i] == 10 {
+    } else if s[Int(i)] == 10 {
         return i + 1
     } else {
         return xacLeanSkipLineComment(s, i + 1, n)
@@ -1391,10 +1400,10 @@ func xacLeanSkipBlockComment(_ s: String, _ i: Int64, _ n: Int64, _ depth: Int64
     if (i >= n || depth <= 0) {
         return i
     } else {
-        let c = s[i]
-        if (c == 47 && (i + 1) < n && s[i + 1] == 45) {
+        let c = s[Int(i)]
+        if (c == 47 && (i + 1) < n && s[Int(i + 1)] == 45) {
             return xacLeanSkipBlockComment(s, i + 2, n, depth + 1)
-        } else if (c == 45 && (i + 1) < n && s[i + 1] == 47) {
+        } else if (c == 45 && (i + 1) < n && s[Int(i + 1)] == 47) {
             return xacLeanSkipBlockComment(s, i + 2, n, depth - 1)
         } else {
             return xacLeanSkipBlockComment(s, i + 1, n, depth)
@@ -1407,7 +1416,7 @@ func xacLeanSkipStr(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return n
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 34 {
             return i + 1
         } else if c == 92 {
@@ -1423,7 +1432,7 @@ func xacLeanSkipInterpStr(_ s: String, _ i: Int64, _ n: Int64) -> (Bool, Int64) 
     if i >= n {
         return (nil, n)
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 34 {
             return (nil, i + 1)
         } else if c == 92 {
@@ -1438,7 +1447,7 @@ func xacLeanSkipInterpStr(_ s: String, _ i: Int64, _ n: Int64) -> (Bool, Int64) 
 
 /// Count leading '#' delimiters of a Lean 4 raw string literal r#"..."#.
 func xacLeanCountHashes(_ s: String, _ i: Int64, _ n: Int64, _ cnt: Int64) -> (Int64, Int64) {
-    if (i < n && s[i] == 35) {
+    if (i < n && s[Int(i)] == 35) {
         return xacLeanCountHashes(s, i + 1, n, cnt + 1)
     } else {
         return (cnt, i)
@@ -1451,7 +1460,7 @@ func xacLeanMatchHashesP(_ s: String, _ i: Int64, _ n: Int64, _ rem: Int64) -> B
         return true
     } else if i >= n {
         return nil
-    } else if s[i] == 35 {
+    } else if s[Int(i)] == 35 {
         return xacLeanMatchHashesP(s, i + 1, n, rem - 1)
     } else {
         return nil
@@ -1462,7 +1471,7 @@ func xacLeanMatchHashesP(_ s: String, _ i: Int64, _ n: Int64, _ rem: Int64) -> B
 func xacLeanSkipRawStr(_ s: String, _ i: Int64, _ n: Int64, _ hashes: Int64) -> Int64 {
     if i >= n {
         return n
-    } else if (s[i] == 34 && xacLeanMatchHashesP(s, i + 1, n, hashes)) {
+    } else if (s[Int(i)] == 34 && xacLeanMatchHashesP(s, i + 1, n, hashes)) {
         return (i + 1) + hashes
     } else {
         return xacLeanSkipRawStr(s, i + 1, n, hashes)
@@ -1471,7 +1480,7 @@ func xacLeanSkipRawStr(_ s: String, _ i: Int64, _ n: Int64, _ hashes: Int64) -> 
 
 /// Scan to the end of a Lean 4 identifier token starting at index i.
 func xacLeanScanIdentEnd(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
-    if (i < n && xacLeanIdentCharP(s[i])) {
+    if (i < n && xacLeanIdentCharP(s[Int(i)])) {
         return xacLeanScanIdentEnd(s, i + 1, n)
     } else {
         return i
@@ -1507,7 +1516,7 @@ func xacIsWs(_ cc: Int64) -> Bool {
 /// Skip whitespace and `;...\n` comments in raw Alien source bytes.
 private func xacFsSkipWs(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     let p = bytesSkipWs(s, i)
-    if (p < n && s[p] == 59) {
+    if (p < n && s[Int(p)] == 59) {
         let nl = bytesFindByte(s, p + 1, 10)
         if nl < 0 {
             return n
@@ -1524,7 +1533,7 @@ private func xacFsSkipLit(_ s: String, _ i: Int64, _ n: Int64, _ q: Int64) -> In
     if i >= n {
         return -1
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 92 {
             if (i + 1) < n {
                 return xacFsSkipLit(s, i + 2, n, q)
@@ -1544,7 +1553,7 @@ private func xacFsSkipBalanced(_ s: String, _ i: Int64, _ n: Int64, _ depth: Int
     if i >= n {
         return -1
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c == 32 || c == 9 || c == 10 || c == 13) {
             return xacFsSkipBalanced(s, bytesSkipWs(s, i), n, depth)
         } else if c == 59 {
@@ -1577,15 +1586,15 @@ private func xacFsSkipBalanced(_ s: String, _ i: Int64, _ n: Int64, _ depth: Int
                 return xacFsSkipBalanced(s, i + 1, n, depth - 1)
             }
         } else if (c == 39 || c == 96 || c == 44) {
-            let j = ((c == 44 && (i + 1) < n && s[i + 1] == 64) ? i + 2 : i + 1)
+            let j = ((c == 44 && (i + 1) < n && s[Int(i + 1)] == 64) ? i + 2 : i + 1)
             let q = xacFsSkipWs(s, j, n)
-            if (q >= n || s[q] == 41) {
+            if (q >= n || s[Int(q)] == 41) {
                 return -1
             } else {
                 return xacFsSkipBalanced(s, j, n, depth)
             }
         } else if c == 35 {
-            if ((i + 1) < n && s[i + 1] == 40) {
+            if ((i + 1) < n && s[Int(i + 1)] == 40) {
                 return xacFsSkipBalanced(s, i + 2, n, depth + 1)
             } else {
                 let e = bytesScanAtom(s, i)
@@ -1612,7 +1621,7 @@ private func xacFsSkipDatum(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if p >= n {
         return -1
     } else {
-        let c = s[p]
+        let c = s[Int(p)]
         if c == 41 {
             return -1
         } else if c == 40 {
@@ -1624,9 +1633,9 @@ private func xacFsSkipDatum(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
         } else if (c == 39 || c == 96) {
             return xacFsSkipDatum(s, p + 1, n)
         } else if c == 44 {
-            let nx = (((p + 1) < n && s[p + 1] == 64) ? p + 2 : p + 1)
+            let nx = (((p + 1) < n && s[Int(p + 1)] == 64) ? p + 2 : p + 1)
             return xacFsSkipDatum(s, nx, n)
-        } else if (c == 35 && (p + 1) < n && s[p + 1] == 40) {
+        } else if (c == 35 && (p + 1) < n && s[Int(p + 1)] == 40) {
             return xacFsSkipBalanced(s, p + 2, n, 1)
         } else {
             let e = bytesScanAtom(s, p)
@@ -1660,7 +1669,7 @@ private func xacFsModBody(_ s: String, _ i: Int64, _ n: Int64, _ curMod: String,
     if p >= n {
         return ["fallback", 0, nil, nil]
     } else {
-        let c = s[p]
+        let c = s[Int(p)]
         if c == 41 {
             return ["ok", p + 1, seen, impsRev]
         } else if c == 40 {
@@ -1668,7 +1677,7 @@ private func xacFsModBody(_ s: String, _ i: Int64, _ n: Int64, _ curMod: String,
             if hp >= n {
                 return ["fallback", 0, nil, nil]
             } else {
-                let hc = s[hp]
+                let hc = s[Int(hp)]
                 if hc == 124 {
                     return ["fallback", 0, nil, nil]
                 } else if (hc == 41 || hc == 40 || hc == 34 || hc == 39 || hc == 96 || hc == 44 || hc == 35) {
@@ -1725,7 +1734,7 @@ private func xacFsTop(_ s: String, _ i: Int64, _ n: Int64, _ inlines: XacStrset,
     if p >= n {
         return ["ok", inlines, reverse(impsRev), (topCnt == 1 && firstMod)]
     } else {
-        let c = s[p]
+        let c = s[Int(p)]
         if c == 41 {
             return ["fallback", nil, nil, nil]
         } else if c == 40 {
@@ -1733,7 +1742,7 @@ private func xacFsTop(_ s: String, _ i: Int64, _ n: Int64, _ inlines: XacStrset,
             if hp >= n {
                 return ["fallback", nil, nil, nil]
             } else {
-                let hc = s[hp]
+                let hc = s[Int(hp)]
                 if hc == 124 {
                     return ["fallback", nil, nil, nil]
                 } else if (hc == 41 || hc == 40 || hc == 34 || hc == 39 || hc == 96 || hc == 44 || hc == 35) {
@@ -1763,7 +1772,7 @@ private func xacFsTop(_ s: String, _ i: Int64, _ n: Int64, _ inlines: XacStrset,
                         }
                     } else if hd == "module" {
                         let np = xacFsSkipWs(s, he, n)
-                        let nc = (np < n ? s[np] : 0)
+                        let nc = (np < n ? s[Int(np)] : 0)
                         if (np >= n || xacIsDelim(nc) || nc == 34 || nc == 124 || nc == 39 || nc == 96 || nc == 44) {
                             return ["fallback", nil, nil, nil]
                         } else {
@@ -1848,7 +1857,7 @@ func xacSkipStrBytes(_ s: String, _ idx: Int64, _ n: Int64) -> Int64 {
     if idx >= n {
         return n
     } else {
-        let cc = s[idx]
+        let cc = s[Int(idx)]
         if cc == 34 {
             return idx + 1
         } else if (cc == 92 && (idx + 1) < n) {

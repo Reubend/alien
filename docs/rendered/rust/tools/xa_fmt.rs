@@ -1,5 +1,5 @@
-// [Alien pure view (rust) | 18 fns, 0 structs | 9 effectful]
-// effects: sys-exec=9
+// [Alien pure view (rust) | 20 fns, 0 structs | 11 effectful]
+// effects: sys-exec=16
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -54,15 +54,23 @@ pub fn xaf_atomic_script() -> String {
     concat("PATH=/usr/bin:/bin; ", xaf_sh_portable_fns(), "if [ -L \"$1\" ] || [ ! -f \"$1\" ]; then echo \"alien-fmt: refusing to overwrite symlink or non-regular file: $1\" >&2; exit 1; fi; if [ \"$(st %h -- \"$1\")\" != 1 ]; then echo \"alien-fmt: refusing to rewrite a file with multiple hard links (rename would break the link): $1\" >&2; exit 1; fi; case \"$(st %A -- \"$1\")\" in ??w*) ;; *) echo \"alien-fmt: refusing to overwrite a read-only file: $1\" >&2; exit 1;; esac; d=$(dirname -- \"$1\"); b=$(basename -- \"$1\"); t=$(mktemp -- \"$d/.${b}.fmt.XXXXXX\") || exit 1; cat > \"$t\" && cp_mode \"$1\" \"$t\" && mv_t \"$t\" \"$1\" || { rm -f -- \"$t\"; exit 1; }")
 }
 
-/// Atomically replace a regular file in place with formatted output via `xaf-atomic-script`.
+/// Print a runtime diagnostic to stderr without a Lisp backtrace and return exit code 1.
+// local
+// !caps: !io
+fn xaf_fail(msg: String) -> i64 {
+    print_err(msg);
+    1
+}
+
+/// Atomically replace a regular file in place with formatted output via `xaf-atomic-script`, returning (values ok err).
 // !caps: (!fs !exec)
-pub fn xaf_write_atomic(path: String, out: String) -> bool {
+pub fn xaf_write_atomic(path: String, out: String) -> Val {
     let ex = sys_exec(vec!["/bin/sh", "-c", xaf_atomic_script(), "_", path], out);
     let rc = nth(0, ex);
     if (rc == 0) {
-        true
+        (true, None)
     } else {
-        panic!("{}", concat("alien-fmt write error for ", path, ": ", xaf_trim_right(nth(2, ex))));
+        (None, concat("alien-fmt write error for ", path, ": ", xaf_trim_right(nth(2, ex))))
     }
 }
 
@@ -104,25 +112,24 @@ pub fn xaf_read_source_safe(path: String) -> Val {
 pub fn xaf_process_files(files: XafStrlist, in_place: Val, check_only: Val, flags: Vec<Val>, changed_cnt: i64) -> i64 {
     if files.is_none() {
         if (al_truthy(&(check_only)) && (changed_cnt > 0)) {
-            panic!("{}", concat("alien-fmt --check: ", changed_cnt.to_string(), " file(s) need formatting"));
+            xaf_fail(concat("alien-fmt --check: ", changed_cnt.to_string(), " file(s) need formatting"))
         } else {
             0
         }
     } else {
         let path = head(files);
         if (al_truthy(&(in_place)) && al_truthy(&(xaf_not_regular_p(path)))) {
-            panic!("{}", concat("alien-fmt: refusing to format symlink or non-regular file in place: ", path));
+            xaf_fail(concat("alien-fmt: refusing to format symlink or non-regular file in place: ", path))
         } else {
             let (rok, src) = xaf_read_source_safe(path);
             if rok.is_none() {
-                print_err(concat("alien-fmt: ", src));
-                1
+                xaf_fail(concat("alien-fmt: ", src))
             } else {
                 let (ok, chg, out) = xaf_format_source(src, flags);
                 if ok.is_none() {
-                    panic!("{}", concat("alien-fmt parse error in ", path, ": ", chg));
+                    xaf_fail(concat("alien-fmt parse error in ", path, ": ", chg))
                 } else if ((!(al_eq(src, out))) && (!(al_truthy(&(xaf_check_comments_preserved(src, out)))))) {
-                    panic!("{}", concat("alien-fmt internal error: comment drift in ", path));
+                    xaf_fail(concat("alien-fmt internal error: comment drift in ", path))
                 } else if al_truthy(&(check_only)) {
                     if al_truthy(&(chg)) {
                         print(concat("[DIFF] ", path));
@@ -132,9 +139,13 @@ pub fn xaf_process_files(files: XafStrlist, in_place: Val, check_only: Val, flag
                     }
                 } else if al_truthy(&(in_place)) {
                     if al_truthy(&(chg)) {
-                        xaf_write_atomic(path, out);
-                        print(concat("[FMT] ", path, " (", src.len().to_string(), " -> ", out.len().to_string(), " B)"));
-                        xaf_process_files(tail(files), in_place, check_only, flags, al_wrap((changed_cnt + 1)))
+                        let (wok, werr) = xaf_write_atomic(path, out);
+                        if wok.is_none() {
+                            xaf_fail(werr)
+                        } else {
+                            print(concat("[FMT] ", path, " (", src.len().to_string(), " -> ", out.len().to_string(), " B)"));
+                            xaf_process_files(tail(files), in_place, check_only, flags, al_wrap((changed_cnt + 1)))
+                        }
                     } else {
                         xaf_process_files(tail(files), in_place, check_only, flags, changed_cnt)
                     }
@@ -322,8 +333,68 @@ pub fn xaf_st_self_test_conflict_p(args: Val) -> Val {
     (xaf_cli_mode_error(al_at(cfg, 0), al_at(cfg, 1), al_at(cfg, 2), al_at(cfg, 3), al_at(cfg, 5), al_at(cfg, 4)) == "--self-test cannot be combined with formatting, discovery, or file arguments")
 }
 
+/// Checks that parse errors, --check diffs, and discovery parse errors exit 1 cleanly without a Lisp backtrace.
+// local
+// !caps: (!io !fs !exec !try)
+fn xaf_st_cli_clean_errors(self_: String) -> bool {
+    let mk = sys_exec(vec!["mktemp", "-d", "/tmp/alien_fmt_ce_XXXXXX"], "");
+    let raw_td = (if (nth(0, mk) == 0) { nth(1, mk) } else { "" });
+    let td = {
+        let n = raw_td.len();
+        if ((n > 0) && (al_at(raw_td, al_wrap((n - 1))) == 10)) {
+            (&raw_td[0..al_wrap((n - 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+        } else {
+            raw_td
+        }
+    };
+    if (td.len() == 0) {
+        None
+    } else {
+        let bad_f = concat(td, "/bad.aln");
+        let dirty_f = concat(td, "/dirty.aln");
+        let sym_f = concat(td, "/sym.aln");
+        let _w1 = write_file(bad_f, "(def f (x)\n");
+        let _w2 = write_file(dirty_f, "(def f (x) (let ((a 1)) (let ((b 2)) (+ a b))))\n");
+        let _ln = sys_exec(vec!["/bin/ln", "-s", dirty_f, sym_f], "");
+        let r_bad = sys_exec(vec![self_, bad_f], "");
+        let r_chk = sys_exec(vec![self_, "--check", dirty_f], "");
+        let r_sym = sys_exec(vec![self_, "-i", sym_f], "");
+        let r_dsc = sys_exec(vec![self_, "--discover-macros", bad_f], "");
+        let _rm = sys_exec(vec!["rm", "-rf", "--", td], "");
+        let no_bt = (|r: Val| -> bool {
+            (
+                (nth(0, r) == 1) &&
+                ((string_find(nth(2, r), "LispError", 0) < 0) && (string_find(nth(2, r), "Backtrace:", 0) < 0))
+            )
+        });
+        let ok = if al_truthy(&(no_bt(r_bad))) {
+            if (string_find(nth(2, r_bad), "parse error", 0) >= 0) {
+                if al_truthy(&(no_bt(r_chk))) {
+                    if (string_find(nth(1, r_chk), "[DIFF]", 0) >= 0) {
+                        if al_truthy(&(no_bt(r_sym))) {
+                            (if (string_find(nth(2, r_sym), "symlink", 0) >= 0) { no_bt(r_dsc) } else { None })
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        print(concat((if al_truthy(&(ok)) { "  [PASS] " } else { "[FAIL] " }), "cli-clean-exit-1-no-backtrace"));
+        ok
+    }
+}
+
 /// Checks that discovery cannot mask a conflicting check, rewrite, fold, or self-test request.
-// !caps: (!io !fs-ro !exec)
+// !caps: (!io !fs !exec !try)
 pub fn xaf_st_cli_discovery_modes() -> Val {
     let self_ = sys_readlink("/proc/self/exe");
     let r_check = sys_exec(vec![self_, "--check", "--discover-macros", "unused.aln"], "");
@@ -402,7 +473,7 @@ pub fn xaf_st_cli_discovery_modes() -> Val {
         None
     };
     print(concat((if al_truthy(&(ok)) { "  [PASS] " } else { "[FAIL] " }), "cli-discovery-modes-and-empty-check"));
-    ok
+    (if al_truthy(&(ok)) { xaf_st_cli_clean_errors(self_) } else { None })
 }
 
 /// Top-level `alien-fmt` CLI entrypoint dispatching help, self-test, macro discovery, and file formatting.

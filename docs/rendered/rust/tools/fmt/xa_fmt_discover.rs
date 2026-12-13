@@ -2752,7 +2752,8 @@ pub fn xaf_discover_files(files: XafStrlist, dcfg: Vec<Val>) -> i64 {
     } else {
         let (ok, out, top) = xaf_discover_sources(src_pairs, dcfg);
         if ok.is_none() {
-            panic!("{}", out);
+            print_err(out);
+            1
         } else {
             print(out);
             0

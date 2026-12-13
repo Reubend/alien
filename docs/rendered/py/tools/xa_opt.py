@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 19 fns, 0 structs | 11 effectful]
+# [Alien pure view (python) | 19 fns, 0 structs | 12 effectful]
 # effects: sys-exec=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -225,22 +225,35 @@ def xao_validate_out_path(flag: str, out_path):
             else:
                 return None
 
-# Lexically normalize path `p` by collapsing repeated `/` and `.` segments for non-existent path alias detection.
+# Lexically normalize path `p`, collapsing repeated `/`, `.`, and `..` segments for non-existent path alias detection.
 # local
-def xao_norm_path_loop(p: str, i: int, n: int, seg_start: int, acc: list[str]) -> list[str]:
+def xao_norm_path_loop(p: str, i: int, n: int, seg_start: int, abs_p: bool, acc: list[str]) -> list[str]:
     if (i > n):
         return reverse(acc)
     elif ((i < n) and (not al_num_eq(al_at(p, i), 47))):
-        return xao_norm_path_loop(p, al_wrap((i + 1)), n, seg_start, acc)
+        return xao_norm_path_loop(p, al_wrap((i + 1)), n, seg_start, abs_p, acc)
     else:
         seg = al_sub(p, seg_start, i)
-        return xao_norm_path_loop(p, al_wrap((i + 1)), n, al_wrap((i + 1)), (acc if (al_num_eq(al_len(seg), 0) or al_equal(seg, ".")) else cons(seg, acc)))
+        return xao_norm_path_loop(p, al_wrap((i + 1)), n, al_wrap((i + 1)), abs_p, (acc if (al_num_eq(al_len(seg), 0) or al_equal(seg, ".")) else ((tail(acc) if (pairp(acc) and (not al_equal(head(acc), ".."))) else (acc if al_truthy(abs_p) else cons("..", acc))) if al_equal(seg, "..") else cons(seg, acc))))
 
-# Return a canonically formatted lexical path for comparing two output paths before either exists.
+# Return a canonically formatted lexical path (anchored at CWD when relative) for comparing output paths before either exists.
 # local
+# !caps: (!fs-ro !try)
 def xao_norm_path(p: str) -> str:
-    abs_p = (al_bool((al_len(p) > 0)) and al_bool(al_num_eq(al_at(p, 0), 47)))
-    segs = xao_norm_path_loop(p, 0, al_len(p), 0, None)
+    raw_abs = (al_bool((al_len(p) > 0)) and al_bool(al_num_eq(al_at(p, 0), 47)))
+    cr = (None if al_truthy(raw_abs) else xa_try((lambda : sys_getcwd())))
+    cwd = (
+        al_at(cr, 1)
+        if (vecp(cr) and
+            al_eq(al_at(cr, 0), sym("ok")) and
+            stringp(al_at(cr, 1)) and
+            (al_len(al_at(cr, 1)) > 0) and
+            al_num_eq(al_at(al_at(cr, 1), 0), 47))
+        else None
+    )
+    full = ((cwd + "/" + p) if ((not al_truthy(raw_abs)) and (not (cwd is None))) else p)
+    abs_p = (raw_abs if al_truthy(raw_abs) else al_bool((not (cwd is None))))
+    segs = xao_norm_path_loop(full, 0, al_len(full), 0, abs_p, None)
     joined = string_join(segs, "/")
     if al_truthy(abs_p):
         return ("/" + joined)

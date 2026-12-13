@@ -3284,7 +3284,8 @@ func xafDiscoverFiles(files XafStrlist, dcfg []any) int64 {
 	} else {
 		ok, out, _ := xafDiscoverSources(srcPairs, dcfg)
 		if (ok == nil) {
-			panic(out)
+			printErr(out)
+			return 1
 		} else {
 			print(out)
 			return 0

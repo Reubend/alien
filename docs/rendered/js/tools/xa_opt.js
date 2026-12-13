@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 19 fns, 0 structs | 11 effectful]
+// [Alien pure view (js) | 19 fns, 0 structs | 12 effectful]
 // effects: sys-exec=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -285,26 +285,46 @@ function xaoValidateOutPath(flag, outPath) {
   }
 }
 
-/** Lexically normalize path `p` by collapsing repeated `/` and `.` segments for non-existent path alias detection. */
+/** Lexically normalize path `p`, collapsing repeated `/`, `.`, and `..` segments for non-existent path alias detection. */
 // local
-/** @param {string} p @param {bigint} i @param {bigint} n @param {bigint} segStart @param {readonly string[]} acc @returns {readonly string[]} */
-function xaoNormPathLoop(p, i, n, segStart, acc) {
+/** @param {string} p @param {bigint} i @param {bigint} n @param {bigint} segStart @param {boolean} absP @param {readonly string[]} acc @returns {readonly string[]} */
+function xaoNormPathLoop(p, i, n, segStart, absP, acc) {
   if ((i > n)) {
     return reverse(acc);
   } else if (((i < n) && (!(al_at(p, i) === 47n)))) {
-    return xaoNormPathLoop(p, al_wrap((i + 1n)), n, segStart, acc);
+    return xaoNormPathLoop(p, al_wrap((i + 1n)), n, segStart, absP, acc);
   } else {
     const seg = al_sub(p, segStart, i);
-    return xaoNormPathLoop(p, al_wrap((i + 1n)), n, al_wrap((i + 1n)), (((al_len(seg) === 0n) || al_equal(seg, ".")) ? acc : cons(seg, acc)));
+    return xaoNormPathLoop(p, al_wrap((i + 1n)), n, al_wrap((i + 1n)), absP, (((al_len(seg) === 0n) || al_equal(seg, ".")) ? acc : (al_equal(seg, "..") ? ((pairp(acc) && (!(al_equal(head(acc), "..")))) ? tail(acc) : (al_truthy(absP) ? acc : cons("..", acc))) : cons(seg, acc))));
   }
 }
 
-/** Return a canonically formatted lexical path for comparing two output paths before either exists. */
+/** Return a canonically formatted lexical path (anchored at CWD when relative) for comparing output paths before either exists. */
 // local
-/** @param {string} p @returns {string} */
+/** @param {string} p @caps (!fs-ro !try) @returns {string} */
 function xaoNormPath(p) {
-  const absP = (al_bool((al_len(p) > 0n)) && al_bool((al_at(p, 0n) === 47n)));
-  const segs = xaoNormPathLoop(p, 0n, al_len(p), 0n, null);
+  const rawAbs = (al_bool((al_len(p) > 0n)) && al_bool((al_at(p, 0n) === 47n)));
+  const cr = (
+    al_truthy(rawAbs)
+      ? null
+      : xaTry(
+        (() => {
+          return sysGetcwd();
+        })
+      )
+  );
+  const cwd = (
+    (vecp(cr) &&
+      al_eq(al_at(cr, 0n), sym("ok")) &&
+      stringp(al_at(cr, 1n)) &&
+      (al_len(al_at(cr, 1n)) > 0n) &&
+      (al_at(al_at(cr, 1n), 0n) === 47n))
+      ? al_at(cr, 1n)
+      : null
+  );
+  const full = (((!al_truthy(rawAbs)) && (!(cwd === null))) ? (cwd + "/" + p) : p);
+  const absP = (al_truthy(rawAbs) ? rawAbs : al_bool((!(cwd === null))));
+  const segs = xaoNormPathLoop(full, 0n, al_len(full), 0n, absP, null);
   const joined = stringJoin(segs, "/");
   if (al_truthy(absP)) {
     return ("/" + joined);

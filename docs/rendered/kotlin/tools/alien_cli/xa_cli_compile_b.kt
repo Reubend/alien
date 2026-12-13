@@ -921,13 +921,13 @@ fun xacValidateObjOutputs(opts: XacOpts, compiler: String): Any? {
         xacSonameErr(opts) != null -> {
             return xacSonameErr(opts)
         }
-        (hdr != null && primary != null && (hdr == primary || xacOutputAliasP(hdr, primary))) -> {
+        (hdr != null && primary != null && (xacFsPathsAliasP(hdr, primary)) != null) -> {
             return "--emit-header path aliases the primary build output"
         }
-        (mm != null && primary != null && (mm == primary || xacOutputAliasP(mm, primary))) -> {
+        (mm != null && primary != null && (xacFsPathsAliasP(mm, primary)) != null) -> {
             return "--emit-modulemap path aliases the primary build output"
         }
-        (mm != null && hdr != null && (mm == hdr || xacOutputAliasP(mm, hdr))) -> {
+        (mm != null && hdr != null && (xacFsPathsAliasP(mm, hdr)) != null) -> {
             return "--emit-modulemap path aliases the --emit-header path"
         }
         else -> {
@@ -1046,13 +1046,26 @@ private fun xacDoCompileSt(opts: XacOpts, selfDir: String, t0: Long, cachedFileS
                                 val compiler = compPair.first
                                 val compSt = compPair.second
                                 val binary = opts["bin"]
-                                val objErr = xacValidateObjOutputs(opts, compPair.first)
+                                val objErr = xacValidateObjOutputs(opts, compiler)
+                                val binErr = run {
+                                    when {
+                                        objErr != null -> {
+                                            null
+                                        }
+                                        xacBuildOutputAliasWithStP(opts, binary, compiler, compSt, fileSt) -> {
+                                            "output aliases a compiler input"
+                                        }
+                                        else -> {
+                                            xacValidateOutPath(opts, "--out-elf", binary, compiler)
+                                        }
+                                    }
+                                }
                                 when {
                                     objErr != null -> {
                                         xacErrOpts(opts, "compile", objErr, 1L, t0)
                                     }
-                                    xacBuildOutputAliasWithStP(opts, binary, compiler, compSt, fileSt) -> {
-                                        xacErrOpts(opts, "compile", "output aliases a compiler input", 1L, t0)
+                                    binErr != null -> {
+                                        xacErrOpts(opts, "compile", binErr, 1L, t0)
                                     }
                                     fileP != null -> {
                                         val wr = xacRunStaticWarnings(opts, fileP, t0)

@@ -2781,7 +2781,8 @@ export function xafDiscoverFiles(files: XafStrlist, dcfg: readonly unknown[]): b
   } else {
     const [ok, out, top] = xafDiscoverSources(srcPairs, dcfg);
     if ((ok === null)) {
-      throw new Error(out);
+      printErr(out);
+      return 1n;
     } else {
       print(out);
       return 0n;

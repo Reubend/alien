@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 19 fns, 0 structs | 11 effectful]
+// [Alien pure view (go) | 19 fns, 0 structs | 12 effectful]
 // effects: sys-exec=1
 package alien
 
@@ -406,13 +406,13 @@ func xaoValidateOutPath(flag string, outPath any) any {
 	}
 }
 
-// Lexically normalize path `p` by collapsing repeated `/` and `.` segments for non-existent path alias detection.
+// Lexically normalize path `p`, collapsing repeated `/`, `.`, and `..` segments for non-existent path alias detection.
 // local
-func xaoNormPathLoop(p string, i int64, n int64, segStart int64, acc []string) []string {
+func xaoNormPathLoop(p string, i int64, n int64, segStart int64, absP bool, acc []string) []string {
 	if (i > n) {
 		return reverse(acc)
 	} else if ((i < n) && (!(alAt(p, i) == 47))) {
-		return xaoNormPathLoop(p, alWrap((i + 1)), n, segStart, acc)
+		return xaoNormPathLoop(p, alWrap((i + 1)), n, segStart, absP, acc)
 	} else {
 		seg := alSub(p, segStart, i)
 		return xaoNormPathLoop(
@@ -420,16 +420,56 @@ func xaoNormPathLoop(p string, i int64, n int64, segStart int64, acc []string) [
 			alWrap((i + 1)),
 			n,
 			alWrap((i + 1)),
-			func() any { if ((alLen(seg) == 0) || alEqual(seg, ".")) { return acc }; return alCons(seg, acc) }(),
+			absP,
+			func() any {
+				if ((alLen(seg) == 0) || alEqual(seg, ".")) {
+					return acc
+				} else if alEqual(seg, "..") {
+					if (pairp(acc) && (!(alEqual(alHead(acc), "..")))) {
+						return alTail(acc)
+					} else if alTruthy(absP) {
+						return acc
+					} else {
+						return alCons("..", acc)
+					}
+				} else {
+					return alCons(seg, acc)
+				}
+			}(),
 		)
 	}
 }
 
-// Return a canonically formatted lexical path for comparing two output paths before either exists.
+// Return a canonically formatted lexical path (anchored at CWD when relative) for comparing output paths before either exists.
 // local
+// !caps: (!fs-ro !try)
 func xaoNormPath(p string) string {
-	absP := ((alLen(p) > 0) && (alAt(p, 0) == 47))
-	segs := xaoNormPathLoop(p, 0, alLen(p), 0, nil)
+	rawAbs := ((alLen(p) > 0) && (alAt(p, 0) == 47))
+	cr := func() any {
+		if alTruthy(rawAbs) {
+			return nil
+		} else {
+			return xaTry(
+				func() any {
+					return sysGetcwd()
+				},
+			)
+		}
+	}()
+	cwd := func() any {
+		if (vecp(cr) &&
+			alEq(alAt(cr, 0), alSym("ok")) &&
+			stringp(alAt(cr, 1)) &&
+			(alLen(alAt(cr, 1)) > 0) &&
+			(alAt(alAt(cr, 1), 0) == 47)) {
+			return alAt(cr, 1)
+		} else {
+			return nil
+		}
+	}()
+	full := func() any { if ((!alTruthy(rawAbs)) && (!(cwd == nil))) { return alCat(cwd, "/", p) }; return p }()
+	absP := alOr(rawAbs, func() any { return (!(cwd == nil)) })
+	segs := xaoNormPathLoop(full, 0, alLen(full), 0, absP, nil)
 	joined := stringJoin(segs, "/")
 	if alTruthy(absP) {
 		return alCat("/", joined)

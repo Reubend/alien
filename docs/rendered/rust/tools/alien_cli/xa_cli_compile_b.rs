@@ -1076,17 +1076,11 @@ pub fn xac_validate_obj_outputs(opts: XacOpts, compiler: String) -> Val {
         "--wasm-import-memory requires --target wasm32-web (wasm32-unknown-unknown)"
     } else if (!xac_soname_err(opts).is_none()) {
         xac_soname_err(opts)
-    } else if ((!hdr.is_none()) &&
-        (!primary.is_none()) &&
-        ((hdr == primary) || al_truthy(&(xac_output_alias_p(hdr, primary))))) {
+    } else if ((!hdr.is_none()) && (!primary.is_none()) && al_truthy(&(xac_fs_paths_alias_p(hdr, primary)))) {
         "--emit-header path aliases the primary build output"
-    } else if ((!mm.is_none()) &&
-        (!primary.is_none()) &&
-        ((mm == primary) || al_truthy(&(xac_output_alias_p(mm, primary))))) {
+    } else if ((!mm.is_none()) && (!primary.is_none()) && al_truthy(&(xac_fs_paths_alias_p(mm, primary)))) {
         "--emit-modulemap path aliases the primary build output"
-    } else if ((!mm.is_none()) &&
-        (!hdr.is_none()) &&
-        ((mm == hdr) || al_truthy(&(xac_output_alias_p(mm, hdr))))) {
+    } else if ((!mm.is_none()) && (!hdr.is_none()) && al_truthy(&(xac_fs_paths_alias_p(mm, hdr)))) {
         "--emit-modulemap path aliases the --emit-header path"
     } else {
         None
@@ -1204,11 +1198,12 @@ fn xac_do_compile_st(opts: XacOpts, self_dir: String, t0: i64, cached_file_st: V
                             let compiler = head(comp_pair);
                             let comp_st = tail(comp_pair);
                             let binary = opts.get("bin");
-                            let obj_err = xac_validate_obj_outputs(opts, head(comp_pair));
+                            let obj_err = xac_validate_obj_outputs(opts, compiler);
+                            let bin_err = (if (!obj_err.is_none()) { None } else { (if al_truthy(&(xac_build_output_alias_with_st_p(opts, binary, compiler, comp_st, file_st))) { "output aliases a compiler input" } else { xac_validate_out_path(opts, "--out-elf", binary, compiler) }) });
                             if (!obj_err.is_none()) {
                                 xac_err_opts(opts, "compile", obj_err, 1, t0)
-                            } else if al_truthy(&(xac_build_output_alias_with_st_p(opts, binary, compiler, comp_st, file_st))) {
-                                xac_err_opts(opts, "compile", "output aliases a compiler input", 1, t0)
+                            } else if (!bin_err.is_none()) {
+                                xac_err_opts(opts, "compile", bin_err, 1, t0)
                             } else if al_truthy(&(file_p)) {
                                 let wr = xac_run_static_warnings(opts, file_p, t0);
                                 if al_truthy(&(head(wr))) {

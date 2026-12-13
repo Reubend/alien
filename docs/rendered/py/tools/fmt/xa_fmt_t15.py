@@ -338,17 +338,18 @@ def xaf_t15_emit_where_hdr(src, nd, col):
             return xaf_emit_close(("(" + pre_s + " " + w_s + " " + c0_same + rest_s), trail, on_same_col)
         else:
             wcol = al_wrap((col + 2))
+            open_p = ("(\n" if ((pre_inl is None) and (not (pre is None))) else "(")
             wtr = xaf_emit_triv(xaf_item_triv(w_it), wcol, None)
             if ((al_len(xaf_item_eol(w_it)) > 0) or (not (xaf_item_triv(c0) is None))):
                 ccol = al_wrap((wcol + 2))
                 all_s = xaf_t15_emit_where_ctrs(src, ctrs, ccol, None)
-                return xaf_emit_close(("(" + pre_s + "\n" + wtr + xaf_spaces(wcol) + w_s + all_s), trail, ccol)
+                return xaf_emit_close((open_p + pre_s + "\n" + wtr + xaf_spaces(wcol) + w_s + all_s), trail, ccol)
             else:
                 ccol = al_wrap((wcol + al_wrap((al_len(w_s) + 1))))
                 c0_s = xaf_t18b_emit_trait_hdr_item(src, c0, ccol)
                 rest_s = xaf_t15_emit_where_ctrs(src, tail(ctrs), ccol, None)
                 return xaf_emit_close(
-                    ("(" + pre_s + "\n" + wtr + xaf_spaces(wcol) + w_s + " " + c0_s + rest_s),
+                    (open_p + pre_s + "\n" + wtr + xaf_spaces(wcol) + w_s + " " + c0_s + rest_s),
                     trail,
                     ccol
                 )
@@ -446,6 +447,12 @@ def xaf_st_t15_records():
         xaf_st_cmt_ok(
             "t15-where-eol-and-c0-leading-comments-preserved",
             ("(def (load-a s :where ; where eol\n" + "  (Store s\n" + "    (!io !fs))\n" + "  (Show s)) ((x s)) -> str\n" + "  (store-get x))\n" + "(def (load-b s :where\n" + "  ; c0 leading\n" + "  (Show s)\n" + "  (Store s\n" + "    (!io !fs))) ((x s)) -> str\n" + "  (store-get x))\n"),
+            all
+        ),
+        xaf_st_case(
+            "t15-where-pre-comment-breaks-after-open-paren",
+            ("(def (load-a s ; cmt\n" + "  :where (Store s\n" + "    (!io !fs))) ((x s)) -> str\n" + "  (store-get x))\n"),
+            ("(def (\n" + "       load-a\n" + "       s ; cmt\n" + "       :where (Store s (!io !fs)))\n" + "  ((x s)) -> str\n" + "  (store-get x))\n"),
             all
         ),
         (

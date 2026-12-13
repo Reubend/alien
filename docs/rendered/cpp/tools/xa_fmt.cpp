@@ -1,5 +1,5 @@
-// [Alien pure view (cpp) | 18 fns, 0 structs | 9 effectful]
-// effects: sys-exec=9
+// [Alien pure view (cpp) | 20 fns, 0 structs | 11 effectful]
+// effects: sys-exec=16
 
 #include <any>
 #include <cstddef>
@@ -237,6 +237,12 @@ template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) 
     return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) + static_cast<uint64_t>(static_cast<int64_t>(b)));
   } else { return AlVal(a) + AlVal(b); }
 }
+template <typename A, typename B> inline auto al_fx_sub(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) - static_cast<uint64_t>(static_cast<int64_t>(b)));
+  } else { return AlVal(a) - AlVal(b); }
+}
 template <typename A, typename B> inline bool al_eq(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_same_v<DA, std::nullptr_t> && std::is_same_v<DB, std::nullptr_t>) { (void)a; (void)b; return true; }
@@ -372,6 +378,21 @@ template <typename C> inline int64_t al_len(const C& c) {
   else if constexpr (std::is_same_v<D, const char*> || std::is_same_v<D, char*>) return c ? static_cast<int64_t>(std::string_view(c).size()) : 0;
   else { (void)c; return 0; }
 }
+template <typename C, typename I1, typename I2> inline auto al_sub(const C& c, const I1& a, const I2& b) {
+  using D = std::decay_t<C>;
+  const int64_t lo0 = al_int(a), hi0 = al_int(b);
+  if constexpr (std::is_same_v<D, std::string>) {
+    const int64_t n = static_cast<int64_t>(c.size());
+    const int64_t lo = lo0 < 0 ? 0 : (lo0 > n ? n : lo0);
+    const int64_t hi = hi0 < lo ? lo : (hi0 > n ? n : hi0);
+    return c.substr(static_cast<std::size_t>(lo), static_cast<std::size_t>(hi - lo));
+  } else if constexpr (requires { c.begin(); c.size(); }) {
+    const int64_t n = static_cast<int64_t>(c.size());
+    const int64_t lo = lo0 < 0 ? 0 : (lo0 > n ? n : lo0);
+    const int64_t hi = hi0 < lo ? lo : (hi0 > n ? n : hi0);
+    return D(c.begin() + lo, c.begin() + hi);
+  } else { (void)c; (void)lo0; (void)hi0; return AlVal{}; }
+}
 template <typename... Args> inline std::string al_cat(const Args&... args) {
   std::string out;
   (out.append(al_str(args)), ...);
@@ -403,6 +424,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 inline AlVal al_print(const AlVal&) { return nullptr; }
 template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(fn())}; }
 inline std::string al_read_file(const std::string&) { return {}; }
+inline AlVal al_write_file(const std::string&, const std::string&) { return nullptr; }
 inline AlVal al_write_stdout(const std::string&) { return nullptr; }
 inline AlVal al_print_err(const AlVal&) { return nullptr; }
 inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return {}; }
@@ -444,15 +466,23 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   return al_cat("PATH=/usr/bin:/bin; ", xaf_sh_portable_fns(), "if [ -L \"$1\" ] || [ ! -f \"$1\" ]; then echo \"alien-fmt: refusing to overwrite symlink or non-regular file: $1\" >&2; exit 1; fi; if [ \"$(st %h -- \"$1\")\" != 1 ]; then echo \"alien-fmt: refusing to rewrite a file with multiple hard links (rename would break the link): $1\" >&2; exit 1; fi; case \"$(st %A -- \"$1\")\" in ?\?w*) ;; *) echo \"alien-fmt: refusing to overwrite a read-only file: $1\" >&2; exit 1;; esac; d=$(dirname -- \"$1\"); b=$(basename -- \"$1\"); t=$(mktemp -- \"$d/.${b}.fmt.XXXXXX\") || exit 1; cat > \"$t\" && cp_mode \"$1\" \"$t\" && mv_t \"$t\" \"$1\" || { rm -f -- \"$t\"; exit 1; }");
 }
 
-/// Atomically replace a regular file in place with formatted output via `xaf-atomic-script`.
+/// Print a runtime diagnostic to stderr without a Lisp backtrace and return exit code 1.
+// local
+// effects: !io
+[[nodiscard]] int64_t xaf_fail(std::string msg) {
+  (void)(al_print_err(msg));
+  return int64_t{1};
+}
+
+/// Atomically replace a regular file in place with formatted output via `xaf-atomic-script`, returning (values ok err).
 // effects: (!fs !exec)
-[[nodiscard]] bool xaf_write_atomic(std::string path, std::string out) {
+[[nodiscard]] std::tuple<AlVal, AlVal> xaf_write_atomic(std::string path, std::string out) {
   const auto ex = al_sys_exec(al_list("/bin/sh", "-c", xaf_atomic_script(), "_", path), out);
   const auto rc = al_nth(int64_t{0}, ex);
   if (rc == int64_t{0}) {
-    return true;
+    return std::make_tuple(true, nullptr);
   } else {
-    throw std::runtime_error(al_str(al_cat("alien-fmt write error for ", path, ": ", xaf_trim_right(al_nth(int64_t{2}, ex)))));
+    return std::make_tuple(nullptr, al_cat("alien-fmt write error for ", path, ": ", xaf_trim_right(al_nth(int64_t{2}, ex))));
   }
 }
 
@@ -490,25 +520,24 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 [[nodiscard]] int64_t xaf_process_files(XafStrlist files, auto in_place, auto check_only, std::vector<AlVal> flags, int64_t changed_cnt) {
   if (al_is_null(files)) {
     if (al_truthy(check_only) && (changed_cnt > int64_t{0})) {
-      throw std::runtime_error(al_str(al_cat("alien-fmt --check: ", al_str(changed_cnt), " file(s) need formatting")));
+      return xaf_fail(al_cat("alien-fmt --check: ", al_str(changed_cnt), " file(s) need formatting"));
     } else {
       return int64_t{0};
     }
   } else {
     const auto path = al_head(files);
     if (al_truthy(in_place) && xaf_not_regular_p(path)) {
-      throw std::runtime_error(al_str(al_cat("alien-fmt: refusing to format symlink or non-regular file in place: ", path)));
+      return xaf_fail(al_cat("alien-fmt: refusing to format symlink or non-regular file in place: ", path));
     } else {
       const auto [rok, src] = xaf_read_source_safe(path);
       if (al_is_null(rok)) {
-        (void)(al_print_err(al_cat("alien-fmt: ", src)));
-        return int64_t{1};
+        return xaf_fail(al_cat("alien-fmt: ", src));
       } else {
         const auto [ok, chg, out] = xaf_format_source(src, flags);
         if (al_is_null(ok)) {
-          throw std::runtime_error(al_str(al_cat("alien-fmt parse error in ", path, ": ", chg)));
+          return xaf_fail(al_cat("alien-fmt parse error in ", path, ": ", chg));
         } else if ((!(al_eq(src, out))) && (!(al_truthy(xaf_check_comments_preserved(src, out))))) {
-          throw std::runtime_error(al_str(al_cat("alien-fmt internal error: comment drift in ", path)));
+          return xaf_fail(al_cat("alien-fmt internal error: comment drift in ", path));
         } else if (al_truthy(check_only)) {
           if (al_truthy(chg)) {
             (void)(al_print(al_cat("[DIFF] ", path)));
@@ -524,15 +553,19 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
           }
         } else if (al_truthy(in_place)) {
           if (al_truthy(chg)) {
-            (void)(xaf_write_atomic(path, out));
-            (void)(al_print(al_cat("[FMT] ", path, " (", al_str(al_len(src)), " -> ", al_str(al_len(out)), " B)")));
-            return xaf_process_files(
-              al_tail(files),
-              in_place,
-              check_only,
-              flags,
-              al_fx_add(changed_cnt, int64_t{1})
-            );
+            const auto [wok, werr] = xaf_write_atomic(path, out);
+            if (al_is_null(wok)) {
+              return xaf_fail(werr);
+            } else {
+              (void)(al_print(al_cat("[FMT] ", path, " (", al_str(al_len(src)), " -> ", al_str(al_len(out)), " B)")));
+              return xaf_process_files(
+                al_tail(files),
+                in_place,
+                check_only,
+                flags,
+                al_fx_add(changed_cnt, int64_t{1})
+              );
+            }
           } else {
             return xaf_process_files(al_tail(files), in_place, check_only, flags, changed_cnt);
           }
@@ -879,8 +912,77 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   ), "--self-test cannot be combined with formatting, discovery, or file arguments");
 }
 
+/// Checks that parse errors, --check diffs, and discovery parse errors exit 1 cleanly without a Lisp backtrace.
+// local
+// effects: (!io !fs !exec !try)
+[[nodiscard]] bool xaf_st_cli_clean_errors(std::string self) {
+  const auto mk = al_sys_exec(al_list("mktemp", "-d", "/tmp/alien_fmt_ce_XXXXXX"), "");
+  const auto raw_td = al_if((al_nth(int64_t{0}, mk) == int64_t{0}), [&]() { return al_nth(int64_t{1}, mk); }, [&]() { return ""; });
+  const auto td = [&]() -> AlVal {
+    const auto n = al_len(raw_td);
+    if ((n > int64_t{0}) && (al_at(raw_td, al_fx_sub(n, int64_t{1})) == int64_t{10})) {
+      return al_sub(raw_td, int64_t{0}, al_fx_sub(n, int64_t{1}));
+    } else {
+      return raw_td;
+    }
+  }();
+  if (al_len(td) == int64_t{0}) {
+    return false;
+  } else {
+    const auto bad_f = al_cat(td, "/bad.aln");
+    const auto dirty_f = al_cat(td, "/dirty.aln");
+    const auto sym_f = al_cat(td, "/sym.aln");
+    [[maybe_unused]] const auto _w1 = al_write_file(bad_f, "(def f (x)\n");
+    [[maybe_unused]] const auto _w2 = al_write_file(dirty_f, "(def f (x) (let ((a 1)) (let ((b 2)) (+ a b))))\n");
+    [[maybe_unused]] const auto _ln = al_sys_exec(al_list("/bin/ln", "-s", dirty_f, sym_f), "");
+    const auto r_bad = al_sys_exec(al_list(self, bad_f), "");
+    const auto r_chk = al_sys_exec(al_list(self, "--check", dirty_f), "");
+    const auto r_sym = al_sys_exec(al_list(self, "-i", sym_f), "");
+    const auto r_dsc = al_sys_exec(al_list(self, "--discover-macros", bad_f), "");
+    [[maybe_unused]] const auto _rm = al_sys_exec(al_list("rm", "-rf", "--", td), "");
+    const auto no_bt = [=](AlVal r) -> bool {
+      return ((al_nth(int64_t{0}, r) == int64_t{1}) &&
+        (al_string_find(al_nth(int64_t{2}, r), "LispError", int64_t{0}) < int64_t{0}) &&
+        (al_string_find(al_nth(int64_t{2}, r), "Backtrace:", int64_t{0}) < int64_t{0}));
+    };
+    const auto ok = al_and(
+      no_bt(r_bad),
+      [&]() -> AlVal {
+        return al_and(
+          (al_string_find(al_nth(int64_t{2}, r_bad), "parse error", int64_t{0}) >= int64_t{0}),
+          [&]() -> AlVal {
+            return al_and(
+              no_bt(r_chk),
+              [&]() -> AlVal {
+                return al_and(
+                  (al_string_find(al_nth(int64_t{1}, r_chk), "[DIFF]", int64_t{0}) >= int64_t{0}),
+                  [&]() -> AlVal {
+                    return al_and(
+                      no_bt(r_sym),
+                      [&]() -> AlVal {
+                        return al_and(
+                          (al_string_find(al_nth(int64_t{2}, r_sym), "symlink", int64_t{0}) >= int64_t{0}),
+                          [&]() -> AlVal {
+                            return no_bt(r_dsc);
+                          }
+                        );
+                      }
+                    );
+                  }
+                );
+              }
+            );
+          }
+        );
+      }
+    );
+    (void)(al_print(al_cat((al_truthy(ok) ? "  [PASS] " : "[FAIL] "), "cli-clean-exit-1-no-backtrace")));
+    return al_truthy(ok);
+  }
+}
+
 /// Checks that discovery cannot mask a conflicting check, rewrite, fold, or self-test request.
-// effects: (!io !fs-ro !exec)
+// effects: (!io !fs !exec !try)
 [[nodiscard]] AlVal xaf_st_cli_discovery_modes() {
   const auto self = sys_readlink("/proc/self/exe");
   const auto r_check = al_sys_exec(al_list(self, "--check", "--discover-macros", "unused.aln"), "");
@@ -973,7 +1075,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     }
   );
   (void)(al_print(al_cat((al_truthy(ok) ? "  [PASS] " : "[FAIL] "), "cli-discovery-modes-and-empty-check")));
-  return ok;
+  return al_and(ok, [&]() -> AlVal { return xaf_st_cli_clean_errors(self); });
 }
 
 /// Top-level `alien-fmt` CLI entrypoint dispatching help, self-test, macro discovery, and file formatting.

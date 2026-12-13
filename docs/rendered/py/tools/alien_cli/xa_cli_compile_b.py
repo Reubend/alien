@@ -913,15 +913,13 @@ def xac_validate_obj_outputs(opts: XacOpts, compiler: str) -> Any:
         return xac_soname_err(opts)
     elif ((not (hdr is None)) and
         (not (primary is None)) and
-        (al_equal(hdr, primary) or al_truthy(xac_output_alias_p(hdr, primary)))):
+        al_truthy(xac_fs_paths_alias_p(hdr, primary))):
         return "--emit-header path aliases the primary build output"
     elif ((not (mm is None)) and
         (not (primary is None)) and
-        (al_equal(mm, primary) or al_truthy(xac_output_alias_p(mm, primary)))):
+        al_truthy(xac_fs_paths_alias_p(mm, primary))):
         return "--emit-modulemap path aliases the primary build output"
-    elif ((not (mm is None)) and
-        (not (hdr is None)) and
-        (al_equal(mm, hdr) or al_truthy(xac_output_alias_p(mm, hdr)))):
+    elif ((not (mm is None)) and (not (hdr is None)) and al_truthy(xac_fs_paths_alias_p(mm, hdr))):
         return "--emit-modulemap path aliases the --emit-header path"
     else:
         return None
@@ -1025,16 +1023,28 @@ def xac_do_compile_st(opts: XacOpts, self_dir: str, t0: int, cached_file_st: Any
                         e(xac_err_opts(opts, "compile", e, 1, t0)),
                         (comp_pair(xac_resolve_compiler_st(opts, self_dir)))(),
                         (
-                            lambda compiler, comp_st, binary, obj_err:
-                                (xac_err_opts(opts, "compile", obj_err, 1, t0) if (not (obj_err is None)) else (xac_err_opts(opts, "compile", "output aliases a compiler input", 1, t0) if al_truthy(xac_build_output_alias_with_st_p(opts, binary, compiler, comp_st, file_st)) else ((
-                                    lambda wr:
+                            lambda compiler:
+                                (
+                                    lambda comp_st:
                                         (
-                                            xac_do_compile_file_ex(tail(wr), file_p, compiler, self_dir, t0, True)
-                                            if al_truthy(head(wr))
-                                            else tail(wr)
-                                        )
-                                )(xac_run_static_warnings(opts, file_p, t0)) if al_truthy(file_p) else xac_do_compile_with(opts, compiler, self_dir, t0))))
-                        )(head(comp_pair), tail(comp_pair), opts.get("bin"), xac_validate_obj_outputs(opts, head(comp_pair)))
+                                            lambda binary:
+                                                (
+                                                    lambda obj_err:
+                                                        (
+                                                            lambda bin_err:
+                                                                (xac_err_opts(opts, "compile", obj_err, 1, t0) if (not (obj_err is None)) else (xac_err_opts(opts, "compile", bin_err, 1, t0) if (not (bin_err is None)) else ((
+                                                                    lambda wr:
+                                                                        (
+                                                                            xac_do_compile_file_ex(tail(wr), file_p, compiler, self_dir, t0, True)
+                                                                            if al_truthy(head(wr))
+                                                                            else tail(wr)
+                                                                        )
+                                                                )(xac_run_static_warnings(opts, file_p, t0)) if al_truthy(file_p) else xac_do_compile_with(opts, compiler, self_dir, t0))))
+                                                        )((None if (not (obj_err is None)) else ("output aliases a compiler input" if al_truthy(xac_build_output_alias_with_st_p(opts, binary, compiler, comp_st, file_st)) else xac_validate_out_path(opts, "--out-elf", binary, compiler))))
+                                                )(xac_validate_obj_outputs(opts, compiler))
+                                        )(opts.get("bin"))
+                                )(tail(comp_pair))
+                        )(head(comp_pair))
                     )
 
 # Top-level compile mode dispatcher: validate inputs, duplicate definitions, --lib-dir, --run shadowing and output aliasing before building.

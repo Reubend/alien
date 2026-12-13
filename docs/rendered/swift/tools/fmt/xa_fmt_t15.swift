@@ -274,16 +274,17 @@ func xafT15EmitWhereHdr(_ src: Any?, _ nd: Any?, _ col: Any?) -> Any? {
             return xafEmitClose("(" + preS + " " + wS + " " + c0Same + restS, trail, onSameCol)
         } else {
             let wcol = col + 2
+            let openP = ((preInl == nil && pre != nil) ? "(\n" : "(")
             let wtr = xafEmitTriv(xafItemTriv(wIt), wcol, nil)
             if (Int64(xafItemEol(wIt).count) > 0 || xafItemTriv(c0) != nil) {
                 let ccol = wcol + 2
                 let allS = xafT15EmitWhereCtrs(src, ctrs, ccol, nil)
-                return xafEmitClose("(" + preS + "\n" + wtr + xafSpaces(wcol) + wS + allS, trail, ccol)
+                return xafEmitClose(openP + preS + "\n" + wtr + xafSpaces(wcol) + wS + allS, trail, ccol)
             } else {
                 let ccol = wcol + (Int64(wS.count) + 1)
                 let c0S = xafT18bEmitTraitHdrItem(src, c0, ccol)
                 let restS = xafT15EmitWhereCtrs(src, ctrs.1, ccol, nil)
-                return xafEmitClose("(" + preS + "\n" + wtr + xafSpaces(wcol) + wS + " " + c0S + restS, trail, ccol)
+                return xafEmitClose(openP + preS + "\n" + wtr + xafSpaces(wcol) + wS + " " + c0S + restS, trail, ccol)
             }
         }
     }
@@ -381,6 +382,12 @@ private func xafStT15Records() -> Any? {
         xafStCmtOk(
             "t15-where-eol-and-c0-leading-comments-preserved",
             "(def (load-a s :where ; where eol\n" + "  (Store s\n" + "    (!io !fs))\n" + "  (Show s)) ((x s)) -> str\n" + "  (store-get x))\n" + "(def (load-b s :where\n" + "  ; c0 leading\n" + "  (Show s)\n" + "  (Store s\n" + "    (!io !fs))) ((x s)) -> str\n" + "  (store-get x))\n",
+            all
+        ),
+        xafStCase(
+            "t15-where-pre-comment-breaks-after-open-paren",
+            "(def (load-a s ; cmt\n" + "  :where (Store s\n" + "    (!io !fs))) ((x s)) -> str\n" + "  (store-get x))\n",
+            "(def (\n" + "       load-a\n" + "       s ; cmt\n" + "       :where (Store s (!io !fs)))\n" + "  ((x s)) -> str\n" + "  (store-get x))\n",
             all
         ),
         ({

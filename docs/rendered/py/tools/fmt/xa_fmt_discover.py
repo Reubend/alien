@@ -2436,7 +2436,8 @@ def xaf_discover_files(files: XafStrlist, dcfg: list[Any]) -> int:
     else:
         ok, out, top = xaf_discover_sources(src_pairs, dcfg)
         if (ok is None):
-            raise RuntimeError(out)
+            print_err(out)
+            return 1
         else:
             print(out)
             return 0

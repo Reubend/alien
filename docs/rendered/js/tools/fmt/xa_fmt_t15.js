@@ -402,16 +402,17 @@ function xafT15EmitWhereHdr(src, nd, col) {
       return xafEmitClose(("(" + preS + " " + wS + " " + c0Same + restS), trail, onSameCol);
     } else {
       const wcol = al_wrap((col + 2n));
+      const openP = (((preInl === null) && (!(pre === null))) ? "(\n" : "(");
       const wtr = xafEmitTriv(xafItemTriv(wIt), wcol, null);
       if (((al_len(xafItemEol(wIt)) > 0n) || (!(xafItemTriv(c0) === null)))) {
         const ccol = al_wrap((wcol + 2n));
         const allS = xafT15EmitWhereCtrs(src, ctrs, ccol, null);
-        return xafEmitClose(("(" + preS + "\n" + wtr + xafSpaces(wcol) + wS + allS), trail, ccol);
+        return xafEmitClose((openP + preS + "\n" + wtr + xafSpaces(wcol) + wS + allS), trail, ccol);
       } else {
         const ccol = al_wrap((wcol + al_wrap((al_len(wS) + 1n))));
         const c0S = xafT18bEmitTraitHdrItem(src, c0, ccol);
         const restS = xafT15EmitWhereCtrs(src, tail(ctrs), ccol, null);
-        return xafEmitClose(("(" + preS + "\n" + wtr + xafSpaces(wcol) + wS + " " + c0S + restS), trail, ccol);
+        return xafEmitClose((openP + preS + "\n" + wtr + xafSpaces(wcol) + wS + " " + c0S + restS), trail, ccol);
       }
     }
   }
@@ -518,6 +519,12 @@ function xafStT15Records() {
     xafStCmtOk(
       "t15-where-eol-and-c0-leading-comments-preserved",
       ("(def (load-a s :where ; where eol\n" + "  (Store s\n" + "    (!io !fs))\n" + "  (Show s)) ((x s)) -> str\n" + "  (store-get x))\n" + "(def (load-b s :where\n" + "  ; c0 leading\n" + "  (Show s)\n" + "  (Store s\n" + "    (!io !fs))) ((x s)) -> str\n" + "  (store-get x))\n"),
+      all
+    ),
+    xafStCase(
+      "t15-where-pre-comment-breaks-after-open-paren",
+      ("(def (load-a s ; cmt\n" + "  :where (Store s\n" + "    (!io !fs))) ((x s)) -> str\n" + "  (store-get x))\n"),
+      ("(def (\n" + "       load-a\n" + "       s ; cmt\n" + "       :where (Store s (!io !fs)))\n" + "  ((x s)) -> str\n" + "  (store-get x))\n"),
       all
     ),
     (() => {

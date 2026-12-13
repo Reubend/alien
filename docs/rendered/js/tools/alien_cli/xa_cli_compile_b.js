@@ -1070,17 +1070,11 @@ function xacValidateObjOutputs(opts, compiler) {
     return "--wasm-import-memory requires --target wasm32-web (wasm32-unknown-unknown)";
   } else if ((!(xacSonameErr(opts) === null))) {
     return xacSonameErr(opts);
-  } else if (((!(hdr === null)) &&
-    (!(primary === null)) &&
-    (al_equal(hdr, primary) || al_truthy(xacOutputAliasP(hdr, primary))))) {
+  } else if (((!(hdr === null)) && (!(primary === null)) && al_truthy(xacFsPathsAliasP(hdr, primary)))) {
     return "--emit-header path aliases the primary build output";
-  } else if (((!(mm === null)) &&
-    (!(primary === null)) &&
-    (al_equal(mm, primary) || al_truthy(xacOutputAliasP(mm, primary))))) {
+  } else if (((!(mm === null)) && (!(primary === null)) && al_truthy(xacFsPathsAliasP(mm, primary)))) {
     return "--emit-modulemap path aliases the primary build output";
-  } else if (((!(mm === null)) &&
-    (!(hdr === null)) &&
-    (al_equal(mm, hdr) || al_truthy(xacOutputAliasP(mm, hdr))))) {
+  } else if (((!(mm === null)) && (!(hdr === null)) && al_truthy(xacFsPathsAliasP(mm, hdr)))) {
     return "--emit-modulemap path aliases the --emit-header path";
   } else {
     return null;
@@ -1194,11 +1188,12 @@ function xacDoCompileSt(opts, selfDir, t0, cachedFileSt) {
               const compiler = head(compPair);
               const compSt = tail(compPair);
               const binary = (opts.get("bin") ?? null);
-              const objErr = xacValidateObjOutputs(opts, head(compPair));
+              const objErr = xacValidateObjOutputs(opts, compiler);
+              const binErr = ((!(objErr === null)) ? null : (al_truthy(xacBuildOutputAliasWithStP(opts, binary, compiler, compSt, fileSt)) ? "output aliases a compiler input" : xacValidateOutPath(opts, "--out-elf", binary, compiler)));
               if ((!(objErr === null))) {
                 return xacErrOpts(opts, "compile", objErr, 1n, t0);
-              } else if (al_truthy(xacBuildOutputAliasWithStP(opts, binary, compiler, compSt, fileSt))) {
-                return xacErrOpts(opts, "compile", "output aliases a compiler input", 1n, t0);
+              } else if ((!(binErr === null))) {
+                return xacErrOpts(opts, "compile", binErr, 1n, t0);
               } else if (al_truthy(fileP)) {
                 const wr = xacRunStaticWarnings(opts, fileP, t0);
                 if (al_truthy(head(wr))) {

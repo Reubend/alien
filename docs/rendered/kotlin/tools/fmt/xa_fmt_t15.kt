@@ -301,16 +301,17 @@ fun xafT15EmitWhereHdr(src: Any?, nd: Any?, col: Any?): Any? {
                 return xafEmitClose("(" + preS + " " + wS + " " + c0Same + restS, trail, onSameCol)
             } else {
                 val wcol = col + 2L
+                val openP = if (preInl == null && pre != null) "(\n" else "("
                 val wtr = xafEmitTriv(xafItemTriv(wIt), wcol, null)
                 if (xafItemEol(wIt).size > 0L || xafItemTriv(c0) != null) {
                     val ccol = wcol + 2L
                     val allS = xafT15EmitWhereCtrs(src, ctrs, ccol, null)
-                    return xafEmitClose("(" + preS + "\n" + wtr + xafSpaces(wcol) + wS + allS, trail, ccol)
+                    return xafEmitClose(openP + preS + "\n" + wtr + xafSpaces(wcol) + wS + allS, trail, ccol)
                 } else {
                     val ccol = wcol + (wS.size + 1L)
                     val c0S = xafT18bEmitTraitHdrItem(src, c0, ccol)
                     val restS = xafT15EmitWhereCtrs(src, ctrs.second, ccol, null)
-                    return xafEmitClose("(" + preS + "\n" + wtr + xafSpaces(wcol) + wS + " " + c0S + restS, trail, ccol)
+                    return xafEmitClose(openP + preS + "\n" + wtr + xafSpaces(wcol) + wS + " " + c0S + restS, trail, ccol)
                 }
             }
         }
@@ -409,6 +410,12 @@ private fun xafStT15Records(): Any? {
         xafStCmtOk(
             "t15-where-eol-and-c0-leading-comments-preserved",
             "(def (load-a s :where ; where eol\n" + "  (Store s\n" + "    (!io !fs))\n" + "  (Show s)) ((x s)) -> str\n" + "  (store-get x))\n" + "(def (load-b s :where\n" + "  ; c0 leading\n" + "  (Show s)\n" + "  (Store s\n" + "    (!io !fs))) ((x s)) -> str\n" + "  (store-get x))\n",
+            all
+        ),
+        xafStCase(
+            "t15-where-pre-comment-breaks-after-open-paren",
+            "(def (load-a s ; cmt\n" + "  :where (Store s\n" + "    (!io !fs))) ((x s)) -> str\n" + "  (store-get x))\n",
+            "(def (\n" + "       load-a\n" + "       s ; cmt\n" + "       :where (Store s (!io !fs)))\n" + "  ((x s)) -> str\n" + "  (store-get x))\n",
             all
         ),
         run {

@@ -1,5 +1,5 @@
-# [Alien pure view (python) | 18 fns, 0 structs | 9 effectful]
-# effects: sys-exec=9
+# [Alien pure view (python) | 20 fns, 0 structs | 11 effectful]
+# effects: sys-exec=16
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -34,6 +34,9 @@ def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out
     return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
+def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 are kept as surrogate escapes
+    if not isinstance(s, str): return s[i:j]
+    return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # Write formatted source bytes directly to stdout (fd 1) without appending an extraneous trailing newline.
@@ -63,15 +66,22 @@ def xaf_sh_portable_fns() -> str:
 def xaf_atomic_script() -> str:
     return ("PATH=/usr/bin:/bin; " + xaf_sh_portable_fns() + "if [ -L \"$1\" ] || [ ! -f \"$1\" ]; then echo \"alien-fmt: refusing to overwrite symlink or non-regular file: $1\" >&2; exit 1; fi; if [ \"$(st %h -- \"$1\")\" != 1 ]; then echo \"alien-fmt: refusing to rewrite a file with multiple hard links (rename would break the link): $1\" >&2; exit 1; fi; case \"$(st %A -- \"$1\")\" in ??w*) ;; *) echo \"alien-fmt: refusing to overwrite a read-only file: $1\" >&2; exit 1;; esac; d=$(dirname -- \"$1\"); b=$(basename -- \"$1\"); t=$(mktemp -- \"$d/.${b}.fmt.XXXXXX\") || exit 1; cat > \"$t\" && cp_mode \"$1\" \"$t\" && mv_t \"$t\" \"$1\" || { rm -f -- \"$t\"; exit 1; }")
 
-# Atomically replace a regular file in place with formatted output via `xaf-atomic-script`.
+# Print a runtime diagnostic to stderr without a Lisp backtrace and return exit code 1.
+# local
+# !caps: !io
+def xaf_fail(msg: str) -> int:
+    print_err(msg)
+    return 1
+
+# Atomically replace a regular file in place with formatted output via `xaf-atomic-script`, returning (values ok err).
 # !caps: (!fs !exec)
-def xaf_write_atomic(path: str, out: str) -> bool:
+def xaf_write_atomic(path: str, out: str):
     ex = sys_exec(["/bin/sh", "-c", xaf_atomic_script(), "_", path], out)
     rc = nth(0, ex)
     if al_num_eq(rc, 0):
-        return True
+        return (True, None)
     else:
-        raise RuntimeError(("alien-fmt write error for " + path + ": " + xaf_trim_right(nth(2, ex))))
+        return (None, ("alien-fmt write error for " + path + ": " + xaf_trim_right(nth(2, ex))))
 
 # Safely read a regular file under `xa-try`, rejecting stat errors, directories, FIFOs, and non-regular files.
 # !caps: (!fs-ro !try)
@@ -99,24 +109,23 @@ def xaf_read_source_safe(path: str):
 def xaf_process_files(files: XafStrlist, in_place, check_only, flags: list[Any], changed_cnt: int) -> int:
     if (files is None):
         if (al_truthy(check_only) and (changed_cnt > 0)):
-            raise RuntimeError(("alien-fmt --check: " + str(changed_cnt) + " file(s) need formatting"))
+            return xaf_fail(("alien-fmt --check: " + str(changed_cnt) + " file(s) need formatting"))
         else:
             return 0
     else:
         path = head(files)
         if (al_truthy(in_place) and al_truthy(xaf_not_regular_p(path))):
-            raise RuntimeError(("alien-fmt: refusing to format symlink or non-regular file in place: " + path))
+            return xaf_fail(("alien-fmt: refusing to format symlink or non-regular file in place: " + path))
         else:
             rok, src = xaf_read_source_safe(path)
             if (rok is None):
-                print_err(("alien-fmt: " + src))
-                return 1
+                return xaf_fail(("alien-fmt: " + src))
             else:
                 ok, chg, out = xaf_format_source(src, flags)
                 if (ok is None):
-                    raise RuntimeError(("alien-fmt parse error in " + path + ": " + chg))
+                    return xaf_fail(("alien-fmt parse error in " + path + ": " + chg))
                 elif ((not al_eq(src, out)) and (not al_truthy(xaf_check_comments_preserved(src, out)))):
-                    raise RuntimeError(("alien-fmt internal error: comment drift in " + path))
+                    return xaf_fail(("alien-fmt internal error: comment drift in " + path))
                 elif al_truthy(check_only):
                     if al_truthy(chg):
                         print(("[DIFF] " + path))
@@ -125,9 +134,12 @@ def xaf_process_files(files: XafStrlist, in_place, check_only, flags: list[Any],
                         return xaf_process_files(tail(files), in_place, check_only, flags, changed_cnt)
                 elif al_truthy(in_place):
                     if al_truthy(chg):
-                        xaf_write_atomic(path, out)
-                        print(("[FMT] " + path + " (" + str(al_len(src)) + " -> " + str(al_len(out)) + " B)"))
-                        return xaf_process_files(tail(files), in_place, check_only, flags, al_wrap((changed_cnt + 1)))
+                        wok, werr = xaf_write_atomic(path, out)
+                        if (wok is None):
+                            return xaf_fail(werr)
+                        else:
+                            print(("[FMT] " + path + " (" + str(al_len(src)) + " -> " + str(al_len(out)) + " B)"))
+                            return xaf_process_files(tail(files), in_place, check_only, flags, al_wrap((changed_cnt + 1)))
                     else:
                         return xaf_process_files(tail(files), in_place, check_only, flags, changed_cnt)
                 else:
@@ -293,8 +305,67 @@ def xaf_st_self_test_conflict_p(args):
     cfg = xaf_cli_config(cons("--self-test", args))
     return al_equal(xaf_cli_mode_error(al_at(cfg, 0), al_at(cfg, 1), al_at(cfg, 2), al_at(cfg, 3), al_at(cfg, 5), al_at(cfg, 4)), "--self-test cannot be combined with formatting, discovery, or file arguments")
 
+# Checks that parse errors, --check diffs, and discovery parse errors exit 1 cleanly without a Lisp backtrace.
+# local
+# !caps: (!io !fs !exec !try)
+def xaf_st_cli_clean_errors(self: str) -> bool:
+    mk = sys_exec(["mktemp", "-d", "/tmp/alien_fmt_ce_XXXXXX"], "")
+    raw_td = (nth(1, mk) if al_num_eq(nth(0, mk), 0) else "")
+    td = (
+        lambda n:
+            (
+                al_sub(raw_td, 0, al_wrap((n - 1)))
+                if ((n > 0) and al_num_eq(al_at(raw_td, al_wrap((n - 1))), 10))
+                else raw_td
+            )
+    )(al_len(raw_td))
+    if al_num_eq(al_len(td), 0):
+        return None
+    else:
+        bad_f = (td + "/bad.aln")
+        dirty_f = (td + "/dirty.aln")
+        sym_f = (td + "/sym.aln")
+        _w1 = write_file(bad_f, "(def f (x)\n")
+        _w2 = write_file(dirty_f, "(def f (x) (let ((a 1)) (let ((b 2)) (+ a b))))\n")
+        _ln = sys_exec(["/bin/ln", "-s", dirty_f, sym_f], "")
+        r_bad = sys_exec([self, bad_f], "")
+        r_chk = sys_exec([self, "--check", dirty_f], "")
+        r_sym = sys_exec([self, "-i", sym_f], "")
+        r_dsc = sys_exec([self, "--discover-macros", bad_f], "")
+        _rm = sys_exec(["rm", "-rf", "--", td], "")
+        no_bt = (lambda r: (
+            al_bool(al_num_eq(nth(0, r), 1)) and
+            (
+                al_bool((string_find(nth(2, r), "LispError", 0) < 0)) and
+                al_bool((string_find(nth(2, r), "Backtrace:", 0) < 0))
+            )
+        ))
+        ok = (
+            (
+                (
+                    (
+                        (
+                            (no_bt(r_dsc) if (string_find(nth(2, r_sym), "symlink", 0) >= 0) else None)
+                            if al_truthy(no_bt(r_sym))
+                            else None
+                        )
+                        if (string_find(nth(1, r_chk), "[DIFF]", 0) >= 0)
+                        else None
+                    )
+                    if al_truthy(no_bt(r_chk))
+                    else None
+                )
+                if (string_find(nth(2, r_bad), "parse error", 0) >= 0)
+                else None
+            )
+            if al_truthy(no_bt(r_bad))
+            else None
+        )
+        print((("  [PASS] " if al_truthy(ok) else "[FAIL] ") + "cli-clean-exit-1-no-backtrace"))
+        return ok
+
 # Checks that discovery cannot mask a conflicting check, rewrite, fold, or self-test request.
-# !caps: (!io !fs-ro !exec)
+# !caps: (!io !fs !exec !try)
 def xaf_st_cli_discovery_modes():
     self = sys_readlink("/proc/self/exe")
     r_check = sys_exec([self, "--check", "--discover-macros", "unused.aln"], "")
@@ -373,7 +444,7 @@ def xaf_st_cli_discovery_modes():
         else None
     )
     print((("  [PASS] " if al_truthy(ok) else "[FAIL] ") + "cli-discovery-modes-and-empty-check"))
-    return ok
+    return (xaf_st_cli_clean_errors(self) if al_truthy(ok) else None)
 
 # Top-level `alien-fmt` CLI entrypoint dispatching help, self-test, macro discovery, and file formatting.
 # !caps: (!io !fs !exec !try)

@@ -10,8 +10,8 @@ func xafDiscStrCmpLoop(_ a: String, _ b: String, _ i: Int64, _ na: Int64, _ nb: 
     } else if i >= nb {
         return 1
     } else {
-        let ca = a[i]
-        let cb = b[i]
+        let ca = a[Int(i)]
+        let cb = b[Int(i)]
         if ca < cb {
             return -1
         } else if ca > cb {
@@ -32,7 +32,7 @@ func xafDiscAllDigitsP(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return true
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c >= 48 && c <= 57) {
             return xafDiscAllDigitsP(s, i + 1, n)
         } else {
@@ -56,7 +56,7 @@ func xafDiscValidPrefixCharsP(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c > 32 && c < 127 && !(xafDelimP(c) != nil) && !(c == 47)) {
             return xafDiscValidPrefixCharsP(s, i + 1, n)
         } else {
@@ -2650,7 +2650,8 @@ func xafDiscoverFiles(_ files: XafStrlist, _ dcfg: [Any]) -> Int64 {
     } else {
         let (ok, out, top) = xafDiscoverSources(srcPairs, dcfg)
         if ok == nil {
-            fatalError(out)
+            printErr(out)
+            return 1
         } else {
             print(out)
             return 0

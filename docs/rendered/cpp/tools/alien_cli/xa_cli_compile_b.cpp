@@ -1614,15 +1614,13 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
     return xac_soname_err(opts);
   } else if ((!al_is_null(hdr)) &&
     (!al_is_null(primary)) &&
-    (al_equal(hdr, primary) || xac_output_alias_p(hdr, primary))) {
+    al_truthy(xac_fs_paths_alias_p(hdr, primary))) {
     return "--emit-header path aliases the primary build output";
   } else if ((!al_is_null(mm)) &&
     (!al_is_null(primary)) &&
-    (al_equal(mm, primary) || xac_output_alias_p(mm, primary))) {
+    al_truthy(xac_fs_paths_alias_p(mm, primary))) {
     return "--emit-modulemap path aliases the primary build output";
-  } else if ((!al_is_null(mm)) &&
-    (!al_is_null(hdr)) &&
-    (al_equal(mm, hdr) || xac_output_alias_p(mm, hdr))) {
+  } else if ((!al_is_null(mm)) && (!al_is_null(hdr)) && al_truthy(xac_fs_paths_alias_p(mm, hdr))) {
     return "--emit-modulemap path aliases the --emit-header path";
   } else {
     return nullptr;
@@ -1736,11 +1734,20 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
               const auto compiler = al_head(comp_pair);
               const auto comp_st = al_tail(comp_pair);
               const auto binary = al_get(opts, "bin");
-              const auto obj_err = xac_validate_obj_outputs(opts, al_head(comp_pair));
+              const auto obj_err = xac_validate_obj_outputs(opts, compiler);
+              const auto bin_err = [&]() -> AlVal {
+                if (!al_is_null(obj_err)) {
+                  return nullptr;
+                } else if (xac_build_output_alias_with_st_p(opts, binary, compiler, comp_st, file_st)) {
+                  return "output aliases a compiler input";
+                } else {
+                  return xac_validate_out_path(opts, "--out-elf", binary, compiler);
+                }
+              }();
               if (!al_is_null(obj_err)) {
                 return xac_err_opts(opts, "compile", obj_err, int64_t{1}, t0);
-              } else if (xac_build_output_alias_with_st_p(opts, binary, compiler, comp_st, file_st)) {
-                return xac_err_opts(opts, "compile", "output aliases a compiler input", int64_t{1}, t0);
+              } else if (!al_is_null(bin_err)) {
+                return xac_err_opts(opts, "compile", bin_err, int64_t{1}, t0);
               } else if (al_truthy(file_p)) {
                 const auto wr = xac_run_static_warnings(opts, file_p, t0);
                 if (al_truthy(al_head(wr))) {
