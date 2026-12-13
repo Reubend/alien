@@ -473,8 +473,8 @@ static int matmul_store_tile(const matmul_ctx *c, float *const *out_ptrs, uint32
     return AMPK_OK;
 }
 
-/* Cache-tiled 4-row x 6/3-token F16 MATMUL fast path (0-ULP bit-exact, [begin, end4) multiple of 4).
- * Outer token-block tiling (96 tokens on AArch64) keeps activations L1D/L2-hot across rows. */
+/* Cache-tiled F16 MATMUL fast path (0-ULP bit-exact, [begin, end4) multiple of 4):
+ * AArch64 uses 4-row x 4-token tiles with 96-token outer blocking; Wasm32 uses 1-row x 6-token tiles. */
 AMPK_COLD_OP
 static int matmul_f16_4x3_worker(const matmul_ctx *c, uint32_t begin, uint32_t end4) {
     uint32_t k = c->wt.d0;
@@ -493,19 +493,43 @@ static int matmul_f16_4x3_worker(const matmul_ctx *c, uint32_t begin, uint32_t e
                 for (uint32_t p = 0u; p < 4u; p++) __builtin_prefetch(wn + p * w_stride, 0, 0);
             }
 #endif
-            for (uint32_t t0 = 0u; t0 < tb_len; t0 += 6u) {
-                uint32_t mt = (tb_len - t0 < 6u) ? (tb_len - t0) : 6u;
-                const float *f_ptrs[6];
-                float y24[24];
-                for (uint32_t tk = 0u; tk < 6u; tk++) {
+            for (uint32_t t0 = 0u; t0 < tb_len; t0 += 4u) {
+                uint32_t mt = (tb_len - t0 < 4u) ? (tb_len - t0) : 4u;
+                const float *f_ptrs[4];
+                float y16[16];
+                for (uint32_t tk = 0u; tk < 4u; tk++) {
                     f_ptrs[tk] = (const float *)(const void *)a_blk[t0 + ((tk < mt) ? tk : 0u)];
                 }
-                dot_f16_f32_4x6_neon(w4, w_stride, f_ptrs, k, y24);
+                dot_f16_f32_4x4_neon(w4, w_stride, f_ptrs, k, y16);
                 for (uint32_t tk = 0u; tk < mt; tk++) {
-                    float y4[4] = {y24[0u + tk], y24[6u + tk], y24[12u + tk], y24[18u + tk]};
+                    float y4[4] = {y16[0u + tk], y16[4u + tk], y16[8u + tk], y16[12u + tk]};
                     int rc = matmul_store_rows(c, out_blk[t0 + tk], r, y4, 4u);
                     if (rc != AMPK_OK) return rc;
                 }
+            }
+        }
+    }
+#elif defined(__wasm_simd128__)
+    for (uint32_t t0 = 0u; t0 < c->n_rows; t0 += 6u) {
+        uint32_t mt = (c->n_rows - t0 < 6u) ? (c->n_rows - t0) : 6u;
+        const uint8_t *a_raw[6];
+        float *out_ptrs[6];
+        const float *f_ptrs[6];
+        matmul_fill_ptrs(c, t0, mt, a_raw, out_ptrs);
+        for (uint32_t tk = 0u; tk < 6u; tk++) {
+            f_ptrs[tk] = (const float *)(const void *)a_raw[(tk < mt) ? tk : 0u];
+        }
+        for (uint32_t r = begin; r < end4; r++) {
+            const uint8_t *wr = c->wt.q + (uint64_t)r * w_stride;
+            float y6[6];
+            if (mt >= 3u) f16_1x6_body_wasm(wr, f_ptrs, k, y6);
+            else if (mt == 1u) y6[0] = text_dot_f16_f32(wr, f_ptrs[0], k);
+            else ampk_dot_f16_f32_mt(wr, f_ptrs, mt, k, y6);
+            float br = c->bias ? c->bias[r] : 0.0f;
+            for (uint32_t tk = 0u; tk < mt; tk++) {
+                float v = c->bias ? (y6[tk] + br) : y6[tk];
+                if (c->check_finite && !ampk_is_finite(v)) return AMPK_ERR_NONFINITE;
+                out_ptrs[tk][r] = v;
             }
         }
     }

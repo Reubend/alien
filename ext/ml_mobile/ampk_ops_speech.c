@@ -224,94 +224,13 @@ static void stockham_r5(const float *in_re, const float *in_im, float *out_re, f
     }
 }
 
-#if defined(__aarch64__)
-static inline float32x4_t r4_g4_neon(const float *t, uint32_t off, uint32_t step) {
-    float a[4] = {t[off], t[off + step], t[off + 2u * step], t[off + 3u * step]};
-    return vld1q_f32(a);
-}
-#elif defined(__wasm_simd128__)
-static inline v128_t r4_g4_wasm(const float *t, uint32_t off, uint32_t step) {
-    return wasm_f32x4_make(t[off], t[off + step], t[off + 2u * step], t[off + 3u * step]);
-}
-#endif
-
-/* Stockham radix-4 stage (m * 4 * q == 400): 4-wide NEON/Wasm SIMD over j = 1..m-1 (zero FMA, 0-ULP bit-exact). */
-#if defined(__wasm__)
+/* Stockham radix-4 stage (m * 4 * q == 400), bit-exact with lib/ml_mobile/ref_speech.aln (zero FMA). */
 AMPK_SP_COLD
-#else
-__attribute__((noinline))
-#endif
 static void stockham_r4(const float *in_re, const float *in_im, float *out_re, float *out_im,
                         const float *tw_re, const float *tw_im, uint32_t m, uint32_t q) {
-    uint32_t qm = q * m;
     for (uint32_t k = 0u; k < q; k++) {
-        for (uint32_t j = 0u; j < m; ) {
+        for (uint32_t j = 0u; j < m; j++) {
             uint32_t base = k * (4u * m) + j;
-#if defined(__aarch64__)
-            if (j >= 1u && j + 4u <= m) {
-                uint32_t i0 = k * m + j;
-                float32x4_t a0r = vld1q_f32(in_re + i0), a0i = vld1q_f32(in_im + i0);
-                float32x4_t x1r = vld1q_f32(in_re + i0 + qm), x1i = vld1q_f32(in_im + i0 + qm);
-                float32x4_t w1r = r4_g4_neon(tw_re, q * j, q), w1i = r4_g4_neon(tw_im, q * j, q);
-                float32x4_t a1r = vsubq_f32(vmulq_f32(x1r, w1r), vmulq_f32(x1i, w1i));
-                float32x4_t a1i = vaddq_f32(vmulq_f32(x1r, w1i), vmulq_f32(x1i, w1r));
-                float32x4_t x2r = vld1q_f32(in_re + i0 + 2u * qm), x2i = vld1q_f32(in_im + i0 + 2u * qm);
-                float32x4_t w2r = r4_g4_neon(tw_re, 2u * q * j, 2u * q), w2i = r4_g4_neon(tw_im, 2u * q * j, 2u * q);
-                float32x4_t a2r = vsubq_f32(vmulq_f32(x2r, w2r), vmulq_f32(x2i, w2i));
-                float32x4_t a2i = vaddq_f32(vmulq_f32(x2r, w2i), vmulq_f32(x2i, w2r));
-                float32x4_t x3r = vld1q_f32(in_re + i0 + 3u * qm), x3i = vld1q_f32(in_im + i0 + 3u * qm);
-                float32x4_t w3r = r4_g4_neon(tw_re, 3u * q * j, 3u * q), w3i = r4_g4_neon(tw_im, 3u * q * j, 3u * q);
-                float32x4_t a3r = vsubq_f32(vmulq_f32(x3r, w3r), vmulq_f32(x3i, w3i));
-                float32x4_t a3i = vaddq_f32(vmulq_f32(x3r, w3i), vmulq_f32(x3i, w3r));
-                float32x4_t t0r = vaddq_f32(a0r, a2r), t0i = vaddq_f32(a0i, a2i);
-                float32x4_t t1r = vsubq_f32(a0r, a2r), t1i = vsubq_f32(a0i, a2i);
-                float32x4_t t2r = vaddq_f32(a1r, a3r), t2i = vaddq_f32(a1i, a3i);
-                float32x4_t t3r = vsubq_f32(a1r, a3r), t3i = vsubq_f32(a1i, a3i);
-                vst1q_f32(out_re + base, vaddq_f32(t0r, t2r));
-                vst1q_f32(out_im + base, vaddq_f32(t0i, t2i));
-                vst1q_f32(out_re + base + m, vaddq_f32(t1r, t3i));
-                vst1q_f32(out_im + base + m, vsubq_f32(t1i, t3r));
-                vst1q_f32(out_re + base + 2u * m, vsubq_f32(t0r, t2r));
-                vst1q_f32(out_im + base + 2u * m, vsubq_f32(t0i, t2i));
-                vst1q_f32(out_re + base + 3u * m, vsubq_f32(t1r, t3i));
-                vst1q_f32(out_im + base + 3u * m, vaddq_f32(t1i, t3r));
-                j += 4u;
-                continue;
-            }
-#elif defined(__wasm_simd128__)
-            if (j >= 1u && j + 4u <= m) {
-                uint32_t i0 = k * m + j;
-                v128_t ar[4], ai[4];
-                ar[0] = wasm_v128_load(in_re + i0);
-                ai[0] = wasm_v128_load(in_im + i0);
-#if defined(__clang__)
-#pragma clang loop unroll(disable)
-#endif
-                for (uint32_t p = 1u; p < 4u; p++) {
-                    v128_t xr = wasm_v128_load(in_re + i0 + p * qm), xi = wasm_v128_load(in_im + i0 + p * qm);
-                    uint32_t st = p * q, off = st * j;
-                    v128_t wr = r4_g4_wasm(tw_re, off, st), wi = r4_g4_wasm(tw_im, off, st);
-                    ar[p] = wasm_f32x4_sub(wasm_f32x4_mul(xr, wr), wasm_f32x4_mul(xi, wi));
-                    ai[p] = wasm_f32x4_add(wasm_f32x4_mul(xr, wi), wasm_f32x4_mul(xi, wr));
-                }
-                v128_t t0r = wasm_f32x4_add(ar[0], ar[2]), t0i = wasm_f32x4_add(ai[0], ai[2]);
-                v128_t t1r = wasm_f32x4_sub(ar[0], ar[2]), t1i = wasm_f32x4_sub(ai[0], ai[2]);
-                v128_t t2r = wasm_f32x4_add(ar[1], ar[3]), t2i = wasm_f32x4_add(ai[1], ai[3]);
-                v128_t t3r = wasm_f32x4_sub(ar[1], ar[3]), t3i = wasm_f32x4_sub(ai[1], ai[3]);
-                wasm_v128_store(out_re + base, wasm_f32x4_add(t0r, t2r));
-                wasm_v128_store(out_im + base, wasm_f32x4_add(t0i, t2i));
-                wasm_v128_store(out_re + base + m, wasm_f32x4_add(t1r, t3i));
-                wasm_v128_store(out_im + base + m, wasm_f32x4_sub(t1i, t3r));
-                wasm_v128_store(out_re + base + 2u * m, wasm_f32x4_sub(t0r, t2r));
-                wasm_v128_store(out_im + base + 2u * m, wasm_f32x4_sub(t0i, t2i));
-                wasm_v128_store(out_re + base + 3u * m, wasm_f32x4_sub(t1r, t3i));
-                wasm_v128_store(out_im + base + 3u * m, wasm_f32x4_add(t1i, t3r));
-                j += 4u;
-                continue;
-            }
-#else
-            (void)qm;
-#endif
             float are[4], aim[4];
             for (uint32_t p = 0u; p < 4u; p++) {
                 uint32_t idx = (k + q * p) * m + j;
@@ -338,7 +257,6 @@ static void stockham_r4(const float *in_re, const float *in_im, float *out_re, f
             out_im[base + 2u * m] = t0i - t2i;
             out_re[base + 3u * m] = t1r - t3i;
             out_im[base + 3u * m] = t1i + t3r;
-            j++;
         }
     }
 }
@@ -354,9 +272,7 @@ typedef struct {
 } stft_ctx;
 
 /* Compute 400-pt Hann-windowed Stockham 5*5*4*4 FFT power spectrum for frames [begin, end). */
-#if defined(__wasm__)
 AMPK_SP_COLD
-#endif
 static int stft_worker(void *p, uint32_t tid, uint32_t begin, uint32_t end) {
     const stft_ctx *c = (const stft_ctx *)p;
     float a_re[AMPK_STFT_N_FFT], a_im[AMPK_STFT_N_FFT];
@@ -791,6 +707,7 @@ static int exec_cross_kv(const ampk_model *m, const uint32_t *v, uint32_t layer)
 }
 
 /* Op 28: CROSS_ATTN (reads ENCODER_KV role for decoder layer `layer` across T_src positions). */
+AMPK_SP_COLD
 int ampk_exec_cross_attn(const ampk_model *m, const uint32_t *v, uint32_t layer, float scale, uint32_t n) {
     const uint8_t *enc_kv = m->role_ptr[AMPK_ROLE_ENCODER_KV];
     if (!enc_kv) return AMPK_ERR_BACKEND;

@@ -52,24 +52,36 @@ static inline v128_t ampk_wasm_f16x4_to_f32x4(const uint8_t *p) {
     return ampk_wasm_f16x4_from_u32x4(wasm_u32x4_extend_low_u16x8(wasm_v128_load64_zero(p)));
 }
 
-/* Fast SIMD128 f16x8 -> two f32x4: slim normal-only hot path (4 constants), branchless SIMD128
- * fallback for any subnormal/zero/Inf/NaN lane. Zero scalar calls, zero relaxed-SIMD opcodes. */
+/* Fast SIMD128 f16x8 -> two f32x4: slim normal-only hot path, leaf branchless SIMD128 fallback
+ * (zero calls inside hot F16xF32 GEMM loops, zero relaxed-SIMD opcodes). */
 static inline void ampk_wasm_f16x8_to_f32x4x2(const uint8_t *p, v128_t *out0, v128_t *out1) {
     v128_t h8 = wasm_v128_load(p);
     v128_t ax8 = wasm_v128_and(h8, wasm_i16x8_splat(0x7FFF));
     v128_t non_norm = wasm_u16x8_ge(wasm_i16x8_sub(ax8, wasm_i16x8_splat(0x0400)),
                                     wasm_i16x8_splat(0x7800));
+    const v128_t bias = wasm_i32x4_splat(0x38000000);
     if (__builtin_expect(wasm_v128_any_true(non_norm), 0)) {
-        *out0 = ampk_wasm_f16x4_exact_u32(wasm_u32x4_extend_low_u16x8(h8));
-        *out1 = ampk_wasm_f16x4_exact_u32(wasm_u32x4_extend_high_u16x8(h8));
+        const v128_t half = wasm_f32x4_splat(0.5f);
+        const v128_t smask = wasm_i32x4_splat((int32_t)0x80000000u);
+        v128_t sub8 = wasm_i16x8_lt(ax8, wasm_i16x8_splat(0x0400));
+        v128_t inf8 = wasm_i16x8_gt(ax8, wasm_i16x8_splat(0x7BFF));
+        v128_t ax0 = wasm_u32x4_extend_low_u16x8(ax8);
+        v128_t n0 = wasm_i32x4_add(wasm_i32x4_shl(ax0, 13),
+                                   wasm_i32x4_add(bias, wasm_v128_and(wasm_i32x4_extend_low_i16x8(inf8), bias)));
+        v128_t m0 = wasm_v128_bitselect(wasm_f32x4_sub(wasm_v128_or(ax0, half), half), n0,
+                                        wasm_i32x4_extend_low_i16x8(sub8));
+        *out0 = wasm_v128_or(wasm_v128_and(wasm_i32x4_extend_low_i16x8(h8), smask), m0);
+        v128_t ax1 = wasm_u32x4_extend_high_u16x8(ax8);
+        v128_t n1 = wasm_i32x4_add(wasm_i32x4_shl(ax1, 13),
+                                   wasm_i32x4_add(bias, wasm_v128_and(wasm_i32x4_extend_high_i16x8(inf8), bias)));
+        v128_t m1 = wasm_v128_bitselect(wasm_f32x4_sub(wasm_v128_or(ax1, half), half), n1,
+                                        wasm_i32x4_extend_high_i16x8(sub8));
+        *out1 = wasm_v128_or(wasm_v128_and(wasm_i32x4_extend_high_i16x8(h8), smask), m1);
         return;
     }
-    const v128_t bias = wasm_i32x4_splat(0x38000000);
-    const v128_t smask = wasm_i32x4_splat((int32_t)0x80000000u);
-    v128_t mag0 = wasm_i32x4_add(wasm_i32x4_shl(wasm_u32x4_extend_low_u16x8(ax8), 13), bias);
-    v128_t mag1 = wasm_i32x4_add(wasm_i32x4_shl(wasm_u32x4_extend_high_u16x8(ax8), 13), bias);
-    *out0 = wasm_v128_or(wasm_v128_and(wasm_i32x4_extend_low_i16x8(h8), smask), mag0);
-    *out1 = wasm_v128_or(wasm_v128_and(wasm_i32x4_extend_high_i16x8(h8), smask), mag1);
+    const v128_t mask = wasm_i32x4_splat((int32_t)0x8FFFFFFFu);
+    *out0 = wasm_i32x4_add(wasm_v128_and(wasm_i32x4_shl(wasm_i32x4_extend_low_i16x8(h8), 13), mask), bias);
+    *out1 = wasm_i32x4_add(wasm_v128_and(wasm_i32x4_shl(wasm_i32x4_extend_high_i16x8(h8), 13), mask), bias);
 }
 
 /* Cold scalar fallback for subnormal, underflow, overflow, inf, NaN, or tail lanes in ampk_wasm_store_f16_row. */
