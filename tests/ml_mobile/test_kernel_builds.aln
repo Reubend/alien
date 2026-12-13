@@ -1389,12 +1389,14 @@
           (progn (print-err (cat "[FAIL] wasm32 link: " (cat (at l0 2) (cat (at ls 2) (at lr 2))))) 1)
           (let* ((_p (print "[PASS] wasm32 link of scalar, SIMD128 and Relaxed-SIMD modules, every kernel exported"))
                  (od (find-a64-objdump (sh/sys-which "objdump")))
-                 (f-op (if (null od)
-                         (skip "wasm opcode audit: llvm-objdump not found (set LLVM_OBJDUMP)")
-                         (fx+ (fx+ (wasm-opcode-canary cl od dir)
-                                   (audit-wasm-opcodes od ws t nil "SIMD128"))
-                              (fx+ (audit-wasm-opcodes od wr t t "Relaxed-SIMD")
-                                   (audit-wasm-nonrelaxed-objs od robjs)))))
+                 (wp (if (null od) "" (at (sh/exec-cmd (list od "-d" ws) "") 2)))
+                 (f-op (cond
+                         ((null od) (skip "wasm opcode audit: llvm-objdump not found (set LLVM_OBJDUMP)"))
+                         ((or (s/contains wp "unable to get target") (s/contains wp "cannot find target")
+                              (s/contains wp "format not recognized"))
+                          (skip "wasm opcode audit: llvm-objdump lacks wasm32 target (set LLVM_OBJDUMP)"))
+                         (t (fx+ (fx+ (wasm-opcode-canary cl od dir) (audit-wasm-opcodes od ws t nil "SIMD128"))
+                                 (fx+ (audit-wasm-opcodes od wr t t "Relaxed-SIMD") (audit-wasm-nonrelaxed-objs od robjs))))))
                  (f-tr (run-wasm-tier-tests cl ld dir)))
             (fx+ f-op f-tr)))))))
 
@@ -1803,32 +1805,32 @@
     (in (function-lines (cdr lines) name t (cons (car lines) acc)))
     (t (function-lines (cdr lines) name nil acc))))
 
-;; The names a function calls with bl or tail-calls with b (the <name> after the target address), from decoded lines.
-(def- bl-targets ((insns (list str))) -> (list str)
-  (if (null insns)
+;; Names a function calls/tail-calls via direct bl/b <sym> or ELF/Mach-O call/jump relocations (-dr).
+(def- bl-targets ((raw (list str))) -> (list str)
+  (if (null raw)
     nil
-    (let* ((t1 (car insns)) (lt (string-find t1 "<" 0)) (gt (string-find t1 ">" 0)))
-      (if (and (or (s/starts-with t1 "bl ") (s/starts-with t1 "b ")) (fx>= lt 0) (fx> gt lt))
-        (let ((nm (sub t1 (fx+ lt 1) gt)))
-          (if (s/contains nm "+")
-            (bl-targets (cdr insns))
-            (cons nm (bl-targets (cdr insns)))))
-        (bl-targets (cdr insns))))))
+    (let* ((ln (car raw)) (ws (s/split-ws ln)) (t1 (decode-insn ln))
+           (lt (string-find t1 "<" 0)) (gt (string-find t1 ">" 0))
+           (rel (and (pairp ws) (pairp (cdr ws)) (pairp (cdr (cdr ws)))
+                     (or (s/contains (cadr ws) "CALL26") (s/contains (cadr ws) "JUMP26") (s/contains (cadr ws) "BRANCH26"))))
+           (nm (cond (rel (car (cdr (cdr ws))))
+                     ((and (or (s/starts-with t1 "bl ") (s/starts-with t1 "b ")) (fx>= lt 0) (fx> gt lt)) (sub t1 (fx+ lt 1) gt))
+                     (t ""))))
+      (if (or (equal nm "") (s/contains nm "+") (s/contains nm "-")) (bl-targets (cdr raw)) (cons nm (bl-targets (cdr raw)))))))
 
 ;; Transitive DFS counting mnemonic mnem reachable from worklist of intra-object functions (handles -O0 two-hop chains).
 (def- mnem-reach-dfs ((ls (list str)) (work (list str)) (seen (list str)) (mnem str)) -> i64
   (cond
     ((null work) 0)
     ((has-word seen (car work)) (mnem-reach-dfs ls (cdr work) seen mnem))
-    (t (let* ((nm (car work))
-              (own (map-decoded (function-lines ls nm nil nil)))
-              (here (count-insns own (list mnem)))
-              (next (append (bl-targets own) (cdr work))))
+    (t (let* ((nm (car work)) (raw (function-lines ls nm nil nil))
+              (here (count-insns (map-decoded raw) (list mnem)))
+              (next (append (bl-targets raw) (cdr work))))
          (fx+ here (mnem-reach-dfs ls next (cons nm seen) mnem))))))
 
 ;; Each DotProd dot entry point reaches sdot; returns the failure count.
 (def- dotprod-uses-sdot ((od str) (obj str)) -> i64 (!io !exec)
-  (let* ((ls (s/split-lines (at (sh/exec-cmd (list od "-d" obj) "") 1)))
+  (let* ((ls (s/split-lines (at (sh/exec-cmd (list od "-dr" obj) "") 1)))
          (fns (list "ampk_dot_q8_0_a8_32_dotprod" "ampk_dot_q4_0_a8_32_dotprod"
                     "ampk_dot_q8_0_l1_a8_32_dotprod" "ampk_dot_q8_0_l1_mt_a8_32_dotprod"
                     "ampk_dot_q4_0_l1_a8_32_dotprod" "ampk_dot_q4_0_l1_mt_a8_32_dotprod"
@@ -1840,7 +1842,7 @@
 
 ;; Each I8MM Layout-2 and 4-row Q4_K/Q6_K prefill entry point reaches smmla; returns the failure count.
 (def- i8mm-uses-smmla ((od str) (obj str)) -> i64 (!io !exec)
-  (let* ((ls (s/split-lines (at (sh/exec-cmd (list od "-d" obj) "") 1)))
+  (let* ((ls (s/split-lines (at (sh/exec-cmd (list od "-dr" obj) "") 1)))
          (fns (list "ampk_dot_q8_0_l2_a8_32_i8mm" "ampk_dot_q8_0_l2_rg_a8_32_i8mm"
                     "ampk_dot_q4_0_l2_a8_32_i8mm" "ampk_dot_q4_k_4r_a8_256_i8mm" "ampk_dot_q6_k_4r_a8_256_i8mm")))
     (check-fn-mnem ls fns "smmla" "I8MM")))
