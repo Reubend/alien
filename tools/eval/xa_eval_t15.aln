@@ -391,7 +391,7 @@
         (t (xae-t15-rec-fields-ok-p (cdr fields) v smap (fx+ nreq 1) nopt))))))
 
 ;; Evaluates a `"rec:(record ...)"` runtime guard against `v`: checks `mapp`, required keys, present optional keys,
-;; and exact key count for closed records.
+;; and exact key count for closed records (handling both host maps and wrapped nan-maps).
 (def xae-t15-rec-ok-p ((pt str) v smap) -> bool
   (if (not (xae-mapp v))
     nil
@@ -401,8 +401,9 @@
                   nil)))
       (if (null rec)
         nil
-        (bind (ok nreq nopt) (xae-t15-rec-fields-ok-p (at rec 1) v smap 0 0)
-          (and ok (or (not (at rec 0)) (fx= (map-len v) (fx+ nreq nopt)))))))))
+        (let ((bv (if (xae-nan-map-p v) (xae-nan-map-base v) v)))
+          (bind (ok nreq nopt) (xae-t15-rec-fields-ok-p (at rec 1) bv smap 0 0)
+            (and ok (or (not (at rec 0)) (fx= (xae-map-len-val v) (fx+ nreq nopt))))))))))
 
 ;; Collects refinement predicates for every required and optional field of a record type bound to expression `to`.
 (def- xae-t15-rec-field-preds (fields smap tpset to acc)

@@ -128,8 +128,14 @@
          "    (cond (else 7) (t 8) (otherwise 9))))\n"
          "(def ok-two-arg-if () -> any\n"
          "  (if t 42))\n"
+         "(def ok-case-datums ((x sym)) -> i64\n"
+         "  (case x\n"
+         "    ((if t 1 2) 10)\n"
+         "    ((cond (t 1) (x 2)) 15)\n"
+         "    (else 20)))\n"
          "(def main () -> i64\n"
-         "  (let ((_u (ok-two-arg-if)))\n"
+         "  (let ((_u (ok-two-arg-if))\n"
+         "        (_c (ok-case-datums 'if)))\n"
          "    (fx+ (ok-guarded 5) (fx+ (ok-adt (None) (alpha)) (ok-shadow-and-quote nil)))))\n")
     path 384))
 

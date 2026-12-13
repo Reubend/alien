@@ -234,6 +234,8 @@
     ("f64<" "rt_b_f64_lt") ("f64>" "rt_b_f64_gt") ("f64=" "rt_b_f64_eq") ("f64sqrt" "rt_b_f64_sqrt")
     ("f64-fma" "rt_b_f64_fma") ("f32-fma" "rt_b_f32_fma")
     ("f16-bits->f32" "rt_b_f16_bits_to_f32") ("f32->f16-bits" "rt_b_f32_to_f16_bits")
+    ("u64->i64" "rt_b_u64_to_i64") ("u64+" "rt_b_u64_add") ("u64-" "rt_b_u64_sub") ("u64*" "rt_b_u64_mul")
+    ("u64=" "rt_b_u64_eq") ("u64<" "rt_b_u64_lt") ("u64<=" "rt_b_u64_le") ("u64>" "rt_b_u64_gt") ("u64>=" "rt_b_u64_ge")
     ("reverse" "rt_b_reverse")
     (else nil)))
 

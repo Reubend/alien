@@ -107,12 +107,25 @@
                   "i64 overflow: value is outside the 64-bit raw i64 range (-9223372036854775808 to 9223372036854775807)"
                   "rt_val_to_i64 integer out of i64 range")))
              (t (values t (list (xaire-mk-i64 dv))))))))
-      ("rt_i64_to_val"
-       (xaire-req-arity 1 "rt_i64_to_val" vals
+      (("rt_i64_to_val" "rt_w1d_i64_to_val")
+       (xaire-req-arity 1 rname vals
          (let ((iv (xaire-unwrap-int (nth 0 vals))))
            (if (numberp iv)
              (values t (list (if (xaire-fixnum-p iv) iv (xaire-wrap-arena iv astk))))
-             (xaire-trap "type" "rt_i64_to_val expects i64")))))
+             (xaire-trap "type" (cat rname " expects i64"))))))
+      (("rt_u64_to_val" "rt_w1d_u64_to_val")
+       (xaire-req-arity 1 rname vals
+         (let ((iv (xaire-unwrap-int (nth 0 vals))))
+           (if (numberp iv)
+             (let ((u (xaire-uwrap iv 64)))
+               (values t (list (if (xaire-fixnum-p u) u (xaire-wrap-arena u astk)))))
+             (xaire-trap "type" (cat rname " expects i64"))))))
+      ("rt_w1d_val_to_low_u64"
+       (xaire-req-arity 1 "rt_w1d_val_to_low_u64" vals
+         (xaire-ok* ((dv (xaire-deref-mem (nth 0 vals) dgen mem)))
+           (if (and (numberp dv) (not (f64p dv)))
+             (values t (list (xaire-mk-i64 (xaire-i64-wrap dv))))
+             (xaire-trap "type" "Expected integer")))))
       ;; Virtual AIR-L heap values never live in a native nursery or writable old space, so in-place fast paths take
       ;; the checked call.rt.
       (("rt_w1d_in_nursery" "rt_w1d_strbuf_writable" "rt_w1d_vec_writable")

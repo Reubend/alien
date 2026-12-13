@@ -2077,12 +2077,56 @@
     (xae-assert-err-msg "bytes-sha256-slice-arity-caught" "(bytes-sha256-slice 1)"
       "bytes-sha256-slice expects 4 arguments" (xae-make-env))))
 
+;; Verifies NaN-wrapped maps in T15/T18 record guards/patterns and T12e refined map/vec contracts (including raw structs).
+(def- xae-parity-nan-map-and-raw-vec-guards () -> bool (!io !fs !net !exec !actors !jit !try)
+  (and
+    (xae-check-eval "t15-record-guard-nan-val"
+      "(def f ((r (record (:a f64)))) -> bool (f64p (get r ':a)))
+       (f (map ':a (f64/ 0.0 0.0)))"
+      t)
+    (xae-check-eval "t15-record-guard-nan-key-open-and-closed"
+      "(def fopen ((r (record (:a i64) &open))) -> i64 (get r ':a))
+       (def fclosed ((r (record (:a i64)))) -> i64 (get r ':a))
+       (let ((m (map-put (map ':a 42) (f64/ 0.0 0.0) 9)))
+         (list (fopen m) (eq (at (xa-try (lambda () (fclosed m))) 0) 'err)))"
+      (list 42 t))
+    (xae-check-eval "t18-record-pat-and-type-pat-nan-val"
+      "(def f1 (x) (match x ((record (:a v)) (f64p v)) (_ nil)))
+       (def f2 (x) (match x ((: r (record (:a f64))) (f64p (get r ':a))) (_ nil)))
+       (let ((m (map ':a (f64/ 0.0 0.0))))
+         (list (f1 m) (f2 m)))"
+      (list t t))
+    (xae-check-eval "t18-record-pat-nan-key-closed-rejects"
+      "(def f1 (x) (match x ((record (:a v)) v) ((record (:a v) &open) (fx+ v 1)) (_ -1)))
+       (def f2 (x) (match x ((: r (record (:a i64))) 1) ((: r (record (:a i64) &open)) 2) (_ 0)))
+       (let ((m (map-put (map ':a 10) (f64/ 0.0 0.0) 99)))
+         (list (f1 m) (f2 m)))"
+      (list 11 2))
+    (xae-assert-run "t12e-refined-map-nan-val-contract"
+      "(def f ((m (map str (f64 x (f64= x x))))) -> i64 (map-len m))
+       (let ((r (xa-try (lambda () (f (map \"a\" (f64/ 0.0 0.0)))))))
+         (list (at r 0) (fx>= (string-find (at r 1) \"Contract violation\" 0) 0)))"
+      (list 'err t)
+      (xae-make-env-ct))
+    (xae-assert-run "t12e-refined-vec-raw-struct-unwrap"
+      "(struct Pt (x f64) (y f64))
+       (struct IPt (x i64) (y i64))
+       (def id (x) x)
+       (def gf ((v (vec (f64 e (or (symbolp e) (f64> e 0.0)))))) -> i64 (len v))
+       (def gi ((v (vec (i64 e (or (symbolp e) (> e 0)))))) -> i64 (len v))
+       (let ((r1 (xa-try (lambda () (gf (id (make-Pt 1.0 2.0))))))
+             (r2 (xa-try (lambda () (gi (id (make-IPt 1 -2)))))))
+         (list r1 (at r2 0) (fx>= (string-find (at r2 1) \"Contract violation\" 0) 0)))"
+      (list (vec 'ok 3) 'err t)
+      (xae-make-env-ct))))
+
 ;; Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 ;; typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 (def xae-parity-t7-types () (!io !fs !net !exec !actors !jit !try)
   (and
     (xae-parity-cli-eval-file-hardening)
     (xae-parity-shift-shadow-and-u64)
+    (xae-parity-nan-map-and-raw-vec-guards)
     (xae-parity-t7-types-nullable-tuple-future)
     (xae-parity-t7-types-effects)
     (xae-parity-t7-types-typed-binders)

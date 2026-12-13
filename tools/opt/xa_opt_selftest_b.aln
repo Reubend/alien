@@ -2032,6 +2032,14 @@
                (progn
                  (print (cat "  [" (if (null bad-ver) "PASS" "FAIL") "] thread-last-verify-reject"))
                  (null bad-ver)))
+             (and (xao-st-check-prog "equal-nontotal-depth-trap-preserved"
+                    "(def f (a b) (if (equal a b) 1 1))\n"
+                    '((def f (a b) (if (equal a b) 1 1)))
+                    laws)
+                  (xao-st-check-prog "eq-still-total-if-same"
+                    "(def f (a b) (if (eq a b) 1 1))\n"
+                    '((def f (a b) 1))
+                    laws))
              (xao-st-test-t12 laws tmp-dir)
              (xao-st-test-t15 laws)
              (xao-st-test-t18 laws)
