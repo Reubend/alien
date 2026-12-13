@@ -6795,8 +6795,8 @@ xa_air_ipa_svnm_x64_insts(Insts, I, N, Deps) ->
 
 %% Strict positive allowlist for blocks/terminators guaranteed never to dirty `gs:[224]`.
 % local
-% -spec xa_air_ipa_svnm_x64_blks(any(), integer(), integer(), any()) -> any().
-xa_air_ipa_svnm_x64_blks(Blks, B, Nb, Deps) ->
+% -spec xa_air_ipa_svnm_x64_blks(any(), integer(), integer(), any(), any()) -> any().
+xa_air_ipa_svnm_x64_blks(Blks, B, Nb, RawMvP, Deps) ->
     case ((Deps =:= bad) orelse (B >= Nb)) of
         true -> Deps;
         false ->
@@ -6822,7 +6822,11 @@ xa_air_ipa_svnm_x64_blks(Blks, B, Nb, Deps) ->
                         true -> xa_air_ipa_svnm_add_dep(al_str(xa_air_v_op_arg1(al_car(Targs))), D1);
                         false -> bad
                     end;
-                    false -> case ((Top =:= "ret") andalso (xa_list_len(Targs) =< 1)) of
+                    false -> case ((Top =:= "ret") andalso
+                        (xa_list_len(Targs) =< case al_truthy(RawMvP) of
+                            true -> 4;
+                            false -> 1
+                        end)) of
                         true -> D1;
                         false -> case ((Top =:= "jump") orelse
                             (Top =:= "br") orelse
@@ -6835,10 +6839,10 @@ xa_air_ipa_svnm_x64_blks(Blks, B, Nb, Deps) ->
                     end
                 end
             end,
-            xa_air_ipa_svnm_x64_blks(Blks, al_wrap((B + 1)), Nb, D2)
+            xa_air_ipa_svnm_x64_blks(Blks, al_wrap((B + 1)), Nb, RawMvP, D2)
     end.
 
-%% Seed `(clean-m deps-al)` for all non-empty single-value module functions whose direct body cannot dirty `gs:[224]`.
+%% Seed `(clean-m deps-al)` for all non-empty single-value (or `raw-mv` `<= 4` ret) functions whose direct body cannot dirty `gs:[224]`.
 % local
 xa_air_ipa_svnm_x64_seed(Fns, CleanM, DepsAl) ->
     case (Fns =:= nil orelse Fns =:= []) of
@@ -6846,13 +6850,24 @@ xa_air_ipa_svnm_x64_seed(Fns, CleanM, DepsAl) ->
         false ->
             Fn = al_car(Fns),
             Nm = al_str(xa_air_fn_name(Fn)),
+            Attrs = xa_air_fn_attrs(Fn),
             Blks = xa_air_fn_blocks(Fn),
             Nb = al_len(Blks),
-            SvP = ((Nb > 0) andalso
-                (xa_list_len(xa_air_fn_rets(Fn)) =< 1) andalso
-                (not al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(Fn), "var-results")))),
+            RawMvP = xa_air_v_has_attr_p(Attrs, "raw-mv"),
+            SvP = case (Nb > 0) of
+                true ->
+                    case (not al_truthy(xa_air_v_has_attr_p(Attrs, "var-results"))) of
+                        true ->
+                            case al_truthy(RawMvP) of
+                                true -> (xa_list_len(xa_air_fn_rets(Fn)) =< 4);
+                                false -> (xa_list_len(xa_air_fn_rets(Fn)) =< 1)
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end,
             Ds = case al_truthy(SvP) of
-                true -> xa_air_ipa_svnm_x64_blks(Blks, 0, Nb, nil);
+                true -> xa_air_ipa_svnm_x64_blks(Blks, 0, Nb, RawMvP, nil);
                 false -> bad
             end,
             case (Ds =:= bad) of

@@ -1499,8 +1499,15 @@ xa_air_m4b_par_fused_stream_loop(Hfuncs, DataKinds, FnLblMap, DataMap, BcloTbl, 
                 true -> al_cons(RtSeen, RtAcc);
                 false -> xa_air_m4b_dedup_refs_loop(FnRefs, RtSeen, RtAcc)
             end,
+            Afn4b = case ((not al_truthy(JitP)) andalso
+                (not al_truthy(Jit1)) andalso
+                (not (KdCtx =:= nil orelse KdCtx =:= [])) andalso
+                al_null(xa_cmod_sandbox_p(Mod))) of
+                true -> xa_air_opt_no_sb2_fn(Afn4);
+                false -> Afn4
+            end,
             Res = xa_be_x64_compile_fn_with_facts_nhr(
-                Afn4,
+                Afn4b,
                 FnLblMap,
                 DataMap,
                 Mod,
@@ -1637,7 +1644,14 @@ xa_air_m4b_par_fused_chunk_loop_meta(Hfuncs, DataKinds, FnLblMap, DataMap, BcloT
                 Meta0,
                 nil
             ),
-            Lfuncs = al_nth(0, Lr),
+            Lfuncs0 = al_nth(0, Lr),
+            Lfuncs = case ((not al_truthy(JitP)) andalso
+                (not al_truthy(al_nth(1, Lr))) andalso
+                (not (KdCtx =:= nil orelse KdCtx =:= [])) andalso
+                al_null(xa_cmod_sandbox_p(Mod))) of
+                true -> xa_air_opt_no_sb2_fns(Lfuncs0, nil);
+                false -> Lfuncs0
+            end,
             NogcFns = xa_air_m4b_union_sets(xa_be_x64_compute_nogc_fns(Lfuncs), PtwNogc),
             NhrCtx = xa_air_m4b_merge_nhr_ctx(xa_be_x64_mk_nhr_ctx(Lfuncs, Target), PtwNhr, Target),
             Br = xa_air_m4b_par_fused_be_loop(Lfuncs, FnLblMap, DataMap, Mod, Sst, Sdefs, Target, NogcFns, NhrCtx),

@@ -1244,6 +1244,10 @@ xa_be_x64_peep_rt_sv_p(Lbl) ->
                                                     (Lbl =:= "rt_b_bytes_find_byte") orelse
                                                     (Lbl =:= "rt_b_map_get") orelse
                                                     (Lbl =:= "rt_b_map_put") orelse
+                                                    (Lbl =:= "rt_b_map_get_id_sub") orelse
+                                                    (Lbl =:= "rt_b_map_get_sym_raw") orelse
+                                                    (Lbl =:= "rt_b_map_has_sym_raw") orelse
+                                                    (Lbl =:= "rt_b_map_get_str_sub") orelse
                                                     (Lbl =:= "rt_b_reverse") orelse
                                                     (Lbl =:= "rt_b_substring"));
                                                 99 -> (Lbl =:= "rt_cmp");

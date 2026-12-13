@@ -1481,6 +1481,103 @@ private fun xaAirRtW2pSymTailPart01(): Any? {
                 ),
                 listOf("ret", "res")
             )
+        ),
+        listOf(
+            "routine",
+            "rt_w2p_sym_c3_miss",
+            listOf(
+                listOf("buf", "i64"),
+                listOf("n", "i64"),
+                listOf("q0", "i64"),
+                listOf("q1", "i64"),
+                listOf("q2", "i64"),
+                listOf("q3", "i64")
+            ),
+            "->",
+            listOf("val"),
+            listOf(
+                "let",
+                listOf(listOf("res", "val", listOf("call", "rt_w2p_intern_xlong_core", "buf", "n"))),
+                listOf(
+                    "if",
+                    listOf(
+                        "and",
+                        listOf("==", listOf("and", listOf("val->i64", "res"), 7L), 3L),
+                        listOf("!=", listOf("tc-load", "sandbox"), 2L),
+                        listOf("!=", listOf("tc-load", "non-main"), 1L),
+                        listOf(
+                            "!=",
+                            listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_const_frozen")), 0L),
+                            0L
+                        )
+                    ),
+                    listOf(
+                        "let*",
+                        listOf(
+                            listOf("tc", "i64", listOf("tc-load", "base")),
+                            listOf(
+                                "ep",
+                                "i64",
+                                listOf(
+                                    "+",
+                                    listOf("+", listOf("tc-load", "gc-minor-cnt"), listOf("tc-load", "gc-major-cnt")),
+                                    1L
+                                )
+                            ),
+                            listOf(
+                                "cur_ep",
+                                "i64",
+                                listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 73720L)), 0L)
+                            )
+                        ),
+                        listOf(
+                            "if",
+                            listOf("!=", "cur_ep", "ep"),
+                            listOf(
+                                "progn",
+                                listOf(
+                                    "if",
+                                    listOf("!=", "cur_ep", 0L),
+                                    listOf(
+                                        "memset",
+                                        listOf("i64->ptr", listOf("+", "tc", 98304L)),
+                                        listOf("trunc", "i8", 0L),
+                                        16384L
+                                    )
+                                ),
+                                listOf("store", "i64", listOf("i64->ptr", listOf("+", "tc", 73720L)), 0L, "ep")
+                            )
+                        ),
+                        listOf(
+                            "let*",
+                            listOf(
+                                listOf(
+                                    "h",
+                                    "i64",
+                                    listOf(
+                                        "*",
+                                        listOf(
+                                            "xor",
+                                            listOf("xor", "q0", listOf("shl", "q1", 5L)),
+                                            listOf("xor", listOf("shl", "q2", 11L), listOf("xor", listOf("shl", "q3", 17L), "n"))
+                                        ),
+                                        -7046029254386353131L
+                                    )
+                                ),
+                                listOf("off", "i64", listOf("and", listOf("shr", "h", 51L), 8128L)),
+                                listOf("ent", "ptr", listOf("i64->ptr", listOf("+", listOf("+", "tc", 106496L), "off")))
+                            ),
+                            listOf("store", "i64", "ent", 0L, "q0"),
+                            listOf("store", "i64", "ent", 8L, "q1"),
+                            listOf("store", "i64", "ent", 16L, "q2"),
+                            listOf("store", "i64", "ent", 24L, "q3"),
+                            listOf("store", "i64", "ent", 32L, "n"),
+                            listOf("store", "val", "ent", 40L, "res")
+                        )
+                    )
+                ),
+                listOf("ret", "res")
+            )
         )
     )
 }
@@ -1495,7 +1592,77 @@ private fun xaAirRtW2pSymTailPart01b(): Any? {
             "->",
             listOf("val"),
             listOf("attrs", "noguard"),
-            listOf("if", listOf("u>", "n", 16L), listOf("tailcall", "rt_w2p_intern_xlong", "buf", "n")),
+            listOf(
+                "if",
+                listOf("u>", "n", 16L),
+                listOf(
+                    "progn",
+                    listOf("if", listOf("u>", "n", 32L), listOf("tailcall", "rt_w2p_intern_xlong", "buf", "n")),
+                    listOf(
+                        "let*",
+                        listOf(
+                            listOf("bp", "ptr", listOf("i64->ptr", "buf")),
+                            listOf("q0", "i64", listOf("load", "i64", "bp", 0L)),
+                            listOf("q1", "i64", listOf("load", "i64", "bp", 8L)),
+                            listOf("q2", "i64", listOf("load", "i64", listOf("ptr+", "bp", "n"), -16L)),
+                            listOf("q3", "i64", listOf("load", "i64", listOf("ptr+", "bp", "n"), -8L)),
+                            listOf(
+                                "off",
+                                "i64",
+                                listOf(
+                                    "and",
+                                    listOf(
+                                        "shr",
+                                        listOf(
+                                            "*",
+                                            listOf(
+                                                "xor",
+                                                listOf("xor", "q0", listOf("shl", "q1", 5L)),
+                                                listOf("xor", listOf("shl", "q2", 11L), listOf("xor", listOf("shl", "q3", 17L), "n"))
+                                            ),
+                                            -7046029254386353131L
+                                        ),
+                                        51L
+                                    ),
+                                    8128L
+                                )
+                            ),
+                            listOf("tc", "i64", listOf("tc-load", "base")),
+                            listOf(
+                                "ep",
+                                "i64",
+                                listOf(
+                                    "+",
+                                    listOf("+", listOf("tc-load", "gc-minor-cnt"), listOf("tc-load", "gc-major-cnt")),
+                                    1L
+                                )
+                            )
+                        ),
+                        listOf(
+                            "if",
+                            listOf("!=", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 73720L)), 0L), "ep"),
+                            listOf("tailcall", "rt_w2p_sym_c3_miss", "buf", "n", "q0", "q1", "q2", "q3")
+                        ),
+                        listOf(
+                            "let",
+                            listOf(listOf("ent", "ptr", listOf("i64->ptr", listOf("+", listOf("+", "tc", 106496L), "off")))),
+                            listOf(
+                                "if",
+                                listOf(
+                                    "and",
+                                    listOf("==", listOf("load", "i64", "ent", 32L), "n"),
+                                    listOf("==", listOf("load", "i64", "ent", 0L), "q0"),
+                                    listOf("==", listOf("load", "i64", "ent", 8L), "q1"),
+                                    listOf("==", listOf("load", "i64", "ent", 16L), "q2"),
+                                    listOf("==", listOf("load", "i64", "ent", 24L), "q3")
+                                ),
+                                listOf("ret", listOf("load", "val", "ent", 40L))
+                            ),
+                            listOf("tailcall", "rt_w2p_sym_c3_miss", "buf", "n", "q0", "q1", "q2", "q3")
+                        )
+                    )
+                )
+            ),
             listOf(
                 "let*",
                 listOf(
@@ -1514,9 +1681,9 @@ private fun xaAirRtW2pSymTailPart01b(): Any? {
                                     listOf("xor", listOf("xor", "q0", listOf("shl", "q1", 5L)), "n"),
                                     -7046029254386353131L
                                 ),
-                                50L
+                                51L
                             ),
-                            16352L
+                            8160L
                         )
                     ),
                     listOf("tc", "i64", listOf("tc-load", "base")),

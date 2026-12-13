@@ -6333,7 +6333,7 @@ func xaAirIpaSvnmX64Insts(insts any, i int64, n int64, deps any) any {
 
 // Strict positive allowlist for blocks/terminators guaranteed never to dirty `gs:[224]`.
 // local
-func xaAirIpaSvnmX64Blks(blks any, b int64, nb int64, deps any) any {
+func xaAirIpaSvnmX64Blks(blks any, b int64, nb int64, rawMvP any, deps any) any {
 	if (alEq(deps, alSym("bad")) || (b >= nb)) {
 		return deps
 	} else {
@@ -6352,7 +6352,8 @@ func xaAirIpaSvnmX64Blks(blks any, b int64, nb int64, deps any) any {
 				} else {
 					return alSym("bad")
 				}
-			} else if (alEqual(top, "ret") && (xaListLen(targs) <= 1)) {
+			} else if (alEqual(top, "ret") &&
+				(xaListLen(targs) <= func() any { if alTruthy(rawMvP) { return 4 }; return 1 }())) {
 				return d1
 			} else if (alEqual(top, "jump") ||
 				alEqual(top, "br") ||
@@ -6364,11 +6365,11 @@ func xaAirIpaSvnmX64Blks(blks any, b int64, nb int64, deps any) any {
 				return alSym("bad")
 			}
 		}()
-		return xaAirIpaSvnmX64Blks(blks, alWrap((b + 1)), nb, d2)
+		return xaAirIpaSvnmX64Blks(blks, alWrap((b + 1)), nb, rawMvP, d2)
 	}
 }
 
-// Seed `(clean-m deps-al)` for all non-empty single-value module functions whose direct body cannot dirty `gs:[224]`.
+// Seed `(clean-m deps-al)` for all non-empty single-value (or `raw-mv` `<= 4` ret) functions whose direct body cannot dirty `gs:[224]`.
 // local
 func xaAirIpaSvnmX64Seed(fns any, cleanM any, depsAl any) any {
 	if (fns == nil) {
@@ -6376,12 +6377,22 @@ func xaAirIpaSvnmX64Seed(fns any, cleanM any, depsAl any) any {
 	} else {
 		fn := alHead(fns)
 		nm := alStr(xaAirFnName(fn))
+		attrs := xaAirFnAttrs(fn)
 		blks := xaAirFnBlocks(fn)
 		nb := alLen(blks)
-		svP := ((nb > 0) &&
-			(xaListLen(xaAirFnRets(fn)) <= 1) &&
-			(!(alTruthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "var-results")))))
-		ds := func() any { if alTruthy(svP) { return xaAirIpaSvnmX64Blks(blks, 0, nb, nil) }; return alSym("bad") }()
+		rawMvP := xaAirVHasAttrP(attrs, "raw-mv")
+		svP := alAnd(
+			(nb > 0),
+			func() any {
+				return alAnd(
+					(!(alTruthy(xaAirVHasAttrP(attrs, "var-results")))),
+					func() any {
+						return func() any { if alTruthy(rawMvP) { return (xaListLen(xaAirFnRets(fn)) <= 4) }; return (xaListLen(xaAirFnRets(fn)) <= 1) }()
+					},
+				)
+			},
+		)
+		ds := func() any { if alTruthy(svP) { return xaAirIpaSvnmX64Blks(blks, 0, nb, rawMvP, nil) }; return alSym("bad") }()
 		if alEq(ds, alSym("bad")) {
 			return xaAirIpaSvnmX64Seed(alTail(fns), cleanM, depsAl)
 		} else {

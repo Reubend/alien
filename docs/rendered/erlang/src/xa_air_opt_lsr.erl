@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 26 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 34 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_loop_lsr_cold_dom_p/5, xa_air_opt_loop_lsr_csp_scan/6, xa_air_opt_loop_lsr_inst_clob_mask/2, xa_air_opt_loop_lsr_clob/9, xa_air_opt_loop_lsr_hdr_gp/2, xa_air_opt_loop_lsr_canon_var/3, xa_air_opt_loop_lsr_remat_p/1, xa_air_opt_loop_lsr_inv_gp/2, xa_air_opt_ptw_order_dump/1]).
+-export([xa_air_opt_loop_lsr_cold_dom_p/5, xa_air_opt_loop_lsr_csp_scan/6, xa_air_opt_loop_lsr_inst_clob_mask/2, xa_air_opt_loop_lsr_clob/9, xa_air_opt_loop_lsr_hdr_gp/2, xa_air_opt_loop_lsr_canon_var/3, xa_air_opt_loop_lsr_remat_p/1, xa_air_opt_loop_lsr_inv_gp/2, xa_air_opt_ptw_order_dump/1, xa_air_opt_no_sb2_fn/1, xa_air_opt_no_sb2_fns/2, xa_air_opt_no_sb2_mod/1]).
 
 %% True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block.
 % -spec xa_air_opt_loop_lsr_cold_dom_p(integer(), integer(), any(), any(), integer()) -> any().
@@ -579,6 +579,215 @@ xa_air_opt_ptw_order_dump(Src) ->
             ]
     end.
 
+%% Collect `sb-m` (`var -> t` for `(l.tc.load (type i64) (sym sandbox))`) and `cmp-m` (`var -> 'f|'t` for `==2` / `!=2`).
+% local
+% -spec xa_air_nosb2_scan_insts(any(), integer(), integer(), any(), any()) -> any().
+xa_air_nosb2_scan_insts(Insts, I, N, SbM, CmpM) ->
+    case (I >= N) of
+        true -> al_cons(SbM, CmpM);
+        false ->
+            Ins = al_at(Insts, I),
+            Op = al_str(xa_air_inst_op(Ins)),
+            Ds = xa_air_inst_dsts(Ins),
+            As = xa_air_inst_args(Ins),
+            case ((is_list(Ds) andalso Ds =/= []) andalso
+                al_null(al_cdr(Ds)) andalso
+                al_truthy(xa_air_opt_licm_sandbox_tc_p(Op, As))) of
+                true -> xa_air_nosb2_scan_insts(
+                    Insts,
+                    al_wrap((I + 1)),
+                    N,
+                    al_put(SbM, xa_air_v_dst_name(al_car(Ds)), true),
+                    CmpM
+                );
+                false -> case ((is_list(Ds) andalso Ds =/= []) andalso
+                    al_null(al_cdr(Ds)) andalso
+                    ((Op =:= "l.eq") orelse (Op =:= "l.ne")) andalso
+                    (is_list(As) andalso As =/= []) andalso
+                    al_pairp(al_cdr(As)) andalso
+                    al_null(al_cdr(al_cdr(As))) andalso
+                    al_truthy(begin
+                        A0 = al_nth(0, As),
+                        A1 = al_nth(1, As),
+                        (((xa_air_v_op_tag(A0) =:= var) andalso
+                                maps:is_key(xa_air_v_op_arg1(A0), SbM) andalso
+                                (xa_air_v_op_tag(A1) =:= 'imm-i') andalso
+                                (xa_air_v_op_arg1(A1) =:= 2)) orelse
+                            ((xa_air_v_op_tag(A1) =:= var) andalso
+                                maps:is_key(xa_air_v_op_arg1(A1), SbM) andalso
+                                (xa_air_v_op_tag(A0) =:= 'imm-i') andalso
+                                (xa_air_v_op_arg1(A0) =:= 2)))
+                    end)) of
+                    true -> xa_air_nosb2_scan_insts(
+                        Insts,
+                        al_wrap((I + 1)),
+                        N,
+                        SbM,
+                        al_put(CmpM, xa_air_v_dst_name(al_car(Ds)), case (Op =:= "l.eq") of
+                            true -> f;
+                            false -> true
+                        end)
+                    );
+                    false -> xa_air_nosb2_scan_insts(Insts, al_wrap((I + 1)), N, SbM, CmpM)
+                end
+            end
+    end.
+
+%% Scan all blocks of a function for `sandbox == 2` / `sandbox != 2` comparisons (two passes handle reverse block order).
+% local
+% -spec xa_air_nosb2_scan_blks(any(), integer(), integer(), any(), any()) -> any().
+xa_air_nosb2_scan_blks(Blks, B, Nb, SbM, CmpM) ->
+    case (B >= Nb) of
+        true -> al_cons(SbM, CmpM);
+        false ->
+            Is = xa_air_blk_insts(al_at(Blks, B)),
+            R = xa_air_nosb2_scan_insts(Is, 0, al_len(Is), SbM, CmpM),
+            xa_air_nosb2_scan_blks(Blks, al_wrap((B + 1)), Nb, al_car(R), al_cdr(R))
+    end.
+
+%% Rewrite `l.eq/l.ne sb 2` instructions to constant comparisons (`0 == 1` / `0 == 0`) for any non-branch uses (e.g. `l.select`).
+% local
+% -spec xa_air_nosb2_rw_insts(any(), integer(), integer(), any(), any(), any()) -> any().
+xa_air_nosb2_rw_insts(Insts, I, N, CmpM, Acc, Chg) ->
+    case (I >= N) of
+        true -> al_cons(xa_air_list_to_vec(lists:reverse(Acc)), Chg);
+        false ->
+            Ins = al_at(Insts, I),
+            Ds = xa_air_inst_dsts(Ins),
+            K = case ((is_list(Ds) andalso Ds =/= []) andalso al_null(al_cdr(Ds))) of
+                true -> maps:get(xa_air_v_dst_name(al_car(Ds)), CmpM, nil);
+                false -> nil
+            end,
+            case (K =:= nil orelse K =:= []) of
+                true -> xa_air_nosb2_rw_insts(Insts, al_wrap((I + 1)), N, CmpM, al_cons(Ins, Acc), Chg);
+                false ->
+                    Nins = xa_air_mk_inst(
+                        Ds,
+                        "l.eq",
+                        [
+                            ['imm-i', 0],
+                            [
+                                'imm-i',
+                                case (K =:= true) of
+                                    true -> 0;
+                                    false -> 1
+                                end
+                            ]
+                        ],
+                        xa_air_inst_attrs(Ins),
+                        xa_air_inst_src(Ins),
+                        xa_air_inst_facts(Ins)
+                    ),
+                    xa_air_nosb2_rw_insts(Insts, al_wrap((I + 1)), N, CmpM, al_cons(Nins, Acc), true)
+            end
+    end.
+
+%% Rewrite `(br c t-tgt f-tgt)` to `(jump f-tgt)` / `(jump t-tgt)` when `c` is in `cmp-m` (strict 3-arg `br` arity check).
+% local
+xa_air_nosb2_rw_term(Tm, CmpM) ->
+    case ((Tm =:= nil orelse Tm =:= []) orelse (not (al_str(xa_air_term_op(Tm)) =:= "br"))) of
+        true -> [Tm];
+        false ->
+            As = xa_air_term_args(Tm),
+            Ok3 = ((is_list(As) andalso As =/= []) andalso
+                al_pairp(al_cdr(As)) andalso
+                al_pairp(al_cdr(al_cdr(As))) andalso
+                al_null(al_cdr(al_cdr(al_cdr(As))))),
+            C = case al_truthy(Ok3) of
+                true -> al_car(As);
+                false -> nil
+            end,
+            K = case ((not (C =:= nil orelse C =:= [])) andalso (xa_air_v_op_tag(C) =:= var)) of
+                true -> maps:get(xa_air_v_op_arg1(C), CmpM, nil);
+                false -> nil
+            end,
+            case (K =:= nil orelse K =:= []) of
+                true -> [Tm];
+                false ->
+                    al_cons(xa_air_mk_term(
+    "jump",
+    [
+        case (K =:= true) of
+            true -> al_nth(1, As);
+            false -> al_nth(2, As)
+        end
+    ],
+    xa_air_term_src(Tm),
+    xa_air_term_attrs(Tm)
+), true)
+            end
+    end.
+
+%% Rewrite all blocks of `fn` using `cmp-m`.
+% local
+% -spec xa_air_nosb2_rw_blks(any(), integer(), integer(), any(), any(), any()) -> any().
+xa_air_nosb2_rw_blks(Blks, B, Nb, CmpM, Acc, Chg) ->
+    case (B >= Nb) of
+        true -> al_cons(xa_air_list_to_vec(lists:reverse(Acc)), Chg);
+        false ->
+            Blk = al_at(Blks, B),
+            Is = xa_air_blk_insts(Blk),
+            Ri = xa_air_nosb2_rw_insts(Is, 0, al_len(Is), CmpM, nil, nil),
+            Rt = xa_air_nosb2_rw_term(xa_air_blk_term(Blk), CmpM),
+            C1 = case al_cdr(Ri) of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> al_cdr(Rt) end,
+            Nb1 = case al_truthy(C1) of
+                true ->
+                    xa_air_mk_blk(
+                        B,
+                        xa_air_blk_name(Blk),
+                        xa_air_blk_params(Blk),
+                        al_car(Ri),
+                        al_car(Rt),
+                        xa_air_blk_attrs(Blk)
+                    );
+                false -> Blk
+            end,
+            xa_air_nosb2_rw_blks(
+                Blks,
+                al_wrap((B + 1)),
+                Nb,
+                CmpM,
+                al_cons(Nb1, Acc),
+                case Chg of AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2; _ -> C1 end
+            )
+    end.
+
+%% Fold `(l.tc.load sandbox) == 2` -> false in one AIR-L function, then clean up CFG & dead code.
+xa_air_opt_no_sb2_fn(Fn) ->
+    Blks = xa_air_fn_blocks(Fn),
+    Nb = al_len(Blks),
+    S0 = xa_air_nosb2_scan_blks(Blks, 0, Nb, #{}, #{}),
+    S1 = case (al_len(al_car(S0)) =:= 0) of
+        true -> S0;
+        false -> xa_air_nosb2_scan_blks(Blks, 0, Nb, al_car(S0), al_cdr(S0))
+    end,
+    CmpM = al_cdr(S1),
+    case (al_len(CmpM) =:= 0) of
+        true -> Fn;
+        false ->
+            Rw = xa_air_nosb2_rw_blks(Blks, 0, Nb, CmpM, nil, nil),
+            case (not al_truthy(al_cdr(Rw))) of
+                true -> Fn;
+                false -> xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(Fn, al_car(Rw)))
+            end
+    end.
+
+%% Fold `(l.tc.load sandbox) == 2` -> false across a list of AIR-L functions.
+xa_air_opt_no_sb2_fns(Fns, Acc) ->
+    case (Fns =:= nil orelse Fns =:= []) of
+        true -> lists:reverse(Acc);
+        false -> xa_air_opt_no_sb2_fns(al_cdr(Fns), al_cons(xa_air_opt_no_sb2_fn(al_car(Fns)), Acc))
+    end.
+
+%% Public entry: fold unreachable `sandbox == 2` checks across a non-JIT, non-sandbox AIR-L module.
+xa_air_opt_no_sb2_mod(Lmod) ->
+    xa_air_mk_mod(
+        xa_air_mod_name(Lmod),
+        xa_air_mod_data(Lmod),
+        xa_air_opt_no_sb2_fns(xa_air_mod_funcs(Lmod), nil),
+        xa_air_mod_attrs(Lmod)
+    ).
+
 %% Alien semantics helpers
 
 al_truthy(nil) -> false;
@@ -627,6 +836,16 @@ al_car(_) -> nil.
 al_cdr([_ | T]) -> T;
 al_cdr(_) -> nil.
 
+al_str(X) when is_integer(X) -> integer_to_list(X);
+al_str(X) when is_float(X) -> float_to_list(X, [{decimals, 16}, compact]);
+al_str(X) when is_atom(X) -> atom_to_list(X);
+al_str(X) when is_list(X) -> X;
+al_str(X) -> lists:flatten(io_lib:format("~p", [X])).
+
 al_pairp([_ | _]) -> true;
 al_pairp(_) -> false.
+
+al_null(nil) -> true;
+al_null([]) -> true;
+al_null(_) -> false.
 

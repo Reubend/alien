@@ -5853,7 +5853,8 @@ inline std::string al_string_downcase(std::string s) {
     const auto p_ok = al_and(
       al_head(chk),
       [&]() -> AlVal {
-        return ((bc <= int64_t{1}) || ((bc <= int64_t{3}) && (al_head(es) >= int64_t{2})));
+        return ((sc >= int64_t{1}) &&
+          ((bc <= int64_t{1}) || ((bc <= int64_t{3}) && (al_head(es) >= int64_t{2}))));
       }
     );
     return xa_air_r1_lh_group_prof(

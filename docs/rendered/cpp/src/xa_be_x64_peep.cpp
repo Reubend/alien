@@ -2069,6 +2069,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
                                 al_equal(lbl, "rt_b_bytes_find_byte") ||
                                 al_equal(lbl, "rt_b_map_get") ||
                                 al_equal(lbl, "rt_b_map_put") ||
+                                al_equal(lbl, "rt_b_map_get_id_sub") ||
+                                al_equal(lbl, "rt_b_map_get_sym_raw") ||
+                                al_equal(lbl, "rt_b_map_has_sym_raw") ||
+                                al_equal(lbl, "rt_b_map_get_str_sub") ||
                                 al_equal(lbl, "rt_b_reverse") ||
                                 al_equal(lbl, "rt_b_substring"));
                             }

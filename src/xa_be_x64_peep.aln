@@ -682,6 +682,8 @@
                  (equal lbl "rt_b_equal") (equal lbl "rt_b_bytes_skip_ws") (equal lbl "rt_b_bytes_find_html_special")
                  (equal lbl "rt_b_bytes_scan_atom") (equal lbl "rt_b_bytes_find_byte")
                  (equal lbl "rt_b_map_get") (equal lbl "rt_b_map_put")
+                 (equal lbl "rt_b_map_get_id_sub") (equal lbl "rt_b_map_get_sym_raw")
+                 (equal lbl "rt_b_map_has_sym_raw") (equal lbl "rt_b_map_get_str_sub")
                  (equal lbl "rt_b_reverse") (equal lbl "rt_b_substring")))
          (99 (equal lbl "rt_cmp"))
          (100 (equal lbl "rt_div2"))

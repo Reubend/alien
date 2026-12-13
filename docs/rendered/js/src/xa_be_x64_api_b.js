@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 201 fns, 0 structs | 4 effectful]
+// [Alien pure view (js) | 207 fns, 0 structs | 4 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1758,36 +1758,189 @@ function xaBeX64R1wPreservesVk1P(ins, okVal, okI64, gb, decM) {
 }
 
 /**
+ * Strict positive allowlist of runtime helpers proven disjoint from both `xav-rt-i64-unbox-p` and `xav-rt-nonfx-ret-p`
+ * AND never inline-expanded by `xa-be-x64-emit-call-rt` (`src/xa_be_x64_isel_a2.aln`, which only inlines
+ * `rt_w1d_{in_nursery,vec_writable,hash_seed}`), so every allowlisted site emits `(9 rt-name)` and `xav-amir-call-post-st`
+ * unconditionally assigns `vkind = 1, nfx = 0` to its `"val"` return in `rax`.
+ */
+// local
+function xaBeX64R1wRtVk1P(tgt) {
+  return (
+    stringp(tgt)
+      ? (() => {
+        switch (tgt) {
+          case "rt_b_bytes_skip_ws":
+          case "rt_b_bytes_scan_atom":
+          case "rt_b_bytes_find_byte":
+          case "rt_b_bytes_find_byte_in":
+          case "rt_b_bytes_find_html_special":
+          case "rt_b_len":
+          case "rt_b_vec_len":
+          case "rt_b_str_len":
+          case "rt_b_map_len":
+          case "rt_b_at":
+          case "rt_b_vec_ref":
+          case "rt_b_car":
+          case "rt_b_cdr":
+          case "rt_b_nth":
+          case "rt_b_map_get":
+          case "rt_b_map_get_id_sub":
+          case "rt_b_map_get_sym_raw":
+          case "rt_b_map_has_sym_raw":
+          case "rt_b_map_get_str_sub":
+          case "rt_add2":
+          case "rt_sub2":
+          case "rt_mul2":
+          case "rt_div2":
+          case "rt_mod2":
+          case "rt_neg":
+          case "rt_add2_fold":
+          case "rt_sub2_fold":
+          case "rt_mul2_fold":
+          case "rt_i64_to_val":
+          case "rt_u64_to_val":
+          case "rt_str_range_to_sym":
+          case "rt_str_range_to_str":
+          {
+            return true;
+          }
+          default:
+          {
+            return null;
+          }
+        }
+      })()
+      : null
+  );
+}
+
+/** True when string `s` ends with `"$f64"` (f64-ABI callee whose `ret-vk` is raw `2` in `xav-amir-call-post-st`). */
+// local
+function xaBeX64R1wF64abiP(s) {
+  return (
+    stringp(s)
+      ? ((al_len(s) >= 4n) ? stringEqAt(s, al_wrap((al_len(s) - 4n)), "$f64") : null)
+      : null
+  );
+}
+
+/** True when `tgt` is in the caller's `ipra-m` map (IPRA call where `rdx/rcx/r8` do not receive `vkind = 1` in IRV). */
+// local
+function xaBeX64R1wIpraTgtP(tgt, ipraM) {
+  return (stringp(tgt) && (al_bool((!(ipraM === null))) && al_bool(ipraM.has(tgt))));
+}
+
+/**
+ * Seed all leading `"val"` destinations `0..3` of a non-IPRA, non-`$f64` `mv-exact` direct user call into `ok-val`
+ * (`rax/rdx/rcx/r8` all receive `vkind = 1, nfx = 0` in `xav-amir-call-post-st` without `mov $7` / `cmovge`).
+ */
+// local
+function xaBeX64R1wSeedMvVals(ds, idx, okVal) {
+  if (((ds === null) || (idx >= 4n))) {
+    return okVal;
+  } else {
+    const d = head(ds);
+    if (al_equal(al_str(xaAirVDstType(d)), "val")) {
+      return xaBeX64R1wSeedMvVals(tail(ds), al_wrap((idx + 1n)), mapPut(okVal, xaAirVDstName(d), true));
+    } else {
+      return okVal;
+    }
+  }
+}
+
+/** True when `ins` is a `call`/`call.u`/`call.clo`/`call.rt` whose `"val"` dst in `rax` unconditionally gets `vkind = 1, nfx = 0`. */
+// local
+function xaBeX64R1wCallVk1P(op, as, ipraM) {
+  if (al_equal(op, "call.clo")) {
+    return true;
+  } else if ((al_equal(op, "call") || al_equal(op, "call.u"))) {
+    const tgt = (pairp(as) ? xaAirVCalleeName(as) : null);
+    return (
+      stringp(tgt) &&
+      (
+        al_bool((!al_truthy(xaBeX64R1wF64abiP(tgt)))) &&
+        (
+          al_bool((!(al_truthy(xaBeX64R1wIpraTgtP(tgt, ipraM))))) ||
+          al_bool((!(((ipraM.get(tgt) ?? null) & 1n) === 0n)))
+        )
+      )
+    );
+  } else if (al_equal(op, "call.rt")) {
+    const tgt = (pairp(as) ? xaAirVCalleeName(as) : null);
+    return (
+      al_truthy(xaBeX64R1wRtVk1P(tgt))
+        ? (
+          al_bool((!(al_truthy(xaBeX64R1wIpraTgtP(tgt, ipraM))))) ||
+          al_bool((!(((ipraM.get(tgt) ?? null) & 1n) === 0n)))
+        )
+        : null
+    );
+  } else {
+    return null;
+  }
+}
+
+/** True when a multi-dst `mv-exact` direct call guarantees `vkind = 1, nfx = 0` on `rax/rdx/rcx/r8` in `xav-amir-call-post-st`. */
+// local
+function xaBeX64R1wMvCallVk1P(op, as, attrs, ipraM) {
+  return (
+    (al_equal(op, "call") || al_equal(op, "call.u"))
+      ? (
+        (!(xaAirVGetAttr(attrs, "mv-exact") === null))
+          ? (
+            pairp(as)
+              ? (() => {
+                const tgt = xaAirVCalleeName(as);
+                return (
+                  stringp(tgt) &&
+                  (
+                    al_bool((!(al_equal(tgt, "rt_b_funcall")))) &&
+                    (
+                      al_bool((!al_truthy(xaBeX64R1wF64abiP(tgt)))) &&
+                      al_bool((!(al_truthy(xaBeX64R1wIpraTgtP(tgt, ipraM)))))
+                    )
+                  )
+                );
+              })()
+              : null
+          )
+          : null
+      )
+      : null
+  );
+}
+
+/**
  * Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s
  * and BigInt `h.const` immediates outside 61-bit fixnum range, which lower to static `xbig_*` loads with `nfx = 1`).
  */
 // local
-function xaBeX64R1wVk1SeedInsts(insts, j, n, vmap, locMap, okVal, okI64) {
+function xaBeX64R1wVk1SeedInsts(insts, j, n, vmap, locMap, ipraM, okVal, okI64) {
   if ((j >= n)) {
     return cons(okVal, okI64);
   } else {
     const ins = al_vec_ref(insts, j);
     const ds = xaAirInstDsts(ins);
     const op = al_str(xaAirInstOp(ins));
+    const as = xaAirInstArgs(ins);
     const d0 = (pairp(ds) ? xaAirVDstName(head(ds)) : null);
     const dt = (pairp(ds) ? al_str(xaAirVDstType(head(ds))) : "");
-    const ov1 = (
-      ((!(d0 === null)) &&
-        al_equal(dt, "val") &&
-        ((al_equal(op, "h.const") &&
-            pairp(xaAirInstArgs(ins)) &&
-            al_eq(xaAirVOpTag(head(xaAirInstArgs(ins))), sym("imm-i")) &&
-            al_truthy((() => {
-              const k = xaAirVOpArg1(head(xaAirInstArgs(ins)));
-              return (numberp(k) ? ((!f64p(k)) ? xaBeX64FixnumFits(k) : null) : null);
-            })())) ||
-          al_equal(op, "l.fix.word") ||
-          al_equal(op, "l.select") ||
-          al_equal(op, "h.refine") ||
-          al_equal(op, "l.copy")))
-        ? mapPut(okVal, d0, true)
-        : okVal
-    );
+    const ov1 = ((pairp(ds) &&
+      pairp(tail(ds)) &&
+      al_truthy(xaBeX64R1wMvCallVk1P(op, as, xaAirInstAttrs(ins), ipraM))) ? xaBeX64R1wSeedMvVals(ds, 0n, okVal) : (((!(d0 === null)) &&
+      al_equal(dt, "val") &&
+      ((al_equal(op, "h.const") &&
+          pairp(as) &&
+          al_eq(xaAirVOpTag(head(as)), sym("imm-i")) &&
+          al_truthy((() => {
+            const k = xaAirVOpArg1(head(as));
+            return (numberp(k) ? ((!f64p(k)) ? xaBeX64FixnumFits(k) : null) : null);
+          })())) ||
+        al_equal(op, "l.fix.word") ||
+        al_equal(op, "l.select") ||
+        al_equal(op, "h.refine") ||
+        al_equal(op, "l.copy") ||
+        al_truthy(xaBeX64R1wCallVk1P(op, as, ipraM)))) ? mapPut(okVal, d0, true) : okVal));
     const oi1 = (
       ((!(d0 === null)) &&
         al_equal(dt, "i64") &&
@@ -1795,7 +1948,7 @@ function xaBeX64R1wVk1SeedInsts(insts, j, n, vmap, locMap, okVal, okI64) {
         ? mapPut(okI64, d0, true)
         : okI64
     );
-    return xaBeX64R1wVk1SeedInsts(insts, al_wrap((j + 1n)), n, vmap, locMap, ov1, oi1);
+    return xaBeX64R1wVk1SeedInsts(insts, al_wrap((j + 1n)), n, vmap, locMap, ipraM, ov1, oi1);
   }
 }
 
@@ -1820,7 +1973,7 @@ function xaBeX64R1wVk1SeedPs(ps, vmap, locMap, okVal, okI64) {
 
 /** Seed optimistic `(ok-val . ok-i64)` across all `blocks[b..nb)` (never seeding entry or `handler` block params). */
 // local
-function xaBeX64R1wVk1SeedBlks(blocks, b, nb, vmap, locMap, okVal, okI64) {
+function xaBeX64R1wVk1SeedBlks(blocks, b, nb, vmap, locMap, ipraM, okVal, okI64) {
   if ((b >= nb)) {
     return cons(okVal, okI64);
   } else {
@@ -1831,14 +1984,19 @@ function xaBeX64R1wVk1SeedBlks(blocks, b, nb, vmap, locMap, okVal, okI64) {
         : cons(okVal, okI64)
     );
     const insts = xaAirBlkInsts(blk);
-    const r1 = xaBeX64R1wVk1SeedInsts(insts, 0n, al_len(insts), vmap, locMap, head(r0), tail(r0));
-    return xaBeX64R1wVk1SeedBlks(blocks, al_wrap((b + 1n)), nb, vmap, locMap, head(r1), tail(r1));
+    const r1 = xaBeX64R1wVk1SeedInsts(insts, 0n, al_len(insts), vmap, locMap, ipraM, head(r0), tail(r0));
+    return xaBeX64R1wVk1SeedBlks(blocks, al_wrap((b + 1n)), nb, vmap, locMap, ipraM, head(r1), tail(r1));
   }
 }
 
-/** Prune any `ok-val` / `ok-i64` destination in `insts[j..n)` whose op no longer proves `vkind = 1, nfx = 0`. */
+/**
+ * Prune any `ok-val` / `ok-i64` destination in `insts[j..n)` whose op no longer proves `vkind = 1, nfx = 0`.
+ * Any `tag0` `l.fix.word` whose operand is in `tm0` always produces `vkind = 1, nfx = 0` in the emitted MIR: if its
+ * operand stays in `ok-i64`/`gb` it inherits `vkind = 1, nfx = 0`, otherwise `strip-blks` strips `tag0` so it emits
+ * `and -8` (which unconditionally produces `vkind = 1, nfx = 0`), preventing one cold raw spill from poisoning a loop.
+ */
 // local
-function xaBeX64R1wVk1Insts(insts, j, n, gb, vmap, locMap, rawRegs, decM, okVal, okI64) {
+function xaBeX64R1wVk1Insts(insts, j, n, gb, vmap, locMap, rawRegs, tm0, decM, okVal, okI64) {
   if ((j >= n)) {
     return cons(okVal, okI64);
   } else {
@@ -1848,9 +2006,15 @@ function xaBeX64R1wVk1Insts(insts, j, n, gb, vmap, locMap, rawRegs, decM, okVal,
     const as = xaAirInstArgs(ins);
     const d0 = (pairp(ds) ? xaAirVDstName(head(ds)) : null);
     const dt = (pairp(ds) ? al_str(xaAirVDstType(head(ds))) : "");
-    const ov1 = (((d0 === null) || (!(al_equal(dt, "val"))) || (!okVal.has(d0))) ? okVal : (al_equal(op, "h.const") ? okVal : (al_equal(op, "l.fix.word") ? (
+    const ov1 = (((d0 === null) || (!(al_equal(dt, "val"))) || (!okVal.has(d0))) ? okVal : ((al_equal(op, "h.const") ||
+      al_equal(op, "call") ||
+      al_equal(op, "call.u") ||
+      al_equal(op, "call.clo") ||
+      al_equal(op, "call.rt")) ? okVal : (al_equal(op, "l.fix.word") ? (
       ((!(al_truthy(xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0")))) ||
-        (pairp(as) && al_truthy(xaBeX64R1wVk1ArgP(head(as), okI64, gb))))
+        (pairp(as) &&
+          (al_truthy(xaBeX64R1wVk1ArgP(head(as), okI64, gb)) ||
+            (al_eq(xaAirVOpTag(head(as)), sym("var")) && tm0.has(xaAirVOpArg1(head(as)))))))
         ? okVal
         : mapDel(okVal, d0)
     ) : ((al_equal(op, "l.select") && (xaListLen(as) >= 3n)) ? (() => {
@@ -1897,7 +2061,7 @@ function xaBeX64R1wVk1Insts(insts, j, n, gb, vmap, locMap, rawRegs, decM, okVal,
       al_equal(xaAirVOpArg1(nth(1n, as)), 3n) &&
       al_truthy(xaBeX64R1wVk1ArgP(nth(0n, as), oi1, gb)) &&
       al_truthy(xaBeX64R1wDecRegP(d0, vmap, locMap, rawRegs))) ? mapPut(decM, d0, true) : decM));
-    return xaBeX64R1wVk1Insts(insts, al_wrap((j + 1n)), n, gb, vmap, locMap, rawRegs, dec1, ov1, oi1);
+    return xaBeX64R1wVk1Insts(insts, al_wrap((j + 1n)), n, gb, vmap, locMap, rawRegs, tm0, dec1, ov1, oi1);
   }
 }
 
@@ -2041,7 +2205,7 @@ function xaBeX64R1wVk1Phis(ps, idx, dst, edges, gIn, guards, okVal, okI64) {
 
 /** One greatest-fixpoint prune sweep over `blocks[b..nb)` (enforcing back-edge soundness on loop-header block 0 too). */
 // local
-function xaBeX64R1wVk1Blks(blocks, b, nb, incM, gIn, guards, vmap, locMap, rawVids, okVal, okI64) {
+function xaBeX64R1wVk1Blks(blocks, b, nb, incM, gIn, guards, vmap, locMap, rawVids, tm0, okVal, okI64) {
   if ((b >= nb)) {
     return cons(okVal, okI64);
   } else {
@@ -2052,19 +2216,19 @@ function xaBeX64R1wVk1Blks(blocks, b, nb, incM, gIn, guards, vmap, locMap, rawVi
     const gb0 = (gIn.get(b) ?? null);
     const gb = ((gb0 === null) ? new Map() : gb0);
     const insts = xaAirBlkInsts(blk);
-    const r1 = xaBeX64R1wVk1Insts(insts, 0n, al_len(insts), gb, vmap, locMap, rawVids, new Map(), head(r0), tail(r0));
-    return xaBeX64R1wVk1Blks(blocks, al_wrap((b + 1n)), nb, incM, gIn, guards, vmap, locMap, rawVids, head(r1), tail(r1));
+    const r1 = xaBeX64R1wVk1Insts(insts, 0n, al_len(insts), gb, vmap, locMap, rawVids, tm0, new Map(), head(r0), tail(r0));
+    return xaBeX64R1wVk1Blks(blocks, al_wrap((b + 1n)), nb, incM, gIn, guards, vmap, locMap, rawVids, tm0, head(r1), tail(r1));
   }
 }
 
 /** Greatest fixpoint computing `ok-i64` (values proven `vkind = 1, nfx = 0` without raw spill loss or unproven ops). */
 // local
-function xaBeX64R1wVk1Fix(blocks, nb, incM, gIn, guards, vmap, locMap, rawVids, okVal, okI64) {
-  const r = xaBeX64R1wVk1Blks(blocks, 0n, nb, incM, gIn, guards, vmap, locMap, rawVids, okVal, okI64);
+function xaBeX64R1wVk1Fix(blocks, nb, incM, gIn, guards, vmap, locMap, rawVids, tm0, okVal, okI64) {
+  const r = xaBeX64R1wVk1Blks(blocks, 0n, nb, incM, gIn, guards, vmap, locMap, rawVids, tm0, okVal, okI64);
   if (((al_len(head(r)) === al_len(okVal)) && (al_len(tail(r)) === al_len(okI64)))) {
     return tail(r);
   } else {
-    return xaBeX64R1wVk1Fix(blocks, nb, incM, gIn, guards, vmap, locMap, rawVids, head(r), tail(r));
+    return xaBeX64R1wVk1Fix(blocks, nb, incM, gIn, guards, vmap, locMap, rawVids, tm0, head(r), tail(r));
   }
 }
 
@@ -2266,7 +2430,7 @@ function xaBeX64R1wPtFix(blocks, nb, fn, vtm, tm) {
  * strictly to fused `l.and 7 + l.eq/ne 0 + br` edges, and runs a greatest-fixpoint `vkind = 1, nfx = 0` proof over
  * RA's `loc-map`, CSP `save-plan`, instructions, and phi/back-edge joins (including loop-header block 0).
  */
-function xaBeX64R1wParamRaFn(fn, mfn, vmap, ra, fnLblMap) {
+function xaBeX64R1wParamRaFn(fn, mfn, vmap, ra, fnLblMap, ipraM) {
   const blocks = xaAirFnBlocks(fn);
   const nb = xaAirVNblks(blocks);
   if (((nb === 0n) || (!(al_truthy(xaBeX64R1wPneedP(blocks, 0n, nb, 0n)))))) {
@@ -2290,8 +2454,8 @@ function xaBeX64R1wParamRaFn(fn, mfn, vmap, ra, fnLblMap) {
         const guards = xaBeX64R1wAllGuards(blocks, 0n, nb, blkidx, immPm0, ucm, vmap, locMap, null);
         const gIn = xaBeX64R1wGuardFlow(blocks, nb, blkidx, guards);
         const okV0 = xaBeX64R1wEntryVk1Vals(xaAirFnParams(fn), 0n, new Map());
-        const seed = xaBeX64R1wVk1SeedBlks(blocks, 0n, nb, vmap, locMap, okV0, new Map());
-        const okI64 = xaBeX64R1wVk1Fix(blocks, nb, incM, gIn, guards, vmap, locMap, rawVids, head(seed), tail(seed));
+        const seed = xaBeX64R1wVk1SeedBlks(blocks, 0n, nb, vmap, locMap, ipraM, okV0, new Map());
+        const okI64 = xaBeX64R1wVk1Fix(blocks, nb, incM, gIn, guards, vmap, locMap, rawVids, tm0, head(seed), tail(seed));
         const nbs = xaBeX64R1wStripBlks(blocks, 0n, nb, tm0, okI64, gIn, null, null);
         if ((nbs === null)) {
           return null;
@@ -2381,7 +2545,7 @@ function xaBeX64RaRematOnce(airFn, fastRaP, checkP, target, nogcFns, ipraM) {
  */
 // local
 function xaBeX64R1wPostRaFix(airFn, mir, ra, fastRaP, checkP, target, nogcFns, ipraM, fnLblMap, rem) {
-  const nfn = xaBeX64R1wParamRaFn(airFn, nth(0n, mir), nth(1n, mir), ra, fnLblMap);
+  const nfn = xaBeX64R1wParamRaFn(airFn, nth(0n, mir), nth(1n, mir), ra, fnLblMap, ipraM);
   if ((nfn === null)) {
     return [airFn, mir, ra];
   } else if ((rem <= 0n)) {

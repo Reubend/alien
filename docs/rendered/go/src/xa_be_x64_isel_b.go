@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 80 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 97 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -308,29 +308,361 @@ func xaBeX64HasSpInRangeP(sps any, lo any, hi any) any {
 	}
 }
 
-// Mark every GC slot index whose interval starts strictly inside `(lo, hi]` into `wr-m`.
+// Return true when `valtbl` proves vreg `nm` can only hold a non-pointer immediate (`fix`, `bool`, or `nil`).
 // local
-func xaBeX64WrittenGcInLoop(ivs any, lo any, hi any, locMap any, wrM any) any {
+func xaBeX64ValImmP(nm any, valtbl any) any {
+	ent := xaAirVValEntry(nm, valtbl)
+	if (ent == nil) {
+		return nil
+	} else {
+		fs := nth(2, ent)
+		return alOr(
+			xaAirVHasFactP(fs, "fix"),
+			func() any {
+				return alOr(xaAirVHasFactP(fs, "bool"), func() any { return xaAirVHasFactP(fs, "nil") })
+			},
+		)
+	}
+}
+
+// Return true when runtime helper `rtn` always returns a boxed non-pointer immediate `val` (fixnum, bool, or nil).
+// local
+func xaBeX64RtImmRetP(rtn any) any {
+	return (alEqual(rtn, "rt_b_bytes_scan_atom") ||
+		alEqual(rtn, "rt_b_bytes_skip_ws") ||
+		alEqual(rtn, "rt_b_bytes_find_byte") ||
+		alEqual(rtn, "rt_b_bytes_find_byte_in") ||
+		alEqual(rtn, "rt_b_bytes_find_html_special") ||
+		alEqual(rtn, "rt_b_equal") ||
+		alEqual(rtn, "rt_b_len"))
+}
+
+// Return true when AIR-L instruction `ins` unconditionally produces a boxed non-pointer immediate `val` (61-bit fixnum/bool/nil).
+// local
+func xaBeX64InstImmValP(ins any) any {
+	op := alStr(xaAirInstOp(ins))
+	args := xaAirInstArgs(ins)
+	if alEqual(op, "l.fix.word") {
+		return true
+	} else if alEqual(op, "h.const") {
+		return alAnd(
+			pairp(args),
+			func() any {
+				return func() any {
+					tg := xaAirVOpTag(alHead(args))
+					return alOr(
+						alEq(tg, alSym("imm-bool")),
+						func() any {
+							return alOr(
+								alEq(tg, alSym("imm-nil")),
+								func() any {
+									return alAnd(
+										alEq(tg, alSym("imm-i")),
+										func() any {
+											return func() any {
+												k := xaAirVOpArg1(alHead(args))
+												return alAnd(
+													numberp(k),
+													func() any {
+														return alAnd((!f64p(k)), func() any { return xaBeX64FixnumFits(k) })
+													},
+												)
+											}()
+										},
+									)
+								},
+							)
+						},
+					)
+				}()
+			},
+		)
+	} else if alEqual(op, "call.rt") {
+		return alAnd(
+			pairp(args),
+			func() any {
+				return alAnd(
+					alEq(xaAirVOpTag(alHead(args)), alSym("imm-sym")),
+					func() any {
+						return xaBeX64RtImmRetP(alStr(xaAirVOpArg1(alHead(args))))
+					},
+				)
+			},
+		)
+	} else {
+		return nil
+	}
+}
+
+// Seed `name -> t` for single-dst `val` instructions in `insts[i..n)` guaranteed to produce an immediate `val`.
+// local
+func xaBeX64ImmSeedInsts(insts any, i int64, n int64, nmM any) any {
+	if (i >= n) {
+		return nmM
+	} else {
+		ins := alVecRef(insts, i)
+		ds := xaAirInstDsts(ins)
+		m1 := func() any {
+			if (pairp(ds) &&
+				(alTail(ds) == nil) &&
+				alEqual(alStr(xaAirVDstType(alHead(ds))), "val") &&
+				alTruthy(xaBeX64InstImmValP(ins))) {
+				return alPut(nmM, xaAirVDstName(alHead(ds)), true)
+			} else {
+				return nmM
+			}
+		}()
+		return xaBeX64ImmSeedInsts(insts, alWrap((i + 1)), n, m1)
+	}
+}
+
+// Seed `name -> t` from instruction producers across `blks[b..nb)`.
+// local
+func xaBeX64ImmSeedBlks(blks any, b int64, nb int64, nmM any) any {
+	if (b >= nb) {
+		return nmM
+	} else {
+		is := xaAirBlkInsts(xaAirVBlkAt(blks, b))
+		return xaBeX64ImmSeedBlks(blks, alWrap((b + 1)), nb, xaBeX64ImmSeedInsts(is, 0, alLen(is), nmM))
+	}
+}
+
+// Return true when operand `op` is a known non-pointer immediate `val` (literal or in `nm-m`).
+// local
+func xaBeX64ImmOpP(op any, nmM any) any {
+	tg := xaAirVOpTag(op)
+	if alEq(tg, alSym("var")) {
+		return alHas(nmM, xaAirVOpArg1(op))
+	} else if (alEq(tg, alSym("imm-i")) || alEq(tg, alSym("imm-bool")) || alEq(tg, alSym("imm-nil"))) {
+		return true
+	} else {
+		return nil
+	}
+}
+
+// Record incoming edge operands of `bref` against block `blk`'s params: mark `bad-m` for any non-immediate arg and `seen-m` for seen params.
+// local
+func xaBeX64ImmEdgePs(ps any, ops any, nmM any, seenM any, badM any) any {
+	if ((ps == nil) || (ops == nil)) {
+		return alCons(seenM, badM)
+	} else {
+		pnm := xaAirVParamName(alHead(ps))
+		ok := xaBeX64ImmOpP(alHead(ops), nmM)
+		return xaBeX64ImmEdgePs(
+			alTail(ps),
+			alTail(ops),
+			nmM,
+			alPut(seenM, pnm, true),
+			func() any { if alTruthy(ok) { return badM }; return alPut(badM, pnm, true) }(),
+		)
+	}
+}
+
+// Scan terminator args `targs` for block references and update `(seen-m . bad-m)`.
+// local
+func xaBeX64ImmTargs(targs any, blks any, blkidx any, nmM any, seenM any, badM any) any {
+	if (!pairp(targs)) {
+		return alCons(seenM, badM)
+	} else {
+		a := alHead(targs)
+		tg := func() any { if (pairp(a) || vecp(a)) { return xaAirVOpTag(a) }; return nil }()
+		br := func() any {
+			if alEq(tg, alSym("blk-ref")) {
+				return a
+			} else if ((alEq(tg, alSym("sw-arm")) || alEq(tg, alSym("case"))) &&
+				(pairp(xaAirVOpArg2(a)) || vecp(xaAirVOpArg2(a))) &&
+				alEq(xaAirVOpTag(xaAirVOpArg2(a)), alSym("blk-ref"))) {
+				return xaAirVOpArg2(a)
+			} else {
+				return nil
+			}
+		}()
+		sb := func() any {
+			if (br == nil) {
+				return alCons(seenM, badM)
+			} else {
+				bid := alGet(blkidx, xaAirVOpArg1(br))
+				if (bid == nil) {
+					return alCons(seenM, badM)
+				} else {
+					return xaBeX64ImmEdgePs(xaAirBlkParams(xaAirVBlkAt(blks, bid)), xaAirVOpArg2(br), nmM, seenM, badM)
+				}
+			}
+		}()
+		return xaBeX64ImmTargs(alTail(targs), blks, blkidx, nmM, alHead(sb), alTail(sb))
+	}
+}
+
+// Scan all terminators in `blks[b..nb)` to build `(seen-m . bad-m)` for block-param immediate propagation.
+// local
+func xaBeX64ImmScanEdges(blks any, b int64, nb int64, blkidx any, nmM any, seenM any, badM any) any {
+	if (b >= nb) {
+		return alCons(seenM, badM)
+	} else {
+		tm := xaAirBlkTerm(xaAirVBlkAt(blks, b))
+		sb := func() any { if (tm == nil) { return alCons(seenM, badM) }; return xaBeX64ImmTargs(xaAirTermArgs(tm), blks, blkidx, nmM, seenM, badM) }()
+		return xaBeX64ImmScanEdges(blks, alWrap((b + 1)), nb, blkidx, nmM, alHead(sb), alTail(sb))
+	}
+}
+
+// Promote `val` block params in `ps` that have >=1 incoming edge (`seen-m`) and zero non-imm edges (`bad-m`) into `nm-m`.
+// local
+func xaBeX64ImmPromPs(ps any, seenM any, badM any, nmM any, chg any) any {
+	if (ps == nil) {
+		return alCons(nmM, chg)
+	} else {
+		p := alHead(ps)
+		pnm := xaAirVParamName(p)
+		add := (alEqual(alStr(xaAirVParamType(p)), "val") &&
+			(!(alHas(nmM, pnm))) &&
+			alHas(seenM, pnm) &&
+			(!(alHas(badM, pnm))))
+		return xaBeX64ImmPromPs(
+			alTail(ps),
+			seenM,
+			badM,
+			func() any { if alTruthy(add) { return alPut(nmM, pnm, true) }; return nmM }(),
+			alOr(chg, func() any { return add }),
+		)
+	}
+}
+
+// Promote eligible non-entry non-handler block params across `blks[b..nb)`.
+// local
+func xaBeX64ImmPromBlks(blks any, b int64, nb int64, seenM any, badM any, nmM any, chg any) any {
+	if (b >= nb) {
+		return alCons(nmM, chg)
+	} else {
+		blk := xaAirVBlkAt(blks, b)
+		r := func() any { if ((b == 0) || alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler"))) { return alCons(nmM, chg) }; return xaBeX64ImmPromPs(xaAirBlkParams(blk), seenM, badM, nmM, chg) }()
+		return xaBeX64ImmPromBlks(blks, alWrap((b + 1)), nb, seenM, badM, alHead(r), alTail(r))
+	}
+}
+
+// Bounded fixpoint propagating non-pointer immediate `val` proofs into merge block parameters.
+// local
+func xaBeX64ImmPropLoop(blks any, nb int64, blkidx any, nmM any, fuel int64) any {
+	if (fuel <= 0) {
+		return nmM
+	} else {
+		sb := xaBeX64ImmScanEdges(blks, 0, nb, blkidx, nmM, map[any]any{}, map[any]any{})
+		pr := xaBeX64ImmPromBlks(blks, 1, nb, alHead(sb), alTail(sb), nmM, nil)
+		if alTruthy(alTail(pr)) {
+			return xaBeX64ImmPropLoop(blks, nb, blkidx, alHead(pr), alWrap((fuel - 1)))
+		} else {
+			return alHead(pr)
+		}
+	}
+}
+
+// Seed `name -> t` from `valtbl` facts across `ks`.
+// local
+func xaBeX64ImmSeedVt(ks any, valtbl any, nmM any) any {
+	if (ks == nil) {
+		return nmM
+	} else {
+		nm := alHead(ks)
+		return xaBeX64ImmSeedVt(
+			alTail(ks),
+			valtbl,
+			func() any { if alTruthy(xaBeX64ValImmP(nm, valtbl)) { return alPut(nmM, nm, true) }; return nmM }(),
+		)
+	}
+}
+
+// Mark any `vid` that has at least one coalesced SSA name in `ks` NOT proven immediate (`nm-m`) into `bad-v`.
+// local
+func xaBeX64ImmBadVids(ks any, nmM any, vmap any, badV any) any {
+	if (ks == nil) {
+		return badV
+	} else {
+		nm := alHead(ks)
+		b1 := func() any {
+			if alHas(nmM, nm) {
+				return badV
+			} else {
+				vid := xaAirRaVmapGet(vmap, nm)
+				if (vid == nil) {
+					return badV
+				} else {
+					return alPut(badV, vid, true)
+				}
+			}
+		}()
+		return xaBeX64ImmBadVids(alTail(ks), nmM, vmap, b1)
+	}
+}
+
+// Convert `name -> t` map `nm-m` into `vid -> t` via `vmap`, excluding any `vid` in `bad-v` (coalesced with a non-imm name).
+// local
+func xaBeX64ImmToVids(ks any, vmap any, badV any, m any) any {
+	if (ks == nil) {
+		return m
+	} else {
+		vid := xaAirRaVmapGet(vmap, alHead(ks))
+		return xaBeX64ImmToVids(
+			alTail(ks),
+			vmap,
+			badV,
+			func() any { if ((vid == nil) || alHas(badV, vid)) { return m }; return alPut(m, vid, true) }(),
+		)
+	}
+}
+
+// Build `vid -> t` for all `val` vregs in `air-fn` where EVERY SSA name mapped to `vid` is a proven immediate (`fix`/`bool`/`nil`).
+// local
+func xaBeX64ImmVidMap(airFn any, vmap any) any {
+	valtbl := xaAirFnValtbl(airFn)
+	valord := xaAirFnValord(airFn)
+	blks := xaAirFnBlocks(airFn)
+	nb := xaAirVNblks(blks)
+	m0 := xaBeX64ImmSeedVt(valord, valtbl, map[any]any{})
+	m1 := xaBeX64ImmSeedBlks(blks, 0, nb, m0)
+	m2 := xaBeX64ImmPropLoop(blks, nb, xaAirFnBlkidx(airFn), m1, 4)
+	bad0 := xaBeX64ImmBadVids(valord, m2, vmap, map[any]any{})
+	bad1 := xaBeX64ImmBadVids(mapKeys(valtbl), m2, vmap, bad0)
+	bad2 := xaBeX64ImmBadVids(mapKeys(vmap), m2, vmap, bad1)
+	return xaBeX64ImmToVids(mapKeys(m2), vmap, bad2, map[any]any{})
+}
+
+// Mark every physical `(gc-slot k)` that is assigned ANY interval across the entire function not proven immediate in `imm-m`.
+// A slot absent from `nonimm-slot-m` is initialized to `nil` at entry and can only ever receive immediate values anywhere in the function.
+// local
+func xaBeX64NonimmGcSlots(ivs any, locMap any, immM any, nonimmM any) any {
+	if (ivs == nil) {
+		return nonimmM
+	} else {
+		vid := alVecRef(alHead(ivs), 0)
+		loc := alGet(locMap, vid)
+		m1 := func() any { if (alTruthy(xaAirRaGcSlotP(loc)) && (!(alHas(immM, vid)))) { return alPut(nonimmM, nth(1, loc), true) }; return nonimmM }()
+		return xaBeX64NonimmGcSlots(alTail(ivs), locMap, immM, m1)
+	}
+}
+
+// Mark every physical `(gc-slot k)` written inside `(lo, hi]` that may ever hold a heap pointer (`nonimm-slot-m`) into `wr-m`.
+// local
+func xaBeX64WrittenGcInLoop(ivs any, lo any, hi any, locMap any, nonimmSlotM any, wrM any) any {
 	if (ivs == nil) {
 		return wrM
 	} else {
 		iv := alHead(ivs)
+		vid := alVecRef(iv, 0)
 		s := alVecRef(iv, 2)
 		if ((s > lo) && (s <= hi)) {
-			loc := alGet(locMap, alVecRef(iv, 0))
-			if alTruthy(xaAirRaGcSlotP(loc)) {
-				return xaBeX64WrittenGcInLoop(alTail(ivs), lo, hi, locMap, alPut(wrM, nth(1, loc), true))
+			loc := alGet(locMap, vid)
+			if (alTruthy(xaAirRaGcSlotP(loc)) && alHas(nonimmSlotM, nth(1, loc))) {
+				return xaBeX64WrittenGcInLoop(alTail(ivs), lo, hi, locMap, nonimmSlotM, alPut(wrM, nth(1, loc), true))
 			} else {
-				return xaBeX64WrittenGcInLoop(alTail(ivs), lo, hi, locMap, wrM)
+				return xaBeX64WrittenGcInLoop(alTail(ivs), lo, hi, locMap, nonimmSlotM, wrM)
 			}
 		} else {
-			return xaBeX64WrittenGcInLoop(alTail(ivs), lo, hi, locMap, wrM)
+			return xaBeX64WrittenGcInLoop(alTail(ivs), lo, hi, locMap, nonimmSlotM, wrM)
 		}
 	}
 }
 
 // Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
-// ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to that GC slot.
+// ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to a GC slot that may hold a heap pointer.
 func xaBeX64BackedgeScrubLocs(bref any, airFn any, ctx any) any {
 	fr := alAt(ctx, 4)
 	raRes := alAt(ctx, 5)
@@ -364,7 +696,9 @@ func xaBeX64BackedgeScrubLocs(bref any, airFn any, ctx any) any {
 				} else {
 					ivs := xaAirRaIvinfoIvs(ivinfo)
 					locMap := alAt(ctx, 2)
-					wrM := xaBeX64WrittenGcInLoop(ivs, tPos, loopEnd, locMap, map[any]any{})
+					immM := xaBeX64ImmVidMap(airFn, alAt(ctx, 3))
+					nonimmM := xaBeX64NonimmGcSlots(ivs, locMap, immM, map[any]any{})
+					wrM := xaBeX64WrittenGcInLoop(ivs, tPos, loopEnd, locMap, nonimmM, map[any]any{})
 					if (alLen(wrM) == 0) {
 						return nil
 					} else {

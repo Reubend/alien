@@ -4710,7 +4710,7 @@ xa_air_r1_lh_group_prof(Blocks, Nb, Hnm, Ks, CandM, Edges, DefM, TotGain, OkAll)
             Gain = al_wrap((Sc + al_car(Es))),
             POk = case al_truthy(al_car(Chk)) of
                 true ->
-                    ((Bc =< 1) orelse ((Bc =< 3) andalso (al_car(Es) >= 2)));
+                    ((Sc >= 1) andalso ((Bc =< 1) orelse ((Bc =< 3) andalso (al_car(Es) >= 2))));
                 false -> nil
             end,
             xa_air_r1_lh_group_prof(

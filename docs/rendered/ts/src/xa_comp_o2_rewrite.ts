@@ -3757,7 +3757,10 @@ function xaAirR1LhGroupProf(blocks: readonly unknown[], nb: bigint, hnm: unknown
     const gain = al_wrap((sc + head(es)));
     const pOk = (
       al_truthy(head(chk))
-        ? (al_bool((bc <= 1n)) || (al_bool((bc <= 3n)) && al_bool((head(es) >= 2n))))
+        ? (
+          al_bool((sc >= 1n)) &&
+          (al_bool((bc <= 1n)) || (al_bool((bc <= 3n)) && al_bool((head(es) >= 2n))))
+        )
         : null
     );
     return xaAirR1LhGroupProf(blocks, nb, hnm, tail(ks), candM, edges, defM, al_wrap((totGain + gain)), (al_truthy(okAll) ? pOk : null));

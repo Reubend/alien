@@ -1549,6 +1549,103 @@ def xa_air_rt_w2p_sym_tail_part_01():
                 ],
                 [sym("ret"), sym("res")]
             ]
+        ],
+        [
+            sym("routine"),
+            "rt_w2p_sym_c3_miss",
+            [
+                [sym("buf"), sym("i64")],
+                [sym("n"), sym("i64")],
+                [sym("q0"), sym("i64")],
+                [sym("q1"), sym("i64")],
+                [sym("q2"), sym("i64")],
+                [sym("q3"), sym("i64")]
+            ],
+            sym("->"),
+            [sym("val")],
+            [
+                sym("let"),
+                [[sym("res"), sym("val"), [sym("call"), "rt_w2p_intern_xlong_core", sym("buf"), sym("n")]]],
+                [
+                    sym("if"),
+                    [
+                        sym("and"),
+                        [sym("=="), [sym("and"), [sym("val->i64"), sym("res")], 7], 3],
+                        [sym("!="), [sym("tc-load"), sym("sandbox")], 2],
+                        [sym("!="), [sym("tc-load"), sym("non-main")], 1],
+                        [
+                            sym("!="),
+                            [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_const_frozen"]], 0],
+                            0
+                        ]
+                    ],
+                    [
+                        sym("let*"),
+                        [
+                            [sym("tc"), sym("i64"), [sym("tc-load"), sym("base")]],
+                            [
+                                sym("ep"),
+                                sym("i64"),
+                                [
+                                    sym("+"),
+                                    [sym("+"), [sym("tc-load"), sym("gc-minor-cnt")], [sym("tc-load"), sym("gc-major-cnt")]],
+                                    1
+                                ]
+                            ],
+                            [
+                                sym("cur_ep"),
+                                sym("i64"),
+                                [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 73720]], 0]
+                            ]
+                        ],
+                        [
+                            sym("if"),
+                            [sym("!="), sym("cur_ep"), sym("ep")],
+                            [
+                                sym("progn"),
+                                [
+                                    sym("if"),
+                                    [sym("!="), sym("cur_ep"), 0],
+                                    [
+                                        sym("memset"),
+                                        [sym("i64->ptr"), [sym("+"), sym("tc"), 98304]],
+                                        [sym("trunc"), sym("i8"), 0],
+                                        16384
+                                    ]
+                                ],
+                                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 73720]], 0, sym("ep")]
+                            ]
+                        ],
+                        [
+                            sym("let*"),
+                            [
+                                [
+                                    sym("h"),
+                                    sym("i64"),
+                                    [
+                                        sym("*"),
+                                        [
+                                            sym("xor"),
+                                            [sym("xor"), sym("q0"), [sym("shl"), sym("q1"), 5]],
+                                            [sym("xor"), [sym("shl"), sym("q2"), 11], [sym("xor"), [sym("shl"), sym("q3"), 17], sym("n")]]
+                                        ],
+                                        -7046029254386353131
+                                    ]
+                                ],
+                                [sym("off"), sym("i64"), [sym("and"), [sym("shr"), sym("h"), 51], 8128]],
+                                [sym("ent"), sym("ptr"), [sym("i64->ptr"), [sym("+"), [sym("+"), sym("tc"), 106496], sym("off")]]]
+                            ],
+                            [sym("store"), sym("i64"), sym("ent"), 0, sym("q0")],
+                            [sym("store"), sym("i64"), sym("ent"), 8, sym("q1")],
+                            [sym("store"), sym("i64"), sym("ent"), 16, sym("q2")],
+                            [sym("store"), sym("i64"), sym("ent"), 24, sym("q3")],
+                            [sym("store"), sym("i64"), sym("ent"), 32, sym("n")],
+                            [sym("store"), sym("val"), sym("ent"), 40, sym("res")]
+                        ]
+                    ]
+                ],
+                [sym("ret"), sym("res")]
+            ]
         ]
     ]
 
@@ -1566,7 +1663,99 @@ def xa_air_rt_w2p_sym_tail_part_01b():
             [
                 sym("if"),
                 [sym("u>"), sym("n"), 16],
-                [sym("tailcall"), "rt_w2p_intern_xlong", sym("buf"), sym("n")]
+                [
+                    sym("progn"),
+                    [
+                        sym("if"),
+                        [sym("u>"), sym("n"), 32],
+                        [sym("tailcall"), "rt_w2p_intern_xlong", sym("buf"), sym("n")]
+                    ],
+                    [
+                        sym("let*"),
+                        [
+                            [sym("bp"), sym("ptr"), [sym("i64->ptr"), sym("buf")]],
+                            [sym("q0"), sym("i64"), [sym("load"), sym("i64"), sym("bp"), 0]],
+                            [sym("q1"), sym("i64"), [sym("load"), sym("i64"), sym("bp"), 8]],
+                            [sym("q2"), sym("i64"), [sym("load"), sym("i64"), [sym("ptr+"), sym("bp"), sym("n")], -16]],
+                            [sym("q3"), sym("i64"), [sym("load"), sym("i64"), [sym("ptr+"), sym("bp"), sym("n")], -8]],
+                            [
+                                sym("off"),
+                                sym("i64"),
+                                [
+                                    sym("and"),
+                                    [
+                                        sym("shr"),
+                                        [
+                                            sym("*"),
+                                            [
+                                                sym("xor"),
+                                                [sym("xor"), sym("q0"), [sym("shl"), sym("q1"), 5]],
+                                                [sym("xor"), [sym("shl"), sym("q2"), 11], [sym("xor"), [sym("shl"), sym("q3"), 17], sym("n")]]
+                                            ],
+                                            -7046029254386353131
+                                        ],
+                                        51
+                                    ],
+                                    8128
+                                ]
+                            ],
+                            [sym("tc"), sym("i64"), [sym("tc-load"), sym("base")]],
+                            [
+                                sym("ep"),
+                                sym("i64"),
+                                [
+                                    sym("+"),
+                                    [sym("+"), [sym("tc-load"), sym("gc-minor-cnt")], [sym("tc-load"), sym("gc-major-cnt")]],
+                                    1
+                                ]
+                            ]
+                        ],
+                        [
+                            sym("if"),
+                            [
+                                sym("!="),
+                                [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 73720]], 0],
+                                sym("ep")
+                            ],
+                            [
+                                sym("tailcall"),
+                                "rt_w2p_sym_c3_miss",
+                                sym("buf"),
+                                sym("n"),
+                                sym("q0"),
+                                sym("q1"),
+                                sym("q2"),
+                                sym("q3")
+                            ]
+                        ],
+                        [
+                            sym("let"),
+                            [[sym("ent"), sym("ptr"), [sym("i64->ptr"), [sym("+"), [sym("+"), sym("tc"), 106496], sym("off")]]]],
+                            [
+                                sym("if"),
+                                [
+                                    sym("and"),
+                                    [sym("=="), [sym("load"), sym("i64"), sym("ent"), 32], sym("n")],
+                                    [sym("=="), [sym("load"), sym("i64"), sym("ent"), 0], sym("q0")],
+                                    [sym("=="), [sym("load"), sym("i64"), sym("ent"), 8], sym("q1")],
+                                    [sym("=="), [sym("load"), sym("i64"), sym("ent"), 16], sym("q2")],
+                                    [sym("=="), [sym("load"), sym("i64"), sym("ent"), 24], sym("q3")]
+                                ],
+                                [sym("ret"), [sym("load"), sym("val"), sym("ent"), 40]]
+                            ],
+                            [
+                                sym("tailcall"),
+                                "rt_w2p_sym_c3_miss",
+                                sym("buf"),
+                                sym("n"),
+                                sym("q0"),
+                                sym("q1"),
+                                sym("q2"),
+                                sym("q3")
+                            ]
+                        ]
+                    ]
+                ]
             ],
             [
                 sym("let*"),
@@ -1586,9 +1775,9 @@ def xa_air_rt_w2p_sym_tail_part_01b():
                                     [sym("xor"), [sym("xor"), sym("q0"), [sym("shl"), sym("q1"), 5]], sym("n")],
                                     -7046029254386353131
                                 ],
-                                50
+                                51
                             ],
-                            16352
+                            8160
                         ]
                     ],
                     [sym("tc"), sym("i64"), [sym("tc-load"), sym("base")]],

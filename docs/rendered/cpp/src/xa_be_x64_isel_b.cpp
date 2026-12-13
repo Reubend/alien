@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 80 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 97 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -343,6 +343,13 @@ template <typename T> inline bool al_is_int(const T& x) {
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_int(*x);
   else { (void)x; return false; }
 }
+template <typename T> inline bool al_is_f64(const T& x) {
+  using D = std::decay_t<T>;
+  if constexpr (std::is_floating_point_v<D>) { (void)x; return true; }
+  else if constexpr (requires { x.is_f64(); }) return x.is_f64();
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_f64(*x);
+  else { (void)x; return false; }
+}
 template <typename T> inline int64_t al_int(const T& x) {
   using D = std::decay_t<T>;
   if constexpr (std::is_integral_v<D> && !std::is_same_v<D, bool>) return static_cast<int64_t>(x);
@@ -389,6 +396,7 @@ template <std::size_t I, typename C> inline auto al_at_c(const C& c) {
   } else { return al_at(c, static_cast<int64_t>(I)); }
 }
 template <typename C, typename I> inline auto al_nth(const C& c, const I& i) { return al_at(c, i); }
+template <typename C, typename I> inline auto al_vec_ref(const C& c, const I& i) { return al_at(c, i); }
 template <typename C> inline int64_t al_len(const C& c) {
   using D = std::decay_t<C>;
   if constexpr (requires { c.size(); }) return static_cast<int64_t>(c.size());
@@ -440,6 +448,14 @@ template <typename M, typename K> inline bool al_has(const M& m, const K& k) {
     if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_has(*mp, k);
     return false;
   } else { (void)m; (void)k; return false; }
+}
+template <typename M> inline auto al_map_keys(const M& m) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; }) {
+    std::vector<typename DM::key_type> out; out.reserve(m.size());
+    for (const auto& kv : m) out.push_back(kv.first);
+    return out;
+  } else { (void)m; return std::vector<AlVal>{}; }
 }
 [[noreturn]] inline AlVal al_big_int(const char* s) { throw std::overflow_error(std::string("Alien integer literal ") + s + " exceeds the C++20 view's 64-bit range"); }
 template <typename C> inline auto al_reverse(const C& xs) {
@@ -621,35 +637,402 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Mark every GC slot index whose interval starts strictly inside `(lo, hi]` into `wr-m`.
+/// Return true when `valtbl` proves vreg `nm` can only hold a non-pointer immediate (`fix`, `bool`, or `nil`).
 // local
-[[nodiscard]] AlVal xa_be_x64_written_gc_in_loop(auto ivs, auto lo, auto hi, auto loc_map, auto wr_m) {
+[[nodiscard]] AlVal xa_be_x64_val_imm_p(auto nm, auto valtbl) {
+  const auto ent = xa_air_v_val_entry(nm, valtbl);
+  if (al_is_null(ent)) {
+    return nullptr;
+  } else {
+    const auto fs = al_nth(int64_t{2}, ent);
+    return al_or(
+      xa_air_v_has_fact_p(fs, "fix"),
+      [&]() -> AlVal {
+        return al_or(
+          xa_air_v_has_fact_p(fs, "bool"),
+          [&]() -> AlVal {
+            return xa_air_v_has_fact_p(fs, "nil");
+          }
+        );
+      }
+    );
+  }
+}
+
+/// Return true when runtime helper `rtn` always returns a boxed non-pointer immediate `val` (fixnum, bool, or nil).
+// local
+[[nodiscard]] AlVal xa_be_x64_rt_imm_ret_p(auto rtn) {
+  return (al_equal(rtn, "rt_b_bytes_scan_atom") ||
+    al_equal(rtn, "rt_b_bytes_skip_ws") ||
+    al_equal(rtn, "rt_b_bytes_find_byte") ||
+    al_equal(rtn, "rt_b_bytes_find_byte_in") ||
+    al_equal(rtn, "rt_b_bytes_find_html_special") ||
+    al_equal(rtn, "rt_b_equal") ||
+    al_equal(rtn, "rt_b_len"));
+}
+
+/// Return true when AIR-L instruction `ins` unconditionally produces a boxed non-pointer immediate `val` (61-bit fixnum/bool/nil).
+// local
+[[nodiscard]] AlVal xa_be_x64_inst_imm_val_p(auto ins) {
+  const auto op = al_str(xa_air_inst_op(ins));
+  const auto args = xa_air_inst_args(ins);
+  if (al_equal(op, "l.fix.word")) {
+    return true;
+  } else if (al_equal(op, "h.const")) {
+    return al_and(
+      al_is_pair(args),
+      [&]() -> AlVal {
+        return [&]() -> AlVal {
+          const auto tg = xa_air_v_op_tag(al_head(args));
+          return al_or(
+            al_eq(tg, al_sym("imm-bool")),
+            [&]() -> AlVal {
+              return al_or(
+                al_eq(tg, al_sym("imm-nil")),
+                [&]() -> AlVal {
+                  return al_and(
+                    al_eq(tg, al_sym("imm-i")),
+                    [&]() -> AlVal {
+                      return [&]() -> AlVal {
+                        const auto k = xa_air_v_op_arg1(al_head(args));
+                        return al_and(
+                          al_is_int(k),
+                          [&]() -> AlVal {
+                            return al_and((!al_is_f64(k)), [&]() -> AlVal { return xa_be_x64_fixnum_fits(k); });
+                          }
+                        );
+                      }();
+                    }
+                  );
+                }
+              );
+            }
+          );
+        }();
+      }
+    );
+  } else if (al_equal(op, "call.rt")) {
+    return al_and(
+      al_is_pair(args),
+      [&]() -> AlVal {
+        return al_and(
+          al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-sym")),
+          [&]() -> AlVal {
+            return xa_be_x64_rt_imm_ret_p(al_str(xa_air_v_op_arg1(al_head(args))));
+          }
+        );
+      }
+    );
+  } else {
+    return nullptr;
+  }
+}
+
+/// Seed `name -> t` for single-dst `val` instructions in `insts[i..n)` guaranteed to produce an immediate `val`.
+// local
+[[nodiscard]] AlVal xa_be_x64_imm_seed_insts(auto insts, int64_t i, int64_t n, auto nm_m) {
+  if (i >= n) {
+    return nm_m;
+  } else {
+    const auto ins = al_vec_ref(insts, i);
+    const auto ds = xa_air_inst_dsts(ins);
+    const auto m1 = [&]() -> AlVal {
+      if (al_is_pair(ds) &&
+        al_is_null(al_tail(ds)) &&
+        al_equal(al_str(xa_air_v_dst_type(al_head(ds))), "val") &&
+        al_truthy(xa_be_x64_inst_imm_val_p(ins))) {
+        return al_put(nm_m, xa_air_v_dst_name(al_head(ds)), true);
+      } else {
+        return nm_m;
+      }
+    }();
+    return xa_be_x64_imm_seed_insts(insts, al_fx_add(i, int64_t{1}), n, m1);
+  }
+}
+
+/// Seed `name -> t` from instruction producers across `blks[b..nb)`.
+// local
+[[nodiscard]] AlVal xa_be_x64_imm_seed_blks(auto blks, int64_t b, int64_t nb, auto nm_m) {
+  if (b >= nb) {
+    return nm_m;
+  } else {
+    const auto is = xa_air_blk_insts(xa_air_v_blk_at(blks, b));
+    return xa_be_x64_imm_seed_blks(
+      blks,
+      al_fx_add(b, int64_t{1}),
+      nb,
+      xa_be_x64_imm_seed_insts(is, int64_t{0}, al_len(is), nm_m)
+    );
+  }
+}
+
+/// Return true when operand `op` is a known non-pointer immediate `val` (literal or in `nm-m`).
+// local
+[[nodiscard]] AlVal xa_be_x64_imm_op_p(auto op, auto nm_m) {
+  const auto tg = xa_air_v_op_tag(op);
+  if (al_eq(tg, al_sym("var"))) {
+    return al_has(nm_m, xa_air_v_op_arg1(op));
+  } else if (al_eq(tg, al_sym("imm-i")) ||
+    al_eq(tg, al_sym("imm-bool")) ||
+    al_eq(tg, al_sym("imm-nil"))) {
+    return true;
+  } else {
+    return nullptr;
+  }
+}
+
+/// Record incoming edge operands of `bref` against block `blk`'s params: mark `bad-m` for any non-immediate arg and `seen-m` for seen params.
+// local
+[[nodiscard]] AlVal xa_be_x64_imm_edge_ps(auto ps, auto ops, auto nm_m, auto seen_m, auto bad_m) {
+  if (al_is_null(ps) || al_is_null(ops)) {
+    return al_cons(seen_m, bad_m);
+  } else {
+    const auto pnm = xa_air_v_param_name(al_head(ps));
+    const auto ok = xa_be_x64_imm_op_p(al_head(ops), nm_m);
+    return xa_be_x64_imm_edge_ps(
+      al_tail(ps),
+      al_tail(ops),
+      nm_m,
+      al_put(seen_m, pnm, true),
+      al_if(al_truthy(ok), [&]() { return bad_m; }, [&]() { return al_put(bad_m, pnm, true); })
+    );
+  }
+}
+
+/// Scan terminator args `targs` for block references and update `(seen-m . bad-m)`.
+// local
+[[nodiscard]] AlVal xa_be_x64_imm_targs(auto targs, auto blks, auto blkidx, auto nm_m, auto seen_m, auto bad_m) {
+  if (!al_is_pair(targs)) {
+    return al_cons(seen_m, bad_m);
+  } else {
+    const auto a = al_head(targs);
+    const auto tg = al_if((al_is_pair(a) || al_is_vec(a)), [&]() { return xa_air_v_op_tag(a); }, [&]() { return nullptr; });
+    const auto br = [&]() -> AlVal {
+      if (al_eq(tg, al_sym("blk-ref"))) {
+        return a;
+      } else if ((al_eq(tg, al_sym("sw-arm")) || al_eq(tg, al_sym("case"))) &&
+        (al_is_pair(xa_air_v_op_arg2(a)) || al_is_vec(xa_air_v_op_arg2(a))) &&
+        al_eq(xa_air_v_op_tag(xa_air_v_op_arg2(a)), al_sym("blk-ref"))) {
+        return xa_air_v_op_arg2(a);
+      } else {
+        return nullptr;
+      }
+    }();
+    const auto sb = [&]() -> AlVal {
+      if (al_is_null(br)) {
+        return al_cons(seen_m, bad_m);
+      } else {
+        const auto bid = al_get(blkidx, xa_air_v_op_arg1(br));
+        if (al_is_null(bid)) {
+          return al_cons(seen_m, bad_m);
+        } else {
+          return xa_be_x64_imm_edge_ps(
+            xa_air_blk_params(xa_air_v_blk_at(blks, bid)),
+            xa_air_v_op_arg2(br),
+            nm_m,
+            seen_m,
+            bad_m
+          );
+        }
+      }
+    }();
+    return xa_be_x64_imm_targs(al_tail(targs), blks, blkidx, nm_m, al_head(sb), al_tail(sb));
+  }
+}
+
+/// Scan all terminators in `blks[b..nb)` to build `(seen-m . bad-m)` for block-param immediate propagation.
+// local
+[[nodiscard]] AlVal xa_be_x64_imm_scan_edges(auto blks, int64_t b, int64_t nb, auto blkidx, auto nm_m, auto seen_m, auto bad_m) {
+  if (b >= nb) {
+    return al_cons(seen_m, bad_m);
+  } else {
+    const auto tm = xa_air_blk_term(xa_air_v_blk_at(blks, b));
+    const auto sb = al_if(al_is_null(tm), [&]() { return al_cons(seen_m, bad_m); }, [&]() { return xa_be_x64_imm_targs(xa_air_term_args(tm), blks, blkidx, nm_m, seen_m, bad_m); });
+    return xa_be_x64_imm_scan_edges(
+      blks,
+      al_fx_add(b, int64_t{1}),
+      nb,
+      blkidx,
+      nm_m,
+      al_head(sb),
+      al_tail(sb)
+    );
+  }
+}
+
+/// Promote `val` block params in `ps` that have >=1 incoming edge (`seen-m`) and zero non-imm edges (`bad-m`) into `nm-m`.
+// local
+[[nodiscard]] AlVal xa_be_x64_imm_prom_ps(auto ps, auto seen_m, auto bad_m, auto nm_m, auto chg) {
+  if (al_is_null(ps)) {
+    return al_cons(nm_m, chg);
+  } else {
+    const auto p = al_head(ps);
+    const auto pnm = xa_air_v_param_name(p);
+    const auto add = (al_equal(al_str(xa_air_v_param_type(p)), "val") &&
+      (!(al_has(nm_m, pnm))) &&
+      al_has(seen_m, pnm) &&
+      (!(al_has(bad_m, pnm))));
+    return xa_be_x64_imm_prom_ps(
+      al_tail(ps),
+      seen_m,
+      bad_m,
+      al_if(al_truthy(add), [&]() { return al_put(nm_m, pnm, true); }, [&]() { return nm_m; }),
+      al_or(chg, [&]() -> AlVal { return add; })
+    );
+  }
+}
+
+/// Promote eligible non-entry non-handler block params across `blks[b..nb)`.
+// local
+[[nodiscard]] AlVal xa_be_x64_imm_prom_blks(auto blks, int64_t b, int64_t nb, auto seen_m, auto bad_m, auto nm_m, auto chg) {
+  if (b >= nb) {
+    return al_cons(nm_m, chg);
+  } else {
+    const auto blk = xa_air_v_blk_at(blks, b);
+    const auto r = al_if(((b == int64_t{0}) || al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler"))), [&]() { return al_cons(nm_m, chg); }, [&]() { return xa_be_x64_imm_prom_ps(xa_air_blk_params(blk), seen_m, bad_m, nm_m, chg); });
+    return xa_be_x64_imm_prom_blks(
+      blks,
+      al_fx_add(b, int64_t{1}),
+      nb,
+      seen_m,
+      bad_m,
+      al_head(r),
+      al_tail(r)
+    );
+  }
+}
+
+/// Bounded fixpoint propagating non-pointer immediate `val` proofs into merge block parameters.
+// local
+[[nodiscard]] AlVal xa_be_x64_imm_prop_loop(auto blks, int64_t nb, auto blkidx, auto nm_m, int64_t fuel) {
+  if (fuel <= int64_t{0}) {
+    return nm_m;
+  } else {
+    const auto sb = xa_be_x64_imm_scan_edges(blks, int64_t{0}, nb, blkidx, nm_m, AlMap{}, AlMap{});
+    const auto pr = xa_be_x64_imm_prom_blks(blks, int64_t{1}, nb, al_head(sb), al_tail(sb), nm_m, nullptr);
+    if (al_truthy(al_tail(pr))) {
+      return xa_be_x64_imm_prop_loop(blks, nb, blkidx, al_head(pr), al_fx_sub(fuel, int64_t{1}));
+    } else {
+      return al_head(pr);
+    }
+  }
+}
+
+/// Seed `name -> t` from `valtbl` facts across `ks`.
+// local
+[[nodiscard]] AlVal xa_be_x64_imm_seed_vt(auto ks, auto valtbl, auto nm_m) {
+  if (al_is_null(ks)) {
+    return nm_m;
+  } else {
+    const auto nm = al_head(ks);
+    return xa_be_x64_imm_seed_vt(
+      al_tail(ks),
+      valtbl,
+      al_if(al_truthy(xa_be_x64_val_imm_p(nm, valtbl)), [&]() { return al_put(nm_m, nm, true); }, [&]() { return nm_m; })
+    );
+  }
+}
+
+/// Mark any `vid` that has at least one coalesced SSA name in `ks` NOT proven immediate (`nm-m`) into `bad-v`.
+// local
+[[nodiscard]] AlVal xa_be_x64_imm_bad_vids(auto ks, auto nm_m, auto vmap, auto bad_v) {
+  if (al_is_null(ks)) {
+    return bad_v;
+  } else {
+    const auto nm = al_head(ks);
+    const auto b1 = [&]() -> AlVal {
+      if (al_has(nm_m, nm)) {
+        return bad_v;
+      } else {
+        const auto vid = xa_air_ra_vmap_get(vmap, nm);
+        if (al_is_null(vid)) {
+          return bad_v;
+        } else {
+          return al_put(bad_v, vid, true);
+        }
+      }
+    }();
+    return xa_be_x64_imm_bad_vids(al_tail(ks), nm_m, vmap, b1);
+  }
+}
+
+/// Convert `name -> t` map `nm-m` into `vid -> t` via `vmap`, excluding any `vid` in `bad-v` (coalesced with a non-imm name).
+// local
+[[nodiscard]] AlVal xa_be_x64_imm_to_vids(auto ks, auto vmap, auto bad_v, auto m) {
+  if (al_is_null(ks)) {
+    return m;
+  } else {
+    const auto vid = xa_air_ra_vmap_get(vmap, al_head(ks));
+    return xa_be_x64_imm_to_vids(
+      al_tail(ks),
+      vmap,
+      bad_v,
+      al_if((al_is_null(vid) || al_has(bad_v, vid)), [&]() { return m; }, [&]() { return al_put(m, vid, true); })
+    );
+  }
+}
+
+/// Build `vid -> t` for all `val` vregs in `air-fn` where EVERY SSA name mapped to `vid` is a proven immediate (`fix`/`bool`/`nil`).
+// local
+[[nodiscard]] AlVal xa_be_x64_imm_vid_map(auto air_fn, auto vmap) {
+  const auto valtbl = xa_air_fn_valtbl(air_fn);
+  const auto valord = xa_air_fn_valord(air_fn);
+  const auto blks = xa_air_fn_blocks(air_fn);
+  const auto nb = xa_air_v_nblks(blks);
+  const auto m0 = xa_be_x64_imm_seed_vt(valord, valtbl, AlMap{});
+  const auto m1 = xa_be_x64_imm_seed_blks(blks, int64_t{0}, nb, m0);
+  const auto m2 = xa_be_x64_imm_prop_loop(blks, nb, xa_air_fn_blkidx(air_fn), m1, int64_t{4});
+  const auto bad0 = xa_be_x64_imm_bad_vids(valord, m2, vmap, AlMap{});
+  const auto bad1 = xa_be_x64_imm_bad_vids(al_map_keys(valtbl), m2, vmap, bad0);
+  const auto bad2 = xa_be_x64_imm_bad_vids(al_map_keys(vmap), m2, vmap, bad1);
+  return xa_be_x64_imm_to_vids(al_map_keys(m2), vmap, bad2, AlMap{});
+}
+
+/// Mark every physical `(gc-slot k)` that is assigned ANY interval across the entire function not proven immediate in `imm-m`.
+/// A slot absent from `nonimm-slot-m` is initialized to `nil` at entry and can only ever receive immediate values anywhere in the function.
+// local
+[[nodiscard]] AlVal xa_be_x64_nonimm_gc_slots(auto ivs, auto loc_map, auto imm_m, auto nonimm_m) {
+  if (al_is_null(ivs)) {
+    return nonimm_m;
+  } else {
+    const auto vid = al_at_c<0>(al_head(ivs));
+    const auto loc = al_get(loc_map, vid);
+    const auto m1 = al_if((al_truthy(xa_air_ra_gc_slot_p(loc)) && (!(al_has(imm_m, vid)))), [&]() { return al_put(nonimm_m, al_nth(int64_t{1}, loc), true); }, [&]() { return nonimm_m; });
+    return xa_be_x64_nonimm_gc_slots(al_tail(ivs), loc_map, imm_m, m1);
+  }
+}
+
+/// Mark every physical `(gc-slot k)` written inside `(lo, hi]` that may ever hold a heap pointer (`nonimm-slot-m`) into `wr-m`.
+// local
+[[nodiscard]] AlVal xa_be_x64_written_gc_in_loop(auto ivs, auto lo, auto hi, auto loc_map, auto nonimm_slot_m, auto wr_m) {
   if (al_is_null(ivs)) {
     return wr_m;
   } else {
     const auto iv = al_head(ivs);
+    const auto vid = al_at_c<0>(iv);
     const auto s = al_at_c<2>(iv);
     if ((s > lo) && (s <= hi)) {
-      const auto loc = al_get(loc_map, al_at_c<0>(iv));
-      if (al_truthy(xa_air_ra_gc_slot_p(loc))) {
+      const auto loc = al_get(loc_map, vid);
+      if (al_truthy(xa_air_ra_gc_slot_p(loc)) && al_has(nonimm_slot_m, al_nth(int64_t{1}, loc))) {
         return xa_be_x64_written_gc_in_loop(
           al_tail(ivs),
           lo,
           hi,
           loc_map,
+          nonimm_slot_m,
           al_put(wr_m, al_nth(int64_t{1}, loc), true)
         );
       } else {
-        return xa_be_x64_written_gc_in_loop(al_tail(ivs), lo, hi, loc_map, wr_m);
+        return xa_be_x64_written_gc_in_loop(al_tail(ivs), lo, hi, loc_map, nonimm_slot_m, wr_m);
       }
     } else {
-      return xa_be_x64_written_gc_in_loop(al_tail(ivs), lo, hi, loc_map, wr_m);
+      return xa_be_x64_written_gc_in_loop(al_tail(ivs), lo, hi, loc_map, nonimm_slot_m, wr_m);
     }
   }
 }
 
 /// Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
-/// ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to that GC slot.
+/// ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to a GC slot that may hold a heap pointer.
 [[nodiscard]] AlVal xa_be_x64_backedge_scrub_locs(auto bref, auto air_fn, auto ctx) {
   const auto fr = al_at_c<4>(ctx);
   const auto ra_res = al_at_c<5>(ctx);
@@ -692,7 +1075,9 @@ inline std::string al_string_downcase(std::string s) {
         } else {
           const auto ivs = xa_air_ra_ivinfo_ivs(ivinfo);
           const auto loc_map = al_at_c<2>(ctx);
-          const auto wr_m = xa_be_x64_written_gc_in_loop(ivs, t_pos, loop_end, loc_map, AlMap{});
+          const auto imm_m = xa_be_x64_imm_vid_map(air_fn, al_at_c<3>(ctx));
+          const auto nonimm_m = xa_be_x64_nonimm_gc_slots(ivs, loc_map, imm_m, AlMap{});
+          const auto wr_m = xa_be_x64_written_gc_in_loop(ivs, t_pos, loop_end, loc_map, nonimm_m, AlMap{});
           if (al_len(wr_m) == int64_t{0}) {
             return nullptr;
           } else {

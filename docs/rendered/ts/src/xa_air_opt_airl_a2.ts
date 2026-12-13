@@ -5012,7 +5012,7 @@ function xaAirIpaSvnmX64Insts(insts: unknown, i: bigint, n: bigint, deps: unknow
 
 /** Strict positive allowlist for blocks/terminators guaranteed never to dirty `gs:[224]`. */
 // local
-function xaAirIpaSvnmX64Blks(blks: unknown, b: bigint, nb: bigint, deps: unknown): unknown {
+function xaAirIpaSvnmX64Blks(blks: unknown, b: bigint, nb: bigint, rawMvP: unknown, deps: unknown): unknown {
   if ((al_eq(deps, sym("bad")) || (b >= nb))) {
     return deps;
   } else {
@@ -5030,16 +5030,16 @@ function xaAirIpaSvnmX64Blks(blks: unknown, b: bigint, nb: bigint, deps: unknown
       (pairp(targs) && al_eq(xaAirVOpTag(head(targs)), sym("imm-sym")))
         ? xaAirIpaSvnmAddDep(al_str(xaAirVOpArg1(head(targs))), d1)
         : sym("bad")
-    ) : ((al_equal(top, "ret") && (xaListLen(targs) <= 1n)) ? d1 : ((al_equal(top, "jump") ||
+    ) : ((al_equal(top, "ret") && (xaListLen(targs) <= (al_truthy(rawMvP) ? 4n : 1n))) ? d1 : ((al_equal(top, "jump") ||
       al_equal(top, "br") ||
       al_equal(top, "switch") ||
       al_equal(top, "trap") ||
       al_equal(top, "unreachable")) ? d1 : sym("bad")))));
-    return xaAirIpaSvnmX64Blks(blks, al_wrap((b + 1n)), nb, d2);
+    return xaAirIpaSvnmX64Blks(blks, al_wrap((b + 1n)), nb, rawMvP, d2);
   }
 }
 
-/** Seed `(clean-m deps-al)` for all non-empty single-value module functions whose direct body cannot dirty `gs:[224]`. */
+/** Seed `(clean-m deps-al)` for all non-empty single-value (or `raw-mv` `<= 4` ret) functions whose direct body cannot dirty `gs:[224]`. */
 // local
 function xaAirIpaSvnmX64Seed(fns: unknown, cleanM: unknown, depsAl: unknown): unknown {
   if ((fns === null)) {
@@ -5047,16 +5047,24 @@ function xaAirIpaSvnmX64Seed(fns: unknown, cleanM: unknown, depsAl: unknown): un
   } else {
     const fn = head(fns);
     const nm = al_str(xaAirFnName(fn));
+    const attrs = xaAirFnAttrs(fn);
     const blks = xaAirFnBlocks(fn);
     const nb = al_len(blks);
+    const rawMvP = xaAirVHasAttrP(attrs, "raw-mv");
     const svP = (
-      al_bool((nb > 0n)) &&
-      (
-        al_bool((xaListLen(xaAirFnRets(fn)) <= 1n)) &&
-        al_bool((!(al_truthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "var-results")))))
-      )
+      (nb > 0n)
+        ? (
+          (!(al_truthy(xaAirVHasAttrP(attrs, "var-results"))))
+            ? (
+              al_truthy(rawMvP)
+                ? al_bool((xaListLen(xaAirFnRets(fn)) <= 4n))
+                : al_bool((xaListLen(xaAirFnRets(fn)) <= 1n))
+            )
+            : null
+        )
+        : null
     );
-    const ds = (al_truthy(svP) ? xaAirIpaSvnmX64Blks(blks, 0n, nb, null) : sym("bad"));
+    const ds = (al_truthy(svP) ? xaAirIpaSvnmX64Blks(blks, 0n, nb, rawMvP, null) : sym("bad"));
     if (al_eq(ds, sym("bad"))) {
       return xaAirIpaSvnmX64Seed(tail(fns), cleanM, depsAl);
     } else {

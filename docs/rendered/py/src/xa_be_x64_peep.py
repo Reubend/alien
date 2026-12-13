@@ -1034,7 +1034,19 @@ def xa_be_x64_peep_rt_sv_p(lbl):
                                                             al_equal(lbl, "rt_b_map_get") or
                                                             (
                                                                 al_equal(lbl, "rt_b_map_put") or
-                                                                (al_equal(lbl, "rt_b_reverse") or al_equal(lbl, "rt_b_substring"))
+                                                                (
+                                                                    al_equal(lbl, "rt_b_map_get_id_sub") or
+                                                                    (
+                                                                        al_equal(lbl, "rt_b_map_get_sym_raw") or
+                                                                        (
+                                                                            al_equal(lbl, "rt_b_map_has_sym_raw") or
+                                                                            (
+                                                                                al_equal(lbl, "rt_b_map_get_str_sub") or
+                                                                                (al_equal(lbl, "rt_b_reverse") or al_equal(lbl, "rt_b_substring"))
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                )
                                                             )
                                                         )
                                                     )

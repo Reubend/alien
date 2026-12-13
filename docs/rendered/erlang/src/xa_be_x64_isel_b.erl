@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 80 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 97 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_be_x64_emit_scrub_list/3, xa_be_x64_find_scrub_locs/2, xa_be_x64_backedge_scrub_locs/3, xa_be_x64_move_stage_to_dsts/7, xa_be_x64_emit_arena_exit/9, xa_be_x64_emit_catch_enter/4, xa_be_x64_emit_clz_clean/7, xa_be_x64_load_op_xmm_typed/8, xa_be_x64_emit_xmm_binop_ex/12, xa_be_x64_emit_fcmp_flags/7, xa_be_x64_emit_fcmp/8, xa_be_x64_emit_cpuid_bit/8, xa_be_x64_emit_cpu_has/4, xa_be_x64_emit_tc_load/8, xa_be_x64_emit_tc_store_direct/7, xa_be_x64_emit_tc_store/6, xa_be_x64_sub64_mask/1, xa_be_x64_emit_sub64_atomic/9, xa_be_x64_vec_info/1, xa_be_x64_emit_v_load/8, xa_be_x64_emit_v_store/7, xa_be_x64_const_bcast_rep64/2, xa_be_x64_emit_v_broadcast/8, xa_be_x64_simd_lane_step/9, xa_be_x64_simd_lane_loop/11, xa_be_x64_emit_v_lane_op/11, xa_be_x64_emit_v_binop/9, xa_be_x64_op_xmm_reg/4, xa_be_x64_emit_f16/7, xa_be_x64_emit_hw_fma_ex/12, xa_be_x64_emit_v_fma/9, xa_be_x64_pack_movemask_loop/6, xa_be_x64_emit_v_movemask/8, xa_be_x64_simd_red_float_step/6, xa_be_x64_simd_red_float_loop/9, xa_be_x64_simd_red_int_loop/8, xa_be_x64_emit_v_reduce/8, xa_be_x64_cmp_op_p/1, xa_be_x64_cmp_op_cc/1, xa_be_x64_sel_op_gpr/4, xa_be_x64_sel_arm_ok_p/4, xa_be_x64_const_flags_safe_p/1, xa_be_x64_emit_sel_load_gpr/5, xa_be_x64_emit_sel_cmov/7, xa_be_x64_emit_sel_branch/9, xa_be_x64_emit_select/9, xa_be_x64_emit_memcpy_imm_qwords/3, xa_be_x64_emit_memcpy_imm_bytes/3, xa_be_x64_emit_memcpy_imm/3, xa_be_x64_v_op_xid/4, xa_be_x64_v_bytes/1, xa_be_x64_v_binop_opc/3, xa_be_x64_v_fast_binop/9, xa_be_x64_v_float_p/1, xa_be_x64_v_fast_fma/7, xa_be_x64_v_fast_broadcast/7, xa_be_x64_emit_v_fast/9, xa_be_x64_v_fast_extract/9, xa_be_x64_v_wide_inst_p/4, xa_be_x64_emit_v_extract_mem/10, xa_be_x64_emit_v_widen_mem/8, xa_be_x64_emit_v_widen_lanes/7]).
 
@@ -144,27 +144,376 @@ xa_be_x64_has_sp_in_range_p(Sps, Lo, Hi) ->
         end
     end.
 
-%% Mark every GC slot index whose interval starts strictly inside `(lo, hi]` into `wr-m`.
+%% Return true when `valtbl` proves vreg `nm` can only hold a non-pointer immediate (`fix`, `bool`, or `nil`).
 % local
-xa_be_x64_written_gc_in_loop(Ivs, Lo, Hi, LocMap, WrM) ->
+xa_be_x64_val_imm_p(Nm, Valtbl) ->
+    Ent = xa_air_v_val_entry(Nm, Valtbl),
+    case (Ent =:= nil orelse Ent =:= []) of
+        true -> nil;
+        false ->
+            Fs = al_nth(2, Ent),
+            case xa_air_v_has_fact_p(Fs, "fix") of
+                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                _ ->
+                    case xa_air_v_has_fact_p(Fs, "bool") of
+                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                        _ ->
+                            xa_air_v_has_fact_p(Fs, "nil")
+                    end
+            end
+    end.
+
+%% Return true when runtime helper `rtn` always returns a boxed non-pointer immediate `val` (fixnum, bool, or nil).
+% local
+xa_be_x64_rt_imm_ret_p(Rtn) ->
+    ((Rtn =:= "rt_b_bytes_scan_atom") orelse
+        (Rtn =:= "rt_b_bytes_skip_ws") orelse
+        (Rtn =:= "rt_b_bytes_find_byte") orelse
+        (Rtn =:= "rt_b_bytes_find_byte_in") orelse
+        (Rtn =:= "rt_b_bytes_find_html_special") orelse
+        (Rtn =:= "rt_b_equal") orelse
+        (Rtn =:= "rt_b_len")).
+
+%% Return true when AIR-L instruction `ins` unconditionally produces a boxed non-pointer immediate `val` (61-bit fixnum/bool/nil).
+% local
+xa_be_x64_inst_imm_val_p(Ins) ->
+    Op = al_str(xa_air_inst_op(Ins)),
+    Args = xa_air_inst_args(Ins),
+    case (Op =:= "l.fix.word") of
+        true -> true;
+        false -> case (Op =:= "h.const") of
+            true -> case (is_list(Args) andalso Args =/= []) of
+                true ->
+                    begin
+                        Tg = xa_air_v_op_tag(al_car(Args)),
+                        case (Tg =:= 'imm-bool') of
+                            AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                            _ ->
+                                case (Tg =:= 'imm-nil') of
+                                    AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                    _ ->
+                                        case (Tg =:= 'imm-i') of
+                                            true ->
+                                                begin
+                                                    K = xa_air_v_op_arg1(al_car(Args)),
+                                                    case is_number(K) of
+                                                        true ->
+                                                            case (not is_float(K)) of true -> xa_be_x64_fixnum_fits(K); false -> nil end;
+                                                        false -> nil
+                                                    end
+                                                end;
+                                            false -> nil
+                                        end
+                                end
+                        end
+                    end;
+                false -> nil
+            end;
+            false -> case (Op =:= "call.rt") of
+                true -> case (is_list(Args) andalso Args =/= []) of
+                    true ->
+                        case (xa_air_v_op_tag(al_car(Args)) =:= 'imm-sym') of
+                            true ->
+                                xa_be_x64_rt_imm_ret_p(al_str(xa_air_v_op_arg1(al_car(Args))));
+                            false -> nil
+                        end;
+                    false -> nil
+                end;
+                false -> nil
+            end
+        end
+    end.
+
+%% Seed `name -> t` for single-dst `val` instructions in `insts[i..n)` guaranteed to produce an immediate `val`.
+% local
+% -spec xa_be_x64_imm_seed_insts(any(), integer(), integer(), any()) -> any().
+xa_be_x64_imm_seed_insts(Insts, I, N, NmM) ->
+    case (I >= N) of
+        true -> NmM;
+        false ->
+            Ins = al_at(Insts, I),
+            Ds = xa_air_inst_dsts(Ins),
+            M1 = case ((is_list(Ds) andalso Ds =/= []) andalso
+                al_null(al_cdr(Ds)) andalso
+                (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "val") andalso
+                al_truthy(xa_be_x64_inst_imm_val_p(Ins))) of
+                true -> al_put(NmM, xa_air_v_dst_name(al_car(Ds)), true);
+                false -> NmM
+            end,
+            xa_be_x64_imm_seed_insts(Insts, al_wrap((I + 1)), N, M1)
+    end.
+
+%% Seed `name -> t` from instruction producers across `blks[b..nb)`.
+% local
+% -spec xa_be_x64_imm_seed_blks(any(), integer(), integer(), any()) -> any().
+xa_be_x64_imm_seed_blks(Blks, B, Nb, NmM) ->
+    case (B >= Nb) of
+        true -> NmM;
+        false ->
+            Is = xa_air_blk_insts(xa_air_v_blk_at(Blks, B)),
+            xa_be_x64_imm_seed_blks(
+                Blks,
+                al_wrap((B + 1)),
+                Nb,
+                xa_be_x64_imm_seed_insts(Is, 0, al_len(Is), NmM)
+            )
+    end.
+
+%% Return true when operand `op` is a known non-pointer immediate `val` (literal or in `nm-m`).
+% local
+xa_be_x64_imm_op_p(Op, NmM) ->
+    Tg = xa_air_v_op_tag(Op),
+    case (Tg =:= var) of
+        true -> maps:is_key(xa_air_v_op_arg1(Op), NmM);
+        false -> case ((Tg =:= 'imm-i') orelse (Tg =:= 'imm-bool') orelse (Tg =:= 'imm-nil')) of
+            true -> true;
+            false -> nil
+        end
+    end.
+
+%% Record incoming edge operands of `bref` against block `blk`'s params: mark `bad-m` for any non-immediate arg and `seen-m` for seen params.
+% local
+xa_be_x64_imm_edge_ps(Ps, Ops, NmM, SeenM, BadM) ->
+    case ((Ps =:= nil orelse Ps =:= []) orelse (Ops =:= nil orelse Ops =:= [])) of
+        true -> al_cons(SeenM, BadM);
+        false ->
+            Pnm = xa_air_v_param_name(al_car(Ps)),
+            Ok = xa_be_x64_imm_op_p(al_car(Ops), NmM),
+            xa_be_x64_imm_edge_ps(
+                al_cdr(Ps),
+                al_cdr(Ops),
+                NmM,
+                al_put(SeenM, Pnm, true),
+                case al_truthy(Ok) of
+                    true -> BadM;
+                    false -> al_put(BadM, Pnm, true)
+                end
+            )
+    end.
+
+%% Scan terminator args `targs` for block references and update `(seen-m . bad-m)`.
+% local
+xa_be_x64_imm_targs(Targs, Blks, Blkidx, NmM, SeenM, BadM) ->
+    case (not (is_list(Targs) andalso Targs =/= [])) of
+        true -> al_cons(SeenM, BadM);
+        false ->
+            A = al_car(Targs),
+            Tg = case ((is_list(A) andalso A =/= []) orelse (is_tuple(A) andalso element(1, A) =:= al_vec)) of
+                true -> xa_air_v_op_tag(A);
+                false -> nil
+            end,
+            Br = case (Tg =:= 'blk-ref') of
+                true -> A;
+                false -> case (((Tg =:= 'sw-arm') orelse (Tg =:= 'case')) andalso
+                    (al_pairp(xa_air_v_op_arg2(A)) orelse al_vecp(xa_air_v_op_arg2(A))) andalso
+                    (xa_air_v_op_tag(xa_air_v_op_arg2(A)) =:= 'blk-ref')) of
+                    true -> xa_air_v_op_arg2(A);
+                    false -> nil
+                end
+            end,
+            Sb = case (Br =:= nil orelse Br =:= []) of
+                true -> al_cons(SeenM, BadM);
+                false ->
+                    Bid = maps:get(xa_air_v_op_arg1(Br), Blkidx, nil),
+                    case (Bid =:= nil orelse Bid =:= []) of
+                        true -> al_cons(SeenM, BadM);
+                        false ->
+                            xa_be_x64_imm_edge_ps(
+                                xa_air_blk_params(xa_air_v_blk_at(Blks, Bid)),
+                                xa_air_v_op_arg2(Br),
+                                NmM,
+                                SeenM,
+                                BadM
+                            )
+                    end
+            end,
+            xa_be_x64_imm_targs(al_cdr(Targs), Blks, Blkidx, NmM, al_car(Sb), al_cdr(Sb))
+    end.
+
+%% Scan all terminators in `blks[b..nb)` to build `(seen-m . bad-m)` for block-param immediate propagation.
+% local
+% -spec xa_be_x64_imm_scan_edges(any(), integer(), integer(), any(), any(), any(), any()) -> any().
+xa_be_x64_imm_scan_edges(Blks, B, Nb, Blkidx, NmM, SeenM, BadM) ->
+    case (B >= Nb) of
+        true -> al_cons(SeenM, BadM);
+        false ->
+            Tm = xa_air_blk_term(xa_air_v_blk_at(Blks, B)),
+            Sb = case (Tm =:= nil orelse Tm =:= []) of
+                true -> al_cons(SeenM, BadM);
+                false -> xa_be_x64_imm_targs(xa_air_term_args(Tm), Blks, Blkidx, NmM, SeenM, BadM)
+            end,
+            xa_be_x64_imm_scan_edges(Blks, al_wrap((B + 1)), Nb, Blkidx, NmM, al_car(Sb), al_cdr(Sb))
+    end.
+
+%% Promote `val` block params in `ps` that have >=1 incoming edge (`seen-m`) and zero non-imm edges (`bad-m`) into `nm-m`.
+% local
+xa_be_x64_imm_prom_ps(Ps, SeenM, BadM, NmM, Chg) ->
+    case (Ps =:= nil orelse Ps =:= []) of
+        true -> al_cons(NmM, Chg);
+        false ->
+            P = al_car(Ps),
+            Pnm = xa_air_v_param_name(P),
+            Add = ((al_str(xa_air_v_param_type(P)) =:= "val") andalso
+                (not maps:is_key(Pnm, NmM)) andalso
+                maps:is_key(Pnm, SeenM) andalso
+                (not maps:is_key(Pnm, BadM))),
+            xa_be_x64_imm_prom_ps(
+                al_cdr(Ps),
+                SeenM,
+                BadM,
+                case al_truthy(Add) of
+                    true -> al_put(NmM, Pnm, true);
+                    false -> NmM
+                end,
+                case Chg of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> Add end
+            )
+    end.
+
+%% Promote eligible non-entry non-handler block params across `blks[b..nb)`.
+% local
+% -spec xa_be_x64_imm_prom_blks(any(), integer(), integer(), any(), any(), any(), any()) -> any().
+xa_be_x64_imm_prom_blks(Blks, B, Nb, SeenM, BadM, NmM, Chg) ->
+    case (B >= Nb) of
+        true -> al_cons(NmM, Chg);
+        false ->
+            Blk = xa_air_v_blk_at(Blks, B),
+            R = case ((B =:= 0) orelse al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(Blk), "handler"))) of
+                true -> al_cons(NmM, Chg);
+                false -> xa_be_x64_imm_prom_ps(xa_air_blk_params(Blk), SeenM, BadM, NmM, Chg)
+            end,
+            xa_be_x64_imm_prom_blks(Blks, al_wrap((B + 1)), Nb, SeenM, BadM, al_car(R), al_cdr(R))
+    end.
+
+%% Bounded fixpoint propagating non-pointer immediate `val` proofs into merge block parameters.
+% local
+% -spec xa_be_x64_imm_prop_loop(any(), integer(), any(), any(), integer()) -> any().
+xa_be_x64_imm_prop_loop(Blks, Nb, Blkidx, NmM, Fuel) ->
+    case (Fuel =< 0) of
+        true -> NmM;
+        false ->
+            Sb = xa_be_x64_imm_scan_edges(Blks, 0, Nb, Blkidx, NmM, #{}, #{}),
+            Pr = xa_be_x64_imm_prom_blks(Blks, 1, Nb, al_car(Sb), al_cdr(Sb), NmM, nil),
+            case al_truthy(al_cdr(Pr)) of
+                true -> xa_be_x64_imm_prop_loop(Blks, Nb, Blkidx, al_car(Pr), al_wrap((Fuel - 1)));
+                false -> al_car(Pr)
+            end
+    end.
+
+%% Seed `name -> t` from `valtbl` facts across `ks`.
+% local
+xa_be_x64_imm_seed_vt(Ks, Valtbl, NmM) ->
+    case (Ks =:= nil orelse Ks =:= []) of
+        true -> NmM;
+        false ->
+            Nm = al_car(Ks),
+            xa_be_x64_imm_seed_vt(
+                al_cdr(Ks),
+                Valtbl,
+                case al_truthy(xa_be_x64_val_imm_p(Nm, Valtbl)) of
+                    true -> al_put(NmM, Nm, true);
+                    false -> NmM
+                end
+            )
+    end.
+
+%% Mark any `vid` that has at least one coalesced SSA name in `ks` NOT proven immediate (`nm-m`) into `bad-v`.
+% local
+xa_be_x64_imm_bad_vids(Ks, NmM, Vmap, BadV) ->
+    case (Ks =:= nil orelse Ks =:= []) of
+        true -> BadV;
+        false ->
+            Nm = al_car(Ks),
+            B1 = case maps:is_key(Nm, NmM) of
+                true -> BadV;
+                false ->
+                    Vid = xa_air_ra_vmap_get(Vmap, Nm),
+                    case (Vid =:= nil orelse Vid =:= []) of
+                        true -> BadV;
+                        false -> al_put(BadV, Vid, true)
+                    end
+            end,
+            xa_be_x64_imm_bad_vids(al_cdr(Ks), NmM, Vmap, B1)
+    end.
+
+%% Convert `name -> t` map `nm-m` into `vid -> t` via `vmap`, excluding any `vid` in `bad-v` (coalesced with a non-imm name).
+% local
+xa_be_x64_imm_to_vids(Ks, Vmap, BadV, M) ->
+    case (Ks =:= nil orelse Ks =:= []) of
+        true -> M;
+        false ->
+            Vid = xa_air_ra_vmap_get(Vmap, al_car(Ks)),
+            xa_be_x64_imm_to_vids(
+                al_cdr(Ks),
+                Vmap,
+                BadV,
+                case ((Vid =:= nil orelse Vid =:= []) orelse maps:is_key(Vid, BadV)) of
+                    true -> M;
+                    false -> al_put(M, Vid, true)
+                end
+            )
+    end.
+
+%% Build `vid -> t` for all `val` vregs in `air-fn` where EVERY SSA name mapped to `vid` is a proven immediate (`fix`/`bool`/`nil`).
+% local
+xa_be_x64_imm_vid_map(AirFn, Vmap) ->
+    Valtbl = xa_air_fn_valtbl(AirFn),
+    Valord = xa_air_fn_valord(AirFn),
+    Blks = xa_air_fn_blocks(AirFn),
+    Nb = xa_air_v_nblks(Blks),
+    M0 = xa_be_x64_imm_seed_vt(Valord, Valtbl, #{}),
+    M1 = xa_be_x64_imm_seed_blks(Blks, 0, Nb, M0),
+    M2 = xa_be_x64_imm_prop_loop(Blks, Nb, xa_air_fn_blkidx(AirFn), M1, 4),
+    Bad0 = xa_be_x64_imm_bad_vids(Valord, M2, Vmap, #{}),
+    Bad1 = xa_be_x64_imm_bad_vids(maps:keys(Valtbl), M2, Vmap, Bad0),
+    Bad2 = xa_be_x64_imm_bad_vids(maps:keys(Vmap), M2, Vmap, Bad1),
+    xa_be_x64_imm_to_vids(maps:keys(M2), Vmap, Bad2, #{}).
+
+%% Mark every physical `(gc-slot k)` that is assigned ANY interval across the entire function not proven immediate in `imm-m`.
+%% A slot absent from `nonimm-slot-m` is initialized to `nil` at entry and can only ever receive immediate values anywhere in the function.
+% local
+xa_be_x64_nonimm_gc_slots(Ivs, LocMap, ImmM, NonimmM) ->
+    case (Ivs =:= nil orelse Ivs =:= []) of
+        true -> NonimmM;
+        false ->
+            Vid = al_at(al_car(Ivs), 0),
+            Loc = maps:get(Vid, LocMap, nil),
+            M1 = case (al_truthy(xa_air_ra_gc_slot_p(Loc)) andalso (not maps:is_key(Vid, ImmM))) of
+                true -> al_put(NonimmM, al_nth(1, Loc), true);
+                false -> NonimmM
+            end,
+            xa_be_x64_nonimm_gc_slots(al_cdr(Ivs), LocMap, ImmM, M1)
+    end.
+
+%% Mark every physical `(gc-slot k)` written inside `(lo, hi]` that may ever hold a heap pointer (`nonimm-slot-m`) into `wr-m`.
+% local
+xa_be_x64_written_gc_in_loop(Ivs, Lo, Hi, LocMap, NonimmSlotM, WrM) ->
     case (Ivs =:= nil orelse Ivs =:= []) of
         true -> WrM;
         false ->
             Iv = al_car(Ivs),
+            Vid = al_at(Iv, 0),
             S = al_at(Iv, 2),
             case ((S > Lo) andalso (S =< Hi)) of
                 true ->
-                    Loc = maps:get(al_at(Iv, 0), LocMap, nil),
-                    case al_truthy(xa_air_ra_gc_slot_p(Loc)) of
-                        true -> xa_be_x64_written_gc_in_loop(al_cdr(Ivs), Lo, Hi, LocMap, al_put(WrM, al_nth(1, Loc), true));
-                        false -> xa_be_x64_written_gc_in_loop(al_cdr(Ivs), Lo, Hi, LocMap, WrM)
+                    Loc = maps:get(Vid, LocMap, nil),
+                    case (al_truthy(xa_air_ra_gc_slot_p(Loc)) andalso maps:is_key(al_nth(1, Loc), NonimmSlotM)) of
+                        true ->
+                            xa_be_x64_written_gc_in_loop(
+                                al_cdr(Ivs),
+                                Lo,
+                                Hi,
+                                LocMap,
+                                NonimmSlotM,
+                                al_put(WrM, al_nth(1, Loc), true)
+                            );
+                        false -> xa_be_x64_written_gc_in_loop(al_cdr(Ivs), Lo, Hi, LocMap, NonimmSlotM, WrM)
                     end;
-                false -> xa_be_x64_written_gc_in_loop(al_cdr(Ivs), Lo, Hi, LocMap, WrM)
+                false -> xa_be_x64_written_gc_in_loop(al_cdr(Ivs), Lo, Hi, LocMap, NonimmSlotM, WrM)
             end
     end.
 
 %% Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
-%% ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to that GC slot.
+%% ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to a GC slot that may hold a heap pointer.
 xa_be_x64_backedge_scrub_locs(Bref, AirFn, Ctx) ->
     Fr = al_at(Ctx, 4),
     RaRes = al_at(Ctx, 5),
@@ -208,7 +557,9 @@ xa_be_x64_backedge_scrub_locs(Bref, AirFn, Ctx) ->
                                 false ->
                                     Ivs = xa_air_ra_ivinfo_ivs(Ivinfo),
                                     LocMap = al_at(Ctx, 2),
-                                    WrM = xa_be_x64_written_gc_in_loop(Ivs, TPos, LoopEnd, LocMap, #{}),
+                                    ImmM = xa_be_x64_imm_vid_map(AirFn, al_at(Ctx, 3)),
+                                    NonimmM = xa_be_x64_nonimm_gc_slots(Ivs, LocMap, ImmM, #{}),
+                                    WrM = xa_be_x64_written_gc_in_loop(Ivs, TPos, LoopEnd, LocMap, NonimmM, #{}),
                                     case (al_len(WrM) =:= 0) of
                                         true -> nil;
                                         false ->
@@ -3507,6 +3858,10 @@ al_str(X) -> lists:flatten(io_lib:format("~p", [X])).
 
 al_pairp([_ | _]) -> true;
 al_pairp(_) -> false.
+
+al_null(nil) -> true;
+al_null([]) -> true;
+al_null(_) -> false.
 
 al_vecp({al_vec, _}) -> true;
 al_vecp(_) -> false.

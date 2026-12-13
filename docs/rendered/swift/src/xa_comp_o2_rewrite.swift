@@ -3840,7 +3840,7 @@ private func xaAirR1LhGroupProf(_ blocks: [Any], _ nb: Int64, _ hnm: Any?, _ ks:
         let bc = bu.1
         let es = xaAirR1LhEdgesScore(edges, pi, pnm, defM, 0, 0)
         let gain = sc + es.0
-        let pOk = (chk.0 != nil && (bc <= 1 || (bc <= 3 && es.0 >= 2)))
+        let pOk = (chk.0 != nil && sc >= 1 && (bc <= 1 || (bc <= 3 && es.0 >= 2)))
         return xaAirR1LhGroupProf(
             blocks,
             nb,

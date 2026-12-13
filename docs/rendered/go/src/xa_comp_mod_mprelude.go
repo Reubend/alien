@@ -4110,10 +4110,20 @@ func xaDumpAirMirSexpChunks(forms any, m4bP any, o2 any) any {
 	hmod := func() any { if alTruthy(xaAirErrP(lr)) { return func() any { panic(alTail(lr)) }() }; return alTail(lr) }()
 	modData := xaAirModData(hmod)
 	dataMap := xaAirBuildDataMapLoop(modData, map[any]any{})
-	lmod := xaAirOptCompileHmod(nil, hmod)
+	lmod0 := xaAirOptCompileHmod(nil, hmod)
+	lfuncs0 := xaAirModFuncs(lmod0)
+	fnLblMap := xaAirRegLiftedLamsLoop(lfuncs0, fnLblMap0, 0)
+	cmod0b := xaAirEmitLamClos(lfuncs0, fnLblMap, topFn, cmod0)
+	lmod := func() any {
+		if (alTruthy(m4bP) &&
+			(xaCmodSandboxP(cmod0b) == nil) &&
+			(!(alTruthy(xaAirM4bModUsesJitP(lmod0, xaAirRtCollectBcloRefs(lmod0, cmod0b)))))) {
+			return xaAirOptNoSb2Mod(lmod0)
+		} else {
+			return lmod0
+		}
+	}()
 	lfuncs := xaAirModFuncs(lmod)
-	fnLblMap := xaAirRegLiftedLamsLoop(lfuncs, fnLblMap0, 0)
-	cmod0b := xaAirEmitLamClos(lfuncs, fnLblMap, topFn, cmod0)
 	sh := xaAirPrintMod(hmod)
 	sl := xaAirPrintMod(lmod)
 	productionP := alAnd(m4bP, func() any { return o2 })

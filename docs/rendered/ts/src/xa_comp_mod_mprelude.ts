@@ -3579,10 +3579,18 @@ export function xaDumpAirMirSexpChunks(forms: unknown, m4bP: unknown, o2: unknow
   const hmod = (al_truthy(xaAirErrP(lr)) ? (() => { throw new Error(tail(lr)); })() : tail(lr));
   const modData = xaAirModData(hmod);
   const dataMap = xaAirBuildDataMapLoop(modData, new Map());
-  const lmod = xaAirOptCompileHmod(null, hmod);
+  const lmod0 = xaAirOptCompileHmod(null, hmod);
+  const lfuncs0 = xaAirModFuncs(lmod0);
+  const fnLblMap = xaAirRegLiftedLamsLoop(lfuncs0, fnLblMap0, 0n);
+  const cmod0b = xaAirEmitLamClos(lfuncs0, fnLblMap, topFn, cmod0);
+  const lmod = (
+    (al_truthy(m4bP) &&
+      (xaCmodSandboxP(cmod0b) === null) &&
+      (!(al_truthy(xaAirM4bModUsesJitP(lmod0, xaAirRtCollectBcloRefs(lmod0, cmod0b))))))
+      ? xaAirOptNoSb2Mod(lmod0)
+      : lmod0
+  );
   const lfuncs = xaAirModFuncs(lmod);
-  const fnLblMap = xaAirRegLiftedLamsLoop(lfuncs, fnLblMap0, 0n);
-  const cmod0b = xaAirEmitLamClos(lfuncs, fnLblMap, topFn, cmod0);
   const sh = xaAirPrintMod(hmod);
   const sl = xaAirPrintMod(lmod);
   const productionP = (al_truthy(m4bP) ? o2 : null);

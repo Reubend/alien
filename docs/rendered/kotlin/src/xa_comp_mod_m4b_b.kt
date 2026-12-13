@@ -416,10 +416,11 @@ fun xaAirM4bStage1UserMtFpc(forms: Any?, capsStr: Any?, shk: Any?, pure: Any?, o
     val fnLblMap = nth(0L, resPr)
     val cmod0b = nth(1L, resPr)
     val dataMap = nth(2L, resPr)
-    val lmod = nth(3L, resPr)
+    val lmod0 = nth(3L, resPr)
+    val bcloRefs0 = xaAirRtCollectBcloRefs(lmod0, cmod0b)
+    val usesJitP = xaAirM4bModUsesJitP(lmod0, bcloRefs0)
+    val lmod = if (!(usesJitP != null) && xaCmodSandboxP(cmod0b) == null) xaAirOptNoSb2Mod(lmod0) else lmod0
     val _verify = if (verifyP != null) xaAirM4bVerifyUser(lmod) else true
-    val bcloRefs0 = xaAirRtCollectBcloRefs(lmod, cmod0b)
-    val usesJitP = xaAirM4bModUsesJitP(lmod, bcloRefs0)
     return listOf(topFn, fnLblMap, cmod0b, dataMap, lmod, usesJitP, bcloRefs0)
 }
 
@@ -833,16 +834,34 @@ fun xaAirM4bPreJitP(cmod0: Any?): Any? {
     }
 }
 
-// Check whether an AIR operand list contains an `imm-sym` referencing any JIT/sandbox runtime routine or closure.
+// Check whether an AIR operand list contains an `imm-sym` (including nested `blk-ref`/`sw-arm` args) referencing any
+// JIT/sandbox runtime routine, closure, or AIR-H sandbox builtin name.
 fun xaAirM4bOpsJitP(ops: Any?): Any? {
     if (ops == null) {
         return null
     } else {
         val o = ops.first
-        if (pairp(o) && o.first == "imm-sym" && (xaAirM4bFullRuntimeRefP((nth(1L, o)).toString())) != null) {
-            return true
-        } else {
-            return xaAirM4bOpsJitP(ops.second)
+        val tg = if (pairp(o)) o.first else null
+        when {
+            (tg == "imm-sym" &&
+                (run {
+                    val s = (nth(1L, o)).toString()
+                    (xaAirM4bFullRuntimeRefP(s) != null ||
+                        s == "xa-jit-sandbox" ||
+                        s == "xa-jit-sandbox-stats" ||
+                        s == "xa-jit-sandbox-isolated")
+                }) != null) -> {
+                return true
+            }
+            tg == "blk-ref" -> {
+                return xaAirM4bOpsJitP(xaAppendFast(nth(2L, o), ops.second))
+            }
+            tg == "sw-arm" -> {
+                return xaAirM4bOpsJitP(Pair(nth(2L, o), ops.second))
+            }
+            else -> {
+                return xaAirM4bOpsJitP(ops.second)
+            }
         }
     }
 }
@@ -1577,56 +1596,81 @@ fun xaAirM4bFinishHmodPar(cmod0: Any?, topFn: Any?, prof: Any?, hfuncs: Any?, mo
         val cmodBclos = if (jitChunks != null) null else xaAirM4bCmodBclosTbl(cmodp, bcloTbl)
         val bcloRefs0 = if (jitChunks != null) null else xaAirM4bMergeBclos(chunkBclos, xaAirM4bMergeBclos(mdBclos, cmodBclos))
         val usesJitP = (jitChunks != null || xaAirM4bAnyFullRuntimeRefP(bcloRefs0) != null)
-        val jitNoteP = xaAirM4bJitNoteP(usesJitP, cmodp)
-        val cmodRt0 = xaCmodUpd(cmodp, _id, id0 + ((kUser + 3L) * 10000000L))
-        val s2 = xaAirM4bStage2RtPrepTbl(
-            uRefs, cmodRt0, usesJitP, bcloRefs0, qsRoots, jitNoteP, null, true, bcloTbl
-        )
-        val cmod0d = nth(0L, s2)
-        val sst2 = nth(1L, s2)
-        val bcloRefs = nth(2L, s2)
-        val jitSyms = nth(3L, s2)
-        val pos0 = sst2.first
-        val pad0 = xaAlign32Pad(pos0)
-        val pos0a = pos0 + pad0
-        val acc0a = xaPushNops(pad0, nth(2L, sst2))
-        val fpr = xaParMergeChunksOpts(
-            userResVec,
-            0L,
-            cmod0d,
-            4194304L,
-            pos0a,
-            nth(1L, sst2),
-            acc0a,
-            xaCmodXcmcold(cmod0d),
-            xaCmodXcmsyms(cmod0d),
-            xaCmodXcmsymord(cmod0d),
-            xaCmodXcmstrs(cmod0d),
-            xaCmodXcmstrord(cmod0d),
-            xaCmodXcmbigs(cmod0d),
-            xaCmodXcmbigord(cmod0d),
-            xaCmodXcmquos(cmod0d),
-            xaCmodXcmdata(cmod0d),
-            true
-        )
-        val cmod1a = xaCmodUpd(fpr.first, _code, null)
-        val cmod1 = if (topCres == null) cmod1a else xaAirMergeChunkCmod(topCres, cmod1a)
-        val sst3 = fpr.second
-        val iq = xaAirM4bCompileInitProgramQs(cmod1, topFn, sst3)
-        val ipr = iq.first
-        val modf = ipr.first
-        val sstf0 = ipr.second
-        val sstf = if (topCres == null) sstf0 else xaAirAppendChunkCode(topCres, 4194304L, sstf0)
-        val bcloRefsF = if (usesJitP != null) bcloRefs else xaAirM4bMergeBclos(bcloRefs, xaAirM4bCmodBclosTbl(modf, bcloTbl))
-        val udata = xaAirM4bUserDataQs(modf, iq.second)
-        val rtdata = xaAirM4bRtDataForLiveTbl(bcloRefsF, jitSyms, usesJitP, sstf, udata, bcloTbl)
-        return xaDwarfFinishElf(
-            modf,
-            sstf,
-            rtdata,
-            udata,
-            if (jitNoteP != null) "M4B_X64_" + "JIT_V01" else null
-        )
+        if (!(preJitP != null) && usesJitP != null && xaCmodSandboxP(cmodp) == null) {
+            val woptsJ = listOf(true, prof, null, target, kdCtx, ptwFacts)
+            val uTasksJ = xaAirM4bMkHfnTasks(
+                uChunks, 0L, id0, cmodw, dataKinds, fnLblMap, dataMap, topFn, woptsJ, "hfn",
+                null
+            )
+            val topTaskJ = run {
+                if (topHfns == null) {
+                    null
+                } else {
+                    Pair("hfn", listOf(
+                        id0 + ((kUser + 1L) * 10000000L),
+                        topHfns,
+                        cmodw,
+                        dataKinds,
+                        fnLblMap,
+                        dataMap,
+                        topFn,
+                        woptsJ
+                    ))
+                }
+            }
+            return xaAirM4bFinishUnifiedJit(cmodp, topFn, uTasksJ, topTaskJ, kUser, id0, null)
+        } else {
+            val jitNoteP = xaAirM4bJitNoteP(usesJitP, cmodp)
+            val cmodRt0 = xaCmodUpd(cmodp, _id, id0 + ((kUser + 3L) * 10000000L))
+            val s2 = xaAirM4bStage2RtPrepTbl(
+                uRefs, cmodRt0, usesJitP, bcloRefs0, qsRoots, jitNoteP, null, true, bcloTbl
+            )
+            val cmod0d = nth(0L, s2)
+            val sst2 = nth(1L, s2)
+            val bcloRefs = nth(2L, s2)
+            val jitSyms = nth(3L, s2)
+            val pos0 = sst2.first
+            val pad0 = xaAlign32Pad(pos0)
+            val pos0a = pos0 + pad0
+            val acc0a = xaPushNops(pad0, nth(2L, sst2))
+            val fpr = xaParMergeChunksOpts(
+                userResVec,
+                0L,
+                cmod0d,
+                4194304L,
+                pos0a,
+                nth(1L, sst2),
+                acc0a,
+                xaCmodXcmcold(cmod0d),
+                xaCmodXcmsyms(cmod0d),
+                xaCmodXcmsymord(cmod0d),
+                xaCmodXcmstrs(cmod0d),
+                xaCmodXcmstrord(cmod0d),
+                xaCmodXcmbigs(cmod0d),
+                xaCmodXcmbigord(cmod0d),
+                xaCmodXcmquos(cmod0d),
+                xaCmodXcmdata(cmod0d),
+                true
+            )
+            val cmod1a = xaCmodUpd(fpr.first, _code, null)
+            val cmod1 = if (topCres == null) cmod1a else xaAirMergeChunkCmod(topCres, cmod1a)
+            val sst3 = fpr.second
+            val iq = xaAirM4bCompileInitProgramQs(cmod1, topFn, sst3)
+            val ipr = iq.first
+            val modf = ipr.first
+            val sstf0 = ipr.second
+            val sstf = if (topCres == null) sstf0 else xaAirAppendChunkCode(topCres, 4194304L, sstf0)
+            val bcloRefsF = if (usesJitP != null) bcloRefs else xaAirM4bMergeBclos(bcloRefs, xaAirM4bCmodBclosTbl(modf, bcloTbl))
+            val udata = xaAirM4bUserDataQs(modf, iq.second)
+            val rtdata = xaAirM4bRtDataForLiveTbl(bcloRefsF, jitSyms, usesJitP, sstf, udata, bcloTbl)
+            return xaDwarfFinishElf(
+                modf,
+                sstf,
+                rtdata,
+                udata,
+                if (jitNoteP != null) "M4B_X64_" + "JIT_V01" else null
+            )
+        }
     }
 }
 
@@ -2518,7 +2562,7 @@ private fun xaAirM4bFinishHmodChk(cmod0: Any?, topFn: Any?, prof: Any?, inlineP:
     val lfuncs0 = xaAirModFuncs(lmod0)
     val fnLblMap = xaAirRegLiftedLamsLoop(lfuncs0, fnLblMap0, 0L)
     val cmod0b = xaAirPreinternDataLoop(modData, xaAirEmitLamClos(lfuncs0, fnLblMap, topFn, cmod0))
-    val lmod = run {
+    val lmod0b = run {
         if (prof == null) {
             lmod0
         } else {
@@ -2530,10 +2574,11 @@ private fun xaAirM4bFinishHmodChk(cmod0: Any?, topFn: Any?, prof: Any?, inlineP:
             )
         }
     }
-    val _verify = if (verifyIr != null) xaAirM4bVerifyUser(lmod) else true
     val bcloTbl = if (optRes.second == null) xaAirRtBcloTable() else optRes.second
-    val bcloRefs0 = xaAirM4bCollectBcloRefsTbl(lmod, cmod0b, bcloTbl)
-    val usesJitP = xaAirM4bModUsesJitP(lmod, bcloRefs0)
+    val bcloRefs0 = xaAirM4bCollectBcloRefsTbl(lmod0b, cmod0b, bcloTbl)
+    val usesJitP = xaAirM4bModUsesJitP(lmod0b, bcloRefs0)
+    val lmod = if (!(usesJitP != null) && xaCmodSandboxP(cmod0b) == null) xaAirOptNoSb2Mod(lmod0b) else lmod0b
+    val _verify = if (verifyIr != null) xaAirM4bVerifyUser(lmod) else true
     val jitNoteP = xaAirM4bJitNoteP(usesJitP, cmod0b)
     val s2 = xaAirM4bStage2RtOptsTbl(lmod, cmod0b, usesJitP, bcloRefs0, jitNoteP, bcloTbl)
     val cmod0d = nth(0L, s2)

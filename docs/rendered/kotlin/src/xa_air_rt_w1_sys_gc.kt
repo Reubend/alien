@@ -1274,6 +1274,62 @@ private fun xaAirRtW1sGcArenaRoutinesPart03(): Any? {
                     listOf("if", listOf("u>", "nne", "re"), listOf("set!", "nne", "re")),
                     listOf("tc-store", "nursery-end", "nne"),
                     listOf("hl-set", "nne"),
+                    listOf(
+                        "let",
+                        listOf(listOf("tcb", "i64", listOf("tc-load", "base"))),
+                        listOf(
+                            "if",
+                            listOf(
+                                "and",
+                                listOf("u>=", listOf("-", "nne", "ne"), 4194304L),
+                                listOf("==", listOf("tc-load", "sandbox"), 0L),
+                                listOf(
+                                    "==",
+                                    listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_opt_sbworker")), 0L),
+                                    0L
+                                ),
+                                listOf("==", listOf("tc-load", "non-main"), 0L),
+                                listOf("==", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tcb", 122888L)), 0L), 0L),
+                                listOf("==", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tcb", 123000L)), 0L), 0L),
+                                listOf(
+                                    "==",
+                                    listOf("call", "rt_w1s_env_flag1", listOf("data", "rt_d_w1s_env_noprefault"), 18L),
+                                    0L
+                                )
+                            ),
+                            listOf(
+                                "let*",
+                                listOf(
+                                    listOf("hwm", "i64", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tcb", 73760L)), 0L)),
+                                    listOf("pf_lo0", "i64", listOf("+", "need", 262144L)),
+                                    listOf("pf_lo", "i64", listOf("if", listOf("u>", "hwm", "pf_lo0"), "hwm", "pf_lo0")),
+                                    listOf(
+                                        "pf_hi",
+                                        "i64",
+                                        listOf(
+                                            "if",
+                                            listOf("u<", listOf("+", "pf_lo", 67108864L), "nne"),
+                                            listOf("+", "pf_lo", 67108864L),
+                                            "nne"
+                                        )
+                                    )
+                                ),
+                                listOf(
+                                    "if",
+                                    listOf("and", listOf("u>", "pf_lo0", "need"), listOf("u<", "pf_lo", "pf_hi")),
+                                    listOf(
+                                        "progn",
+                                        listOf("store", "i64", listOf("i64->ptr", listOf("+", "tcb", 73760L)), 0L, "pf_hi"),
+                                        listOf(
+                                            "let",
+                                            listOf(listOf("_pid", "i64", listOf("call", "rt_w1s_helper_spawn", 1L, "pf_lo", "pf_hi"))),
+                                            listOf("ret", 1L)
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    ),
                     listOf("ret", 1L)
                 )
             )

@@ -1546,6 +1546,94 @@ fn xa_air_rt_w1s_gc_arena_routines_part_03() -> Val {
                     vec![sym("if"), vec![sym("u>"), sym("nne"), sym("re")], vec![sym("set!"), sym("nne"), sym("re")]],
                     vec![sym("tc-store"), sym("nursery-end"), sym("nne")],
                     vec![sym("hl-set"), sym("nne")],
+                    vec![
+                        sym("let"),
+                        vec![vec![sym("tcb"), sym("i64"), vec![sym("tc-load"), sym("base")]]],
+                        vec![
+                            sym("if"),
+                            vec![
+                                sym("and"),
+                                vec![sym("u>="), vec![sym("-"), sym("nne"), sym("ne")], 4194304],
+                                vec![sym("=="), vec![sym("tc-load"), sym("sandbox")], 0],
+                                vec![
+                                    sym("=="),
+                                    vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_opt_sbworker"]], 0],
+                                    0
+                                ],
+                                vec![sym("=="), vec![sym("tc-load"), sym("non-main")], 0],
+                                vec![
+                                    sym("=="),
+                                    vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("+"), sym("tcb"), 122888]], 0],
+                                    0
+                                ],
+                                vec![
+                                    sym("=="),
+                                    vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("+"), sym("tcb"), 123000]], 0],
+                                    0
+                                ],
+                                vec![
+                                    sym("=="),
+                                    vec![sym("call"), "rt_w1s_env_flag1", vec![sym("data"), "rt_d_w1s_env_noprefault"], 18],
+                                    0
+                                ]
+                            ],
+                            vec![
+                                sym("let*"),
+                                vec![
+                                    vec![
+                                        sym("hwm"),
+                                        sym("i64"),
+                                        vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("+"), sym("tcb"), 73760]], 0]
+                                    ],
+                                    vec![sym("pf_lo0"), sym("i64"), vec![sym("+"), sym("need"), 262144]],
+                                    vec![
+                                        sym("pf_lo"),
+                                        sym("i64"),
+                                        vec![sym("if"), vec![sym("u>"), sym("hwm"), sym("pf_lo0")], sym("hwm"), sym("pf_lo0")]
+                                    ],
+                                    vec![
+                                        sym("pf_hi"),
+                                        sym("i64"),
+                                        vec![
+                                            sym("if"),
+                                            vec![sym("u<"), vec![sym("+"), sym("pf_lo"), 67108864], sym("nne")],
+                                            vec![sym("+"), sym("pf_lo"), 67108864],
+                                            sym("nne")
+                                        ]
+                                    ]
+                                ],
+                                vec![
+                                    sym("if"),
+                                    vec![
+                                        sym("and"),
+                                        vec![sym("u>"), sym("pf_lo0"), sym("need")],
+                                        vec![sym("u<"), sym("pf_lo"), sym("pf_hi")]
+                                    ],
+                                    vec![
+                                        sym("progn"),
+                                        vec![
+                                            sym("store"),
+                                            sym("i64"),
+                                            vec![sym("i64->ptr"), vec![sym("+"), sym("tcb"), 73760]],
+                                            0,
+                                            sym("pf_hi")
+                                        ],
+                                        vec![
+                                            sym("let"),
+                                            vec![
+                                                vec![
+                                                    sym("_pid"),
+                                                    sym("i64"),
+                                                    vec![sym("call"), "rt_w1s_helper_spawn", 1, sym("pf_lo"), sym("pf_hi")]
+                                                ]
+                                            ],
+                                            vec![sym("ret"), 1]
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ],
                     vec![sym("ret"), 1]
                 ]
             ]

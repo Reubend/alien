@@ -1384,6 +1384,10 @@ func xaBeX64PeepRtSvP(lbl any) any {
 														alEqual(lbl, "rt_b_bytes_find_byte") ||
 														alEqual(lbl, "rt_b_map_get") ||
 														alEqual(lbl, "rt_b_map_put") ||
+														alEqual(lbl, "rt_b_map_get_id_sub") ||
+														alEqual(lbl, "rt_b_map_get_sym_raw") ||
+														alEqual(lbl, "rt_b_map_has_sym_raw") ||
+														alEqual(lbl, "rt_b_map_get_str_sub") ||
 														alEqual(lbl, "rt_b_reverse") ||
 														alEqual(lbl, "rt_b_substring"))
 												case 99:

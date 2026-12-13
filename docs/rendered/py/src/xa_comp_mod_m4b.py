@@ -1224,8 +1224,16 @@ def xa_air_m4b_par_fused_stream_loop(hfuncs, data_kinds, fn_lbl_map, data_map, b
             if al_truthy(jit1)
             else xa_air_m4b_dedup_refs_loop(fn_refs, rt_seen, rt_acc)
         )
+        afn4b = (
+            xa_air_opt_no_sb2_fn(afn4)
+            if ((not al_truthy(jit_p)) and
+                (not al_truthy(jit1)) and
+                (not (kd_ctx is None)) and
+                (xa_cmod_sandbox_p(mod) is None))
+            else afn4
+        )
         res = xa_be_x64_compile_fn_with_facts_nhr(
-            afn4,
+            afn4b,
             fn_lbl_map,
             data_map,
             mod,
@@ -1293,7 +1301,15 @@ def xa_air_m4b_par_fused_chunk_loop_meta(hfuncs, data_kinds, fn_lbl_map, data_ma
         ), jit_p, bclo_seen, bclo_acc, rt_seen, rt_acc, pctx, kd_ctx, meta0)
     else:
         lr = xa_air_m4b_par_fused_lower_loop(hfuncs, data_kinds, bclo_tbl, jit_p, bclo_seen, bclo_acc, rt_seen, rt_acc, pctx, kd_ctx, meta0, None)
-        lfuncs = nth(0, lr)
+        lfuncs0 = nth(0, lr)
+        lfuncs = (
+            xa_air_opt_no_sb2_fns(lfuncs0, None)
+            if ((not al_truthy(jit_p)) and
+                (not al_truthy(nth(1, lr))) and
+                (not (kd_ctx is None)) and
+                (xa_cmod_sandbox_p(mod) is None))
+            else lfuncs0
+        )
         nogc_fns = xa_air_m4b_union_sets(xa_be_x64_compute_nogc_fns(lfuncs), ptw_nogc)
         nhr_ctx = xa_air_m4b_merge_nhr_ctx(xa_be_x64_mk_nhr_ctx(lfuncs, target), ptw_nhr, target)
         br = xa_air_m4b_par_fused_be_loop(lfuncs, fn_lbl_map, data_map, mod, sst, sdefs, target, nogc_fns, nhr_ctx)

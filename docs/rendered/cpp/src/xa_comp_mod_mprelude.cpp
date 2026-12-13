@@ -5066,10 +5066,20 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }();
   const auto mod_data = xa_air_mod_data(hmod);
   const auto data_map = xa_air_build_data_map_loop(mod_data, AlMap{});
-  const auto lmod = xa_air_opt_compile_hmod(nullptr, hmod);
+  const auto lmod0 = xa_air_opt_compile_hmod(nullptr, hmod);
+  const auto lfuncs0 = xa_air_mod_funcs(lmod0);
+  const auto fn_lbl_map = xa_air_reg_lifted_lams_loop(lfuncs0, fn_lbl_map0, int64_t{0});
+  const auto cmod0b = xa_air_emit_lam_clos(lfuncs0, fn_lbl_map, top_fn, cmod0);
+  const auto lmod = [&]() -> AlVal {
+    if (al_truthy(m4b_p) &&
+      al_is_null(xa_cmod_sandbox_p(cmod0b)) &&
+      (!(al_truthy(xa_air_m4b_mod_uses_jit_p(lmod0, xa_air_rt_collect_bclo_refs(lmod0, cmod0b)))))) {
+      return xa_air_opt_no_sb2_mod(lmod0);
+    } else {
+      return lmod0;
+    }
+  }();
   const auto lfuncs = xa_air_mod_funcs(lmod);
-  const auto fn_lbl_map = xa_air_reg_lifted_lams_loop(lfuncs, fn_lbl_map0, int64_t{0});
-  const auto cmod0b = xa_air_emit_lam_clos(lfuncs, fn_lbl_map, top_fn, cmod0);
   const auto sh = xa_air_print_mod(hmod);
   const auto sl = xa_air_print_mod(lmod);
   const auto production_p = al_and(m4b_p, [&]() -> AlVal { return o2; });

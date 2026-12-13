@@ -1318,8 +1318,16 @@ function xaAirM4bParFusedStreamLoop(hfuncs, dataKinds, fnLblMap, dataMap, bcloTb
         )
     );
     const rr = (al_truthy(jit1) ? cons(rtSeen, rtAcc) : xaAirM4bDedupRefsLoop(fnRefs, rtSeen, rtAcc));
+    const afn4b = (
+      ((!al_truthy(jitP)) &&
+        (!al_truthy(jit1)) &&
+        (!(kdCtx === null)) &&
+        (xaCmodSandboxP(mod) === null))
+        ? xaAirOptNoSb2Fn(afn4)
+        : afn4
+    );
     const res = xaBeX64CompileFnWithFactsNhr(
-      afn4,
+      afn4b,
       fnLblMap,
       dataMap,
       mod,
@@ -1392,7 +1400,15 @@ function xaAirM4bParFusedChunkLoopMeta(hfuncs, dataKinds, fnLblMap, dataMap, bcl
     ), jitP, bcloSeen, bcloAcc, rtSeen, rtAcc, pctx, kdCtx, meta0);
   } else {
     const lr = xaAirM4bParFusedLowerLoop(hfuncs, dataKinds, bcloTbl, jitP, bcloSeen, bcloAcc, rtSeen, rtAcc, pctx, kdCtx, meta0, null);
-    const lfuncs = nth(0n, lr);
+    const lfuncs0 = nth(0n, lr);
+    const lfuncs = (
+      ((!al_truthy(jitP)) &&
+        (!(al_truthy(nth(1n, lr)))) &&
+        (!(kdCtx === null)) &&
+        (xaCmodSandboxP(mod) === null))
+        ? xaAirOptNoSb2Fns(lfuncs0, null)
+        : lfuncs0
+    );
     const nogcFns = xaAirM4bUnionSets(xaBeX64ComputeNogcFns(lfuncs), ptwNogc);
     const nhrCtx = xaAirM4bMergeNhrCtx(xaBeX64MkNhrCtx(lfuncs, target), ptwNhr, target);
     const br = xaAirM4bParFusedBeLoop(lfuncs, fnLblMap, dataMap, mod, sst, sdefs, target, nogcFns, nhrCtx);

@@ -3265,7 +3265,10 @@ def xa_air_r1_lh_group_prof(blocks: list[Any], nb: int, hnm, ks, cand_m, edges, 
         es = xa_air_r1_lh_edges_score(edges, pi, pnm, def_m, 0, 0)
         gain = al_wrap((sc + head(es)))
         p_ok = (
-            (al_bool((bc <= 1)) or (al_bool((bc <= 3)) and al_bool((head(es) >= 2))))
+            (
+                al_bool((sc >= 1)) and
+                (al_bool((bc <= 1)) or (al_bool((bc <= 3)) and al_bool((head(es) >= 2))))
+            )
             if al_truthy(head(chk))
             else None
         )

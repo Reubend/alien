@@ -472,10 +472,15 @@ export function xaAirM4bStage1UserMtFpc(forms: unknown, capsStr: unknown, shk: u
   const fnLblMap = nth(0n, resPr);
   const cmod0b = nth(1n, resPr);
   const dataMap = nth(2n, resPr);
-  const lmod = nth(3n, resPr);
+  const lmod0 = nth(3n, resPr);
+  const bcloRefs0 = xaAirRtCollectBcloRefs(lmod0, cmod0b);
+  const usesJitP = xaAirM4bModUsesJitP(lmod0, bcloRefs0);
+  const lmod = (
+    ((!al_truthy(usesJitP)) && (xaCmodSandboxP(cmod0b) === null))
+      ? xaAirOptNoSb2Mod(lmod0)
+      : lmod0
+  );
   const _verify = (al_truthy(verifyP) ? xaAirM4bVerifyUser(lmod) : true);
-  const bcloRefs0 = xaAirRtCollectBcloRefs(lmod, cmod0b);
-  const usesJitP = xaAirM4bModUsesJitP(lmod, bcloRefs0);
   return [topFn, fnLblMap, cmod0b, dataMap, lmod, usesJitP, bcloRefs0];
 }
 
@@ -868,16 +873,32 @@ export function xaAirM4bPreJitP(cmod0: unknown): unknown {
   }
 }
 
-/** Check whether an AIR operand list contains an `imm-sym` referencing any JIT/sandbox runtime routine or closure. */
+/**
+ * Check whether an AIR operand list contains an `imm-sym` (including nested `blk-ref`/`sw-arm` args) referencing any
+ * JIT/sandbox runtime routine, closure, or AIR-H sandbox builtin name.
+ */
 export function xaAirM4bOpsJitP(ops: unknown): unknown {
   if ((ops === null)) {
     return null;
   } else {
     const o = head(ops);
-    if ((pairp(o) &&
-      al_eq(head(o), sym("imm-sym")) &&
-      al_truthy(xaAirM4bFullRuntimeRefP(al_str(nth(1n, o)))))) {
+    const tg = (pairp(o) ? head(o) : null);
+    if ((al_eq(tg, sym("imm-sym")) &&
+      al_truthy((() => {
+        const s = al_str(nth(1n, o));
+        return al_or(
+          xaAirM4bFullRuntimeRefP(s),
+          () => (
+            al_equal(s, "xa-jit-sandbox") ||
+            (al_equal(s, "xa-jit-sandbox-stats") || al_equal(s, "xa-jit-sandbox-isolated"))
+          )
+        );
+      })()))) {
       return true;
+    } else if (al_eq(tg, sym("blk-ref"))) {
+      return xaAirM4bOpsJitP(xaAppendFast(nth(2n, o), tail(ops)));
+    } else if (al_eq(tg, sym("sw-arm"))) {
+      return xaAirM4bOpsJitP(cons(nth(2n, o), tail(ops)));
     } else {
       return xaAirM4bOpsJitP(tail(ops));
     }
@@ -1559,52 +1580,66 @@ export function xaAirM4bFinishHmodPar(cmod0: unknown, topFn: unknown, prof: unkn
         : xaAirM4bMergeBclos(chunkBclos, xaAirM4bMergeBclos(mdBclos, cmodBclos))
     );
     const usesJitP = (al_truthy(jitChunks) ? jitChunks : xaAirM4bAnyFullRuntimeRefP(bcloRefs0));
-    const jitNoteP = xaAirM4bJitNoteP(usesJitP, cmodp);
-    const cmodRt0 = xaCmodUpd(cmodp, _id, (id0 + ((kUser + 3n) * 10000000n)));
-    const s2 = xaAirM4bStage2RtPrepTbl(uRefs, cmodRt0, usesJitP, bcloRefs0, qsRoots, jitNoteP, null, true, bcloTbl);
-    const cmod0d = nth(0n, s2);
-    const sst2 = nth(1n, s2);
-    const bcloRefs = nth(2n, s2);
-    const jitSyms = nth(3n, s2);
-    const pos0 = head(sst2);
-    const pad0 = xaAlign32Pad(pos0);
-    const pos0a = al_wrap((pos0 + pad0));
-    const acc0a = xaPushNops(pad0, nth(2n, sst2));
-    const fpr = xaParMergeChunksOpts(
-      userResVec,
-      0n,
-      cmod0d,
-      4194304n,
-      pos0a,
-      nth(1n, sst2),
-      acc0a,
-      xaCmodXcmcold(cmod0d),
-      xaCmodXcmsyms(cmod0d),
-      xaCmodXcmsymord(cmod0d),
-      xaCmodXcmstrs(cmod0d),
-      xaCmodXcmstrord(cmod0d),
-      xaCmodXcmbigs(cmod0d),
-      xaCmodXcmbigord(cmod0d),
-      xaCmodXcmquos(cmod0d),
-      xaCmodXcmdata(cmod0d),
-      true
-    );
-    const cmod1a = xaCmodUpd(head(fpr), _code, null);
-    const cmod1 = ((topCres === null) ? cmod1a : xaAirMergeChunkCmod(topCres, cmod1a));
-    const sst3 = tail(fpr);
-    const iq = xaAirM4bCompileInitProgramQs(cmod1, topFn, sst3);
-    const ipr = head(iq);
-    const modf = head(ipr);
-    const sstf0 = tail(ipr);
-    const sstf = ((topCres === null) ? sstf0 : xaAirAppendChunkCode(topCres, 4194304n, sstf0));
-    const bcloRefsF = (
-      al_truthy(usesJitP)
-        ? bcloRefs
-        : xaAirM4bMergeBclos(bcloRefs, xaAirM4bCmodBclosTbl(modf, bcloTbl))
-    );
-    const udata = xaAirM4bUserDataQs(modf, tail(iq));
-    const rtdata = xaAirM4bRtDataForLiveTbl(bcloRefsF, jitSyms, usesJitP, sstf, udata, bcloTbl);
-    return xaDwarfFinishElf(modf, sstf, rtdata, udata, (al_truthy(jitNoteP) ? ("M4B_X64_" + "JIT_V01") : null));
+    if (((!al_truthy(preJitP)) && al_truthy(usesJitP) && (xaCmodSandboxP(cmodp) === null))) {
+      const woptsJ = [true, prof, null, target, kdCtx, ptwFacts];
+      const uTasksJ = xaAirM4bMkHfnTasks(uChunks, 0n, id0, cmodw, dataKinds, fnLblMap, dataMap, topFn, woptsJ, sym("hfn"), null);
+      const topTaskJ = (
+        (topHfns === null)
+          ? null
+          : cons(
+            sym("hfn"),
+            [(id0 + ((kUser + 1n) * 10000000n)), topHfns, cmodw, dataKinds, fnLblMap, dataMap, topFn, woptsJ]
+          )
+      );
+      return xaAirM4bFinishUnifiedJit(cmodp, topFn, uTasksJ, topTaskJ, kUser, id0, null);
+    } else {
+      const jitNoteP = xaAirM4bJitNoteP(usesJitP, cmodp);
+      const cmodRt0 = xaCmodUpd(cmodp, _id, (id0 + ((kUser + 3n) * 10000000n)));
+      const s2 = xaAirM4bStage2RtPrepTbl(uRefs, cmodRt0, usesJitP, bcloRefs0, qsRoots, jitNoteP, null, true, bcloTbl);
+      const cmod0d = nth(0n, s2);
+      const sst2 = nth(1n, s2);
+      const bcloRefs = nth(2n, s2);
+      const jitSyms = nth(3n, s2);
+      const pos0 = head(sst2);
+      const pad0 = xaAlign32Pad(pos0);
+      const pos0a = al_wrap((pos0 + pad0));
+      const acc0a = xaPushNops(pad0, nth(2n, sst2));
+      const fpr = xaParMergeChunksOpts(
+        userResVec,
+        0n,
+        cmod0d,
+        4194304n,
+        pos0a,
+        nth(1n, sst2),
+        acc0a,
+        xaCmodXcmcold(cmod0d),
+        xaCmodXcmsyms(cmod0d),
+        xaCmodXcmsymord(cmod0d),
+        xaCmodXcmstrs(cmod0d),
+        xaCmodXcmstrord(cmod0d),
+        xaCmodXcmbigs(cmod0d),
+        xaCmodXcmbigord(cmod0d),
+        xaCmodXcmquos(cmod0d),
+        xaCmodXcmdata(cmod0d),
+        true
+      );
+      const cmod1a = xaCmodUpd(head(fpr), _code, null);
+      const cmod1 = ((topCres === null) ? cmod1a : xaAirMergeChunkCmod(topCres, cmod1a));
+      const sst3 = tail(fpr);
+      const iq = xaAirM4bCompileInitProgramQs(cmod1, topFn, sst3);
+      const ipr = head(iq);
+      const modf = head(ipr);
+      const sstf0 = tail(ipr);
+      const sstf = ((topCres === null) ? sstf0 : xaAirAppendChunkCode(topCres, 4194304n, sstf0));
+      const bcloRefsF = (
+        al_truthy(usesJitP)
+          ? bcloRefs
+          : xaAirM4bMergeBclos(bcloRefs, xaAirM4bCmodBclosTbl(modf, bcloTbl))
+      );
+      const udata = xaAirM4bUserDataQs(modf, tail(iq));
+      const rtdata = xaAirM4bRtDataForLiveTbl(bcloRefsF, jitSyms, usesJitP, sstf, udata, bcloTbl);
+      return xaDwarfFinishElf(modf, sstf, rtdata, udata, (al_truthy(jitNoteP) ? ("M4B_X64_" + "JIT_V01") : null));
+    }
   }
 }
 
@@ -2465,7 +2500,7 @@ function xaAirM4bFinishHmodChk(cmod0: unknown, topFn: unknown, prof: unknown, in
   const lfuncs0 = xaAirModFuncs(lmod0);
   const fnLblMap = xaAirRegLiftedLamsLoop(lfuncs0, fnLblMap0, 0n);
   const cmod0b = xaAirPreinternDataLoop(modData, xaAirEmitLamClos(lfuncs0, fnLblMap, topFn, cmod0));
-  const lmod = (
+  const lmod0b = (
     (prof === null)
       ? lmod0
       : xaAirMkMod(
@@ -2475,10 +2510,15 @@ function xaAirM4bFinishHmodChk(cmod0: unknown, topFn: unknown, prof: unknown, in
         xaAirModAttrs(lmod0)
       )
   );
-  const _verify = (al_truthy(verifyIr) ? xaAirM4bVerifyUser(lmod) : true);
   const bcloTbl = ((tail(optRes) === null) ? xaAirRtBcloTable() : tail(optRes));
-  const bcloRefs0 = xaAirM4bCollectBcloRefsTbl(lmod, cmod0b, bcloTbl);
-  const usesJitP = xaAirM4bModUsesJitP(lmod, bcloRefs0);
+  const bcloRefs0 = xaAirM4bCollectBcloRefsTbl(lmod0b, cmod0b, bcloTbl);
+  const usesJitP = xaAirM4bModUsesJitP(lmod0b, bcloRefs0);
+  const lmod = (
+    ((!al_truthy(usesJitP)) && (xaCmodSandboxP(cmod0b) === null))
+      ? xaAirOptNoSb2Mod(lmod0b)
+      : lmod0b
+  );
+  const _verify = (al_truthy(verifyIr) ? xaAirM4bVerifyUser(lmod) : true);
   const jitNoteP = xaAirM4bJitNoteP(usesJitP, cmod0b);
   const s2 = xaAirM4bStage2RtOptsTbl(lmod, cmod0b, usesJitP, bcloRefs0, jitNoteP, bcloTbl);
   const cmod0d = nth(0n, s2);

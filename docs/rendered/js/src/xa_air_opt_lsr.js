@@ -1,8 +1,9 @@
-// [Alien pure view (js) | 26 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 34 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
 const sym = (s) => Symbol.for(s); // an Alien symbol: interned by name, so === / switch compare symbols by name
+const al_str = (x) => (typeof x === "symbol" ? (Symbol.keyFor(x) ?? x.description ?? "") : (x === null ? "nil" : (x === true ? "t" : (x === false ? "nil" : String(x))))); // str: symbols by name, nil/bool as nil/t, integers without n
 const al_truthy = (x) => x !== null && x !== undefined && x !== false; // only nil is false (0, "", [] are true)
 const al_bool = (x) => (x ? true : null); // Alien predicates return true or null (nil)
 const al_or = (a, b) => (al_truthy(a) ? a : b()); // Alien `or`: first non-nil operand
@@ -574,5 +575,182 @@ function xaAirOptPtwOrderDump(src) {
       xaAirPrintMod(xaAirMkMod(nm, md, mo, at))
     ];
   }
+}
+
+/** Collect `sb-m` (`var -> t` for `(l.tc.load (type i64) (sym sandbox))`) and `cmp-m` (`var -> 'f|'t` for `==2` / `!=2`). */
+// local
+/** @param {bigint} i @param {bigint} n */
+function xaAirNosb2ScanInsts(insts, i, n, sbM, cmpM) {
+  if ((i >= n)) {
+    return cons(sbM, cmpM);
+  } else {
+    const ins = al_vec_ref(insts, i);
+    const op = al_str(xaAirInstOp(ins));
+    const ds = xaAirInstDsts(ins);
+    const as = xaAirInstArgs(ins);
+    if ((pairp(ds) && (tail(ds) === null) && al_truthy(xaAirOptLicmSandboxTcP(op, as)))) {
+      return xaAirNosb2ScanInsts(insts, al_wrap((i + 1n)), n, mapPut(sbM, xaAirVDstName(head(ds)), true), cmpM);
+    } else if ((pairp(ds) &&
+      (tail(ds) === null) &&
+      (al_equal(op, "l.eq") || al_equal(op, "l.ne")) &&
+      pairp(as) &&
+      pairp(tail(as)) &&
+      (tail(tail(as)) === null) &&
+      al_truthy((() => {
+        const a0 = nth(0n, as);
+        const a1 = nth(1n, as);
+        return (
+          (
+            al_eq(xaAirVOpTag(a0), sym("var")) &&
+            (
+              al_bool(sbM.has(xaAirVOpArg1(a0))) &&
+              (al_eq(xaAirVOpTag(a1), sym("imm-i")) && al_equal(xaAirVOpArg1(a1), 2n))
+            )
+          ) ||
+          (
+            al_eq(xaAirVOpTag(a1), sym("var")) &&
+            (
+              al_bool(sbM.has(xaAirVOpArg1(a1))) &&
+              (al_eq(xaAirVOpTag(a0), sym("imm-i")) && al_equal(xaAirVOpArg1(a0), 2n))
+            )
+          )
+        );
+      })()))) {
+      return xaAirNosb2ScanInsts(insts, al_wrap((i + 1n)), n, sbM, mapPut(cmpM, xaAirVDstName(head(ds)), (al_equal(op, "l.eq") ? sym("f") : true)));
+    } else {
+      return xaAirNosb2ScanInsts(insts, al_wrap((i + 1n)), n, sbM, cmpM);
+    }
+  }
+}
+
+/** Scan all blocks of a function for `sandbox == 2` / `sandbox != 2` comparisons (two passes handle reverse block order). */
+// local
+/** @param {bigint} b @param {bigint} nb */
+function xaAirNosb2ScanBlks(blks, b, nb, sbM, cmpM) {
+  if ((b >= nb)) {
+    return cons(sbM, cmpM);
+  } else {
+    const is = xaAirBlkInsts(al_vec_ref(blks, b));
+    const r = xaAirNosb2ScanInsts(is, 0n, al_len(is), sbM, cmpM);
+    return xaAirNosb2ScanBlks(blks, al_wrap((b + 1n)), nb, head(r), tail(r));
+  }
+}
+
+/** Rewrite `l.eq/l.ne sb 2` instructions to constant comparisons (`0 == 1` / `0 == 0`) for any non-branch uses (e.g. `l.select`). */
+// local
+/** @param {bigint} i @param {bigint} n */
+function xaAirNosb2RwInsts(insts, i, n, cmpM, acc, chg) {
+  if ((i >= n)) {
+    return cons(xaAirListToVec(reverse(acc)), chg);
+  } else {
+    const ins = al_vec_ref(insts, i);
+    const ds = xaAirInstDsts(ins);
+    const k = ((pairp(ds) && (tail(ds) === null)) ? (cmpM.get(xaAirVDstName(head(ds))) ?? null) : null);
+    if ((k === null)) {
+      return xaAirNosb2RwInsts(insts, al_wrap((i + 1n)), n, cmpM, cons(ins, acc), chg);
+    } else {
+      const nins = xaAirMkInst(
+        ds,
+        "l.eq",
+        [[sym("imm-i"), 0n], [sym("imm-i"), (al_eq(k, true) ? 0n : 1n)]],
+        xaAirInstAttrs(ins),
+        xaAirInstSrc(ins),
+        xaAirInstFacts(ins)
+      );
+      return xaAirNosb2RwInsts(insts, al_wrap((i + 1n)), n, cmpM, cons(nins, acc), true);
+    }
+  }
+}
+
+/** Rewrite `(br c t-tgt f-tgt)` to `(jump f-tgt)` / `(jump t-tgt)` when `c` is in `cmp-m` (strict 3-arg `br` arity check). */
+// local
+function xaAirNosb2RwTerm(tm, cmpM) {
+  if (((tm === null) || (!(al_equal(al_str(xaAirTermOp(tm)), "br"))))) {
+    return cons(tm, null);
+  } else {
+    const as = xaAirTermArgs(tm);
+    const ok3 = (
+      pairp(as) &&
+      (pairp(tail(as)) && (pairp(tail(tail(as))) && al_bool((tail(tail(tail(as))) === null))))
+    );
+    const c = (al_truthy(ok3) ? head(as) : null);
+    const k = (
+      ((!(c === null)) && al_eq(xaAirVOpTag(c), sym("var")))
+        ? (cmpM.get(xaAirVOpArg1(c)) ?? null)
+        : null
+    );
+    if ((k === null)) {
+      return cons(tm, null);
+    } else {
+      return cons(
+        xaAirMkTerm(
+          "jump",
+          [(al_eq(k, true) ? nth(1n, as) : nth(2n, as))],
+          xaAirTermSrc(tm),
+          xaAirTermAttrs(tm)
+        ),
+        true
+      );
+    }
+  }
+}
+
+/** Rewrite all blocks of `fn` using `cmp-m`. */
+// local
+/** @param {bigint} b @param {bigint} nb */
+function xaAirNosb2RwBlks(blks, b, nb, cmpM, acc, chg) {
+  if ((b >= nb)) {
+    return cons(xaAirListToVec(reverse(acc)), chg);
+  } else {
+    const blk = al_vec_ref(blks, b);
+    const is = xaAirBlkInsts(blk);
+    const ri = xaAirNosb2RwInsts(is, 0n, al_len(is), cmpM, null, null);
+    const rt = xaAirNosb2RwTerm(xaAirBlkTerm(blk), cmpM);
+    const c1 = al_or(tail(ri), () => tail(rt));
+    const nb1 = (
+      al_truthy(c1)
+        ? xaAirMkBlk(b, xaAirBlkName(blk), xaAirBlkParams(blk), head(ri), head(rt), xaAirBlkAttrs(blk))
+        : blk
+    );
+    return xaAirNosb2RwBlks(blks, al_wrap((b + 1n)), nb, cmpM, cons(nb1, acc), (al_truthy(chg) ? chg : c1));
+  }
+}
+
+/** Fold `(l.tc.load sandbox) == 2` -> false in one AIR-L function, then clean up CFG & dead code. */
+function xaAirOptNoSb2Fn(fn) {
+  const blks = xaAirFnBlocks(fn);
+  const nb = al_len(blks);
+  const s0 = xaAirNosb2ScanBlks(blks, 0n, nb, new Map(), new Map());
+  const s1 = ((al_len(head(s0)) === 0n) ? s0 : xaAirNosb2ScanBlks(blks, 0n, nb, head(s0), tail(s0)));
+  const cmpM = tail(s1);
+  if ((al_len(cmpM) === 0n)) {
+    return fn;
+  } else {
+    const rw = xaAirNosb2RwBlks(blks, 0n, nb, cmpM, null, null);
+    if ((!al_truthy(tail(rw)))) {
+      return fn;
+    } else {
+      return xaAirOptLCfgDce(xaAirOptRebuildFn(fn, head(rw)));
+    }
+  }
+}
+
+/** Fold `(l.tc.load sandbox) == 2` -> false across a list of AIR-L functions. */
+function xaAirOptNoSb2Fns(fns, acc) {
+  if ((fns === null)) {
+    return reverse(acc);
+  } else {
+    return xaAirOptNoSb2Fns(tail(fns), cons(xaAirOptNoSb2Fn(head(fns)), acc));
+  }
+}
+
+/** Public entry: fold unreachable `sandbox == 2` checks across a non-JIT, non-sandbox AIR-L module. */
+function xaAirOptNoSb2Mod(lmod) {
+  return xaAirMkMod(
+    xaAirModName(lmod),
+    xaAirModData(lmod),
+    xaAirOptNoSb2Fns(xaAirModFuncs(lmod), null),
+    xaAirModAttrs(lmod)
+  );
 }
 

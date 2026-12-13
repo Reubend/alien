@@ -407,10 +407,11 @@ func xaAirM4bStage1UserMtFpc(_ forms: Any?, _ capsStr: Any?, _ shk: Any?, _ pure
     let fnLblMap = nth(0, resPr)
     let cmod0b = nth(1, resPr)
     let dataMap = nth(2, resPr)
-    let lmod = nth(3, resPr)
+    let lmod0 = nth(3, resPr)
+    let bcloRefs0 = xaAirRtCollectBcloRefs(lmod0, cmod0b)
+    let usesJitP = xaAirM4bModUsesJitP(lmod0, bcloRefs0)
+    let lmod = ((!(usesJitP != nil) && xaCmodSandboxP(cmod0b) == nil) ? xaAirOptNoSb2Mod(lmod0) : lmod0)
     let _verify = (verifyP != nil ? xaAirM4bVerifyUser(lmod) : true)
-    let bcloRefs0 = xaAirRtCollectBcloRefs(lmod, cmod0b)
-    let usesJitP = xaAirM4bModUsesJitP(lmod, bcloRefs0)
     return [topFn, fnLblMap, cmod0b, dataMap, lmod, usesJitP, bcloRefs0]
 }
 
@@ -786,14 +787,27 @@ func xaAirM4bPreJitP(_ cmod0: Any?) -> Any? {
     }
 }
 
-/// Check whether an AIR operand list contains an `imm-sym` referencing any JIT/sandbox runtime routine or closure.
+/// Check whether an AIR operand list contains an `imm-sym` (including nested `blk-ref`/`sw-arm` args) referencing any
+/// JIT/sandbox runtime routine, closure, or AIR-H sandbox builtin name.
 func xaAirM4bOpsJitP(_ ops: Any?) -> Any? {
     if ops == nil {
         return nil
     } else {
         let o = ops.0
-        if (pairp(o) && o.0 == "imm-sym" && (xaAirM4bFullRuntimeRefP(String(nth(1, o)))) != nil) {
+        let tg = (pairp(o) ? o.0 : nil)
+        if (tg == "imm-sym" &&
+            ({
+                let s = String(nth(1, o))
+                return (xaAirM4bFullRuntimeRefP(s) != nil ||
+                    s == "xa-jit-sandbox" ||
+                    s == "xa-jit-sandbox-stats" ||
+                    s == "xa-jit-sandbox-isolated")
+            }()) != nil) {
             return true
+        } else if tg == "blk-ref" {
+            return xaAirM4bOpsJitP(xaAppendFast(nth(2, o), ops.1))
+        } else if tg == "sw-arm" {
+            return xaAirM4bOpsJitP((nth(2, o), ops.1))
         } else {
             return xaAirM4bOpsJitP(ops.1)
         }
@@ -1444,58 +1458,77 @@ func xaAirM4bFinishHmodPar(_ cmod0: Any?, _ topFn: Any?, _ prof: Any?, _ hfuncs:
         let cmodBclos = (jitChunks != nil ? nil : xaAirM4bCmodBclosTbl(cmodp, bcloTbl))
         let bcloRefs0 = (jitChunks != nil ? nil : xaAirM4bMergeBclos(chunkBclos, xaAirM4bMergeBclos(mdBclos, cmodBclos)))
         let usesJitP = (jitChunks != nil || xaAirM4bAnyFullRuntimeRefP(bcloRefs0) != nil)
-        let jitNoteP = xaAirM4bJitNoteP(usesJitP, cmodp)
-        let cmodRt0 = xaCmodUpd(cmodp, _id, id0 + ((kUser + 3) * 10000000))
-        let s2 = xaAirM4bStage2RtPrepTbl(
-            uRefs,
-            cmodRt0,
-            usesJitP,
-            bcloRefs0,
-            qsRoots,
-            jitNoteP,
-            nil,
-            true,
-            bcloTbl
-        )
-        let cmod0d = nth(0, s2)
-        let sst2 = nth(1, s2)
-        let bcloRefs = nth(2, s2)
-        let jitSyms = nth(3, s2)
-        let pos0 = sst2.0
-        let pad0 = xaAlign32Pad(pos0)
-        let pos0a = pos0 + pad0
-        let acc0a = xaPushNops(pad0, nth(2, sst2))
-        let fpr = xaParMergeChunksOpts(
-            userResVec,
-            0,
-            cmod0d,
-            4194304,
-            pos0a,
-            nth(1, sst2),
-            acc0a,
-            xaCmodXcmcold(cmod0d),
-            xaCmodXcmsyms(cmod0d),
-            xaCmodXcmsymord(cmod0d),
-            xaCmodXcmstrs(cmod0d),
-            xaCmodXcmstrord(cmod0d),
-            xaCmodXcmbigs(cmod0d),
-            xaCmodXcmbigord(cmod0d),
-            xaCmodXcmquos(cmod0d),
-            xaCmodXcmdata(cmod0d),
-            true
-        )
-        let cmod1a = xaCmodUpd(fpr.0, _code, nil)
-        let cmod1 = (topCres == nil ? cmod1a : xaAirMergeChunkCmod(topCres, cmod1a))
-        let sst3 = fpr.1
-        let iq = xaAirM4bCompileInitProgramQs(cmod1, topFn, sst3)
-        let ipr = iq.0
-        let modf = ipr.0
-        let sstf0 = ipr.1
-        let sstf = (topCres == nil ? sstf0 : xaAirAppendChunkCode(topCres, 4194304, sstf0))
-        let bcloRefsF = (usesJitP != nil ? bcloRefs : xaAirM4bMergeBclos(bcloRefs, xaAirM4bCmodBclosTbl(modf, bcloTbl)))
-        let udata = xaAirM4bUserDataQs(modf, iq.1)
-        let rtdata = xaAirM4bRtDataForLiveTbl(bcloRefsF, jitSyms, usesJitP, sstf, udata, bcloTbl)
-        return xaDwarfFinishElf(modf, sstf, rtdata, udata, (jitNoteP != nil ? "M4B_X64_" + "JIT_V01" : nil))
+        if (!(preJitP != nil) && usesJitP != nil && xaCmodSandboxP(cmodp) == nil) {
+            let woptsJ = [true, prof, nil, target, kdCtx, ptwFacts]
+            let uTasksJ = xaAirM4bMkHfnTasks(
+                uChunks,
+                0,
+                id0,
+                cmodw,
+                dataKinds,
+                fnLblMap,
+                dataMap,
+                topFn,
+                woptsJ,
+                "hfn",
+                nil
+            )
+            let topTaskJ = (topHfns == nil ? nil : ("hfn", [id0 + ((kUser + 1) * 10000000), topHfns, cmodw, dataKinds, fnLblMap, dataMap, topFn, woptsJ]))
+            return xaAirM4bFinishUnifiedJit(cmodp, topFn, uTasksJ, topTaskJ, kUser, id0, nil)
+        } else {
+            let jitNoteP = xaAirM4bJitNoteP(usesJitP, cmodp)
+            let cmodRt0 = xaCmodUpd(cmodp, _id, id0 + ((kUser + 3) * 10000000))
+            let s2 = xaAirM4bStage2RtPrepTbl(
+                uRefs,
+                cmodRt0,
+                usesJitP,
+                bcloRefs0,
+                qsRoots,
+                jitNoteP,
+                nil,
+                true,
+                bcloTbl
+            )
+            let cmod0d = nth(0, s2)
+            let sst2 = nth(1, s2)
+            let bcloRefs = nth(2, s2)
+            let jitSyms = nth(3, s2)
+            let pos0 = sst2.0
+            let pad0 = xaAlign32Pad(pos0)
+            let pos0a = pos0 + pad0
+            let acc0a = xaPushNops(pad0, nth(2, sst2))
+            let fpr = xaParMergeChunksOpts(
+                userResVec,
+                0,
+                cmod0d,
+                4194304,
+                pos0a,
+                nth(1, sst2),
+                acc0a,
+                xaCmodXcmcold(cmod0d),
+                xaCmodXcmsyms(cmod0d),
+                xaCmodXcmsymord(cmod0d),
+                xaCmodXcmstrs(cmod0d),
+                xaCmodXcmstrord(cmod0d),
+                xaCmodXcmbigs(cmod0d),
+                xaCmodXcmbigord(cmod0d),
+                xaCmodXcmquos(cmod0d),
+                xaCmodXcmdata(cmod0d),
+                true
+            )
+            let cmod1a = xaCmodUpd(fpr.0, _code, nil)
+            let cmod1 = (topCres == nil ? cmod1a : xaAirMergeChunkCmod(topCres, cmod1a))
+            let sst3 = fpr.1
+            let iq = xaAirM4bCompileInitProgramQs(cmod1, topFn, sst3)
+            let ipr = iq.0
+            let modf = ipr.0
+            let sstf0 = ipr.1
+            let sstf = (topCres == nil ? sstf0 : xaAirAppendChunkCode(topCres, 4194304, sstf0))
+            let bcloRefsF = (usesJitP != nil ? bcloRefs : xaAirM4bMergeBclos(bcloRefs, xaAirM4bCmodBclosTbl(modf, bcloTbl)))
+            let udata = xaAirM4bUserDataQs(modf, iq.1)
+            let rtdata = xaAirM4bRtDataForLiveTbl(bcloRefsF, jitSyms, usesJitP, sstf, udata, bcloTbl)
+            return xaDwarfFinishElf(modf, sstf, rtdata, udata, (jitNoteP != nil ? "M4B_X64_" + "JIT_V01" : nil))
+        }
     }
 }
 
@@ -2304,7 +2337,7 @@ private func xaAirM4bFinishHmodChk(_ cmod0: Any?, _ topFn: Any?, _ prof: Any?, _
     let lfuncs0 = xaAirModFuncs(lmod0)
     let fnLblMap = xaAirRegLiftedLamsLoop(lfuncs0, fnLblMap0, 0)
     let cmod0b = xaAirPreinternDataLoop(modData, xaAirEmitLamClos(lfuncs0, fnLblMap, topFn, cmod0))
-    let lmod = ({
+    let lmod0b = ({
         if prof == nil {
             return lmod0
         } else {
@@ -2316,10 +2349,11 @@ private func xaAirM4bFinishHmodChk(_ cmod0: Any?, _ topFn: Any?, _ prof: Any?, _
             )
         }
     }())
-    let _verify = (verifyIr != nil ? xaAirM4bVerifyUser(lmod) : true)
     let bcloTbl = (optRes.1 == nil ? xaAirRtBcloTable() : optRes.1)
-    let bcloRefs0 = xaAirM4bCollectBcloRefsTbl(lmod, cmod0b, bcloTbl)
-    let usesJitP = xaAirM4bModUsesJitP(lmod, bcloRefs0)
+    let bcloRefs0 = xaAirM4bCollectBcloRefsTbl(lmod0b, cmod0b, bcloTbl)
+    let usesJitP = xaAirM4bModUsesJitP(lmod0b, bcloRefs0)
+    let lmod = ((!(usesJitP != nil) && xaCmodSandboxP(cmod0b) == nil) ? xaAirOptNoSb2Mod(lmod0b) : lmod0b)
+    let _verify = (verifyIr != nil ? xaAirM4bVerifyUser(lmod) : true)
     let jitNoteP = xaAirM4bJitNoteP(usesJitP, cmod0b)
     let s2 = xaAirM4bStage2RtOptsTbl(lmod, cmod0b, usesJitP, bcloRefs0, jitNoteP, bcloTbl)
     let cmod0d = nth(0, s2)

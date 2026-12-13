@@ -1386,6 +1386,66 @@ function xaAirRtW1sGcArenaRoutinesPart03(): unknown {
           [sym("if"), [sym("u>"), sym("nne"), sym("re")], [sym("set!"), sym("nne"), sym("re")]],
           [sym("tc-store"), sym("nursery-end"), sym("nne")],
           [sym("hl-set"), sym("nne")],
+          [
+            sym("let"),
+            [[sym("tcb"), sym("i64"), [sym("tc-load"), sym("base")]]],
+            [
+              sym("if"),
+              [
+                sym("and"),
+                [sym("u>="), [sym("-"), sym("nne"), sym("ne")], 4194304n],
+                [sym("=="), [sym("tc-load"), sym("sandbox")], 0n],
+                [
+                  sym("=="),
+                  [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_opt_sbworker"]], 0n],
+                  0n
+                ],
+                [sym("=="), [sym("tc-load"), sym("non-main")], 0n],
+                [sym("=="), [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcb"), 122888n]], 0n], 0n],
+                [sym("=="), [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcb"), 123000n]], 0n], 0n],
+                [sym("=="), [sym("call"), "rt_w1s_env_flag1", [sym("data"), "rt_d_w1s_env_noprefault"], 18n], 0n]
+              ],
+              [
+                sym("let*"),
+                [
+                  [
+                    sym("hwm"),
+                    sym("i64"),
+                    [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcb"), 73760n]], 0n]
+                  ],
+                  [sym("pf_lo0"), sym("i64"), [sym("+"), sym("need"), 262144n]],
+                  [
+                    sym("pf_lo"),
+                    sym("i64"),
+                    [sym("if"), [sym("u>"), sym("hwm"), sym("pf_lo0")], sym("hwm"), sym("pf_lo0")]
+                  ],
+                  [
+                    sym("pf_hi"),
+                    sym("i64"),
+                    [
+                      sym("if"),
+                      [sym("u<"), [sym("+"), sym("pf_lo"), 67108864n], sym("nne")],
+                      [sym("+"), sym("pf_lo"), 67108864n],
+                      sym("nne")
+                    ]
+                  ]
+                ],
+                [
+                  sym("if"),
+                  [sym("and"), [sym("u>"), sym("pf_lo0"), sym("need")], [sym("u<"), sym("pf_lo"), sym("pf_hi")]],
+                  [
+                    sym("progn"),
+                    [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcb"), 73760n]], 0n, sym("pf_hi")],
+                    [
+                      sym("let"),
+                      [[sym("_pid"), sym("i64"), [sym("call"), "rt_w1s_helper_spawn", 1n, sym("pf_lo"), sym("pf_hi")]]],
+                      [sym("ret"), 1n]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
           [sym("ret"), 1n]
         ]
       ]

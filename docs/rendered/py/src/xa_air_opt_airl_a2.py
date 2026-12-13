@@ -4510,7 +4510,7 @@ def xa_air_ipa_svnm_x64_insts(insts, i: int, n: int, deps):
 
 # Strict positive allowlist for blocks/terminators guaranteed never to dirty `gs:[224]`.
 # local
-def xa_air_ipa_svnm_x64_blks(blks, b: int, nb: int, deps):
+def xa_air_ipa_svnm_x64_blks(blks, b: int, nb: int, raw_mv_p, deps):
     if (al_eq(deps, sym("bad")) or (b >= nb)):
         return deps
     else:
@@ -4528,14 +4528,14 @@ def xa_air_ipa_svnm_x64_blks(blks, b: int, nb: int, deps):
             xa_air_ipa_svnm_add_dep(str(xa_air_v_op_arg1(head(targs))), d1)
             if (pairp(targs) and al_eq(xa_air_v_op_tag(head(targs)), sym("imm-sym")))
             else sym("bad")
-        ) if (al_equal(top, "tailcall") or al_equal(top, "tailcall.u")) else (d1 if (al_equal(top, "ret") and (xa_list_len(targs) <= 1)) else (d1 if (al_equal(top, "jump") or
+        ) if (al_equal(top, "tailcall") or al_equal(top, "tailcall.u")) else (d1 if (al_equal(top, "ret") and (xa_list_len(targs) <= (4 if al_truthy(raw_mv_p) else 1))) else (d1 if (al_equal(top, "jump") or
             al_equal(top, "br") or
             al_equal(top, "switch") or
             al_equal(top, "trap") or
             al_equal(top, "unreachable")) else sym("bad")))))
-        return xa_air_ipa_svnm_x64_blks(blks, al_wrap((b + 1)), nb, d2)
+        return xa_air_ipa_svnm_x64_blks(blks, al_wrap((b + 1)), nb, raw_mv_p, d2)
 
-# Seed `(clean-m deps-al)` for all non-empty single-value module functions whose direct body cannot dirty `gs:[224]`.
+# Seed `(clean-m deps-al)` for all non-empty single-value (or `raw-mv` `<= 4` ret) functions whose direct body cannot dirty `gs:[224]`.
 # local
 def xa_air_ipa_svnm_x64_seed(fns, clean_m, deps_al):
     if (fns is None):
@@ -4543,16 +4543,24 @@ def xa_air_ipa_svnm_x64_seed(fns, clean_m, deps_al):
     else:
         fn = head(fns)
         nm = str(xa_air_fn_name(fn))
+        attrs = xa_air_fn_attrs(fn)
         blks = xa_air_fn_blocks(fn)
         nb = al_len(blks)
+        raw_mv_p = xa_air_v_has_attr_p(attrs, "raw-mv")
         sv_p = (
-            al_bool((nb > 0)) and
             (
-                al_bool((xa_list_len(xa_air_fn_rets(fn)) <= 1)) and
-                al_bool((not al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "var-results"))))
+                (
+                    al_bool((xa_list_len(xa_air_fn_rets(fn)) <= 4))
+                    if al_truthy(raw_mv_p)
+                    else al_bool((xa_list_len(xa_air_fn_rets(fn)) <= 1))
+                )
+                if (not al_truthy(xa_air_v_has_attr_p(attrs, "var-results")))
+                else None
             )
+            if (nb > 0)
+            else None
         )
-        ds = (xa_air_ipa_svnm_x64_blks(blks, 0, nb, None) if al_truthy(sv_p) else sym("bad"))
+        ds = (xa_air_ipa_svnm_x64_blks(blks, 0, nb, raw_mv_p, None) if al_truthy(sv_p) else sym("bad"))
         if al_eq(ds, sym("bad")):
             return xa_air_ipa_svnm_x64_seed(tail(fns), clean_m, deps_al)
         else:

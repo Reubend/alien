@@ -3896,10 +3896,20 @@ fun xaDumpAirMirSexpChunks(forms: Any?, m4bP: Any?, o2: Any?): Any? {
     val hmod = if (xaAirErrP(lr) != null) error(lr.second) else lr.second
     val modData = xaAirModData(hmod)
     val dataMap = xaAirBuildDataMapLoop(modData, emptyMap())
-    val lmod = xaAirOptCompileHmod(null, hmod)
+    val lmod0 = xaAirOptCompileHmod(null, hmod)
+    val lfuncs0 = xaAirModFuncs(lmod0)
+    val fnLblMap = xaAirRegLiftedLamsLoop(lfuncs0, fnLblMap0, 0L)
+    val cmod0b = xaAirEmitLamClos(lfuncs0, fnLblMap, topFn, cmod0)
+    val lmod = run {
+        if (m4bP != null &&
+            xaCmodSandboxP(cmod0b) == null &&
+            !((xaAirM4bModUsesJitP(lmod0, xaAirRtCollectBcloRefs(lmod0, cmod0b))) != null)) {
+            xaAirOptNoSb2Mod(lmod0)
+        } else {
+            lmod0
+        }
+    }
     val lfuncs = xaAirModFuncs(lmod)
-    val fnLblMap = xaAirRegLiftedLamsLoop(lfuncs, fnLblMap0, 0L)
-    val cmod0b = xaAirEmitLamClos(lfuncs, fnLblMap, topFn, cmod0)
     val sh = xaAirPrintMod(hmod)
     val sl = xaAirPrintMod(lmod)
     val productionP = (m4bP != null && o2 != null)

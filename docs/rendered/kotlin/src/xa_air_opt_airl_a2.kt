@@ -6078,7 +6078,7 @@ private fun xaAirIpaSvnmX64Insts(insts: Any?, i: Long, n: Long, deps: Any?): Any
 }
 
 // Strict positive allowlist for blocks/terminators guaranteed never to dirty `gs:[224]`.
-private fun xaAirIpaSvnmX64Blks(blks: Any?, b: Long, nb: Long, deps: Any?): Any? {
+private fun xaAirIpaSvnmX64Blks(blks: Any?, b: Long, nb: Long, rawMvP: Any?, deps: Any?): Any? {
     if (deps == "bad" || b >= nb) {
         return deps
     } else {
@@ -6100,7 +6100,7 @@ private fun xaAirIpaSvnmX64Blks(blks: Any?, b: Long, nb: Long, deps: Any?): Any?
                         "bad"
                     }
                 }
-                (top == "ret" && xaListLen(targs) <= 1L) -> {
+                (top == "ret" && xaListLen(targs) <= (if (rawMvP != null) 4L else 1L)) -> {
                     d1
                 }
                 (top == "jump" || top == "br" || top == "switch" || top == "trap" || top == "unreachable") -> {
@@ -6111,23 +6111,25 @@ private fun xaAirIpaSvnmX64Blks(blks: Any?, b: Long, nb: Long, deps: Any?): Any?
                 }
             }
         }
-        return xaAirIpaSvnmX64Blks(blks, b + 1L, nb, d2)
+        return xaAirIpaSvnmX64Blks(blks, b + 1L, nb, rawMvP, d2)
     }
 }
 
-// Seed `(clean-m deps-al)` for all non-empty single-value module functions whose direct body cannot dirty `gs:[224]`.
+// Seed `(clean-m deps-al)` for all non-empty single-value (or `raw-mv` `<= 4` ret) functions whose direct body cannot dirty `gs:[224]`.
 private fun xaAirIpaSvnmX64Seed(fns: Any?, cleanM: Any?, depsAl: Any?): Any? {
     if (fns == null) {
         return Pair(cleanM, depsAl)
     } else {
         val fn = fns.first
         val nm = xaAirFnName(fn).toString()
+        val attrs = xaAirFnAttrs(fn)
         val blks = xaAirFnBlocks(fn)
         val nb = blks.size
+        val rawMvP = xaAirVHasAttrP(attrs, "raw-mv")
         val svP = (nb > 0L &&
-            xaListLen(xaAirFnRets(fn)) <= 1L &&
-            !((xaAirVHasAttrP(xaAirFnAttrs(fn), "var-results")) != null))
-        val ds = if (svP != null) xaAirIpaSvnmX64Blks(blks, 0L, nb, null) else "bad"
+            !((xaAirVHasAttrP(attrs, "var-results")) != null) &&
+            if (rawMvP != null) xaListLen(xaAirFnRets(fn)) <= 4L else xaListLen(xaAirFnRets(fn)) <= 1L)
+        val ds = if (svP != null) xaAirIpaSvnmX64Blks(blks, 0L, nb, rawMvP, null) else "bad"
         if (ds == "bad") {
             return xaAirIpaSvnmX64Seed(fns.second, cleanM, depsAl)
         } else {

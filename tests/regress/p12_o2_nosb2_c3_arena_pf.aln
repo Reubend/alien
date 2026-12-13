@@ -1,0 +1,123 @@
+;; regress: modes=o1,o2,gc64k,eval
+;;; Regression test for O2 codegen & runtime fixes:
+;;; - R1 post-RA legalizer vk1 propagation through call/call.rt/mv-exact and stripped tag0 l.fix.word
+;;; - Wave 28 backedge GC-slot scrubbing skipping proven immediate (fix/bool/nil) vregs & merge params while
+;;;   preserving heap-pointer scrubbing across safepoints (incl. switch/case edges)
+;;; - R1-D loop-header fixnum unboxing guard (sc >= 1) avoiding shl3+add8+sar3 on pure-length loops
+;;; - sv-nomv promotion across raw-mv <= 4 rets and HAMT map-get sub-node helpers
+;;; - Non-JIT sandbox==2 AIR-L folding (xa-air-opt-no-sb2-mod)
+;;; - Split C2 (8..16B, 256x32B) + C3 (17..32B, 128x64B) L1 symbol caches across all length boundaries & GC epochs
+;;; - Streaming with-arena nursery growth prefault (rt_w1s_arena_grow)
+
+;; Pure length-style loop (sc == 0, tagged +8 loop counter) + raw-mv helper + HAMT map-get lookup.
+(def- count-chain (xs (acc i64)) -> i64
+  (if (pairp xs) (count-chain (cdr xs) (fx+ acc 1)) acc))
+
+(def- build-chain ((n i64) acc)
+  (if (fx<= n 0) acc (build-chain (fx- n 1) (cons n acc))))
+
+;; Raw-mv helper returning two fixnums (exercises mv-exact vk1 propagation and sv-nomv clean caller promotion).
+(def- parse-step ((s str) (i i64) (n i64))
+  (let* ((p (bytes-skip-ws s i))
+         (e (if (fx< p n) (bytes-scan-atom s p) p)))
+    (values p e)))
+
+;; Exercise case/switch merge-param fixnum vs heap-pointer GC slots across allocating loop backedges.
+(def- switch-merge-loop ((s str) (i i64) (n i64) (m map) (acc i64) (keep any)) -> i64
+  (if (fx>= i n) (fx+ acc (if (pairp keep) (car keep) 0))
+    (let ((p (bytes-skip-ws s i)))
+      (if (fx>= p n) (fx+ acc (if (pairp keep) (car keep) 0))
+        (let* ((c (at s p))
+               (e (case c
+                    (40 (fx+ p 1))
+                    (41 (fx+ p 1))
+                    (else (bytes-scan-atom s p))))
+               (k (if (fx> e p) (sym (substring s p e)) 'empty))
+               (v (map-get m k))
+               (d (if (numberp v) v 1))
+               (tmp (cons d (cons c nil))))
+          (bind (p2 e2) (parse-step s e n)
+            (let ((nxt (if (fx> e2 p2) e2 e)))
+              (switch-merge-loop s nxt n m (fx+ acc (fx+ d (car tmp))) tmp))))))))
+
+;; Build a 48-key symbol HAMT (forces depth-1 & depth-2 sub-nodes for rt_b_map_get_id_sub).
+(def- build-sym-map ((i i64) (m map)) -> map
+  (if (fx>= i 48) m
+    (let ((k (sym (cat "sym-hamt-key-long-prefix-" (str i)))))
+      (build-sym-map (fx+ i 1) (map-put m k (fx+ i 10))))))
+
+;; Verify C2 (8..16B) and C3 (17..32B) exact byte-coverage boundaries (len 1..34), near-collision suffixes,
+;; ASCII case folding, and GC-epoch invalidation when fresh nursery allocations occur between probes.
+(def- make-sym-of-len ((base str) (k i64)) -> str
+  (substring base 0 k))
+
+(def- check-c2-c3-len ((base-lo str) (base-hi str) (k i64) (acc i64)) -> i64
+  (if (fx> k 34) acc
+    (let* ((s1 (make-sym-of-len base-lo k))
+           (s2 (make-sym-of-len base-hi k))
+           ;; Differ ONLY in the last byte, middle byte, and first byte to verify zero byte-coverage gaps in C2/C3!
+           (s-last (cat (substring s1 0 (fx- k 1)) "z"))
+           (mid (fx/ k 2))
+           (s-mid (cat (substring s1 0 mid) (cat "z" (substring s1 (fx+ mid 1) k))))
+           (a1 (sym s1))
+           (a2 (sym s1))
+           (a3 (sym s2))
+           (b1 (sym s-last))
+           (b2 (sym s-mid))
+           ;; Allocate garbage between probes to trigger minor GCs under gc64k (validating C2/C3 epoch clearing).
+           (g (build-chain 40 nil))
+           (a4 (sym s1))
+           (a5 (sym s2))
+           (ok (and (eq a1 a2) (eq a1 a3) (eq a1 a4) (eq a1 a5)
+                    (not (eq a1 b1)) (not (eq a1 b2)) (fx= (count-chain g 0) 40))))
+      (check-c2-c3-len base-lo base-hi (fx+ k 1) (if ok (fx+ acc 1) acc)))))
+
+;; Exercise repeated C3 hits + misses (17..32B) inside with-arena (also exercises arena allocation & shrink).
+(def- arena-c3-stress ((n i64) (acc i64)) -> i64
+  (if (fx<= n 0) acc
+    (let* ((s17 (sym "abcdefg-hijklmn-1"))
+           (s24 (sym "abcdefg-hijklmn-opqrst-2"))
+           (s32 (sym "abcdefg-hijklmn-opqrstuv-wxyz-32"))
+           (s33 (sym "abcdefg-hijklmn-opqrstuv-wxyz-33x"))
+           (ok (and (eq s17 (sym "ABCDEFG-HIJKLMN-1"))
+                    (eq s24 (sym "ABCDEFG-HIJKLMN-OPQRST-2"))
+                    (eq s32 (sym "ABCDEFG-HIJKLMN-OPQRSTUV-WXYZ-32"))
+                    (eq s33 (sym "ABCDEFG-HIJKLMN-OPQRSTUV-WXYZ-33X")))))
+      (arena-c3-stress (fx- n 1) (if ok (fx+ acc 1) acc)))))
+
+;; Single-function preheader heap occupants + conditional immediate occupant sharing GC slots across repeated GC
+;; collections (phase 0 allocates dead heap chains before entering the allocating phase 1 loop in the same frame,
+;; verifying whole-function slot-level Wave 28 backedge scrubbing still clears slots with any non-immediate occupant).
+(def- preheader-heap-cond-imm ((phase i64) (n i64) (flag i64) (acc i64)) -> i64
+  (cond
+    ((fx= phase 0)
+     (let* ((pre0 (build-chain 30 nil))
+            (pre1 (build-chain 30 nil))
+            (pre2 (build-chain 30 nil))
+            (p0 (count-chain pre0 0))
+            (p1 (count-chain pre1 0))
+            (p2 (count-chain pre2 0)))
+       (preheader-heap-cond-imm 1 n flag (fx+ acc (fx+ p0 (fx+ p1 p2))))))
+    ((fx<= n 0) acc)
+    (t
+     (let* ((g (build-chain 25 nil))
+            (v (if (fx= flag 1) (fx+ n 7) 0)))
+       (preheader-heap-cond-imm 1 (fx- n 1) flag (fx+ acc (fx+ (count-chain g 0) v)))))))
+
+(def main () -> i64 !io
+  (let* ((ch (build-chain 250 nil))
+         (clen (count-chain ch 0))
+         (m (build-sym-map 0 (map)))
+         (sample "(sym-hamt-key-long-prefix-7  sym-hamt-key-long-prefix-31 (sym-hamt-key-long-prefix-0 alpha))")
+         (sw (switch-merge-loop sample 0 (len sample) m 0 nil))
+         (blo "abcdefghijklmnopq0123456789abcdefgh")
+         (bhi "ABCDEFGHIJKLMNOPQ0123456789ABCDEFGH")
+         (c23 (check-c2-c3-len blo bhi 1 0))
+         (ph (preheader-heap-cond-imm 0 80 0 0))
+         (ar (with-arena
+               (let ((tmp (build-chain 2000 nil)))
+                 (fx+ (count-chain tmp 0) (arena-c3-stress 200 0))))))
+    (print (cat "p12:" (str clen) ":" (str sw) ":" (str c23) ":" (str ph) ":" (str ar)))
+    0))
+
+(main)

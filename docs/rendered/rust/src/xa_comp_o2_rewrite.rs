@@ -3735,7 +3735,11 @@ fn xa_air_r1_lh_group_prof(blocks: Vec<Val>, nb: i64, hnm: Val, ks: Val, cand_m:
         let bc = tail(bu);
         let es = xa_air_r1_lh_edges_score(edges, pi, pnm, def_m, 0, 0);
         let gain = al_wrap((sc + head(es)));
-        let p_ok = (if al_truthy(&(head(chk))) { ((bc <= 1) || ((bc <= 3) && (head(es) >= 2))) } else { None });
+        let p_ok = if al_truthy(&(head(chk))) {
+            ((sc >= 1) && ((bc <= 1) || ((bc <= 3) && (head(es) >= 2))))
+        } else {
+            None
+        };
         xa_air_r1_lh_group_prof(blocks, nb, hnm, tail(ks), cand_m, edges, def_m, al_wrap((tot_gain + gain)), (if al_truthy(&(ok_all)) { p_ok } else { None }))
     }
 }

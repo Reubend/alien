@@ -454,10 +454,15 @@ pub fn xa_air_m4b_stage1_user_mt_fpc(forms: Val, caps_str: Val, shk: Val, pure: 
     let fn_lbl_map = nth(0, res_pr);
     let cmod0b = nth(1, res_pr);
     let data_map = nth(2, res_pr);
-    let lmod = nth(3, res_pr);
+    let lmod0 = nth(3, res_pr);
+    let bclo_refs0 = xa_air_rt_collect_bclo_refs(lmod0, cmod0b);
+    let uses_jit_p = xa_air_m4b_mod_uses_jit_p(lmod0, bclo_refs0);
+    let lmod = if ((!al_truthy(&(uses_jit_p))) && xa_cmod_sandbox_p(cmod0b).is_none()) {
+        xa_air_opt_no_sb2_mod(lmod0)
+    } else {
+        lmod0
+    };
     let _verify = (if al_truthy(&(verify_p)) { xa_air_m4b_verify_user(lmod) } else { true });
-    let bclo_refs0 = xa_air_rt_collect_bclo_refs(lmod, cmod0b);
-    let uses_jit_p = xa_air_m4b_mod_uses_jit_p(lmod, bclo_refs0);
     vec![top_fn, fn_lbl_map, cmod0b, data_map, lmod, uses_jit_p, bclo_refs0]
 }
 
@@ -840,16 +845,27 @@ pub fn xa_air_m4b_pre_jit_p(cmod0: Val) -> Val {
     }
 }
 
-/// Check whether an AIR operand list contains an `imm-sym` referencing any JIT/sandbox runtime routine or closure.
+/// Check whether an AIR operand list contains an `imm-sym` (including nested `blk-ref`/`sw-arm` args) referencing any
+/// JIT/sandbox runtime routine, closure, or AIR-H sandbox builtin name.
 pub fn xa_air_m4b_ops_jit_p(ops: Val) -> Val {
     if ops.is_none() {
         None
     } else {
         let o = head(ops);
-        if (pairp(o) &&
-            al_eq(head(o), sym("imm-sym")) &&
-            al_truthy(&(xa_air_m4b_full_runtime_ref_p((nth(1, o)).to_string())))) {
+        let tg = (if pairp(o) { head(o) } else { None });
+        if (al_eq(tg, sym("imm-sym")) &&
+            al_truthy(&({
+                let s = (nth(1, o)).to_string();
+                al_or(
+                    xa_air_m4b_full_runtime_ref_p(s),
+                    || ((s == "xa-jit-sandbox") || ((s == "xa-jit-sandbox-stats") || (s == "xa-jit-sandbox-isolated")))
+                )
+            }))) {
             true
+        } else if al_eq(tg, sym("blk-ref")) {
+            xa_air_m4b_ops_jit_p(xa_append_fast(nth(2, o), tail(ops)))
+        } else if al_eq(tg, sym("sw-arm")) {
+            xa_air_m4b_ops_jit_p(cons(nth(2, o), tail(ops)))
         } else {
             xa_air_m4b_ops_jit_p(tail(ops))
         }
@@ -1604,58 +1620,81 @@ pub fn xa_air_m4b_finish_hmod_par(cmod0: Val, top_fn: Val, prof: Val, hfuncs: Va
         } else {
             xa_air_m4b_any_full_runtime_ref_p(bclo_refs0)
         };
-        let jit_note_p = xa_air_m4b_jit_note_p(uses_jit_p, cmodp);
-        let cmod_rt0 = xa_cmod_upd(cmodp, _id, (id0 + ((k_user + 3) * 10000000)));
-        let s2 = xa_air_m4b_stage2_rt_prep_tbl(u_refs, cmod_rt0, uses_jit_p, bclo_refs0, qs_roots, jit_note_p, None, true, bclo_tbl);
-        let cmod0d = nth(0, s2);
-        let sst2 = nth(1, s2);
-        let bclo_refs = nth(2, s2);
-        let jit_syms = nth(3, s2);
-        let pos0 = head(sst2);
-        let pad0 = xa_align32_pad(pos0);
-        let pos0a = al_wrap((pos0 + pad0));
-        let acc0a = xa_push_nops(pad0, nth(2, sst2));
-        let fpr = xa_par_merge_chunks_opts(
-            user_res_vec,
-            0,
-            cmod0d,
-            4194304,
-            pos0a,
-            nth(1, sst2),
-            acc0a,
-            xa_cmod_xcmcold(cmod0d),
-            xa_cmod_xcmsyms(cmod0d),
-            xa_cmod_xcmsymord(cmod0d),
-            xa_cmod_xcmstrs(cmod0d),
-            xa_cmod_xcmstrord(cmod0d),
-            xa_cmod_xcmbigs(cmod0d),
-            xa_cmod_xcmbigord(cmod0d),
-            xa_cmod_xcmquos(cmod0d),
-            xa_cmod_xcmdata(cmod0d),
-            true
-        );
-        let cmod1a = xa_cmod_upd(head(fpr), _code, None);
-        let cmod1 = (if top_cres.is_none() { cmod1a } else { xa_air_merge_chunk_cmod(top_cres, cmod1a) });
-        let sst3 = tail(fpr);
-        let iq = xa_air_m4b_compile_init_program_qs(cmod1, top_fn, sst3);
-        let ipr = head(iq);
-        let modf = head(ipr);
-        let sstf0 = tail(ipr);
-        let sstf = (if top_cres.is_none() { sstf0 } else { xa_air_append_chunk_code(top_cres, 4194304, sstf0) });
-        let bclo_refs_f = if al_truthy(&(uses_jit_p)) {
-            bclo_refs
+        if ((!al_truthy(&(pre_jit_p))) && al_truthy(&(uses_jit_p)) && xa_cmod_sandbox_p(cmodp).is_none()) {
+            let wopts_j = vec![true, prof, None, target, kd_ctx, ptw_facts];
+            let u_tasks_j = xa_air_m4b_mk_hfn_tasks(u_chunks, 0, id0, cmodw, data_kinds, fn_lbl_map, data_map, top_fn, wopts_j, sym("hfn"), None);
+            let top_task_j = if top_hfns.is_none() {
+                None
+            } else {
+                cons(
+                    sym("hfn"),
+                    vec![
+                        (id0 + ((k_user + 1) * 10000000)),
+                        top_hfns,
+                        cmodw,
+                        data_kinds,
+                        fn_lbl_map,
+                        data_map,
+                        top_fn,
+                        wopts_j
+                    ]
+                )
+            };
+            xa_air_m4b_finish_unified_jit(cmodp, top_fn, u_tasks_j, top_task_j, k_user, id0, None)
         } else {
-            xa_air_m4b_merge_bclos(bclo_refs, xa_air_m4b_cmod_bclos_tbl(modf, bclo_tbl))
-        };
-        let udata = xa_air_m4b_user_data_qs(modf, tail(iq));
-        let rtdata = xa_air_m4b_rt_data_for_live_tbl(bclo_refs_f, jit_syms, uses_jit_p, sstf, udata, bclo_tbl);
-        xa_dwarf_finish_elf(
-            modf,
-            sstf,
-            rtdata,
-            udata,
-            (if al_truthy(&(jit_note_p)) { concat("M4B_X64_", "JIT_V01") } else { None })
-        )
+            let jit_note_p = xa_air_m4b_jit_note_p(uses_jit_p, cmodp);
+            let cmod_rt0 = xa_cmod_upd(cmodp, _id, (id0 + ((k_user + 3) * 10000000)));
+            let s2 = xa_air_m4b_stage2_rt_prep_tbl(u_refs, cmod_rt0, uses_jit_p, bclo_refs0, qs_roots, jit_note_p, None, true, bclo_tbl);
+            let cmod0d = nth(0, s2);
+            let sst2 = nth(1, s2);
+            let bclo_refs = nth(2, s2);
+            let jit_syms = nth(3, s2);
+            let pos0 = head(sst2);
+            let pad0 = xa_align32_pad(pos0);
+            let pos0a = al_wrap((pos0 + pad0));
+            let acc0a = xa_push_nops(pad0, nth(2, sst2));
+            let fpr = xa_par_merge_chunks_opts(
+                user_res_vec,
+                0,
+                cmod0d,
+                4194304,
+                pos0a,
+                nth(1, sst2),
+                acc0a,
+                xa_cmod_xcmcold(cmod0d),
+                xa_cmod_xcmsyms(cmod0d),
+                xa_cmod_xcmsymord(cmod0d),
+                xa_cmod_xcmstrs(cmod0d),
+                xa_cmod_xcmstrord(cmod0d),
+                xa_cmod_xcmbigs(cmod0d),
+                xa_cmod_xcmbigord(cmod0d),
+                xa_cmod_xcmquos(cmod0d),
+                xa_cmod_xcmdata(cmod0d),
+                true
+            );
+            let cmod1a = xa_cmod_upd(head(fpr), _code, None);
+            let cmod1 = (if top_cres.is_none() { cmod1a } else { xa_air_merge_chunk_cmod(top_cres, cmod1a) });
+            let sst3 = tail(fpr);
+            let iq = xa_air_m4b_compile_init_program_qs(cmod1, top_fn, sst3);
+            let ipr = head(iq);
+            let modf = head(ipr);
+            let sstf0 = tail(ipr);
+            let sstf = (if top_cres.is_none() { sstf0 } else { xa_air_append_chunk_code(top_cres, 4194304, sstf0) });
+            let bclo_refs_f = if al_truthy(&(uses_jit_p)) {
+                bclo_refs
+            } else {
+                xa_air_m4b_merge_bclos(bclo_refs, xa_air_m4b_cmod_bclos_tbl(modf, bclo_tbl))
+            };
+            let udata = xa_air_m4b_user_data_qs(modf, tail(iq));
+            let rtdata = xa_air_m4b_rt_data_for_live_tbl(bclo_refs_f, jit_syms, uses_jit_p, sstf, udata, bclo_tbl);
+            xa_dwarf_finish_elf(
+                modf,
+                sstf,
+                rtdata,
+                udata,
+                (if al_truthy(&(jit_note_p)) { concat("M4B_X64_", "JIT_V01") } else { None })
+            )
+        }
     }
 }
 
@@ -2566,7 +2605,7 @@ fn xa_air_m4b_finish_hmod_chk(cmod0: Val, top_fn: Val, prof: Val, inline_p: Val,
     let lfuncs0 = xa_air_mod_funcs(lmod0);
     let fn_lbl_map = xa_air_reg_lifted_lams_loop(lfuncs0, fn_lbl_map0, 0);
     let cmod0b = xa_air_preintern_data_loop(mod_data, xa_air_emit_lam_clos(lfuncs0, fn_lbl_map, top_fn, cmod0));
-    let lmod = if prof.is_none() {
+    let lmod0b = if prof.is_none() {
         lmod0
     } else {
         xa_air_mk_mod(
@@ -2576,10 +2615,15 @@ fn xa_air_m4b_finish_hmod_chk(cmod0: Val, top_fn: Val, prof: Val, inline_p: Val,
             xa_air_mod_attrs(lmod0)
         )
     };
-    let _verify = (if al_truthy(&(verify_ir)) { xa_air_m4b_verify_user(lmod) } else { true });
     let bclo_tbl = (if tail(opt_res).is_none() { xa_air_rt_bclo_table() } else { tail(opt_res) });
-    let bclo_refs0 = xa_air_m4b_collect_bclo_refs_tbl(lmod, cmod0b, bclo_tbl);
-    let uses_jit_p = xa_air_m4b_mod_uses_jit_p(lmod, bclo_refs0);
+    let bclo_refs0 = xa_air_m4b_collect_bclo_refs_tbl(lmod0b, cmod0b, bclo_tbl);
+    let uses_jit_p = xa_air_m4b_mod_uses_jit_p(lmod0b, bclo_refs0);
+    let lmod = if ((!al_truthy(&(uses_jit_p))) && xa_cmod_sandbox_p(cmod0b).is_none()) {
+        xa_air_opt_no_sb2_mod(lmod0b)
+    } else {
+        lmod0b
+    };
+    let _verify = (if al_truthy(&(verify_ir)) { xa_air_m4b_verify_user(lmod) } else { true });
     let jit_note_p = xa_air_m4b_jit_note_p(uses_jit_p, cmod0b);
     let s2 = xa_air_m4b_stage2_rt_opts_tbl(lmod, cmod0b, uses_jit_p, bclo_refs0, jit_note_p, bclo_tbl);
     let cmod0d = nth(0, s2);

@@ -86,21 +86,176 @@
     ((fx>= (car sps) lo) t)
     (t (xa-be-x64-has-sp-in-range-p (cdr sps) lo hi))))
 
-;; Mark every GC slot index whose interval starts strictly inside `(lo, hi]` into `wr-m`.
-(def- xa-be-x64-written-gc-in-loop (ivs lo hi loc-map wr-m)
+;; Return true when `valtbl` proves vreg `nm` can only hold a non-pointer immediate (`fix`, `bool`, or `nil`).
+(def- xa-be-x64-val-imm-p (nm valtbl)
+  (let ((ent (xa-air-v-val-entry nm valtbl)))
+    (if (null ent) nil
+      (let ((fs (nth 2 ent)))
+        (or (xa-air-v-has-fact-p fs "fix")
+            (xa-air-v-has-fact-p fs "bool")
+            (xa-air-v-has-fact-p fs "nil"))))))
+
+;; Return true when runtime helper `rtn` always returns a boxed non-pointer immediate `val` (fixnum, bool, or nil).
+(def- xa-be-x64-rt-imm-ret-p (rtn)
+  (or (equal rtn "rt_b_bytes_scan_atom") (equal rtn "rt_b_bytes_skip_ws")
+      (equal rtn "rt_b_bytes_find_byte") (equal rtn "rt_b_bytes_find_byte_in")
+      (equal rtn "rt_b_bytes_find_html_special") (equal rtn "rt_b_equal") (equal rtn "rt_b_len")))
+
+;; Return true when AIR-L instruction `ins` unconditionally produces a boxed non-pointer immediate `val` (61-bit fixnum/bool/nil).
+(def- xa-be-x64-inst-imm-val-p (ins)
+  (let ((op (str (xa-air-inst-op ins))) (args (xa-air-inst-args ins)))
+    (cond
+      ((equal op "l.fix.word") t)
+      ((equal op "h.const")
+       (and (pairp args)
+            (let ((tg (xa-air-v-op-tag (car args))))
+              (or (eq tg 'imm-bool) (eq tg 'imm-nil)
+                  (and (eq tg 'imm-i)
+                       (let ((k (xa-air-v-op-arg1 (car args))))
+                         (and (numberp k) (not (f64p k)) (xa-be-x64-fixnum-fits k))))))))
+      ((equal op "call.rt")
+       (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-sym)
+            (xa-be-x64-rt-imm-ret-p (str (xa-air-v-op-arg1 (car args))))))
+      (t nil))))
+
+;; Seed `name -> t` for single-dst `val` instructions in `insts[i..n)` guaranteed to produce an immediate `val`.
+(def- xa-be-x64-imm-seed-insts (insts (i i64) (n i64) nm-m)
+  (if (fx>= i n) nm-m
+    (let* ((ins (vec-ref insts i)) (ds (xa-air-inst-dsts ins))
+           (m1 (if (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-dst-type (car ds))) "val")
+                        (xa-be-x64-inst-imm-val-p ins))
+                 (put nm-m (xa-air-v-dst-name (car ds)) t) nm-m)))
+      (xa-be-x64-imm-seed-insts insts (fx+ i 1) n m1))))
+
+;; Seed `name -> t` from instruction producers across `blks[b..nb)`.
+(def- xa-be-x64-imm-seed-blks (blks (b i64) (nb i64) nm-m)
+  (if (fx>= b nb) nm-m
+    (let ((is (xa-air-blk-insts (xa-air-v-blk-at blks b))))
+      (xa-be-x64-imm-seed-blks blks (fx+ b 1) nb (xa-be-x64-imm-seed-insts is 0 (vec-len is) nm-m)))))
+
+;; Return true when operand `op` is a known non-pointer immediate `val` (literal or in `nm-m`).
+(def- xa-be-x64-imm-op-p (op nm-m)
+  (let ((tg (xa-air-v-op-tag op)))
+    (cond
+      ((eq tg 'var) (has nm-m (xa-air-v-op-arg1 op)))
+      ((or (eq tg 'imm-i) (eq tg 'imm-bool) (eq tg 'imm-nil)) t)
+      (t nil))))
+
+;; Record incoming edge operands of `bref` against block `blk`'s params: mark `bad-m` for any non-immediate arg and `seen-m` for seen params.
+(def- xa-be-x64-imm-edge-ps (ps ops nm-m seen-m bad-m)
+  (if (or (null ps) (null ops)) (cons seen-m bad-m)
+    (let* ((pnm (xa-air-v-param-name (car ps)))
+           (ok (xa-be-x64-imm-op-p (car ops) nm-m)))
+      (xa-be-x64-imm-edge-ps (cdr ps) (cdr ops) nm-m (put seen-m pnm t) (if ok bad-m (put bad-m pnm t))))))
+
+;; Scan terminator args `targs` for block references and update `(seen-m . bad-m)`.
+(def- xa-be-x64-imm-targs (targs blks blkidx nm-m seen-m bad-m)
+  (if (not (pairp targs)) (cons seen-m bad-m)
+    (let* ((a (car targs)) (tg (if (or (pairp a) (vecp a)) (xa-air-v-op-tag a) nil))
+           (br (cond ((eq tg 'blk-ref) a)
+                     ((and (or (eq tg 'sw-arm) (eq tg 'case))
+                           (or (pairp (xa-air-v-op-arg2 a)) (vecp (xa-air-v-op-arg2 a)))
+                           (eq (xa-air-v-op-tag (xa-air-v-op-arg2 a)) 'blk-ref)) (xa-air-v-op-arg2 a))
+                     (t nil)))
+           (sb (if (null br) (cons seen-m bad-m)
+                 (let ((bid (get blkidx (xa-air-v-op-arg1 br))))
+                   (if (null bid) (cons seen-m bad-m)
+                     (xa-be-x64-imm-edge-ps (xa-air-blk-params (xa-air-v-blk-at blks bid))
+                       (xa-air-v-op-arg2 br) nm-m seen-m bad-m))))))
+      (xa-be-x64-imm-targs (cdr targs) blks blkidx nm-m (car sb) (cdr sb)))))
+
+;; Scan all terminators in `blks[b..nb)` to build `(seen-m . bad-m)` for block-param immediate propagation.
+(def- xa-be-x64-imm-scan-edges (blks (b i64) (nb i64) blkidx nm-m seen-m bad-m)
+  (if (fx>= b nb) (cons seen-m bad-m)
+    (let* ((tm (xa-air-blk-term (xa-air-v-blk-at blks b)))
+           (sb (if (null tm) (cons seen-m bad-m)
+                 (xa-be-x64-imm-targs (xa-air-term-args tm) blks blkidx nm-m seen-m bad-m))))
+      (xa-be-x64-imm-scan-edges blks (fx+ b 1) nb blkidx nm-m (car sb) (cdr sb)))))
+
+;; Promote `val` block params in `ps` that have >=1 incoming edge (`seen-m`) and zero non-imm edges (`bad-m`) into `nm-m`.
+(def- xa-be-x64-imm-prom-ps (ps seen-m bad-m nm-m chg)
+  (if (null ps) (cons nm-m chg)
+    (let* ((p (car ps)) (pnm (xa-air-v-param-name p))
+           (add (and (equal (str (xa-air-v-param-type p)) "val")
+                     (not (has nm-m pnm)) (has seen-m pnm) (not (has bad-m pnm)))))
+      (xa-be-x64-imm-prom-ps (cdr ps) seen-m bad-m (if add (put nm-m pnm t) nm-m) (or chg add)))))
+
+;; Promote eligible non-entry non-handler block params across `blks[b..nb)`.
+(def- xa-be-x64-imm-prom-blks (blks (b i64) (nb i64) seen-m bad-m nm-m chg)
+  (if (fx>= b nb) (cons nm-m chg)
+    (let* ((blk (xa-air-v-blk-at blks b))
+           (r (if (or (fx= b 0) (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "handler"))
+                (cons nm-m chg)
+                (xa-be-x64-imm-prom-ps (xa-air-blk-params blk) seen-m bad-m nm-m chg))))
+      (xa-be-x64-imm-prom-blks blks (fx+ b 1) nb seen-m bad-m (car r) (cdr r)))))
+
+;; Bounded fixpoint propagating non-pointer immediate `val` proofs into merge block parameters.
+(def- xa-be-x64-imm-prop-loop (blks (nb i64) blkidx nm-m (fuel i64))
+  (if (fx<= fuel 0) nm-m
+    (let* ((sb (xa-be-x64-imm-scan-edges blks 0 nb blkidx nm-m (map) (map)))
+           (pr (xa-be-x64-imm-prom-blks blks 1 nb (car sb) (cdr sb) nm-m nil)))
+      (if (cdr pr) (xa-be-x64-imm-prop-loop blks nb blkidx (car pr) (fx- fuel 1)) (car pr)))))
+
+;; Seed `name -> t` from `valtbl` facts across `ks`.
+(def- xa-be-x64-imm-seed-vt (ks valtbl nm-m)
+  (if (null ks) nm-m
+    (let ((nm (car ks)))
+      (xa-be-x64-imm-seed-vt (cdr ks) valtbl (if (xa-be-x64-val-imm-p nm valtbl) (put nm-m nm t) nm-m)))))
+
+;; Mark any `vid` that has at least one coalesced SSA name in `ks` NOT proven immediate (`nm-m`) into `bad-v`.
+(def- xa-be-x64-imm-bad-vids (ks nm-m vmap bad-v)
+  (if (null ks) bad-v
+    (let* ((nm (car ks))
+           (b1 (if (has nm-m nm) bad-v
+                 (let ((vid (xa-air-ra-vmap-get vmap nm))) (if (null vid) bad-v (put bad-v vid t))))))
+      (xa-be-x64-imm-bad-vids (cdr ks) nm-m vmap b1))))
+
+;; Convert `name -> t` map `nm-m` into `vid -> t` via `vmap`, excluding any `vid` in `bad-v` (coalesced with a non-imm name).
+(def- xa-be-x64-imm-to-vids (ks vmap bad-v m)
+  (if (null ks) m
+    (let ((vid (xa-air-ra-vmap-get vmap (car ks))))
+      (xa-be-x64-imm-to-vids (cdr ks) vmap bad-v
+        (if (or (null vid) (has bad-v vid)) m (put m vid t))))))
+
+;; Build `vid -> t` for all `val` vregs in `air-fn` where EVERY SSA name mapped to `vid` is a proven immediate (`fix`/`bool`/`nil`).
+(def- xa-be-x64-imm-vid-map (air-fn vmap)
+  (let* ((valtbl (xa-air-fn-valtbl air-fn))
+         (valord (xa-air-fn-valord air-fn))
+         (blks (xa-air-fn-blocks air-fn)) (nb (xa-air-v-nblks blks))
+         (m0 (xa-be-x64-imm-seed-vt valord valtbl (map)))
+         (m1 (xa-be-x64-imm-seed-blks blks 0 nb m0))
+         (m2 (xa-be-x64-imm-prop-loop blks nb (xa-air-fn-blkidx air-fn) m1 4))
+         (bad0 (xa-be-x64-imm-bad-vids valord m2 vmap (map)))
+         (bad1 (xa-be-x64-imm-bad-vids (map-keys valtbl) m2 vmap bad0))
+         (bad2 (xa-be-x64-imm-bad-vids (map-keys vmap) m2 vmap bad1)))
+    (xa-be-x64-imm-to-vids (map-keys m2) vmap bad2 (map))))
+
+;; Mark every physical `(gc-slot k)` that is assigned ANY interval across the entire function not proven immediate in `imm-m`.
+;; A slot absent from `nonimm-slot-m` is initialized to `nil` at entry and can only ever receive immediate values anywhere in the function.
+(def- xa-be-x64-nonimm-gc-slots (ivs loc-map imm-m nonimm-m)
+  (if (null ivs) nonimm-m
+    (let* ((vid (vec-ref (car ivs) 0))
+           (loc (get loc-map vid))
+           (m1 (if (and (xa-air-ra-gc-slot-p loc) (not (has imm-m vid)))
+                 (put nonimm-m (nth 1 loc) t) nonimm-m)))
+      (xa-be-x64-nonimm-gc-slots (cdr ivs) loc-map imm-m m1))))
+
+;; Mark every physical `(gc-slot k)` written inside `(lo, hi]` that may ever hold a heap pointer (`nonimm-slot-m`) into `wr-m`.
+(def- xa-be-x64-written-gc-in-loop (ivs lo hi loc-map nonimm-slot-m wr-m)
   (if (null ivs)
     wr-m
     (let* ((iv (car ivs))
+           (vid (vec-ref iv 0))
            (s (vec-ref iv 2)))
       (if (and (fx> s lo) (fx<= s hi))
-        (let ((loc (get loc-map (vec-ref iv 0))))
-          (if (xa-air-ra-gc-slot-p loc)
-            (xa-be-x64-written-gc-in-loop (cdr ivs) lo hi loc-map (put wr-m (nth 1 loc) t))
-            (xa-be-x64-written-gc-in-loop (cdr ivs) lo hi loc-map wr-m)))
-        (xa-be-x64-written-gc-in-loop (cdr ivs) lo hi loc-map wr-m)))))
+        (let ((loc (get loc-map vid)))
+          (if (and (xa-air-ra-gc-slot-p loc) (has nonimm-slot-m (nth 1 loc)))
+            (xa-be-x64-written-gc-in-loop (cdr ivs) lo hi loc-map nonimm-slot-m (put wr-m (nth 1 loc) t))
+            (xa-be-x64-written-gc-in-loop (cdr ivs) lo hi loc-map nonimm-slot-m wr-m)))
+        (xa-be-x64-written-gc-in-loop (cdr ivs) lo hi loc-map nonimm-slot-m wr-m)))))
 
 ;; Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
-;; ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to that GC slot.
+;; ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to a GC slot that may hold a heap pointer.
 (def xa-be-x64-backedge-scrub-locs (bref air-fn ctx)
   (let* ((fr (at ctx 4))
          (ra-res (at ctx 5))
@@ -128,7 +283,9 @@
                   nil
                   (let* ((ivs (xa-air-ra-ivinfo-ivs ivinfo))
                          (loc-map (at ctx 2))
-                         (wr-m (xa-be-x64-written-gc-in-loop ivs t-pos loop-end loc-map (map))))
+                         (imm-m (xa-be-x64-imm-vid-map air-fn (at ctx 3)))
+                         (nonimm-m (xa-be-x64-nonimm-gc-slots ivs loc-map imm-m (map)))
+                         (wr-m (xa-be-x64-written-gc-in-loop ivs t-pos loop-end loc-map nonimm-m (map))))
                     (if (fx= (map-len wr-m) 0)
                       nil
                       (let* ((live0 (xa-be-x64-live-gc-at-ivs ivs t-pos loc-map (map)))

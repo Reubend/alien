@@ -2215,8 +2215,18 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       }
     );
     const auto rr = al_if(al_truthy(jit1), [&]() { return al_cons(rt_seen, rt_acc); }, [&]() { return xa_air_m4b_dedup_refs_loop(fn_refs, rt_seen, rt_acc); });
+    const auto afn4b = [&]() -> AlVal {
+      if ((!al_truthy(jit_p)) &&
+        (!al_truthy(jit1)) &&
+        (!al_is_null(kd_ctx)) &&
+        al_is_null(xa_cmod_sandbox_p(mod))) {
+        return xa_air_opt_no_sb2_fn(afn4);
+      } else {
+        return afn4;
+      }
+    }();
     const auto res = xa_be_x64_compile_fn_with_facts_nhr(
-      afn4,
+      afn4b,
       fn_lbl_map,
       data_map,
       mod,
@@ -2338,7 +2348,17 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       meta0,
       nullptr
     );
-    const auto lfuncs = al_nth(int64_t{0}, lr);
+    const auto lfuncs0 = al_nth(int64_t{0}, lr);
+    const auto lfuncs = [&]() -> AlVal {
+      if ((!al_truthy(jit_p)) &&
+        (!(al_truthy(al_nth(int64_t{1}, lr)))) &&
+        (!al_is_null(kd_ctx)) &&
+        al_is_null(xa_cmod_sandbox_p(mod))) {
+        return xa_air_opt_no_sb2_fns(lfuncs0, nullptr);
+      } else {
+        return lfuncs0;
+      }
+    }();
     const auto nogc_fns = xa_air_m4b_union_sets(xa_be_x64_compute_nogc_fns(lfuncs), ptw_nogc);
     const auto nhr_ctx = xa_air_m4b_merge_nhr_ctx(xa_be_x64_mk_nhr_ctx(lfuncs, target), ptw_nhr, target);
     const auto br = xa_air_m4b_par_fused_be_loop(

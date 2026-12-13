@@ -4410,7 +4410,7 @@ private fun xaAirR1LhGroupProf(blocks: List<Any?>, nb: Long, hnm: Any?, ks: Any?
         val bc = bu.second
         val es = xaAirR1LhEdgesScore(edges, pi, pnm, defM, 0L, 0L)
         val gain = sc + es.first
-        val pOk = (chk.first != null && (bc <= 1L || (bc <= 3L && es.first >= 2L)))
+        val pOk = (chk.first != null && sc >= 1L && (bc <= 1L || (bc <= 3L && es.first >= 2L)))
         return xaAirR1LhGroupProf(
             blocks,
             nb,

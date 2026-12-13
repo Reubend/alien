@@ -4148,10 +4148,17 @@ xa_dump_air_mir_sexp_chunks(Forms, M4bP, O2) ->
     end,
     ModData = xa_air_mod_data(Hmod),
     DataMap = xa_air_build_data_map_loop(ModData, #{}),
-    Lmod = xa_air_opt_compile_hmod(nil, Hmod),
+    Lmod0 = xa_air_opt_compile_hmod(nil, Hmod),
+    Lfuncs0 = xa_air_mod_funcs(Lmod0),
+    FnLblMap = xa_air_reg_lifted_lams_loop(Lfuncs0, FnLblMap0, 0),
+    Cmod0b = xa_air_emit_lam_clos(Lfuncs0, FnLblMap, TopFn, Cmod0),
+    Lmod = case (al_truthy(M4bP) andalso
+        al_null(xa_cmod_sandbox_p(Cmod0b)) andalso
+        (not al_truthy(xa_air_m4b_mod_uses_jit_p(Lmod0, xa_air_rt_collect_bclo_refs(Lmod0, Cmod0b))))) of
+        true -> xa_air_opt_no_sb2_mod(Lmod0);
+        false -> Lmod0
+    end,
     Lfuncs = xa_air_mod_funcs(Lmod),
-    FnLblMap = xa_air_reg_lifted_lams_loop(Lfuncs, FnLblMap0, 0),
-    Cmod0b = xa_air_emit_lam_clos(Lfuncs, FnLblMap, TopFn, Cmod0),
     Sh = xa_air_print_mod(Hmod),
     Sl = xa_air_print_mod(Lmod),
     ProductionP = case al_truthy(M4bP) of true -> O2; false -> nil end,

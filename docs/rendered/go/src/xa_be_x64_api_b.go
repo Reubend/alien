@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 201 fns, 0 structs | 4 effectful]
+// [Alien pure view (go) | 207 fns, 0 structs | 4 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1869,26 +1869,136 @@ func xaBeX64R1wPreservesVk1P(ins any, okVal any, okI64 any, gb any, decM any) an
 	}
 }
 
+// Strict positive allowlist of runtime helpers proven disjoint from both `xav-rt-i64-unbox-p` and `xav-rt-nonfx-ret-p`
+// AND never inline-expanded by `xa-be-x64-emit-call-rt` (`src/xa_be_x64_isel_a2.aln`, which only inlines
+// `rt_w1d_{in_nursery,vec_writable,hash_seed}`), so every allowlisted site emits `(9 rt-name)` and `xav-amir-call-post-st`
+// unconditionally assigns `vkind = 1, nfx = 0` to its `"val"` return in `rax`.
+// local
+func xaBeX64R1wRtVk1P(tgt any) any {
+	return alAnd(
+		stringp(tgt),
+		func() any {
+			return func() any {
+				__xar_case_k := tgt
+				switch __xar_case_k {
+				case "rt_b_bytes_skip_ws", "rt_b_bytes_scan_atom", "rt_b_bytes_find_byte", "rt_b_bytes_find_byte_in", "rt_b_bytes_find_html_special", "rt_b_len", "rt_b_vec_len", "rt_b_str_len", "rt_b_map_len", "rt_b_at", "rt_b_vec_ref", "rt_b_car", "rt_b_cdr", "rt_b_nth", "rt_b_map_get", "rt_b_map_get_id_sub", "rt_b_map_get_sym_raw", "rt_b_map_has_sym_raw", "rt_b_map_get_str_sub", "rt_add2", "rt_sub2", "rt_mul2", "rt_div2", "rt_mod2", "rt_neg", "rt_add2_fold", "rt_sub2_fold", "rt_mul2_fold", "rt_i64_to_val", "rt_u64_to_val", "rt_str_range_to_sym", "rt_str_range_to_str":
+					return true
+				default:
+					return nil
+				}
+			}()
+		},
+	)
+}
+
+// True when string `s` ends with `"$f64"` (f64-ABI callee whose `ret-vk` is raw `2` in `xav-amir-call-post-st`).
+// local
+func xaBeX64R1wF64abiP(s any) any {
+	return alAnd(
+		stringp(s),
+		func() any {
+			return alAnd((alLen(s) >= 4), func() any { return stringEqAt(s, alWrap((alLen(s) - 4)), "$f64") })
+		},
+	)
+}
+
+// True when `tgt` is in the caller's `ipra-m` map (IPRA call where `rdx/rcx/r8` do not receive `vkind = 1` in IRV).
+// local
+func xaBeX64R1wIpraTgtP(tgt any, ipraM any) any {
+	return (stringp(tgt) && (!(ipraM == nil)) && alHas(ipraM, tgt))
+}
+
+// Seed all leading `"val"` destinations `0..3` of a non-IPRA, non-`$f64` `mv-exact` direct user call into `ok-val`
+// (`rax/rdx/rcx/r8` all receive `vkind = 1, nfx = 0` in `xav-amir-call-post-st` without `mov $7` / `cmovge`).
+// local
+func xaBeX64R1wSeedMvVals(ds any, idx any, okVal any) any {
+	if ((ds == nil) || (idx >= 4)) {
+		return okVal
+	} else {
+		d := alHead(ds)
+		if alEqual(alStr(xaAirVDstType(d)), "val") {
+			return xaBeX64R1wSeedMvVals(alTail(ds), alWrap((idx + 1)), alPut(okVal, xaAirVDstName(d), true))
+		} else {
+			return okVal
+		}
+	}
+}
+
+// True when `ins` is a `call`/`call.u`/`call.clo`/`call.rt` whose `"val"` dst in `rax` unconditionally gets `vkind = 1, nfx = 0`.
+// local
+func xaBeX64R1wCallVk1P(op any, as any, ipraM any) any {
+	if alEqual(op, "call.clo") {
+		return true
+	} else if (alEqual(op, "call") || alEqual(op, "call.u")) {
+		tgt := func() any { if pairp(as) { return xaAirVCalleeName(as) }; return nil }()
+		return (stringp(tgt) &&
+			(!alTruthy(xaBeX64R1wF64abiP(tgt))) &&
+			((!(alTruthy(xaBeX64R1wIpraTgtP(tgt, ipraM)))) || (!((alGet(ipraM, tgt) & 1) == 0))))
+	} else if alEqual(op, "call.rt") {
+		tgt := func() any { if pairp(as) { return xaAirVCalleeName(as) }; return nil }()
+		return alAnd(
+			xaBeX64R1wRtVk1P(tgt),
+			func() any {
+				return ((!(alTruthy(xaBeX64R1wIpraTgtP(tgt, ipraM)))) || (!((alGet(ipraM, tgt) & 1) == 0)))
+			},
+		)
+	} else {
+		return nil
+	}
+}
+
+// True when a multi-dst `mv-exact` direct call guarantees `vkind = 1, nfx = 0` on `rax/rdx/rcx/r8` in `xav-amir-call-post-st`.
+// local
+func xaBeX64R1wMvCallVk1P(op any, as any, attrs any, ipraM any) any {
+	return alAnd(
+		(alEqual(op, "call") || alEqual(op, "call.u")),
+		func() any {
+			return alAnd(
+				(!(xaAirVGetAttr(attrs, "mv-exact") == nil)),
+				func() any {
+					return alAnd(
+						pairp(as),
+						func() any {
+							return func() any {
+								tgt := xaAirVCalleeName(as)
+								return (stringp(tgt) &&
+									(!(alEqual(tgt, "rt_b_funcall"))) &&
+									(!alTruthy(xaBeX64R1wF64abiP(tgt))) &&
+									(!(alTruthy(xaBeX64R1wIpraTgtP(tgt, ipraM)))))
+							}()
+						},
+					)
+				},
+			)
+		},
+	)
+}
+
 // Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s
 // and BigInt `h.const` immediates outside 61-bit fixnum range, which lower to static `xbig_*` loads with `nfx = 1`).
 // local
-func xaBeX64R1wVk1SeedInsts(insts any, j any, n any, vmap any, locMap any, okVal any, okI64 any) any {
+func xaBeX64R1wVk1SeedInsts(insts any, j any, n any, vmap any, locMap any, ipraM any, okVal any, okI64 any) any {
 	if (j >= n) {
 		return alCons(okVal, okI64)
 	} else {
 		ins := alVecRef(insts, j)
 		ds := xaAirInstDsts(ins)
 		op := alStr(xaAirInstOp(ins))
+		as := xaAirInstArgs(ins)
 		d0 := func() any { if pairp(ds) { return xaAirVDstName(alHead(ds)) }; return nil }()
 		dt := func() any { if pairp(ds) { return alStr(xaAirVDstType(alHead(ds))) }; return "" }()
 		ov1 := func() any {
-			if ((!(d0 == nil)) &&
+			if (pairp(ds) &&
+				pairp(alTail(ds)) &&
+				alTruthy(xaBeX64R1wMvCallVk1P(op, as, xaAirInstAttrs(ins), ipraM))) {
+				return xaBeX64R1wSeedMvVals(ds, 0, okVal)
+			} else if ((!(d0 == nil)) &&
 				alEqual(dt, "val") &&
 				((alEqual(op, "h.const") &&
-						pairp(xaAirInstArgs(ins)) &&
-						alEq(xaAirVOpTag(alHead(xaAirInstArgs(ins))), alSym("imm-i")) &&
+						pairp(as) &&
+						alEq(xaAirVOpTag(alHead(as)), alSym("imm-i")) &&
 						alTruthy(func() any {
-							k := xaAirVOpArg1(alHead(xaAirInstArgs(ins)))
+							k := xaAirVOpArg1(alHead(as))
 							return alAnd(
 								numberp(k),
 								func() any {
@@ -1899,14 +2009,15 @@ func xaBeX64R1wVk1SeedInsts(insts any, j any, n any, vmap any, locMap any, okVal
 					alEqual(op, "l.fix.word") ||
 					alEqual(op, "l.select") ||
 					alEqual(op, "h.refine") ||
-					alEqual(op, "l.copy"))) {
+					alEqual(op, "l.copy") ||
+					alTruthy(xaBeX64R1wCallVk1P(op, as, ipraM)))) {
 				return alPut(okVal, d0, true)
 			} else {
 				return okVal
 			}
 		}()
 		oi1 := func() any { if ((!(d0 == nil)) && alEqual(dt, "i64") && (!(alTruthy(xaBeX64R1wRawSpilledP(d0, vmap, locMap))))) { return alPut(okI64, d0, true) }; return okI64 }()
-		return xaBeX64R1wVk1SeedInsts(insts, alWrap((j + 1)), n, vmap, locMap, ov1, oi1)
+		return xaBeX64R1wVk1SeedInsts(insts, alWrap((j + 1)), n, vmap, locMap, ipraM, ov1, oi1)
 	}
 }
 
@@ -1927,21 +2038,24 @@ func xaBeX64R1wVk1SeedPs(ps any, vmap any, locMap any, okVal any, okI64 any) any
 
 // Seed optimistic `(ok-val . ok-i64)` across all `blocks[b..nb)` (never seeding entry or `handler` block params).
 // local
-func xaBeX64R1wVk1SeedBlks(blocks any, b any, nb any, vmap any, locMap any, okVal any, okI64 any) any {
+func xaBeX64R1wVk1SeedBlks(blocks any, b any, nb any, vmap any, locMap any, ipraM any, okVal any, okI64 any) any {
 	if (b >= nb) {
 		return alCons(okVal, okI64)
 	} else {
 		blk := alVecRef(blocks, b)
 		r0 := func() any { if ((b > 0) && (!(alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler"))))) { return xaBeX64R1wVk1SeedPs(xaAirBlkParams(blk), vmap, locMap, okVal, okI64) }; return alCons(okVal, okI64) }()
 		insts := xaAirBlkInsts(blk)
-		r1 := xaBeX64R1wVk1SeedInsts(insts, 0, alLen(insts), vmap, locMap, alHead(r0), alTail(r0))
-		return xaBeX64R1wVk1SeedBlks(blocks, alWrap((b + 1)), nb, vmap, locMap, alHead(r1), alTail(r1))
+		r1 := xaBeX64R1wVk1SeedInsts(insts, 0, alLen(insts), vmap, locMap, ipraM, alHead(r0), alTail(r0))
+		return xaBeX64R1wVk1SeedBlks(blocks, alWrap((b + 1)), nb, vmap, locMap, ipraM, alHead(r1), alTail(r1))
 	}
 }
 
 // Prune any `ok-val` / `ok-i64` destination in `insts[j..n)` whose op no longer proves `vkind = 1, nfx = 0`.
+// Any `tag0` `l.fix.word` whose operand is in `tm0` always produces `vkind = 1, nfx = 0` in the emitted MIR: if its
+// operand stays in `ok-i64`/`gb` it inherits `vkind = 1, nfx = 0`, otherwise `strip-blks` strips `tag0` so it emits
+// `and -8` (which unconditionally produces `vkind = 1, nfx = 0`), preventing one cold raw spill from poisoning a loop.
 // local
-func xaBeX64R1wVk1Insts(insts any, j any, n any, gb any, vmap any, locMap any, rawRegs any, decM any, okVal any, okI64 any) any {
+func xaBeX64R1wVk1Insts(insts any, j any, n any, gb any, vmap any, locMap any, rawRegs any, tm0 any, decM any, okVal any, okI64 any) any {
 	if (j >= n) {
 		return alCons(okVal, okI64)
 	} else {
@@ -1954,11 +2068,17 @@ func xaBeX64R1wVk1Insts(insts any, j any, n any, gb any, vmap any, locMap any, r
 		ov1 := func() any {
 			if ((d0 == nil) || (!(alEqual(dt, "val"))) || (!(alHas(okVal, d0)))) {
 				return okVal
-			} else if alEqual(op, "h.const") {
+			} else if (alEqual(op, "h.const") ||
+				alEqual(op, "call") ||
+				alEqual(op, "call.u") ||
+				alEqual(op, "call.clo") ||
+				alEqual(op, "call.rt")) {
 				return okVal
 			} else if alEqual(op, "l.fix.word") {
 				if ((!(alTruthy(xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0")))) ||
-					(pairp(as) && alTruthy(xaBeX64R1wVk1ArgP(alHead(as), okI64, gb)))) {
+					(pairp(as) &&
+						(alTruthy(xaBeX64R1wVk1ArgP(alHead(as), okI64, gb)) ||
+							(alEq(xaAirVOpTag(alHead(as)), alSym("var")) && alHas(tm0, xaAirVOpArg1(alHead(as))))))) {
 					return okVal
 				} else {
 					return alDel(okVal, d0)
@@ -2022,7 +2142,7 @@ func xaBeX64R1wVk1Insts(insts any, j any, n any, gb any, vmap any, locMap any, r
 				return decM
 			}
 		}()
-		return xaBeX64R1wVk1Insts(insts, alWrap((j + 1)), n, gb, vmap, locMap, rawRegs, dec1, ov1, oi1)
+		return xaBeX64R1wVk1Insts(insts, alWrap((j + 1)), n, gb, vmap, locMap, rawRegs, tm0, dec1, ov1, oi1)
 	}
 }
 
@@ -2199,7 +2319,7 @@ func xaBeX64R1wVk1Phis(ps any, idx any, dst any, edges any, gIn any, guards any,
 
 // One greatest-fixpoint prune sweep over `blocks[b..nb)` (enforcing back-edge soundness on loop-header block 0 too).
 // local
-func xaBeX64R1wVk1Blks(blocks any, b any, nb any, incM any, gIn any, guards any, vmap any, locMap any, rawVids any, okVal any, okI64 any) any {
+func xaBeX64R1wVk1Blks(blocks any, b any, nb any, incM any, gIn any, guards any, vmap any, locMap any, rawVids any, tm0 any, okVal any, okI64 any) any {
 	if (b >= nb) {
 		return alCons(okVal, okI64)
 	} else {
@@ -2226,6 +2346,7 @@ func xaBeX64R1wVk1Blks(blocks any, b any, nb any, incM any, gIn any, guards any,
 			vmap,
 			locMap,
 			rawVids,
+			tm0,
 			map[any]any{},
 			alHead(r0),
 			alTail(r0),
@@ -2240,6 +2361,7 @@ func xaBeX64R1wVk1Blks(blocks any, b any, nb any, incM any, gIn any, guards any,
 			vmap,
 			locMap,
 			rawVids,
+			tm0,
 			alHead(r1),
 			alTail(r1),
 		)
@@ -2248,12 +2370,24 @@ func xaBeX64R1wVk1Blks(blocks any, b any, nb any, incM any, gIn any, guards any,
 
 // Greatest fixpoint computing `ok-i64` (values proven `vkind = 1, nfx = 0` without raw spill loss or unproven ops).
 // local
-func xaBeX64R1wVk1Fix(blocks any, nb any, incM any, gIn any, guards any, vmap any, locMap any, rawVids any, okVal any, okI64 any) any {
-	r := xaBeX64R1wVk1Blks(blocks, 0, nb, incM, gIn, guards, vmap, locMap, rawVids, okVal, okI64)
+func xaBeX64R1wVk1Fix(blocks any, nb any, incM any, gIn any, guards any, vmap any, locMap any, rawVids any, tm0 any, okVal any, okI64 any) any {
+	r := xaBeX64R1wVk1Blks(blocks, 0, nb, incM, gIn, guards, vmap, locMap, rawVids, tm0, okVal, okI64)
 	if ((alLen(alHead(r)) == alLen(okVal)) && (alLen(alTail(r)) == alLen(okI64))) {
 		return alTail(r)
 	} else {
-		return xaBeX64R1wVk1Fix(blocks, nb, incM, gIn, guards, vmap, locMap, rawVids, alHead(r), alTail(r))
+		return xaBeX64R1wVk1Fix(
+			blocks,
+			nb,
+			incM,
+			gIn,
+			guards,
+			vmap,
+			locMap,
+			rawVids,
+			tm0,
+			alHead(r),
+			alTail(r),
+		)
 	}
 }
 
@@ -2515,7 +2649,7 @@ func xaBeX64R1wPtFix(blocks any, nb any, fn any, vtm any, tm any) any {
 // candidates (never globally exempting guarded params), solves path-sensitive forward-intersection guard facts bound
 // strictly to fused `l.and 7 + l.eq/ne 0 + br` edges, and runs a greatest-fixpoint `vkind = 1, nfx = 0` proof over
 // RA's `loc-map`, CSP `save-plan`, instructions, and phi/back-edge joins (including loop-header block 0).
-func xaBeX64R1wParamRaFn(fn any, mfn any, vmap any, ra any, fnLblMap any) any {
+func xaBeX64R1wParamRaFn(fn any, mfn any, vmap any, ra any, fnLblMap any, ipraM any) any {
 	blocks := xaAirFnBlocks(fn)
 	nb := xaAirVNblks(blocks)
 	if ((nb == 0) || (!(alTruthy(xaBeX64R1wPneedP(blocks, 0, nb, 0))))) {
@@ -2548,7 +2682,7 @@ func xaBeX64R1wParamRaFn(fn any, mfn any, vmap any, ra any, fnLblMap any) any {
 				guards := xaBeX64R1wAllGuards(blocks, 0, nb, blkidx, immPm0, ucm, vmap, locMap, nil)
 				gIn := xaBeX64R1wGuardFlow(blocks, nb, blkidx, guards)
 				okV0 := xaBeX64R1wEntryVk1Vals(xaAirFnParams(fn), 0, map[any]any{})
-				seed := xaBeX64R1wVk1SeedBlks(blocks, 0, nb, vmap, locMap, okV0, map[any]any{})
+				seed := xaBeX64R1wVk1SeedBlks(blocks, 0, nb, vmap, locMap, ipraM, okV0, map[any]any{})
 				okI64 := xaBeX64R1wVk1Fix(
 					blocks,
 					nb,
@@ -2558,6 +2692,7 @@ func xaBeX64R1wParamRaFn(fn any, mfn any, vmap any, ra any, fnLblMap any) any {
 					vmap,
 					locMap,
 					rawVids,
+					tm0,
 					alHead(seed),
 					alTail(seed),
 				)
@@ -2640,7 +2775,7 @@ func xaBeX64RaRematOnce(airFn any, fastRaP any, checkP any, target any, nogcFns 
 // remaining `val`-param-derived `tag0` sites and re-allocating once if the iteration bound `rem` is exhausted.
 // local
 func xaBeX64R1wPostRaFix(airFn any, mir any, ra any, fastRaP any, checkP any, target any, nogcFns any, ipraM any, fnLblMap any, rem any) any {
-	nfn := xaBeX64R1wParamRaFn(airFn, nth(0, mir), nth(1, mir), ra, fnLblMap)
+	nfn := xaBeX64R1wParamRaFn(airFn, nth(0, mir), nth(1, mir), ra, fnLblMap, ipraM)
 	if (nfn == nil) {
 		return []any{airFn, mir, ra}
 	} else if (rem <= 0) {

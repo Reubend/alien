@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 26 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 34 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -117,6 +117,31 @@ func alLen(v any) int64 {
 		return n
 	default:
 		return 0
+	}
+}
+func alStr(x any) string {
+	switch v := x.(type) {
+	case string:
+		return v
+	case int64:
+		if v == 0 { return "0" }
+		neg := v < 0
+		var u uint64
+		if neg { u = uint64(-v) } else { u = uint64(v) }
+		var buf [20]byte
+		i := len(buf)
+		for u > 0 { i--; buf[i] = byte('0' + u%10); u /= 10 }
+		if neg { i--; buf[i] = '-' }
+		return string(buf[i:])
+	case int:
+		return alStr(int64(v))
+	case bool:
+		if v { return "t" }
+		return "nil"
+	case nil:
+		return "nil"
+	default:
+		return ""
 	}
 }
 func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
@@ -695,5 +720,194 @@ func xaAirOptPtwOrderDump(src any) any {
 			xaAirPrintMod(xaAirMkMod(nm, md, mo, at)),
 		}
 	}
+}
+
+// Collect `sb-m` (`var -> t` for `(l.tc.load (type i64) (sym sandbox))`) and `cmp-m` (`var -> 'f|'t` for `==2` / `!=2`).
+// local
+func xaAirNosb2ScanInsts(insts any, i int64, n int64, sbM any, cmpM any) any {
+	if (i >= n) {
+		return alCons(sbM, cmpM)
+	} else {
+		ins := alVecRef(insts, i)
+		op := alStr(xaAirInstOp(ins))
+		ds := xaAirInstDsts(ins)
+		as := xaAirInstArgs(ins)
+		if (pairp(ds) && (alTail(ds) == nil) && alTruthy(xaAirOptLicmSandboxTcP(op, as))) {
+			return xaAirNosb2ScanInsts(
+				insts,
+				alWrap((i + 1)),
+				n,
+				alPut(sbM, xaAirVDstName(alHead(ds)), true),
+				cmpM,
+			)
+		} else if (pairp(ds) &&
+			(alTail(ds) == nil) &&
+			(alEqual(op, "l.eq") || alEqual(op, "l.ne")) &&
+			pairp(as) &&
+			pairp(alTail(as)) &&
+			(alTail(alTail(as)) == nil) &&
+			alTruthy(func() any {
+				a0 := nth(0, as)
+				a1 := nth(1, as)
+				return ((alEq(xaAirVOpTag(a0), alSym("var")) &&
+						alHas(sbM, xaAirVOpArg1(a0)) &&
+						alEq(xaAirVOpTag(a1), alSym("imm-i")) &&
+						alEqual(xaAirVOpArg1(a1), 2)) ||
+					(alEq(xaAirVOpTag(a1), alSym("var")) &&
+						alHas(sbM, xaAirVOpArg1(a1)) &&
+						alEq(xaAirVOpTag(a0), alSym("imm-i")) &&
+						alEqual(xaAirVOpArg1(a0), 2)))
+			}())) {
+			return xaAirNosb2ScanInsts(
+				insts,
+				alWrap((i + 1)),
+				n,
+				sbM,
+				alPut(cmpM, xaAirVDstName(alHead(ds)), func() any { if alEqual(op, "l.eq") { return alSym("f") }; return true }()),
+			)
+		} else {
+			return xaAirNosb2ScanInsts(insts, alWrap((i + 1)), n, sbM, cmpM)
+		}
+	}
+}
+
+// Scan all blocks of a function for `sandbox == 2` / `sandbox != 2` comparisons (two passes handle reverse block order).
+// local
+func xaAirNosb2ScanBlks(blks any, b int64, nb int64, sbM any, cmpM any) any {
+	if (b >= nb) {
+		return alCons(sbM, cmpM)
+	} else {
+		is := xaAirBlkInsts(alVecRef(blks, b))
+		r := xaAirNosb2ScanInsts(is, 0, alLen(is), sbM, cmpM)
+		return xaAirNosb2ScanBlks(blks, alWrap((b + 1)), nb, alHead(r), alTail(r))
+	}
+}
+
+// Rewrite `l.eq/l.ne sb 2` instructions to constant comparisons (`0 == 1` / `0 == 0`) for any non-branch uses (e.g. `l.select`).
+// local
+func xaAirNosb2RwInsts(insts any, i int64, n int64, cmpM any, acc any, chg any) any {
+	if (i >= n) {
+		return alCons(xaAirListToVec(reverse(acc)), chg)
+	} else {
+		ins := alVecRef(insts, i)
+		ds := xaAirInstDsts(ins)
+		k := func() any { if (pairp(ds) && (alTail(ds) == nil)) { return alGet(cmpM, xaAirVDstName(alHead(ds))) }; return nil }()
+		if (k == nil) {
+			return xaAirNosb2RwInsts(insts, alWrap((i + 1)), n, cmpM, alCons(ins, acc), chg)
+		} else {
+			nins := xaAirMkInst(
+				ds,
+				"l.eq",
+				[]any{
+					[]any{alSym("imm-i"), 0},
+					[]any{alSym("imm-i"), func() any { if alEq(k, true) { return 0 }; return 1 }()},
+				},
+				xaAirInstAttrs(ins),
+				xaAirInstSrc(ins),
+				xaAirInstFacts(ins),
+			)
+			return xaAirNosb2RwInsts(insts, alWrap((i + 1)), n, cmpM, alCons(nins, acc), true)
+		}
+	}
+}
+
+// Rewrite `(br c t-tgt f-tgt)` to `(jump f-tgt)` / `(jump t-tgt)` when `c` is in `cmp-m` (strict 3-arg `br` arity check).
+// local
+func xaAirNosb2RwTerm(tm any, cmpM any) any {
+	if ((tm == nil) || (!(alEqual(alStr(xaAirTermOp(tm)), "br")))) {
+		return alCons(tm, nil)
+	} else {
+		as := xaAirTermArgs(tm)
+		ok3 := (pairp(as) &&
+			pairp(alTail(as)) &&
+			pairp(alTail(alTail(as))) &&
+			(alTail(alTail(alTail(as))) == nil))
+		c := func() any { if alTruthy(ok3) { return alHead(as) }; return nil }()
+		k := func() any { if ((!(c == nil)) && alEq(xaAirVOpTag(c), alSym("var"))) { return alGet(cmpM, xaAirVOpArg1(c)) }; return nil }()
+		if (k == nil) {
+			return alCons(tm, nil)
+		} else {
+			return alCons(xaAirMkTerm(
+				"jump",
+				[]any{func() any { if alEq(k, true) { return nth(1, as) }; return nth(2, as) }()},
+				xaAirTermSrc(tm),
+				xaAirTermAttrs(tm),
+			), true)
+		}
+	}
+}
+
+// Rewrite all blocks of `fn` using `cmp-m`.
+// local
+func xaAirNosb2RwBlks(blks any, b int64, nb int64, cmpM any, acc any, chg any) any {
+	if (b >= nb) {
+		return alCons(xaAirListToVec(reverse(acc)), chg)
+	} else {
+		blk := alVecRef(blks, b)
+		is := xaAirBlkInsts(blk)
+		ri := xaAirNosb2RwInsts(is, 0, alLen(is), cmpM, nil, nil)
+		rt := xaAirNosb2RwTerm(xaAirBlkTerm(blk), cmpM)
+		c1 := alOr(alTail(ri), func() any { return alTail(rt) })
+		nb1 := func() any {
+			if alTruthy(c1) {
+				return xaAirMkBlk(
+					b,
+					xaAirBlkName(blk),
+					xaAirBlkParams(blk),
+					alHead(ri),
+					alHead(rt),
+					xaAirBlkAttrs(blk),
+				)
+			} else {
+				return blk
+			}
+		}()
+		return xaAirNosb2RwBlks(
+			blks,
+			alWrap((b + 1)),
+			nb,
+			cmpM,
+			alCons(nb1, acc),
+			alOr(chg, func() any { return c1 }),
+		)
+	}
+}
+
+// Fold `(l.tc.load sandbox) == 2` -> false in one AIR-L function, then clean up CFG & dead code.
+func xaAirOptNoSb2Fn(fn any) any {
+	blks := xaAirFnBlocks(fn)
+	nb := alLen(blks)
+	s0 := xaAirNosb2ScanBlks(blks, 0, nb, map[any]any{}, map[any]any{})
+	s1 := func() any { if (alLen(alHead(s0)) == 0) { return s0 }; return xaAirNosb2ScanBlks(blks, 0, nb, alHead(s0), alTail(s0)) }()
+	cmpM := alTail(s1)
+	if (alLen(cmpM) == 0) {
+		return fn
+	} else {
+		rw := xaAirNosb2RwBlks(blks, 0, nb, cmpM, nil, nil)
+		if (!alTruthy(alTail(rw))) {
+			return fn
+		} else {
+			return xaAirOptLCfgDce(xaAirOptRebuildFn(fn, alHead(rw)))
+		}
+	}
+}
+
+// Fold `(l.tc.load sandbox) == 2` -> false across a list of AIR-L functions.
+func xaAirOptNoSb2Fns(fns any, acc any) any {
+	if (fns == nil) {
+		return reverse(acc)
+	} else {
+		return xaAirOptNoSb2Fns(alTail(fns), alCons(xaAirOptNoSb2Fn(alHead(fns)), acc))
+	}
+}
+
+// Public entry: fold unreachable `sandbox == 2` checks across a non-JIT, non-sandbox AIR-L module.
+func xaAirOptNoSb2Mod(lmod any) any {
+	return xaAirMkMod(
+		xaAirModName(lmod),
+		xaAirModData(lmod),
+		xaAirOptNoSb2Fns(xaAirModFuncs(lmod), nil),
+		xaAirModAttrs(lmod),
+	)
 }
 

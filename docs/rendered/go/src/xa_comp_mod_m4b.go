@@ -1616,8 +1616,9 @@ func xaAirM4bParFusedStreamLoop(hfuncs any, dataKinds any, fnLblMap any, dataMap
 			},
 		)
 		rr := func() any { if alTruthy(jit1) { return alCons(rtSeen, rtAcc) }; return xaAirM4bDedupRefsLoop(fnRefs, rtSeen, rtAcc) }()
+		afn4b := func() any { if ((!alTruthy(jitP)) && (!alTruthy(jit1)) && (!(kdCtx == nil)) && (xaCmodSandboxP(mod) == nil)) { return xaAirOptNoSb2Fn(afn4) }; return afn4 }()
 		res := xaBeX64CompileFnWithFactsNhr(
-			afn4,
+			afn4b,
 			fnLblMap,
 			dataMap,
 			mod,
@@ -1739,7 +1740,17 @@ func xaAirM4bParFusedChunkLoopMeta(hfuncs any, dataKinds any, fnLblMap any, data
 			meta0,
 			nil,
 		)
-		lfuncs := nth(0, lr)
+		lfuncs0 := nth(0, lr)
+		lfuncs := func() any {
+			if ((!alTruthy(jitP)) &&
+				(!(alTruthy(nth(1, lr)))) &&
+				(!(kdCtx == nil)) &&
+				(xaCmodSandboxP(mod) == nil)) {
+				return xaAirOptNoSb2Fns(lfuncs0, nil)
+			} else {
+				return lfuncs0
+			}
+		}()
 		nogcFns := xaAirM4bUnionSets(xaBeX64ComputeNogcFns(lfuncs), ptwNogc)
 		nhrCtx := xaAirM4bMergeNhrCtx(xaBeX64MkNhrCtx(lfuncs, target), ptwNhr, target)
 		br := xaAirM4bParFusedBeLoop(lfuncs, fnLblMap, dataMap, mod, sst, sdefs, target, nogcFns, nhrCtx)

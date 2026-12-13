@@ -1263,8 +1263,9 @@ private func xaAirM4bParFusedStreamLoop(_ hfuncs: Any?, _ dataKinds: Any?, _ fnL
             xaAirM4bAnyFullRuntimeRefP(fnRefs) != nil ||
             (xaAirM4bAnyFullRtUntilP(nbAcc, bcloAcc)) != nil)
         let rr = (jit1 != nil ? (rtSeen, rtAcc) : xaAirM4bDedupRefsLoop(fnRefs, rtSeen, rtAcc))
+        let afn4b = ((!(jitP != nil) && !(jit1 != nil) && kdCtx != nil && xaCmodSandboxP(mod) == nil) ? xaAirOptNoSb2Fn(afn4) : afn4)
         let res = xaBeX64CompileFnWithFactsNhr(
-            afn4,
+            afn4b,
             fnLblMap,
             dataMap,
             mod,
@@ -1383,7 +1384,8 @@ func xaAirM4bParFusedChunkLoopMeta(_ hfuncs: Any?, _ dataKinds: Any?, _ fnLblMap
             meta0,
             nil
         )
-        let lfuncs = nth(0, lr)
+        let lfuncs0 = nth(0, lr)
+        let lfuncs = ((!(jitP != nil) && !((nth(1, lr)) != nil) && kdCtx != nil && xaCmodSandboxP(mod) == nil) ? xaAirOptNoSb2Fns(lfuncs0, nil) : lfuncs0)
         let nogcFns = xaAirM4bUnionSets(xaBeX64ComputeNogcFns(lfuncs), ptwNogc)
         let nhrCtx = xaAirM4bMergeNhrCtx(xaBeX64MkNhrCtx(lfuncs, target), ptwNhr, target)
         let br = xaAirM4bParFusedBeLoop(lfuncs, fnLblMap, dataMap, mod, sst, sdefs, target, nogcFns, nhrCtx)

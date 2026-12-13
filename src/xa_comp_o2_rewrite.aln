@@ -2270,7 +2270,7 @@
            (sc (car bu)) (bc (cdr bu))
            (es (xa-air-r1-lh-edges-score edges pi pnm def-m 0 0))
            (gain (fx+ sc (car es)))
-           (p-ok (and (car chk) (or (fx<= bc 1) (and (fx<= bc 3) (fx>= (car es) 2))))))
+           (p-ok (and (car chk) (fx>= sc 1) (or (fx<= bc 1) (and (fx<= bc 3) (fx>= (car es) 2))))))
       (xa-air-r1-lh-group-prof blocks nb hnm (cdr ks) cand-m edges def-m (fx+ tot-gain gain) (and ok-all p-ok)))))
 
 (def- xa-air-r1-lh-build-rmaps (ks cand-m vt taken rmap pmap)

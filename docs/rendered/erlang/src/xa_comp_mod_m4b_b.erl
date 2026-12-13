@@ -526,13 +526,17 @@ xa_air_m4b_stage1_user_mt_fpc(Forms, CapsStr, Shk, Pure, O2, MtOpts, PreemptP, F
     FnLblMap_2 = al_nth(0, ResPr),
     Cmod0b_2 = al_nth(1, ResPr),
     DataMap_2 = al_nth(2, ResPr),
-    Lmod_2 = al_nth(3, ResPr),
+    Lmod0 = al_nth(3, ResPr),
+    BcloRefs0 = xa_air_rt_collect_bclo_refs(Lmod0, Cmod0b_2),
+    UsesJitP = xa_air_m4b_mod_uses_jit_p(Lmod0, BcloRefs0),
+    Lmod_2 = case ((not al_truthy(UsesJitP)) andalso al_null(xa_cmod_sandbox_p(Cmod0b_2))) of
+        true -> xa_air_opt_no_sb2_mod(Lmod0);
+        false -> Lmod0
+    end,
     _Verify = case al_truthy(VerifyP) of
         true -> xa_air_m4b_verify_user(Lmod_2);
         false -> true
     end,
-    BcloRefs0 = xa_air_rt_collect_bclo_refs(Lmod_2, Cmod0b_2),
-    UsesJitP = xa_air_m4b_mod_uses_jit_p(Lmod_2, BcloRefs0),
     [TopFn, FnLblMap_2, Cmod0b_2, DataMap_2, Lmod_2, UsesJitP, BcloRefs0].
 
 %% Abort before emission if user AIR violates the module verifier's unprivileged rules.
@@ -929,17 +933,36 @@ xa_air_m4b_pre_jit_p(Cmod0) ->
         end
     end.
 
-%% Check whether an AIR operand list contains an `imm-sym` referencing any JIT/sandbox runtime routine or closure.
+%% Check whether an AIR operand list contains an `imm-sym` (including nested `blk-ref`/`sw-arm` args) referencing any
+%% JIT/sandbox runtime routine, closure, or AIR-H sandbox builtin name.
 xa_air_m4b_ops_jit_p(Ops) ->
     case (Ops =:= nil orelse Ops =:= []) of
         true -> nil;
         false ->
             O = al_car(Ops),
-            case ((is_list(O) andalso O =/= []) andalso
-                (al_car(O) =:= 'imm-sym') andalso
-                al_truthy(xa_air_m4b_full_runtime_ref_p(al_str(al_nth(1, O))))) of
+            Tg = case (is_list(O) andalso O =/= []) of
+                true -> al_car(O);
+                false -> nil
+            end,
+            case ((Tg =:= 'imm-sym') andalso
+                al_truthy(begin
+                    S = al_str(al_nth(1, O)),
+                    case xa_air_m4b_full_runtime_ref_p(S) of
+                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                        _ ->
+                            ((S =:= "xa-jit-sandbox") orelse
+                                (S =:= "xa-jit-sandbox-stats") orelse
+                                (S =:= "xa-jit-sandbox-isolated"))
+                    end
+                end)) of
                 true -> true;
-                false -> xa_air_m4b_ops_jit_p(al_cdr(Ops))
+                false -> case (Tg =:= 'blk-ref') of
+                    true -> xa_air_m4b_ops_jit_p(xa_append_fast(al_nth(2, O), al_cdr(Ops)));
+                    false -> case (Tg =:= 'sw-arm') of
+                        true -> xa_air_m4b_ops_jit_p(al_cons(al_nth(2, O), al_cdr(Ops)));
+                        false -> xa_air_m4b_ops_jit_p(al_cdr(Ops))
+                    end
+                end
             end
     end.
 
@@ -1798,76 +1821,99 @@ xa_air_m4b_finish_hmod_par(Cmod0, TopFn, Prof, Hfuncs, ModData, Chk) ->
                 _ ->
                     xa_air_m4b_any_full_runtime_ref_p(BcloRefs0)
             end,
-            JitNoteP = xa_air_m4b_jit_note_p(UsesJitP, Cmodp),
-            CmodRt0 = xa_cmod_upd(Cmodp, ':id', (Id0 + ((KUser + 3) * 10000000))),
-            S2 = xa_air_m4b_stage2_rt_prep_tbl(
-                URefs,
-                CmodRt0,
-                UsesJitP,
-                BcloRefs0,
-                QsRoots,
-                JitNoteP,
-                nil,
-                true,
-                BcloTbl
-            ),
-            Cmod0d = al_nth(0, S2),
-            Sst2 = al_nth(1, S2),
-            BcloRefs = al_nth(2, S2),
-            JitSyms = al_nth(3, S2),
-            Pos0 = al_car(Sst2),
-            Pad0 = xa_align32_pad(Pos0),
-            Pos0a = al_wrap((Pos0 + Pad0)),
-            Acc0a = xa_push_nops(Pad0, al_nth(2, Sst2)),
-            Fpr = xa_par_merge_chunks_opts(
-                UserResVec,
-                0,
-                Cmod0d,
-                4194304,
-                Pos0a,
-                al_nth(1, Sst2),
-                Acc0a,
-                xa_cmod_xcmcold(Cmod0d),
-                xa_cmod_xcmsyms(Cmod0d),
-                xa_cmod_xcmsymord(Cmod0d),
-                xa_cmod_xcmstrs(Cmod0d),
-                xa_cmod_xcmstrord(Cmod0d),
-                xa_cmod_xcmbigs(Cmod0d),
-                xa_cmod_xcmbigord(Cmod0d),
-                xa_cmod_xcmquos(Cmod0d),
-                xa_cmod_xcmdata(Cmod0d),
-                true
-            ),
-            Cmod1a = xa_cmod_upd(al_car(Fpr), ':code', nil),
-            Cmod1 = case (TopCres =:= nil orelse TopCres =:= []) of
-                true -> Cmod1a;
-                false -> xa_air_merge_chunk_cmod(TopCres, Cmod1a)
-            end,
-            Sst3 = al_cdr(Fpr),
-            Iq = xa_air_m4b_compile_init_program_qs(Cmod1, TopFn, Sst3),
-            Ipr = al_car(Iq),
-            Modf = al_car(Ipr),
-            Sstf0 = al_cdr(Ipr),
-            Sstf = case (TopCres =:= nil orelse TopCres =:= []) of
-                true -> Sstf0;
-                false -> xa_air_append_chunk_code(TopCres, 4194304, Sstf0)
-            end,
-            BcloRefsF = case al_truthy(UsesJitP) of
-                true -> BcloRefs;
-                false -> xa_air_m4b_merge_bclos(BcloRefs, xa_air_m4b_cmod_bclos_tbl(Modf, BcloTbl))
-            end,
-            Udata = xa_air_m4b_user_data_qs(Modf, al_cdr(Iq)),
-            Rtdata = xa_air_m4b_rt_data_for_live_tbl(BcloRefsF, JitSyms, UsesJitP, Sstf, Udata, BcloTbl),
-            xa_dwarf_finish_elf(
-                Modf,
-                Sstf,
-                Rtdata,
-                Udata,
-                case al_truthy(JitNoteP) of
-                    true -> ("M4B_X64_" ++ "JIT_V01");
-                    false -> nil
-                end
-            )
+            case ((not al_truthy(PreJitP)) andalso al_truthy(UsesJitP) andalso al_null(xa_cmod_sandbox_p(Cmodp))) of
+                true ->
+                    WoptsJ = [true, Prof, nil, Target, KdCtx, PtwFacts],
+                    UTasksJ = xa_air_m4b_mk_hfn_tasks(
+                        UChunks,
+                        0,
+                        Id0,
+                        Cmodw,
+                        DataKinds,
+                        FnLblMap,
+                        DataMap,
+                        TopFn,
+                        WoptsJ,
+                        hfn,
+                        nil
+                    ),
+                    TopTaskJ = case (TopHfns =:= nil orelse TopHfns =:= []) of
+                        true -> nil;
+                        false -> [hfn | [(Id0 + ((KUser + 1) * 10000000)), TopHfns, Cmodw, DataKinds, FnLblMap, DataMap, TopFn, WoptsJ]]
+                    end,
+                    xa_air_m4b_finish_unified_jit(Cmodp, TopFn, UTasksJ, TopTaskJ, KUser, Id0, nil);
+                false ->
+                    JitNoteP = xa_air_m4b_jit_note_p(UsesJitP, Cmodp),
+                    CmodRt0 = xa_cmod_upd(Cmodp, ':id', (Id0 + ((KUser + 3) * 10000000))),
+                    S2 = xa_air_m4b_stage2_rt_prep_tbl(
+                        URefs,
+                        CmodRt0,
+                        UsesJitP,
+                        BcloRefs0,
+                        QsRoots,
+                        JitNoteP,
+                        nil,
+                        true,
+                        BcloTbl
+                    ),
+                    Cmod0d = al_nth(0, S2),
+                    Sst2 = al_nth(1, S2),
+                    BcloRefs = al_nth(2, S2),
+                    JitSyms = al_nth(3, S2),
+                    Pos0 = al_car(Sst2),
+                    Pad0 = xa_align32_pad(Pos0),
+                    Pos0a = al_wrap((Pos0 + Pad0)),
+                    Acc0a = xa_push_nops(Pad0, al_nth(2, Sst2)),
+                    Fpr = xa_par_merge_chunks_opts(
+                        UserResVec,
+                        0,
+                        Cmod0d,
+                        4194304,
+                        Pos0a,
+                        al_nth(1, Sst2),
+                        Acc0a,
+                        xa_cmod_xcmcold(Cmod0d),
+                        xa_cmod_xcmsyms(Cmod0d),
+                        xa_cmod_xcmsymord(Cmod0d),
+                        xa_cmod_xcmstrs(Cmod0d),
+                        xa_cmod_xcmstrord(Cmod0d),
+                        xa_cmod_xcmbigs(Cmod0d),
+                        xa_cmod_xcmbigord(Cmod0d),
+                        xa_cmod_xcmquos(Cmod0d),
+                        xa_cmod_xcmdata(Cmod0d),
+                        true
+                    ),
+                    Cmod1a = xa_cmod_upd(al_car(Fpr), ':code', nil),
+                    Cmod1 = case (TopCres =:= nil orelse TopCres =:= []) of
+                        true -> Cmod1a;
+                        false -> xa_air_merge_chunk_cmod(TopCres, Cmod1a)
+                    end,
+                    Sst3 = al_cdr(Fpr),
+                    Iq = xa_air_m4b_compile_init_program_qs(Cmod1, TopFn, Sst3),
+                    Ipr = al_car(Iq),
+                    Modf = al_car(Ipr),
+                    Sstf0 = al_cdr(Ipr),
+                    Sstf = case (TopCres =:= nil orelse TopCres =:= []) of
+                        true -> Sstf0;
+                        false -> xa_air_append_chunk_code(TopCres, 4194304, Sstf0)
+                    end,
+                    BcloRefsF = case al_truthy(UsesJitP) of
+                        true -> BcloRefs;
+                        false -> xa_air_m4b_merge_bclos(BcloRefs, xa_air_m4b_cmod_bclos_tbl(Modf, BcloTbl))
+                    end,
+                    Udata = xa_air_m4b_user_data_qs(Modf, al_cdr(Iq)),
+                    Rtdata = xa_air_m4b_rt_data_for_live_tbl(BcloRefsF, JitSyms, UsesJitP, Sstf, Udata, BcloTbl),
+                    xa_dwarf_finish_elf(
+                        Modf,
+                        Sstf,
+                        Rtdata,
+                        Udata,
+                        case al_truthy(JitNoteP) of
+                            true -> ("M4B_X64_" ++ "JIT_V01");
+                            false -> nil
+                        end
+                    )
+            end
     end.
 
 %% The candidates of `cands` the private screen picked (plan count >= 1).
@@ -2906,7 +2952,7 @@ xa_air_m4b_finish_hmod_chk(Cmod0, TopFn, Prof, InlineP, NoInl, Hmod, VerifyIr, C
     Lfuncs0 = xa_air_mod_funcs(Lmod0),
     FnLblMap = xa_air_reg_lifted_lams_loop(Lfuncs0, FnLblMap0, 0),
     Cmod0b = xa_air_preintern_data_loop(ModData, xa_air_emit_lam_clos(Lfuncs0, FnLblMap, TopFn, Cmod0)),
-    Lmod = case (Prof =:= nil orelse Prof =:= []) of
+    Lmod0b = case (Prof =:= nil orelse Prof =:= []) of
         true -> Lmod0;
         false ->
             xa_air_mk_mod(
@@ -2916,16 +2962,20 @@ xa_air_m4b_finish_hmod_chk(Cmod0, TopFn, Prof, InlineP, NoInl, Hmod, VerifyIr, C
                 xa_air_mod_attrs(Lmod0)
             )
     end,
-    _Verify = case al_truthy(VerifyIr) of
-        true -> xa_air_m4b_verify_user(Lmod);
-        false -> true
-    end,
     BcloTbl = case al_null(al_cdr(OptRes)) of
         true -> xa_air_rt_bclo_table();
         false -> al_cdr(OptRes)
     end,
-    BcloRefs0 = xa_air_m4b_collect_bclo_refs_tbl(Lmod, Cmod0b, BcloTbl),
-    UsesJitP = xa_air_m4b_mod_uses_jit_p(Lmod, BcloRefs0),
+    BcloRefs0 = xa_air_m4b_collect_bclo_refs_tbl(Lmod0b, Cmod0b, BcloTbl),
+    UsesJitP = xa_air_m4b_mod_uses_jit_p(Lmod0b, BcloRefs0),
+    Lmod = case ((not al_truthy(UsesJitP)) andalso al_null(xa_cmod_sandbox_p(Cmod0b))) of
+        true -> xa_air_opt_no_sb2_mod(Lmod0b);
+        false -> Lmod0b
+    end,
+    _Verify = case al_truthy(VerifyIr) of
+        true -> xa_air_m4b_verify_user(Lmod);
+        false -> true
+    end,
     JitNoteP = xa_air_m4b_jit_note_p(UsesJitP, Cmod0b),
     S2 = xa_air_m4b_stage2_rt_opts_tbl(Lmod, Cmod0b, UsesJitP, BcloRefs0, JitNoteP, BcloTbl),
     Cmod0d = al_nth(0, S2),

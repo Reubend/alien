@@ -491,10 +491,15 @@ def xa_air_m4b_stage1_user_mt_fpc(forms, caps_str, shk, pure, o2, mt_opts, preem
     fn_lbl_map = nth(0, res_pr)
     cmod0b = nth(1, res_pr)
     data_map = nth(2, res_pr)
-    lmod = nth(3, res_pr)
+    lmod0 = nth(3, res_pr)
+    bclo_refs0 = xa_air_rt_collect_bclo_refs(lmod0, cmod0b)
+    uses_jit_p = xa_air_m4b_mod_uses_jit_p(lmod0, bclo_refs0)
+    lmod = (
+        xa_air_opt_no_sb2_mod(lmod0)
+        if ((not al_truthy(uses_jit_p)) and (xa_cmod_sandbox_p(cmod0b) is None))
+        else lmod0
+    )
     _verify = (xa_air_m4b_verify_user(lmod) if al_truthy(verify_p) else True)
-    bclo_refs0 = xa_air_rt_collect_bclo_refs(lmod, cmod0b)
-    uses_jit_p = xa_air_m4b_mod_uses_jit_p(lmod, bclo_refs0)
     return [top_fn, fn_lbl_map, cmod0b, data_map, lmod, uses_jit_p, bclo_refs0]
 
 # Abort before emission if user AIR violates the module verifier's unprivileged rules.
@@ -825,16 +830,30 @@ def xa_air_m4b_pre_jit_p(cmod0):
     else:
         return xa_air_m4b_defuns_jit_call_p(xa_cmod_xcmfunord(cmod0), funs0)
 
-# Check whether an AIR operand list contains an `imm-sym` referencing any JIT/sandbox runtime routine or closure.
+# Check whether an AIR operand list contains an `imm-sym` (including nested `blk-ref`/`sw-arm` args) referencing any
+# JIT/sandbox runtime routine, closure, or AIR-H sandbox builtin name.
 def xa_air_m4b_ops_jit_p(ops):
     if (ops is None):
         return None
     else:
         o = head(ops)
-        if (pairp(o) and
-            al_eq(head(o), sym("imm-sym")) and
-            al_truthy(xa_air_m4b_full_runtime_ref_p(str(nth(1, o))))):
+        tg = (head(o) if pairp(o) else None)
+        if (al_eq(tg, sym("imm-sym")) and
+            al_truthy((
+                lambda s:
+                    al_or(
+                        xa_air_m4b_full_runtime_ref_p(s),
+                        lambda: (
+                            al_equal(s, "xa-jit-sandbox") or
+                            (al_equal(s, "xa-jit-sandbox-stats") or al_equal(s, "xa-jit-sandbox-isolated"))
+                        )
+                    )
+            )(str(nth(1, o))))):
             return True
+        elif al_eq(tg, sym("blk-ref")):
+            return xa_air_m4b_ops_jit_p(xa_append_fast(nth(2, o), tail(ops)))
+        elif al_eq(tg, sym("sw-arm")):
+            return xa_air_m4b_ops_jit_p(cons(nth(2, o), tail(ops)))
         else:
             return xa_air_m4b_ops_jit_p(tail(ops))
 
@@ -1536,58 +1555,80 @@ def xa_air_m4b_finish_hmod_par(cmod0, top_fn, prof, hfuncs, mod_data, chk):
             else xa_air_m4b_merge_bclos(chunk_bclos, xa_air_m4b_merge_bclos(md_bclos, cmod_bclos))
         )
         uses_jit_p = (jit_chunks if al_truthy(jit_chunks) else xa_air_m4b_any_full_runtime_ref_p(bclo_refs0))
-        jit_note_p = xa_air_m4b_jit_note_p(uses_jit_p, cmodp)
-        cmod_rt0 = xa_cmod_upd(cmodp, _id, (id0 + ((k_user + 3) * 10000000)))
-        s2 = xa_air_m4b_stage2_rt_prep_tbl(u_refs, cmod_rt0, uses_jit_p, bclo_refs0, qs_roots, jit_note_p, None, True, bclo_tbl)
-        cmod0d = nth(0, s2)
-        sst2 = nth(1, s2)
-        bclo_refs = nth(2, s2)
-        jit_syms = nth(3, s2)
-        pos0 = head(sst2)
-        pad0 = xa_align32_pad(pos0)
-        pos0a = al_wrap((pos0 + pad0))
-        acc0a = xa_push_nops(pad0, nth(2, sst2))
-        fpr = xa_par_merge_chunks_opts(
-            user_res_vec,
-            0,
-            cmod0d,
-            4194304,
-            pos0a,
-            nth(1, sst2),
-            acc0a,
-            xa_cmod_xcmcold(cmod0d),
-            xa_cmod_xcmsyms(cmod0d),
-            xa_cmod_xcmsymord(cmod0d),
-            xa_cmod_xcmstrs(cmod0d),
-            xa_cmod_xcmstrord(cmod0d),
-            xa_cmod_xcmbigs(cmod0d),
-            xa_cmod_xcmbigord(cmod0d),
-            xa_cmod_xcmquos(cmod0d),
-            xa_cmod_xcmdata(cmod0d),
-            True
-        )
-        cmod1a = xa_cmod_upd(head(fpr), _code, None)
-        cmod1 = (cmod1a if (top_cres is None) else xa_air_merge_chunk_cmod(top_cres, cmod1a))
-        sst3 = tail(fpr)
-        iq = xa_air_m4b_compile_init_program_qs(cmod1, top_fn, sst3)
-        ipr = head(iq)
-        modf = head(ipr)
-        sstf0 = tail(ipr)
-        sstf = (sstf0 if (top_cres is None) else xa_air_append_chunk_code(top_cres, 4194304, sstf0))
-        bclo_refs_f = (
-            bclo_refs
-            if al_truthy(uses_jit_p)
-            else xa_air_m4b_merge_bclos(bclo_refs, xa_air_m4b_cmod_bclos_tbl(modf, bclo_tbl))
-        )
-        udata = xa_air_m4b_user_data_qs(modf, tail(iq))
-        rtdata = xa_air_m4b_rt_data_for_live_tbl(bclo_refs_f, jit_syms, uses_jit_p, sstf, udata, bclo_tbl)
-        return xa_dwarf_finish_elf(
-            modf,
-            sstf,
-            rtdata,
-            udata,
-            (("M4B_X64_" + "JIT_V01") if al_truthy(jit_note_p) else None)
-        )
+        if ((not al_truthy(pre_jit_p)) and al_truthy(uses_jit_p) and (xa_cmod_sandbox_p(cmodp) is None)):
+            wopts_j = [True, prof, None, target, kd_ctx, ptw_facts]
+            u_tasks_j = xa_air_m4b_mk_hfn_tasks(u_chunks, 0, id0, cmodw, data_kinds, fn_lbl_map, data_map, top_fn, wopts_j, sym("hfn"), None)
+            top_task_j = (
+                None
+                if (top_hfns is None)
+                else cons(
+                    sym("hfn"),
+                    [
+                        (id0 + ((k_user + 1) * 10000000)),
+                        top_hfns,
+                        cmodw,
+                        data_kinds,
+                        fn_lbl_map,
+                        data_map,
+                        top_fn,
+                        wopts_j
+                    ]
+                )
+            )
+            return xa_air_m4b_finish_unified_jit(cmodp, top_fn, u_tasks_j, top_task_j, k_user, id0, None)
+        else:
+            jit_note_p = xa_air_m4b_jit_note_p(uses_jit_p, cmodp)
+            cmod_rt0 = xa_cmod_upd(cmodp, _id, (id0 + ((k_user + 3) * 10000000)))
+            s2 = xa_air_m4b_stage2_rt_prep_tbl(u_refs, cmod_rt0, uses_jit_p, bclo_refs0, qs_roots, jit_note_p, None, True, bclo_tbl)
+            cmod0d = nth(0, s2)
+            sst2 = nth(1, s2)
+            bclo_refs = nth(2, s2)
+            jit_syms = nth(3, s2)
+            pos0 = head(sst2)
+            pad0 = xa_align32_pad(pos0)
+            pos0a = al_wrap((pos0 + pad0))
+            acc0a = xa_push_nops(pad0, nth(2, sst2))
+            fpr = xa_par_merge_chunks_opts(
+                user_res_vec,
+                0,
+                cmod0d,
+                4194304,
+                pos0a,
+                nth(1, sst2),
+                acc0a,
+                xa_cmod_xcmcold(cmod0d),
+                xa_cmod_xcmsyms(cmod0d),
+                xa_cmod_xcmsymord(cmod0d),
+                xa_cmod_xcmstrs(cmod0d),
+                xa_cmod_xcmstrord(cmod0d),
+                xa_cmod_xcmbigs(cmod0d),
+                xa_cmod_xcmbigord(cmod0d),
+                xa_cmod_xcmquos(cmod0d),
+                xa_cmod_xcmdata(cmod0d),
+                True
+            )
+            cmod1a = xa_cmod_upd(head(fpr), _code, None)
+            cmod1 = (cmod1a if (top_cres is None) else xa_air_merge_chunk_cmod(top_cres, cmod1a))
+            sst3 = tail(fpr)
+            iq = xa_air_m4b_compile_init_program_qs(cmod1, top_fn, sst3)
+            ipr = head(iq)
+            modf = head(ipr)
+            sstf0 = tail(ipr)
+            sstf = (sstf0 if (top_cres is None) else xa_air_append_chunk_code(top_cres, 4194304, sstf0))
+            bclo_refs_f = (
+                bclo_refs
+                if al_truthy(uses_jit_p)
+                else xa_air_m4b_merge_bclos(bclo_refs, xa_air_m4b_cmod_bclos_tbl(modf, bclo_tbl))
+            )
+            udata = xa_air_m4b_user_data_qs(modf, tail(iq))
+            rtdata = xa_air_m4b_rt_data_for_live_tbl(bclo_refs_f, jit_syms, uses_jit_p, sstf, udata, bclo_tbl)
+            return xa_dwarf_finish_elf(
+                modf,
+                sstf,
+                rtdata,
+                udata,
+                (("M4B_X64_" + "JIT_V01") if al_truthy(jit_note_p) else None)
+            )
 
 # The candidates of `cands` the private screen picked (plan count >= 1).
 # local
@@ -2397,7 +2438,7 @@ def xa_air_m4b_finish_hmod_chk(cmod0, top_fn, prof, inline_p, no_inl, hmod, veri
     lfuncs0 = xa_air_mod_funcs(lmod0)
     fn_lbl_map = xa_air_reg_lifted_lams_loop(lfuncs0, fn_lbl_map0, 0)
     cmod0b = xa_air_preintern_data_loop(mod_data, xa_air_emit_lam_clos(lfuncs0, fn_lbl_map, top_fn, cmod0))
-    lmod = (
+    lmod0b = (
         lmod0
         if (prof is None)
         else xa_air_mk_mod(
@@ -2407,10 +2448,15 @@ def xa_air_m4b_finish_hmod_chk(cmod0, top_fn, prof, inline_p, no_inl, hmod, veri
             xa_air_mod_attrs(lmod0)
         )
     )
-    _verify = (xa_air_m4b_verify_user(lmod) if al_truthy(verify_ir) else True)
     bclo_tbl = (xa_air_rt_bclo_table() if (tail(opt_res) is None) else tail(opt_res))
-    bclo_refs0 = xa_air_m4b_collect_bclo_refs_tbl(lmod, cmod0b, bclo_tbl)
-    uses_jit_p = xa_air_m4b_mod_uses_jit_p(lmod, bclo_refs0)
+    bclo_refs0 = xa_air_m4b_collect_bclo_refs_tbl(lmod0b, cmod0b, bclo_tbl)
+    uses_jit_p = xa_air_m4b_mod_uses_jit_p(lmod0b, bclo_refs0)
+    lmod = (
+        xa_air_opt_no_sb2_mod(lmod0b)
+        if ((not al_truthy(uses_jit_p)) and (xa_cmod_sandbox_p(cmod0b) is None))
+        else lmod0b
+    )
+    _verify = (xa_air_m4b_verify_user(lmod) if al_truthy(verify_ir) else True)
     jit_note_p = xa_air_m4b_jit_note_p(uses_jit_p, cmod0b)
     s2 = xa_air_m4b_stage2_rt_opts_tbl(lmod, cmod0b, uses_jit_p, bclo_refs0, jit_note_p, bclo_tbl)
     cmod0d = nth(0, s2)

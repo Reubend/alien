@@ -3531,10 +3531,18 @@ pub fn xa_dump_air_mir_sexp_chunks(forms: Val, m4b_p: Val, o2: Val) -> Val {
     let hmod = (if al_truthy(&(xa_air_err_p(lr))) { panic!("{}", tail(lr)) } else { tail(lr) });
     let mod_data = xa_air_mod_data(hmod);
     let data_map = xa_air_build_data_map_loop(mod_data, HashMap::new());
-    let lmod = xa_air_opt_compile_hmod(None, hmod);
+    let lmod0 = xa_air_opt_compile_hmod(None, hmod);
+    let lfuncs0 = xa_air_mod_funcs(lmod0);
+    let fn_lbl_map = xa_air_reg_lifted_lams_loop(lfuncs0, fn_lbl_map0, 0);
+    let cmod0b = xa_air_emit_lam_clos(lfuncs0, fn_lbl_map, top_fn, cmod0);
+    let lmod = if (al_truthy(&(m4b_p)) &&
+            xa_cmod_sandbox_p(cmod0b).is_none() &&
+            (!(al_truthy(&(xa_air_m4b_mod_uses_jit_p(lmod0, xa_air_rt_collect_bclo_refs(lmod0, cmod0b))))))) {
+        xa_air_opt_no_sb2_mod(lmod0)
+    } else {
+        lmod0
+    };
     let lfuncs = xa_air_mod_funcs(lmod);
-    let fn_lbl_map = xa_air_reg_lifted_lams_loop(lfuncs, fn_lbl_map0, 0);
-    let cmod0b = xa_air_emit_lam_clos(lfuncs, fn_lbl_map, top_fn, cmod0);
     let sh = xa_air_print_mod(hmod);
     let sl = xa_air_print_mod(lmod);
     let production_p = (if al_truthy(&(m4b_p)) { o2 } else { None });

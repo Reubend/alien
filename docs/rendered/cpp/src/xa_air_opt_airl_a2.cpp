@@ -7434,7 +7434,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// Strict positive allowlist for blocks/terminators guaranteed never to dirty `gs:[224]`.
 // local
-[[nodiscard]] AlVal xa_air_ipa_svnm_x64_blks(auto blks, int64_t b, int64_t nb, auto deps) {
+[[nodiscard]] AlVal xa_air_ipa_svnm_x64_blks(auto blks, int64_t b, int64_t nb, auto raw_mv_p, auto deps) {
   if (al_eq(deps, al_sym("bad")) || (b >= nb)) {
     return deps;
   } else {
@@ -7453,7 +7453,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         } else {
           return al_sym("bad");
         }
-      } else if (al_equal(top, "ret") && (xa_list_len(targs) <= int64_t{1})) {
+      } else if (al_equal(top, "ret") &&
+        (xa_list_len(targs) <= (al_truthy(raw_mv_p) ? int64_t{4} : int64_t{1}))) {
         return d1;
       } else if (al_equal(top, "jump") ||
         al_equal(top, "br") ||
@@ -7465,11 +7466,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return al_sym("bad");
       }
     }();
-    return xa_air_ipa_svnm_x64_blks(blks, al_fx_add(b, int64_t{1}), nb, d2);
+    return xa_air_ipa_svnm_x64_blks(blks, al_fx_add(b, int64_t{1}), nb, raw_mv_p, d2);
   }
 }
 
-/// Seed `(clean-m deps-al)` for all non-empty single-value module functions whose direct body cannot dirty `gs:[224]`.
+/// Seed `(clean-m deps-al)` for all non-empty single-value (or `raw-mv` `<= 4` ret) functions whose direct body cannot dirty `gs:[224]`.
 // local
 [[nodiscard]] AlVal xa_air_ipa_svnm_x64_seed(auto fns, auto clean_m, auto deps_al) {
   if (al_is_null(fns)) {
@@ -7477,12 +7478,22 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     const auto fn = al_head(fns);
     const auto nm = al_str(xa_air_fn_name(fn));
+    const auto attrs = xa_air_fn_attrs(fn);
     const auto blks = xa_air_fn_blocks(fn);
     const auto nb = al_len(blks);
-    const auto sv_p = ((nb > int64_t{0}) &&
-      (xa_list_len(xa_air_fn_rets(fn)) <= int64_t{1}) &&
-      (!(al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "var-results")))));
-    const auto ds = al_if(al_truthy(sv_p), [&]() { return xa_air_ipa_svnm_x64_blks(blks, int64_t{0}, nb, nullptr); }, [&]() { return al_sym("bad"); });
+    const auto raw_mv_p = xa_air_v_has_attr_p(attrs, "raw-mv");
+    const auto sv_p = al_and(
+      (nb > int64_t{0}),
+      [&]() -> AlVal {
+        return al_and(
+          (!(al_truthy(xa_air_v_has_attr_p(attrs, "var-results")))),
+          [&]() -> AlVal {
+            return (al_truthy(raw_mv_p) ? (xa_list_len(xa_air_fn_rets(fn)) <= int64_t{4}) : (xa_list_len(xa_air_fn_rets(fn)) <= int64_t{1}));
+          }
+        );
+      }
+    );
+    const auto ds = al_if(al_truthy(sv_p), [&]() { return xa_air_ipa_svnm_x64_blks(blks, int64_t{0}, nb, raw_mv_p, nullptr); }, [&]() { return al_sym("bad"); });
     if (al_eq(ds, al_sym("bad"))) {
       return xa_air_ipa_svnm_x64_seed(al_tail(fns), clean_m, deps_al);
     } else {

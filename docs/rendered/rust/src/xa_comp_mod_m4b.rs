@@ -1347,8 +1347,16 @@ fn xa_air_m4b_par_fused_stream_loop(hfuncs: Val, data_kinds: Val, fn_lbl_map: Va
         } else {
             xa_air_m4b_dedup_refs_loop(fn_refs, rt_seen, rt_acc)
         };
+        let afn4b = if ((!al_truthy(&(jit_p))) &&
+                (!al_truthy(&(jit1))) &&
+                (!kd_ctx.is_none()) &&
+                xa_cmod_sandbox_p(mod_).is_none()) {
+            xa_air_opt_no_sb2_fn(afn4)
+        } else {
+            afn4
+        };
         let res = xa_be_x64_compile_fn_with_facts_nhr(
-            afn4,
+            afn4b,
             fn_lbl_map,
             data_map,
             mod_,
@@ -1425,7 +1433,15 @@ pub fn xa_air_m4b_par_fused_chunk_loop_meta(hfuncs: Val, data_kinds: Val, fn_lbl
         }, jit_p, bclo_seen, bclo_acc, rt_seen, rt_acc, pctx, kd_ctx, meta0)
     } else {
         let lr = xa_air_m4b_par_fused_lower_loop(hfuncs, data_kinds, bclo_tbl, jit_p, bclo_seen, bclo_acc, rt_seen, rt_acc, pctx, kd_ctx, meta0, None);
-        let lfuncs = nth(0, lr);
+        let lfuncs0 = nth(0, lr);
+        let lfuncs = if ((!al_truthy(&(jit_p))) &&
+                (!(al_truthy(&(nth(1, lr))))) &&
+                (!kd_ctx.is_none()) &&
+                xa_cmod_sandbox_p(mod_).is_none()) {
+            xa_air_opt_no_sb2_fns(lfuncs0, None)
+        } else {
+            lfuncs0
+        };
         let nogc_fns = xa_air_m4b_union_sets(xa_be_x64_compute_nogc_fns(lfuncs), ptw_nogc);
         let nhr_ctx = xa_air_m4b_merge_nhr_ctx(xa_be_x64_mk_nhr_ctx(lfuncs, target), ptw_nhr, target);
         let br = xa_air_m4b_par_fused_be_loop(lfuncs, fn_lbl_map, data_map, mod_, sst, sdefs, target, nogc_fns, nhr_ctx);

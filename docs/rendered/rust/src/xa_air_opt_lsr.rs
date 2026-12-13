@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 26 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 34 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -524,5 +524,189 @@ pub fn xa_air_opt_ptw_order_dump(src: Val) -> Val {
             xa_air_print_mod(xa_air_mk_mod(nm, md, mo, at))
         ]
     }
+}
+
+/// Collect `sb-m` (`var -> t` for `(l.tc.load (type i64) (sym sandbox))`) and `cmp-m` (`var -> 'f|'t` for `==2` / `!=2`).
+// local
+fn xa_air_nosb2_scan_insts(insts: Val, i: i64, n: i64, sb_m: Val, cmp_m: Val) -> Val {
+    if (i >= n) {
+        cons(sb_m, cmp_m)
+    } else {
+        let ins = al_vec_ref(insts, i);
+        let op = xa_air_inst_op(ins).to_string();
+        let ds = xa_air_inst_dsts(ins);
+        let as_ = xa_air_inst_args(ins);
+        if (pairp(ds) && tail(ds).is_none() && al_truthy(&(xa_air_opt_licm_sandbox_tc_p(op, as_)))) {
+            xa_air_nosb2_scan_insts(insts, al_wrap((i + 1)), n, map_put(sb_m, xa_air_v_dst_name(head(ds)), true), cmp_m)
+        } else if (pairp(ds) &&
+            tail(ds).is_none() &&
+            ((op == "l.eq") || (op == "l.ne")) &&
+            pairp(as_) &&
+            pairp(tail(as_)) &&
+            tail(tail(as_)).is_none() &&
+            al_truthy(&({
+                let a0 = nth(0, as_);
+                let a1 = nth(1, as_);
+                (
+                    (
+                        al_eq(xa_air_v_op_tag(a0), sym("var")) &&
+                        (
+                            sb_m.contains_key(xa_air_v_op_arg1(a0)) &&
+                            (al_eq(xa_air_v_op_tag(a1), sym("imm-i")) && (xa_air_v_op_arg1(a1) == 2))
+                        )
+                    ) ||
+                    (
+                        al_eq(xa_air_v_op_tag(a1), sym("var")) &&
+                        (
+                            sb_m.contains_key(xa_air_v_op_arg1(a1)) &&
+                            (al_eq(xa_air_v_op_tag(a0), sym("imm-i")) && (xa_air_v_op_arg1(a0) == 2))
+                        )
+                    )
+                )
+            }))) {
+            xa_air_nosb2_scan_insts(insts, al_wrap((i + 1)), n, sb_m, map_put(cmp_m, xa_air_v_dst_name(head(ds)), (if (op == "l.eq") { sym("f") } else { true })))
+        } else {
+            xa_air_nosb2_scan_insts(insts, al_wrap((i + 1)), n, sb_m, cmp_m)
+        }
+    }
+}
+
+/// Scan all blocks of a function for `sandbox == 2` / `sandbox != 2` comparisons (two passes handle reverse block order).
+// local
+fn xa_air_nosb2_scan_blks(blks: Val, b: i64, nb: i64, sb_m: Val, cmp_m: Val) -> Val {
+    if (b >= nb) {
+        cons(sb_m, cmp_m)
+    } else {
+        let is = xa_air_blk_insts(al_vec_ref(blks, b));
+        let r = xa_air_nosb2_scan_insts(is, 0, is.len(), sb_m, cmp_m);
+        xa_air_nosb2_scan_blks(blks, al_wrap((b + 1)), nb, head(r), tail(r))
+    }
+}
+
+/// Rewrite `l.eq/l.ne sb 2` instructions to constant comparisons (`0 == 1` / `0 == 0`) for any non-branch uses (e.g. `l.select`).
+// local
+fn xa_air_nosb2_rw_insts(insts: Val, i: i64, n: i64, cmp_m: Val, acc: Val, chg: Val) -> Val {
+    if (i >= n) {
+        cons(xa_air_list_to_vec(reverse(acc)), chg)
+    } else {
+        let ins = al_vec_ref(insts, i);
+        let ds = xa_air_inst_dsts(ins);
+        let k = (if (pairp(ds) && tail(ds).is_none()) { cmp_m.get(xa_air_v_dst_name(head(ds))) } else { None });
+        if k.is_none() {
+            xa_air_nosb2_rw_insts(insts, al_wrap((i + 1)), n, cmp_m, cons(ins, acc), chg)
+        } else {
+            let nins = xa_air_mk_inst(
+                ds,
+                "l.eq",
+                vec![vec![sym("imm-i"), 0], vec![sym("imm-i"), (if al_eq(k, true) { 0 } else { 1 })]],
+                xa_air_inst_attrs(ins),
+                xa_air_inst_src(ins),
+                xa_air_inst_facts(ins)
+            );
+            xa_air_nosb2_rw_insts(insts, al_wrap((i + 1)), n, cmp_m, cons(nins, acc), true)
+        }
+    }
+}
+
+/// Rewrite `(br c t-tgt f-tgt)` to `(jump f-tgt)` / `(jump t-tgt)` when `c` is in `cmp-m` (strict 3-arg `br` arity check).
+// local
+fn xa_air_nosb2_rw_term(tm: Val, cmp_m: Val) -> Val {
+    if (tm.is_none() || (!(xa_air_term_op(tm).to_string() == "br"))) {
+        cons(tm, None)
+    } else {
+        let as_ = xa_air_term_args(tm);
+        let ok3 = (
+            pairp(as_) &&
+            (pairp(tail(as_)) && (pairp(tail(tail(as_))) && tail(tail(tail(as_))).is_none()))
+        );
+        let c = (if al_truthy(&(ok3)) { head(as_) } else { None });
+        let k = if ((!c.is_none()) && al_eq(xa_air_v_op_tag(c), sym("var"))) {
+            cmp_m.get(xa_air_v_op_arg1(c))
+        } else {
+            None
+        };
+        if k.is_none() {
+            cons(tm, None)
+        } else {
+            cons(
+                xa_air_mk_term(
+                    "jump",
+                    vec![(if al_eq(k, true) { nth(1, as_) } else { nth(2, as_) })],
+                    xa_air_term_src(tm),
+                    xa_air_term_attrs(tm)
+                ),
+                true
+            )
+        }
+    }
+}
+
+/// Rewrite all blocks of `fn` using `cmp-m`.
+// local
+fn xa_air_nosb2_rw_blks(blks: Val, b: i64, nb: i64, cmp_m: Val, acc: Val, chg: Val) -> Val {
+    if (b >= nb) {
+        cons(xa_air_list_to_vec(reverse(acc)), chg)
+    } else {
+        let blk = al_vec_ref(blks, b);
+        let is = xa_air_blk_insts(blk);
+        let ri = xa_air_nosb2_rw_insts(is, 0, is.len(), cmp_m, None, None);
+        let rt = xa_air_nosb2_rw_term(xa_air_blk_term(blk), cmp_m);
+        let c1 = al_or(tail(ri), || tail(rt));
+        let nb1 = if al_truthy(&(c1)) {
+            xa_air_mk_blk(
+                b,
+                xa_air_blk_name(blk),
+                xa_air_blk_params(blk),
+                head(ri),
+                head(rt),
+                xa_air_blk_attrs(blk)
+            )
+        } else {
+            blk
+        };
+        xa_air_nosb2_rw_blks(blks, al_wrap((b + 1)), nb, cmp_m, cons(nb1, acc), (if al_truthy(&(chg)) { chg } else { c1 }))
+    }
+}
+
+/// Fold `(l.tc.load sandbox) == 2` -> false in one AIR-L function, then clean up CFG & dead code.
+pub fn xa_air_opt_no_sb2_fn(fn_: Val) -> Val {
+    let blks = xa_air_fn_blocks(fn_);
+    let nb = blks.len();
+    let s0 = xa_air_nosb2_scan_blks(blks, 0, nb, HashMap::new(), HashMap::new());
+    let s1 = if (head(s0).len() == 0) {
+        s0
+    } else {
+        xa_air_nosb2_scan_blks(blks, 0, nb, head(s0), tail(s0))
+    };
+    let cmp_m = tail(s1);
+    if (cmp_m.len() == 0) {
+        fn_
+    } else {
+        let rw = xa_air_nosb2_rw_blks(blks, 0, nb, cmp_m, None, None);
+        if (!al_truthy(&(tail(rw)))) {
+            fn_
+        } else {
+            xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn_, head(rw)))
+        }
+    }
+}
+
+/// Fold `(l.tc.load sandbox) == 2` -> false across a list of AIR-L functions.
+pub fn xa_air_opt_no_sb2_fns(fns: Val, acc: Val) -> Val {
+    if fns.is_none() {
+        reverse(acc)
+    } else {
+        xa_air_opt_no_sb2_fns(tail(fns), cons(xa_air_opt_no_sb2_fn(head(fns)), acc))
+    }
+}
+
+/// Public entry: fold unreachable `sandbox == 2` checks across a non-JIT, non-sandbox AIR-L module.
+pub fn xa_air_opt_no_sb2_mod(lmod: Val) -> Val {
+    xa_air_mk_mod(
+        xa_air_mod_name(lmod),
+        xa_air_mod_data(lmod),
+        xa_air_opt_no_sb2_fns(xa_air_mod_funcs(lmod), None),
+        xa_air_mod_attrs(lmod)
+    )
 }
 

@@ -1148,6 +1148,67 @@ xa_air_rt_w2p_sym_tail_part_01() ->
                 ],
                 [ret, res]
             ]
+        ],
+        [
+            routine,
+            "rt_w2p_sym_c3_miss",
+            [[buf, i64], [n, i64], [q0, i64], [q1, i64], [q2, i64], [q3, i64]],
+            '->',
+            [val],
+            [
+                'let',
+                [[res, val, [call, "rt_w2p_intern_xlong_core", buf, n]]],
+                [
+                    'if',
+                    [
+                        'and',
+                        ['==', ['and', ['val->i64', res], 7], 3],
+                        ['!=', ['tc-load', sandbox], 2],
+                        ['!=', ['tc-load', 'non-main'], 1],
+                        ['!=', [load, i64, ['i64->ptr', ['sym-addr', "rt_const_frozen"]], 0], 0]
+                    ],
+                    [
+                        'let*',
+                        [
+                            [tc, i64, ['tc-load', base]],
+                            [ep, i64, ['+', ['+', ['tc-load', 'gc-minor-cnt'], ['tc-load', 'gc-major-cnt']], 1]],
+                            [cur_ep, i64, [load, i64, ['i64->ptr', ['+', tc, 73720]], 0]]
+                        ],
+                        [
+                            'if',
+                            ['!=', cur_ep, ep],
+                            [
+                                progn,
+                                ['if', ['!=', cur_ep, 0], [memset, ['i64->ptr', ['+', tc, 98304]], [trunc, i8, 0], 16384]],
+                                [store, i64, ['i64->ptr', ['+', tc, 73720]], 0, ep]
+                            ]
+                        ],
+                        [
+                            'let*',
+                            [
+                                [
+                                    h,
+                                    i64,
+                                    [
+                                        '*',
+                                        ['xor', ['xor', q0, [shl, q1, 5]], ['xor', [shl, q2, 11], ['xor', [shl, q3, 17], n]]],
+                                        -7046029254386353131
+                                    ]
+                                ],
+                                [off, i64, ['and', [shr, h, 51], 8128]],
+                                [ent, ptr, ['i64->ptr', ['+', ['+', tc, 106496], off]]]
+                            ],
+                            [store, i64, ent, 0, q0],
+                            [store, i64, ent, 8, q1],
+                            [store, i64, ent, 16, q2],
+                            [store, i64, ent, 24, q3],
+                            [store, i64, ent, 32, n],
+                            [store, val, ent, 40, res]
+                        ]
+                    ]
+                ],
+                [ret, res]
+            ]
         ]
     ].
 
@@ -1162,7 +1223,65 @@ xa_air_rt_w2p_sym_tail_part_01b() ->
             '->',
             [val],
             [attrs, noguard],
-            ['if', ['u>', n, 16], [tailcall, "rt_w2p_intern_xlong", buf, n]],
+            [
+                'if',
+                ['u>', n, 16],
+                [
+                    progn,
+                    ['if', ['u>', n, 32], [tailcall, "rt_w2p_intern_xlong", buf, n]],
+                    [
+                        'let*',
+                        [
+                            [bp, ptr, ['i64->ptr', buf]],
+                            [q0, i64, [load, i64, bp, 0]],
+                            [q1, i64, [load, i64, bp, 8]],
+                            [q2, i64, [load, i64, ['ptr+', bp, n], -16]],
+                            [q3, i64, [load, i64, ['ptr+', bp, n], -8]],
+                            [
+                                off,
+                                i64,
+                                [
+                                    'and',
+                                    [
+                                        shr,
+                                        [
+                                            '*',
+                                            ['xor', ['xor', q0, [shl, q1, 5]], ['xor', [shl, q2, 11], ['xor', [shl, q3, 17], n]]],
+                                            -7046029254386353131
+                                        ],
+                                        51
+                                    ],
+                                    8128
+                                ]
+                            ],
+                            [tc, i64, ['tc-load', base]],
+                            [ep, i64, ['+', ['+', ['tc-load', 'gc-minor-cnt'], ['tc-load', 'gc-major-cnt']], 1]]
+                        ],
+                        [
+                            'if',
+                            ['!=', [load, i64, ['i64->ptr', ['+', tc, 73720]], 0], ep],
+                            [tailcall, "rt_w2p_sym_c3_miss", buf, n, q0, q1, q2, q3]
+                        ],
+                        [
+                            'let',
+                            [[ent, ptr, ['i64->ptr', ['+', ['+', tc, 106496], off]]]],
+                            [
+                                'if',
+                                [
+                                    'and',
+                                    ['==', [load, i64, ent, 32], n],
+                                    ['==', [load, i64, ent, 0], q0],
+                                    ['==', [load, i64, ent, 8], q1],
+                                    ['==', [load, i64, ent, 16], q2],
+                                    ['==', [load, i64, ent, 24], q3]
+                                ],
+                                [ret, [load, val, ent, 40]]
+                            ],
+                            [tailcall, "rt_w2p_sym_c3_miss", buf, n, q0, q1, q2, q3]
+                        ]
+                    ]
+                ]
+            ],
             [
                 'let*',
                 [
@@ -1172,7 +1291,7 @@ xa_air_rt_w2p_sym_tail_part_01b() ->
                     [
                         off,
                         i64,
-                        ['and', [shr, ['*', ['xor', ['xor', q0, [shl, q1, 5]], n], -7046029254386353131], 50], 16352]
+                        ['and', [shr, ['*', ['xor', ['xor', q0, [shl, q1, 5]], n], -7046029254386353131], 51], 8160]
                     ],
                     [tc, i64, ['tc-load', base]],
                     [ep, i64, ['+', ['+', ['tc-load', 'gc-minor-cnt'], ['tc-load', 'gc-major-cnt']], 1]]

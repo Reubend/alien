@@ -241,3 +241,91 @@
               (xa-air-print-mod (xa-air-mk-mod nm md mp at))
               (xa-air-print-mod (xa-air-mk-mod nm md so at))
               (xa-air-print-mod (xa-air-mk-mod nm md mo at)))))))
+
+;;; ============================================================================
+;;; Non-JIT Sandbox-Mode-2 Folding (`xa-air-opt-no-sb2-mod`)
+;;; ============================================================================
+;;; In standalone non-JIT, non-sandbox AOT binaries (`not uses-jit-p` and `not sandbox-p`), TC[320] (`sandbox`) can
+;;; never enter mode 1 or 2 (exact same invariant as `xa-air-rt-nonjit-sb-alts`). Fold `(l.eq sb 2)` -> false and
+;;; `(l.ne sb 2)` -> true (where `sb = (l.tc.load (type i64) (sym sandbox))`) and simplify CFG + DCE dead guards.
+
+;; Collect `sb-m` (`var -> t` for `(l.tc.load (type i64) (sym sandbox))`) and `cmp-m` (`var -> 'f|'t` for `==2` / `!=2`).
+(def- xa-air-nosb2-scan-insts (insts (i i64) (n i64) sb-m cmp-m)
+  (if (fx>= i n) (cons sb-m cmp-m)
+    (let* ((ins (vec-ref insts i)) (op (str (xa-air-inst-op ins)))
+           (ds (xa-air-inst-dsts ins)) (as (xa-air-inst-args ins)))
+      (cond
+        ((and (pairp ds) (null (cdr ds)) (xa-air-opt-licm-sandbox-tc-p op as))
+         (xa-air-nosb2-scan-insts insts (fx+ i 1) n (put sb-m (xa-air-v-dst-name (car ds)) t) cmp-m))
+        ((and (pairp ds) (null (cdr ds)) (or (equal op "l.eq") (equal op "l.ne"))
+              (pairp as) (pairp (cdr as)) (null (cddr as))
+              (let ((a0 (nth 0 as)) (a1 (nth 1 as)))
+                (or (and (eq (xa-air-v-op-tag a0) 'var) (has sb-m (xa-air-v-op-arg1 a0))
+                         (eq (xa-air-v-op-tag a1) 'imm-i) (equal (xa-air-v-op-arg1 a1) 2))
+                    (and (eq (xa-air-v-op-tag a1) 'var) (has sb-m (xa-air-v-op-arg1 a1))
+                         (eq (xa-air-v-op-tag a0) 'imm-i) (equal (xa-air-v-op-arg1 a0) 2)))))
+         (xa-air-nosb2-scan-insts insts (fx+ i 1) n sb-m
+           (put cmp-m (xa-air-v-dst-name (car ds)) (if (equal op "l.eq") 'f 't))))
+        (t (xa-air-nosb2-scan-insts insts (fx+ i 1) n sb-m cmp-m))))))
+
+;; Scan all blocks of a function for `sandbox == 2` / `sandbox != 2` comparisons (two passes handle reverse block order).
+(def- xa-air-nosb2-scan-blks (blks (b i64) (nb i64) sb-m cmp-m)
+  (if (fx>= b nb) (cons sb-m cmp-m)
+    (let* ((is (xa-air-blk-insts (vec-ref blks b)))
+           (r (xa-air-nosb2-scan-insts is 0 (vec-len is) sb-m cmp-m)))
+      (xa-air-nosb2-scan-blks blks (fx+ b 1) nb (car r) (cdr r)))))
+
+;; Rewrite `l.eq/l.ne sb 2` instructions to constant comparisons (`0 == 1` / `0 == 0`) for any non-branch uses (e.g. `l.select`).
+(def- xa-air-nosb2-rw-insts (insts (i i64) (n i64) cmp-m acc chg)
+  (if (fx>= i n) (cons (xa-air-list-to-vec (reverse acc)) chg)
+    (let* ((ins (vec-ref insts i)) (ds (xa-air-inst-dsts ins))
+           (k (if (and (pairp ds) (null (cdr ds))) (get cmp-m (xa-air-v-dst-name (car ds))) nil)))
+      (if (null k)
+        (xa-air-nosb2-rw-insts insts (fx+ i 1) n cmp-m (cons ins acc) chg)
+        (let ((nins (xa-air-mk-inst ds "l.eq"
+                      (list (list 'imm-i 0) (list 'imm-i (if (eq k 't) 0 1)))
+                      (xa-air-inst-attrs ins) (xa-air-inst-src ins) (xa-air-inst-facts ins))))
+          (xa-air-nosb2-rw-insts insts (fx+ i 1) n cmp-m (cons nins acc) t))))))
+
+;; Rewrite `(br c t-tgt f-tgt)` to `(jump f-tgt)` / `(jump t-tgt)` when `c` is in `cmp-m` (strict 3-arg `br` arity check).
+(def- xa-air-nosb2-rw-term (tm cmp-m)
+  (if (or (null tm) (not (equal (str (xa-air-term-op tm)) "br"))) (cons tm nil)
+    (let* ((as (xa-air-term-args tm))
+           (ok3 (and (pairp as) (pairp (cdr as)) (pairp (cddr as)) (null (cdr (cddr as)))))
+           (c (if ok3 (car as) nil))
+           (k (if (and (not (null c)) (eq (xa-air-v-op-tag c) 'var)) (get cmp-m (xa-air-v-op-arg1 c)) nil)))
+      (if (null k) (cons tm nil)
+        (cons (xa-air-mk-term "jump" (list (if (eq k 't) (nth 1 as) (nth 2 as)))
+                (xa-air-term-src tm) (xa-air-term-attrs tm)) t)))))
+
+;; Rewrite all blocks of `fn` using `cmp-m`.
+(def- xa-air-nosb2-rw-blks (blks (b i64) (nb i64) cmp-m acc chg)
+  (if (fx>= b nb) (cons (xa-air-list-to-vec (reverse acc)) chg)
+    (let* ((blk (vec-ref blks b)) (is (xa-air-blk-insts blk))
+           (ri (xa-air-nosb2-rw-insts is 0 (vec-len is) cmp-m nil nil))
+           (rt (xa-air-nosb2-rw-term (xa-air-blk-term blk) cmp-m))
+           (c1 (or (cdr ri) (cdr rt)))
+           (nb1 (if c1 (xa-air-mk-blk b (xa-air-blk-name blk) (xa-air-blk-params blk)
+                         (car ri) (car rt) (xa-air-blk-attrs blk)) blk)))
+      (xa-air-nosb2-rw-blks blks (fx+ b 1) nb cmp-m (cons nb1 acc) (or chg c1)))))
+
+;; Fold `(l.tc.load sandbox) == 2` -> false in one AIR-L function, then clean up CFG & dead code.
+(def xa-air-opt-no-sb2-fn (fn)
+  (let* ((blks (xa-air-fn-blocks fn)) (nb (vec-len blks))
+         (s0 (xa-air-nosb2-scan-blks blks 0 nb (map) (map)))
+         (s1 (if (fx= (map-len (car s0)) 0) s0 (xa-air-nosb2-scan-blks blks 0 nb (car s0) (cdr s0))))
+         (cmp-m (cdr s1)))
+    (if (fx= (map-len cmp-m) 0) fn
+      (let ((rw (xa-air-nosb2-rw-blks blks 0 nb cmp-m nil nil)))
+        (if (not (cdr rw)) fn
+          (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn (car rw))))))))
+
+;; Fold `(l.tc.load sandbox) == 2` -> false across a list of AIR-L functions.
+(def xa-air-opt-no-sb2-fns (fns acc)
+  (if (null fns) (reverse acc)
+    (xa-air-opt-no-sb2-fns (cdr fns) (cons (xa-air-opt-no-sb2-fn (car fns)) acc))))
+
+;; Public entry: fold unreachable `sandbox == 2` checks across a non-JIT, non-sandbox AIR-L module.
+(def xa-air-opt-no-sb2-mod (lmod)
+  (xa-air-mk-mod (xa-air-mod-name lmod) (xa-air-mod-data lmod)
+    (xa-air-opt-no-sb2-fns (xa-air-mod-funcs lmod) nil) (xa-air-mod-attrs lmod)))

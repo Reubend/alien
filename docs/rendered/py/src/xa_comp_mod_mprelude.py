@@ -3089,10 +3089,18 @@ def xa_dump_air_mir_sexp_chunks(forms, m4b_p, o2):
     hmod = (raise_err(tail(lr)) if al_truthy(xa_air_err_p(lr)) else tail(lr))
     mod_data = xa_air_mod_data(hmod)
     data_map = xa_air_build_data_map_loop(mod_data, {})
-    lmod = xa_air_opt_compile_hmod(None, hmod)
+    lmod0 = xa_air_opt_compile_hmod(None, hmod)
+    lfuncs0 = xa_air_mod_funcs(lmod0)
+    fn_lbl_map = xa_air_reg_lifted_lams_loop(lfuncs0, fn_lbl_map0, 0)
+    cmod0b = xa_air_emit_lam_clos(lfuncs0, fn_lbl_map, top_fn, cmod0)
+    lmod = (
+        xa_air_opt_no_sb2_mod(lmod0)
+        if (al_truthy(m4b_p) and
+            (xa_cmod_sandbox_p(cmod0b) is None) and
+            (not al_truthy(xa_air_m4b_mod_uses_jit_p(lmod0, xa_air_rt_collect_bclo_refs(lmod0, cmod0b)))))
+        else lmod0
+    )
     lfuncs = xa_air_mod_funcs(lmod)
-    fn_lbl_map = xa_air_reg_lifted_lams_loop(lfuncs, fn_lbl_map0, 0)
-    cmod0b = xa_air_emit_lam_clos(lfuncs, fn_lbl_map, top_fn, cmod0)
     sh = xa_air_print_mod(hmod)
     sl = xa_air_print_mod(lmod)
     production_p = (o2 if al_truthy(m4b_p) else None)

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 26 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 34 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -487,4 +487,168 @@ def xa_air_opt_ptw_order_dump(src):
             xa_air_print_mod(xa_air_mk_mod(nm, md, so, at)),
             xa_air_print_mod(xa_air_mk_mod(nm, md, mo, at))
         ]
+
+# Collect `sb-m` (`var -> t` for `(l.tc.load (type i64) (sym sandbox))`) and `cmp-m` (`var -> 'f|'t` for `==2` / `!=2`).
+# local
+def xa_air_nosb2_scan_insts(insts, i: int, n: int, sb_m, cmp_m):
+    if (i >= n):
+        return cons(sb_m, cmp_m)
+    else:
+        ins = al_vec_ref(insts, i)
+        op = str(xa_air_inst_op(ins))
+        ds = xa_air_inst_dsts(ins)
+        as_ = xa_air_inst_args(ins)
+        if (pairp(ds) and (tail(ds) is None) and al_truthy(xa_air_opt_licm_sandbox_tc_p(op, as_))):
+            return xa_air_nosb2_scan_insts(insts, al_wrap((i + 1)), n, map_put(sb_m, xa_air_v_dst_name(head(ds)), True), cmp_m)
+        elif (pairp(ds) and
+            (tail(ds) is None) and
+            (al_equal(op, "l.eq") or al_equal(op, "l.ne")) and
+            pairp(as_) and
+            pairp(tail(as_)) and
+            (tail(tail(as_)) is None) and
+            al_truthy((
+                lambda a0, a1:
+                    (
+                        (
+                            al_eq(xa_air_v_op_tag(a0), sym("var")) and
+                            (
+                                al_bool((xa_air_v_op_arg1(a0) in sb_m)) and
+                                (al_eq(xa_air_v_op_tag(a1), sym("imm-i")) and al_equal(xa_air_v_op_arg1(a1), 2))
+                            )
+                        ) or
+                        (
+                            al_eq(xa_air_v_op_tag(a1), sym("var")) and
+                            (
+                                al_bool((xa_air_v_op_arg1(a1) in sb_m)) and
+                                (al_eq(xa_air_v_op_tag(a0), sym("imm-i")) and al_equal(xa_air_v_op_arg1(a0), 2))
+                            )
+                        )
+                    )
+            )(nth(0, as_), nth(1, as_)))):
+            return xa_air_nosb2_scan_insts(insts, al_wrap((i + 1)), n, sb_m, map_put(cmp_m, xa_air_v_dst_name(head(ds)), (sym("f") if al_equal(op, "l.eq") else True)))
+        else:
+            return xa_air_nosb2_scan_insts(insts, al_wrap((i + 1)), n, sb_m, cmp_m)
+
+# Scan all blocks of a function for `sandbox == 2` / `sandbox != 2` comparisons (two passes handle reverse block order).
+# local
+def xa_air_nosb2_scan_blks(blks, b: int, nb: int, sb_m, cmp_m):
+    if (b >= nb):
+        return cons(sb_m, cmp_m)
+    else:
+        is_ = xa_air_blk_insts(al_vec_ref(blks, b))
+        r = xa_air_nosb2_scan_insts(is_, 0, al_len(is_), sb_m, cmp_m)
+        return xa_air_nosb2_scan_blks(blks, al_wrap((b + 1)), nb, head(r), tail(r))
+
+# Rewrite `l.eq/l.ne sb 2` instructions to constant comparisons (`0 == 1` / `0 == 0`) for any non-branch uses (e.g. `l.select`).
+# local
+def xa_air_nosb2_rw_insts(insts, i: int, n: int, cmp_m, acc, chg):
+    if (i >= n):
+        return cons(xa_air_list_to_vec(reverse(acc)), chg)
+    else:
+        ins = al_vec_ref(insts, i)
+        ds = xa_air_inst_dsts(ins)
+        k = (cmp_m.get(xa_air_v_dst_name(head(ds))) if (pairp(ds) and (tail(ds) is None)) else None)
+        if (k is None):
+            return xa_air_nosb2_rw_insts(insts, al_wrap((i + 1)), n, cmp_m, cons(ins, acc), chg)
+        else:
+            nins = xa_air_mk_inst(
+                ds,
+                "l.eq",
+                [[sym("imm-i"), 0], [sym("imm-i"), (0 if al_eq(k, True) else 1)]],
+                xa_air_inst_attrs(ins),
+                xa_air_inst_src(ins),
+                xa_air_inst_facts(ins)
+            )
+            return xa_air_nosb2_rw_insts(insts, al_wrap((i + 1)), n, cmp_m, cons(nins, acc), True)
+
+# Rewrite `(br c t-tgt f-tgt)` to `(jump f-tgt)` / `(jump t-tgt)` when `c` is in `cmp-m` (strict 3-arg `br` arity check).
+# local
+def xa_air_nosb2_rw_term(tm, cmp_m):
+    if ((tm is None) or (not al_equal(str(xa_air_term_op(tm)), "br"))):
+        return cons(tm, None)
+    else:
+        as_ = xa_air_term_args(tm)
+        ok3 = (
+            pairp(as_) and
+            (pairp(tail(as_)) and (pairp(tail(tail(as_))) and al_bool((tail(tail(tail(as_))) is None))))
+        )
+        c = (head(as_) if al_truthy(ok3) else None)
+        k = (
+            cmp_m.get(xa_air_v_op_arg1(c))
+            if ((not (c is None)) and al_eq(xa_air_v_op_tag(c), sym("var")))
+            else None
+        )
+        if (k is None):
+            return cons(tm, None)
+        else:
+            return cons(
+                xa_air_mk_term(
+                    "jump",
+                    [(nth(1, as_) if al_eq(k, True) else nth(2, as_))],
+                    xa_air_term_src(tm),
+                    xa_air_term_attrs(tm)
+                ),
+                True
+            )
+
+# Rewrite all blocks of `fn` using `cmp-m`.
+# local
+def xa_air_nosb2_rw_blks(blks, b: int, nb: int, cmp_m, acc, chg):
+    if (b >= nb):
+        return cons(xa_air_list_to_vec(reverse(acc)), chg)
+    else:
+        blk = al_vec_ref(blks, b)
+        is_ = xa_air_blk_insts(blk)
+        ri = xa_air_nosb2_rw_insts(is_, 0, al_len(is_), cmp_m, None, None)
+        rt = xa_air_nosb2_rw_term(xa_air_blk_term(blk), cmp_m)
+        c1 = al_or(tail(ri), lambda: tail(rt))
+        nb1 = (
+            xa_air_mk_blk(
+                b,
+                xa_air_blk_name(blk),
+                xa_air_blk_params(blk),
+                head(ri),
+                head(rt),
+                xa_air_blk_attrs(blk)
+            )
+            if al_truthy(c1)
+            else blk
+        )
+        return xa_air_nosb2_rw_blks(blks, al_wrap((b + 1)), nb, cmp_m, cons(nb1, acc), (chg if al_truthy(chg) else c1))
+
+# Fold `(l.tc.load sandbox) == 2` -> false in one AIR-L function, then clean up CFG & dead code.
+def xa_air_opt_no_sb2_fn(fn):
+    blks = xa_air_fn_blocks(fn)
+    nb = al_len(blks)
+    s0 = xa_air_nosb2_scan_blks(blks, 0, nb, {}, {})
+    s1 = (
+        s0
+        if al_num_eq(al_len(head(s0)), 0)
+        else xa_air_nosb2_scan_blks(blks, 0, nb, head(s0), tail(s0))
+    )
+    cmp_m = tail(s1)
+    if al_num_eq(al_len(cmp_m), 0):
+        return fn
+    else:
+        rw = xa_air_nosb2_rw_blks(blks, 0, nb, cmp_m, None, None)
+        if (not al_truthy(tail(rw))):
+            return fn
+        else:
+            return xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn, head(rw)))
+
+# Fold `(l.tc.load sandbox) == 2` -> false across a list of AIR-L functions.
+def xa_air_opt_no_sb2_fns(fns, acc):
+    if (fns is None):
+        return reverse(acc)
+    else:
+        return xa_air_opt_no_sb2_fns(tail(fns), cons(xa_air_opt_no_sb2_fn(head(fns)), acc))
+
+# Public entry: fold unreachable `sandbox == 2` checks across a non-JIT, non-sandbox AIR-L module.
+def xa_air_opt_no_sb2_mod(lmod):
+    return xa_air_mk_mod(
+        xa_air_mod_name(lmod),
+        xa_air_mod_data(lmod),
+        xa_air_opt_no_sb2_fns(xa_air_mod_funcs(lmod), None),
+        xa_air_mod_attrs(lmod)
+    )
 

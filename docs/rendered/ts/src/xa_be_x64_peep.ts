@@ -1550,7 +1550,19 @@ export function xaBeX64PeepRtSvP(lbl: unknown): unknown {
                                               al_equal(lbl, "rt_b_map_get") ||
                                               (
                                                 al_equal(lbl, "rt_b_map_put") ||
-                                                (al_equal(lbl, "rt_b_reverse") || al_equal(lbl, "rt_b_substring"))
+                                                (
+                                                  al_equal(lbl, "rt_b_map_get_id_sub") ||
+                                                  (
+                                                    al_equal(lbl, "rt_b_map_get_sym_raw") ||
+                                                    (
+                                                      al_equal(lbl, "rt_b_map_has_sym_raw") ||
+                                                      (
+                                                        al_equal(lbl, "rt_b_map_get_str_sub") ||
+                                                        (al_equal(lbl, "rt_b_reverse") || al_equal(lbl, "rt_b_substring"))
+                                                      )
+                                                    )
+                                                  )
+                                                )
                                               )
                                             )
                                           )

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 80 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 97 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -179,30 +179,341 @@ function xaBeX64HasSpInRangeP(sps: unknown, lo: unknown, hi: unknown): unknown {
   }
 }
 
-/** Mark every GC slot index whose interval starts strictly inside `(lo, hi]` into `wr-m`. */
+/** Return true when `valtbl` proves vreg `nm` can only hold a non-pointer immediate (`fix`, `bool`, or `nil`). */
 // local
-function xaBeX64WrittenGcInLoop(ivs: unknown, lo: unknown, hi: unknown, locMap: unknown, wrM: unknown): unknown {
+function xaBeX64ValImmP(nm: unknown, valtbl: unknown): unknown {
+  const ent = xaAirVValEntry(nm, valtbl);
+  if ((ent === null)) {
+    return null;
+  } else {
+    const fs = nth(2n, ent);
+    return al_or(
+      xaAirVHasFactP(fs, "fix"),
+      () => al_or(xaAirVHasFactP(fs, "bool"), () => xaAirVHasFactP(fs, "nil"))
+    );
+  }
+}
+
+/** Return true when runtime helper `rtn` always returns a boxed non-pointer immediate `val` (fixnum, bool, or nil). */
+// local
+function xaBeX64RtImmRetP(rtn: unknown): unknown {
+  return (
+    al_equal(rtn, "rt_b_bytes_scan_atom") ||
+    (
+      al_equal(rtn, "rt_b_bytes_skip_ws") ||
+      (
+        al_equal(rtn, "rt_b_bytes_find_byte") ||
+        (
+          al_equal(rtn, "rt_b_bytes_find_byte_in") ||
+          (
+            al_equal(rtn, "rt_b_bytes_find_html_special") ||
+            (al_equal(rtn, "rt_b_equal") || al_equal(rtn, "rt_b_len"))
+          )
+        )
+      )
+    )
+  );
+}
+
+/** Return true when AIR-L instruction `ins` unconditionally produces a boxed non-pointer immediate `val` (61-bit fixnum/bool/nil). */
+// local
+function xaBeX64InstImmValP(ins: unknown): unknown {
+  const op = al_str(xaAirInstOp(ins));
+  const args = xaAirInstArgs(ins);
+  if (al_equal(op, "l.fix.word")) {
+    return true;
+  } else if (al_equal(op, "h.const")) {
+    return (
+      pairp(args)
+        ? (() => {
+          const tg = xaAirVOpTag(head(args));
+          return (
+            al_eq(tg, sym("imm-bool"))
+              ? true
+              : (
+                al_eq(tg, sym("imm-nil"))
+                  ? true
+                  : (
+                    al_eq(tg, sym("imm-i"))
+                      ? (() => {
+                        const k = xaAirVOpArg1(head(args));
+                        return (numberp(k) ? ((!f64p(k)) ? xaBeX64FixnumFits(k) : null) : null);
+                      })()
+                      : null
+                  )
+              )
+          );
+        })()
+        : null
+    );
+  } else if (al_equal(op, "call.rt")) {
+    return (
+      pairp(args)
+        ? (
+          al_eq(xaAirVOpTag(head(args)), sym("imm-sym"))
+            ? xaBeX64RtImmRetP(al_str(xaAirVOpArg1(head(args))))
+            : null
+        )
+        : null
+    );
+  } else {
+    return null;
+  }
+}
+
+/** Seed `name -> t` for single-dst `val` instructions in `insts[i..n)` guaranteed to produce an immediate `val`. */
+// local
+function xaBeX64ImmSeedInsts(insts: unknown, i: bigint, n: bigint, nmM: unknown): unknown {
+  if ((i >= n)) {
+    return nmM;
+  } else {
+    const ins = al_vec_ref(insts, i);
+    const ds = xaAirInstDsts(ins);
+    const m1 = (
+      (pairp(ds) &&
+        (tail(ds) === null) &&
+        al_equal(al_str(xaAirVDstType(head(ds))), "val") &&
+        al_truthy(xaBeX64InstImmValP(ins)))
+        ? mapPut(nmM, xaAirVDstName(head(ds)), true)
+        : nmM
+    );
+    return xaBeX64ImmSeedInsts(insts, al_wrap((i + 1n)), n, m1);
+  }
+}
+
+/** Seed `name -> t` from instruction producers across `blks[b..nb)`. */
+// local
+function xaBeX64ImmSeedBlks(blks: unknown, b: bigint, nb: bigint, nmM: unknown): unknown {
+  if ((b >= nb)) {
+    return nmM;
+  } else {
+    const is = xaAirBlkInsts(xaAirVBlkAt(blks, b));
+    return xaBeX64ImmSeedBlks(blks, al_wrap((b + 1n)), nb, xaBeX64ImmSeedInsts(is, 0n, al_len(is), nmM));
+  }
+}
+
+/** Return true when operand `op` is a known non-pointer immediate `val` (literal or in `nm-m`). */
+// local
+function xaBeX64ImmOpP(op: unknown, nmM: unknown): unknown {
+  const tg = xaAirVOpTag(op);
+  if (al_eq(tg, sym("var"))) {
+    return al_bool(nmM.has(xaAirVOpArg1(op)));
+  } else if ((al_eq(tg, sym("imm-i")) || al_eq(tg, sym("imm-bool")) || al_eq(tg, sym("imm-nil")))) {
+    return true;
+  } else {
+    return null;
+  }
+}
+
+/** Record incoming edge operands of `bref` against block `blk`'s params: mark `bad-m` for any non-immediate arg and `seen-m` for seen params. */
+// local
+function xaBeX64ImmEdgePs(ps: unknown, ops: unknown, nmM: unknown, seenM: unknown, badM: unknown): unknown {
+  if (((ps === null) || (ops === null))) {
+    return cons(seenM, badM);
+  } else {
+    const pnm = xaAirVParamName(head(ps));
+    const ok = xaBeX64ImmOpP(head(ops), nmM);
+    return xaBeX64ImmEdgePs(tail(ps), tail(ops), nmM, mapPut(seenM, pnm, true), (al_truthy(ok) ? badM : mapPut(badM, pnm, true)));
+  }
+}
+
+/** Scan terminator args `targs` for block references and update `(seen-m . bad-m)`. */
+// local
+function xaBeX64ImmTargs(targs: unknown, blks: unknown, blkidx: unknown, nmM: unknown, seenM: unknown, badM: unknown): unknown {
+  if ((!pairp(targs))) {
+    return cons(seenM, badM);
+  } else {
+    const a = head(targs);
+    const tg = ((pairp(a) || vecp(a)) ? xaAirVOpTag(a) : null);
+    const br = (al_eq(tg, sym("blk-ref")) ? a : (((al_eq(tg, sym("sw-arm")) || al_eq(tg, sym("case"))) &&
+      (pairp(xaAirVOpArg2(a)) || vecp(xaAirVOpArg2(a))) &&
+      al_eq(xaAirVOpTag(xaAirVOpArg2(a)), sym("blk-ref"))) ? xaAirVOpArg2(a) : null));
+    const sb = (
+      (br === null)
+        ? cons(seenM, badM)
+        : (() => {
+          const bid = (blkidx.get(xaAirVOpArg1(br)) ?? null);
+          if ((bid === null)) {
+            return cons(seenM, badM);
+          } else {
+            return xaBeX64ImmEdgePs(xaAirBlkParams(xaAirVBlkAt(blks, bid)), xaAirVOpArg2(br), nmM, seenM, badM);
+          }
+        })()
+    );
+    return xaBeX64ImmTargs(tail(targs), blks, blkidx, nmM, head(sb), tail(sb));
+  }
+}
+
+/** Scan all terminators in `blks[b..nb)` to build `(seen-m . bad-m)` for block-param immediate propagation. */
+// local
+function xaBeX64ImmScanEdges(blks: unknown, b: bigint, nb: bigint, blkidx: unknown, nmM: unknown, seenM: unknown, badM: unknown): unknown {
+  if ((b >= nb)) {
+    return cons(seenM, badM);
+  } else {
+    const tm = xaAirBlkTerm(xaAirVBlkAt(blks, b));
+    const sb = (
+      (tm === null)
+        ? cons(seenM, badM)
+        : xaBeX64ImmTargs(xaAirTermArgs(tm), blks, blkidx, nmM, seenM, badM)
+    );
+    return xaBeX64ImmScanEdges(blks, al_wrap((b + 1n)), nb, blkidx, nmM, head(sb), tail(sb));
+  }
+}
+
+/** Promote `val` block params in `ps` that have >=1 incoming edge (`seen-m`) and zero non-imm edges (`bad-m`) into `nm-m`. */
+// local
+function xaBeX64ImmPromPs(ps: unknown, seenM: unknown, badM: unknown, nmM: unknown, chg: unknown): unknown {
+  if ((ps === null)) {
+    return cons(nmM, chg);
+  } else {
+    const p = head(ps);
+    const pnm = xaAirVParamName(p);
+    const add = (
+      al_equal(al_str(xaAirVParamType(p)), "val") &&
+      (al_bool((!nmM.has(pnm))) && (al_bool(seenM.has(pnm)) && al_bool((!badM.has(pnm)))))
+    );
+    return xaBeX64ImmPromPs(tail(ps), seenM, badM, (al_truthy(add) ? mapPut(nmM, pnm, true) : nmM), (al_truthy(chg) ? chg : add));
+  }
+}
+
+/** Promote eligible non-entry non-handler block params across `blks[b..nb)`. */
+// local
+function xaBeX64ImmPromBlks(blks: unknown, b: bigint, nb: bigint, seenM: unknown, badM: unknown, nmM: unknown, chg: unknown): unknown {
+  if ((b >= nb)) {
+    return cons(nmM, chg);
+  } else {
+    const blk = xaAirVBlkAt(blks, b);
+    const r = (
+      ((b === 0n) || al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")))
+        ? cons(nmM, chg)
+        : xaBeX64ImmPromPs(xaAirBlkParams(blk), seenM, badM, nmM, chg)
+    );
+    return xaBeX64ImmPromBlks(blks, al_wrap((b + 1n)), nb, seenM, badM, head(r), tail(r));
+  }
+}
+
+/** Bounded fixpoint propagating non-pointer immediate `val` proofs into merge block parameters. */
+// local
+function xaBeX64ImmPropLoop(blks: unknown, nb: bigint, blkidx: unknown, nmM: unknown, fuel: bigint): unknown {
+  if ((fuel <= 0n)) {
+    return nmM;
+  } else {
+    const sb = xaBeX64ImmScanEdges(blks, 0n, nb, blkidx, nmM, new Map(), new Map());
+    const pr = xaBeX64ImmPromBlks(blks, 1n, nb, head(sb), tail(sb), nmM, null);
+    if (al_truthy(tail(pr))) {
+      return xaBeX64ImmPropLoop(blks, nb, blkidx, head(pr), al_wrap((fuel - 1n)));
+    } else {
+      return head(pr);
+    }
+  }
+}
+
+/** Seed `name -> t` from `valtbl` facts across `ks`. */
+// local
+function xaBeX64ImmSeedVt(ks: unknown, valtbl: unknown, nmM: unknown): unknown {
+  if ((ks === null)) {
+    return nmM;
+  } else {
+    const nm = head(ks);
+    return xaBeX64ImmSeedVt(tail(ks), valtbl, (al_truthy(xaBeX64ValImmP(nm, valtbl)) ? mapPut(nmM, nm, true) : nmM));
+  }
+}
+
+/** Mark any `vid` that has at least one coalesced SSA name in `ks` NOT proven immediate (`nm-m`) into `bad-v`. */
+// local
+function xaBeX64ImmBadVids(ks: unknown, nmM: unknown, vmap: unknown, badV: unknown): unknown {
+  if ((ks === null)) {
+    return badV;
+  } else {
+    const nm = head(ks);
+    const b1 = (
+      nmM.has(nm)
+        ? badV
+        : (() => {
+          const vid = xaAirRaVmapGet(vmap, nm);
+          if ((vid === null)) {
+            return badV;
+          } else {
+            return mapPut(badV, vid, true);
+          }
+        })()
+    );
+    return xaBeX64ImmBadVids(tail(ks), nmM, vmap, b1);
+  }
+}
+
+/** Convert `name -> t` map `nm-m` into `vid -> t` via `vmap`, excluding any `vid` in `bad-v` (coalesced with a non-imm name). */
+// local
+function xaBeX64ImmToVids(ks: unknown, vmap: unknown, badV: unknown, m: unknown): unknown {
+  if ((ks === null)) {
+    return m;
+  } else {
+    const vid = xaAirRaVmapGet(vmap, head(ks));
+    return xaBeX64ImmToVids(tail(ks), vmap, badV, (((vid === null) || badV.has(vid)) ? m : mapPut(m, vid, true)));
+  }
+}
+
+/** Build `vid -> t` for all `val` vregs in `air-fn` where EVERY SSA name mapped to `vid` is a proven immediate (`fix`/`bool`/`nil`). */
+// local
+function xaBeX64ImmVidMap(airFn: unknown, vmap: unknown): unknown {
+  const valtbl = xaAirFnValtbl(airFn);
+  const valord = xaAirFnValord(airFn);
+  const blks = xaAirFnBlocks(airFn);
+  const nb = xaAirVNblks(blks);
+  const m0 = xaBeX64ImmSeedVt(valord, valtbl, new Map());
+  const m1 = xaBeX64ImmSeedBlks(blks, 0n, nb, m0);
+  const m2 = xaBeX64ImmPropLoop(blks, nb, xaAirFnBlkidx(airFn), m1, 4n);
+  const bad0 = xaBeX64ImmBadVids(valord, m2, vmap, new Map());
+  const bad1 = xaBeX64ImmBadVids(mapKeys(valtbl), m2, vmap, bad0);
+  const bad2 = xaBeX64ImmBadVids(mapKeys(vmap), m2, vmap, bad1);
+  return xaBeX64ImmToVids(mapKeys(m2), vmap, bad2, new Map());
+}
+
+/**
+ * Mark every physical `(gc-slot k)` that is assigned ANY interval across the entire function not proven immediate in `imm-m`.
+ * A slot absent from `nonimm-slot-m` is initialized to `nil` at entry and can only ever receive immediate values anywhere in the function.
+ */
+// local
+function xaBeX64NonimmGcSlots(ivs: unknown, locMap: unknown, immM: unknown, nonimmM: unknown): unknown {
+  if ((ivs === null)) {
+    return nonimmM;
+  } else {
+    const vid = al_vec_ref(head(ivs), 0n);
+    const loc = (locMap.get(vid) ?? null);
+    const m1 = (
+      (al_truthy(xaAirRaGcSlotP(loc)) && (!immM.has(vid)))
+        ? mapPut(nonimmM, nth(1n, loc), true)
+        : nonimmM
+    );
+    return xaBeX64NonimmGcSlots(tail(ivs), locMap, immM, m1);
+  }
+}
+
+/** Mark every physical `(gc-slot k)` written inside `(lo, hi]` that may ever hold a heap pointer (`nonimm-slot-m`) into `wr-m`. */
+// local
+function xaBeX64WrittenGcInLoop(ivs: unknown, lo: unknown, hi: unknown, locMap: unknown, nonimmSlotM: unknown, wrM: unknown): unknown {
   if ((ivs === null)) {
     return wrM;
   } else {
     const iv = head(ivs);
+    const vid = al_vec_ref(iv, 0n);
     const s = al_vec_ref(iv, 2n);
     if (((s > lo) && (s <= hi))) {
-      const loc = (locMap.get(al_vec_ref(iv, 0n)) ?? null);
-      if (al_truthy(xaAirRaGcSlotP(loc))) {
-        return xaBeX64WrittenGcInLoop(tail(ivs), lo, hi, locMap, mapPut(wrM, nth(1n, loc), true));
+      const loc = (locMap.get(vid) ?? null);
+      if ((al_truthy(xaAirRaGcSlotP(loc)) && nonimmSlotM.has(nth(1n, loc)))) {
+        return xaBeX64WrittenGcInLoop(tail(ivs), lo, hi, locMap, nonimmSlotM, mapPut(wrM, nth(1n, loc), true));
       } else {
-        return xaBeX64WrittenGcInLoop(tail(ivs), lo, hi, locMap, wrM);
+        return xaBeX64WrittenGcInLoop(tail(ivs), lo, hi, locMap, nonimmSlotM, wrM);
       }
     } else {
-      return xaBeX64WrittenGcInLoop(tail(ivs), lo, hi, locMap, wrM);
+      return xaBeX64WrittenGcInLoop(tail(ivs), lo, hi, locMap, nonimmSlotM, wrM);
     }
   }
 }
 
 /**
  * Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
- * ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to that GC slot.
+ * ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to a GC slot that may hold a heap pointer.
  */
 export function xaBeX64BackedgeScrubLocs(bref: unknown, airFn: unknown, ctx: unknown): unknown {
   const fr = al_at(ctx, 4n);
@@ -237,7 +548,9 @@ export function xaBeX64BackedgeScrubLocs(bref: unknown, airFn: unknown, ctx: unk
         } else {
           const ivs = xaAirRaIvinfoIvs(ivinfo);
           const locMap = al_at(ctx, 2n);
-          const wrM = xaBeX64WrittenGcInLoop(ivs, tPos, loopEnd, locMap, new Map());
+          const immM = xaBeX64ImmVidMap(airFn, al_at(ctx, 3n));
+          const nonimmM = xaBeX64NonimmGcSlots(ivs, locMap, immM, new Map());
+          const wrM = xaBeX64WrittenGcInLoop(ivs, tPos, loopEnd, locMap, nonimmM, new Map());
           if ((al_len(wrM) === 0n)) {
             return null;
           } else {

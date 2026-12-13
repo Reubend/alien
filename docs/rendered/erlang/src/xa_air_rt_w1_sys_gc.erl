@@ -928,6 +928,41 @@ xa_air_rt_w1s_gc_arena_routines_part_03() ->
                     ['if', ['u>', nne, re], ['set!', nne, re]],
                     ['tc-store', 'nursery-end', nne],
                     ['hl-set', nne],
+                    [
+                        'let',
+                        [[tcb, i64, ['tc-load', base]]],
+                        [
+                            'if',
+                            [
+                                'and',
+                                ['u>=', ['-', nne, ne], 4194304],
+                                ['==', ['tc-load', sandbox], 0],
+                                ['==', [load, i64, ['i64->ptr', ['sym-addr', "rt_opt_sbworker"]], 0], 0],
+                                ['==', ['tc-load', 'non-main'], 0],
+                                ['==', [load, i64, ['i64->ptr', ['+', tcb, 122888]], 0], 0],
+                                ['==', [load, i64, ['i64->ptr', ['+', tcb, 123000]], 0], 0],
+                                ['==', [call, "rt_w1s_env_flag1", [data, "rt_d_w1s_env_noprefault"], 18], 0]
+                            ],
+                            [
+                                'let*',
+                                [
+                                    [hwm, i64, [load, i64, ['i64->ptr', ['+', tcb, 73760]], 0]],
+                                    [pf_lo0, i64, ['+', need, 262144]],
+                                    [pf_lo, i64, ['if', ['u>', hwm, pf_lo0], hwm, pf_lo0]],
+                                    [pf_hi, i64, ['if', ['u<', ['+', pf_lo, 67108864], nne], ['+', pf_lo, 67108864], nne]]
+                                ],
+                                [
+                                    'if',
+                                    ['and', ['u>', pf_lo0, need], ['u<', pf_lo, pf_hi]],
+                                    [
+                                        progn,
+                                        [store, i64, ['i64->ptr', ['+', tcb, 73760]], 0, pf_hi],
+                                        ['let', [['_pid', i64, [call, "rt_w1s_helper_spawn", 1, pf_lo, pf_hi]]], [ret, 1]]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ],
                     [ret, 1]
                 ]
             ]

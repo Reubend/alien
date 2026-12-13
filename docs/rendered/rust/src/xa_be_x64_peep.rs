@@ -1214,7 +1214,19 @@ pub fn xa_be_x64_peep_rt_sv_p(lbl: Val) -> Val {
                                                                     (lbl == "rt_b_bytes_find_byte") ||
                                                                     (
                                                                         (lbl == "rt_b_map_get") ||
-                                                                        ((lbl == "rt_b_map_put") || ((lbl == "rt_b_reverse") || (lbl == "rt_b_substring")))
+                                                                        (
+                                                                            (lbl == "rt_b_map_put") ||
+                                                                            (
+                                                                                (lbl == "rt_b_map_get_id_sub") ||
+                                                                                (
+                                                                                    (lbl == "rt_b_map_get_sym_raw") ||
+                                                                                    (
+                                                                                        (lbl == "rt_b_map_has_sym_raw") ||
+                                                                                        ((lbl == "rt_b_map_get_str_sub") || ((lbl == "rt_b_reverse") || (lbl == "rt_b_substring")))
+                                                                                    )
+                                                                                )
+                                                                            )
+                                                                        )
                                                                     )
                                                                 )
                                                             )

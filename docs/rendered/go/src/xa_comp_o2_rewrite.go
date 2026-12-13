@@ -4775,7 +4775,12 @@ func xaAirR1LhGroupProf(blocks []any, nb int64, hnm any, ks any, candM any, edge
 		bc := alTail(bu)
 		es := xaAirR1LhEdgesScore(edges, pi, pnm, defM, 0, 0)
 		gain := alWrap((sc + alHead(es)))
-		pOk := alAnd(alHead(chk), func() any { return ((bc <= 1) || ((bc <= 3) && (alHead(es) >= 2))) })
+		pOk := alAnd(
+			alHead(chk),
+			func() any {
+				return ((sc >= 1) && ((bc <= 1) || ((bc <= 3) && (alHead(es) >= 2))))
+			},
+		)
 		return xaAirR1LhGroupProf(
 			blocks,
 			nb,

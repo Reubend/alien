@@ -610,10 +610,11 @@ func xaAirM4bStage1UserMtFpc(forms any, capsStr any, shk any, pure any, o2 any, 
 	fnLblMap := nth(0, resPr)
 	cmod0b := nth(1, resPr)
 	dataMap := nth(2, resPr)
-	lmod := nth(3, resPr)
+	lmod0 := nth(3, resPr)
+	bcloRefs0 := xaAirRtCollectBcloRefs(lmod0, cmod0b)
+	usesJitP := xaAirM4bModUsesJitP(lmod0, bcloRefs0)
+	lmod := func() any { if ((!alTruthy(usesJitP)) && (xaCmodSandboxP(cmod0b) == nil)) { return xaAirOptNoSb2Mod(lmod0) }; return lmod0 }()
 	_verify := func() any { if alTruthy(verifyP) { return xaAirM4bVerifyUser(lmod) }; return true }()
-	bcloRefs0 := xaAirRtCollectBcloRefs(lmod, cmod0b)
-	usesJitP := xaAirM4bModUsesJitP(lmod, bcloRefs0)
 	return []any{topFn, fnLblMap, cmod0b, dataMap, lmod, usesJitP, bcloRefs0}
 }
 
@@ -1018,16 +1019,31 @@ func xaAirM4bPreJitP(cmod0 any) any {
 	}
 }
 
-// Check whether an AIR operand list contains an `imm-sym` referencing any JIT/sandbox runtime routine or closure.
+// Check whether an AIR operand list contains an `imm-sym` (including nested `blk-ref`/`sw-arm` args) referencing any
+// JIT/sandbox runtime routine, closure, or AIR-H sandbox builtin name.
 func xaAirM4bOpsJitP(ops any) any {
 	if (ops == nil) {
 		return nil
 	} else {
 		o := alHead(ops)
-		if (pairp(o) &&
-			alEq(alHead(o), alSym("imm-sym")) &&
-			alTruthy(xaAirM4bFullRuntimeRefP(alStr(nth(1, o))))) {
+		tg := func() any { if pairp(o) { return alHead(o) }; return nil }()
+		if (alEq(tg, alSym("imm-sym")) &&
+			alTruthy(func() any {
+				s := alStr(nth(1, o))
+				return alOr(
+					xaAirM4bFullRuntimeRefP(s),
+					func() any {
+						return (alEqual(s, "xa-jit-sandbox") ||
+							alEqual(s, "xa-jit-sandbox-stats") ||
+							alEqual(s, "xa-jit-sandbox-isolated"))
+					},
+				)
+			}())) {
 			return true
+		} else if alEq(tg, alSym("blk-ref")) {
+			return xaAirM4bOpsJitP(xaAppendFast(nth(2, o), alTail(ops)))
+		} else if alEq(tg, alSym("sw-arm")) {
+			return xaAirM4bOpsJitP(alCons(nth(2, o), alTail(ops)))
 		} else {
 			return xaAirM4bOpsJitP(alTail(ops))
 		}
@@ -1764,64 +1780,98 @@ func xaAirM4bFinishHmodPar(cmod0 any, topFn any, prof any, hfuncs any, modData a
 		cmodBclos := func() any { if alTruthy(jitChunks) { return nil }; return xaAirM4bCmodBclosTbl(cmodp, bcloTbl) }()
 		bcloRefs0 := func() any { if alTruthy(jitChunks) { return nil }; return xaAirM4bMergeBclos(chunkBclos, xaAirM4bMergeBclos(mdBclos, cmodBclos)) }()
 		usesJitP := alOr(jitChunks, func() any { return xaAirM4bAnyFullRuntimeRefP(bcloRefs0) })
-		jitNoteP := xaAirM4bJitNoteP(usesJitP, cmodp)
-		cmodRt0 := xaCmodUpd(cmodp, _id, (id0 + ((kUser + 3) * 10000000)))
-		s2 := xaAirM4bStage2RtPrepTbl(
-			uRefs,
-			cmodRt0,
-			usesJitP,
-			bcloRefs0,
-			qsRoots,
-			jitNoteP,
-			nil,
-			true,
-			bcloTbl,
-		)
-		cmod0d := nth(0, s2)
-		sst2 := nth(1, s2)
-		bcloRefs := nth(2, s2)
-		jitSyms := nth(3, s2)
-		pos0 := alHead(sst2)
-		pad0 := xaAlign32Pad(pos0)
-		pos0a := alWrap((pos0 + pad0))
-		acc0a := xaPushNops(pad0, nth(2, sst2))
-		fpr := xaParMergeChunksOpts(
-			userResVec,
-			0,
-			cmod0d,
-			4194304,
-			pos0a,
-			nth(1, sst2),
-			acc0a,
-			xaCmodXcmcold(cmod0d),
-			xaCmodXcmsyms(cmod0d),
-			xaCmodXcmsymord(cmod0d),
-			xaCmodXcmstrs(cmod0d),
-			xaCmodXcmstrord(cmod0d),
-			xaCmodXcmbigs(cmod0d),
-			xaCmodXcmbigord(cmod0d),
-			xaCmodXcmquos(cmod0d),
-			xaCmodXcmdata(cmod0d),
-			true,
-		)
-		cmod1a := xaCmodUpd(alHead(fpr), _code, nil)
-		cmod1 := func() any { if (topCres == nil) { return cmod1a }; return xaAirMergeChunkCmod(topCres, cmod1a) }()
-		sst3 := alTail(fpr)
-		iq := xaAirM4bCompileInitProgramQs(cmod1, topFn, sst3)
-		ipr := alHead(iq)
-		modf := alHead(ipr)
-		sstf0 := alTail(ipr)
-		sstf := func() any { if (topCres == nil) { return sstf0 }; return xaAirAppendChunkCode(topCres, 4194304, sstf0) }()
-		bcloRefsF := func() any { if alTruthy(usesJitP) { return bcloRefs }; return xaAirM4bMergeBclos(bcloRefs, xaAirM4bCmodBclosTbl(modf, bcloTbl)) }()
-		udata := xaAirM4bUserDataQs(modf, alTail(iq))
-		rtdata := xaAirM4bRtDataForLiveTbl(bcloRefsF, jitSyms, usesJitP, sstf, udata, bcloTbl)
-		return xaDwarfFinishElf(
-			modf,
-			sstf,
-			rtdata,
-			udata,
-			func() any { if alTruthy(jitNoteP) { return alCat("M4B_X64_", "JIT_V01") }; return nil }(),
-		)
+		if ((!alTruthy(preJitP)) && alTruthy(usesJitP) && (xaCmodSandboxP(cmodp) == nil)) {
+			woptsJ := []any{true, prof, nil, target, kdCtx, ptwFacts}
+			uTasksJ := xaAirM4bMkHfnTasks(
+				uChunks,
+				0,
+				id0,
+				cmodw,
+				dataKinds,
+				fnLblMap,
+				dataMap,
+				topFn,
+				woptsJ,
+				alSym("hfn"),
+				nil,
+			)
+			topTaskJ := func() any {
+				if (topHfns == nil) {
+					return nil
+				} else {
+					return alCons(alSym("hfn"), []any{
+						(id0 + ((kUser + 1) * 10000000)),
+						topHfns,
+						cmodw,
+						dataKinds,
+						fnLblMap,
+						dataMap,
+						topFn,
+						woptsJ,
+					})
+				}
+			}()
+			return xaAirM4bFinishUnifiedJit(cmodp, topFn, uTasksJ, topTaskJ, kUser, id0, nil)
+		} else {
+			jitNoteP := xaAirM4bJitNoteP(usesJitP, cmodp)
+			cmodRt0 := xaCmodUpd(cmodp, _id, (id0 + ((kUser + 3) * 10000000)))
+			s2 := xaAirM4bStage2RtPrepTbl(
+				uRefs,
+				cmodRt0,
+				usesJitP,
+				bcloRefs0,
+				qsRoots,
+				jitNoteP,
+				nil,
+				true,
+				bcloTbl,
+			)
+			cmod0d := nth(0, s2)
+			sst2 := nth(1, s2)
+			bcloRefs := nth(2, s2)
+			jitSyms := nth(3, s2)
+			pos0 := alHead(sst2)
+			pad0 := xaAlign32Pad(pos0)
+			pos0a := alWrap((pos0 + pad0))
+			acc0a := xaPushNops(pad0, nth(2, sst2))
+			fpr := xaParMergeChunksOpts(
+				userResVec,
+				0,
+				cmod0d,
+				4194304,
+				pos0a,
+				nth(1, sst2),
+				acc0a,
+				xaCmodXcmcold(cmod0d),
+				xaCmodXcmsyms(cmod0d),
+				xaCmodXcmsymord(cmod0d),
+				xaCmodXcmstrs(cmod0d),
+				xaCmodXcmstrord(cmod0d),
+				xaCmodXcmbigs(cmod0d),
+				xaCmodXcmbigord(cmod0d),
+				xaCmodXcmquos(cmod0d),
+				xaCmodXcmdata(cmod0d),
+				true,
+			)
+			cmod1a := xaCmodUpd(alHead(fpr), _code, nil)
+			cmod1 := func() any { if (topCres == nil) { return cmod1a }; return xaAirMergeChunkCmod(topCres, cmod1a) }()
+			sst3 := alTail(fpr)
+			iq := xaAirM4bCompileInitProgramQs(cmod1, topFn, sst3)
+			ipr := alHead(iq)
+			modf := alHead(ipr)
+			sstf0 := alTail(ipr)
+			sstf := func() any { if (topCres == nil) { return sstf0 }; return xaAirAppendChunkCode(topCres, 4194304, sstf0) }()
+			bcloRefsF := func() any { if alTruthy(usesJitP) { return bcloRefs }; return xaAirM4bMergeBclos(bcloRefs, xaAirM4bCmodBclosTbl(modf, bcloTbl)) }()
+			udata := xaAirM4bUserDataQs(modf, alTail(iq))
+			rtdata := xaAirM4bRtDataForLiveTbl(bcloRefsF, jitSyms, usesJitP, sstf, udata, bcloTbl)
+			return xaDwarfFinishElf(
+				modf,
+				sstf,
+				rtdata,
+				udata,
+				func() any { if alTruthy(jitNoteP) { return alCat("M4B_X64_", "JIT_V01") }; return nil }(),
+			)
+		}
 	}
 }
 
@@ -2769,7 +2819,7 @@ func xaAirM4bFinishHmodChk(cmod0 any, topFn any, prof any, inlineP any, noInl an
 	lfuncs0 := xaAirModFuncs(lmod0)
 	fnLblMap := xaAirRegLiftedLamsLoop(lfuncs0, fnLblMap0, 0)
 	cmod0b := xaAirPreinternDataLoop(modData, xaAirEmitLamClos(lfuncs0, fnLblMap, topFn, cmod0))
-	lmod := func() any {
+	lmod0b := func() any {
 		if (prof == nil) {
 			return lmod0
 		} else {
@@ -2781,10 +2831,11 @@ func xaAirM4bFinishHmodChk(cmod0 any, topFn any, prof any, inlineP any, noInl an
 			)
 		}
 	}()
-	_verify := func() any { if alTruthy(verifyIr) { return xaAirM4bVerifyUser(lmod) }; return true }()
 	bcloTbl := func() any { if (alTail(optRes) == nil) { return xaAirRtBcloTable() }; return alTail(optRes) }()
-	bcloRefs0 := xaAirM4bCollectBcloRefsTbl(lmod, cmod0b, bcloTbl)
-	usesJitP := xaAirM4bModUsesJitP(lmod, bcloRefs0)
+	bcloRefs0 := xaAirM4bCollectBcloRefsTbl(lmod0b, cmod0b, bcloTbl)
+	usesJitP := xaAirM4bModUsesJitP(lmod0b, bcloRefs0)
+	lmod := func() any { if ((!alTruthy(usesJitP)) && (xaCmodSandboxP(cmod0b) == nil)) { return xaAirOptNoSb2Mod(lmod0b) }; return lmod0b }()
+	_verify := func() any { if alTruthy(verifyIr) { return xaAirM4bVerifyUser(lmod) }; return true }()
 	jitNoteP := xaAirM4bJitNoteP(usesJitP, cmod0b)
 	s2 := xaAirM4bStage2RtOptsTbl(lmod, cmod0b, usesJitP, bcloRefs0, jitNoteP, bcloTbl)
 	cmod0d := nth(0, s2)

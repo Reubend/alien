@@ -5440,7 +5440,7 @@ private func xaAirIpaSvnmX64Insts(_ insts: Any?, _ i: Int64, _ n: Int64, _ deps:
 }
 
 /// Strict positive allowlist for blocks/terminators guaranteed never to dirty `gs:[224]`.
-private func xaAirIpaSvnmX64Blks(_ blks: Any?, _ b: Int64, _ nb: Int64, _ deps: Any?) -> Any? {
+private func xaAirIpaSvnmX64Blks(_ blks: Any?, _ b: Int64, _ nb: Int64, _ rawMvP: Any?, _ deps: Any?) -> Any? {
     if (deps == "bad" || b >= nb) {
         return deps
     } else {
@@ -5459,7 +5459,7 @@ private func xaAirIpaSvnmX64Blks(_ blks: Any?, _ b: Int64, _ nb: Int64, _ deps: 
                 } else {
                     return "bad"
                 }
-            } else if (top == "ret" && xaListLen(targs) <= 1) {
+            } else if (top == "ret" && xaListLen(targs) <= ((rawMvP != nil ? 4 : 1))) {
                 return d1
             } else if (top == "jump" || top == "br" || top == "switch" || top == "trap" || top == "unreachable") {
                 return d1
@@ -5467,23 +5467,25 @@ private func xaAirIpaSvnmX64Blks(_ blks: Any?, _ b: Int64, _ nb: Int64, _ deps: 
                 return "bad"
             }
         }())
-        return xaAirIpaSvnmX64Blks(blks, b + 1, nb, d2)
+        return xaAirIpaSvnmX64Blks(blks, b + 1, nb, rawMvP, d2)
     }
 }
 
-/// Seed `(clean-m deps-al)` for all non-empty single-value module functions whose direct body cannot dirty `gs:[224]`.
+/// Seed `(clean-m deps-al)` for all non-empty single-value (or `raw-mv` `<= 4` ret) functions whose direct body cannot dirty `gs:[224]`.
 private func xaAirIpaSvnmX64Seed(_ fns: Any?, _ cleanM: Any?, _ depsAl: Any?) -> Any? {
     if fns == nil {
         return (cleanM, depsAl)
     } else {
         let fn = fns.0
         let nm = String(xaAirFnName(fn))
+        let attrs = xaAirFnAttrs(fn)
         let blks = xaAirFnBlocks(fn)
         let nb = Int64(blks.count)
+        let rawMvP = xaAirVHasAttrP(attrs, "raw-mv")
         let svP = (nb > 0 &&
-            xaListLen(xaAirFnRets(fn)) <= 1 &&
-            !((xaAirVHasAttrP(xaAirFnAttrs(fn), "var-results")) != nil))
-        let ds = (svP != nil ? xaAirIpaSvnmX64Blks(blks, 0, nb, nil) : "bad")
+            !((xaAirVHasAttrP(attrs, "var-results")) != nil) &&
+            (rawMvP != nil ? xaListLen(xaAirFnRets(fn)) <= 4 : xaListLen(xaAirFnRets(fn)) <= 1))
+        let ds = (svP != nil ? xaAirIpaSvnmX64Blks(blks, 0, nb, rawMvP, nil) : "bad")
         if ds == "bad" {
             return xaAirIpaSvnmX64Seed(fns.1, cleanM, depsAl)
         } else {

@@ -1319,8 +1319,9 @@ private fun xaAirM4bParFusedStreamLoop(hfuncs: Any?, dataKinds: Any?, fnLblMap: 
                 xaAirM4bAnyFullRuntimeRefP(fnRefs) != null ||
                 (xaAirM4bAnyFullRtUntilP(nbAcc, bcloAcc)) != null)
             val rr = if (jit1 != null) Pair(rtSeen, rtAcc) else xaAirM4bDedupRefsLoop(fnRefs, rtSeen, rtAcc)
+            val afn4b = if (!(jitP != null) && !(jit1 != null) && kdCtx != null && xaCmodSandboxP(mod) == null) xaAirOptNoSb2Fn(afn4) else afn4
             val res = xaBeX64CompileFnWithFactsNhr(
-                afn4, fnLblMap, dataMap, mod, null, null, target, null, ptwNogc, nhrCtx
+                afn4b, fnLblMap, dataMap, mod, null, null, target, null, ptwNogc, nhrCtx
             )
             if (xaAirErrP(res) != null) {
                 error(res.second)
@@ -1429,7 +1430,8 @@ fun xaAirM4bParFusedChunkLoopMeta(hfuncs: Any?, dataKinds: Any?, fnLblMap: Any?,
             hfuncs, dataKinds, bcloTbl, jitP, bcloSeen, bcloAcc, rtSeen, rtAcc, pctx,
             kdCtx, meta0, null
         )
-        val lfuncs = nth(0L, lr)
+        val lfuncs0 = nth(0L, lr)
+        val lfuncs = if (!(jitP != null) && !((nth(1L, lr)) != null) && kdCtx != null && xaCmodSandboxP(mod) == null) xaAirOptNoSb2Fns(lfuncs0, null) else lfuncs0
         val nogcFns = xaAirM4bUnionSets(xaBeX64ComputeNogcFns(lfuncs), ptwNogc)
         val nhrCtx = xaAirM4bMergeNhrCtx(xaBeX64MkNhrCtx(lfuncs, target), ptwNhr, target)
         val br = xaAirM4bParFusedBeLoop(lfuncs, fnLblMap, dataMap, mod, sst, sdefs, target, nogcFns, nhrCtx)
