@@ -9,30 +9,40 @@
 
 #include "ampk_numerics.h"
 
-/* Cold fallback for subnormal/inf/NaN binary16 lanes in ampk_wasm_f16x4_to_f32x4. */
+/* Cold fallback for subnormal/inf/NaN binary16 lanes given zero-extended u32x4 lanes. */
 __attribute__((noinline, unused))
-static v128_t ampk_wasm_f16x4_slow(const uint8_t *p) {
+static v128_t ampk_wasm_f16x4_slow_u32(v128_t h4) {
     return wasm_f32x4_make(
-        ampk_f16_to_f32(ampk_load_u16(p)),
-        ampk_f16_to_f32(ampk_load_u16(p + 2u)),
-        ampk_f16_to_f32(ampk_load_u16(p + 4u)),
-        ampk_f16_to_f32(ampk_load_u16(p + 6u)));
+        ampk_f16_to_f32((uint16_t)wasm_u32x4_extract_lane(h4, 0)),
+        ampk_f16_to_f32((uint16_t)wasm_u32x4_extract_lane(h4, 1)),
+        ampk_f16_to_f32((uint16_t)wasm_u32x4_extract_lane(h4, 2)),
+        ampk_f16_to_f32((uint16_t)wasm_u32x4_extract_lane(h4, 3)));
 }
 
-/* Fast SIMD128 f16x4 -> f32x4 for normal and +-0.0 lanes (exact fallback for subnormal/inf/NaN). */
-static inline v128_t ampk_wasm_f16x4_to_f32x4(const uint8_t *p) {
-    v128_t h4 = wasm_u32x4_extend_low_u16x8(wasm_v128_load64_zero(p));
+/* Cold fallback for subnormal/inf/NaN binary16 lanes from pointer p. */
+__attribute__((noinline, unused))
+static v128_t ampk_wasm_f16x4_slow(const uint8_t *p) {
+    return ampk_wasm_f16x4_slow_u32(wasm_u32x4_extend_low_u16x8(wasm_v128_load64_zero(p)));
+}
+
+/* Register-only SIMD128 f16x4 -> f32x4 from u32x4 lanes (zero stack memory, bit-exact fallback). */
+static inline v128_t ampk_wasm_f16x4_from_u32x4(v128_t h4) {
     v128_t ax = wasm_v128_and(h4, wasm_i32x4_splat(0x7FFF));
     v128_t is_zero = wasm_i32x4_eq(ax, wasm_i32x4_splat(0));
     v128_t non_norm = wasm_u32x4_ge(wasm_i32x4_sub(ax, wasm_i32x4_splat(0x0400)),
                                     wasm_i32x4_splat(0x7800));
     if (__builtin_expect(wasm_v128_any_true(wasm_v128_andnot(non_norm, is_zero)), 0)) {
-        return ampk_wasm_f16x4_slow(p);
+        return ampk_wasm_f16x4_slow_u32(h4);
     }
     v128_t mag = wasm_v128_andnot(
         wasm_i32x4_shl(wasm_i32x4_add(ax, wasm_i32x4_splat(0x1C000)), 13), is_zero);
     v128_t sign = wasm_i32x4_shl(wasm_v128_and(h4, wasm_i32x4_splat(0x8000)), 16);
     return wasm_v128_or(sign, mag);
+}
+
+/* Fast SIMD128 f16x4 -> f32x4 for normal and +-0.0 lanes (exact fallback for subnormal/inf/NaN). */
+static inline v128_t ampk_wasm_f16x4_to_f32x4(const uint8_t *p) {
+    return ampk_wasm_f16x4_from_u32x4(wasm_u32x4_extend_low_u16x8(wasm_v128_load64_zero(p)));
 }
 
 /* Fast SIMD128 f16x8 -> two f32x4 for normal and +-0.0 lanes (one 8-lane check, exact fallback for

@@ -337,6 +337,38 @@ static void fill_bytes(uint8_t *p, size_t n, uint32_t seed) {
  * and even/odd cancellation across K_TILE=32 (+2^24, +1, -2^24 -> 1.0f). */
 static void check_rg_q8(const ampk_tier *t) {
     const ampk_tier *ref = &ampk_tier_scalar;
+    if (t->dot_q8_0_4r) {
+        float *o4g = hx_guarded(4u * sizeof(float));
+        for (int i = 0; i < 4; i++) o4g[i] = 1.0f;
+        t->dot_q8_0_4r(0, 0, 0, 0, o4g);
+        for (int i = 0; i < 4; i++) {
+            if (ampk_f32_bits(o4g[i]) != 0u) fail("q8_0_4r nb=0", (size_t)i);
+        }
+        const size_t nbs4[4] = {1u, 2u, 3u, 28u};
+        for (int bi = 0; bi < 4; bi++) {
+            size_t nb = nbs4[bi], rs = nb * AMPK_Q8_0_BYTES;
+            uint8_t *w4 = hx_guarded(4u * rs), *a4 = hx_guarded(nb * AMPK_A8_32_BYTES);
+            fill_bytes(w4, 4u * rs, 71u + (uint32_t)bi * 17u);
+            fill_bytes(a4, nb * AMPK_A8_32_BYTES, 97u + (uint32_t)bi * 11u);
+            for (size_t r = 0u; r < 4u; r++) {
+                for (size_t b = 0u; b < nb; b++) {
+                    uint16_t d = (r == 0u && b == 0u) ? 0x8000u : (uint16_t)(0x3300u + ((r + b) & 7u) * 0x0080u);
+                    ampk_store_u16(w4 + r * rs + b * AMPK_Q8_0_BYTES, d);
+                    if (r == 1u && b == 0u) for (size_t j = 0u; j < 32u; j++) w4[r * rs + 2u + j] = 0x80u;
+                }
+            }
+            for (size_t b = 0u; b < nb; b++) {
+                uint16_t d = (b == 1u) ? 0x8000u : (uint16_t)(0x3400u + (b & 7u) * 0x0080u);
+                ampk_store_u16(a4 + b * AMPK_A8_32_BYTES, d);
+                if (b == 0u) for (size_t j = 0u; j < 32u; j++) a4[4u + j] = 0x80u;
+            }
+            t->dot_q8_0_4r(w4, rs, a4, nb, o4g);
+            for (size_t r = 0u; r < 4u; r++) {
+                float wref = ref->dot_q8_0(w4 + r * rs, a4, nb);
+                if (ampk_f32_bits(o4g[r]) != ampk_f32_bits(wref)) fail("dot_q8_0_4r parity", (size_t)bi * 4u + r);
+            }
+        }
+    }
     if (!t->dot_q8_0_l2_rg) return;
     const size_t nbs[5] = {1u, 32u, 33u, 35u, 33u};
     const size_t rgs[5] = {1u, 16u, 8u, 8u, 9u};

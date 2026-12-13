@@ -51,19 +51,6 @@ static void dot_mt_wasm(const void *w, int is_f16, const float *const *x_ptrs, s
 }
 #endif
 
-#if defined(__aarch64__)
-/* Cold scalar tail for ampk_dot_f16_f32_mt (only hit when n % 8 != 0; head_dim is always % 8 == 0). */
-AMPK_COLD_OP
-static void f16_mt_tail_neon(const uint8_t *w_f16, const float *const x[4], size_t mt, size_t e, size_t n,
-                             float p[4][8]) {
-    for (; e < n; e++) {
-        float wv = ampk_neon_f16_to_f32(ampk_load_u16(w_f16 + 2u * e));
-        size_t lane = e & 7u;
-        for (size_t tk = 0u; tk < mt; tk++) p[tk][lane] += wv * x[tk][e];
-    }
-}
-#endif
-
 /* Shared outlined multi-token 0-ULP F16xF32 dot product (4-token SIMD reuse across AArch64, Wasm32, x64). */
 __attribute__((noinline))
 void ampk_dot_f16_f32_mt(const uint8_t *w_f16, const float *const *x_ptrs, size_t m, size_t n, float *out) {
@@ -73,43 +60,37 @@ void ampk_dot_f16_f32_mt(const uint8_t *w_f16, const float *const *x_ptrs, size_
     if (n == 0u) { for (size_t i = 0; i < m; i++) out[i] = 0.0f; return; }
     size_t t0 = 0;
 #if defined(__aarch64__)
-    for (; t0 + 2u <= m; t0 += 4u) {
-        size_t mt = (m - t0 < 4u) ? (m - t0) : 4u;
-        const float *x0 = x_ptrs[t0], *x1 = x_ptrs[t0 + 1u];
-        const float *x2 = (mt > 2u) ? x_ptrs[t0 + 2u] : x0;
-        const float *x3 = (mt > 3u) ? x_ptrs[t0 + 3u] : x0;
-        float32x4_t z = vdupq_n_f32(0.0f);
-        float32x4_t a0 = z, b0 = z, a1 = z, b1 = z, a2 = z, b2 = z, a3 = z, b3 = z;
-        size_t e = 0;
+    if (__builtin_expect((n & 7u) == 0u, 1)) {
+        for (; t0 + 2u <= m; t0 += 4u) {
+            size_t mt = (m - t0 < 4u) ? (m - t0) : 4u;
+            const float *x0 = x_ptrs[t0], *x1 = x_ptrs[t0 + 1u];
+            const float *x2 = (mt > 2u) ? x_ptrs[t0 + 2u] : x0;
+            const float *x3 = (mt > 3u) ? x_ptrs[t0 + 3u] : x0;
+            float32x4_t z = vdupq_n_f32(0.0f);
+            float32x4_t a0 = z, b0 = z, a1 = z, b1 = z, a2 = z, b2 = z, a3 = z, b3 = z;
 #if defined(__clang__)
 #pragma clang loop unroll(disable)
 #endif
-        for (; e + 8u <= n; e += 8u) {
-            uint16_t tmp[8];
-            AMPK_MEMCPY(tmp, w_f16 + 2u * e, 16);
-            uint16x8_t h8 = vld1q_u16(tmp);
-            float32x4_t w0 = vcvt_f32_f16(vreinterpret_f16_u16(vget_low_u16(h8)));
-            float32x4_t w1 = vcvt_high_f32_f16(vreinterpretq_f16_u16(h8));
-            a0 = vaddq_f32(a0, vmulq_f32(w0, vld1q_f32(x0 + e)));
-            b0 = vaddq_f32(b0, vmulq_f32(w1, vld1q_f32(x0 + e + 4u)));
-            a1 = vaddq_f32(a1, vmulq_f32(w0, vld1q_f32(x1 + e)));
-            b1 = vaddq_f32(b1, vmulq_f32(w1, vld1q_f32(x1 + e + 4u)));
-            a2 = vaddq_f32(a2, vmulq_f32(w0, vld1q_f32(x2 + e)));
-            b2 = vaddq_f32(b2, vmulq_f32(w1, vld1q_f32(x2 + e + 4u)));
-            a3 = vaddq_f32(a3, vmulq_f32(w0, vld1q_f32(x3 + e)));
-            b3 = vaddq_f32(b3, vmulq_f32(w1, vld1q_f32(x3 + e + 4u)));
+            for (size_t e = 0u; e < n; e += 8u) {
+                uint16_t tmp[8];
+                AMPK_MEMCPY(tmp, w_f16 + 2u * e, 16);
+                uint16x8_t h8 = vld1q_u16(tmp);
+                float32x4_t w0 = vcvt_f32_f16(vreinterpret_f16_u16(vget_low_u16(h8)));
+                float32x4_t w1 = vcvt_high_f32_f16(vreinterpretq_f16_u16(h8));
+                a0 = vaddq_f32(a0, vmulq_f32(w0, vld1q_f32(x0 + e)));
+                b0 = vaddq_f32(b0, vmulq_f32(w1, vld1q_f32(x0 + e + 4u)));
+                a1 = vaddq_f32(a1, vmulq_f32(w0, vld1q_f32(x1 + e)));
+                b1 = vaddq_f32(b1, vmulq_f32(w1, vld1q_f32(x1 + e + 4u)));
+                a2 = vaddq_f32(a2, vmulq_f32(w0, vld1q_f32(x2 + e)));
+                b2 = vaddq_f32(b2, vmulq_f32(w1, vld1q_f32(x2 + e + 4u)));
+                a3 = vaddq_f32(a3, vmulq_f32(w0, vld1q_f32(x3 + e)));
+                b3 = vaddq_f32(b3, vmulq_f32(w1, vld1q_f32(x3 + e + 4u)));
+            }
+            out[t0] = neon_reduce8(a0, b0);
+            out[t0 + 1u] = neon_reduce8(a1, b1);
+            if (mt > 2u) out[t0 + 2u] = neon_reduce8(a2, b2);
+            if (mt > 3u) out[t0 + 3u] = neon_reduce8(a3, b3);
         }
-        float p[4][8];
-        vst1q_f32(p[0], a0); vst1q_f32(p[0] + 4, b0); vst1q_f32(p[1], a1); vst1q_f32(p[1] + 4, b1);
-        vst1q_f32(p[2], a2); vst1q_f32(p[2] + 4, b2); vst1q_f32(p[3], a3); vst1q_f32(p[3] + 4, b3);
-        if (__builtin_expect(e < n, 0)) {
-            const float *xs[4] = {x0, x1, x2, x3};
-            f16_mt_tail_neon(w_f16, xs, mt, e, n, p);
-        }
-#if defined(__clang__)
-#pragma clang loop unroll(disable)
-#endif
-        for (size_t tk = 0u; tk < mt; tk++) out[t0 + tk] = neon_reduce8(vld1q_f32(p[tk]), vld1q_f32(p[tk] + 4));
     }
 #elif defined(AMPK_X64_SIMD)
     for (; t0 + 2u <= m; t0 += 4u) {
@@ -145,105 +126,70 @@ void ampk_dot_f16_f32_mt(const uint8_t *w_f16, const float *const *x_ptrs, size_
 
 #if defined(__aarch64__)
 
-/* Zero-spill 4x6 NEON F16xF32 half-slice accumulator (24 register accumulators, zero FMA;
- * init_zero skips initial loads on kb==0). */
-__attribute__((noinline))
-static void f16_4x6_half_neon(const uint8_t *w0, const uint8_t *w1, const uint8_t *w2, const uint8_t *w3,
-                              const float *const x[6], size_t e0, size_t e_end, float acc[24][4], int init_zero) {
-    float32x4_t zf = vdupq_n_f32(0.0f);
-    float32x4_t c00 = init_zero ? zf : vld1q_f32(acc[0]),  c01 = init_zero ? zf : vld1q_f32(acc[1]),  c02 = init_zero ? zf : vld1q_f32(acc[2]);
-    float32x4_t c03 = init_zero ? zf : vld1q_f32(acc[3]),  c04 = init_zero ? zf : vld1q_f32(acc[4]),  c05 = init_zero ? zf : vld1q_f32(acc[5]);
-    float32x4_t c10 = init_zero ? zf : vld1q_f32(acc[6]),  c11 = init_zero ? zf : vld1q_f32(acc[7]),  c12 = init_zero ? zf : vld1q_f32(acc[8]);
-    float32x4_t c13 = init_zero ? zf : vld1q_f32(acc[9]),  c14 = init_zero ? zf : vld1q_f32(acc[10]), c15 = init_zero ? zf : vld1q_f32(acc[11]);
-    float32x4_t c20 = init_zero ? zf : vld1q_f32(acc[12]), c21 = init_zero ? zf : vld1q_f32(acc[13]), c22 = init_zero ? zf : vld1q_f32(acc[14]);
-    float32x4_t c23 = init_zero ? zf : vld1q_f32(acc[15]), c24 = init_zero ? zf : vld1q_f32(acc[16]), c25 = init_zero ? zf : vld1q_f32(acc[17]);
-    float32x4_t c30 = init_zero ? zf : vld1q_f32(acc[18]), c31 = init_zero ? zf : vld1q_f32(acc[19]), c32 = init_zero ? zf : vld1q_f32(acc[20]);
-    float32x4_t c33 = init_zero ? zf : vld1q_f32(acc[21]), c34 = init_zero ? zf : vld1q_f32(acc[22]), c35 = init_zero ? zf : vld1q_f32(acc[23]);
-    const float *x0 = x[0], *x1 = x[1], *x2 = x[2], *x3 = x[3], *x4 = x[4], *x5 = x[5];
-#if defined(__clang__)
-#pragma clang loop unroll(disable)
-#endif
-    for (size_t e = e0; e < e_end; e += 8u) {
-        float32x4_t vw0 = ampk_neon_f16x4_to_f32x4(w0 + 2u * e), vw1 = ampk_neon_f16x4_to_f32x4(w1 + 2u * e);
-        float32x4_t vw2 = ampk_neon_f16x4_to_f32x4(w2 + 2u * e), vw3 = ampk_neon_f16x4_to_f32x4(w3 + 2u * e);
-        float32x4_t vx = vld1q_f32(x0 + e);
-        c00 = vaddq_f32(c00, vmulq_f32(vw0, vx)); c10 = vaddq_f32(c10, vmulq_f32(vw1, vx)); c20 = vaddq_f32(c20, vmulq_f32(vw2, vx)); c30 = vaddq_f32(c30, vmulq_f32(vw3, vx));
-        vx = vld1q_f32(x1 + e);
-        c01 = vaddq_f32(c01, vmulq_f32(vw0, vx)); c11 = vaddq_f32(c11, vmulq_f32(vw1, vx)); c21 = vaddq_f32(c21, vmulq_f32(vw2, vx)); c31 = vaddq_f32(c31, vmulq_f32(vw3, vx));
-        vx = vld1q_f32(x2 + e);
-        c02 = vaddq_f32(c02, vmulq_f32(vw0, vx)); c12 = vaddq_f32(c12, vmulq_f32(vw1, vx)); c22 = vaddq_f32(c22, vmulq_f32(vw2, vx)); c32 = vaddq_f32(c32, vmulq_f32(vw3, vx));
-        vx = vld1q_f32(x3 + e);
-        c03 = vaddq_f32(c03, vmulq_f32(vw0, vx)); c13 = vaddq_f32(c13, vmulq_f32(vw1, vx)); c23 = vaddq_f32(c23, vmulq_f32(vw2, vx)); c33 = vaddq_f32(c33, vmulq_f32(vw3, vx));
-        vx = vld1q_f32(x4 + e);
-        c04 = vaddq_f32(c04, vmulq_f32(vw0, vx)); c14 = vaddq_f32(c14, vmulq_f32(vw1, vx)); c24 = vaddq_f32(c24, vmulq_f32(vw2, vx)); c34 = vaddq_f32(c34, vmulq_f32(vw3, vx));
-        vx = vld1q_f32(x5 + e);
-        c05 = vaddq_f32(c05, vmulq_f32(vw0, vx)); c15 = vaddq_f32(c15, vmulq_f32(vw1, vx)); c25 = vaddq_f32(c25, vmulq_f32(vw2, vx)); c35 = vaddq_f32(c35, vmulq_f32(vw3, vx));
-    }
-    vst1q_f32(acc[0],  c00); vst1q_f32(acc[1],  c01); vst1q_f32(acc[2],  c02); vst1q_f32(acc[3],  c03); vst1q_f32(acc[4],  c04); vst1q_f32(acc[5],  c05);
-    vst1q_f32(acc[6],  c10); vst1q_f32(acc[7],  c11); vst1q_f32(acc[8],  c12); vst1q_f32(acc[9],  c13); vst1q_f32(acc[10], c14); vst1q_f32(acc[11], c15);
-    vst1q_f32(acc[12], c20); vst1q_f32(acc[13], c21); vst1q_f32(acc[14], c22); vst1q_f32(acc[15], c23); vst1q_f32(acc[16], c24); vst1q_f32(acc[17], c25);
-    vst1q_f32(acc[18], c30); vst1q_f32(acc[19], c31); vst1q_f32(acc[20], c32); vst1q_f32(acc[21], c33); vst1q_f32(acc[22], c34); vst1q_f32(acc[23], c35);
-}
-
-/* 0-ULP bit-exact 4-row x 6-token F16xF32 GEMM tile (writes out[r * 6 + t], K-tiled at 256). */
+/* Cold fallback for dot_f16_f32_4x4_neon when n % 8 != 0 (still full 8-wide NEON via text_dot_f16_f32). */
 AMPK_COLD_OP
-static void dot_f16_f32_4x6_neon(const uint8_t *w_base, size_t w_stride, const float *const x_ptrs[6],
-                                 size_t n, float out[24]) {
-    if (n == 0u) { for (int i = 0; i < 24; i++) out[i] = 0.0f; return; }
-    const uint8_t *w0 = w_base, *w1 = w_base + w_stride, *w2 = w1 + w_stride, *w3 = w2 + w_stride;
-    float pa[24][4], pb[24][4];
-    size_t n_vec = n & ~(size_t)7u;
-    if (n_vec == 0u) { AMPK_MEMSET(pa, 0, sizeof(pa)); AMPK_MEMSET(pb, 0, sizeof(pb)); }
-    for (size_t kb = 0u; kb < n_vec; kb += 256u) {
-        size_t ke = (n_vec - kb < 256u) ? n_vec : (kb + 256u);
-        f16_4x6_half_neon(w0, w1, w2, w3, x_ptrs, kb, ke, pa, kb == 0u);
-        f16_4x6_half_neon(w0, w1, w2, w3, x_ptrs, kb + 4u, ke, pb, kb == 0u);
-    }
-    if (__builtin_expect(n_vec < n, 0)) {
-        const uint8_t *ws[4] = {w0, w1, w2, w3};
-        for (size_t e = n_vec; e < n; e++) {
-            size_t lane = e & 7u;
-            for (int r = 0; r < 4; r++) {
-                float wv = ampk_neon_f16_to_f32(ampk_load_u16(ws[r] + 2u * e));
-                for (int tk = 0; tk < 6; tk++) {
-                    if (lane < 4u) pa[r * 6 + tk][lane] += wv * x_ptrs[tk][e];
-                    else pb[r * 6 + tk][lane - 4u] += wv * x_ptrs[tk][e];
-                }
-            }
-        }
-    }
-#if defined(__clang__)
-#pragma clang loop unroll(disable)
-#endif
-    for (int i = 0; i < 24; i++) out[i] = neon_reduce8(vld1q_f32(pa[i]), vld1q_f32(pb[i]));
+static void dot_f16_f32_4x4_odd_neon(const uint8_t *w_base, size_t w_stride, const float *const x_ptrs[4],
+                                     size_t n, float out[16]) {
+    for (int r = 0; r < 4; r++) ampk_dot_f16_f32_mt(w_base + (size_t)r * w_stride, x_ptrs, 4u, n, out + r * 4);
 }
 
-/* Zero-spill 4x4 NEON F32 half-slice accumulator (16 register accumulators, zero FMA;
- * init_zero skips initial loads on kb==0). */
+/* Zero-spill leaf 0-ULP 4-row x 4-token F16xF32 GEMM tile (2x4 full-8 single-pass, 16 register accs,
+ * 128-bit f16x8 loads + ldp activations, direct register neon_reduce8, zero FMA; writes out[r*4+t]). */
 __attribute__((noinline))
-static void f32_4x4_half_neon(const float *w0, const float *w1, const float *w2, const float *w3,
-                              const float *x0, const float *x1, const float *x2, const float *x3,
-                              size_t e0, size_t e_end, float acc[16][4], int init_zero) {
-    float32x4_t zf = vdupq_n_f32(0.0f);
-    float32x4_t c00 = init_zero ? zf : vld1q_f32(acc[0]),  c01 = init_zero ? zf : vld1q_f32(acc[1]),  c02 = init_zero ? zf : vld1q_f32(acc[2]),  c03 = init_zero ? zf : vld1q_f32(acc[3]);
-    float32x4_t c10 = init_zero ? zf : vld1q_f32(acc[4]),  c11 = init_zero ? zf : vld1q_f32(acc[5]),  c12 = init_zero ? zf : vld1q_f32(acc[6]),  c13 = init_zero ? zf : vld1q_f32(acc[7]);
-    float32x4_t c20 = init_zero ? zf : vld1q_f32(acc[8]),  c21 = init_zero ? zf : vld1q_f32(acc[9]),  c22 = init_zero ? zf : vld1q_f32(acc[10]), c23 = init_zero ? zf : vld1q_f32(acc[11]);
-    float32x4_t c30 = init_zero ? zf : vld1q_f32(acc[12]), c31 = init_zero ? zf : vld1q_f32(acc[13]), c32 = init_zero ? zf : vld1q_f32(acc[14]), c33 = init_zero ? zf : vld1q_f32(acc[15]);
+static void dot_f16_f32_4x4_neon(const uint8_t *w_base, size_t w_stride, const float *const x_ptrs[4],
+                                 size_t n, float out[16]) {
+    if (__builtin_expect((n & 7u) != 0u, 0)) {
+        dot_f16_f32_4x4_odd_neon(w_base, w_stride, x_ptrs, n, out);
+        return;
+    }
+    const float *x0 = x_ptrs[0], *x1 = x_ptrs[1], *x2 = x_ptrs[2], *x3 = x_ptrs[3];
 #if defined(__clang__)
 #pragma clang loop unroll(disable)
 #endif
-    for (size_t e = e0; e < e_end; e += 8u) {
-        float32x4_t vx0 = vld1q_f32(x0 + e), vx1 = vld1q_f32(x1 + e), vx2 = vld1q_f32(x2 + e), vx3 = vld1q_f32(x3 + e);
-        float32x4_t vw0 = vld1q_f32(w0 + e), vw1 = vld1q_f32(w1 + e), vw2 = vld1q_f32(w2 + e), vw3 = vld1q_f32(w3 + e);
-        c00 = vaddq_f32(c00, vmulq_f32(vw0, vx0)); c01 = vaddq_f32(c01, vmulq_f32(vw0, vx1)); c02 = vaddq_f32(c02, vmulq_f32(vw0, vx2)); c03 = vaddq_f32(c03, vmulq_f32(vw0, vx3));
-        c10 = vaddq_f32(c10, vmulq_f32(vw1, vx0)); c11 = vaddq_f32(c11, vmulq_f32(vw1, vx1)); c12 = vaddq_f32(c12, vmulq_f32(vw1, vx2)); c13 = vaddq_f32(c13, vmulq_f32(vw1, vx3));
-        c20 = vaddq_f32(c20, vmulq_f32(vw2, vx0)); c21 = vaddq_f32(c21, vmulq_f32(vw2, vx1)); c22 = vaddq_f32(c22, vmulq_f32(vw2, vx2)); c23 = vaddq_f32(c23, vmulq_f32(vw2, vx3));
-        c30 = vaddq_f32(c30, vmulq_f32(vw3, vx0)); c31 = vaddq_f32(c31, vmulq_f32(vw3, vx1)); c32 = vaddq_f32(c32, vmulq_f32(vw3, vx2)); c33 = vaddq_f32(c33, vmulq_f32(vw3, vx3));
+    for (int r0 = 0; r0 < 4; r0 += 2) {
+        const uint8_t *w0 = w_base + (size_t)r0 * w_stride;
+        const uint8_t *w1 = w0 + w_stride;
+        float32x4_t z = vdupq_n_f32(0.0f);
+        float32x4_t a00 = z, b00 = z, a01 = z, b01 = z, a02 = z, b02 = z, a03 = z, b03 = z;
+        float32x4_t a10 = z, b10 = z, a11 = z, b11 = z, a12 = z, b12 = z, a13 = z, b13 = z;
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+        for (size_t e = 0u; e < n; e += 8u) {
+            uint16_t t0[8], t1[8];
+            AMPK_MEMCPY(t0, w0 + 2u * e, 16);
+            AMPK_MEMCPY(t1, w1 + 2u * e, 16);
+            uint16x8_t h0 = vld1q_u16(t0), h1 = vld1q_u16(t1);
+            float32x4_t w0a = vcvt_f32_f16(vreinterpret_f16_u16(vget_low_u16(h0)));
+            float32x4_t w0b = vcvt_high_f32_f16(vreinterpretq_f16_u16(h0));
+            float32x4_t w1a = vcvt_f32_f16(vreinterpret_f16_u16(vget_low_u16(h1)));
+            float32x4_t w1b = vcvt_high_f32_f16(vreinterpretq_f16_u16(h1));
+            float32x4_t xa = vld1q_f32(x0 + e), xb = vld1q_f32(x0 + e + 4u);
+            a00 = vaddq_f32(a00, vmulq_f32(w0a, xa)); b00 = vaddq_f32(b00, vmulq_f32(w0b, xb));
+            a10 = vaddq_f32(a10, vmulq_f32(w1a, xa)); b10 = vaddq_f32(b10, vmulq_f32(w1b, xb));
+            xa = vld1q_f32(x1 + e); xb = vld1q_f32(x1 + e + 4u);
+            a01 = vaddq_f32(a01, vmulq_f32(w0a, xa)); b01 = vaddq_f32(b01, vmulq_f32(w0b, xb));
+            a11 = vaddq_f32(a11, vmulq_f32(w1a, xa)); b11 = vaddq_f32(b11, vmulq_f32(w1b, xb));
+            xa = vld1q_f32(x2 + e); xb = vld1q_f32(x2 + e + 4u);
+            a02 = vaddq_f32(a02, vmulq_f32(w0a, xa)); b02 = vaddq_f32(b02, vmulq_f32(w0b, xb));
+            a12 = vaddq_f32(a12, vmulq_f32(w1a, xa)); b12 = vaddq_f32(b12, vmulq_f32(w1b, xb));
+            xa = vld1q_f32(x3 + e); xb = vld1q_f32(x3 + e + 4u);
+            a03 = vaddq_f32(a03, vmulq_f32(w0a, xa)); b03 = vaddq_f32(b03, vmulq_f32(w0b, xb));
+            a13 = vaddq_f32(a13, vmulq_f32(w1a, xa)); b13 = vaddq_f32(b13, vmulq_f32(w1b, xb));
+        }
+        out[r0 * 4 + 0] = neon_reduce8(a00, b00); out[r0 * 4 + 1] = neon_reduce8(a01, b01);
+        out[r0 * 4 + 2] = neon_reduce8(a02, b02); out[r0 * 4 + 3] = neon_reduce8(a03, b03);
+        out[(r0 + 1) * 4 + 0] = neon_reduce8(a10, b10); out[(r0 + 1) * 4 + 1] = neon_reduce8(a11, b11);
+        out[(r0 + 1) * 4 + 2] = neon_reduce8(a12, b12); out[(r0 + 1) * 4 + 3] = neon_reduce8(a13, b13);
     }
-    vst1q_f32(acc[0],  c00); vst1q_f32(acc[1],  c01); vst1q_f32(acc[2],  c02); vst1q_f32(acc[3],  c03);
-    vst1q_f32(acc[4],  c10); vst1q_f32(acc[5],  c11); vst1q_f32(acc[6],  c12); vst1q_f32(acc[7],  c13);
-    vst1q_f32(acc[8],  c20); vst1q_f32(acc[9],  c21); vst1q_f32(acc[10], c22); vst1q_f32(acc[11], c23);
-    vst1q_f32(acc[12], c30); vst1q_f32(acc[13], c31); vst1q_f32(acc[14], c32); vst1q_f32(acc[15], c33);
+}
+
+/* Cold fallback for ampk_dot_f32_4x4 when n % 8 != 0 (still full 8-wide NEON via ampk_dot_f32_neon). */
+AMPK_COLD_OP
+static void dot_f32_4x4_odd_neon(const float *const w_ptrs[4], const float *const x_ptrs[4], size_t n, float out[16]) {
+    for (int r = 0; r < 4; r++) {
+        for (int t = 0; t < 4; t++) out[r * 4 + t] = ampk_dot_f32_neon(w_ptrs[r], x_ptrs[t], n);
+    }
 }
 #elif defined(AMPK_X64_SIMD)
 /* Zero-spill 2x3 x86-64 half-slice accumulator (6 XMM accumulators + 3 acts + 2 weights <= 16 XMM). */
@@ -310,10 +256,10 @@ AMPK_COLD_OP
 void ampk_dot_f16_f32_4x3(const uint8_t *w_base, size_t w_stride, const float *const x_ptrs[3], size_t n, float out[12]) {
     if (n == 0u) { for (int i = 0; i < 12; i++) out[i] = 0.0f; return; }
 #if defined(__aarch64__)
-    const float *x6[6] = {x_ptrs[0], x_ptrs[1], x_ptrs[2], x_ptrs[0], x_ptrs[1], x_ptrs[2]};
-    float y24[24];
-    dot_f16_f32_4x6_neon(w_base, w_stride, x6, n, y24);
-    for (int r = 0; r < 4; r++) { out[r * 3] = y24[r * 6]; out[r * 3 + 1] = y24[r * 6 + 1]; out[r * 3 + 2] = y24[r * 6 + 2]; }
+    const float *x4[4] = {x_ptrs[0], x_ptrs[1], x_ptrs[2], x_ptrs[0]};
+    float y16[16];
+    dot_f16_f32_4x4_neon(w_base, w_stride, x4, n, y16);
+    for (int r = 0; r < 4; r++) { out[r * 3] = y16[r * 4]; out[r * 3 + 1] = y16[r * 4 + 1]; out[r * 3 + 2] = y16[r * 4 + 2]; }
 #elif defined(AMPK_X64_SIMD) || defined(__wasm_simd128__)
     const uint8_t *w0 = w_base, *w1 = w_base + w_stride, *w2 = w1 + w_stride, *w3 = w2 + w_stride;
     const float *x0 = x_ptrs[0], *x1 = x_ptrs[1], *x2 = x_ptrs[2];
@@ -400,37 +346,47 @@ void ampk_dot_f32_mt(const float *w, const float *const *x_ptrs, size_t m, size_
 }
 
 /* 0-ULP bit-exact 4-row x 4-token F32xF32 GEMM tile (Section 5.5 8-partial order, zero FMA).
- * Writes out[r * 4 + t] for r in 0..3, t in 0..3; shared by FULL_ATTN Q*K^T and CONV1D. */
-AMPK_COLD_OP
+ * Writes out[r * 4 + t] for r in 0..3, t in 0..3; shared by FULL_ATTN Q*K^T, CONV1D, MEL_LOG, PATCH_EMBED. */
+__attribute__((noinline))
 void ampk_dot_f32_4x4(const float *const w_ptrs[4], const float *const x_ptrs[4], size_t n, float out[16]) {
 #if defined(__aarch64__)
-    if (n == 0u) { for (int i = 0; i < 16; i++) out[i] = 0.0f; return; }
-    const float *w0 = w_ptrs[0], *w1 = w_ptrs[1], *w2 = w_ptrs[2], *w3 = w_ptrs[3];
+    if (__builtin_expect((n & 7u) != 0u, 0)) {
+        dot_f32_4x4_odd_neon(w_ptrs, x_ptrs, n, out);
+        return;
+    }
     const float *x0 = x_ptrs[0], *x1 = x_ptrs[1], *x2 = x_ptrs[2], *x3 = x_ptrs[3];
-    float pa[16][4], pb[16][4];
-    size_t n_vec = n & ~(size_t)7u;
-    if (n_vec == 0u) { AMPK_MEMSET(pa, 0, sizeof(pa)); AMPK_MEMSET(pb, 0, sizeof(pb)); }
-    for (size_t kb = 0u; kb < n_vec; kb += 256u) {
-        size_t ke = (n_vec - kb < 256u) ? n_vec : (kb + 256u);
-        f32_4x4_half_neon(w0, w1, w2, w3, x0, x1, x2, x3, kb, ke, pa, kb == 0u);
-        f32_4x4_half_neon(w0, w1, w2, w3, x0, x1, x2, x3, kb + 4u, ke, pb, kb == 0u);
-    }
-    if (__builtin_expect(n_vec < n, 0)) {
-        for (size_t e = n_vec; e < n; e++) {
-            size_t lane = e & 7u;
-            for (int r = 0; r < 4; r++) {
-                float wv = w_ptrs[r][e];
-                for (int tk = 0; tk < 4; tk++) {
-                    if (lane < 4u) pa[r * 4 + tk][lane] += wv * x_ptrs[tk][e];
-                    else pb[r * 4 + tk][lane - 4u] += wv * x_ptrs[tk][e];
-                }
-            }
-        }
-    }
 #if defined(__clang__)
 #pragma clang loop unroll(disable)
 #endif
-    for (int i = 0; i < 16; i++) out[i] = neon_reduce8(vld1q_f32(pa[i]), vld1q_f32(pb[i]));
+    for (int r0 = 0; r0 < 4; r0 += 2) {
+        const float *w0 = w_ptrs[r0], *w1 = w_ptrs[r0 + 1];
+        float32x4_t z = vdupq_n_f32(0.0f);
+        float32x4_t a00 = z, b00 = z, a01 = z, b01 = z, a02 = z, b02 = z, a03 = z, b03 = z;
+        float32x4_t a10 = z, b10 = z, a11 = z, b11 = z, a12 = z, b12 = z, a13 = z, b13 = z;
+#if defined(__clang__)
+#pragma clang loop unroll(disable)
+#endif
+        for (size_t e = 0u; e < n; e += 8u) {
+            float32x4_t w0a = vld1q_f32(w0 + e), w0b = vld1q_f32(w0 + e + 4u);
+            float32x4_t w1a = vld1q_f32(w1 + e), w1b = vld1q_f32(w1 + e + 4u);
+            float32x4_t xa = vld1q_f32(x0 + e), xb = vld1q_f32(x0 + e + 4u);
+            a00 = vaddq_f32(a00, vmulq_f32(w0a, xa)); b00 = vaddq_f32(b00, vmulq_f32(w0b, xb));
+            a10 = vaddq_f32(a10, vmulq_f32(w1a, xa)); b10 = vaddq_f32(b10, vmulq_f32(w1b, xb));
+            xa = vld1q_f32(x1 + e); xb = vld1q_f32(x1 + e + 4u);
+            a01 = vaddq_f32(a01, vmulq_f32(w0a, xa)); b01 = vaddq_f32(b01, vmulq_f32(w0b, xb));
+            a11 = vaddq_f32(a11, vmulq_f32(w1a, xa)); b11 = vaddq_f32(b11, vmulq_f32(w1b, xb));
+            xa = vld1q_f32(x2 + e); xb = vld1q_f32(x2 + e + 4u);
+            a02 = vaddq_f32(a02, vmulq_f32(w0a, xa)); b02 = vaddq_f32(b02, vmulq_f32(w0b, xb));
+            a12 = vaddq_f32(a12, vmulq_f32(w1a, xa)); b12 = vaddq_f32(b12, vmulq_f32(w1b, xb));
+            xa = vld1q_f32(x3 + e); xb = vld1q_f32(x3 + e + 4u);
+            a03 = vaddq_f32(a03, vmulq_f32(w0a, xa)); b03 = vaddq_f32(b03, vmulq_f32(w0b, xb));
+            a13 = vaddq_f32(a13, vmulq_f32(w1a, xa)); b13 = vaddq_f32(b13, vmulq_f32(w1b, xb));
+        }
+        out[r0 * 4 + 0] = neon_reduce8(a00, b00); out[r0 * 4 + 1] = neon_reduce8(a01, b01);
+        out[r0 * 4 + 2] = neon_reduce8(a02, b02); out[r0 * 4 + 3] = neon_reduce8(a03, b03);
+        out[(r0 + 1) * 4 + 0] = neon_reduce8(a10, b10); out[(r0 + 1) * 4 + 1] = neon_reduce8(a11, b11);
+        out[(r0 + 1) * 4 + 2] = neon_reduce8(a12, b12); out[(r0 + 1) * 4 + 3] = neon_reduce8(a13, b13);
+    }
 #elif defined(__wasm_simd128__)
     const float *x0 = x_ptrs[0], *x1 = x_ptrs[1], *x2 = x_ptrs[2], *x3 = x_ptrs[3];
     float p[16][8];

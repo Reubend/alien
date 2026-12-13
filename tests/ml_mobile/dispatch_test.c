@@ -30,7 +30,7 @@ static int check_tables(void) {
     int bad = 0;
     const ampk_tier *s = &ampk_tier_scalar;
     bad += s->quant_a8_32 != ampk_quant_a8_32_scalar || s->quant_a8_256 != ampk_quant_a8_256_scalar ||
-           s->dot_q8_0 != ampk_dot_q8_0_a8_32_scalar || s->dot_q4_0 != ampk_dot_q4_0_a8_32_scalar ||
+           s->dot_q8_0 != ampk_dot_q8_0_a8_32_scalar || s->dot_q8_0_4r != NULL || s->dot_q4_0 != ampk_dot_q4_0_a8_32_scalar ||
            s->dot_q8_0_l1 != ampk_dot_q8_0_l1_a8_32_scalar || s->dot_q8_0_l1_mt != ampk_dot_q8_0_l1_mt_a8_32_scalar ||
            s->dot_q4_0_l1 != ampk_dot_q4_0_l1_a8_32_scalar || s->dot_q4_0_l1_mt != ampk_dot_q4_0_l1_mt_a8_32_scalar ||
            s->dot_q8_0_l2 != ampk_dot_q8_0_l2_a8_32_scalar || s->dot_q8_0_l2_rg != NULL || s->dot_q4_0_l2 != ampk_dot_q4_0_l2_a8_32_scalar ||
@@ -43,7 +43,7 @@ static int check_tables(void) {
 #if defined(__aarch64__)
     const ampk_tier *n = &ampk_tier_neon, *d = &ampk_tier_dotprod, *i = &ampk_tier_i8mm;
     bad += n->quant_a8_32 != ampk_quant_a8_32_neon || n->quant_a8_256 != ampk_quant_a8_256_neon ||
-           n->dot_q8_0 != ampk_dot_q8_0_a8_32_neon || n->dot_q4_0 != ampk_dot_q4_0_a8_32_neon ||
+           n->dot_q8_0 != ampk_dot_q8_0_a8_32_neon || n->dot_q8_0_4r != NULL || n->dot_q4_0 != ampk_dot_q4_0_a8_32_neon ||
            n->dot_q8_0_l1 != ampk_dot_q8_0_l1_a8_32_neon || n->dot_q8_0_l1_mt != ampk_dot_q8_0_l1_mt_a8_32_neon ||
            n->dot_q4_0_l1 != ampk_dot_q4_0_l1_a8_32_neon || n->dot_q4_0_l1_mt != ampk_dot_q4_0_l1_mt_a8_32_neon ||
            n->dot_q8_0_l2 != ampk_dot_q8_0_l2_a8_32_neon || n->dot_q8_0_l2_rg != NULL || n->dot_q4_0_l2 != ampk_dot_q4_0_l2_a8_32_neon ||
@@ -54,7 +54,7 @@ static int check_tables(void) {
            n->dot_q4_k_4r != NULL || n->dot_q6_k_4r != NULL ||
            n->dot_f32 != ampk_dot_f32_neon;
     bad += d->quant_a8_32 != ampk_quant_a8_32_neon || d->quant_a8_256 != ampk_quant_a8_256_neon ||
-           d->dot_q8_0 != ampk_dot_q8_0_a8_32_dotprod || d->dot_q4_0 != ampk_dot_q4_0_a8_32_dotprod ||
+           d->dot_q8_0 != ampk_dot_q8_0_a8_32_dotprod || d->dot_q8_0_4r != ampk_dot_q8_0_4r_a8_32_dotprod || d->dot_q4_0 != ampk_dot_q4_0_a8_32_dotprod ||
            d->dot_q8_0_l1 != ampk_dot_q8_0_l1_a8_32_dotprod || d->dot_q8_0_l1_mt != ampk_dot_q8_0_l1_mt_a8_32_dotprod ||
            d->dot_q4_0_l1 != ampk_dot_q4_0_l1_a8_32_dotprod || d->dot_q4_0_l1_mt != ampk_dot_q4_0_l1_mt_a8_32_dotprod ||
            d->dot_q8_0_l2 != ampk_dot_q8_0_l2_a8_32_dotprod || d->dot_q8_0_l2_rg != NULL || d->dot_q4_0_l2 != ampk_dot_q4_0_l2_a8_32_dotprod ||
@@ -65,7 +65,7 @@ static int check_tables(void) {
            d->dot_q4_k_4r != ampk_dot_q4_k_4r_a8_256_dotprod || d->dot_q6_k_4r != ampk_dot_q6_k_4r_a8_256_dotprod ||
            d->dot_f32 != ampk_dot_f32_neon;
     bad += i->quant_a8_32 != ampk_quant_a8_32_neon || i->quant_a8_256 != ampk_quant_a8_256_neon ||
-           i->dot_q8_0 != ampk_dot_q8_0_a8_32_dotprod || i->dot_q4_0 != ampk_dot_q4_0_a8_32_dotprod ||
+           i->dot_q8_0 != ampk_dot_q8_0_a8_32_dotprod || i->dot_q8_0_4r != ampk_dot_q8_0_4r_a8_32_dotprod || i->dot_q4_0 != ampk_dot_q4_0_a8_32_dotprod ||
            i->dot_q8_0_l1 != ampk_dot_q8_0_l1_a8_32_dotprod || i->dot_q8_0_l1_mt != ampk_dot_q8_0_l1_mt_a8_32_dotprod ||
            i->dot_q4_0_l1 != ampk_dot_q4_0_l1_a8_32_dotprod || i->dot_q4_0_l1_mt != ampk_dot_q4_0_l1_mt_a8_32_dotprod ||
            i->dot_q8_0_l2 != ampk_dot_q8_0_l2_a8_32_i8mm || i->dot_q8_0_l2_rg != ampk_dot_q8_0_l2_rg_a8_32_i8mm ||
@@ -79,7 +79,7 @@ static int check_tables(void) {
 #elif defined(__wasm_simd128__)
     const ampk_tier *w = &ampk_tier_wasm;
     bad += w->quant_a8_32 != ampk_quant_a8_32_wasm || w->quant_a8_256 != ampk_quant_a8_256_wasm ||
-           w->dot_q8_0 != ampk_dot_q8_0_a8_32_wasm || w->dot_q4_0 != ampk_dot_q4_0_a8_32_wasm ||
+           w->dot_q8_0 != ampk_dot_q8_0_a8_32_wasm || w->dot_q8_0_4r != ampk_dot_q8_0_4r_a8_32_wasm || w->dot_q4_0 != ampk_dot_q4_0_a8_32_wasm ||
            w->dot_q8_0_l1 != ampk_dot_q8_0_l1_a8_32_wasm || w->dot_q8_0_l1_mt != ampk_dot_q8_0_l1_mt_a8_32_wasm ||
            w->dot_q4_0_l1 != ampk_dot_q4_0_l1_a8_32_wasm || w->dot_q4_0_l1_mt != ampk_dot_q4_0_l1_mt_a8_32_wasm ||
            w->dot_q8_0_l2 != ampk_dot_q8_0_l2_a8_32_wasm || w->dot_q8_0_l2_rg != ampk_dot_q8_0_l2_rg_a8_32_wasm ||
@@ -93,7 +93,7 @@ static int check_tables(void) {
 #if defined(__wasm_relaxed_simd__) || defined(AMPK_WASM_RELAXED_BUILD)
     const ampk_tier *r = &ampk_tier_wasm_relaxed;
     bad += r->quant_a8_32 != ampk_quant_a8_32_wasm || r->quant_a8_256 != ampk_quant_a8_256_wasm ||
-           r->dot_q8_0 != ampk_dot_q8_0_a8_32_wasm || r->dot_q4_0 != ampk_dot_q4_0_a8_32_wasm_relaxed ||
+           r->dot_q8_0 != ampk_dot_q8_0_a8_32_wasm || r->dot_q8_0_4r != ampk_dot_q8_0_4r_a8_32_wasm || r->dot_q4_0 != ampk_dot_q4_0_a8_32_wasm_relaxed ||
            r->dot_q8_0_l1 != ampk_dot_q8_0_l1_a8_32_wasm || r->dot_q8_0_l1_mt != ampk_dot_q8_0_l1_mt_a8_32_wasm ||
            r->dot_q4_0_l1 != ampk_dot_q4_0_l1_a8_32_wasm_relaxed || r->dot_q4_0_l1_mt != ampk_dot_q4_0_l1_mt_a8_32_wasm_relaxed ||
            r->dot_q8_0_l2 != ampk_dot_q8_0_l2_a8_32_wasm || r->dot_q8_0_l2_rg != ampk_dot_q8_0_l2_rg_a8_32_wasm ||
@@ -110,9 +110,9 @@ static int check_tables(void) {
     return bad;
 }
 
-/* Batched Q8_0 Layout-2 row-group parity (n_rg={9,16}, m={1,4,5,8}, -128*-128, -0.0 scales, zero-size). */
+/* Batched Q8_0 Layout-2 row-group & Layout-0 4-row parity (n_rg={9,16}, m={1,4,5,8}, -128*-128, -0.0 scales, zero-size). */
 static int run_tier_batch_q8(const ampk_tier *t, const ampk_tier *ref) {
-    if (!t->dot_q8_0_l2_rg) return 0;
+    if (!t->dot_q8_0_l2_rg && !t->dot_q8_0_4r) return 0;
     int bad = 0;
     static uint8_t l2q8_16[16 * 3 * 256], l2s_16[16 * 3 * 16];
     static uint8_t qa_ext[8][3 * AMPK_A8_32_BYTES];
@@ -133,31 +133,54 @@ static int run_tier_batch_q8(const ampk_tier *t, const ampk_tier *ref) {
             ab[2] = (uint8_t)((uint16_t)s32 & 0xFFu); ab[3] = (uint8_t)(((uint16_t)s32 >> 8) & 0xFFu);
         }
     }
-    for (size_t i = 0; i < sizeof(l2q8_16); i++) {
-        l2q8_16[i] = (i < 3 * 256) ? (uint8_t)0x80u : (uint8_t)((i * 19u + 7u) ^ (i >> 5));
-    }
-    for (size_t i = 0; i < sizeof(l2s_16); i += 2) {
-        l2s_16[i] = (i == 0u) ? 0x00u : (uint8_t)(i & 0x7Fu);
-        l2s_16[i + 1] = (i == 0u) ? 0x80u : (0x34u | (uint8_t)((i >> 3) & 3u));
-    }
-    size_t ms[4] = {1u, 4u, 5u, 8u}, rgs[2] = {9u, 16u};
-    for (size_t ri = 0; ri < 2u; ri++) {
-        size_t nrg = rgs[ri];
-        for (size_t mi = 0; mi < 4u; mi++) {
-            size_t mc = ms[mi];
-            t->dot_q8_0_l2_rg(l2q8_16, l2s_16, 3 * 256, 3 * 16, nrg, ap8, mc, 3, rg_got);
-            for (size_t rg = 0; rg < nrg; rg++) {
-                ref->dot_q8_0_l2(l2q8_16 + rg * 3 * 256, l2s_16 + rg * 3 * 16, ap8, mc, 3, rg_ref);
-                for (size_t i = 0; i < mc * 8; i++) if (ampk_f32_bits(rg_got[rg * mc * 8 + i]) != ampk_f32_bits(rg_ref[i])) bad++;
+    if (t->dot_q8_0_l2_rg) {
+        for (size_t i = 0; i < sizeof(l2q8_16); i++) {
+            l2q8_16[i] = (i < 3 * 256) ? (uint8_t)0x80u : (uint8_t)((i * 19u + 7u) ^ (i >> 5));
+        }
+        for (size_t i = 0; i < sizeof(l2s_16); i += 2) {
+            l2s_16[i] = (i == 0u) ? 0x00u : (uint8_t)(i & 0x7Fu);
+            l2s_16[i + 1] = (i == 0u) ? 0x80u : (0x34u | (uint8_t)((i >> 3) & 3u));
+        }
+        size_t ms[4] = {1u, 4u, 5u, 8u}, rgs[2] = {9u, 16u};
+        for (size_t ri = 0; ri < 2u; ri++) {
+            size_t nrg = rgs[ri];
+            for (size_t mi = 0; mi < 4u; mi++) {
+                size_t mc = ms[mi];
+                t->dot_q8_0_l2_rg(l2q8_16, l2s_16, 3 * 256, 3 * 16, nrg, ap8, mc, 3, rg_got);
+                for (size_t rg = 0; rg < nrg; rg++) {
+                    ref->dot_q8_0_l2(l2q8_16 + rg * 3 * 256, l2s_16 + rg * 3 * 16, ap8, mc, 3, rg_ref);
+                    for (size_t i = 0; i < mc * 8; i++) if (ampk_f32_bits(rg_got[rg * mc * 8 + i]) != ampk_f32_bits(rg_ref[i])) bad++;
+                }
             }
         }
+        float c8[8]; for (int i = 0; i < 8; i++) c8[i] = ampk_bits_f32(0x5A5A5A5Au);
+        t->dot_q8_0_l2_rg(0, 0, 0, 0, 0, ap8, 1, 2, c8);
+        t->dot_q8_0_l2_rg(0, 0, 0, 0, 1, 0, 0, 2, c8);
+        for (int i = 0; i < 8; i++) if (ampk_f32_bits(c8[i]) != 0x5A5A5A5Au) bad++;
+        t->dot_q8_0_l2_rg(0, 0, 0, 0, 1, ap8, 1, 0, c8);
+        for (int i = 0; i < 8; i++) if (ampk_f32_bits(c8[i]) != 0u) bad++;
     }
-    float c8[8]; for (int i = 0; i < 8; i++) c8[i] = ampk_bits_f32(0x5A5A5A5Au);
-    t->dot_q8_0_l2_rg(0, 0, 0, 0, 0, ap8, 1, 2, c8);
-    t->dot_q8_0_l2_rg(0, 0, 0, 0, 1, 0, 0, 2, c8);
-    for (int i = 0; i < 8; i++) if (ampk_f32_bits(c8[i]) != 0x5A5A5A5Au) bad++;
-    t->dot_q8_0_l2_rg(0, 0, 0, 0, 1, ap8, 1, 0, c8);
-    for (int i = 0; i < 8; i++) if (ampk_f32_bits(c8[i]) != 0u) bad++;
+    if (t->dot_q8_0_4r) {
+        static uint8_t l0_q8[4 * 3 * AMPK_Q8_0_BYTES];
+        for (size_t r = 0; r < 4; r++) {
+            for (size_t b = 0; b < 3; b++) {
+                uint8_t *wb = l0_q8 + (r * 3 + b) * AMPK_Q8_0_BYTES;
+                wb[0] = (r == 0u && b == 0u) ? 0x00u : (uint8_t)(r * 13u + b * 5u);
+                wb[1] = (r == 0u && b == 0u) ? 0x80u : 0x36u;
+                for (int j = 0; j < 32; j++) wb[2 + j] = (r == 1u) ? 0x80u : (uint8_t)(r * 29u + b * 17u + (size_t)j * 11u);
+            }
+        }
+        float o4q8[4];
+        for (size_t tk = 0; tk < 8; tk++) {
+            t->dot_q8_0_4r(l0_q8, 3 * AMPK_Q8_0_BYTES, ap8[tk], 3, o4q8);
+            for (size_t r = 0; r < 4; r++) {
+                if (ampk_f32_bits(o4q8[r]) != ampk_f32_bits(ref->dot_q8_0(l0_q8 + r * 3 * AMPK_Q8_0_BYTES, ap8[tk], 3))) bad++;
+            }
+        }
+        for (int i = 0; i < 4; i++) o4q8[i] = ampk_bits_f32(0x5A5A5A5Au);
+        t->dot_q8_0_4r(0, 0, 0, 0, o4q8);
+        for (int i = 0; i < 4; i++) if (ampk_f32_bits(o4q8[i]) != 0u) bad++;
+    }
     return bad;
 }
 

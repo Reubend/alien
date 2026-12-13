@@ -20,13 +20,29 @@
 /* Shared noinline exp(a - b) wrapper so the online-softmax rescale emits once. */
 AMPK_FA_COLD static float fa_expdiff(float a, float b) { return ampk_expdiff_f32(a, b); }
 
+/* Resolve a validated buffer view once into its base pointer and row stride. */
+AMPK_FA_COLD
+static uint8_t *fa_view_base(const ampk_model *m, uint32_t vid, uint32_t *out_stride) {
+    uint32_t np = ampk_le32(m->plan_sec + AMPK_P_PROGRAMS);
+    const uint8_t *v = m->plan_sec + AMPK_PLAN_HEADER + 16ull * np + 32ull * vid;
+    uint32_t bid = ampk_le32(v + AMPK_V_TARGET);
+    uint64_t voff = ampk_le64(v + AMPK_V_OFFSET);
+    *out_stride = ampk_le32(v + AMPK_V_STRIDE);
+    const uint8_t *b = m->memplan_sec + AMPK_MEMPLAN_HEADER + 32ull * bid;
+    return m->r2_static + ampk_le64(b + AMPK_B_OFFSET) + voff;
+}
+
 typedef struct {
     const ampk_model *m;
     const float *q_fixed; /* non-NULL: the single query row of a POOL attention probe (vision) */
-    uint32_t v_q;
-    uint32_t v_k;
-    uint32_t v_v;
-    uint32_t v_out;
+    const uint8_t *q_base;
+    const uint8_t *k_base;
+    const uint8_t *v_base;
+    uint8_t *o_base;
+    uint32_t q_stride;
+    uint32_t k_stride;
+    uint32_t v_stride;
+    uint32_t o_stride;
     uint32_t rows;
     uint32_t t_src;
     float scale;
@@ -70,6 +86,14 @@ static int full_attn_norm_row(float *dst, float lval, uint32_t hd) {
         if (__builtin_expect(vmaxvq_u32(bad) != 0u, 0)) break;
         vst1q_f32(dst + d, ov);
     }
+#elif defined(__wasm_simd128__)
+    v128_t vl = wasm_f32x4_splat(lval);
+    v128_t exp_m = wasm_i32x4_splat(0x7F800000);
+    for (; d + 4u <= hd; d += 4u) {
+        v128_t ov = wasm_f32x4_div(wasm_v128_load(dst + d), vl);
+        if (__builtin_expect(wasm_v128_any_true(wasm_i32x4_eq(wasm_v128_and(ov, exp_m), exp_m)), 0)) break;
+        wasm_v128_store(dst + d, ov);
+    }
 #endif
     for (; d < hd; d++) {
         float ov = dst[d] / lval;
@@ -82,10 +106,11 @@ static int full_attn_norm_row(float *dst, float lval, uint32_t hd) {
 #if defined(__aarch64__)
 /* Register-resident 4-query x 16-dim outer-d P*V accumulation for FULL_ATTN (16 accs, 0-ULP, zero FMA). */
 __attribute__((noinline))
-static void full_attn_pv4_neon(const float *const v_ptrs[64], const float sc4[4][64],
+static void full_attn_pv4_neon(const uint8_t *v_t0, size_t v_stride, const float sc4[4][64],
                                uint32_t tlen, uint32_t hd, float ot4[4][256]) {
     uint32_t d = 0u;
     for (; d + 16u <= hd; d += 16u) {
+        const uint8_t *vd = v_t0 + (size_t)d * sizeof(float);
         float32x4_t zf = vdupq_n_f32(0.0f);
         float32x4_t o00 = zf, o01 = zf, o02 = zf, o03 = zf;
         float32x4_t o10 = zf, o11 = zf, o12 = zf, o13 = zf;
@@ -95,7 +120,8 @@ static void full_attn_pv4_neon(const float *const v_ptrs[64], const float sc4[4]
 #pragma clang loop unroll(disable)
 #endif
         for (uint32_t jv = 0u; jv < tlen; jv++) {
-            const float *vp = v_ptrs[jv] + d;
+            if (jv + 2u < tlen) __builtin_prefetch(vd + (size_t)(jv + 2u) * v_stride, 0, 0);
+            const float *vp = (const float *)(const void *)(vd + (size_t)jv * v_stride);
             float32x4_t v0 = vld1q_f32(vp), v1 = vld1q_f32(vp + 4u), v2 = vld1q_f32(vp + 8u), v3 = vld1q_f32(vp + 12u);
             float e0 = sc4[0][jv], e1 = sc4[1][jv], e2 = sc4[2][jv], e3 = sc4[3][jv];
             o00 = vaddq_f32(o00, vmulq_n_f32(v0, e0)); o01 = vaddq_f32(o01, vmulq_n_f32(v1, e0));
@@ -113,11 +139,12 @@ static void full_attn_pv4_neon(const float *const v_ptrs[64], const float sc4[4]
         vst1q_f32(ot4[3] + d, o30); vst1q_f32(ot4[3] + d + 4u, o31); vst1q_f32(ot4[3] + d + 8u, o32); vst1q_f32(ot4[3] + d + 12u, o33);
     }
     for (; d < hd; d++) {
+        const uint8_t *vd = v_t0 + (size_t)d * sizeof(float);
         float a0 = 0.0f, a1 = 0.0f, a2 = 0.0f, a3 = 0.0f;
         for (uint32_t jv = 0u; jv < tlen; jv++) {
-            float vd = v_ptrs[jv][d];
-            a0 = a0 + sc4[0][jv] * vd; a1 = a1 + sc4[1][jv] * vd;
-            a2 = a2 + sc4[2][jv] * vd; a3 = a3 + sc4[3][jv] * vd;
+            float vx = *(const float *)(const void *)(vd + (size_t)jv * v_stride);
+            a0 = a0 + sc4[0][jv] * vx; a1 = a1 + sc4[1][jv] * vx;
+            a2 = a2 + sc4[2][jv] * vx; a3 = a3 + sc4[3][jv] * vx;
         }
         ot4[0][d] = a0; ot4[1][d] = a1; ot4[2][d] = a2; ot4[3][d] = a3;
     }
@@ -126,10 +153,11 @@ static void full_attn_pv4_neon(const float *const v_ptrs[64], const float sc4[4]
 /* Register-resident 4-query x 8-dim outer-d P*V accumulation for FULL_ATTN on Wasm32 SIMD128
  * (8 accs + 2 V loads + 1 splat = 11 live v128s, zero spills, 0-ULP, zero FMA). */
 AMPK_FA_COLD
-static void full_attn_pv4_wasm(const float *const v_ptrs[64], const float sc4[4][64],
+static void full_attn_pv4_wasm(const uint8_t *v_t0, size_t v_stride, const float sc4[4][64],
                                uint32_t tlen, uint32_t hd, float ot4[4][256]) {
     uint32_t d = 0u;
     for (; d + 8u <= hd; d += 8u) {
+        const uint8_t *vd = v_t0 + (size_t)d * sizeof(float);
         v128_t zf = wasm_f32x4_splat(0.0f);
         v128_t o00 = zf, o01 = zf, o10 = zf, o11 = zf;
         v128_t o20 = zf, o21 = zf, o30 = zf, o31 = zf;
@@ -137,7 +165,7 @@ static void full_attn_pv4_wasm(const float *const v_ptrs[64], const float sc4[4]
 #pragma clang loop unroll(disable)
 #endif
         for (uint32_t jv = 0u; jv < tlen; jv++) {
-            const float *vp = v_ptrs[jv] + d;
+            const float *vp = (const float *)(const void *)(vd + (size_t)jv * v_stride);
             v128_t v0 = wasm_v128_load(vp), v1 = wasm_v128_load(vp + 4u);
             v128_t e = wasm_f32x4_splat(sc4[0][jv]);
             o00 = wasm_f32x4_add(o00, wasm_f32x4_mul(v0, e));
@@ -158,9 +186,12 @@ static void full_attn_pv4_wasm(const float *const v_ptrs[64], const float sc4[4]
         wasm_v128_store(ot4[3] + d, o30); wasm_v128_store(ot4[3] + d + 4u, o31);
     }
     for (; d < hd; d++) {
+        const uint8_t *vd = v_t0 + (size_t)d * sizeof(float);
         for (uint32_t rk = 0u; rk < 4u; rk++) {
             float a = 0.0f;
-            for (uint32_t jv = 0u; jv < tlen; jv++) a = a + sc4[rk][jv] * v_ptrs[jv][d];
+            for (uint32_t jv = 0u; jv < tlen; jv++) {
+                a = a + sc4[rk][jv] * (*(const float *)(const void *)(vd + (size_t)jv * v_stride));
+            }
             ot4[rk][d] = a;
         }
     }
@@ -169,7 +200,7 @@ static void full_attn_pv4_wasm(const float *const v_ptrs[64], const float sc4[4]
 
 /* Full-mode F32 self-attention worker (Section 5.6, 64-pos KV tiles, 4-query-row K/V sharing):
  * stores running O directly in the non-overlapping v_out view and evaluates expdiff in-place in sc4
- * so stack usage stays ~6 KiB (well below 16 KiB AMPK_STACK_TOUCH_BYTES). */
+ * so stack usage stays ~5.5 KiB (well below 16 KiB AMPK_STACK_TOUCH_BYTES). */
 AMPK_FA_COLD
 static int full_attn_worker(void *p, uint32_t tid, uint32_t begin, uint32_t end) {
     const full_attn_ctx *c = (const full_attn_ctx *)p;
@@ -185,34 +216,51 @@ static int full_attn_worker(void *p, uint32_t tid, uint32_t begin, uint32_t end)
         uint32_t r0 = (item / kvh) * 4u;
         uint32_t mc = (c->rows - r0 < 4u) ? (c->rows - r0) : 4u;
         uint32_t kh = item % kvh;
-        size_t koff = (size_t)kh * hd;
+        size_t koff_b = (size_t)kh * hd * sizeof(float);
+        const uint8_t *k_head = c->k_base + koff_b;
+        const uint8_t *v_head = c->v_base + koff_b;
         for (uint32_t qi = 0u; qi < qpk; qi++) {
             uint32_t qh = kh * qpk + qi;
-            size_t qoff = (size_t)qh * hd;
+            size_t qoff_b = (size_t)qh * hd * sizeof(float);
             const float *q_ptrs[4];
             float *o_ptrs[4];
             for (uint32_t rk = 0u; rk < mc; rk++) {
-                const float *qr = c->q_fixed ? c->q_fixed
-                                             : (const float *)(const void *)ampk_view_buf_row(m, c->v_q, r0 + rk);
-                q_ptrs[rk] = qr + qoff;
-                o_ptrs[rk] = (float *)(void *)ampk_view_buf_row(m, c->v_out, r0 + rk) + qoff;
+                const uint8_t *qr = c->q_fixed ? (const uint8_t *)c->q_fixed
+                                               : (c->q_base + (uint64_t)(r0 + rk) * c->q_stride);
+                q_ptrs[rk] = (const float *)(const void *)(qr + qoff_b);
+                o_ptrs[rk] = (float *)(void *)(c->o_base + (uint64_t)(r0 + rk) * c->o_stride + qoff_b);
             }
+            for (uint32_t rk = mc; rk < 4u; rk++) q_ptrs[rk] = q_ptrs[0];
             float M[4] = {0.0f, 0.0f, 0.0f, 0.0f};
             float L[4] = {0.0f, 0.0f, 0.0f, 0.0f};
             for (uint32_t t0 = 0u; t0 < c->t_src; t0 += 64u) {
                 uint32_t tlen = (c->t_src - t0 < 64u) ? (c->t_src - t0) : 64u;
                 float m_t[4] = {0.0f, 0.0f, 0.0f, 0.0f};
                 for (uint32_t j = 0u; j < tlen; ) {
-                    uint32_t nj = (mc == 4u && j + 4u <= tlen) ? 4u : 1u;
+                    uint32_t nj = (mc >= 2u && j + 4u <= tlen) ? 4u : 1u;
                     float dots16[16];
                     if (nj == 4u) {
                         const float *k_ptrs[4];
+                        const uint8_t *k0 = k_head + (uint64_t)(t0 + j) * c->k_stride;
                         for (uint32_t kj = 0u; kj < 4u; kj++) {
-                            k_ptrs[kj] = (const float *)(const void *)ampk_view_buf_row(m, c->v_k, t0 + j + kj) + koff;
+                            k_ptrs[kj] = (const float *)(const void *)(k0 + (uint64_t)kj * c->k_stride);
                         }
+#if defined(__aarch64__)
+                        if (t0 + j + 7u < c->t_src) {
+                            const uint8_t *nk = k0 + 4u * (uint64_t)c->k_stride;
+                            __builtin_prefetch(nk, 0, 0);
+                            __builtin_prefetch(nk + c->k_stride, 0, 0);
+                            __builtin_prefetch(nk + 2u * (uint64_t)c->k_stride, 0, 0);
+                            __builtin_prefetch(nk + 3u * (uint64_t)c->k_stride, 0, 0);
+                        }
+#endif
                         ampk_dot_f32_4x4(k_ptrs, q_ptrs, hd, dots16);
                     } else {
-                        const float *kp = (const float *)(const void *)ampk_view_buf_row(m, c->v_k, t0 + j) + koff;
+                        const uint8_t *k0 = k_head + (uint64_t)(t0 + j) * c->k_stride;
+#if defined(__aarch64__)
+                        if (t0 + j + 1u < c->t_src) __builtin_prefetch(k0 + c->k_stride, 0, 0);
+#endif
+                        const float *kp = (const float *)(const void *)k0;
                         if (mc == 1u) dots16[0] = m->tier->dot_f32(kp, q_ptrs[0], hd);
                         else ampk_dot_f32_mt(kp, q_ptrs, mc, hd, dots16);
                     }
@@ -224,7 +272,7 @@ static int full_attn_worker(void *p, uint32_t tid, uint32_t begin, uint32_t end)
 #pragma clang loop unroll(disable)
 #endif
                         for (uint32_t rk = 0u; rk < mc; rk++) {
-                            float sj = dots16[kj * mc + rk] * c->scale;
+                            float sj = dots16[kj * 4u + rk] * c->scale;
                             if (!ampk_is_finite(sj)) return AMPK_ERR_NONFINITE;
                             sc4[rk][j + kj] = sj;
                             m_t[rk] = (j + kj == 0u) ? sj : ampk_fmax(m_t[rk], sj);
@@ -237,16 +285,13 @@ static int full_attn_worker(void *p, uint32_t tid, uint32_t begin, uint32_t end)
                     ampk_expdiff_row_f32(sc4[rk], m_t[rk], tlen);
                     l_t[rk] = ampk_sum_f32(sc4[rk], tlen);
                 }
+                const uint8_t *v_t0 = v_head + (uint64_t)t0 * c->v_stride;
 #if defined(__aarch64__) || defined(__wasm_simd128__)
                 if (mc == 4u) {
-                    const float *v_ptrs[64];
-                    for (uint32_t jv = 0u; jv < tlen; jv++) {
-                        v_ptrs[jv] = (const float *)(const void *)ampk_view_buf_row(m, c->v_v, t0 + jv) + koff;
-                    }
 #if defined(__aarch64__)
-                    full_attn_pv4_neon(v_ptrs, sc4, tlen, hd, ot4);
+                    full_attn_pv4_neon(v_t0, c->v_stride, sc4, tlen, hd, ot4);
 #else
-                    full_attn_pv4_wasm(v_ptrs, sc4, tlen, hd, ot4);
+                    full_attn_pv4_wasm(v_t0, c->v_stride, sc4, tlen, hd, ot4);
 #endif
                 } else
 #endif
@@ -255,7 +300,7 @@ static int full_attn_worker(void *p, uint32_t tid, uint32_t begin, uint32_t end)
                         AMPK_MEMSET(ot4[rk], 0, (size_t)hd * sizeof(float));
                     }
                     for (uint32_t jv = 0u; jv < tlen; jv++) {
-                        const float *vp = (const float *)(const void *)ampk_view_buf_row(m, c->v_v, t0 + jv) + koff;
+                        const float *vp = (const float *)(const void *)(v_t0 + (uint64_t)jv * c->v_stride);
                         for (uint32_t rk = 0u; rk < mc; rk++) attn_acc_v_f32(ot4[rk], vp, sc4[rk][jv], hd);
                     }
                 }
@@ -285,11 +330,22 @@ static int full_attn_worker(void *p, uint32_t tid, uint32_t begin, uint32_t end)
 
 /* Full-mode F32 attention of `rows` query rows (or one fixed query row, q_fixed) over the T_src key and value
  * rows of buffer views: op 20 mode 1 (Whisper and vision encoders) and the vision POOL attention probe. */
+AMPK_FA_COLD
 int ampk_full_attn(const ampk_model *m, uint32_t v_q, const float *q_fixed, uint32_t v_k, uint32_t v_v,
                    uint32_t v_out, uint32_t rows, float scale) {
     uint32_t t_src = ampk_meta32(&m->pi, AMPK_M_T_SRC);
     uint32_t kvh = ampk_meta32(&m->pi, AMPK_M_KV_HEADS);
-    full_attn_ctx c = {m, q_fixed, v_q, v_k, v_v, v_out, rows, t_src, scale};
+    full_attn_ctx c;
+    c.m = m;
+    c.q_fixed = q_fixed;
+    c.q_stride = 0u;
+    c.q_base = q_fixed ? NULL : fa_view_base(m, v_q, &c.q_stride);
+    c.k_base = fa_view_base(m, v_k, &c.k_stride);
+    c.v_base = fa_view_base(m, v_v, &c.v_stride);
+    c.o_base = fa_view_base(m, v_out, &c.o_stride);
+    c.rows = rows;
+    c.t_src = t_src;
+    c.scale = scale;
     uint32_t rgrps = (rows + 3u) / 4u;
     return ampk_run_par(m, rgrps * kvh, full_attn_worker, &c);
 }

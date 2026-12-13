@@ -428,9 +428,9 @@
            (is-lbl (and (s/ends-with w0 ":") (not (or (s/starts-with w0 ".") (and is-apple (s/starts-with w0 "L"))))))
            (n0 (if is-lbl (sub w0 0 (fx- (len w0) 1)) "")) (nm (if (and is-apple (s/starts-with n0 "_")) (sub n0 1 (len n0)) n0))
            (nxt (cond ((not is-lbl) lvl)
-                      ((has-word (list "ampk_dot_q8_0_l2_rg_a8_32_i8mm" "ampk_dot_q8_0_l2_a8_32_i8mm" "ampk_dot_q4_k_4r_a8_256_i8mm" "ampk_dot_q6_k_4r_a8_256_i8mm") nm) 1)
+                      ((has-word (list "ampk_dot_q8_0_l2_rg_a8_32_i8mm" "ampk_dot_q8_0_l2_a8_32_i8mm" "ampk_dot_q4_0_l2_a8_32_i8mm" "ampk_dot_q4_k_4r_a8_256_i8mm" "ampk_dot_q6_k_4r_a8_256_i8mm") nm) 1)
                       ((equal nm "i8mm_dot_q8_0_l2_single") 2)
-                      ((or (s/ends-with nm "_core") (equal nm "ampk_dot_q4_0_l2_a8_32_i8mm")) 3) (t 0)))
+                      ((s/ends-with nm "_core") 3) (t 0)))
            (t0 (if (and (pairp f) (pairp (cdr f))) (car (cdr f)) "")) (tgt (if (and is-apple (s/starts-with t0 "_")) (sub t0 1 (len t0)) t0))
            (call-p (and chk-i8 (not is-lbl) (or (equal m "bl") (equal m "b")) (not (or (s/starts-with t0 ".") (and is-apple (s/starts-with t0 "L"))))))
            (bad (and (not is-lbl)
@@ -462,7 +462,7 @@
             ((or (not ok3) (fx< sz 0) (not (equal qual "static"))) (cons 1 (cons mc (cons nc q4))))
             ((has-word (list "i8mm_dot_q8_0_l2_rg_core" "i8mm_dot_q4_k_4r_core" "i8mm_dot_q6_k_4r_core") fn)
              (fold-su-lines (cdr ls) (if (fx> sz mc) sz mc) nc q4 (fx+ cnt 1)))
-            ((equal fn "ampk_dot_q4_0_l2_a8_32_i8mm") (fold-su-lines (cdr ls) mc nc (if (fx> sz q4) sz q4) (fx+ cnt 1)))
+            ((equal fn "ampk_dot_q4_0_l2_a8_32_i8mm") (fold-su-lines (cdr ls) mc (fx+ nc sz) (if (fx> sz q4) sz q4) (fx+ cnt 1)))
             (t (fold-su-lines (cdr ls) mc (fx+ nc sz) q4 (fx+ cnt 1)))))))))
 
 ;; Verify -fstack-usage .su call-chain ceiling: all-static, i8mm (max-core + non-core <= 8192, non-core <= 4096
