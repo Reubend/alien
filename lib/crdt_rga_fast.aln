@@ -30,15 +30,16 @@
   ;; An integrated delete record (stored in dops for single deletes and reconstructed from dlog for batch deletes).
   (struct DelRec (id i64) (target i64) (lamport i64))
 
-  ;; Looks up interned slot 0..3 for 24-bit replica id r inside packed (rm01, rm23), or -1 if uninterned.
+  ;; Looks up interned slot 0..3 for 24-bit replica id r inside packed (rm01, rm23), or -1 if uninterned or negative.
   (def rslot ((rm01 i64) (rm23 i64) (r i64)) -> i64
-    (let ((r1 (fx+ r 1)))
-      (cond
-        ((fx= (fxand rm01 33554431) r1) 0)
-        ((fx= (fxshr rm01 25) r1) 1)
-        ((fx= (fxand rm23 33554431) r1) 2)
-        ((fx= (fxshr rm23 25) r1) 3)
-        (t -1))))
+    (if (fx< r 0) -1
+      (let ((r1 (fx+ r 1)))
+        (cond
+          ((fx= (fxand rm01 33554431) r1) 0)
+          ((fx= (fxshr rm01 25) r1) 1)
+          ((fx= (fxand rm23 33554431) r1) 2)
+          ((fx= (fxshr rm23 25) r1) 3)
+          (t -1)))))
 
   ;; Decodes the real 24-bit replica id stored in slot sl (0..3) of (rm01, rm23), or -1 if slot is empty.
   (def slot-rid ((rm01 i64) (rm23 i64) (sl i64)) -> i64
@@ -55,16 +56,18 @@
 
   ;; Interns valid 24-bit replica r into the first free slot of (rm01, rm23); returns (values sl rm01' rm23').
   (def intern-rm ((rm01 i64) (rm23 i64) (r i64)) -> (values i64 i64 i64)
-    (let ((sl (rslot rm01 rm23 r)))
-      (if (fx>= sl 0)
-        (values sl rm01 rm23)
-        (let ((r1 (fx+ r 1)))
-          (cond
-            ((fx= (fxand rm01 33554431) 0) (values 0 (fxor rm01 r1) rm23))
-            ((fx= (fxshr rm01 25) 0) (values 1 (fxor rm01 (fxshl r1 25)) rm23))
-            ((fx= (fxand rm23 33554431) 0) (values 2 rm01 (fxor rm23 r1)))
-            ((fx= (fxshr rm23 25) 0) (values 3 rm01 (fxor rm23 (fxshl r1 25))))
-            (t (values -1 rm01 rm23)))))))
+    (if (not (cr/crdt-valid-replica-p r))
+      (values -1 rm01 rm23)
+      (let ((sl (rslot rm01 rm23 r)))
+        (if (fx>= sl 0)
+          (values sl rm01 rm23)
+          (let ((r1 (fx+ r 1)))
+            (cond
+              ((fx= (fxand rm01 33554431) 0) (values 0 (fxor rm01 r1) rm23))
+              ((fx= (fxshr rm01 25) 0) (values 1 (fxor rm01 (fxshl r1 25)) rm23))
+              ((fx= (fxand rm23 33554431) 0) (values 2 rm01 (fxor rm23 r1)))
+              ((fx= (fxshr rm23 25) 0) (values 3 rm01 (fxor rm23 (fxshl r1 25))))
+              (t (values -1 rm01 rm23))))))))
 
   ;; True when no replica key in ks is interned in (rm01, rm23) (overflow map disjointness invariant).
   (def none-in-rm? ((ks (list i64)) (rm01 i64) (rm23 i64)) -> bool

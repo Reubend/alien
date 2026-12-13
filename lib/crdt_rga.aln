@@ -137,15 +137,16 @@
   ;; Limits of d.
   (def rga-limits ((d RgaText)) -> CrdtLimits (coldrga-lim (d-cold d)))
 
-  ;; Local closed-world inline rslot lookup (zero cross-module call on hot path).
+  ;; Local closed-world inline rslot lookup (zero cross-module call on hot path; guards r < 0 against empty slot 0).
   (def- rslot-in ((rm01 i64) (rm23 i64) (r i64)) -> i64
-    (let ((r1 (fx+ r 1)))
-      (cond
-        ((fx= (fxand rm01 33554431) r1) 0)
-        ((fx= (fxshr rm01 25) r1) 1)
-        ((fx= (fxand rm23 33554431) r1) 2)
-        ((fx= (fxshr rm23 25) r1) 3)
-        (t -1))))
+    (if (fx< r 0) -1
+      (let ((r1 (fx+ r 1)))
+        (cond
+          ((fx= (fxand rm01 33554431) r1) 0)
+          ((fx= (fxshr rm01 25) r1) 1)
+          ((fx= (fxand rm23 33554431) r1) 2)
+          ((fx= (fxshr rm23 25) r1) 3)
+          (t -1)))))
 
   ;; Local closed-world branchless slot->rid decoder (zero cross-module call in batch-loop-2rep).
   (def- slot-rid-in ((rm01 i64) (rm23 i64) (sl i64)) -> i64
@@ -1065,23 +1066,17 @@
       (res/Ok (make-rgatext (rgatext-replica d0) clk v0 v1 v2 v3 l0 l1 l2 l3 cs cv -1 nil (rgatext-dops d0)
                 (fx+ (rgatext-ndels d0) ndel) nvis nall nix))))
 
-  ;; Cold helper for batch empty/split insert.
-  (def- batch-split-step ((ctx BatchCtx2) (pr1 i64) (rls1 i64) (ks i64)
-                          (cs (&vec (vec (pair u8-vec i64)))) (cv &i32-vec) (bp &i32-vec)
+  ;; Cold leaf helper for batch empty/split insert (returns SplitOut so batch-loop-2rep stays self-tail-recursive).
+  (def- batch-split-step ((ctx BatchCtx2) (ks i64) (cs (&vec (vec (pair u8-vec i64)))) (cv &i32-vec) (bp &i32-vec)
                           (wlo (!vec (vec (vec i32-vec)))) (pg0 i32-vec) (pg1 i32-vec)
                           (ci i64) (bi i64) (off i64) (r i64) (rsl i64) (s i64) (l i64) (k i64)
-                          (orig i64) (pk i64)) -> (res/Result RgaText str)
+                          (orig i64) (pk i64)) -> SplitOut
     (let* ((k0 (fx- (fxand ks 1048575) 1)) (k1 (fx- (fxand (fxshr ks 20) 1048575) 1))
-           (wlo0 (wlo-flush-slot-aff (wlo-flush-slot-aff wlo k0 pg0) k1 pg1))
-           (so (if (fx< ci 0)
-                 (insert-empty-core wlo0 (map) r rsl s l k "" pk)
-                 (split-insert-core cs cv bp (fxshr ks 40) (batchctx2-rm01 ctx) (batchctx2-rm23 ctx)
-                   wlo0 (map) ci bi off r rsl s l k orig "" pk)))
-           (ncs (splitout-chunks so)) (ncv (splitout-cvis so)))
-      (batch-loop-2rep ctx pr1 rls1 (fxshl (splitout-nbpos so) 40)
-        (vec-sub ncs 0 (vec-len ncs)) (vec-sub ncv 0 (i32-vec-len ncv))
-        (splitout-bpos so) (vec-sub (splitout-wlo so) 0 4)
-        (i32-vec-make 0 0) (i32-vec-make 0 0))))
+           (wlo0 (wlo-flush-slot-aff (wlo-flush-slot-aff wlo k0 pg0) k1 pg1)))
+      (if (fx< ci 0)
+        (insert-empty-core wlo0 (map) r rsl s l k "" pk)
+        (split-insert-core cs cv bp (fxshr ks 40) (batchctx2-rm01 ctx) (batchctx2-rm23 ctx)
+          wlo0 (map) ci bi off r rsl s l k orig "" pk))))
 
   ;; Cold helper for batch 32-slot wlo page miss/evict (~3% of inserts, preserves nbp in ks top 20 bits).
   (def- batch-wlo-miss ((wlo (!vec (vec (vec i32-vec)))) (ks i64) (pg0 i32-vec) (pg1 i32-vec)
@@ -1186,7 +1181,12 @@
                                        (fxor (fxshl last-l 29) (fxand rls 536870911))))
                                (pr1 (if isA (fx+ pr (fx- k 256)) (fx+ pr (fx- (fxshl k 16) 33554432)))))
                           (if (fx= (vec-len cs) 0)
-                            (batch-split-step ctx pr1 rls1 ks cs cv bp wlo pg0 pg1 -1 0 0 r rsl s l k orig pk)
+                            (let* ((so (batch-split-step ctx ks cs cv bp wlo pg0 pg1 -1 0 0 r rsl s l k orig pk))
+                                   (ncs (splitout-chunks so)) (ncv (splitout-cvis so)))
+                              (batch-loop-2rep ctx pr1 rls1 (fxshl (splitout-nbpos so) 40)
+                                (vec-sub ncs 0 (vec-len ncs)) (vec-sub ncv 0 (i32-vec-len ncv))
+                                (splitout-bpos so) (vec-sub (splitout-wlo so) 0 4)
+                                (i32-vec-make 0 0) (i32-vec-make 0 0)))
                             (bind ((qci i64) (qbi i64) (start-off i64) (qcell (pair u8-vec i64)) (qbad bool))
                                   (if (fx= wv -2)
                                     (values 0 0 0 (vec-ref (vec-ref cs 0) 0) nil)
@@ -1233,7 +1233,12 @@
                                                  (batch-loop-2rep ctx pr1 rls1 (wlomissout-ks wm) cs1 cv1 bp
                                                    (vec-sub (wlomissout-wlo wm) 0 4)
                                                    (vec-sub mp0 0 (i32-vec-len mp0)) (vec-sub mp1 0 (i32-vec-len mp1)))))))
-                                        (batch-split-step ctx pr1 rls1 ks cs cv bp wlo pg0 pg1 ci bi off r rsl s l k orig pk))))))))))))))))))))
+                                        (let* ((so (batch-split-step ctx ks cs cv bp wlo pg0 pg1 ci bi off r rsl s l k orig pk))
+                                               (ncs (splitout-chunks so)) (ncv (splitout-cvis so)))
+                                          (batch-loop-2rep ctx pr1 rls1 (fxshl (splitout-nbpos so) 40)
+                                            (vec-sub ncs 0 (vec-len ncs)) (vec-sub ncv 0 (i32-vec-len ncv))
+                                            (splitout-bpos so) (vec-sub (splitout-wlo so) 0 4)
+                                            (i32-vec-make 0 0) (i32-vec-make 0 0))))))))))))))))))))))
 
   ;; Launches zero-vr 10-param batch-loop-2rep from transient sdata (meta + pk + tail 7).
   (def- launch-batch-2rep ((sc ScCtx) (sdata i64-vec) (rA i64) (baseA i64) (rlA i64) (cntA i64)
