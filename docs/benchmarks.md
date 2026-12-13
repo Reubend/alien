@@ -1079,29 +1079,33 @@ In addition to the core language, concurrency, and CPU ML charts above, `update-
 
 #### Built-in Cryptography (`crypto`, PQC & Classical vs OpenSSL 3.5.9 & Go 1.27.3)
 
-Measured on a single pinned AMD EPYC Genoa x86-64 core (`taskset -c 37`, 11 interleaved rounds, SHA-256 digest-matched across all 16 OpenSSL and 15 Go workloads, Go built with `GOFIPS140=off`). Alien is **faster than OpenSSL 3.5.9 on 15/16 workloads (`1.06x-3.60x`) and faster than Go 1.27.3 on 14/15 Go-supported workloads (`1.17x-4.54x`), with SHA-NI hardware-floor parity on `sha256_64k`** (`1,425` MB/s Alien vs `1,424` OpenSSL and `1,427` Go, medians within 0.3% and inside the IQR). See [`bench/crypto/results.json`](../bench/crypto/results.json), [`bench/crypto/README.md`](../bench/crypto/README.md), and [`docs/CRYPTOGRAPHY.md`](CRYPTOGRAPHY.md):
+Measured on a single quiet pinned AMD EPYC Genoa x86-64 core (`taskset -c 163`, sibling 162 at 98.7% idle, host load about 11, 11 interleaved rounds, SHA-256 digest-matched across all 16 OpenSSL and 15 Go workloads, Go built with `GOFIPS140=off`). Alien is **faster than OpenSSL 3.5.9 on 15/16 workloads (`1.06x-3.51x`) and faster than Go 1.27.3 on 14/15 Go-supported workloads (`1.18x-4.59x`), with SHA-NI hardware-floor parity on `sha256_64k`** (`1,429` MB/s Alien vs `1,425` OpenSSL, Alien faster 11/11 rounds, and `1,432` Go, Go faster 10/11 rounds by about 0.2%). See [`bench/crypto/results.json`](../bench/crypto/results.json), [`bench/crypto/tls_results.json`](../bench/crypto/tls_results.json), [`bench/crypto/README.md`](../bench/crypto/README.md), and [`docs/CRYPTOGRAPHY.md`](CRYPTOGRAPHY.md):
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench/crypto-1-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/bench/crypto-1-light.svg"><img src="assets/bench/crypto-1-light.svg" alt="Alien Crypto: Post-Quantum ML-KEM-768 and ML-DSA-65 vs OpenSSL and Go (ops/s)" width="390"></picture>
   <picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench/crypto-2-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/bench/crypto-2-light.svg"><img src="assets/bench/crypto-2-light.svg" alt="Alien Crypto: Classical Hashes and AEAD vs OpenSSL and Go (MB/s)" width="390"></picture>
 </p>
 
-- **Post-quantum ML-KEM-768, ML-DSA-65 & FIPS 205 SLH-DSA (ops/s, expanded keys matching OpenSSL `EVP_PKEY` and Go key objects):**
-  - ML-KEM-768 keygen: **32,731 ops/s** (**1.85x** OpenSSL, **2.44x** Go)
-  - ML-KEM-768 encapsulation: **57,841 ops/s** (**2.41x** OpenSSL, **4.54x** Go)
-  - ML-KEM-768 decapsulation: **38,243 ops/s** (**2.40x** OpenSSL, **3.16x** Go)
-  - ML-DSA-65 sign: **1,596 ops/s** (**1.86x** OpenSSL, **1.42x** Go)
-  - ML-DSA-65 verify: **16,968 ops/s** (**3.60x** OpenSSL, **3.97x** Go)
+- **Post-quantum ML-KEM-768 & ML-DSA-65 (`bench/crypto/results.json`, ops/s, expanded keys matching OpenSSL `EVP_PKEY` and Go key objects):**
+  - ML-KEM-768 keygen: **33,893 ops/s** (**1.89x** OpenSSL, **2.47x** Go)
+  - ML-KEM-768 encapsulation: **59,153 ops/s** (**2.44x** OpenSSL, **4.59x** Go)
+  - ML-KEM-768 decapsulation: **39,120 ops/s** (**2.43x** OpenSSL, **3.16x** Go)
+  - ML-DSA-65 sign: **1,628 ops/s** (**1.86x** OpenSSL, **1.44x** Go)
+  - ML-DSA-65 verify: **16,924 ops/s** (**3.51x** OpenSSL, **3.91x** Go)
+- **Classical hashes, AEAD & ECC (`bench/crypto/results.json`, MB/s or ops/s; AEAD rows time 16 KiB seal + open pairs with pre-expanded keys and reused buffers):**
+  - AES-128-GCM / AES-256-GCM: **4,629 / 4,049 MB/s** (**1.09x / 1.10x** OpenSSL; **2.21x / 2.09x** Go)
+  - ChaCha20-Poly1305 (AVX-512 IFMA): **1,606 MB/s** (**1.17x** OpenSSL)
+  - SHA-256 / SHA-512 / SHA3-256: **1,429 / 743 / 502 MB/s** (SHA-256 `1.00x` OpenSSL `1,425` [Alien faster 11/11 rounds] / `1.00x` Go `1,432` [Go faster 10/11 rounds by about 0.2%], SHA-NI hardware-floor parity with `1.471e9` vs `1.480e9` / `1.476e9` core cycles against a `1.460e9` `sha256rnds2` chain floor; SHA-512 **1.08x** OpenSSL / **1.21x** Go; SHA3-256 **1.26x** OpenSSL / **1.50x** Go)
+  - X25519: **14,060 ops/s** (**1.22x** OpenSSL, **1.58x** Go)
+  - Ed25519: **53,955 ops/s** sign (**2.54x** OpenSSL, **1.48x** Go) and **18,386 ops/s** verify (**2.42x** OpenSSL, **1.18x** Go)
+  - P-256: **41,372 ops/s** sign (**1.15x** OpenSSL, **1.39x** Go) and **14,154 ops/s** verify (**1.06x** OpenSSL, **1.26x** Go)
+- **TLS 1.3 SansIO, QUIC 1-RTT, Noise & protocol suites:**
+  - TLS 1.3 SansIO, QUIC 1-RTT & Noise AESGCM ([`bench/crypto/tls_results.json`](../bench/crypto/tls_results.json), **11/11 `#1`** vs OpenSSL 3.5.9, `1.02x-2.09x`, quiet core 163, 11 interleaved rounds): 1-RTT X25519 **3,378 ops/s** (**1.96x**), PQ `X25519MLKEM768` **1,940 ops/s** (**1.64x**), HRR+cookie **2,823 ops/s** (**1.77x**), mTLS PQ **1,784 ops/s** (**2.09x**), 16 KiB AES-128-GCM **4,415 MB/s** (**1.62x**), 1200 B AES-128-GCM **1,768 MB/s** (**1.96x**), 16 KiB AES-256-GCM **3,869 MB/s** (**1.55x**), 16 KiB ChaCha20-Poly1305 **1,439 MB/s** (**1.25x**), QUIC 1-RTT 1200 B **2,161 MB/s** (**1.13x**), QUIC 1-RTT 16 KiB **4,271 MB/s** (**1.02x**), and `Noise_XX_25519_AESGCM_SHA256` 10 MiB **4,231 MB/s** (**1.07x**)
+  - Argon2id, Noise XX ChaChaPoly & `age` ([`bench/crypto_proto/run.aln`](../bench/crypto_proto/run.aln), **6/6 `#1`** vs C/Go/Node/Python on 4 distinct quiet cores `163,19,161,165`, 11 interleaved rounds, 6/6 SHA-256 digests matched): Argon2id 64 MiB **37.7 ms** `p=1` (**1.52x** C) / **14.5 ms** `p=4` (**1.39x** C), Noise XX **473.0 ms** 1k HS (**1.10x** C) / **6.9 ms** 10 MiB enc+dec (**10.70x** C), `age` 10 MiB **5.2 ms** enc (**7.49x** C) / **5.0 ms** dec (**7.94x** C)
+- **Separate pinned head-to-head measurements (outside `bench/crypto/results.json` and `bench/crypto/tls_results.json`, SHA-256 bit-exact with OpenSSL 3.5.9):**
+  - AES-256-GCM-SIV (16 KiB, RFC 8452, ZMM VAES + VPCLMULQDQ): **7,743 MB/s** (**22.6x** faster than OpenSSL 3.5.9's 342 MB/s)
   - SLH-DSA-SHA2-128f (FIPS 205, SHA-256 midstate): **2,674 ops/s** keygen (**1.89x** OpenSSL), **100.6 ops/s** sign (**1.67x** OpenSSL), **1,793 ops/s** verify (**1.85x** OpenSSL)
   - SLH-DSA-SHAKE-128f (FIPS 205, 4-lane AVX2 Keccak): **677 ops/s** keygen (**1.38x** OpenSSL), **25.6 ops/s** sign (**1.22x** OpenSSL), **433 ops/s** verify (**1.26x** OpenSSL)
-- **Classical hashes, AEAD & ECC (MB/s or ops/s; AEAD rows time 16 KiB seal + open pairs with pre-expanded keys and reused buffers):**
-  - AES-256-GCM-SIV (16 KiB, RFC 8452, ZMM VAES + VPCLMULQDQ): **7,743 MB/s** (**22.6x** faster than OpenSSL 3.5.9's 342 MB/s)
-  - AES-128-GCM / AES-256-GCM: **4,583 / 4,040 MB/s** (**1.09x / 1.10x** OpenSSL; **2.23x / 2.11x** Go)
-  - ChaCha20-Poly1305 (AVX-512 IFMA): **1,591 MB/s** (**1.16x** OpenSSL)
-  - SHA-256 / SHA-512 / SHA3-256: **1,425 / 733 / 499 MB/s** (SHA-256 `1.00x` OpenSSL `1,424` / `1.00x` Go `1,427`, SHA-NI hardware-floor parity with `1.471e9` vs `1.480e9` / `1.476e9` core cycles against a `1.460e9` `sha256rnds2` chain floor; SHA-512 **1.08x** OpenSSL / **1.22x** Go; SHA3-256 **1.27x** OpenSSL / **1.51x** Go)
-  - X25519: **13,809 ops/s** (**1.22x** OpenSSL, **1.57x** Go)
-  - Ed25519: **52,821 ops/s** sign (**2.53x** OpenSSL, **1.47x** Go) and **18,014 ops/s** verify (**2.40x** OpenSSL, **1.17x** Go)
-  - P-256: **40,820 ops/s** sign (**1.15x** OpenSSL, **1.39x** Go) and **14,030 ops/s** verify (**1.06x** OpenSSL, **1.28x** Go)
 - **Security disclaimer (new & still hardening):**
   - Alien's built-in cryptography stack is new and still hardening. It has **not yet undergone an independent external cryptographic audit** and is **not FIPS 140-3 validated** ([`docs/CRYPTOGRAPHY.md`](CRYPTOGRAPHY.md), [`docs/CRYPTO-AUDIT-SCOPE.md`](CRYPTO-AUDIT-SCOPE.md)).
   - Internally verified with **31** Lean 4.36.0 crypto proof files (+ `AlienPrelude.lean` = `32` files, **1,440** public theorems, `0 sorry`, `0 axiom`, `#print axioms` audited), `162` `--ct-leaf` machine-code leaf checks, `2,087` + `20` two-level CT-taint checks, `SecretSlot` non-moving `MADV_DONTDUMP`/`MADV_WIPEONFORK` key storage, and OpenSSL 3.5.9 differential parity (`make verify-crypto`).

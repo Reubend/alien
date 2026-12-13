@@ -349,7 +349,7 @@ build/alien --strict-types -O2 --file tests/crypto/ct_leaf_audit_test.aln --run 
 - **5. Live OpenSSL 3.5.9 Differential Fuzzers:** Runs `diff_openssl_fuzz.py`, `diff_pqc_openssl.py`, `diff_mldsa_openssl.py`, `diff_slhdsa_openssl.py` (344/344 checks), `diff_webauth_jwks_openssl.py`, `diff_hpke_xwing.py`, `diff_gcm_siv_openssl.py`, and `diff_aes_gcm_any_iv_openssl.py` (**0 mismatches**).
 - **6. CT-Taint & Machine-Code Leaf Audit:** Runs `ct_taint_test.aln` (**2,087** checks), `slhdsa_ct_taint_test.aln` (**20** checks), and `ct_leaf_audit_test.aln` (**162** checks + 96 unit tests).
 - **7. Post-Quantum ACR TLS 1.3 & QUIC:** Runs `t63_acr_tls_aes256_mldsa_pq.aln` and `t64_acr_quic_pq_hw_aead.aln` on x86-64 (`-O1`, `-O2`) and AArch64 (`qemu-aarch64`) with live OpenSSL interop.
-- **8. Static Crypto Footgun Audit:** Runs `crypto_footgun_audit.aln` enforcing **34** pure `--caps none` modules, `HELLO_WORLD_CRYPTO_SYMS=0`, and Web Live import-size budgets (`684,232 <= 819,200 B`).
+- **8. Static Crypto Footgun Audit:** Runs `crypto_footgun_audit.aln` enforcing **34** pure `--caps none` modules, `HELLO_WORLD_CRYPTO_SYMS=0`, and Web Live import-size budgets (`752,168 <= 819,200 B`).
 
 ```bash
 # Lean 4 proof & extraction provenance gate only (zero python3; also run by `make verify`)
@@ -369,32 +369,34 @@ VERIFY_CRYPTO_STRICT=1 make verify-crypto
 
 ## 7. Performance Snapshot
 
-Measured on AMD EPYC Genoa x86-64 (pinned core 37, 11 interleaved rounds, OpenSSL 3.5.9, Go 1.27.3 `GOFIPS140=off`, Alien `-O2`), with **16/16 SHA-256 bit-exact digest parity with OpenSSL 3.5.9** (15/16 Go with 1 SKIP for ChaCha20-Poly1305). See [`bench/crypto/results.json`](../bench/crypto/results.json) and [`bench/crypto/README.md`](../bench/crypto/README.md).
+Measured on AMD EPYC Genoa x86-64 (quiet pinned core 163, sibling 162 at 98.7% idle, host load about 11, 11 interleaved rounds, OpenSSL 3.5.9, Go 1.27.3 `GOFIPS140=off`, Alien `-O2`), with **16/16 SHA-256 bit-exact digest parity with OpenSSL 3.5.9** (15/16 Go with 1 SKIP for ChaCha20-Poly1305). See [`bench/crypto/results.json`](../bench/crypto/results.json), [`bench/crypto/tls_results.json`](../bench/crypto/tls_results.json), and [`bench/crypto/README.md`](../bench/crypto/README.md).
 
-Alien is **faster than OpenSSL 3.5.9 on 15/16 workloads (`1.06x-3.60x`) and faster than Go 1.27.3 on 14/15 Go-supported workloads (`1.17x-4.54x`), with SHA-NI hardware-floor parity on `sha256_64k`** (`1,425` MB/s Alien vs `1,424` OpenSSL and `1,427` Go, medians within 0.3% and inside the IQR):
+Alien is **faster than OpenSSL 3.5.9 on 15/16 workloads (`1.06x-3.51x`) and faster than Go 1.27.3 on 14/15 Go-supported workloads (`1.18x-4.59x`), with SHA-NI hardware-floor parity on `sha256_64k`** (`1,429` MB/s Alien vs `1,425` OpenSSL, Alien faster 11/11 rounds, and `1,432` Go, Go faster 10/11 rounds by about 0.2%):
 
 - **Post-Quantum (5/5 faster than both OpenSSL & Go):**
-  - `mlkem768_encaps`: **57,841 ops/s** (`+-2.3%`) vs OpenSSL 23,972 (**2.41x**) vs Go 12,743 (**4.54x**)
-  - `mlkem768_decaps`: **38,243 ops/s** (`+-2.4%`) vs OpenSSL 15,914 (**2.40x**) vs Go 12,084 (**3.16x**)
-  - `mlkem768_keygen`: **32,731 ops/s** (`+-2.9%`) vs OpenSSL 17,722 (**1.85x**) vs Go 13,410 (**2.44x**)
-  - `mldsa65_verify`: **16,968 ops/s** (`+-2.3%`) vs OpenSSL 4,718 (**3.60x**) vs Go 4,277 (**3.97x**)
-  - `mldsa65_sign`: **1,596 ops/s** (`+-3.3%`) vs OpenSSL 860 (**1.86x**) vs Go 1,124 (**1.42x**)
+  - `mlkem768_encaps`: **59,153 ops/s** (`+-2.1%`) vs OpenSSL 24,239 (**2.44x**) vs Go 12,899 (**4.59x**)
+  - `mlkem768_decaps`: **39,120 ops/s** (`+-0.8%`) vs OpenSSL 16,124 (**2.43x**) vs Go 12,374 (**3.16x**)
+  - `mlkem768_keygen`: **33,893 ops/s** (`+-1.6%`) vs OpenSSL 17,898 (**1.89x**) vs Go 13,733 (**2.47x**)
+  - `mldsa65_verify`: **16,924 ops/s** (`+-0.5%`) vs OpenSSL 4,818 (**3.51x**) vs Go 4,326 (**3.91x**)
+  - `mldsa65_sign`: **1,628 ops/s** (`+-1.1%`) vs OpenSSL 874 (**1.86x**) vs Go 1,134 (**1.44x**)
 - **Elliptic-Curve Cryptography (5/5 faster than both OpenSSL & Go):**
-  - `ed25519_sign`: **52,821 ops/s** (`+-1.4%`) vs OpenSSL 20,884 (**2.53x**) vs Go 36,039 (**1.47x**)
-  - `ed25519_verify`: **18,014 ops/s** (`+-2.1%`) vs OpenSSL 7,494 (**2.40x**) vs Go 15,365 (**1.17x**)
-  - `x25519`: **13,809 ops/s** (`+-1.6%`) vs OpenSSL 11,346 (**1.22x**) vs Go 8,775 (**1.57x**)
-  - `p256_sign`: **40,820 ops/s** (`+-1.0%`) vs OpenSSL 35,402 (**1.15x**) vs Go 29,339 (**1.39x**)
-  - `p256_verify`: **14,030 ops/s** (`+-0.4%`) vs OpenSSL 13,260 (**1.06x**) vs Go 10,971 (**1.28x**)
+  - `ed25519_sign`: **53,955 ops/s** (`+-0.8%`) vs OpenSSL 21,204 (**2.54x**) vs Go 36,394 (**1.48x**)
+  - `ed25519_verify`: **18,386 ops/s** (`+-0.5%`) vs OpenSSL 7,608 (**2.42x**) vs Go 15,540 (**1.18x**)
+  - `x25519`: **14,060 ops/s** (`+-0.4%`) vs OpenSSL 11,495 (**1.22x**) vs Go 8,901 (**1.58x**)
+  - `p256_sign`: **41,372 ops/s** (`+-0.5%`) vs OpenSSL 35,889 (**1.15x**) vs Go 29,744 (**1.39x**)
+  - `p256_verify`: **14,154 ops/s** (`+-0.4%`) vs OpenSSL 13,366 (**1.06x**) vs Go 11,203 (**1.26x**)
 - **Hashes & AEAD (5/6 faster than OpenSSL, 4/5 faster than Go, plus SHA-NI hardware-floor parity on SHA-256; AEAD rows time 16 KiB seal + open pairs with pre-expanded keys and reused buffers):**
-  - `aes128gcm_16k`: **4,583 MB/s** (`+-0.8%`) vs OpenSSL 4,205 (**1.09x**) vs Go 2,059 (**2.23x**)
-  - `aes256gcm_16k`: **4,040 MB/s** (`+-1.3%`) vs OpenSSL 3,671 (**1.10x**) vs Go 1,919 (**2.11x**)
-  - `chacha20poly1305_16k`: **1,591 MB/s** (`+-1.2%`) vs OpenSSL 1,372 (**1.16x**) vs Go `SKIP`
-  - `sha256_64k`: **1,425 MB/s** (`+-0.8%`) vs OpenSSL 1,424 (`1.00x`) vs Go 1,427 (`1.00x`; SHA-NI hardware-floor parity, medians within 0.3% and inside the IQR: each 64-byte block needs 32 dependent `sha256rnds2` instructions; a pure chain over 11,264,000 blocks takes `1.460e9` core cycles vs Alien `1.471e9` (~0.7% above the floor including startup and message scheduling), Go `1.476e9`, and OpenSSL `1.480e9`)
-  - `sha512_64k`: **733 MB/s** (`+-0.8%`) vs OpenSSL 676 (**1.08x**) vs Go 600 (**1.22x**)
-  - `sha3_256_16k`: **499 MB/s** (`+-1.2%`) vs OpenSSL 393 (**1.27x**) vs Go 331 (**1.51x**)
-- **Additional pinned head-to-head measurements (SHA-256 bit-exact with OpenSSL 3.5.9):**
+  - `aes128gcm_16k`: **4,629 MB/s** (`+-0.8%`) vs OpenSSL 4,234 (**1.09x**) vs Go 2,097 (**2.21x**)
+  - `aes256gcm_16k`: **4,049 MB/s** (`+-0.2%`) vs OpenSSL 3,682 (**1.10x**) vs Go 1,941 (**2.09x**)
+  - `chacha20poly1305_16k`: **1,606 MB/s** (`+-0.9%`) vs OpenSSL 1,375 (**1.17x**) vs Go `SKIP`
+  - `sha256_64k`: **1,429 MB/s** (`+-0.1%`) vs OpenSSL 1,425 (`1.00x`, Alien faster 11/11 rounds) vs Go 1,432 (`1.00x`, Go faster 10/11 rounds by about 0.2%; parity at the SHA-NI hardware floor: a pure dependent `sha256rnds2` chain over 11,264,000 blocks takes `1.460e9` core cycles vs whole-process `1.471e9` Alien, `1.476e9` Go, and `1.480e9` OpenSSL)
+  - `sha512_64k`: **743 MB/s** (`+-0.2%`) vs OpenSSL 688 (**1.08x**) vs Go 613 (**1.21x**)
+  - `sha3_256_16k`: **502 MB/s** (`+-0.2%`) vs OpenSSL 399 (**1.26x**) vs Go 335 (**1.50x**)
+- **Protocol Suites (`bench/crypto/tls_results.json` & `bench/crypto_proto`):**
+  - `TLS 1.3 SansIO, QUIC 1-RTT & Noise AESGCM` ([`bench/crypto/tls_results.json`](../bench/crypto/tls_results.json), **11/11 = 100% `#1`** vs OpenSSL 3.5.9, `1.02x-2.09x`, quiet pinned core 163, 11 interleaved rounds): 1-RTT X25519 **3,378 ops/s** (**1.96x**), PQ `X25519MLKEM768` **1,940 ops/s** (**1.64x**), HRR+cookie **2,823 ops/s** (**1.77x**), mTLS PQ **1,784 ops/s** (**2.09x**), 16 KiB AES-128-GCM **4,415 MB/s** (**1.62x**), 1200 B AES-128-GCM **1,768 MB/s** (**1.96x**), 16 KiB AES-256-GCM **3,869 MB/s** (**1.55x**), 16 KiB ChaCha20-Poly1305 **1,439 MB/s** (**1.25x**), QUIC 1-RTT 1200 B with cached AES-128-ECB HP **2,161 MB/s** (**1.13x**), QUIC 1-RTT 16 KiB **4,271 MB/s** (**1.02x**), and `Noise_XX_25519_AESGCM_SHA256` 10 MiB **4,231 MB/s** (**1.07x**)
+  - `Argon2id, Noise XX ChaChaPoly & age` ([`bench/crypto_proto/run.aln`](../bench/crypto_proto/run.aln), **6/6 = 100% `#1`** vs C/Go/Node/Python on 4 distinct quiet cores `163,19,161,165`, 11 interleaved rounds, 6/6 SHA-256 digests matched): Argon2id 64 MiB **37.7 ms** `p=1` (**1.52x** C `57.2 ms`) / **14.5 ms** `p=4` (**1.39x** C `20.1 ms`), Noise XX **473.0 ms** 1k HS (**1.10x** C `518.3 ms`) / **6.9 ms** 10 MiB enc+dec (**10.70x** C `73.3 ms`), `age` 10 MiB **5.2 ms** enc (**7.49x** C `39.1 ms`) / **5.0 ms** dec (**7.94x** C `39.8 ms`)
+- **Separate pinned head-to-head measurements (outside `bench/crypto/results.json` and `bench/crypto/tls_results.json`, SHA-256 bit-exact with OpenSSL 3.5.9):**
   - `AES-256-GCM-SIV` (16 KiB, RFC 8452): Alien `-O2` (16-block ZMM VAES + VPCLMULQDQ Montgomery POLYVAL) **7,743 MB/s** vs OpenSSL 3.5.9 342 MB/s (**22.6x faster**)
   - `SLH-DSA-SHA2-128f` (FIPS 205, pure `--caps none` + SHA-256 midstate): Keygen **2,674 ops/s** vs OpenSSL 1,416 (**1.89x**), Sign **100.6 ops/s** vs OpenSSL 60.3 (**1.67x**), Verify **1,793 ops/s** vs OpenSSL 968 (**1.85x**)
   - `SLH-DSA-SHAKE-128f` (FIPS 205, pure `--caps none` + 4-lane AVX2 Keccak): Keygen **677 ops/s** vs OpenSSL 489 (**1.38x**), Sign **25.6 ops/s** vs OpenSSL 20.9 (**1.22x**), Verify **433 ops/s** vs OpenSSL 343 (**1.26x**)
   - `SLH-DSA-SHA2-256f` (FIPS 205, pure `--caps none` + SHA-256 midstate): Keygen **661 ops/s** vs OpenSSL 362 (**1.83x**), Sign **21.8 ops/s** vs OpenSSL 16.2 (**1.35x**), Verify **919 ops/s** vs OpenSSL 613 (**1.50x**)
-  - `TLS 1.3 SansIO, QUIC 1-RTT & Noise AESGCM` ([`bench/crypto/tls_results.json`](../bench/crypto/tls_results.json), **11/11 = 100% `#1`** vs OpenSSL 3.5.9, `1.04x-1.97x`, pinned core 37, 11 interleaved rounds): 1-RTT X25519 **3,111 ops/s** (**1.83x**), PQ `X25519MLKEM768` **1,751 ops/s** (**1.51x**), HRR+cookie **2,554 ops/s** (**1.62x**), mTLS PQ **1,639 ops/s** (**1.97x**), 16 KiB AES-128-GCM **4,161 MB/s** (**1.54x**), 1200 B AES-128-GCM **1,731 MB/s** (**1.95x**), 16 KiB AES-256-GCM **3,676 MB/s** (**1.48x**), 16 KiB ChaCha20-Poly1305 **1,408 MB/s** (**1.23x**), QUIC 1-RTT 1200 B with cached AES-128-ECB HP **2,158 MB/s** (**1.14x**), QUIC 1-RTT 16 KiB **4,322 MB/s** (**1.04x**), and `Noise_XX_25519_AESGCM_SHA256` 10 MiB **4,221 MB/s** (**1.07x**)
