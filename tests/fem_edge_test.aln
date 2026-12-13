@@ -229,7 +229,7 @@
     (all-pos-zero? u 0 (f64-vec-len u))))
 
 ;; Verifies O(1) Wasm32 --wasm-no-tail-call stack for fem-assemble-transport (5,000 tris), heat load (5,000 tris),
-;; and 4,000-step heat time stepping.
+;; 4,000-step heat time stepping, and 64x64 mesh refinement (8,194 tris).
 (def- wasm-stack-regress-ok ((lim m/FemLimits)) -> bool
   (let* ((m50 (ok (m/fem-mesh-rect 50 50 0.0 0.0 1.0 1.0 lim)))
          (bcs (anchored))
@@ -239,9 +239,12 @@
          (h1 (ok (f/fem-solve-heat m50 lim f/fem-one f/fem-one bcs src u50 0.001 1 'be 'lumped (sp/solve-opts 1.0e-8 1.0e-8 500 30))))
          (m2 (ok (m/fem-mesh-rect 2 2 0.0 0.0 1.0 1.0 lim)))
          (u2 (f64-vec-make (m/fem-node-count m2) 0.0))
-         (h4k (ok (f/fem-solve-heat m2 lim f/fem-one f/fem-one bcs (r/None) u2 0.001 4000 'be 'lumped (sp/solve-opts 1.0e-8 1.0e-8 200 30)))))
+         (h4k (ok (f/fem-solve-heat m2 lim f/fem-one f/fem-one bcs (r/None) u2 0.001 4000 'be 'lumped (sp/solve-opts 1.0e-8 1.0e-8 200 30))))
+         (m64 (ok (m/fem-mesh-rect 64 64 0.0 0.0 1.0 1.0 lim)))
+         (mref (ok (m/fem-refine-marked m64 (i64-vec-set (i64-vec-make 1 0) 0 0) lim))))
     (and (fx= (sp/csrmatrix-nrows (car tr)) (m/fem-node-count m50))
-         (fx= (sp/solveresult-status h1) 0) (fx= (sp/solveresult-status h4k) 0))))
+         (fx= (sp/solveresult-status h1) 0) (fx= (sp/solveresult-status h4k) 0)
+         (fx= (m/fem-triangle-count mref) 8194))))
 
 ;; Runs the named regressions and 52,000 randomized challenges in one process.
 (def main () -> str

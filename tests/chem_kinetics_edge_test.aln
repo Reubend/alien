@@ -103,13 +103,34 @@
       (if pass (fuzz (fx+ i 1) (fxmod (fx+ (fx* seed 1664525) 1013904223) 2147483648) lim model arr oversized)
         (cat "FAIL case=" (str kind) " trial=" (str i) " seed=" (str s))))))
 
+;; Fill 512-reaction elementary fixture buffers to exercise build-sparse!, check-rxn-elem-k1?, and eval-state-elem!.
+(def- fill-rxn-bufs ((j i64) (m i64) (l !i64-vec) (r0 !i64-vec) (p !f64-vec)) -> (tuple i64-vec i64-vec f64-vec)
+  (if (fx>= j m) (vec l r0 p)
+    (fill-rxn-bufs (fx+ j 1) m (i64-vec-set l (fx* j 2) 1) (i64-vec-set r0 (fx+ (fx* j 2) 1) 1)
+      (f64-vec-set p (fx* j 10) 1.0))))
+
+;; Verify 512-reaction mechanism compilation and kinetic evaluation run in O(1) Wasm32 --wasm-no-tail-call stack.
+(def- wasm-stack-512-ok? () -> bool
+  (match (c/chem-limits 65536 64 512 20000)
+    ((r/Err _) nil)
+    ((r/Ok lim512)
+     (let* ((m 512) (bufs (fill-rxn-bufs 0 m (i64-vec-make (fx* m 2) 0) (i64-vec-make (fx* m 2) 0) (f64-vec-make (fx* m 10) 0.0)))
+            (res (k/chem-mechanism lim512 2 1 (iv (1 1)) (at bufs 0) (at bufs 1) (at bufs 2) (f64-vec-make (fx* m 2) 1.0) (i64-vec-make m 0))))
+       (match res
+         ((r/Err _) nil)
+         ((r/Ok mech)
+          (match (k/chem-kinetic-state lim512 mech 300.0 (fv (0.0 0.0)) (fv (1.0 0.5)))
+            ((r/Err _) nil)
+            ((r/Ok st) (and (fx= (f64-vec-len (at st 0)) m) (f64= (f64-vec-ref (at st 0) 0) 1.0))))))))))
+
 ;; Run in the default and 64 KiB heaps. A raise exits the worker before it can print the success marker.
 (def main () -> str
   (let ((lim (c/chem-default-limits)))
-    (match (k/chem-arrhenius 2.0 0.25 300.0)
-      ((r/Err msg) msg)
-      ((r/Ok arr)
-       (match (k/chem-mechanism lim 2 1 (iv (1 1)) (iv (1 0)) (iv (0 1))
-                (fv (2.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)) (fv (1.0 1.0)) (iv (1)))
-         ((r/Err msg) msg)
-         ((r/Ok model) (fuzz 0 9127 lim model arr (species 65 nil))))))))
+    (if (not (wasm-stack-512-ok?)) "FAIL wasm-stack-512"
+      (match (k/chem-arrhenius 2.0 0.25 300.0)
+        ((r/Err msg) msg)
+        ((r/Ok arr)
+         (match (k/chem-mechanism lim 2 1 (iv (1 1)) (iv (1 0)) (iv (0 1))
+                  (fv (2.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)) (fv (1.0 1.0)) (iv (1)))
+           ((r/Err msg) msg)
+           ((r/Ok model) (fuzz 0 9127 lim model arr (species 65 nil)))))))))

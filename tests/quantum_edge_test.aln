@@ -260,6 +260,21 @@
          (f64< (sv/q-f64-abs (f64-vec-ref ev-sub 0)) 1.0e-215)
          (f64< (sv/q-f64-abs (f64- (f64-vec-ref ev-sub 1) 2.0e-200)) 1.0e-214))))
 
+;; Regression: qsv-from-vecs-normalized must rescale extreme-magnitude nonzero statevectors (1e160 and 1e-160) without overflow/underflow.
+(def- check-qsv-norm-scale ((lim sv/QuantumLimits)) -> bool
+  (let* ((hi-re (f64-vec-set (f64-vec-make 2 0.0) 0 1.0e160))
+         (lo-re (f64-vec-set (f64-vec-set (f64-vec-make 2 0.0) 0 1.0e-160) 1 1.0e-160))
+         (zr (f64-vec-make 2 0.0)))
+    (match (sv/qsv-from-vecs-normalized 1 hi-re zr lim)
+      ((r/Err _) nil)
+      ((r/Ok s-hi)
+       (match (sv/qsv-from-vecs-normalized 1 lo-re zr lim)
+         ((r/Err _) nil)
+         ((r/Ok s-lo)
+          (and (f64< (sv/q-f64-abs (f64- (f64-vec-ref (sv/qsv-re s-hi) 0) 1.0)) 1.0e-14)
+               (f64< (sv/q-f64-abs (f64- (f64-vec-ref (sv/qsv-re s-lo) 0) 0.7071067811865475)) 1.0e-14)
+               (f64< (sv/q-f64-abs (f64- (f64-vec-ref (sv/qsv-re s-lo) 1) 0.7071067811865475)) 1.0e-14))))))))
+
 ;; Entry helper running forged-struct checks plus n-trials randomized hostile/wide-int trials.
 (def- run-edge ((n-trials i64)) -> str
   (let* ((lim (sv/quantum-default-limits))
@@ -271,6 +286,7 @@
       ((not (check-forged-structs s0 d0 t0 lim)) "QUANTUM_EDGE_FAIL forged-structs")
       ((not (check-qstab-wasm-stack lim)) "QUANTUM_EDGE_FAIL qstab-wasm-stack")
       ((not (check-dm-physical-and-scale lim)) "QUANTUM_EDGE_FAIL dm-physical-and-scale")
+      ((not (check-qsv-norm-scale lim)) "QUANTUM_EDGE_FAIL qsv-norm-scale")
       (t (fuzz-loop s0 d0 t0 lim tight 0 n-trials 20261206)))))
 
 ;; Quick 3,000-trial smoke entrypoint for AArch64 QEMU verification.
