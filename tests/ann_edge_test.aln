@@ -1,6 +1,7 @@
 ;;; tests/ann_edge_test.aln -- Hostile binary fuzzing, wide-int guards & 60,000 mutated trials (0 raises, 0 hangs).
 (import result :as res)
 (import ann :as ann)
+(import ann_hnsw :as annh)
 
 ;; Deterministic 60-bit PRNG step.
 (def- rng-step ((s i64)) -> (pair i64 i64)
@@ -618,6 +619,24 @@
     ((not (hits-exact-eq (vec-ref a q) (vec-ref b q) 0 (len (vec-ref a q)))) nil)
     (t (batch-same? a b (fx+ q 1) nq))))
 
+;; Regression: ann-ln must terminate cleanly on 0, negative, NaN, +Inf, -Inf, and subnormal inputs (no hang in ln-reduce).
+(def- test-ann-ln-domain () -> bool
+  (let* ((l0 (annh/ann-ln 0.0))
+         (ln1 (annh/ann-ln -1.0))
+         (lnan (annh/ann-ln (f64-qnan)))
+         (lpinf (annh/ann-ln (f64-pinf)))
+         (lninf (annh/ann-ln (f64-ninf)))
+         (l1 (annh/ann-ln 1.0))
+         (lsub (annh/ann-ln 4.9406564584124654e-324)))
+    (and (f64= l0 (f64-ninf))
+      (not (f64= ln1 ln1))
+      (not (f64= lnan lnan))
+      (f64= lpinf (f64-pinf))
+      (not (f64= lninf lninf))
+      (f64< (if (f64< l1 0.0) (f64- 0.0 l1) l1) 1.0e-12)
+      (f64< lsub -740.0)
+      (f64> lsub -750.0))))
+
 ;; Executes all crafted wide-int, binary-attack, H2/M5 regression, domain-error, and 60,000 randomized fuzz checks.
 (def main () -> str
   (let* ((lim (ann/default-ann-limits))
@@ -635,5 +654,6 @@
          (_3d (check! (test-exact-tiled-cap) "exact-tiled-chunk AnnLimits max-lanes cap"))
          (_3e (check! (test-subspace-exact-parity) "MGS subspace pruning & tie exact parity"))
          (_3f (check! (test-proj-partial-beam) "ProjChunk pruning with a partial beam (threads 64/256)"))
+         (_3g (check! (test-ann-ln-domain) "ann-ln IEEE-754 edge domains terminate cleanly"))
          (_4 (check! (fuzz-loop 60000 20261206 idx pqi ivf data q8 blob lim) "60000 fuzz trials")))
     "ANN_EDGE_OK 60000_FUZZ_TRIALS 0_RAISES ALL_TESTS_PASSED"))
