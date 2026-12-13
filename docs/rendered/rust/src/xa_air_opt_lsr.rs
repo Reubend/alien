@@ -599,9 +599,9 @@ fn xa_air_nosb2_rw_insts(insts: Val, i: i64, n: i64, cmp_m: Val, acc: Val, chg: 
                 ds,
                 "l.eq",
                 vec![vec![sym("imm-i"), 0], vec![sym("imm-i"), (if al_eq(k, true) { 0 } else { 1 })]],
-                xa_air_inst_attrs(ins),
+                xa_air_inst_facts(ins),
                 xa_air_inst_src(ins),
-                xa_air_inst_facts(ins)
+                xa_air_inst_attrs(ins)
             );
             xa_air_nosb2_rw_insts(insts, al_wrap((i + 1)), n, cmp_m, cons(nins, acc), true)
         }

@@ -263,14 +263,16 @@ fn xa_be_x64_imm_seed_blks(blks: Val, b: i64, nb: i64, nm_m: Val) -> Val {
     }
 }
 
-/// Return true when operand `op` is a known non-pointer immediate `val` (literal or in `nm-m`).
-// local
-fn xa_be_x64_imm_op_p(op: Val, nm_m: Val) -> Val {
+/// Return true when operand `op` is a known non-pointer immediate `val` (61-bit fixnum, bool, nil, or in `nm-m`).
+pub fn xa_be_x64_imm_op_p(op: Val, nm_m: Val) -> Val {
     let tg = xa_air_v_op_tag(op);
     if al_eq(tg, sym("var")) {
         nm_m.contains_key(xa_air_v_op_arg1(op))
-    } else if (al_eq(tg, sym("imm-i")) || al_eq(tg, sym("imm-bool")) || al_eq(tg, sym("imm-nil"))) {
+    } else if (al_eq(tg, sym("imm-bool")) || al_eq(tg, sym("imm-nil"))) {
         true
+    } else if al_eq(tg, sym("imm-i")) {
+        let k = xa_air_v_op_arg1(op);
+        (if numberp(k) { (if (!f64p(k)) { xa_be_x64_fixnum_fits(k) } else { None }) } else { None })
     } else {
         None
     }

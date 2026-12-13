@@ -766,16 +766,21 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Return true when operand `op` is a known non-pointer immediate `val` (literal or in `nm-m`).
-// local
+/// Return true when operand `op` is a known non-pointer immediate `val` (61-bit fixnum, bool, nil, or in `nm-m`).
 [[nodiscard]] AlVal xa_be_x64_imm_op_p(auto op, auto nm_m) {
   const auto tg = xa_air_v_op_tag(op);
   if (al_eq(tg, al_sym("var"))) {
     return al_has(nm_m, xa_air_v_op_arg1(op));
-  } else if (al_eq(tg, al_sym("imm-i")) ||
-    al_eq(tg, al_sym("imm-bool")) ||
-    al_eq(tg, al_sym("imm-nil"))) {
+  } else if (al_eq(tg, al_sym("imm-bool")) || al_eq(tg, al_sym("imm-nil"))) {
     return true;
+  } else if (al_eq(tg, al_sym("imm-i"))) {
+    const auto k = xa_air_v_op_arg1(op);
+    return al_and(
+      al_is_int(k),
+      [&]() -> AlVal {
+        return al_and((!al_is_f64(k)), [&]() -> AlVal { return xa_be_x64_fixnum_fits(k); });
+      }
+    );
   } else {
     return nullptr;
   }

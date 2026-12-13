@@ -628,9 +628,9 @@ private fun xaAirNosb2RwInsts(insts: Any?, i: Long, n: Long, cmpM: Any?, acc: An
                 ds,
                 "l.eq",
                 listOf(listOf("imm-i", 0L), listOf("imm-i", if (k == true) 0L else 1L)),
-                xaAirInstAttrs(ins),
+                xaAirInstFacts(ins),
                 xaAirInstSrc(ins),
-                xaAirInstFacts(ins)
+                xaAirInstAttrs(ins)
             )
             return xaAirNosb2RwInsts(insts, i + 1L, n, cmpM, Pair(nins, acc), true)
         }

@@ -802,9 +802,9 @@ func xaAirNosb2RwInsts(insts any, i int64, n int64, cmpM any, acc any, chg any) 
 					[]any{alSym("imm-i"), 0},
 					[]any{alSym("imm-i"), func() any { if alEq(k, true) { return 0 }; return 1 }()},
 				},
-				xaAirInstAttrs(ins),
-				xaAirInstSrc(ins),
 				xaAirInstFacts(ins),
+				xaAirInstSrc(ins),
+				xaAirInstAttrs(ins),
 			)
 			return xaAirNosb2RwInsts(insts, alWrap((i + 1)), n, cmpM, alCons(nins, acc), true)
 		}

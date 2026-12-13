@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 106 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 107 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3625,7 +3625,9 @@ pub fn xa_be_x64_noop_tmpsave_selftest() -> Val {
     } else {
         None
     };
-    if (al_truthy(&(ok)) && al_truthy(&(xa_be_x64_lv_setcc_ztest_selftest()))) {
+    if (al_truthy(&(ok)) &&
+        al_truthy(&(xa_be_x64_lv_setcc_ztest_selftest())) &&
+        al_truthy(&(xa_be_x64_nosb2_imm_selftest()))) {
         true
     } else {
         panic!("{}", "x64 noop-tmpsave selftest failed");
@@ -3703,6 +3705,56 @@ pub fn xa_be_x64_avx_exit_live_selftest() -> Val {
         true
     } else {
         panic!("{}", "x64 avx-exit-live selftest failed");
+    }
+}
+
+/// Verify `xa-air-opt-no-sb2-mod` preserves instruction `facts`/`attrs` order on non-branch `l.eq sb 2` rewrites
+/// (passing `xa-air-verify-str` round-trip) and `xa-be-x64-imm-op-p` rejects out-of-range BigInt `imm-i` literals.
+pub fn xa_be_x64_nosb2_imm_selftest() -> Val {
+    let src = concat("(air-module m_nosb2_st\n", "  (func f ((a val) (b val)) -> (val)\n", "    (block entry ((a val) (b val))\n", "      (= (sb i64) (l.tc.load (type i64) (sym sandbox)))\n", "      (= (c b1) (l.eq sb (i 2)) (attr k0 \"fix\"))\n", "      (= (r val) (l.select c a b))\n", "      (ret r))))");
+    let pr = xa_air_parse_str(src);
+    let m1 = (if al_truthy(&(xa_air_err_p(pr))) { None } else { xa_air_opt_no_sb2_mod(tail(pr)) });
+    let v1 = (if m1.is_none() { None } else { xa_air_verify_mod_opts(m1, None) });
+    let v2 = (if m1.is_none() { None } else { xa_air_verify_str(xa_air_print_mod(m1)) });
+    let ins0 = if m1.is_none() {
+        None
+    } else {
+        xa_air_blk_insts(xa_air_fn_blocks(head(xa_air_mod_funcs(m1)))[0])[0]
+    };
+    let ok_sb = if (!ins0.is_none()) {
+        if al_truthy(&(head(v1))) {
+            if al_truthy(&(head(v2))) {
+                if xa_air_inst_facts(ins0).is_none() {
+                    xa_air_v_has_attr_p(xa_air_inst_attrs(ins0), "k0")
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let ok_imm = if al_truthy(&(xa_be_x64_imm_op_p(vec![sym("imm-i"), 42], HashMap::new()))) {
+        if al_truthy(&(xa_be_x64_imm_op_p(vec![sym("imm-bool"), true], HashMap::new()))) {
+            if al_truthy(&(xa_be_x64_imm_op_p(vec![sym("imm-nil")], HashMap::new()))) {
+                (!(al_truthy(&(xa_be_x64_imm_op_p(vec![sym("imm-i"), 100000000000000000000i128], HashMap::new())))))
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    if (al_truthy(&(ok_sb)) && al_truthy(&(ok_imm))) {
+        true
+    } else {
+        panic!("{}", "x64 nosb2 facts/attrs or imm-op bigint selftest failed");
     }
 }
 

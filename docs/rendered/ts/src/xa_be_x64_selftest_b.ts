@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 106 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 107 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3691,7 +3691,9 @@ export function xaBeX64NoopTmpsaveSelftest(): unknown {
       )
       : null
   );
-  if ((al_truthy(ok) && al_truthy(xaBeX64LvSetccZtestSelftest()))) {
+  if ((al_truthy(ok) &&
+    al_truthy(xaBeX64LvSetccZtestSelftest()) &&
+    al_truthy(xaBeX64Nosb2ImmSelftest()))) {
     return true;
   } else {
     throw new Error("x64 noop-tmpsave selftest failed");
@@ -3764,6 +3766,54 @@ export function xaBeX64AvxExitLiveSelftest(): unknown {
     return true;
   } else {
     throw new Error("x64 avx-exit-live selftest failed");
+  }
+}
+
+/**
+ * Verify `xa-air-opt-no-sb2-mod` preserves instruction `facts`/`attrs` order on non-branch `l.eq sb 2` rewrites
+ * (passing `xa-air-verify-str` round-trip) and `xa-be-x64-imm-op-p` rejects out-of-range BigInt `imm-i` literals.
+ */
+export function xaBeX64Nosb2ImmSelftest(): unknown {
+  const src = ("(air-module m_nosb2_st\n" + "  (func f ((a val) (b val)) -> (val)\n" + "    (block entry ((a val) (b val))\n" + "      (= (sb i64) (l.tc.load (type i64) (sym sandbox)))\n" + "      (= (c b1) (l.eq sb (i 2)) (attr k0 \"fix\"))\n" + "      (= (r val) (l.select c a b))\n" + "      (ret r))))");
+  const pr = xaAirParseStr(src);
+  const m1 = (al_truthy(xaAirErrP(pr)) ? null : xaAirOptNoSb2Mod(tail(pr)));
+  const v1 = ((m1 === null) ? null : xaAirVerifyModOpts(m1, null));
+  const v2 = ((m1 === null) ? null : xaAirVerifyStr(xaAirPrintMod(m1)));
+  const ins0 = (
+    (m1 === null)
+      ? null
+      : al_vec_ref(xaAirBlkInsts(al_vec_ref(xaAirFnBlocks(head(xaAirModFuncs(m1))), 0n)), 0n)
+  );
+  const okSb = (
+    (!(ins0 === null))
+      ? (
+        al_truthy(head(v1))
+          ? (
+            al_truthy(head(v2))
+              ? ((xaAirInstFacts(ins0) === null) ? xaAirVHasAttrP(xaAirInstAttrs(ins0), "k0") : null)
+              : null
+          )
+          : null
+      )
+      : null
+  );
+  const okImm = (
+    al_truthy(xaBeX64ImmOpP([sym("imm-i"), 42n], new Map()))
+      ? (
+        al_truthy(xaBeX64ImmOpP([sym("imm-bool"), true], new Map()))
+          ? (
+            al_truthy(xaBeX64ImmOpP([sym("imm-nil")], new Map()))
+              ? al_bool((!(al_truthy(xaBeX64ImmOpP([sym("imm-i"), 100000000000000000000n], new Map())))))
+              : null
+          )
+          : null
+      )
+      : null
+  );
+  if ((al_truthy(okSb) && al_truthy(okImm))) {
+    return true;
+  } else {
+    throw new Error("x64 nosb2 facts/attrs or imm-op bigint selftest failed");
   }
 }
 

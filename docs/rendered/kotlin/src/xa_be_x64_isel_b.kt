@@ -240,15 +240,19 @@ private fun xaBeX64ImmSeedBlks(blks: Any?, b: Long, nb: Long, nmM: Any?): Any? {
     }
 }
 
-// Return true when operand `op` is a known non-pointer immediate `val` (literal or in `nm-m`).
-private fun xaBeX64ImmOpP(op: Any?, nmM: Any?): Any? {
+// Return true when operand `op` is a known non-pointer immediate `val` (61-bit fixnum, bool, nil, or in `nm-m`).
+fun xaBeX64ImmOpP(op: Any?, nmM: Any?): Any? {
     val tg = xaAirVOpTag(op)
     when {
         tg == "var" -> {
             return nmM.containsKey(xaAirVOpArg1(op))
         }
-        (tg == "imm-i" || tg == "imm-bool" || tg == "imm-nil") -> {
+        (tg == "imm-bool" || tg == "imm-nil") -> {
             return true
+        }
+        tg == "imm-i" -> {
+            val k = xaAirVOpArg1(op)
+            return (numberp(k) && !f64p(k) && xaBeX64FixnumFits(k) != null)
         }
         else -> {
             return null

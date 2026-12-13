@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 106 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 107 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3925,7 +3925,9 @@ def xa_be_x64_noop_tmpsave_selftest():
         if (not al_truthy(xa_be_x64_ir_has_exact_op_p(out_pos, [3, 5, -96, 1])))
         else None
     )
-    if (al_truthy(ok) and al_truthy(xa_be_x64_lv_setcc_ztest_selftest())):
+    if (al_truthy(ok) and
+        al_truthy(xa_be_x64_lv_setcc_ztest_selftest()) and
+        al_truthy(xa_be_x64_nosb2_imm_selftest())):
         return True
     else:
         raise RuntimeError("x64 noop-tmpsave selftest failed")
@@ -3986,4 +3988,48 @@ def xa_be_x64_avx_exit_live_selftest():
         return True
     else:
         raise RuntimeError("x64 avx-exit-live selftest failed")
+
+# Verify `xa-air-opt-no-sb2-mod` preserves instruction `facts`/`attrs` order on non-branch `l.eq sb 2` rewrites
+# (passing `xa-air-verify-str` round-trip) and `xa-be-x64-imm-op-p` rejects out-of-range BigInt `imm-i` literals.
+def xa_be_x64_nosb2_imm_selftest():
+    src = ("(air-module m_nosb2_st\n" + "  (func f ((a val) (b val)) -> (val)\n" + "    (block entry ((a val) (b val))\n" + "      (= (sb i64) (l.tc.load (type i64) (sym sandbox)))\n" + "      (= (c b1) (l.eq sb (i 2)) (attr k0 \"fix\"))\n" + "      (= (r val) (l.select c a b))\n" + "      (ret r))))")
+    pr = xa_air_parse_str(src)
+    m1 = (None if al_truthy(xa_air_err_p(pr)) else xa_air_opt_no_sb2_mod(tail(pr)))
+    v1 = (None if (m1 is None) else xa_air_verify_mod_opts(m1, None))
+    v2 = (None if (m1 is None) else xa_air_verify_str(xa_air_print_mod(m1)))
+    ins0 = (None if (m1 is None) else xa_air_blk_insts(xa_air_fn_blocks(head(xa_air_mod_funcs(m1)))[0])[0])
+    ok_sb = (
+        (
+            (
+                (
+                    xa_air_v_has_attr_p(xa_air_inst_attrs(ins0), "k0")
+                    if (xa_air_inst_facts(ins0) is None)
+                    else None
+                )
+                if al_truthy(head(v2))
+                else None
+            )
+            if al_truthy(head(v1))
+            else None
+        )
+        if (not (ins0 is None))
+        else None
+    )
+    ok_imm = (
+        (
+            (
+                al_bool((not al_truthy(xa_be_x64_imm_op_p([sym("imm-i"), 100000000000000000000], {}))))
+                if al_truthy(xa_be_x64_imm_op_p([sym("imm-nil")], {}))
+                else None
+            )
+            if al_truthy(xa_be_x64_imm_op_p([sym("imm-bool"), True], {}))
+            else None
+        )
+        if al_truthy(xa_be_x64_imm_op_p([sym("imm-i"), 42], {}))
+        else None
+    )
+    if (al_truthy(ok_sb) and al_truthy(ok_imm)):
+        return True
+    else:
+        raise RuntimeError("x64 nosb2 facts/attrs or imm-op bigint selftest failed")
 

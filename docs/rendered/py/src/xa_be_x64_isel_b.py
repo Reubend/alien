@@ -248,14 +248,16 @@ def xa_be_x64_imm_seed_blks(blks, b: int, nb: int, nm_m):
         is_ = xa_air_blk_insts(xa_air_v_blk_at(blks, b))
         return xa_be_x64_imm_seed_blks(blks, al_wrap((b + 1)), nb, xa_be_x64_imm_seed_insts(is_, 0, al_len(is_), nm_m))
 
-# Return true when operand `op` is a known non-pointer immediate `val` (literal or in `nm-m`).
-# local
+# Return true when operand `op` is a known non-pointer immediate `val` (61-bit fixnum, bool, nil, or in `nm-m`).
 def xa_be_x64_imm_op_p(op, nm_m):
     tg = xa_air_v_op_tag(op)
     if al_eq(tg, sym("var")):
         return al_bool((xa_air_v_op_arg1(op) in nm_m))
-    elif (al_eq(tg, sym("imm-i")) or al_eq(tg, sym("imm-bool")) or al_eq(tg, sym("imm-nil"))):
+    elif (al_eq(tg, sym("imm-bool")) or al_eq(tg, sym("imm-nil"))):
         return True
+    elif al_eq(tg, sym("imm-i")):
+        k = xa_air_v_op_arg1(op)
+        return ((xa_be_x64_fixnum_fits(k) if (not f64p(k)) else None) if numberp(k) else None)
     else:
         return None
 

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 106 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 107 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -438,6 +438,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_x64_tramp_clear_err_onto(auto l_skip, auto acc);
 [[nodiscard]] AlVal xa_be_x64_st_avx2_bad_go(auto insts, auto valtbl, auto vmap, auto lm, int64_t k, auto acc);
 [[nodiscard]] AlVal xa_be_x64_lv_setcc_ztest_selftest();
+[[nodiscard]] AlVal xa_be_x64_nosb2_imm_selftest();
 
 /// Emit nil-fill (tagged 7) for all M counted GC slots [rbp-16 .. rbp-8*(M+1)] in one non-allocating block.
 [[nodiscard]] AlVal xa_be_x64_tramp_nil_slots(auto idx, auto m, auto acc) {
@@ -4890,7 +4891,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
       );
     }
   );
-  if (al_truthy(ok) && al_truthy(xa_be_x64_lv_setcc_ztest_selftest())) {
+  if (al_truthy(ok) &&
+    al_truthy(xa_be_x64_lv_setcc_ztest_selftest()) &&
+    al_truthy(xa_be_x64_nosb2_imm_selftest())) {
     return true;
   } else {
     throw std::runtime_error(al_str("x64 noop-tmpsave selftest failed"));
@@ -4995,6 +4998,62 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return true;
   } else {
     throw std::runtime_error(al_str("x64 avx-exit-live selftest failed"));
+  }
+}
+
+/// Verify `xa-air-opt-no-sb2-mod` preserves instruction `facts`/`attrs` order on non-branch `l.eq sb 2` rewrites
+/// (passing `xa-air-verify-str` round-trip) and `xa-be-x64-imm-op-p` rejects out-of-range BigInt `imm-i` literals.
+[[nodiscard]] AlVal xa_be_x64_nosb2_imm_selftest() {
+  const auto src = al_cat("(air-module m_nosb2_st\n", "  (func f ((a val) (b val)) -> (val)\n", "    (block entry ((a val) (b val))\n", "      (= (sb i64) (l.tc.load (type i64) (sym sandbox)))\n", "      (= (c b1) (l.eq sb (i 2)) (attr k0 \"fix\"))\n", "      (= (r val) (l.select c a b))\n", "      (ret r))))");
+  const auto pr = xa_air_parse_str(src);
+  const auto m1 = al_if(al_truthy(xa_air_err_p(pr)), [&]() { return nullptr; }, [&]() { return xa_air_opt_no_sb2_mod(al_tail(pr)); });
+  const auto v1 = al_if(al_is_null(m1), [&]() { return nullptr; }, [&]() { return xa_air_verify_mod_opts(m1, nullptr); });
+  const auto v2 = al_if(al_is_null(m1), [&]() { return nullptr; }, [&]() { return xa_air_verify_str(xa_air_print_mod(m1)); });
+  const auto ins0 = al_if(al_is_null(m1), [&]() { return nullptr; }, [&]() { return al_at_c<0>(xa_air_blk_insts(al_at_c<0>(xa_air_fn_blocks(al_head(xa_air_mod_funcs(m1)))))); });
+  const auto ok_sb = al_and(
+    (!al_is_null(ins0)),
+    [&]() -> AlVal {
+      return al_and(
+        al_head(v1),
+        [&]() -> AlVal {
+          return al_and(
+            al_head(v2),
+            [&]() -> AlVal {
+              return al_and(
+                al_is_null(xa_air_inst_facts(ins0)),
+                [&]() -> AlVal {
+                  return xa_air_v_has_attr_p(xa_air_inst_attrs(ins0), "k0");
+                }
+              );
+            }
+          );
+        }
+      );
+    }
+  );
+  const auto ok_imm = al_and(
+    xa_be_x64_imm_op_p(al_list(al_sym("imm-i"), int64_t{42}), AlMap{}),
+    [&]() -> AlVal {
+      return al_and(
+        xa_be_x64_imm_op_p(al_list(al_sym("imm-bool"), true), AlMap{}),
+        [&]() -> AlVal {
+          return al_and(
+            xa_be_x64_imm_op_p(al_list(al_sym("imm-nil")), AlMap{}),
+            [&]() -> AlVal {
+              return (!(al_truthy(xa_be_x64_imm_op_p(
+                al_list(al_sym("imm-i"), al_big_int("100000000000000000000")),
+                AlMap{}
+              ))));
+            }
+          );
+        }
+      );
+    }
+  );
+  if (al_truthy(ok_sb) && al_truthy(ok_imm)) {
+    return true;
+  } else {
+    throw std::runtime_error(al_str("x64 nosb2 facts/attrs or imm-op bigint selftest failed"));
   }
 }
 

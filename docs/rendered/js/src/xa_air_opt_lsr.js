@@ -653,9 +653,9 @@ function xaAirNosb2RwInsts(insts, i, n, cmpM, acc, chg) {
         ds,
         "l.eq",
         [[sym("imm-i"), 0n], [sym("imm-i"), (al_eq(k, true) ? 0n : 1n)]],
-        xaAirInstAttrs(ins),
+        xaAirInstFacts(ins),
         xaAirInstSrc(ins),
-        xaAirInstFacts(ins)
+        xaAirInstAttrs(ins)
       );
       return xaAirNosb2RwInsts(insts, al_wrap((i + 1n)), n, cmpM, cons(nins, acc), true);
     }

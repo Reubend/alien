@@ -1147,9 +1147,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
           al_list(al_sym("imm-i"), int64_t{0}),
           al_list(al_sym("imm-i"), (al_eq(k, true) ? int64_t{0} : int64_t{1}))
         ),
-        xa_air_inst_attrs(ins),
+        xa_air_inst_facts(ins),
         xa_air_inst_src(ins),
-        xa_air_inst_facts(ins)
+        xa_air_inst_attrs(ins)
       );
       return xa_air_nosb2_rw_insts(
         insts,

@@ -555,9 +555,9 @@ def xa_air_nosb2_rw_insts(insts, i: int, n: int, cmp_m, acc, chg):
                 ds,
                 "l.eq",
                 [[sym("imm-i"), 0], [sym("imm-i"), (0 if al_eq(k, True) else 1)]],
-                xa_air_inst_attrs(ins),
+                xa_air_inst_facts(ins),
                 xa_air_inst_src(ins),
-                xa_air_inst_facts(ins)
+                xa_air_inst_attrs(ins)
             )
             return xa_air_nosb2_rw_insts(insts, al_wrap((i + 1)), n, cmp_m, cons(nins, acc), True)
 

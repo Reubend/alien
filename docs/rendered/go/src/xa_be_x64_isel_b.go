@@ -427,14 +427,21 @@ func xaBeX64ImmSeedBlks(blks any, b int64, nb int64, nmM any) any {
 	}
 }
 
-// Return true when operand `op` is a known non-pointer immediate `val` (literal or in `nm-m`).
-// local
+// Return true when operand `op` is a known non-pointer immediate `val` (61-bit fixnum, bool, nil, or in `nm-m`).
 func xaBeX64ImmOpP(op any, nmM any) any {
 	tg := xaAirVOpTag(op)
 	if alEq(tg, alSym("var")) {
 		return alHas(nmM, xaAirVOpArg1(op))
-	} else if (alEq(tg, alSym("imm-i")) || alEq(tg, alSym("imm-bool")) || alEq(tg, alSym("imm-nil"))) {
+	} else if (alEq(tg, alSym("imm-bool")) || alEq(tg, alSym("imm-nil"))) {
 		return true
+	} else if alEq(tg, alSym("imm-i")) {
+		k := xaAirVOpArg1(op)
+		return alAnd(
+			numberp(k),
+			func() any {
+				return alAnd((!f64p(k)), func() any { return xaBeX64FixnumFits(k) })
+			},
+		)
 	} else {
 		return nil
 	}

@@ -294,14 +294,16 @@ function xaBeX64ImmSeedBlks(blks, b, nb, nmM) {
   }
 }
 
-/** Return true when operand `op` is a known non-pointer immediate `val` (literal or in `nm-m`). */
-// local
+/** Return true when operand `op` is a known non-pointer immediate `val` (61-bit fixnum, bool, nil, or in `nm-m`). */
 function xaBeX64ImmOpP(op, nmM) {
   const tg = xaAirVOpTag(op);
   if (al_eq(tg, sym("var"))) {
     return al_bool(nmM.has(xaAirVOpArg1(op)));
-  } else if ((al_eq(tg, sym("imm-i")) || al_eq(tg, sym("imm-bool")) || al_eq(tg, sym("imm-nil")))) {
+  } else if ((al_eq(tg, sym("imm-bool")) || al_eq(tg, sym("imm-nil")))) {
     return true;
+  } else if (al_eq(tg, sym("imm-i"))) {
+    const k = xaAirVOpArg1(op);
+    return (numberp(k) ? ((!f64p(k)) ? xaBeX64FixnumFits(k) : null) : null);
   } else {
     return null;
   }

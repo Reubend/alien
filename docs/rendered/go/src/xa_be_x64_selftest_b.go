@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 106 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 107 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3999,7 +3999,7 @@ func xaBeX64NoopTmpsaveSelftest() any {
 			)
 		},
 	)
-	if (alTruthy(ok) && alTruthy(xaBeX64LvSetccZtestSelftest())) {
+	if (alTruthy(ok) && alTruthy(xaBeX64LvSetccZtestSelftest()) && alTruthy(xaBeX64Nosb2ImmSelftest())) {
 		return true
 	} else {
 		panic("x64 noop-tmpsave selftest failed")
@@ -4077,6 +4077,59 @@ func xaBeX64AvxExitLiveSelftest() any {
 		return true
 	} else {
 		panic("x64 avx-exit-live selftest failed")
+	}
+}
+
+// Verify `xa-air-opt-no-sb2-mod` preserves instruction `facts`/`attrs` order on non-branch `l.eq sb 2` rewrites
+// (passing `xa-air-verify-str` round-trip) and `xa-be-x64-imm-op-p` rejects out-of-range BigInt `imm-i` literals.
+func xaBeX64Nosb2ImmSelftest() any {
+	src := alCat("(air-module m_nosb2_st\n", "  (func f ((a val) (b val)) -> (val)\n", "    (block entry ((a val) (b val))\n", "      (= (sb i64) (l.tc.load (type i64) (sym sandbox)))\n", "      (= (c b1) (l.eq sb (i 2)) (attr k0 \"fix\"))\n", "      (= (r val) (l.select c a b))\n", "      (ret r))))")
+	pr := xaAirParseStr(src)
+	m1 := func() any { if alTruthy(xaAirErrP(pr)) { return nil }; return xaAirOptNoSb2Mod(alTail(pr)) }()
+	v1 := func() any { if (m1 == nil) { return nil }; return xaAirVerifyModOpts(m1, nil) }()
+	v2 := func() any { if (m1 == nil) { return nil }; return xaAirVerifyStr(xaAirPrintMod(m1)) }()
+	ins0 := func() any { if (m1 == nil) { return nil }; return alVecRef(xaAirBlkInsts(alVecRef(xaAirFnBlocks(alHead(xaAirModFuncs(m1))), 0)), 0) }()
+	okSb := alAnd(
+		(!(ins0 == nil)),
+		func() any {
+			return alAnd(
+				alHead(v1),
+				func() any {
+					return alAnd(
+						alHead(v2),
+						func() any {
+							return alAnd(
+								(xaAirInstFacts(ins0) == nil),
+								func() any {
+									return xaAirVHasAttrP(xaAirInstAttrs(ins0), "k0")
+								},
+							)
+						},
+					)
+				},
+			)
+		},
+	)
+	okImm := alAnd(
+		xaBeX64ImmOpP([]any{alSym("imm-i"), 42}, map[any]any{}),
+		func() any {
+			return alAnd(
+				xaBeX64ImmOpP([]any{alSym("imm-bool"), true}, map[any]any{}),
+				func() any {
+					return alAnd(
+						xaBeX64ImmOpP([]any{alSym("imm-nil")}, map[any]any{}),
+						func() any {
+							return (!(alTruthy(xaBeX64ImmOpP([]any{alSym("imm-i"), alBigInt("100000000000000000000")}, map[any]any{}))))
+						},
+					)
+				},
+			)
+		},
+	)
+	if (alTruthy(okSb) && alTruthy(okImm)) {
+		return true
+	} else {
+		panic("x64 nosb2 facts/attrs or imm-op bigint selftest failed")
 	}
 }
 

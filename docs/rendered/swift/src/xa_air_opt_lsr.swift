@@ -3,7 +3,7 @@
 
 /// True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block.
 func xaAirOptLoopLsrColdDomP(_ b: Int64, _ h: Int64, _ blocks: Any?, _ idom: Any?, _ fuel: Int64) -> Any? {
-    let at = xaAirBlkAttrs(blocks[b])
+    let at = xaAirBlkAttrs(blocks[Int(b)])
     let p = idom[b]
     if ((xaAirOptLicmTagP(at, "cold")) != nil || (xaAirOptLicmTagP(at, "pwf-cold")) != nil) {
         return true
@@ -17,13 +17,13 @@ func xaAirOptLoopLsrColdDomP(_ b: Int64, _ h: Int64, _ blocks: Any?, _ idom: Any
 /// Block/inst scan rejecting `handler` blocks and `h.catch.enter`/`h.arena.{enter,exit}` ops (disables cold safepoints).
 func xaAirOptLoopLsrCspScan(_ blocks: Any?, _ b: Int64, _ nb: Int64, _ i: Int64, _ insts: Any?, _ ni: Int64) -> Any? {
     if i < ni {
-        let op = xaAirOptLicmOpstr(xaAirInstOp(insts[i]))
+        let op = xaAirOptLicmOpstr(xaAirInstOp(insts[Int(i)]))
         return (!(op == "h.catch.enter" || op == "h.arena.enter" || op == "h.arena.exit") &&
             (xaAirOptLoopLsrCspScan(blocks, b, nb, i + 1, insts, ni)) != nil)
     } else if b >= nb {
         return true
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let `is` = xaAirBlkInsts(blk)
         return (!((xaAirOptLicmTagP(xaAirBlkAttrs(blk), "handler")) != nil) &&
             (xaAirOptLoopLsrCspScan(blocks, b + 1, nb, 0, `is`, Int64(`is`.count))) != nil)
@@ -139,7 +139,7 @@ func xaAirOptLoopLsrClob(_ bids: Any?, _ fn: Any?, _ blocks: Any?, _ csp: Any?, 
             fn,
             blocks,
             csp,
-            mask | xaAirOptLoopLsrInstClobMask(insts[i], cspHere),
+            mask | xaAirOptLoopLsrInstClobMask(insts[Int(i)], cspHere),
             i + 1,
             insts,
             ni,
@@ -148,7 +148,7 @@ func xaAirOptLoopLsrClob(_ bids: Any?, _ fn: Any?, _ blocks: Any?, _ csp: Any?, 
     } else if bids == nil {
         return xaAirOptLoopLsrPop8(mask, 0)
     } else {
-        let blk = blocks[bids.0]
+        let blk = blocks[Int(bids.0)]
         let dc = xaAirOptLicmTagP(xaAirBlkAttrs(blk), "cold")
         let fa = xaAirFnAttrs(fn)
         let `is` = xaAirBlkInsts(blk)
@@ -251,7 +251,7 @@ private func xaAirOptLoopLsrSuccsOps(_ ops: Any?, _ blkidx: Any?, _ seen: Any?, 
 /// Collects all CFG successor IDs of block `blk` (both terminator targets and abnormal instruction `blk-ref` targets).
 private func xaAirOptLoopLsrBlkSuccs(_ blk: Any?, _ blkidx: Any?, _ i: Int64, _ insts: [Any], _ ni: Int64, _ seen: Any?, _ acc: Any?) -> Any? {
     if i < ni {
-        let r = xaAirOptLoopLsrSuccsOps(xaAirInstArgs(insts[i]), blkidx, seen, acc)
+        let r = xaAirOptLoopLsrSuccsOps(xaAirInstArgs(insts[Int(i)]), blkidx, seen, acc)
         return xaAirOptLoopLsrBlkSuccs(blk, blkidx, i + 1, insts, ni, r.0, r.1)
     } else {
         let tm = xaAirBlkTerm(blk)
@@ -282,7 +282,7 @@ private func xaAirOptLoopLsrReach(_ wl: Any?, _ blocks: Any?, _ blkidx: Any?, _ 
         return (reach, succM)
     } else {
         let b = wl.0
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let `is` = xaAirBlkInsts(blk)
         let ss = xaAirOptLoopLsrBlkSuccs(blk, blkidx, 0, `is`, Int64(`is`.count), [:], nil)
         let pr = xaAirOptLoopLsrAddUnseen(ss, wl.1, reach)
@@ -329,7 +329,7 @@ private func xaAirOptLoopLsrBlkUd(_ insts: [Any], _ i: Int64, _ ni: Int64, _ use
     if i >= ni {
         return (uses, defs)
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let u1 = xaAirOptLoopLsrOpsUses(xaAirInstArgs(ins), defs, uses)
         let d1 = xaAirOptLicmNameSet(xaAirOptLicmDstList(xaAirInstDsts(ins), nil), defs)
         return xaAirOptLoopLsrBlkUd(insts, i + 1, ni, u1, d1)
@@ -342,7 +342,7 @@ private func xaAirOptLoopLsrUdMap(_ rbids: Any?, _ blocks: Any?, _ acc: Any?) ->
         return acc
     } else {
         let b = rbids.0
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let `is` = xaAirBlkInsts(blk)
         let tm = xaAirBlkTerm(blk)
         let pd = xaAirOptLicmNameSet(xaAirOptLicmDstList(xaAirBlkParams(blk), nil), [:])
@@ -495,7 +495,7 @@ private func xaAirNosb2ScanInsts(_ insts: Any?, _ i: Int64, _ n: Int64, _ sbM: A
     if i >= n {
         return (sbM, cmpM)
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let ds = xaAirInstDsts(ins)
         let `as` = xaAirInstArgs(ins)
@@ -543,7 +543,7 @@ private func xaAirNosb2ScanBlks(_ blks: Any?, _ b: Int64, _ nb: Int64, _ sbM: An
     if b >= nb {
         return (sbM, cmpM)
     } else {
-        let `is` = xaAirBlkInsts(blks[b])
+        let `is` = xaAirBlkInsts(blks[Int(b)])
         let r = xaAirNosb2ScanInsts(`is`, 0, Int64(`is`.count), sbM, cmpM)
         return xaAirNosb2ScanBlks(blks, b + 1, nb, r.0, r.1)
     }
@@ -554,7 +554,7 @@ private func xaAirNosb2RwInsts(_ insts: Any?, _ i: Int64, _ n: Int64, _ cmpM: An
     if i >= n {
         return (xaAirListToVec(reverse(acc)), chg)
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let ds = xaAirInstDsts(ins)
         let k = ((pairp(ds) && ds.1 == nil) ? cmpM[xaAirVDstName(ds.0)] : nil)
         if k == nil {
@@ -564,9 +564,9 @@ private func xaAirNosb2RwInsts(_ insts: Any?, _ i: Int64, _ n: Int64, _ cmpM: An
                 ds,
                 "l.eq",
                 [["imm-i", 0], ["imm-i", (k == true ? 0 : 1)]],
-                xaAirInstAttrs(ins),
+                xaAirInstFacts(ins),
                 xaAirInstSrc(ins),
-                xaAirInstFacts(ins)
+                xaAirInstAttrs(ins)
             )
             return xaAirNosb2RwInsts(insts, i + 1, n, cmpM, (nins, acc), true)
         }
@@ -600,7 +600,7 @@ private func xaAirNosb2RwBlks(_ blks: Any?, _ b: Int64, _ nb: Int64, _ cmpM: Any
     if b >= nb {
         return (xaAirListToVec(reverse(acc)), chg)
     } else {
-        let blk = blks[b]
+        let blk = blks[Int(b)]
         let `is` = xaAirBlkInsts(blk)
         let ri = xaAirNosb2RwInsts(`is`, 0, Int64(`is`.count), cmpM, nil, nil)
         let rt = xaAirNosb2RwTerm(xaAirBlkTerm(blk), cmpM)

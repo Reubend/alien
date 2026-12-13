@@ -197,7 +197,7 @@ private func xaBeX64ImmSeedInsts(_ insts: Any?, _ i: Int64, _ n: Int64, _ nmM: A
     if i >= n {
         return nmM
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let ds = xaAirInstDsts(ins)
         let m1 = ({
             if (pairp(ds) &&
@@ -223,13 +223,16 @@ private func xaBeX64ImmSeedBlks(_ blks: Any?, _ b: Int64, _ nb: Int64, _ nmM: An
     }
 }
 
-/// Return true when operand `op` is a known non-pointer immediate `val` (literal or in `nm-m`).
-private func xaBeX64ImmOpP(_ op: Any?, _ nmM: Any?) -> Any? {
+/// Return true when operand `op` is a known non-pointer immediate `val` (61-bit fixnum, bool, nil, or in `nm-m`).
+func xaBeX64ImmOpP(_ op: Any?, _ nmM: Any?) -> Any? {
     let tg = xaAirVOpTag(op)
     if tg == "var" {
         return (nmM.index(forKey: xaAirVOpArg1(op)) != nil)
-    } else if (tg == "imm-i" || tg == "imm-bool" || tg == "imm-nil") {
+    } else if (tg == "imm-bool" || tg == "imm-nil") {
         return true
+    } else if tg == "imm-i" {
+        let k = xaAirVOpArg1(op)
+        return (numberp(k) && !f64p(k) && xaBeX64FixnumFits(k) != nil)
     } else {
         return nil
     }
