@@ -272,6 +272,39 @@
          (fatigue-rel-ok? sn-f1 sn-f8) (fatigue-rel-ok? wd-p1 wd-p8)
          (vec4-rel-ok? f-eq f-val 1.0e-12) (vec4-rel-ok? f-pos f-posv 1.0e-12))))
 
+;; Verifies integrate-sym-pal direct ms/ns accumulation avoids high-anisotropy D22 cancellation, negative-D22 rejection, and h^3 overflow.
+(def- sym-pal-cancel-overflow-ok? ((fx Fixtures)) -> bool
+  (let* ((lim (fixtures-lim fx)) (env (fixtures-env fx))
+         (m12 (ok (l/comp-lamina 1.0e12 1.0 0.5 0.0)))
+         (m16 (ok (l/comp-lamina 1.0e16 1.0 0.5 0.0)))
+         (m6 (ok (l/comp-lamina 1.0e6 1.0 0.5 0.25)))
+         (m1 (ok (l/comp-lamina 1.0 1.0 0.5 0.0)))
+         (p12 (ok (l/comp-ply m12 0.0 0.1 0.0 0.0 0.0 0.0)))
+         (p16 (ok (l/comp-ply m16 0.0 0.1 0.0 0.0 0.0 0.0)))
+         (p16b (ok (l/comp-ply m16 0.0 0.2 0.0 0.0 0.0 0.0)))
+         (p6a (ok (l/comp-ply m6 0.0 0.125 0.0 0.0 0.0 0.0)))
+         (p6b (ok (l/comp-ply m6 1.0e-8 0.125 0.0 0.0 0.0 0.0)))
+         (ph (ok (l/comp-ply m1 0.7853981633974483 2.5e102 0.0 0.0 0.0 0.0)))
+         (a12 (l/comp-abd (list p12 p12 p12 p12) env lim))
+         (a16 (l/comp-abd (list p16 p16 p16 p16) env lim))
+         (a16-10 (l/comp-abd (list p16 p16b p16 p16b p16 p16 p16b p16 p16b p16) env lim))
+         (a-tiny (l/comp-abd (list p6a p6b p6a p6b p6b p6a p6b p6a) env lim))
+         (a-huge (l/comp-abd (list ph ph ph ph) env lim))
+         (cct1 (ok (f/comp-fatigue-life 'paris 'cct 0.05 0.35 1.0 1.5 0.1 1.0e-8 4.0 0.0 50.0 16)))
+         (cct2 (ok (f/comp-fatigue-life 'paris 'cct 0.05 0.35 1.0 1.5 0.1 1.0e-8 4.0 0.0 50.0 64))))
+    (and (r/ok-p a12) (r/ok-p a16) (r/ok-p a16-10) (r/ok-p a-tiny) (r/ok-p a-huge)
+         (let* ((d12 (f64-vec-ref (ok (l/comp-abd-matrix (ok a12))) 28))
+                (d16 (f64-vec-ref (ok (l/comp-abd-matrix (ok a16))) 28))
+                (d16-10 (f64-vec-ref (ok (l/comp-abd-matrix (ok a16-10))) 28))
+                (dtiny (f64-vec-ref (ok (l/comp-abd-matrix (ok a-tiny))) 28))
+                (dhuge (f64-vec-ref (ok (l/comp-abd-matrix (ok a-huge))) 28)))
+           (and (fatigue-rel-ok? d12 0.005333333333333333)
+                (fatigue-rel-ok? d16 0.005333333333333333)
+                (fatigue-rel-ok? d16-10 0.22866666666666668)
+                (fatigue-rel-ok? dtiny 0.083333338541667)
+                (fatigue-rel-ok? dhuge 8.333333333333334e307)
+                (fatigue-rel-ok? cct1 cct2))))))
+
 ;; Completes only after every trial returned without raising or publishing a nonfinite success.
 (def main () -> str
   (let* ((lim (l/comp-default-limits)) (short (ok (l/comp-limits 1 1 1)))
@@ -281,6 +314,7 @@
          (b (ok (p/comp-plate 1.0 1.0 1.0 1.0 0.25 0.375)))
          (fx (make-fixtures lim short m p a s b env (f64-vec-make 1 1.0)))
          (n (campaign 0 fx 0)))
-    (if (and (fx= n 4800) (review-regressions-ok? fx) (fast-path-regressions-ok? fx) (aniso-cancel-ok? fx) (pade-and-mono-regressions-ok? fx))
+    (if (and (fx= n 4800) (review-regressions-ok? fx) (fast-path-regressions-ok? fx) (aniso-cancel-ok? fx)
+             (pade-and-mono-regressions-ok? fx) (sym-pal-cancel-overflow-ok? fx))
       "COMP_LAM_EDGE_OK trials=51200 finite=4800 rejected=46400 raises=0 nonfinite_ok=0 ALL_TESTS_PASSED"
       (error (cat "unexpected finite control count " (str n))))))
