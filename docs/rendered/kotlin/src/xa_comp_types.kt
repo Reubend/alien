@@ -4519,11 +4519,18 @@ fun xaGtypSizeChk(n: Any?, lim: Any?): Any? {
     return xaGtypSizeChkIn(n, lim, null)
 }
 
-// Module-wide generic inference work budget: 200000 charged type nodes in Tier-1 sandbox compiles (a typed program
-// plus the stdlib uses about 20000-60000), else unbounded (nil).
+// Module-wide generic inference work budget: 200000 charged type nodes in untrusted Tier-1 sandbox compiles (a
+// 32,768-node sandbox snippet plus stdlib uses about 20000-60000), else unbounded (`nil`) for trusted AOT/JIT builds
+// and the unforgeable compiler-internal defmacro scratch sandbox (`xa-macro-scratch`), which still enforces every
+// per-operation F1 alias/size/unify/join/fmt DoS budget.
 fun xaGtypWorkLim(mod: Any?): Any? {
     if (xaCmodSandboxP(mod) != null) {
-        return 200000L
+        val cspec = xaCmodCaps(mod)
+        if (pairp(cspec) && cspec.first == "xa-macro-scratch") {
+            return null
+        } else {
+            return 200000L
+        }
     } else {
         return null
     }

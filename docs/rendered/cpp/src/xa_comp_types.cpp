@@ -5102,11 +5102,18 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return xa_gtyp_size_chk_in(n, lim, nullptr);
 }
 
-/// Module-wide generic inference work budget: 200000 charged type nodes in Tier-1 sandbox compiles (a typed program
-/// plus the stdlib uses about 20000-60000), else unbounded (nil).
+/// Module-wide generic inference work budget: 200000 charged type nodes in untrusted Tier-1 sandbox compiles (a
+/// 32,768-node sandbox snippet plus stdlib uses about 20000-60000), else unbounded (`nil`) for trusted AOT/JIT builds
+/// and the unforgeable compiler-internal defmacro scratch sandbox (`xa-macro-scratch`), which still enforces every
+/// per-operation F1 alias/size/unify/join/fmt DoS budget.
 [[nodiscard]] AlVal xa_gtyp_work_lim(auto mod) {
   if (al_truthy(xa_cmod_sandbox_p(mod))) {
-    return int64_t{200000};
+    const auto cspec = xa_cmod_caps(mod);
+    if (al_is_pair(cspec) && al_eq(al_head(cspec), al_sym("xa-macro-scratch"))) {
+      return nullptr;
+    } else {
+      return int64_t{200000};
+    }
   } else {
     return nullptr;
   }

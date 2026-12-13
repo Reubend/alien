@@ -711,19 +711,22 @@
               (fx+ (i64-vec-ref c 3) (fx+ (i64-vec-ref c 4) (i64-vec-ref c 5)))) 0))
 
   ;; Builds complete 16384-byte R5 flt=13 u8-vec table [lt(2048) | sec(1024) | dt(1024)] directly from precounted (cl, cd).
+  ;; Uses an arena for intermediate i32-vec tables so multi-block streams (e.g. pal8) keep nursery pressure minimal.
   (def- r5-build-tab-c ((lens i64-vec) (nlen i64) (ndist i64) (cl i64-vec) (cd i64-vec)) -> u8-vec
     (let* ((has-long (fx> (fx+ (fx+ (i64-vec-ref cl 12) (i64-vec-ref cl 13))
                                (fx+ (i64-vec-ref cl 14) (i64-vec-ref cl 15))) 0))
-           ;; Value 0 safely triggers Lr5p_inf_done for any unused lt/dt slot (same as 67108864) -> zero [3072..4096) fill!
-           ((t0 !i32-vec) (if has-long
-                            (let ((roots (r5-lt-roots! lens 0 nlen (r5-next-codes cl (i64-vec-make 16 0) 1 0) (i32-vec-make 2048 0))))
-                              (r5-lt-links! roots 0 2048 (i32-vec-make 4096 0)))
-                            (i32-vec-make 4096 0)))
-           ((t1 !i32-vec) (r5-fill-lt! lens 0 nlen (r5-next-codes cl (i64-vec-make 16 0) 1 0) t0))
-           ((t2 !i32-vec) (r5-fill-dt! lens nlen 0 ndist (r5-next-codes cd (i64-vec-make 16 0) 1 0) t1))
-           (emp (u8-vec-make 0 0)))
-      ;; Fused native flt=12 bpp=3 copy + descending 2-lit pack (replaces 48 us scalar Alien r5-pack-2lit! loop!).
-      (freeze-u8 (u8-vec-png-unfilter-row 12 (if (r5-has-short? cl) 3 0) (u8-vec-make 16384 0) 0 t2 0 emp 0 4096))))
+           (has-short (r5-has-short? cl))
+           ((out !u8-vec) (u8-vec-make 16384 0)))
+      (with-arena
+        (let* (((t0 !i32-vec) (if has-long
+                                (let ((roots (r5-lt-roots! lens 0 nlen (r5-next-codes cl (i64-vec-make 16 0) 1 0) (i32-vec-make 2048 0))))
+                                  (r5-lt-links! roots 0 2048 (i32-vec-make 4096 0)))
+                                (i32-vec-make 4096 0)))
+               ((t1 !i32-vec) (r5-fill-lt! lens 0 nlen (r5-next-codes cl (i64-vec-make 16 0) 1 0) t0))
+               ((t2 !i32-vec) (r5-fill-dt! lens nlen 0 ndist (r5-next-codes cd (i64-vec-make 16 0) 1 0) t1))
+               (emp (u8-vec-make 0 0)))
+          ;; Fused native flt=12 bpp=3 copy + descending 2-lit pack directly into pre-allocated out!
+          (freeze-u8 (u8-vec-png-unfilter-row 12 (if has-short 3 0) out 0 t2 0 emp 0 4096))))))
 
   ;; Convenience wrapper building 16384-byte R5 flt=13 table from code lengths alone.
   (def- r5-build-tab ((lens i64-vec) (nlen i64) (ndist i64)) -> u8-vec
@@ -1284,10 +1287,10 @@
                                  (fx= (fxand flg 32) 32)
                                  (and (not (fx= ty0 0)) (fx> out-bytes 4194304) (not (r5-hw-inflate-ok?))))
                            (res/Err "")
-                           (let* ((wcap (if (and (fx= (u8-vec-len ptab) 1024) (fx<= rstep 4096)) 131072 262144))
+                           (let* ((wcap (if (and (fx= (u8-vec-len ptab) 1024) (fx<= rstep 4096)) 65536 262144))
                                   (sp (make-streamspec s1 en expected h rb bpp ptab wcap))
                                   (init-sh (make-streamhuff (i64-vec-make 0 0) 0 0 (u8-vec-make 0 0) nil))
-                                  ;; Allocate dst BEFORE win so win (128 KiB for pal8) fits L3-hot 2 MiB nursery alongside dst!
+                                  ;; Allocate dst BEFORE win so win (64 KiB for pal8) stays L2-hot alongside dst!
                                   ((dst0 !u8-vec) (u8-vec-make out-bytes 0))
                                   ((win0 !u8-vec) (u8-vec-make (fx+ wcap 40) 0)))
                              (match (stream-block sp (fx+ st 2) 0 0 win0 dst0 0 0 0 0 0 1 nil init-sh)
