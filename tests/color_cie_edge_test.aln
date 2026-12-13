@@ -97,6 +97,27 @@
                  (err? (cam/color-batch-cam16-ucs-to-xyz v (f64-vec-set ucs (fx- n 3) -5.0) lim)))))
          (err? (cam/color-batch-xyz-to-cam16-ucs v s-bad lim)))))
 
+;; Verifies IEEE-754 +-Inf quadrant angles and NaN propagation in color-atan2 and color-hue.
+(def- atan2-inf-nan-ok? () -> bool
+  (let* ((inf (f64/ 1.0 0.0)) (ninf (f64/ -1.0 0.0)) (nan (f64/ 0.0 0.0))
+         (a1 (c/color-atan2 inf inf)) (a2 (c/color-atan2 inf ninf))
+         (a3 (c/color-atan2 ninf inf)) (a4 (c/color-atan2 ninf ninf))
+         (a5 (c/color-atan2 inf 1.0)) (a6 (c/color-atan2 1.0 inf))
+         (a7 (c/color-atan2 nan inf)) (a8 (c/color-atan2 0.0 nan))
+         (h1 (c/color-hue inf inf)) (h2 (c/color-hue ninf inf))
+         (h3 (c/color-hue ninf ninf)) (h4 (c/color-hue inf ninf)))
+    (and (f64< (f64- a1 0.7853981633974483) 1.0e-15) (f64> (f64- a1 0.7853981633974483) -1.0e-15)
+         (f64< (f64- a2 2.356194490192345) 1.0e-15) (f64> (f64- a2 2.356194490192345) -1.0e-15)
+         (f64< (f64- a3 -0.7853981633974483) 1.0e-15) (f64> (f64- a3 -0.7853981633974483) -1.0e-15)
+         (f64< (f64- a4 -2.356194490192345) 1.0e-15) (f64> (f64- a4 -2.356194490192345) -1.0e-15)
+         (f64< (f64- a5 1.5707963267948966) 1.0e-15) (f64> (f64- a5 1.5707963267948966) -1.0e-15)
+         (f64= a6 0.0)
+         (not (f64= a7 a7)) (not (f64= a8 a8))
+         (f64< (f64- h1 45.0) 1.0e-12) (f64> (f64- h1 45.0) -1.0e-12)
+         (f64< (f64- h2 135.0) 1.0e-12) (f64> (f64- h2 135.0) -1.0e-12)
+         (f64< (f64- h3 225.0) 1.0e-12) (f64> (f64- h3 225.0) -1.0e-12)
+         (f64< (f64- h4 315.0) 1.0e-12) (f64> (f64- h4 315.0) -1.0e-12))))
+
 ;; Checks hard bounds and performs the same campaign in both nursery configurations.
 (def main () -> str
   (if (and (err? (c/color-limits 33554433)) (err? (c/color-limits 0))
@@ -104,7 +125,8 @@
            (err? (s/color-daylight-spd 25000.1)) (err? (s/color-planck-spd 0.0))
            (err? (c/color-xyy-to-xyz 0.25 0.75000001 0.5))
            (err? (c/color-luv-to-xyz 'd65 40.0 -1000.0 0.0))
-           (err? (c/color-gamut-map-oklch 'srgb 0.5 (f64/ 1.0 0.0) 120.0)))
+           (err? (c/color-gamut-map-oklch 'srgb 0.5 (f64/ 1.0 0.0) 120.0))
+           (atan2-inf-nan-ok?))
     (match (cam/color-cam16-view 'average 0.95 1.0 1.09 64.0 0.2 -1.0)
       ((r/Err e) (error e))
       ((r/Ok v) (match (c/color-limits 2)

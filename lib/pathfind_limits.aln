@@ -77,9 +77,12 @@
   (def nonneg-finite? ((x f64)) -> bool
     (and (f64= (f64- x x) 0.0) (not (f64< x 0.0))))
 
-  ;; Absolute value of a fixnum.
+  ;; Absolute value of a fixnum, saturating MIN_FIXNUM (-2^60) to MAX_FIXNUM (2^60 - 1) without wraparound.
   (def i64-abs ((x i64)) -> i64
-    (if (fx< x 0) (fx- 0 x) x))
+    (cond
+      ((fx= x -1152921504606846976) 1152921504606846975)
+      ((fx< x 0) (fx- 0 x))
+      (t x)))
 
   ;; Minimum of two fixnums.
   (def i64-min ((a i64) (b i64)) -> i64
@@ -98,11 +101,10 @@
   ;; Layout: h[0] = size, entry i (0 <= i < size) at h[2*i + 1] = key, h[2*i + 2] = val.
   ;; ---------------------------------------------------------------------------
 
-  ;; Allocates a fresh empty 4-ary min-heap with room for init-cap entries (clamped to vec-cap).
+  ;; Allocates a fresh empty 4-ary min-heap with room for init-cap entries (clamped to vec-cap without 61-bit wraparound).
   (def heap-new ((init-cap i64)) -> !i64-vec
     (let* ((c0 (if (fx< init-cap 16) 16 init-cap))
-           (slots (fx+ (fxshl c0 1) 1))
-           (cap (if (fx> slots 33554432) 33554432 slots)))
+           (cap (if (fx>= c0 16777216) 33554432 (fx+ (fxshl c0 1) 1))))
       (i64-vec-make cap 0)))
 
   ;; Resets an existing 4-ary min-heap to empty in O(1) without reallocating its backing vector.
@@ -403,16 +405,18 @@
       (let ((w (f64-vec-ref ws i)))
         (if (f64= w 0.0)
           (scale-f64-weights ws s (fx+ i 1) m (i64-vec-set out i 0))
-          (let* ((scaled (f64* w s))
-                 (q (f64->int (f64+ scaled 0.5)))
-                 (diff (f64- (f64 q) scaled))
-                 (adiff (if (f64< diff 0.0) (f64- 0.0 diff) diff)))
-            (cond
-              ((fx<= q 0)
-               (res/Err "pathfind: positive f64 weight underflows integer quantization (weight ratio too wide)"))
-              ((f64> adiff (f64* scaled 1e-6))
-               (res/Err "pathfind: f64 weight quantization error exceeds 1e-6 relative tolerance"))
-              (t (scale-f64-weights ws s (fx+ i 1) m (i64-vec-set out i q)))))))))
+          (let ((scaled (f64* w s)))
+            (if (not (and (finite? scaled) (not (f64< scaled 0.0)) (f64< scaled 1.1529215046068467e18)))
+              (res/Err "pathfind: f64 weight overflows integer quantization")
+              (let* ((q (f64->int (f64+ scaled 0.5)))
+                     (diff (f64- (f64 q) scaled))
+                     (adiff (if (f64< diff 0.0) (f64- 0.0 diff) diff)))
+                (cond
+                  ((fx<= q 0)
+                   (res/Err "pathfind: positive f64 weight underflows integer quantization (weight ratio too wide)"))
+                  ((f64> adiff (f64* scaled 1e-6))
+                   (res/Err "pathfind: f64 weight quantization error exceeds 1e-6 relative tolerance"))
+                  (t (scale-f64-weights ws s (fx+ i 1) m (i64-vec-set out i q)))))))))))
 
   ;; Verifies all coordinate pairs are finite IEEE-754 doubles within safe difference magnitude.
   (def check-coords-finite ((xs &f64-vec) (ys &f64-vec) (i i64) (n i64)) -> bool
@@ -423,19 +427,23 @@
              (not (f64> y 1e100)) (not (f64< y -1e100))
              (check-coords-finite xs ys (fx+ i 1) n)))))
 
-  ;; Max-component scaled Euclidean norm sqrt(dx^2 + dy^2) for sub-1e-145 deltas whose squares underflow.
+  ;; Max-component scaled Euclidean norm sqrt(dx^2 + dy^2) for extreme, subnormal, infinite, or NaN deltas.
   (def- f64-hypot-scaled ((dx f64) (dy f64)) -> f64
     (let* ((ax (if (f64< dx 0.0) (f64- 0.0 dx) dx))
-           (ay (if (f64< dy 0.0) (f64- 0.0 dy) dy))
-           (hi (if (f64> ax ay) ax ay))
-           (lo (if (f64> ax ay) ay ax)))
-      (if (not (f64> hi 0.0)) 0.0
-        (let ((r (f64/ lo hi))) (f64* hi (f64sqrt (f64+ 1.0 (f64* r r))))))))
+           (ay (if (f64< dy 0.0) (f64- 0.0 dy) dy)))
+      (cond
+        ((or (f64= ax (f64/ 1.0 0.0)) (f64= ay (f64/ 1.0 0.0))) (f64/ 1.0 0.0))
+        ((or (not (f64= ax ax)) (not (f64= ay ay))) (f64/ 0.0 0.0))
+        (t
+         (let ((hi (if (f64> ax ay) ax ay))
+               (lo (if (f64> ax ay) ay ax)))
+           (if (not (f64> hi 0.0)) 0.0
+             (let ((r (f64/ lo hi))) (f64* hi (f64sqrt (f64+ 1.0 (f64* r r)))))))))))
 
-  ;; Overflow- and underflow-safe Euclidean norm sqrt(dx^2 + dy^2) with direct sqrt fast path above 1e-290.
+  ;; Overflow- and underflow-safe Euclidean norm sqrt(dx^2 + dy^2) with direct sqrt fast path on (1e-290, 1e290).
   (def f64-hypot ((dx f64) (dy f64)) -> f64
     (let ((s2 (f64+ (f64* dx dx) (f64* dy dy))))
-      (if (f64> s2 1.0e-290) (f64sqrt s2) (f64-hypot-scaled dx dy))))
+      (if (and (f64> s2 1.0e-290) (f64< s2 1.0e290)) (f64sqrt s2) (f64-hypot-scaled dx dy))))
 
   ;; Computes L1 bounding-box diameter across all vertices to keep bidir-pot safely in fixnum range.
   (def coords-diam ((xs &f64-vec) (ys &f64-vec) (i i64) (n i64)

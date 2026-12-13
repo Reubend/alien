@@ -4,6 +4,7 @@
 ;;; 600 queries across 12 directed weighted road networks, pinning a deterministic SHA-256 digest.
 (import result :as r)
 (import pathfind :as pf)
+(import pathfind_limits :as pl)
 (import crypto :as cr)
 
 ;; Unwraps an Ok Result or aborts the test with context on an unexpected Err.
@@ -605,6 +606,36 @@
                "wide 3010x3 grid batch f0>=2^38 safe fallback")))
     t))
 
+;; Regressions for pathfind_limits 61-bit i64-abs/heap-new saturation, f64-hypot overflow/NaN/Inf, and scale-f64-weights.
+(def- run-limits-wrap-and-hypot-regressions () -> bool
+  (let* ((inf (f64/ 1.0 0.0)) (ninf (f64/ -1.0 0.0)) (nan (f64/ 0.0 0.0))
+         (h200 (pl/f64-hypot 1.0e200 1.0e200))
+         (h308 (pl/f64-hypot 1.0e308 0.0))
+         (hsub (pl/f64-hypot 1.0e-320 1.0e-320))
+         (hnan (pl/f64-hypot nan 0.0))
+         (hinf1 (pl/f64-hypot inf nan))
+         (hinf2 (pl/f64-hypot ninf 1.0))
+         (hz (pl/f64-hypot 0.0 -0.0))
+         (_1 (assert-true (and (f64-close? (f64/ h200 1.0e200) (f64sqrt 2.0) 1e-14)
+                               (f64= h308 1.0e308)
+                               (f64> hsub 1.0e-320) (f64< hsub 2.0e-320)
+                               (not (f64= hnan hnan))
+                               (f64= hinf1 inf) (f64= hinf2 inf) (f64= hz 0.0))
+               "f64-hypot overflow, subnormal, NaN, and Inf semantics"))
+         (_2 (assert-true (and (fx= (pl/i64-abs -1152921504606846976) 1152921504606846975)
+                               (fx= (pl/i64-abs -42) 42) (fx= (pl/i64-abs 0) 0)
+                               (fx= (len (pl/heap-new -1152921504606846976)) 33)
+                               (fx= (len (pl/heap-new 100)) 201))
+               "i64-abs MIN_FIXNUM saturation and heap-new lower clamp"))
+         (ov (pl/scale-f64-weights (f64-vec-from-list (list 1.0e15)) 1.0e30 0 1 (i64-vec-make 1 0)))
+         (nv (pl/scale-f64-weights (f64-vec-from-list (list nan)) 1.0 0 1 (i64-vec-make 1 0)))
+         (iv (pl/scale-f64-weights (f64-vec-from-list (list inf)) 1.0 0 1 (i64-vec-make 1 0)))
+         (_3 (assert-true (and (match ov ((r/Err _) t) ((r/Ok _) nil))
+                               (match nv ((r/Err _) t) ((r/Ok _) nil))
+                               (match iv ((r/Err _) t) ((r/Ok _) nil)))
+               "scale-f64-weights rejects overflow/NaN/Inf without raising")))
+    t))
+
 ;; Entrypoint executing all optimality oracles, review regressions, and pinning the deterministic SHA-256 digest.
 (def main () -> str
   (let* ((_los (check-los-properties 0 31337 (make-rand-grid 31337 24 24 25)))
@@ -619,6 +650,7 @@
          ((sb8 !strbuf) (run-review-h2-regressions sb7))
          ((sb9 !strbuf) (run-review-m1-regressions sb8))
          (_deep (run-deep-no-tail-call-regressions))
+         (_lim (run-limits-wrap-and-hypot-regressions))
          (digest (cr/sha256-hex (strbuf-to-str sb9)))
          (expected "96a1a671fe025a0a3d889df73b304781d1b0a17eeebd52f1ae70f8cd4be49228")
          (_pin (assert-true (equal digest expected) (cat "SHA-256 parity drift: got " digest))))
