@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 148 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 149 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -178,6 +178,38 @@ func xaGtypJoinUnk(d1 any, d2 any, subst any) any {
 	} else {
 		return "__unk__"
 	}
+}
+
+// True when two `"fn"` types should route through `xa-gtyp-join-fn`: always for matching arities, and under
+// `--strict-types` for mismatched arities so incompatible joins fail closed instead of erasing to `any`.
+// local
+func xaGtypJoinFnOkP(d1 any, d2 any, subst any) any {
+	return alAnd(
+		pairp(d1),
+		func() any {
+			return alAnd(
+				pairp(d2),
+				func() any {
+					return alAnd(
+						alEqual(alHead(d1), "fn"),
+						func() any {
+							return alAnd(
+								alEqual(alHead(d2), "fn"),
+								func() any {
+									return alOr(
+										alEqual(xaListLen(nth(1, d1)), xaListLen(nth(1, d2))),
+										func() any {
+											return xaGtypSubstStrictP(subst)
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+		},
+	)
 }
 
 // Explicit-stack gradual join of two types (bounded by 4x `xa-gtyp-size-lim` visited nodes): widens `(any, T)` to `any`,
@@ -386,11 +418,7 @@ func xaGtypJoinEval(t1 any, t2 any, kstk any, dyn any, n any, strictP any) any {
 		alEqual(nth(1, d2), "list") &&
 		alEqual(xaListLen(nth(2, d2)), 1)) {
 		return xaGtypJoinEval(d1, []any{"g", "pair", []any{alHead(nth(2, d2)), d2}}, kstk, dyn, n1, strictP)
-	} else if (pairp(d1) &&
-		pairp(d2) &&
-		alEqual(alHead(d1), "fn") &&
-		alEqual(alHead(d2), "fn") &&
-		alEqual(xaListLen(nth(1, d1)), xaListLen(nth(1, d2)))) {
+	} else if alTruthy(xaGtypJoinFnOkP(d1, d2, subst)) {
 		return xaGtypJoinFn(d1, d2, subst, kstk, dyn, n1, strictP)
 	} else if (stringp(d2) &&
 		pairp(d1) &&

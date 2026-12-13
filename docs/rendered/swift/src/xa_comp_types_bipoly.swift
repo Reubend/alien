@@ -135,7 +135,16 @@ private func xaGtypEvalBiPolyCons(_ hn: Any?, _ argc: Any?, _ args_orig: Any?, _
             let jt = jr.0
             let dyn1 = jr.1
             if jt == "__het__" {
-                return (xaGtypMkHetList(arg_vals, dyn1.0), dyn1)
+                let sub1 = dyn1.0
+                let hl = xaGtypMkHetList(arg_vals, sub1)
+                if (state[10] != nil &&
+                    (xaNthSafe(2, hl)) == nil &&
+                    (xaGtypAnyFnP(arg_vals, sub1)) != nil &&
+                    (xaGtypAnyTpP(arg_vals, sub1)) == nil) {
+                    return (["g", "list", [xaGtypMkOr(xaGtypResolveList(arg_vals, sub1, nil))]], dyn1)
+                } else {
+                    return (hl, dyn1)
+                }
             } else if jt == "__err__" {
                 let gid = dyn1.1
                 return (["g", "list", [["uv", gid]]], (dyn1.0, gid + 1))

@@ -186,7 +186,15 @@ def xa_gtyp_eval_bi_poly_cons(hn, argc, args_orig, arg_vals, state, dyn):
             jt = head(jr)
             dyn1 = tail(jr)
             if al_equal(jt, "__het__"):
-                return cons(xa_gtyp_mk_het_list(arg_vals, head(dyn1)), dyn1)
+                sub1 = head(dyn1)
+                hl = xa_gtyp_mk_het_list(arg_vals, sub1)
+                if (al_truthy(state[10]) and
+                    (xa_nth_safe(2, hl) is None) and
+                    al_truthy(xa_gtyp_any_fn_p(arg_vals, sub1)) and
+                    (xa_gtyp_any_tp_p(arg_vals, sub1) is None)):
+                    return cons(["g", "list", [xa_gtyp_mk_or(xa_gtyp_resolve_list(arg_vals, sub1, None))]], dyn1)
+                else:
+                    return cons(hl, dyn1)
             elif al_equal(jt, "__err__"):
                 gid = tail(dyn1)
                 return cons(["g", "list", [["uv", gid]]], cons(head(dyn1), (gid + 1)))

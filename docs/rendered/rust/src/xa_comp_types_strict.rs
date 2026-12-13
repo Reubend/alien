@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 114 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 117 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -591,18 +591,23 @@ pub fn xa_gtyp_tp_poly_view(tp: Val, dk0: Val, strict_p: Val) -> Val {
     }
 }
 
-/// Join two same-arity function types `d1`/`d2`: meets parameters contravariantly, joins effects, and continues on returns.
+/// Join two function types `d1`/`d2`: rejects unequal arities under `--strict-types`, meets parameters contravariantly,
+/// joins effects, and continues on returns.
 pub fn xa_gtyp_join_fn(d1: Val, d2: Val, subst: Val, kstk: Val, dyn_: Val, n1: Val, strict_p: Val) -> Val {
     let p1 = nth(1, d1);
     let p2 = nth(1, d2);
-    let je = xa_gtyp_join_eff(xa_gtyp_fn_eff(d1), xa_gtyp_fn_eff(d2));
-    let mp = xa_gtyp_meet_param_list(p1, p2, dyn_, None);
-    if (!mp.is_none()) {
-        xa_gtyp_join_eval(nth(2, d1), nth(2, d2), cons(vec![2, head(mp), je], kstk), tail(mp), n1, strict_p)
-    } else if al_truthy(&(xa_gtyp_subst_strict_p(subst))) {
-        panic!("{}", concat("Strict type error: branches join function types ", concat(xa_gtyp_fmt_eval(d1, subst, None), concat(" and ", concat(xa_gtyp_fmt_eval(d2, subst, None), " whose parameter types admit no common argument")))));
+    if (!(xa_list_len(p1) == xa_list_len(p2))) {
+        panic!("{}", concat("Strict type error: branches join function types ", concat(xa_gtyp_fmt_eval(d1, subst, None), concat(" and ", concat(xa_gtyp_fmt_eval(d2, subst, None), " with different arities")))));
     } else {
-        xa_gtyp_join_cont(xa_gtyp_join_keep_neg("fn", d1, d2, subst), kstk, dyn_, n1, strict_p)
+        let je = xa_gtyp_join_eff(xa_gtyp_fn_eff(d1), xa_gtyp_fn_eff(d2));
+        let mp = xa_gtyp_meet_param_list(p1, p2, dyn_, None);
+        if (!mp.is_none()) {
+            xa_gtyp_join_eval(nth(2, d1), nth(2, d2), cons(vec![2, head(mp), je], kstk), tail(mp), n1, strict_p)
+        } else if al_truthy(&(xa_gtyp_subst_strict_p(subst))) {
+            panic!("{}", concat("Strict type error: branches join function types ", concat(xa_gtyp_fmt_eval(d1, subst, None), concat(" and ", concat(xa_gtyp_fmt_eval(d2, subst, None), " whose parameter types admit no common argument")))));
+        } else {
+            xa_gtyp_join_cont(xa_gtyp_join_keep_neg("fn", d1, d2, subst), kstk, dyn_, n1, strict_p)
+        }
     }
 }
 
@@ -1478,10 +1483,113 @@ pub fn xa_gtyp_apply_peel_pairs(t0: Val, rem_n: Val, subst: Val, acc: Val) -> Va
     }
 }
 
-/// Reconstructs positional `(arg-types orig-exprs dyn' exact-p)` for `(apply fn prefix... tail)` against callee type
-/// `ft` when `tail` is `nil`, a literal `(list ...)`, a homogeneous `(list T)`, or a `(pair ...)` chain; falls back to
-/// `ft`'s parameter types (`exact-p = nil`) on unknown tail shapes so `xa-gtyp-chk-apply-claims` still binds open vars.
+/// Explicit-worklist extractor yielding `(elem-type . dyn')` for an `apply` spread tail across lists, heterogeneous
+/// lists, proper pair spines, nullable lists, and unions of lists; returns `(nil . dyn')` if any member has unknown elements.
+// local
+fn xa_gtyp_apply_spread_loop(stk: Val, state: Val, dyn_: Val, acc: Val, n: Val) -> Val {
+    if stk.is_none() {
+        if acc.is_none() {
+            cons(None, dyn_)
+        } else {
+            xa_gtyp_close_or_join(reverse(acc), state, dyn_)
+        }
+    } else if (n <= 0) {
+        cons(None, dyn_)
+    } else {
+        let d = xa_gtyp_deref(head(stk), head(dyn_));
+        let rem = tail(stk);
+        if (d == "nil") {
+            xa_gtyp_apply_spread_loop(rem, state, dyn_, acc, (n - 1))
+        } else if (pairp(d) && (head(d) == "g") && (nth(1, d) == "list") && (xa_list_len(nth(2, d)) == 1)) {
+            xa_gtyp_apply_spread_loop(rem, state, dyn_, cons(head(nth(2, d)), acc), (n - 1))
+        } else if (pairp(d) && (head(d) == "h") && (nth(1, d) == "list")) {
+            let r = xa_gtyp_hlist_elem(xa_nth_safe(2, d), state, dyn_);
+            if head(r).is_none() {
+                cons(None, tail(r))
+            } else {
+                xa_gtyp_apply_spread_loop(rem, state, tail(r), cons(head(r), acc), (n - 1))
+            }
+        } else if (pairp(d) && (head(d) == "g") && (nth(1, d) == "pair") && (xa_list_len(nth(2, d)) == 2)) {
+            let es = xa_gtyp_pair_elems(d, state, head(dyn_));
+            if pairp(es).is_none() {
+                cons(None, dyn_)
+            } else {
+                xa_gtyp_apply_spread_loop(rem, state, dyn_, xa_rev_prepend(es, acc), (n - 1))
+            }
+        } else if (pairp(d) && (head(d) == "?") && pairp(tail(d))) {
+            xa_gtyp_apply_spread_loop(cons(nth(1, d), rem), state, dyn_, acc, (n - 1))
+        } else if al_truthy(&(xa_gtyp_or_p(d))) {
+            xa_gtyp_apply_spread_loop(xa_rev_prepend(nth(1, d), rem), state, dyn_, acc, (n - 1))
+        } else {
+            cons(None, dyn_)
+        }
+    }
+}
+
+/// Returns `(list arg-types orig-exprs dyn)` when `rem-vals` has a statically known wrong arity for `want`, else `nil`.
+// local
+fn xa_gtyp_apply_bad_arity(want: Val, rem_vals: Val, rem_orig: Val, env: Val, state: Val, dyn_: Val) -> Val {
+    if rem_vals.is_none() {
+        None
+    } else {
+        let sv = xa_gtyp_split_last(rem_vals, None);
+        let pvals = head(sv);
+        let lval = tail(sv);
+        let so = (if pairp(rem_orig) { xa_gtyp_split_last(rem_orig, None) } else { cons(None, None) });
+        let porig = head(so);
+        let lorig = tail(so);
+        let npre = xa_list_len(pvals);
+        let dlval = xa_gtyp_deref(lval, head(dyn_));
+        if (npre > want) {
+            vec![pvals, porig, dyn_]
+        } else if (lorig.is_none() ||
+            (dlval == "nil") ||
+            (pairp(lorig) &&
+                (head(lorig) == sym("quote")) &&
+                pairp(tail(lorig)) &&
+                (nth(1, lorig)).is_none())) {
+            if (npre == want) {
+                None
+            } else {
+                vec![pvals, porig, dyn_]
+            }
+        } else if (pairp(lorig) &&
+            symbolp(head(lorig)) &&
+            (xa_bi_name(head(lorig).to_string()) == "list") &&
+            al_truthy(&(xa_gtyp_builtin_head_p(head(lorig).to_string(), env, state)))) {
+            let telems = tail(lorig);
+            if ((npre + xa_list_len(telems)) == want) {
+                None
+            } else {
+                let er = xa_gtyp_eval_exprs(telems, env, state, dyn_, None);
+                vec![xa_append_fast(pvals, head(er)), xa_append_fast(porig, telems), tail(er)]
+            }
+        } else if (pairp(dlval) &&
+            (head(dlval) == "g") &&
+            (nth(1, dlval) == "pair") &&
+            (xa_list_len(nth(2, dlval)) == 2)) {
+            let spn = xa_gtyp_pair_spine(dlval, head(dyn_), None);
+            if ((tail(spn) == "nil") && (!((npre + xa_list_len(head(spn))) == want))) {
+                vec![xa_append_fast(pvals, head(spn)), None, dyn_]
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    }
+}
+
+/// 6-arg entry point of `xa-gtyp-apply-args-opt` with `spread-p = nil` (for `strict-pid` and `vecn` callers).
 pub fn xa_gtyp_apply_args(ft: Val, rem_vals: Val, rem_orig: Val, env: Val, state: Val, dyn_: Val) -> Val {
+    xa_gtyp_apply_args_opt(ft, rem_vals, rem_orig, env, state, dyn_, None)
+}
+
+/// Reconstructs positional `(arg-types orig-exprs dyn' exact-p)` for `(apply fn prefix... tail)` against callee type
+/// `ft` when `tail` is `nil`, a literal `(list ...)`, a typed/heterogeneous/union list (when `spread-p` is set), or a
+/// `(pair ...)` chain; falls back to `ft`'s parameter types (`exact-p = nil`) on unknown tail shapes so
+/// `xa-gtyp-chk-apply-claims` still binds open vars.
+pub fn xa_gtyp_apply_args_opt(ft: Val, rem_vals: Val, rem_orig: Val, env: Val, state: Val, dyn_: Val, spread_p: Val) -> Val {
     let fps = nth(1, ft);
     if rem_vals.is_none() {
         vec![fps, None, dyn_, None]
@@ -1497,6 +1605,7 @@ pub fn xa_gtyp_apply_args(ft: Val, rem_vals: Val, rem_orig: Val, env: Val, state
         let npre = xa_list_len(pvals);
         let dlval = xa_gtyp_deref(lval, head(dyn_));
         if (lorig.is_none() ||
+            (al_truthy(&(sp)) && al_truthy(&(spread_p)) && (dlval == "nil")) ||
             (pairp(lorig) &&
                 (head(lorig) == sym("quote")) &&
                 pairp(tail(lorig)) &&
@@ -1537,10 +1646,38 @@ pub fn xa_gtyp_apply_args(ft: Val, rem_vals: Val, rem_orig: Val, env: Val, state
             let peeled = xa_gtyp_apply_peel_pairs(dlval, (want - npre), head(dyn_), None);
             if (!peeled.is_none()) {
                 vec![xa_append_fast(pvals, peeled), None, dyn_, true]
+            } else if (al_truthy(&(sp)) && al_truthy(&(spread_p))) {
+                let spn = xa_gtyp_pair_spine(dlval, head(dyn_), None);
+                if (tail(spn) == "nil") {
+                    vec![xa_append_fast(pvals, head(spn)), None, dyn_, true]
+                } else {
+                    let sr = xa_gtyp_apply_spread_loop(vec![dlval], state, dyn_, None, 64);
+                    if (!head(sr).is_none()) {
+                        vec![xa_append_fast(pvals, xa_gtyp_repeat_val((want - npre), head(sr), None)), None, tail(sr), true]
+                    } else if (npre > 0) {
+                        vec![xa_append_fast(pvals, xa_gtyp_drop_n(npre, fps)), None, tail(sr), None]
+                    } else {
+                        vec![fps, None, tail(sr), None]
+                    }
+                }
             } else if ((npre > 0) && (npre <= want)) {
                 vec![xa_append_fast(pvals, xa_gtyp_drop_n(npre, fps)), None, dyn_, None]
             } else {
                 vec![fps, None, dyn_, None]
+            }
+        } else if (al_truthy(&(sp)) &&
+            al_truthy(&(spread_p)) &&
+            (npre <= want) &&
+            ((pairp(dlval) && (head(dlval) == "h") && (nth(1, dlval) == "list")) ||
+                al_truthy(&(xa_gtyp_or_p(dlval))) ||
+                (pairp(dlval) && (head(dlval) == "?") && pairp(tail(dlval))))) {
+            let sr = xa_gtyp_apply_spread_loop(vec![dlval], state, dyn_, None, 64);
+            if (!head(sr).is_none()) {
+                vec![xa_append_fast(pvals, xa_gtyp_repeat_val((want - npre), head(sr), None)), None, tail(sr), true]
+            } else if (npre > 0) {
+                vec![xa_append_fast(pvals, xa_gtyp_drop_n(npre, fps)), None, tail(sr), None]
+            } else {
+                vec![fps, None, tail(sr), None]
             }
         } else if ((npre > 0) && (npre <= want)) {
             vec![xa_append_fast(pvals, xa_gtyp_drop_n(npre, fps)), None, dyn_, None]
@@ -1794,7 +1931,7 @@ pub fn xa_gtyp_eval_apply_like(hn: Val, args_orig: Val, arg_vals: Val, env: Val,
                 xa_gtyp_call_fn_type(hn, ft0, nth(0, ap), nth(1, ap), env, state, dyn1)
             }
         } } else { (if al_truthy(&(has_vn)) { xa_vlu_apply_vn(hn, ft0, args_orig, arg_vals, env, state, dyn_) } else { (if al_truthy(&(strict_mono)) { {
-            let ap = xa_gtyp_apply_args(ft0, tail(arg_vals), rem_orig, env, state, dyn_);
+            let ap = xa_gtyp_apply_args_opt(ft0, tail(arg_vals), rem_orig, env, state, dyn_, true);
             if al_truthy(&(nth(3, ap))) {
                 let r0 = xa_gtyp_call_fn_type(hn, ft0, nth(0, ap), nth(1, ap), env, state, nth(2, ap));
                 let dyn1 = xa_gtyp_chk_apply_claims(hn, tail(arg_vals), rem_orig, nth(1, ft0), env, state, tail(r0));
@@ -1804,8 +1941,17 @@ pub fn xa_gtyp_eval_apply_like(hn: Val, args_orig: Val, arg_vals: Val, env: Val,
                 xa_gtyp_call_fn_type(hn, ft0, nth(0, ap), nth(1, ap), env, state, dyn1)
             }
         } } else { {
-            let dyn1 = xa_gtyp_chk_apply_claims(hn, tail(arg_vals), rem_orig, nth(1, ft0), env, state, dyn_);
-            xa_gtyp_call_fn_type(hn, ft0, nth(1, ft0), None, env, state, dyn1)
+            let bad = if (al_truthy(&(sp)) && has_vn.is_none() && is_rest.is_none()) {
+                xa_gtyp_apply_bad_arity(xa_list_len(nth(1, ft0)), tail(arg_vals), rem_orig, env, state, dyn_)
+            } else {
+                None
+            };
+            if (!bad.is_none()) {
+                xa_gtyp_call_fn_type(hn, ft0, nth(0, bad), nth(1, bad), env, state, nth(2, bad))
+            } else {
+                let dyn1 = xa_gtyp_chk_apply_claims(hn, tail(arg_vals), rem_orig, nth(1, ft0), env, state, dyn_);
+                xa_gtyp_call_fn_type(hn, ft0, nth(1, ft0), None, env, state, dyn1)
+            }
         } }) }) });
         if (hn == "spawn") {
             cons("pid", tail(r))

@@ -217,7 +217,16 @@ function xaGtypEvalBiPolyCons(hn, argc, args_orig, arg_vals, state, dyn) {
       const jt = head(jr);
       const dyn1 = tail(jr);
       if (al_equal(jt, "__het__")) {
-        return cons(xaGtypMkHetList(arg_vals, head(dyn1)), dyn1);
+        const sub1 = head(dyn1);
+        const hl = xaGtypMkHetList(arg_vals, sub1);
+        if ((al_truthy(al_vec_ref(state, 10n)) &&
+          (xaNthSafe(2n, hl) === null) &&
+          al_truthy(xaGtypAnyFnP(arg_vals, sub1)) &&
+          (xaGtypAnyTpP(arg_vals, sub1) === null))) {
+          return cons(["g", "list", [xaGtypMkOr(xaGtypResolveList(arg_vals, sub1, null))]], dyn1);
+        } else {
+          return cons(hl, dyn1);
+        }
       } else if (al_equal(jt, "__err__")) {
         const gid = tail(dyn1);
         return cons(["g", "list", [["uv", gid]]], cons(head(dyn1), (gid + 1n)));

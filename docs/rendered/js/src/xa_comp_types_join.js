@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 148 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 149 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -62,6 +62,31 @@ function xaGtypJoinUnk(d1, d2, subst) {
   } else {
     return "__unk__";
   }
+}
+
+/**
+ * True when two `"fn"` types should route through `xa-gtyp-join-fn`: always for matching arities, and under
+ * `--strict-types` for mismatched arities so incompatible joins fail closed instead of erasing to `any`.
+ */
+// local
+function xaGtypJoinFnOkP(d1, d2, subst) {
+  return (
+    pairp(d1)
+      ? (
+        pairp(d2)
+          ? (
+            al_equal(head(d1), "fn")
+              ? (
+                al_equal(head(d2), "fn")
+                  ? (al_equal(xaListLen(nth(1n, d1)), xaListLen(nth(1n, d2))) ? true : xaGtypSubstStrictP(subst))
+                  : null
+              )
+              : null
+          )
+          : null
+      )
+      : null
+  );
 }
 
 /**
@@ -201,11 +226,7 @@ function xaGtypJoinEval(t1, t2, kstk, dyn, n, strictP) {
     al_equal(nth(1n, d2), "list") &&
     al_equal(xaListLen(nth(2n, d2)), 1n))) {
     return xaGtypJoinEval(d1, ["g", "pair", [head(nth(2n, d2)), d2]], kstk, dyn, n1, strictP);
-  } else if ((pairp(d1) &&
-    pairp(d2) &&
-    al_equal(head(d1), "fn") &&
-    al_equal(head(d2), "fn") &&
-    al_equal(xaListLen(nth(1n, d1)), xaListLen(nth(1n, d2))))) {
+  } else if (al_truthy(xaGtypJoinFnOkP(d1, d2, subst))) {
     return xaGtypJoinFn(d1, d2, subst, kstk, dyn, n1, strictP);
   } else if ((stringp(d2) &&
     pairp(d1) &&

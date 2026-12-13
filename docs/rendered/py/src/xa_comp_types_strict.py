@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 114 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 117 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -529,18 +529,22 @@ def xa_gtyp_tp_poly_view(tp, dk0, strict_p):
     else:
         return None
 
-# Join two same-arity function types `d1`/`d2`: meets parameters contravariantly, joins effects, and continues on returns.
+# Join two function types `d1`/`d2`: rejects unequal arities under `--strict-types`, meets parameters contravariantly,
+# joins effects, and continues on returns.
 def xa_gtyp_join_fn(d1, d2, subst, kstk, dyn, n1, strict_p):
     p1 = nth(1, d1)
     p2 = nth(1, d2)
-    je = xa_gtyp_join_eff(xa_gtyp_fn_eff(d1), xa_gtyp_fn_eff(d2))
-    mp = xa_gtyp_meet_param_list(p1, p2, dyn, None)
-    if (not (mp is None)):
-        return xa_gtyp_join_eval(nth(2, d1), nth(2, d2), cons([2, head(mp), je], kstk), tail(mp), n1, strict_p)
-    elif al_truthy(xa_gtyp_subst_strict_p(subst)):
-        raise RuntimeError(("Strict type error: branches join function types " + (xa_gtyp_fmt_eval(d1, subst, None) + (" and " + (xa_gtyp_fmt_eval(d2, subst, None) + " whose parameter types admit no common argument")))))
+    if (not al_equal(xa_list_len(p1), xa_list_len(p2))):
+        raise RuntimeError(("Strict type error: branches join function types " + (xa_gtyp_fmt_eval(d1, subst, None) + (" and " + (xa_gtyp_fmt_eval(d2, subst, None) + " with different arities")))))
     else:
-        return xa_gtyp_join_cont(xa_gtyp_join_keep_neg("fn", d1, d2, subst), kstk, dyn, n1, strict_p)
+        je = xa_gtyp_join_eff(xa_gtyp_fn_eff(d1), xa_gtyp_fn_eff(d2))
+        mp = xa_gtyp_meet_param_list(p1, p2, dyn, None)
+        if (not (mp is None)):
+            return xa_gtyp_join_eval(nth(2, d1), nth(2, d2), cons([2, head(mp), je], kstk), tail(mp), n1, strict_p)
+        elif al_truthy(xa_gtyp_subst_strict_p(subst)):
+            raise RuntimeError(("Strict type error: branches join function types " + (xa_gtyp_fmt_eval(d1, subst, None) + (" and " + (xa_gtyp_fmt_eval(d2, subst, None) + " whose parameter types admit no common argument")))))
+        else:
+            return xa_gtyp_join_cont(xa_gtyp_join_keep_neg("fn", d1, d2, subst), kstk, dyn, n1, strict_p)
 
 # Explicit-stack verifier checking whether a concrete non-generic struct/ADT has only closed, pid-free,
 # function-free, future-free, effect-free field types across nested nominals so compiler-generated `<base>-p` can
@@ -1339,10 +1343,106 @@ def xa_gtyp_apply_peel_pairs(t0, rem_n, subst, acc):
     else:
         return None
 
-# Reconstructs positional `(arg-types orig-exprs dyn' exact-p)` for `(apply fn prefix... tail)` against callee type
-# `ft` when `tail` is `nil`, a literal `(list ...)`, a homogeneous `(list T)`, or a `(pair ...)` chain; falls back to
-# `ft`'s parameter types (`exact-p = nil`) on unknown tail shapes so `xa-gtyp-chk-apply-claims` still binds open vars.
+# Explicit-worklist extractor yielding `(elem-type . dyn')` for an `apply` spread tail across lists, heterogeneous
+# lists, proper pair spines, nullable lists, and unions of lists; returns `(nil . dyn')` if any member has unknown elements.
+# local
+def xa_gtyp_apply_spread_loop(stk, state, dyn, acc, n):
+    if (stk is None):
+        if (acc is None):
+            return cons(None, dyn)
+        else:
+            return xa_gtyp_close_or_join(reverse(acc), state, dyn)
+    elif (n <= 0):
+        return cons(None, dyn)
+    else:
+        d = xa_gtyp_deref(head(stk), head(dyn))
+        rem = tail(stk)
+        if al_equal(d, "nil"):
+            return xa_gtyp_apply_spread_loop(rem, state, dyn, acc, (n - 1))
+        elif (pairp(d) and
+            al_equal(head(d), "g") and
+            al_equal(nth(1, d), "list") and
+            al_equal(xa_list_len(nth(2, d)), 1)):
+            return xa_gtyp_apply_spread_loop(rem, state, dyn, cons(head(nth(2, d)), acc), (n - 1))
+        elif (pairp(d) and al_equal(head(d), "h") and al_equal(nth(1, d), "list")):
+            r = xa_gtyp_hlist_elem(xa_nth_safe(2, d), state, dyn)
+            if (head(r) is None):
+                return cons(None, tail(r))
+            else:
+                return xa_gtyp_apply_spread_loop(rem, state, tail(r), cons(head(r), acc), (n - 1))
+        elif (pairp(d) and
+            al_equal(head(d), "g") and
+            al_equal(nth(1, d), "pair") and
+            al_equal(xa_list_len(nth(2, d)), 2)):
+            es = xa_gtyp_pair_elems(d, state, head(dyn))
+            if (pairp(es) is None):
+                return cons(None, dyn)
+            else:
+                return xa_gtyp_apply_spread_loop(rem, state, dyn, xa_rev_prepend(es, acc), (n - 1))
+        elif (pairp(d) and al_equal(head(d), "?") and pairp(tail(d))):
+            return xa_gtyp_apply_spread_loop(cons(nth(1, d), rem), state, dyn, acc, (n - 1))
+        elif al_truthy(xa_gtyp_or_p(d)):
+            return xa_gtyp_apply_spread_loop(xa_rev_prepend(nth(1, d), rem), state, dyn, acc, (n - 1))
+        else:
+            return cons(None, dyn)
+
+# Returns `(list arg-types orig-exprs dyn)` when `rem-vals` has a statically known wrong arity for `want`, else `nil`.
+# local
+def xa_gtyp_apply_bad_arity(want, rem_vals, rem_orig, env, state, dyn):
+    if (rem_vals is None):
+        return None
+    else:
+        sv = xa_gtyp_split_last(rem_vals, None)
+        pvals = head(sv)
+        lval = tail(sv)
+        so = (xa_gtyp_split_last(rem_orig, None) if pairp(rem_orig) else cons(None, None))
+        porig = head(so)
+        lorig = tail(so)
+        npre = xa_list_len(pvals)
+        dlval = xa_gtyp_deref(lval, head(dyn))
+        if (npre > want):
+            return [pvals, porig, dyn]
+        elif ((lorig is None) or
+            al_equal(dlval, "nil") or
+            (pairp(lorig) and
+                al_equal(head(lorig), sym("quote")) and
+                pairp(tail(lorig)) and
+                (nth(1, lorig) is None))):
+            if al_equal(npre, want):
+                return None
+            else:
+                return [pvals, porig, dyn]
+        elif (pairp(lorig) and
+            symbolp(head(lorig)) and
+            al_equal(xa_bi_name(str(head(lorig))), "list") and
+            al_truthy(xa_gtyp_builtin_head_p(str(head(lorig)), env, state))):
+            telems = tail(lorig)
+            if al_equal((npre + xa_list_len(telems)), want):
+                return None
+            else:
+                er = xa_gtyp_eval_exprs(telems, env, state, dyn, None)
+                return [xa_append_fast(pvals, head(er)), xa_append_fast(porig, telems), tail(er)]
+        elif (pairp(dlval) and
+            al_equal(head(dlval), "g") and
+            al_equal(nth(1, dlval), "pair") and
+            al_equal(xa_list_len(nth(2, dlval)), 2)):
+            spn = xa_gtyp_pair_spine(dlval, head(dyn), None)
+            if (al_equal(tail(spn), "nil") and (not al_equal((npre + xa_list_len(head(spn))), want))):
+                return [xa_append_fast(pvals, head(spn)), None, dyn]
+            else:
+                return None
+        else:
+            return None
+
+# 6-arg entry point of `xa-gtyp-apply-args-opt` with `spread-p = nil` (for `strict-pid` and `vecn` callers).
 def xa_gtyp_apply_args(ft, rem_vals, rem_orig, env, state, dyn):
+    return xa_gtyp_apply_args_opt(ft, rem_vals, rem_orig, env, state, dyn, None)
+
+# Reconstructs positional `(arg-types orig-exprs dyn' exact-p)` for `(apply fn prefix... tail)` against callee type
+# `ft` when `tail` is `nil`, a literal `(list ...)`, a typed/heterogeneous/union list (when `spread-p` is set), or a
+# `(pair ...)` chain; falls back to `ft`'s parameter types (`exact-p = nil`) on unknown tail shapes so
+# `xa-gtyp-chk-apply-claims` still binds open vars.
+def xa_gtyp_apply_args_opt(ft, rem_vals, rem_orig, env, state, dyn, spread_p):
     fps = nth(1, ft)
     if (rem_vals is None):
         return [fps, None, dyn, None]
@@ -1358,6 +1458,7 @@ def xa_gtyp_apply_args(ft, rem_vals, rem_orig, env, state, dyn):
         npre = xa_list_len(pvals)
         dlval = xa_gtyp_deref(lval, head(dyn))
         if ((lorig is None) or
+            (al_truthy(sp) and al_truthy(spread_p) and al_equal(dlval, "nil")) or
             (pairp(lorig) and
                 al_equal(head(lorig), sym("quote")) and
                 pairp(tail(lorig)) and
@@ -1396,10 +1497,35 @@ def xa_gtyp_apply_args(ft, rem_vals, rem_orig, env, state, dyn):
             peeled = xa_gtyp_apply_peel_pairs(dlval, (want - npre), head(dyn), None)
             if (not (peeled is None)):
                 return [xa_append_fast(pvals, peeled), None, dyn, True]
+            elif (al_truthy(sp) and al_truthy(spread_p)):
+                spn = xa_gtyp_pair_spine(dlval, head(dyn), None)
+                if al_equal(tail(spn), "nil"):
+                    return [xa_append_fast(pvals, head(spn)), None, dyn, True]
+                else:
+                    sr = xa_gtyp_apply_spread_loop([dlval], state, dyn, None, 64)
+                    if (not (head(sr) is None)):
+                        return [xa_append_fast(pvals, xa_gtyp_repeat_val((want - npre), head(sr), None)), None, tail(sr), True]
+                    elif (npre > 0):
+                        return [xa_append_fast(pvals, xa_gtyp_drop_n(npre, fps)), None, tail(sr), None]
+                    else:
+                        return [fps, None, tail(sr), None]
             elif ((npre > 0) and (npre <= want)):
                 return [xa_append_fast(pvals, xa_gtyp_drop_n(npre, fps)), None, dyn, None]
             else:
                 return [fps, None, dyn, None]
+        elif (al_truthy(sp) and
+            al_truthy(spread_p) and
+            (npre <= want) and
+            ((pairp(dlval) and al_equal(head(dlval), "h") and al_equal(nth(1, dlval), "list")) or
+                al_truthy(xa_gtyp_or_p(dlval)) or
+                (pairp(dlval) and al_equal(head(dlval), "?") and pairp(tail(dlval))))):
+            sr = xa_gtyp_apply_spread_loop([dlval], state, dyn, None, 64)
+            if (not (head(sr) is None)):
+                return [xa_append_fast(pvals, xa_gtyp_repeat_val((want - npre), head(sr), None)), None, tail(sr), True]
+            elif (npre > 0):
+                return [xa_append_fast(pvals, xa_gtyp_drop_n(npre, fps)), None, tail(sr), None]
+            else:
+                return [fps, None, tail(sr), None]
         elif ((npre > 0) and (npre <= want)):
             return [xa_append_fast(pvals, xa_gtyp_drop_n(npre, fps)), None, dyn, None]
         elif (al_truthy(sp) and (npre > want)):
@@ -1653,10 +1779,21 @@ def xa_gtyp_eval_apply_like(hn, args_orig, arg_vals, env, state, dyn):
                             xa_gtyp_call_fn_type(hn, ft0, nth(0, ap), nth(1, ap), env, state, dyn1)
                     )(xa_gtyp_chk_apply_claims(hn, tail(arg_vals), rem_orig, nth(1, ft0), env, state, nth(2, ap)))
                 )
-        )(xa_gtyp_apply_args(ft0, tail(arg_vals), rem_orig, env, state, dyn)) if al_truthy(strict_mono) else (
-            lambda dyn1:
-                xa_gtyp_call_fn_type(hn, ft0, nth(1, ft0), None, env, state, dyn1)
-        )(xa_gtyp_chk_apply_claims(hn, tail(arg_vals), rem_orig, nth(1, ft0), env, state, dyn)))))
+        )(xa_gtyp_apply_args_opt(ft0, tail(arg_vals), rem_orig, env, state, dyn, True)) if al_truthy(strict_mono) else (
+            lambda bad:
+                (
+                    xa_gtyp_call_fn_type(hn, ft0, nth(0, bad), nth(1, bad), env, state, nth(2, bad))
+                    if (not (bad is None))
+                    else (
+                        lambda dyn1:
+                            xa_gtyp_call_fn_type(hn, ft0, nth(1, ft0), None, env, state, dyn1)
+                    )(xa_gtyp_chk_apply_claims(hn, tail(arg_vals), rem_orig, nth(1, ft0), env, state, dyn))
+                )
+        )((
+                xa_gtyp_apply_bad_arity(xa_list_len(nth(1, ft0)), tail(arg_vals), rem_orig, env, state, dyn)
+                if (al_truthy(sp) and (has_vn is None) and (is_rest is None))
+                else None
+            )))))
         if al_equal(hn, "spawn"):
             return cons("pid", tail(r))
         else:

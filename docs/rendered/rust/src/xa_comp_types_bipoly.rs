@@ -169,7 +169,16 @@ fn xa_gtyp_eval_bi_poly_cons(hn: Val, argc: Val, args_orig: Val, arg_vals: Val, 
             let jt = head(jr);
             let dyn1 = tail(jr);
             if (jt == "__het__") {
-                cons(xa_gtyp_mk_het_list(arg_vals, head(dyn1)), dyn1)
+                let sub1 = head(dyn1);
+                let hl = xa_gtyp_mk_het_list(arg_vals, sub1);
+                if (al_truthy(&(state[10])) &&
+                    (xa_nth_safe(2, hl)).is_none() &&
+                    al_truthy(&(xa_gtyp_any_fn_p(arg_vals, sub1))) &&
+                    (xa_gtyp_any_tp_p(arg_vals, sub1)).is_none()) {
+                    cons(vec!["g", "list", vec![xa_gtyp_mk_or(xa_gtyp_resolve_list(arg_vals, sub1, None))]], dyn1)
+                } else {
+                    cons(hl, dyn1)
+                }
             } else if (jt == "__err__") {
                 let gid = tail(dyn1);
                 cons(vec!["g", "list", vec![vec!["uv", gid]]], cons(head(dyn1), (gid + 1)))

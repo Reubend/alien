@@ -3796,12 +3796,20 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Walk expanded forms until all requested hooks are found, caching each symbol's name-only bits in `memo`.
+/// Walk expanded forms (including raw `#(...)` vector literals) until all requested hooks are found, caching each symbol's name-only bits in `memo`.
 [[nodiscard]] AlVal xa_air_hook_mask_walk(auto x, auto stk, auto mask, auto want, auto memo) {
   if ((mask & want) == want) {
     return mask;
   } else if (al_is_pair(x)) {
     return xa_air_hook_mask_walk(al_head(x), al_cons(al_tail(x), stk), mask, want, memo);
+  } else if (al_is_vec(x)) {
+    return xa_air_hook_mask_walk(
+      xa_qq_vec_to_list(x, (al_len(x) - int64_t{1}), nullptr),
+      stk,
+      mask,
+      want,
+      memo
+    );
   } else {
     const auto hit = al_if((al_is_sym(x) && (!al_is_null(x))), [&]() { return al_get(memo, x); }, [&]() { return int64_t{0}; });
     const auto bits = al_if(al_is_null(hit), [&]() { return xa_air_hook_mask_sym(al_str(x), int64_t{0}); }, [&]() { return hit; });
@@ -3834,10 +3842,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Walks forms for a reference to `apply`, the only head whose variadic lowering can emit a runtime
-/// proper-list guard. Raw `#(...)` vectors are searched too: forms built as data (such as `xa-jit-call`
-/// input) reach this pre-check before vector literal normalization, and a quasiquoted vector template
-/// evaluates its unquoted elements.
+/// Walks forms (including raw `#(...)` vectors before normalization) for a reference to `apply`, the only head
+/// whose variadic lowering can emit a runtime proper-list guard; quasiquoted vector templates evaluate unquoted
+/// elements, so raw vectors are searched too.
 [[nodiscard]] AlVal xa_air_has_apply_loop(auto stk) {
   if (al_is_null(stk)) {
     return nullptr;

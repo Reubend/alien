@@ -350,7 +350,16 @@ func xaGtypEvalBiPolyCons(hn any, argc any, args_orig any, arg_vals any, state a
 			jt := alHead(jr)
 			dyn1 := alTail(jr)
 			if alEqual(jt, "__het__") {
-				return alCons(xaGtypMkHetList(arg_vals, alHead(dyn1)), dyn1)
+				sub1 := alHead(dyn1)
+				hl := xaGtypMkHetList(arg_vals, sub1)
+				if (alTruthy(alVecRef(state, 10)) &&
+					(xaNthSafe(2, hl) == nil) &&
+					alTruthy(xaGtypAnyFnP(arg_vals, sub1)) &&
+					(xaGtypAnyTpP(arg_vals, sub1) == nil)) {
+					return alCons([]any{"g", "list", []any{xaGtypMkOr(xaGtypResolveList(arg_vals, sub1, nil))}}, dyn1)
+				} else {
+					return alCons(hl, dyn1)
+				}
 			} else if alEqual(jt, "__err__") {
 				gid := alTail(dyn1)
 				return alCons([]any{"g", "list", []any{[]any{"uv", gid}}}, alCons(alHead(dyn1), (gid + 1)))

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 148 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 149 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -48,6 +48,32 @@ def xa_gtyp_join_unk(d1, d2, subst):
         return xa_gtyp_mk_or_in([d1, d2], subst)
     else:
         return "__unk__"
+
+# True when two `"fn"` types should route through `xa-gtyp-join-fn`: always for matching arities, and under
+# `--strict-types` for mismatched arities so incompatible joins fail closed instead of erasing to `any`.
+# local
+def xa_gtyp_join_fn_ok_p(d1, d2, subst):
+    return (
+        (
+            (
+                (
+                    (
+                        True
+                        if al_equal(xa_list_len(nth(1, d1)), xa_list_len(nth(1, d2)))
+                        else xa_gtyp_subst_strict_p(subst)
+                    )
+                    if al_equal(head(d2), "fn")
+                    else None
+                )
+                if al_equal(head(d1), "fn")
+                else None
+            )
+            if pairp(d2)
+            else None
+        )
+        if pairp(d1)
+        else None
+    )
 
 # Explicit-stack gradual join of two types (bounded by 4x `xa-gtyp-size-lim` visited nodes): widens `(any, T)` to `any`,
 # preserves explicit `(? T)`, joins `"nil"` via `xa-gtyp-join-nil-with`, joins `"values"`, `"g"`, `"fn"` and same-length
@@ -185,11 +211,7 @@ def xa_gtyp_join_eval(t1, t2, kstk, dyn, n, strict_p):
         al_equal(nth(1, d2), "list") and
         al_equal(xa_list_len(nth(2, d2)), 1)):
         return xa_gtyp_join_eval(d1, ["g", "pair", [head(nth(2, d2)), d2]], kstk, dyn, n1, strict_p)
-    elif (pairp(d1) and
-        pairp(d2) and
-        al_equal(head(d1), "fn") and
-        al_equal(head(d2), "fn") and
-        al_equal(xa_list_len(nth(1, d1)), xa_list_len(nth(1, d2)))):
+    elif al_truthy(xa_gtyp_join_fn_ok_p(d1, d2, subst)):
         return xa_gtyp_join_fn(d1, d2, subst, kstk, dyn, n1, strict_p)
     elif (stringp(d2) and
         pairp(d1) and

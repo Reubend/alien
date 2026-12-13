@@ -2910,33 +2910,36 @@ xa_air_hook_mask_sym(Sn0, Mask) ->
         end
     end.
 
-%% Walk expanded forms until all requested hooks are found, caching each symbol's name-only bits in `memo`.
+%% Walk expanded forms (including raw `#(...)` vector literals) until all requested hooks are found, caching each symbol's name-only bits in `memo`.
 xa_air_hook_mask_walk(X, Stk, Mask, Want, Memo) ->
     case ((Mask band Want) =:= Want) of
         true -> Mask;
         false -> case (is_list(X) andalso X =/= []) of
             true -> xa_air_hook_mask_walk(al_car(X), al_cons(al_cdr(X), Stk), Mask, Want, Memo);
-            false -> Hit = case (is_atom(X) andalso (not (X =:= nil orelse X =:= []))) of
-                true -> maps:get(X, Memo, nil);
-                false -> 0
-            end,
-            Bits = case (Hit =:= nil orelse Hit =:= []) of
-                true -> xa_air_hook_mask_sym(al_str(X), 0);
-                false -> Hit
-            end,
-            case (Stk =:= nil orelse Stk =:= []) of
-                true -> (Mask bor Bits);
-                false ->
-                    xa_air_hook_mask_walk(
-                        al_car(Stk),
-                        al_cdr(Stk),
-                        (Mask bor Bits),
-                        Want,
-                        case (Hit =:= nil orelse Hit =:= []) of
-                            true -> al_put(Memo, X, Bits);
-                            false -> Memo
-                        end
-                    )
+            false -> case (is_tuple(X) andalso element(1, X) =:= al_vec) of
+                true -> xa_air_hook_mask_walk(xa_qq_vec_to_list(X, (al_len(X) - 1), nil), Stk, Mask, Want, Memo);
+                false -> Hit = case (is_atom(X) andalso (not (X =:= nil orelse X =:= []))) of
+                    true -> maps:get(X, Memo, nil);
+                    false -> 0
+                end,
+                Bits = case (Hit =:= nil orelse Hit =:= []) of
+                    true -> xa_air_hook_mask_sym(al_str(X), 0);
+                    false -> Hit
+                end,
+                case (Stk =:= nil orelse Stk =:= []) of
+                    true -> (Mask bor Bits);
+                    false ->
+                        xa_air_hook_mask_walk(
+                            al_car(Stk),
+                            al_cdr(Stk),
+                            (Mask bor Bits),
+                            Want,
+                            case (Hit =:= nil orelse Hit =:= []) of
+                                true -> al_put(Memo, X, Bits);
+                                false -> Memo
+                            end
+                        )
+                end
             end
         end
     end.
@@ -2958,10 +2961,9 @@ xa_air_needed_hook_mask(Forms, NoStdHooksP, HasUserStd) ->
             )
     end.
 
-%% Walks forms for a reference to `apply`, the only head whose variadic lowering can emit a runtime
-%% proper-list guard. Raw `#(...)` vectors are searched too: forms built as data (such as `xa-jit-call`
-%% input) reach this pre-check before vector literal normalization, and a quasiquoted vector template
-%% evaluates its unquoted elements.
+%% Walks forms (including raw `#(...)` vectors before normalization) for a reference to `apply`, the only head
+%% whose variadic lowering can emit a runtime proper-list guard; quasiquoted vector templates evaluate unquoted
+%% elements, so raw vectors are searched too.
 xa_air_has_apply_loop(Stk) ->
     case (Stk =:= nil orelse Stk =:= []) of
         true -> nil;

@@ -2484,12 +2484,14 @@ export function xaAirHookMaskSym(sn0: unknown, mask: unknown): unknown {
   }
 }
 
-/** Walk expanded forms until all requested hooks are found, caching each symbol's name-only bits in `memo`. */
+/** Walk expanded forms (including raw `#(...)` vector literals) until all requested hooks are found, caching each symbol's name-only bits in `memo`. */
 export function xaAirHookMaskWalk(x: unknown, stk: unknown, mask: unknown, want: unknown, memo: unknown): unknown {
   if (((mask & want) === want)) {
     return mask;
   } else if (pairp(x)) {
     return xaAirHookMaskWalk(head(x), cons(tail(x), stk), mask, want, memo);
+  } else if (vecp(x)) {
+    return xaAirHookMaskWalk(xaQqVecToList(x, (al_len(x) - 1n), null), stk, mask, want, memo);
   } else {
     const hit = ((symbolp(x) && (!(x === null))) ? (memo.get(x) ?? null) : 0n);
     const bits = ((hit === null) ? xaAirHookMaskSym(al_str(x), 0n) : hit);
@@ -2511,10 +2513,9 @@ export function xaAirNeededHookMask(forms: unknown, noStdHooksP: unknown, hasUse
 }
 
 /**
- * Walks forms for a reference to `apply`, the only head whose variadic lowering can emit a runtime
- * proper-list guard. Raw `#(...)` vectors are searched too: forms built as data (such as `xa-jit-call`
- * input) reach this pre-check before vector literal normalization, and a quasiquoted vector template
- * evaluates its unquoted elements.
+ * Walks forms (including raw `#(...)` vectors before normalization) for a reference to `apply`, the only head
+ * whose variadic lowering can emit a runtime proper-list guard; quasiquoted vector templates evaluate unquoted
+ * elements, so raw vectors are searched too.
  */
 export function xaAirHasApplyLoop(stk: unknown): unknown {
   if ((stk === null)) {

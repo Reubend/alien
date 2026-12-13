@@ -2813,7 +2813,7 @@ fun xaAirHookMaskSym(sn0: Any?, mask: Any?): Any? {
     }
 }
 
-// Walk expanded forms until all requested hooks are found, caching each symbol's name-only bits in `memo`.
+// Walk expanded forms (including raw `#(...)` vector literals) until all requested hooks are found, caching each symbol's name-only bits in `memo`.
 fun xaAirHookMaskWalk(x: Any?, stk: Any?, mask: Any?, want: Any?, memo: Any?): Any? {
     when {
         (mask and want) == want -> {
@@ -2821,6 +2821,9 @@ fun xaAirHookMaskWalk(x: Any?, stk: Any?, mask: Any?, want: Any?, memo: Any?): A
         }
         pairp(x) -> {
             return xaAirHookMaskWalk(x.first, Pair(x.second, stk), mask, want, memo)
+        }
+        vecp(x) -> {
+            return xaAirHookMaskWalk(xaQqVecToList(x, x.size - 1L, null), stk, mask, want, memo)
         }
         else -> {
             val hit = if (symbolp(x) && x != null) memo[x] else 0L
@@ -2849,10 +2852,9 @@ fun xaAirNeededHookMask(forms: Any?, noStdHooksP: Any?, hasUserStd: Any?): Any? 
     }
 }
 
-// Walks forms for a reference to `apply`, the only head whose variadic lowering can emit a runtime
-// proper-list guard. Raw `#(...)` vectors are searched too: forms built as data (such as `xa-jit-call`
-// input) reach this pre-check before vector literal normalization, and a quasiquoted vector template
-// evaluates its unquoted elements.
+// Walks forms (including raw `#(...)` vectors before normalization) for a reference to `apply`, the only head
+// whose variadic lowering can emit a runtime proper-list guard; quasiquoted vector templates evaluate unquoted
+// elements, so raw vectors are searched too.
 fun xaAirHasApplyLoop(stk: Any?): Any? {
     if (stk == null) {
         return null

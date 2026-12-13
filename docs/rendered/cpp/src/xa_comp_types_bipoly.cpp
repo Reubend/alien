@@ -651,7 +651,20 @@ inline std::string al_string_downcase(std::string s) {
       const auto jt = al_head(jr);
       const auto dyn1 = al_tail(jr);
       if (al_equal(jt, "__het__")) {
-        return al_cons(xa_gtyp_mk_het_list(arg_vals, al_head(dyn1)), dyn1);
+        const auto sub1 = al_head(dyn1);
+        const auto hl = xa_gtyp_mk_het_list(arg_vals, sub1);
+        if (al_truthy(al_at_c<10>(state)) &&
+          al_is_null(xa_nth_safe(int64_t{2}, hl)) &&
+          al_truthy(xa_gtyp_any_fn_p(arg_vals, sub1)) &&
+          al_is_null(xa_gtyp_any_tp_p(arg_vals, sub1))) {
+          return al_cons(al_list(
+            "g",
+            "list",
+            al_list(xa_gtyp_mk_or(xa_gtyp_resolve_list(arg_vals, sub1, nullptr)))
+          ), dyn1);
+        } else {
+          return al_cons(hl, dyn1);
+        }
       } else if (al_equal(jt, "__err__")) {
         const auto gid = al_tail(dyn1);
         return al_cons(al_list("g", "list", al_list(al_list("uv", gid))), al_cons(al_head(dyn1), (gid + int64_t{1})));

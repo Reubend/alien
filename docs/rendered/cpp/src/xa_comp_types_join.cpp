@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 148 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 149 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -472,6 +472,38 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
+/// True when two `"fn"` types should route through `xa-gtyp-join-fn`: always for matching arities, and under
+/// `--strict-types` for mismatched arities so incompatible joins fail closed instead of erasing to `any`.
+// local
+[[nodiscard]] AlVal xa_gtyp_join_fn_ok_p(auto d1, auto d2, auto subst) {
+  return al_and(
+    al_is_pair(d1),
+    [&]() -> AlVal {
+      return al_and(
+        al_is_pair(d2),
+        [&]() -> AlVal {
+          return al_and(
+            al_equal(al_head(d1), "fn"),
+            [&]() -> AlVal {
+              return al_and(
+                al_equal(al_head(d2), "fn"),
+                [&]() -> AlVal {
+                  return al_or(
+                    al_equal(xa_list_len(al_nth(int64_t{1}, d1)), xa_list_len(al_nth(int64_t{1}, d2))),
+                    [&]() -> AlVal {
+                      return xa_gtyp_subst_strict_p(subst);
+                    }
+                  );
+                }
+              );
+            }
+          );
+        }
+      );
+    }
+  );
+}
+
 /// Explicit-stack gradual join of two types (bounded by 4x `xa-gtyp-size-lim` visited nodes): widens `(any, T)` to `any`,
 /// preserves explicit `(? T)`, joins `"nil"` via `xa-gtyp-join-nil-with`, joins `"values"`, `"g"`, `"fn"` and same-length
 /// heterogeneous vector literal slots element-wise, unifies `"uv"`s, rejects two differing nominal effect arguments outright
@@ -770,11 +802,7 @@ inline std::string al_string_downcase(std::string s) {
       n1,
       strict_p
     );
-  } else if (al_is_pair(d1) &&
-    al_is_pair(d2) &&
-    al_equal(al_head(d1), "fn") &&
-    al_equal(al_head(d2), "fn") &&
-    al_equal(xa_list_len(al_nth(int64_t{1}, d1)), xa_list_len(al_nth(int64_t{1}, d2)))) {
+  } else if (al_truthy(xa_gtyp_join_fn_ok_p(d1, d2, subst))) {
     return xa_gtyp_join_fn(d1, d2, subst, kstk, dyn, n1, strict_p);
   } else if (al_is_str(d2) &&
     al_is_pair(d1) &&

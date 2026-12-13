@@ -195,7 +195,15 @@ xa_gtyp_eval_bi_poly_cons(Hn, Argc, ArgsOrig, ArgVals, State, Dyn) ->
                 Jt = al_car(Jr),
                 Dyn1 = al_cdr(Jr),
                 case (Jt =:= "__het__") of
-                    true -> al_cons(xa_gtyp_mk_het_list(ArgVals, al_car(Dyn1)), Dyn1);
+                    true -> Sub1 = al_car(Dyn1),
+                    Hl = xa_gtyp_mk_het_list(ArgVals, Sub1),
+                    case (al_truthy(al_at(State, 10)) andalso
+                        al_null(xa_nth_safe(2, Hl)) andalso
+                        al_truthy(xa_gtyp_any_fn_p(ArgVals, Sub1)) andalso
+                        al_null(xa_gtyp_any_tp_p(ArgVals, Sub1))) of
+                        true -> al_cons(["g", "list", [xa_gtyp_mk_or(xa_gtyp_resolve_list(ArgVals, Sub1, nil))]], Dyn1);
+                        false -> al_cons(Hl, Dyn1)
+                    end;
                     false -> case (Jt =:= "__err__") of
                         true -> Gid = al_cdr(Dyn1),
                         [["g", "list", [["uv", Gid]]] | al_cons(al_car(Dyn1), (Gid + 1))];

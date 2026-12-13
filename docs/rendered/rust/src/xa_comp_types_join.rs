@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 148 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 149 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -27,6 +27,33 @@ pub fn xa_gtyp_join_unk(d1: Val, d2: Val, subst: Val) -> Val {
         xa_gtyp_mk_or_in(vec![d1, d2], subst)
     } else {
         "__unk__"
+    }
+}
+
+/// True when two `"fn"` types should route through `xa-gtyp-join-fn`: always for matching arities, and under
+/// `--strict-types` for mismatched arities so incompatible joins fail closed instead of erasing to `any`.
+// local
+fn xa_gtyp_join_fn_ok_p(d1: Val, d2: Val, subst: Val) -> Val {
+    if pairp(d1) {
+        if pairp(d2) {
+            if (head(d1) == "fn") {
+                if (head(d2) == "fn") {
+                    if (xa_list_len(nth(1, d1)) == xa_list_len(nth(1, d2))) {
+                        true
+                    } else {
+                        xa_gtyp_subst_strict_p(subst)
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
     }
 }
 
@@ -169,11 +196,7 @@ pub fn xa_gtyp_join_eval(t1: Val, t2: Val, kstk: Val, dyn_: Val, n: Val, strict_
         (nth(1, d2) == "list") &&
         (xa_list_len(nth(2, d2)) == 1)) {
         xa_gtyp_join_eval(d1, vec!["g", "pair", vec![head(nth(2, d2)), d2]], kstk, dyn_, n1, strict_p)
-    } else if (pairp(d1) &&
-        pairp(d2) &&
-        (head(d1) == "fn") &&
-        (head(d2) == "fn") &&
-        (xa_list_len(nth(1, d1)) == xa_list_len(nth(1, d2)))) {
+    } else if al_truthy(&(xa_gtyp_join_fn_ok_p(d1, d2, subst))) {
         xa_gtyp_join_fn(d1, d2, subst, kstk, dyn_, n1, strict_p)
     } else if (stringp(d2) &&
         pairp(d1) &&

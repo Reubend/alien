@@ -2146,12 +2146,14 @@ def xa_air_hook_mask_sym(sn0, mask):
     else:
         return mask
 
-# Walk expanded forms until all requested hooks are found, caching each symbol's name-only bits in `memo`.
+# Walk expanded forms (including raw `#(...)` vector literals) until all requested hooks are found, caching each symbol's name-only bits in `memo`.
 def xa_air_hook_mask_walk(x, stk, mask, want, memo):
     if al_num_eq((mask & want), want):
         return mask
     elif pairp(x):
         return xa_air_hook_mask_walk(head(x), cons(tail(x), stk), mask, want, memo)
+    elif vecp(x):
+        return xa_air_hook_mask_walk(xa_qq_vec_to_list(x, (al_len(x) - 1), None), stk, mask, want, memo)
     else:
         hit = (memo.get(x) if (symbolp(x) and (not (x is None))) else 0)
         bits = (xa_air_hook_mask_sym(str(x), 0) if (hit is None) else hit)
@@ -2167,10 +2169,9 @@ def xa_air_needed_hook_mask(forms, no_std_hooks_p, has_user_std):
     else:
         return xa_air_hook_mask_walk(forms, None, 0, (96 if al_truthy(no_std_hooks_p) else 117), {})
 
-# Walks forms for a reference to `apply`, the only head whose variadic lowering can emit a runtime
-# proper-list guard. Raw `#(...)` vectors are searched too: forms built as data (such as `xa-jit-call`
-# input) reach this pre-check before vector literal normalization, and a quasiquoted vector template
-# evaluates its unquoted elements.
+# Walks forms (including raw `#(...)` vectors before normalization) for a reference to `apply`, the only head
+# whose variadic lowering can emit a runtime proper-list guard; quasiquoted vector templates evaluate unquoted
+# elements, so raw vectors are searched too.
 def xa_air_has_apply_loop(stk):
     if (stk is None):
         return None

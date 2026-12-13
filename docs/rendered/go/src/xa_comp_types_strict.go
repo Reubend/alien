@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 114 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 117 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -786,25 +786,30 @@ func xaGtypTpPolyView(tp any, dk0 any, strictP any) any {
 	}
 }
 
-// Join two same-arity function types `d1`/`d2`: meets parameters contravariantly, joins effects, and continues on returns.
+// Join two function types `d1`/`d2`: rejects unequal arities under `--strict-types`, meets parameters contravariantly,
+// joins effects, and continues on returns.
 func xaGtypJoinFn(d1 any, d2 any, subst any, kstk any, dyn any, n1 any, strictP any) any {
 	p1 := nth(1, d1)
 	p2 := nth(1, d2)
-	je := xaGtypJoinEff(xaGtypFnEff(d1), xaGtypFnEff(d2))
-	mp := xaGtypMeetParamList(p1, p2, dyn, nil)
-	if (!(mp == nil)) {
-		return xaGtypJoinEval(
-			nth(2, d1),
-			nth(2, d2),
-			alCons([]any{2, alHead(mp), je}, kstk),
-			alTail(mp),
-			n1,
-			strictP,
-		)
-	} else if alTruthy(xaGtypSubstStrictP(subst)) {
-		panic(alCat("Strict type error: branches join function types ", alCat(xaGtypFmtEval(d1, subst, nil), alCat(" and ", alCat(xaGtypFmtEval(d2, subst, nil), " whose parameter types admit no common argument")))))
+	if (!(alEqual(xaListLen(p1), xaListLen(p2)))) {
+		panic(alCat("Strict type error: branches join function types ", alCat(xaGtypFmtEval(d1, subst, nil), alCat(" and ", alCat(xaGtypFmtEval(d2, subst, nil), " with different arities")))))
 	} else {
-		return xaGtypJoinCont(xaGtypJoinKeepNeg("fn", d1, d2, subst), kstk, dyn, n1, strictP)
+		je := xaGtypJoinEff(xaGtypFnEff(d1), xaGtypFnEff(d2))
+		mp := xaGtypMeetParamList(p1, p2, dyn, nil)
+		if (!(mp == nil)) {
+			return xaGtypJoinEval(
+				nth(2, d1),
+				nth(2, d2),
+				alCons([]any{2, alHead(mp), je}, kstk),
+				alTail(mp),
+				n1,
+				strictP,
+			)
+		} else if alTruthy(xaGtypSubstStrictP(subst)) {
+			panic(alCat("Strict type error: branches join function types ", alCat(xaGtypFmtEval(d1, subst, nil), alCat(" and ", alCat(xaGtypFmtEval(d2, subst, nil), " whose parameter types admit no common argument")))))
+		} else {
+			return xaGtypJoinCont(xaGtypJoinKeepNeg("fn", d1, d2, subst), kstk, dyn, n1, strictP)
+		}
 	}
 }
 
@@ -1831,10 +1836,119 @@ func xaGtypApplyPeelPairs(t0 any, remN any, subst any, acc any) any {
 	}
 }
 
-// Reconstructs positional `(arg-types orig-exprs dyn' exact-p)` for `(apply fn prefix... tail)` against callee type
-// `ft` when `tail` is `nil`, a literal `(list ...)`, a homogeneous `(list T)`, or a `(pair ...)` chain; falls back to
-// `ft`'s parameter types (`exact-p = nil`) on unknown tail shapes so `xa-gtyp-chk-apply-claims` still binds open vars.
+// Explicit-worklist extractor yielding `(elem-type . dyn')` for an `apply` spread tail across lists, heterogeneous
+// lists, proper pair spines, nullable lists, and unions of lists; returns `(nil . dyn')` if any member has unknown elements.
+// local
+func xaGtypApplySpreadLoop(stk any, state any, dyn any, acc any, n any) any {
+	if (stk == nil) {
+		if (acc == nil) {
+			return alCons(nil, dyn)
+		} else {
+			return xaGtypCloseOrJoin(reverse(acc), state, dyn)
+		}
+	} else if (n <= 0) {
+		return alCons(nil, dyn)
+	} else {
+		d := xaGtypDeref(alHead(stk), alHead(dyn))
+		rem := alTail(stk)
+		if alEqual(d, "nil") {
+			return xaGtypApplySpreadLoop(rem, state, dyn, acc, (n - 1))
+		} else if (pairp(d) &&
+			alEqual(alHead(d), "g") &&
+			alEqual(nth(1, d), "list") &&
+			alEqual(xaListLen(nth(2, d)), 1)) {
+			return xaGtypApplySpreadLoop(rem, state, dyn, alCons(alHead(nth(2, d)), acc), (n - 1))
+		} else if (pairp(d) && alEqual(alHead(d), "h") && alEqual(nth(1, d), "list")) {
+			r := xaGtypHlistElem(xaNthSafe(2, d), state, dyn)
+			if (alHead(r) == nil) {
+				return alCons(nil, alTail(r))
+			} else {
+				return xaGtypApplySpreadLoop(rem, state, alTail(r), alCons(alHead(r), acc), (n - 1))
+			}
+		} else if (pairp(d) &&
+			alEqual(alHead(d), "g") &&
+			alEqual(nth(1, d), "pair") &&
+			alEqual(xaListLen(nth(2, d)), 2)) {
+			es := xaGtypPairElems(d, state, alHead(dyn))
+			if (pairp(es) == nil) {
+				return alCons(nil, dyn)
+			} else {
+				return xaGtypApplySpreadLoop(rem, state, dyn, xaRevPrepend(es, acc), (n - 1))
+			}
+		} else if (pairp(d) && alEqual(alHead(d), "?") && pairp(alTail(d))) {
+			return xaGtypApplySpreadLoop(alCons(nth(1, d), rem), state, dyn, acc, (n - 1))
+		} else if alTruthy(xaGtypOrP(d)) {
+			return xaGtypApplySpreadLoop(xaRevPrepend(nth(1, d), rem), state, dyn, acc, (n - 1))
+		} else {
+			return alCons(nil, dyn)
+		}
+	}
+}
+
+// Returns `(list arg-types orig-exprs dyn)` when `rem-vals` has a statically known wrong arity for `want`, else `nil`.
+// local
+func xaGtypApplyBadArity(want any, remVals any, remOrig any, env any, state any, dyn any) any {
+	if (remVals == nil) {
+		return nil
+	} else {
+		sv := xaGtypSplitLast(remVals, nil)
+		pvals := alHead(sv)
+		lval := alTail(sv)
+		so := func() any { if pairp(remOrig) { return xaGtypSplitLast(remOrig, nil) }; return alCons(nil, nil) }()
+		porig := alHead(so)
+		lorig := alTail(so)
+		npre := xaListLen(pvals)
+		dlval := xaGtypDeref(lval, alHead(dyn))
+		if (npre > want) {
+			return []any{pvals, porig, dyn}
+		} else if ((lorig == nil) ||
+			alEqual(dlval, "nil") ||
+			(pairp(lorig) &&
+				alEqual(alHead(lorig), alSym("quote")) &&
+				pairp(alTail(lorig)) &&
+				(nth(1, lorig) == nil))) {
+			if alEqual(npre, want) {
+				return nil
+			} else {
+				return []any{pvals, porig, dyn}
+			}
+		} else if (pairp(lorig) &&
+			symbolp(alHead(lorig)) &&
+			alEqual(xaBiName(alStr(alHead(lorig))), "list") &&
+			alTruthy(xaGtypBuiltinHeadP(alStr(alHead(lorig)), env, state))) {
+			telems := alTail(lorig)
+			if alEqual((npre + xaListLen(telems)), want) {
+				return nil
+			} else {
+				er := xaGtypEvalExprs(telems, env, state, dyn, nil)
+				return []any{xaAppendFast(pvals, alHead(er)), xaAppendFast(porig, telems), alTail(er)}
+			}
+		} else if (pairp(dlval) &&
+			alEqual(alHead(dlval), "g") &&
+			alEqual(nth(1, dlval), "pair") &&
+			alEqual(xaListLen(nth(2, dlval)), 2)) {
+			spn := xaGtypPairSpine(dlval, alHead(dyn), nil)
+			if (alEqual(alTail(spn), "nil") && (!(alEqual((npre + xaListLen(alHead(spn))), want)))) {
+				return []any{xaAppendFast(pvals, alHead(spn)), nil, dyn}
+			} else {
+				return nil
+			}
+		} else {
+			return nil
+		}
+	}
+}
+
+// 6-arg entry point of `xa-gtyp-apply-args-opt` with `spread-p = nil` (for `strict-pid` and `vecn` callers).
 func xaGtypApplyArgs(ft any, remVals any, remOrig any, env any, state any, dyn any) any {
+	return xaGtypApplyArgsOpt(ft, remVals, remOrig, env, state, dyn, nil)
+}
+
+// Reconstructs positional `(arg-types orig-exprs dyn' exact-p)` for `(apply fn prefix... tail)` against callee type
+// `ft` when `tail` is `nil`, a literal `(list ...)`, a typed/heterogeneous/union list (when `spread-p` is set), or a
+// `(pair ...)` chain; falls back to `ft`'s parameter types (`exact-p = nil`) on unknown tail shapes so
+// `xa-gtyp-chk-apply-claims` still binds open vars.
+func xaGtypApplyArgsOpt(ft any, remVals any, remOrig any, env any, state any, dyn any, spreadP any) any {
 	fps := nth(1, ft)
 	if (remVals == nil) {
 		return []any{fps, nil, dyn, nil}
@@ -1850,6 +1964,7 @@ func xaGtypApplyArgs(ft any, remVals any, remOrig any, env any, state any, dyn a
 		npre := xaListLen(pvals)
 		dlval := xaGtypDeref(lval, alHead(dyn))
 		if ((lorig == nil) ||
+			(alTruthy(sp) && alTruthy(spreadP) && alEqual(dlval, "nil")) ||
 			(pairp(lorig) &&
 				alEqual(alHead(lorig), alSym("quote")) &&
 				pairp(alTail(lorig)) &&
@@ -1890,10 +2005,48 @@ func xaGtypApplyArgs(ft any, remVals any, remOrig any, env any, state any, dyn a
 			peeled := xaGtypApplyPeelPairs(dlval, (want - npre), alHead(dyn), nil)
 			if (!(peeled == nil)) {
 				return []any{xaAppendFast(pvals, peeled), nil, dyn, true}
+			} else if (alTruthy(sp) && alTruthy(spreadP)) {
+				spn := xaGtypPairSpine(dlval, alHead(dyn), nil)
+				if alEqual(alTail(spn), "nil") {
+					return []any{xaAppendFast(pvals, alHead(spn)), nil, dyn, true}
+				} else {
+					sr := xaGtypApplySpreadLoop([]any{dlval}, state, dyn, nil, 64)
+					if (!(alHead(sr) == nil)) {
+						return []any{
+							xaAppendFast(pvals, xaGtypRepeatVal((want - npre), alHead(sr), nil)),
+							nil,
+							alTail(sr),
+							true,
+						}
+					} else if (npre > 0) {
+						return []any{xaAppendFast(pvals, xaGtypDropN(npre, fps)), nil, alTail(sr), nil}
+					} else {
+						return []any{fps, nil, alTail(sr), nil}
+					}
+				}
 			} else if ((npre > 0) && (npre <= want)) {
 				return []any{xaAppendFast(pvals, xaGtypDropN(npre, fps)), nil, dyn, nil}
 			} else {
 				return []any{fps, nil, dyn, nil}
+			}
+		} else if (alTruthy(sp) &&
+			alTruthy(spreadP) &&
+			(npre <= want) &&
+			((pairp(dlval) && alEqual(alHead(dlval), "h") && alEqual(nth(1, dlval), "list")) ||
+				alTruthy(xaGtypOrP(dlval)) ||
+				(pairp(dlval) && alEqual(alHead(dlval), "?") && pairp(alTail(dlval))))) {
+			sr := xaGtypApplySpreadLoop([]any{dlval}, state, dyn, nil, 64)
+			if (!(alHead(sr) == nil)) {
+				return []any{
+					xaAppendFast(pvals, xaGtypRepeatVal((want - npre), alHead(sr), nil)),
+					nil,
+					alTail(sr),
+					true,
+				}
+			} else if (npre > 0) {
+				return []any{xaAppendFast(pvals, xaGtypDropN(npre, fps)), nil, alTail(sr), nil}
+			} else {
+				return []any{fps, nil, alTail(sr), nil}
 			}
 		} else if ((npre > 0) && (npre <= want)) {
 			return []any{xaAppendFast(pvals, xaGtypDropN(npre, fps)), nil, dyn, nil}
@@ -2155,7 +2308,7 @@ func xaGtypEvalApplyLike(hn any, args_orig any, arg_vals any, env any, state any
 			} else if alTruthy(hasVn) {
 				return xaVluApplyVn(hn, ft0, args_orig, arg_vals, env, state, dyn)
 			} else if alTruthy(strictMono) {
-				ap := xaGtypApplyArgs(ft0, alTail(arg_vals), remOrig, env, state, dyn)
+				ap := xaGtypApplyArgsOpt(ft0, alTail(arg_vals), remOrig, env, state, dyn, true)
 				if alTruthy(nth(3, ap)) {
 					r0 := xaGtypCallFnType(hn, ft0, nth(0, ap), nth(1, ap), env, state, nth(2, ap))
 					dyn1 := xaGtypChkApplyClaims(hn, alTail(arg_vals), remOrig, nth(1, ft0), env, state, alTail(r0))
@@ -2165,8 +2318,13 @@ func xaGtypEvalApplyLike(hn any, args_orig any, arg_vals any, env any, state any
 					return xaGtypCallFnType(hn, ft0, nth(0, ap), nth(1, ap), env, state, dyn1)
 				}
 			} else {
-				dyn1 := xaGtypChkApplyClaims(hn, alTail(arg_vals), remOrig, nth(1, ft0), env, state, dyn)
-				return xaGtypCallFnType(hn, ft0, nth(1, ft0), nil, env, state, dyn1)
+				bad := func() any { if (alTruthy(sp) && (hasVn == nil) && (isRest == nil)) { return xaGtypApplyBadArity(xaListLen(nth(1, ft0)), alTail(arg_vals), remOrig, env, state, dyn) }; return nil }()
+				if (!(bad == nil)) {
+					return xaGtypCallFnType(hn, ft0, nth(0, bad), nth(1, bad), env, state, nth(2, bad))
+				} else {
+					dyn1 := xaGtypChkApplyClaims(hn, alTail(arg_vals), remOrig, nth(1, ft0), env, state, dyn)
+					return xaGtypCallFnType(hn, ft0, nth(1, ft0), nil, env, state, dyn1)
+				}
 			}
 		}()
 		if alEqual(hn, "spawn") {

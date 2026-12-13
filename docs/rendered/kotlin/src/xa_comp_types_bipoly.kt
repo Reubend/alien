@@ -189,7 +189,16 @@ private fun xaGtypEvalBiPolyCons(hn: Any?, argc: Any?, args_orig: Any?, arg_vals
                 val dyn1 = jr.second
                 when {
                     jt == "__het__" -> {
-                        return Pair(xaGtypMkHetList(arg_vals, dyn1.first), dyn1)
+                        val sub1 = dyn1.first
+                        val hl = xaGtypMkHetList(arg_vals, sub1)
+                        if (state[10] != null &&
+                            (xaNthSafe(2L, hl)) == null &&
+                            (xaGtypAnyFnP(arg_vals, sub1)) != null &&
+                            (xaGtypAnyTpP(arg_vals, sub1)) == null) {
+                            return Pair(listOf("g", "list", listOf(xaGtypMkOr(xaGtypResolveList(arg_vals, sub1, null)))), dyn1)
+                        } else {
+                            return Pair(hl, dyn1)
+                        }
                     }
                     jt == "__err__" -> {
                         val gid = dyn1.second

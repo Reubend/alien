@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 114 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 117 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -441,10 +441,14 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_gtyp_type_has_bare_pid_p(auto t0, auto subst);
 [[nodiscard]] AlVal xa_gtyp_type_has_typed_pid_p(auto t0, auto subst);
 [[nodiscard]] AlVal xa_gtyp_strict_pid_merge2(auto d1, auto d2, auto fb, auto dyn, auto strict_p);
+[[nodiscard]] AlVal xa_gtyp_apply_args_opt(auto ft, auto rem_vals, auto rem_orig, auto env, auto state, auto dyn, auto spread_p);
 [[nodiscard]] AlVal xa_gtyp_proper_list_tail_ok_p(auto t0, auto subst, auto strict_p, auto n);
 [[nodiscard]] AlVal xa_gtyp_any_tp_p(auto ts, auto subst);
+[[nodiscard]] AlVal xa_gtyp_close_or_join(auto ts, auto state, auto dyn);
 [[nodiscard]] AlVal xa_gtyp_adt_const_slot(auto vars, auto idx, auto tmap, auto st0, auto state, auto dyn1);
+[[nodiscard]] AlVal xa_gtyp_hlist_elem(auto lits, auto state, auto dyn);
 [[nodiscard]] AlVal xa_gtyp_pair_spine(auto t0, auto subst, auto acc);
+[[nodiscard]] AlVal xa_gtyp_pair_elems(auto t0, auto state, auto subst);
 [[nodiscard]] AlVal xa_gtrec_common_type_loop(auto fields, auto subst, auto acc);
 [[nodiscard]] AlVal xa_gtyp_eval_vecref_or(auto hn, auto ms, auto t0, auto idx, auto args_orig, auto arg_vals, auto env, auto state, auto dyn);
 [[nodiscard]] AlVal xa_gtyp_eval_vecref_or_loop(auto hn, auto ms, auto args_orig, auto arg_vals, auto env, auto state, auto dyn, auto acc);
@@ -1126,25 +1130,30 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Join two same-arity function types `d1`/`d2`: meets parameters contravariantly, joins effects, and continues on returns.
+/// Join two function types `d1`/`d2`: rejects unequal arities under `--strict-types`, meets parameters contravariantly,
+/// joins effects, and continues on returns.
 [[nodiscard]] AlVal xa_gtyp_join_fn(auto d1, auto d2, auto subst, auto kstk, auto dyn, auto n1, auto strict_p) {
   const auto p1 = al_nth(int64_t{1}, d1);
   const auto p2 = al_nth(int64_t{1}, d2);
-  const auto je = xa_gtyp_join_eff(xa_gtyp_fn_eff(d1), xa_gtyp_fn_eff(d2));
-  const auto mp = xa_gtyp_meet_param_list(p1, p2, dyn, nullptr);
-  if (!al_is_null(mp)) {
-    return xa_gtyp_join_eval(
-      al_nth(int64_t{2}, d1),
-      al_nth(int64_t{2}, d2),
-      al_cons(al_list(int64_t{2}, al_head(mp), je), kstk),
-      al_tail(mp),
-      n1,
-      strict_p
-    );
-  } else if (al_truthy(xa_gtyp_subst_strict_p(subst))) {
-    throw std::runtime_error(al_str(al_cat("Strict type error: branches join function types ", al_cat(xa_gtyp_fmt_eval(d1, subst, nullptr), al_cat(" and ", al_cat(xa_gtyp_fmt_eval(d2, subst, nullptr), " whose parameter types admit no common argument"))))));
+  if (!(al_equal(xa_list_len(p1), xa_list_len(p2)))) {
+    throw std::runtime_error(al_str(al_cat("Strict type error: branches join function types ", al_cat(xa_gtyp_fmt_eval(d1, subst, nullptr), al_cat(" and ", al_cat(xa_gtyp_fmt_eval(d2, subst, nullptr), " with different arities"))))));
   } else {
-    return xa_gtyp_join_cont(xa_gtyp_join_keep_neg("fn", d1, d2, subst), kstk, dyn, n1, strict_p);
+    const auto je = xa_gtyp_join_eff(xa_gtyp_fn_eff(d1), xa_gtyp_fn_eff(d2));
+    const auto mp = xa_gtyp_meet_param_list(p1, p2, dyn, nullptr);
+    if (!al_is_null(mp)) {
+      return xa_gtyp_join_eval(
+        al_nth(int64_t{2}, d1),
+        al_nth(int64_t{2}, d2),
+        al_cons(al_list(int64_t{2}, al_head(mp), je), kstk),
+        al_tail(mp),
+        n1,
+        strict_p
+      );
+    } else if (al_truthy(xa_gtyp_subst_strict_p(subst))) {
+      throw std::runtime_error(al_str(al_cat("Strict type error: branches join function types ", al_cat(xa_gtyp_fmt_eval(d1, subst, nullptr), al_cat(" and ", al_cat(xa_gtyp_fmt_eval(d2, subst, nullptr), " whose parameter types admit no common argument"))))));
+    } else {
+      return xa_gtyp_join_cont(xa_gtyp_join_keep_neg("fn", d1, d2, subst), kstk, dyn, n1, strict_p);
+    }
   }
 }
 
@@ -2326,10 +2335,143 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Reconstructs positional `(arg-types orig-exprs dyn' exact-p)` for `(apply fn prefix... tail)` against callee type
-/// `ft` when `tail` is `nil`, a literal `(list ...)`, a homogeneous `(list T)`, or a `(pair ...)` chain; falls back to
-/// `ft`'s parameter types (`exact-p = nil`) on unknown tail shapes so `xa-gtyp-chk-apply-claims` still binds open vars.
+/// Explicit-worklist extractor yielding `(elem-type . dyn')` for an `apply` spread tail across lists, heterogeneous
+/// lists, proper pair spines, nullable lists, and unions of lists; returns `(nil . dyn')` if any member has unknown elements.
+// local
+[[nodiscard]] AlVal xa_gtyp_apply_spread_loop(auto stk, auto state, auto dyn, auto acc, auto n) {
+  if (al_is_null(stk)) {
+    if (al_is_null(acc)) {
+      return al_cons(nullptr, dyn);
+    } else {
+      return xa_gtyp_close_or_join(al_reverse(acc), state, dyn);
+    }
+  } else if (n <= int64_t{0}) {
+    return al_cons(nullptr, dyn);
+  } else {
+    const auto d = xa_gtyp_deref(al_head(stk), al_head(dyn));
+    const auto rem = al_tail(stk);
+    if (al_equal(d, "nil")) {
+      return xa_gtyp_apply_spread_loop(rem, state, dyn, acc, (n - int64_t{1}));
+    } else if (al_is_pair(d) &&
+      al_equal(al_head(d), "g") &&
+      al_equal(al_nth(int64_t{1}, d), "list") &&
+      al_equal(xa_list_len(al_nth(int64_t{2}, d)), int64_t{1})) {
+      return xa_gtyp_apply_spread_loop(
+        rem,
+        state,
+        dyn,
+        al_cons(al_head(al_nth(int64_t{2}, d)), acc),
+        (n - int64_t{1})
+      );
+    } else if (al_is_pair(d) && al_equal(al_head(d), "h") && al_equal(al_nth(int64_t{1}, d), "list")) {
+      const auto r = xa_gtyp_hlist_elem(xa_nth_safe(int64_t{2}, d), state, dyn);
+      if (al_is_null(al_head(r))) {
+        return al_cons(nullptr, al_tail(r));
+      } else {
+        return xa_gtyp_apply_spread_loop(
+          rem,
+          state,
+          al_tail(r),
+          al_cons(al_head(r), acc),
+          (n - int64_t{1})
+        );
+      }
+    } else if (al_is_pair(d) &&
+      al_equal(al_head(d), "g") &&
+      al_equal(al_nth(int64_t{1}, d), "pair") &&
+      al_equal(xa_list_len(al_nth(int64_t{2}, d)), int64_t{2})) {
+      const auto es = xa_gtyp_pair_elems(d, state, al_head(dyn));
+      if (al_is_null(al_is_pair(es))) {
+        return al_cons(nullptr, dyn);
+      } else {
+        return xa_gtyp_apply_spread_loop(rem, state, dyn, xa_rev_prepend(es, acc), (n - int64_t{1}));
+      }
+    } else if (al_is_pair(d) && al_equal(al_head(d), "?") && al_is_pair(al_tail(d))) {
+      return xa_gtyp_apply_spread_loop(
+        al_cons(al_nth(int64_t{1}, d), rem),
+        state,
+        dyn,
+        acc,
+        (n - int64_t{1})
+      );
+    } else if (al_truthy(xa_gtyp_or_p(d))) {
+      return xa_gtyp_apply_spread_loop(
+        xa_rev_prepend(al_nth(int64_t{1}, d), rem),
+        state,
+        dyn,
+        acc,
+        (n - int64_t{1})
+      );
+    } else {
+      return al_cons(nullptr, dyn);
+    }
+  }
+}
+
+/// Returns `(list arg-types orig-exprs dyn)` when `rem-vals` has a statically known wrong arity for `want`, else `nil`.
+// local
+[[nodiscard]] AlVal xa_gtyp_apply_bad_arity(auto want, auto rem_vals, auto rem_orig, auto env, auto state, auto dyn) {
+  if (al_is_null(rem_vals)) {
+    return nullptr;
+  } else {
+    const auto sv = xa_gtyp_split_last(rem_vals, nullptr);
+    const auto pvals = al_head(sv);
+    const auto lval = al_tail(sv);
+    const auto so = al_if(al_is_pair(rem_orig), [&]() { return xa_gtyp_split_last(rem_orig, nullptr); }, [&]() { return al_cons(nullptr, nullptr); });
+    const auto porig = al_head(so);
+    const auto lorig = al_tail(so);
+    const auto npre = xa_list_len(pvals);
+    const auto dlval = xa_gtyp_deref(lval, al_head(dyn));
+    if (npre > want) {
+      return al_list(pvals, porig, dyn);
+    } else if (al_is_null(lorig) ||
+      al_equal(dlval, "nil") ||
+      (al_is_pair(lorig) &&
+        al_equal(al_head(lorig), al_sym("quote")) &&
+        al_is_pair(al_tail(lorig)) &&
+        al_is_null(al_nth(int64_t{1}, lorig)))) {
+      if (al_equal(npre, want)) {
+        return nullptr;
+      } else {
+        return al_list(pvals, porig, dyn);
+      }
+    } else if (al_is_pair(lorig) &&
+      al_is_sym(al_head(lorig)) &&
+      al_equal(xa_bi_name(al_str(al_head(lorig))), "list") &&
+      al_truthy(xa_gtyp_builtin_head_p(al_str(al_head(lorig)), env, state))) {
+      const auto telems = al_tail(lorig);
+      if (al_equal((npre + xa_list_len(telems)), want)) {
+        return nullptr;
+      } else {
+        const auto er = xa_gtyp_eval_exprs(telems, env, state, dyn, nullptr);
+        return al_list(xa_append_fast(pvals, al_head(er)), xa_append_fast(porig, telems), al_tail(er));
+      }
+    } else if (al_is_pair(dlval) &&
+      al_equal(al_head(dlval), "g") &&
+      al_equal(al_nth(int64_t{1}, dlval), "pair") &&
+      al_equal(xa_list_len(al_nth(int64_t{2}, dlval)), int64_t{2})) {
+      const auto spn = xa_gtyp_pair_spine(dlval, al_head(dyn), nullptr);
+      if (al_equal(al_tail(spn), "nil") && (!(al_equal((npre + xa_list_len(al_head(spn))), want)))) {
+        return al_list(xa_append_fast(pvals, al_head(spn)), nullptr, dyn);
+      } else {
+        return nullptr;
+      }
+    } else {
+      return nullptr;
+    }
+  }
+}
+
+/// 6-arg entry point of `xa-gtyp-apply-args-opt` with `spread-p = nil` (for `strict-pid` and `vecn` callers).
 [[nodiscard]] AlVal xa_gtyp_apply_args(auto ft, auto rem_vals, auto rem_orig, auto env, auto state, auto dyn) {
+  return xa_gtyp_apply_args_opt(ft, rem_vals, rem_orig, env, state, dyn, nullptr);
+}
+
+/// Reconstructs positional `(arg-types orig-exprs dyn' exact-p)` for `(apply fn prefix... tail)` against callee type
+/// `ft` when `tail` is `nil`, a literal `(list ...)`, a typed/heterogeneous/union list (when `spread-p` is set), or a
+/// `(pair ...)` chain; falls back to `ft`'s parameter types (`exact-p = nil`) on unknown tail shapes so
+/// `xa-gtyp-chk-apply-claims` still binds open vars.
+[[nodiscard]] AlVal xa_gtyp_apply_args_opt(auto ft, auto rem_vals, auto rem_orig, auto env, auto state, auto dyn, auto spread_p) {
   const auto fps = al_nth(int64_t{1}, ft);
   if (al_is_null(rem_vals)) {
     return al_list(fps, nullptr, dyn, nullptr);
@@ -2345,6 +2487,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto npre = xa_list_len(pvals);
     const auto dlval = xa_gtyp_deref(lval, al_head(dyn));
     if (al_is_null(lorig) ||
+      (al_truthy(sp) && al_truthy(spread_p) && al_equal(dlval, "nil")) ||
       (al_is_pair(lorig) &&
         al_equal(al_head(lorig), al_sym("quote")) &&
         al_is_pair(al_tail(lorig)) &&
@@ -2393,10 +2536,50 @@ inline std::string al_string_downcase(std::string s) {
       const auto peeled = xa_gtyp_apply_peel_pairs(dlval, (want - npre), al_head(dyn), nullptr);
       if (!al_is_null(peeled)) {
         return al_list(xa_append_fast(pvals, peeled), nullptr, dyn, true);
+      } else if (al_truthy(sp) && al_truthy(spread_p)) {
+        const auto spn = xa_gtyp_pair_spine(dlval, al_head(dyn), nullptr);
+        if (al_equal(al_tail(spn), "nil")) {
+          return al_list(xa_append_fast(pvals, al_head(spn)), nullptr, dyn, true);
+        } else {
+          const auto sr = xa_gtyp_apply_spread_loop(al_list(dlval), state, dyn, nullptr, int64_t{64});
+          if (!al_is_null(al_head(sr))) {
+            return al_list(
+              xa_append_fast(pvals, xa_gtyp_repeat_val((want - npre), al_head(sr), nullptr)),
+              nullptr,
+              al_tail(sr),
+              true
+            );
+          } else if (npre > int64_t{0}) {
+            return al_list(xa_append_fast(pvals, xa_gtyp_drop_n(npre, fps)), nullptr, al_tail(sr), nullptr);
+          } else {
+            return al_list(fps, nullptr, al_tail(sr), nullptr);
+          }
+        }
       } else if ((npre > int64_t{0}) && (npre <= want)) {
         return al_list(xa_append_fast(pvals, xa_gtyp_drop_n(npre, fps)), nullptr, dyn, nullptr);
       } else {
         return al_list(fps, nullptr, dyn, nullptr);
+      }
+    } else if (al_truthy(sp) &&
+      al_truthy(spread_p) &&
+      (npre <= want) &&
+      ((al_is_pair(dlval) &&
+          al_equal(al_head(dlval), "h") &&
+          al_equal(al_nth(int64_t{1}, dlval), "list")) ||
+        al_truthy(xa_gtyp_or_p(dlval)) ||
+        (al_is_pair(dlval) && al_equal(al_head(dlval), "?") && al_is_pair(al_tail(dlval))))) {
+      const auto sr = xa_gtyp_apply_spread_loop(al_list(dlval), state, dyn, nullptr, int64_t{64});
+      if (!al_is_null(al_head(sr))) {
+        return al_list(
+          xa_append_fast(pvals, xa_gtyp_repeat_val((want - npre), al_head(sr), nullptr)),
+          nullptr,
+          al_tail(sr),
+          true
+        );
+      } else if (npre > int64_t{0}) {
+        return al_list(xa_append_fast(pvals, xa_gtyp_drop_n(npre, fps)), nullptr, al_tail(sr), nullptr);
+      } else {
+        return al_list(fps, nullptr, al_tail(sr), nullptr);
       }
     } else if ((npre > int64_t{0}) && (npre <= want)) {
       return al_list(xa_append_fast(pvals, xa_gtyp_drop_n(npre, fps)), nullptr, dyn, nullptr);
@@ -2724,7 +2907,7 @@ inline std::string al_string_downcase(std::string s) {
       } else if (al_truthy(has_vn)) {
         return xa_vlu_apply_vn(hn, ft0, args_orig, arg_vals, env, state, dyn);
       } else if (al_truthy(strict_mono)) {
-        const auto ap = xa_gtyp_apply_args(ft0, al_tail(arg_vals), rem_orig, env, state, dyn);
+        const auto ap = xa_gtyp_apply_args_opt(ft0, al_tail(arg_vals), rem_orig, env, state, dyn, true);
         if (al_truthy(al_nth(int64_t{3}, ap))) {
           const auto r0 = xa_gtyp_call_fn_type(
             hn,
@@ -2766,16 +2949,42 @@ inline std::string al_string_downcase(std::string s) {
           );
         }
       } else {
-        const auto dyn1 = xa_gtyp_chk_apply_claims(
-          hn,
-          al_tail(arg_vals),
-          rem_orig,
-          al_nth(int64_t{1}, ft0),
-          env,
-          state,
-          dyn
-        );
-        return xa_gtyp_call_fn_type(hn, ft0, al_nth(int64_t{1}, ft0), nullptr, env, state, dyn1);
+        const auto bad = [&]() -> AlVal {
+          if (al_truthy(sp) && al_is_null(has_vn) && al_is_null(is_rest)) {
+            return xa_gtyp_apply_bad_arity(
+              xa_list_len(al_nth(int64_t{1}, ft0)),
+              al_tail(arg_vals),
+              rem_orig,
+              env,
+              state,
+              dyn
+            );
+          } else {
+            return nullptr;
+          }
+        }();
+        if (!al_is_null(bad)) {
+          return xa_gtyp_call_fn_type(
+            hn,
+            ft0,
+            al_nth(int64_t{0}, bad),
+            al_nth(int64_t{1}, bad),
+            env,
+            state,
+            al_nth(int64_t{2}, bad)
+          );
+        } else {
+          const auto dyn1 = xa_gtyp_chk_apply_claims(
+            hn,
+            al_tail(arg_vals),
+            rem_orig,
+            al_nth(int64_t{1}, ft0),
+            env,
+            state,
+            dyn
+          );
+          return xa_gtyp_call_fn_type(hn, ft0, al_nth(int64_t{1}, ft0), nullptr, env, state, dyn1);
+        }
       }
     }();
     if (al_equal(hn, "spawn")) {
