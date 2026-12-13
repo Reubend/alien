@@ -2614,11 +2614,21 @@
                 "    (if (fx< t1 p1) t1 p1)))\n"
                 "(def swap-pin ((a i64) (b i64)) -> i64\n"
                 "  (let ((d (fx- a b))) (if (fx<= b a) d (fx- 0 d))))\n"
+                "(def mc-dep-b ((y i64)) -> i64\n"
+                "  (let* ((b (cond ((fx>= y 3000) 0) ((fx<= y 1000) 1000) (t (fxshr (fx- 3000 y) 1))))\n"
+                "         (a (cond ((fx>= b 2000) 0) ((fx<= b 1000) 1000) (t (fxshr (fx- 2000 b) 1)))))\n"
+                "    (if (fx< a b) a b)))\n"
+                "(def mc-dep-a ((y i64)) -> i64\n"
+                "  (let* ((a (cond ((fx>= y 3000) 0) ((fx<= y 1000) 1000) (t (fxshr (fx- 3000 y) 1))))\n"
+                "         (b (cond ((fx>= a 2000) 0) ((fx<= a 1000) 1000) (t (fxshr (fx- 2000 a) 1)))))\n"
+                "    (if (fx< a b) a b)))\n"
                 "(export-c \"nz_sel\" nz-sel ((a i64) (b i64)) -> i64)\n"
                 "(export-c \"nz_xor\" nz-xor ((a i64) (b i64)) -> i64)\n"
                 "(export-c \"nz_six\" nz-six ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64)) -> i64)\n"
                 "(export-c \"peep_pin\" peep-pin ((a i64) (b i64)) -> i64)\n"
-                "(export-c \"swap_pin\" swap-pin ((a i64) (b i64)) -> i64)\n"))
+                "(export-c \"swap_pin\" swap-pin ((a i64) (b i64)) -> i64)\n"
+                "(export-c \"mc_dep_b\" mc-dep-b ((y i64)) -> i64)\n"
+                "(export-c \"mc_dep_a\" mc-dep-a ((y i64)) -> i64)\n"))
          (_ (write-file f-aln src))
          (rf (sh/exec-cmd (list "build/alien" "--target" "x86-64-linux" "--lib" "--freestanding" "-O2" "--lib-prefix" "nz_" "--file" f-aln "--out-obj" f-o) ""))
          (_ (write-file f-c (cat
@@ -2627,6 +2637,7 @@
                               "int64_t nz_sel(int64_t,int64_t), nz_xor(int64_t,int64_t);\n"
                               "int64_t nz_six(int64_t,int64_t,int64_t,int64_t,int64_t,int64_t);\n"
                               "int64_t peep_pin(int64_t,int64_t), swap_pin(int64_t,int64_t);\n"
+                              "int64_t mc_dep_b(int64_t), mc_dep_a(int64_t);\n"
                               "int main(void) {\n"
                               "  if (nz_alien_lib_init() != 0) return 1;\n"
                               "  int64_t hi = (1LL<<60)-1, lo = -(1LL<<60);\n"
@@ -2636,6 +2647,8 @@
                               "  if (nz_six(1, 5, 5, 1, 2, 5) != 0 || nz_six(hi, hi, 0, 0, 0, hi) != 1 || nz_six(lo, hi, 0, 0, 0, hi) != 0) return 5;\n"
                               "  if (peep_pin(70, 2000) != 495 || peep_pin(40, 500) != 1000 || peep_pin(90, 500) != 0 || peep_pin(60, 2500) != 250) return 6;\n"
                               "  if (peep_pin(lo, lo) != 1000 || peep_pin(hi, 0) != 0 || swap_pin(10, 3) != 7 || swap_pin(3, 10) != 7) return 7;\n"
+                              "  if (mc_dep_b(-2000) != 1000 || mc_dep_b(-1000) != 1000 || mc_dep_b(1000) != 1000 || mc_dep_b(1500) != 750 || mc_dep_b(lo) != 1000 || mc_dep_b(3000) != 0) return 9;\n"
+                              "  if (mc_dep_a(-2000) != 1000 || mc_dep_a(-1000) != 1000 || mc_dep_a(1000) != 1000 || mc_dep_a(1500) != 750 || mc_dep_a(lo) != 1000 || mc_dep_a(3000) != 0) return 10;\n"
                               "  if (nz_alien_last_error() != 0) return 8;\n"
                               "  return 0;\n}\n")))
          (rc (if (fx= (at rf 0) 0) (sh/exec-cmd (list "clang" "-O2" f-c f-o "-o" f-bin) "") rf))
@@ -2653,6 +2666,8 @@
                                "if (e.nz_six(1n, 5n, 5n, 1n, 2n, 5n) !== 0n || e.nz_six(hi, hi, 0n, 0n, 0n, hi) !== 1n || e.nz_six(lo, hi, 0n, 0n, 0n, hi) !== 0n) process.exit(5);\n"
                                "if (e.peep_pin(70n, 2000n) !== 495n || e.peep_pin(40n, 500n) !== 1000n || e.peep_pin(90n, 500n) !== 0n || e.peep_pin(60n, 2500n) !== 250n) process.exit(6);\n"
                                "if (e.peep_pin(lo, lo) !== 1000n || e.peep_pin(hi, 0n) !== 0n || e.swap_pin(10n, 3n) !== 7n || e.swap_pin(3n, 10n) !== 7n) process.exit(7);\n"
+                               "if (e.mc_dep_b(-2000n) !== 1000n || e.mc_dep_b(-1000n) !== 1000n || e.mc_dep_b(1000n) !== 1000n || e.mc_dep_b(1500n) !== 750n || e.mc_dep_b(lo) !== 1000n || e.mc_dep_b(3000n) !== 0n) process.exit(10);\n"
+                               "if (e.mc_dep_a(-2000n) !== 1000n || e.mc_dep_a(-1000n) !== 1000n || e.mc_dep_a(1000n) !== 1000n || e.mc_dep_a(1500n) !== 750n || e.mc_dep_a(lo) !== 1000n || e.mc_dep_a(3000n) !== 0n) process.exit(11);\n"
                                "let trapped = false; try { e.peep_pin(1n << 60n, 0n); } catch (_) { trapped = true; }\n"
                                "const m = new Uint8Array(e.memory.buffer); let em = '';\n"
                                "for (let q = e.alien_last_error(); q && m[q]; ++q) em += String.fromCharCode(m[q]);\n"
