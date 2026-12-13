@@ -330,8 +330,124 @@
                       (r/Err (cat "m4: va=" (str (c/nlp-result-converged va)) " it=" (str (c/nlp-result-iterations va))
                                " vb=" (str (c/nlp-result-converged vb)) " it=" (str (c/nlp-result-iterations vb))))))))))))))))))
 
+;; Fills 260 inequality values (first 4 active at x = 1, remaining 256 inactive at x0 <= 2).
+(def- m5-fill-c ((i i64) (m i64) (x f64-vec) (v !f64-vec)) -> f64-vec
+  (if (fx>= i m) v
+    (let ((val (if (fx< i 4) (f64- 1.0 (at0 x i)) (f64- 2.0 (at0 x 0)))))
+      (m5-fill-c (fx+ i 1) m x (f64-vec-set v i val)))))
+
+;; Fills 260 x 4 Jacobian rows for the m >= 256 warm-start bit-packing regression.
+(def- m5-fill-j ((i i64) (m i64) (n i64) (v !f64-vec)) -> f64-vec
+  (if (fx>= i m) v
+    (m5-fill-j (fx+ i 1) m n (f64-vec-set v (fx+ (fx* i n) (if (fx< i 4) i 0)) -1.0))))
+
+;; Objective for m5: 0.5 * sum_i (x_i - 5)^2.
+(def- m5-f ((x f64-vec)) -> f64
+  (let ((d0 (f64- (at0 x 0) 5.0)) (d1 (f64- (at0 x 1) 5.0)) (d2 (f64- (at0 x 2) 5.0)) (d3 (f64- (at0 x 3) 5.0)))
+    (f64* 0.5 (f64+ (f64+ (f64* d0 d0) (f64* d1 d1)) (f64+ (f64* d2 d2) (f64* d3 d3))))))
+
+;; Exact gradient for m5.
+(def- m5-g ((x f64-vec)) -> f64-vec
+  (fv (list (f64- (at0 x 0) 5.0) (f64- (at0 x 1) 5.0) (f64- (at0 x 2) 5.0) (f64- (at0 x 3) 5.0))))
+
+;; Inequality vector (m = 260) for m5.
+(def- m5-ci ((x f64-vec)) -> f64-vec (m5-fill-c 0 260 x (f64-vec-make 260 0.0)))
+
+;; Inequality Jacobian (260 x 4) for m5.
+(def- m5-ji ((_x f64-vec)) -> f64-vec (m5-fill-j 0 260 4 (f64-vec-make 1040 0.0)))
+
+;; M5: SQP warm-start direct path with n = 4, m = 260 >= 256 and k = 4 active constraints must not OOB-crash.
+(def- m5-sqp-warm-m256 () -> Check
+  (match (c/nlp-options 1.0e-8 30)
+    ((r/Err e) (r/Err e))
+    ((r/Ok o)
+     (match (c/nlp-problem-exact 4 0 260 m5-f m5-g none none m5-ci m5-ji (f64-vec-make 4 -10.0) (f64-vec-make 4 10.0))
+       ((r/Err e) (r/Err (cat "m5 prob: " e)))
+       ((r/Ok p)
+        (match (sqp/nlp-solve-sqp p (f64-vec-make 4 0.0) o (c/nlp-default-limits))
+          ((r/Err e) (r/Err (cat "m5 sqp: " e)))
+          ((r/Ok res)
+           (let ((x (c/nlp-result-x res)))
+             (if (and (c/nlp-result-converged res) (f64< (absf (f64- (c/nlp-result-f res) 32.0)) 1.0e-8)
+                      (f64< (absf (f64- (at0 x 0) 1.0)) 1.0e-8) (f64< (absf (f64- (at0 x 3) 1.0)) 1.0e-8))
+               (r/Ok (fv (list (c/nlp-result-f res) (at0 x 0) (at0 x 3))))
+               (r/Err (cat "m5: f=" (str (c/nlp-result-f res)) " x0=" (str (at0 x 0)))))))))))))
+
+;; M6: 2x2 Cholesky-Schur in kkt-3x3-correct and kkt-chol-small (n=2..4, m=2) must stay exact at 1e-150 scale.
+(def- m6-kkt-cramer-underflow () -> Check
+  (let* ((b3 (fv (list 1.0e-150 0.0 1.0e-150 0.0 1.0e-150 0.0 1.0e-150 0.0 0.0)))
+         ((k3a !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-make 12 0.0) 3 1.0e-175) 7 1.0e150))
+         (k3 (la/kkt-3x3-correct b3 k3a t 0.1 0.0))
+         (b22 (fv (list 1.0e-150 0.0 1.0e-150 0.0 0.0 1.0e-150 0.0 1.0e-150
+                        1.0e-150 0.0 0.0 0.0 0.0 1.0e-150 0.0 0.0)))
+         ((k22a !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 16 0.0) 0 1.0e-150) 1 1.0e-150) 12 1.0e-175))
+         (k22 (la/kkt-chol-small b22 k22a 2 2 0.0))
+         (b32 (fv (list 1.0e-150 0.0 0.0 1.0e-150 0.0 0.0 1.0e-150 0.0 0.0 1.0e-150
+                        0.0 0.0 1.0e-150 0.0 0.0 1.0e-150 0.0 0.0 0.0 0.0 0.0 1.0e-150 0.0 0.0 0.0)))
+         ((k32a !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 20 0.0) 0 1.0e-150) 1 1.0e-150) 15 1.0e-175))
+         (k32 (la/kkt-chol-small b32 k32a 3 2 0.0))
+         (b42 (fv (list 1.0e-150 0.0 0.0 0.0 1.0e-150 0.0 0.0 1.0e-150 0.0 0.0 0.0 1.0e-150
+                        0.0 0.0 1.0e-150 0.0 0.0 0.0 0.0 0.0 0.0 1.0e-150 0.0 0.0
+                        1.0e-150 0.0 0.0 0.0 0.0 0.0 0.0 1.0e-150 0.0 0.0 0.0 0.0)))
+         ((k42a !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 24 0.0) 0 1.0e-150) 1 1.0e-150) 18 1.0e-175))
+         (k42 (la/kkt-chol-small b42 k42a 4 2 0.0))
+         (ok (and (f64= (at0 k3 0) 0.0) (f64< (absf (f64- (at0 k3 9) 5.0e-26)) 1.0e-38) (f64< (absf (f64- (at0 k3 11) 5.0e-26)) 1.0e-38)
+                  (f64= (at0 k22 0) 0.0) (f64< (absf (f64- (at0 k22 12) 5.0e-26)) 1.0e-38) (f64< (absf (f64- (at0 k22 14) 5.0e-26)) 1.0e-38)
+                  (f64= (at0 k32 0) 0.0) (f64< (absf (f64- (at0 k32 15) 5.0e-26)) 1.0e-38) (f64< (absf (f64- (at0 k32 18) 5.0e-26)) 1.0e-38)
+                  (f64= (at0 k42 0) 0.0) (f64< (absf (f64- (at0 k42 18) 5.0e-26)) 1.0e-38) (f64< (absf (f64- (at0 k42 22) 5.0e-26)) 1.0e-38))))
+    (if ok
+      (r/Ok (fv (list (at0 k3 9) (at0 k22 12) (at0 k32 15) (at0 k42 18))))
+      (r/Err (cat "m6: k3=" (str (at0 k3 9)) " k22=" (str (at0 k22 12)) " k32=" (str (at0 k32 15)) " k42=" (str (at0 k42 18)))))))
+
+;; M7: subnormal 1e-312 congruence equilibration must associate si*(sj*val) without (+Inf)*0.0=NaN.
+(def- m7-cong-subnormal () -> Check
+  (let* ((b3 (fv (list 1.0e-312 0.0 1.0e-312 0.0 1.0e-312 0.0 1.0e-312 0.0 0.0)))
+         ((k3a !f64-vec) (f64-vec-set (f64-vec-make 12 0.0) 3 1.0e-312))
+         (k3 (la/kkt-3x3-correct b3 k3a nil 0.1 0.0))
+         (b4 (fv (list 1.0e-312 0.0 0.0 1.0e-312 0.0 1.0e-312 0.0 0.0
+                       0.0 0.0 1.0e-312 0.0 1.0e-312 0.0 0.0 -1.0e-312)))
+         ((k4a !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 16 0.0) 4 1.0e-312) 5 1.0e-312) 6 1.0e-312) 7 -1.0e-312) 12 1.0e-312))
+         (k4 (la/kkt-bk-try b4 k4a 3 4 0.0))
+         (ok (and (f64= (at0 k3 0) 0.0) (f64< (absf (at0 k3 9)) 1.0e-12) (f64< (absf (f64- (at0 k3 11) 1.0)) 1.0e-12)
+                  (f64= (at0 k4 0) 0.0) (f64< (absf (f64- (at0 k4 12) 0.5)) 1.0e-12) (f64< (absf (f64- (at0 k4 15) 0.5)) 1.0e-12))))
+    (if ok
+      (r/Ok (fv (list (at0 k3 11) (at0 k4 12) (at0 k4 15))))
+      (r/Err (cat "m7: rc3=" (str (at0 k3 0)) " rc4=" (str (at0 k4 0)))))))
+
+;; Callbacks for m8 that fail immediately if IPM ever passes a nonfinite FD probe coordinate.
+(def- m8-fin? ((x f64)) -> bool (f64= (f64- x x) 0.0))
+(def- m8-f2 ((x f64-vec)) -> f64 (if (not (m8-fin? (at0 x 0))) (error "m8: nonfinite f") (f64* 0.5 (f64* (at0 x 1) (at0 x 1)))))
+(def- m8-g2 ((x f64-vec)) -> f64-vec (if (not (m8-fin? (at0 x 0))) (error "m8: nonfinite grad") (fv (list 0.0 (at0 x 1)))))
+(def- m8-ci2 ((x f64-vec)) -> f64-vec (if (not (m8-fin? (at0 x 0))) (error "m8: nonfinite cin") (fv (list (f64+ (at0 x 1) 1.0)))))
+(def- m8-ji2 ((x f64-vec)) -> f64-vec (if (not (m8-fin? (at0 x 0))) (error "m8: nonfinite jin") (fv (list 0.0 1.0))))
+(def- m8-f3 ((x f64-vec)) -> f64
+  (if (not (m8-fin? (at0 x 0))) (error "m8: nonfinite f3")
+    (f64* 0.5 (f64+ (f64* (at0 x 1) (at0 x 1)) (f64* (at0 x 2) (at0 x 2))))))
+(def- m8-g3 ((x f64-vec)) -> f64-vec (if (not (m8-fin? (at0 x 0))) (error "m8: nonfinite g3") (fv (list 0.0 (at0 x 1) (at0 x 2)))))
+(def- m8-ji3 ((x f64-vec)) -> f64-vec (if (not (m8-fin? (at0 x 0))) (error "m8: nonfinite j3") (fv (list 0.0 1.0 0.0))))
+
+;; M8: IPM finite-difference Hessian probes (fd-m1-n2 and fd-m12-ws) must never pass +Inf at x0 = DBL_MAX, hi = +Inf.
+(def- m8-ipm-fd-dblmax-probe () -> Check
+  (match (c/nlp-options 1.0e-8 3)
+    ((r/Err e) (r/Err e))
+    ((r/Ok o)
+     (let ((big 1.7976931348623157e308) (inf (c/inf-f64)))
+       (match (c/nlp-problem-exact 2 0 1 m8-f2 m8-g2 none none m8-ci2 m8-ji2 (fv (list -1.0e308 -10.0)) (fv (list inf 10.0)))
+         ((r/Err e) (r/Err (cat "m8 p2: " e)))
+         ((r/Ok p2)
+          (match (ipm/nlp-solve-ipm p2 (fv (list big 0.0)) o (c/nlp-default-limits))
+            ((r/Err e) (r/Err (cat "m8 s2: " e)))
+            ((r/Ok r2)
+             (match (c/nlp-problem-exact 3 0 1 m8-f3 m8-g3 none none m8-ci2 m8-ji3
+                      (fv (list -1.0e308 -10.0 -10.0)) (fv (list inf 10.0 10.0)))
+               ((r/Err e) (r/Err (cat "m8 p3: " e)))
+               ((r/Ok p3)
+                (match (ipm/nlp-solve-ipm p3 (fv (list big 0.0 0.0)) o (c/nlp-default-limits))
+                  ((r/Err e) (r/Err (cat "m8 s3: " e)))
+                  ((r/Ok r3) (r/Ok (fv (list (c/nlp-result-f r2) (c/nlp-result-f r3))))))))))))))))
+
 ;; Strict zero-capability review regression run.
 (def main () -> str
   (report (list (c1-gradients) (c1-solves) (c2-exp) (c2-far) (h1-qp) (h2-totality) (h3-boxes) (h4-fixed) (h5-saddle) (m1-duplicates)
-            (m2-forged) (m3-pivot))
+            (m2-forged) (m3-pivot) (m5-sqp-warm-m256) (m6-kkt-cramer-underflow) (m7-cong-subnormal) (m8-ipm-fd-dblmax-probe))
     0 (strbuf-new 1024)))

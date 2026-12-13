@@ -193,10 +193,16 @@
 
   ;; Build one A11yNode from an AmlNode and the LayoutBox layout produced for it. Rects come from that box, and
   ;; children pair with layout children only when layout descended into them (layout skips presentational
-  ;; children of leaf kinds), so a rect can never drift onto another node. Only controls with a laid-out,
-  ;; nonzero-area box are focusable: a hidden or zero-size control could take focus with no visible ring.
-  (def- build-node ((nd ast/AmlNode) (lb lay/LayoutBox) (title str)
-                    (depth i64) (max-d i64) (max-n i64) (st BuildSt)) -> BuildNodeRes
+  ;; Explicit parent frame for O(1)-stack iterative A11yTree construction under Wasm32 --wasm-no-tail-call.
+  (struct A11yFrame (id i64) (role i64) (rname str) (nm str) (foc? bool) (aid i64) (hlvl i64)
+                    (chk? bool) (dis? bool) (rc lay/RectQ4) (depth i64)
+                    (nds (list ast/AmlNode)) (lbs (list lay/LayoutBox)) (acc (list A11yNode)))
+
+  (data A11yStep (A11yLeaf (nd A11yNode) (st BuildSt)) (A11yPush (fr A11yFrame) (st BuildSt)))
+
+  ;; Build one A11yNode header (non-recursive: returns A11yLeaf or A11yPush for paired children).
+  (def- build-node-head ((nd ast/AmlNode) (lb lay/LayoutBox) (title str)
+                         (depth i64) (max-d i64) (max-n i64) (st BuildSt)) -> A11yStep
     (let* ((id (buildst-next-id st))
            (k (ast/amlnode-kind nd))
            (role (kind-to-role k))
@@ -214,27 +220,57 @@
                   (if foc? (cons id (buildst-focus-rev st)) (buildst-focus-rev st))
                   (buildst-by-id st)))
            (kids (ast/amlnode-children nd))
-           (lkids (lay/layoutbox-children lb))
-           (kr (if (or (fx>= depth max-d) (fx>= (buildst-next-id st1) max-n) (not (fx= (len kids) (len lkids))))
-                 (make-buildkidsres nil st1)
-                 (build-kids kids lkids title (fx+ depth 1) max-d max-n st1 nil)))
-           (an (make-a11ynode id role rname nm foc? aid hlvl chk? dis? rc (buildkidsres-kids kr)))
-           (st2 (buildkidsres-st kr))
-           (st3 (make-buildst (buildst-next-id st2) (buildst-focus-rev st2) (put (buildst-by-id st2) id an))))
-      (make-buildnoderes an st3)))
+           (lkids (lay/layoutbox-children lb)))
+      (if (or (null kids) (fx>= depth max-d) (fx>= (buildst-next-id st1) max-n) (not (fx= (len kids) (len lkids))))
+        (let ((an (make-a11ynode id role rname nm foc? aid hlvl chk? dis? rc nil)))
+          (A11yLeaf an (make-buildst (buildst-next-id st1) (buildst-focus-rev st1) (put (buildst-by-id st1) id an))))
+        (A11yPush (make-a11yframe id role rname nm foc? aid hlvl chk? dis? rc (fx+ depth 1) kids lkids nil) st1))))
 
-  ;; Build the children of one node from the pairwise AmlNode / LayoutBox child lists, dropping media-hidden subtrees.
-  (def- build-kids ((nds (list ast/AmlNode)) (lbs (list lay/LayoutBox)) (title str)
-                    (depth i64) (max-d i64) (max-n i64) (st BuildSt) (acc (list A11yNode))) -> BuildKidsRes
-    (cond
-      ((or (null nds) (null lbs) (fx>= (buildst-next-id st) max-n))
-       (make-buildkidsres (reverse acc) st))
-      ((media-hidden-box? (car nds) (car lbs))
-       (build-kids (cdr nds) (cdr lbs) title depth max-d max-n st acc))
-      (t
-       (let ((nr (build-node (car nds) (car lbs) title depth max-d max-n st)))
-         (build-kids (cdr nds) (cdr lbs) title depth max-d max-n (buildnoderes-st nr)
-           (cons (buildnoderes-node nr) acc))))))
+  ;; Single-function self-tail-recursive A11yTree builder (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- build-node-loop ((cur (? A11yNode)) (stk (list A11yFrame)) (title str)
+                         (max-d i64) (max-n i64) (st BuildSt)) -> BuildNodeRes
+    (if (not (null cur))
+      (if (null stk)
+        (make-buildnoderes cur st)
+        (let* ((fr (car stk)) (acc1 (cons cur (a11yframe-acc fr)))
+               (nds (a11yframe-nds fr)) (lbs (a11yframe-lbs fr)))
+          (if (or (null nds) (null lbs) (fx>= (buildst-next-id st) max-n))
+            (let* ((an (make-a11ynode (a11yframe-id fr) (a11yframe-role fr) (a11yframe-rname fr) (a11yframe-nm fr)
+                         (a11yframe-foc? fr) (a11yframe-aid fr) (a11yframe-hlvl fr) (a11yframe-chk? fr)
+                         (a11yframe-dis? fr) (a11yframe-rc fr) (reverse acc1)))
+                   (st1 (make-buildst (buildst-next-id st) (buildst-focus-rev st) (put (buildst-by-id st) (a11yframe-id fr) an))))
+              (build-node-loop an (cdr stk) title max-d max-n st1))
+            (let ((fr1 (make-a11yframe (a11yframe-id fr) (a11yframe-role fr) (a11yframe-rname fr) (a11yframe-nm fr)
+                         (a11yframe-foc? fr) (a11yframe-aid fr) (a11yframe-hlvl fr) (a11yframe-chk? fr)
+                         (a11yframe-dis? fr) (a11yframe-rc fr) (a11yframe-depth fr) nds lbs acc1)))
+              (build-node-loop nil (cons fr1 (cdr stk)) title max-d max-n st)))))
+      (let* ((fr (car stk)) (nds (a11yframe-nds fr)) (lbs (a11yframe-lbs fr)))
+        (cond
+          ((or (null nds) (null lbs) (fx>= (buildst-next-id st) max-n))
+           (let* ((an (make-a11ynode (a11yframe-id fr) (a11yframe-role fr) (a11yframe-rname fr) (a11yframe-nm fr)
+                        (a11yframe-foc? fr) (a11yframe-aid fr) (a11yframe-hlvl fr) (a11yframe-chk? fr)
+                        (a11yframe-dis? fr) (a11yframe-rc fr) (reverse (a11yframe-acc fr))))
+                  (st1 (make-buildst (buildst-next-id st) (buildst-focus-rev st) (put (buildst-by-id st) (a11yframe-id fr) an))))
+             (build-node-loop an (cdr stk) title max-d max-n st1)))
+          ((media-hidden-box? (car nds) (car lbs))
+           (let ((fr1 (make-a11yframe (a11yframe-id fr) (a11yframe-role fr) (a11yframe-rname fr) (a11yframe-nm fr)
+                        (a11yframe-foc? fr) (a11yframe-aid fr) (a11yframe-hlvl fr) (a11yframe-chk? fr)
+                        (a11yframe-dis? fr) (a11yframe-rc fr) (a11yframe-depth fr) (cdr nds) (cdr lbs) (a11yframe-acc fr))))
+             (build-node-loop nil (cons fr1 (cdr stk)) title max-d max-n st)))
+          (t
+           (let ((fr1 (make-a11yframe (a11yframe-id fr) (a11yframe-role fr) (a11yframe-rname fr) (a11yframe-nm fr)
+                        (a11yframe-foc? fr) (a11yframe-aid fr) (a11yframe-hlvl fr) (a11yframe-chk? fr)
+                        (a11yframe-dis? fr) (a11yframe-rc fr) (a11yframe-depth fr) (cdr nds) (cdr lbs) (a11yframe-acc fr))))
+             (match (build-node-head (car nds) (car lbs) title (a11yframe-depth fr) max-d max-n st)
+               ((A11yLeaf an st1) (build-node-loop an (cons fr1 (cdr stk)) title max-d max-n st1))
+               ((A11yPush nfr st1) (build-node-loop nil (cons nfr (cons fr1 (cdr stk))) title max-d max-n st1)))))))))
+
+  ;; Build one A11yNode subtree iteratively (exact parity with pairwise AmlNode / LayoutBox traversal).
+  (def- build-node ((nd ast/AmlNode) (lb lay/LayoutBox) (title str)
+                    (depth i64) (max-d i64) (max-n i64) (st BuildSt)) -> BuildNodeRes
+    (match (build-node-head nd lb title depth max-d max-n st)
+      ((A11yLeaf an st1) (make-buildnoderes an st1))
+      ((A11yPush fr st1) (build-node-loop nil (list fr) title max-d max-n st1))))
 
   ;; Build the bounded Accessibility Tree of an audited AmlDoc by walking it together with its LayoutBox tree.
   (def a11y-build-tree ((doc ast/AmlDoc) (lbox lay/LayoutBox) (limits lim/BrowserLimits)) -> A11yTree

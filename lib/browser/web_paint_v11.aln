@@ -702,40 +702,51 @@
   (def- svg-kids-unsafe? ((cs (list lh/LegacyNode)) (depth i64)) -> bool
     (cond ((null cs) nil) ((svg-node-unsafe? (car cs) depth) t) (t (svg-kids-unsafe? (cdr cs) depth))))
 
-  (def- predecode-node ((nd lh/LegacyNode) (acc PreImgAcc) (depth i64)) -> PreImgAcc
-    (if (or (fx>= (preimgacc-attempts acc) 32) (fx>= (preimgacc-cnt acc) 24) (fx>= (preimgacc-px acc) 4194304) (fx> depth 96))
-      acc
-      (let* ((tg (lh/legacynode-tag nd)) (attrs (lh/legacynode-attrs nd)) (m (preimgacc-imgs acc))
-             (c0 (preimgacc-cnt acc)) (p0 (preimgacc-px acc)) (at1 (fx+ (preimgacc-attempts acc) 1))
-             (si0 (preimgacc-svg-idx acc)) (di0 (preimgacc-data-idx acc))
-             (acc1 (cond
-                     ((equal tg "img")
-                      (let* ((src (ws/trim (get-or attrs "src" ""))) (sl (len src)))
-                        (if (and (fx>= sl 11) (fx<= sl (wm/WEB-INLINE-DATA-URI-CAP)) (equal (bytes-ascii-downcase (sub src 0 11)) "data:image/"))
-                          (let ((dk (cat "idata:" (lim/lim-i64->str di0))))
-                            (cond
-                              ((has m dk) (make-preimgacc (if (has m src) m (put m src (get m dk))) c0 p0 at1 si0 (fx+ di0 1)))
-                              ((has m src) (make-preimgacc m c0 p0 at1 si0 (fx+ di0 1)))
-                              ;; Synthesize fallback ONLY for safe inline data:image/svg+xml (NEVER for unloaded raster PNG/JPEG/WebP!).
-                              ((and (fx>= sl 18) (equal (bytes-ascii-downcase (sub src 0 18)) "data:image/svg+xml")
-                                    (not (svg-unsafe-val? (sub src 18 sl))))
-                               (predecode-synth acc nd attrs src "svg" si0 (fx+ di0 1)))
-                              (t (make-preimgacc m c0 p0 at1 si0 (fx+ di0 1)))))
-                          acc)))
-                     ((equal tg "svg")
-                      (let* ((id-s (lim/lim-i64->str (lh/legacynode-dom-id nd)))
-                             (inl-k (cat "inline-svg:" id-s)) (svg-k (cat "svg:" id-s)) (seq-k (cat "iseq:" (lim/lim-i64->str si0))))
-                        (cond
-                          ((svg-node-unsafe? nd 0) (make-preimgacc m c0 p0 at1 (fx+ si0 1) di0))
-                          ((has m seq-k) (make-preimgacc (put m inl-k (get m seq-k)) c0 p0 at1 (fx+ si0 1) di0))
-                          ;; Preserve preloaded svg:<dom-id> precedence over synthesized placeholders.
-                          ((or (has m inl-k) (has m svg-k)) (make-preimgacc m c0 p0 at1 (fx+ si0 1) di0))
-                          (t (predecode-synth acc nd attrs inl-k "svg" (fx+ si0 1) di0)))))
-                     (t acc))))
-        (if (equal tg "svg") acc1 (predecode-kids (lh/legacynode-children nd) acc1 (fx+ depth 1))))))
+  ;; Prepend reversed child list with depth onto predecode worklist (O(1) stack on Wasm32).
+  (def- push-predecode-kids ((rev-cs (list lh/LegacyNode)) (d i64) (work (list (pair lh/LegacyNode i64))))
+      -> (list (pair lh/LegacyNode i64))
+    (if (null rev-cs) work (push-predecode-kids (cdr rev-cs) d (cons (cons (car rev-cs) d) work))))
 
-  (def- predecode-kids ((cs (list lh/LegacyNode)) (acc PreImgAcc) (depth i64)) -> PreImgAcc
-    (if (null cs) acc (predecode-kids (cdr cs) (predecode-node (car cs) acc depth) depth)))
+  ;; Iterative pre-order predecode worklist (O(1) stack under Wasm32 --wasm-no-tail-call).
+  (def- predecode-work ((work (list (pair lh/LegacyNode i64))) (acc PreImgAcc)) -> PreImgAcc
+    (if (or (null work) (fx>= (preimgacc-attempts acc) 32) (fx>= (preimgacc-cnt acc) 24) (fx>= (preimgacc-px acc) 4194304))
+      acc
+      (let* ((item (car work)) (nd (car item)) (depth (cdr item)) (rest (cdr work)))
+        (if (fx> depth 96)
+          (predecode-work rest acc)
+          (let* ((tg (lh/legacynode-tag nd)) (attrs (lh/legacynode-attrs nd)) (m (preimgacc-imgs acc))
+                 (c0 (preimgacc-cnt acc)) (p0 (preimgacc-px acc)) (at1 (fx+ (preimgacc-attempts acc) 1))
+                 (si0 (preimgacc-svg-idx acc)) (di0 (preimgacc-data-idx acc))
+                 (acc1 (cond
+                         ((equal tg "img")
+                          (let* ((src (ws/trim (get-or attrs "src" ""))) (sl (len src)))
+                            (if (and (fx>= sl 11) (fx<= sl (wm/WEB-INLINE-DATA-URI-CAP)) (equal (bytes-ascii-downcase (sub src 0 11)) "data:image/"))
+                              (let ((dk (cat "idata:" (lim/lim-i64->str di0))))
+                                (cond
+                                  ((has m dk) (make-preimgacc (if (has m src) m (put m src (get m dk))) c0 p0 at1 si0 (fx+ di0 1)))
+                                  ((has m src) (make-preimgacc m c0 p0 at1 si0 (fx+ di0 1)))
+                                  ;; Synthesize fallback ONLY for safe inline data:image/svg+xml (NEVER for unloaded raster PNG/JPEG/WebP!).
+                                  ((and (fx>= sl 18) (equal (bytes-ascii-downcase (sub src 0 18)) "data:image/svg+xml")
+                                        (not (svg-unsafe-val? (sub src 18 sl))))
+                                   (predecode-synth acc nd attrs src "svg" si0 (fx+ di0 1)))
+                                  (t (make-preimgacc m c0 p0 at1 si0 (fx+ di0 1)))))
+                              acc)))
+                         ((equal tg "svg")
+                          (let* ((id-s (lim/lim-i64->str (lh/legacynode-dom-id nd)))
+                                 (inl-k (cat "inline-svg:" id-s)) (svg-k (cat "svg:" id-s)) (seq-k (cat "iseq:" (lim/lim-i64->str si0))))
+                            (cond
+                              ((svg-node-unsafe? nd 0) (make-preimgacc m c0 p0 at1 (fx+ si0 1) di0))
+                              ((has m seq-k) (make-preimgacc (put m inl-k (get m seq-k)) c0 p0 at1 (fx+ si0 1) di0))
+                              ;; Preserve preloaded svg:<dom-id> precedence over synthesized placeholders.
+                              ((or (has m inl-k) (has m svg-k)) (make-preimgacc m c0 p0 at1 (fx+ si0 1) di0))
+                              (t (predecode-synth acc nd attrs inl-k "svg" (fx+ si0 1) di0)))))
+                         (t acc)))
+                 (cs (if (equal tg "svg") nil (lh/legacynode-children nd)))
+                 (w1 (if (null cs) rest (push-predecode-kids (reverse cs) (fx+ depth 1) rest))))
+            (predecode-work w1 acc1))))))
+
+  (def- predecode-node ((nd lh/LegacyNode) (acc PreImgAcc) (depth i64)) -> PreImgAcc
+    (predecode-work (list (cons nd depth)) acc))
 
   ;; Bounded pre-resolve preloaded inline `data:image/*` and `<svg>` bitmaps from `imgs0`.
   (def predecode-inline-imgs ((root lh/LegacyNode) (hd (? h5/HtmlDoc)) (lims lim/BrowserLimits)

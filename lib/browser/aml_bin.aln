@@ -336,8 +336,42 @@
   (def- kind-needs-audit? ((k i64)) -> bool
     (not (kind-audit-free? k)))
 
-  ;; Fast-path NODE v2 decoder when `has-ext == nil` (zero V2Ext allocation & inline 1-byte uvarints!).
-  (def- decode-node-v2-simple ((cx V2Ctx) (pos i64) (k i64) (has-kids bool) (depth i64) (cnt i64) (umask i64) (umap (map i64 bool)) (hs bool)) -> (res/Result V2NodeRes str)
+  ;; Explicit parent frame for O(1)-stack iterative NODE v2 decoding under Wasm32 --wasm-no-tail-call.
+  (struct V2Frame (k i64) (fl i64) (sid i64) (aid i64) (txt str) (aa i64) (ab i64)
+                  (ps (list ast/AmlProp)) (rem i64) (acc (list ast/AmlNode)) (depth i64))
+
+  (data V2Step
+    (V2Leaf (nd ast/AmlNode) (pos i64) (cnt i64) (umask i64) (umap (map i64 bool)) (hs bool))
+    (V2Push (fr V2Frame) (pos i64) (cnt i64) (umask i64) (umap (map i64 bool)) (hs bool)))
+
+  ;; Finish one simple (has-ext == nil) NODE v2 header without recursing into children.
+  (def- finish-v2-simple-step ((cx V2Ctx) (p2 i64) (k i64) (has-kids bool) (sid i64) (txt str)
+                               (depth i64) (cnt i64) (umask i64) (umap (map i64 bool)) (hs1 bool)) -> (res/Result V2Step str)
+    (let* ((um1 (if (fx<= (v2ctx-styl-cnt cx) 60) (fxor umask (fxshl 1 sid)) umask))
+           (mp1 (if (fx<= (v2ctx-styl-cnt cx) 60) umap (put umap sid t)))
+           (cnt1 (fx+ cnt 1)))
+      (cond
+        ((not has-kids)
+         (res/Ok (V2Leaf (ast/make-amlnode k 0 sid (ast/SENTINEL-ACTION-NONE) txt 0 0 nil nil) p2 cnt1 um1 mp1 hs1)))
+        ((and (fx< p2 (v2ctx-end cx)) (fx< (byte (v2ctx-buf cx) p2) 128))
+         (let ((cc (byte (v2ctx-buf cx) p2)) (p3 (fx+ p2 1)))
+           (if (or (fx= cc 0) (fx> cc (fx- (v2ctx-nc-max cx) cnt1)))
+             (res/Err "ERR_BINARY: invalid NODE v2 child_count")
+             (res/Ok (V2Push (make-v2frame k 0 sid (ast/SENTINEL-ACTION-NONE) txt 0 0 nil cc nil (fx+ depth 1))
+                       p3 cnt1 um1 mp1 hs1)))))
+        (t
+         (match (read-uvarint (v2ctx-buf cx) p2 (v2ctx-end cx))
+           ((res/Err e) (res/Err e))
+           ((res/Ok ccp)
+            (let ((cc (car ccp)))
+              (if (or (fx= cc 0) (fx> cc (fx- (v2ctx-nc-max cx) cnt1)))
+                (res/Err "ERR_BINARY: invalid NODE v2 child_count")
+                (res/Ok (V2Push (make-v2frame k 0 sid (ast/SENTINEL-ACTION-NONE) txt 0 0 nil cc nil (fx+ depth 1))
+                          (cdr ccp) cnt1 um1 mp1 hs1))))))))))
+
+  ;; Fast-path NODE v2 header decoder when `has-ext == nil` (zero V2Ext allocation & inline 1-byte uvarints).
+  (def- decode-v2-simple-step ((cx V2Ctx) (pos i64) (k i64) (has-kids bool) (depth i64) (cnt i64)
+                               (umask i64) (umap (map i64 bool)) (hs bool)) -> (res/Result V2Step str)
     (let ((sid-ok (and (fx< pos (v2ctx-end cx)) (fx< (byte (v2ctx-buf cx) pos) 128))))
       (if (and sid-ok
                (not (or (fx= k (ast/NK-EMBED)) (fx= k (ast/NK-BIND-TEXT))
@@ -351,9 +385,9 @@
                  (let ((str-id (byte (v2ctx-buf cx) p1)) (p2 (fx+ p1 1)))
                    (if (fx>= str-id (len (v2ctx-strs cx)))
                      (res/Err "ERR_BINARY: NODE v2 str_id out of STRS bounds")
-                     (finish-node-v2-simple cx p2 k has-kids sid (at (v2ctx-strs cx) str-id) depth cnt umask umap (or hs (kind-needs-audit? k))))))
+                     (finish-v2-simple-step cx p2 k has-kids sid (at (v2ctx-strs cx) str-id) depth cnt umask umap (or hs (kind-needs-audit? k))))))
                 ((not mand-str?)
-                 (finish-node-v2-simple cx p1 k has-kids sid "" depth cnt umask umap (or hs (kind-needs-audit? k))))
+                 (finish-v2-simple-step cx p1 k has-kids sid "" depth cnt umask umap (or hs (kind-needs-audit? k))))
                 (t
                   (match (read-uvarint (v2ctx-buf cx) p1 (v2ctx-end cx))
                     ((res/Err e) (res/Err e))
@@ -361,95 +395,11 @@
                      (let ((str-id (car strp)) (p2 (cdr strp)))
                        (if (fx>= str-id (len (v2ctx-strs cx)))
                          (res/Err "ERR_BINARY: mandatory NODE v2 str_id missing or out of STRS bounds")
-                         (finish-node-v2-simple cx p2 k has-kids sid (at (v2ctx-strs cx) str-id) depth cnt umask umap (or hs (kind-needs-audit? k))))))))))))
-        (decode-node-v2-general cx (fx- pos 1) depth cnt umask umap hs))))
+                         (finish-v2-simple-step cx p2 k has-kids sid (at (v2ctx-strs cx) str-id) depth cnt umask umap (or hs (kind-needs-audit? k))))))))))))
+        (decode-v2-general-step cx (fx- pos 1) depth cnt umask umap hs))))
 
-  (def- finish-node-v2-simple ((cx V2Ctx) (p2 i64) (k i64) (has-kids bool) (sid i64) (txt str) (depth i64) (cnt i64) (umask i64) (umap (map i64 bool)) (hs1 bool)) -> (res/Result V2NodeRes str)
-    (let* ((um1 (if (fx<= (v2ctx-styl-cnt cx) 60) (fxor umask (fxshl 1 sid)) umask))
-           (mp1 (if (fx<= (v2ctx-styl-cnt cx) 60) umap (put umap sid t)))
-           (cnt1 (fx+ cnt 1)))
-      (cond
-        ((not has-kids)
-         (res/Ok (make-v2noderes
-                   (ast/make-amlnode k 0 sid (ast/SENTINEL-ACTION-NONE) txt 0 0 nil nil)
-                   p2 cnt1 um1 mp1 hs1)))
-        ((and (fx< p2 (v2ctx-end cx)) (fx< (byte (v2ctx-buf cx) p2) 128))
-         (let ((cc (byte (v2ctx-buf cx) p2)) (p3 (fx+ p2 1)))
-           (cond
-             ((or (fx= cc 0) (fx> cc (fx- (v2ctx-nc-max cx) cnt1)))
-              (res/Err "ERR_BINARY: invalid NODE v2 child_count"))
-             ((fx= cc 1)
-              (match (decode-node-v2 cx p3 (fx+ depth 1) cnt1 um1 mp1 hs1)
-                ((res/Err e) (res/Err e))
-                ((res/Ok nr1)
-                 (res/Ok (make-v2noderes
-                           (ast/make-amlnode k 0 sid (ast/SENTINEL-ACTION-NONE) txt 0 0 nil (list (v2noderes-node nr1)))
-                           (v2noderes-pos nr1) (v2noderes-cnt nr1)
-                           (v2noderes-umask nr1) (v2noderes-umap nr1) (v2noderes-has-subres nr1))))))
-             ((fx= cc 2)
-              (match (decode-node-v2 cx p3 (fx+ depth 1) cnt1 um1 mp1 hs1)
-                ((res/Err e) (res/Err e))
-                ((res/Ok nr1)
-                 (match (decode-node-v2 cx (v2noderes-pos nr1) (fx+ depth 1) (v2noderes-cnt nr1) (v2noderes-umask nr1) (v2noderes-umap nr1) (v2noderes-has-subres nr1))
-                   ((res/Err e) (res/Err e))
-                   ((res/Ok nr2)
-                    (res/Ok (make-v2noderes
-                              (ast/make-amlnode k 0 sid (ast/SENTINEL-ACTION-NONE) txt 0 0 nil
-                                (list (v2noderes-node nr1) (v2noderes-node nr2)))
-                              (v2noderes-pos nr2) (v2noderes-cnt nr2)
-                              (v2noderes-umask nr2) (v2noderes-umap nr2) (v2noderes-has-subres nr2))))))))
-             (t
-              (match (decode-kids-v2 cx p3 cc (fx+ depth 1) cnt1 um1 mp1 hs1 nil)
-                ((res/Err e) (res/Err e))
-                ((res/Ok kr)
-                 (res/Ok (make-v2noderes
-                           (ast/make-amlnode k 0 sid (ast/SENTINEL-ACTION-NONE) txt 0 0 nil (v2kidsres-kids kr))
-                           (v2kidsres-pos kr) (v2kidsres-cnt kr)
-                           (v2kidsres-umask kr) (v2kidsres-umap kr) (v2kidsres-has-subres kr)))))))))
-        (t
-         (match (read-uvarint (v2ctx-buf cx) p2 (v2ctx-end cx))
-           ((res/Err e) (res/Err e))
-           ((res/Ok ccp)
-            (let ((cc (car ccp)))
-              (if (or (fx= cc 0) (fx> cc (fx- (v2ctx-nc-max cx) cnt1)))
-                (res/Err "ERR_BINARY: invalid NODE v2 child_count")
-                (match (decode-kids-v2 cx (cdr ccp) cc (fx+ depth 1) cnt1 um1 mp1 hs1 nil)
-                  ((res/Err e) (res/Err e))
-                  ((res/Ok kr)
-                   (res/Ok (make-v2noderes
-                             (ast/make-amlnode k 0 sid (ast/SENTINEL-ACTION-NONE) txt 0 0 nil (v2kidsres-kids kr))
-                             (v2kidsres-pos kr) (v2kidsres-cnt kr)
-                             (v2kidsres-umask kr) (v2kidsres-umap kr) (v2kidsres-has-subres kr)))))))))))))
-
-  ;; Single-pass DFS NODE v2 decoder enforcing max_depth, max_nodes, canonical styles, and all per-kind rules!
-  (def- decode-node-v2 ((cx V2Ctx) (pos i64) (depth i64) (cnt i64) (umask i64) (umap (map i64 bool)) (hs bool)) -> (res/Result V2NodeRes str)
-    (cond
-      ((fx> depth (v2ctx-max-d cx)) (res/Err "ERR_LIMIT: NODE v2 tree depth exceeds max_depth"))
-      ((fx>= cnt (v2ctx-nc-max cx)) (res/Err "ERR_LIMIT: NODE v2 decoded node count exceeds declared count"))
-      ((fx>= pos (v2ctx-end cx)) (res/Err "ERR_BINARY: truncated NODE v2 tag"))
-      (t
-       (let ((tag (byte (v2ctx-buf cx) pos)))
-         (if (and (fx= tag 34) (fx<= (v2ctx-styl-cnt cx) 60) (fx< (fx+ pos 2) (v2ctx-end cx))
-                  (fx< (byte (v2ctx-buf cx) (fx+ pos 1)) 128) (fx< (byte (v2ctx-buf cx) (fx+ pos 2)) 128))
-           ;; Ultra-fast inline leaf NK-TEXT path (tag=34, 1-byte sid, 1-byte str_id, <=60 styles).
-           (let ((sid (byte (v2ctx-buf cx) (fx+ pos 1))) (str-id (byte (v2ctx-buf cx) (fx+ pos 2))))
-             (cond
-               ((fx>= sid (v2ctx-styl-cnt cx)) (res/Err "ERR_BINARY: NODE v2 style_id out of bounds"))
-               ((fx>= str-id (len (v2ctx-strs cx))) (res/Err "ERR_BINARY: NODE v2 str_id out of STRS bounds"))
-               (t (res/Ok (make-v2noderes
-                            (ast/make-amlnode 34 0 sid (ast/SENTINEL-ACTION-NONE) (at (v2ctx-strs cx) str-id) 0 0 nil nil)
-                            (fx+ pos 3) (fx+ cnt 1) (fxor umask (fxshl 1 sid)) umap hs)))))
-           (let* ((k (fxand tag 63))
-                  (has-kids (not (fx= (fxand tag 64) 0)))
-                  (has-ext (not (fx= (fxand tag 128) 0))))
-             (cond
-               ((fx>= k (ast/NK-COUNT)) (res/Err "ERR_BINARY: unknown NODE v2 kind"))
-               ((not has-ext)
-                (decode-node-v2-simple cx (fx+ pos 1) k has-kids depth cnt umask umap hs))
-               (t
-                (decode-node-v2-general cx pos depth cnt umask umap hs)))))))))
-
-  (def- decode-node-v2-general ((cx V2Ctx) (pos i64) (depth i64) (cnt i64) (umask i64) (umap (map i64 bool)) (hs bool)) -> (res/Result V2NodeRes str)
+  ;; Decode one general NODE v2 header without recursing into children.
+  (def- decode-v2-general-step ((cx V2Ctx) (pos i64) (depth i64) (cnt i64) (umask i64) (umap (map i64 bool)) (hs bool)) -> (res/Result V2Step str)
     (let* ((tag (byte (v2ctx-buf cx) pos))
            (k (fxand tag 63))
            (has-kids (not (fx= (fxand tag 64) 0)))
@@ -511,31 +461,75 @@
                                    (mp1 (if (fx<= (v2ctx-styl-cnt cx) 60) umap (put umap sid t)))
                                    (cnt1 (fx+ cnt 1)))
                               (if (not has-kids)
-                                (res/Ok (make-v2noderes (ast/make-amlnode k fl sid aid txt aa ab ps nil)
-                                          p3 cnt1 um1 mp1 hs1))
+                                (res/Ok (V2Leaf (ast/make-amlnode k fl sid aid txt aa ab ps nil) p3 cnt1 um1 mp1 hs1))
                                 (match (read-uvarint (v2ctx-buf cx) p3 (v2ctx-end cx))
                                   ((res/Err e) (res/Err e))
                                   ((res/Ok ccp)
                                    (let ((cc (car ccp)))
                                      (if (or (fx= cc 0) (fx> cc (fx- (v2ctx-nc-max cx) cnt1)))
                                        (res/Err "ERR_BINARY: invalid NODE v2 child_count")
-                                       (match (decode-kids-v2 cx (cdr ccp) cc (fx+ depth 1) cnt1 um1 mp1 hs1 nil)
-                                         ((res/Err e) (res/Err e))
-                                         ((res/Ok kr)
-                                          (res/Ok (make-v2noderes
-                                                    (ast/make-amlnode k fl sid aid txt aa ab ps (v2kidsres-kids kr))
-                                                    (v2kidsres-pos kr) (v2kidsres-cnt kr)
-                                                    (v2kidsres-umask kr) (v2kidsres-umap kr)
-                                                    (v2kidsres-has-subres kr))))))))))))))))))))))))))
+                                       (res/Ok (V2Push (make-v2frame k fl sid aid txt aa ab ps cc nil (fx+ depth 1))
+                                                 (cdr ccp) cnt1 um1 mp1 hs1)))))))))))))))))))))))
 
-  (def- decode-kids-v2 ((cx V2Ctx) (pos i64) (rem i64) (depth i64) (cnt i64) (umask i64) (umap (map i64 bool)) (hs bool) (acc (list ast/AmlNode)))
-      -> (res/Result V2KidsRes str)
-    (if (fx= rem 0)
-      (res/Ok (make-v2kidsres (reverse acc) pos cnt umask umap hs))
-      (match (decode-node-v2 cx pos depth cnt umask umap hs)
-        ((res/Err e) (res/Err e))
-        ((res/Ok nr)
-         (decode-kids-v2 cx (v2noderes-pos nr) (fx- rem 1) depth (v2noderes-cnt nr) (v2noderes-umask nr) (v2noderes-umap nr) (v2noderes-has-subres nr) (cons (v2noderes-node nr) acc))))))
+  ;; Decode one NODE v2 header (leaf or container push) enforcing depth, node count, and tag bounds.
+  (def- decode-v2-head ((cx V2Ctx) (pos i64) (depth i64) (cnt i64) (umask i64) (umap (map i64 bool)) (hs bool)) -> (res/Result V2Step str)
+    (cond
+      ((fx> depth (v2ctx-max-d cx)) (res/Err "ERR_LIMIT: NODE v2 tree depth exceeds max_depth"))
+      ((fx>= cnt (v2ctx-nc-max cx)) (res/Err "ERR_LIMIT: NODE v2 decoded node count exceeds declared count"))
+      ((fx>= pos (v2ctx-end cx)) (res/Err "ERR_BINARY: truncated NODE v2 tag"))
+      (t
+       (let ((tag (byte (v2ctx-buf cx) pos)))
+         (if (and (fx= tag 34) (fx<= (v2ctx-styl-cnt cx) 60) (fx< (fx+ pos 2) (v2ctx-end cx))
+                  (fx< (byte (v2ctx-buf cx) (fx+ pos 1)) 128) (fx< (byte (v2ctx-buf cx) (fx+ pos 2)) 128))
+           (let ((sid (byte (v2ctx-buf cx) (fx+ pos 1))) (str-id (byte (v2ctx-buf cx) (fx+ pos 2))))
+             (cond
+               ((fx>= sid (v2ctx-styl-cnt cx)) (res/Err "ERR_BINARY: NODE v2 style_id out of bounds"))
+               ((fx>= str-id (len (v2ctx-strs cx))) (res/Err "ERR_BINARY: NODE v2 str_id out of STRS bounds"))
+               (t (res/Ok (V2Leaf (ast/make-amlnode 34 0 sid (ast/SENTINEL-ACTION-NONE) (at (v2ctx-strs cx) str-id) 0 0 nil nil)
+                            (fx+ pos 3) (fx+ cnt 1) (fxor umask (fxshl 1 sid)) umap hs)))))
+           (let* ((k (fxand tag 63))
+                  (has-kids (not (fx= (fxand tag 64) 0)))
+                  (has-ext (not (fx= (fxand tag 128) 0))))
+             (cond
+               ((fx>= k (ast/NK-COUNT)) (res/Err "ERR_BINARY: unknown NODE v2 kind"))
+               ((not has-ext) (decode-v2-simple-step cx (fx+ pos 1) k has-kids depth cnt umask umap hs))
+               (t (decode-v2-general-step cx pos depth cnt umask umap hs)))))))))
+
+  ;; Single-function self-tail-recursive NODE v2 decoder (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- decode-v2-loop ((cx V2Ctx) (cur (? ast/AmlNode)) (stk (list V2Frame))
+                        (pos i64) (cnt i64) (umask i64) (umap (map i64 bool)) (hs bool)) -> (res/Result V2NodeRes str)
+    (if (not (null cur))
+      (if (null stk)
+        (res/Ok (make-v2noderes cur pos cnt umask umap hs))
+        (let* ((fr (car stk)) (acc1 (cons cur (v2frame-acc fr))) (rem1 (fx- (v2frame-rem fr) 1)))
+          (if (fx<= rem1 0)
+            (let ((done (ast/make-amlnode (v2frame-k fr) (v2frame-fl fr) (v2frame-sid fr) (v2frame-aid fr)
+                          (v2frame-txt fr) (v2frame-aa fr) (v2frame-ab fr) (v2frame-ps fr) (reverse acc1))))
+              (decode-v2-loop cx done (cdr stk) pos cnt umask umap hs))
+            (let ((fr1 (make-v2frame (v2frame-k fr) (v2frame-fl fr) (v2frame-sid fr) (v2frame-aid fr)
+                         (v2frame-txt fr) (v2frame-aa fr) (v2frame-ab fr) (v2frame-ps fr) rem1 acc1 (v2frame-depth fr))))
+              (match (decode-v2-head cx pos (v2frame-depth fr) cnt umask umap hs)
+                ((res/Err e) (res/Err e))
+                ((res/Ok stp)
+                 (match stp
+                   ((V2Leaf nd p1 c1 u1 m1 h1) (decode-v2-loop cx nd (cons fr1 (cdr stk)) p1 c1 u1 m1 h1))
+                   ((V2Push nfr p1 c1 u1 m1 h1) (decode-v2-loop cx nil (cons nfr (cons fr1 (cdr stk))) p1 c1 u1 m1 h1)))))))))
+      (let ((fr (car stk)))
+        (match (decode-v2-head cx pos (v2frame-depth fr) cnt umask umap hs)
+          ((res/Err e) (res/Err e))
+          ((res/Ok stp)
+           (match stp
+             ((V2Leaf nd p1 c1 u1 m1 h1) (decode-v2-loop cx nd stk p1 c1 u1 m1 h1))
+             ((V2Push nfr p1 c1 u1 m1 h1) (decode-v2-loop cx nil (cons nfr stk) p1 c1 u1 m1 h1))))))))
+
+  ;; Single-pass iterative DFS NODE v2 decoder enforcing max_depth, max_nodes, canonical styles, and all per-kind rules!
+  (def- decode-node-v2 ((cx V2Ctx) (pos i64) (depth i64) (cnt i64) (umask i64) (umap (map i64 bool)) (hs bool)) -> (res/Result V2NodeRes str)
+    (match (decode-v2-head cx pos depth cnt umask umap hs)
+      ((res/Err e) (res/Err e))
+      ((res/Ok stp)
+       (match stp
+         ((V2Leaf nd p1 c1 u1 m1 h1) (res/Ok (make-v2noderes nd p1 c1 u1 m1 h1)))
+         ((V2Push fr p1 c1 u1 m1 h1) (decode-v2-loop cx nil (list fr) p1 c1 u1 m1 h1))))))
 
   (def- decode-node-v2-sec ((buf str) (off i64) (slen i64) (styl-cnt i64) (ep-cnt i64) (h-cnt i64) (e-cnt i64)
                             (strs (vec str)) (lims lim/BrowserLimits)) -> (res/Result (pair ast/AmlNode bool) str)
@@ -871,25 +865,51 @@
                         (fx+ child-cur cc) (fx+ prop-cur pc) styl-cnt ep-cnt h-cnt e-cnt strs
                         used1 uc1 (cons (make-rawnode k fl sid fc cc aid txt aa ab (car pr)) acc)))))))))))))
 
-  ;; Reconstruct AmlNode tree from validated flat BFS RawNode vector with strict max_depth enforcement.
-  (def- build-tree ((raws (vec RawNode)) (idx i64) (depth i64) (max-depth i64)) -> (res/Result ast/AmlNode str)
-    (if (> depth max-depth)
-      (res/Err "ERR_LIMIT: NODE tree depth exceeds max_depth")
-      (let ((r (at raws idx)))
-        (match (build-children raws (rawnode-fc r) (rawnode-cc r) (+ depth 1) max-depth nil)
-          ((res/Err e) (res/Err e))
-          ((res/Ok ch)
-           (res/Ok (ast/make-amlnode (rawnode-kind r) (rawnode-flags r) (rawnode-style-id r)
-                     (rawnode-action-id r) (rawnode-text r) (rawnode-aux-a r) (rawnode-aux-b r)
-                     (rawnode-props r) ch)))))))
+  ;; Mark child depths for BFS range [fc, fc+rem) in `depths`.
+  (def- fill-bfs-child-depths ((depths !i64-vec) (fc i64) (rem i64) (cd i64)) -> !i64-vec
+    (if (fx<= rem 0) depths
+      (fill-bfs-child-depths (i64-vec-set depths fc cd) (fx+ fc 1) (fx- rem 1) cd)))
 
-  (def- build-children ((raws (vec RawNode)) (fc i64) (rem i64) (depth i64) (max-depth i64) (acc (list ast/AmlNode)))
-      -> (res/Result (list ast/AmlNode) str)
-    (if (= rem 0)
-      (res/Ok (reverse acc))
-      (match (build-tree raws fc depth max-depth)
-        ((res/Err e) (res/Err e))
-        ((res/Ok ch) (build-children raws (+ fc 1) (- rem 1) depth max-depth (cons ch acc))))))
+  ;; Check BFS tree depths iteratively from index 0..nc-1 (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- check-bfs-depths ((raws (vec RawNode)) (i i64) (nc i64) (max-d i64) (depths !i64-vec)) -> (res/Result bool str)
+    (if (fx>= i nc)
+      (res/Ok t)
+      (let* ((d (i64-vec-ref depths i)) (r (at raws i)) (cc (rawnode-cc r)))
+        (cond
+          ((fx> d max-d) (res/Err "ERR_LIMIT: NODE tree depth exceeds max_depth"))
+          ((fx= cc 0) (check-bfs-depths raws (fx+ i 1) nc max-d depths))
+          ((fx> (fx+ d 1) max-d) (res/Err "ERR_LIMIT: NODE tree depth exceeds max_depth"))
+          (t (check-bfs-depths raws (fx+ i 1) nc max-d (fill-bfs-child-depths depths (rawnode-fc r) cc (fx+ d 1))))))))
+
+  ;; Gather built children nodes[fc .. fc+rem) into a list in left-to-right order.
+  (def- gather-built-kids ((nodes (vec ast/AmlNode)) (fc i64) (rem i64) (acc (list ast/AmlNode))) -> (list ast/AmlNode)
+    (if (fx<= rem 0) acc
+      (gather-built-kids nodes fc (fx- rem 1) (cons (at nodes (fx+ fc (fx- rem 1))) acc))))
+
+  ;; Bottom-up BFS reconstruction from nc-1 down to 0 (every child index > parent index, O(1) stack on Wasm32).
+  (def- build-tree-rev ((raws (vec RawNode)) (i i64) (nodes (vec ast/AmlNode))) -> ast/AmlNode
+    (if (fx< i 0)
+      (at nodes 0)
+      (let* ((r (at raws i))
+             (ch (if (fx= (rawnode-cc r) 0) nil (gather-built-kids nodes (rawnode-fc r) (rawnode-cc r) nil)))
+             (nd (ast/make-amlnode (rawnode-kind r) (rawnode-flags r) (rawnode-style-id r)
+                   (rawnode-action-id r) (rawnode-text r) (rawnode-aux-a r) (rawnode-aux-b r)
+                   (rawnode-props r) ch)))
+        (build-tree-rev raws (fx- i 1) (vec-set nodes i nd)))))
+
+  ;; Reconstruct AmlNode tree from validated flat BFS RawNode vector with strict max_depth enforcement (O(1) stack).
+  (def- build-tree ((raws (vec RawNode)) (idx i64) (depth i64) (max-depth i64)) -> (res/Result ast/AmlNode str)
+    (let ((nc (len raws)))
+      (cond
+        ((fx> depth max-depth) (res/Err "ERR_LIMIT: NODE tree depth exceeds max_depth"))
+        ((fx= nc 0) (res/Err "ERR_BINARY: empty NODE section"))
+        (t
+         (let (((depths !i64-vec) (i64-vec-set (i64-vec-make nc 0) idx depth)))
+           (match (check-bfs-depths raws idx nc max-depth depths)
+             ((res/Err e) (res/Err e))
+             ((res/Ok _)
+              (let ((dummy (ast/make-amlnode 0 0 0 0 "" 0 0 nil nil)))
+                (res/Ok (build-tree-rev raws (fx- nc 1) (vec-make nc dummy)))))))))))
 
   ;; Decode ACTN section and run mandatory static bytecode verification.
   (def- decode-fields-loop ((buf str) (pos i64) (rem i64) (strs (vec str)) (acc (list ast/AmlStateField)))

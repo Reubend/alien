@@ -264,101 +264,107 @@
   ;; Internal accumulator for recursive AST audit walk.
   (struct WalkRes (findings (list lim/SecFinding)) (has-subres bool) (nodes i64) (embeds i64))
 
-  ;; Recursively inspect AST nodes for URL safety, subresource manifest coverage, SVG hygiene,
-  ;; embed count, and node/depth limits. Hoists clamped limits & fast-paths passive nodes with zero NodeStepRes alloc!
+  ;; Prepend reversed child list with depth onto worklist for O(1)-stack pre-order traversal on Wasm32.
+  (def- push-audit-kids ((rev-cs (list ast/AmlNode)) (d i64) (work (list (pair ast/AmlNode i64))))
+      -> (list (pair ast/AmlNode i64))
+    (if (null rev-cs) work (push-audit-kids (cdr rev-cs) d (cons (cons (car rev-cs) d) work))))
+
+  ;; Audit one non-passive AST node (NK-LINK / NK-IMG / NK-SVG / NK-EMBED) and return updated findings/flags/embed count.
+  (def- audit-special-node ((nd ast/AmlNode) (k i64) (top u/Origin) (res-pol ResolvedPolicy) (apol AuditPolicy)
+                            (upol u/UrlPolicy) (max-e i64) (ep-cnt i64) (embed-cnt i64)
+                            (has-subres bool) (fs (list lim/SecFinding))) -> NodeStepRes
+    (let ((txt (ast/amlnode-text nd)))
+      (cond
+        ;; Passive link: validate URL, warn on homograph, block remote->aml:. Never auto-fetched.
+        ((fx= k (ast/NK-LINK))
+         (match (u/sec-url-parse txt upol)
+           ((res/Err e) (make-nodestepres (push-finding (lim/SEV-ERROR) "ERR_URL" e fs) has-subres embed-cnt))
+           ((res/Ok su)
+            (let ((fs1 (if (u/safeurl-homograph-warn su)
+                         (push-finding (lim/SEV-WARN) "WARN_HOMOGRAPH" (u/safeurl-host su) fs)
+                         fs)))
+              (if (and (fx= (u/safeurl-scheme-id su) (vs/SCHEME-AML))
+                       (not (fx= (u/origin-scheme-id top) (vs/SCHEME-AML))))
+                (make-nodestepres (push-finding (lim/SEV-CRITICAL) "ERR_SCHEME_DENIED" "remote link to aml: blocked" fs1)
+                                  has-subres embed-cnt)
+                (make-nodestepres fs1 has-subres embed-cnt))))))
+        ;; Image subresource: validate URL, mixed-content, and require explicit img_origins coverage.
+        ((fx= k (ast/NK-IMG))
+         (match (u/sec-url-parse txt upol)
+           ((res/Err e) (make-nodestepres (push-finding (lim/SEV-ERROR) "ERR_URL" e fs) t embed-cnt))
+           ((res/Ok su)
+            (match (u/sec-url-check-subresource top su upol)
+              ((res/Err e) (make-nodestepres (push-finding (lim/SEV-CRITICAL) "ERR_MIXED_CONTENT" e fs) t embed-cnt))
+              ((res/Ok _)
+               (if (fx= (u/safeurl-scheme-id su) (vs/SCHEME-DATA-IMG))
+                 (if (auditpolicy-allow-inline-data-img-in-pure apol)
+                   (make-nodestepres fs has-subres embed-cnt)
+                   (make-nodestepres fs t embed-cnt))
+                 (let ((orig-s (u/origin-to-str (u/safeurl-origin su))))
+                   (if (origin-in-list? orig-s (resolvedpolicy-img-origins res-pol))
+                     (make-nodestepres fs t embed-cnt)
+                     (make-nodestepres (push-finding (lim/SEV-CRITICAL) "ERR_UNDECLARED_ORIGIN"
+                                                     (cat "img origin not in caps img_origins: " orig-s) fs)
+                                       t embed-cnt)))))))))
+        ;; Inline SVG: strictly forbid external references.
+        ((fx= k (ast/NK-SVG))
+         (if (svg-has-external-ref? txt)
+           (make-nodestepres (push-finding (lim/SEV-CRITICAL) "ERR_SVG_EXT_REF" "external reference or script in inline SVG" fs)
+                             t embed-cnt)
+           (make-nodestepres fs has-subres embed-cnt)))
+        ;; Child embed: check embed count, policy index bounds, URL, mixed-content, and embed_origins coverage.
+        (t
+         (let ((ec1 (fx+ embed-cnt 1))
+               (ep-idx (ast/amlnode-aux-a nd)))
+           (cond
+             ((fx> ec1 max-e)
+              (make-nodestepres (push-finding (lim/SEV-ERROR) "ERR_LIMIT" "embed count exceeds max_embeds" fs) t ec1))
+             ((or (fx< ep-idx 0) (fx>= ep-idx ep-cnt))
+              (make-nodestepres (push-finding (lim/SEV-CRITICAL) "ERR_CAP_ESCALATION" "embed policy index out of bounds" fs) t ec1))
+             (t
+              (match (u/sec-url-parse txt upol)
+                ((res/Err e) (make-nodestepres (push-finding (lim/SEV-ERROR) "ERR_URL" e fs) t ec1))
+                ((res/Ok su)
+                 (match (u/sec-url-check-subresource top su upol)
+                   ((res/Err e) (make-nodestepres (push-finding (lim/SEV-CRITICAL) "ERR_MIXED_CONTENT" e fs) t ec1))
+                   ((res/Ok _)
+                    (let ((orig-s (u/origin-to-str (u/safeurl-origin su))))
+                      (if (not (origin-in-list? orig-s (resolvedpolicy-embed-origins res-pol)))
+                        (make-nodestepres (push-finding (lim/SEV-CRITICAL) "ERR_UNDECLARED_ORIGIN"
+                                                        (cat "embed origin not in caps embed_origins: " orig-s) fs)
+                                          t ec1)
+                        (make-nodestepres fs t ec1))))))))))))))
+
+  ;; Iterative pre-order AST audit worklist (O(1) stack under Wasm32 --wasm-no-tail-call).
+  (def- audit-work ((work (list (pair ast/AmlNode i64))) (top u/Origin) (res-pol ResolvedPolicy) (apol AuditPolicy)
+                    (upol u/UrlPolicy) (max-d i64) (max-n i64) (max-e i64) (ep-cnt i64)
+                    (node-cnt i64) (embed-cnt i64) (has-subres bool) (fs (list lim/SecFinding))) -> WalkRes
+    (if (null work)
+      (make-walkres fs has-subres node-cnt embed-cnt)
+      (let* ((item (car work)) (nd (car item)) (depth (cdr item)) (rest (cdr work)) (nc1 (fx+ node-cnt 1)))
+        (cond
+          ((fx> depth max-d)
+           (audit-work rest top res-pol apol upol max-d max-n max-e ep-cnt nc1 embed-cnt has-subres
+             (push-finding (lim/SEV-ERROR) "ERR_LIMIT" "AST depth exceeds max_depth" fs)))
+          ((fx> nc1 max-n)
+           (audit-work rest top res-pol apol upol max-d max-n max-e ep-cnt nc1 embed-cnt has-subres
+             (push-finding (lim/SEV-ERROR) "ERR_LIMIT" "AST node count exceeds max_nodes" fs)))
+          (t
+           (let ((k (ast/amlnode-kind nd)) (cs (ast/amlnode-children nd)))
+             (if (and (not (fx= k (ast/NK-LINK))) (not (fx= k (ast/NK-IMG)))
+                      (not (fx= k (ast/NK-SVG))) (not (fx= k (ast/NK-EMBED))))
+               (let ((w1 (if (null cs) rest (push-audit-kids (reverse cs) (fx+ depth 1) rest))))
+                 (audit-work w1 top res-pol apol upol max-d max-n max-e ep-cnt nc1 embed-cnt has-subres fs))
+               (let* ((st-res (audit-special-node nd k top res-pol apol upol max-e ep-cnt embed-cnt has-subres fs))
+                      (w1 (if (null cs) rest (push-audit-kids (reverse cs) (fx+ depth 1) rest))))
+                 (audit-work w1 top res-pol apol upol max-d max-n max-e ep-cnt nc1
+                   (nodestepres-embeds st-res) (nodestepres-has-subres st-res) (nodestepres-findings st-res))))))))))
+
+  ;; Entry wrapper preserving exact `audit-node` signature for `aml-sec-audit`.
   (def- audit-node ((nd ast/AmlNode) (top u/Origin) (res-pol ResolvedPolicy) (apol AuditPolicy)
                     (upol u/UrlPolicy) (max-d i64) (max-n i64) (max-e i64) (ep-cnt i64)
                     (depth i64) (node-cnt i64) (embed-cnt i64) (has-subres bool) (fs (list lim/SecFinding))) -> WalkRes
-    (let ((nc1 (fx+ node-cnt 1)))
-      (cond
-        ((fx> depth max-d)
-         (make-walkres (push-finding (lim/SEV-ERROR) "ERR_LIMIT" "AST depth exceeds max_depth" fs) has-subres nc1 embed-cnt))
-        ((fx> nc1 max-n)
-         (make-walkres (push-finding (lim/SEV-ERROR) "ERR_LIMIT" "AST node count exceeds max_nodes" fs) has-subres nc1 embed-cnt))
-        (t
-         (let ((k (ast/amlnode-kind nd)))
-           (if (and (not (fx= k (ast/NK-LINK))) (not (fx= k (ast/NK-IMG)))
-                    (not (fx= k (ast/NK-SVG))) (not (fx= k (ast/NK-EMBED))))
-             (let ((cs (ast/amlnode-children nd)))
-               (if (null cs)
-                 (make-walkres fs has-subres nc1 embed-cnt)
-                 (audit-children cs top res-pol apol upol max-d max-n max-e ep-cnt (fx+ depth 1)
-                                 nc1 embed-cnt has-subres fs)))
-             (let* ((txt (ast/amlnode-text nd))
-                    (st-res
-                      (cond
-                        ;; Passive link: validate URL, warn on homograph, block remote->aml:. Never auto-fetched.
-                        ((fx= k (ast/NK-LINK))
-                         (match (u/sec-url-parse txt upol)
-                           ((res/Err e) (make-nodestepres (push-finding (lim/SEV-ERROR) "ERR_URL" e fs) has-subres embed-cnt))
-                           ((res/Ok su)
-                            (let ((fs1 (if (u/safeurl-homograph-warn su)
-                                         (push-finding (lim/SEV-WARN) "WARN_HOMOGRAPH" (u/safeurl-host su) fs)
-                                         fs)))
-                              (if (and (fx= (u/safeurl-scheme-id su) (vs/SCHEME-AML))
-                                       (not (fx= (u/origin-scheme-id top) (vs/SCHEME-AML))))
-                                (make-nodestepres (push-finding (lim/SEV-CRITICAL) "ERR_SCHEME_DENIED" "remote link to aml: blocked" fs1)
-                                                  has-subres embed-cnt)
-                                (make-nodestepres fs1 has-subres embed-cnt))))))
-                        ;; Image subresource: validate URL, mixed-content, and require explicit img_origins coverage.
-                        ((fx= k (ast/NK-IMG))
-                         (match (u/sec-url-parse txt upol)
-                           ((res/Err e) (make-nodestepres (push-finding (lim/SEV-ERROR) "ERR_URL" e fs) t embed-cnt))
-                           ((res/Ok su)
-                            (match (u/sec-url-check-subresource top su upol)
-                              ((res/Err e) (make-nodestepres (push-finding (lim/SEV-CRITICAL) "ERR_MIXED_CONTENT" e fs) t embed-cnt))
-                              ((res/Ok _)
-                               (if (fx= (u/safeurl-scheme-id su) (vs/SCHEME-DATA-IMG))
-                                 (if (auditpolicy-allow-inline-data-img-in-pure apol)
-                                   (make-nodestepres fs has-subres embed-cnt)
-                                   (make-nodestepres fs t embed-cnt))
-                                 (let ((orig-s (u/origin-to-str (u/safeurl-origin su))))
-                                   (if (origin-in-list? orig-s (resolvedpolicy-img-origins res-pol))
-                                     (make-nodestepres fs t embed-cnt)
-                                     (make-nodestepres (push-finding (lim/SEV-CRITICAL) "ERR_UNDECLARED_ORIGIN"
-                                                                     (cat "img origin not in caps img_origins: " orig-s) fs)
-                                                       t embed-cnt)))))))))
-                        ;; Inline SVG: strictly forbid external references.
-                        ((fx= k (ast/NK-SVG))
-                         (if (svg-has-external-ref? txt)
-                           (make-nodestepres (push-finding (lim/SEV-CRITICAL) "ERR_SVG_EXT_REF" "external reference or script in inline SVG" fs)
-                                             t embed-cnt)
-                           (make-nodestepres fs has-subres embed-cnt)))
-                        ;; Child embed: check embed count, policy index bounds, URL, mixed-content, and embed_origins coverage.
-                        (t
-                         (let ((ec1 (fx+ embed-cnt 1))
-                               (ep-idx (ast/amlnode-aux-a nd)))
-                           (cond
-                             ((fx> ec1 max-e)
-                              (make-nodestepres (push-finding (lim/SEV-ERROR) "ERR_LIMIT" "embed count exceeds max_embeds" fs) t ec1))
-                             ((or (fx< ep-idx 0) (fx>= ep-idx ep-cnt))
-                              (make-nodestepres (push-finding (lim/SEV-CRITICAL) "ERR_CAP_ESCALATION" "embed policy index out of bounds" fs) t ec1))
-                             (t
-                              (match (u/sec-url-parse txt upol)
-                                ((res/Err e) (make-nodestepres (push-finding (lim/SEV-ERROR) "ERR_URL" e fs) t ec1))
-                                ((res/Ok su)
-                                 (match (u/sec-url-check-subresource top su upol)
-                                   ((res/Err e) (make-nodestepres (push-finding (lim/SEV-CRITICAL) "ERR_MIXED_CONTENT" e fs) t ec1))
-                                   ((res/Ok _)
-                                    (let ((orig-s (u/origin-to-str (u/safeurl-origin su))))
-                                      (if (not (origin-in-list? orig-s (resolvedpolicy-embed-origins res-pol)))
-                                        (make-nodestepres (push-finding (lim/SEV-CRITICAL) "ERR_UNDECLARED_ORIGIN"
-                                                                        (cat "embed origin not in caps embed_origins: " orig-s) fs)
-                                                          t ec1)
-                                        (make-nodestepres fs t ec1))))))))))))))
-               (audit-children (ast/amlnode-children nd) top res-pol apol upol max-d max-n max-e ep-cnt (fx+ depth 1)
-                               nc1 (nodestepres-embeds st-res) (nodestepres-has-subres st-res) (nodestepres-findings st-res)))))))))
-
-  ;; Audit sibling child list left-to-right.
-  (def- audit-children ((cs (list ast/AmlNode)) (top u/Origin) (res-pol ResolvedPolicy) (apol AuditPolicy)
-                        (upol u/UrlPolicy) (max-d i64) (max-n i64) (max-e i64) (ep-cnt i64)
-                        (depth i64) (nc i64) (ec i64) (has-subres bool) (fs (list lim/SecFinding)))
-      -> WalkRes
-    (if (null cs)
-      (make-walkres fs has-subres nc ec)
-      (let ((r (audit-node (car cs) top res-pol apol upol max-d max-n max-e ep-cnt depth nc ec has-subres fs)))
-        (audit-children (cdr cs) top res-pol apol upol max-d max-n max-e ep-cnt depth (walkres-nodes r) (walkres-embeds r)
-                        (walkres-has-subres r) (walkres-findings r)))))
+    (audit-work (list (cons nd depth)) top res-pol apol upol max-d max-n max-e ep-cnt node-cnt embed-cnt has-subres fs))
 
   ;; Check whether an origin list contains any non-:same-origin URL.
   (def- has-non-so? ((xs (list str))) -> bool
