@@ -1110,44 +1110,59 @@
             "ALL_TESTS_PASSED" t1)
           t1))))))
 
-;; Build one strict pure suite for wasm32-wasip1 at -O1 and -O2 and run both under Node WASI when available.
-(def run-pure-wasm32 (repo-dir alien tmp-dir name file tally) (!io !fs !exec)
+;; Build one strict pure suite for wasm32-wasip1 at -O1 and -O2 with extra compiler flags and run under Node WASI.
+(def run-pure-wasm32-opts (repo-dir alien tmp-dir name file extra-flags suffix tag tally) (!io !fs !exec)
   (if (pkg-fast-p) tally
     (let ((node (sh/sys-which "node")))
       (if (null node)
         (progn
-          (print (cat "[SKIP] " name " wasm32 -O1/-O2: node not found"))
+          (print (cat "[SKIP] " name " wasm32" suffix " -O1/-O2: node not found"))
           tally)
         (let* ((src (read-file (sh/path-join repo-dir file)))
                (wrap (cat (s/replace-all src "(def main () -> str" "(def wasm-test-main () -> str")
                           "\n(def main () -> i64 !io (progn (print (wasm-test-main)) 0))\n"))
-               (wsrc (sh/path-join tmp-dir (cat name "_wasi.aln")))
+               (wsrc (sh/path-join tmp-dir (cat name tag "_wasi.aln")))
                (runner (sh/path-join tmp-dir "run_wasi.cjs"))
-               (w1 (sh/path-join tmp-dir (cat name "_w1.wasm")))
-               (w2 (sh/path-join tmp-dir (cat name "_w2.wasm")))
+               (w1 (sh/path-join tmp-dir (cat name tag "_w1.wasm")))
+               (w2 (sh/path-join tmp-dir (cat name tag "_w2.wasm")))
                (_w1 (write-file wsrc wrap))
                (_w2 (write-file runner
                       (cat "const fs=require('node:fs'),{WASI}=require('node:wasi'),p=process.argv[2];"
                            "const w=new WASI({version:'preview1',args:[p],env:{}});"
                            "WebAssembly.instantiate(fs.readFileSync(p),w.getImportObject())"
-                           ".then(({instance})=>{process.exitCode=w.start(instance)||0;})"
+                           ".then(({instance})=>{const rc=w.start(instance)||0;const e=instance.exports;"
+                           "const lp=e.alien_last_error?e.alien_last_error():0;"
+                           "if(lp){const m=new Uint8Array(e.memory.buffer);"
+                           "console.error(new TextDecoder().decode(m.subarray(lp,m.indexOf(0,lp))));process.exit(2);}"
+                           "process.exitCode=rc;})"
                            ".catch(e=>{console.error(e&&e.message?e.message:e);process.exit(3);});\n")))
-               (t1 (run-marker-check repo-dir (cat name " build wasm32 -O1")
-                     (list alien "-O1" "--target" "wasm32-wasip1" "--strict-types" "--caps" "io"
-                           "--lib-dir" "lib" "--file" wsrc "--out-obj" w1)
+               (t1 (run-marker-check repo-dir (cat name " build wasm32" suffix " -O1")
+                     (append (list alien "-O1" "--target" "wasm32-wasip1")
+                             (append extra-flags
+                                     (list "--strict-types" "--caps" "io" "--lib-dir" "lib" "--file" wsrc "--out-obj" w1)))
                      nil nil tally))
                (t2 (if (sh/file-p w1)
-                     (run-marker-check repo-dir (cat name " wasm32 -O1 (node wasi)") (list node runner w1)
+                     (run-marker-check repo-dir (cat name " wasm32" suffix " -O1 (node wasi)") (list node runner w1)
                        nil "ALL_TESTS_PASSED" t1)
                      t1))
-               (t3 (run-marker-check repo-dir (cat name " build wasm32 -O2")
-                     (list alien "-O2" "--target" "wasm32-wasip1" "--strict-types" "--caps" "io"
-                           "--lib-dir" "lib" "--file" wsrc "--out-obj" w2)
+               (t3 (run-marker-check repo-dir (cat name " build wasm32" suffix " -O2")
+                     (append (list alien "-O2" "--target" "wasm32-wasip1")
+                             (append extra-flags
+                                     (list "--strict-types" "--caps" "io" "--lib-dir" "lib" "--file" wsrc "--out-obj" w2)))
                      nil nil t2)))
           (if (sh/file-p w2)
-            (run-marker-check repo-dir (cat name " wasm32 -O2 (node wasi)") (list node runner w2)
+            (run-marker-check repo-dir (cat name " wasm32" suffix " -O2 (node wasi)") (list node runner w2)
               nil "ALL_TESTS_PASSED" t3)
             t3))))))
+
+;; Build one strict pure suite for wasm32-wasip1 at -O1 and -O2 and run both under Node WASI when available.
+(def run-pure-wasm32 (repo-dir alien tmp-dir name file tally) (!io !fs !exec)
+  (run-pure-wasm32-opts repo-dir alien tmp-dir name file nil "" "" tally))
+
+;; Build one strict pure suite for wasm32-wasip1 with --wasm-compact --wasm-no-tail-call at -O1 and -O2.
+(def run-pure-wasm32-compact (repo-dir alien tmp-dir name file tally) (!io !fs !exec)
+  (run-pure-wasm32-opts repo-dir alien tmp-dir name file (list "--wasm-compact" "--wasm-no-tail-call")
+    " compact/no-tail-call" "_cmp" tally))
 
 ;; Runs each case function of fns under qemu-aarch64 against one strict pure aarch64-linux -O2 build of file, requiring
 ;; marker ([SKIP] without qemu-aarch64).
@@ -2371,9 +2386,9 @@
     (run-modes repo-dir alien "graphql bombs < 5 ms, cycle ring < 15 ms and parse/print throughput" "tests/graphql_dos_time.aln"
       (list "--strict-types" "--caps" "io") "GQL_DOS_OK" (list 'o1 'o2))))
 
-;; Section asn1: strict zero-capability conformance on both targets, native throughput and rejection budgets, and the
-;; ExtendedKeyUsage heap bound (each tests/asn1_mem_test.aln case in its own process, PEAK_LIVE <= 96 MiB).
-(def run-asn1 ((repo-dir str) (alien str) (tmp-dir str) (tally (pair i64 i64))) -> (pair i64 i64) (!io !fs-ro !exec)
+;; Section asn1: strict zero-capability conformance on x86-64, AArch64, and Wasm32 compact/no-tail-call,
+;; native throughput and rejection budgets, and the ExtendedKeyUsage heap bound (PEAK_LIVE <= 96 MiB).
+(def run-asn1 ((repo-dir str) (alien str) (tmp-dir str) (tally (pair i64 i64))) -> (pair i64 i64) (!io !fs !fs-ro !exec)
   (->> tally
     (run-marker-check repo-dir "asn1 compiles with --caps none --strict-types -O2"
       (list alien "--caps" "none" "--strict-types" "-O2" "--lib-dir" "lib" "--file" "lib/asn1.aln"
@@ -2381,6 +2396,7 @@
     (run-modes repo-dir alien "asn1 --strict-types --caps none" "tests/asn1_test.aln"
       (list "--strict-types" "--caps" "none") "ALL_TESTS_PASSED" (all-modes))
     (run-pure-a64 repo-dir alien tmp-dir "asn1" "tests/asn1_test.aln")
+    (run-pure-wasm32-compact repo-dir alien tmp-dir "asn1" "tests/asn1_test.aln")
     (run-modes repo-dir alien "asn1 50k mixed rounds in <100 ms and each bomb in <1 ms" "tests/asn1_scale_test.aln"
       (list "--strict-types" "--caps" "io") "ASN1_SCALE_OK" (list 'o2))
     (run-modes repo-dir alien "asn1_mem EKU budget boundary and oid-decode cap" "tests/asn1_mem_test.aln"

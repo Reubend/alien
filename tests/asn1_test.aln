@@ -306,8 +306,159 @@
         ((r/None) nil))
       errors)))
 
+;; Wrap body in one canonical DER TLV with definite length up to 65,535 octets.
+(def- wrap-der-tlv ((tag i64) (body str)) -> str
+  (let ((n (len body)))
+    (cond
+      ((fx< n 128) (cat (bytes-byte tag) (bytes-byte n) body))
+      ((fx< n 256) (cat (bytes-byte tag) (bytes-byte 129) (bytes-byte n) body))
+      (t (cat (bytes-byte tag) (bytes-byte 130) (bytes-byte (fxshr n 8)) (bytes-byte (fxand n 255)) body)))))
+
+;; Wrap inner bytes in d canonical DER SEQUENCE headers.
+(def- wrap-der-seq-bytes ((d i64) (inner str)) -> str
+  (if (fx<= d 0) inner (wrap-der-seq-bytes (fx- d 1) (wrap-der-tlv 48 inner))))
+
+;; Wrap cur in d constructed SEQUENCE nodes and encode with explicit options.
+(def- (encode-seq-nested-opts a c) ((d i64) (cur a) (opts c)) -> (r/Option str)
+  (if (fx<= d 0) (a/der-encode-opts cur opts)
+    (match (a/asn1-constructed 0 16 (list cur))
+      ((r/Some next) (encode-seq-nested-opts (fx- d 1) next opts))
+      ((r/None) (r/None)))))
+
+;; Wrap cur in d constructed SEQUENCE nodes and encode with default options.
+(def- (encode-seq-nested a) ((d i64) (cur a)) -> (r/Option str)
+  (if (fx<= d 0) (a/der-encode cur)
+    (match (a/asn1-constructed 0 16 (list cur))
+      ((r/Some next) (encode-seq-nested (fx- d 1) next))
+      ((r/None) (r/None)))))
+
+;; Wrap hi and lo in d SEQUENCE nodes, place (hi lo) in a DER SET OF, and encode canonically.
+(def- (encode-set-nested a b) ((d i64) (hi a) (lo b)) -> (r/Option str)
+  (if (fx<= d 0)
+    (match (a/asn1-constructed 0 17 (list hi lo))
+      ((r/Some root) (a/der-encode root))
+      ((r/None) (r/None)))
+    (match (a/asn1-constructed 0 16 (list hi))
+      ((r/Some hi2)
+       (match (a/asn1-constructed 0 16 (list lo))
+         ((r/Some lo2) (encode-set-nested (fx- d 1) hi2 lo2))
+         ((r/None) (r/None))))
+      ((r/None) (r/None)))))
+
+;; Wrap hi and lo in d SEQUENCE nodes, tag them [t1] and [t2] in a SET, and encode with opts.
+(def- (encode-set-fields-nested a b c) ((d i64) (hi a) (lo b) (t1 i64) (t2 i64) (opts c)) -> (r/Option str)
+  (if (fx<= d 0)
+    (match (a/asn1-constructed 2 t1 (list hi))
+      ((r/Some c1)
+       (match (a/asn1-constructed 2 t2 (list lo))
+         ((r/Some c2)
+          (match (a/asn1-constructed 0 17 (list c1 c2))
+            ((r/Some root) (a/der-encode-opts root opts))
+            ((r/None) (r/None))))
+         ((r/None) (r/None))))
+      ((r/None) (r/None)))
+    (match (a/asn1-constructed 0 16 (list hi))
+      ((r/Some hi2)
+       (match (a/asn1-constructed 0 16 (list lo))
+         ((r/Some lo2) (encode-set-fields-nested (fx- d 1) hi2 lo2 t1 t2 opts))
+         ((r/None) (r/None))))
+      ((r/None) (r/None)))))
+
+;; Verify O(1)-stack DER SEQUENCE decode and encode at depths 127, 128 (accept) and 129 (reject).
+(def- deep-seq-cases ((errors (list str))) -> (list str)
+  (let* ((null-der (hex-bytes "0500"))
+         (empty-seq (hex-bytes "3000"))
+         (blob127 (wrap-der-seq-bytes 126 null-der))
+         (blob128 (wrap-der-seq-bytes 127 null-der))
+         (blob129 (wrap-der-seq-bytes 128 null-der))
+         (empty128 (wrap-der-seq-bytes 127 empty-seq))
+         (empty129 (wrap-der-seq-bytes 128 empty-seq))
+         (nonmin128 (wrap-der-seq-bytes 126 (hex-bytes "3081020500")))
+         (leaf (r/some-val (a/asn1-primitive 0 5 "")))
+         (cap127 (r/some-val (a/asn1opts-with-max-depth (a/asn1-opts) 127)))
+         (rt127 (match (a/der-decode blob127) ((r/Some nd) (equal (a/der-encode nd) (r/Some blob127))) ((r/None) nil)))
+         (rt128 (match (a/der-decode blob128) ((r/Some nd) (equal (a/der-encode nd) (r/Some blob128))) ((r/None) nil)))
+         (rt-empty128 (match (a/der-decode empty128) ((r/Some nd) (equal (a/der-encode nd) (r/Some empty128))) ((r/None) nil))))
+    (->> errors
+      (check "depth-127 SEQUENCE decode/encode round-trip" (and rt127 (equal (encode-seq-nested 126 leaf) (r/Some blob127))))
+      (check "depth-128 SEQUENCE decode/encode round-trip" (and rt128 (equal (encode-seq-nested 127 leaf) (r/Some blob128))))
+      (check "depth-128 empty-leaf SEQUENCE accept, depth-129 reject" (and rt-empty128 (r/none-p (a/der-decode empty129))))
+      (check "depth-129 SEQUENCE decode and encode reject" (and (r/none-p (a/der-decode blob129)) (r/none-p (encode-seq-nested 128 leaf))))
+      (check "explicit max-depth 127 boundary"
+        (and (r/some-p (a/der-decode-opts blob127 cap127)) (equal (encode-seq-nested-opts 126 leaf cap127) (r/Some blob127))
+             (r/none-p (a/der-decode-opts blob128 cap127)) (r/none-p (encode-seq-nested-opts 127 leaf cap127))))
+      (check "depth-128 strict truncation, trailing byte, and non-minimal length rejection"
+        (and (r/none-p (a/der-decode (sub blob128 0 (fx- (len blob128) 1))))
+             (r/none-p (a/der-decode (cat blob128 (bytes-byte 0))))
+             (r/none-p (a/der-decode nonmin128)))))))
+
+;; Verify equal-length deep SET OF canonical ordering at total depths 127, 128 (accept) and 129 (reject),
+;; plus multi-child sibling-stack ordering and fields mode at depth 128.
+(def- deep-set-cases ((errors (list str))) -> (list str)
+  (let* ((hi-leaf (r/some-val (a/asn1-primitive 0 4 (bytes-byte 1))))
+         (lo-leaf (r/some-val (a/asn1-primitive 0 4 (bytes-byte 0))))
+         (hi-b (hex-bytes "040101")) (lo-b (hex-bytes "040100"))
+         (s127-lo (wrap-der-seq-bytes 125 lo-b)) (s127-hi (wrap-der-seq-bytes 125 hi-b))
+         (set127 (wrap-der-tlv 49 (cat s127-lo s127-hi))) (set127-bad (wrap-der-tlv 49 (cat s127-hi s127-lo)))
+         (s128-lo (wrap-der-seq-bytes 126 lo-b)) (s128-hi (wrap-der-seq-bytes 126 hi-b))
+         (set128 (wrap-der-tlv 49 (cat s128-lo s128-hi))) (set128-bad (wrap-der-tlv 49 (cat s128-hi s128-lo)))
+         (set129 (wrap-der-tlv 49 (cat (wrap-der-seq-bytes 127 lo-b) (wrap-der-seq-bytes 127 hi-b))))
+         (same-node (r/some-val (a/asn1-constructed 0 16 (list (r/some-val (a/asn1-primitive 0 4 "a"))))))
+         (diff-hi (r/some-val (a/asn1-constructed 0 16 (list (r/some-val (a/asn1-primitive 0 4 "x"))))))
+         (diff-lo (r/some-val (a/asn1-constructed 0 16 (list (r/some-val (a/asn1-primitive 0 4 "w"))))))
+         (pair-hi (r/some-val (a/asn1-constructed 0 16 (list same-node diff-hi))))
+         (pair-lo (r/some-val (a/asn1-constructed 0 16 (list same-node diff-lo))))
+         (m-lo (wrap-der-seq-bytes 124 (wrap-der-tlv 48 (cat (hex-bytes "3003040161") (hex-bytes "3003040177")))))
+         (m-hi (wrap-der-seq-bytes 124 (wrap-der-tlv 48 (cat (hex-bytes "3003040161") (hex-bytes "3003040178")))))
+         (mset128 (wrap-der-tlv 49 (cat m-lo m-hi))) (mset128-bad (wrap-der-tlv 49 (cat m-hi m-lo)))
+         (fields (r/some-val (a/asn1opts-with-set-order (a/asn1-opts) 'fields)))
+         (f-want (wrap-der-tlv 49 (cat (wrap-der-tlv 160 (wrap-der-seq-bytes 125 lo-b))
+                                       (wrap-der-tlv 161 (wrap-der-seq-bytes 125 hi-b))))))
+    (->> errors
+      (check "depth-127 SET OF canonical encode/decode and out-of-order reject"
+        (and (equal (encode-set-nested 125 hi-leaf lo-leaf) (r/Some set127))
+             (match (a/der-decode set127) ((r/Some nd) (equal (a/der-encode nd) (r/Some set127))) ((r/None) nil))
+             (r/none-p (a/der-decode set127-bad))))
+      (check "depth-128 SET OF canonical encode/decode and out-of-order reject"
+        (and (equal (encode-set-nested 126 hi-leaf lo-leaf) (r/Some set128))
+             (match (a/der-decode set128) ((r/Some nd) (equal (a/der-encode nd) (r/Some set128))) ((r/None) nil))
+             (r/none-p (a/der-decode set128-bad))))
+      (check "depth-129 SET OF encode and decode reject"
+        (and (r/none-p (encode-set-nested 127 hi-leaf lo-leaf)) (r/none-p (a/der-decode set129))))
+      (check "depth-128 multi-child SET OF sibling-stack canonical order"
+        (and (equal (encode-set-nested 124 pair-hi pair-lo) (r/Some mset128))
+             (match (a/der-decode mset128) ((r/Some nd) (equal (a/der-encode nd) (r/Some mset128))) ((r/None) nil))
+             (r/none-p (a/der-decode mset128-bad))))
+      (check "depth-128 SET fields mode tag order and duplicate reject"
+        (and (equal (encode-set-fields-nested 125 hi-leaf lo-leaf 1 0 fields) (r/Some f-want))
+             (match (a/der-decode-opts f-want fields)
+               ((r/Some nd) (equal (a/der-encode-opts nd fields) (r/Some f-want))) ((r/None) nil))
+             (r/none-p (encode-set-fields-nested 125 hi-leaf lo-leaf 0 0 fields)))))))
+
+;; Verify deep AlgorithmIdentifier equality in x509-parse and forged non-Der/improper-tail rejection.
+(def- deep-x509-and-forged-cases ((errors (list str))) -> (list str)
+  (let* ((param-a (wrap-der-seq-bytes 120 (hex-bytes "0500")))
+         (param-b (wrap-der-seq-bytes 120 (hex-bytes "010100")))
+         (alg-a (wrap-der-tlv 48 (cat (hex-bytes "06032a0304") param-a)))
+         (alg-b (wrap-der-tlv 48 (cat (hex-bytes "06032a0304") param-b)))
+         (name (hex-bytes "300c310a300806035504030c0161"))
+         (validity (hex-bytes "301e170d3236313230353139333930365a170d3236313230373139333930365a"))
+         (spki (cat (hex-bytes "302a300506032b6570032100") (fill (bytes-byte 0) 32)))
+         (tbs (wrap-der-tlv 48 (cat (hex-bytes "020101") alg-a name validity name spki)))
+         (sig (cat (hex-bytes "034100") (fill (bytes-byte 0) 64)))
+         (cert-ok (wrap-der-tlv 48 (cat tbs alg-a sig)))
+         (cert-bad (wrap-der-tlv 48 (cat tbs alg-b sig)))
+         (bad-elem (parse-lisp "#(__struct_asn1/der 0 16 (42))"))
+         (bad-nested-tail (parse-lisp "#(__struct_asn1/der 0 16 (#(__struct_asn1/der 0 16 (#(__struct_asn1/der 0 5 \"\"))) . 4))")))
+    (->> errors
+      (check "deep AlgorithmIdentifier equality in x509-parse (O(1) stack)"
+        (and (r/some-p (a/x509-parse cert-ok)) (r/none-p (a/x509-parse cert-bad))))
+      (check "forged non-Der child and nested improper tail rejected without trap"
+        (and (r/none-p (a/der-encode bad-elem)) (r/none-p (a/der-encode bad-nested-tail)))))))
+
 ;; Run all zero-capability conformance and forged-input tests.
 (def main () -> str
-  (let ((errors (->> nil wire-suite extra-types integer-cases ordering-cases oid-cases deep-oid-cases forged-cases
+  (let ((errors (->> nil wire-suite extra-types integer-cases ordering-cases oid-cases deep-oid-cases
+                    deep-seq-cases deep-set-cases deep-x509-and-forged-cases forged-cases
                     forged-x509-lists forged-basic-cases dns-length-cases bounds pem-cases cert-cases)))
     (if (null errors) "ALL_TESTS_PASSED" (cat "FAIL: " (string-join (reverse errors) ", ")))))
