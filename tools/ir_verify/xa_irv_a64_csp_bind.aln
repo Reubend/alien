@@ -554,8 +554,10 @@
     ((eq (car x) 'k) (fx= (fxand (cdr x) 7) 0))
     ((eq (car x) 'csel) (and (xav-a64-csp-tag0-p (nth 1 x) gcs) (xav-a64-csp-tag0-p (nth 2 x) gcs)))
     ((member (car x) '(v w))
-     (and (pairp (xav-a64-csp-tnames x))
-          (xav-list-fold (lambda ((acc bool) nm) -> bool (and acc (eq (get-or gcs nm nil) 'tag0))) t (xav-a64-csp-tnames x))))
+     (let ((ns (xav-a64-csp-tnames x)))
+       (and (pairp ns)
+            (xav-list-fold (lambda ((acc bool) nm) -> bool (or acc (eq (get-or gcs nm nil) 'tag0))) nil ns)
+            (xav-list-fold (lambda ((acc bool) nm) -> bool (and acc (not (member (get-or gcs nm nil) '(t b1))))) t ns))))
     (t nil)))
 
 ;; Step pure tag-000-preserving bitwise/multiply-add ops (`orr-r`, `eor-r`, `and-r`, `madd`, `msub`, `neg-r`, `lslv`)
@@ -1142,10 +1144,14 @@
     ((and (pairp x) (eq (car x) 'e) (fx>= (cdr x) 19) (fx<= (cdr x) 22)) t)
     ((and (pairp x) (eq (car x) 'csel))
      (or (xav-a64-csp-ptr-src-p (nth 1 x) vt gcs) (xav-a64-csp-ptr-src-p (nth 2 x) vt gcs)))
-    ((and (pairp (xav-a64-csp-tnames x)) (not (xav-a64-csp-fxk-p x gcs)))
+    ((and (pairp (xav-a64-csp-tnames x)) (not (eq (car x) 'f0)))
      (if (mapp vt)
-       (xav-list-fold (lambda ((acc bool) nm) -> bool (or acc (equal (get-or vt nm "val") "val"))) nil (xav-a64-csp-tnames x))
-       t))
+       (xav-list-fold
+         (lambda ((acc bool) nm) -> bool
+           (let ((g (get-or gcs nm nil)))
+             (or acc (eq g t) (and (equal (get-or vt nm "val") "val") (not (member g '(b1 tag0)))))))
+         nil (xav-a64-csp-tnames x))
+       (not (xav-a64-csp-fxk-p x gcs))))
     (t nil)))
 
 ;; True when joining `x` with an unknown/non-GC-safe token must preserve pointer staleness as `dp`.
@@ -1155,7 +1161,9 @@
     ((and (pairp x) (eq (car x) 'e) (fx>= (cdr x) 19) (fx<= (cdr x) 22)) t)
     ((and (pairp x) (eq (car x) 'csel))
      (or (xav-a64-csp-dp-join-p (nth 1 x) gcs) (xav-a64-csp-dp-join-p (nth 2 x) gcs)))
-    ((pairp (xav-a64-csp-tnames x)) (and (not (xav-a64-csp-fxk-p x gcs)) (xav-a64-csp-gc-safe-p x gcs)))
+    ((pairp (xav-a64-csp-tnames x))
+     (and (not (eq (car x) 'f0))
+          (xav-list-fold (lambda ((acc bool) nm) -> bool (or acc (eq (get-or gcs nm nil) t))) nil (xav-a64-csp-tnames x))))
     (t nil)))
 
 ;; True when any GPR in bitmask `m` (from `r`) holds a pointer-bearing token in `st`.

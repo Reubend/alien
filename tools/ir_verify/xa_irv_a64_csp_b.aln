@@ -200,8 +200,10 @@
                 (acc0 (if (fixnump kw) (cons (cons (cons 'k kw) (cons 'w tp)) acc) acc)))
            (cond
              ((and (not (fx= sl -1)) (has (at ax 8) tp))
-              (let ((a1 (cons (cons sl (cons (cons 'c (at ax 8)) (cons 'w tp)))
-                              (cons (cons sl (cons (cons 'v fa) (cons 'v tp))) (cons (cons sl (cons (cons 'w fa) (cons 'w tp))) acc0)))))
+              (let* ((gt (get (at ax 8) tp))
+                     (ck (cond ((eq gt 'tag0) 'c0) ((eq gt 'b1) 'cf) (t 'c)))
+                     (a1 (cons (cons sl (cons (cons ck (at ax 8)) (cons 'w tp)))
+                               (cons (cons sl (cons (cons 'v fa) (cons 'v tp))) (cons (cons sl (cons (cons 'w fa) (cons 'w tp))) acc0)))))
                 (if uniq (cons (cons (cons 'v fa) (cons 'v tp)) (cons (cons (cons 'w fa) (cons 'w tp)) a1)) a1)))
              ((not (fx= sl -1))
               (let ((a1 (cons (cons sl (cons (cons 'v fa) (cons 'v tp))) (cons (cons sl (cons (cons 'w fa) (cons 'w tp))) acc0))))
