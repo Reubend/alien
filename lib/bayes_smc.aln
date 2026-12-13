@@ -240,6 +240,10 @@
             (b2# (u64-fix (u64-shr (u64-xor c2# (u64-shr c2# 31)) 4))))
        (f64* (f64sqrt (f64* -2.0 (m/log (bits-unif-m b1#)))) (m/cos (f64* 6.283185307179586 (bits-unif-m b2#))))))
 
+  ;; PWF-eligible 4-lane vector writer (zero rt_fbip_f64_vec_set in walk4!).
+  (def- fill4! ((out !f64-vec) (a0 f64) (a1 f64) (a2 f64) (a3 f64)) -> !f64-vec
+    (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out 0 a0) 1 a1) 2 a2) 3 a3))
+
   ;; Fast 4D Gaussian random-walk proposal keeping SplitMix64 state in one raw u64 register across all 8 words.
   (def- walk4! ((x f64-vec) (scale f64) (h i64) (l i64)) -> (values f64-vec i64 i64)
     (let* ((z0 (u64-or (u64-shl h 32) l))
@@ -254,7 +258,7 @@
            (q3 (f64+ (f64-vec-ref x 3) (f64* scale (sm-norm-u64 z7 z8))))
            (h2 (u64-fix (u64-shr z9 32))) (l2 (u64-fix (u64-and z9 4294967295))))
       (if (f64= (f64+ (f64+ (f64- q0 q0) (f64- q1 q1)) (f64+ (f64- q2 q2) (f64- q3 q3))) 0.0)
-        (values (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 4 0.0) 0 q0) 1 q1) 2 q2) 3 q3) h2 l2)
+        (values (fill4! (f64-vec-make 4 0.0) q0 q1 q2 q3) h2 l2)
         (values (f64-vec-make 0 0.0) h2 l2))))
 
   ;; Applies left random-walk moves to x, each consuming 2n proposal words plus one accept word whatever the

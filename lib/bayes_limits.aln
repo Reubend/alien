@@ -132,8 +132,8 @@
       (f64* (f64sqrt (f64* -2.0 (m/log (bits-unif-m b1))))
         (m/cos (f64* 6.283185307179586 (bits-unif-m b2))))))
 
-  ;; Fills normals i..n-1 in one pass using native u64 ALU while carrying fixnum limbs (h, l).
-  (def- normal-fill! ((h i64) (l i64) (i i64) (n i64) (out !f64-vec)) -> (pair f64-vec BayesRng)
+  ;; Fills normals i..n-1 in one pass using native u64 ALU (out param-0 __pwf).
+  (def- normal-fill! ((out !f64-vec) (h i64) (l i64) (i i64) (n i64)) -> (pair f64-vec BayesRng)
     (if (fx>= i n)
       (cons out (make-bayesrng h l))
       (let* ((z1 (u64+ (hl-u64 h l) 11400714819323198485))
@@ -143,15 +143,15 @@
              (b2 (as-fix (u64-shr (sm-mix-u64 z2) 4)))
              (v (f64* (f64sqrt (f64* -2.0 (m/log (bits-unif-m b1))))
                   (m/cos (f64* 6.283185307179586 (bits-unif-m b2))))))
-        (normal-fill! h2 l2 (fx+ i 1) n (f64-vec-set out i v)))))
+        (normal-fill! (f64-vec-set out i v) h2 l2 (fx+ i 1) n))))
 
   ;; Draws n standard normals with no per-draw allocation, advancing state by 2n words.
   (def rng-normal-vec ((s BayesRng) (n int)) -> (pair f64-vec BayesRng)
     (let ((m0 (if (in-range? n 1 33554432) (as-fix n) 0)))
-      (normal-fill! (bayesrng-hi s) (bayesrng-lo s) 0 m0 (f64-vec-make m0 0.0))))
+      (normal-fill! (f64-vec-make m0 0.0) (bayesrng-hi s) (bayesrng-lo s) 0 m0)))
 
-  ;; Fills x[i] + a * z_i for lanes i..n-1 using native u64 SplitMix64 ALU.
-  (def- normal-axpy! ((x f64-vec) (a f64) (h i64) (l i64) (i i64) (n i64) (out !f64-vec)) -> (pair f64-vec BayesRng)
+  ;; Fills x[i] + a * z_i for lanes i..n-1 using native u64 SplitMix64 ALU (out param-0 __pwf).
+  (def- normal-axpy! ((out !f64-vec) (x f64-vec) (a f64) (h i64) (l i64) (i i64) (n i64)) -> (pair f64-vec BayesRng)
     (if (fx>= i n)
       (cons out (make-bayesrng h l))
       (let* ((z1 (u64+ (hl-u64 h l) 11400714819323198485))
@@ -161,29 +161,28 @@
              (b2 (as-fix (u64-shr (sm-mix-u64 z2) 4)))
              (v (f64* (f64sqrt (f64* -2.0 (m/log (bits-unif-m b1))))
                   (m/cos (f64* 6.283185307179586 (bits-unif-m b2))))))
-        (normal-axpy! x a h2 l2 (fx+ i 1) n (f64-vec-set out i (f64+ (f64-vec-ref x i) (f64* a v)))))))
+        (normal-axpy! (f64-vec-set out i (f64+ (f64-vec-ref x i) (f64* a v))) x a h2 l2 (fx+ i 1) n))))
 
   ;; Gaussian random-walk proposal x + a * z with one standard normal per lane, consuming two words per lane.
   (def rng-normal-axpy ((x f64-vec) (a f64) (s BayesRng)) -> (pair f64-vec BayesRng)
     (let ((n (len x)))
-      (normal-axpy! x a (bayesrng-hi s) (bayesrng-lo s) 0 n (f64-vec-make n 0.0))))
+      (normal-axpy! (f64-vec-make n 0.0) x a (bayesrng-hi s) (bayesrng-lo s) 0 n)))
 
-  ;; Fills a fresh vector without contracting scalar floating-point operations.
-  (def- axpy! ((x f64-vec) (y f64-vec) (a f64) (i i64) (n i64) (out !f64-vec)) -> f64-vec
+  ;; Fills a fresh vector without contracting scalar floating-point operations (out param-0 -> 256-bit AVX2).
+  (def- axpy! ((out !f64-vec) (x f64-vec) (y f64-vec) (a f64) (i i64) (n i64)) -> f64-vec
     (if (fx>= i n) out
-      (axpy! x y a (fx+ i 1) n
-        (f64-vec-set out i (f64+ (f64-vec-ref x i) (f64* a (f64-vec-ref y i)))))))
+      (axpy! (f64-vec-set out i (f64+ (f64-vec-ref x i) (f64* a (f64-vec-ref y i)))) x y a (fx+ i 1) n)))
 
   ;; Forms a linear combination for validated equal-size workspace vectors.
   (def axpy ((x f64-vec) (y f64-vec) (a f64)) -> f64-vec
-    (let ((n (len x))) (axpy! x y a 0 n (f64-vec-make n 0.0))))
+    (let ((n (len x))) (axpy! (f64-vec-make n 0.0) x y a 0 n)))
 
-  ;; Copies a validated row into a chain's or particle bank's affine output.
-  (def- store-loop! ((x f64-vec) (base i64) (i i64) (n i64) (out !f64-vec)) -> !f64-vec
+  ;; Copies a validated row into a chain's or particle bank's affine output (out param-0 __pwf).
+  (def- store-loop! ((out !f64-vec) (x f64-vec) (base i64) (i i64) (n i64)) -> !f64-vec
     (if (fx>= i n) out
-      (store-loop! x base (fx+ i 1) n (f64-vec-set out (fx+ base i) (f64-vec-ref x i)))))
+      (store-loop! (f64-vec-set out (fx+ base i) (f64-vec-ref x i)) x base (fx+ i 1) n)))
 
   ;; Copies a packed row into a preflighted affine buffer, ignoring invalid offsets.
   (def store! ((x f64-vec) (base int) (out !f64-vec)) -> !f64-vec
     (let ((n (len x)))
-      (if (in-range? base 0 (fx- (len out) n)) (store-loop! x (as-fix base) 0 n out) out))))
+      (if (in-range? base 0 (fx- (len out) n)) (store-loop! out x (as-fix base) 0 n) out))))

@@ -179,18 +179,45 @@
        (f64= (f64+ (f64+ (f64+ (f64- ,a1 ,a1) (f64- ,b1 ,b1)) (f64+ (f64- ,a2 ,a2) (f64- ,b2 ,b2)))
                (f64+ (f64- ,a3 ,a3) (f64- ,b3 ,b3))) 0.0)))
 
-  ;; Fast leaf-leaf merge (50% of all NUTS merges): when lm=lp=rl and rm=rp=rr, all three turn tests coincide identically.
-  (def- rho-turn1! ((rl f64-vec) (rr f64-vec) (v f64-vec) (out !f64-vec) (i i64) (n i64)
-                    (a1 f64) (b1 f64)) -> f64-vec
-    (if (fx>= i n)
-      (if (and (f64> a1 0.0) (f64> b1 0.0) (f64= (f64+ (f64- a1 a1) (f64- b1 b1)) 0.0)) out (f64-vec-make 0 0.0))
-      (let* ((w (f64-vec-ref v i)) (rli (f64-vec-ref rl i)) (rri (f64-vec-ref rr i)) (z1 (f64+ rli rri)))
-        (rho-turn1! rl rr v (f64-vec-set out i z1) (fx+ i 1) n
-          (f64+ a1 (f64* z1 (f64* rli w))) (f64+ b1 (f64* z1 (f64* rri w)))))))
+  ;; PWF-eligible 8-lane vector writer (zero rt_fbip_f64_vec_set in leaf8 and rho-turn1-8!).
+  (def- fill8! ((out !f64-vec) (a0 f64) (a1 f64) (a2 f64) (a3 f64)
+                (a4 f64) (a5 f64) (a6 f64) (a7 f64)) -> !f64-vec
+    (let (((o1 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out 0 a0) 1 a1) 2 a2) 3 a3)))
+      (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set o1 4 a4) 5 a5) 6 a6) 7 a7)))
 
-  ;; Fuses rho = rl + rr with all three Stan no-turn tests; returns out if valid, or empty f64-vec sentinel on U-turn.
-  (def- rho-turn3! ((rl f64-vec) (rr f64-vec) (lm f64-vec) (lp f64-vec) (rm f64-vec) (rp f64-vec)
-                    (v f64-vec) (out !f64-vec) (i i64) (n i64)
+  ;; Register-only n=8 fast leaf-leaf merge (zero loop/preheader overhead, zero rt_fbip_f64_vec_set).
+  (def- rho-turn1-8! ((out !f64-vec) (rl f64-vec) (rr f64-vec) (v f64-vec)) -> f64-vec
+    (let* ((w0 (f64-vec-ref v 0)) (l0 (f64-vec-ref rl 0)) (r0 (f64-vec-ref rr 0)) (z0 (f64+ l0 r0))
+           (w1 (f64-vec-ref v 1)) (l1 (f64-vec-ref rl 1)) (r1 (f64-vec-ref rr 1)) (z1 (f64+ l1 r1))
+           (w2 (f64-vec-ref v 2)) (l2 (f64-vec-ref rl 2)) (r2 (f64-vec-ref rr 2)) (z2 (f64+ l2 r2))
+           (w3 (f64-vec-ref v 3)) (l3 (f64-vec-ref rl 3)) (r3 (f64-vec-ref rr 3)) (z3 (f64+ l3 r3))
+           (a0 (f64+ (f64+ (f64+ (f64* z0 (f64* l0 w0)) (f64* z1 (f64* l1 w1))) (f64* z2 (f64* l2 w2))) (f64* z3 (f64* l3 w3))))
+           (b0 (f64+ (f64+ (f64+ (f64* z0 (f64* r0 w0)) (f64* z1 (f64* r1 w1))) (f64* z2 (f64* r2 w2))) (f64* z3 (f64* r3 w3))))
+           (w4 (f64-vec-ref v 4)) (l4 (f64-vec-ref rl 4)) (r4 (f64-vec-ref rr 4)) (z4 (f64+ l4 r4))
+           (w5 (f64-vec-ref v 5)) (l5 (f64-vec-ref rl 5)) (r5 (f64-vec-ref rr 5)) (z5 (f64+ l5 r5))
+           (w6 (f64-vec-ref v 6)) (l6 (f64-vec-ref rl 6)) (r6 (f64-vec-ref rr 6)) (z6 (f64+ l6 r6))
+           (w7 (f64-vec-ref v 7)) (l7 (f64-vec-ref rl 7)) (r7 (f64-vec-ref rr 7)) (z7 (f64+ l7 r7))
+           (a1 (f64+ (f64+ (f64+ (f64+ a0 (f64* z4 (f64* l4 w4))) (f64* z5 (f64* l5 w5))) (f64* z6 (f64* l6 w6))) (f64* z7 (f64* l7 w7))))
+           (b1 (f64+ (f64+ (f64+ (f64+ b0 (f64* z4 (f64* r4 w4))) (f64* z5 (f64* r5 w5))) (f64* z6 (f64* r6 w6))) (f64* z7 (f64* r7 w7)))))
+      (if (and (f64> a1 0.0) (f64> b1 0.0) (f64= (f64+ (f64- a1 a1) (f64- b1 b1)) 0.0))
+        (fill8! out z0 z1 z2 z3 z4 z5 z6 z7)
+        (f64-vec-make 0 0.0))))
+
+  ;; Fast leaf-leaf merge (50% of all NUTS merges, out param-0 __pwf): all three turn tests coincide identically.
+  (def- rho-turn1! ((out !f64-vec) (rl f64-vec) (rr f64-vec) (v f64-vec) (i i64) (n i64)
+                    (a1 f64) (b1 f64)) -> f64-vec
+    (cond
+      ((and (fx= i 0) (fx= n 8)) (rho-turn1-8! out rl rr v))
+      ((fx>= i n)
+       (if (and (f64> a1 0.0) (f64> b1 0.0) (f64= (f64+ (f64- a1 a1) (f64- b1 b1)) 0.0)) out (f64-vec-make 0 0.0)))
+      (t
+       (let* ((w (f64-vec-ref v i)) (rli (f64-vec-ref rl i)) (rri (f64-vec-ref rr i)) (z1 (f64+ rli rri)))
+         (rho-turn1! (f64-vec-set out i z1) rl rr v (fx+ i 1) n
+           (f64+ a1 (f64* z1 (f64* rli w))) (f64+ b1 (f64* z1 (f64* rri w))))))))
+
+  ;; Fuses rho = rl + rr with all three Stan no-turn tests (out param-0 __pwf); empty f64-vec sentinel on U-turn.
+  (def- rho-turn3! ((out !f64-vec) (rl f64-vec) (rr f64-vec) (lm f64-vec) (lp f64-vec) (rm f64-vec) (rp f64-vec)
+                    (v f64-vec) (i i64) (n i64)
                     (a1 f64) (b1 f64) (a2 f64) (b2 f64) (a3 f64) (b3 f64)) -> f64-vec
     (if (fx>= i n)
       (if (turn3-ok? a1 b1 a2 b2 a3 b3) out (f64-vec-make 0 0.0))
@@ -200,7 +227,7 @@
              (vrm (f64* rmi w)) (vrp (f64* (f64-vec-ref rp i) w))
              (rli (f64-vec-ref rl i)) (rri (f64-vec-ref rr i))
              (z1 (f64+ rli rri)) (z2 (f64+ rli rmi)) (z3 (f64+ lpi rri)))
-        (rho-turn3! rl rr lm lp rm rp v (f64-vec-set out i z1) (fx+ i 1) n
+        (rho-turn3! (f64-vec-set out i z1) rl rr lm lp rm rp v (fx+ i 1) n
           (f64+ a1 (f64* z1 vlm)) (f64+ b1 (f64* z1 vrp))
           (f64+ a2 (f64* z2 vlm)) (f64+ b2 (f64* z2 vrm))
           (f64+ a3 (f64* z3 vlp)) (f64+ b3 (f64* z3 vrp))))))
@@ -208,44 +235,103 @@
   ;; Records a divergence once per transition while keeping all visited acceptance contributions.
   (def- invalid-leaf ((x Phase)) -> Tree (make-Tree x x x (phase-p x) 0.0 0.0 0.0 1 t nil))
 
-  ;; Closing half-kick + kinetic dot loop (exact left-to-right sum, 0 v[n]/v[n+1] scratch stores):
-  ;; keeps z and kin in XMM registers and finishes the Tree directly on exit.
-  (def- leaf-kk-go! ((x Phase) (o Orbit) (next f64-vec) (g f64-vec) (metric f64-vec) (v !f64-vec)
-                     (i i64) (n i64) (h f64) (lp f64) (z f64) (kin f64)) -> Tree
-    (if (fx>= i n)
-      (if (not (f64= z 0.0)) (invalid-leaf x)
-        (let* (((vf f64-vec) v) (ph (make-Phase next vf lp g))
-               (w (f64+ (f64- lp (orbit-logp o)) (f64- (orbit-kinetic o) (f64* 0.5 kin)))))
-          (if (not (fin? w)) (invalid-leaf ph)
-            (let ((a (cond ((ge? w 0.0) 1.0) ((f64< w -746.0) 0.0) (t (m/exp w)))))
-              (make-Tree ph ph ph vf w 1.0 a 1 (f64< w -1000.0) (ge? w -1000.0))))))
-      (let* ((a (f64-vec-ref v i)) (b (f64-vec-ref g i)) (w (f64+ a (f64* h b))))
-        (leaf-kk-go! x o next g metric (f64-vec-set v i w) (fx+ i 1) n h lp
-          (f64+ z (f64+ (f64+ (f64- a a) (f64- b b)) (f64- w w)))
-          (f64+ kin (f64* w (f64* w (f64-vec-ref metric i))))))))
+  ;; PWF-eligible param-0 !f64-vec opening half-kick: v[i] = p[i] + h * g[i] (256-bit AVX2, zero rt_fbip_f64_vec_set).
+  (def- leaf-half-v! ((v !f64-vec) (p f64-vec) (g f64-vec) (h f64) (i i64) (n i64)) -> !f64-vec
+    (if (fx>= i n) v
+      (leaf-half-v! (f64-vec-set v i (f64+ (f64-vec-ref p i) (f64* h (f64-vec-ref g i)))) p g h (fx+ i 1) n)))
 
-  ;; Evaluates the target at the drifted position and finishes the leaf via tail-called leaf-kk-go! (unboxed lp).
-  (def- leaf-eval ((x Phase) (o Orbit) (h f64) (v !f64-vec) (next f64-vec) (n i64)) -> Tree
-    (let* ((y (funcall (orbit-target o) next)) (lp (f64+ 0.0 (car y))) (g (cdr y)))
-      (if (not (and (fin? lp) (fx= n (f64-vec-len g)))) (invalid-leaf x)
-        (leaf-kk-go! x o next g (orbit-metric o) v 0 n h lp 0.0 0.0))))
+  ;; PWF-eligible param-0 !f64-vec drift: next[i] = q[i] + eps * metric[i] * v[i] (empty sentinel on nonfinite).
+  (def- leaf-drift-q! ((next !f64-vec) (q f64-vec) (v &f64-vec) (metric f64-vec) (eps f64) (i i64) (n i64) (z f64)) -> f64-vec
+    (if (fx>= i n) (if (f64= z 0.0) next (f64-vec-make 0 0.0))
+      (let ((qi (f64+ (f64-vec-ref q i) (f64* eps (f64* (f64-vec-ref metric i) (f64-vec-ref v i))))))
+        (leaf-drift-q! (f64-vec-set next i qi) q v metric eps (fx+ i 1) n (f64+ z (f64- qi qi))))))
 
-  ;; Fused opening half-kick + drift in one pass: computes vi = p[i] + h*g[i] and qi = q[i] + eps*metric[i]*vi
-  ;; without re-reading v[i] from memory, tail-calling leaf-eval directly on completion (zero bind/values overhead!).
-  (def- kick-drift! ((x Phase) (o Orbit) (q f64-vec) (p f64-vec) (g f64-vec) (metric f64-vec)
-                     (v !f64-vec) (next !f64-vec) (i i64) (n i64) (h f64) (eps f64) (z f64)) -> Tree
-    (if (fx>= i n)
-      (if (f64= z 0.0) (leaf-eval x o h v next n) (invalid-leaf x))
-      (let* ((vi (f64+ (f64-vec-ref p i) (f64* h (f64-vec-ref g i))))
-             (qi (f64+ (f64-vec-ref q i) (f64* eps (f64* (f64-vec-ref metric i) vi)))))
-        (kick-drift! x o q p g metric (f64-vec-set v i vi) (f64-vec-set next i qi)
-          (fx+ i 1) n h eps (f64+ z (f64- qi qi))))))
+  ;; PWF-eligible param-0 !f64-vec closing half-kick: v[i] += h * g[i] (256-bit AVX2, zero rt_fbip_f64_vec_set).
+  (def- leaf-close-v! ((v !f64-vec) (g f64-vec) (h f64) (i i64) (n i64)) -> !f64-vec
+    (if (fx>= i n) v
+      (leaf-close-v! (f64-vec-set v i (f64+ (f64-vec-ref v i) (f64* h (f64-vec-ref g i)))) g h (fx+ i 1) n)))
 
-  ;; Fused single-pass leaf integration (exact length-n v and next, zero values boxing).
+  ;; Computes kinetic energy sum_i metric[i] * v[i]^2 (exact left-to-right IEEE-754 order).
+  (def- leaf-kin-dot ((v &f64-vec) (metric f64-vec) (i i64) (n i64) (kin f64)) -> f64
+    (if (fx>= i n) kin
+      (let ((vi (f64-vec-ref v i)))
+        (leaf-kin-dot v metric (fx+ i 1) n (f64+ kin (f64* vi (f64* vi (f64-vec-ref metric i))))))))
+
+  ;; Fused finiteness check on closing momentum v and gradient g (exact match to parent leaf-kk-go! z check).
+  (def- leaf-vf-fin? ((v &f64-vec) (g f64-vec) (i i64) (n i64) (z f64)) -> bool
+    (if (fx>= i n) (f64= z 0.0)
+      (let ((vi (f64-vec-ref v i)) (gi (f64-vec-ref g i)))
+        (leaf-vf-fin? v g (fx+ i 1) n (f64+ z (f64+ (f64- vi vi) (f64- gi gi)))))))
+
+  ;; Register-only n=8 single-pass leaf leapfrog using PWF fill8! (zero rt_fbip_f64_vec_set, exact IEEE-754 order).
+  (def- leaf8 ((x Phase) (o Orbit) (eps f64)) -> Tree
+    (let* ((q (phase-q x)) (p (phase-p x)) (g0 (phase-grad x)) (m (orbit-metric o)) (h (f64* 0.5 eps))
+           (v0 (f64+ (f64-vec-ref p 0) (f64* h (f64-vec-ref g0 0))))
+           (v1 (f64+ (f64-vec-ref p 1) (f64* h (f64-vec-ref g0 1))))
+           (v2 (f64+ (f64-vec-ref p 2) (f64* h (f64-vec-ref g0 2))))
+           (v3 (f64+ (f64-vec-ref p 3) (f64* h (f64-vec-ref g0 3))))
+           (v4 (f64+ (f64-vec-ref p 4) (f64* h (f64-vec-ref g0 4))))
+           (v5 (f64+ (f64-vec-ref p 5) (f64* h (f64-vec-ref g0 5))))
+           (v6 (f64+ (f64-vec-ref p 6) (f64* h (f64-vec-ref g0 6))))
+           (v7 (f64+ (f64-vec-ref p 7) (f64* h (f64-vec-ref g0 7))))
+           (q0 (f64+ (f64-vec-ref q 0) (f64* eps (f64* (f64-vec-ref m 0) v0))))
+           (q1 (f64+ (f64-vec-ref q 1) (f64* eps (f64* (f64-vec-ref m 1) v1))))
+           (q2 (f64+ (f64-vec-ref q 2) (f64* eps (f64* (f64-vec-ref m 2) v2))))
+           (q3 (f64+ (f64-vec-ref q 3) (f64* eps (f64* (f64-vec-ref m 3) v3))))
+           (q4 (f64+ (f64-vec-ref q 4) (f64* eps (f64* (f64-vec-ref m 4) v4))))
+           (q5 (f64+ (f64-vec-ref q 5) (f64* eps (f64* (f64-vec-ref m 5) v5))))
+           (q6 (f64+ (f64-vec-ref q 6) (f64* eps (f64* (f64-vec-ref m 6) v6))))
+           (q7 (f64+ (f64-vec-ref q 7) (f64* eps (f64* (f64-vec-ref m 7) v7))))
+           (zf (f64+ (f64+ (f64+ (f64- q0 q0) (f64- q1 q1)) (f64+ (f64- q2 q2) (f64- q3 q3)))
+                     (f64+ (f64+ (f64- q4 q4) (f64- q5 q5)) (f64+ (f64- q6 q6) (f64- q7 q7))))))
+      (if (not (f64= zf 0.0)) (invalid-leaf x)
+        (let* ((next (fill8! (f64-vec-make 8 0.0) q0 q1 q2 q3 q4 q5 q6 q7))
+               (y (funcall (orbit-target o) next)) (lp (f64+ 0.0 (car y))) (g (cdr y)))
+          (if (not (and (fin? lp) (fx= 8 (f64-vec-len g)))) (invalid-leaf x)
+            (let* ((g00 (f64-vec-ref g 0)) (g01 (f64-vec-ref g 1)) (g02 (f64-vec-ref g 2)) (g03 (f64-vec-ref g 3))
+                   (g04 (f64-vec-ref g 4)) (g05 (f64-vec-ref g 5)) (g06 (f64-vec-ref g 6)) (g07 (f64-vec-ref g 7))
+                   (w0 (f64+ v0 (f64* h g00))) (w1 (f64+ v1 (f64* h g01)))
+                   (w2 (f64+ v2 (f64* h g02))) (w3 (f64+ v3 (f64* h g03)))
+                   (w4 (f64+ v4 (f64* h g04))) (w5 (f64+ v5 (f64* h g05)))
+                   (w6 (f64+ v6 (f64* h g06))) (w7 (f64+ v7 (f64* h g07)))
+                   (z1 (f64+ (f64+ (f64+ (f64+ (f64- g00 g00) (f64- g01 g01)) (f64+ (f64- g02 g02) (f64- g03 g03)))
+                                   (f64+ (f64+ (f64- g04 g04) (f64- g05 g05)) (f64+ (f64- g06 g06) (f64- g07 g07))))
+                             (f64+ (f64+ (f64+ (f64- w0 w0) (f64- w1 w1)) (f64+ (f64- w2 w2) (f64- w3 w3)))
+                                   (f64+ (f64+ (f64- w4 w4) (f64- w5 w5)) (f64+ (f64- w6 w6) (f64- w7 w7)))))))
+              (if (not (f64= z1 0.0)) (invalid-leaf x)
+                (let* ((kin (f64+ (f64+ (f64+ (f64+ (f64+ (f64+ (f64+ (f64* w0 (f64* w0 (f64-vec-ref m 0)))
+                                                                      (f64* w1 (f64* w1 (f64-vec-ref m 1))))
+                                                                (f64* w2 (f64* w2 (f64-vec-ref m 2))))
+                                                          (f64* w3 (f64* w3 (f64-vec-ref m 3))))
+                                                    (f64* w4 (f64* w4 (f64-vec-ref m 4))))
+                                              (f64* w5 (f64* w5 (f64-vec-ref m 5))))
+                                        (f64* w6 (f64* w6 (f64-vec-ref m 6))))
+                                  (f64* w7 (f64* w7 (f64-vec-ref m 7)))))
+                       (vf (fill8! (f64-vec-make 8 0.0) w0 w1 w2 w3 w4 w5 w6 w7))
+                       (ph (make-Phase next vf lp g))
+                       (w (f64+ (f64- lp (orbit-logp o)) (f64- (orbit-kinetic o) (f64* 0.5 kin)))))
+                  (if (not (fin? w)) (invalid-leaf ph)
+                    (let ((a (cond ((ge? w 0.0) 1.0) ((f64< w -746.0) 0.0) (t (m/exp w)))))
+                      (make-Tree ph ph ph vf w 1.0 a 1 (f64< w -1000.0) (ge? w -1000.0))))))))))))
+
+  ;; Fused single-pass PWF leaf integration (dispatches n=8 to register-only leaf8, zero loop overhead).
   (def- leaf ((x Phase) (o Orbit) (eps f64)) -> Tree
-    (let* ((q (phase-q x)) (n (f64-vec-len q)) (h (f64* 0.5 eps)))
-      (kick-drift! x o q (phase-p x) (phase-grad x) (orbit-metric o)
-        (f64-vec-make n 0.0) (f64-vec-make n 0.0) 0 n h eps 0.0)))
+    (let ((q (phase-q x)))
+      (if (fx= (f64-vec-len q) 8) (leaf8 x o eps)
+        (let* ((n (f64-vec-len q)) (h (f64* 0.5 eps)) (metric (orbit-metric o))
+               ((v !f64-vec) (leaf-half-v! (f64-vec-make n 0.0) (phase-p x) (phase-grad x) h 0 n))
+               (next (leaf-drift-q! (f64-vec-make n 0.0) q v metric eps 0 n 0.0)))
+          (if (fx= (f64-vec-len next) 0) (invalid-leaf x)
+            (let* ((y (funcall (orbit-target o) next)) (lp (f64+ 0.0 (car y))) (g (cdr y)))
+              (if (not (and (fin? lp) (fx= n (f64-vec-len g)))) (invalid-leaf x)
+                (let (((vf f64-vec) (leaf-close-v! v g h 0 n)))
+                  (if (not (leaf-vf-fin? vf g 0 n 0.0)) (invalid-leaf x)
+                    (let* ((kin (leaf-kin-dot vf metric 0 n 0.0))
+                           (ph (make-Phase next vf lp g))
+                           (w (f64+ (f64- lp (orbit-logp o)) (f64- (orbit-kinetic o) (f64* 0.5 kin)))))
+                      (if (not (fin? w)) (invalid-leaf ph)
+                        (let ((a (cond ((ge? w 0.0) 1.0) ((f64< w -746.0) 0.0) (t (m/exp w)))))
+                          (make-Tree ph ph ph vf w 1.0 a 1 (f64< w -1000.0) (ge? w -1000.0))))))))))))))
 
   ;; Finishes merging two subtrees with unboxed (peak, u, w) in XMM registers (zero f64 if-join boxing).
   (def- merge-tree-k ((old Tree) (new Tree) (left Tree) (right Tree) (v f64-vec)
@@ -265,8 +351,8 @@
            (rm (phase-p (tree-lo right)))
            (rp (phase-p (tree-hi right)))
            (rho (if (and (eq lm rlo) (eq lp rlo) (eq rm rhi) (eq rp rhi))
-                  (rho-turn1! rlo rhi v (f64-vec-make n 0.0) 0 n 0.0 0.0)
-                  (rho-turn3! rlo rhi lm lp rm rp v (f64-vec-make n 0.0) 0 n 0.0 0.0 0.0 0.0 0.0 0.0))))
+                  (rho-turn1! (f64-vec-make n 0.0) rlo rhi v 0 n 0.0 0.0)
+                  (rho-turn3! (f64-vec-make n 0.0) rlo rhi lm lp rm rp v 0 n 0.0 0.0 0.0 0.0 0.0 0.0))))
       (values (make-Tree (tree-lo left) (tree-hi right) pick rho peak mass
                 (f64+ (tree-alpha old) (tree-alpha new)) (fx+ (tree-steps old) (tree-steps new))
                 nil (fx> (f64-vec-len rho) 0))
@@ -318,9 +404,9 @@
   (def- sqrt-vec! ((metric f64-vec) (i i64) (n i64) (out !f64-vec)) -> f64-vec
     (if (fx>= i n) out (sqrt-vec! metric (fx+ i 1) n (f64-vec-set out i (f64sqrt (f64-vec-ref metric i))))))
 
-  ;; Draws N(0, M) momentum using precomputed sqrt-metric and computes 0.5 * p^T V p in one pass, tail-calling double.
-  (def- draw-move! ((target b/GaussianTarget) (x Phase) (metric f64-vec) (smet f64-vec) (eps f64) (depth i64)
-                    (rh i64) (rl i64) (i i64) (n i64) (kin f64) (out !f64-vec)) -> (values Move i64 i64)
+  ;; Draws N(0, M) momentum using precomputed sqrt-metric and inline cos2pi-m (out param-0 __pwf), tail-calling double.
+  (def- draw-move! ((out !f64-vec) (target b/GaussianTarget) (x Phase) (metric f64-vec) (smet f64-vec) (eps f64) (depth i64)
+                    (rh i64) (rl i64) (i i64) (n i64) (kin f64)) -> (values Move i64 i64)
     (if (fx>= i n)
       (let* (((p f64-vec) out) (start (make-Phase (phase-q x) p (phase-logp x) (phase-grad x))))
         (double (make-Tree start start start p 0.0 1.0 0.0 0 nil t)
@@ -334,14 +420,13 @@
              (z (f64* (f64sqrt (f64* -2.0 (m/log (bits-unif-m (sm-mix60-m h1 l1)))))
                   (m/cos (f64* 6.283185307179586 (bits-unif-m (sm-mix60-m h2 l2))))))
              (vi (f64-vec-ref metric i)) (pi (f64/ z (f64-vec-ref smet i))))
-        (draw-move! target x metric smet eps depth h2 l2 (fx+ i 1) n (f64+ kin (f64* pi (f64* pi vi)))
-          (f64-vec-set out i pi)))))
+        (draw-move! (f64-vec-set out i pi) target x metric smet eps depth h2 l2 (fx+ i 1) n (f64+ kin (f64* pi (f64* pi vi)))))))
 
   ;; Starts a trajectory at its initial state with unit relative probability mass (runs inside chunk arena).
   (def- move ((target b/GaussianTarget) (x Phase) (metric f64-vec) (smet f64-vec) (eps f64) (depth i64)
               (rh i64) (rl i64)) -> (values Move i64 i64)
     (let ((n (f64-vec-len metric)))
-      (draw-move! target x metric smet eps depth rh rl 0 n 0.0 (f64-vec-make n 0.0))))
+      (draw-move! (f64-vec-make n 0.0) target x metric smet eps depth rh rl 0 n 0.0)))
 
   ;; Restarts dual averaging after an inverse-mass change.
   (def- average-start ((eps f64)) -> Average

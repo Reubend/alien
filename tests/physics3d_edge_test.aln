@@ -120,10 +120,28 @@
          (q/unit-quat? (c/collider-orientation (p/body-collider b2)))
          (f64= (q/v3-y (c/collider-center (p/body-collider b2))) (q/v3-y (c/collider-center (p/body-collider (pvec-ref bs 2)))))
          (q/finite? (ok (p/p3d-max-penetration w1))))))
+;; Build a deterministic n-body mixed grid (1 static plane + n-1 spheres/boxes) for small-heap regression testing.
+(def- fill-grid-n ((i i64) (n i64) (cols i64) (out (!vec p/Body))) -> (vec p/Body)
+  (if (fx>= i n) out
+    (let* ((k (fx- i 1)) (gx (fxmod k cols)) (gz (fx/ k cols))
+           (pos (q/make-v3 (f64* 2.2 (f64 gx)) (f64+ 0.48 (f64* 0.05 (f64 (fxmod k 5)))) (f64* 2.2 (f64 gz))))
+           (shape (if (fx= (fxand k 1) 0) (c/Sphere 0.45) (c/Box (q/make-v3 0.4 0.4 0.4))))
+           (b (ok (p/p3d-dynamic shape pos (q/identity) (q/zero) (q/zero) 1.0 0.1 0.5))))
+      (fill-grid-n (fx+ i 1) n cols (put out i b)))))
+;; Step a world n times, failing fast on any solver error.
+(def- step-n ((w p/World) (n i64)) -> p/World
+  (if (fx<= n 0) w (step-n (ok (p/p3d-step w (f64/ 1.0 120.0) 8)) (fx- n 1))))
+;; Verify both 1,024-body mixed and 197-body settled (400-step) worlds stay fast under --gc-size 65536.
+(def- small-heap-grid-check ((n i64) (cols i64) (steps i64)) -> bool
+  (let* ((fl (ok (p/p3d-static (c/Plane) (q/zero) (q/identity) 0.0 0.5)))
+         (bs (fill-grid-n 1 n cols (vec-make n fl)))
+         (w0 (ok (p/p3d-new bs (vec) (q/make-v3 0.0 -9.81 0.0) (c/p3d-default-limits))))
+         (w1 (step-n w0 steps)))
+    (and (q/finite? (p/p3d-kinetic-energy w1)) (q/finite? (p/p3d-potential-energy w1)))))
 ;; Govern the pure process externally by a wall-time and peak-RSS gate.
 (def main () -> str
   (let* ((z (q/zero)) (b (ok (p/p3d-dynamic (c/Sphere 0.5) z (q/identity) z z 1.0 0.0 0.0)))
          (w (ok (p/p3d-new (vec b) (vec) z (c/p3d-default-limits)))))
-    (if (and (budgets b) (lazy-collider-check))
+    (if (and (budgets b) (lazy-collider-check) (small-heap-grid-check 1024 32 8) (small-heap-grid-check 197 14 400))
       (cat "P3D_EDGE_OK trials=64000 rejected=58000 valid=" (str (campaign w b 0 53141416 0)) " raises=0 nonfinite=0")
       (error "physics3d budget regression"))))

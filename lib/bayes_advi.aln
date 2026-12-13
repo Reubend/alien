@@ -125,18 +125,18 @@
       (chol-row-dot ws rbase eps-off (fx+ j 1) i
         (f64+ acc (f64* (f64-vec-ref ws (fx+ rbase j)) (f64-vec-ref ws (fx+ eps-off j)))))))
 
-  ;; Computes every full-rank reparameterization row vc[i] = sd_i eps_i + sum_{j<i} L_ij eps_j for antithetic reuse.
-  (def- chol-rows! ((ws &f64-vec) (sd-off i64) (eps-off i64) (i i64) (n i64) (rbase i64) (vc !f64-vec)) -> !f64-vec
+  ;; Computes every full-rank reparameterization row vc[i] = sd_i eps_i + sum_{j<i} L_ij eps_j (vc param-0 __pwf).
+  (def- chol-rows! ((vc !f64-vec) (ws &f64-vec) (sd-off i64) (eps-off i64) (i i64) (n i64) (rbase i64)) -> !f64-vec
     (if (fx>= i n) vc
       (let* ((d (f64* (f64-vec-ref ws (fx+ sd-off i)) (f64-vec-ref ws (fx+ eps-off i))))
              (v (if (fx> i 0) (chol-row-dot ws rbase eps-off 0 i d) d)))
-        (chol-rows! ws sd-off eps-off (fx+ i 1) n (fx+ rbase (fx+ i 1)) (f64-vec-set vc i v)))))
+        (chol-rows! (f64-vec-set vc i v) ws sd-off eps-off (fx+ i 1) n (fx+ rbase (fx+ i 1))))))
 
-  ;; Forms a full-rank draw mu + sign * vc into fresh vector out (empty sentinel on nonfinite, zero values boxing).
-  (def- reparam-rows! ((ws &f64-vec) (vc &f64-vec) (sign f64) (i i64) (n i64) (zchk f64) (out !f64-vec)) -> f64-vec
+  ;; Forms a full-rank draw mu + sign * vc into fresh vector out (out param-0 __pwf, empty sentinel on nonfinite).
+  (def- reparam-rows! ((out !f64-vec) (ws &f64-vec) (vc &f64-vec) (sign f64) (i i64) (n i64) (zchk f64)) -> f64-vec
     (if (fx>= i n) (if (f64= zchk 0.0) out (f64-vec-make 0 0.0))
       (let ((q (f64+ (f64-vec-ref ws i) (f64* sign (f64-vec-ref vc i)))))
-        (reparam-rows! ws vc sign (fx+ i 1) n (f64+ zchk (f64- q q)) (f64-vec-set out i q)))))
+        (reparam-rows! (f64-vec-set out i q) ws vc sign (fx+ i 1) n (f64+ zchk (f64- q q))))))
 
   ;; Single-latch inner loop accumulating off-diagonal derivatives g_i * eps_j (6 params -> #505 BCE, zero TLS spills).
   (def- grad-row-j! ((ws !f64-vec) (eps-off i64) (gb i64) (z f64) (j i64) (i i64)) -> !f64-vec
@@ -282,9 +282,9 @@
       (t (let* ((n (layout-n l)) (pos (fx= (fxand sample 1) 0)) (sign (if pos 1.0 -1.0))
                 (eps-off (layout-eps-off l)) (sd-off (layout-sd-off l)) (full (layout-full l))
                 ((ws1 !f64-vec) (if pos (fill-noise! ws eps-off 0 n rh rl) ws))
-                ((vc1 !f64-vec) (if (and pos full) (chol-rows! ws1 sd-off eps-off 0 n n vc) vc)))
+                ((vc1 !f64-vec) (if (and pos full) (chol-rows! vc ws1 sd-off eps-off 0 n n) vc)))
            (bind ((rh2 i64) (rl2 i64)) (if pos (advance-rng rh rl (fxshl n 1)) (values rh rl))
-             (let ((z (if full (reparam-rows! ws1 vc1 sign 0 n 0.0 (f64-vec-make n 0.0))
+             (let ((z (if full (reparam-rows! (f64-vec-make n 0.0) ws1 vc1 sign 0 n 0.0)
                         (reparam-mf! ws1 sd-off eps-off 0 n sign 0.0 (f64-vec-make n 0.0)))))
                (if (fx= (f64-vec-len z) 0) (r/Err "advi: nonfinite reparameterized draw")
                  (let* ((y (funcall target z)) (lp (car y)) (g (cdr y)))
