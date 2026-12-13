@@ -266,14 +266,19 @@
          (rb (run-wasm-engine "bun" tdir want)))
     (if (and (fx= rn 0) (fx= rb 0)) 0 1)))
 
-;; Verify `w4-conv-ir-tables` and `w4-conv-reverb-table-program` reject non-positive `n-parts`.
+;; Verify `w4-conv-ir-tables`, `w4-conv-reverb-table-program`, and `stft-ola-program` reject invalid/wrapping sizes.
 (def- check-w4-nparts-guard () -> bool !try
   (let* ((z (f64-vec-make 16 0.0))
          (e1 (not (eq (at (xa-try (lambda () (nsp/w4-conv-ir-tables z z 0))) 0) 'ok)))
          (e2 (not (eq (at (xa-try (lambda () (nsp/w4-conv-ir-tables z z -2))) 0) 'ok)))
          (e3 (not (eq (at (xa-try (lambda () (nsp/w4-conv-reverb-table-program "bad0" 0 nil))) 0) 'ok)))
-         (e4 (not (eq (at (xa-try (lambda () (nsp/w4-conv-reverb-table-program "badn" -1 nil))) 0) 'ok))))
-    (and e1 e2 e3 e4)))
+         (e4 (not (eq (at (xa-try (lambda () (nsp/w4-conv-reverb-table-program "badn" -1 nil))) 0) 'ok)))
+         (e5 (not (eq (at (xa-try (lambda () (nsp/w4-conv-ir-tables z z 8937376004704241))) 0) 'ok)))
+         (e6 (not (eq (at (xa-try (lambda () (nsp/w4-conv-reverb-table-program "wrap" 576460752303423489 nil))) 0) 'ok)))
+         (e7 (not (eq (at (xa-try (lambda () (nsp/w4-conv-reverb-table-program "big" 16385 nil))) 0) 'ok)))
+         (e8 (not (eq (at (xa-try (lambda () (nsp/stft-ola-program 1 nil))) 0) 'ok)))
+         (e9 (not (eq (at (xa-try (lambda () (nsp/stft-ola-program 0 nil))) 0) 'ok))))
+    (and e1 e2 e3 e4 e5 e6 e7 e8 e9)))
 
 ;; Main entry point.
 (def main () -> i64 (!io !fs !fs-ro !exec !try)

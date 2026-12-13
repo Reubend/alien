@@ -521,6 +521,10 @@
       out
       (matmul-f64-rows a w bias (fx+ r 1) m n k (matmul-f64-cols a w bias r 0 n k out))))
 
+  ;; Returns t iff m * n fits in a single packed vector (<= 33554432 lanes) without 61-bit overflow.
+  (def- out-shape-ok-p ((m i64) (n i64)) -> bool
+    (and (fx> m 0) (fx> n 0) (fx<= m (fx/ 33554432 n))))
+
   ;; Pure f64 reference linear projection A[M, K] @ W[N, K]^T + optional bias[N].
   (def matmul-f64-ref ((a f64-vec) (w f64-vec) (bias any) (m i64) (n i64) (k i64)) -> (pair sym any)
     (let ((la (f64-vec-len a))
@@ -529,6 +533,8 @@
       (cond
         ((or (fx<= m 0) (fx<= n 0) (fx<= k 0))
          (cons 'err "matmul-f64-ref: m, n, and k must be positive"))
+        ((not (out-shape-ok-p m n))
+         (cons 'err "matmul-f64-ref: output size m * n exceeds 33554432 packed-vector limit"))
         ((not (shape-matches-p la m k))
          (cons 'err "matmul-f64-ref: a length does not match m * k"))
         ((not (shape-matches-p lw n k))
@@ -627,6 +633,8 @@
         ((eq (car vb) 'err) vb)
         ((fx<= m 0)
          (cons 'err "matmul-w8a16-ref: m must be positive"))
+        ((not (out-shape-ok-p m n))
+         (cons 'err "matmul-w8a16-ref: output size m * n exceeds 33554432 packed-vector limit"))
         ((not (shape-matches-p la m k))
          (cons 'err "matmul-w8a16-ref: a length does not match m * k"))
         ((not (all-finite-f64-p a 0 la))
@@ -677,6 +685,8 @@
         ((eq (car vb) 'err) vb)
         ((not (fx= ka kw))
          (cons 'err "matmul-w8a8-ref: inner dimension k mismatch between qa and qw"))
+        ((not (out-shape-ok-p m n))
+         (cons 'err "matmul-w8a8-ref: output size m * n exceeds 33554432 packed-vector limit"))
         (t
          (let (((out !f64-vec) (f64-vec-make (fx* m n) 0.0)))
            (cons 'ok (matmul-w8a8-rows (quantact-qdata qa) (quantact-scales qa) (quantact-dynamic-p qa)

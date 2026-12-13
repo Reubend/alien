@@ -986,6 +986,15 @@
                       (assert-eq "flash-attn-bwd-grid ceil-div near 2^60-1"
                                  '(18014398509481984 1 1)
                                  (fa/flash-attn-bwd-grid 1 1152921504606846975 64))
+                      (assert-eq "flash-attn-fwd-kernel rejects 61-bit smem wrap"
+                                 'err
+                                 (at (xa-try (lambda () (fa/flash-attn-fwd-kernel 1073741824 1073741824 1073741824 nil))) 0))
+                      (assert-eq "flash-attn-bwd-kernel rejects 61-bit smem wrap"
+                                 'err
+                                 (at (xa-try (lambda () (fa/flash-attn-bwd-kernel 1073741824 1073741824 1073741824 t))) 0))
+                      (assert-eq "flash-attn-fwd-kernel rejects head-dim > i32 max - 1"
+                                 'err
+                                 (at (xa-try (lambda () (fa/flash-attn-fwd-kernel 4 4 2147483647 nil))) 0))
                       0))))))))
     (sh/rm-rf tmpdir)
     (if (and (vecp run-res) (eq (at run-res 0) 'ok))
