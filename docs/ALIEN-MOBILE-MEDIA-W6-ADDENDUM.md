@@ -183,7 +183,7 @@ Request R5 ([Design Section 6.2](ALIEN-MOBILE-MEDIA-DESIGN.md#62-requests-r1-to-
 
 ## 3. W6-C: Fast Exact 3D LUT (`lib/media_lut.aln`)
 
-Live profiling shows `lut33` alone takes 56.0 ms on 1080p because [`lut-row4!`](../lib/media_lut.aln#L645) makes 16 cross-module calls to `mg/lut-*` (including `mg/lut-pos`, `mg/lut-idx`, `mg/lut-frac`, `mg/lut-tet-w0..w3`, and `mg/lut-tet-interp`) and 12 `i32-vec-ref` loads per pixel.
+Live profiling shows `lut33` alone takes 56.0 ms on 1080p because [`lut-row4!`](../lib/media_lut.aln#L647) makes 16 cross-module calls to `mg/lut-*` (including `mg/lut-pos`, `mg/lut-idx`, `mg/lut-frac`, `mg/lut-tet-w0..w3`, and `mg/lut-tet-interp`) and 12 `i32-vec-ref` loads per pixel.
 
 - **Precomputed 256-entry axis table (`lut-build-axis-tab`):**
   - Built once per `lut-apply-buf!` (or once per `PipePlan` in `media_pipeline` and shared read-only across all parallel bands in `media_par`): an `i32-vec` of length 256 where each entry `v in 0..255` calls the Lean-proved P8 roots [`lut-pos`](../lib/media_geom.aln#L220), `lut-idx`, and `lut-frac` once (256 entries / work units, 768 root invocations total per frame; `< 2 us` setup latency target) and packs `(idx << 9) | frac` (`idx in 0..63`, `frac in 0..256`).
@@ -194,7 +194,7 @@ Live profiling shows `lut33` alone takes 56.0 ms on 1080p because [`lut-row4!`](
 - **Storage layout and exact admission reconciliation:**
   - Keep [`Lut3D`](../lib/media_lut.aln#L17)'s existing `3 * N^3` `i32-vec` layout (zero API change, zero `B_cube` increase; `3 * 33^3 * 4 = 431,244` bytes fits cleanly in L2 cache).
   - Add `B_lut_axis = cap_align(1024) = 1,088` bytes and `W_lut_axis = 256` work units to:
-    - [`lut-apply-frame`](../lib/media_lut.aln#L832) (`wb` and `wk`), and
+    - [`lut-apply-frame`](../lib/media_lut.aln#L834) (`wb` and `wk`), and
     - [`admit-finalize`](../lib/media_pipeline.aln#L213) (`B_shared` and `W_pipe`, whenever `has_lut?` is true).
 - **Correctness invariant:** an exhaustive differential test (`lut_fast_parity` in `tests/media/media_lut_test.aln`) verifies 100% bit-identity between the fast `lut-apply-buf!` loop and the Lean-proved P8 `mg/lut-*` specification across all `N in {2, 3, 17, 33, 65}`, all 8 cell corners, all 6 tetrahedra, tied fractions, identity/constant tables, and random non-affine tables.
 

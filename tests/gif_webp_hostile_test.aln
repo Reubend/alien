@@ -680,6 +680,19 @@
          (res/err-p (rle/decode-rle "abcd" -1 4 1 1 nil 10))
          (res/err-p (rle/decode-rle "abcd" 0 10 1 1 nil 10)))))
 
+;; Regression: VP8L encoder presets 1..6 on 32x32 noise exercise all 6 single-loop tile scorers
+;; (pred-sad7, pred-sad1, pred-lut7a, pred-lut7b, cc-stats, cc-tile-gain) in O(1) stack on Wasm32 --wasm-no-tail-call.
+(def- crafted-vp8l-enc-o1-stack () -> bool
+  (let* ((lim (c/codec-default-limits))
+         (im (w9-noise-img 32 32 0 1024 424242 (u8-vec-make 4096 0)))
+         (p1 (img/image-equal? im (ok (webp/webp-lossless-decode (ok (webp/webp-lossless-encode-with-opts im (webp/webp-encode-opts 1 nil t 0 0) lim))))))
+         (p2 (img/image-equal? im (ok (webp/webp-lossless-decode (ok (webp/webp-lossless-encode-with-opts im (webp/webp-encode-opts 2 nil t 0 0) lim))))))
+         (p3 (img/image-equal? im (ok (webp/webp-lossless-decode (ok (webp/webp-lossless-encode-with-opts im (webp/webp-encode-opts 3 nil t 0 0) lim))))))
+         (p4 (img/image-equal? im (ok (webp/webp-lossless-decode (ok (webp/webp-lossless-encode-with-opts im (webp/webp-encode-opts 4 nil t 0 0) lim))))))
+         (p5 (img/image-equal? im (ok (webp/webp-lossless-decode (ok (webp/webp-lossless-encode-with-opts im (webp/webp-encode-opts 5 nil t 0 0) lim))))))
+         (p6 (img/image-equal? im (ok (webp/webp-lossless-decode (ok (webp/webp-lossless-encode-with-opts im (webp/webp-encode-opts 6 nil t 0 0) lim)))))))
+    (and p1 p2 p3 p4 p5 p6)))
+
 ;; Runs 15,000 inputs per format (60,000 total) after checking all explicit malformed cases.
 (def main () -> str
   (let* ((im (seed-image)) (lim (limits))
@@ -700,6 +713,7 @@
       ((not (equal (crafted-vp8l-w9) "")) (cat "FAIL: crafted Wave 9 VP8L hostile: " (crafted-vp8l-w9)))
       ((not (crafted-vp8l-o1-stack)) "FAIL: crafted VP8L O(1)-stack LZ77 case")
       ((not (crafted-vp8l-meta-huff-o1-stack)) "FAIL: crafted VP8L Meta-Huffman O(1)-stack case")
+      ((not (crafted-vp8l-enc-o1-stack)) "FAIL: crafted VP8L encoder O(1)-stack presets 1..6 case")
       ((not (crafted-bmp-gif-o1-stack)) "FAIL: crafted BMP RLE / GIF extension O(1)-stack case")
       ((not (crafted-bmp-rle-wrap)) "FAIL: crafted BMP RLE 61-bit wraparound case")
       ((not (crafted-bmp-pnm bmp24)) "FAIL: crafted BMP/PNM hostile cases")
