@@ -1228,33 +1228,58 @@ function xaAirRtW1sGcArenaRoutinesPart02() {
           ]
         ],
         [
-          sym("if"),
+          sym("let*"),
           [
-            sym("and"),
-            [sym("!="), [sym("call"), "rt_w1s_rlim_inf", 9n], 0n],
-            [sym("!="), [sym("call"), "rt_w1s_rlim_inf", 2n], 0n]
-          ],
-          [
-            sym("let*"),
+            [sym("rsz"), sym("i64"), [sym("shl"), sym("sz"), 2n]],
+            [sym("need"), sym("i64"), [sym("shl"), sym("rsz"), 4n]],
+            [sym("rl"), sym("ptr"), [sym("alloca"), 16n]],
             [
-              [sym("rsz"), sym("i64"), [sym("shl"), sym("sz"), 2n]],
-              [sym("m"), sym("i64"), [sym("sys"), sym("mmap"), 0n, sym("rsz"), 3n, 16418n, -1n, 0n]]
+              sym("as_ok"),
+              sym("i64"),
+              [
+                sym("if"),
+                [sym("=="), [sym("sys"), sym("prlimit64"), 0n, 9n, 0n, [sym("ptr->i64"), sym("rl")]], 0n],
+                [sym("if"), [sym("u>="), [sym("load"), sym("i64"), sym("rl"), 0n], sym("need")], 1n, 0n],
+                0n
+              ]
             ],
             [
-              sym("if"),
-              [sym(">"), sym("m"), 0n],
+              sym("da_ok"),
+              sym("i64"),
               [
-                sym("progn"),
-                [sym("call-void"), "rt_w1s_thp_hint", sym("m"), sym("rsz"), 2097152n],
-                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_nur_rsv_base"]], 0n, sym("m")],
+                sym("if"),
                 [
-                  sym("store"),
-                  sym("i64"),
-                  [sym("i64->ptr"), [sym("sym-addr"), "rt_nur_rsv_end"]],
-                  0n,
-                  [sym("+"), sym("m"), sym("rsz")]
+                  sym("and"),
+                  [sym("!="), sym("as_ok"), 0n],
+                  [sym("=="), [sym("sys"), sym("prlimit64"), 0n, 2n, 0n, [sym("ptr->i64"), sym("rl")]], 0n]
                 ],
-                [sym("ret"), sym("m")]
+                [sym("if"), [sym("u>="), [sym("load"), sym("i64"), sym("rl"), 0n], sym("need")], 1n, 0n],
+                0n
+              ]
+            ]
+          ],
+          [
+            sym("if"),
+            [sym("!="), sym("da_ok"), 0n],
+            [
+              sym("let"),
+              [[sym("m"), sym("i64"), [sym("sys"), sym("mmap"), 0n, sym("rsz"), 3n, 16418n, -1n, 0n]]],
+              [
+                sym("if"),
+                [sym(">"), sym("m"), 0n],
+                [
+                  sym("progn"),
+                  [sym("call-void"), "rt_w1s_thp_hint", sym("m"), sym("rsz"), 2097152n],
+                  [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_nur_rsv_base"]], 0n, sym("m")],
+                  [
+                    sym("store"),
+                    sym("i64"),
+                    [sym("i64->ptr"), [sym("sym-addr"), "rt_nur_rsv_end"]],
+                    0n,
+                    [sym("+"), sym("m"), sym("rsz")]
+                  ],
+                  [sym("ret"), sym("m")]
+                ]
               ]
             ]
           ]
@@ -6051,7 +6076,12 @@ function xaAirRtW1sNurseryRoutines() {
               [
                 sym("if"),
                 [sym("u>="), [sym("*"), sym("work"), 6n], sym("cur")],
-                sym("nsz"),
+                [
+                  sym("if"),
+                  [sym("u>="), [sym("tc-load"), sym("gc-bytes-live")], sym("cur")],
+                  sym("nsz"),
+                  [sym("shl"), sym("cur"), 1n]
+                ],
                 [
                   sym("if"),
                   [

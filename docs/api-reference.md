@@ -483,7 +483,7 @@ Unshadowed predicates drive **flow-sensitive type narrowing** on nullable `(? T)
   - **Signature:** `(apply f a ... xs)`
   - **Cap:** `pure` *(or `!dyn`)*
   - **Description:** Invoke `f` with leading args plus list `xs`. Accepts arbitrarily long lists for variadic `+`, `*`, `list`, `vec`, `append`, `cat`; all other callees capped at **1,030 arguments** with named arity diagnostics.
-- **[`parse-lisp`](../src/xa_air_rt_w1_sys_gc_b.aln#L2578):**
+- **[`parse-lisp`](../src/xa_air_rt_w1_sys_gc_b.aln#L2585):**
   - **Signature:** `(parse-lisp src)`
   - **Cap:** `pure`
   - **Description:** Parse string `src` into a list of S-expressions (supports `#(...)`, `|...|`, `f64` literals). Available in AOT, `--jit-aln`, and both sandbox tiers. Raises `Expected string` on non-string input, or `Unexpected ')'`, `Unclosed '(' ...`, `Dangling quote ...`, `Unterminated string literal`, or `Unterminated |symbol|` on malformed input. For pure non-trapping parsing, see [`try-parse-lisp`](#safe-container-lookups--pure-parse-embedded-stdlib-6).
@@ -491,7 +491,7 @@ Unshadowed predicates drive **flow-sensitive type narrowing** on nullable `(? T)
   - **Signature:** `(format-sexp x)`
   - **Cap:** `pure`
   - **Description:** Print `x` as a round-trippable S-expression string (Ryu shortest decimal for `f64`, `|...|` escaping for special symbols).
-- **[`format-program`](../src/xa_air_rt_w1_sys_gc_b.aln#L2772):**
+- **[`format-program`](../src/xa_air_rt_w1_sys_gc_b.aln#L2779):**
   - **Signature:** `(format-program forms)`
   - **Cap:** `pure`
   - **Description:** Pretty-print a list of top-level S-expression forms into formatted Alien source.

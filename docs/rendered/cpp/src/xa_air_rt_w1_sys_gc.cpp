@@ -2114,58 +2114,125 @@ template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
           )
         ),
         sexp(
-          al_sym("if"),
+          al_sym("let*"),
           sexp(
-            al_sym("and"),
-            sexp(al_sym("!="), sexp(al_sym("call"), "rt_w1s_rlim_inf", int64_t{9}), int64_t{0}),
-            sexp(al_sym("!="), sexp(al_sym("call"), "rt_w1s_rlim_inf", int64_t{2}), int64_t{0})
-          ),
-          sexp(
-            al_sym("let*"),
+            sexp(al_sym("rsz"), al_sym("i64"), sexp(al_sym("shl"), al_sym("sz"), int64_t{2})),
+            sexp(al_sym("need"), al_sym("i64"), sexp(al_sym("shl"), al_sym("rsz"), int64_t{4})),
+            sexp(al_sym("rl"), al_sym("ptr"), sexp(al_sym("alloca"), int64_t{16})),
             sexp(
-              sexp(al_sym("rsz"), al_sym("i64"), sexp(al_sym("shl"), al_sym("sz"), int64_t{2})),
+              al_sym("as_ok"),
+              al_sym("i64"),
               sexp(
-                al_sym("m"),
-                al_sym("i64"),
+                al_sym("if"),
                 sexp(
-                  al_sym("sys"),
-                  al_sym("mmap"),
-                  int64_t{0},
-                  al_sym("rsz"),
-                  int64_t{3},
-                  int64_t{16418},
-                  int64_t{-1},
+                  al_sym("=="),
+                  sexp(
+                    al_sym("sys"),
+                    al_sym("prlimit64"),
+                    int64_t{0},
+                    int64_t{9},
+                    int64_t{0},
+                    sexp(al_sym("ptr->i64"), al_sym("rl"))
+                  ),
                   int64_t{0}
-                )
+                ),
+                sexp(
+                  al_sym("if"),
+                  sexp(
+                    al_sym("u>="),
+                    sexp(al_sym("load"), al_sym("i64"), al_sym("rl"), int64_t{0}),
+                    al_sym("need")
+                  ),
+                  int64_t{1},
+                  int64_t{0}
+                ),
+                int64_t{0}
               )
             ),
             sexp(
-              al_sym("if"),
-              sexp(al_sym(">"), al_sym("m"), int64_t{0}),
+              al_sym("da_ok"),
+              al_sym("i64"),
               sexp(
-                al_sym("progn"),
+                al_sym("if"),
                 sexp(
-                  al_sym("call-void"),
-                  "rt_w1s_thp_hint",
+                  al_sym("and"),
+                  sexp(al_sym("!="), al_sym("as_ok"), int64_t{0}),
+                  sexp(
+                    al_sym("=="),
+                    sexp(
+                      al_sym("sys"),
+                      al_sym("prlimit64"),
+                      int64_t{0},
+                      int64_t{2},
+                      int64_t{0},
+                      sexp(al_sym("ptr->i64"), al_sym("rl"))
+                    ),
+                    int64_t{0}
+                  )
+                ),
+                sexp(
+                  al_sym("if"),
+                  sexp(
+                    al_sym("u>="),
+                    sexp(al_sym("load"), al_sym("i64"), al_sym("rl"), int64_t{0}),
+                    al_sym("need")
+                  ),
+                  int64_t{1},
+                  int64_t{0}
+                ),
+                int64_t{0}
+              )
+            )
+          ),
+          sexp(
+            al_sym("if"),
+            sexp(al_sym("!="), al_sym("da_ok"), int64_t{0}),
+            sexp(
+              al_sym("let"),
+              sexp(
+                sexp(
                   al_sym("m"),
-                  al_sym("rsz"),
-                  int64_t{2097152}
-                ),
-                sexp(
-                  al_sym("store"),
                   al_sym("i64"),
-                  sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_nur_rsv_base")),
-                  int64_t{0},
-                  al_sym("m")
-                ),
+                  sexp(
+                    al_sym("sys"),
+                    al_sym("mmap"),
+                    int64_t{0},
+                    al_sym("rsz"),
+                    int64_t{3},
+                    int64_t{16418},
+                    int64_t{-1},
+                    int64_t{0}
+                  )
+                )
+              ),
+              sexp(
+                al_sym("if"),
+                sexp(al_sym(">"), al_sym("m"), int64_t{0}),
                 sexp(
-                  al_sym("store"),
-                  al_sym("i64"),
-                  sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_nur_rsv_end")),
-                  int64_t{0},
-                  sexp(al_sym("+"), al_sym("m"), al_sym("rsz"))
-                ),
-                sexp(al_sym("ret"), al_sym("m"))
+                  al_sym("progn"),
+                  sexp(
+                    al_sym("call-void"),
+                    "rt_w1s_thp_hint",
+                    al_sym("m"),
+                    al_sym("rsz"),
+                    int64_t{2097152}
+                  ),
+                  sexp(
+                    al_sym("store"),
+                    al_sym("i64"),
+                    sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_nur_rsv_base")),
+                    int64_t{0},
+                    al_sym("m")
+                  ),
+                  sexp(
+                    al_sym("store"),
+                    al_sym("i64"),
+                    sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_nur_rsv_end")),
+                    int64_t{0},
+                    sexp(al_sym("+"), al_sym("m"), al_sym("rsz"))
+                  ),
+                  sexp(al_sym("ret"), al_sym("m"))
+                )
               )
             )
           )
@@ -10028,7 +10095,12 @@ template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
               sexp(
                 al_sym("if"),
                 sexp(al_sym("u>="), sexp(al_sym("*"), al_sym("work"), int64_t{6}), al_sym("cur")),
-                al_sym("nsz"),
+                sexp(
+                  al_sym("if"),
+                  sexp(al_sym("u>="), sexp(al_sym("tc-load"), al_sym("gc-bytes-live")), al_sym("cur")),
+                  al_sym("nsz"),
+                  sexp(al_sym("shl"), al_sym("cur"), int64_t{1})
+                ),
                 sexp(
                   al_sym("if"),
                   sexp(

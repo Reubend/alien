@@ -7524,6 +7524,37 @@ private fun xaAirRtW1sGcArenaRoutinesBPart17(): Any? {
             listOf("attrs", "noguard"),
             listOf("if", listOf(">", listOf("call", "rt_w1s_max_heap_cap"), 0L), listOf("ret", 0L)),
             listOf(
+                "let*",
+                listOf(
+                    listOf("rl", "ptr", listOf("alloca", 16L)),
+                    listOf(
+                        "as_inf",
+                        "i64",
+                        listOf(
+                            "if",
+                            listOf("==", listOf("sys", "prlimit64", 0L, 9L, 0L, listOf("ptr->i64", "rl")), 0L),
+                            listOf("if", listOf("==", listOf("load", "i64", "rl", 0L), -1L), 1L, 0L),
+                            0L
+                        )
+                    ),
+                    listOf(
+                        "da_inf",
+                        "i64",
+                        listOf(
+                            "if",
+                            listOf(
+                                "and",
+                                listOf("!=", "as_inf", 0L),
+                                listOf("==", listOf("sys", "prlimit64", 0L, 2L, 0L, listOf("ptr->i64", "rl")), 0L)
+                            ),
+                            listOf("if", listOf("==", listOf("load", "i64", "rl", 0L), -1L), 1L, 0L),
+                            0L
+                        )
+                    )
+                ),
+                listOf("if", listOf("==", "da_inf", 0L), listOf("ret", 0L))
+            ),
+            listOf(
                 "let",
                 listOf(listOf("ev", "i64", listOf("call", "rt_w1s_env_old_va_cap"))),
                 listOf("if", listOf(">=", "ev", 0L), listOf("ret", "ev"))

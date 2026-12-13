@@ -160,7 +160,7 @@ Green actors, gradual-to-strict types, machine-checked proofs, and 9-language re
     - *Not externally audited or FIPS 140-3 validated ([Audit Scope](docs/CRYPTO-AUDIT-SCOPE.md)).*
   - **Media & Image Codecs ([Guide](docs/MEDIA-GUIDE.md) · [Live Media Studio](https://alienlang.github.io/alien/media/)):**
     - Pure PNG, WebP (VP8/VP8L/ANIM), Baseline/Progressive JPEG, GIF, BMP, EXIF D4 auto-orient, and NV21 3D LUT camera grading with zero external C codec libraries
-    - Beats `libjpeg-turbo 3.1` AVX2 (**1.05x-1.32x**), `libpng 1.6` (**1.22x-2.39x**), `libwebp 1.6` lossless (**1.06x-1.84x**), and `Wuffs` (**1.12x-1.40x**; *Active WIP* on 3 rows including VP8 lossy decode `1.17x` vs `libwebp`) in a **205.0 KiB** gzipped zero-import Wasm32 decoder
+    - Beats `libjpeg-turbo 3.1` AVX2 (**1.00x-1.42x**), `libpng 1.6` (**1.24x-2.43x**), `libwebp 1.6` lossless (**1.09x-2.12x**) and lossy VP8 (**1.01x**), and `Wuffs` (**1.14x-1.60x** on 7/8 rows; `ui840_pal8` dead-heat `0.911` vs `0.910 ms` including `58 us` safe zero-init) in a **205.0 KiB** gzipped zero-import Wasm32 decoder
     - **82** public (**169** total) machine-checked Lean 4 geometry and predictor proofs (`make verify-media`)
   - **Real-Time Audio DSP ([Guide](docs/AUDIO-DSP.md) · [Live DSP Studio](https://alienlang.github.io/alien/audio/)):**
     - Zero-allocation, zero-GC DSP graph compiler emitting freestanding x86-64 AVX2/FMA, AArch64 NEON, and zero-import Wasm32 SIMD128 modules (64-voice synths, FX, MIDI 2.0, RNNoise, voice AEC3, and RFC 6716 Opus)

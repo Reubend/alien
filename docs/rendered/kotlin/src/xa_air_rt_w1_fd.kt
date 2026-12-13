@@ -3691,7 +3691,8 @@ private fun xaAirRtW1fU8FillAvxRoutine(): Any? {
     )
 }
 
-// Cold overlap helper for `rt_w1f_u8_copy` so the hot nursery path remains a frameless zero-spill leaf.
+// Cold overlap helper for `rt_w1f_u8_copy`: dispatches forward-safe gaps (`dp < sp && sp - dp >= 128 && cnt >= 32`)
+// to 256B/iter AVX2 / 64B/iter NEON copy, falling back to `rt_w1d_u8_move` for tight or backward overlaps.
 private fun xaAirRtW1fU8CopyOverlapRoutine(): Any? {
     return listOf(
         "routine",
@@ -3700,6 +3701,41 @@ private fun xaAirRtW1fU8CopyOverlapRoutine(): Any? {
         "->",
         listOf("val"),
         listOf("attrs", "noguard", "noinline"),
+        listOf(
+            "impl",
+            listOf(
+                "x86-64",
+                listOf(
+                    "if",
+                    listOf(
+                        "and",
+                        listOf("u<", "dp", "sp"),
+                        listOf("u>=", listOf("-", "sp", "dp"), 128L),
+                        listOf("u>=", "cnt", 32L),
+                        listOf(
+                            "!=",
+                            listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_has_avx2_fma")), 0L),
+                            0L
+                        )
+                    ),
+                    listOf("tailcall", "rt_w1f_u8_copy_avx_ret", "dst", "dp", "sp", "cnt")
+                )
+            ),
+            listOf(
+                "aarch64",
+                listOf(
+                    "if",
+                    listOf(
+                        "and",
+                        listOf("u<", "dp", "sp"),
+                        listOf("u>=", listOf("-", "sp", "dp"), 128L),
+                        listOf("u>=", "cnt", 32L)
+                    ),
+                    listOf("tailcall", "rt_w1f_u8_copy_avx_ret", "dst", "dp", "sp", "cnt")
+                )
+            ),
+            listOf("portable", listOf("progn"))
+        ),
         listOf("call-void", "rt_w1d_u8_move", "dp", "sp", "cnt"),
         listOf("ret", "dst")
     )

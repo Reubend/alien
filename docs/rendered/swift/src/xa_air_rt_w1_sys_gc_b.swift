@@ -5834,6 +5834,33 @@ private func xaAirRtW1sGcArenaRoutinesBPart17() -> Any? {
             ["attrs", "noguard"],
             ["if", [">", ["call", "rt_w1s_max_heap_cap"], 0], ["ret", 0]],
             [
+                "let*",
+                [
+                    ["rl", "ptr", ["alloca", 16]],
+                    [
+                        "as_inf",
+                        "i64",
+                        [
+                            "if",
+                            ["==", ["sys", "prlimit64", 0, 9, 0, ["ptr->i64", "rl"]], 0],
+                            ["if", ["==", ["load", "i64", "rl", 0], -1], 1, 0],
+                            0
+                        ]
+                    ],
+                    [
+                        "da_inf",
+                        "i64",
+                        [
+                            "if",
+                            ["and", ["!=", "as_inf", 0], ["==", ["sys", "prlimit64", 0, 2, 0, ["ptr->i64", "rl"]], 0]],
+                            ["if", ["==", ["load", "i64", "rl", 0], -1], 1, 0],
+                            0
+                        ]
+                    ]
+                ],
+                ["if", ["==", "da_inf", 0], ["ret", 0]]
+            ],
+            [
                 "let",
                 [["ev", "i64", ["call", "rt_w1s_env_old_va_cap"]]],
                 ["if", [">=", "ev", 0], ["ret", "ev"]]

@@ -4387,7 +4387,8 @@ fn xa_air_rt_w1f_u8_fill_avx_routine() -> Val {
     ]
 }
 
-/// Cold overlap helper for `rt_w1f_u8_copy` so the hot nursery path remains a frameless zero-spill leaf.
+/// Cold overlap helper for `rt_w1f_u8_copy`: dispatches forward-safe gaps (`dp < sp && sp - dp >= 128 && cnt >= 32`)
+/// to 256B/iter AVX2 / 64B/iter NEON copy, falling back to `rt_w1d_u8_move` for tight or backward overlaps.
 // local
 fn xa_air_rt_w1f_u8_copy_overlap_routine() -> Val {
     vec![
@@ -4402,6 +4403,41 @@ fn xa_air_rt_w1f_u8_copy_overlap_routine() -> Val {
         sym("->"),
         vec![sym("val")],
         vec![sym("attrs"), sym("noguard"), sym("noinline")],
+        vec![
+            sym("impl"),
+            vec![
+                sym("x86-64"),
+                vec![
+                    sym("if"),
+                    vec![
+                        sym("and"),
+                        vec![sym("u<"), sym("dp"), sym("sp")],
+                        vec![sym("u>="), vec![sym("-"), sym("sp"), sym("dp")], 128],
+                        vec![sym("u>="), sym("cnt"), 32],
+                        vec![
+                            sym("!="),
+                            vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_has_avx2_fma"]], 0],
+                            0
+                        ]
+                    ],
+                    vec![sym("tailcall"), "rt_w1f_u8_copy_avx_ret", sym("dst"), sym("dp"), sym("sp"), sym("cnt")]
+                ]
+            ],
+            vec![
+                sym("aarch64"),
+                vec![
+                    sym("if"),
+                    vec![
+                        sym("and"),
+                        vec![sym("u<"), sym("dp"), sym("sp")],
+                        vec![sym("u>="), vec![sym("-"), sym("sp"), sym("dp")], 128],
+                        vec![sym("u>="), sym("cnt"), 32]
+                    ],
+                    vec![sym("tailcall"), "rt_w1f_u8_copy_avx_ret", sym("dst"), sym("dp"), sym("sp"), sym("cnt")]
+                ]
+            ],
+            vec![sym("portable"), vec![sym("progn")]]
+        ],
         vec![sym("call-void"), "rt_w1d_u8_move", sym("dp"), sym("sp"), sym("cnt")],
         vec![sym("ret"), sym("dst")]
     ]

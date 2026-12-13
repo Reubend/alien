@@ -1134,33 +1134,58 @@ private fun xaAirRtW1sGcArenaRoutinesPart02(): Any? {
                     )
                 ),
                 listOf(
-                    "if",
+                    "let*",
                     listOf(
-                        "and",
-                        listOf("!=", listOf("call", "rt_w1s_rlim_inf", 9L), 0L),
-                        listOf("!=", listOf("call", "rt_w1s_rlim_inf", 2L), 0L)
-                    ),
-                    listOf(
-                        "let*",
+                        listOf("rsz", "i64", listOf("shl", "sz", 2L)),
+                        listOf("need", "i64", listOf("shl", "rsz", 4L)),
+                        listOf("rl", "ptr", listOf("alloca", 16L)),
                         listOf(
-                            listOf("rsz", "i64", listOf("shl", "sz", 2L)),
-                            listOf("m", "i64", listOf("sys", "mmap", 0L, "rsz", 3L, 16418L, -1L, 0L))
+                            "as_ok",
+                            "i64",
+                            listOf(
+                                "if",
+                                listOf("==", listOf("sys", "prlimit64", 0L, 9L, 0L, listOf("ptr->i64", "rl")), 0L),
+                                listOf("if", listOf("u>=", listOf("load", "i64", "rl", 0L), "need"), 1L, 0L),
+                                0L
+                            )
                         ),
                         listOf(
-                            "if",
-                            listOf(">", "m", 0L),
+                            "da_ok",
+                            "i64",
                             listOf(
-                                "progn",
-                                listOf("call-void", "rt_w1s_thp_hint", "m", "rsz", 2097152L),
-                                listOf("store", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_nur_rsv_base")), 0L, "m"),
+                                "if",
                                 listOf(
-                                    "store",
-                                    "i64",
-                                    listOf("i64->ptr", listOf("sym-addr", "rt_nur_rsv_end")),
-                                    0L,
-                                    listOf("+", "m", "rsz")
+                                    "and",
+                                    listOf("!=", "as_ok", 0L),
+                                    listOf("==", listOf("sys", "prlimit64", 0L, 2L, 0L, listOf("ptr->i64", "rl")), 0L)
                                 ),
-                                listOf("ret", "m")
+                                listOf("if", listOf("u>=", listOf("load", "i64", "rl", 0L), "need"), 1L, 0L),
+                                0L
+                            )
+                        )
+                    ),
+                    listOf(
+                        "if",
+                        listOf("!=", "da_ok", 0L),
+                        listOf(
+                            "let",
+                            listOf(listOf("m", "i64", listOf("sys", "mmap", 0L, "rsz", 3L, 16418L, -1L, 0L))),
+                            listOf(
+                                "if",
+                                listOf(">", "m", 0L),
+                                listOf(
+                                    "progn",
+                                    listOf("call-void", "rt_w1s_thp_hint", "m", "rsz", 2097152L),
+                                    listOf("store", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_nur_rsv_base")), 0L, "m"),
+                                    listOf(
+                                        "store",
+                                        "i64",
+                                        listOf("i64->ptr", listOf("sym-addr", "rt_nur_rsv_end")),
+                                        0L,
+                                        listOf("+", "m", "rsz")
+                                    ),
+                                    listOf("ret", "m")
+                                )
                             )
                         )
                     )
@@ -5553,7 +5578,12 @@ fun xaAirRtW1sNurseryRoutines(): Any? {
                             listOf(
                                 "if",
                                 listOf("u>=", listOf("*", "work", 6L), "cur"),
-                                "nsz",
+                                listOf(
+                                    "if",
+                                    listOf("u>=", listOf("tc-load", "gc-bytes-live"), "cur"),
+                                    "nsz",
+                                    listOf("shl", "cur", 1L)
+                                ),
                                 listOf(
                                     "if",
                                     listOf(

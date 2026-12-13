@@ -4808,9 +4808,9 @@ func xaMdRebaseLbls(ir any, base any, acc any) any {
 	}
 }
 
-// Compile one `x64-hw-leaf` media routine, reserving 32 unique numeric labels in `cmod` so XAO and .o bundles never collide.
+// Compile one `x64-hw-leaf` media routine, reserving 2048 unique numeric labels in `cmod` so XAO and .o bundles never collide.
 func xaX64CompileMediaLeaf(fname any, cmod any) any {
-	bl := xaBeX64ReserveBlkLbls(32, cmod)
+	bl := xaBeX64ReserveBlkLbls(2048, cmod)
 	base := alHead(bl)
 	cmod2 := alTail(bl)
 	cmod3 := func() any { if alEqual(fname, "rt_r5_vp8_lpf_hw") { return xaR5xVp8P4ShufData(cmod2) }; return cmod2 }()

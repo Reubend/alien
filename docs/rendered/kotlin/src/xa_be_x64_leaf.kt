@@ -4862,9 +4862,9 @@ private fun xaMdRebaseLbls(ir: Any?, base: Any?, acc: Any?): Any? {
     }
 }
 
-// Compile one `x64-hw-leaf` media routine, reserving 32 unique numeric labels in `cmod` so XAO and .o bundles never collide.
+// Compile one `x64-hw-leaf` media routine, reserving 2048 unique numeric labels in `cmod` so XAO and .o bundles never collide.
 fun xaX64CompileMediaLeaf(fname: Any?, cmod: Any?): Any? {
-    val bl = xaBeX64ReserveBlkLbls(32L, cmod)
+    val bl = xaBeX64ReserveBlkLbls(2048L, cmod)
     val base = bl.first
     val cmod2 = bl.second
     val cmod3 = if (fname == "rt_r5_vp8_lpf_hw") xaR5xVp8P4ShufData(cmod2) else cmod2

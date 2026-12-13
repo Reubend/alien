@@ -6241,9 +6241,9 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Compile one `x64-hw-leaf` media routine, reserving 32 unique numeric labels in `cmod` so XAO and .o bundles never collide.
+/// Compile one `x64-hw-leaf` media routine, reserving 2048 unique numeric labels in `cmod` so XAO and .o bundles never collide.
 [[nodiscard]] AlVal xa_x64_compile_media_leaf(auto fname, auto cmod) {
-  const auto bl = xa_be_x64_reserve_blk_lbls(int64_t{32}, cmod);
+  const auto bl = xa_be_x64_reserve_blk_lbls(int64_t{2048}, cmod);
   const auto base = al_head(bl);
   const auto cmod2 = al_tail(bl);
   const auto cmod3 = al_if(al_equal(fname, "rt_r5_vp8_lpf_hw"), [&]() { return xa_r5x_vp8_p4_shuf_data(cmod2); }, [&]() { return cmod2; });

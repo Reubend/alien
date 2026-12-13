@@ -5425,7 +5425,8 @@ func xaAirRtW1fU8FillAvxRoutine() any {
 	}
 }
 
-// Cold overlap helper for `rt_w1f_u8_copy` so the hot nursery path remains a frameless zero-spill leaf.
+// Cold overlap helper for `rt_w1f_u8_copy`: dispatches forward-safe gaps (`dp < sp && sp - dp >= 128 && cnt >= 32`)
+// to 256B/iter AVX2 / 64B/iter NEON copy, falling back to `rt_w1d_u8_move` for tight or backward overlaps.
 // local
 func xaAirRtW1fU8CopyOverlapRoutine() any {
 	return []any{
@@ -5440,6 +5441,60 @@ func xaAirRtW1fU8CopyOverlapRoutine() any {
 		alSym("->"),
 		[]any{alSym("val")},
 		[]any{alSym("attrs"), alSym("noguard"), alSym("noinline")},
+		[]any{
+			alSym("impl"),
+			[]any{
+				alSym("x86-64"),
+				[]any{
+					alSym("if"),
+					[]any{
+						alSym("and"),
+						[]any{alSym("u<"), alSym("dp"), alSym("sp")},
+						[]any{alSym("u>="), []any{alSym("-"), alSym("sp"), alSym("dp")}, 128},
+						[]any{alSym("u>="), alSym("cnt"), 32},
+						[]any{
+							alSym("!="),
+							[]any{
+								alSym("load"),
+								alSym("i64"),
+								[]any{alSym("i64->ptr"), []any{alSym("sym-addr"), "rt_has_avx2_fma"}},
+								0,
+							},
+							0,
+						},
+					},
+					[]any{
+						alSym("tailcall"),
+						"rt_w1f_u8_copy_avx_ret",
+						alSym("dst"),
+						alSym("dp"),
+						alSym("sp"),
+						alSym("cnt"),
+					},
+				},
+			},
+			[]any{
+				alSym("aarch64"),
+				[]any{
+					alSym("if"),
+					[]any{
+						alSym("and"),
+						[]any{alSym("u<"), alSym("dp"), alSym("sp")},
+						[]any{alSym("u>="), []any{alSym("-"), alSym("sp"), alSym("dp")}, 128},
+						[]any{alSym("u>="), alSym("cnt"), 32},
+					},
+					[]any{
+						alSym("tailcall"),
+						"rt_w1f_u8_copy_avx_ret",
+						alSym("dst"),
+						alSym("dp"),
+						alSym("sp"),
+						alSym("cnt"),
+					},
+				},
+			},
+			[]any{alSym("portable"), []any{alSym("progn")}},
+		},
 		[]any{alSym("call-void"), "rt_w1d_u8_move", alSym("dp"), alSym("sp"), alSym("cnt")},
 		[]any{alSym("ret"), alSym("dst")},
 	}

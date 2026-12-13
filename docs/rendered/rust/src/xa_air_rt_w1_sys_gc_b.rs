@@ -8266,6 +8266,37 @@ fn xa_air_rt_w1s_gc_arena_routines_b_part_17() -> Val {
             vec![sym("attrs"), sym("noguard")],
             vec![sym("if"), vec![sym(">"), vec![sym("call"), "rt_w1s_max_heap_cap"], 0], vec![sym("ret"), 0]],
             vec![
+                sym("let*"),
+                vec![
+                    vec![sym("rl"), sym("ptr"), vec![sym("alloca"), 16]],
+                    vec![
+                        sym("as_inf"),
+                        sym("i64"),
+                        vec![
+                            sym("if"),
+                            vec![sym("=="), vec![sym("sys"), sym("prlimit64"), 0, 9, 0, vec![sym("ptr->i64"), sym("rl")]], 0],
+                            vec![sym("if"), vec![sym("=="), vec![sym("load"), sym("i64"), sym("rl"), 0], -1], 1, 0],
+                            0
+                        ]
+                    ],
+                    vec![
+                        sym("da_inf"),
+                        sym("i64"),
+                        vec![
+                            sym("if"),
+                            vec![
+                                sym("and"),
+                                vec![sym("!="), sym("as_inf"), 0],
+                                vec![sym("=="), vec![sym("sys"), sym("prlimit64"), 0, 2, 0, vec![sym("ptr->i64"), sym("rl")]], 0]
+                            ],
+                            vec![sym("if"), vec![sym("=="), vec![sym("load"), sym("i64"), sym("rl"), 0], -1], 1, 0],
+                            0
+                        ]
+                    ]
+                ],
+                vec![sym("if"), vec![sym("=="), sym("da_inf"), 0], vec![sym("ret"), 0]]
+            ],
+            vec![
                 sym("let"),
                 vec![vec![sym("ev"), sym("i64"), vec![sym("call"), "rt_w1s_env_old_va_cap"]]],
                 vec![sym("if"), vec![sym(">="), sym("ev"), 0], vec![sym("ret"), sym("ev")]]

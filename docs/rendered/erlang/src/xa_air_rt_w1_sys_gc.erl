@@ -826,20 +826,48 @@ xa_air_rt_w1s_gc_arena_routines_part_02() ->
                     ['==', [load, i64, ['i64->ptr', ['sym-addr', "rt_opt_sbworker"]], 0], 0]
                 ],
                 [
-                    'if',
-                    ['and', ['!=', [call, "rt_w1s_rlim_inf", 9], 0], ['!=', [call, "rt_w1s_rlim_inf", 2], 0]],
+                    'let*',
                     [
-                        'let*',
-                        [[rsz, i64, [shl, sz, 2]], [m, i64, [sys, mmap, 0, rsz, 3, 16418, -1, 0]]],
+                        [rsz, i64, [shl, sz, 2]],
+                        [need, i64, [shl, rsz, 4]],
+                        [rl, ptr, [alloca, 16]],
                         [
-                            'if',
-                            ['>', m, 0],
+                            as_ok,
+                            i64,
                             [
-                                progn,
-                                ['call-void', "rt_w1s_thp_hint", m, rsz, 2097152],
-                                [store, i64, ['i64->ptr', ['sym-addr', "rt_nur_rsv_base"]], 0, m],
-                                [store, i64, ['i64->ptr', ['sym-addr', "rt_nur_rsv_end"]], 0, ['+', m, rsz]],
-                                [ret, m]
+                                'if',
+                                ['==', [sys, prlimit64, 0, 9, 0, ['ptr->i64', rl]], 0],
+                                ['if', ['u>=', [load, i64, rl, 0], need], 1, 0],
+                                0
+                            ]
+                        ],
+                        [
+                            da_ok,
+                            i64,
+                            [
+                                'if',
+                                ['and', ['!=', as_ok, 0], ['==', [sys, prlimit64, 0, 2, 0, ['ptr->i64', rl]], 0]],
+                                ['if', ['u>=', [load, i64, rl, 0], need], 1, 0],
+                                0
+                            ]
+                        ]
+                    ],
+                    [
+                        'if',
+                        ['!=', da_ok, 0],
+                        [
+                            'let',
+                            [[m, i64, [sys, mmap, 0, rsz, 3, 16418, -1, 0]]],
+                            [
+                                'if',
+                                ['>', m, 0],
+                                [
+                                    progn,
+                                    ['call-void', "rt_w1s_thp_hint", m, rsz, 2097152],
+                                    [store, i64, ['i64->ptr', ['sym-addr', "rt_nur_rsv_base"]], 0, m],
+                                    [store, i64, ['i64->ptr', ['sym-addr', "rt_nur_rsv_end"]], 0, ['+', m, rsz]],
+                                    [ret, m]
+                                ]
                             ]
                         ]
                     ]
@@ -3883,7 +3911,7 @@ xa_air_rt_w1s_nursery_routines() ->
                             [
                                 'if',
                                 ['u>=', ['*', work, 6], cur],
-                                nsz,
+                                ['if', ['u>=', ['tc-load', 'gc-bytes-live'], cur], nsz, [shl, cur, 1]],
                                 [
                                     'if',
                                     ['and', ['u>=', [shl, work, 4], cur], ['u>=', ['tc-load', 'gc-bytes-live'], cur]],

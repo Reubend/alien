@@ -4074,7 +4074,10 @@ function xaAirRtW1fU8FillAvxRoutine() {
   ];
 }
 
-/** Cold overlap helper for `rt_w1f_u8_copy` so the hot nursery path remains a frameless zero-spill leaf. */
+/**
+ * Cold overlap helper for `rt_w1f_u8_copy`: dispatches forward-safe gaps (`dp < sp && sp - dp >= 128 && cnt >= 32`)
+ * to 256B/iter AVX2 / 64B/iter NEON copy, falling back to `rt_w1d_u8_move` for tight or backward overlaps.
+ */
 // local
 function xaAirRtW1fU8CopyOverlapRoutine() {
   return [
@@ -4089,6 +4092,41 @@ function xaAirRtW1fU8CopyOverlapRoutine() {
     sym("->"),
     [sym("val")],
     [sym("attrs"), sym("noguard"), sym("noinline")],
+    [
+      sym("impl"),
+      [
+        sym("x86-64"),
+        [
+          sym("if"),
+          [
+            sym("and"),
+            [sym("u<"), sym("dp"), sym("sp")],
+            [sym("u>="), [sym("-"), sym("sp"), sym("dp")], 128n],
+            [sym("u>="), sym("cnt"), 32n],
+            [
+              sym("!="),
+              [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_has_avx2_fma"]], 0n],
+              0n
+            ]
+          ],
+          [sym("tailcall"), "rt_w1f_u8_copy_avx_ret", sym("dst"), sym("dp"), sym("sp"), sym("cnt")]
+        ]
+      ],
+      [
+        sym("aarch64"),
+        [
+          sym("if"),
+          [
+            sym("and"),
+            [sym("u<"), sym("dp"), sym("sp")],
+            [sym("u>="), [sym("-"), sym("sp"), sym("dp")], 128n],
+            [sym("u>="), sym("cnt"), 32n]
+          ],
+          [sym("tailcall"), "rt_w1f_u8_copy_avx_ret", sym("dst"), sym("dp"), sym("sp"), sym("cnt")]
+        ]
+      ],
+      [sym("portable"), [sym("progn")]]
+    ],
     [sym("call-void"), "rt_w1d_u8_move", sym("dp"), sym("sp"), sym("cnt")],
     [sym("ret"), sym("dst")]
   ];

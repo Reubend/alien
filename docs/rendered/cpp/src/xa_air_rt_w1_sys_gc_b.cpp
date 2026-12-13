@@ -12892,6 +12892,81 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
         sexp(al_sym("ret"), int64_t{0})
       ),
       sexp(
+        al_sym("let*"),
+        sexp(
+          sexp(al_sym("rl"), al_sym("ptr"), sexp(al_sym("alloca"), int64_t{16})),
+          sexp(
+            al_sym("as_inf"),
+            al_sym("i64"),
+            sexp(
+              al_sym("if"),
+              sexp(
+                al_sym("=="),
+                sexp(
+                  al_sym("sys"),
+                  al_sym("prlimit64"),
+                  int64_t{0},
+                  int64_t{9},
+                  int64_t{0},
+                  sexp(al_sym("ptr->i64"), al_sym("rl"))
+                ),
+                int64_t{0}
+              ),
+              sexp(
+                al_sym("if"),
+                sexp(
+                  al_sym("=="),
+                  sexp(al_sym("load"), al_sym("i64"), al_sym("rl"), int64_t{0}),
+                  int64_t{-1}
+                ),
+                int64_t{1},
+                int64_t{0}
+              ),
+              int64_t{0}
+            )
+          ),
+          sexp(
+            al_sym("da_inf"),
+            al_sym("i64"),
+            sexp(
+              al_sym("if"),
+              sexp(
+                al_sym("and"),
+                sexp(al_sym("!="), al_sym("as_inf"), int64_t{0}),
+                sexp(
+                  al_sym("=="),
+                  sexp(
+                    al_sym("sys"),
+                    al_sym("prlimit64"),
+                    int64_t{0},
+                    int64_t{2},
+                    int64_t{0},
+                    sexp(al_sym("ptr->i64"), al_sym("rl"))
+                  ),
+                  int64_t{0}
+                )
+              ),
+              sexp(
+                al_sym("if"),
+                sexp(
+                  al_sym("=="),
+                  sexp(al_sym("load"), al_sym("i64"), al_sym("rl"), int64_t{0}),
+                  int64_t{-1}
+                ),
+                int64_t{1},
+                int64_t{0}
+              ),
+              int64_t{0}
+            )
+          )
+        ),
+        sexp(
+          al_sym("if"),
+          sexp(al_sym("=="), al_sym("da_inf"), int64_t{0}),
+          sexp(al_sym("ret"), int64_t{0})
+        )
+      ),
+      sexp(
         al_sym("let"),
         sexp(sexp(al_sym("ev"), al_sym("i64"), sexp(al_sym("call"), "rt_w1s_env_old_va_cap"))),
         sexp(

@@ -2872,7 +2872,8 @@ private func xaAirRtW1fU8FillAvxRoutine() -> Any? {
     ]
 }
 
-/// Cold overlap helper for `rt_w1f_u8_copy` so the hot nursery path remains a frameless zero-spill leaf.
+/// Cold overlap helper for `rt_w1f_u8_copy`: dispatches forward-safe gaps (`dp < sp && sp - dp >= 128 && cnt >= 32`)
+/// to 256B/iter AVX2 / 64B/iter NEON copy, falling back to `rt_w1d_u8_move` for tight or backward overlaps.
 private func xaAirRtW1fU8CopyOverlapRoutine() -> Any? {
     return [
         "routine",
@@ -2881,6 +2882,32 @@ private func xaAirRtW1fU8CopyOverlapRoutine() -> Any? {
         "->",
         ["val"],
         ["attrs", "noguard", "noinline"],
+        [
+            "impl",
+            [
+                "x86-64",
+                [
+                    "if",
+                    [
+                        "and",
+                        ["u<", "dp", "sp"],
+                        ["u>=", ["-", "sp", "dp"], 128],
+                        ["u>=", "cnt", 32],
+                        ["!=", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_has_avx2_fma"]], 0], 0]
+                    ],
+                    ["tailcall", "rt_w1f_u8_copy_avx_ret", "dst", "dp", "sp", "cnt"]
+                ]
+            ],
+            [
+                "aarch64",
+                [
+                    "if",
+                    ["and", ["u<", "dp", "sp"], ["u>=", ["-", "sp", "dp"], 128], ["u>=", "cnt", 32]],
+                    ["tailcall", "rt_w1f_u8_copy_avx_ret", "dst", "dp", "sp", "cnt"]
+                ]
+            ],
+            ["portable", ["progn"]]
+        ],
         ["call-void", "rt_w1d_u8_move", "dp", "sp", "cnt"],
         ["ret", "dst"]
     ]

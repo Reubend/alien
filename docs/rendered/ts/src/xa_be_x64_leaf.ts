@@ -4167,9 +4167,9 @@ function xaMdRebaseLbls(ir: unknown, base: unknown, acc: unknown): unknown {
   }
 }
 
-/** Compile one `x64-hw-leaf` media routine, reserving 32 unique numeric labels in `cmod` so XAO and .o bundles never collide. */
+/** Compile one `x64-hw-leaf` media routine, reserving 2048 unique numeric labels in `cmod` so XAO and .o bundles never collide. */
 export function xaX64CompileMediaLeaf(fname: unknown, cmod: unknown): unknown {
-  const bl = xaBeX64ReserveBlkLbls(32n, cmod);
+  const bl = xaBeX64ReserveBlkLbls(2048n, cmod);
   const base = head(bl);
   const cmod2 = tail(bl);
   const cmod3 = (al_equal(fname, "rt_r5_vp8_lpf_hw") ? xaR5xVp8P4ShufData(cmod2) : cmod2);

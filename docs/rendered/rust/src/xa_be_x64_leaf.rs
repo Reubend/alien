@@ -4079,9 +4079,9 @@ fn xa_md_rebase_lbls(ir: Val, base: Val, acc: Val) -> Val {
     }
 }
 
-/// Compile one `x64-hw-leaf` media routine, reserving 32 unique numeric labels in `cmod` so XAO and .o bundles never collide.
+/// Compile one `x64-hw-leaf` media routine, reserving 2048 unique numeric labels in `cmod` so XAO and .o bundles never collide.
 pub fn xa_x64_compile_media_leaf(fname: Val, cmod: Val) -> Val {
-    let bl = xa_be_x64_reserve_blk_lbls(32, cmod);
+    let bl = xa_be_x64_reserve_blk_lbls(2048, cmod);
     let base = head(bl);
     let cmod2 = tail(bl);
     let cmod3 = (if (fname == "rt_r5_vp8_lpf_hw") { xa_r5x_vp8_p4_shuf_data(cmod2) } else { cmod2 });

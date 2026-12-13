@@ -7175,7 +7175,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-/// Cold overlap helper for `rt_w1f_u8_copy` so the hot nursery path remains a frameless zero-spill leaf.
+/// Cold overlap helper for `rt_w1f_u8_copy`: dispatches forward-safe gaps (`dp < sp && sp - dp >= 128 && cnt >= 32`)
+/// to 256B/iter AVX2 / 64B/iter NEON copy, falling back to `rt_w1d_u8_move` for tight or backward overlaps.
 // local
 [[nodiscard]] AlVal xa_air_rt_w1f_u8_copy_overlap_routine() {
   return sexp(
@@ -7190,6 +7191,60 @@ template <typename C> inline auto al_reverse(const C& xs) {
     al_sym("->"),
     sexp(al_sym("val")),
     sexp(al_sym("attrs"), al_sym("noguard"), al_sym("noinline")),
+    sexp(
+      al_sym("impl"),
+      sexp(
+        al_sym("x86-64"),
+        sexp(
+          al_sym("if"),
+          sexp(
+            al_sym("and"),
+            sexp(al_sym("u<"), al_sym("dp"), al_sym("sp")),
+            sexp(al_sym("u>="), sexp(al_sym("-"), al_sym("sp"), al_sym("dp")), int64_t{128}),
+            sexp(al_sym("u>="), al_sym("cnt"), int64_t{32}),
+            sexp(
+              al_sym("!="),
+              sexp(
+                al_sym("load"),
+                al_sym("i64"),
+                sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_has_avx2_fma")),
+                int64_t{0}
+              ),
+              int64_t{0}
+            )
+          ),
+          sexp(
+            al_sym("tailcall"),
+            "rt_w1f_u8_copy_avx_ret",
+            al_sym("dst"),
+            al_sym("dp"),
+            al_sym("sp"),
+            al_sym("cnt")
+          )
+        )
+      ),
+      sexp(
+        al_sym("aarch64"),
+        sexp(
+          al_sym("if"),
+          sexp(
+            al_sym("and"),
+            sexp(al_sym("u<"), al_sym("dp"), al_sym("sp")),
+            sexp(al_sym("u>="), sexp(al_sym("-"), al_sym("sp"), al_sym("dp")), int64_t{128}),
+            sexp(al_sym("u>="), al_sym("cnt"), int64_t{32})
+          ),
+          sexp(
+            al_sym("tailcall"),
+            "rt_w1f_u8_copy_avx_ret",
+            al_sym("dst"),
+            al_sym("dp"),
+            al_sym("sp"),
+            al_sym("cnt")
+          )
+        )
+      ),
+      sexp(al_sym("portable"), sexp(al_sym("progn")))
+    ),
     sexp(al_sym("call-void"), "rt_w1d_u8_move", al_sym("dp"), al_sym("sp"), al_sym("cnt")),
     sexp(al_sym("ret"), al_sym("dst"))
   );
