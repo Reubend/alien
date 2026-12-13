@@ -449,8 +449,18 @@
          (ok-fb (and (match (cp/cp-minimize mlo 0) ((cp/CpOptimal v xs) (and (fx= v 2) (cp/cp-verify-solution mlo xs))) (_ nil))
                      (match (cp/cp-maximize m0 4) ((cp/CpOptimal v xs) (and (fx= v 12) (cp/cp-verify-solution m0 xs))) (_ nil))
                      (match (cp/cp-minimize (cp/cp-int-var (cp/cp-int-var (cp/cp-int-var (cp/cp-model (cp/make-cplimits 8 64 16 1 100 100)) 0 5) 0 5) 0 5) 0)
-                       ((cp/CpLimit _ _) t) (_ nil)))))
-    (and ok-opt ok-one ok-cyc ok-neg ok-ov ok-fb)))
+                       ((cp/CpLimit _ _) t) (_ nil))))
+         ;; max-solutions=1 optimization must still certify CpOptimal (exact cap is not a limit) across disj-eval-all and opt-solve-32.
+         (lim1 (cp/make-cplimits 10 64 16 1000 10000 1))
+         (ms1-disj (cp/cp-add-le (cp/cp-int-var (cp/cp-int-var (cp/cp-model lim1) 0 3) 0 3) 0 1))
+         (ms1-opt (cp/cp-add-le (cp/cp-int-var (cp/cp-int-var (cp/cp-model lim1) -2 2) -2 2) 0 1))
+         (ok-slim1 (and (match (cp/cp-minimize ms1-disj 0)
+                          ((cp/CpOptimal v xs) (and (fx= v 0) (cp/cp-verify-solution ms1-disj xs))) (_ nil))
+                        (match (cp/cp-minimize ms1-opt 0)
+                          ((cp/CpOptimal v xs) (and (fx= v -2) (cp/cp-verify-solution ms1-opt xs))) (_ nil))
+                        (match (cp/cp-maximize ms1-opt 1)
+                          ((cp/CpOptimal v xs) (and (fx= v 2) (cp/cp-verify-solution ms1-opt xs))) (_ nil)))))
+    (and ok-opt ok-one ok-cyc ok-neg ok-ov ok-fb ok-slim1)))
 
 ;; No try/catch hides an exception: any unintended raise terminates the test process.
 (def main () -> str
