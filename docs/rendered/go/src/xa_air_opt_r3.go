@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 301 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 297 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2925,7 +2925,15 @@ func xaAirR3lpHdrSafeOpP(op any, as any, vt any, nnM any) any {
 									return alOr(
 										xaAirR3lpConstInBaseP(base, k, vt),
 										func() any {
-											return alHas(nnM, xaAirR3lpPairKey(base, alCat("i:", alStr(k))))
+											return alOr(
+												alHas(nnM, xaAirR3lpPairKey(base, alCat("i:", alStr(k)))),
+												func() any {
+													return func() any {
+														ml := alGet(nnM, alCat("ml:", base))
+														return ((!(ml == nil)) && (k < ml))
+													}()
+												},
+											)
 										},
 									)
 								}()
@@ -2945,6 +2953,7 @@ func xaAirR3lpHdrSafeOpP(op any, as any, vt any, nnM any) any {
 		base := xaAirVOpArg1(nth(1, as))
 		fs := xaAirVValFacts(base, vt)
 		esz := xaAirR3lpElemSz(fs, alStr(xaAirVOpArg1(nth(0, as))))
+		disp := xaAirVOpArg1(nth(4, as))
 		return alAnd(
 			(esz > 0),
 			func() any {
@@ -2952,9 +2961,21 @@ func xaAirR3lpHdrSafeOpP(op any, as any, vt any, nnM any) any {
 					alEqual(xaAirVOpArg1(nth(3, as)), esz),
 					func() any {
 						return alAnd(
-							alEqual(xaAirVOpArg1(nth(4, as)), 11),
+							(disp >= 11),
 							func() any {
-								return xaAirR3lpIdxSafeP(base, nth(2, as), vt, nnM)
+								return alAnd(
+									(alWrap((disp - 11)) == alWrap((alDiv(alWrap((disp - 11)), esz) * esz))),
+									func() any {
+										return func() any {
+											c := alDiv(alWrap((disp - 11)), esz)
+											if (c == 0) {
+												return xaAirR3lpIdxSafeP(base, nth(2, as), vt, nnM)
+											} else {
+												return xaAirR6R3lpStorexOffOk(base, nth(2, as), c, fs, nnM)
+											}
+										}()
+									},
+								)
 							},
 						)
 					},
@@ -2995,7 +3016,7 @@ func xaAirR3lpInstsLenSafeP(iv []any, i int64, n int64, lpM any, vt any, nnM any
 	}
 }
 
-// Extract `(base . idx-key)` from a `br` condition `(l.ult idx len_base)` where `len_base = (l.load i64 base 3)`.
+// Extract list of `(base . idx-key)` facts from `(l.ult idx len_base)`:
 // local
 func xaAirR3lpBrUltPair(cOp any, defM any, vt any) any {
 	if (!(alEq(xaAirVOpTag(cOp), alSym("var")))) {
@@ -3021,125 +3042,9 @@ func xaAirR3lpBrUltPair(cOp any, defM any, vt any) any {
 	}
 }
 
-// Propagate base-tied `(base, idx)` in-bounds facts down dominator tree (single-pred true branch of `l.ult idx len(base)`).
+// `xa-air-r3lp-nn-edge` and `xa-air-r3lp-nn-add-ps` live in `src/xa_air_opt_r5.aln` (keeps `r3.aln` <= 3,000 LOC).
 // local
-func xaAirR3lpNnEdge(p int64, k int64, blks []any, pc any, defM any, vt any, nnM any) any {
-	pblk := alVecRef(blks, p)
-	tm := xaAirBlkTerm(pblk)
-	knm := alStr(xaAirBlkName(alVecRef(blks, k)))
-	if ((tm == nil) || (!(alEqual(alStr(xaAirTermOp(tm)), "br"))) || (!(alEqual(alGet(pc, k), 1)))) {
-		return nnM
-	} else {
-		tas := xaAirTermArgs(tm)
-		isT := ((xaListLen(tas) >= 3) &&
-			alEq(xaAirVOpTag(nth(1, tas)), alSym("blk-ref")) &&
-			alEqual(alStr(xaAirVOpArg1(nth(1, tas))), knm) &&
-			((!(alEq(xaAirVOpTag(nth(2, tas)), alSym("blk-ref")))) ||
-				(!(alEqual(alStr(xaAirVOpArg1(nth(2, tas))), knm)))))
-		pr := func() any { if alTruthy(isT) { return xaAirR3lpBrUltPair(nth(0, tas), defM, vt) }; return nil }()
-		if (pr == nil) {
-			return nnM
-		} else {
-			return alPut(nnM, xaAirR3lpPairKey(alHead(pr), alTail(pr)), true)
-		}
-	}
-}
-
-// Also mark `(base, pn)` in `nn-m` when ALL incoming edges to `k` pass an index proven in `[0, len(base))` on that edge!
-// local
-func xaAirR3lpNnParamBase(blks []any, b int64, nb int64, knm any, pi int64, defM any, vt any, nnM any, candB any) any {
-	if (b >= nb) {
-		return candB
-	} else {
-		tm := xaAirBlkTerm(alVecRef(blks, b))
-		if (tm == nil) {
-			return xaAirR3lpNnParamBase(blks, alWrap((b + 1)), nb, knm, pi, defM, vt, nnM, candB)
-		} else {
-			top := alStr(xaAirTermOp(tm))
-			tas := xaAirTermArgs(tm)
-			bpr := func() any { if (alEqual(top, "br") && (xaListLen(tas) >= 3)) { return xaAirR3lpBrUltPair(nth(0, tas), defM, vt) }; return nil }()
-			nb1 := xaAirR3lpNnTargs(tas, knm, pi, bpr, true, vt, nnM, candB)
-			if alEq(nb1, alSym("bad")) {
-				return alSym("bad")
-			} else {
-				return xaAirR3lpNnParamBase(blks, alWrap((b + 1)), nb, knm, pi, defM, vt, nnM, nb1)
-			}
-		}
-	}
-}
-
-// local
-func xaAirR3lpNnTargs(tas any, knm any, pi int64, bpr any, firstBrP any, vt any, nnM any, candB any) any {
-	if (tas == nil) {
-		return candB
-	} else {
-		o := alHead(tas)
-		tg := xaAirVOpTag(o)
-		if (alEq(tg, alSym("blk-ref")) && alEqual(alStr(xaAirVOpArg1(o)), knm)) {
-			as := nth(2, o)
-			a := func() any { if (pi < xaListLen(as)) { return nth(pi, as) }; return nil }()
-			eb := func() any {
-				if (a == nil) {
-					return alSym("bad")
-				} else if (alTruthy(firstBrP) &&
-					(!(bpr == nil)) &&
-					alEq(xaAirVOpTag(a), alSym("var")) &&
-					alEqual(alCat("v:", xaAirVOpArg1(a)), alTail(bpr))) {
-					return alHead(bpr)
-				} else if ((!(candB == nil)) && alTruthy(xaAirR3lpIdxSafeP(candB, a, vt, nnM))) {
-					return candB
-				} else {
-					return alSym("bad")
-				}
-			}()
-			if alEq(eb, alSym("bad")) {
-				return alSym("bad")
-			} else if ((!(candB == nil)) && (!(alEqual(candB, eb)))) {
-				return alSym("bad")
-			} else {
-				return xaAirR3lpNnTargs(alTail(tas), knm, pi, bpr, nil, vt, nnM, eb)
-			}
-		} else if alEq(tg, alSym("sw-arm")) {
-			return xaAirR3lpNnTargs(alCons(nth(2, o), alTail(tas)), knm, pi, nil, nil, vt, nnM, candB)
-		} else {
-			return xaAirR3lpNnTargs(
-				alTail(tas),
-				knm,
-				pi,
-				bpr,
-				func() any { if alEq(tg, alSym("blk-ref")) { return nil }; return firstBrP }(),
-				vt,
-				nnM,
-				candB,
-			)
-		}
-	}
-}
-
-// local
-func xaAirR3lpNnAddPs(ps any, pi int64, blks []any, nb int64, knm any, defM any, vt any, nnM any) any {
-	if (ps == nil) {
-		return nnM
-	} else {
-		p := alHead(ps)
-		pn := xaAirVParamName(p)
-		base := func() any { if alEqual(alStr(xaAirVParamType(p)), "i64") { return xaAirR3lpNnParamBase(blks, 0, nb, knm, pi, defM, vt, nnM, nil) }; return alSym("bad") }()
-		ok := (stringp(base) && (alLen(base) > 0))
-		return xaAirR3lpNnAddPs(
-			alTail(ps),
-			alWrap((pi + 1)),
-			blks,
-			nb,
-			knm,
-			defM,
-			vt,
-			func() any { if alTruthy(ok) { return alPut(nnM, xaAirR3lpPairKey(base, alCat("v:", pn)), true) }; return nnM }(),
-		)
-	}
-}
-
-// local
-func xaAirR3lpHdrDfs(wl any, blks []any, nb int64, kids any, pc any, defM any, lpM any, vt any) any {
+func xaAirR3lpHdrDfs(wl any, blks []any, nb int64, kids any, idom any, pc any, defM any, lpM any, vt any) any {
 	if (wl == nil) {
 		return true
 	} else {
@@ -3147,7 +3052,24 @@ func xaAirR3lpHdrDfs(wl any, blks []any, nb int64, kids any, pc any, defM any, l
 		b := alHead(e)
 		nn0 := alTail(e)
 		blk := alVecRef(blks, b)
-		nn1 := func() any { if (b > 0) { return xaAirR3lpNnAddPs(xaAirBlkParams(blk), 0, blks, nb, alStr(xaAirBlkName(blk)), defM, vt, nn0) }; return nn0 }()
+		nn1 := func() any {
+			if (b > 0) {
+				return xaAirR3lpNnAddPs(
+					xaAirBlkParams(blk),
+					0,
+					blks,
+					nb,
+					alStr(xaAirBlkName(blk)),
+					idom,
+					pc,
+					defM,
+					vt,
+					nn0,
+				)
+			} else {
+				return nn0
+			}
+		}()
 		iv := xaAirBlkInsts(blk)
 		if (!(alTruthy(xaAirR3lpInstsLenSafeP(iv, 0, alLen(iv), lpM, vt, nn1)))) {
 			return nil
@@ -3157,6 +3079,7 @@ func xaAirR3lpHdrDfs(wl any, blks []any, nb int64, kids any, pc any, defM any, l
 				blks,
 				nb,
 				kids,
+				idom,
 				pc,
 				defM,
 				lpM,
@@ -3191,7 +3114,7 @@ func xaAirR3lpFnHdrSafeP(fn any, blks []any, nb int64, lpM any) any {
 		pc := xaAirOptLDpPredCounts(blks, 0, nb, bi, map[any]any{})
 		kids := xaAirR3icBuildKids(1, nb, idom, map[any]any{})
 		defM := nth(0, xaAirR1ScanBlks(blks, 0, nb, map[any]any{}, map[any]any{}, map[any]any{}, map[any]any{}))
-		return xaAirR3lpHdrDfs([]any{alCons(0, map[any]any{})}, blks, nb, kids, pc, defM, lpM, vt)
+		return xaAirR3lpHdrDfs([]any{alCons(0, map[any]any{})}, blks, nb, kids, idom, pc, defM, lpM, vt)
 	}
 }
 

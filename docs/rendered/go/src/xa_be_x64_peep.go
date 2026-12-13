@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 98 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 99 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4556,6 +4556,15 @@ func xaBeX64PpTryR2Ex(ins any, r1 any, ltM any, refM any, noMvRetP any) any {
 		pairp(r1) &&
 		alEqual(alHead(r1), []any{145, 32, nth(2, ins), nth(2, ins)})) {
 		return alCons([]any{ins}, alTail(r1))
+	} else if (((op == 120) || ((op == 145) && (nth(1, ins) == 32))) &&
+		pairp(r1) &&
+		(alHead(alHead(r1)) == 145) &&
+		(nth(1, alHead(r1)) == 32) &&
+		alTruthy(func() any {
+			d := func() any { if (op == 120) { return nth(1, ins) }; return nth(2, ins) }()
+			return (nth(3, alHead(r1)) == d)
+		}())) {
+		return xaBeX64PpTryFoldSext32After(ins, alHead(r1), alTail(r1), ltM, noMvRetP)
 	} else if ((op == 135) &&
 		pairp(r1) &&
 		alEqual(alHead(r1), []any{145, 32, nth(1, ins), nth(1, ins)}) &&
@@ -5171,6 +5180,37 @@ func xaBeX64PpTryDropSext32(ins any, r2 any, ltM any, noMvRetP any) any {
 		}
 	} else {
 		return nil
+	}
+}
+
+// Rule (18c) helper: eliminate/fold/downgrade redundant `(145 32 d2 d)` after `(120 d base idx disp)` or `(145 32 d s)`.
+// local
+func xaBeX64PpTryFoldSext32After(ins any, nx any, r2 any, ltM any, noMvRetP any) any {
+	op := alHead(ins)
+	d := func() any { if (op == 120) { return nth(1, ins) }; return nth(2, ins) }()
+	d2 := nth(2, nx)
+	if (d2 == d) {
+		return alCons([]any{ins}, r2)
+	} else if alTruthy(xaBeX64PpR2DeadSrP(d, r2, ltM, noMvRetP, 40)) {
+		if (op == 120) {
+			return alCons([]any{[]any{120, d2, nth(2, ins), nth(3, ins), nth(4, ins)}}, r2)
+		} else {
+			return alCons([]any{[]any{145, 32, d2, nth(3, ins)}}, r2)
+		}
+	} else if (pairp(r2) &&
+		(alHead(alHead(r2)) == 10) &&
+		(nth(1, alHead(r2)) == d2) &&
+		alTruthy(xaBeX64PpR2DeadSrP(d2, alTail(r2), ltM, noMvRetP, 40))) {
+		return alCons([]any{[]any{10, d, nth(2, alHead(r2))}, ins}, alTail(r2))
+	} else if (pairp(r2) &&
+		(alHead(alHead(r2)) == 26) &&
+		((nth(1, alHead(r2)) == d2) || (nth(2, alHead(r2)) == d2)) &&
+		alTruthy(xaBeX64PpR2DeadSrP(d2, alTail(r2), ltM, noMvRetP, 40))) {
+		c1 := func() any { if (nth(1, alHead(r2)) == d2) { return d }; return nth(1, alHead(r2)) }()
+		c2 := func() any { if (nth(2, alHead(r2)) == d2) { return d }; return nth(2, alHead(r2)) }()
+		return alCons([]any{[]any{26, c1, c2}, ins}, alTail(r2))
+	} else {
+		return alCons([]any{[]any{1, d2, d}, ins}, r2)
 	}
 }
 

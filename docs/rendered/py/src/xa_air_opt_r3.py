@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 301 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 297 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2309,7 +2309,11 @@ def xa_air_r3lp_hdr_safe_op_p(op, as_, vt, nn_m):
                         lambda k:
                             al_or(
                                 xa_air_r3lp_const_in_base_p(base, k, vt),
-                                lambda: al_bool((xa_air_r3lp_pair_key(base, ("i:" + str(k))) in nn_m))
+                                lambda: (
+                                    True
+                                    if (xa_air_r3lp_pair_key(base, ("i:" + str(k))) in nn_m)
+                                    else (lambda ml: (al_bool((not (ml is None))) and al_bool((k < ml))))(nn_m.get(("ml:" + base)))
+                                )
                             )
                     )(al_div(al_wrap((d - 11)), esz))
                     if al_num_eq(al_wrap((d - 11)), al_wrap((al_div(al_wrap((d - 11)), esz) * esz)))
@@ -2331,11 +2335,23 @@ def xa_air_r3lp_hdr_safe_op_p(op, as_, vt, nn_m):
         base = xa_air_v_op_arg1(nth(1, as_))
         fs = xa_air_v_val_facts(base, vt)
         esz = xa_air_r3lp_elem_sz(fs, str(xa_air_v_op_arg1(nth(0, as_))))
+        disp = xa_air_v_op_arg1(nth(4, as_))
         return (
             (
                 (
-                    xa_air_r3lp_idx_safe_p(base, nth(2, as_), vt, nn_m)
-                    if al_equal(xa_air_v_op_arg1(nth(4, as_)), 11)
+                    (
+                        (
+                            lambda c:
+                                (
+                                    xa_air_r3lp_idx_safe_p(base, nth(2, as_), vt, nn_m)
+                                    if al_num_eq(c, 0)
+                                    else xa_air_r6_r3lp_storex_off_ok(base, nth(2, as_), c, fs, nn_m)
+                                )
+                        )(al_div(al_wrap((disp - 11)), esz))
+                        if al_num_eq(al_wrap((disp - 11)), al_wrap((al_div(al_wrap((disp - 11)), esz) * esz)))
+                        else None
+                    )
+                    if (disp >= 11)
                     else None
                 )
                 if al_equal(xa_air_v_op_arg1(nth(3, as_)), esz)
@@ -2372,7 +2388,7 @@ def xa_air_r3lp_insts_len_safe_p(iv: list[Any], i: int, n: int, lp_m, vt, nn_m):
         else:
             return None
 
-# Extract `(base . idx-key)` from a `br` condition `(l.ult idx len_base)` where `len_base = (l.load i64 base 3)`.
+# Extract list of `(base . idx-key)` facts from `(l.ult idx len_base)`:
 # local
 def xa_air_r3lp_br_ult_pair(c_op, def_m, vt):
     if (not al_eq(xa_air_v_op_tag(c_op), sym("var"))):
@@ -2398,100 +2414,9 @@ def xa_air_r3lp_br_ult_pair(c_op, def_m, vt):
             else:
                 return None
 
-# Propagate base-tied `(base, idx)` in-bounds facts down dominator tree (single-pred true branch of `l.ult idx len(base)`).
+# `xa-air-r3lp-nn-edge` and `xa-air-r3lp-nn-add-ps` live in `src/xa_air_opt_r5.aln` (keeps `r3.aln` <= 3,000 LOC).
 # local
-def xa_air_r3lp_nn_edge(p: int, k: int, blks: list[Any], pc, def_m, vt, nn_m):
-    pblk = al_vec_ref(blks, p)
-    tm = xa_air_blk_term(pblk)
-    knm = str(xa_air_blk_name(al_vec_ref(blks, k)))
-    if ((tm is None) or (not al_equal(str(xa_air_term_op(tm)), "br")) or (not al_equal(pc.get(k), 1))):
-        return nn_m
-    else:
-        tas = xa_air_term_args(tm)
-        is_t = (
-            al_bool((xa_list_len(tas) >= 3)) and
-            (
-                al_eq(xa_air_v_op_tag(nth(1, tas)), sym("blk-ref")) and
-                (
-                    al_equal(str(xa_air_v_op_arg1(nth(1, tas))), knm) and
-                    (
-                        al_bool((not al_eq(xa_air_v_op_tag(nth(2, tas)), sym("blk-ref")))) or
-                        al_bool((not al_equal(str(xa_air_v_op_arg1(nth(2, tas))), knm)))
-                    )
-                )
-            )
-        )
-        pr = (xa_air_r3lp_br_ult_pair(nth(0, tas), def_m, vt) if al_truthy(is_t) else None)
-        if (pr is None):
-            return nn_m
-        else:
-            return map_put(nn_m, xa_air_r3lp_pair_key(head(pr), tail(pr)), True)
-
-# Also mark `(base, pn)` in `nn-m` when ALL incoming edges to `k` pass an index proven in `[0, len(base))` on that edge!
-# local
-def xa_air_r3lp_nn_param_base(blks: list[Any], b: int, nb: int, knm, pi: int, def_m, vt, nn_m, cand_b):
-    if (b >= nb):
-        return cand_b
-    else:
-        tm = xa_air_blk_term(al_vec_ref(blks, b))
-        if (tm is None):
-            return xa_air_r3lp_nn_param_base(blks, al_wrap((b + 1)), nb, knm, pi, def_m, vt, nn_m, cand_b)
-        else:
-            top = str(xa_air_term_op(tm))
-            tas = xa_air_term_args(tm)
-            bpr = (
-                xa_air_r3lp_br_ult_pair(nth(0, tas), def_m, vt)
-                if (al_equal(top, "br") and (xa_list_len(tas) >= 3))
-                else None
-            )
-            nb1 = xa_air_r3lp_nn_targs(tas, knm, pi, bpr, True, vt, nn_m, cand_b)
-            if al_eq(nb1, sym("bad")):
-                return sym("bad")
-            else:
-                return xa_air_r3lp_nn_param_base(blks, al_wrap((b + 1)), nb, knm, pi, def_m, vt, nn_m, nb1)
-
-# local
-def xa_air_r3lp_nn_targs(tas, knm, pi: int, bpr, first_br_p, vt, nn_m, cand_b):
-    if (tas is None):
-        return cand_b
-    else:
-        o = head(tas)
-        tg = xa_air_v_op_tag(o)
-        if (al_eq(tg, sym("blk-ref")) and al_equal(str(xa_air_v_op_arg1(o)), knm)):
-            as_ = nth(2, o)
-            a = (nth(pi, as_) if (pi < xa_list_len(as_)) else None)
-            eb = (sym("bad") if (a is None) else (head(bpr) if (al_truthy(first_br_p) and
-                (not (bpr is None)) and
-                al_eq(xa_air_v_op_tag(a), sym("var")) and
-                al_equal(("v:" + xa_air_v_op_arg1(a)), tail(bpr))) else (cand_b if ((not (cand_b is None)) and al_truthy(xa_air_r3lp_idx_safe_p(cand_b, a, vt, nn_m))) else sym("bad"))))
-            if al_eq(eb, sym("bad")):
-                return sym("bad")
-            elif ((not (cand_b is None)) and (not al_equal(cand_b, eb))):
-                return sym("bad")
-            else:
-                return xa_air_r3lp_nn_targs(tail(tas), knm, pi, bpr, None, vt, nn_m, eb)
-        elif al_eq(tg, sym("sw-arm")):
-            return xa_air_r3lp_nn_targs(cons(nth(2, o), tail(tas)), knm, pi, None, None, vt, nn_m, cand_b)
-        else:
-            return xa_air_r3lp_nn_targs(tail(tas), knm, pi, bpr, (None if al_eq(tg, sym("blk-ref")) else first_br_p), vt, nn_m, cand_b)
-
-# local
-def xa_air_r3lp_nn_add_ps(ps, pi: int, blks: list[Any], nb: int, knm, def_m, vt, nn_m):
-    if (ps is None):
-        return nn_m
-    else:
-        p = head(ps)
-        pn = xa_air_v_param_name(p)
-        base = (
-            xa_air_r3lp_nn_param_base(blks, 0, nb, knm, pi, def_m, vt, nn_m, None)
-            if al_equal(str(xa_air_v_param_type(p)), "i64")
-            else sym("bad")
-        )
-        ok = (stringp(base) and al_bool((al_len(base) > 0)))
-        return xa_air_r3lp_nn_add_ps(tail(ps), al_wrap((pi + 1)), blks, nb, knm, def_m, vt, (map_put(nn_m, xa_air_r3lp_pair_key(base, ("v:" + pn)), True) if al_truthy(ok) else nn_m))
-
-# local
-def xa_air_r3lp_hdr_dfs(wl, blks: list[Any], nb: int, kids, pc, def_m, lp_m, vt):
+def xa_air_r3lp_hdr_dfs(wl, blks: list[Any], nb: int, kids, idom, pc, def_m, lp_m, vt):
     if (wl is None):
         return True
     else:
@@ -2500,7 +2425,18 @@ def xa_air_r3lp_hdr_dfs(wl, blks: list[Any], nb: int, kids, pc, def_m, lp_m, vt)
         nn0 = tail(e)
         blk = al_vec_ref(blks, b)
         nn1 = (
-            xa_air_r3lp_nn_add_ps(xa_air_blk_params(blk), 0, blks, nb, str(xa_air_blk_name(blk)), def_m, vt, nn0)
+            xa_air_r3lp_nn_add_ps(
+                xa_air_blk_params(blk),
+                0,
+                blks,
+                nb,
+                str(xa_air_blk_name(blk)),
+                idom,
+                pc,
+                def_m,
+                vt,
+                nn0
+            )
             if (b > 0)
             else nn0
         )
@@ -2508,7 +2444,7 @@ def xa_air_r3lp_hdr_dfs(wl, blks: list[Any], nb: int, kids, pc, def_m, lp_m, vt)
         if (not al_truthy(xa_air_r3lp_insts_len_safe_p(iv, 0, al_len(iv), lp_m, vt, nn1))):
             return None
         else:
-            return xa_air_r3lp_hdr_dfs(xa_air_r3lp_hdr_push(kids.get(b), b, blks, pc, def_m, vt, nn1, tail(wl)), blks, nb, kids, pc, def_m, lp_m, vt)
+            return xa_air_r3lp_hdr_dfs(xa_air_r3lp_hdr_push(kids.get(b), b, blks, pc, def_m, vt, nn1, tail(wl)), blks, nb, kids, idom, pc, def_m, lp_m, vt)
 
 # local
 def xa_air_r3lp_hdr_push(ks, p: int, blks: list[Any], pc, def_m, vt, nn_m, wl):
@@ -2533,7 +2469,7 @@ def xa_air_r3lp_fn_hdr_safe_p(fn, blks: list[Any], nb: int, lp_m):
         pc = xa_air_opt_l_dp_pred_counts(blks, 0, nb, bi, {})
         kids = xa_air_r3ic_build_kids(1, nb, idom, {})
         def_m = nth(0, xa_air_r1_scan_blks(blks, 0, nb, {}, {}, {}, {}))
-        return xa_air_r3lp_hdr_dfs([cons(0, {})], blks, nb, kids, pc, def_m, lp_m, vt)
+        return xa_air_r3lp_hdr_dfs([cons(0, {})], blks, nb, kids, idom, pc, def_m, lp_m, vt)
 
 # Seed `eqm` with `p0nm` + dsts of direct calls to `lp-m` functions whose arg 0 is in `eqm`, plus phis of `eqm`.
 # local

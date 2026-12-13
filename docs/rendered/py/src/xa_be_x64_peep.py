@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 98 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 99 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2728,6 +2728,15 @@ def xa_be_x64_pp_try_r2_ex(ins, r1, lt_m, ref_m, no_mv_ret_p):
         pairp(r1) and
         al_equal(head(r1), [145, 32, nth(2, ins), nth(2, ins)])):
         return cons([ins], tail(r1))
+    elif ((al_num_eq(op, 120) or (al_num_eq(op, 145) and al_num_eq(nth(1, ins), 32))) and
+        pairp(r1) and
+        al_num_eq(head(head(r1)), 145) and
+        al_num_eq(nth(1, head(r1)), 32) and
+        al_truthy((
+            lambda d:
+                al_bool(al_num_eq(nth(3, head(r1)), d))
+        )((nth(1, ins) if al_num_eq(op, 120) else nth(2, ins))))):
+        return xa_be_x64_pp_try_fold_sext32_after(ins, head(r1), tail(r1), lt_m, no_mv_ret_p)
     elif (al_num_eq(op, 135) and
         pairp(r1) and
         al_equal(head(r1), [145, 32, nth(1, ins), nth(1, ins)]) and
@@ -3302,4 +3311,32 @@ def xa_be_x64_pp_try_drop_sext32(ins, r2, lt_m, no_mv_ret_p):
             return None
     else:
         return None
+
+# Rule (18c) helper: eliminate/fold/downgrade redundant `(145 32 d2 d)` after `(120 d base idx disp)` or `(145 32 d s)`.
+# local
+def xa_be_x64_pp_try_fold_sext32_after(ins, nx, r2, lt_m, no_mv_ret_p):
+    op = head(ins)
+    d = (nth(1, ins) if al_num_eq(op, 120) else nth(2, ins))
+    d2 = nth(2, nx)
+    if al_num_eq(d2, d):
+        return cons([ins], r2)
+    elif al_truthy(xa_be_x64_pp_r2_dead_sr_p(d, r2, lt_m, no_mv_ret_p, 40)):
+        if al_num_eq(op, 120):
+            return cons([[120, d2, nth(2, ins), nth(3, ins), nth(4, ins)]], r2)
+        else:
+            return cons([[145, 32, d2, nth(3, ins)]], r2)
+    elif (pairp(r2) and
+        al_num_eq(head(head(r2)), 10) and
+        al_num_eq(nth(1, head(r2)), d2) and
+        al_truthy(xa_be_x64_pp_r2_dead_sr_p(d2, tail(r2), lt_m, no_mv_ret_p, 40))):
+        return cons([[10, d, nth(2, head(r2))], ins], tail(r2))
+    elif (pairp(r2) and
+        al_num_eq(head(head(r2)), 26) and
+        (al_num_eq(nth(1, head(r2)), d2) or al_num_eq(nth(2, head(r2)), d2)) and
+        al_truthy(xa_be_x64_pp_r2_dead_sr_p(d2, tail(r2), lt_m, no_mv_ret_p, 40))):
+        c1 = (d if al_num_eq(nth(1, head(r2)), d2) else nth(1, head(r2)))
+        c2 = (d if al_num_eq(nth(2, head(r2)), d2) else nth(2, head(r2)))
+        return cons([[26, c1, c2], ins], tail(r2))
+    else:
+        return cons([[1, d2, d], ins], r2)
 

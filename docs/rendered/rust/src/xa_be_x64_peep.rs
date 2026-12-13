@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 98 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 99 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2963,6 +2963,15 @@ pub fn xa_be_x64_pp_try_r2_ex(ins: Val, r1: Val, lt_m: Val, ref_m: Val, no_mv_re
         pairp(r1) &&
         (head(r1) == vec![145, 32, nth(2, ins), nth(2, ins)])) {
         cons(vec![ins], tail(r1))
+    } else if (((op == 120) || ((op == 145) && (nth(1, ins) == 32))) &&
+        pairp(r1) &&
+        (head(head(r1)) == 145) &&
+        (nth(1, head(r1)) == 32) &&
+        al_truthy(&({
+            let d = (if (op == 120) { nth(1, ins) } else { nth(2, ins) });
+            (nth(3, head(r1)) == d)
+        }))) {
+        xa_be_x64_pp_try_fold_sext32_after(ins, head(r1), tail(r1), lt_m, no_mv_ret_p)
     } else if ((op == 135) &&
         pairp(r1) &&
         (head(r1) == vec![145, 32, nth(1, ins), nth(1, ins)]) &&
@@ -3545,6 +3554,37 @@ fn xa_be_x64_pp_try_drop_sext32(ins: Val, r2: Val, lt_m: Val, no_mv_ret_p: Val) 
         }
     } else {
         None
+    }
+}
+
+/// Rule (18c) helper: eliminate/fold/downgrade redundant `(145 32 d2 d)` after `(120 d base idx disp)` or `(145 32 d s)`.
+// local
+fn xa_be_x64_pp_try_fold_sext32_after(ins: Val, nx: Val, r2: Val, lt_m: Val, no_mv_ret_p: Val) -> Val {
+    let op = head(ins);
+    let d = (if (op == 120) { nth(1, ins) } else { nth(2, ins) });
+    let d2 = nth(2, nx);
+    if (d2 == d) {
+        cons(vec![ins], r2)
+    } else if al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(d, r2, lt_m, no_mv_ret_p, 40))) {
+        if (op == 120) {
+            cons(vec![vec![120, d2, nth(2, ins), nth(3, ins), nth(4, ins)]], r2)
+        } else {
+            cons(vec![vec![145, 32, d2, nth(3, ins)]], r2)
+        }
+    } else if (pairp(r2) &&
+        (head(head(r2)) == 10) &&
+        (nth(1, head(r2)) == d2) &&
+        al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(d2, tail(r2), lt_m, no_mv_ret_p, 40)))) {
+        cons(vec![vec![10, d, nth(2, head(r2))], ins], tail(r2))
+    } else if (pairp(r2) &&
+        (head(head(r2)) == 26) &&
+        ((nth(1, head(r2)) == d2) || (nth(2, head(r2)) == d2)) &&
+        al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(d2, tail(r2), lt_m, no_mv_ret_p, 40)))) {
+        let c1 = (if (nth(1, head(r2)) == d2) { d } else { nth(1, head(r2)) });
+        let c2 = (if (nth(2, head(r2)) == d2) { d } else { nth(2, head(r2)) });
+        cons(vec![vec![26, c1, c2], ins], tail(r2))
+    } else {
+        cons(vec![vec![1, d2, d], ins], r2)
     }
 }
 

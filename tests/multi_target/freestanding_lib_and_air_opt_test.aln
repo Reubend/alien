@@ -1025,6 +1025,85 @@
       (progn (print (cat "[PASS] AWFY R4 red-team regressions: tailcall.clo mv-leaf & call.clo/l.memset storex barriers (" want ")")) 0)
       (progn (print-err (cat "[FAIL] AWFY R4 red-team regressions: x1=" (at x1 1) " x2=" (at x2 1) " xg=" (at xg 1) " uc=" (at uc 1) " um=" (at um 1))) 1))))
 
+(def- run-awfy-r6-soundness-tests ((work str)) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((f-aln (cat work "/r6_snd.aln"))
+         (f-o1 (cat work "/r6_snd_o1"))
+         (f-o2 (cat work "/r6_snd_o2"))
+         (f-oob (cat work "/r6_oob.aln"))
+         (f-oob-o2 (cat work "/r6_oob_o2"))
+         (src (cat
+                ;; 1. R6-4 + R6-4M + R5-5 downward/cross-limit stride BCE: ret0 i32-vec helper + join phi + pkt[3]->pkt[0],pkt[1]
+                "(def- append-walk ((st !i32-vec) (m i64) (p i64)) -> !i32-vec\n"
+                "  (let ((nx (i32-vec-ref st (fx+ 56 (fx* m 8)))))\n"
+                "    (if (fx= nx -1) (i32-vec-set st (fx+ 56 (fx* m 8)) p) (append-walk st nx p))))\n"
+                "(def- handle-pkt ((st !i32-vec) (c i64) (p i64)) -> !i32-vec\n"
+                "  (let* ((hd (i32-vec-ref st (fx+ 10 (fx* c 8))))\n"
+                "         ((st1 !i32-vec) (if (fx= hd -1)\n"
+                "                           (i32-vec-set st (fx+ 10 (fx* c 8)) p)\n"
+                "                           (append-walk st hd p)))\n"
+                "         (p3 (i32-vec-ref st1 (fx+ 59 (fx* p 8))))\n"
+                "         (p0 (i32-vec-ref st1 (fx+ 56 (fx* p 8))))\n"
+                "         (p1 (i32-vec-ref st1 (fx+ 57 (fx* p 8))))\n"
+                "         ((st2 !i32-vec) (i32-vec-set st1 (fx+ 58 (fx* p 8)) (fx+ p0 (fx+ p1 p3))))\n"
+                "         (cnt (i32-vec-ref st2 2)))\n"
+                "    (i32-vec-set st2 2 (fx+ cnt 1))))\n"
+                ;; 2. R6-2B + R5-1 i32v-m: `((x<<6)+128)>>3`, `((a<<3)-(b<<3))>>3`, `(x<<3 - 8) == 0`, select of i32s!
+                "(def- shl-arith ((v !i32-vec) (k i64)) -> !i32-vec\n"
+                "  (let* ((a (i32-vec-ref v 0)) (b (i32-vec-ref v 1))\n"
+                "         (idx (fx+ 16 (fx* a 8)))\n"
+                "         (sel (if (fx= (fx- b 1) 0) a b))\n"
+                "         (diff (fx- a b))\n"
+                "         (val (fx+ (i32-vec-ref v idx) (fx+ sel (fx+ diff k)))))\n"
+                "    (i32-vec-set v 60 val)))\n"
+                "(let* (((st0 !i32-vec) (i32-vec-make 128 0))\n"
+                "       ((st1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set st0 10 -1) 64 -1) 72 -1))\n"
+                "       ((st2 !i32-vec) (i32-vec-set (i32-vec-set st1 65 5) 67 7))\n"
+                "       ((st3 !i32-vec) (i32-vec-set (i32-vec-set st2 73 3) 75 9))\n"
+                "       ((st4 !i32-vec) (handle-pkt (handle-pkt st3 0 1) 0 2))\n"
+                "       ((v0 !i32-vec) (i32-vec-make 64 0))\n"
+                "       ((v1 !i32-vec) (shl-arith (i32-vec-set (i32-vec-set (i32-vec-set v0 0 2) 1 1) 32 100) 10))\n"
+                "       (r1 (i32-vec-ref v1 60))\n"
+                "       ((v2 !i32-vec) (shl-arith (i32-vec-set (i32-vec-set v1 0 0) 1 5) 20))\n"
+                "       (r2 (i32-vec-ref v2 60))\n"
+                "       ((v3 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-make 4 0) 0 -2147483648) 1 2147483647))\n"
+                "       (e1 (if (fx> (i32-vec-ref v3 0) 0) (i32-vec-ref v3 1) (i32-vec-ref v3 0)))\n"
+                "       (e2 (if (fx> (i32-vec-ref v3 1) 0) (i32-vec-ref v3 1) (i32-vec-ref v3 0))))\n"
+                "  (print (cat (str (i32-vec-ref st4 66)) \",\" (str (i32-vec-ref st4 74)) \",\" (str (i32-vec-ref st4 2)) \",\"\n"
+                "              (str r1) \",\" (str r2) \",\" (str e1) \",\" (str e2))))\n"))
+         ;; Trap test: downward stride BCE MUST NOT eliminate cross-bucket `p*8+56 < 128` after `p*8+64 < 128`
+         ;; (`p = -24`: `64 - 192 = -128 -> wraps to 0` valid, `56 - 192 = -136 -> -8` MUST trap OOB!).
+         (src-oob (cat "(def- f ((a !i32-vec) (p i64)) -> i64\n"
+                       "  (let ((x (i32-vec-ref a (fx+ 64 (fx* p 8)))))\n"
+                       "    (fx+ x (i32-vec-ref a (fx+ 56 (fx* p 8))))))\n"
+                       "(print (str (f (i32-vec-make 128 0) -24)))\n"))
+         (_ (write-file f-aln src))
+         (_ (write-file f-oob src-oob))
+         (r1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-aln "--out-elf" f-o1) ""))
+         (r2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-o2) ""))
+         (x1 (if (fx= (at r1 0) 0) (sh/exec-cmd (list f-o1) "") r1))
+         (x2 (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2) "") r2))
+         (ro (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-oob "--out-elf" f-oob-o2) ""))
+         (xo (if (fx= (at ro 0) 0) (sh/exec-cmd (list f-oob-o2) "") (list 0 "" "")))
+         ;; x64 Rule (18c) unit tests:
+         ;; (a) `(120 2 7 0 235) (145 32 6 2)` with `rdx`(2) dead -> folds to `(120 6 7 0 235)`
+         (u18c1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass" "--args"
+                                   "(((120 2 7 0 235) (145 32 6 2) (4 2 0) (1 0 6) (21)))") ""))
+         ;; (b) `(120 2 7 0 235) (145 32 6 2)` with `rdx`(2) LIVE + `cmp` on `rsi`(6) dead -> folds into `(10 2 -1)`
+         (u18c2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass" "--args"
+                                   "(((120 2 7 0 235) (145 32 6 2) (10 6 -1) (4 6 0) (1 0 2) (21)))") ""))
+         ;; (c) `(120 2 7 0 235) (145 32 6 2)` with BOTH `rdx`(2) and `rsi`(6) LIVE -> downgrades to 0-cycle `(1 6 2)`
+         (u18c3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass" "--args"
+                                   "(((120 2 7 0 235) (145 32 6 2) (23 0 6) (23 0 2) (21)))") ""))
+         (ok (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at x1 0) 0) (fx= (at x2 0) 0)
+                  (equal (at x1 1) (at x2 1))
+                  (fx= (at ro 0) 0) (not (fx= (at xo 0) 0))
+                  (fx= (at u18c1 0) 0) (fx>= (string-find (at u18c1 1) "(120 6 7 0 235)" 0) 0)
+                  (fx= (at u18c2 0) 0) (fx>= (string-find (at u18c2 1) "(10 2 -1)" 0) 0) (fx< (string-find (at u18c2 1) "(145 32 6 2)" 0) 0)
+                  (fx= (at u18c3 0) 0) (fx>= (string-find (at u18c3 1) "(1 6 2)" 0) 0) (fx< (string-find (at u18c3 1) "(145 32 6 2)" 0) 0))))
+    (if ok
+      (progn (print (cat "[PASS] AWFY R6 soundness: vec-len-opt+prop-len/kind+win-guard+downward-stride-bce+shl-untag+i32v-m+oob-trap, pp-r2 18c (" (s/trim (at x2 1)) ")")) 0)
+      (progn (print-err (cat "[FAIL] AWFY R6 soundness: r1=" (str (at r1 0)) ":" (at r1 2) " r2=" (str (at r2 0)) ":" (at r2 2) " x1=" (at x1 1) " x2=" (at x2 1) " xo=" (str (at xo 0)))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -1048,7 +1127,8 @@
          (raw6 (run-awfy-r4-soundness-tests work))
          (raw7 (run-awfy-r5-soundness-tests work))
          (raw8 (run-awfy-r4-redteam-tests work))
+         (raw9 (run-awfy-r6-soundness-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 raw8)))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 raw9))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))

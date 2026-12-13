@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 98 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 99 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3447,6 +3447,15 @@ export function xaBeX64PpTryR2Ex(ins: unknown, r1: unknown, ltM: unknown, refM: 
     pairp(r1) &&
     al_equal(head(r1), [145n, 32n, nth(2n, ins), nth(2n, ins)]))) {
     return cons([ins], tail(r1));
+  } else if ((((op === 120n) || ((op === 145n) && (nth(1n, ins) === 32n))) &&
+    pairp(r1) &&
+    (head(head(r1)) === 145n) &&
+    (nth(1n, head(r1)) === 32n) &&
+    al_truthy((() => {
+      const d = ((op === 120n) ? nth(1n, ins) : nth(2n, ins));
+      return al_bool((nth(3n, head(r1)) === d));
+    })()))) {
+    return xaBeX64PpTryFoldSext32After(ins, head(r1), tail(r1), ltM, noMvRetP);
   } else if (((op === 135n) &&
     pairp(r1) &&
     al_equal(head(r1), [145n, 32n, nth(1n, ins), nth(1n, ins)]) &&
@@ -4059,6 +4068,37 @@ function xaBeX64PpTryDropSext32(ins: unknown, r2: unknown, ltM: unknown, noMvRet
     }
   } else {
     return null;
+  }
+}
+
+/** Rule (18c) helper: eliminate/fold/downgrade redundant `(145 32 d2 d)` after `(120 d base idx disp)` or `(145 32 d s)`. */
+// local
+function xaBeX64PpTryFoldSext32After(ins: unknown, nx: unknown, r2: unknown, ltM: unknown, noMvRetP: unknown): unknown {
+  const op = head(ins);
+  const d = ((op === 120n) ? nth(1n, ins) : nth(2n, ins));
+  const d2 = nth(2n, nx);
+  if ((d2 === d)) {
+    return cons([ins], r2);
+  } else if (al_truthy(xaBeX64PpR2DeadSrP(d, r2, ltM, noMvRetP, 40n))) {
+    if ((op === 120n)) {
+      return cons([[120n, d2, nth(2n, ins), nth(3n, ins), nth(4n, ins)]], r2);
+    } else {
+      return cons([[145n, 32n, d2, nth(3n, ins)]], r2);
+    }
+  } else if ((pairp(r2) &&
+    (head(head(r2)) === 10n) &&
+    (nth(1n, head(r2)) === d2) &&
+    al_truthy(xaBeX64PpR2DeadSrP(d2, tail(r2), ltM, noMvRetP, 40n)))) {
+    return cons([[10n, d, nth(2n, head(r2))], ins], tail(r2));
+  } else if ((pairp(r2) &&
+    (head(head(r2)) === 26n) &&
+    ((nth(1n, head(r2)) === d2) || (nth(2n, head(r2)) === d2)) &&
+    al_truthy(xaBeX64PpR2DeadSrP(d2, tail(r2), ltM, noMvRetP, 40n)))) {
+    const c1 = ((nth(1n, head(r2)) === d2) ? d : nth(1n, head(r2)));
+    const c2 = ((nth(2n, head(r2)) === d2) ? d : nth(2n, head(r2)));
+    return cons([[26n, c1, c2], ins], tail(r2));
+  } else {
+    return cons([[1n, d2, d], ins], r2);
   }
 }
 

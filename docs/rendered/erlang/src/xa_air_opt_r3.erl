@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 301 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 297 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_opt_r3_unbox_cbound_iv_fn/1, xa_air_r3sd_ops_in_p/2, xa_air_r3sd_raw_blks/4, xa_air_opt_r3_order_latch_fn/1, xa_air_r3_ptw_twins_map/1, xa_air_r3ip_pwf_name_p/1, xa_air_opt_r3_inl_pwf_fns/1, xa_air_opt_r2_post_fn/1, xa_air_opt_r2_post_mod/1, xa_air_opt_r3_sink_dom_fn/1, xa_air_opt_r3_split_dom_ule_fn/1, xa_air_opt_r3_prop_len_ret_fns/1, xa_air_opt_r3_dead_storex_fn/1, xa_air_opt_r3_fold_i32_cmp_fn/1, xa_air_opt_r3_pred_st_fwd_fn/1, xa_air_opt_r3_dom_sar3_fn/1, xa_air_opt_r3_wrap_cse_fn/1, xa_air_r2v_f64_lim_scan/3, xa_air_r2v_build_ld_maps/7, xa_air_opt_r3_fix_i32_param_fn/1, xa_air_r1_shl_imm_add_p/3, xa_air_opt_r3_ipa_i32_pwf_fns/1, xa_air_opt_r3_win_guard_fn/1, xa_air_opt_r3_ml_unbox_iv_fn/1, xa_air_opt_r3_state_split_fn/1, xa_air_opt_r3_ml_bce_fn/1, xa_air_opt_r3_hoist_len_sub_fn/1, xa_air_opt_r3_ml_loop_fn/1, xa_air_opt_r3_drop_dup_bce_fn/1]).
 
@@ -2854,7 +2854,14 @@ xa_air_r3lp_hdr_safe_op_p(Op, As, Vt, NnM) ->
                                         case xa_air_r3lp_const_in_base_p(Base, K, Vt) of
                                             AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                                             _ ->
-                                                maps:is_key(xa_air_r3lp_pair_key(Base, ("i:" ++ al_str(K))), NnM)
+                                                case maps:is_key(xa_air_r3lp_pair_key(Base, ("i:" ++ al_str(K))), NnM) of
+                                                    AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                                    _ ->
+                                                        begin
+                                                            Ml = maps:get(("ml:" ++ Base), NnM, nil),
+                                                            ((not (Ml =:= nil orelse Ml =:= [])) andalso (K < Ml))
+                                                        end
+                                                end
                                         end
                                     end;
                                 false -> nil
@@ -2873,13 +2880,24 @@ xa_air_r3lp_hdr_safe_op_p(Op, As, Vt, NnM) ->
                 true -> Base_1 = xa_air_v_op_arg1(al_nth(1, As)),
                 Fs_1 = xa_air_v_val_facts(Base_1, Vt),
                 Esz_1 = xa_air_r3lp_elem_sz(Fs_1, al_str(xa_air_v_op_arg1(al_nth(0, As)))),
+                Disp = xa_air_v_op_arg1(al_nth(4, As)),
                 case (Esz_1 > 0) of
                     true ->
                         case (xa_air_v_op_arg1(al_nth(3, As)) =:= Esz_1) of
                             true ->
-                                case (xa_air_v_op_arg1(al_nth(4, As)) =:= 11) of
+                                case (Disp >= 11) of
                                     true ->
-                                        xa_air_r3lp_idx_safe_p(Base_1, al_nth(2, As), Vt, NnM);
+                                        case (al_wrap((Disp - 11)) =:= al_wrap((al_div(al_wrap((Disp - 11)), Esz_1) * Esz_1))) of
+                                            true ->
+                                                begin
+                                                    C = al_div(al_wrap((Disp - 11)), Esz_1),
+                                                    case (C =:= 0) of
+                                                        true -> xa_air_r3lp_idx_safe_p(Base_1, al_nth(2, As), Vt, NnM);
+                                                        false -> xa_air_r6_r3lp_storex_off_ok(Base_1, al_nth(2, As), C, Fs_1, NnM)
+                                                    end
+                                                end;
+                                            false -> nil
+                                        end;
                                     false -> nil
                                 end;
                             false -> nil
@@ -2920,7 +2938,7 @@ xa_air_r3lp_insts_len_safe_p(Iv, I, N, LpM, Vt, NnM) ->
             end
     end.
 
-%% Extract `(base . idx-key)` from a `br` condition `(l.ult idx len_base)` where `len_base = (l.load i64 base 3)`.
+%% Extract list of `(base . idx-key)` facts from `(l.ult idx len_base)`:
 % local
 xa_air_r3lp_br_ult_pair(COp, DefM, Vt) ->
     case (not (xa_air_v_op_tag(COp) =:= var)) of
@@ -2951,144 +2969,10 @@ xa_air_r3lp_br_ult_pair(COp, DefM, Vt) ->
             end
     end.
 
-%% Propagate base-tied `(base, idx)` in-bounds facts down dominator tree (single-pred true branch of `l.ult idx len(base)`).
+%% `xa-air-r3lp-nn-edge` and `xa-air-r3lp-nn-add-ps` live in `src/xa_air_opt_r5.aln` (keeps `r3.aln` <= 3,000 LOC).
 % local
-% -spec xa_air_r3lp_nn_edge(integer(), integer(), list(), any(), any(), any(), any()) -> any().
-xa_air_r3lp_nn_edge(P, K, Blks, Pc, DefM, Vt, NnM) ->
-    Pblk = al_at(Blks, P),
-    Tm = xa_air_blk_term(Pblk),
-    Knm = al_str(xa_air_blk_name(al_at(Blks, K))),
-    case ((Tm =:= nil orelse Tm =:= []) orelse
-        (not (al_str(xa_air_term_op(Tm)) =:= "br")) orelse
-        (not (maps:get(K, Pc, nil) =:= 1))) of
-        true -> NnM;
-        false ->
-            Tas = xa_air_term_args(Tm),
-            IsT = ((xa_list_len(Tas) >= 3) andalso
-                (xa_air_v_op_tag(al_nth(1, Tas)) =:= 'blk-ref') andalso
-                (al_str(xa_air_v_op_arg1(al_nth(1, Tas))) =:= Knm) andalso
-                ((not (xa_air_v_op_tag(al_nth(2, Tas)) =:= 'blk-ref')) orelse
-                    (not (al_str(xa_air_v_op_arg1(al_nth(2, Tas))) =:= Knm)))),
-            Pr = case al_truthy(IsT) of
-                true -> xa_air_r3lp_br_ult_pair(al_nth(0, Tas), DefM, Vt);
-                false -> nil
-            end,
-            case (Pr =:= nil orelse Pr =:= []) of
-                true -> NnM;
-                false -> al_put(NnM, xa_air_r3lp_pair_key(al_car(Pr), al_cdr(Pr)), true)
-            end
-    end.
-
-%% Also mark `(base, pn)` in `nn-m` when ALL incoming edges to `k` pass an index proven in `[0, len(base))` on that edge!
-% local
-% -spec xa_air_r3lp_nn_param_base(list(), integer(), integer(), any(), integer(), any(), any(), any(), any()) -> any().
-xa_air_r3lp_nn_param_base(Blks, B, Nb, Knm, Pi, DefM, Vt, NnM, CandB) ->
-    case (B >= Nb) of
-        true -> CandB;
-        false ->
-            Tm = xa_air_blk_term(al_at(Blks, B)),
-            case (Tm =:= nil orelse Tm =:= []) of
-                true -> xa_air_r3lp_nn_param_base(Blks, al_wrap((B + 1)), Nb, Knm, Pi, DefM, Vt, NnM, CandB);
-                false ->
-                    Top = al_str(xa_air_term_op(Tm)),
-                    Tas = xa_air_term_args(Tm),
-                    Bpr = case ((Top =:= "br") andalso (xa_list_len(Tas) >= 3)) of
-                        true -> xa_air_r3lp_br_ult_pair(al_nth(0, Tas), DefM, Vt);
-                        false -> nil
-                    end,
-                    Nb1 = xa_air_r3lp_nn_targs(Tas, Knm, Pi, Bpr, true, Vt, NnM, CandB),
-                    case (Nb1 =:= bad) of
-                        true -> bad;
-                        false -> xa_air_r3lp_nn_param_base(Blks, al_wrap((B + 1)), Nb, Knm, Pi, DefM, Vt, NnM, Nb1)
-                    end
-            end
-    end.
-
-% local
-% -spec xa_air_r3lp_nn_targs(any(), any(), integer(), any(), any(), any(), any(), any()) -> any().
-xa_air_r3lp_nn_targs(Tas, Knm, Pi, Bpr, FirstBrP, Vt, NnM, CandB) ->
-    case (Tas =:= nil orelse Tas =:= []) of
-        true -> CandB;
-        false ->
-            O = al_car(Tas),
-            Tg = xa_air_v_op_tag(O),
-            case ((Tg =:= 'blk-ref') andalso (al_str(xa_air_v_op_arg1(O)) =:= Knm)) of
-                true -> As = al_nth(2, O),
-                A = case (Pi < xa_list_len(As)) of
-                    true -> al_nth(Pi, As);
-                    false -> nil
-                end,
-                Eb = case (A =:= nil orelse A =:= []) of
-                    true -> bad;
-                    false -> case (al_truthy(FirstBrP) andalso
-                        (not (Bpr =:= nil orelse Bpr =:= [])) andalso
-                        (xa_air_v_op_tag(A) =:= var) andalso
-                        (("v:" ++ xa_air_v_op_arg1(A)) =:= al_cdr(Bpr))) of
-                        true -> al_car(Bpr);
-                        false -> case ((not (CandB =:= nil orelse CandB =:= [])) andalso
-                            al_truthy(xa_air_r3lp_idx_safe_p(CandB, A, Vt, NnM))) of
-                            true -> CandB;
-                            false -> bad
-                        end
-                    end
-                end,
-                case (Eb =:= bad) of
-                    true -> bad;
-                    false -> case ((not (CandB =:= nil orelse CandB =:= [])) andalso (not (CandB =:= Eb))) of
-                        true -> bad;
-                        false -> xa_air_r3lp_nn_targs(al_cdr(Tas), Knm, Pi, Bpr, nil, Vt, NnM, Eb)
-                    end
-                end;
-                false -> case (Tg =:= 'sw-arm') of
-                    true -> xa_air_r3lp_nn_targs(al_cons(al_nth(2, O), al_cdr(Tas)), Knm, Pi, nil, nil, Vt, NnM, CandB);
-                    false -> xa_air_r3lp_nn_targs(
-                        al_cdr(Tas),
-                        Knm,
-                        Pi,
-                        Bpr,
-                        case (Tg =:= 'blk-ref') of
-                            true -> nil;
-                            false -> FirstBrP
-                        end,
-                        Vt,
-                        NnM,
-                        CandB
-                    )
-                end
-            end
-    end.
-
-% local
-% -spec xa_air_r3lp_nn_add_ps(any(), integer(), list(), integer(), any(), any(), any(), any()) -> any().
-xa_air_r3lp_nn_add_ps(Ps, Pi, Blks, Nb, Knm, DefM, Vt, NnM) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> NnM;
-        false ->
-            P = al_car(Ps),
-            Pn = xa_air_v_param_name(P),
-            Base = case (al_str(xa_air_v_param_type(P)) =:= "i64") of
-                true -> xa_air_r3lp_nn_param_base(Blks, 0, Nb, Knm, Pi, DefM, Vt, NnM, nil);
-                false -> bad
-            end,
-            Ok = (is_list(Base) andalso (al_len(Base) > 0)),
-            xa_air_r3lp_nn_add_ps(
-                al_cdr(Ps),
-                al_wrap((Pi + 1)),
-                Blks,
-                Nb,
-                Knm,
-                DefM,
-                Vt,
-                case al_truthy(Ok) of
-                    true -> al_put(NnM, xa_air_r3lp_pair_key(Base, ("v:" ++ Pn)), true);
-                    false -> NnM
-                end
-            )
-    end.
-
-% local
-% -spec xa_air_r3lp_hdr_dfs(any(), list(), integer(), any(), any(), any(), any(), any()) -> any().
-xa_air_r3lp_hdr_dfs(Wl, Blks, Nb, Kids, Pc, DefM, LpM, Vt) ->
+% -spec xa_air_r3lp_hdr_dfs(any(), list(), integer(), any(), any(), any(), any(), any(), any()) -> any().
+xa_air_r3lp_hdr_dfs(Wl, Blks, Nb, Kids, Idom, Pc, DefM, LpM, Vt) ->
     case (Wl =:= nil orelse Wl =:= []) of
         true -> true;
         false ->
@@ -3104,6 +2988,8 @@ xa_air_r3lp_hdr_dfs(Wl, Blks, Nb, Kids, Pc, DefM, LpM, Vt) ->
                         Blks,
                         Nb,
                         al_str(xa_air_blk_name(Blk)),
+                        Idom,
+                        Pc,
                         DefM,
                         Vt,
                         Nn0
@@ -3119,6 +3005,7 @@ xa_air_r3lp_hdr_dfs(Wl, Blks, Nb, Kids, Pc, DefM, LpM, Vt) ->
                         Blks,
                         Nb,
                         Kids,
+                        Idom,
                         Pc,
                         DefM,
                         LpM,
@@ -3153,7 +3040,7 @@ xa_air_r3lp_fn_hdr_safe_p(Fn, Blks, Nb, LpM) ->
             Pc = xa_air_opt_l_dp_pred_counts(Blks, 0, Nb, Bi, #{}),
             Kids = xa_air_r3ic_build_kids(1, Nb, Idom, #{}),
             DefM = al_nth(0, xa_air_r1_scan_blks(Blks, 0, Nb, #{}, #{}, #{}, #{})),
-            xa_air_r3lp_hdr_dfs([al_cons(0, #{})], Blks, Nb, Kids, Pc, DefM, LpM, Vt)
+            xa_air_r3lp_hdr_dfs([al_cons(0, #{})], Blks, Nb, Kids, Idom, Pc, DefM, LpM, Vt)
     end.
 
 %% Seed `eqm` with `p0nm` + dsts of direct calls to `lp-m` functions whose arg 0 is in `eqm`, plus phis of `eqm`.

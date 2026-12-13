@@ -1044,15 +1044,21 @@
        (and (fx> esz 0) (fx>= d 11) (fx= (fx- d 11) (fx* (/ (fx- d 11) esz) esz))
             (let ((k (/ (fx- d 11) esz)))
               (or (xa-air-r3lp-const-in-base-p base k vt)
-                  (has nn-m (xa-air-r3lp-pair-key base (cat "i:" (str k)))))))))
+                  (has nn-m (xa-air-r3lp-pair-key base (cat "i:" (str k))))
+                  (let ((ml (get nn-m (cat "ml:" base)))) (and (not (null ml)) (fx< k ml))))))))
     ((and (equal op "l.storex") (fx>= (xa-list-len as) 5)
           (eq (xa-air-v-op-tag (nth 0 as)) 'imm-type) (eq (xa-air-v-op-tag (nth 1 as)) 'var)
           (eq (xa-air-v-op-tag (nth 3 as)) 'imm-i) (eq (xa-air-v-op-tag (nth 4 as)) 'imm-i)
           (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 4 as))))
      (let* ((base (xa-air-v-op-arg1 (nth 1 as))) (fs (xa-air-v-val-facts base vt))
-            (esz (xa-air-r3lp-elem-sz fs (str (xa-air-v-op-arg1 (nth 0 as))))))
-       (and (fx> esz 0) (equal (xa-air-v-op-arg1 (nth 3 as)) esz) (equal (xa-air-v-op-arg1 (nth 4 as)) 11)
-            (xa-air-r3lp-idx-safe-p base (nth 2 as) vt nn-m))))
+            (esz (xa-air-r3lp-elem-sz fs (str (xa-air-v-op-arg1 (nth 0 as)))))
+            (disp (xa-air-v-op-arg1 (nth 4 as))))
+       (and (fx> esz 0) (equal (xa-air-v-op-arg1 (nth 3 as)) esz)
+            (fx>= disp 11) (fx= (fx- disp 11) (fx* (/ (fx- disp 11) esz) esz))
+            (let ((c (/ (fx- disp 11) esz)))
+              (if (fx= c 0)
+                (xa-air-r3lp-idx-safe-p base (nth 2 as) vt nn-m)
+                (xa-air-r6-r3lp-storex-off-ok base (nth 2 as) c fs nn-m))))))
     (t nil)))
 (def- xa-air-r3lp-insts-len-safe-p ((iv vec) (i i64) (n i64) lp-m vt nn-m)
   (if (fx>= i n) t
@@ -1068,7 +1074,7 @@
         ((xa-air-r3lp-hdr-safe-op-p op as vt nn-m)
          (xa-air-r3lp-insts-len-safe-p iv (fx+ i 1) n lp-m vt nn-m))
         (t nil)))))
-;; Extract `(base . idx-key)` from a `br` condition `(l.ult idx len_base)` where `len_base = (l.load i64 base 3)`.
+;; Extract list of `(base . idx-key)` facts from `(l.ult idx len_base)`:
 (def- xa-air-r3lp-br-ult-pair (c-op def-m vt)
   (if (not (eq (xa-air-v-op-tag c-op) 'var)) nil
     (let* ((ci (get def-m (xa-air-v-op-arg1 c-op)))
@@ -1081,64 +1087,15 @@
             ((and (eq (xa-air-v-op-tag a0) 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 a0)) (fx>= (xa-air-v-op-arg1 a0) 0))
              (cons base (cat "i:" (str (xa-air-v-op-arg1 a0)))))
             (t nil)))))))
-;; Propagate base-tied `(base, idx)` in-bounds facts down dominator tree (single-pred true branch of `l.ult idx len(base)`).
-(def- xa-air-r3lp-nn-edge ((p i64) (k i64) (blks vec) pc def-m vt nn-m)
-  (let* ((pblk (vec-ref blks p)) (tm (xa-air-blk-term pblk))
-         (knm (str (xa-air-blk-name (vec-ref blks k)))))
-    (if (or (null tm) (not (equal (str (xa-air-term-op tm)) "br")) (not (equal (get pc k) 1))) nn-m
-      (let* ((tas (xa-air-term-args tm))
-             (is-t (and (fx>= (xa-list-len tas) 3) (eq (xa-air-v-op-tag (nth 1 tas)) 'blk-ref)
-                        (equal (str (xa-air-v-op-arg1 (nth 1 tas))) knm)
-                        (or (not (eq (xa-air-v-op-tag (nth 2 tas)) 'blk-ref))
-                            (not (equal (str (xa-air-v-op-arg1 (nth 2 tas))) knm)))))
-             (pr (if is-t (xa-air-r3lp-br-ult-pair (nth 0 tas) def-m vt) nil)))
-        (if (null pr) nn-m (put nn-m (xa-air-r3lp-pair-key (car pr) (cdr pr)) t))))))
-;; Also mark `(base, pn)` in `nn-m` when ALL incoming edges to `k` pass an index proven in `[0, len(base))` on that edge!
-(def- xa-air-r3lp-nn-param-base ((blks vec) (b i64) (nb i64) knm (pi i64) def-m vt nn-m cand-b)
-  (if (fx>= b nb) cand-b
-    (let ((tm (xa-air-blk-term (vec-ref blks b))))
-      (if (null tm) (xa-air-r3lp-nn-param-base blks (fx+ b 1) nb knm pi def-m vt nn-m cand-b)
-        (let* ((top (str (xa-air-term-op tm))) (tas (xa-air-term-args tm))
-               (bpr (if (and (equal top "br") (fx>= (xa-list-len tas) 3))
-                      (xa-air-r3lp-br-ult-pair (nth 0 tas) def-m vt) nil))
-               (nb1 (xa-air-r3lp-nn-targs tas knm pi bpr t vt nn-m cand-b)))
-          (if (eq nb1 'bad) 'bad (xa-air-r3lp-nn-param-base blks (fx+ b 1) nb knm pi def-m vt nn-m nb1)))))))
-(def- xa-air-r3lp-nn-targs (tas knm (pi i64) bpr first-br-p vt nn-m cand-b)
-  (if (null tas) cand-b
-    (let* ((o (car tas)) (tg (xa-air-v-op-tag o)))
-      (cond
-        ((and (eq tg 'blk-ref) (equal (str (xa-air-v-op-arg1 o)) knm))
-         (let* ((as (nth 2 o)) (a (if (fx< pi (xa-list-len as)) (nth pi as) nil))
-                (eb (cond
-                      ((null a) 'bad)
-                      ((and first-br-p (not (null bpr)) (eq (xa-air-v-op-tag a) 'var)
-                            (equal (cat "v:" (xa-air-v-op-arg1 a)) (cdr bpr)))
-                       (car bpr))
-                      ((and (not (null cand-b)) (xa-air-r3lp-idx-safe-p cand-b a vt nn-m)) cand-b)
-                      (t 'bad))))
-           (cond
-             ((eq eb 'bad) 'bad)
-             ((and (not (null cand-b)) (not (equal cand-b eb))) 'bad)
-             (t (xa-air-r3lp-nn-targs (cdr tas) knm pi bpr nil vt nn-m eb)))))
-        ((eq tg 'sw-arm)
-         (xa-air-r3lp-nn-targs (cons (nth 2 o) (cdr tas)) knm pi nil nil vt nn-m cand-b))
-        (t (xa-air-r3lp-nn-targs (cdr tas) knm pi bpr (if (eq tg 'blk-ref) nil first-br-p) vt nn-m cand-b))))))
-(def- xa-air-r3lp-nn-add-ps (ps (pi i64) (blks vec) (nb i64) knm def-m vt nn-m)
-  (if (null ps) nn-m
-    (let* ((p (car ps)) (pn (xa-air-v-param-name p))
-           (base (if (equal (str (xa-air-v-param-type p)) "i64")
-                   (xa-air-r3lp-nn-param-base blks 0 nb knm pi def-m vt nn-m nil) 'bad))
-           (ok (and (stringp base) (fx> (len base) 0))))
-      (xa-air-r3lp-nn-add-ps (cdr ps) (fx+ pi 1) blks nb knm def-m vt
-        (if ok (put nn-m (xa-air-r3lp-pair-key base (cat "v:" pn)) t) nn-m)))))
-(def- xa-air-r3lp-hdr-dfs (wl (blks vec) (nb i64) kids pc def-m lp-m vt)
+;; `xa-air-r3lp-nn-edge` and `xa-air-r3lp-nn-add-ps` live in `src/xa_air_opt_r5.aln` (keeps `r3.aln` <= 3,000 LOC).
+(def- xa-air-r3lp-hdr-dfs (wl (blks vec) (nb i64) kids idom pc def-m lp-m vt)
   (if (null wl) t
     (let* ((e (car wl)) (b (car e)) (nn0 (cdr e)) (blk (vec-ref blks b))
-           (nn1 (if (fx> b 0) (xa-air-r3lp-nn-add-ps (xa-air-blk-params blk) 0 blks nb (str (xa-air-blk-name blk)) def-m vt nn0) nn0))
+           (nn1 (if (fx> b 0) (xa-air-r3lp-nn-add-ps (xa-air-blk-params blk) 0 blks nb (str (xa-air-blk-name blk)) idom pc def-m vt nn0) nn0))
            (iv (xa-air-blk-insts blk)))
       (if (not (xa-air-r3lp-insts-len-safe-p iv 0 (vec-len iv) lp-m vt nn1)) nil
         (xa-air-r3lp-hdr-dfs (xa-air-r3lp-hdr-push (get kids b) b blks pc def-m vt nn1 (cdr wl))
-          blks nb kids pc def-m lp-m vt)))))
+          blks nb kids idom pc def-m lp-m vt)))))
 (def- xa-air-r3lp-hdr-push (ks (p i64) (blks vec) pc def-m vt nn-m wl)
   (if (null ks) wl
     (let* ((k (car ks)) (nn1 (xa-air-r3lp-nn-edge p k blks pc def-m vt nn-m)))
@@ -1151,7 +1108,7 @@
       (let* ((pc (xa-air-opt-l-dp-pred-counts blks 0 nb bi (map)))
              (kids (xa-air-r3ic-build-kids 1 nb idom (map)))
              (def-m (nth 0 (xa-air-r1-scan-blks blks 0 nb (map) (map) (map) (map)))))
-        (xa-air-r3lp-hdr-dfs (list (cons 0 (map))) blks nb kids pc def-m lp-m vt)))))
+        (xa-air-r3lp-hdr-dfs (list (cons 0 (map))) blks nb kids idom pc def-m lp-m vt)))))
 ;; Seed `eqm` with `p0nm` + dsts of direct calls to `lp-m` functions whose arg 0 is in `eqm`, plus phis of `eqm`.
 (def- xa-air-r3lp-eq-calls ((blks vec) (b i64) (nb i64) lp-m eqm chg)
   (if (fx>= b nb) (cons eqm chg)

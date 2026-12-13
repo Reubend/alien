@@ -1647,6 +1647,14 @@
       ((and (fx= op 145) (fx= (nth 1 ins) 32)
             (pairp r1) (equal (car r1) (list 145 32 (nth 2 ins) (nth 2 ins))))
        (cons (list ins) (cdr r1)))
+      ;; (18c) After sign-extending `(120 d base idx disp)` (`movsxd r64, dword [b+i*4+d]`) or `(145 32 d s)`
+      ;;       (`movsxd r64, r32`), a following `(145 32 d2 d)` is redundant: drop if `d2 == d`, fold dst if `d` is dead,
+      ;;       fold into following `cmp` if `d2` is dead after `cmp`, or emit 0-cycle renamer `(1 d2 d)` (`mov r64, r64`)!
+      ((and (or (fx= op 120) (and (fx= op 145) (fx= (nth 1 ins) 32)))
+            (pairp r1) (fx= (car (car r1)) 145) (fx= (nth 1 (car r1)) 32)
+            (let ((d (if (fx= op 120) (nth 1 ins) (nth 2 ins))))
+              (fx= (nth 3 (car r1)) d)))
+       (xa-be-x64-pp-try-fold-sext32-after ins (car r1) (cdr r1) lt-m no-mv-ret-p))
       ((and (fx= op 135) (pairp r1) (equal (car r1) (list 145 32 (nth 1 ins) (nth 1 ins)))
             (pairp (cdr r1)))
        (xa-be-x64-pp-try-drop-sext32 ins (cdr r1) lt-m no-mv-ret-p))
@@ -1912,4 +1920,26 @@
                   (xa-be-x64-pp-r2-flags-dead-p tl 16))
            (cons (list ins) r2) nil)))
       (t nil))))
+
+;; Rule (18c) helper: eliminate/fold/downgrade redundant `(145 32 d2 d)` after `(120 d base idx disp)` or `(145 32 d s)`.
+(def- xa-be-x64-pp-try-fold-sext32-after (ins nx r2 lt-m no-mv-ret-p)
+  (let* ((op (car ins))
+         (d (if (fx= op 120) (nth 1 ins) (nth 2 ins)))
+         (d2 (nth 2 nx)))
+    (cond
+      ((fx= d2 d) (cons (list ins) r2))
+      ((xa-be-x64-pp-r2-dead-sr-p d r2 lt-m no-mv-ret-p 40)
+       (if (fx= op 120)
+         (cons (list (list 120 d2 (nth 2 ins) (nth 3 ins) (nth 4 ins))) r2)
+         (cons (list (list 145 32 d2 (nth 3 ins))) r2)))
+      ((and (pairp r2) (fx= (car (car r2)) 10) (fx= (nth 1 (car r2)) d2)
+            (xa-be-x64-pp-r2-dead-sr-p d2 (cdr r2) lt-m no-mv-ret-p 40))
+       (cons (list (list 10 d (nth 2 (car r2))) ins) (cdr r2)))
+      ((and (pairp r2) (fx= (car (car r2)) 26)
+            (or (fx= (nth 1 (car r2)) d2) (fx= (nth 2 (car r2)) d2))
+            (xa-be-x64-pp-r2-dead-sr-p d2 (cdr r2) lt-m no-mv-ret-p 40))
+       (let ((c1 (if (fx= (nth 1 (car r2)) d2) d (nth 1 (car r2))))
+             (c2 (if (fx= (nth 2 (car r2)) d2) d (nth 2 (car r2)))))
+         (cons (list (list 26 c1 c2) ins) (cdr r2))))
+      (t (cons (list (list 1 d2 d) ins) r2)))))
 
