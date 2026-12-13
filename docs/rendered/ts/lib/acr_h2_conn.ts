@@ -96,7 +96,7 @@ export namespace acr_h2_conn {
   }
 
   /** Commands accepted by a connection's dedicated writer actor. */
-  export type H2WriterCmd = { tag: "H2WSendRaw"; wire: string } | { tag: "H2WSendCtl"; wire: string } | { tag: "H2WOpenStream"; sid: bigint } | { tag: "H2WSendReq"; sid: bigint; method: string; path: string; scheme: string; authority: string; headers: ReadonlyMap<string, string>; body: string } | { tag: "H2WSendResp"; sid: bigint; status: bigint; headers: ReadonlyMap<string, string>; body: string } | { tag: "H2WSendInfo"; sid: bigint; headers: ReadonlyMap<string, string> } | { tag: "H2WWindowUpdate"; sid: bigint; inc: bigint } | { tag: "H2WPeerSettings"; maxFrame: bigint; initWin: bigint; hdrTbl: bigint } | { tag: "H2WCancelStream"; sid: bigint } | { tag: "H2WCancelAndReset"; sid: bigint; errCode: bigint } | { tag: "H2WResetIfOpen"; sid: bigint; errCode: bigint } | { tag: "H2WGoAway"; lastSid: bigint; errCode: bigint; debug: string } | { tag: "H2WGoAwayAndClose"; lastSid: bigint; errCode: bigint; debug: string; replyTo: Pid<H2WriterAck> | null } | { tag: "H2WStop"; replyTo: Pid<H2WriterAck> | null };
+  export type H2WriterCmd = { tag: "H2WSendRaw"; wire: string } | { tag: "H2WSendCtl"; wire: string } | { tag: "H2WOpenStream"; sid: bigint } | { tag: "H2WSendReq"; sid: bigint; method: string; path: string; scheme: string; authority: string; headers: ReadonlyMap<string, string>; body: string } | { tag: "H2WSendResp"; sid: bigint; status: bigint; headers: ReadonlyMap<string, string>; body: string } | { tag: "H2WSendInfo"; sid: bigint; headers: ReadonlyMap<string, string> } | { tag: "H2WWindowUpdate"; sid: bigint; inc: bigint } | { tag: "H2WPeerSettings"; maxFrame: bigint; initWin: bigint; hdrTbl: bigint; minHdrTbl: bigint; peakInitWin: bigint } | { tag: "H2WCancelStream"; sid: bigint } | { tag: "H2WCancelAndReset"; sid: bigint; errCode: bigint } | { tag: "H2WResetIfOpen"; sid: bigint; errCode: bigint } | { tag: "H2WGoAway"; lastSid: bigint; errCode: bigint; debug: string } | { tag: "H2WGoAwayAndClose"; lastSid: bigint; errCode: bigint; debug: string; replyTo: Pid<H2WriterAck> | null } | { tag: "H2WStop"; replyTo: Pid<H2WriterAck> | null };
   export function H2WSendRaw(wire: string): H2WriterCmd { return { tag: "H2WSendRaw", wire }; }
   export function H2WSendCtl(wire: string): H2WriterCmd { return { tag: "H2WSendCtl", wire }; }
   export function H2WOpenStream(sid: bigint): H2WriterCmd { return { tag: "H2WOpenStream", sid }; }
@@ -104,7 +104,7 @@ export namespace acr_h2_conn {
   export function H2WSendResp(sid: bigint, status: bigint, headers: ReadonlyMap<string, string>, body: string): H2WriterCmd { return { tag: "H2WSendResp", sid, status, headers, body }; }
   export function H2WSendInfo(sid: bigint, headers: ReadonlyMap<string, string>): H2WriterCmd { return { tag: "H2WSendInfo", sid, headers }; }
   export function H2WWindowUpdate(sid: bigint, inc: bigint): H2WriterCmd { return { tag: "H2WWindowUpdate", sid, inc }; }
-  export function H2WPeerSettings(maxFrame: bigint, initWin: bigint, hdrTbl: bigint): H2WriterCmd { return { tag: "H2WPeerSettings", maxFrame, initWin, hdrTbl }; }
+  export function H2WPeerSettings(maxFrame: bigint, initWin: bigint, hdrTbl: bigint, minHdrTbl: bigint, peakInitWin: bigint): H2WriterCmd { return { tag: "H2WPeerSettings", maxFrame, initWin, hdrTbl, minHdrTbl, peakInitWin }; }
   export function H2WCancelStream(sid: bigint): H2WriterCmd { return { tag: "H2WCancelStream", sid }; }
   export function H2WCancelAndReset(sid: bigint, errCode: bigint): H2WriterCmd { return { tag: "H2WCancelAndReset", sid, errCode }; }
   export function H2WResetIfOpen(sid: bigint, errCode: bigint): H2WriterCmd { return { tag: "H2WResetIfOpen", sid, errCode }; }
@@ -1121,11 +1121,11 @@ export namespace acr_h2_conn {
   /** Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap. */
   /** @caps (!io !actors) */
   export function srvResetStreamChecked(ss: H2SrvState, sid: bigint, errCode: bigint): H2SrvState | null {
-    const __xar_t18_tmp495 = srvCountRst(ss);
-    if ((__xar_t18_tmp495 === null)) {
+    const __xar_t18_tmp501 = srvCountRst(ss);
+    if ((__xar_t18_tmp501 === null)) {
       return null;
     } else {
-      const ss1 = __xar_t18_tmp495;
+      const ss1 = __xar_t18_tmp501;
       return srvResetStream(ss1, sid, errCode);
     }
   }
@@ -1222,11 +1222,11 @@ export namespace acr_h2_conn {
    */
   /** @caps (!io !actors) */
   export function srvOnRst(ss: H2SrvState, sid: bigint): H2SrvState | null {
-    const __xar_t18_tmp495 = srvCountRst(ss);
-    if ((__xar_t18_tmp495 === null)) {
+    const __xar_t18_tmp501 = srvCountRst(ss);
+    if ((__xar_t18_tmp501 === null)) {
       return null;
     } else {
-      const ss1 = __xar_t18_tmp495;
+      const ss1 = __xar_t18_tmp501;
       send(h2srvstateWriter(ss1), H2WCancelStream(sid));
       return srvWorkerCancel(h2srvstateWithActive(srvDropStream(ss1, sid), activeClear(h2srvstateActive(ss1), sid, 1n)), sid);
     }
@@ -1235,18 +1235,14 @@ export namespace acr_h2_conn {
   /** Handle a non-ACK SETTINGS frame from the client. */
   /** @caps (!io !actors) */
   export function srvOnSettings(ss: H2SrvState, payload: string): H2SrvState | null {
-    const sv = parseSettingsLoop(
+    const ht0 = h2srvstatePeerHdrTbl(ss);
+    const iw0 = h2srvstatePeerInitWin(ss);
+    const sv = parseSettingsForRole(
       payload,
       0n,
       al_len(payload),
-      makeH2settingsvals(
-        true,
-        0n,
-        h2srvstatePeerHdrTbl(ss),
-        h2srvstatePeerInitWin(ss),
-        h2srvstatePeerMaxFrame(ss),
-        0n
-      )
+      makeH2settingsvals(true, 0n, ht0, iw0, h2srvstatePeerMaxFrame(ss), 0n, ht0, iw0),
+      null
     );
     if ((!al_truthy(h2settingsvalsOk(sv)))) {
       return srvGoaway(ss, h2settingsvalsErrCode(sv), "invalid SETTINGS");
@@ -1258,7 +1254,13 @@ export namespace acr_h2_conn {
         const writer = h2srvstateWriter(acked);
         send(
           writer,
-          H2WPeerSettings(h2settingsvalsMaxFrame(sv), h2settingsvalsInitWin(sv), h2settingsvalsHdrTbl(sv))
+          H2WPeerSettings(
+            h2settingsvalsMaxFrame(sv),
+            h2settingsvalsInitWin(sv),
+            h2settingsvalsHdrTbl(sv),
+            h2settingsvalsMinHdrTbl(sv),
+            h2settingsvalsPeakInitWin(sv)
+          )
         );
         srvCtlEmit(acked, acrH2FrameSettingsAck());
         return h2srvstateWithGotSettings(
@@ -1588,11 +1590,11 @@ export namespace acr_h2_conn {
   /** @caps !actors */
   export function srvSendResp(writer: Pid<H2WriterCmd>, sid: bigint, status: bigint, headers: ReadonlyMap<string, string>, body: string): boolean {
     {
-      const __xar_t18_tmp495 = respEarlyHintsInfo(status, headers);
-      if ((__xar_t18_tmp495 === null)) {
+      const __xar_t18_tmp501 = respEarlyHintsInfo(status, headers);
+      if ((__xar_t18_tmp501 === null)) {
         null;
       } else {
-        const info = __xar_t18_tmp495;
+        const info = __xar_t18_tmp501;
         send(writer, H2WSendInfo(sid, info));
       }
     }

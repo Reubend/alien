@@ -1472,7 +1472,8 @@ xa_be_x64_lower_inst_op_lf(Ins, Ipos, AirFn, Ctx, St, Opstr, C0, C2, Args, Dsts,
                                     false -> S5
                                 end;
                                 false -> case ((Opstr =:= "l.ffloor") orelse (Opstr =:= "l.fceil") orelse (Opstr =:= "l.ftrunc")) of
-                                    true -> Imm = case (Opstr =:= "l.ffloor") of
+                                    true -> _Req = xa_be_x64_fpx_require(Ins, "sse41"),
+                                    Imm = case (Opstr =:= "l.ffloor") of
                                         true -> 9;
                                         false -> case (Opstr =:= "l.fceil") of
                                             true -> 10;

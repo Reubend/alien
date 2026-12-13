@@ -1161,8 +1161,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{168},
       int64_t{184},
       int64_t{185},
-      int64_t{195},
-      int64_t{262}
+      int64_t{195}
     )
   ))) {
     return al_and(
@@ -1379,8 +1378,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{141},
       int64_t{145},
       int64_t{148},
-      int64_t{163},
-      int64_t{262}
+      int64_t{163}
     )
   ))) {
     return xa_be_x64_leaf_flags_dead_p(
@@ -1430,8 +1428,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{184},
       int64_t{185},
       int64_t{191},
-      int64_t{195},
-      int64_t{262}
+      int64_t{195}
     )
   ))) {
     return nullptr;
@@ -6621,7 +6618,15 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         blk,
         rev,
         out,
-        al_at(flags, (al_equal(marker, "f16c") ? int64_t{1} : int64_t{0}))
+        al_at(flags, [&]() -> AlVal {
+          if (al_equal(marker, "f16c")) {
+            return int64_t{1};
+          } else if (al_equal(marker, "sse41")) {
+            return int64_t{2};
+          } else {
+            return int64_t{0};
+          }
+        }())
       );
       return xa_be_x64_fpx_rewrite(
         al_tail(is),
@@ -6669,6 +6674,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       const auto bit = [&]() -> AlVal {
         if (al_equal(marker, "f16c")) {
           return int64_t{2};
+        } else if (al_equal(marker, "sse41")) {
+          return int64_t{8};
         } else if (al_truthy(marker) || ((w > int64_t{0}) && (w < int64_t{16}))) {
           return int64_t{1};
         } else if (al_equal(op, "l.cpu.has") && al_truthy(xa_be_x64_cpu_has_flag_p(xa_air_inst_args(in)))) {
@@ -6682,7 +6689,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         b,
         al_fx_add(i, int64_t{1}),
         d,
-        (mask | (bit & (mask | int64_t{7})))
+        (mask | (bit & (mask | int64_t{15})))
       );
     }
   }
@@ -7273,7 +7280,10 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
                 (al_equal(op, "l.fma") ||
                   al_equal(op, "l.fmsub") ||
                   al_equal(op, "l.f16.widen") ||
-                  al_equal(op, "l.f16.narrow"))) ||
+                  al_equal(op, "l.f16.narrow") ||
+                  al_equal(op, "l.ffloor") ||
+                  al_equal(op, "l.fceil") ||
+                  al_equal(op, "l.ftrunc"))) ||
               ((c2 == int64_t{99}) && al_equal(op, "l.cpu.has")) ||
               ((c2 == int64_t{115}) && al_equal(op, "l.sym.addr")))));
       }();
@@ -7332,7 +7342,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     const auto fn = xa_be_x64_fpx_fold(orig);
     const auto bs = xa_air_fn_blocks(fn);
     const auto d = xa_be_x64_fpx_defs(bs, int64_t{0}, int64_t{0}, nullptr, int64_t{0});
-    const auto mask = (al_tail(d) & int64_t{3});
+    const auto mask = (al_tail(d) & int64_t{11});
     const auto r = xa_be_x64_fpx_summary(fn, d, runtime);
     const auto nm = xa_air_fn_name(fn);
     const auto fp = [&]() -> AlVal {
@@ -7392,7 +7402,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
           bs,
           int64_t{0},
           fn,
-          std::vector<AlVal>{"avx2-fma", "f16c"},
+          std::vector<AlVal>{"avx2-fma", "f16c", "sse41"},
           int64_t{1},
           nullptr
         )

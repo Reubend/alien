@@ -1917,14 +1917,14 @@ def xar_cpp_render_cond(expr, env, stbl):
 # Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise.
 def xar_cpp_render_andor(hn, args, env, stbl):
     n = xar_proper_list_len(args)
-    if al_num_eq(n, 0):
+    if (not pairp(args)):
         if al_equal(hn, "and"):
             return "true"
         else:
             return "nullptr"
-    elif al_num_eq(n, 1):
+    elif (al_num_eq(n, 1) or (not pairp(tail(args)))):
         return xar_cpp_render_expr(head(args), env, stbl)
-    elif al_truthy(xar_cpp_all_static_bool_p(args, env, stbl)):
+    elif ((n >= 2) and al_truthy(xar_cpp_all_static_bool_p(args, env, stbl))):
         vals = xar_cpp_render_expr_list(args, env, stbl, None)
         return xar_fmt_bin_chain(vals, ("&&" if al_equal(hn, "and") else "||"), "  ", 92)
     else:
@@ -3384,7 +3384,7 @@ def xar_cpp_render_expr(expr, env, stbl):
 
 # Compile a fixed-length `(list ...)` match pattern into nested C++20 `al_is_pair`/`al_head`/`al_tail` checks.
 def xar_cpp_pat_list(pats, scrut, env, stbl):
-    if (pats is None):
+    if (not pairp(pats)):
         return ("al_is_null(" + scrut + ")")
     else:
         c0 = xar_cpp_pat_cond(head(pats), ("al_head(" + scrut + ")"), env, stbl)

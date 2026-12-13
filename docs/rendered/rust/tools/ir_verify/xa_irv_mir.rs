@@ -235,10 +235,14 @@ fn xav_amir_rrip_raw_lbl_p(lbl: Val, code_lbls: XaiStrSet) -> bool {
                 if (lbl == "rt_has_f16c") {
                     true
                 } else {
-                    if (lbl == "rt_has_fsgsbase") {
+                    if (lbl == "rt_has_sse41") {
                         true
                     } else {
-                        (if (lbl == "rt_hash_seed") { true } else { xav_str_starts_with_p(lbl, "xpc_") })
+                        if (lbl == "rt_has_fsgsbase") {
+                            true
+                        } else {
+                            (if (lbl == "rt_hash_seed") { true } else { xav_str_starts_with_p(lbl, "xpc_") })
+                        }
                     }
                 }
             }
@@ -415,7 +419,7 @@ fn xav_amir_forbid_lrip_p<V>(lbl: Val, local_lbls: HashMap<String, V>) -> bool {
         true
     } else if (!stringp(lbl)) {
         None
-    } else if ((lbl == "rt_tail_guard") || (lbl == "rt_tail_guard_chk")) {
+    } else if ((lbl == "rt_tail_guard") || (lbl == "rt_tail_guard_chk") || (lbl == "rt_x64_wr_slow")) {
         true
     } else if al_truthy(&(xav_amir_rt_tramp_code_lbl_p(lbl))) {
         true
@@ -1476,14 +1480,14 @@ pub fn xav_amir_check_bounds_loop<V>(insts: Vec<Val>, idx: i64, fn_name: String,
     }
 }
 
-/// True when `insts` contains any FMA3/F16C opcode (`215`, `216`, `225`, `226`) requiring CPU feature guard proof.
+/// True when `insts` contains any FMA3/F16C/SSE4.1 opcode (`215`, `216`, `225`, `226`, `262`) requiring CPU feature guard proof.
 // local
 fn xav_amir_has_fpx_op_p(insts: Vec<Val>) -> bool {
     if insts.is_none() {
         None
     } else if al_truthy(&({
         let op = head(head(insts));
-        ((op == 215) || ((op == 216) || ((op == 225) || (op == 226))))
+        ((op == 215) || ((op == 216) || ((op == 225) || ((op == 226) || (op == 262)))))
     })) {
         true
     } else {
@@ -1491,7 +1495,7 @@ fn xav_amir_has_fpx_op_p(insts: Vec<Val>) -> bool {
     }
 }
 
-/// Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`) from packed mask `rm`.
+/// Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`) from packed mask `rm`.
 // local
 fn xav_fpx_rm_get(rm: i64, r: i64) -> i64 {
     ((rm >> (al_wrap((r << 1)) & 63)) & 3)
@@ -1597,7 +1601,7 @@ fn xav_amir_fpx_step(st: Vec<Val>, ins: Vec<Val>) -> Vec<Val> {
         16 => {
             let d = xav_i1(ins);
             let lbl = xav_i2(ins);
-            let fid = (if (lbl == "rt_has_avx2_fma") { 1 } else { (if (lbl == "rt_has_f16c") { 2 } else { 0 }) });
+            let fid = (if (lbl == "rt_has_avx2_fma") { 1 } else { (if (lbl == "rt_has_f16c") { 2 } else { (if (lbl == "rt_has_sse41") { 3 } else { 0 }) }) });
             let sm1 = (if ((d == 4) || (d == 5)) { HashMap::new() } else { sm });
             vec![gm, xav_fpx_rm_set(rm, d, fid), sm1, cc]
         }
@@ -1765,13 +1769,14 @@ fn xav_amir_fpx_wl(wl: Vec<Val>, iv: Vec<Val>, n: i64, l2i: HashMap<Val, Val>, j
         } else if ((op == 5) || (op == 6)) {
             let ccs = xav_i1(ins);
             let k = xav_lbl_key(xav_i2(ins));
-            let st_t = if ((ccs == "ne") && (cc0 > 0)) {
-                vec![(al_at(st1, 0) | cc0), al_at(st1, 1), al_at(st1, 2), 0]
+            let gbit = (if (cc0 > 0) { al_wrap((1 << (al_wrap((cc0 - 1)) & 63))) } else { 0 });
+            let st_t = if ((ccs == "ne") && (gbit > 0)) {
+                vec![(al_at(st1, 0) | gbit), al_at(st1, 1), al_at(st1, 2), 0]
             } else {
                 st1
             };
-            let st_f = if ((ccs == "e") && (cc0 > 0)) {
-                vec![(al_at(st1, 0) | cc0), al_at(st1, 1), al_at(st1, 2), 0]
+            let st_f = if ((ccs == "e") && (gbit > 0)) {
+                vec![(al_at(st1, 0) | gbit), al_at(st1, 1), al_at(st1, 2), 0]
             } else {
                 st1
             };
@@ -1787,14 +1792,14 @@ fn xav_amir_fpx_wl(wl: Vec<Val>, iv: Vec<Val>, n: i64, l2i: HashMap<Val, Val>, j
     }
 }
 
-/// Scan `iv[i..n)` verifying that every `215/216` (FMA3) and `225/226` (F16C) instruction is dominated by its flag guard.
+/// Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), and `262` (SSE4.1) instruction is dominated by its flag guard.
 // local
 fn xav_amir_fpx_check_sites(iv: Vec<Val>, states: Vec<Val>, i: i64, n: i64, fn_name: String) -> Option<String> {
     if (i >= n) {
         None
     } else {
         let op = head(al_at(iv, i));
-        let need = (if ((op == 215) || (op == 216)) { 1 } else { (if ((op == 225) || (op == 226)) { 2 } else { 0 }) });
+        let need = (if ((op == 215) || (op == 216)) { 1 } else { (if ((op == 225) || (op == 226)) { 2 } else { (if (op == 262) { 4 } else { 0 }) }) });
         if (need == 0) {
             xav_amir_fpx_check_sites(iv, states, al_wrap((i + 1)), n, fn_name)
         } else {
@@ -1803,7 +1808,7 @@ fn xav_amir_fpx_check_sites(iv: Vec<Val>, states: Vec<Val>, i: i64, n: i64, fn_n
             if (!((gm & need) == 0)) {
                 xav_amir_fpx_check_sites(iv, states, al_wrap((i + 1)), n, fn_name)
             } else {
-                concat(fn_name, "@", i.to_string(), ": numeric SIMD opcode ", op.to_string(), " requires proven ", (if (need == 1) { "rt_has_avx2_fma" } else { "rt_has_f16c" }), " guard or byte-grounded CPU feature evidence")
+                concat(fn_name, "@", i.to_string(), ": numeric SIMD opcode ", op.to_string(), " requires proven ", (if (need == 1) { "rt_has_avx2_fma" } else { (if (need == 2) { "rt_has_f16c" } else { "rt_has_sse41" }) }), " guard or byte-grounded CPU feature evidence")
             }
         }
     }
@@ -2297,7 +2302,10 @@ pub fn xav_amir_rt_nhr_safe_p(tgt: String, strict_noalloc: XaiStrSet) -> bool {
                         (!(tgt == "rt_w1d_in_nursery")) &&
                         (
                             (!(tgt == "rt_w1d_vec_writable")) &&
-                            ((!(tgt == "rt_w1d_hash_seed")) && (!(al_truthy(&(string_eq_at(tgt, 0, "rt_arena_"))))))
+                            (
+                                (!(tgt == "rt_x64_wr_slow")) &&
+                                ((!(tgt == "rt_w1d_hash_seed")) && (!(al_truthy(&(string_eq_at(tgt, 0, "rt_arena_"))))))
+                            )
                         )
                     )
                 )

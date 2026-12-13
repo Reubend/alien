@@ -1653,44 +1653,60 @@ function xavRtI64UnboxP(tgt) {
                                                                                         al_equal(tgt, "rt_fmsub_soft_f32")
                                                                                           ? true
                                                                                           : (
-                                                                                            al_equal(tgt, "rt_rem_slot")
+                                                                                            al_equal(tgt, "rt_soft_f64_floor")
                                                                                               ? true
                                                                                               : (
-                                                                                                al_equal(tgt, "rt_arena_enter")
+                                                                                                al_equal(tgt, "rt_soft_f64_ceil")
                                                                                                   ? true
                                                                                                   : (
-                                                                                                    al_equal(tgt, "rt_arena_unwind_to")
+                                                                                                    al_equal(tgt, "rt_soft_f64_trunc")
                                                                                                       ? true
                                                                                                       : (
-                                                                                                        al_equal(tgt, "rt_arena_unwind_to_depth")
+                                                                                                        al_equal(tgt, "rt_soft_f64_round")
                                                                                                           ? true
                                                                                                           : (
-                                                                                                            al_equal(tgt, "rt_arena_exit_mv")
+                                                                                                            al_equal(tgt, "rt_rem_slot")
                                                                                                               ? true
                                                                                                               : (
-                                                                                                                al_equal(tgt, "rt_sandbox_tick")
+                                                                                                                al_equal(tgt, "rt_arena_enter")
                                                                                                                   ? true
                                                                                                                   : (
-                                                                                                                    al_equal(tgt, "rt_ffi_f64_dot_ptr_u")
+                                                                                                                    al_equal(tgt, "rt_arena_unwind_to")
                                                                                                                       ? true
                                                                                                                       : (
-                                                                                                                        al_equal(tgt, "rt_ffi_cleanup_pop_one")
+                                                                                                                        al_equal(tgt, "rt_arena_unwind_to_depth")
                                                                                                                           ? true
                                                                                                                           : (
-                                                                                                                            al_equal(tgt, "rt_ffi_cleanup_unwind")
+                                                                                                                            al_equal(tgt, "rt_arena_exit_mv")
                                                                                                                               ? true
                                                                                                                               : (
-                                                                                                                                al_equal(tgt, "rt_ffi_set_last_err")
+                                                                                                                                al_equal(tgt, "rt_sandbox_tick")
                                                                                                                                   ? true
                                                                                                                                   : (
-                                                                                                                                    al_equal(tgt, "rt_ffi_clear_last_err")
+                                                                                                                                    al_equal(tgt, "rt_ffi_f64_dot_ptr_u")
                                                                                                                                       ? true
                                                                                                                                       : (
-                                                                                                                                        al_equal(tgt, "rt_ffi_set_last_err_val")
+                                                                                                                                        al_equal(tgt, "rt_ffi_cleanup_pop_one")
                                                                                                                                           ? true
-                                                                                                                                          : al_or(
-                                                                                                                                            (stringp(tgt) ? stringEqAt(tgt, 0n, "rt_ffi_val_to_") : null),
-                                                                                                                                            () => al_bool((xavAmirVecScratchSize(tgt) > 0n))
+                                                                                                                                          : (
+                                                                                                                                            al_equal(tgt, "rt_ffi_cleanup_unwind")
+                                                                                                                                              ? true
+                                                                                                                                              : (
+                                                                                                                                                al_equal(tgt, "rt_ffi_set_last_err")
+                                                                                                                                                  ? true
+                                                                                                                                                  : (
+                                                                                                                                                    al_equal(tgt, "rt_ffi_clear_last_err")
+                                                                                                                                                      ? true
+                                                                                                                                                      : (
+                                                                                                                                                        al_equal(tgt, "rt_ffi_set_last_err_val")
+                                                                                                                                                          ? true
+                                                                                                                                                          : al_or(
+                                                                                                                                                            (stringp(tgt) ? stringEqAt(tgt, 0n, "rt_ffi_val_to_") : null),
+                                                                                                                                                            () => al_bool((xavAmirVecScratchSize(tgt) > 0n))
+                                                                                                                                                          )
+                                                                                                                                                      )
+                                                                                                                                                  )
+                                                                                                                                              )
                                                                                                                                           )
                                                                                                                                       )
                                                                                                                                   )
@@ -1923,7 +1939,11 @@ function xavRtStrictNoallocSet() {
     "rt_f16_to_f32",
     "rt_f32_to_f16",
     "rt_f16_widen_v",
-    "rt_f16_narrow_v"
+    "rt_f16_narrow_v",
+    "rt_soft_f64_floor",
+    "rt_soft_f64_ceil",
+    "rt_soft_f64_trunc",
+    "rt_soft_f64_round"
   ], new Map());
 }
 
@@ -3585,7 +3605,7 @@ function xavX64LowerEdgeNonEdges() {
 /** RW data words the lowering reads RIP-relative (CPU feature flags): data references, never code-item edges. */
 /** @returns {readonly unknown[]} */
 function xavX64LowerEdgeDataSyms() {
-  return ["rt_has_fsgsbase", "rt_has_avx2_fma", "rt_has_f16c", "rt_hash_seed"];
+  return ["rt_has_fsgsbase", "rt_has_avx2_fma", "rt_has_f16c", "rt_has_sse41", "rt_hash_seed"];
 }
 
 /** True for a well-formed edge `(KIND CALLEE)` of the lowering edge table. */

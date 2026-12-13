@@ -4424,6 +4424,54 @@ private fun xavPolNegBsxFpxCases(): List<Any?> {
                 )
             ),
             "xfn_fpx_n8@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence"
+        ),
+        listOf(
+            "fpx-neg-unguarded-sse41",
+            null,
+            xavPolDump(
+                "xfn_fpx_n9",
+                0L,
+                listOf(listOf(0L, "xfn_fpx_n9"), listOf(262L, 0L, 1L, 9L), listOf(4L, 0L, 7L), listOf(21L))
+            ),
+            "xfn_fpx_n9@1: numeric SIMD opcode 262 requires proven rt_has_sse41 guard or byte-grounded CPU feature evidence"
+        ),
+        listOf(
+            "fpx-neg-wrong-flag-f16c-for-sse41",
+            null,
+            xavPolDump(
+                "xfn_fpx_n10",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_fpx_n10"),
+                    listOf(16L, 1L, "rt_has_f16c"),
+                    listOf(28L, 1L, 1L),
+                    listOf(5L, "e", 9208L),
+                    listOf(262L, 0L, 1L, 9L),
+                    listOf(0L, 9208L),
+                    listOf(4L, 0L, 7L),
+                    listOf(21L)
+                )
+            ),
+            "xfn_fpx_n10@4: numeric SIMD opcode 262 requires proven rt_has_sse41 guard or byte-grounded CPU feature evidence"
+        ),
+        listOf(
+            "fpx-neg-wrong-flag-sse41-for-f16c",
+            null,
+            xavPolDump(
+                "xfn_fpx_n11",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_fpx_n11"),
+                    listOf(16L, 1L, "rt_has_sse41"),
+                    listOf(28L, 1L, 1L),
+                    listOf(5L, "e", 9209L),
+                    listOf(225L, 0L, 0L),
+                    listOf(0L, 9209L),
+                    listOf(4L, 0L, 7L),
+                    listOf(21L)
+                )
+            ),
+            "xfn_fpx_n11@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence"
         )
     )
 }
@@ -4555,6 +4603,24 @@ private fun xavPolPosBsxFpxCases(): List<Any?> {
                     listOf(0L, 9103L),
                     listOf(215L, 0L, 1L, 2L),
                     listOf(0L, 9104L),
+                    listOf(4L, 0L, 7L),
+                    listOf(21L)
+                )
+            )
+        ),
+        listOf(
+            "fpx-pos-sse41-roundsd-guarded-je",
+            null,
+            xavPolDump(
+                "xfn_fpx_p4",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_fpx_p4"),
+                    listOf(16L, 1L, "rt_has_sse41"),
+                    listOf(28L, 1L, 1L),
+                    listOf(5L, "e", 9105L),
+                    listOf(262L, 0L, 1L, 9L),
+                    listOf(0L, 9105L),
                     listOf(4L, 0L, 7L),
                     listOf(21L)
                 )

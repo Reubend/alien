@@ -4277,25 +4277,24 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
   } else if (al_equal(op, "v.pack") || al_equal(op, "v.packh")) {
     const auto t0 = xav_air_opnd_ty(xav_air_nth_opnd(rem, int64_t{0}), val_ty);
     const auto t1 = xav_air_opnd_ty(xav_air_nth_opnd(rem, int64_t{1}), val_ty);
-    const auto d_ok = (al_is_pair(dsts) &&
-      al_is_null(al_tail(dsts)) &&
-      al_is_str(mty) &&
-      al_equal(d0, mty) &&
-      (al_equal(d0, "vec:f64:2") || (al_equal(op, "v.pack") && al_equal(d0, "vec:f64:4"))));
-    const auto l_ok = [&]() -> AlVal {
-      if (al_equal(op, "v.packh") || al_equal(d0, "vec:f64:4")) {
-        return (al_equal(t0, "vec:f64:2") && al_equal(t1, "vec:f64:2"));
+    if (!(al_is_str(mty) &&
+      (al_equal(mty, "vec:f64:2") || (al_equal(op, "v.pack") && al_equal(mty, "vec:f64:4"))))) {
+      return al_cat(op, " needs a leading (type (vec f64 2|4))");
+    } else if (!(al_is_pair(dsts) && al_is_null(al_tail(dsts)) && al_equal(d0, mty))) {
+      return al_cat(op, " needs one destination matching its (type T)");
+    } else if (al_equal(op, "v.packh") || al_equal(mty, "vec:f64:4")) {
+      if (al_equal(t0, "vec:f64:2") && al_equal(t1, "vec:f64:2")) {
+        return std::nullopt;
       } else {
-        return ((al_equal(t0, "f64") && al_equal(t1, "f64")) ||
-          (al_equal(t0, "vec:f64:2") && al_equal(t1, "vec:f64:2")));
+        return al_cat(op, " requires two (vec f64 2) operands");
       }
-    }();
-    if (!al_truthy(d_ok)) {
-      return al_cat(op, " must produce (vec f64 2|4) matching leading (type T)");
-    } else if (!al_truthy(l_ok)) {
-      return al_cat(op, " operand type mismatch");
     } else {
-      return std::nullopt;
+      if ((al_equal(t0, "f64") && al_equal(t1, "f64")) ||
+        (al_equal(t0, "vec:f64:2") && al_equal(t1, "vec:f64:2"))) {
+        return std::nullopt;
+      } else {
+        return "v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands";
+      }
     }
   } else if (al_equal(op, "v.widen")) {
     return al_or(

@@ -2,15 +2,15 @@
 ;;; trampoline IR builders (split from src/xa_comp_mod.aln, Wave R4a; `alien -g` maps these frames here)
 ;;; Pure vanilla Stage-0 English32 Lisp (100% tail-recursive, en_lisp_bijection certified)
 
-;; Set up the native thread/heap and find xa-cli-main in the finished export table (optional `--` list build).
-(def xa-air-m4b-tramp-start-prefix-ir-opts (dd-p acc)
+;; Set up the native thread/heap and find xa-cli-main in the finished export table (optional `--` list build & SSE4.1 probe).
+(def xa-air-m4b-tramp-start-prefix-ir-opts (dd-p sse41-p acc)
   (->> acc
     xa-air-m4b-tramp-start-prefix-ir-a
-    (xa-air-m4b-tramp-start-prefix-ir-b-opts dd-p)))
+    (xa-air-m4b-tramp-start-prefix-ir-b-opts dd-p sse41-p)))
 
 ;; Set up the native thread/heap and find xa-cli-main in the finished export table.
 (def xa-air-m4b-tramp-start-prefix-ir (acc)
-  (xa-air-m4b-tramp-start-prefix-ir-opts t acc))
+  (xa-air-m4b-tramp-start-prefix-ir-opts t t acc))
 
 ;; Segment A of `xa-air-m4b-tramp-start-prefix-ir`: emits `_start`.
 (def xa-air-m4b-tramp-start-prefix-ir-a (acc)
@@ -112,7 +112,7 @@
     (label ".Lm4b_pre_dn")))
 
 ;; Segment B of `xa-air-m4b-tramp-start-prefix-ir`: continues `_start` (`.Lm4b_env_nogc` .. `.Lm4b_chk_climain`).
-(def xa-air-m4b-tramp-start-prefix-ir-b-opts (dd-p acc)
+(def xa-air-m4b-tramp-start-prefix-ir-b-opts (dd-p sse41-p acc)
   (let* ((a0 (xa-asm acc
     ;; Alloc 131072B TC via mmap + arch_prctl(ARCH_SET_GS=4097, tc)
     (mov-ri 7 0)
@@ -178,10 +178,9 @@
     (mov-ri 6 1)
     (call "rt_intern_buf")
     (mov-ripr "rt_val_t" 0)))
-         (a1 (if dd-p (xa-asm a0 (call "m4b_parse_cli_dashdash")) a0)))
-    (xa-asm a1
-    (call "xa_init_program")
-    (call "rt_freeze_const_globals")
+         (a0b (if sse41-p (xa-asm a0 (call "m4b_detect_sse41")) a0))
+         (a1 (if dd-p (xa-asm a0b (call "m4b_parse_cli_dashdash")) a0b)))
+    (xa-asm a1 (call "xa_init_program") (call "rt_freeze_const_globals")
     (mov-rrip 0 "rt_opt_sbworker")
     (cmp-ri 0 0)
     (jcc "e" ".Lm4b_chk_climain")
@@ -194,7 +193,7 @@
 
 ;; Default segment B of `xa-air-m4b-tramp-start-prefix-ir` including `m4b_parse_cli_dashdash`.
 (def xa-air-m4b-tramp-start-prefix-ir-b (acc)
-  (xa-air-m4b-tramp-start-prefix-ir-b-opts t acc))
+  (xa-air-m4b-tramp-start-prefix-ir-b-opts t t acc))
 
 ;; Call the custom CLI and preserve its exit status, profiling and GC-stat epilogue.
 (def xa-air-m4b-tramp-start-custom-ir (acc)
@@ -263,13 +262,14 @@
     (syscall)))
 
 ;; Emit M4b low-level startup/CLI helpers with optional `m4b_parse_cli_dashdash` (only needed when `cli-args` is live).
-(def xa-air-m4b-tramp-cli-helpers-ir-opts (dd-p acc)
-  (let ((a (->> acc xa-air-m4b-tramp-cli-helpers-ir-a xa-air-m4b-tramp-cli-helpers-ir-b)))
+(def xa-air-m4b-tramp-cli-helpers-ir-opts (dd-p sse41-p acc)
+  (let* ((a0 (xa-air-m4b-tramp-cli-helpers-ir-a acc))
+         (a (xa-air-m4b-tramp-cli-helpers-ir-b (if sse41-p (xa-rt-detect-sse41-onto a0) a0))))
     (if dd-p (xa-air-m4b-tramp-cli-helpers-ir-c a) a)))
 
 ;; Emit M4b low-level startup/CLI helpers (`m4b_detect_cpu_features`, `m4b_cstr_eq/len`, `m4b_write_u64`, `m4b_print_gc_stats`, `--` parser).
 (def xa-air-m4b-tramp-cli-helpers-ir (acc)
-  (xa-air-m4b-tramp-cli-helpers-ir-opts t acc))
+  (xa-air-m4b-tramp-cli-helpers-ir-opts t t acc))
 
 ;; Emit the startup feature detector and the C-string equality helper.
 (def xa-air-m4b-tramp-cli-helpers-ir-a (acc)
@@ -2317,12 +2317,12 @@
          (dd-p (not (fx= (fxand mask 128) 0)))
          (sblj-p (not (fx= (fxand mask 256) 0)))
          (crc-p (not (fx= (fxand mask 512) 0)))
-         (catch-p (not (fx= (fxand mask 1024) 0))) (wr-p (not (fx= (fxand mask 2048) 0)))
-         (a0 (xa-air-m4b-tramp-start-prefix-ir-opts dd-p nil))
+         (catch-p (not (fx= (fxand mask 1024) 0))) (wr-p (not (fx= (fxand mask 2048) 0))) (sse41-p (not (fx= (fxand mask 4096) 0)))
+         (a0 (xa-air-m4b-tramp-start-prefix-ir-opts dd-p sse41-p nil))
          (a1 (xa-asm a0 (jcc "e" (if cli-main-p ".Lm4b_exit0" ".Lm4b_nocli"))))
          (a2 (xa-air-m4b-tramp-start-custom-ir a1))
          (a3 (if cli-main-p a2 (xa-air-m4b-tramp-start-generic-ir a2)))
-         (a4 (xa-air-m4b-tramp-cli-helpers-ir-opts dd-p (xa-air-m4b-tramp-start-exit-ir a3)))
+         (a4 (xa-air-m4b-tramp-cli-helpers-ir-opts dd-p sse41-p (xa-air-m4b-tramp-start-exit-ir a3)))
          (a5 (if cli-main-p a4 (xa-air-m4b-tramp-cli-call-ir a4)))
          (a6 (xa-air-m4b-tramp-clo-ir-shaken a5 nil gc-p tguard-p cvec-p wr-p))
          (a7 (cond
@@ -2338,7 +2338,7 @@
 
 ;; Assemble the startup path, leaving out the generic dispatcher only for a proven custom CLI export.
 (def xa-air-m4b-trampoline-ir-opts (cli-main-p)
-  (xa-air-m4b-trampoline-ir-mask (if cli-main-p 3071 3070)))
+  (xa-air-m4b-trampoline-ir-mask (if cli-main-p 7167 7166)))
 
 ;; General-purpose trampoline layout used by JIT hosts and by template/self-test tooling.
 (def xa-air-m4b-trampoline-ir ()

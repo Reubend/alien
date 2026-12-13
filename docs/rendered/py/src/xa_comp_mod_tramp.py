@@ -29,15 +29,15 @@ def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out
     return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
-# Set up the native thread/heap and find xa-cli-main in the finished export table (optional `--` list build).
-def xa_air_m4b_tramp_start_prefix_ir_opts(dd_p, acc):
+# Set up the native thread/heap and find xa-cli-main in the finished export table (optional `--` list build & SSE4.1 probe).
+def xa_air_m4b_tramp_start_prefix_ir_opts(dd_p, sse41_p, acc):
     __th_1 = acc
     __th_2 = xa_air_m4b_tramp_start_prefix_ir_a(__th_1)
-    return xa_air_m4b_tramp_start_prefix_ir_b_opts(dd_p, __th_2)
+    return xa_air_m4b_tramp_start_prefix_ir_b_opts(dd_p, sse41_p, __th_2)
 
 # Set up the native thread/heap and find xa-cli-main in the finished export table.
 def xa_air_m4b_tramp_start_prefix_ir(acc):
-    return xa_air_m4b_tramp_start_prefix_ir_opts(True, acc)
+    return xa_air_m4b_tramp_start_prefix_ir_opts(True, True, acc)
 
 # Segment A of `xa-air-m4b-tramp-start-prefix-ir`: emits `_start`.
 def xa_air_m4b_tramp_start_prefix_ir_a(acc):
@@ -140,7 +140,7 @@ def xa_air_m4b_tramp_start_prefix_ir_a(acc):
     )
 
 # Segment B of `xa-air-m4b-tramp-start-prefix-ir`: continues `_start` (`.Lm4b_env_nogc` .. `.Lm4b_chk_climain`).
-def xa_air_m4b_tramp_start_prefix_ir_b_opts(dd_p, acc):
+def xa_air_m4b_tramp_start_prefix_ir_b_opts(dd_p, sse41_p, acc):
     a0 = xa_asm(
         acc,
         mov_ri(7, 0),
@@ -205,7 +205,8 @@ def xa_air_m4b_tramp_start_prefix_ir_b_opts(dd_p, acc):
         call("rt_intern_buf"),
         mov_ripr("rt_val_t", 0)
     )
-    a1 = (xa_asm(a0, call("m4b_parse_cli_dashdash")) if al_truthy(dd_p) else a0)
+    a0b = (xa_asm(a0, call("m4b_detect_sse41")) if al_truthy(sse41_p) else a0)
+    a1 = (xa_asm(a0b, call("m4b_parse_cli_dashdash")) if al_truthy(dd_p) else a0b)
     return xa_asm(
         a1,
         call("xa_init_program"),
@@ -223,7 +224,7 @@ def xa_air_m4b_tramp_start_prefix_ir_b_opts(dd_p, acc):
 
 # Default segment B of `xa-air-m4b-tramp-start-prefix-ir` including `m4b_parse_cli_dashdash`.
 def xa_air_m4b_tramp_start_prefix_ir_b(acc):
-    return xa_air_m4b_tramp_start_prefix_ir_b_opts(True, acc)
+    return xa_air_m4b_tramp_start_prefix_ir_b_opts(True, True, acc)
 
 # Call the custom CLI and preserve its exit status, profiling and GC-stat epilogue.
 def xa_air_m4b_tramp_start_custom_ir(acc):
@@ -297,14 +298,9 @@ def xa_air_m4b_tramp_start_exit_ir(acc):
     )
 
 # Emit M4b low-level startup/CLI helpers with optional `m4b_parse_cli_dashdash` (only needed when `cli-args` is live).
-def xa_air_m4b_tramp_cli_helpers_ir_opts(dd_p, acc):
-    a = (
-        lambda __th_1:
-            (
-                lambda __th_2:
-                    xa_air_m4b_tramp_cli_helpers_ir_b(__th_2)
-            )(xa_air_m4b_tramp_cli_helpers_ir_a(__th_1))
-    )(acc)
+def xa_air_m4b_tramp_cli_helpers_ir_opts(dd_p, sse41_p, acc):
+    a0 = xa_air_m4b_tramp_cli_helpers_ir_a(acc)
+    a = xa_air_m4b_tramp_cli_helpers_ir_b((xa_rt_detect_sse41_onto(a0) if al_truthy(sse41_p) else a0))
     if al_truthy(dd_p):
         return xa_air_m4b_tramp_cli_helpers_ir_c(a)
     else:
@@ -312,7 +308,7 @@ def xa_air_m4b_tramp_cli_helpers_ir_opts(dd_p, acc):
 
 # Emit M4b low-level startup/CLI helpers (`m4b_detect_cpu_features`, `m4b_cstr_eq/len`, `m4b_write_u64`, `m4b_print_gc_stats`, `--` parser).
 def xa_air_m4b_tramp_cli_helpers_ir(acc):
-    return xa_air_m4b_tramp_cli_helpers_ir_opts(True, acc)
+    return xa_air_m4b_tramp_cli_helpers_ir_opts(True, True, acc)
 
 # Emit the startup feature detector and the C-string equality helper.
 def xa_air_m4b_tramp_cli_helpers_ir_a(acc):
@@ -2537,11 +2533,12 @@ def xa_air_m4b_trampoline_ir_mask(mask):
     crc_p = al_bool((not al_num_eq((mask & 512), 0)))
     catch_p = al_bool((not al_num_eq((mask & 1024), 0)))
     wr_p = al_bool((not al_num_eq((mask & 2048), 0)))
-    a0 = xa_air_m4b_tramp_start_prefix_ir_opts(dd_p, None)
+    sse41_p = al_bool((not al_num_eq((mask & 4096), 0)))
+    a0 = xa_air_m4b_tramp_start_prefix_ir_opts(dd_p, sse41_p, None)
     a1 = xa_asm(a0, jcc("e", (".Lm4b_exit0" if al_truthy(cli_main_p) else ".Lm4b_nocli")))
     a2 = xa_air_m4b_tramp_start_custom_ir(a1)
     a3 = (a2 if al_truthy(cli_main_p) else xa_air_m4b_tramp_start_generic_ir(a2))
-    a4 = xa_air_m4b_tramp_cli_helpers_ir_opts(dd_p, xa_air_m4b_tramp_start_exit_ir(a3))
+    a4 = xa_air_m4b_tramp_cli_helpers_ir_opts(dd_p, sse41_p, xa_air_m4b_tramp_start_exit_ir(a3))
     a5 = (a4 if al_truthy(cli_main_p) else xa_air_m4b_tramp_cli_call_ir(a4))
     a6 = xa_air_m4b_tramp_clo_ir_shaken(a5, None, gc_p, tguard_p, cvec_p, wr_p)
     a7 = (xa_air_m4b_tramp_try_unwind_ir(a6) if al_truthy(try_p) else (xa_air_m4b_tramp_catch_only_ir_td(a6, None) if al_truthy(catch_p) else a6))
@@ -2554,7 +2551,7 @@ def xa_air_m4b_trampoline_ir_mask(mask):
 
 # Assemble the startup path, leaving out the generic dispatcher only for a proven custom CLI export.
 def xa_air_m4b_trampoline_ir_opts(cli_main_p):
-    return xa_air_m4b_trampoline_ir_mask((3071 if al_truthy(cli_main_p) else 3070))
+    return xa_air_m4b_trampoline_ir_mask((7167 if al_truthy(cli_main_p) else 7166))
 
 # General-purpose trampoline layout used by JIT hosts and by template/self-test tooling.
 def xa_air_m4b_trampoline_ir():

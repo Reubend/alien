@@ -1421,6 +1421,7 @@
     (xa-rt-data-packed-cstr "m4b_env_force_no_fma3" "ALIEN_FORCE_NO_FMA3=1")
     (xa-rt-data-packed-cstr "m4b_env_force_no_f16c" "ALIEN_FORCE_NO_F16C=1")
     (xa-rt-data-packed-cstr "m4b_env_no_avx2" "ALIEN_NO_AVX2=1")
+    (xa-rt-data-packed-cstr "m4b_env_no_sse41" "ALIEN_NO_SSE41=1")
     (xa-air-m4b-data-tstr "m4b_msg_bad_try" "xa-try expects a 0-arg function\n")
     (xa-air-m4b-data-tstr "m4b_msg_sb_try" "xa-try is not available inside a sandbox")
     (xa-air-m4b-data-tstr "m4b_msg_bad_ret" "return-val outside catch-return\n")
@@ -1438,7 +1439,44 @@
 
 ;; Reserve adjacent, independently addressable, file-backed feature flag words.
 (def- xa-air-m4b-rt-data-fpx-flags (acc)
-  (->> acc (xa-rt-data-q "rt_has_avx2_fma" 0) (xa-rt-data-q "rt_has_f16c" 0)))
+  (->> acc (xa-rt-data-q "rt_has_avx2_fma" 0) (xa-rt-data-q "rt_has_f16c" 0) (xa-rt-data-q "rt_has_sse41" 0)))
+
+;; Emit `m4b_detect_sse41()`: sets `rt_has_sse41` to 1 when CPUID.1:ECX bit 19 (SSE4.1) is set and
+;; `ALIEN_NO_SSE41=1` is absent from `rt_cli_envp`, else leaves 0 (SSE2 fallback). Preserves rbx.
+(def xa-rt-detect-sse41-onto (acc)
+  (xa-asm acc
+    (label "m4b_detect_sse41")
+    (push 3)
+    (mov-ri 0 1) (cpuid)
+    (pop 3)
+    (test-ri 1 524288) (jcc-s "e" ".Lm4b_s41_dn")
+    (mov-rrip 8 "rt_cli_envp")
+    (cmp-ri 8 0) (jcc-s "e" ".Lm4b_s41_ok")
+    (label ".Lm4b_s41_lp")
+    (mov-rm 7 8 0)
+    (cmp-ri 7 0) (jcc-s "e" ".Lm4b_s41_ok")
+    (add-ri 8 8)
+    (lea-rip 6 "m4b_env_no_sse41")
+    (call "m4b_cstr_eq")
+    (cmp-ri 0 0) (jcc-s "e" ".Lm4b_s41_lp")
+    (ret)
+    (label ".Lm4b_s41_ok")
+    (mov-ri 0 1) (mov-ripr "rt_has_sse41" 0)
+    (label ".Lm4b_s41_dn")
+    (ret)))
+
+;; Emit `rt_x64_detect_sse41()`: probe CPUID.1:ECX bit 19 (SSE4.1) for C-hosted `--out-obj`/`--lib` binaries.
+(def xa-rt-x64-detect-sse41-onto (acc)
+  (xa-asm acc
+    (label "rt_x64_detect_sse41")
+    (push 3)
+    (mov-ri 0 0) (cpuid)
+    (cmp-ri 0 1) (jcc "b" ".Lrt_det_sse41_done")
+    (mov-ri 0 1) (cpuid)
+    (test-ri 1 524288) (jcc "e" ".Lrt_det_sse41_done")
+    (mov-ri 0 1) (mov-ripr "rt_has_sse41" 0)
+    (label ".Lrt_det_sse41_done")
+    (pop 3) (ret)))
 
 ;; Emit NUL-terminated symbol-name C-strings (`rt_js_<idx>`) for the M4b W^X JIT symbol table.
 (def xa-air-m4b-rt-jsym-strs (syms idx acc)

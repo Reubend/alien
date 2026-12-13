@@ -417,7 +417,7 @@ xar_andor_value_str(Hn, First, RestS, FirstS, FirstBool, AllBool, Env, Stbl, Lan
 xar_render_andor_tail(Hn, Args, Env, Stbl, Lang) ->
     First = al_car(Args),
     Rest = al_cdr(Args),
-    case (Rest =:= nil orelse Rest =:= []) of
+    case (not (is_list(Rest) andalso Rest =/= [])) of
         true -> {values, xar_render_expr(First, Env, Stbl, Lang), xar_static_bool_p(First, Env)};
         false ->
             FirstS = xar_render_expr(First, Env, Stbl, Lang),
@@ -430,12 +430,12 @@ xar_render_andor_tail(Hn, Args, Env, Stbl, Lang) ->
 %% Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls.
 xar_render_andor(Hn, Args, Env, Stbl, Lang) ->
     N = xar_proper_list_len(Args),
-    case (N =:= 0) of
+    case (not (is_list(Args) andalso Args =/= [])) of
         true -> case (Hn =:= "and") of
             true -> xar_lit_true(Lang);
             false -> xar_lit_nil(Lang)
         end;
-        false -> case (N =:= 1) of
+        false -> case ((N =:= 1) orelse (not al_pairp(al_cdr(Args)))) of
             true -> xar_render_expr(al_car(Args), Env, Stbl, Lang);
             false -> {values, S, _B} = xar_render_andor_tail(Hn, Args, Env, Stbl, Lang),
             S
@@ -1022,7 +1022,7 @@ xar_render_infix_raw(Hn, Args, Env, Stbl, Lang) ->
 
 %% Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness.
 xar_render_cond_expr_loop(Clauses, Env, Stbl, Lang) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true -> xar_lit_nil(Lang);
         false ->
             Cl = al_car(Clauses),
@@ -1217,7 +1217,7 @@ xar_py_case_key_checks(Kvar, Keys, Env, Acc) ->
 %% Lower expression-position `(case ...)` in Python to nested ternary expressions respecting
 %% `else`/`t` defaults.
 xar_py_case_expr_loop(Kvar, Clauses, Env, Stbl) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true -> "None";
         false ->
             Cl = al_car(Clauses),
@@ -2765,7 +2765,7 @@ xar_pjtr_m_pat_pair_in(Scrut, C0, C1, Lang) ->
 %% Combine sub-pattern tests of an `(or ...)` pattern into a host disjunction.
 % local
 xar_pjtr_m_pat_or_in(Pats, Scrut, Env, Stbl, Lang, Acc) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true ->
             case (Acc =:= nil orelse Acc =:= []) of
                 true ->
@@ -2796,7 +2796,7 @@ xar_pjtr_m_pat_or_in(Pats, Scrut, Env, Stbl, Lang, Acc) ->
 %% Compile a `(list ...)` pattern into nested pair checks terminated by nil check.
 % local
 xar_pjtr_m_pat_list_in(Pats, Scrut, Env, Stbl, Lang) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true ->
             xar_lang_case(
                 Lang,
@@ -2816,7 +2816,7 @@ xar_pjtr_m_pat_list_in(Pats, Scrut, Env, Stbl, Lang) ->
 %% Compile a `(vec ...)` pattern into a host vector/array type + length + per-index conjunction.
 % local
 xar_pjtr_m_pat_vec_in(Pats, Idx, N, Scrut, Env, Stbl, Lang, Acc) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true ->
             Hdr = xar_lang_case(
                 Lang,
@@ -2850,7 +2850,7 @@ xar_pjtr_m_pat_vec_in(Pats, Idx, N, Scrut, Env, Stbl, Lang, Acc) ->
 %% Build field-access sub-conditions for every non-trivial field pattern of a struct or ADT match.
 % local
 xar_pjtr_m_pat_struct_fields_in(Fields, Args, Scrut, Env, Stbl, Lang, Acc) ->
-    case ((Fields =:= nil orelse Fields =:= []) orelse (Args =:= nil orelse Args =:= [])) of
+    case ((not (is_list(Fields) andalso Fields =/= [])) orelse (not (is_list(Args) andalso Args =/= []))) of
         true -> lists:reverse(Acc);
         false ->
             F = xar_sanitize_ident(al_str(al_car(Fields)), Lang, xar_stbl_kw(Stbl, Lang)),
@@ -3013,7 +3013,7 @@ xar_pat_collect_binds_in(Pat, Access, Env, Stbl, Lang, Acc) ->
 %% Recursively collect variable bindings from each element of a `(list ...)` pattern via `head`/`tail`
 %% chains.
 xar_pat_collect_list_binds_in(Pats, Access, Env, Stbl, Lang, Acc) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true -> Acc;
         false ->
             xar_pat_collect_list_binds_in(
@@ -3028,7 +3028,7 @@ xar_pat_collect_list_binds_in(Pats, Access, Env, Stbl, Lang, Acc) ->
 
 %% Recursively collect variable bindings from each indexed slot of a `(vec ...)` pattern.
 xar_pat_collect_vec_binds_in(Pats, Idx, Access, Env, Stbl, Lang, Acc) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true -> Acc;
         false ->
             xar_pat_collect_vec_binds_in(
@@ -3044,7 +3044,7 @@ xar_pat_collect_vec_binds_in(Pats, Idx, Access, Env, Stbl, Lang, Acc) ->
 
 %% Recursively collect variable bindings from each named field of a struct/variant pattern.
 xar_pat_collect_struct_binds_in(Fields, Args, Access, Env, Stbl, Lang, Acc) ->
-    case ((Fields =:= nil orelse Fields =:= []) orelse (Args =:= nil orelse Args =:= [])) of
+    case ((not (is_list(Fields) andalso Fields =/= [])) orelse (not (is_list(Args) andalso Args =/= []))) of
         true -> Acc;
         false ->
             F = xar_sanitize_ident(al_str(al_car(Fields)), Lang, xar_stbl_kw(Stbl, Lang)),
@@ -3091,7 +3091,7 @@ xar_pat_bind_vars_in(Pat, Env, Stbl, Acc) ->
     end.
 
 xar_pats_bind_vars_in(Ps, Env, Stbl, Acc) ->
-    case (Ps =:= nil orelse Ps =:= []) of
+    case (not (is_list(Ps) andalso Ps =/= [])) of
         true -> Acc;
         false -> xar_pats_bind_vars_in(al_cdr(Ps), Env, Stbl, xar_pat_bind_vars_in(al_car(Ps), Env, Stbl, Acc))
     end.
@@ -3113,8 +3113,8 @@ xar_map_same_keys_p(A, B) ->
     end.
 
 xar_or_same_vars_loop(Ps, V0, Env, Stbl) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> true;
+    case (not (is_list(Ps) andalso Ps =/= [])) of
+        true -> (Ps =:= nil orelse Ps =:= []);
         false -> case (not al_truthy(xar_map_same_keys_p(V0, xar_pat_bind_vars_in(al_car(Ps), Env, Stbl, #{})))) of
             true -> nil;
             false -> xar_or_same_vars_loop(al_cdr(Ps), V0, Env, Stbl)
@@ -3122,7 +3122,7 @@ xar_or_same_vars_loop(Ps, V0, Env, Stbl) ->
     end.
 
 xar_or_same_vars_in_p(Ps, Env, Stbl) ->
-    case (Ps =:= nil orelse Ps =:= []) of
+    case (not (is_list(Ps) andalso Ps =/= [])) of
         true -> nil;
         false ->
             V0 = xar_pat_bind_vars_in(al_car(Ps), Env, Stbl, #{}),
@@ -3158,7 +3158,7 @@ xar_pat_has_or_binds_in_p(Pat, Env, Stbl) ->
     end.
 
 xar_pats_has_or_binds_in_p(Ps, Env, Stbl) ->
-    case (Ps =:= nil orelse Ps =:= []) of
+    case (not (is_list(Ps) andalso Ps =/= [])) of
         true -> nil;
         false -> case al_truthy(xar_pat_has_or_binds_in_p(al_car(Ps), Env, Stbl)) of
             true -> true;
@@ -3184,7 +3184,7 @@ xar_pat_cart_prepend(Heads, Tails, Acc) ->
     end.
 
 xar_pat_expand_args(Args, Env, Stbl) ->
-    case (Args =:= nil orelse Args =:= []) of
+    case (not (is_list(Args) andalso Args =/= [])) of
         true -> [nil];
         false ->
             HAlts = xar_pat_expand_ors_in(al_car(Args), Env, Stbl),
@@ -3199,7 +3199,7 @@ xar_pat_wrap_head(Hd, Combos, Acc) ->
     end.
 
 xar_pat_expand_or_list(Ps, Env, Stbl, Acc) ->
-    case (Ps =:= nil orelse Ps =:= []) of
+    case (not (is_list(Ps) andalso Ps =/= [])) of
         true -> Acc;
         false ->
             xar_pat_expand_or_list(
@@ -3272,7 +3272,7 @@ end}
 %% Separate a `recv-match` clause list into pattern clauses plus an optional `(:after timeout ...)`
 %% fallback.
 xar_split_recv_clauses(Clauses, AccP) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true -> {values, lists:reverse(AccP), nil, nil, nil};
         false ->
             Cl = al_car(Clauses),
@@ -3332,7 +3332,7 @@ xar_pat_is_adt_in_p(Pat, Env, Stbl) ->
     end.
 
 xar_pats_any_adt_in_p(Ps, Env, Stbl) ->
-    case (Ps =:= nil orelse Ps =:= []) of
+    case (not (is_list(Ps) andalso Ps =/= [])) of
         true -> nil;
         false -> case al_truthy(xar_pat_is_adt_in_p(al_car(Ps), Env, Stbl)) of
             true -> true;
@@ -3343,7 +3343,7 @@ xar_pats_any_adt_in_p(Ps, Env, Stbl) ->
 %% Detect whether any clause in a `match` discriminates on an ADT variant (so bare `t` acts as a
 %% wildcard fallback rather than boolean true).
 xar_match_adt_in_p(Clauses, Env, Stbl) ->
-    case ((Clauses =:= nil orelse Clauses =:= []) orelse (Stbl =:= nil orelse Stbl =:= [])) of
+    case ((not (is_list(Clauses) andalso Clauses =/= [])) orelse (Stbl =:= nil orelse Stbl =:= [])) of
         true -> nil;
         false ->
             Cl = al_car(Clauses),
@@ -3406,7 +3406,7 @@ xar_py_match_expr_or_alts(Mv, Alts, Guard, Body, Rem, Env, Stbl, IsAdt, PrevCond
 %% Lower expression-position `(match ...)` in Python into nested ternary expressions with optional
 %% `:when` guards and pattern bindings.
 xar_py_match_expr_loop(Mv, Clauses, Env, Stbl, IsAdt) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true -> "None";
         false ->
             Cl = al_car(Clauses),
@@ -3673,9 +3673,12 @@ xar_py_pat_can_match_in_p(Pat, Env, Stbl, IsLast) ->
 xar_py_pats_can_match_in_p(Ps, Env, Stbl, IsLast) ->
     case (Ps =:= nil orelse Ps =:= []) of
         true -> true;
-        false -> case al_truthy(xar_py_pat_can_match_in_p(al_car(Ps), Env, Stbl, IsLast)) of
-            true -> xar_py_pats_can_match_in_p(al_cdr(Ps), Env, Stbl, IsLast);
-            false -> nil
+        false -> case (not (is_list(Ps) andalso Ps =/= [])) of
+            true -> nil;
+            false -> case al_truthy(xar_py_pat_can_match_in_p(al_car(Ps), Env, Stbl, IsLast)) of
+                true -> xar_py_pats_can_match_in_p(al_cdr(Ps), Env, Stbl, IsLast);
+                false -> nil
+            end
         end
     end.
 
@@ -3684,11 +3687,14 @@ xar_py_pats_can_match_in_p(Ps, Env, Stbl, IsLast) ->
 xar_py_pats_can_match_or_in_p(Ps, Env, Stbl, IsLast) ->
     case (Ps =:= nil orelse Ps =:= []) of
         true -> true;
-        false -> case al_null(al_cdr(Ps)) of
-            true -> xar_py_pat_can_match_in_p(al_car(Ps), Env, Stbl, IsLast);
-            false -> case al_truthy(xar_py_pat_can_match_in_p(al_car(Ps), Env, Stbl, nil)) of
-                true -> xar_py_pats_can_match_or_in_p(al_cdr(Ps), Env, Stbl, IsLast);
-                false -> nil
+        false -> case (not (is_list(Ps) andalso Ps =/= [])) of
+            true -> nil;
+            false -> case al_null(al_cdr(Ps)) of
+                true -> xar_py_pat_can_match_in_p(al_car(Ps), Env, Stbl, IsLast);
+                false -> case al_truthy(xar_py_pat_can_match_in_p(al_car(Ps), Env, Stbl, nil)) of
+                    true -> xar_py_pats_can_match_or_in_p(al_cdr(Ps), Env, Stbl, IsLast);
+                    false -> nil
+                end
             end
         end
     end.
@@ -3696,13 +3702,14 @@ xar_py_pats_can_match_or_in_p(Ps, Env, Stbl, IsLast) ->
 %% Reject quoted symbols inside Python `or` patterns since they require guard temporaries unsupported
 %% across `|` alternatives.
 xar_py_pats_no_quote_p(Ps) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> true;
+    case (not (is_list(Ps) andalso Ps =/= [])) of
+        true -> (Ps =:= nil orelse Ps =:= []);
         false ->
             P = al_car(Ps),
             case ((is_list(P) andalso P =/= []) andalso
                 is_atom(al_car(P)) andalso
                 (al_car(P) =:= quote) andalso
+                al_pairp(al_cdr(P)) andalso
                 is_atom(al_car(al_cdr(P)))) of
                 true -> nil;
                 false -> case (is_list(P) andalso P =/= []) of
@@ -3721,8 +3728,9 @@ xar_py_pats_no_quote_p(Ps) ->
 xar_py_match_all_ok_loop(Clauses, Env, Stbl, IsAdt) ->
     case (Clauses =:= nil orelse Clauses =:= []) of
         true -> true;
-        false ->
-            Cl = al_car(Clauses),
+        false -> case (not (is_list(Clauses) andalso Clauses =/= [])) of
+            true -> nil;
+            false -> Cl = al_car(Clauses),
             Rem = al_cdr(Clauses),
             case (not (is_list(Cl) andalso Cl =/= [])) of
                 true -> nil;
@@ -3741,6 +3749,7 @@ xar_py_match_all_ok_loop(Clauses, Env, Stbl, IsAdt) ->
                         end
                     end
             end
+        end
     end.
 
 %% Determine whether an entire `(match ...)` can use Python 3.10+ native `match`/`case`, falling back
@@ -3909,7 +3918,7 @@ xar_py_compile_pat_in(Pat, Env, Stbl, Guards, Stars, Gid, Shared) ->
 %% Compile a list of sub-patterns for Python native `match`, threading guard expressions, lexical env,
 %% and temp IDs.
 xar_py_compile_pat_list_in(Pats, Env, Stbl, Guards, Stars, Gid, Shared, Acc) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true -> {values, lists:reverse(Acc), Guards, Stars, Env, Gid};
         false ->
             {values, Ps, G2, S2, Env2, Gid2} = xar_py_compile_pat_in(al_car(Pats), Env, Stbl, Guards, Stars, Gid, Shared),
@@ -3922,7 +3931,7 @@ xar_py_compile_pat(Pat, Env, Stbl, Guards, Gid) ->
 %% Emit Python 3.10+ `case <pat> [if <guards>]:` blocks for every clause of a native `match`
 %% statement.
 xar_render_py_match_clauses(Clauses, Mode, Lvl, Env, Stbl, IsAdt, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true -> bytes_concat(lists:reverse(Acc));
         false ->
             Cl = al_car(Clauses),
@@ -4140,7 +4149,7 @@ xar_fmt_if_hdr(Pad, Kw, Cstr, Lang) ->
 %% Emit sequential return-mode `if` blocks for JS/TS `match` clauses so `:when` guards use bound
 %% local `const` declarations instead of giant inline arrow-function IIFEs.
 xar_render_js_ret_match_clauses(Scrut, Clauses, Lvl, Env, Stbl, Lang, IsAdt, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true -> bytes_concat(lists:reverse(al_cons((xar_lang_indent(Lang, Lvl) ++ "return null;\n"), Acc)));
         false ->
             Cl = al_car(Clauses),
@@ -4247,7 +4256,7 @@ xar_render_if_match_clauses(Scrut, Clauses, Mode, Lvl, Env, Stbl, Lang, First, I
         al_truthy(xar_str_eq2(Lang, "js", "ts")) andalso
         (Mode =:= "ret")) of
         true -> xar_render_js_ret_match_clauses(Scrut, Clauses, Lvl, Env, Stbl, Lang, IsAdt, nil);
-        false -> case (Clauses =:= nil orelse Clauses =:= []) of
+        false -> case (not (is_list(Clauses) andalso Clauses =/= [])) of
             true -> case (not (Mode =:= "void")) of
                 true ->
                     Pad = xar_lang_indent(Lang, Lvl),
@@ -4483,9 +4492,12 @@ xar_rust_pat_ok_in_p(Pat, Env, Stbl, IsLast) ->
 xar_rust_pats_ok_in_p(Ps, Env, Stbl, IsLast) ->
     case (Ps =:= nil orelse Ps =:= []) of
         true -> true;
-        false -> case al_truthy(xar_rust_pat_ok_in_p(al_car(Ps), Env, Stbl, IsLast)) of
-            true -> xar_rust_pats_ok_in_p(al_cdr(Ps), Env, Stbl, IsLast);
-            false -> nil
+        false -> case (not (is_list(Ps) andalso Ps =/= [])) of
+            true -> nil;
+            false -> case al_truthy(xar_rust_pat_ok_in_p(al_car(Ps), Env, Stbl, IsLast)) of
+                true -> xar_rust_pats_ok_in_p(al_cdr(Ps), Env, Stbl, IsLast);
+                false -> nil
+            end
         end
     end.
 
@@ -4494,8 +4506,9 @@ xar_rust_pats_ok_in_p(Ps, Env, Stbl, IsLast) ->
 xar_rust_match_all_ok_in_p(Clauses, Env, Stbl) ->
     case (Clauses =:= nil orelse Clauses =:= []) of
         true -> true;
-        false ->
-            Cl = al_car(Clauses),
+        false -> case (not (is_list(Clauses) andalso Clauses =/= [])) of
+            true -> nil;
+            false -> Cl = al_car(Clauses),
             Rem = al_cdr(Clauses),
             case (not (is_list(Cl) andalso Cl =/= [])) of
                 true -> nil;
@@ -4515,6 +4528,7 @@ xar_rust_match_all_ok_in_p(Clauses, Env, Stbl) ->
                         false -> nil
                     end
             end
+        end
     end.
 
 %% Compile a pattern into native Rust `match` pattern syntax, qualifying ADT variants with
@@ -4620,7 +4634,7 @@ xar_rust_compile_pat_in(Pat, Env, Stbl, Shared) ->
 %% Compile the `field: subpattern` items of a Rust braced struct pattern, threading lexical variable
 %% allocations across sub-patterns.
 xar_rust_struct_pat_items(Fields, Args, Env, Stbl, Shared, Kw, Acc) ->
-    case ((Fields =:= nil orelse Fields =:= []) orelse (Args =:= nil orelse Args =:= [])) of
+    case ((not (is_list(Fields) andalso Fields =/= [])) orelse (not (is_list(Args) andalso Args =/= []))) of
         true -> {values, lists:reverse(Acc), Env};
         false ->
             {values, Ps, Env2} = xar_rust_compile_pat_in(al_car(Args), Env, Stbl, Shared),
@@ -4648,7 +4662,7 @@ xar_rust_compile_struct_pat(Sname, Fields, Args, Env, Stbl, Shared, Kw) ->
 
 %% Compile a list of sub-patterns for Rust `match`, threading lexical variable allocations.
 xar_rust_compile_pat_list_in(Pats, Env, Stbl, Shared, Acc) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true -> {values, lists:reverse(Acc), Env};
         false ->
             {values, Ps, Env2} = xar_rust_compile_pat_in(al_car(Pats), Env, Stbl, Shared),
@@ -4661,7 +4675,7 @@ xar_rust_compile_pat(Pat, Env, Stbl) ->
 %% Emit Rust `match` arms with optional `if` guards and an exhaustive `_ => ...` fallback when the
 %% last arm is guarded.
 xar_render_rust_match_clauses(Clauses, Mode, Lvl, Env, Stbl, IsAdt, LastGuarded, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true ->
             Acc2 = case al_truthy(LastGuarded) of
                 true ->

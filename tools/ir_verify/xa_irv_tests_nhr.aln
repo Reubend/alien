@@ -1110,7 +1110,18 @@
         "xfn_fpx_n7@7: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence")
       (list "fpx-neg-unreachable-f16c" nil
         (xav-pol-dump "xfn_fpx_n8" 0 '((0 "xfn_fpx_n8") (4 0 7) (21) (0 9207) (225 0 0) (4 0 7) (21)))
-        "xfn_fpx_n8@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence"))))
+        "xfn_fpx_n8@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence")
+      (list "fpx-neg-unguarded-sse41" nil
+        (xav-pol-dump "xfn_fpx_n9" 0 '((0 "xfn_fpx_n9") (262 0 1 9) (4 0 7) (21)))
+        "xfn_fpx_n9@1: numeric SIMD opcode 262 requires proven rt_has_sse41 guard or byte-grounded CPU feature evidence")
+      (list "fpx-neg-wrong-flag-f16c-for-sse41" nil
+        (xav-pol-dump "xfn_fpx_n10" 0
+          '((0 "xfn_fpx_n10") (16 1 "rt_has_f16c") (28 1 1) (5 "e" 9208) (262 0 1 9) (0 9208) (4 0 7) (21)))
+        "xfn_fpx_n10@4: numeric SIMD opcode 262 requires proven rt_has_sse41 guard or byte-grounded CPU feature evidence")
+      (list "fpx-neg-wrong-flag-sse41-for-f16c" nil
+        (xav-pol-dump "xfn_fpx_n11" 0
+          '((0 "xfn_fpx_n11") (16 1 "rt_has_sse41") (28 1 1) (5 "e" 9209) (225 0 0) (0 9209) (4 0 7) (21)))
+        "xfn_fpx_n11@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence"))))
 
 ;; Positive regressions for bsf/bsr+cmove call-clobber hygiene and MIR-level FMA3/F16C (215/216/225/226) guards.
 (def- xav-pol-pos-bsx-fpx-cases () -> list
@@ -1139,7 +1150,10 @@
       (list "fpx-pos-fma3-guarded-cmp0-jne" nil
         (xav-pol-dump "xfn_fpx_p3" 0
           '((0 "xfn_fpx_p3") (16 1 "rt_has_avx2_fma") (10 1 0) (5 "ne" 9103) (7 9104)
-            (0 9103) (215 0 1 2) (0 9104) (4 0 7) (21)))))))
+            (0 9103) (215 0 1 2) (0 9104) (4 0 7) (21))))
+      (list "fpx-pos-sse41-roundsd-guarded-je" nil
+        (xav-pol-dump "xfn_fpx_p4" 0
+          '((0 "xfn_fpx_p4") (16 1 "rt_has_sse41") (28 1 1) (5 "e" 9105) (262 0 1 9) (0 9105) (4 0 7) (21)))))))
 
 ;; Positive twins: a mir-nhr function compares its saved, fully written r12 in every cmp/test form, a GC function's
 ;; nursery compares keep the fast path, a trap while rbp still names the caller's frame (after `push rbp`) or after the

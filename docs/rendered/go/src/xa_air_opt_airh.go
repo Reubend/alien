@@ -4721,7 +4721,10 @@ func xaAirOptHInlineFn(fn any, candMap any, fnFixM any) any {
 				}
 			}()
 			blks2 := func() any { if (alLen(retSubst) == 0) { return blks1 }; return xaAirOptApplySubstBlks(blks1, 0, alLen(blks1), retSubst, nil) }()
-			return xaAirOptRebuildFn(fn, blks2)
+			return xaAirOptRebuildFn(
+				func() any { if (alLen(retSubst) == 0) { return fn }; return xaDwsHSubstLocals(fn, retSubst) }(),
+				blks2,
+			)
 		}
 	}
 }

@@ -633,7 +633,7 @@ def xa_be_x64_rt_nogc_p(rt_name: str) -> bool:
         elif al_equal(__xar_case_k, 118):
             return (al_equal(rt_name, "rt_val_to_i64") or al_equal(rt_name, "rt_val_to_raw_i64"))
         elif al_equal(__xar_case_k, 120):
-            return al_equal(rt_name, "rt_x64_detect_avx2_fma")
+            return (al_equal(rt_name, "rt_x64_detect_avx2_fma") or al_equal(rt_name, "rt_x64_detect_sse41"))
         else:
             return None
 
@@ -1164,7 +1164,7 @@ def xa_be_x64_rt_fixed_arity_2(rt_name):
         else:
             return -1
     elif al_equal(__xar_case_k, 120):
-        if al_equal(rt_name, "rt_x64_detect_avx2_fma"):
+        if (al_equal(rt_name, "rt_x64_detect_avx2_fma") or al_equal(rt_name, "rt_x64_detect_sse41")):
             return 0
         else:
             return -1
@@ -1826,7 +1826,7 @@ def xa_be_x64_cpu_has_flag_p(args):
             (
                 (
                     lambda f:
-                        (al_equal(f, "avx2-fma") or al_equal(f, "f16c"))
+                        (al_equal(f, "avx2-fma") or (al_equal(f, "f16c") or al_equal(f, "sse41")))
                 )(string_downcase(xa_air_v_op_arg1(head(args))))
                 if stringp(xa_air_v_op_arg1(head(args)))
                 else None
@@ -4061,6 +4061,8 @@ def xa_be_x64_fpx_feature(label):
         return "avx2-fma"
     elif al_equal(label, "rt_has_f16c"):
         return "f16c"
+    elif al_equal(label, "rt_has_sse41"):
+        return "sse41"
     else:
         return None
 
@@ -4273,6 +4275,8 @@ def xa_be_x64_fpx_marker(op, width):
         al_equal(op, "v.f16.widen") or
         al_equal(op, "v.f16.narrow")):
         return "f16c"
+    elif (al_equal(op, "l.ffloor") or al_equal(op, "l.fceil") or al_equal(op, "l.ftrunc")):
+        return "sse41"
     else:
         return None
 
@@ -4354,7 +4358,19 @@ def xa_be_x64_fpx_soft_nogc_p(nm):
                                 al_equal(nm, "rt_f16_to_f32") or
                                 (
                                     al_equal(nm, "rt_f32_to_f16") or
-                                    (al_equal(nm, "rt_f16_widen_v") or al_equal(nm, "rt_f16_narrow_v"))
+                                    (
+                                        al_equal(nm, "rt_f16_widen_v") or
+                                        (
+                                            al_equal(nm, "rt_f16_narrow_v") or
+                                            (
+                                                al_equal(nm, "rt_soft_f64_floor") or
+                                                (
+                                                    al_equal(nm, "rt_soft_f64_ceil") or
+                                                    (al_equal(nm, "rt_soft_f64_trunc") or al_equal(nm, "rt_soft_f64_round"))
+                                                )
+                                            )
+                                        )
+                                    )
                                 )
                             )
                         )

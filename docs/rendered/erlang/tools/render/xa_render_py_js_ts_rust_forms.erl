@@ -569,7 +569,7 @@ xar_render_if_chain(Tst, Thn, Els, Mode, Lvl, Env, Stbl, Lang, IsFirst, Acc) ->
 %% Lower a statement-position `(cond ...)` into a flat `if`/`elif`/`else` chain, treating `(t ...)` as
 %% the final `else` branch.
 xar_render_cond_chain(Clauses, Mode, Lvl, Env, Stbl, Lang, IsFirst, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true ->
             case (not (Mode =:= "void")) of
                 true -> Pad = xar_lang_indent(Lang, Lvl),
@@ -681,8 +681,9 @@ xar_py_lit_keys_p(Ks) ->
 xar_py_case_match_ok_p(Clauses) ->
     case (Clauses =:= nil orelse Clauses =:= []) of
         true -> true;
-        false ->
-            Cl = al_car(Clauses),
+        false -> case (not (is_list(Clauses) andalso Clauses =/= [])) of
+            true -> nil;
+            false -> Cl = al_car(Clauses),
             case (not (is_list(Cl) andalso Cl =/= [])) of
                 true -> nil;
                 false ->
@@ -710,6 +711,7 @@ xar_py_case_match_ok_p(Clauses) ->
                         end
                     end
             end
+        end
     end.
 
 %% Render a single literal `case` key into a Python `match` pattern token.
@@ -738,7 +740,7 @@ xar_py_lit_pat_list(Ks, Acc) ->
 %% Emit Python 3.10+ `case` clauses for a literal-key `(case ...)`, adding a `case _: return None`
 %% default in value modes.
 xar_render_py_case_match(Clauses, Mode, Lvl, Env, Stbl, HasElse, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true ->
             Acc2 = case ((not al_truthy(HasElse)) andalso (not (Mode =:= "void"))) of
                 true -> al_cons((xar_indent(Lvl) ++ "case _:\n" ++ xar_emit_ret_str("None", Mode, al_wrap((Lvl + 1)), "py")), Acc);
@@ -778,7 +780,7 @@ xar_render_py_case_match(Clauses, Mode, Lvl, Env, Stbl, HasElse, Acc) ->
 %% Lower `(case ...)` into an `if`/`elif`/`else` chain when keys include symbols, empty key lists, or
 %% a non-final default clause.
 xar_render_case_if(Kvar, Clauses, Mode, Lvl, Env, Stbl, Lang, First, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true ->
             case (not (Mode =:= "void")) of
                 true -> Pad = xar_lang_indent(Lang, Lvl),
@@ -896,7 +898,7 @@ xar_js_switch_labels(Keys, Pad, Lang, Acc) ->
 %% Emit JS/TS `switch` cases, dropping unreachable clauses after `else`/`t` so JS `default:` semantics
 %% match Alien's ordered dispatch.
 xar_render_js_switch(Clauses, Mode, Lvl, Env, Stbl, Lang, HasDef, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true ->
             Acc2 = case ((not al_truthy(HasDef)) andalso (Mode =:= "ret")) of
                 true -> al_cons((xar_lang_indent(Lang, Lvl) ++ "default: {\n" ++ xar_lang_indent(Lang, al_wrap((Lvl + 1))) ++ "return null;\n" ++ xar_lang_indent(Lang, Lvl) ++ "}\n"), Acc);
@@ -970,8 +972,9 @@ xar_py_case_no_num_keys_p(Ks) ->
 xar_py_case_match_safe_p(Clauses) ->
     case (Clauses =:= nil orelse Clauses =:= []) of
         true -> true;
-        false ->
-            Cl = al_car(Clauses),
+        false -> case (not (is_list(Clauses) andalso Clauses =/= [])) of
+            true -> nil;
+            false -> Cl = al_car(Clauses),
             case (not (is_list(Cl) andalso Cl =/= [])) of
                 true -> nil;
                 false ->
@@ -995,6 +998,7 @@ xar_py_case_match_safe_p(Clauses) ->
                         end
                     end
             end
+        end
     end.
 
 %% Dispatch statement-position `(case ...)` to native Python/Rust `match`, JS/TS `switch`, or an
@@ -1046,7 +1050,7 @@ xar_rust_lit_pat_list(Ks, Acc) ->
 %% Emit Rust `match` arms for a literal-key `(case ...)`, appending an exhaustive `_ =>` arm when no
 %% default clause exists.
 xar_render_rust_case_match(Clauses, Mode, Lvl, Env, Stbl, HasElse, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true ->
             Acc2 = case (not al_truthy(HasElse)) of
                 true ->

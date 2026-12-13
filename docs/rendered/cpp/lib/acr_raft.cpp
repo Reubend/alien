@@ -2201,8 +2201,7 @@ struct RaftRouterSt;
     return RpcSnapReq{st.term, snap, st.snapshot_term, st.snapshot_kv, rt.snap_voters, round};
   } else {
     const auto prev = al_fx_sub(ni, int64_t{1});
-    const auto cap = al_fx_add(prev, rw::max_batch());
-    const auto hi = al_if((cap < last), [&]() { return cap; }, [&]() { return last; });
+    const auto hi = al_if((al_fx_sub(last, prev) > rw::max_batch()), [&]() { return al_fx_add(prev, rw::max_batch()); }, [&]() { return last; });
     return RpcAppendReq{st.term, prev, raft_term_at(st, prev), log_range(st.log, ni, hi, {}), st.commit_index, round};
   }
 }

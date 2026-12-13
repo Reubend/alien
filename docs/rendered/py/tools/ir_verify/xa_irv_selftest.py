@@ -5299,7 +5299,9 @@ def xav_air_neg_expected_group_18() -> XaiStrPairList:
         cons(
             "air-mir-neg-wr-slow-r10-uninit",
             "xfn_wr_slow_u: root entrypoint reads r10 as its closure environment on entry"
-        )
+        ),
+        cons("air-neg-vpack-bad-ty", "f/entry: v.pack needs a leading (type (vec f64 2|4))"),
+        cons("air-neg-vpackh-scalar", "f/entry: v.packh requires two (vec f64 2) operands")
     ]
 
 # Expected rejection reason (a substring of the verifier message, with the MIR instruction index) for every negative

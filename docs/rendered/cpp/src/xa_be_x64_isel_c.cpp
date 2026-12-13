@@ -1925,6 +1925,7 @@ inline std::string al_string_downcase(std::string s) {
       return s5;
     }
   } else if (al_equal(opstr, "l.ffloor") || al_equal(opstr, "l.fceil") || al_equal(opstr, "l.ftrunc")) {
+    [[maybe_unused]] const auto _req = xa_be_x64_fpx_require(ins, "sse41");
     const auto imm = [&]() -> AlVal {
       if (al_equal(opstr, "l.ffloor")) {
         return int64_t{9};

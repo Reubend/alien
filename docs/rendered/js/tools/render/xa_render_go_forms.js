@@ -242,7 +242,7 @@ function xarGoRenderIfChain(tst, thn, els, mode, lvl, env, stbl, isFirst, multiR
 
 /** Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses. */
 function xarGoRenderCondChain(clauses, mode, lvl, env, stbl, isFirst, multiRet, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     if ((!(al_equal(mode, "void")))) {
       const pad = xarGoIndent(lvl);
       const tail_2 = (
@@ -305,7 +305,7 @@ function xarGoSwitchKeysList(ks, acc) {
 
 /** Emit Go `switch` `case`/`default` arms, dropping unreachable clauses after the first `t`/`else` default and filling missing returns. */
 function xarGoRenderSwitchClauses(clauses, mode, lvl, env, stbl, hasDef, multiRet, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const acc2 = (
       ((!al_truthy(hasDef)) && (!(al_equal(mode, "void"))))
         ? cons(

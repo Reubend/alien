@@ -3951,7 +3951,7 @@ function xaAirOptHInlineFn(fn, candMap, fnFixM) {
           ? blks1
           : xaAirOptApplySubstBlks(blks1, 0n, al_len(blks1), retSubst, null)
       );
-      return xaAirOptRebuildFn(fn, blks2);
+      return xaAirOptRebuildFn(((al_len(retSubst) === 0n) ? fn : xaDwsHSubstLocals(fn, retSubst)), blks2);
     }
   }
 }

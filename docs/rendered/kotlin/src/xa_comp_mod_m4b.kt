@@ -999,12 +999,29 @@ fun xaAirM4bTrampMaskFromKept(cliMainP: Any?, rtKept: Any?, uRefs: Any?, bcloRef
         (xaSbHasP("rt_w2p_actor_catch", rtKept)) != null)
     val m7 = if (sbljP != null) m6 or 256L else m6
     val m8 = if ((xaSbHasP("rt_crc32c_raw", rtKept)) != null || (xaSbHasP("rt_crc32c_hw", rtKept)) != null) m7 or 512L else m7
-    if ((xaSbHasP("rt_w1d_vec_writable", rtKept)) != null ||
-        (xaSbHasP("rt_x64_wr_slow", rtKept)) != null ||
-        (xaAirRtInListP("rt_w1d_vec_writable", uRefs)) != null) {
-        return m8 or 2048L
+    val m9 = run {
+        if ((xaSbHasP("rt_w1d_vec_writable", rtKept)) != null ||
+            (xaSbHasP("rt_x64_wr_slow", rtKept)) != null ||
+            (xaAirRtInListP("rt_w1d_vec_writable", uRefs)) != null) {
+            m8 or 2048L
+        } else {
+            m8
+        }
+    }
+    if ((xaSbHasP("rt_soft_f64_floor", rtKept)) != null ||
+        (xaSbHasP("rt_soft_f64_ceil", rtKept)) != null ||
+        (xaSbHasP("rt_soft_f64_trunc", rtKept)) != null ||
+        (xaSbHasP("rt_soft_f64_round", rtKept)) != null ||
+        (xaSbHasP("rt_b_f64_floor", rtKept)) != null ||
+        (xaSbHasP("rt_b_f64_ceil", rtKept)) != null ||
+        (xaSbHasP("rt_b_f64_trunc", rtKept)) != null ||
+        (xaAirRtInListP("rt_soft_f64_floor", uRefs)) != null ||
+        (xaAirRtInListP("rt_soft_f64_ceil", uRefs)) != null ||
+        (xaAirRtInListP("rt_soft_f64_trunc", uRefs)) != null ||
+        (xaAirRtInListP("rt_has_sse41", uRefs)) != null) {
+        return m9 or 4096L
     } else {
-        return m8
+        return m9
     }
 }
 

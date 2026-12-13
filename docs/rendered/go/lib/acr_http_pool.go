@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 110 fns, 17 structs | 70 effectful]
+// [Alien pure view (go) | 112 fns, 17 structs | 70 effectful]
 // effects: spawn=4
 package acr_http_pool
 
@@ -445,16 +445,32 @@ func strLtLoop(a string, b string, i int64, na int64, nb int64) bool {
 	}
 }
 
+// Reverse-prepend a prefix of (key-str . sym) pairs onto tail in O(1) stack.
+// local
+func revSymOnto(pre []struct{ Head string; Tail AlSym }, tail []struct{ Head string; Tail AlSym }) []struct{ Head string; Tail AlSym } {
+	if (pre == nil) {
+		return tail
+	} else {
+		return revSymOnto(alTail(pre), alCons(alHead(pre), tail))
+	}
+}
+
+// Tail-recursive insertion of (cons key-str sym) into a sorted list ascending by key-str (O(1) stack).
+// local
+func insertSymKeyLoop(item struct{ Head string; Tail AlSym }, xs []struct{ Head string; Tail AlSym }, pre []struct{ Head string; Tail AlSym }) []struct{ Head string; Tail AlSym } {
+	if (xs == nil) {
+		return revSymOnto(pre, []any{item})
+	} else if alTruthy(strLtLoop(item.Head, alHead(alHead(xs)), 0, alLen(item.Head), alLen(alHead(alHead(xs))))) {
+		return revSymOnto(pre, alCons(item, xs))
+	} else {
+		return insertSymKeyLoop(item, alTail(xs), alCons(alHead(xs), pre))
+	}
+}
+
 // Insert (cons key-str sym) into a sorted list ascending by key-str.
 // local
 func insertSymKey(item struct{ Head string; Tail AlSym }, xs []struct{ Head string; Tail AlSym }) []struct{ Head string; Tail AlSym } {
-	if (xs == nil) {
-		return []any{item}
-	} else if alTruthy(strLtLoop(item.Head, alHead(alHead(xs)), 0, alLen(item.Head), alLen(alHead(alHead(xs))))) {
-		return alCons(item, xs)
-	} else {
-		return alCons(alHead(xs), insertSymKey(item, alTail(xs)))
-	}
+	return insertSymKeyLoop(item, xs, nil)
 }
 
 // Sort symbol keys deterministically by their string names.

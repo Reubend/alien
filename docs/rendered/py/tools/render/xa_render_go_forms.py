@@ -217,7 +217,7 @@ def xar_go_render_if_chain(tst, thn, els, mode, lvl, env, stbl, is_first, multi_
 
 # Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses.
 def xar_go_render_cond_chain(clauses, mode, lvl, env, stbl, is_first, multi_ret, acc):
-    if (clauses is None):
+    if (not pairp(clauses)):
         if (not al_equal(mode, "void")):
             pad = xar_go_indent(lvl)
             tail_2 = (
@@ -272,7 +272,7 @@ def xar_go_switch_keys_list(ks, acc):
 
 # Emit Go `switch` `case`/`default` arms, dropping unreachable clauses after the first `t`/`else` default and filling missing returns.
 def xar_go_render_switch_clauses(clauses, mode, lvl, env, stbl, has_def, multi_ret, acc):
-    if (clauses is None):
+    if (not pairp(clauses)):
         acc2 = (
             cons(
                 (xar_go_indent(lvl) + "default:\n" + xar_go_emit_nil_fallback(mode, al_wrap((lvl + 1)), multi_ret)),

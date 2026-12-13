@@ -1231,12 +1231,29 @@ func xaAirM4bTrampMaskFromKept(cliMainP any, rtKept any, uRefs any, bcloRefs0 an
 	)
 	m7 := func() any { if alTruthy(sbljP) { return (m6 | 256) }; return m6 }()
 	m8 := func() any { if (alTruthy(xaSbHasP("rt_crc32c_raw", rtKept)) || alTruthy(xaSbHasP("rt_crc32c_hw", rtKept))) { return (m7 | 512) }; return m7 }()
-	if (alTruthy(xaSbHasP("rt_w1d_vec_writable", rtKept)) ||
-		alTruthy(xaSbHasP("rt_x64_wr_slow", rtKept)) ||
-		alTruthy(xaAirRtInListP("rt_w1d_vec_writable", uRefs))) {
-		return (m8 | 2048)
+	m9 := func() any {
+		if (alTruthy(xaSbHasP("rt_w1d_vec_writable", rtKept)) ||
+			alTruthy(xaSbHasP("rt_x64_wr_slow", rtKept)) ||
+			alTruthy(xaAirRtInListP("rt_w1d_vec_writable", uRefs))) {
+			return (m8 | 2048)
+		} else {
+			return m8
+		}
+	}()
+	if (alTruthy(xaSbHasP("rt_soft_f64_floor", rtKept)) ||
+		alTruthy(xaSbHasP("rt_soft_f64_ceil", rtKept)) ||
+		alTruthy(xaSbHasP("rt_soft_f64_trunc", rtKept)) ||
+		alTruthy(xaSbHasP("rt_soft_f64_round", rtKept)) ||
+		alTruthy(xaSbHasP("rt_b_f64_floor", rtKept)) ||
+		alTruthy(xaSbHasP("rt_b_f64_ceil", rtKept)) ||
+		alTruthy(xaSbHasP("rt_b_f64_trunc", rtKept)) ||
+		alTruthy(xaAirRtInListP("rt_soft_f64_floor", uRefs)) ||
+		alTruthy(xaAirRtInListP("rt_soft_f64_ceil", uRefs)) ||
+		alTruthy(xaAirRtInListP("rt_soft_f64_trunc", uRefs)) ||
+		alTruthy(xaAirRtInListP("rt_has_sse41", uRefs))) {
+		return (m9 | 4096)
 	} else {
-		return m8
+		return m9
 	}
 }
 

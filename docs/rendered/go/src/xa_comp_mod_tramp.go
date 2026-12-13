@@ -124,16 +124,16 @@ func alPut(m any, k, v any) any {
 	return m
 }
 
-// Set up the native thread/heap and find xa-cli-main in the finished export table (optional `--` list build).
-func xaAirM4bTrampStartPrefixIrOpts(ddP any, acc any) any {
+// Set up the native thread/heap and find xa-cli-main in the finished export table (optional `--` list build & SSE4.1 probe).
+func xaAirM4bTrampStartPrefixIrOpts(ddP any, sse41P any, acc any) any {
 	__th_1 := acc
 	__th_2 := xaAirM4bTrampStartPrefixIrA(__th_1)
-	return xaAirM4bTrampStartPrefixIrBOpts(ddP, __th_2)
+	return xaAirM4bTrampStartPrefixIrBOpts(ddP, sse41P, __th_2)
 }
 
 // Set up the native thread/heap and find xa-cli-main in the finished export table.
 func xaAirM4bTrampStartPrefixIr(acc any) any {
-	return xaAirM4bTrampStartPrefixIrOpts(true, acc)
+	return xaAirM4bTrampStartPrefixIrOpts(true, true, acc)
 }
 
 // Segment A of `xa-air-m4b-tramp-start-prefix-ir`: emits `_start`.
@@ -238,7 +238,7 @@ func xaAirM4bTrampStartPrefixIrA(acc any) any {
 }
 
 // Segment B of `xa-air-m4b-tramp-start-prefix-ir`: continues `_start` (`.Lm4b_env_nogc` .. `.Lm4b_chk_climain`).
-func xaAirM4bTrampStartPrefixIrBOpts(ddP any, acc any) any {
+func xaAirM4bTrampStartPrefixIrBOpts(ddP any, sse41P any, acc any) any {
 	a0 := xaAsm(
 		acc,
 		movRi(7, 0),
@@ -303,7 +303,8 @@ func xaAirM4bTrampStartPrefixIrBOpts(ddP any, acc any) any {
 		call("rt_intern_buf"),
 		movRipr("rt_val_t", 0),
 	)
-	a1 := func() any { if alTruthy(ddP) { return xaAsm(a0, call("m4b_parse_cli_dashdash")) }; return a0 }()
+	a0b := func() any { if alTruthy(sse41P) { return xaAsm(a0, call("m4b_detect_sse41")) }; return a0 }()
+	a1 := func() any { if alTruthy(ddP) { return xaAsm(a0b, call("m4b_parse_cli_dashdash")) }; return a0b }()
 	return xaAsm(
 		a1,
 		call("xa_init_program"),
@@ -322,7 +323,7 @@ func xaAirM4bTrampStartPrefixIrBOpts(ddP any, acc any) any {
 
 // Default segment B of `xa-air-m4b-tramp-start-prefix-ir` including `m4b_parse_cli_dashdash`.
 func xaAirM4bTrampStartPrefixIrB(acc any) any {
-	return xaAirM4bTrampStartPrefixIrBOpts(true, acc)
+	return xaAirM4bTrampStartPrefixIrBOpts(true, true, acc)
 }
 
 // Call the custom CLI and preserve its exit status, profiling and GC-stat epilogue.
@@ -400,12 +401,9 @@ func xaAirM4bTrampStartExitIr(acc any) any {
 }
 
 // Emit M4b low-level startup/CLI helpers with optional `m4b_parse_cli_dashdash` (only needed when `cli-args` is live).
-func xaAirM4bTrampCliHelpersIrOpts(ddP any, acc any) any {
-	a := func() any {
-		__th_1 := acc
-		__th_2 := xaAirM4bTrampCliHelpersIrA(__th_1)
-		return xaAirM4bTrampCliHelpersIrB(__th_2)
-	}()
+func xaAirM4bTrampCliHelpersIrOpts(ddP any, sse41P any, acc any) any {
+	a0 := xaAirM4bTrampCliHelpersIrA(acc)
+	a := xaAirM4bTrampCliHelpersIrB(func() any { if alTruthy(sse41P) { return xaRtDetectSse41Onto(a0) }; return a0 }())
 	if alTruthy(ddP) {
 		return xaAirM4bTrampCliHelpersIrC(a)
 	} else {
@@ -415,7 +413,7 @@ func xaAirM4bTrampCliHelpersIrOpts(ddP any, acc any) any {
 
 // Emit M4b low-level startup/CLI helpers (`m4b_detect_cpu_features`, `m4b_cstr_eq/len`, `m4b_write_u64`, `m4b_print_gc_stats`, `--` parser).
 func xaAirM4bTrampCliHelpersIr(acc any) any {
-	return xaAirM4bTrampCliHelpersIrOpts(true, acc)
+	return xaAirM4bTrampCliHelpersIrOpts(true, true, acc)
 }
 
 // Emit the startup feature detector and the C-string equality helper.
@@ -2714,14 +2712,15 @@ func xaAirM4bTrampolineIrMask(mask any) any {
 	crcP := (!((mask & 512) == 0))
 	catchP := (!((mask & 1024) == 0))
 	wrP := (!((mask & 2048) == 0))
-	a0 := xaAirM4bTrampStartPrefixIrOpts(ddP, nil)
+	sse41P := (!((mask & 4096) == 0))
+	a0 := xaAirM4bTrampStartPrefixIrOpts(ddP, sse41P, nil)
 	a1 := xaAsm(
 		a0,
 		jcc("e", func() any { if alTruthy(cliMainP) { return ".Lm4b_exit0" }; return ".Lm4b_nocli" }()),
 	)
 	a2 := xaAirM4bTrampStartCustomIr(a1)
 	a3 := func() any { if alTruthy(cliMainP) { return a2 }; return xaAirM4bTrampStartGenericIr(a2) }()
-	a4 := xaAirM4bTrampCliHelpersIrOpts(ddP, xaAirM4bTrampStartExitIr(a3))
+	a4 := xaAirM4bTrampCliHelpersIrOpts(ddP, sse41P, xaAirM4bTrampStartExitIr(a3))
 	a5 := func() any { if alTruthy(cliMainP) { return a4 }; return xaAirM4bTrampCliCallIr(a4) }()
 	a6 := xaAirM4bTrampCloIrShaken(a5, nil, gcP, tguardP, cvecP, wrP)
 	a7 := func() any {
@@ -2751,7 +2750,7 @@ func xaAirM4bTrampolineIrMask(mask any) any {
 
 // Assemble the startup path, leaving out the generic dispatcher only for a proven custom CLI export.
 func xaAirM4bTrampolineIrOpts(cliMainP any) any {
-	return xaAirM4bTrampolineIrMask(func() any { if alTruthy(cliMainP) { return 3071 }; return 3070 }())
+	return xaAirM4bTrampolineIrMask(func() any { if alTruthy(cliMainP) { return 7167 }; return 7166 }())
 }
 
 // General-purpose trampoline layout used by JIT hosts and by template/self-test tooling.

@@ -2002,8 +2002,7 @@ def xa_ffi_cstr_flags_dead_p(xs, live, tails, seen):
             141,
             145,
             148,
-            163,
-            262
+            163
         ]
     )):
         return xa_ffi_cstr_flags_dead_p(tail(xs), xa_be_x64_leaf_minus(live, xa_be_x64_leaf_flags_def(head(xs)), None), tails, seen)
@@ -2043,8 +2042,7 @@ def xa_ffi_cstr_reads_reg_p(ins, r):
             184,
             185,
             191,
-            195,
-            262
+            195
         ]
     )):
         return None
@@ -2098,8 +2096,7 @@ def xa_ffi_cstr_writes_reg_p(ins, r):
             184,
             185,
             191,
-            195,
-            262
+            195
         ]
     )):
         return None

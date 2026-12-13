@@ -513,16 +513,28 @@ def xav_amir_rt_core_allow_p(lbl: str) -> bool:
                         (
                             al_equal(lbl, "rt_sb_stack_err") or
                             (
-                                al_equal(lbl, "rt_sub2") or
+                                al_equal(lbl, "rt_soft_f64_floor") or
                                 (
-                                    al_equal(lbl, "rt_sub2_fold") or
+                                    al_equal(lbl, "rt_soft_f64_ceil") or
                                     (
-                                        al_equal(lbl, "rt_slice_chk") or
+                                        al_equal(lbl, "rt_soft_f64_trunc") or
                                         (
-                                            al_equal(lbl, "rt_str_append2") or
+                                            al_equal(lbl, "rt_soft_f64_round") or
                                             (
-                                                al_equal(lbl, "rt_str_range_eq") or
-                                                (al_equal(lbl, "rt_str_range_to_str") or al_equal(lbl, "rt_str_range_to_sym"))
+                                                al_equal(lbl, "rt_sub2") or
+                                                (
+                                                    al_equal(lbl, "rt_sub2_fold") or
+                                                    (
+                                                        al_equal(lbl, "rt_slice_chk") or
+                                                        (
+                                                            al_equal(lbl, "rt_str_append2") or
+                                                            (
+                                                                al_equal(lbl, "rt_str_range_eq") or
+                                                                (al_equal(lbl, "rt_str_range_to_str") or al_equal(lbl, "rt_str_range_to_sym"))
+                                                            )
+                                                        )
+                                                    )
+                                                )
                                             )
                                         )
                                     )
@@ -2048,6 +2060,9 @@ def xav_amir_rt_arity(tgt: str) -> int:
         al_equal(tgt, "rt_fma_soft_f32") or
         al_equal(tgt, "rt_fmsub_soft_f64") or
         al_equal(tgt, "rt_fmsub_soft_f32") or
+        al_equal(tgt, "rt_soft_f64_floor") or
+        al_equal(tgt, "rt_soft_f64_ceil") or
+        al_equal(tgt, "rt_soft_f64_trunc") or
         al_equal(tgt, "rt_f32_to_f16")):
         return 0
     elif (al_equal(tgt, "rt_alloc") or

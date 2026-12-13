@@ -1679,7 +1679,8 @@ private fun xaObjX64TrampsShaken(tcR15P: Any?, androidP: Any?, win64P: Any?, ffi
     }
     val t2 = xaAirM4bTrampParSbIrShaken(t1, tcR15P, androidP, cloneP, sbljP, usesJitP)
     val t2b = if (usesJitP != null || (xaSbHasP("rt_crc32c_hw", refM)) != null) xaRtCrc32cHwOnto(t2) else t2
-    val t2c = if (usesJitP != null || (xaSbHasP("rt_x64_detect_avx2_fma", refM)) != null) xaRtX64DetectAvx2Onto(t2b) else t2b
+    val t2c0 = if (usesJitP != null || (xaSbHasP("rt_x64_detect_avx2_fma", refM)) != null) xaRtX64DetectAvx2Onto(t2b) else t2b
+    val t2c = if (usesJitP != null || (xaSbHasP("rt_x64_detect_sse41", refM)) != null) xaRtX64DetectSse41Onto(t2c0) else t2c0
     val t3 = run {
         if (usesJitP != null ||
             (xaSbHasP("rt_sha256_blocks_shani", refM)) != null ||

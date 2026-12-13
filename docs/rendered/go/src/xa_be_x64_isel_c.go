@@ -1403,6 +1403,7 @@ func xaBeX64LowerInstOpLf(ins any, ipos any, airFn any, ctx any, st any, opstr a
 			return s5
 		}
 	} else if (alEqual(opstr, "l.ffloor") || alEqual(opstr, "l.fceil") || alEqual(opstr, "l.ftrunc")) {
+		_req := xaBeX64FpxRequire(ins, "sse41")
 		imm := func() any {
 			if alEqual(opstr, "l.ffloor") {
 				return 9

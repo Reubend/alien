@@ -1056,8 +1056,8 @@ export function xaBeX64EmitCpuHas(d0Xloc: unknown, args: unknown, fr: unknown, s
   const a0 = (pairp(args) ? head(args) : null);
   const raw = (((!(a0 === null)) && stringp(xaAirVOpArg1(a0))) ? stringDowncase(xaAirVOpArg1(a0)) : "");
   const dg = xaBeX64OpGprId(d0Xloc);
-  if ((al_equal(raw, "avx2-fma") || al_equal(raw, "f16c"))) {
-    const label = (al_equal(raw, "f16c") ? "rt_has_f16c" : "rt_has_avx2_fma");
+  if ((al_equal(raw, "avx2-fma") || al_equal(raw, "f16c") || al_equal(raw, "sse41"))) {
+    const label = (al_equal(raw, "f16c") ? "rt_has_f16c" : (al_equal(raw, "sse41") ? "rt_has_sse41" : "rt_has_avx2_fma"));
     if ((dg >= 0n)) {
       return xaBeX64Emit([16n, dg, label], st);
     } else {
@@ -1067,6 +1067,8 @@ export function xaBeX64EmitCpuHas(d0Xloc: unknown, args: unknown, fr: unknown, s
     }
   } else if (al_equal(raw, "sse2")) {
     return xaBeX64EmitCpuidBit(1n, 0n, 2n, 67108864n, null, d0Xloc, fr, st);
+  } else if (al_equal(raw, "sse4.1")) {
+    return xaBeX64EmitCpuidBit(1n, 0n, 1n, 524288n, null, d0Xloc, fr, st);
   } else if (al_equal(raw, "sse4.2")) {
     return xaBeX64EmitCpuidBit(1n, 0n, 1n, 1048576n, null, d0Xloc, fr, st);
   } else if (al_equal(raw, "popcnt")) {

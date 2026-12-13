@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 73 fns, 8 structs | 0 effectful]
+// [Alien pure view (go) | 74 fns, 8 structs | 0 effectful]
 package acr_h2_hpack
 
 // Alien semantics helpers used below
@@ -181,7 +181,7 @@ func alSliceHeadOpt[T any](xs []T) *T {
 
 // module acr_h2_hpack
 
-// export: h2frame, make-h2frame, h2frame-ftype, h2frame-flags, h2frame-stream-id, h2frame-payload, hpintok, hpinterr, hpackctx, hpdecok, hpdecerr, h2settingsvals, make-h2settingsvals, h2settingsvals-ok, h2settingsvals-err-code, h2settingsvals-hdr-tbl, h2settingsvals-init-win, h2settingsvals-max-frame, h2settingsvals-max-streams, acr-h2-preface, read-u24-be, read-u32-be, read-u31-be, parse-dec, fx-min, fx-max, acr-h2-encode-frame, validate-h2-frame, acr-h2-frame-settings, acr-h2-frame-settings-ack, acr-h2-frame-ping, acr-h2-frame-goaway, acr-h2-frame-rst-stream, acr-h2-frame-window-update, strip-data-padding, strip-headers-envelope, parse-settings-loop, acr-h2-hpack-int-encode, hpack-int-decode, acr-h2-huffman-encode, acr-h2-huffman-decode, acr-h2-hpack-new, acr-h2-hpack-set-max-size, acr-h2-hpack-set-proto-max, acr-h2-hpack-encode, acr-h2-max-header-list, hpack-decode-block, acr-h2-default-max-body, acr-h2-max-conn-buffer, acr-h2-max-pending-ctl, acr-h2-max-ctl-frames, acr-h2-reader-window, hpackctx-entries, hpackctx-size, hpackctx-max-size, hpintres, hpackstrres, hpdecres, h2hufftable, hufftrieacc
+// export: h2frame, make-h2frame, h2frame-ftype, h2frame-flags, h2frame-stream-id, h2frame-payload, hpintok, hpinterr, hpackctx, hpdecok, hpdecerr, h2settingsvals, make-h2settingsvals, h2settingsvals-ok, h2settingsvals-err-code, h2settingsvals-hdr-tbl, h2settingsvals-init-win, h2settingsvals-max-frame, h2settingsvals-max-streams, h2settingsvals-min-hdr-tbl, h2settingsvals-peak-init-win, acr-h2-preface, read-u24-be, read-u32-be, read-u31-be, parse-dec, fx-min, fx-max, acr-h2-encode-frame, validate-h2-frame, acr-h2-frame-settings, acr-h2-frame-settings-ack, acr-h2-frame-ping, acr-h2-frame-goaway, acr-h2-frame-rst-stream, acr-h2-frame-window-update, strip-data-padding, strip-headers-envelope, parse-settings-loop, parse-settings-for-role, acr-h2-hpack-int-encode, hpack-int-decode, acr-h2-huffman-encode, acr-h2-huffman-decode, acr-h2-hpack-new, acr-h2-hpack-set-max-size, acr-h2-hpack-set-proto-max, acr-h2-hpack-encode, acr-h2-max-header-list, hpack-decode-block, acr-h2-default-max-body, acr-h2-max-conn-buffer, acr-h2-max-pending-ctl, acr-h2-max-ctl-frames, acr-h2-reader-window, hpackctx-entries, hpackctx-size, hpackctx-max-size, hpintres, hpackstrres, hpdecres, h2hufftable, hufftrieacc
 
 // Decoded RFC 9113 HTTP/2 frame header and payload bytes.
 type H2Frame struct {
@@ -264,7 +264,8 @@ type HpDecErr struct {
 
 func (HpDecErr) isHpDecRes() {}
 
-// Parsed SETTINGS frame values threaded across updates.
+// Parsed SETTINGS frame values threaded across updates, tracking minimum HEADER_TABLE_SIZE and
+// peak INITIAL_WINDOW_SIZE across duplicate entries in one frame (RFC 9113 Section 6.5.3).
 type H2SettingsVals struct {
 	Ok bool
 	ErrCode int64
@@ -272,10 +273,12 @@ type H2SettingsVals struct {
 	InitWin int64
 	MaxFrame int64
 	MaxStreams int64
+	MinHdrTbl int64
+	PeakInitWin int64
 }
 
-func makeH2settingsvals(ok bool, errCode int64, hdrTbl int64, initWin int64, maxFrame int64, maxStreams int64) H2SettingsVals {
-	return H2SettingsVals{Ok: ok, ErrCode: errCode, HdrTbl: hdrTbl, InitWin: initWin, MaxFrame: maxFrame, MaxStreams: maxStreams}
+func makeH2settingsvals(ok bool, errCode int64, hdrTbl int64, initWin int64, maxFrame int64, maxStreams int64, minHdrTbl int64, peakInitWin int64) H2SettingsVals {
+	return H2SettingsVals{Ok: ok, ErrCode: errCode, HdrTbl: hdrTbl, InitWin: initWin, MaxFrame: maxFrame, MaxStreams: maxStreams, MinHdrTbl: minHdrTbl, PeakInitWin: peakInitWin}
 }
 
 // Precomputed RFC 7541 Appendix B Huffman encode/decode tables.
@@ -434,6 +437,9 @@ func validateH2Frame(frame H2Frame) *struct{ Head int64; Tail string } {
 			return alCons(1, "HEADERS frame on stream 0")
 		} else if (!(alTruthy(validatePaddedPayload(1, flags, payload)))) {
 			return alCons(1, "HEADERS pad/priority exceeds payload")
+		} else if ((!((flags & 32) == 0)) &&
+			(readU31Be(payload, func() any { if (!((flags & 8) == 0)) { return 1 }; return 0 }()) == sid)) {
+			return alCons(1, "HEADERS stream cannot depend on itself")
 		} else {
 			return nil
 		}
@@ -442,6 +448,8 @@ func validateH2Frame(frame H2Frame) *struct{ Head int64; Tail string } {
 			return alCons(1, "PRIORITY frame on stream 0")
 		} else if (!(plen == 5)) {
 			return alCons(6, "PRIORITY frame length must be 5")
+		} else if (readU31Be(payload, 0) == sid) {
+			return alCons(1, "PRIORITY stream cannot depend on itself")
 		} else {
 			return nil
 		}
@@ -566,17 +574,17 @@ func acrH2FrameWindowUpdate(sid int64, inc int64) string {
 	return acrH2EncodeFrame(8, 0, sid, u32Be((inc & 2147483647)))
 }
 
-// Strip optional PADDED bytes from a DATA frame payload, returning "" safely if empty or truncated.
+// Strip optional PADDED bytes from a DATA frame payload, failing closed to "" on malformed bounds.
 func stripDataPadding(flags int64, payload string) string {
 	if ((flags & 8) == 0) {
 		return payload
 	} else {
 		plen := alLen(payload)
-		if (plen == 0) {
+		if (plen < 1) {
 			return ""
 		} else {
 			end := alWrap((plen - alAt(payload, 0)))
-			if (end < 1) {
+			if (end <= 1) {
 				return ""
 			} else {
 				return alSub(payload, 1, end)
@@ -585,18 +593,17 @@ func stripDataPadding(flags int64, payload string) string {
 	}
 }
 
-// Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, returning "" safely if truncated.
+// Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, failing closed to "" on bad bounds.
 func stripHeadersEnvelope(flags int64, payload string) string {
+	plen := alLen(payload)
 	isPadded := (!((flags & 8) == 0))
 	isPrio := (!((flags & 32) == 0))
-	plen := alLen(payload)
-	if (alTruthy(isPadded) && (plen == 0)) {
+	start := alWrap((func() any { if alTruthy(isPadded) { return 1 }; return 0 }() + func() any { if alTruthy(isPrio) { return 5 }; return 0 }()))
+	if (plen < start) {
 		return ""
 	} else {
-		padLen := func() any { if alTruthy(isPadded) { return alAt(payload, 0) }; return 0 }()
-		start := alWrap((func() any { if alTruthy(isPadded) { return 1 }; return 0 }() + func() any { if alTruthy(isPrio) { return 5 }; return 0 }()))
-		end := alWrap((plen - padLen))
-		if (end < start) {
+		end := alWrap((plen - func() any { if alTruthy(isPadded) { return alAt(payload, 0) }; return 0 }()))
+		if (end <= start) {
 			return ""
 		} else {
 			return alSub(payload, start, end)
@@ -604,8 +611,9 @@ func stripHeadersEnvelope(flags int64, payload string) string {
 	}
 }
 
-// Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).
-func parseSettingsLoop(payload string, off int64, plen int64, st H2SettingsVals) H2SettingsVals {
+// Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
+// When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
+func parseSettingsForRole(payload string, off int64, plen int64, st H2SettingsVals, fromServer bool) H2SettingsVals {
 	if (off >= plen) {
 		return st
 	} else {
@@ -613,31 +621,54 @@ func parseSettingsLoop(payload string, off int64, plen int64, st H2SettingsVals)
 		val := readU32Be(payload, alWrap((off + 2)))
 		next := alWrap((off + 6))
 		if (id == 1) {
-			return parseSettingsLoop(payload, next, plen, h2settingsvalsWithHdrTbl(st, val))
+			return parseSettingsForRole(
+				payload,
+				next,
+				plen,
+				h2settingsvalsWithMinHdrTbl(
+					h2settingsvalsWithHdrTbl(st, val),
+					fxMin(h2settingsvalsMinHdrTbl(st), val),
+				),
+				fromServer,
+			)
 		} else if (id == 2) {
-			if ((val == 0) || (val == 1)) {
-				return parseSettingsLoop(payload, next, plen, st)
+			if ((val == 0) || ((!alTruthy(fromServer)) && (val == 1))) {
+				return parseSettingsForRole(payload, next, plen, st, fromServer)
 			} else {
-				return makeH2settingsvals(nil, 1, 0, 0, 0, 0)
+				return makeH2settingsvals(nil, 1, 0, 0, 0, 0, 0, 0)
 			}
 		} else if (id == 3) {
-			return parseSettingsLoop(payload, next, plen, h2settingsvalsWithMaxStreams(st, val))
+			return parseSettingsForRole(payload, next, plen, h2settingsvalsWithMaxStreams(st, val), fromServer)
 		} else if (id == 4) {
 			if (val > 2147483647) {
-				return makeH2settingsvals(nil, 3, 0, 0, 0, 0)
+				return makeH2settingsvals(nil, 3, 0, 0, 0, 0, 0, 0)
 			} else {
-				return parseSettingsLoop(payload, next, plen, h2settingsvalsWithInitWin(st, val))
+				return parseSettingsForRole(
+					payload,
+					next,
+					plen,
+					h2settingsvalsWithPeakInitWin(
+						h2settingsvalsWithInitWin(st, val),
+						fxMax(h2settingsvalsPeakInitWin(st), val),
+					),
+					fromServer,
+				)
 			}
 		} else if (id == 5) {
 			if ((val < 16384) || (val > 16777215)) {
-				return makeH2settingsvals(nil, 1, 0, 0, 0, 0)
+				return makeH2settingsvals(nil, 1, 0, 0, 0, 0, 0, 0)
 			} else {
-				return parseSettingsLoop(payload, next, plen, h2settingsvalsWithMaxFrame(st, val))
+				return parseSettingsForRole(payload, next, plen, h2settingsvalsWithMaxFrame(st, val), fromServer)
 			}
 		} else {
-			return parseSettingsLoop(payload, next, plen, st)
+			return parseSettingsForRole(payload, next, plen, st, fromServer)
 		}
 	}
+}
+
+// Parse and validate a client SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).
+func parseSettingsLoop(payload string, off int64, plen int64, st H2SettingsVals) H2SettingsVals {
+	return parseSettingsForRole(payload, off, plen, st, nil)
 }
 
 // Encode continuation octets of a multi-byte HPACK integer after the prefix byte.

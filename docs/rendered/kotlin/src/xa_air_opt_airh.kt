@@ -4466,7 +4466,7 @@ fun xaAirOptHInlineFn(fn: Any?, candMap: Any?, fnFixM: Any?): Any? {
                 }
             }
             val blks2 = if (retSubst.size == 0L) blks1 else xaAirOptApplySubstBlks(blks1, 0L, blks1.size, retSubst, null)
-            return xaAirOptRebuildFn(fn, blks2)
+            return xaAirOptRebuildFn(if (retSubst.size == 0L) fn else xaDwsHSubstLocals(fn, retSubst), blks2)
         }
     }
 }

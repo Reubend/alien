@@ -250,8 +250,12 @@ def xav_amir_rrip_raw_lbl_p(lbl, code_lbls: XaiStrSet) -> bool:
                     if al_equal(lbl, "rt_has_f16c")
                     else (
                         True
-                        if al_equal(lbl, "rt_has_fsgsbase")
-                        else (True if al_equal(lbl, "rt_hash_seed") else xav_str_starts_with_p(lbl, "xpc_"))
+                        if al_equal(lbl, "rt_has_sse41")
+                        else (
+                            True
+                            if al_equal(lbl, "rt_has_fsgsbase")
+                            else (True if al_equal(lbl, "rt_hash_seed") else xav_str_starts_with_p(lbl, "xpc_"))
+                        )
                     )
                 )
             )
@@ -394,7 +398,9 @@ def xav_amir_forbid_lrip_p[V](lbl, local_lbls: dict[str, V]) -> bool:
         return True
     elif (not stringp(lbl)):
         return None
-    elif (al_equal(lbl, "rt_tail_guard") or al_equal(lbl, "rt_tail_guard_chk")):
+    elif (al_equal(lbl, "rt_tail_guard") or
+        al_equal(lbl, "rt_tail_guard_chk") or
+        al_equal(lbl, "rt_x64_wr_slow")):
         return True
     elif al_truthy(xav_amir_rt_tramp_code_lbl_p(lbl)):
         return True
@@ -1328,7 +1334,7 @@ def xav_amir_check_bounds_loop[V](insts: list[Any], idx: int, fn_name: str, loca
         else:
             return xav_amir_check_bounds_loop(tail(insts), al_wrap((idx + 1)), fn_name, local_lbls, fn_entries, code_lbls, strict_p, bopts)
 
-# True when `insts` contains any FMA3/F16C opcode (`215`, `216`, `225`, `226`) requiring CPU feature guard proof.
+# True when `insts` contains any FMA3/F16C/SSE4.1 opcode (`215`, `216`, `225`, `226`, `262`) requiring CPU feature guard proof.
 # local
 def xav_amir_has_fpx_op_p(insts: list[Any]) -> bool:
     if (insts is None):
@@ -1337,14 +1343,17 @@ def xav_amir_has_fpx_op_p(insts: list[Any]) -> bool:
         lambda op:
             (
                 al_bool(al_num_eq(op, 215)) or
-                (al_bool(al_num_eq(op, 216)) or (al_bool(al_num_eq(op, 225)) or al_bool(al_num_eq(op, 226))))
+                (
+                    al_bool(al_num_eq(op, 216)) or
+                    (al_bool(al_num_eq(op, 225)) or (al_bool(al_num_eq(op, 226)) or al_bool(al_num_eq(op, 262))))
+                )
             )
     )(head(head(insts)))):
         return True
     else:
         return xav_amir_has_fpx_op_p(tail(insts))
 
-# Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`) from packed mask `rm`.
+# Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`) from packed mask `rm`.
 # local
 def xav_fpx_rm_get(rm: int, r: int) -> int:
     return ((rm >> (al_wrap((r << 1)) & 63)) & 3)
@@ -1431,7 +1440,7 @@ def xav_amir_fpx_step(st: list[Any], ins: list[Any]) -> list[Any]:
     elif al_equal(__xar_case_k, 16):
         d = xav_i1(ins)
         lbl = xav_i2(ins)
-        fid = (1 if al_equal(lbl, "rt_has_avx2_fma") else (2 if al_equal(lbl, "rt_has_f16c") else 0))
+        fid = (1 if al_equal(lbl, "rt_has_avx2_fma") else (2 if al_equal(lbl, "rt_has_f16c") else (3 if al_equal(lbl, "rt_has_sse41") else 0)))
         sm1 = ({} if (al_num_eq(d, 4) or al_num_eq(d, 5)) else sm)
         return [gm, xav_fpx_rm_set(rm, d, fid), sm1, cc]
     elif al_equal(__xar_case_k, 1):
@@ -1569,14 +1578,15 @@ def xav_amir_fpx_wl(wl: list[Any], iv: list[Any], n: int, l2i: dict[Any, Any], j
         elif (al_num_eq(op, 5) or al_num_eq(op, 6)):
             ccs = xav_i1(ins)
             k = xav_lbl_key(xav_i2(ins))
+            gbit = (al_wrap((1 << (al_wrap((cc0 - 1)) & 63))) if (cc0 > 0) else 0)
             st_t = (
-                [(al_at(st1, 0) | cc0), al_at(st1, 1), al_at(st1, 2), 0]
-                if (al_equal(ccs, "ne") and (cc0 > 0))
+                [(al_at(st1, 0) | gbit), al_at(st1, 1), al_at(st1, 2), 0]
+                if (al_equal(ccs, "ne") and (gbit > 0))
                 else st1
             )
             st_f = (
-                [(al_at(st1, 0) | cc0), al_at(st1, 1), al_at(st1, 2), 0]
-                if (al_equal(ccs, "e") and (cc0 > 0))
+                [(al_at(st1, 0) | gbit), al_at(st1, 1), al_at(st1, 2), 0]
+                if (al_equal(ccs, "e") and (gbit > 0))
                 else st1
             )
             r1 = xav_amir_fpx_prop(al_wrap((i + 1)), st_f, states, rem)
@@ -1588,14 +1598,14 @@ def xav_amir_fpx_wl(wl: list[Any], iv: list[Any], n: int, l2i: dict[Any, Any], j
             r = xav_amir_fpx_prop(al_wrap((i + 1)), st1, states, rem)
             return xav_amir_fpx_wl(tail(r), iv, n, l2i, jt_idxs, head(r))
 
-# Scan `iv[i..n)` verifying that every `215/216` (FMA3) and `225/226` (F16C) instruction is dominated by its flag guard.
+# Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), and `262` (SSE4.1) instruction is dominated by its flag guard.
 # local
 def xav_amir_fpx_check_sites(iv: list[Any], states: list[Any], i: int, n: int, fn_name: str) -> str | None:
     if (i >= n):
         return None
     else:
         op = head(al_at(iv, i))
-        need = (1 if (al_num_eq(op, 215) or al_num_eq(op, 216)) else (2 if (al_num_eq(op, 225) or al_num_eq(op, 226)) else 0))
+        need = (1 if (al_num_eq(op, 215) or al_num_eq(op, 216)) else (2 if (al_num_eq(op, 225) or al_num_eq(op, 226)) else (4 if al_num_eq(op, 262) else 0)))
         if al_num_eq(need, 0):
             return xav_amir_fpx_check_sites(iv, states, al_wrap((i + 1)), n, fn_name)
         else:
@@ -1604,7 +1614,7 @@ def xav_amir_fpx_check_sites(iv: list[Any], states: list[Any], i: int, n: int, f
             if (not al_num_eq((gm & need), 0)):
                 return xav_amir_fpx_check_sites(iv, states, al_wrap((i + 1)), n, fn_name)
             else:
-                return (fn_name + "@" + str(i) + ": numeric SIMD opcode " + str(op) + " requires proven " + ("rt_has_avx2_fma" if al_num_eq(need, 1) else "rt_has_f16c") + " guard or byte-grounded CPU feature evidence")
+                return (fn_name + "@" + str(i) + ": numeric SIMD opcode " + str(op) + " requires proven " + ("rt_has_avx2_fma" if al_num_eq(need, 1) else ("rt_has_f16c" if al_num_eq(need, 2) else "rt_has_sse41")) + " guard or byte-grounded CPU feature evidence")
 
 # Fill vector `v` from list `xs` starting at index `i`.
 # local
@@ -2048,8 +2058,11 @@ def xav_amir_rt_nhr_safe_p(tgt: str, strict_noalloc: XaiStrSet) -> bool:
                         (
                             al_bool((not al_equal(tgt, "rt_w1d_vec_writable"))) and
                             (
-                                al_bool((not al_equal(tgt, "rt_w1d_hash_seed"))) and
-                                al_bool((not al_truthy(string_eq_at(tgt, 0, "rt_arena_"))))
+                                al_bool((not al_equal(tgt, "rt_x64_wr_slow"))) and
+                                (
+                                    al_bool((not al_equal(tgt, "rt_w1d_hash_seed"))) and
+                                    al_bool((not al_truthy(string_eq_at(tgt, 0, "rt_arena_"))))
+                                )
                             )
                         )
                     )

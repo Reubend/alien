@@ -5067,6 +5067,8 @@ func xavAirNegExpectedGroup18() XaiStrPairList {
 		alCons("air-mir-neg-wr-slow-r10-raw-ret", "xfn_wr_slow_raw@9: R1 violation"),
 		alCons("air-mir-neg-wr-slow-r11-dead", "xfn_wr_slow_r11@10: R1 violation"),
 		alCons("air-mir-neg-wr-slow-r10-uninit", "xfn_wr_slow_u: root entrypoint reads r10 as its closure environment on entry"),
+		alCons("air-neg-vpack-bad-ty", "f/entry: v.pack needs a leading (type (vec f64 2|4))"),
+		alCons("air-neg-vpackh-scalar", "f/entry: v.packh requires two (vec f64 2) operands"),
 	}
 }
 

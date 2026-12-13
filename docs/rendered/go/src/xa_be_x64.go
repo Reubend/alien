@@ -684,7 +684,7 @@ func xaBeX64RtNogcP(rtName string) bool {
 		case 118:
 			return (alEqual(rtName, "rt_val_to_i64") || alEqual(rtName, "rt_val_to_raw_i64"))
 		case 120:
-			return alEqual(rtName, "rt_x64_detect_avx2_fma")
+			return (alEqual(rtName, "rt_x64_detect_avx2_fma") || alEqual(rtName, "rt_x64_detect_sse41"))
 		default:
 			return nil
 		}
@@ -1257,7 +1257,7 @@ func xaBeX64RtFixedArity2(rtName any) any {
 			return -1
 		}
 	case 120:
-		if alEqual(rtName, "rt_x64_detect_avx2_fma") {
+		if (alEqual(rtName, "rt_x64_detect_avx2_fma") || alEqual(rtName, "rt_x64_detect_sse41")) {
 			return 0
 		} else {
 			return -1
@@ -2024,7 +2024,7 @@ func xaBeX64CpuHasFlagP(args any) any {
 						func() any {
 							return func() any {
 								f := stringDowncase(xaAirVOpArg1(alHead(args)))
-								return (alEqual(f, "avx2-fma") || alEqual(f, "f16c"))
+								return (alEqual(f, "avx2-fma") || alEqual(f, "f16c") || alEqual(f, "sse41"))
 							}()
 						},
 					)
@@ -4651,6 +4651,8 @@ func xaBeX64FpxFeature(label any) any {
 		return "avx2-fma"
 	} else if alEqual(label, "rt_has_f16c") {
 		return "f16c"
+	} else if alEqual(label, "rt_has_sse41") {
+		return "sse41"
 	} else {
 		return nil
 	}
@@ -4924,6 +4926,8 @@ func xaBeX64FpxMarker(op any, width any) any {
 		alEqual(op, "v.f16.widen") ||
 		alEqual(op, "v.f16.narrow")) {
 		return "f16c"
+	} else if (alEqual(op, "l.ffloor") || alEqual(op, "l.fceil") || alEqual(op, "l.ftrunc")) {
+		return "sse41"
 	} else {
 		return nil
 	}
@@ -5054,7 +5058,11 @@ func xaBeX64FpxSoftNogcP(nm any) any {
 		alEqual(nm, "rt_f16_to_f32") ||
 		alEqual(nm, "rt_f32_to_f16") ||
 		alEqual(nm, "rt_f16_widen_v") ||
-		alEqual(nm, "rt_f16_narrow_v"))
+		alEqual(nm, "rt_f16_narrow_v") ||
+		alEqual(nm, "rt_soft_f64_floor") ||
+		alEqual(nm, "rt_soft_f64_ceil") ||
+		alEqual(nm, "rt_soft_f64_trunc") ||
+		alEqual(nm, "rt_soft_f64_round"))
 }
 
 // Classify a redundant in-place `movsx-rr` `(145 w d d)` after a zero-extending producer or before a narrow

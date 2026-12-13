@@ -125,55 +125,56 @@ xa_air_rt_add_tramp_lbls(M) ->
     _Th12 = xa_sb_put("rt_sha256_blocks_shani", ["rt_sha256_blocks_shani", nil, 3], _Th11),
     _Th13 = xa_sb_put("rt_crc32c_hw", ["rt_crc32c_hw", nil, 3], _Th12),
     _Th14 = xa_sb_put("rt_x64_detect_avx2_fma", ["rt_x64_detect_avx2_fma", nil, 0], _Th13),
-    _Th15 = xa_sb_put("rt_aead_hw_probe", ["rt_aead_hw_probe", nil, 1], _Th14),
-    _Th16 = xa_sb_put("rt_aead_aes128_ecb_hw", ["rt_aead_aes128_ecb_hw", nil, 1], _Th15),
-    _Th17 = xa_sb_put("rt_aead_aes_ecb_hw", ["rt_aead_aes_ecb_hw", nil, 1], _Th16),
-    _Th18 = xa_sb_put("rt_aead_aes128_cbcmac_hw", ["rt_aead_aes128_cbcmac_hw", nil, 1], _Th17),
-    _Th19 = xa_sb_put("rt_aead_aes128_ctr_hw", ["rt_aead_aes128_ctr_hw", nil, 1], _Th18),
-    _Th20 = xa_sb_put("rt_aead_aes128_gcm_hw", ["rt_aead_aes128_gcm_hw", nil, 1], _Th19),
-    _Th21 = xa_sb_put("rt_aead_aes256_gcm_hw", ["rt_aead_aes256_gcm_hw", nil, 1], _Th20),
-    _Th22 = xa_sb_put("rt_aead_chacha20_avx2", ["rt_aead_chacha20_avx2", nil, 1], _Th21),
-    _Th23 = xa_sb_put("rt_aead_chacha20_avx512", ["rt_aead_chacha20_avx512", nil, 1], _Th22),
-    _Th24 = xa_sb_put("rt_aead_aes256_gcm_siv_hw", ["rt_aead_aes256_gcm_siv_hw", nil, 1], _Th23),
-    _Th25 = xa_sb_put("rt_argon2_fill_block_avx512", ["rt_argon2_fill_block_avx512", nil, 4], _Th24),
-    _Th26 = xa_sb_put("rt_argon2_fill_block_avx2", ["rt_argon2_fill_block_avx2", nil, 4], _Th25),
-    _Th27 = xa_sb_put("rt_sha512_hw_probe", ["rt_sha512_hw_probe", nil, 1], _Th26),
-    _Th28 = xa_sb_put("rt_sha512_blocks_hw", ["rt_sha512_blocks_hw", nil, 4], _Th27),
-    _Th29 = xa_sb_put("rt_sha512_blocks_avx512", ["rt_sha512_blocks_avx512", nil, 4], _Th28),
-    _Th30 = xa_sb_put("rt_pqc_hw_probe", ["rt_pqc_hw_probe", nil, 1], _Th29),
-    _Th31 = xa_sb_put("rt_keccak4x_hw", ["rt_keccak4x_hw", nil, 2], _Th30),
-    _Th32 = xa_sb_put("rt_keccak1x_hw", ["rt_keccak1x_hw", nil, 2], _Th31),
-    _Th33 = xa_sb_put("rt_keccak1x_avx512", ["rt_keccak1x_avx512", nil, 2], _Th32),
-    _Th34 = xa_sb_put("rt_keccak1x_absorb_avx512", ["rt_keccak1x_absorb_avx512", nil, 5], _Th33),
-    _Th35 = xa_sb_put("rt_pqmul_avx2", ["rt_pqmul_avx2", nil, 6], _Th34),
-    _Th36 = xa_sb_put("rt_ntt_avx2", ["rt_ntt_avx2", nil, 4], _Th35),
-    _Th37 = xa_sb_put("rt_ecc_hw_probe", ["rt_ecc_hw_probe", nil, 1], _Th36),
-    _Th38 = xa_sb_put("rt_fe25519_mul_hw", ["rt_fe25519_mul_hw", nil, 3], _Th37),
-    _Th39 = xa_sb_put("rt_fe25519_sq_hw", ["rt_fe25519_sq_hw", nil, 3], _Th38),
-    _Th40 = xa_sb_put("rt_p256_mont_mul_hw", ["rt_p256_mont_mul_hw", nil, 3], _Th39),
-    _Th41 = xa_sb_put("rt_p256_mont_sq_hw", ["rt_p256_mont_sq_hw", nil, 3], _Th40),
-    _Th42 = xa_sb_put("rt_fe25519_add_hw", ["rt_fe25519_add_hw", nil, 3], _Th41),
-    _Th43 = xa_sb_put("rt_fe25519_sub_hw", ["rt_fe25519_sub_hw", nil, 3], _Th42),
-    _Th44 = xa_sb_put("rt_p256_add_hw", ["rt_p256_add_hw", nil, 3], _Th43),
-    _Th45 = xa_sb_put("rt_p256_sub_hw", ["rt_p256_sub_hw", nil, 3], _Th44),
-    _Th46 = xa_sb_put("rt_p256_dbl_hw", ["rt_p256_dbl_hw", nil, 2], _Th45),
-    _Th47 = xa_sb_put("rt_p256_madd_hw", ["rt_p256_madd_hw", nil, 4], _Th46),
-    _Th48 = xa_sb_put("rt_fe25519_ed_dbl_hw", ["rt_fe25519_ed_dbl_hw", nil, 3], _Th47),
-    _Th49 = xa_sb_put("rt_fe25519_ed_add_hw", ["rt_fe25519_ed_add_hw", nil, 4], _Th48),
-    _Th50 = xa_sb_put("rt_ecc_lookup_hw", ["rt_ecc_lookup_hw", nil, 5], _Th49),
-    _Th51 = xa_sb_put("rt_p384_mont_mul_hw", ["rt_p384_mont_mul_hw", nil, 3], _Th50),
-    _Th52 = xa_sb_put("rt_p384_mont_sq_hw", ["rt_p384_mont_sq_hw", nil, 3], _Th51),
-    _Th53 = xa_sb_put("rt_p384_add_hw", ["rt_p384_add_hw", nil, 3], _Th52),
-    _Th54 = xa_sb_put("rt_p384_sub_hw", ["rt_p384_sub_hw", nil, 3], _Th53),
-    _Th55 = xa_sb_put("rt_p384_lookup_hw", ["rt_p384_lookup_hw", nil, 4], _Th54),
-    _Th56 = xa_sb_put("rt_modexp_hw_probe", ["rt_modexp_hw_probe", nil, 1], _Th55),
-    _Th57 = xa_sb_put("rt_mont_mul_hw", ["rt_mont_mul_hw", nil, 6], _Th56),
-    _Th58 = xa_sb_put("rt_mont_sqr_hw", ["rt_mont_sqr_hw", nil, 6], _Th57),
-    _Th59 = xa_sb_put("rt_mont_gather_hw", ["rt_mont_gather_hw", nil, 4], _Th58),
-    _Th60 = xa_sb_put("rt_mont_rmodn_hw", ["rt_mont_rmodn_hw", nil, 4], _Th59),
-    _Th61 = xa_sb_put("rt_ffi_bmi2_probe", ["rt_ffi_bmi2_probe", nil, 1], _Th60),
-    _Th62 = xa_sb_put("rt_ffi_leb128_dec_bmi2", ["rt_ffi_leb128_dec_bmi2", nil, 5], _Th61),
-    xa_sb_put("rt_ffi_leb128_enc_bmi2", ["rt_ffi_leb128_enc_bmi2", nil, 5], _Th62).
+    _Th15 = xa_sb_put("rt_x64_detect_sse41", ["rt_x64_detect_sse41", nil, 0], _Th14),
+    _Th16 = xa_sb_put("rt_aead_hw_probe", ["rt_aead_hw_probe", nil, 1], _Th15),
+    _Th17 = xa_sb_put("rt_aead_aes128_ecb_hw", ["rt_aead_aes128_ecb_hw", nil, 1], _Th16),
+    _Th18 = xa_sb_put("rt_aead_aes_ecb_hw", ["rt_aead_aes_ecb_hw", nil, 1], _Th17),
+    _Th19 = xa_sb_put("rt_aead_aes128_cbcmac_hw", ["rt_aead_aes128_cbcmac_hw", nil, 1], _Th18),
+    _Th20 = xa_sb_put("rt_aead_aes128_ctr_hw", ["rt_aead_aes128_ctr_hw", nil, 1], _Th19),
+    _Th21 = xa_sb_put("rt_aead_aes128_gcm_hw", ["rt_aead_aes128_gcm_hw", nil, 1], _Th20),
+    _Th22 = xa_sb_put("rt_aead_aes256_gcm_hw", ["rt_aead_aes256_gcm_hw", nil, 1], _Th21),
+    _Th23 = xa_sb_put("rt_aead_chacha20_avx2", ["rt_aead_chacha20_avx2", nil, 1], _Th22),
+    _Th24 = xa_sb_put("rt_aead_chacha20_avx512", ["rt_aead_chacha20_avx512", nil, 1], _Th23),
+    _Th25 = xa_sb_put("rt_aead_aes256_gcm_siv_hw", ["rt_aead_aes256_gcm_siv_hw", nil, 1], _Th24),
+    _Th26 = xa_sb_put("rt_argon2_fill_block_avx512", ["rt_argon2_fill_block_avx512", nil, 4], _Th25),
+    _Th27 = xa_sb_put("rt_argon2_fill_block_avx2", ["rt_argon2_fill_block_avx2", nil, 4], _Th26),
+    _Th28 = xa_sb_put("rt_sha512_hw_probe", ["rt_sha512_hw_probe", nil, 1], _Th27),
+    _Th29 = xa_sb_put("rt_sha512_blocks_hw", ["rt_sha512_blocks_hw", nil, 4], _Th28),
+    _Th30 = xa_sb_put("rt_sha512_blocks_avx512", ["rt_sha512_blocks_avx512", nil, 4], _Th29),
+    _Th31 = xa_sb_put("rt_pqc_hw_probe", ["rt_pqc_hw_probe", nil, 1], _Th30),
+    _Th32 = xa_sb_put("rt_keccak4x_hw", ["rt_keccak4x_hw", nil, 2], _Th31),
+    _Th33 = xa_sb_put("rt_keccak1x_hw", ["rt_keccak1x_hw", nil, 2], _Th32),
+    _Th34 = xa_sb_put("rt_keccak1x_avx512", ["rt_keccak1x_avx512", nil, 2], _Th33),
+    _Th35 = xa_sb_put("rt_keccak1x_absorb_avx512", ["rt_keccak1x_absorb_avx512", nil, 5], _Th34),
+    _Th36 = xa_sb_put("rt_pqmul_avx2", ["rt_pqmul_avx2", nil, 6], _Th35),
+    _Th37 = xa_sb_put("rt_ntt_avx2", ["rt_ntt_avx2", nil, 4], _Th36),
+    _Th38 = xa_sb_put("rt_ecc_hw_probe", ["rt_ecc_hw_probe", nil, 1], _Th37),
+    _Th39 = xa_sb_put("rt_fe25519_mul_hw", ["rt_fe25519_mul_hw", nil, 3], _Th38),
+    _Th40 = xa_sb_put("rt_fe25519_sq_hw", ["rt_fe25519_sq_hw", nil, 3], _Th39),
+    _Th41 = xa_sb_put("rt_p256_mont_mul_hw", ["rt_p256_mont_mul_hw", nil, 3], _Th40),
+    _Th42 = xa_sb_put("rt_p256_mont_sq_hw", ["rt_p256_mont_sq_hw", nil, 3], _Th41),
+    _Th43 = xa_sb_put("rt_fe25519_add_hw", ["rt_fe25519_add_hw", nil, 3], _Th42),
+    _Th44 = xa_sb_put("rt_fe25519_sub_hw", ["rt_fe25519_sub_hw", nil, 3], _Th43),
+    _Th45 = xa_sb_put("rt_p256_add_hw", ["rt_p256_add_hw", nil, 3], _Th44),
+    _Th46 = xa_sb_put("rt_p256_sub_hw", ["rt_p256_sub_hw", nil, 3], _Th45),
+    _Th47 = xa_sb_put("rt_p256_dbl_hw", ["rt_p256_dbl_hw", nil, 2], _Th46),
+    _Th48 = xa_sb_put("rt_p256_madd_hw", ["rt_p256_madd_hw", nil, 4], _Th47),
+    _Th49 = xa_sb_put("rt_fe25519_ed_dbl_hw", ["rt_fe25519_ed_dbl_hw", nil, 3], _Th48),
+    _Th50 = xa_sb_put("rt_fe25519_ed_add_hw", ["rt_fe25519_ed_add_hw", nil, 4], _Th49),
+    _Th51 = xa_sb_put("rt_ecc_lookup_hw", ["rt_ecc_lookup_hw", nil, 5], _Th50),
+    _Th52 = xa_sb_put("rt_p384_mont_mul_hw", ["rt_p384_mont_mul_hw", nil, 3], _Th51),
+    _Th53 = xa_sb_put("rt_p384_mont_sq_hw", ["rt_p384_mont_sq_hw", nil, 3], _Th52),
+    _Th54 = xa_sb_put("rt_p384_add_hw", ["rt_p384_add_hw", nil, 3], _Th53),
+    _Th55 = xa_sb_put("rt_p384_sub_hw", ["rt_p384_sub_hw", nil, 3], _Th54),
+    _Th56 = xa_sb_put("rt_p384_lookup_hw", ["rt_p384_lookup_hw", nil, 4], _Th55),
+    _Th57 = xa_sb_put("rt_modexp_hw_probe", ["rt_modexp_hw_probe", nil, 1], _Th56),
+    _Th58 = xa_sb_put("rt_mont_mul_hw", ["rt_mont_mul_hw", nil, 6], _Th57),
+    _Th59 = xa_sb_put("rt_mont_sqr_hw", ["rt_mont_sqr_hw", nil, 6], _Th58),
+    _Th60 = xa_sb_put("rt_mont_gather_hw", ["rt_mont_gather_hw", nil, 4], _Th59),
+    _Th61 = xa_sb_put("rt_mont_rmodn_hw", ["rt_mont_rmodn_hw", nil, 4], _Th60),
+    _Th62 = xa_sb_put("rt_ffi_bmi2_probe", ["rt_ffi_bmi2_probe", nil, 1], _Th61),
+    _Th63 = xa_sb_put("rt_ffi_leb128_dec_bmi2", ["rt_ffi_leb128_dec_bmi2", nil, 5], _Th62),
+    xa_sb_put("rt_ffi_leb128_enc_bmi2", ["rt_ffi_leb128_enc_bmi2", nil, 5], _Th63).
 
 %% True when `target` (string or target descriptor) uses x86-64 SysV ABI (where hand-assembled AEAD/ECC/ModExp HW leaves are linked).
 xa_air_rt_target_x64_sysv_p(Target) ->
@@ -1179,41 +1180,50 @@ xa_air_fpx_soft_helper(Op, Lane, Lanes) ->
         true -> "rt_f16_to_f32";
         false -> case (Op =:= "l.f16.narrow") of
             true -> "rt_f32_to_f16";
-            false -> case (Op =:= "v.f16.widen") of
-                true -> "rt_f16_widen_v";
-                false -> case (Op =:= "v.f16.narrow") of
-                    true -> "rt_f16_narrow_v";
-                    false -> case (Op =:= "l.fma") of
-                        true -> case (Lane =:= "f32") of
-                            true -> "rt_fma_soft_f32";
-                            false -> "rt_fma_soft_f64"
-                        end;
-                        false -> case (Op =:= "l.fmsub") of
-                            true -> case (Lane =:= "f32") of
-                                true -> "rt_fmsub_soft_f32";
-                                false -> "rt_fmsub_soft_f64"
-                            end;
-                            false -> case (Op =:= "v.fma") of
-                                true -> case (Lane =:= "f32") of
-                                    true -> case (Lanes =:= 4) of
-                                        true -> "rt_fma_soft_v4f32";
-                                        false -> case (Lanes =:= 8) of
-                                            true -> nil;
-                                            false -> "rt_fma_soft_f32"
-                                        end
+            false -> case (Op =:= "l.ffloor") of
+                true -> "rt_soft_f64_floor";
+                false -> case (Op =:= "l.fceil") of
+                    true -> "rt_soft_f64_ceil";
+                    false -> case (Op =:= "l.ftrunc") of
+                        true -> "rt_soft_f64_trunc";
+                        false -> case (Op =:= "v.f16.widen") of
+                            true -> "rt_f16_widen_v";
+                            false -> case (Op =:= "v.f16.narrow") of
+                                true -> "rt_f16_narrow_v";
+                                false -> case (Op =:= "l.fma") of
+                                    true -> case (Lane =:= "f32") of
+                                        true -> "rt_fma_soft_f32";
+                                        false -> "rt_fma_soft_f64"
                                     end;
-                                    false -> case (Lane =:= "f64") of
-                                        true -> case (Lanes =:= 2) of
-                                            true -> "rt_fma_soft_v2f64";
-                                            false -> case (Lanes =:= 4) of
-                                                true -> nil;
-                                                false -> "rt_fma_soft_f64"
-                                            end
+                                    false -> case (Op =:= "l.fmsub") of
+                                        true -> case (Lane =:= "f32") of
+                                            true -> "rt_fmsub_soft_f32";
+                                            false -> "rt_fmsub_soft_f64"
                                         end;
-                                        false -> nil
+                                        false -> case (Op =:= "v.fma") of
+                                            true -> case (Lane =:= "f32") of
+                                                true -> case (Lanes =:= 4) of
+                                                    true -> "rt_fma_soft_v4f32";
+                                                    false -> case (Lanes =:= 8) of
+                                                        true -> nil;
+                                                        false -> "rt_fma_soft_f32"
+                                                    end
+                                                end;
+                                                false -> case (Lane =:= "f64") of
+                                                    true -> case (Lanes =:= 2) of
+                                                        true -> "rt_fma_soft_v2f64";
+                                                        false -> case (Lanes =:= 4) of
+                                                            true -> nil;
+                                                            false -> "rt_fma_soft_f64"
+                                                        end
+                                                    end;
+                                                    false -> nil
+                                                end
+                                            end;
+                                            false -> nil
+                                        end
                                     end
-                                end;
-                                false -> nil
+                                end
                             end
                         end
                     end
@@ -1344,7 +1354,10 @@ end, Acc);
                                                     (Op =:= "l.f16.widen") orelse
                                                     (Op =:= "l.f16.narrow") orelse
                                                     (Op =:= "v.f16.widen") orelse
-                                                    (Op =:= "v.f16.narrow")) of
+                                                    (Op =:= "v.f16.narrow") orelse
+                                                    (Op =:= "l.ffloor") orelse
+                                                    (Op =:= "l.fceil") orelse
+                                                    (Op =:= "l.ftrunc")) of
                                                     true -> Ty = al_nth(1, al_car(xa_air_inst_dsts(Ins))),
                                                     Lane = case (is_list(Ty) andalso Ty =/= []) of
                                                         true -> al_str(al_nth(1, Ty));
@@ -1965,9 +1978,18 @@ xa_air_rt_raw_fpx_refs(Hd, Target, Acc) ->
                         true -> ["rt_f16_to_f32"];
                         false -> case (Hd =:= "f16-narrow") of
                             true -> ["rt_f32_to_f16"];
-                            false -> case (Hd =:= "vfma") of
-                                true -> ["rt_fma_soft_v2f64", "rt_fma_soft_v4f32"];
-                                false -> nil
+                            false -> case (Hd =:= "ffloor") of
+                                true -> ["rt_soft_f64_floor"];
+                                false -> case (Hd =:= "fceil") of
+                                    true -> ["rt_soft_f64_ceil"];
+                                    false -> case (Hd =:= "ftrunc") of
+                                        true -> ["rt_soft_f64_trunc"];
+                                        false -> case (Hd =:= "vfma") of
+                                            true -> ["rt_fma_soft_v2f64", "rt_fma_soft_v4f32"];
+                                            false -> nil
+                                        end
+                                    end
+                                end
                             end
                         end
                     end

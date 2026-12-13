@@ -972,7 +972,7 @@
 
 ;; Trusted stub names allowed in `(stub NAME tramp ...)` records (all compiler trampolines + HW crypto/PQC/ECC/FFI leaves).
 (def- xav-fp-known-stub-p ((nm str)) -> bool
-  (or (equal nm "_start") (equal nm "m4b_detect_cpu_features") (equal nm "m4b_detect_sse42")
+  (or (equal nm "_start") (equal nm "m4b_detect_cpu_features") (equal nm "m4b_detect_sse42") (equal nm "m4b_detect_sse41")
       (equal nm "m4b_cstr_eq") (equal nm "m4b_cstr_len") (equal nm "m4b_write_u64")
       (equal nm "m4b_print_gc_stats") (equal nm "m4b_parse_cli_dashdash") (equal nm "m4b_run_cli_call")
       (equal nm "rt_gc_entry") (equal nm "rt_call_clo") (equal nm "rt_tail_guard")
@@ -1380,6 +1380,9 @@
     ((equal op "l.f16.narrow") (put m "rt_f32_to_f16" t))
     ((equal op "v.f16.widen") (put m "rt_f16_widen_v" t))
     ((equal op "v.f16.narrow") (put m "rt_f16_narrow_v" t))
+    ((equal op "l.ffloor") (put m "rt_soft_f64_floor" t))
+    ((equal op "l.fceil") (put m "rt_soft_f64_ceil" t))
+    ((equal op "l.ftrunc") (put m "rt_soft_f64_trunc" t))
     (t m)))
 
 ;; Walk an AIR-L S-expression collecting referenced runtime/user callee symbols and op-synthesized callees into `m`.

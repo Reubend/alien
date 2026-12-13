@@ -155,6 +155,7 @@ private func xavAmirRripRawLblP(_ lbl: Any?, _ codeLbls: XaiStrSet) -> Bool {
         !(codeLbls != nil && (codeLbls.index(forKey: lbl) != nil)) &&
         (lbl == "rt_has_avx2_fma" ||
             lbl == "rt_has_f16c" ||
+            lbl == "rt_has_sse41" ||
             lbl == "rt_has_fsgsbase" ||
             lbl == "rt_hash_seed" ||
             (xavStrStartsWithP(lbl, "xpc_")) != nil))
@@ -261,7 +262,7 @@ private func xavAmirForbidLripP<V>(_ lbl: Any?, _ localLbls: [String: V]) -> Boo
         return true
     } else if !stringp(lbl) {
         return nil
-    } else if (lbl == "rt_tail_guard" || lbl == "rt_tail_guard_chk") {
+    } else if (lbl == "rt_tail_guard" || lbl == "rt_tail_guard_chk" || lbl == "rt_x64_wr_slow") {
         return true
     } else if xavAmirRtTrampCodeLblP(lbl) {
         return true
@@ -1074,13 +1075,13 @@ func xavAmirCheckBoundsLoop<V>(_ insts: [Any], _ idx: Int64, _ fnName: String, _
     }
 }
 
-/// True when `insts` contains any FMA3/F16C opcode (`215`, `216`, `225`, `226`) requiring CPU feature guard proof.
+/// True when `insts` contains any FMA3/F16C/SSE4.1 opcode (`215`, `216`, `225`, `226`, `262`) requiring CPU feature guard proof.
 private func xavAmirHasFpxOpP(_ insts: [Any]) -> Bool {
     if insts == nil {
         return nil
     } else if ({
         let op = insts.0.0
-        return (op == 215 || op == 216 || op == 225 || op == 226)
+        return (op == 215 || op == 216 || op == 225 || op == 226 || op == 262)
     }()) {
         return true
     } else {
@@ -1088,7 +1089,7 @@ private func xavAmirHasFpxOpP(_ insts: [Any]) -> Bool {
     }
 }
 
-/// Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`) from packed mask `rm`.
+/// Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`) from packed mask `rm`.
 private func xavFpxRmGet(_ rm: Int64, _ r: Int64) -> Int64 {
     return (rm >> (r << 1)) & 3
 }
@@ -1191,6 +1192,8 @@ private func xavAmirFpxStep(_ st: [Any], _ ins: [Any]) -> [Any] {
                 return 1
             } else if lbl == "rt_has_f16c" {
                 return 2
+            } else if lbl == "rt_has_sse41" {
+                return 3
             } else {
                 return 0
             }
@@ -1344,8 +1347,9 @@ private func xavAmirFpxWl(_ wl: [Any], _ iv: [Any], _ n: Int64, _ l2i: [AnyHasha
         } else if (op == 5 || op == 6) {
             let ccs = xavI1(ins)
             let k = xavLblKey(xavI2(ins))
-            let stT = ((ccs == "ne" && cc0 > 0) ? [st1[0] | cc0, st1[1], st1[2], 0] : st1)
-            let stF = ((ccs == "e" && cc0 > 0) ? [st1[0] | cc0, st1[1], st1[2], 0] : st1)
+            let gbit = (cc0 > 0 ? 1 << (cc0 - 1) : 0)
+            let stT = ((ccs == "ne" && gbit > 0) ? [st1[0] | gbit, st1[1], st1[2], 0] : st1)
+            let stF = ((ccs == "e" && gbit > 0) ? [st1[0] | gbit, st1[1], st1[2], 0] : st1)
             let r1 = xavAmirFpxProp(i + 1, stF, states, rem)
             let r2 = ((l2i.index(forKey: k) != nil) ? xavAmirFpxProp(l2i[k], stT, r1.0, r1.1) : r1)
             return xavAmirFpxWl(r2.1, iv, n, l2i, jtIdxs, r2.0)
@@ -1358,7 +1362,7 @@ private func xavAmirFpxWl(_ wl: [Any], _ iv: [Any], _ n: Int64, _ l2i: [AnyHasha
     }
 }
 
-/// Scan `iv[i..n)` verifying that every `215/216` (FMA3) and `225/226` (F16C) instruction is dominated by its flag guard.
+/// Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), and `262` (SSE4.1) instruction is dominated by its flag guard.
 private func xavAmirFpxCheckSites(_ iv: [Any], _ states: [Any], _ i: Int64, _ n: Int64, _ fnName: String) -> String? {
     if i >= n {
         return nil
@@ -1369,6 +1373,8 @@ private func xavAmirFpxCheckSites(_ iv: [Any], _ states: [Any], _ i: Int64, _ n:
                 return 1
             } else if (op == 225 || op == 226) {
                 return 2
+            } else if op == 262 {
+                return 4
             } else {
                 return 0
             }
@@ -1381,7 +1387,15 @@ private func xavAmirFpxCheckSites(_ iv: [Any], _ states: [Any], _ i: Int64, _ n:
             if !((gm & need) == 0) {
                 return xavAmirFpxCheckSites(iv, states, i + 1, n, fnName)
             } else {
-                return fnName + "@" + String(i) + ": numeric SIMD opcode " + String(op) + " requires proven " + ((need == 1 ? "rt_has_avx2_fma" : "rt_has_f16c")) + " guard or byte-grounded CPU feature evidence"
+                return fnName + "@" + String(i) + ": numeric SIMD opcode " + String(op) + " requires proven " + ({
+                    if need == 1 {
+                        return "rt_has_avx2_fma"
+                    } else if need == 2 {
+                        return "rt_has_f16c"
+                    } else {
+                        return "rt_has_sse41"
+                    }
+                }()) + " guard or byte-grounded CPU feature evidence"
             }
         }
     }
@@ -1876,6 +1890,7 @@ func xavAmirRtNhrSafeP(_ tgt: String, _ strictNoalloc: XaiStrSet) -> Bool {
         !(tgt == "rt_rem_slot") &&
         !(tgt == "rt_w1d_in_nursery") &&
         !(tgt == "rt_w1d_vec_writable") &&
+        !(tgt == "rt_x64_wr_slow") &&
         !(tgt == "rt_w1d_hash_seed") &&
         !((stringEqAt(tgt, 0, "rt_arena_")) != nil))
 }

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 174 fns, 0 structs | 9 effectful]
+// [Alien pure view (ts) | 176 fns, 0 structs | 9 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2414,20 +2414,21 @@ export function xaAirM4bRtDataCstrs(acc: unknown): unknown {
   const __th_37 = xaRtDataPackedCstr("m4b_env_force_no_fma3", "ALIEN_FORCE_NO_FMA3=1", __th_36);
   const __th_38 = xaRtDataPackedCstr("m4b_env_force_no_f16c", "ALIEN_FORCE_NO_F16C=1", __th_37);
   const __th_39 = xaRtDataPackedCstr("m4b_env_no_avx2", "ALIEN_NO_AVX2=1", __th_38);
-  const __th_40 = xaAirM4bDataTstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", __th_39);
-  const __th_41 = xaAirM4bDataTstr("m4b_msg_sb_try", "xa-try is not available inside a sandbox", __th_40);
-  const __th_42 = xaAirM4bDataTstr("m4b_msg_bad_ret", "return-val outside catch-return\n", __th_41);
-  const __th_43 = xaAirM4bDataTstr("m4b_msg_bad_call", "Unknown exported function\n", __th_42);
-  const __th_44 = xaAirM4bDataTstr("m4b_msg_bad_cli", "Invalid CLI option\n", __th_43);
-  const __th_45 = xaAirM4bDataTstr("m4b_msg_nl", "\n", __th_44);
-  const __th_46 = xaAirM4bDataTstr("m4b_msg_dot", ".", __th_45);
-  const __th_47 = xaAirM4bDataTstr("m4b_msg_bench_pfx", "BENCH_MS=", __th_46);
-  const __th_48 = xaAirM4bDataTstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", __th_47);
-  const __th_49 = xaAirM4bDataTstr("m4b_msg_gc_peak", " PEAK_LIVE=", __th_48);
-  const __th_50 = xaAirM4bDataTstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", __th_49);
-  const __th_51 = xaAirM4bDataTstr("m4b_msg_gc_minor", " MINOR=", __th_50);
-  const __th_52 = xaAirM4bDataTstr("m4b_msg_gc_major", " MAJOR=", __th_51);
-  return xaAirM4bDataTstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", __th_52);
+  const __th_40 = xaRtDataPackedCstr("m4b_env_no_sse41", "ALIEN_NO_SSE41=1", __th_39);
+  const __th_41 = xaAirM4bDataTstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", __th_40);
+  const __th_42 = xaAirM4bDataTstr("m4b_msg_sb_try", "xa-try is not available inside a sandbox", __th_41);
+  const __th_43 = xaAirM4bDataTstr("m4b_msg_bad_ret", "return-val outside catch-return\n", __th_42);
+  const __th_44 = xaAirM4bDataTstr("m4b_msg_bad_call", "Unknown exported function\n", __th_43);
+  const __th_45 = xaAirM4bDataTstr("m4b_msg_bad_cli", "Invalid CLI option\n", __th_44);
+  const __th_46 = xaAirM4bDataTstr("m4b_msg_nl", "\n", __th_45);
+  const __th_47 = xaAirM4bDataTstr("m4b_msg_dot", ".", __th_46);
+  const __th_48 = xaAirM4bDataTstr("m4b_msg_bench_pfx", "BENCH_MS=", __th_47);
+  const __th_49 = xaAirM4bDataTstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", __th_48);
+  const __th_50 = xaAirM4bDataTstr("m4b_msg_gc_peak", " PEAK_LIVE=", __th_49);
+  const __th_51 = xaAirM4bDataTstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", __th_50);
+  const __th_52 = xaAirM4bDataTstr("m4b_msg_gc_minor", " MINOR=", __th_51);
+  const __th_53 = xaAirM4bDataTstr("m4b_msg_gc_major", " MAJOR=", __th_52);
+  return xaAirM4bDataTstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", __th_53);
 }
 
 /** Reserve adjacent, independently addressable, file-backed feature flag words. */
@@ -2435,7 +2436,65 @@ export function xaAirM4bRtDataCstrs(acc: unknown): unknown {
 function xaAirM4bRtDataFpxFlags(acc: unknown): unknown {
   const __th_1 = acc;
   const __th_2 = xaRtDataQ("rt_has_avx2_fma", 0n, __th_1);
-  return xaRtDataQ("rt_has_f16c", 0n, __th_2);
+  const __th_3 = xaRtDataQ("rt_has_f16c", 0n, __th_2);
+  return xaRtDataQ("rt_has_sse41", 0n, __th_3);
+}
+
+/**
+ * Emit `m4b_detect_sse41()`: sets `rt_has_sse41` to 1 when CPUID.1:ECX bit 19 (SSE4.1) is set and
+ * `ALIEN_NO_SSE41=1` is absent from `rt_cli_envp`, else leaves 0 (SSE2 fallback). Preserves rbx.
+ */
+export function xaRtDetectSse41Onto(acc: unknown): unknown {
+  return xaAsm(
+    acc,
+    label("m4b_detect_sse41"),
+    push(3n),
+    movRi(0n, 1n),
+    cpuid(),
+    pop(3n),
+    testRi(1n, 524288n),
+    jccS("e", ".Lm4b_s41_dn"),
+    movRrip(8n, "rt_cli_envp"),
+    cmpRi(8n, 0n),
+    jccS("e", ".Lm4b_s41_ok"),
+    label(".Lm4b_s41_lp"),
+    movRm(7n, 8n, 0n),
+    cmpRi(7n, 0n),
+    jccS("e", ".Lm4b_s41_ok"),
+    addRi(8n, 8n),
+    leaRip(6n, "m4b_env_no_sse41"),
+    call("m4b_cstr_eq"),
+    cmpRi(0n, 0n),
+    jccS("e", ".Lm4b_s41_lp"),
+    ret(),
+    label(".Lm4b_s41_ok"),
+    movRi(0n, 1n),
+    movRipr("rt_has_sse41", 0n),
+    label(".Lm4b_s41_dn"),
+    ret()
+  );
+}
+
+/** Emit `rt_x64_detect_sse41()`: probe CPUID.1:ECX bit 19 (SSE4.1) for C-hosted `--out-obj`/`--lib` binaries. */
+export function xaRtX64DetectSse41Onto(acc: unknown): unknown {
+  return xaAsm(
+    acc,
+    label("rt_x64_detect_sse41"),
+    push(3n),
+    movRi(0n, 0n),
+    cpuid(),
+    cmpRi(0n, 1n),
+    jcc("b", ".Lrt_det_sse41_done"),
+    movRi(0n, 1n),
+    cpuid(),
+    testRi(1n, 524288n),
+    jcc("e", ".Lrt_det_sse41_done"),
+    movRi(0n, 1n),
+    movRipr("rt_has_sse41", 0n),
+    label(".Lrt_det_sse41_done"),
+    pop(3n),
+    ret()
+  );
 }
 
 /** Emit NUL-terminated symbol-name C-strings (`rt_js_<idx>`) for the M4b W^X JIT symbol table. */

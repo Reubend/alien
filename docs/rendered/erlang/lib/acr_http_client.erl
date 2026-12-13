@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 33 fns, 2 structs | 19 effectful]
+% [Alien pure view (erlang) | 35 fns, 2 structs | 20 effectful]
 -module(acr_http_client).
 -export([format_http_request_wire/7, read_http_response_loop/5, read_http_response_cap/6, http_request_impl/7, tls_read_http_response_loop/5, tls_read_http_response_cap/6, http_ipv4_literal_p/1, http_authority_split/1, https_fetch_pinned_impl/8, tls_connect_safe/4, https_fetch_dial_impl/9, read_http_response_ex/6, tls_read_http_response_ex/6, pool_expire_entries/3, pool_idle_count/2, pool_expire_idle/4, pool_exchange/4, pool_pop_live/2, pool_headers_safe_p/2]).
 -export_type([httpclientresp/0, httppoolidle/0]).
@@ -888,26 +888,39 @@ resp_ex_body(S, Rest, Method, Dl, MaxBody, Ver, Status, Hm, Hl, Hb) ->
             )
     end.
 
+%% Tail-recursive helper closing expired idle entries in O(1) stack while preserving live entry order.
+% local
+% !caps: !io
+% -spec pool_expire_entries_loop(list({integer(), integer()}), integer(), boolean(), list({integer(), integer()})) -> list({integer(), integer()}).
+pool_expire_entries_loop(Entries, Now, Stop, Acc) ->
+    case (Entries =:= nil orelse Entries =:= []) of
+        true -> lists:reverse(Acc);
+        false -> case (al_truthy(Stop) orelse (al_cdr(al_car(Entries)) =< Now)) of
+            true -> acr_net:acr_tcp_close(al_car(al_car(Entries))),
+            pool_expire_entries_loop(al_cdr(Entries), Now, Stop, Acc);
+            false -> pool_expire_entries_loop(al_cdr(Entries), Now, Stop, al_cons(al_car(Entries), Acc))
+        end
+    end.
+
 %% Closes expired entries without probing TCP or waiting for network activity.
 % !caps: !io
 % -spec pool_expire_entries(list({integer(), integer()}), integer(), boolean()) -> list({integer(), integer()}).
 pool_expire_entries(Entries, Now, Stop) ->
-    case (Entries =:= nil orelse Entries =:= []) of
-        true -> nil;
-        false -> case (al_truthy(Stop) orelse (al_cdr(al_car(Entries)) =< Now)) of
-            true -> acr_net:acr_tcp_close(al_car(al_car(Entries))),
-            pool_expire_entries(al_cdr(Entries), Now, Stop);
-            false -> al_cons(al_car(Entries), pool_expire_entries(al_cdr(Entries), Now, Stop))
-        end
+    pool_expire_entries_loop(Entries, Now, Stop, nil).
+
+%% Tail-recursive helper summing idle socket counts across origin keys in O(1) stack.
+% local
+% -spec pool_idle_count_loop(httppoolidle(), list(string()), integer()) -> integer().
+pool_idle_count_loop(Idle, Keys, Acc) ->
+    case (Keys =:= nil orelse Keys =:= []) of
+        true -> Acc;
+        false -> pool_idle_count_loop(Idle, al_cdr(Keys), al_wrap((Acc + al_len(maps:get(al_car(Keys), Idle, nil)))))
     end.
 
 %% Counts sockets rather than origins for the public idle statistic.
 % -spec pool_idle_count(httppoolidle(), list(string())) -> integer().
 pool_idle_count(Idle, Keys) ->
-    case (Keys =:= nil orelse Keys =:= []) of
-        true -> 0;
-        false -> al_wrap((al_len(maps:get(al_car(Keys), Idle, nil)) + pool_idle_count(Idle, al_cdr(Keys))))
-    end.
+    pool_idle_count_loop(Idle, Keys, 0).
 
 %% Releases expired sockets during a sweep, or all sockets on graceful stop.
 % !caps: !io
@@ -933,11 +946,11 @@ pool_expire_idle(Idle, Keys, NowNs, Stop) ->
 % !caps: !io
 % -spec pool_exchange(integer(), string(), string(), integer()) -> {httpclientresp() | nil, boolean(), boolean()}.
 pool_exchange(Fd, Wire, Method, TimeoutMs) ->
-    _XarT18Tmp315 = acr_net:acr_tcp_write_opt(Fd, Wire, TimeoutMs),
-    case (_XarT18Tmp315 =:= nil orelse _XarT18Tmp315 =:= false) of
+    _XarT18Tmp317 = acr_net:acr_tcp_write_opt(Fd, Wire, TimeoutMs),
+    case (_XarT18Tmp317 =:= nil orelse _XarT18Tmp317 =:= false) of
         true -> al_vec([nil, nil, nil]);
         false ->
-            Nw = _XarT18Tmp315,
+            Nw = _XarT18Tmp317,
             case (Nw =:= al_len(Wire)) of
                 true ->
                     Result = read_http_response_loop(Fd, "", Method, TimeoutMs, 16),

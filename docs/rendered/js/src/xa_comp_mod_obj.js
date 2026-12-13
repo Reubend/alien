@@ -1647,10 +1647,15 @@ function xaObjX64TrampsShaken(tcR15P, androidP, win64P, ffiP, usesJitP, gcRtP, b
   const t1 = (al_truthy(tryP) ? xaAirM4bTrampTryUnwindIrTd(t0, tcR15P, ffiP) : (al_truthy(catchP) ? xaAirM4bTrampCatchOnlyIrTd(t0, tcR15P) : t0));
   const t2 = xaAirM4bTrampParSbIrShaken(t1, tcR15P, androidP, cloneP, sbljP, usesJitP);
   const t2b = ((al_truthy(usesJitP) || al_truthy(xaSbHasP("rt_crc32c_hw", refM))) ? xaRtCrc32cHwOnto(t2) : t2);
-  const t2c = (
+  const t2c0 = (
     (al_truthy(usesJitP) || al_truthy(xaSbHasP("rt_x64_detect_avx2_fma", refM)))
       ? xaRtX64DetectAvx2Onto(t2b)
       : t2b
+  );
+  const t2c = (
+    (al_truthy(usesJitP) || al_truthy(xaSbHasP("rt_x64_detect_sse41", refM)))
+      ? xaRtX64DetectSse41Onto(t2c0)
+      : t2c0
   );
   const t3 = (
     (al_truthy(usesJitP) ||

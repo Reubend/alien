@@ -305,7 +305,7 @@
        (and (xa-be-x64-leaf-xmm-ok-p (nth 1 ins) win64-p) (xa-be-x64-leaf-reg-ok-p-win (nth 2 ins) win64-p)))
       ((fx= op 80)
        (and (xa-be-x64-leaf-reg-ok-p-win (nth 1 ins) win64-p) (xa-be-x64-leaf-xmm-ok-p (nth 2 ins) win64-p)))
-      ((xa-be-x64-leaf-in-p op '(83 86 87 88 89 90 91 94 152 168 184 185 195 262))
+      ((xa-be-x64-leaf-in-p op '(83 86 87 88 89 90 91 94 152 168 184 185 195))
        (and (xa-be-x64-leaf-xmm-ok-p (nth 1 ins) win64-p) (xa-be-x64-leaf-xmm-ok-p (nth 2 ins) win64-p)))
       (t nil))))
 
@@ -378,7 +378,7 @@
     ((xa-be-x64-leaf-flags-use-p (car xs)) nil)
     ((xa-be-x64-leaf-in-p (car (car xs))
        '(1 4 10 11 12 13 14 16 22 23 24 25 26 27 28 31 32 33 34 35 36 37 51 191 56 57 58 61 62 67 69 77 78 79 80 83 86 87 88 89 90 91
-         92 94 152 168 184 185 189 195 137 183 138 207 139 141 145 148 163 262))
+         92 94 152 168 184 185 189 195 137 183 138 207 139 141 145 148 163))
      (xa-be-x64-leaf-flags-dead-p (cdr xs) (xa-be-x64-leaf-minus live (xa-be-x64-leaf-flags-def (car xs)) nil) tails seen))
     (t nil)))
 
@@ -390,7 +390,7 @@
     (cond
       ((not (numberp op)) t)
       ((equal op 21) (xa-be-x64-leaf-in-p r '(0 1 2 8)))
-      ((xa-be-x64-leaf-in-p op '(0 4 5 6 7 8 16 51 80 83 86 87 88 89 90 91 94 116 117 152 168 184 185 191 195 262)) nil)
+      ((xa-be-x64-leaf-in-p op '(0 4 5 6 7 8 16 51 80 83 86 87 88 89 90 91 94 116 117 152 168 184 185 191 195)) nil)
       ((xa-be-x64-leaf-in-p op '(1 2 14 38 56 77 79 92 95 114 135 143 245 261)) (equal (nth 2 ins) r))
       ((xa-be-x64-leaf-in-p op '(3 39 136 144)) (or (equal (nth 1 ins) r) (equal (nth 3 ins) r)))
       ((xa-be-x64-leaf-in-p op '(96 115 142)) (equal (nth 1 ins) r))
@@ -2556,7 +2556,8 @@
            (marker (xa-be-x64-fpx-marker op w)))
       (cond
         (marker
-         (let ((r (xa-be-x64-fpx-split ins marker fn n blk rev out (at flags (if (equal marker "f16c") 1 0)))))
+         (let ((r (xa-be-x64-fpx-split ins marker fn n blk rev out
+                    (at flags (cond ((equal marker "f16c") 1) ((equal marker "sse41") 2) (t 0))))))
            (xa-be-x64-fpx-rewrite (cdr is) fn (at r 0) flags (at r 1) nil (at r 2))))
         ((and (fx> w 0) (fx< w 16))
          (let ((r (xa-be-x64-fpx-scalarize ins fn n)))
@@ -2573,9 +2574,10 @@
                (marker (xa-be-x64-fpx-marker op w))
                (d (if (or (equal op "l.ne") (equal op "l.eq") (equal op "l.cpu.has"))
                     (xa-sb-put (xa-air-v-dst-name (car (xa-air-inst-dsts in))) in defs) defs))
-               (bit (cond ((equal marker "f16c") 2) ((or marker (and (fx> w 0) (fx< w 16))) 1)
+               (bit (cond ((equal marker "f16c") 2) ((equal marker "sse41") 8)
+                          ((or marker (and (fx> w 0) (fx< w 16))) 1)
                           ((and (equal op "l.cpu.has") (xa-be-x64-cpu-has-flag-p (xa-air-inst-args in))) 4) (t 0))))
-          (xa-be-x64-fpx-defs bs b (fx+ i 1) d (fxor mask (fxand bit (fxor mask 7)))))))))
+          (xa-be-x64-fpx-defs bs b (fx+ i 1) d (fxor mask (fxand bit (fxor mask 15)))))))))
 
 ;; Is this SSA operand the result of the canonical AVX2/FMA flag read?
 (def- xa-be-x64-fpx-avx-read-p (a defs)
@@ -2805,7 +2807,8 @@
                     (or (equal op "v.fma") (equal op "v.f16.widen") (equal op "v.f16.narrow")))
                (and (fx= c0 108)
                     (or (and (fx= c2 102)
-                             (or (equal op "l.fma") (equal op "l.fmsub") (equal op "l.f16.widen") (equal op "l.f16.narrow")))
+                             (or (equal op "l.fma") (equal op "l.fmsub") (equal op "l.f16.widen") (equal op "l.f16.narrow")
+                                 (equal op "l.ffloor") (equal op "l.fceil") (equal op "l.ftrunc")))
                         (and (fx= c2 99) (equal op "l.cpu.has"))
                         (and (fx= c2 115) (equal op "l.sym.addr")))))))))
 
@@ -2835,7 +2838,7 @@
       (let* ((fn (xa-be-x64-fpx-fold orig))
              (bs (xa-air-fn-blocks fn))
              (d (xa-be-x64-fpx-defs bs 0 0 nil 0))
-             (mask (fxand (cdr d) 3))
+             (mask (fxand (cdr d) 11))
              (r (xa-be-x64-fpx-summary fn d runtime))
              (nm (xa-air-fn-name fn))
              (fp
@@ -2852,7 +2855,7 @@
                         (xa-air-fn-caps fn) bs (xa-air-fn-valtbl fn) (xa-air-fn-valord fn) (xa-air-fn-blkidx fn)
                         (cons '("fpre" "avx2-fma") (xa-air-fn-attrs fn))) fn)))
         (if (fx= mask 0) marked
-          (xa-air-opt-rebuild-fn marked (xa-be-x64-fpx-rewrite-blocks bs 0 fn (vec "avx2-fma" "f16c") 1 nil)))))))
+          (xa-air-opt-rebuild-fn marked (xa-be-x64-fpx-rewrite-blocks bs 0 fn (vec "avx2-fma" "f16c" "sse41") 1 nil)))))))
 
 ;; Lower a scalar `l.fma` / `l.fmsub` instruction `ins` (the lower-blk-insts fast path), with the block codegen
 ;; context `ctx` (data map, loc map, vmap, frame), onto codegen state `st`.

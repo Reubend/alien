@@ -1689,8 +1689,16 @@ inline std::string al_string_downcase(std::string s) {
   const auto a0 = al_if(al_is_pair(args), [&]() { return al_head(args); }, [&]() { return nullptr; });
   const auto raw = al_if(((!al_is_null(a0)) && al_is_str(xa_air_v_op_arg1(a0))), [&]() { return al_string_downcase(xa_air_v_op_arg1(a0)); }, [&]() { return ""; });
   const auto dg = xa_be_x64_op_gpr_id(d0_xloc);
-  if (al_equal(raw, "avx2-fma") || al_equal(raw, "f16c")) {
-    const auto label = (al_equal(raw, "f16c") ? "rt_has_f16c" : "rt_has_avx2_fma");
+  if (al_equal(raw, "avx2-fma") || al_equal(raw, "f16c") || al_equal(raw, "sse41")) {
+    const auto label = [&]() -> AlVal {
+      if (al_equal(raw, "f16c")) {
+        return "rt_has_f16c";
+      } else if (al_equal(raw, "sse41")) {
+        return "rt_has_sse41";
+      } else {
+        return "rt_has_avx2_fma";
+      }
+    }();
     if (dg >= int64_t{0}) {
       return xa_be_x64_emit(al_list(int64_t{16}, dg, label), st);
     } else {
@@ -1704,6 +1712,17 @@ inline std::string al_string_downcase(std::string s) {
       int64_t{0},
       int64_t{2},
       int64_t{67108864},
+      nullptr,
+      d0_xloc,
+      fr,
+      st
+    );
+  } else if (al_equal(raw, "sse4.1")) {
+    return xa_be_x64_emit_cpuid_bit(
+      int64_t{1},
+      int64_t{0},
+      int64_t{1},
+      int64_t{524288},
       nullptr,
       d0_xloc,
       fr,

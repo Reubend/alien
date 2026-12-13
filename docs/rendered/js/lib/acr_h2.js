@@ -398,11 +398,11 @@ function acr_h2__acrH2DecodeFrame(buf, maxFrameSize) {
       const payload = al_sub(buf, 9n, al_wrap((9n + plen)));
       const rest = ((blen === al_wrap((9n + plen))) ? "" : al_sub(buf, al_wrap((9n + plen)), blen));
       const frame = acr_h2__makeH2frame(ftype, flags, sid, payload);
-      const __xar_t18_tmp917 = hp.validateH2Frame(frame);
-      if ((__xar_t18_tmp917 === null)) {
+      const __xar_t18_tmp926 = hp.validateH2Frame(frame);
+      if ((__xar_t18_tmp926 === null)) {
         return AcrH2__H2FrameOk(frame, rest);
       } else {
-        const verr = __xar_t18_tmp917;
+        const verr = __xar_t18_tmp926;
         return AcrH2__H2FrameErr(head(verr), tail(verr));
       }
     }
@@ -799,11 +799,11 @@ function acr_h2__transportWriteAll(tr, data, timeoutMs) {
   if ((n === 0n)) {
     return true;
   } else {
-    const __xar_t18_tmp917 = acr_h2__transportWrite(tr, data, timeoutMs);
-    if ((__xar_t18_tmp917 === null)) {
+    const __xar_t18_tmp926 = acr_h2__transportWrite(tr, data, timeoutMs);
+    if ((__xar_t18_tmp926 === null)) {
       return null;
     } else {
-      const wrote = __xar_t18_tmp917;
+      const wrote = __xar_t18_tmp926;
       if ((wrote <= 0n)) {
         return null;
       } else if ((wrote >= n)) {
@@ -819,11 +819,11 @@ function acr_h2__transportWriteAll(tr, data, timeoutMs) {
 // local
 /** @param {AcrH2__H2Transport} tr @param {bigint} rem @param {bigint} timeoutMs @param {readonly string[]} chunks @caps (!io !actors) @returns {H2exactres} */
 function acr_h2__transportReadMore(tr, rem, timeoutMs, chunks) {
-  const __xar_t18_tmp917 = acr_h2__transportRead(tr, hp.fxMax(4096n, rem), timeoutMs);
-  if ((__xar_t18_tmp917 === null)) {
+  const __xar_t18_tmp926 = acr_h2__transportRead(tr, hp.fxMax(4096n, rem), timeoutMs);
+  if ((__xar_t18_tmp926 === null)) {
     return h2exacteof();
   } else {
-    const chunk = __xar_t18_tmp917;
+    const chunk = __xar_t18_tmp926;
     const n = al_len(chunk);
     if ((n === 0n)) {
       return h2exacteof();
@@ -864,16 +864,16 @@ function acr_h2__acrH2Response(status, headers, body) {
 /** Return the :method string from an HTTP/2 request record. */
 /** @param {AcrH2__H2ReqMap} req @returns {string} */
 function acr_h2__acrH2ReqMethod(req) {
-  const __xar_t18_tmp917 = req;
-  const __xar_t18_tmp918 = (__xar_t18_tmp917 instanceof Map);
-  const __xar_t18_tmp919 = (al_truthy(__xar_t18_tmp918) ? ((__xar_t18_tmp917).get(sym(":method")) ?? null) : null);
-  const __xar_t18_tmp920 = (
-    al_truthy(__xar_t18_tmp918)
-      ? ((__xar_t18_tmp919 === null) ? (__xar_t18_tmp917).has(sym(":method")) : true)
+  const __xar_t18_tmp926 = req;
+  const __xar_t18_tmp927 = (__xar_t18_tmp926 instanceof Map);
+  const __xar_t18_tmp928 = (al_truthy(__xar_t18_tmp927) ? ((__xar_t18_tmp926).get(sym(":method")) ?? null) : null);
+  const __xar_t18_tmp929 = (
+    al_truthy(__xar_t18_tmp927)
+      ? ((__xar_t18_tmp928 === null) ? (__xar_t18_tmp926).has(sym(":method")) : true)
       : null
   );
-  if ((al_truthy(__xar_t18_tmp918) && al_truthy(__xar_t18_tmp920))) {
-    const m = __xar_t18_tmp919;
+  if ((al_truthy(__xar_t18_tmp927) && al_truthy(__xar_t18_tmp929))) {
+    const m = __xar_t18_tmp928;
     return m;
   } else {
     throw new Error("Match failure");
@@ -883,16 +883,16 @@ function acr_h2__acrH2ReqMethod(req) {
 /** Return the :path string from an HTTP/2 request record. */
 /** @param {AcrH2__H2ReqMap} req @returns {string} */
 function acr_h2__acrH2ReqPath(req) {
-  const __xar_t18_tmp917 = req;
-  const __xar_t18_tmp918 = (__xar_t18_tmp917 instanceof Map);
-  const __xar_t18_tmp919 = (al_truthy(__xar_t18_tmp918) ? ((__xar_t18_tmp917).get(sym(":path")) ?? null) : null);
-  const __xar_t18_tmp920 = (
-    al_truthy(__xar_t18_tmp918)
-      ? ((__xar_t18_tmp919 === null) ? (__xar_t18_tmp917).has(sym(":path")) : true)
+  const __xar_t18_tmp926 = req;
+  const __xar_t18_tmp927 = (__xar_t18_tmp926 instanceof Map);
+  const __xar_t18_tmp928 = (al_truthy(__xar_t18_tmp927) ? ((__xar_t18_tmp926).get(sym(":path")) ?? null) : null);
+  const __xar_t18_tmp929 = (
+    al_truthy(__xar_t18_tmp927)
+      ? ((__xar_t18_tmp928 === null) ? (__xar_t18_tmp926).has(sym(":path")) : true)
       : null
   );
-  if ((al_truthy(__xar_t18_tmp918) && al_truthy(__xar_t18_tmp920))) {
-    const p = __xar_t18_tmp919;
+  if ((al_truthy(__xar_t18_tmp927) && al_truthy(__xar_t18_tmp929))) {
+    const p = __xar_t18_tmp928;
     return p;
   } else {
     throw new Error("Match failure");
@@ -902,16 +902,16 @@ function acr_h2__acrH2ReqPath(req) {
 /** Return the :scheme string from an HTTP/2 request record. */
 /** @param {AcrH2__H2ReqMap} req @returns {string} */
 function acr_h2__acrH2ReqScheme(req) {
-  const __xar_t18_tmp917 = req;
-  const __xar_t18_tmp918 = (__xar_t18_tmp917 instanceof Map);
-  const __xar_t18_tmp919 = (al_truthy(__xar_t18_tmp918) ? ((__xar_t18_tmp917).get(sym(":scheme")) ?? null) : null);
-  const __xar_t18_tmp920 = (
-    al_truthy(__xar_t18_tmp918)
-      ? ((__xar_t18_tmp919 === null) ? (__xar_t18_tmp917).has(sym(":scheme")) : true)
+  const __xar_t18_tmp926 = req;
+  const __xar_t18_tmp927 = (__xar_t18_tmp926 instanceof Map);
+  const __xar_t18_tmp928 = (al_truthy(__xar_t18_tmp927) ? ((__xar_t18_tmp926).get(sym(":scheme")) ?? null) : null);
+  const __xar_t18_tmp929 = (
+    al_truthy(__xar_t18_tmp927)
+      ? ((__xar_t18_tmp928 === null) ? (__xar_t18_tmp926).has(sym(":scheme")) : true)
       : null
   );
-  if ((al_truthy(__xar_t18_tmp918) && al_truthy(__xar_t18_tmp920))) {
-    const s = __xar_t18_tmp919;
+  if ((al_truthy(__xar_t18_tmp927) && al_truthy(__xar_t18_tmp929))) {
+    const s = __xar_t18_tmp928;
     return s;
   } else {
     throw new Error("Match failure");
@@ -921,16 +921,16 @@ function acr_h2__acrH2ReqScheme(req) {
 /** Return the :authority string from an HTTP/2 request record. */
 /** @param {AcrH2__H2ReqMap} req @returns {string} */
 function acr_h2__acrH2ReqAuthority(req) {
-  const __xar_t18_tmp917 = req;
-  const __xar_t18_tmp918 = (__xar_t18_tmp917 instanceof Map);
-  const __xar_t18_tmp919 = (al_truthy(__xar_t18_tmp918) ? ((__xar_t18_tmp917).get(sym(":authority")) ?? null) : null);
-  const __xar_t18_tmp920 = (
-    al_truthy(__xar_t18_tmp918)
-      ? ((__xar_t18_tmp919 === null) ? (__xar_t18_tmp917).has(sym(":authority")) : true)
+  const __xar_t18_tmp926 = req;
+  const __xar_t18_tmp927 = (__xar_t18_tmp926 instanceof Map);
+  const __xar_t18_tmp928 = (al_truthy(__xar_t18_tmp927) ? ((__xar_t18_tmp926).get(sym(":authority")) ?? null) : null);
+  const __xar_t18_tmp929 = (
+    al_truthy(__xar_t18_tmp927)
+      ? ((__xar_t18_tmp928 === null) ? (__xar_t18_tmp926).has(sym(":authority")) : true)
       : null
   );
-  if ((al_truthy(__xar_t18_tmp918) && al_truthy(__xar_t18_tmp920))) {
-    const a = __xar_t18_tmp919;
+  if ((al_truthy(__xar_t18_tmp927) && al_truthy(__xar_t18_tmp929))) {
+    const a = __xar_t18_tmp928;
     return a;
   } else {
     throw new Error("Match failure");
@@ -940,16 +940,16 @@ function acr_h2__acrH2ReqAuthority(req) {
 /** Return the :headers map from an HTTP/2 request record. */
 /** @param {AcrH2__H2ReqMap} req @returns {ReadonlyMap<string, string>} */
 function acr_h2__acrH2ReqHeaders(req) {
-  const __xar_t18_tmp917 = req;
-  const __xar_t18_tmp918 = (__xar_t18_tmp917 instanceof Map);
-  const __xar_t18_tmp919 = (al_truthy(__xar_t18_tmp918) ? ((__xar_t18_tmp917).get(sym(":headers")) ?? null) : null);
-  const __xar_t18_tmp920 = (
-    al_truthy(__xar_t18_tmp918)
-      ? ((__xar_t18_tmp919 === null) ? (__xar_t18_tmp917).has(sym(":headers")) : true)
+  const __xar_t18_tmp926 = req;
+  const __xar_t18_tmp927 = (__xar_t18_tmp926 instanceof Map);
+  const __xar_t18_tmp928 = (al_truthy(__xar_t18_tmp927) ? ((__xar_t18_tmp926).get(sym(":headers")) ?? null) : null);
+  const __xar_t18_tmp929 = (
+    al_truthy(__xar_t18_tmp927)
+      ? ((__xar_t18_tmp928 === null) ? (__xar_t18_tmp926).has(sym(":headers")) : true)
       : null
   );
-  if ((al_truthy(__xar_t18_tmp918) && al_truthy(__xar_t18_tmp920))) {
-    const h = __xar_t18_tmp919;
+  if ((al_truthy(__xar_t18_tmp927) && al_truthy(__xar_t18_tmp929))) {
+    const h = __xar_t18_tmp928;
     return h;
   } else {
     throw new Error("Match failure");
@@ -959,16 +959,16 @@ function acr_h2__acrH2ReqHeaders(req) {
 /** Return the :body string from an HTTP/2 request record. */
 /** @param {AcrH2__H2ReqMap} req @returns {string} */
 function acr_h2__acrH2ReqBody(req) {
-  const __xar_t18_tmp917 = req;
-  const __xar_t18_tmp918 = (__xar_t18_tmp917 instanceof Map);
-  const __xar_t18_tmp919 = (al_truthy(__xar_t18_tmp918) ? ((__xar_t18_tmp917).get(sym(":body")) ?? null) : null);
-  const __xar_t18_tmp920 = (
-    al_truthy(__xar_t18_tmp918)
-      ? ((__xar_t18_tmp919 === null) ? (__xar_t18_tmp917).has(sym(":body")) : true)
+  const __xar_t18_tmp926 = req;
+  const __xar_t18_tmp927 = (__xar_t18_tmp926 instanceof Map);
+  const __xar_t18_tmp928 = (al_truthy(__xar_t18_tmp927) ? ((__xar_t18_tmp926).get(sym(":body")) ?? null) : null);
+  const __xar_t18_tmp929 = (
+    al_truthy(__xar_t18_tmp927)
+      ? ((__xar_t18_tmp928 === null) ? (__xar_t18_tmp926).has(sym(":body")) : true)
       : null
   );
-  if ((al_truthy(__xar_t18_tmp918) && al_truthy(__xar_t18_tmp920))) {
-    const b = __xar_t18_tmp919;
+  if ((al_truthy(__xar_t18_tmp927) && al_truthy(__xar_t18_tmp929))) {
+    const b = __xar_t18_tmp928;
     return b;
   } else {
     throw new Error("Match failure");
@@ -978,16 +978,16 @@ function acr_h2__acrH2ReqBody(req) {
 /** Return the :status code from an HTTP/2 response record. */
 /** @param {AcrH2__H2RespMap} resp @returns {bigint} */
 function acr_h2__acrH2RespStatus(resp) {
-  const __xar_t18_tmp917 = resp;
-  const __xar_t18_tmp918 = (__xar_t18_tmp917 instanceof Map);
-  const __xar_t18_tmp919 = (al_truthy(__xar_t18_tmp918) ? ((__xar_t18_tmp917).get(sym(":status")) ?? null) : null);
-  const __xar_t18_tmp920 = (
-    al_truthy(__xar_t18_tmp918)
-      ? ((__xar_t18_tmp919 === null) ? (__xar_t18_tmp917).has(sym(":status")) : true)
+  const __xar_t18_tmp926 = resp;
+  const __xar_t18_tmp927 = (__xar_t18_tmp926 instanceof Map);
+  const __xar_t18_tmp928 = (al_truthy(__xar_t18_tmp927) ? ((__xar_t18_tmp926).get(sym(":status")) ?? null) : null);
+  const __xar_t18_tmp929 = (
+    al_truthy(__xar_t18_tmp927)
+      ? ((__xar_t18_tmp928 === null) ? (__xar_t18_tmp926).has(sym(":status")) : true)
       : null
   );
-  if ((al_truthy(__xar_t18_tmp918) && al_truthy(__xar_t18_tmp920))) {
-    const s = __xar_t18_tmp919;
+  if ((al_truthy(__xar_t18_tmp927) && al_truthy(__xar_t18_tmp929))) {
+    const s = __xar_t18_tmp928;
     return s;
   } else {
     throw new Error("Match failure");
@@ -997,16 +997,16 @@ function acr_h2__acrH2RespStatus(resp) {
 /** Return the :headers map from an HTTP/2 response record. */
 /** @param {AcrH2__H2RespMap} resp @returns {ReadonlyMap<string, string>} */
 function acr_h2__acrH2RespHeaders(resp) {
-  const __xar_t18_tmp917 = resp;
-  const __xar_t18_tmp918 = (__xar_t18_tmp917 instanceof Map);
-  const __xar_t18_tmp919 = (al_truthy(__xar_t18_tmp918) ? ((__xar_t18_tmp917).get(sym(":headers")) ?? null) : null);
-  const __xar_t18_tmp920 = (
-    al_truthy(__xar_t18_tmp918)
-      ? ((__xar_t18_tmp919 === null) ? (__xar_t18_tmp917).has(sym(":headers")) : true)
+  const __xar_t18_tmp926 = resp;
+  const __xar_t18_tmp927 = (__xar_t18_tmp926 instanceof Map);
+  const __xar_t18_tmp928 = (al_truthy(__xar_t18_tmp927) ? ((__xar_t18_tmp926).get(sym(":headers")) ?? null) : null);
+  const __xar_t18_tmp929 = (
+    al_truthy(__xar_t18_tmp927)
+      ? ((__xar_t18_tmp928 === null) ? (__xar_t18_tmp926).has(sym(":headers")) : true)
       : null
   );
-  if ((al_truthy(__xar_t18_tmp918) && al_truthy(__xar_t18_tmp920))) {
-    const h = __xar_t18_tmp919;
+  if ((al_truthy(__xar_t18_tmp927) && al_truthy(__xar_t18_tmp929))) {
+    const h = __xar_t18_tmp928;
     return h;
   } else {
     throw new Error("Match failure");
@@ -1016,16 +1016,16 @@ function acr_h2__acrH2RespHeaders(resp) {
 /** Return the :body string from an HTTP/2 response record. */
 /** @param {AcrH2__H2RespMap} resp @returns {string} */
 function acr_h2__acrH2RespBody(resp) {
-  const __xar_t18_tmp917 = resp;
-  const __xar_t18_tmp918 = (__xar_t18_tmp917 instanceof Map);
-  const __xar_t18_tmp919 = (al_truthy(__xar_t18_tmp918) ? ((__xar_t18_tmp917).get(sym(":body")) ?? null) : null);
-  const __xar_t18_tmp920 = (
-    al_truthy(__xar_t18_tmp918)
-      ? ((__xar_t18_tmp919 === null) ? (__xar_t18_tmp917).has(sym(":body")) : true)
+  const __xar_t18_tmp926 = resp;
+  const __xar_t18_tmp927 = (__xar_t18_tmp926 instanceof Map);
+  const __xar_t18_tmp928 = (al_truthy(__xar_t18_tmp927) ? ((__xar_t18_tmp926).get(sym(":body")) ?? null) : null);
+  const __xar_t18_tmp929 = (
+    al_truthy(__xar_t18_tmp927)
+      ? ((__xar_t18_tmp928 === null) ? (__xar_t18_tmp926).has(sym(":body")) : true)
       : null
   );
-  if ((al_truthy(__xar_t18_tmp918) && al_truthy(__xar_t18_tmp920))) {
-    const b = __xar_t18_tmp919;
+  if ((al_truthy(__xar_t18_tmp927) && al_truthy(__xar_t18_tmp929))) {
+    const b = __xar_t18_tmp928;
     return b;
   } else {
     throw new Error("Match failure");
@@ -1035,16 +1035,16 @@ function acr_h2__acrH2RespBody(resp) {
 /** Return the request trailer fields (kept apart from :headers so trailers never override them). */
 /** @param {AcrH2__H2ReqMap} req @returns {ReadonlyMap<string, string>} */
 function acr_h2__acrH2ReqTrailers(req) {
-  const __xar_t18_tmp917 = req;
-  const __xar_t18_tmp918 = (__xar_t18_tmp917 instanceof Map);
-  const __xar_t18_tmp919 = (al_truthy(__xar_t18_tmp918) ? ((__xar_t18_tmp917).get(sym(":trailers")) ?? null) : null);
-  const __xar_t18_tmp920 = (
-    al_truthy(__xar_t18_tmp918)
-      ? ((__xar_t18_tmp919 === null) ? (__xar_t18_tmp917).has(sym(":trailers")) : true)
+  const __xar_t18_tmp926 = req;
+  const __xar_t18_tmp927 = (__xar_t18_tmp926 instanceof Map);
+  const __xar_t18_tmp928 = (al_truthy(__xar_t18_tmp927) ? ((__xar_t18_tmp926).get(sym(":trailers")) ?? null) : null);
+  const __xar_t18_tmp929 = (
+    al_truthy(__xar_t18_tmp927)
+      ? ((__xar_t18_tmp928 === null) ? (__xar_t18_tmp926).has(sym(":trailers")) : true)
       : null
   );
-  if ((al_truthy(__xar_t18_tmp918) && al_truthy(__xar_t18_tmp920))) {
-    const tr = __xar_t18_tmp919;
+  if ((al_truthy(__xar_t18_tmp927) && al_truthy(__xar_t18_tmp929))) {
+    const tr = __xar_t18_tmp928;
     return tr;
   } else {
     throw new Error("Match failure");
@@ -1163,36 +1163,36 @@ function acr_h2__writerEmitEvs(ws, evs) {
     const ev = head(evs);
     if ((ev < 0n)) {
       {
-        const __xar_t18_tmp917 = so;
-        if ((__xar_t18_tmp917 === null)) {
+        const __xar_t18_tmp926 = so;
+        if ((__xar_t18_tmp926 === null)) {
           null;
         } else {
-          const s = __xar_t18_tmp917;
+          const s = __xar_t18_tmp926;
           send(s, h2srvctlack());
         }
       }
-      const __xar_t18_tmp917 = co;
-      if ((__xar_t18_tmp917 === null)) {
+      const __xar_t18_tmp926 = co;
+      if ((__xar_t18_tmp926 === null)) {
         null;
       } else {
-        const c = __xar_t18_tmp917;
+        const c = __xar_t18_tmp926;
         send(c, AcrH2__H2CliCtlAck());
       }
     } else {
       {
-        const __xar_t18_tmp917 = so;
-        if ((__xar_t18_tmp917 === null)) {
+        const __xar_t18_tmp926 = so;
+        if ((__xar_t18_tmp926 === null)) {
           null;
         } else {
-          const s = __xar_t18_tmp917;
+          const s = __xar_t18_tmp926;
           send(s, h2srvwriterev(al_wrap(al_div(ev, 2n)), (ev & 1n)));
         }
       }
-      const __xar_t18_tmp917 = co;
-      if ((__xar_t18_tmp917 === null)) {
+      const __xar_t18_tmp926 = co;
+      if ((__xar_t18_tmp926 === null)) {
         null;
       } else {
-        const c = __xar_t18_tmp917;
+        const c = __xar_t18_tmp926;
         send(c, AcrH2__H2CliWriterEv(al_wrap(al_div(ev, 2n)), (ev & 1n)));
       }
     }
@@ -1484,21 +1484,33 @@ function acr_h2__writerWindowUpdate(ws, sid, inc) {
 }
 
 /**
- * Apply peer SETTINGS to the writer, failing closed with GOAWAY(FLOW_CONTROL_ERROR) when the
- * INITIAL_WINDOW_SIZE delta pushes any open stream window above 2^31 - 1.
+ * Apply peer SETTINGS to the writer, failing closed with GOAWAY(FLOW_CONTROL_ERROR) when any
+ * INITIAL_WINDOW_SIZE entry (including intermediate duplicates) pushes a stream window above 2^31 - 1.
  */
 // local
-/** @param {AcrH2__H2WState} ws @param {bigint} mf @param {bigint} iw @param {bigint} ht @caps (!io !actors) @returns {AcrH2__H2WState} */
-function acr_h2__writerPeerSettings(ws, mf, iw, ht) {
+/** @param {AcrH2__H2WState} ws @param {bigint} mf @param {bigint} iw @param {bigint} ht @param {bigint} minHt @param {bigint} peakIw @caps (!io !actors) @returns {AcrH2__H2WState} */
+function acr_h2__writerPeerSettings(ws, mf, iw, ht, minHt, peakIw) {
   if (al_truthy(acr_h2__h2wstateClosed(ws))) {
     return ws;
   } else {
-    const delta = al_wrap((iw - acr_h2__h2wstatePeerInitWin(ws)));
+    const oldIw = acr_h2__h2wstatePeerInitWin(ws);
     const sw0 = acr_h2__h2wstateSwins(ws);
-    const sw1 = ((delta === 0n) ? sw0 : adjustStreamWins(sw0, mapKeys(sw0), delta));
+    const ks = mapKeys(sw0);
+    const peakOvf = (
+      (peakIw > iw)
+        ? (
+          (peakIw > oldIw)
+            ? streamWinsOverflowP(adjustStreamWins(sw0, ks, al_wrap((peakIw - oldIw))), ks)
+            : null
+        )
+        : null
+    );
+    const delta = al_wrap((iw - oldIw));
+    const sw1 = ((delta === 0n) ? sw0 : adjustStreamWins(sw0, ks, delta));
+    const hp1 = acr_h2__acrH2HpackSetProtoMax(acr_h2__acrH2HpackSetProtoMax(acr_h2__h2wstateHpack(ws), minHt), ht);
     const ws1 = acr_h2__makeH2wstate(
       acr_h2__h2wstateTr(ws),
-      acr_h2__acrH2HpackSetProtoMax(acr_h2__h2wstateHpack(ws), ht),
+      hp1,
       acr_h2__h2wstateConnWin(ws),
       iw,
       mf,
@@ -1510,7 +1522,7 @@ function acr_h2__writerPeerSettings(ws, mf, iw, ht) {
       acr_h2__h2wstateOut(ws),
       null
     );
-    if (al_truthy(streamWinsOverflowP(sw1, mapKeys(sw1)))) {
+    if ((al_truthy(peakOvf) || al_truthy(streamWinsOverflowP(sw1, ks)))) {
       return acr_h2__writerClose(acr_h2__writerWrite(ws1, acr_h2__acrH2FrameGoaway(0n, 3n, "initial window size overflow")), 5000n);
     } else {
       return acr_h2__drainPendingAll(ws1);
@@ -1578,7 +1590,7 @@ function acr_h2__h2WriterLoop(ws) {
       return acr_h2__h2WriterLoop(acr_h2__writerWindowUpdate(ws, sid, inc));
     }
     if (false) {
-      return acr_h2__h2WriterLoop(acr_h2__writerPeerSettings(ws, newMaxFrame, newInitWin, newHdrTbl));
+      return acr_h2__h2WriterLoop(acr_h2__writerPeerSettings(ws, newMaxFrame, newInitWin, newHdrTbl, minHt, peakIw));
     }
     if (false) {
       return acr_h2__h2WriterLoop(acr_h2__writerDropStream(ws, sid));
@@ -1632,11 +1644,11 @@ function acr_h2__readFrameFromTransport(tr, buf, maxFrame) {
       }
       if (false) {
         const frame = acr_h2__makeH2frame(ftype, flags, sid, payload);
-        const __xar_t18_tmp917 = hp.validateH2Frame(frame);
-        if ((__xar_t18_tmp917 === null)) {
+        const __xar_t18_tmp926 = hp.validateH2Frame(frame);
+        if ((__xar_t18_tmp926 === null)) {
           return makeReadframeres(sym("ok"), frame, 0n, "", buf2);
         } else {
-          const verr = __xar_t18_tmp917;
+          const verr = __xar_t18_tmp926;
           return makeReadframeres(sym("err"), null, head(verr), tail(verr), "");
         }
       }
@@ -1709,32 +1721,32 @@ function acr_h2__h2SrvReaderLoop(tr, buf, maxFrame, coord, credits) {
 // local
 /** @param {((a0: AcrH2__H2ReqMap) => AcrH2__H2RespMap)} handler @param {Pid<H2writercmd>} writer @param {Pid<H2srvcoordmsg>} coord @param {bigint} sid @param {AcrH2__H2ReqMap} req @caps (!io !actors !e) @returns {boolean} */
 function acr_h2__srvWorkerRun(handler, writer, coord, sid, req) {
-  const __xar_t18_tmp917 = handler(req);
-  const __xar_t18_tmp918 = (__xar_t18_tmp917 instanceof Map);
-  const __xar_t18_tmp919 = (al_truthy(__xar_t18_tmp918) ? ((__xar_t18_tmp917).get(sym(":status")) ?? null) : null);
-  const __xar_t18_tmp920 = (
-    al_truthy(__xar_t18_tmp918)
-      ? ((__xar_t18_tmp919 === null) ? (__xar_t18_tmp917).has(sym(":status")) : true)
+  const __xar_t18_tmp926 = handler(req);
+  const __xar_t18_tmp927 = (__xar_t18_tmp926 instanceof Map);
+  const __xar_t18_tmp928 = (al_truthy(__xar_t18_tmp927) ? ((__xar_t18_tmp926).get(sym(":status")) ?? null) : null);
+  const __xar_t18_tmp929 = (
+    al_truthy(__xar_t18_tmp927)
+      ? ((__xar_t18_tmp928 === null) ? (__xar_t18_tmp926).has(sym(":status")) : true)
       : null
   );
-  const __xar_t18_tmp921 = (al_truthy(__xar_t18_tmp918) ? __xar_t18_tmp920 : null);
-  const __xar_t18_tmp922 = (al_truthy(__xar_t18_tmp921) ? ((__xar_t18_tmp917).get(sym(":headers")) ?? null) : null);
-  const __xar_t18_tmp923 = (
-    al_truthy(__xar_t18_tmp921)
-      ? ((__xar_t18_tmp922 === null) ? (__xar_t18_tmp917).has(sym(":headers")) : true)
+  const __xar_t18_tmp930 = (al_truthy(__xar_t18_tmp927) ? __xar_t18_tmp929 : null);
+  const __xar_t18_tmp931 = (al_truthy(__xar_t18_tmp930) ? ((__xar_t18_tmp926).get(sym(":headers")) ?? null) : null);
+  const __xar_t18_tmp932 = (
+    al_truthy(__xar_t18_tmp930)
+      ? ((__xar_t18_tmp931 === null) ? (__xar_t18_tmp926).has(sym(":headers")) : true)
       : null
   );
-  const __xar_t18_tmp924 = (al_truthy(__xar_t18_tmp921) ? __xar_t18_tmp923 : null);
-  const __xar_t18_tmp925 = (al_truthy(__xar_t18_tmp924) ? ((__xar_t18_tmp917).get(sym(":body")) ?? null) : null);
-  const __xar_t18_tmp926 = (
-    al_truthy(__xar_t18_tmp924)
-      ? ((__xar_t18_tmp925 === null) ? (__xar_t18_tmp917).has(sym(":body")) : true)
+  const __xar_t18_tmp933 = (al_truthy(__xar_t18_tmp930) ? __xar_t18_tmp932 : null);
+  const __xar_t18_tmp934 = (al_truthy(__xar_t18_tmp933) ? ((__xar_t18_tmp926).get(sym(":body")) ?? null) : null);
+  const __xar_t18_tmp935 = (
+    al_truthy(__xar_t18_tmp933)
+      ? ((__xar_t18_tmp934 === null) ? (__xar_t18_tmp926).has(sym(":body")) : true)
       : null
   );
-  if ((al_truthy(__xar_t18_tmp924) && al_truthy(__xar_t18_tmp926))) {
-    const status = __xar_t18_tmp919;
-    const hdrs = __xar_t18_tmp922;
-    const body = __xar_t18_tmp925;
+  if ((al_truthy(__xar_t18_tmp933) && al_truthy(__xar_t18_tmp935))) {
+    const status = __xar_t18_tmp928;
+    const hdrs = __xar_t18_tmp931;
+    const body = __xar_t18_tmp934;
     send(coord, h2srvworkerdone(sid, self(), srvSmallJobP(acr_h2__acrH2ReqBody(req), body)));
     srvSendResp(writer, sid, status, hdrs, body);
     return true;
@@ -1809,11 +1821,11 @@ function acr_h2__spawnSrvWorker(handler, writer) {
 /** @param {H2srvstate} ss @param {bigint} sid @param {string} method @param {string} path @param {string} scheme @param {string} authority @param {ReadonlyMap<string, string>} headers @param {ReadonlyMap<string, string>} trailers @param {string} body @param {((a0: AcrH2__H2ReqMap) => AcrH2__H2RespMap)} handler @caps (!io !actors !e) @returns {H2srvstate} */
 function acr_h2__srvDispatch(ss, sid, method, path, scheme, authority, headers, trailers, body, handler) {
   const w = (() => {
-    const __xar_t18_tmp917 = srvWorkerTake(ss);
-    if ((__xar_t18_tmp917 === null)) {
+    const __xar_t18_tmp926 = srvWorkerTake(ss);
+    if ((__xar_t18_tmp926 === null)) {
       return acr_h2__spawnSrvWorker(handler, h2srvstateWriter(ss));
     } else {
-      const pooled = __xar_t18_tmp917;
+      const pooled = __xar_t18_tmp926;
       return pooled;
     }
   })();
@@ -2160,22 +2172,22 @@ function acr_h2__h2SrvCoordLoop(ss, tr, handler) {
     return sym("proto-err");
   }
   if (false) {
-    const __xar_t18_tmp917 = srvCheckWriterFlood(srvApplyWriterEv(ss, sid, kind));
-    if ((__xar_t18_tmp917 === null)) {
+    const __xar_t18_tmp926 = srvCheckWriterFlood(srvApplyWriterEv(ss, sid, kind));
+    if ((__xar_t18_tmp926 === null)) {
       srvStopWorkers(ss);
       return sym("closed");
     } else {
-      const r = __xar_t18_tmp917;
+      const r = __xar_t18_tmp926;
       return acr_h2__h2SrvCoordLoop(r, tr, handler);
     }
   }
   if (false) {
-    const __xar_t18_tmp917 = srvCheckWriterFlood(srvApplyWriterEvs(ss, evs));
-    if ((__xar_t18_tmp917 === null)) {
+    const __xar_t18_tmp926 = srvCheckWriterFlood(srvApplyWriterEvs(ss, evs));
+    if ((__xar_t18_tmp926 === null)) {
       srvStopWorkers(ss);
       return sym("closed");
     } else {
-      const r = __xar_t18_tmp917;
+      const r = __xar_t18_tmp926;
       return acr_h2__h2SrvCoordLoop(r, tr, handler);
     }
   }
@@ -2195,12 +2207,12 @@ function acr_h2__h2SrvCoordLoop(ss, tr, handler) {
     return acr_h2__h2SrvCoordLoop(srvWorkerIdleExit(ss, w), tr, handler);
   }
   if (false) {
-    const __xar_t18_tmp917 = acr_h2__srvOnFrame(ss, frame, handler);
-    if ((__xar_t18_tmp917 === null)) {
+    const __xar_t18_tmp926 = acr_h2__srvOnFrame(ss, frame, handler);
+    if ((__xar_t18_tmp926 === null)) {
       srvStopWorkers(ss);
       return sym("closed");
     } else {
-      const r = __xar_t18_tmp917;
+      const r = __xar_t18_tmp926;
       return acr_h2__h2SrvCoordLoop(srvGrantCredit(r), tr, handler);
     }
   }
@@ -2339,11 +2351,11 @@ function acr_h2__h2SrvMgrLoop(handler, lfd, maxBody, maxStreams, acc, conns) {
 /** Start a multiplexed HTTP/2 (h2c) server with explicit max request body and max concurrent streams. */
 /** @param {bigint} port @param {((a0: AcrH2__H2ReqMap) => AcrH2__H2RespMap)} handler @param {bigint} maxBody @param {bigint} maxStreams @caps (!io !actors !e) @returns {(AcrH2__H2Server | null)} */
 function acr_h2__acrH2StartOpts(port, handler, maxBody, maxStreams) {
-  const __xar_t18_tmp917 = net.acrTcpListenOpt(port);
-  if ((__xar_t18_tmp917 === null)) {
+  const __xar_t18_tmp926 = net.acrTcpListenOpt(port);
+  if ((__xar_t18_tmp926 === null)) {
     return null;
   } else {
-    const lp = __xar_t18_tmp917;
+    const lp = __xar_t18_tmp926;
     const lfd = head(lp);
     const bport = tail(lp);
     const mgr = spawn(
@@ -2443,11 +2455,11 @@ function acr_h2__failAllPingWaiters(waiters, ks, cself) {
   } else {
     const w = (waiters.get(head(ks)) ?? null);
     {
-      const __xar_t18_tmp917 = acr_h2__h2pingwaitReplyTo(w);
-      if ((__xar_t18_tmp917 === null)) {
+      const __xar_t18_tmp926 = acr_h2__h2pingwaitReplyTo(w);
+      if ((__xar_t18_tmp926 === null)) {
         null;
       } else {
-        const rt = __xar_t18_tmp917;
+        const rt = __xar_t18_tmp926;
         send(rt, AcrH2__H2PingAns(cself, acr_h2__h2pingwaitToken(w), null));
       }
     }
@@ -2520,11 +2532,11 @@ function acr_h2__cliCtlEmit(cs, wire) {
 // local
 /** @param {AcrH2__H2CliState} cs @param {string} wire @caps !actors @returns {(AcrH2__H2CliState | null)} */
 function acr_h2__cliSendCtl(cs, wire) {
-  const __xar_t18_tmp917 = acr_h2__cliCtlReserve(cs);
-  if ((__xar_t18_tmp917 === null)) {
+  const __xar_t18_tmp926 = acr_h2__cliCtlReserve(cs);
+  if ((__xar_t18_tmp926 === null)) {
     return null;
   } else {
-    const res = __xar_t18_tmp917;
+    const res = __xar_t18_tmp926;
     return acr_h2__cliCtlEmit(res, wire);
   }
 }
@@ -2845,34 +2857,41 @@ function acr_h2__cliOnData(cs, frame) {
 // local
 /** @param {AcrH2__H2CliState} cs @param {string} payload @caps !actors @returns {(AcrH2__H2CliState | null)} */
 function acr_h2__cliOnSettings(cs, payload) {
-  const sv = hp.parseSettingsLoop(
+  const ht0 = acr_h2__h2clistatePeerHdrTbl(cs);
+  const iw0 = acr_h2__h2clistatePeerInitWin(cs);
+  const sv = hp.parseSettingsForRole(
     payload,
     0n,
     al_len(payload),
     hp.makeH2settingsvals(
       true,
       0n,
-      acr_h2__h2clistatePeerHdrTbl(cs),
-      acr_h2__h2clistatePeerInitWin(cs),
+      ht0,
+      iw0,
       acr_h2__h2clistatePeerMaxFrame(cs),
-      acr_h2__h2clistatePeerMaxStreams(cs)
-    )
+      acr_h2__h2clistatePeerMaxStreams(cs),
+      ht0,
+      iw0
+    ),
+    true
   );
   if ((!al_truthy(hp.h2settingsvalsOk(sv)))) {
     return acr_h2__cliFatal(cs, hp.h2settingsvalsErrCode(sv), "invalid peer SETTINGS");
   } else {
-    const __xar_t18_tmp917 = acr_h2__cliCtlReserve(cs);
-    if ((__xar_t18_tmp917 === null)) {
+    const __xar_t18_tmp926 = acr_h2__cliCtlReserve(cs);
+    if ((__xar_t18_tmp926 === null)) {
       return null;
     } else {
-      const acked = __xar_t18_tmp917;
+      const acked = __xar_t18_tmp926;
       const writer = acr_h2__h2clistateWriter(acked);
       send(
         writer,
         h2wpeersettings(
           hp.h2settingsvalsMaxFrame(sv),
           hp.h2settingsvalsInitWin(sv),
-          hp.h2settingsvalsHdrTbl(sv)
+          hp.h2settingsvalsHdrTbl(sv),
+          hp.h2settingsvalsMinHdrTbl(sv),
+          hp.h2settingsvalsPeakInitWin(sv)
         )
       );
       acr_h2__cliCtlEmit(acked, acr_h2__acrH2FrameSettingsAck());
@@ -2940,11 +2959,11 @@ function acr_h2__cliOnPing(cs, flags, payload) {
   } else {
     const w = (pings.get(payload) ?? null);
     {
-      const __xar_t18_tmp917 = acr_h2__h2pingwaitReplyTo(w);
-      if ((__xar_t18_tmp917 === null)) {
+      const __xar_t18_tmp926 = acr_h2__h2pingwaitReplyTo(w);
+      if ((__xar_t18_tmp926 === null)) {
         null;
       } else {
-        const rt = __xar_t18_tmp917;
+        const rt = __xar_t18_tmp926;
         send(rt, AcrH2__H2PingAns(self(), acr_h2__h2pingwaitToken(w), payload));
       }
     }
@@ -3240,11 +3259,11 @@ function acr_h2__h2CliCoordLoop(cs) {
   }
   if ((__xar_msg !== null && typeof __xar_msg === "object" && __xar_msg.tag === "AcrH2__H2CliInFrame")) {
     const frame = __xar_msg.frame;
-    const __xar_t18_tmp917 = acr_h2__cliOnFrame(cs, frame);
-    if ((__xar_t18_tmp917 === null)) {
+    const __xar_t18_tmp926 = acr_h2__cliOnFrame(cs, frame);
+    if ((__xar_t18_tmp926 === null)) {
       return sym("closed");
     } else {
-      const r = __xar_t18_tmp917;
+      const r = __xar_t18_tmp926;
       return acr_h2__h2CliCoordLoop(acr_h2__cliGrantCredit(r));
     }
   }
@@ -3336,11 +3355,11 @@ function acr_h2__acrH2ConnectTransport(tr, authority, scheme) {
 /** Connect a cleartext HTTP/2 (h2c) client to host:port with an explicit response body bound. */
 /** @param {string} host @param {bigint} port @param {bigint} maxBody @caps (!io !actors) @returns {(AcrH2__H2Client | null)} */
 function acr_h2__acrH2ConnectOpts(host, port, maxBody) {
-  const __xar_t18_tmp917 = net.acrTcpConnectOpt(host, port, 10000n);
-  if ((__xar_t18_tmp917 === null)) {
+  const __xar_t18_tmp926 = net.acrTcpConnectOpt(host, port, 10000n);
+  if ((__xar_t18_tmp926 === null)) {
     return null;
   } else {
-    const fd = __xar_t18_tmp917;
+    const fd = __xar_t18_tmp926;
     return acr_h2__acrH2ConnectTransportOpts(acr_h2__acrH2TcpTransport(fd), (host + ":" + al_str(port)), "http", maxBody);
   }
 }

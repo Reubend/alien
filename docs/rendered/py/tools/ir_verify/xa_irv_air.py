@@ -3303,29 +3303,22 @@ def xav_air_v_typing_err(dsts: XaiStrPairList, op: str, args, val_ty: XaiStrStrM
     elif (al_equal(op, "v.pack") or al_equal(op, "v.packh")):
         t0 = xav_air_opnd_ty(xav_air_nth_opnd(rem, 0), val_ty)
         t1 = xav_air_opnd_ty(xav_air_nth_opnd(rem, 1), val_ty)
-        d_ok = (
-            pairp(dsts) and
-            (
-                al_bool((tail(dsts) is None)) and
-                (
-                    stringp(mty) and
-                    (
-                        al_equal(d0, mty) and
-                        (al_equal(d0, "vec:f64:2") or (al_equal(op, "v.pack") and al_equal(d0, "vec:f64:4")))
-                    )
-                )
-            )
-        )
-        l_ok = ((al_equal(t0, "vec:f64:2") and al_equal(t1, "vec:f64:2")) if (al_equal(op, "v.packh") or al_equal(d0, "vec:f64:4")) else (
-            (al_equal(t0, "f64") and al_equal(t1, "f64")) or
-            (al_equal(t0, "vec:f64:2") and al_equal(t1, "vec:f64:2"))
-        ))
-        if (not al_truthy(d_ok)):
-            return (op + " must produce (vec f64 2|4) matching leading (type T)")
-        elif (not al_truthy(l_ok)):
-            return (op + " operand type mismatch")
+        if (not (stringp(mty) and
+            (al_equal(mty, "vec:f64:2") or (al_equal(op, "v.pack") and al_equal(mty, "vec:f64:4"))))):
+            return (op + " needs a leading (type (vec f64 2|4))")
+        elif (not (pairp(dsts) and (tail(dsts) is None) and al_equal(d0, mty))):
+            return (op + " needs one destination matching its (type T)")
+        elif (al_equal(op, "v.packh") or al_equal(mty, "vec:f64:4")):
+            if (al_equal(t0, "vec:f64:2") and al_equal(t1, "vec:f64:2")):
+                return None
+            else:
+                return (op + " requires two (vec f64 2) operands")
         else:
-            return None
+            if ((al_equal(t0, "f64") and al_equal(t1, "f64")) or
+                (al_equal(t0, "vec:f64:2") and al_equal(t1, "vec:f64:2"))):
+                return None
+            else:
+                return "v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands"
     elif al_equal(op, "v.widen"):
         return al_or(
             xav_air_dst1_err(dsts, "vec", op),

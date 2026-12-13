@@ -832,15 +832,15 @@ All packed SIMD vectors support `len`, `at`, and `put` (with guarded [`rt_fbip_*
 - **[`f64-floor`](../src/xa_air_rt_w1_num.aln#L932):**
   - **Signature:** `(f64-floor x)`
   - **Cap:** `pure`
-  - **Description:** IEEE-754 round toward negative infinity (`roundsd` imm `0x09` on x86-64, `frintm` on AArch64, `f64.floor` on Wasm32). Preserves `-0.0`, infinities, and integer values; quiets signaling NaNs per IEEE-754.
+  - **Description:** IEEE-754 round toward negative infinity (CPUID-gated SSE4.1 `roundsd` imm `0x09` with bit-exact SSE2 fallback on x86-64, overridable via `ALIEN_NO_SSE41=1`; `frintm` on AArch64; `f64.floor` on Wasm32). Preserves `-0.0`, infinities, and integer values; quiets signaling NaNs per IEEE-754.
 - **[`f64-ceil`](../src/xa_air_rt_w1_num.aln#L937):**
   - **Signature:** `(f64-ceil x)`
   - **Cap:** `pure`
-  - **Description:** IEEE-754 round toward positive infinity (`roundsd` imm `0x0A` on x86-64, `frintp` on AArch64, `f64.ceil` on Wasm32). Preserves `-0.0`, infinities, and integer values; quiets signaling NaNs per IEEE-754.
+  - **Description:** IEEE-754 round toward positive infinity (CPUID-gated SSE4.1 `roundsd` imm `0x0A` with bit-exact SSE2 fallback on x86-64, overridable via `ALIEN_NO_SSE41=1`; `frintp` on AArch64; `f64.ceil` on Wasm32). Preserves `-0.0`, infinities, and integer values; quiets signaling NaNs per IEEE-754.
 - **[`f64-trunc`](../src/xa_air_rt_w1_num.aln#L942):**
   - **Signature:** `(f64-trunc x)`
   - **Cap:** `pure`
-  - **Description:** IEEE-754 round toward zero (`roundsd` imm `0x0B` on x86-64, `frintz` on AArch64, `f64.trunc` on Wasm32). Preserves `-0.0`, infinities, and integer values; quiets signaling NaNs per IEEE-754.
+  - **Description:** IEEE-754 round toward zero (CPUID-gated SSE4.1 `roundsd` imm `0x0B` with bit-exact SSE2 fallback on x86-64, overridable via `ALIEN_NO_SSE41=1`; `frintz` on AArch64; `f64.trunc` on Wasm32). Preserves `-0.0`, infinities, and integer values; quiets signaling NaNs per IEEE-754.
 
 Explicit fused arithmetic and half-precision conversions are pure (`--caps none`) and can be used as first-class functions:
 

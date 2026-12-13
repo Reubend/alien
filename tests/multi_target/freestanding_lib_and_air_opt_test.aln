@@ -2678,6 +2678,50 @@
       (progn (print "[PASS] Swing 152B nnz/peephole regressions: nz-sel + nz-xor + nz-six + peep-pin(imul $0x21) + swap-pin + Wasm32 LispError prefix (x64+w32)") 0)
       (progn (print-err (cat "[FAIL] Swing 152B nnz/peephole regressions: x64=" (str (at rx 0)) " imul=" (str has-imul) " w32=" (str (at rn 0)) " " (at rn 2))) 1))))
 
+;; Verify CPUID-gated SSE4.1 f64-floor/ceil/trunc matches ALIEN_NO_SSE41=1 SSE2 fallback bit-for-bit across
+;; -O1, -O2 (--verify-ir), and GC64K (including sNaN bit-51 quieting) and is declined by x86-64 --freestanding.
+(def- run-sse41-f64-round-gate-tests ((work str)) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((f-o1 (cat work "/f64r_o1")) (f-o2 (cat work "/f64r_o2")) (f-gc (cat work "/f64r_gc"))
+         (f-bp (cat work "/f64r_bp.aln")) (f-bpb (cat work "/f64r_bp"))
+         (f-fs (cat work "/f64r_fs.aln")) (f-fso (cat work "/f64r_fs.o"))
+         (bp-src (cat
+                   "(def- row ((x f64)) -> str\n"
+                   "  (cat (str (f64->bits (f64-floor x))) \",\" (str (f64->bits (f64-ceil x))) \",\" (str (f64->bits (f64-trunc x)))))\n"
+                   "(def- rows ((xs (list f64)) (acc (list str))) -> (list str)\n"
+                   "  (if (null xs) (reverse acc) (rows (cdr xs) (cons (row (car xs)) acc))))\n"
+                   "(def main () -> str\n"
+                   "  (string-join (rows (list 0.0 (bits->f64 9223372036854775808) (bits->f64 1) (bits->f64 9223372036854775809)\n"
+                   "    0.5 -0.5 0.75 -0.75 2251799813685248.5 -2251799813685248.5 4503599627370495.5 -4503599627370495.5\n"
+                   "    4503599627370496.0 -4503599627370496.0 (f64/ 1.0 0.0) (f64/ -1.0 0.0)\n"
+                   "    (bits->f64 9221120237041090561) (bits->f64 18444492273895866369)\n"
+                   "    (bits->f64 9218868437227405313) (bits->f64 18442240474082181121)) nil) \"|\"))\n"))
+         (fs-src "(export-c \"fs_fl\" fs-fl ((x f64)) -> f64)\n(def fs-fl ((x f64)) -> f64 (f64-floor x))\n")
+         (_ (write-file f-bp bp-src)) (_ (write-file f-fs fs-src))
+         (c1 (sh/exec-cmd (list "build/alien" "-O1" "--verify-ir" "--file" "tests/regress/f64_round_hw.aln" "--out-elf" f-o1) ""))
+         (c2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" "tests/regress/f64_round_hw.aln" "--out-elf" f-o2) ""))
+         (c3 (sh/exec-cmd (list "build/alien" "-O2" "--gc-size" "65536" "--file" "tests/regress/f64_round_hw.aln" "--out-elf" f-gc) ""))
+         (cb (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--strict-types" "--caps" "none" "--file" f-bp "--out-elf" f-bpb) ""))
+         (cf (sh/exec-cmd (list "build/alien" "-O2" "--target" "x86-64-linux" "--lib" "--freestanding" "--out-obj" f-fso "--file" f-fs) ""))
+         (no-s41 (list (cons "ALIEN_NO_SSE41" "1")))
+         (h1 (if (fx= (at c1 0) 0) (sh/exec-in-dir "." nil (list f-o1 "--call" "main") "") c1))
+         (s1 (if (fx= (at c1 0) 0) (sh/exec-in-dir "." no-s41 (list f-o1 "--call" "main") "") c1))
+         (h2 (if (fx= (at c2 0) 0) (sh/exec-in-dir "." nil (list f-o2 "--call" "main") "") c2))
+         (s2 (if (fx= (at c2 0) 0) (sh/exec-in-dir "." no-s41 (list f-o2 "--call" "main") "") c2))
+         (h3 (if (fx= (at c3 0) 0) (sh/exec-in-dir "." nil (list f-gc "--call" "main") "") c3))
+         (s3 (if (fx= (at c3 0) 0) (sh/exec-in-dir "." no-s41 (list f-gc "--call" "main") "") c3))
+         (hb (if (fx= (at cb 0) 0) (sh/exec-in-dir "." nil (list f-bpb "--call" "main" "--raw") "") cb))
+         (sb (if (fx= (at cb 0) 0) (sh/exec-in-dir "." no-s41 (list f-bpb "--call" "main" "--raw") "") cb))
+         (want "\"F64_ROUND_HW_OK\"")
+         (ok (and (fx= (at c1 0) 0) (fx= (at c2 0) 0) (fx= (at c3 0) 0) (fx= (at cb 0) 0) (not (fx= (at cf 0) 0))
+                  (fx= (at h1 0) 0) (equal (s/trim (at h1 1)) want) (fx= (at s1 0) 0) (equal (s/trim (at s1 1)) want)
+                  (fx= (at h2 0) 0) (equal (s/trim (at h2 1)) want) (fx= (at s2 0) 0) (equal (s/trim (at s2 1)) want)
+                  (fx= (at h3 0) 0) (equal (s/trim (at h3 1)) want) (fx= (at s3 0) 0) (equal (s/trim (at s3 1)) want)
+                  (fx= (at hb 0) 0) (fx= (at sb 0) 0) (equal (at hb 1) (at sb 1)))))
+    (if ok
+      (progn (print "[PASS] SSE4.1 f64-floor/ceil/trunc CPUID gate: O1/O2/GC64K + 20-vec raw-bit HW==ALIEN_NO_SSE41=1 + freestanding decline") 0)
+      (progn (print-err (cat "[FAIL] SSE4.1 f64-floor/ceil/trunc CPUID gate: c=" (str (list (at c1 0) (at c2 0) (at c3 0) (at cb 0) (at cf 0)))
+                             " h1=" (s/trim (at h1 1)) " s1=" (s/trim (at s1 1)) " eq=" (str (equal (at hb 1) (at sb 1))))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -2718,7 +2762,8 @@
          (raw23 (run-air-verify-and-r7m-regress-tests work))
          (raw24 (run-awfy-r16-soundness-tests work))
          (rnnz (run-nnz-regress-tests work))
+         (rs41 (run-sse41-f64-round-gate-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 rnnz))))))))))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz rs41)))))))))))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))

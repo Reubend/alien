@@ -1,16 +1,16 @@
 % [Alien pure view (erlang) | 90 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_m4b_tramp_start_prefix_ir_opts/2, xa_air_m4b_tramp_start_prefix_ir/1, xa_air_m4b_tramp_start_prefix_ir_a/1, xa_air_m4b_tramp_start_prefix_ir_b_opts/2, xa_air_m4b_tramp_start_prefix_ir_b/1, xa_air_m4b_tramp_start_custom_ir/1, xa_air_m4b_tramp_start_generic_ir/1, xa_air_m4b_tramp_start_exit_ir/1, xa_air_m4b_tramp_cli_helpers_ir_opts/2, xa_air_m4b_tramp_cli_helpers_ir/1, xa_air_m4b_tramp_cli_helpers_ir_a/1, xa_air_m4b_tramp_cli_helpers_ir_b/1, xa_air_m4b_tramp_cli_helpers_ir_c/1, xa_air_m4b_tramp_cli_call_ir/1, xa_air_m4b_tramp_cli_call_ir_a/1, xa_air_m4b_tramp_cli_call_ir_b/1, xa_air_m4b_tramp_cli_call_ir_c/1, xa_air_m4b_tramp_cli_call_ir_d/1, xa_air_m4b_tramp_cli_call_ir_e/1, xa_air_m4b_tramp_cli_call_ir_f/1, xa_air_m4b_tramp_cli_call_ir_g/1, xa_air_m4b_tramp_clo_ir_shaken/6, xa_air_m4b_tramp_clo_ir_opts/2, xa_air_m4b_tramp_clo_ir_core_a/1, xa_air_m4b_tramp_clo_ir_opts_a/1, xa_air_m4b_tramp_clo_ir_opts_b/1, xa_air_m4b_tramp_clo_ir/1, xa_air_m4b_tramp_try_unwind_ir/1, xa_air_m4b_tramp_try_unwind_ir_opts_acc/2, xa_air_m4b_tramp_try_unwind_ir_opts/2, xa_air_m4b_tramp_try_ir_a/1, xa_air_m4b_tramp_try_ffi_save/2, xa_air_m4b_tramp_try_ir_b/1, xa_air_m4b_tramp_try_ffi_unwind/2, xa_air_m4b_tramp_try_ir_c/1, xa_air_m4b_drop_n/2, xa_air_m4b_patch_r15_try_loop/2, xa_air_m4b_tramp_catch_only_ir_td/2, xa_air_m4b_tramp_try_unwind_ir_td/3, xa_air_m4b_tramp_par_sb_ir_td/3, xa_air_m4b_tramp_par_sb_ir_opts/2, xa_air_m4b_tramp_par_sb_ir/1, xa_air_m4b_tramp_par_sb_ir_a/1, xa_air_m4b_tramp_par_sb_ir_b/1, xa_air_m4b_tramp_par_sb_ir_c/1, xa_air_m4b_tramp_shani_only_ir/1, xa_air_m4b_tramp_shani_ir/1, xa_air_m4b_tramp_clone_only_ir/1, xa_air_m4b_tramp_sblj_raw_ir/2, xa_air_m4b_tramp_par_sb_ir_shaken/6, xa_air_m4b_trampoline_ir_mask/1, xa_air_m4b_trampoline_ir_opts/1, xa_air_m4b_trampoline_ir/0, xa_rt_bmi2_env_key/0, xa_rt_ffi_bmi2_needed_p/1, xa_rt_ffi_bmi2_needed_p_fns/1, xa_rt_ffi_bmi2_maybe_append/2, xa_rt_ffi_bmi2_x64_ir/0, xa_rt_bmi2_probe_key/4, xa_ffi_cstr_leaf_target_p/1, xa_ffi_cstr_ret_ok_p/1, xa_ffi_cstr_ret_fix_p/1, xa_ffi_cstr_sig_ok_p/4, xa_ffi_cstr_leaf_or_scalar/5, xa_ffi_cstr_leaf_tramp_try/5]).
+-export([xa_air_m4b_tramp_start_prefix_ir_opts/3, xa_air_m4b_tramp_start_prefix_ir/1, xa_air_m4b_tramp_start_prefix_ir_a/1, xa_air_m4b_tramp_start_prefix_ir_b_opts/3, xa_air_m4b_tramp_start_prefix_ir_b/1, xa_air_m4b_tramp_start_custom_ir/1, xa_air_m4b_tramp_start_generic_ir/1, xa_air_m4b_tramp_start_exit_ir/1, xa_air_m4b_tramp_cli_helpers_ir_opts/3, xa_air_m4b_tramp_cli_helpers_ir/1, xa_air_m4b_tramp_cli_helpers_ir_a/1, xa_air_m4b_tramp_cli_helpers_ir_b/1, xa_air_m4b_tramp_cli_helpers_ir_c/1, xa_air_m4b_tramp_cli_call_ir/1, xa_air_m4b_tramp_cli_call_ir_a/1, xa_air_m4b_tramp_cli_call_ir_b/1, xa_air_m4b_tramp_cli_call_ir_c/1, xa_air_m4b_tramp_cli_call_ir_d/1, xa_air_m4b_tramp_cli_call_ir_e/1, xa_air_m4b_tramp_cli_call_ir_f/1, xa_air_m4b_tramp_cli_call_ir_g/1, xa_air_m4b_tramp_clo_ir_shaken/6, xa_air_m4b_tramp_clo_ir_opts/2, xa_air_m4b_tramp_clo_ir_core_a/1, xa_air_m4b_tramp_clo_ir_opts_a/1, xa_air_m4b_tramp_clo_ir_opts_b/1, xa_air_m4b_tramp_clo_ir/1, xa_air_m4b_tramp_try_unwind_ir/1, xa_air_m4b_tramp_try_unwind_ir_opts_acc/2, xa_air_m4b_tramp_try_unwind_ir_opts/2, xa_air_m4b_tramp_try_ir_a/1, xa_air_m4b_tramp_try_ffi_save/2, xa_air_m4b_tramp_try_ir_b/1, xa_air_m4b_tramp_try_ffi_unwind/2, xa_air_m4b_tramp_try_ir_c/1, xa_air_m4b_drop_n/2, xa_air_m4b_patch_r15_try_loop/2, xa_air_m4b_tramp_catch_only_ir_td/2, xa_air_m4b_tramp_try_unwind_ir_td/3, xa_air_m4b_tramp_par_sb_ir_td/3, xa_air_m4b_tramp_par_sb_ir_opts/2, xa_air_m4b_tramp_par_sb_ir/1, xa_air_m4b_tramp_par_sb_ir_a/1, xa_air_m4b_tramp_par_sb_ir_b/1, xa_air_m4b_tramp_par_sb_ir_c/1, xa_air_m4b_tramp_shani_only_ir/1, xa_air_m4b_tramp_shani_ir/1, xa_air_m4b_tramp_clone_only_ir/1, xa_air_m4b_tramp_sblj_raw_ir/2, xa_air_m4b_tramp_par_sb_ir_shaken/6, xa_air_m4b_trampoline_ir_mask/1, xa_air_m4b_trampoline_ir_opts/1, xa_air_m4b_trampoline_ir/0, xa_rt_bmi2_env_key/0, xa_rt_ffi_bmi2_needed_p/1, xa_rt_ffi_bmi2_needed_p_fns/1, xa_rt_ffi_bmi2_maybe_append/2, xa_rt_ffi_bmi2_x64_ir/0, xa_rt_bmi2_probe_key/4, xa_ffi_cstr_leaf_target_p/1, xa_ffi_cstr_ret_ok_p/1, xa_ffi_cstr_ret_fix_p/1, xa_ffi_cstr_sig_ok_p/4, xa_ffi_cstr_leaf_or_scalar/5, xa_ffi_cstr_leaf_tramp_try/5]).
 
-%% Set up the native thread/heap and find xa-cli-main in the finished export table (optional `--` list build).
-xa_air_m4b_tramp_start_prefix_ir_opts(DdP, Acc) ->
+%% Set up the native thread/heap and find xa-cli-main in the finished export table (optional `--` list build & SSE4.1 probe).
+xa_air_m4b_tramp_start_prefix_ir_opts(DdP, Sse41P, Acc) ->
     _Th1 = Acc,
     _Th2 = xa_air_m4b_tramp_start_prefix_ir_a(_Th1),
-    xa_air_m4b_tramp_start_prefix_ir_b_opts(DdP, _Th2).
+    xa_air_m4b_tramp_start_prefix_ir_b_opts(DdP, Sse41P, _Th2).
 
 %% Set up the native thread/heap and find xa-cli-main in the finished export table.
 xa_air_m4b_tramp_start_prefix_ir(Acc) ->
-    xa_air_m4b_tramp_start_prefix_ir_opts(true, Acc).
+    xa_air_m4b_tramp_start_prefix_ir_opts(true, true, Acc).
 
 %% Segment A of `xa-air-m4b-tramp-start-prefix-ir`: emits `_start`.
 xa_air_m4b_tramp_start_prefix_ir_a(Acc) ->
@@ -113,7 +113,7 @@ xa_air_m4b_tramp_start_prefix_ir_a(Acc) ->
     ).
 
 %% Segment B of `xa-air-m4b-tramp-start-prefix-ir`: continues `_start` (`.Lm4b_env_nogc` .. `.Lm4b_chk_climain`).
-xa_air_m4b_tramp_start_prefix_ir_b_opts(DdP, Acc) ->
+xa_air_m4b_tramp_start_prefix_ir_b_opts(DdP, Sse41P, Acc) ->
     A0 = xa_asm(
         Acc,
         mov_ri(7, 0),
@@ -178,9 +178,13 @@ xa_air_m4b_tramp_start_prefix_ir_b_opts(DdP, Acc) ->
         call("rt_intern_buf"),
         mov_ripr("rt_val_t", 0)
     ),
-    A1 = case al_truthy(DdP) of
-        true -> xa_asm(A0, call("m4b_parse_cli_dashdash"));
+    A0b = case al_truthy(Sse41P) of
+        true -> xa_asm(A0, call("m4b_detect_sse41"));
         false -> A0
+    end,
+    A1 = case al_truthy(DdP) of
+        true -> xa_asm(A0b, call("m4b_parse_cli_dashdash"));
+        false -> A0b
     end,
     xa_asm(
         A1,
@@ -199,7 +203,7 @@ xa_air_m4b_tramp_start_prefix_ir_b_opts(DdP, Acc) ->
 
 %% Default segment B of `xa-air-m4b-tramp-start-prefix-ir` including `m4b_parse_cli_dashdash`.
 xa_air_m4b_tramp_start_prefix_ir_b(Acc) ->
-    xa_air_m4b_tramp_start_prefix_ir_b_opts(true, Acc).
+    xa_air_m4b_tramp_start_prefix_ir_b_opts(true, true, Acc).
 
 %% Call the custom CLI and preserve its exit status, profiling and GC-stat epilogue.
 xa_air_m4b_tramp_start_custom_ir(Acc) ->
@@ -273,12 +277,14 @@ xa_air_m4b_tramp_start_exit_ir(Acc) ->
     ).
 
 %% Emit M4b low-level startup/CLI helpers with optional `m4b_parse_cli_dashdash` (only needed when `cli-args` is live).
-xa_air_m4b_tramp_cli_helpers_ir_opts(DdP, Acc) ->
-    A = begin
-        _Th1 = Acc,
-        _Th2 = xa_air_m4b_tramp_cli_helpers_ir_a(_Th1),
-        xa_air_m4b_tramp_cli_helpers_ir_b(_Th2)
-    end,
+xa_air_m4b_tramp_cli_helpers_ir_opts(DdP, Sse41P, Acc) ->
+    A0 = xa_air_m4b_tramp_cli_helpers_ir_a(Acc),
+    A = xa_air_m4b_tramp_cli_helpers_ir_b(
+        case al_truthy(Sse41P) of
+            true -> xa_rt_detect_sse41_onto(A0);
+            false -> A0
+        end
+    ),
     case al_truthy(DdP) of
         true -> xa_air_m4b_tramp_cli_helpers_ir_c(A);
         false -> A
@@ -286,7 +292,7 @@ xa_air_m4b_tramp_cli_helpers_ir_opts(DdP, Acc) ->
 
 %% Emit M4b low-level startup/CLI helpers (`m4b_detect_cpu_features`, `m4b_cstr_eq/len`, `m4b_write_u64`, `m4b_print_gc_stats`, `--` parser).
 xa_air_m4b_tramp_cli_helpers_ir(Acc) ->
-    xa_air_m4b_tramp_cli_helpers_ir_opts(true, Acc).
+    xa_air_m4b_tramp_cli_helpers_ir_opts(true, true, Acc).
 
 %% Emit the startup feature detector and the C-string equality helper.
 xa_air_m4b_tramp_cli_helpers_ir_a(Acc) ->
@@ -2541,7 +2547,8 @@ xa_air_m4b_trampoline_ir_mask(Mask) ->
     CrcP = (not ((Mask band 512) =:= 0)),
     CatchP = (not ((Mask band 1024) =:= 0)),
     WrP = (not ((Mask band 2048) =:= 0)),
-    A0 = xa_air_m4b_tramp_start_prefix_ir_opts(DdP, nil),
+    Sse41P = (not ((Mask band 4096) =:= 0)),
+    A0 = xa_air_m4b_tramp_start_prefix_ir_opts(DdP, Sse41P, nil),
     A1 = xa_asm(
         A0,
         jcc(
@@ -2557,7 +2564,7 @@ xa_air_m4b_trampoline_ir_mask(Mask) ->
         true -> A2;
         false -> xa_air_m4b_tramp_start_generic_ir(A2)
     end,
-    A4 = xa_air_m4b_tramp_cli_helpers_ir_opts(DdP, xa_air_m4b_tramp_start_exit_ir(A3)),
+    A4 = xa_air_m4b_tramp_cli_helpers_ir_opts(DdP, Sse41P, xa_air_m4b_tramp_start_exit_ir(A3)),
     A5 = case al_truthy(CliMainP) of
         true -> A4;
         false -> xa_air_m4b_tramp_cli_call_ir(A4)
@@ -2591,8 +2598,8 @@ xa_air_m4b_trampoline_ir_mask(Mask) ->
 xa_air_m4b_trampoline_ir_opts(CliMainP) ->
     xa_air_m4b_trampoline_ir_mask(
         case al_truthy(CliMainP) of
-            true -> 3071;
-            false -> 3070
+            true -> 7167;
+            false -> 7166
         end
     ).
 

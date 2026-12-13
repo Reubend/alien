@@ -648,6 +648,8 @@ struct H2WPeerSettings {
   int64_t max_frame;
   int64_t init_win;
   int64_t hdr_tbl;
+  int64_t min_hdr_tbl;
+  int64_t peak_init_win;
 };
 
 struct H2WCancelStream {
@@ -1772,11 +1774,11 @@ struct ReadFrameRes;
 /// Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap.
 // effects: (!io !actors)
 [[nodiscard]] std::optional<H2SrvState> srv_reset_stream_checked(H2SrvState ss, int64_t sid, int64_t err_code) {
-  [[maybe_unused]] const auto _x_xar_t18_tmp495 = srv_count_rst(ss);
-  if (al_is_null(_x_xar_t18_tmp495)) {
+  [[maybe_unused]] const auto _x_xar_t18_tmp501 = srv_count_rst(ss);
+  if (al_is_null(_x_xar_t18_tmp501)) {
     return std::nullopt;
   } else {
-    const auto ss1 = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp495);
+    const auto ss1 = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp501);
     return srv_reset_stream(ss1, sid, err_code);
   }
 }
@@ -1884,11 +1886,11 @@ struct ReadFrameRes;
 /// (allows up to streams-opened/2 + 1000 resets per connection, matching H7 burst headroom while stopping CVE-2023-44487).
 // effects: (!io !actors)
 [[nodiscard]] std::optional<H2SrvState> srv_on_rst(H2SrvState ss, int64_t sid) {
-  [[maybe_unused]] const auto _x_xar_t18_tmp495 = srv_count_rst(ss);
-  if (al_is_null(_x_xar_t18_tmp495)) {
+  [[maybe_unused]] const auto _x_xar_t18_tmp501 = srv_count_rst(ss);
+  if (al_is_null(_x_xar_t18_tmp501)) {
     return std::nullopt;
   } else {
-    const auto ss1 = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp495);
+    const auto ss1 = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp501);
     (void)(al_send(ss1.writer, H2WCancelStream{sid}));
     return srv_worker_cancel(
       h2srvstate_with_active(
@@ -1903,18 +1905,14 @@ struct ReadFrameRes;
 /// Handle a non-ACK SETTINGS frame from the client.
 // effects: (!io !actors)
 [[nodiscard]] std::optional<H2SrvState> srv_on_settings(H2SrvState ss, std::string payload) {
-  const auto sv = parse_settings_loop(
+  const auto ht0 = ss.peer_hdr_tbl;
+  const auto iw0 = ss.peer_init_win;
+  const auto sv = parse_settings_for_role(
     payload,
     int64_t{0},
     al_len(payload),
-    make_h2settingsvals(
-      true,
-      int64_t{0},
-      ss.peer_hdr_tbl,
-      ss.peer_init_win,
-      ss.peer_max_frame,
-      int64_t{0}
-    )
+    make_h2settingsvals(true, int64_t{0}, ht0, iw0, ss.peer_max_frame, int64_t{0}, ht0, iw0),
+    nullptr
   );
   if (!al_truthy(h2settingsvals_ok(sv))) {
     return srv_goaway(ss, h2settingsvals_err_code(sv), "invalid SETTINGS");
@@ -1924,7 +1922,7 @@ struct ReadFrameRes;
       return std::nullopt;
     } else {
       const auto writer = acked.writer;
-      (void)(al_send(writer, H2WPeerSettings{h2settingsvals_max_frame(sv), h2settingsvals_init_win(sv), h2settingsvals_hdr_tbl(sv)}));
+      (void)(al_send(writer, H2WPeerSettings{h2settingsvals_max_frame(sv), h2settingsvals_init_win(sv), h2settingsvals_hdr_tbl(sv), h2settingsvals_min_hdr_tbl(sv), h2settingsvals_peak_init_win(sv)}));
       (void)(srv_ctl_emit((*acked), acr_h2_frame_settings_ack()));
       return h2srvstate_with_got_settings(
         h2srvstate_with_peer_hdr_tbl(
@@ -2257,11 +2255,11 @@ struct ReadFrameRes;
 // effects: !actors
 [[nodiscard]] bool srv_send_resp(AlPid<H2WriterCmd> writer, int64_t sid, int64_t status, std::unordered_map<std::string, std::string> headers, std::string body) {
   {
-    [[maybe_unused]] const auto _x_xar_t18_tmp495 = resp_early_hints_info(status, headers);
-    if (al_is_null(_x_xar_t18_tmp495)) {
+    [[maybe_unused]] const auto _x_xar_t18_tmp501 = resp_early_hints_info(status, headers);
+    if (al_is_null(_x_xar_t18_tmp501)) {
       (void)(nullptr);
     } else {
-      const auto info = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp495);
+      const auto info = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp501);
       (void)(al_send(writer, H2WSendInfo{sid, info}));
     }
   }

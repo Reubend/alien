@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 33 fns, 2 structs | 19 effectful]
+# [Alien pure view (python) | 35 fns, 2 structs | 20 effectful]
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import Annotated, Any
@@ -790,23 +790,34 @@ def acr_http_client__resp_ex_body(s: Dlsrc, rest: str, method: str, dl: int, max
 # Each origin has a bounded list of truly idle sockets with monotonic expiries.
 type AcrHttpClient__HttpPoolIdle = dict[str, list[tuple[int, int]]]
 
+# Tail-recursive helper closing expired idle entries in O(1) stack while preserving live entry order.
+# local
+# !caps: !io
+def acr_http_client__pool_expire_entries_loop(entries: list[tuple[int, int]], now: int, stop: bool, acc: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    if (entries is None):
+        return reverse(acc)
+    elif (al_truthy(stop) or (tail(head(entries)) <= now)):
+        net.acr_tcp_close(head(head(entries)))
+        return acr_http_client__pool_expire_entries_loop(tail(entries), now, stop, acc)
+    else:
+        return acr_http_client__pool_expire_entries_loop(tail(entries), now, stop, cons(head(entries), acc))
+
 # Closes expired entries without probing TCP or waiting for network activity.
 # !caps: !io
 def acr_http_client__pool_expire_entries(entries: list[tuple[int, int]], now: int, stop: bool) -> list[tuple[int, int]]:
-    if (entries is None):
-        return None
-    elif (al_truthy(stop) or (tail(head(entries)) <= now)):
-        net.acr_tcp_close(head(head(entries)))
-        return acr_http_client__pool_expire_entries(tail(entries), now, stop)
+    return acr_http_client__pool_expire_entries_loop(entries, now, stop, None)
+
+# Tail-recursive helper summing idle socket counts across origin keys in O(1) stack.
+# local
+def acr_http_client__pool_idle_count_loop(idle: AcrHttpClient__HttpPoolIdle, keys: list[str], acc: int) -> int:
+    if (keys is None):
+        return acc
     else:
-        return cons(head(entries), acr_http_client__pool_expire_entries(tail(entries), now, stop))
+        return acr_http_client__pool_idle_count_loop(idle, tail(keys), al_wrap((acc + al_len(idle.get(head(keys))))))
 
 # Counts sockets rather than origins for the public idle statistic.
 def acr_http_client__pool_idle_count(idle: AcrHttpClient__HttpPoolIdle, keys: list[str]) -> int:
-    if (keys is None):
-        return 0
-    else:
-        return al_wrap((al_len(idle.get(head(keys))) + acr_http_client__pool_idle_count(idle, tail(keys))))
+    return acr_http_client__pool_idle_count_loop(idle, keys, 0)
 
 # Releases expired sockets during a sweep, or all sockets on graceful stop.
 # !caps: !io
@@ -821,11 +832,11 @@ def acr_http_client__pool_expire_idle(idle: AcrHttpClient__HttpPoolIdle, keys: l
 # Reports write completion separately so stale-cache failures are not counted as hits.
 # !caps: !io
 def acr_http_client__pool_exchange(fd: int, wire: str, method: str, timeout_ms: int) -> tuple[AcrHttpClient__HttpClientResp | None, bool, bool]:
-    __xar_t18_tmp315 = net.acr_tcp_write_opt(fd, wire, timeout_ms)
-    if (__xar_t18_tmp315 is None):
+    __xar_t18_tmp317 = net.acr_tcp_write_opt(fd, wire, timeout_ms)
+    if (__xar_t18_tmp317 is None):
         return [None, None, None]
     else:
-        nw = __xar_t18_tmp315
+        nw = __xar_t18_tmp317
         if al_num_eq(nw, al_len(wire)):
             result = acr_http_client__read_http_response_loop(fd, "", method, timeout_ms, 16)
             return [head(result), tail(result), True]

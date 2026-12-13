@@ -405,7 +405,7 @@ fun xaBeLeafX64TouchesFpSpP(ins: Any?): Any? {
             op,
             listOf(
                 0L, 5L, 6L, 7L, 8L, 21L, 51L, 52L, 83L, 86L, 87L, 88L, 89L, 90L, 91L, 94L,
-                116L, 117L, 152L, 168L, 184L, 185L, 191L, 195L, 262L
+                116L, 117L, 152L, 168L, 184L, 185L, 191L, 195L
             )
         )) != null -> {
             return null
@@ -1471,7 +1471,7 @@ fun xaBeX64LeafWritesP(ins: Any?, r: Any?): Any? {
             op,
             listOf(
                 83L, 86L, 87L, 88L, 89L, 90L, 94L, 95L, 114L, 116L, 117L, 152L, 168L, 184L,
-                185L, 195L, 196L, 197L, 79L, 92L, 262L
+                185L, 195L, 196L, 197L, 79L, 92L
             )
         )) != null -> {
             return null

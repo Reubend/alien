@@ -172,6 +172,47 @@ func xaAirRtPalWinCore() any {
 					},
 					[]any{alSym("call-void"), "rt_x64_detect_avx2_fma"},
 				},
+				[]any{
+					alSym("let"),
+					[]any{
+						[]any{
+							alSym("n_s41"),
+							alSym("i64"),
+							[]any{
+								alSym("zext"),
+								alSym("i64"),
+								[]any{
+									alSym("trunc"),
+									alSym("i32"),
+									[]any{
+										alSym("call-ext-raw"),
+										"GetEnvironmentVariableA",
+										0,
+										[]any{alSym("+"), []any{alSym("val->i64"), []any{alSym("data"), "rt_d_pal_no_sse41"}}, 14},
+										[]any{alSym("ptr->i64"), alSym("buf")},
+										4,
+									},
+								},
+							},
+						},
+					},
+					[]any{
+						alSym("if"),
+						[]any{
+							alSym("not"),
+							[]any{
+								alSym("and"),
+								[]any{alSym("=="), alSym("n_s41"), 1},
+								[]any{
+									alSym("=="),
+									[]any{alSym("zext"), alSym("i64"), []any{alSym("load"), alSym("i8"), alSym("buf"), 0}},
+									49,
+								},
+							},
+						},
+						[]any{alSym("call-void"), "rt_x64_detect_sse41"},
+					},
+				},
 				[]any{alSym("ret")},
 			},
 		},

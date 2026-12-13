@@ -3678,25 +3678,24 @@ func xavAirVTypingErr(dsts XaiStrPairList, op string, args any, valTy XaiStrStrM
 	} else if (alEqual(op, "v.pack") || alEqual(op, "v.packh")) {
 		t0 := xavAirOpndTy(xavAirNthOpnd(rem, 0), valTy)
 		t1 := xavAirOpndTy(xavAirNthOpnd(rem, 1), valTy)
-		dOk := (pairp(dsts) &&
-			(alTail(dsts) == nil) &&
-			stringp(mty) &&
-			alEqual(d0, mty) &&
-			(alEqual(d0, "vec:f64:2") || (alEqual(op, "v.pack") && alEqual(d0, "vec:f64:4"))))
-		lOk := func() any {
-			if (alEqual(op, "v.packh") || alEqual(d0, "vec:f64:4")) {
-				return (alEqual(t0, "vec:f64:2") && alEqual(t1, "vec:f64:2"))
+		if (!(stringp(mty) &&
+			(alEqual(mty, "vec:f64:2") || (alEqual(op, "v.pack") && alEqual(mty, "vec:f64:4"))))) {
+			return alCat(op, " needs a leading (type (vec f64 2|4))")
+		} else if (!(pairp(dsts) && (alTail(dsts) == nil) && alEqual(d0, mty))) {
+			return alCat(op, " needs one destination matching its (type T)")
+		} else if (alEqual(op, "v.packh") || alEqual(mty, "vec:f64:4")) {
+			if (alEqual(t0, "vec:f64:2") && alEqual(t1, "vec:f64:2")) {
+				return nil
 			} else {
-				return ((alEqual(t0, "f64") && alEqual(t1, "f64")) ||
-					(alEqual(t0, "vec:f64:2") && alEqual(t1, "vec:f64:2")))
+				return alCat(op, " requires two (vec f64 2) operands")
 			}
-		}()
-		if (!alTruthy(dOk)) {
-			return alCat(op, " must produce (vec f64 2|4) matching leading (type T)")
-		} else if (!alTruthy(lOk)) {
-			return alCat(op, " operand type mismatch")
 		} else {
-			return nil
+			if ((alEqual(t0, "f64") && alEqual(t1, "f64")) ||
+				(alEqual(t0, "vec:f64:2") && alEqual(t1, "vec:f64:2"))) {
+				return nil
+			} else {
+				return "v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands"
+			}
 		}
 	} else if alEqual(op, "v.widen") {
 		return alOr(

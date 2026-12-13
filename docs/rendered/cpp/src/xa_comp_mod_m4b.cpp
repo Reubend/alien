@@ -1799,12 +1799,29 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return m7;
     }
   }();
-  if (al_truthy(xa_sb_has_p("rt_w1d_vec_writable", rt_kept)) ||
-    al_truthy(xa_sb_has_p("rt_x64_wr_slow", rt_kept)) ||
-    al_truthy(xa_air_rt_in_list_p("rt_w1d_vec_writable", u_refs))) {
-    return (m8 | int64_t{2048});
+  const auto m9 = [&]() -> AlVal {
+    if (al_truthy(xa_sb_has_p("rt_w1d_vec_writable", rt_kept)) ||
+      al_truthy(xa_sb_has_p("rt_x64_wr_slow", rt_kept)) ||
+      al_truthy(xa_air_rt_in_list_p("rt_w1d_vec_writable", u_refs))) {
+      return (m8 | int64_t{2048});
+    } else {
+      return m8;
+    }
+  }();
+  if (al_truthy(xa_sb_has_p("rt_soft_f64_floor", rt_kept)) ||
+    al_truthy(xa_sb_has_p("rt_soft_f64_ceil", rt_kept)) ||
+    al_truthy(xa_sb_has_p("rt_soft_f64_trunc", rt_kept)) ||
+    al_truthy(xa_sb_has_p("rt_soft_f64_round", rt_kept)) ||
+    al_truthy(xa_sb_has_p("rt_b_f64_floor", rt_kept)) ||
+    al_truthy(xa_sb_has_p("rt_b_f64_ceil", rt_kept)) ||
+    al_truthy(xa_sb_has_p("rt_b_f64_trunc", rt_kept)) ||
+    al_truthy(xa_air_rt_in_list_p("rt_soft_f64_floor", u_refs)) ||
+    al_truthy(xa_air_rt_in_list_p("rt_soft_f64_ceil", u_refs)) ||
+    al_truthy(xa_air_rt_in_list_p("rt_soft_f64_trunc", u_refs)) ||
+    al_truthy(xa_air_rt_in_list_p("rt_has_sse41", u_refs))) {
+    return (m9 | int64_t{4096});
   } else {
-    return m8;
+    return m9;
   }
 }
 

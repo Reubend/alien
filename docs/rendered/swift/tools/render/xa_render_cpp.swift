@@ -2057,15 +2057,15 @@ func xarCppRenderCond(_ expr: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
 /// Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise.
 func xarCppRenderAndor(_ hn: Any?, _ args: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
     let n = xarProperListLen(args)
-    if n == 0 {
+    if !pairp(args) {
         if hn == "and" {
             return "true"
         } else {
             return "nullptr"
         }
-    } else if n == 1 {
+    } else if (n == 1 || !pairp(args.1)) {
         return xarCppRenderExpr(args.0, env, stbl)
-    } else if (xarCppAllStaticBoolP(args, env, stbl)) != nil {
+    } else if (n >= 2 && (xarCppAllStaticBoolP(args, env, stbl)) != nil) {
         let vals = xarCppRenderExprList(args, env, stbl, nil)
         return xarFmtBinChain(vals, (hn == "and" ? "&&" : "||"), "  ", 92)
     } else {
@@ -3443,7 +3443,7 @@ func xarCppRenderExpr(_ expr: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
 
 /// Compile a fixed-length `(list ...)` match pattern into nested C++20 `al_is_pair`/`al_head`/`al_tail` checks.
 func xarCppPatList(_ pats: Any?, _ scrut: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         return "al_is_null(" + scrut + ")"
     } else {
         let c0 = xarCppPatCond(pats.0, "al_head(" + scrut + ")", env, stbl)

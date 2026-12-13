@@ -1608,6 +1608,10 @@ fun xavRtI64UnboxP(tgt: Any?): Any? {
         tgt == "rt_fma_soft_f32" ||
         tgt == "rt_fmsub_soft_f64" ||
         tgt == "rt_fmsub_soft_f32" ||
+        tgt == "rt_soft_f64_floor" ||
+        tgt == "rt_soft_f64_ceil" ||
+        tgt == "rt_soft_f64_trunc" ||
+        tgt == "rt_soft_f64_round" ||
         tgt == "rt_rem_slot" ||
         tgt == "rt_arena_enter" ||
         tgt == "rt_arena_unwind_to" ||
@@ -1819,7 +1823,11 @@ fun xavRtStrictNoallocSet(): XaiStrSet {
             "rt_f16_to_f32",
             "rt_f32_to_f16",
             "rt_f16_widen_v",
-            "rt_f16_narrow_v"
+            "rt_f16_narrow_v",
+            "rt_soft_f64_floor",
+            "rt_soft_f64_ceil",
+            "rt_soft_f64_trunc",
+            "rt_soft_f64_round"
         ),
         emptyMap()
     )
@@ -3136,7 +3144,7 @@ fun xavX64LowerEdgeNonEdges(): List<Any?> {
 
 // RW data words the lowering reads RIP-relative (CPU feature flags): data references, never code-item edges.
 fun xavX64LowerEdgeDataSyms(): List<Any?> {
-    return listOf("rt_has_fsgsbase", "rt_has_avx2_fma", "rt_has_f16c", "rt_hash_seed")
+    return listOf("rt_has_fsgsbase", "rt_has_avx2_fma", "rt_has_f16c", "rt_has_sse41", "rt_hash_seed")
 }
 
 // True for a well-formed edge `(KIND CALLEE)` of the lowering edge table.

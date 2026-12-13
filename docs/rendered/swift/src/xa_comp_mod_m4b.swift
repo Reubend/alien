@@ -920,12 +920,29 @@ func xaAirM4bTrampMaskFromKept(_ cliMainP: Any?, _ rtKept: Any?, _ uRefs: Any?, 
         (xaSbHasP("rt_w2p_actor_catch", rtKept)) != nil)
     let m7 = (sbljP != nil ? m6 | 256 : m6)
     let m8 = (((xaSbHasP("rt_crc32c_raw", rtKept)) != nil || (xaSbHasP("rt_crc32c_hw", rtKept)) != nil) ? m7 | 512 : m7)
-    if ((xaSbHasP("rt_w1d_vec_writable", rtKept)) != nil ||
-        (xaSbHasP("rt_x64_wr_slow", rtKept)) != nil ||
-        (xaAirRtInListP("rt_w1d_vec_writable", uRefs)) != nil) {
-        return m8 | 2048
+    let m9 = ({
+        if ((xaSbHasP("rt_w1d_vec_writable", rtKept)) != nil ||
+            (xaSbHasP("rt_x64_wr_slow", rtKept)) != nil ||
+            (xaAirRtInListP("rt_w1d_vec_writable", uRefs)) != nil) {
+            return m8 | 2048
+        } else {
+            return m8
+        }
+    }())
+    if ((xaSbHasP("rt_soft_f64_floor", rtKept)) != nil ||
+        (xaSbHasP("rt_soft_f64_ceil", rtKept)) != nil ||
+        (xaSbHasP("rt_soft_f64_trunc", rtKept)) != nil ||
+        (xaSbHasP("rt_soft_f64_round", rtKept)) != nil ||
+        (xaSbHasP("rt_b_f64_floor", rtKept)) != nil ||
+        (xaSbHasP("rt_b_f64_ceil", rtKept)) != nil ||
+        (xaSbHasP("rt_b_f64_trunc", rtKept)) != nil ||
+        (xaAirRtInListP("rt_soft_f64_floor", uRefs)) != nil ||
+        (xaAirRtInListP("rt_soft_f64_ceil", uRefs)) != nil ||
+        (xaAirRtInListP("rt_soft_f64_trunc", uRefs)) != nil ||
+        (xaAirRtInListP("rt_has_sse41", uRefs)) != nil) {
+        return m9 | 4096
     } else {
-        return m8
+        return m9
     }
 }
 

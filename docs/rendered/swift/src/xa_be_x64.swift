@@ -488,7 +488,7 @@ func xaBeX64RtNogcP(_ rtName: String) -> Bool {
         case 118:
             return (rtName == "rt_val_to_i64" || rtName == "rt_val_to_raw_i64")
         case 120:
-            return rtName == "rt_x64_detect_avx2_fma"
+            return (rtName == "rt_x64_detect_avx2_fma" || rtName == "rt_x64_detect_sse41")
         default:
             return nil
         }
@@ -1046,7 +1046,7 @@ func xaBeX64RtFixedArity2(_ rtName: Any?) -> Any? {
             return -1
         }
     case 120:
-        if rtName == "rt_x64_detect_avx2_fma" {
+        if (rtName == "rt_x64_detect_avx2_fma" || rtName == "rt_x64_detect_sse41") {
             return 0
         } else {
             return -1
@@ -1791,7 +1791,7 @@ func xaBeX64CpuHasFlagP(_ args: Any?) -> Any? {
         stringp(xaAirVOpArg1(args.0)) &&
         ({
             let f = stringDowncase(xaAirVOpArg1(args.0))
-            return (f == "avx2-fma" || f == "f16c")
+            return (f == "avx2-fma" || f == "f16c" || f == "sse41")
         }()))
 }
 
@@ -4210,6 +4210,8 @@ private func xaBeX64FpxFeature(_ label: Any?) -> Any? {
         return "avx2-fma"
     } else if label == "rt_has_f16c" {
         return "f16c"
+    } else if label == "rt_has_sse41" {
+        return "sse41"
     } else {
         return nil
     }
@@ -4449,6 +4451,8 @@ func xaBeX64FpxMarker(_ op: Any?, _ width: Any?) -> Any? {
         return "fma3"
     } else if (op == "l.f16.widen" || op == "l.f16.narrow" || op == "v.f16.widen" || op == "v.f16.narrow") {
         return "f16c"
+    } else if (op == "l.ffloor" || op == "l.fceil" || op == "l.ftrunc") {
+        return "sse41"
     } else {
         return nil
     }
@@ -4527,7 +4531,11 @@ private func xaBeX64FpxSoftNogcP(_ nm: Any?) -> Any? {
         nm == "rt_f16_to_f32" ||
         nm == "rt_f32_to_f16" ||
         nm == "rt_f16_widen_v" ||
-        nm == "rt_f16_narrow_v")
+        nm == "rt_f16_narrow_v" ||
+        nm == "rt_soft_f64_floor" ||
+        nm == "rt_soft_f64_ceil" ||
+        nm == "rt_soft_f64_trunc" ||
+        nm == "rt_soft_f64_round")
 }
 
 /// Classify a redundant in-place `movsx-rr` `(145 w d d)` after a zero-extending producer or before a narrow

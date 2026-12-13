@@ -476,7 +476,7 @@ xa_be_x64_rt_nogc_p(RtName) ->
                                 (RtName =:= "rt_sha256_blocks_shani") orelse
                                 (RtName =:= "rt_sha1_blocks_shani"));
                             118 -> ((RtName =:= "rt_val_to_i64") orelse (RtName =:= "rt_val_to_raw_i64"));
-                            120 -> (RtName =:= "rt_x64_detect_avx2_fma");
+                            120 -> ((RtName =:= "rt_x64_detect_avx2_fma") orelse (RtName =:= "rt_x64_detect_sse41"));
                             _ -> nil
                         end
                     end
@@ -1030,7 +1030,7 @@ xa_be_x64_rt_fixed_arity_2(RtName) ->
                 false -> -1
             end
         end;
-        120 -> case (RtName =:= "rt_x64_detect_avx2_fma") of
+        120 -> case ((RtName =:= "rt_x64_detect_avx2_fma") orelse (RtName =:= "rt_x64_detect_sse41")) of
             true -> 0;
             false -> -1
         end;
@@ -1765,7 +1765,7 @@ xa_be_x64_cpu_has_flag_p(Args) ->
                         true ->
                             begin
                                 F = string:lowercase(xa_air_v_op_arg1(al_car(Args))),
-                                ((F =:= "avx2-fma") orelse (F =:= "f16c"))
+                                ((F =:= "avx2-fma") orelse (F =:= "f16c") orelse (F =:= "sse41"))
                             end;
                         false -> nil
                     end;
@@ -4601,7 +4601,10 @@ xa_be_x64_fpx_feature(Label) ->
         true -> "avx2-fma";
         false -> case (Label =:= "rt_has_f16c") of
             true -> "f16c";
-            false -> nil
+            false -> case (Label =:= "rt_has_sse41") of
+                true -> "sse41";
+                false -> nil
+            end
         end
     end.
 
@@ -4893,7 +4896,10 @@ xa_be_x64_fpx_marker(Op, Width) ->
             (Op =:= "v.f16.widen") orelse
             (Op =:= "v.f16.narrow")) of
             true -> "f16c";
-            false -> nil
+            false -> case ((Op =:= "l.ffloor") orelse (Op =:= "l.fceil") orelse (Op =:= "l.ftrunc")) of
+                true -> "sse41";
+                false -> nil
+            end
         end
     end.
 
@@ -4974,7 +4980,11 @@ xa_be_x64_fpx_soft_nogc_p(Nm) ->
         (Nm =:= "rt_f16_to_f32") orelse
         (Nm =:= "rt_f32_to_f16") orelse
         (Nm =:= "rt_f16_widen_v") orelse
-        (Nm =:= "rt_f16_narrow_v")).
+        (Nm =:= "rt_f16_narrow_v") orelse
+        (Nm =:= "rt_soft_f64_floor") orelse
+        (Nm =:= "rt_soft_f64_ceil") orelse
+        (Nm =:= "rt_soft_f64_trunc") orelse
+        (Nm =:= "rt_soft_f64_round")).
 
 %% Classify a redundant in-place `movsx-rr` `(145 w d d)` after a zero-extending producer or before a narrow
 %% consumer (`bswap32`, `mov-rr32`, `and` mask, or dead-dst 32-bit SIB store): returns 'drop2 (drop `145` and the

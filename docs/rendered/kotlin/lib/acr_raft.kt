@@ -1226,8 +1226,7 @@ object AcrRaft {
             return RaftRpc.Rpcsnapreq(st.term, snap, st.snapshotTerm, st.snapshotKv, rt.snapVoters, round)
         } else {
             val prev = ni - 1L
-            val cap = prev + Rw.maxBatch()
-            val hi = if (cap < last) cap else last
+            val hi = if ((last - prev) > Rw.maxBatch()) prev + Rw.maxBatch() else last
             return RaftRpc.Rpcappendreq(st.term, prev, raftTermAt(st, prev), logRange(st.log, ni, hi, null), st.commitIndex, round)
         }
     }

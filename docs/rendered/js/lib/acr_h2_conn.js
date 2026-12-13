@@ -106,7 +106,7 @@ class AcrH2Conn__H2OutBuf {
 }
 
 /** Commands accepted by a connection's dedicated writer actor. */
-/** @typedef {{ tag: "AcrH2Conn__H2WSendRaw", wire: string } | { tag: "AcrH2Conn__H2WSendCtl", wire: string } | { tag: "AcrH2Conn__H2WOpenStream", sid: bigint } | { tag: "AcrH2Conn__H2WSendReq", sid: bigint, method: string, path: string, scheme: string, authority: string, headers: ReadonlyMap<string, string>, body: string } | { tag: "AcrH2Conn__H2WSendResp", sid: bigint, status: bigint, headers: ReadonlyMap<string, string>, body: string } | { tag: "AcrH2Conn__H2WSendInfo", sid: bigint, headers: ReadonlyMap<string, string> } | { tag: "AcrH2Conn__H2WWindowUpdate", sid: bigint, inc: bigint } | { tag: "AcrH2Conn__H2WPeerSettings", maxFrame: bigint, initWin: bigint, hdrTbl: bigint } | { tag: "AcrH2Conn__H2WCancelStream", sid: bigint } | { tag: "AcrH2Conn__H2WCancelAndReset", sid: bigint, errCode: bigint } | { tag: "AcrH2Conn__H2WResetIfOpen", sid: bigint, errCode: bigint } | { tag: "AcrH2Conn__H2WGoAway", lastSid: bigint, errCode: bigint, debug: string } | { tag: "AcrH2Conn__H2WGoAwayAndClose", lastSid: bigint, errCode: bigint, debug: string, replyTo: (Pid<AcrH2Conn__H2WriterAck> | null) } | { tag: "AcrH2Conn__H2WStop", replyTo: (Pid<AcrH2Conn__H2WriterAck> | null) }} AcrH2Conn__H2WriterCmd */
+/** @typedef {{ tag: "AcrH2Conn__H2WSendRaw", wire: string } | { tag: "AcrH2Conn__H2WSendCtl", wire: string } | { tag: "AcrH2Conn__H2WOpenStream", sid: bigint } | { tag: "AcrH2Conn__H2WSendReq", sid: bigint, method: string, path: string, scheme: string, authority: string, headers: ReadonlyMap<string, string>, body: string } | { tag: "AcrH2Conn__H2WSendResp", sid: bigint, status: bigint, headers: ReadonlyMap<string, string>, body: string } | { tag: "AcrH2Conn__H2WSendInfo", sid: bigint, headers: ReadonlyMap<string, string> } | { tag: "AcrH2Conn__H2WWindowUpdate", sid: bigint, inc: bigint } | { tag: "AcrH2Conn__H2WPeerSettings", maxFrame: bigint, initWin: bigint, hdrTbl: bigint, minHdrTbl: bigint, peakInitWin: bigint } | { tag: "AcrH2Conn__H2WCancelStream", sid: bigint } | { tag: "AcrH2Conn__H2WCancelAndReset", sid: bigint, errCode: bigint } | { tag: "AcrH2Conn__H2WResetIfOpen", sid: bigint, errCode: bigint } | { tag: "AcrH2Conn__H2WGoAway", lastSid: bigint, errCode: bigint, debug: string } | { tag: "AcrH2Conn__H2WGoAwayAndClose", lastSid: bigint, errCode: bigint, debug: string, replyTo: (Pid<AcrH2Conn__H2WriterAck> | null) } | { tag: "AcrH2Conn__H2WStop", replyTo: (Pid<AcrH2Conn__H2WriterAck> | null) }} AcrH2Conn__H2WriterCmd */
 /** @param {string} wire @returns {AcrH2Conn__H2WriterCmd} */
 function AcrH2Conn__H2WSendRaw(wire) { return { tag: "AcrH2Conn__H2WSendRaw", wire }; }
 /** @param {string} wire @returns {AcrH2Conn__H2WriterCmd} */
@@ -121,8 +121,8 @@ function AcrH2Conn__H2WSendResp(sid, status, headers, body) { return { tag: "Acr
 function AcrH2Conn__H2WSendInfo(sid, headers) { return { tag: "AcrH2Conn__H2WSendInfo", sid, headers }; }
 /** @param {bigint} sid @param {bigint} inc @returns {AcrH2Conn__H2WriterCmd} */
 function AcrH2Conn__H2WWindowUpdate(sid, inc) { return { tag: "AcrH2Conn__H2WWindowUpdate", sid, inc }; }
-/** @param {bigint} maxFrame @param {bigint} initWin @param {bigint} hdrTbl @returns {AcrH2Conn__H2WriterCmd} */
-function AcrH2Conn__H2WPeerSettings(maxFrame, initWin, hdrTbl) { return { tag: "AcrH2Conn__H2WPeerSettings", maxFrame, initWin, hdrTbl }; }
+/** @param {bigint} maxFrame @param {bigint} initWin @param {bigint} hdrTbl @param {bigint} minHdrTbl @param {bigint} peakInitWin @returns {AcrH2Conn__H2WriterCmd} */
+function AcrH2Conn__H2WPeerSettings(maxFrame, initWin, hdrTbl, minHdrTbl, peakInitWin) { return { tag: "AcrH2Conn__H2WPeerSettings", maxFrame, initWin, hdrTbl, minHdrTbl, peakInitWin }; }
 /** @param {bigint} sid @returns {AcrH2Conn__H2WriterCmd} */
 function AcrH2Conn__H2WCancelStream(sid) { return { tag: "AcrH2Conn__H2WCancelStream", sid }; }
 /** @param {bigint} sid @param {bigint} errCode @returns {AcrH2Conn__H2WriterCmd} */
@@ -1271,11 +1271,11 @@ function acr_h2_conn__srvCountRst(ss) {
 /** Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap. */
 /** @param {AcrH2Conn__H2SrvState} ss @param {bigint} sid @param {bigint} errCode @caps (!io !actors) @returns {(AcrH2Conn__H2SrvState | null)} */
 function acr_h2_conn__srvResetStreamChecked(ss, sid, errCode) {
-  const __xar_t18_tmp495 = acr_h2_conn__srvCountRst(ss);
-  if ((__xar_t18_tmp495 === null)) {
+  const __xar_t18_tmp501 = acr_h2_conn__srvCountRst(ss);
+  if ((__xar_t18_tmp501 === null)) {
     return null;
   } else {
-    const ss1 = __xar_t18_tmp495;
+    const ss1 = __xar_t18_tmp501;
     return acr_h2_conn__srvResetStream(ss1, sid, errCode);
   }
 }
@@ -1390,11 +1390,11 @@ function acr_h2_conn__srvNoteOpen(ss) {
  */
 /** @param {AcrH2Conn__H2SrvState} ss @param {bigint} sid @caps (!io !actors) @returns {(AcrH2Conn__H2SrvState | null)} */
 function acr_h2_conn__srvOnRst(ss, sid) {
-  const __xar_t18_tmp495 = acr_h2_conn__srvCountRst(ss);
-  if ((__xar_t18_tmp495 === null)) {
+  const __xar_t18_tmp501 = acr_h2_conn__srvCountRst(ss);
+  if ((__xar_t18_tmp501 === null)) {
     return null;
   } else {
-    const ss1 = __xar_t18_tmp495;
+    const ss1 = __xar_t18_tmp501;
     send(acr_h2_conn__h2srvstateWriter(ss1), AcrH2Conn__H2WCancelStream(sid));
     return acr_h2_conn__srvWorkerCancel(acr_h2_conn__h2srvstateWithActive(
       acr_h2_conn__srvDropStream(ss1, sid),
@@ -1406,18 +1406,14 @@ function acr_h2_conn__srvOnRst(ss, sid) {
 /** Handle a non-ACK SETTINGS frame from the client. */
 /** @param {AcrH2Conn__H2SrvState} ss @param {string} payload @caps (!io !actors) @returns {(AcrH2Conn__H2SrvState | null)} */
 function acr_h2_conn__srvOnSettings(ss, payload) {
-  const sv = parseSettingsLoop(
+  const ht0 = acr_h2_conn__h2srvstatePeerHdrTbl(ss);
+  const iw0 = acr_h2_conn__h2srvstatePeerInitWin(ss);
+  const sv = parseSettingsForRole(
     payload,
     0n,
     al_len(payload),
-    makeH2settingsvals(
-      true,
-      0n,
-      acr_h2_conn__h2srvstatePeerHdrTbl(ss),
-      acr_h2_conn__h2srvstatePeerInitWin(ss),
-      acr_h2_conn__h2srvstatePeerMaxFrame(ss),
-      0n
-    )
+    makeH2settingsvals(true, 0n, ht0, iw0, acr_h2_conn__h2srvstatePeerMaxFrame(ss), 0n, ht0, iw0),
+    null
   );
   if ((!al_truthy(h2settingsvalsOk(sv)))) {
     return acr_h2_conn__srvGoaway(ss, h2settingsvalsErrCode(sv), "invalid SETTINGS");
@@ -1432,7 +1428,9 @@ function acr_h2_conn__srvOnSettings(ss, payload) {
         AcrH2Conn__H2WPeerSettings(
           h2settingsvalsMaxFrame(sv),
           h2settingsvalsInitWin(sv),
-          h2settingsvalsHdrTbl(sv)
+          h2settingsvalsHdrTbl(sv),
+          h2settingsvalsMinHdrTbl(sv),
+          h2settingsvalsPeakInitWin(sv)
         )
       );
       acr_h2_conn__srvCtlEmit(acked, acrH2FrameSettingsAck());
@@ -1807,11 +1805,11 @@ function acr_h2_conn__respStripEarlyHints(headers) {
 /** @param {Pid<AcrH2Conn__H2WriterCmd>} writer @param {bigint} sid @param {bigint} status @param {ReadonlyMap<string, string>} headers @param {string} body @caps !actors @returns {boolean} */
 function acr_h2_conn__srvSendResp(writer, sid, status, headers, body) {
   {
-    const __xar_t18_tmp495 = acr_h2_conn__respEarlyHintsInfo(status, headers);
-    if ((__xar_t18_tmp495 === null)) {
+    const __xar_t18_tmp501 = acr_h2_conn__respEarlyHintsInfo(status, headers);
+    if ((__xar_t18_tmp501 === null)) {
       null;
     } else {
-      const info = __xar_t18_tmp495;
+      const info = __xar_t18_tmp501;
       send(writer, AcrH2Conn__H2WSendInfo(sid, info));
     }
   }

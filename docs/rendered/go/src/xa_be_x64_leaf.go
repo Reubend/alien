@@ -695,7 +695,7 @@ func xaBeX64LeafMinsOkPOpts(ins any, lm any, win64P any) any {
 				return xaBeX64LeafXmmOkP(nth(2, ins), win64P)
 			},
 		)
-	} else if alTruthy(xaBeX64LeafInP(op, []any{83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 262})) {
+	} else if alTruthy(xaBeX64LeafInP(op, []any{83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195})) {
 		return alAnd(
 			xaBeX64LeafXmmOkP(nth(1, ins), win64P),
 			func() any {
@@ -878,7 +878,6 @@ func xaBeX64LeafFlagsDeadP(xs any, live any, tails any, seen any) any {
 			145,
 			148,
 			163,
-			262,
 		},
 	)) {
 		return xaBeX64LeafFlagsDeadP(
@@ -929,7 +928,6 @@ func xaBeX64LeafReadsRegP(ins any, r any) any {
 			185,
 			191,
 			195,
-			262,
 		},
 	)) {
 		return nil
@@ -5157,7 +5155,15 @@ func xaBeX64FpxRewrite(is any, fn any, blk any, flags any, n any, rev any, out a
 				blk,
 				rev,
 				out,
-				alAt(flags, func() any { if alEqual(marker, "f16c") { return 1 }; return 0 }()),
+				alAt(flags, func() any {
+					if alEqual(marker, "f16c") {
+						return 1
+					} else if alEqual(marker, "sse41") {
+						return 2
+					} else {
+						return 0
+					}
+				}()),
 			)
 			return xaBeX64FpxRewrite(alTail(is), fn, alAt(r, 0), flags, alAt(r, 1), nil, alAt(r, 2))
 		} else if ((w > 0) && (w < 16)) {
@@ -5189,6 +5195,8 @@ func xaBeX64FpxDefs(bs any, b any, i any, defs any, mask any) any {
 			bit := func() any {
 				if alEqual(marker, "f16c") {
 					return 2
+				} else if alEqual(marker, "sse41") {
+					return 8
 				} else if (alTruthy(marker) || ((w > 0) && (w < 16))) {
 					return 1
 				} else if (alEqual(op, "l.cpu.has") && alTruthy(xaBeX64CpuHasFlagP(xaAirInstArgs(in)))) {
@@ -5197,7 +5205,7 @@ func xaBeX64FpxDefs(bs any, b any, i any, defs any, mask any) any {
 					return 0
 				}
 			}()
-			return xaBeX64FpxDefs(bs, b, alWrap((i + 1)), d, (mask | (bit & (mask | 7))))
+			return xaBeX64FpxDefs(bs, b, alWrap((i + 1)), d, (mask | (bit & (mask | 15))))
 		}
 	}
 }
@@ -5746,7 +5754,10 @@ func xaBeX64FpxOpInterestingP(op0 any) any {
 								(alEqual(op, "l.fma") ||
 									alEqual(op, "l.fmsub") ||
 									alEqual(op, "l.f16.widen") ||
-									alEqual(op, "l.f16.narrow"))) ||
+									alEqual(op, "l.f16.narrow") ||
+									alEqual(op, "l.ffloor") ||
+									alEqual(op, "l.fceil") ||
+									alEqual(op, "l.ftrunc"))) ||
 							((c2 == 99) && alEqual(op, "l.cpu.has")) ||
 							((c2 == 115) && alEqual(op, "l.sym.addr")))))
 			}()
@@ -5791,7 +5802,7 @@ func xaBeX64LegalizeFpx(orig any, p any, runtime any) any {
 		fn := xaBeX64FpxFold(orig)
 		bs := xaAirFnBlocks(fn)
 		d := xaBeX64FpxDefs(bs, 0, 0, nil, 0)
-		mask := (alTail(d) & 3)
+		mask := (alTail(d) & 11)
 		r := xaBeX64FpxSummary(fn, d, runtime)
 		nm := xaAirFnName(fn)
 		fp := func() any {
@@ -5833,7 +5844,10 @@ func xaBeX64LegalizeFpx(orig any, p any, runtime any) any {
 		if (mask == 0) {
 			return marked
 		} else {
-			return xaAirOptRebuildFn(marked, xaBeX64FpxRewriteBlocks(bs, 0, fn, []any{"avx2-fma", "f16c"}, 1, nil))
+			return xaAirOptRebuildFn(
+				marked,
+				xaBeX64FpxRewriteBlocks(bs, 0, fn, []any{"avx2-fma", "f16c", "sse41"}, 1, nil),
+			)
 		}
 	}
 }

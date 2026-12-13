@@ -1143,6 +1143,7 @@ fun xaBeX64LowerInstOpLf(ins: Any?, ipos: Any?, airFn: Any?, ctx: Any?, st: Any?
             }
         }
         (opstr == "l.ffloor" || opstr == "l.fceil" || opstr == "l.ftrunc") -> {
+            val _req = xaBeX64FpxRequire(ins, "sse41")
             val imm = run {
                 when {
                     opstr == "l.ffloor" -> {

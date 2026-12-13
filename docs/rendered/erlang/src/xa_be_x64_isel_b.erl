@@ -1214,10 +1214,13 @@ xa_be_x64_emit_cpu_has(D0Xloc, Args, Fr, St) ->
         false -> ""
     end,
     Dg = xa_be_x64_op_gpr_id(D0Xloc),
-    case ((Raw =:= "avx2-fma") orelse (Raw =:= "f16c")) of
+    case ((Raw =:= "avx2-fma") orelse (Raw =:= "f16c") orelse (Raw =:= "sse41")) of
         true -> Label = case (Raw =:= "f16c") of
             true -> "rt_has_f16c";
-            false -> "rt_has_avx2_fma"
+            false -> case (Raw =:= "sse41") of
+                true -> "rt_has_sse41";
+                false -> "rt_has_avx2_fma"
+            end
         end,
         case (Dg >= 0) of
             true -> xa_be_x64_emit([16, Dg, Label], St);
@@ -1228,21 +1231,24 @@ xa_be_x64_emit_cpu_has(D0Xloc, Args, Fr, St) ->
         end;
         false -> case (Raw =:= "sse2") of
             true -> xa_be_x64_emit_cpuid_bit(1, 0, 2, 67108864, nil, D0Xloc, Fr, St);
-            false -> case (Raw =:= "sse4.2") of
-                true -> xa_be_x64_emit_cpuid_bit(1, 0, 1, 1048576, nil, D0Xloc, Fr, St);
-                false -> case (Raw =:= "popcnt") of
-                    true -> xa_be_x64_emit_cpuid_bit(1, 0, 1, 8388608, nil, D0Xloc, Fr, St);
-                    false -> case (Raw =:= "fma") of
-                        true -> xa_be_x64_emit_cpuid_bit(1, 0, 1, 4096, true, D0Xloc, Fr, St);
-                        false -> case (Raw =:= "avx2") of
-                            true -> xa_be_x64_emit_cpuid_bit(7, 0, 3, 32, true, D0Xloc, Fr, St);
-                            false -> case ((Raw =:= "bmi1") orelse (Raw =:= "tzcnt")) of
-                                true -> xa_be_x64_emit_cpuid_bit(7, 0, 3, 8, nil, D0Xloc, Fr, St);
-                                false -> case (Raw =:= "bmi2") of
-                                    true -> xa_be_x64_emit_cpuid_bit(7, 0, 3, 256, nil, D0Xloc, Fr, St);
-                                    false -> case (Raw =:= "lzcnt") of
-                                        true -> xa_be_x64_emit_cpuid_bit(2147483649, 0, 1, 32, nil, D0Xloc, Fr, St);
-                                        false -> xa_be_x64_store_const_xloc(D0Xloc, ['imm-i', 0], nil, nil, St)
+            false -> case (Raw =:= "sse4.1") of
+                true -> xa_be_x64_emit_cpuid_bit(1, 0, 1, 524288, nil, D0Xloc, Fr, St);
+                false -> case (Raw =:= "sse4.2") of
+                    true -> xa_be_x64_emit_cpuid_bit(1, 0, 1, 1048576, nil, D0Xloc, Fr, St);
+                    false -> case (Raw =:= "popcnt") of
+                        true -> xa_be_x64_emit_cpuid_bit(1, 0, 1, 8388608, nil, D0Xloc, Fr, St);
+                        false -> case (Raw =:= "fma") of
+                            true -> xa_be_x64_emit_cpuid_bit(1, 0, 1, 4096, true, D0Xloc, Fr, St);
+                            false -> case (Raw =:= "avx2") of
+                                true -> xa_be_x64_emit_cpuid_bit(7, 0, 3, 32, true, D0Xloc, Fr, St);
+                                false -> case ((Raw =:= "bmi1") orelse (Raw =:= "tzcnt")) of
+                                    true -> xa_be_x64_emit_cpuid_bit(7, 0, 3, 8, nil, D0Xloc, Fr, St);
+                                    false -> case (Raw =:= "bmi2") of
+                                        true -> xa_be_x64_emit_cpuid_bit(7, 0, 3, 256, nil, D0Xloc, Fr, St);
+                                        false -> case (Raw =:= "lzcnt") of
+                                            true -> xa_be_x64_emit_cpuid_bit(2147483649, 0, 1, 32, nil, D0Xloc, Fr, St);
+                                            false -> xa_be_x64_store_const_xloc(D0Xloc, ['imm-i', 0], nil, nil, St)
+                                        end
                                     end
                                 end
                             end

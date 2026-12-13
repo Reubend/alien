@@ -2458,14 +2458,14 @@ xar_cpp_render_cond(Expr, Env, Stbl) ->
 %% Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise.
 xar_cpp_render_andor(Hn, Args, Env, Stbl) ->
     N = xar_proper_list_len(Args),
-    case (N =:= 0) of
+    case (not (is_list(Args) andalso Args =/= [])) of
         true -> case (Hn =:= "and") of
             true -> "true";
             false -> "nullptr"
         end;
-        false -> case (N =:= 1) of
+        false -> case ((N =:= 1) orelse (not al_pairp(al_cdr(Args)))) of
             true -> xar_cpp_render_expr(al_car(Args), Env, Stbl);
-            false -> case al_truthy(xar_cpp_all_static_bool_p(Args, Env, Stbl)) of
+            false -> case ((N >= 2) andalso al_truthy(xar_cpp_all_static_bool_p(Args, Env, Stbl))) of
                 true -> Vals = xar_cpp_render_expr_list(Args, Env, Stbl, nil),
                 xar_fmt_bin_chain(
                     Vals,
@@ -4147,7 +4147,7 @@ xar_cpp_render_expr(Expr, Env, Stbl) ->
 
 %% Compile a fixed-length `(list ...)` match pattern into nested C++20 `al_is_pair`/`al_head`/`al_tail` checks.
 xar_cpp_pat_list(Pats, Scrut, Env, Stbl) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true -> ("al_is_null(" ++ Scrut ++ ")");
         false ->
             C0 = xar_cpp_pat_cond(al_car(Pats), ("al_head(" ++ Scrut ++ ")"), Env, Stbl),

@@ -1470,10 +1470,15 @@ def xa_obj_x64_tramps_shaken(tc_r15_p, android_p, win64_p, ffi_p, uses_jit_p, gc
         if (al_truthy(uses_jit_p) or al_truthy(xa_sb_has_p("rt_crc32c_hw", ref_m)))
         else t2
     )
-    t2c = (
+    t2c0 = (
         xa_rt_x64_detect_avx2_onto(t2b)
         if (al_truthy(uses_jit_p) or al_truthy(xa_sb_has_p("rt_x64_detect_avx2_fma", ref_m)))
         else t2b
+    )
+    t2c = (
+        xa_rt_x64_detect_sse41_onto(t2c0)
+        if (al_truthy(uses_jit_p) or al_truthy(xa_sb_has_p("rt_x64_detect_sse41", ref_m)))
+        else t2c0
     )
     t3 = (
         xa_air_m4b_tramp_shani_only_ir(t2c)

@@ -648,16 +648,28 @@ fn xav_amir_rt_core_allow_p(lbl: String) -> bool {
                             (
                                 (lbl == "rt_sb_stack_err") ||
                                 (
-                                    (lbl == "rt_sub2") ||
+                                    (lbl == "rt_soft_f64_floor") ||
                                     (
-                                        (lbl == "rt_sub2_fold") ||
+                                        (lbl == "rt_soft_f64_ceil") ||
                                         (
-                                            (lbl == "rt_slice_chk") ||
+                                            (lbl == "rt_soft_f64_trunc") ||
                                             (
-                                                (lbl == "rt_str_append2") ||
+                                                (lbl == "rt_soft_f64_round") ||
                                                 (
-                                                    (lbl == "rt_str_range_eq") ||
-                                                    ((lbl == "rt_str_range_to_str") || (lbl == "rt_str_range_to_sym"))
+                                                    (lbl == "rt_sub2") ||
+                                                    (
+                                                        (lbl == "rt_sub2_fold") ||
+                                                        (
+                                                            (lbl == "rt_slice_chk") ||
+                                                            (
+                                                                (lbl == "rt_str_append2") ||
+                                                                (
+                                                                    (lbl == "rt_str_range_eq") ||
+                                                                    ((lbl == "rt_str_range_to_str") || (lbl == "rt_str_range_to_sym"))
+                                                                )
+                                                            )
+                                                        )
+                                                    )
                                                 )
                                             )
                                         )
@@ -2339,6 +2351,9 @@ fn xav_amir_rt_arity(tgt: String) -> i64 {
         (tgt == "rt_fma_soft_f32") ||
         (tgt == "rt_fmsub_soft_f64") ||
         (tgt == "rt_fmsub_soft_f32") ||
+        (tgt == "rt_soft_f64_floor") ||
+        (tgt == "rt_soft_f64_ceil") ||
+        (tgt == "rt_soft_f64_trunc") ||
         (tgt == "rt_f32_to_f16")) {
         0
     } else if ((tgt == "rt_alloc") ||

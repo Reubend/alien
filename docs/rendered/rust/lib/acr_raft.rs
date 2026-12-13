@@ -1430,8 +1430,11 @@ pub mod acr_raft {
             )
         } else {
             let prev = al_wrap((ni - 1));
-            let cap = al_wrap((prev + rw::max_batch()));
-            let hi = (if (cap < last) { cap } else { last });
+            let hi = if (al_wrap((last - prev)) > rw::max_batch()) {
+                al_wrap((prev + rw::max_batch()))
+            } else {
+                last
+            };
             acr_raft::RaftRpc::RpcAppendReq(
                 raftnodestate_term(st),
                 prev,

@@ -894,7 +894,6 @@ func xaBeLeafX64TouchesFpSpP(ins any) any {
 			185,
 			191,
 			195,
-			262,
 		},
 	)) {
 		return nil
@@ -2393,29 +2392,7 @@ func xaBeX64LeafWritesP(ins any, r any) any {
 		return alEqual(nth(2, ins), r)
 	} else if alTruthy(xaBeX64LeafInP(
 		op,
-		[]any{
-			83,
-			86,
-			87,
-			88,
-			89,
-			90,
-			94,
-			95,
-			114,
-			116,
-			117,
-			152,
-			168,
-			184,
-			185,
-			195,
-			196,
-			197,
-			79,
-			92,
-			262,
-		},
+		[]any{83, 86, 87, 88, 89, 90, 94, 95, 114, 116, 117, 152, 168, 184, 185, 195, 196, 197, 79, 92},
 	)) {
 		return nil
 	} else if alTruthy(xaBeX64LeafInP(

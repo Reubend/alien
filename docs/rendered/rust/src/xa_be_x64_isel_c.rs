@@ -987,6 +987,7 @@ pub fn xa_be_x64_lower_inst_op_lf(ins: Val, ipos: Val, air_fn: Val, ctx: Val, st
             s5
         }
     } else if ((opstr == "l.ffloor") || (opstr == "l.fceil") || (opstr == "l.ftrunc")) {
+        let _req = xa_be_x64_fpx_require(ins, "sse41");
         let imm = (if (opstr == "l.ffloor") { 9 } else { (if (opstr == "l.fceil") { 10 } else { 11 }) });
         let dx = xa_be_x64_op_xmm_id(d0_xloc);
         let tx = (if (dx >= 0) { dx } else { xa_be_x64_pick_xmm_temp(fr, None) });

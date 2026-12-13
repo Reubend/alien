@@ -1108,7 +1108,7 @@ inline int64_t al_f16_narrow(double x) {
 /// Lower a statement-position `(cond ...)` into a flat `if`/`elif`/`else` chain, treating `(t ...)` as
 /// the final `else` branch.
 [[nodiscard]] AlVal xar_render_cond_chain(auto clauses, auto mode, auto lvl, auto env, auto stbl, auto lang, auto is_first, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     if (!(al_equal(mode, "void"))) {
       const auto pad = xar_lang_indent(lang, lvl);
       const auto ret_s = xar_emit_ret_str(xar_lit_nil(lang), mode, al_fx_add(lvl, int64_t{1}), lang);
@@ -1230,6 +1230,8 @@ inline int64_t al_f16_narrow(double x) {
 [[nodiscard]] AlVal xar_py_case_match_ok_p(auto clauses) {
   if (al_is_null(clauses)) {
     return true;
+  } else if (!al_is_pair(clauses)) {
+    return nullptr;
   } else {
     const auto cl = al_head(clauses);
     if (!al_is_pair(cl)) {
@@ -1291,7 +1293,7 @@ inline int64_t al_f16_narrow(double x) {
 /// Emit Python 3.10+ `case` clauses for a literal-key `(case ...)`, adding a `case _: return None`
 /// default in value modes.
 [[nodiscard]] AlVal xar_render_py_case_match(auto clauses, auto mode, auto lvl, auto env, auto stbl, auto has_else, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     const auto acc2 = al_if(((!al_truthy(has_else)) && (!(al_equal(mode, "void")))), [&]() { return al_cons(al_cat(xar_indent(lvl), "case _:\n", xar_emit_ret_str("None", mode, al_fx_add(lvl, int64_t{1}), "py")), acc); }, [&]() { return acc; });
     return al_bytes_concat(al_reverse(acc2));
   } else {
@@ -1322,7 +1324,7 @@ inline int64_t al_f16_narrow(double x) {
 /// Lower `(case ...)` into an `if`/`elif`/`else` chain when keys include symbols, empty key lists, or
 /// a non-final default clause.
 [[nodiscard]] AlVal xar_render_case_if(auto kvar, auto clauses, auto mode, auto lvl, auto env, auto stbl, auto lang, auto first, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     if (!(al_equal(mode, "void"))) {
       const auto pad = xar_lang_indent(lang, lvl);
       if (al_equal(lang, "py")) {
@@ -1419,7 +1421,7 @@ inline int64_t al_f16_narrow(double x) {
 /// Emit JS/TS `switch` cases, dropping unreachable clauses after `else`/`t` so JS `default:` semantics
 /// match Alien's ordered dispatch.
 [[nodiscard]] AlVal xar_render_js_switch(auto clauses, auto mode, auto lvl, auto env, auto stbl, auto lang, auto has_def, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     const auto acc2 = al_if(((!al_truthy(has_def)) && al_equal(mode, "ret")), [&]() { return al_cons(al_cat(xar_lang_indent(lang, lvl), "default: {\n", xar_lang_indent(lang, al_fx_add(lvl, int64_t{1})), "return null;\n", xar_lang_indent(lang, lvl), "}\n"), acc); }, [&]() { return acc; });
     return al_bytes_concat(al_reverse(acc2));
   } else {
@@ -1477,6 +1479,8 @@ inline int64_t al_f16_narrow(double x) {
 [[nodiscard]] AlVal xar_py_case_match_safe_p(auto clauses) {
   if (al_is_null(clauses)) {
     return true;
+  } else if (!al_is_pair(clauses)) {
+    return nullptr;
   } else {
     const auto cl = al_head(clauses);
     if (!al_is_pair(cl)) {
@@ -1582,7 +1586,7 @@ inline int64_t al_f16_narrow(double x) {
 /// Emit Rust `match` arms for a literal-key `(case ...)`, appending an exhaustive `_ =>` arm when no
 /// default clause exists.
 [[nodiscard]] AlVal xar_render_rust_case_match(auto clauses, auto mode, auto lvl, auto env, auto stbl, auto has_else, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     const auto acc2 = al_if((!al_truthy(has_else)), [&]() { return al_cons(al_cat(xar_indent(lvl), "_ => ", (al_equal(mode, "ret") ? "None,\n" : "{},\n")), acc); }, [&]() { return acc; });
     return al_bytes_concat(al_reverse(acc2));
   } else {

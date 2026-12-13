@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 305 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 300 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_r3_unbox_cbound_iv_fn/1, xa_air_r3sd_ops_in_p/2, xa_air_r3sd_raw_blks/4, xa_air_opt_r3_order_latch_fn/1, xa_air_r3_ptw_twins_map/1, xa_air_r3ip_pwf_name_p/1, xa_air_r3ip_blks_ok/6, xa_air_opt_r3_inl_pwf_fns/1, xa_air_opt_r2_post_fn/1, xa_air_opt_r2_post_mod_data/2, xa_air_opt_r2_post_mod/1, xa_air_opt_r3_sink_dom_fn/1, xa_air_opt_r3_split_dom_ule_fn/1, xa_air_r3lp_fn_hdr_safe_p_ex/5, xa_air_opt_r3_prop_len_ret_fns_data/2, xa_air_opt_r3_prop_len_ret_fns/1, xa_air_opt_r3_dead_storex_fn/1, xa_air_opt_r3_fold_i32_cmp_fn/1, xa_air_opt_r3_pred_st_fwd_fn/1, xa_air_opt_r3_dom_sar3_fn/1, xa_air_opt_r3_wrap_cse_fn/1, xa_air_r2v_f64_lim_scan/3, xa_air_r2v_build_ld_maps/7, xa_air_opt_r3_fix_i32_param_fn/1, xa_air_r1_shl_imm_add_p/3, xa_air_opt_r3_ipa_i32_pwf_fns_data/2, xa_air_opt_r3_ipa_i32_pwf_fns/1, xa_air_opt_r3_win_guard_fn/1, xa_air_opt_r3_ml_unbox_iv_fn/1, xa_air_opt_r3_state_split_fn/1, xa_air_opt_r3_ml_bce_fn/1, xa_air_opt_r3_hoist_len_sub_fn/1, xa_air_opt_r3_ml_loop_fn/1, xa_air_opt_r3_drop_dup_bce_fn/1]).
+-export([xa_air_opt_r3_unbox_cbound_iv_fn/1, xa_air_r3sd_ops_in_p/2, xa_air_r3sd_raw_blks/4, xa_air_opt_r3_order_latch_fn/1, xa_air_r3_ptw_twins_map/1, xa_air_r3ip_pwf_name_p/1, xa_air_r3ip_blks_ok/6, xa_air_opt_r3_inl_pwf_fns/1, xa_air_opt_r2_post_fn/1, xa_air_opt_r2_post_mod_data/2, xa_air_opt_r2_post_mod/1, xa_air_opt_r3_sink_dom_fn/1, xa_air_opt_r3_split_dom_ule_fn/1, xa_air_r3lp_fn_hdr_safe_p_ex/5, xa_air_opt_r3_prop_len_ret_fns_data/2, xa_air_opt_r3_prop_len_ret_fns/1, xa_air_opt_r3_dead_storex_fn/1, xa_air_opt_r3_fold_i32_cmp_fn/1, xa_air_opt_r3_pred_st_fwd_fn/1, xa_air_opt_r3_dom_sar3_fn/1, xa_air_opt_r3_wrap_cse_fn/1, xa_air_r2v_f64_lim_scan/3, xa_air_r2v_build_ld_maps/7, xa_air_opt_r3_fix_i32_param_fn/1, xa_air_r1_shl_imm_add_p/3, xa_air_opt_r3_ipa_i32_pwf_fns_data/2, xa_air_opt_r3_ipa_i32_pwf_fns/1, xa_air_opt_r3_win_guard_fn/1, xa_air_opt_r3_ml_unbox_iv_fn/1, xa_air_opt_r3_state_split_fn/1, xa_air_opt_r3_ml_bce_fn/1, xa_air_opt_r3_hoist_len_sub_fn/1, xa_air_opt_r3_ml_loop_fn/1]).
 
 % local
 xa_air_r3u_const_fix(Op, DefM, Vt) ->
@@ -863,7 +863,7 @@ xa_air_r3u_rounds(Fn, Rem) ->
         false ->
             Blocks = xa_air_fn_blocks(Fn),
             Nb = al_len(Blocks),
-            case (Nb < 3) of
+            case ((Nb < 3) orelse (not al_truthy(xa_air_r5_has_lh_p(Blocks, 1, Nb)))) of
                 true -> Fn;
                 false ->
                     Bi = xa_air_fn_blkidx(Fn),
@@ -10078,27 +10078,35 @@ xa_air_r3mb_dom_arena(Fn) ->
     case ((Nb < 3) orelse al_truthy(xa_air_opt_has_handler_p(Blocks, 0, Nb))) of
         true -> Fn;
         false ->
-            Pri = xa_air_opt_blks_pri(Blocks, Bi),
-            PredsM = al_nth(0, Pri),
-            Rpo = al_nth(1, Pri),
-            Idom = al_nth(2, Pri),
-            case ((not (xa_list_len(Rpo) =:= Nb)) orelse al_truthy(xa_air_opt_rpo_has_hcase_p(Rpo, Blocks))) of
+            LenM = xa_air_bp_objlen_def_blk(Blocks, 0, Nb, Vt, #{}),
+            case (al_len(LenM) =:= 0) of
                 true -> Fn;
                 false ->
-                    Hm = xa_air_opt_licm_backedges(Rpo, Blocks, Bi, Idom, #{}),
-                    Hdrs = xa_air_opt_licm_headers(Rpo, Hm, nil),
-                    Pc = xa_air_opt_l_dp_pred_counts(Blocks, 0, Nb, Bi, #{}),
-                    Rn = xa_air_opt_build_rpo_num(Rpo, 0, #{}),
-                    DefM = al_nth(0, xa_air_r1_scan_blks(Blocks, 0, Nb, #{}, #{}, #{}, #{})),
-                    LenM = xa_air_bp_objlen_def_blk(Blocks, 0, Nb, Vt, #{}),
-                    R = xa_air_r3mb_da_hdrs(Hdrs, Blocks, Nb, PredsM, Hm, Bi, Idom, Pc, Rn, DefM, LenM, #{}, nil),
-                    case (not al_truthy(al_cdr(R))) of
+                    Pri = xa_air_opt_blks_pri(Blocks, Bi),
+                    PredsM = al_nth(0, Pri),
+                    Rpo = al_nth(1, Pri),
+                    Idom = al_nth(2, Pri),
+                    case ((not (xa_list_len(Rpo) =:= Nb)) orelse al_truthy(xa_air_opt_rpo_has_hcase_p(Rpo, Blocks))) of
                         true -> Fn;
                         false ->
-                            F1 = xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(Fn, xa_air_r2_apply_edits(Blocks, 0, Nb, al_car(R), nil))),
-                            case al_truthy(xa_air_opt_loop_fn_ok_p(F1)) of
-                                true -> F1;
-                                false -> Fn
+                            Hm = xa_air_opt_licm_backedges(Rpo, Blocks, Bi, Idom, #{}),
+                            Hdrs = xa_air_opt_licm_headers(Rpo, Hm, nil),
+                            case (Hdrs =:= nil orelse Hdrs =:= []) of
+                                true -> Fn;
+                                false ->
+                                    Pc = xa_air_opt_l_dp_pred_counts(Blocks, 0, Nb, Bi, #{}),
+                                    Rn = xa_air_opt_build_rpo_num(Rpo, 0, #{}),
+                                    DefM = al_nth(0, xa_air_r1_scan_blks(Blocks, 0, Nb, #{}, #{}, #{}, #{})),
+                                    R = xa_air_r3mb_da_hdrs(Hdrs, Blocks, Nb, PredsM, Hm, Bi, Idom, Pc, Rn, DefM, LenM, #{}, nil),
+                                    case (not al_truthy(al_cdr(R))) of
+                                        true -> Fn;
+                                        false ->
+                                            F1 = xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(Fn, xa_air_r2_apply_edits(Blocks, 0, Nb, al_car(R), nil))),
+                                            case al_truthy(xa_air_opt_loop_fn_ok_p(F1)) of
+                                                true -> F1;
+                                                false -> Fn
+                                            end
+                                    end
                             end
                     end
             end
@@ -11367,12 +11375,12 @@ xa_air_opt_r3_hoist_len_sub_fn(Fn) ->
         al_truthy(xa_air_opt_has_handler_p(Blocks, 0, Nb))) of
         true -> Fn;
         false ->
-            Idom = al_nth(2, xa_air_opt_blks_pri(Blocks, xa_air_fn_blkidx(Fn))),
             LenM = xa_air_bp_objlen_def_blk(Blocks, 0, Nb, Vt, #{}),
-            R = case (al_len(LenM) =:= 0) of
-                true -> [Blocks, #{}, #{}, nil];
+            case (al_len(LenM) =:= 0) of
+                true -> Fn;
                 false ->
-                    xa_air_r3hl_blks(
+                    Idom = al_nth(2, xa_air_opt_blks_pri(Blocks, xa_air_fn_blkidx(Fn))),
+                    R = xa_air_r3hl_blks(
                         Blocks,
                         0,
                         Nb,
@@ -11384,24 +11392,24 @@ xa_air_opt_r3_hoist_len_sub_fn(Fn) ->
                         #{},
                         nil,
                         nil
-                    )
-            end,
-            case (not al_truthy(al_nth(3, R))) of
-                true -> Fn;
-                false ->
-                    Nfn = xa_air_opt_rebuild_fn(
-                        Fn,
-                        xa_air_opt_apply_subst_blks(
-                            xa_air_r3hl_ins(al_nth(0, R), 0, Nb, al_nth(1, R), nil),
-                            0,
-                            Nb,
-                            al_nth(2, R),
-                            nil
-                        )
                     ),
-                    case al_truthy(xa_air_opt_loop_fn_ok_p(Nfn)) of
-                        true -> Nfn;
-                        false -> Fn
+                    case (not al_truthy(al_nth(3, R))) of
+                        true -> Fn;
+                        false ->
+                            Nfn = xa_air_opt_rebuild_fn(
+                                Fn,
+                                xa_air_opt_apply_subst_blks(
+                                    xa_air_r3hl_ins(al_nth(0, R), 0, Nb, al_nth(1, R), nil),
+                                    0,
+                                    Nb,
+                                    al_nth(2, R),
+                                    nil
+                                )
+                            ),
+                            case al_truthy(xa_air_opt_loop_fn_ok_p(Nfn)) of
+                                true -> Nfn;
+                                false -> Fn
+                            end
                     end
             end
     end.
@@ -11599,240 +11607,6 @@ xa_air_opt_r3_ml_loop_fn(Fn) ->
                     end
             end
         end
-    end.
-
-%% Checks `iv[i..n)` for redundant-BCE collapse: `'slow` requires read-only pure non-trapping non-`l.ult` non-SIMD ops; `'fast` forbids `v.*` ops.
-% local
-% -spec xa_air_r3db_iv_ok_p(list(), integer(), integer(), any()) -> boolean().
-xa_air_r3db_iv_ok_p(Iv, I, N, Mode) ->
-    case (I >= N) of
-        true -> true;
-        false ->
-            Ins = al_at(Iv, I),
-            Op = al_str(xa_air_inst_op(Ins)),
-            case ((al_len(Op) >= 2) andalso (al_sub(Op, 0, 2) =:= "v.")) of
-                true -> nil;
-                false -> case (Mode =:= fast) of
-                    true -> xa_air_r3db_iv_ok_p(Iv, al_wrap((I + 1)), N, Mode);
-                    false -> Info = xa_air_op_info(Op),
-                    case ((Info =:= nil orelse Info =:= []) orelse
-                        al_truthy(xa_air_v_any_call_op_p(Op)) orelse
-                        (Op =:= "l.ult") orelse
-                        (not ((al_nth(4, Info) band 510) =:= 0)) orelse
-                        (not ((al_nth(5, Info) band 2031) =:= 0))) of
-                        true -> nil;
-                        false -> xa_air_r3db_iv_ok_p(Iv, al_wrap((I + 1)), N, Mode)
-                    end
-                end
-            end
-    end.
-
-%% Pushes target block indices from terminator operand list `as` onto `wl`.
-% local
-xa_air_r3db_targs(As, Bi, Wl) ->
-    case (As =:= nil orelse As =:= []) of
-        true -> Wl;
-        false -> case (al_pairp(al_car(As)) andalso (al_car(al_car(As)) =:= 'blk-ref')) of
-            true -> Ti = maps:get(al_nth(1, al_car(As)), Bi, nil),
-            xa_air_r3db_targs(
-                al_cdr(As),
-                Bi,
-                case (Ti =:= nil orelse Ti =:= []) of
-                    true -> Wl;
-                    false -> al_cons(Ti, Wl)
-                end
-            );
-            false -> case (al_pairp(al_car(As)) andalso (al_car(al_car(As)) =:= 'sw-arm')) of
-                true -> xa_air_r3db_targs(al_cons(al_nth(2, al_car(As)), al_cdr(As)), Bi, Wl);
-                false -> xa_air_r3db_targs(al_cdr(As), Bi, Wl)
-            end
-        end
-    end.
-
-%% Verifies every block reachable from `wl` satisfies `mode` (`'slow` forbids traps/calls/side-effects/`l.ult`/SIMD; `'fast` forbids SIMD).
-% local
-% -spec xa_air_r3db_reach_ok_p(any(), any(), list(), any(), any()) -> boolean().
-xa_air_r3db_reach_ok_p(Wl, Seen, Blocks, Bi, Mode) ->
-    case (Wl =:= nil orelse Wl =:= []) of
-        true -> true;
-        false -> case maps:is_key(al_car(Wl), Seen) of
-            true -> xa_air_r3db_reach_ok_p(al_cdr(Wl), Seen, Blocks, Bi, Mode);
-            false -> B = al_car(Wl),
-            Blk = al_at(Blocks, B),
-            Iv = xa_air_blk_insts(Blk),
-            Tm = xa_air_blk_term(Blk),
-            Top = case (Tm =:= nil orelse Tm =:= []) of
-                true -> "";
-                false -> al_str(xa_air_term_op(Tm))
-            end,
-            case (not al_truthy(xa_air_r3db_iv_ok_p(Iv, 0, al_len(Iv), Mode))) of
-                true -> nil;
-                false -> case ((Top =:= "jump") orelse (Top =:= "br") orelse (Top =:= "switch")) of
-                    true -> xa_air_r3db_reach_ok_p(
-                        xa_air_r3db_targs(xa_air_term_args(Tm), Bi, al_cdr(Wl)),
-                        al_put(Seen, B, true),
-                        Blocks,
-                        Bi,
-                        Mode
-                    );
-                    false -> case ((Top =:= "ret") orelse
-                        (Top =:= "tailcall") orelse
-                        (Top =:= "tailcall.u") orelse
-                        ((Mode =:= fast) andalso ((Top =:= "trap") orelse (Top =:= "unreachable")))) of
-                        true -> xa_air_r3db_reach_ok_p(al_cdr(Wl), al_put(Seen, B, true), Blocks, Bi, Mode);
-                        false -> nil
-                    end
-                end
-            end
-        end
-    end.
-
-%% Collapses redundant BCE-versioning dispatches whose slow fallback loop is already trap-free and `l.ult`-free.
-% local
-% -spec xa_air_r3db_scan(list(), integer(), integer(), any(), any(), any()) -> any().
-xa_air_r3db_scan(Blocks, D, Nb, Bi, Acc, Chg) ->
-    case (D >= Nb) of
-        true ->
-            al_cons(case al_truthy(Chg) of
-    true -> xa_air_list_to_vec(lists:reverse(Acc));
-    false -> Blocks
-end, Chg);
-        false ->
-            Blk = al_at(Blocks, D),
-            Tm = xa_air_blk_term(Blk),
-            Tas = case (Tm =:= nil orelse Tm =:= []) of
-                true -> nil;
-                false -> xa_air_term_args(Tm)
-            end,
-            R1 = case ((not (Tm =:= nil orelse Tm =:= [])) andalso
-                (al_str(xa_air_term_op(Tm)) =:= "br") andalso
-                (xa_list_len(Tas) =:= 3) andalso
-                al_null(xa_air_term_attrs(Tm))) of
-                true -> al_nth(1, Tas);
-                false -> nil
-            end,
-            R2 = case (R1 =:= nil orelse R1 =:= []) of
-                true -> nil;
-                false -> al_nth(2, Tas)
-            end,
-            Si = case ((is_list(R1) andalso R1 =/= []) andalso (al_car(R1) =:= 'blk-ref')) of
-                true -> maps:get(al_nth(1, R1), Bi, nil);
-                false -> nil
-            end,
-            Ti = case ((is_list(R2) andalso R2 =/= []) andalso
-                (al_car(R2) =:= 'blk-ref') andalso
-                al_null(al_nth(2, R2))) of
-                true -> maps:get(al_nth(1, R2), Bi, nil);
-                false -> nil
-            end,
-            Tb = case ((not (Si =:= nil orelse Si =:= [])) andalso
-                (not (Ti =:= nil orelse Ti =:= [])) andalso
-                (not (Ti =:= D)) andalso
-                (not (Si =:= D)) andalso
-                (not (Ti =:= Si))) of
-                true -> al_at(Blocks, Ti);
-                false -> nil
-            end,
-            Ttm = case ((not (Tb =:= nil orelse Tb =:= [])) andalso
-                al_null(xa_air_blk_params(Tb)) andalso
-                (not al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(Tb), "lv-wdisp"))) andalso
-                al_truthy(xa_air_r3db_iv_ok_p(xa_air_blk_insts(Tb), 0, al_len(xa_air_blk_insts(Tb)), slow))) of
-                true -> xa_air_blk_term(Tb);
-                false -> nil
-            end,
-            Ttas = case ((not (Ttm =:= nil orelse Ttm =:= [])) andalso
-                (al_str(xa_air_term_op(Ttm)) =:= "br") andalso
-                (xa_list_len(xa_air_term_args(Ttm)) =:= 3) andalso
-                al_null(xa_air_term_attrs(Ttm))) of
-                true -> xa_air_term_args(Ttm);
-                false -> nil
-            end,
-            Fr = case (Ttas =:= nil orelse Ttas =:= []) of
-                true -> nil;
-                false -> al_nth(1, Ttas)
-            end,
-            Sr2 = case (Ttas =:= nil orelse Ttas =:= []) of
-                true -> nil;
-                false -> al_nth(2, Ttas)
-            end,
-            Fi = case ((is_list(Fr) andalso Fr =/= []) andalso
-                (al_car(Fr) =:= 'blk-ref') andalso
-                (is_list(Sr2) andalso Sr2 =/= []) andalso
-                (al_car(Sr2) =:= 'blk-ref') andalso
-                (al_nth(1, Sr2) =:= al_nth(1, R1)) andalso
-                (al_nth(2, Sr2) =:= al_nth(2, R1)) andalso
-                (al_nth(2, Fr) =:= al_nth(2, R1))) of
-                true -> maps:get(al_nth(1, Fr), Bi, nil);
-                false -> nil
-            end,
-            Fb = case ((not (Fi =:= nil orelse Fi =:= [])) andalso
-                (not (Fi =:= Si)) andalso
-                (not (Fi =:= Ti)) andalso
-                (not (Fi =:= D))) of
-                true -> al_at(Blocks, Fi);
-                false -> nil
-            end,
-            Hit = case (not (Fb =:= nil orelse Fb =:= [])) of
-                true ->
-                    case al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(Fb), "lv-bce-fh")) of
-                        true ->
-                            case (not al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(Fb), "lv-wfh"))) of
-                                true ->
-                                    case al_truthy(xa_air_r3db_reach_ok_p([Si], #{}, Blocks, Bi, slow)) of
-                                        true ->
-                                            xa_air_r3db_reach_ok_p([Fi], #{}, Blocks, Bi, fast);
-                                        false -> nil
-                                    end;
-                                false -> nil
-                            end;
-                        false -> nil
-                    end;
-                false -> nil
-            end,
-            Nbk = case al_truthy(Hit) of
-                true ->
-                    xa_air_mk_blk(
-                        D,
-                        xa_air_blk_name(Blk),
-                        xa_air_blk_params(Blk),
-                        xa_air_blk_insts(Blk),
-                        xa_air_mk_term("jump", [R1], xa_air_term_src(Tm), nil),
-                        xa_air_blk_attrs(Blk)
-                    );
-                false -> Blk
-            end,
-            xa_air_r3db_scan(
-                Blocks,
-                al_wrap((D + 1)),
-                Nb,
-                Bi,
-                al_cons(Nbk, Acc),
-                case Chg of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> Hit end
-            )
-    end.
-
-%% Public entry: drop duplicate BCE-free loop clones left behind when post-IPA dominator propagation clears the fallback loop.
-xa_air_opt_r3_drop_dup_bce_fn(Fn) ->
-    Blocks = xa_air_fn_blocks(Fn),
-    Nb = case (is_tuple(Blocks) andalso element(1, Blocks) =:= al_vec) of
-        true -> al_len(Blocks);
-        false -> 0
-    end,
-    case ((not al_truthy(xa_air_opt_loop_enabled_p(Fn))) orelse
-        (Nb < 4) orelse
-        al_truthy(xa_air_opt_has_handler_p(Blocks, 0, Nb))) of
-        true -> Fn;
-        false ->
-            R = xa_air_r3db_scan(Blocks, 0, Nb, xa_air_fn_blkidx(Fn), nil, nil),
-            case (not al_truthy(al_cdr(R))) of
-                true -> Fn;
-                false ->
-                    Out = xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(Fn, al_car(R))),
-                    case al_truthy(xa_air_opt_loop_fn_ok_p(Out)) of
-                        true -> Out;
-                        false -> Fn
-                    end
-            end
     end.
 
 %% Alien semantics helpers

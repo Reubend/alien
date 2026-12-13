@@ -101,6 +101,7 @@ xa_air_rt_pal_data() ->
         [data, "rt_d_pal_no_avx2", "string", "ALIEN_NO_AVX2"],
         [data, "rt_d_pal_no_fma3", "string", "ALIEN_FORCE_NO_FMA3"],
         [data, "rt_d_pal_no_sse42", "string", "ALIEN_NO_SSE42"],
+        [data, "rt_d_pal_no_sse41", "string", "ALIEN_NO_SSE41"],
         [data, "rt_d_ffi_generic_err", "string", "Alien runtime error"],
         [data, "rt_d_ffi_null_ptr", "string", "FFI: null pointer\n"],
         [data, "rt_d_ffi_int_ovf", "string", "FFI: integer out of range\n"],
@@ -292,6 +293,20 @@ xa_air_rt_pal_core_open_flags() ->
                             ['if', ['!=', no_avx, 0], [store, i64, ['i64->ptr', ['sym-addr', "rt_has_sse42"]], 0, 8]]
                         ],
                         ['if', ['and', ['==', no_avx, 0], ['==', no_fma, 0]], ['call-void', "rt_x64_detect_avx2_fma"]],
+                        [
+                            'let',
+                            [[p_no_s41, i64, ['call-ext-raw', "getenv", 0, ['+', ['val->i64', [data, "rt_d_pal_no_sse41"]], 14]]]],
+                            [
+                                'if',
+                                [
+                                    'or',
+                                    ['==', p_no_s41, 0],
+                                    ['!=', [zext, i64, [load, i8, ['i64->ptr', p_no_s41], 0]], 49],
+                                    ['!=', [zext, i64, [load, i8, ['i64->ptr', p_no_s41], 1]], 0]
+                                ],
+                                ['call-void', "rt_x64_detect_sse41"]
+                            ]
+                        ],
                         [ret]
                     ]
                 ],
@@ -356,6 +371,20 @@ xa_air_rt_pal_core_open_flags() ->
                             ['if', ['!=', no_avx, 0], [store, i64, ['i64->ptr', ['sym-addr', "rt_has_sse42"]], 0, 8]]
                         ],
                         ['if', ['and', ['==', no_avx, 0], ['==', no_fma, 0]], ['call-void', "rt_x64_detect_avx2_fma"]],
+                        [
+                            'let',
+                            [[p_no_s41, i64, ['call-ext-raw', "getenv", 0, ['+', ['val->i64', [data, "rt_d_pal_no_sse41"]], 14]]]],
+                            [
+                                'if',
+                                [
+                                    'or',
+                                    ['==', p_no_s41, 0],
+                                    ['!=', [zext, i64, [load, i8, ['i64->ptr', p_no_s41], 0]], 49],
+                                    ['!=', [zext, i64, [load, i8, ['i64->ptr', p_no_s41], 1]], 0]
+                                ],
+                                ['call-void', "rt_x64_detect_sse41"]
+                            ]
+                        ],
                         [ret]
                     ]
                 ],

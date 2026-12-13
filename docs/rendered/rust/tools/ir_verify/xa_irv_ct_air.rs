@@ -1742,7 +1742,8 @@ pub fn xct_rt_kind(name: String) -> Val {
     } else if ((name == "rt_w1d_vec_writable") ||
         (name == "rt_w1d_strbuf_writable") ||
         (name == "rt_w1d_in_nursery") ||
-        (name == "rt_w1d_hash_seed")) {
+        (name == "rt_w1d_hash_seed") ||
+        (name == "rt_x64_wr_slow")) {
         "meta0"
     } else if (name == "rt_b_fxmulhi") {
         "mulhi"

@@ -985,12 +985,27 @@ export function xaAirM4bTrampMaskFromKept(cliMainP: unknown, rtKept: unknown, uR
       ? (m7 | 512n)
       : m7
   );
-  if ((al_truthy(xaSbHasP("rt_w1d_vec_writable", rtKept)) ||
-    al_truthy(xaSbHasP("rt_x64_wr_slow", rtKept)) ||
-    al_truthy(xaAirRtInListP("rt_w1d_vec_writable", uRefs)))) {
-    return (m8 | 2048n);
+  const m9 = (
+    (al_truthy(xaSbHasP("rt_w1d_vec_writable", rtKept)) ||
+      al_truthy(xaSbHasP("rt_x64_wr_slow", rtKept)) ||
+      al_truthy(xaAirRtInListP("rt_w1d_vec_writable", uRefs)))
+      ? (m8 | 2048n)
+      : m8
+  );
+  if ((al_truthy(xaSbHasP("rt_soft_f64_floor", rtKept)) ||
+    al_truthy(xaSbHasP("rt_soft_f64_ceil", rtKept)) ||
+    al_truthy(xaSbHasP("rt_soft_f64_trunc", rtKept)) ||
+    al_truthy(xaSbHasP("rt_soft_f64_round", rtKept)) ||
+    al_truthy(xaSbHasP("rt_b_f64_floor", rtKept)) ||
+    al_truthy(xaSbHasP("rt_b_f64_ceil", rtKept)) ||
+    al_truthy(xaSbHasP("rt_b_f64_trunc", rtKept)) ||
+    al_truthy(xaAirRtInListP("rt_soft_f64_floor", uRefs)) ||
+    al_truthy(xaAirRtInListP("rt_soft_f64_ceil", uRefs)) ||
+    al_truthy(xaAirRtInListP("rt_soft_f64_trunc", uRefs)) ||
+    al_truthy(xaAirRtInListP("rt_has_sse41", uRefs)))) {
+    return (m9 | 4096n);
   } else {
-    return m8;
+    return m9;
   }
 }
 

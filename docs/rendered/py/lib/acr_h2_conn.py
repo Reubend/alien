@@ -123,6 +123,8 @@ class AcrH2Conn__H2WPeerSettings:
     max_frame: int
     init_win: int
     hdr_tbl: int
+    min_hdr_tbl: int
+    peak_init_win: int
 
 @dataclass(frozen=True)
 class AcrH2Conn__H2WCancelStream:
@@ -1127,11 +1129,11 @@ def acr_h2_conn__srv_count_rst(ss: AcrH2Conn__H2SrvState) -> AcrH2Conn__H2SrvSta
 # Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap.
 # !caps: (!io !actors)
 def acr_h2_conn__srv_reset_stream_checked(ss: AcrH2Conn__H2SrvState, sid: int, err_code: int) -> AcrH2Conn__H2SrvState | None:
-    __xar_t18_tmp495 = acr_h2_conn__srv_count_rst(ss)
-    if (__xar_t18_tmp495 is None):
+    __xar_t18_tmp501 = acr_h2_conn__srv_count_rst(ss)
+    if (__xar_t18_tmp501 is None):
         return None
     else:
-        ss1 = __xar_t18_tmp495
+        ss1 = __xar_t18_tmp501
         return acr_h2_conn__srv_reset_stream(ss1, sid, err_code)
 
 # Check whether writer-triggered stream resets (e.g. WINDOW_UPDATE overflow) pushed past the flood cap.
@@ -1213,11 +1215,11 @@ def acr_h2_conn__srv_note_open(ss: AcrH2Conn__H2SrvState) -> AcrH2Conn__H2SrvSta
 # (allows up to streams-opened/2 + 1000 resets per connection, matching H7 burst headroom while stopping CVE-2023-44487).
 # !caps: (!io !actors)
 def acr_h2_conn__srv_on_rst(ss: AcrH2Conn__H2SrvState, sid: int) -> AcrH2Conn__H2SrvState | None:
-    __xar_t18_tmp495 = acr_h2_conn__srv_count_rst(ss)
-    if (__xar_t18_tmp495 is None):
+    __xar_t18_tmp501 = acr_h2_conn__srv_count_rst(ss)
+    if (__xar_t18_tmp501 is None):
         return None
     else:
-        ss1 = __xar_t18_tmp495
+        ss1 = __xar_t18_tmp501
         send(acr_h2_conn__h2srvstate_writer(ss1), AcrH2Conn__H2WCancelStream(sid))
         return acr_h2_conn__srv_worker_cancel(acr_h2_conn__h2srvstate_with_active(
             acr_h2_conn__srv_drop_stream(ss1, sid),
@@ -1227,18 +1229,14 @@ def acr_h2_conn__srv_on_rst(ss: AcrH2Conn__H2SrvState, sid: int) -> AcrH2Conn__H
 # Handle a non-ACK SETTINGS frame from the client.
 # !caps: (!io !actors)
 def acr_h2_conn__srv_on_settings(ss: AcrH2Conn__H2SrvState, payload: str) -> AcrH2Conn__H2SrvState | None:
-    sv = parse_settings_loop(
+    ht0 = acr_h2_conn__h2srvstate_peer_hdr_tbl(ss)
+    iw0 = acr_h2_conn__h2srvstate_peer_init_win(ss)
+    sv = parse_settings_for_role(
         payload,
         0,
         al_len(payload),
-        make_h2settingsvals(
-            True,
-            0,
-            acr_h2_conn__h2srvstate_peer_hdr_tbl(ss),
-            acr_h2_conn__h2srvstate_peer_init_win(ss),
-            acr_h2_conn__h2srvstate_peer_max_frame(ss),
-            0
-        )
+        make_h2settingsvals(True, 0, ht0, iw0, acr_h2_conn__h2srvstate_peer_max_frame(ss), 0, ht0, iw0),
+        None
     )
     if (not al_truthy(h2settingsvals_ok(sv))):
         return acr_h2_conn__srv_goaway(ss, h2settingsvals_err_code(sv), "invalid SETTINGS")
@@ -1253,7 +1251,9 @@ def acr_h2_conn__srv_on_settings(ss: AcrH2Conn__H2SrvState, payload: str) -> Acr
                 AcrH2Conn__H2WPeerSettings(
                     h2settingsvals_max_frame(sv),
                     h2settingsvals_init_win(sv),
-                    h2settingsvals_hdr_tbl(sv)
+                    h2settingsvals_hdr_tbl(sv),
+                    h2settingsvals_min_hdr_tbl(sv),
+                    h2settingsvals_peak_init_win(sv)
                 )
             )
             acr_h2_conn__srv_ctl_emit(acked, acr_h2_frame_settings_ack())
@@ -1543,11 +1543,11 @@ def acr_h2_conn__resp_strip_early_hints(headers: dict[str, str]) -> dict[str, st
 # (no END_STREAM), then the final HEADERS and DATA.
 # !caps: !actors
 def acr_h2_conn__srv_send_resp(writer: Pid[AcrH2Conn__H2WriterCmd], sid: int, status: int, headers: dict[str, str], body: str) -> bool:
-    __xar_t18_tmp495 = acr_h2_conn__resp_early_hints_info(status, headers)
-    if (__xar_t18_tmp495 is None):
+    __xar_t18_tmp501 = acr_h2_conn__resp_early_hints_info(status, headers)
+    if (__xar_t18_tmp501 is None):
         None
     else:
-        info = __xar_t18_tmp495
+        info = __xar_t18_tmp501
         send(writer, AcrH2Conn__H2WSendInfo(sid, info))
     send(
         writer,

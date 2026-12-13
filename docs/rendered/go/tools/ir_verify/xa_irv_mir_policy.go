@@ -709,6 +709,10 @@ func xavAmirRtCoreAllowP(lbl string) bool {
 				alEqual(lbl, "rt_sandbox_tick") ||
 				alEqual(lbl, "rt_sb_cap_err") ||
 				alEqual(lbl, "rt_sb_stack_err") ||
+				alEqual(lbl, "rt_soft_f64_floor") ||
+				alEqual(lbl, "rt_soft_f64_ceil") ||
+				alEqual(lbl, "rt_soft_f64_trunc") ||
+				alEqual(lbl, "rt_soft_f64_round") ||
 				alEqual(lbl, "rt_sub2") ||
 				alEqual(lbl, "rt_sub2_fold") ||
 				alEqual(lbl, "rt_slice_chk") ||
@@ -2192,6 +2196,9 @@ func xavAmirRtArity(tgt string) int64 {
 		alEqual(tgt, "rt_fma_soft_f32") ||
 		alEqual(tgt, "rt_fmsub_soft_f64") ||
 		alEqual(tgt, "rt_fmsub_soft_f32") ||
+		alEqual(tgt, "rt_soft_f64_floor") ||
+		alEqual(tgt, "rt_soft_f64_ceil") ||
+		alEqual(tgt, "rt_soft_f64_trunc") ||
 		alEqual(tgt, "rt_f32_to_f16")) {
 		return 0
 	} else if (alEqual(tgt, "rt_alloc") ||

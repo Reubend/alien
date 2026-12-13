@@ -8600,7 +8600,51 @@ private fun xavAirNegGroup51(): List<Any?> {
             listOf(9L, "rt_x64_wr_slow"),
             listOf(4L, 0L, 7L),
             listOf(21L)
-        )
+        ),
+        Pair("air-neg-vpack-bad-ty", listOf(
+            "air-module",
+            "m",
+            listOf(
+                "func",
+                "f",
+                listOf(listOf("a", "f64"), listOf("b", "f64")),
+                "->",
+                listOf("val"),
+                listOf(
+                    "block",
+                    "entry",
+                    listOf(listOf("a", "f64"), listOf("b", "f64")),
+                    listOf(
+                        "=",
+                        listOf("v", listOf("v", "i64", 2L)),
+                        listOf("v.pack", listOf("type", listOf("v", "i64", 2L)), "a", "b")
+                    ),
+                    listOf("ret", listOf("i", 7L))
+                )
+            )
+        )),
+        Pair("air-neg-vpackh-scalar", listOf(
+            "air-module",
+            "m",
+            listOf(
+                "func",
+                "f",
+                listOf(listOf("a", "f64"), listOf("b", "f64")),
+                "->",
+                listOf("val"),
+                listOf(
+                    "block",
+                    "entry",
+                    listOf(listOf("a", "f64"), listOf("b", "f64")),
+                    listOf(
+                        "=",
+                        listOf("v", listOf("v", "f64", 2L)),
+                        listOf("v.packh", listOf("type", listOf("v", "f64", 2L)), "a", "b")
+                    ),
+                    listOf("ret", listOf("i", 7L))
+                )
+            )
+        ))
     )
 }
 

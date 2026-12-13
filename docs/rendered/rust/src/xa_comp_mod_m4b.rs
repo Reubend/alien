@@ -964,12 +964,27 @@ pub fn xa_air_m4b_tramp_mask_from_kept(cli_main_p: Val, rt_kept: Val, u_refs: Va
     } else {
         m7
     };
-    if (al_truthy(&(xa_sb_has_p("rt_w1d_vec_writable", rt_kept))) ||
-        al_truthy(&(xa_sb_has_p("rt_x64_wr_slow", rt_kept))) ||
-        al_truthy(&(xa_air_rt_in_list_p("rt_w1d_vec_writable", u_refs)))) {
+    let m9 = if (al_truthy(&(xa_sb_has_p("rt_w1d_vec_writable", rt_kept))) ||
+            al_truthy(&(xa_sb_has_p("rt_x64_wr_slow", rt_kept))) ||
+            al_truthy(&(xa_air_rt_in_list_p("rt_w1d_vec_writable", u_refs)))) {
         (m8 | 2048)
     } else {
         m8
+    };
+    if (al_truthy(&(xa_sb_has_p("rt_soft_f64_floor", rt_kept))) ||
+        al_truthy(&(xa_sb_has_p("rt_soft_f64_ceil", rt_kept))) ||
+        al_truthy(&(xa_sb_has_p("rt_soft_f64_trunc", rt_kept))) ||
+        al_truthy(&(xa_sb_has_p("rt_soft_f64_round", rt_kept))) ||
+        al_truthy(&(xa_sb_has_p("rt_b_f64_floor", rt_kept))) ||
+        al_truthy(&(xa_sb_has_p("rt_b_f64_ceil", rt_kept))) ||
+        al_truthy(&(xa_sb_has_p("rt_b_f64_trunc", rt_kept))) ||
+        al_truthy(&(xa_air_rt_in_list_p("rt_soft_f64_floor", u_refs))) ||
+        al_truthy(&(xa_air_rt_in_list_p("rt_soft_f64_ceil", u_refs))) ||
+        al_truthy(&(xa_air_rt_in_list_p("rt_soft_f64_trunc", u_refs))) ||
+        al_truthy(&(xa_air_rt_in_list_p("rt_has_sse41", u_refs)))) {
+        (m9 | 4096)
+    } else {
+        m9
     }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 33 fns, 2 structs | 19 effectful]
+// [Alien pure view (go) | 35 fns, 2 structs | 20 effectful]
 package acr_http_client
 
 // Alien semantics helpers used below
@@ -1023,26 +1023,39 @@ func respExBody(s Dlsrc, rest string, method string, dl int64, maxBody int64, ve
 // Each origin has a bounded list of truly idle sockets with monotonic expiries.
 type HttpPoolIdle = map[string][]struct{ Head int64; Tail int64 }
 
+// Tail-recursive helper closing expired idle entries in O(1) stack while preserving live entry order.
+// local
+// !caps: !io
+func poolExpireEntriesLoop(entries []struct{ Head int64; Tail int64 }, now int64, stop bool, acc []struct{ Head int64; Tail int64 }) []struct{ Head int64; Tail int64 } {
+	if (entries == nil) {
+		return reverse(acc)
+	} else if (alTruthy(stop) || (alTail(alHead(entries)) <= now)) {
+		net.acrTcpClose(alHead(alHead(entries)))
+		return poolExpireEntriesLoop(alTail(entries), now, stop, acc)
+	} else {
+		return poolExpireEntriesLoop(alTail(entries), now, stop, alCons(alHead(entries), acc))
+	}
+}
+
 // Closes expired entries without probing TCP or waiting for network activity.
 // !caps: !io
 func poolExpireEntries(entries []struct{ Head int64; Tail int64 }, now int64, stop bool) []struct{ Head int64; Tail int64 } {
-	if (entries == nil) {
-		return nil
-	} else if (alTruthy(stop) || (alTail(alHead(entries)) <= now)) {
-		net.acrTcpClose(alHead(alHead(entries)))
-		return poolExpireEntries(alTail(entries), now, stop)
+	return poolExpireEntriesLoop(entries, now, stop, nil)
+}
+
+// Tail-recursive helper summing idle socket counts across origin keys in O(1) stack.
+// local
+func poolIdleCountLoop(idle HttpPoolIdle, keys []string, acc int64) int64 {
+	if (keys == nil) {
+		return acc
 	} else {
-		return alCons(alHead(entries), poolExpireEntries(alTail(entries), now, stop))
+		return poolIdleCountLoop(idle, alTail(keys), alWrap((acc + alLen(alGet(idle, alHead(keys))))))
 	}
 }
 
 // Counts sockets rather than origins for the public idle statistic.
 func poolIdleCount(idle HttpPoolIdle, keys []string) int64 {
-	if (keys == nil) {
-		return 0
-	} else {
-		return alWrap((alLen(alGet(idle, alHead(keys))) + poolIdleCount(idle, alTail(keys))))
-	}
+	return poolIdleCountLoop(idle, keys, 0)
 }
 
 // Releases expired sockets during a sweep, or all sockets on graceful stop.
@@ -1065,11 +1078,11 @@ func poolExpireIdle(idle HttpPoolIdle, keys []string, nowNs int64, stop bool) Ht
 // Reports write completion separately so stale-cache failures are not counted as hits.
 // !caps: !io
 func poolExchange(fd int64, wire string, method string, timeoutMs int64) []any {
-	__xar_t18_tmp315 := net.acrTcpWriteOpt(fd, wire, timeoutMs)
-	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp315) {
+	__xar_t18_tmp317 := net.acrTcpWriteOpt(fd, wire, timeoutMs)
+	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp317) {
 		return []any{nil, nil, nil}
 	} else {
-		nw := __xar_t18_tmp315
+		nw := __xar_t18_tmp317
 		if (nw == alLen(wire)) {
 			result := readHttpResponseLoop(fd, "", method, timeoutMs, 16)
 			return []any{alHead(result), alTail(result), true}

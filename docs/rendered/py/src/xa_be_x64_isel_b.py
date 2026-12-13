@@ -1029,8 +1029,8 @@ def xa_be_x64_emit_cpu_has(d0_xloc, args, fr, st):
         else ""
     )
     dg = xa_be_x64_op_gpr_id(d0_xloc)
-    if (al_equal(raw, "avx2-fma") or al_equal(raw, "f16c")):
-        label = ("rt_has_f16c" if al_equal(raw, "f16c") else "rt_has_avx2_fma")
+    if (al_equal(raw, "avx2-fma") or al_equal(raw, "f16c") or al_equal(raw, "sse41")):
+        label = ("rt_has_f16c" if al_equal(raw, "f16c") else ("rt_has_sse41" if al_equal(raw, "sse41") else "rt_has_avx2_fma"))
         if (dg >= 0):
             return xa_be_x64_emit([16, dg, label], st)
         else:
@@ -1039,6 +1039,8 @@ def xa_be_x64_emit_cpu_has(d0_xloc, args, fr, st):
             return xa_be_x64_store_gpr(d0_xloc, 11, __th_2)
     elif al_equal(raw, "sse2"):
         return xa_be_x64_emit_cpuid_bit(1, 0, 2, 67108864, None, d0_xloc, fr, st)
+    elif al_equal(raw, "sse4.1"):
+        return xa_be_x64_emit_cpuid_bit(1, 0, 1, 524288, None, d0_xloc, fr, st)
     elif al_equal(raw, "sse4.2"):
         return xa_be_x64_emit_cpuid_bit(1, 0, 1, 1048576, None, d0_xloc, fr, st)
     elif al_equal(raw, "popcnt"):

@@ -145,6 +145,7 @@ function xaAirRtPalData() {
     [sym("data"), "rt_d_pal_no_avx2", "string", "ALIEN_NO_AVX2"],
     [sym("data"), "rt_d_pal_no_fma3", "string", "ALIEN_FORCE_NO_FMA3"],
     [sym("data"), "rt_d_pal_no_sse42", "string", "ALIEN_NO_SSE42"],
+    [sym("data"), "rt_d_pal_no_sse41", "string", "ALIEN_NO_SSE41"],
     [sym("data"), "rt_d_ffi_generic_err", "string", "Alien runtime error"],
     [sym("data"), "rt_d_ffi_null_ptr", "string", "FFI: null pointer\n"],
     [sym("data"), "rt_d_ffi_int_ovf", "string", "FFI: integer out of range\n"],
@@ -393,6 +394,39 @@ function xaAirRtPalCoreOpenFlags() {
               [sym("and"), [sym("=="), sym("no_avx"), 0n], [sym("=="), sym("no_fma"), 0n]],
               [sym("call-void"), "rt_x64_detect_avx2_fma"]
             ],
+            [
+              sym("let"),
+              [
+                [
+                  sym("p_no_s41"),
+                  sym("i64"),
+                  [
+                    sym("call-ext-raw"),
+                    "getenv",
+                    0n,
+                    [sym("+"), [sym("val->i64"), [sym("data"), "rt_d_pal_no_sse41"]], 14n]
+                  ]
+                ]
+              ],
+              [
+                sym("if"),
+                [
+                  sym("or"),
+                  [sym("=="), sym("p_no_s41"), 0n],
+                  [
+                    sym("!="),
+                    [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("p_no_s41")], 0n]],
+                    49n
+                  ],
+                  [
+                    sym("!="),
+                    [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("p_no_s41")], 1n]],
+                    0n
+                  ]
+                ],
+                [sym("call-void"), "rt_x64_detect_sse41"]
+              ]
+            ],
             [sym("ret")]
           ]
         ],
@@ -515,6 +549,39 @@ function xaAirRtPalCoreOpenFlags() {
               sym("if"),
               [sym("and"), [sym("=="), sym("no_avx"), 0n], [sym("=="), sym("no_fma"), 0n]],
               [sym("call-void"), "rt_x64_detect_avx2_fma"]
+            ],
+            [
+              sym("let"),
+              [
+                [
+                  sym("p_no_s41"),
+                  sym("i64"),
+                  [
+                    sym("call-ext-raw"),
+                    "getenv",
+                    0n,
+                    [sym("+"), [sym("val->i64"), [sym("data"), "rt_d_pal_no_sse41"]], 14n]
+                  ]
+                ]
+              ],
+              [
+                sym("if"),
+                [
+                  sym("or"),
+                  [sym("=="), sym("p_no_s41"), 0n],
+                  [
+                    sym("!="),
+                    [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("p_no_s41")], 0n]],
+                    49n
+                  ],
+                  [
+                    sym("!="),
+                    [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("p_no_s41")], 1n]],
+                    0n
+                  ]
+                ],
+                [sym("call-void"), "rt_x64_detect_sse41"]
+              ]
             ],
             [sym("ret")]
           ]

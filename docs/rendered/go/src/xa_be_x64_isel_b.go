@@ -1207,8 +1207,16 @@ func xaBeX64EmitCpuHas(d0Xloc any, args any, fr any, st any) any {
 	a0 := func() any { if pairp(args) { return alHead(args) }; return nil }()
 	raw := func() any { if ((!(a0 == nil)) && stringp(xaAirVOpArg1(a0))) { return stringDowncase(xaAirVOpArg1(a0)) }; return "" }()
 	dg := xaBeX64OpGprId(d0Xloc)
-	if (alEqual(raw, "avx2-fma") || alEqual(raw, "f16c")) {
-		label := func() any { if alEqual(raw, "f16c") { return "rt_has_f16c" }; return "rt_has_avx2_fma" }()
+	if (alEqual(raw, "avx2-fma") || alEqual(raw, "f16c") || alEqual(raw, "sse41")) {
+		label := func() any {
+			if alEqual(raw, "f16c") {
+				return "rt_has_f16c"
+			} else if alEqual(raw, "sse41") {
+				return "rt_has_sse41"
+			} else {
+				return "rt_has_avx2_fma"
+			}
+		}()
 		if (dg >= 0) {
 			return xaBeX64Emit([]any{16, dg, label}, st)
 		} else {
@@ -1218,6 +1226,8 @@ func xaBeX64EmitCpuHas(d0Xloc any, args any, fr any, st any) any {
 		}
 	} else if alEqual(raw, "sse2") {
 		return xaBeX64EmitCpuidBit(1, 0, 2, 67108864, nil, d0Xloc, fr, st)
+	} else if alEqual(raw, "sse4.1") {
+		return xaBeX64EmitCpuidBit(1, 0, 1, 524288, nil, d0Xloc, fr, st)
 	} else if alEqual(raw, "sse4.2") {
 		return xaBeX64EmitCpuidBit(1, 0, 1, 1048576, nil, d0Xloc, fr, st)
 	} else if alEqual(raw, "popcnt") {

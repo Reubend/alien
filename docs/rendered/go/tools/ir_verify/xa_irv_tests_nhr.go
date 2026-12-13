@@ -4439,6 +4439,54 @@ func xavPolNegBsxFpxCases() []any {
 			),
 			"xfn_fpx_n8@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence",
 		},
+		[]any{
+			"fpx-neg-unguarded-sse41",
+			nil,
+			xavPolDump(
+				"xfn_fpx_n9",
+				0,
+				[]any{[]any{0, "xfn_fpx_n9"}, []any{262, 0, 1, 9}, []any{4, 0, 7}, []any{21}},
+			),
+			"xfn_fpx_n9@1: numeric SIMD opcode 262 requires proven rt_has_sse41 guard or byte-grounded CPU feature evidence",
+		},
+		[]any{
+			"fpx-neg-wrong-flag-f16c-for-sse41",
+			nil,
+			xavPolDump(
+				"xfn_fpx_n10",
+				0,
+				[]any{
+					[]any{0, "xfn_fpx_n10"},
+					[]any{16, 1, "rt_has_f16c"},
+					[]any{28, 1, 1},
+					[]any{5, "e", 9208},
+					[]any{262, 0, 1, 9},
+					[]any{0, 9208},
+					[]any{4, 0, 7},
+					[]any{21},
+				},
+			),
+			"xfn_fpx_n10@4: numeric SIMD opcode 262 requires proven rt_has_sse41 guard or byte-grounded CPU feature evidence",
+		},
+		[]any{
+			"fpx-neg-wrong-flag-sse41-for-f16c",
+			nil,
+			xavPolDump(
+				"xfn_fpx_n11",
+				0,
+				[]any{
+					[]any{0, "xfn_fpx_n11"},
+					[]any{16, 1, "rt_has_sse41"},
+					[]any{28, 1, 1},
+					[]any{5, "e", 9209},
+					[]any{225, 0, 0},
+					[]any{0, 9209},
+					[]any{4, 0, 7},
+					[]any{21},
+				},
+			),
+			"xfn_fpx_n11@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence",
+		},
 	}
 }
 
@@ -4564,6 +4612,24 @@ func xavPolPosBsxFpxCases() []any {
 					[]any{0, 9103},
 					[]any{215, 0, 1, 2},
 					[]any{0, 9104},
+					[]any{4, 0, 7},
+					[]any{21},
+				},
+			),
+		},
+		[]any{
+			"fpx-pos-sse41-roundsd-guarded-je",
+			nil,
+			xavPolDump(
+				"xfn_fpx_p4",
+				0,
+				[]any{
+					[]any{0, "xfn_fpx_p4"},
+					[]any{16, 1, "rt_has_sse41"},
+					[]any{28, 1, 1},
+					[]any{5, "e", 9105},
+					[]any{262, 0, 1, 9},
+					[]any{0, 9105},
 					[]any{4, 0, 7},
 					[]any{21},
 				},

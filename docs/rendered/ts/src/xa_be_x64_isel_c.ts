@@ -1047,6 +1047,7 @@ export function xaBeX64LowerInstOpLf(ins: unknown, ipos: unknown, airFn: unknown
       return s5;
     }
   } else if ((al_equal(opstr, "l.ffloor") || al_equal(opstr, "l.fceil") || al_equal(opstr, "l.ftrunc"))) {
+    const _req = xaBeX64FpxRequire(ins, "sse41");
     const imm = (al_equal(opstr, "l.ffloor") ? 9n : (al_equal(opstr, "l.fceil") ? 10n : 11n));
     const dx = xaBeX64OpXmmId(d0Xloc);
     const tx = ((dx >= 0n) ? dx : xaBeX64PickXmmTemp(fr, null));

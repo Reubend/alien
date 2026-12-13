@@ -1174,7 +1174,7 @@ template <typename Tk = AlVal, typename Tv = AlVal>
         }
         case int64_t{120}:
         {
-          return al_equal(rt_name, "rt_x64_detect_avx2_fma");
+          return (al_equal(rt_name, "rt_x64_detect_avx2_fma") || al_equal(rt_name, "rt_x64_detect_sse41"));
         }
         default: break;
       }
@@ -1823,7 +1823,7 @@ template <typename Tk = AlVal, typename Tv = AlVal>
       }
       case int64_t{120}:
       {
-        if (al_equal(rt_name, "rt_x64_detect_avx2_fma")) {
+        if (al_equal(rt_name, "rt_x64_detect_avx2_fma") || al_equal(rt_name, "rt_x64_detect_sse41")) {
           return int64_t{0};
         } else {
           return int64_t{-1};
@@ -2674,7 +2674,7 @@ template <typename Tk = AlVal, typename Tv = AlVal>
             [&]() -> AlVal {
               return [&]() -> AlVal {
                 const auto f = al_string_downcase(xa_air_v_op_arg1(al_head(args)));
-                return (al_equal(f, "avx2-fma") || al_equal(f, "f16c"));
+                return (al_equal(f, "avx2-fma") || al_equal(f, "f16c") || al_equal(f, "sse41"));
               }();
             }
           );
@@ -5744,6 +5744,8 @@ template <typename A = AlVal>
     return "avx2-fma";
   } else if (al_equal(label, "rt_has_f16c")) {
     return "f16c";
+  } else if (al_equal(label, "rt_has_sse41")) {
+    return "sse41";
   } else {
     return nullptr;
   }
@@ -6055,6 +6057,8 @@ template <typename A = AlVal>
     al_equal(op, "v.f16.widen") ||
     al_equal(op, "v.f16.narrow")) {
     return "f16c";
+  } else if (al_equal(op, "l.ffloor") || al_equal(op, "l.fceil") || al_equal(op, "l.ftrunc")) {
+    return "sse41";
   } else {
     return nullptr;
   }
@@ -6199,7 +6203,11 @@ template <typename A = AlVal>
     al_equal(nm, "rt_f16_to_f32") ||
     al_equal(nm, "rt_f32_to_f16") ||
     al_equal(nm, "rt_f16_widen_v") ||
-    al_equal(nm, "rt_f16_narrow_v"));
+    al_equal(nm, "rt_f16_narrow_v") ||
+    al_equal(nm, "rt_soft_f64_floor") ||
+    al_equal(nm, "rt_soft_f64_ceil") ||
+    al_equal(nm, "rt_soft_f64_trunc") ||
+    al_equal(nm, "rt_soft_f64_round"));
 }
 
 /// Classify a redundant in-place `movsx-rr` `(145 w d d)` after a zero-extending producer or before a narrow

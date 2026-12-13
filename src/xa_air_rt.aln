@@ -394,7 +394,7 @@
 ;; Reports whether an external hand-assembled trampoline symbol is a non-GC leaf (read/write only).
 (def xa-air-rt-nogc-ext-p (fnm)
   (or (equal fnm "rt_sha256_blocks_shani") (equal fnm "rt_sha1_blocks_shani") (equal fnm "rt_crc32c_hw")
-      (equal fnm "rt_x64_detect_avx2_fma")
+      (equal fnm "rt_x64_detect_avx2_fma") (equal fnm "rt_x64_detect_sse41")
       (equal fnm "rt_aead_hw_probe") (equal fnm "rt_aead_aes128_ecb_hw")
       (equal fnm "rt_aead_aes_ecb_hw") (equal fnm "rt_aead_aes128_cbcmac_hw") (equal fnm "rt_aead_aes128_ctr_hw")
       (equal fnm "rt_aead_aes128_gcm_hw") (equal fnm "rt_aead_aes256_gcm_hw") (equal fnm "rt_aead_chacha20_avx2")
@@ -430,6 +430,7 @@
          (m (xa-sb-put "rt_sha1_blocks_shani" nil m))
          (m (xa-sb-put "rt_crc32c_hw" (list "i64") m))
          (m (xa-sb-put "rt_x64_detect_avx2_fma" nil m))
+         (m (xa-sb-put "rt_x64_detect_sse41" nil m))
          (m (xa-sb-put "rt_aead_hw_probe" (list "i64") m))
          (m (xa-sb-put "rt_aead_aes128_ecb_hw" (list "i64") m))
          (m (xa-sb-put "rt_aead_aes_ecb_hw" (list "i64") m))

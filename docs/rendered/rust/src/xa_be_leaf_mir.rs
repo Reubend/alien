@@ -724,8 +724,7 @@ pub fn xa_be_leaf_x64_touches_fp_sp_p(ins: Val) -> Val {
             184,
             185,
             191,
-            195,
-            262
+            195
         ]
     ))) {
         None
@@ -2137,7 +2136,7 @@ pub fn xa_be_x64_leaf_writes_p(ins: Val, r: Val) -> Val {
         (nth(2, ins) == r)
     } else if al_truthy(&(xa_be_x64_leaf_in_p(
         op,
-        vec![83, 86, 87, 88, 89, 90, 94, 95, 114, 116, 117, 152, 168, 184, 185, 195, 196, 197, 79, 92, 262]
+        vec![83, 86, 87, 88, 89, 90, 94, 95, 114, 116, 117, 152, 168, 184, 185, 195, 196, 197, 79, 92]
     ))) {
         None
     } else if al_truthy(&(xa_be_x64_leaf_in_p(

@@ -784,7 +784,7 @@ function xaBeX64LeafMirRegs(ins, lm, rmask, win64P, mo) {
     }
   } else if (al_truthy(xaBeX64LeafInP(
     op,
-    [83n, 86n, 87n, 88n, 89n, 90n, 91n, 94n, 152n, 168n, 184n, 185n, 195n, 116n, 117n, 262n]
+    [83n, 86n, 87n, 88n, 89n, 90n, 91n, 94n, 152n, 168n, 184n, 185n, 195n, 116n, 117n]
   ))) {
     if (al_truthy(xaBeX64LeafXmmsOkP(ins, [1n, 2n], win64P))) {
       return 0n;
@@ -1445,8 +1445,7 @@ function xaBeLeafPromoStep(ins, isa, scratch) {
           196n,
           197n,
           79n,
-          92n,
-          262n
+          92n
         ]
       ))) {
         return sym("keep");
@@ -2413,7 +2412,7 @@ function xaBeX64LeafXmmPos(ins) {
     return [2n];
   } else if (al_truthy(xaBeX64LeafInP(
     op,
-    [83n, 86n, 87n, 88n, 89n, 90n, 91n, 94n, 152n, 168n, 184n, 185n, 195n, 116n, 117n, 262n]
+    [83n, 86n, 87n, 88n, 89n, 90n, 91n, 94n, 152n, 168n, 184n, 185n, 195n, 116n, 117n]
   ))) {
     return [1n, 2n];
   } else {

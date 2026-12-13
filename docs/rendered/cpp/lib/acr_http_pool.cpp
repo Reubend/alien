@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 110 fns, 17 structs | 70 effectful]
+// [Alien pure view (cpp) | 112 fns, 17 structs | 70 effectful]
 // effects: spawn=4
 
 #include <any>
@@ -1081,11 +1081,21 @@ template <typename M = AlVal>
   }
 }
 
-/// Insert (cons key-str sym) into a sorted list ascending by key-str.
+/// Reverse-prepend a prefix of (key-str . sym) pairs onto tail in O(1) stack.
 // local
-[[nodiscard]] std::vector<std::pair<std::string, AlSym>> insert_sym_key(std::pair<std::string, AlSym> item, std::vector<std::pair<std::string, AlSym>> xs) {
+[[nodiscard]] std::vector<std::pair<std::string, AlSym>> rev_sym_onto(std::vector<std::pair<std::string, AlSym>> pre, std::vector<std::pair<std::string, AlSym>> tail) {
+  if (al_list_empty(pre)) {
+    return tail;
+  } else {
+    return rev_sym_onto(al_tail(pre), al_cons(al_head(pre), tail));
+  }
+}
+
+/// Tail-recursive insertion of (cons key-str sym) into a sorted list ascending by key-str (O(1) stack).
+// local
+[[nodiscard]] std::vector<std::pair<std::string, AlSym>> insert_sym_key_loop(std::pair<std::string, AlSym> item, std::vector<std::pair<std::string, AlSym>> xs, std::vector<std::pair<std::string, AlSym>> pre) {
   if (al_list_empty(xs)) {
-    return std::vector<std::pair<std::string, AlSym>>{item};
+    return rev_sym_onto(pre, std::vector<std::pair<std::string, AlSym>>{item});
   } else if (str_lt_loop(
     al_head(item),
     al_head(al_head(xs)),
@@ -1093,10 +1103,16 @@ template <typename M = AlVal>
     al_len(al_head(item)),
     al_len(al_head(al_head(xs)))
   )) {
-    return al_cons(item, xs);
+    return rev_sym_onto(pre, al_cons(item, xs));
   } else {
-    return al_cons(al_head(xs), insert_sym_key(item, al_tail(xs)));
+    return insert_sym_key_loop(item, al_tail(xs), al_cons(al_head(xs), pre));
   }
+}
+
+/// Insert (cons key-str sym) into a sorted list ascending by key-str.
+// local
+[[nodiscard]] std::vector<std::pair<std::string, AlSym>> insert_sym_key(std::pair<std::string, AlSym> item, std::vector<std::pair<std::string, AlSym>> xs) {
+  return insert_sym_key_loop(item, xs, {});
 }
 
 /// Sort symbol keys deterministically by their string names.

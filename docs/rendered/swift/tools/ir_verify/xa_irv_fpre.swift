@@ -1644,6 +1644,7 @@ private func xavFpKnownStubP(_ nm: String) -> Bool {
     return (nm == "_start" ||
         nm == "m4b_detect_cpu_features" ||
         nm == "m4b_detect_sse42" ||
+        nm == "m4b_detect_sse41" ||
         nm == "m4b_cstr_eq" ||
         nm == "m4b_cstr_len" ||
         nm == "m4b_write_u64" ||
@@ -2494,6 +2495,12 @@ private func xavFpOpSynTargets(_ op: String, _ m: [AnyHashable: Any]) -> [AnyHas
         return m.merging(["rt_f16_widen_v": true]) { _, new in new }
     } else if op == "v.f16.narrow" {
         return m.merging(["rt_f16_narrow_v": true]) { _, new in new }
+    } else if op == "l.ffloor" {
+        return m.merging(["rt_soft_f64_floor": true]) { _, new in new }
+    } else if op == "l.fceil" {
+        return m.merging(["rt_soft_f64_ceil": true]) { _, new in new }
+    } else if op == "l.ftrunc" {
+        return m.merging(["rt_soft_f64_trunc": true]) { _, new in new }
     } else {
         return m
     }

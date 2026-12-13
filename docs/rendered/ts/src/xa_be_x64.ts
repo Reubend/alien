@@ -787,7 +787,7 @@ export function xaBeX64RtNogcP(rtName: string): boolean {
       }
       case 120n:
       {
-        return al_equal(rtName, "rt_x64_detect_avx2_fma");
+        return (al_equal(rtName, "rt_x64_detect_avx2_fma") || al_equal(rtName, "rt_x64_detect_sse41"));
       }
       default:
       {
@@ -1431,7 +1431,7 @@ export function xaBeX64RtFixedArity2(rtName: unknown): unknown {
     }
     case 120n:
     {
-      if (al_equal(rtName, "rt_x64_detect_avx2_fma")) {
+      if ((al_equal(rtName, "rt_x64_detect_avx2_fma") || al_equal(rtName, "rt_x64_detect_sse41"))) {
         return 0n;
       } else {
         return -1n;
@@ -2284,7 +2284,7 @@ export function xaBeX64CpuHasFlagP(args: unknown): unknown {
             stringp(xaAirVOpArg1(head(args)))
               ? (() => {
                 const f = stringDowncase(xaAirVOpArg1(head(args)));
-                return (al_equal(f, "avx2-fma") || al_equal(f, "f16c"));
+                return (al_equal(f, "avx2-fma") || (al_equal(f, "f16c") || al_equal(f, "sse41")));
               })()
               : null
           )
@@ -4780,6 +4780,8 @@ function xaBeX64FpxFeature(label: unknown): unknown {
     return "avx2-fma";
   } else if (al_equal(label, "rt_has_f16c")) {
     return "f16c";
+  } else if (al_equal(label, "rt_has_sse41")) {
+    return "sse41";
   } else {
     return null;
   }
@@ -5014,6 +5016,8 @@ export function xaBeX64FpxMarker(op: unknown, width: unknown): unknown {
     al_equal(op, "v.f16.widen") ||
     al_equal(op, "v.f16.narrow"))) {
     return "f16c";
+  } else if ((al_equal(op, "l.ffloor") || al_equal(op, "l.fceil") || al_equal(op, "l.ftrunc"))) {
+    return "sse41";
   } else {
     return null;
   }
@@ -5101,7 +5105,19 @@ function xaBeX64FpxSoftNogcP(nm: unknown): unknown {
                 al_equal(nm, "rt_f16_to_f32") ||
                 (
                   al_equal(nm, "rt_f32_to_f16") ||
-                  (al_equal(nm, "rt_f16_widen_v") || al_equal(nm, "rt_f16_narrow_v"))
+                  (
+                    al_equal(nm, "rt_f16_widen_v") ||
+                    (
+                      al_equal(nm, "rt_f16_narrow_v") ||
+                      (
+                        al_equal(nm, "rt_soft_f64_floor") ||
+                        (
+                          al_equal(nm, "rt_soft_f64_ceil") ||
+                          (al_equal(nm, "rt_soft_f64_trunc") || al_equal(nm, "rt_soft_f64_round"))
+                        )
+                      )
+                    )
+                  )
                 )
               )
             )

@@ -1115,6 +1115,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             al_equal(lbl, "rt_sandbox_tick") ||
             al_equal(lbl, "rt_sb_cap_err") ||
             al_equal(lbl, "rt_sb_stack_err") ||
+            al_equal(lbl, "rt_soft_f64_floor") ||
+            al_equal(lbl, "rt_soft_f64_ceil") ||
+            al_equal(lbl, "rt_soft_f64_trunc") ||
+            al_equal(lbl, "rt_soft_f64_round") ||
             al_equal(lbl, "rt_sub2") ||
             al_equal(lbl, "rt_sub2_fold") ||
             al_equal(lbl, "rt_slice_chk") ||
@@ -2886,6 +2890,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(tgt, "rt_fma_soft_f32") ||
     al_equal(tgt, "rt_fmsub_soft_f64") ||
     al_equal(tgt, "rt_fmsub_soft_f32") ||
+    al_equal(tgt, "rt_soft_f64_floor") ||
+    al_equal(tgt, "rt_soft_f64_ceil") ||
+    al_equal(tgt, "rt_soft_f64_trunc") ||
     al_equal(tgt, "rt_f32_to_f16")) {
     return int64_t{0};
   } else if (al_equal(tgt, "rt_alloc") ||

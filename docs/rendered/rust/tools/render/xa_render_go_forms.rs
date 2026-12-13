@@ -205,7 +205,7 @@ pub fn xar_go_render_if_chain(tst: Val, thn: Val, els: Val, mode: Val, lvl: Val,
 
 /// Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses.
 pub fn xar_go_render_cond_chain(clauses: Val, mode: Val, lvl: Val, env: Val, stbl: Val, is_first: Val, multi_ret: Val, acc: Val) -> Val {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         if (!(mode == "void")) {
             let pad = xar_go_indent(lvl);
             let tail_2 = if al_truthy(&(is_first)) {
@@ -268,7 +268,7 @@ pub fn xar_go_switch_keys_list(ks: Val, acc: Val) -> Val {
 
 /// Emit Go `switch` `case`/`default` arms, dropping unreachable clauses after the first `t`/`else` default and filling missing returns.
 pub fn xar_go_render_switch_clauses(clauses: Val, mode: Val, lvl: Val, env: Val, stbl: Val, has_def: Val, multi_ret: Val, acc: Val) -> Val {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         let acc2 = if ((!al_truthy(&(has_def))) && (!(mode == "void"))) {
             cons(
                 concat(xar_go_indent(lvl), "default:\n", xar_go_emit_nil_fallback(mode, al_wrap((lvl + 1)), multi_ret)),

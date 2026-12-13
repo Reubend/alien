@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 110 fns, 17 structs | 70 effectful]
+// [Alien pure view (rust) | 112 fns, 17 structs | 70 effectful]
 // effects: spawn=4
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -227,16 +227,32 @@ pub mod acr_http_pool {
         }
     }
 
+    /// Reverse-prepend a prefix of (key-str . sym) pairs onto tail in O(1) stack.
+    // local
+    fn rev_sym_onto(pre: Vec<(String, Symbol)>, tail_2: Vec<(String, Symbol)>) -> Vec<(String, Symbol)> {
+        if pre.is_none() {
+            tail_2
+        } else {
+            rev_sym_onto(tail(pre), cons(head(pre), tail_2))
+        }
+    }
+
+    /// Tail-recursive insertion of (cons key-str sym) into a sorted list ascending by key-str (O(1) stack).
+    // local
+    fn insert_sym_key_loop(item: (String, Symbol), xs: Vec<(String, Symbol)>, pre: Vec<(String, Symbol)>) -> Vec<(String, Symbol)> {
+        if xs.is_none() {
+            rev_sym_onto(pre, vec![item])
+        } else if al_truthy(&(str_lt_loop(item.0, head(xs).0, 0, item.0.len(), head(xs).0.len()))) {
+            rev_sym_onto(pre, cons(item, xs))
+        } else {
+            insert_sym_key_loop(item, tail(xs), cons(head(xs), pre))
+        }
+    }
+
     /// Insert (cons key-str sym) into a sorted list ascending by key-str.
     // local
     fn insert_sym_key(item: (String, Symbol), xs: Vec<(String, Symbol)>) -> Vec<(String, Symbol)> {
-        if xs.is_none() {
-            vec![item]
-        } else if al_truthy(&(str_lt_loop(item.0, head(xs).0, 0, item.0.len(), head(xs).0.len()))) {
-            cons(item, xs)
-        } else {
-            cons(head(xs), insert_sym_key(item, tail(xs)))
-        }
+        insert_sym_key_loop(item, xs, None)
     }
 
     /// Sort symbol keys deterministically by their string names.

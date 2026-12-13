@@ -1129,8 +1129,7 @@ enum AcrRaft {
             return RaftRpc.rpcsnapreq(st.term, snap, st.snapshotTerm, st.snapshotKv, rt.snapVoters, round)
         } else {
             let prev = ni - 1
-            let cap = prev + Rw.maxBatch()
-            let hi = (cap < last ? cap : last)
+            let hi = ((last - prev) > Rw.maxBatch() ? prev + Rw.maxBatch() : last)
             return RaftRpc.rpcappendreq(st.term, prev, raftTermAt(st, prev), logRange(st.log, ni, hi, nil), st.commitIndex, round)
         }
     }

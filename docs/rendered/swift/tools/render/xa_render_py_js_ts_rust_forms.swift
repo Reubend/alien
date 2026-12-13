@@ -457,7 +457,7 @@ func xarRenderIfChain(_ tst: Any?, _ thn: Any?, _ els: Any?, _ mode: Any?, _ lvl
 /// Lower a statement-position `(cond ...)` into a flat `if`/`elif`/`else` chain, treating `(t ...)` as
 /// the final `else` branch.
 func xarRenderCondChain(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?, _ isFirst: Any?, _ acc: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         if !(mode == "void") {
             let pad = xarLangIndent(lang, lvl)
             let retS = xarEmitRetStr(xarLitNil(lang), mode, lvl + 1, lang)
@@ -553,6 +553,8 @@ func xarPyLitKeysP(_ ks: Any?) -> Any? {
 func xarPyCaseMatchOkP(_ clauses: Any?) -> Any? {
     if clauses == nil {
         return true
+    } else if !pairp(clauses) {
+        return nil
     } else {
         let cl = clauses.0
         if !pairp(cl) {
@@ -599,7 +601,7 @@ func xarPyLitPatList(_ ks: Any?, _ acc: Any?) -> Any? {
 /// Emit Python 3.10+ `case` clauses for a literal-key `(case ...)`, adding a `case _: return None`
 /// default in value modes.
 func xarRenderPyCaseMatch(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ hasElse: Any?, _ acc: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         let acc2 = ((!(hasElse != nil) && !(mode == "void")) ? (xarIndent(lvl) + "case _:\n" + xarEmitRetStr("None", mode, lvl + 1, "py"), acc) : acc)
         return bytesConcat(reverse(acc2))
     } else {
@@ -630,7 +632,7 @@ func xarRenderPyCaseMatch(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any
 /// Lower `(case ...)` into an `if`/`elif`/`else` chain when keys include symbols, empty key lists, or
 /// a non-final default clause.
 func xarRenderCaseIf(_ kvar: Any?, _ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?, _ first: Any?, _ acc: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         if !(mode == "void") {
             let pad = xarLangIndent(lang, lvl)
             if lang == "py" {
@@ -717,7 +719,7 @@ func xarJsSwitchLabels(_ keys: Any?, _ pad: Any?, _ lang: Any?, _ acc: Any?) -> 
 /// Emit JS/TS `switch` cases, dropping unreachable clauses after `else`/`t` so JS `default:` semantics
 /// match Alien's ordered dispatch.
 func xarRenderJsSwitch(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?, _ hasDef: Any?, _ acc: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         let acc2 = ((!(hasDef != nil) && mode == "ret") ? (xarLangIndent(lang, lvl) + "default: {\n" + xarLangIndent(lang, lvl + 1) + "return null;\n" + xarLangIndent(lang, lvl) + "}\n", acc) : acc)
         return bytesConcat(reverse(acc2))
     } else {
@@ -775,6 +777,8 @@ func xarPyCaseNoNumKeysP(_ ks: Any?) -> Any? {
 func xarPyCaseMatchSafeP(_ clauses: Any?) -> Any? {
     if clauses == nil {
         return true
+    } else if !pairp(clauses) {
+        return nil
     } else {
         let cl = clauses.0
         if !pairp(cl) {
@@ -845,7 +849,7 @@ func xarRustLitPatList(_ ks: Any?, _ acc: Any?) -> Any? {
 /// Emit Rust `match` arms for a literal-key `(case ...)`, appending an exhaustive `_ =>` arm when no
 /// default clause exists.
 func xarRenderRustCaseMatch(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ hasElse: Any?, _ acc: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         let acc2 = (!(hasElse != nil) ? (xarIndent(lvl) + "_ => " + ((mode == "ret" ? "None,\n" : "{},\n")), acc) : acc)
         return bytesConcat(reverse(acc2))
     } else {

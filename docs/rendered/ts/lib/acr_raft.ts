@@ -1414,8 +1414,7 @@ export namespace acr_raft {
       );
     } else {
       const prev = al_wrap((ni - 1n));
-      const cap = al_wrap((prev + rw.maxBatch()));
-      const hi = ((cap < last) ? cap : last);
+      const hi = ((al_wrap((last - prev)) > rw.maxBatch()) ? al_wrap((prev + rw.maxBatch())) : last);
       return RpcAppendReq(
         raftnodestateTerm(st),
         prev,

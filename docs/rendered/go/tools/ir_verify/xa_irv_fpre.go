@@ -2148,6 +2148,7 @@ func xavFpKnownStubP(nm string) bool {
 	return (alEqual(nm, "_start") ||
 		alEqual(nm, "m4b_detect_cpu_features") ||
 		alEqual(nm, "m4b_detect_sse42") ||
+		alEqual(nm, "m4b_detect_sse41") ||
 		alEqual(nm, "m4b_cstr_eq") ||
 		alEqual(nm, "m4b_cstr_len") ||
 		alEqual(nm, "m4b_write_u64") ||
@@ -3105,6 +3106,12 @@ func xavFpOpSynTargets(op string, m map[any]any) map[any]any {
 		return alNarrow[map[any]any](alPut(m, "rt_f16_widen_v", true))
 	} else if alEqual(op, "v.f16.narrow") {
 		return alNarrow[map[any]any](alPut(m, "rt_f16_narrow_v", true))
+	} else if alEqual(op, "l.ffloor") {
+		return alNarrow[map[any]any](alPut(m, "rt_soft_f64_floor", true))
+	} else if alEqual(op, "l.fceil") {
+		return alNarrow[map[any]any](alPut(m, "rt_soft_f64_ceil", true))
+	} else if alEqual(op, "l.ftrunc") {
+		return alNarrow[map[any]any](alPut(m, "rt_soft_f64_trunc", true))
 	} else {
 		return m
 	}

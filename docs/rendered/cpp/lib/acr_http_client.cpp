@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 33 fns, 2 structs | 19 effectful]
+// [Alien pure view (cpp) | 35 fns, 2 structs | 20 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1395,26 +1395,43 @@ template <typename K = AlVal, typename U = AlVal>
   }
 }
 
+/// Tail-recursive helper closing expired idle entries in O(1) stack while preserving live entry order.
+// local
+// effects: !io
+[[nodiscard]] std::vector<std::pair<int64_t, int64_t>> pool_expire_entries_loop(std::vector<std::pair<int64_t, int64_t>> entries, int64_t now, bool stop, std::vector<std::pair<int64_t, int64_t>> acc) {
+  if (al_list_empty(entries)) {
+    return al_reverse(acc);
+  } else if (stop || (al_tail(al_head(entries)) <= now)) {
+    (void)(net::acr_tcp_close(al_head(al_head(entries))));
+    return pool_expire_entries_loop(al_tail(entries), now, stop, acc);
+  } else {
+    return pool_expire_entries_loop(al_tail(entries), now, stop, al_cons(al_head(entries), acc));
+  }
+}
+
 /// Closes expired entries without probing TCP or waiting for network activity.
 // effects: !io
 [[nodiscard]] std::vector<std::pair<int64_t, int64_t>> pool_expire_entries(std::vector<std::pair<int64_t, int64_t>> entries, int64_t now, bool stop) {
-  if (al_list_empty(entries)) {
-    return {};
-  } else if (stop || (al_tail(al_head(entries)) <= now)) {
-    (void)(net::acr_tcp_close(al_head(al_head(entries))));
-    return pool_expire_entries(al_tail(entries), now, stop);
+  return pool_expire_entries_loop(entries, now, stop, {});
+}
+
+/// Tail-recursive helper summing idle socket counts across origin keys in O(1) stack.
+// local
+[[nodiscard]] int64_t pool_idle_count_loop(HttpPoolIdle idle, std::vector<std::string> keys, int64_t acc) {
+  if (al_list_empty(keys)) {
+    return acc;
   } else {
-    return al_cons(al_head(entries), pool_expire_entries(al_tail(entries), now, stop));
+    return pool_idle_count_loop(
+      idle,
+      al_tail(keys),
+      al_fx_add(acc, al_len(al_get(idle, al_head(keys))))
+    );
   }
 }
 
 /// Counts sockets rather than origins for the public idle statistic.
 [[nodiscard]] int64_t pool_idle_count(HttpPoolIdle idle, std::vector<std::string> keys) {
-  if (al_list_empty(keys)) {
-    return int64_t{0};
-  } else {
-    return al_fx_add(al_len(al_get(idle, al_head(keys))), pool_idle_count(idle, al_tail(keys)));
-  }
+  return pool_idle_count_loop(idle, keys, int64_t{0});
 }
 
 /// Releases expired sockets during a sweep, or all sockets on graceful stop.
@@ -1441,11 +1458,11 @@ template <typename K = AlVal, typename U = AlVal>
 /// Reports write completion separately so stale-cache failures are not counted as hits.
 // effects: !io
 [[nodiscard]] std::tuple<std::optional<HttpClientResp>, bool, bool> pool_exchange(int64_t fd, std::string wire, std::string method, int64_t timeout_ms) {
-  [[maybe_unused]] const auto _x_xar_t18_tmp315 = net::acr_tcp_write_opt(fd, wire, timeout_ms);
-  if (al_is_null(_x_xar_t18_tmp315)) {
+  [[maybe_unused]] const auto _x_xar_t18_tmp317 = net::acr_tcp_write_opt(fd, wire, timeout_ms);
+  if (al_is_null(_x_xar_t18_tmp317)) {
     return std::make_tuple(std::nullopt, false, false);
   } else {
-    const auto nw = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp315);
+    const auto nw = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp317);
     if (nw == al_len(wire)) {
       const auto result = read_http_response_loop(fd, "", method, timeout_ms, int64_t{16});
       return std::make_tuple(al_head(result), al_truthy(al_tail(result)), true);

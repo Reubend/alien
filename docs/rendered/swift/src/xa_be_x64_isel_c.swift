@@ -1225,6 +1225,7 @@ func xaBeX64LowerInstOpLf(_ ins: Any?, _ ipos: Any?, _ airFn: Any?, _ ctx: Any?,
             return s5
         }
     } else if (opstr == "l.ffloor" || opstr == "l.fceil" || opstr == "l.ftrunc") {
+        let _req = xaBeX64FpxRequire(ins, "sse41")
         let imm = ({
             if opstr == "l.ffloor" {
                 return 9

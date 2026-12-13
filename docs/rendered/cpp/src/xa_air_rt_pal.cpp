@@ -474,6 +474,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     al_list(al_sym("data"), "rt_d_pal_no_avx2", "string", "ALIEN_NO_AVX2"),
     al_list(al_sym("data"), "rt_d_pal_no_fma3", "string", "ALIEN_FORCE_NO_FMA3"),
     al_list(al_sym("data"), "rt_d_pal_no_sse42", "string", "ALIEN_NO_SSE42"),
+    al_list(al_sym("data"), "rt_d_pal_no_sse41", "string", "ALIEN_NO_SSE41"),
     al_list(al_sym("data"), "rt_d_ffi_generic_err", "string", "Alien runtime error"),
     al_list(al_sym("data"), "rt_d_ffi_null_ptr", "string", "FFI: null pointer\n"),
     al_list(al_sym("data"), "rt_d_ffi_int_ovf", "string", "FFI: integer out of range\n"),
@@ -938,6 +939,61 @@ template <typename C> inline auto al_reverse(const C& xs) {
               ),
               sexp(al_sym("call-void"), "rt_x64_detect_avx2_fma")
             ),
+            sexp(
+              al_sym("let"),
+              sexp(
+                sexp(
+                  al_sym("p_no_s41"),
+                  al_sym("i64"),
+                  sexp(
+                    al_sym("call-ext-raw"),
+                    "getenv",
+                    int64_t{0},
+                    sexp(
+                      al_sym("+"),
+                      sexp(al_sym("val->i64"), sexp(al_sym("data"), "rt_d_pal_no_sse41")),
+                      int64_t{14}
+                    )
+                  )
+                )
+              ),
+              sexp(
+                al_sym("if"),
+                sexp(
+                  al_sym("or"),
+                  sexp(al_sym("=="), al_sym("p_no_s41"), int64_t{0}),
+                  sexp(
+                    al_sym("!="),
+                    sexp(
+                      al_sym("zext"),
+                      al_sym("i64"),
+                      sexp(
+                        al_sym("load"),
+                        al_sym("i8"),
+                        sexp(al_sym("i64->ptr"), al_sym("p_no_s41")),
+                        int64_t{0}
+                      )
+                    ),
+                    int64_t{49}
+                  ),
+                  sexp(
+                    al_sym("!="),
+                    sexp(
+                      al_sym("zext"),
+                      al_sym("i64"),
+                      sexp(
+                        al_sym("load"),
+                        al_sym("i8"),
+                        sexp(al_sym("i64->ptr"), al_sym("p_no_s41")),
+                        int64_t{1}
+                      )
+                    ),
+                    int64_t{0}
+                  )
+                ),
+                sexp(al_sym("call-void"), "rt_x64_detect_sse41")
+              )
+            ),
             sexp(al_sym("ret"))
           )
         ),
@@ -1142,6 +1198,61 @@ template <typename C> inline auto al_reverse(const C& xs) {
                 sexp(al_sym("=="), al_sym("no_fma"), int64_t{0})
               ),
               sexp(al_sym("call-void"), "rt_x64_detect_avx2_fma")
+            ),
+            sexp(
+              al_sym("let"),
+              sexp(
+                sexp(
+                  al_sym("p_no_s41"),
+                  al_sym("i64"),
+                  sexp(
+                    al_sym("call-ext-raw"),
+                    "getenv",
+                    int64_t{0},
+                    sexp(
+                      al_sym("+"),
+                      sexp(al_sym("val->i64"), sexp(al_sym("data"), "rt_d_pal_no_sse41")),
+                      int64_t{14}
+                    )
+                  )
+                )
+              ),
+              sexp(
+                al_sym("if"),
+                sexp(
+                  al_sym("or"),
+                  sexp(al_sym("=="), al_sym("p_no_s41"), int64_t{0}),
+                  sexp(
+                    al_sym("!="),
+                    sexp(
+                      al_sym("zext"),
+                      al_sym("i64"),
+                      sexp(
+                        al_sym("load"),
+                        al_sym("i8"),
+                        sexp(al_sym("i64->ptr"), al_sym("p_no_s41")),
+                        int64_t{0}
+                      )
+                    ),
+                    int64_t{49}
+                  ),
+                  sexp(
+                    al_sym("!="),
+                    sexp(
+                      al_sym("zext"),
+                      al_sym("i64"),
+                      sexp(
+                        al_sym("load"),
+                        al_sym("i8"),
+                        sexp(al_sym("i64->ptr"), al_sym("p_no_s41")),
+                        int64_t{1}
+                      )
+                    ),
+                    int64_t{0}
+                  )
+                ),
+                sexp(al_sym("call-void"), "rt_x64_detect_sse41")
+              )
             ),
             sexp(al_sym("ret"))
           )

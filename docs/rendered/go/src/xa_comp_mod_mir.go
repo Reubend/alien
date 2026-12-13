@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 174 fns, 0 structs | 9 effectful]
+// [Alien pure view (go) | 176 fns, 0 structs | 9 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3081,20 +3081,21 @@ func xaAirM4bRtDataCstrs(acc any) any {
 	__th_37 := xaRtDataPackedCstr("m4b_env_force_no_fma3", "ALIEN_FORCE_NO_FMA3=1", __th_36)
 	__th_38 := xaRtDataPackedCstr("m4b_env_force_no_f16c", "ALIEN_FORCE_NO_F16C=1", __th_37)
 	__th_39 := xaRtDataPackedCstr("m4b_env_no_avx2", "ALIEN_NO_AVX2=1", __th_38)
-	__th_40 := xaAirM4bDataTstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", __th_39)
-	__th_41 := xaAirM4bDataTstr("m4b_msg_sb_try", "xa-try is not available inside a sandbox", __th_40)
-	__th_42 := xaAirM4bDataTstr("m4b_msg_bad_ret", "return-val outside catch-return\n", __th_41)
-	__th_43 := xaAirM4bDataTstr("m4b_msg_bad_call", "Unknown exported function\n", __th_42)
-	__th_44 := xaAirM4bDataTstr("m4b_msg_bad_cli", "Invalid CLI option\n", __th_43)
-	__th_45 := xaAirM4bDataTstr("m4b_msg_nl", "\n", __th_44)
-	__th_46 := xaAirM4bDataTstr("m4b_msg_dot", ".", __th_45)
-	__th_47 := xaAirM4bDataTstr("m4b_msg_bench_pfx", "BENCH_MS=", __th_46)
-	__th_48 := xaAirM4bDataTstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", __th_47)
-	__th_49 := xaAirM4bDataTstr("m4b_msg_gc_peak", " PEAK_LIVE=", __th_48)
-	__th_50 := xaAirM4bDataTstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", __th_49)
-	__th_51 := xaAirM4bDataTstr("m4b_msg_gc_minor", " MINOR=", __th_50)
-	__th_52 := xaAirM4bDataTstr("m4b_msg_gc_major", " MAJOR=", __th_51)
-	return xaAirM4bDataTstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", __th_52)
+	__th_40 := xaRtDataPackedCstr("m4b_env_no_sse41", "ALIEN_NO_SSE41=1", __th_39)
+	__th_41 := xaAirM4bDataTstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", __th_40)
+	__th_42 := xaAirM4bDataTstr("m4b_msg_sb_try", "xa-try is not available inside a sandbox", __th_41)
+	__th_43 := xaAirM4bDataTstr("m4b_msg_bad_ret", "return-val outside catch-return\n", __th_42)
+	__th_44 := xaAirM4bDataTstr("m4b_msg_bad_call", "Unknown exported function\n", __th_43)
+	__th_45 := xaAirM4bDataTstr("m4b_msg_bad_cli", "Invalid CLI option\n", __th_44)
+	__th_46 := xaAirM4bDataTstr("m4b_msg_nl", "\n", __th_45)
+	__th_47 := xaAirM4bDataTstr("m4b_msg_dot", ".", __th_46)
+	__th_48 := xaAirM4bDataTstr("m4b_msg_bench_pfx", "BENCH_MS=", __th_47)
+	__th_49 := xaAirM4bDataTstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", __th_48)
+	__th_50 := xaAirM4bDataTstr("m4b_msg_gc_peak", " PEAK_LIVE=", __th_49)
+	__th_51 := xaAirM4bDataTstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", __th_50)
+	__th_52 := xaAirM4bDataTstr("m4b_msg_gc_minor", " MINOR=", __th_51)
+	__th_53 := xaAirM4bDataTstr("m4b_msg_gc_major", " MAJOR=", __th_52)
+	return xaAirM4bDataTstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", __th_53)
 }
 
 // Reserve adjacent, independently addressable, file-backed feature flag words.
@@ -3102,7 +3103,63 @@ func xaAirM4bRtDataCstrs(acc any) any {
 func xaAirM4bRtDataFpxFlags(acc any) any {
 	__th_1 := acc
 	__th_2 := xaRtDataQ("rt_has_avx2_fma", 0, __th_1)
-	return xaRtDataQ("rt_has_f16c", 0, __th_2)
+	__th_3 := xaRtDataQ("rt_has_f16c", 0, __th_2)
+	return xaRtDataQ("rt_has_sse41", 0, __th_3)
+}
+
+// Emit `m4b_detect_sse41()`: sets `rt_has_sse41` to 1 when CPUID.1:ECX bit 19 (SSE4.1) is set and
+// `ALIEN_NO_SSE41=1` is absent from `rt_cli_envp`, else leaves 0 (SSE2 fallback). Preserves rbx.
+func xaRtDetectSse41Onto(acc any) any {
+	return xaAsm(
+		acc,
+		label("m4b_detect_sse41"),
+		push(3),
+		movRi(0, 1),
+		cpuid(),
+		pop(3),
+		testRi(1, 524288),
+		jccS("e", ".Lm4b_s41_dn"),
+		movRrip(8, "rt_cli_envp"),
+		cmpRi(8, 0),
+		jccS("e", ".Lm4b_s41_ok"),
+		label(".Lm4b_s41_lp"),
+		movRm(7, 8, 0),
+		cmpRi(7, 0),
+		jccS("e", ".Lm4b_s41_ok"),
+		addRi(8, 8),
+		leaRip(6, "m4b_env_no_sse41"),
+		call("m4b_cstr_eq"),
+		cmpRi(0, 0),
+		jccS("e", ".Lm4b_s41_lp"),
+		ret(),
+		label(".Lm4b_s41_ok"),
+		movRi(0, 1),
+		movRipr("rt_has_sse41", 0),
+		label(".Lm4b_s41_dn"),
+		ret(),
+	)
+}
+
+// Emit `rt_x64_detect_sse41()`: probe CPUID.1:ECX bit 19 (SSE4.1) for C-hosted `--out-obj`/`--lib` binaries.
+func xaRtX64DetectSse41Onto(acc any) any {
+	return xaAsm(
+		acc,
+		label("rt_x64_detect_sse41"),
+		push(3),
+		movRi(0, 0),
+		cpuid(),
+		cmpRi(0, 1),
+		jcc("b", ".Lrt_det_sse41_done"),
+		movRi(0, 1),
+		cpuid(),
+		testRi(1, 524288),
+		jcc("e", ".Lrt_det_sse41_done"),
+		movRi(0, 1),
+		movRipr("rt_has_sse41", 0),
+		label(".Lrt_det_sse41_done"),
+		pop(3),
+		ret(),
+	)
 }
 
 // Emit NUL-terminated symbol-name C-strings (`rt_js_<idx>`) for the M4b W^X JIT symbol table.

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 174 fns, 0 structs | 9 effectful]
+# [Alien pure view (python) | 176 fns, 0 structs | 9 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -2141,27 +2141,82 @@ def xa_air_m4b_rt_data_cstrs(acc):
     __th_37 = xa_rt_data_packed_cstr("m4b_env_force_no_fma3", "ALIEN_FORCE_NO_FMA3=1", __th_36)
     __th_38 = xa_rt_data_packed_cstr("m4b_env_force_no_f16c", "ALIEN_FORCE_NO_F16C=1", __th_37)
     __th_39 = xa_rt_data_packed_cstr("m4b_env_no_avx2", "ALIEN_NO_AVX2=1", __th_38)
-    __th_40 = xa_air_m4b_data_tstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", __th_39)
-    __th_41 = xa_air_m4b_data_tstr("m4b_msg_sb_try", "xa-try is not available inside a sandbox", __th_40)
-    __th_42 = xa_air_m4b_data_tstr("m4b_msg_bad_ret", "return-val outside catch-return\n", __th_41)
-    __th_43 = xa_air_m4b_data_tstr("m4b_msg_bad_call", "Unknown exported function\n", __th_42)
-    __th_44 = xa_air_m4b_data_tstr("m4b_msg_bad_cli", "Invalid CLI option\n", __th_43)
-    __th_45 = xa_air_m4b_data_tstr("m4b_msg_nl", "\n", __th_44)
-    __th_46 = xa_air_m4b_data_tstr("m4b_msg_dot", ".", __th_45)
-    __th_47 = xa_air_m4b_data_tstr("m4b_msg_bench_pfx", "BENCH_MS=", __th_46)
-    __th_48 = xa_air_m4b_data_tstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", __th_47)
-    __th_49 = xa_air_m4b_data_tstr("m4b_msg_gc_peak", " PEAK_LIVE=", __th_48)
-    __th_50 = xa_air_m4b_data_tstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", __th_49)
-    __th_51 = xa_air_m4b_data_tstr("m4b_msg_gc_minor", " MINOR=", __th_50)
-    __th_52 = xa_air_m4b_data_tstr("m4b_msg_gc_major", " MAJOR=", __th_51)
-    return xa_air_m4b_data_tstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", __th_52)
+    __th_40 = xa_rt_data_packed_cstr("m4b_env_no_sse41", "ALIEN_NO_SSE41=1", __th_39)
+    __th_41 = xa_air_m4b_data_tstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", __th_40)
+    __th_42 = xa_air_m4b_data_tstr("m4b_msg_sb_try", "xa-try is not available inside a sandbox", __th_41)
+    __th_43 = xa_air_m4b_data_tstr("m4b_msg_bad_ret", "return-val outside catch-return\n", __th_42)
+    __th_44 = xa_air_m4b_data_tstr("m4b_msg_bad_call", "Unknown exported function\n", __th_43)
+    __th_45 = xa_air_m4b_data_tstr("m4b_msg_bad_cli", "Invalid CLI option\n", __th_44)
+    __th_46 = xa_air_m4b_data_tstr("m4b_msg_nl", "\n", __th_45)
+    __th_47 = xa_air_m4b_data_tstr("m4b_msg_dot", ".", __th_46)
+    __th_48 = xa_air_m4b_data_tstr("m4b_msg_bench_pfx", "BENCH_MS=", __th_47)
+    __th_49 = xa_air_m4b_data_tstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", __th_48)
+    __th_50 = xa_air_m4b_data_tstr("m4b_msg_gc_peak", " PEAK_LIVE=", __th_49)
+    __th_51 = xa_air_m4b_data_tstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", __th_50)
+    __th_52 = xa_air_m4b_data_tstr("m4b_msg_gc_minor", " MINOR=", __th_51)
+    __th_53 = xa_air_m4b_data_tstr("m4b_msg_gc_major", " MAJOR=", __th_52)
+    return xa_air_m4b_data_tstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", __th_53)
 
 # Reserve adjacent, independently addressable, file-backed feature flag words.
 # local
 def xa_air_m4b_rt_data_fpx_flags(acc):
     __th_1 = acc
     __th_2 = xa_rt_data_q("rt_has_avx2_fma", 0, __th_1)
-    return xa_rt_data_q("rt_has_f16c", 0, __th_2)
+    __th_3 = xa_rt_data_q("rt_has_f16c", 0, __th_2)
+    return xa_rt_data_q("rt_has_sse41", 0, __th_3)
+
+# Emit `m4b_detect_sse41()`: sets `rt_has_sse41` to 1 when CPUID.1:ECX bit 19 (SSE4.1) is set and
+# `ALIEN_NO_SSE41=1` is absent from `rt_cli_envp`, else leaves 0 (SSE2 fallback). Preserves rbx.
+def xa_rt_detect_sse41_onto(acc):
+    return xa_asm(
+        acc,
+        label("m4b_detect_sse41"),
+        push(3),
+        mov_ri(0, 1),
+        cpuid(),
+        pop(3),
+        test_ri(1, 524288),
+        jcc_s("e", ".Lm4b_s41_dn"),
+        mov_rrip(8, "rt_cli_envp"),
+        cmp_ri(8, 0),
+        jcc_s("e", ".Lm4b_s41_ok"),
+        label(".Lm4b_s41_lp"),
+        mov_rm(7, 8, 0),
+        cmp_ri(7, 0),
+        jcc_s("e", ".Lm4b_s41_ok"),
+        add_ri(8, 8),
+        lea_rip(6, "m4b_env_no_sse41"),
+        call("m4b_cstr_eq"),
+        cmp_ri(0, 0),
+        jcc_s("e", ".Lm4b_s41_lp"),
+        ret(),
+        label(".Lm4b_s41_ok"),
+        mov_ri(0, 1),
+        mov_ripr("rt_has_sse41", 0),
+        label(".Lm4b_s41_dn"),
+        ret()
+    )
+
+# Emit `rt_x64_detect_sse41()`: probe CPUID.1:ECX bit 19 (SSE4.1) for C-hosted `--out-obj`/`--lib` binaries.
+def xa_rt_x64_detect_sse41_onto(acc):
+    return xa_asm(
+        acc,
+        label("rt_x64_detect_sse41"),
+        push(3),
+        mov_ri(0, 0),
+        cpuid(),
+        cmp_ri(0, 1),
+        jcc("b", ".Lrt_det_sse41_done"),
+        mov_ri(0, 1),
+        cpuid(),
+        test_ri(1, 524288),
+        jcc("e", ".Lrt_det_sse41_done"),
+        mov_ri(0, 1),
+        mov_ripr("rt_has_sse41", 0),
+        label(".Lrt_det_sse41_done"),
+        pop(3),
+        ret()
+    )
 
 # Emit NUL-terminated symbol-name C-strings (`rt_js_<idx>`) for the M4b W^X JIT symbol table.
 def xa_air_m4b_rt_jsym_strs(syms, idx, acc):

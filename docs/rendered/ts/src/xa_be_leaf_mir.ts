@@ -745,8 +745,7 @@ export function xaBeLeafX64TouchesFpSpP(ins: unknown): unknown {
       184n,
       185n,
       191n,
-      195n,
-      262n
+      195n
     ]
   ))) {
     return null;
@@ -2189,8 +2188,7 @@ export function xaBeX64LeafWritesP(ins: unknown, r: unknown): unknown {
       196n,
       197n,
       79n,
-      92n,
-      262n
+      92n
     ]
   ))) {
     return null;

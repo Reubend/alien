@@ -1418,9 +1418,8 @@ replicate_rpc(Rt, Peer, Round) ->
         true -> {rpcsnapreq, raftnodestate_term(St), Snap, raftnodestate_snapshot_term(St), raftnodestate_snapshot_kv(St), raftnodert_snap_voters(Rt), Round};
         false ->
             Prev = al_wrap((Ni - 1)),
-            Cap = al_wrap((Prev + acr_raft_wire:max_batch())),
-            Hi = case (Cap < Last) of
-                true -> Cap;
+            Hi = case (al_wrap((Last - Prev)) > acr_raft_wire:max_batch()) of
+                true -> al_wrap((Prev + acr_raft_wire:max_batch()));
                 false -> Last
             end,
             {rpcappendreq, raftnodestate_term(St), Prev, raft_term_at(St, Prev), log_range(raftnodestate_log(St), Ni, Hi, nil), raftnodestate_commit_index(St), Round}

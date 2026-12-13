@@ -3488,30 +3488,26 @@ fun xavAirVTypingErr(dsts: XaiStrPairList, op: String, args: Any?, valTy: XaiStr
         (op == "v.pack" || op == "v.packh") -> {
             val t0 = xavAirOpndTy(xavAirNthOpnd(rem, 0L), valTy)
             val t1 = xavAirOpndTy(xavAirNthOpnd(rem, 1L), valTy)
-            val dOk = (pairp(dsts) &&
-                dsts.second == null &&
-                stringp(mty) &&
-                d0 == mty &&
-                (d0 == "vec:f64:2" || (op == "v.pack" && d0 == "vec:f64:4")))
-            val lOk = run {
-                when {
-                    (op == "v.packh" || d0 == "vec:f64:4") -> {
-                        (t0 == "vec:f64:2" && t1 == "vec:f64:2")
-                    }
-                    else -> {
-                        ((t0 == "f64" && t1 == "f64") || (t0 == "vec:f64:2" && t1 == "vec:f64:2"))
-                    }
-                }
-            }
             when {
-                !(dOk != null) -> {
-                    return op + " must produce (vec f64 2|4) matching leading (type T)"
+                !(stringp(mty) && (mty == "vec:f64:2" || (op == "v.pack" && mty == "vec:f64:4"))) -> {
+                    return op + " needs a leading (type (vec f64 2|4))"
                 }
-                !(lOk != null) -> {
-                    return op + " operand type mismatch"
+                !(pairp(dsts) && dsts.second == null && d0 == mty) -> {
+                    return op + " needs one destination matching its (type T)"
+                }
+                (op == "v.packh" || mty == "vec:f64:4") -> {
+                    if (t0 == "vec:f64:2" && t1 == "vec:f64:2") {
+                        return null
+                    } else {
+                        return op + " requires two (vec f64 2) operands"
+                    }
                 }
                 else -> {
-                    return null
+                    if ((t0 == "f64" && t1 == "f64") || (t0 == "vec:f64:2" && t1 == "vec:f64:2")) {
+                        return null
+                    } else {
+                        return "v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands"
+                    }
                 }
             }
         }

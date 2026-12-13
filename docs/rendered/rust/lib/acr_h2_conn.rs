@@ -73,7 +73,7 @@ pub mod acr_h2_conn {
         H2WSendResp(i64, i64, HashMap<String, String>, String),
         H2WSendInfo(i64, HashMap<String, String>),
         H2WWindowUpdate(i64, i64),
-        H2WPeerSettings(i64, i64, i64),
+        H2WPeerSettings(i64, i64, i64, i64, i64),
         H2WCancelStream(i64),
         H2WCancelAndReset(i64, i64),
         H2WResetIfOpen(i64, i64),
@@ -1099,11 +1099,11 @@ pub mod acr_h2_conn {
     /// Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap.
     // !caps: (!io !actors)
     pub fn srv_reset_stream_checked(ss: H2SrvState, sid: i64, err_code: i64) -> Option<H2SrvState> {
-        let __xar_t18_tmp495 = srv_count_rst(ss);
-        if (__xar_t18_tmp495).is_none() {
+        let __xar_t18_tmp501 = srv_count_rst(ss);
+        if (__xar_t18_tmp501).is_none() {
             None
         } else {
-            let ss1 = __xar_t18_tmp495;
+            let ss1 = __xar_t18_tmp501;
             srv_reset_stream(ss1, sid, err_code)
         }
     }
@@ -1195,11 +1195,11 @@ pub mod acr_h2_conn {
     /// (allows up to streams-opened/2 + 1000 resets per connection, matching H7 burst headroom while stopping CVE-2023-44487).
     // !caps: (!io !actors)
     pub fn srv_on_rst(ss: H2SrvState, sid: i64) -> Option<H2SrvState> {
-        let __xar_t18_tmp495 = srv_count_rst(ss);
-        if (__xar_t18_tmp495).is_none() {
+        let __xar_t18_tmp501 = srv_count_rst(ss);
+        if (__xar_t18_tmp501).is_none() {
             None
         } else {
-            let ss1 = __xar_t18_tmp495;
+            let ss1 = __xar_t18_tmp501;
             send(h2srvstate_writer(ss1), acr_h2_conn::H2WriterCmd::H2WCancelStream(sid));
             srv_worker_cancel(h2srvstate_with_active(srv_drop_stream(ss1, sid), active_clear(h2srvstate_active(ss1), sid, 1)), sid)
         }
@@ -1208,18 +1208,14 @@ pub mod acr_h2_conn {
     /// Handle a non-ACK SETTINGS frame from the client.
     // !caps: (!io !actors)
     pub fn srv_on_settings(ss: H2SrvState, payload: String) -> Option<H2SrvState> {
-        let sv = parse_settings_loop(
+        let ht0 = h2srvstate_peer_hdr_tbl(ss);
+        let iw0 = h2srvstate_peer_init_win(ss);
+        let sv = parse_settings_for_role(
             payload,
             0,
             payload.len(),
-            make_h2settingsvals(
-                true,
-                0,
-                h2srvstate_peer_hdr_tbl(ss),
-                h2srvstate_peer_init_win(ss),
-                h2srvstate_peer_max_frame(ss),
-                0
-            )
+            make_h2settingsvals(true, 0, ht0, iw0, h2srvstate_peer_max_frame(ss), 0, ht0, iw0),
+            None
         );
         if (!al_truthy(&(h2settingsvals_ok(sv)))) {
             srv_goaway(ss, h2settingsvals_err_code(sv), "invalid SETTINGS")
@@ -1234,7 +1230,9 @@ pub mod acr_h2_conn {
                     acr_h2_conn::H2WriterCmd::H2WPeerSettings(
                         h2settingsvals_max_frame(sv),
                         h2settingsvals_init_win(sv),
-                        h2settingsvals_hdr_tbl(sv)
+                        h2settingsvals_hdr_tbl(sv),
+                        h2settingsvals_min_hdr_tbl(sv),
+                        h2settingsvals_peak_init_win(sv)
                     )
                 );
                 srv_ctl_emit(acked, acr_h2_frame_settings_ack());
@@ -1550,11 +1548,11 @@ pub mod acr_h2_conn {
     // !caps: !actors
     pub fn srv_send_resp(writer: Pid<H2WriterCmd>, sid: i64, status: i64, headers: HashMap<String, String>, body: String) -> bool {
         {
-            let __xar_t18_tmp495 = resp_early_hints_info(status, headers);
-            if (__xar_t18_tmp495).is_none() {
+            let __xar_t18_tmp501 = resp_early_hints_info(status, headers);
+            if (__xar_t18_tmp501).is_none() {
                 None;
             } else {
-                let info = __xar_t18_tmp495;
+                let info = __xar_t18_tmp501;
                 send(writer, acr_h2_conn::H2WriterCmd::H2WSendInfo(sid, info));
             }
         }

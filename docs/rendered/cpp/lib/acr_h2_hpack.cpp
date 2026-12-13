@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 73 fns, 8 structs | 0 effectful]
+// [Alien pure view (cpp) | 74 fns, 8 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -490,7 +490,7 @@ namespace acr_h2_hpack {
 
 struct H2HuffTable;
 
-// export: h2frame, make-h2frame, h2frame-ftype, h2frame-flags, h2frame-stream-id, h2frame-payload, hpintok, hpinterr, hpackctx, hpdecok, hpdecerr, h2settingsvals, make-h2settingsvals, h2settingsvals-ok, h2settingsvals-err-code, h2settingsvals-hdr-tbl, h2settingsvals-init-win, h2settingsvals-max-frame, h2settingsvals-max-streams, acr-h2-preface, read-u24-be, read-u32-be, read-u31-be, parse-dec, fx-min, fx-max, acr-h2-encode-frame, validate-h2-frame, acr-h2-frame-settings, acr-h2-frame-settings-ack, acr-h2-frame-ping, acr-h2-frame-goaway, acr-h2-frame-rst-stream, acr-h2-frame-window-update, strip-data-padding, strip-headers-envelope, parse-settings-loop, acr-h2-hpack-int-encode, hpack-int-decode, acr-h2-huffman-encode, acr-h2-huffman-decode, acr-h2-hpack-new, acr-h2-hpack-set-max-size, acr-h2-hpack-set-proto-max, acr-h2-hpack-encode, acr-h2-max-header-list, hpack-decode-block, acr-h2-default-max-body, acr-h2-max-conn-buffer, acr-h2-max-pending-ctl, acr-h2-max-ctl-frames, acr-h2-reader-window, hpackctx-entries, hpackctx-size, hpackctx-max-size, hpintres, hpackstrres, hpdecres, h2hufftable, hufftrieacc
+// export: h2frame, make-h2frame, h2frame-ftype, h2frame-flags, h2frame-stream-id, h2frame-payload, hpintok, hpinterr, hpackctx, hpdecok, hpdecerr, h2settingsvals, make-h2settingsvals, h2settingsvals-ok, h2settingsvals-err-code, h2settingsvals-hdr-tbl, h2settingsvals-init-win, h2settingsvals-max-frame, h2settingsvals-max-streams, h2settingsvals-min-hdr-tbl, h2settingsvals-peak-init-win, acr-h2-preface, read-u24-be, read-u32-be, read-u31-be, parse-dec, fx-min, fx-max, acr-h2-encode-frame, validate-h2-frame, acr-h2-frame-settings, acr-h2-frame-settings-ack, acr-h2-frame-ping, acr-h2-frame-goaway, acr-h2-frame-rst-stream, acr-h2-frame-window-update, strip-data-padding, strip-headers-envelope, parse-settings-loop, parse-settings-for-role, acr-h2-hpack-int-encode, hpack-int-decode, acr-h2-huffman-encode, acr-h2-huffman-decode, acr-h2-hpack-new, acr-h2-hpack-set-max-size, acr-h2-hpack-set-proto-max, acr-h2-hpack-encode, acr-h2-max-header-list, hpack-decode-block, acr-h2-default-max-body, acr-h2-max-conn-buffer, acr-h2-max-pending-ctl, acr-h2-max-ctl-frames, acr-h2-reader-window, hpackctx-entries, hpackctx-size, hpackctx-max-size, hpintres, hpackstrres, hpdecres, h2hufftable, hufftrieacc
 
 /// Decoded RFC 9113 HTTP/2 frame header and payload bytes.
 struct H2Frame {
@@ -555,7 +555,8 @@ struct HpDecErr {
 
 using HpDecRes = std::variant<HpDecOk, HpDecErr>;
 
-/// Parsed SETTINGS frame values threaded across updates.
+/// Parsed SETTINGS frame values threaded across updates, tracking minimum HEADER_TABLE_SIZE and
+/// peak INITIAL_WINDOW_SIZE across duplicate entries in one frame (RFC 9113 Section 6.5.3).
 struct H2SettingsVals {
   bool ok;
   int64_t err_code;
@@ -563,10 +564,12 @@ struct H2SettingsVals {
   int64_t init_win;
   int64_t max_frame;
   int64_t max_streams;
+  int64_t min_hdr_tbl;
+  int64_t peak_init_win;
 };
 
-[[nodiscard]] inline H2SettingsVals make_h2settingsvals(bool ok, int64_t err_code, int64_t hdr_tbl, int64_t init_win, int64_t max_frame, int64_t max_streams) {
-  return H2SettingsVals{std::move(ok), std::move(err_code), std::move(hdr_tbl), std::move(init_win), std::move(max_frame), std::move(max_streams)};
+[[nodiscard]] inline H2SettingsVals make_h2settingsvals(bool ok, int64_t err_code, int64_t hdr_tbl, int64_t init_win, int64_t max_frame, int64_t max_streams, int64_t min_hdr_tbl, int64_t peak_init_win) {
+  return H2SettingsVals{std::move(ok), std::move(err_code), std::move(hdr_tbl), std::move(init_win), std::move(max_frame), std::move(max_streams), std::move(min_hdr_tbl), std::move(peak_init_win)};
 }
 
 /// Precomputed RFC 7541 Appendix B Huffman encode/decode tables.
@@ -741,6 +744,12 @@ struct HuffTrieAcc;
       return al_cons(int64_t{1}, "HEADERS frame on stream 0");
     } else if (!(validate_padded_payload(int64_t{1}, flags, payload))) {
       return al_cons(int64_t{1}, "HEADERS pad/priority exceeds payload");
+    } else if ((!((flags & int64_t{32}) == int64_t{0})) &&
+      (read_u31_be(
+        payload,
+        ((!((flags & int64_t{8}) == int64_t{0})) ? int64_t{1} : int64_t{0})
+      ) == sid)) {
+      return al_cons(int64_t{1}, "HEADERS stream cannot depend on itself");
     } else {
       return std::nullopt;
     }
@@ -749,6 +758,8 @@ struct HuffTrieAcc;
       return al_cons(int64_t{1}, "PRIORITY frame on stream 0");
     } else if (!(plen == int64_t{5})) {
       return al_cons(int64_t{6}, "PRIORITY frame length must be 5");
+    } else if (read_u31_be(payload, int64_t{0}) == sid) {
+      return al_cons(int64_t{1}, "PRIORITY stream cannot depend on itself");
     } else {
       return std::nullopt;
     }
@@ -873,17 +884,17 @@ struct HuffTrieAcc;
   return acr_h2_encode_frame(int64_t{8}, int64_t{0}, sid, u32_be((inc & int64_t{2147483647})));
 }
 
-/// Strip optional PADDED bytes from a DATA frame payload, returning "" safely if empty or truncated.
+/// Strip optional PADDED bytes from a DATA frame payload, failing closed to "" on malformed bounds.
 [[nodiscard]] std::string strip_data_padding(int64_t flags, std::string payload) {
   if ((flags & int64_t{8}) == int64_t{0}) {
     return payload;
   } else {
     const auto plen = al_len(payload);
-    if (plen == int64_t{0}) {
+    if (plen < int64_t{1}) {
       return "";
     } else {
       const auto end = al_fx_sub(plen, al_at_c<0>(payload));
-      if (end < int64_t{1}) {
+      if (end <= int64_t{1}) {
         return "";
       } else {
         return al_sub(payload, int64_t{1}, end);
@@ -892,18 +903,17 @@ struct HuffTrieAcc;
   }
 }
 
-/// Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, returning "" safely if truncated.
+/// Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, failing closed to "" on bad bounds.
 [[nodiscard]] std::string strip_headers_envelope(int64_t flags, std::string payload) {
+  const auto plen = al_len(payload);
   const auto is_padded = (!((flags & int64_t{8}) == int64_t{0}));
   const auto is_prio = (!((flags & int64_t{32}) == int64_t{0}));
-  const auto plen = al_len(payload);
-  if (al_truthy(is_padded) && (plen == int64_t{0})) {
+  const auto start = al_fx_add((al_truthy(is_padded) ? int64_t{1} : int64_t{0}), (al_truthy(is_prio) ? int64_t{5} : int64_t{0}));
+  if (plen < start) {
     return "";
   } else {
-    const auto pad_len = al_if(al_truthy(is_padded), [&]() { return al_at_c<0>(payload); }, [&]() { return int64_t{0}; });
-    const auto start = al_fx_add((al_truthy(is_padded) ? int64_t{1} : int64_t{0}), (al_truthy(is_prio) ? int64_t{5} : int64_t{0}));
-    const auto end = al_fx_sub(plen, pad_len);
-    if (end < start) {
+    const auto end = al_fx_sub(plen, al_if(al_truthy(is_padded), [&]() { return al_at_c<0>(payload); }, [&]() { return int64_t{0}; }));
+    if (end <= start) {
       return "";
     } else {
       return al_sub(payload, start, end);
@@ -911,8 +921,9 @@ struct HuffTrieAcc;
   }
 }
 
-/// Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).
-[[nodiscard]] H2SettingsVals parse_settings_loop(std::string payload, int64_t off, int64_t plen, H2SettingsVals st) {
+/// Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
+/// When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
+[[nodiscard]] H2SettingsVals parse_settings_for_role(std::string payload, int64_t off, int64_t plen, H2SettingsVals st, bool from_server) {
   if (off >= plen) {
     return st;
   } else {
@@ -920,31 +931,93 @@ struct HuffTrieAcc;
     const auto val = read_u32_be(payload, al_fx_add(off, int64_t{2}));
     const auto next = al_fx_add(off, int64_t{6});
     if (id == int64_t{1}) {
-      return parse_settings_loop(payload, next, plen, h2settingsvals_with_hdr_tbl(st, val));
+      return parse_settings_for_role(
+        payload,
+        next,
+        plen,
+        h2settingsvals_with_min_hdr_tbl(
+          h2settingsvals_with_hdr_tbl(st, val),
+          fx_min(st.min_hdr_tbl, val)
+        ),
+        from_server
+      );
     } else if (id == int64_t{2}) {
-      if ((val == int64_t{0}) || (val == int64_t{1})) {
-        return parse_settings_loop(payload, next, plen, st);
+      if ((val == int64_t{0}) || ((!from_server) && (val == int64_t{1}))) {
+        return parse_settings_for_role(payload, next, plen, st, from_server);
       } else {
-        return make_h2settingsvals(nullptr, int64_t{1}, int64_t{0}, int64_t{0}, int64_t{0}, int64_t{0});
+        return make_h2settingsvals(
+          nullptr,
+          int64_t{1},
+          int64_t{0},
+          int64_t{0},
+          int64_t{0},
+          int64_t{0},
+          int64_t{0},
+          int64_t{0}
+        );
       }
     } else if (id == int64_t{3}) {
-      return parse_settings_loop(payload, next, plen, h2settingsvals_with_max_streams(st, val));
+      return parse_settings_for_role(
+        payload,
+        next,
+        plen,
+        h2settingsvals_with_max_streams(st, val),
+        from_server
+      );
     } else if (id == int64_t{4}) {
       if (val > int64_t{2147483647}) {
-        return make_h2settingsvals(nullptr, int64_t{3}, int64_t{0}, int64_t{0}, int64_t{0}, int64_t{0});
+        return make_h2settingsvals(
+          nullptr,
+          int64_t{3},
+          int64_t{0},
+          int64_t{0},
+          int64_t{0},
+          int64_t{0},
+          int64_t{0},
+          int64_t{0}
+        );
       } else {
-        return parse_settings_loop(payload, next, plen, h2settingsvals_with_init_win(st, val));
+        return parse_settings_for_role(
+          payload,
+          next,
+          plen,
+          h2settingsvals_with_peak_init_win(
+            h2settingsvals_with_init_win(st, val),
+            fx_max(st.peak_init_win, val)
+          ),
+          from_server
+        );
       }
     } else if (id == int64_t{5}) {
       if ((val < int64_t{16384}) || (val > int64_t{16777215})) {
-        return make_h2settingsvals(nullptr, int64_t{1}, int64_t{0}, int64_t{0}, int64_t{0}, int64_t{0});
+        return make_h2settingsvals(
+          nullptr,
+          int64_t{1},
+          int64_t{0},
+          int64_t{0},
+          int64_t{0},
+          int64_t{0},
+          int64_t{0},
+          int64_t{0}
+        );
       } else {
-        return parse_settings_loop(payload, next, plen, h2settingsvals_with_max_frame(st, val));
+        return parse_settings_for_role(
+          payload,
+          next,
+          plen,
+          h2settingsvals_with_max_frame(st, val),
+          from_server
+        );
       }
     } else {
-      return parse_settings_loop(payload, next, plen, st);
+      return parse_settings_for_role(payload, next, plen, st, from_server);
     }
   }
+}
+
+/// Parse and validate a client SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).
+[[nodiscard]] H2SettingsVals parse_settings_loop(std::string payload, int64_t off, int64_t plen, H2SettingsVals st) {
+  return parse_settings_for_role(payload, off, plen, st, false);
 }
 
 /// Encode continuation octets of a multi-byte HPACK integer after the prefix byte.

@@ -1549,7 +1549,8 @@ def xct_rt_kind(name: str):
     elif (al_equal(name, "rt_w1d_vec_writable") or
         al_equal(name, "rt_w1d_strbuf_writable") or
         al_equal(name, "rt_w1d_in_nursery") or
-        al_equal(name, "rt_w1d_hash_seed")):
+        al_equal(name, "rt_w1d_hash_seed") or
+        al_equal(name, "rt_x64_wr_slow")):
         return "meta0"
     elif al_equal(name, "rt_b_fxmulhi"):
         return "mulhi"

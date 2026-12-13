@@ -705,7 +705,7 @@ func xaBeX64LeafMirRegs(_ ins: Any?, _ lm: Any?, _ rmask: Any?, _ win64P: Any?, 
         } else {
             return -1
         }
-    } else if (xaBeX64LeafInP(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117, 262])) != nil {
+    } else if (xaBeX64LeafInP(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117])) != nil {
         if (xaBeX64LeafXmmsOkP(ins, [1, 2], win64P)) != nil {
             return 0
         } else {
@@ -1283,8 +1283,7 @@ func xaBeLeafPromoStep(_ ins: Any?, _ isa: Any?, _ scratch: Any?) -> Any? {
                     196,
                     197,
                     79,
-                    92,
-                    262
+                    92
                 ]
             )) != nil {
                 return "keep"
@@ -2328,7 +2327,7 @@ func xaBeX64LeafXmmPos(_ ins: Any?) -> Any? {
         return [3]
     } else if op == 80 {
         return [2]
-    } else if (xaBeX64LeafInP(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117, 262])) != nil {
+    } else if (xaBeX64LeafInP(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117])) != nil {
         return [1, 2]
     } else {
         return nil

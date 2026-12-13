@@ -503,7 +503,7 @@ function xarAndorValueStr(hn, first, restS, firstS, firstBool, allBool, env, stb
 function xarRenderAndorTail(hn, args, env, stbl, lang) {
   const first = head(args);
   const rest = tail(args);
-  if ((rest === null)) {
+  if ((!pairp(rest))) {
     return [xarRenderExpr(first, env, stbl, lang), xarStaticBoolP(first, env)];
   } else {
     const firstS = xarRenderExpr(first, env, stbl, lang);
@@ -517,13 +517,13 @@ function xarRenderAndorTail(hn, args, env, stbl, lang) {
 /** Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls. */
 function xarRenderAndor(hn, args, env, stbl, lang) {
   const n = xarProperListLen(args);
-  if ((n === 0n)) {
+  if ((!pairp(args))) {
     if (al_equal(hn, "and")) {
       return xarLitTrue(lang);
     } else {
       return xarLitNil(lang);
     }
-  } else if ((n === 1n)) {
+  } else if (((n === 1n) || (!pairp(tail(args))))) {
     return xarRenderExpr(head(args), env, stbl, lang);
   } else {
     const [s, _b] = xarRenderAndorTail(hn, args, env, stbl, lang);
@@ -1102,7 +1102,7 @@ function xarRenderInfixRaw(hn, args, env, stbl, lang) {
 
 /** Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness. */
 function xarRenderCondExprLoop(clauses, env, stbl, lang) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return xarLitNil(lang);
   } else {
     const cl = head(clauses);
@@ -1303,7 +1303,7 @@ function xarPyCaseKeyChecks(kvar, keys, env, acc) {
  * `else`/`t` defaults.
  */
 function xarPyCaseExprLoop(kvar, clauses, env, stbl) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return "None";
   } else {
     const cl = head(clauses);
@@ -2674,7 +2674,7 @@ function xarPjtrMPatPairIn(scrut, c0, c1, lang) {
 /** Combine sub-pattern tests of an `(or ...)` pattern into a host disjunction. */
 // local
 function xarPjtrMPatOrIn(pats, scrut, env, stbl, lang, acc) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     if ((acc === null)) {
       if (al_equal(lang, "py")) {
         return "False";
@@ -2692,7 +2692,7 @@ function xarPjtrMPatOrIn(pats, scrut, env, stbl, lang, acc) {
 /** Compile a `(list ...)` pattern into nested pair checks terminated by nil check. */
 // local
 function xarPjtrMPatListIn(pats, scrut, env, stbl, lang) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return xarLangCase(
       lang,
       ("(" + scrut + " is None)"),
@@ -2707,7 +2707,7 @@ function xarPjtrMPatListIn(pats, scrut, env, stbl, lang) {
 /** Compile a `(vec ...)` pattern into a host vector/array type + length + per-index conjunction. */
 // local
 function xarPjtrMPatVecIn(pats, idx, n, scrut, env, stbl, lang, acc) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     const hdr = xarLangCase(
       lang,
       ("isinstance(" + scrut + ", list) and len(" + scrut + ") == " + al_str(n)),
@@ -2726,7 +2726,7 @@ function xarPjtrMPatVecIn(pats, idx, n, scrut, env, stbl, lang, acc) {
 /** Build field-access sub-conditions for every non-trivial field pattern of a struct or ADT match. */
 // local
 function xarPjtrMPatStructFieldsIn(fields, args, scrut, env, stbl, lang, acc) {
-  if (((fields === null) || (args === null))) {
+  if (((!pairp(fields)) || (!pairp(args)))) {
     return reverse(acc);
   } else {
     const f = xarSanitizeIdent(al_str(head(fields)), lang, xarStblKw(stbl, lang));
@@ -2845,7 +2845,7 @@ function xarPatCollectBindsIn(pat, access, env, stbl, lang, acc) {
  * chains.
  */
 function xarPatCollectListBindsIn(pats, access, env, stbl, lang, acc) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return acc;
   } else {
     return xarPatCollectListBindsIn(tail(pats), ("tail(" + access + ")"), env, stbl, lang, xarPatCollectBindsIn(head(pats), ("head(" + access + ")"), env, stbl, lang, acc));
@@ -2854,7 +2854,7 @@ function xarPatCollectListBindsIn(pats, access, env, stbl, lang, acc) {
 
 /** Recursively collect variable bindings from each indexed slot of a `(vec ...)` pattern. */
 function xarPatCollectVecBindsIn(pats, idx, access, env, stbl, lang, acc) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return acc;
   } else {
     return xarPatCollectVecBindsIn(tail(pats), al_wrap((idx + 1n)), access, env, stbl, lang, xarPatCollectBindsIn(head(pats), (access + "[" + al_str(idx) + "]"), env, stbl, lang, acc));
@@ -2863,7 +2863,7 @@ function xarPatCollectVecBindsIn(pats, idx, access, env, stbl, lang, acc) {
 
 /** Recursively collect variable bindings from each named field of a struct/variant pattern. */
 function xarPatCollectStructBindsIn(fields, args, access, env, stbl, lang, acc) {
-  if (((fields === null) || (args === null))) {
+  if (((!pairp(fields)) || (!pairp(args)))) {
     return acc;
   } else {
     const f = xarSanitizeIdent(al_str(head(fields)), lang, xarStblKw(stbl, lang));
@@ -2899,7 +2899,7 @@ function xarPatBindVarsIn(pat, env, stbl, acc) {
 }
 
 function xarPatsBindVarsIn(ps, env, stbl, acc) {
-  if ((ps === null)) {
+  if ((!pairp(ps))) {
     return acc;
   } else {
     return xarPatsBindVarsIn(tail(ps), env, stbl, xarPatBindVarsIn(head(ps), env, stbl, acc));
@@ -2921,8 +2921,8 @@ function xarMapSameKeysP(a, b) {
 }
 
 function xarOrSameVarsLoop(ps, v0, env, stbl) {
-  if ((ps === null)) {
-    return true;
+  if ((!pairp(ps))) {
+    return al_bool((ps === null));
   } else if ((!(al_truthy(xarMapSameKeysP(v0, xarPatBindVarsIn(head(ps), env, stbl, new Map())))))) {
     return null;
   } else {
@@ -2931,7 +2931,7 @@ function xarOrSameVarsLoop(ps, v0, env, stbl) {
 }
 
 function xarOrSameVarsInP(ps, env, stbl) {
-  if ((ps === null)) {
+  if ((!pairp(ps))) {
     return null;
   } else {
     const v0 = xarPatBindVarsIn(head(ps), env, stbl, new Map());
@@ -2962,7 +2962,7 @@ function xarPatHasOrBindsInP(pat, env, stbl) {
 }
 
 function xarPatsHasOrBindsInP(ps, env, stbl) {
-  if ((ps === null)) {
+  if ((!pairp(ps))) {
     return null;
   } else if (al_truthy(xarPatHasOrBindsInP(head(ps), env, stbl))) {
     return true;
@@ -2988,7 +2988,7 @@ function xarPatCartPrepend(heads, tails, acc) {
 }
 
 function xarPatExpandArgs(args, env, stbl) {
-  if ((args === null)) {
+  if ((!pairp(args))) {
     return [null];
   } else {
     const hAlts = xarPatExpandOrsIn(head(args), env, stbl);
@@ -3006,7 +3006,7 @@ function xarPatWrapHead(hd, combos, acc) {
 }
 
 function xarPatExpandOrList(ps, env, stbl, acc) {
-  if ((ps === null)) {
+  if ((!pairp(ps))) {
     return acc;
   } else {
     return xarPatExpandOrList(tail(ps), env, stbl, xarAppendFast(acc, xarPatExpandOrsIn(head(ps), env, stbl)));
@@ -3073,7 +3073,7 @@ function xarSplitMatchClause(cl) {
  * fallback.
  */
 function xarSplitRecvClauses(clauses, accP) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return [reverse(accP), null, null, null];
   } else {
     const cl = head(clauses);
@@ -3120,7 +3120,7 @@ function xarPatIsAdtInP(pat, env, stbl) {
 }
 
 function xarPatsAnyAdtInP(ps, env, stbl) {
-  if ((ps === null)) {
+  if ((!pairp(ps))) {
     return null;
   } else if (al_truthy(xarPatIsAdtInP(head(ps), env, stbl))) {
     return true;
@@ -3134,7 +3134,7 @@ function xarPatsAnyAdtInP(ps, env, stbl) {
  * wildcard fallback rather than boolean true).
  */
 function xarMatchAdtInP(clauses, env, stbl) {
-  if (((clauses === null) || (stbl === null))) {
+  if (((!pairp(clauses)) || (stbl === null))) {
     return null;
   } else {
     const cl = head(clauses);
@@ -3179,7 +3179,7 @@ function xarPyMatchExprOrAlts(mv, alts, guard, body, rem, env, stbl, isAdt, prev
  * `:when` guards and pattern bindings.
  */
 function xarPyMatchExprLoop(mv, clauses, env, stbl, isAdt) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return "None";
   } else {
     const cl = head(clauses);
@@ -3413,6 +3413,8 @@ function xarPyPatCanMatchInP(pat, env, stbl, isLast) {
 function xarPyPatsCanMatchInP(ps, env, stbl, isLast) {
   if ((ps === null)) {
     return true;
+  } else if ((!pairp(ps))) {
+    return null;
   } else if (al_truthy(xarPyPatCanMatchInP(head(ps), env, stbl, isLast))) {
     return xarPyPatsCanMatchInP(tail(ps), env, stbl, isLast);
   } else {
@@ -3427,6 +3429,8 @@ function xarPyPatsCanMatchInP(ps, env, stbl, isLast) {
 function xarPyPatsCanMatchOrInP(ps, env, stbl, isLast) {
   if ((ps === null)) {
     return true;
+  } else if ((!pairp(ps))) {
+    return null;
   } else if ((tail(ps) === null)) {
     return xarPyPatCanMatchInP(head(ps), env, stbl, isLast);
   } else if (al_truthy(xarPyPatCanMatchInP(head(ps), env, stbl, null))) {
@@ -3441,11 +3445,15 @@ function xarPyPatsCanMatchOrInP(ps, env, stbl, isLast) {
  * across `|` alternatives.
  */
 function xarPyPatsNoQuoteP(ps) {
-  if ((ps === null)) {
-    return true;
+  if ((!pairp(ps))) {
+    return al_bool((ps === null));
   } else {
     const p = head(ps);
-    if ((pairp(p) && symbolp(head(p)) && al_eq(head(p), sym("quote")) && symbolp(head(tail(p))))) {
+    if ((pairp(p) &&
+      symbolp(head(p)) &&
+      al_eq(head(p), sym("quote")) &&
+      pairp(tail(p)) &&
+      symbolp(head(tail(p))))) {
       return null;
     } else if (pairp(p)) {
       return (al_truthy(xarPyPatsNoQuoteP(p)) ? xarPyPatsNoQuoteP(tail(ps)) : null);
@@ -3462,6 +3470,8 @@ function xarPyPatsNoQuoteP(ps) {
 function xarPyMatchAllOkLoop(clauses, env, stbl, isAdt) {
   if ((clauses === null)) {
     return true;
+  } else if ((!pairp(clauses))) {
+    return null;
   } else {
     const cl = head(clauses);
     const rem = tail(clauses);
@@ -3633,7 +3643,7 @@ function xarPyCompilePatIn(pat, env, stbl, guards, stars, gid, shared) {
  * and temp IDs.
  */
 function xarPyCompilePatListIn(pats, env, stbl, guards, stars, gid, shared, acc) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [reverse(acc), guards, stars, env, gid];
   } else {
     const [ps, g2, s2, env2, gid2] = xarPyCompilePatIn(head(pats), env, stbl, guards, stars, gid, shared);
@@ -3650,7 +3660,7 @@ function xarPyCompilePat(pat, env, stbl, guards, gid) {
  * statement.
  */
 function xarRenderPyMatchClauses(clauses, mode, lvl, env, stbl, isAdt, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return bytesConcat(reverse(acc));
   } else {
     const cl = head(clauses);
@@ -3819,7 +3829,7 @@ function xarFmtIfHdr(pad, kw, cstr, lang) {
  * local `const` declarations instead of giant inline arrow-function IIFEs.
  */
 function xarRenderJsRetMatchClauses(scrut, clauses, lvl, env, stbl, lang, isAdt, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return bytesConcat(reverse(cons((xarLangIndent(lang, lvl) + "return null;\n"), acc)));
   } else {
     const cl = head(clauses);
@@ -3894,7 +3904,7 @@ function xarRenderIfMatchClauses(scrut, clauses, mode, lvl, env, stbl, lang, fir
     al_truthy(xarStrEq2(lang, "js", "ts")) &&
     al_equal(mode, "ret"))) {
     return xarRenderJsRetMatchClauses(scrut, clauses, lvl, env, stbl, lang, isAdt, null);
-  } else if ((clauses === null)) {
+  } else if ((!pairp(clauses))) {
     if ((!(al_equal(mode, "void")))) {
       const pad = xarLangIndent(lang, lvl);
       const retNil = (al_equal(lang, "py") ? (
@@ -4030,6 +4040,8 @@ function xarRustPatOkInP(pat, env, stbl, isLast) {
 function xarRustPatsOkInP(ps, env, stbl, isLast) {
   if ((ps === null)) {
     return true;
+  } else if ((!pairp(ps))) {
+    return null;
   } else if (al_truthy(xarRustPatOkInP(head(ps), env, stbl, isLast))) {
     return xarRustPatsOkInP(tail(ps), env, stbl, isLast);
   } else {
@@ -4044,6 +4056,8 @@ function xarRustPatsOkInP(ps, env, stbl, isLast) {
 function xarRustMatchAllOkInP(clauses, env, stbl) {
   if ((clauses === null)) {
     return true;
+  } else if ((!pairp(clauses))) {
+    return null;
   } else {
     const cl = head(clauses);
     const rem = tail(clauses);
@@ -4141,7 +4155,7 @@ function xarRustCompilePatIn(pat, env, stbl, shared) {
  * allocations across sub-patterns.
  */
 function xarRustStructPatItems(fields, args, env, stbl, shared, kw, acc) {
-  if (((fields === null) || (args === null))) {
+  if (((!pairp(fields)) || (!pairp(args)))) {
     return [reverse(acc), env];
   } else {
     const [ps, env2] = xarRustCompilePatIn(head(args), env, stbl, shared);
@@ -4168,7 +4182,7 @@ function xarRustCompileStructPat(sname, fields, args, env, stbl, shared, kw) {
 
 /** Compile a list of sub-patterns for Rust `match`, threading lexical variable allocations. */
 function xarRustCompilePatListIn(pats, env, stbl, shared, acc) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [reverse(acc), env];
   } else {
     const [ps, env2] = xarRustCompilePatIn(head(pats), env, stbl, shared);
@@ -4185,7 +4199,7 @@ function xarRustCompilePat(pat, env, stbl) {
  * last arm is guarded.
  */
 function xarRenderRustMatchClauses(clauses, mode, lvl, env, stbl, isAdt, lastGuarded, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const acc2 = (
       al_truthy(lastGuarded)
         ? cons((xarIndent(lvl) + "_ => " + (al_equal(mode, "void") ? "{}\n" : "None\n")), acc)

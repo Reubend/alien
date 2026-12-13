@@ -2153,6 +2153,7 @@ xav_fp_known_stub_p(Nm) ->
     ((Nm =:= "_start") orelse
         (Nm =:= "m4b_detect_cpu_features") orelse
         (Nm =:= "m4b_detect_sse42") orelse
+        (Nm =:= "m4b_detect_sse41") orelse
         (Nm =:= "m4b_cstr_eq") orelse
         (Nm =:= "m4b_cstr_len") orelse
         (Nm =:= "m4b_write_u64") orelse
@@ -3223,7 +3224,16 @@ xav_fp_op_syn_targets(Op, M) ->
                                                             true -> al_put(M, "rt_f16_widen_v", true);
                                                             false -> case (Op =:= "v.f16.narrow") of
                                                                 true -> al_put(M, "rt_f16_narrow_v", true);
-                                                                false -> M
+                                                                false -> case (Op =:= "l.ffloor") of
+                                                                    true -> al_put(M, "rt_soft_f64_floor", true);
+                                                                    false -> case (Op =:= "l.fceil") of
+                                                                        true -> al_put(M, "rt_soft_f64_ceil", true);
+                                                                        false -> case (Op =:= "l.ftrunc") of
+                                                                            true -> al_put(M, "rt_soft_f64_trunc", true);
+                                                                            false -> M
+                                                                        end
+                                                                    end
+                                                                end
                                                             end
                                                         end
                                                     end

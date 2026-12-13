@@ -5059,6 +5059,59 @@ template <typename C> inline auto al_reverse(const C& xs) {
       ),
       "xfn_fpx_n8@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence"
     ),
+    al_list(
+      "fpx-neg-unguarded-sse41",
+      nullptr,
+      xav_pol_dump(
+        "xfn_fpx_n9",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_fpx_n9"),
+          sexp(int64_t{262}, int64_t{0}, int64_t{1}, int64_t{9}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_fpx_n9@1: numeric SIMD opcode 262 requires proven rt_has_sse41 guard or byte-grounded CPU feature evidence"
+    ),
+    al_list(
+      "fpx-neg-wrong-flag-f16c-for-sse41",
+      nullptr,
+      xav_pol_dump(
+        "xfn_fpx_n10",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_fpx_n10"),
+          sexp(int64_t{16}, int64_t{1}, "rt_has_f16c"),
+          sexp(int64_t{28}, int64_t{1}, int64_t{1}),
+          sexp(int64_t{5}, "e", int64_t{9208}),
+          sexp(int64_t{262}, int64_t{0}, int64_t{1}, int64_t{9}),
+          sexp(int64_t{0}, int64_t{9208}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_fpx_n10@4: numeric SIMD opcode 262 requires proven rt_has_sse41 guard or byte-grounded CPU feature evidence"
+    ),
+    al_list(
+      "fpx-neg-wrong-flag-sse41-for-f16c",
+      nullptr,
+      xav_pol_dump(
+        "xfn_fpx_n11",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_fpx_n11"),
+          sexp(int64_t{16}, int64_t{1}, "rt_has_sse41"),
+          sexp(int64_t{28}, int64_t{1}, int64_t{1}),
+          sexp(int64_t{5}, "e", int64_t{9209}),
+          sexp(int64_t{225}, int64_t{0}, int64_t{0}),
+          sexp(int64_t{0}, int64_t{9209}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_fpx_n11@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence"
+    ),
   };
 }
 
@@ -5194,6 +5247,24 @@ template <typename C> inline auto al_reverse(const C& xs) {
           sexp(int64_t{0}, int64_t{9103}),
           sexp(int64_t{215}, int64_t{0}, int64_t{1}, int64_t{2}),
           sexp(int64_t{0}, int64_t{9104}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{21})
+        )
+      )
+    ),
+    al_list(
+      "fpx-pos-sse41-roundsd-guarded-je",
+      nullptr,
+      xav_pol_dump(
+        "xfn_fpx_p4",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_fpx_p4"),
+          sexp(int64_t{16}, int64_t{1}, "rt_has_sse41"),
+          sexp(int64_t{28}, int64_t{1}, int64_t{1}),
+          sexp(int64_t{5}, "e", int64_t{9105}),
+          sexp(int64_t{262}, int64_t{0}, int64_t{1}, int64_t{9}),
+          sexp(int64_t{0}, int64_t{9105}),
           sexp(int64_t{4}, int64_t{0}, int64_t{7}),
           sexp(int64_t{21})
         )

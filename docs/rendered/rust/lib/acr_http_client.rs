@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 33 fns, 2 structs | 19 effectful]
+// [Alien pure view (rust) | 35 fns, 2 structs | 20 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -841,26 +841,39 @@ pub mod acr_http_client {
     /// Each origin has a bounded list of truly idle sockets with monotonic expiries.
     pub type HttpPoolIdle = HashMap<String, Vec<(i64, i64)>>;
 
+    /// Tail-recursive helper closing expired idle entries in O(1) stack while preserving live entry order.
+    // local
+    // !caps: !io
+    fn pool_expire_entries_loop(entries: Vec<(i64, i64)>, now: i64, stop: bool, acc: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
+        if entries.is_none() {
+            reverse(acc)
+        } else if (al_truthy(&(stop)) || (tail(head(entries)) <= now)) {
+            net::acr_tcp_close(head(head(entries)));
+            pool_expire_entries_loop(tail(entries), now, stop, acc)
+        } else {
+            pool_expire_entries_loop(tail(entries), now, stop, cons(head(entries), acc))
+        }
+    }
+
     /// Closes expired entries without probing TCP or waiting for network activity.
     // !caps: !io
     pub fn pool_expire_entries(entries: Vec<(i64, i64)>, now: i64, stop: bool) -> Vec<(i64, i64)> {
-        if entries.is_none() {
-            None
-        } else if (al_truthy(&(stop)) || (tail(head(entries)) <= now)) {
-            net::acr_tcp_close(head(head(entries)));
-            pool_expire_entries(tail(entries), now, stop)
+        pool_expire_entries_loop(entries, now, stop, None)
+    }
+
+    /// Tail-recursive helper summing idle socket counts across origin keys in O(1) stack.
+    // local
+    fn pool_idle_count_loop(idle: HttpPoolIdle, keys: Vec<String>, acc: i64) -> i64 {
+        if keys.is_none() {
+            acc
         } else {
-            cons(head(entries), pool_expire_entries(tail(entries), now, stop))
+            pool_idle_count_loop(idle, tail(keys), al_wrap((acc + idle.get(head(keys)).len())))
         }
     }
 
     /// Counts sockets rather than origins for the public idle statistic.
     pub fn pool_idle_count(idle: HttpPoolIdle, keys: Vec<String>) -> i64 {
-        if keys.is_none() {
-            0
-        } else {
-            al_wrap((idle.get(head(keys)).len() + pool_idle_count(idle, tail(keys))))
-        }
+        pool_idle_count_loop(idle, keys, 0)
     }
 
     /// Releases expired sockets during a sweep, or all sockets on graceful stop.
@@ -878,11 +891,11 @@ pub mod acr_http_client {
     /// Reports write completion separately so stale-cache failures are not counted as hits.
     // !caps: !io
     pub fn pool_exchange(fd: i64, wire: String, method: String, timeout_ms: i64) -> (Option<HttpClientResp>, bool, bool) {
-        let __xar_t18_tmp315 = net::acr_tcp_write_opt(fd, wire, timeout_ms);
-        if (__xar_t18_tmp315).is_none() {
+        let __xar_t18_tmp317 = net::acr_tcp_write_opt(fd, wire, timeout_ms);
+        if (__xar_t18_tmp317).is_none() {
             vec![None, None, None]
         } else {
-            let nw = __xar_t18_tmp315;
+            let nw = __xar_t18_tmp317;
             if (nw == wire.len()) {
                 let result = read_http_response_loop(fd, "", method, timeout_ms, 16);
                 vec![head(result), tail(result), true]

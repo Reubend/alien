@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 73 fns, 8 structs | 0 effectful]
+# [Alien pure view (python) | 74 fns, 8 structs | 0 effectful]
 from __future__ import annotations
 from dataclasses import dataclass
 # Alien semantics helpers used below
@@ -41,7 +41,7 @@ def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum
 
 # module acr_h2_hpack
 
-# export: h2frame, make-h2frame, h2frame-ftype, h2frame-flags, h2frame-stream-id, h2frame-payload, hpintok, hpinterr, hpackctx, hpdecok, hpdecerr, h2settingsvals, make-h2settingsvals, h2settingsvals-ok, h2settingsvals-err-code, h2settingsvals-hdr-tbl, h2settingsvals-init-win, h2settingsvals-max-frame, h2settingsvals-max-streams, acr-h2-preface, read-u24-be, read-u32-be, read-u31-be, parse-dec, fx-min, fx-max, acr-h2-encode-frame, validate-h2-frame, acr-h2-frame-settings, acr-h2-frame-settings-ack, acr-h2-frame-ping, acr-h2-frame-goaway, acr-h2-frame-rst-stream, acr-h2-frame-window-update, strip-data-padding, strip-headers-envelope, parse-settings-loop, acr-h2-hpack-int-encode, hpack-int-decode, acr-h2-huffman-encode, acr-h2-huffman-decode, acr-h2-hpack-new, acr-h2-hpack-set-max-size, acr-h2-hpack-set-proto-max, acr-h2-hpack-encode, acr-h2-max-header-list, hpack-decode-block, acr-h2-default-max-body, acr-h2-max-conn-buffer, acr-h2-max-pending-ctl, acr-h2-max-ctl-frames, acr-h2-reader-window, hpackctx-entries, hpackctx-size, hpackctx-max-size, hpintres, hpackstrres, hpdecres, h2hufftable, hufftrieacc
+# export: h2frame, make-h2frame, h2frame-ftype, h2frame-flags, h2frame-stream-id, h2frame-payload, hpintok, hpinterr, hpackctx, hpdecok, hpdecerr, h2settingsvals, make-h2settingsvals, h2settingsvals-ok, h2settingsvals-err-code, h2settingsvals-hdr-tbl, h2settingsvals-init-win, h2settingsvals-max-frame, h2settingsvals-max-streams, h2settingsvals-min-hdr-tbl, h2settingsvals-peak-init-win, acr-h2-preface, read-u24-be, read-u32-be, read-u31-be, parse-dec, fx-min, fx-max, acr-h2-encode-frame, validate-h2-frame, acr-h2-frame-settings, acr-h2-frame-settings-ack, acr-h2-frame-ping, acr-h2-frame-goaway, acr-h2-frame-rst-stream, acr-h2-frame-window-update, strip-data-padding, strip-headers-envelope, parse-settings-loop, parse-settings-for-role, acr-h2-hpack-int-encode, hpack-int-decode, acr-h2-huffman-encode, acr-h2-huffman-decode, acr-h2-hpack-new, acr-h2-hpack-set-max-size, acr-h2-hpack-set-proto-max, acr-h2-hpack-encode, acr-h2-max-header-list, hpack-decode-block, acr-h2-default-max-body, acr-h2-max-conn-buffer, acr-h2-max-pending-ctl, acr-h2-max-ctl-frames, acr-h2-reader-window, hpackctx-entries, hpackctx-size, hpackctx-max-size, hpintres, hpackstrres, hpdecres, h2hufftable, hufftrieacc
 
 # Decoded RFC 9113 HTTP/2 frame header and payload bytes.
 @dataclass(frozen=True)
@@ -98,7 +98,8 @@ class AcrH2Hpack__HpDecErr:
 
 AcrH2Hpack__HpDecRes = AcrH2Hpack__HpDecOk | AcrH2Hpack__HpDecErr
 
-# Parsed SETTINGS frame values threaded across updates.
+# Parsed SETTINGS frame values threaded across updates, tracking minimum HEADER_TABLE_SIZE and
+# peak INITIAL_WINDOW_SIZE across duplicate entries in one frame (RFC 9113 Section 6.5.3).
 @dataclass(frozen=True)
 class AcrH2Hpack__H2SettingsVals:
     ok: bool
@@ -107,6 +108,8 @@ class AcrH2Hpack__H2SettingsVals:
     init_win: int
     max_frame: int
     max_streams: int
+    min_hdr_tbl: int
+    peak_init_win: int
 
 # Precomputed RFC 7541 Appendix B Huffman encode/decode tables.
 @dataclass(frozen=True)
@@ -235,6 +238,9 @@ def acr_h2_hpack__validate_h2_frame(frame: AcrH2Hpack__H2Frame) -> tuple[int, st
             return cons(1, "HEADERS frame on stream 0")
         elif (not al_truthy(acr_h2_hpack__validate_padded_payload(1, flags, payload))):
             return cons(1, "HEADERS pad/priority exceeds payload")
+        elif ((not al_num_eq((flags & 32), 0)) and
+            al_num_eq(acr_h2_hpack__read_u31_be(payload, (1 if (not al_num_eq((flags & 8), 0)) else 0)), sid)):
+            return cons(1, "HEADERS stream cannot depend on itself")
         else:
             return None
     elif al_num_eq(ftype, 2):
@@ -242,6 +248,8 @@ def acr_h2_hpack__validate_h2_frame(frame: AcrH2Hpack__H2Frame) -> tuple[int, st
             return cons(1, "PRIORITY frame on stream 0")
         elif (not al_num_eq(plen, 5)):
             return cons(6, "PRIORITY frame length must be 5")
+        elif al_num_eq(acr_h2_hpack__read_u31_be(payload, 0), sid):
+            return cons(1, "PRIORITY stream cannot depend on itself")
         else:
             return None
     elif al_num_eq(ftype, 3):
@@ -340,39 +348,39 @@ def acr_h2_hpack__acr_h2_frame_rst_stream(sid: int, err_code: int) -> str:
 def acr_h2_hpack__acr_h2_frame_window_update(sid: int, inc: int) -> str:
     return acr_h2_hpack__acr_h2_encode_frame(8, 0, sid, acr_h2_hpack__u32_be((inc & 2147483647)))
 
-# Strip optional PADDED bytes from a DATA frame payload, returning "" safely if empty or truncated.
+# Strip optional PADDED bytes from a DATA frame payload, failing closed to "" on malformed bounds.
 def acr_h2_hpack__strip_data_padding(flags: int, payload: str) -> str:
     if al_num_eq((flags & 8), 0):
         return payload
     else:
         plen = al_len(payload)
-        if al_num_eq(plen, 0):
+        if (plen < 1):
             return ""
         else:
             end = al_wrap((plen - al_at(payload, 0)))
-            if (end < 1):
+            if (end <= 1):
                 return ""
             else:
                 return al_sub(payload, 1, end)
 
-# Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, returning "" safely if truncated.
+# Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, failing closed to "" on bad bounds.
 def acr_h2_hpack__strip_headers_envelope(flags: int, payload: str) -> str:
+    plen = al_len(payload)
     is_padded = al_bool((not al_num_eq((flags & 8), 0)))
     is_prio = al_bool((not al_num_eq((flags & 32), 0)))
-    plen = al_len(payload)
-    if (al_truthy(is_padded) and al_num_eq(plen, 0)):
+    start = al_wrap(((1 if al_truthy(is_padded) else 0) + (5 if al_truthy(is_prio) else 0)))
+    if (plen < start):
         return ""
     else:
-        pad_len = (al_at(payload, 0) if al_truthy(is_padded) else 0)
-        start = al_wrap(((1 if al_truthy(is_padded) else 0) + (5 if al_truthy(is_prio) else 0)))
-        end = al_wrap((plen - pad_len))
-        if (end < start):
+        end = al_wrap((plen - (al_at(payload, 0) if al_truthy(is_padded) else 0)))
+        if (end <= start):
             return ""
         else:
             return al_sub(payload, start, end)
 
-# Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).
-def acr_h2_hpack__parse_settings_loop(payload: str, off: int, plen: int, st: AcrH2Hpack__H2SettingsVals) -> AcrH2Hpack__H2SettingsVals:
+# Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
+# When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
+def acr_h2_hpack__parse_settings_for_role(payload: str, off: int, plen: int, st: AcrH2Hpack__H2SettingsVals, from_server: bool) -> AcrH2Hpack__H2SettingsVals:
     if (off >= plen):
         return st
     else:
@@ -380,26 +388,36 @@ def acr_h2_hpack__parse_settings_loop(payload: str, off: int, plen: int, st: Acr
         val = acr_h2_hpack__read_u32_be(payload, al_wrap((off + 2)))
         next = al_wrap((off + 6))
         if al_num_eq(id, 1):
-            return acr_h2_hpack__parse_settings_loop(payload, next, plen, acr_h2_hpack__h2settingsvals_with_hdr_tbl(st, val))
+            return acr_h2_hpack__parse_settings_for_role(payload, next, plen, acr_h2_hpack__h2settingsvals_with_min_hdr_tbl(
+                acr_h2_hpack__h2settingsvals_with_hdr_tbl(st, val),
+                acr_h2_hpack__fx_min(acr_h2_hpack__h2settingsvals_min_hdr_tbl(st), val)
+            ), from_server)
         elif al_num_eq(id, 2):
-            if (al_num_eq(val, 0) or al_num_eq(val, 1)):
-                return acr_h2_hpack__parse_settings_loop(payload, next, plen, st)
+            if (al_num_eq(val, 0) or ((not al_truthy(from_server)) and al_num_eq(val, 1))):
+                return acr_h2_hpack__parse_settings_for_role(payload, next, plen, st, from_server)
             else:
-                return acr_h2_hpack__make_h2settingsvals(None, 1, 0, 0, 0, 0)
+                return acr_h2_hpack__make_h2settingsvals(None, 1, 0, 0, 0, 0, 0, 0)
         elif al_num_eq(id, 3):
-            return acr_h2_hpack__parse_settings_loop(payload, next, plen, acr_h2_hpack__h2settingsvals_with_max_streams(st, val))
+            return acr_h2_hpack__parse_settings_for_role(payload, next, plen, acr_h2_hpack__h2settingsvals_with_max_streams(st, val), from_server)
         elif al_num_eq(id, 4):
             if (val > 2147483647):
-                return acr_h2_hpack__make_h2settingsvals(None, 3, 0, 0, 0, 0)
+                return acr_h2_hpack__make_h2settingsvals(None, 3, 0, 0, 0, 0, 0, 0)
             else:
-                return acr_h2_hpack__parse_settings_loop(payload, next, plen, acr_h2_hpack__h2settingsvals_with_init_win(st, val))
+                return acr_h2_hpack__parse_settings_for_role(payload, next, plen, acr_h2_hpack__h2settingsvals_with_peak_init_win(
+                    acr_h2_hpack__h2settingsvals_with_init_win(st, val),
+                    acr_h2_hpack__fx_max(acr_h2_hpack__h2settingsvals_peak_init_win(st), val)
+                ), from_server)
         elif al_num_eq(id, 5):
             if ((val < 16384) or (val > 16777215)):
-                return acr_h2_hpack__make_h2settingsvals(None, 1, 0, 0, 0, 0)
+                return acr_h2_hpack__make_h2settingsvals(None, 1, 0, 0, 0, 0, 0, 0)
             else:
-                return acr_h2_hpack__parse_settings_loop(payload, next, plen, acr_h2_hpack__h2settingsvals_with_max_frame(st, val))
+                return acr_h2_hpack__parse_settings_for_role(payload, next, plen, acr_h2_hpack__h2settingsvals_with_max_frame(st, val), from_server)
         else:
-            return acr_h2_hpack__parse_settings_loop(payload, next, plen, st)
+            return acr_h2_hpack__parse_settings_for_role(payload, next, plen, st, from_server)
+
+# Parse and validate a client SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).
+def acr_h2_hpack__parse_settings_loop(payload: str, off: int, plen: int, st: AcrH2Hpack__H2SettingsVals) -> AcrH2Hpack__H2SettingsVals:
+    return acr_h2_hpack__parse_settings_for_role(payload, off, plen, st, None)
 
 # Encode continuation octets of a multi-byte HPACK integer after the prefix byte.
 # local

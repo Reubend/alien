@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 174 fns, 0 structs | 9 effectful]
+% [Alien pure view (erlang) | 176 fns, 0 structs | 9 effectful]
 -module(alien_mod).
--export([xa_air_lean_code_loop/5, xa_air_lean_concat_rev/2, xa_air_lean_label_sets/3, xa_air_lean_str_ops/2, xa_air_lean_seed_ext/4, xa_dump_air_lean_core/2, xa_dump_air_lean_to/2, xa_dump_air_lean_o2_to/2, xa_air_compile_fns_tgt_loop/7, xa_air_compile_fns_loop/6, xa_air_par_compile_chunk_loop/10, xa_air_par_compile_chunk/1, xa_air_rr_deal_loop/4, xa_air_rr_build_chunks_loop/11, xa_air_split_chunks_rr/9, xa_air_strip_cmod_worker/2, xa_air_par_compile_fns/7, xa_air_par_rt_compile_one/8, xa_air_par_rt_lower_compile_loop/12, xa_air_par_rt_lower_compile_chunk/1, xa_air_rr_unchunk_loop/5, xa_air_rr_chunk_vecs_loop/3, xa_comp_tmpl_skip_to_sp/3, xa_comp_tmpl_words/4, xa_comp_tmpl_run_tail/5, xa_comp_tmpl_run_direct/6, xa_comp_tmpl_pieces/5, xa_comp_tmpl_shard/6, xa_comp_tmpl_index_loop/7, xa_comp_tmpl_index/1, xa_comp_tmpl_index_fast/2, xa_comp_tmpl_materialize_pieces/2, xa_comp_tmpl_defs/8, xa_comp_tmpl_code/9, xa_comp_tmpl_link_fast/7, xa_comp_rt_reg_entry_key_names/2, xa_comp_rt_reg_alias_keys/2, xa_comp_rt_full_fast_loop/4, xa_comp_rt_full_fast/0, xa_comp_rt_tmpl_starts/4, xa_comp_rt_tmpl_chunk_loop/9, xa_comp_rt_par_tmpl_chunk/1, xa_comp_rt_live_data_select/1, xa_comp_rt_build_tmpl_tasks/9, xa_air_par_lower_compile_rt/10, xa_air_par_vhl_list/4, xa_air_split_chunks_loop/13, xa_air_par_lower_chunk/1, xa_air_merge_lower_chunks/4, xa_air_top_fn_p/3, xa_air_split_top_fn/5, xa_air_split_top_defs/4, xa_air_compile_top_irs/6, xa_air_stream_irs/2, xa_air_merge_chunk_cmod/2, xa_air_append_chunk_code/3, xa_compile_air_a64_to_elf_full_prof/8, xa_compile_air_a64_to_elf_full/5, xa_compile_air_a64_to_elf_packed/1, xa_compile_air_a64_to_elf_eval/1, xa_compile_air_a64_to_elf_o2/1, xa_compile_air_a64_to_elf/1, xa_air_m4b_data_tstr/3, xa_air_m4b_data_bclos/3, xa_air_m4b_data_z/3, xa_air_m4b_rt_shani_needed_p/1, xa_air_m4b_rt_data_scalars/1, xa_air_m4b_rt_data_cstrs/1, xa_air_m4b_rt_jsym_strs/3, xa_air_m4b_rt_jsym_ents/3, xa_air_m4b_rt_symtab_onto/2, xa_asm_lbl/2, xa_air_m4b_collect_data_lbls/2, xa_air_m4b_collect_codeacc_lbls/2, xa_air_m4b_collect_udata_lbls/2, xa_air_m4b_rt_data_opts_tbl/3, xa_air_m4b_rt_data_opts/2, xa_air_m4b_rt_data_shaken_tbl/4, xa_air_m4b_rt_data_shaken/3, xa_air_m4b_rt_data_pal/0, xa_air_m4b_rt_data_pal_for/1, xa_m4b_data_objs_from_parts/4, xa_m4b_ir_top_labels/4, xa_m4b_sha256_hex/1, xa_m4b_jtbls_to_map/2, xa_m4b_fmt_user_mir_irs/6, xa_m4b_build_rt_air_v1/1, xa_m4b_apply_zero_stub_lbls/2, xa_m4b_verify_grounding/1]).
+-export([xa_air_lean_code_loop/5, xa_air_lean_concat_rev/2, xa_air_lean_label_sets/3, xa_air_lean_str_ops/2, xa_air_lean_seed_ext/4, xa_dump_air_lean_core/2, xa_dump_air_lean_to/2, xa_dump_air_lean_o2_to/2, xa_air_compile_fns_tgt_loop/7, xa_air_compile_fns_loop/6, xa_air_par_compile_chunk_loop/10, xa_air_par_compile_chunk/1, xa_air_rr_deal_loop/4, xa_air_rr_build_chunks_loop/11, xa_air_split_chunks_rr/9, xa_air_strip_cmod_worker/2, xa_air_par_compile_fns/7, xa_air_par_rt_compile_one/8, xa_air_par_rt_lower_compile_loop/12, xa_air_par_rt_lower_compile_chunk/1, xa_air_rr_unchunk_loop/5, xa_air_rr_chunk_vecs_loop/3, xa_comp_tmpl_skip_to_sp/3, xa_comp_tmpl_words/4, xa_comp_tmpl_run_tail/5, xa_comp_tmpl_run_direct/6, xa_comp_tmpl_pieces/5, xa_comp_tmpl_shard/6, xa_comp_tmpl_index_loop/7, xa_comp_tmpl_index/1, xa_comp_tmpl_index_fast/2, xa_comp_tmpl_materialize_pieces/2, xa_comp_tmpl_defs/8, xa_comp_tmpl_code/9, xa_comp_tmpl_link_fast/7, xa_comp_rt_reg_entry_key_names/2, xa_comp_rt_reg_alias_keys/2, xa_comp_rt_full_fast_loop/4, xa_comp_rt_full_fast/0, xa_comp_rt_tmpl_starts/4, xa_comp_rt_tmpl_chunk_loop/9, xa_comp_rt_par_tmpl_chunk/1, xa_comp_rt_live_data_select/1, xa_comp_rt_build_tmpl_tasks/9, xa_air_par_lower_compile_rt/10, xa_air_par_vhl_list/4, xa_air_split_chunks_loop/13, xa_air_par_lower_chunk/1, xa_air_merge_lower_chunks/4, xa_air_top_fn_p/3, xa_air_split_top_fn/5, xa_air_split_top_defs/4, xa_air_compile_top_irs/6, xa_air_stream_irs/2, xa_air_merge_chunk_cmod/2, xa_air_append_chunk_code/3, xa_compile_air_a64_to_elf_full_prof/8, xa_compile_air_a64_to_elf_full/5, xa_compile_air_a64_to_elf_packed/1, xa_compile_air_a64_to_elf_eval/1, xa_compile_air_a64_to_elf_o2/1, xa_compile_air_a64_to_elf/1, xa_air_m4b_data_tstr/3, xa_air_m4b_data_bclos/3, xa_air_m4b_data_z/3, xa_air_m4b_rt_shani_needed_p/1, xa_air_m4b_rt_data_scalars/1, xa_air_m4b_rt_data_cstrs/1, xa_rt_detect_sse41_onto/1, xa_rt_x64_detect_sse41_onto/1, xa_air_m4b_rt_jsym_strs/3, xa_air_m4b_rt_jsym_ents/3, xa_air_m4b_rt_symtab_onto/2, xa_asm_lbl/2, xa_air_m4b_collect_data_lbls/2, xa_air_m4b_collect_codeacc_lbls/2, xa_air_m4b_collect_udata_lbls/2, xa_air_m4b_rt_data_opts_tbl/3, xa_air_m4b_rt_data_opts/2, xa_air_m4b_rt_data_shaken_tbl/4, xa_air_m4b_rt_data_shaken/3, xa_air_m4b_rt_data_pal/0, xa_air_m4b_rt_data_pal_for/1, xa_m4b_data_objs_from_parts/4, xa_m4b_ir_top_labels/4, xa_m4b_sha256_hex/1, xa_m4b_jtbls_to_map/2, xa_m4b_fmt_user_mir_irs/6, xa_m4b_build_rt_air_v1/1, xa_m4b_apply_zero_stub_lbls/2, xa_m4b_verify_grounding/1]).
 
 %% Compile each AIR-L function through the x86-64 backend as the shipped build does (peephole, normalize), returning
 %% the reversed list of per-function instruction chunks.
@@ -2952,27 +2952,82 @@ xa_air_m4b_rt_data_cstrs(Acc) ->
     _Th37 = xa_rt_data_packed_cstr("m4b_env_force_no_fma3", "ALIEN_FORCE_NO_FMA3=1", _Th36),
     _Th38 = xa_rt_data_packed_cstr("m4b_env_force_no_f16c", "ALIEN_FORCE_NO_F16C=1", _Th37),
     _Th39 = xa_rt_data_packed_cstr("m4b_env_no_avx2", "ALIEN_NO_AVX2=1", _Th38),
-    _Th40 = xa_air_m4b_data_tstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", _Th39),
-    _Th41 = xa_air_m4b_data_tstr("m4b_msg_sb_try", "xa-try is not available inside a sandbox", _Th40),
-    _Th42 = xa_air_m4b_data_tstr("m4b_msg_bad_ret", "return-val outside catch-return\n", _Th41),
-    _Th43 = xa_air_m4b_data_tstr("m4b_msg_bad_call", "Unknown exported function\n", _Th42),
-    _Th44 = xa_air_m4b_data_tstr("m4b_msg_bad_cli", "Invalid CLI option\n", _Th43),
-    _Th45 = xa_air_m4b_data_tstr("m4b_msg_nl", "\n", _Th44),
-    _Th46 = xa_air_m4b_data_tstr("m4b_msg_dot", ".", _Th45),
-    _Th47 = xa_air_m4b_data_tstr("m4b_msg_bench_pfx", "BENCH_MS=", _Th46),
-    _Th48 = xa_air_m4b_data_tstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", _Th47),
-    _Th49 = xa_air_m4b_data_tstr("m4b_msg_gc_peak", " PEAK_LIVE=", _Th48),
-    _Th50 = xa_air_m4b_data_tstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", _Th49),
-    _Th51 = xa_air_m4b_data_tstr("m4b_msg_gc_minor", " MINOR=", _Th50),
-    _Th52 = xa_air_m4b_data_tstr("m4b_msg_gc_major", " MAJOR=", _Th51),
-    xa_air_m4b_data_tstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", _Th52).
+    _Th40 = xa_rt_data_packed_cstr("m4b_env_no_sse41", "ALIEN_NO_SSE41=1", _Th39),
+    _Th41 = xa_air_m4b_data_tstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", _Th40),
+    _Th42 = xa_air_m4b_data_tstr("m4b_msg_sb_try", "xa-try is not available inside a sandbox", _Th41),
+    _Th43 = xa_air_m4b_data_tstr("m4b_msg_bad_ret", "return-val outside catch-return\n", _Th42),
+    _Th44 = xa_air_m4b_data_tstr("m4b_msg_bad_call", "Unknown exported function\n", _Th43),
+    _Th45 = xa_air_m4b_data_tstr("m4b_msg_bad_cli", "Invalid CLI option\n", _Th44),
+    _Th46 = xa_air_m4b_data_tstr("m4b_msg_nl", "\n", _Th45),
+    _Th47 = xa_air_m4b_data_tstr("m4b_msg_dot", ".", _Th46),
+    _Th48 = xa_air_m4b_data_tstr("m4b_msg_bench_pfx", "BENCH_MS=", _Th47),
+    _Th49 = xa_air_m4b_data_tstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", _Th48),
+    _Th50 = xa_air_m4b_data_tstr("m4b_msg_gc_peak", " PEAK_LIVE=", _Th49),
+    _Th51 = xa_air_m4b_data_tstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", _Th50),
+    _Th52 = xa_air_m4b_data_tstr("m4b_msg_gc_minor", " MINOR=", _Th51),
+    _Th53 = xa_air_m4b_data_tstr("m4b_msg_gc_major", " MAJOR=", _Th52),
+    xa_air_m4b_data_tstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", _Th53).
 
 %% Reserve adjacent, independently addressable, file-backed feature flag words.
 % local
 xa_air_m4b_rt_data_fpx_flags(Acc) ->
     _Th1 = Acc,
     _Th2 = xa_rt_data_q("rt_has_avx2_fma", 0, _Th1),
-    xa_rt_data_q("rt_has_f16c", 0, _Th2).
+    _Th3 = xa_rt_data_q("rt_has_f16c", 0, _Th2),
+    xa_rt_data_q("rt_has_sse41", 0, _Th3).
+
+%% Emit `m4b_detect_sse41()`: sets `rt_has_sse41` to 1 when CPUID.1:ECX bit 19 (SSE4.1) is set and
+%% `ALIEN_NO_SSE41=1` is absent from `rt_cli_envp`, else leaves 0 (SSE2 fallback). Preserves rbx.
+xa_rt_detect_sse41_onto(Acc) ->
+    xa_asm(
+        Acc,
+        label("m4b_detect_sse41"),
+        push(3),
+        mov_ri(0, 1),
+        cpuid(),
+        pop(3),
+        test_ri(1, 524288),
+        jcc_s("e", ".Lm4b_s41_dn"),
+        mov_rrip(8, "rt_cli_envp"),
+        cmp_ri(8, 0),
+        jcc_s("e", ".Lm4b_s41_ok"),
+        label(".Lm4b_s41_lp"),
+        mov_rm(7, 8, 0),
+        cmp_ri(7, 0),
+        jcc_s("e", ".Lm4b_s41_ok"),
+        add_ri(8, 8),
+        lea_rip(6, "m4b_env_no_sse41"),
+        call("m4b_cstr_eq"),
+        cmp_ri(0, 0),
+        jcc_s("e", ".Lm4b_s41_lp"),
+        ret(),
+        label(".Lm4b_s41_ok"),
+        mov_ri(0, 1),
+        mov_ripr("rt_has_sse41", 0),
+        label(".Lm4b_s41_dn"),
+        ret()
+    ).
+
+%% Emit `rt_x64_detect_sse41()`: probe CPUID.1:ECX bit 19 (SSE4.1) for C-hosted `--out-obj`/`--lib` binaries.
+xa_rt_x64_detect_sse41_onto(Acc) ->
+    xa_asm(
+        Acc,
+        label("rt_x64_detect_sse41"),
+        push(3),
+        mov_ri(0, 0),
+        cpuid(),
+        cmp_ri(0, 1),
+        jcc("b", ".Lrt_det_sse41_done"),
+        mov_ri(0, 1),
+        cpuid(),
+        test_ri(1, 524288),
+        jcc("e", ".Lrt_det_sse41_done"),
+        mov_ri(0, 1),
+        mov_ripr("rt_has_sse41", 0),
+        label(".Lrt_det_sse41_done"),
+        pop(3),
+        ret()
+    ).
 
 %% Emit NUL-terminated symbol-name C-strings (`rt_js_<idx>`) for the M4b W^X JIT symbol table.
 xa_air_m4b_rt_jsym_strs(Syms, Idx, Acc) ->

@@ -1575,7 +1575,8 @@ private func xaObjX64TrampsShaken(_ tcR15P: Any?, _ androidP: Any?, _ win64P: An
     }())
     let t2 = xaAirM4bTrampParSbIrShaken(t1, tcR15P, androidP, cloneP, sbljP, usesJitP)
     let t2b = ((usesJitP != nil || (xaSbHasP("rt_crc32c_hw", refM)) != nil) ? xaRtCrc32cHwOnto(t2) : t2)
-    let t2c = ((usesJitP != nil || (xaSbHasP("rt_x64_detect_avx2_fma", refM)) != nil) ? xaRtX64DetectAvx2Onto(t2b) : t2b)
+    let t2c0 = ((usesJitP != nil || (xaSbHasP("rt_x64_detect_avx2_fma", refM)) != nil) ? xaRtX64DetectAvx2Onto(t2b) : t2b)
+    let t2c = ((usesJitP != nil || (xaSbHasP("rt_x64_detect_sse41", refM)) != nil) ? xaRtX64DetectSse41Onto(t2c0) : t2c0)
     let t3 = ({
         if (usesJitP != nil ||
             (xaSbHasP("rt_sha256_blocks_shani", refM)) != nil ||

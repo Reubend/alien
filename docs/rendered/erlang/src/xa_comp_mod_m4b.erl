@@ -1058,11 +1058,25 @@ xa_air_m4b_tramp_mask_from_kept(CliMainP, RtKept, URefs, BcloRefs0) ->
         true -> (M7 bor 512);
         false -> M7
     end,
-    case (al_truthy(xa_sb_has_p("rt_w1d_vec_writable", RtKept)) orelse
+    M9 = case (al_truthy(xa_sb_has_p("rt_w1d_vec_writable", RtKept)) orelse
         al_truthy(xa_sb_has_p("rt_x64_wr_slow", RtKept)) orelse
         al_truthy(xa_air_rt_in_list_p("rt_w1d_vec_writable", URefs))) of
         true -> (M8 bor 2048);
         false -> M8
+    end,
+    case (al_truthy(xa_sb_has_p("rt_soft_f64_floor", RtKept)) orelse
+        al_truthy(xa_sb_has_p("rt_soft_f64_ceil", RtKept)) orelse
+        al_truthy(xa_sb_has_p("rt_soft_f64_trunc", RtKept)) orelse
+        al_truthy(xa_sb_has_p("rt_soft_f64_round", RtKept)) orelse
+        al_truthy(xa_sb_has_p("rt_b_f64_floor", RtKept)) orelse
+        al_truthy(xa_sb_has_p("rt_b_f64_ceil", RtKept)) orelse
+        al_truthy(xa_sb_has_p("rt_b_f64_trunc", RtKept)) orelse
+        al_truthy(xa_air_rt_in_list_p("rt_soft_f64_floor", URefs)) orelse
+        al_truthy(xa_air_rt_in_list_p("rt_soft_f64_ceil", URefs)) orelse
+        al_truthy(xa_air_rt_in_list_p("rt_soft_f64_trunc", URefs)) orelse
+        al_truthy(xa_air_rt_in_list_p("rt_has_sse41", URefs))) of
+        true -> (M9 bor 4096);
+        false -> M9
     end.
 
 %% Prove the startup lookup for export name `nm` succeeds using the exact export rules of `xa-build-user-data`.

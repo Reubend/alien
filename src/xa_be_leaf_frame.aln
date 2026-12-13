@@ -388,7 +388,7 @@
       ((fx= op 16) (if (equal (nth 2 ins) "rt_val_t") (xa-be-x64-leaf-rbits ins '(1) rmask 0) -1))
       ((xa-be-x64-leaf-in-p op '(79 92)) (if (xa-be-x64-leaf-xmms-ok-p ins '(1) win64-p) (xa-be-x64-leaf-rbits ins '(2) rmask 0) -1))
       ((fx= op 80) (if (xa-be-x64-leaf-xmms-ok-p ins '(2) win64-p) (xa-be-x64-leaf-rbits ins '(1) rmask 0) -1))
-      ((xa-be-x64-leaf-in-p op '(83 86 87 88 89 90 91 94 152 168 184 185 195 116 117 262))
+      ((xa-be-x64-leaf-in-p op '(83 86 87 88 89 90 91 94 152 168 184 185 195 116 117))
        (if (xa-be-x64-leaf-xmms-ok-p ins '(1 2) win64-p) 0 -1))
       ((not mem-p) -1)
       (t (xa-be-x64-leaf-mir-mem-regs ins op rmask win64-p)))))
@@ -683,7 +683,7 @@
            ((not (numberp op)) 'bad)
            ((xa-be-x64-leaf-in-p op
               '(0 5 6 7 8 21 51 191 10 13 22 28 91 3 39 136 144 142 41 43 45 188 248 96 115
-                83 86 87 88 89 90 94 95 114 116 117 152 168 184 185 195 196 197 79 92 262))
+                83 86 87 88 89 90 94 95 114 116 117 152 168 184 185 195 196 197 79 92))
             'keep)
            ((xa-be-x64-leaf-in-p op '(63 64 65 66)) (if (or (equal scratch 0) (equal scratch 2)) 'kill 'keep))
            ((fx= op 52) (if (equal scratch 2) 'kill 'keep))
@@ -1082,7 +1082,7 @@
       ((xa-be-x64-leaf-in-p op '(95 114 79 92 196 197)) '(1))
       ((xa-be-x64-leaf-in-p op '(96 115)) '(3))
       ((fx= op 80) '(2))
-      ((xa-be-x64-leaf-in-p op '(83 86 87 88 89 90 91 94 152 168 184 185 195 116 117 262)) '(1 2))
+      ((xa-be-x64-leaf-in-p op '(83 86 87 88 89 90 91 94 152 168 184 185 195 116 117)) '(1 2))
       (t '()))))
 
 ;; Every XMM register the MIR names (a list), or 'unknown.

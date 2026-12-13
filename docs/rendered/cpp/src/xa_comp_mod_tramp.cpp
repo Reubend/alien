@@ -374,7 +374,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<char>(b & 255)); }
 
 [[nodiscard]] AlVal xa_air_m4b_tramp_start_prefix_ir_a(auto acc);
-[[nodiscard]] AlVal xa_air_m4b_tramp_start_prefix_ir_b_opts(auto dd_p, auto acc);
+[[nodiscard]] AlVal xa_air_m4b_tramp_start_prefix_ir_b_opts(auto dd_p, auto sse41_p, auto acc);
 [[nodiscard]] AlVal xa_air_m4b_tramp_cli_helpers_ir_a(auto acc);
 [[nodiscard]] AlVal xa_air_m4b_tramp_cli_helpers_ir_b(auto acc);
 [[nodiscard]] AlVal xa_air_m4b_tramp_cli_helpers_ir_c(auto acc);
@@ -403,16 +403,16 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xa_air_m4b_tramp_detect_f16c(auto acc);
 [[nodiscard]] AlVal xa_ffi_cstr_leaf_tramp_try(auto d, auto flbl, auto fn_lbl_map, auto idx, auto td);
 
-/// Set up the native thread/heap and find xa-cli-main in the finished export table (optional `--` list build).
-[[nodiscard]] AlVal xa_air_m4b_tramp_start_prefix_ir_opts(auto dd_p, auto acc) {
+/// Set up the native thread/heap and find xa-cli-main in the finished export table (optional `--` list build & SSE4.1 probe).
+[[nodiscard]] AlVal xa_air_m4b_tramp_start_prefix_ir_opts(auto dd_p, auto sse41_p, auto acc) {
   [[maybe_unused]] const auto _x_th_1 = acc;
   [[maybe_unused]] const auto _x_th_2 = xa_air_m4b_tramp_start_prefix_ir_a(_x_th_1);
-  return xa_air_m4b_tramp_start_prefix_ir_b_opts(dd_p, _x_th_2);
+  return xa_air_m4b_tramp_start_prefix_ir_b_opts(dd_p, sse41_p, _x_th_2);
 }
 
 /// Set up the native thread/heap and find xa-cli-main in the finished export table.
 [[nodiscard]] AlVal xa_air_m4b_tramp_start_prefix_ir(auto acc) {
-  return xa_air_m4b_tramp_start_prefix_ir_opts(true, acc);
+  return xa_air_m4b_tramp_start_prefix_ir_opts(true, true, acc);
 }
 
 /// Segment A of `xa-air-m4b-tramp-start-prefix-ir`: emits `_start`.
@@ -517,7 +517,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// Segment B of `xa-air-m4b-tramp-start-prefix-ir`: continues `_start` (`.Lm4b_env_nogc` .. `.Lm4b_chk_climain`).
-[[nodiscard]] AlVal xa_air_m4b_tramp_start_prefix_ir_b_opts(auto dd_p, auto acc) {
+[[nodiscard]] AlVal xa_air_m4b_tramp_start_prefix_ir_b_opts(auto dd_p, auto sse41_p, auto acc) {
   const auto a0 = xa_asm(
     acc,
     mov_ri(int64_t{7}, int64_t{0}),
@@ -582,7 +582,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     call("rt_intern_buf"),
     mov_ripr("rt_val_t", int64_t{0})
   );
-  const auto a1 = al_if(al_truthy(dd_p), [&]() { return xa_asm(a0, call("m4b_parse_cli_dashdash")); }, [&]() { return a0; });
+  const auto a0b = al_if(al_truthy(sse41_p), [&]() { return xa_asm(a0, call("m4b_detect_sse41")); }, [&]() { return a0; });
+  const auto a1 = al_if(al_truthy(dd_p), [&]() { return xa_asm(a0b, call("m4b_parse_cli_dashdash")); }, [&]() { return a0b; });
   return xa_asm(
     a1,
     call("xa_init_program"),
@@ -601,7 +602,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 
 /// Default segment B of `xa-air-m4b-tramp-start-prefix-ir` including `m4b_parse_cli_dashdash`.
 [[nodiscard]] AlVal xa_air_m4b_tramp_start_prefix_ir_b(auto acc) {
-  return xa_air_m4b_tramp_start_prefix_ir_b_opts(true, acc);
+  return xa_air_m4b_tramp_start_prefix_ir_b_opts(true, true, acc);
 }
 
 /// Call the custom CLI and preserve its exit status, profiling and GC-stat epilogue.
@@ -679,12 +680,9 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// Emit M4b low-level startup/CLI helpers with optional `m4b_parse_cli_dashdash` (only needed when `cli-args` is live).
-[[nodiscard]] AlVal xa_air_m4b_tramp_cli_helpers_ir_opts(auto dd_p, auto acc) {
-  const auto a = [&]() -> AlVal {
-    [[maybe_unused]] const auto _x_th_1 = acc;
-    [[maybe_unused]] const auto _x_th_2 = xa_air_m4b_tramp_cli_helpers_ir_a(_x_th_1);
-    return xa_air_m4b_tramp_cli_helpers_ir_b(_x_th_2);
-  }();
+[[nodiscard]] AlVal xa_air_m4b_tramp_cli_helpers_ir_opts(auto dd_p, auto sse41_p, auto acc) {
+  const auto a0 = xa_air_m4b_tramp_cli_helpers_ir_a(acc);
+  const auto a = xa_air_m4b_tramp_cli_helpers_ir_b(al_if(al_truthy(sse41_p), [&]() { return xa_rt_detect_sse41_onto(a0); }, [&]() { return a0; }));
   if (al_truthy(dd_p)) {
     return xa_air_m4b_tramp_cli_helpers_ir_c(a);
   } else {
@@ -694,7 +692,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 
 /// Emit M4b low-level startup/CLI helpers (`m4b_detect_cpu_features`, `m4b_cstr_eq/len`, `m4b_write_u64`, `m4b_print_gc_stats`, `--` parser).
 [[nodiscard]] AlVal xa_air_m4b_tramp_cli_helpers_ir(auto acc) {
-  return xa_air_m4b_tramp_cli_helpers_ir_opts(true, acc);
+  return xa_air_m4b_tramp_cli_helpers_ir_opts(true, true, acc);
 }
 
 /// Emit the startup feature detector and the C-string equality helper.
@@ -3023,11 +3021,12 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto crc_p = (!((mask & int64_t{512}) == int64_t{0}));
   const auto catch_p = (!((mask & int64_t{1024}) == int64_t{0}));
   const auto wr_p = (!((mask & int64_t{2048}) == int64_t{0}));
-  const auto a0 = xa_air_m4b_tramp_start_prefix_ir_opts(dd_p, nullptr);
+  const auto sse41_p = (!((mask & int64_t{4096}) == int64_t{0}));
+  const auto a0 = xa_air_m4b_tramp_start_prefix_ir_opts(dd_p, sse41_p, nullptr);
   const auto a1 = xa_asm(a0, jcc("e", (al_truthy(cli_main_p) ? ".Lm4b_exit0" : ".Lm4b_nocli")));
   const auto a2 = xa_air_m4b_tramp_start_custom_ir(a1);
   const auto a3 = al_if(al_truthy(cli_main_p), [&]() { return a2; }, [&]() { return xa_air_m4b_tramp_start_generic_ir(a2); });
-  const auto a4 = xa_air_m4b_tramp_cli_helpers_ir_opts(dd_p, xa_air_m4b_tramp_start_exit_ir(a3));
+  const auto a4 = xa_air_m4b_tramp_cli_helpers_ir_opts(dd_p, sse41_p, xa_air_m4b_tramp_start_exit_ir(a3));
   const auto a5 = al_if(al_truthy(cli_main_p), [&]() { return a4; }, [&]() { return xa_air_m4b_tramp_cli_call_ir(a4); });
   const auto a6 = xa_air_m4b_tramp_clo_ir_shaken(a5, nullptr, gc_p, tguard_p, cvec_p, wr_p);
   const auto a7 = [&]() -> AlVal {
@@ -3057,7 +3056,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 
 /// Assemble the startup path, leaving out the generic dispatcher only for a proven custom CLI export.
 [[nodiscard]] AlVal xa_air_m4b_trampoline_ir_opts(auto cli_main_p) {
-  return xa_air_m4b_trampoline_ir_mask((al_truthy(cli_main_p) ? int64_t{3071} : int64_t{3070}));
+  return xa_air_m4b_trampoline_ir_mask((al_truthy(cli_main_p) ? int64_t{7167} : int64_t{7166}));
 }
 
 /// General-purpose trampoline layout used by JIT hosts and by template/self-test tooling.

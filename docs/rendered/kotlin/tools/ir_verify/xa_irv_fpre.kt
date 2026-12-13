@@ -1963,6 +1963,7 @@ private fun xavFpKnownStubP(nm: String): Boolean {
     return (nm == "_start" ||
         nm == "m4b_detect_cpu_features" ||
         nm == "m4b_detect_sse42" ||
+        nm == "m4b_detect_sse41" ||
         nm == "m4b_cstr_eq" ||
         nm == "m4b_cstr_len" ||
         nm == "m4b_write_u64" ||
@@ -2948,6 +2949,15 @@ private fun xavFpOpSynTargets(op: String, m: Map<Any?, Any?>): Map<Any?, Any?> {
         }
         op == "v.f16.narrow" -> {
             return (m + ("rt_f16_narrow_v" to true))
+        }
+        op == "l.ffloor" -> {
+            return (m + ("rt_soft_f64_floor" to true))
+        }
+        op == "l.fceil" -> {
+            return (m + ("rt_soft_f64_ceil" to true))
+        }
+        op == "l.ftrunc" -> {
+            return (m + ("rt_soft_f64_trunc" to true))
         }
         else -> {
             return m

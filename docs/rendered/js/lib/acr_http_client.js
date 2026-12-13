@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 33 fns, 2 structs | 19 effectful]
+// [Alien pure view (js) | 35 fns, 2 structs | 20 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m, k, v) { const out = new Map(m); out.set(k, v); return out; }
@@ -896,27 +896,41 @@ function acr_http_client__respExBody(s, rest, method, dl, maxBody, ver, status, 
 /** Each origin has a bounded list of truly idle sockets with monotonic expiries. */
 /** @typedef {ReadonlyMap<string, readonly [bigint, bigint][]>} AcrHttpClient__HttpPoolIdle */
 
+/** Tail-recursive helper closing expired idle entries in O(1) stack while preserving live entry order. */
+// local
+/** @param {readonly [bigint, bigint][]} entries @param {bigint} now @param {boolean} stop @param {readonly [bigint, bigint][]} acc @caps !io @returns {readonly [bigint, bigint][]} */
+function acr_http_client__poolExpireEntriesLoop(entries, now, stop, acc) {
+  if ((entries === null)) {
+    return reverse(acc);
+  } else if ((al_truthy(stop) || (tail(head(entries)) <= now))) {
+    net.acrTcpClose(head(head(entries)));
+    return acr_http_client__poolExpireEntriesLoop(tail(entries), now, stop, acc);
+  } else {
+    return acr_http_client__poolExpireEntriesLoop(tail(entries), now, stop, cons(head(entries), acc));
+  }
+}
+
 /** Closes expired entries without probing TCP or waiting for network activity. */
 /** @param {readonly [bigint, bigint][]} entries @param {bigint} now @param {boolean} stop @caps !io @returns {readonly [bigint, bigint][]} */
 function acr_http_client__poolExpireEntries(entries, now, stop) {
-  if ((entries === null)) {
-    return null;
-  } else if ((al_truthy(stop) || (tail(head(entries)) <= now))) {
-    net.acrTcpClose(head(head(entries)));
-    return acr_http_client__poolExpireEntries(tail(entries), now, stop);
+  return acr_http_client__poolExpireEntriesLoop(entries, now, stop, null);
+}
+
+/** Tail-recursive helper summing idle socket counts across origin keys in O(1) stack. */
+// local
+/** @param {AcrHttpClient__HttpPoolIdle} idle @param {readonly string[]} keys @param {bigint} acc @returns {bigint} */
+function acr_http_client__poolIdleCountLoop(idle, keys, acc) {
+  if ((keys === null)) {
+    return acc;
   } else {
-    return cons(head(entries), acr_http_client__poolExpireEntries(tail(entries), now, stop));
+    return acr_http_client__poolIdleCountLoop(idle, tail(keys), al_wrap((acc + al_len((idle.get(head(keys)) ?? null)))));
   }
 }
 
 /** Counts sockets rather than origins for the public idle statistic. */
 /** @param {AcrHttpClient__HttpPoolIdle} idle @param {readonly string[]} keys @returns {bigint} */
 function acr_http_client__poolIdleCount(idle, keys) {
-  if ((keys === null)) {
-    return 0n;
-  } else {
-    return al_wrap((al_len((idle.get(head(keys)) ?? null)) + acr_http_client__poolIdleCount(idle, tail(keys))));
-  }
+  return acr_http_client__poolIdleCountLoop(idle, keys, 0n);
 }
 
 /** Releases expired sockets during a sweep, or all sockets on graceful stop. */
@@ -934,11 +948,11 @@ function acr_http_client__poolExpireIdle(idle, keys, nowNs, stop) {
 /** Reports write completion separately so stale-cache failures are not counted as hits. */
 /** @param {bigint} fd @param {string} wire @param {string} method @param {bigint} timeoutMs @caps !io @returns {[(AcrHttpClient__HttpClientResp | null), boolean, boolean]} */
 function acr_http_client__poolExchange(fd, wire, method, timeoutMs) {
-  const __xar_t18_tmp315 = net.acrTcpWriteOpt(fd, wire, timeoutMs);
-  if ((__xar_t18_tmp315 === null)) {
+  const __xar_t18_tmp317 = net.acrTcpWriteOpt(fd, wire, timeoutMs);
+  if ((__xar_t18_tmp317 === null)) {
     return [null, null, null];
   } else {
-    const nw = __xar_t18_tmp315;
+    const nw = __xar_t18_tmp317;
     if ((nw === al_len(wire))) {
       const result = acr_http_client__readHttpResponseLoop(fd, "", method, timeoutMs, 16n);
       return [head(result), tail(result), true];

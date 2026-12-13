@@ -248,13 +248,17 @@ xav_amir_rrip_raw_lbl_p(Lbl, CodeLbls) ->
                             case (Lbl =:= "rt_has_f16c") of
                                 AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                                 _ ->
-                                    case (Lbl =:= "rt_has_fsgsbase") of
+                                    case (Lbl =:= "rt_has_sse41") of
                                         AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
                                         _ ->
-                                            case (Lbl =:= "rt_hash_seed") of
+                                            case (Lbl =:= "rt_has_fsgsbase") of
                                                 AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
                                                 _ ->
-                                                    xav_str_starts_with_p(Lbl, "xpc_")
+                                                    case (Lbl =:= "rt_hash_seed") of
+                                                        AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
+                                                        _ ->
+                                                            xav_str_starts_with_p(Lbl, "xpc_")
+                                                    end
                                             end
                                     end
                             end
@@ -413,7 +417,9 @@ xav_amir_forbid_lrip_p(Lbl, LocalLbls) ->
             true -> true;
             false -> case (not is_list(Lbl)) of
                 true -> nil;
-                false -> case ((Lbl =:= "rt_tail_guard") orelse (Lbl =:= "rt_tail_guard_chk")) of
+                false -> case ((Lbl =:= "rt_tail_guard") orelse
+                    (Lbl =:= "rt_tail_guard_chk") orelse
+                    (Lbl =:= "rt_x64_wr_slow")) of
                     true -> true;
                     false -> case al_truthy(xav_amir_rt_tramp_code_lbl_p(Lbl)) of
                         true -> true;
@@ -1299,7 +1305,7 @@ xav_amir_check_bounds_loop(Insts, Idx, FnName, LocalLbls, FnEntries, CodeLbls, S
             end
     end.
 
-%% True when `insts` contains any FMA3/F16C opcode (`215`, `216`, `225`, `226`) requiring CPU feature guard proof.
+%% True when `insts` contains any FMA3/F16C/SSE4.1 opcode (`215`, `216`, `225`, `226`, `262`) requiring CPU feature guard proof.
 % local
 % -spec xav_amir_has_fpx_op_p(list()) -> boolean().
 xav_amir_has_fpx_op_p(Insts) ->
@@ -1307,14 +1313,14 @@ xav_amir_has_fpx_op_p(Insts) ->
         true -> nil;
         false -> case al_truthy(begin
             Op = al_car(al_car(Insts)),
-            ((Op =:= 215) orelse (Op =:= 216) orelse (Op =:= 225) orelse (Op =:= 226))
+            ((Op =:= 215) orelse (Op =:= 216) orelse (Op =:= 225) orelse (Op =:= 226) orelse (Op =:= 262))
         end) of
             true -> true;
             false -> xav_amir_has_fpx_op_p(al_cdr(Insts))
         end
     end.
 
-%% Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`) from packed mask `rm`.
+%% Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`) from packed mask `rm`.
 % local
 % -spec xav_fpx_rm_get(integer(), integer()) -> integer().
 xav_fpx_rm_get(Rm, R) ->
@@ -1433,7 +1439,10 @@ xav_amir_fpx_step(St, Ins) ->
             true -> 1;
             false -> case (Lbl =:= "rt_has_f16c") of
                 true -> 2;
-                false -> 0
+                false -> case (Lbl =:= "rt_has_sse41") of
+                    true -> 3;
+                    false -> 0
+                end
             end
         end,
         Sm1 = case ((D =:= 4) orelse (D =:= 5)) of
@@ -1664,12 +1673,16 @@ xav_amir_fpx_wl(Wl, Iv, N, L2i, JtIdxs, States) ->
                         false -> case ((Op =:= 5) orelse (Op =:= 6)) of
                             true -> Ccs = xav_i1(Ins),
                             K_1 = xav_lbl_key(xav_i2(Ins)),
-                            StT = case ((Ccs =:= "ne") andalso (Cc0 > 0)) of
-                                true -> al_vec([(al_at(St1, 0) bor Cc0), al_at(St1, 1), al_at(St1, 2), 0]);
+                            Gbit = case (Cc0 > 0) of
+                                true -> al_wrap((1 bsl (al_wrap((Cc0 - 1)) band 63)));
+                                false -> 0
+                            end,
+                            StT = case ((Ccs =:= "ne") andalso (Gbit > 0)) of
+                                true -> al_vec([(al_at(St1, 0) bor Gbit), al_at(St1, 1), al_at(St1, 2), 0]);
                                 false -> St1
                             end,
-                            StF = case ((Ccs =:= "e") andalso (Cc0 > 0)) of
-                                true -> al_vec([(al_at(St1, 0) bor Cc0), al_at(St1, 1), al_at(St1, 2), 0]);
+                            StF = case ((Ccs =:= "e") andalso (Gbit > 0)) of
+                                true -> al_vec([(al_at(St1, 0) bor Gbit), al_at(St1, 1), al_at(St1, 2), 0]);
                                 false -> St1
                             end,
                             R1 = xav_amir_fpx_prop(al_wrap((I + 1)), StF, States, Rem),
@@ -1689,7 +1702,7 @@ xav_amir_fpx_wl(Wl, Iv, N, L2i, JtIdxs, States) ->
             end
     end.
 
-%% Scan `iv[i..n)` verifying that every `215/216` (FMA3) and `225/226` (F16C) instruction is dominated by its flag guard.
+%% Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), and `262` (SSE4.1) instruction is dominated by its flag guard.
 % local
 % -spec xav_amir_fpx_check_sites(list(), list(), integer(), integer(), string()) -> string() | nil.
 xav_amir_fpx_check_sites(Iv, States, I, N, FnName) ->
@@ -1701,7 +1714,10 @@ xav_amir_fpx_check_sites(Iv, States, I, N, FnName) ->
                 true -> 1;
                 false -> case ((Op =:= 225) orelse (Op =:= 226)) of
                     true -> 2;
-                    false -> 0
+                    false -> case (Op =:= 262) of
+                        true -> 4;
+                        false -> 0
+                    end
                 end
             end,
             case (Need =:= 0) of
@@ -1717,7 +1733,10 @@ xav_amir_fpx_check_sites(Iv, States, I, N, FnName) ->
                         false ->
                             (FnName ++ "@" ++ al_str(I) ++ ": numeric SIMD opcode " ++ al_str(Op) ++ " requires proven " ++ case (Need =:= 1) of
     true -> "rt_has_avx2_fma";
-    false -> "rt_has_f16c"
+    false -> case (Need =:= 2) of
+        true -> "rt_has_f16c";
+        false -> "rt_has_sse41"
+    end
 end ++ " guard or byte-grounded CPU feature evidence")
                     end
             end
@@ -2228,6 +2247,7 @@ xav_amir_rt_nhr_safe_p(Tgt, StrictNoalloc) ->
                         (not (Tgt =:= "rt_rem_slot")) andalso
                         (not (Tgt =:= "rt_w1d_in_nursery")) andalso
                         (not (Tgt =:= "rt_w1d_vec_writable")) andalso
+                        (not (Tgt =:= "rt_x64_wr_slow")) andalso
                         (not (Tgt =:= "rt_w1d_hash_seed")) andalso
                         (not al_truthy(string_eq_at(Tgt, 0, "rt_arena_"))));
                 false -> nil

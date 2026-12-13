@@ -1953,8 +1953,7 @@ func replicateRpc(rt RaftNodeRt, peer int64, round int64) RaftRpc {
 		return RpcSnapReq{Term: raftnodestateTerm(st), LastIndex: snap, LastTerm: raftnodestateSnapshotTerm(st), Kv: raftnodestateSnapshotKv(st), Voters: raftnodertSnapVoters(rt), Round: round}
 	} else {
 		prev := alWrap((ni - 1))
-		cap_2 := alWrap((prev + rw.maxBatch()))
-		hi := func() any { if (cap_2 < last) { return cap_2 }; return last }()
+		hi := func() any { if (alWrap((last - prev)) > rw.maxBatch()) { return alWrap((prev + rw.maxBatch())) }; return last }()
 		return RpcAppendReq{Term: raftnodestateTerm(st), PrevIndex: prev, PrevTerm: raftTermAt(st, prev), Entries: logRange(raftnodestateLog(st), ni, hi, nil), LeaderCommit: raftnodestateCommitIndex(st), Round: round}
 	}
 }

@@ -176,7 +176,7 @@ fun xarGoRenderIfChain(tst: Any?, thn: Any?, els: Any?, mode: Any?, lvl: Any?, e
 
 // Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses.
 fun xarGoRenderCondChain(clauses: Any?, mode: Any?, lvl: Any?, env: Any?, stbl: Any?, isFirst: Any?, multiRet: Any?, acc: Any?): Any? {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         when {
             !(mode == "void") -> {
                 val pad = xarGoIndent(lvl)
@@ -241,7 +241,7 @@ fun xarGoSwitchKeysList(ks: Any?, acc: Any?): Any? {
 
 // Emit Go `switch` `case`/`default` arms, dropping unreachable clauses after the first `t`/`else` default and filling missing returns.
 fun xarGoRenderSwitchClauses(clauses: Any?, mode: Any?, lvl: Any?, env: Any?, stbl: Any?, hasDef: Any?, multiRet: Any?, acc: Any?): Any? {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         val acc2 = if (!(hasDef != null) && !(mode == "void")) Pair(xarGoIndent(lvl) + "default:\n" + xarGoEmitNilFallback(mode, lvl + 1L, multiRet), acc) else acc
         return bytesConcat(reverse(acc2))
     } else {

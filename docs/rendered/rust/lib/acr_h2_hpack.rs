@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 73 fns, 8 structs | 0 effectful]
+// [Alien pure view (rust) | 74 fns, 8 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -18,7 +18,7 @@ fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 pub mod acr_h2_hpack {
-    // export: h2frame, make-h2frame, h2frame-ftype, h2frame-flags, h2frame-stream-id, h2frame-payload, hpintok, hpinterr, hpackctx, hpdecok, hpdecerr, h2settingsvals, make-h2settingsvals, h2settingsvals-ok, h2settingsvals-err-code, h2settingsvals-hdr-tbl, h2settingsvals-init-win, h2settingsvals-max-frame, h2settingsvals-max-streams, acr-h2-preface, read-u24-be, read-u32-be, read-u31-be, parse-dec, fx-min, fx-max, acr-h2-encode-frame, validate-h2-frame, acr-h2-frame-settings, acr-h2-frame-settings-ack, acr-h2-frame-ping, acr-h2-frame-goaway, acr-h2-frame-rst-stream, acr-h2-frame-window-update, strip-data-padding, strip-headers-envelope, parse-settings-loop, acr-h2-hpack-int-encode, hpack-int-decode, acr-h2-huffman-encode, acr-h2-huffman-decode, acr-h2-hpack-new, acr-h2-hpack-set-max-size, acr-h2-hpack-set-proto-max, acr-h2-hpack-encode, acr-h2-max-header-list, hpack-decode-block, acr-h2-default-max-body, acr-h2-max-conn-buffer, acr-h2-max-pending-ctl, acr-h2-max-ctl-frames, acr-h2-reader-window, hpackctx-entries, hpackctx-size, hpackctx-max-size, hpintres, hpackstrres, hpdecres, h2hufftable, hufftrieacc
+    // export: h2frame, make-h2frame, h2frame-ftype, h2frame-flags, h2frame-stream-id, h2frame-payload, hpintok, hpinterr, hpackctx, hpdecok, hpdecerr, h2settingsvals, make-h2settingsvals, h2settingsvals-ok, h2settingsvals-err-code, h2settingsvals-hdr-tbl, h2settingsvals-init-win, h2settingsvals-max-frame, h2settingsvals-max-streams, h2settingsvals-min-hdr-tbl, h2settingsvals-peak-init-win, acr-h2-preface, read-u24-be, read-u32-be, read-u31-be, parse-dec, fx-min, fx-max, acr-h2-encode-frame, validate-h2-frame, acr-h2-frame-settings, acr-h2-frame-settings-ack, acr-h2-frame-ping, acr-h2-frame-goaway, acr-h2-frame-rst-stream, acr-h2-frame-window-update, strip-data-padding, strip-headers-envelope, parse-settings-loop, parse-settings-for-role, acr-h2-hpack-int-encode, hpack-int-decode, acr-h2-huffman-encode, acr-h2-huffman-decode, acr-h2-hpack-new, acr-h2-hpack-set-max-size, acr-h2-hpack-set-proto-max, acr-h2-hpack-encode, acr-h2-max-header-list, hpack-decode-block, acr-h2-default-max-body, acr-h2-max-conn-buffer, acr-h2-max-pending-ctl, acr-h2-max-ctl-frames, acr-h2-reader-window, hpackctx-entries, hpackctx-size, hpackctx-max-size, hpintres, hpackstrres, hpdecres, h2hufftable, hufftrieacc
 
     /// Decoded RFC 9113 HTTP/2 frame header and payload bytes.
     pub struct H2Frame {
@@ -68,7 +68,8 @@ pub mod acr_h2_hpack {
         HpDecErr(String),
     }
 
-    /// Parsed SETTINGS frame values threaded across updates.
+    /// Parsed SETTINGS frame values threaded across updates, tracking minimum HEADER_TABLE_SIZE and
+    /// peak INITIAL_WINDOW_SIZE across duplicate entries in one frame (RFC 9113 Section 6.5.3).
     pub struct H2SettingsVals {
         pub ok: bool,
         pub err_code: i64,
@@ -76,10 +77,12 @@ pub mod acr_h2_hpack {
         pub init_win: i64,
         pub max_frame: i64,
         pub max_streams: i64,
+        pub min_hdr_tbl: i64,
+        pub peak_init_win: i64,
     }
 
-    pub fn make_h2settingsvals(ok: bool, err_code: i64, hdr_tbl: i64, init_win: i64, max_frame: i64, max_streams: i64) -> H2SettingsVals {
-        H2SettingsVals { ok, err_code, hdr_tbl, init_win, max_frame, max_streams }
+    pub fn make_h2settingsvals(ok: bool, err_code: i64, hdr_tbl: i64, init_win: i64, max_frame: i64, max_streams: i64, min_hdr_tbl: i64, peak_init_win: i64) -> H2SettingsVals {
+        H2SettingsVals { ok, err_code, hdr_tbl, init_win, max_frame, max_streams, min_hdr_tbl, peak_init_win }
     }
 
     /// Precomputed RFC 7541 Appendix B Huffman encode/decode tables.
@@ -238,6 +241,9 @@ pub mod acr_h2_hpack {
                 cons(1, "HEADERS frame on stream 0")
             } else if (!(al_truthy(&(validate_padded_payload(1, flags, payload))))) {
                 cons(1, "HEADERS pad/priority exceeds payload")
+            } else if ((!((flags & 32) == 0)) &&
+                (read_u31_be(payload, (if (!((flags & 8) == 0)) { 1 } else { 0 })) == sid)) {
+                cons(1, "HEADERS stream cannot depend on itself")
             } else {
                 None
             }
@@ -246,6 +252,8 @@ pub mod acr_h2_hpack {
                 cons(1, "PRIORITY frame on stream 0")
             } else if (!(plen == 5)) {
                 cons(6, "PRIORITY frame length must be 5")
+            } else if (read_u31_be(payload, 0) == sid) {
+                cons(1, "PRIORITY stream cannot depend on itself")
             } else {
                 None
             }
@@ -362,17 +370,17 @@ pub mod acr_h2_hpack {
         acr_h2_encode_frame(8, 0, sid, u32_be((inc & 2147483647)))
     }
 
-    /// Strip optional PADDED bytes from a DATA frame payload, returning "" safely if empty or truncated.
+    /// Strip optional PADDED bytes from a DATA frame payload, failing closed to "" on malformed bounds.
     pub fn strip_data_padding(flags: i64, payload: String) -> String {
         if ((flags & 8) == 0) {
             payload
         } else {
             let plen = payload.len();
-            if (plen == 0) {
+            if (plen < 1) {
                 ""
             } else {
                 let end = al_wrap((plen - al_at(payload, 0)));
-                if (end < 1) {
+                if (end <= 1) {
                     ""
                 } else {
                     (&payload[1..end] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
@@ -381,18 +389,17 @@ pub mod acr_h2_hpack {
         }
     }
 
-    /// Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, returning "" safely if truncated.
+    /// Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, failing closed to "" on bad bounds.
     pub fn strip_headers_envelope(flags: i64, payload: String) -> String {
+        let plen = payload.len();
         let is_padded = (!((flags & 8) == 0));
         let is_prio = (!((flags & 32) == 0));
-        let plen = payload.len();
-        if (al_truthy(&(is_padded)) && (plen == 0)) {
+        let start = al_wrap(((if al_truthy(&(is_padded)) { 1 } else { 0 }) + (if al_truthy(&(is_prio)) { 5 } else { 0 })));
+        if (plen < start) {
             ""
         } else {
-            let pad_len = (if al_truthy(&(is_padded)) { al_at(payload, 0) } else { 0 });
-            let start = al_wrap(((if al_truthy(&(is_padded)) { 1 } else { 0 }) + (if al_truthy(&(is_prio)) { 5 } else { 0 })));
-            let end = al_wrap((plen - pad_len));
-            if (end < start) {
+            let end = al_wrap((plen - (if al_truthy(&(is_padded)) { al_at(payload, 0) } else { 0 })));
+            if (end <= start) {
                 ""
             } else {
                 (&payload[start..end] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
@@ -400,8 +407,9 @@ pub mod acr_h2_hpack {
         }
     }
 
-    /// Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).
-    pub fn parse_settings_loop(payload: String, off: i64, plen: i64, st: H2SettingsVals) -> H2SettingsVals {
+    /// Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
+    /// When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
+    pub fn parse_settings_for_role(payload: String, off: i64, plen: i64, st: H2SettingsVals, from_server: bool) -> H2SettingsVals {
         if (off >= plen) {
             st
         } else {
@@ -409,31 +417,42 @@ pub mod acr_h2_hpack {
             let val = read_u32_be(payload, al_wrap((off + 2)));
             let next = al_wrap((off + 6));
             if (id == 1) {
-                parse_settings_loop(payload, next, plen, h2settingsvals_with_hdr_tbl(st, val))
+                parse_settings_for_role(payload, next, plen, h2settingsvals_with_min_hdr_tbl(
+                    h2settingsvals_with_hdr_tbl(st, val),
+                    fx_min(h2settingsvals_min_hdr_tbl(st), val)
+                ), from_server)
             } else if (id == 2) {
-                if ((val == 0) || (val == 1)) {
-                    parse_settings_loop(payload, next, plen, st)
+                if ((val == 0) || ((!al_truthy(&(from_server))) && (val == 1))) {
+                    parse_settings_for_role(payload, next, plen, st, from_server)
                 } else {
-                    make_h2settingsvals(None, 1, 0, 0, 0, 0)
+                    make_h2settingsvals(None, 1, 0, 0, 0, 0, 0, 0)
                 }
             } else if (id == 3) {
-                parse_settings_loop(payload, next, plen, h2settingsvals_with_max_streams(st, val))
+                parse_settings_for_role(payload, next, plen, h2settingsvals_with_max_streams(st, val), from_server)
             } else if (id == 4) {
                 if (val > 2147483647) {
-                    make_h2settingsvals(None, 3, 0, 0, 0, 0)
+                    make_h2settingsvals(None, 3, 0, 0, 0, 0, 0, 0)
                 } else {
-                    parse_settings_loop(payload, next, plen, h2settingsvals_with_init_win(st, val))
+                    parse_settings_for_role(payload, next, plen, h2settingsvals_with_peak_init_win(
+                        h2settingsvals_with_init_win(st, val),
+                        fx_max(h2settingsvals_peak_init_win(st), val)
+                    ), from_server)
                 }
             } else if (id == 5) {
                 if ((val < 16384) || (val > 16777215)) {
-                    make_h2settingsvals(None, 1, 0, 0, 0, 0)
+                    make_h2settingsvals(None, 1, 0, 0, 0, 0, 0, 0)
                 } else {
-                    parse_settings_loop(payload, next, plen, h2settingsvals_with_max_frame(st, val))
+                    parse_settings_for_role(payload, next, plen, h2settingsvals_with_max_frame(st, val), from_server)
                 }
             } else {
-                parse_settings_loop(payload, next, plen, st)
+                parse_settings_for_role(payload, next, plen, st, from_server)
             }
         }
+    }
+
+    /// Parse and validate a client SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).
+    pub fn parse_settings_loop(payload: String, off: i64, plen: i64, st: H2SettingsVals) -> H2SettingsVals {
+        parse_settings_for_role(payload, off, plen, st, None)
     }
 
     /// Encode continuation octets of a multi-byte HPACK integer after the prefix byte.

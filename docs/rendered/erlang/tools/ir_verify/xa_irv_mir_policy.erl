@@ -482,6 +482,10 @@ xav_amir_rt_core_allow_p(Lbl) ->
                     (Lbl =:= "rt_sandbox_tick") orelse
                     (Lbl =:= "rt_sb_cap_err") orelse
                     (Lbl =:= "rt_sb_stack_err") orelse
+                    (Lbl =:= "rt_soft_f64_floor") orelse
+                    (Lbl =:= "rt_soft_f64_ceil") orelse
+                    (Lbl =:= "rt_soft_f64_trunc") orelse
+                    (Lbl =:= "rt_soft_f64_round") orelse
                     (Lbl =:= "rt_sub2") orelse
                     (Lbl =:= "rt_sub2_fold") orelse
                     (Lbl =:= "rt_slice_chk") orelse
@@ -2080,6 +2084,9 @@ xav_amir_rt_arity(Tgt) ->
                             (Tgt =:= "rt_fma_soft_f32") orelse
                             (Tgt =:= "rt_fmsub_soft_f64") orelse
                             (Tgt =:= "rt_fmsub_soft_f32") orelse
+                            (Tgt =:= "rt_soft_f64_floor") orelse
+                            (Tgt =:= "rt_soft_f64_ceil") orelse
+                            (Tgt =:= "rt_soft_f64_trunc") orelse
                             (Tgt =:= "rt_f32_to_f16")) of
                             true -> 0;
                             false -> case ((Tgt =:= "rt_alloc") orelse

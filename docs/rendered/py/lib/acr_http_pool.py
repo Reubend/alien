@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 110 fns, 17 structs | 70 effectful]
+# [Alien pure view (python) | 112 fns, 17 structs | 70 effectful]
 # effects: spawn=4
 from __future__ import annotations
 from dataclasses import dataclass
@@ -219,15 +219,28 @@ def acr_http_pool__str_lt_loop(a: str, b: str, i: int, na: int, nb: int) -> bool
     else:
         return acr_http_pool__str_lt_loop(a, b, al_wrap((i + 1)), na, nb)
 
+# Reverse-prepend a prefix of (key-str . sym) pairs onto tail in O(1) stack.
+# local
+def acr_http_pool__rev_sym_onto(pre: list[tuple[str, str]], tail_2: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    if (pre is None):
+        return tail_2
+    else:
+        return acr_http_pool__rev_sym_onto(tail(pre), cons(head(pre), tail_2))
+
+# Tail-recursive insertion of (cons key-str sym) into a sorted list ascending by key-str (O(1) stack).
+# local
+def acr_http_pool__insert_sym_key_loop(item: tuple[str, str], xs: list[tuple[str, str]], pre: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    if (xs is None):
+        return acr_http_pool__rev_sym_onto(pre, [item])
+    elif al_truthy(acr_http_pool__str_lt_loop(item[0], head(xs)[0], 0, al_len(item[0]), al_len(head(xs)[0]))):
+        return acr_http_pool__rev_sym_onto(pre, cons(item, xs))
+    else:
+        return acr_http_pool__insert_sym_key_loop(item, tail(xs), cons(head(xs), pre))
+
 # Insert (cons key-str sym) into a sorted list ascending by key-str.
 # local
 def acr_http_pool__insert_sym_key(item: tuple[str, str], xs: list[tuple[str, str]]) -> list[tuple[str, str]]:
-    if (xs is None):
-        return [item]
-    elif al_truthy(acr_http_pool__str_lt_loop(item[0], head(xs)[0], 0, al_len(item[0]), al_len(head(xs)[0]))):
-        return cons(item, xs)
-    else:
-        return cons(head(xs), acr_http_pool__insert_sym_key(item, tail(xs)))
+    return acr_http_pool__insert_sym_key_loop(item, xs, None)
 
 # Sort symbol keys deterministically by their string names.
 # local

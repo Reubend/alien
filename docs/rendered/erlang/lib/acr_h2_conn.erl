@@ -33,7 +33,7 @@
 -record(readframeres, {tag, frame, err_code, err_detail, rest}).
 
 %% Commands accepted by a connection's dedicated writer actor.
-%% -type h2writercmd() :: {h2wsendraw, string()} | {h2wsendctl, string()} | {h2wopenstream, integer()} | {h2wsendreq, integer(), string(), string(), string(), string(), #{string() => string()}, string()} | {h2wsendresp, integer(), integer(), #{string() => string()}, string()} | {h2wsendinfo, integer(), #{string() => string()}} | {h2wwindowupdate, integer(), integer()} | {h2wpeersettings, integer(), integer(), integer()} | {h2wcancelstream, integer()} | {h2wcancelandreset, integer(), integer()} | {h2wresetifopen, integer(), integer()} | {h2wgoaway, integer(), integer(), string()} | {h2wgoawayandclose, integer(), integer(), string(), pid() | nil} | {h2wstop, pid() | nil}.
+%% -type h2writercmd() :: {h2wsendraw, string()} | {h2wsendctl, string()} | {h2wopenstream, integer()} | {h2wsendreq, integer(), string(), string(), string(), string(), #{string() => string()}, string()} | {h2wsendresp, integer(), integer(), #{string() => string()}, string()} | {h2wsendinfo, integer(), #{string() => string()}} | {h2wwindowupdate, integer(), integer()} | {h2wpeersettings, integer(), integer(), integer(), integer(), integer()} | {h2wcancelstream, integer()} | {h2wcancelandreset, integer(), integer()} | {h2wresetifopen, integer(), integer()} | {h2wgoaway, integer(), integer(), string()} | {h2wgoawayandclose, integer(), integer(), string(), pid() | nil} | {h2wstop, pid() | nil}.
 
 %% Synchronous completion acknowledgement from the writer actor on shutdown.
 %% -type h2writerack() :: {h2wdone, pid()} | {h2wcloseresult, pid(), boolean()}.
@@ -1075,11 +1075,11 @@ srv_count_rst(Ss) ->
 % !caps: (!io !actors)
 % -spec srv_reset_stream_checked(h2srvstate(), integer(), integer()) -> h2srvstate() | nil.
 srv_reset_stream_checked(Ss, Sid, ErrCode) ->
-    _XarT18Tmp495 = srv_count_rst(Ss),
-    case (_XarT18Tmp495 =:= nil orelse _XarT18Tmp495 =:= false) of
+    _XarT18Tmp501 = srv_count_rst(Ss),
+    case (_XarT18Tmp501 =:= nil orelse _XarT18Tmp501 =:= false) of
         true -> nil;
         false ->
-            Ss1 = _XarT18Tmp495,
+            Ss1 = _XarT18Tmp501,
             srv_reset_stream(Ss1, Sid, ErrCode)
     end.
 
@@ -1157,11 +1157,11 @@ srv_note_open(Ss) ->
 % !caps: (!io !actors)
 % -spec srv_on_rst(h2srvstate(), integer()) -> h2srvstate() | nil.
 srv_on_rst(Ss, Sid) ->
-    _XarT18Tmp495 = srv_count_rst(Ss),
-    case (_XarT18Tmp495 =:= nil orelse _XarT18Tmp495 =:= false) of
+    _XarT18Tmp501 = srv_count_rst(Ss),
+    case (_XarT18Tmp501 =:= nil orelse _XarT18Tmp501 =:= false) of
         true -> nil;
         false ->
-            Ss1 = _XarT18Tmp495,
+            Ss1 = _XarT18Tmp501,
             (h2srvstate_writer(Ss1) ! {h2wcancelstream, Sid}),
             srv_worker_cancel(
                 h2srvstate_with_active(srv_drop_stream(Ss1, Sid), active_clear(h2srvstate_active(Ss1), Sid, 1)),
@@ -1173,18 +1173,14 @@ srv_on_rst(Ss, Sid) ->
 % !caps: (!io !actors)
 % -spec srv_on_settings(h2srvstate(), string()) -> h2srvstate() | nil.
 srv_on_settings(Ss, Payload) ->
-    Sv = parse_settings_loop(
+    Ht0 = h2srvstate_peer_hdr_tbl(Ss),
+    Iw0 = h2srvstate_peer_init_win(Ss),
+    Sv = parse_settings_for_role(
         Payload,
         0,
         al_len(Payload),
-        make_h2settingsvals(
-            true,
-            0,
-            h2srvstate_peer_hdr_tbl(Ss),
-            h2srvstate_peer_init_win(Ss),
-            h2srvstate_peer_max_frame(Ss),
-            0
-        )
+        make_h2settingsvals(true, 0, Ht0, Iw0, h2srvstate_peer_max_frame(Ss), 0, Ht0, Iw0),
+        nil
     ),
     case (not al_truthy(h2settingsvals_ok(Sv))) of
         true -> srv_goaway(Ss, h2settingsvals_err_code(Sv), "invalid SETTINGS");
@@ -1194,7 +1190,7 @@ srv_on_settings(Ss, Payload) ->
                 true -> nil;
                 false ->
                     Writer = h2srvstate_writer(Acked),
-                    (Writer ! {h2wpeersettings, h2settingsvals_max_frame(Sv), h2settingsvals_init_win(Sv), h2settingsvals_hdr_tbl(Sv)}),
+                    (Writer ! {h2wpeersettings, h2settingsvals_max_frame(Sv), h2settingsvals_init_win(Sv), h2settingsvals_hdr_tbl(Sv), h2settingsvals_min_hdr_tbl(Sv), h2settingsvals_peak_init_win(Sv)}),
                     srv_ctl_emit(Acked, acr_h2_frame_settings_ack()),
                     h2srvstate_with_got_settings(
                         h2srvstate_with_peer_hdr_tbl(
@@ -1502,11 +1498,11 @@ resp_strip_early_hints(Headers) ->
 % -spec srv_send_resp(pid(), integer(), integer(), #{string() => string()}, string()) -> boolean().
 srv_send_resp(Writer, Sid, Status, Headers, Body) ->
     begin
-        _XarT18Tmp495 = resp_early_hints_info(Status, Headers),
-        case (_XarT18Tmp495 =:= nil orelse _XarT18Tmp495 =:= false) of
+        _XarT18Tmp501 = resp_early_hints_info(Status, Headers),
+        case (_XarT18Tmp501 =:= nil orelse _XarT18Tmp501 =:= false) of
             true -> nil;
             false ->
-                Info = _XarT18Tmp495,
+                Info = _XarT18Tmp501,
                 (Writer ! {h2wsendinfo, Sid, Info})
         end
     end,

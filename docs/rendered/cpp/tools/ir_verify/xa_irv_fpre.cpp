@@ -3168,6 +3168,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   return (al_equal(nm, "_start") ||
     al_equal(nm, "m4b_detect_cpu_features") ||
     al_equal(nm, "m4b_detect_sse42") ||
+    al_equal(nm, "m4b_detect_sse41") ||
     al_equal(nm, "m4b_cstr_eq") ||
     al_equal(nm, "m4b_cstr_len") ||
     al_equal(nm, "m4b_write_u64") ||
@@ -4282,6 +4283,12 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     return al_put(m, "rt_f16_widen_v", true);
   } else if (al_equal(op, "v.f16.narrow")) {
     return al_put(m, "rt_f16_narrow_v", true);
+  } else if (al_equal(op, "l.ffloor")) {
+    return al_put(m, "rt_soft_f64_floor", true);
+  } else if (al_equal(op, "l.fceil")) {
+    return al_put(m, "rt_soft_f64_ceil", true);
+  } else if (al_equal(op, "l.ftrunc")) {
+    return al_put(m, "rt_soft_f64_trunc", true);
   } else {
     return m;
   }

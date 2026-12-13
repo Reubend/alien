@@ -4176,6 +4176,54 @@ fn xav_pol_neg_bsx_fpx_cases() -> Vec<Val> {
                 ]
             ),
             "xfn_fpx_n8@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence"
+        ],
+        vec![
+            "fpx-neg-unguarded-sse41",
+            None,
+            xav_pol_dump(
+                "xfn_fpx_n9",
+                0,
+                vec![vec![0, "xfn_fpx_n9"], vec![262, 0, 1, 9], vec![4, 0, 7], vec![21]]
+            ),
+            "xfn_fpx_n9@1: numeric SIMD opcode 262 requires proven rt_has_sse41 guard or byte-grounded CPU feature evidence"
+        ],
+        vec![
+            "fpx-neg-wrong-flag-f16c-for-sse41",
+            None,
+            xav_pol_dump(
+                "xfn_fpx_n10",
+                0,
+                vec![
+                    vec![0, "xfn_fpx_n10"],
+                    vec![16, 1, "rt_has_f16c"],
+                    vec![28, 1, 1],
+                    vec![5, "e", 9208],
+                    vec![262, 0, 1, 9],
+                    vec![0, 9208],
+                    vec![4, 0, 7],
+                    vec![21]
+                ]
+            ),
+            "xfn_fpx_n10@4: numeric SIMD opcode 262 requires proven rt_has_sse41 guard or byte-grounded CPU feature evidence"
+        ],
+        vec![
+            "fpx-neg-wrong-flag-sse41-for-f16c",
+            None,
+            xav_pol_dump(
+                "xfn_fpx_n11",
+                0,
+                vec![
+                    vec![0, "xfn_fpx_n11"],
+                    vec![16, 1, "rt_has_sse41"],
+                    vec![28, 1, 1],
+                    vec![5, "e", 9209],
+                    vec![225, 0, 0],
+                    vec![0, 9209],
+                    vec![4, 0, 7],
+                    vec![21]
+                ]
+            ),
+            "xfn_fpx_n11@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence"
         ]
     ]
 }
@@ -4302,6 +4350,24 @@ fn xav_pol_pos_bsx_fpx_cases() -> Vec<Val> {
                     vec![0, 9103],
                     vec![215, 0, 1, 2],
                     vec![0, 9104],
+                    vec![4, 0, 7],
+                    vec![21]
+                ]
+            )
+        ],
+        vec![
+            "fpx-pos-sse41-roundsd-guarded-je",
+            None,
+            xav_pol_dump(
+                "xfn_fpx_p4",
+                0,
+                vec![
+                    vec![0, "xfn_fpx_p4"],
+                    vec![16, 1, "rt_has_sse41"],
+                    vec![28, 1, 1],
+                    vec![5, "e", 9105],
+                    vec![262, 0, 1, 9],
+                    vec![0, 9105],
                     vec![4, 0, 7],
                     vec![21]
                 ]

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 110 fns, 17 structs | 70 effectful]
+// [Alien pure view (ts) | 112 fns, 17 structs | 70 effectful]
 // effects: spawn=4
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -249,16 +249,32 @@ export namespace acr_http_pool {
     }
   }
 
+  /** Reverse-prepend a prefix of (key-str . sym) pairs onto tail in O(1) stack. */
+  // local
+  function revSymOnto(pre: readonly [string, string][], tail_2: readonly [string, string][]): readonly [string, string][] {
+    if ((pre === null)) {
+      return tail_2;
+    } else {
+      return revSymOnto(tail(pre), cons(head(pre), tail_2));
+    }
+  }
+
+  /** Tail-recursive insertion of (cons key-str sym) into a sorted list ascending by key-str (O(1) stack). */
+  // local
+  function insertSymKeyLoop(item: [string, string], xs: readonly [string, string][], pre: readonly [string, string][]): readonly [string, string][] {
+    if ((xs === null)) {
+      return revSymOnto(pre, [item]);
+    } else if (al_truthy(strLtLoop(item[0], head(xs)[0], 0n, al_len(item[0]), al_len(head(xs)[0])))) {
+      return revSymOnto(pre, cons(item, xs));
+    } else {
+      return insertSymKeyLoop(item, tail(xs), cons(head(xs), pre));
+    }
+  }
+
   /** Insert (cons key-str sym) into a sorted list ascending by key-str. */
   // local
   function insertSymKey(item: [string, string], xs: readonly [string, string][]): readonly [string, string][] {
-    if ((xs === null)) {
-      return [item];
-    } else if (al_truthy(strLtLoop(item[0], head(xs)[0], 0n, al_len(item[0]), al_len(head(xs)[0])))) {
-      return cons(item, xs);
-    } else {
-      return cons(head(xs), insertSymKey(item, tail(xs)));
-    }
+    return insertSymKeyLoop(item, xs, null);
   }
 
   /** Sort symbol keys deterministically by their string names. */

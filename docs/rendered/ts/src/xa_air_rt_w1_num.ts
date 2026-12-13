@@ -7147,6 +7147,99 @@ function xaAirRtW1nFpxBuiltins(): unknown {
     ],
     [
       sym("routine"),
+      "rt_soft_f64_round",
+      [[sym("x"), sym("f64")], [sym("mode"), sym("i64")]],
+      sym("->"),
+      [sym("f64")],
+      [sym("attrs"), sym("noguard")],
+      [
+        sym("let*"),
+        [
+          [sym("bx"), sym("i64"), [sym("f64->bits"), sym("x")]],
+          [sym("exp"), sym("i64"), [sym("and"), [sym("shr"), sym("bx"), 52n], 2047n]],
+          [sym("frac"), sym("i64"), [sym("and"), sym("bx"), 4503599627370495n]]
+        ],
+        [
+          sym("if"),
+          [sym("=="), sym("exp"), 2047n],
+          [
+            sym("ret"),
+            [
+              sym("if"),
+              [sym("!="), sym("frac"), 0n],
+              [sym("bits->f64"), [sym("or"), sym("bx"), 2251799813685248n]],
+              sym("x")
+            ]
+          ]
+        ],
+        [
+          sym("if"),
+          [
+            sym("or"),
+            [sym(">="), sym("exp"), 1075n],
+            [sym("and"), [sym("=="), sym("exp"), 0n], [sym("=="), sym("frac"), 0n]]
+          ],
+          [sym("ret"), sym("x")]
+        ],
+        [
+          sym("let*"),
+          [
+            [sym("sgn"), sym("i64"), [sym("and"), sym("bx"), [sym("shl"), 1n, 63n]]],
+            [sym("m"), sym("f64"), [sym("bits->f64"), [sym("or"), sym("sgn"), [sym("shl"), 1075n, 52n]]]],
+            [sym("r"), sym("f64"), [sym("fsub"), [sym("fadd"), sym("x"), sym("m")], sym("m")]],
+            [
+              sym("down"),
+              sym("b1"),
+              [
+                sym("or"),
+                [sym("=="), sym("mode"), 0n],
+                [sym("and"), [sym("=="), sym("mode"), 2n], [sym("=="), sym("sgn"), 0n]]
+              ]
+            ],
+            [
+              sym("res"),
+              sym("f64"),
+              [
+                sym("if"),
+                sym("down"),
+                [sym("if"), [sym("f>"), sym("r"), sym("x")], [sym("fsub"), sym("r"), [sym("f"), 1.0]], sym("r")],
+                [sym("if"), [sym("f<"), sym("r"), sym("x")], [sym("fadd"), sym("r"), [sym("f"), 1.0]], sym("r")]
+              ]
+            ]
+          ],
+          [sym("ret"), [sym("bits->f64"), [sym("or"), [sym("f64->bits"), sym("res")], sym("sgn")]]]
+        ]
+      ]
+    ],
+    [
+      sym("routine"),
+      "rt_soft_f64_floor",
+      [[sym("x"), sym("f64")]],
+      sym("->"),
+      [sym("f64")],
+      [sym("attrs"), sym("noguard")],
+      [sym("tailcall"), "rt_soft_f64_round", sym("x"), 0n]
+    ],
+    [
+      sym("routine"),
+      "rt_soft_f64_ceil",
+      [[sym("x"), sym("f64")]],
+      sym("->"),
+      [sym("f64")],
+      [sym("attrs"), sym("noguard")],
+      [sym("tailcall"), "rt_soft_f64_round", sym("x"), 1n]
+    ],
+    [
+      sym("routine"),
+      "rt_soft_f64_trunc",
+      [[sym("x"), sym("f64")]],
+      sym("->"),
+      [sym("f64")],
+      [sym("attrs"), sym("noguard")],
+      [sym("tailcall"), "rt_soft_f64_round", sym("x"), 2n]
+    ],
+    [
+      sym("routine"),
       "rt_b_f32_to_f16_bits",
       [[sym("x"), sym("val")]],
       sym("->"),

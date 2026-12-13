@@ -528,7 +528,7 @@ fun xarRenderIfChain(tst: Any?, thn: Any?, els: Any?, mode: Any?, lvl: Any?, env
 // Lower a statement-position `(cond ...)` into a flat `if`/`elif`/`else` chain, treating `(t ...)` as
 // the final `else` branch.
 fun xarRenderCondChain(clauses: Any?, mode: Any?, lvl: Any?, env: Any?, stbl: Any?, lang: Any?, isFirst: Any?, acc: Any?): Any? {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         when {
             !(mode == "void") -> {
                 val pad = xarLangIndent(lang, lvl)
@@ -637,26 +637,32 @@ fun xarPyLitKeysP(ks: Any?): Any? {
 // Verify that a `case` form can emit native Python/Rust `match` (all literal keys, non-empty key
 // lists, default only in last position).
 fun xarPyCaseMatchOkP(clauses: Any?): Any? {
-    if (clauses == null) {
-        return true
-    } else {
-        val cl = clauses.first
-        if (!pairp(cl)) {
+    when {
+        clauses == null -> {
+            return true
+        }
+        !pairp(clauses) -> {
             return null
-        } else {
-            val kpat = cl.first
-            when {
-                xarCaseDefaultP(kpat) != null -> {
-                    return clauses.second == null
-                }
-                kpat == null -> {
-                    return null
-                }
-                pairp(kpat) -> {
-                    return (kpat != null && xarPyLitKeysP(kpat) != null && xarPyCaseMatchOkP(clauses.second) != null)
-                }
-                else -> {
-                    return (xarPyLitKeyP(kpat) != null && xarPyCaseMatchOkP(clauses.second) != null)
+        }
+        else -> {
+            val cl = clauses.first
+            if (!pairp(cl)) {
+                return null
+            } else {
+                val kpat = cl.first
+                when {
+                    xarCaseDefaultP(kpat) != null -> {
+                        return clauses.second == null
+                    }
+                    kpat == null -> {
+                        return null
+                    }
+                    pairp(kpat) -> {
+                        return (kpat != null && xarPyLitKeysP(kpat) != null && xarPyCaseMatchOkP(clauses.second) != null)
+                    }
+                    else -> {
+                        return (xarPyLitKeyP(kpat) != null && xarPyCaseMatchOkP(clauses.second) != null)
+                    }
                 }
             }
         }
@@ -696,7 +702,7 @@ fun xarPyLitPatList(ks: Any?, acc: Any?): Any? {
 // Emit Python 3.10+ `case` clauses for a literal-key `(case ...)`, adding a `case _: return None`
 // default in value modes.
 fun xarRenderPyCaseMatch(clauses: Any?, mode: Any?, lvl: Any?, env: Any?, stbl: Any?, hasElse: Any?, acc: Any?): Any? {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         val acc2 = if (!(hasElse != null) && !(mode == "void")) Pair(xarIndent(lvl) + "case _:\n" + xarEmitRetStr("None", mode, lvl + 1L, "py"), acc) else acc
         return bytesConcat(reverse(acc2))
     } else {
@@ -727,7 +733,7 @@ fun xarRenderPyCaseMatch(clauses: Any?, mode: Any?, lvl: Any?, env: Any?, stbl: 
 // Lower `(case ...)` into an `if`/`elif`/`else` chain when keys include symbols, empty key lists, or
 // a non-final default clause.
 fun xarRenderCaseIf(kvar: Any?, clauses: Any?, mode: Any?, lvl: Any?, env: Any?, stbl: Any?, lang: Any?, first: Any?, acc: Any?): Any? {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         when {
             !(mode == "void") -> {
                 val pad = xarLangIndent(lang, lvl)
@@ -822,7 +828,7 @@ fun xarJsSwitchLabels(keys: Any?, pad: Any?, lang: Any?, acc: Any?): Any? {
 // Emit JS/TS `switch` cases, dropping unreachable clauses after `else`/`t` so JS `default:` semantics
 // match Alien's ordered dispatch.
 fun xarRenderJsSwitch(clauses: Any?, mode: Any?, lvl: Any?, env: Any?, stbl: Any?, lang: Any?, hasDef: Any?, acc: Any?): Any? {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         val acc2 = if (!(hasDef != null) && mode == "ret") Pair(xarLangIndent(lang, lvl) + "default: {\n" + xarLangIndent(lang, lvl + 1L) + "return null;\n" + xarLangIndent(lang, lvl) + "}\n", acc) else acc
         return bytesConcat(reverse(acc2))
     } else {
@@ -886,26 +892,32 @@ fun xarPyCaseNoNumKeysP(ks: Any?): Any? {
 }
 
 fun xarPyCaseMatchSafeP(clauses: Any?): Any? {
-    if (clauses == null) {
-        return true
-    } else {
-        val cl = clauses.first
-        if (!pairp(cl)) {
+    when {
+        clauses == null -> {
+            return true
+        }
+        !pairp(clauses) -> {
             return null
-        } else {
-            val kpat = cl.first
-            when {
-                xarCaseDefaultP(kpat) != null -> {
-                    return clauses.second == null
-                }
-                kpat == null -> {
-                    return null
-                }
-                pairp(kpat) -> {
-                    return (xarPyCaseNoNumKeysP(kpat) != null && xarPyCaseMatchSafeP(clauses.second) != null)
-                }
-                else -> {
-                    return (xarPyCaseNoNumKeyP(kpat) != null && xarPyCaseMatchSafeP(clauses.second) != null)
+        }
+        else -> {
+            val cl = clauses.first
+            if (!pairp(cl)) {
+                return null
+            } else {
+                val kpat = cl.first
+                when {
+                    xarCaseDefaultP(kpat) != null -> {
+                        return clauses.second == null
+                    }
+                    kpat == null -> {
+                        return null
+                    }
+                    pairp(kpat) -> {
+                        return (xarPyCaseNoNumKeysP(kpat) != null && xarPyCaseMatchSafeP(clauses.second) != null)
+                    }
+                    else -> {
+                        return (xarPyCaseNoNumKeyP(kpat) != null && xarPyCaseMatchSafeP(clauses.second) != null)
+                    }
                 }
             }
         }
@@ -973,7 +985,7 @@ fun xarRustLitPatList(ks: Any?, acc: Any?): Any? {
 // Emit Rust `match` arms for a literal-key `(case ...)`, appending an exhaustive `_ =>` arm when no
 // default clause exists.
 fun xarRenderRustCaseMatch(clauses: Any?, mode: Any?, lvl: Any?, env: Any?, stbl: Any?, hasElse: Any?, acc: Any?): Any? {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         val acc2 = if (!(hasElse != null)) Pair(xarIndent(lvl) + "_ => " + (if (mode == "ret") "None,\n" else "{},\n"), acc) else acc
         return bytesConcat(reverse(acc2))
     } else {

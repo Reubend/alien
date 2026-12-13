@@ -102,7 +102,7 @@
 ;; are also the only labels mov-ripr (op 17) may write.
 (def- xav-amir-rrip-raw-lbl-p (lbl (code-lbls xai-str-set)) -> bool
   (and (stringp lbl) (not (and (not (null code-lbls)) (has code-lbls lbl)))
-       (or (equal lbl "rt_has_avx2_fma") (equal lbl "rt_has_f16c") (equal lbl "rt_has_fsgsbase")
+       (or (equal lbl "rt_has_avx2_fma") (equal lbl "rt_has_f16c") (equal lbl "rt_has_sse41") (equal lbl "rt_has_fsgsbase")
            (equal lbl "rt_hash_seed") (xav-str-starts-with-p lbl "xpc_"))))
 
 ;; True when label `lbl` names code of the M4b trampolines entered only by the runtime itself (`_start`, the `m4b_*`
@@ -654,14 +654,14 @@
         e
         (xav-amir-check-bounds-loop (cdr insts) (fx+ idx 1) fn-name local-lbls fn-entries code-lbls strict-p bopts)))))
 
-;; True when `insts` contains any FMA3/F16C opcode (`215`, `216`, `225`, `226`) requiring CPU feature guard proof.
+;; True when `insts` contains any FMA3/F16C/SSE4.1 opcode (`215`, `216`, `225`, `226`, `262`) requiring CPU feature guard proof.
 (def- xav-amir-has-fpx-op-p ((insts list)) -> bool
   (cond
     ((null insts) nil)
-    ((let ((op (car (car insts)))) (or (fx= op 215) (fx= op 216) (fx= op 225) (fx= op 226))) t)
+    ((let ((op (car (car insts)))) (or (fx= op 215) (fx= op 216) (fx= op 225) (fx= op 226) (fx= op 262))) t)
     (t (xav-amir-has-fpx-op-p (cdr insts)))))
 
-;; Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`) from packed mask `rm`.
+;; Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`) from packed mask `rm`.
 (def- xav-fpx-rm-get ((rm i64) (r i64)) -> i64
   (fxand (fxshr rm (fxshl r 1)) 3))
 
@@ -717,7 +717,8 @@
       (0 st)
       (16
        (let* ((d (xav-i1 ins)) (lbl (xav-i2 ins))
-              (fid (cond ((equal lbl "rt_has_avx2_fma") 1) ((equal lbl "rt_has_f16c") 2) (t 0)))
+              (fid (cond ((equal lbl "rt_has_avx2_fma") 1) ((equal lbl "rt_has_f16c") 2)
+                         ((equal lbl "rt_has_sse41") 3) (t 0)))
               (sm1 (if (or (fx= d 4) (fx= d 5)) (map) sm)))
          (vec gm (xav-fpx-rm-set rm d fid) sm1 cc)))
       (1
@@ -822,8 +823,9 @@
            (xav-amir-fpx-wl (cdr r) iv n l2i jt-idxs (car r))))
         ((or (fx= op 5) (fx= op 6))
          (let* ((ccs (xav-i1 ins)) (k (xav-lbl-key (xav-i2 ins)))
-                (st-t (if (and (equal ccs "ne") (fx> cc0 0)) (vec (fxor (at st1 0) cc0) (at st1 1) (at st1 2) 0) st1))
-                (st-f (if (and (equal ccs "e") (fx> cc0 0)) (vec (fxor (at st1 0) cc0) (at st1 1) (at st1 2) 0) st1))
+                (gbit (if (fx> cc0 0) (fxshl 1 (fx- cc0 1)) 0))
+                (st-t (if (and (equal ccs "ne") (fx> gbit 0)) (vec (fxor (at st1 0) gbit) (at st1 1) (at st1 2) 0) st1))
+                (st-f (if (and (equal ccs "e") (fx> gbit 0)) (vec (fxor (at st1 0) gbit) (at st1 1) (at st1 2) 0) st1))
                 (r1 (xav-amir-fpx-prop (fx+ i 1) st-f states rem))
                 (r2 (if (has l2i k) (xav-amir-fpx-prop (get l2i k) st-t (car r1) (cdr r1)) r1)))
            (xav-amir-fpx-wl (cdr r2) iv n l2i jt-idxs (car r2))))
@@ -833,19 +835,19 @@
          (let ((r (xav-amir-fpx-prop (fx+ i 1) st1 states rem)))
            (xav-amir-fpx-wl (cdr r) iv n l2i jt-idxs (car r))))))))
 
-;; Scan `iv[i..n)` verifying that every `215/216` (FMA3) and `225/226` (F16C) instruction is dominated by its flag guard.
+;; Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), and `262` (SSE4.1) instruction is dominated by its flag guard.
 (def- xav-amir-fpx-check-sites ((iv vec) (states vec) (i i64) (n i64) (fn-name str)) -> (? str)
   (if (fx>= i n)
     nil
     (let* ((op (car (at iv i)))
-           (need (cond ((or (fx= op 215) (fx= op 216)) 1) ((or (fx= op 225) (fx= op 226)) 2) (t 0))))
+           (need (cond ((or (fx= op 215) (fx= op 216)) 1) ((or (fx= op 225) (fx= op 226)) 2) ((fx= op 262) 4) (t 0))))
       (if (fx= need 0)
         (xav-amir-fpx-check-sites iv states (fx+ i 1) n fn-name)
         (let* ((st (at states i)) (gm (if (null st) 0 (at st 0))))
           (if (not (fx= (fxand gm need) 0))
             (xav-amir-fpx-check-sites iv states (fx+ i 1) n fn-name)
             (cat fn-name "@" (str i) ": numeric SIMD opcode " (str op) " requires proven "
-                 (if (fx= need 1) "rt_has_avx2_fma" "rt_has_f16c")
+                 (cond ((fx= need 1) "rt_has_avx2_fma") ((fx= need 2) "rt_has_f16c") (t "rt_has_sse41"))
                  " guard or byte-grounded CPU feature evidence")))))))
 
 ;; Fill vector `v` from list `xs` starting at index `i`.

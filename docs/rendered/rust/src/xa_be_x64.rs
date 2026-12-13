@@ -675,7 +675,7 @@ pub fn xa_be_x64_rt_nogc_p(rt_name: String) -> bool {
                 ((rt_name == "rt_val_to_i64") || (rt_name == "rt_val_to_raw_i64"))
             }
             120 => {
-                (rt_name == "rt_x64_detect_avx2_fma")
+                ((rt_name == "rt_x64_detect_avx2_fma") || (rt_name == "rt_x64_detect_sse41"))
             }
             _ => {
                 None
@@ -1275,7 +1275,7 @@ pub fn xa_be_x64_rt_fixed_arity_2(rt_name: Val) -> Val {
             }
         }
         120 => {
-            if (rt_name == "rt_x64_detect_avx2_fma") {
+            if ((rt_name == "rt_x64_detect_avx2_fma") || (rt_name == "rt_x64_detect_sse41")) {
                 0
             } else {
                 -1
@@ -2075,7 +2075,7 @@ pub fn xa_be_x64_cpu_has_flag_p(args: Val) -> Val {
             if stringp(xa_air_v_op_arg1(head(args))) {
                 {
                     let f = string_downcase(xa_air_v_op_arg1(head(args)));
-                    ((f == "avx2-fma") || (f == "f16c"))
+                    ((f == "avx2-fma") || ((f == "f16c") || (f == "sse41")))
                 }
             } else {
                 None
@@ -4553,6 +4553,8 @@ fn xa_be_x64_fpx_feature(label: Val) -> Val {
         "avx2-fma"
     } else if (label == "rt_has_f16c") {
         "f16c"
+    } else if (label == "rt_has_sse41") {
+        "sse41"
     } else {
         None
     }
@@ -4792,6 +4794,8 @@ pub fn xa_be_x64_fpx_marker(op: Val, width: Val) -> Val {
         (op == "v.f16.widen") ||
         (op == "v.f16.narrow")) {
         "f16c"
+    } else if ((op == "l.ffloor") || (op == "l.fceil") || (op == "l.ftrunc")) {
+        "sse41"
     } else {
         None
     }
@@ -4883,7 +4887,19 @@ fn xa_be_x64_fpx_soft_nogc_p(nm: Val) -> Val {
                             (nm == "rt_fma_soft_v4f32") ||
                             (
                                 (nm == "rt_f16_to_f32") ||
-                                ((nm == "rt_f32_to_f16") || ((nm == "rt_f16_widen_v") || (nm == "rt_f16_narrow_v")))
+                                (
+                                    (nm == "rt_f32_to_f16") ||
+                                    (
+                                        (nm == "rt_f16_widen_v") ||
+                                        (
+                                            (nm == "rt_f16_narrow_v") ||
+                                            (
+                                                (nm == "rt_soft_f64_floor") ||
+                                                ((nm == "rt_soft_f64_ceil") || ((nm == "rt_soft_f64_trunc") || (nm == "rt_soft_f64_round")))
+                                            )
+                                        )
+                                    )
+                                )
                             )
                         )
                     )

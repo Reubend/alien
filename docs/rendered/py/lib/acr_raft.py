@@ -1516,8 +1516,7 @@ def acr_raft__replicate_rpc(rt: AcrRaft__RaftNodeRt, peer: int, round: int) -> A
         )
     else:
         prev = al_wrap((ni - 1))
-        cap = al_wrap((prev + rw.max_batch()))
-        hi = (cap if (cap < last) else last)
+        hi = (al_wrap((prev + rw.max_batch())) if (al_wrap((last - prev)) > rw.max_batch()) else last)
         return AcrRaft__RpcAppendReq(
             acr_raft__raftnodestate_term(st),
             prev,

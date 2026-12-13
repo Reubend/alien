@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 110 fns, 17 structs | 70 effectful]
+% [Alien pure view (erlang) | 112 fns, 17 structs | 70 effectful]
 % effects: spawn=4
 -module(acr_http_pool).
 -export([http_pool_default_opts/0, http_pool_new/1, http_pool_request_opts/10, http_pool_dial/4, http_pool_dial_error/4, http_pool_request_pinned/9, http_pool_request/8, http_pool_stats/1, http_pool_close/1, http_pool_req_opts_default/1, http_pool_request_pinned_ex/9]).
@@ -230,17 +230,32 @@ str_lt_loop(A, B, I, Na, Nb) ->
         end
     end.
 
+%% Reverse-prepend a prefix of (key-str . sym) pairs onto tail in O(1) stack.
+% local
+% -spec rev_sym_onto(list({string(), atom()}), list({string(), atom()})) -> list({string(), atom()}).
+rev_sym_onto(Pre, Tail) ->
+    case (Pre =:= nil orelse Pre =:= []) of
+        true -> Tail;
+        false -> rev_sym_onto(al_cdr(Pre), al_cons(al_car(Pre), Tail))
+    end.
+
+%% Tail-recursive insertion of (cons key-str sym) into a sorted list ascending by key-str (O(1) stack).
+% local
+% -spec insert_sym_key_loop({string(), atom()}, list({string(), atom()}), list({string(), atom()})) -> list({string(), atom()}).
+insert_sym_key_loop(Item, Xs, Pre) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> rev_sym_onto(Pre, [Item]);
+        false -> case al_truthy(str_lt_loop(al_car(Item), al_car(al_car(Xs)), 0, al_len(al_car(Item)), al_len(al_car(al_car(Xs))))) of
+            true -> rev_sym_onto(Pre, al_cons(Item, Xs));
+            false -> insert_sym_key_loop(Item, al_cdr(Xs), al_cons(al_car(Xs), Pre))
+        end
+    end.
+
 %% Insert (cons key-str sym) into a sorted list ascending by key-str.
 % local
 % -spec insert_sym_key({string(), atom()}, list({string(), atom()})) -> list({string(), atom()}).
 insert_sym_key(Item, Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> [Item];
-        false -> case al_truthy(str_lt_loop(al_car(Item), al_car(al_car(Xs)), 0, al_len(al_car(Item)), al_len(al_car(al_car(Xs))))) of
-            true -> al_cons(Item, Xs);
-            false -> al_cons(al_car(Xs), insert_sym_key(Item, al_cdr(Xs)))
-        end
-    end.
+    insert_sym_key_loop(Item, Xs, nil).
 
 %% Sort symbol keys deterministically by their string names.
 % local

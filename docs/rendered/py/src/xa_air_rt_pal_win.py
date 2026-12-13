@@ -144,6 +144,43 @@ def xa_air_rt_pal_win_core():
                     [sym("and"), [sym("=="), sym("no_avx"), 0], [sym("=="), sym("no_fma"), 0]],
                     [sym("call-void"), "rt_x64_detect_avx2_fma"]
                 ],
+                [
+                    sym("let"),
+                    [
+                        [
+                            sym("n_s41"),
+                            sym("i64"),
+                            [
+                                sym("zext"),
+                                sym("i64"),
+                                [
+                                    sym("trunc"),
+                                    sym("i32"),
+                                    [
+                                        sym("call-ext-raw"),
+                                        "GetEnvironmentVariableA",
+                                        0,
+                                        [sym("+"), [sym("val->i64"), [sym("data"), "rt_d_pal_no_sse41"]], 14],
+                                        [sym("ptr->i64"), sym("buf")],
+                                        4
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ],
+                    [
+                        sym("if"),
+                        [
+                            sym("not"),
+                            [
+                                sym("and"),
+                                [sym("=="), sym("n_s41"), 1],
+                                [sym("=="), [sym("zext"), sym("i64"), [sym("load"), sym("i8"), sym("buf"), 0]], 49]
+                            ]
+                        ],
+                        [sym("call-void"), "rt_x64_detect_sse41"]
+                    ]
+                ],
                 [sym("ret")]
             ]
         ],

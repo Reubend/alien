@@ -2483,7 +2483,8 @@ def xcb_rt_extra_arg_p(name: str) -> bool:
 def xcb_rt_call(c: XaiCfgMap, st, name: str, idx: int):
     where = xcb_where(c, idx)
     c0 = xcb_rt_self_check(c, st, name, idx)
-    base_args = xcb_arg_avs(st)
+    wrs_p = al_equal(name, "rt_x64_wr_slow")
+    base_args = ([xcb_reg(st, 10)] if al_truthy(wrs_p) else xcb_arg_avs(st))
     site = (c.get("fn") + "@" + str(idx))
     c1, args = (
     (lambda ce, a6: (ce, append(base_args, [a6])))(*(xcb_tc_path_load(c0, st, 512, where)))
@@ -2499,10 +2500,10 @@ def xcb_rt_call(c: XaiCfgMap, st, name: str, idx: int):
         gset0, gclr, xset, xclr = xav_call_clobber_masks(name, c.get("rt"), {})
         kind = xct_rt_kind(name)
         gset = ((gset0 | 4038) if (al_equal(kind, "unbox") or al_equal(kind, "box")) else gset0)
-        st2 = xcb_clobber(xcb_clobber(xcb_drop_tc_words(st), gset, 0, 0), xset, 16, 0)
+        st2 = xcb_clobber(xcb_clobber((st if al_truthy(wrs_p) else xcb_drop_tc_words(st)), gset, 0, 0), xset, 16, 0)
         c3, st3 = xcb_rt_unk_write(c2, st2, name, args, where)
         c4, st4, r4 = xcb_rt_consume(c3, st3, name, args, r, site, where)
-        return (c4, xcb_drop_sv(xcb_kill_below_sp(xcb_set_flags(xcb_set(st4, 0, r4), True, None), xcb_sp(st4))))
+        return (c4, xcb_drop_sv(xcb_kill_below_sp(xcb_set_flags(xcb_set(st4, (10 if al_truthy(wrs_p) else 0), r4), True, None), xcb_sp(st4))))
 
 # x86-64 runtime helpers read the TCB address back from the self-pointer word gs:[0] for every indexed thread-context
 # access (GC root scans included), so a helper called after a store that may have overwritten that word ("tcself"

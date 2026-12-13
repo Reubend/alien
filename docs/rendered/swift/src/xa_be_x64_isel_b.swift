@@ -952,8 +952,16 @@ func xaBeX64EmitCpuHas(_ d0Xloc: Any?, _ args: Any?, _ fr: Any?, _ st: Any?) -> 
     let a0 = (pairp(args) ? args.0 : nil)
     let raw = ((a0 != nil && stringp(xaAirVOpArg1(a0))) ? stringDowncase(xaAirVOpArg1(a0)) : "")
     let dg = xaBeX64OpGprId(d0Xloc)
-    if (raw == "avx2-fma" || raw == "f16c") {
-        let label = (raw == "f16c" ? "rt_has_f16c" : "rt_has_avx2_fma")
+    if (raw == "avx2-fma" || raw == "f16c" || raw == "sse41") {
+        let label = ({
+            if raw == "f16c" {
+                return "rt_has_f16c"
+            } else if raw == "sse41" {
+                return "rt_has_sse41"
+            } else {
+                return "rt_has_avx2_fma"
+            }
+        }())
         if dg >= 0 {
             return xaBeX64Emit([16, dg, label], st)
         } else {
@@ -963,6 +971,8 @@ func xaBeX64EmitCpuHas(_ d0Xloc: Any?, _ args: Any?, _ fr: Any?, _ st: Any?) -> 
         }
     } else if raw == "sse2" {
         return xaBeX64EmitCpuidBit(1, 0, 2, 67108864, nil, d0Xloc, fr, st)
+    } else if raw == "sse4.1" {
+        return xaBeX64EmitCpuidBit(1, 0, 1, 524288, nil, d0Xloc, fr, st)
     } else if raw == "sse4.2" {
         return xaBeX64EmitCpuidBit(1, 0, 1, 1048576, nil, d0Xloc, fr, st)
     } else if raw == "popcnt" {

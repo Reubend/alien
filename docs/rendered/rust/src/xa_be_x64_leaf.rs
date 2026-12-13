@@ -501,7 +501,7 @@ pub fn xa_be_x64_leaf_mins_ok_p_opts(ins: Val, lm: Val, win64_p: Val) -> Val {
         } else {
             None
         }
-    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 262]))) {
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195]))) {
         if al_truthy(&(xa_be_x64_leaf_xmm_ok_p(nth(1, ins), win64_p))) {
             xa_be_x64_leaf_xmm_ok_p(nth(2, ins), win64_p)
         } else {
@@ -667,8 +667,7 @@ pub fn xa_be_x64_leaf_flags_dead_p(xs: Val, live: Val, tails: Val, seen: Val) ->
         141,
         145,
         148,
-        163,
-        262
+        163
     ]))) {
         xa_be_x64_leaf_flags_dead_p(tail(xs), xa_be_x64_leaf_minus(live, xa_be_x64_leaf_flags_def(head(xs)), None), tails, seen)
     } else {
@@ -710,8 +709,7 @@ pub fn xa_be_x64_leaf_reads_reg_p(ins: Val, r: Val) -> Val {
         184,
         185,
         191,
-        195,
-        262
+        195
     ]))) {
         None
     } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![1, 2, 14, 38, 56, 77, 79, 92, 95, 114, 135, 143, 245, 261]))) {
@@ -4380,7 +4378,7 @@ fn xa_be_x64_fpx_rewrite(is: Val, fn_: Val, blk: Val, flags: Val, n: Val, rev: V
         let w = xa_be_x64_fpx_width(ins);
         let marker = xa_be_x64_fpx_marker(op, w);
         if al_truthy(&(marker)) {
-            let r = xa_be_x64_fpx_split(ins, marker, fn_, n, blk, rev, out, al_at(flags, (if (marker == "f16c") { 1 } else { 0 })));
+            let r = xa_be_x64_fpx_split(ins, marker, fn_, n, blk, rev, out, al_at(flags, (if (marker == "f16c") { 1 } else { (if (marker == "sse41") { 2 } else { 0 }) })));
             xa_be_x64_fpx_rewrite(tail(is), fn_, al_at(r, 0), flags, al_at(r, 1), None, al_at(r, 2))
         } else if ((w > 0) && (w < 16)) {
             let r = xa_be_x64_fpx_scalarize(ins, fn_, n);
@@ -4412,8 +4410,8 @@ fn xa_be_x64_fpx_defs(bs: Val, b: Val, i: Val, defs: Val, mask: Val) -> Val {
             } else {
                 defs
             };
-            let bit = (if (marker == "f16c") { 2 } else { (if (al_truthy(&(marker)) || ((w > 0) && (w < 16))) { 1 } else { (if ((op == "l.cpu.has") && al_truthy(&(xa_be_x64_cpu_has_flag_p(xa_air_inst_args(in_))))) { 4 } else { 0 }) }) });
-            xa_be_x64_fpx_defs(bs, b, al_wrap((i + 1)), d, (mask | (bit & (mask | 7))))
+            let bit = (if (marker == "f16c") { 2 } else { (if (marker == "sse41") { 8 } else { (if (al_truthy(&(marker)) || ((w > 0) && (w < 16))) { 1 } else { (if ((op == "l.cpu.has") && al_truthy(&(xa_be_x64_cpu_has_flag_p(xa_air_inst_args(in_))))) { 4 } else { 0 }) }) }) });
+            xa_be_x64_fpx_defs(bs, b, al_wrap((i + 1)), d, (mask | (bit & (mask | 15))))
         }
     }
 }
@@ -4911,7 +4909,16 @@ fn xa_be_x64_fpx_op_interesting_p(op0: Val) -> Val {
                     (
                         (
                             (c2 == 102) &&
-                            ((op == "l.fma") || ((op == "l.fmsub") || ((op == "l.f16.widen") || (op == "l.f16.narrow"))))
+                            (
+                                (op == "l.fma") ||
+                                (
+                                    (op == "l.fmsub") ||
+                                    (
+                                        (op == "l.f16.widen") ||
+                                        ((op == "l.f16.narrow") || ((op == "l.ffloor") || ((op == "l.fceil") || (op == "l.ftrunc"))))
+                                    )
+                                )
+                            )
                         ) ||
                         (((c2 == 99) && (op == "l.cpu.has")) || ((c2 == 115) && (op == "l.sym.addr")))
                     )
@@ -4960,7 +4967,7 @@ pub fn xa_be_x64_legalize_fpx(orig: Val, p: Val, runtime: Val) -> Val {
         let fn_ = xa_be_x64_fpx_fold(orig);
         let bs = xa_air_fn_blocks(fn_);
         let d = xa_be_x64_fpx_defs(bs, 0, 0, None, 0);
-        let mask = (tail(d) & 3);
+        let mask = (tail(d) & 11);
         let r = xa_be_x64_fpx_summary(fn_, d, runtime);
         let nm = xa_air_fn_name(fn_);
         let fp = (if (al_truthy(&(p)) || al_truthy(&(runtime))) { p } else { (if (al_truthy(&(xa_be_x64_fpx_any_private_p(al_at(r, 1)))) ||
@@ -5001,7 +5008,7 @@ pub fn xa_be_x64_legalize_fpx(orig: Val, p: Val, runtime: Val) -> Val {
         } else {
             xa_air_opt_rebuild_fn(
                 marked,
-                xa_be_x64_fpx_rewrite_blocks(bs, 0, fn_, vec!["avx2-fma", "f16c"], 1, None)
+                xa_be_x64_fpx_rewrite_blocks(bs, 0, fn_, vec!["avx2-fma", "f16c", "sse41"], 1, None)
             )
         }
     }

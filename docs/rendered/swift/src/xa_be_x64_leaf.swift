@@ -474,7 +474,7 @@ func xaBeX64LeafMinsOkPOpts(_ ins: Any?, _ lm: Any?, _ win64P: Any?) -> Any? {
     } else if op == 80 {
         return ((xaBeX64LeafRegOkPWin(nth(1, ins), win64P)) != nil &&
             (xaBeX64LeafXmmOkP(nth(2, ins), win64P)) != nil)
-    } else if (xaBeX64LeafInP(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 262])) != nil {
+    } else if (xaBeX64LeafInP(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195])) != nil {
         return ((xaBeX64LeafXmmOkP(nth(1, ins), win64P)) != nil &&
             (xaBeX64LeafXmmOkP(nth(2, ins), win64P)) != nil)
     } else {
@@ -644,8 +644,7 @@ func xaBeX64LeafFlagsDeadP(_ xs: Any?, _ live: Any?, _ tails: Any?, _ seen: Any?
             141,
             145,
             148,
-            163,
-            262
+            163
         ]
     )) != nil {
         return xaBeX64LeafFlagsDeadP(xs.1, xaBeX64LeafMinus(live, xaBeX64LeafFlagsDef(xs.0), nil), tails, seen)
@@ -690,8 +689,7 @@ func xaBeX64LeafReadsRegP(_ ins: Any?, _ r: Any?) -> Any? {
             184,
             185,
             191,
-            195,
-            262
+            195
         ]
     )) != nil {
         return nil
@@ -4388,7 +4386,24 @@ private func xaBeX64FpxRewrite(_ `is`: Any?, _ fn: Any?, _ blk: Any?, _ flags: A
         let w = xaBeX64FpxWidth(ins)
         let marker = xaBeX64FpxMarker(op, w)
         if marker != nil {
-            let r = xaBeX64FpxSplit(ins, marker, fn, n, blk, rev, out, flags[Int((marker == "f16c" ? 1 : 0))])
+            let r = xaBeX64FpxSplit(
+                ins,
+                marker,
+                fn,
+                n,
+                blk,
+                rev,
+                out,
+                flags[Int(({
+                    if marker == "f16c" {
+                        return 1
+                    } else if marker == "sse41" {
+                        return 2
+                    } else {
+                        return 0
+                    }
+                }()))]
+            )
             return xaBeX64FpxRewrite(`is`.1, fn, r[0], flags, r[1], nil, r[2])
         } else if (w > 0 && w < 16) {
             let r = xaBeX64FpxScalarize(ins, fn, n)
@@ -4418,6 +4433,8 @@ private func xaBeX64FpxDefs(_ bs: Any?, _ b: Any?, _ i: Any?, _ defs: Any?, _ ma
             let bit = ({
                 if marker == "f16c" {
                     return 2
+                } else if marker == "sse41" {
+                    return 8
                 } else if (marker != nil || (w > 0 && w < 16)) {
                     return 1
                 } else if (op == "l.cpu.has" && xaBeX64CpuHasFlagP(xaAirInstArgs(`in`)) != nil) {
@@ -4426,7 +4443,7 @@ private func xaBeX64FpxDefs(_ bs: Any?, _ b: Any?, _ i: Any?, _ defs: Any?, _ ma
                     return 0
                 }
             }())
-            return xaBeX64FpxDefs(bs, b, i + 1, d, mask | (bit & (mask | 7)))
+            return xaBeX64FpxDefs(bs, b, i + 1, d, mask | (bit & (mask | 15)))
         }
     }
 }
@@ -4833,7 +4850,14 @@ private func xaBeX64FpxOpInterestingP(_ op0: Any?) -> Any? {
             let c2 = charCodeAt(op, 2)
             return ((c0 == 118 && c2 == 102 && (op == "v.fma" || op == "v.f16.widen" || op == "v.f16.narrow")) ||
                 (c0 == 108 &&
-                    ((c2 == 102 && (op == "l.fma" || op == "l.fmsub" || op == "l.f16.widen" || op == "l.f16.narrow")) ||
+                    ((c2 == 102 &&
+                            (op == "l.fma" ||
+                                op == "l.fmsub" ||
+                                op == "l.f16.widen" ||
+                                op == "l.f16.narrow" ||
+                                op == "l.ffloor" ||
+                                op == "l.fceil" ||
+                                op == "l.ftrunc")) ||
                         (c2 == 99 && op == "l.cpu.has") ||
                         (c2 == 115 && op == "l.sym.addr"))))
         }()))
@@ -4872,7 +4896,7 @@ func xaBeX64LegalizeFpx(_ orig: Any?, _ p: Any?, _ runtime: Any?) -> Any? {
         let fn = xaBeX64FpxFold(orig)
         let bs = xaAirFnBlocks(fn)
         let d = xaBeX64FpxDefs(bs, 0, 0, nil, 0)
-        let mask = d.1 & 3
+        let mask = d.1 & 11
         let r = xaBeX64FpxSummary(fn, d, runtime)
         let nm = xaAirFnName(fn)
         let fp = ({
@@ -4909,7 +4933,10 @@ func xaBeX64LegalizeFpx(_ orig: Any?, _ p: Any?, _ runtime: Any?) -> Any? {
         if mask == 0 {
             return marked
         } else {
-            return xaAirOptRebuildFn(marked, xaBeX64FpxRewriteBlocks(bs, 0, fn, ["avx2-fma", "f16c"], 1, nil))
+            return xaAirOptRebuildFn(
+                marked,
+                xaBeX64FpxRewriteBlocks(bs, 0, fn, ["avx2-fma", "f16c", "sse41"], 1, nil)
+            )
         }
     }
 }

@@ -513,10 +513,7 @@ fun xaBeX64LeafMinsOkPOpts(ins: Any?, lm: Any?, win64P: Any?): Any? {
             return ((xaBeX64LeafRegOkPWin(nth(1L, ins), win64P)) != null &&
                 (xaBeX64LeafXmmOkP(nth(2L, ins), win64P)) != null)
         }
-        (xaBeX64LeafInP(
-            op,
-            listOf(83L, 86L, 87L, 88L, 89L, 90L, 91L, 94L, 152L, 168L, 184L, 185L, 195L, 262L)
-        )) != null -> {
+        (xaBeX64LeafInP(op, listOf(83L, 86L, 87L, 88L, 89L, 90L, 91L, 94L, 152L, 168L, 184L, 185L, 195L))) != null -> {
             return ((xaBeX64LeafXmmOkP(nth(1L, ins), win64P)) != null &&
                 (xaBeX64LeafXmmOkP(nth(2L, ins), win64P)) != null)
         }
@@ -670,7 +667,7 @@ fun xaBeX64LeafFlagsDeadP(xs: Any?, live: Any?, tails: Any?, seen: Any?): Any? {
                 31L, 32L, 33L, 34L, 35L, 36L, 37L, 51L, 191L, 56L, 57L, 58L, 61L, 62L, 67L,
                 69L, 77L, 78L, 79L, 80L, 83L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 94L, 152L,
                 168L, 184L, 185L, 189L, 195L, 137L, 183L, 138L, 207L, 139L, 141L, 145L,
-                148L, 163L, 262L
+                148L, 163L
             )
         )) != null -> {
             return xaBeX64LeafFlagsDeadP(
@@ -702,7 +699,7 @@ fun xaBeX64LeafReadsRegP(ins: Any?, r: Any?): Any? {
             op,
             listOf(
                 0L, 4L, 5L, 6L, 7L, 8L, 16L, 51L, 80L, 83L, 86L, 87L, 88L, 89L, 90L, 91L,
-                94L, 116L, 117L, 152L, 168L, 184L, 185L, 191L, 195L, 262L
+                94L, 116L, 117L, 152L, 168L, 184L, 185L, 191L, 195L
             )
         )) != null -> {
             return null
@@ -5179,7 +5176,19 @@ private fun xaBeX64FpxRewrite(`is`: Any?, fn: Any?, blk: Any?, flags: Any?, n: A
                     blk,
                     rev,
                     out,
-                    flags[(if (marker == "f16c") 1L else 0L).toInt()]
+                    flags[(run {
+                        when {
+                            marker == "f16c" -> {
+                                1L
+                            }
+                            marker == "sse41" -> {
+                                2L
+                            }
+                            else -> {
+                                0L
+                            }
+                        }
+                    }).toInt()]
                 )
                 return xaBeX64FpxRewrite(`is`.second, fn, r[0], flags, r[1], null, r[2])
             }
@@ -5216,6 +5225,9 @@ private fun xaBeX64FpxDefs(bs: Any?, b: Any?, i: Any?, defs: Any?, mask: Any?): 
                     marker == "f16c" -> {
                         2L
                     }
+                    marker == "sse41" -> {
+                        8L
+                    }
                     (marker != null || (w > 0L && w < 16L)) -> {
                         1L
                     }
@@ -5227,7 +5239,7 @@ private fun xaBeX64FpxDefs(bs: Any?, b: Any?, i: Any?, defs: Any?, mask: Any?): 
                     }
                 }
             }
-            return xaBeX64FpxDefs(bs, b, i + 1L, d, mask or (bit and (mask or 7L)))
+            return xaBeX64FpxDefs(bs, b, i + 1L, d, mask or (bit and (mask or 15L)))
         }
     }
 }
@@ -5677,7 +5689,13 @@ private fun xaBeX64FpxOpInterestingP(op0: Any?): Any? {
             ((c0 == 118L && c2 == 102L && (op == "v.fma" || op == "v.f16.widen" || op == "v.f16.narrow")) ||
                 (c0 == 108L &&
                     ((c2 == 102L &&
-                            (op == "l.fma" || op == "l.fmsub" || op == "l.f16.widen" || op == "l.f16.narrow")) ||
+                            (op == "l.fma" ||
+                                op == "l.fmsub" ||
+                                op == "l.f16.widen" ||
+                                op == "l.f16.narrow" ||
+                                op == "l.ffloor" ||
+                                op == "l.fceil" ||
+                                op == "l.ftrunc")) ||
                         (c2 == 99L && op == "l.cpu.has") ||
                         (c2 == 115L && op == "l.sym.addr"))))
         })
@@ -5722,7 +5740,7 @@ fun xaBeX64LegalizeFpx(orig: Any?, p: Any?, runtime: Any?): Any? {
         val fn = xaBeX64FpxFold(orig)
         val bs = xaAirFnBlocks(fn)
         val d = xaBeX64FpxDefs(bs, 0L, 0L, null, 0L)
-        val mask = d.second and 3L
+        val mask = d.second and 11L
         val r = xaBeX64FpxSummary(fn, d, runtime)
         val nm = xaAirFnName(fn)
         val fp = run {
@@ -5765,7 +5783,7 @@ fun xaBeX64LegalizeFpx(orig: Any?, p: Any?, runtime: Any?): Any? {
         } else {
             return xaAirOptRebuildFn(
                 marked,
-                xaBeX64FpxRewriteBlocks(bs, 0L, fn, listOf("avx2-fma", "f16c"), 1L, null)
+                xaBeX64FpxRewriteBlocks(bs, 0L, fn, listOf("avx2-fma", "f16c", "sse41"), 1L, null)
             )
         }
     }

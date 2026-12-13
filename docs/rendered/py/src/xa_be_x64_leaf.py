@@ -489,7 +489,7 @@ def xa_be_x64_leaf_mins_ok_p_opts(ins, lm, win64_p):
             if al_truthy(xa_be_x64_leaf_reg_ok_p_win(nth(1, ins), win64_p))
             else None
         )
-    elif al_truthy(xa_be_x64_leaf_in_p(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 262])):
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195])):
         return (
             xa_be_x64_leaf_xmm_ok_p(nth(2, ins), win64_p)
             if al_truthy(xa_be_x64_leaf_xmm_ok_p(nth(1, ins), win64_p))
@@ -640,8 +640,7 @@ def xa_be_x64_leaf_flags_dead_p(xs, live, tails, seen):
         141,
         145,
         148,
-        163,
-        262
+        163
     ])):
         return xa_be_x64_leaf_flags_dead_p(tail(xs), xa_be_x64_leaf_minus(live, xa_be_x64_leaf_flags_def(head(xs)), None), tails, seen)
     else:
@@ -681,8 +680,7 @@ def xa_be_x64_leaf_reads_reg_p(ins, r):
         184,
         185,
         191,
-        195,
-        262
+        195
     ])):
         return None
     elif al_truthy(xa_be_x64_leaf_in_p(op, [1, 2, 14, 38, 56, 77, 79, 92, 95, 114, 135, 143, 245, 261])):
@@ -3922,7 +3920,7 @@ def xa_be_x64_fpx_rewrite(is_, fn, blk, flags, n, rev, out):
         w = xa_be_x64_fpx_width(ins)
         marker = xa_be_x64_fpx_marker(op, w)
         if al_truthy(marker):
-            r = xa_be_x64_fpx_split(ins, marker, fn, n, blk, rev, out, al_at(flags, (1 if al_equal(marker, "f16c") else 0)))
+            r = xa_be_x64_fpx_split(ins, marker, fn, n, blk, rev, out, al_at(flags, (1 if al_equal(marker, "f16c") else (2 if al_equal(marker, "sse41") else 0))))
             return xa_be_x64_fpx_rewrite(tail(is_), fn, al_at(r, 0), flags, al_at(r, 1), None, al_at(r, 2))
         elif ((w > 0) and (w < 16)):
             r = xa_be_x64_fpx_scalarize(ins, fn, n)
@@ -3951,8 +3949,8 @@ def xa_be_x64_fpx_defs(bs, b, i, defs, mask):
                 if (al_equal(op, "l.ne") or al_equal(op, "l.eq") or al_equal(op, "l.cpu.has"))
                 else defs
             )
-            bit = (2 if al_equal(marker, "f16c") else (1 if (al_truthy(marker) or ((w > 0) and (w < 16))) else (4 if (al_equal(op, "l.cpu.has") and al_truthy(xa_be_x64_cpu_has_flag_p(xa_air_inst_args(in_)))) else 0)))
-            return xa_be_x64_fpx_defs(bs, b, al_wrap((i + 1)), d, (mask | (bit & (mask | 7))))
+            bit = (2 if al_equal(marker, "f16c") else (8 if al_equal(marker, "sse41") else (1 if (al_truthy(marker) or ((w > 0) and (w < 16))) else (4 if (al_equal(op, "l.cpu.has") and al_truthy(xa_be_x64_cpu_has_flag_p(xa_air_inst_args(in_)))) else 0))))
+            return xa_be_x64_fpx_defs(bs, b, al_wrap((i + 1)), d, (mask | (bit & (mask | 15))))
 
 # Is this SSA operand the result of the canonical AVX2/FMA flag read?
 # local
@@ -4398,7 +4396,16 @@ def xa_be_x64_fpx_op_interesting_p(op0):
                                 al_bool(al_num_eq(c2, 102)) and
                                 (
                                     al_equal(op, "l.fma") or
-                                    (al_equal(op, "l.fmsub") or (al_equal(op, "l.f16.widen") or al_equal(op, "l.f16.narrow")))
+                                    (
+                                        al_equal(op, "l.fmsub") or
+                                        (
+                                            al_equal(op, "l.f16.widen") or
+                                            (
+                                                al_equal(op, "l.f16.narrow") or
+                                                (al_equal(op, "l.ffloor") or (al_equal(op, "l.fceil") or al_equal(op, "l.ftrunc")))
+                                            )
+                                        )
+                                    )
                                 )
                             ) or
                             (
@@ -4446,7 +4453,7 @@ def xa_be_x64_legalize_fpx(orig, p, runtime):
         fn = xa_be_x64_fpx_fold(orig)
         bs = xa_air_fn_blocks(fn)
         d = xa_be_x64_fpx_defs(bs, 0, 0, None, 0)
-        mask = (tail(d) & 3)
+        mask = (tail(d) & 11)
         r = xa_be_x64_fpx_summary(fn, d, runtime)
         nm = xa_air_fn_name(fn)
         fp = (p if (al_truthy(p) or al_truthy(runtime)) else (xa_be_x64_fpx_user_table() if (al_truthy(xa_be_x64_fpx_any_private_p(al_at(r, 1))) or
@@ -4480,7 +4487,7 @@ def xa_be_x64_legalize_fpx(orig, p, runtime):
         else:
             return xa_air_opt_rebuild_fn(
                 marked,
-                xa_be_x64_fpx_rewrite_blocks(bs, 0, fn, ["avx2-fma", "f16c"], 1, None)
+                xa_be_x64_fpx_rewrite_blocks(bs, 0, fn, ["avx2-fma", "f16c", "sse41"], 1, None)
             )
 
 # Lower a scalar `l.fma` / `l.fmsub` instruction `ins` (the lower-blk-insts fast path), with the block codegen

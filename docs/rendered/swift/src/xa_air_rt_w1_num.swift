@@ -5230,6 +5230,75 @@ private func xaAirRtW1nFpxBuiltins() -> Any? {
         ],
         [
             "routine",
+            "rt_soft_f64_round",
+            [["x", "f64"], ["mode", "i64"]],
+            "->",
+            ["f64"],
+            ["attrs", "noguard"],
+            [
+                "let*",
+                [
+                    ["bx", "i64", ["f64->bits", "x"]],
+                    ["exp", "i64", ["and", ["shr", "bx", 52], 2047]],
+                    ["frac", "i64", ["and", "bx", 4503599627370495]]
+                ],
+                [
+                    "if",
+                    ["==", "exp", 2047],
+                    ["ret", ["if", ["!=", "frac", 0], ["bits->f64", ["or", "bx", 2251799813685248]], "x"]]
+                ],
+                ["if", ["or", [">=", "exp", 1075], ["and", ["==", "exp", 0], ["==", "frac", 0]]], ["ret", "x"]],
+                [
+                    "let*",
+                    [
+                        ["sgn", "i64", ["and", "bx", ["shl", 1, 63]]],
+                        ["m", "f64", ["bits->f64", ["or", "sgn", ["shl", 1075, 52]]]],
+                        ["r", "f64", ["fsub", ["fadd", "x", "m"], "m"]],
+                        ["down", "b1", ["or", ["==", "mode", 0], ["and", ["==", "mode", 2], ["==", "sgn", 0]]]],
+                        [
+                            "res",
+                            "f64",
+                            [
+                                "if",
+                                "down",
+                                ["if", ["f>", "r", "x"], ["fsub", "r", ["f", 1.0]], "r"],
+                                ["if", ["f<", "r", "x"], ["fadd", "r", ["f", 1.0]], "r"]
+                            ]
+                        ]
+                    ],
+                    ["ret", ["bits->f64", ["or", ["f64->bits", "res"], "sgn"]]]
+                ]
+            ]
+        ],
+        [
+            "routine",
+            "rt_soft_f64_floor",
+            [["x", "f64"]],
+            "->",
+            ["f64"],
+            ["attrs", "noguard"],
+            ["tailcall", "rt_soft_f64_round", "x", 0]
+        ],
+        [
+            "routine",
+            "rt_soft_f64_ceil",
+            [["x", "f64"]],
+            "->",
+            ["f64"],
+            ["attrs", "noguard"],
+            ["tailcall", "rt_soft_f64_round", "x", 1]
+        ],
+        [
+            "routine",
+            "rt_soft_f64_trunc",
+            [["x", "f64"]],
+            "->",
+            ["f64"],
+            ["attrs", "noguard"],
+            ["tailcall", "rt_soft_f64_round", "x", 2]
+        ],
+        [
+            "routine",
             "rt_b_f32_to_f16_bits",
             [["x", "val"]],
             "->",

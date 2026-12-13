@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 73 fns, 8 structs | 0 effectful]
+% [Alien pure view (erlang) | 74 fns, 8 structs | 0 effectful]
 -module(acr_h2_hpack).
--export([acr_h2_preface/0, read_u24_be/2, read_u32_be/2, read_u31_be/2, parse_dec/1, fx_min/2, fx_max/2, acr_h2_encode_frame/4, validate_h2_frame/1, acr_h2_frame_settings/1, acr_h2_frame_settings_ack/0, acr_h2_frame_ping/2, acr_h2_frame_goaway/3, acr_h2_frame_rst_stream/2, acr_h2_frame_window_update/2, strip_data_padding/2, strip_headers_envelope/2, parse_settings_loop/4, acr_h2_hpack_int_encode/3, hpack_int_decode/3, acr_h2_huffman_encode/1, acr_h2_huffman_decode/1, acr_h2_hpack_new/1, acr_h2_hpack_set_max_size/2, acr_h2_hpack_set_proto_max/2, acr_h2_hpack_encode/3, acr_h2_max_header_list/0, hpack_decode_block/2, acr_h2_default_max_body/0, acr_h2_max_conn_buffer/0, acr_h2_max_pending_ctl/0, acr_h2_max_ctl_frames/0, acr_h2_reader_window/0]).
+-export([acr_h2_preface/0, read_u24_be/2, read_u32_be/2, read_u31_be/2, parse_dec/1, fx_min/2, fx_max/2, acr_h2_encode_frame/4, validate_h2_frame/1, acr_h2_frame_settings/1, acr_h2_frame_settings_ack/0, acr_h2_frame_ping/2, acr_h2_frame_goaway/3, acr_h2_frame_rst_stream/2, acr_h2_frame_window_update/2, strip_data_padding/2, strip_headers_envelope/2, parse_settings_for_role/5, parse_settings_loop/4, acr_h2_hpack_int_encode/3, hpack_int_decode/3, acr_h2_huffman_encode/1, acr_h2_huffman_decode/1, acr_h2_hpack_new/1, acr_h2_hpack_set_max_size/2, acr_h2_hpack_set_proto_max/2, acr_h2_hpack_encode/3, acr_h2_max_header_list/0, hpack_decode_block/2, acr_h2_default_max_body/0, acr_h2_max_conn_buffer/0, acr_h2_max_pending_ctl/0, acr_h2_max_ctl_frames/0, acr_h2_reader_window/0]).
 
 %% Decoded RFC 9113 HTTP/2 frame header and payload bytes.
 -record(h2frame, {ftype, flags, stream_id, payload}).
@@ -8,8 +8,9 @@
 %% RFC 7541 HPACK dynamic table state (newest entry at head of entries list) with cached Huffman table.
 -record(hpackctx, {entries, size, max_size, proto_max_size, huff, pending_upd, static_names}).
 
-%% Parsed SETTINGS frame values threaded across updates.
--record(h2settingsvals, {ok, err_code, hdr_tbl, init_win, max_frame, max_streams}).
+%% Parsed SETTINGS frame values threaded across updates, tracking minimum HEADER_TABLE_SIZE and
+%% peak INITIAL_WINDOW_SIZE across duplicate entries in one frame (RFC 9113 Section 6.5.3).
+-record(h2settingsvals, {ok, err_code, hdr_tbl, init_win, max_frame, max_streams, min_hdr_tbl, peak_init_win}).
 
 %% Precomputed RFC 7541 Appendix B Huffman encode/decode tables.
 -record(h2hufftable, {codes, lens, trie_left, trie_right, trie_sym}).
@@ -56,7 +57,7 @@ hpackctx_with_pending_upd(Rec, Val) -> Rec#hpackctx{pending_upd = Val}.
 hpackctx_static_names(#hpackctx{static_names = Val}) -> Val.
 hpackctx_with_static_names(Rec, Val) -> Rec#hpackctx{static_names = Val}.
 
-make_h2settingsvals(Ok, ErrCode, HdrTbl, InitWin, MaxFrame, MaxStreams) -> #h2settingsvals{ok = Ok, err_code = ErrCode, hdr_tbl = HdrTbl, init_win = InitWin, max_frame = MaxFrame, max_streams = MaxStreams}.
+make_h2settingsvals(Ok, ErrCode, HdrTbl, InitWin, MaxFrame, MaxStreams, MinHdrTbl, PeakInitWin) -> #h2settingsvals{ok = Ok, err_code = ErrCode, hdr_tbl = HdrTbl, init_win = InitWin, max_frame = MaxFrame, max_streams = MaxStreams, min_hdr_tbl = MinHdrTbl, peak_init_win = PeakInitWin}.
 h2settingsvals_p(X) -> is_record(X, h2settingsvals).
 h2settingsvals_ok(#h2settingsvals{ok = Val}) -> Val.
 h2settingsvals_with_ok(Rec, Val) -> Rec#h2settingsvals{ok = Val}.
@@ -70,6 +71,10 @@ h2settingsvals_max_frame(#h2settingsvals{max_frame = Val}) -> Val.
 h2settingsvals_with_max_frame(Rec, Val) -> Rec#h2settingsvals{max_frame = Val}.
 h2settingsvals_max_streams(#h2settingsvals{max_streams = Val}) -> Val.
 h2settingsvals_with_max_streams(Rec, Val) -> Rec#h2settingsvals{max_streams = Val}.
+h2settingsvals_min_hdr_tbl(#h2settingsvals{min_hdr_tbl = Val}) -> Val.
+h2settingsvals_with_min_hdr_tbl(Rec, Val) -> Rec#h2settingsvals{min_hdr_tbl = Val}.
+h2settingsvals_peak_init_win(#h2settingsvals{peak_init_win = Val}) -> Val.
+h2settingsvals_with_peak_init_win(Rec, Val) -> Rec#h2settingsvals{peak_init_win = Val}.
 
 make_h2hufftable(Codes, Lens, TrieLeft, TrieRight, TrieSym) -> #h2hufftable{codes = Codes, lens = Lens, trie_left = TrieLeft, trie_right = TrieRight, trie_sym = TrieSym}.
 h2hufftable_p(X) -> is_record(X, h2hufftable).
@@ -226,7 +231,17 @@ validate_h2_frame(Frame) ->
                 true -> al_cons(1, "HEADERS frame on stream 0");
                 false -> case (not al_truthy(validate_padded_payload(1, Flags, Payload))) of
                     true -> al_cons(1, "HEADERS pad/priority exceeds payload");
-                    false -> nil
+                    false -> case ((not ((Flags band 32) =:= 0)) andalso
+                        (read_u31_be(
+                            Payload,
+                            case (not ((Flags band 8) =:= 0)) of
+                                true -> 1;
+                                false -> 0
+                            end
+                        ) =:= Sid)) of
+                        true -> al_cons(1, "HEADERS stream cannot depend on itself");
+                        false -> nil
+                    end
                 end
             end;
             false -> case (Ftype =:= 2) of
@@ -234,7 +249,10 @@ validate_h2_frame(Frame) ->
                     true -> al_cons(1, "PRIORITY frame on stream 0");
                     false -> case (not (Plen =:= 5)) of
                         true -> al_cons(6, "PRIORITY frame length must be 5");
-                        false -> nil
+                        false -> case (read_u31_be(Payload, 0) =:= Sid) of
+                            true -> al_cons(1, "PRIORITY stream cannot depend on itself");
+                            false -> nil
+                        end
                     end
                 end;
                 false -> case (Ftype =:= 3) of
@@ -382,54 +400,54 @@ acr_h2_frame_rst_stream(Sid, ErrCode) ->
 acr_h2_frame_window_update(Sid, Inc) ->
     acr_h2_encode_frame(8, 0, Sid, u32_be((Inc band 2147483647))).
 
-%% Strip optional PADDED bytes from a DATA frame payload, returning "" safely if empty or truncated.
+%% Strip optional PADDED bytes from a DATA frame payload, failing closed to "" on malformed bounds.
 % -spec strip_data_padding(integer(), string()) -> string().
 strip_data_padding(Flags, Payload) ->
     case ((Flags band 8) =:= 0) of
         true -> Payload;
         false ->
             Plen = al_len(Payload),
-            case (Plen =:= 0) of
+            case (Plen < 1) of
                 true -> "";
                 false ->
                     End = al_wrap((Plen - al_at(Payload, 0))),
-                    case (End < 1) of
+                    case (End =< 1) of
                         true -> "";
                         false -> al_sub(Payload, 1, End)
                     end
             end
     end.
 
-%% Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, returning "" safely if truncated.
+%% Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, failing closed to "" on bad bounds.
 % -spec strip_headers_envelope(integer(), string()) -> string().
 strip_headers_envelope(Flags, Payload) ->
+    Plen = al_len(Payload),
     IsPadded = (not ((Flags band 8) =:= 0)),
     IsPrio = (not ((Flags band 32) =:= 0)),
-    Plen = al_len(Payload),
-    case (al_truthy(IsPadded) andalso (Plen =:= 0)) of
-        true -> "";
-        false ->
-            PadLen = case al_truthy(IsPadded) of
-                true -> al_at(Payload, 0);
-                false -> 0
-            end,
-            Start = al_wrap((case al_truthy(IsPadded) of
+    Start = al_wrap((case al_truthy(IsPadded) of
     true -> 1;
     false -> 0
 end + case al_truthy(IsPrio) of
     true -> 5;
     false -> 0
 end)),
-            End = al_wrap((Plen - PadLen)),
-            case (End < Start) of
+    case (Plen < Start) of
+        true -> "";
+        false ->
+            End = al_wrap((Plen - case al_truthy(IsPadded) of
+    true -> al_at(Payload, 0);
+    false -> 0
+end)),
+            case (End =< Start) of
                 true -> "";
                 false -> al_sub(Payload, Start, End)
             end
     end.
 
-%% Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).
-% -spec parse_settings_loop(string(), integer(), integer(), h2settingsvals()) -> h2settingsvals().
-parse_settings_loop(Payload, Off, Plen, St) ->
+%% Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
+%% When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
+% -spec parse_settings_for_role(string(), integer(), integer(), h2settingsvals(), boolean()) -> h2settingsvals().
+parse_settings_for_role(Payload, Off, Plen, St, FromServer) ->
     case (Off >= Plen) of
         true -> St;
         false ->
@@ -437,31 +455,55 @@ parse_settings_loop(Payload, Off, Plen, St) ->
             Val = read_u32_be(Payload, al_wrap((Off + 2))),
             Next = al_wrap((Off + 6)),
             case (Id =:= 1) of
-                true -> parse_settings_loop(Payload, Next, Plen, h2settingsvals_with_hdr_tbl(St, Val));
+                true -> parse_settings_for_role(
+                    Payload,
+                    Next,
+                    Plen,
+                    h2settingsvals_with_min_hdr_tbl(
+                        h2settingsvals_with_hdr_tbl(St, Val),
+                        fx_min(h2settingsvals_min_hdr_tbl(St), Val)
+                    ),
+                    FromServer
+                );
                 false -> case (Id =:= 2) of
-                    true -> case ((Val =:= 0) orelse (Val =:= 1)) of
-                        true -> parse_settings_loop(Payload, Next, Plen, St);
-                        false -> make_h2settingsvals(nil, 1, 0, 0, 0, 0)
+                    true -> case ((Val =:= 0) orelse ((not al_truthy(FromServer)) andalso (Val =:= 1))) of
+                        true -> parse_settings_for_role(Payload, Next, Plen, St, FromServer);
+                        false -> make_h2settingsvals(nil, 1, 0, 0, 0, 0, 0, 0)
                     end;
                     false -> case (Id =:= 3) of
-                        true -> parse_settings_loop(Payload, Next, Plen, h2settingsvals_with_max_streams(St, Val));
+                        true -> parse_settings_for_role(Payload, Next, Plen, h2settingsvals_with_max_streams(St, Val), FromServer);
                         false -> case (Id =:= 4) of
                             true -> case (Val > 2147483647) of
-                                true -> make_h2settingsvals(nil, 3, 0, 0, 0, 0);
-                                false -> parse_settings_loop(Payload, Next, Plen, h2settingsvals_with_init_win(St, Val))
+                                true -> make_h2settingsvals(nil, 3, 0, 0, 0, 0, 0, 0);
+                                false ->
+                                    parse_settings_for_role(
+                                        Payload,
+                                        Next,
+                                        Plen,
+                                        h2settingsvals_with_peak_init_win(
+                                            h2settingsvals_with_init_win(St, Val),
+                                            fx_max(h2settingsvals_peak_init_win(St), Val)
+                                        ),
+                                        FromServer
+                                    )
                             end;
                             false -> case (Id =:= 5) of
                                 true -> case ((Val < 16384) orelse (Val > 16777215)) of
-                                    true -> make_h2settingsvals(nil, 1, 0, 0, 0, 0);
-                                    false -> parse_settings_loop(Payload, Next, Plen, h2settingsvals_with_max_frame(St, Val))
+                                    true -> make_h2settingsvals(nil, 1, 0, 0, 0, 0, 0, 0);
+                                    false -> parse_settings_for_role(Payload, Next, Plen, h2settingsvals_with_max_frame(St, Val), FromServer)
                                 end;
-                                false -> parse_settings_loop(Payload, Next, Plen, St)
+                                false -> parse_settings_for_role(Payload, Next, Plen, St, FromServer)
                             end
                         end
                     end
                 end
             end
     end.
+
+%% Parse and validate a client SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).
+% -spec parse_settings_loop(string(), integer(), integer(), h2settingsvals()) -> h2settingsvals().
+parse_settings_loop(Payload, Off, Plen, St) ->
+    parse_settings_for_role(Payload, Off, Plen, St, nil).
 
 %% Encode continuation octets of a multi-byte HPACK integer after the prefix byte.
 % local

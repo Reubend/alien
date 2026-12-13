@@ -1961,7 +1961,8 @@ xct_rt_kind(Name) ->
                                                                                                                                     false -> case ((Name =:= "rt_w1d_vec_writable") orelse
                                                                                                                                         (Name =:= "rt_w1d_strbuf_writable") orelse
                                                                                                                                         (Name =:= "rt_w1d_in_nursery") orelse
-                                                                                                                                        (Name =:= "rt_w1d_hash_seed")) of
+                                                                                                                                        (Name =:= "rt_w1d_hash_seed") orelse
+                                                                                                                                        (Name =:= "rt_x64_wr_slow")) of
                                                                                                                                         true -> "meta0";
                                                                                                                                         false -> case (Name =:= "rt_b_fxmulhi") of
                                                                                                                                             true -> "mulhi";

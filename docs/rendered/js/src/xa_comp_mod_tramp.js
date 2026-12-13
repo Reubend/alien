@@ -36,16 +36,16 @@ function al_at(v, i) { // at: string -> byte code; negative i counts from the en
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
-/** Set up the native thread/heap and find xa-cli-main in the finished export table (optional `--` list build). */
-function xaAirM4bTrampStartPrefixIrOpts(ddP, acc) {
+/** Set up the native thread/heap and find xa-cli-main in the finished export table (optional `--` list build & SSE4.1 probe). */
+function xaAirM4bTrampStartPrefixIrOpts(ddP, sse41P, acc) {
   const __th_1 = acc;
   const __th_2 = xaAirM4bTrampStartPrefixIrA(__th_1);
-  return xaAirM4bTrampStartPrefixIrBOpts(ddP, __th_2);
+  return xaAirM4bTrampStartPrefixIrBOpts(ddP, sse41P, __th_2);
 }
 
 /** Set up the native thread/heap and find xa-cli-main in the finished export table. */
 function xaAirM4bTrampStartPrefixIr(acc) {
-  return xaAirM4bTrampStartPrefixIrOpts(true, acc);
+  return xaAirM4bTrampStartPrefixIrOpts(true, true, acc);
 }
 
 /** Segment A of `xa-air-m4b-tramp-start-prefix-ir`: emits `_start`. */
@@ -150,7 +150,7 @@ function xaAirM4bTrampStartPrefixIrA(acc) {
 }
 
 /** Segment B of `xa-air-m4b-tramp-start-prefix-ir`: continues `_start` (`.Lm4b_env_nogc` .. `.Lm4b_chk_climain`). */
-function xaAirM4bTrampStartPrefixIrBOpts(ddP, acc) {
+function xaAirM4bTrampStartPrefixIrBOpts(ddP, sse41P, acc) {
   const a0 = xaAsm(
     acc,
     movRi(7n, 0n),
@@ -215,7 +215,8 @@ function xaAirM4bTrampStartPrefixIrBOpts(ddP, acc) {
     call("rt_intern_buf"),
     movRipr("rt_val_t", 0n)
   );
-  const a1 = (al_truthy(ddP) ? xaAsm(a0, call("m4b_parse_cli_dashdash")) : a0);
+  const a0b = (al_truthy(sse41P) ? xaAsm(a0, call("m4b_detect_sse41")) : a0);
+  const a1 = (al_truthy(ddP) ? xaAsm(a0b, call("m4b_parse_cli_dashdash")) : a0b);
   return xaAsm(
     a1,
     call("xa_init_program"),
@@ -234,7 +235,7 @@ function xaAirM4bTrampStartPrefixIrBOpts(ddP, acc) {
 
 /** Default segment B of `xa-air-m4b-tramp-start-prefix-ir` including `m4b_parse_cli_dashdash`. */
 function xaAirM4bTrampStartPrefixIrB(acc) {
-  return xaAirM4bTrampStartPrefixIrBOpts(true, acc);
+  return xaAirM4bTrampStartPrefixIrBOpts(true, true, acc);
 }
 
 /** Call the custom CLI and preserve its exit status, profiling and GC-stat epilogue. */
@@ -312,12 +313,9 @@ function xaAirM4bTrampStartExitIr(acc) {
 }
 
 /** Emit M4b low-level startup/CLI helpers with optional `m4b_parse_cli_dashdash` (only needed when `cli-args` is live). */
-function xaAirM4bTrampCliHelpersIrOpts(ddP, acc) {
-  const a = (() => {
-    const __th_1 = acc;
-    const __th_2 = xaAirM4bTrampCliHelpersIrA(__th_1);
-    return xaAirM4bTrampCliHelpersIrB(__th_2);
-  })();
+function xaAirM4bTrampCliHelpersIrOpts(ddP, sse41P, acc) {
+  const a0 = xaAirM4bTrampCliHelpersIrA(acc);
+  const a = xaAirM4bTrampCliHelpersIrB((al_truthy(sse41P) ? xaRtDetectSse41Onto(a0) : a0));
   if (al_truthy(ddP)) {
     return xaAirM4bTrampCliHelpersIrC(a);
   } else {
@@ -327,7 +325,7 @@ function xaAirM4bTrampCliHelpersIrOpts(ddP, acc) {
 
 /** Emit M4b low-level startup/CLI helpers (`m4b_detect_cpu_features`, `m4b_cstr_eq/len`, `m4b_write_u64`, `m4b_print_gc_stats`, `--` parser). */
 function xaAirM4bTrampCliHelpersIr(acc) {
-  return xaAirM4bTrampCliHelpersIrOpts(true, acc);
+  return xaAirM4bTrampCliHelpersIrOpts(true, true, acc);
 }
 
 /** Emit the startup feature detector and the C-string equality helper. */
@@ -2623,11 +2621,12 @@ function xaAirM4bTrampolineIrMask(mask) {
   const crcP = al_bool((!((mask & 512n) === 0n)));
   const catchP = al_bool((!((mask & 1024n) === 0n)));
   const wrP = al_bool((!((mask & 2048n) === 0n)));
-  const a0 = xaAirM4bTrampStartPrefixIrOpts(ddP, null);
+  const sse41P = al_bool((!((mask & 4096n) === 0n)));
+  const a0 = xaAirM4bTrampStartPrefixIrOpts(ddP, sse41P, null);
   const a1 = xaAsm(a0, jcc("e", (al_truthy(cliMainP) ? ".Lm4b_exit0" : ".Lm4b_nocli")));
   const a2 = xaAirM4bTrampStartCustomIr(a1);
   const a3 = (al_truthy(cliMainP) ? a2 : xaAirM4bTrampStartGenericIr(a2));
-  const a4 = xaAirM4bTrampCliHelpersIrOpts(ddP, xaAirM4bTrampStartExitIr(a3));
+  const a4 = xaAirM4bTrampCliHelpersIrOpts(ddP, sse41P, xaAirM4bTrampStartExitIr(a3));
   const a5 = (al_truthy(cliMainP) ? a4 : xaAirM4bTrampCliCallIr(a4));
   const a6 = xaAirM4bTrampCloIrShaken(a5, null, gcP, tguardP, cvecP, wrP);
   const a7 = (al_truthy(tryP) ? xaAirM4bTrampTryUnwindIr(a6) : (al_truthy(catchP) ? xaAirM4bTrampCatchOnlyIrTd(a6, null) : a6));
@@ -2645,7 +2644,7 @@ function xaAirM4bTrampolineIrMask(mask) {
 
 /** Assemble the startup path, leaving out the generic dispatcher only for a proven custom CLI export. */
 function xaAirM4bTrampolineIrOpts(cliMainP) {
-  return xaAirM4bTrampolineIrMask((al_truthy(cliMainP) ? 3071n : 3070n));
+  return xaAirM4bTrampolineIrMask((al_truthy(cliMainP) ? 7167n : 7166n));
 }
 
 /** General-purpose trampoline layout used by JIT hosts and by template/self-test tooling. */

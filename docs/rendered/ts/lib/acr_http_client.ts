@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 33 fns, 2 structs | 19 effectful]
+// [Alien pure view (ts) | 35 fns, 2 structs | 20 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 type AlRecord<T> = ReadonlyMap<symbol, T[keyof T]>;
@@ -875,26 +875,39 @@ export namespace acr_http_client {
   /** Each origin has a bounded list of truly idle sockets with monotonic expiries. */
   export type HttpPoolIdle = ReadonlyMap<string, readonly [bigint, bigint][]>;
 
+  /** Tail-recursive helper closing expired idle entries in O(1) stack while preserving live entry order. */
+  // local
+  /** @caps !io */
+  function poolExpireEntriesLoop(entries: readonly [bigint, bigint][], now: bigint, stop: boolean, acc: readonly [bigint, bigint][]): readonly [bigint, bigint][] {
+    if ((entries === null)) {
+      return reverse(acc);
+    } else if ((al_truthy(stop) || (head(entries)[1] <= now))) {
+      net.acrTcpClose(head(entries)[0]);
+      return poolExpireEntriesLoop(tail(entries), now, stop, acc);
+    } else {
+      return poolExpireEntriesLoop(tail(entries), now, stop, cons(head(entries), acc));
+    }
+  }
+
   /** Closes expired entries without probing TCP or waiting for network activity. */
   /** @caps !io */
   export function poolExpireEntries(entries: readonly [bigint, bigint][], now: bigint, stop: boolean): readonly [bigint, bigint][] {
-    if ((entries === null)) {
-      return null;
-    } else if ((al_truthy(stop) || (head(entries)[1] <= now))) {
-      net.acrTcpClose(head(entries)[0]);
-      return poolExpireEntries(tail(entries), now, stop);
+    return poolExpireEntriesLoop(entries, now, stop, null);
+  }
+
+  /** Tail-recursive helper summing idle socket counts across origin keys in O(1) stack. */
+  // local
+  function poolIdleCountLoop(idle: HttpPoolIdle, keys: readonly string[], acc: bigint): bigint {
+    if ((keys === null)) {
+      return acc;
     } else {
-      return cons(head(entries), poolExpireEntries(tail(entries), now, stop));
+      return poolIdleCountLoop(idle, tail(keys), al_wrap((acc + al_len((idle.get(head(keys)) ?? null)))));
     }
   }
 
   /** Counts sockets rather than origins for the public idle statistic. */
   export function poolIdleCount(idle: HttpPoolIdle, keys: readonly string[]): bigint {
-    if ((keys === null)) {
-      return 0n;
-    } else {
-      return al_wrap((al_len((idle.get(head(keys)) ?? null)) + poolIdleCount(idle, tail(keys))));
-    }
+    return poolIdleCountLoop(idle, keys, 0n);
   }
 
   /** Releases expired sockets during a sweep, or all sockets on graceful stop. */
@@ -912,11 +925,11 @@ export namespace acr_http_client {
   /** Reports write completion separately so stale-cache failures are not counted as hits. */
   /** @caps !io */
   export function poolExchange(fd: bigint, wire: string, method: string, timeoutMs: bigint): [HttpClientResp | null, boolean, boolean] {
-    const __xar_t18_tmp315 = net.acrTcpWriteOpt(fd, wire, timeoutMs);
-    if ((__xar_t18_tmp315 === null)) {
+    const __xar_t18_tmp317 = net.acrTcpWriteOpt(fd, wire, timeoutMs);
+    if ((__xar_t18_tmp317 === null)) {
       return [null, null, null];
     } else {
-      const nw = __xar_t18_tmp315;
+      const nw = __xar_t18_tmp317;
       if ((nw === al_len(wire))) {
         const result = readHttpResponseLoop(fd, "", method, timeoutMs, 16n);
         return [result[0], result[1], true];

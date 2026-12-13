@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 174 fns, 0 structs | 9 effectful]
+// [Alien pure view (cpp) | 176 fns, 0 structs | 9 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4048,24 +4048,25 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   [[maybe_unused]] const auto _x_th_37 = xa_rt_data_packed_cstr("m4b_env_force_no_fma3", "ALIEN_FORCE_NO_FMA3=1", _x_th_36);
   [[maybe_unused]] const auto _x_th_38 = xa_rt_data_packed_cstr("m4b_env_force_no_f16c", "ALIEN_FORCE_NO_F16C=1", _x_th_37);
   [[maybe_unused]] const auto _x_th_39 = xa_rt_data_packed_cstr("m4b_env_no_avx2", "ALIEN_NO_AVX2=1", _x_th_38);
-  [[maybe_unused]] const auto _x_th_40 = xa_air_m4b_data_tstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", _x_th_39);
-  [[maybe_unused]] const auto _x_th_41 = xa_air_m4b_data_tstr(
+  [[maybe_unused]] const auto _x_th_40 = xa_rt_data_packed_cstr("m4b_env_no_sse41", "ALIEN_NO_SSE41=1", _x_th_39);
+  [[maybe_unused]] const auto _x_th_41 = xa_air_m4b_data_tstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", _x_th_40);
+  [[maybe_unused]] const auto _x_th_42 = xa_air_m4b_data_tstr(
     "m4b_msg_sb_try",
     "xa-try is not available inside a sandbox",
-    _x_th_40
+    _x_th_41
   );
-  [[maybe_unused]] const auto _x_th_42 = xa_air_m4b_data_tstr("m4b_msg_bad_ret", "return-val outside catch-return\n", _x_th_41);
-  [[maybe_unused]] const auto _x_th_43 = xa_air_m4b_data_tstr("m4b_msg_bad_call", "Unknown exported function\n", _x_th_42);
-  [[maybe_unused]] const auto _x_th_44 = xa_air_m4b_data_tstr("m4b_msg_bad_cli", "Invalid CLI option\n", _x_th_43);
-  [[maybe_unused]] const auto _x_th_45 = xa_air_m4b_data_tstr("m4b_msg_nl", "\n", _x_th_44);
-  [[maybe_unused]] const auto _x_th_46 = xa_air_m4b_data_tstr("m4b_msg_dot", ".", _x_th_45);
-  [[maybe_unused]] const auto _x_th_47 = xa_air_m4b_data_tstr("m4b_msg_bench_pfx", "BENCH_MS=", _x_th_46);
-  [[maybe_unused]] const auto _x_th_48 = xa_air_m4b_data_tstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", _x_th_47);
-  [[maybe_unused]] const auto _x_th_49 = xa_air_m4b_data_tstr("m4b_msg_gc_peak", " PEAK_LIVE=", _x_th_48);
-  [[maybe_unused]] const auto _x_th_50 = xa_air_m4b_data_tstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", _x_th_49);
-  [[maybe_unused]] const auto _x_th_51 = xa_air_m4b_data_tstr("m4b_msg_gc_minor", " MINOR=", _x_th_50);
-  [[maybe_unused]] const auto _x_th_52 = xa_air_m4b_data_tstr("m4b_msg_gc_major", " MAJOR=", _x_th_51);
-  return xa_air_m4b_data_tstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", _x_th_52);
+  [[maybe_unused]] const auto _x_th_43 = xa_air_m4b_data_tstr("m4b_msg_bad_ret", "return-val outside catch-return\n", _x_th_42);
+  [[maybe_unused]] const auto _x_th_44 = xa_air_m4b_data_tstr("m4b_msg_bad_call", "Unknown exported function\n", _x_th_43);
+  [[maybe_unused]] const auto _x_th_45 = xa_air_m4b_data_tstr("m4b_msg_bad_cli", "Invalid CLI option\n", _x_th_44);
+  [[maybe_unused]] const auto _x_th_46 = xa_air_m4b_data_tstr("m4b_msg_nl", "\n", _x_th_45);
+  [[maybe_unused]] const auto _x_th_47 = xa_air_m4b_data_tstr("m4b_msg_dot", ".", _x_th_46);
+  [[maybe_unused]] const auto _x_th_48 = xa_air_m4b_data_tstr("m4b_msg_bench_pfx", "BENCH_MS=", _x_th_47);
+  [[maybe_unused]] const auto _x_th_49 = xa_air_m4b_data_tstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", _x_th_48);
+  [[maybe_unused]] const auto _x_th_50 = xa_air_m4b_data_tstr("m4b_msg_gc_peak", " PEAK_LIVE=", _x_th_49);
+  [[maybe_unused]] const auto _x_th_51 = xa_air_m4b_data_tstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", _x_th_50);
+  [[maybe_unused]] const auto _x_th_52 = xa_air_m4b_data_tstr("m4b_msg_gc_minor", " MINOR=", _x_th_51);
+  [[maybe_unused]] const auto _x_th_53 = xa_air_m4b_data_tstr("m4b_msg_gc_major", " MAJOR=", _x_th_52);
+  return xa_air_m4b_data_tstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", _x_th_53);
 }
 
 /// Reserve adjacent, independently addressable, file-backed feature flag words.
@@ -4073,7 +4074,63 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_air_m4b_rt_data_fpx_flags(auto acc) {
   [[maybe_unused]] const auto _x_th_1 = acc;
   [[maybe_unused]] const auto _x_th_2 = xa_rt_data_q("rt_has_avx2_fma", int64_t{0}, _x_th_1);
-  return xa_rt_data_q("rt_has_f16c", int64_t{0}, _x_th_2);
+  [[maybe_unused]] const auto _x_th_3 = xa_rt_data_q("rt_has_f16c", int64_t{0}, _x_th_2);
+  return xa_rt_data_q("rt_has_sse41", int64_t{0}, _x_th_3);
+}
+
+/// Emit `m4b_detect_sse41()`: sets `rt_has_sse41` to 1 when CPUID.1:ECX bit 19 (SSE4.1) is set and
+/// `ALIEN_NO_SSE41=1` is absent from `rt_cli_envp`, else leaves 0 (SSE2 fallback). Preserves rbx.
+[[nodiscard]] AlVal xa_rt_detect_sse41_onto(auto acc) {
+  return xa_asm(
+    acc,
+    label("m4b_detect_sse41"),
+    push(int64_t{3}),
+    mov_ri(int64_t{0}, int64_t{1}),
+    cpuid(),
+    pop(int64_t{3}),
+    test_ri(int64_t{1}, int64_t{524288}),
+    jcc_s("e", ".Lm4b_s41_dn"),
+    mov_rrip(int64_t{8}, "rt_cli_envp"),
+    cmp_ri(int64_t{8}, int64_t{0}),
+    jcc_s("e", ".Lm4b_s41_ok"),
+    label(".Lm4b_s41_lp"),
+    mov_rm(int64_t{7}, int64_t{8}, int64_t{0}),
+    cmp_ri(int64_t{7}, int64_t{0}),
+    jcc_s("e", ".Lm4b_s41_ok"),
+    add_ri(int64_t{8}, int64_t{8}),
+    lea_rip(int64_t{6}, "m4b_env_no_sse41"),
+    call("m4b_cstr_eq"),
+    cmp_ri(int64_t{0}, int64_t{0}),
+    jcc_s("e", ".Lm4b_s41_lp"),
+    ret(),
+    label(".Lm4b_s41_ok"),
+    mov_ri(int64_t{0}, int64_t{1}),
+    mov_ripr("rt_has_sse41", int64_t{0}),
+    label(".Lm4b_s41_dn"),
+    ret()
+  );
+}
+
+/// Emit `rt_x64_detect_sse41()`: probe CPUID.1:ECX bit 19 (SSE4.1) for C-hosted `--out-obj`/`--lib` binaries.
+[[nodiscard]] AlVal xa_rt_x64_detect_sse41_onto(auto acc) {
+  return xa_asm(
+    acc,
+    label("rt_x64_detect_sse41"),
+    push(int64_t{3}),
+    mov_ri(int64_t{0}, int64_t{0}),
+    cpuid(),
+    cmp_ri(int64_t{0}, int64_t{1}),
+    jcc("b", ".Lrt_det_sse41_done"),
+    mov_ri(int64_t{0}, int64_t{1}),
+    cpuid(),
+    test_ri(int64_t{1}, int64_t{524288}),
+    jcc("e", ".Lrt_det_sse41_done"),
+    mov_ri(int64_t{0}, int64_t{1}),
+    mov_ripr("rt_has_sse41", int64_t{0}),
+    label(".Lrt_det_sse41_done"),
+    pop(int64_t{3}),
+    ret()
+  );
 }
 
 /// Emit NUL-terminated symbol-name C-strings (`rt_js_<idx>`) for the M4b W^X JIT symbol table.

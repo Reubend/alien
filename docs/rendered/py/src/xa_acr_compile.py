@@ -2455,10 +2455,15 @@ def xa_acr_x64_shani_tramp_ir(t2, rt_mod, opt_fns, user_lfuncs):
         xa_air_rt_shake_scan_mod_fns(opt_fns, xa_air_rt_shake_scan_mod_fns(user_lfuncs, None))
     )
     t2b = (xa_rt_crc32c_hw_onto(t2) if (not (xa_air_rt_in_list_p("rt_crc32c_hw", refs) is None)) else t2)
-    t2c = (
+    t2c0 = (
         xa_rt_x64_detect_avx2_onto(t2b)
         if (not (xa_air_rt_in_list_p("rt_x64_detect_avx2_fma", refs) is None))
         else t2b
+    )
+    t2c = (
+        xa_rt_x64_detect_sse41_onto(t2c0)
+        if (not (xa_air_rt_in_list_p("rt_x64_detect_sse41", refs) is None))
+        else t2c0
     )
     if ((not (xa_air_rt_in_list_p("rt_sha256_blocks_shani", refs) is None)) or
         (not (xa_air_rt_in_list_p("rt_sha1_blocks_shani", refs) is None))):

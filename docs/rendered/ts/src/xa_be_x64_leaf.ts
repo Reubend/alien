@@ -607,7 +607,7 @@ export function xaBeX64LeafMinsOkPOpts(ins: unknown, lm: unknown, win64P: unknow
         ? xaBeX64LeafXmmOkP(nth(2n, ins), win64P)
         : null
     );
-  } else if (al_truthy(xaBeX64LeafInP(op, [83n, 86n, 87n, 88n, 89n, 90n, 91n, 94n, 152n, 168n, 184n, 185n, 195n, 262n]))) {
+  } else if (al_truthy(xaBeX64LeafInP(op, [83n, 86n, 87n, 88n, 89n, 90n, 91n, 94n, 152n, 168n, 184n, 185n, 195n]))) {
     return (
       al_truthy(xaBeX64LeafXmmOkP(nth(1n, ins), win64P))
         ? xaBeX64LeafXmmOkP(nth(2n, ins), win64P)
@@ -777,8 +777,7 @@ export function xaBeX64LeafFlagsDeadP(xs: unknown, live: unknown, tails: unknown
     141n,
     145n,
     148n,
-    163n,
-    262n
+    163n
   ]))) {
     return xaBeX64LeafFlagsDeadP(tail(xs), xaBeX64LeafMinus(live, xaBeX64LeafFlagsDef(head(xs)), null), tails, seen);
   } else {
@@ -822,8 +821,7 @@ export function xaBeX64LeafReadsRegP(ins: unknown, r: unknown): unknown {
     184n,
     185n,
     191n,
-    195n,
-    262n
+    195n
   ]))) {
     return null;
   } else if (al_truthy(xaBeX64LeafInP(op, [1n, 2n, 14n, 38n, 56n, 77n, 79n, 92n, 95n, 114n, 135n, 143n, 245n, 261n]))) {
@@ -4445,7 +4443,7 @@ function xaBeX64FpxRewrite(is: unknown, fn: unknown, blk: unknown, flags: unknow
     const w = xaBeX64FpxWidth(ins);
     const marker = xaBeX64FpxMarker(op, w);
     if (al_truthy(marker)) {
-      const r = xaBeX64FpxSplit(ins, marker, fn, n, blk, rev, out, al_at(flags, (al_equal(marker, "f16c") ? 1n : 0n)));
+      const r = xaBeX64FpxSplit(ins, marker, fn, n, blk, rev, out, al_at(flags, (al_equal(marker, "f16c") ? 1n : (al_equal(marker, "sse41") ? 2n : 0n))));
       return xaBeX64FpxRewrite(tail(is), fn, al_at(r, 0n), flags, al_at(r, 1n), null, al_at(r, 2n));
     } else if (((w > 0n) && (w < 16n))) {
       const r = xaBeX64FpxScalarize(ins, fn, n);
@@ -4477,8 +4475,8 @@ function xaBeX64FpxDefs(bs: unknown, b: unknown, i: unknown, defs: unknown, mask
           ? xaSbPut(xaAirVDstName(head(xaAirInstDsts(in_))), in_, defs)
           : defs
       );
-      const bit = (al_equal(marker, "f16c") ? 2n : ((al_truthy(marker) || ((w > 0n) && (w < 16n))) ? 1n : ((al_equal(op, "l.cpu.has") && al_truthy(xaBeX64CpuHasFlagP(xaAirInstArgs(in_)))) ? 4n : 0n)));
-      return xaBeX64FpxDefs(bs, b, al_wrap((i + 1n)), d, (mask | (bit & (mask | 7n))));
+      const bit = (al_equal(marker, "f16c") ? 2n : (al_equal(marker, "sse41") ? 8n : ((al_truthy(marker) || ((w > 0n) && (w < 16n))) ? 1n : ((al_equal(op, "l.cpu.has") && al_truthy(xaBeX64CpuHasFlagP(xaAirInstArgs(in_)))) ? 4n : 0n))));
+      return xaBeX64FpxDefs(bs, b, al_wrap((i + 1n)), d, (mask | (bit & (mask | 15n))));
     }
   }
 }
@@ -4952,7 +4950,16 @@ function xaBeX64FpxOpInterestingP(op0: unknown): unknown {
                 al_bool((c2 === 102n)) &&
                 (
                   al_equal(op, "l.fma") ||
-                  (al_equal(op, "l.fmsub") || (al_equal(op, "l.f16.widen") || al_equal(op, "l.f16.narrow")))
+                  (
+                    al_equal(op, "l.fmsub") ||
+                    (
+                      al_equal(op, "l.f16.widen") ||
+                      (
+                        al_equal(op, "l.f16.narrow") ||
+                        (al_equal(op, "l.ffloor") || (al_equal(op, "l.fceil") || al_equal(op, "l.ftrunc")))
+                      )
+                    )
+                  )
                 )
               ) ||
               (
@@ -5004,7 +5011,7 @@ export function xaBeX64LegalizeFpx(orig: unknown, p: unknown, runtime: unknown):
     const fn = xaBeX64FpxFold(orig);
     const bs = xaAirFnBlocks(fn);
     const d = xaBeX64FpxDefs(bs, 0n, 0n, null, 0n);
-    const mask = (tail(d) & 3n);
+    const mask = (tail(d) & 11n);
     const r = xaBeX64FpxSummary(fn, d, runtime);
     const nm = xaAirFnName(fn);
     const fp = ((al_truthy(p) || al_truthy(runtime)) ? p : ((al_truthy(xaBeX64FpxAnyPrivateP(al_at(r, 1n))) ||
@@ -5036,7 +5043,10 @@ export function xaBeX64LegalizeFpx(orig: unknown, p: unknown, runtime: unknown):
     if ((mask === 0n)) {
       return marked;
     } else {
-      return xaAirOptRebuildFn(marked, xaBeX64FpxRewriteBlocks(bs, 0n, fn, ["avx2-fma", "f16c"], 1n, null));
+      return xaAirOptRebuildFn(
+        marked,
+        xaBeX64FpxRewriteBlocks(bs, 0n, fn, ["avx2-fma", "f16c", "sse41"], 1n, null)
+      );
     }
   }
 }

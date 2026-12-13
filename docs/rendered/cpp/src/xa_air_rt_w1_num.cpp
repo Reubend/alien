@@ -12557,6 +12557,146 @@ template <typename C> inline auto al_reverse(const C& xs) {
     ),
     sexp(
       al_sym("routine"),
+      "rt_soft_f64_round",
+      sexp(sexp(al_sym("x"), al_sym("f64")), sexp(al_sym("mode"), al_sym("i64"))),
+      al_sym("->"),
+      sexp(al_sym("f64")),
+      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(
+        al_sym("let*"),
+        sexp(
+          sexp(al_sym("bx"), al_sym("i64"), sexp(al_sym("f64->bits"), al_sym("x"))),
+          sexp(
+            al_sym("exp"),
+            al_sym("i64"),
+            sexp(al_sym("and"), sexp(al_sym("shr"), al_sym("bx"), int64_t{52}), int64_t{2047})
+          ),
+          sexp(
+            al_sym("frac"),
+            al_sym("i64"),
+            sexp(al_sym("and"), al_sym("bx"), int64_t{4503599627370495LL})
+          )
+        ),
+        sexp(
+          al_sym("if"),
+          sexp(al_sym("=="), al_sym("exp"), int64_t{2047}),
+          sexp(
+            al_sym("ret"),
+            sexp(
+              al_sym("if"),
+              sexp(al_sym("!="), al_sym("frac"), int64_t{0}),
+              sexp(al_sym("bits->f64"), sexp(al_sym("or"), al_sym("bx"), int64_t{2251799813685248LL})),
+              al_sym("x")
+            )
+          )
+        ),
+        sexp(
+          al_sym("if"),
+          sexp(
+            al_sym("or"),
+            sexp(al_sym(">="), al_sym("exp"), int64_t{1075}),
+            sexp(
+              al_sym("and"),
+              sexp(al_sym("=="), al_sym("exp"), int64_t{0}),
+              sexp(al_sym("=="), al_sym("frac"), int64_t{0})
+            )
+          ),
+          sexp(al_sym("ret"), al_sym("x"))
+        ),
+        sexp(
+          al_sym("let*"),
+          sexp(
+            sexp(
+              al_sym("sgn"),
+              al_sym("i64"),
+              sexp(al_sym("and"), al_sym("bx"), sexp(al_sym("shl"), int64_t{1}, int64_t{63}))
+            ),
+            sexp(
+              al_sym("m"),
+              al_sym("f64"),
+              sexp(
+                al_sym("bits->f64"),
+                sexp(al_sym("or"), al_sym("sgn"), sexp(al_sym("shl"), int64_t{1075}, int64_t{52}))
+              )
+            ),
+            sexp(
+              al_sym("r"),
+              al_sym("f64"),
+              sexp(al_sym("fsub"), sexp(al_sym("fadd"), al_sym("x"), al_sym("m")), al_sym("m"))
+            ),
+            sexp(
+              al_sym("down"),
+              al_sym("b1"),
+              sexp(
+                al_sym("or"),
+                sexp(al_sym("=="), al_sym("mode"), int64_t{0}),
+                sexp(
+                  al_sym("and"),
+                  sexp(al_sym("=="), al_sym("mode"), int64_t{2}),
+                  sexp(al_sym("=="), al_sym("sgn"), int64_t{0})
+                )
+              )
+            ),
+            sexp(
+              al_sym("res"),
+              al_sym("f64"),
+              sexp(
+                al_sym("if"),
+                al_sym("down"),
+                sexp(
+                  al_sym("if"),
+                  sexp(al_sym("f>"), al_sym("r"), al_sym("x")),
+                  sexp(al_sym("fsub"), al_sym("r"), sexp(al_sym("f"), 1.0)),
+                  al_sym("r")
+                ),
+                sexp(
+                  al_sym("if"),
+                  sexp(al_sym("f<"), al_sym("r"), al_sym("x")),
+                  sexp(al_sym("fadd"), al_sym("r"), sexp(al_sym("f"), 1.0)),
+                  al_sym("r")
+                )
+              )
+            )
+          ),
+          sexp(
+            al_sym("ret"),
+            sexp(
+              al_sym("bits->f64"),
+              sexp(al_sym("or"), sexp(al_sym("f64->bits"), al_sym("res")), al_sym("sgn"))
+            )
+          )
+        )
+      )
+    ),
+    sexp(
+      al_sym("routine"),
+      "rt_soft_f64_floor",
+      sexp(sexp(al_sym("x"), al_sym("f64"))),
+      al_sym("->"),
+      sexp(al_sym("f64")),
+      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("tailcall"), "rt_soft_f64_round", al_sym("x"), int64_t{0})
+    ),
+    sexp(
+      al_sym("routine"),
+      "rt_soft_f64_ceil",
+      sexp(sexp(al_sym("x"), al_sym("f64"))),
+      al_sym("->"),
+      sexp(al_sym("f64")),
+      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("tailcall"), "rt_soft_f64_round", al_sym("x"), int64_t{1})
+    ),
+    sexp(
+      al_sym("routine"),
+      "rt_soft_f64_trunc",
+      sexp(sexp(al_sym("x"), al_sym("f64"))),
+      al_sym("->"),
+      sexp(al_sym("f64")),
+      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("tailcall"), "rt_soft_f64_round", al_sym("x"), int64_t{2})
+    ),
+    sexp(
+      al_sym("routine"),
       "rt_b_f32_to_f16_bits",
       sexp(sexp(al_sym("x"), al_sym("val"))),
       al_sym("->"),

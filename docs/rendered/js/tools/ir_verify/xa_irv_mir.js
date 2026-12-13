@@ -311,9 +311,13 @@ function xavAmirRripRawLblP(lbl, codeLbls) {
                 al_equal(lbl, "rt_has_f16c")
                   ? true
                   : (
-                    al_equal(lbl, "rt_has_fsgsbase")
+                    al_equal(lbl, "rt_has_sse41")
                       ? true
-                      : (al_equal(lbl, "rt_hash_seed") ? true : xavStrStartsWithP(lbl, "xpc_"))
+                      : (
+                        al_equal(lbl, "rt_has_fsgsbase")
+                          ? true
+                          : (al_equal(lbl, "rt_hash_seed") ? true : xavStrStartsWithP(lbl, "xpc_"))
+                      )
                   )
               )
           )
@@ -510,7 +514,9 @@ function xavAmirForbidLripP(lbl, localLbls) {
     return true;
   } else if ((!stringp(lbl))) {
     return null;
-  } else if ((al_equal(lbl, "rt_tail_guard") || al_equal(lbl, "rt_tail_guard_chk"))) {
+  } else if ((al_equal(lbl, "rt_tail_guard") ||
+    al_equal(lbl, "rt_tail_guard_chk") ||
+    al_equal(lbl, "rt_x64_wr_slow"))) {
     return true;
   } else if (al_truthy(xavAmirRtTrampCodeLblP(lbl))) {
     return true;
@@ -1798,7 +1804,7 @@ function xavAmirCheckBoundsLoop(insts, idx, fnName, localLbls, fnEntries, codeLb
   }
 }
 
-/** True when `insts` contains any FMA3/F16C opcode (`215`, `216`, `225`, `226`) requiring CPU feature guard proof. */
+/** True when `insts` contains any FMA3/F16C/SSE4.1 opcode (`215`, `216`, `225`, `226`, `262`) requiring CPU feature guard proof. */
 // local
 /** @param {readonly unknown[]} insts @returns {boolean} */
 function xavAmirHasFpxOpP(insts) {
@@ -1808,7 +1814,10 @@ function xavAmirHasFpxOpP(insts) {
     const op = head(head(insts));
     return (
       al_bool((op === 215n)) ||
-      (al_bool((op === 216n)) || (al_bool((op === 225n)) || al_bool((op === 226n))))
+      (
+        al_bool((op === 216n)) ||
+        (al_bool((op === 225n)) || (al_bool((op === 226n)) || al_bool((op === 262n))))
+      )
     );
   })())) {
     return true;
@@ -1817,7 +1826,7 @@ function xavAmirHasFpxOpP(insts) {
   }
 }
 
-/** Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`) from packed mask `rm`. */
+/** Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`) from packed mask `rm`. */
 // local
 /** @param {bigint} rm @param {bigint} r @returns {bigint} */
 function xavFpxRmGet(rm, r) {
@@ -2015,7 +2024,7 @@ function xavAmirFpxStep(st, ins) {
     {
       const d = xavI1(ins);
       const lbl = xavI2(ins);
-      const fid = (al_equal(lbl, "rt_has_avx2_fma") ? 1n : (al_equal(lbl, "rt_has_f16c") ? 2n : 0n));
+      const fid = (al_equal(lbl, "rt_has_avx2_fma") ? 1n : (al_equal(lbl, "rt_has_f16c") ? 2n : (al_equal(lbl, "rt_has_sse41") ? 3n : 0n)));
       const sm1 = (((d === 4n) || (d === 5n)) ? new Map() : sm);
       return [gm, xavFpxRmSet(rm, d, fid), sm1, cc];
     }
@@ -2194,14 +2203,15 @@ function xavAmirFpxWl(wl, iv, n, l2i, jtIdxs, states) {
     } else if (((op === 5n) || (op === 6n))) {
       const ccs = xavI1(ins);
       const k = xavLblKey(xavI2(ins));
+      const gbit = ((cc0 > 0n) ? al_wrap((1n << (al_wrap((cc0 - 1n)) & 63n))) : 0n);
       const stT = (
-        (al_equal(ccs, "ne") && (cc0 > 0n))
-          ? [(al_at(st1, 0n) | cc0), al_at(st1, 1n), al_at(st1, 2n), 0n]
+        (al_equal(ccs, "ne") && (gbit > 0n))
+          ? [(al_at(st1, 0n) | gbit), al_at(st1, 1n), al_at(st1, 2n), 0n]
           : st1
       );
       const stF = (
-        (al_equal(ccs, "e") && (cc0 > 0n))
-          ? [(al_at(st1, 0n) | cc0), al_at(st1, 1n), al_at(st1, 2n), 0n]
+        (al_equal(ccs, "e") && (gbit > 0n))
+          ? [(al_at(st1, 0n) | gbit), al_at(st1, 1n), al_at(st1, 2n), 0n]
           : st1
       );
       const r1 = xavAmirFpxProp(al_wrap((i + 1n)), stF, states, rem);
@@ -2216,7 +2226,7 @@ function xavAmirFpxWl(wl, iv, n, l2i, jtIdxs, states) {
   }
 }
 
-/** Scan `iv[i..n)` verifying that every `215/216` (FMA3) and `225/226` (F16C) instruction is dominated by its flag guard. */
+/** Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), and `262` (SSE4.1) instruction is dominated by its flag guard. */
 // local
 /** @param {readonly unknown[]} iv @param {readonly unknown[]} states @param {bigint} i @param {bigint} n @param {string} fnName @returns {(string | null)} */
 function xavAmirFpxCheckSites(iv, states, i, n, fnName) {
@@ -2224,7 +2234,7 @@ function xavAmirFpxCheckSites(iv, states, i, n, fnName) {
     return null;
   } else {
     const op = head(al_at(iv, i));
-    const need = (((op === 215n) || (op === 216n)) ? 1n : (((op === 225n) || (op === 226n)) ? 2n : 0n));
+    const need = (((op === 215n) || (op === 216n)) ? 1n : (((op === 225n) || (op === 226n)) ? 2n : ((op === 262n) ? 4n : 0n)));
     if ((need === 0n)) {
       return xavAmirFpxCheckSites(iv, states, al_wrap((i + 1n)), n, fnName);
     } else {
@@ -2233,7 +2243,7 @@ function xavAmirFpxCheckSites(iv, states, i, n, fnName) {
       if ((!((gm & need) === 0n))) {
         return xavAmirFpxCheckSites(iv, states, al_wrap((i + 1n)), n, fnName);
       } else {
-        return (fnName + "@" + al_str(i) + ": numeric SIMD opcode " + al_str(op) + " requires proven " + ((need === 1n) ? "rt_has_avx2_fma" : "rt_has_f16c") + " guard or byte-grounded CPU feature evidence");
+        return (fnName + "@" + al_str(i) + ": numeric SIMD opcode " + al_str(op) + " requires proven " + ((need === 1n) ? "rt_has_avx2_fma" : ((need === 2n) ? "rt_has_f16c" : "rt_has_sse41")) + " guard or byte-grounded CPU feature evidence");
       }
     }
   }
@@ -2897,8 +2907,11 @@ function xavAmirRtNhrSafeP(tgt, strictNoalloc) {
                 (
                   al_bool((!(al_equal(tgt, "rt_w1d_vec_writable")))) &&
                   (
-                    al_bool((!(al_equal(tgt, "rt_w1d_hash_seed")))) &&
-                    al_bool((!(al_truthy(stringEqAt(tgt, 0n, "rt_arena_")))))
+                    al_bool((!(al_equal(tgt, "rt_x64_wr_slow")))) &&
+                    (
+                      al_bool((!(al_equal(tgt, "rt_w1d_hash_seed")))) &&
+                      al_bool((!(al_truthy(stringEqAt(tgt, 0n, "rt_arena_")))))
+                    )
                   )
                 )
               )

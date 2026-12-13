@@ -4033,6 +4033,50 @@ function xavPolNegBsxFpxCases() {
         [[0n, "xfn_fpx_n8"], [4n, 0n, 7n], [21n], [0n, 9207n], [225n, 0n, 0n], [4n, 0n, 7n], [21n]]
       ),
       "xfn_fpx_n8@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence"
+    ],
+    [
+      "fpx-neg-unguarded-sse41",
+      null,
+      xavPolDump("xfn_fpx_n9", 0n, [[0n, "xfn_fpx_n9"], [262n, 0n, 1n, 9n], [4n, 0n, 7n], [21n]]),
+      "xfn_fpx_n9@1: numeric SIMD opcode 262 requires proven rt_has_sse41 guard or byte-grounded CPU feature evidence"
+    ],
+    [
+      "fpx-neg-wrong-flag-f16c-for-sse41",
+      null,
+      xavPolDump(
+        "xfn_fpx_n10",
+        0n,
+        [
+          [0n, "xfn_fpx_n10"],
+          [16n, 1n, "rt_has_f16c"],
+          [28n, 1n, 1n],
+          [5n, "e", 9208n],
+          [262n, 0n, 1n, 9n],
+          [0n, 9208n],
+          [4n, 0n, 7n],
+          [21n]
+        ]
+      ),
+      "xfn_fpx_n10@4: numeric SIMD opcode 262 requires proven rt_has_sse41 guard or byte-grounded CPU feature evidence"
+    ],
+    [
+      "fpx-neg-wrong-flag-sse41-for-f16c",
+      null,
+      xavPolDump(
+        "xfn_fpx_n11",
+        0n,
+        [
+          [0n, "xfn_fpx_n11"],
+          [16n, 1n, "rt_has_sse41"],
+          [28n, 1n, 1n],
+          [5n, "e", 9209n],
+          [225n, 0n, 0n],
+          [0n, 9209n],
+          [4n, 0n, 7n],
+          [21n]
+        ]
+      ),
+      "xfn_fpx_n11@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence"
     ]
   ];
 }
@@ -4160,6 +4204,24 @@ function xavPolPosBsxFpxCases() {
           [0n, 9103n],
           [215n, 0n, 1n, 2n],
           [0n, 9104n],
+          [4n, 0n, 7n],
+          [21n]
+        ]
+      )
+    ],
+    [
+      "fpx-pos-sse41-roundsd-guarded-je",
+      null,
+      xavPolDump(
+        "xfn_fpx_p4",
+        0n,
+        [
+          [0n, "xfn_fpx_p4"],
+          [16n, 1n, "rt_has_sse41"],
+          [28n, 1n, 1n],
+          [5n, "e", 9105n],
+          [262n, 0n, 1n, 9n],
+          [0n, 9105n],
           [4n, 0n, 7n],
           [21n]
         ]

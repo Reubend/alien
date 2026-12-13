@@ -6826,6 +6826,99 @@ private fun xaAirRtW1nFpxBuiltins(): Any? {
         ),
         listOf(
             "routine",
+            "rt_soft_f64_round",
+            listOf(listOf("x", "f64"), listOf("mode", "i64")),
+            "->",
+            listOf("f64"),
+            listOf("attrs", "noguard"),
+            listOf(
+                "let*",
+                listOf(
+                    listOf("bx", "i64", listOf("f64->bits", "x")),
+                    listOf("exp", "i64", listOf("and", listOf("shr", "bx", 52L), 2047L)),
+                    listOf("frac", "i64", listOf("and", "bx", 4503599627370495L))
+                ),
+                listOf(
+                    "if",
+                    listOf("==", "exp", 2047L),
+                    listOf(
+                        "ret",
+                        listOf(
+                            "if",
+                            listOf("!=", "frac", 0L),
+                            listOf("bits->f64", listOf("or", "bx", 2251799813685248L)),
+                            "x"
+                        )
+                    )
+                ),
+                listOf(
+                    "if",
+                    listOf(
+                        "or",
+                        listOf(">=", "exp", 1075L),
+                        listOf("and", listOf("==", "exp", 0L), listOf("==", "frac", 0L))
+                    ),
+                    listOf("ret", "x")
+                ),
+                listOf(
+                    "let*",
+                    listOf(
+                        listOf("sgn", "i64", listOf("and", "bx", listOf("shl", 1L, 63L))),
+                        listOf("m", "f64", listOf("bits->f64", listOf("or", "sgn", listOf("shl", 1075L, 52L)))),
+                        listOf("r", "f64", listOf("fsub", listOf("fadd", "x", "m"), "m")),
+                        listOf(
+                            "down",
+                            "b1",
+                            listOf(
+                                "or",
+                                listOf("==", "mode", 0L),
+                                listOf("and", listOf("==", "mode", 2L), listOf("==", "sgn", 0L))
+                            )
+                        ),
+                        listOf(
+                            "res",
+                            "f64",
+                            listOf(
+                                "if",
+                                "down",
+                                listOf("if", listOf("f>", "r", "x"), listOf("fsub", "r", listOf("f", 1.0)), "r"),
+                                listOf("if", listOf("f<", "r", "x"), listOf("fadd", "r", listOf("f", 1.0)), "r")
+                            )
+                        )
+                    ),
+                    listOf("ret", listOf("bits->f64", listOf("or", listOf("f64->bits", "res"), "sgn")))
+                )
+            )
+        ),
+        listOf(
+            "routine",
+            "rt_soft_f64_floor",
+            listOf(listOf("x", "f64")),
+            "->",
+            listOf("f64"),
+            listOf("attrs", "noguard"),
+            listOf("tailcall", "rt_soft_f64_round", "x", 0L)
+        ),
+        listOf(
+            "routine",
+            "rt_soft_f64_ceil",
+            listOf(listOf("x", "f64")),
+            "->",
+            listOf("f64"),
+            listOf("attrs", "noguard"),
+            listOf("tailcall", "rt_soft_f64_round", "x", 1L)
+        ),
+        listOf(
+            "routine",
+            "rt_soft_f64_trunc",
+            listOf(listOf("x", "f64")),
+            "->",
+            listOf("f64"),
+            listOf("attrs", "noguard"),
+            listOf("tailcall", "rt_soft_f64_round", "x", 2L)
+        ),
+        listOf(
+            "routine",
             "rt_b_f32_to_f16_bits",
             listOf(listOf("x", "val")),
             "->",

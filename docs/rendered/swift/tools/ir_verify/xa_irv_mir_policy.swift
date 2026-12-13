@@ -463,6 +463,10 @@ private func xavAmirRtCoreAllowP(_ lbl: String) -> Bool {
                 lbl == "rt_sandbox_tick" ||
                 lbl == "rt_sb_cap_err" ||
                 lbl == "rt_sb_stack_err" ||
+                lbl == "rt_soft_f64_floor" ||
+                lbl == "rt_soft_f64_ceil" ||
+                lbl == "rt_soft_f64_trunc" ||
+                lbl == "rt_soft_f64_round" ||
                 lbl == "rt_sub2" ||
                 lbl == "rt_sub2_fold" ||
                 lbl == "rt_slice_chk" ||
@@ -1904,6 +1908,9 @@ private func xavAmirRtArity(_ tgt: String) -> Int64 {
         tgt == "rt_fma_soft_f32" ||
         tgt == "rt_fmsub_soft_f64" ||
         tgt == "rt_fmsub_soft_f32" ||
+        tgt == "rt_soft_f64_floor" ||
+        tgt == "rt_soft_f64_ceil" ||
+        tgt == "rt_soft_f64_trunc" ||
         tgt == "rt_f32_to_f16") {
         return 0
     } else if (tgt == "rt_alloc" ||

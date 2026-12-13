@@ -8038,6 +8038,116 @@ fn xa_air_rt_w1n_fpx_builtins() -> Val {
         ],
         vec![
             sym("routine"),
+            "rt_soft_f64_round",
+            vec![vec![sym("x"), sym("f64")], vec![sym("mode"), sym("i64")]],
+            sym("->"),
+            vec![sym("f64")],
+            vec![sym("attrs"), sym("noguard")],
+            vec![
+                sym("let*"),
+                vec![
+                    vec![sym("bx"), sym("i64"), vec![sym("f64->bits"), sym("x")]],
+                    vec![sym("exp"), sym("i64"), vec![sym("and"), vec![sym("shr"), sym("bx"), 52], 2047]],
+                    vec![sym("frac"), sym("i64"), vec![sym("and"), sym("bx"), 4503599627370495]]
+                ],
+                vec![
+                    sym("if"),
+                    vec![sym("=="), sym("exp"), 2047],
+                    vec![
+                        sym("ret"),
+                        vec![
+                            sym("if"),
+                            vec![sym("!="), sym("frac"), 0],
+                            vec![sym("bits->f64"), vec![sym("or"), sym("bx"), 2251799813685248]],
+                            sym("x")
+                        ]
+                    ]
+                ],
+                vec![
+                    sym("if"),
+                    vec![
+                        sym("or"),
+                        vec![sym(">="), sym("exp"), 1075],
+                        vec![sym("and"), vec![sym("=="), sym("exp"), 0], vec![sym("=="), sym("frac"), 0]]
+                    ],
+                    vec![sym("ret"), sym("x")]
+                ],
+                vec![
+                    sym("let*"),
+                    vec![
+                        vec![sym("sgn"), sym("i64"), vec![sym("and"), sym("bx"), vec![sym("shl"), 1, 63]]],
+                        vec![
+                            sym("m"),
+                            sym("f64"),
+                            vec![sym("bits->f64"), vec![sym("or"), sym("sgn"), vec![sym("shl"), 1075, 52]]]
+                        ],
+                        vec![sym("r"), sym("f64"), vec![sym("fsub"), vec![sym("fadd"), sym("x"), sym("m")], sym("m")]],
+                        vec![
+                            sym("down"),
+                            sym("b1"),
+                            vec![
+                                sym("or"),
+                                vec![sym("=="), sym("mode"), 0],
+                                vec![sym("and"), vec![sym("=="), sym("mode"), 2], vec![sym("=="), sym("sgn"), 0]]
+                            ]
+                        ],
+                        vec![
+                            sym("res"),
+                            sym("f64"),
+                            vec![
+                                sym("if"),
+                                sym("down"),
+                                vec![
+                                    sym("if"),
+                                    vec![sym("f>"), sym("r"), sym("x")],
+                                    vec![sym("fsub"), sym("r"), vec![sym("f"), 1.0]],
+                                    sym("r")
+                                ],
+                                vec![
+                                    sym("if"),
+                                    vec![sym("f<"), sym("r"), sym("x")],
+                                    vec![sym("fadd"), sym("r"), vec![sym("f"), 1.0]],
+                                    sym("r")
+                                ]
+                            ]
+                        ]
+                    ],
+                    vec![
+                        sym("ret"),
+                        vec![sym("bits->f64"), vec![sym("or"), vec![sym("f64->bits"), sym("res")], sym("sgn")]]
+                    ]
+                ]
+            ]
+        ],
+        vec![
+            sym("routine"),
+            "rt_soft_f64_floor",
+            vec![vec![sym("x"), sym("f64")]],
+            sym("->"),
+            vec![sym("f64")],
+            vec![sym("attrs"), sym("noguard")],
+            vec![sym("tailcall"), "rt_soft_f64_round", sym("x"), 0]
+        ],
+        vec![
+            sym("routine"),
+            "rt_soft_f64_ceil",
+            vec![vec![sym("x"), sym("f64")]],
+            sym("->"),
+            vec![sym("f64")],
+            vec![sym("attrs"), sym("noguard")],
+            vec![sym("tailcall"), "rt_soft_f64_round", sym("x"), 1]
+        ],
+        vec![
+            sym("routine"),
+            "rt_soft_f64_trunc",
+            vec![vec![sym("x"), sym("f64")]],
+            sym("->"),
+            vec![sym("f64")],
+            vec![sym("attrs"), sym("noguard")],
+            vec![sym("tailcall"), "rt_soft_f64_round", sym("x"), 2]
+        ],
+        vec![
+            sym("routine"),
             "rt_b_f32_to_f16_bits",
             vec![vec![sym("x"), sym("val")]],
             sym("->"),

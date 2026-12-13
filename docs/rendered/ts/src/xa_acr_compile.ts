@@ -2665,10 +2665,15 @@ function xaAcrX64ShaniTrampIr(t2: unknown, rtMod: unknown, optFns: unknown, user
     xaAirRtShakeScanModFns(optFns, xaAirRtShakeScanModFns(userLfuncs, null))
   );
   const t2b = ((!(xaAirRtInListP("rt_crc32c_hw", refs) === null)) ? xaRtCrc32cHwOnto(t2) : t2);
-  const t2c = (
+  const t2c0 = (
     (!(xaAirRtInListP("rt_x64_detect_avx2_fma", refs) === null))
       ? xaRtX64DetectAvx2Onto(t2b)
       : t2b
+  );
+  const t2c = (
+    (!(xaAirRtInListP("rt_x64_detect_sse41", refs) === null))
+      ? xaRtX64DetectSse41Onto(t2c0)
+      : t2c0
   );
   if (((!(xaAirRtInListP("rt_sha256_blocks_shani", refs) === null)) ||
     (!(xaAirRtInListP("rt_sha1_blocks_shani", refs) === null)))) {

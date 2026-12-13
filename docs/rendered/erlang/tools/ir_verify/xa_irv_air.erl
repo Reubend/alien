@@ -3675,21 +3675,22 @@ xav_air_v_typing_err(Dsts, Op, Args, ValTy) ->
             false -> case ((Op =:= "v.pack") orelse (Op =:= "v.packh")) of
                 true -> T0 = xav_air_opnd_ty(xav_air_nth_opnd(Rem, 0), ValTy),
                 T1 = xav_air_opnd_ty(xav_air_nth_opnd(Rem, 1), ValTy),
-                DOk = ((is_list(Dsts) andalso Dsts =/= []) andalso
-                    al_null(al_cdr(Dsts)) andalso
-                    is_list(Mty) andalso
-                    (D0 =:= Mty) andalso
-                    ((D0 =:= "vec:f64:2") orelse ((Op =:= "v.pack") andalso (D0 =:= "vec:f64:4")))),
-                LOk = case ((Op =:= "v.packh") orelse (D0 =:= "vec:f64:4")) of
-                    true -> ((T0 =:= "vec:f64:2") andalso (T1 =:= "vec:f64:2"));
-                    false -> (((T0 =:= "f64") andalso (T1 =:= "f64")) orelse
-                        ((T0 =:= "vec:f64:2") andalso (T1 =:= "vec:f64:2")))
-                end,
-                case (not al_truthy(DOk)) of
-                    true -> (Op ++ " must produce (vec f64 2|4) matching leading (type T)");
-                    false -> case (not al_truthy(LOk)) of
-                        true -> (Op ++ " operand type mismatch");
-                        false -> nil
+                case (not (is_list(Mty) andalso
+                    ((Mty =:= "vec:f64:2") orelse ((Op =:= "v.pack") andalso (Mty =:= "vec:f64:4"))))) of
+                    true -> (Op ++ " needs a leading (type (vec f64 2|4))");
+                    false -> case (not ((is_list(Dsts) andalso Dsts =/= []) andalso al_null(al_cdr(Dsts)) andalso (D0 =:= Mty))) of
+                        true -> (Op ++ " needs one destination matching its (type T)");
+                        false -> case ((Op =:= "v.packh") orelse (Mty =:= "vec:f64:4")) of
+                            true -> case ((T0 =:= "vec:f64:2") andalso (T1 =:= "vec:f64:2")) of
+                                true -> nil;
+                                false -> (Op ++ " requires two (vec f64 2) operands")
+                            end;
+                            false -> case (((T0 =:= "f64") andalso (T1 =:= "f64")) orelse
+                                ((T0 =:= "vec:f64:2") andalso (T1 =:= "vec:f64:2"))) of
+                                true -> nil;
+                                false -> "v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands"
+                            end
+                        end
                     end
                 end;
                 false -> case (Op =:= "v.widen") of

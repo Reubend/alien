@@ -1038,8 +1038,8 @@ pub fn xa_be_x64_emit_cpu_has(d0_xloc: Val, args: Val, fr: Val, st: Val) -> Val 
         ""
     };
     let dg = xa_be_x64_op_gpr_id(d0_xloc);
-    if ((raw == "avx2-fma") || (raw == "f16c")) {
-        let label = (if (raw == "f16c") { "rt_has_f16c" } else { "rt_has_avx2_fma" });
+    if ((raw == "avx2-fma") || (raw == "f16c") || (raw == "sse41")) {
+        let label = (if (raw == "f16c") { "rt_has_f16c" } else { (if (raw == "sse41") { "rt_has_sse41" } else { "rt_has_avx2_fma" }) });
         if (dg >= 0) {
             xa_be_x64_emit(vec![16, dg, label], st)
         } else {
@@ -1049,6 +1049,8 @@ pub fn xa_be_x64_emit_cpu_has(d0_xloc: Val, args: Val, fr: Val, st: Val) -> Val 
         }
     } else if (raw == "sse2") {
         xa_be_x64_emit_cpuid_bit(1, 0, 2, 67108864, None, d0_xloc, fr, st)
+    } else if (raw == "sse4.1") {
+        xa_be_x64_emit_cpuid_bit(1, 0, 1, 524288, None, d0_xloc, fr, st)
     } else if (raw == "sse4.2") {
         xa_be_x64_emit_cpuid_bit(1, 0, 1, 1048576, None, d0_xloc, fr, st)
     } else if (raw == "popcnt") {

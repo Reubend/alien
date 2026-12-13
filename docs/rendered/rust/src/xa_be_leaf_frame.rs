@@ -745,10 +745,7 @@ pub fn xa_be_x64_leaf_mir_regs(ins: Val, lm: Val, rmask: Val, win64_p: Val, mo: 
         } else {
             -1
         }
-    } else if al_truthy(&(xa_be_x64_leaf_in_p(
-        op,
-        vec![83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117, 262]
-    ))) {
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117]))) {
         if al_truthy(&(xa_be_x64_leaf_xmms_ok_p(ins, vec![1, 2], win64_p))) {
             0
         } else {
@@ -1377,8 +1374,7 @@ pub fn xa_be_leaf_promo_step(ins: Val, isa: Val, scratch: Val) -> Val {
                     196,
                     197,
                     79,
-                    92,
-                    262
+                    92
                 ]
             ))) {
                 sym("keep")
@@ -2348,10 +2344,7 @@ pub fn xa_be_x64_leaf_xmm_pos(ins: Val) -> Val {
         vec![3]
     } else if (op == 80) {
         vec![2]
-    } else if al_truthy(&(xa_be_x64_leaf_in_p(
-        op,
-        vec![83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117, 262]
-    ))) {
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117]))) {
         vec![1, 2]
     } else {
         None

@@ -425,7 +425,7 @@ def xar_andor_value_str(hn, first, rest_s, first_s, first_bool, all_bool, env, s
 def xar_render_andor_tail(hn, args, env, stbl, lang):
     first = head(args)
     rest = tail(args)
-    if (rest is None):
+    if (not pairp(rest)):
         return (xar_render_expr(first, env, stbl, lang), xar_static_bool_p(first, env))
     else:
         first_s = xar_render_expr(first, env, stbl, lang)
@@ -437,12 +437,12 @@ def xar_render_andor_tail(hn, args, env, stbl, lang):
 # Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls.
 def xar_render_andor(hn, args, env, stbl, lang):
     n = xar_proper_list_len(args)
-    if al_num_eq(n, 0):
+    if (not pairp(args)):
         if al_equal(hn, "and"):
             return xar_lit_true(lang)
         else:
             return xar_lit_nil(lang)
-    elif al_num_eq(n, 1):
+    elif (al_num_eq(n, 1) or (not pairp(tail(args)))):
         return xar_render_expr(head(args), env, stbl, lang)
     else:
         s, _b = xar_render_andor_tail(hn, args, env, stbl, lang)
@@ -926,7 +926,7 @@ def xar_render_infix_raw(hn, args, env, stbl, lang):
 
 # Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness.
 def xar_render_cond_expr_loop(clauses, env, stbl, lang):
-    if (clauses is None):
+    if (not pairp(clauses)):
         return xar_lit_nil(lang)
     else:
         cl = head(clauses)
@@ -1080,7 +1080,7 @@ def xar_py_case_key_checks(kvar, keys, env, acc):
 # Lower expression-position `(case ...)` in Python to nested ternary expressions respecting
 # `else`/`t` defaults.
 def xar_py_case_expr_loop(kvar, clauses, env, stbl):
-    if (clauses is None):
+    if (not pairp(clauses)):
         return "None"
     else:
         cl = head(clauses)
@@ -2314,7 +2314,7 @@ def xar_pjtr_m_pat_pair_in(scrut, c0, c1, lang):
 # Combine sub-pattern tests of an `(or ...)` pattern into a host disjunction.
 # local
 def xar_pjtr_m_pat_or_in(pats, scrut, env, stbl, lang, acc):
-    if (pats is None):
+    if (not pairp(pats)):
         if (acc is None):
             if al_equal(lang, "py"):
                 return "False"
@@ -2328,7 +2328,7 @@ def xar_pjtr_m_pat_or_in(pats, scrut, env, stbl, lang, acc):
 # Compile a `(list ...)` pattern into nested pair checks terminated by nil check.
 # local
 def xar_pjtr_m_pat_list_in(pats, scrut, env, stbl, lang):
-    if (pats is None):
+    if (not pairp(pats)):
         return xar_lang_case(
             lang,
             ("(" + scrut + " is None)"),
@@ -2341,7 +2341,7 @@ def xar_pjtr_m_pat_list_in(pats, scrut, env, stbl, lang):
 # Compile a `(vec ...)` pattern into a host vector/array type + length + per-index conjunction.
 # local
 def xar_pjtr_m_pat_vec_in(pats, idx, n, scrut, env, stbl, lang, acc):
-    if (pats is None):
+    if (not pairp(pats)):
         hdr = xar_lang_case(
             lang,
             ("isinstance(" + scrut + ", list) and len(" + scrut + ") == " + str(n)),
@@ -2358,7 +2358,7 @@ def xar_pjtr_m_pat_vec_in(pats, idx, n, scrut, env, stbl, lang, acc):
 # Build field-access sub-conditions for every non-trivial field pattern of a struct or ADT match.
 # local
 def xar_pjtr_m_pat_struct_fields_in(fields, args, scrut, env, stbl, lang, acc):
-    if ((fields is None) or (args is None)):
+    if ((not pairp(fields)) or (not pairp(args))):
         return reverse(acc)
     else:
         f = xar_sanitize_ident(str(head(fields)), lang, xar_stbl_kw(stbl, lang))
@@ -2486,21 +2486,21 @@ def xar_pat_collect_binds_in(pat, access, env, stbl, lang, acc):
 # Recursively collect variable bindings from each element of a `(list ...)` pattern via `head`/`tail`
 # chains.
 def xar_pat_collect_list_binds_in(pats, access, env, stbl, lang, acc):
-    if (pats is None):
+    if (not pairp(pats)):
         return acc
     else:
         return xar_pat_collect_list_binds_in(tail(pats), ("tail(" + access + ")"), env, stbl, lang, xar_pat_collect_binds_in(head(pats), ("head(" + access + ")"), env, stbl, lang, acc))
 
 # Recursively collect variable bindings from each indexed slot of a `(vec ...)` pattern.
 def xar_pat_collect_vec_binds_in(pats, idx, access, env, stbl, lang, acc):
-    if (pats is None):
+    if (not pairp(pats)):
         return acc
     else:
         return xar_pat_collect_vec_binds_in(tail(pats), al_wrap((idx + 1)), access, env, stbl, lang, xar_pat_collect_binds_in(head(pats), (access + "[" + str(idx) + "]"), env, stbl, lang, acc))
 
 # Recursively collect variable bindings from each named field of a struct/variant pattern.
 def xar_pat_collect_struct_binds_in(fields, args, access, env, stbl, lang, acc):
-    if ((fields is None) or (args is None)):
+    if ((not pairp(fields)) or (not pairp(args))):
         return acc
     else:
         f = xar_sanitize_ident(str(head(fields)), lang, xar_stbl_kw(stbl, lang))
@@ -2531,7 +2531,7 @@ def xar_pat_bind_vars_in(pat, env, stbl, acc):
         return acc
 
 def xar_pats_bind_vars_in(ps, env, stbl, acc):
-    if (ps is None):
+    if (not pairp(ps)):
         return acc
     else:
         return xar_pats_bind_vars_in(tail(ps), env, stbl, xar_pat_bind_vars_in(head(ps), env, stbl, acc))
@@ -2548,15 +2548,15 @@ def xar_map_same_keys_p(a, b):
     return (xar_map_same_keys_loop(map_keys(a), b) if al_num_eq(al_len(a), al_len(b)) else None)
 
 def xar_or_same_vars_loop(ps, v0, env, stbl):
-    if (ps is None):
-        return True
+    if (not pairp(ps)):
+        return al_bool((ps is None))
     elif (not al_truthy(xar_map_same_keys_p(v0, xar_pat_bind_vars_in(head(ps), env, stbl, {})))):
         return None
     else:
         return xar_or_same_vars_loop(tail(ps), v0, env, stbl)
 
 def xar_or_same_vars_in_p(ps, env, stbl):
-    if (ps is None):
+    if (not pairp(ps)):
         return None
     else:
         v0 = xar_pat_bind_vars_in(head(ps), env, stbl, {})
@@ -2581,7 +2581,7 @@ def xar_pat_has_or_binds_in_p(pat, env, stbl):
         return xar_pats_has_or_binds_in_p(tail(pat), env, stbl)
 
 def xar_pats_has_or_binds_in_p(ps, env, stbl):
-    if (ps is None):
+    if (not pairp(ps)):
         return None
     elif al_truthy(xar_pat_has_or_binds_in_p(head(ps), env, stbl)):
         return True
@@ -2601,7 +2601,7 @@ def xar_pat_cart_prepend(heads, tails, acc):
         return xar_pat_cart_prepend(tail(heads), tails, xar_append_fast(acc, xar_pat_cart_prepend_one(head(heads), tails, None)))
 
 def xar_pat_expand_args(args, env, stbl):
-    if (args is None):
+    if (not pairp(args)):
         return [None]
     else:
         h_alts = xar_pat_expand_ors_in(head(args), env, stbl)
@@ -2615,7 +2615,7 @@ def xar_pat_wrap_head(hd, combos, acc):
         return xar_pat_wrap_head(hd, tail(combos), cons(cons(hd, head(combos)), acc))
 
 def xar_pat_expand_or_list(ps, env, stbl, acc):
-    if (ps is None):
+    if (not pairp(ps)):
         return acc
     else:
         return xar_pat_expand_or_list(tail(ps), env, stbl, xar_append_fast(acc, xar_pat_expand_ors_in(head(ps), env, stbl)))
@@ -2666,7 +2666,7 @@ def xar_split_match_clause(cl):
 # Separate a `recv-match` clause list into pattern clauses plus an optional `(:after timeout ...)`
 # fallback.
 def xar_split_recv_clauses(clauses, acc_p):
-    if (clauses is None):
+    if (not pairp(clauses)):
         return (reverse(acc_p), None, None, None)
     else:
         cl = head(clauses)
@@ -2710,7 +2710,7 @@ def xar_pat_is_adt_in_p(pat, env, stbl):
         return None
 
 def xar_pats_any_adt_in_p(ps, env, stbl):
-    if (ps is None):
+    if (not pairp(ps)):
         return None
     elif al_truthy(xar_pat_is_adt_in_p(head(ps), env, stbl)):
         return True
@@ -2720,7 +2720,7 @@ def xar_pats_any_adt_in_p(ps, env, stbl):
 # Detect whether any clause in a `match` discriminates on an ADT variant (so bare `t` acts as a
 # wildcard fallback rather than boolean true).
 def xar_match_adt_in_p(clauses, env, stbl):
-    if ((clauses is None) or (stbl is None)):
+    if ((not pairp(clauses)) or (stbl is None)):
         return None
     else:
         cl = head(clauses)
@@ -2760,7 +2760,7 @@ def xar_py_match_expr_or_alts(mv, alts, guard, body, rem, env, stbl, is_adt, pre
 # Lower expression-position `(match ...)` in Python into nested ternary expressions with optional
 # `:when` guards and pattern bindings.
 def xar_py_match_expr_loop(mv, clauses, env, stbl, is_adt):
-    if (clauses is None):
+    if (not pairp(clauses)):
         return "None"
     else:
         cl = head(clauses)
@@ -2970,6 +2970,8 @@ def xar_py_pat_can_match_in_p(pat, env, stbl, is_last):
 def xar_py_pats_can_match_in_p(ps, env, stbl, is_last):
     if (ps is None):
         return True
+    elif (not pairp(ps)):
+        return None
     elif al_truthy(xar_py_pat_can_match_in_p(head(ps), env, stbl, is_last)):
         return xar_py_pats_can_match_in_p(tail(ps), env, stbl, is_last)
     else:
@@ -2980,6 +2982,8 @@ def xar_py_pats_can_match_in_p(ps, env, stbl, is_last):
 def xar_py_pats_can_match_or_in_p(ps, env, stbl, is_last):
     if (ps is None):
         return True
+    elif (not pairp(ps)):
+        return None
     elif (tail(ps) is None):
         return xar_py_pat_can_match_in_p(head(ps), env, stbl, is_last)
     elif al_truthy(xar_py_pat_can_match_in_p(head(ps), env, stbl, None)):
@@ -2990,11 +2994,15 @@ def xar_py_pats_can_match_or_in_p(ps, env, stbl, is_last):
 # Reject quoted symbols inside Python `or` patterns since they require guard temporaries unsupported
 # across `|` alternatives.
 def xar_py_pats_no_quote_p(ps):
-    if (ps is None):
-        return True
+    if (not pairp(ps)):
+        return al_bool((ps is None))
     else:
         p = head(ps)
-        if (pairp(p) and symbolp(head(p)) and al_eq(head(p), sym("quote")) and symbolp(head(tail(p)))):
+        if (pairp(p) and
+            symbolp(head(p)) and
+            al_eq(head(p), sym("quote")) and
+            pairp(tail(p)) and
+            symbolp(head(tail(p)))):
             return None
         elif pairp(p):
             return (xar_py_pats_no_quote_p(tail(ps)) if al_truthy(xar_py_pats_no_quote_p(p)) else None)
@@ -3006,6 +3014,8 @@ def xar_py_pats_no_quote_p(ps):
 def xar_py_match_all_ok_loop(clauses, env, stbl, is_adt):
     if (clauses is None):
         return True
+    elif (not pairp(clauses)):
+        return None
     else:
         cl = head(clauses)
         rem = tail(clauses)
@@ -3148,7 +3158,7 @@ def xar_py_compile_pat_in(pat, env, stbl, guards, stars, gid, shared):
 # Compile a list of sub-patterns for Python native `match`, threading guard expressions, lexical env,
 # and temp IDs.
 def xar_py_compile_pat_list_in(pats, env, stbl, guards, stars, gid, shared, acc):
-    if (pats is None):
+    if (not pairp(pats)):
         return (reverse(acc), guards, stars, env, gid)
     else:
         ps, g2, s2, env2, gid2 = xar_py_compile_pat_in(head(pats), env, stbl, guards, stars, gid, shared)
@@ -3160,7 +3170,7 @@ def xar_py_compile_pat(pat, env, stbl, guards, gid):
 # Emit Python 3.10+ `case <pat> [if <guards>]:` blocks for every clause of a native `match`
 # statement.
 def xar_render_py_match_clauses(clauses, mode, lvl, env, stbl, is_adt, acc):
-    if (clauses is None):
+    if (not pairp(clauses)):
         return bytes_concat(reverse(acc))
     else:
         cl = head(clauses)
@@ -3305,7 +3315,7 @@ def xar_fmt_if_hdr(pad: str, kw: str, cstr: str, lang: str) -> str:
 # Emit sequential return-mode `if` blocks for JS/TS `match` clauses so `:when` guards use bound
 # local `const` declarations instead of giant inline arrow-function IIFEs.
 def xar_render_js_ret_match_clauses(scrut, clauses, lvl, env, stbl, lang, is_adt, acc):
-    if (clauses is None):
+    if (not pairp(clauses)):
         return bytes_concat(reverse(cons((xar_lang_indent(lang, lvl) + "return null;\n"), acc)))
     else:
         cl = head(clauses)
@@ -3379,7 +3389,7 @@ def xar_render_if_match_clauses(scrut, clauses, mode, lvl, env, stbl, lang, firs
         al_truthy(xar_str_eq2(lang, "js", "ts")) and
         al_equal(mode, "ret")):
         return xar_render_js_ret_match_clauses(scrut, clauses, lvl, env, stbl, lang, is_adt, None)
-    elif (clauses is None):
+    elif (not pairp(clauses)):
         if (not al_equal(mode, "void")):
             pad = xar_lang_indent(lang, lvl)
             ret_nil = ((
@@ -3509,6 +3519,8 @@ def xar_rust_pat_ok_in_p(pat, env, stbl, is_last):
 def xar_rust_pats_ok_in_p(ps, env, stbl, is_last):
     if (ps is None):
         return True
+    elif (not pairp(ps)):
+        return None
     elif al_truthy(xar_rust_pat_ok_in_p(head(ps), env, stbl, is_last)):
         return xar_rust_pats_ok_in_p(tail(ps), env, stbl, is_last)
     else:
@@ -3519,6 +3531,8 @@ def xar_rust_pats_ok_in_p(ps, env, stbl, is_last):
 def xar_rust_match_all_ok_in_p(clauses, env, stbl):
     if (clauses is None):
         return True
+    elif (not pairp(clauses)):
+        return None
     else:
         cl = head(clauses)
         rem = tail(clauses)
@@ -3603,7 +3617,7 @@ def xar_rust_compile_pat_in(pat, env, stbl, shared):
 # Compile the `field: subpattern` items of a Rust braced struct pattern, threading lexical variable
 # allocations across sub-patterns.
 def xar_rust_struct_pat_items(fields, args, env, stbl, shared, kw, acc):
-    if ((fields is None) or (args is None)):
+    if ((not pairp(fields)) or (not pairp(args))):
         return (reverse(acc), env)
     else:
         ps, env2 = xar_rust_compile_pat_in(head(args), env, stbl, shared)
@@ -3624,7 +3638,7 @@ def xar_rust_compile_struct_pat(sname, fields, args, env, stbl, shared, kw):
 
 # Compile a list of sub-patterns for Rust `match`, threading lexical variable allocations.
 def xar_rust_compile_pat_list_in(pats, env, stbl, shared, acc):
-    if (pats is None):
+    if (not pairp(pats)):
         return (reverse(acc), env)
     else:
         ps, env2 = xar_rust_compile_pat_in(head(pats), env, stbl, shared)
@@ -3636,7 +3650,7 @@ def xar_rust_compile_pat(pat, env, stbl):
 # Emit Rust `match` arms with optional `if` guards and an exhaustive `_ => ...` fallback when the
 # last arm is guarded.
 def xar_render_rust_match_clauses(clauses, mode, lvl, env, stbl, is_adt, last_guarded, acc):
-    if (clauses is None):
+    if (not pairp(clauses)):
         acc2 = (
             cons((xar_indent(lvl) + "_ => " + ("{}\n" if al_equal(mode, "void") else "None\n")), acc)
             if al_truthy(last_guarded)

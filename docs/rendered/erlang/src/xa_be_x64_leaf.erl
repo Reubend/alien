@@ -562,7 +562,7 @@ xa_be_x64_leaf_mins_ok_p_opts(Ins, Lm, Win64P) ->
                                                                 xa_be_x64_leaf_xmm_ok_p(al_nth(2, Ins), Win64P);
                                                             false -> nil
                                                         end;
-                                                        false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 262])) of
+                                                        false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195])) of
                                                             true -> case al_truthy(xa_be_x64_leaf_xmm_ok_p(al_nth(1, Ins), Win64P)) of
                                                                 true ->
                                                                     xa_be_x64_leaf_xmm_ok_p(al_nth(2, Ins), Win64P);
@@ -750,8 +750,7 @@ xa_be_x64_leaf_flags_dead_p(Xs, Live, Tails, Seen) ->
                                     141,
                                     145,
                                     148,
-                                    163,
-                                    262
+                                    163
                                 ]
                             )) of
                                 true -> xa_be_x64_leaf_flags_dead_p(
@@ -808,8 +807,7 @@ xa_be_x64_leaf_reads_reg_p(Ins, R) ->
                     184,
                     185,
                     191,
-                    195,
-                    262
+                    195
                 ]
             )) of
                 true -> nil;
@@ -5067,7 +5065,10 @@ xa_be_x64_fpx_rewrite(Is, Fn, Blk, Flags, N, Rev, Out) ->
                     Out,
                     al_at(Flags, case (Marker =:= "f16c") of
                         true -> 1;
-                        false -> 0
+                        false -> case (Marker =:= "sse41") of
+                            true -> 2;
+                            false -> 0
+                        end
                     end)
                 ),
                 xa_be_x64_fpx_rewrite(al_cdr(Is), Fn, al_at(R, 0), Flags, al_at(R, 1), nil, al_at(R, 2));
@@ -5110,15 +5111,18 @@ xa_be_x64_fpx_defs(Bs, B, I, Defs, Mask) ->
                     end,
                     Bit = case (Marker =:= "f16c") of
                         true -> 2;
-                        false -> case (al_truthy(Marker) orelse ((W > 0) andalso (W < 16))) of
-                            true -> 1;
-                            false -> case ((Op =:= "l.cpu.has") andalso al_truthy(xa_be_x64_cpu_has_flag_p(xa_air_inst_args(In)))) of
-                                true -> 4;
-                                false -> 0
+                        false -> case (Marker =:= "sse41") of
+                            true -> 8;
+                            false -> case (al_truthy(Marker) orelse ((W > 0) andalso (W < 16))) of
+                                true -> 1;
+                                false -> case ((Op =:= "l.cpu.has") andalso al_truthy(xa_be_x64_cpu_has_flag_p(xa_air_inst_args(In)))) of
+                                    true -> 4;
+                                    false -> 0
+                                end
                             end
                         end
                     end,
-                    xa_be_x64_fpx_defs(Bs, B, al_wrap((I + 1)), D, (Mask bor (Bit band (Mask bor 7))))
+                    xa_be_x64_fpx_defs(Bs, B, al_wrap((I + 1)), D, (Mask bor (Bit band (Mask bor 15))))
             end
     end.
 
@@ -5678,7 +5682,10 @@ xa_be_x64_fpx_op_interesting_p(Op0) ->
                                 ((Op =:= "l.fma") orelse
                                     (Op =:= "l.fmsub") orelse
                                     (Op =:= "l.f16.widen") orelse
-                                    (Op =:= "l.f16.narrow"))) orelse
+                                    (Op =:= "l.f16.narrow") orelse
+                                    (Op =:= "l.ffloor") orelse
+                                    (Op =:= "l.fceil") orelse
+                                    (Op =:= "l.ftrunc"))) orelse
                             ((C2 =:= 99) andalso (Op =:= "l.cpu.has")) orelse
                             ((C2 =:= 115) andalso (Op =:= "l.sym.addr")))))
             end;
@@ -5722,7 +5729,7 @@ xa_be_x64_legalize_fpx(Orig, P, Runtime) ->
             Fn = xa_be_x64_fpx_fold(Orig),
             Bs = xa_air_fn_blocks(Fn),
             D = xa_be_x64_fpx_defs(Bs, 0, 0, nil, 0),
-            Mask = (al_cdr(D) band 3),
+            Mask = (al_cdr(D) band 11),
             R = xa_be_x64_fpx_summary(Fn, D, Runtime),
             Nm = xa_air_fn_name(Fn),
             Fp = case (al_truthy(P) orelse al_truthy(Runtime)) of
@@ -5769,7 +5776,7 @@ xa_be_x64_legalize_fpx(Orig, P, Runtime) ->
                 false ->
                     xa_air_opt_rebuild_fn(
                         Marked,
-                        xa_be_x64_fpx_rewrite_blocks(Bs, 0, Fn, al_vec(["avx2-fma", "f16c"]), 1, nil)
+                        xa_be_x64_fpx_rewrite_blocks(Bs, 0, Fn, al_vec(["avx2-fma", "f16c", "sse41"]), 1, nil)
                     )
             end
     end.

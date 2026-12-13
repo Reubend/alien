@@ -3066,7 +3066,8 @@ private func xaAcrX64ShaniTrampIr(_ t2: Any?, _ rtMod: Any?, _ optFns: Any?, _ u
         xaAirRtShakeScanModFns(optFns, xaAirRtShakeScanModFns(userLfuncs, nil))
     )
     let t2b = ((xaAirRtInListP("rt_crc32c_hw", refs)) != nil ? xaRtCrc32cHwOnto(t2) : t2)
-    let t2c = ((xaAirRtInListP("rt_x64_detect_avx2_fma", refs)) != nil ? xaRtX64DetectAvx2Onto(t2b) : t2b)
+    let t2c0 = ((xaAirRtInListP("rt_x64_detect_avx2_fma", refs)) != nil ? xaRtX64DetectAvx2Onto(t2b) : t2b)
+    let t2c = ((xaAirRtInListP("rt_x64_detect_sse41", refs)) != nil ? xaRtX64DetectSse41Onto(t2c0) : t2c0)
     if ((xaAirRtInListP("rt_sha256_blocks_shani", refs)) != nil ||
         (xaAirRtInListP("rt_sha1_blocks_shani", refs)) != nil) {
         return xaAirM4bTrampShaniOnlyIr(t2c)

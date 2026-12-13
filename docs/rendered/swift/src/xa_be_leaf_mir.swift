@@ -625,8 +625,7 @@ func xaBeLeafX64TouchesFpSpP(_ ins: Any?) -> Any? {
             184,
             185,
             191,
-            195,
-            262
+            195
         ]
     )) != nil {
         return nil
@@ -1913,7 +1912,7 @@ func xaBeX64LeafWritesP(_ ins: Any?, _ r: Any?) -> Any? {
         return nth(2, ins) == r
     } else if (xaBeX64LeafInP(
         op,
-        [83, 86, 87, 88, 89, 90, 94, 95, 114, 116, 117, 152, 168, 184, 185, 195, 196, 197, 79, 92, 262]
+        [83, 86, 87, 88, 89, 90, 94, 95, 114, 116, 117, 152, 168, 184, 185, 195, 196, 197, 79, 92]
     )) != nil {
         return nil
     } else if (xaBeX64LeafInP(

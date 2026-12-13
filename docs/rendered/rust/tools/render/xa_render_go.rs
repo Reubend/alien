@@ -1184,15 +1184,15 @@ pub fn xar_go_render_cond(expr: Val, env: Val, stbl: Val) -> Val {
 /// Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise.
 pub fn xar_go_render_andor(hn: Val, args: Val, env: Val, stbl: Val) -> Val {
     let n = xar_proper_list_len(args);
-    if (n == 0) {
+    if (!pairp(args)) {
         if (hn == "and") {
             "true"
         } else {
             "nil"
         }
-    } else if (n == 1) {
+    } else if ((n == 1) || (!pairp(tail(args)))) {
         xar_go_render_expr(head(args), env, stbl)
-    } else if al_truthy(&(xar_all_static_bool_p(args, env))) {
+    } else if ((n >= 2) && al_truthy(&(xar_all_static_bool_p(args, env)))) {
         let vals = xar_go_render_expr_list(args, env, stbl, None);
         xar_fmt_bin_chain(vals, (if (hn == "and") { "&&" } else { "||" }), "\t", 96)
     } else {
@@ -1712,7 +1712,7 @@ pub fn xar_go_render_expr(expr: Val, env: Val, stbl: Val) -> Val {
 
 /// Compile a fixed-length `(list ...)` match pattern into nested Go `alIsPair`/`alHead`/`alTail` checks ending in `== nil`.
 pub fn xar_go_pat_list(pats: Val, scrut: Val, env: Val, stbl: Val) -> Val {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         concat("(", scrut, " == nil)")
     } else {
         let c0 = xar_go_pat_cond(head(pats), concat("alHead(", scrut, ")"), env, stbl);
@@ -1728,7 +1728,7 @@ pub fn xar_go_pat_list(pats: Val, scrut: Val, env: Val, stbl: Val) -> Val {
 
 /// Compile a `(vec ...)` match pattern into a Go `alIsVec` + length check conjoined with indexed element predicates.
 pub fn xar_go_pat_vec(pats: Val, idx: Val, n: Val, scrut: Val, env: Val, stbl: Val, acc: Val) -> Val {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         let hdr = concat("alIsVec(", scrut, ") && (alLen(", scrut, ") == ", n.to_string(), ")");
         concat("(", string_join(cons(hdr, reverse(acc)), " && "), ")")
     } else {
@@ -1742,7 +1742,7 @@ pub fn xar_go_pat_vec(pats: Val, idx: Val, n: Val, scrut: Val, env: Val, stbl: V
 /// Compile struct or ADT pattern sub-patterns into Go field predicates, using direct field selection
 /// when the scrutinee already has the concrete struct type and type assertions otherwise.
 pub fn xar_go_pat_struct_fields(sname: Val, direct: Val, wrap_any: Val, fields: Val, args: Val, scrut: Val, env: Val, stbl: Val, acc: Val) -> Val {
-    if (fields.is_none() || args.is_none()) {
+    if ((!pairp(fields)) || (!pairp(args))) {
         reverse(acc)
     } else {
         let f = xar_go_field_name(head(fields).to_string(), xar_go_stbl_kw(stbl));
@@ -1847,7 +1847,7 @@ pub fn xar_go_pat_cond(pat: Val, scrut: Val, env: Val, stbl: Val) -> Val {
 
 /// Collect pattern variable bindings from a `(vec ...)` pattern using indexed `alAt(scrut, i)` accessors.
 pub fn xar_go_pat_collect_vec_binds(pats: Val, idx: Val, access: Val, env: Val, stbl: Val, acc: Val) -> Val {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         acc
     } else {
         xar_go_pat_collect_vec_binds(tail(pats), al_wrap((idx + 1)), access, env, stbl, xar_go_pat_collect_binds(head(pats), concat("alAt(", access, ", ", idx.to_string(), ")"), env, stbl, acc))
@@ -1856,7 +1856,7 @@ pub fn xar_go_pat_collect_vec_binds(pats: Val, idx: Val, access: Val, env: Val, 
 
 /// Collect pattern variable bindings from struct or ADT pattern fields via Go field selectors.
 pub fn xar_go_pat_collect_struct_binds(sname: Val, direct: Val, wrap_any: Val, fields: Val, args: Val, access: Val, env: Val, stbl: Val, acc: Val) -> Val {
-    if (fields.is_none() || args.is_none()) {
+    if ((!pairp(fields)) || (!pairp(args))) {
         acc
     } else {
         let f = xar_go_field_name(head(fields).to_string(), xar_go_stbl_kw(stbl));
@@ -1910,7 +1910,7 @@ pub fn xar_go_pat_collect_binds(pat: Val, access: Val, env: Val, stbl: Val, acc:
 
 /// Collect struct sub-field predicates directly from a bound typed variable SV instead of repeating type assertions.
 pub fn xar_go_pat_struct_fields_direct(fields: Val, args: Val, sv: Val, env: Val, stbl: Val, acc: Val) -> Val {
-    if (fields.is_none() || args.is_none()) {
+    if ((!pairp(fields)) || (!pairp(args))) {
         reverse(acc)
     } else {
         let f = xar_go_field_name(head(fields).to_string(), xar_go_stbl_kw(stbl));
@@ -1921,7 +1921,7 @@ pub fn xar_go_pat_struct_fields_direct(fields: Val, args: Val, sv: Val, env: Val
 
 /// Collect pattern variable bindings directly from a bound typed variable SV instead of repeating type assertions.
 pub fn xar_go_pat_collect_struct_binds_direct(fields: Val, args: Val, sv: Val, env: Val, stbl: Val, acc: Val) -> Val {
-    if (fields.is_none() || args.is_none()) {
+    if ((!pairp(fields)) || (!pairp(args))) {
         acc
     } else {
         let f = xar_go_field_name(head(fields).to_string(), xar_go_stbl_kw(stbl));
@@ -2058,7 +2058,7 @@ pub fn xar_go_render_ret_match_or_guarded(scrut: Val, alts: Val, guard: Val, bod
 /// Emit sequential return-mode Go `if` blocks for Alien `match` clauses using native `if v, ok := scrut.(T); ok`
 /// checks, concrete 1-variant direct struct access, and `(or ...)` binding expansion.
 pub fn xar_go_render_ret_match_clauses(scrut: Val, clauses: Val, mode: Val, lvl: Val, env: Val, stbl: Val, is_adt: Val, multi_ret: Val, acc: Val) -> Val {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         bytes_concat(reverse(cons(xar_go_emit_nil_fallback(mode, lvl, multi_ret), acc)))
     } else {
         let cl = head(clauses);
@@ -2219,7 +2219,7 @@ pub fn xar_go_render_match_or_guarded(scrut: Val, alts: Val, guard: Val, body: V
 pub fn xar_go_render_match_clauses(scrut: Val, clauses: Val, mode: Val, lvl: Val, env: Val, stbl: Val, first: Val, is_adt: Val, multi_ret: Val, acc: Val) -> Val {
     if (al_truthy(&(first)) && acc.is_none() && (!(mode == "void"))) {
         xar_go_render_ret_match_clauses(scrut, clauses, mode, lvl, env, stbl, is_adt, multi_ret, None)
-    } else if clauses.is_none() {
+    } else if (!pairp(clauses)) {
         if (!(mode == "void")) {
             let pad = xar_go_indent(lvl);
             let ret_nil = if al_truthy(&(first)) {
@@ -2761,7 +2761,7 @@ pub fn al_toplevel() {
     xar_cge_m_twin(def(
         xar_l_pat_or,
         pats(scrut, env, stbl, acc),
-        if pats.is_none() {
+        if (!pairp(pats)) {
             (if acc.is_none() { "false" } else { concat("(", string_join(reverse(acc), " || "), ")") })
         } else {
             xar_l_pat_or(tail(pats), scrut, env, stbl, cons(xar_l_pat_cond(head(pats), scrut, env, stbl), acc))
@@ -2831,7 +2831,7 @@ pub fn al_toplevel() {
     xar_cge_m_twin(def(
         xar_l_pat_collect_list_binds,
         pats(access, env, stbl, acc),
-        if pats.is_none() {
+        if (!pairp(pats)) {
             acc
         } else {
             xar_l_pat_collect_list_binds(

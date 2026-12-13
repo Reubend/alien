@@ -2316,15 +2316,15 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise.
 [[nodiscard]] AlVal xar_go_render_andor(auto hn, auto args, auto env, auto stbl) {
   const auto n = xar_proper_list_len(args);
-  if (n == int64_t{0}) {
+  if (!al_is_pair(args)) {
     if (al_equal(hn, "and")) {
       return "true";
     } else {
       return "nil";
     }
-  } else if (n == int64_t{1}) {
+  } else if ((n == int64_t{1}) || (!al_is_pair(al_tail(args)))) {
     return xar_go_render_expr(al_head(args), env, stbl);
-  } else if (al_truthy(xar_all_static_bool_p(args, env))) {
+  } else if ((n >= int64_t{2}) && al_truthy(xar_all_static_bool_p(args, env))) {
     const auto vals = xar_go_render_expr_list(args, env, stbl, nullptr);
     return xar_fmt_bin_chain(vals, (al_equal(hn, "and") ? "&&" : "||"), "\t", int64_t{96});
   } else {
@@ -3050,7 +3050,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       xar_l_pat_or,
       pats(scrut, env, stbl, acc),
       [&]() -> AlVal {
-        if (al_is_null(pats)) {
+        if (!al_is_pair(pats)) {
           if (al_is_null(acc)) {
             return "false";
           } else {
@@ -3073,7 +3073,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 
 /// Compile a fixed-length `(list ...)` match pattern into nested Go `alIsPair`/`alHead`/`alTail` checks ending in `== nil`.
 [[nodiscard]] AlVal xar_go_pat_list(auto pats, auto scrut, auto env, auto stbl) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return al_cat("(", scrut, " == nil)");
   } else {
     const auto c0 = xar_go_pat_cond(al_head(pats), al_cat("alHead(", scrut, ")"), env, stbl);
@@ -3085,7 +3085,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 
 /// Compile a `(vec ...)` match pattern into a Go `alIsVec` + length check conjoined with indexed element predicates.
 [[nodiscard]] AlVal xar_go_pat_vec(auto pats, auto idx, auto n, auto scrut, auto env, auto stbl, auto acc) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     const auto hdr = al_cat("alIsVec(", scrut, ") && (alLen(", scrut, ") == ", al_str(n), ")");
     return al_cat("(", al_string_join(al_cons(hdr, al_reverse(acc)), " && "), ")");
   } else {
@@ -3148,7 +3148,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Compile struct or ADT pattern sub-patterns into Go field predicates, using direct field selection
 /// when the scrutinee already has the concrete struct type and type assertions otherwise.
 [[nodiscard]] AlVal xar_go_pat_struct_fields(auto sname, auto direct, auto wrap_any, auto fields, auto args, auto scrut, auto env, auto stbl, auto acc) {
-  if (al_is_null(fields) || al_is_null(args)) {
+  if ((!al_is_pair(fields)) || (!al_is_pair(args))) {
     return al_reverse(acc);
   } else {
     const auto f = xar_go_field_name(al_str(al_head(fields)), xar_go_stbl_kw(stbl));
@@ -3311,7 +3311,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       xar_l_pat_collect_list_binds,
       pats(access, env, stbl, acc),
       [&]() -> AlVal {
-        if (al_is_null(pats)) {
+        if (!al_is_pair(pats)) {
           return acc;
         } else {
           return xar_l_pat_collect_list_binds(
@@ -3336,7 +3336,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 
 /// Collect pattern variable bindings from a `(vec ...)` pattern using indexed `alAt(scrut, i)` accessors.
 [[nodiscard]] AlVal xar_go_pat_collect_vec_binds(auto pats, auto idx, auto access, auto env, auto stbl, auto acc) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return acc;
   } else {
     return xar_go_pat_collect_vec_binds(
@@ -3358,7 +3358,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 
 /// Collect pattern variable bindings from struct or ADT pattern fields via Go field selectors.
 [[nodiscard]] AlVal xar_go_pat_collect_struct_binds(auto sname, auto direct, auto wrap_any, auto fields, auto args, auto access, auto env, auto stbl, auto acc) {
-  if (al_is_null(fields) || al_is_null(args)) {
+  if ((!al_is_pair(fields)) || (!al_is_pair(args))) {
     return acc;
   } else {
     const auto f = xar_go_field_name(al_str(al_head(fields)), xar_go_stbl_kw(stbl));
@@ -3446,7 +3446,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 
 /// Collect struct sub-field predicates directly from a bound typed variable SV instead of repeating type assertions.
 [[nodiscard]] AlVal xar_go_pat_struct_fields_direct(auto fields, auto args, auto sv, auto env, auto stbl, auto acc) {
-  if (al_is_null(fields) || al_is_null(args)) {
+  if ((!al_is_pair(fields)) || (!al_is_pair(args))) {
     return al_reverse(acc);
   } else {
     const auto f = xar_go_field_name(al_str(al_head(fields)), xar_go_stbl_kw(stbl));
@@ -3464,7 +3464,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 
 /// Collect pattern variable bindings directly from a bound typed variable SV instead of repeating type assertions.
 [[nodiscard]] AlVal xar_go_pat_collect_struct_binds_direct(auto fields, auto args, auto sv, auto env, auto stbl, auto acc) {
-  if (al_is_null(fields) || al_is_null(args)) {
+  if ((!al_is_pair(fields)) || (!al_is_pair(args))) {
     return acc;
   } else {
     const auto f = xar_go_field_name(al_str(al_head(fields)), xar_go_stbl_kw(stbl));
@@ -3642,7 +3642,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Emit sequential return-mode Go `if` blocks for Alien `match` clauses using native `if v, ok := scrut.(T); ok`
 /// checks, concrete 1-variant direct struct access, and `(or ...)` binding expansion.
 [[nodiscard]] AlVal xar_go_render_ret_match_clauses(auto scrut, auto clauses, auto mode, auto lvl, auto env, auto stbl, auto is_adt, auto multi_ret, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     return al_bytes_concat(al_reverse(al_cons(xar_go_emit_nil_fallback(mode, lvl, multi_ret), acc)));
   } else {
     const auto cl = al_head(clauses);
@@ -4020,7 +4020,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       multi_ret,
       nullptr
     );
-  } else if (al_is_null(clauses)) {
+  } else if (!al_is_pair(clauses)) {
     if (!(al_equal(mode, "void"))) {
       const auto pad = xar_go_indent(lvl);
       const auto ret_nil = al_if(al_truthy(first), [&]() { return xar_go_emit_nil_fallback(mode, lvl, multi_ret); }, [&]() { return al_cat(pad, "} else {\n", xar_go_emit_nil_fallback(mode, al_fx_add(lvl, int64_t{1}), multi_ret), pad, "}\n"); });

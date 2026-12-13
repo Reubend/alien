@@ -870,12 +870,27 @@ def xa_air_m4b_tramp_mask_from_kept(cli_main_p, rt_kept, u_refs, bclo_refs0):
             al_truthy(xa_sb_has_p("rt_crc32c_hw", rt_kept)))
         else m7
     )
-    if (al_truthy(xa_sb_has_p("rt_w1d_vec_writable", rt_kept)) or
-        al_truthy(xa_sb_has_p("rt_x64_wr_slow", rt_kept)) or
-        al_truthy(xa_air_rt_in_list_p("rt_w1d_vec_writable", u_refs))):
-        return (m8 | 2048)
+    m9 = (
+        (m8 | 2048)
+        if (al_truthy(xa_sb_has_p("rt_w1d_vec_writable", rt_kept)) or
+            al_truthy(xa_sb_has_p("rt_x64_wr_slow", rt_kept)) or
+            al_truthy(xa_air_rt_in_list_p("rt_w1d_vec_writable", u_refs)))
+        else m8
+    )
+    if (al_truthy(xa_sb_has_p("rt_soft_f64_floor", rt_kept)) or
+        al_truthy(xa_sb_has_p("rt_soft_f64_ceil", rt_kept)) or
+        al_truthy(xa_sb_has_p("rt_soft_f64_trunc", rt_kept)) or
+        al_truthy(xa_sb_has_p("rt_soft_f64_round", rt_kept)) or
+        al_truthy(xa_sb_has_p("rt_b_f64_floor", rt_kept)) or
+        al_truthy(xa_sb_has_p("rt_b_f64_ceil", rt_kept)) or
+        al_truthy(xa_sb_has_p("rt_b_f64_trunc", rt_kept)) or
+        al_truthy(xa_air_rt_in_list_p("rt_soft_f64_floor", u_refs)) or
+        al_truthy(xa_air_rt_in_list_p("rt_soft_f64_ceil", u_refs)) or
+        al_truthy(xa_air_rt_in_list_p("rt_soft_f64_trunc", u_refs)) or
+        al_truthy(xa_air_rt_in_list_p("rt_has_sse41", u_refs))):
+        return (m9 | 4096)
     else:
-        return m8
+        return m9
 
 # Prove the startup lookup for export name `nm` succeeds using the exact export rules of `xa-build-user-data`.
 def xa_air_m4b_export_p(cmod, nm):

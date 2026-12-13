@@ -44,7 +44,7 @@ object AcrH2Conn {
         data class H2wsendresp(val sid: Long, val status: Long, val headers: Map<String, String>, val body: String) : H2WriterCmd
         data class H2wsendinfo(val sid: Long, val headers: Map<String, String>) : H2WriterCmd
         data class H2wwindowupdate(val sid: Long, val inc: Long) : H2WriterCmd
-        data class H2wpeersettings(val maxFrame: Long, val initWin: Long, val hdrTbl: Long) : H2WriterCmd
+        data class H2wpeersettings(val maxFrame: Long, val initWin: Long, val hdrTbl: Long, val minHdrTbl: Long, val peakInitWin: Long) : H2WriterCmd
         data class H2wcancelstream(val sid: Long) : H2WriterCmd
         data class H2wcancelandreset(val sid: Long, val errCode: Long) : H2WriterCmd
         data class H2wresetifopen(val sid: Long, val errCode: Long) : H2WriterCmd
@@ -1035,11 +1035,11 @@ object AcrH2Conn {
     // Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap.
     // !caps: (!io !actors)
     fun srvResetStreamChecked(ss: H2SrvState, sid: Long, errCode: Long): H2SrvState? {
-        val __xar_t18_tmp495 = srvCountRst(ss)
-        if ((__xar_t18_tmp495 as Any?).let { _x -> _x == null || _x == false }) {
+        val __xar_t18_tmp501 = srvCountRst(ss)
+        if ((__xar_t18_tmp501 as Any?).let { _x -> _x == null || _x == false }) {
             return null
         } else {
-            val ss1 = (__xar_t18_tmp495!!)
+            val ss1 = (__xar_t18_tmp501!!)
             return srvResetStream(ss1, sid, errCode)
         }
     }
@@ -1133,11 +1133,11 @@ object AcrH2Conn {
     // (allows up to streams-opened/2 + 1000 resets per connection, matching H7 burst headroom while stopping CVE-2023-44487).
     // !caps: (!io !actors)
     fun srvOnRst(ss: H2SrvState, sid: Long): H2SrvState? {
-        val __xar_t18_tmp495 = srvCountRst(ss)
-        if ((__xar_t18_tmp495 as Any?).let { _x -> _x == null || _x == false }) {
+        val __xar_t18_tmp501 = srvCountRst(ss)
+        if ((__xar_t18_tmp501 as Any?).let { _x -> _x == null || _x == false }) {
             return null
         } else {
-            val ss1 = (__xar_t18_tmp495!!)
+            val ss1 = (__xar_t18_tmp501!!)
             send(ss1.writer, H2WriterCmd.H2wcancelstream(sid))
             return srvWorkerCancel((srvDropStream(ss1, sid)).copy(active = activeClear(ss1.active, sid, 1L)), sid)
         }
@@ -1146,11 +1146,14 @@ object AcrH2Conn {
     // Handle a non-ACK SETTINGS frame from the client.
     // !caps: (!io !actors)
     fun srvOnSettings(ss: H2SrvState, payload: String): H2SrvState? {
-        val sv = parseSettingsLoop(
+        val ht0 = ss.peerHdrTbl
+        val iw0 = ss.peerInitWin
+        val sv = parseSettingsForRole(
             payload,
             0L,
             payload.length,
-            makeH2settingsvals(true, 0L, ss.peerHdrTbl, ss.peerInitWin, ss.peerMaxFrame, 0L)
+            makeH2settingsvals(true, 0L, ht0, iw0, ss.peerMaxFrame, 0L, ht0, iw0),
+            null
         )
         if (!(h2settingsvalsOk(sv) != null)) {
             return srvGoaway(ss, h2settingsvalsErrCode(sv), "invalid SETTINGS")
@@ -1162,7 +1165,7 @@ object AcrH2Conn {
                 val writer = acked.writer
                 send(
                     writer,
-                    H2WriterCmd.H2wpeersettings(h2settingsvalsMaxFrame(sv), h2settingsvalsInitWin(sv), h2settingsvalsHdrTbl(sv))
+                    H2WriterCmd.H2wpeersettings(h2settingsvalsMaxFrame(sv), h2settingsvalsInitWin(sv), h2settingsvalsHdrTbl(sv), h2settingsvalsMinHdrTbl(sv), h2settingsvalsPeakInitWin(sv))
                 )
                 srvCtlEmit(acked, acrH2FrameSettingsAck())
                 return (((acked.copy(peerMaxFrame = h2settingsvalsMaxFrame(sv))).copy(peerInitWin = h2settingsvalsInitWin(sv))).copy(peerHdrTbl = h2settingsvalsHdrTbl(sv))).copy(gotSettings = true)
@@ -1442,11 +1445,11 @@ object AcrH2Conn {
     // (no END_STREAM), then the final HEADERS and DATA.
     // !caps: !actors
     fun srvSendResp(writer: Any? /* pid<H2WriterCmd> */, sid: Long, status: Long, headers: Map<String, String>, body: String): Boolean {
-        val __xar_t18_tmp495 = respEarlyHintsInfo(status, headers)
-        if ((__xar_t18_tmp495 as Any?).let { _x -> _x == null || _x == false }) {
+        val __xar_t18_tmp501 = respEarlyHintsInfo(status, headers)
+        if ((__xar_t18_tmp501 as Any?).let { _x -> _x == null || _x == false }) {
             null
         } else {
-            val info = (__xar_t18_tmp495!!)
+            val info = (__xar_t18_tmp501!!)
             send(writer, H2WriterCmd.H2wsendinfo(sid, info))
         }
         send(writer, H2WriterCmd.H2wsendresp(sid, status, respStripEarlyHints(headers), body))

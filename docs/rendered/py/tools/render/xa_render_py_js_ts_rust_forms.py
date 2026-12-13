@@ -495,7 +495,7 @@ def xar_render_if_chain(tst, thn, els, mode, lvl, env, stbl, lang, is_first, acc
 # Lower a statement-position `(cond ...)` into a flat `if`/`elif`/`else` chain, treating `(t ...)` as
 # the final `else` branch.
 def xar_render_cond_chain(clauses, mode, lvl, env, stbl, lang, is_first, acc):
-    if (clauses is None):
+    if (not pairp(clauses)):
         if (not al_equal(mode, "void")):
             pad = xar_lang_indent(lang, lvl)
             ret_s = xar_emit_ret_str(xar_lit_nil(lang), mode, al_wrap((lvl + 1)), lang)
@@ -577,6 +577,8 @@ def xar_py_lit_keys_p(ks):
 def xar_py_case_match_ok_p(clauses):
     if (clauses is None):
         return True
+    elif (not pairp(clauses)):
+        return None
     else:
         cl = head(clauses)
         if (not pairp(cl)):
@@ -619,7 +621,7 @@ def xar_py_lit_pat_list(ks, acc):
 # Emit Python 3.10+ `case` clauses for a literal-key `(case ...)`, adding a `case _: return None`
 # default in value modes.
 def xar_render_py_case_match(clauses, mode, lvl, env, stbl, has_else, acc):
-    if (clauses is None):
+    if (not pairp(clauses)):
         acc2 = (
             cons(
                 (xar_indent(lvl) + "case _:\n" + xar_emit_ret_str("None", mode, al_wrap((lvl + 1)), "py")),
@@ -646,7 +648,7 @@ def xar_render_py_case_match(clauses, mode, lvl, env, stbl, has_else, acc):
 # Lower `(case ...)` into an `if`/`elif`/`else` chain when keys include symbols, empty key lists, or
 # a non-final default clause.
 def xar_render_case_if(kvar, clauses, mode, lvl, env, stbl, lang, first, acc):
-    if (clauses is None):
+    if (not pairp(clauses)):
         if (not al_equal(mode, "void")):
             pad = xar_lang_indent(lang, lvl)
             if al_equal(lang, "py"):
@@ -724,7 +726,7 @@ def xar_js_switch_labels(keys, pad, lang, acc):
 # Emit JS/TS `switch` cases, dropping unreachable clauses after `else`/`t` so JS `default:` semantics
 # match Alien's ordered dispatch.
 def xar_render_js_switch(clauses, mode, lvl, env, stbl, lang, has_def, acc):
-    if (clauses is None):
+    if (not pairp(clauses)):
         acc2 = (
             cons(
                 (xar_lang_indent(lang, lvl) + "default: {\n" + xar_lang_indent(lang, al_wrap((lvl + 1))) + "return null;\n" + xar_lang_indent(lang, lvl) + "}\n"),
@@ -777,6 +779,8 @@ def xar_py_case_no_num_keys_p(ks):
 def xar_py_case_match_safe_p(clauses):
     if (clauses is None):
         return True
+    elif (not pairp(clauses)):
+        return None
     else:
         cl = head(clauses)
         if (not pairp(cl)):
@@ -839,7 +843,7 @@ def xar_rust_lit_pat_list(ks, acc):
 # Emit Rust `match` arms for a literal-key `(case ...)`, appending an exhaustive `_ =>` arm when no
 # default clause exists.
 def xar_render_rust_case_match(clauses, mode, lvl, env, stbl, has_else, acc):
-    if (clauses is None):
+    if (not pairp(clauses)):
         acc2 = (
             cons((xar_indent(lvl) + "_ => " + ("None,\n" if al_equal(mode, "ret") else "{},\n")), acc)
             if (not al_truthy(has_else))

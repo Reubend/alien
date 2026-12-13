@@ -1187,14 +1187,14 @@ xar_go_render_cond(Expr, Env, Stbl) ->
 %% Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise.
 xar_go_render_andor(Hn, Args, Env, Stbl) ->
     N = xar_proper_list_len(Args),
-    case (N =:= 0) of
+    case (not (is_list(Args) andalso Args =/= [])) of
         true -> case (Hn =:= "and") of
             true -> "true";
             false -> "nil"
         end;
-        false -> case (N =:= 1) of
+        false -> case ((N =:= 1) orelse (not al_pairp(al_cdr(Args)))) of
             true -> xar_go_render_expr(al_car(Args), Env, Stbl);
-            false -> case al_truthy(xar_all_static_bool_p(Args, Env)) of
+            false -> case ((N >= 2) andalso al_truthy(xar_all_static_bool_p(Args, Env))) of
                 true -> Vals = xar_go_render_expr_list(Args, Env, Stbl, nil),
                 xar_fmt_bin_chain(
                     Vals,
@@ -1749,7 +1749,7 @@ xar_go_render_expr(Expr, Env, Stbl) ->
 
 %% Compile a fixed-length `(list ...)` match pattern into nested Go `alIsPair`/`alHead`/`alTail` checks ending in `== nil`.
 xar_go_pat_list(Pats, Scrut, Env, Stbl) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true -> ("(" ++ Scrut ++ " == nil)");
         false ->
             C0 = xar_go_pat_cond(al_car(Pats), ("alHead(" ++ Scrut ++ ")"), Env, Stbl),
@@ -1763,7 +1763,7 @@ xar_go_pat_list(Pats, Scrut, Env, Stbl) ->
 
 %% Compile a `(vec ...)` match pattern into a Go `alIsVec` + length check conjoined with indexed element predicates.
 xar_go_pat_vec(Pats, Idx, N, Scrut, Env, Stbl, Acc) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true ->
             Hdr = ("alIsVec(" ++ Scrut ++ ") && (alLen(" ++ Scrut ++ ") == " ++ al_str(N) ++ ")"),
             ("(" ++ string_join(al_cons(Hdr, lists:reverse(Acc)), " && ") ++ ")");
@@ -1782,7 +1782,7 @@ xar_go_pat_vec(Pats, Idx, N, Scrut, Env, Stbl, Acc) ->
 %% Compile struct or ADT pattern sub-patterns into Go field predicates, using direct field selection
 %% when the scrutinee already has the concrete struct type and type assertions otherwise.
 xar_go_pat_struct_fields(Sname, Direct, WrapAny, Fields, Args, Scrut, Env, Stbl, Acc) ->
-    case ((Fields =:= nil orelse Fields =:= []) orelse (Args =:= nil orelse Args =:= [])) of
+    case ((not (is_list(Fields) andalso Fields =/= [])) orelse (not (is_list(Args) andalso Args =/= []))) of
         true -> lists:reverse(Acc);
         false ->
             F = xar_go_field_name(al_str(al_car(Fields)), xar_go_stbl_kw(Stbl)),
@@ -1922,7 +1922,7 @@ xar_go_pat_cond(Pat, Scrut, Env, Stbl) ->
 
 %% Collect pattern variable bindings from a `(vec ...)` pattern using indexed `alAt(scrut, i)` accessors.
 xar_go_pat_collect_vec_binds(Pats, Idx, Access, Env, Stbl, Acc) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true -> Acc;
         false ->
             xar_go_pat_collect_vec_binds(
@@ -1943,7 +1943,7 @@ xar_go_pat_collect_vec_binds(Pats, Idx, Access, Env, Stbl, Acc) ->
 
 %% Collect pattern variable bindings from struct or ADT pattern fields via Go field selectors.
 xar_go_pat_collect_struct_binds(Sname, Direct, WrapAny, Fields, Args, Access, Env, Stbl, Acc) ->
-    case ((Fields =:= nil orelse Fields =:= []) orelse (Args =:= nil orelse Args =:= [])) of
+    case ((not (is_list(Fields) andalso Fields =/= [])) orelse (not (is_list(Args) andalso Args =/= []))) of
         true -> Acc;
         false ->
             F = xar_go_field_name(al_str(al_car(Fields)), xar_go_stbl_kw(Stbl)),
@@ -2037,7 +2037,7 @@ xar_go_pat_collect_binds(Pat, Access, Env, Stbl, Acc) ->
 
 %% Collect struct sub-field predicates directly from a bound typed variable SV instead of repeating type assertions.
 xar_go_pat_struct_fields_direct(Fields, Args, Sv, Env, Stbl, Acc) ->
-    case ((Fields =:= nil orelse Fields =:= []) orelse (Args =:= nil orelse Args =:= [])) of
+    case ((not (is_list(Fields) andalso Fields =/= [])) orelse (not (is_list(Args) andalso Args =/= []))) of
         true -> lists:reverse(Acc);
         false ->
             F = xar_go_field_name(al_str(al_car(Fields)), xar_go_stbl_kw(Stbl)),
@@ -2057,7 +2057,7 @@ xar_go_pat_struct_fields_direct(Fields, Args, Sv, Env, Stbl, Acc) ->
 
 %% Collect pattern variable bindings directly from a bound typed variable SV instead of repeating type assertions.
 xar_go_pat_collect_struct_binds_direct(Fields, Args, Sv, Env, Stbl, Acc) ->
-    case ((Fields =:= nil orelse Fields =:= []) orelse (Args =:= nil orelse Args =:= [])) of
+    case ((not (is_list(Fields) andalso Fields =/= [])) orelse (not (is_list(Args) andalso Args =/= []))) of
         true -> Acc;
         false ->
             F = xar_go_field_name(al_str(al_car(Fields)), xar_go_stbl_kw(Stbl)),
@@ -2229,7 +2229,7 @@ end ++ CondS ++ " {\n"),
 %% Emit sequential return-mode Go `if` blocks for Alien `match` clauses using native `if v, ok := scrut.(T); ok`
 %% checks, concrete 1-variant direct struct access, and `(or ...)` binding expansion.
 xar_go_render_ret_match_clauses(Scrut, Clauses, Mode, Lvl, Env, Stbl, IsAdt, MultiRet, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true -> bytes_concat(lists:reverse(al_cons(xar_go_emit_nil_fallback(Mode, Lvl, MultiRet), Acc)));
         false ->
             Cl = al_car(Clauses),
@@ -2529,7 +2529,7 @@ end ++ CondS ++ " {\n"),
 xar_go_render_match_clauses(Scrut, Clauses, Mode, Lvl, Env, Stbl, First, IsAdt, MultiRet, Acc) ->
     case (al_truthy(First) andalso (Acc =:= nil orelse Acc =:= []) andalso (not (Mode =:= "void"))) of
         true -> xar_go_render_ret_match_clauses(Scrut, Clauses, Mode, Lvl, Env, Stbl, IsAdt, MultiRet, nil);
-        false -> case (Clauses =:= nil orelse Clauses =:= []) of
+        false -> case (not (is_list(Clauses) andalso Clauses =/= [])) of
             true -> case (not (Mode =:= "void")) of
                 true ->
                     Pad = xar_go_indent(Lvl),
@@ -3233,7 +3233,7 @@ al_toplevel() ->
         [def(
             'xar-l-pat-or',
             pats(scrut, env, stbl, acc),
-            case (pats =:= nil orelse pats =:= []) of
+            case (not (is_list(pats) andalso pats =/= [])) of
                 true ->
                     case (acc =:= nil orelse acc =:= []) of
                         true -> "false";
@@ -3310,7 +3310,7 @@ al_toplevel() ->
         [def(
             'xar-l-pat-collect-list-binds',
             pats(access, env, stbl, acc),
-            case (pats =:= nil orelse pats =:= []) of
+            case (not (is_list(pats) andalso pats =/= [])) of
                 true -> acc;
                 false ->
                     xar_l_pat_collect_list_binds(

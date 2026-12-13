@@ -3234,10 +3234,15 @@ fn xa_acr_x64_shani_tramp_ir(t2: Val, rt_mod: Val, opt_fns: Val, user_lfuncs: Va
     } else {
         t2
     };
-    let t2c = if (!((xa_air_rt_in_list_p("rt_x64_detect_avx2_fma", refs)).is_none())) {
+    let t2c0 = if (!((xa_air_rt_in_list_p("rt_x64_detect_avx2_fma", refs)).is_none())) {
         xa_rt_x64_detect_avx2_onto(t2b)
     } else {
         t2b
+    };
+    let t2c = if (!((xa_air_rt_in_list_p("rt_x64_detect_sse41", refs)).is_none())) {
+        xa_rt_x64_detect_sse41_onto(t2c0)
+    } else {
+        t2c0
     };
     if ((!((xa_air_rt_in_list_p("rt_sha256_blocks_shani", refs)).is_none())) ||
         (!((xa_air_rt_in_list_p("rt_sha1_blocks_shani", refs)).is_none()))) {

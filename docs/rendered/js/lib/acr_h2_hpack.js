@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 73 fns, 8 structs | 0 effectful]
+// [Alien pure view (js) | 74 fns, 8 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -60,7 +60,7 @@ const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigI
 
 // module acr_h2_hpack
 
-// export: h2frame, make-h2frame, h2frame-ftype, h2frame-flags, h2frame-stream-id, h2frame-payload, hpintok, hpinterr, hpackctx, hpdecok, hpdecerr, h2settingsvals, make-h2settingsvals, h2settingsvals-ok, h2settingsvals-err-code, h2settingsvals-hdr-tbl, h2settingsvals-init-win, h2settingsvals-max-frame, h2settingsvals-max-streams, acr-h2-preface, read-u24-be, read-u32-be, read-u31-be, parse-dec, fx-min, fx-max, acr-h2-encode-frame, validate-h2-frame, acr-h2-frame-settings, acr-h2-frame-settings-ack, acr-h2-frame-ping, acr-h2-frame-goaway, acr-h2-frame-rst-stream, acr-h2-frame-window-update, strip-data-padding, strip-headers-envelope, parse-settings-loop, acr-h2-hpack-int-encode, hpack-int-decode, acr-h2-huffman-encode, acr-h2-huffman-decode, acr-h2-hpack-new, acr-h2-hpack-set-max-size, acr-h2-hpack-set-proto-max, acr-h2-hpack-encode, acr-h2-max-header-list, hpack-decode-block, acr-h2-default-max-body, acr-h2-max-conn-buffer, acr-h2-max-pending-ctl, acr-h2-max-ctl-frames, acr-h2-reader-window, hpackctx-entries, hpackctx-size, hpackctx-max-size, hpintres, hpackstrres, hpdecres, h2hufftable, hufftrieacc
+// export: h2frame, make-h2frame, h2frame-ftype, h2frame-flags, h2frame-stream-id, h2frame-payload, hpintok, hpinterr, hpackctx, hpdecok, hpdecerr, h2settingsvals, make-h2settingsvals, h2settingsvals-ok, h2settingsvals-err-code, h2settingsvals-hdr-tbl, h2settingsvals-init-win, h2settingsvals-max-frame, h2settingsvals-max-streams, h2settingsvals-min-hdr-tbl, h2settingsvals-peak-init-win, acr-h2-preface, read-u24-be, read-u32-be, read-u31-be, parse-dec, fx-min, fx-max, acr-h2-encode-frame, validate-h2-frame, acr-h2-frame-settings, acr-h2-frame-settings-ack, acr-h2-frame-ping, acr-h2-frame-goaway, acr-h2-frame-rst-stream, acr-h2-frame-window-update, strip-data-padding, strip-headers-envelope, parse-settings-loop, parse-settings-for-role, acr-h2-hpack-int-encode, hpack-int-decode, acr-h2-huffman-encode, acr-h2-huffman-decode, acr-h2-hpack-new, acr-h2-hpack-set-max-size, acr-h2-hpack-set-proto-max, acr-h2-hpack-encode, acr-h2-max-header-list, hpack-decode-block, acr-h2-default-max-body, acr-h2-max-conn-buffer, acr-h2-max-pending-ctl, acr-h2-max-ctl-frames, acr-h2-reader-window, hpackctx-entries, hpackctx-size, hpackctx-max-size, hpintres, hpackstrres, hpdecres, h2hufftable, hufftrieacc
 
 /** Decoded RFC 9113 HTTP/2 frame header and payload bytes. */
 class AcrH2Hpack__H2Frame {
@@ -108,15 +108,20 @@ function AcrH2Hpack__HpDecOk(headers, ctx) { return { tag: "AcrH2Hpack__HpDecOk"
 /** @param {string} detail @returns {AcrH2Hpack__HpDecRes} */
 function AcrH2Hpack__HpDecErr(detail) { return { tag: "AcrH2Hpack__HpDecErr", detail }; }
 
-/** Parsed SETTINGS frame values threaded across updates. */
+/**
+ * Parsed SETTINGS frame values threaded across updates, tracking minimum HEADER_TABLE_SIZE and
+ * peak INITIAL_WINDOW_SIZE across duplicate entries in one frame (RFC 9113 Section 6.5.3).
+ */
 class AcrH2Hpack__H2SettingsVals {
-  constructor(ok, errCode, hdrTbl, initWin, maxFrame, maxStreams) {
+  constructor(ok, errCode, hdrTbl, initWin, maxFrame, maxStreams, minHdrTbl, peakInitWin) {
     this.ok = ok;
     this.errCode = errCode;
     this.hdrTbl = hdrTbl;
     this.initWin = initWin;
     this.maxFrame = maxFrame;
     this.maxStreams = maxStreams;
+    this.minHdrTbl = minHdrTbl;
+    this.peakInitWin = peakInitWin;
     Object.freeze(this);
   }
 }
@@ -290,6 +295,9 @@ function acr_h2_hpack__validateH2Frame(frame) {
       return cons(1n, "HEADERS frame on stream 0");
     } else if ((!(al_truthy(acr_h2_hpack__validatePaddedPayload(1n, flags, payload))))) {
       return cons(1n, "HEADERS pad/priority exceeds payload");
+    } else if (((!((flags & 32n) === 0n)) &&
+      (acr_h2_hpack__readU31Be(payload, ((!((flags & 8n) === 0n)) ? 1n : 0n)) === sid))) {
+      return cons(1n, "HEADERS stream cannot depend on itself");
     } else {
       return null;
     }
@@ -298,6 +306,8 @@ function acr_h2_hpack__validateH2Frame(frame) {
       return cons(1n, "PRIORITY frame on stream 0");
     } else if ((!(plen === 5n))) {
       return cons(6n, "PRIORITY frame length must be 5");
+    } else if ((acr_h2_hpack__readU31Be(payload, 0n) === sid)) {
+      return cons(1n, "PRIORITY stream cannot depend on itself");
     } else {
       return null;
     }
@@ -421,18 +431,18 @@ function acr_h2_hpack__acrH2FrameWindowUpdate(sid, inc) {
   return acr_h2_hpack__acrH2EncodeFrame(8n, 0n, sid, acr_h2_hpack__u32Be((inc & 2147483647n)));
 }
 
-/** Strip optional PADDED bytes from a DATA frame payload, returning "" safely if empty or truncated. */
+/** Strip optional PADDED bytes from a DATA frame payload, failing closed to "" on malformed bounds. */
 /** @param {bigint} flags @param {string} payload @returns {string} */
 function acr_h2_hpack__stripDataPadding(flags, payload) {
   if (((flags & 8n) === 0n)) {
     return payload;
   } else {
     const plen = al_len(payload);
-    if ((plen === 0n)) {
+    if ((plen < 1n)) {
       return "";
     } else {
       const end = al_wrap((plen - al_at(payload, 0n)));
-      if ((end < 1n)) {
+      if ((end <= 1n)) {
         return "";
       } else {
         return al_sub(payload, 1n, end);
@@ -441,19 +451,18 @@ function acr_h2_hpack__stripDataPadding(flags, payload) {
   }
 }
 
-/** Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, returning "" safely if truncated. */
+/** Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, failing closed to "" on bad bounds. */
 /** @param {bigint} flags @param {string} payload @returns {string} */
 function acr_h2_hpack__stripHeadersEnvelope(flags, payload) {
+  const plen = al_len(payload);
   const isPadded = al_bool((!((flags & 8n) === 0n)));
   const isPrio = al_bool((!((flags & 32n) === 0n)));
-  const plen = al_len(payload);
-  if ((al_truthy(isPadded) && (plen === 0n))) {
+  const start = al_wrap(((al_truthy(isPadded) ? 1n : 0n) + (al_truthy(isPrio) ? 5n : 0n)));
+  if ((plen < start)) {
     return "";
   } else {
-    const padLen = (al_truthy(isPadded) ? al_at(payload, 0n) : 0n);
-    const start = al_wrap(((al_truthy(isPadded) ? 1n : 0n) + (al_truthy(isPrio) ? 5n : 0n)));
-    const end = al_wrap((plen - padLen));
-    if ((end < start)) {
+    const end = al_wrap((plen - (al_truthy(isPadded) ? al_at(payload, 0n) : 0n)));
+    if ((end <= start)) {
       return "";
     } else {
       return al_sub(payload, start, end);
@@ -461,9 +470,12 @@ function acr_h2_hpack__stripHeadersEnvelope(flags, payload) {
   }
 }
 
-/** Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2). */
-/** @param {string} payload @param {bigint} off @param {bigint} plen @param {AcrH2Hpack__H2SettingsVals} st @returns {AcrH2Hpack__H2SettingsVals} */
-function acr_h2_hpack__parseSettingsLoop(payload, off, plen, st) {
+/**
+ * Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
+ * When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
+ */
+/** @param {string} payload @param {bigint} off @param {bigint} plen @param {AcrH2Hpack__H2SettingsVals} st @param {boolean} fromServer @returns {AcrH2Hpack__H2SettingsVals} */
+function acr_h2_hpack__parseSettingsForRole(payload, off, plen, st, fromServer) {
   if ((off >= plen)) {
     return st;
   } else {
@@ -471,31 +483,43 @@ function acr_h2_hpack__parseSettingsLoop(payload, off, plen, st) {
     const val = acr_h2_hpack__readU32Be(payload, al_wrap((off + 2n)));
     const next = al_wrap((off + 6n));
     if ((id === 1n)) {
-      return acr_h2_hpack__parseSettingsLoop(payload, next, plen, acr_h2_hpack__h2settingsvalsWithHdrTbl(st, val));
+      return acr_h2_hpack__parseSettingsForRole(payload, next, plen, acr_h2_hpack__h2settingsvalsWithMinHdrTbl(
+        acr_h2_hpack__h2settingsvalsWithHdrTbl(st, val),
+        acr_h2_hpack__fxMin(acr_h2_hpack__h2settingsvalsMinHdrTbl(st), val)
+      ), fromServer);
     } else if ((id === 2n)) {
-      if (((val === 0n) || (val === 1n))) {
-        return acr_h2_hpack__parseSettingsLoop(payload, next, plen, st);
+      if (((val === 0n) || ((!al_truthy(fromServer)) && (val === 1n)))) {
+        return acr_h2_hpack__parseSettingsForRole(payload, next, plen, st, fromServer);
       } else {
-        return acr_h2_hpack__makeH2settingsvals(null, 1n, 0n, 0n, 0n, 0n);
+        return acr_h2_hpack__makeH2settingsvals(null, 1n, 0n, 0n, 0n, 0n, 0n, 0n);
       }
     } else if ((id === 3n)) {
-      return acr_h2_hpack__parseSettingsLoop(payload, next, plen, acr_h2_hpack__h2settingsvalsWithMaxStreams(st, val));
+      return acr_h2_hpack__parseSettingsForRole(payload, next, plen, acr_h2_hpack__h2settingsvalsWithMaxStreams(st, val), fromServer);
     } else if ((id === 4n)) {
       if ((val > 2147483647n)) {
-        return acr_h2_hpack__makeH2settingsvals(null, 3n, 0n, 0n, 0n, 0n);
+        return acr_h2_hpack__makeH2settingsvals(null, 3n, 0n, 0n, 0n, 0n, 0n, 0n);
       } else {
-        return acr_h2_hpack__parseSettingsLoop(payload, next, plen, acr_h2_hpack__h2settingsvalsWithInitWin(st, val));
+        return acr_h2_hpack__parseSettingsForRole(payload, next, plen, acr_h2_hpack__h2settingsvalsWithPeakInitWin(
+          acr_h2_hpack__h2settingsvalsWithInitWin(st, val),
+          acr_h2_hpack__fxMax(acr_h2_hpack__h2settingsvalsPeakInitWin(st), val)
+        ), fromServer);
       }
     } else if ((id === 5n)) {
       if (((val < 16384n) || (val > 16777215n))) {
-        return acr_h2_hpack__makeH2settingsvals(null, 1n, 0n, 0n, 0n, 0n);
+        return acr_h2_hpack__makeH2settingsvals(null, 1n, 0n, 0n, 0n, 0n, 0n, 0n);
       } else {
-        return acr_h2_hpack__parseSettingsLoop(payload, next, plen, acr_h2_hpack__h2settingsvalsWithMaxFrame(st, val));
+        return acr_h2_hpack__parseSettingsForRole(payload, next, plen, acr_h2_hpack__h2settingsvalsWithMaxFrame(st, val), fromServer);
       }
     } else {
-      return acr_h2_hpack__parseSettingsLoop(payload, next, plen, st);
+      return acr_h2_hpack__parseSettingsForRole(payload, next, plen, st, fromServer);
     }
   }
+}
+
+/** Parse and validate a client SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2). */
+/** @param {string} payload @param {bigint} off @param {bigint} plen @param {AcrH2Hpack__H2SettingsVals} st @returns {AcrH2Hpack__H2SettingsVals} */
+function acr_h2_hpack__parseSettingsLoop(payload, off, plen, st) {
+  return acr_h2_hpack__parseSettingsForRole(payload, off, plen, st, null);
 }
 
 /** Encode continuation octets of a multi-byte HPACK integer after the prefix byte. */

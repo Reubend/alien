@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 110 fns, 17 structs | 70 effectful]
+// [Alien pure view (js) | 112 fns, 17 structs | 70 effectful]
 // effects: spawn=4
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -272,17 +272,35 @@ function acr_http_pool__strLtLoop(a, b, i, na, nb) {
   }
 }
 
+/** Reverse-prepend a prefix of (key-str . sym) pairs onto tail in O(1) stack. */
+// local
+/** @param {readonly [string, string][]} pre @param {readonly [string, string][]} tail_2 @returns {readonly [string, string][]} */
+function acr_http_pool__revSymOnto(pre, tail_2) {
+  if ((pre === null)) {
+    return tail_2;
+  } else {
+    return acr_http_pool__revSymOnto(tail(pre), cons(head(pre), tail_2));
+  }
+}
+
+/** Tail-recursive insertion of (cons key-str sym) into a sorted list ascending by key-str (O(1) stack). */
+// local
+/** @param {[string, string]} item @param {readonly [string, string][]} xs @param {readonly [string, string][]} pre @returns {readonly [string, string][]} */
+function acr_http_pool__insertSymKeyLoop(item, xs, pre) {
+  if ((xs === null)) {
+    return acr_http_pool__revSymOnto(pre, [item]);
+  } else if (al_truthy(acr_http_pool__strLtLoop(item[0], head(xs)[0], 0n, al_len(item[0]), al_len(head(xs)[0])))) {
+    return acr_http_pool__revSymOnto(pre, cons(item, xs));
+  } else {
+    return acr_http_pool__insertSymKeyLoop(item, tail(xs), cons(head(xs), pre));
+  }
+}
+
 /** Insert (cons key-str sym) into a sorted list ascending by key-str. */
 // local
 /** @param {[string, string]} item @param {readonly [string, string][]} xs @returns {readonly [string, string][]} */
 function acr_http_pool__insertSymKey(item, xs) {
-  if ((xs === null)) {
-    return [item];
-  } else if (al_truthy(acr_http_pool__strLtLoop(item[0], head(xs)[0], 0n, al_len(item[0]), al_len(head(xs)[0])))) {
-    return cons(item, xs);
-  } else {
-    return cons(head(xs), acr_http_pool__insertSymKey(item, tail(xs)));
-  }
+  return acr_http_pool__insertSymKeyLoop(item, xs, null);
 }
 
 /** Sort symbol keys deterministically by their string names. */

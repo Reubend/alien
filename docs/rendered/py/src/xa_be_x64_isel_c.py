@@ -988,6 +988,7 @@ def xa_be_x64_lower_inst_op_lf(ins, ipos, air_fn, ctx, st, opstr, c0, c2, args, 
         else:
             return s5
     elif (al_equal(opstr, "l.ffloor") or al_equal(opstr, "l.fceil") or al_equal(opstr, "l.ftrunc")):
+        _req = xa_be_x64_fpx_require(ins, "sse41")
         imm = (9 if al_equal(opstr, "l.ffloor") else (10 if al_equal(opstr, "l.fceil") else 11))
         dx = xa_be_x64_op_xmm_id(d0_xloc)
         tx = (dx if (dx >= 0) else xa_be_x64_pick_xmm_temp(fr, None))

@@ -3526,23 +3526,22 @@ pub fn xav_air_v_typing_err(dsts: XaiStrPairList, op: String, args: Val, val_ty:
     } else if ((op == "v.pack") || (op == "v.packh")) {
         let t0 = xav_air_opnd_ty(xav_air_nth_opnd(rem, 0), val_ty);
         let t1 = xav_air_opnd_ty(xav_air_nth_opnd(rem, 1), val_ty);
-        let d_ok = (
-            pairp(dsts) &&
-            (
-                tail(dsts).is_none() &&
-                (
-                    stringp(mty) &&
-                    ((d0 == mty) && ((d0 == "vec:f64:2") || ((op == "v.pack") && (d0 == "vec:f64:4"))))
-                )
-            )
-        );
-        let l_ok = (if ((op == "v.packh") || (d0 == "vec:f64:4")) { ((t0 == "vec:f64:2") && (t1 == "vec:f64:2")) } else { (((t0 == "f64") && (t1 == "f64")) || ((t0 == "vec:f64:2") && (t1 == "vec:f64:2"))) });
-        if (!al_truthy(&(d_ok))) {
-            concat(op, " must produce (vec f64 2|4) matching leading (type T)")
-        } else if (!al_truthy(&(l_ok))) {
-            concat(op, " operand type mismatch")
+        if (!(stringp(mty) && ((mty == "vec:f64:2") || ((op == "v.pack") && (mty == "vec:f64:4"))))) {
+            concat(op, " needs a leading (type (vec f64 2|4))")
+        } else if (!(pairp(dsts) && tail(dsts).is_none() && (d0 == mty))) {
+            concat(op, " needs one destination matching its (type T)")
+        } else if ((op == "v.packh") || (mty == "vec:f64:4")) {
+            if ((t0 == "vec:f64:2") && (t1 == "vec:f64:2")) {
+                None
+            } else {
+                concat(op, " requires two (vec f64 2) operands")
+            }
         } else {
-            None
+            if (((t0 == "f64") && (t1 == "f64")) || ((t0 == "vec:f64:2") && (t1 == "vec:f64:2"))) {
+                None
+            } else {
+                "v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands"
+            }
         }
     } else if (op == "v.widen") {
         al_or(

@@ -3839,7 +3839,8 @@ private fun xaAcrX64ShaniTrampIr(t2: Any?, rtMod: Any?, optFns: Any?, userLfuncs
         xaAirRtShakeScanModFns(optFns, xaAirRtShakeScanModFns(userLfuncs, null))
     )
     val t2b = if ((xaAirRtInListP("rt_crc32c_hw", refs)) != null) xaRtCrc32cHwOnto(t2) else t2
-    val t2c = if ((xaAirRtInListP("rt_x64_detect_avx2_fma", refs)) != null) xaRtX64DetectAvx2Onto(t2b) else t2b
+    val t2c0 = if ((xaAirRtInListP("rt_x64_detect_avx2_fma", refs)) != null) xaRtX64DetectAvx2Onto(t2b) else t2b
+    val t2c = if ((xaAirRtInListP("rt_x64_detect_sse41", refs)) != null) xaRtX64DetectSse41Onto(t2c0) else t2c0
     if ((xaAirRtInListP("rt_sha256_blocks_shani", refs)) != null ||
         (xaAirRtInListP("rt_sha1_blocks_shani", refs)) != null) {
         return xaAirM4bTrampShaniOnlyIr(t2c)

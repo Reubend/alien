@@ -8454,6 +8454,56 @@ def xav_air_neg_group_51() -> list[Any]:
             [9, "rt_x64_wr_slow"],
             [4, 0, 7],
             [21]
+        ),
+        cons(
+            "air-neg-vpack-bad-ty",
+            [
+                sym("air-module"),
+                sym("m"),
+                [
+                    sym("func"),
+                    sym("f"),
+                    [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
+                    sym("->"),
+                    [sym("val")],
+                    [
+                        sym("block"),
+                        sym("entry"),
+                        [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
+                        [
+                            sym("="),
+                            [sym("v"), [sym("v"), sym("i64"), 2]],
+                            [sym("v.pack"), [sym("type"), [sym("v"), sym("i64"), 2]], sym("a"), sym("b")]
+                        ],
+                        [sym("ret"), [sym("i"), 7]]
+                    ]
+                ]
+            ]
+        ),
+        cons(
+            "air-neg-vpackh-scalar",
+            [
+                sym("air-module"),
+                sym("m"),
+                [
+                    sym("func"),
+                    sym("f"),
+                    [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
+                    sym("->"),
+                    [sym("val")],
+                    [
+                        sym("block"),
+                        sym("entry"),
+                        [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
+                        [
+                            sym("="),
+                            [sym("v"), [sym("v"), sym("f64"), 2]],
+                            [sym("v.packh"), [sym("type"), [sym("v"), sym("f64"), 2]], sym("a"), sym("b")]
+                        ],
+                        [sym("ret"), [sym("i"), 7]]
+                    ]
+                ]
+            ]
         )
     ]
 

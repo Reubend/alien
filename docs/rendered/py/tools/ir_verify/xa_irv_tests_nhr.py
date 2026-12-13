@@ -3773,6 +3773,50 @@ def xav_pol_neg_bsx_fpx_cases() -> list[Any]:
                 [[0, "xfn_fpx_n8"], [4, 0, 7], [21], [0, 9207], [225, 0, 0], [4, 0, 7], [21]]
             ),
             "xfn_fpx_n8@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence"
+        ],
+        [
+            "fpx-neg-unguarded-sse41",
+            None,
+            xav_pol_dump("xfn_fpx_n9", 0, [[0, "xfn_fpx_n9"], [262, 0, 1, 9], [4, 0, 7], [21]]),
+            "xfn_fpx_n9@1: numeric SIMD opcode 262 requires proven rt_has_sse41 guard or byte-grounded CPU feature evidence"
+        ],
+        [
+            "fpx-neg-wrong-flag-f16c-for-sse41",
+            None,
+            xav_pol_dump(
+                "xfn_fpx_n10",
+                0,
+                [
+                    [0, "xfn_fpx_n10"],
+                    [16, 1, "rt_has_f16c"],
+                    [28, 1, 1],
+                    [5, "e", 9208],
+                    [262, 0, 1, 9],
+                    [0, 9208],
+                    [4, 0, 7],
+                    [21]
+                ]
+            ),
+            "xfn_fpx_n10@4: numeric SIMD opcode 262 requires proven rt_has_sse41 guard or byte-grounded CPU feature evidence"
+        ],
+        [
+            "fpx-neg-wrong-flag-sse41-for-f16c",
+            None,
+            xav_pol_dump(
+                "xfn_fpx_n11",
+                0,
+                [
+                    [0, "xfn_fpx_n11"],
+                    [16, 1, "rt_has_sse41"],
+                    [28, 1, 1],
+                    [5, "e", 9209],
+                    [225, 0, 0],
+                    [0, 9209],
+                    [4, 0, 7],
+                    [21]
+                ]
+            ),
+            "xfn_fpx_n11@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence"
         ]
     ]
 
@@ -3898,6 +3942,24 @@ def xav_pol_pos_bsx_fpx_cases() -> list[Any]:
                     [0, 9103],
                     [215, 0, 1, 2],
                     [0, 9104],
+                    [4, 0, 7],
+                    [21]
+                ]
+            )
+        ],
+        [
+            "fpx-pos-sse41-roundsd-guarded-je",
+            None,
+            xav_pol_dump(
+                "xfn_fpx_p4",
+                0,
+                [
+                    [0, "xfn_fpx_p4"],
+                    [16, 1, "rt_has_sse41"],
+                    [28, 1, 1],
+                    [5, "e", 9105],
+                    [262, 0, 1, 9],
+                    [0, 9105],
                     [4, 0, 7],
                     [21]
                 ]
