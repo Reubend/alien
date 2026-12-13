@@ -119,6 +119,8 @@ function xavAmirRtUseMask(tgt) {
     return 4039n;
   } else if (al_equal(tgt, "rt_tail_guard_chk")) {
     return 2049n;
+  } else if (al_equal(tgt, "rt_x64_wr_slow")) {
+    return 1024n;
   } else if (al_equal(tgt, "rt_alloc_clo")) {
     return 198n;
   } else {

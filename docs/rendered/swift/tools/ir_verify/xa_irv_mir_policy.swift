@@ -484,6 +484,8 @@ private func xavAmirRtCoreAllowP(_ lbl: String) -> Bool {
                 lbl == "rt_w1d_u64_to_val" ||
                 lbl == "rt_w1d_i64_to_val" ||
                 lbl == "rt_w1d_val_to_low_u64")
+        case 120:
+            return lbl == "rt_x64_wr_slow"
         default:
             return nil
         }
@@ -1892,6 +1894,7 @@ private func xavAmirRtArity(_ tgt: String) -> Int64 {
         tgt == "rt_sandbox_tick" ||
         tgt == "rt_freeze_const_globals" ||
         tgt == "rt_gc_entry" ||
+        tgt == "rt_x64_wr_slow" ||
         tgt == "rt_prim_oob" ||
         tgt == "rt_prim_oob_val" ||
         tgt == "rt_fma_soft_f64" ||
@@ -2438,6 +2441,15 @@ func xavAmirCallProvErr(_ op: Int64, _ tgt: Any?, _ st: XaiAmirSt, _ rtTbls: Any
             } else {
                 return xavAmirCheckArgReg(11, fpm, dm, tgt, -1, -1, -1, fnName, idx)
             }
+        }
+    } else if tgt == "rt_x64_wr_slow" {
+        let pe = (clean != nil ? "" : xavAmirCheckArgReg(10, fpm, dm, tgt, -1, -1, -1, fnName, idx))
+        if !(pe == "") {
+            return pe
+        } else if xavVkGet(st[5], 10) == 0 {
+            return fnName + "@" + String(idx) + ": uninitialized r10 passed to rt_x64_wr_slow"
+        } else {
+            return ""
         }
     } else if tgt == "rt_call_clo_vec" {
         if clean != nil {
@@ -3325,7 +3337,8 @@ func xavAmirCfiCall(_ ins: [Any], _ st: XaiAmirSt) -> Any? {
     let a = st[14]
     let tgt = (ins.0 == 9 ? xavI1(ins) : nil)
     let tgc = tgt == "rt_tail_guard_chk"
-    let res = (((tgc != nil || xavAmirVecScratchSize(tgt) > 0) ? 0 : 1)) | (({
+    let wrs = tgt == "rt_x64_wr_slow"
+    let res = (((tgc != nil || wrs != nil || xavAmirVecScratchSize(tgt) > 0) ? 0 : 1)) | (({
         if (xavMvUserCallP(tgt) != nil &&
             !(tgt == "rt_b_funcall") &&
             !(stringp(tgt) && (xavStrEndsWithP(tgt, "$f64")) != nil)) {
@@ -3334,7 +3347,15 @@ func xavAmirCfiCall(_ ins: [Any], _ st: XaiAmirSt) -> Any? {
             return 0
         }
     }()))
-    let c = (tgc != nil ? 4038 : 4039)
+    let c = ({
+        if wrs != nil {
+            return 3072
+        } else if tgc != nil {
+            return 4038
+        } else {
+            return 4039
+        }
+    }())
     let c3 = c | ((c << 16) | (c << 32))
     return ((a & (c3 ^ -1)) | (c & (res ^ -1)), (st[15] & 4294967295) & ((c | (c << 16)) ^ -1))
 }

@@ -2159,6 +2159,7 @@ func xavFpKnownStubP(nm string) bool {
 		alEqual(nm, "rt_tail_guard") ||
 		alEqual(nm, "rt_tail_guard_ret") ||
 		alEqual(nm, "rt_tail_guard_chk") ||
+		alEqual(nm, "rt_x64_wr_slow") ||
 		alEqual(nm, "rt_call_clo_vec") ||
 		alEqual(nm, "rt_catch_barrier") ||
 		alEqual(nm, "rt_bad_ret") ||
@@ -3118,7 +3119,12 @@ func xavFpScanSexpSyms(x any, ulbl map[any]any, m map[any]any) map[any]any {
 			pairp(alTail(x))) {
 			s := alStr(alHead(alTail(x)))
 			ul := alGet(ulbl, s)
-			return alNarrow[map[any]any](alPut(func() any { if stringp(ul) { return alPut(m, ul, true) }; return m }(), s, true))
+			m1 := alPut(func() any { if stringp(ul) { return alPut(m, ul, true) }; return m }(), s, true)
+			if alEqual(s, "rt_w1d_vec_writable") {
+				return alNarrow[map[any]any](alPut(m1, "rt_x64_wr_slow", true))
+			} else {
+				return m1
+			}
 		} else if symbolp(hd) {
 			return xavFpScanSexpSyms(alTail(x), ulbl, xavFpOpSynTargets(alStr(hd), m))
 		} else {

@@ -10002,6 +10002,68 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_list(int64_t{261}, int64_t{0}, int64_t{1}),
       al_list(int64_t{21})
     ),
+    xav_amir_neg(
+      "air-mir-neg-wr-slow-r10-fp",
+      "xfn_wr_slow_fp",
+      int64_t{0},
+      true,
+      al_list(int64_t{0}, "xfn_wr_slow_fp"),
+      al_list(int64_t{1}, int64_t{10}, int64_t{5}),
+      al_list(int64_t{9}, "rt_x64_wr_slow"),
+      al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+      al_list(int64_t{21})
+    ),
+    xav_amir_neg(
+      "air-mir-neg-wr-slow-r10-raw-ret",
+      "xfn_wr_slow_raw",
+      int64_t{0},
+      true,
+      al_list(int64_t{0}, "xfn_wr_slow_raw"),
+      al_list(int64_t{18}, int64_t{5}),
+      al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+      al_list(int64_t{20}, int64_t{1}),
+      al_list(int64_t{12}, int64_t{4}, int64_t{16}),
+      al_list(int64_t{1}, int64_t{10}, int64_t{7}),
+      al_list(int64_t{9}, "rt_x64_wr_slow"),
+      al_list(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{10}),
+      al_list(int64_t{4}, int64_t{7}, int64_t{16}),
+      al_list(int64_t{9}, "rt_alloc"),
+      al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+      al_list(int64_t{1}, int64_t{4}, int64_t{5}),
+      al_list(int64_t{19}, int64_t{5}),
+      al_list(int64_t{21})
+    ),
+    xav_amir_neg(
+      "air-mir-neg-wr-slow-r11-dead",
+      "xfn_wr_slow_r11",
+      int64_t{0},
+      true,
+      al_list(int64_t{0}, "xfn_wr_slow_r11"),
+      al_list(int64_t{18}, int64_t{5}),
+      al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+      al_list(int64_t{20}, int64_t{1}),
+      al_list(int64_t{12}, int64_t{4}, int64_t{16}),
+      al_list(int64_t{1}, int64_t{11}, int64_t{7}),
+      al_list(int64_t{1}, int64_t{10}, int64_t{7}),
+      al_list(int64_t{9}, "rt_x64_wr_slow"),
+      al_list(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{11}),
+      al_list(int64_t{4}, int64_t{7}, int64_t{16}),
+      al_list(int64_t{9}, "rt_alloc"),
+      al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+      al_list(int64_t{1}, int64_t{4}, int64_t{5}),
+      al_list(int64_t{19}, int64_t{5}),
+      al_list(int64_t{21})
+    ),
+    xav_amir_neg(
+      "air-mir-neg-wr-slow-r10-uninit",
+      "xfn_wr_slow_u",
+      int64_t{0},
+      true,
+      al_list(int64_t{0}, "xfn_wr_slow_u"),
+      al_list(int64_t{9}, "rt_x64_wr_slow"),
+      al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+      al_list(int64_t{21})
+    ),
   };
 }
 

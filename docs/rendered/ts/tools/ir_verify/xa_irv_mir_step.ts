@@ -1655,13 +1655,18 @@ function xavAmirCallPostSt(ins: readonly unknown[], prevIns: unknown, st: XaiAmi
   const um = al_at(st, 12n);
   const framed = xavFlagPm(al_at(st, 2n), 1n);
   const mirIpra = xavRtTbl(rtTbls, 13n, null);
+  const isWrs = al_equal(tgt, "rt_x64_wr_slow");
   const ipraCallP = (
-    (head(ins) === 9n)
+    (!al_truthy(isWrs))
       ? (
-        stringp(tgt)
+        (head(ins) === 9n)
           ? (
-            al_truthy(xavRtInIpraP(rtTbls, fnName))
-              ? (al_bool((!(mirIpra === null))) && al_bool(mirIpra.has(tgt)))
+            stringp(tgt)
+              ? (
+                al_truthy(xavRtInIpraP(rtTbls, fnName))
+                  ? (al_bool((!(mirIpra === null))) && al_bool(mirIpra.has(tgt)))
+                  : null
+              )
               : null
           )
           : null
@@ -1669,7 +1674,10 @@ function xavAmirCallPostSt(ins: readonly unknown[], prevIns: unknown, st: XaiAmi
       : null
   );
   const wIpra = (al_truthy(ipraCallP) ? (mirIpra.get(tgt) ?? null) : 0n);
-  const writesRax = (al_bool((!al_truthy(ipraCallP))) || al_bool((!((wIpra & 1n) === 0n))));
+  const writesRax = (
+    al_bool((!al_truthy(isWrs))) &&
+    (al_bool((!al_truthy(ipraCallP))) || al_bool((!((wIpra & 1n) === 0n))))
+  );
   const [gset, gclr, _xset, _xclr] = (
   al_truthy(ipraCallP)
     ? [(wIpra & 4038n), (al_truthy(writesRax) ? 1n : 0n), 0n, 0n]
@@ -1680,7 +1688,7 @@ function xavAmirCallPostSt(ins: readonly unknown[], prevIns: unknown, st: XaiAmi
   const isUserCall = ((!al_truthy(isF64abiTgt)) ? xavMvUserCallP(tgt) : null);
   const retVk = ((al_truthy(isF64abiTgt) || al_truthy(isAllocCall) || al_truthy(xavRtI64UnboxP(tgt))) ? 2n : 1n);
   const vk0 = xavVkClobberMaskLoop(vk, gset, 0n);
-  const vk1a = (al_truthy(writesRax) ? xavVkSet(vk0, 0n, retVk) : vk0);
+  const vk1a = (al_truthy(isWrs) ? xavVkSet(vk0, 10n, 2n) : (al_truthy(writesRax) ? xavVkSet(vk0, 0n, retVk) : vk0));
   const vk1 = (
     (al_truthy(isUserCall) && (!al_truthy(ipraCallP)) && (!(al_equal(tgt, "rt_b_funcall"))))
       ? xavVkSet(xavVkSet(xavVkSet(vk1a, 2n, 1n), 1n, 1n), 8n, 1n)

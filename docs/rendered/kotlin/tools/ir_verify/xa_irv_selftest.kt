@@ -4751,7 +4751,11 @@ private fun xavAirNegExpectedGroup18(): XaiStrPairList {
         Pair("air-mir-neg-avx2-vpsrlq-imm256", "xfn_avx2_3@1: invalid SSE/SSSE3 xxi imm8 operand in op 253"),
         Pair("air-mir-neg-avx2-vmovq-frame-escape", "xfn_avx2_4@4: frame-derived address escapes into an XMM register"),
         Pair("air-mir-neg-avx2-vmovq-raw-root", "xfn_avx2_5@9: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
-        Pair("air-mir-neg-avx2-op261-oob", "xfn_avx2_6@1: malformed IR instruction (expected a proper list headed by an opcode 0..260): (261 0 1)")
+        Pair("air-mir-neg-avx2-op261-oob", "xfn_avx2_6@1: malformed IR instruction (expected a proper list headed by an opcode 0..260): (261 0 1)"),
+        Pair("air-mir-neg-wr-slow-r10-fp", "xfn_wr_slow_fp@2: frame pointer passed in r10 to rt_x64_wr_slow"),
+        Pair("air-mir-neg-wr-slow-r10-raw-ret", "xfn_wr_slow_raw@9: R1 violation"),
+        Pair("air-mir-neg-wr-slow-r11-dead", "xfn_wr_slow_r11@10: R1 violation"),
+        Pair("air-mir-neg-wr-slow-r10-uninit", "xfn_wr_slow_u: root entrypoint reads r10 as its closure environment on entry")
     )
 }
 

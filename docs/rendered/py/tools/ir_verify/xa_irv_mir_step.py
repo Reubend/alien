@@ -1546,21 +1546,29 @@ def xav_amir_call_post_st(ins: list[Any], prev_ins, st: XaiAmirSt, fn_name: str,
     um = al_at(st, 12)
     framed = xav_flag_pm(al_at(st, 2), 1)
     mir_ipra = xav_rt_tbl(rt_tbls, 13, None)
+    is_wrs = al_equal(tgt, "rt_x64_wr_slow")
     ipra_call_p = (
         (
             (
-                (al_bool((not (mir_ipra is None))) and al_bool((tgt in mir_ipra)))
-                if al_truthy(xav_rt_in_ipra_p(rt_tbls, fn_name))
+                (
+                    (al_bool((not (mir_ipra is None))) and al_bool((tgt in mir_ipra)))
+                    if al_truthy(xav_rt_in_ipra_p(rt_tbls, fn_name))
+                    else None
+                )
+                if stringp(tgt)
                 else None
             )
-            if stringp(tgt)
+            if al_num_eq(head(ins), 9)
             else None
         )
-        if al_num_eq(head(ins), 9)
+        if (not al_truthy(is_wrs))
         else None
     )
     w_ipra = (mir_ipra.get(tgt) if al_truthy(ipra_call_p) else 0)
-    writes_rax = (al_bool((not al_truthy(ipra_call_p))) or al_bool((not al_num_eq((w_ipra & 1), 0))))
+    writes_rax = (
+        al_bool((not al_truthy(is_wrs))) and
+        (al_bool((not al_truthy(ipra_call_p))) or al_bool((not al_num_eq((w_ipra & 1), 0))))
+    )
     gset, gclr, _xset, _xclr = (
     ((w_ipra & 4038), (1 if al_truthy(writes_rax) else 0), 0, 0)
     if al_truthy(ipra_call_p)
@@ -1575,7 +1583,7 @@ def xav_amir_call_post_st(ins: list[Any], prev_ins, st: XaiAmirSt, fn_name: str,
         else 1
     )
     vk0 = xav_vk_clobber_mask_loop(vk, gset, 0)
-    vk1a = (xav_vk_set(vk0, 0, ret_vk) if al_truthy(writes_rax) else vk0)
+    vk1a = (xav_vk_set(vk0, 10, 2) if al_truthy(is_wrs) else (xav_vk_set(vk0, 0, ret_vk) if al_truthy(writes_rax) else vk0))
     vk1 = (
         xav_vk_set(xav_vk_set(xav_vk_set(vk1a, 2, 1), 1, 1), 8, 1)
         if (al_truthy(is_user_call) and

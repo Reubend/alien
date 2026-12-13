@@ -1910,20 +1910,30 @@ private func xavAmirCallPostSt(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _
     let um = st[12]
     let framed = xavFlagPm(st[2], 1)
     let mirIpra = xavRtTbl(rtTbls, 13, nil)
-    let ipraCallP = (ins.0 == 9 &&
+    let isWrs = tgt == "rt_x64_wr_slow"
+    let ipraCallP = (!(isWrs != nil) &&
+        ins.0 == 9 &&
         stringp(tgt) &&
         (xavRtInIpraP(rtTbls, fnName)) != nil &&
         mirIpra != nil &&
         (mirIpra.index(forKey: tgt) != nil))
     let wIpra = (ipraCallP != nil ? mirIpra[tgt] : 0)
-    let writesRax = (!(ipraCallP != nil) || !((wIpra & 1) == 0))
+    let writesRax = (!(isWrs != nil) && (!(ipraCallP != nil) || !((wIpra & 1) == 0)))
     let (gset, gclr, _xset, _xclr) = (ipraCallP != nil ? (wIpra & 4038, (writesRax != nil ? 1 : 0), 0, 0) : xavCallClobberMasks(tgt, rtTbls, xavRtTbl(rtTbls, 8, [:])))
     let isAllocCall = (tgt == "rt_alloc" || tgt == "rt_alloc_slow")
     let isF64abiTgt = (stringp(tgt) && (xavStrEndsWithP(tgt, "$f64")) != nil)
     let isUserCall = (!(isF64abiTgt != nil) && xavMvUserCallP(tgt) != nil)
     let retVk = ((isF64abiTgt != nil || isAllocCall != nil || xavRtI64UnboxP(tgt) != nil) ? 2 : 1)
     let vk0 = xavVkClobberMaskLoop(vk, gset, 0)
-    let vk1a = (writesRax != nil ? xavVkSet(vk0, 0, retVk) : vk0)
+    let vk1a = ({
+        if isWrs != nil {
+            return xavVkSet(vk0, 10, 2)
+        } else if writesRax != nil {
+            return xavVkSet(vk0, 0, retVk)
+        } else {
+            return vk0
+        }
+    }())
     let vk1 = ((isUserCall != nil && !(ipraCallP != nil) && !(tgt == "rt_b_funcall")) ? xavVkSet(xavVkSet(xavVkSet(vk1a, 2, 1), 1, 1), 8, 1) : vk1a)
     let inMirNhr = xavRtInNhrP(rtTbls, fnName)
     let r12NhrP = (inMirNhr != nil || (Int64(fpm.count) > 0 && !((fpm[39, default: 0] & 5) == 0)))

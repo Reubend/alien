@@ -1835,6 +1835,7 @@ function xavRtStrictNoallocSet() {
     "rt_w1d_in_nursery",
     "rt_w1d_vec_writable",
     "rt_w1d_hash_seed",
+    "rt_x64_wr_slow",
     "rt_b_i32_vec_ref",
     "rt_b_u8_vec_ref",
     "rt_b_u8_vec_u16_at",
@@ -2412,6 +2413,8 @@ function xavCallClobberMasks(lbl, rtTbls, fnMvMin) {
     }
   } else if (al_equal(lbl, "rt_apply_tp")) {
     return [3014n, 1025n, 65535n, 0n];
+  } else if (al_equal(lbl, "rt_x64_wr_slow")) {
+    return [2048n, 1024n, 0n, 0n];
   } else if (raxOnly.has(lbl)) {
     return [0n, 1n, 0n, 0n];
   } else if (ccaSet.has(lbl)) {
@@ -3429,7 +3432,7 @@ function xavX64LowerEdges() {
     [
       "call.rt",
       sym("rt-vec-writable-1x1"),
-      [sym("add")],
+      [sym("add"), [sym("call"), "rt_x64_wr_slow"]],
       [sym("remove"), [sym("call"), "rt_w1d_vec_writable"]]
     ],
     [
@@ -3441,7 +3444,7 @@ function xavX64LowerEdges() {
     [
       "br",
       sym("fused-writable-probe"),
-      [sym("add")],
+      [sym("add"), [sym("call"), "rt_x64_wr_slow"]],
       [sym("remove"), [sym("call"), "rt_w1d_in_nursery"], [sym("call"), "rt_w1d_vec_writable"]]
     ],
     ["tailcall.clo", sym("unguarded"), [sym("add"), [sym("call"), "rt_call_clo"]], [sym("remove")]],

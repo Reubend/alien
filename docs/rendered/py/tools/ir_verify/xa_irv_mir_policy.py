@@ -558,6 +558,8 @@ def xav_amir_rt_core_allow_p(lbl: str) -> bool:
                     )
                 )
             )
+        elif al_equal(__xar_case_k, 120):
+            return al_equal(lbl, "rt_x64_wr_slow")
         else:
             return None
 
@@ -2036,6 +2038,7 @@ def xav_amir_rt_arity(tgt: str) -> int:
         al_equal(tgt, "rt_sandbox_tick") or
         al_equal(tgt, "rt_freeze_const_globals") or
         al_equal(tgt, "rt_gc_entry") or
+        al_equal(tgt, "rt_x64_wr_slow") or
         al_equal(tgt, "rt_prim_oob") or
         al_equal(tgt, "rt_prim_oob_val") or
         al_equal(tgt, "rt_fma_soft_f64") or
@@ -2542,6 +2545,14 @@ def xav_amir_call_prov_err(op: int, tgt, st: XaiAmirSt, rt_tbls: Any, fn_name: s
                 return e0
             else:
                 return xav_amir_check_arg_reg(11, fpm, dm, tgt, -1, -1, -1, fn_name, idx)
+    elif al_equal(tgt, "rt_x64_wr_slow"):
+        pe = ("" if al_truthy(clean) else xav_amir_check_arg_reg(10, fpm, dm, tgt, -1, -1, -1, fn_name, idx))
+        if (not al_equal(pe, "")):
+            return pe
+        elif al_num_eq(xav_vk_get(al_at(st, 5), 10), 0):
+            return (fn_name + "@" + str(idx) + ": uninitialized r10 passed to rt_x64_wr_slow")
+        else:
+            return ""
     elif al_equal(tgt, "rt_call_clo_vec"):
         if al_truthy(clean):
             return ""
@@ -3385,14 +3396,15 @@ def xav_amir_cfi_call(ins: list[Any], st: XaiAmirSt):
     a = al_at(st, 14)
     tgt = (xav_i1(ins) if al_num_eq(head(ins), 9) else None)
     tgc = al_equal(tgt, "rt_tail_guard_chk")
-    res = ((0 if (al_truthy(tgc) or (xav_amir_vec_scratch_size(tgt) > 0)) else 1) | (
+    wrs = al_equal(tgt, "rt_x64_wr_slow")
+    res = ((0 if (al_truthy(tgc) or al_truthy(wrs) or (xav_amir_vec_scratch_size(tgt) > 0)) else 1) | (
         262
         if (al_truthy(xav_mv_user_call_p(tgt)) and
             (not al_equal(tgt, "rt_b_funcall")) and
             (not (stringp(tgt) and al_truthy(xav_str_ends_with_p(tgt, "$f64")))))
         else 0
     ))
-    c = (4038 if al_truthy(tgc) else 4039)
+    c = (3072 if al_truthy(wrs) else (4038 if al_truthy(tgc) else 4039))
     c3 = (c | (al_wrap((c << 16)) | al_wrap((c << 32))))
     return (((a & (c3 ^ -1)) | (c & (res ^ -1))), ((al_at(st, 15) & 4294967295) & ((c | al_wrap((c << 16))) ^ -1)))
 

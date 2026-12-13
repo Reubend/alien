@@ -3179,6 +3179,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     al_equal(nm, "rt_tail_guard") ||
     al_equal(nm, "rt_tail_guard_ret") ||
     al_equal(nm, "rt_tail_guard_chk") ||
+    al_equal(nm, "rt_x64_wr_slow") ||
     al_equal(nm, "rt_call_clo_vec") ||
     al_equal(nm, "rt_catch_barrier") ||
     al_equal(nm, "rt_bad_ret") ||
@@ -4295,7 +4296,12 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       al_is_pair(al_tail(x))) {
       const auto s = al_str(al_head(al_tail(x)));
       const auto ul = al_get(ulbl, s);
-      return al_put(al_if(al_is_str(ul), [&]() { return al_put(m, ul, true); }, [&]() { return m; }), s, true);
+      const auto m1 = al_put(al_if(al_is_str(ul), [&]() { return al_put(m, ul, true); }, [&]() { return m; }), s, true);
+      if (al_equal(s, "rt_w1d_vec_writable")) {
+        return al_put(m1, "rt_x64_wr_slow", true);
+      } else {
+        return m1;
+      }
     } else if (al_is_sym(hd)) {
       return xav_fp_scan_sexp_syms(al_tail(x), ulbl, xav_fp_op_syn_targets(al_str(hd), m));
     } else {

@@ -2164,6 +2164,7 @@ xav_fp_known_stub_p(Nm) ->
         (Nm =:= "rt_tail_guard") orelse
         (Nm =:= "rt_tail_guard_ret") orelse
         (Nm =:= "rt_tail_guard_chk") orelse
+        (Nm =:= "rt_x64_wr_slow") orelse
         (Nm =:= "rt_call_clo_vec") orelse
         (Nm =:= "rt_catch_barrier") orelse
         (Nm =:= "rt_bad_ret") orelse
@@ -3248,10 +3249,14 @@ xav_fp_scan_sexp_syms(X, Ulbl, M) ->
         case (((Hd =:= sym) orelse (Hd =:= fn) orelse (Hd =:= label)) andalso al_pairp(al_cdr(X))) of
             true -> S = al_str(al_car(al_cdr(X))),
             Ul = maps:get(S, Ulbl, nil),
-            al_put(case is_list(Ul) of
+            M1 = al_put(case is_list(Ul) of
     true -> al_put(M, Ul, true);
     false -> M
-end, S, true);
+end, S, true),
+            case (S =:= "rt_w1d_vec_writable") of
+                true -> al_put(M1, "rt_x64_wr_slow", true);
+                false -> M1
+            end;
             false -> case is_atom(Hd) of
                 true -> xav_fp_scan_sexp_syms(al_cdr(X), Ulbl, xav_fp_op_syn_targets(al_str(Hd), M));
                 false -> xav_fp_scan_sexp_syms(al_cdr(X), Ulbl, xav_fp_scan_sexp_syms(Hd, Ulbl, M))

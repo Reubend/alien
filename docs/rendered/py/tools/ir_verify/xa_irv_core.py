@@ -1469,6 +1469,7 @@ def xav_rt_strict_noalloc_set() -> XaiStrSet:
         "rt_w1d_in_nursery",
         "rt_w1d_vec_writable",
         "rt_w1d_hash_seed",
+        "rt_x64_wr_slow",
         "rt_b_i32_vec_ref",
         "rt_b_u8_vec_ref",
         "rt_b_u8_vec_u16_at",
@@ -1997,6 +1998,8 @@ def xav_call_clobber_masks(lbl, rt_tbls, fn_mv_min: XaiStrIntMap) -> tuple[int, 
             return (gset, gclr, 65535, 0)
     elif al_equal(lbl, "rt_apply_tp"):
         return (3014, 1025, 65535, 0)
+    elif al_equal(lbl, "rt_x64_wr_slow"):
+        return (2048, 1024, 0, 0)
     elif (lbl in rax_only):
         return (0, 1, 0, 0)
     elif (lbl in cca_set):
@@ -2673,7 +2676,7 @@ def xav_x64_lower_edges() -> list[Any]:
         [
             "call.rt",
             sym("rt-vec-writable-1x1"),
-            [sym("add")],
+            [sym("add"), [sym("call"), "rt_x64_wr_slow"]],
             [sym("remove"), [sym("call"), "rt_w1d_vec_writable"]]
         ],
         [
@@ -2685,7 +2688,7 @@ def xav_x64_lower_edges() -> list[Any]:
         [
             "br",
             sym("fused-writable-probe"),
-            [sym("add")],
+            [sym("add"), [sym("call"), "rt_x64_wr_slow"]],
             [sym("remove"), [sym("call"), "rt_w1d_in_nursery"], [sym("call"), "rt_w1d_vec_writable"]]
         ],
         ["tailcall.clo", sym("unguarded"), [sym("add"), [sym("call"), "rt_call_clo"]], [sym("remove")]],

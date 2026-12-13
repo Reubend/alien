@@ -8103,6 +8103,68 @@ private func xavAirNegGroup51() -> [Any] {
             [0, "xfn_avx2_6"],
             [261, 0, 1],
             [21]
+        ),
+        xavAmirNeg(
+            "air-mir-neg-wr-slow-r10-fp",
+            "xfn_wr_slow_fp",
+            0,
+            true,
+            [0, "xfn_wr_slow_fp"],
+            [1, 10, 5],
+            [9, "rt_x64_wr_slow"],
+            [4, 0, 7],
+            [21]
+        ),
+        xavAmirNeg(
+            "air-mir-neg-wr-slow-r10-raw-ret",
+            "xfn_wr_slow_raw",
+            0,
+            true,
+            [0, "xfn_wr_slow_raw"],
+            [18, 5],
+            [1, 5, 4],
+            [20, 1],
+            [12, 4, 16],
+            [1, 10, 7],
+            [9, "rt_x64_wr_slow"],
+            [3, 5, -24, 10],
+            [4, 7, 16],
+            [9, "rt_alloc"],
+            [4, 0, 7],
+            [1, 4, 5],
+            [19, 5],
+            [21]
+        ),
+        xavAmirNeg(
+            "air-mir-neg-wr-slow-r11-dead",
+            "xfn_wr_slow_r11",
+            0,
+            true,
+            [0, "xfn_wr_slow_r11"],
+            [18, 5],
+            [1, 5, 4],
+            [20, 1],
+            [12, 4, 16],
+            [1, 11, 7],
+            [1, 10, 7],
+            [9, "rt_x64_wr_slow"],
+            [3, 5, -24, 11],
+            [4, 7, 16],
+            [9, "rt_alloc"],
+            [4, 0, 7],
+            [1, 4, 5],
+            [19, 5],
+            [21]
+        ),
+        xavAmirNeg(
+            "air-mir-neg-wr-slow-r10-uninit",
+            "xfn_wr_slow_u",
+            0,
+            true,
+            [0, "xfn_wr_slow_u"],
+            [9, "rt_x64_wr_slow"],
+            [4, 0, 7],
+            [21]
         )
     ]
 }

@@ -1147,6 +1147,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             al_equal(lbl, "rt_w1d_i64_to_val") ||
             al_equal(lbl, "rt_w1d_val_to_low_u64"));
         }
+        case int64_t{120}:
+        {
+          return al_equal(lbl, "rt_x64_wr_slow");
+        }
         default: break;
       }
     }
@@ -2872,6 +2876,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(tgt, "rt_sandbox_tick") ||
     al_equal(tgt, "rt_freeze_const_globals") ||
     al_equal(tgt, "rt_gc_entry") ||
+    al_equal(tgt, "rt_x64_wr_slow") ||
     al_equal(tgt, "rt_prim_oob") ||
     al_equal(tgt, "rt_prim_oob_val") ||
     al_equal(tgt, "rt_fma_soft_f64") ||
@@ -3598,6 +3603,31 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           idx
         );
       }
+    }
+  } else if (al_equal(tgt, "rt_x64_wr_slow")) {
+    const auto pe = [&]() -> AlVal {
+      if (al_truthy(clean)) {
+        return "";
+      } else {
+        return xav_amir_check_arg_reg(
+          int64_t{10},
+          fpm,
+          dm,
+          tgt,
+          int64_t{-1},
+          int64_t{-1},
+          int64_t{-1},
+          fn_name,
+          idx
+        );
+      }
+    }();
+    if (!(al_equal(pe, ""))) {
+      return pe;
+    } else if (xav_vk_get(al_at_c<5>(st), int64_t{10}) == int64_t{0}) {
+      return al_cat(fn_name, "@", al_str(idx), ": uninitialized r10 passed to rt_x64_wr_slow");
+    } else {
+      return "";
     }
   } else if (al_equal(tgt, "rt_call_clo_vec")) {
     if (al_truthy(clean)) {
@@ -4846,7 +4876,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto a = al_at_c<14>(st);
   const auto tgt = al_if((al_head(ins) == int64_t{9}), [&]() { return xav_i1(ins); }, [&]() { return nullptr; });
   const auto tgc = al_equal(tgt, "rt_tail_guard_chk");
-  const auto res = (((al_truthy(tgc) || (xav_amir_vec_scratch_size(tgt) > int64_t{0})) ? int64_t{0} : int64_t{1}) | [&]() -> AlVal {
+  const auto wrs = al_equal(tgt, "rt_x64_wr_slow");
+  const auto res = (((al_truthy(tgc) || al_truthy(wrs) || (xav_amir_vec_scratch_size(tgt) > int64_t{0})) ? int64_t{0} : int64_t{1}) | [&]() -> AlVal {
     if (al_truthy(xav_mv_user_call_p(tgt)) &&
       (!(al_equal(tgt, "rt_b_funcall"))) &&
       (!(al_is_str(tgt) && al_truthy(xav_str_ends_with_p(tgt, "$f64"))))) {
@@ -4855,7 +4886,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return int64_t{0};
     }
   }());
-  const auto c = (al_truthy(tgc) ? int64_t{4038} : int64_t{4039});
+  const auto c = [&]() -> AlVal {
+    if (al_truthy(wrs)) {
+      return int64_t{3072};
+    } else if (al_truthy(tgc)) {
+      return int64_t{4038};
+    } else {
+      return int64_t{4039};
+    }
+  }();
   const auto c3 = (c | (al_shl(c, int64_t{16}) | al_shl(c, int64_t{32})));
   return std::make_tuple(((a & (c3 ^ int64_t{-1})) | (c & (res ^ int64_t{-1}))), ((al_at_c<15>(st) & int64_t{4294967295LL}) & ((c | al_shl(c, int64_t{16})) ^ int64_t{-1})));
 }

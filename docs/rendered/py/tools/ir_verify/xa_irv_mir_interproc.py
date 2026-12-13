@@ -86,6 +86,8 @@ def xav_amir_rt_use_mask(tgt: str) -> int:
         return 4039
     elif al_equal(tgt, "rt_tail_guard_chk"):
         return 2049
+    elif al_equal(tgt, "rt_x64_wr_slow"):
+        return 1024
     elif al_equal(tgt, "rt_alloc_clo"):
         return 198
     else:

@@ -2891,16 +2891,22 @@ inline std::string al_read_file(const std::string&) { return {}; }
   const auto um = al_at_c<12>(st);
   const auto framed = xav_flag_pm(al_at_c<2>(st), int64_t{1});
   const auto mir_ipra = xav_rt_tbl(rt_tbls, int64_t{13}, nullptr);
+  const auto is_wrs = al_equal(tgt, "rt_x64_wr_slow");
   const auto ipra_call_p = al_and(
-    (al_head(ins) == int64_t{9}),
+    (!al_truthy(is_wrs)),
     [&]() -> AlVal {
       return al_and(
-        al_is_str(tgt),
+        (al_head(ins) == int64_t{9}),
         [&]() -> AlVal {
           return al_and(
-            xav_rt_in_ipra_p(rt_tbls, fn_name),
+            al_is_str(tgt),
             [&]() -> AlVal {
-              return ((!al_is_null(mir_ipra)) && al_has(mir_ipra, tgt));
+              return al_and(
+                xav_rt_in_ipra_p(rt_tbls, fn_name),
+                [&]() -> AlVal {
+                  return ((!al_is_null(mir_ipra)) && al_has(mir_ipra, tgt));
+                }
+              );
             }
           );
         }
@@ -2908,7 +2914,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
     }
   );
   const auto w_ipra = al_if(al_truthy(ipra_call_p), [&]() { return al_get(mir_ipra, tgt); }, [&]() { return int64_t{0}; });
-  const auto writes_rax = ((!al_truthy(ipra_call_p)) || (!((w_ipra & int64_t{1}) == int64_t{0})));
+  const auto writes_rax = ((!al_truthy(is_wrs)) &&
+    ((!al_truthy(ipra_call_p)) || (!((w_ipra & int64_t{1}) == int64_t{0}))));
   const auto [gset, gclr, _xset, _xclr] = [&]() -> std::tuple<AlVal, AlVal, AlVal, AlVal> {
     if (al_truthy(ipra_call_p)) {
       return std::make_tuple((w_ipra & int64_t{4038}), (al_truthy(writes_rax) ? int64_t{1} : int64_t{0}), int64_t{0}, int64_t{0});
@@ -2921,7 +2928,15 @@ inline std::string al_read_file(const std::string&) { return {}; }
   const auto is_user_call = al_and((!al_truthy(is_f64abi_tgt)), [&]() -> AlVal { return xav_mv_user_call_p(tgt); });
   const auto ret_vk = ((al_truthy(is_f64abi_tgt) || al_truthy(is_alloc_call) || al_truthy(xav_rt_i64_unbox_p(tgt))) ? int64_t{2} : int64_t{1});
   const auto vk0 = xav_vk_clobber_mask_loop(vk, gset, int64_t{0});
-  const auto vk1a = al_if(al_truthy(writes_rax), [&]() { return xav_vk_set(vk0, int64_t{0}, ret_vk); }, [&]() { return vk0; });
+  const auto vk1a = [&]() -> AlVal {
+    if (al_truthy(is_wrs)) {
+      return xav_vk_set(vk0, int64_t{10}, int64_t{2});
+    } else if (al_truthy(writes_rax)) {
+      return xav_vk_set(vk0, int64_t{0}, ret_vk);
+    } else {
+      return vk0;
+    }
+  }();
   const auto vk1 = [&]() -> AlVal {
     if (al_truthy(is_user_call) && (!al_truthy(ipra_call_p)) && (!(al_equal(tgt, "rt_b_funcall")))) {
       return xav_vk_set(

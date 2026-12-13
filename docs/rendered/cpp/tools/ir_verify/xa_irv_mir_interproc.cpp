@@ -626,6 +626,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return int64_t{4039};
   } else if (al_equal(tgt, "rt_tail_guard_chk")) {
     return int64_t{2049};
+  } else if (al_equal(tgt, "rt_x64_wr_slow")) {
+    return int64_t{1024};
   } else if (al_equal(tgt, "rt_alloc_clo")) {
     return int64_t{198};
   } else {

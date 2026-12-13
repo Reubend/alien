@@ -1655,6 +1655,7 @@ private func xavFpKnownStubP(_ nm: String) -> Bool {
         nm == "rt_tail_guard" ||
         nm == "rt_tail_guard_ret" ||
         nm == "rt_tail_guard_chk" ||
+        nm == "rt_x64_wr_slow" ||
         nm == "rt_call_clo_vec" ||
         nm == "rt_catch_barrier" ||
         nm == "rt_bad_ret" ||
@@ -2505,7 +2506,12 @@ private func xavFpScanSexpSyms(_ x: Any?, _ ulbl: [AnyHashable: Any], _ m: [AnyH
         if ((hd == "sym" || hd == "fn" || hd == "label") && pairp(x.1)) {
             let s = String(cadr(x))
             let ul = ulbl[s]
-            return (stringp(ul) ? m.merging([ul: true]) { _, new in new } : m).merging([s: true]) { _, new in new }
+            let m1 = (stringp(ul) ? m.merging([ul: true]) { _, new in new } : m).merging([s: true]) { _, new in new }
+            if s == "rt_w1d_vec_writable" {
+                return m1.merging(["rt_x64_wr_slow": true]) { _, new in new }
+            } else {
+                return m1
+            }
         } else if symbolp(hd) {
             return xavFpScanSexpSyms(x.1, ulbl, xavFpOpSynTargets(String(hd), m))
         } else {

@@ -2413,6 +2413,7 @@ template <typename K = AlVal, typename V = AlVal>
       "rt_w1d_in_nursery",
       "rt_w1d_vec_writable",
       "rt_w1d_hash_seed",
+      "rt_x64_wr_slow",
       "rt_b_i32_vec_ref",
       "rt_b_u8_vec_ref",
       "rt_b_u8_vec_u16_at",
@@ -2990,6 +2991,8 @@ template <typename K = AlVal, typename V = AlVal>
     }
   } else if (al_equal(lbl, "rt_apply_tp")) {
     return std::make_tuple(int64_t{3014}, int64_t{1025}, int64_t{65535}, int64_t{0});
+  } else if (al_equal(lbl, "rt_x64_wr_slow")) {
+    return std::make_tuple(int64_t{2048}, int64_t{1024}, int64_t{0}, int64_t{0});
   } else if (al_has(rax_only, lbl)) {
     return std::make_tuple(int64_t{0}, int64_t{1}, int64_t{0}, int64_t{0});
   } else if (al_has(cca_set, lbl)) {
@@ -4051,7 +4054,7 @@ template <typename V = AlVal>
     sexp(
       "call.rt",
       al_sym("rt-vec-writable-1x1"),
-      sexp(al_sym("add")),
+      sexp(al_sym("add"), sexp(al_sym("call"), "rt_x64_wr_slow")),
       sexp(al_sym("remove"), sexp(al_sym("call"), "rt_w1d_vec_writable"))
     ),
     sexp(
@@ -4063,7 +4066,7 @@ template <typename V = AlVal>
     sexp(
       "br",
       al_sym("fused-writable-probe"),
-      sexp(al_sym("add")),
+      sexp(al_sym("add"), sexp(al_sym("call"), "rt_x64_wr_slow")),
       sexp(
         al_sym("remove"),
         sexp(al_sym("call"), "rt_w1d_in_nursery"),

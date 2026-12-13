@@ -64,6 +64,8 @@ fn xav_amir_rt_use_mask(tgt: String) -> i64 {
         4039
     } else if (tgt == "rt_tail_guard_chk") {
         2049
+    } else if (tgt == "rt_x64_wr_slow") {
+        1024
     } else if (tgt == "rt_alloc_clo") {
         198
     } else {

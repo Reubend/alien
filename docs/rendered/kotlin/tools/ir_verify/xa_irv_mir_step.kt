@@ -1971,20 +1971,34 @@ private fun xavAmirCallPostSt(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, fnN
     val um = st[12]
     val framed = xavFlagPm(st[2], 1L)
     val mirIpra = xavRtTbl(rtTbls, 13L, null)
-    val ipraCallP = (ins.first == 9L &&
+    val isWrs = tgt == "rt_x64_wr_slow"
+    val ipraCallP = (!(isWrs != null) &&
+        ins.first == 9L &&
         stringp(tgt) &&
         (xavRtInIpraP(rtTbls, fnName)) != null &&
         mirIpra != null &&
         mirIpra.containsKey(tgt))
     val wIpra = if (ipraCallP != null) mirIpra[tgt] else 0L
-    val writesRax = (!(ipraCallP != null) || !((wIpra and 1L) == 0L))
+    val writesRax = (!(isWrs != null) && (!(ipraCallP != null) || !((wIpra and 1L) == 0L)))
     val (gset, gclr, _xset, _xclr) = if (ipraCallP != null) listOf(wIpra and 4038L, if (writesRax != null) 1L else 0L, 0L, 0L) else xavCallClobberMasks(tgt, rtTbls, xavRtTbl(rtTbls, 8L, emptyMap()))
     val isAllocCall = (tgt == "rt_alloc" || tgt == "rt_alloc_slow")
     val isF64abiTgt = (stringp(tgt) && (xavStrEndsWithP(tgt, "\$f64")) != null)
     val isUserCall = (!(isF64abiTgt != null) && xavMvUserCallP(tgt) != null)
     val retVk = if (isF64abiTgt != null || isAllocCall != null || xavRtI64UnboxP(tgt) != null) 2L else 1L
     val vk0 = xavVkClobberMaskLoop(vk, gset, 0L)
-    val vk1a = if (writesRax != null) xavVkSet(vk0, 0L, retVk) else vk0
+    val vk1a = run {
+        when {
+            isWrs != null -> {
+                xavVkSet(vk0, 10L, 2L)
+            }
+            writesRax != null -> {
+                xavVkSet(vk0, 0L, retVk)
+            }
+            else -> {
+                vk0
+            }
+        }
+    }
     val vk1 = if (isUserCall != null && !(ipraCallP != null) && !(tgt == "rt_b_funcall")) xavVkSet(xavVkSet(xavVkSet(vk1a, 2L, 1L), 1L, 1L), 8L, 1L) else vk1a
     val inMirNhr = xavRtInNhrP(rtTbls, fnName)
     val r12NhrP = (inMirNhr != null || (fpm.size > 0L && !((fpm.getOrDefault(39L, 0L) and 5L) == 0L)))

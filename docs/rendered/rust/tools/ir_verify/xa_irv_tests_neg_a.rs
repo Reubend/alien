@@ -8546,6 +8546,68 @@ fn xav_air_neg_group_51() -> Vec<Val> {
             vec![0, "xfn_avx2_6"],
             vec![261, 0, 1],
             vec![21]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-wr-slow-r10-fp",
+            "xfn_wr_slow_fp",
+            0,
+            true,
+            vec![0, "xfn_wr_slow_fp"],
+            vec![1, 10, 5],
+            vec![9, "rt_x64_wr_slow"],
+            vec![4, 0, 7],
+            vec![21]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-wr-slow-r10-raw-ret",
+            "xfn_wr_slow_raw",
+            0,
+            true,
+            vec![0, "xfn_wr_slow_raw"],
+            vec![18, 5],
+            vec![1, 5, 4],
+            vec![20, 1],
+            vec![12, 4, 16],
+            vec![1, 10, 7],
+            vec![9, "rt_x64_wr_slow"],
+            vec![3, 5, -24, 10],
+            vec![4, 7, 16],
+            vec![9, "rt_alloc"],
+            vec![4, 0, 7],
+            vec![1, 4, 5],
+            vec![19, 5],
+            vec![21]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-wr-slow-r11-dead",
+            "xfn_wr_slow_r11",
+            0,
+            true,
+            vec![0, "xfn_wr_slow_r11"],
+            vec![18, 5],
+            vec![1, 5, 4],
+            vec![20, 1],
+            vec![12, 4, 16],
+            vec![1, 11, 7],
+            vec![1, 10, 7],
+            vec![9, "rt_x64_wr_slow"],
+            vec![3, 5, -24, 11],
+            vec![4, 7, 16],
+            vec![9, "rt_alloc"],
+            vec![4, 0, 7],
+            vec![1, 4, 5],
+            vec![19, 5],
+            vec![21]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-wr-slow-r10-uninit",
+            "xfn_wr_slow_u",
+            0,
+            true,
+            vec![0, "xfn_wr_slow_u"],
+            vec![9, "rt_x64_wr_slow"],
+            vec![4, 0, 7],
+            vec![21]
         )
     ]
 }

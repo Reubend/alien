@@ -557,6 +557,9 @@ private fun xavAmirRtCoreAllowP(lbl: String): Boolean {
                     lbl == "rt_w1d_i64_to_val" ||
                     lbl == "rt_w1d_val_to_low_u64")
             }
+            120L -> {
+                return lbl == "rt_x64_wr_slow"
+            }
             else -> {
                 return null
             }
@@ -2298,6 +2301,7 @@ private fun xavAmirRtArity(tgt: String): Long {
             tgt == "rt_sandbox_tick" ||
             tgt == "rt_freeze_const_globals" ||
             tgt == "rt_gc_entry" ||
+            tgt == "rt_x64_wr_slow" ||
             tgt == "rt_prim_oob" ||
             tgt == "rt_prim_oob_val" ||
             tgt == "rt_fma_soft_f64" ||
@@ -2995,6 +2999,16 @@ fun xavAmirCallProvErr(op: Long, tgt: Any?, st: XaiAmirSt, rtTbls: Any?, fnName:
                 } else {
                     return xavAmirCheckArgReg(11L, fpm, dm, tgt, -1L, -1L, -1L, fnName, idx)
                 }
+            }
+        }
+        tgt == "rt_x64_wr_slow" -> {
+            val pe = if (clean != null) "" else xavAmirCheckArgReg(10L, fpm, dm, tgt, -1L, -1L, -1L, fnName, idx)
+            if (!(pe == "")) {
+                return pe
+            } else if (xavVkGet(st[5], 10L) == 0L) {
+                return fnName + "@" + idx.toString() + ": uninitialized r10 passed to rt_x64_wr_slow"
+            } else {
+                return ""
             }
         }
         tgt == "rt_call_clo_vec" -> {
@@ -4080,7 +4094,8 @@ fun xavAmirCfiCall(ins: List<Any?>, st: XaiAmirSt): Any? {
     val a = st[14]
     val tgt = if (ins.first == 9L) xavI1(ins) else null
     val tgc = tgt == "rt_tail_guard_chk"
-    val res = (if (tgc != null || xavAmirVecScratchSize(tgt) > 0L) 0L else 1L) or run {
+    val wrs = tgt == "rt_x64_wr_slow"
+    val res = (if (tgc != null || wrs != null || xavAmirVecScratchSize(tgt) > 0L) 0L else 1L) or run {
         if (xavMvUserCallP(tgt) != null &&
             !(tgt == "rt_b_funcall") &&
             !(stringp(tgt) && (xavStrEndsWithP(tgt, "\$f64")) != null)) {
@@ -4089,7 +4104,19 @@ fun xavAmirCfiCall(ins: List<Any?>, st: XaiAmirSt): Any? {
             0L
         }
     }
-    val c = if (tgc != null) 4038L else 4039L
+    val c = run {
+        when {
+            wrs != null -> {
+                3072L
+            }
+            tgc != null -> {
+                4038L
+            }
+            else -> {
+                4039L
+            }
+        }
+    }
     val c3 = c or ((c shl 16L) or (c shl 32L))
     return Pair((a and (c3 xor -1L)) or (c and (res xor -1L)), (st[15] and 4294967295L) and ((c or (c shl 16L)) xor -1L))
 }

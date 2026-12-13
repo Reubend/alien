@@ -22,6 +22,7 @@
     ((xav-trap-label-p tgt) 0)
     ((equal tgt "rt_tail_guard") 4039)
     ((equal tgt "rt_tail_guard_chk") 2049)
+    ((equal tgt "rt_x64_wr_slow") 1024)
     ((equal tgt "rt_alloc_clo") 198)
     (t (xav-amir-arity-mask (xav-amir-rt-arity tgt)))))
 

@@ -258,6 +258,8 @@ func xavAmirRtUseMask(tgt string) int64 {
 		return 4039
 	} else if alEqual(tgt, "rt_tail_guard_chk") {
 		return 2049
+	} else if alEqual(tgt, "rt_x64_wr_slow") {
+		return 1024
 	} else if alEqual(tgt, "rt_alloc_clo") {
 		return 198
 	} else {

@@ -313,6 +313,7 @@
                (equal lbl "rt_w1d_strbuf_writable") (equal lbl "rt_w1d_hash_seed")
                (equal lbl "rt_w1d_u64_to_val") (equal lbl "rt_w1d_i64_to_val")
                (equal lbl "rt_w1d_val_to_low_u64")))
+      (120 (equal lbl "rt_x64_wr_slow"))
       (else nil))))
 
 ;; Only names in the public ACR arity table are callable. Family prefixes are dispatch keys, not grants.
@@ -978,6 +979,7 @@
     ((or (equal tgt "rt_arena_enter") (equal tgt "rt_arena_exit_mv")
          (equal tgt "rt_f64_box") (equal tgt "rt_f64_box_slow") (equal tgt "rt_f64_to_str_raw")
          (equal tgt "rt_sandbox_tick") (equal tgt "rt_freeze_const_globals") (equal tgt "rt_gc_entry")
+         (equal tgt "rt_x64_wr_slow")
          (equal tgt "rt_prim_oob") (equal tgt "rt_prim_oob_val")
          (equal tgt "rt_fma_soft_f64") (equal tgt "rt_fma_soft_f32")
          (equal tgt "rt_fmsub_soft_f64") (equal tgt "rt_fmsub_soft_f32")
@@ -1261,6 +1263,11 @@
        (if clean ""
          (let ((e0 (xav-amir-check-arg-reg 0 fpm dm tgt -1 -1 -1 fn-name idx)))
            (if (not (equal e0 "")) e0 (xav-amir-check-arg-reg 11 fpm dm tgt -1 -1 -1 fn-name idx)))))
+      ((equal tgt "rt_x64_wr_slow")
+       (let ((pe (if clean "" (xav-amir-check-arg-reg 10 fpm dm tgt -1 -1 -1 fn-name idx))))
+         (if (not (equal pe "")) pe
+           (if (fx= (xav-vk-get (at st 5) 10) 0)
+             (cat fn-name "@" (str idx) ": uninitialized r10 passed to rt_x64_wr_slow") ""))))
       ((equal tgt "rt_call_clo_vec")
        (if clean "" (xav-amir-check-clo-regs fpm dm tgt -1 fn-name idx)))
       (t
@@ -1832,11 +1839,12 @@
   (let* ((a (at st 14))
          (tgt (if (fx= (car ins) 9) (xav-i1 ins) nil))
          (tgc (equal tgt "rt_tail_guard_chk"))
-         (res (fxor (if (or tgc (fx> (xav-amir-vec-scratch-size tgt) 0)) 0 1)
+         (wrs (equal tgt "rt_x64_wr_slow"))
+         (res (fxor (if (or tgc wrs (fx> (xav-amir-vec-scratch-size tgt) 0)) 0 1)
                 (if (and (xav-mv-user-call-p tgt) (not (equal tgt "rt_b_funcall"))
                          (not (and (stringp tgt) (xav-str-ends-with-p tgt "$f64"))))
                   262 0)))
-         (c (if tgc 4038 4039))
+         (c (cond (wrs 3072) (tgc 4038) (t 4039)))
          (c3 (fxor c (fxor (fxshl c 16) (fxshl c 32)))))
     (values (fxor (fxand a (fxxor c3 -1)) (fxand c (fxxor res -1)))
             (fxand (fxand (at st 15) 4294967295) (fxxor (fxor c (fxshl c 16)) -1)))))

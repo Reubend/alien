@@ -8462,6 +8462,68 @@ function xavAirNegGroup51(): readonly unknown[] {
       [0n, "xfn_avx2_6"],
       [261n, 0n, 1n],
       [21n]
+    ),
+    xavAmirNeg(
+      "air-mir-neg-wr-slow-r10-fp",
+      "xfn_wr_slow_fp",
+      0n,
+      true,
+      [0n, "xfn_wr_slow_fp"],
+      [1n, 10n, 5n],
+      [9n, "rt_x64_wr_slow"],
+      [4n, 0n, 7n],
+      [21n]
+    ),
+    xavAmirNeg(
+      "air-mir-neg-wr-slow-r10-raw-ret",
+      "xfn_wr_slow_raw",
+      0n,
+      true,
+      [0n, "xfn_wr_slow_raw"],
+      [18n, 5n],
+      [1n, 5n, 4n],
+      [20n, 1n],
+      [12n, 4n, 16n],
+      [1n, 10n, 7n],
+      [9n, "rt_x64_wr_slow"],
+      [3n, 5n, -24n, 10n],
+      [4n, 7n, 16n],
+      [9n, "rt_alloc"],
+      [4n, 0n, 7n],
+      [1n, 4n, 5n],
+      [19n, 5n],
+      [21n]
+    ),
+    xavAmirNeg(
+      "air-mir-neg-wr-slow-r11-dead",
+      "xfn_wr_slow_r11",
+      0n,
+      true,
+      [0n, "xfn_wr_slow_r11"],
+      [18n, 5n],
+      [1n, 5n, 4n],
+      [20n, 1n],
+      [12n, 4n, 16n],
+      [1n, 11n, 7n],
+      [1n, 10n, 7n],
+      [9n, "rt_x64_wr_slow"],
+      [3n, 5n, -24n, 11n],
+      [4n, 7n, 16n],
+      [9n, "rt_alloc"],
+      [4n, 0n, 7n],
+      [1n, 4n, 5n],
+      [19n, 5n],
+      [21n]
+    ),
+    xavAmirNeg(
+      "air-mir-neg-wr-slow-r10-uninit",
+      "xfn_wr_slow_u",
+      0n,
+      true,
+      [0n, "xfn_wr_slow_u"],
+      [9n, "rt_x64_wr_slow"],
+      [4n, 0n, 7n],
+      [21n]
     )
   ];
 }

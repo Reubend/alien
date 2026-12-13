@@ -1608,6 +1608,7 @@ xav_rt_strict_noalloc_set() ->
             "rt_w1d_in_nursery",
             "rt_w1d_vec_writable",
             "rt_w1d_hash_seed",
+            "rt_x64_wr_slow",
             "rt_b_i32_vec_ref",
             "rt_b_u8_vec_ref",
             "rt_b_u8_vec_u16_at",
@@ -2188,17 +2189,20 @@ xav_call_clobber_masks(Lbl, RtTbls, FnMvMin) ->
         end;
         false -> case (Lbl =:= "rt_apply_tp") of
             true -> {values, 3014, 1025, 65535, 0};
-            false -> case maps:is_key(Lbl, RaxOnly) of
-                true -> {values, 0, 1, 0, 0};
-                false -> case maps:is_key(Lbl, CcaSet) of
-                    true -> {values, 70, 1, 0, 0};
-                    false -> case maps:is_key(Lbl, XmmPres) of
-                        true -> {values, 4038, 1, 0, 0};
-                        false -> case maps:is_key(Lbl, XmmPart) of
-                            true -> {values, 4038, 1, maps:get(Lbl, XmmPart, nil), 0};
-                            false -> case (xav_amir_vec_scratch_size(Lbl) > 0) of
-                                true -> {values, 4038, 65537, 65535, 0};
-                                false -> {values, 4038, 1, 65535, 0}
+            false -> case (Lbl =:= "rt_x64_wr_slow") of
+                true -> {values, 2048, 1024, 0, 0};
+                false -> case maps:is_key(Lbl, RaxOnly) of
+                    true -> {values, 0, 1, 0, 0};
+                    false -> case maps:is_key(Lbl, CcaSet) of
+                        true -> {values, 70, 1, 0, 0};
+                        false -> case maps:is_key(Lbl, XmmPres) of
+                            true -> {values, 4038, 1, 0, 0};
+                            false -> case maps:is_key(Lbl, XmmPart) of
+                                true -> {values, 4038, 1, maps:get(Lbl, XmmPart, nil), 0};
+                                false -> case (xav_amir_vec_scratch_size(Lbl) > 0) of
+                                    true -> {values, 4038, 65537, 65535, 0};
+                                    false -> {values, 4038, 1, 65535, 0}
+                                end
                             end
                         end
                     end
@@ -2920,12 +2924,17 @@ xav_x64_lower_edges() ->
         ["h.arena.exit", 'multi-value', [add, [call, "rt_arena_exit_mv"]], [remove]],
         ["h.catch.enter", always, [add, [call, "rt_err_catch_depth"]], [remove]],
         ["call.rt", 'rt-in-nursery-1x1', [add], [remove, [call, "rt_w1d_in_nursery"]]],
-        ["call.rt", 'rt-vec-writable-1x1', [add], [remove, [call, "rt_w1d_vec_writable"]]],
+        [
+            "call.rt",
+            'rt-vec-writable-1x1',
+            [add, [call, "rt_x64_wr_slow"]],
+            [remove, [call, "rt_w1d_vec_writable"]]
+        ],
         ["call.rt", 'rt-hash-seed-0x1', [add], [remove, [call, "rt_w1d_hash_seed"]]],
         [
             "br",
             'fused-writable-probe',
-            [add],
+            [add, [call, "rt_x64_wr_slow"]],
             [remove, [call, "rt_w1d_in_nursery"], [call, "rt_w1d_vec_writable"]]
         ],
         ["tailcall.clo", unguarded, [add, [call, "rt_call_clo"]], [remove]],

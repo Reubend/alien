@@ -695,6 +695,9 @@ fn xav_amir_rt_core_allow_p(lbl: String) -> bool {
                     )
                 )
             }
+            120 => {
+                (lbl == "rt_x64_wr_slow")
+            }
             _ => {
                 None
             }
@@ -2326,6 +2329,7 @@ fn xav_amir_rt_arity(tgt: String) -> i64 {
         (tgt == "rt_sandbox_tick") ||
         (tgt == "rt_freeze_const_globals") ||
         (tgt == "rt_gc_entry") ||
+        (tgt == "rt_x64_wr_slow") ||
         (tgt == "rt_prim_oob") ||
         (tgt == "rt_prim_oob_val") ||
         (tgt == "rt_fma_soft_f64") ||
@@ -2894,6 +2898,19 @@ pub fn xav_amir_call_prov_err(op: i64, tgt: Val, st: XaiAmirSt, rt_tbls: Val, fn
             } else {
                 xav_amir_check_arg_reg(11, fpm, dm, tgt, -1, -1, -1, fn_name, idx)
             }
+        }
+    } else if (tgt == "rt_x64_wr_slow") {
+        let pe = if al_truthy(&(clean)) {
+            ""
+        } else {
+            xav_amir_check_arg_reg(10, fpm, dm, tgt, -1, -1, -1, fn_name, idx)
+        };
+        if (!(pe == "")) {
+            pe
+        } else if (xav_vk_get(al_at(st, 5), 10) == 0) {
+            concat(fn_name, "@", idx.to_string(), ": uninitialized r10 passed to rt_x64_wr_slow")
+        } else {
+            ""
         }
     } else if (tgt == "rt_call_clo_vec") {
         if al_truthy(&(clean)) {
@@ -3859,14 +3876,19 @@ pub fn xav_amir_cfi_call(ins: Vec<Val>, st: XaiAmirSt) -> Val {
     let a = al_at(st, 14);
     let tgt = (if (head(ins) == 9) { xav_i1(ins) } else { None });
     let tgc = (tgt == "rt_tail_guard_chk");
-    let res = ((if (al_truthy(&(tgc)) || (xav_amir_vec_scratch_size(tgt) > 0)) { 0 } else { 1 }) | if (al_truthy(&(xav_mv_user_call_p(tgt))) &&
+    let wrs = (tgt == "rt_x64_wr_slow");
+    let res = (if (al_truthy(&(tgc)) || al_truthy(&(wrs)) || (xav_amir_vec_scratch_size(tgt) > 0)) {
+        0
+    } else {
+        1
+    } | if (al_truthy(&(xav_mv_user_call_p(tgt))) &&
             (!(tgt == "rt_b_funcall")) &&
             (!(stringp(tgt) && al_truthy(&(xav_str_ends_with_p(tgt, "$f64")))))) {
         262
     } else {
         0
     });
-    let c = (if al_truthy(&(tgc)) { 4038 } else { 4039 });
+    let c = (if al_truthy(&(wrs)) { 3072 } else { (if al_truthy(&(tgc)) { 4038 } else { 4039 }) });
     let c3 = (c | (al_wrap((c << 16)) | al_wrap((c << 32))));
     (((a & (c3 ^ -1)) | (c & (res ^ -1))), ((al_at(st, 15) & 4294967295) & ((c | al_wrap((c << 16))) ^ -1)))
 }

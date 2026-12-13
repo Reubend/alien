@@ -1731,6 +1731,7 @@ fun xavRtStrictNoallocSet(): XaiStrSet {
             "rt_w1d_in_nursery",
             "rt_w1d_vec_writable",
             "rt_w1d_hash_seed",
+            "rt_x64_wr_slow",
             "rt_b_i32_vec_ref",
             "rt_b_u8_vec_ref",
             "rt_b_u8_vec_u16_at",
@@ -2275,6 +2276,9 @@ fun xavCallClobberMasks(lbl: Any?, rtTbls: Any?, fnMvMin: XaiStrIntMap): List<An
         }
         lbl == "rt_apply_tp" -> {
             return listOf(3014L, 1025L, 65535L, 0L)
+        }
+        lbl == "rt_x64_wr_slow" -> {
+            return listOf(2048L, 1024L, 0L, 0L)
         }
         raxOnly.containsKey(lbl) -> {
             return listOf(0L, 1L, 0L, 0L)
@@ -2998,7 +3002,7 @@ fun xavX64LowerEdges(): List<Any?> {
         listOf(
             "call.rt",
             "rt-vec-writable-1x1",
-            listOf("add"),
+            listOf("add", listOf("call", "rt_x64_wr_slow")),
             listOf("remove", listOf("call", "rt_w1d_vec_writable"))
         ),
         listOf(
@@ -3010,7 +3014,7 @@ fun xavX64LowerEdges(): List<Any?> {
         listOf(
             "br",
             "fused-writable-probe",
-            listOf("add"),
+            listOf("add", listOf("call", "rt_x64_wr_slow")),
             listOf("remove", listOf("call", "rt_w1d_in_nursery"), listOf("call", "rt_w1d_vec_writable"))
         ),
         listOf(

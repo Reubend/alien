@@ -8513,6 +8513,68 @@ private fun xavAirNegGroup51(): List<Any?> {
             listOf(0L, "xfn_avx2_6"),
             listOf(261L, 0L, 1L),
             listOf(21L)
+        ),
+        xavAmirNeg(
+            "air-mir-neg-wr-slow-r10-fp",
+            "xfn_wr_slow_fp",
+            0L,
+            true,
+            listOf(0L, "xfn_wr_slow_fp"),
+            listOf(1L, 10L, 5L),
+            listOf(9L, "rt_x64_wr_slow"),
+            listOf(4L, 0L, 7L),
+            listOf(21L)
+        ),
+        xavAmirNeg(
+            "air-mir-neg-wr-slow-r10-raw-ret",
+            "xfn_wr_slow_raw",
+            0L,
+            true,
+            listOf(0L, "xfn_wr_slow_raw"),
+            listOf(18L, 5L),
+            listOf(1L, 5L, 4L),
+            listOf(20L, 1L),
+            listOf(12L, 4L, 16L),
+            listOf(1L, 10L, 7L),
+            listOf(9L, "rt_x64_wr_slow"),
+            listOf(3L, 5L, -24L, 10L),
+            listOf(4L, 7L, 16L),
+            listOf(9L, "rt_alloc"),
+            listOf(4L, 0L, 7L),
+            listOf(1L, 4L, 5L),
+            listOf(19L, 5L),
+            listOf(21L)
+        ),
+        xavAmirNeg(
+            "air-mir-neg-wr-slow-r11-dead",
+            "xfn_wr_slow_r11",
+            0L,
+            true,
+            listOf(0L, "xfn_wr_slow_r11"),
+            listOf(18L, 5L),
+            listOf(1L, 5L, 4L),
+            listOf(20L, 1L),
+            listOf(12L, 4L, 16L),
+            listOf(1L, 11L, 7L),
+            listOf(1L, 10L, 7L),
+            listOf(9L, "rt_x64_wr_slow"),
+            listOf(3L, 5L, -24L, 11L),
+            listOf(4L, 7L, 16L),
+            listOf(9L, "rt_alloc"),
+            listOf(4L, 0L, 7L),
+            listOf(1L, 4L, 5L),
+            listOf(19L, 5L),
+            listOf(21L)
+        ),
+        xavAmirNeg(
+            "air-mir-neg-wr-slow-r10-uninit",
+            "xfn_wr_slow_u",
+            0L,
+            true,
+            listOf(0L, "xfn_wr_slow_u"),
+            listOf(9L, "rt_x64_wr_slow"),
+            listOf(4L, 0L, 7L),
+            listOf(21L)
         )
     )
 }

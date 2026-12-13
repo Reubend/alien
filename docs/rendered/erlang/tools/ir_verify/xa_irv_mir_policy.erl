@@ -499,6 +499,7 @@ xav_amir_rt_core_allow_p(Lbl) ->
                     (Lbl =:= "rt_w1d_u64_to_val") orelse
                     (Lbl =:= "rt_w1d_i64_to_val") orelse
                     (Lbl =:= "rt_w1d_val_to_low_u64"));
+                120 -> (Lbl =:= "rt_x64_wr_slow");
                 _ -> nil
             end
     end.
@@ -2069,6 +2070,7 @@ xav_amir_rt_arity(Tgt) ->
                             (Tgt =:= "rt_sandbox_tick") orelse
                             (Tgt =:= "rt_freeze_const_globals") orelse
                             (Tgt =:= "rt_gc_entry") orelse
+                            (Tgt =:= "rt_x64_wr_slow") orelse
                             (Tgt =:= "rt_prim_oob") orelse
                             (Tgt =:= "rt_prim_oob_val") orelse
                             (Tgt =:= "rt_fma_soft_f64") orelse
@@ -2664,18 +2666,32 @@ xav_amir_call_prov_err(Op, Tgt, St, RtTbls, FnName, Idx) ->
                                                                 false -> xav_amir_check_arg_reg(11, Fpm, Dm, Tgt, -1, -1, -1, FnName, Idx)
                                                             end
                                                     end;
-                                                    false -> case (Tgt =:= "rt_call_clo_vec") of
-                                                        true -> case al_truthy(Clean) of
+                                                    false -> case (Tgt =:= "rt_x64_wr_slow") of
+                                                        true -> Pe_1 = case al_truthy(Clean) of
                                                             true -> "";
-                                                            false -> xav_amir_check_clo_regs(Fpm, Dm, Tgt, -1, FnName, Idx)
-                                                        end;
-                                                        false -> Pe_1 = case al_truthy(Clean) of
-                                                            true -> "";
-                                                            false -> xav_amir_check_sysv_n(xav_amir_rt_arity(Tgt), Fpm, Dm, Tgt, -1, -1, -1, FnName, Idx)
+                                                            false -> xav_amir_check_arg_reg(10, Fpm, Dm, Tgt, -1, -1, -1, FnName, Idx)
                                                         end,
                                                         case (not (Pe_1 =:= "")) of
                                                             true -> Pe_1;
-                                                            false -> xav_amir_rt_val_arg_err(Tgt, al_at(St, 5), FnName, Idx)
+                                                            false ->
+                                                                case (xav_vk_get(al_at(St, 5), 10) =:= 0) of
+                                                                    true -> (FnName ++ "@" ++ al_str(Idx) ++ ": uninitialized r10 passed to rt_x64_wr_slow");
+                                                                    false -> ""
+                                                                end
+                                                        end;
+                                                        false -> case (Tgt =:= "rt_call_clo_vec") of
+                                                            true -> case al_truthy(Clean) of
+                                                                true -> "";
+                                                                false -> xav_amir_check_clo_regs(Fpm, Dm, Tgt, -1, FnName, Idx)
+                                                            end;
+                                                            false -> Pe_2 = case al_truthy(Clean) of
+                                                                true -> "";
+                                                                false -> xav_amir_check_sysv_n(xav_amir_rt_arity(Tgt), Fpm, Dm, Tgt, -1, -1, -1, FnName, Idx)
+                                                            end,
+                                                            case (not (Pe_2 =:= "")) of
+                                                                true -> Pe_2;
+                                                                false -> xav_amir_rt_val_arg_err(Tgt, al_at(St, 5), FnName, Idx)
+                                                            end
                                                         end
                                                     end
                                                 end
@@ -3791,7 +3807,8 @@ xav_amir_cfi_call(Ins, St) ->
         false -> nil
     end,
     Tgc = (Tgt =:= "rt_tail_guard_chk"),
-    Res = (case (al_truthy(Tgc) orelse (xav_amir_vec_scratch_size(Tgt) > 0)) of
+    Wrs = (Tgt =:= "rt_x64_wr_slow"),
+    Res = (case (al_truthy(Tgc) orelse al_truthy(Wrs) orelse (xav_amir_vec_scratch_size(Tgt) > 0)) of
     true -> 0;
     false -> 1
 end bor case (al_truthy(xav_mv_user_call_p(Tgt)) andalso
@@ -3800,9 +3817,12 @@ end bor case (al_truthy(xav_mv_user_call_p(Tgt)) andalso
     true -> 262;
     false -> 0
 end),
-    C = case al_truthy(Tgc) of
-        true -> 4038;
-        false -> 4039
+    C = case al_truthy(Wrs) of
+        true -> 3072;
+        false -> case al_truthy(Tgc) of
+            true -> 4038;
+            false -> 4039
+        end
     end,
     C3 = (C bor (al_wrap((C bsl 16)) bor al_wrap((C bsl 32)))),
     {values, ((A band (C3 bxor -1)) bor (C band (Res bxor -1))), ((al_at(St, 15) band 4294967295) band ((C bor al_wrap((C bsl 16))) bxor -1))}.

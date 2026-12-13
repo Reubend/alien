@@ -1741,10 +1741,15 @@ fn xav_amir_call_post_st(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, fn_name: S
     let um = al_at(st, 12);
     let framed = xav_flag_pm(al_at(st, 2), 1);
     let mir_ipra = xav_rt_tbl(rt_tbls, 13, None);
-    let ipra_call_p = if (head(ins) == 9) {
-        if stringp(tgt) {
-            if al_truthy(&(xav_rt_in_ipra_p(rt_tbls, fn_name))) {
-                ((!mir_ipra.is_none()) && mir_ipra.contains_key(tgt))
+    let is_wrs = (tgt == "rt_x64_wr_slow");
+    let ipra_call_p = if (!al_truthy(&(is_wrs))) {
+        if (head(ins) == 9) {
+            if stringp(tgt) {
+                if al_truthy(&(xav_rt_in_ipra_p(rt_tbls, fn_name))) {
+                    ((!mir_ipra.is_none()) && mir_ipra.contains_key(tgt))
+                } else {
+                    None
+                }
             } else {
                 None
             }
@@ -1755,7 +1760,7 @@ fn xav_amir_call_post_st(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, fn_name: S
         None
     };
     let w_ipra = (if al_truthy(&(ipra_call_p)) { mir_ipra.get(tgt) } else { 0 });
-    let writes_rax = ((!al_truthy(&(ipra_call_p))) || (!((w_ipra & 1) == 0)));
+    let writes_rax = ((!al_truthy(&(is_wrs))) && ((!al_truthy(&(ipra_call_p))) || (!((w_ipra & 1) == 0))));
     let (gset, gclr, _xset, _xclr) = if al_truthy(&(ipra_call_p)) {
     ((w_ipra & 4038), (if al_truthy(&(writes_rax)) { 1 } else { 0 }), 0, 0)
 } else {
@@ -1772,7 +1777,7 @@ fn xav_amir_call_post_st(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, fn_name: S
         1
     };
     let vk0 = xav_vk_clobber_mask_loop(vk, gset, 0);
-    let vk1a = (if al_truthy(&(writes_rax)) { xav_vk_set(vk0, 0, ret_vk) } else { vk0 });
+    let vk1a = (if al_truthy(&(is_wrs)) { xav_vk_set(vk0, 10, 2) } else { (if al_truthy(&(writes_rax)) { xav_vk_set(vk0, 0, ret_vk) } else { vk0 }) });
     let vk1 = if (al_truthy(&(is_user_call)) && (!al_truthy(&(ipra_call_p))) && (!(tgt == "rt_b_funcall"))) {
         xav_vk_set(xav_vk_set(xav_vk_set(vk1a, 2, 1), 1, 1), 8, 1)
     } else {

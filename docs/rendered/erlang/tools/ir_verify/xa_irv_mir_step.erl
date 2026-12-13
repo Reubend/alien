@@ -2350,13 +2350,18 @@ xav_amir_call_post_st(Ins, PrevIns, St, FnName, Tgt, IsGcCall, RtTbls, L2b, Code
     Um = al_at(St, 12),
     Framed = xav_flag_pm(al_at(St, 2), 1),
     MirIpra = xav_rt_tbl(RtTbls, 13, nil),
-    IpraCallP = case (al_car(Ins) =:= 9) of
+    IsWrs = (Tgt =:= "rt_x64_wr_slow"),
+    IpraCallP = case (not al_truthy(IsWrs)) of
         true ->
-            case is_list(Tgt) of
+            case (al_car(Ins) =:= 9) of
                 true ->
-                    case al_truthy(xav_rt_in_ipra_p(RtTbls, FnName)) of
+                    case is_list(Tgt) of
                         true ->
-                            ((not (MirIpra =:= nil orelse MirIpra =:= [])) andalso maps:is_key(Tgt, MirIpra));
+                            case al_truthy(xav_rt_in_ipra_p(RtTbls, FnName)) of
+                                true ->
+                                    ((not (MirIpra =:= nil orelse MirIpra =:= [])) andalso maps:is_key(Tgt, MirIpra));
+                                false -> nil
+                            end;
                         false -> nil
                     end;
                 false -> nil
@@ -2367,7 +2372,8 @@ xav_amir_call_post_st(Ins, PrevIns, St, FnName, Tgt, IsGcCall, RtTbls, L2b, Code
         true -> maps:get(Tgt, MirIpra, nil);
         false -> 0
     end,
-    WritesRax = ((not al_truthy(IpraCallP)) orelse (not ((WIpra band 1) =:= 0))),
+    WritesRax = ((not al_truthy(IsWrs)) andalso
+        ((not al_truthy(IpraCallP)) orelse (not ((WIpra band 1) =:= 0)))),
     {values, Gset, Gclr, _Xset, _Xclr} = case al_truthy(IpraCallP) of
         true ->
             {values, (WIpra band 4038), case al_truthy(WritesRax) of
@@ -2384,9 +2390,12 @@ end, 0, 0};
         false -> 1
     end,
     Vk0 = xav_vk_clobber_mask_loop(Vk, Gset, 0),
-    Vk1a = case al_truthy(WritesRax) of
-        true -> xav_vk_set(Vk0, 0, RetVk);
-        false -> Vk0
+    Vk1a = case al_truthy(IsWrs) of
+        true -> xav_vk_set(Vk0, 10, 2);
+        false -> case al_truthy(WritesRax) of
+            true -> xav_vk_set(Vk0, 0, RetVk);
+            false -> Vk0
+        end
     end,
     Vk1 = case (al_truthy(IsUserCall) andalso
         (not al_truthy(IpraCallP)) andalso

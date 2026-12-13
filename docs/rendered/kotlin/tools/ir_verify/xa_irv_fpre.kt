@@ -1974,6 +1974,7 @@ private fun xavFpKnownStubP(nm: String): Boolean {
         nm == "rt_tail_guard" ||
         nm == "rt_tail_guard_ret" ||
         nm == "rt_tail_guard_chk" ||
+        nm == "rt_x64_wr_slow" ||
         nm == "rt_call_clo_vec" ||
         nm == "rt_catch_barrier" ||
         nm == "rt_bad_ret" ||
@@ -2963,7 +2964,12 @@ private fun xavFpScanSexpSyms(x: Any?, ulbl: Map<Any?, Any?>, m: Map<Any?, Any?>
                 ((hd == "sym" || hd == "fn" || hd == "label") && pairp(x.second)) -> {
                     val s = cadr(x).toString()
                     val ul = ulbl[s]
-                    return ((if (stringp(ul)) (m + (ul to true)) else m) + (s to true))
+                    val m1 = ((if (stringp(ul)) (m + (ul to true)) else m) + (s to true))
+                    if (s == "rt_w1d_vec_writable") {
+                        return (m1 + ("rt_x64_wr_slow" to true))
+                    } else {
+                        return m1
+                    }
                 }
                 symbolp(hd) -> {
                     return xavFpScanSexpSyms(x.second, ulbl, xavFpOpSynTargets(hd.toString(), m))

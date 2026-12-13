@@ -707,6 +707,10 @@ function xavAmirRtCoreAllowP(lbl: string): boolean {
           )
         );
       }
+      case 120n:
+      {
+        return al_equal(lbl, "rt_x64_wr_slow");
+      }
       default:
       {
         return null;
@@ -2455,6 +2459,7 @@ function xavAmirRtArity(tgt: string): bigint {
     al_equal(tgt, "rt_sandbox_tick") ||
     al_equal(tgt, "rt_freeze_const_globals") ||
     al_equal(tgt, "rt_gc_entry") ||
+    al_equal(tgt, "rt_x64_wr_slow") ||
     al_equal(tgt, "rt_prim_oob") ||
     al_equal(tgt, "rt_prim_oob_val") ||
     al_equal(tgt, "rt_fma_soft_f64") ||
@@ -3057,6 +3062,15 @@ export function xavAmirCallProvErr(op: bigint, tgt: unknown, st: XaiAmirSt, rtTb
       } else {
         return xavAmirCheckArgReg(11n, fpm, dm, tgt, -1n, -1n, -1n, fnName, idx);
       }
+    }
+  } else if (al_equal(tgt, "rt_x64_wr_slow")) {
+    const pe = (al_truthy(clean) ? "" : xavAmirCheckArgReg(10n, fpm, dm, tgt, -1n, -1n, -1n, fnName, idx));
+    if ((!(al_equal(pe, "")))) {
+      return pe;
+    } else if ((xavVkGet(al_at(st, 5n), 10n) === 0n)) {
+      return (fnName + "@" + al_str(idx) + ": uninitialized r10 passed to rt_x64_wr_slow");
+    } else {
+      return "";
     }
   } else if (al_equal(tgt, "rt_call_clo_vec")) {
     if (al_truthy(clean)) {
@@ -4138,14 +4152,15 @@ export function xavAmirCfiCall(ins: readonly unknown[], st: XaiAmirSt): unknown 
   const a = al_at(st, 14n);
   const tgt = ((head(ins) === 9n) ? xavI1(ins) : null);
   const tgc = al_equal(tgt, "rt_tail_guard_chk");
-  const res = (((al_truthy(tgc) || (xavAmirVecScratchSize(tgt) > 0n)) ? 0n : 1n) | (
+  const wrs = al_equal(tgt, "rt_x64_wr_slow");
+  const res = (((al_truthy(tgc) || al_truthy(wrs) || (xavAmirVecScratchSize(tgt) > 0n)) ? 0n : 1n) | (
     (al_truthy(xavMvUserCallP(tgt)) &&
       (!(al_equal(tgt, "rt_b_funcall"))) &&
       (!(stringp(tgt) && al_truthy(xavStrEndsWithP(tgt, "$f64")))))
       ? 262n
       : 0n
   ));
-  const c = (al_truthy(tgc) ? 4038n : 4039n);
+  const c = (al_truthy(wrs) ? 3072n : (al_truthy(tgc) ? 4038n : 4039n));
   const c3 = (c | (al_wrap((c << 16n)) | al_wrap((c << 32n))));
   return [((a & (c3 ^ -1n)) | (c & (res ^ -1n))), ((al_at(st, 15n) & 4294967295n) & ((c | al_wrap((c << 16n))) ^ -1n))];
 }

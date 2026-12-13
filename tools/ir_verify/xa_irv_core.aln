@@ -842,7 +842,7 @@
       "rt_b_crc32_ieee_str" "rt_b_crc32_ieee_u8_vec" "rt_b_adler32_update" "rt_b_adler32_combine"
       "rt_b_bytes_find_json_special" "rt_b_bytes_skip_json_ws" "rt_b_bytes_find_html_special"
       "rt_fma_soft_f64" "rt_fma_soft_f32" "rt_fmsub_soft_f64" "rt_fmsub_soft_f32"
-      "rt_w1d_strbuf_writable" "rt_w1d_in_nursery" "rt_w1d_vec_writable" "rt_w1d_hash_seed"
+      "rt_w1d_strbuf_writable" "rt_w1d_in_nursery" "rt_w1d_vec_writable" "rt_w1d_hash_seed" "rt_x64_wr_slow"
       "rt_b_i32_vec_ref" "rt_b_u8_vec_ref" "rt_b_u8_vec_u16_at" "rt_b_u8_vec_u32_at" "rt_b_u8_vec_u56_at"
       "rt_b_u8_vec_find" "rt_b_u8_vec_sum" "rt_b_nth" "rt_b_assoc" "rt_b_member"
       ;; raw-f64 reductions: checks and a tail-called kernel, allocating only on their raising paths
@@ -1089,6 +1089,9 @@
        ;; Tail-apply staging: returns rax (0/1) with the callee closure left in r10 (bit 10 stays defined) and the
        ;; call's argument registers loaded; every other caller-saved GPR and all xmm are clobbered.
        (values 3014 1025 65535 0))
+      ((equal lbl "rt_x64_wr_slow")
+       ;; Out-of-line slow half of `rt_w1d_vec_writable`: takes `r10`, returns 0/1 in `r10`, clobbers only `r11` + RFLAGS.
+       (values 2048 1024 0 0))
       ((has rax-only lbl)
        (values 0 1 0 0))
       ((has cca-set lbl)
@@ -1589,9 +1592,9 @@
     ("h.arena.exit" multi-value (add (call "rt_arena_exit_mv")) (remove))
     ("h.catch.enter" always (add (call "rt_err_catch_depth")) (remove))
     ("call.rt" rt-in-nursery-1x1 (add) (remove (call "rt_w1d_in_nursery")))
-    ("call.rt" rt-vec-writable-1x1 (add) (remove (call "rt_w1d_vec_writable")))
+    ("call.rt" rt-vec-writable-1x1 (add (call "rt_x64_wr_slow")) (remove (call "rt_w1d_vec_writable")))
     ("call.rt" rt-hash-seed-0x1 (add) (remove (call "rt_w1d_hash_seed")))
-    ("br" fused-writable-probe (add) (remove (call "rt_w1d_in_nursery") (call "rt_w1d_vec_writable")))
+    ("br" fused-writable-probe (add (call "rt_x64_wr_slow")) (remove (call "rt_w1d_in_nursery") (call "rt_w1d_vec_writable")))
     ("tailcall.clo" unguarded (add (call "rt_call_clo")) (remove))
     ("tailcall.clo" guarded (add (call "rt_call_clo") (tail "rt_tail_guard") (call "rt_tail_guard_chk")) (remove))
     ("tailcall" self-unguarded (add) (remove (tail "F")))

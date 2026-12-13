@@ -51,6 +51,9 @@ private fun xavAmirRtUseMask(tgt: String): Long {
         tgt == "rt_tail_guard_chk" -> {
             return 2049L
         }
+        tgt == "rt_x64_wr_slow" -> {
+            return 1024L
+        }
         tgt == "rt_alloc_clo" -> {
             return 198L
         }

@@ -1830,6 +1830,7 @@ func xavRtStrictNoallocSet() XaiStrSet {
 			"rt_w1d_in_nursery",
 			"rt_w1d_vec_writable",
 			"rt_w1d_hash_seed",
+			"rt_x64_wr_slow",
 			"rt_b_i32_vec_ref",
 			"rt_b_u8_vec_ref",
 			"rt_b_u8_vec_u16_at",
@@ -2403,6 +2404,8 @@ func xavCallClobberMasks(lbl any, rtTbls any, fnMvMin XaiStrIntMap) (int64, int6
 		}
 	} else if alEqual(lbl, "rt_apply_tp") {
 		return 3014, 1025, 65535, 0
+	} else if alEqual(lbl, "rt_x64_wr_slow") {
+		return 2048, 1024, 0, 0
 	} else if alHas(raxOnly, lbl) {
 		return 0, 1, 0, 0
 	} else if alHas(ccaSet, lbl) {
@@ -3175,7 +3178,7 @@ func xavX64LowerEdges() []any {
 		[]any{
 			"call.rt",
 			alSym("rt-vec-writable-1x1"),
-			[]any{alSym("add")},
+			[]any{alSym("add"), []any{alSym("call"), "rt_x64_wr_slow"}},
 			[]any{alSym("remove"), []any{alSym("call"), "rt_w1d_vec_writable"}},
 		},
 		[]any{
@@ -3187,7 +3190,7 @@ func xavX64LowerEdges() []any {
 		[]any{
 			"br",
 			alSym("fused-writable-probe"),
-			[]any{alSym("add")},
+			[]any{alSym("add"), []any{alSym("call"), "rt_x64_wr_slow"}},
 			[]any{
 				alSym("remove"),
 				[]any{alSym("call"), "rt_w1d_in_nursery"},

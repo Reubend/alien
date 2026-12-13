@@ -2309,16 +2309,22 @@ func xavAmirCallPostSt(ins []any, prevIns any, st XaiAmirSt, fnName string, tgt 
 	um := alAt(st, 12)
 	framed := xavFlagPm(alAt(st, 2), 1)
 	mirIpra := xavRtTbl(rtTbls, 13, nil)
+	isWrs := alEqual(tgt, "rt_x64_wr_slow")
 	ipraCallP := alAnd(
-		(alHead(ins) == 9),
+		(!alTruthy(isWrs)),
 		func() any {
 			return alAnd(
-				stringp(tgt),
+				(alHead(ins) == 9),
 				func() any {
 					return alAnd(
-						xavRtInIpraP(rtTbls, fnName),
+						stringp(tgt),
 						func() any {
-							return ((!(mirIpra == nil)) && alHas(mirIpra, tgt))
+							return alAnd(
+								xavRtInIpraP(rtTbls, fnName),
+								func() any {
+									return ((!(mirIpra == nil)) && alHas(mirIpra, tgt))
+								},
+							)
 						},
 					)
 				},
@@ -2326,14 +2332,22 @@ func xavAmirCallPostSt(ins []any, prevIns any, st XaiAmirSt, fnName string, tgt 
 		},
 	)
 	wIpra := func() any { if alTruthy(ipraCallP) { return alGet(mirIpra, tgt) }; return 0 }()
-	writesRax := ((!alTruthy(ipraCallP)) || (!((wIpra & 1) == 0)))
+	writesRax := ((!alTruthy(isWrs)) && ((!alTruthy(ipraCallP)) || (!((wIpra & 1) == 0))))
 	gset, gclr, _, _ := func() any { if alTruthy(ipraCallP) { return alValues((wIpra & 4038), func() any { if alTruthy(writesRax) { return 1 }; return 0 }(), 0, 0) }; return xavCallClobberMasks(tgt, rtTbls, xavRtTbl(rtTbls, 8, map[any]any{})) }()
 	isAllocCall := (alEqual(tgt, "rt_alloc") || alEqual(tgt, "rt_alloc_slow"))
 	isF64abiTgt := alAnd(stringp(tgt), func() any { return xavStrEndsWithP(tgt, "$f64") })
 	isUserCall := alAnd((!alTruthy(isF64abiTgt)), func() any { return xavMvUserCallP(tgt) })
 	retVk := func() any { if (alTruthy(isF64abiTgt) || alTruthy(isAllocCall) || alTruthy(xavRtI64UnboxP(tgt))) { return 2 }; return 1 }()
 	vk0 := xavVkClobberMaskLoop(vk, gset, 0)
-	vk1a := func() any { if alTruthy(writesRax) { return xavVkSet(vk0, 0, retVk) }; return vk0 }()
+	vk1a := func() any {
+		if alTruthy(isWrs) {
+			return xavVkSet(vk0, 10, 2)
+		} else if alTruthy(writesRax) {
+			return xavVkSet(vk0, 0, retVk)
+		} else {
+			return vk0
+		}
+	}()
 	vk1 := func() any { if (alTruthy(isUserCall) && (!alTruthy(ipraCallP)) && (!(alEqual(tgt, "rt_b_funcall")))) { return xavVkSet(xavVkSet(xavVkSet(vk1a, 2, 1), 1, 1), 8, 1) }; return vk1a }()
 	inMirNhr := xavRtInNhrP(rtTbls, fnName)
 	r12NhrP := alOr(

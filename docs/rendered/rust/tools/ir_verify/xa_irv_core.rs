@@ -1662,6 +1662,7 @@ pub fn xav_rt_strict_noalloc_set() -> XaiStrSet {
         "rt_w1d_in_nursery",
         "rt_w1d_vec_writable",
         "rt_w1d_hash_seed",
+        "rt_x64_wr_slow",
         "rt_b_i32_vec_ref",
         "rt_b_u8_vec_ref",
         "rt_b_u8_vec_u16_at",
@@ -2215,6 +2216,8 @@ pub fn xav_call_clobber_masks(lbl: Val, rt_tbls: Val, fn_mv_min: XaiStrIntMap) -
         }
     } else if (lbl == "rt_apply_tp") {
         (3014, 1025, 65535, 0)
+    } else if (lbl == "rt_x64_wr_slow") {
+        (2048, 1024, 0, 0)
     } else if rax_only.contains_key(lbl) {
         (0, 1, 0, 0)
     } else if cca_set.contains_key(lbl) {
@@ -3074,7 +3077,7 @@ pub fn xav_x64_lower_edges() -> Vec<Val> {
         vec![
             "call.rt",
             sym("rt-vec-writable-1x1"),
-            vec![sym("add")],
+            vec![sym("add"), vec![sym("call"), "rt_x64_wr_slow"]],
             vec![sym("remove"), vec![sym("call"), "rt_w1d_vec_writable"]]
         ],
         vec![
@@ -3086,7 +3089,7 @@ pub fn xav_x64_lower_edges() -> Vec<Val> {
         vec![
             "br",
             sym("fused-writable-probe"),
-            vec![sym("add")],
+            vec![sym("add"), vec![sym("call"), "rt_x64_wr_slow"]],
             vec![
                 sym("remove"),
                 vec![sym("call"), "rt_w1d_in_nursery"],

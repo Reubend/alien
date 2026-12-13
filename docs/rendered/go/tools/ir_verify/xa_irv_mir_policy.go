@@ -732,6 +732,8 @@ func xavAmirRtCoreAllowP(lbl string) bool {
 				alEqual(lbl, "rt_w1d_u64_to_val") ||
 				alEqual(lbl, "rt_w1d_i64_to_val") ||
 				alEqual(lbl, "rt_w1d_val_to_low_u64"))
+		case 120:
+			return alEqual(lbl, "rt_x64_wr_slow")
 		default:
 			return nil
 		}
@@ -2180,6 +2182,7 @@ func xavAmirRtArity(tgt string) int64 {
 		alEqual(tgt, "rt_sandbox_tick") ||
 		alEqual(tgt, "rt_freeze_const_globals") ||
 		alEqual(tgt, "rt_gc_entry") ||
+		alEqual(tgt, "rt_x64_wr_slow") ||
 		alEqual(tgt, "rt_prim_oob") ||
 		alEqual(tgt, "rt_prim_oob_val") ||
 		alEqual(tgt, "rt_fma_soft_f64") ||
@@ -2756,6 +2759,15 @@ func xavAmirCallProvErr(op int64, tgt any, st XaiAmirSt, rtTbls any, fnName stri
 			} else {
 				return xavAmirCheckArgReg(11, fpm, dm, tgt, -1, -1, -1, fnName, idx)
 			}
+		}
+	} else if alEqual(tgt, "rt_x64_wr_slow") {
+		pe := func() any { if alTruthy(clean) { return "" }; return xavAmirCheckArgReg(10, fpm, dm, tgt, -1, -1, -1, fnName, idx) }()
+		if (!(alEqual(pe, ""))) {
+			return pe
+		} else if (xavVkGet(alAt(st, 5), 10) == 0) {
+			return alCat(fnName, "@", alStr(idx), ": uninitialized r10 passed to rt_x64_wr_slow")
+		} else {
+			return ""
 		}
 	} else if alEqual(tgt, "rt_call_clo_vec") {
 		if alTruthy(clean) {
@@ -3716,7 +3728,8 @@ func xavAmirCfiCall(ins []any, st XaiAmirSt) (any, any) {
 	a := alAt(st, 14)
 	tgt := func() any { if (alHead(ins) == 9) { return xavI1(ins) }; return nil }()
 	tgc := alEqual(tgt, "rt_tail_guard_chk")
-	res := (func() any { if (alTruthy(tgc) || (xavAmirVecScratchSize(tgt) > 0)) { return 0 }; return 1 }() | func() any {
+	wrs := alEqual(tgt, "rt_x64_wr_slow")
+	res := (func() any { if (alTruthy(tgc) || alTruthy(wrs) || (xavAmirVecScratchSize(tgt) > 0)) { return 0 }; return 1 }() | func() any {
 		if (alTruthy(xavMvUserCallP(tgt)) &&
 			(!(alEqual(tgt, "rt_b_funcall"))) &&
 			(!(stringp(tgt) && alTruthy(xavStrEndsWithP(tgt, "$f64"))))) {
@@ -3725,7 +3738,15 @@ func xavAmirCfiCall(ins []any, st XaiAmirSt) (any, any) {
 			return 0
 		}
 	}())
-	c := func() any { if alTruthy(tgc) { return 4038 }; return 4039 }()
+	c := func() any {
+		if alTruthy(wrs) {
+			return 3072
+		} else if alTruthy(tgc) {
+			return 4038
+		} else {
+			return 4039
+		}
+	}()
 	c3 := (c | (alWrap(alShl(c, 16)) | alWrap(alShl(c, 32))))
 	return ((a & (c3 ^ -1)) | (c & (res ^ -1))), ((alAt(st, 15) & 4294967295) & ((c | alWrap(alShl(c, 16))) ^ -1))
 }
