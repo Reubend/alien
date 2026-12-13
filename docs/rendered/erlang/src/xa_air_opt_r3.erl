@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 297 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 298 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_r3_unbox_cbound_iv_fn/1, xa_air_r3sd_ops_in_p/2, xa_air_r3sd_raw_blks/4, xa_air_opt_r3_order_latch_fn/1, xa_air_r3_ptw_twins_map/1, xa_air_r3ip_pwf_name_p/1, xa_air_opt_r3_inl_pwf_fns/1, xa_air_opt_r2_post_fn/1, xa_air_opt_r2_post_mod/1, xa_air_opt_r3_sink_dom_fn/1, xa_air_opt_r3_split_dom_ule_fn/1, xa_air_opt_r3_prop_len_ret_fns/1, xa_air_opt_r3_dead_storex_fn/1, xa_air_opt_r3_fold_i32_cmp_fn/1, xa_air_opt_r3_pred_st_fwd_fn/1, xa_air_opt_r3_dom_sar3_fn/1, xa_air_opt_r3_wrap_cse_fn/1, xa_air_r2v_f64_lim_scan/3, xa_air_r2v_build_ld_maps/7, xa_air_opt_r3_fix_i32_param_fn/1, xa_air_r1_shl_imm_add_p/3, xa_air_opt_r3_ipa_i32_pwf_fns/1, xa_air_opt_r3_win_guard_fn/1, xa_air_opt_r3_ml_unbox_iv_fn/1, xa_air_opt_r3_state_split_fn/1, xa_air_opt_r3_ml_bce_fn/1, xa_air_opt_r3_hoist_len_sub_fn/1, xa_air_opt_r3_ml_loop_fn/1, xa_air_opt_r3_drop_dup_bce_fn/1]).
+-export([xa_air_opt_r3_unbox_cbound_iv_fn/1, xa_air_r3sd_ops_in_p/2, xa_air_r3sd_raw_blks/4, xa_air_opt_r3_order_latch_fn/1, xa_air_r3_ptw_twins_map/1, xa_air_r3ip_pwf_name_p/1, xa_air_opt_r3_inl_pwf_fns/1, xa_air_opt_r2_post_fn/1, xa_air_opt_r2_post_mod/1, xa_air_opt_r3_sink_dom_fn/1, xa_air_opt_r3_split_dom_ule_fn/1, xa_air_r3lp_fn_hdr_safe_p_ex/5, xa_air_opt_r3_prop_len_ret_fns/1, xa_air_opt_r3_dead_storex_fn/1, xa_air_opt_r3_fold_i32_cmp_fn/1, xa_air_opt_r3_pred_st_fwd_fn/1, xa_air_opt_r3_dom_sar3_fn/1, xa_air_opt_r3_wrap_cse_fn/1, xa_air_r2v_f64_lim_scan/3, xa_air_r2v_build_ld_maps/7, xa_air_opt_r3_fix_i32_param_fn/1, xa_air_r1_shl_imm_add_p/3, xa_air_opt_r3_ipa_i32_pwf_fns/1, xa_air_opt_r3_win_guard_fn/1, xa_air_opt_r3_ml_unbox_iv_fn/1, xa_air_opt_r3_state_split_fn/1, xa_air_opt_r3_ml_bce_fn/1, xa_air_opt_r3_hoist_len_sub_fn/1, xa_air_opt_r3_ml_loop_fn/1, xa_air_opt_r3_drop_dup_bce_fn/1]).
 
 % local
 xa_air_r3u_const_fix(Op, DefM, Vt) ->
@@ -2799,8 +2799,11 @@ xa_air_r3lp_elem_sz(Fs, TyS) ->
         end
     end.
 
+%% Optional inductive `l1` map (`var -> (len-is L)`) proven solely via entry facts + header-safe `lp-m` ret0 calls + phis.
+%% By strong induction on execution step `t`, verifying every store in `fn` lies strictly in `[11, 11+L*esz)` under `l1`
+%% proves zero headers are ever mutated, establishing `len(v) == L` for all `v in l1` at every step `t`!
 % local
-xa_air_r3lp_hdr_safe_op_p(Op, As, Vt, NnM) ->
+xa_air_r3lp_hdr_safe_op_p(Op, As, Vt, NnM, L1, M8) ->
     case (al_truthy(xa_air_r3ds_pure_op_p(Op)) orelse
         (Op =:= "l.fadd") orelse
         (Op =:= "l.fsub") orelse
@@ -2814,6 +2817,7 @@ xa_air_r3lp_hdr_safe_op_p(Op, As, Vt, NnM) ->
         (Op =:= "l.udiv") orelse
         (Op =:= "l.urem") orelse
         (Op =:= "l.umulh") orelse
+        (Op =:= "l.shr") orelse
         (Op =:= "l.lshr") orelse
         (Op =:= "l.fneg") orelse
         (Op =:= "l.fabs") orelse
@@ -2854,12 +2858,16 @@ xa_air_r3lp_hdr_safe_op_p(Op, As, Vt, NnM) ->
                                         case xa_air_r3lp_const_in_base_p(Base, K, Vt) of
                                             AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                                             _ ->
-                                                case maps:is_key(xa_air_r3lp_pair_key(Base, ("i:" ++ al_str(K))), NnM) of
+                                                case xa_air_r6_r3lp_l1_in_base_p(Base, K, L1) of
                                                     AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                                                     _ ->
-                                                        begin
-                                                            Ml = maps:get(("ml:" ++ Base), NnM, nil),
-                                                            ((not (Ml =:= nil orelse Ml =:= [])) andalso (K < Ml))
+                                                        case maps:is_key(xa_air_r3lp_pair_key(Base, ("i:" ++ al_str(K))), NnM) of
+                                                            AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                                                            _ ->
+                                                                begin
+                                                                    Ml = maps:get(("ml:" ++ Base), NnM, nil),
+                                                                    ((not (Ml =:= nil orelse Ml =:= [])) andalso (K < Ml))
+                                                                end
                                                         end
                                                 end
                                         end
@@ -2893,7 +2901,7 @@ xa_air_r3lp_hdr_safe_op_p(Op, As, Vt, NnM) ->
                                                     C = al_div(al_wrap((Disp - 11)), Esz_1),
                                                     case (C =:= 0) of
                                                         true -> xa_air_r3lp_idx_safe_p(Base_1, al_nth(2, As), Vt, NnM);
-                                                        false -> xa_air_r6_r3lp_storex_off_ok(Base_1, al_nth(2, As), C, Fs_1, NnM)
+                                                        false -> xa_air_r6_r3lp_storex_off_ok(Base_1, al_nth(2, As), C, Fs_1, NnM, L1, M8)
                                                     end
                                                 end;
                                             false -> nil
@@ -2910,8 +2918,8 @@ xa_air_r3lp_hdr_safe_op_p(Op, As, Vt, NnM) ->
     end.
 
 % local
-% -spec xa_air_r3lp_insts_len_safe_p(list(), integer(), integer(), any(), any(), any()) -> any().
-xa_air_r3lp_insts_len_safe_p(Iv, I, N, LpM, Vt, NnM) ->
+% -spec xa_air_r3lp_insts_len_safe_p(list(), integer(), integer(), any(), any(), any(), any(), any()) -> any().
+xa_air_r3lp_insts_len_safe_p(Iv, I, N, LpM, Vt, NnM, L1, M8) ->
     case (I >= N) of
         true -> true;
         false ->
@@ -2922,16 +2930,16 @@ xa_air_r3lp_insts_len_safe_p(Iv, I, N, LpM, Vt, NnM) ->
                 true -> case ((xa_list_len(As) >= 2) andalso
                     (xa_air_v_op_tag(al_car(As)) =:= 'imm-sym') andalso
                     maps:is_key(al_str(xa_air_v_op_arg1(al_car(As))), LpM)) of
-                    true -> xa_air_r3lp_insts_len_safe_p(Iv, al_wrap((I + 1)), N, LpM, Vt, NnM);
+                    true -> xa_air_r3lp_insts_len_safe_p(Iv, al_wrap((I + 1)), N, LpM, Vt, NnM, L1, M8);
                     false -> nil
                 end;
                 false -> case ((Op =:= "call.rt") andalso
                     (is_list(As) andalso As =/= []) andalso
                     (xa_air_v_op_tag(al_car(As)) =:= 'imm-sym') andalso
                     al_truthy(xa_be_x64_noreturn_rt_p(al_str(xa_air_v_op_arg1(al_car(As)))))) of
-                    true -> xa_air_r3lp_insts_len_safe_p(Iv, al_wrap((I + 1)), N, LpM, Vt, NnM);
-                    false -> case al_truthy(xa_air_r3lp_hdr_safe_op_p(Op, As, Vt, NnM)) of
-                        true -> xa_air_r3lp_insts_len_safe_p(Iv, al_wrap((I + 1)), N, LpM, Vt, NnM);
+                    true -> xa_air_r3lp_insts_len_safe_p(Iv, al_wrap((I + 1)), N, LpM, Vt, NnM, L1, M8);
+                    false -> case al_truthy(xa_air_r3lp_hdr_safe_op_p(Op, As, Vt, NnM, L1, M8)) of
+                        true -> xa_air_r3lp_insts_len_safe_p(Iv, al_wrap((I + 1)), N, LpM, Vt, NnM, L1, M8);
                         false -> nil
                     end
                 end
@@ -2971,8 +2979,8 @@ xa_air_r3lp_br_ult_pair(COp, DefM, Vt) ->
 
 %% `xa-air-r3lp-nn-edge` and `xa-air-r3lp-nn-add-ps` live in `src/xa_air_opt_r5.aln` (keeps `r3.aln` <= 3,000 LOC).
 % local
-% -spec xa_air_r3lp_hdr_dfs(any(), list(), integer(), any(), any(), any(), any(), any(), any()) -> any().
-xa_air_r3lp_hdr_dfs(Wl, Blks, Nb, Kids, Idom, Pc, DefM, LpM, Vt) ->
+% -spec xa_air_r3lp_hdr_dfs(any(), list(), integer(), any(), any(), any(), any(), any(), any(), any(), any()) -> any().
+xa_air_r3lp_hdr_dfs(Wl, Blks, Nb, Kids, Idom, Pc, DefM, LpM, Vt, L1, M8) ->
     case (Wl =:= nil orelse Wl =:= []) of
         true -> true;
         false ->
@@ -2992,16 +3000,17 @@ xa_air_r3lp_hdr_dfs(Wl, Blks, Nb, Kids, Idom, Pc, DefM, LpM, Vt) ->
                         Pc,
                         DefM,
                         Vt,
-                        Nn0
+                        Nn0,
+                        L1
                     );
                 false -> Nn0
             end,
             Iv = xa_air_blk_insts(Blk),
-            case (not al_truthy(xa_air_r3lp_insts_len_safe_p(Iv, 0, al_len(Iv), LpM, Vt, Nn1))) of
+            case (not al_truthy(xa_air_r3lp_insts_len_safe_p(Iv, 0, al_len(Iv), LpM, Vt, Nn1, L1, M8))) of
                 true -> nil;
                 false ->
                     xa_air_r3lp_hdr_dfs(
-                        xa_air_r3lp_hdr_push(maps:get(B, Kids, nil), B, Blks, Pc, DefM, Vt, Nn1, al_cdr(Wl)),
+                        xa_air_r3lp_hdr_push(maps:get(B, Kids, nil), B, Blks, Pc, DefM, Vt, Nn1, L1, al_cdr(Wl)),
                         Blks,
                         Nb,
                         Kids,
@@ -3009,26 +3018,26 @@ xa_air_r3lp_hdr_dfs(Wl, Blks, Nb, Kids, Idom, Pc, DefM, LpM, Vt) ->
                         Pc,
                         DefM,
                         LpM,
-                        Vt
+                        Vt,
+                        L1,
+                        M8
                     )
             end
     end.
 
 % local
-% -spec xa_air_r3lp_hdr_push(any(), integer(), list(), any(), any(), any(), any(), any()) -> any().
-xa_air_r3lp_hdr_push(Ks, P, Blks, Pc, DefM, Vt, NnM, Wl) ->
+% -spec xa_air_r3lp_hdr_push(any(), integer(), list(), any(), any(), any(), any(), any(), any()) -> any().
+xa_air_r3lp_hdr_push(Ks, P, Blks, Pc, DefM, Vt, NnM, L1, Wl) ->
     case (Ks =:= nil orelse Ks =:= []) of
         true -> Wl;
         false ->
             K = al_car(Ks),
-            Nn1 = xa_air_r3lp_nn_edge(P, K, Blks, Pc, DefM, Vt, NnM),
-            xa_air_r3lp_hdr_push(al_cdr(Ks), P, Blks, Pc, DefM, Vt, NnM, al_cons(al_cons(K, Nn1), Wl))
+            Nn1 = xa_air_r3lp_nn_edge(P, K, Blks, Pc, DefM, Vt, NnM, L1),
+            xa_air_r3lp_hdr_push(al_cdr(Ks), P, Blks, Pc, DefM, Vt, NnM, L1, al_cons(al_cons(K, Nn1), Wl))
     end.
 
-%% Verify every reachable block in `blks` (and zero unreachable blocks) obeys `xa-air-r3lp-insts-len-safe-p`.
-% local
-% -spec xa_air_r3lp_fn_hdr_safe_p(any(), list(), integer(), any()) -> any().
-xa_air_r3lp_fn_hdr_safe_p(Fn, Blks, Nb, LpM) ->
+% -spec xa_air_r3lp_fn_hdr_safe_p_ex(any(), list(), integer(), any(), any()) -> any().
+xa_air_r3lp_fn_hdr_safe_p_ex(Fn, Blks, Nb, LpM, L1) ->
     Bi = xa_air_fn_blkidx(Fn),
     Vt = xa_air_fn_valtbl(Fn),
     Pri = xa_air_opt_blks_pri(Blks, Bi),
@@ -3040,8 +3049,14 @@ xa_air_r3lp_fn_hdr_safe_p(Fn, Blks, Nb, LpM) ->
             Pc = xa_air_opt_l_dp_pred_counts(Blks, 0, Nb, Bi, #{}),
             Kids = xa_air_r3ic_build_kids(1, Nb, Idom, #{}),
             DefM = al_nth(0, xa_air_r1_scan_blks(Blks, 0, Nb, #{}, #{}, #{}, #{})),
-            xa_air_r3lp_hdr_dfs([al_cons(0, #{})], Blks, Nb, Kids, Idom, Pc, DefM, LpM, Vt)
+            M8M = xa_air_r6_r3lp_collect_m8(Blks, Nb, DefM, Vt),
+            xa_air_r3lp_hdr_dfs([al_cons(0, #{})], Blks, Nb, Kids, Idom, Pc, DefM, LpM, Vt, L1, M8M)
     end.
+
+% local
+% -spec xa_air_r3lp_fn_hdr_safe_p(any(), list(), integer(), any()) -> any().
+xa_air_r3lp_fn_hdr_safe_p(Fn, Blks, Nb, LpM) ->
+    xa_air_r3lp_fn_hdr_safe_p_ex(Fn, Blks, Nb, LpM, nil).
 
 %% Seed `eqm` with `p0nm` + dsts of direct calls to `lp-m` functions whose arg 0 is in `eqm`, plus phis of `eqm`.
 % local

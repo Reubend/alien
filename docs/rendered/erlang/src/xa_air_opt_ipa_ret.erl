@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 244 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 247 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_ipa_find_def_idx/4, xa_air_ipa_const_sym_of/2, xa_air_ipa_scan_raw_stores/11, xa_air_ipa_slots_list/4, xa_air_ipa_match_raw_ret/5, xa_air_ipa_ops_are_params_p/2, xa_air_ipa_rj_role/3, xa_air_ipa_inc_ops/4, xa_air_ipa_inc_blks/4, xa_air_ipa_inc_insts/3, xa_air_ipa_all_jumps_p/1, xa_air_ipa_rj_cands/6, xa_air_ipa_rj_rooted_p/3, xa_air_ipa_rj_keep/4, xa_air_ipa_ret_sites/6, xa_air_ipa_inc1/4, xa_air_ipa_param_idx/3, xa_air_ipa_def_inst/3, xa_air_ipa_resolve/5, xa_air_ipa_f64_class/2, xa_air_ipa_unboxable_p/1, xa_air_ipa_const_imm/2, xa_air_ipa_site_rec/4, xa_air_ipa_site_recs/5, xa_air_ipa_field_ops/3, xa_air_ipa_all_same_p/2, xa_air_ipa_all_some_p/1, xa_air_ipa_map_const/3, xa_air_ipa_map_f64/3, xa_air_ipa_mix_tags/4, xa_air_ipa_field_cls/6, xa_air_ipa_fields_cls/8, xa_air_ipa_distinct/2, xa_air_ipa_has_mix_p/1, xa_air_ipa_spec_rets/1, xa_air_ipa_mv_rets/2, xa_air_ipa_agg_rets/2, xa_air_ipa_count_lanes/3, xa_air_ipa_lanes_ok_p/1, xa_air_ipa_fix_tags/2, xa_air_ipa_agg_spec/2, xa_air_ipa_mv_cls/5, xa_air_ipa_sites_fresh_p/3, xa_air_ipa_sites_arity_p/2, xa_air_ipa_sites_spec/5, xa_air_ipa_ret_local/2, xa_air_ipa_all_val_p/1, xa_air_ipa_fn_spec/5, xa_air_ipa_fwd_spec/6, xa_air_ipa_called_names/2, xa_air_ipa_called_blks/4, xa_air_ipa_called_insts/4, xa_air_ipa_ret_locals/5, xa_air_ipa_fwd_names/2, xa_air_ipa_spec_round/5, xa_air_ipa_spec_fix/5, xa_air_ipa_spec_settle/2, xa_air_ipa_fresh/3, xa_air_ipa_unbox_lane/5, xa_air_ipa_zero_lane/4, xa_air_ipa_mv_lanes/7, xa_air_ipa_agg_lanes/8, xa_air_ipa_clone_site/7, xa_air_ipa_join_params/5, xa_air_ipa_clone_join/5, xa_air_ipa_by_blk/2, xa_air_ipa_clone_blks/12, xa_air_ipa_ret_clone/6, xa_air_ipa_spec_unbox_p/1, xa_air_ipa_fcls_unbox_p/1, xa_air_ipa_memq_sym/2, xa_air_ipa_drop_inst_idxs/5, xa_air_ipa_clone_closure/5, xa_air_ipa_names_insts/3, xa_air_ipa_alloc_names/4, xa_air_ipa_build_clones/6, xa_air_ipa_get_ret_spec/3, xa_air_ipa_var_escapes_insts_p/4, xa_air_ipa_var_escapes_p/4, xa_air_ipa_fresh_dsts/5, xa_air_ipa_recon_elem/6, xa_air_ipa_recon_elems/8, xa_air_ipa_emit_raw_stores/6, xa_air_ipa_recon_rec/7, xa_air_ipa_mv_dsts/7, xa_air_ipa_site_spec/5, xa_air_ipa_rc_push/2, xa_air_ipa_rc_push_all/2, xa_air_ipa_rc_close/2, xa_air_ipa_fresh_blks/4, xa_air_ipa_rc_arm/9, xa_air_ipa_rc_test/8, xa_air_ipa_rc_chain/12, xa_air_ipa_rc_site/8, xa_air_ipa_take/3, xa_air_ipa_drop/2, xa_air_ipa_agg_site_ok_p/3, xa_air_ipa_rc_insts/11, xa_air_ipa_rc_blks/9, xa_air_ipa_split_ok_p/3, xa_air_ipa_region_insts_p/2, xa_air_ipa_blk_names/4, xa_air_ipa_ret_caller/2, xa_air_ipa_loop_fn_p/3, xa_air_ipa_ret_sroa_loop/5, xa_air_ipa_any_spec_p/2, xa_air_ipa_ret_sroa/2, xa_air_ipa_st_new_fns/2, xa_air_sroa_tt_imm/1, xa_air_sroa_tt_val/3, xa_air_sroa_tt_eq/2, xa_air_sroa_tt_insts/5, xa_air_sroa_tt_args/3, xa_air_sroa_tt_next/2, xa_air_sroa_tt_bind/3, xa_air_sroa_tt_walk/7, xa_air_sroa_tt_defs/3, xa_air_sroa_tt_ops_use_p/2, xa_air_sroa_tt_facts_use_p/2, xa_air_sroa_tt_insts_use_p/4, xa_air_sroa_tt_params_use_p/2, xa_air_sroa_tt_unsafe_p/5, xa_air_sroa_tt_edge/3, xa_air_sroa_tt_term_ops/4, xa_air_sroa_tt_scan/4, xa_air_sroa_tt_loop/6, xa_air_sroa_tt_fn/1, xa_air_sroa_f1_params/5, xa_air_sroa_f1_plan/6, xa_air_sroa_f1_final/3, xa_air_sroa_f1_flatten/3, xa_air_sroa_f1_fn/1, xa_air_sroa_tt_settle/2, xa_air_sroa_tt_clean/1, xa_air_ipa_ret_st_src_a/0, xa_air_ipa_ret_st_src_b/0, xa_air_ipa_ret_st_src_c/0, xa_air_ipa_ret_st_chain_blks/3, xa_air_ipa_ret_st_chain_src/1, xa_air_ipa_ret_st_target/2, xa_air_ipa_ret_st_first_ref/1, xa_air_ipa_ret_st_last_ret/1, xa_air_ipa_ret_selftest_b/1, xa_air_ipa_ret_st_mod/2, xa_air_ipa_ret_st_clone/2, xa_air_ipa_ret_st_rets/2, xa_air_ipa_ret_selftest/0, xa_air_opt_ll_params_ok_p/1, xa_air_opt_ll_insts_ok_p/7, xa_air_opt_ll_cnt_fns/2, xa_air_opt_ll_facts_cover_p/2, xa_air_opt_ll_args_ok_p/4, xa_air_opt_ll_pick_pfx/3, xa_air_opt_ll_ren_maps/6, xa_air_opt_ll_prep_args/7, xa_air_opt_ll_merge_eff/2, xa_air_opt_ll_splice_blks/7, xa_air_opt_ll_fn_loop/4, xa_air_opt_ll_map_fns/3, xa_air_opt_h_inline_leaf_loops_fns/2, xa_air_opt_l_pair_first/4, xa_air_opt_l_str_bypass_fn/1, xa_air_ipa_hrel_mod/2, xa_air_ipa_hrel_apply_one/3]).
 
@@ -3289,63 +3289,39 @@ xa_air_opt_ll_params_ok_p(Ps) ->
             end
     end.
 
-%% True when runtime helper `rtn` is a pure read-only scalar/typed-vector op lowered unboxed in H2L (safe to inline
-%% inside a single-caller pure leaf loop without introducing stores, escapes, or non-leaf calls).
 % local
 xa_air_opt_ll_pure_rt_p(Rtn) ->
-    ((Rtn =:= "rt_b_f64_vec_ref") orelse
-        (Rtn =:= "rt_b_f32_vec_ref") orelse
-        (Rtn =:= "rt_b_i64_vec_ref") orelse
+    ((Rtn =:= "rt_b_i64_vec_ref") orelse
         (Rtn =:= "rt_b_i32_vec_ref") orelse
-        (Rtn =:= "rt_b_u8_vec_ref") orelse
-        (Rtn =:= "rt_b_f64_vec_len") orelse
-        (Rtn =:= "rt_b_f32_vec_len") orelse
+        (Rtn =:= "rt_b_i64_vec_set") orelse
+        (Rtn =:= "rt_b_i32_vec_set") orelse
+        (Rtn =:= "rt_fbip_i64_vec_set") orelse
+        (Rtn =:= "rt_fbip_i32_vec_set") orelse
         (Rtn =:= "rt_b_i64_vec_len") orelse
-        (Rtn =:= "rt_b_i32_vec_len") orelse
-        (Rtn =:= "rt_b_u8_vec_len") orelse
-        (Rtn =:= "rt_b_f64_add") orelse
-        (Rtn =:= "rt_b_f64_sub") orelse
-        (Rtn =:= "rt_b_f64_mul") orelse
-        (Rtn =:= "rt_b_f64_div") orelse
-        (Rtn =:= "rt_b_f64_neg") orelse
-        (Rtn =:= "rt_b_f64_abs") orelse
-        (Rtn =:= "rt_b_f64_sqrt") orelse
-        (Rtn =:= "rt_b_f64_min") orelse
-        (Rtn =:= "rt_b_f64_max") orelse
-        (Rtn =:= "rt_b_f64_lt") orelse
-        (Rtn =:= "rt_b_f64_le") orelse
-        (Rtn =:= "rt_b_f64_gt") orelse
-        (Rtn =:= "rt_b_f64_ge") orelse
-        (Rtn =:= "rt_b_f64_eq")).
+        (Rtn =:= "rt_b_i32_vec_len")).
 
-%% True when instruction `ins` is pure read-only leaf AIR-H (single-caller leaf loops also admit unboxed f64/typed-vec ops).
+%% True when instruction `ins` is pure read-only leaf AIR-H (under `-O2` without `keep-frames`, single-caller leaf
+%% loops also admit integer typed-vector ref/set/len primitive ops without `unique`/`consuming`/`ret-guard`/`caps`).
 % local
-xa_air_opt_ll_inst_ok_p(Ins, Valtbl, DataKinds, Cname, SingleP) ->
+xa_air_opt_ll_inst_ok_p(Ins, Valtbl, DataKinds, Cname, VecOk) ->
     Op = xa_air_opt_licm_opstr(xa_air_inst_op(Ins)),
     Info = xa_air_op_info(Op),
     As = xa_air_inst_args(Ins),
-    SF64Ok = case al_truthy(SingleP) of
+    At = xa_air_inst_attrs(Ins),
+    SF64Ok = case al_truthy(VecOk) of
         true ->
-            case (Op =:= "h.f64.box") of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                _ ->
-                    case (Op =:= "h.f64.unbox") of
-                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
-                        _ ->
-                            case (Op =:= "call.rt") of
+            case (Op =:= "call.rt") of
+                true ->
+                    case (is_list(As) andalso As =/= []) of
+                        true ->
+                            case (xa_air_v_op_tag(al_car(As)) =:= 'imm-sym') of
                                 true ->
-                                    case (is_list(As) andalso As =/= []) of
-                                        true ->
-                                            case (xa_air_v_op_tag(al_car(As)) =:= 'imm-sym') of
-                                                true ->
-                                                    xa_air_opt_ll_pure_rt_p(al_str(xa_air_v_op_arg1(al_car(As))));
-                                                false -> nil
-                                            end;
-                                        false -> nil
-                                    end;
+                                    xa_air_opt_ll_pure_rt_p(al_str(xa_air_v_op_arg1(al_car(As))));
                                 false -> nil
-                            end
-                    end
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
             end;
         false -> nil
     end,
@@ -3355,11 +3331,35 @@ xa_air_opt_ll_inst_ok_p(Ins, Valtbl, DataKinds, Cname, SingleP) ->
                 true ->
                     case (not al_truthy(xa_air_v_is_consuming_p(Ins))) of
                         true ->
-                            case (not al_truthy(xa_air_v_has_fact_p(xa_air_inst_facts(Ins), "unique"))) of
+                            case (not al_truthy(xa_air_v_has_attr_p(At, "ret-guard"))) of
                                 true ->
-                                    case (not al_truthy(xa_air_opt_h_inline_dsts_unique_p(xa_air_inst_dsts(Ins), Valtbl))) of
+                                    case (not al_truthy(xa_air_v_has_attr_p(At, "handler"))) of
                                         true ->
-                                            xa_air_opt_h_inline_data_ok_p(As, DataKinds);
+                                            case (not al_truthy(xa_air_v_has_attr_p(At, "noinline"))) of
+                                                true ->
+                                                    case (not al_truthy(xa_air_v_has_attr_p(At, "caps"))) of
+                                                        true ->
+                                                            case (not al_truthy(xa_air_v_has_attr_p(At, "safepoint"))) of
+                                                                true ->
+                                                                    case al_null(xa_air_v_get_attr(At, "cap")) of
+                                                                        true ->
+                                                                            case (not al_truthy(xa_air_v_has_fact_p(xa_air_inst_facts(Ins), "unique"))) of
+                                                                                true ->
+                                                                                    case (not al_truthy(xa_air_opt_h_inline_dsts_unique_p(xa_air_inst_dsts(Ins), Valtbl))) of
+                                                                                        true ->
+                                                                                            xa_air_opt_h_inline_data_ok_p(As, DataKinds);
+                                                                                        false -> nil
+                                                                                    end;
+                                                                                false -> nil
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
                                         false -> nil
                                     end;
                                 false -> nil
@@ -3593,13 +3593,31 @@ end);
             xa_air_opt_ll_cnt_blks(Blocks, al_wrap((B + 1)), Nb, A2)
     end.
 
-%% Counts direct calls across all functions in `fns`.
 xa_air_opt_ll_cnt_fns(Fns, Acc) ->
     case (Fns =:= nil orelse Fns =:= []) of
         true -> Acc;
         false ->
             Blks = xa_air_fn_blocks(al_car(Fns)),
             xa_air_opt_ll_cnt_fns(al_cdr(Fns), xa_air_opt_ll_cnt_blks(Blks, 0, al_len(Blks), Acc))
+    end.
+
+% local
+% -spec xa_air_opt_ll_one_lh_p(list(), integer(), integer(), integer()) -> any().
+xa_air_opt_ll_one_lh_p(Blocks, B, Nb, Cnt) ->
+    case (Cnt > 1) of
+        true -> nil;
+        false -> case (B >= Nb) of
+            true -> true;
+            false -> xa_air_opt_ll_one_lh_p(
+                Blocks,
+                al_wrap((B + 1)),
+                Nb,
+                case al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(al_at(Blocks, B)), "loop-header")) of
+                    true -> al_wrap((Cnt + 1));
+                    false -> Cnt
+                end
+            )
+        end
     end.
 
 %% Collects eligible tiny pure leaf-loop callees (`<= 8` blocks, `<= 16` insts, e.g. `memq`, `list-len-loop`,
@@ -3626,6 +3644,14 @@ xa_air_opt_ll_build_cands(Fns, DataKinds, Cnts, Acc) ->
                 _ ->
                     xa_air_v_has_attr_p(Attrs, "wasm-compact")
             end,
+            SingleP = ((Sites =:= 1) andalso
+                (not al_truthy(xa_air_v_has_attr_p(Attrs, "entry"))) andalso
+                (not al_truthy(xa_air_v_has_attr_p(Attrs, "ffi-export")))),
+            VecOk = case al_truthy(SingleP) of
+                true ->
+                    (al_null(maps:get('keep-frames', DataKinds, nil)) andalso (not al_truthy(SizeP)));
+                false -> nil
+            end,
             Ok0 = case al_truthy(xa_air_opt_licm_tag_p(Attrs, "loop-opt")) of
                 true ->
                     case (not al_truthy(xa_air_v_has_attr_p(Attrs, "wproof-body"))) of
@@ -3638,15 +3664,25 @@ xa_air_opt_ll_build_cands(Fns, DataKinds, Cnts, Acc) ->
                                                 true ->
                                                     case (Nb >= 2) of
                                                         true ->
-                                                            case (Nb =< 8) of
+                                                            case (Nb =< case (al_truthy(SingleP) andalso al_truthy(VecOk)) of
+                                                                true -> 14;
+                                                                false -> 8
+                                                            end) of
                                                                 true ->
                                                                     case al_truthy(case al_truthy(SizeP) of
                                                                         true -> (Sites =:= 1);
                                                                         false -> (Sites >= 1)
                                                                     end) of
                                                                         true ->
-                                                                            ((xa_list_len(xa_air_blk_params(al_at(Blocks, 0))) =:= xa_list_len(xa_air_fn_params(Fn))) andalso
-                                                                                (not al_truthy(xa_air_opt_h_inline_acyclic_p(Blocks, xa_air_fn_blkidx(Fn)))));
+                                                                            case (xa_list_len(xa_air_blk_params(al_at(Blocks, 0))) =:= xa_list_len(xa_air_fn_params(Fn))) of
+                                                                                true ->
+                                                                                    case al_truthy(xa_air_opt_ll_one_lh_p(Blocks, 0, Nb, 0)) of
+                                                                                        true ->
+                                                                                            (not al_truthy(xa_air_opt_h_inline_acyclic_p(Blocks, xa_air_fn_blkidx(Fn))));
+                                                                                        false -> nil
+                                                                                    end;
+                                                                                false -> nil
+                                                                            end;
                                                                         false -> nil
                                                                     end;
                                                                 false -> nil
@@ -3663,9 +3699,6 @@ xa_air_opt_ll_build_cands(Fns, DataKinds, Cnts, Acc) ->
                     end;
                 false -> nil
             end,
-            SingleP = ((Sites =:= 1) andalso
-                (not al_truthy(xa_air_v_has_attr_p(Attrs, "entry"))) andalso
-                (not al_truthy(xa_air_v_has_attr_p(Attrs, "ffi-export")))),
             Ni = case al_truthy(Ok0) of
                 true ->
                     xa_air_opt_ll_blks_ok(
@@ -3676,11 +3709,15 @@ xa_air_opt_ll_build_cands(Fns, DataKinds, Cnts, Acc) ->
                         xa_air_fn_blkidx(Fn),
                         al_put(DataKinds, 'trap-ok', true),
                         Nm,
-                        nil,
+                        VecOk,
                         0,
                         0,
                         case al_truthy(SingleP) of
-                            true -> 24;
+                            true ->
+                                case al_truthy(VecOk) of
+                                    true -> 32;
+                                    false -> 24
+                                end;
                             false -> 16
                         end
                     );
@@ -4033,14 +4070,40 @@ xa_air_opt_ll_merge_eff(Fn, Cfn) ->
             )
     end.
 
+%% Enforce effect-mask subsumption when inlining a callee with write/alloc/move/hp bits (bits 2|4|8|16 = 30):
+%% every effect bit of `cfn` must already be present in the caller's effect mask `ceff` (which also runs `ll-merge-eff`).
+% local
+% -spec xa_air_opt_ll_eff_ok_p(any(), integer()) -> any().
+xa_air_opt_ll_eff_ok_p(Cfn, Ceff) ->
+    E = begin
+        V = xa_air_fn_effects(Cfn),
+        case is_number(V) of
+            true -> V;
+            false -> 0
+        end
+    end,
+    (((E band 30) =:= 0) orelse ((E band Ceff) =:= E)).
+
 %% Finds the first eligible leaf-loop call or tailcall in block `b`'s instructions/terminator.
 %% Returns `('call b idx callee-fn ninsts)` or `('tc b -1 callee-fn ninsts)` or nil.
 % local
-% -spec xa_air_opt_ll_find_in_blk(integer(), any(), any(), list(), any(), any(), integer(), integer()) -> any().
-xa_air_opt_ll_find_in_blk(B, CallerNm, CallerRets, Blocks, Valtbl, Cands, Budget, Nb) ->
+% -spec xa_air_opt_ll_find_in_blk(integer(), any(), any(), integer(), list(), any(), any(), integer(), integer()) -> any().
+xa_air_opt_ll_find_in_blk(B, CallerNm, CallerRets, Ceff, Blocks, Valtbl, Cands, Budget, Nb) ->
     Blk = al_at(Blocks, B),
     Insts = xa_air_blk_insts(Blk),
-    Hit = xa_air_opt_ll_find_inst(Insts, 0, al_len(Insts), B, CallerNm, Blocks, Valtbl, Cands, Budget, Nb),
+    Hit = xa_air_opt_ll_find_inst(
+        Insts,
+        0,
+        al_len(Insts),
+        B,
+        CallerNm,
+        Ceff,
+        Blocks,
+        Valtbl,
+        Cands,
+        Budget,
+        Nb
+    ),
     case (not (Hit =:= nil orelse Hit =:= [])) of
         true -> Hit;
         false ->
@@ -4061,6 +4124,7 @@ xa_air_opt_ll_find_in_blk(B, CallerNm, CallerRets, Blocks, Valtbl, Cands, Budget
                             end,
                             case ((not (Cent =:= nil orelse Cent =:= [])) andalso
                                 (al_cdr(Cent) =< Budget) andalso
+                                al_truthy(xa_air_opt_ll_eff_ok_p(al_car(Cent), Ceff)) andalso
                                 (al_wrap((Nb + al_len(xa_air_fn_blocks(al_car(Cent))))) =< 220) andalso
                                 (CallerRets =:= xa_air_fn_rets(al_car(Cent))) andalso
                                 al_truthy(xa_air_opt_ll_args_ok_p(al_cdr(Tas), xa_air_fn_params(al_car(Cent)), Valtbl, Blocks))) of
@@ -4074,8 +4138,8 @@ xa_air_opt_ll_find_in_blk(B, CallerNm, CallerRets, Blocks, Valtbl, Cands, Budget
 
 %% Scans `insts[i..n)` of block `b` for an eligible leaf-loop `call`/`call.u`.
 % local
-% -spec xa_air_opt_ll_find_inst(list(), integer(), integer(), integer(), any(), list(), any(), any(), integer(), integer()) -> any().
-xa_air_opt_ll_find_inst(Insts, I, N, B, CallerNm, Blocks, Valtbl, Cands, Budget, Nb) ->
+% -spec xa_air_opt_ll_find_inst(list(), integer(), integer(), integer(), any(), integer(), list(), any(), any(), integer(), integer()) -> any().
+xa_air_opt_ll_find_inst(Insts, I, N, B, CallerNm, Ceff, Blocks, Valtbl, Cands, Budget, Nb) ->
     case (I >= N) of
         true -> nil;
         false ->
@@ -4106,29 +4170,67 @@ xa_air_opt_ll_find_inst(Insts, I, N, B, CallerNm, Blocks, Valtbl, Cands, Budget,
                     end,
                     case ((not (Cfn =:= nil orelse Cfn =:= [])) andalso
                         (al_cdr(Cent) =< Budget) andalso
+                        al_truthy(xa_air_opt_ll_eff_ok_p(Cfn, Ceff)) andalso
                         (al_wrap((Nb + al_wrap((al_len(Cblks) + 1)))) =< 220) andalso
                         al_truthy(xa_air_opt_h_inline_dsts_match_p(Ds, xa_air_fn_rets(Cfn))) andalso
                         al_truthy(xa_air_opt_ll_params_ok_p([[xa_air_v_dst_name(al_car(Ds)), xa_air_v_dst_type(al_car(Ds)), xa_air_inst_facts(Ins)]])) andalso
                         al_truthy(xa_air_opt_ll_args_ok_p(al_cdr(As), xa_air_fn_params(Cfn), Valtbl, Blocks)) andalso
                         al_truthy(xa_air_opt_ll_rets_cover_p(Cblks, 0, al_len(Cblks), xa_air_fn_valtbl(Cfn), xa_air_inst_facts(Ins)))) of
                         true -> [call, B, I, Cfn, al_cdr(Cent)];
-                        false -> xa_air_opt_ll_find_inst(Insts, al_wrap((I + 1)), N, B, CallerNm, Blocks, Valtbl, Cands, Budget, Nb)
+                        false ->
+                            xa_air_opt_ll_find_inst(
+                                Insts,
+                                al_wrap((I + 1)),
+                                N,
+                                B,
+                                CallerNm,
+                                Ceff,
+                                Blocks,
+                                Valtbl,
+                                Cands,
+                                Budget,
+                                Nb
+                            )
                     end;
-                false -> xa_air_opt_ll_find_inst(Insts, al_wrap((I + 1)), N, B, CallerNm, Blocks, Valtbl, Cands, Budget, Nb)
+                false ->
+                    xa_air_opt_ll_find_inst(
+                        Insts,
+                        al_wrap((I + 1)),
+                        N,
+                        B,
+                        CallerNm,
+                        Ceff,
+                        Blocks,
+                        Valtbl,
+                        Cands,
+                        Budget,
+                        Nb
+                    )
             end
     end.
 
 %% Finds the first eligible leaf-loop call site across blocks `b..nb-1`.
 % local
-% -spec xa_air_opt_ll_find_site(integer(), integer(), any(), any(), list(), any(), any(), integer()) -> any().
-xa_air_opt_ll_find_site(B, Nb, CallerNm, CallerRets, Blocks, Valtbl, Cands, Budget) ->
+% -spec xa_air_opt_ll_find_site(integer(), integer(), any(), any(), integer(), list(), any(), any(), integer()) -> any().
+xa_air_opt_ll_find_site(B, Nb, CallerNm, CallerRets, Ceff, Blocks, Valtbl, Cands, Budget) ->
     case (B >= Nb) of
         true -> nil;
         false ->
-            Hit = xa_air_opt_ll_find_in_blk(B, CallerNm, CallerRets, Blocks, Valtbl, Cands, Budget, Nb),
+            Hit = xa_air_opt_ll_find_in_blk(B, CallerNm, CallerRets, Ceff, Blocks, Valtbl, Cands, Budget, Nb),
             case (not (Hit =:= nil orelse Hit =:= [])) of
                 true -> Hit;
-                false -> xa_air_opt_ll_find_site(al_wrap((B + 1)), Nb, CallerNm, CallerRets, Blocks, Valtbl, Cands, Budget)
+                false ->
+                    xa_air_opt_ll_find_site(
+                        al_wrap((B + 1)),
+                        Nb,
+                        CallerNm,
+                        CallerRets,
+                        Ceff,
+                        Blocks,
+                        Valtbl,
+                        Cands,
+                        Budget
+                    )
             end
     end.
 
@@ -4245,11 +4347,17 @@ xa_air_opt_ll_apply(Fn, Hit) ->
             )
     end.
 
-%% Inlines up to `rem` pure leaf-loop call sites into `fn` within the caller instruction budget.
 % -spec xa_air_opt_ll_fn_loop(any(), any(), integer(), integer()) -> any().
 xa_air_opt_ll_fn_loop(Fn, Cands, Rem, Budget) ->
     Blocks = xa_air_fn_blocks(Fn),
     Nb = al_len(Blocks),
+    Ceff = begin
+        V = xa_air_fn_effects(Fn),
+        case is_number(V) of
+            true -> V;
+            false -> 0
+        end
+    end,
     case ((Rem =< 0) orelse (Budget =< 0) orelse (Nb > 190)) of
         true -> Fn;
         false ->
@@ -4258,6 +4366,7 @@ xa_air_opt_ll_fn_loop(Fn, Cands, Rem, Budget) ->
                 Nb,
                 xa_air_fn_name(Fn),
                 xa_air_fn_rets(Fn),
+                Ceff,
                 Blocks,
                 xa_air_fn_valtbl(Fn),
                 Cands,
@@ -4275,7 +4384,6 @@ xa_air_opt_ll_fn_loop(Fn, Cands, Rem, Budget) ->
             end
     end.
 
-%% Applies leaf-loop inlining across all `-O2` (`loop-opt`) functions in `fns`.
 xa_air_opt_ll_map_fns(Fns, Cands, Acc) ->
     case (Fns =:= nil orelse Fns =:= []) of
         true -> lists:reverse(Acc);
@@ -4286,6 +4394,9 @@ xa_air_opt_ll_map_fns(Fns, Cands, Acc) ->
             Nfn = case (al_truthy(xa_air_opt_licm_tag_p(Attrs, "loop-opt")) andalso
                 (not al_truthy(xa_air_ipa_top_init_p(Fn))) andalso
                 (not al_truthy(xa_air_v_has_attr_p(Attrs, "wproof-body"))) andalso
+                (not al_truthy(xa_air_v_has_attr_p(Attrs, "pure"))) andalso
+                (not al_truthy(xa_air_v_has_attr_p(Attrs, "noalloc"))) andalso
+                (not al_truthy(xa_air_v_has_attr_p(Attrs, "total"))) andalso
                 (not al_truthy(xa_air_opt_has_handler_p(Blocks, 0, al_len(Blocks))))) of
                 true -> xa_air_opt_ll_fn_loop(Fn, Cands, 8, 140);
                 false -> Fn
@@ -4293,17 +4404,51 @@ xa_air_opt_ll_map_fns(Fns, Cands, Acc) ->
             xa_air_opt_ll_map_fns(al_cdr(Fns), Cands, al_cons(Nfn, Acc))
     end.
 
-%% Runs one round of tiny pure leaf-loop inlining over `fns`.
+%% Count direct calls across live functions (including any closure/fn-ref `imm-sym` referenced function!).
+% local
+xa_air_opt_ll_cnt_live_fns(Fns, RefM, Acc) ->
+    case (Fns =:= nil orelse Fns =:= []) of
+        true -> Acc;
+        false ->
+            Fn = al_car(Fns),
+            Nm = xa_air_fn_name(Fn),
+            At = xa_air_fn_attrs(Fn),
+            Live = case maps:is_key(Nm, RefM) of
+                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                _ ->
+                    case xa_air_v_has_attr_p(At, "entry") of
+                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                        _ ->
+                            case xa_air_v_has_attr_p(At, "ffi-export") of
+                                AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                                _ ->
+                                    ((not al_truthy(xa_air_v_has_attr_p(At, "mod-local"))) andalso
+                                        (not al_truthy(xa_air_v_has_attr_p(At, "closed-world"))))
+                            end
+                    end
+            end,
+            xa_air_opt_ll_cnt_live_fns(
+                al_cdr(Fns),
+                RefM,
+                case al_truthy(Live) of
+                    true ->
+                        Blks = xa_air_fn_blocks(Fn),
+                        xa_air_opt_ll_cnt_blks(Blks, 0, al_len(Blks), Acc);
+                    false -> Acc
+                end
+            )
+    end.
+
 % local
 xa_air_opt_ll_round(Fns, DataKinds) ->
-    Cnts = xa_air_opt_ll_cnt_fns(Fns, #{}),
+    RefM = xa_air_r7m_ref_fns(Fns, #{}),
+    Cnts = xa_air_opt_ll_cnt_live_fns(Fns, RefM, #{}),
     Cands = xa_air_opt_ll_build_cands(Fns, DataKinds, Cnts, #{}),
     case (al_len(Cands) =:= 0) of
         true -> Fns;
         false -> xa_air_opt_ll_map_fns(Fns, Cands, nil)
     end.
 
-%% Public `-O2` pure leaf-loop inlining + mutual-tailcall trampoline fusion pass.
 xa_air_opt_h_inline_leaf_loops_fns(Fns, DataKinds) ->
     F1 = xa_air_opt_ll_round(Fns, DataKinds),
     F2 = case (F1 =:= Fns) of

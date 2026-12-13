@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 244 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 247 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2374,68 +2374,21 @@ def xa_air_opt_ll_params_ok_p(ps):
         else:
             return xa_air_opt_ll_params_ok_p(tail(ps))
 
-# True when runtime helper `rtn` is a pure read-only scalar/typed-vector op lowered unboxed in H2L (safe to inline
-# inside a single-caller pure leaf loop without introducing stores, escapes, or non-leaf calls).
 # local
 def xa_air_opt_ll_pure_rt_p(rtn):
     return (
-        al_equal(rtn, "rt_b_f64_vec_ref") or
+        al_equal(rtn, "rt_b_i64_vec_ref") or
         (
-            al_equal(rtn, "rt_b_f32_vec_ref") or
+            al_equal(rtn, "rt_b_i32_vec_ref") or
             (
-                al_equal(rtn, "rt_b_i64_vec_ref") or
+                al_equal(rtn, "rt_b_i64_vec_set") or
                 (
-                    al_equal(rtn, "rt_b_i32_vec_ref") or
+                    al_equal(rtn, "rt_b_i32_vec_set") or
                     (
-                        al_equal(rtn, "rt_b_u8_vec_ref") or
+                        al_equal(rtn, "rt_fbip_i64_vec_set") or
                         (
-                            al_equal(rtn, "rt_b_f64_vec_len") or
-                            (
-                                al_equal(rtn, "rt_b_f32_vec_len") or
-                                (
-                                    al_equal(rtn, "rt_b_i64_vec_len") or
-                                    (
-                                        al_equal(rtn, "rt_b_i32_vec_len") or
-                                        (
-                                            al_equal(rtn, "rt_b_u8_vec_len") or
-                                            (
-                                                al_equal(rtn, "rt_b_f64_add") or
-                                                (
-                                                    al_equal(rtn, "rt_b_f64_sub") or
-                                                    (
-                                                        al_equal(rtn, "rt_b_f64_mul") or
-                                                        (
-                                                            al_equal(rtn, "rt_b_f64_div") or
-                                                            (
-                                                                al_equal(rtn, "rt_b_f64_neg") or
-                                                                (
-                                                                    al_equal(rtn, "rt_b_f64_abs") or
-                                                                    (
-                                                                        al_equal(rtn, "rt_b_f64_sqrt") or
-                                                                        (
-                                                                            al_equal(rtn, "rt_b_f64_min") or
-                                                                            (
-                                                                                al_equal(rtn, "rt_b_f64_max") or
-                                                                                (
-                                                                                    al_equal(rtn, "rt_b_f64_lt") or
-                                                                                    (
-                                                                                        al_equal(rtn, "rt_b_f64_le") or
-                                                                                        (al_equal(rtn, "rt_b_f64_gt") or (al_equal(rtn, "rt_b_f64_ge") or al_equal(rtn, "rt_b_f64_eq")))
-                                                                                    )
-                                                                                )
-                                                                            )
-                                                                        )
-                                                                    )
-                                                                )
-                                                            )
-                                                        )
-                                                    )
-                                                )
-                                            )
-                                        )
-                                    )
-                                )
-                            )
+                            al_equal(rtn, "rt_fbip_i32_vec_set") or
+                            (al_equal(rtn, "rt_b_i64_vec_len") or al_equal(rtn, "rt_b_i32_vec_len"))
                         )
                     )
                 )
@@ -2443,35 +2396,29 @@ def xa_air_opt_ll_pure_rt_p(rtn):
         )
     )
 
-# True when instruction `ins` is pure read-only leaf AIR-H (single-caller leaf loops also admit unboxed f64/typed-vec ops).
+# True when instruction `ins` is pure read-only leaf AIR-H (under `-O2` without `keep-frames`, single-caller leaf
+# loops also admit integer typed-vector ref/set/len primitive ops without `unique`/`consuming`/`ret-guard`/`caps`).
 # local
-def xa_air_opt_ll_inst_ok_p(ins, valtbl, data_kinds, cname, single_p):
+def xa_air_opt_ll_inst_ok_p(ins, valtbl, data_kinds, cname, vec_ok):
     op = xa_air_opt_licm_opstr(xa_air_inst_op(ins))
     info = xa_air_op_info(op)
     as_ = xa_air_inst_args(ins)
+    at = xa_air_inst_attrs(ins)
     s_f64_ok = (
         (
-            True
-            if al_equal(op, "h.f64.box")
-            else (
-                True
-                if al_equal(op, "h.f64.unbox")
-                else (
-                    (
-                        (
-                            xa_air_opt_ll_pure_rt_p(str(xa_air_v_op_arg1(head(as_))))
-                            if al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym"))
-                            else None
-                        )
-                        if pairp(as_)
-                        else None
-                    )
-                    if al_equal(op, "call.rt")
+            (
+                (
+                    xa_air_opt_ll_pure_rt_p(str(xa_air_v_op_arg1(head(as_))))
+                    if al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym"))
                     else None
                 )
+                if pairp(as_)
+                else None
             )
+            if al_equal(op, "call.rt")
+            else None
         )
-        if al_truthy(single_p)
+        if al_truthy(vec_ok)
         else None
     )
     return (
@@ -2479,11 +2426,35 @@ def xa_air_opt_ll_inst_ok_p(ins, valtbl, data_kinds, cname, single_p):
             (
                 (
                     (
-                        xa_air_opt_h_inline_data_ok_p(as_, data_kinds)
-                        if (not al_truthy(xa_air_opt_h_inline_dsts_unique_p(xa_air_inst_dsts(ins), valtbl)))
+                        (
+                            (
+                                (
+                                    (
+                                        (
+                                            (
+                                                xa_air_opt_h_inline_data_ok_p(as_, data_kinds)
+                                                if (not al_truthy(xa_air_opt_h_inline_dsts_unique_p(xa_air_inst_dsts(ins), valtbl)))
+                                                else None
+                                            )
+                                            if (not al_truthy(xa_air_v_has_fact_p(xa_air_inst_facts(ins), "unique")))
+                                            else None
+                                        )
+                                        if (xa_air_v_get_attr(at, "cap") is None)
+                                        else None
+                                    )
+                                    if (not al_truthy(xa_air_v_has_attr_p(at, "safepoint")))
+                                    else None
+                                )
+                                if (not al_truthy(xa_air_v_has_attr_p(at, "caps")))
+                                else None
+                            )
+                            if (not al_truthy(xa_air_v_has_attr_p(at, "noinline")))
+                            else None
+                        )
+                        if (not al_truthy(xa_air_v_has_attr_p(at, "handler")))
                         else None
                     )
-                    if (not al_truthy(xa_air_v_has_fact_p(xa_air_inst_facts(ins), "unique")))
+                    if (not al_truthy(xa_air_v_has_attr_p(at, "ret-guard")))
                     else None
                 )
                 if (not al_truthy(xa_air_v_is_consuming_p(ins)))
@@ -2670,13 +2641,25 @@ def xa_air_opt_ll_cnt_blks(blocks: list[Any], b: int, nb: int, acc):
         )
         return xa_air_opt_ll_cnt_blks(blocks, al_wrap((b + 1)), nb, a2)
 
-# Counts direct calls across all functions in `fns`.
 def xa_air_opt_ll_cnt_fns(fns, acc):
     if (fns is None):
         return acc
     else:
         blks = xa_air_fn_blocks(head(fns))
         return xa_air_opt_ll_cnt_fns(tail(fns), xa_air_opt_ll_cnt_blks(blks, 0, al_len(blks), acc))
+
+# local
+def xa_air_opt_ll_one_lh_p(blocks: list[Any], b: int, nb: int, cnt: int):
+    if (cnt > 1):
+        return None
+    elif (b >= nb):
+        return True
+    else:
+        return xa_air_opt_ll_one_lh_p(blocks, al_wrap((b + 1)), nb, (
+            al_wrap((cnt + 1))
+            if al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blocks, b)), "loop-header"))
+            else cnt
+        ))
 
 # Collects eligible tiny pure leaf-loop callees (`<= 8` blocks, `<= 16` insts, e.g. `memq`, `list-len-loop`,
 # `find-bs-before`, `scan-fixnum`, `all-digits`). Returns map `fname -> (fn . ninsts)`.
@@ -2695,6 +2678,18 @@ def xa_air_opt_ll_build_cands(fns, data_kinds, cnts, acc):
             xa_air_v_has_attr_p(attrs, "opt-size"),
             lambda: xa_air_v_has_attr_p(attrs, "wasm-compact")
         )
+        single_p = (
+            al_bool(al_num_eq(sites, 1)) and
+            (
+                al_bool((not al_truthy(xa_air_v_has_attr_p(attrs, "entry")))) and
+                al_bool((not al_truthy(xa_air_v_has_attr_p(attrs, "ffi-export"))))
+            )
+        )
+        vec_ok = (
+            (al_bool((data_kinds.get(sym("keep-frames")) is None)) and al_bool((not al_truthy(size_p))))
+            if al_truthy(single_p)
+            else None
+        )
         ok0 = (
             (
                 (
@@ -2704,13 +2699,18 @@ def xa_air_opt_ll_build_cands(fns, data_kinds, cnts, acc):
                                 (
                                     (
                                         (
-                                            al_bool(al_num_eq(xa_list_len(xa_air_blk_params(blocks[0])), xa_list_len(xa_air_fn_params(fn)))) and
-                                            al_bool((not al_truthy(xa_air_opt_h_inline_acyclic_p(blocks, xa_air_fn_blkidx(fn)))))
+                                            (
+                                                al_bool((not al_truthy(xa_air_opt_h_inline_acyclic_p(blocks, xa_air_fn_blkidx(fn)))))
+                                                if al_truthy(xa_air_opt_ll_one_lh_p(blocks, 0, nb, 0))
+                                                else None
+                                            )
+                                            if al_num_eq(xa_list_len(xa_air_blk_params(blocks[0])), xa_list_len(xa_air_fn_params(fn)))
+                                            else None
                                         )
                                         if al_truthy((al_bool(al_num_eq(sites, 1)) if al_truthy(size_p) else al_bool((sites >= 1))))
                                         else None
                                     )
-                                    if (nb <= 8)
+                                    if (nb <= (14 if (al_truthy(single_p) and al_truthy(vec_ok)) else 8))
                                     else None
                                 )
                                 if (nb >= 2)
@@ -2731,15 +2731,8 @@ def xa_air_opt_ll_build_cands(fns, data_kinds, cnts, acc):
             if al_truthy(xa_air_opt_licm_tag_p(attrs, "loop-opt"))
             else None
         )
-        single_p = (
-            al_bool(al_num_eq(sites, 1)) and
-            (
-                al_bool((not al_truthy(xa_air_v_has_attr_p(attrs, "entry")))) and
-                al_bool((not al_truthy(xa_air_v_has_attr_p(attrs, "ffi-export"))))
-            )
-        )
         ni = (
-            xa_air_opt_ll_blks_ok(blocks, 0, nb, xa_air_fn_valtbl(fn), xa_air_fn_blkidx(fn), map_put(data_kinds, sym("trap-ok"), True), nm, None, 0, 0, (24 if al_truthy(single_p) else 16))
+            xa_air_opt_ll_blks_ok(blocks, 0, nb, xa_air_fn_valtbl(fn), xa_air_fn_blkidx(fn), map_put(data_kinds, sym("trap-ok"), True), nm, vec_ok, 0, 0, ((32 if al_truthy(vec_ok) else 24) if al_truthy(single_p) else 16))
             if al_truthy(ok0)
             else -1
         )
@@ -2946,13 +2939,20 @@ def xa_air_opt_ll_merge_eff(fn, cfn):
             xa_air_fn_attrs(fn)
         )
 
+# Enforce effect-mask subsumption when inlining a callee with write/alloc/move/hp bits (bits 2|4|8|16 = 30):
+# every effect bit of `cfn` must already be present in the caller's effect mask `ceff` (which also runs `ll-merge-eff`).
+# local
+def xa_air_opt_ll_eff_ok_p(cfn, ceff: int):
+    e = (lambda v: (v if numberp(v) else 0))(xa_air_fn_effects(cfn))
+    return (al_bool(al_num_eq((e & 30), 0)) or al_bool(al_num_eq((e & ceff), e)))
+
 # Finds the first eligible leaf-loop call or tailcall in block `b`'s instructions/terminator.
 # Returns `('call b idx callee-fn ninsts)` or `('tc b -1 callee-fn ninsts)` or nil.
 # local
-def xa_air_opt_ll_find_in_blk(b: int, caller_nm, caller_rets, blocks: list[Any], valtbl, cands, budget: int, nb: int):
+def xa_air_opt_ll_find_in_blk(b: int, caller_nm, caller_rets, ceff: int, blocks: list[Any], valtbl, cands, budget: int, nb: int):
     blk = al_vec_ref(blocks, b)
     insts = xa_air_blk_insts(blk)
-    hit = xa_air_opt_ll_find_inst(insts, 0, al_len(insts), b, caller_nm, blocks, valtbl, cands, budget, nb)
+    hit = xa_air_opt_ll_find_inst(insts, 0, al_len(insts), b, caller_nm, ceff, blocks, valtbl, cands, budget, nb)
     if (not (hit is None)):
         return hit
     else:
@@ -2969,6 +2969,7 @@ def xa_air_opt_ll_find_in_blk(b: int, caller_nm, caller_rets, blocks: list[Any],
                 cent = (None if al_equal(cnm, caller_nm) else cands.get(cnm))
                 if ((not (cent is None)) and
                     (tail(cent) <= budget) and
+                    al_truthy(xa_air_opt_ll_eff_ok_p(head(cent), ceff)) and
                     (al_wrap((nb + al_len(xa_air_fn_blocks(head(cent))))) <= 220) and
                     al_equal(caller_rets, xa_air_fn_rets(head(cent))) and
                     al_truthy(xa_air_opt_ll_args_ok_p(tail(tas), xa_air_fn_params(head(cent)), valtbl, blocks))):
@@ -2980,7 +2981,7 @@ def xa_air_opt_ll_find_in_blk(b: int, caller_nm, caller_rets, blocks: list[Any],
 
 # Scans `insts[i..n)` of block `b` for an eligible leaf-loop `call`/`call.u`.
 # local
-def xa_air_opt_ll_find_inst(insts: list[Any], i: int, n: int, b: int, caller_nm, blocks: list[Any], valtbl, cands, budget: int, nb: int):
+def xa_air_opt_ll_find_inst(insts: list[Any], i: int, n: int, b: int, caller_nm, ceff: int, blocks: list[Any], valtbl, cands, budget: int, nb: int):
     if (i >= n):
         return None
     else:
@@ -3001,6 +3002,7 @@ def xa_air_opt_ll_find_inst(insts: list[Any], i: int, n: int, b: int, caller_nm,
             cblks = (None if (cfn is None) else xa_air_fn_blocks(cfn))
             if ((not (cfn is None)) and
                 (tail(cent) <= budget) and
+                al_truthy(xa_air_opt_ll_eff_ok_p(cfn, ceff)) and
                 (al_wrap((nb + al_wrap((al_len(cblks) + 1)))) <= 220) and
                 al_truthy(xa_air_opt_h_inline_dsts_match_p(ds, xa_air_fn_rets(cfn))) and
                 al_truthy(xa_air_opt_ll_params_ok_p([[xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)), xa_air_inst_facts(ins)]])) and
@@ -3008,21 +3010,21 @@ def xa_air_opt_ll_find_inst(insts: list[Any], i: int, n: int, b: int, caller_nm,
                 al_truthy(xa_air_opt_ll_rets_cover_p(cblks, 0, al_len(cblks), xa_air_fn_valtbl(cfn), xa_air_inst_facts(ins)))):
                 return [sym("call"), b, i, cfn, tail(cent)]
             else:
-                return xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, blocks, valtbl, cands, budget, nb)
+                return xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, ceff, blocks, valtbl, cands, budget, nb)
         else:
-            return xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, blocks, valtbl, cands, budget, nb)
+            return xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, ceff, blocks, valtbl, cands, budget, nb)
 
 # Finds the first eligible leaf-loop call site across blocks `b..nb-1`.
 # local
-def xa_air_opt_ll_find_site(b: int, nb: int, caller_nm, caller_rets, blocks: list[Any], valtbl, cands, budget: int):
+def xa_air_opt_ll_find_site(b: int, nb: int, caller_nm, caller_rets, ceff: int, blocks: list[Any], valtbl, cands, budget: int):
     if (b >= nb):
         return None
     else:
-        hit = xa_air_opt_ll_find_in_blk(b, caller_nm, caller_rets, blocks, valtbl, cands, budget, nb)
+        hit = xa_air_opt_ll_find_in_blk(b, caller_nm, caller_rets, ceff, blocks, valtbl, cands, budget, nb)
         if (not (hit is None)):
             return hit
         else:
-            return xa_air_opt_ll_find_site(al_wrap((b + 1)), nb, caller_nm, caller_rets, blocks, valtbl, cands, budget)
+            return xa_air_opt_ll_find_site(al_wrap((b + 1)), nb, caller_nm, caller_rets, ceff, blocks, valtbl, cands, budget)
 
 # Inserts `extra` blocks right after block `b` (replacing `blocks[b]` with `new-b`), preserving hot block layout.
 def xa_air_opt_ll_splice_blks(blocks: list[Any], i: int, nb: int, b: int, new_b, extra, acc):
@@ -3106,20 +3108,19 @@ def xa_air_opt_ll_apply(fn, hit):
             xa_air_opt_ll_splice_blks(blocks, 0, nb, b, pre_blk, xa_append_fast(cblks, [post_blk]), None)
         ), cfn)
 
-# Inlines up to `rem` pure leaf-loop call sites into `fn` within the caller instruction budget.
 def xa_air_opt_ll_fn_loop(fn, cands, rem: int, budget: int):
     blocks = xa_air_fn_blocks(fn)
     nb = al_len(blocks)
+    ceff = (lambda v: (v if numberp(v) else 0))(xa_air_fn_effects(fn))
     if ((rem <= 0) or (budget <= 0) or (nb > 190)):
         return fn
     else:
-        hit = xa_air_opt_ll_find_site(0, nb, xa_air_fn_name(fn), xa_air_fn_rets(fn), blocks, xa_air_fn_valtbl(fn), cands, budget)
+        hit = xa_air_opt_ll_find_site(0, nb, xa_air_fn_name(fn), xa_air_fn_rets(fn), ceff, blocks, xa_air_fn_valtbl(fn), cands, budget)
         if (hit is None):
             return fn
         else:
             return xa_air_opt_ll_fn_loop(xa_air_opt_ll_apply(fn, hit), cands, al_wrap((rem - 1)), al_wrap((budget - nth(4, hit))))
 
-# Applies leaf-loop inlining across all `-O2` (`loop-opt`) functions in `fns`.
 def xa_air_opt_ll_map_fns(fns, cands, acc):
     if (fns is None):
         return reverse(acc)
@@ -3132,22 +3133,53 @@ def xa_air_opt_ll_map_fns(fns, cands, acc):
             if (al_truthy(xa_air_opt_licm_tag_p(attrs, "loop-opt")) and
                 (not al_truthy(xa_air_ipa_top_init_p(fn))) and
                 (not al_truthy(xa_air_v_has_attr_p(attrs, "wproof-body"))) and
+                (not al_truthy(xa_air_v_has_attr_p(attrs, "pure"))) and
+                (not al_truthy(xa_air_v_has_attr_p(attrs, "noalloc"))) and
+                (not al_truthy(xa_air_v_has_attr_p(attrs, "total"))) and
                 (not al_truthy(xa_air_opt_has_handler_p(blocks, 0, al_len(blocks)))))
             else fn
         )
         return xa_air_opt_ll_map_fns(tail(fns), cands, cons(nfn, acc))
 
-# Runs one round of tiny pure leaf-loop inlining over `fns`.
+# Count direct calls across live functions (including any closure/fn-ref `imm-sym` referenced function!).
+# local
+def xa_air_opt_ll_cnt_live_fns(fns, ref_m, acc):
+    if (fns is None):
+        return acc
+    else:
+        fn = head(fns)
+        nm = xa_air_fn_name(fn)
+        at = xa_air_fn_attrs(fn)
+        live = (
+            True
+            if (nm in ref_m)
+            else al_or(
+                xa_air_v_has_attr_p(at, "entry"),
+                lambda: al_or(
+                    xa_air_v_has_attr_p(at, "ffi-export"),
+                    lambda: (
+                        al_bool((not al_truthy(xa_air_v_has_attr_p(at, "mod-local")))) and
+                        al_bool((not al_truthy(xa_air_v_has_attr_p(at, "closed-world"))))
+                    )
+                )
+            )
+        )
+        return xa_air_opt_ll_cnt_live_fns(tail(fns), ref_m, (
+            (lambda blks: xa_air_opt_ll_cnt_blks(blks, 0, al_len(blks), acc))(xa_air_fn_blocks(fn))
+            if al_truthy(live)
+            else acc
+        ))
+
 # local
 def xa_air_opt_ll_round(fns, data_kinds):
-    cnts = xa_air_opt_ll_cnt_fns(fns, {})
+    ref_m = xa_air_r7m_ref_fns(fns, {})
+    cnts = xa_air_opt_ll_cnt_live_fns(fns, ref_m, {})
     cands = xa_air_opt_ll_build_cands(fns, data_kinds, cnts, {})
     if al_num_eq(al_len(cands), 0):
         return fns
     else:
         return xa_air_opt_ll_map_fns(fns, cands, None)
 
-# Public `-O2` pure leaf-loop inlining + mutual-tailcall trampoline fusion pass.
 def xa_air_opt_h_inline_leaf_loops_fns(fns, data_kinds):
     f1 = xa_air_opt_ll_round(fns, data_kinds)
     f2 = (fns if al_eq(f1, fns) else xa_air_opt_ll_round(f1, data_kinds))

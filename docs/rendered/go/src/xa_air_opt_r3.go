@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 297 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 298 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2867,8 +2867,11 @@ func xaAirR3lpElemSz(fs any, tyS any) int64 {
 	}
 }
 
+// Optional inductive `l1` map (`var -> (len-is L)`) proven solely via entry facts + header-safe `lp-m` ret0 calls + phis.
+// By strong induction on execution step `t`, verifying every store in `fn` lies strictly in `[11, 11+L*esz)` under `l1`
+// proves zero headers are ever mutated, establishing `len(v) == L` for all `v in l1` at every step `t`!
 // local
-func xaAirR3lpHdrSafeOpP(op any, as any, vt any, nnM any) any {
+func xaAirR3lpHdrSafeOpP(op any, as any, vt any, nnM any, l1 any, m8 any) any {
 	if (alTruthy(xaAirR3dsPureOpP(op)) ||
 		alEqual(op, "l.fadd") ||
 		alEqual(op, "l.fsub") ||
@@ -2882,6 +2885,7 @@ func xaAirR3lpHdrSafeOpP(op any, as any, vt any, nnM any) any {
 		alEqual(op, "l.udiv") ||
 		alEqual(op, "l.urem") ||
 		alEqual(op, "l.umulh") ||
+		alEqual(op, "l.shr") ||
 		alEqual(op, "l.lshr") ||
 		alEqual(op, "l.fneg") ||
 		alEqual(op, "l.fabs") ||
@@ -2926,12 +2930,17 @@ func xaAirR3lpHdrSafeOpP(op any, as any, vt any, nnM any) any {
 										xaAirR3lpConstInBaseP(base, k, vt),
 										func() any {
 											return alOr(
-												alHas(nnM, xaAirR3lpPairKey(base, alCat("i:", alStr(k)))),
+												xaAirR6R3lpL1InBaseP(base, k, l1),
 												func() any {
-													return func() any {
-														ml := alGet(nnM, alCat("ml:", base))
-														return ((!(ml == nil)) && (k < ml))
-													}()
+													return alOr(
+														alHas(nnM, xaAirR3lpPairKey(base, alCat("i:", alStr(k)))),
+														func() any {
+															return func() any {
+																ml := alGet(nnM, alCat("ml:", base))
+																return ((!(ml == nil)) && (k < ml))
+															}()
+														},
+													)
 												},
 											)
 										},
@@ -2971,7 +2980,7 @@ func xaAirR3lpHdrSafeOpP(op any, as any, vt any, nnM any) any {
 											if (c == 0) {
 												return xaAirR3lpIdxSafeP(base, nth(2, as), vt, nnM)
 											} else {
-												return xaAirR6R3lpStorexOffOk(base, nth(2, as), c, fs, nnM)
+												return xaAirR6R3lpStorexOffOk(base, nth(2, as), c, fs, nnM, l1, m8)
 											}
 										}()
 									},
@@ -2988,7 +2997,7 @@ func xaAirR3lpHdrSafeOpP(op any, as any, vt any, nnM any) any {
 }
 
 // local
-func xaAirR3lpInstsLenSafeP(iv []any, i int64, n int64, lpM any, vt any, nnM any) any {
+func xaAirR3lpInstsLenSafeP(iv []any, i int64, n int64, lpM any, vt any, nnM any, l1 any, m8 any) any {
 	if (i >= n) {
 		return true
 	} else {
@@ -2999,7 +3008,7 @@ func xaAirR3lpInstsLenSafeP(iv []any, i int64, n int64, lpM any, vt any, nnM any
 			if ((xaListLen(as) >= 2) &&
 				alEq(xaAirVOpTag(alHead(as)), alSym("imm-sym")) &&
 				alHas(lpM, alStr(xaAirVOpArg1(alHead(as))))) {
-				return xaAirR3lpInstsLenSafeP(iv, alWrap((i + 1)), n, lpM, vt, nnM)
+				return xaAirR3lpInstsLenSafeP(iv, alWrap((i + 1)), n, lpM, vt, nnM, l1, m8)
 			} else {
 				return nil
 			}
@@ -3007,9 +3016,9 @@ func xaAirR3lpInstsLenSafeP(iv []any, i int64, n int64, lpM any, vt any, nnM any
 			pairp(as) &&
 			alEq(xaAirVOpTag(alHead(as)), alSym("imm-sym")) &&
 			alTruthy(xaBeX64NoreturnRtP(alStr(xaAirVOpArg1(alHead(as)))))) {
-			return xaAirR3lpInstsLenSafeP(iv, alWrap((i + 1)), n, lpM, vt, nnM)
-		} else if alTruthy(xaAirR3lpHdrSafeOpP(op, as, vt, nnM)) {
-			return xaAirR3lpInstsLenSafeP(iv, alWrap((i + 1)), n, lpM, vt, nnM)
+			return xaAirR3lpInstsLenSafeP(iv, alWrap((i + 1)), n, lpM, vt, nnM, l1, m8)
+		} else if alTruthy(xaAirR3lpHdrSafeOpP(op, as, vt, nnM, l1, m8)) {
+			return xaAirR3lpInstsLenSafeP(iv, alWrap((i + 1)), n, lpM, vt, nnM, l1, m8)
 		} else {
 			return nil
 		}
@@ -3044,7 +3053,7 @@ func xaAirR3lpBrUltPair(cOp any, defM any, vt any) any {
 
 // `xa-air-r3lp-nn-edge` and `xa-air-r3lp-nn-add-ps` live in `src/xa_air_opt_r5.aln` (keeps `r3.aln` <= 3,000 LOC).
 // local
-func xaAirR3lpHdrDfs(wl any, blks []any, nb int64, kids any, idom any, pc any, defM any, lpM any, vt any) any {
+func xaAirR3lpHdrDfs(wl any, blks []any, nb int64, kids any, idom any, pc any, defM any, lpM any, vt any, l1 any, m8 any) any {
 	if (wl == nil) {
 		return true
 	} else {
@@ -3065,17 +3074,18 @@ func xaAirR3lpHdrDfs(wl any, blks []any, nb int64, kids any, idom any, pc any, d
 					defM,
 					vt,
 					nn0,
+					l1,
 				)
 			} else {
 				return nn0
 			}
 		}()
 		iv := xaAirBlkInsts(blk)
-		if (!(alTruthy(xaAirR3lpInstsLenSafeP(iv, 0, alLen(iv), lpM, vt, nn1)))) {
+		if (!(alTruthy(xaAirR3lpInstsLenSafeP(iv, 0, alLen(iv), lpM, vt, nn1, l1, m8)))) {
 			return nil
 		} else {
 			return xaAirR3lpHdrDfs(
-				xaAirR3lpHdrPush(alGet(kids, b), b, blks, pc, defM, vt, nn1, alTail(wl)),
+				xaAirR3lpHdrPush(alGet(kids, b), b, blks, pc, defM, vt, nn1, l1, alTail(wl)),
 				blks,
 				nb,
 				kids,
@@ -3084,25 +3094,25 @@ func xaAirR3lpHdrDfs(wl any, blks []any, nb int64, kids any, idom any, pc any, d
 				defM,
 				lpM,
 				vt,
+				l1,
+				m8,
 			)
 		}
 	}
 }
 
 // local
-func xaAirR3lpHdrPush(ks any, p int64, blks []any, pc any, defM any, vt any, nnM any, wl any) any {
+func xaAirR3lpHdrPush(ks any, p int64, blks []any, pc any, defM any, vt any, nnM any, l1 any, wl any) any {
 	if (ks == nil) {
 		return wl
 	} else {
 		k := alHead(ks)
-		nn1 := xaAirR3lpNnEdge(p, k, blks, pc, defM, vt, nnM)
-		return xaAirR3lpHdrPush(alTail(ks), p, blks, pc, defM, vt, nnM, alCons(alCons(k, nn1), wl))
+		nn1 := xaAirR3lpNnEdge(p, k, blks, pc, defM, vt, nnM, l1)
+		return xaAirR3lpHdrPush(alTail(ks), p, blks, pc, defM, vt, nnM, l1, alCons(alCons(k, nn1), wl))
 	}
 }
 
-// Verify every reachable block in `blks` (and zero unreachable blocks) obeys `xa-air-r3lp-insts-len-safe-p`.
-// local
-func xaAirR3lpFnHdrSafeP(fn any, blks []any, nb int64, lpM any) any {
+func xaAirR3lpFnHdrSafePEx(fn any, blks []any, nb int64, lpM any, l1 any) any {
 	bi := xaAirFnBlkidx(fn)
 	vt := xaAirFnValtbl(fn)
 	pri := xaAirOptBlksPri(blks, bi)
@@ -3114,8 +3124,26 @@ func xaAirR3lpFnHdrSafeP(fn any, blks []any, nb int64, lpM any) any {
 		pc := xaAirOptLDpPredCounts(blks, 0, nb, bi, map[any]any{})
 		kids := xaAirR3icBuildKids(1, nb, idom, map[any]any{})
 		defM := nth(0, xaAirR1ScanBlks(blks, 0, nb, map[any]any{}, map[any]any{}, map[any]any{}, map[any]any{}))
-		return xaAirR3lpHdrDfs([]any{alCons(0, map[any]any{})}, blks, nb, kids, idom, pc, defM, lpM, vt)
+		m8M := xaAirR6R3lpCollectM8(blks, nb, defM, vt)
+		return xaAirR3lpHdrDfs(
+			[]any{alCons(0, map[any]any{})},
+			blks,
+			nb,
+			kids,
+			idom,
+			pc,
+			defM,
+			lpM,
+			vt,
+			l1,
+			m8M,
+		)
 	}
+}
+
+// local
+func xaAirR3lpFnHdrSafeP(fn any, blks []any, nb int64, lpM any) any {
+	return xaAirR3lpFnHdrSafePEx(fn, blks, nb, lpM, nil)
 }
 
 // Seed `eqm` with `p0nm` + dsts of direct calls to `lp-m` functions whose arg 0 is in `eqm`, plus phis of `eqm`.

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 228 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -4326,10 +4326,51 @@ function xaAirR2jBindParams(ps, args, sm) {
   }
 }
 
+/**
+ * Preserve `handler`, `loop-header`, `lv-avx2`, `lv-wdisp`, `pwf-cold`, `cold` (unless `cur-cold`), and `lv-wfh`
+ * whenever the function has any `lv-wdisp` ACR-revocable dispatch block; allow benign unrolled metadata attrs.
+ */
+// local
+function xaAirR2jAttrsOkP(tat, curCold, hasWdisp) {
+  if ((tat === null)) {
+    return true;
+  } else if (al_truthy((() => {
+    const s = al_str((pairp(head(tat)) ? head(head(tat)) : head(tat)));
+    return (
+      al_equal(s, "r3wg-done")
+        ? true
+        : (
+          al_equal(s, "lv-bce-fh")
+            ? true
+            : al_or(
+              (al_truthy(curCold) ? al_equal(s, "cold") : null),
+              () => (al_bool((!al_truthy(hasWdisp))) && al_equal(s, "lv-wfh"))
+            )
+        )
+    );
+  })())) {
+    return xaAirR2jAttrsOkP(tail(tat), curCold, hasWdisp);
+  } else {
+    return null;
+  }
+}
+
+// local
+/** @param {readonly unknown[]} blocks @param {bigint} b @param {bigint} nb */
+function xaAirR2jHasWdispP(blocks, b, nb) {
+  if ((b >= nb)) {
+    return null;
+  } else if (al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(al_vec_ref(blocks, b)), "lv-wdisp"))) {
+    return true;
+  } else {
+    return xaAirR2jHasWdispP(blocks, al_wrap((b + 1n)), nb);
+  }
+}
+
 /** Find a single-pred jump target `tid` safe to merge into `b`, preserving target block attributes (`lv-avx2`, `cold`, etc.). */
 // local
 /** @param {readonly unknown[]} blocks @param {bigint} b @param {bigint} nb @param {bigint} maxBi */
-function xaAirR2jFind(blocks, b, nb, blkidx, predCnt, instTgts, frefs, maxBi) {
+function xaAirR2jFind(blocks, b, nb, blkidx, predCnt, instTgts, frefs, maxBi, hasWdisp) {
   if ((b >= nb)) {
     return null;
   } else {
@@ -4338,7 +4379,7 @@ function xaAirR2jFind(blocks, b, nb, blkidx, predCnt, instTgts, frefs, maxBi) {
     if (((tm === null) ||
       (!(al_equal(al_str(xaAirTermOp(tm)), "jump"))) ||
       (!(xaAirTermAttrs(tm) === null)))) {
-      return xaAirR2jFind(blocks, al_wrap((b + 1n)), nb, blkidx, predCnt, instTgts, frefs, maxBi);
+      return xaAirR2jFind(blocks, al_wrap((b + 1n)), nb, blkidx, predCnt, instTgts, frefs, maxBi, hasWdisp);
     } else {
       const tas = xaAirTermArgs(tm);
       const bref = (
@@ -4353,17 +4394,17 @@ function xaAirR2jFind(blocks, b, nb, blkidx, predCnt, instTgts, frefs, maxBi) {
         (tid === b) ||
         (!(al_equal((predCnt.get(tid) ?? null), 1n))) ||
         instTgts.has(tnm))) {
-        return xaAirR2jFind(blocks, al_wrap((b + 1n)), nb, blkidx, predCnt, instTgts, frefs, maxBi);
+        return xaAirR2jFind(blocks, al_wrap((b + 1n)), nb, blkidx, predCnt, instTgts, frefs, maxBi, hasWdisp);
       } else {
         const tblk = al_vec_ref(blocks, tid);
         const tat = xaAirBlkAttrs(tblk);
         const tps = xaAirBlkParams(tblk);
-        if (((!(al_truthy(xaAirOptLScMergeAttrsOkP(tat, xaAirVHasAttrP(xaAirBlkAttrs(blk), "cold"))))) ||
+        if (((!(al_truthy(xaAirR2jAttrsOkP(tat, xaAirVHasAttrP(xaAirBlkAttrs(blk), "cold"), hasWdisp)))) ||
           al_truthy(xaAirOptLScStartsPinnedP(xaAirBlkInsts(tblk))) ||
           ((maxBi >= 0n) && (al_len(xaAirBlkInsts(tblk)) > maxBi)) ||
           (!(xaListLen(tps) === xaListLen(nth(2n, bref)))) ||
           (!(al_truthy(xaAirR2NoFrefsP(mapKeys(xaAirOptLoopDset(tps, new Map())), frefs)))))) {
-          return xaAirR2jFind(blocks, al_wrap((b + 1n)), nb, blkidx, predCnt, instTgts, frefs, maxBi);
+          return xaAirR2jFind(blocks, al_wrap((b + 1n)), nb, blkidx, predCnt, instTgts, frefs, maxBi, hasWdisp);
         } else {
           return [b, tid, nth(2n, bref)];
         }
@@ -4416,7 +4457,8 @@ function xaAirR2jLoopEx(fn, rem, maxBi) {
       const predCnt = xaAirOptLDpPredCounts(blocks, 0n, nb, blkidx, new Map());
       const instTgts = xaAirDbpInstTgtsBlks(blocks, 0n, nb, new Map());
       const frefs = xaAirUivFactRefs(fn, blocks, 0n, nb, xaAirDbpMarkPfacts(xaAirFnParams(fn), new Map()));
-      const hit = xaAirR2jFind(blocks, 0n, nb, blkidx, predCnt, instTgts, frefs, maxBi);
+      const hasWdisp = xaAirR2jHasWdispP(blocks, 0n, nb);
+      const hit = xaAirR2jFind(blocks, 0n, nb, blkidx, predCnt, instTgts, frefs, maxBi, hasWdisp);
       if ((hit === null)) {
         return fn;
       } else {

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 244 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 247 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -497,7 +497,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_air_opt_ll_sb_selftest(auto acc);
 [[nodiscard]] AlVal xa_air_opt_ll_ren_ps(auto ps, auto pfx, auto vren);
 [[nodiscard]] AlVal xa_air_opt_ll_ren_is(std::vector<AlVal> insts, int64_t i, int64_t n, auto pfx, auto vren);
-[[nodiscard]] AlVal xa_air_opt_ll_find_inst(std::vector<AlVal> insts, int64_t i, int64_t n, int64_t b, auto caller_nm, std::vector<AlVal> blocks, auto valtbl, auto cands, int64_t budget, int64_t nb);
+[[nodiscard]] AlVal xa_air_opt_ll_find_inst(std::vector<AlVal> insts, int64_t i, int64_t n, int64_t b, auto caller_nm, int64_t ceff, std::vector<AlVal> blocks, auto valtbl, auto cands, int64_t budget, int64_t nb);
 [[nodiscard]] AlVal xa_air_opt_h_inline_leaf_loops_fns(auto fns, auto data_kinds);
 [[nodiscard]] AlVal xa_air_opt_sb_reads_insts_p(std::vector<AlVal> insts, int64_t i, int64_t n, auto def_set);
 [[nodiscard]] AlVal xa_air_opt_sb_reads_ops_p(auto ops, auto def_set);
@@ -4113,65 +4113,39 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// True when runtime helper `rtn` is a pure read-only scalar/typed-vector op lowered unboxed in H2L (safe to inline
-/// inside a single-caller pure leaf loop without introducing stores, escapes, or non-leaf calls).
 // local
 [[nodiscard]] AlVal xa_air_opt_ll_pure_rt_p(auto rtn) {
-  return (al_equal(rtn, "rt_b_f64_vec_ref") ||
-    al_equal(rtn, "rt_b_f32_vec_ref") ||
-    al_equal(rtn, "rt_b_i64_vec_ref") ||
+  return (al_equal(rtn, "rt_b_i64_vec_ref") ||
     al_equal(rtn, "rt_b_i32_vec_ref") ||
-    al_equal(rtn, "rt_b_u8_vec_ref") ||
-    al_equal(rtn, "rt_b_f64_vec_len") ||
-    al_equal(rtn, "rt_b_f32_vec_len") ||
+    al_equal(rtn, "rt_b_i64_vec_set") ||
+    al_equal(rtn, "rt_b_i32_vec_set") ||
+    al_equal(rtn, "rt_fbip_i64_vec_set") ||
+    al_equal(rtn, "rt_fbip_i32_vec_set") ||
     al_equal(rtn, "rt_b_i64_vec_len") ||
-    al_equal(rtn, "rt_b_i32_vec_len") ||
-    al_equal(rtn, "rt_b_u8_vec_len") ||
-    al_equal(rtn, "rt_b_f64_add") ||
-    al_equal(rtn, "rt_b_f64_sub") ||
-    al_equal(rtn, "rt_b_f64_mul") ||
-    al_equal(rtn, "rt_b_f64_div") ||
-    al_equal(rtn, "rt_b_f64_neg") ||
-    al_equal(rtn, "rt_b_f64_abs") ||
-    al_equal(rtn, "rt_b_f64_sqrt") ||
-    al_equal(rtn, "rt_b_f64_min") ||
-    al_equal(rtn, "rt_b_f64_max") ||
-    al_equal(rtn, "rt_b_f64_lt") ||
-    al_equal(rtn, "rt_b_f64_le") ||
-    al_equal(rtn, "rt_b_f64_gt") ||
-    al_equal(rtn, "rt_b_f64_ge") ||
-    al_equal(rtn, "rt_b_f64_eq"));
+    al_equal(rtn, "rt_b_i32_vec_len"));
 }
 
-/// True when instruction `ins` is pure read-only leaf AIR-H (single-caller leaf loops also admit unboxed f64/typed-vec ops).
+/// True when instruction `ins` is pure read-only leaf AIR-H (under `-O2` without `keep-frames`, single-caller leaf
+/// loops also admit integer typed-vector ref/set/len primitive ops without `unique`/`consuming`/`ret-guard`/`caps`).
 // local
-[[nodiscard]] AlVal xa_air_opt_ll_inst_ok_p(auto ins, auto valtbl, auto data_kinds, auto cname, auto single_p) {
+[[nodiscard]] AlVal xa_air_opt_ll_inst_ok_p(auto ins, auto valtbl, auto data_kinds, auto cname, auto vec_ok) {
   const auto op = xa_air_opt_licm_opstr(xa_air_inst_op(ins));
   const auto info = xa_air_op_info(op);
   const auto as = xa_air_inst_args(ins);
+  const auto at = xa_air_inst_attrs(ins);
   const auto s_f64_ok = al_and(
-    single_p,
+    vec_ok,
     [&]() -> AlVal {
-      return al_or(
-        al_equal(op, "h.f64.box"),
+      return al_and(
+        al_equal(op, "call.rt"),
         [&]() -> AlVal {
-          return al_or(
-            al_equal(op, "h.f64.unbox"),
+          return al_and(
+            al_is_pair(as),
             [&]() -> AlVal {
               return al_and(
-                al_equal(op, "call.rt"),
+                al_eq(xa_air_v_op_tag(al_head(as)), al_sym("imm-sym")),
                 [&]() -> AlVal {
-                  return al_and(
-                    al_is_pair(as),
-                    [&]() -> AlVal {
-                      return al_and(
-                        al_eq(xa_air_v_op_tag(al_head(as)), al_sym("imm-sym")),
-                        [&]() -> AlVal {
-                          return xa_air_opt_ll_pure_rt_p(al_str(xa_air_v_op_arg1(al_head(as))));
-                        }
-                      );
-                    }
-                  );
+                  return xa_air_opt_ll_pure_rt_p(al_str(xa_air_v_op_arg1(al_head(as))));
                 }
               );
             }
@@ -4189,12 +4163,42 @@ template <typename C> inline auto al_reverse(const C& xs) {
             (!al_truthy(xa_air_v_is_consuming_p(ins))),
             [&]() -> AlVal {
               return al_and(
-                (!(al_truthy(xa_air_v_has_fact_p(xa_air_inst_facts(ins), "unique")))),
+                (!(al_truthy(xa_air_v_has_attr_p(at, "ret-guard")))),
                 [&]() -> AlVal {
                   return al_and(
-                    (!(al_truthy(xa_air_opt_h_inline_dsts_unique_p(xa_air_inst_dsts(ins), valtbl)))),
+                    (!(al_truthy(xa_air_v_has_attr_p(at, "handler")))),
                     [&]() -> AlVal {
-                      return xa_air_opt_h_inline_data_ok_p(as, data_kinds);
+                      return al_and(
+                        (!(al_truthy(xa_air_v_has_attr_p(at, "noinline")))),
+                        [&]() -> AlVal {
+                          return al_and(
+                            (!(al_truthy(xa_air_v_has_attr_p(at, "caps")))),
+                            [&]() -> AlVal {
+                              return al_and(
+                                (!(al_truthy(xa_air_v_has_attr_p(at, "safepoint")))),
+                                [&]() -> AlVal {
+                                  return al_and(
+                                    al_is_null(xa_air_v_get_attr(at, "cap")),
+                                    [&]() -> AlVal {
+                                      return al_and(
+                                        (!(al_truthy(xa_air_v_has_fact_p(xa_air_inst_facts(ins), "unique")))),
+                                        [&]() -> AlVal {
+                                          return al_and(
+                                            (!(al_truthy(xa_air_opt_h_inline_dsts_unique_p(xa_air_inst_dsts(ins), valtbl)))),
+                                            [&]() -> AlVal {
+                                              return xa_air_opt_h_inline_data_ok_p(as, data_kinds);
+                                            }
+                                          );
+                                        }
+                                      );
+                                    }
+                                  );
+                                }
+                              );
+                            }
+                          );
+                        }
+                      );
                     }
                   );
                 }
@@ -4455,7 +4459,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Counts direct calls across all functions in `fns`.
 [[nodiscard]] AlVal xa_air_opt_ll_cnt_fns(auto fns, auto acc) {
   if (al_is_null(fns)) {
     return acc;
@@ -4464,6 +4467,22 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return xa_air_opt_ll_cnt_fns(
       al_tail(fns),
       xa_air_opt_ll_cnt_blks(blks, int64_t{0}, al_len(blks), acc)
+    );
+  }
+}
+
+// local
+[[nodiscard]] AlVal xa_air_opt_ll_one_lh_p(std::vector<AlVal> blocks, int64_t b, int64_t nb, int64_t cnt) {
+  if (cnt > int64_t{1}) {
+    return nullptr;
+  } else if (b >= nb) {
+    return true;
+  } else {
+    return xa_air_opt_ll_one_lh_p(
+      blocks,
+      al_fx_add(b, int64_t{1}),
+      nb,
+      al_if(al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blocks, b)), "loop-header")), [&]() { return al_fx_add(cnt, int64_t{1}); }, [&]() { return cnt; })
     );
   }
 }
@@ -4494,6 +4513,15 @@ template <typename C> inline auto al_reverse(const C& xs) {
         return xa_air_v_has_attr_p(attrs, "wasm-compact");
       }
     );
+    const auto single_p = ((sites == int64_t{1}) &&
+      (!(al_truthy(xa_air_v_has_attr_p(attrs, "entry")))) &&
+      (!(al_truthy(xa_air_v_has_attr_p(attrs, "ffi-export")))));
+    const auto vec_ok = al_and(
+      single_p,
+      [&]() -> AlVal {
+        return (al_is_null(al_get(data_kinds, al_sym("keep-frames"))) && (!al_truthy(size_p)));
+      }
+    );
     const auto ok0 = al_and(
       xa_air_opt_licm_tag_p(attrs, "loop-opt"),
       [&]() -> AlVal {
@@ -4513,13 +4541,22 @@ template <typename C> inline auto al_reverse(const C& xs) {
                           (nb >= int64_t{2}),
                           [&]() -> AlVal {
                             return al_and(
-                              (nb <= int64_t{8}),
+                              (nb <= ((al_truthy(single_p) && al_truthy(vec_ok)) ? int64_t{14} : int64_t{8})),
                               [&]() -> AlVal {
                                 return al_and(
                                   (al_truthy(size_p) ? (sites == int64_t{1}) : (sites >= int64_t{1})),
                                   [&]() -> AlVal {
-                                    return ((xa_list_len(xa_air_blk_params(al_at_c<0>(blocks))) == xa_list_len(xa_air_fn_params(fn))) &&
-                                      (!(al_truthy(xa_air_opt_h_inline_acyclic_p(blocks, xa_air_fn_blkidx(fn))))));
+                                    return al_and(
+                                      (xa_list_len(xa_air_blk_params(al_at_c<0>(blocks))) == xa_list_len(xa_air_fn_params(fn))),
+                                      [&]() -> AlVal {
+                                        return al_and(
+                                          xa_air_opt_ll_one_lh_p(blocks, int64_t{0}, nb, int64_t{0}),
+                                          [&]() -> AlVal {
+                                            return (!(al_truthy(xa_air_opt_h_inline_acyclic_p(blocks, xa_air_fn_blkidx(fn)))));
+                                          }
+                                        );
+                                      }
+                                    );
                                   }
                                 );
                               }
@@ -4536,9 +4573,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
         );
       }
     );
-    const auto single_p = ((sites == int64_t{1}) &&
-      (!(al_truthy(xa_air_v_has_attr_p(attrs, "entry")))) &&
-      (!(al_truthy(xa_air_v_has_attr_p(attrs, "ffi-export")))));
     const auto ni = [&]() -> AlVal {
       if (al_truthy(ok0)) {
         return xa_air_opt_ll_blks_ok(
@@ -4549,10 +4583,20 @@ template <typename C> inline auto al_reverse(const C& xs) {
           xa_air_fn_blkidx(fn),
           al_put(data_kinds, al_sym("trap-ok"), true),
           nm,
-          nullptr,
+          vec_ok,
           int64_t{0},
           int64_t{0},
-          (al_truthy(single_p) ? int64_t{24} : int64_t{16})
+          [&]() -> AlVal {
+            if (al_truthy(single_p)) {
+              if (al_truthy(vec_ok)) {
+                return int64_t{32};
+              } else {
+                return int64_t{24};
+              }
+            } else {
+              return int64_t{16};
+            }
+          }()
         );
       } else {
         return int64_t{-1};
@@ -4916,10 +4960,25 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// Enforce effect-mask subsumption when inlining a callee with write/alloc/move/hp bits (bits 2|4|8|16 = 30):
+/// every effect bit of `cfn` must already be present in the caller's effect mask `ceff` (which also runs `ll-merge-eff`).
+// local
+[[nodiscard]] AlVal xa_air_opt_ll_eff_ok_p(auto cfn, int64_t ceff) {
+  const auto e = [&]() -> AlVal {
+    const auto v = xa_air_fn_effects(cfn);
+    if (al_is_int(v)) {
+      return v;
+    } else {
+      return int64_t{0};
+    }
+  }();
+  return (((e & int64_t{30}) == int64_t{0}) || ((e & ceff) == e));
+}
+
 /// Finds the first eligible leaf-loop call or tailcall in block `b`'s instructions/terminator.
 /// Returns `('call b idx callee-fn ninsts)` or `('tc b -1 callee-fn ninsts)` or nil.
 // local
-[[nodiscard]] AlVal xa_air_opt_ll_find_in_blk(int64_t b, auto caller_nm, auto caller_rets, std::vector<AlVal> blocks, auto valtbl, auto cands, int64_t budget, int64_t nb) {
+[[nodiscard]] AlVal xa_air_opt_ll_find_in_blk(int64_t b, auto caller_nm, auto caller_rets, int64_t ceff, std::vector<AlVal> blocks, auto valtbl, auto cands, int64_t budget, int64_t nb) {
   const auto blk = al_vec_ref(blocks, b);
   const auto insts = xa_air_blk_insts(blk);
   const auto hit = xa_air_opt_ll_find_inst(
@@ -4928,6 +4987,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     al_len(insts),
     b,
     caller_nm,
+    ceff,
     blocks,
     valtbl,
     cands,
@@ -4950,6 +5010,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         const auto cent = al_if(al_equal(cnm, caller_nm), [&]() { return nullptr; }, [&]() { return al_get(cands, cnm); });
         if ((!al_is_null(cent)) &&
           (al_tail(cent) <= budget) &&
+          al_truthy(xa_air_opt_ll_eff_ok_p(al_head(cent), ceff)) &&
           (al_fx_add(nb, al_len(xa_air_fn_blocks(al_head(cent)))) <= int64_t{220}) &&
           al_equal(caller_rets, xa_air_fn_rets(al_head(cent))) &&
           al_truthy(xa_air_opt_ll_args_ok_p(al_tail(tas), xa_air_fn_params(al_head(cent)), valtbl, blocks))) {
@@ -4966,7 +5027,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 
 /// Scans `insts[i..n)` of block `b` for an eligible leaf-loop `call`/`call.u`.
 // local
-[[nodiscard]] AlVal xa_air_opt_ll_find_inst(std::vector<AlVal> insts, int64_t i, int64_t n, int64_t b, auto caller_nm, std::vector<AlVal> blocks, auto valtbl, auto cands, int64_t budget, int64_t nb) {
+[[nodiscard]] AlVal xa_air_opt_ll_find_inst(std::vector<AlVal> insts, int64_t i, int64_t n, int64_t b, auto caller_nm, int64_t ceff, std::vector<AlVal> blocks, auto valtbl, auto cands, int64_t budget, int64_t nb) {
   if (i >= n) {
     return nullptr;
   } else {
@@ -4987,6 +5048,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       const auto cblks = al_if(al_is_null(cfn), [&]() { return nullptr; }, [&]() { return xa_air_fn_blocks(cfn); });
       if ((!al_is_null(cfn)) &&
         (al_tail(cent) <= budget) &&
+        al_truthy(xa_air_opt_ll_eff_ok_p(cfn, ceff)) &&
         (al_fx_add(nb, al_fx_add(al_len(cblks), int64_t{1})) <= int64_t{220}) &&
         al_truthy(xa_air_opt_h_inline_dsts_match_p(ds, xa_air_fn_rets(cfn))) &&
         al_truthy(xa_air_opt_ll_params_ok_p(
@@ -5014,6 +5076,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           n,
           b,
           caller_nm,
+          ceff,
           blocks,
           valtbl,
           cands,
@@ -5028,6 +5091,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         n,
         b,
         caller_nm,
+        ceff,
         blocks,
         valtbl,
         cands,
@@ -5040,11 +5104,21 @@ template <typename C> inline auto al_reverse(const C& xs) {
 
 /// Finds the first eligible leaf-loop call site across blocks `b..nb-1`.
 // local
-[[nodiscard]] AlVal xa_air_opt_ll_find_site(int64_t b, int64_t nb, auto caller_nm, auto caller_rets, std::vector<AlVal> blocks, auto valtbl, auto cands, int64_t budget) {
+[[nodiscard]] AlVal xa_air_opt_ll_find_site(int64_t b, int64_t nb, auto caller_nm, auto caller_rets, int64_t ceff, std::vector<AlVal> blocks, auto valtbl, auto cands, int64_t budget) {
   if (b >= nb) {
     return nullptr;
   } else {
-    const auto hit = xa_air_opt_ll_find_in_blk(b, caller_nm, caller_rets, blocks, valtbl, cands, budget, nb);
+    const auto hit = xa_air_opt_ll_find_in_blk(
+      b,
+      caller_nm,
+      caller_rets,
+      ceff,
+      blocks,
+      valtbl,
+      cands,
+      budget,
+      nb
+    );
     if (!al_is_null(hit)) {
       return hit;
     } else {
@@ -5053,6 +5127,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         nb,
         caller_nm,
         caller_rets,
+        ceff,
         blocks,
         valtbl,
         cands,
@@ -5202,10 +5277,17 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Inlines up to `rem` pure leaf-loop call sites into `fn` within the caller instruction budget.
 [[nodiscard]] AlVal xa_air_opt_ll_fn_loop(auto fn, auto cands, int64_t rem, int64_t budget) {
   const auto blocks = xa_air_fn_blocks(fn);
   const auto nb = al_len(blocks);
+  const auto ceff = [&]() -> AlVal {
+    const auto v = xa_air_fn_effects(fn);
+    if (al_is_int(v)) {
+      return v;
+    } else {
+      return int64_t{0};
+    }
+  }();
   if ((rem <= int64_t{0}) || (budget <= int64_t{0}) || (nb > int64_t{190})) {
     return fn;
   } else {
@@ -5214,6 +5296,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       nb,
       xa_air_fn_name(fn),
       xa_air_fn_rets(fn),
+      ceff,
       blocks,
       xa_air_fn_valtbl(fn),
       cands,
@@ -5232,7 +5315,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Applies leaf-loop inlining across all `-O2` (`loop-opt`) functions in `fns`.
 [[nodiscard]] AlVal xa_air_opt_ll_map_fns(auto fns, auto cands, auto acc) {
   if (al_is_null(fns)) {
     return al_reverse(acc);
@@ -5244,6 +5326,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
       if (al_truthy(xa_air_opt_licm_tag_p(attrs, "loop-opt")) &&
         (!al_truthy(xa_air_ipa_top_init_p(fn))) &&
         (!(al_truthy(xa_air_v_has_attr_p(attrs, "wproof-body")))) &&
+        (!(al_truthy(xa_air_v_has_attr_p(attrs, "pure")))) &&
+        (!(al_truthy(xa_air_v_has_attr_p(attrs, "noalloc")))) &&
+        (!(al_truthy(xa_air_v_has_attr_p(attrs, "total")))) &&
         (!(al_truthy(xa_air_opt_has_handler_p(blocks, int64_t{0}, al_len(blocks)))))) {
         return xa_air_opt_ll_fn_loop(fn, cands, int64_t{8}, int64_t{140});
       } else {
@@ -5254,10 +5339,51 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Runs one round of tiny pure leaf-loop inlining over `fns`.
+/// Count direct calls across live functions (including any closure/fn-ref `imm-sym` referenced function!).
+// local
+[[nodiscard]] AlVal xa_air_opt_ll_cnt_live_fns(auto fns, auto ref_m, auto acc) {
+  if (al_is_null(fns)) {
+    return acc;
+  } else {
+    const auto fn = al_head(fns);
+    const auto nm = xa_air_fn_name(fn);
+    const auto at = xa_air_fn_attrs(fn);
+    const auto live = al_or(
+      al_has(ref_m, nm),
+      [&]() -> AlVal {
+        return al_or(
+          xa_air_v_has_attr_p(at, "entry"),
+          [&]() -> AlVal {
+            return al_or(
+              xa_air_v_has_attr_p(at, "ffi-export"),
+              [&]() -> AlVal {
+                return ((!(al_truthy(xa_air_v_has_attr_p(at, "mod-local")))) &&
+                  (!(al_truthy(xa_air_v_has_attr_p(at, "closed-world")))));
+              }
+            );
+          }
+        );
+      }
+    );
+    return xa_air_opt_ll_cnt_live_fns(
+      al_tail(fns),
+      ref_m,
+      [&]() -> AlVal {
+        if (al_truthy(live)) {
+          const auto blks = xa_air_fn_blocks(fn);
+          return xa_air_opt_ll_cnt_blks(blks, int64_t{0}, al_len(blks), acc);
+        } else {
+          return acc;
+        }
+      }()
+    );
+  }
+}
+
 // local
 [[nodiscard]] AlVal xa_air_opt_ll_round(auto fns, auto data_kinds) {
-  const auto cnts = xa_air_opt_ll_cnt_fns(fns, AlMap{});
+  const auto ref_m = xa_air_r7m_ref_fns(fns, AlMap{});
+  const auto cnts = xa_air_opt_ll_cnt_live_fns(fns, ref_m, AlMap{});
   const auto cands = xa_air_opt_ll_build_cands(fns, data_kinds, cnts, AlMap{});
   if (al_len(cands) == int64_t{0}) {
     return fns;
@@ -5266,7 +5392,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Public `-O2` pure leaf-loop inlining + mutual-tailcall trampoline fusion pass.
 [[nodiscard]] AlVal xa_air_opt_h_inline_leaf_loops_fns(auto fns, auto data_kinds) {
   const auto f1 = xa_air_opt_ll_round(fns, data_kinds);
   const auto f2 = al_if(al_eq(f1, fns), [&]() { return fns; }, [&]() { return xa_air_opt_ll_round(f1, data_kinds); });

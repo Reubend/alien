@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 228 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 
 #include <any>
@@ -5381,9 +5381,51 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+/// Preserve `handler`, `loop-header`, `lv-avx2`, `lv-wdisp`, `pwf-cold`, `cold` (unless `cur-cold`), and `lv-wfh`
+/// whenever the function has any `lv-wdisp` ACR-revocable dispatch block; allow benign unrolled metadata attrs.
+// local
+[[nodiscard]] AlVal xa_air_r2j_attrs_ok_p(auto tat, auto cur_cold, auto has_wdisp) {
+  if (al_is_null(tat)) {
+    return true;
+  } else if (al_truthy([&]() -> AlVal {
+    const auto s = al_str(al_if(al_is_pair(al_head(tat)), [&]() { return al_head(al_head(tat)); }, [&]() { return al_head(tat); }));
+    return al_or(
+      al_equal(s, "r3wg-done"),
+      [&]() -> AlVal {
+        return al_or(
+          al_equal(s, "lv-bce-fh"),
+          [&]() -> AlVal {
+            return al_or(
+              al_and(cur_cold, [&]() -> AlVal { return al_equal(s, "cold"); }),
+              [&]() -> AlVal {
+                return ((!al_truthy(has_wdisp)) && al_equal(s, "lv-wfh"));
+              }
+            );
+          }
+        );
+      }
+    );
+  }())) {
+    return xa_air_r2j_attrs_ok_p(al_tail(tat), cur_cold, has_wdisp);
+  } else {
+    return nullptr;
+  }
+}
+
+// local
+[[nodiscard]] AlVal xa_air_r2j_has_wdisp_p(std::vector<AlVal> blocks, int64_t b, int64_t nb) {
+  if (b >= nb) {
+    return nullptr;
+  } else if (al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blocks, b)), "lv-wdisp"))) {
+    return true;
+  } else {
+    return xa_air_r2j_has_wdisp_p(blocks, al_fx_add(b, int64_t{1}), nb);
+  }
+}
+
 /// Find a single-pred jump target `tid` safe to merge into `b`, preserving target block attributes (`lv-avx2`, `cold`, etc.).
 // local
-[[nodiscard]] AlVal xa_air_r2j_find(std::vector<AlVal> blocks, int64_t b, int64_t nb, auto blkidx, auto pred_cnt, auto inst_tgts, auto frefs, int64_t max_bi) {
+[[nodiscard]] AlVal xa_air_r2j_find(std::vector<AlVal> blocks, int64_t b, int64_t nb, auto blkidx, auto pred_cnt, auto inst_tgts, auto frefs, int64_t max_bi, auto has_wdisp) {
   if (b >= nb) {
     return nullptr;
   } else {
@@ -5400,7 +5442,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         pred_cnt,
         inst_tgts,
         frefs,
-        max_bi
+        max_bi,
+        has_wdisp
       );
     } else {
       const auto tas = xa_air_term_args(tm);
@@ -5428,15 +5471,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           pred_cnt,
           inst_tgts,
           frefs,
-          max_bi
+          max_bi,
+          has_wdisp
         );
       } else {
         const auto tblk = al_vec_ref(blocks, tid);
         const auto tat = xa_air_blk_attrs(tblk);
         const auto tps = xa_air_blk_params(tblk);
-        if ((!(al_truthy(xa_air_opt_l_sc_merge_attrs_ok_p(
+        if ((!(al_truthy(xa_air_r2j_attrs_ok_p(
             tat,
-            xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "cold")
+            xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "cold"),
+            has_wdisp
           )))) ||
           al_truthy(xa_air_opt_l_sc_starts_pinned_p(xa_air_blk_insts(tblk))) ||
           ((max_bi >= int64_t{0}) && (al_len(xa_air_blk_insts(tblk)) > max_bi)) ||
@@ -5450,7 +5495,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             pred_cnt,
             inst_tgts,
             frefs,
-            max_bi
+            max_bi,
+            has_wdisp
           );
         } else {
           return al_list(b, tid, al_nth(int64_t{2}, bref));
@@ -5516,7 +5562,18 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         nb,
         xa_air_dbp_mark_pfacts(xa_air_fn_params(fn), AlMap{})
       );
-      const auto hit = xa_air_r2j_find(blocks, int64_t{0}, nb, blkidx, pred_cnt, inst_tgts, frefs, max_bi);
+      const auto has_wdisp = xa_air_r2j_has_wdisp_p(blocks, int64_t{0}, nb);
+      const auto hit = xa_air_r2j_find(
+        blocks,
+        int64_t{0},
+        nb,
+        blkidx,
+        pred_cnt,
+        inst_tgts,
+        frefs,
+        max_bi,
+        has_wdisp
+      );
       if (al_is_null(hit)) {
         return fn;
       } else {

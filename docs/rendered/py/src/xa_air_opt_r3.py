@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 297 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 298 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2257,8 +2257,11 @@ def xa_air_r3lp_elem_sz(fs, ty_s) -> int:
     else:
         return -1
 
+# Optional inductive `l1` map (`var -> (len-is L)`) proven solely via entry facts + header-safe `lp-m` ret0 calls + phis.
+# By strong induction on execution step `t`, verifying every store in `fn` lies strictly in `[11, 11+L*esz)` under `l1`
+# proves zero headers are ever mutated, establishing `len(v) == L` for all `v in l1` at every step `t`!
 # local
-def xa_air_r3lp_hdr_safe_op_p(op, as_, vt, nn_m):
+def xa_air_r3lp_hdr_safe_op_p(op, as_, vt, nn_m, l1, m8):
     if (al_truthy(xa_air_r3ds_pure_op_p(op)) or
         al_equal(op, "l.fadd") or
         al_equal(op, "l.fsub") or
@@ -2272,6 +2275,7 @@ def xa_air_r3lp_hdr_safe_op_p(op, as_, vt, nn_m):
         al_equal(op, "l.udiv") or
         al_equal(op, "l.urem") or
         al_equal(op, "l.umulh") or
+        al_equal(op, "l.shr") or
         al_equal(op, "l.lshr") or
         al_equal(op, "l.fneg") or
         al_equal(op, "l.fabs") or
@@ -2308,10 +2312,13 @@ def xa_air_r3lp_hdr_safe_op_p(op, as_, vt, nn_m):
                         lambda k:
                             al_or(
                                 xa_air_r3lp_const_in_base_p(base, k, vt),
-                                lambda: (
-                                    True
-                                    if (xa_air_r3lp_pair_key(base, ("i:" + str(k))) in nn_m)
-                                    else (lambda ml: (al_bool((not (ml is None))) and al_bool((k < ml))))(nn_m.get(("ml:" + base)))
+                                lambda: al_or(
+                                    xa_air_r6_r3lp_l1_in_base_p(base, k, l1),
+                                    lambda: (
+                                        True
+                                        if (xa_air_r3lp_pair_key(base, ("i:" + str(k))) in nn_m)
+                                        else (lambda ml: (al_bool((not (ml is None))) and al_bool((k < ml))))(nn_m.get(("ml:" + base)))
+                                    )
                                 )
                             )
                     )(al_div(al_wrap((d - 11)), esz))
@@ -2344,7 +2351,7 @@ def xa_air_r3lp_hdr_safe_op_p(op, as_, vt, nn_m):
                                 (
                                     xa_air_r3lp_idx_safe_p(base, nth(2, as_), vt, nn_m)
                                     if al_num_eq(c, 0)
-                                    else xa_air_r6_r3lp_storex_off_ok(base, nth(2, as_), c, fs, nn_m)
+                                    else xa_air_r6_r3lp_storex_off_ok(base, nth(2, as_), c, fs, nn_m, l1, m8)
                                 )
                         )(al_div(al_wrap((disp - 11)), esz))
                         if al_num_eq(al_wrap((disp - 11)), al_wrap((al_div(al_wrap((disp - 11)), esz) * esz)))
@@ -2363,7 +2370,7 @@ def xa_air_r3lp_hdr_safe_op_p(op, as_, vt, nn_m):
         return None
 
 # local
-def xa_air_r3lp_insts_len_safe_p(iv: list[Any], i: int, n: int, lp_m, vt, nn_m):
+def xa_air_r3lp_insts_len_safe_p(iv: list[Any], i: int, n: int, lp_m, vt, nn_m, l1, m8):
     if (i >= n):
         return True
     else:
@@ -2374,16 +2381,16 @@ def xa_air_r3lp_insts_len_safe_p(iv: list[Any], i: int, n: int, lp_m, vt, nn_m):
             if ((xa_list_len(as_) >= 2) and
                 al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) and
                 (str(xa_air_v_op_arg1(head(as_))) in lp_m)):
-                return xa_air_r3lp_insts_len_safe_p(iv, al_wrap((i + 1)), n, lp_m, vt, nn_m)
+                return xa_air_r3lp_insts_len_safe_p(iv, al_wrap((i + 1)), n, lp_m, vt, nn_m, l1, m8)
             else:
                 return None
         elif (al_equal(op, "call.rt") and
             pairp(as_) and
             al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) and
             al_truthy(xa_be_x64_noreturn_rt_p(str(xa_air_v_op_arg1(head(as_)))))):
-            return xa_air_r3lp_insts_len_safe_p(iv, al_wrap((i + 1)), n, lp_m, vt, nn_m)
-        elif al_truthy(xa_air_r3lp_hdr_safe_op_p(op, as_, vt, nn_m)):
-            return xa_air_r3lp_insts_len_safe_p(iv, al_wrap((i + 1)), n, lp_m, vt, nn_m)
+            return xa_air_r3lp_insts_len_safe_p(iv, al_wrap((i + 1)), n, lp_m, vt, nn_m, l1, m8)
+        elif al_truthy(xa_air_r3lp_hdr_safe_op_p(op, as_, vt, nn_m, l1, m8)):
+            return xa_air_r3lp_insts_len_safe_p(iv, al_wrap((i + 1)), n, lp_m, vt, nn_m, l1, m8)
         else:
             return None
 
@@ -2415,7 +2422,7 @@ def xa_air_r3lp_br_ult_pair(c_op, def_m, vt):
 
 # `xa-air-r3lp-nn-edge` and `xa-air-r3lp-nn-add-ps` live in `src/xa_air_opt_r5.aln` (keeps `r3.aln` <= 3,000 LOC).
 # local
-def xa_air_r3lp_hdr_dfs(wl, blks: list[Any], nb: int, kids, idom, pc, def_m, lp_m, vt):
+def xa_air_r3lp_hdr_dfs(wl, blks: list[Any], nb: int, kids, idom, pc, def_m, lp_m, vt, l1, m8):
     if (wl is None):
         return True
     else:
@@ -2434,29 +2441,28 @@ def xa_air_r3lp_hdr_dfs(wl, blks: list[Any], nb: int, kids, idom, pc, def_m, lp_
                 pc,
                 def_m,
                 vt,
-                nn0
+                nn0,
+                l1
             )
             if (b > 0)
             else nn0
         )
         iv = xa_air_blk_insts(blk)
-        if (not al_truthy(xa_air_r3lp_insts_len_safe_p(iv, 0, al_len(iv), lp_m, vt, nn1))):
+        if (not al_truthy(xa_air_r3lp_insts_len_safe_p(iv, 0, al_len(iv), lp_m, vt, nn1, l1, m8))):
             return None
         else:
-            return xa_air_r3lp_hdr_dfs(xa_air_r3lp_hdr_push(kids.get(b), b, blks, pc, def_m, vt, nn1, tail(wl)), blks, nb, kids, idom, pc, def_m, lp_m, vt)
+            return xa_air_r3lp_hdr_dfs(xa_air_r3lp_hdr_push(kids.get(b), b, blks, pc, def_m, vt, nn1, l1, tail(wl)), blks, nb, kids, idom, pc, def_m, lp_m, vt, l1, m8)
 
 # local
-def xa_air_r3lp_hdr_push(ks, p: int, blks: list[Any], pc, def_m, vt, nn_m, wl):
+def xa_air_r3lp_hdr_push(ks, p: int, blks: list[Any], pc, def_m, vt, nn_m, l1, wl):
     if (ks is None):
         return wl
     else:
         k = head(ks)
-        nn1 = xa_air_r3lp_nn_edge(p, k, blks, pc, def_m, vt, nn_m)
-        return xa_air_r3lp_hdr_push(tail(ks), p, blks, pc, def_m, vt, nn_m, cons(cons(k, nn1), wl))
+        nn1 = xa_air_r3lp_nn_edge(p, k, blks, pc, def_m, vt, nn_m, l1)
+        return xa_air_r3lp_hdr_push(tail(ks), p, blks, pc, def_m, vt, nn_m, l1, cons(cons(k, nn1), wl))
 
-# Verify every reachable block in `blks` (and zero unreachable blocks) obeys `xa-air-r3lp-insts-len-safe-p`.
-# local
-def xa_air_r3lp_fn_hdr_safe_p(fn, blks: list[Any], nb: int, lp_m):
+def xa_air_r3lp_fn_hdr_safe_p_ex(fn, blks: list[Any], nb: int, lp_m, l1):
     bi = xa_air_fn_blkidx(fn)
     vt = xa_air_fn_valtbl(fn)
     pri = xa_air_opt_blks_pri(blks, bi)
@@ -2468,7 +2474,12 @@ def xa_air_r3lp_fn_hdr_safe_p(fn, blks: list[Any], nb: int, lp_m):
         pc = xa_air_opt_l_dp_pred_counts(blks, 0, nb, bi, {})
         kids = xa_air_r3ic_build_kids(1, nb, idom, {})
         def_m = nth(0, xa_air_r1_scan_blks(blks, 0, nb, {}, {}, {}, {}))
-        return xa_air_r3lp_hdr_dfs([cons(0, {})], blks, nb, kids, idom, pc, def_m, lp_m, vt)
+        m8_m = xa_air_r6_r3lp_collect_m8(blks, nb, def_m, vt)
+        return xa_air_r3lp_hdr_dfs([cons(0, {})], blks, nb, kids, idom, pc, def_m, lp_m, vt, l1, m8_m)
+
+# local
+def xa_air_r3lp_fn_hdr_safe_p(fn, blks: list[Any], nb: int, lp_m):
+    return xa_air_r3lp_fn_hdr_safe_p_ex(fn, blks, nb, lp_m, None)
 
 # Seed `eqm` with `p0nm` + dsts of direct calls to `lp-m` functions whose arg 0 is in `eqm`, plus phis of `eqm`.
 # local

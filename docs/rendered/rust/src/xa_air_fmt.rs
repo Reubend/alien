@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 228 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -4378,9 +4378,47 @@ pub fn xa_air_r2j_bind_params(ps: Val, args: Val, sm: Val) -> Val {
     }
 }
 
+/// Preserve `handler`, `loop-header`, `lv-avx2`, `lv-wdisp`, `pwf-cold`, `cold` (unless `cur-cold`), and `lv-wfh`
+/// whenever the function has any `lv-wdisp` ACR-revocable dispatch block; allow benign unrolled metadata attrs.
+// local
+fn xa_air_r2j_attrs_ok_p(tat: Val, cur_cold: Val, has_wdisp: Val) -> Val {
+    if tat.is_none() {
+        true
+    } else if al_truthy(&({
+        let s = (if pairp(head(tat)) { head(head(tat)) } else { head(tat) }).to_string();
+        if (s == "r3wg-done") {
+            true
+        } else {
+            if (s == "lv-bce-fh") {
+                true
+            } else {
+                al_or(
+                    (if al_truthy(&(cur_cold)) { (s == "cold") } else { None }),
+                    || ((!al_truthy(&(has_wdisp))) && (s == "lv-wfh"))
+                )
+            }
+        }
+    })) {
+        xa_air_r2j_attrs_ok_p(tail(tat), cur_cold, has_wdisp)
+    } else {
+        None
+    }
+}
+
+// local
+fn xa_air_r2j_has_wdisp_p(blocks: Vec<Val>, b: i64, nb: i64) -> Val {
+    if (b >= nb) {
+        None
+    } else if al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blocks, b)), "lv-wdisp"))) {
+        true
+    } else {
+        xa_air_r2j_has_wdisp_p(blocks, al_wrap((b + 1)), nb)
+    }
+}
+
 /// Find a single-pred jump target `tid` safe to merge into `b`, preserving target block attributes (`lv-avx2`, `cold`, etc.).
 // local
-fn xa_air_r2j_find(blocks: Vec<Val>, b: i64, nb: i64, blkidx: Val, pred_cnt: Val, inst_tgts: Val, frefs: Val, max_bi: i64) -> Val {
+fn xa_air_r2j_find(blocks: Vec<Val>, b: i64, nb: i64, blkidx: Val, pred_cnt: Val, inst_tgts: Val, frefs: Val, max_bi: i64, has_wdisp: Val) -> Val {
     if (b >= nb) {
         None
     } else {
@@ -4389,7 +4427,7 @@ fn xa_air_r2j_find(blocks: Vec<Val>, b: i64, nb: i64, blkidx: Val, pred_cnt: Val
         if (tm.is_none() ||
             (!(xa_air_term_op(tm).to_string() == "jump")) ||
             (!xa_air_term_attrs(tm).is_none())) {
-            xa_air_r2j_find(blocks, al_wrap((b + 1)), nb, blkidx, pred_cnt, inst_tgts, frefs, max_bi)
+            xa_air_r2j_find(blocks, al_wrap((b + 1)), nb, blkidx, pred_cnt, inst_tgts, frefs, max_bi, has_wdisp)
         } else {
             let tas = xa_air_term_args(tm);
             let bref = if (pairp(tas) && tail(tas).is_none() && al_eq(xa_air_v_op_tag(head(tas)), sym("blk-ref"))) {
@@ -4404,17 +4442,17 @@ fn xa_air_r2j_find(blocks: Vec<Val>, b: i64, nb: i64, blkidx: Val, pred_cnt: Val
                 (tid == b) ||
                 (!(pred_cnt.get(tid) == 1)) ||
                 inst_tgts.contains_key(tnm)) {
-                xa_air_r2j_find(blocks, al_wrap((b + 1)), nb, blkidx, pred_cnt, inst_tgts, frefs, max_bi)
+                xa_air_r2j_find(blocks, al_wrap((b + 1)), nb, blkidx, pred_cnt, inst_tgts, frefs, max_bi, has_wdisp)
             } else {
                 let tblk = al_vec_ref(blocks, tid);
                 let tat = xa_air_blk_attrs(tblk);
                 let tps = xa_air_blk_params(tblk);
-                if ((!(al_truthy(&(xa_air_opt_l_sc_merge_attrs_ok_p(tat, xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "cold")))))) ||
+                if ((!(al_truthy(&(xa_air_r2j_attrs_ok_p(tat, xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "cold"), has_wdisp))))) ||
                     al_truthy(&(xa_air_opt_l_sc_starts_pinned_p(xa_air_blk_insts(tblk)))) ||
                     ((max_bi >= 0) && (xa_air_blk_insts(tblk).len() > max_bi)) ||
                     (!(xa_list_len(tps) == xa_list_len(nth(2, bref)))) ||
                     (!(al_truthy(&(xa_air_r2_no_frefs_p(map_keys(xa_air_opt_loop_dset(tps, HashMap::new())), frefs)))))) {
-                    xa_air_r2j_find(blocks, al_wrap((b + 1)), nb, blkidx, pred_cnt, inst_tgts, frefs, max_bi)
+                    xa_air_r2j_find(blocks, al_wrap((b + 1)), nb, blkidx, pred_cnt, inst_tgts, frefs, max_bi, has_wdisp)
                 } else {
                     vec![b, tid, nth(2, bref)]
                 }
@@ -4475,7 +4513,8 @@ pub fn xa_air_r2j_loop_ex(fn_: Val, rem: i64, max_bi: i64) -> Val {
                 nb,
                 xa_air_dbp_mark_pfacts(xa_air_fn_params(fn_), HashMap::new())
             );
-            let hit = xa_air_r2j_find(blocks, 0, nb, blkidx, pred_cnt, inst_tgts, frefs, max_bi);
+            let has_wdisp = xa_air_r2j_has_wdisp_p(blocks, 0, nb);
+            let hit = xa_air_r2j_find(blocks, 0, nb, blkidx, pred_cnt, inst_tgts, frefs, max_bi, has_wdisp);
             if hit.is_none() {
                 fn_
             } else {

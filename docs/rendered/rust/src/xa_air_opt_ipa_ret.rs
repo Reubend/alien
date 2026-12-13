@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 244 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 247 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2761,69 +2761,19 @@ pub fn xa_air_opt_ll_params_ok_p(ps: Val) -> Val {
     }
 }
 
-/// True when runtime helper `rtn` is a pure read-only scalar/typed-vector op lowered unboxed in H2L (safe to inline
-/// inside a single-caller pure leaf loop without introducing stores, escapes, or non-leaf calls).
 // local
 fn xa_air_opt_ll_pure_rt_p(rtn: Val) -> Val {
     (
-        (rtn == "rt_b_f64_vec_ref") ||
+        (rtn == "rt_b_i64_vec_ref") ||
         (
-            (rtn == "rt_b_f32_vec_ref") ||
+            (rtn == "rt_b_i32_vec_ref") ||
             (
-                (rtn == "rt_b_i64_vec_ref") ||
+                (rtn == "rt_b_i64_vec_set") ||
                 (
-                    (rtn == "rt_b_i32_vec_ref") ||
+                    (rtn == "rt_b_i32_vec_set") ||
                     (
-                        (rtn == "rt_b_u8_vec_ref") ||
-                        (
-                            (rtn == "rt_b_f64_vec_len") ||
-                            (
-                                (rtn == "rt_b_f32_vec_len") ||
-                                (
-                                    (rtn == "rt_b_i64_vec_len") ||
-                                    (
-                                        (rtn == "rt_b_i32_vec_len") ||
-                                        (
-                                            (rtn == "rt_b_u8_vec_len") ||
-                                            (
-                                                (rtn == "rt_b_f64_add") ||
-                                                (
-                                                    (rtn == "rt_b_f64_sub") ||
-                                                    (
-                                                        (rtn == "rt_b_f64_mul") ||
-                                                        (
-                                                            (rtn == "rt_b_f64_div") ||
-                                                            (
-                                                                (rtn == "rt_b_f64_neg") ||
-                                                                (
-                                                                    (rtn == "rt_b_f64_abs") ||
-                                                                    (
-                                                                        (rtn == "rt_b_f64_sqrt") ||
-                                                                        (
-                                                                            (rtn == "rt_b_f64_min") ||
-                                                                            (
-                                                                                (rtn == "rt_b_f64_max") ||
-                                                                                (
-                                                                                    (rtn == "rt_b_f64_lt") ||
-                                                                                    (
-                                                                                        (rtn == "rt_b_f64_le") ||
-                                                                                        ((rtn == "rt_b_f64_gt") || ((rtn == "rt_b_f64_ge") || (rtn == "rt_b_f64_eq")))
-                                                                                    )
-                                                                                )
-                                                                            )
-                                                                        )
-                                                                    )
-                                                                )
-                                                            )
-                                                        )
-                                                    )
-                                                )
-                                            )
-                                        )
-                                    )
-                                )
-                            )
-                        )
+                        (rtn == "rt_fbip_i64_vec_set") ||
+                        ((rtn == "rt_fbip_i32_vec_set") || ((rtn == "rt_b_i64_vec_len") || (rtn == "rt_b_i32_vec_len")))
                     )
                 )
             )
@@ -2831,33 +2781,27 @@ fn xa_air_opt_ll_pure_rt_p(rtn: Val) -> Val {
     )
 }
 
-/// True when instruction `ins` is pure read-only leaf AIR-H (single-caller leaf loops also admit unboxed f64/typed-vec ops).
+/// True when instruction `ins` is pure read-only leaf AIR-H (under `-O2` without `keep-frames`, single-caller leaf
+/// loops also admit integer typed-vector ref/set/len primitive ops without `unique`/`consuming`/`ret-guard`/`caps`).
 // local
-fn xa_air_opt_ll_inst_ok_p(ins: Val, valtbl: Val, data_kinds: Val, cname: Val, single_p: Val) -> Val {
+fn xa_air_opt_ll_inst_ok_p(ins: Val, valtbl: Val, data_kinds: Val, cname: Val, vec_ok: Val) -> Val {
     let op = xa_air_opt_licm_opstr(xa_air_inst_op(ins));
     let info = xa_air_op_info(op);
     let as_ = xa_air_inst_args(ins);
-    let s_f64_ok = if al_truthy(&(single_p)) {
-        if (op == "h.f64.box") {
-            true
-        } else {
-            if (op == "h.f64.unbox") {
-                true
-            } else {
-                if (op == "call.rt") {
-                    if pairp(as_) {
-                        if al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) {
-                            xa_air_opt_ll_pure_rt_p(xa_air_v_op_arg1(head(as_)).to_string())
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    }
+    let at = xa_air_inst_attrs(ins);
+    let s_f64_ok = if al_truthy(&(vec_ok)) {
+        if (op == "call.rt") {
+            if pairp(as_) {
+                if al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) {
+                    xa_air_opt_ll_pure_rt_p(xa_air_v_op_arg1(head(as_)).to_string())
                 } else {
                     None
                 }
+            } else {
+                None
             }
+        } else {
+            None
         }
     } else {
         None
@@ -2865,9 +2809,33 @@ fn xa_air_opt_ll_inst_ok_p(ins: Val, valtbl: Val, data_kinds: Val, cname: Val, s
     if (!info.is_none()) {
         if al_truthy(&(s_f64_ok)) {
             if (!al_truthy(&(xa_air_v_is_consuming_p(ins)))) {
-                if (!(al_truthy(&(xa_air_v_has_fact_p(xa_air_inst_facts(ins), "unique"))))) {
-                    if (!(al_truthy(&(xa_air_opt_h_inline_dsts_unique_p(xa_air_inst_dsts(ins), valtbl))))) {
-                        xa_air_opt_h_inline_data_ok_p(as_, data_kinds)
+                if (!(al_truthy(&(xa_air_v_has_attr_p(at, "ret-guard"))))) {
+                    if (!(al_truthy(&(xa_air_v_has_attr_p(at, "handler"))))) {
+                        if (!(al_truthy(&(xa_air_v_has_attr_p(at, "noinline"))))) {
+                            if (!(al_truthy(&(xa_air_v_has_attr_p(at, "caps"))))) {
+                                if (!(al_truthy(&(xa_air_v_has_attr_p(at, "safepoint"))))) {
+                                    if (xa_air_v_get_attr(at, "cap")).is_none() {
+                                        if (!(al_truthy(&(xa_air_v_has_fact_p(xa_air_inst_facts(ins), "unique"))))) {
+                                            if (!(al_truthy(&(xa_air_opt_h_inline_dsts_unique_p(xa_air_inst_dsts(ins), valtbl))))) {
+                                                xa_air_opt_h_inline_data_ok_p(as_, data_kinds)
+                                            } else {
+                                                None
+                                            }
+                                        } else {
+                                            None
+                                        }
+                                    } else {
+                                        None
+                                    }
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
                     } else {
                         None
                     }
@@ -3071,13 +3039,27 @@ fn xa_air_opt_ll_cnt_blks(blocks: Vec<Val>, b: i64, nb: i64, acc: Val) -> Val {
     }
 }
 
-/// Counts direct calls across all functions in `fns`.
 pub fn xa_air_opt_ll_cnt_fns(fns: Val, acc: Val) -> Val {
     if fns.is_none() {
         acc
     } else {
         let blks = xa_air_fn_blocks(head(fns));
         xa_air_opt_ll_cnt_fns(tail(fns), xa_air_opt_ll_cnt_blks(blks, 0, blks.len(), acc))
+    }
+}
+
+// local
+fn xa_air_opt_ll_one_lh_p(blocks: Vec<Val>, b: i64, nb: i64, cnt: i64) -> Val {
+    if (cnt > 1) {
+        None
+    } else if (b >= nb) {
+        true
+    } else {
+        xa_air_opt_ll_one_lh_p(blocks, al_wrap((b + 1)), nb, if al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blocks, b)), "loop-header"))) {
+            al_wrap((cnt + 1))
+        } else {
+            cnt
+        })
     }
 }
 
@@ -3102,18 +3084,35 @@ fn xa_air_opt_ll_build_cands(fns: Val, data_kinds: Val, cnts: Val, acc: Val) -> 
             }
         };
         let size_p = al_or(xa_air_v_has_attr_p(attrs, "opt-size"), || xa_air_v_has_attr_p(attrs, "wasm-compact"));
+        let single_p = (
+            (sites == 1) &&
+            (
+                (!(al_truthy(&(xa_air_v_has_attr_p(attrs, "entry"))))) &&
+                (!(al_truthy(&(xa_air_v_has_attr_p(attrs, "ffi-export")))))
+            )
+        );
+        let vec_ok = if al_truthy(&(single_p)) {
+            (data_kinds.get(sym("keep-frames")).is_none() && (!al_truthy(&(size_p))))
+        } else {
+            None
+        };
         let ok0 = if al_truthy(&(xa_air_opt_licm_tag_p(attrs, "loop-opt"))) {
             if (!(al_truthy(&(xa_air_v_has_attr_p(attrs, "wproof-body"))))) {
                 if (!al_truthy(&(xa_air_opt_h_inline_fn_forbidden_attr_p(fn_)))) {
                     if (xa_air_fn_caps(fn_) == 0) {
                         if (xa_list_len(xa_air_fn_rets(fn_)) == 1) {
                             if (nb >= 2) {
-                                if (nb <= 8) {
+                                if (nb <= (if (al_truthy(&(single_p)) && al_truthy(&(vec_ok))) { 14 } else { 8 })) {
                                     if al_truthy(&((if al_truthy(&(size_p)) { (sites == 1) } else { (sites >= 1) }))) {
-                                        (
-                                            (xa_list_len(xa_air_blk_params(blocks[0])) == xa_list_len(xa_air_fn_params(fn_))) &&
-                                            (!(al_truthy(&(xa_air_opt_h_inline_acyclic_p(blocks, xa_air_fn_blkidx(fn_))))))
-                                        )
+                                        if (xa_list_len(xa_air_blk_params(blocks[0])) == xa_list_len(xa_air_fn_params(fn_))) {
+                                            if al_truthy(&(xa_air_opt_ll_one_lh_p(blocks, 0, nb, 0))) {
+                                                (!(al_truthy(&(xa_air_opt_h_inline_acyclic_p(blocks, xa_air_fn_blkidx(fn_))))))
+                                            } else {
+                                                None
+                                            }
+                                        } else {
+                                            None
+                                        }
                                     } else {
                                         None
                                     }
@@ -3138,15 +3137,8 @@ fn xa_air_opt_ll_build_cands(fns: Val, data_kinds: Val, cnts: Val, acc: Val) -> 
         } else {
             None
         };
-        let single_p = (
-            (sites == 1) &&
-            (
-                (!(al_truthy(&(xa_air_v_has_attr_p(attrs, "entry"))))) &&
-                (!(al_truthy(&(xa_air_v_has_attr_p(attrs, "ffi-export")))))
-            )
-        );
         let ni = if al_truthy(&(ok0)) {
-            xa_air_opt_ll_blks_ok(blocks, 0, nb, xa_air_fn_valtbl(fn_), xa_air_fn_blkidx(fn_), map_put(data_kinds, sym("trap-ok"), true), nm, None, 0, 0, (if al_truthy(&(single_p)) { 24 } else { 16 }))
+            xa_air_opt_ll_blks_ok(blocks, 0, nb, xa_air_fn_valtbl(fn_), xa_air_fn_blkidx(fn_), map_put(data_kinds, sym("trap-ok"), true), nm, vec_ok, 0, 0, (if al_truthy(&(single_p)) { (if al_truthy(&(vec_ok)) { 32 } else { 24 }) } else { 16 }))
         } else {
             -1
         };
@@ -3432,13 +3424,28 @@ pub fn xa_air_opt_ll_merge_eff(fn_: Val, cfn: Val) -> Val {
     }
 }
 
+/// Enforce effect-mask subsumption when inlining a callee with write/alloc/move/hp bits (bits 2|4|8|16 = 30):
+/// every effect bit of `cfn` must already be present in the caller's effect mask `ceff` (which also runs `ll-merge-eff`).
+// local
+fn xa_air_opt_ll_eff_ok_p(cfn: Val, ceff: i64) -> Val {
+    let e = {
+        let v = xa_air_fn_effects(cfn);
+        if numberp(v) {
+            v
+        } else {
+            0
+        }
+    };
+    (((e & 30) == 0) || ((e & ceff) == e))
+}
+
 /// Finds the first eligible leaf-loop call or tailcall in block `b`'s instructions/terminator.
 /// Returns `('call b idx callee-fn ninsts)` or `('tc b -1 callee-fn ninsts)` or nil.
 // local
-fn xa_air_opt_ll_find_in_blk(b: i64, caller_nm: Val, caller_rets: Val, blocks: Vec<Val>, valtbl: Val, cands: Val, budget: i64, nb: i64) -> Val {
+fn xa_air_opt_ll_find_in_blk(b: i64, caller_nm: Val, caller_rets: Val, ceff: i64, blocks: Vec<Val>, valtbl: Val, cands: Val, budget: i64, nb: i64) -> Val {
     let blk = al_vec_ref(blocks, b);
     let insts = xa_air_blk_insts(blk);
-    let hit = xa_air_opt_ll_find_inst(insts, 0, insts.len(), b, caller_nm, blocks, valtbl, cands, budget, nb);
+    let hit = xa_air_opt_ll_find_inst(insts, 0, insts.len(), b, caller_nm, ceff, blocks, valtbl, cands, budget, nb);
     if (!hit.is_none()) {
         hit
     } else {
@@ -3455,6 +3462,7 @@ fn xa_air_opt_ll_find_in_blk(b: i64, caller_nm: Val, caller_rets: Val, blocks: V
                 let cent = (if (cnm == caller_nm) { None } else { cands.get(cnm) });
                 if ((!cent.is_none()) &&
                     (tail(cent) <= budget) &&
+                    al_truthy(&(xa_air_opt_ll_eff_ok_p(head(cent), ceff))) &&
                     (al_wrap((nb + xa_air_fn_blocks(head(cent)).len())) <= 220) &&
                     (caller_rets == xa_air_fn_rets(head(cent))) &&
                     al_truthy(&(xa_air_opt_ll_args_ok_p(tail(tas), xa_air_fn_params(head(cent)), valtbl, blocks)))) {
@@ -3471,7 +3479,7 @@ fn xa_air_opt_ll_find_in_blk(b: i64, caller_nm: Val, caller_rets: Val, blocks: V
 
 /// Scans `insts[i..n)` of block `b` for an eligible leaf-loop `call`/`call.u`.
 // local
-fn xa_air_opt_ll_find_inst(insts: Vec<Val>, i: i64, n: i64, b: i64, caller_nm: Val, blocks: Vec<Val>, valtbl: Val, cands: Val, budget: i64, nb: i64) -> Val {
+fn xa_air_opt_ll_find_inst(insts: Vec<Val>, i: i64, n: i64, b: i64, caller_nm: Val, ceff: i64, blocks: Vec<Val>, valtbl: Val, cands: Val, budget: i64, nb: i64) -> Val {
     if (i >= n) {
         None
     } else {
@@ -3492,6 +3500,7 @@ fn xa_air_opt_ll_find_inst(insts: Vec<Val>, i: i64, n: i64, b: i64, caller_nm: V
             let cblks = (if cfn.is_none() { None } else { xa_air_fn_blocks(cfn) });
             if ((!cfn.is_none()) &&
                 (tail(cent) <= budget) &&
+                al_truthy(&(xa_air_opt_ll_eff_ok_p(cfn, ceff))) &&
                 (al_wrap((nb + al_wrap((cblks.len() + 1)))) <= 220) &&
                 al_truthy(&(xa_air_opt_h_inline_dsts_match_p(ds, xa_air_fn_rets(cfn)))) &&
                 al_truthy(&(xa_air_opt_ll_params_ok_p(vec![vec![xa_air_v_dst_name(head(ds)), xa_air_v_dst_type(head(ds)), xa_air_inst_facts(ins)]]))) &&
@@ -3499,25 +3508,25 @@ fn xa_air_opt_ll_find_inst(insts: Vec<Val>, i: i64, n: i64, b: i64, caller_nm: V
                 al_truthy(&(xa_air_opt_ll_rets_cover_p(cblks, 0, cblks.len(), xa_air_fn_valtbl(cfn), xa_air_inst_facts(ins))))) {
                 vec![sym("call"), b, i, cfn, tail(cent)]
             } else {
-                xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, blocks, valtbl, cands, budget, nb)
+                xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, ceff, blocks, valtbl, cands, budget, nb)
             }
         } else {
-            xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, blocks, valtbl, cands, budget, nb)
+            xa_air_opt_ll_find_inst(insts, al_wrap((i + 1)), n, b, caller_nm, ceff, blocks, valtbl, cands, budget, nb)
         }
     }
 }
 
 /// Finds the first eligible leaf-loop call site across blocks `b..nb-1`.
 // local
-fn xa_air_opt_ll_find_site(b: i64, nb: i64, caller_nm: Val, caller_rets: Val, blocks: Vec<Val>, valtbl: Val, cands: Val, budget: i64) -> Val {
+fn xa_air_opt_ll_find_site(b: i64, nb: i64, caller_nm: Val, caller_rets: Val, ceff: i64, blocks: Vec<Val>, valtbl: Val, cands: Val, budget: i64) -> Val {
     if (b >= nb) {
         None
     } else {
-        let hit = xa_air_opt_ll_find_in_blk(b, caller_nm, caller_rets, blocks, valtbl, cands, budget, nb);
+        let hit = xa_air_opt_ll_find_in_blk(b, caller_nm, caller_rets, ceff, blocks, valtbl, cands, budget, nb);
         if (!hit.is_none()) {
             hit
         } else {
-            xa_air_opt_ll_find_site(al_wrap((b + 1)), nb, caller_nm, caller_rets, blocks, valtbl, cands, budget)
+            xa_air_opt_ll_find_site(al_wrap((b + 1)), nb, caller_nm, caller_rets, ceff, blocks, valtbl, cands, budget)
         }
     }
 }
@@ -3608,14 +3617,21 @@ fn xa_air_opt_ll_apply(fn_: Val, hit: Val) -> Val {
     }
 }
 
-/// Inlines up to `rem` pure leaf-loop call sites into `fn` within the caller instruction budget.
 pub fn xa_air_opt_ll_fn_loop(fn_: Val, cands: Val, rem: i64, budget: i64) -> Val {
     let blocks = xa_air_fn_blocks(fn_);
     let nb = blocks.len();
+    let ceff = {
+        let v = xa_air_fn_effects(fn_);
+        if numberp(v) {
+            v
+        } else {
+            0
+        }
+    };
     if ((rem <= 0) || (budget <= 0) || (nb > 190)) {
         fn_
     } else {
-        let hit = xa_air_opt_ll_find_site(0, nb, xa_air_fn_name(fn_), xa_air_fn_rets(fn_), blocks, xa_air_fn_valtbl(fn_), cands, budget);
+        let hit = xa_air_opt_ll_find_site(0, nb, xa_air_fn_name(fn_), xa_air_fn_rets(fn_), ceff, blocks, xa_air_fn_valtbl(fn_), cands, budget);
         if hit.is_none() {
             fn_
         } else {
@@ -3624,7 +3640,6 @@ pub fn xa_air_opt_ll_fn_loop(fn_: Val, cands: Val, rem: i64, budget: i64) -> Val
     }
 }
 
-/// Applies leaf-loop inlining across all `-O2` (`loop-opt`) functions in `fns`.
 pub fn xa_air_opt_ll_map_fns(fns: Val, cands: Val, acc: Val) -> Val {
     if fns.is_none() {
         reverse(acc)
@@ -3635,6 +3650,9 @@ pub fn xa_air_opt_ll_map_fns(fns: Val, cands: Val, acc: Val) -> Val {
         let nfn = if (al_truthy(&(xa_air_opt_licm_tag_p(attrs, "loop-opt"))) &&
                 (!al_truthy(&(xa_air_ipa_top_init_p(fn_)))) &&
                 (!(al_truthy(&(xa_air_v_has_attr_p(attrs, "wproof-body"))))) &&
+                (!(al_truthy(&(xa_air_v_has_attr_p(attrs, "pure"))))) &&
+                (!(al_truthy(&(xa_air_v_has_attr_p(attrs, "noalloc"))))) &&
+                (!(al_truthy(&(xa_air_v_has_attr_p(attrs, "total"))))) &&
                 (!(al_truthy(&(xa_air_opt_has_handler_p(blocks, 0, blocks.len())))))) {
             xa_air_opt_ll_fn_loop(fn_, cands, 8, 140)
         } else {
@@ -3644,10 +3662,44 @@ pub fn xa_air_opt_ll_map_fns(fns: Val, cands: Val, acc: Val) -> Val {
     }
 }
 
-/// Runs one round of tiny pure leaf-loop inlining over `fns`.
+/// Count direct calls across live functions (including any closure/fn-ref `imm-sym` referenced function!).
+// local
+fn xa_air_opt_ll_cnt_live_fns(fns: Val, ref_m: Val, acc: Val) -> Val {
+    if fns.is_none() {
+        acc
+    } else {
+        let fn_ = head(fns);
+        let nm = xa_air_fn_name(fn_);
+        let at = xa_air_fn_attrs(fn_);
+        let live = if ref_m.contains_key(nm) {
+            true
+        } else {
+            al_or(
+                xa_air_v_has_attr_p(at, "entry"),
+                || al_or(
+                    xa_air_v_has_attr_p(at, "ffi-export"),
+                    || (
+                        (!(al_truthy(&(xa_air_v_has_attr_p(at, "mod-local"))))) &&
+                        (!(al_truthy(&(xa_air_v_has_attr_p(at, "closed-world")))))
+                    )
+                )
+            )
+        };
+        xa_air_opt_ll_cnt_live_fns(tail(fns), ref_m, if al_truthy(&(live)) {
+            {
+                let blks = xa_air_fn_blocks(fn_);
+                xa_air_opt_ll_cnt_blks(blks, 0, blks.len(), acc)
+            }
+        } else {
+            acc
+        })
+    }
+}
+
 // local
 fn xa_air_opt_ll_round(fns: Val, data_kinds: Val) -> Val {
-    let cnts = xa_air_opt_ll_cnt_fns(fns, HashMap::new());
+    let ref_m = xa_air_r7m_ref_fns(fns, HashMap::new());
+    let cnts = xa_air_opt_ll_cnt_live_fns(fns, ref_m, HashMap::new());
     let cands = xa_air_opt_ll_build_cands(fns, data_kinds, cnts, HashMap::new());
     if (cands.len() == 0) {
         fns
@@ -3656,7 +3708,6 @@ fn xa_air_opt_ll_round(fns: Val, data_kinds: Val) -> Val {
     }
 }
 
-/// Public `-O2` pure leaf-loop inlining + mutual-tailcall trampoline fusion pass.
 pub fn xa_air_opt_h_inline_leaf_loops_fns(fns: Val, data_kinds: Val) -> Val {
     let f1 = xa_air_opt_ll_round(fns, data_kinds);
     let f2 = (if al_eq(f1, fns) { fns } else { xa_air_opt_ll_round(f1, data_kinds) });

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 297 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 298 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -534,7 +534,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_opt_r3_sink_dom_fn(auto fn);
 [[nodiscard]] AlVal xa_air_r3ul_match_clamp(auto ks, auto gt_m, auto lt_m);
 [[nodiscard]] AlVal xa_air_opt_r3_split_dom_ule_fn(auto fn);
-[[nodiscard]] AlVal xa_air_r3lp_hdr_push(auto ks, int64_t p, std::vector<AlVal> blks, auto pc, auto def_m, auto vt, auto nn_m, auto wl);
+[[nodiscard]] AlVal xa_air_r3lp_hdr_push(auto ks, int64_t p, std::vector<AlVal> blks, auto pc, auto def_m, auto vt, auto nn_m, auto l1, auto wl);
 [[nodiscard]] AlVal xa_air_r3lp_eq_cis(std::vector<AlVal> iv, int64_t i, int64_t n, auto lp_m, auto eqm, auto chg);
 [[nodiscard]] AlVal xa_air_r3lp_len_fact(auto fs);
 [[nodiscard]] AlVal xa_air_r3lp_init_is(std::vector<AlVal> iv, int64_t i, int64_t n, auto acc);
@@ -3725,8 +3725,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+/// Optional inductive `l1` map (`var -> (len-is L)`) proven solely via entry facts + header-safe `lp-m` ret0 calls + phis.
+/// By strong induction on execution step `t`, verifying every store in `fn` lies strictly in `[11, 11+L*esz)` under `l1`
+/// proves zero headers are ever mutated, establishing `len(v) == L` for all `v in l1` at every step `t`!
 // local
-[[nodiscard]] AlVal xa_air_r3lp_hdr_safe_op_p(auto op, auto as, auto vt, auto nn_m) {
+[[nodiscard]] AlVal xa_air_r3lp_hdr_safe_op_p(auto op, auto as, auto vt, auto nn_m, auto l1, auto m8) {
   if (al_truthy(xa_air_r3ds_pure_op_p(op)) ||
     al_equal(op, "l.fadd") ||
     al_equal(op, "l.fsub") ||
@@ -3740,6 +3743,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(op, "l.udiv") ||
     al_equal(op, "l.urem") ||
     al_equal(op, "l.umulh") ||
+    al_equal(op, "l.shr") ||
     al_equal(op, "l.lshr") ||
     al_equal(op, "l.fneg") ||
     al_equal(op, "l.fabs") ||
@@ -3784,12 +3788,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                     xa_air_r3lp_const_in_base_p(base, k, vt),
                     [&]() -> AlVal {
                       return al_or(
-                        al_has(nn_m, xa_air_r3lp_pair_key(base, al_cat("i:", al_str(k)))),
+                        xa_air_r6_r3lp_l1_in_base_p(base, k, l1),
                         [&]() -> AlVal {
-                          return [&]() -> AlVal {
-                            const auto ml = al_get(nn_m, al_cat("ml:", base));
-                            return ((!al_is_null(ml)) && (k < ml));
-                          }();
+                          return al_or(
+                            al_has(nn_m, xa_air_r3lp_pair_key(base, al_cat("i:", al_str(k)))),
+                            [&]() -> AlVal {
+                              return [&]() -> AlVal {
+                                const auto ml = al_get(nn_m, al_cat("ml:", base));
+                                return ((!al_is_null(ml)) && (k < ml));
+                              }();
+                            }
+                          );
                         }
                       );
                     }
@@ -3829,7 +3838,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                       if (c == int64_t{0}) {
                         return xa_air_r3lp_idx_safe_p(base, al_nth(int64_t{2}, as), vt, nn_m);
                       } else {
-                        return xa_air_r6_r3lp_storex_off_ok(base, al_nth(int64_t{2}, as), c, fs, nn_m);
+                        return xa_air_r6_r3lp_storex_off_ok(base, al_nth(int64_t{2}, as), c, fs, nn_m, l1, m8);
                       }
                     }();
                   }
@@ -3846,7 +3855,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 // local
-[[nodiscard]] AlVal xa_air_r3lp_insts_len_safe_p(std::vector<AlVal> iv, int64_t i, int64_t n, auto lp_m, auto vt, auto nn_m) {
+[[nodiscard]] AlVal xa_air_r3lp_insts_len_safe_p(std::vector<AlVal> iv, int64_t i, int64_t n, auto lp_m, auto vt, auto nn_m, auto l1, auto m8) {
   if (i >= n) {
     return true;
   } else {
@@ -3857,7 +3866,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       if ((xa_list_len(as) >= int64_t{2}) &&
         al_eq(xa_air_v_op_tag(al_head(as)), al_sym("imm-sym")) &&
         al_has(lp_m, al_str(xa_air_v_op_arg1(al_head(as))))) {
-        return xa_air_r3lp_insts_len_safe_p(iv, al_fx_add(i, int64_t{1}), n, lp_m, vt, nn_m);
+        return xa_air_r3lp_insts_len_safe_p(iv, al_fx_add(i, int64_t{1}), n, lp_m, vt, nn_m, l1, m8);
       } else {
         return nullptr;
       }
@@ -3865,9 +3874,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_is_pair(as) &&
       al_eq(xa_air_v_op_tag(al_head(as)), al_sym("imm-sym")) &&
       al_truthy(xa_be_x64_noreturn_rt_p(al_str(xa_air_v_op_arg1(al_head(as)))))) {
-      return xa_air_r3lp_insts_len_safe_p(iv, al_fx_add(i, int64_t{1}), n, lp_m, vt, nn_m);
-    } else if (al_truthy(xa_air_r3lp_hdr_safe_op_p(op, as, vt, nn_m))) {
-      return xa_air_r3lp_insts_len_safe_p(iv, al_fx_add(i, int64_t{1}), n, lp_m, vt, nn_m);
+      return xa_air_r3lp_insts_len_safe_p(iv, al_fx_add(i, int64_t{1}), n, lp_m, vt, nn_m, l1, m8);
+    } else if (al_truthy(xa_air_r3lp_hdr_safe_op_p(op, as, vt, nn_m, l1, m8))) {
+      return xa_air_r3lp_insts_len_safe_p(iv, al_fx_add(i, int64_t{1}), n, lp_m, vt, nn_m, l1, m8);
     } else {
       return nullptr;
     }
@@ -3902,7 +3911,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// `xa-air-r3lp-nn-edge` and `xa-air-r3lp-nn-add-ps` live in `src/xa_air_opt_r5.aln` (keeps `r3.aln` <= 3,000 LOC).
 // local
-[[nodiscard]] AlVal xa_air_r3lp_hdr_dfs(auto wl, std::vector<AlVal> blks, int64_t nb, auto kids, auto idom, auto pc, auto def_m, auto lp_m, auto vt) {
+[[nodiscard]] AlVal xa_air_r3lp_hdr_dfs(auto wl, std::vector<AlVal> blks, int64_t nb, auto kids, auto idom, auto pc, auto def_m, auto lp_m, auto vt, auto l1, auto m8) {
   if (al_is_null(wl)) {
     return true;
   } else {
@@ -3922,18 +3931,19 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           pc,
           def_m,
           vt,
-          nn0
+          nn0,
+          l1
         );
       } else {
         return nn0;
       }
     }();
     const auto iv = xa_air_blk_insts(blk);
-    if (!(al_truthy(xa_air_r3lp_insts_len_safe_p(iv, int64_t{0}, al_len(iv), lp_m, vt, nn1)))) {
+    if (!(al_truthy(xa_air_r3lp_insts_len_safe_p(iv, int64_t{0}, al_len(iv), lp_m, vt, nn1, l1, m8)))) {
       return nullptr;
     } else {
       return xa_air_r3lp_hdr_dfs(
-        xa_air_r3lp_hdr_push(al_get(kids, b), b, blks, pc, def_m, vt, nn1, al_tail(wl)),
+        xa_air_r3lp_hdr_push(al_get(kids, b), b, blks, pc, def_m, vt, nn1, l1, al_tail(wl)),
         blks,
         nb,
         kids,
@@ -3941,19 +3951,21 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         pc,
         def_m,
         lp_m,
-        vt
+        vt,
+        l1,
+        m8
       );
     }
   }
 }
 
 // local
-[[nodiscard]] AlVal xa_air_r3lp_hdr_push(auto ks, int64_t p, std::vector<AlVal> blks, auto pc, auto def_m, auto vt, auto nn_m, auto wl) {
+[[nodiscard]] AlVal xa_air_r3lp_hdr_push(auto ks, int64_t p, std::vector<AlVal> blks, auto pc, auto def_m, auto vt, auto nn_m, auto l1, auto wl) {
   if (al_is_null(ks)) {
     return wl;
   } else {
     const auto k = al_head(ks);
-    const auto nn1 = xa_air_r3lp_nn_edge(p, k, blks, pc, def_m, vt, nn_m);
+    const auto nn1 = xa_air_r3lp_nn_edge(p, k, blks, pc, def_m, vt, nn_m, l1);
     return xa_air_r3lp_hdr_push(
       al_tail(ks),
       p,
@@ -3962,14 +3974,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       def_m,
       vt,
       nn_m,
+      l1,
       al_cons(al_cons(k, nn1), wl)
     );
   }
 }
 
-/// Verify every reachable block in `blks` (and zero unreachable blocks) obeys `xa-air-r3lp-insts-len-safe-p`.
-// local
-[[nodiscard]] AlVal xa_air_r3lp_fn_hdr_safe_p(auto fn, std::vector<AlVal> blks, int64_t nb, auto lp_m) {
+[[nodiscard]] AlVal xa_air_r3lp_fn_hdr_safe_p_ex(auto fn, std::vector<AlVal> blks, int64_t nb, auto lp_m, auto l1) {
   const auto bi = xa_air_fn_blkidx(fn);
   const auto vt = xa_air_fn_valtbl(fn);
   const auto pri = xa_air_opt_blks_pri(blks, bi);
@@ -3981,6 +3992,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto pc = xa_air_opt_l_dp_pred_counts(blks, int64_t{0}, nb, bi, AlMap{});
     const auto kids = xa_air_r3ic_build_kids(int64_t{1}, nb, idom, AlMap{});
     const auto def_m = al_nth(int64_t{0}, xa_air_r1_scan_blks(blks, int64_t{0}, nb, AlMap{}, AlMap{}, AlMap{}, AlMap{}));
+    const auto m8_m = xa_air_r6_r3lp_collect_m8(blks, nb, def_m, vt);
     return xa_air_r3lp_hdr_dfs(
       al_list(al_cons(int64_t{0}, AlMap{})),
       blks,
@@ -3990,9 +4002,16 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       pc,
       def_m,
       lp_m,
-      vt
+      vt,
+      l1,
+      m8_m
     );
   }
+}
+
+// local
+[[nodiscard]] AlVal xa_air_r3lp_fn_hdr_safe_p(auto fn, std::vector<AlVal> blks, int64_t nb, auto lp_m) {
+  return xa_air_r3lp_fn_hdr_safe_p_ex(fn, blks, nb, lp_m, nullptr);
 }
 
 /// Seed `eqm` with `p0nm` + dsts of direct calls to `lp-m` functions whose arg 0 is in `eqm`, plus phis of `eqm`.

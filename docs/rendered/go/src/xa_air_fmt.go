@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 228 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 package alien
 
@@ -4582,16 +4582,58 @@ func xaAirR2jBindParams(ps any, args any, sm any) any {
 	}
 }
 
+// Preserve `handler`, `loop-header`, `lv-avx2`, `lv-wdisp`, `pwf-cold`, `cold` (unless `cur-cold`), and `lv-wfh`
+// whenever the function has any `lv-wdisp` ACR-revocable dispatch block; allow benign unrolled metadata attrs.
+// local
+func xaAirR2jAttrsOkP(tat any, curCold any, hasWdisp any) any {
+	if (tat == nil) {
+		return true
+	} else if alTruthy(func() any {
+		s := alStr(func() any { if pairp(alHead(tat)) { return alHead(alHead(tat)) }; return alHead(tat) }())
+		return alOr(
+			alEqual(s, "r3wg-done"),
+			func() any {
+				return alOr(
+					alEqual(s, "lv-bce-fh"),
+					func() any {
+						return alOr(
+							alAnd(curCold, func() any { return alEqual(s, "cold") }),
+							func() any {
+								return ((!alTruthy(hasWdisp)) && alEqual(s, "lv-wfh"))
+							},
+						)
+					},
+				)
+			},
+		)
+	}()) {
+		return xaAirR2jAttrsOkP(alTail(tat), curCold, hasWdisp)
+	} else {
+		return nil
+	}
+}
+
+// local
+func xaAirR2jHasWdispP(blocks []any, b int64, nb int64) any {
+	if (b >= nb) {
+		return nil
+	} else if alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(alVecRef(blocks, b)), "lv-wdisp")) {
+		return true
+	} else {
+		return xaAirR2jHasWdispP(blocks, alWrap((b + 1)), nb)
+	}
+}
+
 // Find a single-pred jump target `tid` safe to merge into `b`, preserving target block attributes (`lv-avx2`, `cold`, etc.).
 // local
-func xaAirR2jFind(blocks []any, b int64, nb int64, blkidx any, predCnt any, instTgts any, frefs any, maxBi int64) any {
+func xaAirR2jFind(blocks []any, b int64, nb int64, blkidx any, predCnt any, instTgts any, frefs any, maxBi int64, hasWdisp any) any {
 	if (b >= nb) {
 		return nil
 	} else {
 		blk := alVecRef(blocks, b)
 		tm := xaAirBlkTerm(blk)
 		if ((tm == nil) || (!(alEqual(alStr(xaAirTermOp(tm)), "jump"))) || (!(xaAirTermAttrs(tm) == nil))) {
-			return xaAirR2jFind(blocks, alWrap((b + 1)), nb, blkidx, predCnt, instTgts, frefs, maxBi)
+			return xaAirR2jFind(blocks, alWrap((b + 1)), nb, blkidx, predCnt, instTgts, frefs, maxBi, hasWdisp)
 		} else {
 			tas := xaAirTermArgs(tm)
 			bref := func() any { if (pairp(tas) && (alTail(tas) == nil) && alEq(xaAirVOpTag(alHead(tas)), alSym("blk-ref"))) { return alHead(tas) }; return nil }()
@@ -4602,17 +4644,17 @@ func xaAirR2jFind(blocks []any, b int64, nb int64, blkidx any, predCnt any, inst
 				(tid == b) ||
 				(!(alEqual(alGet(predCnt, tid), 1))) ||
 				alHas(instTgts, tnm)) {
-				return xaAirR2jFind(blocks, alWrap((b + 1)), nb, blkidx, predCnt, instTgts, frefs, maxBi)
+				return xaAirR2jFind(blocks, alWrap((b + 1)), nb, blkidx, predCnt, instTgts, frefs, maxBi, hasWdisp)
 			} else {
 				tblk := alVecRef(blocks, tid)
 				tat := xaAirBlkAttrs(tblk)
 				tps := xaAirBlkParams(tblk)
-				if ((!(alTruthy(xaAirOptLScMergeAttrsOkP(tat, xaAirVHasAttrP(xaAirBlkAttrs(blk), "cold"))))) ||
+				if ((!(alTruthy(xaAirR2jAttrsOkP(tat, xaAirVHasAttrP(xaAirBlkAttrs(blk), "cold"), hasWdisp)))) ||
 					alTruthy(xaAirOptLScStartsPinnedP(xaAirBlkInsts(tblk))) ||
 					((maxBi >= 0) && (alLen(xaAirBlkInsts(tblk)) > maxBi)) ||
 					(!(xaListLen(tps) == xaListLen(nth(2, bref)))) ||
 					(!(alTruthy(xaAirR2NoFrefsP(mapKeys(xaAirOptLoopDset(tps, map[any]any{})), frefs))))) {
-					return xaAirR2jFind(blocks, alWrap((b + 1)), nb, blkidx, predCnt, instTgts, frefs, maxBi)
+					return xaAirR2jFind(blocks, alWrap((b + 1)), nb, blkidx, predCnt, instTgts, frefs, maxBi, hasWdisp)
 				} else {
 					return []any{b, tid, nth(2, bref)}
 				}
@@ -4663,7 +4705,8 @@ func xaAirR2jLoopEx(fn any, rem int64, maxBi int64) any {
 			predCnt := xaAirOptLDpPredCounts(blocks, 0, nb, blkidx, map[any]any{})
 			instTgts := xaAirDbpInstTgtsBlks(blocks, 0, nb, map[any]any{})
 			frefs := xaAirUivFactRefs(fn, blocks, 0, nb, xaAirDbpMarkPfacts(xaAirFnParams(fn), map[any]any{}))
-			hit := xaAirR2jFind(blocks, 0, nb, blkidx, predCnt, instTgts, frefs, maxBi)
+			hasWdisp := xaAirR2jHasWdispP(blocks, 0, nb)
+			hit := xaAirR2jFind(blocks, 0, nb, blkidx, predCnt, instTgts, frefs, maxBi, hasWdisp)
 			if (hit == nil) {
 				return fn
 			} else {

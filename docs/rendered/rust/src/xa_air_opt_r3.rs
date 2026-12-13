@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 297 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 298 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2535,8 +2535,11 @@ fn xa_air_r3lp_elem_sz(fs: Val, ty_s: Val) -> i64 {
     }
 }
 
+/// Optional inductive `l1` map (`var -> (len-is L)`) proven solely via entry facts + header-safe `lp-m` ret0 calls + phis.
+/// By strong induction on execution step `t`, verifying every store in `fn` lies strictly in `[11, 11+L*esz)` under `l1`
+/// proves zero headers are ever mutated, establishing `len(v) == L` for all `v in l1` at every step `t`!
 // local
-fn xa_air_r3lp_hdr_safe_op_p(op: Val, as_: Val, vt: Val, nn_m: Val) -> Val {
+fn xa_air_r3lp_hdr_safe_op_p(op: Val, as_: Val, vt: Val, nn_m: Val, l1: Val, m8: Val) -> Val {
     if (al_truthy(&(xa_air_r3ds_pure_op_p(op))) ||
         (op == "l.fadd") ||
         (op == "l.fsub") ||
@@ -2550,6 +2553,7 @@ fn xa_air_r3lp_hdr_safe_op_p(op: Val, as_: Val, vt: Val, nn_m: Val) -> Val {
         (op == "l.udiv") ||
         (op == "l.urem") ||
         (op == "l.umulh") ||
+        (op == "l.shr") ||
         (op == "l.lshr") ||
         (op == "l.fneg") ||
         (op == "l.fabs") ||
@@ -2586,14 +2590,17 @@ fn xa_air_r3lp_hdr_safe_op_p(op: Val, as_: Val, vt: Val, nn_m: Val) -> Val {
                         let k = al_div(al_wrap((d - 11)), esz);
                         al_or(
                             xa_air_r3lp_const_in_base_p(base, k, vt),
-                            || if nn_m.contains_key(xa_air_r3lp_pair_key(base, concat("i:", k.to_string()))) {
-                                true
-                            } else {
-                                {
-                                    let ml = nn_m.get(concat("ml:", base));
-                                    ((!ml.is_none()) && (k < ml))
+                            || al_or(
+                                xa_air_r6_r3lp_l1_in_base_p(base, k, l1),
+                                || if nn_m.contains_key(xa_air_r3lp_pair_key(base, concat("i:", k.to_string()))) {
+                                    true
+                                } else {
+                                    {
+                                        let ml = nn_m.get(concat("ml:", base));
+                                        ((!ml.is_none()) && (k < ml))
+                                    }
                                 }
-                            }
+                            )
                         )
                     }
                 } else {
@@ -2625,7 +2632,7 @@ fn xa_air_r3lp_hdr_safe_op_p(op: Val, as_: Val, vt: Val, nn_m: Val) -> Val {
                             if (c == 0) {
                                 xa_air_r3lp_idx_safe_p(base, nth(2, as_), vt, nn_m)
                             } else {
-                                xa_air_r6_r3lp_storex_off_ok(base, nth(2, as_), c, fs, nn_m)
+                                xa_air_r6_r3lp_storex_off_ok(base, nth(2, as_), c, fs, nn_m, l1, m8)
                             }
                         }
                     } else {
@@ -2646,7 +2653,7 @@ fn xa_air_r3lp_hdr_safe_op_p(op: Val, as_: Val, vt: Val, nn_m: Val) -> Val {
 }
 
 // local
-fn xa_air_r3lp_insts_len_safe_p(iv: Vec<Val>, i: i64, n: i64, lp_m: Val, vt: Val, nn_m: Val) -> Val {
+fn xa_air_r3lp_insts_len_safe_p(iv: Vec<Val>, i: i64, n: i64, lp_m: Val, vt: Val, nn_m: Val, l1: Val, m8: Val) -> Val {
     if (i >= n) {
         true
     } else {
@@ -2657,7 +2664,7 @@ fn xa_air_r3lp_insts_len_safe_p(iv: Vec<Val>, i: i64, n: i64, lp_m: Val, vt: Val
             if ((xa_list_len(as_) >= 2) &&
                 al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) &&
                 lp_m.contains_key(xa_air_v_op_arg1(head(as_)).to_string())) {
-                xa_air_r3lp_insts_len_safe_p(iv, al_wrap((i + 1)), n, lp_m, vt, nn_m)
+                xa_air_r3lp_insts_len_safe_p(iv, al_wrap((i + 1)), n, lp_m, vt, nn_m, l1, m8)
             } else {
                 None
             }
@@ -2665,9 +2672,9 @@ fn xa_air_r3lp_insts_len_safe_p(iv: Vec<Val>, i: i64, n: i64, lp_m: Val, vt: Val
             pairp(as_) &&
             al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) &&
             al_truthy(&(xa_be_x64_noreturn_rt_p(xa_air_v_op_arg1(head(as_)).to_string())))) {
-            xa_air_r3lp_insts_len_safe_p(iv, al_wrap((i + 1)), n, lp_m, vt, nn_m)
-        } else if al_truthy(&(xa_air_r3lp_hdr_safe_op_p(op, as_, vt, nn_m))) {
-            xa_air_r3lp_insts_len_safe_p(iv, al_wrap((i + 1)), n, lp_m, vt, nn_m)
+            xa_air_r3lp_insts_len_safe_p(iv, al_wrap((i + 1)), n, lp_m, vt, nn_m, l1, m8)
+        } else if al_truthy(&(xa_air_r3lp_hdr_safe_op_p(op, as_, vt, nn_m, l1, m8))) {
+            xa_air_r3lp_insts_len_safe_p(iv, al_wrap((i + 1)), n, lp_m, vt, nn_m, l1, m8)
         } else {
             None
         }
@@ -2706,7 +2713,7 @@ fn xa_air_r3lp_br_ult_pair(c_op: Val, def_m: Val, vt: Val) -> Val {
 
 /// `xa-air-r3lp-nn-edge` and `xa-air-r3lp-nn-add-ps` live in `src/xa_air_opt_r5.aln` (keeps `r3.aln` <= 3,000 LOC).
 // local
-fn xa_air_r3lp_hdr_dfs(wl: Val, blks: Vec<Val>, nb: i64, kids: Val, idom: Val, pc: Val, def_m: Val, lp_m: Val, vt: Val) -> Val {
+fn xa_air_r3lp_hdr_dfs(wl: Val, blks: Vec<Val>, nb: i64, kids: Val, idom: Val, pc: Val, def_m: Val, lp_m: Val, vt: Val, l1: Val, m8: Val) -> Val {
     if wl.is_none() {
         true
     } else {
@@ -2725,34 +2732,33 @@ fn xa_air_r3lp_hdr_dfs(wl: Val, blks: Vec<Val>, nb: i64, kids: Val, idom: Val, p
                 pc,
                 def_m,
                 vt,
-                nn0
+                nn0,
+                l1
             )
         } else {
             nn0
         };
         let iv = xa_air_blk_insts(blk);
-        if (!(al_truthy(&(xa_air_r3lp_insts_len_safe_p(iv, 0, iv.len(), lp_m, vt, nn1))))) {
+        if (!(al_truthy(&(xa_air_r3lp_insts_len_safe_p(iv, 0, iv.len(), lp_m, vt, nn1, l1, m8))))) {
             None
         } else {
-            xa_air_r3lp_hdr_dfs(xa_air_r3lp_hdr_push(kids.get(b), b, blks, pc, def_m, vt, nn1, tail(wl)), blks, nb, kids, idom, pc, def_m, lp_m, vt)
+            xa_air_r3lp_hdr_dfs(xa_air_r3lp_hdr_push(kids.get(b), b, blks, pc, def_m, vt, nn1, l1, tail(wl)), blks, nb, kids, idom, pc, def_m, lp_m, vt, l1, m8)
         }
     }
 }
 
 // local
-fn xa_air_r3lp_hdr_push(ks: Val, p: i64, blks: Vec<Val>, pc: Val, def_m: Val, vt: Val, nn_m: Val, wl: Val) -> Val {
+fn xa_air_r3lp_hdr_push(ks: Val, p: i64, blks: Vec<Val>, pc: Val, def_m: Val, vt: Val, nn_m: Val, l1: Val, wl: Val) -> Val {
     if ks.is_none() {
         wl
     } else {
         let k = head(ks);
-        let nn1 = xa_air_r3lp_nn_edge(p, k, blks, pc, def_m, vt, nn_m);
-        xa_air_r3lp_hdr_push(tail(ks), p, blks, pc, def_m, vt, nn_m, cons(cons(k, nn1), wl))
+        let nn1 = xa_air_r3lp_nn_edge(p, k, blks, pc, def_m, vt, nn_m, l1);
+        xa_air_r3lp_hdr_push(tail(ks), p, blks, pc, def_m, vt, nn_m, l1, cons(cons(k, nn1), wl))
     }
 }
 
-/// Verify every reachable block in `blks` (and zero unreachable blocks) obeys `xa-air-r3lp-insts-len-safe-p`.
-// local
-fn xa_air_r3lp_fn_hdr_safe_p(fn_: Val, blks: Vec<Val>, nb: i64, lp_m: Val) -> Val {
+pub fn xa_air_r3lp_fn_hdr_safe_p_ex(fn_: Val, blks: Vec<Val>, nb: i64, lp_m: Val, l1: Val) -> Val {
     let bi = xa_air_fn_blkidx(fn_);
     let vt = xa_air_fn_valtbl(fn_);
     let pri = xa_air_opt_blks_pri(blks, bi);
@@ -2767,8 +2773,14 @@ fn xa_air_r3lp_fn_hdr_safe_p(fn_: Val, blks: Vec<Val>, nb: i64, lp_m: Val) -> Va
             0,
             xa_air_r1_scan_blks(blks, 0, nb, HashMap::new(), HashMap::new(), HashMap::new(), HashMap::new())
         );
-        xa_air_r3lp_hdr_dfs(vec![cons(0, HashMap::new())], blks, nb, kids, idom, pc, def_m, lp_m, vt)
+        let m8_m = xa_air_r6_r3lp_collect_m8(blks, nb, def_m, vt);
+        xa_air_r3lp_hdr_dfs(vec![cons(0, HashMap::new())], blks, nb, kids, idom, pc, def_m, lp_m, vt, l1, m8_m)
     }
+}
+
+// local
+fn xa_air_r3lp_fn_hdr_safe_p(fn_: Val, blks: Vec<Val>, nb: i64, lp_m: Val) -> Val {
+    xa_air_r3lp_fn_hdr_safe_p_ex(fn_, blks, nb, lp_m, None)
 }
 
 /// Seed `eqm` with `p0nm` + dsts of direct calls to `lp-m` functions whose arg 0 is in `eqm`, plus phis of `eqm`.

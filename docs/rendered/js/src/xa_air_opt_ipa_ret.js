@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 244 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 247 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2902,70 +2902,21 @@ function xaAirOptLlParamsOkP(ps) {
   }
 }
 
-/**
- * True when runtime helper `rtn` is a pure read-only scalar/typed-vector op lowered unboxed in H2L (safe to inline
- * inside a single-caller pure leaf loop without introducing stores, escapes, or non-leaf calls).
- */
 // local
 function xaAirOptLlPureRtP(rtn) {
   return (
-    al_equal(rtn, "rt_b_f64_vec_ref") ||
+    al_equal(rtn, "rt_b_i64_vec_ref") ||
     (
-      al_equal(rtn, "rt_b_f32_vec_ref") ||
+      al_equal(rtn, "rt_b_i32_vec_ref") ||
       (
-        al_equal(rtn, "rt_b_i64_vec_ref") ||
+        al_equal(rtn, "rt_b_i64_vec_set") ||
         (
-          al_equal(rtn, "rt_b_i32_vec_ref") ||
+          al_equal(rtn, "rt_b_i32_vec_set") ||
           (
-            al_equal(rtn, "rt_b_u8_vec_ref") ||
+            al_equal(rtn, "rt_fbip_i64_vec_set") ||
             (
-              al_equal(rtn, "rt_b_f64_vec_len") ||
-              (
-                al_equal(rtn, "rt_b_f32_vec_len") ||
-                (
-                  al_equal(rtn, "rt_b_i64_vec_len") ||
-                  (
-                    al_equal(rtn, "rt_b_i32_vec_len") ||
-                    (
-                      al_equal(rtn, "rt_b_u8_vec_len") ||
-                      (
-                        al_equal(rtn, "rt_b_f64_add") ||
-                        (
-                          al_equal(rtn, "rt_b_f64_sub") ||
-                          (
-                            al_equal(rtn, "rt_b_f64_mul") ||
-                            (
-                              al_equal(rtn, "rt_b_f64_div") ||
-                              (
-                                al_equal(rtn, "rt_b_f64_neg") ||
-                                (
-                                  al_equal(rtn, "rt_b_f64_abs") ||
-                                  (
-                                    al_equal(rtn, "rt_b_f64_sqrt") ||
-                                    (
-                                      al_equal(rtn, "rt_b_f64_min") ||
-                                      (
-                                        al_equal(rtn, "rt_b_f64_max") ||
-                                        (
-                                          al_equal(rtn, "rt_b_f64_lt") ||
-                                          (
-                                            al_equal(rtn, "rt_b_f64_le") ||
-                                            (al_equal(rtn, "rt_b_f64_gt") || (al_equal(rtn, "rt_b_f64_ge") || al_equal(rtn, "rt_b_f64_eq")))
-                                          )
-                                        )
-                                      )
-                                    )
-                                  )
-                                )
-                              )
-                            )
-                          )
-                        )
-                      )
-                    )
-                  )
-                )
-              )
+              al_equal(rtn, "rt_fbip_i32_vec_set") ||
+              (al_equal(rtn, "rt_b_i64_vec_len") || al_equal(rtn, "rt_b_i32_vec_len"))
             )
           )
         )
@@ -2974,34 +2925,30 @@ function xaAirOptLlPureRtP(rtn) {
   );
 }
 
-/** True when instruction `ins` is pure read-only leaf AIR-H (single-caller leaf loops also admit unboxed f64/typed-vec ops). */
+/**
+ * True when instruction `ins` is pure read-only leaf AIR-H (under `-O2` without `keep-frames`, single-caller leaf
+ * loops also admit integer typed-vector ref/set/len primitive ops without `unique`/`consuming`/`ret-guard`/`caps`).
+ */
 // local
-function xaAirOptLlInstOkP(ins, valtbl, dataKinds, cname, singleP) {
+function xaAirOptLlInstOkP(ins, valtbl, dataKinds, cname, vecOk) {
   const op = xaAirOptLicmOpstr(xaAirInstOp(ins));
   const info = xaAirOpInfo(op);
   const as = xaAirInstArgs(ins);
+  const at = xaAirInstAttrs(ins);
   const sF64Ok = (
-    al_truthy(singleP)
+    al_truthy(vecOk)
       ? (
-        al_equal(op, "h.f64.box")
-          ? true
-          : (
-            al_equal(op, "h.f64.unbox")
-              ? true
-              : (
-                al_equal(op, "call.rt")
-                  ? (
-                    pairp(as)
-                      ? (
-                        al_eq(xaAirVOpTag(head(as)), sym("imm-sym"))
-                          ? xaAirOptLlPureRtP(al_str(xaAirVOpArg1(head(as))))
-                          : null
-                      )
-                      : null
-                  )
+        al_equal(op, "call.rt")
+          ? (
+            pairp(as)
+              ? (
+                al_eq(xaAirVOpTag(head(as)), sym("imm-sym"))
+                  ? xaAirOptLlPureRtP(al_str(xaAirVOpArg1(head(as))))
                   : null
               )
+              : null
           )
+          : null
       )
       : null
   );
@@ -3012,10 +2959,34 @@ function xaAirOptLlInstOkP(ins, valtbl, dataKinds, cname, singleP) {
           ? (
             (!al_truthy(xaAirVIsConsumingP(ins)))
               ? (
-                (!(al_truthy(xaAirVHasFactP(xaAirInstFacts(ins), "unique"))))
+                (!(al_truthy(xaAirVHasAttrP(at, "ret-guard"))))
                   ? (
-                    (!(al_truthy(xaAirOptHInlineDstsUniqueP(xaAirInstDsts(ins), valtbl))))
-                      ? xaAirOptHInlineDataOkP(as, dataKinds)
+                    (!(al_truthy(xaAirVHasAttrP(at, "handler"))))
+                      ? (
+                        (!(al_truthy(xaAirVHasAttrP(at, "noinline"))))
+                          ? (
+                            (!(al_truthy(xaAirVHasAttrP(at, "caps"))))
+                              ? (
+                                (!(al_truthy(xaAirVHasAttrP(at, "safepoint"))))
+                                  ? (
+                                    (xaAirVGetAttr(at, "cap") === null)
+                                      ? (
+                                        (!(al_truthy(xaAirVHasFactP(xaAirInstFacts(ins), "unique"))))
+                                          ? (
+                                            (!(al_truthy(xaAirOptHInlineDstsUniqueP(xaAirInstDsts(ins), valtbl))))
+                                              ? xaAirOptHInlineDataOkP(as, dataKinds)
+                                              : null
+                                          )
+                                          : null
+                                      )
+                                      : null
+                                  )
+                                  : null
+                              )
+                              : null
+                          )
+                          : null
+                      )
                       : null
                   )
                   : null
@@ -3214,13 +3185,28 @@ function xaAirOptLlCntBlks(blocks, b, nb, acc) {
   }
 }
 
-/** Counts direct calls across all functions in `fns`. */
 function xaAirOptLlCntFns(fns, acc) {
   if ((fns === null)) {
     return acc;
   } else {
     const blks = xaAirFnBlocks(head(fns));
     return xaAirOptLlCntFns(tail(fns), xaAirOptLlCntBlks(blks, 0n, al_len(blks), acc));
+  }
+}
+
+// local
+/** @param {readonly unknown[]} blocks @param {bigint} b @param {bigint} nb @param {bigint} cnt */
+function xaAirOptLlOneLhP(blocks, b, nb, cnt) {
+  if ((cnt > 1n)) {
+    return null;
+  } else if ((b >= nb)) {
+    return true;
+  } else {
+    return xaAirOptLlOneLhP(blocks, al_wrap((b + 1n)), nb, (
+      al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(al_vec_ref(blocks, b)), "loop-header"))
+        ? al_wrap((cnt + 1n))
+        : cnt
+    ));
   }
 }
 
@@ -3247,6 +3233,21 @@ function xaAirOptLlBuildCands(fns, dataKinds, cnts, acc) {
       }
     })();
     const sizeP = al_or(xaAirVHasAttrP(attrs, "opt-size"), () => xaAirVHasAttrP(attrs, "wasm-compact"));
+    const singleP = (
+      al_bool((sites === 1n)) &&
+      (
+        al_bool((!(al_truthy(xaAirVHasAttrP(attrs, "entry"))))) &&
+        al_bool((!(al_truthy(xaAirVHasAttrP(attrs, "ffi-export")))))
+      )
+    );
+    const vecOk = (
+      al_truthy(singleP)
+        ? (
+          al_bool(((dataKinds.get(sym("keep-frames")) ?? null) === null)) &&
+          al_bool((!al_truthy(sizeP)))
+        )
+        : null
+    );
     const ok0 = (
       al_truthy(xaAirOptLicmTagP(attrs, "loop-opt"))
         ? (
@@ -3260,12 +3261,17 @@ function xaAirOptLlBuildCands(fns, dataKinds, cnts, acc) {
                         ? (
                           (nb >= 2n)
                             ? (
-                              (nb <= 8n)
+                              (nb <= ((al_truthy(singleP) && al_truthy(vecOk)) ? 14n : 8n))
                                 ? (
                                   al_truthy((al_truthy(sizeP) ? al_bool((sites === 1n)) : al_bool((sites >= 1n))))
                                     ? (
-                                      al_bool((xaListLen(xaAirBlkParams(al_vec_ref(blocks, 0n))) === xaListLen(xaAirFnParams(fn)))) &&
-                                      al_bool((!(al_truthy(xaAirOptHInlineAcyclicP(blocks, xaAirFnBlkidx(fn))))))
+                                      (xaListLen(xaAirBlkParams(al_vec_ref(blocks, 0n))) === xaListLen(xaAirFnParams(fn)))
+                                        ? (
+                                          al_truthy(xaAirOptLlOneLhP(blocks, 0n, nb, 0n))
+                                            ? al_bool((!(al_truthy(xaAirOptHInlineAcyclicP(blocks, xaAirFnBlkidx(fn))))))
+                                            : null
+                                        )
+                                        : null
                                     )
                                     : null
                                 )
@@ -3283,16 +3289,9 @@ function xaAirOptLlBuildCands(fns, dataKinds, cnts, acc) {
         )
         : null
     );
-    const singleP = (
-      al_bool((sites === 1n)) &&
-      (
-        al_bool((!(al_truthy(xaAirVHasAttrP(attrs, "entry"))))) &&
-        al_bool((!(al_truthy(xaAirVHasAttrP(attrs, "ffi-export")))))
-      )
-    );
     const ni = (
       al_truthy(ok0)
-        ? xaAirOptLlBlksOk(blocks, 0n, nb, xaAirFnValtbl(fn), xaAirFnBlkidx(fn), mapPut(dataKinds, sym("trap-ok"), true), nm, null, 0n, 0n, (al_truthy(singleP) ? 24n : 16n))
+        ? xaAirOptLlBlksOk(blocks, 0n, nb, xaAirFnValtbl(fn), xaAirFnBlkidx(fn), mapPut(dataKinds, sym("trap-ok"), true), nm, vecOk, 0n, 0n, (al_truthy(singleP) ? (al_truthy(vecOk) ? 32n : 24n) : 16n))
         : -1n
     );
     return xaAirOptLlBuildCands(tail(fns), dataKinds, cnts, ((ni >= 0n) ? mapPut(acc, nm, cons(fn, ni)) : acc));
@@ -3577,15 +3576,33 @@ function xaAirOptLlMergeEff(fn, cfn) {
 }
 
 /**
+ * Enforce effect-mask subsumption when inlining a callee with write/alloc/move/hp bits (bits 2|4|8|16 = 30):
+ * every effect bit of `cfn` must already be present in the caller's effect mask `ceff` (which also runs `ll-merge-eff`).
+ */
+// local
+/** @param {bigint} ceff */
+function xaAirOptLlEffOkP(cfn, ceff) {
+  const e = (() => {
+    const v = xaAirFnEffects(cfn);
+    if (numberp(v)) {
+      return v;
+    } else {
+      return 0n;
+    }
+  })();
+  return (al_bool(((e & 30n) === 0n)) || al_bool(((e & ceff) === e)));
+}
+
+/**
  * Finds the first eligible leaf-loop call or tailcall in block `b`'s instructions/terminator.
  * Returns `('call b idx callee-fn ninsts)` or `('tc b -1 callee-fn ninsts)` or nil.
  */
 // local
-/** @param {bigint} b @param {readonly unknown[]} blocks @param {bigint} budget @param {bigint} nb */
-function xaAirOptLlFindInBlk(b, callerNm, callerRets, blocks, valtbl, cands, budget, nb) {
+/** @param {bigint} b @param {bigint} ceff @param {readonly unknown[]} blocks @param {bigint} budget @param {bigint} nb */
+function xaAirOptLlFindInBlk(b, callerNm, callerRets, ceff, blocks, valtbl, cands, budget, nb) {
   const blk = al_vec_ref(blocks, b);
   const insts = xaAirBlkInsts(blk);
-  const hit = xaAirOptLlFindInst(insts, 0n, al_len(insts), b, callerNm, blocks, valtbl, cands, budget, nb);
+  const hit = xaAirOptLlFindInst(insts, 0n, al_len(insts), b, callerNm, ceff, blocks, valtbl, cands, budget, nb);
   if ((!(hit === null))) {
     return hit;
   } else {
@@ -3602,6 +3619,7 @@ function xaAirOptLlFindInBlk(b, callerNm, callerRets, blocks, valtbl, cands, bud
         const cent = (al_equal(cnm, callerNm) ? null : (cands.get(cnm) ?? null));
         if (((!(cent === null)) &&
           (tail(cent) <= budget) &&
+          al_truthy(xaAirOptLlEffOkP(head(cent), ceff)) &&
           (al_wrap((nb + al_len(xaAirFnBlocks(head(cent))))) <= 220n) &&
           al_equal(callerRets, xaAirFnRets(head(cent))) &&
           al_truthy(xaAirOptLlArgsOkP(tail(tas), xaAirFnParams(head(cent)), valtbl, blocks)))) {
@@ -3618,8 +3636,8 @@ function xaAirOptLlFindInBlk(b, callerNm, callerRets, blocks, valtbl, cands, bud
 
 /** Scans `insts[i..n)` of block `b` for an eligible leaf-loop `call`/`call.u`. */
 // local
-/** @param {readonly unknown[]} insts @param {bigint} i @param {bigint} n @param {bigint} b @param {readonly unknown[]} blocks @param {bigint} budget @param {bigint} nb */
-function xaAirOptLlFindInst(insts, i, n, b, callerNm, blocks, valtbl, cands, budget, nb) {
+/** @param {readonly unknown[]} insts @param {bigint} i @param {bigint} n @param {bigint} b @param {bigint} ceff @param {readonly unknown[]} blocks @param {bigint} budget @param {bigint} nb */
+function xaAirOptLlFindInst(insts, i, n, b, callerNm, ceff, blocks, valtbl, cands, budget, nb) {
   if ((i >= n)) {
     return null;
   } else {
@@ -3640,6 +3658,7 @@ function xaAirOptLlFindInst(insts, i, n, b, callerNm, blocks, valtbl, cands, bud
       const cblks = ((cfn === null) ? null : xaAirFnBlocks(cfn));
       if (((!(cfn === null)) &&
         (tail(cent) <= budget) &&
+        al_truthy(xaAirOptLlEffOkP(cfn, ceff)) &&
         (al_wrap((nb + al_wrap((al_len(cblks) + 1n)))) <= 220n) &&
         al_truthy(xaAirOptHInlineDstsMatchP(ds, xaAirFnRets(cfn))) &&
         al_truthy(xaAirOptLlParamsOkP([[xaAirVDstName(head(ds)), xaAirVDstType(head(ds)), xaAirInstFacts(ins)]])) &&
@@ -3647,26 +3666,26 @@ function xaAirOptLlFindInst(insts, i, n, b, callerNm, blocks, valtbl, cands, bud
         al_truthy(xaAirOptLlRetsCoverP(cblks, 0n, al_len(cblks), xaAirFnValtbl(cfn), xaAirInstFacts(ins))))) {
         return [sym("call"), b, i, cfn, tail(cent)];
       } else {
-        return xaAirOptLlFindInst(insts, al_wrap((i + 1n)), n, b, callerNm, blocks, valtbl, cands, budget, nb);
+        return xaAirOptLlFindInst(insts, al_wrap((i + 1n)), n, b, callerNm, ceff, blocks, valtbl, cands, budget, nb);
       }
     } else {
-      return xaAirOptLlFindInst(insts, al_wrap((i + 1n)), n, b, callerNm, blocks, valtbl, cands, budget, nb);
+      return xaAirOptLlFindInst(insts, al_wrap((i + 1n)), n, b, callerNm, ceff, blocks, valtbl, cands, budget, nb);
     }
   }
 }
 
 /** Finds the first eligible leaf-loop call site across blocks `b..nb-1`. */
 // local
-/** @param {bigint} b @param {bigint} nb @param {readonly unknown[]} blocks @param {bigint} budget */
-function xaAirOptLlFindSite(b, nb, callerNm, callerRets, blocks, valtbl, cands, budget) {
+/** @param {bigint} b @param {bigint} nb @param {bigint} ceff @param {readonly unknown[]} blocks @param {bigint} budget */
+function xaAirOptLlFindSite(b, nb, callerNm, callerRets, ceff, blocks, valtbl, cands, budget) {
   if ((b >= nb)) {
     return null;
   } else {
-    const hit = xaAirOptLlFindInBlk(b, callerNm, callerRets, blocks, valtbl, cands, budget, nb);
+    const hit = xaAirOptLlFindInBlk(b, callerNm, callerRets, ceff, blocks, valtbl, cands, budget, nb);
     if ((!(hit === null))) {
       return hit;
     } else {
-      return xaAirOptLlFindSite(al_wrap((b + 1n)), nb, callerNm, callerRets, blocks, valtbl, cands, budget);
+      return xaAirOptLlFindSite(al_wrap((b + 1n)), nb, callerNm, callerRets, ceff, blocks, valtbl, cands, budget);
     }
   }
 }
@@ -3750,15 +3769,22 @@ function xaAirOptLlApply(fn, hit) {
   }
 }
 
-/** Inlines up to `rem` pure leaf-loop call sites into `fn` within the caller instruction budget. */
 /** @param {bigint} rem @param {bigint} budget */
 function xaAirOptLlFnLoop(fn, cands, rem, budget) {
   const blocks = xaAirFnBlocks(fn);
   const nb = al_len(blocks);
+  const ceff = (() => {
+    const v = xaAirFnEffects(fn);
+    if (numberp(v)) {
+      return v;
+    } else {
+      return 0n;
+    }
+  })();
   if (((rem <= 0n) || (budget <= 0n) || (nb > 190n))) {
     return fn;
   } else {
-    const hit = xaAirOptLlFindSite(0n, nb, xaAirFnName(fn), xaAirFnRets(fn), blocks, xaAirFnValtbl(fn), cands, budget);
+    const hit = xaAirOptLlFindSite(0n, nb, xaAirFnName(fn), xaAirFnRets(fn), ceff, blocks, xaAirFnValtbl(fn), cands, budget);
     if ((hit === null)) {
       return fn;
     } else {
@@ -3767,7 +3793,6 @@ function xaAirOptLlFnLoop(fn, cands, rem, budget) {
   }
 }
 
-/** Applies leaf-loop inlining across all `-O2` (`loop-opt`) functions in `fns`. */
 function xaAirOptLlMapFns(fns, cands, acc) {
   if ((fns === null)) {
     return reverse(acc);
@@ -3779,6 +3804,9 @@ function xaAirOptLlMapFns(fns, cands, acc) {
       (al_truthy(xaAirOptLicmTagP(attrs, "loop-opt")) &&
         (!al_truthy(xaAirIpaTopInitP(fn))) &&
         (!(al_truthy(xaAirVHasAttrP(attrs, "wproof-body")))) &&
+        (!(al_truthy(xaAirVHasAttrP(attrs, "pure")))) &&
+        (!(al_truthy(xaAirVHasAttrP(attrs, "noalloc")))) &&
+        (!(al_truthy(xaAirVHasAttrP(attrs, "total")))) &&
         (!(al_truthy(xaAirOptHasHandlerP(blocks, 0n, al_len(blocks))))))
         ? xaAirOptLlFnLoop(fn, cands, 8n, 140n)
         : fn
@@ -3787,10 +3815,44 @@ function xaAirOptLlMapFns(fns, cands, acc) {
   }
 }
 
-/** Runs one round of tiny pure leaf-loop inlining over `fns`. */
+/** Count direct calls across live functions (including any closure/fn-ref `imm-sym` referenced function!). */
+// local
+function xaAirOptLlCntLiveFns(fns, refM, acc) {
+  if ((fns === null)) {
+    return acc;
+  } else {
+    const fn = head(fns);
+    const nm = xaAirFnName(fn);
+    const at = xaAirFnAttrs(fn);
+    const live = (
+      refM.has(nm)
+        ? true
+        : al_or(
+          xaAirVHasAttrP(at, "entry"),
+          () => al_or(
+            xaAirVHasAttrP(at, "ffi-export"),
+            () => (
+              al_bool((!(al_truthy(xaAirVHasAttrP(at, "mod-local"))))) &&
+              al_bool((!(al_truthy(xaAirVHasAttrP(at, "closed-world")))))
+            )
+          )
+        )
+    );
+    return xaAirOptLlCntLiveFns(tail(fns), refM, (
+      al_truthy(live)
+        ? (() => {
+          const blks = xaAirFnBlocks(fn);
+          return xaAirOptLlCntBlks(blks, 0n, al_len(blks), acc);
+        })()
+        : acc
+    ));
+  }
+}
+
 // local
 function xaAirOptLlRound(fns, dataKinds) {
-  const cnts = xaAirOptLlCntFns(fns, new Map());
+  const refM = xaAirR7mRefFns(fns, new Map());
+  const cnts = xaAirOptLlCntLiveFns(fns, refM, new Map());
   const cands = xaAirOptLlBuildCands(fns, dataKinds, cnts, new Map());
   if ((al_len(cands) === 0n)) {
     return fns;
@@ -3799,7 +3861,6 @@ function xaAirOptLlRound(fns, dataKinds) {
   }
 }
 
-/** Public `-O2` pure leaf-loop inlining + mutual-tailcall trampoline fusion pass. */
 function xaAirOptHInlineLeafLoopsFns(fns, dataKinds) {
   const f1 = xaAirOptLlRound(fns, dataKinds);
   const f2 = (al_eq(f1, fns) ? fns : xaAirOptLlRound(f1, dataKinds));

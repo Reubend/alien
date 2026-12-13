@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 226 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 228 fns, 0 structs | 0 effectful]
 # effects: pmap=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -3844,9 +3844,43 @@ def xa_air_r2j_bind_params(ps, args, sm):
     else:
         return xa_air_r2j_bind_params(tail(ps), tail(args), map_put(sm, xa_air_v_param_name(head(ps)), head(args)))
 
+# Preserve `handler`, `loop-header`, `lv-avx2`, `lv-wdisp`, `pwf-cold`, `cold` (unless `cur-cold`), and `lv-wfh`
+# whenever the function has any `lv-wdisp` ACR-revocable dispatch block; allow benign unrolled metadata attrs.
+# local
+def xa_air_r2j_attrs_ok_p(tat, cur_cold, has_wdisp):
+    if (tat is None):
+        return True
+    elif al_truthy((
+        lambda s:
+            (
+                True
+                if al_equal(s, "r3wg-done")
+                else (
+                    True
+                    if al_equal(s, "lv-bce-fh")
+                    else al_or(
+                        (al_equal(s, "cold") if al_truthy(cur_cold) else None),
+                        lambda: (al_bool((not al_truthy(has_wdisp))) and al_equal(s, "lv-wfh"))
+                    )
+                )
+            )
+    )(str((head(head(tat)) if pairp(head(tat)) else head(tat))))):
+        return xa_air_r2j_attrs_ok_p(tail(tat), cur_cold, has_wdisp)
+    else:
+        return None
+
+# local
+def xa_air_r2j_has_wdisp_p(blocks: list[Any], b: int, nb: int):
+    if (b >= nb):
+        return None
+    elif al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blocks, b)), "lv-wdisp")):
+        return True
+    else:
+        return xa_air_r2j_has_wdisp_p(blocks, al_wrap((b + 1)), nb)
+
 # Find a single-pred jump target `tid` safe to merge into `b`, preserving target block attributes (`lv-avx2`, `cold`, etc.).
 # local
-def xa_air_r2j_find(blocks: list[Any], b: int, nb: int, blkidx, pred_cnt, inst_tgts, frefs, max_bi: int):
+def xa_air_r2j_find(blocks: list[Any], b: int, nb: int, blkidx, pred_cnt, inst_tgts, frefs, max_bi: int, has_wdisp):
     if (b >= nb):
         return None
     else:
@@ -3855,7 +3889,7 @@ def xa_air_r2j_find(blocks: list[Any], b: int, nb: int, blkidx, pred_cnt, inst_t
         if ((tm is None) or
             (not al_equal(str(xa_air_term_op(tm)), "jump")) or
             (not (xa_air_term_attrs(tm) is None))):
-            return xa_air_r2j_find(blocks, al_wrap((b + 1)), nb, blkidx, pred_cnt, inst_tgts, frefs, max_bi)
+            return xa_air_r2j_find(blocks, al_wrap((b + 1)), nb, blkidx, pred_cnt, inst_tgts, frefs, max_bi, has_wdisp)
         else:
             tas = xa_air_term_args(tm)
             bref = (
@@ -3870,17 +3904,17 @@ def xa_air_r2j_find(blocks: list[Any], b: int, nb: int, blkidx, pred_cnt, inst_t
                 al_num_eq(tid, b) or
                 (not al_equal(pred_cnt.get(tid), 1)) or
                 (tnm in inst_tgts)):
-                return xa_air_r2j_find(blocks, al_wrap((b + 1)), nb, blkidx, pred_cnt, inst_tgts, frefs, max_bi)
+                return xa_air_r2j_find(blocks, al_wrap((b + 1)), nb, blkidx, pred_cnt, inst_tgts, frefs, max_bi, has_wdisp)
             else:
                 tblk = al_vec_ref(blocks, tid)
                 tat = xa_air_blk_attrs(tblk)
                 tps = xa_air_blk_params(tblk)
-                if ((not al_truthy(xa_air_opt_l_sc_merge_attrs_ok_p(tat, xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "cold")))) or
+                if ((not al_truthy(xa_air_r2j_attrs_ok_p(tat, xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "cold"), has_wdisp))) or
                     al_truthy(xa_air_opt_l_sc_starts_pinned_p(xa_air_blk_insts(tblk))) or
                     ((max_bi >= 0) and (al_len(xa_air_blk_insts(tblk)) > max_bi)) or
                     (not al_num_eq(xa_list_len(tps), xa_list_len(nth(2, bref)))) or
                     (not al_truthy(xa_air_r2_no_frefs_p(map_keys(xa_air_opt_loop_dset(tps, {})), frefs)))):
-                    return xa_air_r2j_find(blocks, al_wrap((b + 1)), nb, blkidx, pred_cnt, inst_tgts, frefs, max_bi)
+                    return xa_air_r2j_find(blocks, al_wrap((b + 1)), nb, blkidx, pred_cnt, inst_tgts, frefs, max_bi, has_wdisp)
                 else:
                     return [b, tid, nth(2, bref)]
 
@@ -3929,7 +3963,8 @@ def xa_air_r2j_loop_ex(fn, rem: int, max_bi: int):
             pred_cnt = xa_air_opt_l_dp_pred_counts(blocks, 0, nb, blkidx, {})
             inst_tgts = xa_air_dbp_inst_tgts_blks(blocks, 0, nb, {})
             frefs = xa_air_uiv_fact_refs(fn, blocks, 0, nb, xa_air_dbp_mark_pfacts(xa_air_fn_params(fn), {}))
-            hit = xa_air_r2j_find(blocks, 0, nb, blkidx, pred_cnt, inst_tgts, frefs, max_bi)
+            has_wdisp = xa_air_r2j_has_wdisp_p(blocks, 0, nb)
+            hit = xa_air_r2j_find(blocks, 0, nb, blkidx, pred_cnt, inst_tgts, frefs, max_bi, has_wdisp)
             if (hit is None):
                 return fn
             else:
