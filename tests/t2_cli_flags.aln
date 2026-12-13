@@ -1877,6 +1877,52 @@
                   "build-xcframework and build-android-aar refuse symlinked ancestor directories" f2)))
     f3))
 
+;; Regression: alien-fmt preserves macro-captured thread bindings and parallel-let LHS refinements;
+;; alien-render handles --annotate dotted pairs, compact T18 if-some/record :opt, JS/TS/Rust variadic cmps, bidi escapes, and Swift nullable unions.
+(def run-tools-fmt-render-parity-group (alien alien-fmt alien-render tdir env-base fail) (!io !fs !exec !try)
+  (let* ((d (sh/path-join tdir "fmt_render_parity"))
+         (_mk (sh/mkdir-p d))
+         (p-mac (sh/path-join d "mac.aln"))
+         (p-ref (sh/path-join d "ref.aln"))
+         (p-cmp (sh/path-join d "cmp.aln"))
+         (p-dot (sh/path-join d "dot.aln"))
+         (p-vc (sh/path-join d "vc.aln"))
+         (_w1 (write-file p-mac
+                "(defmacro use-a () 'a)\n(def main () -> i64\n  (let* ((a 10)\n         (b (+ 1 a))\n         (c (+ 2 b)))\n    (+ (use-a) c)))\n"))
+         (_w2 (write-file p-ref
+                "(def main () -> i64\n  (let ((x 1))\n    (let ((x 100)\n          ((a (i64 p (= p x))) 1))\n      (+ a x))))\n"))
+         (_w3 (write-file p-cmp
+                (cat "(def f ((a (? i64)) (b (? (fn (i64 i64) i64)))) -> i64 (if-some ((x a) (string-append b)) (string-append x 1) 0))\n"
+                     "(def g ((m (map sym any))) -> i64 (if-match (record (:a :opt string-append (lambda (x y) (+ x y)))) m (string-append 10 20) 0))\n"
+                     "(def main () -> i64 (+ (f 5 (lambda (x y) (+ x y))) (g (map))))\n")))
+         (_w4 (write-file p-dot "(def dq () (list '(1 2 . 3) `(1 ,(+ 2 3) . 6)))\n"))
+         (_w5 (write-file p-vc "(type U (or i64 (? str)))\n(def vc ((a i64) (b i64) (c i64)) -> bool (and (< a b c) (= a b c)))\n"))
+         (r-f1 (sh/exec-env env-base (list alien-fmt p-mac) ""))
+         (p-mac2 (sh/path-join d "mac2.aln"))
+         (_wf1 (write-file p-mac2 (at r-f1 1)))
+         (r-r1 (sh/exec-env env-base (list alien "--file" p-mac2 "--run" "main" "-O2") ""))
+         (r-f2 (sh/exec-env env-base (list alien-fmt p-ref) ""))
+         (p-ref2 (sh/path-join d "ref2.aln"))
+         (_wf2 (write-file p-ref2 (at r-f2 1)))
+         (r-r2 (sh/exec-env env-base (list alien "--file" p-ref2 "--check-contracts" "--run" "main" "-O2") ""))
+         (f1 (chk (and (fx= (at r-f1 0) 0) (fx= (at r-r1 0) 0) (s/contains (at r-r1 1) "23")
+                       (fx= (at r-f2 0) 0) (fx= (at r-r2 0) 0) (s/contains (at r-r2 1) "101"))
+                  "alien-fmt preserves macro-captured thread bindings and parallel-let LHS refinement scope" fail))
+         (r-c1 (sh/exec-env env-base (list alien-render "--lang" "compact" p-cmp) ""))
+         (p-cmp2 (sh/path-join d "cmp2.aln"))
+         (_wc1 (write-file p-cmp2 (at r-c1 1)))
+         (r-rc1 (sh/exec-env env-base (list alien "--file" p-cmp2 "--run" "main" "-O2") ""))
+         (r-ann (sh/exec-env env-base (list alien-render "--lang" "rust" "--annotate" p-dot) ""))
+         (r-rs (sh/exec-env env-base (list alien-render "--lang" "rust" p-vc) ""))
+         (r-js (sh/exec-env env-base (list alien-render "--lang" "js" p-vc) ""))
+         (r-sw (sh/exec-env env-base (list alien-render "--lang" "swift" p-vc) "")))
+    (chk (and (fx= (at r-c1 0) 0) (fx= (at r-rc1 0) 0) (s/contains (at r-rc1 1) "36")
+              (fx= (at r-ann 0) 0) (s/contains (at r-ann 1) "(1 2 . 3)")
+              (fx= (at r-rs 0) 0) (s/contains (at r-rs 1) "((a < b) && (b < c))") (s/contains (at r-rs 1) "((a == b) && (b == c))")
+              (fx= (at r-js 0) 0) (s/contains (at r-js 1) "((a < b) && (b < c))") (s/contains (at r-js 1) "((a === b) && (b === c))")
+              (fx= (at r-sw 0) 0) (s/contains (at r-sw 1) "typealias U = Any?"))
+         "alien-render handles compact T18 if-some/record :opt, --annotate dotted pairs, variadic cmps, and Swift nullable unions" f1)))
+
 ;; Entry point creating an isolated scratch directory and executing the CLI/tool regression groups.
 (def xa-cli-main () (!io !fs !exec !try)
   (let* ((b-env (env-nonempty "BUILD" "build"))
@@ -1947,6 +1993,7 @@
              (f39 (run-tools-audit-regress-group alien-fmt alien-render alien-opt alien-lean alien-run tdir env-base f38))
              (f40 (run-tools-script-hardening-group alien-eval alien-fmt alien-run tdir env-base f39))
              (f41 (run-tools-alias-shadow-group alien-render alien-opt alien-run tdir env-base f40))
+             (f42 (run-tools-fmt-render-parity-group alien alien-fmt alien-render tdir env-base f41))
              (_uw (sh/exec-cmd (list "chmod" "-R" "u+w" "--" tdir) ""))
              (_rm (sh/rm-rf tdir)))
-        (if (fx= f41 0) 0 1)))))
+        (if (fx= f42 0) 0 1)))))

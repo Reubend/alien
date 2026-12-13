@@ -792,6 +792,13 @@
     acc
     (xar-render-helper-fold fn (cdr vals) (cat fn "(" acc ", " (car vals) ")"))))
 
+;; Expand a 3+ operand comparison into pairwise `&&` conjunctions for JS/TS/Rust (Rust forbids chained `<`; JS/TS mis-evaluate them).
+(def- xar-render-cmp-chain ((op str) vals acc) -> str
+  (if (or (null vals) (null (cdr vals)))
+    (cat "(" (string-join (reverse acc) " && ") ")")
+    (xar-render-cmp-chain op (cdr vals)
+      (cons (cat "(" (car vals) " " op " " (cadr vals) ")") acc))))
+
 ;; Render 0-ary identity, unary negation/pass-through, or n-ary parenthesized infix chains for
 ;; operator builtins.
 (def xar-render-infix-raw (hn args env stbl lang)
@@ -822,6 +829,8 @@
                      a1
                      (cat "(" a1 " & " (xar-render-int-lit 63 lang) ")"))))
          (cat "(" a0 " " op " " rhs ")")))
+      ((and (xar-cmp-head-p hn) (fx>= n 3) (not (equal lang "py")))
+       (xar-render-cmp-chain op (xar-render-expr-list args env stbl lang nil) nil))
       (t
        (cat "(" (string-join (xar-render-expr-list args env stbl lang nil) (cat " " op " ")) ")")))))
 

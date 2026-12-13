@@ -2863,6 +2863,31 @@
               (print (cat (if ok "  [PASS] " "[FAIL] ") "io-errors-clean-no-backtrace"))
               ok)))))))
 
+;; Regression: `->>` threading never drops bindings that user macros could capture, and `let`->`let*` never shadows LHS refinement binders.
+(def- xaf-st-macro-thread-and-refinement () (!io !fs !exec)
+  (let ((all (vec t t t t nil nil)))
+    (xaf-all-pass
+      (xaf-st-unchanged "thread-mac-mid-no-drop"
+        "(defmacro use-c () 'c)\n(def f () -> i64\n  (let* ((a 10)\n         (b (+ 1 a))\n         (c (+ 2 b)))\n    (+ (use-c) c)))\n"
+        all)
+      (xaf-st-unchanged "thread-mac-steps-post-no-drop"
+        "(defmacro use-a () 'a)\n(def f () -> i64\n  (let* ((a 10)\n         (b (+ 1 a))\n         (c (+ 2 b)))\n    (+ (use-a) c)))\n"
+        all)
+      (xaf-st-unchanged "thread-mac-existing-thread-no-drop"
+        "(defmacro use-b () 'b)\n(def f () -> i64\n  (let* ((a 10)\n         (b (+ 1 a)))\n    (->> b\n      (+ (use-b)))))\n"
+        all)
+      (xaf-st-case "thread-mac-unwrap-inner-no-drop"
+        "(defmacro use-a () 'a)\n(def f () -> i64\n  (let* ((a 10)\n         (b (+ 1 (+ (use-a) a)))\n         (c (+ 2 b)))\n    (+ 3 c)))\n"
+        "(defmacro use-a () 'a)\n(def f () -> i64\n  (let ((a 10))\n    (->> (+ 1 (+ (use-a) a))\n      (+ 2)\n      (+ 3))))\n"
+        all)
+      (xaf-st-unchanged "par-let-lhs-refinement-shadow-no-letstar"
+        "(def f () -> i64\n  (let ((x 1))\n    (let ((x 100)\n          ((a (i64 p (= p x))) 1))\n      (+ a x))))\n"
+        all)
+      (xaf-st-case "par-let-lhs-refinement-unshadowed-flattens"
+        "(def f () -> i64\n  (let ((x 1))\n    (let ((y 2)\n          ((a (i64 p (= p x))) 1))\n      (+ a x y))))\n"
+        "(def f () -> i64\n  (let* ((x 1)\n         (y 2)\n         ((a (i64 p (= p x))) 1))\n    (+ a x y)))\n"
+        all))))
+
 ;; Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery.
 (def xaf-run-self-test () (!io !fs !exec !try)
   (let ((ok
@@ -2873,6 +2898,7 @@
            (xaf-st-indent-canon)
            (xaf-st-splice-literals)
            (xaf-st-io-errors)
+           (xaf-st-macro-thread-and-refinement)
            (xaf-st-atomic-guards)
            (xaf-st-shebang-eof-stdout)
            (xaf-st-cli-discovery-modes)
@@ -2893,5 +2919,5 @@
            (xaf-run-wave-t21-self-tests)
            (xaf-run-wave-t21a-self-tests))))
     (if ok
-      (progn (print "[PASS] alien-fmt self-test: 302/302 cases passed") 0)
+      (progn (print "[PASS] alien-fmt self-test: 308/308 cases passed") 0)
       (progn (print "[FAIL] alien-fmt self-test failed") (error "alien-fmt self-test failed")))))

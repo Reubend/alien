@@ -474,6 +474,20 @@
     "\\u{FFFD}"
     (cat "\\udc" (xar-hex-nibble (fxand (fxshr c 4) 15)) (xar-hex-nibble (fxand c 15)))))
 
+;; Format a 2- or 3-byte UTF-8 bidi control sequence as a Rust `\u{XXXX}` or Py/JS/TS `\uXXXX` escape.
+(def- xar-bidi-esc ((s str) (i i64) (bk i64) (lang str)) -> str
+  (let* ((c0 (at s i))
+         (c1 (at s (fx+ i 1)))
+         (cp (if (fx= bk 2)
+               (fxor (fxshl (fxand c0 31) 6) (fxand c1 63))
+               (fxor (fxor (fxshl (fxand c0 15) 12) (fxshl (fxand c1 63) 6))
+                     (fxand (at s (fx+ i 2)) 63))))
+         (h (cat (xar-hex-nibble (fxand (fxshr cp 12) 15))
+                 (xar-hex-nibble (fxand (fxshr cp 8) 15))
+                 (xar-hex-nibble (fxand (fxshr cp 4) 15))
+                 (xar-hex-nibble (fxand cp 15)))))
+    (if (equal lang "rust") (cat "\\u{" h "}") (cat "\\u" h))))
+
 ;; SWAR fast-path scanning 4 bytes at a time with `0x80808080` to skip pure-ASCII spans in string literals.
 (def xar-ascii-scan4 (s i lim)
   (cond
@@ -514,12 +528,16 @@
         ((fx< c 128)
          (xar-fix-bytes-loop s (xar-find-non-ascii s (fx+ i 1) nul) n seg nul lang acc))
         (t
-         (let ((k (xar-utf8-seq-len s i n)))
-           (if (fx> k 0)
-             (xar-fix-bytes-loop s (fx+ i k) n seg nul lang acc)
-             (xar-fix-bytes-loop s (fx+ i 1) n (fx+ i 1) nul lang
-               (cons (xar-bad-byte-esc c lang)
-                     (xar-core-m-flush s seg i acc))))))))))
+         (let ((bk (xar-cpp-bidi-len s i n)))
+           (if (fx> bk 0)
+             (xar-fix-bytes-loop s (fx+ i bk) n (fx+ i bk) nul lang
+               (cons (xar-bidi-esc s i bk lang) (xar-core-m-flush s seg i acc)))
+             (let ((k (xar-utf8-seq-len s i n)))
+               (if (fx> k 0)
+                 (xar-fix-bytes-loop s (fx+ i k) n seg nul lang acc)
+                 (xar-fix-bytes-loop s (fx+ i 1) n (fx+ i 1) nul lang
+                   (cons (xar-bad-byte-esc c lang)
+                         (xar-core-m-flush s seg i acc))))))))))))
 
 ;; Sanitize rendered target source so every non-UTF-8 byte becomes a valid host escape sequence and
 ;; zero raw NUL bytes remain.
@@ -654,7 +672,7 @@
 (def xar-t11-src-view (form)
   (cond
     ((not (pairp form)) form)
-    ((and (xar-impl-form-p form) (not (null (xar-impl-default-stub-lows form))))
+    ((and (xar-proper-list-p form) (xar-impl-form-p form) (not (null (xar-impl-default-stub-lows form))))
      (xar-t11-src-view-list
        (xar-filter form (lambda (d) (not (or (xar-t11-marker-p d) (and (pairp d) (xar-np-def-p d) (xar-impl-member-stub-p form d))))))
        nil))
@@ -662,16 +680,19 @@
      (let ((op (xar-t11-helper-op (str (car form))))
            (args (xar-t11-src-view-list (cdr form) nil)))
        (cond
-         ((equal op "from") (car args))
+         ((and (equal op "from") (pairp args)) (car args))
          ((and (pairp args) (pairp (car args)) (symbolp (car (car args))) (equal (str (car (car args))) op)
                (xar-str-in-list-p op (list "+" "-" "*")))
           (cons (car (car args)) (xar-append-fast (cdr (car args)) (cdr args))))
          (t (cons (sym op) args)))))
-    (t (xar-t11-src-view-list (xar-filter form (lambda (d) (not (xar-t11-marker-p d)))) nil))))
+    (t (xar-t11-src-view-list form nil))))
 
-;; Map `xar-t11-src-view` over a proper list.
+;; Map `xar-t11-src-view` over a proper or dotted list while dropping internal Wave-T11 markers.
 (def- xar-t11-src-view-list (xs acc)
-  (if (not (pairp xs)) (xar-rev-append acc xs) (xar-t11-src-view-list (cdr xs) (cons (xar-t11-src-view (car xs)) acc))))
+  (cond
+    ((not (pairp xs)) (xar-rev-append acc (xar-t11-src-view xs)))
+    ((xar-t11-marker-p (car xs)) (xar-t11-src-view-list (cdr xs) acc))
+    (t (xar-t11-src-view-list (cdr xs) (cons (xar-t11-src-view (car xs)) acc)))))
 
 ;; Source operator of a checked numeric helper name (`al-int-add` -> `+`), or `nil`.
 (def- xar-t11-helper-op ((nm str))
