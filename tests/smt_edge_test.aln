@@ -550,8 +550,16 @@
                       (_ nil)))
                    (_ nil)))
                 (_ nil)))
-             (_ nil))))
-    (and (chk-sat? c1-474) (chk-sat? c1-134) (euf-min-core-ok?) l1-ok)))
+             (_ nil)))
+         ;; Depth-60 valid nesting + depth-59 odd nesting UNSAT (O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call).
+         (d60-sat (cat "(set-logic QF_LRA)(declare-const x0 Real)(declare-const x1 Real)(assert "
+                    (repeat-text 60 "(not " nil) "(<= (- x0 x1) 5)" (repeat-text 60 ")" nil) ")"))
+         (d59-unsat (cat "(set-logic QF_LRA)(declare-const x0 Real)(declare-const x1 Real)(assert "
+                      (repeat-text 59 "(not " nil) "(= x0 x1)" (repeat-text 59 ")" nil) ")(assert (= x0 x1))"))
+         (d64-err (cat "(set-logic QF_LRA)(declare-const x0 Real)(assert "
+                    (repeat-text 64 "(not " nil) "(= x0 0)" (repeat-text 64 ")" nil) ")")))
+    (and (chk-sat? c1-474) (chk-sat? c1-134) (euf-min-core-ok?) l1-ok
+      (chk-sat? d60-sat) (chk-unsat? d59-unsat) (rejects? d64-err))))
 
 ;; Runs the exact same corpus under default and 64 KiB GC settings.
 ;; Runs cutoff? (which allocates a 2.1 MiB oversized-input fixture) last so dead fixture bytes do not linger in old gen across fuzz.
